@@ -124,6 +124,59 @@ try {
   assert.deepEqual(await shown(), ['p4'], 'the filter holds beside text terms');
   await page.locator('#nx-preset-search').fill('');
   assert.equal((await shown()).length, 4);
+
+  // Shift+click, as in a file window: the run from the applied preset (p1) to the clicked tile, 선택 turned on by it.
+  const pickedIds = () => page.evaluate(() => [...document.querySelectorAll('#nx-preset-chips [data-preset-select].nx-picked')].map(t => t.dataset.presetSelect));
+  await tile('p3').click({ modifiers: ['Shift'] });
+  assert.equal(await page.locator('#nx-preset-pick-bar').isVisible(), true, 'Shift+click turns 선택 on');
+  assert.deepEqual(await pickedIds(), ['p1', 'p2', 'p3'], 'the run from the applied preset to the clicked one');
+  assert.equal(await page.evaluate(() => presetRuntime.t.backendSettings.card.active_preset_id), 'p1', 'and it applies nothing');
+  // The run keeps its start: Shift again shrinks it. Ctrl+click adds one, and the next run starts from that one.
+  await tile('p2').click({ modifiers: ['Shift'] });
+  assert.deepEqual(await pickedIds(), ['p1', 'p2']);
+  await tile('p4').click({ modifiers: ['Control'] });
+  assert.deepEqual(await pickedIds(), ['p1', 'p2', 'p4'], 'Ctrl+click picks one more');
+  await tile('p3').click({ modifiers: ['Shift'] });
+  assert.deepEqual(await pickedIds(), ['p3', 'p4'], 'a run lets go of what lies outside it');
+  await tile('p1').click({ modifiers: ['Control', 'Shift'] });
+  assert.deepEqual(await pickedIds(), ['p1', 'p2', 'p3', 'p4'], 'with Ctrl as well the run is added');
+  assert.match(await page.locator('#nx-preset-pick-bar [data-sel-count]').textContent(), /4개 선택/);
+  await pick.click();
+  assert.deepEqual(await pickedIds(), []);
+
+  // 참고컷 크게보기 in a tile's menu (right-click, or held): only where there is one, and 닫기 at the foot of the screen.
+  const menuRow = label => page.locator('.nx-button-menu button', { hasText: label });
+  const peeked = () => page.evaluate(() => {
+    const img = document.querySelector('[data-nx-peek] img'), shut = document.querySelector('[data-nx-peek-close]'), box = shut.getBoundingClientRect();
+    return { src: img.src, label: shut.textContent, foot: innerHeight - box.bottom <= 24, wide: box.width >= 200,
+      // The tallest the picture may get still ends above the button.
+      clear: img.getBoundingClientRect().bottom <= box.top && 16 + parseFloat(getComputedStyle(img).maxHeight) <= box.top };
+  });
+  const tileSrc = id => page.evaluate(id => document.querySelector(`#nx-preset-chips [data-preset-select="${id}"] img`).src, id);
+  await tile('p2').click({ button: 'right' });
+  await menuRow('참고컷 크게보기').click();
+  await page.locator('[data-nx-peek]').waitFor();
+  assert.deepEqual(await peeked(), { src: await tileSrc('p2'), label: '닫기', foot: true, wide: true, clear: true }, 'the tile\'s picture, big, with 닫기 at the foot');
+  assert.equal(await page.evaluate(() => presetRuntime.t.backendSettings.card.active_preset_id), 'p1', 'looking applies nothing');
+  await page.locator('[data-nx-peek-close]').click();
+  assert.equal(await page.locator('[data-nx-peek]').count(), 0, '닫기 closes it');
+  // No reference cut, no row: another tile's menu, and the applied preset's ⋯.
+  await tile('p4').click({ button: 'right' });
+  assert.equal(await menuRow('참고컷 생성').count(), 1);
+  assert.equal(await menuRow('참고컷 크게보기').count(), 0, 'nothing to show for a preset without one');
+  await page.keyboard.press('Escape');
+  await page.locator('#nx-preset-more').click();
+  assert.equal(await page.locator('#nx-preset-look-view').isVisible(), false, 'nor in ⋯ for the applied preset');
+  await page.keyboard.press('Escape');
+  // The applied preset with a picture on its tile: ⋯ has the row, and it opens the same view.
+  await page.evaluate(src => { const img = document.createElement('img'); img.src = src; img.dataset.probe = '1'; document.querySelector('#nx-preset-chips [data-preset-select="p1"]').prepend(img); }, await tileSrc('p3'));
+  await page.locator('#nx-preset-more').click();
+  await page.locator('#nx-preset-look-view').click();
+  await page.locator('[data-nx-peek]').waitFor();
+  assert.equal((await peeked()).src, await tileSrc('p3'));
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('[data-nx-peek]').count(), 0, 'Esc closes it too');
+  await page.evaluate(() => document.querySelector('#nx-preset-chips [data-preset-select="p1"] img[data-probe]').remove());
   await pick.click();
   await tile('p2').click();
   await tile('p3').click();

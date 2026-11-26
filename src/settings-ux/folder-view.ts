@@ -41,6 +41,8 @@ export interface FolderView {
   refresh(): Promise<void>;
   paint(): void;
   folders(): LookFolder[];
+  /** The tiles shown now (not filtered out, not in another folder), in the order they are shown. */
+  shown(): HTMLElement[];
   current(): string;
   open(id: string): void;
   move(ids: readonly string[], folderId: string): Promise<void>;
@@ -216,6 +218,7 @@ export function mountFolderView(o: FolderViewOptions): FolderView {
   });
   return {
     refresh, paint, folders: () => folders, current, open, move, create, choose,
+    shown: () => ordered().filter(tile => !tile.hidden && !tile.classList.contains('nx-folder-out')),
     dispose() {
       disposed = true; stopDrag(); folderMenu.close(); menu.remove();
       o.list.removeEventListener('click', click, true); o.list.removeEventListener('contextmenu', context);

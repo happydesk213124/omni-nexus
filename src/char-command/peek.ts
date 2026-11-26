@@ -10,8 +10,11 @@ export function closeImagePeek(): void {
   active = null;
 }
 
-/** `over`: the modal window it opens from. A modal is drawn above the whole page, so the picture must go inside it. */
-export function openImagePeek(src: string, over?: Element | null): void {
+/**
+ * `over`: the modal window it opens from. A modal is drawn above the whole page, so the picture must go inside it.
+ * `closeBelow`: 닫기 is a wide button at the foot of the screen, under the picture, where a thumb already is.
+ */
+export function openImagePeek(src: string, over?: Element | null, opts: { closeBelow?: boolean } = {}): void {
   if (!src) return;
   closeImagePeek();
   const veil = document.createElement('div');
@@ -39,8 +42,15 @@ export function openImagePeek(src: string, over?: Element | null): void {
   shut.type = 'button';
   shut.setAttribute('data-nx-peek-close', '1');
   shut.setAttribute('aria-label', '닫기');
-  shut.textContent = '✕';
-  shut.style.cssText = 'position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));width:44px;height:44px;min-width:0;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(10,12,20,.82);color:#fff;font:600 20px/1 system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.5);z-index:1';
+  shut.textContent = opts.closeBelow ? '닫기' : '✕';
+  shut.style.cssText = opts.closeBelow
+    ? 'position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(320px,calc(100vw - 32px));height:48px;min-width:0;padding:0;border-radius:14px;border:1px solid rgba(255,255,255,.35);background:rgba(10,12,20,.9);color:#fff;font:600 16px/1 system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.5);z-index:1'
+    : 'position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));width:44px;height:44px;min-width:0;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(10,12,20,.82);color:#fff;font:600 20px/1 system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.5);z-index:1';
+  if (opts.closeBelow) {
+    // The picture stops above the button: never under it.
+    veil.style.paddingBottom = 'calc(max(16px, env(safe-area-inset-bottom)) + 60px)';
+    img.style.maxHeight = 'calc(100vh - max(16px, env(safe-area-inset-bottom)) - 92px)';
+  }
   shut.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); close(); });
   veil.appendChild(img);
   veil.appendChild(shut);

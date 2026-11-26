@@ -1,11 +1,13 @@
 import { paintReferenceProgress } from './reference-progress';
-import { getConfig, setConfig } from '../services/context';
+import { getConfig, getPresetLookPreviewUrl, setConfig } from '../services/context';
 import type { CardSettings, StylePreset } from '../core/types';
 import { lookFilterAllows, presetModelBadge, splitLookFilter } from './preset-tiles';
 import { pickPresetAsset } from './preset-assets';
 import { presetFolders, savePresetFolders } from '../services/folders';
 import { mountFolderView, type FolderView } from './folder-view';
 import { bindMenu, openButtonMenu } from './menu';
+import { bindRangePick } from './range-pick';
+import { openImagePeek } from '../char-command/peek';
 
 interface Actions {
   config: () => { card?: CardSettings } | undefined;
@@ -17,6 +19,7 @@ interface Actions {
 const settingsActions = (): Actions | undefined => Reflect.get(globalThis, '__OMNI_SETTINGS_ACTIONS__') as Actions | undefined;
 const hasLook = (preset: StylePreset | undefined): boolean => !!(preset?.look_hash || preset?.look_configured || preset?.look_preview_url);
 let mountedFolders: FolderView | undefined;
+let stopRangePick: (() => void) | undefined;
 /** Preview-only chrome around vendor preset handlers, which own persistence. */
 export function bindPresetSheet(): void {
   const search = document.querySelector<HTMLInputElement>('#nx-preset-search');
@@ -111,12 +114,26 @@ export function bindPresetSheet(): void {
     document.getElementById('nx-preset-to-folder')?.addEventListener('click', () => { if (select?.value) void folderView?.choose([select.value]); });
     mountedFolders = folderView;
     void folderView.refresh();
+    // Shift · Ctrl+click, as in a file window: a run of tiles, or one more, picked without the 선택 button.
+    stopRangePick?.();
+    stopRangePick = bindRangePick({
+      list: chips, tileAt: target => target.closest<HTMLElement>('[data-preset-select]'), shown: () => folderView?.shown() || [],
+      selecting: () => picking.on, start: () => document.getElementById('nx-preset-pick')?.click(),
+      isPicked: tile => tile.classList.contains('nx-picked'), setPicked: (tile, on) => { if (tile.classList.contains('nx-picked') !== on) picking.toggle(tile); },
+      chosen: () => tiles.find(tile => tile.dataset.presetSelect === select?.value),
+    });
   }
   // ⋯: what is done to the chosen preset, by name; 가져오기 · 내보내기: where presets come from and go to.
   const moreMenu = document.getElementById('nx-preset-more-menu'), bringMenu = document.getElementById('nx-preset-bring-menu');
+  // 참고컷 크게보기: a preset's reference cut, big. The picture is the one its tile shows.
+  const lookUrl = (id: string): string => getPresetLookPreviewUrl(id) || tiles.find(tile => tile.dataset.presetSelect === id)?.querySelector('img')?.src || '';
+  const viewLook = (id: string) => openImagePeek(lookUrl(id), null, { closeBelow: true });
+  const lookView = document.getElementById('nx-preset-look-view');
+  lookView?.addEventListener('click', () => { if (select?.value) viewLook(select.value); });
   const more = moreMenu ? bindMenu(moreMenu, document.getElementById('nx-preset-more'), () => {
     const title = document.getElementById('nx-preset-more-title');
     if (title) title.textContent = current?.textContent || '';
+    if (lookView) lookView.hidden = !lookUrl(select?.value || '');
   }) : undefined;
   // A tile's menu, for a held finger or a right-click. A tap on a preset tile applies it, so the menu of one that is
   // not applied does not: it offers to apply it, or to file it. In 선택 mode it is the bar's actions for the picked.
@@ -135,6 +152,7 @@ export function bindPresetSheet(): void {
         row(second ? '2순위 해제' : '2순위로 사용하기', guarded(() => setSecondary(second ? '' : id))),
         row('복제', guarded(() => duplicatePreset(id))),
         row('폴더로 이동…', () => { void folderView?.choose([id]); }),
+        ...(lookUrl(id) ? [row('참고컷 크게보기', () => viewLook(id))] : []),
         row('참고컷 생성', () => { void picking.lookGen([id]); }),
         ...(hasLook(preset) ? [row('참고컷 제거', guarded(() => clearLook(id)))] : []),
         row('삭제', () => { void picking.remove([id]); }),

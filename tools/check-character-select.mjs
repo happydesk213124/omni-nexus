@@ -66,6 +66,29 @@ try {
   await page.keyboard.press('Escape');
   // Back on the tile that was chosen, as the steps below expect.
   await tile('Alpha').click();
+  // Shift+click, as in a file window: the run from the chosen character to the clicked tile, 선택 turned on by it.
+  {
+    const order = await page.evaluate(() => [...document.querySelectorAll('#nx-char-session-list [data-ux-character-tile]')].filter(t => !t.hidden)
+      .sort((a, b) => Number(a.style.order) - Number(b.style.order)).map(t => t.querySelector('[data-character-label]').textContent));
+    const pickedNames = () => page.evaluate(() => [...document.querySelectorAll('[data-ux-character-tile].nx-picked')].map(t => t.querySelector('[data-character-label]').textContent).sort());
+    const far = order.at(-1) === 'Alpha' ? order[0] : order.at(-1), at = name => order.indexOf(name);
+    const run = order.slice(Math.min(at('Alpha'), at(far)), Math.max(at('Alpha'), at(far)) + 1).sort();
+    assert.ok(run.length >= 2 && run.length <= order.length, 'a run of more than one tile to pick');
+    const editorOpen = () => page.locator('#nx-char-sheet.open').count(), before = await editorOpen();
+    await tile(far).click({ modifiers: ['Shift'] });
+    assert.equal(await page.locator('#nx-char-select-bar').isVisible(), true, 'Shift+click turns 선택 on');
+    assert.deepEqual(await pickedNames(), run, 'everyone from the chosen character to the clicked one');
+    assert.equal(await editorOpen(), before, 'and it opens no editor');
+    assert.equal(await page.locator('#nx-char-current').textContent(), 'Alpha', 'nor chooses another character');
+    await tile('Alpha').click({ modifiers: ['Shift'] });
+    assert.deepEqual(await pickedNames(), ['Alpha'], 'Shift again from the same start: the run shrinks to it');
+    await tile(far).click({ modifiers: ['Control'] });
+    assert.deepEqual(await pickedNames(), ['Alpha', far].sort(), 'Ctrl+click picks one more');
+    await tile(far).click({ modifiers: ['Control'] });
+    assert.deepEqual(await pickedNames(), ['Alpha'], 'and unpicks it');
+    await select.click();
+    assert.equal(await page.locator('[data-ux-character-tile].nx-picked').count(), 0);
+  }
   await select.click();
   assert.equal(await page.locator('#nx-char-select-bar').isVisible(), true);
   // The bar takes the row's place: same line, the row's own buttons out of the way.

@@ -17,10 +17,12 @@ import { resetCharacterPreviewIndex, registerCharacterPreview, unregisterCharact
 import { characterFolders, characterOrder, onFoldersChange, saveCharacterFolders, saveCharacterOrder } from '../services/folders';
 import { mountFolderView, type FolderView } from './folder-view';
 import { bindMenu, openButtonMenu } from './menu';
+import { bindRangePick } from './range-pick';
 type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 const isField = (element: Element): element is Field => element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement;
 let selectedId = '';
 const mountedFolders: FolderView[] = [];
+const stopRangePicks: Array<() => void> = [];
 let selectedScope = 'session';
 
 /** Keep vendor cards intact so oe(), costume handlers and unified saves retain their context. */
@@ -418,8 +420,22 @@ export function bindCharacterSheet(): void {
     }).observe(list, { childList: true });
     void characterOrder(rosterScope(kind)).then(ids => { order = ids; return view.refresh(); });
   }
+  // Shift · Ctrl+click, as in a file window: a run of tiles, or one more, picked without the 선택 button.
+  for (const stop of stopRangePicks.splice(0)) stop();
+  for (const kind of ['session', 'global']) {
+    const list = document.getElementById(`nx-char-${kind}-list`);
+    if (!list) continue;
+    stopRangePicks.push(bindRangePick({
+      list, tileAt: target => target.closest<HTMLElement>('[data-ux-character-tile]'),
+      shown: () => views.get(kind)?.shown() || [...list.querySelectorAll<HTMLElement>('[data-ux-character-tile]')].filter(tile => !tile.hidden),
+      selecting: () => selection.on, start: () => document.getElementById('nx-char-select')?.click(),
+      isPicked: tile => tile.classList.contains('nx-picked'),
+      setPicked: (tile, on) => { const card = characterCardForTile(tile); if (card && tile.classList.contains('nx-picked') !== on) selection.toggle(card, tile); },
+      chosen: () => current && selectedScope === kind ? tileFor(current) : null,
+    }));
+  }
   const view = () => views.get(selectedScope);
-  const showFolderScope = () => { for (const wrap of pathHost?.querySelectorAll<HTMLElement>('[data-folder-scope]') || []) wrap.hidden = wrap.dataset.folderScope !== selectedScope; view()?.paint(); };
+  const showFolderScope =() => { for (const wrap of pathHost?.querySelectorAll<HTMLElement>('[data-folder-scope]') || []) wrap.hidden = wrap.dataset.folderScope !== selectedScope; view()?.paint(); };
   bar.addEventListener('omni-roster-scope', showFolderScope);
   searchBox?.addEventListener('input', () => view()?.paint());
   // A person the LLM filed while this tab is open shows in its folder at once.
