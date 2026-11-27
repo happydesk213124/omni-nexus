@@ -795,7 +795,7 @@ try {
     t.charactersGlobal=[{id:'g',name:'Global',appearance:'green eyes'}];
     t.uiTab='characters'; await paint();
   });
-  assert.equal(await page.locator('#nx-char-session-list .preset-tile').count(),2);
+  assert.equal(await page.locator('#nx-char-session-list [data-ux-character-tile]').count(),2);
   assert.equal(await page.locator('#nx-char-global-list').isVisible(),false);
   await page.locator('#nx-char-edit-btn').click();
   await page.evaluate(()=>{globalThis.renameCharacterTile=document.querySelector('[data-ux-character-tile="a"]');});
@@ -883,9 +883,9 @@ try {
   await page.waitForFunction(() => globalThis.uxTestRuntime.t.charactersSession.some(c=>c.name==='New Character'));
   await page.evaluate(async () => { const {t,paint}=globalThis.uxTestRuntime; t.uiTab='dashboard'; await paint(); t.uiTab='characters'; await paint(); });
   assert.ok((await page.locator('#nx-char-session-list').textContent()).includes('New Character'),'new character survives remount');
-  const countBeforeDelete = await page.locator('#nx-char-session-list .preset-tile').count();
+  const countBeforeDelete = await page.locator('#nx-char-session-list [data-ux-character-tile]').count();
   assert.ok(countBeforeDelete >= 2);
-  await page.locator('#nx-char-session-list .preset-tile').first().click();
+  await page.locator('#nx-char-session-list [data-ux-character-tile]').first().click();
   if (!await page.locator('#nx-char-sheet').evaluate(el=>el.classList.contains('open'))) await page.locator('#nx-char-edit-btn').click();
   const editedName = await page.locator('#nx-char-edit-name').inputValue();
   assert.ok((await page.locator('#nx-char-sheet-close').textContent()).includes(editedName));
@@ -897,15 +897,15 @@ try {
     globalThis.uxAlerts=[];window.alert=text=>uxAlerts.push(String(text));
   });
   await page.locator('#nx-char-edit-body [data-char-delete]').click();
-  assert.equal(await page.locator('#nx-char-session-list .preset-tile').count(),countBeforeDelete-1,'optimistic deletion must precede the host write');
+  assert.equal(await page.locator('#nx-char-session-list [data-ux-character-tile]').count(),countBeforeDelete-1,'optimistic deletion must precede the host write');
   await page.waitForFunction(()=>!!globalThis.uxDeleteReject);
   await page.evaluate(()=>uxDeleteReject(new Error('deliberate storage failure')));
   await page.waitForFunction(()=>globalThis.uxAlerts.length>0 && !document.getElementById('nx-char-edit-body').inert);
-  assert.equal(await page.locator('#nx-char-session-list .preset-tile').count(),countBeforeDelete);
+  assert.equal(await page.locator('#nx-char-session-list [data-ux-character-tile]').count(),countBeforeDelete);
   assert.equal(await page.locator('#nx-char-edit-name').inputValue(),editedName);
   await page.evaluate(()=>{risuai.setCharacterToIndex=globalThis.uxSavedWriter;});
   await page.locator('#nx-char-edit-body [data-char-delete]').click();
-  await page.waitForFunction(n=>document.querySelectorAll('#nx-char-session-list .preset-tile').length===n,countBeforeDelete-1);
+  await page.waitForFunction(n=>document.querySelectorAll('#nx-char-session-list [data-ux-character-tile]').length===n,countBeforeDelete-1);
   assert.notEqual(await page.locator('#nx-char-edit-name').inputValue(),editedName,'next character is selected immediately');
   await page.locator('#nx-char-sheet-close').click();
   await page.evaluate(()=>{window.confirm=()=>true;});
@@ -913,10 +913,10 @@ try {
   await page.locator('#nx-char-select').click();
   await page.locator('#nx-char-select-bar [data-sel="all"]').click();
   await page.locator('#nx-char-select-bar [data-sel="delete"]').click();
-  await page.waitForFunction(()=>document.querySelectorAll('#nx-char-session-list .preset-tile').length===0);
+  await page.waitForFunction(()=>document.querySelectorAll('#nx-char-session-list [data-ux-character-tile]').length===0);
   assert.equal(await page.locator('#nx-char-empty').isVisible(),true);
   await page.evaluate(async()=>{const {t,paint}=uxTestRuntime;t.uiTab='dashboard';await paint();t.uiTab='characters';await paint();});
-  assert.equal(await page.locator('#nx-char-session-list .preset-tile').count(),0,'deleted records stay deleted after remount');
+  assert.equal(await page.locator('#nx-char-session-list [data-ux-character-tile]').count(),0,'deleted records stay deleted after remount');
   assert.deepEqual(errors, [], 'real vendor handlers must mount without runtime errors');
   // Drive the actual runtime, not a static lightbox copy: old body nodes survived P().
   await page.evaluate(async()=>{

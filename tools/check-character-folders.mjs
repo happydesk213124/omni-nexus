@@ -183,6 +183,43 @@ try {
   await page.waitForFunction(() => stored('onx_folders').characters['folder-bot'].length === 1);
   assert.deepEqual(await shown(), ['Alpha', 'Delta', 'Gamma'], 'back in 전체, with Beta still filed');
   assert.equal(await page.evaluate(() => rosterNow().length), 4, 'no character was deleted');
+
+  // 전역 로스터 stands first in the grid as a folder, before the folders: a tap is the scope switch, a tile dropped on
+  // it moves to 전역 로스터, and 전역 로스터's own bar leads back and can put the folder away.
+  const pin = page.locator('#nx-char-session-list [data-ux-global-folder]');
+  assert.equal(await page.evaluate(() => {
+    const tiles = [...document.querySelectorAll('#nx-char-session-list .preset-tile')].filter(t => t.getClientRects().length).map(t => ({ t, r: t.getBoundingClientRect() }));
+    tiles.sort((a, b) => a.r.top - b.r.top || a.r.left - b.r.left);
+    return tiles[0].t.hasAttribute('data-ux-global-folder') && tiles[1].t.hasAttribute('data-ux-folder');
+  }), true, 'first in the grid, then the folders');
+  const globalNames = () => page.evaluate(() => [...document.querySelectorAll('#nx-char-global-list [data-character-label]')].map(l => l.textContent));
+  assert.deepEqual(await globalNames(), []);
+  await drag(tile('Delta'), pin);
+  await page.waitForFunction(() => rosterNow().length === 3 && [...document.querySelectorAll('#nx-char-global-list [data-character-label]')].some(l => l.textContent === 'Delta'));
+  assert.deepEqual(await shown(), ['Alpha', 'Gamma'], 'dropped on it, a character moves to 전역 로스터');
+  assert.match(await pin.textContent(), /전역 로스터\s*1명/);
+  await pin.click();
+  assert.equal(await page.locator('#nx-char-global-list').isVisible(), true, 'a tap shows 전역 로스터');
+  assert.equal(await page.locator('[data-ux-scope="global"].on').count(), 1, 'as the switch does, which stays');
+  assert.deepEqual(await globalNames(), ['Delta']);
+  assert.equal(await page.locator('[data-global-pin]').textContent(), '전역 로스터 폴더 숨기기');
+  await page.locator('[data-global-pin]').click();
+  await page.waitForFunction(() => stored('onx_folders').hideGlobalFolder === true);
+  await page.locator('[data-global-back]').click();
+  assert.equal(await page.locator('#nx-char-session-list').isVisible(), true, '↩ leads back to this chat');
+  assert.equal(await pin.isVisible(), false, 'put away: the switch alone is left');
+  // The switch itself is not on screen (다른 봇's list presses it): pressed here as that list does.
+  await page.evaluate(() => document.querySelector('[data-ux-scope="global"]').click());
+  assert.equal(await page.locator('[data-global-pin]').textContent(), '전역 로스터 폴더 보이기');
+  await page.locator('[data-global-pin]').click();
+  await page.waitForFunction(() => stored('onx_folders').hideGlobalFolder === undefined);
+  await page.evaluate(() => document.querySelector('[data-ux-scope="session"]').click());
+  assert.equal(await pin.isVisible(), true, 'and shown again');
+  // Inside a folder, and among search results, it steps aside as the folders do.
+  await page.locator('#nx-char-search').fill('alpha');
+  assert.equal(await pin.isVisible(), false);
+  await page.locator('#nx-char-search').fill('');
+  assert.equal(await pin.isVisible(), true);
   assert.deepEqual(errors, []);
   console.log('[character folders] PASS: none until made, shared looks on the folder, mouse and held-finger drags in and out, 선택 → 폴더로, search across folders, ⋯ → 폴더로 이동, delete frees members');
 } finally {

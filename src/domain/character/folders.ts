@@ -17,7 +17,8 @@ export interface ItemFolder { id: string; name: string; members: string[] }
  */
 export type LookFolder = ItemFolder & Partial<Record<FolderLookField, string>> & { memo?: string };
 /** `order`: the 캐릭터 tab's tiles as the user arranged them, per roster (ids; anyone not listed follows in the roster's own order). */
-export interface FolderData { version: 1; characters: Record<string, LookFolder[]>; presets: ItemFolder[]; order?: Record<string, string[]> }
+/** `hideGlobalFolder`: the 전역 로스터 folder that stands first in a chat's 캐릭터 grid is put away (the scope switch stays). */
+export interface FolderData { version: 1; characters: Record<string, LookFolder[]>; presets: ItemFolder[]; order?: Record<string, string[]>; hideGlobalFolder?: true }
 
 const text = (value: unknown, max: number): string => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 const FOLDER_MAX = 200, MEMBER_MAX = 2000;
@@ -48,7 +49,7 @@ export function normalizeFolderData(raw: unknown): FolderData {
   const order: Record<string, string[]> = {};
   for (const [scope, list] of Object.entries(orders)) { const ids = normalizeOrder(list); if (scope && ids.length) order[scope] = ids; }
   // No order saved: no key, so a save without one is as it was.
-  return { version: 1, characters, presets: normalizeFolderList(data.presets, false), ...(Object.keys(order).length ? { order } : {}) };
+  return { version: 1, characters, presets: normalizeFolderList(data.presets, false), ...(Object.keys(order).length ? { order } : {}), ...(data.hideGlobalFolder === true ? { hideGlobalFolder: true as const } : {}) };
 }
 
 export function normalizeOrder(raw: unknown): string[] {

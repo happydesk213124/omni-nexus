@@ -14,7 +14,7 @@ import { connectCharacterImages, paintReferenceProgress, syncCharacterTilePrevie
 import { listCharacters, upsertCharacter, deleteCharacter } from '../services/characters';
 import { linkedTts, openLinkedTts, ttsReady } from './linked-tts';
 import { resetCharacterPreviewIndex, registerCharacterPreview, unregisterCharacterPreview, characterCardForTile } from './character-preview-index';
-import { characterFolders, characterOrder, onFoldersChange, saveCharacterFolders, saveCharacterOrder } from '../services/folders';
+import { characterFolders, characterOrder, globalFolderHidden, onFoldersChange, saveCharacterFolders, saveCharacterOrder, setGlobalFolderHidden } from '../services/folders';
 import { mountFolderView, type FolderView } from './folder-view';
 import { bindMenu, openButtonMenu } from './menu';
 import { bindRangePick } from './range-pick';
@@ -375,6 +375,7 @@ export function bindCharacterSheet(): void {
   // A tile's menu, for a held finger or a right-click: the chosen character's ⋯, or in 선택 mode the bar's actions
   // for everyone picked (the held tile joins them first).
   let openMore: ((x: number, y: number) => void) | undefined;
+  let paintGlobalPin: (() => void) | undefined;
   const tileMenu = (tile: HTMLElement, x: number, y: number) => {
     const card = characterCardForTile(tile);
     if (!card) return;
@@ -398,10 +399,14 @@ export function bindCharacterSheet(): void {
       searching: () => !!searchBox?.value.trim(), picked: () => selection.on ? selection.ids() : [],
       order: { css: true, saved: () => order, save: async ids => { order = await saveCharacterOrder(rosterScope(kind), '', ids); } },
       itemMenu: tileMenu,
+      // Dropped on 전역 로스터's folder, a chat's character moves there (as 전역 로스터로 does). A moment later: the move
+      // ends by pressing 새로고침, and the drag swallows the one click that follows a mouse's release.
+      ...(kind === 'session' ? { dropInto: { selector: '[data-ux-global-folder]', drop: (ids: string[]) => { window.setTimeout(() => { void moveCharacters(ids, rosterOf(cards.find(card => card.dataset.charScope === 'session'), 'session'), '__global__').catch(error => window.alert(String((error as Error)?.message || error))); }, 30); } } } : {}),
       // The chosen character is one that is shown: opening a folder moves the choice into it.
       painted: () => {
         // What is picked is what is seen: a tile filed away (or left behind in another folder) is let go.
         if (selection.on) for (const hiddenTile of list.querySelectorAll<HTMLElement>('[data-ux-character-tile].nx-picked.nx-folder-out')) { const card = characterCardForTile(hiddenTile); if (card) selection.toggle(card, hiddenTile); }
+        paintGlobalPin?.();
         if (selectedScope !== kind) return;
         const shown = (tile: HTMLElement | undefined) => !!tile && !tile.hidden && !tile.classList.contains('nx-folder-out');
         if (current && shown(tileFor(current))) return;
@@ -419,6 +424,47 @@ export function bindCharacterSheet(): void {
       if (fresh.length && view.current()) void view.move(fresh, view.current()); else view.paint();
     }).observe(list, { childList: true });
     void characterOrder(rosterScope(kind)).then(ids => { order = ids; return view.refresh(); });
+  }
+  // 전역 로스터 as a folder, always first in this chat's grid: a tap is the scope switch (다른 봇's list has it too, as
+  // before). 전역 로스터's own bar leads back, and can put the folder away for those who only want that list.
+  const sessionList = document.getElementById('nx-char-session-list'), globalList = document.getElementById('nx-char-global-list');
+  const globalWrap = pathHost?.querySelector<HTMLElement>('[data-folder-scope="global"]');
+  if (sessionList && globalList && globalWrap) {
+    const pin = document.createElement('button');
+    pin.type = 'button'; pin.className = 'preset-tile nx-folder-tile'; pin.dataset.uxGlobalFolder = '1'; pin.style.order = '-200000';
+    const barRow = document.createElement('div'); barRow.className = 'nx-global-bar';
+    barRow.innerHTML = '<span class="nx-folder-actions"><button type="button" class="btn-ghost" data-global-back>↩ 현재 챗 캐릭터</button><button type="button" class="btn-ghost" data-global-pin></button></span>';
+    const toggle = barRow.querySelector<HTMLButtonElement>('[data-global-pin]')!;
+    pin.innerHTML = '<i aria-hidden="true">🌐</i><span data-folder-name>전역 로스터</span><small></small>';
+    const countLabel = pin.querySelector('small')!;
+    let putAway = false, painted = '';
+    // Called after every paint of the grid: it writes only what changed, or each write would be another change to see.
+    paintGlobalPin = () => {
+      const count = globalList.querySelectorAll('[data-ux-character-tile]').length;
+      // Where folders stand: at the top of the grid, and not among search results.
+      const hide = putAway || !!views.get('session')?.current() || !!searchBox?.value.trim();
+      const state = `${count}|${hide}|${putAway}`;
+      if (state === painted) return;
+      painted = state;
+      countLabel.textContent = `${count}명`;
+      pin.title = `전역 로스터 · ${count}명`;
+      pin.hidden = hide;
+      toggle.textContent = putAway ? '전역 로스터 폴더 보이기' : '전역 로스터 폴더 숨기기';
+      toggle.setAttribute('aria-pressed', String(!putAway));
+      toggle.title = putAway ? '현재 챗 캐릭터 목록 맨 앞에 전역 로스터 폴더를 다시 둡니다' : '현재 챗 캐릭터 목록 맨 앞의 전역 로스터 폴더를 치웁니다(「다른 봇」 목록의 전역 로스터는 그대로입니다)';
+    };
+    pin.addEventListener('click', event => { event.stopPropagation(); selectScope('global'); });
+    barRow.addEventListener('click', event => {
+      const at = event.target as Element;
+      if (at.closest('[data-global-back]')) selectScope('session');
+      else if (at.closest('[data-global-pin]')) { putAway = !putAway; paintGlobalPin?.(); void setGlobalFolderHidden(putAway).catch(error => window.alert(String((error as Error)?.message || error))); }
+    });
+    // Last in the list, first in the grid (`order`): the first tile in the list stays the first character.
+    sessionList.append(pin); globalWrap.append(barRow);
+    new MutationObserver(() => paintGlobalPin?.()).observe(globalList, { childList: true });
+    searchBox?.addEventListener('input', () => paintGlobalPin?.());
+    paintGlobalPin();
+    void globalFolderHidden().then(hidden => { putAway = hidden; paintGlobalPin?.(); }).catch(() => undefined);
   }
   // Shift · Ctrl+click, as in a file window: a run of tiles, or one more, picked without the 선택 button.
   for (const stop of stopRangePicks.splice(0)) stop();

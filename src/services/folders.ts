@@ -54,6 +54,13 @@ export async function saveCharacterOrder(scope: string, characterId: string, ids
   await save();
   return list;
 }
+/** 전역 로스터 as a folder at the head of a chat's 캐릭터 grid: shown unless the user put it away. */
+export async function globalFolderHidden(): Promise<boolean> { return (await load()).hideGlobalFolder === true; }
+export async function setGlobalFolderHidden(hidden: boolean): Promise<void> {
+  const data = await load();
+  if (hidden) data.hideGlobalFolder = true; else delete data.hideGlobalFolder;
+  await save();
+}
 export async function presetFolders(): Promise<ItemFolder[]> { return (await load()).presets; }
 export async function savePresetFolders(folders: unknown): Promise<ItemFolder[]> {
   const data = await load();

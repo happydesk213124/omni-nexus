@@ -33,6 +33,8 @@ export interface FolderViewOptions {
    * otherwise the list's own order is the order, and `save` rewrites it.
    */
   order?: { css: boolean; saved: () => string[]; save: (ids: string[]) => Promise<void> };
+  /** Somewhere else in the list a tile may be dropped (전역 로스터's folder in a chat's grid): what a drop there does. */
+  dropInto?: { selector: string; drop: (ids: string[]) => void };
   /** A tile's menu: a finger held it where it was. */
   itemMenu?: (tile: HTMLElement, x: number, y: number) => void;
   noun: string;
@@ -194,7 +196,7 @@ export function mountFolderView(o: FolderViewOptions): FolderView {
     place: (at, x, _y, tile) => {
       const folderDragged = !!tile.dataset.uxFolder;
       // A tile onto a folder (or 📁 전체) is filed; anything between two of its own kind is set down there.
-      if (!folderDragged) { const into = at.closest<HTMLElement>('[data-ux-folder], [data-folder-crumb]'); if (into) return { el: into }; }
+      if (!folderDragged) { const into = at.closest<HTMLElement>('[data-ux-folder], [data-folder-crumb]') || (o.dropInto ? at.closest<HTMLElement>(o.dropInto.selector) : null); if (into) return { el: into }; }
       if (o.searching()) return null;
       const over = folderDragged ? at.closest<HTMLElement>('[data-ux-folder]') : itemAt(at);
       if (!over || over === tile) return null;
@@ -212,7 +214,8 @@ export function mountFolderView(o: FolderViewOptions): FolderView {
       } else if (to.side && o.order) {
         const next = reorderIds(ordered().map(o.idOf), group(tile), o.idOf(to.el), to.side);
         void o.order.save(next).then(paint);
-      } else void move(group(tile), to.el.dataset.uxFolder ?? '');
+      } else if (o.dropInto && to.el.matches(o.dropInto.selector)) o.dropInto.drop(group(tile));
+      else void move(group(tile), to.el.dataset.uxFolder ?? '');
     },
     held: (tile, x, y) => { if (tile.dataset.uxFolder) openMenu(tile.dataset.uxFolder, x, y); else o.itemMenu?.(tile, x, y); },
   });

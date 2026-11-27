@@ -64,7 +64,9 @@ try {
     assert.match(search.text, /다른 봇/);
     // 가져오기 · 내보내기: the menu opens over the dock, on screen, and names each way plainly.
     await page.locator('#nx-char-bring').click();
-    await page.waitForTimeout(260);
+    // Where the menu comes to rest: a phone's sheet slides up, and a fixed wait measured it mid-slide whenever the
+    // page's first frames came late. A menu that never opened has no animation either, and fails `open` below.
+    await page.waitForFunction(() => document.getElementById('nx-char-bring-menu').getAnimations().length === 0);
     const menu = await page.evaluate(() => {
       const menu = document.getElementById('nx-char-bring-menu'), r = menu.getBoundingClientRect();
       return { open: !menu.hidden, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1, expanded: document.getElementById('nx-char-bring').getAttribute('aria-expanded'),
