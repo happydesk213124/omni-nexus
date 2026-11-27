@@ -105,6 +105,20 @@ test('모델 설정 › Gemini TTS: its fields saved, its connection tested; 「
     assert.deepEqual(await page.evaluate(n => window.asked.filter(a => a.method === 'GET' && a.url.includes('/v1beta/voices')).slice(n).map(a => (/language_code=(\w+)/.exec(a.url) || [])[1] || ''), before), ['ja', ''], 'the language read first (the translation\'s, Japanese, here), then the whole catalog');
     assert.equal(await page.evaluate(() => window.ttsData().geminiVoices.some(v => v.fishId === 'old1')), false);
     assert.equal(await page.locator('#gv-reset').textContent(), '기본 목록 불러오기');
+    // 불러온 목록 지우기: back to the thirty. A voice read in goes; one a card speaks with stays; Google is not asked.
+    await page.evaluate(() => {
+      const data = window.ttsData();
+      data.geminiVoices.push({ key: 'gemini:read1', name: 'Read', fishId: 'read1', tags: [], gender: 'female', folder: '' }, { key: 'gemini:read2', name: 'Held', fishId: 'read2', tags: [], gender: 'male', folder: '' });
+      data.characters.push({ id: 'held-card', name: 'Held card', scope: 'global', tags: [], gender: 'male', geminiKey: 'gemini:read2' });
+    });
+    const asks = await page.evaluate(() => window.asked.length);
+    await page.locator('#gv-clear').click();
+    await page.waitForFunction(() => /불러온 목소리 1개를 지웠습니다\. 지금 32개/.test(document.getElementById('gv-status').textContent));
+    assert.deepEqual(await page.evaluate(() => { const ids = window.ttsData().geminiVoices.map(v => v.fishId); return { read1: ids.includes('read1'), held: ids.includes('read2'), kore: ids.filter(id => id === 'Kore').length, count: ids.length }; }),
+      { read1: false, held: true, kore: 1, count: 32 }, 'the thirty-one that were there and the voice a card speaks with');
+    assert.equal(await page.evaluate(() => window.asked.length), asks, 'nothing asked of Google');
+    assert.equal(await page.evaluate(() => window.ttsData().settings.gemini.listed), true, 'and the list is not read again by itself');
+    await page.evaluate(() => { const data = window.ttsData(); data.characters = data.characters.filter(c => c.id !== 'held-card'); data.geminiVoices = data.geminiVoices.filter(v => v.fishId !== 'read2'); });
     // + 목소리 만들기: a description, a stored voice, in the list as one made here (it can be taken off).
     await page.locator('#gv-new').click();
     await page.locator('#gv-new-name').fill('나른한 언니'); await page.locator('#gv-new-gender').selectOption('female');

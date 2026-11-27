@@ -146,6 +146,21 @@ export async function loadGeminiVoiceList(language = '', max = 300): Promise<num
 export async function loadDefaultGeminiVoiceList(settings: Pick<TtsSettings, 'translation'> = ttsData().settings): Promise<number> {
   return await loadGeminiVoiceList(readLanguage(undefined, settings), 300) || await loadGeminiVoiceList('', 300);
 }
+/**
+ * The catalog voices read in are let go, back to the list of a new install before it read any: the prebuilt thirty,
+ * the voices designed here and those a card speaks with stay. Nothing is asked of Google, and the list is not read
+ * again by itself afterwards (목록 불러오기 reads it when wanted). Returns how many went.
+ */
+export async function clearLoadedGeminiVoices(): Promise<number> {
+  const data = ttsData(), bound = new Set(data.characters.map(c => c.geminiKey).filter(Boolean));
+  const keep = [...geminiPrebuiltVoices(), ...data.geminiVoices.filter(own)], have = new Set(keep.map(v => v.fishId));
+  const gone = data.geminiVoices.filter(v => !have.has(v.fishId) && !bound.has(v.key)).length;
+  data.geminiVoices = [...keep, ...data.geminiVoices.filter(v => bound.has(v.key) && !have.has(v.fishId))];
+  // Else the first line spoken would read the three hundred in again.
+  data.settings.gemini = { ...data.settings.gemini, listed: true };
+  await saveTtsData();
+  return gone;
+}
 let listing: Promise<void> | undefined;
 /**
  * Once, by itself, the first time Gemini is ready to speak: the catalog's voices in the language read (the thirty
