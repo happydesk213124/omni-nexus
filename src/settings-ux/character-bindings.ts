@@ -18,6 +18,7 @@ import { characterFolders, characterOrder, globalFolderHidden, onFoldersChange, 
 import { mountFolderView, type FolderView } from './folder-view';
 import { bindMenu, openButtonMenu } from './menu';
 import { bindRangePick } from './range-pick';
+import { rosterStoreMode } from '../services/roster-store';
 type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 const isField = (element: Element): element is Field => element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement;
 let selectedId = '';
@@ -376,6 +377,9 @@ export function bindCharacterSheet(): void {
   // for everyone picked (the held tile joins them first).
   let openMore: ((x: number, y: number) => void) | undefined;
   let paintGlobalPin: (() => void) | undefined;
+  // 대시보드 › 캐릭터 목록 저장 위치, for the folder sheet: with everyone kept in plugin storage a folder has no choice of its own.
+  let storeAll = false;
+  void rosterStoreMode().then(mode => { storeAll = mode === 'plugin'; }).catch(() => undefined);
   const tileMenu = (tile: HTMLElement, x: number, y: number) => {
     const card = characterCardForTile(tile);
     if (!card) return;
@@ -399,6 +403,8 @@ export function bindCharacterSheet(): void {
       searching: () => !!searchBox?.value.trim(), picked: () => selection.on ? selection.ids() : [],
       order: { css: true, saved: () => order, save: async ids => { order = await saveCharacterOrder(rosterScope(kind), '', ids); } },
       itemMenu: tileMenu,
+      // A bot's folders may keep their people in plugin storage; 전역 로스터 is a module's, and has no such choice.
+      ...(kind === 'session' ? { storeChoice: () => storeAll ? 'all' as const : 'folder' as const } : {}),
       // Dropped on 전역 로스터's folder, a chat's character moves there (as 전역 로스터로 does). A moment later: the move
       // ends by pressing 새로고침, and the drag swallows the one click that follows a mouse's release.
       ...(kind === 'session' ? { dropInto: { selector: '[data-ux-global-folder]', drop: (ids: string[]) => { window.setTimeout(() => { void moveCharacters(ids, rosterOf(cards.find(card => card.dataset.charScope === 'session'), 'session'), '__global__').catch(error => window.alert(String((error as Error)?.message || error))); }, 30); } } } : {}),

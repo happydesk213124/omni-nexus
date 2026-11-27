@@ -23,6 +23,7 @@ import { bindSoundNav, markSoundNav } from '../sound-ui/page';
 import { settingsUxCss } from './styles';
 import { previewChrome, tabHtml, previewHelp } from './tab-html';
 import { bindFullBackup } from './full-backup';
+import { bindRosterStore } from './roster-store-ui';
 import { bindSettingsSearch } from './settings-search';
 import { bindQuickSetup } from './quick-setup';
 
@@ -322,6 +323,7 @@ export function afterPaint(): void {
   const tab = activeTab();
   if (tab === 'dashboard') {
     bindSettingsPresets();
+    bindRosterStore();
     const actions = Reflect.get(globalThis, '__OMNI_SETTINGS_ACTIONS__') as { config?: () => { card?: { stream_inline_tags?: unknown } } } | undefined;
     markAutoGenForInlineTags(actions?.config?.()?.card?.stream_inline_tags === true);
   }

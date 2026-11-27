@@ -8,6 +8,8 @@ import { characterDirectory, directoryWarm } from './character-directory';
 import { botFrom, botReadEpoch, forgetBots, heldBot, heldStretch, keepBot, openBotFor } from './current-bot';
 import { deepcopy } from '../core/util/object';
 import { readModulesDb } from './host-database';
+import { loadFolderData } from './folder-data';
+import { saveStoredRoster, storedRoster, type StoredRoster } from './roster-store';
 
 export const CHARACTER_ROSTER_LORE = 'omni.nexus.data.global';
 type Row = Record<string, unknown>;
@@ -30,6 +32,37 @@ function clean(row: Row): CharacterRecord {
  * each image job, and for a shared person every module in Risu. A row that changes in nothing else keeps its stamp.
  */
 const unstamped = (rows: readonly CharacterRecord[]): string => JSON.stringify(rows.map(row => ({ ...row, updated_at: undefined })));
+
+/**
+ * Where a bot's people are written. In the bot's own lorebook entry, as always; or in plugin storage (roster-store):
+ * all of them when 대시보드 › 캐릭터 목록 저장 위치 says so (`all`), else those of the folders that say so (`ids`).
+ *
+ * Reading never asks this. A roster is read as plugin storage's rows first and the entry's rows for everyone else
+ * (`rosterRows`), so a row is found wherever it was last written: a choice changed half-way, a conversion that
+ * stopped, a folder left, none of them loses anyone. Only a write decides where a row goes, and takes it out of
+ * plugin storage when it is written into the bot (plugin storage would win over it otherwise).
+ */
+async function storeHome(botId: string): Promise<{ all: boolean; ids: Set<string> }> {
+  const data = await loadFolderData(), ids = new Set<string>();
+  for (const folder of data.characters[botId] || []) if (folder.store === 'plugin') for (const member of folder.members) ids.add(member);
+  return { all: data.rosterStore === 'plugin', ids };
+}
+/** A bot's roster as it is read: plugin storage's rows, then the entry's for everyone else (never one deleted there). Copies. */
+async function rosterRows(t: Pick<Target, 'id' | 'scope'>, lore: unknown[]): Promise<CharacterRecord[]> {
+  const kept = await storedRoster(t.id), own = lore.map(value => object(value) || {});
+  if (!kept) return deepcopy(own.map(value => ({ ...clean(value), scope: t.scope })));
+  const held = new Set(kept.rows.map(row => String(row.id))), gone = new Set(kept.gone);
+  return deepcopy([...own.filter(row => !held.has(String(row.id)) && !gone.has(String(row.id))), ...kept.rows].map(value => ({ ...clean(value), scope: t.scope })));
+}
+/** Plugin storage's part of a bot's roster, written when it changed (a stamp alone is no change, as in the bot). */
+async function writeStore(botId: string, kept: StoredRoster | null, next: { rows: CharacterRecord[]; gone: string[]; old?: CharacterRecord[] }): Promise<boolean> {
+  const gone = [...new Set(next.gone)], old = next.old?.length ? next.old : kept?.old;
+  if (!kept && !next.rows.length && !gone.length) return false;
+  if (kept && !next.old?.length && unstamped(kept.rows.map(row => clean(row))) === unstamped(next.rows) && JSON.stringify(kept.gone) === JSON.stringify(gone)) return false;
+  await saveStoredRoster(botId, { rows: next.rows, gone, ...(old?.length ? { old } : {}) });
+  return true;
+}
+const byId = (rows: readonly CharacterRecord[]): string => JSON.stringify([...rows].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 async function targets(fresh = false): Promise<Array<Target & {aliases:string[]}>> {
   return (await characterDirectory({ fresh }) || []).flatMap(char=> {
     const id=char.chaId || char.id;
@@ -103,7 +136,7 @@ async function entryFor(t: Target): Promise<{ char: Row; data: Row }> {
 async function read(t: Target): Promise<{ char: Row; roster: CharacterRecord[] }> {
   const { char, data } = await entryFor(t);
   // Copies: a kept bot serves many reads, and none may change it for the next.
-  return { char, roster: withBuffered(t, deepcopy((data.roster as unknown[]).map(value => ({ ...clean(object(value) || {}), scope: t.scope })))) };
+  return { char, roster: withBuffered(t, await rosterRows(t, data.roster as unknown[])) };
 }
 
 /**
@@ -234,7 +267,7 @@ export async function readCharacterRoster(scope:string):Promise<CharacterRecord[
   const bot=await openBotFor(scope);
   if(bot) {
     const t={index:bot.index,id:bot.id,scope:unifiedSessionIdForCharacter(bot.id)};
-    return withBuffered(t,deepcopy((entryData(bot.char,t).data.roster as unknown[]).map(value=>({...clean(object(value)||{}),scope:t.scope}))));
+    return withBuffered(t,await rosterRows(t,entryData(bot.char,t).data.roster as unknown[]));
   }
   const t=await target(scope);return t?(await read(t)).roster:[];
 }
@@ -284,11 +317,11 @@ export async function viewerCharacterRosters(onReadError?: (scope: string, error
     if (!id) return rows;
     scope = unifiedSessionIdForCharacter(id);
     const { data } = entryData(char, { index, id, scope });
-    rows.push(...withBuffered({ index, id, scope }, (data.roster as unknown[]).map(value => ({ ...clean(object(value) || {}), scope }))));
+    rows.push(...withBuffered({ index, id, scope }, await rosterRows({ id, scope }, data.roster as unknown[])));
   } catch (error) { if (!onReadError) throw error; onReadError(scope, error); }
   return rows;
 }
-export async function mutateCharacterRoster(scope:string,change:(rows:CharacterRecord[])=>CharacterRecord[],opts:{buffer?:boolean}={}):Promise<void> {
+export async function mutateCharacterRoster(scope:string,change:(rows:CharacterRecord[])=>CharacterRecord[],opts:{buffer?:boolean;keepOld?:boolean}={}):Promise<void> {
   if(scope==='__global__') return mutateShared(change);
   // A change that waits for the bake's write names its bot by the open one (or the one its job holds): the write
   // itself finds the bot again. A write made now looks its bot up in the list, which also refuses two with one id.
@@ -300,29 +333,112 @@ export async function mutateCharacterRoster(scope:string,change:(rows:CharacterR
     const {roster}=await read(t);
     const next=change(roster).map(clean);
     if(new Set(next.map(row=>row.id)).size!==next.length) throw new Error('Duplicate roster IDs');
-    const ops=bufferedRosters.get(t.id) ?? { target: t, put: new Map<string, CharacterRecord>(), drop: new Set<string>() };
-    ops.target=t;
     const before=new Map(roster.map(row=>[row.id,unstamped([clean(row)])]));
     const after=new Set(next.map(row=>row.id));
-    for(const id of before.keys()) if(!after.has(id)) { ops.drop.add(id); ops.put.delete(id); }
-    for(const row of next) if(before.get(row.id)!==unstamped([row])) { ops.put.set(row.id,row); ops.drop.delete(row.id); }
+    const changed=next.filter(row=>before.get(row.id)!==unstamped([row])), removed=[...before.keys()].filter(id=>!after.has(id));
+    // People kept in plugin storage are written there at once: that is no write of the bot, so there is nothing to wait for.
+    const home=await storeHome(t.id), kept=await storedRoster(t.id), mine=(id:string)=>home.all || home.ids.has(id);
+    if(home.all || kept || changed.some(row=>mine(row.id))) {
+      const put=new Map(changed.filter(row=>mine(row.id)).map(row=>[row.id,row])), out=new Set([...removed,...changed.filter(row=>!mine(row.id)).map(row=>row.id)]);
+      const rows=[...(kept?.rows || []).map(row=>clean(row)).filter(row=>!out.has(row.id)).map(row=>put.get(row.id) ?? row), ...[...put.values()].filter(row=>!(kept?.rows || []).some(old=>old.id===row.id))];
+      // With every person kept there the bot is never written, so a deleted id is remembered: the entry may still hold its old copy.
+      // (Someone written again under a remembered id is no longer gone, wherever they are written.)
+      await writeStore(t.id,kept,{rows,gone:[...(kept?.gone || []),...(home.all ? removed : [])].filter(id=>!changed.some(row=>row.id===id))});
+    }
+    if(home.all) return;
+    const ops=bufferedRosters.get(t.id) ?? { target: t, put: new Map<string, CharacterRecord>(), drop: new Set<string>() };
+    ops.target=t;
+    for(const id of removed) { ops.drop.add(id); ops.put.delete(id); }
+    for(const row of changed) if(!mine(row.id)) { ops.put.set(row.id,row); ops.drop.delete(row.id); }
     if(ops.put.size || ops.drop.size) bufferedRosters.set(t.id,ops);
   });
   await serializeSessionStorage(async()=> {
     const host=risuHost();if(!host?.setCharacterToIndex) throw new Error('Character lorebook writing unavailable');
     const {char,data}=await readEntryData(t);
+    const home=await storeHome(t.id), kept=await storedRoster(t.id), mine=(id:string)=>home.all || home.ids.has(id);
     // Built on what reads show, waiting changes included: this write carries them too.
-    const roster=withBuffered(t,(data.roster as unknown[]).map(value=>({...clean(object(value)||{}),scope:t.scope})));
+    const roster=withBuffered(t,await rosterRows(t,data.roster as unknown[]));
     const next=change(roster).map(clean);
     if(new Set(next.map(row=>row.id)).size!==next.length) throw new Error('Duplicate roster IDs');
     const stored=(data.roster as unknown[]).map(value=>clean(object(value)||{}));
-    if(data.characterId===t.id && unstamped(stored)===unstamped(next)) { bufferedRosters.delete(t.id); return; }
-    await host.setCharacterToIndex(t.index,{...char,globalLore:rosterLore(char,t,data,next)});
-    forgetBots();
+    const nextIds=new Set(next.map(row=>row.id)), storedIds=new Set(stored.map(row=>row.id));
+    if(home.all) {
+      // Every person in plugin storage: the bot is read (what its entry still holds) and never written. Someone deleted
+      // whose old copy is in the entry is remembered, or the entry would bring them back.
+      const removed=roster.map(row=>row.id).filter(id=>!nextIds.has(id));
+      const wrote=await writeStore(t.id,kept,{rows:next,gone:[...(kept?.gone || []),...removed].filter(id=>storedIds.has(id) && !nextIds.has(id))});
+      bufferedRosters.delete(t.id);
+      if(wrote && byId((await read(t)).roster.map(clean))!==byId(next)) throw new Error('Character roster save verification failed');
+      return;
+    }
+    // In the bot: its own people as they now are, and its old copies of those kept in plugin storage, left as they were
+    // (only someone deleted goes). With nobody kept there this is the whole roster, as before.
+    const loreNext=home.ids.size || kept ? [...next.filter(row=>!mine(row.id)),...stored.filter(row=>nextIds.has(row.id) && mine(row.id))] : next;
+    const loreSame=data.characterId===t.id && unstamped(stored)===unstamped(loreNext);
+    if(!loreSame) {
+      await host.setCharacterToIndex(t.index,{...char,globalLore:rosterLore(char,t,data,loreNext)});
+      forgetBots();
+    }
     // This write already holds every waiting change it was built on (reads include them).
     bufferedRosters.delete(t.id);
-    if(JSON.stringify((await read(t)).roster.map(clean))!==JSON.stringify(next)) throw new Error('Character roster save verification failed');
+    // Then plugin storage: its people, and nobody just written into the bot (it would win over the bot's row). The bot
+    // first: a row on its way back is in both for a moment, never in neither. `keepOld`: what leaves is kept aside.
+    const leaving=opts.keepOld ? (kept?.rows || []).map(row=>clean(row)).filter(row=>!mine(row.id)) : [];
+    const storeWrote=await writeStore(t.id,kept,{rows:next.filter(row=>mine(row.id)),gone:[],...(leaving.length ? {old:leaving} : {})});
+    if(loreSame && !storeWrote) return;
+    const reread=(await read(t)).roster.map(clean);
+    if(home.ids.size || kept ? byId(reread)!==byId(next) : JSON.stringify(reread)!==JSON.stringify(next)) throw new Error('Character roster save verification failed');
   });
+}
+
+/** Every bot there is now (the list read again), for work done on all of them. Empty when the host cannot list bots. */
+export async function rosterBots(): Promise<Array<{ id: string; index: number; scope: string }>> {
+  return (await targets(true)).map(({ id, index, scope }) => ({ id, index, scope }));
+}
+/**
+ * A person a job registered and then filed (폴더 메모) in a folder kept in plugin storage, while the registration
+ * still waits for the bake's write: it goes to plugin storage now and waits no more, so it is never written into the bot.
+ */
+export async function settleBufferedRoster(scope: string, ids: readonly string[]): Promise<void> {
+  const bot = await openBotFor(scope), ops = bot ? bufferedRosters.get(bot.id) : undefined;
+  if (!bot || !ops) return;
+  const home = await storeHome(bot.id), moving = ids.filter(id => (home.all || home.ids.has(id)) && ops.put.has(id));
+  if (!moving.length) return;
+  await serializeSessionStorage(async () => {
+    const kept = await storedRoster(bot.id), put = new Map(moving.map(id => [id, clean(ops.put.get(id)!)]));
+    const rows = [...(kept?.rows || []).map(row => clean(row)).map(row => put.get(row.id) ?? row), ...[...put.values()].filter(row => !(kept?.rows || []).some(old => old.id === row.id))];
+    await writeStore(bot.id, kept, { rows, gone: (kept?.gone || []).filter(id => !put.has(id)) });
+    for (const id of moving) ops.put.delete(id);
+    if (!ops.put.size && !ops.drop.size) bufferedRosters.delete(bot.id);
+  });
+}
+/** The bot's entry rows that plugin storage's rows stand in front of: old copies, never read. `drop`: taken out, in one character write. */
+export async function shadowedRosterRows(scope: string, drop = false): Promise<number> {
+  const t = await target(scope, drop);
+  if (!t) return 0;
+  const count = async (): Promise<{ char: Row; data: Row; stored: CharacterRecord[]; shadowed: Set<string> }> => {
+    const { char, data } = await readEntryData(t), kept = await storedRoster(t.id);
+    const hidden = new Set([...(kept?.rows || []).map(row => String(row.id)), ...(kept?.gone || [])]);
+    const stored = (data.roster as unknown[]).map(value => clean(object(value) || {}));
+    return { char, data, stored, shadowed: new Set(stored.filter(row => hidden.has(row.id)).map(row => row.id)) };
+  };
+  if (!drop) return (await count()).shadowed.size;
+  let gone = 0;
+  await serializeSessionStorage(async () => {
+    const host = risuHost();
+    if (!host?.setCharacterToIndex) throw new Error('Character lorebook writing unavailable');
+    const { char, data, stored, shadowed } = await count();
+    if (!shadowed.size) return;
+    const next = stored.filter(row => !shadowed.has(row.id));
+    await host.setCharacterToIndex(t.index, { ...char, globalLore: rosterLore(char, t, data, next) });
+    forgetBots();
+    if ((await count()).shadowed.size) throw new Error('Character roster save verification failed');
+    // Nobody deleted can come back from the entry any more: nothing left to remember.
+    const kept = await storedRoster(t.id);
+    if (kept?.gone.length) await saveStoredRoster(t.id, { ...kept, gone: [] });
+    gone = shadowed.size;
+  });
+  return gone;
 }
 
 export const SHARED_ROSTER_LORE = 'omni.nexus.data.globalcharacter';

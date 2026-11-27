@@ -35,6 +35,11 @@ export interface FolderViewOptions {
   order?: { css: boolean; saved: () => string[]; save: (ids: string[]) => Promise<void> };
   /** Somewhere else in the list a tile may be dropped (전역 로스터's folder in a chat's grid): what a drop there does. */
   dropInto?: { selector: string; drop: (ids: string[]) => void };
+  /**
+   * A bot's character folders: a folder may keep its people in plugin storage (`folder`: the sheet asks; `all`: the
+   * 대시보드 already keeps everyone there, so the sheet only says so). Absent: no such choice (전역 로스터, presets).
+   */
+  storeChoice?: () => 'folder' | 'all';
   /** A tile's menu: a finger held it where it was. */
   itemMenu?: (tile: HTMLElement, x: number, y: number) => void;
   noun: string;
@@ -123,7 +128,7 @@ export function mountFolderView(o: FolderViewOptions): FolderView {
   const blank = (): LookFolder => ({ id: `f_${uuid()}`, name: '', members: [] });
   const countIn = (f: LookFolder): number => { const ids = new Set(o.tiles().map(o.idOf)); return f.members.filter(member => ids.has(member)).length; };
   async function create(): Promise<void> {
-    const made = await folderDialog(blank(), { looks: o.looks, fresh: true, noun: o.noun, count: 0 });
+    const made = await folderDialog(blank(), { looks: o.looks, fresh: true, noun: o.noun, count: 0, store: o.storeChoice?.() });
     if (made && made !== 'delete') await persist([...folders, made]);
   }
   async function remove(f: LookFolder): Promise<void> {
@@ -132,7 +137,7 @@ export function mountFolderView(o: FolderViewOptions): FolderView {
     await persist(folders.filter(row => row.id !== f.id));
   }
   async function edit(f: LookFolder): Promise<void> {
-    const next = await folderDialog(f, { looks: o.looks, fresh: false, noun: o.noun, count: countIn(f) });
+    const next = await folderDialog(f, { looks: o.looks, fresh: false, noun: o.noun, count: countIn(f), store: o.storeChoice?.() });
     if (next === 'delete') await remove(f);
     else if (next) await persist(folders.map(row => row.id === next.id ? next : row));
   }
@@ -140,7 +145,7 @@ export function mountFolderView(o: FolderViewOptions): FolderView {
     if (!ids.length) return;
     const target = await folderPicker(folders, o.noun);
     if (target === null) return;
-    if (target === NEW_FOLDER) { const made = await folderDialog(blank(), { looks: o.looks, fresh: true, noun: o.noun, count: ids.length }); if (made && made !== 'delete') await persist(moveToFolder([...folders, made], ids, made.id)); return; }
+    if (target === NEW_FOLDER) { const made = await folderDialog(blank(), { looks: o.looks, fresh: true, noun: o.noun, count: ids.length, store: o.storeChoice?.() }); if (made && made !== 'delete') await persist(moveToFolder([...folders, made], ids, made.id)); return; }
     await move(ids, target);
   }
 
@@ -231,7 +236,7 @@ export function mountFolderView(o: FolderViewOptions): FolderView {
 }
 
 const NEW_FOLDER = '\u0000new';
-function popup(html: string, onDismiss: () => void): { box: HTMLElement; close: () => void } {
+export function popup(html: string, onDismiss: () => void): { box: HTMLElement; close: () => void } {
   const bg = document.createElement('div'); bg.className = 'pop-bg on nx-folder-bg';
   const box = document.createElement('div'); box.className = 'pop on nx-folder-pop'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
   box.innerHTML = html;
@@ -264,7 +269,7 @@ const LOOK_HINTS: Record<FolderLookField, string> = { appearance: '예: slim, fr
  * A folder's sheet: its name, and for a character folder the looks its members share, grouped as the character
  * editor groups them. Resolves the folder to save, 'delete' (폴더 삭제, when editing), or null when closed.
  */
-function folderDialog(f: LookFolder, o: { looks: boolean; fresh: boolean; noun: string; count: number }): Promise<LookFolder | 'delete' | null> {
+function folderDialog(f: LookFolder, o: { looks: boolean; fresh: boolean; noun: string; count: number; store?: 'folder' | 'all' }): Promise<LookFolder | 'delete' | null> {
   return new Promise(resolve => {
     const input = (name: FolderLookField) => `<label class="nx-folder-field"><span>${LOOK_LABELS[name]}</span><input data-folder-field="${name}" value="${esc(f[name] || '')}" placeholder="${LOOK_HINTS[name]}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`;
     const area = (name: FolderLookField) => `<label class="nx-folder-field wide"><span>${LOOK_LABELS[name]}</span><textarea rows="2" data-folder-field="${name}" placeholder="${LOOK_HINTS[name]}" autocapitalize="off" spellcheck="false">${esc(f[name] || '')}</textarea></label>`;
@@ -274,6 +279,7 @@ function folderDialog(f: LookFolder, o: { looks: boolean; fresh: boolean; noun: 
       + `<div class="nx-sheet-body">`
       + `<label class="nx-folder-field name"><span>폴더 이름</span><input data-folder-field="name" maxlength="80" value="${esc(f.name)}" placeholder="예: 네일샵 직원" autocomplete="off"></label>`
       + (o.looks ? `<label class="nx-folder-field memo"><span>폴더 메모 <small>어떤 캐릭터를 이 폴더에 넣을지</small></span><textarea rows="2" data-folder-field="memo" maxlength="600" placeholder="예: 네일샵에서 일하는 직원들">${esc(f.memo || '')}</textarea><small class="nx-folder-hint">적어 두면 LLM이 새 캐릭터를 만들 때 이 메모를 읽고 맞는 폴더에 넣습니다. 비워 두면 이 폴더는 LLM에게 알리지 않습니다.</small></label>` : '')
+      + (o.store ? `<label class="nx-folder-field store"><span>저장 위치</span><span><input type="checkbox" data-folder-store ${o.store === 'all' || f.store === 'plugin' ? 'checked' : ''} ${o.store === 'all' ? 'disabled' : ''}> 이 폴더의 캐릭터는 플러그인 저장소에 저장</span><small class="nx-folder-store-hint">${o.store === 'all' ? '대시보드에서 모든 캐릭터를 플러그인 저장소에 두도록 정해 두었습니다.' : '봇의 로어북에 넣지 않아, 엑스트라처럼 많이 쌓이는 캐릭터를 두기 좋습니다. 봇을 내보낼 때는 따라가지 않습니다.'}</small></label>` : '')
       + (o.looks ? `<section class="nx-folder-looks"><header><b>폴더 공통 태그</b><small>샷을 만들 때 이 폴더의 캐릭터에게 함께 들어갑니다. 캐릭터에 저장되지는 않습니다.</small></header>`
         + `<div class="nx-folder-group"><h4>외형 <small>캐릭터의 외형 태그와 합쳐집니다</small></h4>${area('appearance')}</div>`
         + `<div class="nx-folder-group"><h4>머리 · 눈 · 키 · 나이 <small>캐릭터의 그 칸이 비어 있을 때만 쓰입니다</small></h4><div class="nx-folder-grid">${(['hair_color', 'hair_style', 'eye_color', 'height', 'age'] as const).map(input).join('')}</div></div>`
@@ -289,6 +295,8 @@ function folderDialog(f: LookFolder, o: { looks: boolean; fresh: boolean; noun: 
       if (o.looks) for (const key of FOLDER_LOOK_FIELDS) { const value = read(key); if (value) next[key] = value; }
       const memo = o.looks ? read('memo') : '';
       if (memo) next.memo = memo;
+      // With everyone kept there by the 대시보드 the box only says so: the folder's own choice stays as it was.
+      if (o.store === 'all' ? f.store === 'plugin' : o.store === 'folder' && box.querySelector<HTMLInputElement>('[data-folder-store]')?.checked) next.store = 'plugin';
       close(); resolve(next);
     };
     box.addEventListener('click', event => {

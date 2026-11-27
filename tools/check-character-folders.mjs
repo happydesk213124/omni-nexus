@@ -220,6 +220,63 @@ try {
   assert.equal(await pin.isVisible(), false);
   await page.locator('#nx-char-search').fill('');
   assert.equal(await pin.isVisible(), true);
+
+  // 폴더 수정 › 저장 위치: the folder's people are written to plugin storage; the bot's own copy is left where it was.
+  const storeRows = () => page.evaluate(() => (stored('onx_roster_store_folder-bot')?.rows || []).map(row => row.id).sort());
+  await page.locator('#nx-char-session-list [data-ux-folder]').first().click();
+  await page.locator('[data-folder-scope="session"] [data-folder-edit]').click();
+  const storeBox = page.locator('#nx-folder-pop [data-folder-store]');
+  assert.deepEqual([await storeBox.isChecked(), await storeBox.isEnabled()], [false, true], 'a bot\'s folder may choose, and has not');
+  await storeBox.check();
+  await page.locator('#nx-folder-pop [data-folder-save]').click();
+  await page.waitForFunction(() => stored('onx_folders').characters['folder-bot'][0].store === 'plugin' && (stored('onx_roster_store_folder-bot')?.rows || []).length === 1);
+  assert.deepEqual(await storeRows(), ['beta']);
+  assert.equal(await page.evaluate(() => rosterNow().some(row => row.id === 'beta')), true, 'the bot is not rewritten for it');
+  assert.deepEqual(await shown(), ['Beta'], 'and the folder shows them as before');
+  await page.locator('[data-folder-scope="session"] [data-folder-crumb]').click();
+  // 전역 로스터's folders have no such choice: its people live in a module.
+  await page.evaluate(() => document.querySelector('[data-ux-scope="global"]').click());
+  await page.locator('#nx-char-new-folder').click();
+  assert.equal(await page.locator('#nx-folder-pop [data-folder-store]').count(), 0);
+  await page.locator('#nx-folder-pop [data-folder-cancel]').first().click();
+  await page.evaluate(() => document.querySelector('[data-ux-scope="session"]').click());
+
+  // 대시보드 › 캐릭터 목록 저장 위치: changed, every bot's roster is copied once and nothing is deleted.
+  const openTab = async name => { await page.evaluate(async name => { folderRuntime.t.uiTab = name; await folderRuntime.paint(); }, name); };
+  await openTab('dashboard');
+  const mode = page.locator('#nx-roster-store-mode'), storeStatus = page.locator('#nx-roster-store-status');
+  await page.waitForFunction(() => !document.getElementById('nx-roster-store-mode').disabled);
+  assert.equal(await mode.inputValue(), 'lorebook');
+  const loreBefore = await page.evaluate(() => rosterNow().map(row => row.id).sort());
+  await mode.selectOption('plugin');
+  await page.waitForFunction(() => /플러그인 저장소\(으\)로 바꿨습니다/.test(document.getElementById('nx-roster-store-status').textContent));
+  assert.match(await storeStatus.textContent(), /원래 있던 것은 지우지 않았습니다/);
+  assert.equal(await page.evaluate(() => stored('onx_folders').rosterStore), 'plugin');
+  assert.deepEqual(await storeRows(), ['alpha', 'beta', 'gamma'], 'everyone copied to plugin storage');
+  assert.deepEqual(await page.evaluate(() => rosterNow().map(row => row.id).sort()), loreBefore, 'the bot as it was');
+  // 고아 메모리 정리: the bot's old copies are offered, unticked; ticked and confirmed, they leave the bot.
+  await page.locator('#nx-roster-orphans').click();
+  const orphanRows = page.locator('#nx-orphan-pop [data-orphan]');
+  await orphanRows.first().waitFor();
+  assert.equal(await orphanRows.count(), 1);
+  assert.match(await page.locator('#nx-orphan-pop .nx-orphan-list').textContent(), /로어북에 남은 옛 사본 · 3명/);
+  assert.equal(await orphanRows.first().isChecked(), false, 'a copy is deleted only when the user ticks it');
+  await orphanRows.first().check();
+  await page.locator('#nx-orphan-pop [data-orphan-go]').click();
+  await page.waitForFunction(() => /1개를 정리했습니다/.test(document.getElementById('nx-roster-store-status').textContent));
+  assert.deepEqual(await page.evaluate(() => rosterNow()), [], 'out of the bot');
+  await page.locator('#nx-roster-orphans').click();
+  await page.waitForFunction(() => /정리할 것이 없습니다/.test(document.getElementById('nx-roster-store-status').textContent));
+  // The 캐릭터 tab shows everyone as before, and a folder's sheet now only says where they are kept.
+  await openTab('characters');
+  await page.evaluate(() => folderRuntime.refresh().then(() => folderRuntime.paint()));
+  await tile('Alpha').waitFor();
+  assert.deepEqual(await shown(), ['Alpha', 'Gamma']);
+  await page.locator('#nx-char-session-list [data-ux-folder]').first().click();
+  assert.deepEqual(await shown(), ['Beta']);
+  await page.locator('[data-folder-scope="session"] [data-folder-edit]').click();
+  assert.deepEqual([await storeBox.isChecked(), await storeBox.isEnabled()], [true, false], 'kept there by the 대시보드: the box only says so');
+  await page.locator('#nx-folder-pop [data-folder-cancel]').first().click();
   assert.deepEqual(errors, []);
   console.log('[character folders] PASS: none until made, shared looks on the folder, mouse and held-finger drags in and out, 선택 → 폴더로, search across folders, ⋯ → 폴더로 이동, delete frees members');
 } finally {

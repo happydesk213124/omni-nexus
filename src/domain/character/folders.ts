@@ -14,11 +14,17 @@ export interface ItemFolder { id: string; name: string; members: string[] }
 /**
  * `memo` (폴더 메모): who belongs in the folder, in the user's words. It is what the character LLM files a new person
  * by, and the switch for it: a folder with no memo is never shown to the LLM, however many there are.
+ * `store`: its people are written to plugin storage, not into the bot (storage/character-roster). Absent: wherever
+ * the 대시보드's choice puts them.
  */
-export type LookFolder = ItemFolder & Partial<Record<FolderLookField, string>> & { memo?: string };
-/** `order`: the 캐릭터 tab's tiles as the user arranged them, per roster (ids; anyone not listed follows in the roster's own order). */
-/** `hideGlobalFolder`: the 전역 로스터 folder that stands first in a chat's 캐릭터 grid is put away (the scope switch stays). */
-export interface FolderData { version: 1; characters: Record<string, LookFolder[]>; presets: ItemFolder[]; order?: Record<string, string[]>; hideGlobalFolder?: true }
+export type LookFolder = ItemFolder & Partial<Record<FolderLookField, string>> & { memo?: string; store?: 'plugin' };
+/**
+ * `order`: the 캐릭터 tab's tiles as the user arranged them, per roster (ids; anyone not listed follows in the roster's own order).
+ * `rosterStore`: 대시보드 › 캐릭터 목록 저장 위치. 'plugin': every bot's people are written to plugin storage; absent,
+ * into the bot's own lorebook entry as before (a folder may still send its own there).
+ * `hideGlobalFolder`: the 전역 로스터 folder that stands first in a chat's 캐릭터 grid is put away (the scope switch stays).
+ */
+export interface FolderData { version: 1; characters: Record<string, LookFolder[]>; presets: ItemFolder[]; order?: Record<string, string[]>; hideGlobalFolder?: true; rosterStore?: 'plugin' }
 
 const text = (value: unknown, max: number): string => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 const FOLDER_MAX = 200, MEMBER_MAX = 2000;
@@ -34,6 +40,7 @@ function folder(raw: unknown, looks: boolean, seen: Set<string>, taken: Set<stri
   if (looks) for (const field of FOLDER_LOOK_FIELDS) { const value = text(row[field], 2000); if (value) out[field] = value; }
   const memo = looks ? text(row.memo, 600) : '';
   if (memo) out.memo = memo;
+  if (looks && row.store === 'plugin') out.store = 'plugin';
   return out;
 }
 export function normalizeFolderList(raw: unknown, looks: boolean): LookFolder[] {
@@ -49,7 +56,7 @@ export function normalizeFolderData(raw: unknown): FolderData {
   const order: Record<string, string[]> = {};
   for (const [scope, list] of Object.entries(orders)) { const ids = normalizeOrder(list); if (scope && ids.length) order[scope] = ids; }
   // No order saved: no key, so a save without one is as it was.
-  return { version: 1, characters, presets: normalizeFolderList(data.presets, false), ...(Object.keys(order).length ? { order } : {}), ...(data.hideGlobalFolder === true ? { hideGlobalFolder: true as const } : {}) };
+  return { version: 1, characters, presets: normalizeFolderList(data.presets, false), ...(Object.keys(order).length ? { order } : {}), ...(data.hideGlobalFolder === true ? { hideGlobalFolder: true as const } : {}), ...(data.rosterStore === 'plugin' ? { rosterStore: 'plugin' as const } : {}) };
 }
 
 export function normalizeOrder(raw: unknown): string[] {

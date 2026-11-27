@@ -1206,8 +1206,13 @@
     .nx-folder-field input:focus, .nx-folder-field textarea:focus { outline: 2px solid #7132f5; outline-offset: -1px; }
     .nx-folder-field.name input { min-height: 44px; font-size: 16px; font-weight: 600; }
     .nx-folder-field .nx-invalid { border-color: #ff8f8f; }
+    .nx-folder-field.store input { width: auto; min-height: 0; padding: 0; margin: 0 6px 0 0; vertical-align: middle; }
+    .nx-folder-field.store > span + span { color: inherit; font-size: 13px; }
+    .nx-orphan-list { display: flex; flex-direction: column; gap: 8px; }
+    .nx-orphan-list label { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }
+    .nx-orphan-list label small { display: block; color: var(--muted); font-size: 12px; }
     .nx-folder-field > span > small { margin-left: 4px; opacity: .85; }
-    .nx-folder-hint { color: var(--muted); font-size: 11px; line-height: 1.45; }
+    .nx-folder-hint, .nx-folder-store-hint { color: var(--muted); font-size: 11px; line-height: 1.45; }
     .preset-tile.nx-folder-tile[data-folder-memo]::after { content: '✎'; position: absolute; right: 7px; top: 6px; color: #c4b5fd; font-size: 12px; }
     .nx-folder-looks { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--row); }
     .nx-folder-looks > header { display: flex; flex-direction: column; gap: 3px; }
@@ -1380,6 +1385,16 @@
               <button class="btn-ghost" type="button" id="nx-reset-windows">창위치 초기화</button>
               <button class="btn-ghost" type="button" id="nx-reset-settings">전체 초기화</button>
               <button class="btn-ghost" type="button" id="nx-reset-char-refs">레퍼런스 이미지 초기화</button>
+            </div>
+            <div class="block" id="nx-roster-store">
+              <b>캐릭터 목록 저장 위치</b>
+              <p class="lead" style="margin:6px 0 10px">삽화 캐릭터(봇별 목록)를 어디에 저장할지 고릅니다. <b>로어북</b>은 봇 안에 저장해 봇을 내보낼 때 같이 따라갑니다. <b>플러그인 저장소</b>는 봇을 건드리지 않아, 캐릭터가 많이 쌓여도 봇의 로어북이 커지지 않습니다. 바꾸면 지금 있는 목록을 새 위치로 한 번 복사하고, 원래 있던 것은 지우지 않습니다. 로어북일 때는 폴더마다 따로 플러그인 저장소로 보낼 수 있습니다(캐릭터 탭 › 폴더 수정).</p>
+              <div class="actions" style="padding-left:0">
+                <label class="sr-only" for="nx-roster-store-mode">캐릭터 목록 저장 위치</label>
+                <select class="ctrl" id="nx-roster-store-mode" style="width:auto;min-width:180px"><option value="lorebook">로어북 (봇 안)</option><option value="plugin">플러그인 저장소</option></select>
+                <button class="btn-ghost" type="button" id="nx-roster-orphans" title="지운 봇 앞으로 남은 데이터와, 저장 위치를 바꾸고 남은 옛 사본을 골라 지웁니다">고아 메모리 정리</button>
+              </div>
+              <small id="nx-roster-store-status" role="status" style="display:block;margin-top:8px;color:var(--muted)"></small>
             </div>
           </div>
         </div>

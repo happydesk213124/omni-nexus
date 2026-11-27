@@ -1,0 +1,67 @@
+import { psGet, psRemove, psSet } from './device-store';
+
+/**
+ * A bot's people kept in plugin storage instead of in the bot (대시보드 › 캐릭터 목록 저장 위치, or a folder's own
+ * choice). One key a bot (`onx_roster_store_<bot id>`), and one list of the bots that have one (`onx_roster_store`),
+ * so a bot with nothing here costs no read of its own.
+ *
+ * `rows` win over the rows of the same id in the bot's lorebook entry; `gone` are ids deleted here whose old copy is
+ * still in that entry (it must not come back); `old` is what the rows were before they were written back into the
+ * bot (kept, never read, until the user clears it).
+ */
+type Row = Record<string, unknown>;
+export interface StoredRoster { rows: Row[]; gone: string[]; old?: Row[] }
+export const ROSTER_STORE_INDEX = 'onx_roster_store';
+export const rosterStoreKey = (botId: string): string => `onx_roster_store_${botId}`;
+
+const object = (v: unknown): Row | null => v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Row : null;
+let index: string[] | null = null;
+const held = new Map<string, StoredRoster | null>();
+let writes: Promise<unknown> = Promise.resolve();
+
+async function bots(): Promise<string[]> {
+  if (index) return index;
+  const raw = object(await psGet(ROSTER_STORE_INDEX));
+  return index = [...new Set((Array.isArray(raw?.bots) ? raw.bots : []).map(String).filter(Boolean))];
+}
+/** The bots with rows kept here. */
+export async function storedRosterBots(): Promise<string[]> { return [...await bots()]; }
+
+function normalize(raw: unknown): StoredRoster | null {
+  const data = object(raw);
+  if (!data) return null;
+  const rows = (Array.isArray(data.rows) ? data.rows : []).map(object).filter((row): row is Row => !!row && typeof row.id === 'string' && !!row.id);
+  const gone = [...new Set((Array.isArray(data.gone) ? data.gone : []).map(String).filter(Boolean))];
+  const old = (Array.isArray(data.old) ? data.old : []).map(object).filter((row): row is Row => !!row);
+  return { rows, gone, ...(old.length ? { old } : {}) };
+}
+/** What is kept for a bot; null when nothing is. A copy: the caller may change it and hand it back. */
+export async function storedRoster(botId: string): Promise<StoredRoster | null> {
+  if (!botId || !(await bots()).includes(botId)) return null;
+  if (!held.has(botId)) held.set(botId, normalize(await psGet(rosterStoreKey(botId))));
+  const kept = held.get(botId);
+  return kept ? structuredClone(kept) : null;
+}
+/** Replaces what is kept for a bot; null (or nothing left to keep) takes its key away. One write after another. */
+export function saveStoredRoster(botId: string, next: StoredRoster | null): Promise<void> {
+  const done = writes.then(async () => {
+    const list = await bots(), keep = next && (next.rows.length || next.gone.length || next.old?.length) ? structuredClone(next) : null;
+    if (keep) {
+      await psSet(rosterStoreKey(botId), { version: 1, ...keep });
+      held.set(botId, keep);
+      if (!list.includes(botId)) { index = [...list, botId]; await psSet(ROSTER_STORE_INDEX, { version: 1, bots: index }); }
+    } else {
+      held.set(botId, null);
+      if (list.includes(botId)) {
+        // The list first: a key left behind is only unread, a listed bot with no key reads as nothing kept.
+        index = list.filter(id => id !== botId);
+        if (index.length) await psSet(ROSTER_STORE_INDEX, { version: 1, bots: index }); else await psRemove(ROSTER_STORE_INDEX);
+        await psRemove(rosterStoreKey(botId));
+      }
+    }
+  });
+  writes = done.catch(() => undefined);
+  return done;
+}
+/** For tests: forget what was read. */
+export function resetRosterStoreCache(): void { index = null; held.clear(); }

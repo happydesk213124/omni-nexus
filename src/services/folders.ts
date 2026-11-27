@@ -1,27 +1,17 @@
-import { FOLDERS_KEY, GLOBAL_SCOPE } from '../core/constants';
+import { GLOBAL_SCOPE } from '../core/constants';
 import { cleanText } from '../core/util/text';
-import { folderBrief, folderNamed, folderOf, moveToFolder, normalizeFolderData, normalizeFolderList, normalizeOrder, withFolderLooks, type FolderData, type FolderLookField, type ItemFolder, type LookFolder } from '../domain/character/folders';
-import { psGet, psSet } from '../storage/device-store';
-import { characterIdForRosterScope } from '../storage/character-roster';
+import { folderBrief, folderNamed, folderOf, moveToFolder, normalizeFolderList, normalizeOrder, withFolderLooks, type FolderData, type FolderLookField, type ItemFolder, type LookFolder } from '../domain/character/folders';
+import { loadFolderData, onFolderDataChange, peekFolderData, resetFolderDataCache, saveFolderData } from '../storage/folder-data';
+import { characterIdForRosterScope, mutateCharacterRoster, settleBufferedRoster } from '../storage/character-roster';
+import { dbg } from '../core/debug';
 
 /**
  * 폴더 of the 캐릭터 tab (per bot, and one list for 전역 로스터) and of the 스타일 프리셋 tab. Kept in plugin storage,
  * beside the rosters and never in them: filing a character rewrites no bot, and a save with no folder is as it was.
  */
-let cache: FolderData | null = null;
-let writes: Promise<unknown> = Promise.resolve();
-const listeners = new Set<() => void>();
-
-async function load(): Promise<FolderData> { return cache ??= normalizeFolderData(await psGet(FOLDERS_KEY)); }
-function save(): Promise<void> {
-  const data = cache!;
-  const done = writes.then(() => psSet(FOLDERS_KEY, data)).then(() => undefined);
-  writes = done.catch(() => undefined);
-  for (const listener of listeners) listener();
-  return done;
-}
+const load = loadFolderData, save = saveFolderData;
 /** The 캐릭터 or 프리셋 tab redraws when folders change under it (a new character filed by the LLM). */
-export function onFoldersChange(fn: () => void): () => void { listeners.add(fn); return () => { listeners.delete(fn); }; }
+export function onFoldersChange(fn: () => void): () => void { return onFolderDataChange(fn); }
 
 /** A roster's folder list: 전역 로스터's, or the bot's that owns the roster scope (any of its ids). */
 async function ownerKey(scope: string, characterId = ''): Promise<string> {
@@ -36,8 +26,15 @@ export async function saveCharacterFolders(scope: string, characterId: string, f
   const key = await ownerKey(scope, characterId);
   if (!key) throw new Error('폴더를 저장할 캐릭터 목록을 찾지 못했습니다.');
   const data = await load(), list = normalizeFolderList(folders, true);
+  const inStore = (rows: readonly LookFolder[] | undefined): Set<string> => new Set((rows || []).filter(f => f.store === 'plugin').flatMap(f => f.members));
+  const before = inStore(data.characters[key]), after = inStore(list);
   if (list.length) data.characters[key] = list; else delete data.characters[key];
   await save();
+  // Who is kept in plugin storage changed (a folder's choice, someone filed there or taken out): the roster is written
+  // as it is read, so each goes to where they now belong. A failure loses nobody: a row is read from where it is.
+  if (key !== GLOBAL_SCOPE && (before.size !== after.size || [...after].some(id => !before.has(id)))) {
+    await mutateCharacterRoster(key, rows => rows).catch(error => dbg('folders.store', { message: String((error as Error)?.message || error) }, 'warn'));
+  }
   return list;
 }
 /** The 캐릭터 tab's tiles as the user arranged them (ids). Empty: the roster's own order. */
@@ -91,6 +88,7 @@ export async function folderLooksReader(characterId: string): Promise<<T extends
  * stretches where its turn must not be given up. Nothing read yet, the rows return as they came.
  */
 export function rosterWithFolderLooksNow<T extends Row>(rows: T[], characterId: string): T[] {
+  const cache = peekFolderData();
   return cache ? joinFolderLooks(rows, cache, characterId) : rows;
 }
 export async function readFolders(): Promise<void> { await load(); }
@@ -118,6 +116,8 @@ export async function fileNewCharacter(scope: string, characterId: string, membe
   if (!target || folderOf(folders, memberId)) return;
   data.characters[key] = moveToFolder(folders, [memberId], target.id);
   await save();
+  // A folder kept in plugin storage: the person goes there now, not into the bot with the bake's write.
+  if (target.store === 'plugin') await settleBufferedRoster(scope, [memberId]).catch(error => dbg('folders.store', { message: String((error as Error)?.message || error) }, 'warn'));
 }
 /** For tests: forget what was read. */
-export function resetFolderCache(): void { cache = null; }
+export function resetFolderCache(): void { resetFolderDataCache(); }
