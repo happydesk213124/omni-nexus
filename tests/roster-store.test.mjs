@@ -48,6 +48,7 @@ test('플러그인 저장소: a conversion copies every bot once and deletes not
   assert.deepEqual(result.failed, []);
   assert.equal(await f.api.rosterStoreMode(), 'plugin');
   assert.deepEqual(ids((await f.kept()).rows), ['a', 'b', 'c'], 'copied to plugin storage');
+  assert.equal((await f.kept()).whole, true, 'as the whole roster: the bot\'s entry is not read from here on');
   assert.deepEqual(ids(await f.lore()), ['a', 'b', 'c'], 'and still in the bot: nothing was deleted');
   assert.equal(await f.kept('bot2'), null, 'a bot with nobody has nothing kept');
   assert.deepEqual(await f.read(), [['a', 'girl'], ['b', 'girl'], ['c', 'girl']], 'each person once');
@@ -56,8 +57,7 @@ test('플러그인 저장소: a conversion copies every bot once and deletes not
   await f.api.mutateCharacterRoster('bot1', rows => [...rows.filter(row => row.id !== 'b'), f.person('d')]);
   assert.deepEqual(f.botWrites, [], 'no write of the bot');
   assert.deepEqual(await f.read(), [['a', 'girl, red hair'], ['c', 'girl'], ['d', 'girl']], 'the edit, the delete and the new person');
-  assert.deepEqual((await f.kept()).gone, ['b'], 'someone deleted is remembered: the bot still holds their old copy');
-  assert.deepEqual(ids(await f.lore()), ['a', 'b', 'c'], 'the bot as it was');
+  assert.deepEqual(ids(await f.lore()), ['a', 'b', 'c'], 'the bot as it was: its old copy of someone deleted is not read back');
   // A job's registration waits for no bake here: it is written at once, and nothing is left to write at the bake.
   await f.api.mutateCharacterRoster('bot1', rows => [...rows, f.person('e')], { buffer: true });
   assert.deepEqual(ids((await f.kept()).rows), ['a', 'c', 'd', 'e']);
@@ -66,6 +66,49 @@ test('플러그인 저장소: a conversion copies every bot once and deletes not
   await f.api.mutateCharacterRoster('bot1', rows => [...rows, f.person('b', { appearance: 'boy' })]);
   assert.deepEqual((await f.kept()).gone, []);
   assert.deepEqual((await f.read()).find(row => row[0] === 'b'), ['b', 'boy'], 'the new one, not the bot\'s old copy');
+  // 고아 메모리 정리: everything the entry still holds is an old copy; taken out, nobody is gone.
+  const report = await f.api.orphanReport();
+  assert.deepEqual(report.items.map(item => [item.kind, item.botId, item.count]), [['copies', 'bot1', 3]]);
+  assert.equal(await f.api.cleanOrphans(report.items), 1);
+  assert.deepEqual(await f.lore(), []);
+  assert.deepEqual(ids((await f.api.readCharacterRoster('bot1'))), ['a', 'b', 'c', 'd', 'e']);
+});
+
+test('플러그인 저장소: a converted bot is read from plugin storage alone, its lorebook entry never opened', async () => {
+  const f = await fixture();
+  await f.api.mutateCharacterRoster('bot2', rows => [...rows, f.person('p')]);
+  await f.api.setRosterStoreMode('plugin');
+  assert.equal((await f.kept('bot2')).whole, true);
+  // An entry nobody could read: a read that opened it would throw.
+  const broke = async index => { const char = await risuai.getCharacterFromIndex(index); await risuai.setCharacterToIndex(index, { ...char, globalLore: char.globalLore.map(e => e.comment === 'omni.nexus.data.global' ? { ...e, content: 'broken{' } : e) }); };
+  await broke(0); await broke(1);
+  f.botWrites.length = 0;
+  const fetched = [], getChar = risuai.getCharacterFromIndex;
+  risuai.getCharacterFromIndex = async index => { fetched.push(index); return getChar(index); };
+  assert.deepEqual(await f.read(), [['a', 'girl'], ['b', 'girl'], ['c', 'girl']]);
+  assert.deepEqual(await f.read('bot2'), [['p', 'girl']]);
+  await f.api.mutateCharacterRoster('bot2', rows => [...rows, f.person('q')]);
+  await f.api.mutateCharacterRoster('bot2', rows => [...rows, f.person('r')], { buffer: true });
+  assert.deepEqual(ids(await f.api.allCharacterRosters()).filter(id => id.length === 1), ['a', 'b', 'c', 'p', 'q', 'r']);
+  assert.deepEqual(fetched.filter(index => index === 1), [], 'the bot that is not open is not fetched at all, to read or to write');
+  assert.deepEqual(f.botWrites, []);
+  risuai.getCharacterFromIndex = getChar;
+});
+
+test('플러그인 저장소: a bot that came after the conversion is read from its entry until its first write takes it whole', async () => {
+  const f = await fixture();
+  await f.api.setRosterStoreMode('plugin');
+  const entry = { comment: 'omni.nexus.data.global', key: '', secondkey: '', alwaysActive: false, selective: false, mode: 'normal', insertorder: 0, content: JSON.stringify({ version: 1, characterId: 'elsewhere', roster: [f.person('z')] }) };
+  await risuai.setCharacterToIndex(1, { chaId: 'bot2', name: 'Bot two', chats: [{ id: 'chat', message: [] }], globalLore: [entry] });
+  f.botWrites.length = 0;
+  assert.equal(await f.kept('bot2'), null);
+  assert.deepEqual(await f.read('bot2'), [['z', 'girl']], 'its people show');
+  await f.api.mutateCharacterRoster('bot2', rows => [...rows, f.person('y')], { buffer: true });
+  assert.deepEqual(ids((await f.kept('bot2')).rows), ['y', 'z'], 'everyone, the entry\'s people too');
+  assert.equal((await f.kept('bot2')).whole, true);
+  assert.deepEqual(f.botWrites, [], 'and the bot was not written');
+  assert.deepEqual(f.api.bufferedRosterTargets(), []);
+  assert.deepEqual(ids(await f.lore(1)), ['z'], 'nothing deleted');
 });
 
 test('back to 로어북: the bot gets everyone as they now are, and what plugin storage held is kept aside', async () => {

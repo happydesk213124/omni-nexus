@@ -9,6 +9,7 @@ import { saveStoredRoster, storedRoster, storedRosterBots } from '../storage/ros
  * 대시보드 › 캐릭터 목록 저장 위치: a bot's people in its own lorebook entry, or in plugin storage (storage/roster-store).
  * Changing it copies every bot's roster to the new place once; what was in the old place stays there until the user
  * clears it (고아 메모리 정리). A bot that could not be converted loses nobody: its rows are read from where they are.
+ * A bot converted to plugin storage is read from there alone from then on (its lorebook entry is not opened).
  */
 export type RosterStoreMode = 'lorebook' | 'plugin';
 export async function rosterStoreMode(): Promise<RosterStoreMode> { return (await loadFolderData()).rosterStore === 'plugin' ? 'plugin' : 'lorebook'; }
@@ -86,7 +87,7 @@ export async function cleanOrphans(picked: readonly Pick<OrphanItem, 'kind' | 'b
       if (await shadowedRosterRows(item.botId, true)) done++;
     } else {
       const kept = await storedRoster(item.botId);
-      if (kept?.old?.length) { await saveStoredRoster(item.botId, { rows: kept.rows, gone: kept.gone }); done++; }
+      if (kept?.old?.length) { const { old: _old, ...rest } = kept; await saveStoredRoster(item.botId, rest); done++; }
     }
   }
   return done;

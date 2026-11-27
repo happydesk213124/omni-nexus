@@ -5,12 +5,13 @@ import { psGet, psRemove, psSet } from './device-store';
  * choice). One key a bot (`onx_roster_store_<bot id>`), and one list of the bots that have one (`onx_roster_store`),
  * so a bot with nothing here costs no read of its own.
  *
- * `rows` win over the rows of the same id in the bot's lorebook entry; `gone` are ids deleted here whose old copy is
- * still in that entry (it must not come back); `old` is what the rows were before they were written back into the
- * bot (kept, never read, until the user clears it).
+ * `whole`: `rows` are the bot's whole roster, and its lorebook entry is not opened to read it (what that entry still
+ * holds is an old copy). Without it `rows` win over the rows of the same id in the entry, which gives everyone else;
+ * `gone` are ids deleted here whose old copy is still in that entry (it must not come back). `old` is what the rows
+ * were before they were written back into the bot (kept, never read, until the user clears it).
  */
 type Row = Record<string, unknown>;
-export interface StoredRoster { rows: Row[]; gone: string[]; old?: Row[] }
+export interface StoredRoster { rows: Row[]; gone: string[]; old?: Row[]; whole?: true }
 export const ROSTER_STORE_INDEX = 'onx_roster_store';
 export const rosterStoreKey = (botId: string): string => `onx_roster_store_${botId}`;
 
@@ -33,7 +34,7 @@ function normalize(raw: unknown): StoredRoster | null {
   const rows = (Array.isArray(data.rows) ? data.rows : []).map(object).filter((row): row is Row => !!row && typeof row.id === 'string' && !!row.id);
   const gone = [...new Set((Array.isArray(data.gone) ? data.gone : []).map(String).filter(Boolean))];
   const old = (Array.isArray(data.old) ? data.old : []).map(object).filter((row): row is Row => !!row);
-  return { rows, gone, ...(old.length ? { old } : {}) };
+  return { rows, gone, ...(old.length ? { old } : {}), ...(data.whole === true ? { whole: true as const } : {}) };
 }
 /** What is kept for a bot; null when nothing is. A copy: the caller may change it and hand it back. */
 export async function storedRoster(botId: string): Promise<StoredRoster | null> {
@@ -45,7 +46,7 @@ export async function storedRoster(botId: string): Promise<StoredRoster | null> 
 /** Replaces what is kept for a bot; null (or nothing left to keep) takes its key away. One write after another. */
 export function saveStoredRoster(botId: string, next: StoredRoster | null): Promise<void> {
   const done = writes.then(async () => {
-    const list = await bots(), keep = next && (next.rows.length || next.gone.length || next.old?.length) ? structuredClone(next) : null;
+    const list = await bots(), keep = next && (next.rows.length || next.gone.length || next.old?.length || next.whole) ? structuredClone(next) : null;
     if (keep) {
       await psSet(rosterStoreKey(botId), { version: 1, ...keep });
       held.set(botId, keep);
