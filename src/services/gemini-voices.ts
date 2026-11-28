@@ -21,6 +21,11 @@ function readLanguage(c?: Pick<TtsCharacter, 'language'>, settings: Pick<TtsSett
 }
 const own = (voice: Pick<TtsVoice, 'fishId'>): boolean => /^voice(key)?_/.test(voice.fishId);
 const prebuilt = new Set(GEMINI_PREBUILT_NAMES);
+/** The prebuilt voices a rebuilt list starts with: those still on the list (one taken off stays off), or all thirty. */
+function prebuiltKept(restore: boolean): TtsVoice[] {
+  const there = new Set(ttsData().geminiVoices.map(v => v.fishId));
+  return geminiPrebuiltVoices().filter(v => restore || there.has(v.fishId));
+}
 /**
  * Google refuses to design a voice described as a child's (어린이 → "child"), and the refusal names no field. The same
  * voice asked for by its sound — high-pitched and bright — is made. Korean words for a small child that are not in
@@ -111,7 +116,11 @@ export async function designVoice(input: { name: string; description: string; ge
   await saveTtsData();
   return made;
 }
-/** A preset taken off the list; a designed voice is let go at Google too (its place in the project's 200), and the cards that spoke with it read with the default voice. */
+/**
+ * A preset taken off the list, a prebuilt one too; a designed voice is let go at Google as well (its place in the
+ * project's 200), and the cards that spoke with it read with the default voice. A prebuilt voice taken off stays off
+ * (reading the list does not bring it back) until 기본 목록 불러오기; it can still be named as the default voice.
+ */
 export async function removeGeminiVoice(key: string): Promise<void> {
   const data = ttsData(), voice = data.geminiVoices.find(v => v.key === key);
   if (!voice) return;
@@ -121,13 +130,13 @@ export async function removeGeminiVoice(key: string): Promise<void> {
   await saveTtsData();
 }
 /**
- * The voice list read in: the prebuilt thirty first (cards speak with them), the voices designed here kept, then
- * what the list holds, each once. Kept to `max`: the whole list is saved with the TTS data, and a few thousand rows
+ * The voice list read in: the prebuilt voices first (cards speak with them; those taken off the list stay off,
+ * `restore` brings all thirty back), the voices designed here kept, then what the list holds, each once. Kept to `max`: the whole list is saved with the TTS data, and a few thousand rows
  * is a write of half a megabyte every time anything in it changes. The count returned is what the list offered.
  */
-export async function loadGeminiVoiceList(language = '', max = 300): Promise<number> {
+export async function loadGeminiVoiceList(language = '', max = 300, restore = false): Promise<number> {
   const data = ttsData(), listed = await listGeminiVoices({ gemini: data.settings.gemini }, language, 1000);
-  const keep = [...geminiPrebuiltVoices(), ...data.geminiVoices.filter(own)], have = new Set(keep.map(v => v.fishId));
+  const keep = [...prebuiltKept(restore), ...data.geminiVoices.filter(own)], have = new Set(keep.map(v => v.fishId));
   const bound = new Set(data.characters.map(c => c.geminiKey).filter(Boolean));
   // A voice a card speaks with stays whatever the new list holds.
   const kept = data.geminiVoices.filter(v => bound.has(v.key) && !have.has(v.fishId));
@@ -141,19 +150,20 @@ export async function loadGeminiVoiceList(language = '', max = 300): Promise<num
 /**
  * The list as a new install reads it: in the language lines are read in, else the whole catalog (one with no voice
  * so marked), kept to 300 and even by gender and pitch. What was read before goes; the prebuilt, the designed and
- * those a card speaks with stay. Returns how many the list offered.
+ * those a card speaks with stay. `restore` (기본 목록 불러오기): the prebuilt voices taken off the list come back too.
+ * Returns how many the list offered.
  */
-export async function loadDefaultGeminiVoiceList(settings: Pick<TtsSettings, 'translation'> = ttsData().settings): Promise<number> {
-  return await loadGeminiVoiceList(readLanguage(undefined, settings), 300) || await loadGeminiVoiceList('', 300);
+export async function loadDefaultGeminiVoiceList(settings: Pick<TtsSettings, 'translation'> = ttsData().settings, restore = false): Promise<number> {
+  return await loadGeminiVoiceList(readLanguage(undefined, settings), 300, restore) || await loadGeminiVoiceList('', 300, restore);
 }
 /**
- * The catalog voices read in are let go, back to the list of a new install before it read any: the prebuilt thirty,
- * the voices designed here and those a card speaks with stay. Nothing is asked of Google, and the list is not read
+ * The catalog voices read in are let go, back to the list of a new install before it read any: the prebuilt voices
+ * still on the list, the voices designed here and those a card speaks with stay. Nothing is asked of Google, and the list is not read
  * again by itself afterwards (목록 불러오기 reads it when wanted). Returns how many went.
  */
 export async function clearLoadedGeminiVoices(): Promise<number> {
   const data = ttsData(), bound = new Set(data.characters.map(c => c.geminiKey).filter(Boolean));
-  const keep = [...geminiPrebuiltVoices(), ...data.geminiVoices.filter(own)], have = new Set(keep.map(v => v.fishId));
+  const keep = [...prebuiltKept(false), ...data.geminiVoices.filter(own)], have = new Set(keep.map(v => v.fishId));
   const gone = data.geminiVoices.filter(v => !have.has(v.fishId) && !bound.has(v.key)).length;
   data.geminiVoices = [...keep, ...data.geminiVoices.filter(v => bound.has(v.key) && !have.has(v.fishId))];
   // Else the first line spoken would read the three hundred in again.

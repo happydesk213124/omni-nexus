@@ -130,6 +130,21 @@ test('모델 설정 › Gemini TTS: its fields saved, its connection tested; 「
     await page.locator('#gv-list .gv-row[data-key="gemini:voice_new1"] button.danger').click();
     await page.waitForFunction(() => !window.ttsData().geminiVoices.some(v => v.fishId === 'voice_new1'));
     assert.deepEqual(await page.evaluate(() => { const a = window.asked.at(-1); return [a.method, a.url]; }), ['DELETE', 'https://generativelanguage.googleapis.com/v1beta/voices/voice_new1']);
+    // 삭제 on a prebuilt voice too: off the list with nothing asked of Google; reading the list does not bring it back,
+    // 불러온 목록 지우기 neither; 기본 목록 불러오기 does.
+    const asksNow = await page.evaluate(() => window.asked.length);
+    assert.equal(await page.locator('#gv-list .gv-row button.danger').count(), 31, '삭제 on every tile');
+    await page.locator('#gv-list .gv-row[data-key="gemini:Sulafat"] button.danger').click();
+    await page.waitForFunction(() => /목록에서 지웠습니다\. 지금 30개/.test(document.getElementById('gv-status').textContent));
+    assert.equal(await page.evaluate(() => window.asked.length), asksNow, 'nothing asked of Google');
+    await page.locator('#gv-load').click();
+    await page.waitForFunction(() => /목록에 새 목소리가 없습니다\(지금 30개\)/.test(document.getElementById('gv-status').textContent));
+    await page.locator('#gv-clear').click();
+    await page.waitForFunction(() => /지울 목소리가 없습니다\(지금 30개\)/.test(document.getElementById('gv-status').textContent));
+    assert.equal(await page.evaluate(() => window.ttsData().geminiVoices.some(v => v.fishId === 'Sulafat')), false, 'still off the list');
+    await page.locator('#gv-reset').click();
+    await page.waitForFunction(() => /새 목소리가 없습니다\(지금 31개\)/.test(document.getElementById('gv-status').textContent));
+    assert.equal(await page.evaluate(() => window.ttsData().geminiVoices.filter(v => v.fishId === 'Sulafat').length), 1, 'back with 기본 목록 불러오기');
     // 캐릭터 특징을 말투에: a card's traits as the style of its lines, on a shared voice; none on a voice made for it.
     assert.equal(await page.evaluate(() => window.geminiPersona({ tags: ['차분함'], voiceKey: '', gender: 'female' }, 'Kore')), 'female character voice: calm');
     assert.equal(await page.evaluate(() => window.geminiPersona({ tags: ['차분함'], voiceKey: '', gender: 'female' }, 'voice_x')), '');

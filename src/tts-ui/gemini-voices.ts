@@ -17,7 +17,7 @@ const CSS = '#tts-gemini-voices .gv-bar{display:flex;flex-wrap:wrap;align-items:
   + '#tts-gemini-voices .gv-bar input{flex:1 1 160px;min-width:0}#tts-gemini-voices .gv-bar select{flex:0 0 auto;width:auto;min-width:0}'
   + '#tts-gemini-voices .gv-bar .actions{padding:0;flex-wrap:wrap}#tts-gemini-voices .gv-note{margin:0 0 12px;font-size:12px;line-height:1.5;color:var(--muted)}'
   // The list and its tiles are 음성 목록's (sound-ui/style.ts copies its rules over): number, name, tags, the voice's
-  // id where the folder is, ▶ 듣기 in the corner; a voice made here has 삭제 in the other.
+  // id where the folder is, ▶ 듣기 in the corner, 삭제 in the other (a prebuilt voice too: off the list, not gone from Google).
   + '#tts-gemini-voices .gv-row{cursor:pointer}#tts-gemini-voices .gv-row strong{overflow-wrap:anywhere}'
   + '#tts-gemini-voices .gv-row .gv-drop{position:absolute;top:8px;right:8px;min-height:30px;padding:4px 8px;font-size:11px;z-index:1}'
   + '#tts-gemini-voices .gv-form{display:grid;grid-template-columns:1fr auto;gap:8px;margin:0 0 12px;padding:10px;border:1px solid var(--line);border-radius:10px}#tts-gemini-voices .gv-form textarea,#tts-gemini-voices .gv-form .actions{grid-column:1/-1}#tts-gemini-voices .gv-form .actions{display:flex;gap:6px;padding:0}'
@@ -31,8 +31,8 @@ const PANEL = `<section class="panel" id="${GEMINI_VOICES_TAB}" role="tabpanel" 
   + '<button type="button" id="gv-load" title="이 키(또는 Vertex 계정)로 쓸 수 있는 목소리를 Google에서 불러옵니다">목록 불러오기</button>'
   + '<button type="button" id="gv-new" title="설명을 적어 새 목소리를 만듭니다">+ 목소리 만들기</button>'
   + '<button type="button" id="gv-each" title="자기만의 목소리가 없는 캐릭터마다 새 목소리를 만들어 줍니다">캐릭터마다 새 목소리</button>'
-  + '<button type="button" id="gv-reset" title="처음 설치했을 때처럼 Google 목록을 새로 받아 기본 목록 300개로 맞춥니다(만든 목소리와 캐릭터가 쓰는 목소리는 남습니다)">기본 목록 불러오기</button>'
-  + '<button type="button" id="gv-clear" title="Google에서 불러온 목소리를 목록에서 지우고 기본 30개로 되돌립니다(만든 목소리와 캐릭터가 쓰는 목소리는 남습니다)">불러온 목록 지우기</button></div></div>'
+  + '<button type="button" id="gv-reset" title="처음 설치했을 때처럼 Google 목록을 새로 받아 기본 목록 300개로 맞춥니다(지운 기본 목소리도 돌아오고, 만든 목소리와 캐릭터가 쓰는 목소리는 남습니다)">기본 목록 불러오기</button>'
+  + '<button type="button" id="gv-clear" title="Google에서 불러온 목소리를 목록에서 지웁니다(기본 목소리, 만든 목소리, 캐릭터가 쓰는 목소리는 남습니다)">불러온 목록 지우기</button></div></div>'
   + '<p class="gv-note">기본 목소리는 30개뿐이라 캐릭터가 많으면 같은 목소리가 겹칩니다. 「목록 불러오기」로 Google의 목소리를 더 가져오거나, 「캐릭터마다 새 목소리」로 캐릭터의 성별·특징 태그에 맞춘 목소리를 만들 수 있습니다(특징 조합이 같으면 같은 목소리를 쓰고, 만든 목소리는 Google 프로젝트에 저장, 200개까지). 고르지 않은 캐릭터와 나레이션은 모델 설정의 기본 목소리로 읽습니다.</p>'
   + '<div id="gv-form" class="gv-form" hidden><input id="gv-new-name" maxlength="80" placeholder="목소리 이름" aria-label="목소리 이름"><select id="gv-new-gender" aria-label="성별"><option value="">성별 미지정</option><option value="female">여성</option><option value="male">남성</option></select>'
   + '<textarea id="gv-new-about" rows="2" maxlength="2000" placeholder="어떤 목소리인지 · 예: 낮고 나른한 20대 여성, 말끝을 흐리는" aria-label="목소리 설명"></textarea>'
@@ -85,16 +85,19 @@ export class GeminiVoices {
       const listen = listenButton(() => ({ fishId: voice.fishId, engine: 'gemini' })); listen.classList.add('tile-audition');
       listen.addEventListener('click', event => event.stopPropagation());
       row.append(listen);
-      if (mine) {
-        const drop = document.createElement('button'); drop.type = 'button'; drop.className = 'danger gv-drop'; drop.textContent = '삭제';
-        drop.addEventListener('click', event => {
-          event.stopPropagation();
-          if (!confirm(`「${voice.name}」 목소리를 지울까요? Google에 저장된 목소리도 지워지고, 이 목소리를 쓰던 캐릭터는 기본 목소리로 읽습니다.`)) return;
-          drop.disabled = true;
-          void removeGeminiVoice(voice.key).then(() => { text('gv-status', '목소리를 지웠습니다.'); this.render(); }, error => { text('gv-status', String((error as Error)?.message || error)); drop.disabled = false; });
-        });
-        row.append(drop);
-      }
+      // 삭제 on every tile. A voice made here goes at Google too; any other only leaves the list (a prebuilt one comes
+      // back with 기본 목록 불러오기, a catalog one with 목록 불러오기).
+      const drop = document.createElement('button'); drop.type = 'button'; drop.className = 'danger gv-drop'; drop.textContent = '삭제';
+      drop.addEventListener('click', event => {
+        event.stopPropagation();
+        const used = users ? ' 이 목소리를 쓰던 캐릭터는 기본 목소리로 읽습니다.' : '';
+        if (!confirm(mine ? `「${voice.name}」 목소리를 지울까요? Google에 저장된 목소리도 지워지고, 이 목소리를 쓰던 캐릭터는 기본 목소리로 읽습니다.`
+          : `「${voice.name}」 목소리를 목록에서 지울까요?${used} 「기본 목록 불러오기」로 다시 가져올 수 있습니다.`)) return;
+        drop.disabled = true;
+        if (this.selected === voice.key) this.selected = '';
+        void removeGeminiVoice(voice.key).then(() => { text('gv-status', mine ? '목소리를 지웠습니다.' : `목록에서 지웠습니다. 지금 ${ttsData().geminiVoices.length}개입니다.`); this.render(); }, error => { text('gv-status', String((error as Error)?.message || error)); drop.disabled = false; });
+      });
+      row.append(drop);
       row.addEventListener('click', () => { if (this.picking && this.selected === voice.key) { this.applyPick(); return; } this.selected = voice.key; this.render(); });
       row.addEventListener('keydown', event => { if (event.target === row && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); this.selected = voice.key; if (this.picking) this.applyPick(); else this.render(); } });
       row.addEventListener('dblclick', () => { if (this.picking) { this.selected = voice.key; this.applyPick(); } });
@@ -121,10 +124,10 @@ export class GeminiVoices {
     // 기본 목록 불러오기: the list as a new install reads it (300, even by gender and pitch). Read first, then replaced:
     // a list that cannot be read leaves the one there. Voices designed here, and those a card speaks with, stay.
     on('gv-reset', async () => {
-      if (!confirm('Google 목록을 새로 받아 기본 목록(300개)으로 맞출까요? 지금 불러와 있는 목록은 바뀌고, 만든 목소리와 캐릭터가 쓰는 목소리는 남습니다.')) return;
+      if (!confirm('Google 목록을 새로 받아 기본 목록(300개)으로 맞출까요? 지금 불러와 있는 목록은 바뀌고, 지운 기본 목소리는 돌아옵니다. 만든 목소리와 캐릭터가 쓰는 목소리는 남습니다.')) return;
       const button = input('gv-reset'); button.disabled = true; text('gv-status', '기본 목록을 불러오는 중…');
       try {
-        const offered = await loadDefaultGeminiVoiceList();
+        const offered = await loadDefaultGeminiVoiceList(undefined, true);
         text('gv-status', offered ? `기본 목록으로 맞췄습니다. 지금 ${ttsData().geminiVoices.length}개입니다.` : `Google 목록에 새 목소리가 없습니다(지금 ${ttsData().geminiVoices.length}개).`);
         this.render();
       } catch (error) { text('gv-status', String((error as Error)?.message || error)); }
@@ -132,7 +135,7 @@ export class GeminiVoices {
     });
     // 불러온 목록 지우기: the way back from 목록 불러오기 (and the 300 read at first use). Nothing is asked of Google.
     on('gv-clear', async () => {
-      if (!confirm('Google에서 불러온 목소리를 목록에서 지우고 기본 30개로 되돌릴까요?\n만든 목소리와 캐릭터가 쓰는 목소리는 남습니다. 「목록 불러오기」로 언제든 다시 받을 수 있습니다.')) return;
+      if (!confirm('Google에서 불러온 목소리를 목록에서 지울까요?\n기본 목소리, 만든 목소리, 캐릭터가 쓰는 목소리는 남습니다. 「목록 불러오기」로 언제든 다시 받을 수 있습니다.')) return;
       const button = input('gv-clear'); button.disabled = true;
       try {
         const gone = await clearLoadedGeminiVoices();
