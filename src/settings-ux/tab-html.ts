@@ -205,6 +205,8 @@ export function tabHtml(tab: string, vendorHtml: string, settings?: {card?: Reco
   if (card) {
     const preset = out.querySelector<HTMLSelectElement>('#nx-llm-guardrail-preset');
     const upscaleMode = out.querySelector<HTMLSelectElement>('#nx-upscale-button-mode');
+    const tagBracket = out.querySelector<HTMLSelectElement>('#nx-stream-tag-bracket');
+    if (tagBracket) for (const option of tagBracket.options) option.toggleAttribute('selected', option.value === (['math', 'percent', 'dollar', 'at'].includes(String(card.stream_tag_bracket)) ? card.stream_tag_bracket : 'square'));
     if (upscaleMode) for (const option of upscaleMode.options) option.toggleAttribute('selected', option.value === (card.upscale_button_mode === 'upscale' || card.upscale_button_mode === 'upscale_webp' ? card.upscale_button_mode : 'original'));
     if (preset) for (const option of preset.options) option.toggleAttribute('selected', option.value === (card.llm_guardrail_preset || 'none'));
     const reverseBar = out.querySelector<HTMLSelectElement>('#nx-llm-reverse-bar');

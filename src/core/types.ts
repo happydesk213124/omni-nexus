@@ -325,6 +325,11 @@ export interface CardSettings {
   stream_inline_autogen?: boolean;
   /** The reply opens with one `[[inxc]]` cast block, so new people are registered before they speak. */
   stream_inline_cast_first?: boolean;
+  /**
+   * The marks a streaming-tag block's tags are written in: `[[inx1]]` (square), `⟦inx1⟧`, `%%inx1%%`, `$$inx1$$`,
+   * `@@inx1@@`. For a chat whose other modules read square brackets as their own; every pair is read whatever is set.
+   */
+  stream_tag_bracket?: 'square' | 'math' | 'percent' | 'dollar' | 'at';
   /** The chat state carries asset NAI metadata for people still missing looks. */
   stream_inline_asset_meta?: boolean;
   /** Speak the character line after bake. Stored under existing onx_* card blob. */

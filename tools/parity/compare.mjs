@@ -373,6 +373,9 @@ const normalize = (root) => {
         // equivalent; settings.stream_inline_contract asserts defaults, saving and coercion.
         // The cast block and the asset metadata in the chat state are its 2.0 options too.
         if (k === 'stream_inline_tags' || k === 'stream_inline_autogen' || k === 'stream_inline_cast_first' || k === 'stream_inline_asset_meta') continue;
+        // The marks its blocks are written in (스트리밍 태그 괄호): 1.x has no blocks at all. The same
+        // settings.stream_inline_contract step asserts its default, saving and the fallback for an unknown value.
+        if (k === 'stream_tag_bracket') continue;
         // 2.4 NAI5/4 routing, 1st/2nd preset, multi-key lists. No 1.x fields;
         // schema + nai-routing unit tests assert defaults and family pick.
         // Legacy `api_key` / `api_key_configured` still compared.

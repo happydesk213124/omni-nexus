@@ -5,6 +5,7 @@
  * a forced 2:3 box made portraits taller than the chat.
  */
 import { imageHistoryControls, imageHistoryCss } from './gallery/history-overlay';
+import { INLINE_CLOSE as C, INLINE_OPEN as O } from './prompt/inline-shot-pattern';
 export const INRAY_DISPLAY_MODULE_ID = 'inlay-inray-display';
 export const INRAY_DISPLAY_MODULE_NS = 'inlay.inray_display';
 export const INRAY_DISPLAY_MODULE_NAME = '⚛️Omni Nexus 디스플레이';
@@ -186,7 +187,8 @@ export function requestMarkerStripScript() {
  * reply is saved. A block not closed (yet) shows as written: nothing after it is hidden.
  */
 export const INLINE_SHOT_DISPLAY_COMMENT = 'omni-inline-shot-display';
-const INLINE_BODY = String.raw`(?:(?!\[\[\/?inx)[\s\S]){0,12000}?`;
+// O, C: a tag's opening and closing marks, any of the pairs a block may be written in (inline-shot-pattern.ts).
+const INLINE_BODY = String.raw`(?:(?!${O}\/?inx)[\s\S]){0,12000}?`;
 const INLINE_ASPECTS = [['landscape', 1216, 832, -10041], ['square', 1024, 1024, -10042], ['', 832, 1216, -10043]] as const;
 /** The waiting slot: the spinner frame exactly, its center pink. Taps on it generate the shot. */
 export const WAIT_CENTER = '#ec4899';
@@ -217,10 +219,10 @@ export function inlineShotDisplayScripts(scalePct: unknown = 100, _pending = fal
     // tag before it with no closing tag in between (closed later, or still streaming).
     // The literal opens the pattern so the lookbehind only runs at a block.
     { comment: `${INLINE_SHOT_DISPLAY_COMMENT}-thoughts`, type: 'editdisplay' as const, ableFlag: true, flag: 'gi<order -10040>',
-      in: String.raw`\[\[inx\d{1,3}\]\](?<=<(?:thoughts|think)\b[^>]*>(?:(?!<\/(?:thoughts|think)\s*>)[\s\S])*)(?:${INLINE_BODY}\[\[\/inx\d{1,3}\]\]|(?:(?!<\/(?:thoughts|think)\s*>)[\s\S]){0,12000})`, out: '' },
+      in: String.raw`${O}inx\d{1,3}${C}(?<=<(?:thoughts|think)\b[^>]*>(?:(?!<\/(?:thoughts|think)\s*>)[\s\S])*)(?:${INLINE_BODY}${O}\/inx\d{1,3}${C}|(?:(?!<\/(?:thoughts|think)\s*>)[\s\S]){0,12000})`, out: '' },
     ...INLINE_ASPECTS.map(([aspect, w, h, order]) => ({
       comment: `${INLINE_SHOT_DISPLAY_COMMENT}-${aspect || 'portrait'}`, type: 'editdisplay' as const, ableFlag: true, flag: `g<order ${order}>`,
-      in: String.raw`\[\[inx(\d{1,3})\]\]` + (aspect ? String.raw`(?=${INLINE_BODY}"aspect"\s*:\s*"${aspect}")` : '') + INLINE_BODY + String.raw`\[\[\/inx\1\]\]`,
+      in: String.raw`${O}inx(\d{1,3})${C}` + (aspect ? String.raw`(?=${INLINE_BODY}"aspect"\s*:\s*"${aspect}")` : '') + INLINE_BODY + String.raw`${O}\/inx\1${C}`,
       out: slot(w, h),
     })),
     // No rule hides an unclosed block any more: it hid everything from the block to
@@ -230,7 +232,7 @@ export function inlineShotDisplayScripts(scalePct: unknown = 100, _pending = fal
     { comment: `${INLINE_SHOT_DISPLAY_COMMENT}-cast`, type: 'editdisplay' as const, ableFlag: true, flag: 'g<order -10039>', in: INLINE_CAST_HIDE, out: '' },
   ];
 }
-const INLINE_CAST_HIDE = String.raw`\[\[inxc\]\](?:[\s\S]{0,12000}?\[\[\/inxc\]\]|[^\n]*)[ \t]*\n?`;
+const INLINE_CAST_HIDE = String.raw`${O}inxc${C}(?:[\s\S]{0,12000}?${O}\/inxc${C}|[^\n]*)[ \t]*\n?`;
 /** Nor is a cast block ever sent back to the model. */
 export function inlineCastRequestScript() {
   return { comment: 'omni-inline-shot-cast-request', type: 'editprocess' as const, ableFlag: true, flag: 'g', in: INLINE_CAST_HIDE, out: '' };
@@ -245,19 +247,19 @@ export function waitBlockDisplayScripts(scalePct: unknown = 100) {
   const frame = waitDisplayRegexScript(scalePct).out;
   return INLINE_ASPECTS.map(([aspect, w, h], i) => ({
     comment: `${WAIT_BLOCK_DISPLAY_COMMENT}-${aspect || 'portrait'}`, type: 'editdisplay' as const, ableFlag: true, flag: `g<order ${-10046 - i}>`,
-    in: String.raw`\[\[inxw(\d{1,3})\]\]` + (aspect ? String.raw`(?=${INLINE_BODY}"aspect"\s*:\s*"${aspect}")` : '') + INLINE_BODY + String.raw`\[\[\/inxw\1\]\]`,
+    in: String.raw`${O}inxw(\d{1,3})${C}` + (aspect ? String.raw`(?=${INLINE_BODY}"aspect"\s*:\s*"${aspect}")` : '') + INLINE_BODY + String.raw`${O}\/inxw\1${C}`,
     out: frame.replaceAll('$2', String(w)).replaceAll('$3', String(h)).replaceAll('$1', 'b$1'),
   }));
 }
 /** A waiting block is the slot, never story: no request carries its JSON. */
 export function waitBlockRequestScript() {
   return { comment: 'omni-wait-block-request', type: 'editprocess' as const, ableFlag: true, flag: 'g',
-    in: String.raw`\[\[inxw(\d{1,3})\]\][\s\S]{0,12000}?\[\[\/inxw\1\]\][ \t]*\n?`, out: '' };
+    in: String.raw`${O}inxw(\d{1,3})${C}[\s\S]{0,12000}?${O}\/inxw\1${C}[ \t]*\n?`, out: '' };
 }
 /** Blocks left in old replies (a failed or cancelled slot) are never sent back to the model. */
 export function inlineShotRequestScript() {
   return { comment: 'omni-inline-shot-request', type: 'editprocess' as const, ableFlag: true, flag: 'g',
-    in: String.raw`\[\[inx(\d{1,3})\]\][\s\S]{0,12000}?\[\[\/inx\1\]\][ \t]*\n?`, out: '' };
+    in: String.raw`${O}inx(\d{1,3})${C}[\s\S]{0,12000}?${O}\/inx\1${C}[ \t]*\n?`, out: '' };
 }
 
 export function spinnerDisplayRegexScript(scalePct:unknown=100) {

@@ -7,6 +7,7 @@ import { ensureCostumes } from '../domain/character/costume';
 import { characterHasAppearance, formatWearStateForPrompt } from '../domain/character/tags';
 import { comicGenOn } from '../domain/comic/kind';
 import { effectiveComicLlmBatch } from '../domain/comic/params';
+import { inlineBracket, inlineTag, INLINE_BRACKETS, type InlineBracket } from '../domain/prompt/inline-shot-pattern';
 import { formatPrevLocationLine } from '../domain/tagging/location';
 import { castInTexts, orderCast } from '../domain/tagging/recent-cast';
 import { authorNoteSystemContent } from '../domain/tagging/session-note';
@@ -56,19 +57,23 @@ function imageRange(): { min: number; max: number } {
   return { min, max: Math.max(min, Number(card.image_max ?? 3) || 3) };
 }
 
-export function blockRules(min: number, max: number, castFirst = false, costumes = false): string {
+/** `bracket`: the marks the tags are written in (card.stream_tag_bracket). `[[ ]]` gives the text as it always was. */
+export function blockRules(min: number, max: number, castFirst = false, costumes = false, bracket: InlineBracket = 'square'): string {
   const count = min === max ? `exactly ${max}` : `between ${min} and ${max}`;
+  const tag = (inner: string) => inlineTag(bracket, inner);
   return [
     INLINE_RULES_MARK,
     // Sent with every chat request: each rule in as few words as it takes.
     'Write your reply as you normally would, and mark its illustrations for the Omni Nexus image generator:',
-    `- Each image is one block on its own line, right after the line it shows: [[inx1]]{...}[[/inx1]], numbered 1, 2, 3… per reply. Write ${count} blocks per reply, at its most visual moments.`,
+    `- Each image is one block on its own line, right after the line it shows: ${tag('inx1')}{...}${tag('/inx1')}, numbered 1, 2, 3… per reply. Write ${count} blocks per reply, at its most visual moments.`,
     // Models drop the closing tag now and then; an unclosed block is no block and never drawn.
-    '- Always close every block with its own closing tag, same number, right after its JSON\'s final }: [[inx2]]{...}[[/inx2]]. A block without its [[/inxN]] is discarded and never drawn.',
+    `- Always close every block with its own closing tag, same number, right after its JSON's final }: ${tag('inx2')}{...}${tag('/inx2')}. A block without its ${tag('/inxN')} is discarded and never drawn.`,
+    // Another module in this chat reads square brackets as its own: a model that falls back to them loses the slot.
+    ...bracket === 'square' ? [] : [`- The tags are written with ${INLINE_BRACKETS[bracket][0]} and ${INLINE_BRACKETS[bracket][1]} exactly as shown, never with [[ ]].`],
     '- A block is ONE shot as raw JSON: one scenes[].shots[] item from the format below plus "place" (its place tags). No "line" or "paragraph": the block\'s position is the image\'s.',
     // The cast block registers people before their first line is even streamed, so
     // their portraits and voices can be ready when they speak; it draws nothing.
-    ...castFirst ? [`- Open every reply, before any story text, with ONE cast block on its own line: [[inxc]]{"place":"...","new_characters":[...]${costumes ? ',"new_costumes":[...]' : ''}}[[/inxc]]. "place": where the reply opens, as a shot's place. "new_characters": anyone in this reply who is new (not registered below, or listed as missing looks); [] when nobody is.${costumes ? ' "new_costumes": any outfit or form someone puts on for the first time in this reply; omit it when there is none.' : ''} Whatever it registers is not registered again.`] : [],
+    ...castFirst ? [`- Open every reply, before any story text, with ONE cast block on its own line: ${tag('inxc')}{"place":"...","new_characters":[...]${costumes ? ',"new_costumes":[...]' : ''}}${tag('/inxc')}. "place": where the reply opens, as a shot's place. "new_characters": anyone in this reply who is new (not registered below, or listed as missing looks); [] when nobody is.${costumes ? ' "new_costumes": any outfit or form someone puts on for the first time in this reply; omit it when there is none.' : ''} Whatever it registers is not registered again.`] : [],
     `- A person who is new, or listed below as missing looks, gets "new_characters" (and "new_costumes" when costumes are on) in the first block that shows them${castFirst ? ', unless the cast block already has them' : ''}. Registered people keep their exact names.`,
     '- Double-quoted JSON only, no markdown or comments. Never put a block inside dialogue quotes, code, a status panel or thinking. Never mention the blocks; the story stays exactly as it would be without them.',
     'The rules below were written for a separate tagging step returning one JSON object for a numbered message. Here they only describe what goes inside a block; anything about a single object, L numbers, line or paragraph does not apply.',
@@ -96,7 +101,7 @@ export async function inlineTagRules(): Promise<string> {
   const emotion = (await loadEmotionData().catch(() => null))?.settings;
   const costumeCues = card.costume === true && emotion?.costumes === true;
   return [
-    blockRules(min, max, card.stream_inline_cast_first !== false, card.costume === true),
+    blockRules(min, max, card.stream_inline_cast_first !== false, card.costume === true, inlineBracket(card.stream_tag_bracket)),
     costumeCues ? COSTUME_CUE_RULE : '',
     emotion?.nude === true ? NUDE_CUE_RULE : '',
     await taggerRules(card, { imageMin: min, imageMax: max, inline: true }),

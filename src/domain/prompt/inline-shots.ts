@@ -1,7 +1,7 @@
 import type { TaggerResult } from '../../core/types';
 import { parseJsonLoose } from '../../core/util/object';
 import { analysisBody } from './message-body';
-import { INLINE_CAST_CLOSED_SOURCE, INLINE_CAST_MASK_SOURCE, INLINE_SHOT_CLOSED_SOURCE as CLOSED_SOURCE, INLINE_SHOT_MASK_SOURCE, INLINE_WAIT_BLOCK_SOURCE } from './inline-shot-pattern';
+import { INLINE_CAST_CLOSED_SOURCE, INLINE_CAST_MASK_SOURCE, INLINE_CLOSE, INLINE_OPEN, INLINE_SHOT_CLOSED_SOURCE as CLOSED_SOURCE, INLINE_SHOT_MASK_SOURCE, INLINE_WAIT_BLOCK_SOURCE, inlineTag, type InlineBracket } from './inline-shot-pattern';
 
 export { INLINE_SHOT_MASK_SOURCE };
 
@@ -113,8 +113,21 @@ export function replaceInlineShotBlock(raw: unknown, n: number, replacement: str
  * once a reply ends — that extra chat write could land late or not at all in
  * Risu — so a block that has no image is itself the pink slot.
  */
-export function waitingInlineBlock(n: number, body: string): string {
-  return `[[inx${n}]]${body}[[/inx${n}]]`;
+export function waitingInlineBlock(n: number, body: string, bracket: InlineBracket = 'square'): string {
+  return inlineTag(bracket, `inx${n}`) + body + inlineTag(bracket, `/inx${n}`);
+}
+/**
+ * The closed blocks a reply still holds, written in `bracket`, their JSON untouched. A model told to write ⟦inx1⟧
+ * that wrote [[inx1]] anyway leaves a slot the other module still eats, so the reply's last save puts it right.
+ * A reply already written that way comes back as it was.
+ */
+export function rebracketInlineBlocks(raw: unknown, bracket: InlineBracket): string {
+  const text = String(raw ?? '');
+  // A function, not a string: a shot's JSON may hold `$&` or `$1`, and `$$` is one of the marks.
+  return text.replace(new RegExp(`${CLOSED_SOURCE}|${INLINE_WAIT_BLOCK_SOURCE}`, 'g'), (_whole: string, n?: string, body?: string, wait?: string, waitBody?: string) => {
+    const name = n !== undefined ? `inx${n}` : `inxw${wait}`;
+    return inlineTag(bracket, name) + String((n !== undefined ? body : waitBody) ?? '') + inlineTag(bracket, `/${name}`);
+  });
 }
 /** The slot of block n in a message: an older `inxw` block first, else the `inx` block itself. */
 export function waitingBlock(raw: unknown, n: number): { text: string; body: string; start: number } | null {
@@ -127,7 +140,7 @@ export function waitingBlock(raw: unknown, n: number): { text: string; body: str
 export function stripOpenInlineShotBlock(raw: unknown): string {
   const text = String(raw ?? ''), closed = inlineShotBlocks(text);
   const tail = closed.length ? closed[closed.length - 1]!.end : 0;
-  const open = /\[\[inx\d{1,3}\]\]/.exec(text.slice(tail));
+  const open = new RegExp(String.raw`${INLINE_OPEN}inx\d{1,3}${INLINE_CLOSE}`).exec(text.slice(tail));
   return open ? text.slice(0, tail + open.index).replace(/[ \t]*\n?$/, '').replace(/\n{3,}/g, '\n\n') : text;
 }
 /** The reply's cast block: the first closed one outside reasoning, or null. */
@@ -166,7 +179,7 @@ export function inlineCastPlace(body: unknown): string {
 /** A cast block only registers people: it leaves the reply when the reply is baked (an unclosed one too). */
 export function stripInlineCastBlocks(raw: unknown): string {
   const text = String(raw ?? '');
-  if (!text.includes('[[inxc]]')) return text;
+  if (!text.includes('inxc')) return text;
   return text.replace(new RegExp(`(?:${INLINE_CAST_MASK_SOURCE})[ \\t]*\\n?`, 'g'), '').replace(/\n{3,}/g, '\n\n');
 }
 /** Removes every block (and a still-open one at the end), keeping the prose as written. */

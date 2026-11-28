@@ -495,6 +495,15 @@ try {
   assert.equal(await page.evaluate(()=>uxTestRuntime.t.backendSettings.card.upscale_button_mode),'upscale_webp');
   await page.evaluate(async()=>{uxTestRuntime.t.uiTab='dashboard';await uxTestRuntime.paint();uxTestRuntime.t.uiTab='gen_options';await uxTestRuntime.paint();});
   assert.equal(await page.locator('#nx-upscale-button-mode').inputValue(),'upscale_webp','survives a repaint');
+  // 블록 괄호 (스트리밍 태그): five pairs, [[ ]] by default; the one chosen is saved and survives a repaint.
+  const bracket=page.locator('#nx-stream-tag-bracket');
+  assert.deepEqual(await bracket.evaluate(el=>[...el.options].map(o=>o.value)),['square','math','percent','dollar','at']);
+  assert.equal(await bracket.inputValue(),'square');
+  await bracket.selectOption('math');
+  await page.evaluate(()=>uxTestRuntime.flush());
+  assert.equal(await page.evaluate(()=>uxTestRuntime.t.backendSettings.card.stream_tag_bracket),'math');
+  await page.evaluate(async()=>{uxTestRuntime.t.uiTab='dashboard';await uxTestRuntime.paint();uxTestRuntime.t.uiTab='gen_options';await uxTestRuntime.paint();});
+  assert.equal(await page.locator('#nx-stream-tag-bracket').inputValue(),'math','survives a repaint');
   await page.evaluate(async()=>{uxTestRuntime.t.uiTab='dashboard';await uxTestRuntime.paint();});
   const quality=page.locator('#nx-image-webp-quality');
   await quality.fill('73'); await quality.dispatchEvent('change');

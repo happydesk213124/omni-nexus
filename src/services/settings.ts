@@ -568,6 +568,7 @@ export async function updateSettings(patch: Record<string, unknown>): Promise<Ap
     if ('stream_inline_tags' in card) merged.stream_inline_tags = ['true','1','on'].includes(String(card.stream_inline_tags));
     if ('stream_inline_autogen' in card) merged.stream_inline_autogen = !['false','0','off'].includes(String(card.stream_inline_autogen));
     if ('stream_inline_cast_first' in card) merged.stream_inline_cast_first = !['false','0','off'].includes(String(card.stream_inline_cast_first));
+    if ('stream_tag_bracket' in card) merged.stream_tag_bracket = ['math','percent','dollar','at'].includes(String(card.stream_tag_bracket)) ? card.stream_tag_bracket as 'math' | 'percent' | 'dollar' | 'at' : 'square';
     if ('stream_inline_asset_meta' in card) merged.stream_inline_asset_meta = !['false','0','off'].includes(String(card.stream_inline_asset_meta));
     if ('stream_lines_count' in card) merged.stream_lines_count = Math.max(2,Math.min(100,Math.floor(Number(card.stream_lines_count)) || 30));
     if ('stream_lines_image_min' in card || 'stream_lines_image_max' in card) {

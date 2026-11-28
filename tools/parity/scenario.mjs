@@ -307,6 +307,11 @@ export async function runScenario(N, handles) {
     await put('/v1/settings',{card:{stream_inline_tags:false,stream_inline_autogen:true,stream_inline_cast_first:true,stream_inline_asset_meta:true}});
     const restored=(await get('/v1/settings')).settings.card;
     if(saved.stream_inline_tags!==true || saved.stream_inline_autogen!==false || saved.stream_inline_cast_first!==false || saved.stream_inline_asset_meta!==false)throw Error('streaming tag settings did not save');
+    // 스트리밍 태그 괄호: [[ ]] unless chosen, one of the five kept, anything else back to [[ ]].
+    if(card.stream_tag_bracket!=='square')throw Error('block marks must default to [[ ]]');
+    const marked=(await put('/v1/settings',{card:{stream_tag_bracket:'math'}})).settings.card.stream_tag_bracket;
+    const unknown=(await put('/v1/settings',{card:{stream_tag_bracket:'curly'}})).settings.card.stream_tag_bracket;
+    if(marked!=='math' || unknown!=='square')throw Error(`block marks did not save: ${marked}, ${unknown}`);
     return {defaultOff:true,defaultAutogen:true,saved:true,coerced:coerced.stream_inline_tags===true && coerced.stream_inline_autogen===false && coerced.stream_inline_cast_first===false && coerced.stream_inline_asset_meta===false,restored:restored.stream_inline_tags===false && restored.stream_inline_autogen===true && restored.stream_inline_cast_first===true && restored.stream_inline_asset_meta===true};
   });
   // Streaming tags with 「이미지 바로 생성」 off: the reply's end writes nothing any more —

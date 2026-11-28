@@ -370,6 +370,7 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
   // Unset means on: a new switch must not stop images for people who turn tagging on.
   card.stream_inline_autogen = !['false', '0', 'off'].includes(String(card.stream_inline_autogen));
   card.stream_inline_cast_first = !['false', '0', 'off'].includes(String(card.stream_inline_cast_first));
+  card.stream_tag_bracket = ['math', 'percent', 'dollar', 'at'].includes(String(card.stream_tag_bracket)) ? card.stream_tag_bracket : 'square';
   card.stream_inline_asset_meta = !['false', '0', 'off'].includes(String(card.stream_inline_asset_meta));
   card.stream_lines_count = Math.max(2, Math.min(100, Math.floor(Number(card.stream_lines_count)) || 30));
   const lineImages=streamLineImageLimits(card);

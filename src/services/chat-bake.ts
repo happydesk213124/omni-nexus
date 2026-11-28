@@ -1,5 +1,6 @@
 import { insertAtAnalysisLine, analysisBody } from '../domain/prompt/message-body';
-import { replaceInlineShotBlock, stripInlineCastBlocks, stripOpenInlineShotBlock } from '../domain/prompt/inline-shots';
+import { rebracketInlineBlocks, replaceInlineShotBlock, stripInlineCastBlocks, stripOpenInlineShotBlock } from '../domain/prompt/inline-shots';
+import { inlineBracket } from '../domain/prompt/inline-shot-pattern';
 import { streamLineRange } from '../domain/prompt/stream-lines';
 import { measureWrite } from '../core/write-metrics';
 /**
@@ -363,7 +364,8 @@ export async function writeLineGroupSlots(target: ReturnType<typeof jobChatTarge
   if(!final)for(const [line,tokens] of [...groups].sort((a,b)=>b[0]-a[0]))next=insertAtAnalysisLine(next,line,normalizeInlineChatTextSide(getConfig().card.inline_chat_text_side),tokens.join(''));
   // A block no job placed (broken, cancelled) stays as a pink slot; only one cut off mid-JSON goes.
   // The cast block only registered people; it goes with the reply's last write.
-  if(final)next=stripInlineCastBlocks(stripOpenInlineShotBlock(next));
+  // A slot left in the reply is kept in the marks chosen (스트리밍 태그 괄호).
+  if(final)next=rebracketInlineBlocks(stripInlineCastBlocks(stripOpenInlineShotBlock(next)),inlineBracket(getConfig().card?.stream_tag_bracket));
   if(next===previousBody)return;
   setMessageBody(msg,next);
   await writeChat(loaded.host,target.charIndex,target.chatIndex,loaded.chat,{messageIndex:target.messageIndex,previousBody});

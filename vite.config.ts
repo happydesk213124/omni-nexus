@@ -661,6 +661,7 @@ const VENDOR_ASSET_NAI_SAVE_PATCH =
       stream_inline_autogen: document.getElementById("nx-stream-inline-autogen") ? ee("nx-stream-inline-autogen") : t.backendSettings?.card?.stream_inline_autogen !== !1,
       stream_inline_cast_first: document.getElementById("nx-stream-inline-cast") ? ee("nx-stream-inline-cast") : t.backendSettings?.card?.stream_inline_cast_first !== !1,
       stream_inline_asset_meta: document.getElementById("nx-stream-inline-asset-meta") ? ee("nx-stream-inline-asset-meta") : t.backendSettings?.card?.stream_inline_asset_meta !== !1,
+      stream_tag_bracket: (v => ["math", "percent", "dollar", "at"].includes(v) ? v : "square")(document.getElementById("nx-stream-tag-bracket") ? N("nx-stream-tag-bracket") : t.backendSettings?.card?.stream_tag_bracket),
 `;
 
 /** Card options: asset NAI select after solo+costume checks-grid. */
@@ -706,6 +707,7 @@ const VENDOR_ASSET_NAI_CT_PATCH =
       stream_inline_autogen: document.getElementById("nx-stream-inline-autogen") ? ee("nx-stream-inline-autogen") : e.stream_inline_autogen !== !1,
       stream_inline_cast_first: document.getElementById("nx-stream-inline-cast") ? ee("nx-stream-inline-cast") : e.stream_inline_cast_first !== !1,
       stream_inline_asset_meta: document.getElementById("nx-stream-inline-asset-meta") ? ee("nx-stream-inline-asset-meta") : e.stream_inline_asset_meta !== !1,
+      stream_tag_bracket: (v => ["math", "percent", "dollar", "at"].includes(v) ? v : "square")(document.getElementById("nx-stream-tag-bracket") ? N("nx-stream-tag-bracket") : e.stream_tag_bracket),
       asset_nai_tags: document.getElementById("nx-asset-nai-tags") ? N("nx-asset-nai-tags") || "off" : e.asset_nai_tags || "off",
       costume: document.getElementById("nx-costume") ? !!document.getElementById("nx-costume").checked : !!e.costume,
       fixed_prompt_prefix: document.getElementById("nx-fixed-prompt-prefix") ? String(N("nx-fixed-prompt-prefix") || "").slice(0, 8000) : String(e.fixed_prompt_prefix || "").slice(0, 8000),
@@ -10484,7 +10486,8 @@ const VENDOR_DT_FN_PATCH =
         stream_inline_tags: document.getElementById("nx-stream-inline-on") ? ee("nx-stream-inline-on") : t.backendSettings?.card?.stream_inline_tags === !0,
         stream_inline_autogen: document.getElementById("nx-stream-inline-autogen") ? ee("nx-stream-inline-autogen") : t.backendSettings?.card?.stream_inline_autogen !== !1,
         stream_inline_cast_first: document.getElementById("nx-stream-inline-cast") ? ee("nx-stream-inline-cast") : t.backendSettings?.card?.stream_inline_cast_first !== !1,
-        stream_inline_asset_meta: document.getElementById("nx-stream-inline-asset-meta") ? ee("nx-stream-inline-asset-meta") : t.backendSettings?.card?.stream_inline_asset_meta !== !1
+        stream_inline_asset_meta: document.getElementById("nx-stream-inline-asset-meta") ? ee("nx-stream-inline-asset-meta") : t.backendSettings?.card?.stream_inline_asset_meta !== !1,
+        stream_tag_bracket: (v => ["math", "percent", "dollar", "at"].includes(v) ? v : "square")(document.getElementById("nx-stream-tag-bracket") ? N("nx-stream-tag-bracket") : t.backendSettings?.card?.stream_tag_bracket)
       };
       t.backendSettings = t.backendSettings || {};
       t.backendSettings.card = { ...(t.backendSettings.card || {}), ...next };
