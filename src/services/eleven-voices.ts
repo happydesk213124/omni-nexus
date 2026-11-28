@@ -36,12 +36,15 @@ export async function addElevenVoice(input: string): Promise<TtsVoice> {
   return voice;
 }
 /** A voice taken off the list here (it stays at ElevenLabs); the cards that spoke with it read with the default voice. */
-export async function removeElevenVoice(key: string): Promise<void> {
-  const data = ttsData();
-  if (!data.elevenVoices.some(v => v.key === key)) return;
-  data.elevenVoices = data.elevenVoices.filter(v => v.key !== key);
-  for (const c of data.characters) if (c.elevenKey === key) delete c.elevenKey;
+export async function removeElevenVoice(key: string): Promise<void> { await removeElevenVoices([key]); }
+/** The same for many at once (다중선택 › 목록에서 빼기): one save. Returns how many left the list. */
+export async function removeElevenVoices(keys: readonly string[]): Promise<number> {
+  const data = ttsData(), drop = new Set(keys), gone = data.elevenVoices.filter(v => drop.has(v.key)).length;
+  if (!gone) return 0;
+  data.elevenVoices = data.elevenVoices.filter(v => !drop.has(v.key));
+  for (const c of data.characters) if (c.elevenKey && drop.has(c.elevenKey)) delete c.elevenKey;
   await saveTtsData();
+  return gone;
 }
 let listing: Promise<void> | undefined;
 /**

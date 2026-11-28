@@ -121,13 +121,18 @@ export async function designVoice(input: { name: string; description: string; ge
  * project's 200), and the cards that spoke with it read with the default voice. A prebuilt voice taken off stays off
  * (reading the list does not bring it back) until 기본 목록 불러오기; it can still be named as the default voice.
  */
-export async function removeGeminiVoice(key: string): Promise<void> {
-  const data = ttsData(), voice = data.geminiVoices.find(v => v.key === key);
-  if (!voice) return;
-  if (own(voice)) await deleteGeminiVoice({ gemini: data.settings.gemini }, voice.fishId).catch(error => dbg('tts.gemini', { message: `목소리 삭제: ${String((error as Error)?.message || error)}` }, 'warn'));
-  data.geminiVoices = data.geminiVoices.filter(v => v.key !== key);
-  for (const c of data.characters) if (c.geminiKey === key) delete c.geminiKey;
+export async function removeGeminiVoice(key: string): Promise<void> { await removeGeminiVoices([key]); }
+/** The same for many at once (다중선택 › 삭제): one save. Returns how many left the list. */
+export async function removeGeminiVoices(keys: readonly string[]): Promise<number> {
+  const data = ttsData(), drop = new Set(keys), gone = data.geminiVoices.filter(v => drop.has(v.key));
+  if (!gone.length) return 0;
+  // A few at a time: a selection can hold every designed voice (200).
+  const made = gone.filter(own);
+  for (let i = 0; i < made.length; i += 4) await Promise.all(made.slice(i, i + 4).map(voice => deleteGeminiVoice({ gemini: data.settings.gemini }, voice.fishId).catch(error => dbg('tts.gemini', { message: `목소리 삭제: ${String((error as Error)?.message || error)}` }, 'warn'))));
+  data.geminiVoices = data.geminiVoices.filter(v => !drop.has(v.key));
+  for (const c of data.characters) if (c.geminiKey && drop.has(c.geminiKey)) delete c.geminiKey;
   await saveTtsData();
+  return gone.length;
 }
 /**
  * The voice list read in: the prebuilt voices first (cards speak with them; those taken off the list stay off,

@@ -87,6 +87,30 @@ test('모델 설정 › ElevenLabs: its fields saved, the list read once, its co
     await page.locator('#ev-remove').click();
     await page.waitForFunction(() => window.ttsData().elevenVoices.length === 2);
     assert.equal(await page.evaluate(() => window.asked.length), requests);
+    // 다중선택, as in 음성 목록: Shift+click takes the run, and 목록에서 빼기 takes all of them (one at ElevenLabs's side: none).
+    await page.locator('#ev-id').fill(EXTRA); await page.locator('#ev-add').click();
+    await page.waitForFunction(() => document.querySelectorAll('#ev-list .ev-row').length === 3);
+    const evPicked = () => page.evaluate(() => [...document.querySelectorAll('#ev-list .ev-row[aria-selected="true"]')].map(row => row.dataset.key));
+    await page.locator('#ev-list .ev-row').nth(0).click();
+    await page.locator('#ev-list .ev-row').nth(2).click({ modifiers: ['Shift'] });
+    assert.equal((await evPicked()).length, 3);
+    assert.equal(await page.locator('#ev-selected').textContent(), '선택 3개');
+    assert.equal(await page.locator('#ev-default').isDisabled(), true, 'one voice only can be the default');
+    await page.locator('#ev-clear-selection').click();
+    assert.deepEqual(await evPicked(), []);
+    assert.equal(await page.locator('#ev-remove').isDisabled(), true);
+    await page.locator('#ev-multiselect').click();
+    await page.locator(`#ev-list .ev-row[data-key="eleven:${EXTRA}"]`).click();
+    await page.locator(`#ev-list .ev-row[data-key="eleven:${BELLA}"]`).click();
+    await page.locator(`#ev-list .ev-row[data-key="eleven:${BELLA}"]`).click();
+    assert.deepEqual(await evPicked(), [`eleven:${EXTRA}`], '다중선택: a click adds, a second takes it back');
+    await page.locator(`#ev-list .ev-row[data-key="eleven:${RACHEL}"]`).click({ modifiers: ['Control'] });
+    await page.locator(`#ev-list .ev-row[data-key="eleven:${RACHEL}"] input[type="checkbox"]`).click();
+    assert.deepEqual(await evPicked(), [`eleven:${EXTRA}`]);
+    await page.locator('#ev-multiselect').click();
+    await page.locator('#ev-remove').click();
+    await page.waitForFunction(() => window.ttsData().elevenVoices.length === 2);
+    assert.equal(await page.locator('#ev-selected').textContent(), '선택 없음');
     // A card: its ElevenLabs voice chosen in the sheet, saved apart from its Fish voice, and heard with it.
     const fish = await page.evaluate(async () => { const voice = window.ttsData().voices[0]; window.ttsData().characters.push({ id: 't-haru', scope: 'global', name: '하루', surname: '', givenName: '하루', surnameAliases: [], givenAliases: [], triggers: ['하루'], tags: [], gender: 'female', voiceKey: voice.key, fishId: voice.fishId, fixed: false, gain: 0 }); await window.saveTtsData(); return voice.key; });
     await open('people');

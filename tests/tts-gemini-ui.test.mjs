@@ -145,6 +145,40 @@ test('모델 설정 › Gemini TTS: its fields saved, its connection tested; 「
     await page.locator('#gv-reset').click();
     await page.waitForFunction(() => /새 목소리가 없습니다\(지금 31개\)/.test(document.getElementById('gv-status').textContent));
     assert.equal(await page.evaluate(() => window.ttsData().geminiVoices.filter(v => v.fishId === 'Sulafat').length), 1, 'back with 기본 목록 불러오기');
+    // 다중선택: a click picks one, Shift+click the run from it, Ctrl+click one more or one less, 다중선택 and the
+    // tile's checkbox the same without a key; 삭제 in the bar takes all of them at once.
+    const tile = i => page.locator('#gv-list .gv-row').nth(i);
+    const pickedKeys = () => page.evaluate(() => [...document.querySelectorAll('#gv-list .gv-row[aria-selected="true"]')].map(row => row.dataset.key));
+    const first = await page.evaluate(() => [...document.querySelectorAll('#gv-list .gv-row')].slice(0, 5).map(row => row.dataset.key));
+    assert.equal(await page.locator('#gv-delete-selected').isDisabled(), true, 'nothing chosen yet');
+    await tile(0).click();
+    assert.deepEqual(await pickedKeys(), first.slice(0, 1));
+    await tile(3).click({ modifiers: ['Shift'] });
+    assert.deepEqual(await pickedKeys(), first.slice(0, 4), 'Shift+click: the run between');
+    assert.equal(await page.locator('#gv-selected').textContent(), '선택 4개');
+    await tile(1).click({ modifiers: ['Control'] });
+    assert.deepEqual(await pickedKeys(), [first[0], first[2], first[3]], 'Ctrl+click: one less');
+    await page.locator('#gv-multiselect').click();
+    assert.equal(await page.locator('#gv-multiselect').getAttribute('aria-pressed'), 'true');
+    await tile(4).click();
+    assert.deepEqual(await pickedKeys(), [first[0], first[2], first[3], first[4]], '다중선택: a plain click adds');
+    await page.locator('#gv-multiselect').click();
+    await tile(0).locator('input[type="checkbox"]').click();
+    assert.deepEqual(await pickedKeys(), [first[2], first[3], first[4]], 'the checkbox: one less, the rest kept');
+    assert.equal(await page.locator('#gv-list .gv-row input[type="checkbox"]:checked').count(), 3);
+    const asksThen = await page.evaluate(() => window.asked.length);
+    await page.locator('#gv-delete-selected').click();
+    await page.waitForFunction(() => /목소리 3개를 지웠습니다\. 지금 28개/.test(document.getElementById('gv-status').textContent));
+    assert.equal(await page.evaluate(() => window.asked.length), asksThen, 'prebuilt voices: nothing asked of Google');
+    assert.equal(await page.evaluate(keys => window.ttsData().geminiVoices.some(v => keys.includes(v.key)), first.slice(2)), false);
+    assert.equal(await page.locator('#gv-selected').textContent(), '선택 없음');
+    // 전체 선택 takes what is shown; 선택 해제 lets it go.
+    await page.locator('#gv-select-all').click();
+    assert.equal(await page.locator('#gv-selected').textContent(), '선택 28개');
+    await page.locator('#gv-clear-selection').click();
+    assert.deepEqual(await pickedKeys(), []);
+    await page.locator('#gv-reset').click();
+    await page.waitForFunction(() => /지금 31개/.test(document.getElementById('gv-status').textContent));
     // 캐릭터 특징을 말투에: a card's traits as the style of its lines, on a shared voice; none on a voice made for it.
     assert.equal(await page.evaluate(() => window.geminiPersona({ tags: ['차분함'], voiceKey: '', gender: 'female' }, 'Kore')), 'female character voice: calm');
     assert.equal(await page.evaluate(() => window.geminiPersona({ tags: ['차분함'], voiceKey: '', gender: 'female' }, 'voice_x')), '');
