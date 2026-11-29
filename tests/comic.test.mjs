@@ -540,11 +540,22 @@ test('closeup half option includes the selected costume and every clothing state
     if (wear_state === 'completely') {
       assert.match(caption, /completely nude/);
       assert.doesNotMatch(caption, /white shirt|skirt/);
+    } else if (wear_state === 'topless') {
+      // The bared half sends none of its own clothes: the top with the top off, the bottoms with the bottoms off.
+      assert.match(caption, /skirt/); assert.doesNotMatch(caption, /white shirt/);
+    } else if (wear_state === 'bottomless') {
+      assert.match(caption, /2::white shirt::/); assert.doesNotMatch(caption, /skirt/);
     } else assert.match(caption, /2::white shirt::.*skirt/);
+    // Without the option a close-up carries no looks and no clothes, and one plain word for the state its person is in.
+    const word = { clothed: '', torn: 'torn clothes', topless: 'topless', bottomless: 'bottomless', nude: 'nude', completely: 'completely nude' }[wear_state];
     const off = composeComicSlotCaption(stored, slot, { comic_closeup_character_half: false });
-    assert.doesNotMatch(off, /black hair|white shirt|nude|0\.5::/);
+    assert.doesNotMatch(off, /black hair|white shirt|skirt|0\.5::|nipples|pussy|nsfw/);
     const cross = composeComicSlotCaption(stored, { ...slot, cut_kind: 'cross_section' }, { comic_closeup_character_half: true });
-    assert.doesNotMatch(cross, /black hair|white shirt|nude|0\.5::/);
+    assert.doesNotMatch(cross, /black hair|white shirt|skirt|0\.5::|nipples|pussy|nsfw/);
+    for (const text of [off, cross]) {
+      if (word) assert.ok(text.split(',').map(tag => tag.trim()).includes(word), `${wear_state}: ${text}`);
+      else assert.doesNotMatch(text, /nude|topless|bottomless|torn/);
+    }
   }
 });
 
@@ -555,7 +566,9 @@ test('closeup half keeps misplaced clothing-state tags outside the appearance gr
   const group = /^0\.5::(.*?)::,/.exec(caption);
   assert.ok(group);
   assert.doesNotMatch(group[1],/topless|white shirt|smile/);
-  assert.match(caption.slice(group[0].length),/2::white shirt::.*topless.*1\.4::smile::/);
+  // (The top itself is not sent with the top off.)
+  assert.match(caption.slice(group[0].length),/topless.*1\.4::smile::/);
+  assert.doesNotMatch(caption,/white shirt/);
 });
 
 test('closeup slots inherit the latest selected costume as well as clothing state', () => {

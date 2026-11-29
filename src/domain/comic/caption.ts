@@ -8,7 +8,7 @@ import { resolveCostumeWear } from '../character/costume';
  * looks at low strength and actual wardrobe unchanged. Cross-section keeps the original exclusion.
  */
 import type { CharacterRecord, ShotCharacter } from '../../core/types.ts';
-import { cleanText, splitTagTokens } from '../../core/util/text.ts';
+import { cleanText, joinTags, splitTagTokens } from '../../core/util/text.ts';
 import { characterIsUnderage, composeCharacterCaptionTags, isClothingTag } from '../character/tags.ts';
 import { underageRules, withoutExposureTags } from '../character/underage.ts';
 import { speechCaptionTag, speechStyleFromCard, type SpeechStyle } from '../nai/speech.ts';
@@ -16,7 +16,10 @@ import { comicCutHidesLooks, normalizeComicCutKind } from './page.ts';
 import { resolveComicSlotCostume } from './costume.ts';
 import { frameOf } from '../character/frame.ts';
 import { weightCharacterPrompt, stripCharacterEmphasis, normalizeCharacterWeight } from '../prompt/character-weight';
-import { parseWearState } from '../character/wear-state';
+import { parseWearState, resolveWearState, type WearState } from '../character/wear-state';
+
+/** A close-up's word for the undress state its person is in. Dressed says nothing. */
+const CLOSEUP_STATE: Record<WearState, string> = { clothed: '', torn: 'torn clothes', topless: 'topless', bottomless: 'bottomless', nude: 'nude', completely: 'completely nude' };
 
 export function comicCloseupCharacterInstruction(enabled: boolean, weight: unknown = 0.5): string {
   return enabled
@@ -44,13 +47,15 @@ export function composeComicSlotCaption(
   // Zoomed cuts: action + interaction + speech only. Passing null roster drops
   // looks, costume, and wear — the prompt already forbids them per cut.
   if (!half && !frame && comicCutHidesLooks((slot as { cut_kind?: unknown }).cut_kind)) {
-    const bare = composeCharacterCaptionTags(null, {
+    // The state they are in goes along, as one plain word: with nothing said a close-up dressed someone the cut
+    // before had undressed. No clothes and no anatomy: which part the cut closes in on is not known here.
+    const bare = joinTags(composeCharacterCaptionTags(null, {
       action: slot.action,
       source: slot.source,
       target: slot.target,
       mutual: slot.mutual,
       sex: slot.sex,
-    });
+    }), CLOSEUP_STATE[resolveWearState(slot, stored?.wear_state)]);
     // ╔══════════════════════════════════════════════════════════════════════════╗
     // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 외형만 빠질 뿐 누군지는 그대로다. 미성년으로 그려지는 캐릭터는 확대 컷에서도 노출 태그를 뺀다 (underage.ts).
     // ╚══════════════════════════════════════════════════════════════════════════╝

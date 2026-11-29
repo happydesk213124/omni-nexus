@@ -552,7 +552,9 @@ test("wear_state inherits roster when shot omits it", () => {
     wear_state: "topless",
   };
   const prompt = composeCharacterCaptionTags(stored, { action: "standing" });
-  assert.match(prompt, /white shirt, trousers/);
+  // The bared half sends none of its own clothes (a shirt on and off at once); the trousers stay.
+  assert.match(prompt, /trousers/);
+  assert.doesNotMatch(prompt, /white shirt/);
   assert.equal(prompt.includes("0.6::"), false);
   assert.match(prompt, /2::topless::/);
   assert.match(prompt, /nipples/);

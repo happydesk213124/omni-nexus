@@ -128,6 +128,11 @@ export function wornInFrame(tags: unknown, slot: 'upper' | 'lower', frame: Frame
   return keepTokens(text, tag => frame.parts.has(wornPart(tag, slot)));
 }
 
+/** The worn tags of `slot` less what sits on `bared`: the half of the body an undress state has uncovered. */
+export function wornLess(tags: unknown, slot: 'upper' | 'lower', bared: 'upper' | 'lower'): string {
+  return keepTokens(cleanText(tags, 4000), tag => wornPart(tag, slot) !== bared);
+}
+
 /**
  * Where a look tag sits on the body, or `always` for what any part of a person shows (skin, build, species, gender)
  * and for every tag not known here: a look left out by mistake changes who is drawn, one sent needlessly does not.

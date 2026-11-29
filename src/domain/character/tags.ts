@@ -7,7 +7,7 @@
  * clothes (not the weapons tab).
  */
 import { povParts, povWorn, type PovPart } from './pov.ts';
-import { frameOf, frameShowsBuild, lookInFrame, wornInFrame, type FramePart } from './frame.ts';
+import { frameOf, frameShowsBuild, lookInFrame, wornInFrame, wornLess, type FramePart } from './frame.ts';
 import { BODY_FIELD_PART, normalizeBreastSize, withoutBreastSizeTags, type BodyLookField } from './body-fields.ts';
 import { hasUnderageLook, isUnderageAge, underageRules, withoutExposureTags, type UnderageRules } from './underage.ts';
 import clothingHints from '../../config/clothing-hints.json';
@@ -809,8 +809,13 @@ function composeCaption(
     ));
   }
   // Worn things are placed by what they are, not only by their slot: gloves in 상의 go with the hands, boots with the feet.
-  const wornAttire = frame ? wornInFrame(attire, 'upper', frame) : attire;
-  const wornBottoms = frame ? wornInFrame(bottoms, 'lower', frame) : bottoms;
+  // A bared half wears nothing of its own: `white shirt, 2::topless::` asks for a shirt on and off at once, and a comic
+  // answers it differently in every cut. What sits elsewhere stays: a hat with the top off, boots with the bottoms off.
+  // (`nude` keeps its clothes on purpose: undressed with them still on or about. `completely` has none.)
+  const bared = wearState === 'topless' ? 'upper' as const : wearState === 'bottomless' ? 'lower' as const : null;
+  const dressed = (tags: string, slot: 'upper' | 'lower'): string => bared ? wornLess(tags, slot, bared) : tags;
+  const wornAttire = dressed(frame ? wornInFrame(attire, 'upper', frame) : attire, 'upper');
+  const wornBottoms = dressed(frame ? wornInFrame(bottoms, 'lower', frame) : bottoms, 'lower');
   const wear = wearTagsForWearState(joinTags(wornAttire, upperBody ? '' : wornBottoms), wearState, gender, penis, !seenOnly, shows, body);
   const explicitGender = normalizeGender(shot?.gender ?? stored?.gender ?? stored?.sex);
   const build = frameShowsBuild(frame);
