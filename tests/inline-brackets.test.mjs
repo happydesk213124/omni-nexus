@@ -11,12 +11,16 @@ const bundle = await build({ stdin: { contents: `export * from './src/domain/pro
   export { excerptText } from './src/domain/tts/excerpts';
   export { analysisBody } from './src/domain/prompt/message-body';
   export { blockRules } from './src/services/inline-tagging';
-  export { migrateSettings } from './src/config/schema';`, resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent' });
+  export { migrateSettings } from './src/config/schema';
+  export { replyImages } from './src/domain/viewer/scenes';
+  export { ASPECT_ALIASES, normalizeShotAspect, resolveShotAspect, slotRestSize } from './src/domain/nai-meta/aspect';`, resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent' });
 const api = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 
 const NAMES = ['square', 'math', 'percent', 'dollar', 'at'];
 const JSON_BODY = '{"place":"cave, outdoor","aspect":"portrait","natural":"costs $1, $& and $$","characters":[{"name":"남허진","action":"laugh"}]}';
 const block = (name, n = 8, body = JSON_BODY) => api.inlineTag(name, `inx${n}`) + body + api.inlineTag(name, `/inx${n}`);
+// The frame a slot is drawn in, as `width/height`.
+const frame = html => /aspect-ratio:(\d+\/\d+)/.exec(html)?.[1] ?? 'no frame';
 const reply = name => `첫 문단.\n\n${block(name)}\n\n둘째 문단.\n\n[MRS|체력 100]`;
 // The Lua rule that started this (a bot's "candidate block" hider): `[word 8]`, and everything after it.
 const CANDIDATE = /\n*(?<!\[)\[\s*[^\d\[\]\n|]+\s*\d+\s*\][\s\S]*/, LUA_AS_WRITTEN = /\n*\[\s*[^\d\[\]\n|]+\s*\d+\s*\][\s\S]*/;
@@ -68,13 +72,53 @@ test('Risu draws a block of any pair as its slot, and no request carries one', (
     assert.equal(shown.includes('cave'), false, name + ': the JSON is not on screen');
     assert.match(shown, /둘째 문단\.\n\n\[MRS\|체력 100\]$/, name + ': the story after it stays');
     const landscape = runRules(block(name, 2, '{"aspect":"landscape"}'), display, { mode: 'editdisplay', index: 3, role: 'char' });
-    assert.match(landscape, /data-inx-slot="2"/); assert.match(landscape, /1216/);
+    assert.match(landscape, /data-inx-slot="2"/); assert.equal(frame(landscape), '1216/832', name);
     const wait = api.inlineTag(name, 'inxw3') + '{"aspect":"square"}' + api.inlineTag(name, '/inxw3');
     assert.match(runRules(wait, display, { mode: 'editdisplay', index: 3, role: 'char' }), /data-inray-wait="b3"/, name);
     const cast = `${api.inlineTag(name, 'inxc')}{"new_characters":[]}${api.inlineTag(name, '/inxc')}\n`;
     assert.equal(runRules(cast + reply(name) + '\n' + wait, request, { mode: 'editprocess', index: 3, role: 'char' }), '첫 문단.\n\n\n둘째 문단.\n\n[MRS|체력 100]\n', name);
     // A draft inside the thoughts is never a slot.
     assert.equal(runRules(`<Thoughts>${block(name, 1)}</Thoughts>`, display, { mode: 'editdisplay', index: 3, role: 'char' }), '<Thoughts></Thoughts>', name);
+  }
+});
+
+test("a slot is the shape its picture will be: the aspect read as the generator reads it, in every pair", () => {
+  const at = { mode: 'editdisplay', index: 3, role: 'char' };
+  const rules = rest => [...api.inlineShotDisplayScripts(100, false, rest), ...api.waitBlockDisplayScripts(100), ...api.tokenGuardScripts()].map(api.moduleRule);
+  const shown = (name, body, rest, kind = 'inx') => frame(runRules(`글.\n${api.inlineTag(name, kind + '2')}${body}${api.inlineTag(name, '/' + kind + '2')}\n다음.`, rules(rest), at));
+  const SIZE = { portrait: '832/1216', square: '1024/1024', landscape: '1216/832' };
+  for (const name of NAMES) {
+    // Every word the generator takes for an aspect (normalizeShotAspect) draws that frame; so does another case.
+    for (const [aspect, words] of Object.entries(api.ASPECT_ALIASES)) for (const word of [...words, words[0].toUpperCase(), words[0][0].toUpperCase() + words[0].slice(1)]) {
+      assert.equal(api.normalizeShotAspect(word), aspect);
+      for (const kind of ['inx', 'inxw']) assert.equal(shown(name, `{"place":"cave","aspect":"${word}","camera":"wide shot"}`, undefined, kind), SIZE[aspect], `${name} ${kind} ${word}`);
+    }
+    assert.equal(shown(name, '{"aspect" : " 1 : 1 ","place":"x"}'), SIZE.square, name);
+    // No aspect, or one the generator does not know: portrait, as the picture is. Another field's word is not the aspect.
+    for (const body of ['{"place":"cave"}', '{"aspect":"cinematic","place":"x"}', '{"camera":"wide","place":"square, plaza","aspect":"portrait"}']) {
+      assert.equal(api.resolveShotAspect(JSON.parse(body).aspect), 'portrait');
+      assert.equal(shown(name, body), SIZE.portrait, `${name} ${body}`);
+    }
+    // Quotes another module's rule rewrote before ours ran.
+    assert.equal(shown(name, '{&quot;aspect&quot;:&quot;square&quot;}'), SIZE.square, name);
+    assert.equal(shown(name, '{<span class="q">"aspect"</span>:<span class="q">"landscape"</span>}'), SIZE.landscape, name);
+    // 「자동 비율 조절」 off: the size in the image settings whatever the block says; a comic page keeps its own.
+    const rest = api.slotRestSize({ width: 1024, height: 1024 }, false);
+    assert.deepEqual(rest, { width: 1024, height: 1024 });
+    for (const body of ['{"place":"cave"}', '{"aspect":"landscape","place":"x"}', '{"aspect":"portrait","place":"x"}']) assert.equal(shown(name, body, rest), '1024/1024', `${name} ${body}`);
+    assert.equal(shown(name, '{"kind":"comic","aspect":"landscape","place":"x"}', rest), SIZE.landscape, name);
+    assert.equal(shown(name, '{"aspect":"landscape","place":"x"}', api.slotRestSize({ width: 640, height: 960 }, false)), '640/960', name);
+  }
+  assert.equal(api.slotRestSize({ width: 1024, height: 1024 }, true), undefined, 'on: the block decides');
+  // Two blocks in one reply: neither takes the other's aspect.
+  const two = runRules(`${block('math', 1, '{"place":"a"}')}\n${block('math', 2, '{"aspect":"square"}')}`, rules(), at);
+  assert.deepEqual([...two.matchAll(/aspect-ratio:(\d+\/\d+)/g)].map(m => m[1]).filter((v, i, all) => all.indexOf(v) === i), [SIZE.portrait, SIZE.square]);
+});
+
+test('the viewer finds a slot in every pair', () => {
+  for (const name of NAMES) {
+    const raw = `문이 열렸다.\n[[@inray::card1::inxshot_abc::832::1216]]\n${block(name, 2)}\n${block(name, 3)}`;
+    assert.deepEqual(api.replyImages(raw).map(i => i.cg), [{ kind: 'baked', card: 'card1', asset: 'inxshot_abc' }, { kind: 'slot', n: 2 }, { kind: 'slot', n: 3 }], name);
   }
 });
 

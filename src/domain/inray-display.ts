@@ -6,6 +6,7 @@
  */
 import { imageHistoryControls, imageHistoryCss } from './gallery/history-overlay';
 import { INLINE_CLOSE as C, INLINE_OPEN as O } from './prompt/inline-shot-pattern';
+import { ASPECT_ALIASES } from './nai-meta/aspect';
 export const INRAY_DISPLAY_MODULE_ID = 'inlay-inray-display';
 export const INRAY_DISPLAY_MODULE_NS = 'inlay.inray_display';
 export const INRAY_DISPLAY_MODULE_NAME = '⚛️Omni Nexus 디스플레이';
@@ -190,6 +191,20 @@ export const INLINE_SHOT_DISPLAY_COMMENT = 'omni-inline-shot-display';
 // O, C: a tag's opening and closing marks, any of the pairs a block may be written in (inline-shot-pattern.ts).
 const INLINE_BODY = String.raw`(?:(?!${O}\/?inx)[\s\S]){0,12000}?`;
 const INLINE_ASPECTS = [['landscape', 1216, 832, -10041], ['square', 1024, 1024, -10042], ['', 832, 1216, -10043]] as const;
+/**
+ * A block's `"key":"value"` field, as a lookahead from its opening tag. The picture's canvas is chosen by
+ * normalizeShotAspect, which takes "Square", "1:1" or "1024x1024" as well as "square": read here by the same list,
+ * or the slot stood portrait while a square picture was drawn into it. The quotes are read loosely too: a rule of
+ * another module that ran before ours may have turned them into &quot; or wrapped the string in a <span>.
+ */
+const QUOTE = String.raw`(?:["'“”]|&quot;|&#34;)`, GAP = String.raw`(?:\s|<[^<>\n]{0,200}>)*`;
+// No `i` flag: it would draw ⟦INX1⟧ as a slot, which nothing generates.
+const anyCase = (word: string) => /^\d/.test(word) ? word.replace(/[x:]/g, mark => String.raw`\s*[${mark}${mark.toUpperCase()}]\s*`) : word.replace(/[a-z]/g, c => `[${c}${c.toUpperCase()}]`);
+const fieldAhead = (key: string, values: readonly string[]) =>
+  String.raw`(?=${INLINE_BODY}${QUOTE}${key}${QUOTE}${GAP}:${GAP}${QUOTE}\s*(?:${values.map(anyCase).join('|')})\s*${QUOTE})`;
+const aspectAhead = (aspect: 'landscape' | 'square') => fieldAhead('aspect', ASPECT_ALIASES[aspect]);
+// normalizeShotKind's words for a comic page.
+const COMIC_AHEAD = fieldAhead('kind', ['comic', 'manga', 'koma']);
 /** The waiting slot: the spinner frame exactly, its center pink. Taps on it generate the shot. */
 export const WAIT_CENTER = '#ec4899';
 // Twice as thick as a loading wheel: at a glance it reads as a button, not a load still running.
@@ -209,8 +224,11 @@ export function waitDisplayRegexScript(scalePct: unknown = 100) {
  * on its own: a double tap makes it (refused while the reply streams or its job runs),
  * and a streaming preview still paints into it by `data-inx-slot`. `_pending` is kept
  * for callers; both settings now draw the same.
+ *
+ * `rest` (slotRestSize): 「자동 비율 조절」 is off, so a picture is drawn at the size in the image settings whatever
+ * its block says, and so is its slot. Only a comic page still follows its own aspect then, as its picture does.
  */
-export function inlineShotDisplayScripts(scalePct: unknown = 100, _pending = false) {
+export function inlineShotDisplayScripts(scalePct: unknown = 100, _pending = false, rest?: { width: number; height: number }) {
   const frame = waitDisplayRegexScript(scalePct).out;
   const slot = (w: number, h: number) => frame.replaceAll('$2', String(w)).replaceAll('$3', String(h)).replaceAll('$1', 'b$1')
     .replace('data-inray-wait="b$1"', 'data-inray-wait="b$1" data-inx-slot="$1"');
@@ -222,8 +240,8 @@ export function inlineShotDisplayScripts(scalePct: unknown = 100, _pending = fal
       in: String.raw`${O}inx\d{1,3}${C}(?<=<(?:thoughts|think)\b[^>]*>(?:(?!<\/(?:thoughts|think)\s*>)[\s\S])*)(?:${INLINE_BODY}${O}\/inx\d{1,3}${C}|(?:(?!<\/(?:thoughts|think)\s*>)[\s\S]){0,12000})`, out: '' },
     ...INLINE_ASPECTS.map(([aspect, w, h, order]) => ({
       comment: `${INLINE_SHOT_DISPLAY_COMMENT}-${aspect || 'portrait'}`, type: 'editdisplay' as const, ableFlag: true, flag: `g<order ${order}>`,
-      in: String.raw`${O}inx(\d{1,3})${C}` + (aspect ? String.raw`(?=${INLINE_BODY}"aspect"\s*:\s*"${aspect}")` : '') + INLINE_BODY + String.raw`${O}\/inx\1${C}`,
-      out: slot(w, h),
+      in: String.raw`${O}inx(\d{1,3})${C}` + (aspect ? aspectAhead(aspect) + (rest ? COMIC_AHEAD : '') : '') + INLINE_BODY + String.raw`${O}\/inx\1${C}`,
+      out: !aspect && rest ? slot(rest.width, rest.height) : slot(w, h),
     })),
     // No rule hides an unclosed block any more: it hid everything from the block to
     // the end of the message, so a block the model forgot to close took the story
@@ -247,7 +265,7 @@ export function waitBlockDisplayScripts(scalePct: unknown = 100) {
   const frame = waitDisplayRegexScript(scalePct).out;
   return INLINE_ASPECTS.map(([aspect, w, h], i) => ({
     comment: `${WAIT_BLOCK_DISPLAY_COMMENT}-${aspect || 'portrait'}`, type: 'editdisplay' as const, ableFlag: true, flag: `g<order ${-10046 - i}>`,
-    in: String.raw`${O}inxw(\d{1,3})${C}` + (aspect ? String.raw`(?=${INLINE_BODY}"aspect"\s*:\s*"${aspect}")` : '') + INLINE_BODY + String.raw`${O}\/inxw\1${C}`,
+    in: String.raw`${O}inxw(\d{1,3})${C}` + (aspect ? aspectAhead(aspect) : '') + INLINE_BODY + String.raw`${O}\/inxw\1${C}`,
     out: frame.replaceAll('$2', String(w)).replaceAll('$3', String(h)).replaceAll('$1', 'b$1'),
   }));
 }

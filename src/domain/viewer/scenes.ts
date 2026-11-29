@@ -1,7 +1,7 @@
 import type { TtsSegment } from '../../core/tts-types';
 import { expressionOfTone } from '../emotion/emotions';
 import { withoutVoiceTags, type VoiceTagLanguage } from '../tts/voice-tags';
-import { INLINE_CAST_MASK_SOURCE } from '../prompt/inline-shot-pattern';
+import { INLINE_CAST_MASK_SOURCE, INLINE_CLOSE, INLINE_OPEN } from '../prompt/inline-shot-pattern';
 import { imageHistoryRoot } from '../gallery/image-history';
 import { clockLines, clockOf, labeledClock } from './clock';
 
@@ -35,7 +35,8 @@ export interface ViewerScene {
 }
 
 const BAKED = /\[\[@inray::([^:\[\]]{1,256})::(inxshot_[^:\[\]]{1,2048})(?:::[0-9]{1,6}::[0-9]{1,6})?(?:_[rs][0-9]{1,9})?(?:_pin)?\]\]/g;
-const SLOT = /\[\[inx(\d{1,3})\]\]/g;
+// A block's opening tag, in whichever marks it is written (스트리밍 태그 › 블록 괄호).
+const SLOT = new RegExp(String.raw`${INLINE_OPEN}inx(\d{1,3})${INLINE_CLOSE}`, 'g');
 const WAIT = /\[\[@inraywait::([a-zA-Z0-9_-]{1,64})::/g;
 const SPIN = /\[\[@inrayspinner::([^:\[\]]{1,200})::/g;
 

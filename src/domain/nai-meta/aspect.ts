@@ -11,39 +11,32 @@ export const ASPECT_SIZES: Record<ShotAspect, { width: number; height: number }>
   landscape: { width: 1216, height: 832 },
 };
 
+/**
+ * What a model may write for each aspect. One list for both readers: the canvas a shot is drawn on (below) and the
+ * frame a streaming-tag block is shown in before its picture exists (inray-display), which must be the same shape.
+ */
+export const ASPECT_ALIASES: Record<ShotAspect, readonly string[]> = {
+  portrait: ['portrait', 'vertical', 'tall', '832x1216', '3:4', '2:3'],
+  square: ['square', '1:1', '1x1', '1024x1024'],
+  landscape: ['landscape', 'horizontal', 'wide', '1216x832', '4:3', '3:2'],
+};
+
 /** Normalize LLM aspect strings to the three supported values, or null. */
 export function normalizeShotAspect(value: unknown): ShotAspect | null {
   const raw = String(value ?? '').trim().toLowerCase().replace(/\s+/g, '');
   if (!raw) return null;
-  if (
-    raw === 'portrait'
-    || raw === 'vertical'
-    || raw === 'tall'
-    || raw === '832x1216'
-    || raw === '3:4'
-    || raw === '2:3'
-  ) {
-    return 'portrait';
-  }
-  if (
-    raw === 'square'
-    || raw === '1:1'
-    || raw === '1x1'
-    || raw === '1024x1024'
-  ) {
-    return 'square';
-  }
-  if (
-    raw === 'landscape'
-    || raw === 'horizontal'
-    || raw === 'wide'
-    || raw === '1216x832'
-    || raw === '4:3'
-    || raw === '3:2'
-  ) {
-    return 'landscape';
-  }
+  for (const name of Object.keys(ASPECT_ALIASES) as ShotAspect[]) if (ASPECT_ALIASES[name].includes(raw)) return name;
   return null;
+}
+
+/**
+ * The frame of a block that names no aspect of its own use: with 「자동 비율 조절」 off a picture is drawn at the
+ * size in the image settings whatever its block says, so its slot is that size too. Undefined while it is on.
+ */
+export function slotRestSize(nai: Pick<NaiSettings, 'width' | 'height'> | undefined, autoAspect: boolean): { width: number; height: number } | undefined {
+  if (autoAspect) return undefined;
+  const { width, height } = dimsForAspect('', nai ?? {} as Pick<NaiSettings, 'width' | 'height'>, false);
+  return { width, height };
 }
 
 /** First-tagger canvas. Missing or unknown JSON falls back to portrait. */

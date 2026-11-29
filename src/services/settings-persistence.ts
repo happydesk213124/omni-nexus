@@ -2,6 +2,7 @@ import type { Settings } from '../core/types';
 import { deepcopy } from '../core/util/object';
 import { ensureInrayDisplayModule } from '../storage/inray-display-module';
 import { messageControlsOf } from '../domain/message-controls';
+import { slotRestSize } from '../domain/nai-meta/aspect';
 import { ensureOmniHelperModule } from '../storage/omni-helper-module';
 import { ensureInlineTagModule } from '../storage/inline-tag-module';
 import { saveSettingsToStorage } from '../storage/settings-store';
@@ -30,14 +31,16 @@ function syncDisplay(snapshot: Settings): void {
   const inline = card.stream_inline_tags === true;
   // The scale only shapes the module's slots while it is on.
   const pending = card.stream_inline_autogen === false;
-  const nextInline = inline ? JSON.stringify([true, scale, pending]) : 'off';
+  // With 「자동 비율 조절」 off a slot is the size in the image settings, as its picture will be.
+  const rest = slotRestSize(snapshot.nai, Boolean(card.auto_aspect));
+  const nextInline = inline ? JSON.stringify([true, scale, pending, rest]) : 'off';
   // Never used and still off: nothing to write, and no module read on the first save.
   if (inlineKey === undefined && !inline) inlineKey = nextInline;
   if (nextInline !== inlineKey) {
     inlineKey = nextInline;
     // Taps on waiting slots follow the switch.
     (Reflect.get(globalThis, '__OMNI_WAIT_TAPS__') as { sync?: () => void } | undefined)?.sync?.();
-    void ensureInlineTagModule(inline, scale, pending).then(ok => {
+    void ensureInlineTagModule(inline, scale, pending, rest).then(ok => {
       if (!ok && inlineKey === nextInline) inlineKey = undefined;
     }, () => { if (inlineKey === nextInline) inlineKey = undefined; });
   }
