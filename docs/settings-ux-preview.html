@@ -1368,10 +1368,10 @@
             <div class="row"><span class="row-text"><b>캐릭터 참고이미지</b></span>
               <select class="ctrl" id="nx-char-ref-mode"><option value="off" selected>안함</option><option value="vibe">NAI vibe</option><option value="image">NAI image reference</option></select>
             </div>
-            <div class="row"><span class="row-text"><b>참고 Strength</b></span><input class="ctrl" id="nx-char-ref-strength" type="number" min="0.01" max="1" step="0.01" value="0.6"></div>
+            <div class="row"><span class="row-text"><b>참고 Strength</b></span><input class="ctrl" id="nx-char-ref-strength" type="number" min="0.01" max="5" step="0.01" value="0.6"></div>
             <div class="row"><span class="row-text"><b>참고 Fidelity</b></span><input class="ctrl" id="nx-char-ref-fidelity" type="number" min="0.01" max="1" step="0.01" value="1"></div>
             <div class="row"><span class="row-text"><b>참고 Image 종류</b></span>
-              <select class="ctrl" id="nx-char-ref-image-type"><option value="character">character</option><option value="character&style" selected>character & style</option><option value="style">style</option></select>
+              <select class="ctrl" id="nx-char-ref-image-type"><option value="character">character</option><option value="character_mainoutfit">character + 같은 옷 (V5)</option><option value="character&style" selected>character & style</option><option value="character&style_anyoutfit">character & style, 옷은 자유 (V5)</option><option value="style">style</option><option value="costume">outfit · 옷만 (V5)</option></select>
             </div>
           </div>
         </div>
@@ -3225,19 +3225,19 @@
   },
   "nx-char-ref-mode": {
     "title": "캐릭터 참고이미지",
-    "body": "안함은 참고이미지를 보내지 않습니다. V4.5에서만 vibe 또는 image를 고르면 첨부됩니다. V5와 그 외 모델에는 보내지 않습니다."
+    "body": "안함은 참고이미지를 보내지 않습니다. V4.5는 vibe 또는 image를, V5는 image를 고르면 첨부됩니다(V5에는 vibe가 없어 vibe로 두면 보내지 않습니다). 그 외 모델에는 보내지 않습니다. image는 참고이미지 한 장마다 Anlas가 더 듭니다."
   },
   "nx-char-ref-strength": {
     "title": "참고 Strength",
-    "body": "캐릭터 참고이미지 영향 강도(0.01~1)."
+    "body": "캐릭터 참고이미지 영향 강도. V4.5는 0.01~1, V5는 5까지입니다(1을 넘는 값은 V4.5에서 1로 보냅니다)."
   },
   "nx-char-ref-fidelity": {
     "title": "참고 Fidelity",
-    "body": "vibe면 information_extracted, image면 Reference Fidelity(0.01~1)."
+    "body": "vibe면 information_extracted, image면 Reference Fidelity(0.01~1). V5에는 Fidelity가 없어 쓰이지 않습니다."
   },
   "nx-char-ref-image-type": {
     "title": "참고 Image 종류",
-    "body": "image reference 모드일 때만 사용. character / character & style / style."
+    "body": "image reference 모드일 때만 사용. character / character & style / style은 V4.5와 V5 모두 됩니다. V5에서는 세 가지가 더 있습니다: character + 같은 옷(참고이미지의 옷을 따라 입힘), character & style 옷은 자유(옷은 따라 하지 않음), outfit(옷만 가져옴). V4.5로 그릴 때 앞의 둘은 character / character & style로 보내고, outfit 참고이미지는 보내지 않습니다."
   },
   "nx-reset-windows": {
     "title": "창위치 초기화",

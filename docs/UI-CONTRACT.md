@@ -484,9 +484,14 @@ Shot `focus` is stored on card meta so nai reroll / regen re-applies out of
 frame the same way as other shot fields.
 
 `card.char_ref_mode` is `off` | `vibe` | `image` (default `off`); with
-`char_ref_strength` / `char_ref_fidelity` in `0.01`–`1` (defaults `0.6` / `1`).
+`char_ref_strength` in `0.01`–`5` and `char_ref_fidelity` in `0.01`–`1` (defaults `0.6` / `1`).
 When mode is `image`, `char_ref_image_type` is `character` | `style` |
-`character&style` (default `character&style`).
+`character&style` (default `character&style`), and three more that only V5 knows:
+`character_mainoutfit` and `character&style_anyoutfit` ("Prefer same outfit" on / off) and
+`costume` (Outfit: the clothes alone). `src/domain/nai/reference.ts` says what each model is sent:
+V4.5 its three plain types, Strength to 1 and Fidelity, padded onto one of three canvases; V5 all six,
+Strength to 5, no Fidelity, cut to about a megapixel. `image` works on V4.5 and V5; `vibe` on V4.5 alone
+(V5 has no vibe transfer).
 `off` is labeled `안함` and is a hard off: no per-character reference is sent.
 Dashboard controls sit beside 이미지 모서리 (asserted vendor patch). Per-character
 bytes live in a Risu module (`inlay.char_ref`, asset names `inxref_<hash>.webp`)

@@ -77,6 +77,7 @@ import { resolveGenerationSeed } from '../domain/prompt/command-rewrite';
 import { naiToComfyEmphasis } from '../domain/prompt/nai-to-comfy';
 import { resolveGenerationCfgParams } from '../domain/style-preset-overrides';
 import { prepareDirectorReferenceWebp } from '../core/util/image';
+import { normalizeReferenceType } from '../domain/nai/reference';
 import { generateViaComfy, imageBackendKind } from '../providers/comfy/client';
 import { generateT2i } from '../providers/nai/client';
 import {
@@ -613,21 +614,23 @@ export async function generateImage(
     || cleanText(nai.api_key);
   if (!token) throw new Error('NAI api_key가 설정되지 않았습니다.');
   const characterRefs: CharacterReference[] = [];
+  // V5 takes a reference cut to about a megapixel at its own shape; V4.5 one padded onto one of three canvases.
+  const refShape = isNaiV5(routeModel) ? 'bucket' as const : 'canvas' as const;
   const refMode = cleanText(nai.image_reference || 'none').toLowerCase();
   if (!['', 'none', 'off', 'false', '0'].includes(refMode)) {
     const refBytes = await getReferenceImageBytes();
     if (refBytes) {
-      let refType = cleanText(nai.image_reference_type || 'character&style') || 'character&style';
-      if (!['character', 'style', 'character&style'].includes(refType)) refType = 'character&style';
+      const refType = normalizeReferenceType(nai.image_reference_type);
       let strength = Number(nai.image_reference_strength ?? 0.6);
       let fidelity = Number(nai.image_reference_fidelity ?? 1.0);
       if (Number.isNaN(strength)) strength = 0.6;
       if (Number.isNaN(fidelity)) fidelity = 1.0;
       try {
         characterRefs.push({
-          image: await prepareDirectorReferenceWebp(refBytes, 0.5),
+          image: await prepareDirectorReferenceWebp(refBytes, 0.5, refShape),
           type: refType,
-          strength: Math.max(0, Math.min(1, strength)),
+          // The payload stops it at what the model takes (1 on V4.5, 5 on V5).
+          strength: Math.max(0, Math.min(5, strength)),
           fidelity: Math.max(0, Math.min(1, fidelity)),
         });
       } catch (err) {
@@ -661,7 +664,7 @@ export async function generateImage(
   let charRefFidelity = Number(card.char_ref_fidelity ?? 1);
   if (Number.isNaN(charRefStrength)) charRefStrength = 0.6;
   if (Number.isNaN(charRefFidelity)) charRefFidelity = 1;
-  charRefStrength = Math.max(0.01, Math.min(1, charRefStrength));
+  charRefStrength = Math.max(0.01, Math.min(5, charRefStrength));
   charRefFidelity = Math.max(0.01, Math.min(1, charRefFidelity));
   const cast = charRefMode === 'off'
     ? []
@@ -670,11 +673,10 @@ export async function generateImage(
     for (const { id: cid, scope } of cast) {
       const bytes = await getCharRefImageBytes(scope, cid);
       if (!bytes) continue;
-      let refType = cleanText(card.char_ref_image_type || 'character&style') || 'character&style';
-      if (!['character', 'style', 'character&style'].includes(refType)) refType = 'character&style';
+      const refType = normalizeReferenceType(card.char_ref_image_type);
       try {
         characterRefs.push({
-          image: await prepareDirectorReferenceWebp(bytes, 0.5),
+          image: await prepareDirectorReferenceWebp(bytes, 0.5, refShape),
           type: refType,
           strength: charRefStrength,
           fidelity: charRefFidelity,

@@ -19,6 +19,7 @@ import { normalizeImagePressInspect, normalizeToastAnchor } from '../domain/toas
 import { normalizeCharacterWeight } from '../domain/prompt/character-weight';
 import { normalizeLocationWeight } from '../domain/prompt/location-weight';
 import { speechBubbleWeight } from '../domain/nai/speech';
+import { normalizeReferenceType } from '../domain/nai/reference';
 
 /** NovelAI base natural-language mode (replaces the old boolean toggle). */
 export type NaturalBaseMode = 'off' | 'short' | 'detailed' | 'supplement';
@@ -352,12 +353,11 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
       if (!Number.isFinite(n)) return fallback;
       return Math.max(0.01, Math.min(1, n));
     };
-    card.char_ref_strength = clamp01(card.char_ref_strength, 0.6);
+    // V5's Strength runs to 5; what a model does not take is cut at the request (providers/nai/payload.ts).
+    card.char_ref_strength = Number.isFinite(Number(card.char_ref_strength)) ? Math.max(0.01, Math.min(5, Number(card.char_ref_strength))) : 0.6;
     card.char_ref_fidelity = clamp01(card.char_ref_fidelity, 1);
     {
-      const t = String(card.char_ref_image_type || 'character&style').toLowerCase();
-      card.char_ref_image_type =
-        t === 'character' || t === 'style' || t === 'character&style' ? t : 'character&style';
+      card.char_ref_image_type = normalizeReferenceType(card.char_ref_image_type);
     }
   }
   card.unified_winners_only =

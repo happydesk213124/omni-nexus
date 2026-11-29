@@ -104,7 +104,11 @@ test('character refs stay off unless vibe/image is explicit on V4.5', () => {
   assert.equal(effectiveCharacterReferenceMode('nai-diffusion-4-5-full', 'image'), 'image');
   assert.equal(effectiveCharacterReferenceMode('nai-diffusion-4-5-full', 'vibe'), 'vibe');
   assert.equal(effectiveCharacterReferenceMode('nai-diffusion-4-5-full', 'unknown'), 'off');
-  assert.equal(effectiveCharacterReferenceMode('nai-diffusion-5-full', 'image'), 'off');
+  // V5 takes image references and has no vibe transfer: a character's vibe goes on V4.5 alone.
+  assert.equal(effectiveCharacterReferenceMode('nai-diffusion-5-full', 'image'), 'image');
+  assert.equal(effectiveCharacterReferenceMode('nai-diffusion-5-curated', 'image'), 'image');
+  assert.equal(effectiveCharacterReferenceMode('nai-diffusion-5-full', 'vibe'), 'off');
+  assert.equal(effectiveCharacterReferenceMode('nai-diffusion-5-full', 'off'), 'off');
   assert.equal(effectiveCharacterReferenceMode('nai-diffusion-4-full', 'image'), 'off');
 });
 

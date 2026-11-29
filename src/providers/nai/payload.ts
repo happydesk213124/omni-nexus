@@ -9,6 +9,7 @@ import models from '../../config/models.json';
 import type { ShotCharacter } from '../../core/types.ts';
 import { bytesToBase64 } from '../../core/util/bytes.ts';
 import { cleanText } from '../../core/util/text.ts';
+import { isV5Model, modelTakesReferences, referenceCaption, referenceStrengthMax } from '../../domain/nai/reference.ts';
 
 const MODELS = models as Record<string, string>;
 
@@ -116,12 +117,12 @@ export function usesCharCaptions(model: unknown): boolean {
   return name.includes('nai-diffusion-4') || name.includes('nai-diffusion-5');
 }
 
-/** Precise Reference is V4.5-only. V5 launch has no director reference. */
+/** Precise Reference: V4.5, and V5 since 2026-11-24 (domain/nai/reference.ts). */
 export function supportsDirectorReference(model: unknown): boolean {
-  return resolveModel(cleanText(model) || 'nai-diffusion-4-5-full').includes('4-5');
+  return modelTakesReferences(resolveModel(cleanText(model) || 'nai-diffusion-4-5-full'));
 }
 
-/** Vibe Transfer is not in the V5 launch. */
+/** Vibe Transfer is not on V5 (its Precise Reference came without it). */
 export function supportsVibeTransfer(model: unknown): boolean {
   const name = resolveModel(cleanText(model) || 'nai-diffusion-4-5-full');
   if (name.includes('nai-diffusion-5')) return false;
@@ -196,21 +197,27 @@ export function buildBaseParameters(req: T2iRequest): Record<string, unknown> {
     params.reference_information_extracted_multiple = req.vibes.map((v) => v.information_extracted);
     params.normalize_reference_strength_multiple = true;
   }
-  if (req.character_refs?.length && supportsDirectorReference(modelName)) {
+  // Each model takes its own kinds: an Outfit reference is nothing V4.5 knows, and is left out there.
+  const refs = supportsDirectorReference(modelName)
+    ? (req.character_refs || []).flatMap(ref => { const caption = referenceCaption(modelName, ref.type); return caption ? [{ ref, caption }] : []; })
+    : [];
+  if (refs.length) {
+    const v5 = isV5Model(modelName), top = referenceStrengthMax(modelName);
     // Precise Reference and Vibe Transfer are mutually exclusive — drop vibe fields.
     delete params.reference_image_multiple;
     delete params.reference_strength_multiple;
     delete params.reference_information_extracted_multiple;
     delete params.normalize_reference_strength_multiple;
-    params.director_reference_images = req.character_refs.map((r) => bytesToBase64(r.image));
-    params.director_reference_strength_values = req.character_refs.map((r) => r.strength);
-    // NAIWeaver: secondary = 1 - fidelity (fidelity 1 → secondary 0).
-    params.director_reference_secondary_strength_values = req.character_refs.map((r) => 1.0 - r.fidelity);
-    params.director_reference_descriptions = req.character_refs.map((r) => ({
-      caption: { base_caption: r.type, char_captions: [] },
+    params.director_reference_images = refs.map(({ ref }) => bytesToBase64(ref.image));
+    // V5's Strength runs to 5; V4.5's stops at 1.
+    params.director_reference_strength_values = refs.map(({ ref }) => Math.max(0, Math.min(top, Number(ref.strength) || 0)));
+    // NAIWeaver: secondary = 1 - fidelity (fidelity 1 → secondary 0). V5 has no Fidelity: always 0.
+    params.director_reference_secondary_strength_values = refs.map(({ ref }) => v5 ? 0 : 1.0 - ref.fidelity);
+    params.director_reference_descriptions = refs.map(({ caption }) => ({
+      caption: { base_caption: caption, char_captions: [] },
       legacy_uc: false,
     }));
-    params.director_reference_information_extracted = req.character_refs.map(() => 1.0);
+    params.director_reference_information_extracted = refs.map(() => 1.0);
     params.controlnet_strength = 1.0;
     params.inpaintImg2ImgStrength = 1.0;
     delete params.skip_cfg_above_sigma;

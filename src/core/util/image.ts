@@ -6,6 +6,7 @@
  * input untouched rather than throwing.
  */
 import { dbg } from '../debug.ts';
+import { referenceBucket } from './reference-bucket.ts';
 import {
   asU8,
   type BytesLike,
@@ -336,11 +337,13 @@ function letterboxDirector(
   image: DecodedImage,
   cw: number,
   ch: number,
+  /** Fill the canvas and cut what overhangs, in place of fitting inside it. */
+  cover = false,
 ): void {
   const paint = (ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D): void => {
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, cw, ch);
-    const fit = Math.min(cw / image.width, ch / image.height);
+    const fit = (cover ? Math.max : Math.min)(cw / image.width, ch / image.height);
     const dw = Math.max(1, Math.round(image.width * fit));
     const dh = Math.max(1, Math.round(image.height * fit));
     ctx.drawImage(image.source, Math.floor((cw - dw) / 2), Math.floor((ch - dh) / 2), dw, dh);
@@ -362,6 +365,8 @@ function letterboxDirector(
 export async function prepareDirectorReferenceWebp(
   buf: BytesLike,
   quality = 0.5,
+  /** `bucket`: V5. The picture is cut to fill about a megapixel at its own shape (domain/nai/reference.ts), not padded. */
+  shape: 'canvas' | 'bucket' = 'canvas',
 ): Promise<ArrayBuffer> {
   const src = asU8(buf);
   if (!src.length) throw new Error('참고 이미지가 비어 있습니다');
@@ -372,11 +377,11 @@ export async function prepareDirectorReferenceWebp(
     throw new Error('참고 이미지를 디코딩하지 못했습니다');
   }
   try {
-    const { w: cw, h: ch } = pickDirectorCanvas(image.width, image.height);
+    const { w: cw, h: ch } = shape === 'bucket' ? referenceBucket(image.width, image.height) : pickDirectorCanvas(image.width, image.height);
     // DOM canvas preferred for webp encode reliability in the plugin host.
     const drawn = drawToCanvas(image, cw, ch, false) || drawToCanvas(image, cw, ch, true);
     if (!drawn) throw new Error('참고 이미지 캔버스를 만들지 못했습니다');
-    letterboxDirector(drawn, image, cw, ch);
+    letterboxDirector(drawn, image, cw, ch, shape === 'bucket');
     const encoded = await canvasToWebp(drawn, Math.max(0.05, Math.min(1, quality)));
     if (!encoded || !isWebpBytes(asU8(encoded))) {
       throw new Error('참고 이미지를 webp로 인코딩하지 못했습니다');

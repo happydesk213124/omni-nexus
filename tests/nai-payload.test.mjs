@@ -31,10 +31,12 @@ test('resolveModel sends official V5 slugs to the image API', () => {
   assert.equal(resolveModel('nai-diffusion-4-5-full'), 'nai-diffusion-4-5-full');
 });
 
-test('V5 uses v4_prompt captions; V5 launch has no director/vibe', () => {
+test('V5 uses v4_prompt captions; it takes image references (since 2026-11-24) and has no vibe transfer', () => {
   assert.equal(isNaiV5('nai-diffusion-5-full'), true);
   assert.equal(usesCharCaptions('nai-diffusion-5-full'), true);
-  assert.equal(supportsDirectorReference('nai-diffusion-5-full'), false);
+  assert.equal(supportsDirectorReference('nai-diffusion-5-full'), true);
+  assert.equal(supportsDirectorReference('nai-diffusion-5-curated'), true);
+  assert.equal(supportsDirectorReference('nai-diffusion-4-full'), false);
   assert.equal(supportsVibeTransfer('nai-diffusion-5-full'), false);
   assert.equal(supportsDirectorReference('nai-diffusion-4-5-full'), true);
 });

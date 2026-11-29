@@ -8903,7 +8903,7 @@ const VENDOR_CHAR_REF_DASH_HTML_PATCH =
               </select>
             </label>
             <label data-nx-help-id="nx-char-ref-strength"><span>참고 Strength</span>
-              <input id="nx-char-ref-strength" type="number" min="0.01" max="1" step="0.01" value="\${h(i.char_ref_strength ?? 0.6)}">
+              <input id="nx-char-ref-strength" type="number" min="0.01" max="5" step="0.01" value="\${h(i.char_ref_strength ?? 0.6)}">
             </label>
             <label data-nx-help-id="nx-char-ref-fidelity"><span>참고 Fidelity</span>
               <input id="nx-char-ref-fidelity" type="number" min="0.01" max="1" step="0.01" value="\${h(i.char_ref_fidelity ?? 1)}">
@@ -8913,6 +8913,9 @@ const VENDOR_CHAR_REF_DASH_HTML_PATCH =
                 <option value="character" \${i.char_ref_image_type === "character" ? "selected" : ""}>character</option>
                 <option value="character&style" \${(i.char_ref_image_type || "character&style") === "character&style" ? "selected" : ""}>character & style</option>
                 <option value="style" \${i.char_ref_image_type === "style" ? "selected" : ""}>style</option>
+                <option value="character_mainoutfit" \${i.char_ref_image_type === "character_mainoutfit" ? "selected" : ""}>character + 같은 옷 (V5)</option>
+                <option value="character&style_anyoutfit" \${i.char_ref_image_type === "character&style_anyoutfit" ? "selected" : ""}>character & style, 옷은 자유 (V5)</option>
+                <option value="costume" \${i.char_ref_image_type === "costume" ? "selected" : ""}>outfit · 옷만 (V5)</option>
               </select>
             </label>`;
 
@@ -8932,13 +8935,14 @@ const VENDOR_CHAR_REF_DASH_SAVE_PATCH =
         const b = String(t.backendSettings?.card?.char_ref_mode || "off").toLowerCase();
         return b === "vibe" || b === "image" ? b : "off";
       })(),
-      char_ref_strength: Math.max(0.01, Math.min(1, Number(N("nx-char-ref-strength") || t.backendSettings?.card?.char_ref_strength || 0.6) || 0.6)),
+      char_ref_strength: Math.max(0.01, Math.min(5, Number(N("nx-char-ref-strength") || t.backendSettings?.card?.char_ref_strength || 0.6) || 0.6)),
       char_ref_fidelity: Math.max(0.01, Math.min(1, Number(N("nx-char-ref-fidelity") || t.backendSettings?.card?.char_ref_fidelity || 1) || 1)),
       char_ref_image_type: (() => {
+        const kinds = ["character", "character_mainoutfit", "character&style", "character&style_anyoutfit", "style", "costume"];
         const v = N("nx-char-ref-image-type");
-        if (v === "character" || v === "style" || v === "character&style") return v;
+        if (kinds.includes(v)) return v;
         const b = String(t.backendSettings?.card?.char_ref_image_type || "character&style");
-        return b === "character" || b === "style" || b === "character&style" ? b : "character&style";
+        return kinds.includes(b) ? b : "character&style";
       })(),
       viewer_minimize_mode: N("nx-minimize-mode") === "bubble" ? "bubble" : "buttons"`;
 
@@ -8947,9 +8951,9 @@ const VENDOR_CHAR_REF_HELP_NEEDLE =
 const VENDOR_CHAR_REF_HELP_PATCH =
   `    "nx-hover-corner": { title: "이미지 모서리", body: "모바일 모서리 고정이 켜져 있을 때 상시 이미지를 붙일 모서리(우상·우하·좌상·좌하)를 고릅니다. 스티키 핀은 그 이미지 상단 중앙에 따라갑니다." },
     "nx-char-ref-mode": { title: "캐릭터 참고이미지", body: "안함은 참고이미지를 보내지 않습니다. V4.5에서만 vibe 또는 image를 고르면 첨부됩니다. V5와 그 외 모델에는 보내지 않습니다." },
-    "nx-char-ref-strength": { title: "참고 Strength", body: "캐릭터 참고이미지 영향 강도(0.01~1)." },
+    "nx-char-ref-strength": { title: "참고 Strength", body: "캐릭터 참고이미지 영향 강도. V4.5는 0.01~1, V5는 5까지." },
     "nx-char-ref-fidelity": { title: "참고 Fidelity", body: "vibe면 information_extracted, image면 Reference Fidelity(0.01~1)." },
-    "nx-char-ref-image-type": { title: "참고 Image 종류", body: "image reference 모드일 때만 사용. character / character & style / style." },`;
+    "nx-char-ref-image-type": { title: "참고 Image 종류", body: "image reference 모드일 때만 사용. character / character & style / style, V5에서는 같은 옷 · 옷은 자유 · outfit(옷만)도." },`;
 
 /** Edit popup: hide regenerate button UI; put 참고이미지 in that slot (handlers kept). */
 const VENDOR_CHAR_REF_EDIT_HTML_NEEDLE =

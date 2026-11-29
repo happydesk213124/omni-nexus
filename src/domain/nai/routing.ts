@@ -38,8 +38,10 @@ export function effectiveCharacterReferenceMode(
   configuredMode: unknown,
 ): 'off' | 'vibe' | 'image' {
   const resolved = resolveModel(cleanText(model) || V4_DEFAULT_MODEL);
-  if (!resolved.includes('nai-diffusion-4-5')) return 'off';
   const mode = cleanText(configuredMode).toLowerCase();
+  // V5 takes image references and has no vibe transfer: a character's vibe is sent on V4.5 alone.
+  if (resolved.includes('nai-diffusion-5')) return mode === 'image' ? 'image' : 'off';
+  if (!resolved.includes('nai-diffusion-4-5')) return 'off';
   if (mode === 'vibe') return 'vibe';
   if (mode === 'image') return 'image';
   return 'off';

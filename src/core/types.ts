@@ -186,7 +186,10 @@ export interface CardSettings {
   char_ref_strength: number;
   /** 0.01–1 — vibe information_extracted or image Reference Fidelity. */
   char_ref_fidelity: number;
-  /** When char_ref_mode is image: character | style | character&style. */
+  /**
+   * When char_ref_mode is image: character | style | character&style, and on V5 also character_mainoutfit,
+   * character&style_anyoutfit ("Prefer same outfit" on / off) and costume (Outfit: the clothes alone). domain/nai/reference.ts.
+   */
   char_ref_image_type: string;
   /**
    * Always prepended to the assembled positive (after person-count tags, before
