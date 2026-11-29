@@ -38,6 +38,7 @@ import { allUniqueNaiTokens, maskNaiToken } from '../domain/nai/keys';
 import { getConfig } from './context';
 import { saveConfig, updateSettings } from './settings';
 import { runVisionAutotagLook } from './vision-autotag';
+import { bodyFieldsOf } from '../domain/character/body-fields';
 
 /**
  * The abbreviated debug block the success paths return. `core/debug` owns the
@@ -272,6 +273,8 @@ export async function evaluateAutotag(bytes: ArrayBuffer, threshold: number): Pr
   if (height) result.height = height;
   if (parsed.age != null && parsed.age !== '') result.age = parsed.age;
   if (penisSize) result.penis_size = penisSize;
+  // 부위별 칸: only the ones the image gave, as the slots above.
+  Object.assign(result, bodyFieldsOf(parsed as unknown as Record<string, unknown>));
   return result;
 }
 

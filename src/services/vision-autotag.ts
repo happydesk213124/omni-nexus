@@ -15,6 +15,7 @@ import { cleanText } from '../core/util/text';
 import { callLlm } from './llm-call';
 import { normalizeLlmSource, type LlmMessage } from '../providers/llm/transform';
 import { resolveLlmRole } from '../domain/llm/roles';
+import { BODY_SLOT_NAMES, settleBodyLooks } from '../domain/character/body-llm';
 import { parseAutotagLookJson, type AutotagLook } from '../ui-contract/viewer-core';
 import { getConfig } from './context';
 
@@ -47,7 +48,7 @@ export async function runVisionAutotagLook(
           type: 'text',
           text: opts.loreRef
             ? `Tag this character image. JSON only with the look slots. Lore below is REFERENCE only — prefer what you see in the pixels.\n\n${opts.loreRef.slice(0, 2500)}`
-            : 'Tag this character image. JSON only with the look slots (gender, hair, eyes, height, age, penis_size, appearance, attire, bottoms, accessories).',
+            : `Tag this character image. JSON only with the look slots (gender, hair, eyes, height, age, penis_size, appearance, ${BODY_SLOT_NAMES}, attire, bottoms, accessories).`,
         },
         { type: 'image_url', image_url: { url: dataUrl } },
       ],
@@ -77,6 +78,8 @@ export async function runVisionAutotagLook(
   ) {
     throw new Error('이미지 분석 결과에 외형·의상 태그가 없습니다. 모델 응답을 확인하세요.');
   }
+  // A body written into 외형, or gloves into 상의, go to the slot they belong to (body-llm.ts).
+  Object.assign(parsed, settleBodyLooks(parsed as unknown as Record<string, unknown>));
   parsed.appearance = syncGenderIntoAppearance(parsed.appearance, parsed.gender);
   dbg('vision-autotag.done', {
     message: `gender=${parsed.gender || '-'} app=${parsed.appearance.length} attire=${parsed.attire.length} acc=${parsed.accessories.length}`,

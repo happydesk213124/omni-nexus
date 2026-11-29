@@ -52,9 +52,13 @@ export function bodyFieldsOf(rec: Record<string, unknown> | null | undefined): P
 }
 
 const SIZE_TAG =/^(?:flat chest|(?:small|medium|large|huge|gigantic) breasts)$/;
-const plain = (tag: string): string => tag.toLowerCase().replace(/^-?\d+(?:\.\d+)?::|::$/g, '').replace(/[(){}[\]]/g, '').replace(/:-?\d+(?:\.\d+)?$/, '').replace(/_/g, ' ').trim();
+/** A tag without its weight or brackets, as it is compared. */
+export const plainTag = (tag: string): string => tag.toLowerCase().replace(/^-?\d+(?:\.\d+)?::|::$/g, '').replace(/[(){}[\]]/g, '').replace(/:-?\d+(?:\.\d+)?$/, '').replace(/_/g, ' ').trim();
 
 /** 외형 less its own size tags: with the size slot set, the slot is the one that says it (`large breasts` and `small breasts` together draw neither). */
 export function withoutBreastSizeTags(tags: unknown): string {
-  return splitTagTokens(tags).filter(tag => !SIZE_TAG.test(plain(tag))).join(', ');
+  return splitTagTokens(tags).filter(tag => !SIZE_TAG.test(plainTag(tag))).join(', ');
 }
+
+/** `plain`: a tag already through plainTag. */
+export const isBreastSizeTag = (plain: string): boolean => SIZE_TAG.test(plain);

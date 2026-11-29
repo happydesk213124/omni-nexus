@@ -14,6 +14,7 @@ import { getConfig } from './context';
 import { callLlm } from './llm-call';
 import { chatNoteSessionId, sessionAuthorNoteLlmContent } from './session-author-note';
 import { getPrompt } from './settings';
+import { commandBodySlotRules } from '../domain/character/body-llm';
 
 /**
  * 「LLM한테 시키기」 over the roster: a plan first, shown to the user, then applied.
@@ -46,7 +47,7 @@ export async function planRosterCommand(body: Record<string, unknown>): Promise<
   ];
   const messages = rosterCommandMessages({
     instruction,
-    editRules: stripCbs(await getPrompt('command_char_edit')),
+    editRules: [stripCbs(await getPrompt('command_char_edit')), commandBodySlotRules()].filter(Boolean).join('\n\n'),
     characters: targets.map(row => ({ id: row.id, ...characterCommandSnapshot(row) })),
     notes,
     reference: reference as Record<string, unknown>,

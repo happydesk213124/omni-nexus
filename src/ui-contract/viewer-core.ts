@@ -3098,6 +3098,15 @@ export interface AutotagLook {
   height?: string;
   age?: number | string;
   penis_size?: string;
+  /** 부위별 칸 (domain/character/body-fields.ts). */
+  face?: string;
+  breast_size?: string;
+  upper_body?: string;
+  lower_body?: string;
+  hands?: string;
+  shoes?: string;
+  nude_upper?: string;
+  nude_lower?: string;
 }
 
 /**
@@ -3158,6 +3167,14 @@ export function parseAutotagLookJson(raw: unknown): AutotagLook {
       height: String(obj.height ?? '').trim(),
       age: obj.age as number | string | undefined,
       penis_size: String(obj.penis_size ?? obj.penisSize ?? '').trim(),
+      face: String(obj.face ?? '').trim(),
+      breast_size: String(obj.breast_size ?? '').trim(),
+      upper_body: String(obj.upper_body ?? '').trim(),
+      lower_body: String(obj.lower_body ?? '').trim(),
+      hands: String(obj.hands ?? '').trim(),
+      shoes: String(obj.shoes ?? '').trim(),
+      nude_upper: String(obj.nude_upper ?? '').trim(),
+      nude_lower: String(obj.nude_lower ?? '').trim(),
     };
   }
   // Legacy flat tag dump → put everything in appearance.

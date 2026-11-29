@@ -45,6 +45,7 @@ import { sanitizeHash } from '../domain/character/char-ref-store';
 import { sanitizeCastId } from '../domain/gallery/cast-ids.ts';
 import { normalizeEyeColorSlot, normalizeHairColorSlot } from '../domain/character/looks-fields';
 import { bodyFieldsOf } from '../domain/character/body-fields';
+import { settleBodyLooks } from '../domain/character/body-llm';
 import { restoreAssetTagWeights } from '../domain/nai-meta/prompt-tags.ts';
 import { idbDelete, idbGetAll, idbPut } from '../storage/stores';
 import { getLastAssetWeightMap } from './asset-tags';
@@ -695,6 +696,8 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
     rec.attire = buckets.attire;
     rec.bottoms = buckets.bottoms;
     rec.accessories = buckets.accessories;
+    // 부위별 칸: what a model still wrote into 외형 (a chest, a tail) or into 상의 (gloves) goes to its slot (body-llm.ts).
+    Object.assign(rec, settleBodyLooks(rec as unknown as Record<string, unknown>));
     const existing = resolveCharacter(rec.name, pool) || resolveCharacter(rec.name, roster);
     if (existing && args.keepSavedLooks && characterHasAppearance(existing)) {
       savedCostumeOwners.add(rec.name);
@@ -729,6 +732,7 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
           ...(cleanText(rec.height || '') ? { height: rec.height } : {}),
           ...(rec.age != null && rec.age !== '' ? { age: rec.age } : {}),
           ...(cleanText(rec.penis_size || '') ? { penis_size: rec.penis_size } : {}),
+          ...bodyFieldsOf(rec),
           ...(rec.gender ? { gender: rec.gender } : {}),
         }, writeOpts);
       } else {

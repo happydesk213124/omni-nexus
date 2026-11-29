@@ -7,6 +7,7 @@ import { cleanText } from '../../core/util/text.ts';
 import { applyTagDelta, type TagDelta } from '../prompt/command-rewrite.ts';
 import { COSTUME_FIELDS, ensureCostumes, normalizeCostume, resolveCostumeIndex } from './costume.ts';
 import { normalizeGender } from './identity.ts';
+import { BODY_LOOK_FIELDS, cleanBodyField, normalizeBreastSize } from './body-fields.ts';
 
 function isDelta(value: unknown): value is TagDelta {
   return !!value && typeof value === 'object' && !Array.isArray(value)
@@ -26,7 +27,10 @@ function asRecord(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
-const LOOK_SLOTS = ['hair_color', 'hair_style', 'eye_color', 'height'] as const;
+const LOOK_SLOTS = ['hair_color', 'hair_style', 'eye_color', 'height', 'face', 'upper_body', 'lower_body', 'hands', 'shoes', 'nude_upper', 'nude_lower'] as const;
+/** A replaced value, never a tag delta: a number, or one of a fixed list. */
+const SCALAR = new Set(['age', 'penis_size', 'breast_size']);
+const scalar = (key: string, value: unknown): string => key === 'breast_size' ? cleanBodyField('breast_size', value) : cleanText(value, 400);
 
 function copyCostume(row: CharacterCostume): CharacterCostume {
   return { ...row, bottoms: row.bottoms || '' };
@@ -37,7 +41,7 @@ function applyCostumeDeltas(row: CharacterCostume, patch: Record<string, unknown
   if ('note' in patch && typeof patch.note === 'string') next.note = cleanText(patch.note, 200);
   for (const key of COSTUME_FIELDS) if (key in patch) {
     const current=next[key]==='[base]'?fallback[key]:next[key];
-    next[key]=(key==='age' || key==='penis_size') && !isDelta(patch[key]) ? cleanText(patch[key],400) : applyMaybeDelta(current, patch[key], 4000);
+    next[key]=SCALAR.has(key) && !isDelta(patch[key]) ? scalar(key, patch[key]) : applyMaybeDelta(current, patch[key], 4000);
   }
   return next;
 }
@@ -69,6 +73,10 @@ export function applyCharacterCommandDeltas(
   }
   if ('penis_size' in delta && typeof delta.penis_size === 'string') {
     base.penis_size = cleanText(delta.penis_size, 40);
+  }
+  // One of six sizes, or "" to clear it; a word that is neither changes nothing.
+  if ('breast_size' in delta && typeof delta.breast_size === 'string' && (!delta.breast_size.trim() || normalizeBreastSize(delta.breast_size))) {
+    base.breast_size = normalizeBreastSize(delta.breast_size);
   }
 
   const ensured = ensureCostumes(base);
@@ -194,6 +202,14 @@ export function formatCommandDeltaLog(parsed: unknown): string {
   if (typeof delta.penis_size === 'string' && delta.penis_size) {
     lines.push(`penis  → ${cleanText(delta.penis_size, 40)}`);
   }
+  if (typeof delta.breast_size === 'string') lines.push(`가슴  → ${normalizeBreastSize(delta.breast_size) || '지정 안 함'}`);
+  lines.push(...formatDeltaLines('얼굴 특징', delta.face));
+  lines.push(...formatDeltaLines('상체 몸', delta.upper_body));
+  lines.push(...formatDeltaLines('하체 몸', delta.lower_body));
+  lines.push(...formatDeltaLines('손', delta.hands));
+  lines.push(...formatDeltaLines('신발', delta.shoes));
+  lines.push(...formatDeltaLines('상체·벗었을 때만', delta.nude_upper));
+  lines.push(...formatDeltaLines('하체·벗었을 때만', delta.nude_lower));
   const costumes = Array.isArray(delta.costumes) ? delta.costumes : [];
   for (const raw of costumes) {
     const row = asRecord(raw);
@@ -239,6 +255,8 @@ export function characterCommandSnapshot(rec: Partial<CharacterRecord> | null | 
     height: cleanText(rec?.height, 80),
     age: rec?.age ?? '',
     penis_size: cleanText(rec?.penis_size, 40),
+    // 부위별 칸: every one, filled or not, so the model sees which slots there are.
+    ...Object.fromEntries(BODY_LOOK_FIELDS.map(key => [key, cleanBodyField(key, rec?.[key])])),
     attire: cleanText(rec?.attire, 4000),
     bottoms: cleanText(rec?.bottoms, 4000),
     accessories: cleanText(rec?.accessories, 4000),

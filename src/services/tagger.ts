@@ -9,6 +9,7 @@ import { comicNaturalInstruction } from '../domain/comic/natural';
 import { comicPackForMainTagger } from '../domain/comic/main-pack';
 import { comicCloseupCharacterInstruction } from '../domain/comic/caption';
 import { comicFrameHowTo, frameHowTo, framePovHowTo, povHandsOnlyHowTo } from '../domain/character/frame-rules';
+import { bodyFieldsOf } from '../domain/character/body-fields';
 /**
  * The tagging request: prose in, a scene/shot plan out.
  *
@@ -242,6 +243,8 @@ function formatAppearanceInjectLine(
   if (eyes) parts.push(`eye_color=${eyes}`);
   if (height) parts.push(`height=${height}`);
   if (age) parts.push(`age=${age}`);
+  // 부위별 칸: the tagger reads them as it reads 외형 (they were in that line before they had slots of their own).
+  for (const [key, value] of Object.entries(bodyFieldsOf(c))) if (!key.startsWith('nude_')) parts.push(`${key}=${cleanText(value, 120)}`);
   const gender = cleanText(c.gender, 20);
   if (gender) parts.push(`gender=${gender}`);
   if (opts.withCostumes) {

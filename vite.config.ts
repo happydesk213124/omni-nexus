@@ -7923,6 +7923,14 @@ const VENDOR_AUTOTAG_LT_PATCH = `    const genderRaw = String(a.gender || "").to
       height: w(a.height || "", 80),
       age: a.age,
       penis_size: w(a.penis_size || "", 40),
+      face: w(a.face || "", 400),
+      breast_size: w(a.breast_size || "", 400),
+      upper_body: w(a.upper_body || "", 400),
+      lower_body: w(a.lower_body || "", 400),
+      hands: w(a.hands || "", 400),
+      shoes: w(a.shoes || "", 400),
+      nude_upper: w(a.nude_upper || "", 400),
+      nude_lower: w(a.nude_lower || "", 400),
       text,
       count
     };
@@ -8461,7 +8469,8 @@ const VENDOR_CHAR_TAB_AUTOTAG_APPLY_PATCH =
       if (eyeColorEl) eyeColorEl.value = s.eye_color || "";
       if (heightEl) heightEl.value = s.height || "";
       if (ageEl) ageEl.value = s.age != null && s.age !== "" ? String(s.age) : "";
-      if (penisEl) penisEl.value = s.penis_size || "";`;
+      if (penisEl) penisEl.value = s.penis_size || "";
+      for (const k of ["face", "breast_size", "upper_body", "lower_body", "hands", "shoes", "nude_upper", "nude_lower"]) { const el = e.querySelector("[data-char-" + k.replaceAll("_", "-") + "]"); if (el) el.value = s[k] || ""; }`;
 
 const VENDOR_CHAR_EDIT_WEAR_ATTIRE_NEEDLE =
   `<span>옷 태그</span><label style="display:inline-flex;align-items:center;gap:4px;margin:0;color:#d7deea;font-size:11px;font-weight:550;cursor:pointer;white-space:nowrap"><input data-ce-attire-locked type="checkbox" \${n.attire_locked ? "checked" : ""} style="width:14px;height:14px;margin:0;accent-color:#7c6cff">고정</label>`;

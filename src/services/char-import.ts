@@ -13,6 +13,7 @@ import { parseJsonLoose } from '../core/util/object';
 import { cleanText, parseAliasList } from '../core/util/text';
 import { resolveCharacter } from '../domain/character/roster';
 import { COSTUME_FIELDS } from '../domain/character/costume';
+import { settleBodyLooks } from '../domain/character/body-llm';
 import { characterHasAppearance } from '../domain/character/tags';
 import { characterImageExtraPriorityNote } from '../domain/lore/extra';
 import { resolveLlmRole } from '../domain/llm/roles';
@@ -524,7 +525,8 @@ function normalizeAnalyzedAssetLook(
     const value=cleanText(raw[key],4000);
     out[key]=weightMap.size?restoreAssetTagWeights(value,weightMap):value;
   }
-  return out as ApiResult;
+  // A body written into 외형, or gloves into 상의, go to the slot they belong to (body-llm.ts).
+  return settleBodyLooks(out) as ApiResult;
 }
 
 /** Analyze one Risu asset without mutating the roster. Metadata takes precedence over vision. */

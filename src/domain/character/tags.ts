@@ -9,6 +9,9 @@
 import { povParts, povWorn, type PovPart } from './pov.ts';
 import { frameOf, frameShowsBuild, lookInFrame, wornInFrame, wornLess, type FramePart } from './frame.ts';
 import { BODY_FIELD_PART, normalizeBreastSize, withoutBreastSizeTags, type BodyLookField } from './body-fields.ts';
+
+const IDENTITY_SLOTS = ['face', 'breast_size', 'upper_body', 'lower_body'] as const;
+const SHOWN_SLOTS = [...IDENTITY_SLOTS, 'hands', 'shoes'] as const;
 import { hasUnderageLook, isUnderageAge, underageRules, withoutExposureTags, type UnderageRules } from './underage.ts';
 import clothingHints from '../../config/clothing-hints.json';
 import jewelryHints from '../../config/jewelry-hints.json';
@@ -593,6 +596,8 @@ export function fullTags(char: CharacterInput | null | undefined): string {
   return joinTags(
     char?.original || '',
     char?.appearance || '',
+    // 부위별 칸: part of who they are, like 외형 (what only shows undressed is not).
+    ...SHOWN_SLOTS.map(key => key === 'breast_size' ? normalizeBreastSize(char?.[key]) : cleanText(char?.[key], 400)),
     char?.attire || '',
     char?.bottoms || '',
     char?.accessories || '',
@@ -605,6 +610,8 @@ export function characterHasAppearance(char: unknown): boolean {
   const rec = char as CharacterInput;
   let appearance = cleanText(rec.appearance || '', 4000);
   if (cleanText(rec.hair_color || '', 120) && cleanText(rec.hair_style || '', 400)) return true;
+  // 부위별 칸: a body kept in its slots is a look, with 외형 down to the gender.
+  if (IDENTITY_SLOTS.some(key => cleanText(rec[key], 400))) return true;
   if (!appearance) return false;
   // original-only leftovers in appearance are not a filled look
   const original = cleanText(rec.original || '', 400);
