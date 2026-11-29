@@ -11,6 +11,7 @@ const SHOT_KEYS = [
   'wear_state',
   'weapon',
   'pov',
+  'frame',
   'center_x',
   'center_y',
   'sex',

@@ -35,6 +35,7 @@ import {
 } from '../domain/character/focus';
 import { dedupeShotCharacters, resolveCharacter } from '../domain/character/roster';
 import { underageRules, withoutExposureTags } from '../domain/character/underage';
+import { isViewpoint, viewpointMainTags } from '../domain/character/pov-hands';
 import {
   characterIsUnderage,
   characterMaxLimit,
@@ -274,7 +275,13 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   const card = cardWithPreset(getConfig().card, args.presetId);
   const nai = getConfig().nai;
   const charMax = characterMaxLimit(card);
-  const chars = dedupeShotCharacters(shot.characters || [], roster, charMax).slice(0, charMax);
+  const cast = dedupeShotCharacters(shot.characters || [], roster, charMax).slice(0, charMax);
+  // POV 손만 (pov-hands.ts): the viewpoint person is no character of the picture. They get no caption and no place in
+  // the count; their hands go into the main prompt below.
+  const viewers = cardFlagOn(card.pov_mode, false) && cardFlagOn(card.pov_hands_only, false) ? cast.filter(isViewpoint) : [];
+  const chars = viewers.length ? cast.filter(char => !viewers.includes(char)) : cast;
+  const storedOf = (char: ShotCharacter) => cleanText(char.name, 200) ? resolveCharacter(cleanText(char.name, 200), roster) : null;
+  const viewerTags = joinTags(...viewers.map(char => viewpointMainTags(storedOf(char), char, card)));
   const n = Math.max(1, chars.length);
   const personMode = normalizePersonTagMode(card.person_tag_mode, card.auto_person_tags);
   // Only source of person-count tags: cast count (or solo), optionally wrapped N::…::
@@ -320,7 +327,8 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   // Cut foreign person-count tags from body, then prepend our ONE wrapped block.
   // joinTags must not split N::1girl, 1boy:: (see splitTagTokens).
   const location = weightLocationTags(shot.location, card.location_tag_weight);
-  let body = joinTags(stylePos, location, natural, setup, fixedPos);
+  // Not part of `setup`: a reroll is handed the saved setup back, and these are made again from the shot each time.
+  let body = joinTags(stylePos, location, natural, setup, viewerTags, fixedPos);
   if (personMode !== 'off') {
     body = stripPersonCountTags(body);
     setup = stripPersonCountTags(setup);
@@ -332,11 +340,19 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   let main = person ? (body ? `${person}, ${body}` : person) : body;
   const naiaModel = modelToNaia(route.model || nai.model || 'nai-diffusion-4-5-full');
   if (nai.apply_quality_tags !== false) main += QUALITY_TAGS[naiaModel] || '';
-  main = appendNoHumansWhenNoCast(main, chars.length, card.no_humans_when_no_char);
+  // A shot of the viewpoint person's hands alone has a person in it.
+  main = appendNoHumansWhenNoCast(main, chars.length + viewers.length, card.no_humans_when_no_char);
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 미성년으로 그려지는 캐릭터가 있는 컷의 장면 태그 (underage.ts).
   // ╚══════════════════════════════════════════════════════════════════════════╝
   if (chars.some(char => characterIsUnderage(cleanText(char.name, 200) ? resolveCharacter(cleanText(char.name, 200), roster) : null, char, underageRules(card)))) main = withoutExposureTags(main);
+  // ╔══════════════════════════════════════════════════════════════════════════╗
+  // ║ [여기까지] 위 코드는 절대 빼거나 약하게 바꾸지 말 것.
+  // ╚══════════════════════════════════════════════════════════════════════════╝
+  // ╔══════════════════════════════════════════════════════════════════════════╗
+  // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: POV 손만의 시점 인물은 캡션이 없어도 이 컷의 사람이다. 미성년이면 장면 태그에서 노출을 뺀다 (underage.ts).
+  // ╚══════════════════════════════════════════════════════════════════════════╝
+  if (viewers.some(char => characterIsUnderage(storedOf(char), char, underageRules(card)))) main = withoutExposureTags(main);
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기까지] 위 코드는 절대 빼거나 약하게 바꾸지 말 것.
   // ╚══════════════════════════════════════════════════════════════════════════╝

@@ -256,6 +256,18 @@ export async function runScenario(N, handles) {
     if (off.pov_mode !== false) throw new Error('POV must turn off');
     return {defaultOff:true,persists:true};
   });
+  await rec('settings.frame_contract', async () => {
+    const initial = (await get('/v1/settings')).settings.card;
+    if (!('frame_tags' in initial)) return {unsupported:true};
+    for (const key of ['frame_tags', 'pov_hands_only']) {
+      if (initial[key] !== false) throw new Error(`${key} must start off`);
+      const on = (await put('/v1/settings', {card:{[key]:true}})).settings.card;
+      if (on[key] !== true) throw new Error(`${key} must persist`);
+      const off = (await put('/v1/settings', {card:{[key]:false}})).settings.card;
+      if (off[key] !== false) throw new Error(`${key} must turn off`);
+    }
+    return {defaultOff:true,persists:true};
+  });
   await rec('settings.genitals_when_visible_contract', async () => {
     const initial = (await get('/v1/settings')).settings.card;
     if (!('genitals_when_visible' in initial)) return {unsupported:true};

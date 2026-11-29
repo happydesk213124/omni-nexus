@@ -14,6 +14,7 @@ import { underageRules, withoutExposureTags } from '../character/underage.ts';
 import { speechCaptionTag, speechStyleFromCard, type SpeechStyle } from '../nai/speech.ts';
 import { comicCutHidesLooks, normalizeComicCutKind } from './page.ts';
 import { resolveComicSlotCostume } from './costume.ts';
+import { frameOf } from '../character/frame.ts';
 import { weightCharacterPrompt, stripCharacterEmphasis, normalizeCharacterWeight } from '../prompt/character-weight';
 import { parseWearState } from '../character/wear-state';
 
@@ -33,13 +34,16 @@ export function comicSpeechCaption(bubble: unknown, text: unknown, style: Speech
 export function composeComicSlotCaption(
   stored: Partial<CharacterRecord> | null | undefined,
   slot: ShotCharacter & { bubble?: unknown },
-  options: { character_height?: unknown; character_age?: unknown; comic_closeup_character_half?: unknown; comic_closeup_character_weight?: unknown; speech_bubble_weight?: unknown; speech_huge_text?: unknown; speech_text_weight?: unknown; } = {},
+  options: { character_height?: unknown; character_age?: unknown; frame_tags?: unknown; comic_closeup_character_half?: unknown; comic_closeup_character_weight?: unknown; speech_bubble_weight?: unknown; speech_huge_text?: unknown; speech_text_weight?: unknown; } = {},
 ): string {
-  const half = options.comic_closeup_character_half === true
+  // 구도에 맞는 태그만: a cut character with a frame is filtered by it, whatever the cut's kind. A close-up then keeps
+  // the saved looks of what it closes in on (frame.ts), where one without a frame sends none.
+  const frame = options.frame_tags === true && frameOf((slot as { frame?: unknown }).frame) ? (slot as { frame?: unknown }).frame : undefined;
+  const half = !frame && options.comic_closeup_character_half === true
     && normalizeComicCutKind((slot as { cut_kind?: unknown }).cut_kind) === 'closeup';
   // Zoomed cuts: action + interaction + speech only. Passing null roster drops
   // looks, costume, and wear — the prompt already forbids them per cut.
-  if (!half && comicCutHidesLooks((slot as { cut_kind?: unknown }).cut_kind)) {
+  if (!half && !frame && comicCutHidesLooks((slot as { cut_kind?: unknown }).cut_kind)) {
     const bare = composeCharacterCaptionTags(null, {
       action: slot.action,
       source: slot.source,
@@ -83,6 +87,7 @@ export function composeComicSlotCaption(
     sex: slot.sex,
     wear_state: slot.wear_state,
     nude: slot.nude,
+    frame,
   }, options);
   const speech = comicSpeechCaption(slot.bubble, slot.speech || slot.text, speechStyleFromCard(options));
   if (half) {

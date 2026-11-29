@@ -8,6 +8,7 @@ import { scenePromptWithoutLegacyLooks } from '../domain/character/prompt-templa
 import { comicNaturalInstruction } from '../domain/comic/natural';
 import { comicPackForMainTagger } from '../domain/comic/main-pack';
 import { comicCloseupCharacterInstruction } from '../domain/comic/caption';
+import { comicFrameHowTo, frameHowTo, framePovHowTo, povHandsOnlyHowTo } from '../domain/character/frame-rules';
 /**
  * The tagging request: prose in, a scene/shot plan out.
  *
@@ -580,12 +581,16 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
       : '',
     cardFlagOn(card.nai_use_coords, true) ? naiCoordsHowTo() : '',
     cardFlagOn(card.nai5_speech, false) ? naiSpeechHowTo() : '',
-    cardFlagOn(card.pov_mode, false) ? povHowTo() : '',
+    cardFlagOn(card.frame_tags, false) ? frameHowTo() : '',
+    // With frames on, the viewpoint person is one more framing (`hands, pov`); the `pov` list is the older way to say it.
+    cardFlagOn(card.pov_mode, false) ? (cardFlagOn(card.frame_tags, false) ? framePovHowTo() : povHowTo()) : '',
+    cardFlagOn(card.pov_mode, false) && cardFlagOn(card.pov_hands_only, false) ? povHandsOnlyHowTo(cardFlagOn(card.frame_tags, false)) : '',
     cardFlagOn(card.genitals_when_visible, false) ? genitalsHowTo() : '',
     comicGenOn(card) ? comicKindHowTo(card.comic_gen_ratio, card.comic_aspect, withMain, inline) : '',
     comicPack,
     withMain ? comicNaturalInstruction(card.comic_natural_supplement === true) : '',
     withMain ? comicCloseupCharacterInstruction(card.comic_closeup_character_half === true, card.comic_closeup_character_weight) : '',
+    withMain && cardFlagOn(card.frame_tags, false) ? comicFrameHowTo() : '',
     assetHow,
     placement,
   ].filter(Boolean).join('\n\n');

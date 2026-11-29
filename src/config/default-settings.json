@@ -35,7 +35,9 @@
     "user_info": true,
     "char_appearance": true,
     "pov_mode": false,
-    "genitals_when_visible": false,
+    "frame_tags": false,
+    "pov_hands_only": false,
+    "genitals_when_visible": false,
     "user_info_persona_only": false,
     "preprocessing": false,
     "person_tag_mode": "gender",

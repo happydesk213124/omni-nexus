@@ -67,6 +67,8 @@ export interface ComicCutCharacter {
   text: string;
   center_x: number | null;
   center_y: number | null;
+  /** 구도: how much of them this cut shows (character/frame.ts). Absent, the cut kind alone decides. */
+  frame?: string;
 }
 
 export interface ComicCut {
@@ -89,6 +91,7 @@ export interface ComicSlot {
   center_x: number | null;
   center_y: number | null;
   cut_kind: ComicCutKind;
+  frame?: string;
 }
 
 export interface ComicPage {
@@ -122,6 +125,7 @@ function readCutCharacter(raw: unknown): ComicCutCharacter | null {
   const wear_state = parseWearState(row.wear_state ?? row.nude) || undefined;
   const bubble = cleanText(row.bubble ?? row.balloon, 40).toLowerCase() || 'speech';
   const text = cleanText(row.text ?? row.speech ?? row.dialogue, 400);
+  const frame = cleanText(row.frame, 60);
   return {
     name,
     action,
@@ -134,6 +138,7 @@ function readCutCharacter(raw: unknown): ComicCutCharacter | null {
     text,
     center_x: readNaiCoord(row.center_x),
     center_y: readNaiCoord(row.center_y),
+    ...(frame ? { frame } : {}),
   };
 }
 

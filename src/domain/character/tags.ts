@@ -7,6 +7,7 @@
  * clothes (not the weapons tab).
  */
 import { povParts, povWorn, type PovPart } from './pov.ts';
+import { frameOf, frameShowsBuild, lookInFrame, wornInFrame, type FramePart } from './frame.ts';
 import { hasUnderageLook, isUnderageAge, underageRules, withoutExposureTags, type UnderageRules } from './underage.ts';
 import clothingHints from '../../config/clothing-hints.json';
 import jewelryHints from '../../config/jewelry-hints.json';
@@ -730,13 +731,20 @@ function composeCaption(
     negative?: unknown;
     /** The viewpoint person of a pov shot: what shows of them (pov.ts). */
     pov?: unknown;
+    /** 구도: how much of them the shot shows (frame.ts). */
+    frame?: unknown;
   } | null | undefined,
   options: { character_height?: unknown; character_age?: unknown; genitals_when_visible?: unknown } = {},
 ): string {
   // 성기 태그는 보일 때만: none from the wear state or the saved looks, only the tagger's own word for this shot.
   const seenOnly = options.genitals_when_visible === true;
   const savedPenis = normalizePenisSize(stored?.penis_size);
-  const inFrame = (action: string): string => seenOnly ? sizedPenis(action, savedPenis) : action;
+  // 구도 (frame.ts): the framing the tagger named. Only the saved looks of what it shows are sent; null is no framing,
+  // and every line below then gives what it always gave. A frame speaks for the viewpoint person too (`hands, pov`),
+  // so the older `pov` list is read only without one.
+  const frame = frameOf(shot?.frame);
+  // The viewpoint person's own word for it stands as well: nothing of theirs is added by a wear state they are not seen in.
+  const inFrame = (action: string): string => seenOnly || frame?.pov ? sizedPenis(action, savedPenis) : action;
   const resolvedCostume = resolveCostumeWear(stored || {}, shot?.costume, stored?.active_costume);
   const ownsAppearance = Array.isArray(stored?.costumes) && Object.hasOwn(stored.costumes[resolvedCostume.index] || {}, 'appearance');
   stored = { ...stored, ...resolvedCostume };
@@ -774,7 +782,9 @@ function composeCaption(
   const upperBody = tagsFrameUpperBody(shot?.pose, shot?.action, shot?.gaze, shot?.left_hand, shot?.right_hand);
   // The viewpoint person: their face and looks are out of frame, and a look sent anyway draws them as another person
   // in the picture. Only what the shot says shows of them goes; the body type they show the tagger writes in the action.
-  const pov = povParts(shot?.pov);
+  const shows = { upper: !frame || frame.parts.has('upper'), lower: !frame || frame.parts.has('lower') };
+  const inView = (part: FramePart): boolean => !frame || frame.parts.has(part);
+  const pov = frame ? null : povParts(shot?.pov);
   if (pov) {
     const shown = (part: PovPart, tags: string) => pov.has(part) ? tags : '';
     const contact = applyInteractionKeys(shot);
@@ -793,20 +803,25 @@ function composeCaption(
       shot?.sex,
     ));
   }
-  const wear = wearTagsForWearState(joinTags(attire, upperBody ? '' : bottoms), wearState, gender, penis, !seenOnly);
+  // Worn things are placed by what they are, not only by their slot: gloves in 상의 go with the hands, boots with the feet.
+  const wornAttire = frame ? wornInFrame(attire, 'upper', frame) : attire;
+  const wornBottoms = frame ? wornInFrame(bottoms, 'lower', frame) : bottoms;
+  const wear = wearTagsForWearState(joinTags(wornAttire, upperBody ? '' : wornBottoms), wearState, gender, penis, !seenOnly, shows);
   const explicitGender = normalizeGender(shot?.gender ?? stored?.gender ?? stored?.sex);
-  const heightCap = options.character_height === false ? '' : formatHeightCaption(
+  const build = frameShowsBuild(frame);
+  const heightCap = options.character_height === false || !build ? '' : formatHeightCaption(
     stored?.height ?? (shot as { height?: unknown } | null | undefined)?.height,
     explicitGender,
   );
-  const ageCap = options.character_age === false ? '' : formatAgeCaption(shot?.age ?? stored?.age);
-  const hairStyle = cleanLookSlot(stored?.hair_style, 400);
-  const faceTags = joinTags(
+  const ageCap = options.character_age === false || !build ? '' : formatAgeCaption(shot?.age ?? stored?.age);
+  const hairStyle = inView('hair') ? cleanLookSlot(stored?.hair_style, 400) : '';
+  // An expression is on a face: with the face out of frame it would draw one in.
+  const faceTags = inView('face') ? joinTags(
     shot?.eye_expression,
     shot?.mouth_expression,
     shot?.emotion,
     shot?.expression,
-  );
+  ) : '';
   // Interaction keys become source#/target#/mutual# tags here — this is the
   // only wire point, so the prefixed form lands on per-character captions
   // (both Danbooru and V5-natural paths call this) and never the base prompt.
@@ -815,7 +830,7 @@ function composeCaption(
   const savedOnly = (tags: string): string => seenOnly ? withoutGenitals(tags) : tags;
   const weapons = weapon ? savedOnly(wrapWearCatalogTags(accessories, wearState)) : '';
   const nudeAcc = wearStateNeedsAnatomyAccessories(wearState)
-    ? savedOnly(nudeAnatomyTagsFromAccessories(accessories))
+    ? lookInFrame(savedOnly(nudeAnatomyTagsFromAccessories(accessories)), frame)
     : '';
   // Misfiled anatomy tags must follow the same exposure rule as penis_size.
   // Keep the saved appearance intact so editing/importing never loses tags.
@@ -828,24 +843,28 @@ function composeCaption(
     const kept = visibleAppearance(group[2]);
     return kept ? [`${group[1]}::${kept}::`] : [];
   }).join(', ');
-  const storedAppearance = syncGenderIntoAppearance(visibleAppearance(stored?.appearance), explicitGender);
-  const shotAppearance = syncGenderIntoAppearance(visibleAppearance(shot?.appearance), explicitGender);
+  // The 외형 slot holds a whole body in one line: of it, what sits on a part out of frame stays behind (frame.ts).
+  const framed = (tags: string): string => frame ? lookInFrame(tags, frame) : tags;
+  const storedAppearance = framed(syncGenderIntoAppearance(visibleAppearance(stored?.appearance), explicitGender));
+  const shotAppearance = framed(syncGenderIntoAppearance(visibleAppearance(shot?.appearance), explicitGender));
   const captionAppearance = hasLooks ? storedAppearance : shotAppearance;
-  const hairColor = lookSlotMissingFromAppearance(
+  const hairColor = inView('hair') ? lookSlotMissingFromAppearance(
     normalizeHairColorSlot(stored?.hair_color, 120),
     captionAppearance,
     120,
-  );
-  const eyeColor = lookSlotMissingFromAppearance(
+  ) : '';
+  const eyeColor = inView('face') ? lookSlotMissingFromAppearance(
     normalizeEyeColorSlot(stored?.eye_color, 120),
     captionAppearance,
     120,
-  );
+  ) : '';
+  // A character tag (`hatsune miku`) is their whole look, head first: it goes only with the head in frame.
+  const known = inView('hair') || inView('face');
 
   if (hasLooks) {
     return normalizeCharacterCaptionTags(
       joinTags(
-        storedOriginal || shotOriginal,
+        known ? storedOriginal || shotOriginal : '',
         storedAppearance,
         hairColor,
         hairStyle,
@@ -864,7 +883,7 @@ function composeCaption(
   }
   return normalizeCharacterCaptionTags(
     joinTags(
-      storedOriginal ? '' : shotOriginal,
+      storedOriginal || !known ? '' : shotOriginal,
       shot?.label,
       ageCap || shot?.age,
       shotAppearance,

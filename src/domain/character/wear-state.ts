@@ -89,30 +89,40 @@ export function wearTagsForWearState(
   penisSize: unknown = '',
   /** False: the state adds neither (the tagger writes them when they show). */
   genitals = true,
+  /**
+   * 구도 (frame.ts): which halves of the body the picture shows. A state's tags follow it: a bared chest is said only
+   * with the chest in frame, what is between the legs only with the hips in frame, and a face or a hand alone carries
+   * no undress tag at all. Left out, both show, as a shot with no framing always was.
+   */
+  shows: { upper: boolean; lower: boolean } = { upper: true, lower: true },
 ): string {
   const base = wrapWearCatalogTags(attire, state);
+  const any = shows.upper || shows.lower;
+  const upper = (tag: string): string => shows.upper ? tag : '';
+  const lower = (tag: string): string => shows.lower ? tag : '';
   const malePenis = genitals ? cleanText(penisSize, 40) || 'penis' : '';
   const pussy = genitals ? 'pussy' : '';
-  if (state === 'clothed') return base;
+  if (state === 'clothed' || !any) return base;
   if (state === 'torn') {
-    if (gender === 'f') return joinTags(base, '2::torn clothes::', 'nipples', pussy);
+    if (gender === 'f') return joinTags(base, '2::torn clothes::', upper('nipples'), lower(pussy));
     return joinTags(base, '2::torn clothes::');
   }
-  if (state === 'topless') return joinTags(base, '2::topless::', 'nipples');
+  if (state === 'topless') return shows.upper ? joinTags(base, '2::topless::', 'nipples') : base;
   if (state === 'bottomless') {
+    if (!shows.lower) return base;
     if (gender === 'f') return joinTags(base, '2::bottomless::', pussy);
     if (gender === 'm') return joinTags(base, '2::bottomless::', malePenis);
     return joinTags(base, '2::bottomless::');
   }
   if (state === 'nude') {
     const tag = '2::nsfw::';
-    if (gender === 'f') return joinTags(base, tag, '2::nipples::', genitals ? '2::pussy::' : '', '2::breasts out::');
-    if (gender === 'm') return joinTags(base, tag, malePenis);
+    if (gender === 'f') return joinTags(base, tag, upper('2::nipples::'), lower(genitals ? '2::pussy::' : ''), upper('2::breasts out::'));
+    if (gender === 'm') return joinTags(base, tag, lower(malePenis));
     return joinTags(base, tag);
   }
   const full = gender === 'm' ? '2.5::completely nude::' : '2::completely nude::';
-  if (gender === 'f') return joinTags(base, full, 'nipples', pussy);
-  if (gender === 'm') return joinTags(base, full, malePenis);
+  if (gender === 'f') return joinTags(base, full, upper('nipples'), lower(pussy));
+  if (gender === 'm') return joinTags(base, full, lower(malePenis));
   return joinTags(base, full);
 }
 

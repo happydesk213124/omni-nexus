@@ -123,6 +123,16 @@ export interface CardSettings {
   char_appearance: boolean;
   /** POV: the tagger may mark a shot's viewpoint person. Off, nothing about tagging changes. */
   pov_mode: boolean;
+  /**
+   * 구도에 맞는 태그만: the tagger names each person's framing (`characters[].frame`) and only the saved looks of what
+   * it shows are sent. Off, no rule is added and a `frame` a model writes anyway changes nothing.
+   */
+  frame_tags: boolean;
+  /**
+   * POV 손만: the viewpoint person is no character of the picture. Their hands (and what else of them the shot shows
+   * between the legs) go into the main prompt, and nothing else of them is sent. Needs POV on.
+   */
+  pov_hands_only: boolean;
   /** pussy/penis come only from the tagger, when it judges them seen in the shot. Off, the wear state adds them. */
   genitals_when_visible: boolean;
   /** Only the global character the selected Risu persona is takes part in tagging. */
@@ -568,6 +578,8 @@ export interface ShotCharacter {
   weapon?: boolean | string | number;
   /** The viewpoint person of a pov shot: what shows of them. */
   pov?: unknown;
+  /** 구도: how much of them the shot shows (`chest`, `upper, back`, `hands, pov`; domain/character/frame.ts). */
+  frame?: unknown;
   /** Spoken line for V5 speech (main tags). */
   speech?: string;
   speech_lang?: string;

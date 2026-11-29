@@ -539,6 +539,8 @@ function expectedAssetChange(a,b,at) {
   if (/\.value\.(?:settings|json)\.card\.omni_helper_prompt$/.test(at)) return a === undefined && b === false;
   // POV is opt-in; the scenario asserts it starts off, persists and turns back off. Only absent → off passes.
   if (/\.value\.(?:settings|json)\.card\.pov_mode$/.test(at)) return a === undefined && b === false;
+  // 구도에 맞는 태그만 and POV 손만 are opt-in and new in 2.x; the scenario asserts each starts off, persists and turns back off. Only absent → off passes.
+  if (/\.value\.(?:settings|json)\.card\.(?:frame_tags|pov_hands_only)$/.test(at)) return a === undefined && b === false;
   // 성기 태그는 보일 때만 is opt-in; the scenario asserts it starts off, persists and turns back off. Only absent → off passes.
   if (/\.value\.(?:settings|json)\.card\.genitals_when_visible$/.test(at)) return a === undefined && b === false;
   // 나이 제한 was removed in 1.4.13. The scenario writes its old fields once to assert they are not stored; 1.x keeps any
@@ -774,6 +776,7 @@ const NEW_ONLY_STEPS = new Map([
   ['settings.stream_contract', v => v?.defaultOff === true && v.helperToggle === true && v.mandatoryOn === true && v.percentDisabled === true ? null : 'streaming settings contract failed'],
   ['settings.pov_contract', v => v?.defaultOff === true && v.persists === true ? null : 'POV setting contract broken'],
   ['settings.genitals_when_visible_contract', v => v?.defaultOff === true && v.persists === true ? null : 'genitals-when-visible setting contract broken'],
+  ['settings.frame_contract', v => v?.defaultOff === true && v.persists === true ? null : 'frame / POV hands-only setting contract broken'],
   // 나이 제한 was removed: the settings carry none of it and a write of it is not stored (scenario.mjs).
   ['settings.underage_contract', v => v?.setting === false ? null : 'age-limit setting must stay removed'],
   ['settings.persona_only_contract', v => v?.defaultOff === true && v.persists === true ? null : 'persona-only setting contract broken'],

@@ -22,6 +22,7 @@ import { getSessionAuthorNote, rosterWithSessionOutfits, sessionAuthorNoteLlmCon
 import { getPrompt } from './settings.ts';
 import { comicNaturalInstruction } from '../domain/comic/natural.ts';
 import { comicCloseupCharacterInstruction } from '../domain/comic/caption';
+import { comicFrameHowTo } from '../domain/character/frame-rules';
 
 function rosterBlock(
   names: string[],
@@ -57,7 +58,8 @@ async function callComicLlm(user: string, extraNote: string, sessionId: unknown,
   const note = cleanText(extraNote, 8000);
   const sessMsg = await sessionAuthorNoteLlmContent(sessionId);
   const messages = [
-    { role: 'system' as const, content: `${sys}\n\n${comicNaturalInstruction(getConfig().card.comic_natural_supplement === true)}\n${comicCloseupCharacterInstruction(getConfig().card.comic_closeup_character_half === true, getConfig().card.comic_closeup_character_weight)}` },
+    { role: 'system' as const, content: `${sys}\n\n${comicNaturalInstruction(getConfig().card.comic_natural_supplement === true)}\n${comicCloseupCharacterInstruction(getConfig().card.comic_closeup_character_half === true, getConfig().card.comic_closeup_character_weight)}${getConfig().card.frame_tags === true ? `
+${comicFrameHowTo()}` : ''}` },
     ...(globalNote ? [{ role: 'system' as const, content: globalNote }] : []),
     ...(note
       ? [{

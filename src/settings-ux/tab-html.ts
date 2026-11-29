@@ -176,6 +176,8 @@ export function tabHtml(tab: string, vendorHtml: string, settings?: {card?: Reco
   if (card) for (const [id, key, defaultOn] of [
     ['nx-appearance', 'char_appearance', true],
     ['nx-pov-mode', 'pov_mode', false],
+    ['nx-frame-tags', 'frame_tags', false],
+    ['nx-pov-hands-only', 'pov_hands_only', false],
     ['nx-genitals-when-visible', 'genitals_when_visible', false],
     ['nx-userinfo-persona-only', 'user_info_persona_only', false],
     ['nx-llm-json-retry', 'llm_json_retry', false],

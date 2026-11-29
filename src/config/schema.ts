@@ -279,6 +279,8 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
   card.location_tag_weight = normalizeLocationWeight(card.location_tag_weight);
   card.message_select_gesture = normalizeMessageSelectGesture(card.message_select_gesture);
   card.pov_mode = card.pov_mode === true;
+  card.frame_tags = card.frame_tags === true;
+  card.pov_hands_only = card.pov_hands_only === true;
   card.genitals_when_visible = card.genitals_when_visible === true;
   // 나이 제한 (1.4.13 removed): the under-18 guard goes by its built-in age and words alone (underage.ts).
   delete card.underage_strict; delete card.underage_age; delete card.underage_tags;

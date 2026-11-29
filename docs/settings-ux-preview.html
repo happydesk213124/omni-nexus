@@ -1452,6 +1452,8 @@
             <label class="row"><span class="row-text"><b>코스튬</b></span><span class="sw"><input id="nx-costume" type="checkbox"></span></label>
             <label class="row"><span class="row-text"><b>캐릭 없을 때 no humans</b></span><span class="sw"><input id="nx-no-humans" type="checkbox"></span></label>
             <label class="row" data-nx-help-id="nx-genitals-when-visible"><span class="row-text"><b>pussy·penis는 보일 때만</b></span><span class="sw"><input id="nx-genitals-when-visible" type="checkbox"></span></label>
+            <label class="row" data-nx-help-id="nx-frame-tags"><span class="row-text"><b>구도에 맞는 태그만</b></span><span class="sw"><input id="nx-frame-tags" type="checkbox"></span></label>
+            <label class="row" data-nx-help-id="nx-pov-hands-only"><span class="row-text"><b>POV 손만</b></span><span class="sw"><input id="nx-pov-hands-only" type="checkbox"></span></label>
             <div class="row"><span class="row-text"><b>사람 태그 자동넣기</b></span>
               <select class="ctrl" id="nx-person-tag-mode"><option value="gender" selected>성별 분리</option><option value="girls">인원수 → girls</option><option value="people">인원수 → people</option><option value="off">안 넣기</option></select>
             </div>
@@ -3122,6 +3124,8 @@
     "title": "코스튬",
     "body": "켜면 메인 태거가 캐릭터별 코스튬 목록을 보고 샷마다 복장을 고릅니다(이름·번호). 꺼도 에셋으로 캐릭을 만들 때는 복장이 코스튬으로 나뉘어 저장됩니다. 샷에 고른 값이 없으면 이전 샷 옷, 없으면 로스터 현재 코스튬을 씁니다."
   },
+  "nx-frame-tags": {"title":"구도에 맞는 태그만","body":"켜면 메인 태거가 캐릭터마다 구도를 한 단어로 적고(full 전신 · upper 상반신 · chest 가슴만 · face 얼굴만 · lower 하반신 · feet 발만 · hands 손만, 뒤에 back 뒷모습 · pov 시점 인물), 그 구도에 보이는 부위의 저장 태그만 보냅니다. 가슴 클로즈업에는 머리색 · 눈색 · 하의가 빠지고, 뒷모습에는 눈과 표정이 빠집니다. 장갑 · 신발 · 모자 · 안경처럼 걸친 것은 무엇인지 보고 손 · 발 · 머리 쪽으로 나눕니다. 피부색 · 체형처럼 어느 부위에나 해당하는 태그는 항상 들어가고, 구도를 안 적은 캐릭터는 예전처럼 전부 들어갑니다. 만화 컷도 같은 칸을 씁니다. 기본 꺼짐."},
+  "nx-pov-hands-only": {"title":"POV 손만","body":"POV가 켜져 있을 때, 시점 인물을 그림 속 캐릭터로 보내지 않습니다. 시점 인물의 손(장갑 · 반지 같은 손에 걸친 것 포함)과 그 컷에 보이는 penis만 메인 프롬프트에 들어가고, 머리 · 얼굴 · 옷 · 키 · 나이는 보내지 않으며 인원 수 태그에서도 빠집니다. 몸통이 같이 그려지는 것을 막으려는 옵션입니다. 기본 꺼짐."},
   "nx-genitals-when-visible": {"title":"pussy·penis는 보일 때만","body":"켜면 벗은 상태라고 pussy·penis를 자동으로 넣지 않고, 저장된 외형에 적힌 것도 빠집니다. 메인 태거가 그 컷에서 보인다고 판단할 때만 action에 씁니다. 몸이 겹치거나 자세 때문에 안 보이면 넣지 않고, x-ray 장면에는 넣습니다. penis는 그 캐릭터에 저장된 크기로 바뀝니다. 기본 꺼짐."},
   "nx-character-height": {"title":"캐릭터 키 넣기","body":"기본 켜짐. 캐릭터와 선택한 코스튬의 키를 이미지 생성 태그에 넣습니다(예: 170cm, tall). 끄면 키 항목에서 자동으로 붙이는 태그만 생략하며 저장된 키와 직접 쓴 외형 태그는 유지합니다. 다음 생성부터 적용됩니다."},"nx-character-age": {"title":"캐릭터 나이 넣기","body":"기본 켜짐. 캐릭터와 선택한 코스튬의 나이를 이미지 생성 태그에 넣습니다(예: 24 years old). 끄면 나이 항목에서 자동으로 붙이는 태그만 생략하며 저장된 나이와 직접 쓴 외형 태그는 유지합니다. 다음 생성부터 적용됩니다."},"nx-auto-aspect": {
     "title": "자동 비율 조절",

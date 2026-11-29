@@ -504,6 +504,15 @@ try {
   assert.equal(await page.evaluate(()=>uxTestRuntime.t.backendSettings.card.stream_tag_bracket),'math');
   await page.evaluate(async()=>{uxTestRuntime.t.uiTab='dashboard';await uxTestRuntime.paint();uxTestRuntime.t.uiTab='gen_options';await uxTestRuntime.paint();});
   assert.equal(await page.locator('#nx-stream-tag-bracket').inputValue(),'math','survives a repaint');
+  // 구도에 맞는 태그만 · POV 손만: both start off; switched on, each is saved and survives a repaint.
+  for(const [id,key] of [['nx-frame-tags','frame_tags'],['nx-pov-hands-only','pov_hands_only']]){
+    assert.equal(await page.locator('#'+id).isChecked(),false,id+' starts off');
+    await page.locator(`label[data-nx-help-id="${id}"]`).click();
+    await page.evaluate(()=>uxTestRuntime.flush());
+    assert.equal(await page.evaluate(k=>uxTestRuntime.t.backendSettings.card[k],key),true,key+' is saved');
+    await page.evaluate(async()=>{uxTestRuntime.t.uiTab='dashboard';await uxTestRuntime.paint();uxTestRuntime.t.uiTab='gen_options';await uxTestRuntime.paint();});
+    assert.equal(await page.locator('#'+id).isChecked(),true,id+' survives a repaint');
+  }
   await page.evaluate(async()=>{uxTestRuntime.t.uiTab='dashboard';await uxTestRuntime.paint();});
   const quality=page.locator('#nx-image-webp-quality');
   await quality.fill('73'); await quality.dispatchEvent('change');
