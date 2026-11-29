@@ -12,6 +12,7 @@ import { cleanText, compactText, hashCode, joinTags, normalizeAlias, parseAliasL
 import type { CharacterInput, MigratedCharacter } from './identity.ts';
 import { mergeCharacterView, migrateCharacter, resolveCharacterIdentity, normalizeGender, characterMatchesIdentity } from './identity.ts';
 import { normalizeEyeColorSlot, normalizeHairColorSlot } from './looks-fields.ts';
+import { BODY_LOOK_FIELDS, bodyFieldsOf } from './body-fields.ts';
 
 /** Injected helpers for `mergeSessionAndGlobalRoster`; every one has a no-op default. */
 export interface RosterMergeHelpers {
@@ -240,6 +241,7 @@ export function normalizeCharacterRecord(
     height: cleanText(rec.height || '', 80),
     age: rec.age,
     penis_size: cleanText(rec.penis_size || '', 40),
+    ...bodyFieldsOf(rec),
   });
 }
 
@@ -266,6 +268,14 @@ export type CharacterUpsertProvided = {
   height: boolean;
   age: boolean;
   penis_size: boolean;
+  face?: boolean;
+  breast_size?: boolean;
+  upper_body?: boolean;
+  lower_body?: boolean;
+  hands?: boolean;
+  shoes?: boolean;
+  nude_upper?: boolean;
+  nude_lower?: boolean;
   gender: boolean;
   priority: boolean;
 };
@@ -337,6 +347,8 @@ export function foldCharacterUpsert(
     height: provided.height ? incoming.height : (base.height || incoming.height),
     age: provided.age ? incoming.age : (base.age ?? incoming.age),
     penis_size: provided.penis_size ? incoming.penis_size : (base.penis_size || incoming.penis_size),
+    // 부위별 칸: what the request sent wins (an emptied slot is emptied); what it left out keeps the saved value.
+    ...Object.fromEntries(BODY_LOOK_FIELDS.map(key => [key, provided[key] ? incoming[key] : (base[key] || incoming[key])]).filter(([, value]) => value)),
   });
 }
 

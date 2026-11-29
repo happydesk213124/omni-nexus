@@ -1,6 +1,7 @@
 import type { CharacterCostume, CharacterRecord } from '../core/types';
 import { cleanText } from '../core/util/text';
 import { COSTUME_FIELDS, ensureCostumes } from '../domain/character/costume';
+import { BODY_LOOK_FIELDS } from '../domain/character/body-fields';
 
 export type FormPrefix = 'ce' | 'char';
 
@@ -50,6 +51,7 @@ export function readCharacterFromForm(root: ParentNode, prefix: FormPrefix, seed
   rec.height = val(q(root, prefix, 'height'));
   rec.age = val(q(root, prefix, 'age'));
   rec.penis_size = val(q(root, prefix, 'penis-size'));
+  for (const key of BODY_LOOK_FIELDS) if (q(root, prefix, key.replaceAll('_', '-'))) rec[key] = val(q(root, prefix, key.replaceAll('_', '-')));
   rec.costumes = readCostumes(root, prefix, rec);
   const sel = q(root, prefix, 'costume') as HTMLSelectElement | null;
   const idx = sel && sel.value !== '__add__' ? Number(sel.value) : Number(rec.active_costume || 0);

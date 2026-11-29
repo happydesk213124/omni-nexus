@@ -95,35 +95,43 @@ export function wearTagsForWearState(
    * no undress tag at all. Left out, both show, as a shot with no framing always was.
    */
   shows: { upper: boolean; lower: boolean } = { upper: true, lower: true },
+  /**
+   * The body they have (wearBody). Left out, it is their gender's: a girl breasts and a vulva, a boy a penis. Given,
+   * it is what their slots say: a boy with a chest size bares a chest, a girl with a penis size is futanari.
+   */
+  body: WearBody = { breasts: gender === 'f', vulva: gender === 'f', penis: gender === 'm', futanari: false },
 ): string {
   const base = wrapWearCatalogTags(attire, state);
   const any = shows.upper || shows.lower;
   const upper = (tag: string): string => shows.upper ? tag : '';
   const lower = (tag: string): string => shows.lower ? tag : '';
-  const malePenis = genitals ? cleanText(penisSize, 40) || 'penis' : '';
-  const pussy = genitals ? 'pussy' : '';
+  // `futanari` beside the size: a penis tag alone on a girl draws a second person to own it.
+  const penis = genitals && body.penis ? joinTags(body.futanari ? 'futanari' : '', cleanText(penisSize, 40) || 'penis') : '';
+  const pussy = genitals && body.vulva ? 'pussy' : '';
+  const chest = (tag: string): string => body.breasts ? upper(tag) : '';
   if (state === 'clothed' || !any) return base;
-  if (state === 'torn') {
-    if (gender === 'f') return joinTags(base, '2::torn clothes::', upper('nipples'), lower(pussy));
-    return joinTags(base, '2::torn clothes::');
-  }
+  if (state === 'torn') return joinTags(base, '2::torn clothes::', chest('nipples'), lower(pussy));
   if (state === 'topless') return shows.upper ? joinTags(base, '2::topless::', 'nipples') : base;
-  if (state === 'bottomless') {
-    if (!shows.lower) return base;
-    if (gender === 'f') return joinTags(base, '2::bottomless::', pussy);
-    if (gender === 'm') return joinTags(base, '2::bottomless::', malePenis);
-    return joinTags(base, '2::bottomless::');
-  }
+  if (state === 'bottomless') return shows.lower ? joinTags(base, '2::bottomless::', pussy, penis) : base;
   if (state === 'nude') {
-    const tag = '2::nsfw::';
-    if (gender === 'f') return joinTags(base, tag, upper('2::nipples::'), lower(genitals ? '2::pussy::' : ''), upper('2::breasts out::'));
-    if (gender === 'm') return joinTags(base, tag, lower(malePenis));
-    return joinTags(base, tag);
+    return joinTags(base, '2::nsfw::', chest('2::nipples::'), lower(pussy ? '2::pussy::' : ''), chest('2::breasts out::'), lower(penis));
   }
   const full = gender === 'm' ? '2.5::completely nude::' : '2::completely nude::';
-  if (gender === 'f') return joinTags(base, full, upper('nipples'), lower(pussy));
-  if (gender === 'm') return joinTags(base, full, lower(malePenis));
-  return joinTags(base, full);
+  return joinTags(base, full, chest('nipples'), lower(pussy), lower(penis));
+}
+
+/** Which bared parts a character has to show. */
+export interface WearBody { breasts: boolean; vulva: boolean; penis: boolean; futanari: boolean }
+
+/**
+ * The body a character's slots give them. With neither slot filled it is their gender's, as it always was: the
+ * chest size slot adds a chest to anyone, and the penis size slot a penis to anyone (on a girl in place of a vulva;
+ * one who has both says `pussy` in 하체·벗었을 때만).
+ */
+export function wearBody(gender: 'f' | 'm' | null, hasPenisSize: boolean, hasBreastSize: boolean): WearBody {
+  if (gender === 'f') return { breasts: true, vulva: !hasPenisSize, penis: hasPenisSize, futanari: hasPenisSize };
+  if (gender === 'm') return { breasts: hasBreastSize, vulva: false, penis: true, futanari: false };
+  return { breasts: hasBreastSize, vulva: false, penis: hasPenisSize, futanari: false };
 }
 
 export function wearStateNeedsAnatomyAccessories(state: WearState): boolean {

@@ -456,6 +456,14 @@ export interface CharacterCostume {
   height?: string;
   age?: string;
   penis_size?: string;
+  face?: string;
+  breast_size?: string;
+  upper_body?: string;
+  lower_body?: string;
+  hands?: string;
+  shoes?: string;
+  nude_upper?: string;
+  nude_lower?: string;
   /** LLM-facing id, e.g. `default`, `swimsuit`. */
   name: string;
   /** Short outfit summary for the tagger (what it is), e.g. `bunny costume, fishnet stockings`. */
@@ -500,8 +508,22 @@ export interface CharacterRecord {
   height?: string;
   /** Integer years. Caption uses `24 years old`. */
   age?: number | string;
-  /** `small penis` | `penis` | `huge penis` | `gigantic penis`. Male only. */
+  /** `small penis` | `penis` | `huge penis` | `gigantic penis`. Anyone may have one: on a girl it is drawn as futanari (wear-state.ts). */
   penis_size?: string;
+  /**
+   * 부위별 칸 (domain/character/body-fields.ts): looks kept by where they sit, sent only with that part in frame.
+   * `face` marks on the face; `breast_size` one of six size tags, for anyone; `upper_body` / `lower_body` the body
+   * above and below the waist; `hands` and `shoes` what is worn there; `nude_upper` / `nude_lower` what only shows
+   * with that half undressed (a tattoo under the shirt).
+   */
+  face?: string;
+  breast_size?: string;
+  upper_body?: string;
+  lower_body?: string;
+  hands?: string;
+  shoes?: string;
+  nude_upper?: string;
+  nude_lower?: string;
   /**
    * Last clothing state in this chat: clothed | torn | topless | bottomless | nude | completely.
    * Tagger omits when unchanged; generation uses this until the next change.

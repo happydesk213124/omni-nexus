@@ -577,6 +577,7 @@
       padding: 10px 12px;
       border-top: 1px solid var(--border);
     }
+    .char-looks-row.char-body-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .char-wear-grid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2184,6 +2185,26 @@
               <option value="gigantic penis">gigantic penis</option>
             </select>
           </label>
+        </div>
+        <div class="char-looks-row char-body-row">
+          <label class="field"><span>얼굴 특징</span><input data-char-face type="text" placeholder="freckles, mole under eye"></label>
+          <label class="field"><span>가슴</span>
+            <select data-char-breast-size>
+              <option value="" selected>지정 안 함</option>
+              <option value="flat chest">flat chest</option>
+              <option value="small breasts">small breasts</option>
+              <option value="medium breasts">medium breasts</option>
+              <option value="large breasts">large breasts</option>
+              <option value="huge breasts">huge breasts</option>
+              <option value="gigantic breasts">gigantic breasts</option>
+            </select>
+          </label>
+          <label class="field"><span>상체 몸</span><input data-char-upper-body type="text" placeholder="wings, arm tattoo"></label>
+          <label class="field"><span>하체 몸</span><input data-char-lower-body type="text" placeholder="thick thighs, tail"></label>
+          <label class="field"><span>손</span><input data-char-hands type="text" placeholder="black gloves, red nails"></label>
+          <label class="field"><span>신발</span><input data-char-shoes type="text" placeholder="boots, socks"></label>
+          <label class="field"><span>상체·벗었을 때만</span><input data-char-nude-upper type="text" placeholder="stomach tattoo"></label>
+          <label class="field"><span>하체·벗었을 때만</span><input data-char-nude-lower type="text" placeholder="thigh tattoo"></label>
         </div>
 
         <div class="char-wear-grid">

@@ -64,8 +64,9 @@ export function bindCharacterSheet(): void {
   let cards = [...document.querySelectorAll<HTMLElement>('.char-card[data-char-id]')];
   cards.forEach(bindCostumeEditor);
   sheet.querySelector<HTMLInputElement>('[data-char-age]')?.setAttribute('type', 'text');
-  const penis = sheet.querySelector<HTMLSelectElement>('[data-char-penis-size]');
-  if (penis && ![...penis.options].some(o => o.value === '[base]')) penis.add(new Option('[base]', '[base]'));
+  for (const penis of sheet.querySelectorAll<HTMLSelectElement>('[data-char-penis-size], [data-char-breast-size]')) {
+    if (![...penis.options].some(o => o.value === '[base]')) penis.add(new Option('[base]', '[base]'));
+  }
   let current: HTMLElement | undefined;
   // Filled in below, once tiles and deletion exist; tile clicks only read it.
   const selection = { on: false, toggle: (_card: HTMLElement, _tile: HTMLElement) => {}, clear: () => {}, ids: (): string[] => [] };

@@ -8314,6 +8314,14 @@ const VENDOR_CHAR_TAB_GENDER_READ_PATCH =
         height: w(n.querySelector("[data-char-height]")?.value || "", 80),
         age: n.querySelector("[data-char-age]")?.value === "" || n.querySelector("[data-char-age]")?.value == null ? "" : Number(n.querySelector("[data-char-age]")?.value),
         penis_size: ["small penis", "penis", "huge penis", "gigantic penis"].includes(String(n.querySelector("[data-char-penis-size]")?.value || "")) ? String(n.querySelector("[data-char-penis-size]")?.value || "") : "",
+        breast_size: ["flat chest", "small breasts", "medium breasts", "large breasts", "huge breasts", "gigantic breasts"].includes(String(n.querySelector("[data-char-breast-size]")?.value || "")) ? String(n.querySelector("[data-char-breast-size]")?.value || "") : "",
+        face: w(n.querySelector("[data-char-face]")?.value || "", 400),
+        upper_body: w(n.querySelector("[data-char-upper-body]")?.value || "", 400),
+        lower_body: w(n.querySelector("[data-char-lower-body]")?.value || "", 400),
+        hands: w(n.querySelector("[data-char-hands]")?.value || "", 400),
+        shoes: w(n.querySelector("[data-char-shoes]")?.value || "", 400),
+        nude_upper: w(n.querySelector("[data-char-nude-upper]")?.value || "", 400),
+        nude_lower: w(n.querySelector("[data-char-nude-lower]")?.value || "", 400),
         ...(n.querySelector("[data-char-pov-reference]") ? { pov_reference: !!n.querySelector("[data-char-pov-reference]").checked } : {}),
         active_costume: (() => {
           const sel = n.querySelector("[data-char-costume]");
@@ -8335,7 +8343,7 @@ const VENDOR_CHAR_TAB_GENDER_READ_PATCH =
           let active = opts.findIndex((o) => o.value === sel.value);
           if (active < 0) active = 0;
           return opts.map((o, i) => ({
-            ...Object.fromEntries(["appearance","hair_color","hair_style","eye_color","height","age","penis_size"].map(k => [k, i === active ? (n.querySelector("[data-char-"+k.replaceAll("_","-")+"]")?.value || "") : (o.getAttribute("data-"+k) ?? (i ? "[base]" : ""))])),
+            ...Object.fromEntries(["appearance","hair_color","hair_style","eye_color","height","age","penis_size","face","breast_size","upper_body","lower_body","hands","shoes","nude_upper","nude_lower"].map(k => [k, i === active ? (n.querySelector("[data-char-"+k.replaceAll("_","-")+"]")?.value || "") : (o.getAttribute("data-"+k) ?? (i ? "[base]" : ""))])),
             name: (i === active ? nameNow : "") || o.getAttribute("data-name") || (i === 0 ? "default" : "costume" + i),
             note: i === active ? noteNow : (o.getAttribute("data-note") || ""),
             attire: i === active ? attireNow : (o.getAttribute("data-attire") || ""),
@@ -8363,6 +8371,14 @@ const VENDOR_CHAR_TAB_GENDER_MERGE_PATCH =
         height: String(raw.height || "").trim(),
         age: raw.age === "" || raw.age == null ? "" : Number(raw.age),
         penis_size: ["small penis", "penis", "huge penis", "gigantic penis"].includes(String(raw.penis_size || "")) ? String(raw.penis_size) : "",
+        breast_size: ["flat chest", "small breasts", "medium breasts", "large breasts", "huge breasts", "gigantic breasts"].includes(String(raw.breast_size || "")) ? String(raw.breast_size) : "",
+        face: String(raw.face || "").trim(),
+        upper_body: String(raw.upper_body || "").trim(),
+        lower_body: String(raw.lower_body || "").trim(),
+        hands: String(raw.hands || "").trim(),
+        shoes: String(raw.shoes || "").trim(),
+        nude_upper: String(raw.nude_upper || "").trim(),
+        nude_lower: String(raw.nude_lower || "").trim(),
         costumes: Array.isArray(raw.costumes) ? raw.costumes : undefined,
         active_costume: Number(raw.active_costume || 0) || 0
       };`;
@@ -8379,7 +8395,7 @@ const VENDOR_CHAR_TAB_WEAR_HTML_NEEDLE =
                 <textarea data-char-accessories rows="2">\${h(r.accessories || "")}</textarea>`;
 const VENDOR_CHAR_TAB_WEAR_HTML_PATCH =
   `            <div class="wide" data-nx-costume-bar style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 6px">
-              <div style="display:flex;align-items:stretch;min-width:110px;flex:1.2"><input data-char-costume-name placeholder="코스튬 이름" value="\${h((()=>{const L=Array.isArray(r.costumes)&&r.costumes.length?r.costumes:[{name:"default",note:"",attire:r.attire||"",accessories:r.accessories||""}];const i=Math.max(0,Math.min(L.length-1,Number(r.active_costume||0)||0));return(L[i]&&L[i].name)||"default";})())}" style="flex:1;min-width:0;border-top-right-radius:0;border-bottom-right-radius:0;border-right:0"><div style="position:relative;width:36px;flex:0 0 36px"><div aria-hidden="true" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;border:1px solid var(--border,rgba(255,255,255,.14));border-left:0;border-radius:0 10px 10px 0;background:#0b0f18;color:#d7deea;font:700 12px/1 Segoe UI,sans-serif;pointer-events:none">▾</div><select data-char-costume title="코스튬 선택" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;color:#e8eef8;background:#0b0f18;font-size:13px;border:0;margin:0;padding:0"><option value="__add__" style="color:#e8eef8;background:#0b0f18">＋ 코스튬 추가</option>\${(Array.isArray(r.costumes)&&r.costumes.length?r.costumes:[{name:"default",note:"",attire:r.attire||"",accessories:r.accessories||""}]).map((c,i)=>\`<option value="\${i}" data-appearance="\${h(c?.appearance ?? (i ? "[base]" : r.appearance || ""))}" data-hair_color="\${h(c?.hair_color ?? (i ? "[base]" : r.hair_color || ""))}" data-hair_style="\${h(c?.hair_style ?? (i ? "[base]" : r.hair_style || ""))}" data-eye_color="\${h(c?.eye_color ?? (i ? "[base]" : r.eye_color || ""))}" data-height="\${h(c?.height ?? (i ? "[base]" : r.height || ""))}" data-age="\${h(c?.age ?? (i ? "[base]" : r.age || ""))}" data-penis_size="\${h(c?.penis_size ?? (i ? "[base]" : r.penis_size || ""))}" data-name="\${h(c&&c.name||"")}" data-note="\${h(c&&c.note||"")}" data-attire="\${h(c&&c.attire||"")}" data-bottoms="\${h(c&&c.bottoms||"")}" data-accessories="\${h(c&&c.accessories||"")}" style="color:#e8eef8;background:#0b0f18" \${Number(r.active_costume||0)===i?"selected":""}>\${h((c&&c.name)||("costume"+i))}[\${i}]\${c&&c.note?" · "+h(c.note):""}</option>\`).join("")}</select></div></div>
+              <div style="display:flex;align-items:stretch;min-width:110px;flex:1.2"><input data-char-costume-name placeholder="코스튬 이름" value="\${h((()=>{const L=Array.isArray(r.costumes)&&r.costumes.length?r.costumes:[{name:"default",note:"",attire:r.attire||"",accessories:r.accessories||""}];const i=Math.max(0,Math.min(L.length-1,Number(r.active_costume||0)||0));return(L[i]&&L[i].name)||"default";})())}" style="flex:1;min-width:0;border-top-right-radius:0;border-bottom-right-radius:0;border-right:0"><div style="position:relative;width:36px;flex:0 0 36px"><div aria-hidden="true" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;border:1px solid var(--border,rgba(255,255,255,.14));border-left:0;border-radius:0 10px 10px 0;background:#0b0f18;color:#d7deea;font:700 12px/1 Segoe UI,sans-serif;pointer-events:none">▾</div><select data-char-costume title="코스튬 선택" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;color:#e8eef8;background:#0b0f18;font-size:13px;border:0;margin:0;padding:0"><option value="__add__" style="color:#e8eef8;background:#0b0f18">＋ 코스튬 추가</option>\${(Array.isArray(r.costumes)&&r.costumes.length?r.costumes:[{name:"default",note:"",attire:r.attire||"",accessories:r.accessories||""}]).map((c,i)=>\`<option value="\${i}" data-appearance="\${h(c?.appearance ?? (i ? "[base]" : r.appearance || ""))}" data-hair_color="\${h(c?.hair_color ?? (i ? "[base]" : r.hair_color || ""))}" data-hair_style="\${h(c?.hair_style ?? (i ? "[base]" : r.hair_style || ""))}" data-eye_color="\${h(c?.eye_color ?? (i ? "[base]" : r.eye_color || ""))}" data-height="\${h(c?.height ?? (i ? "[base]" : r.height || ""))}" data-age="\${h(c?.age ?? (i ? "[base]" : r.age || ""))}" data-penis_size="\${h(c?.penis_size ?? (i ? "[base]" : r.penis_size || ""))}" data-face="\${h(c?.face ?? (i ? "[base]" : r.face || ""))}" data-breast_size="\${h(c?.breast_size ?? (i ? "[base]" : r.breast_size || ""))}" data-upper_body="\${h(c?.upper_body ?? (i ? "[base]" : r.upper_body || ""))}" data-lower_body="\${h(c?.lower_body ?? (i ? "[base]" : r.lower_body || ""))}" data-hands="\${h(c?.hands ?? (i ? "[base]" : r.hands || ""))}" data-shoes="\${h(c?.shoes ?? (i ? "[base]" : r.shoes || ""))}" data-nude_upper="\${h(c?.nude_upper ?? (i ? "[base]" : r.nude_upper || ""))}" data-nude_lower="\${h(c?.nude_lower ?? (i ? "[base]" : r.nude_lower || ""))}" data-name="\${h(c&&c.name||"")}" data-note="\${h(c&&c.note||"")}" data-attire="\${h(c&&c.attire||"")}" data-bottoms="\${h(c&&c.bottoms||"")}" data-accessories="\${h(c&&c.accessories||"")}" style="color:#e8eef8;background:#0b0f18" \${Number(r.active_costume||0)===i?"selected":""}>\${h((c&&c.name)||("costume"+i))}[\${i}]\${c&&c.note?" · "+h(c.note):""}</option>\`).join("")}</select></div></div>
               <input data-char-costume-note placeholder="언제 쓸지 · 예: 수영장 / 천사 상태" value="\${h((()=>{const L=Array.isArray(r.costumes)&&r.costumes.length?r.costumes:[{name:"default",note:""}];const i=Math.max(0,Math.min(L.length-1,Number(r.active_costume||0)||0));return(L[i]&&L[i].note)||"";})())}" style="flex:1.4;min-width:110px">
               <button type="button" class="secondary" data-char-costume-delete style="min-height:34px;padding:6px 10px;flex-shrink:0">삭제</button>
               <button type="button" data-char-costume-slot-save style="min-height:34px;padding:6px 10px;flex-shrink:0;cursor:pointer;border:0;background:rgba(124,108,255,.22);color:#d7deea;border-radius:10px;font:600 12px Segoe UI,sans-serif">저장</button>
@@ -8410,6 +8426,16 @@ const VENDOR_CHAR_TAB_LOOKS_HTML_PATCH =
               <label><span>키</span><input data-char-height value="\${h(r.height||"")}" placeholder="170"></label>
               <label><span>나이</span><input data-char-age type="number" min="1" max="120" value="\${h(r.age??"")}" placeholder="24"></label>
               <label><span>자지</span><select data-char-penis-size><option value="" \${!r.penis_size?"selected":""}>없음</option><option value="small penis" \${r.penis_size==="small penis"?"selected":""}>small penis</option><option value="penis" \${r.penis_size==="penis"?"selected":""}>penis</option><option value="huge penis" \${r.penis_size==="huge penis"?"selected":""}>huge penis</option><option value="gigantic penis" \${r.penis_size==="gigantic penis"?"selected":""}>gigantic penis</option></select></label>
+            </div>
+            <div class="wide char-looks-row char-body-row">
+              <label><span>얼굴 특징</span><input data-char-face value="\${h(r.face||"")}"></label>
+              <label><span>가슴</span><select data-char-breast-size><option value="" \${!r.breast_size?"selected":""}>지정 안 함</option><option value="flat chest" \${r.breast_size==="flat chest"?"selected":""}>flat chest</option><option value="small breasts" \${r.breast_size==="small breasts"?"selected":""}>small breasts</option><option value="medium breasts" \${r.breast_size==="medium breasts"?"selected":""}>medium breasts</option><option value="large breasts" \${r.breast_size==="large breasts"?"selected":""}>large breasts</option><option value="huge breasts" \${r.breast_size==="huge breasts"?"selected":""}>huge breasts</option><option value="gigantic breasts" \${r.breast_size==="gigantic breasts"?"selected":""}>gigantic breasts</option></select></label>
+              <label><span>upper_body</span><input data-char-upper-body value="\${h(r.upper_body||"")}"></label>
+              <label><span>lower_body</span><input data-char-lower-body value="\${h(r.lower_body||"")}"></label>
+              <label><span>hands</span><input data-char-hands value="\${h(r.hands||"")}"></label>
+              <label><span>shoes</span><input data-char-shoes value="\${h(r.shoes||"")}"></label>
+              <label><span>nude_upper</span><input data-char-nude-upper value="\${h(r.nude_upper||"")}"></label>
+              <label><span>nude_lower</span><input data-char-nude-lower value="\${h(r.nude_lower||"")}"></label>
             </div>`;
 
 const VENDOR_CHAR_TAB_AUTOTAG_APPLY_NEEDLE =
@@ -8636,7 +8662,7 @@ const VENDOR_CHAR_TAB_CLEAR_LOOKS_EVT_PATCH =
         const s = a.closest("[data-char-scope]");
         const app = s?.querySelector("[data-char-appearance]");
         if (app) app.value = "";
-        for (const q of ["[data-char-hair-color]", "[data-char-hair-style]", "[data-char-eye-color]", "[data-char-height]", "[data-char-age]", "[data-char-penis-size]"]) {
+        for (const q of ["[data-char-hair-color]", "[data-char-hair-style]", "[data-char-eye-color]", "[data-char-height]", "[data-char-age]", "[data-char-penis-size]", "[data-char-face]", "[data-char-breast-size]", "[data-char-upper-body]", "[data-char-lower-body]", "[data-char-hands]", "[data-char-shoes]", "[data-char-nude-upper]", "[data-char-nude-lower]"]) {
           const el = s?.querySelector(q);
           if (el) el.value = "";
         }
@@ -10141,6 +10167,7 @@ const VENDOR_FF_FONT_TOGGLE_PATCH =
 .char-lock{display:inline-flex!important;flex-direction:row!important;align-items:center!important;flex-shrink:0!important;white-space:nowrap!important;gap:4px!important}
 .char-meta-row{display:grid;grid-template-columns:1.3fr 1.2fr .7fr .55fr;gap:8px;align-items:end}
 .char-looks-row{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.char-body-row{grid-template-columns:repeat(4,minmax(0,1fr))}
 .char-meta-row input,.char-meta-row select,.char-looks-row input,.char-looks-row select{min-height:34px}
 @media(max-width:700px){.char-meta-row{grid-template-columns:1fr 1fr}.char-looks-row{grid-template-columns:repeat(3,minmax(0,1fr))}}
 [data-char-costume] option,[data-ce-costume] option{color:#e8eef8!important;background:#0b0f18!important}`;

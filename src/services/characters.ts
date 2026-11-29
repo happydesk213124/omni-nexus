@@ -44,6 +44,7 @@ import {
 import { sanitizeHash } from '../domain/character/char-ref-store';
 import { sanitizeCastId } from '../domain/gallery/cast-ids.ts';
 import { normalizeEyeColorSlot, normalizeHairColorSlot } from '../domain/character/looks-fields';
+import { bodyFieldsOf } from '../domain/character/body-fields';
 import { restoreAssetTagWeights } from '../domain/nai-meta/prompt-tags.ts';
 import { idbDelete, idbGetAll, idbPut } from '../storage/stores';
 import { getLastAssetWeightMap } from './asset-tags';
@@ -174,6 +175,8 @@ function characterRosterView(stored: CharacterRecord[], scope: string): Characte
     if (height) rec.height = height;
     if (row.age != null && row.age !== '') rec.age = row.age;
     if (penisSize) rec.penis_size = penisSize;
+    // 부위별 칸 (body-fields.ts): only the ones filled in.
+    Object.assign(rec, bodyFieldsOf(row));
     const castId = sanitizeCastId(row.cast_id);
     if (castId) rec.cast_id = castId;
     if (row.disabled === true) rec.disabled = true;

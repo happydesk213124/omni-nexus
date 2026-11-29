@@ -33,7 +33,8 @@ export function viewpointMainTags(
   options: Parameters<typeof underageRules>[0] = undefined,
 ): string {
   const worn = resolveCostumeWear(stored || {}, char.costume, stored?.active_costume);
-  const onHands = splitTagTokens(cleanText(worn.attire, 4000)).filter(tag => wornPart(tag, 'upper') === 'hands');
+  // What is on their hands: the 손 slot, and whatever in 상의 is worn there.
+  const onHands = [...splitTagTokens(cleanText(worn.hands, 400)), ...splitTagTokens(cleanText(worn.attire, 4000)).filter(tag => wornPart(tag, 'upper') === 'hands')];
   const acts = splitTagTokens(joinTags(char.pose, char.left_hand, char.right_hand, char.action, char.source, char.target, char.mutual))
     .map(tag => tag.replace(PREFIX, '').trim()).filter(Boolean);
   const frame = frameOf(char.frame);

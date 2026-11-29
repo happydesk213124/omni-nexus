@@ -9,6 +9,7 @@ import { givenNameDuplicates, mergedGivenNames } from './save-identity';
 import { sanitizeHash } from './char-ref-store';
 import { sanitizeCastId } from '../gallery/cast-ids';
 import { normalizeEyeColorSlot, normalizeHairColorSlot } from './looks-fields';
+import { BODY_LOOK_FIELDS, bodyFieldsOf } from './body-fields';
 
 export interface UpsertOptions {
   /** Whole-list groups retain transitive donors without changing visible names. */
@@ -67,6 +68,7 @@ export function prepareCharacterUpsert(
     height: hasOwn(raw, 'height'),
     age: hasOwn(raw, 'age'),
     penis_size: hasOwn(raw, 'penis_size'),
+    ...Object.fromEntries(BODY_LOOK_FIELDS.map(key => [key, hasOwn(raw, key)])),
     gender: hasOwn(raw, 'gender'),
     priority: hasOwn(raw, 'priority'),
   };
@@ -163,6 +165,7 @@ export function prepareCharacterUpsert(
     height: cleanText(rec.height || '', 80),
     age: rec.age ?? '',
     penis_size: cleanText(rec.penis_size || '', 40),
+    ...bodyFieldsOf(rec),
     wear_state: parseWearState(rec.wear_state) || '',
     ref_hash: mergedDuplicate ? sanitizeHash(rec.ref_hash) : hasOwn(raw, 'ref_hash')
       ? sanitizeHash((raw as Record<string, unknown>).ref_hash)

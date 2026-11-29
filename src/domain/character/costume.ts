@@ -7,9 +7,10 @@
 
 import type { CharacterCostume, CharacterRecord } from '../../core/types.ts';
 import { cleanText, joinTags, splitTagTokens } from '../../core/util/text.ts';
+import { BODY_LOOK_FIELDS } from './body-fields.ts';
 
 export type CostumeInput = Partial<CharacterCostume> & Record<string, unknown>;
-export const COSTUME_LOOK_FIELDS = ['appearance', 'hair_color', 'hair_style', 'eye_color', 'height', 'age', 'penis_size'] as const;
+export const COSTUME_LOOK_FIELDS = ['appearance', 'hair_color', 'hair_style', 'eye_color', 'height', 'age', 'penis_size', ...BODY_LOOK_FIELDS] as const;
 export const COSTUME_FIELDS = [...COSTUME_LOOK_FIELDS, 'attire', 'bottoms', 'accessories'] as const;
 export type CostumeField = typeof COSTUME_FIELDS[number];
 export function resolveCostumeFields(costume: CharacterCostume, base: Partial<CharacterRecord> | CharacterCostume): Record<CostumeField, string> {
@@ -427,7 +428,8 @@ export function formatCostumeCatalog(costumes: CharacterCostume[] | null | undef
   return list
     .map((c, i) => {
       const note = cleanText(c.note, 60);
-      const clothes = COSTUME_FIELDS.map(k => c[k] && c[k] !== '[base]' ? `${k}:${cleanText(c[k], 80)}` : '').filter(Boolean).join(' / ');
+      // The tagger picks a costume by what is worn: the body slots would only lengthen every request.
+      const clothes = COSTUME_FIELDS.filter(k => !(BODY_LOOK_FIELDS as readonly string[]).includes(k)).map(k => c[k] && c[k] !== '[base]' ? `${k}:${cleanText(c[k], 80)}` : '').filter(Boolean).join(' / ');
       return [ `${c.name}[${i}]`, note, clothes].filter(Boolean).join(' ');
     })
     .join('; ');

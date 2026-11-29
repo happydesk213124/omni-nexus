@@ -8,6 +8,7 @@ import { bytesToBase64 } from '../core/util/bytes';
 import { cleanText, joinTags } from '../core/util/text';
 import { ensureCostumes, resolveCostumeFields } from '../domain/character/costume';
 import { formatAgeCaption, formatHeightCaption } from '../domain/character/looks-fields';
+import { normalizeBreastSize } from '../domain/character/body-fields';
 import { characterIsUnderage } from '../domain/character/tags';
 import { underageRules, withoutExposureTags } from '../domain/character/underage';
 import { tokensForFamily } from '../domain/nai/keys';
@@ -62,6 +63,9 @@ export function characterPreviewTags(rec: Partial<CharacterRecord>, wear: 'activ
     card.character_height === false ? '' : formatHeightCaption(look.height, gender === 'girl' || gender === 'boy' || gender === 'other' ? gender : ''),
     card.character_age === false ? '' : formatAgeCaption(look.age),
     look.penis_size,
+    // 부위별 칸: the whole person is in a preview, so every slot that applies goes.
+    look.face, normalizeBreastSize(look.breast_size), look.upper_body, look.lower_body,
+    opts.undressed ? joinTags(look.nude_upper, look.nude_lower) : joinTags(look.hands, look.shoes),
     opts.undressed ? '' : look.attire,
     opts.undressed ? '' : look.bottoms,
     opts.accessories === false || opts.undressed ? '' : look.accessories,

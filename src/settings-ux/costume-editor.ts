@@ -8,7 +8,7 @@ export function bindCostumeEditor(root: HTMLElement): void {
   select.dataset.fullCostume = '1';
   const field = (key: string) => root.querySelector<Field>(`[data-char-${key.replaceAll('_', '-')}]`);
   const options = () => [...select.options].filter(o => o.value !== '__add__');
-  for (const key of ['age', 'penis_size']) {
+  for (const key of ['age', 'penis_size', 'breast_size']) {
     const el = field(key);
     if (el instanceof HTMLInputElement) el.type = 'text';
     if (el instanceof HTMLSelectElement && ![...el.options].some(o => o.value === '[base]')) el.add(new Option('[base]', '[base]'));

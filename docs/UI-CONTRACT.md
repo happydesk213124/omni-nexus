@@ -687,6 +687,10 @@ Record: `id, name, original, aliases[], surname, given_name, surname_variants[],
 given_name_variants[], appearance, attire, accessories, costumes[], active_costume,
 attire_locked, accessories_locked, priority, gender (`girl`|`boy`|`other`|``),
 hair_color, hair_style, eye_color, height, age, penis_size,
+`face?`, `breast_size?`, `upper_body?`, `lower_body?`, `hands?`, `shoes?`, `nude_upper?`, `nude_lower?`
+(부위별 칸, `src/domain/character/body-fields.ts`: present only when filled in; a costume may override each;
+the sheet inputs are `data-char-face`, `data-char-breast-size` (a select of the six size tags), `data-char-upper-body`,
+`data-char-lower-body`, `data-char-hands`, `data-char-shoes`, `data-char-nude-upper`, `data-char-nude-lower`),
 `ref_configured?`, `ref_preview_url?`, `example_hash?`, `example_configured?`, `example_preview_url?`.
 `attire` = clothes + permanent jewelry; `accessories` = weapons/props only.
 `costumes[]` = named wardrobe sets (`name`, `note?`, `attire`, `accessories`);

@@ -8,6 +8,7 @@
  */
 import { povParts, povWorn, type PovPart } from './pov.ts';
 import { frameOf, frameShowsBuild, lookInFrame, wornInFrame, type FramePart } from './frame.ts';
+import { BODY_FIELD_PART, normalizeBreastSize, withoutBreastSizeTags, type BodyLookField } from './body-fields.ts';
 import { hasUnderageLook, isUnderageAge, underageRules, withoutExposureTags, type UnderageRules } from './underage.ts';
 import clothingHints from '../../config/clothing-hints.json';
 import jewelryHints from '../../config/jewelry-hints.json';
@@ -29,6 +30,7 @@ import { addsToBase, ensureCostumes, expandBaseTokens, resolveCostumeWear } from
 } from './looks-fields.ts';
 import {
   resolveWearState,
+  wearBody,
   wearStateFromNudeLevel,
   wearStateNeedsAnatomyAccessories,
   wearTagsForWearState,
@@ -776,7 +778,10 @@ function composeCaption(
   const wearState = resolveWearState(shot, stored?.wear_state);
   const weapon = flagOn(shot?.weapon);
   const gender = resolveCharacterGender(shot, stored);
-  const penis = gender === 'm' ? normalizePenisSize(stored?.penis_size) : '';
+  // 가슴 · 자지 칸 are anyone's: what an undress state bares follows the slots, and only without them the gender (wearBody).
+  const penis = normalizePenisSize(stored?.penis_size);
+  const breastSize = normalizeBreastSize(stored?.breast_size);
+  const body = wearBody(gender, !!penis, !!breastSize);
   // `upper body` among this character's own tags: their legs are out of frame, so
   // their bottoms are never drawn and no bottoms tags are sent.
   const upperBody = tagsFrameUpperBody(shot?.pose, shot?.action, shot?.gaze, shot?.left_hand, shot?.right_hand);
@@ -806,7 +811,7 @@ function composeCaption(
   // Worn things are placed by what they are, not only by their slot: gloves in 상의 go with the hands, boots with the feet.
   const wornAttire = frame ? wornInFrame(attire, 'upper', frame) : attire;
   const wornBottoms = frame ? wornInFrame(bottoms, 'lower', frame) : bottoms;
-  const wear = wearTagsForWearState(joinTags(wornAttire, upperBody ? '' : wornBottoms), wearState, gender, penis, !seenOnly, shows);
+  const wear = wearTagsForWearState(joinTags(wornAttire, upperBody ? '' : wornBottoms), wearState, gender, penis, !seenOnly, shows, body);
   const explicitGender = normalizeGender(shot?.gender ?? stored?.gender ?? stored?.sex);
   const build = frameShowsBuild(frame);
   const heightCap = options.character_height === false || !build ? '' : formatHeightCaption(
@@ -845,7 +850,17 @@ function composeCaption(
   }).join(', ');
   // The 외형 slot holds a whole body in one line: of it, what sits on a part out of frame stays behind (frame.ts).
   const framed = (tags: string): string => frame ? lookInFrame(tags, frame) : tags;
-  const storedAppearance = framed(syncGenderIntoAppearance(visibleAppearance(stored?.appearance), explicitGender));
+  // The size slot is the one that says it: `large breasts` left in 외형 beside a `small breasts` slot draws neither.
+  const sized = (tags: string): string => breastSize ? withoutBreastSizeTags(tags) : tags;
+  const storedAppearance = framed(sized(syncGenderIntoAppearance(visibleAppearance(stored?.appearance), explicitGender)));
+  // 부위별 칸 (body-fields.ts): each with its part in frame. What is worn on hands and feet goes with the clothes when
+  // all of them are off; what shows only undressed, with that half undressed.
+  const slot = (key: BodyLookField, on = true): string => on && inView(BODY_FIELD_PART[key]) ? savedOnly(cleanText(stored?.[key], 400)) : '';
+  const bodyLooks = joinTags(
+    slot('face'), inView('upper') ? breastSize : '', slot('upper_body'), slot('lower_body'),
+    slot('hands', wearState !== 'completely'), slot('shoes', wearState !== 'completely'),
+    slot('nude_upper', ['topless', 'nude', 'completely'].includes(wearState)), slot('nude_lower', ['bottomless', 'nude', 'completely'].includes(wearState)),
+  );
   const shotAppearance = framed(syncGenderIntoAppearance(visibleAppearance(shot?.appearance), explicitGender));
   const captionAppearance = hasLooks ? storedAppearance : shotAppearance;
   const hairColor = inView('hair') ? lookSlotMissingFromAppearance(
@@ -869,6 +884,7 @@ function composeCaption(
         hairColor,
         hairStyle,
         eyeColor,
+        bodyLooks,
         heightCap,
         ageCap,
         wear,
@@ -890,6 +906,7 @@ function composeCaption(
       hairColor,
       hairStyle,
       eyeColor,
+      bodyLooks,
       heightCap,
       shot?.body,
       wear,
