@@ -26,6 +26,8 @@ interface Actions {
   resetWindows?: () => Promise<void>;
   /** Opens the floating viewer in front. */
   openViewer?: () => Promise<void>;
+  /** Draws for the last reply of the open chat, as the 1.x dashboard's button did. */
+  runNow?: () => Promise<void>;
 }
 
 export const actions = (): Actions | undefined => Reflect.get(globalThis, '__OMNI_SETTINGS_ACTIONS__') as Actions | undefined;

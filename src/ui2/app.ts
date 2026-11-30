@@ -14,6 +14,7 @@ import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
 import { loadNotes, presetOptions } from './notes';
 import { runShell, shellCss, shellMarkup } from './shell.generated';
 import { act as backupAct, bundleOptions, loadBundles } from './backup';
+import { act as buttonAct, cacheNote, drawPicture } from './buttons';
 import { act, body, confirm, done, seen, slotNow, state, type Sheet, type Ui } from './sheets';
 import { onSaveError, read, watchStores, write } from './store';
 
@@ -50,6 +51,8 @@ let api: Api | null = null;
 let area = '';
 const chosen: Record<string, number> = {};
 let embedShown = false;
+/** Whether the home is what is drawn (a place's page says otherwise when it is drawn). */
+let atHome = true;
 /** Every choice a 글 모델 sheet can offer; the first is only for the roles that can follow the 그림 태그 model. */
 let sources: [string, string][] | undefined;
 /** What the window itself remembers on this device (not a setting of the plugin): the hint was closed. */
@@ -98,6 +101,8 @@ const HOOKS = {
     V.clipShows = clipNew() ? (clipSource() === 'url' ? 'link' : clipSource()) : clipSource();
     if (R.clipFolder && sheet?.key === 'clip') R.clipFolder.o = folderOptions();
     if (R.clipPick) (R.clipPick as ShellRow & { note?: string }).note = clipFile();
+    // What the voice cache holds now, beside its 비우기.
+    for (const row of Object.values(R) as (ShellRow & { n?: string; note?: string })[]) if (row.k === 'btn' && row.id.startsWith('sound/') && (row.n === '목소리' || row.n === '음악')) row.note = cacheNote(row.n) ?? '';
     if (R.termSfx && sheet?.key === 'term') R.termSfx.o = effectOptions();
     if (sheet?.key === 'char') for (const row of Object.values(R)) if (row.special === 'costume') row.o = costumeOptions();
     const slot = slotNow(R);
@@ -119,6 +124,7 @@ const HOOKS = {
     V.theme = shown(THEME);
     V.tint = String(read('card.ui_tint') || 'gold');
     embedShown = false;
+    atHome = true;
     // A page of 2.0's own is showing unless page() says otherwise: the frozen UI then sits on its formless tab.
     queueMicrotask(() => { if (!embedShown && host?.isConnected) park(); });
   },
@@ -135,6 +141,9 @@ const HOOKS = {
     if (name === '빠른 설정') { void openQuickSetup(); return true; }
     if (!api) return false;
     const ui = api;
+    // The row a button sits on says what it is about (two rows can both have a 비우기).
+    const where = String((ui.R[el.closest<HTMLElement>('[data-id]')?.dataset.id || ''] as { n?: string } | undefined)?.n || '');
+    if (buttonAct(name, where, sheet ? sheet.key : atHome ? 'home' : area, { toast: ui.toast, redraw: ui.redraw, confirm: (question, run) => confirm(question, run, ui) })) return true;
     const list = listNow();
     if (listOf(sheet)?.sheetAct?.(name, tools(ui, LIST_OF[area] || '')) === true) return true;
     // 여러 개 › 폴더로: the same sheet a single item's ⋯ opens, for everything ticked.
@@ -201,7 +210,7 @@ const HOOKS = {
     return sheet.arg === 'bg+' ? '새 배경' : sheet.arg === 'bg-samples' ? '샘플 장소' : '더 보기';
   },
   foot: (sheet: Sheet): [string, string?][] | undefined => listOf(sheet)?.foot?.(),
-  thumb: (row: { n?: string }): string => (opened?.key === 'style' ? stylePicture(String(row.n || '')) : ''),
+  thumb: (row: { n?: string }): string => (opened?.key === 'style' ? stylePicture(String(row.n || '')) : drawPicture(String(row.n || ''))),
   // The character sheet's 목소리, 표정 and 참고 그림 tabs are not wired yet: they stay on the 1.x screens, one chip away.
   tabs: (key: string): number[] | undefined => (key === 'char' ? [0, 1] : undefined),
   // A list shows only the buttons that work: 캐릭터's 참고컷 and 목소리 buttons come with those tabs.
@@ -212,6 +221,7 @@ const HOOKS = {
   state,
   top(id: string): string { area = id; return chips(id); },
   page(id: string): string | null {
+    atHome = false;
     // A visit to 배경 reads its two lists again: the bot may have changed, and pictures may have been drawn since.
     if (id !== area && id === 'bgs') void loadPlaces();
     if (id !== area && id === 'chars') void loadCharacters(true);

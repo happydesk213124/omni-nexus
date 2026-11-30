@@ -1189,6 +1189,17 @@ for (const [key, def] of Object.entries(SHEETS)) if (key.startsWith('menu:')) fo
   const pick = wear.sections[0].rows;
   pick.splice(1, 0, { n: '옷 이름', k: 'text', v: 'default', ph: '글자 · 숫자 · _ · -', old: '코스튬 이름' });
 }
+/* 그림 › 닮게 그리기 › 고급: 모든 그림에 쓰는 그림 두 장. 각 그림 아래에 그 그림의 숫자가 온다.
+   (껍데기의 Vibe 스위치는 1.x에서도 아무것도 저장하지 않았다: 그림이 있으면 켜진 것이다) */
+AREAS.draw.sections.find(sec => sec.t === '닮게 그리기').adv = [
+  { n: '모든 그림에 쓸 참고 그림', k: 'img', old: '참고 이미지 불러오기' },
+  { n: '참고 세기', k: 'num', v: 0.6, min: 0, max: 1, step: 0.05, old: 'Reference Strength' }, { n: '참고 충실도', k: 'num', v: 1, min: 0, max: 1, step: 0.05, old: 'Reference Fidelity' },
+  { n: '참고에서 닮게 할 것', k: 'sel', v: 'character&style', o: [['character&style', '캐릭터와 그림체'], ['character', '캐릭터'], ['style', '그림체']], old: 'Reference Type' },
+  { n: '모든 그림에 쓸 Vibe 그림', k: 'img', old: 'Vibe 이미지 불러오기' },
+  { n: 'Vibe 세기', k: 'num', v: 0.6, min: 0, max: 1, step: 0.05, old: 'Vibe Strength' }, { n: 'Vibe 정보량', k: 'num', v: 1, min: 0, max: 1, step: 0.05, old: 'Vibe IE' },
+];
+/* ComfyUI 시트의 사용법은 아직 글이 없다: 실제 창에서는 뺀다 */
+SHEETS.comfy.foot = [['연결 확인', 'pri']];
 /* 옴니 뷰어: 뷰어를 끄는 스위치는 1.x에 없다 (그 이름의 스위치는 표정 그림 스위치였다). 첫 묶음은 '여는 곳'만 남긴다 */
 {
   const first = AREAS.viewer.sections[0];
@@ -1495,6 +1506,8 @@ const BIND = [
   ['@char/옷 고르기/지금 옷', 'chr:costume', { v: '0', special: 'costume' }], ['@char/옷 고르기/옷 이름', 'chr:costumeName', {}], ['@char/옷 고르기/언제 입을까', 'chr:note', {}],
   ['@char/입는 것/윗옷', 'chr:attire', {}], ['@char/입는 것/윗옷 그대로 두기', 'chr:attire_locked', {}], ['@char/입는 것/아래옷', 'chr:bottoms', {}], ['@char/입는 것/아래옷 그대로 두기', 'chr:bottoms_locked', {}],
   ['@char/입는 것/소품 · 무기', 'chr:accessories', {}], ['@char/입는 것/소품 그대로 두기', 'chr:accessories_locked', {}],
+  ['draw/닮게 그리기/참고 세기', 'nai.image_reference_strength', {}], ['draw/닮게 그리기/참고 충실도', 'nai.image_reference_fidelity', {}], ['draw/닮게 그리기/참고에서 닮게 할 것', 'nai.image_reference_type', {}],
+  ['draw/닮게 그리기/Vibe 세기', 'nai.vibe_transfer_strength', {}], ['draw/닮게 그리기/Vibe 정보량', 'nai.vibe_transfer_information_extracted', {}],
   // 스타일 편집 시트
   ['@style/기본/이름', 'sty:name', {}], ['@style/기본/모델', 'sty:family', { v: 'v4' }], ['@style/기본/쓰는 순서', 'sty:order', {}],
   ['@style/기본/넣을 태그', 'sty:positive', {}], ['@style/기본/뺄 태그', 'sty:negative', {}],
@@ -1788,7 +1801,7 @@ function control(row) {
     case 'text': return `<input class="field" value="${esc(v)}" placeholder="${esc(row.ph || '')}" data-in="${row.id}">`;
     case 'key': return `<span>${v ? `키 ${v}개` : '없음'}</span><button class="btn sm" data-open="keys" data-arg="${esc(row.n)}">${v ? '바꾸기' : '넣기'}</button>`;
     case 'area': return `<textarea class="field" placeholder="${esc(row.ph || '')}" data-in="${row.id}">${esc(v)}</textarea>`;
-    case 'img': { const shot = HOOKS.thumb?.(row); return `<i class="thumb"${shot ? ` style="background-image:url('${esc(shot)}');background-size:cover;background-position:center"` : ''}></i><button class="btn sm" data-act="${esc(row.n)} 고르기">고르기</button>`; }
+    case 'img': { const shot = HOOKS.thumb?.(row); return `<i class="thumb"${shot ? ` style="background-image:url('${esc(shot)}');background-size:cover;background-position:center"` : ''}></i><button class="btn sm" data-act="${esc(row.n)} 고르기">고르기</button>${shot ? `<button class="btn sm" data-act="${esc(row.n)} 지우기">빼기</button>` : ''}`; }
     case 'btn': return row.o.map(([label, tone, open]) => `<button class="btn sm ${tone || ''}" ${open ? `data-open="${open}" data-arg="${esc(sheet?.arg || label)}"` : `data-act="${esc(label)}"`}>${label}</button>`).join('');
     case 'io': return `<button class="btn sm" data-act="${esc(row.n)} 내보내기">내보내기</button><button class="btn sm" data-act="${esc(row.n)} 불러오기">불러오기</button>`;
     case 'tint': return Object.entries(TINTS).map(([key, tint]) => `<button class="swatch" data-set="${row.id}" data-val="${key}" aria-pressed="${V[row.id] === key}" aria-label="${tint.name}" style="--c:${tint.d[0]}"></button>`).join('');
