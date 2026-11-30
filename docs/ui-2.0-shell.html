@@ -5,10 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Omni Nexus 2.0 · 화면 껍데기</title>
 <!--
-  2.0 front-end shell: looks only, nothing is wired to the backend.
-  One rule set for every screen (see RULES at the bottom of the script):
-  two levels of screens, one row component, one sheet for anything you edit, one window frame in the chat.
-  Every row keeps the label it had in 1.x as `old`, so nothing can be lost on the way: search finds both names.
+  2.0 front-end shell. Looks only: nothing is wired, and src/ is not to be touched until this has passed inspection.
+
+  THIS FILE IS THE PLAN. Read it in this order:
+    1. RULES (second script)   the seven rules every screen keeps.
+    2. AREAS / SHEETS          every screen, as data. A row is { n name, k kind, v value, o options, old, kids, info }.
+                               `old` is the 1.x label the row replaces; the search finds either name.
+    3. SAY                     one sentence per row, keyed by the row's name: one name means one thing everywhere.
+    4. NEED                    what wiring a row takes when it is more than one key read and written.
+    5. MOVES                   changes bigger than one row, and what is not drawn yet.
+  In the page: 홈 → 그 밖에 → 계획 보기 prints 1, 4 and 5; 예전 이름 같이 보기 shows `old` and NEED on each row.
+
+  Carried over from docs/settings-ux-preview.html and the sound, viewer and chat surfaces as they are shown today;
+  rows the 1.x page hides were left out on purpose (listed under MOVES).
 -->
 <style>
 /* Every colour is a token. Dark is the base; light only swaps the tokens. */
@@ -271,6 +280,8 @@ h2:first-child { margin-top: 12px; }
 .toast { position: fixed; z-index: 40; left: 50%; bottom: 24px; translate: -50% 0; padding: 10px 16px; border-radius: 999px; background: var(--text); color: var(--bg); font-size: var(--f-s); opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap; }
 .toast.on { opacity: 1; }
 .empty { padding: 40px 16px; text-align: center; color: var(--mute); }
+.pickrow { display: flex; gap: 8px; width: 100%; }
+.pickrow select { flex: 1; width: auto; max-width: none; min-width: 0; }
 </style>
 </head>
 <body>
@@ -1111,9 +1122,92 @@ kinds.rows = [...MIX(), { n: '만화 모양', k: 'seg', v: 'llm', o: [['llm', '�
 AREAS.chars.sections[0].rows = AREAS.chars.sections[0].rows.filter(row => row.n !== '내 시점으로 그리기');
 SHEETS.acts.sections[0].rows.splice(2, 0, ...MIX());
 
+/* 작가의 노트 is used every day: a place of its own under its own name, not a row under 고급 › 프롬프트.
+   The main tagger's note has presets (직접 입력 · 내 프리셋 · 예제, POV among the examples); the same picker sits in the chat. */
+IC.notes = 'M4 20l4-1 11-11-3-3L5 16z M14 7l3 3 M4 20h16';
+const NOTE_SETS = [['custom', '직접 입력'], ['m1', '내 프리셋 · 차분하게'], ['m2', '내 프리셋 · 액션'], ['e1', '예제 · 기본'], ['e2', '예제 · 내 시점 (POV)']];
+const notePick = () => ({ id: 'noteMain', n: '메인 태거 노트', k: 'pick', v: 'custom', o: NOTE_SETS, open: 'noteEdit', old: '메인 태거 작가의 노트 · 작가의 노트 프리셋 · POV' });
+AREAS.notes = { name: '작가의 노트', old: '프롬프트 탭 › 메인 태거 작가의 노트', sections: [{ t: '작가의 노트', rows: [
+  notePick(),
+  { n: '만화 노트', k: 'nav', note: '고치기', open: 'noteText', old: '만화 생성 › 작가의 프롬프트' },
+  { n: '이 채팅 노트', k: 'nav', note: '고치기', open: 'note', old: '✒️ 세션 작가의 노트' },
+  { n: '에셋 태거 노트', k: 'nav', note: '고치기', open: 'noteText', old: '에셋 태거 작가의 노트' },
+  { n: '전체 공통 노트', k: 'nav', note: '고치기', open: 'noteText', old: '전역 작가의 노트' },
+] }] };
+SHEETS.noteEdit = { name: '메인 태거 노트', title: () => '메인 태거 노트', sub: '바로 저장', foot: [['프리셋으로 저장', 'pri'], ['이 프리셋 삭제', 'bad']], sections: [{ t: '내용', rows: [
+  { id: 'noteMain', n: '프리셋', k: 'sel', v: 'custom', o: NOTE_SETS, old: '작가의 노트 프리셋' },
+  { n: '이름', k: 'text', v: '', ph: '프리셋 이름' },
+  { n: '글', k: 'area', v: '', ph: '태그를 쓰는 모델에게 전할 말' },
+] }] };
+SHEETS.noteText = { name: '작가의 노트', title: arg => arg, sub: '바로 저장', foot: [['기본값으로', 'bad']], sections: [{ t: '내용', rows: [{ n: '글', k: 'area', v: '' }] }] };
+SHEETS.note.title = () => '이 채팅 노트';
+const noteRow = SHEETS.acts.sections[0].rows.find(row => row.open === 'note'); Object.assign(noteRow, { n: '이 채팅 노트' });
+SHEETS.acts.sections[0].rows.splice(SHEETS.acts.sections[0].rows.indexOf(noteRow), 0, notePick());
+SHEETS.acts.sections[0].t = '빨리 바꾸기';
+AREAS.more.sections[1].rows = AREAS.more.sections[1].rows.filter(row => !/지시문/.test(row.n));
+kinds.adv = kinds.adv.filter(row => row.n !== '만화 지시문');
+AREAS.draw.links = ['chars', 'styles', 'notes'];
+HOME.length = 0;
+HOME.push(
+  { t: '만들기', tiles: [['draw', '답장마다 1~3장'], ['sound', '목소리 · 음악'], ['viewer', '표정 · 배경']] },
+  { t: '그림에 쓰는 것', tiles: [['chars', '3명'], ['styles', '7개'], ['notes', '직접 입력']] },
+  { t: '소리에 쓰는 것', tiles: [['voices', '42개'], ['bgm', '18곡'], ['sfx', '96개']] },
+  { t: '기본', tiles: [['link', '모델 · 키'], ['screen', '버튼 · 알림'], ['backup', '내보내기']] },
+);
+
+/* ---------------------------------------------------------------- the plan
+   This file is the plan as well as the picture. Three things carry it:
+   `old` on a row  = the 1.x label it replaces (nothing may be lost: search finds either name);
+   NEED[name]      = what has to change when that row is wired, when it is more than reading and writing one key;
+   MOVES           = changes bigger than one row. The 계획 sheet prints all three from this same data. */
+const RULES = [
+  '화면은 2단계: 홈 → 영역. 탭 안의 탭은 없다',
+  '줄 모양과 버튼은 한 벌. 이름만 읽어도 뜻이 통하고, 설명은 한 문장',
+  '고치는 것은 전부 같은 창에서. 바꾸면 바로 저장',
+  '목록은 전부 같은 모양이고, 홈과 쓰는 영역 맨 위에 있다',
+  '채팅에는 그림 창 하나와 버튼 줄 하나. 그림 위 버튼은 어디서나 같다',
+  '색은 전부 토큰. 밝게·어둡게·테마 색은 토큰만 바꾼다',
+  '매일 쓰는 이름(작가의 노트, 프리셋, 태그)은 바꾸지 않는다',
+];
+const NEED = {
+  '내 시점': '지금은 켜기/끄기. 메인 태거에게 비율을 지시하는 문장을 넣는다 (0=안 함, 100=항상)',
+  '만화': '켜기/끄기와 비율 두 값을 하나로: 0이면 끄기로 저장',
+  '저장 형식': '「원본으로 저장」 스위치와 같은 값. PNG 원본 = 켜짐',
+  '채팅 버튼으로 열기': '스위치 2개(보던 곳·화면 가운데)를 선택 하나로 읽고 쓴다',
+  '☰ 메뉴로 열기': '스위치 2개(보던 곳·화면 가운데)를 선택 하나로 읽고 쓴다',
+  '말한 사람 이름': '예전 값은 「숨기기」. 뒤집어서 읽고 쓴다',
+  '억양': '예전 값은 「숨기기」. 뒤집어서 읽고 쓴다',
+  '이모지': '예전 값은 「숨기기」. 뒤집어서 읽고 쓴다',
+  '한꺼번에 만들기': '엔진마다 따로 있던 동시 생성 수 3개를 한 값으로 쓴다',
+  '목소리와 같은 키 쓰기': '새 값. 켜면 효과음·음악용 ElevenLabs 키 칸을 목소리 키로 채운다',
+  '쓰는 순서': '「2순위로 사용하기」 버튼을 선택으로. 1순위는 지금 고른 프리셋',
+  '대사 · 음악 탭': '「TTS 플로팅 뷰어」 스위치와 같은 값',
+  'Omni 창': '그림 창과 TTS 창 두 개를 하나로 그린다. 스위치는 「플로팅 뷰어」',
+  '역바 · 태칼 자동': '「직접 정함」일 때만 아래 역바·태칼 줄이 보인다. 값은 그대로',
+  'API 키도 같이 내보내기': '버튼 2개(키 포함·키 제외)를 스위치 + 버튼 하나로',
+  '고르는 방법': '목소리·음악·효과음·배경의 선택지 이름을 한 벌로 맞춘다. 값은 각자 그대로',
+  '메인 태거 노트': '프리셋 고르기는 지금 있는 것. 채팅 창에서도 같은 요청을 쓴다',
+  '버전': '모델 설정의 NAI5/NAI4 탭이 고르던 값',
+};
+const MOVES = [
+  ['캐릭터 하나 = 창 하나', '삽화 캐릭터·TTS 캐릭터·감정 에셋 세 저장소는 그대로 두고, 이름으로 이어서 한 창에 보여 준다'],
+  ['내보내기·불러오기는 백업 한 곳', '기능은 그대로, 버튼만 모은다. 목록의 ⋯에는 「백업으로」 한 줄만 남는다'],
+  ['목소리 목록은 엔진과 상관없이 한 모양', 'Fish·Irodori·Gemini·ElevenLabs마다 다르던 화면을 하나로. 엔진에만 있는 동작은 ⋯에 둔다'],
+  ['플로팅 뷰어 = 그림 + 한 줄 재생기', '그림 창과 TTS 창을 합친다. 자세한 것은 아래에서 올라오는 창(그림·대사·음악·인물·설정)'],
+  ['샷 태그 수정 → 태그 고치기', '캐릭터마다 반복되던 설정 묶음을 「그리는 법」 하나로. 저장은 「이 그림으로 저장」 하나'],
+  ['도움말', '긴 도움말 대신 줄마다 한 문장. 이름을 누르면 펼쳐지고 ?를 누르면 전부 보인다'],
+  ['숨겨져 있던 줄은 옮기지 않음', 'Include Min, 상시 이미지 크기, 최대 페이지, 에셋 NAI 태그, Effort(생성 옵션 쪽)'],
+  ['아직 그리지 않은 화면', '옴니 뷰어의 요소 편집·기록·메시지 목록, 빠른 설정 마법사, 디버그 기록, 업데이트 내역'],
+];
+
 /* One sentence per setting. The key is the row's name, so the same name always means the same thing.
    A row with nothing here needs no explaining. */
 const SAY = {
+  '메인 태거 노트': '답장을 그림 태그로 바꾸는 모델에게 전하는 말이에요.',
+  '만화 노트': '만화 칸을 짜는 모델에게 전하는 말이에요.',
+  '이 채팅 노트': '이 채팅에서만 덧붙는 말이에요.',
+  '에셋 태거 노트': '외형과 옷을 읽는 모델에게 전하는 말이에요.',
+  '전체 공통 노트': '위 모델 모두에게 함께 전해요.',
   '답장이 오면 자동으로': '새 답장마다 그림을 그려요.',
   '짧은 답장은 건너뛰기': '글이 짧으면 그리지 않아요.',
   '한 답장에': '모델이 이 안에서 장수를 정해요.',
@@ -1311,6 +1405,7 @@ function prepSections(sections, path) {
 }
 for (const [id, area] of Object.entries(AREAS)) prepSections(area.sections, id);
 for (const [id, def] of Object.entries(SHEETS)) (def.tabs || [def]).forEach((tab, at) => prepSections(tab.sections, `${id}:${at}`));
+const needOf = row => row.need ?? NEED[row.n] ?? '';
 const sayOf = row => row.say ?? SAY[row.n] ?? INFO[row.info]?.say ?? '';
 
 const sw = (id, on) => `<button class="sw" role="switch" aria-checked="${!!on}" data-sw="${id}"></button>`;
@@ -1329,17 +1424,18 @@ function control(row) {
     case 'img': return `<i class="thumb"></i><button class="btn sm" data-act="그림 고르기">고르기</button>`;
     case 'btn': return row.o.map(([label, tone, open]) => `<button class="btn sm ${tone || ''}" ${open ? `data-open="${open}" data-arg="${esc(sheet?.arg || label)}"` : `data-act="${esc(label)}"`}>${label}</button>`).join('');
     case 'io': return `<button class="btn sm" data-act="${esc(row.n)} 내보내기">내보내기</button><button class="btn sm" data-act="${esc(row.n)} 불러오기">불러오기</button>`;
+    case 'pick': return `<div class="pickrow"><select data-in="${row.id}">${row.o.map(([val, label]) => `<option value="${val}"${String(v) === val ? ' selected' : ''}>${label}</option>`).join('')}</select><button class="btn sm" data-open="${row.open}" data-arg="${esc(row.arg ?? row.n)}">고치기</button></div>`;
     case 'nav': return `${row.chip ? `<span class="chip ${row.chip[0]}">${row.chip[1]}</span>` : `<span>${esc(row.note || '')}</span>`}${ic('chev', 18)}`;
     default: return '';
   }
 }
 function rowHtml(row) {
   const v = V[row.id], say = sayOf(row), open = EXP.has(row.id);
-  const wide = row.k === 'area' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 16) || (row.k === 'btn' && row.o.length > 2);
+  const wide = row.k === 'area' || row.k === 'pick' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 16) || (row.k === 'btn' && row.o.length > 2);
   const tap = row.k !== 'nav' ? '' : row.go ? ` tap" data-go="${row.go}` : ` tap" data-open="${row.open || ''}" data-arg="${esc(row.arg ?? row.n)}`;
   const kidsOn = row.kids && (row.on ? row.on.includes(String(v)) : (v && v !== '0'));
   const demo = open && INFO[row.info]?.demo;
-  return `<div class="row${wide ? ' col' : ''}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"${say && row.k !== 'nav' ? ` data-say="${row.id}"` : ''}><span>${row.n}</span>${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${say ? `<span class="say${open ? ' on' : ''}">${say}</span>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}</div><div class="ctl">${control(row)}</div></div>`
+  return `<div class="row${wide ? ' col' : ''}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"${say && row.k !== 'nav' ? ` data-say="${row.id}"` : ''}><span>${row.n}</span>${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${say ? `<span class="say${open ? ' on' : ''}">${say}</span>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}${needOf(row) ? `<span class="old">붙일 때: ${needOf(row)}</span>` : ''}</div><div class="ctl">${control(row)}</div></div>`
     + (demo ? `<div class="exp${fresh === row.id ? ' fresh' : ''}"><div class="demo">${demoHtml(demo)}</div></div>` : '')
     + (kidsOn ? `<div class="kids${fresh === row.id ? ' fresh' : ''}">${row.kids.map(rowHtml).join('')}</div>` : '');
 }
@@ -1365,10 +1461,12 @@ function homeHtml() {
   const on = V.power;
   return `<div class="wrap"><div class="status"><div class="line">${logo(30)}<b>${on ? '켜져 있어요' : '꺼져 있어요'}</b>${sw('power', on)}</div>`
     + `<div class="chips">${STATUS.map(([tone, label, area]) => `<button class="chip ${tone}" data-go="${area}">${label}</button>`).join('')}</div>`
-    + `<div class="chips"><button class="btn sm pri" data-act="빠른 설정">${ic('bolt', 16)}빠른 설정</button><button class="btn sm" data-act="지금 그리기">지금 그리기</button><button class="btn sm" data-go="chat">${ic('chat', 16)}채팅 화면</button></div></div>`
+    + `<div class="chips"><button class="btn sm pri" data-act="빠른 설정">${ic('bolt', 16)}빠른 설정</button><button class="btn sm" data-act="지금 그리기">지금 그리기</button><button class="btn sm" data-go="gallery">${ic('gallery', 16)}갤러리</button></div></div>`
     + HOME.map(group => `<h2>${group.t}</h2><div class="tiles">${group.tiles.map(([id, sum]) => tile(id, sum)).join('')}</div>`).join('')
     + `<h2>보기</h2>${lookHtml()}`
     + `<h2>그 밖에</h2><div class="card"><div class="row tap" data-go="more"><div class="name"><span>고급</span><em>프롬프트 · 문제 해결</em></div><div class="ctl">${ic('chev', 18)}</div></div>`
+    + `<div class="row tap" data-open="plan" data-arg="계획"><div class="name"><span>계획 보기</span><em>검사용</em></div><div class="ctl">${ic('chev', 18)}</div></div>`
+    + `<div class="row tap" data-go="chat"><div class="name"><span>채팅 화면 보기</span><em>검사용</em></div><div class="ctl">${ic('chev', 18)}</div></div>`
     + `<div class="row"><div class="name"><span>예전 이름 같이 보기</span><em>검사용</em></div><div class="ctl">${sw('showOld', V.showOld)}</div></div></div></div>`;
 }
 function areaHtml(id) {
@@ -1402,7 +1500,7 @@ function searchHtml() {
 
 /* ---- the chat screen */
 const ACTS = [['tag', '태그 만들기'], ['redo', '다시 그리기'], ['stop', '멈추기']];
-const actBar = () => `<div class="acts">${ACTS.map(([icon, label]) => `<button class="btn sm" data-act="${label}">${ic(icon, 16)}${label}</button>`).join('')}<button class="btn sm" data-open="acts" data-arg="더 보기" aria-label="더 보기">${ic('dots', 16)}</button></div>`;
+const actBar = () => `<div class="acts">${ACTS.map(([icon, label]) => `<button class="btn sm" data-act="${label}">${ic(icon, 16)}${label}</button>`).join('')}<button class="btn sm" data-open="omni" data-arg="Omni" data-at="4" aria-label="더 보기">${ic('dots', 16)}</button></div>`;
 const LINES = [['린', '…그래서 어제는 어디 갔었어?', 'soft'], ['나레이션', '창밖으로 빗소리가 번졌다.', ''], ['유저', '그냥 좀 걸었어.', 'calm'], ['린', '비 오는데?', 'surprised']];
 const pill = (key, label) => `<button class="chip plain" data-sw="${key}" aria-pressed="${!!V[key]}">${label}</button>`;
 const seek = (pct, from, to) => `<div class="seek"><i style="width:${pct}%"></i></div><div class="time"><span>${from}</span><span>${to}</span></div>`;
@@ -1426,7 +1524,7 @@ function musicTab() {
     + `<div class="chips mid">${pill('winAuto', '알아서 바꾸기')}</div></div>${sectionHtml(SHEETS.winMusic.sections[0])}`;
 }
 /* the details of the floating viewer live in the one sheet: nothing changes height when a tab changes */
-SHEETS.omni = { name: 'Omni 창', title: () => 'Omni', footHtml: actBar, tabs: [{ name: '그림', html: picTab }, { name: '대사', html: voiceTab }, { name: '음악', html: musicTab }, { name: '인물', html: () => libHtml(SHEETS.winCast.lib) }] };
+SHEETS.omni = { name: 'Omni 창', title: () => 'Omni', footHtml: actBar, tabs: [{ name: '그림', html: picTab }, { name: '대사', html: voiceTab }, { name: '음악', html: musicTab }, { name: '인물', html: () => libHtml(SHEETS.winCast.lib) }, { name: '설정', sections: SHEETS.acts.sections }] };
 /* The floating viewer is the picture itself. Its buttons sit on the picture and show on a tap;
    under it one line plays the voice. Everything else is one tap away in the sheet. */
 function fvHtml() {
@@ -1438,7 +1536,7 @@ function fvHtml() {
   const [who, said] = LINES[line];
   const html = `<div class="fv${winFresh ? ' fresh' : ''}${fvShow ? ' show' : ''}" id="win" style="transform:translate(${win.x}px,${win.y}px);${win.w ? `width:${win.w}px;` : ''}">`
     + `<div class="fvpic" data-drag data-fv="peek"><i class="grip" data-grip></i>${tools([T.redo, T.tag, T.zoom])}${steps()}`
-    + `<button class="x fvmin" data-win="toggle" aria-label="접기">${ic('min', 16)}</button><button class="x fvmore" data-open="omni" data-arg="Omni" aria-label="더 보기">${ic('dots', 16)}</button></div>`
+    + `<button class="x fvmin" data-win="toggle" aria-label="접기">${ic('min', 16)}</button><button class="x fvmore" data-open="omni" data-arg="Omni" data-at="4" aria-label="더 보기">${ic('dots', 16)}</button></div>`
     + `<div class="mini"><button class="round sm" data-act="재생" aria-label="재생">${ic('play', 14)}</button><button class="minitext" data-open="omni" data-arg="Omni" data-at="1"><b>${who}</b> ${said}</button><button class="round sm" data-open="omni" data-arg="Omni" data-at="2" aria-label="음악">${ic('bgm', 14)}</button></div></div>`;
   winFresh = false;
   return html;
@@ -1475,7 +1573,7 @@ function draw() {
   const here = id => `aria-current="${view.id === id ? 'page' : 'false'}"`;
   $('#rail').innerHTML = `<div class="brand">${logo(24)}Omni Nexus</div><button data-go="home" aria-current="${view.kind === 'home' ? 'page' : 'false'}">${ic('home')}홈</button>`
     + HOME.map(group => `<small>${group.t}</small>${group.tiles.map(([id]) => `<button data-go="${id}" ${here(id)}>${ic(id)}${AREAS[id].name}</button>`).join('')}`).join('')
-    + `<small>그 밖에</small><button data-go="more" ${here('more')}>${ic('more')}고급</button><span class="grow"></span><button data-go="chat" ${here('chat')}>${ic('chat')}채팅 화면</button>`;
+    + `<small>그 밖에</small><button data-go="gallery" ${here('gallery')}>${ic('gallery')}갤러리</button><button data-go="more" ${here('more')}>${ic('more')}고급</button><span class="grow"></span><button data-go="chat" ${here('chat')}>${ic('chat')}채팅 화면</button>`;
   if (!$('#top').dataset.made) {
     $('#top').dataset.made = '1';
     $('#top').innerHTML = `<button class="round back" data-go="home" aria-label="홈으로">${ic('back')}</button><h1></h1><label class="find">${ic('search', 18)}<input id="q" type="search" placeholder="설정 찾기"></label><button class="round" data-sw="showSay" aria-label="설명 전부 보기">?</button><button class="round" data-act="설정 닫기" aria-label="설정 닫기">${ic('x', 18)}</button>`;
@@ -1511,6 +1609,7 @@ function wake() { $('#win')?.classList.remove('idle'); clearTimeout(idleTimer); 
 /* sheet */
 function openSheet(key, arg, tab = 0) {
   if (!SHEETS[key]) return toast('껍데기라 여기까지예요');
+  if (sheet?.key === key) { sheet.tab = tab; drawSheet(); return; }
   sheet = { key, arg, tab }; stack.push(sheet); drawSheet(); $('#sheet').classList.add('on'); $('#shade').classList.add('on');
 }
 function drawSheet() {
@@ -1599,7 +1698,20 @@ document.addEventListener('pointermove', event => {
 });
 document.addEventListener('pointerup', () => { if (dragging?.moved) skipClick = true; dragging = null; });
 $('#main').addEventListener('scroll', spy, { passive: true });
-SHEETS.look = { title: () => '보기', html: lookHtml };
+/* The plan, read from the same data the screens are drawn from, so it cannot drift from them. */
+function planHtml() {
+  const all = [], seen = new Set();
+  const walk = (rows, where) => (rows || []).forEach(row => { all.push([row, where]); walk(row.kids, where); });
+  for (const area of Object.values(AREAS)) for (const sec of area.sections || []) { walk(sec.rows, `${area.name} › ${sec.t}`); walk(sec.adv, `${area.name} › ${sec.t} › 고급`); }
+  for (const def of Object.values(SHEETS)) if (def.name) (def.tabs || [def]).forEach(tab => (tab.sections || []).forEach(sec => { const where = `${def.name}${tab.name ? ` › ${tab.name}` : ''}`; walk(sec.rows, where); walk(sec.adv, `${where} › 고급`); }));
+  const needs = all.filter(([row]) => needOf(row) && !seen.has(row.n) && seen.add(row.n));
+  const list = rows => `<div class="card">${rows.map(([title, sub, note]) => `<div class="row"><div class="name"><span>${title}</span>${sub ? `<em>${sub}</em>` : ''}${note ? `<span class="say on">${note}</span>` : ''}</div></div>`).join('')}</div>`;
+  return `<h2>규칙</h2>${list(RULES.map(rule => [rule]))}`
+    + `<h2>붙일 때 손볼 것 · ${needs.length}</h2>${list(needs.map(([row, where]) => [row.n, where, needOf(row)]))}`
+    + `<h2>통째로 바뀌는 것</h2>${list(MOVES.map(([title, note]) => [title, '', note]))}`
+    + `<h2>세어 보면</h2>${list([[`설정 줄 ${all.length}개`], [`예전 이름이 적힌 줄 ${all.filter(([row]) => row.old).length}개`], [`한 문장 설명이 달린 줄 ${all.filter(([row]) => sayOf(row)).length}개`]])}`;
+}
+SHEETS.plan = { title: () => '계획', html: planHtml };
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => draw());
 
 Object.assign(V, { power: true, showOld: false, showSay: false, tipDone: false, theme: 'sys', tint: 'gold', winCont: true, winNarr: true, winFollow: true, winAuto: true });
