@@ -1545,6 +1545,12 @@ SHEETS.clip.sections = [{ t: '소리', rows: [
     { n: '가이던스', k: 'text', v: '', ph: '그림 설정대로' }, { n: '리스케일', k: 'text', v: '', ph: '그림 설정대로' },
   ];
 }
+/* 목소리 편집 시트: 성별은 1.x의 세 값. 설명으로 목소리를 만드는 일은 엔진마다 달라 그 엔진의 화면에 남긴다 */
+{
+  const rows = SHEETS.voice.sections[0].rows;
+  rows.find(row => row.n === '성별').o = [['female', '여'], ['male', '남'], ['unknown', '미정']];
+  rows.find(row => row.k === 'btn').o = [['정보 채우기']];
+}
 /* 옴니 뷰어: 뷰어를 끄는 스위치는 1.x에 없다 (그 이름의 스위치는 표정 그림 스위치였다). 첫 묶음은 '여는 곳'만 남긴다 */
 {
   const first = AREAS.viewer.sections[0];
@@ -1846,6 +1852,9 @@ const BIND = [
   ['@style/기본/넣을 태그', 'sty:positive', {}], ['@style/기본/뺄 태그', 'sty:negative', {}],
   ['@style/기본/Steps', 'sty:steps', {}], ['@style/기본/샘플러', 'sty:sampler', {}], ['@style/기본/스케줄', 'sty:scheduler', {}],
   ['@style/기본/가이던스', 'sty:cfg_scale', {}], ['@style/기본/리스케일', 'sty:cfg_rescale', {}],
+  // 목소리 편집 시트
+  ['@voice/목소리/이름', 'voc:name', {}], ['@voice/목소리/성별', 'voc:gender', { v: 'unknown' }], ['@voice/목소리/느낌', 'voc:tags', {}],
+  ['@voice/목소리/가져올 곳', 'voc:fishId', {}], ['@voice/목소리/쓰는 말', 'voc:languages', {}],
   // 소리 편집 시트
   ['#clipFrom', 'clip:from', {}], ['#clipUrl', 'clip:url', {}], ['#clipPrompt', 'clip:prompt', {}], ['#clipSeconds', 'clip:seconds', {}],
   ['@clip/소리/이름', 'clip:name', {}], ['@clip/소리/느낌', 'clip:tags', {}], ['@clip/소리/어울리는 상황', 'clip:note', {}],

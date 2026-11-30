@@ -5,6 +5,7 @@ import { forgetQuota, quotaNow, status, sum } from './home';
 import { pickFile, saveFile, type ListTools, type Provider } from './lists';
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
 import { STYLE_LIST, stylePicture } from './lists-style';
+import { VOICE_LIST } from './lists-voice';
 import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
 import { loadNotes, presetOptions } from './notes';
 import { runShell, shellCss, shellMarkup } from './shell.generated';
@@ -24,7 +25,7 @@ interface Api extends Ui { draw: () => void; go: (id: string) => void }
 const OLD: Record<string, Page[]> = {
   chars: [{ label: '외형', tab: 'characters' }, { label: '목소리', tab: 'curation', sound: 'people', panel: 'tts-characters' }],
   styles: [{ label: '예전 화면', tab: 'style_presets' }],
-  voices: [{ label: '목소리', tab: 'curation', sound: 'tts', panel: 'tts-voices' }],
+  voices: [{ label: '예전 화면', tab: 'curation', sound: 'tts', panel: 'tts-voices' }],
   // Shell lists already; the 1.x screen stays one tap away for what the shell list cannot do yet (folders, the ⋯ tools).
   bgm: [{ label: '예전 화면', tab: 'curation', sound: 'sound', panel: 'sound-bgm' }],
   sfx: [{ label: '예전 화면', tab: 'curation', sound: 'sound', panel: 'sound-sfx' }],
@@ -33,11 +34,11 @@ const OLD: Record<string, Page[]> = {
   gallery: [{ label: '갤러리', tab: 'explorer' }],
   manage: [{ label: '백업 · 문제 해결', tab: 'debug' }, { label: '업데이트', tab: 'changelog' }],
 };
-const WHOLE = new Set(['chars', 'voices', 'words', 'bgs', 'gallery']);
+const WHOLE = new Set(['chars', 'words', 'bgs', 'gallery']);
 /** The lists that are shell lists already, by the name the shell gives each list. */
-const LISTS: Record<string, Provider> = { ...SOUND_LISTS, 스타일: STYLE_LIST };
+const LISTS: Record<string, Provider> = { ...SOUND_LISTS, 스타일: STYLE_LIST, 목소리: VOICE_LIST };
 /** The list a place shows (for the buttons under it), and the list a sheet opened from that place edits. */
-const LIST_OF: Record<string, string> = { bgm: '음악', sfx: '효과음', styles: '스타일' };
+const LIST_OF: Record<string, string> = { bgm: '음악', sfx: '효과음', styles: '스타일', voices: '목소리' };
 const THEME: ShellRow = { id: 'theme', k: 'seg', key: 'card.ui_theme', special: 'theme' };
 
 let host: HTMLElement | null = null;
@@ -61,7 +62,7 @@ function tools(ui: Api, key: string): ListTools {
 }
 const listNow = (): Provider | undefined => LISTS[LIST_OF[area] || ''];
 /** The list whose item a sheet edits: a style sheet is always a style's; a sound sheet is of the sound list it was opened from. */
-const listOf = (sheet: Sheet | null | undefined): Provider | undefined => (sheet?.key === 'style' ? STYLE_LIST : sheet?.key === 'clip' ? listNow() : undefined);
+const listOf = (sheet: Sheet | null | undefined): Provider | undefined => (sheet?.key === 'style' ? STYLE_LIST : sheet?.key === 'voice' ? VOICE_LIST : sheet?.key === 'clip' ? listNow() : undefined);
 
 /** The chips of a place that still has 1.x screens: its own page first (when it has one), then each 1.x screen. */
 function chips(id: string): string {

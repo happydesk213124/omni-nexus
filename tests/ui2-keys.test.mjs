@@ -20,7 +20,9 @@ const STORES = { '': made.card ? made : made.settings, tts: ttsDefaults(), snd: 
   // a sound being edited or made (src/ui2/lists-sound.ts)
   clip: { name: '', tags: '', note: '', folder: '', words: '', url: '', from: 'url', prompt: '', seconds: 0 },
   // a style preset being edited (src/ui2/lists-style.ts)
-  sty: { name: '', family: 'v4', order: '0', positive: '', negative: '', steps: '', sampler: '', scheduler: '', cfg_scale: '', cfg_rescale: '' } };
+  sty: { name: '', family: 'v4', order: '0', positive: '', negative: '', steps: '', sampler: '', scheduler: '', cfg_scale: '', cfg_rescale: '' },
+  // a voice being edited or added (src/ui2/lists-voice.ts)
+  voc: { name: '', gender: 'unknown', tags: '', fishId: '', languages: '' } };
 // Settings a first run does not hold yet.
 const KNOWN = new Set([
   'nai.api_keys_v5', 'nai.api_keys_v4', 'llm_roles.comic.api_key', 'llm_roles.autotag.api_key', 'llm_roles.asset_char.api_key', // write-only: no key is stored yet
