@@ -22,7 +22,9 @@ import { getSessionAuthorNote, rosterWithSessionOutfits, sessionAuthorNoteLlmCon
 import { getPrompt } from './settings.ts';
 import { comicNaturalInstruction } from '../domain/comic/natural.ts';
 import { comicCloseupCharacterInstruction } from '../domain/comic/caption';
-import { comicFrameHowTo } from '../domain/character/frame-rules';
+import { comicPovHowTo, upgradeComicPrompt } from '../domain/character/frame-rules';
+import { ensureCostumes } from '../domain/character/costume';
+import { upgradeWearRule } from '../domain/character/wear-state';
 
 function rosterBlock(
   names: string[],
@@ -45,21 +47,21 @@ function rosterBlock(
       wearState: shot?.wear_state ?? rec?.wear_state,
       accessories: wear.accessories,
     });
-    blocks.push(
-      `## ${name}\nlooks: ${looks || '(none)'}\n${now}\ncostumes (reference only):\n${catalog || '(none)'}`,
-    );
+    // No looks, and of the costumes their names alone: the model lays cuts out and names what is worn, and writes no
+    // look or clothes tag (the application adds those by frame). The looks were up to 800 characters a person.
+    void looks; void catalog;
+    blocks.push(`## ${name}${cleanText(rec?.gender, 20) ? ` (${cleanText(rec?.gender, 20)})` : ''}\n${now}\ncostumes: ${ensureCostumes(rec || {}).costumes.map(c => c.name).join(', ')}`);
   }
   return blocks.join('\n\n');
 }
 
 async function callComicLlm(user: string, extraNote: string, sessionId: unknown, signal?: AbortSignal): Promise<ComicPage[]> {
-  const sys = (await getPrompt('comic')).trim();
+  const sys = upgradeWearRule(upgradeComicPrompt((await getPrompt('comic')).trim()), 'comic');
   const globalNote = authorNoteSystemContent("Global Author's Note", await getPrompt('global_author_note'));
   const note = cleanText(extraNote, 8000);
   const sessMsg = await sessionAuthorNoteLlmContent(sessionId);
   const messages = [
-    { role: 'system' as const, content: `${sys}\n\n${comicNaturalInstruction(getConfig().card.comic_natural_supplement === true)}\n${comicCloseupCharacterInstruction(getConfig().card.comic_closeup_character_half === true, getConfig().card.comic_closeup_character_weight)}${getConfig().card.frame_tags === true ? `
-${comicFrameHowTo()}` : ''}` },
+    { role: 'system' as const, content: `${sys}\n\n${comicNaturalInstruction(getConfig().card.comic_natural_supplement === true)}\n${comicCloseupCharacterInstruction(getConfig().card.comic_closeup_character_half === true, getConfig().card.comic_closeup_character_weight)}${getConfig().card.pov_mode === true ? `\n${comicPovHowTo()}` : ''}` },
     ...(globalNote ? [{ role: 'system' as const, content: globalNote }] : []),
     ...(note
       ? [{

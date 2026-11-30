@@ -1010,13 +1010,15 @@ const NEW_ONLY_STEPS = new Map([
   [
     'session_note.wear_put',
     (v) => (v?.ok === true && Array.isArray(v?.wear) && v.wear.length === 1
-      && v.wear[0]?.id === 'char_a' && v.wear[0]?.name === 'A' && v.wear[0]?.wear === 'nude'
+      // The scenario saves `nude`: a state that no longer is one (it meant undressed with the clothes on, and was taken
+      // for naked). It is kept as what it meant, both halves half off (wear-state.ts), and never as `nude`.
+      && v.wear[0]?.id === 'char_a' && v.wear[0]?.name === 'A' && v.wear[0]?.wear === 'half'
       ? null
-      : `session-author-note wear PUT must keep id-keyed nude and drop bogus states, got ${JSON.stringify(v)}`),
+      : `session-author-note wear PUT must keep the id-keyed state (a saved nude as half) and drop bogus states, got ${JSON.stringify(v)}`),
   ],
   [
     'session_note.wear_get',
-    (v) => (v?.ok === true && Array.isArray(v?.wear) && v.wear.length === 1 && v.wear[0]?.wear === 'nude'
+    (v) => (v?.ok === true && Array.isArray(v?.wear) && v.wear.length === 1 && v.wear[0]?.wear === 'half'
       ? null
       : `session-author-note wear GET must return the remembered outfit, got ${JSON.stringify(v)}`),
   ],

@@ -14,12 +14,13 @@ import { underageRules, withoutExposureTags } from '../character/underage.ts';
 import { speechCaptionTag, speechStyleFromCard, type SpeechStyle } from '../nai/speech.ts';
 import { comicCutHidesLooks, normalizeComicCutKind } from './page.ts';
 import { resolveComicSlotCostume } from './costume.ts';
-import { frameOf } from '../character/frame.ts';
+import { decideFrame, frameFromTags, framingTags, resolveView } from '../character/frame.ts';
 import { weightCharacterPrompt, stripCharacterEmphasis, normalizeCharacterWeight } from '../prompt/character-weight';
 import { parseWearState, resolveWearState, type WearState } from '../character/wear-state';
 
 /** A close-up's word for the undress state its person is in. Dressed says nothing. */
-const CLOSEUP_STATE: Record<WearState, string> = { clothed: '', torn: 'torn clothes', topless: 'topless', bottomless: 'bottomless', nude: 'nude', completely: 'completely nude' };
+const CLOSEUP_STATE: Record<WearState, string> = { clothed: '', torn: 'torn clothes', top_half: 'open clothes', bottom_half: 'clothes pull', half: 'open clothes, clothes pull',
+  topless: 'topless', bottomless: 'bottomless', topless_bottom_half: 'topless, clothes pull', top_half_bottomless: 'open clothes, bottomless', completely: 'completely nude' };
 
 export function comicCloseupCharacterInstruction(enabled: boolean, weight: unknown = 0.5): string {
   return enabled
@@ -37,16 +38,18 @@ export function comicSpeechCaption(bubble: unknown, text: unknown, style: Speech
 export function composeComicSlotCaption(
   stored: Partial<CharacterRecord> | null | undefined,
   slot: ShotCharacter & { bubble?: unknown },
-  options: { character_height?: unknown; character_age?: unknown; frame_tags?: unknown; comic_closeup_character_half?: unknown; comic_closeup_character_weight?: unknown; speech_bubble_weight?: unknown; speech_huge_text?: unknown; speech_text_weight?: unknown; } = {},
+  options: { character_height?: unknown; character_age?: unknown; comic_closeup_character_half?: unknown; comic_closeup_character_weight?: unknown; speech_bubble_weight?: unknown; speech_huge_text?: unknown; speech_text_weight?: unknown; } = {},
 ): string {
-  // 구도에 맞는 태그만: a cut character with a frame is filtered by it, whatever the cut's kind. A close-up then keeps
-  // the saved looks of what it closes in on (frame.ts), where one without a frame sends none.
-  const frame = options.frame_tags === true && frameOf((slot as { frame?: unknown }).frame) ? (slot as { frame?: unknown }).frame : undefined;
-  const half = !frame && options.comic_closeup_character_half === true
-    && normalizeComicCutKind((slot as { cut_kind?: unknown }).cut_kind) === 'closeup';
-  // Zoomed cuts: action + interaction + speech only. Passing null roster drops
-  // looks, costume, and wear — the prompt already forbids them per cut.
-  if (!half && !frame && comicCutHidesLooks((slot as { cut_kind?: unknown }).cut_kind)) {
+  // What of them the cut shows is decided as for any shot character (frame.ts `resolveView`): their `frame`, a cut of
+  // the kind upperbody, or the framing tags in their action. A close-up then keeps the saved looks of what it closes
+  // in on. Only a close-up or cross-section cut that says none of these has no view to go by, and is read as it was
+  // before a cut's people had frames: no saved looks at all (or all of them faintly, with the half option).
+  const kind = normalizeComicCutKind((slot as { cut_kind?: unknown }).cut_kind);
+  const written = frameFromTags(slot.action).decided;
+  const decided = decideFrame((slot as { frame?: unknown }).frame).decided || kind === 'upperbody' || written;
+  const view = decided ? resolveView(slot, { upperCut: kind === 'upperbody' }) : null;
+  const half = !decided && options.comic_closeup_character_half === true && kind === 'closeup';
+  if (!half && !decided && comicCutHidesLooks(kind)) {
     // The state they are in goes along, as one plain word: with nothing said a close-up dressed someone the cut
     // before had undressed. No clothes and no anatomy: which part the cut closes in on is not known here.
     const bare = joinTags(composeCharacterCaptionTags(null, {
@@ -82,7 +85,7 @@ export function composeComicSlotCaption(
     attire_locked: false,
     accessories_locked: false,
   };
-  const looks = composeCharacterCaptionTags(fakeStored, {
+  const looks0 = composeCharacterCaptionTags(fakeStored, {
     action: slot.action,
     source: slot.source,
     target: slot.target,
@@ -92,10 +95,11 @@ export function composeComicSlotCaption(
     sex: slot.sex,
     wear_state: slot.wear_state,
     nude: slot.nude,
-    // A cut of the kind `upperbody` shows nobody below the waist, whatever was written in their action: the prompt asks
-    // the model to leave bottoms out, but those are added here from the saved costume, where it has no say.
-    frame: frame ?? (normalizeComicCutKind((slot as { cut_kind?: unknown }).cut_kind) === 'upperbody' ? 'upper' : undefined),
+    frame: decided ? view ?? 'full' : undefined,
   }, options);
+  // The framing itself, as tags, when their action does not already say it: a cut's people are framed here now.
+  const framed = decided && !written ? joinTags(looks0, framingTags(view)) : looks0;
+  const looks = framed;
   const speech = comicSpeechCaption(slot.bubble, slot.speech || slot.text, speechStyleFromCard(options));
   if (half) {
     const appearance = composeCharacterCaptionTags({ ...fakeStored, costumes: [{

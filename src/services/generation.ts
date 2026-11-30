@@ -36,6 +36,8 @@ import {
 import { dedupeShotCharacters, resolveCharacter } from '../domain/character/roster';
 import { underageRules, withoutExposureTags } from '../domain/character/underage';
 import { isViewpoint, viewpointMainTags } from '../domain/character/pov-hands';
+import { decideFrame, resolveView } from '../domain/character/frame';
+import { frameShowsTorso, sceneActsInView } from '../domain/character/act-tags';
 import {
   characterIsUnderage,
   characterMaxLimit,
@@ -277,12 +279,14 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   const nai = getConfig().nai;
   const charMax = characterMaxLimit(card);
   const cast = dedupeShotCharacters(shot.characters || [], roster, charMax).slice(0, charMax);
-  // POV 손만 (pov-hands.ts): the viewpoint person is no character of the picture. They get no caption and no place in
-  // the count; their hands go into the main prompt below.
-  const viewers = cardFlagOn(card.pov_mode, false) && cardFlagOn(card.pov_hands_only, false) ? cast.filter(isViewpoint) : [];
+  // The viewpoint person of a pov shot is no character of the picture (pov-hands.ts): no caption, no place in the
+  // count; their hands go into the main prompt below.
+  const viewers = cardFlagOn(card.pov_mode, false) ? cast.filter(isViewpoint) : [];
   const chars = viewers.length ? cast.filter(char => !viewers.includes(char)) : cast;
   const storedOf = (char: ShotCharacter) => cleanText(char.name, 200) ? resolveCharacter(cleanText(char.name, 200), roster) : null;
   const viewerTags = joinTags(...viewers.map(char => viewpointMainTags(storedOf(char), char, card)));
+  // What of each person the picture shows (frame.ts): the shot's camera speaks for someone who is alone in it.
+  const views = chars.map(char => resolveView(char, { camera: shot.camera, alone: chars.length === 1 }));
   const n = Math.max(1, chars.length);
   const personMode = normalizePersonTagMode(card.person_tag_mode, card.auto_person_tags);
   // Only source of person-count tags: cast count (or solo), optionally wrapped N::…::
@@ -311,7 +315,8 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   if (lockedSetup) {
     setup = lockedSetup;
   } else {
-    setup = joinTags(shot.camera, situation, shot.place, shot.action);
+    // The scene's own tags too: what happens below the waist is said only with someone's hips in the picture.
+    setup = sceneActsInView(joinTags(shot.camera, situation, shot.place, shot.action), views);
   }
   const naturalMode = normalizeNaturalBaseMode(card.natural_base);
   const naturalCap = route.useV5Natural
@@ -351,7 +356,7 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   // ║ [여기까지] 위 코드는 절대 빼거나 약하게 바꾸지 말 것.
   // ╚══════════════════════════════════════════════════════════════════════════╝
   // ╔══════════════════════════════════════════════════════════════════════════╗
-  // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: POV 손만의 시점 인물은 캡션이 없어도 이 컷의 사람이다. 미성년이면 장면 태그에서 노출을 뺀다 (underage.ts).
+  // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 시점 인물은 캡션이 없어도 이 컷의 사람이다. 미성년이면 장면 태그에서 노출을 뺀다 (underage.ts).
   // ╚══════════════════════════════════════════════════════════════════════════╝
   if (viewers.some(char => characterIsUnderage(storedOf(char), char, underageRules(card)))) main = withoutExposureTags(main);
   // ╔══════════════════════════════════════════════════════════════════════════╗
@@ -367,7 +372,7 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
     const char = chars[idx];
     const name = cleanText(char.name, 200);
     const stored = name ? resolveCharacter(name, roster) : null;
-    const prompt = joinTags(composeCharacterCaptionTags(stored, char, card));
+    const prompt = joinTags(composeCharacterCaptionTags(stored, { ...char, frame: views[idx] ?? 'full' }, card));
     const uc = cleanText(char.negative);
     const taggedX = readNaiCoord(char.center_x);
     const taggedY = readNaiCoord(char.center_y);
@@ -443,7 +448,13 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
   const card = cardWithPreset(getConfig().card, args.presetId);
   const nai = getConfig().nai;
   const page = (shot.comic_page || {}) as Partial<ComicPage>;
-  const slots = takeComicGenerationSlots(Array.isArray(shot.characters) ? shot.characters : []);
+  const everyone = takeComicGenerationSlots(Array.isArray(shot.characters) ? shot.characters : []);
+  // The viewpoint person of a pov cut is no character of the page (pov-hands.ts): no caption slot, no place in the
+  // count; their hands go into that cut's own line of the layout below.
+  const povOn = cardFlagOn(card.pov_mode, false);
+  const viewers = povOn ? everyone.filter(isViewpoint) : [];
+  const slots = viewers.length ? everyone.filter(char => !viewers.includes(char)) : everyone;
+  const storedOf = (char: ShotCharacter) => cleanText(char.name, 200) ? resolveCharacter(cleanText(char.name, 200), roster) : null;
   const n = Math.max(1, slots.length);
   // Count identities once across panels, while preserving every caption slot.
   const cast = dedupeShotCharacters(slots, roster, 6);
@@ -467,8 +478,20 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
   stylePos = stripSpokenBubbleSuppression(stylePos);
   styleNeg = stripComicKomaFromUc(styleNeg);
   const koma = Math.max(1, Math.min(6, Math.floor(Number(page.koma) || slots.length || 1)));
-  const layout = stripComicStyleWords(card.comic_natural_supplement === true && page.cuts?.length
-    ? synthesizeLayout(page.cuts, true)
+  // Each cut's line, with what the application knows of it: the framing its people are in (a cut whose people carry
+  // frames has no `close-up` written by the model any more) and the hands of its viewpoint person.
+  const cutLines = (page.cuts || []).map(cut => {
+    const people = (cut.characters || []).filter(char => !(povOn && isViewpoint(char)));
+    const framedByField = people.length > 0 && people.every(char => decideFrame((char as { frame?: unknown }).frame).decided);
+    const views = people.map(char => resolveView(char, { upperCut: cut.cut_kind === 'upperbody' }));
+    const said = /close-?up|upper ?body|cowboy shot|full body|lower body/i.test(cut.base);
+    const framing = !framedByField || said ? '' : views.every(view => view && !frameShowsTorso(view)) ? '2::close-up::'
+      : views.every(view => view && !view.parts.has('lower')) ? 'upper body' : '';
+    const hands = joinTags(...(povOn ? (cut.characters || []).filter(isViewpoint) : []).map(char => viewpointMainTags(storedOf(char as unknown as ShotCharacter), char as unknown as ShotCharacter, card)));
+    return { ...cut, base: joinTags(framing, cut.base, hands) };
+  });
+  const layout = stripComicStyleWords(cutLines.length
+    ? synthesizeLayout(cutLines, card.comic_natural_supplement === true)
     : page.layout || '', card.comic_natural_supplement === true ? 24000 : 4000);
   const comicLead = stripComicPageStyleTags(card.comic_prompt_prefix);
   const comicTrail = stripComicPageStyleTags(card.comic_prompt_suffix);
@@ -490,11 +513,19 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
   let main = person ? (body ? `${person}, ${body}` : person) : body;
   const naiaModel = modelToNaia(route.model || nai.model || 'nai-diffusion-5-full');
   if (nai.apply_quality_tags !== false) main += QUALITY_TAGS[naiaModel] || '';
-  main = appendNoHumansWhenNoCast(main, slots.length, card.no_humans_when_no_char);
+  // A page of the viewpoint person's hands alone has a person in it.
+  main = appendNoHumansWhenNoCast(main, slots.length + viewers.length, card.no_humans_when_no_char);
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 미성년으로 그려지는 캐릭터가 나오는 만화 페이지의 장면 태그 (underage.ts).
   // ╚══════════════════════════════════════════════════════════════════════════╝
   if (slots.some(char => characterIsUnderage(cleanText(char.name, 200) ? resolveCharacter(cleanText(char.name, 200), roster) : null, char, underageRules(card)))) main = withoutExposureTags(main);
+  // ╔══════════════════════════════════════════════════════════════════════════╗
+  // ║ [여기까지] 위 코드는 절대 빼거나 약하게 바꾸지 말 것.
+  // ╚══════════════════════════════════════════════════════════════════════════╝
+  // ╔══════════════════════════════════════════════════════════════════════════╗
+  // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 시점 인물은 캡션이 없어도 이 페이지의 사람이다. 미성년이면 장면 태그에서 노출을 뺀다 (underage.ts).
+  // ╚══════════════════════════════════════════════════════════════════════════╝
+  if (viewers.some(char => characterIsUnderage(storedOf(char), char, underageRules(card)))) main = withoutExposureTags(main);
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기까지] 위 코드는 절대 빼거나 약하게 바꾸지 말 것.
   // ╚══════════════════════════════════════════════════════════════════════════╝

@@ -1,0 +1,78 @@
+/**
+ * The tags a tagger writes of a person (action, pose, gaze, acts), read against what the picture shows of them.
+ *
+ * NovelAI draws every tag it is given. A smile on a chest close-up brings the face in, `standing` on a face close-up
+ * a whole standing body, `deep penetration` on a shot that ends at the waist everything below it. So what a tag
+ * needs to be seen is asked of each one, and one whose part is out of the picture is not sent. A tag not known here
+ * needs nothing and always goes: what is left out by mistake cannot be put back by the model.
+ */
+import { cleanText, splitTagTokens } from '../../core/util/text.ts';
+import type { Frame } from './frame.ts';
+
+export type ActNeed = 'face' | 'torso' | 'lower';
+
+const plain = (tag: string): string => tag.toLowerCase()
+  .replace(/^(?:source|target|mutual)#\s*/, '').replace(/^-?\d+(?:\.\d+)?::|::$/g, '').replace(/[(){}[\]]/g, '').replace(/:-?\d+(?:\.\d+)?$/, '').replace(/_/g, ' ').trim();
+
+// On a face: an expression, where the eyes look, what the mouth does.
+const FACE = /^(?:smile|smiling|grin|smirk|evil smile|light smile|sad smile|laughing|blush|full-face blush|nose blush|light blush|frown|pout|angry|annoyed|sad|happy|embarrassed|surprised|scared|shy|nervous|worried|serious|expressionless|crying|crying with eyes open|tears|teary eyes|tearing up|sobbing|ahegao|drooling|saliva|open mouth|closed mouth|parted lips|tongue|tongue out|closed eyes|half-closed eyes|wide-eyed|wink|one eye closed|eye contact|rolling eyes|rolled eyes|clenched teeth|licking lips|biting lip|lip biting|naughty face|torogao|fucked silly|heavy breathing|panting|moaning|screaming|shouting|sweatdrop|raised eyebrows?|furrowed brow|glaring|staring|:d|:o|:3|;\)|\^ \^|>:\(|looking (?:at|away|down|up|back|to the side|ahead|afar)(?: .*)?|.* eyes|.* expression)$/;
+// The whole body's bearing: said of a picture that shows a body to bear it.
+const POSTURE = /^(?:standing|standing on one leg|sitting|sitting on .*|kneeling|on one knee|squatting|crouching|all fours|lying|lying on .*|on back|on stomach|on side|seiza|wariza|yokozuwari|indian style|bent over|leaning forward|leaning back|leaning on .*|reclining|arched back|walking|running|jumping|floating|fetal position|top-down bottom-up|prone|supine)$/;
+// What happens below the waist: an act between the legs, or the parts themselves.
+const LOWER = /^(?:sex|vaginal|anal|penetration|deep penetration|imminent penetration|insertion|sex from behind|standing sex|missionary|cowgirl position|reverse cowgirl position|girl on top|boy on top|doggystyle|mating press|spooning|piledriver|prone bone|suspended congress|full nelson|straddling|leg lock|spread legs|legs apart|legs up|m legs|fingering|cunnilingus|handjob|footjob|thigh sex|buttjob|grinding|tribadism|pussy juice|creampie|cum in pussy|cum in ass|cum overflow|cum on (?:ass|pussy|thighs|legs|lower body|stomach)|after sex|after vaginal|after anal|spread pussy|spread ass|ass grab|pussy|penis|.* penis|erection|anus|testicles|clitoris|pubic hair|dildo|vibrator|object insertion|pov crotch)$/;
+
+/** What the picture must show for this tag to be said. null: nothing, it always goes. */
+export function actNeeds(tag: unknown): ActNeed | null {
+  const text = plain(cleanText(tag, 200));
+  if (!text) return null;
+  if (LOWER.test(text)) return 'lower';
+  if (POSTURE.test(text)) return 'torso';
+  if (FACE.test(text)) return 'face';
+  return null;
+}
+
+/** A body is in the picture to carry a posture: the hips, or the chest with the head above it. A chest, a face or a hand alone is not one. */
+export function frameShowsTorso(frame: Frame | null): boolean {
+  if (!frame) return true;
+  return frame.parts.has('lower') || (frame.parts.has('upper') && (frame.parts.has('face') || frame.parts.has('hair')));
+}
+
+function shown(need: ActNeed | null, frame: Frame): boolean {
+  if (!need) return true;
+  if (need === 'face') return frame.parts.has('face');
+  if (need === 'lower') return frame.parts.has('lower');
+  return frameShowsTorso(frame);
+}
+
+/**
+ * `tags` with only what this framing shows. No frame: all of them, as written. A weighted group (`2::a, b::`) is
+ * opened, filtered and closed again. `only`: ask of these needs alone (a contact verb is held back for the hips
+ * being out of the picture, never for a face: `source#kiss` belongs to both people whichever of them shows theirs).
+ */
+export function actsInView(tags: unknown, frame: Frame | null, only?: readonly ActNeed[]): string {
+  const text = cleanText(tags, 4000);
+  if (!frame || !text) return text;
+  const keep = (tag: string): boolean => {
+    const need = actNeeds(tag);
+    return !need || (only && !only.includes(need)) || shown(need, frame);
+  };
+  const walk = (value: string): string => splitTagTokens(value).flatMap(tag => {
+    const group = /^(-?\d+(?:\.\d+)?)::([\s\S]*)::$/.exec(tag);
+    if (!group) return keep(tag) ? [tag] : [];
+    // One tag in a weight (`2::sex::`) is that tag; several are opened.
+    if (!group[2]!.includes(',')) return keep(group[2]!) ? [tag] : [];
+    const kept = walk(group[2]!);
+    return kept ? [`${group[1]}::${kept}::`] : [];
+  }).join(', ');
+  return walk(text);
+}
+
+/**
+ * The scene's own tags (camera, situation, action) for a picture of these people: what happens below the waist is
+ * said only if someone's hips are in it. Anyone with no framing shows everything.
+ */
+export function sceneActsInView(tags: unknown, frames: ReadonlyArray<Frame | null>): string {
+  const text = cleanText(tags, 4000);
+  if (!text || !frames.length || frames.some(frame => !frame || frame.parts.has('lower'))) return text;
+  return splitTagTokens(text).filter(tag => actNeeds(tag) !== 'lower').join(', ');
+}

@@ -8,8 +8,9 @@ import { scenePromptWithoutLegacyLooks } from '../domain/character/prompt-templa
 import { comicNaturalInstruction } from '../domain/comic/natural';
 import { comicPackForMainTagger } from '../domain/comic/main-pack';
 import { comicCloseupCharacterInstruction } from '../domain/comic/caption';
-import { comicFrameHowTo, frameHowTo, framePovHowTo, povHandsOnlyHowTo } from '../domain/character/frame-rules';
+import { frameHowTo, povHowTo, upgradeComicPrompt } from '../domain/character/frame-rules';
 import { bodyFieldsOf } from '../domain/character/body-fields';
+import { upgradeWearRule } from '../domain/character/wear-state';
 /**
  * The tagging request: prose in, a scene/shot plan out.
  *
@@ -549,7 +550,7 @@ function costumeHowTo(): string {
  */
 export async function taggerRules(card: CardSettings, opts: { imageMin: number; imageMax: number; assetHow?: boolean; inline?: boolean }): Promise<string> {
   const { imageMin, imageMax, inline = false } = opts;
-  const tagger = scenePromptWithoutLegacyLooks(stripCbs(await getPrompt('tagger')));
+  const tagger = upgradeWearRule(scenePromptWithoutLegacyLooks(stripCbs(await getPrompt('tagger'))), 'tagger');
   const fmt = stripCbs(await getPrompt('format'));
   const loreHow = inline ? '' : stripCbs(await getPrompt('lore_inject')).trim();
   const appearanceHow = inline ? '' : stripCbs(await getPrompt('appearance_inject')).trim();
@@ -572,7 +573,8 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
     'ASPECT (every shot, comic too): portrait 832×1216 tall/standing; square 1024×1024 face/equal crop; landscape 1216×832 wide groups/scenery. Comic layout copies it; unknown means portrait.',
   ].filter(Boolean).join('\n');
   const withMain = comicGenOn(card) && effectiveComicLlmBatch(card) === 'with_main';
-  const comicPack = withMain ? comicPackForMainTagger(stripCbs(await getPrompt('comic'))).trim() : '';
+  // A cut's framing is said by `frame`: the shipped lines about cut kinds are replaced where they still stand (frame-rules.ts).
+  const comicPack = withMain ? upgradeComicPrompt(comicPackForMainTagger(stripCbs(await getPrompt('comic')))).trim() : '';
   return [
     `${tagger}\n\n${fmt}`.trim(),
     loreHow,
@@ -585,15 +587,12 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
     cardFlagOn(card.nai_use_coords, true) ? naiCoordsHowTo() : '',
     cardFlagOn(card.nai5_speech, false) ? naiSpeechHowTo() : '',
     cardFlagOn(card.frame_tags, false) ? frameHowTo() : '',
-    // With frames on, the viewpoint person is one more framing (`hands, pov`); the `pov` list is the older way to say it.
-    cardFlagOn(card.pov_mode, false) ? (cardFlagOn(card.frame_tags, false) ? framePovHowTo() : povHowTo()) : '',
-    cardFlagOn(card.pov_mode, false) && cardFlagOn(card.pov_hands_only, false) ? povHandsOnlyHowTo(cardFlagOn(card.frame_tags, false)) : '',
+    cardFlagOn(card.pov_mode, false) ? povHowTo() : '',
     cardFlagOn(card.genitals_when_visible, false) ? genitalsHowTo() : '',
     comicGenOn(card) ? comicKindHowTo(card.comic_gen_ratio, card.comic_aspect, withMain, inline) : '',
     comicPack,
     withMain ? comicNaturalInstruction(card.comic_natural_supplement === true) : '',
     withMain ? comicCloseupCharacterInstruction(card.comic_closeup_character_half === true, card.comic_closeup_character_weight) : '',
-    withMain && cardFlagOn(card.frame_tags, false) ? comicFrameHowTo() : '',
     assetHow,
     placement,
   ].filter(Boolean).join('\n\n');
@@ -835,18 +834,6 @@ function genitalsHowTo(): string {
     'wear_state no longer adds them. Write `pussy` or `penis` in that character\'s characters[].action only when it can be seen in this shot.',
     'Leave it out when bodies overlap and cover it, when the pose or camera angle hides it, or whenever you judge it cannot be seen here. An x-ray or cross-section view shows it: always write it there.',
     'Plain `penis` is enough: the application swaps in that character\'s saved size.',
-  ].join('\n');
-}
-
-function povHowTo(): string {
-  return [
-    '## POV (per shot, like upper body)',
-    'A shot seen through one person\'s eyes keeps that person in characters[] and sets their `pov`. Everyone else in it is an ordinary character; camera also gets pov. A shot that is not through their eyes has no `pov`, and they are drawn in full.',
-    '`pov`: what of them is in frame, a comma list of attire (their top), bottoms, accessories (weapons, props, other items), penis; or none. List only what this frame shows.',
-    'Their hair, eyes, face, height, age, looks and original tag are left out for you. Never write them for this person.',
-    'Their action holds only what is visible: pov hands, pov crotch, what the hands do. From their appearance, add body type and skin only for parts in frame (petite, slender, dark skin). No face, expression, or gaze.',
-    'Their center_x 0.5, center_y 1.0: the bottom edge, past the usual center range. Others keep their own centers, so coordinates stay valid.',
-    'Others get looking at viewer only when they look at this person. In `natural`, call this person the viewer and never describe their face or head.',
   ].join('\n');
 }
 

@@ -1,4 +1,4 @@
-import type { WearState } from './wear-state.ts';
+import { wearOf, type WearState } from './wear-state.ts';
 
 /** What of the viewpoint person a pov shot may show. The tagger names them; nothing else of theirs is sent. */
 export type PovPart = 'attire' | 'bottoms' | 'accessories' | 'penis';
@@ -23,8 +23,8 @@ export function dropPov(characters: Array<{ pov?: unknown }> | null | undefined)
 
 /** Worn clothes of the viewpoint person, less what their state has off. `nude` keeps them, as it does for anyone. */
 export function povWorn(part: 'attire' | 'bottoms', tags: string, state: WearState): string {
-  if (state === 'completely') return '';
-  if (part === 'attire' && state === 'topless') return '';
-  if (part === 'bottoms' && state === 'bottomless') return '';
+  const halves = wearOf(state);
+  if (part === 'attire' && halves.top === 'off') return '';
+  if (part === 'bottoms' && halves.bottom === 'off') return '';
   return tags;
 }

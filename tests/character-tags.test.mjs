@@ -635,26 +635,13 @@ test('misfiled penis appearance follows exposure without losing unrelated weight
   assert.deepEqual(stored,original,'generation must not rewrite the saved appearance');
 });
 
-test('POV: the viewpoint person is sent only what the shot says shows, cut by what they wear', () => {
-  const stored={name:'Min',gender:'boy',original:'min (series)',appearance:'boy, petite, slender, long eyelashes',hair_color:'black hair',hair_style:'short hair',eye_color:'blue eyes',height:'170',age:24,attire:'white shirt',bottoms:'black pants',accessories:'wristwatch',penis_size:'huge penis'};
-  const tags=shot=>composeCharacterCaptionTags(stored,{name:'Min',action:'pov hands, petite',expression:'smile',...shot}).split(', ');
-  const all='attire, bottoms, accessories, penis';
-  assert.deepEqual(tags({pov:'none'}),['boy','pov hands','petite'],'no look, no original, no face; the action stays and boy keeps the count honest');
-  assert.deepEqual(tags({pov:'attire'}),['boy','white shirt','pov hands','petite']);
-  assert.deepEqual(tags({pov:all}),['boy','white shirt','black pants','wristwatch','huge penis','pov hands','petite'],'the penis follows the tagger alone: clothed here');
-  assert.deepEqual(tags({pov:['bottoms'],wear_state:'bottomless'}),['boy','pov hands','petite'],'trousers they have off are cut');
-  assert.deepEqual(tags({pov:all,wear_state:'topless'}),['boy','black pants','wristwatch','huge penis','pov hands','petite']);
-  assert.deepEqual(tags({pov:'attire, penis',wear_state:'bottomless'}),['boy','white shirt','huge penis','pov hands','petite'],'trousers off and the penis shows: the tagger picks the top and the penis');
-  assert.deepEqual(tags({pov:'attire, bottoms',wear_state:'nude'}),['boy','white shirt','black pants','pov hands','petite'],'nude keeps what they wear, as for anyone');
-  assert.deepEqual(tags({pov:'attire, bottoms, accessories',wear_state:'completely'}),['boy','nude','pov hands','petite'],'completely: one plain nude, no weight');
-  assert.deepEqual(tags({pov:'none',wear_state:'completely'}),['boy','nude','pov hands','petite']);
-  assert.deepEqual(tags({pov:'penis',wear_state:'completely'}),['boy','nude','huge penis','pov hands','petite']);
-  for(const wear_state of ['torn','topless','bottomless','nude']){
-    assert.deepEqual(tags({pov:'none',wear_state}),['boy','pov hands','petite'],wear_state+': only what the tagger picked');
-    assert.doesNotMatch(tags({pov:all,wear_state}).join(', '),/torn|topless|bottomless|nsfw|nude|nipples|pussy/,wear_state+': no state tag and no anatomy of its own, whatever is picked');
-  }
-  assert.doesNotMatch(tags({pov:all,wear_state:'completely'}).join(', '),/completely|nsfw|::|nipples|pussy/,'and completely brings nothing else');
-  for(const pov of [undefined,'',null,false])assert.match(tags({pov}).join(', '),/black hair.*blue eyes/,'no pov: their looks as ever');
+test('POV: the viewpoint person is not captioned; a `pov` on someone changes nothing of their own caption', () => {
+  // They are no character of the picture: a plan leaves them out and puts what shows of them into the main prompt
+  // (domain/character/pov-hands.ts, tests/frame.test.mjs). The caption once had a branch of its own for them.
+  const stored={name:'Min',gender:'boy',appearance:'boy, petite',hair_color:'black hair',eye_color:'blue eyes',attire:'white shirt'};
+  const plain=composeCharacterCaptionTags(stored,{name:'Min',action:'smile'});
+  for(const pov of [undefined,'',null,false,'none','attire, penis'])assert.equal(composeCharacterCaptionTags(stored,{name:'Min',action:'smile',pov}),plain);
+  assert.match(plain,/black hair.*blue eyes/);
 });
 
 test("a locked costume takes additions from a shot, never a replacement", () => {

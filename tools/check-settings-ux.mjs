@@ -504,8 +504,10 @@ try {
   assert.equal(await page.evaluate(()=>uxTestRuntime.t.backendSettings.card.stream_tag_bracket),'math');
   await page.evaluate(async()=>{uxTestRuntime.t.uiTab='dashboard';await uxTestRuntime.paint();uxTestRuntime.t.uiTab='gen_options';await uxTestRuntime.paint();});
   assert.equal(await page.locator('#nx-stream-tag-bracket').inputValue(),'math','survives a repaint');
-  // 구도에 맞는 태그만 · POV 손만: both start off; switched on, each is saved and survives a repaint.
-  for(const [id,key] of [['nx-frame-tags','frame_tags'],['nx-pov-hands-only','pov_hands_only']]){
+  // 구도에 맞는 태그만: starts off; switched on, it is saved and survives a repaint. (POV 손만 was a switch beside it:
+  // it is how POV works now, and has no control.)
+  assert.equal(await page.locator('#nx-pov-hands-only').count(),0);
+  for(const [id,key] of [['nx-frame-tags','frame_tags']]){
     assert.equal(await page.locator('#'+id).isChecked(),false,id+' starts off');
     await page.locator(`label[data-nx-help-id="${id}"]`).click();
     await page.evaluate(()=>uxTestRuntime.flush());

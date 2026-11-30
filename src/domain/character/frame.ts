@@ -10,11 +10,13 @@ import { cleanText, splitTagTokens } from '../../core/util/text.ts';
 
 export type FramePart = 'hair' | 'face' | 'upper' | 'hands' | 'lower' | 'feet';
 export const FRAME_PARTS: readonly FramePart[] = ['hair', 'face', 'upper', 'hands', 'lower', 'feet'];
-export type FrameName = 'full' | 'upper' | 'chest' | 'face' | 'lower' | 'feet' | 'hands';
+export type FrameName = 'full' | 'cowboy' | 'upper' | 'chest' | 'face' | 'lower' | 'feet' | 'hands';
 
 /** What each framing shows. `chest` is the torso alone: no hair colour, no hands (the user's own rule). */
 export const FRAME_SHOWS: Record<FrameName, readonly FramePart[]> = {
   full: FRAME_PARTS,
+  // A cowboy shot ends at the thighs: everything but the feet.
+  cowboy: ['hair', 'face', 'upper', 'hands', 'lower'],
   upper: ['hair', 'face', 'upper', 'hands'],
   chest: ['upper'],
   face: ['hair', 'face'],
@@ -26,9 +28,10 @@ export const FRAME_SHOWS: Record<FrameName, readonly FramePart[]> = {
 // The words a model reaches for instead of ours.
 const NAME_WORDS: Record<string, FrameName> = {
   full: 'full', 'full body': 'full', fullbody: 'full', whole: 'full', 'whole body': 'full', all: 'full', wide: 'full', 'wide shot': 'full',
-  upper: 'upper', 'upper body': 'upper', upperbody: 'upper', bust: 'upper', 'waist up': 'upper', portrait: 'upper', 'cowboy shot': 'upper',
+  cowboy: 'cowboy', 'cowboy shot': 'cowboy', 'thighs up': 'cowboy', 'knees up': 'cowboy',
+  upper: 'upper', 'upper body': 'upper', upperbody: 'upper', bust: 'upper', 'waist up': 'upper',
   chest: 'chest', breasts: 'chest', breast: 'chest', torso: 'chest', 'chest only': 'chest', 'breast focus': 'chest',
-  face: 'face', head: 'face', headshot: 'face', 'face only': 'face', 'close-up face': 'face',
+  face: 'face', head: 'face', headshot: 'face', 'face only': 'face', 'close-up face': 'face', portrait: 'face', 'face focus': 'face',
   lower: 'lower', 'lower body': 'lower', lowerbody: 'lower', hips: 'lower', crotch: 'lower', legs: 'lower', ass: 'lower', thighs: 'lower', bottom: 'lower', bottoms: 'lower', 'waist down': 'lower',
   feet: 'feet', foot: 'feet', 'feet only': 'feet', 'foot focus': 'feet',
   hands: 'hands', hand: 'hands', 'hands only': 'hands', 'hand focus': 'hands',
@@ -50,10 +53,27 @@ export interface Frame {
 const word = (value: unknown): string => cleanText(value, 60).toLowerCase().replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();
 
 /**
+ * An answer to "what of them shows". `decided` false: the source says nothing of it, and the next one is asked.
+ * `frame` null with `decided` true: all of them shows, said outright (`full`), and nothing further is asked.
+ */
+export interface FrameDecision { decided: boolean; frame: Frame | null }
+const UNDECIDED: FrameDecision = { decided: false, frame: null };
+const isFrame = (value: unknown): value is Frame => !!value && typeof value === 'object' && (value as Frame).parts instanceof Set;
+
+/** A shot character's `frame` field as an answer. A frame already worked out (resolveView) is passed through. */
+export function decideFrame(value: unknown): FrameDecision {
+  if (isFrame(value)) return { decided: true, frame: value };
+  const words = (Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,+/&;|]/) : []).map(word).filter(Boolean);
+  if (!words.some(w => BACK_WORDS.has(w) || POV_WORDS.has(w) || NAME_WORDS[w])) return UNDECIDED;
+  return { decided: true, frame: frameOf(words) };
+}
+
+/**
  * A shot character's `frame`. null: nothing to filter by (no field, `full` alone, or only words we do not know), so
  * the caption is what it always was. A model that leaves the key blank must not lose someone's looks.
  */
 export function frameOf(value: unknown): Frame | null {
+  if (isFrame(value)) return value;
   const words = (Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,+/&;|]/) : []).map(word).filter(Boolean);
   if (!words.length) return null;
   const names: FrameName[] = [];
@@ -74,9 +94,92 @@ export function frameOf(value: unknown): Frame | null {
   return { names, parts, back, pov };
 }
 
-/** 구도 switched off: a `frame` a model sent anyway must change nothing. */
-export function dropFrame(characters: Array<{ frame?: unknown }> | null | undefined): void {
-  for (const character of characters || []) delete character.frame;
+// The framing tags a tagger writes in a person's action or in the shot's camera, as Danbooru names them.
+const tagWord = (tag: string): string => tag.toLowerCase().replace(/^-?\d+(?:\.\d+)?::|::$/g, '').replace(/[(){}[\]]/g, '').replace(/:-?\d+(?:\.\d+)?$/, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+const TAG_FRAMES: ReadonlyArray<[RegExp, FrameName]> = [
+  [/^(?:full body|fullbody|wide shot|very wide shot)$/, 'full'],
+  [/^cowboy shot$/, 'cowboy'],
+  [/^upper ?body(?: (?:shot|view|portrait|framing))?$/, 'upper'],
+  [/^lower ?body(?: (?:shot|view))?$/, 'lower'],
+  [/^(?:portrait|face focus|eye focus|headshot|face close up)$/, 'face'],
+  [/^(?:breast focus|chest focus|navel focus|armpit focus|back focus|pectoral focus)$/, 'chest'],
+  [/^(?:ass focus|crotch focus|hip focus|thigh focus|pussy focus|penis focus|leg focus|crotch|between legs)$/, 'lower'],
+  [/^(?:foot focus|feet focus|feet only)$/, 'feet'],
+  [/^(?:hand focus|hands only)$/, 'hands'],
+];
+const TAG_BACK = /^(?:from behind|back view|facing away|rear view|view from behind)$/;
+
+/**
+ * What a list of tags says of the framing (a person's own action, or the shot's camera). `close-up` alone says
+ * nothing: it closes in on something, and only a tag that names what (`breast focus`) decides.
+ */
+export function frameFromTags(...values: unknown[]): FrameDecision {
+  const tags = splitTagTokens(values.map(value => cleanText(value, 2000)).filter(Boolean).join(', ')).map(tagWord).filter(Boolean);
+  const names: FrameName[] = [];
+  let back = false, noHead = false, noFeet = false;
+  for (const tag of tags) {
+    const hit = TAG_FRAMES.find(([re]) => re.test(tag));
+    if (hit && !names.includes(hit[1])) names.push(hit[1]);
+    if (TAG_BACK.test(tag)) back = true;
+    if (tag === 'head out of frame') noHead = true;
+    if (tag === 'feet out of frame') noFeet = true;
+  }
+  // Looking back over the shoulder shows the face after all.
+  if (back && tags.includes('looking back')) back = false;
+  if (!names.length && !back && !noHead && !noFeet) return UNDECIDED;
+  const parts = new Set<FramePart>((names.length ? names : ['full' as FrameName]).flatMap(name => FRAME_SHOWS[name]));
+  if (back) parts.delete('face');
+  if (noHead) { parts.delete('hair'); parts.delete('face'); }
+  if (noFeet) parts.delete('feet');
+  if (parts.size === FRAME_PARTS.length) return { decided: true, frame: null };
+  return { decided: true, frame: { names: names.length ? names : ['full'], parts, back, pov: false } };
+}
+
+/**
+ * What of a person the picture shows, decided once and by the first that says: the `frame` the tagger wrote for
+ * them; a comic cut of the kind upperbody; the framing tags among their own tags; the shot's camera, when they are
+ * the only one in it. None of them: null, all of them shows.
+ *
+ * This reading is always on. 구도에 맞는 태그만 only decides whether the tagger is asked to write `frame`.
+ */
+export function resolveView(
+  char: { frame?: unknown; pose?: unknown; action?: unknown; gaze?: unknown; left_hand?: unknown; right_hand?: unknown } | null | undefined,
+  ctx: { upperCut?: boolean; camera?: unknown; alone?: boolean } = {},
+): Frame | null {
+  const own = decideFrame(char?.frame);
+  if (own.decided) return own.frame;
+  if (ctx.upperCut) return frameOf('upper');
+  const said = frameFromTags(char?.pose, char?.action, char?.gaze, char?.left_hand, char?.right_hand);
+  if (said.decided) return said.frame;
+  if (ctx.alone) { const camera = frameFromTags(ctx.camera); if (camera.decided) return camera.frame; }
+  return null;
+}
+
+/**
+ * The Danbooru tags that draw a view: what a tagger used to write itself (`close-up`, `upperbody`) for a comic cut,
+ * and no longer needs to. A cowboy shot and a full body say nothing here: they are what a cut is without one.
+ */
+export function framingTags(frame: Frame | null): string {
+  if (!frame) return '';
+  const p = frame.parts, tags: string[] = [];
+  const torso = p.has('upper') && (p.has('face') || p.has('hair'));
+  if (p.has('lower') && torso) tags.push(p.has('feet') ? '' : 'cowboy shot');
+  else if (torso) tags.push('upper body');
+  else if (p.has('lower')) tags.push('lower body');
+  else if (p.has('upper')) tags.push('close-up', 'breast focus');
+  else if (p.has('face') || p.has('hair')) tags.push('close-up', 'portrait');
+  else if (p.has('feet')) tags.push('close-up', 'foot focus');
+  else if (p.has('hands')) tags.push('close-up', 'hand focus');
+  if (frame.back) tags.push('from behind');
+  return tags.filter(Boolean).join(', ');
+}
+
+/** POV switched off: `pov` in a frame a model wrote anyway is not said (the framing beside it stands). */
+export function dropFramePov(characters: Array<{ frame?: unknown }> | null | undefined): void {
+  for (const character of characters || []) {
+    if (typeof character.frame !== 'string') continue;
+    character.frame = character.frame.split(/[,+/&;|]/).map(part => part.trim()).filter(part => part && !POV_WORDS.has(word(part))).join(', ');
+  }
 }
 
 /** Height and age describe a whole person: with only hands or feet in the picture, or for the viewpoint person, they draw one in. */

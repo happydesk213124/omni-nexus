@@ -862,8 +862,10 @@ export async function openTagStudio(card: unknown): Promise<void> {
          </label>`),
       sec('costume',
         `<span class="name">코스튬</span><select class="t" style="width:auto;max-width:150px;padding:3px 6px" data-c="wearState" data-tab="${esc(tabId)}" aria-label="옷 상태">${opts([
-          ['clothed', 'clothed · 입음'], ['torn', 'torn · 찢어짐'], ['topless', 'topless · 상의 노출'],
-          ['bottomless', 'bottomless · 하의 노출'], ['nude', 'nude · 노출'], ['completely', 'completely · 완전 탈의'],
+          ['clothed', 'clothed · 입음'], ['torn', 'torn · 찢어짐'],
+          ['top_half', 'top_half · 상체 반라'], ['bottom_half', 'bottom_half · 하체 반라'], ['half', 'half · 상하의 반라'],
+          ['topless', 'topless · 상의 벗음'], ['bottomless', 'bottomless · 하의 벗음'],
+          ['topless_bottom_half', 'topless + 하체 반라'], ['top_half_bottomless', '상체 반라 + bottomless'], ['completely', 'completely · 완전 누드'],
         ], c.wearState || 'clothed')}</select>`,
         `${optionBar({
           nameAttr: `data-c="costumeName" data-tab="${esc(tabId)}"`,

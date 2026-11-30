@@ -153,7 +153,7 @@ test("formatComicNowWearingBlock tells the LLM the live costume and accessory on
   assert.match(on, /accessories: on \(hair ribbon, holster\)/);
   const off = formatComicNowWearingBlock({ wearState: "nude" });
   assert.match(off, /now_wearing: default/);
-  assert.match(off, /wear_state: nude/);
+  assert.match(off, /wear_state: half/, "a saved nude is both halves half off");
   assert.match(off, /accessories: off/);
 });
 
@@ -424,7 +424,7 @@ test("attachInlineComicPages inherits cast wear_state onto omitted slots", () =>
     },
   }];
   attachInlineComicPages(shots);
-  assert.equal(shots[0].characters[0].wear_state, "nude");
+  assert.equal(shots[0].characters[0].wear_state, "half", "a written nude is both halves half off");
   assert.equal(shots[0].characters[1].wear_state, "bottomless");
 });
 
@@ -530,7 +530,7 @@ test("composeComicSlotCaption hides roster looks on cross_section cuts", () => {
 test('closeup half option includes the selected costume and every clothing state without nested weights', () => {
   const stored = { name: 'A', gender: 'girl', appearance: 'girl, 2::black hair::, 1.7::blue eyes::',
     costumes: [{ name: 'default', attire: 'coat', bottoms: 'jeans' }, { name: 'school', attire: '2::white shirt::', bottoms: 'skirt' }], active_costume: 0 };
-  for (const wear_state of ['clothed', 'torn', 'topless', 'bottomless', 'nude', 'completely']) {
+  for (const wear_state of ['clothed', 'torn', 'top_half', 'bottom_half', 'half', 'topless', 'bottomless', 'completely']) {
     const slot = { name: 'A', cut_kind: 'closeup', costume: 'school', wear_state, action: 'smile', text: '안녕, 친구', bubble: 'speech' };
     const caption = composeComicSlotCaption(stored, slot, { comic_closeup_character_half: true });
     assert.match(caption, /^0\.5::girl, black hair, blue eyes/);
@@ -547,7 +547,8 @@ test('closeup half option includes the selected costume and every clothing state
       assert.match(caption, /2::white shirt::/); assert.doesNotMatch(caption, /skirt/);
     } else assert.match(caption, /2::white shirt::.*skirt/);
     // Without the option a close-up carries no looks and no clothes, and one plain word for the state its person is in.
-    const word = { clothed: '', torn: 'torn clothes', topless: 'topless', bottomless: 'bottomless', nude: 'nude', completely: 'completely nude' }[wear_state];
+    // (A half that is half off says how its clothes are worn: opened, or pulled aside.)
+    const word = { clothed: '', torn: 'torn clothes', top_half: 'open clothes', bottom_half: 'clothes pull', half: 'open clothes', topless: 'topless', bottomless: 'bottomless', completely: 'completely nude' }[wear_state];
     const off = composeComicSlotCaption(stored, slot, { comic_closeup_character_half: false });
     assert.doesNotMatch(off, /black hair|white shirt|skirt|0\.5::|nipples|pussy|nsfw/);
     const cross = composeComicSlotCaption(stored, { ...slot, cut_kind: 'cross_section' }, { comic_closeup_character_half: true });

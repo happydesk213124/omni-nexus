@@ -1,40 +1,64 @@
 /**
- * What the tagger is told about `frame` (frame.ts). Placed by code, never in a prompt file: a user who rewrote their
- * tagger prompt must still get the rule the moment they switch 구도에 맞는 태그만 on.
+ * What the tagger is told about framing and the viewpoint person. Placed by code, never in a prompt file: a user who
+ * rewrote their prompts still gets a rule the moment it applies to them.
+ *
+ * Reading a framing is always on (frame.ts `resolveView`): the `frame` field, a person's own framing tags, the shot's
+ * camera. 구도에 맞는 태그만 only adds the first of these, by asking the tagger to write it.
  */
 
-/** 구도에 맞는 태그만: the field itself. */
+/** 구도에 맞는 태그만: the tagger is asked to name each person's framing. */
 export function frameHowTo(): string {
   return [
     '## Frame (per character, per shot)',
-    '`frame`: how much of that person the picture shows, in one word: full (whole body; the default, leave the key out), upper (waist up), chest (torso only, no head), face (head only), lower (hips and legs), feet, hands. Two may be joined ("upper, hands"). Add back when they are seen from behind and their face does not show ("upper, back", "full, back").',
-    'The application sends only the saved looks of what the frame shows (hair, eyes, top, bottoms, gloves, shoes, body parts), so name the frame the picture really has and never restate their looks. Unsure, or most of the body shows: leave it out.',
-    'Write the framing in camera or their action too, as tags (close-up, breast focus, lower body, from behind).',
+    '`frame`: how much of that person the picture shows, in one word: full (whole body; the default, leave the key out), cowboy (thighs up), upper (waist up), chest (torso only, no head), face (head only), lower (hips and legs), feet, hands. Two may be joined ("chest, hands"). Add back when they are seen from behind and their face does not show ("upper, back").',
+    'The application sends only what the frame shows: their saved looks and clothes, and of what you write for them an expression only with the face in it, a posture only with a body in it, an act between the legs only with the hips in it. So name the frame the picture really has, and widen it yourself when more must be seen (breast sucking during sex that should still show the sex: "cowboy", not "chest"). Unsure: leave it out.',
+    'Write the framing in camera too, as tags (close-up, breast focus, from behind).',
   ].join('\n');
 }
 
-/** POV with 구도에 맞는 태그만 on: the viewpoint person is named by their frame, in place of the older `pov` list. */
-export function framePovHowTo(): string {
+/**
+ * POV: the viewpoint person. One way to say them (they were also a `pov` list, and a switch beside it): they stay in
+ * characters[] so the application knows who they are, and are never drawn as a person.
+ */
+export function povHowTo(): string {
   return [
     '## POV (per shot)',
-    'A shot seen through one person\'s eyes keeps that person in characters[] with a `frame` that ends in pov: "hands, pov" (only their hands show), "lower, pov" (they look down at themselves), "chest, pov". Everyone else in it is an ordinary character; camera also gets pov. A shot that is not through their eyes has no pov, and they are drawn in full.',
-    'Their hair, eyes, face, height and age are left out for you, and their skin and build are added for you. Never write their looks.',
-    'Their action holds only what is visible: pov hands, what the hands do; penis only when it is in the picture. No face, expression, or gaze.',
-    'Their center_x 0.5, center_y 1.0: the bottom edge, past the usual center range. Others keep their own centers, so coordinates stay valid.',
+    'A shot seen through one person\'s eyes keeps that person in characters[] with `frame` ending in pov: "hands, pov" (their hands show) or "lower, pov" (they look down at themselves). Everyone else is an ordinary character; camera also gets pov. A shot that is not through their eyes has no pov, and they are drawn in full.',
+    'The viewpoint person is not drawn as a person: only their hands, and their penis when it is in the picture, are sent. Their action is what their hands do (pov hands, grabbing, headpat), plus penis only when it is in the picture. Never write their looks, clothes, face, expression, gaze or posture.',
     'Others get looking at viewer only when they look at this person. In `natural`, call this person the viewer and never describe their face or head.',
   ].join('\n');
 }
 
-/** POV 손만: one line under whichever POV rule is in the prompt. `framed`: the frame rule is, not the `pov` list. */
-export function povHandsOnlyHowTo(framed: boolean): string {
-  return [
-    'POV hands only: of the viewpoint person the picture shows their hands and nothing else: no arms\' sleeves, torso, legs or clothes.',
-    framed ? 'Their frame is always "hands, pov".' : 'Their `pov` is none, or penis when it is in the picture.',
-    'Their action is what their hands do (pov hands, grabbing, headpat), plus penis only when it is in the picture.',
-  ].join(' ');
+/** POV in a comic page: the same rule, said of a cut. */
+export function comicPovHowTo(): string {
+  return 'POV cut: a cut seen through one person\'s eyes lists that person among its characters with frame ending in pov ("hands, pov"). They are not drawn as a person: their action is what their hands do, and they take no bubble.';
 }
 
-/** 만화: a cut's people carry the same field, and a close-up names what it closes in on. */
-export function comicFrameHowTo(): string {
-  return 'Comic cuts: a cut character may carry `frame` as a shot character does (upper, chest, face, lower, feet, hands; plus back). A closeup or cross_section cut names what it closes in on: with a frame the application keeps that part\'s saved looks (a chest close-up keeps their top and chest size) instead of dropping every look, so do not restate them. Without one such a cut sends no looks, as before.';
+// The comic prompt's own lines about framing, word for word as shipped, and what each becomes. A cut used to carry its
+// framing in its kind (closeup, upperbody), with rules per kind for the model to keep: which tags to leave out. Those
+// tags are the application's to send or hold back, so the model could not keep them. Now a cut's people each carry a
+// `frame`, and a close-up is one of its values.
+const COMIC_LINES: ReadonlyArray<[string, string]> = [
+  ['- closeup: base = "2::close-up::, woman|man, <body part>, <state>". Character action includes bare close-up plus details; omit clothes/hair/costume/wear_state.\n', ''],
+  ['- cross_section: base = "2::cross-section::, <inside>" (e.g. womb, fetus); like closeup with bare cross-section.', '- cross_section: base = "2::cross-section::, <inside>" (e.g. womb, fetus).'],
+  ['- upperbody: base = "upperbody, <place/camera>"; normal characters with bare upperbody in action, upper-body clothing/details only, never bottoms/legs/shoes.\n', ''],
+  ['- costume = stored name or current outfit Danbooru tags. Retain now_wearing unless prose changes clothes.', '- costume = stored name or current outfit Danbooru tags; only on change.'],
+  ['Never emit Nkoma (added by code), comic, manga, hatching or thick outlines.', 'Never emit Nkoma (added by code), comic, manga, hatching or thick outlines, nor looks, clothes or framing tags: the application adds those by frame.'],
+  ['"source":"grab","costume":"maid","bubble"', '"source":"grab","bubble"'],
+  ['{"name":"B","action":"surprised","target":"grab","costume":"shirt","bubble"', '{"name":"B","frame":"upper","action":"surprised","target":"grab","bubble"'],
+];
+const COMIC_ACTION_LINE = '- name; action = pose/expression and bare cut-kind tag when required, never weighted or clothing/state tags.';
+const COMIC_FRAME_LINE = '- frame = how much of them this cut shows: cowboy, upper, chest, face, lower, feet or hands; add back when seen from behind. Omit when the whole body shows. A close-up is a frame, not a cut kind.';
+
+/**
+ * The comic prompt with a cut's framing said by `frame`. Each shipped line is replaced only while it still stands word
+ * for word; a prompt whose action line a user rewrote keeps their lines and gets the frame line after them. The older
+ * cut kinds are still read from a reply (comic/page.ts): a rewritten prompt goes on asking for them.
+ */
+export function upgradeComicPrompt(prompt: unknown): string {
+  let text = String(prompt ?? '');
+  if (!text.trim() || text.includes(COMIC_FRAME_LINE)) return text;
+  for (const [from, to] of COMIC_LINES) if (text.includes(from)) text = text.replace(from, () => to);
+  if (text.includes(COMIC_ACTION_LINE)) return text.replace(COMIC_ACTION_LINE, () => `- name; action = pose/expression.\n${COMIC_FRAME_LINE}`);
+  return `${text.trimEnd()}\n${COMIC_FRAME_LINE}`;
 }

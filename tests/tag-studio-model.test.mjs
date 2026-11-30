@@ -65,12 +65,12 @@ describe('image-derived half mode and clothing state', () => {
     const { state, char } = load('0.5::girl, black hair, blue eyes::, 2::white shirt::, skirt, nsfw, nipples, pussy, breasts out, 1.7::smile::', 'nude');
     assert.equal(char.rosterId, stored.id);
     assert.equal(char.costume, 'school');
-    assert.equal(char.wearState, 'nude');
+    assert.equal(char.wearState, 'half');
     assert.equal(char.halfWeight, true);
     assert.match(char.tags, /2::black hair::/);
     assert.match(char.tags, /1.7::blue eyes::/);
     const request = () => assembleOverrides(state, [stored]).characters[0];
-    assert.equal(request().wear_state, 'nude');
+    assert.equal(request().wear_state, 'half');
     assert.match(request().prompt, /^0\.5::girl, black hair, blue eyes, nsfw, nipples, pussy, breasts out::, 2::white shirt::/);
     assert.match(request().prompt, /1\.7::smile::$/);
     for (const tag of ['white shirt', 'skirt', 'nsfw', 'nipples', 'pussy']) assert.ok(request().prompt.includes(tag));

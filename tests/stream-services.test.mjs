@@ -129,7 +129,7 @@ test('the session note rides the bake write: no chat write of its own once a rep
   await new Promise(r=>setTimeout(r,50));
   risuai.setChatToIndex=setChat;
   const note=JSON.parse((await f.chat()).localLore?.find(e=>e.comment==='omni.nexus.note')?.content ?? '{"note":{}}').note;
-  assert.equal(note.location,'manager office, indoor');assert.deepEqual(Object.values(note.wear??{}).map(r=>r.wear),['nude']);
+  assert.equal(note.location,'manager office, indoor');assert.deepEqual(Object.values(note.wear??{}).map(r=>r.wear),['half']);
   assert.ok(writes.some(w=>w.message&&w.note),'the note went out with a bake write');
   assert.deepEqual(writes.filter(w=>w.note&&!w.message),[],'no chat write was the note alone');
 });
@@ -503,7 +503,7 @@ test('the chat model gets this chat\'s people, most recently named first, with t
   await f.api.setSessionAuthorNote(sid,{wear,costumes:{[hana.id]:{name:'하나',scope:'',costume:'swim'}}});
   ({state}=await say('하나가 웃었다.','민아가 손을 흔들었다.'));
   const [lines,outfits='']=state.split("# Reference: this chat's outfits (people not in the list above)\n");
-  assert.match(lines,/\n- 하나 — looks saved \| costumes: [^\n]*swim\[1\] 수영복 \| wearing swim\[1\] \| wear_state=nude\n/,'her line says what she wears now');
+  assert.match(lines,/\n- 하나 — looks saved \| costumes: [^\n]*swim\[1\] 수영복 \| wearing swim\[1\] \| wear_state=half\n/,'her line says what she wears now (a saved nude is half off, both halves)');
   assert.doesNotMatch(outfits,/- 하나:/,'said once, on her line');
   const listed=[...lines.matchAll(/^- (\S+)/gm)].map(m=>m[1]),rest=roster.filter(c=>wear[c.id]&&!listed.includes(c.name));
   assert.ok(rest.length>0,'some beyond the twenty listed');

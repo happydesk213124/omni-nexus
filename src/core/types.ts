@@ -124,13 +124,13 @@ export interface CardSettings {
   /** POV: the tagger may mark a shot's viewpoint person. Off, nothing about tagging changes. */
   pov_mode: boolean;
   /**
-   * 구도에 맞는 태그만: the tagger names each person's framing (`characters[].frame`) and only the saved looks of what
-   * it shows are sent. Off, no rule is added and a `frame` a model writes anyway changes nothing.
+   * 구도에 맞는 태그만: the tagger is asked to name each person's framing (`characters[].frame`). Reading a framing is
+   * always on (the field, a person's own framing tags, the camera): off, only the asking is.
    */
   frame_tags: boolean;
   /**
-   * POV 손만: the viewpoint person is no character of the picture. Their hands (and what else of them the shot shows
-   * between the legs) go into the main prompt, and nothing else of them is sent. Needs POV on.
+   * No longer read: the viewpoint person is never a character of the picture (domain/character/pov-hands.ts), with
+   * no switch for it. The key stays in saved settings so none is rewritten for it.
    */
   pov_hands_only: boolean;
   /** pussy/penis come only from the tagger, when it judges them seen in the shot. Off, the wear state adds them. */
@@ -528,7 +528,7 @@ export interface CharacterRecord {
   nude_upper?: string;
   nude_lower?: string;
   /**
-   * Last clothing state in this chat: clothed | torn | topless | bottomless | nude | completely.
+   * Last clothing state in this chat (domain/character/wear-state.ts): each half on, half off or off. A saved `nude` reads as `half`.
    * Tagger omits when unchanged; generation uses this until the next change.
    */
   wear_state?: string;
@@ -594,7 +594,7 @@ export interface ShotCharacter {
   costume?: string | number;
   /**
    * Clothing state for this shot. Omit when unchanged from the previous shot /
-   * roster `wear_state`. clothed | torn | topless | bottomless | nude | completely.
+   * roster `wear_state`. clothed | torn | top_half | bottom_half | half | topless | bottomless | completely, or two together.
    */
   wear_state?: string;
   /** @deprecated prefer wear_state; still read when wear_state is omitted. */

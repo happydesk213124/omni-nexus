@@ -16,6 +16,7 @@ const built = await build({ stdin: { contents: `
   export { buildGenerationForShot } from './src/services/generation.ts';
   export { getConfig, setConfig } from './src/services/context.ts';
   export { taggerRules } from './src/services/tagger.ts';
+  export { actNeeds } from './src/domain/character/act-tags.ts';
 `, resolveDir: process.cwd() }, bundle: true, write: false, format: 'iife', globalName: 'Subject', logLevel: 'error' });
 const ctx = { console, TextEncoder, TextDecoder, URL, setTimeout, clearTimeout, structuredClone,
   risuai: { pluginStorage: { getItem: async () => null, setItem: async () => {} } } };
@@ -143,33 +144,22 @@ test('someone written as under 18 is framed like anyone, and never exposed', () 
   assert.ok(hasNone(caption(girl, { frame: 'chest' }), 'silver hair', 'skirt'), 'the frame still filters');
 });
 
-test('the viewpoint person by a frame: no head, no height or age, their skin and build added', () => {
-  const hands = caption(man, { frame: 'hands, pov', action: 'pov hands, headpat' });
-  assert.ok(has(hands, 'boy', 'tan skin', 'muscular', 'wristwatch', 'pov hands', 'headpat'), hands);
-  assert.ok(hasNone(hands, 'black hair', 'short hair', 'blue eyes', 'blue shirt', 'jeans', 'sneakers', '30 years old'), hands);
-  const lower = caption(man, { frame: 'lower, pov', action: 'pov crotch, penis', wear_state: 'bottomless' });
-  assert.ok(has(lower, 'huge penis', 'bottomless'), lower);
-  assert.ok(hasNone(lower, 'black hair', 'blue eyes', 'blue shirt'), lower);
-  assert.equal(tags(lower).filter(tag => tag.includes('penis')).length, 1, 'the plain word becomes the saved size, once');
-  // The older list still works when no frame is written.
-  const old = caption(man, { pov: 'attire', action: 'pov hands' });
-  assert.ok(has(old, 'blue shirt', 'pov hands'), old);
-  assert.ok(hasNone(old, 'black hair', 'jeans'), old);
-});
-
-test('POV 손만: what of the viewpoint person goes into the main prompt', () => {
+test('the viewpoint person: what of them goes into the main prompt, read against what the shot shows of them', () => {
   assert.equal(api.isViewpoint({ frame: 'hands, pov' }), true);
   assert.equal(api.isViewpoint({ pov: 'none' }), true);
   assert.equal(api.isViewpoint({ frame: 'upper' }), false);
   assert.equal(api.isViewpoint({}), false);
-  const main = api.viewpointMainTags(man, { name: '준', frame: 'hands, pov', action: 'pov hands, source#headpat', source: 'grab' });
-  assert.equal(tags(main).join('|'), 'pov|pov hands|wristwatch|headpat|grab');
+  const main = api.viewpointMainTags(man, { name: '준', frame: 'hands, pov', action: 'pov hands, source#headpat, smile, standing, looking down', source: 'grab' });
+  assert.equal(tags(main).join('|'), 'pov|pov hands|wristwatch|headpat|grab', 'their hands and what the hands do: no face, no posture');
   assert.ok(hasNone(main, 'penis', 'blue shirt', 'black hair', 'boy', 'tan skin', 'jeans', '#'), main);
   // Between the legs only when the shot says it is in the picture, at the saved size.
   assert.ok(has(api.viewpointMainTags(man, { name: '준', frame: 'hands, pov', action: 'pov hands, penis' }), 'huge penis'));
   assert.ok(has(api.viewpointMainTags(man, { name: '준', pov: 'penis' }), 'huge penis'));
-  assert.ok(has(api.viewpointMainTags(man, { name: '준', frame: 'lower, pov' }), 'huge penis'));
+  assert.ok(hasNone(api.viewpointMainTags(man, { name: '준', frame: 'lower, pov' }), 'penis'), 'looking down at themselves is not yet an exposed one');
+  assert.ok(hasNone(api.viewpointMainTags(man, { name: '준', frame: 'lower, pov' }), 'pov hands'), 'no hands in a frame without them');
   assert.equal(tags(api.viewpointMainTags(man, { name: '준', frame: 'hands, pov', action: 'penis' })).filter(tag => tag.includes('penis')).length, 1);
+  // The older list names them too: their hands, and nothing of the clothes it lists (the main prompt is everyone's).
+  assert.equal(tags(api.viewpointMainTags(man, { name: '준', pov: 'attire, bottoms', action: 'pov hands' })).join('|'), 'pov|pov hands|wristwatch');
   // Under 18: none of it, whatever the shot says.
   const boy = { ...man, age: '16' };
   for (const shot of [{ frame: 'lower, pov', action: 'penis, nude' }, { pov: 'penis', action: 'pov hands' }]) {
@@ -177,23 +167,29 @@ test('POV 손만: what of the viewpoint person goes into the main prompt', () =>
   }
 });
 
-test('POV 손만 in a plan: no caption and no count for the viewpoint person; off, they are a character as before', async () => {
+test('a plan: the viewpoint person has no caption and no place in the count; the camera frames someone alone; the scene follows', async () => {
   const initial = api.getConfig();
   const shot = () => ({ kind: 'illustration', location: 'bedroom', camera: 'pov', characters: [
     { name: '하린', action: 'looking at viewer, blush', target: 'headpat', center_x: 0.5, center_y: 0.4 },
     { name: '준', frame: 'hands, pov', action: 'pov hands', source: 'headpat', center_x: 0.5, center_y: 1 },
   ] });
   const roster = [woman, man];
-  const card = extra => ({ ...initial.card, pov_mode: true, frame_tags: true, person_tag_mode: 'gender', ...extra });
+  const card = extra => ({ ...initial.card, pov_mode: true, person_tag_mode: 'gender', person_tag_solo: false, ...extra });
   try {
-    api.setConfig({ ...initial, card: card({ pov_hands_only: true }) });
+    api.setConfig({ ...initial, card: card({}) });
     const on = await api.buildGenerationForShot({ shot: shot(), roster });
     assert.equal(on.meta.characters.length, 1);
     assert.equal(on.meta.characters[0].name, '하린');
-    assert.doesNotMatch(on.meta.person, /boy|girls/, 'one person in the count');
+    assert.match(on.meta.person, /1girl/); assert.doesNotMatch(on.meta.person, /boy/);
     assert.ok(has(on.main, 'pov hands', 'wristwatch', 'headpat'), on.main);
     assert.ok(hasNone(on.main, '1boy', 'blue shirt', 'black hair'), on.main);
     assert.doesNotMatch(on.meta.characters[0].prompt, /wristwatch|tan skin/);
+    // No switch for it: POV 손만 off or on, the same.
+    for (const pov_hands_only of [false, true]) {
+      api.setConfig({ ...initial, card: card({ pov_hands_only }) });
+      assert.equal((await api.buildGenerationForShot({ shot: shot(), roster })).meta.characters.length, 1);
+    }
+    api.setConfig({ ...initial, card: card({}) });
     // Their hands alone: still a person in the picture.
     const alone = await api.buildGenerationForShot({ shot: { ...shot(), characters: [shot().characters[1]] }, roster });
     assert.equal(alone.meta.characters.length, 0);
@@ -206,17 +202,53 @@ test('POV 손만 in a plan: no caption and no count for the viewpoint person; of
     const young = await api.buildGenerationForShot({ shot: { ...shot(), action: 'nude, sex', characters: [shot().characters[0], { name: '준', frame: 'lower, pov', action: 'penis' }] },
       roster: [woman, { ...man, age: '16' }] });
     assert.doesNotMatch(young.main, /penis|\bnude\b/);
-
-    api.setConfig({ ...initial, card: card({ pov_hands_only: false }) });
-    const off = await api.buildGenerationForShot({ shot: shot(), roster });
-    assert.equal(off.meta.characters.length, 2);
-    assert.match(off.meta.person, /1boy/);
-    assert.ok(has(off.meta.characters[1].prompt, 'boy', 'tan skin', 'wristwatch', 'pov hands'), off.meta.characters[1].prompt);
-    assert.ok(hasNone(off.meta.characters[1].prompt, 'black hair', 'blue shirt', 'jeans'), off.meta.characters[1].prompt);
-    // POV itself off: the switch does nothing.
-    api.setConfig({ ...initial, card: card({ pov_mode: false, pov_hands_only: true }) });
-    assert.equal((await api.buildGenerationForShot({ shot: shot(), roster })).meta.characters.length, 2);
+    // The camera frames someone who is alone in the picture, and the scene's own tags follow what shows.
+    const close = await api.buildGenerationForShot({ shot: { kind: 'illustration', camera: 'close-up, breast focus', action: 'sex, deep penetration, bedroom scene',
+      characters: [{ name: '하린', action: 'smile, on back, deep penetration, hand on chest' }] }, roster });
+    assert.ok(has(close.meta.characters[0].prompt, 'large breasts', 'white shirt', 'hand on chest'), close.meta.characters[0].prompt);
+    assert.ok(hasNone(close.meta.characters[0].prompt, 'silver hair', 'red eyes', 'black skirt', 'smile', 'on back', 'deep penetration'), close.meta.characters[0].prompt);
+    assert.ok(hasNone(close.meta.setup, 'sex', 'deep penetration'), close.meta.setup); assert.ok(has(close.meta.setup, 'breast focus', 'bedroom scene'));
+    // With two in the picture the camera decides for neither: each by their own tags.
+    const two = await api.buildGenerationForShot({ shot: { kind: 'illustration', camera: 'close-up, breast focus', characters: [{ name: '하린', action: 'smile' }, { name: '준', frame: 'face', action: 'smile, standing' }] }, roster });
+    assert.ok(has(two.meta.characters[0].prompt, 'silver hair', 'black skirt', 'smile'));
+    assert.ok(has(two.meta.characters[1].prompt, 'black hair', 'smile')); assert.ok(hasNone(two.meta.characters[1].prompt, 'blue shirt', 'jeans', 'standing'));
+    // POV itself off: a pov a model wrote anyway names nobody.
+    api.setConfig({ ...initial, card: card({ pov_mode: false }) });
+    assert.equal((await api.buildGenerationForShot({ shot: { ...shot(), characters: shot().characters.map(c => ({ ...c, frame: undefined })) }, roster })).meta.characters.length, 2);
   } finally { api.setConfig(initial); }
+});
+
+test('the tagger\'s own tags are read against the view: an expression needs the face, a posture a body, an act between the legs the hips', () => {
+  const during = frame => caption(woman, { frame, wear_state: 'half', mutual: 'sex', action: 'on back, smile, blush, looking at viewer, deep penetration, 2::sex::, hand on chest' });
+  const all = ['on back', 'smile', 'blush', 'looking at viewer', 'deep penetration', 'sex', 'hand on chest'];
+  for (const frame of ['', 'cowboy']) assert.ok(has(during(frame), ...all, 'mutual#sex'), `${frame}: ${during(frame)}`);
+  assert.ok(has(during('chest'), 'hand on chest')); assert.ok(hasNone(during('chest'), 'on back', 'smile', 'blush', 'looking at viewer', 'deep penetration', 'sex', 'mutual#sex', 'pussy'), during('chest'));
+  assert.ok(has(during('upper'), 'on back', 'smile', 'blush', 'hand on chest')); assert.ok(hasNone(during('upper'), 'deep penetration', 'sex', 'mutual#sex'), during('upper'));
+  assert.ok(has(during('face'), 'smile', 'blush', 'looking at viewer')); assert.ok(hasNone(during('face'), 'on back', 'deep penetration', 'sex', 'nipples'), during('face'));
+  assert.ok(has(during('lower'), 'on back', 'deep penetration', 'sex', 'mutual#sex')); assert.ok(hasNone(during('lower'), 'smile', 'blush', 'looking at viewer'), during('lower'));
+  // A contact verb is held back for the hips alone: a kiss is said by both, whichever of them shows a face.
+  assert.ok(has(caption(woman, { frame: 'chest', source: 'kiss', action: 'kiss' }), 'source#kiss'));
+  // What is not known needs nothing.
+  assert.ok(has(caption(woman, { frame: 'hands', action: 'holding cup, something new' }), 'holding cup', 'something new'));
+  assert.equal(api.actNeeds('2::deep penetration::'), 'lower'); assert.equal(api.actNeeds('standing'), 'torso'); assert.equal(api.actNeeds('smile'), 'face'); assert.equal(api.actNeeds('holding cup'), null);
+});
+
+test('what shows is decided once, by the first that says: the frame, their own framing tags, then the camera', () => {
+  const parts = frame => frame ? [...frame.parts].sort().join(' ') : 'all';
+  assert.equal(parts(api.resolveView({ frame: 'chest', action: 'upper body' })), 'upper', 'the frame first');
+  assert.equal(parts(api.resolveView({ frame: 'full', action: 'upper body' })), 'all', 'full, said outright, is an answer');
+  assert.equal(parts(api.resolveView({ action: 'upper body, smile' }, { camera: 'full body', alone: true })), 'face hair hands upper', 'then their own tags');
+  assert.equal(parts(api.resolveView({ action: 'smile' }, { camera: 'close-up, breast focus', alone: true })), 'upper', 'then the camera, for someone alone');
+  assert.equal(parts(api.resolveView({ action: 'smile' }, { camera: 'close-up, breast focus', alone: false })), 'all');
+  assert.equal(parts(api.resolveView({ action: 'smile' }, { upperCut: true })), 'face hair hands upper', 'a comic cut of the kind upperbody');
+  assert.equal(parts(api.resolveView({ action: 'smile' })), 'all');
+  for (const [said, shown] of [['cowboy shot', 'face hair hands lower upper'], ['lower body', 'feet lower'], ['portrait', 'face hair'], ['foot focus', 'feet'], ['hand focus', 'hands'],
+    ['from behind', 'feet hair hands lower upper'], ['from behind, looking back', 'all'], ['head out of frame', 'feet hands lower upper'], ['upper body, from behind', 'hair hands upper'], ['full body', 'all'], ['close-up', 'all']]) {
+    const got = api.frameFromTags(said);
+    assert.equal(parts(got.frame), shown, said);
+  }
+  assert.equal(api.frameFromTags('close-up').decided, false, 'a close-up of nothing named decides nothing');
+  assert.equal(api.frameFromTags('full body').decided, true);
 });
 
 test('a comic cut character carries a frame; a close-up with one keeps what it closes in on', () => {
@@ -227,11 +259,11 @@ test('a comic cut character carries a frame; a close-up with one keeps what it c
   const framed = api.composeComicSlotCaption(woman, page.slots[0], on);
   assert.ok(has(framed, 'large breasts', 'white shirt', 'close-up'), framed);
   assert.ok(hasNone(framed, 'silver hair', 'red eyes', 'skirt'), framed);
-  // Without a frame, or with the switch off: a close-up sends no looks, as before.
+  assert.ok(has(framed, 'breast focus'), 'the framing itself is added: the model no longer writes it');
+  // A close-up that says nothing of what it closes in on: no looks, as before. The switch does not matter.
   const bare = api.composeComicSlotCaption(man, page.slots[1], on);
   assert.ok(hasNone(bare, 'black hair', 'blue shirt', 'tan skin'), bare);
-  assert.equal(api.composeComicSlotCaption(woman, page.slots[0], {}), api.composeComicSlotCaption(woman, { ...page.slots[0], frame: undefined }, {}));
-  assert.ok(hasNone(api.composeComicSlotCaption(woman, page.slots[0], {}), 'large breasts', 'white shirt'));
+  assert.equal(api.composeComicSlotCaption(woman, page.slots[0], {}), framed);
   // A normal cut with a frame is filtered too.
   const normal = api.composeComicSlotCaption(woman, { ...page.slots[0], cut_kind: 'normal', frame: 'upper, back' }, on);
   assert.ok(has(normal, 'silver hair', 'white shirt'), normal);
@@ -244,7 +276,16 @@ test('the rules reach the tagger only when switched on, and the settings start o
   assert.equal(api.migrateSettings({}).card.pov_hands_only, false);
   assert.equal(api.migrateSettings({ card: { frame_tags: true, pov_hands_only: 'yes' } }).card.frame_tags, true);
   assert.equal(api.migrateSettings({ card: { pov_hands_only: 'yes' } }).card.pov_hands_only, false);
-  for (const text of [api.frameHowTo(), api.framePovHowTo(), api.povHandsOnlyHowTo(true), api.povHandsOnlyHowTo(false), api.comicFrameHowTo()]) assert.ok(text.length > 40);
-  for (const name of ['full', 'upper', 'chest', 'face', 'lower', 'feet', 'hands', 'back']) assert.ok(api.frameHowTo().includes(name), name);
-  assert.ok(api.framePovHowTo().includes('"hands, pov"'));
+  for (const text of [api.frameHowTo(), api.povHowTo(), api.comicPovHowTo()]) assert.ok(text.length > 40);
+  for (const name of ['full', 'cowboy', 'upper', 'chest', 'face', 'lower', 'feet', 'hands', 'back']) assert.ok(api.frameHowTo().includes(name), name);
+  assert.ok(api.povHowTo().includes('"hands, pov"'));
+  // The comic prompt: the cut kinds that were framings give way to `frame`, where the shipped lines still stand.
+  const shipped = '- normal: base = place.\n- closeup: base = "2::close-up::, woman|man, <body part>, <state>". Character action includes bare close-up plus details; omit clothes/hair/costume/wear_state.\n- upperbody: base = "upperbody, <place/camera>"; normal characters with bare upperbody in action, upper-body clothing/details only, never bottoms/legs/shoes.\n- name; action = pose/expression and bare cut-kind tag when required, never weighted or clothing/state tags.\n- costume = stored name or current outfit Danbooru tags. Retain now_wearing unless prose changes clothes.';
+  const now = api.upgradeComicPrompt(shipped);
+  assert.equal(now.includes('- closeup:'), false); assert.equal(now.includes('- upperbody:'), false);
+  assert.ok(now.includes('- frame = how much of them this cut shows')); assert.ok(now.includes('only on change'));
+  assert.equal(api.upgradeComicPrompt(now), now, 'once');
+  const mine = '- my own cut rules';
+  assert.ok(api.upgradeComicPrompt(mine).startsWith(mine)); assert.ok(api.upgradeComicPrompt(mine).includes('- frame = '), 'a rewritten prompt keeps its lines and learns the field');
+  assert.equal(api.upgradeComicPrompt(''), '');
 });

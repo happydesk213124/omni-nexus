@@ -3,6 +3,11 @@
  *
  * The tagger only emits a change. Caption + roster keep the resolved English
  * token so NAI does not flip clothed/nude every shot.
+ *
+ * A state is two halves, each on, half off or off (`wearOf`). There was a state called `nude` that meant "undressed
+ * with the clothes still on", and models took it for naked, the same as `completely`: it is gone. Fully naked is
+ * `completely`; clothes on but opened or pulled aside is `half` (both halves), `top_half` or `bottom_half`. A saved
+ * or written `nude` is read as `half`.
  */
 import { cleanText, joinTags } from '../../core/util/text.ts';
 import type { ShotCharacter } from '../../core/types.ts';
@@ -10,25 +15,69 @@ import type { ShotCharacter } from '../../core/types.ts';
 export const WEAR_STATES = [
   'clothed',
   'torn',
+  'top_half',
+  'bottom_half',
+  'half',
   'topless',
   'bottomless',
-  'nude',
+  'topless_bottom_half',
+  'top_half_bottomless',
   'completely',
 ] as const;
 
 export type WearState = (typeof WEAR_STATES)[number];
 
-const STATE_SET = new Set<string>(WEAR_STATES);
+/** One half of the body: dressed, half off (the clothes still on, opened or pulled aside), or off. */
+export type WearHalf = 'on' | 'half' | 'off';
+export interface Wear { top: WearHalf; bottom: WearHalf; torn: boolean }
+
+const BY_HALVES: Record<string, WearState> = {
+  'on/on': 'clothed', 'half/on': 'top_half', 'off/on': 'topless',
+  'on/half': 'bottom_half', 'half/half': 'half', 'off/half': 'topless_bottom_half',
+  'on/off': 'bottomless', 'half/off': 'top_half_bottomless', 'off/off': 'completely',
+};
+const HALVES: Record<WearState, Wear> = {
+  clothed: { top: 'on', bottom: 'on', torn: false },
+  torn: { top: 'on', bottom: 'on', torn: true },
+  top_half: { top: 'half', bottom: 'on', torn: false },
+  bottom_half: { top: 'on', bottom: 'half', torn: false },
+  half: { top: 'half', bottom: 'half', torn: false },
+  topless: { top: 'off', bottom: 'on', torn: false },
+  bottomless: { top: 'on', bottom: 'off', torn: false },
+  topless_bottom_half: { top: 'off', bottom: 'half', torn: false },
+  top_half_bottomless: { top: 'half', bottom: 'off', torn: false },
+  completely: { top: 'off', bottom: 'off', torn: false },
+};
+
+/** The two halves of a state. */
+export function wearOf(state: WearState): Wear {
+  return HALVES[state] || HALVES.clothed;
+}
 
 /** Map legacy shot.nude 0..3 onto wear_state. */
 export function wearStateFromNudeLevel(level: 0 | 1 | 2 | 3): WearState {
   if (level <= 0) return 'clothed';
   if (level === 1) return 'torn';
-  if (level === 2) return 'nude';
+  if (level === 2) return 'half';
   return 'completely';
 }
 
-/** Explicit token, or null when omitted (inherit previous). */
+// The words a model writes for one state. Several may be written together ("topless, bottom_half").
+const WORD: Record<string, WearState> = {
+  clothed: 'clothed', dressed: 'clothed', clothes: 'clothed', off: 'clothed', false: 'clothed', 0: 'clothed', none: 'clothed',
+  torn: 'torn', 'torn clothes': 'torn', 1: 'torn',
+  // `nude` was "undressed with the clothes on": both halves half off.
+  nude: 'half', 2: 'half', half: 'half', 'half nude': 'half', 'half naked': 'half', 'half undressed': 'half', 'partially undressed': 'half',
+  'top half': 'top_half', 'half top': 'top_half', 'upper half': 'top_half',
+  'bottom half': 'bottom_half', 'half bottom': 'bottom_half', 'lower half': 'bottom_half',
+  topless: 'topless', bottomless: 'bottomless',
+  'topless bottom half': 'topless_bottom_half', 'top half bottomless': 'top_half_bottomless',
+  completely: 'completely', 'completely nude': 'completely', complete: 'completely', 3: 'completely', on: 'completely', true: 'completely', naked: 'completely', 'fully nude': 'completely',
+};
+const RANK: Record<WearHalf, number> = { on: 0, half: 1, off: 2 };
+const more = (a: WearHalf, b: WearHalf): WearHalf => RANK[b] > RANK[a] ? b : a;
+
+/** Explicit token, or null when omitted (inherit previous). Words written together are joined half by half. */
 export function parseWearState(value: unknown): WearState | null {
   if (value == null || value === '') return null;
   if (typeof value === 'boolean') return value ? 'completely' : 'clothed';
@@ -36,20 +85,22 @@ export function parseWearState(value: unknown): WearState | null {
     const n = Math.floor(value);
     if (n <= 0) return 'clothed';
     if (n === 1) return 'torn';
-    if (n === 2) return 'nude';
+    if (n === 2) return 'half';
     return 'completely';
   }
-  const text = cleanText(value, 40).toLowerCase().replace(/_/g, ' ').trim();
-  if (!text) return null;
-  if (text === 'clothed' || text === 'dressed' || text === 'clothes') return 'clothed';
-  if (text === 'off' || text === 'false' || text === '0' || text === 'none') return 'clothed';
-  if (text === 'torn clothes' || text === '1') return 'torn';
-  if (text === '2') return 'nude';
-  if (text === 'completely nude' || text === 'complete' || text === '3' || text === 'on' || text === 'true') {
-    return 'completely';
+  const words = cleanText(value, 80).toLowerCase().split(/[,+/&;|]/).map(word => word.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  if (!words.length) return null;
+  let top: WearHalf = 'on', bottom: WearHalf = 'on', torn = false, known = false;
+  for (const word of words) {
+    const state = WORD[word];
+    if (!state) continue;
+    known = true;
+    const halves = HALVES[state];
+    top = more(top, halves.top); bottom = more(bottom, halves.bottom); torn ||= halves.torn;
   }
-  if (STATE_SET.has(text)) return text as WearState;
-  return null;
+  if (!known) return null;
+  // Torn is clothes still whole on the body: with a half named beside it, the half is what is said.
+  return top === 'on' && bottom === 'on' ? (torn ? 'torn' : 'clothed') : BY_HALVES[`${top}/${bottom}`]!;
 }
 
 export function resolveWearState(
@@ -65,9 +116,8 @@ export function resolveWearState(
 }
 
 /**
- * Clothes stay unweighted in every state except completely (dropped so the
- * nude state tag is the only clothing signal). Nude keeps the full outfit
- * visible and leans on `2::nsfw::` + anatomy instead of suppressing clothes.
+ * Clothes as written in every state except completely (dropped so the state tag is the only clothing signal).
+ * Which of them a state with one half off still wears is the caption's to say (frame.ts `wornLess`).
  */
 export function wrapWearCatalogTags(text: unknown, state: WearState): string {
   const base = cleanText(text, 4000).replace(/,\s*$/, '');
@@ -76,11 +126,12 @@ export function wrapWearCatalogTags(text: unknown, state: WearState): string {
 }
 
 /**
- * Keep base attire unweighted in every state (dropped when completely); append
- * clothing-state tags + anatomy. torn → plain nipples, pussy (female) showing
- * through the tears, lighter than nude's 2:: emphasis; topless → nipples only;
- * bottomless → penis (male) or pussy (female). nude → `2::nsfw::` + exposure
- * anatomy, clothes kept as-is (partially undressed/draped, or clothed-but-exposed).
+ * The clothes, then what the state says of each half the picture shows.
+ *
+ * - off: `2::topless::` / `2::bottomless::` and what is bared there; both off is `completely nude` alone.
+ * - half off: the clothes stay, with `open clothes` (top) or `clothes pull` (bottom) so they are drawn opened or
+ *   pulled aside and not gone, and what shows through. Any half half off also carries `2::nsfw::`.
+ * - torn: `2::torn clothes::`, and what shows through the tears.
  */
 export function wearTagsForWearState(
   attire: unknown,
@@ -102,22 +153,25 @@ export function wearTagsForWearState(
   body: WearBody = { breasts: gender === 'f', vulva: gender === 'f', penis: gender === 'm', futanari: false },
 ): string {
   const base = wrapWearCatalogTags(attire, state);
-  const any = shows.upper || shows.lower;
-  const upper = (tag: string): string => shows.upper ? tag : '';
-  const lower = (tag: string): string => shows.lower ? tag : '';
+  const wear = wearOf(state);
+  if (!(shows.upper || shows.lower) || state === 'clothed') return base;
   // `futanari` beside the size: a penis tag alone on a girl draws a second person to own it.
   const penis = genitals && body.penis ? joinTags(body.futanari ? 'futanari' : '', cleanText(penisSize, 40) || 'penis') : '';
   const pussy = genitals && body.vulva ? 'pussy' : '';
-  const chest = (tag: string): string => body.breasts ? upper(tag) : '';
-  if (state === 'clothed' || !any) return base;
-  if (state === 'torn') return joinTags(base, '2::torn clothes::', chest('nipples'), lower(pussy));
-  if (state === 'topless') return shows.upper ? joinTags(base, '2::topless::', 'nipples') : base;
-  if (state === 'bottomless') return shows.lower ? joinTags(base, '2::bottomless::', pussy, penis) : base;
-  if (state === 'nude') {
-    return joinTags(base, '2::nsfw::', chest('2::nipples::'), lower(pussy ? '2::pussy::' : ''), chest('2::breasts out::'), lower(penis));
+  const chest = (tag: string): string => body.breasts ? tag : '';
+  if (wear.torn) return joinTags(base, '2::torn clothes::', shows.upper ? chest('nipples') : '', shows.lower ? pussy : '');
+  if (state === 'completely') {
+    const full = gender === 'm' ? '2.5::completely nude::' : '2::completely nude::';
+    return joinTags(base, full, shows.upper ? chest('nipples') : '', shows.lower ? pussy : '', shows.lower ? penis : '');
   }
-  const full = gender === 'm' ? '2.5::completely nude::' : '2::completely nude::';
-  return joinTags(base, full, chest('nipples'), lower(pussy), lower(penis));
+  const top = !shows.upper || wear.top === 'on' ? ''
+    : wear.top === 'off' ? joinTags('2::topless::', 'nipples')
+      : joinTags('open clothes', chest('2::nipples::'), chest('2::breasts out::'));
+  const bottom = !shows.lower || wear.bottom === 'on' ? ''
+    : wear.bottom === 'off' ? joinTags('2::bottomless::', pussy, penis)
+      : joinTags('clothes pull', pussy ? '2::pussy::' : '', penis);
+  const exposed = (wear.top === 'half' && shows.upper) || (wear.bottom === 'half' && shows.lower);
+  return joinTags(base, exposed ? '2::nsfw::' : '', top, bottom);
 }
 
 /** Which bared parts a character has to show. */
@@ -136,6 +190,24 @@ export function wearBody(gender: 'f' | 'm' | null, hasPenisSize: boolean, hasBre
 
 export function wearStateNeedsAnatomyAccessories(state: WearState): boolean {
   return state !== 'clothed' && state !== 'torn';
+}
+
+/**
+ * What the tagger is told of the states. The prompts shipped a list with `nude` in it; a prompt still carrying that
+ * line word for word has it replaced, and one a user rewrote gets this after it (`upgradeWearRule`).
+ */
+export const WEAR_RULE_TAGGER = '- wear_state: emit only when it changes from the reference or earlier shots. Each half of the body is dressed, half off (clothes still on but opened or pulled aside so the body shows) or off: clothed, top_half, bottom_half, half (both halves half off), topless (top off), bottomless (bottom off), completely (everything off, naked). Halves that differ are written together: "topless, bottom_half". torn is torn clothes. There is no nude: naked is completely, exposed with clothes on is half / top_half / bottom_half. Keep attire tags: generation appends state.';
+export const WEAR_RULE_COMIC = '- wear_state = clothed/torn/top_half/bottom_half/half/topless/bottomless/completely (half = clothes on but opened or pulled aside; completely = naked; no nude; "topless, bottom_half" when the halves differ); only on change from previous state or earlier entries for that person.';
+const OLD_RULE_TAGGER = '- wear_state: emit only when it changes from the reference or earlier shots: clothed, torn, topless, bottomless, nude, completely. topless exposes nipples; bottomless exposes penis/pussy by gender; nude is partial undress/draping or exposed nipples/genitals; completely is fully undressed with nothing worn. Keep attire tags: generation appends state. Legacy nude 0–3 applies only without wear_state.';
+const OLD_RULE_COMIC = '- wear_state = clothed/torn/topless/bottomless/nude/completely; only on change from previous state or earlier entries for that person.';
+
+/** A tagger or comic prompt with the states as they now are. */
+export function upgradeWearRule(prompt: unknown, kind: 'tagger' | 'comic'): string {
+  const text = String(prompt ?? '');
+  const [old, rule] = kind === 'tagger' ? [OLD_RULE_TAGGER, WEAR_RULE_TAGGER] : [OLD_RULE_COMIC, WEAR_RULE_COMIC];
+  if (text.includes(old)) return text.replace(old, () => rule);
+  if (!text.trim() || text.includes(rule)) return text;
+  return `${text.trimEnd()}\n${rule}`;
 }
 
 type ShotLike = { characters?: ShotCharacter[] | null };

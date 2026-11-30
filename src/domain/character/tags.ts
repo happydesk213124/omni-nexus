@@ -6,8 +6,8 @@
  * identity, so "holding umbrella" never lands in attire and earrings stay with
  * clothes (not the weapons tab).
  */
-import { povParts, povWorn, type PovPart } from './pov.ts';
-import { frameOf, frameShowsBuild, lookInFrame, wornInFrame, wornLess, type FramePart } from './frame.ts';
+import { frameShowsBuild, lookInFrame, resolveView, wornInFrame, wornLess, type FramePart } from './frame.ts';
+import { actsInView, frameShowsTorso } from './act-tags.ts';
 import { BODY_FIELD_PART, normalizeBreastSize, withoutBreastSizeTags, type BodyLookField } from './body-fields.ts';
 
 const IDENTITY_SLOTS = ['face', 'breast_size', 'upper_body', 'lower_body'] as const;
@@ -34,6 +34,7 @@ import { addsToBase, ensureCostumes, expandBaseTokens, resolveCostumeWear } from
 import {
   resolveWearState,
   wearBody,
+  wearOf,
   wearStateFromNudeLevel,
   wearStateNeedsAnatomyAccessories,
   wearTagsForWearState,
@@ -751,17 +752,14 @@ function composeCaption(
   // 성기 태그는 보일 때만: none from the wear state or the saved looks, only the tagger's own word for this shot.
   const seenOnly = options.genitals_when_visible === true;
   const savedPenis = normalizePenisSize(stored?.penis_size);
-  // 구도 (frame.ts): the framing the tagger named. Only the saved looks of what it shows are sent; null is no framing,
-  // and every line below then gives what it always gave. A frame speaks for the viewpoint person too (`hands, pov`),
-  // so the older `pov` list is read only without one.
-  // `upper body` among this character's own tags is that framing said in a tag: their legs are out of the picture,
-  // so nothing below the waist is sent (once only the 하의 slot was held back, and boots kept in 상의, a tail, thighs
-  // in 외형 and the 신발 slot all went along). It works with or without 구도에 맞는 태그만, as it always did. The
-  // viewpoint person named by the older `pov` list keeps that list's own reading.
-  const upperBody = tagsFrameUpperBody(shot?.pose, shot?.action, shot?.gaze, shot?.left_hand, shot?.right_hand);
-  const frame = frameOf(shot?.frame) ?? (upperBody && !povParts(shot?.pov) ? frameOf('upper') : null);
-  // The viewpoint person's own word for it stands as well: nothing of theirs is added by a wear state they are not seen in.
-  const inFrame = (action: string): string => seenOnly || frame?.pov ? sizedPenis(action, savedPenis) : action;
+  // What of them the picture shows (frame.ts `resolveView`), decided once and here: the `frame` the tagger wrote, or
+  // the framing tags among their own tags (`upper body`, `from behind`). A caller that knows more (the shot's camera,
+  // a comic cut's kind) passes the answer in as `frame`. null: all of them shows, and every line below gives what it
+  // always gave. Everything after this line asks `frame` and nothing else: the saved looks, the clothes, what an
+  // undress state bares, and the tagger's own tags alike (NovelAI draws every tag it is given).
+  // The viewpoint person of a pov shot is not captioned at all (pov-hands.ts): they never come through here.
+  const frame = resolveView(shot);
+  const inFrame = (action: string): string => seenOnly ? sizedPenis(action, savedPenis) : action;
   const resolvedCostume = resolveCostumeWear(stored || {}, shot?.costume, stored?.active_costume);
   const ownsAppearance = Array.isArray(stored?.costumes) && Object.hasOwn(stored.costumes[resolvedCostume.index] || {}, 'appearance');
   stored = { ...stored, ...resolvedCostume };
@@ -797,35 +795,17 @@ function composeCaption(
   const penis = normalizePenisSize(stored?.penis_size);
   const breastSize = normalizeBreastSize(stored?.breast_size);
   const body = wearBody(gender, !!penis, !!breastSize);
-  // The viewpoint person: their face and looks are out of frame, and a look sent anyway draws them as another person
-  // in the picture. Only what the shot says shows of them goes; the body type they show the tagger writes in the action.
   const shows = { upper: !frame || frame.parts.has('upper'), lower: !frame || frame.parts.has('lower') };
   const inView = (part: FramePart): boolean => !frame || frame.parts.has(part);
-  const pov = frame ? null : povParts(shot?.pov);
-  if (pov) {
-    const shown = (part: PovPart, tags: string) => pov.has(part) ? tags : '';
-    const contact = applyInteractionKeys(shot);
-    return normalizeCharacterCaptionTags(joinTags(
-      gender === 'm' ? 'boy' : gender === 'f' ? 'girl' : '',
-      povWorn('attire', shown('attire', attire), wearState),
-      povWorn('bottoms', shown('bottoms', bottoms), wearState),
-      wrapWearCatalogTags(shown('accessories', accessories), wearState),
-      // No state tag: what the tagger picked is the whole of what shows of them, bared parts included. Only `completely`
-      // says so, plainly: every piece of clothing is gone, which no pick can tell.
-      wearState === 'completely' ? 'nude' : '',
-      // Only the tagger's word: it knows what is in frame, and the wear state does not.
-      shown('penis', normalizePenisSize(stored?.penis_size) || 'penis'),
-      shot?.gaze, shot?.pose, shot?.left_hand, shot?.right_hand, inFrame(contact.action),
-      contact.tags,
-      shot?.sex,
-    ));
-  }
   // Worn things are placed by what they are, not only by their slot: gloves in 상의 go with the hands, boots with the feet.
   // A bared half wears nothing of its own: `white shirt, 2::topless::` asks for a shirt on and off at once, and a comic
   // answers it differently in every cut. What sits elsewhere stays: a hat with the top off, boots with the bottoms off.
-  // (`nude` keeps its clothes on purpose: undressed with them still on or about. `completely` has none.)
-  const bared = wearState === 'topless' ? 'upper' as const : wearState === 'bottomless' ? 'lower' as const : null;
-  const dressed = (tags: string, slot: 'upper' | 'lower'): string => bared ? wornLess(tags, slot, bared) : tags;
+  // A half that is half off keeps its clothes (they are drawn opened or pulled aside); with both off there are none.
+  const halves = wearOf(wearState);
+  const dressed = (tags: string, slot: 'upper' | 'lower'): string => {
+    const lessTop = halves.top === 'off' ? wornLess(tags, slot, 'upper') : tags;
+    return halves.bottom === 'off' ? wornLess(lessTop, slot, 'lower') : lessTop;
+  };
   const wornAttire = dressed(frame ? wornInFrame(attire, 'upper', frame) : attire, 'upper');
   const wornBottoms = dressed(frame ? wornInFrame(bottoms, 'lower', frame) : bottoms, 'lower');
   // (`upper body` is the frame's to answer now: it holds the bottoms back with everything else below the waist.)
@@ -849,7 +829,14 @@ function composeCaption(
   // only wire point, so the prefixed form lands on per-character captions
   // (both Danbooru and V5-natural paths call this) and never the base prompt.
   const interaction = applyInteractionKeys(shot);
-  const bodySlots = joinTags(shot?.gaze, shot?.pose, shot?.left_hand, shot?.right_hand, inFrame(interaction.action));
+  // The tagger's own tags, by the same view (act-tags.ts): where the eyes look needs a face, a posture a body, an act
+  // between the legs the hips. A contact verb is held back only for the hips: it is said by both people of a pair.
+  const bodySlots = joinTags(
+    inView('face') ? shot?.gaze : '', frameShowsTorso(frame) ? shot?.pose : '', shot?.left_hand, shot?.right_hand,
+    actsInView(inFrame(interaction.action), frame),
+  );
+  const contactTags = actsInView(interaction.tags, frame, ['lower']);
+  const sexTags = actsInView(shot?.sex, frame);
   const savedOnly = (tags: string): string => seenOnly ? withoutGenitals(tags) : tags;
   const weapons = weapon ? savedOnly(wrapWearCatalogTags(accessories, wearState)) : '';
   const nudeAcc = wearStateNeedsAnatomyAccessories(wearState)
@@ -857,7 +844,7 @@ function composeCaption(
     : '';
   // Misfiled anatomy tags must follow the same exposure rule as penis_size.
   // Keep the saved appearance intact so editing/importing never loses tags.
-  const exposed = !seenOnly && ['bottomless', 'nude', 'completely'].includes(wearState);
+  const exposed = !seenOnly && halves.bottom !== 'on';
   const hiddenLook = seenOnly ? /penis|pussy/i : /penis/i;
   const visibleAppearance = (value: unknown): string => splitTagTokens(value).flatMap(tag => {
     if (exposed || !hiddenLook.test(tag)) return [tag];
@@ -877,7 +864,7 @@ function composeCaption(
   const bodyLooks = joinTags(
     slot('face'), inView('upper') ? breastSize : '', slot('upper_body'), slot('lower_body'),
     slot('hands', wearState !== 'completely'), slot('shoes', wearState !== 'completely'),
-    slot('nude_upper', ['topless', 'nude', 'completely'].includes(wearState)), slot('nude_lower', ['bottomless', 'nude', 'completely'].includes(wearState)),
+    slot('nude_upper', halves.top !== 'on'), slot('nude_lower', halves.bottom !== 'on'),
   );
   const shotAppearance = framed(syncGenderIntoAppearance(visibleAppearance(shot?.appearance), explicitGender));
   const captionAppearance = hasLooks ? storedAppearance : shotAppearance;
@@ -910,8 +897,8 @@ function composeCaption(
         nudeAcc,
         faceTags,
         bodySlots,
-        interaction.tags,
-        shot?.sex,
+        contactTags,
+        sexTags,
       ),
     );
   }
@@ -932,8 +919,8 @@ function composeCaption(
       nudeAcc,
       faceTags,
       bodySlots,
-      interaction.tags,
-      shot?.sex,
+      contactTags,
+      sexTags,
     ),
   );
 }

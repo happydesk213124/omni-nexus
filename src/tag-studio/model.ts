@@ -8,7 +8,7 @@ import { cleanText, joinTags, splitTagTokens } from '../core/util/text.ts';
 import { peelMain, peelStudioCharFields, peelSpeechTail, splitStudioCostume, splitLookAndCostume } from './peel.ts';
 import { resolveCostumeWear } from '../domain/character/costume.ts';
 import { weightCharacterPrompt, stripCharacterEmphasis, readCharacterWeightGroup, normalizeCharacterWeight } from '../domain/prompt/character-weight';
-import { parseWearState, wearTagsForWearState, wrapWearCatalogTags, type WearState } from '../domain/character/wear-state';
+import { WEAR_STATES, parseWearState, wearTagsForWearState, wrapWearCatalogTags, type WearState } from '../domain/character/wear-state';
 
 export const CHAR_SLOTS: Array<[number, number]> = [
   [0.3, 0.5], [0.7, 0.5], [0.5, 0.28], [0.22, 0.78], [0.78, 0.78], [0.5, 0.55],
@@ -238,7 +238,8 @@ export function studioCaptionWearState(caption: unknown, saved?: unknown): WearS
   if (tags.has('completely nude')) return 'completely';
   if (tags.has('topless')) return 'topless';
   if (tags.has('bottomless')) return 'bottomless';
-  if (tags.has('nude') || (tags.has('nsfw') && [...tags].some(tag => /^(?:nipples|pussy|(?:\w+ )?penis)$/.test(tag)))) return 'nude';
+  // A caption from before the states were halves: `nude` there was undressed with the clothes on.
+  if (tags.has('nude') || (tags.has('nsfw') && [...tags].some(tag => /^(?:nipples|pussy|(?:\w+ )?penis)$/.test(tag)))) return 'half';
   return tags.has('torn clothes') ? 'torn' : 'clothed';
 }
 
@@ -247,8 +248,9 @@ export function applyStudioWearState(c: StudioChar, stored: CharacterInput | nul
   const next = parseWearState(value) || 'clothed';
   const normalized = normalizeGender(stored?.gender || stored?.sex);
   const gender = normalized === 'girl' ? 'f' : normalized === 'boy' ? 'm' : null;
-  const generated = new Set(['clothed', 'torn', 'completely', ...splitTagTokens(stripCharacterEmphasis(
-    ['torn', 'topless', 'bottomless', 'nude', 'completely'].map(state => wearTagsForWearState('', state as WearState, gender, stored?.penis_size)).join(', '),
+  // (`nude`: the state tag of captions made before the states were halves.)
+  const generated = new Set(['clothed', 'torn', 'completely', 'nude', ...splitTagTokens(stripCharacterEmphasis(
+    WEAR_STATES.filter(state => state !== 'clothed').map(state => wearTagsForWearState('', state, gender, stored?.penis_size)).join(', '),
   )).map(tag => tag.toLowerCase())]);
   const removeState = (text: string): string => splitTagTokens(text).flatMap(tag => {
     const match = /^(-?\d+(?:\.\d+)?)::([\s\S]*)::$/.exec(tag);
