@@ -1,4 +1,5 @@
 import { previewHelp, previewPanes } from './tab-html';
+import { showAreaFor } from './areas';
 
 /**
  * 🔍 설정 검색, left of ? in the header. Typing lists the settings whose name,
@@ -106,6 +107,8 @@ export async function goToSetting(entry: SettingEntry): Promise<boolean> {
   const node = await waitFor(() => document.querySelector<HTMLElement>(`#nx-main #${CSS.escape(entry.id)}`));
   if (!node) return false;
   const target = node.closest<HTMLElement>('.row, .block, .field, .toggle-row') || node;
+  // The row may belong to another of the home's places than the one this tab was opened under.
+  showAreaFor(target);
   target.scrollIntoView({ block: 'center', behavior: 'smooth' });
   target.classList.remove('nx-found');
   void target.offsetWidth;

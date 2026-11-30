@@ -6,11 +6,13 @@
   <title>Omni Nexus 설정 · UX 초안</title>
   <style>
     :root {
-      --accent: #7132f5;
-      --accent-dark: #5741d8;
-      --accent-deep: #5b1ecf;
-      --accent-lip: #3d1894;
-      --accent-soft: rgba(133, 91, 251, 0.16);
+      --accent: #e8b84f;
+      --accent-dark: #b98a25;
+      --accent-deep: #a67a1c;
+      --accent-lip: #6f4f0c;
+      --accent-soft: rgba(232, 184, 79, 0.16);
+      --accent-text: #f0c868;
+      --accent-ink: #201704;
       --ok: #149e61;
       --ok-text: #026b3f;
       --font: "IBM Plex Sans", "Helvetica Neue", Helvetica, Arial, "Noto Sans KR", sans-serif;
@@ -95,7 +97,7 @@
     }
     .search-toggle[aria-expanded="true"] {
       background: var(--accent-soft);
-      border-color: rgba(113, 50, 245, .45);
+      border-color: color-mix(in srgb, var(--accent) 45%, transparent);
     }
     .nx-search {
       position: fixed; z-index: 60; top: 60px; right: 12px;
@@ -110,25 +112,25 @@
     .nx-search-bar input { flex: 1 1 auto; min-width: 0; min-height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text); font: 15px var(--font); }
     .nx-search-bar .icon-btn { width: 40px; min-height: 40px; padding: 0; }
     .nx-search-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-    .nx-search-ask button { min-height: 34px; padding: 0 12px; border: 1px solid rgba(113, 50, 245, .45); border-radius: 10px; background: var(--accent-soft); color: var(--text); font: 600 13px var(--font); }
+    .nx-search-ask button { min-height: 34px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 10px; background: var(--accent-soft); color: var(--text); font: 600 13px var(--font); }
     .nx-search-ask button:disabled { opacity: .6; }
     .nx-search-ask small { color: var(--muted); font-size: 11px; }
-    .nx-search-answer { padding: 8px 10px; border-radius: 10px; background: rgba(113, 50, 245, .08); color: var(--text); font-size: 13px; line-height: 1.5; }
+    .nx-search-answer { padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 8%, transparent); color: var(--text); font-size: 13px; line-height: 1.5; }
     .nx-search-answer p { margin: 0 0 6px; }
     .nx-search-list { overflow: auto; min-height: 0; color: var(--muted); font-size: 13px; }
     .nx-search-hit { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; margin: 0 0 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text); text-align: left; }
-    .nx-search-hit:hover, .nx-search-hit:focus-visible { border-color: rgba(113, 50, 245, .55); }
+    .nx-search-hit:hover, .nx-search-hit:focus-visible { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
     .nx-search-hit b { font-size: 14px; }
     .nx-search-hit small { color: var(--muted); font-size: 11px; }
     @keyframes nxFound {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(133, 91, 251, 0); }
-      50% { box-shadow: 0 0 0 3px rgba(133, 91, 251, .9); background-color: rgba(133, 91, 251, .16); }
+      0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
+      50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 90%, transparent); background-color: color-mix(in srgb, var(--accent) 16%, transparent); }
     }
     .nx-found { animation: nxFound .8s ease-in-out 3; border-radius: 10px; }
     .help-toggle[aria-pressed="true"] {
       background: var(--accent-soft);
       color: var(--accent);
-      border-color: rgba(113, 50, 245, .45);
+      border-color: color-mix(in srgb, var(--accent) 45%, transparent);
     }
     .head-help {
       display: none;
@@ -142,9 +144,9 @@
       overflow: hidden;
     }
     body.help-on .head-help { display: block; }
-    .head-help.is-active { background: rgba(113, 50, 245, .08); }
+    .head-help.is-active { background: color-mix(in srgb, var(--accent) 8%, transparent); }
     .head-help-title {
-      font-size: 11px; font-weight: 700; color: #c4b5fd;
+      font-size: 11px; font-weight: 700; color: var(--accent-text);
       letter-spacing: .01em; margin: 0 0 4px;
     }
     .head-help-body {
@@ -154,9 +156,9 @@
       white-space: pre-wrap;
     }
     .is-help-active {
-      outline: 1px solid rgba(113, 50, 245, .35);
+      outline: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
       outline-offset: -1px;
-      background: rgba(113, 50, 245, .06);
+      background: color-mix(in srgb, var(--accent) 6%, transparent);
     }
     .nav {
       grid-row: 3;
@@ -289,7 +291,7 @@
       background: var(--border);
       touch-action: none;
     }
-    .ex-pick-resize:hover, .ex-pick-resize.drag { background: rgba(113, 50, 245, .55); }
+    .ex-pick-resize:hover, .ex-pick-resize.drag { background: color-mix(in srgb, var(--accent) 55%, transparent); }
     .ex-pick-split {
       flex: 1 1 48%;
       min-width: 0;
@@ -316,8 +318,8 @@
     }
     .ex-pick-split button.on {
       background: var(--accent-soft);
-      color: #ddd3ff;
-      border-color: rgba(113, 50, 245, .45);
+      color: var(--accent-text);
+      border-color: color-mix(in srgb, var(--accent) 45%, transparent);
     }
     .ex-pick-hint { color: var(--muted); font-size: 12px; padding: 4px 2px; }
     #nx-ex-chats { display: flex; flex-direction: column; gap: 6px; }
@@ -348,7 +350,7 @@
     .char-rail button {
       width: 100%; height: 100%;
       border: 0; background: transparent;
-      color: #c4b5fd; font-size: 28px; font-weight: 700;
+      color: var(--accent-text); font-size: 28px; font-weight: 700;
     }
     #characters .preset-page {
       flex: 1;
@@ -377,7 +379,7 @@
       border: 1px solid var(--accent-dark);
       border-radius: 12px;
       background: var(--surface);
-      color: #c4b5fd;
+      color: var(--accent-text);
     }
     #characters .preset-dock .dock-up {
       flex: 1 1 100%;
@@ -513,12 +515,12 @@
       flex: 1; min-height: 34px; border: 0; border-radius: 10px;
       background: transparent; font-size: 13px; font-weight: 600;
     }
-    .seg button.on { background: var(--accent); color: #fff; }
+    .seg button.on { background: var(--accent); color: var(--accent-ink); }
     .btn {
       min-height: 42px; padding: 10px 16px;
       border: 0; border-radius: var(--r-btn);
       background: var(--accent);
-      color: #fff; font-weight: 600;
+      color: var(--accent-ink); font-weight: 600;
       box-shadow: none;
     }
     .btn:active { transform: scale(.98); box-shadow: none; }
@@ -528,7 +530,7 @@
       border-radius: var(--r-btn);
       background: transparent; color: var(--accent-dark); font-weight: 600;
     }
-    html[data-theme="dark"] .btn-ghost { color: #c4b5fd; border-color: #5741d8; }
+    html[data-theme="dark"] .btn-ghost { color: var(--accent-text); border-color: var(--accent-dark); }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
     .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .field-grid {
@@ -664,7 +666,7 @@
       border: 1px solid var(--border); border-radius: 10px;
       background: var(--surface-2); color: var(--text); font-size: 13px; font-weight: 600;
     }
-    .chip.on { background: var(--accent-soft); border-color: rgba(113,50,245,.45); color: var(--accent); }
+    .chip.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--accent); }
     .chip.second { background: rgba(20,158,97,.16); border-color: rgba(20,158,97,.45); color: #149e61; }
     .chip .dot { width: 18px; height: 18px; border-radius: 4px; background: var(--accent-soft); }
     .look { width: 72px; height: 72px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); }
@@ -681,11 +683,11 @@
     .preset-load-btn {
       display: inline-flex; align-items: stretch;
       min-height: 38px;
-      border: 1px solid #5741d8;
+      border: 1px solid var(--accent-dark);
       border-radius: var(--r-btn);
       overflow: hidden;
       background: transparent;
-      color: #c4b5fd;
+      color: var(--accent-text);
     }
     .preset-load-btn > button {
       min-height: 0; padding: 0 12px;
@@ -696,7 +698,7 @@
     .preset-load-btn .in-filter {
       display: inline-flex; align-items: center; gap: 6px;
       padding: 0 10px;
-      border-left: 1px solid #5741d8;
+      border-left: 1px solid var(--accent-dark);
       font-size: 12px; font-weight: 600; white-space: nowrap;
     }
     .preset-load-btn .in-filter .sw { width: 36px; height: 22px; flex: 0 0 36px; }
@@ -744,7 +746,7 @@
     }
     #nx-lorefilter-slot #nx-lorefilter button:hover,
     #nx-lorefilter-slot #nx-lorefilter button:focus-visible {
-      border-color: rgba(113,50,245,.65);
+      border-color: color-mix(in srgb, var(--accent) 65%, transparent);
       background: var(--accent-soft);
     }
     .preset-looks {
@@ -777,7 +779,7 @@
       border: 1px solid var(--accent-dark);
       border-radius: var(--r-btn);
       background: var(--surface-2);
-      color: #c4b5fd;
+      color: var(--accent-text);
       font-size: 12px; font-weight: 700;
     }
     .vibe-row {
@@ -797,7 +799,7 @@
       min-height: 68px;
       font-size: 18px;
       background: var(--accent-soft);
-      border-color: rgba(113,50,245,.45);
+      border-color: color-mix(in srgb, var(--accent) 45%, transparent);
       color: var(--accent);
     }
     .preset-sheet-bg {
@@ -948,9 +950,9 @@
     html.nx-ux-on #nx-char-import-modal > div > :not([data-imp-list]) { flex-shrink:0; }
     html.nx-ux-on #nx-char-import-modal [data-imp-list] { flex:1 1 0!important; min-height:0; overflow:auto!important; overscroll-behavior:contain; }
     #nx-llm-role-tabs { display:flex; flex-wrap:wrap; }
-    #nx-llm-role-tabs .on { background:rgba(113,50,245,.16); border-color:#7132f5; color:var(--accent); }
-    .preset-tile.active { border:2px solid #7132f5!important; background:rgba(113,50,245,.16)!important; }
-    .preset-tile.active::after { content:'적용 중'; position:absolute; left:6px; top:6px; padding:4px 6px; border-radius:6px; background:#7132f5; color:white; font-size:12px; }
+    #nx-llm-role-tabs .on { background:color-mix(in srgb, var(--accent) 16%, transparent); border-color:var(--accent); color:var(--accent); }
+    .preset-tile.active { border:2px solid var(--accent)!important; background:color-mix(in srgb, var(--accent) 16%, transparent)!important; }
+    .preset-tile.active::after { content:'적용 중'; position:absolute; left:6px; top:6px; padding:4px 6px; border-radius:6px; background:var(--accent); color:white; font-size:12px; }
     #nx-char-sheet { max-width:1120px; left:50%; right:auto; width:100%; transform:translate(-50%,100%); }
     #nx-char-sheet.open { transform:translate(-50%,0); }
     #nx-risu-pick-tiles { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; align-content:start; overflow:auto; min-height:0; }
@@ -968,9 +970,9 @@
     #nx-explorer-lightbox .lb-bar { position:relative; z-index:1; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px; flex:0 0 auto; width:100%; min-height:48px; margin-top:auto; padding-bottom:env(safe-area-inset-bottom,0px); }
     #nx-explorer-lightbox [data-lb-meta] { width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .explorer-lightbox button { background:#161e2c; color:#f4f7fb; border:1px solid #344052; border-radius:12px; padding:10px 14px; box-shadow:none; cursor:pointer; }
-    .explorer-lightbox button:hover { background:#5741d8; }
+    .explorer-lightbox button:hover { background:var(--accent-dark); }
     .nx-seg { display:flex; flex-wrap:wrap; gap:6px; }
-    .nx-seg .active { background:rgba(113,50,245,.16); border-color:#7132f5; }
+    .nx-seg .active { background:color-mix(in srgb, var(--accent) 16%, transparent); border-color:var(--accent); }
     [data-ux-llm-role] [type="hidden"] { display:none!important; }
     #nx-explorer-grid { position:relative; display:block; flex:1 1 0; min-width:0; min-height:0; overflow:auto; overflow-anchor:none; padding:12px; }
     #nx-explorer-grid .explorer-loading { position:absolute; top:12px; right:12px; z-index:5; display:flex; align-items:center; gap:8px; padding:8px; border-radius:12px; background:var(--surface); pointer-events:none; }
@@ -979,12 +981,12 @@
     #nx-explorer-grid .explorer-card { position:relative; aspect-ratio:1; min-width:0; overflow:hidden; border:1px solid var(--border); border-radius:12px; background:var(--surface); }
     #nx-explorer-grid .explorer-card img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
     #nx-explorer-grid .explorer-card .cap { display:none; }
-    #nx-explorer-grid .explorer-card.selected { border-color:#7132f5; box-shadow:inset 0 0 0 2px #7132f5; }
+    #nx-explorer-grid .explorer-card.selected { border-color:var(--accent); box-shadow:inset 0 0 0 2px var(--accent); }
     /* ✓ in the tile's top left, ☆ in its top right, both over the picture: they had no place of their own, stood in a
        column at the left, and the picture lay over ☆, so a tap on it reached the tile instead. */
     #nx-explorer-grid .explorer-card .ex-check { position:absolute; left:6px; top:6px; z-index:3; box-sizing:border-box; width:24px; height:24px; display:grid; place-items:center; border:2px solid rgba(255,255,255,.8); border-radius:7px; background:rgba(8,12,20,.55); color:#fff; font:800 14px/1 system-ui,sans-serif; pointer-events:none; opacity:0; transition:opacity .15s; }
     #nx-explorer-grid .explorer-card:hover .ex-check, #nx-explorer-grid .explorer-card.selected .ex-check { opacity:1; }
-    #nx-explorer-grid .explorer-card.selected .ex-check { background:#7132f5; border-color:#7132f5; }
+    #nx-explorer-grid .explorer-card.selected .ex-check { background:var(--accent); border-color:var(--accent); }
     #nx-explorer-grid .explorer-card .ex-star { position:absolute; right:6px; top:6px; z-index:3; box-sizing:border-box; width:32px; height:32px; min-width:32px; min-height:32px; margin:0; padding:0; display:grid; place-items:center; border:0; border-radius:999px; background:rgba(8,12,20,.72); color:#fbbf24; font-size:18px; line-height:1; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,.35); }
     #nx-explorer-grid .explorer-card .ex-star:hover { background:rgba(20,28,44,.9); }
     #nx-explorer-grid .explorer-card .ex-star.is-on { background:rgba(251,191,36,.25); color:#fcd34d; }
@@ -1048,7 +1050,7 @@
 .nx-settings-presets #nx-sp-select{flex:1 1 220px;min-width:0;width:100%;max-width:480px;min-height:36px}
 .nx-settings-presets .nx-sp-selected-actions{display:flex;gap:8px;align-items:center}
 .nx-settings-presets .nx-sp-picker button,.nx-settings-presets .nx-sp-toolbar button{flex:0 0 auto;width:auto;min-height:36px;margin:0;padding:8px 12px;border:1px solid var(--border);border-radius:12px;background:var(--surface-2);font-size:12px;white-space:nowrap}
-.nx-settings-presets #nx-sp-apply{background:#7132f5;color:#fff;border-color:#5741d8}
+.nx-settings-presets #nx-sp-apply{background:var(--accent);color: var(--accent-ink);border-color:var(--accent-dark)}
 .nx-settings-presets .nx-sp-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:16px}
 .nx-settings-presets #nx-sp-delete{color:#f29da6}
 .nx-settings-presets button:disabled{opacity:.4;cursor:default}
@@ -1060,19 +1062,19 @@
 .nx-settings-presets .nx-sp-status{font-size:12px;margin:10px 0 0;color:var(--muted);overflow-wrap:anywhere}
 .nx-settings-presets .nx-sp-status:empty{display:none}
 .nx-settings-presets .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.nx-sp-dialog{box-sizing:border-box;width:min(580px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow:auto;background:var(--surface,#242635);color:var(--text,#eee);border:1px solid #5741d8;border-radius:16px;padding:20px;font:14px/1.5 'IBM Plex Sans','Noto Sans KR',sans-serif}
+.nx-sp-dialog{box-sizing:border-box;width:min(580px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow:auto;background:var(--surface,#242635);color:var(--text,#eee);border:1px solid var(--accent-dark);border-radius:16px;padding:20px;font:14px/1.5 'IBM Plex Sans','Noto Sans KR',sans-serif}
 .nx-sp-dialog::backdrop{background:rgba(0,0,0,.5)}
 .nx-sp-dialog form{display:flex;flex-direction:column;gap:12px;min-width:0}
 .nx-sp-dialog h3,.nx-sp-dialog p{margin:0}
 .nx-sp-dialog label{display:flex;flex-direction:column;gap:6px;font-size:13px}
 .nx-sp-dialog input:not([type=checkbox]),.nx-sp-dialog textarea{box-sizing:border-box;width:100%;padding:10px;border-radius:10px;border:1px solid rgba(148,151,169,.3);background:rgba(148,151,169,.08);color:inherit;font:inherit}
 .nx-sp-dialog textarea{min-height:100px;resize:vertical}
-.nx-sp-dialog input:focus-visible,.nx-sp-dialog textarea:focus-visible{outline:2px solid #7132f5;outline-offset:2px}
+.nx-sp-dialog input:focus-visible,.nx-sp-dialog textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .nx-sp-dialog summary{cursor:pointer;padding:4px 0 12px}
 .nx-sp-dialog details label+label{margin-top:12px}
 .nx-sp-dialog footer{display:flex;justify-content:flex-end;gap:8px}
 .nx-sp-dialog button{border-radius:12px;border:1px solid rgba(148,151,169,.3);padding:9px 14px;background:rgba(148,151,169,.08);color:inherit;cursor:pointer;font:inherit}
-.nx-sp-dialog button[data-save]{background:#7132f5;color:#fff;border-color:#5741d8}
+.nx-sp-dialog button[data-save]{background:var(--accent);color: var(--accent-ink);border-color:var(--accent-dark)}
 .nx-sp-dialog button[value=cancel]{background:rgba(148,151,169,.08);color:inherit;border-color:rgba(148,151,169,.3)}
 .nx-sp-dialog .nx-sp-capture{flex-direction:row;align-items:center}
 .nx-sp-dialog .nx-sp-dialog-hint,.nx-sp-dialog .nx-sp-optional{color:var(--muted,#9497a9);font-size:12px}
@@ -1088,16 +1090,16 @@
     .nx-comfy-help::backdrop { background:rgba(0,0,0,.65); }
     .nx-comfy-help header { position:sticky; top:0; z-index:1; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 20px; background:#101622; border-bottom:1px solid rgba(163,184,216,.16); }
     .nx-comfy-help h2 { margin:0; font-size:18px; }
-    .nx-comfy-help button { padding:8px 14px; min-height:40px; border:1px solid #5741d8; border-radius:12px; background:#161d2b; color:#c4b5fd; font:inherit; cursor:pointer; }
+    .nx-comfy-help button { padding:8px 14px; min-height:40px; border:1px solid var(--accent-dark); border-radius:12px; background:#161d2b; color:var(--accent-text); font:inherit; cursor:pointer; }
     .nx-comfy-help-body { padding:4px 20px 20px; overflow-wrap:anywhere; }
     .nx-comfy-help h3 { margin:20px 0 8px; font-size:15px; }
     .nx-comfy-help p { margin:8px 0; }
     .nx-comfy-help ol,.nx-comfy-help ul { margin:8px 0; padding-left:22px; }
     .nx-comfy-help li + li { margin-top:6px; }
-    .nx-comfy-help code { color:#d8caff; font-size:13px; }
+    .nx-comfy-help code { color:var(--accent-text); font-size:13px; }
     .nx-comfy-help pre { margin:10px 0; padding:12px; background:#080b12; border:1px solid rgba(163,184,216,.16); border-radius:10px; white-space:pre-wrap; overflow-wrap:anywhere; }
-    .nx-comfy-help a { color:#c4b5fd; text-decoration:underline; }
-    .nx-comfy-help :is(button,a):focus-visible { outline:2px solid #7132f5; outline-offset:3px; }
+    .nx-comfy-help a { color:var(--accent-text); text-decoration:underline; }
+    .nx-comfy-help :is(button,a):focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
     /* 선택 모드 · 비활성화 (character tab) */
     /* The selection bar takes the place of the row's own buttons: no extra line. */
     /* 메인 태거 작가의 노트 프리셋: select wide, name beside it, then 저장 · 삭제. */
@@ -1110,16 +1112,16 @@
     #nx-char-select-bar { display:contents; }
     #nx-char-select-bar[hidden] { display:none; }
     #nx-char-select-bar [data-sel-count] { font-size:12px; color:var(--muted); margin-right:2px; }
-    #nx-char-select.on { border-color:#7132f5; background:#7132f5; color:#fff; }
-    .preset-tile.nx-picked { outline:2px solid #7132f5; outline-offset:2px; }
+    #nx-char-select.on { border-color:var(--accent); background:var(--accent); color: var(--accent-ink); }
+    .preset-tile.nx-picked { outline:2px solid var(--accent); outline-offset:2px; }
     .preset-dock > [hidden] { display:none !important; }
     #nx-preset-pick-bar { display:contents; }
     #nx-preset-pick-bar[hidden] { display:none; }
     #nx-preset-pick-bar [data-sel-count] { font-size:12px; color:var(--muted); margin-right:2px; }
-    #nx-preset-pick.on { border-color:#7132f5; background:#7132f5; color:#fff; }
+    #nx-preset-pick.on { border-color:var(--accent); background:var(--accent); color: var(--accent-ink); }
     .actions.nx-selecting > :not(#nx-preset-pick):not(#nx-preset-pick-bar):not(#nx-char-select):not(#nx-char-select-bar) { display:none !important; }
     .preset-tile [data-preset-model] { position:absolute; top:4px; right:4px; z-index:2; font-size:10px; line-height:1.4; padding:1px 5px; border-radius:6px; background:rgba(0,0,0,.65); color:#fff; pointer-events:none; }
-    .preset-tile [data-preset-model="v5"] { background:#5741d8; }
+    .preset-tile [data-preset-model="v5"] { background:var(--accent-dark); }
     .preset-tile.nx-off { opacity:.45; }
     .preset-tile.nx-persona::after { content:"페르소나"; position:absolute; top:4px; right:4px; font-size:10px; line-height:1.4; padding:1px 5px; border-radius:6px; background:rgba(0,0,0,.65); color:#fff; }
     .preset-tile.nx-off::after { content:"꺼짐"; position:absolute; top:4px; right:4px; font-size:10px; line-height:1.4; padding:1px 5px; border-radius:6px; background:rgba(0,0,0,.65); color:#fff; }
@@ -1159,22 +1161,22 @@
     .preset-tile { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
     .preset-tile.nx-press { transform: scale(.94); transition: transform .34s ease-out; }
     .preset-tile.nx-dragging { opacity: .28; }
-    .nx-drag-ghost { position: fixed !important; left: 0; top: 0; z-index: 60; margin: 0 !important; aspect-ratio: auto !important; border-radius: 12px; box-shadow: 0 14px 34px rgba(0, 0, 0, .55), 0 0 0 2px #7132f5; opacity: .96; pointer-events: none; transform-origin: 50% 50%; will-change: transform; animation: nx-drag-lift .14s ease-out; }
+    .nx-drag-ghost { position: fixed !important; left: 0; top: 0; z-index: 60; margin: 0 !important; aspect-ratio: auto !important; border-radius: 12px; box-shadow: 0 14px 34px rgba(0, 0, 0, .55), 0 0 0 2px var(--accent); opacity: .96; pointer-events: none; transform-origin: 50% 50%; will-change: transform; animation: nx-drag-lift .14s ease-out; }
     .nx-drag-ghost.nx-drag-land { transition: transform .18s ease-in, opacity .18s ease-in; }
-    .nx-drag-ghost > em { position: absolute; right: -8px; top: -8px; z-index: 3; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: #7132f5; color: #fff; font: 700 12px/22px var(--font); font-style: normal; text-align: center; }
+    .nx-drag-ghost > em { position: absolute; right: -8px; top: -8px; z-index: 3; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--accent); color: var(--accent-ink); font: 700 12px/22px var(--font); font-style: normal; text-align: center; }
     @keyframes nx-drag-lift { from { opacity: .5; filter: brightness(1.4); } }
     html.nx-tile-drag, html.nx-tile-drag body { cursor: grabbing; }
-    html.nx-tile-drag .preset-tile.nx-folder-tile, html.nx-tile-drag .nx-folder-crumbs > button:not([aria-current]) { border: 2px dashed #8f6bff; background: rgba(113, 50, 245, .1); animation: nx-drop-ready 1s ease-in-out infinite; }
+    html.nx-tile-drag .preset-tile.nx-folder-tile, html.nx-tile-drag .nx-folder-crumbs > button:not([aria-current]) { border: 2px dashed var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); animation: nx-drop-ready 1s ease-in-out infinite; }
     html.nx-tile-drag .nx-folder-crumbs > button:not([aria-current])::after { content: ' ← 여기에 놓으면 폴더에서 꺼냅니다'; font-size: 12px; opacity: .85; }
-    @keyframes nx-drop-ready { 50% { box-shadow: 0 0 0 4px rgba(113, 50, 245, .18); } }
-    .nx-drop { border-style: solid !important; border-color: #a98bff !important; background: rgba(113, 50, 245, .32) !important; transform: scale(1.05); transition: transform .12s ease-out; animation: none !important; }
+    @keyframes nx-drop-ready { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); } }
+    .nx-drop { border-style: solid !important; border-color: var(--accent-text) !important; background: color-mix(in srgb, var(--accent) 32%, transparent) !important; transform: scale(1.05); transition: transform .12s ease-out; animation: none !important; }
     .nx-drop-done { animation: nx-drop-done .4s ease-out !important; }
     /* Between two tiles (a reorder): the tile it would land beside steps aside, a bar on the side it lands on. The bar
        is drawn over the tile's picture (::before; ::after is the tile's badge): as an inset shadow it sat under a
        picture that fills the tile and was not seen. */
     .preset-tile.nx-insert-before, .preset-tile.nx-insert-after { transition: transform .12s ease-out; animation: none !important; }
     .preset-tile.nx-insert-before { transform: translateX(7px); }
-    .preset-tile.nx-insert-before::before, .preset-tile.nx-insert-after::before { content: ''; position: absolute; top: 0; bottom: 0; z-index: 6; width: 6px; background: #a98bff; box-shadow: 0 0 0 1px rgba(8, 11, 18, .55), 0 0 12px 2px rgba(113, 50, 245, .9); pointer-events: none; }
+    .preset-tile.nx-insert-before::before, .preset-tile.nx-insert-after::before { content: ''; position: absolute; top: 0; bottom: 0; z-index: 6; width: 6px; background: var(--accent-text); box-shadow: 0 0 0 1px rgba(8, 11, 18, .55), 0 0 12px 2px color-mix(in srgb, var(--accent) 90%, transparent); pointer-events: none; }
     .preset-tile.nx-insert-before::before { left: 0; }
     .preset-tile.nx-insert-after::before { right: 0; }
     .preset-tile.nx-insert-after { transform: translateX(-7px); }
@@ -1184,8 +1186,8 @@
     .nx-hold-ring circle.fill { fill: none; stroke: #fff; stroke-linecap: round; stroke-dasharray: 94.25; stroke-dashoffset: 94.25; animation: nx-hold-fill linear forwards; }
     @keyframes nx-hold-fill { to { stroke-dashoffset: 0; } }
     /* Several lifted together: the copy is a small stack with their number on it. */
-    .nx-drag-ghost.nx-drag-many { box-shadow: 6px 6px 0 -1px #4a2aa8, 12px 12px 0 -2px #2f1c6b, 0 14px 34px rgba(0, 0, 0, .55), 0 0 0 2px #7132f5; }
-    @keyframes nx-drop-done { 30% { transform: scale(1.1); background: rgba(113, 50, 245, .45); } }
+    .nx-drag-ghost.nx-drag-many { box-shadow: 6px 6px 0 -1px #4a2aa8, 12px 12px 0 -2px #2f1c6b, 0 14px 34px rgba(0, 0, 0, .55), 0 0 0 2px var(--accent); }
+    @keyframes nx-drop-done { 30% { transform: scale(1.1); background: color-mix(in srgb, var(--accent) 45%, transparent); } }
     @media (prefers-reduced-motion: reduce) { .nx-drag-ghost, .nx-drop-done, html.nx-tile-drag .preset-tile.nx-folder-tile, html.nx-tile-drag .nx-folder-crumbs > button { animation: none !important; } }
     /* 폴더 창: a header, a body that scrolls, a footer that stays. A bottom sheet on a phone. */
     .pop.nx-folder-pop { display: flex; flex-direction: column; width: min(520px, calc(100vw - 24px)); max-height: min(86vh, 720px); padding: 0; overflow: hidden; }
@@ -1204,7 +1206,7 @@
     .nx-folder-field > span { color: var(--muted); }
     .nx-folder-field input, .nx-folder-field textarea { width: 100%; max-width: none; min-height: 38px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: inherit; font-size: 14px; }
     .pop.nx-folder-pop textarea { min-height: 58px; resize: vertical; }
-    .nx-folder-field input:focus, .nx-folder-field textarea:focus { outline: 2px solid #7132f5; outline-offset: -1px; }
+    .nx-folder-field input:focus, .nx-folder-field textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
     .nx-folder-field.name input { min-height: 44px; font-size: 16px; font-weight: 600; }
     .nx-folder-field .nx-invalid { border-color: #ff8f8f; }
     .nx-folder-field.store input { width: auto; min-height: 0; padding: 0; margin: 0 6px 0 0; vertical-align: middle; }
@@ -1214,7 +1216,7 @@
     .nx-orphan-list label small { display: block; color: var(--muted); font-size: 12px; }
     .nx-folder-field > span > small { margin-left: 4px; opacity: .85; }
     .nx-folder-hint, .nx-folder-store-hint { color: var(--muted); font-size: 11px; line-height: 1.45; }
-    .preset-tile.nx-folder-tile[data-folder-memo]::after { content: '✎'; position: absolute; right: 7px; top: 6px; color: #c4b5fd; font-size: 12px; }
+    .preset-tile.nx-folder-tile[data-folder-memo]::after { content: '✎'; position: absolute; right: 7px; top: 6px; color: var(--accent-text); font-size: 12px; }
     .nx-folder-looks { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--row); }
     .nx-folder-looks > header { display: flex; flex-direction: column; gap: 3px; }
     .nx-folder-looks > header > b { font-size: 14px; }
@@ -1225,7 +1227,7 @@
     .nx-folder-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; }
     .nx-folder-choices { gap: 6px; }
     .nx-folder-choices > button { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: inherit; font: inherit; text-align: left; }
-    .nx-folder-choices > button:hover { border-color: #7132f5; }
+    .nx-folder-choices > button:hover { border-color: var(--accent); }
     .nx-folder-choices > button > i { width: 22px; font-style: normal; text-align: center; }
     .nx-folder-choices > button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     @media (max-width: 640px) {
@@ -1256,16 +1258,50 @@
     #nx-shell.nx-ux #characters .preset-search > #nx-char-risu-open { width: auto; margin: 0; }
     #nx-shell.nx-ux #characters .preset-dock { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     #nx-shell.nx-ux #characters .preset-dock > .dock-up { grid-column: 1 / -1; }
+  
+    /* 2.0 · the menu is the home: twelve places, three across on a phone, a list beside the page on a wide screen */
+    .nx-homenav > button { display: flex; align-items: center; gap: 10px; }
+    .nx-homenav > button svg { width: 18px; height: 18px; flex: none; opacity: .92; }
+    .nx-homenav > button span { min-width: 0; }
+    /* the mark: a rosette drawn here so it is the same on every device (the emoji is not) */
+    .brand h1 { display: flex; align-items: center; gap: 8px; }
+    .nx-mark { width: 20px; height: 20px; flex: none; color: var(--accent); }
+    /* a place is marked by data-on; the tab marks under it are the frozen UI's bookkeeping, not what the reader sees */
+    .nx-homenav > button[aria-current="page"] { background: transparent; color: var(--text); font-weight: 500; }
+    .nx-homenav > button[data-on] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+    .nx-home-top:empty { display: none; }
+    .nx-home-top { margin: 2px 2px 8px; }
+    .nx-quota { display: grid; gap: 6px; width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--row); color: var(--muted); font-size: 12px; text-align: left; }
+    .nx-quota b { color: var(--text); font-size: 15px; }
+    .nx-quota .nx-quota-line { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    .nx-quota i { display: block; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+    .nx-quota i > span { display: block; height: 100%; background: var(--accent); }
+    .nx-area-chips { position: sticky; top: -12px; z-index: 6; display: flex; gap: 8px; overflow-x: auto; margin: -12px 0 10px; padding: 10px 0 8px; background: var(--bg); scrollbar-width: none; }
+    .nx-area-chips::-webkit-scrollbar { display: none; }
+    .nx-area-chips button { flex: none; min-height: 34px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 13px; white-space: nowrap; }
+    .nx-area-chips button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+    [data-nx-area="draw"] [data-in]:not([data-in~="draw"]),
+    [data-nx-area="manage"] [data-in]:not([data-in~="manage"]),
+    [data-nx-area="prompts"] [data-in]:not([data-in~="prompts"]) { display: none !important; }
+    @media (max-width: 768px) {
+      body.nav-open .nx-homenav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-content: start; top: var(--header-h); width: auto; right: 0; padding: 14px 12px calc(24px + env(safe-area-inset-bottom)); background: var(--bg); box-shadow: none; }
+      body.nav-open .nx-homenav > div:not(.nx-home-top):not(.nx-pages) { display: none; }
+      body.nav-open .nx-homenav > .nx-home-top { grid-column: 1 / -1; margin: 0; }
+      body.nav-open .nx-homenav > button { flex-direction: column; justify-content: center; gap: 8px; min-height: 92px; padding: 10px 4px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); font-weight: 700; text-align: center; }
+      body.nav-open .nx-homenav > button svg { width: 24px; height: 24px; }
+      body.nav-open .nx-homenav > button .alarm { position: absolute; margin: -58px -58px 0 0; }
+      body.nav-open .drawer-bg { display: none; }
+    }
   </style>
 </head>
 <body>
   <div class="drawer-bg" id="drawerBg"></div>
   <div class="app">
     <header class="top">
-      <button class="menu" type="button" id="menuBtn" aria-label="메뉴">☰</button>
+      <button class="menu" type="button" id="menuBtn" aria-label="홈">홈</button>
       <div class="brand">
-        <h1>⚛️ Omni Nexus</h1>
-        <small id="nx-version-line">대시보드</small>
+        <h1><svg class="nx-mark" viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><circle cx="12" cy="4.7" r="3.5" transform="rotate(0 12 12)"/><circle cx="12" cy="4.7" r="3.5" transform="rotate(45 12 12)"/><circle cx="12" cy="4.7" r="3.5" transform="rotate(90 12 12)"/><circle cx="12" cy="4.7" r="3.5" transform="rotate(135 12 12)"/><circle cx="12" cy="4.7" r="3.5" transform="rotate(180 12 12)"/><circle cx="12" cy="4.7" r="3.5" transform="rotate(225 12 12)"/><circle cx="12" cy="4.7" r="3.5" transform="rotate(270 12 12)"/><circle cx="12" cy="4.7" r="3.5" transform="rotate(315 12 12)"/><circle cx="12" cy="12" r="5.4"/></g><circle cx="12" cy="12" r="3" fill="var(--accent-lip)"/></svg>Omni Nexus</h1>
+        <small id="nx-version-line">홈</small>
       </div>
       <div class="top-right">
         <span class="live" id="live">바로 저장됨</span>
@@ -1283,33 +1319,39 @@
       <p class="head-help-body" id="nx-head-help-body">설정에 마우스를 올리면 설명이 여기에 나타납니다.</p>
     </div>
 
-    <nav class="nav" id="nav">
-      <div class="nav-label">삽화 쓰기</div>
-      <button type="button" data-tab="dashboard" data-title="대시보드" aria-current="page">대시보드</button>
-      <button type="button" data-tab="gen_options" data-title="생성 옵션">생성 옵션</button>
-      <button type="button" data-tab="comic_gen" data-title="만화 생성">만화 생성</button>
-      <button type="button" data-tab="style_presets" data-title="스타일 프리셋">스타일 프리셋</button>
-      <button type="button" data-tab="characters" data-title="캐릭터">캐릭터</button>
-      <div class="nav-label">삽화 연결</div>
-      <button type="button" data-tab="models" data-title="모델 설정">모델 설정 <i class="alarm" title="nai 키 없음"></i></button>
-      <button type="button" data-tab="prompts" data-title="프롬프트">프롬프트</button>
-      <div class="nav-label">TTS · BGM · 감정 에셋</div>
-      <button type="button" data-tab="tts" data-sound-page="tts" data-title="TTS 설정(beta)">TTS 설정(beta)</button>
-      <button type="button" data-tab="tts" data-sound-page="sound" data-title="BGM·효과음">BGM·효과음</button>
-      <button type="button" data-tab="tts" data-sound-page="people" data-title="TTS 캐릭터">TTS 캐릭터</button>
-      <button type="button" data-tab="tts" data-sound-page="asset" data-title="뷰어 및 감정 에셋">뷰어 및 감정 에셋</button>
-      <button type="button" data-tab="tts" data-sound-page="models" data-title="TTS·BGM·JEV 모델 설정">TTS·BGM·JEV 모델 설정</button>
-      <div class="nav-label">보기</div>
-      <button type="button" data-tab="explorer" data-title="이미지 탐색">이미지 탐색</button>
-      <button type="button" data-tab="changelog" data-title="업데이트 내역">업데이트 내역</button>
-      <button type="button" data-tab="debug" data-title="디버그">디버그</button>
+    <nav class="nav nx-homenav" id="nav">
+      <div class="nx-home-top" id="nx-home-top"></div>
+      <div class="nav-label">만들기</div>
+      <button type="button" data-tab="gen_options" data-area="draw" data-title="그림"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4z M4 16l5-5 4 4 3-3 4 4 M8.5 9.5h.01"/></svg><span>그림</span></button>
+      <button type="button" data-tab="tts" data-sound-page="tts" data-area="sound" data-title="소리"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10v4h3l5 4V6L7 10z M16 9a4 4 0 0 1 0 6 M18.5 6.5a8 8 0 0 1 0 11"/></svg><span>소리</span></button>
+      <button type="button" data-tab="tts" data-sound-page="asset" data-area="viewer" data-title="옴니 뷰어"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v14H3z M3 9h18 M6 7h.01 M9 7h.01"/></svg><span>옴니 뷰어</span></button>
+      <div class="nav-label">그림에 쓰는 것</div>
+      <button type="button" data-tab="characters" data-area="chars" data-title="캐릭터"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 20a8 8 0 0 1 16 0"/></svg><span>캐릭터</span></button>
+      <button type="button" data-tab="style_presets" data-area="styles" data-title="스타일"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20c3 0 5-1 5-4a3 3 0 0 0-3-3c-2 0-3 2-3 4 0 1-.5 2-1.5 2.5 M10 14l9-9a2 2 0 0 1 2.8 2.8l-9 9"/></svg><span>스타일</span></button>
+      <button type="button" data-tab="prompts" data-area="prompts" data-title="프롬프트"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16z M14 7l3 3 M4 20h16"/></svg><span>프롬프트</span></button>
+      <div class="nav-label">소리에 쓰는 것</div>
+      <button type="button" data-tab="tts" data-sound-page="tts" data-open-panel="tts-voices" data-area="voices" data-title="목소리"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M6 11a6 6 0 0 0 12 0 M12 17v4"/></svg><span>목소리</span></button>
+      <button type="button" data-tab="tts" data-sound-page="sound" data-open-panel="sound-bgm" data-area="bgm" data-title="음악"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l10-2v12 M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z M19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"/></svg><span>음악</span></button>
+      <button type="button" data-tab="tts" data-sound-page="sound" data-open-panel="sound-sfx" data-area="sfx" data-title="효과음"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 6l-2.2 5.2L22 13l-5.2 1.8L19 20l-5.2-2.2L12 23l-1.8-5.2L5 20l2.2-5.2L2 13l5.2-1.8L5 6l5.2 2.2z"/></svg><span>효과음</span></button>
+      <div class="nav-label">그 밖에</div>
+      <button type="button" data-tab="explorer" data-area="gallery" data-title="갤러리"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z"/></svg><span>갤러리</span></button>
+      <button type="button" data-tab="models" data-area="link" data-title="API 연결"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v5 M15 3v5 M6 8h12v3a6 6 0 0 1-12 0z M12 17v4"/></svg><span>API 연결</span> <i class="alarm" title="nai 키 없음"></i></button>
+      <button type="button" data-tab="dashboard" data-area="manage" data-title="관리"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M4 12h2 M18 12h2 M12 4v2 M12 18v2 M6.3 6.3l1.4 1.4 M16.3 16.3l1.4 1.4 M6.3 17.7l1.4-1.4 M16.3 7.7l1.4-1.4"/></svg><span>관리</span></button>
+      <!-- pages a place reaches through its chips; kept as buttons so the frozen UI binds them like any tab -->
+      <div class="nx-pages" hidden>
+        <button type="button" data-tab="comic_gen" data-title="만화 생성">만화 생성</button>
+        <button type="button" data-tab="tts" data-sound-page="people" data-title="TTS 캐릭터">TTS 캐릭터</button>
+        <button type="button" data-tab="tts" data-sound-page="models" data-title="TTS·BGM·JEV 모델 설정">TTS·BGM·JEV 모델 설정</button>
+        <button type="button" data-tab="changelog" data-title="업데이트 내역">업데이트 내역</button>
+        <button type="button" data-tab="debug" data-title="디버그">디버그</button>
+      </div>
     </nav>
 
     <main class="main">
       <section class="pane active" id="dashboard">
         <div class="dash-cols">
         <div class="dash-left">
-        <div class="group">
+        <div class="group" data-in="manage">
           <h3>화면</h3>
           <div class="stack">
             <label class="row"><span class="row-text"><b>Power ON</b></span><span class="sw"><input id="nx-power" type="checkbox" checked></span></label>
@@ -1326,20 +1368,20 @@
         <div class="group">
           <h3>알림 · 기타</h3>
           <div class="stack">
-            <label class="row"><span class="row-text"><b>진행 토스트</b></span><span class="sw"><input id="nx-progress-toast" type="checkbox"></span></label>
-            <div class="row" data-nx-help-id="nx-image-done-sound"><label class="row-text" for="nx-image-done-sound"><b>이미지 생성 완료 알림음</b></label><select class="ctrl" id="nx-image-done-sound"><option value="off">안 함</option><option value="ding">띠링</option><option value="soft">부드럽게</option><option value="bell">종소리</option><option value="loud">큰 소리</option></select></div>
-            <div class="row"><span class="row-text"><b>토스트 위치</b></span>
+            <label class="row" data-in="manage"><span class="row-text"><b>진행 토스트</b></span><span class="sw"><input id="nx-progress-toast" type="checkbox"></span></label>
+            <div class="row" data-nx-help-id="nx-image-done-sound" data-in="manage"><label class="row-text" for="nx-image-done-sound"><b>이미지 생성 완료 알림음</b></label><select class="ctrl" id="nx-image-done-sound"><option value="off">안 함</option><option value="ding">띠링</option><option value="soft">부드럽게</option><option value="bell">종소리</option><option value="loud">큰 소리</option></select></div>
+            <div class="row" data-in="manage"><span class="row-text"><b>토스트 위치</b></span>
               <select class="ctrl" id="nx-toast-anchor"><option value="tl">좌상단</option><option value="bl">좌하단</option><option value="tr">우상단</option><option value="br">우하단</option><option value="tc" selected>중상단</option></select>
             </div>
-            <label class="row"><span class="row-text"><b>스크롤 붙잡기</b></span><span class="sw"><input id="nx-scroll-hold" type="checkbox"></span></label>
-            <label class="row"><span class="row-text"><b>스트리밍 스크롤 붙잡기</b></span><span class="sw"><input id="nx-stream-scroll-hold" type="checkbox"></span></label>
-            <label class="row"><span class="row-text"><b>할당량 끝나면 NAI4 폴백</b></span><span class="sw"><input id="nx-nai4-fallback" type="checkbox"></span></label>
-            <label class="row"><span class="row-text"><b>응답 후 자동 생성</b></span><span class="sw"><input id="nx-auto-gen-reply" type="checkbox"></span></label>
-            <div class="row" data-nx-help-id="nx-auto-gen-char-limit" style="gap:8px;flex-wrap:nowrap"><label for="nx-auto-gen-char-limit-on" style="font-size:14px;font-weight:600;white-space:nowrap">글자수 제한</label><span style="display:flex;align-items:center;gap:6px;white-space:nowrap"><input class="ctrl" id="nx-auto-gen-char-limit" type="number" min="0" step="1" value="500" aria-label="자동생성을 건너뛸 기준 글자 수" style="width:88px;min-width:88px;flex:0 0 88px;padding-left:8px;padding-right:8px"><span>자 이하</span></span><label class="sw" style="margin-left:auto" aria-label="글자수 제한 켜기"><input id="nx-auto-gen-char-limit-on" type="checkbox"></label></div>
-            <label class="row"><span class="row-text"><b>Lorebook 주입</b></span><span class="sw"><input id="nx-lore" type="checkbox" checked></span></label>
-            <label class="row"><span class="row-text"><b>CharInfo</b></span><span class="sw"><input id="nx-charinfo" type="checkbox" checked></span></label>
-            <label class="row"><span class="row-text"><b>UserInfo</b></span><span class="sw"><input id="nx-userinfo" type="checkbox"></span></label>
-            <label class="row" data-nx-help-id="nx-userinfo-persona-only"><span class="row-text"><b>전역 캐릭터는 현재 페르소나만</b><small>페르소나 이름과 맞는 전역 캐릭터만 씁니다</small></span><span class="sw"><input id="nx-userinfo-persona-only" type="checkbox"></span></label>
+            <label class="row" data-in="manage"><span class="row-text"><b>스크롤 붙잡기</b></span><span class="sw"><input id="nx-scroll-hold" type="checkbox"></span></label>
+            <label class="row" data-in="manage"><span class="row-text"><b>스트리밍 스크롤 붙잡기</b></span><span class="sw"><input id="nx-stream-scroll-hold" type="checkbox"></span></label>
+            <label class="row" data-in="draw"><span class="row-text"><b>할당량 끝나면 NAI4 폴백</b></span><span class="sw"><input id="nx-nai4-fallback" type="checkbox"></span></label>
+            <label class="row" data-in="draw"><span class="row-text"><b>응답 후 자동 생성</b></span><span class="sw"><input id="nx-auto-gen-reply" type="checkbox"></span></label>
+            <div class="row" data-nx-help-id="nx-auto-gen-char-limit" style="gap:8px;flex-wrap:nowrap" data-in="draw"><label for="nx-auto-gen-char-limit-on" style="font-size:14px;font-weight:600;white-space:nowrap">글자수 제한</label><span style="display:flex;align-items:center;gap:6px;white-space:nowrap"><input class="ctrl" id="nx-auto-gen-char-limit" type="number" min="0" step="1" value="500" aria-label="자동생성을 건너뛸 기준 글자 수" style="width:88px;min-width:88px;flex:0 0 88px;padding-left:8px;padding-right:8px"><span>자 이하</span></span><label class="sw" style="margin-left:auto" aria-label="글자수 제한 켜기"><input id="nx-auto-gen-char-limit-on" type="checkbox"></label></div>
+            <label class="row" data-in="draw"><span class="row-text"><b>Lorebook 주입</b></span><span class="sw"><input id="nx-lore" type="checkbox" checked></span></label>
+            <label class="row" data-in="draw"><span class="row-text"><b>CharInfo</b></span><span class="sw"><input id="nx-charinfo" type="checkbox" checked></span></label>
+            <label class="row" data-in="draw"><span class="row-text"><b>UserInfo</b></span><span class="sw"><input id="nx-userinfo" type="checkbox"></span></label>
+            <label class="row" data-nx-help-id="nx-userinfo-persona-only" data-in="draw"><span class="row-text"><b>전역 캐릭터는 현재 페르소나만</b><small>페르소나 이름과 맞는 전역 캐릭터만 씁니다</small></span><span class="sw"><input id="nx-userinfo-persona-only" type="checkbox"></span></label>
           </div>
         </div>
         </div>
@@ -1348,36 +1390,36 @@
         <div class="group">
           <h3>채팅 그림</h3>
           <div class="stack">
-            <label class="row"><span class="row-text"><b>이미지 채팅에</b><small>생성 중에만 스피너·겹침</small></span><span class="sw"><input id="nx-inline-chat" type="checkbox" checked disabled></span></label>
-            <div class="row"><label class="row-text" for="nx-image-webp-quality"><b>이미지 WebP 품질 (%)</b><small>새로 저장하는 이미지에 적용 · 기본 90%</small></label><input class="ctrl" id="nx-image-webp-quality" type="number" min="1" max="100" step="1" value="90"></div>
-            <label class="row" data-nx-help-id="nx-image-webp-metadata"><span class="row-text"><b>WebP 메타데이터 쓰기</b><small>캐릭터·코스튬·생성시각 · 꺼도 리롤은 알파값으로</small></span><span class="sw"><input id="nx-image-webp-metadata" type="checkbox" checked></span></label>
-            <label class="row" data-nx-help-id="nx-image-png-original"><span class="row-text"><b>원본으로 저장</b><small>NAI PNG 그대로 · WebP 변환·메타데이터 없음</small></span><span class="sw"><input id="nx-image-png-original" type="checkbox"></span></label>
-            <label class="row" data-nx-help-id="nx-image-png-bake"><span class="row-text"><b>박제는 PNG 원본</b><small>박제·저장은 PNG 그대로 · 채팅 미리보기만 위 WebP 품질로 가볍게</small></span><span class="sw"><input id="nx-image-png-bake" type="checkbox"></span></label>
-            <label class="row" data-nx-help-id="nx-image-webp-lossless"><span class="row-text"><b>WebP 무손실</b><small>ComfyUI · 워크플로의 [[webp_lossless]]로 전달</small></span><span class="sw"><input id="nx-image-webp-lossless" type="checkbox"></span></label>
-            <label class="row"><span class="row-text"><b>생성완료 시 채팅에 박제</b><small>끝나면 Risu 에셋으로 남김</small></span><span class="sw"><input id="nx-persist-chat" type="checkbox" checked disabled></span></label>
-            <label class="row"><span class="row-text"><b>박제이미지 접혀있는게 기본</b></span><span class="sw"><input id="nx-persist-fold" type="checkbox"></span></label>
-            <label class="row"><span class="row-text"><b>채팅안에 바로가기툴 추가</b></span><span class="sw"><input id="nx-inline-msg-fan" type="checkbox"></span></label>
-            <label class="row" data-nx-help-id="nx-inline-msg-fan-fold"><span class="row-text"><b>바로가기툴 접어두기</b><small>🟪를 눌러 펼침</small></span><span class="sw"><input id="nx-inline-msg-fan-fold" type="checkbox"></span></label>
-            <div class="row"><span class="row-text"><b>선택된글 위치</b></span>
+            <label class="row" data-in="manage"><span class="row-text"><b>이미지 채팅에</b><small>생성 중에만 스피너·겹침</small></span><span class="sw"><input id="nx-inline-chat" type="checkbox" checked disabled></span></label>
+            <div class="row" data-in="draw"><label class="row-text" for="nx-image-webp-quality"><b>이미지 WebP 품질 (%)</b><small>새로 저장하는 이미지에 적용 · 기본 90%</small></label><input class="ctrl" id="nx-image-webp-quality" type="number" min="1" max="100" step="1" value="90"></div>
+            <label class="row" data-nx-help-id="nx-image-webp-metadata" data-in="draw"><span class="row-text"><b>WebP 메타데이터 쓰기</b><small>캐릭터·코스튬·생성시각 · 꺼도 리롤은 알파값으로</small></span><span class="sw"><input id="nx-image-webp-metadata" type="checkbox" checked></span></label>
+            <label class="row" data-nx-help-id="nx-image-png-original" data-in="draw"><span class="row-text"><b>원본으로 저장</b><small>NAI PNG 그대로 · WebP 변환·메타데이터 없음</small></span><span class="sw"><input id="nx-image-png-original" type="checkbox"></span></label>
+            <label class="row" data-nx-help-id="nx-image-png-bake" data-in="draw"><span class="row-text"><b>박제는 PNG 원본</b><small>박제·저장은 PNG 그대로 · 채팅 미리보기만 위 WebP 품질로 가볍게</small></span><span class="sw"><input id="nx-image-png-bake" type="checkbox"></span></label>
+            <label class="row" data-nx-help-id="nx-image-webp-lossless" data-in="draw"><span class="row-text"><b>WebP 무손실</b><small>ComfyUI · 워크플로의 [[webp_lossless]]로 전달</small></span><span class="sw"><input id="nx-image-webp-lossless" type="checkbox"></span></label>
+            <label class="row" data-in="manage"><span class="row-text"><b>생성완료 시 채팅에 박제</b><small>끝나면 Risu 에셋으로 남김</small></span><span class="sw"><input id="nx-persist-chat" type="checkbox" checked disabled></span></label>
+            <label class="row" data-in="manage"><span class="row-text"><b>박제이미지 접혀있는게 기본</b></span><span class="sw"><input id="nx-persist-fold" type="checkbox"></span></label>
+            <label class="row" data-in="manage"><span class="row-text"><b>채팅안에 바로가기툴 추가</b></span><span class="sw"><input id="nx-inline-msg-fan" type="checkbox"></span></label>
+            <label class="row" data-nx-help-id="nx-inline-msg-fan-fold" data-in="manage"><span class="row-text"><b>바로가기툴 접어두기</b><small>🟪를 눌러 펼침</small></span><span class="sw"><input id="nx-inline-msg-fan-fold" type="checkbox"></span></label>
+            <div class="row" data-in="manage"><span class="row-text"><b>선택된글 위치</b></span>
               <select class="ctrl" id="nx-inline-text-side"><option value="before" selected>글자 앞</option><option value="after">글자 뒤</option></select>
             </div>
-            <div class="row"><span class="row-text"><b>이미지 채팅 배율 (%)</b></span><input class="ctrl" id="nx-inline-chat-scale" type="number" min="25" max="200" step="5" value="100"></div>
-            <div class="row"><span class="row-text"><b>이미지 크게보기</b></span>
+            <div class="row" data-in="manage"><span class="row-text"><b>이미지 채팅 배율 (%)</b></span><input class="ctrl" id="nx-inline-chat-scale" type="number" min="25" max="200" step="5" value="100"></div>
+            <div class="row" data-in="manage"><span class="row-text"><b>이미지 크게보기</b></span>
               <select class="ctrl" id="nx-image-press"><option value="off">사용안함</option><option value="two">더블 탭</option><option value="three">트리플 탭</option><option value="hold" selected>꾸욱 누르기</option><option value="both">꾸욱 + 더블탭</option></select>
             </div>
-            <div class="row"><span class="row-text"><b>캐릭터 참고이미지</b></span>
+            <div class="row" data-in="draw"><span class="row-text"><b>캐릭터 참고이미지</b></span>
               <select class="ctrl" id="nx-char-ref-mode"><option value="off" selected>안함</option><option value="vibe">NAI vibe</option><option value="image">NAI image reference</option></select>
             </div>
-            <div class="row"><span class="row-text"><b>참고 Strength</b></span><input class="ctrl" id="nx-char-ref-strength" type="number" min="0.01" max="5" step="0.01" value="0.6"></div>
-            <div class="row"><span class="row-text"><b>참고 Fidelity</b></span><input class="ctrl" id="nx-char-ref-fidelity" type="number" min="0.01" max="1" step="0.01" value="1"></div>
-            <div class="row"><span class="row-text"><b>참고 Image 종류</b></span>
+            <div class="row" data-in="draw"><span class="row-text"><b>참고 Strength</b></span><input class="ctrl" id="nx-char-ref-strength" type="number" min="0.01" max="5" step="0.01" value="0.6"></div>
+            <div class="row" data-in="draw"><span class="row-text"><b>참고 Fidelity</b></span><input class="ctrl" id="nx-char-ref-fidelity" type="number" min="0.01" max="1" step="0.01" value="1"></div>
+            <div class="row" data-in="draw"><span class="row-text"><b>참고 Image 종류</b></span>
               <select class="ctrl" id="nx-char-ref-image-type"><option value="character">character</option><option value="character_mainoutfit">character + 같은 옷 (V5)</option><option value="character&style" selected>character & style</option><option value="character&style_anyoutfit">character & style, 옷은 자유 (V5)</option><option value="style">style</option><option value="costume">outfit · 옷만 (V5)</option></select>
             </div>
           </div>
         </div>
         </div>
         </div>
-        <div class="group">
+        <div class="group" data-in="manage">
           <h3>데이터</h3>
           <div class="stack">
             <div class="actions">
@@ -1399,7 +1441,7 @@
             </div>
           </div>
         </div>
-      <div class="group nx-settings-presets" id="nx-settings-presets">
+      <div class="group nx-settings-presets" id="nx-settings-presets" data-in="manage">
   <h3>설정 프리셋</h3>
   <div class="nx-sp-picker"><label class="sr-only" for="nx-sp-select">설정 프리셋 선택</label><select class="ctrl" id="nx-sp-select"><option value="">불러오는 중…</option></select><div class="nx-sp-selected-actions"><button type="button" id="nx-sp-save" title="선택한 프리셋을 현재 설정으로 저장">저장</button><button type="button" id="nx-sp-edit" title="선택한 프리셋 이름과 내용 편집">편집</button><button type="button" id="nx-sp-delete" title="선택한 프리셋 삭제">삭제</button><button type="button" class="btn" id="nx-sp-apply">적용</button></div></div>
   <p id="nx-sp-description" class="nx-sp-hint"></p>
@@ -1413,7 +1455,7 @@
       <section class="pane" id="gen_options">
         <div class="dash-cols">
         <div class="dash-left">
-        <div class="group">
+        <div class="group" data-in="draw">
           <h3>기본</h3>
           <div class="stack">
             <div class="row nx-count-row"><span class="row-text"><b>생성 장수</b><small>최소 ~ 최대</small></span>
@@ -1430,7 +1472,7 @@
             </div>
           </div>
         </div>
-        <div class="group">
+        <div class="group" data-in="draw">
           <h3>NovelAI</h3>
           <div class="stack">
             <div class="row" data-nx-help-id="nx-gen-effort-v5" hidden><span class="row-text"><b>Effort</b><small>Medium: V5 Full · 14 Steps · Euler Ancestral<br>부정 프롬프트·CFG rescale 사용 안 함</small></span>
@@ -1446,7 +1488,7 @@
             <label class="row" data-nx-help-id="nx-character-height"><span class="row-text"><b>캐릭터 키 넣기</b></span><span class="sw"><input id="nx-character-height" type="checkbox" checked></span></label><label class="row" data-nx-help-id="nx-character-age"><span class="row-text"><b>캐릭터 나이 넣기</b></span><span class="sw"><input id="nx-character-age" type="checkbox" checked></span></label><label class="row"><span class="row-text"><b>자동 비율 조절</b></span><span class="sw"><input id="nx-auto-aspect" type="checkbox"></span></label>
           </div>
         </div>
-        <div class="group">
+        <div class="group" data-in="draw">
           <h3>캐릭터 태그</h3>
           <div class="stack">
             <label class="row"><span class="row-text"><b>캐릭 1명일 때 solo</b></span><span class="sw"><input id="nx-person-tag-solo" type="checkbox"></span></label>
@@ -1483,37 +1525,37 @@
         <div class="group">
           <h3>LLM 버릇</h3>
           <div class="stack">
-            <label class="row"><span class="row-text"><b>CharAppearance 누적</b></span><span class="sw"><input id="nx-appearance" type="checkbox" checked></span></label>
-            <label class="row"><span class="row-text"><b>태거 오류 시 재시도</b></span><span class="sw"><input id="nx-llm-json-retry" type="checkbox"></span></label>
-            <label class="row" data-nx-help-id="nx-llm-guardrail-preset"><span class="row-text"><b>역바태칼 프리셋</b></span><select class="ctrl" id="nx-llm-guardrail-preset"><option value="none" selected>사용 안 함</option><option value="auto">자동</option><option value="gemini">Gemini 계열</option><option value="deepseek">DeepSeek 계열</option><option value="glm">GLM 계열</option></select></label>
-            <label class="row"><span class="row-text"><b>역바</b></span><select class="ctrl" id="nx-llm-reverse-bar"><option value="off">안함</option><option value="memo">비망록</option><option value="authority">권위</option></select></label>
+            <label class="row" data-in="draw"><span class="row-text"><b>CharAppearance 누적</b></span><span class="sw"><input id="nx-appearance" type="checkbox" checked></span></label>
+            <label class="row" data-in="prompts"><span class="row-text"><b>태거 오류 시 재시도</b></span><span class="sw"><input id="nx-llm-json-retry" type="checkbox"></span></label>
+            <label class="row" data-nx-help-id="nx-llm-guardrail-preset" data-in="prompts"><span class="row-text"><b>역바태칼 프리셋</b></span><select class="ctrl" id="nx-llm-guardrail-preset"><option value="none" selected>사용 안 함</option><option value="auto">자동</option><option value="gemini">Gemini 계열</option><option value="deepseek">DeepSeek 계열</option><option value="glm">GLM 계열</option></select></label>
+            <label class="row" data-in="prompts"><span class="row-text"><b>역바</b></span><select class="ctrl" id="nx-llm-reverse-bar"><option value="off">안함</option><option value="memo">비망록</option><option value="authority">권위</option></select></label>
             <label class="block"><span>비망록 내용</span><textarea id="nx-client-direction" placeholder="예: 이번 장면은 밤, 비 오는 거리"></textarea></label>
             <label class="row"><span class="row-text"><b>포커스 캐릭터</b></span><input class="ctrl" id="nx-client-focus" placeholder="예: 엘로디아"></label>
-            <label class="row"><span class="row-text"><b>태칼</b></span><span class="sw"><input id="nx-llm-tag-cal" type="checkbox"></span></label>
-            <label class="row"><span class="row-text"><b>전처리(저능력 모델용)</b></span><span class="sw"><input id="nx-preprocess" type="checkbox"></span></label>
-            <label class="row" data-nx-help-id="nx-omni-helper"><span class="row-text"><b>⚛️ omni 보조 프롬</b></span><span class="sw"><input id="nx-omni-helper" type="checkbox"></span></label>
-            <label class="row"><span class="row-text"><b>스트리밍 키워드</b></span><span class="sw"><input id="nx-stream-keywords-on" type="checkbox"></span></label>
-            <label class="block"><span>키워드</span><textarea id="nx-stream-keywords" placeholder="future plan, RP-Guide"></textarea></label>
+            <label class="row" data-in="prompts"><span class="row-text"><b>태칼</b></span><span class="sw"><input id="nx-llm-tag-cal" type="checkbox"></span></label>
+            <label class="row" data-in="prompts"><span class="row-text"><b>전처리(저능력 모델용)</b></span><span class="sw"><input id="nx-preprocess" type="checkbox"></span></label>
+            <label class="row" data-nx-help-id="nx-omni-helper" data-in="draw"><span class="row-text"><b>⚛️ omni 보조 프롬</b></span><span class="sw"><input id="nx-omni-helper" type="checkbox"></span></label>
+            <label class="row" data-in="draw"><span class="row-text"><b>스트리밍 키워드</b></span><span class="sw"><input id="nx-stream-keywords-on" type="checkbox"></span></label>
+            <label class="block" data-in="draw"><span>키워드</span><textarea id="nx-stream-keywords" placeholder="future plan, RP-Guide"></textarea></label>
             <div data-nx-help-id="nx-stream-lines">
-              <div class="row"><label class="row-text" for="nx-stream-lines-on"><b>줄 단위 선행생성(beta)</b></label><label class="sw" aria-label="줄 단위 선행생성(beta) 켜기"><input id="nx-stream-lines-on" type="checkbox"></label></div>
-              <div class="row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap">
+              <div class="row" data-in="draw"><label class="row-text" for="nx-stream-lines-on"><b>줄 단위 선행생성(beta)</b></label><label class="sw" aria-label="줄 단위 선행생성(beta) 켜기"><input id="nx-stream-lines-on" type="checkbox"></label></div>
+              <div class="row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap" data-in="draw">
                 <input class="ctrl" id="nx-stream-lines-count" type="number" min="2" max="100" step="1" value="30" aria-label="선행 생성할 줄 수" style="width:54px;min-width:54px;padding:4px 6px"><span>줄마다 이미지</span>
                 <input class="ctrl" id="nx-stream-lines-image-min" type="number" min="0" max="20" step="1" value="0" aria-label="줄 구간당 최소 이미지 수" style="width:48px;min-width:48px;padding:4px 6px"><span>~</span>
                 <input class="ctrl" id="nx-stream-lines-image-max" type="number" min="0" max="20" step="1" value="2" aria-label="줄 구간당 최대 이미지 수" style="width:48px;min-width:48px;padding:4px 6px"><span>개</span>
               </div>
             </div>
             <div data-nx-help-id="nx-stream-inline">
-              <div class="row"><label class="row-text" for="nx-stream-inline-on"><b>Risu 메인 모델 메시지 스트리밍 중에 태그 생성</b></label><label class="sw" aria-label="Risu 메인 모델 메시지 스트리밍 중에 태그 생성 켜기"><input id="nx-stream-inline-on" type="checkbox"></label></div>
-              <div class="row"><label class="row-text" for="nx-stream-inline-autogen">이미지 바로 생성</label><label class="sw" aria-label="이미지 바로 생성 켜기"><input id="nx-stream-inline-autogen" type="checkbox" checked></label></div>
-              <div class="row"><label class="row-text" for="nx-stream-inline-cast">새 캐릭터를 맨 앞에 쓰기</label><label class="sw" aria-label="새 캐릭터를 맨 앞에 쓰기 켜기"><input id="nx-stream-inline-cast" type="checkbox" checked></label></div>
-              <div class="row"><label class="row-text" for="nx-stream-inline-asset-meta">에셋 메타데이터 참고</label><label class="sw" aria-label="에셋 메타데이터 참고 켜기"><input id="nx-stream-inline-asset-meta" type="checkbox" checked></label></div>
-              <div class="row"><label class="row-text" for="nx-stream-fill-looks">외형 없는 인물은 보조 모델로 채우고 생성<small>나머지 그림은 기다리지 않고 먼저 그림</small></label><label class="sw" aria-label="외형 없는 인물은 보조 모델로 채우고 생성 켜기"><input id="nx-stream-fill-looks" type="checkbox" checked></label></div>
-              <div class="row"><label class="row-text" for="nx-stream-roster-all">저장된 캐릭터 목록 전부 보내기<small>목록의 인물이 이야기에 끼어들 수 있음 · 감수하고 쓰기</small></label><label class="sw" aria-label="저장된 캐릭터 목록 전부 보내기 켜기"><input id="nx-stream-roster-all" type="checkbox"></label></div>
-              <div class="row"><label class="row-text" for="nx-stream-tag-bracket">블록 괄호<small>다른 모듈이 [[ ]] 블록을 지울 때만 바꾸기</small></label><select class="ctrl" id="nx-stream-tag-bracket" aria-label="스트리밍 태그 블록 괄호"><option value="square" selected>[[ ]] · 기본</option><option value="math">⟦ ⟧</option><option value="percent">%% %%</option><option value="dollar">$$ $$</option><option value="at">@@ @@</option></select></div>
+              <div class="row" data-in="draw"><label class="row-text" for="nx-stream-inline-on"><b>Risu 메인 모델 메시지 스트리밍 중에 태그 생성</b></label><label class="sw" aria-label="Risu 메인 모델 메시지 스트리밍 중에 태그 생성 켜기"><input id="nx-stream-inline-on" type="checkbox"></label></div>
+              <div class="row" data-in="draw"><label class="row-text" for="nx-stream-inline-autogen">이미지 바로 생성</label><label class="sw" aria-label="이미지 바로 생성 켜기"><input id="nx-stream-inline-autogen" type="checkbox" checked></label></div>
+              <div class="row" data-in="draw"><label class="row-text" for="nx-stream-inline-cast">새 캐릭터를 맨 앞에 쓰기</label><label class="sw" aria-label="새 캐릭터를 맨 앞에 쓰기 켜기"><input id="nx-stream-inline-cast" type="checkbox" checked></label></div>
+              <div class="row" data-in="draw"><label class="row-text" for="nx-stream-inline-asset-meta">에셋 메타데이터 참고</label><label class="sw" aria-label="에셋 메타데이터 참고 켜기"><input id="nx-stream-inline-asset-meta" type="checkbox" checked></label></div>
+              <div class="row" data-in="draw"><label class="row-text" for="nx-stream-fill-looks">외형 없는 인물은 보조 모델로 채우고 생성<small>나머지 그림은 기다리지 않고 먼저 그림</small></label><label class="sw" aria-label="외형 없는 인물은 보조 모델로 채우고 생성 켜기"><input id="nx-stream-fill-looks" type="checkbox" checked></label></div>
+              <div class="row" data-in="draw"><label class="row-text" for="nx-stream-roster-all">저장된 캐릭터 목록 전부 보내기<small>목록의 인물이 이야기에 끼어들 수 있음 · 감수하고 쓰기</small></label><label class="sw" aria-label="저장된 캐릭터 목록 전부 보내기 켜기"><input id="nx-stream-roster-all" type="checkbox"></label></div>
+              <div class="row" data-in="draw"><label class="row-text" for="nx-stream-tag-bracket">블록 괄호<small>다른 모듈이 [[ ]] 블록을 지울 때만 바꾸기</small></label><select class="ctrl" id="nx-stream-tag-bracket" aria-label="스트리밍 태그 블록 괄호"><option value="square" selected>[[ ]] · 기본</option><option value="math">⟦ ⟧</option><option value="percent">%% %%</option><option value="dollar">$$ $$</option><option value="at">@@ @@</option></select></div>
             </div>
           </div>
         </div>
-        <div class="group">
+        <div class="group" data-in="draw">
           <h3>고정 프롬프트</h3>
           <div class="stack">
             <label class="block"><span>선행</span><textarea id="nx-fixed-prompt-prefix" placeholder="프리셋·장면 앞에 항상 붙음"></textarea></label>

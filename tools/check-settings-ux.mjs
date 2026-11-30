@@ -258,11 +258,13 @@ try {
     assert.equal(live.shadow,'none');
     if (tab === 'dashboard') {
       assert.equal(await page.locator('#nx-tts-exclusions,#nx-tts-exclude-text').count(),0,'TTS options are not on the illustration dashboard');
-      assert.equal(await page.locator('#nx-tabs .nx-nav-label').allTextContents().then(t=>t.join('|')),'삽화 쓰기|삽화 연결|TTS · BGM · 감정 에셋|보기');
-      // Five entries share the curation slot; data-sound-page picks the page. TTS 캐릭터 comes right under BGM·효과음,
-      // and the model settings last, under 뷰어 및 감정 에셋.
-      assert.deepEqual(await page.locator('#nx-tabs [data-nx-tab="curation"]').allTextContents(),['TTS 설정(beta)','BGM·효과음','TTS 캐릭터','뷰어 및 감정 에셋','TTS·BGM·JEV 모델 설정']);
-      assert.deepEqual(await page.locator('#nx-tabs [data-nx-tab="curation"]').evaluateAll(n=>n.map(b=>b.dataset.soundPage)),['tts','sound','people','asset','models']);
+      assert.equal(await page.locator('#nx-tabs .nx-nav-label').allTextContents().then(t=>t.join('|')),'만들기|그림에 쓰는 것|소리에 쓰는 것|그 밖에');
+      // The home's twelve places, three to a row; the curation slot serves five of them (data-sound-page picks the
+      // page, data-open-panel the list a place opens on) and two more pages reached through a place's chips.
+      assert.deepEqual(await page.locator('#nx-tabs > [data-area]').evaluateAll(n=>n.map(b=>b.dataset.title)),['그림','소리','옴니 뷰어','캐릭터','스타일','프롬프트','목소리','음악','효과음','갤러리','API 연결','관리']);
+      assert.deepEqual(await page.locator('#nx-tabs [data-nx-tab="curation"]').evaluateAll(n=>n.map(b=>b.dataset.title)),['소리','옴니 뷰어','목소리','음악','효과음','TTS 캐릭터','TTS·BGM·JEV 모델 설정']);
+      assert.deepEqual(await page.locator('#nx-tabs [data-nx-tab="curation"]').evaluateAll(n=>n.map(b=>b.dataset.soundPage)),['tts','asset','tts','sound','sound','people','models']);
+      assert.deepEqual(await page.locator('#nx-tabs > [data-area][data-open-panel]').evaluateAll(n=>n.map(b=>b.dataset.openPanel)),['tts-voices','sound-bgm','sound-sfx']);
     }
     if (tab === 'models') {
       await page.locator('[data-backend="comfy"]').click();
@@ -302,36 +304,52 @@ try {
   // The five entries share one slot: moving between them must move the mark and the title too,
   // even when the vendor does not repaint (the slot is already open).
   await page.evaluate(async () => { const {t,paint}=globalThis.uxTestRuntime; t.uiTab='dashboard'; await paint(); });
-  const marked = () => page.evaluate(() => [[...document.querySelectorAll('#nx-tabs [data-nx-tab].active')].map(b => b.textContent.trim()), document.getElementById('nx-version-line')?.textContent]);
-  // The vendor opens the slot on pointerdown and paints at once; that first paint is already the chosen page (no flash of another).
-  await page.locator('#nx-tabs [data-sound-page="models"]').dispatchEvent('pointerdown');
+  const marked = () => page.evaluate(() => [[...document.querySelectorAll('#nx-tabs > [data-on]')].map(b => b.dataset.title), document.getElementById('nx-version-line')?.textContent]);
+  const shown = () => page.evaluate(() => [document.querySelector('#tts-settings-root')?.dataset.soundPage, [...document.querySelectorAll('#tts-settings-root section.panel')].filter(p => !p.hidden).map(p => p.id)]);
+  // The vendor opens the slot on pointerdown and paints at once; that first paint is already the chosen place (no flash of another).
+  await page.locator('#nx-tabs > [data-area="viewer"]').dispatchEvent('pointerdown');
   await page.waitForFunction(() => document.querySelector('#nx-main')?.getAttribute('data-nx-ux-tab') === 'curation', null, { timeout: 3000 });
-  assert.deepEqual(await marked(), [['TTS·BGM·JEV 모델 설정'], 'TTS·BGM·JEV 모델 설정'], 'pointerdown alone already opens the chosen sound page');
+  assert.deepEqual(await marked(), [['옴니 뷰어'], '옴니 뷰어'], 'pointerdown alone already opens the chosen place');
   await page.evaluate(async () => { const {t,paint}=globalThis.uxTestRuntime; t.uiTab='dashboard'; await paint(); });
-  for (const [name, label] of [['sound','BGM·효과음'],['people','TTS 캐릭터'],['models','TTS·BGM·JEV 모델 설정'],['asset','뷰어 및 감정 에셋'],['tts','TTS 설정(beta)'],['people','TTS 캐릭터'],['sound','BGM·효과음']]) {
-    await page.locator(`#nx-tabs [data-sound-page="${name}"]`).click();
-    await page.waitForFunction(label => document.querySelector('#nx-tabs [data-nx-tab].active')?.textContent.trim() === label, label, { timeout: 3000 }).catch(() => {});
-    assert.deepEqual(await marked(), [[label], label], `${name}: only the open sound page is marked`);
-    const shown = () => page.evaluate(() => [[...document.querySelectorAll('#tts-settings-root [data-tts-tab]')].filter(b => !b.hidden).map(b => b.dataset.ttsTab), [...document.querySelectorAll('#tts-settings-root section.panel')].filter(p => !p.hidden).map(p => p.id), document.querySelector('#tts-settings-root #tts-power-controls')?.hidden]);
-    // TTS 설정 from the menu opens on its first tab; its 음성 목록 is left open for the next entry.
-    if (name === 'tts') {
-      await page.waitForFunction(() => document.querySelector('#tts-settings-root')?.dataset.soundPage === 'tts', null, { timeout: 3000 });
-      assert.deepEqual(await shown(), [['tts-settings', 'tts-characters', 'tts-voices'], ['tts-settings'], false]);
-      await page.locator('#tab-voices').click();
-      await page.waitForFunction(() => !document.getElementById('tts-voices')?.hidden, null, { timeout: 3000 });
-      // A tap inside the page (on the open panel; with TTS off its controls are disabled) is no choice from the menu:
-      // the tab stays where it was put.
+  assert.deepEqual(await marked(), [['관리'], '관리'], 'the dashboard opened by itself is 관리');
+  assert.equal(await page.locator('#nx-area-chips button').allTextContents().then(t => t.join('|')), '화면|백업 · 문제 해결|업데이트', "a place with several pages shows them as chips");
+  assert.equal(await page.locator('#nx-main #nx-auto-gen-reply').isVisible(), true, 'a tab opened by itself (not through a place) shows all of its rows');
+  await page.locator('#nx-tabs > [data-area="manage"]').click();
+  await page.waitForFunction(() => document.querySelector('#nx-main')?.getAttribute('data-nx-area') === 'manage', null, { timeout: 3000 });
+  assert.equal(await page.locator('#nx-main #nx-auto-gen-reply').isVisible(), false, '관리, once chosen, does not show the rows 그림 owns');
+  assert.equal(await page.locator('#nx-main #nx-progress-toast').isVisible(), true);
+  // Five places share the one slot. Each marks only itself, names itself in the header, and opens on its own list,
+  // also when the slot is already open and the vendor does not repaint.
+  for (const [place, label, soundPage, panel] of [['sound','소리','tts','tts-settings'],['voices','목소리','tts','tts-voices'],['bgm','음악','sound','sound-bgm'],['sfx','효과음','sound','sound-sfx'],['viewer','옴니 뷰어','asset','emo-viewer'],['sound','소리','tts','tts-settings'],['bgm','음악','sound','sound-bgm']]) {
+    await page.locator(`#nx-tabs > [data-area="${place}"]`).click();
+    await page.waitForFunction(([soundPage, panel]) => document.querySelector('#tts-settings-root')?.dataset.soundPage === soundPage && !document.getElementById(panel)?.hidden, [soundPage, panel], { timeout: 3000 }).catch(() => {});
+    assert.deepEqual(await marked(), [[label], label], `${place}: only the open place is marked`);
+    assert.deepEqual(await shown(), [soundPage, [panel]], `${place}: opens on its own panel`);
+    if (place === 'voices') {
+      // A tap inside the page (on the open panel; with TTS off its controls are disabled) is no choice from the menu.
       await page.locator('#tts-voices').dispatchEvent('click');
       await page.waitForTimeout(150);
       assert.deepEqual((await shown())[1], ['tts-voices'], 'a tap inside the page leaves its open tab alone');
     }
-    // TTS 캐릭터: TTS 설정's three tabs, opened on 캐릭터 even when TTS 설정 was left on 음성 목록, its switch above them.
-    if (name === 'people') {
-      await page.waitForFunction(() => document.querySelector('#tts-settings-root')?.dataset.soundPage === 'people', null, { timeout: 3000 });
-      await page.waitForFunction(() => !document.getElementById('tts-characters')?.hidden, null, { timeout: 3000 }).catch(() => {});
-      assert.deepEqual(await shown(), [['tts-settings', 'tts-characters', 'tts-voices'], ['tts-characters'], false]);
-    }
   }
+  // 그림 is three of the vendor's tabs; its second chip is the dashboard, showing only what 그림 owns.
+  await page.locator('#nx-tabs > [data-area="draw"]').click();
+  await page.waitForFunction(() => document.querySelector('#nx-main')?.getAttribute('data-nx-ux-tab') === 'gen_options', null, { timeout: 3000 });
+  assert.equal(await page.locator('#nx-area-chips button').allTextContents().then(t => t.join('|')), '생성 옵션|자동 · 참고 · 저장|만화');
+  assert.equal(await page.locator('#nx-main #nx-llm-tag-cal').isVisible(), false, '그림 does not show the rows 프롬프트 owns');
+  await page.locator('#nx-area-chips button').nth(1).click();
+  await page.waitForFunction(() => document.querySelector('#nx-main')?.getAttribute('data-nx-ux-tab') === 'dashboard', null, { timeout: 3000 });
+  assert.deepEqual(await marked(), [['그림'], '그림'], 'the dashboard reached from 그림 stays 그림');
+  assert.equal(await page.locator('#nx-main #nx-auto-gen-reply').isVisible(), true);
+  assert.equal(await page.locator('#nx-main #nx-progress-toast').isVisible(), false, 'and hides what 관리 owns');
+  assert.equal(await page.locator('#nx-area-chips button[aria-pressed="true"]').textContent(), '자동 · 참고 · 저장');
+  // 캐릭터's second chip is TTS 캐릭터: the sound slot opened on its 캐릭터 tab, still under 캐릭터.
+  await page.locator('#nx-tabs > [data-area="chars"]').click();
+  await page.waitForFunction(() => document.querySelector('#nx-main')?.getAttribute('data-nx-ux-tab') === 'characters', null, { timeout: 3000 });
+  await page.locator('#nx-area-chips button').nth(1).click();
+  await page.waitForFunction(() => document.querySelector('#tts-settings-root')?.dataset.soundPage === 'people' && !document.getElementById('tts-characters')?.hidden, null, { timeout: 3000 }).catch(() => {});
+  assert.deepEqual(await marked(), [['캐릭터'], '캐릭터']);
+  assert.deepEqual(await shown(), ['people', ['tts-characters']]);
   // ⚡ 빠른 설정, left of 🔍: one window over the settings, the same size at every step, applied into the settings it asked about.
   await page.evaluate(async () => { const {t,paint}=globalThis.uxTestRuntime; t.uiTab='dashboard'; await paint(); });
   const headButtons = await page.evaluate(() => [...document.querySelectorAll('#nx-shell .head-actions > button')].map(b => b.id));

@@ -141,6 +141,7 @@ main.ts                     entry: builds the bridge, publishes globals
 | The bridge object itself (`fetch`, `ready`) | `src/bridge/native.ts` |
 | Shot-tag 도화지 (갤러리 「샷 태그 수정」) | `src/tag-studio/` — peel/assemble in `peel.ts`/`model.ts`, overlay in `mount.ts` |
 | 설정창 크롬 / TTS 탭 afterPaint | `src/settings-ux/` — CSS inject + `__INLAY_SETTINGS_UX__.afterPaint` |
+| 설정 홈 12칸 (그림 · 소리 · 옴니 뷰어 / 캐릭터 · 스타일 · 프롬프트 / 목소리 · 음악 · 효과음 / 갤러리 · API 연결 · 관리) | 메뉴 마크업 `docs/settings-ux-preview.html`의 `<nav class="nav nx-homenav">` (타일마다 `data-area`, 소리 쪽은 `data-sound-page` · `data-open-panel`; 칩으로 가는 탭은 `.nx-pages` 안에 숨긴 버튼), 로직 `src/settings-ux/areas.ts` (`AREAS`: 한 칸 = 원래 탭 하나 이상, 칩으로 넘김 · `paintAreas` 표시와 칩 · `showAreaFor` 검색 결과가 다른 칸의 줄일 때). 줄이 어느 칸에 보이는지는 미리보기의 `data-in` (대시보드 · 생성 옵션만): **칸을 직접 골랐을 때만** 다른 칸의 줄을 가리고, 탭이 다른 길로 열리면(검색, 채팅 버튼) 전부 보인다. 컨트롤은 원래 탭과 `#nx-*` 아이디를 그대로 쓰므로 읽기·저장은 안 바뀐다. 계획 전체는 `docs/ui-2.0-shell.html` (껍데기 = 계획, MOVES에 붙이는 순서) |
 | 대시보드 설정 프리셋 | `src/services/settings-presets.ts`, `src/domain/settings-preset.ts`, `src/settings-ux/settings-presets.ts` — 일반 설정 + 노트 4종, 기존 스타일/연결 유지 |
 | 설정 검색 · LLM한테 물어보기 (헤더 🔍) | 화면 `src/settings-ux/settings-search.ts` (탭 마크업에서 설정 목록·검색·이동/깜빡임, 질문 본문 만들기), 프롬프트·답 해석 `src/domain/settings-ask.ts` (번호+이름만, 상위 몇 개만 도움말), 호출 `src/services/settings-ask.ts` (`/v1/settings/ask`, 메인 LLM 1회, plain) |
 | 박제 후 읽기 | `src/services/tts.ts` (`card.tts_*`) |
