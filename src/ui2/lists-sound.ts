@@ -1,0 +1,151 @@
+import type { SoundItem, SoundKind } from '../core/sound-types';
+import { soundTags } from '../domain/sound/tags';
+import { omniSound } from '../services/sound-runtime';
+import { setWordsFor, wordsFor } from '../sound-ui/glossary';
+import { saveSoundData, soundData, soundReady } from '../storage/sound-store';
+import type { Item, ListTools, Provider, Query } from './lists';
+import { addStore, read } from './store';
+
+/**
+ * 음악 · 효과음: the two sound lists as shell lists. The items are the ones 1.x keeps (soundData().bgm / .sfx) and
+ * every change goes through the functions the 1.x list used (omniSound.add… / relink / remove, setWordsFor).
+ * The sheet that edits a sound reads and writes it as `clip:<field>`; a sound that does not exist yet is a draft here
+ * until 넣기.
+ */
+const KIND: Record<string, SoundKind> = { 음악: 'bgm', 효과음: 'sfx' };
+const FOLDER = 'folder:';
+/** The folder each list is inside ('' is the top, where folders show as tiles). */
+const inside: Record<SoundKind, string> = { bgm: '', sfx: '' };
+
+const list = (kind: SoundKind): SoundItem[] => (soundReady() ? omniSound.list(kind) : []);
+const find = (id: string): SoundItem | undefined => (soundReady() ? [...soundData().bgm, ...soundData().sfx].find(item => item.key === id) : undefined);
+const size = (bytes?: number): string => (bytes ? ` · ${(bytes / 1048576).toFixed(1)} MB` : '');
+function sub(item: SoundItem): string {
+  if (item.kind === 'sfx') { const words = wordsFor(item.key); if (words.length) return words.slice(0, 3).join(' · '); }
+  return item.source === 'youtube' ? '유튜브' : item.source === 'asset' ? `파일${size(item.bytes)}` : '주소';
+}
+
+function items(kind: SoundKind, query: Query): Item[] {
+  const words = query.find.trim().toLowerCase();
+  // 파일 is what is kept in the module; the third choice is YouTube for music and a link for effects.
+  const scoped = list(kind).filter(item => query.scope === 0 || (query.scope === 1 ? item.source === 'asset' : item.source === (kind === 'bgm' ? 'youtube' : 'url')));
+  const tile = (item: SoundItem): Item => [item.name, sub(item), '', item.key];
+  // Searching looks through every folder at once; otherwise the list shows one folder, with the folders as tiles at the top.
+  if (words) return scoped.filter(item => `${item.name} ${item.tags.join(' ')} ${item.note || ''}`.toLowerCase().includes(words)).map(tile);
+  const here = inside[kind];
+  if (here) return [['‹ 전체', here, '', FOLDER], ...scoped.filter(item => item.folder === here).map(tile)];
+  const folders = soundData().folders[kind].map((name): Item => [`📁 ${name}`, `${scoped.filter(item => item.folder === name).length}${kind === 'bgm' ? '곡' : '개'}`, '', FOLDER + name]);
+  return [...folders, ...scoped.filter(item => !item.folder || !soundData().folders[kind].includes(item.folder)).map(tile)];
+}
+
+/** The sound a clip sheet is making: nothing of it is stored until 넣기. */
+interface Draft { kind: SoundKind; name: string; tags: string; note: string; folder: string; words: string; url: string; from: 'url' | 'file' | 'eleven'; prompt: string; seconds: number; file: File | null }
+let draft: Draft | null = null;
+let editing = '';
+const blank = (kind: SoundKind): Draft => ({ kind, name: '', tags: '', note: '', folder: inside[kind], words: '', url: '', from: 'url', prompt: '', seconds: 0, file: null });
+
+/** Called when a clip sheet opens: `id` is a sound's key, or the list's "새 …" label for a new one. */
+export function openClip(id: string, kind: SoundKind): void {
+  editing = find(id) ? id : '';
+  draft = editing ? null : blank(kind);
+}
+export const clipNew = (): boolean => !!draft;
+export const clipKind = (): SoundKind | '' => draft?.kind ?? find(editing)?.kind ?? '';
+export const clipSource = (): string => (draft ? draft.from : find(editing)?.source === 'asset' ? 'asset' : 'link');
+export const clipTitle = (): string => (draft ? (draft.kind === 'bgm' ? '새 음악' : '새 효과음') : find(editing)?.name || '');
+export const clipFile = (): string => draft?.file?.name || '';
+export function setClipFile(file: File | null): void { if (draft) { draft.file = file; if (file && !draft.name) draft.name = file.name.replace(/\.[^.]+$/, ''); } }
+export const folderOptions = (): [string, string][] => { const kind = clipKind(); return [['', '미분류'], ...(kind ? soundData().folders[kind] : []).map((name): [string, string] => [name, name])]; };
+
+addStore('clip', {
+  get: () => {
+    if (draft) return { ...draft } as unknown as Record<string, unknown>;
+    const item = find(editing);
+    return item ? { name: item.name, tags: item.tags.join(', '), note: item.note || '', folder: item.folder || '', words: wordsFor(item.key).join(', '), url: item.url || '' } : undefined;
+  },
+  set: async patch => {
+    if (draft) { Object.assign(draft, patch); return; }
+    const item = find(editing);
+    if (!item) return;
+    // A link is checked before anything else changes: a bad one leaves the sound as it was.
+    if (typeof patch.url === 'string') await omniSound.relink(item.kind, item, patch.url);
+    if (typeof patch.name === 'string') item.name = patch.name.trim() || item.name;
+    if (typeof patch.tags === 'string') item.tags = soundTags(patch.tags);
+    if (typeof patch.folder === 'string') item.folder = patch.folder;
+    if (typeof patch.note === 'string') { if (patch.note.trim()) item.note = patch.note.trim().slice(0, 300); else delete item.note; }
+    // One word means one effect: giving a word here takes it from every other effect, as the 1.x editor did.
+    if (typeof patch.words === 'string') setWordsFor(item.key, patch.words.split(/[,，、\n]/).map(word => word.trim()).filter(Boolean));
+    await saveSoundData();
+  },
+});
+
+/** 넣기: makes the sound the draft describes, by the same three ways 1.x had. */
+async function add(): Promise<SoundItem> {
+  const d = draft!;
+  const base = { name: d.name, tags: d.tags, folder: d.folder };
+  const made = d.from === 'file'
+    ? await (async () => { if (!d.file) throw new Error('파일을 먼저 골라 주세요'); return omniSound.addFromFile(d.kind, { ...base, file: d.file }); })()
+    : d.from === 'eleven'
+      ? await omniSound.addFromEleven(d.kind, { ...base, note: d.note, prompt: d.prompt, duration: Number(d.seconds) || 0 })
+      : await (async () => { if (!d.url.trim()) throw new Error('주소를 적어 주세요'); return omniSound.addFromUrl(d.kind, { ...base, url: d.url }); })();
+  if (d.note.trim() && d.from !== 'eleven') made.note = d.note.trim().slice(0, 300);
+  if (d.kind === 'sfx' && d.words.trim()) setWordsFor(made.key, d.words.split(/[,，、\n]/).map(word => word.trim()).filter(Boolean));
+  await saveSoundData();
+  return made;
+}
+
+async function play(item: SoundItem): Promise<void> {
+  // A second tap on the music that is playing stops it.
+  if (item.kind === 'bgm' && omniSound.player.bgmKey === item.key) { omniSound.player.stopBgm(); return; }
+  await omniSound.play(item);
+}
+
+function provider(kind: SoundKind): Provider {
+  return {
+    items: query => items(kind, query),
+    pick: id => { if (!id.startsWith(FOLDER)) return false; inside[kind] = id.slice(FOLDER.length); return true; },
+    open: id => openClip(id, kind),
+    act(name, tools: ListTools): boolean {
+      const fail = (error: unknown): void => tools.toast(String((error as Error)?.message || error).slice(0, 140));
+      const cut = name.lastIndexOf(' · ');
+      const item = cut > 0 ? find(name.slice(0, cut)) : undefined;
+      if (item && name.slice(cut + 3) === '듣기') { void play(item).catch(fail); return true; }
+      if (name === '고른 것 삭제') {
+        const keys = new Set(tools.chosen());
+        if (!keys.size) { tools.toast('고른 것이 없어요'); return true; }
+        tools.confirm(`고른 ${keys.size}개 지우기`, async () => { await omniSound.remove(kind, keys); tools.clear(); tools.toast('지웠어요'); tools.redraw(); });
+        return true;
+      }
+      if (name === '고른 것 내보내기') {
+        const keys = new Set(tools.chosen());
+        tools.save(JSON.stringify({ kind, items: list(kind).filter(row => keys.has(row.key)), folders: soundData().folders[kind] }, null, 2), `omni-${kind}.json`);
+        return true;
+      }
+      return false;
+    },
+    sheetAct(name, tools): boolean {
+      const fail = (error: unknown): void => tools.toast(String((error as Error)?.message || error).slice(0, 140));
+      if (name === '넣기' && draft) {
+        tools.toast(draft.from === 'eleven' ? '만드는 중…' : '넣는 중…');
+        void add().then(made => { draft = null; editing = made.key; tools.close(); tools.toast(`「${made.name}」 넣었어요`); tools.redraw(); }, fail);
+        return true;
+      }
+      if (name === '파일 고르기' && draft) { void tools.file('audio/*,.mp3,.wav,.ogg,.m4a,.flac,.webm').then(file => { setClipFile(file); tools.redraw(); }); return true; }
+      const item = find(editing);
+      if (!item) return false;
+      if (name === '▶ 듣기') { void play(item).catch(fail); return true; }
+      if (name === '삭제') {
+        tools.confirm(`「${item.name}」 지우기`, async () => { await omniSound.remove(item.kind, new Set([item.key])); tools.close(); tools.toast('지웠어요'); tools.redraw(); });
+        return true;
+      }
+      return false;
+    },
+    title: clipTitle,
+    foot: () => (draft ? [['넣기', 'pri']] : [['▶ 듣기', 'pri'], ['삭제', 'bad']]),
+  };
+}
+
+export const SOUND_LISTS: Record<string, Provider> = { 음악: provider('bgm'), 효과음: provider('sfx') };
+export const soundKindOf = (menuKey: string): SoundKind | undefined => KIND[menuKey];
+/** Whether the 1.x sound settings let effects be made (the 만들기 choice needs the ElevenLabs key). */
+export const canMake = (): boolean => !!read('snd:elevenKey');

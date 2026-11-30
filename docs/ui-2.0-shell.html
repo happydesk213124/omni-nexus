@@ -383,6 +383,8 @@ h2:first-child { margin-top: 12px; }
 .tiles.home { grid-auto-rows: var(--tile-h, 98px); }
 .tiles.home .tile { min-height: 0; }
 .quota.wait b { color: var(--mute); }
+/* a list item's own picture fills its tile */
+.item .pic { background-size: cover; background-position: center; }
 </style>
 </head>
 <body>
@@ -1520,6 +1522,18 @@ SHEETS.prompt.sections[0].rows = SHEETS.prompt.sections[0].rows.filter(row => ro
   const rows = AREAS.manage.sections.find(sec => sec.t === '설정 묶음').rows;
   rows.splice(1, 0, { n: '새 묶음 이름', k: 'text', v: '', ph: '새로 · 복제할 때 쓸 이름' });
 }
+/* 소리 편집 시트: 새 소리는 주소 · 내 파일 · 만들기 가운데 하나로 넣고(넣기), 있는 소리는 그 자리에서 고친다.
+   clipNew · clipShows · clipKind는 플러그인이 알려 준다 (껍데기만 열면 '있는 소리 고치기' 모습) */
+SHEETS.clip.sections = [{ t: '소리', rows: [
+  { id: 'clipFrom', n: '가져올 곳', k: 'seg', v: 'url', o: [['url', '주소'], ['file', '내 파일'], ['eleven', '만들기']], when: ['clipNew', ['1']], old: '등록 방식' },
+  { id: 'clipUrl', n: '주소', k: 'text', v: '', ph: 'https://… · 음악은 유튜브 링크도', when: ['clipShows', ['link']], old: '오디오 파일 주소' },
+  { id: 'clipPick', n: '파일', k: 'btn', o: [['파일 고르기']], when: ['clipShows', ['file']], old: '파일 (mp3 · wav · ogg · m4a · flac · webm)' },
+  { id: 'clipPrompt', n: '만들 소리 설명', k: 'area', v: '', when: ['clipShows', ['eleven']], old: '만들 효과음 설명' },
+  { id: 'clipSeconds', n: '길이', k: 'num', v: 0, min: 0, max: 30, step: 0.5, unit: '초', when: ['clipShows', ['eleven']], old: '길이 (초 · 0이면 자동)' },
+  { n: '이름', k: 'text', v: '' }, { n: '느낌', k: 'text', v: '', ph: 'calm, rain', old: '태그' }, { n: '어울리는 상황', k: 'text', v: '', old: '상황' },
+  { id: 'clipFolder', n: '폴더', k: 'sel', v: '', o: [['', '미분류']] },
+  { id: 'clipWords', n: '이 낱말이 나오면', k: 'text', v: '', ph: '쾅, 펑', when: ['clipKind', ['sfx']], old: '용어집 단어' },
+] }];
 /* 옴니 뷰어: 뷰어를 끄는 스위치는 1.x에 없다 (그 이름의 스위치는 표정 그림 스위치였다). 첫 묶음은 '여는 곳'만 남긴다 */
 {
   const first = AREAS.viewer.sections[0];
@@ -1816,6 +1830,10 @@ const BIND = [
   ['notes/프롬프트/lorefilter_scan', null, { slot: 'prm:lorefilter_scan' }],
   ['notes/프롬프트/comic', null, { slot: 'prm:comic' }],
   ['@prompt/내용/글', '{s}', {}],
+  // 소리 편집 시트
+  ['#clipFrom', 'clip:from', {}], ['#clipUrl', 'clip:url', {}], ['#clipPrompt', 'clip:prompt', {}], ['#clipSeconds', 'clip:seconds', {}],
+  ['@clip/소리/이름', 'clip:name', {}], ['@clip/소리/느낌', 'clip:tags', {}], ['@clip/소리/어울리는 상황', 'clip:note', {}],
+  ['#clipFolder', 'clip:folder', { special: 'clipFolder' }], ['#clipWords', 'clip:words', {}],
   // 관리: 이 창이 잠깐 들고 있는 것 (저장하지 않는다)
   ['manage/백업 · 전부/API 키도 같이 내보내기', 'ui:backupKeys', { v: false }],
   ['manage/설정 묶음/지금 묶음', 'ui:bundle', { special: 'bundle' }],
@@ -2124,7 +2142,7 @@ function sectionHtml(sec) {
 }
 /* A library picks first and opens second. A tap selects; the selected tile's actions sit in one row under the list;
    a second tap on it, or 수정, opens it. 여러 개 turns the taps into check marks. */
-const SEL = { 스타일: '프리셋 1' }, MULTI = {};
+const SEL = HOOKS.real ? {} : { 스타일: '프리셋 1' }, MULTI = {}, SCOPE = {};
 const LIB_ACTS = {
   스타일: [['수정', 'open'], ['참고컷 생성'], ['Vibe컷 생성'], ['2순위로']],
   캐릭터: [['수정', 'open'], ['참고컷 생성'], ['목소리 듣기']],
@@ -2133,19 +2151,23 @@ const LIB_ACTS = {
 };
 function libHtml(lib) {
   const key = lib.menuKey || `${lib.sheet}-list`, multi = MULTI[key], picked = SEL[key];
-  const tiles = (HOOKS.items?.(lib) || lib.items).map(([name, sub, tag]) => {
-    const on = multi ? multi.has(name) : picked === name;
-    return `<button class="item${on ? ' on' : ''}" data-pick="${key}" data-open="${lib.sheet}" data-arg="${esc(name)}"><span class="pic">${multi ? `<i class="check">${on ? '✓' : ''}</i>` : ''}${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}">${tag.replace('!', '')}</i>` : ''}${[...name][0]}</span><b>${name}</b><span>${sub}</span></button>`;
+  const find = String(V[`find:${key}`] || ''), scope = SCOPE[key] || 0;
+  /* an item is [name, sub, tag, id, img]: the mock ones have no id (their name stands in) and no picture */
+  const all = HOOKS.items?.(lib, { key, find, scope }) || lib.items.filter(([name]) => !find || String(name).includes(find));
+  const tiles = all.map(([name, sub, tag, id, img]) => {
+    const arg = id ?? name, on = multi ? multi.has(arg) : picked === arg;
+    return `<button class="item${on ? ' on' : ''}" data-pick="${key}" data-open="${lib.sheet}" data-arg="${esc(arg)}"><span class="pic"${img ? ` style="background-image:url('${esc(img)}')"` : ''}>${multi ? `<i class="check">${on ? '✓' : ''}</i>` : ''}${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}">${esc(tag.replace('!', ''))}</i>` : ''}${img ? '' : esc([...String(name)][0] || '')}</span><b>${esc(name)}</b><span>${esc(sub ?? '')}</span></button>`;
   }).join('');
   const acts = LIB_ACTS[lib.menuKey] || [['수정', 'open']];
+  const chosen = all.find(([name, , , id]) => (id ?? name) === picked);
   const bar = multi
     ? `<div class="libbar"><b>${multi.size}개 고름</b><button class="btn sm" data-act="폴더로 옮기기">폴더로</button><button class="btn sm" data-act="고른 것 내보내기">내보내기</button><button class="btn sm bad" data-act="고른 것 삭제">삭제</button><button class="btn sm pri" data-multi="${key}">끝</button></div>`
-    : picked && lib.items.some(([name]) => name === picked)
-      ? `<div class="libbar"><b>${esc(picked)}</b>${acts.map(([label, how]) => how === 'open' ? `<button class="btn sm pri" data-open="${lib.sheet}" data-arg="${esc(picked)}">${label}</button>` : `<button class="btn sm" data-act="${esc(picked)} · ${label}">${label}</button>`).join('')}<button class="btn sm" data-open="item" data-arg="${esc(picked)}" aria-label="더 보기">${ic('dots', 16)}</button></div>`
+    : chosen
+      ? `<div class="libbar"><b>${esc(chosen[0])}</b>${acts.map(([label, how]) => how === 'open' ? `<button class="btn sm pri" data-open="${lib.sheet}" data-arg="${esc(picked)}">${label}</button>` : `<button class="btn sm" data-act="${esc(picked)} · ${label}">${label}</button>`).join('')}<button class="btn sm" data-open="item" data-arg="${esc(picked)}" aria-label="더 보기">${ic('dots', 16)}</button></div>`
       : '';
   if (lib.bare) return `<div class="grid" style="margin-top:12px">${tiles}</div>${bar}`;
-  return `<div class="bar"><label class="find">${ic('search', 18)}<input placeholder="${lib.find}"></label>`
-    + (lib.scope ? `<div class="seg">${lib.scope.map((s, at) => `<button aria-pressed="${at === 0}" data-act="${s}">${s}</button>`).join('')}</div>` : '')
+  return `<div class="bar"><label class="find">${ic('search', 18)}<input placeholder="${lib.find}" data-in="find:${key}" value="${esc(find)}"></label>`
+    + (lib.scope ? `<div class="seg">${lib.scope.map((s, at) => `<button aria-pressed="${at === scope}" data-scope="${key}" data-val="${at}">${s}</button>`).join('')}</div>` : '')
     + `<button class="btn${multi ? ' pri' : ''}" data-multi="${key}">여러 개</button><button class="btn" data-open="menu:${lib.menuKey}" data-arg="${lib.menuKey}" aria-label="더 보기">${ic('dots', 18)}</button></div>`
     + `<div class="grid"><button class="item add" data-open="${lib.sheet}" data-arg="${lib.add}"><span class="pic">${ic('plus', 26)}</span><b>${lib.add}</b></button>${tiles}</div>${bar}`;
 }
@@ -2366,12 +2388,12 @@ function drawSheet() {
   HOOKS.sync?.({ V, R, sheet, stack });
   const def = SHEETS[sheet.key], tabs = def.tabs, tab = tabs ? tabs[sheet.tab] : def, own = HOOKS.body?.(sheet);
   $('#sheet').classList.toggle('small', !!def.small);
-  $('#sheet').innerHTML = `<header>${stack.length > 1 ? `<button class="x" data-close="back" aria-label="뒤로">${ic('back', 18)}</button>` : ''}<b>${def.title ? def.title(sheet.arg) : esc(sheet.arg)}</b>${def.sub ? `<em>${def.sub}</em>` : ''}<button class="x" data-close="sheet" aria-label="닫기">${ic('x', 18)}</button></header>`
+  $('#sheet').innerHTML = `<header>${stack.length > 1 ? `<button class="x" data-close="back" aria-label="뒤로">${ic('back', 18)}</button>` : ''}<b>${esc(HOOKS.title?.(sheet) ?? '') || (def.title ? def.title(sheet.arg) : esc(sheet.arg))}</b>${def.sub ? `<em>${def.sub}</em>` : ''}<button class="x" data-close="sheet" aria-label="닫기">${ic('x', 18)}</button></header>`
     + (def.top ? def.top() : '')
     + (tabs ? `<div class="tabs"><div class="seg">${tabs.map((t, at) => `<button data-tab="${at}" aria-pressed="${at === sheet.tab}">${t.name}</button>`).join('')}</div></div>` : '')
     + `<div class="body">${own ?? `${tab.html ? tab.html() : ''}${(tab.sections || []).map(sectionHtml).join('')}${tab.lib ? libHtml(tab.lib) : ''}`}</div>`
     + (def.footHtml ? `<footer>${def.footHtml()}</footer>` : '')
-    + (def.foot ? `<footer>${def.foot.map(([label, tone]) => `<button class="btn ${tone || ''}" data-act="${label}">${label}</button>`).join('')}</footer>` : '');
+    + ((HOOKS.foot?.(sheet) ?? def.foot) ? `<footer>${(HOOKS.foot?.(sheet) ?? def.foot).map(([label, tone]) => `<button class="btn ${tone || ''}" data-act="${label}">${label}</button>`).join('')}</footer>` : '');
 }
 function closeLayer(which) {
   if (which === 'back' && stack.length > 1) { stack.pop(); sheet = stack[stack.length - 1]; drawSheet(); return; }
@@ -2425,8 +2447,10 @@ document.addEventListener('click', event => {
     const row = $(`[data-id="${CSS.escape(found)}"]`); row?.scrollIntoView({ block: 'center' }); row?.classList.add('flash'); return;
   }
   if ((el = hit('[data-multi]'))) { const key = el.dataset.multi; MULTI[key] = MULTI[key] ? null : new Set(); delete SEL[key]; redraw(); return; }
+  if ((el = hit('[data-scope]'))) { SCOPE[el.dataset.scope] = Number(el.dataset.val); redraw(); return; }
   if ((el = hit('[data-pick]'))) {
     const key = el.dataset.pick, name = el.dataset.arg;
+    if (HOOKS.pick?.(key, name) === true) { redraw(); return; }
     if (MULTI[key]) { MULTI[key].has(name) ? MULTI[key].delete(name) : MULTI[key].add(name); redraw(); return; }
     if (SEL[key] === name) return openSheet(el.dataset.open, name);
     SEL[key] = name; redraw(); return;
@@ -2445,6 +2469,7 @@ document.addEventListener('input', event => {
   if (el.id === 'q') { query = el.value.trim(); $('#page').innerHTML = query ? searchHtml() : view.kind === 'home' ? homeHtml() : areaHtml(view.id); return; }
   const id = el.dataset.in; if (!id) return;
   V[id] = el.value;
+  if (id.startsWith('find:')) { redraw(); return; }
   if (el.type === 'range') el.nextElementSibling.textContent = el.value + (R[id].unit ?? '%');
   if (el.tagName === 'SELECT') { HOOKS.changed?.(id, el.value); if (R[id]?.kids || HOOKS.real) { fresh = id; redraw(); } }
 });
@@ -2496,7 +2521,7 @@ matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => dra
 
 Object.assign(V, { power: true, showOld: false, showSay: false, tipDone: false, theme: 'sys', tint: 'gold', winCont: true, winNarr: true, winFollow: true, winAuto: true });
 draw();
-if (typeof SHELL_API === 'object' && SHELL_API) Object.assign(SHELL_API, { go, draw, redraw, openSheet, closeLayer, toast, V, R, AREAS, SHEETS, OPEN });
+if (typeof SHELL_API === 'object' && SHELL_API) Object.assign(SHELL_API, { go, draw, redraw, openSheet, closeLayer, toast, V, R, AREAS, SHEETS, OPEN, SEL, MULTI, SCOPE });
 </script>
 </body>
 </html>

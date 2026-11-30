@@ -2,6 +2,8 @@ import { openQuickSetup } from '../settings-ux/quick-setup';
 import { forSlot, gated, locked, rateOptions, save, shown, type ShellRow } from './binds';
 import { adopt, closeWindow, park, show, showing, type Page } from './embed';
 import { forgetQuota, quotaNow, status, sum } from './home';
+import { pickFile, saveFile, type ListTools, type Provider } from './lists';
+import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
 import { loadNotes, presetOptions } from './notes';
 import { runShell, shellCss, shellMarkup } from './shell.generated';
 import { act as backupAct, bundleOptions, loadBundles } from './backup';
@@ -21,14 +23,19 @@ const OLD: Record<string, Page[]> = {
   chars: [{ label: '외형', tab: 'characters' }, { label: '목소리', tab: 'curation', sound: 'people', panel: 'tts-characters' }],
   styles: [{ label: '스타일', tab: 'style_presets' }],
   voices: [{ label: '목소리', tab: 'curation', sound: 'tts', panel: 'tts-voices' }],
-  bgm: [{ label: '음악', tab: 'curation', sound: 'sound', panel: 'sound-bgm' }],
-  sfx: [{ label: '효과음', tab: 'curation', sound: 'sound', panel: 'sound-sfx' }],
+  // Shell lists already; the 1.x screen stays one tap away for what the shell list cannot do yet (folders, the ⋯ tools).
+  bgm: [{ label: '예전 화면', tab: 'curation', sound: 'sound', panel: 'sound-bgm' }],
+  sfx: [{ label: '예전 화면', tab: 'curation', sound: 'sound', panel: 'sound-sfx' }],
   words: [{ label: '낱말', tab: 'curation', sound: 'sound', panel: 'sound-glossary' }],
   bgs: [{ label: '배경', tab: 'curation', sound: 'asset', panel: 'emo-bg' }],
   gallery: [{ label: '갤러리', tab: 'explorer' }],
   manage: [{ label: '백업 · 문제 해결', tab: 'debug' }, { label: '업데이트', tab: 'changelog' }],
 };
-const WHOLE = new Set(['chars', 'styles', 'voices', 'bgm', 'sfx', 'words', 'bgs', 'gallery']);
+const WHOLE = new Set(['chars', 'styles', 'voices', 'words', 'bgs', 'gallery']);
+/** The lists that are shell lists already, by the name the shell gives each list. */
+const LISTS: Record<string, Provider> = { ...SOUND_LISTS };
+/** The list a place shows (for the buttons under it), and the list a sheet opened from that place edits. */
+const LIST_OF: Record<string, string> = { bgm: '음악', sfx: '효과음' };
 const THEME: ShellRow = { id: 'theme', k: 'seg', key: 'card.ui_theme', special: 'theme' };
 
 let host: HTMLElement | null = null;
@@ -38,12 +45,25 @@ const chosen: Record<string, number> = {};
 let embedShown = false;
 /** Every choice a 글 모델 sheet can offer; the first is only for the roles that can follow the 그림 태그 model. */
 let sources: [string, string][] | undefined;
+/** The sheet last seen on top: a list's edit sheet is told once what it is opening for. */
+let opened: Sheet | null = null;
+
+function tools(ui: Api, key: string): ListTools {
+  return {
+    toast: ui.toast, redraw: ui.redraw, save: saveFile, file: pickFile,
+    confirm: (question, run) => confirm(question, run, ui),
+    chosen: () => [...(ui.MULTI[key] || [])],
+    clear: () => { ui.MULTI[key] = null; },
+    close: () => ui.closeLayer('sheet'),
+  };
+}
+const listNow = (): Provider | undefined => LISTS[LIST_OF[area] || ''];
 
 /** The chips of a place that still has 1.x screens: its own page first (when it has one), then each 1.x screen. */
 function chips(id: string): string {
   const pages = OLD[id];
   if (!pages) return '';
-  const labels = [...(WHOLE.has(id) ? [] : ['설정']), ...pages.map(page => page.label)];
+  const labels = [...(WHOLE.has(id) ? [] : [LIST_OF[id] ? '목록' : '설정']), ...pages.map(page => page.label)];
   if (labels.length < 2) return '';
   const at = chosen[id] ?? 0;
   return `<div class="chips oldpages">${labels.map((label, index) => `<button class="chip plain" data-oldpage="${index}" aria-pressed="${index === at}">${label}</button>`).join('')}</div>`;
@@ -55,6 +75,13 @@ const HOOKS = {
   real: true,
   sync({ V, R, sheet, stack }: { V: Record<string, unknown>; R: Record<string, ShellRow>; sheet?: Sheet | null; stack?: Sheet[] }): void {
     seen(sheet, stack);
+    if (sheet !== opened) { opened = sheet ?? null; if (sheet?.key === 'clip') listNow()?.open?.(String(sheet.arg || '')); }
+    // What the clip sheet shows depends on what it is for: a new sound (by address, file or made) or one that exists.
+    V.clipNew = clipNew() ? '1' : '0';
+    V.clipKind = clipKind();
+    V.clipShows = clipNew() ? (clipSource() === 'url' ? 'link' : clipSource()) : clipSource();
+    if (R.clipFolder && sheet?.key === 'clip') R.clipFolder.o = folderOptions();
+    if (R.clipPick) (R.clipPick as ShellRow & { note?: string }).note = clipFile();
     const slot = slotNow(R);
     for (const row of Object.values(R)) {
       if (!row.key) continue;
@@ -88,6 +115,9 @@ const HOOKS = {
     if (name === '빠른 설정') { void openQuickSetup(); return true; }
     if (!api) return false;
     const ui = api;
+    const list = listNow();
+    if (list && sheet?.key === 'clip' && list.sheetAct?.(name, tools(ui, LIST_OF[area]!))) return true;
+    if (list && !sheet && list.act(name, tools(ui, LIST_OF[area]!))) return true;
     if (!sheet && area === 'manage') {
       // The row a button sits on says what it is about: two rows have a 처음으로.
       const where = String((ui.R[el.closest<HTMLElement>('[data-id]')?.dataset.id || ''] as { n?: string } | undefined)?.n || '');
@@ -106,6 +136,10 @@ const HOOKS = {
     return false;
   },
   body: (sheet: Sheet): string | undefined => (api ? body(sheet, api) : undefined),
+  items: (lib: { menuKey?: string }, query: { key: string; find: string; scope: number }) => LISTS[lib.menuKey || '']?.items(query),
+  pick: (key: string, id: string): boolean => LISTS[key]?.pick?.(id) === true,
+  title: (sheet: Sheet): string | undefined => (sheet.key === 'clip' ? listNow()?.title?.() : undefined),
+  foot: (sheet: Sheet): [string, string?][] | undefined => (sheet.key === 'clip' ? listNow()?.foot?.() : undefined),
   quota: () => quotaNow(() => api?.redraw()),
   status,
   sum,

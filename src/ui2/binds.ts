@@ -43,7 +43,7 @@ export interface ShellRow {
   max?: number;
 }
 type Special = 'theme' | 'doneSound' | 'personTag' | 'comicShare' | 'povShare' | 'family' | 'size' | 'keys' | 'key' | 'llmSource' | 'llmProvider' | 'secretText'
-  | 'ttsPower' | 'rate' | 'rates' | 'narrVol' | 'tags' | 'showName' | 'trProvider' | 'trLang' | 'slots' | 'twoFlags' | 'placeModule' | 'faceTag' | 'faceWords' | 'orOwn' | 'jevSite' | 'embedSite' | 'deeplPlan' | 'notePreset' | 'noteText' | 'bundle';
+  | 'ttsPower' | 'rate' | 'rates' | 'narrVol' | 'tags' | 'showName' | 'trProvider' | 'trLang' | 'slots' | 'twoFlags' | 'placeModule' | 'faceTag' | 'faceWords' | 'orOwn' | 'jevSite' | 'embedSite' | 'deeplPlan' | 'notePreset' | 'noteText' | 'bundle' | 'clipFolder';
 
 const VALUE_KINDS = new Set(['sw', 'seg', 'sel', 'num', 'range', 'pct', 'text', 'area', 'tint', 'key']);
 /** A row that holds a value but names no setting yet: drawn, and plainly not live. */
@@ -137,6 +137,7 @@ const READ: Record<Special, (row: ShellRow) => unknown> = {
   embedSite: row => String(read(one(row)) || 'openrouter'),
   deeplPlan: () => (String(read('tts:translation.url') || '').includes('api-free') ? 'free' : 'pro'),
   bundle: () => bundleNow(),
+  clipFolder: row => String(read(one(row)) ?? ''),
   notePreset: () => presetNow(),
   noteText: () => String(read('prm:author_note') ?? ''),
   faceWords: () => Object.entries((read('emo:words') || {}) as Record<string, string>).map(([word, face]) => `${word}=${face}`).join('\n'),
@@ -204,6 +205,7 @@ const WRITE: Record<Special, (value: unknown, row: ShellRow) => Record<string, u
   embedSite: (value, row) => ({ [one(row)]: value, ...(shouldAutoReplaceEmbeddingModel(read('snd:embed.model')) ? { 'snd:embed.model': defaultModelForEmbedding(value) } : {}) }),
   deeplPlan: value => ({ 'tts:translation.url': value === 'free' ? DEEPL.free : DEEPL.pro }),
   bundle: value => ({ 'ui:bundle': value }),
+  clipFolder: (value, row) => ({ [one(row)]: value }),
   // These two save through the preset rules (notes.ts), not as a plain key: see save().
   notePreset: () => ({}),
   noteText: () => ({}),

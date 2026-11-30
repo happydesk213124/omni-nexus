@@ -15,7 +15,10 @@ import { actions, read, write, writeMany } from './store';
  */
 export interface Sheet { key: string; arg?: string; tab?: number; from?: string }
 type Rows = Record<string, ShellRow & { n?: string; note?: string }>;
-export interface Ui { V: Record<string, unknown>; R: Rows; toast: (text: string) => void; redraw: () => void; openSheet: (key: string, arg: string) => void }
+export interface Ui {
+  V: Record<string, unknown>; R: Rows; toast: (text: string) => void; redraw: () => void; openSheet: (key: string, arg: string) => void;
+  closeLayer: (which: string) => void; MULTI: Record<string, Set<string> | null | undefined>; SEL: Record<string, string | undefined>;
+}
 
 let now: Sheet | null = null;
 let under: Sheet[] = [];
