@@ -11,14 +11,29 @@
   Every row keeps the label it had in 1.x as `old`, so nothing can be lost on the way: search finds both names.
 -->
 <style>
+/* Every colour is a token. Dark is the base; light only swaps the tokens. */
 :root {
-  --bg: #0c0f18; --panel: #141927; --panel-2: #1c2233; --line: #262d41;
-  --text: #eef0f7; --mute: #98a1b8;
-  --accent: #8257ff; --accent-soft: rgba(130, 87, 255, .16);
-  --ok: #35c486; --warn: #f2b441; --bad: #f2637e;
+  color-scheme: dark;
+  --bg: #100f0d; --panel: #1b1916; --panel-2: #27241e; --line: #37322a;
+  --text: #f4f0e7; --mute: #a59d8d;
+  --accent: #e8b84f; --accent-ink: #201704; --accent-soft: rgba(232, 184, 79, .15); --accent-text: #f0c868;
+  --ok: #4fc58d; --warn: #ff8f57; --bad: #f4728a;
+  --off: #454036; --shade: rgba(5, 4, 3, .62); --hero: linear-gradient(140deg, #4d3710, #1b1916 62%);
+  --ghost: rgba(255, 255, 255, .02); --fig: #4d463a; --pic-1: #5c4620; --pic-2: #25201a;
+  --pop: 0 20px 60px rgba(0, 0, 0, .5);
   --r-card: 18px; --r-ctl: 12px;
   --f-s: 12px; --f-m: 14px; --f-l: 16px; --f-xl: 22px;
   --ease: cubic-bezier(.2, .8, .2, 1);
+}
+:root[data-mode="light"] {
+  color-scheme: light;
+  --bg: #f6f2ea; --panel: #fffdf8; --panel-2: #eee8db; --line: #e1d9c8;
+  --text: #221d14; --mute: #756c5c;
+  --accent: #b47a0d; --accent-ink: #fff; --accent-soft: rgba(180, 122, 13, .13); --accent-text: #8c5e06;
+  --ok: #1f9d63; --warn: #d5561c; --bad: #cf3f5c;
+  --off: #cdc5b4; --shade: rgba(40, 32, 18, .38); --hero: linear-gradient(140deg, #fbe6b3, #fffdf8 62%);
+  --ghost: rgba(0, 0, 0, .025); --fig: #cfc6b3; --pic-1: #ecd9aa; --pic-2: #cdc1a3;
+  --pop: 0 20px 60px rgba(60, 45, 15, .22);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; }
@@ -32,106 +47,118 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .rail { display: none; }
 main { overflow: auto; overscroll-behavior: contain; scroll-behavior: smooth; }
 .top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 10px 16px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); }
-.top h1 { margin: 0; font-size: var(--f-l); flex: none; }
-.top .back { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--panel); }
+.top h1 { margin: 0; font-size: var(--f-l); flex: none; display: flex; align-items: center; gap: 6px; }
+.round { width: 36px; height: 36px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--panel); font-weight: 700; }
+.round[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .find { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border-radius: 999px; background: var(--panel); color: var(--mute); }
 .find input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); }
 .wrap { max-width: 720px; margin: 0 auto; padding: 4px 16px 96px; }
 @media (min-width: 900px) {
   .app { grid-template-columns: 232px 1fr; }
   .rail { display: flex; flex-direction: column; gap: 2px; padding: 16px 10px; border-right: 1px solid var(--line); overflow: auto; }
-  .top .back { display: none; }
+  .top .back { display: none !important; }
 }
 .brand { display: flex; align-items: center; gap: 8px; padding: 4px 10px 14px; font-weight: 700; font-size: var(--f-l); }
-.brand i { width: 22px; height: 22px; border-radius: 7px; background: var(--accent); }
 .rail small { padding: 14px 10px 4px; color: var(--mute); font-size: var(--f-s); }
-.rail button { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px; border-radius: var(--r-ctl); color: var(--mute); text-align: left; }
+.rail button { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 10px; border-radius: var(--r-ctl); color: var(--mute); text-align: left; }
 .rail button[aria-current="page"] { background: var(--accent-soft); color: var(--text); }
 .rail .grow { flex: 1; }
 
 /* home */
-.status { display: grid; gap: 12px; padding: 16px; border-radius: var(--r-card); background: linear-gradient(140deg, #2a1f55, var(--panel) 60%); }
-.status .line { display: flex; align-items: center; gap: 12px; }
+.status { display: grid; gap: 12px; padding: 16px; border-radius: var(--r-card); background: var(--hero); }
+.status .line { display: flex; align-items: center; gap: 10px; }
 .status b { font-size: var(--f-xl); flex: 1; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chips.mid { justify-content: center; }
 .chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; background: var(--panel-2); font-size: var(--f-s); color: var(--text); white-space: nowrap; }
 .chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
 .chip.warn::before { background: var(--warn); }
 .chip.off::before { background: var(--mute); }
 .chip.plain::before { display: none; }
-.chip[aria-pressed="true"] { background: var(--accent); }
+.chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 h2 { margin: 22px 4px 8px; font-size: var(--f-s); font-weight: 600; color: var(--mute); }
 .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.tile { position: relative; display: grid; gap: 4px; align-content: start; min-height: 100px; padding: 12px; border-radius: var(--r-card); background: var(--panel); text-align: left; min-width: 0; transition: transform .15s var(--ease), background .15s; }
+.tile { position: relative; display: grid; gap: 4px; align-content: start; min-height: 100px; min-width: 0; padding: 12px; border-radius: var(--r-card); background: var(--panel); text-align: left; transition: transform .15s var(--ease), background .15s; }
 .tile:active { transform: scale(.97); }
 .tile:hover { background: var(--panel-2); }
-.tile .ic { color: var(--accent); margin-bottom: 6px; }
+.tile .ic { color: var(--accent-text); margin-bottom: 6px; }
 .tile b { font-size: 15px; white-space: nowrap; }
 .tile span { font-size: var(--f-s); color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tile .sw { position: absolute; top: 12px; right: 12px; }
-.tile.is-off { opacity: .55; }
+/* the lists an area uses sit at its top, as the same tile made small */
+.links { margin: 8px 0 0; }
+.links .tile { min-height: 0; display: flex; align-items: center; gap: 8px; padding: 10px 12px; }
+.links .tile .ic { margin: 0; }
+.links .tile span { display: none; }
+.tip { display: flex; width: 100%; align-items: center; justify-content: space-between; margin: 6px 0 2px; padding: 10px 14px; border-radius: var(--r-ctl); background: var(--accent-soft); color: var(--accent-text); font-size: var(--f-s); }
 
 /* one row component */
 .card { border-radius: var(--r-card); background: var(--panel); overflow: hidden; }
 .row { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 8px 14px; border-top: 1px solid var(--line); }
 .card > .row:first-child, .kids > .row:first-child { border-top: 0; }
 .row.col { flex-direction: column; align-items: stretch; gap: 8px; padding: 12px 14px; }
+.row.col .ctl { flex-wrap: wrap; }
+.row.col .seg { width: 100%; }
 .row.tap { cursor: pointer; }
 .row.tap:hover { background: var(--panel-2); }
 .name { flex: 1; min-width: 0; }
+.name[data-say] { cursor: help; }
 .name em { font-style: normal; font-size: var(--f-s); color: var(--mute); margin-left: 6px; }
+.name.blank { display: none; }
+.show-old .name.blank { display: block; }
+/* the explanation: one sentence, shown when the name is tapped or when ? is on */
+.say { display: none; font-size: var(--f-s); color: var(--mute); margin-top: 2px; }
+.say.on, .show-say .say { display: block; }
+.say.on { color: var(--accent-text); }
 .old { display: none; font-size: var(--f-s); color: var(--warn); }
 .show-old .old { display: block; }
-.i { width: 20px; height: 20px; margin-left: 6px; vertical-align: -4px; border-radius: 50%; border: 1.5px solid var(--mute); color: var(--mute); font: 700 11px/1 Georgia, serif; display: inline-grid; place-items: center; }
-.i:hover { border-color: var(--accent); color: var(--accent); }
 .ctl { flex: none; display: flex; align-items: center; gap: 8px; color: var(--mute); }
-.kids { margin: 0 0 0 14px; border-left: 2px solid var(--accent-soft); background: rgba(255, 255, 255, .015); animation: drop .22s var(--ease); }
+.kids { margin: 0 0 0 14px; border-left: 2px solid var(--accent-soft); background: var(--ghost); }
 .kids .row { border-top: 1px solid var(--line); }
+.fresh { animation: drop .22s var(--ease); }
 @keyframes drop { from { opacity: 0; transform: translateY(-6px); } }
 .adv { display: flex; width: 100%; align-items: center; justify-content: center; gap: 6px; height: 44px; border-top: 1px solid var(--line); color: var(--mute); font-size: var(--f-s); }
 .adv .ic { transition: transform .2s; transform: rotate(90deg); }
 .adv[aria-expanded="true"] .ic { transform: rotate(-90deg); }
-.advrows { animation: drop .22s var(--ease); border-top: 1px solid var(--line); }
+.advrows { border-top: 1px solid var(--line); }
 .flash { animation: flash 1.4s; }
 @keyframes flash { 0%, 60% { background: var(--accent-soft); } }
+.exp { padding: 0 14px 12px; }
 
 /* controls: the only ones there are */
-.sw { width: 46px; height: 28px; border-radius: 999px; background: #353c52; position: relative; flex: none; transition: background .2s; }
-.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .2s var(--ease); }
+.sw { width: 46px; height: 28px; border-radius: 999px; background: var(--off); position: relative; flex: none; transition: background .2s; }
+.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .2s var(--ease), background .2s; }
 .sw[aria-checked="true"] { background: var(--accent); }
-.sw[aria-checked="true"]::after { transform: translateX(18px); }
+.sw[aria-checked="true"]::after { transform: translateX(18px); background: var(--accent-ink); }
 .seg { display: flex; padding: 3px; border-radius: var(--r-ctl); background: var(--panel-2); }
 .seg button { flex: 1; min-height: 32px; padding: 0 12px; border-radius: 9px; color: var(--mute); white-space: nowrap; }
-.seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 select, .field { height: 38px; padding: 0 10px; border-radius: var(--r-ctl); border: 1px solid var(--line); background: var(--panel-2); color: var(--text); max-width: 190px; }
 .row.col .field, .row.col select { max-width: none; width: 100%; }
-.row.col .ctl { flex-wrap: wrap; }
-.row.col .seg { width: 100%; }
 textarea.field { height: auto; min-height: 76px; padding: 10px; resize: vertical; }
 .step { display: flex; align-items: center; border-radius: var(--r-ctl); background: var(--panel-2); color: var(--text); }
 .step button { width: 34px; height: 36px; font-size: 18px; color: var(--mute); }
 .step output { min-width: 26px; text-align: center; font-variant-numeric: tabular-nums; }
 input[type="range"] { width: 120px; accent-color: var(--accent); }
 .btn { height: 38px; padding: 0 14px; border-radius: var(--r-ctl); background: var(--panel-2); color: var(--text); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
-.btn.pri { background: var(--accent); color: #fff; }
+.btn.pri { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .btn.bad { color: var(--bad); }
 .btn.sm { height: 32px; padding: 0 10px; font-size: var(--f-s); }
-.thumb { width: 44px; height: 44px; border-radius: 10px; background: linear-gradient(135deg, #3a2d6e, #1f2a48); flex: none; }
+.thumb { width: 44px; height: 44px; border-radius: 10px; background: linear-gradient(135deg, var(--pic-1), var(--pic-2)); flex: none; }
 
-/* library (styles, characters, gallery): the same toolbar and tile everywhere */
+/* library (styles, characters, voices, music, effects, backgrounds, gallery): the same toolbar and tile */
 .bar { display: flex; gap: 8px; margin: 8px 0 12px; flex-wrap: wrap; }
 .bar .find { flex: 1 1 160px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
 .item { display: grid; gap: 6px; text-align: left; }
-.item .pic { position: relative; aspect-ratio: 3/4; border-radius: 14px; background: linear-gradient(160deg, var(--c1, #3a2d6e), var(--c2, #182038)); display: grid; place-items: center; font-size: 26px; font-weight: 700; color: rgba(255, 255, 255, .5); overflow: hidden; }
-.item .tag { position: absolute; top: 6px; left: 6px; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 11px; line-height: 20px; background: var(--ok); color: #05130c; font-weight: 700; }
+.item .pic { position: relative; aspect-ratio: 3/4; border-radius: 14px; background: linear-gradient(160deg, var(--pic-1), var(--pic-2)); display: grid; place-items: center; font-size: 26px; font-weight: 700; color: var(--mute); overflow: hidden; }
+.item .tag { position: absolute; top: 6px; left: 6px; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 11px; line-height: 20px; font-style: normal; font-weight: 700; background: var(--ok); color: #05130c; }
 .item .tag.warn { background: var(--warn); }
 .item b { font-size: var(--f-m); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item span { font-size: var(--f-s); color: var(--mute); margin-top: -6px; }
-.item.add .pic { background: none; border: 1.5px dashed var(--line); color: var(--mute); }
+.item.add .pic { background: none; border: 1.5px dashed var(--line); }
 
 /* one sheet for anything you edit */
-.shade { position: fixed; inset: 0; z-index: 20; background: rgba(4, 6, 12, .6); opacity: 0; pointer-events: none; transition: opacity .25s; }
+.shade { position: fixed; inset: 0; z-index: 20; background: var(--shade); opacity: 0; pointer-events: none; transition: opacity .25s; }
 .shade.on { opacity: 1; pointer-events: auto; }
 .sheet { position: fixed; z-index: 21; left: 0; right: 0; bottom: 0; top: 6dvh; display: flex; flex-direction: column; border-radius: 22px 22px 0 0; background: var(--bg); transform: translateY(102%); transition: transform .32s var(--ease); }
 .sheet.on { transform: none; }
@@ -139,84 +166,98 @@ input[type="range"] { width: 120px; accent-color: var(--accent); }
 .sheet header { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; }
 .sheet header b { flex: 1; font-size: var(--f-l); }
 .sheet header em { font-style: normal; font-size: var(--f-s); color: var(--mute); }
-.x { width: 34px; height: 34px; border-radius: 50%; background: var(--panel); display: grid; place-items: center; }
+.x { width: 34px; height: 34px; flex: none; border-radius: 50%; background: var(--panel); display: grid; place-items: center; }
 .tabs { padding: 0 16px 8px; }
 .tabs .seg { overflow-x: auto; }
 .sheet .body { flex: 1; overflow: auto; padding: 0 16px 24px; }
 .sheet footer { display: flex; gap: 8px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .sheet footer .pri { flex: 1; justify-content: center; }
 
-/* the i popup */
-.pop { position: fixed; z-index: 31; left: 12px; right: 12px; bottom: 12px; max-width: 380px; margin: 0 auto; padding: 16px; border-radius: 22px; background: var(--panel-2); box-shadow: 0 20px 60px rgba(0, 0, 0, .5); opacity: 0; transform: translateY(16px) scale(.96); pointer-events: none; transition: opacity .2s, transform .28s var(--ease); }
-.pop.on { opacity: 1; transform: none; pointer-events: auto; }
-@media (min-width: 900px) { .pop { bottom: auto; top: 50%; translate: 0 -50%; } }
-.pop-shade { z-index: 30; }
-.pop b { font-size: var(--f-l); }
-.pop p { margin: 6px 0 12px; color: var(--mute); }
-.demo { position: relative; padding: 12px; border-radius: 14px; background: var(--bg); min-height: 120px; }
+/* the moving picture inside an explanation */
+.demo { position: relative; padding: 12px; border-radius: 14px; background: var(--bg); }
 .demo .state { display: flex; align-items: center; gap: 8px; font-size: var(--f-s); color: var(--mute); margin-bottom: 10px; }
 .demo .state .sw { scale: .8; }
 .demo .tags { display: flex; flex-wrap: wrap; gap: 6px; }
-.demo .t { height: 26px; padding: 0 9px; border-radius: 8px; background: var(--panel-2); font: 12px/26px ui-monospace, Consolas, monospace; transition: opacity .35s, max-width .35s, padding .35s, background .35s; max-width: 220px; overflow: hidden; white-space: nowrap; }
+.demo .t { height: 26px; padding: 0 9px; border-radius: 8px; background: var(--panel-2); font: 12px/26px ui-monospace, Consolas, monospace; transition: opacity .35s, max-width .35s, padding .35s, background .35s; max-width: 240px; overflow: hidden; white-space: nowrap; }
 .demo .t.on-only, .demo.on .t.off-only { max-width: 0; padding: 0; opacity: 0; }
-.demo.on .t.on-only { max-width: 220px; padding: 0 9px; opacity: 1; background: var(--accent-soft); }
-.demo .t.off-only { background: rgba(242, 99, 126, .16); }
+.demo.on .t.on-only { max-width: 240px; padding: 0 9px; opacity: 1; background: var(--accent-soft); }
+.demo .t.off-only { background: color-mix(in srgb, var(--bad) 18%, transparent); }
 .demo svg { display: block; margin: 0 auto 8px; }
-.demo .crop { transition: all .5s var(--ease); }
 .demo .msg { display: grid; gap: 6px; }
 .demo .ln { height: 8px; border-radius: 4px; background: var(--panel-2); }
-.demo .img { height: 0; border-radius: 8px; background: linear-gradient(135deg, #4a3a8e, #24345c); opacity: 0; transition: height .4s var(--ease), opacity .4s; }
+.demo .img { height: 0; border-radius: 8px; background: linear-gradient(135deg, var(--pic-1), var(--pic-2)); opacity: 0; transition: height .4s var(--ease), opacity .4s; }
 .demo:not(.on) .img.off-only, .demo.on .img.on-only { height: 42px; opacity: 1; }
 .demo .cap { margin-top: 10px; font-size: var(--f-s); color: var(--mute); min-height: 18px; }
-.demo .cap span { display: none; } .demo:not(.on) .cap .a, .demo.on .cap .b { display: inline; }
+.demo .cap span { display: none; }
+.demo:not(.on) .cap .a, .demo.on .cap .b { display: inline; }
 
-/* chat screen: one window frame for every floating thing */
-.chat { position: relative; min-height: calc(100dvh - 60px); padding: 12px 16px 220px; }
+/* chat screen: one window frame and one action bar for every floating thing */
+.chat { position: relative; min-height: calc(100dvh - 60px); padding: 12px 16px 240px; }
 .bubble { max-width: 560px; margin: 0 auto 12px; padding: 12px 14px; border-radius: 16px; background: var(--panel); }
-.bubble .ln { height: 9px; margin: 7px 0; border-radius: 5px; background: var(--panel-2); }
-.bubble .shot { height: 150px; margin: 10px 0 4px; border-radius: 12px; background: linear-gradient(135deg, #4a3a8e, #24345c); }
-.dock { position: fixed; z-index: 8; right: 12px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; }
-.fab { width: 48px; height: 48px; border-radius: 16px; background: var(--accent); color: #fff; display: grid; place-items: center; box-shadow: 0 8px 24px rgba(0, 0, 0, .4); }
-.win { position: fixed; z-index: 16; right: 12px; bottom: 76px; width: min(360px, calc(100vw - 24px)); max-height: 70dvh; display: flex; flex-direction: column; border-radius: 20px; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0, 0, 0, .55); transform-origin: bottom right; animation: winin .26s var(--ease); }
-@keyframes winin { from { opacity: 0; transform: scale(.9); } }
-.win header { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px 14px; cursor: grab; }
-.win header b { flex: 1; }
-.win .seg { margin: 0 10px 8px; }
-.win .body { overflow: auto; padding: 0 10px 10px; }
-.win footer { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--line); }
-.win footer .btn { flex: 1; justify-content: center; }
-.big { height: 190px; border-radius: 14px; background: linear-gradient(135deg, #4a3a8e, #24345c); margin-bottom: 8px; }
-.strip { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 8px; }
-.strip i { flex: none; width: 46px; height: 58px; border-radius: 8px; background: linear-gradient(135deg, #3a2d6e, #1f2a48); }
-.strip i.on { outline: 2px solid var(--accent); }
-
+.bubble .ln { display: block; height: 9px; margin: 7px 0; border-radius: 5px; background: var(--panel-2); }
+.shot { position: relative; height: 170px; margin: 10px 0 4px; border-radius: 12px; background: linear-gradient(135deg, var(--pic-1), var(--pic-2)); }
+.shot.wait { display: grid; place-items: center; width: 100%; height: 84px; background: none; border: 1.5px dashed var(--line); color: var(--mute); }
+.prog { position: sticky; top: 60px; z-index: 4; display: flex; width: max-content; margin: 0 auto 10px; background: var(--panel); box-shadow: var(--pop); }
+.over { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
+.over .btn, .cnt { height: 28px; padding: 0 8px; font-size: 11px; background: color-mix(in srgb, var(--bg) 78%, transparent); backdrop-filter: blur(6px); }
+.cnt { position: absolute; left: 8px; bottom: 8px; display: inline-flex; align-items: center; border-radius: 999px; }
 .acts { display: flex; gap: 6px; margin-top: 10px; }
-.win footer .acts { flex: 1; margin: 0; }
 .acts .btn { flex: 1; min-width: 0; padding: 0 8px; justify-content: center; }
 .acts .btn:last-child { flex: none; }
-.name.blank { display: none; }
-.show-old .name.blank { display: block; }
-.reader { position: fixed; inset: 0; z-index: 15; display: flex; flex-direction: column; background: linear-gradient(180deg, #2a2340, #0b0c14); animation: winin .26s var(--ease); }
-.reader header { display: flex; align-items: center; gap: 8px; padding: 12px 14px; }
-.reader header b { flex: 1; font-size: var(--f-l); }
-.stage { flex: 1; display: grid; place-items: end center; overflow: hidden; }
-.sprite { width: 160px; height: 62%; border-radius: 90px 90px 0 0; background: linear-gradient(180deg, #6a57a8, #2a2850); opacity: .85; animation: breathe 3.2s ease-in-out infinite; transform-origin: bottom; }
-@keyframes breathe { 50% { transform: scaleY(1.012); } }
-.linebox { margin: 0 12px; padding: 14px 16px; border-radius: var(--r-card); background: rgba(12, 15, 24, .92); border: 1px solid var(--line); cursor: pointer; }
-.linebox b { color: #b79cff; }
-.linebox p { margin: 6px 0 0; font-size: var(--f-l); min-height: 48px; }
-.linebox em { float: right; font-style: normal; font-size: var(--f-s); color: var(--mute); }
-.reader footer { display: flex; gap: 8px; align-items: center; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); }
-.reader footer .grow { flex: 1; }
-.now { padding: 12px 14px; border-radius: var(--r-card); background: var(--panel); }
+.acts.two { display: grid; grid-template-columns: 1fr 1fr; margin: 0; }
+.acts.two .btn:last-child { flex: 1; }
+.dock { position: fixed; z-index: 8; right: 12px; bottom: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.fab { width: 52px; height: 52px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); display: grid; place-items: center; box-shadow: var(--pop); }
+.winbar, .winfold { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--pop); }
+.winfold { flex-direction: column; align-items: stretch; }
+.win { position: fixed; z-index: 16; right: 12px; bottom: 80px; width: min(360px, calc(100vw - 24px)); max-height: 72dvh; display: flex; flex-direction: column; border-radius: 20px; background: var(--bg); border: 1px solid var(--line); box-shadow: var(--pop); transition: opacity .6s; }
+.win.fresh { animation: winin .26s var(--ease); transform-origin: bottom right; }
+.win.idle { opacity: .35; }
+@keyframes winin { from { opacity: 0; scale: .9; } }
+.win header { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px 18px; cursor: grab; touch-action: none; }
+.win header b { flex: 1; }
+.grip { position: absolute; top: 0; left: 0; width: 22px; height: 22px; cursor: nwse-resize; touch-action: none; border-radius: 20px 0 0 0; background: linear-gradient(135deg, var(--mute) 0 3px, transparent 3px 6px, var(--mute) 6px 8px, transparent 8px); opacity: .45; }
+.win .seg { margin: 0 10px 8px; }
+.win .body { flex: 1; overflow: auto; padding: 0 10px 10px; }
+.win footer { padding: 8px 10px; border-top: 1px solid var(--line); }
+.win footer .acts { margin: 0; }
+.win h2 { margin-top: 14px; }
+.big { position: relative; height: 190px; border-radius: 14px; background: linear-gradient(135deg, var(--pic-1), var(--pic-2)); margin-bottom: 8px; }
+.strip { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 8px; }
+.strip i { flex: none; width: 46px; height: 58px; border-radius: 8px; background: linear-gradient(135deg, var(--pic-1), var(--pic-2)); }
+.strip i.on { outline: 2px solid var(--accent); outline-offset: -2px; }
+.now { display: grid; gap: 10px; padding: 12px 14px; border-radius: var(--r-card); background: var(--panel); }
 .now span { color: var(--mute); }
-.now .chips { margin-top: 10px; justify-content: center; }
-.toast { position: fixed; z-index: 40; left: 50%; bottom: 24px; translate: -50% 0; padding: 10px 16px; border-radius: 999px; background: #fff; color: #111; font-size: var(--f-s); opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap; }
-.toast.on { opacity: 1; }
-.empty { padding: 40px 16px; text-align: center; color: var(--mute); }
+.seek { height: 5px; border-radius: 3px; background: var(--panel-2); overflow: hidden; }
+.seek i { display: block; height: 100%; background: var(--accent); }
+.time { display: flex; justify-content: space-between; margin-top: -6px; font-size: 11px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.lines { margin-top: 8px; }
+.hint { margin: 8px 4px 0; font-size: var(--f-s); color: var(--mute); }
 .hit { display: block; width: 100%; text-align: left; padding: 12px 14px; border-top: 1px solid var(--line); }
 .hit:first-child { border-top: 0; }
 .hit em { display: block; font-style: normal; font-size: var(--f-s); color: var(--mute); }
+.hit.cur { background: var(--accent-soft); }
+
+/* 옴니 뷰어 is a stage: its scene stays dark in both modes, its buttons are the same buttons */
+.reader { position: fixed; inset: 0; z-index: 15; display: flex; flex-direction: column; color: #f4f0e7; background: linear-gradient(180deg, #3a2c12, #0d0b08); }
+.reader.fresh { animation: winin .26s var(--ease); }
+.reader header { display: flex; align-items: center; gap: 8px; padding: 12px 14px; }
+.reader header b { flex: 1; font-size: var(--f-l); }
+.reader .btn, .reader .x { background: rgba(255, 255, 255, .13); color: #f4f0e7; }
+.reader .btn.pri { background: var(--accent); color: var(--accent-ink); }
+.stage { flex: 1; display: grid; place-items: end center; overflow: hidden; }
+.sprite { width: 160px; height: 62%; border-radius: 90px 90px 0 0; background: linear-gradient(180deg, #9a8250, #3a3020); opacity: .85; animation: breathe 3.2s ease-in-out infinite; transform-origin: bottom; }
+@keyframes breathe { 50% { transform: scaleY(1.012); } }
+.linebox { margin: 0 12px; padding: 14px 16px; border-radius: var(--r-card); background: rgba(13, 11, 8, .9); border: 1px solid rgba(255, 255, 255, .14); cursor: pointer; }
+.linebox b { color: #f0c868; }
+.linebox p { margin: 6px 0 0; font-size: var(--f-l); min-height: 48px; }
+.linebox em { float: right; font-style: normal; font-size: var(--f-s); opacity: .6; }
+.reader footer { display: flex; gap: 8px; align-items: center; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); }
+.reader footer .grow { flex: 1; }
+
+.toast { position: fixed; z-index: 40; left: 50%; bottom: 24px; translate: -50% 0; padding: 10px 16px; border-radius: 999px; background: var(--text); color: var(--bg); font-size: var(--f-s); opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap; }
+.toast.on { opacity: 1; }
+.empty { padding: 40px 16px; text-align: center; color: var(--mute); }
 </style>
 </head>
 <body>
@@ -229,8 +270,6 @@ input[type="range"] { width: 120px; accent-color: var(--accent); }
 </div>
 <div class="shade" id="shade" data-close="sheet"></div>
 <aside class="sheet" id="sheet"></aside>
-<div class="shade pop-shade" id="popShade" data-close="pop"></div>
-<div class="pop" id="pop"></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -908,12 +947,321 @@ HOME.push(
 );
 </script>
 <script>
-/* ---------------------------------------------------------------- engine */
-const V = {}, R = {}, OPEN = new Set();
-let view = { kind: 'home' }, sheet = null, query = '', demoTimer = 0, winTab = 0, winOpen = true, readerOpen = false, readerLine = 0;
-const stack = [];
+/* ---------------------------------------------------------------- second half of the data */
+Object.assign(IC, {
+  voices: 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M6 11a6 6 0 0 0 12 0 M12 17v4',
+  bgm: 'M9 18V6l10-2v12 M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z M19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z',
+  sfx: 'M12 3l1.8 5.2L19 6l-2.2 5.2L22 13l-5.2 1.8L19 20l-5.2-2.2L12 23l-1.8-5.2L5 20l2.2-5.2L2 13l5.2-1.8L5 6l5.2 2.2z',
+  bgs: 'M3 19l6-9 4 6 3-4 5 7z M16 7h.01',
+  star: 'M12 4l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z',
+});
+
+/* Lists are places of their own: on the home screen, and at the top of the area that uses them.
+   They used to be the third tab of a page under another page. */
+const dropRows = (rows, names) => rows.filter(row => !names.includes(row.n)).map(row => row.kids ? { ...row, kids: dropRows(row.kids, names) } : row);
+for (const id of ['sound', 'viewer']) for (const sec of AREAS[id].sections) sec.rows = dropRows(sec.rows, ['목소리 목록', '음악 목록', '효과음 목록', '낱말 → 효과음', '배경 목록']);
+AREAS.voices = { name: '목소리', old: 'TTS 설정 › 음성 목록 탭 · Irodori / Gemini / ElevenLabs 목소리 탭', lib: SHEETS.voices.lib, sections: [] };
+AREAS.bgm = { name: '음악', old: 'BGM·효과음 › BGM 목록 탭', lib: SHEETS.bgm.lib, sections: [] };
+AREAS.sfx = { name: '효과음', old: 'BGM·효과음 › 효과음 목록 탭', lib: SHEETS.sfx.lib, sections: [
+  { t: '낱말로 고르기', rows: [{ n: '낱말 → 효과음', k: 'nav', note: '쾅, 똑똑 …', open: 'words', old: '효과음 용어집 탭' }] },
+] };
+AREAS.bgs = { name: '배경', old: '뷰어 및 감정 에셋 › 배경 탭', lib: SHEETS.bgs.lib, sections: [] };
+AREAS.draw.links = ['styles', 'chars', 'gallery'];
+AREAS.sound.links = ['voices', 'bgm', 'sfx'];
+AREAS.viewer.links = ['chars', 'bgs'];
+AREAS.screen.sections[2].rows[0].kids[0].id = 'foldMode';
+
+HOME.length = 0;
+HOME.push(
+  { t: '만들기', tiles: [['draw', '답장마다 1~3장'], ['sound', '목소리 · 음악'], ['viewer', '표정 · 배경']] },
+  { t: '내 것', tiles: [['chars', '3명'], ['styles', '7개'], ['gallery', '128장'], ['voices', '42개'], ['bgm', '18곡'], ['sfx', '96개']] },
+  { t: '기본', tiles: [['link', '모델 · 키'], ['screen', '버튼 · 알림'], ['backup', '내보내기']] },
+);
+
+/* the chat window's own rows */
+delete SHEETS.winSound;
+SHEETS.winVoice = { sections: [{ t: '목소리', rows: [
+  { n: '목소리 크기', k: 'pct', v: 80 }, { n: '나레이션 크기', k: 'pct', v: 80 },
+  { n: '빠르기', k: 'seg', v: '1', o: [['0.8', '0.8×'], ['1', '1×'], ['1.2', '1.2×'], ['1.5', '1.5×']] },
+] }] };
+SHEETS.winMusic = { sections: [{ t: '음악 · 효과음', rows: [
+  { n: '음악 크기', k: 'pct', v: 40 }, { n: '목소리가 나올 때', k: 'pct', v: 20 },
+  { n: '효과음', k: 'sw', v: true, kids: [{ n: '효과음 크기', k: 'pct', v: 70 }, { n: '소리 낱말 보여 주기', k: 'sw', v: true, old: '글자 표시' }] },
+] }] };
+
+/* 샷 태그 수정 → 태그 고치기: the same sheet, the picture on top, and one "how to draw" block instead of one per character */
+const shotTop = () => `<div class="big" style="margin:0 16px 10px;height:210px"><span class="chip plain cnt">2 / 5</span>`
+  + `<button class="btn sm" data-act="린 자리 옮기기" style="position:absolute;left:22%;top:38%">린</button><button class="btn sm" data-act="유저 자리 옮기기" style="position:absolute;left:58%;top:44%">유저</button>`
+  + `<div class="over"><button class="btn" data-act="자리 보기">자리</button><button class="btn" data-act="화면에 맞추기">맞춤</button><button class="btn" data-act="크게 키우기">키우기</button></div></div>`;
+SHEETS.shot = { title: () => '태그 고치기', sub: '그림 #2', top: shotTop, foot: [['다시 그리기', 'pri'], ['이 그림으로 저장']], tabs: [
+  { name: '장면', sections: [
+    { t: '장면', rows: [
+      { n: '스타일', k: 'sel', v: '1', o: [['1', '프리셋 1'], ['2', '프리셋 2'], ['x', '직접 적기']], old: '선행 프리셋' },
+      { n: '장면 태그', k: 'area', v: 'classroom, window, evening, looking at viewer', old: 'main 후행' },
+      { n: '뺄 태그', k: 'area', v: '', old: '네거티브' },
+    ], adv: [
+      { n: '사람 수 태그', k: 'sel', v: 'a', o: [['a', '알아서'], ['n', '안 넣기']], old: '인원수 자동넣기 · 인원 태그' },
+      { n: '사람 수 태그 세기', k: 'num', v: 1, step: 0.1, max: 5, old: '강조' },
+      { n: '혼자면 solo', k: 'sw', v: true, old: '1명이면 solo' },
+      { n: '스타일 태그 직접', k: 'area', v: '', old: '선행 프리셋 › 직접' },
+    ] },
+  ] },
+  { name: '인물', sections: [
+    { t: '누구', rows: [
+      { n: '칸', k: 'seg', v: '1', o: [['1', '린'], ['2', '유저'], ['+', '＋']], old: 'C1 … C6 탭 · + 캐릭터 칸 추가' },
+      { n: '캐릭터', k: 'sel', v: 'r', o: [['r', '린'], ['u', '유저'], ['h', '한진우']], old: '캐릭터 고르기 · 캐릭터 이름' },
+    ] },
+    { t: '이 그림에서', rows: [
+      { n: '외형', k: 'area', v: 'black hair, short hair, amber eyes', old: 'appearance' },
+      { n: '하는 일', k: 'area', v: 'sitting, leaning on desk, smile', old: 'C{n} 후행' },
+      { n: '옷', k: 'sel', v: '1', o: [['d', '기본'], ['1', '교복'], ['2', '수영복']], old: '코스튬 이름' },
+      { n: '옷 상태', k: 'seg', v: 'c', o: [['c', '입음'], ['h', '반쯤'], ['n', '벗음']], old: '옷 상태' },
+      { n: '자리', k: 'btn', o: [['그림에서 끌기'], ['모델에게 맡기기']], old: '좌표 x / y · AI 좌표' },
+    ], adv: [
+      { n: '외형 세기', k: 'num', v: 1, step: 0.1, max: 5, old: 'weight · 약화' },
+      { n: '뺄 태그', k: 'area', v: '', old: 'UC' },
+      { n: '윗옷', k: 'text', v: 'school uniform', old: '상의' }, { n: '아래옷', k: 'text', v: 'pleated skirt', old: '하의' },
+      { n: '외형 그대로 두기', k: 'sw', v: false, old: '룩 고정' },
+      { n: '', k: 'btn', o: [['캐릭터에 저장'], ['이 칸 빼기', 'bad']], old: '저장 · 삭제 (탭 줄의 삭제)' },
+    ] },
+  ] },
+  { name: '그리는 법', sections: [
+    { t: '그리는 법', rows: [
+      { n: '모델', k: 'seg', v: 'k', o: [['k', '이 그림대로'], ['5', 'V5'], ['4', 'V4.5']], old: 'V4.5 / V5 / 이미지 값' },
+      { n: '모양', k: 'seg', v: 'p', o: [['p', '세로'], ['l', '가로'], ['s', '정사각']], old: '가로 / 세로 / 정사각' },
+      { n: '크기', k: 'sel', v: 'n', o: [['s', '작게'], ['n', '보통'], ['l', '크게'], ['w', '배경화면'], ['x', '직접']], old: '해상도' },
+      { n: '같은 시드로', k: 'sw', v: false, old: '고정 · 시드', kids: [{ n: '시드', k: 'text', v: '2948571203' }] },
+      { n: '계속 그리기', k: 'sw', v: false, old: '연속생성' },
+    ], adv: [
+      { n: '품질', k: 'seg', v: 'h', o: [['h', '높게'], ['m', '빠르게']], old: 'Effort' },
+      { n: 'Steps', k: 'num', v: 28, max: 50 }, { n: '가이던스', k: 'num', v: 5, step: 0.5, max: 10, old: 'cfg' }, { n: '리스케일', k: 'num', v: 0, step: 0.1, max: 1, old: 'rescale' },
+      { n: '샘플러', k: 'sel', v: 'a', o: [['a', 'Euler Ancestral'], ['e', 'Euler']] }, { n: '스케줄', k: 'sel', v: 'k', o: [['k', 'karras'], ['n', 'native']] },
+      { n: '남은 Anlas', note: '9,820', k: 'btn', o: [['새로 읽기']], old: '탭해서 할당량 새로고침' },
+    ] },
+  ] },
+  { name: '말로', sections: [
+    { t: '말로 고치기', rows: [
+      { n: '시킬 말', k: 'area', v: '', ph: '웃는 얼굴로, 창밖을 보게', old: '명령어' },
+      { n: '', k: 'btn', o: [['모델에게 시키기', 'pri'], ['바뀔 태그 미리 보기']], old: 'LLM 호출 · 조립 미리보기' },
+    ], adv: [
+      { n: '자주 쓰는 말', k: 'sel', v: '', o: [['', '없음'], ['a', '표정만'], ['b', '구도만']], old: 'LLM 명령 프리셋' },
+      { n: '항상 덧붙일 말', k: 'area', v: '', old: '후행 명령어' },
+    ] },
+  ] },
+  { name: '기록', lib: { bare: true, sheet: '', items: [['원본', '처음 그림', ''], ['다시 1', 'seed 2948…', ''], ['고침 2', 'seed 5512…', ''], ['다시 3', 'seed 0931…', '']] }, sections: [
+    { t: '이 그림의 기록', rows: [{ n: '', k: 'btn', o: [['전부 ZIP으로'], ['고른 것 지우기', 'bad']], old: '히스토리 zip으로 받기 · ✕' }] },
+  ] },
+] };
+/* 명령수정: the character's "말로 고치기" is the same thing in the same sheet */
+SHEETS.tell = { title: arg => `${arg} · 말로 고치기`, foot: [['모델에게 시키기', 'pri']], sections: [
+  { t: '말로 고치기', rows: [
+    { n: '시킬 말', k: 'area', v: '', ph: '머리를 길게, 안경 추가', old: '명령어' },
+    { n: '로어북도 보여 주기', k: 'sw', v: true, old: '로어북 참조 · lb-xnai 참조' },
+  ], adv: [
+    { n: '자주 쓰는 말', k: 'sel', v: '', o: [['', '없음'], ['a', '옷 바꾸기']], old: '명령 프리셋' },
+    { n: '항상 덧붙일 말', k: 'area', v: '', old: '후행 명령어' },
+    { n: '고친 기록', k: 'area', v: '', old: '수정 로그' },
+  ] },
+] };
+SHEETS.char.tabs[0].sections[1].rows.find(row => row.k === 'btn').o = [['그림에서 읽기'], ['말로 고치기', '', 'tell'], ['모델에게 맡기기', 'pri']];
+Object.assign(SHEETS.shot, { name: '태그 고치기' });
+Object.assign(SHEETS.tell, { name: '말로 고치기' });
+
+/* what the comparison with the 1.x screens showed was missing */
+SHEETS.nai.sections[0].rows.push({ n: '키 모두 지우기', k: 'btn', o: [['V5 키', 'bad'], ['V4 키', 'bad']], old: '이 탭 키 모두 지우기' });
+AREAS.more.sections[2].rows[1].old = '디버그 › 할당량 · NovelAI 할당량';
+AREAS.sound.sections[0].rows.push({ n: '이 기기에서 소리 내기', k: 'btn', o: [['허용하기', 'pri']], old: '음성 재생 활성화 ♪', say: '브라우저가 막아 둔 소리를 풀어 줘요.' });
+const winRow = AREAS.screen.sections[2].rows[0];
+Object.assign(winRow, { n: 'Omni 창', old: '플로팅 뷰어' });
+winRow.kids.push({ n: '대사 · 음악 탭', k: 'sw', v: true, old: 'TTS 플로팅 뷰어', say: '창에서 목소리와 음악도 다뤄요.' });
+AREAS.chars.lib.items.push(['나레이션', '역할 · 목소리만', ''], ['혼잣말', '역할 · 목소리만', '']);
+SHEETS['menu:캐릭터'].sections[0].rows.splice(3, 0, { n: '고른 캐릭터에 목소리 붙이기', k: 'nav', open: '', old: 'JEV 음성 배정' });
+SHEETS.conn.sections[0].adv.push({ n: '요청 형식', note: 'JEV', k: 'sel', v: 'd', o: [['d', 'OpenRouter Decisions'], ['s', 'TypeSafe System One']], old: 'API 형식' });
+AREAS.backup.sections[3].rows.find(row => row.n === '안 쓰는 캐릭터 기억').old = '고아 메모리 정리 · 고아 메모 정리';
+SHEETS.readerMore = { name: '옴니 뷰어 › 더 보기', title: () => '옴니 뷰어 더 보기', sections: [{ t: '이 답장', rows: [
+  { n: '지난 대사', k: 'nav', open: '', old: '기록' },
+  { n: '다른 답장으로', k: 'nav', open: '', old: '메시지 패널' },
+  { n: '이 답장의 그림', k: 'nav', open: '', old: '삽화 패널' },
+  { n: '화면 요소 고치기', k: 'nav', open: '', old: '요소 · 요소 편집' },
+  { n: '빈 그림 칸', k: 'btn', o: [['전부 그리기', 'pri']], old: '전체 생성' },
+] }] };
+
+/* One sentence per setting. The key is the row's name, so the same name always means the same thing.
+   A row with nothing here needs no explaining. */
+const SAY = {
+  '답장이 오면 자동으로': '새 답장마다 그림을 그려요.',
+  '짧은 답장은 건너뛰기': '글이 짧으면 그리지 않아요.',
+  '한 답장에': '모델이 이 안에서 장수를 정해요.',
+  '태그가 나오는 대로 바로 그리기': '답장이 끝나길 기다리지 않아요.',
+  '한 그림에 최대': '한 그림에 넣는 사람 수예요.',
+  '앞 대화 읽기': '앞 대화를 몇 개까지 같이 볼지예요.',
+  '새 캐릭터를 목록 맨 앞에': '처음 나온 사람을 먼저 적게 해요.',
+  '에셋 정보 참고': '봇에 든 그림 정보를 같이 보여 줘요.',
+  '태그 괄호': '다른 모듈이 [[ ]]를 지울 때만 바꿔요.',
+  '답장 쓰는 중에 미리 그리기': '몇 줄 쌓일 때마다 먼저 그려요.',
+  '이 말이 나오면 거기까지만 그리기': '상태창 같은 뒷부분은 빼고 그려요.',
+  '본문 끝 표시 받기': '본문이 끝난 곳을 모델이 표시해 줘요.',
+  '로어북': '태그를 쓸 때 같이 읽어요.',
+  '캐릭터 설명': '태그를 쓸 때 같이 읽어요.',
+  '내 페르소나': '태그를 쓸 때 같이 읽어요.',
+  '모든 채팅 캐릭터는 지금 페르소나만': '지금 페르소나와 이름이 같은 것만 써요.',
+  '한 번 잡힌 외형 이어 쓰기': '옷과 머리색이 장면마다 바뀌지 않게 해요.',
+  '로어북 추가 태그': 'lb-xnai 로어북을 어디까지 넣을지예요.',
+  '옷': '캐릭터에 저장한 옷을 적어요.',
+  '키': '캐릭터에 저장한 키를 적어요.',
+  '나이': '캐릭터에 저장한 나이를 적어요.',
+  '그림 비율 알아서': '장면에 맞춰 가로·세로를 골라요.',
+  '중심 인물': '누구를 더 크게 잡을지예요.',
+  '얼마나 자주': '중심 인물을 얼마나 자주 잡을지예요.',
+  '세기': '클수록 강하게 들어가요. 1이 보통이에요.',
+  '충실도': '클수록 참고 그림 그대로예요.',
+  '무엇을 닮게': '참고 그림에서 가져올 것이에요.',
+  '문장 언어': '문장 설명을 쓸 말이에요.',
+  '사람 수 태그': '1girl 같은 태그를 넣는 방법이에요.',
+  '사람 수 태그 세기': '1이 보통이에요.',
+  '성기 태그는 보일 때만': '가려진 장면에서는 빼요.',
+  '장소 태그 세기': '1이 보통이에요.',
+  '모든 그림에 쓸 참고 그림': '캐릭터와 상관없이 늘 쓰는 그림이에요.',
+  '모든 그림에 쓸 Vibe 그림': '이 그림의 분위기를 늘 닮게 해요.',
+  '그림에 대사 넣기': '말풍선에 대사를 써 넣어요.',
+  '말풍선 세기': '1이 보통이에요.',
+  '대사도 같이 세게': '말풍선과 대사를 함께 강조해요.',
+  '만화로도 그리기': '여러 칸짜리 그림을 섞어 그려요.',
+  '그림 중 만화': '100이면 전부 만화예요.',
+  '만화 태그 요청': '만화 태그를 모델에 몇 번 물을지예요.',
+  '그리는 순서': '태그를 기다렸다 그릴지예요.',
+  '칸 자리': '칸마다 인물 자리를 정하는 방법이에요.',
+  '만화 지시문': '만화 태그를 쓰는 모델에게 전해요.',
+  '두 배로 키우기': '그릴 때마다 Anlas를 더 써요.',
+  '저장 형식': 'WebP는 가볍고 PNG는 원본 그대로예요.',
+  '화질': '낮을수록 가볍고 흐려요.',
+  '🆙 버튼이 하는 일': '그림의 🆙를 눌렀을 때 할 일이에요.',
+  '그림 정보 같이 저장': '캐릭터·옷·시간을 파일에 적어요.',
+  '채팅에 남길 땐 PNG': '보는 그림은 가볍게, 남기는 건 원본으로.',
+  '무손실 WebP': '화질 손실 없이 저장해요.',
+  '맨 앞': '스타일보다 앞에 붙어요.',
+  '품질 태그 앞': '장면 뒤, 품질 태그 앞에 붙어요.',
+  '내 시점으로 그리기': '내 캐릭터는 그리지 않고 내 눈으로 봐요.',
+  '저장하는 곳': '봇 로어북에 두면 봇과 같이 옮겨져요.',
+  '그림을 채팅 안에 보여 주기': '그림이 그 글 옆에 나와요.',
+  '접어서 남기기': '남긴 그림을 접힌 채로 둬요.',
+  '그림 크게 보기': '그림을 크게 여는 손짓이에요.',
+  '그림 자리': '그림을 글 앞에 둘지 뒤에 둘지예요.',
+  '화면 옆 버튼': '화면 옆에서 같은 버튼 줄을 꺼내요.',
+  'Risu 설정에 바로가기': 'Risu 설정에서 바로 열 수 있어요.',
+  'Omni 창': '그림 · 대사 · 음악을 떠 있는 창 하나로 봐요.',
+  '접었을 때': '창을 접었을 때 남는 모양이에요.',
+  '진행 알림': '그리는 중인지 작게 알려 줘요.',
+  '읽던 자리 지키기': '그림이 떠도 읽던 줄이 밀리지 않아요.',
+  '쓸 곳': '그림을 어디서 그릴지예요.',
+  '버전': '기본으로 쓸 NovelAI 버전이에요.',
+  '모델이 장면마다 버전 고르기': '장면에 따라 V4와 V5를 골라 써요.',
+  'V5 한도가 끝나면 V4로': '멈추지 않고 V4로 이어 그려요.',
+  '기다리는 시간': '이 시간이 지나면 실패로 봐요.',
+  '그림 태그 쓰기': '답장을 읽고 그림 태그를 쓰는 모델이에요.',
+  '만화 태그 쓰기': '만화 칸을 짜는 모델이에요.',
+  '그림 보고 외형 읽기': '그림에서 캐릭터 외형을 읽는 모델이에요.',
+  '캐릭터 · 에셋 만들기': '외형과 옷을 만들어 주는 모델이에요.',
+  '목소리 만드는 곳': '글을 목소리로 바꾸는 서비스예요.',
+  '효과음 · 음악 만들기': '없는 소리를 새로 만들 때만 써요.',
+  '글 모델': '목소리 고르기, 번역, 맡기기에 써요.',
+  'API 키도 같이 내보내기': '남에게 줄 파일이면 꺼 두세요.',
+  '지금 묶음': '설정 전체를 이름 붙여 바꿔 끼워요.',
+  '안 쓰는 캐릭터 기억': '지워진 채팅의 캐릭터 기록이에요.',
+  '태그가 깨지면 다시 요청': '모델 답이 잘못되면 한 번 더 물어요.',
+  '역바': '모델이 거절할 때 쓰는 요청 방식이에요.',
+  '태칼': '태그 글자 사이에 %를 넣어 받아요.',
+  '가벼운 모델용 전처리': '작은 모델이 읽기 쉽게 먼저 정리해요.',
+  '기록 창 띄우기': '채팅에 기록 창을 띄워요.',
+  '새 답장이 오면 바로': '답장이 오면 처음부터 읽어요.',
+  '끝까지 이어 읽기': '한 줄이 끝나면 다음 줄로 넘어가요.',
+  '나레이션도': '대사가 아닌 글도 읽어요.',
+  '마우스를 올리면 읽기': '누르지 않아도 읽어요.',
+  '그림 속 글도 읽기': '그림에 든 대사도 읽어요.',
+  '생각은 울리게': '속마음 대사에 울림을 넣어요.',
+  '크기 고르게': '소리마다 다른 크기를 맞춰요.',
+  '말 중간 감정': '대사 중간의 [sad] 같은 표시를 살려요.',
+  '기본 억양': '모든 목소리에 덧붙는 말투예요.',
+  '고를 수 있는 빠르기': '빠르기 목록에 나올 값이에요.',
+  '짧은 줄': '이보다 짧으면 읽지 않아요.',
+  '괄호 안': '괄호 안의 말은 빼고 읽어요.',
+  '이 말이 든 줄': '이 말이 들어간 줄은 읽지 않아요.',
+  '빼고 읽을 글자': '읽을 때 지우는 글자예요.',
+  '알아서 정해 주기': '처음 말하는 인물에게 목소리를 붙여요.',
+  '고르는 방법': '목록에서 어울리는 것을 누가 고를지예요.',
+  '고를 때 대화도 보여 주기': '대화를 보여 주면 더 어울리게 골라요.',
+  '첫 대사 이모지로 고르기': '모델이 나이·성별을 이모지로 알려 줘요.',
+  '번역': '다른 나라 말로 바꿔서 읽어요.',
+  '목소리가 나올 때': '목소리에 묻히지 않게 음악을 줄여요.',
+  '곡이 바뀔 때 겹치기': '앞 곡과 뒷 곡이 겹치는 시간이에요.',
+  '읽는 자리에 맞춰 곡 바꾸기': '읽는 줄이 바뀌면 곡도 따라가요.',
+  '모델에게 음악 표시 받기': '답장에 어울리는 음악을 적게 해요.',
+  '무엇을 보고 고를까': '곡을 고를 때 읽는 글이에요.',
+  '쓸 수 있는 음악 표시': '모델이 고를 수 있는 낱말이에요.',
+  '유튜브 링크 재생': '유튜브 주소를 바로 틀어요.',
+  '언제': '효과음을 언제 틀지예요.',
+  '모델에게 효과음 표시 받기': '§쾅§처럼 소리 낱말을 표시하게 해요.',
+  '맞는 게 없으면 만들기': '목록에 없으면 새로 만들어요. 돈이 들어요.',
+  '앞뒤 조용한 부분 건너뛰기': '소리 파일의 빈 부분을 잘라요.',
+  '가장 길게': '이보다 길면 잘라요.',
+  '함께 볼 앞뒤 문단': '어울리는 소리를 고를 때 같이 읽어요.',
+  '효과음 설명 붙이기': '소리 낱말 옆에 설명을 달아요.',
+  '이어 읽기에도 넣기': '이어 읽을 때 효과음도 같이 틀어요.',
+  '▶를 다른 모듈보다 앞에': '다른 모듈과 겹칠 때 ▶를 먼저 붙여요.',
+  '말한 사람 이름': '대사 위에 이름을 보여 줘요.',
+  '억양': '(soft) 같은 말투 표시를 보여 줘요.',
+  '이모지': '대사 앞 이모지를 보여 줘요.',
+  '▶ 자리 비워 두기': '폰에서 ▶가 글을 가리지 않게 해요.',
+  '미리 만들어 둘 줄': '읽기 전에 미리 만들어 두는 줄 수예요.',
+  '한꺼번에 만들기': '동시에 만드는 수예요. 많으면 빨라요.',
+  '채팅 버튼으로 열기': '채팅 화면 버튼으로 여는 방법이에요.',
+  '☰ 메뉴로 열기': '채팅 메뉴에서 여는 방법이에요.',
+  '◀ 이전 버튼': '한 줄 앞으로 가는 버튼이에요.',
+  '장면으로 띄우지 않을 말': '이 말이 든 줄은 넘어가요.',
+  'risu64로 숨긴 글 풀어 읽기': '숨겨 둔 글을 풀어서 보여 줘요.',
+  '표정 그림 쓰기': '말하는 사람의 표정 그림을 띄워요.',
+  '없는 표정은 그려서 채우기': '없는 표정이 나오면 그때 그려요.',
+  '봇에 든 그림 쓰기': '봇에 이미 있는 표정 그림을 먼저 써요.',
+  '배경 지우기': '표정 그림의 흰·검은 배경을 지워요.',
+  '말한 뒤 남는 줄': '말이 끝난 뒤 얼마나 서 있을지예요.',
+  '옷마다 따로': '옷이 바뀌면 표정 그림도 바꿔요.',
+  '표정 낱말': '표정마다 쓸 태그예요.',
+  '장소 배경': '장소에 맞는 배경을 띄워요.',
+  '장소가 안 적힌 답장': '장소가 없을 때 배경을 고르는 방법이에요.',
+  '모델에게 장소 받기': '답장에 장소를 적게 해요.',
+  '배경 그림체': '배경을 봇 스타일로 그릴지예요.',
+  '쓰는 순서': '1순위가 없을 때 2순위를 써요.',
+  '쓰는 곳': '모든 채팅이면 다른 봇에서도 써요.',
+  '다르게 부르는 이름': '이 이름으로 불려도 같은 사람이에요.',
+  '윗옷 그대로 두기': '장면이 바뀌어도 이 옷을 지켜요.',
+  '아래옷 그대로 두기': '장면이 바뀌어도 이 옷을 지켜요.',
+  '소품 그대로 두기': '장면이 바뀌어도 지켜요.',
+  '옷마다 다른 목소리': '옷이 바뀌면 목소리도 바꿔요.',
+  '목소리 바꾸기': '알아서면 더 어울리는 것으로 바뀔 수 있어요.',
+  '분위기': '어울리는 목소리를 고를 때 봐요.',
+  '같은 시드로': '같은 구도로 다시 그려요.',
+  '계속 그리기': '멈출 때까지 이어서 그려요.',
+  '외형 그대로 두기': '이 그림의 외형을 다음에도 써요.',
+  '목소리와 같은 키 쓰기': '키를 한 번만 넣어도 돼요.',
+};
+</script>
+<script>
+/* ---------------------------------------------------------------- engine
+   RULES this shell keeps, so that wiring it later is mechanical:
+   1. two levels of screens (home → area). Nothing is a tab inside a tab.
+   2. one row component, one set of controls. A row's name says what it is; its explanation is one sentence.
+   3. anything you edit opens in the one sheet. Everything saves as you change it: there is no Save button.
+   4. every list is the same library, a place of its own, and shown at the top of the area that uses it.
+   5. one window and one action bar in the chat, made of the same rows and buttons.
+   6. every colour is a token; light and dark differ only in tokens. */
+const V = {}, R = {}, OPEN = new Set(), EXP = new Set();
+let view = { kind: 'home' }, sheet = null, query = '', fresh = '';
+let winTab = 0, winOpen = true, winFresh = true, overlay = '', line = 0, idleTimer = 0, dragging = null;
+const stack = [], win = { x: 0, y: 0, w: 0, h: 0 };
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = text => String(text ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+/* the mark: a rosette drawn here, so it looks the same on every device (the emoji 🏵️ does not) */
+const logo = (size = 22) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${[0, 45, 90, 135, 180, 225, 270, 315].map(turn => `<circle cx="12" cy="4.7" r="3.5" transform="rotate(${turn} 12 12)" fill="var(--accent)"/>`).join('')}<circle cx="12" cy="12" r="5.4" fill="var(--accent)"/><circle cx="12" cy="12" r="3" fill="var(--accent-ink)" opacity=".55"/></svg>`;
 
 function prep(rows, path) {
   (rows || []).forEach((row, at) => {
@@ -928,8 +1276,9 @@ function prepSections(sections, path) {
 }
 for (const [id, area] of Object.entries(AREAS)) prepSections(area.sections, id);
 for (const [id, def] of Object.entries(SHEETS)) (def.tabs || [def]).forEach((tab, at) => prepSections(tab.sections, `${id}:${at}`));
+const sayOf = row => row.say ?? SAY[row.n] ?? INFO[row.info]?.say ?? '';
 
-const sw = (id, on, extra = '') => `<button class="sw" role="switch" aria-checked="${!!on}" data-sw="${id}" ${extra}></button>`;
+const sw = (id, on) => `<button class="sw" role="switch" aria-checked="${!!on}" data-sw="${id}"></button>`;
 function control(row) {
   const v = V[row.id];
   switch (row.k) {
@@ -943,110 +1292,157 @@ function control(row) {
     case 'key': return `<span>${v ? `키 ${v}개` : '없음'}</span><button class="btn sm" data-act="키 넣기">${v ? '바꾸기' : '넣기'}</button>`;
     case 'area': return `<textarea class="field" placeholder="${esc(row.ph || '')}" data-in="${row.id}">${esc(v)}</textarea>`;
     case 'img': return `<i class="thumb"></i><button class="btn sm" data-act="그림 고르기">고르기</button>`;
-    case 'btn': return row.o.map(([label, tone]) => `<button class="btn sm ${tone || ''}" data-act="${esc(label)}">${label}</button>`).join('');
+    case 'btn': return row.o.map(([label, tone, open]) => `<button class="btn sm ${tone || ''}" ${open ? `data-open="${open}" data-arg="${esc(sheet?.arg || label)}"` : `data-act="${esc(label)}"`}>${label}</button>`).join('');
     case 'io': return `<button class="btn sm" data-act="${esc(row.n)} 내보내기">내보내기</button><button class="btn sm" data-act="${esc(row.n)} 불러오기">불러오기</button>`;
     case 'nav': return `${row.chip ? `<span class="chip ${row.chip[0]}">${row.chip[1]}</span>` : `<span>${esc(row.note || '')}</span>`}${ic('chev', 18)}`;
     default: return '';
   }
 }
 function rowHtml(row) {
-  const v = V[row.id];
+  const v = V[row.id], say = sayOf(row), open = EXP.has(row.id);
   const wide = row.k === 'area' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 16) || (row.k === 'btn' && row.o.length > 2);
   const tap = row.k !== 'nav' ? '' : row.go ? ` tap" data-go="${row.go}` : ` tap" data-open="${row.open || ''}" data-arg="${esc(row.arg ?? row.n)}`;
   const kidsOn = row.kids && (row.on ? row.on.includes(String(v)) : (v && v !== '0'));
-  return `<div class="row${wide ? ' col' : ''}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"><span>${row.n}</span>${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${row.info ? `<button class="i" data-info="${row.info}" data-row="${row.id}" aria-label="설명">i</button>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}</div><div class="ctl">${control(row)}</div></div>`
-    + (kidsOn ? `<div class="kids">${row.kids.map(rowHtml).join('')}</div>` : '');
+  const demo = open && INFO[row.info]?.demo;
+  return `<div class="row${wide ? ' col' : ''}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"${say && row.k !== 'nav' ? ` data-say="${row.id}"` : ''}><span>${row.n}</span>${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${say ? `<span class="say${open ? ' on' : ''}">${say}</span>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}</div><div class="ctl">${control(row)}</div></div>`
+    + (demo ? `<div class="exp${fresh === row.id ? ' fresh' : ''}"><div class="demo">${demoHtml(demo)}</div></div>` : '')
+    + (kidsOn ? `<div class="kids${fresh === row.id ? ' fresh' : ''}">${row.kids.map(rowHtml).join('')}</div>` : '');
 }
 function sectionHtml(sec) {
   const open = OPEN.has(sec.key);
   return `<section id="${sec.key}"><h2>${sec.t}</h2><div class="card">${(sec.rows || []).map(rowHtml).join('')}`
-    + (sec.adv ? `${open ? `<div class="advrows">${sec.adv.map(rowHtml).join('')}</div>` : ''}<button class="adv" data-adv="${sec.key}" aria-expanded="${open}">${open ? '접기' : `고급 ${sec.adv.length}개`} ${ic('chev', 14)}</button>` : '')
+    + (sec.adv ? `${open ? `<div class="advrows${fresh === sec.key ? ' fresh' : ''}">${sec.adv.map(rowHtml).join('')}</div>` : ''}<button class="adv" data-adv="${sec.key}" aria-expanded="${open}">${open ? '접기' : `고급 ${sec.adv.length}개`} ${ic('chev', 14)}</button>` : '')
     + `</div></section>`;
 }
 function libHtml(lib) {
-  const tiles = lib.items.map(([name, sub, tag, c1, c2]) => `<button class="item" data-open="${lib.sheet}" data-arg="${name}"><span class="pic" style="--c1:${c1};--c2:${c2}">${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}" style="font-style:normal">${tag.replace('!', '')}</i>` : ''}${[...name][0]}</span><b>${name}</b><span>${sub}</span></button>`).join('');
+  const tiles = lib.items.map(([name, sub, tag]) => `<button class="item" data-open="${lib.sheet}" data-arg="${name}"><span class="pic">${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}">${tag.replace('!', '')}</i>` : ''}${[...name][0]}</span><b>${name}</b><span>${sub}</span></button>`).join('');
   if (lib.bare) return `<div class="grid" style="margin-top:12px">${tiles}</div>`;
   return `<div class="bar"><label class="find">${ic('search', 18)}<input placeholder="${lib.find}"></label>`
     + (lib.scope ? `<div class="seg">${lib.scope.map((s, at) => `<button aria-pressed="${at === 0}" data-act="${s}">${s}</button>`).join('')}</div>` : '')
     + `<button class="btn" data-open="menu:${lib.menuKey}" data-arg="${lib.menuKey}" aria-label="더 보기">${ic('dots', 18)}</button></div>`
-    + `<div class="grid"><button class="item add" data-open="${lib.sheet}" data-arg="${lib.add}"><span class="pic">${ic('plus', 26)}</span><b>${lib.add}</b></button>`
-    + tiles + `</div>`;
+    + `<div class="grid"><button class="item add" data-open="${lib.sheet}" data-arg="${lib.add}"><span class="pic">${ic('plus', 26)}</span><b>${lib.add}</b></button>${tiles}</div>`;
 }
+const tile = (id, sum) => `<button class="tile" data-go="${id}">${ic(id, 26)}<b>${AREAS[id].name}</b><span>${sum || ''}</span></button>`;
 
 function homeHtml() {
   const on = V.power;
-  return `<div class="wrap"><div class="status"><div class="line"><b>${on ? '켜져 있어요' : '꺼져 있어요'}</b>${sw('power', on)}</div>`
+  return `<div class="wrap"><div class="status"><div class="line">${logo(30)}<b>${on ? '켜져 있어요' : '꺼져 있어요'}</b>${sw('power', on)}</div>`
     + `<div class="chips">${STATUS.map(([tone, label, area]) => `<button class="chip ${tone}" data-go="${area}">${label}</button>`).join('')}</div>`
-    + `<div class="chips"><button class="btn pri" data-act="빠른 설정">${ic('bolt', 18)}빠른 설정</button><button class="btn" data-act="지금 그리기">지금 그리기</button><button class="btn" data-go="chat">${ic('chat', 18)}채팅 화면 보기</button></div></div>`
-    + HOME.map(group => `<h2>${group.t}</h2><div class="tiles">${group.tiles.map(([id, sum, key]) => `<button class="tile${key && !V[key] ? ' is-off' : ''}" data-go="${id}">${ic(id, 26)}<b>${AREAS[id].name}</b><span>${typeof sum === 'function' ? sum() : sum}</span>${key ? sw(key, V[key]) : ''}</button>`).join('')}</div>`).join('')
-    + `<h2>그 밖에</h2><div class="card"><div class="row tap" data-go="more"><div class="name"><span>고급</span><em>프롬프트 · 문제 해결</em></div><div class="ctl">${ic('chev', 18)}</div></div><div class="row"><div class="name"><span>예전 이름 같이 보기</span><em>검사용</em></div><div class="ctl">${sw('showOld', V.showOld)}</div></div></div></div>`;
+    + `<div class="chips"><button class="btn pri" data-act="빠른 설정">${ic('bolt', 18)}빠른 설정</button><button class="btn" data-act="지금 그리기">지금 그리기</button><button class="btn" data-go="chat">${ic('chat', 18)}채팅 화면</button></div>`
+    + `<div class="seg">${[['sys', '시스템 따라'], ['light', '밝게'], ['dark', '어둡게']].map(([val, label]) => `<button data-set="theme" data-val="${val}" aria-pressed="${V.theme === val}">${label}</button>`).join('')}</div></div>`
+    + HOME.map(group => `<h2>${group.t}</h2><div class="tiles">${group.tiles.map(([id, sum]) => tile(id, sum)).join('')}</div>`).join('')
+    + `<h2>그 밖에</h2><div class="card"><div class="row tap" data-go="more"><div class="name"><span>고급</span><em>프롬프트 · 문제 해결</em></div><div class="ctl">${ic('chev', 18)}</div></div>`
+    + `<div class="row"><div class="name"><span>예전 이름 같이 보기</span><em>검사용</em></div><div class="ctl">${sw('showOld', V.showOld)}</div></div></div></div>`;
 }
 function areaHtml(id) {
   const area = AREAS[id];
   if (area.chat) return chatHtml();
-  const jump = (area.sections || []).length > 2 ? `<div class="chips" style="margin:6px 0 0">${area.sections.map(sec => `<button class="chip plain" data-jump="${sec.key}">${sec.t}</button>`).join('')}</div>` : '';
-  return `<div class="wrap">${area.lib ? libHtml(area.lib) : jump}${(area.sections || []).map(sectionHtml).join('')}</div>`;
+  const links = area.links ? `<div class="tiles links">${area.links.map(to => tile(to)).join('')}</div>` : '';
+  const jump = (area.sections || []).length > 2 ? `<div class="chips" style="margin:10px 0 0">${area.sections.map(sec => `<button class="chip plain" data-jump="${sec.key}">${sec.t}</button>`).join('')}</div>` : '';
+  const tip = !V.tipDone && !area.lib ? `<button class="tip" data-sw="tipDone"><span>이름을 누르면 설명이 나와요 · 전부 보려면 ?</span><b>✕</b></button>` : '';
+  return `<div class="wrap">${tip}${links}${area.lib ? libHtml(area.lib) : jump}${(area.sections || []).map(sectionHtml).join('')}</div>`;
 }
 function searchHtml() {
-  const words = query.toLowerCase(), hits = [];
+  const words = query.toLowerCase(), hits = [], inSheets = [];
   const walk = (rows, area, sec, adv) => (rows || []).forEach(row => {
     if (`${row.n} ${row.old || ''}`.toLowerCase().includes(words)) hits.push([row, area, sec, adv]);
     walk(row.kids, area, sec, adv);
   });
+  const places = Object.entries(AREAS).filter(([, area]) => !area.chat && `${area.name} ${area.old || ''}`.toLowerCase().includes(words));
   for (const [id, area] of Object.entries(AREAS)) for (const sec of area.sections || []) { walk(sec.rows, id, sec, false); walk(sec.adv, id, sec, true); }
-  const inSheets = [];
   for (const [key, def] of Object.entries(SHEETS)) if (def.name) (def.tabs || [def]).forEach((tab, at) => (tab.sections || []).forEach(sec => {
     const before = hits.length; walk(sec.rows, key, sec, false); walk(sec.adv, key, sec, true);
-    for (const hitRow of hits.splice(before)) inSheets.push([...hitRow, at, def, tab]);
+    for (const found of hits.splice(before)) inSheets.push([...found, at, def, tab]);
   }));
-  const total = hits.length + inSheets.length;
-  const line = (row, where, attrs) => `<button class="hit" ${attrs}>${row.n || '버튼'}<em>${where}${row.old ? ` · 예전: ${esc(row.old)}` : ''}</em></button>`;
+  const total = places.length + hits.length + inSheets.length;
+  const item = (title, where, old, attrs) => `<button class="hit" ${attrs}>${title || '버튼'}<em>${where}${old ? ` · 예전: ${esc(old)}` : ''}</em></button>`;
   return `<div class="wrap"><h2>${total}개 찾음</h2>${total ? `<div class="card">`
-    + hits.slice(0, 40).map(([row, area, sec, adv]) => line(row, `${AREAS[area].name} › ${sec.t}${adv ? ' › 고급' : ''}`, `data-found="${row.id}" data-area="${area}" data-sec="${sec.key}" data-advd="${adv ? 1 : ''}"`)).join('')
-    + inSheets.slice(0, 30).map(([row, key, sec, adv, at, def, tab]) => line(row, `${def.name}${tab.name ? ` › ${tab.name}` : ''} › ${sec.t}${adv ? ' › 고급' : ''}`, `data-insheet="${key}" data-at="${at}" data-row="${row.id}" data-sec="${sec.key}" data-advd="${adv ? 1 : ''}"`)).join('')
+    + places.map(([id, area]) => item(area.name, '홈', area.old, `data-go="${id}"`)).join('')
+    + hits.slice(0, 40).map(([row, area, sec, adv]) => item(row.n, `${AREAS[area].name} › ${sec.t}${adv ? ' › 고급' : ''}`, row.old, `data-found="${row.id}" data-area="${area}" data-sec="${sec.key}" data-advd="${adv ? 1 : ''}"`)).join('')
+    + inSheets.slice(0, 30).map(([row, key, sec, adv, at, def, tab]) => item(row.n, `${def.name}${tab.name ? ` › ${tab.name}` : ''} › ${sec.t}${adv ? ' › 고급' : ''}`, row.old, `data-insheet="${key}" data-at="${at}" data-row="${row.id}" data-sec="${sec.key}" data-advd="${adv ? 1 : ''}"`)).join('')
     + `</div>` : `<div class="empty">없어요</div>`}</div>`;
 }
 
+/* ---- the chat screen */
 const ACTS = [['tag', '태그 만들기'], ['redo', '다시 그리기'], ['stop', '멈추기']];
 const actBar = () => `<div class="acts">${ACTS.map(([icon, label]) => `<button class="btn sm" data-act="${label}">${ic(icon, 16)}${label}</button>`).join('')}<button class="btn sm" data-open="acts" data-arg="더 보기" aria-label="더 보기">${ic('dots', 16)}</button></div>`;
-const LINES = [['린', '…그래서 어제는 어디 갔었어?'], ['나레이션', '창밖으로 빗소리가 번졌다.'], ['유저', '그냥 좀 걸었어.']];
-function winHtml() {
-  if (!winOpen) return '';
-  const body = winTab === 0
-    ? `<div class="big"></div><div class="strip">${[0, 1, 2, 3, 4].map(at => `<i class="${at === 1 ? 'on' : ''}"></i>`).join('')}</div><div class="acts" style="margin:0"><button class="btn sm" data-act="이 그림만 다시">${ic('redo', 16)}이 그림만 다시</button><button class="btn sm" data-act="크게 보기">크게 보기</button><button class="btn sm" data-act="태그 고치기">태그 고치기</button></div>`
-    : winTab === 1
-      ? `<div class="now"><b>${LINES[readerLine][0]}</b> <span>${LINES[readerLine][1]}</span><div class="chips"><button class="btn sm" data-reader="prev" aria-label="이전">${ic('back', 16)}</button><button class="btn sm pri" data-act="재생">${ic('play', 16)}재생</button><button class="btn sm" data-reader="next" aria-label="다음">${ic('chev', 16)}</button><button class="btn sm" data-act="정지">${ic('stop', 16)}</button></div></div>${sectionHtml(SHEETS.winSound.sections[0])}`
-      : libHtml(SHEETS.winCast.lib);
-  return `<div class="win"><header><b>Omni</b><button class="btn sm" data-reader="open">${ic('viewer', 16)}옴니 뷰어</button><button class="x" data-win="toggle" aria-label="접기">${ic('min', 18)}</button></header>`
-    + `<div class="seg">${['그림', '소리', '인물'].map((name, at) => `<button data-win="${at}" aria-pressed="${at === winTab}">${name}</button>`).join('')}</div><div class="body">${body}</div><footer>${actBar()}</footer></div>`;
+const LINES = [['린', '…그래서 어제는 어디 갔었어?', 'soft'], ['나레이션', '창밖으로 빗소리가 번졌다.', ''], ['유저', '그냥 좀 걸었어.', 'calm'], ['린', '비 오는데?', 'surprised']];
+const pill = (key, label) => `<button class="chip plain" data-sw="${key}" aria-pressed="${!!V[key]}">${label}</button>`;
+const seek = (pct, from, to) => `<div class="seek"><i style="width:${pct}%"></i></div><div class="time"><span>${from}</span><span>${to}</span></div>`;
+function winBody() {
+  if (winTab === 0) return `<div class="big"><span class="chip plain cnt">2 / 5</span></div><div class="strip">${[0, 1, 2, 3, 4].map(at => `<i class="${at === 1 ? 'on' : ''}"></i>`).join('')}</div>`
+    + `<div class="acts two"><button class="btn sm" data-act="이 그림만 다시">${ic('redo', 16)}이 그림만 다시</button><button class="btn sm" data-over="zoom">크게 보기</button><button class="btn sm" data-open="shot" data-arg="태그 고치기">${ic('tag', 16)}태그 고치기</button><button class="btn sm" data-act="채팅에서 이 그림 찾기">채팅에서 찾기</button></div>`;
+  if (winTab === 1) {
+    const [who, said, tone] = LINES[line];
+    return `<div class="now"><div><b>${who}</b> <span>${said}</span>${tone ? ` <em class="chip plain" style="font-style:normal;height:22px">${tone}</em>` : ''}</div>${seek(36, '0:04', '0:11')}`
+      + `<div class="chips mid"><button class="btn sm" data-line="prev" aria-label="이전 줄">${ic('back', 16)}</button><button class="btn sm pri" data-act="재생">${ic('play', 16)}재생</button><button class="btn sm" data-line="next" aria-label="다음 줄">${ic('chev', 16)}</button><button class="btn sm" data-act="정지">${ic('stop', 16)}</button><button class="btn sm" data-act="이 줄 목소리 다시 만들기">${ic('redo', 16)}</button></div>`
+      + `<div class="chips mid">${pill('winCont', '이어 읽기')}${pill('winNarr', '나레이션')}${pill('winFollow', '읽는 줄 따라가기')}</div></div>`
+      + `<div class="card lines">${LINES.map(([name, text], at) => `<button class="hit${at === line ? ' cur' : ''}" data-line="${at}">${text}<em>${name}</em></button>`).join('')}</div><p class="hint">만드는 중 2 · 기다리는 중 3</p>${sectionHtml(SHEETS.winVoice.sections[0])}`;
+  }
+  if (winTab === 2) return `<div class="now"><div><b>비 오는 밤</b> <span>잔잔 · 밤</span></div>${seek(58, '1:42', '2:55')}`
+    + `<div class="chips mid"><button class="btn sm pri" data-act="음악 재생">${ic('play', 16)}재생</button><button class="btn sm" data-open="bgm" data-arg="음악 고르기">곡 고르기</button><button class="btn sm" data-act="이 답장에 맞는 곡 고르기">이 답장에 맞게</button></div>`
+    + `<div class="chips mid">${pill('winAuto', '알아서 바꾸기')}</div></div>${sectionHtml(SHEETS.winMusic.sections[0])}`;
+  return libHtml(SHEETS.winCast.lib);
 }
-function readerHtml() {
-  const [who, said] = LINES[readerLine];
-  return `<div class="reader"><header><b>옴니 뷰어</b><button class="btn sm" data-act="자동 넘김">자동</button><button class="btn sm" data-win="1">${ic('sound', 16)}소리</button><button class="btn sm" data-win="2">${ic('chars', 16)}인물</button><button class="x" data-reader="close" aria-label="닫기">${ic('x', 18)}</button></header>`
-    + `<div class="stage"><div class="sprite"></div></div><div class="linebox"><em>${readerLine + 1} / ${LINES.length}</em><b>${who}</b><p>${said}</p></div>`
-    + `<footer><button class="btn sm" data-act="기록">기록</button><span class="grow"></span><button class="btn" data-reader="prev" aria-label="이전">${ic('back', 18)}</button><button class="btn pri" data-reader="next" aria-label="다음">${ic('chev', 18)}</button></footer></div>`;
+function winHtml() {
+  const mode = V.foldMode || 'i';
+  if (!winOpen) return mode === 'b'
+    ? `<div class="winbar">${logo(20)}<b style="padding:0 4px">2 / 5</b><button class="btn sm" data-act="이전 그림" aria-label="이전 그림">${ic('back', 16)}</button><button class="btn sm" data-act="다음 그림" aria-label="다음 그림">${ic('chev', 16)}</button><button class="btn sm" data-win="toggle">펼치기</button></div>`
+    : mode === 'f' ? `<div class="winfold">${ACTS.map(([icon, label]) => `<button class="btn" data-act="${label}">${ic(icon, 18)}${label}</button>`).join('')}<button class="btn" data-win="toggle">${logo(18)}펼치기</button></div>` : '';
+  const place = `transform:translate(${win.x}px,${win.y}px);${win.w ? `width:${win.w}px;` : ''}${win.h ? `height:${win.h}px;max-height:none;` : ''}`;
+  const html = `<div class="win${winFresh ? ' fresh' : ''}" id="win" style="${place}"><i class="grip" data-grip></i><header data-drag>${logo(20)}<b>Omni</b><button class="btn sm" data-over="reader">${ic('viewer', 16)}옴니 뷰어</button><button class="x" data-win="toggle" aria-label="접기">${ic('min', 18)}</button></header>`
+    + `<div class="seg">${['그림', '대사', '음악', '인물'].map((name, at) => `<button data-win="${at}" aria-pressed="${at === winTab}">${name}</button>`).join('')}</div><div class="body">${winBody()}</div><footer>${actBar()}</footer></div>`;
+  winFresh = false;
+  return html;
+}
+function overlayHtml() {
+  if (overlay === 'reader') {
+    const [who, said] = LINES[line];
+    return `<div class="reader${fresh === 'over' ? ' fresh' : ''}"><header><b>옴니 뷰어</b><button class="btn sm" data-act="자동 넘김">자동</button><button class="btn sm" data-win="1">${ic('sound', 16)}소리</button><button class="btn sm" data-win="3">${ic('chars', 16)}인물</button><button class="x" data-over="" aria-label="닫기">${ic('x', 18)}</button></header>`
+      + `<div class="stage"><div class="sprite"></div></div><div class="linebox" data-line="next"><em>${line + 1} / ${LINES.length}</em><b>${who}</b><p>${said}</p></div>`
+      + `<footer><button class="btn sm" data-open="readerMore" data-arg="더 보기" aria-label="더 보기">${ic('dots', 16)}</button><button class="btn sm" data-win="0">그림</button><span class="grow"></span><button class="btn" data-line="prev" aria-label="이전">${ic('back', 18)}</button><button class="btn pri" data-line="next" aria-label="다음">${ic('chev', 18)}</button></footer></div>`;
+  }
+  if (overlay === 'zoom') return `<div class="reader${fresh === 'over' ? ' fresh' : ''}"><header><b>크게 보기</b><span class="chip plain">2 / 5</span><button class="x" data-over="" aria-label="닫기">${ic('x', 18)}</button></header>`
+    + `<div class="stage" style="place-items:center"><div class="big" style="width:min(86%,420px);height:70%;margin:0"></div></div>`
+    + `<footer><button class="btn sm" data-act="즐겨찾기">${ic('star', 16)}즐겨찾기</button><button class="btn sm" data-act="이 그림만 다시">${ic('redo', 16)}다시</button><button class="btn sm" data-open="shot" data-arg="태그 고치기">${ic('tag', 16)}태그 고치기</button><button class="btn sm" data-act="원본 받기 · 키우기">원본 · 키우기</button></footer></div>`;
+  return '';
 }
 function chatHtml() {
-  const lines = widths => widths.map(width => `<i class="ln" style="display:block;width:${width}%"></i>`).join('');
-  return `<div class="chat"><div class="bubble">${lines([92, 78, 85])}<div class="shot"></div>${lines([70, 40])}${actBar()}</div><div class="bubble">${lines([60, 88, 30])}</div>`
-    + `<div class="dock"><button class="fab" data-win="toggle" aria-label="Omni 창">${ic('draw', 24)}</button></div>${winHtml()}${readerOpen ? readerHtml() : ''}</div>`;
+  const lines = widths => widths.map(width => `<i class="ln" style="width:${width}%"></i>`).join('');
+  const over = `<div class="over">${[['즐겨찾기', '★'], ['이 그림만 다시', '다시'], ['이 그림 고정', '고정'], ['접기', '접기']].map(([what, label]) => `<button class="btn" data-act="${what}">${label}</button>`).join('')}<button class="btn" data-over="zoom">크게</button></div><span class="chip plain cnt">2 / 5</span>`;
+  const folded = !winOpen && (V.foldMode || 'i') !== 'i';
+  return `<div class="chat"><span class="chip prog">그리는 중 2 / 4</span><div class="bubble">${lines([92, 78, 85])}<div class="shot">${over}</div>${lines([70, 40])}<button class="btn sm" data-act="이 줄 읽기" aria-label="이 줄 읽기">${ic('play', 14)}</button>${actBar()}</div>`
+    + `<div class="bubble">${lines([60, 88, 30])}<button class="shot wait" data-act="이 칸 그리기">눌러서 그리기</button></div>`
+    + `<div class="dock">${winOpen ? '' : winHtml()}${folded ? '' : `<button class="fab" data-win="toggle" aria-label="Omni 창">${logo(30)}</button>`}</div>${winOpen ? winHtml() : ''}${overlayHtml()}</div>`;
+}
+
+function applyTheme() {
+  const mode = V.theme === 'sys' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : V.theme;
+  document.documentElement.dataset.mode = mode;
 }
 function draw() {
+  applyTheme();
   document.body.classList.toggle('show-old', !!V.showOld);
+  document.body.classList.toggle('show-say', !!V.showSay);
   const title = view.kind === 'area' ? AREAS[view.id].name : 'Omni Nexus';
-  $('#rail').innerHTML = `<div class="brand"><i></i>Omni Nexus</div><button data-go="home" aria-current="${view.kind === 'home' ? 'page' : 'false'}">${ic('home')}홈</button>`
-    + HOME.map(group => `<small>${group.t}</small>${group.tiles.map(([id]) => `<button data-go="${id}" aria-current="${view.id === id ? 'page' : 'false'}">${ic(id)}${AREAS[id].name}</button>`).join('')}`).join('')
-    + `<small>그 밖에</small><button data-go="more" aria-current="${view.id === 'more' ? 'page' : 'false'}">${ic('more')}고급</button>`
-    + `<span class="grow"></span><button data-go="chat" aria-current="${view.id === 'chat' ? 'page' : 'false'}">${ic('chat')}채팅 화면</button>`;
+  const here = id => `aria-current="${view.id === id ? 'page' : 'false'}"`;
+  $('#rail').innerHTML = `<div class="brand">${logo(24)}Omni Nexus</div><button data-go="home" aria-current="${view.kind === 'home' ? 'page' : 'false'}">${ic('home')}홈</button>`
+    + HOME.map(group => `<small>${group.t}</small>${group.tiles.map(([id]) => `<button data-go="${id}" ${here(id)}>${ic(id)}${AREAS[id].name}</button>`).join('')}`).join('')
+    + `<small>그 밖에</small><button data-go="more" ${here('more')}>${ic('more')}고급</button><span class="grow"></span><button data-go="chat" ${here('chat')}>${ic('chat')}채팅 화면</button>`;
   if (!$('#top').dataset.made) {
     $('#top').dataset.made = '1';
-    $('#top').innerHTML = `<button class="back" data-go="home" aria-label="홈으로">${ic('back')}</button><h1></h1><label class="find">${ic('search', 18)}<input id="q" type="search" placeholder="설정 찾기"></label>`;
+    $('#top').innerHTML = `<button class="round back" data-go="home" aria-label="홈으로">${ic('back')}</button><h1></h1><label class="find">${ic('search', 18)}<input id="q" type="search" placeholder="설정 찾기"></label><button class="round" data-sw="showSay" aria-label="설명 전부 보기">?</button>`;
   }
   $('#top .back').style.display = view.kind === 'home' ? 'none' : '';
-  $('#top h1').textContent = title;
+  $('#top h1').innerHTML = view.kind === 'home' ? `${logo(22)}${title}` : title;
+  $('#top [data-sw="showSay"]').setAttribute('aria-pressed', !!V.showSay);
   $('#page').innerHTML = query ? searchHtml() : view.kind === 'home' ? homeHtml() : areaHtml(view.id);
+  fresh = '';
+  if (view.id === 'chat') wake();
 }
-function go(id) { if (sheet) closeLayer('sheet'); readerOpen = false; view = id === 'home' ? { kind: 'home' } : { kind: 'area', id }; query = ''; if ($('#q')) $('#q').value = ''; draw(); $('#main').scrollTop = 0; }
+function go(id) { if (sheet) closeLayer('sheet'); overlay = ''; view = id === 'home' ? { kind: 'home' } : { kind: 'area', id }; query = ''; if ($('#q')) $('#q').value = ''; draw(); $('#main').scrollTop = 0; }
+function redraw() { const top = $('#main').scrollTop, at = $('#sheet .body')?.scrollTop, inWin = $('#win .body')?.scrollTop; draw(); if (sheet) { drawSheet(); const body = $('#sheet .body'); if (body) body.scrollTop = at; } $('#main').scrollTop = top; const winBodyEl = $('#win .body'); if (winBodyEl && inWin) winBodyEl.scrollTop = inWin; }
+function wake() { $('#win')?.classList.remove('idle'); clearTimeout(idleTimer); idleTimer = setTimeout(() => $('#win')?.classList.add('idle'), 7000); }
 
 /* sheet */
 function openSheet(key, arg, tab = 0) {
@@ -1054,52 +1450,45 @@ function openSheet(key, arg, tab = 0) {
   sheet = { key, arg, tab }; stack.push(sheet); drawSheet(); $('#sheet').classList.add('on'); $('#shade').classList.add('on');
 }
 function drawSheet() {
-  const def = SHEETS[sheet.key];
-  const tabs = def.tabs, tab = tabs ? tabs[sheet.tab] : def;
+  const def = SHEETS[sheet.key], tabs = def.tabs, tab = tabs ? tabs[sheet.tab] : def;
   $('#sheet').innerHTML = `<header>${stack.length > 1 ? `<button class="x" data-close="back" aria-label="뒤로">${ic('back', 18)}</button>` : ''}<b>${def.title ? def.title(sheet.arg) : esc(sheet.arg)}</b>${def.sub ? `<em>${def.sub}</em>` : ''}<button class="x" data-close="sheet" aria-label="닫기">${ic('x', 18)}</button></header>`
+    + (def.top ? def.top() : '')
     + (tabs ? `<div class="tabs"><div class="seg">${tabs.map((t, at) => `<button data-tab="${at}" aria-pressed="${at === sheet.tab}">${t.name}</button>`).join('')}</div></div>` : '')
     + `<div class="body">${(tab.sections || []).map(sectionHtml).join('')}${tab.lib ? libHtml(tab.lib) : ''}</div>`
     + (def.foot ? `<footer>${def.foot.map(([label, tone]) => `<button class="btn ${tone || ''}" data-act="${label}">${label}</button>`).join('')}</footer>` : '');
 }
 function closeLayer(which) {
-  if (which === 'pop') { $('#pop').classList.remove('on'); $('#popShade').classList.remove('on'); clearInterval(demoTimer); return; }
   if (which === 'back' && stack.length > 1) { stack.pop(); sheet = stack[stack.length - 1]; drawSheet(); return; }
   stack.length = 0; sheet = null; $('#sheet').classList.remove('on'); $('#shade').classList.remove('on');
 }
 
-/* i popup */
+/* the moving picture of an explanation */
 function demoHtml(d) {
   const state = `<div class="state"><span class="sw" aria-checked="false"></span><span class="cap" style="margin:0"><span class="a">${d.offLabel || '끄면'}</span><span class="b">${d.onLabel || '켜면'}</span></span></div>`;
   const tags = list => `<div class="tags">${list.map(tag => { const mark = tag[0]; const cls = mark === '+' ? ' on-only' : mark === '-' ? ' off-only' : ''; return `<span class="t${cls}">${esc(cls ? tag.slice(1) : tag)}</span>`; }).join('')}</div>`;
-  if (d.kind === 'frame') return state + `<svg width="120" height="130" viewBox="0 0 120 130"><g fill="#3b4563"><circle cx="60" cy="24" r="14"/><path d="M38 44h44l6 40H32z"/><path d="M40 84h16l-2 42H42z M64 84h16l-2 42H66z"/></g><rect class="crop" x="${d.box[0]}" y="${d.box[1]}" width="${d.box[2]}" height="${d.box[3]}" rx="6" fill="none" stroke="#8257ff" stroke-width="2.5" stroke-dasharray="5 4"/></svg>` + tags(d.tags);
+  if (d.kind === 'frame') return state + `<svg width="120" height="130" viewBox="0 0 120 130"><g fill="var(--fig)"><circle cx="60" cy="24" r="14"/><path d="M38 44h44l6 40H32z"/><path d="M40 84h16l-2 42H42z M64 84h16l-2 42H66z"/></g><rect x="${d.box[0]}" y="${d.box[1]}" width="${d.box[2]}" height="${d.box[3]}" rx="6" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-dasharray="5 4"/></svg>` + tags(d.tags);
   if (d.kind === 'chat') return state + `<div class="msg"><i class="ln" style="width:90%"></i><i class="ln" style="width:70%"></i><i class="img on-only"></i><i class="ln" style="width:85%"></i><i class="ln" style="width:60%"></i><i class="img on-only"></i><i class="ln" style="width:40%"></i><i class="img off-only"></i></div>`;
   return state + (d.tags ? tags(d.tags) : '') + `<div class="cap"><span class="a">${d.off || ''}</span><span class="b">${d.on || ''}</span></div>`;
 }
-function openInfo(key, rowId) {
-  const info = INFO[key]; if (!info) return;
-  $('#pop').innerHTML = `<b>${R[rowId]?.n || ''}</b><p>${info.say}</p><div class="demo" id="demo">${demoHtml(info.demo)}</div>`;
-  $('#pop').classList.add('on'); $('#popShade').classList.add('on');
-  clearInterval(demoTimer);
-  const flip = () => { const demo = $('#demo'); if (!demo) return; const on = demo.classList.toggle('on'); $('.sw', demo).setAttribute('aria-checked', on); };
-  demoTimer = setInterval(flip, 1700); setTimeout(flip, 500);
-}
+setInterval(() => document.querySelectorAll('.demo').forEach(demo => { const on = demo.classList.toggle('on'); $('.sw', demo)?.setAttribute('aria-checked', on); }), 1700);
 function toast(text) { const el = $('#toast'); el.textContent = text; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1400); }
 
 document.addEventListener('click', event => {
   const hit = sel => event.target.closest(sel);
   let el;
-  if ((el = hit('[data-info]'))) return openInfo(el.dataset.info, el.dataset.row);
-  if ((el = hit('[data-sw]'))) { event.stopPropagation(); V[el.dataset.sw] = !V[el.dataset.sw]; redraw(); return; }
-  if ((el = hit('[data-set]'))) { V[el.dataset.set] = el.dataset.val; redraw(); return; }
+  if ((el = hit('[data-sw]'))) { event.stopPropagation(); V[el.dataset.sw] = !V[el.dataset.sw]; fresh = el.dataset.sw; redraw(); return; }
+  if ((el = hit('[data-set]'))) { V[el.dataset.set] = el.dataset.val; fresh = el.dataset.set; redraw(); return; }
   if ((el = hit('[data-step]'))) {
     const row = R[el.dataset.step], by = Number(el.dataset.by) * (row.step || 1);
     if (row.k === 'range') { const pair = [...V[row.id]]; pair[el.dataset.at] = Math.max(1, pair[el.dataset.at] + by); if (pair[0] > pair[1]) pair[el.dataset.at === '0' ? 1 : 0] = pair[el.dataset.at]; V[row.id] = pair; }
-    else V[row.id] = Math.min(row.max ?? 999, Math.max(row.min ?? 0, Math.round((Number(V[row.id]) + by) * 100) / 100));
+    else V[row.id] = Math.min(row.max ?? 99999, Math.max(row.min ?? 0, Math.round((Number(V[row.id]) + by) * 100) / 100));
     redraw(); return;
   }
-  if ((el = hit('[data-adv]'))) { OPEN.has(el.dataset.adv) ? OPEN.delete(el.dataset.adv) : OPEN.add(el.dataset.adv); redraw(); return; }
+  if ((el = hit('[data-adv]'))) { OPEN.has(el.dataset.adv) ? OPEN.delete(el.dataset.adv) : OPEN.add(el.dataset.adv); fresh = el.dataset.adv; redraw(); return; }
   if ((el = hit('[data-tab]'))) { sheet.tab = Number(el.dataset.tab); drawSheet(); return; }
-  if ((el = hit('[data-win]'))) { const what = el.dataset.win; if (what === 'toggle') winOpen = !winOpen; else { winTab = Number(what); winOpen = true; } draw(); return; }
+  if ((el = hit('[data-win]'))) { const what = el.dataset.win; if (what === 'toggle') { winOpen = !winOpen; winFresh = winOpen; } else { winTab = Number(what); if (!winOpen) winFresh = true; winOpen = true; } redraw(); return; }
+  if ((el = hit('[data-line]'))) { const what = el.dataset.line; line = what === 'next' ? (line + 1) % LINES.length : what === 'prev' ? (line + LINES.length - 1) % LINES.length : Number(what); redraw(); return; }
+  if ((el = hit('[data-over]'))) { overlay = el.dataset.over; if (overlay) winOpen = false; fresh = 'over'; redraw(); return; }
   if ((el = hit('[data-close]'))) return closeLayer(el.dataset.close);
   if ((el = hit('[data-jump]'))) return document.getElementById(el.dataset.jump)?.scrollIntoView({ block: 'start' });
   if ((el = hit('[data-insheet]'))) {
@@ -1111,10 +1500,9 @@ document.addEventListener('click', event => {
     const row = $(`[data-id="${CSS.escape(found)}"]`); row?.scrollIntoView({ block: 'center' }); row?.classList.add('flash'); return;
   }
   if ((el = hit('[data-act]'))) return toast(`${el.dataset.act} · 껍데기라 동작은 없어요`);
-  if ((el = hit('.linebox'))) { readerLine = (readerLine + 1) % LINES.length; draw(); return; }
-  if ((el = hit('[data-reader]'))) { const what = el.dataset.reader; if (what === 'next') readerLine = (readerLine + 1) % LINES.length; else if (what === 'prev') readerLine = (readerLine + LINES.length - 1) % LINES.length; else readerOpen = what === 'open'; draw(); return; }
   if ((el = hit('[data-open]'))) return openSheet(el.dataset.open, el.dataset.arg);
   if ((el = hit('[data-go]'))) return go(el.dataset.go);
+  if ((el = hit('[data-say]'))) { const id = el.dataset.say; EXP.has(id) ? EXP.delete(id) : EXP.add(id); fresh = id; redraw(); }
 });
 document.addEventListener('input', event => {
   const el = event.target;
@@ -1122,13 +1510,29 @@ document.addEventListener('input', event => {
   const id = el.dataset.in; if (!id) return;
   V[id] = el.value;
   if (el.type === 'range') el.nextElementSibling.textContent = el.value + (R[id].unit ?? '%');
-  if (el.tagName === 'SELECT' && R[id].kids) redraw();
+  if (el.tagName === 'SELECT' && R[id].kids) { fresh = id; redraw(); }
 });
-function redraw() { const top = $('#main').scrollTop, body = $('#sheet .body'), at = body?.scrollTop; draw(); if (sheet) { drawSheet(); const next = $('#sheet .body'); if (next) next.scrollTop = at; } $('#main').scrollTop = top; }
-document.addEventListener('keydown', event => { if (event.key === 'Escape') { if ($('#pop').classList.contains('on')) closeLayer('pop'); else if (sheet) closeLayer('sheet'); } });
+document.addEventListener('keydown', event => { if (event.key !== 'Escape') return; if (sheet) closeLayer('sheet'); else if (overlay) { overlay = ''; redraw(); } });
 
-V.power = true; V.showOld = false;
-for (const group of HOME) for (const [, , key, start] of group.tiles) if (key) V[key] = start !== false;
+/* the window can be moved by its header and sized by its corner, like the floating viewer it replaces */
+document.addEventListener('pointerdown', event => {
+  if (view.id === 'chat') wake();
+  const grip = event.target.closest('[data-grip]'), bar = event.target.closest('[data-drag]');
+  if (!grip && (!bar || event.target.closest('button'))) return;
+  const box = $('#win').getBoundingClientRect();
+  dragging = { grip: !!grip, sx: event.clientX, sy: event.clientY, x: win.x, y: win.y, w: box.width, h: box.height };
+  event.preventDefault();
+});
+document.addEventListener('pointermove', event => {
+  if (!dragging) return;
+  const dx = event.clientX - dragging.sx, dy = event.clientY - dragging.sy, el = $('#win');
+  if (dragging.grip) { win.w = Math.max(260, dragging.w - dx); win.h = Math.max(300, dragging.h - dy); Object.assign(el.style, { width: `${win.w}px`, height: `${win.h}px`, maxHeight: 'none' }); }
+  else { win.x = dragging.x + dx; win.y = dragging.y + dy; el.style.transform = `translate(${win.x}px,${win.y}px)`; }
+});
+document.addEventListener('pointerup', () => { dragging = null; });
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => draw());
+
+Object.assign(V, { power: true, showOld: false, showSay: false, tipDone: false, theme: 'sys', winCont: true, winNarr: true, winFollow: true, winAuto: true });
 draw();
 </script>
 </body>
