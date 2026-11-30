@@ -345,6 +345,10 @@ export interface CardSettings {
   stream_tag_bracket?: 'square' | 'math' | 'percent' | 'dollar' | 'at';
   /** The chat state carries asset NAI metadata for people still missing looks. */
   stream_inline_asset_meta?: boolean;
+  /** The settings window in light or dark; `system` follows the device. */
+  ui_theme?: 'system' | 'light' | 'dark';
+  /** The settings window's accent; the mark is drawn in it. */
+  ui_tint?: 'gold' | 'coral' | 'rose' | 'violet' | 'sky' | 'green';
   /** 저장된 캐릭터 목록 전부 보내기: the streaming model is told of everyone with saved looks, not only this chat's people. Off unless chosen: a listed name is written into the story. */
   stream_roster_all?: boolean;
   /** 외형 없는 인물은 보조 모델로 채우고 생성: someone a streaming block draws who has no looks anywhere is made by the character LLM before that block is drawn. */

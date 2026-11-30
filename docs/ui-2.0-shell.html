@@ -373,6 +373,11 @@ h2:first-child { margin-top: 12px; }
 /* a scope switch takes its own line so the search box keeps its width */
 .bar { flex-wrap: wrap; }
 .bar .seg { order: 3; flex: 1 0 100%; }
+/* a row the plugin has not wired yet (src/ui2): drawn, and plainly not live */
+.row.locked { opacity: .42; pointer-events: none; }
+.row.locked .name > span:first-child::after { content: " · 준비 중"; font-size: 11px; color: var(--mute); }
+/* a row that needs another switch on first: drawn, and not changeable */
+.row.gated { opacity: .42; pointer-events: none; }
 </style>
 </head>
 <body>
@@ -1395,6 +1400,353 @@ for (const [key, def] of Object.entries(SHEETS)) if (key.startsWith('menu:')) de
 RULES[3] = '목록은 전부 같은 모양이고 홈과 쓰는 영역 맨 위에 있다. 누르면 고르고, 한 번 더 누르거나 수정을 눌러야 열린다';
 MOVES.push(['목록은 고르기 먼저', '1버전처럼 눌러서 고르면 아래 줄에 그것의 동작(수정 · 참고컷 생성 · Vibe컷 생성 · 2순위로 …)이 나온다. 여러 개 고르기는 도구 줄의 「여러 개」']);
 
+/* the two masters the viewer listens to */
+AREAS.sound.sections.flatMap(sec => sec.rows).find(row => row.n === '목소리로 읽기').id = 'ttsOn';
+Object.assign(AREAS.sound.sections.flatMap(sec => sec.rows).find(row => row.n === '배경 음악'), { id: 'bgmOn', v: true });
+MOVES.push(
+  ['뷰어는 켜진 것만 보여 준다', 'TTS가 꺼져 있으면 대사 버튼과 재생 줄이 없고, BGM이 꺼져 있으면 음악 버튼이 없다. 그림을 접은 것과 같은 원리'],
+  ['붙이는 순서 · 1단계 (본체에 들어감)', '홈 12칸과 영역 칩, 영역별 줄 가리기, 금색, 로고, 홈의 V5 할당량. 원래 탭과 아이디는 그대로라 읽기·저장 로직은 안 바뀐다'],
+  ['붙이는 순서 · 2단계', '줄 이름 바꾸기, 고급 접기, 한 문장 설명, 밝게/어둡게와 테마 색 고르기, 소리 쪽 화면 색 맞추기'],
+  ['붙이는 순서 · 3단계', '플로팅 뷰어 조작판, 크게 보기, 캐릭터 한 창, 만화·내 시점 비율, 목록 동작 줄'],
+);
+
+/* ---------------------------------------------------------------- BIND: row → the setting it reads and writes
+   [where, key, more]. where = place/section/row, a child after ">", or #id for a row that shows in two places.
+   key is the path in the saved settings (card.* …); a pair is a range's low and high. more overrides what the
+   picture above only sketched: the real stored values of a choice (o), the real default (v), as: 'bool' when a
+   two-way choice is stored as true/false, and special for a row that writes more than one key (src/ui2/binds.ts).
+   The plugin wires exactly these; a row with no entry is drawn "준비 중" there. Checked by tests/ui2-keys.test.mjs. */
+{
+  // rows the settings no longer offer (the server keeps both on): their children stand on their own
+  const chatPics = AREAS.manage.sections.find(sec => sec.t === '채팅 속 그림');
+  chatPics.rows = [
+    { n: '채팅 속 그림 크기', k: 'pct', v: 100, min: 25, max: 200, old: '이미지 채팅 배율 (%)' },
+    { n: '남긴 그림 접어 두기', k: 'sw', v: false, old: '박제이미지 접혀있는게 기본' },
+    ...chatPics.rows.filter(row => row.n === '그림 크게 보기'),
+  ];
+  // 전할 말 · 중심 인물 were retired in 1.x (the chat's own note took their place)
+  const habits = AREAS.notes.sections.find(sec => sec.t === '모델 다루기');
+  const reverse = habits.rows.find(row => row.n === '역바 · 태칼 자동').kids.find(row => row.n === '역바');
+  delete reverse.kids; delete reverse.on;
+}
+/* 연결 시트: 1.x가 가진 그대로의 선택지. NovelAI는 V5와 V4가 Steps·샘플러를 따로 가진다. */
+SHEETS.nai.sections[1].rows[0].o = [["nai-diffusion-5-full","nai-diffusion-5-full"],["nai-diffusion-5-curated","nai-diffusion-5-curated"]];
+SHEETS.nai.sections[1].rows[1].o = [['high', '높게'], ['medium', '빠르게']];
+SHEETS.nai.sections[1].rows[2].o = [["nai-diffusion-4-5-full","nai-diffusion-4-5-full"],["nai-diffusion-4-5-curated","nai-diffusion-4-5-curated"],["nai-diffusion-4-full","nai-diffusion-4-full"]];
+Object.assign(SHEETS.nai.sections[1].rows[3], { o: [['832x1216', '세로 832×1216'], ['1216x832', '가로 1216×832'], ['1024x1024', '정사각 1024×1024'], ['custom', '직접 정하기']], on: ['custom'], kids: [
+  { n: '가로', k: 'num', v: 832, min: 256, max: 2048, step: 64, unit: 'px', old: 'Width' }, { n: '세로', k: 'num', v: 1216, min: 256, max: 2048, step: 64, unit: 'px', old: 'Height' },
+] });
+SHEETS.nai.sections[1].adv = [
+  { n: 'Steps · V5', k: 'num', v: 18, min: 1, max: 50, old: 'Steps (NAI5)' }, { n: 'Steps · V4', k: 'num', v: 28, min: 1, max: 50, old: 'Steps (NAI4)' },
+  { n: '샘플러 · V5', k: 'sel', v: 'k_euler_ancestral', o: [["k_euler_ancestral","Euler Ancestral"],["k_euler","Euler"],["k_dpmpp_2s_ancestral","DPM++ 2S Ancestral"],["k_dpmpp_2m_sde","DPM++ 2M SDE"],["k_dpmpp_2m","DPM++ 2M"],["k_dpmpp_sde","DPM++ SDE"]], old: 'Sampler (NAI5)' },
+  { n: '샘플러 · V4', k: 'sel', v: 'k_euler_ancestral', o: [["k_euler_ancestral","Euler Ancestral"],["k_euler","Euler"],["k_dpmpp_2s_ancestral","DPM++ 2S Ancestral"],["k_dpmpp_2m_sde","DPM++ 2M SDE"],["k_dpmpp_2m","DPM++ 2M"],["k_dpmpp_sde","DPM++ SDE"]], old: 'Sampler (NAI4)' },
+  { n: '스케줄', k: 'sel', v: 'karras', o: [["karras","karras"],["native","native"],["exponential","exponential"],["polyexponential","polyexponential"]], old: 'Noise Schedule' },
+  { n: '가이던스', k: 'num', v: 7, step: 0.1, min: 0, max: 20, old: 'CFG scale' }, { n: '리스케일', k: 'num', v: 0.36, step: 0.01, min: 0, max: 1, old: 'CFG rescale' },
+  { n: 'Variety+', k: 'sw', v: false }, { n: '품질 태그 붙이기', k: 'sw', v: true, old: 'Quality Tags' }, { n: 'SDXL식 강조', k: 'sw', v: false },
+  { n: '이름', k: 'text', v: 'Novel AI', old: '공급자 이름' }, { n: '주소', k: 'text', v: 'https://image.novelai.net/ai/generate-image', old: '요청 URL' },
+];
+{
+  const source = SHEETS.llm.sections[0].rows[0];
+  /* 만화·외형·에셋 모델은 '그림 태그 모델 따라가기'를 더 가진다: 그 선택지는 그 셋에서만 보인다 (HOOKS가 가른다) */
+  source.k = 'sel'; source.v = 'aux'; source.on = ['custom'];
+  source.o = [['follow_main', '그림 태그 모델 따라가기'], ['main', 'Risu 메인 모델'], ['aux', 'Risu 보조 모델'], ['memory', 'Risu 보조 · 장기기억'], ['translate', 'Risu 보조 · 번역'], ['emotion', 'Risu 보조 · 감정'], ['other', 'Risu 보조 · 기타'], ['custom', '직접 연결']];
+  source.kids[0].o = [["openrouter","OpenRouter"],["openai","OpenAI"],["google_ai","Google AI Studio"],["vertex","Vertex AI (Google Cloud)"],["anthropic_compatible","Anthropic-compatible"],["lmstudio","LM Studio (로컬)"],["ollama","Ollama (로컬)"],["custom","Custom endpoint"]]; source.kids[0].v = 'openrouter';
+  const adv = SHEETS.llm.sections[0].adv;
+  Object.assign(adv[0], { v: 0.4, min: 0, max: 2, step: 0.1 }); Object.assign(adv[1], { v: 8000, min: 256, max: 65536, step: 512 });
+  adv[2].o = [['default', '기본'], ['none', '안 함'], ['minimal', '아주 조금'], ['low', '조금'], ['medium', '보통'], ['high', '많이'], ['xhigh', '아주 많이'], ['max', '최대']]; adv[2].v = 'default';
+}
+/* 옴니 뷰어: 뷰어를 끄는 스위치는 1.x에 없다 (그 이름의 스위치는 표정 그림 스위치였다). 첫 묶음은 '여는 곳'만 남긴다 */
+{
+  const first = AREAS.viewer.sections[0];
+  first.t = '여는 곳'; first.rows = first.rows.filter(row => row.n !== '옴니 뷰어');
+}
+/* 표정 시트: 1.x의 표정 15가지 전부, 크기는 직접 적을 수 있다. 칸이 비면 회색 글씨의 기본 태그를 쓴다 */
+SHEETS.faceWords.sections[0].rows = [{ n: "기본", k: 'text', v: '', ph: "closed mouth, light smile", face: "neutral" }, { n: "기쁨", k: 'text', v: '', ph: "2::smile::, open mouth, happy", face: "happy" }, { n: "웃음", k: 'text', v: '', ph: "2::laughing::, closed eyes, open mouth", face: "laugh" }, { n: "슬픔", k: 'text', v: '', ph: "2::sad::, frown, downcast eyes", face: "sad" }, { n: "울음", k: 'text', v: '', ph: "2::crying::, tears, streaming tears", face: "cry" }, { n: "화남", k: 'text', v: '', ph: "2::angry::, frown, clenched teeth", face: "angry" }, { n: "놀람", k: 'text', v: '', ph: "2::surprised::, wide-eyed, open mouth", face: "surprised" }, { n: "부끄러움", k: 'text', v: '', ph: "2::embarrassed::, blush, looking away", face: "embarrassed" }, { n: "두려움", k: 'text', v: '', ph: "2::scared::, wide-eyed, sweat", face: "scared" }, { n: "의기양양", k: 'text', v: '', ph: "2::smug::, smirk, half-closed eyes", face: "smug" }, { n: "진지", k: 'text', v: '', ph: "2::serious::, closed mouth", face: "serious" }, { n: "지침", k: 'text', v: '', ph: "2::tired::, half-closed eyes", face: "tired" }, { n: "갸웃", k: 'text', v: '', ph: "2::confused::, head tilt, sweatdrop", face: "confused" }, { n: "설렘", k: 'text', v: '', ph: "2::blush::, smile, half-closed eyes, heart", face: "love" }, { n: "불쾌", k: 'text', v: '', ph: "2::disgust::, frown, narrowed eyes", face: "disgust" }];
+SHEETS.faceWords.sections[0].adv[0].ph = '한 줄에 하나 · pouting=sad';
+{
+  const [model, back, size] = SHEETS.faceDraw.sections[0].rows, adv = SHEETS.faceDraw.sections[0].adv;
+  model.o = [['v5', 'V5'], ['v4', 'V4.5']]; model.v = 'v5';
+  back.o = [['true', '투명'], ['false', '흰색']]; back.v = 'true';
+  Object.assign(size, { v: '832x1216', o: [['832x1216', '세로 832×1216'], ['1024x1024', '정사각 1024×1024'], ['custom', '직접 정하기']], on: ['custom'], kids: [
+    { n: '가로', k: 'num', v: 832, min: 512, max: 1600, step: 64, unit: 'px' }, { n: '세로', k: 'num', v: 1216, min: 512, max: 1600, step: 64, unit: 'px' },
+  ] });
+  adv[0].o = [['follow', '그림 설정대로'], ['high', '높게'], ['medium', '빠르게']]; adv[0].v = 'follow';
+  adv[2].ph = '2::cowboy shot::, standing, looking at viewer, solo';
+}
+/* 번역 › 어느 말로: 직접을 고르면 언어 코드를 적는다 (1.x의 '언어 코드' 칸) */
+{
+  const lang = AREAS.sound.sections.find(sec => sec.t === '번역해서 듣기').rows[0].kids[0];
+  Object.assign(lang, { o: [['ja', '일본어'], ['en', '영어'], ['custom', '직접']], on: ['custom'], kids: [{ n: '언어 코드', k: 'text', v: '', ph: 'ko, zh, fr …', old: '언어 코드' }] });
+}
+AREAS.link.sections[0].adv[3] = { n: '기다리는 시간', k: 'num', v: 300, min: 30, max: 1800, step: 30, unit: '초', old: 'Timeout (sec)', note: 'ComfyUI' };
+const BIND = [
+  ['#power', 'card.power', { v: true }],
+  ['#theme', 'card.ui_theme', { v: 'sys', special: 'theme' }],
+  ['#tint', 'card.ui_tint', { v: 'gold' }],
+  // 그림
+  ['draw/언제 그릴까/답장이 오면 자동으로', 'card.auto_gen_on_reply', { v: true }],
+  ['draw/언제 그릴까/답장이 오면 자동으로>짧은 답장은 건너뛰기', 'card.auto_gen_char_limit_enabled', { v: false }],
+  ['draw/언제 그릴까/답장이 오면 자동으로>짧은 답장은 건너뛰기>기준', 'card.auto_gen_char_limit', { v: 500, min: 0, max: 20000, step: 50 }],
+  ['#count', ['card.image_min', 'card.image_max'], { v: [3, 3], min: 1, max: 20 }],
+  ['draw/언제 그릴까/그림 태그를 쓰는 모델', 'card.stream_inline_tags', { as: 'bool', v: 'false', o: [['true', '메인 모델'], ['false', '보조 모델']], on: ['true'] }],
+  ['draw/언제 그릴까/그림 태그를 쓰는 모델>태그가 나오는 대로 바로 그리기', 'card.stream_inline_autogen', { v: true }],
+  ['draw/언제 그릴까/그림 태그를 쓰는 모델>처음 보는 인물은 외형부터 만들기', 'card.stream_fill_looks', { v: true }],
+  ['draw/언제 그릴까/한 그림에 최대', 'card.character_max', { v: 6, min: 1, max: 6 }],
+  ['draw/언제 그릴까/앞 대화 읽기', 'card.include_max', { v: 0, min: 0, max: 20 }],
+  ['draw/언제 그릴까/저장된 캐릭터를 전부 알려 주기', 'card.stream_roster_all', { v: false }],
+  ['draw/언제 그릴까/새 캐릭터를 목록 맨 앞에', 'card.stream_inline_cast_first', { v: true }],
+  ['draw/언제 그릴까/에셋 정보 참고', 'card.stream_inline_asset_meta', { v: true }],
+  ['draw/언제 그릴까/태그 괄호', 'card.stream_tag_bracket', { v: 'square', o: [['square', '[[ ]]'], ['math', '⟦ ⟧'], ['percent', '%% %%'], ['dollar', '$$ $$'], ['at', '@@ @@']] }],
+  ['draw/언제 그릴까/답장 쓰는 중에 미리 그리기', 'card.stream_lines_enabled', { v: false }],
+  ['draw/언제 그릴까/답장 쓰는 중에 미리 그리기>몇 줄마다', 'card.stream_lines_count', { v: 30, min: 2, max: 100 }],
+  ['draw/언제 그릴까/답장 쓰는 중에 미리 그리기>그때마다', ['card.stream_lines_image_min', 'card.stream_lines_image_max'], { v: [0, 2], min: 0, max: 20 }],
+  ['draw/언제 그릴까/이 말이 나오면 거기까지만 그리기', 'card.stream_keywords_enabled', { v: false }],
+  ['draw/언제 그릴까/이 말이 나오면 거기까지만 그리기>말', 'card.stream_keywords', { v: '' }],
+  ['draw/언제 그릴까/본문 끝 표시 받기', 'card.omni_helper_prompt', { v: false }],
+  ['draw/무엇을 참고할까/로어북', 'card.lorebook', { v: true }],
+  ['draw/무엇을 참고할까/캐릭터 설명', 'card.char_info', { v: true }],
+  ['draw/무엇을 참고할까/내 페르소나', 'card.user_info', { v: true }],
+  ['draw/무엇을 참고할까/전역 캐릭터는 지금 페르소나만', 'card.user_info_persona_only', { v: false }],
+  ['draw/무엇을 참고할까/한 번 잡힌 외형 이어 쓰기', 'card.char_appearance', { v: true }],
+  ['draw/무엇을 참고할까/로어북 추가 태그', 'card.lore_extra', { v: 'full', o: [['tags', '캐릭터 것만'], ['full', '전부'], ['off', '안 넣기']] }],
+  ['draw/그림에 적을 것/문장 설명', 'card.natural_base', { v: 'supplement', o: [['off', '안 넣기'], ['short', '짧게'], ['detailed', '자세히'], ['supplement', '태그 보완']] }],
+  ['draw/그림에 적을 것/옷', 'card.costume', { v: true }],
+  ['draw/그림에 적을 것/키', 'card.character_height', { v: true }],
+  ['draw/그림에 적을 것/나이', 'card.character_age', { v: true }],
+  ['draw/그림에 적을 것/화면에 보이는 것만', 'card.frame_tags', { v: false }],
+  ['draw/그림에 적을 것/인물 자리 정하기', 'card.nai_use_coords', { v: true }],
+  ['draw/그림에 적을 것/그림 비율 알아서', 'card.auto_aspect', { v: true }],
+  ['draw/그림에 적을 것/중심 인물', 'card.focus_character', { v: 'off', o: [['off', '없음'], ['female', '여성'], ['male', '남성'], ['auto', '모델이 고름']], on: ['female', 'male', 'auto'] }],
+  ['draw/그림에 적을 것/중심 인물>세기', 'card.focus_weight', { v: 2, min: 0, max: 5, step: 0.1 }],
+  ['draw/그림에 적을 것/중심 인물>얼마나 자주', 'card.focus_prompt', { v: 'default', o: [['default', '필요할 때만'], ['strong', '자주'], ['always', '항상'], ['manual', '직접 적기']] }],
+  ['draw/그림에 적을 것/문장 언어', 'card.v5_natural_lang', { v: 'en' }],
+  ['draw/그림에 적을 것/사람 수 태그', 'card.person_tag_mode', { v: 'gender', special: 'personTag', o: [['gender', '성별로 나눠'], ['girls', '인원수 girl'], ['people', '인원수 people'], ['off', '안 넣기']] }],
+  ['draw/그림에 적을 것/사람 수 태그 세기', 'card.person_tag_weight', { v: 2, min: 0, max: 5, step: 1 }],
+  ['draw/그림에 적을 것/혼자면 solo', 'card.person_tag_solo', { v: true }],
+  ['draw/그림에 적을 것/아무도 없으면 no humans', 'card.no_humans_when_no_char', { v: true }],
+  ['draw/그림에 적을 것/성기 태그는 보일 때만', 'card.genitals_when_visible', { v: false }],
+  ['draw/그림에 적을 것/장소 태그 세기', 'card.location_tag_weight', { v: 1, min: 0, max: 5, step: 0.1 }],
+  ['draw/항상 붙일 태그/맨 앞', 'card.fixed_prompt_prefix', { v: '' }],
+  ['draw/항상 붙일 태그/품질 태그 앞', 'card.fixed_prompt_suffix', { v: '' }],
+  ['draw/닮게 그리기/캐릭터마다 참고 그림 쓰기', 'card.char_ref_mode', { v: 'off', o: [['off', '안 씀'], ['vibe', 'Vibe'], ['image', 'Image']], on: ['vibe', 'image'] }],
+  ['draw/닮게 그리기/캐릭터마다 참고 그림 쓰기>세기', 'card.char_ref_strength', { v: 0.6, min: 0.1, max: 5, step: 0.1 }],
+  ['draw/닮게 그리기/캐릭터마다 참고 그림 쓰기>충실도', 'card.char_ref_fidelity', { v: 1, min: 0.1, max: 1, step: 0.1 }],
+  ['draw/닮게 그리기/캐릭터마다 참고 그림 쓰기>무엇을 닮게', 'card.char_ref_image_type', { v: 'character&style', o: [['character', '인물'], ['character&style', '인물과 그림체'], ['style', '그림체'], ['character_mainoutfit', '인물과 옷']] }],
+  ['draw/대사/그림에 대사 넣기', 'card.nai5_speech', { v: true }],
+  ['draw/대사/그림에 대사 넣기>말풍선 세기', 'card.speech_bubble_weight', { v: 1, min: 0, max: 5, step: 0.1 }],
+  ['draw/대사/그림에 대사 넣기>글씨 크게', 'card.speech_huge_text', { v: false }],
+  ['draw/대사/그림에 대사 넣기>대사도 같이 세게', 'card.speech_text_weight', { v: false }],
+  ['#mixComic', 'card.comic_gen_ratio', { v: 50, special: 'comicShare' }],
+  ['#mixPov', 'card.pov_mode', { v: 0, special: 'povShare' }],
+  ['draw/그림 종류/만화 모양', 'card.comic_aspect', { v: 'llm', o: [['llm', '알아서'], ['landscape', '가로'], ['portrait', '세로'], ['square', '정사각']] }],
+  ['draw/그림 종류/만화 태그 요청', 'card.comic_llm_batch', { v: 'with_main', o: [['once', '답장마다 한 번'], ['per_shot', '그림마다'], ['with_main', '메인 태그와 함께']] }],
+  ['draw/그림 종류/그리는 순서', 'card.comic_schedule', { v: 'overlap', o: [['overlap', '겹쳐서'], ['wait_taggers', '태그 다 쓰고']] }],
+  ['draw/그림 종류/칸 자리', 'card.comic_coords', { v: 'ai_choice', o: [['llm', '모델이 알아서'], ['position', 'Position'], ['ai_choice', 'AI choice']] }],
+  ['draw/그림 종류/Steps', 'card.comic_steps', { k: 'text', v: '', ph: '그대로' }],
+  ['draw/그림 종류/가이던스', 'card.comic_cfg_scale', { k: 'text', v: '', ph: '그대로' }],
+  ['draw/그림 종류/리스케일', 'card.comic_cfg_rescale', { k: 'text', v: '', ph: '그대로' }],
+  ['draw/그림 종류/앞에 붙일 태그', 'card.comic_prompt_prefix', { v: '' }],
+  ['draw/그림 종류/뒤에 붙일 태그', 'card.comic_prompt_suffix', { v: '' }],
+  ['draw/화질 · 저장/두 배로 키우기', 'card.nai_auto_upscale', { v: false }],
+  ['draw/화질 · 저장/저장 형식', 'card.image_png_original', { as: 'bool', v: 'false', o: [['false', 'WebP'], ['true', 'PNG 원본']], on: ['false'] }],
+  ['draw/화질 · 저장/저장 형식>화질', 'card.image_webp_quality', { v: 90, min: 1, max: 100 }],
+  ['draw/화질 · 저장/🆙 버튼이 하는 일', 'card.upscale_button_mode', { v: 'original', o: [['original', 'PNG 원본 받기'], ['upscale', 'Anlas로 키우기'], ['upscale_webp', '키워서 WebP로']] }],
+  ['draw/화질 · 저장/그림 정보 같이 저장', 'card.image_webp_metadata', { v: true }],
+  ['draw/화질 · 저장/채팅에 남길 땐 PNG', 'card.image_png_bake', { v: false }],
+  ['draw/화질 · 저장/무손실 WebP', 'card.image_webp_lossless', { v: false }],
+  // 프롬프트
+  ['notes/모델 다루기/태그가 깨지면 다시 요청', 'card.llm_json_retry', { v: true }],
+  ['notes/모델 다루기/역바 · 태칼 자동', 'card.llm_guardrail_preset', { v: 'none', o: [['none', '직접 정함'], ['auto', '모델 보고 자동'], ['gemini', 'Gemini'], ['deepseek', 'DeepSeek'], ['glm', 'GLM']], on: ['none'] }],
+  ['notes/모델 다루기/역바 · 태칼 자동>역바', 'card.llm_reverse_bar', { v: 'authority', o: [['off', '안 함'], ['memo', '비망록'], ['authority', '권위']] }],
+  ['notes/모델 다루기/역바 · 태칼 자동>태칼', 'card.llm_tag_cal', { v: false }],
+  ['notes/모델 다루기/가벼운 모델용 전처리', 'card.preprocessing', { v: false }],
+  // API 연결
+  ['link/그림 모델/모델이 장면마다 버전 고르기', 'card.nai5_first', { v: true }],
+  ['link/그림 모델/항상 V5만', 'card.nai5_only', { v: true }],
+  ['link/그림 모델/V5 한도가 끝나면 V4로', 'card.nai4_fallback', { v: false }],
+  ['link/그림 모델/쓸 곳', 'nai.backend', { v: 'nai' }],
+  ['link/그림 모델/버전', 'nai.model', { v: '5', special: 'family' }],
+  ['link/그림 모델/기다리는 시간', 'nai.backend_timeout_seconds', {}],
+  // which settings a 글 모델 sheet edits is decided by the row that opened it
+  ['link/글 모델/그림 태그 쓰기', null, { slot: 'llm' }],
+  ['link/글 모델/만화 태그 쓰기', null, { slot: 'llm_roles.comic' }],
+  ['link/글 모델/그림 보고 외형 읽기', null, { slot: 'llm_roles.autotag' }],
+  ['link/글 모델/캐릭터 · 에셋 만들기', null, { slot: 'llm_roles.asset_char' }],
+  ['@nai/키/V5 키', 'nai.api_keys_v5', { special: 'keys' }],
+  ['@nai/키/V4 키', 'nai.api_keys_v4', { special: 'keys' }],
+  ['@nai/모델/V5', 'nai.model_v5', { v: 'nai-diffusion-5-full', mirror: ['5', 'nai.model'] }],
+  ['@nai/모델/V5 품질', 'nai.effort_v5', { v: 'high' }],
+  ['@nai/모델/V4', 'nai.model_v4', { v: 'nai-diffusion-4-5-full', mirror: ['4', 'nai.model'] }],
+  ['@nai/모델/크기', 'nai.width', { v: '832x1216', special: 'size', dims: ['nai.width', 'nai.height'] }],
+  ['@nai/모델/크기>가로', 'nai.width', {}], ['@nai/모델/크기>세로', 'nai.height', {}],
+  ['@nai/모델/Steps · V5', 'nai.steps_v5', { mirror: ['5', 'nai.steps'] }], ['@nai/모델/Steps · V4', 'nai.steps_v4', { mirror: ['4', 'nai.steps'] }],
+  ['@nai/모델/샘플러 · V5', 'nai.sampler_v5', { mirror: ['5', 'nai.sampler'] }], ['@nai/모델/샘플러 · V4', 'nai.sampler_v4', { mirror: ['4', 'nai.sampler'] }],
+  ['@nai/모델/스케줄', 'nai.scheduler', {}], ['@nai/모델/가이던스', 'nai.cfg_scale', {}], ['@nai/모델/리스케일', 'nai.cfg_rescale', {}],
+  ['@nai/모델/Variety+', 'nai.variety_plus', {}], ['@nai/모델/품질 태그 붙이기', 'nai.apply_quality_tags', {}], ['@nai/모델/SDXL식 강조', 'nai.sdxl_emphasis', {}],
+  ['@nai/모델/이름', 'nai.provider', {}], ['@nai/모델/주소', 'nai.request_url', {}],
+  ['@comfy/연결/주소', 'nai.comfy_url', {}], ['@comfy/연결/워크플로 내용', 'nai.comfy_workflow_json', {}],
+  ['@llm/모델/어느 모델', '{s}.source', { special: 'llmSource' }],
+  ['@llm/모델/어느 모델>서비스', '{s}.provider', { special: 'llmProvider' }],
+  ['@llm/모델/어느 모델>모델 이름', '{s}.model', {}], ['@llm/모델/어느 모델>주소', '{s}.endpoint', {}],
+  ['@llm/모델/어느 모델>키', '{s}.api_key', { special: 'key' }],
+  ['@llm/모델/온도', '{s}.temperature', {}], ['@llm/모델/가장 길게', '{s}.max_tokens', {}], ['@llm/모델/생각', '{s}.reasoning_effort', {}],
+  ['@llm/모델/서비스 계정 JSON', '{s}.service_account_json', { special: 'secretText' }],
+  ['@llm/모델/Vertex 지역', '{s}.vertex_region', {}], ['@llm/모델/Anthropic 버전', '{s}.anthropic_version', {}],
+  // 소리
+  ["#ttsOn", "tts:enabled", { v: false, special: 'ttsPower' }],
+  ["sound/목소리/목소리로 읽기>새 답장이 오면 바로", "tts:autoReply", { v: false }],
+  ["sound/목소리/목소리로 읽기>끝까지 이어 읽기", "tts:continuous", { v: true }],
+  ["sound/목소리/목소리로 읽기>나레이션도", "tts:narration", { v: true }],
+  ["sound/목소리/목소리로 읽기>빠르기", "tts:rate", { v: '1', special: 'rate', o: [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5].map(rate => [String(rate), rate + '×']) }],
+  ["sound/목소리/목소리로 읽기>크기", "tts:volume", { v: 95, scale: 100 }],
+  ["sound/목소리/▶ 누르면 읽기", "tts:clickPlay", { v: true }],
+  ["sound/목소리/마우스를 올리면 읽기", "tts:hoverPlay", { v: false }],
+  ["sound/목소리/그림 속 글도 읽기", "tts:illustration", { v: false }],
+  ["sound/목소리/나레이션 크기", "tts:narrationVolume", { v: 95, special: 'narrVol' }],
+  ["sound/목소리/생각은 울리게", "tts:thoughtEcho", { v: 'off', o: [['off', '안 함'], ['light', '약하게'], ['medium', '중간'], ['strong', '강하게']] }],
+  ["sound/목소리/크기 고르게", "tts:normalize", { v: true }],
+  ["sound/목소리/말 중간 감정", "tts:inlineTags", { v: true }],
+  ["sound/목소리/기본 억양", "tts:tone", { v: '' }],
+  ["sound/목소리/고를 수 있는 빠르기", "tts:rates", { v: '0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5', special: 'rates' }],
+  ["sound/읽지 않을 것/짧은 줄", "tts:skipChars", { v: 1, min: 0, max: 200 }],
+  ["sound/읽지 않을 것/기호만 있는 줄", "tts:skipSymbolOnly", { v: true }],
+  ["sound/읽지 않을 것/괄호 안", "tts:omitParenText", { v: false }],
+  ["sound/읽지 않을 것/이 말이 든 줄", "tts:excludeText", { v: '┣, ::, DD_, ✨Upcoming' }],
+  ["sound/읽지 않을 것/빼고 읽을 글자", "tts:omitCharacters", { v: '[, ], (, )' }],
+  ["sound/새 인물의 목소리/알아서 정해 주기", "tts:autoAssign", { v: true }],
+  ["sound/새 인물의 목소리/알아서 정해 주기>고르는 방법", "tts:selector", { v: 'embedding', o: [['embedding', '뜻 비교'], ['jev', 'JEV'], ['llm', '글 모델']] }],
+  ["sound/새 인물의 목소리/고를 때 대화도 보여 주기", "tts:assignWithChat", { v: true }],
+  ["sound/새 인물의 목소리/첫 대사 이모지로 고르기", "tts:cueEmoji", { v: false }],
+  ["sound/새 인물의 목소리/JEV에게 전할 말", "tts:jevNote", { v: '' }],
+  ["sound/번역해서 듣기/번역", "tts:translation.provider", { v: 'google-free', special: 'trProvider', on: ['llm', 'google-free', 'google', 'deepl'], o: [['off', '안 함'], ['llm', '글 모델'], ['google-free', 'Google · 무료'], ['google', 'Google Cloud'], ['deepl', 'DeepL']] }],
+  ["sound/번역해서 듣기/번역>어느 말로", "tts:translation.language", { v: 'ja', special: 'trLang' }],
+  ["sound/번역해서 듣기/번역>어느 말로>언어 코드", "tts:translation.language", { v: '' }],
+  ["#bgmOn", "snd:bgmEnabled", { v: false }],
+  ["sound/음악/배경 음악>크기", "snd:bgmVolume", { v: 29, scale: 100 }],
+  ["sound/음악/배경 음악>목소리가 나올 때", "snd:duck", { v: 26, scale: 100 }],
+  ["sound/음악/배경 음악>고르는 방법", "snd:bgmMatcher", { v: 'auto', o: [['auto', '알아서'], ['tag', '글자만 · 무료'], ['embedding', '뜻 비교'], ['jev', 'JEV'], ['llm', '글 모델']] }],
+  ["sound/음악/곡이 바뀔 때 겹치기", "snd:crossfadeMs", { v: 0.5, scale: 0.001, min: 0, max: 10, step: 0.5 }],
+  ["sound/음악/읽는 자리에 맞춰 곡 바꾸기", "snd:listBgm", { v: true }],
+  ["sound/음악/모델에게 음악 표시 받기", "snd:bgmPrompt", { v: true }],
+  ["sound/음악/무엇을 보고 고를까", "snd:bgmBasis", { v: 'tags', o: [['tags', '음악 표시'], ['message', '메시지 전체'], ['both', '둘 다']] }],
+  ["sound/음악/쓸 수 있는 음악 표시", "snd:bgmTags", { v: '', special: 'tags' }],
+  ["sound/음악/유튜브 링크 재생", "snd:youtubeBgm", { v: true }],
+  ["sound/음악/유튜브 링크 재생>유튜브 창 숨기기", "snd:youtubeHidden", { v: true }],
+  ["sound/효과음/효과음", "snd:sfxEnabled", { v: false }],
+  ["sound/효과음/효과음>크기", "snd:sfxVolume", { v: 100, scale: 100 }],
+  ["sound/효과음/효과음>언제", "snd:sfxAutoPlay", { v: 'reply', o: [['reply', '읽으면서'], ['button', '누를 때만']] }],
+  ["sound/효과음/효과음>고르는 방법", "snd:sfxMatcher", { v: 'auto', o: [['auto', '알아서'], ['tag', '글자만 · 무료'], ['embedding', '뜻 비교'], ['embedding-only', '뜻 비교만 · 낱말 안 씀'], ['jev', 'JEV'], ['jev-only', 'JEV만 · 낱말 안 씀'], ['llm', '글 모델']] }],
+  ["sound/효과음/모델에게 효과음 표시 받기", "snd:sfxCue", { v: true }],
+  ["sound/효과음/맞는 게 없으면 만들기", "snd:sfxAutoCreate", { v: false }],
+  ["sound/효과음/맞는 게 없으면 만들기>길이", "snd:sfxDuration", { v: 0, min: 0, max: 30, step: 0.5 }],
+  ["sound/효과음/크기 고르게", "snd:sfxNormalize", { v: true }],
+  ["sound/효과음/앞뒤 조용한 부분 건너뛰기", "snd:sfxTrim", { v: true }],
+  ["sound/효과음/가장 길게", "snd:sfxMaxSec", { v: 3, min: 0, max: 60, step: 0.5 }],
+  ["sound/효과음/함께 볼 앞뒤 문단", "snd:sfxStorySpan", { v: 1, min: 1, max: 3 }],
+  ["sound/효과음/효과음 설명 붙이기", "snd:sfxHint", { v: false }],
+  ["sound/효과음/이어 읽기에도 넣기", "snd:listSfx", { v: true }],
+  ["sound/효과음/▶를 다른 모듈보다 앞에", "snd:sfxFirst", { v: true }],
+  ["sound/채팅에 보이는 모습/말한 사람 이름", "tts:hideName", { v: true, special: 'showName' }],
+  ["sound/채팅에 보이는 모습/억양", "tts:hideTone", { v: true, invert: true }],
+  ["sound/채팅에 보이는 모습/이모지", "tts:hideEmoji", { v: true, invert: true }],
+  ["sound/채팅에 보이는 모습/▶ 자리 비워 두기", "tts:controlGutter", { v: false }],
+  ["sound/채팅에 보이는 모습/소리 진행 알림", "tts:toast", { v: true }],
+  ["sound/저장 공간/미리 만들어 둘 줄", "tts:prefetch", { v: 50, min: 0, max: 50 }],
+  ["sound/저장 공간/한꺼번에 만들기", "tts:concurrency", { v: 5, min: 1, max: 5, special: 'slots' }],
+  ["sound/저장 공간/목소리 저장 한도", "tts:cacheMb", { v: 10, min: 10, max: 1000, step: 10 }],
+  ["sound/저장 공간/음악 저장 한도", "snd:bgmCacheMb", { v: 200, min: 0, max: 4000, step: 50 }],
+  ["sound/저장 공간/파일 하나 한도", "snd:maxFileMb", { v: 8, min: 1, max: 50 }],
+  // 옴니 뷰어
+  ["viewer/여는 곳/채팅 버튼으로 열기", ["view:floatResume","view:floatCenter"], { v: '0', special: 'twoFlags' }],
+  ["viewer/여는 곳/☰ 메뉴로 열기", ["view:menuResume","view:menuCenter"], { v: 'b', special: 'twoFlags' }],
+  ["viewer/글/글자 크기", "view:textSize", { v: 'normal', o: [['small', '작게'], ['normal', '보통'], ['large', '크게'], ['xlarge', '아주 크게']] }],
+  ["viewer/글/글자 빠르기", "view:speed", { v: 'fast', o: [['instant', '즉시'], ['fast', '빠르게'], ['normal', '보통'], ['slow', '느리게']] }],
+  ["viewer/글/◀ 이전 버튼", "view:backTile", { v: false }],
+  ["viewer/글/장면으로 띄우지 않을 말", "view:skipWords", { v: '', ph: '예: 상태창, OOC, 시스템' }],
+  ["viewer/글/risu64로 숨긴 글 풀어 읽기", "view:revealBase64", { v: false }],
+  ["viewer/캐릭터 표정/표정 그림 쓰기", "emo:enabled", { v: true }],
+  ["viewer/캐릭터 표정/표정 그림 쓰기>없는 표정은 그려서 채우기", "emo:autoGenerate", { v: true }],
+  ["viewer/캐릭터 표정/표정 그림 쓰기>봇에 든 그림 쓰기", "emo:useExisting", { v: true }],
+  ["viewer/캐릭터 표정/표정 그림 쓰기>배경 지우기", "emo:autoCutout", { v: true }],
+  ["viewer/캐릭터 표정/표정 그림 쓰기>숨쉬기", "view:breathe", { v: true }],
+  ["viewer/캐릭터 표정/표정 그림 쓰기>통통 튀기", "view:bounce", { v: true }],
+  ["viewer/캐릭터 표정/표정 그림 쓰기>말한 뒤 남는 줄", "view:stageReach", { v: '3', as: 'num', o: [['1', '1줄'], ['2', '2줄'], ['3', '3줄'], ['4', '4줄'], ['5', '5줄'], ['0', '답장 끝까지']] }],
+  ["viewer/캐릭터 표정/옷마다 따로", "emo:costumes", { v: false, gate: 'costumes' }],
+  ["viewer/캐릭터 표정/기본 nude", "emo:nude", { v: false, gate: 'nude' }],
+  ["viewer/캐릭터 표정/천박모드", "emo:nudeAll", { v: false, gate: 'faces' }],
+  ["viewer/캐릭터 표정/무기 · 소품 태그 빼기", "emo:dropAccessories", { v: false, gate: 'faces' }],
+  ["viewer/배경/장소 배경", "emo:placeBackgrounds", { v: true }],
+  ["viewer/배경/장소 배경>흐리게", "view:bgBlur", { v: '3', as: 'num', o: [['0', '선명하게'], ['1', '아주 약하게'], ['2', '약하게'], ['3', '보통'], ['5', '강하게'], ['8', '아주 강하게'], ['12', '가장 강하게']] }],
+  ["viewer/배경/장소 배경>장소가 안 적힌 답장", "view:bgPick", { v: 'auto', o: [['auto', '알아서'], ['jev', 'JEV'], ['embedding', '뜻 비교'], ['off', '고르지 않음']] }],
+  ["viewer/배경/모델에게 장소 받기", "view:placeModule", { v: false, special: 'placeModule', gate: 'places' }],
+  ["viewer/배경/배경 그림체", "emo:bgPreset", { v: 'bot', gate: 'places' }],
+  ["viewer/배경/배경 앞에 붙일 태그", "emo:bgPrefix", { v: '2::no humans::, scenery, wide shot, detailed background', gate: 'places' }],
+  ["draw/그림 종류/샘플러", "card.comic_sampler", { v: '', o: [['', '그림과 같게'], ['k_euler_ancestral', 'Euler Ancestral'], ['k_euler', 'Euler'], ['k_dpmpp_2s_ancestral', 'DPM++ 2S Ancestral'], ['k_dpmpp_2m_sde', 'DPM++ 2M SDE'], ['k_dpmpp_2m', 'DPM++ 2M'], ['k_dpmpp_sde', 'DPM++ SDE']] }],
+  ["link/소리 모델/목소리 만드는 곳", "tts:engine", { v: 'fish', o: [['fish', 'Fish Audio'], ['irodori', 'Irodori · 내 서버'], ['gemini', 'Gemini'], ['elevenlabs', 'ElevenLabs']] }],
+  ["manage/창/Omni 창>대사 · 음악 탭", "tts:viewer", { v: true }],
+  ['@faceDraw/그리기/모델', 'emo:family', {}],
+  ['@faceDraw/그리기/배경', 'emo:transparent', { as: 'bool' }],
+  ['@faceDraw/그리기/크기', 'emo:width', { special: 'size', dims: ['emo:width', 'emo:height'] }],
+  ['@faceDraw/그리기/크기>가로', 'emo:width', {}], ['@faceDraw/그리기/크기>세로', 'emo:height', {}],
+  ['@faceDraw/그리기/품질', 'emo:effort', {}],
+  ['@faceDraw/그리기/앞에 붙일 태그', 'emo:prefix', {}], ['@faceDraw/그리기/자세', 'emo:pose', {}],
+  ['@faceDraw/그리기/뒤에 붙일 태그', 'emo:suffix', {}], ['@faceDraw/그리기/빼는 태그', 'emo:excludeTags', {}],
+  ['@faceWords/표정마다 쓸 태그/기본', 'emo:faceTags.neutral', { special: 'faceTag' }],
+  ['@faceWords/표정마다 쓸 태그/기쁨', 'emo:faceTags.happy', { special: 'faceTag' }],
+  ['@faceWords/표정마다 쓸 태그/웃음', 'emo:faceTags.laugh', { special: 'faceTag' }],
+  ['@faceWords/표정마다 쓸 태그/슬픔', 'emo:faceTags.sad', { special: 'faceTag' }],
+  ['@faceWords/표정마다 쓸 태그/울음', 'emo:faceTags.cry', { special: 'faceTag' }],
+  ['@faceWords/표정마다 쓸 태그/화남', 'emo:faceTags.angry', { special: 'faceTag' }],
+  ['@faceWords/표정마다 쓸 태그/놀람', 'emo:faceTags.surprised', { special: 'faceTag' }],
+  ['@faceWords/표정마다 쓸 태그/부끄러움', 'emo:faceTags.embarrassed', { special: 'faceTag' }],
+  ['@faceWords/표정마다 쓸 태그/두려움', 'emo:faceTags.scared', { special: 'faceTag' }],
+  ['@faceWords/표정마다 쓸 태그/의기양양', 'emo:faceTags.smug', { special: 'faceTag' }],
+  ['@faceWords/표정마다 쓸 태그/진지', 'emo:faceTags.serious', { special: 'faceTag' }],
+  ['@faceWords/표정마다 쓸 태그/지침', 'emo:faceTags.tired', { special: 'faceTag' }],
+  ['@faceWords/표정마다 쓸 태그/갸웃', 'emo:faceTags.confused', { special: 'faceTag' }],
+  ['@faceWords/표정마다 쓸 태그/설렘', 'emo:faceTags.love', { special: 'faceTag' }],
+  ['@faceWords/표정마다 쓸 태그/불쾌', 'emo:faceTags.disgust', { special: 'faceTag' }],
+  ['@faceWords/표정마다 쓸 태그/낱말 더하기', 'emo:words', { special: 'faceWords' }],
+  // 관리
+  ['manage/채팅 속 그림/채팅 속 그림 크기', 'card.inline_chat_scale_pct', { v: 100 }],
+  ['manage/채팅 속 그림/남긴 그림 접어 두기', 'card.persist_chat_images_folded', { v: false }],
+  ['manage/채팅 속 그림/그림 크게 보기', 'card.image_press_inspect', { v: 'hold', o: [['off', '안 씀'], ['two', '두 번 탭'], ['three', '세 번 탭'], ['hold', '길게 누르기'], ['both', '길게 + 두 번 탭']] }],
+  ['manage/채팅 속 그림/그림 자리', 'card.inline_chat_text_side', { v: 'before', o: [['before', '글 앞'], ['after', '글 뒤']] }],
+  ['manage/버튼/메시지마다 버튼 줄', 'card.inline_msg_fan', { v: true }],
+  ['manage/버튼/메시지마다 버튼 줄>접어 두기', 'card.inline_msg_fan_folded', { v: false }],
+  ['manage/버튼/화면 옆 버튼', 'card.floating_tag_bar', { v: false }],
+  ['manage/버튼/Risu 설정에 바로가기', 'card.show_risu_settings_button', { v: true }],
+  ['manage/창/Omni 창', 'card.floating_viewer', { v: true }],
+  ['manage/창/Omni 창>접었을 때', 'card.viewer_minimize_mode', { v: 'buttons', o: [['buttons', '큰 버튼'], ['bubble', '작은 아이콘']] }],
+  ['manage/알림/진행 알림', 'card.progress_toast', { v: true }],
+  ['manage/알림/진행 알림>자리', 'card.toast_anchor', { v: 'tc', o: [['tl', '왼쪽 위'], ['bl', '왼쪽 아래'], ['tr', '오른쪽 위'], ['br', '오른쪽 아래'], ['tc', '가운데 위']] }],
+  ['manage/알림/다 그리면 소리', 'card.image_done_sound_type', { v: 'off', special: 'doneSound', o: [['off', '없음'], ['ding', '띠링'], ['soft', '부드럽게'], ['bell', '종소리'], ['loud', '크게']] }],
+  ['manage/알림/읽던 자리 지키기', 'card.scroll_hold', { v: true }],
+  ['manage/알림/읽던 자리 지키기>답장이 써지는 중에도', 'card.stream_scroll_hold', { v: false }],
+  ['manage/문제 해결/기록 창 띄우기', 'card.debug_panel', { v: false }],
+];
+{
+  const everyRow = [];
+  const collect = rows => (rows || []).forEach(row => { everyRow.push(row); collect(row.kids); });
+  for (const area of Object.values(AREAS)) for (const sec of area.sections || []) { collect(sec.rows); collect(sec.adv); }
+  for (const def of Object.values(SHEETS)) for (const tab of (def.tabs || [def])) for (const sec of tab.sections || []) { collect(sec.rows); collect(sec.adv); }
+  const find = where => {
+    if (where[0] === '#') return everyRow.filter(row => row.id === where.slice(1));
+    const [place, title, chain] = where.split('/');
+    const sections = place[0] === '@' ? (SHEETS[place.slice(1)].tabs || [SHEETS[place.slice(1)]]).flatMap(tab => tab.sections || []) : (AREAS[place]?.sections || []);
+    const section = sections.find(sec => sec.t === title);
+    let rows = section ? [...(section.rows || []), ...(section.adv || [])] : [], row;
+    for (const name of chain.split('>')) { row = rows.find(candidate => candidate.n === name); rows = row?.kids || []; }
+    return row ? [row] : [];
+  };
+  for (const [where, key, more] of BIND) {
+    const rows = find(where);
+    // the home's switch and the look are not rows of a section: they are bound by id in the engine
+    if (!rows.length && !['#power', '#theme', '#tint'].includes(where)) throw new Error('BIND names no row: ' + where);
+    for (const row of rows) Object.assign(row, more || {}, { key });
+  }
+}
+
 /* One sentence per setting. The key is the row's name, so the same name always means the same thing.
    A row with nothing here needs no explaining. */
 const SAY = {
@@ -1569,6 +1921,16 @@ const SAY = {
    4. every list is the same library, a place of its own, and shown at the top of the area that uses it.
    5. one window and one action bar in the chat, made of the same rows and buttons.
    6. every colour is a token; light and dark differ only in tokens. */
+/* HOOKS: how the plugin plugs real settings into this same code (src/ui2). None when the file stands alone.
+   sync({V,R})        fill V from the saved settings before a draw      changed(id, value)  a row was changed
+   locked(row)        true = not wired yet, 'gate' = needs another switch on   act(name, el)  true = handled
+   items(lib)         the real list of a library                        page(areaId)        markup that replaces a place's page
+   quota() status()   the home's numbers                                real                the mock-only rows are left out
+   top(areaId)        markup above a place's own page                   sum(areaId, mock)   a tile's summary line
+   state(row)         [tone, label] or text shown at the end of a nav row
+   body(sheet)        markup that replaces a sheet's body                done(name)          a delete was confirmed; true = handled
+   A sheet is { key, arg, tab, from }: `from` is the id of the row that opened it, and `stack` the sheets under it. */
+const HOOKS = (typeof SHELL_HOOKS === 'object' && SHELL_HOOKS) || {};
 const V = {}, R = {}, OPEN = new Set(), EXP = new Set();
 let view = { kind: 'home' }, sheet = null, query = '', fresh = '';
 let zoomAt = 2, swipe = null, winOpen = true, winFresh = true, fvShow = true, fvCard = '', fvPic = true, overlay = '', line = 0, idleTimer = 0, peekTimer = 0, dragging = null, skipClick = false;
@@ -1621,17 +1983,18 @@ function control(row) {
     case 'io': return `<button class="btn sm" data-act="${esc(row.n)} 내보내기">내보내기</button><button class="btn sm" data-act="${esc(row.n)} 불러오기">불러오기</button>`;
     case 'tint': return Object.entries(TINTS).map(([key, tint]) => `<button class="swatch" data-set="${row.id}" data-val="${key}" aria-pressed="${V[row.id] === key}" aria-label="${tint.name}" style="--c:${tint.d[0]}"></button>`).join('');
     case 'pick': return `<div class="pickrow"><select data-in="${row.id}">${row.o.map(([val, label]) => `<option value="${val}"${String(v) === val ? ' selected' : ''}>${label}</option>`).join('')}</select><button class="btn sm" data-open="${row.open}" data-arg="${esc(row.arg ?? row.n)}">고치기</button></div>`;
-    case 'nav': return `${row.chip ? `<span class="chip ${row.chip[0]}">${row.chip[1]}</span>` : `<span>${esc(row.note || '')}</span>`}${ic('chev', 18)}`;
+    case 'nav': { const state = HOOKS.state ? HOOKS.state(row) : (row.chip || row.note || ''); return `${Array.isArray(state) ? `<span class="chip ${state[0]}">${state[1]}</span>` : `<span>${esc(state || '')}</span>`}${ic('chev', 18)}`; }
     default: return '';
   }
 }
+const lockOf = row => { const lock = HOOKS.locked?.(row); return lock === 'gate' ? ' gated' : lock ? ' locked' : ''; };
 function rowHtml(row) {
   const v = V[row.id], say = sayOf(row), open = EXP.has(row.id);
-  const wide = row.k === 'area' || row.k === 'pick' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 16) || (row.k === 'btn' && row.o.length > 2);
+  const wide = row.k === 'area' || row.k === 'pick' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 14) || (row.k === 'btn' && row.o.length > 2);
   const tap = row.k !== 'nav' ? '' : row.go ? ` tap" data-go="${row.go}` : ` tap" data-open="${row.open || ''}" data-arg="${esc(row.arg ?? row.n)}`;
   const kidsOn = row.kids && (row.on ? row.on.includes(String(v)) : (v && v !== '0'));
   const demo = open && INFO[row.info]?.demo;
-  return `<div class="row${wide ? ' col' : ''}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"${say && row.k !== 'nav' ? ` data-say="${row.id}"` : ''}><span>${row.n}</span>${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${say ? `<span class="say${open ? ' on' : ''}">${say}</span>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}${needOf(row) ? `<span class="old">붙일 때: ${needOf(row)}</span>` : ''}</div><div class="ctl">${control(row)}</div></div>`
+  return `<div class="row${wide ? ' col' : ''}${lockOf(row)}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"${say && row.k !== 'nav' ? ` data-say="${row.id}"` : ''}><span>${row.n}</span>${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${say ? `<span class="say${open ? ' on' : ''}">${say}</span>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}${needOf(row) ? `<span class="old">붙일 때: ${needOf(row)}</span>` : ''}</div><div class="ctl">${control(row)}</div></div>`
     + (demo ? `<div class="exp${fresh === row.id ? ' fresh' : ''}"><div class="demo">${demoHtml(demo)}</div></div>` : '')
     + (kidsOn ? `<div class="kids${fresh === row.id ? ' fresh' : ''}">${row.kids.map(rowHtml).join('')}</div>` : '');
 }
@@ -1652,7 +2015,7 @@ const LIB_ACTS = {
 };
 function libHtml(lib) {
   const key = lib.menuKey || `${lib.sheet}-list`, multi = MULTI[key], picked = SEL[key];
-  const tiles = lib.items.map(([name, sub, tag]) => {
+  const tiles = (HOOKS.items?.(lib) || lib.items).map(([name, sub, tag]) => {
     const on = multi ? multi.has(name) : picked === name;
     return `<button class="item${on ? ' on' : ''}" data-pick="${key}" data-open="${lib.sheet}" data-arg="${esc(name)}"><span class="pic">${multi ? `<i class="check">${on ? '✓' : ''}</i>` : ''}${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}">${tag.replace('!', '')}</i>` : ''}${[...name][0]}</span><b>${name}</b><span>${sub}</span></button>`;
   }).join('');
@@ -1668,33 +2031,36 @@ function libHtml(lib) {
     + `<button class="btn${multi ? ' pri' : ''}" data-multi="${key}">여러 개</button><button class="btn" data-open="menu:${lib.menuKey}" data-arg="${lib.menuKey}" aria-label="더 보기">${ic('dots', 18)}</button></div>`
     + `<div class="grid"><button class="item add" data-open="${lib.sheet}" data-arg="${lib.add}"><span class="pic">${ic('plus', 26)}</span><b>${lib.add}</b></button>${tiles}</div>${bar}`;
 }
-const tile = (id, sum) => `<button class="tile" data-go="${id}">${ic(id, 24)}<b>${AREAS[id].name}</b>${sum ? `<span>${sum}</span>` : ''}</button>`;
+const tile = (id, mock) => { const sum = HOOKS.sum ? HOOKS.sum(id, mock) : mock; return `<button class="tile" data-go="${id}">${ic(id, 24)}<b>${AREAS[id].name}</b>${sum ? `<span>${sum}</span>` : ''}</button>`; };
 
 const lookHtml = () => `<div class="card"><div class="row col"><div class="name"><span>밝기</span></div><div class="ctl"><div class="seg">${[['sys', '시스템 따라'], ['light', '밝게'], ['dark', '어둡게']].map(([val, label]) => `<button data-set="theme" data-val="${val}" aria-pressed="${V.theme === val}">${label}</button>`).join('')}</div></div></div>`
   + `<div class="row"><div class="name"><span>색</span><em>${TINTS[V.tint].name}</em></div><div class="ctl">${Object.entries(TINTS).map(([key, tint]) => `<button class="swatch" data-set="tint" data-val="${key}" aria-pressed="${V.tint === key}" aria-label="${tint.name}" style="--c:${tint.d[0]}"></button>`).join('')}</div></div></div>`;
 /* the V5 share left is what is checked before drawing; Anlas and the plan come after it */
 const QUOTA = { v5: 72, anlas: '9,820', plan: 'Opus' };
-const quotaBar = () => `<button class="quota" data-go="link"><span>V5 할당량</span><b>${QUOTA.v5}% 남음</b><div class="seek"><i style="width:${QUOTA.v5}%"></i></div><em>Anlas ${QUOTA.anlas} · ${QUOTA.plan}</em></button>`;
+const quotaNow = () => (HOOKS.quota ? HOOKS.quota() : QUOTA);
+const quotaBar = () => { const q = quotaNow(); return q ? `<button class="quota" data-go="link"><span>V5 할당량</span><b>${q.label || `${q.v5}% 남음`}</b><div class="seek"><i style="width:${q.v5}%"></i></div><em>Anlas ${q.anlas}${q.plan ? ` · ${q.plan}` : ''}</em></button>` : ''; };
 function homeHtml() {
   const on = V.power;
   return `<div class="wrap"><div class="status"><div class="line">${logo(30)}<b>${on ? '켜져 있어요' : '꺼져 있어요'}</b>${sw('power', on)}</div>`
-    + `<div class="chips">${STATUS.map(([tone, label, area]) => `<button class="chip ${tone}" data-go="${area}">${label}</button>`).join('')}</div>`
+    + `<div class="chips">${(HOOKS.status?.() || STATUS).map(([tone, label, area]) => `<button class="chip ${tone}" data-go="${area}">${label}</button>`).join('')}</div>`
     + quotaBar()
     + `<div class="chips"><button class="btn sm pri" data-act="빠른 설정">${ic('bolt', 16)}빠른 설정</button><button class="btn sm" data-act="지금 그리기">지금 그리기</button></div></div>`
     + `<div class="tiles home">${HOME.flatMap(group => group.tiles).map(([id, sum]) => tile(id, sum)).join('')}</div>`
-    + `<h2>검사용</h2><div class="card"><div class="row tap" data-go="chat"><div class="name"><span>채팅 화면 보기</span></div><div class="ctl">${ic('chev', 18)}</div></div><div class="row tap" data-go="plan"><div class="name"><span>계획 보기</span></div><div class="ctl">${ic('chev', 18)}</div></div>`
-    + `<div class="row"><div class="name"><span>예전 이름 같이 보기</span></div><div class="ctl">${sw('showOld', V.showOld)}</div></div></div></div>`;
+    + (HOOKS.real ? `</div>` : `<h2>검사용</h2><div class="card"><div class="row tap" data-go="chat"><div class="name"><span>채팅 화면 보기</span></div><div class="ctl">${ic('chev', 18)}</div></div><div class="row tap" data-go="plan"><div class="name"><span>계획 보기</span></div><div class="ctl">${ic('chev', 18)}</div></div>`
+    + `<div class="row"><div class="name"><span>예전 이름 같이 보기</span></div><div class="ctl">${sw('showOld', V.showOld)}</div></div></div></div>`);
 }
 /* areas that are a page of their own rather than rows */
 const PAGES = { look: () => `<h2>보기</h2>${lookHtml()}`, plan: () => planHtml() };
 function areaHtml(id) {
   const area = AREAS[id];
   if (area.chat) return chatHtml();
+  const custom = HOOKS.page?.(id);
+  if (custom) return custom;
   if (area.page) return `<div class="wrap">${PAGES[area.page]()}</div>`;
   const links = area.links ? `<div class="tiles links">${area.links.map(to => tile(to)).join('')}</div>` : '';
   const jump = (area.sections || []).length > 2 ? `<div class="jump" id="jump">${area.sections.map((sec, at) => `<button class="chip plain" data-jump="${sec.key}" aria-pressed="${at === 0}">${sec.t}</button>`).join('')}</div>` : '';
   const tip = !V.tipDone && !area.lib ? `<button class="tip" data-sw="tipDone"><span>이름을 누르면 설명이 나와요 · 전부 보려면 ?</span><b>✕</b></button>` : '';
-  return `<div class="wrap">${tip}${links}${area.lib ? libHtml(area.lib) : jump}${(area.sections || []).map(sectionHtml).join('')}</div>`;
+  return `<div class="wrap">${HOOKS.top?.(id) || ''}${tip}${links}${area.lib ? libHtml(area.lib) : jump}${(area.sections || []).map(sectionHtml).join('')}</div>`;
 }
 function searchHtml() {
   const words = query.toLowerCase(), hits = [], inSheets = [];
@@ -1709,7 +2075,7 @@ function searchHtml() {
     for (const found of hits.splice(before)) inSheets.push([...found, at, def, tab]);
   }));
   const total = places.length + hits.length + inSheets.length;
-  const item = (title, where, old, attrs) => `<button class="hit" ${attrs}>${title || '버튼'}<em>${where}${old ? ` · 예전: ${esc(old)}` : ''}</em></button>`;
+  const item = (title, where, old, attrs) => `<button class="hit" ${attrs}>${title || '버튼'}<em>${where}${old && !HOOKS.real ? ` · 예전: ${esc(old)}` : ''}</em></button>`;
   return `<div class="wrap"><h2>${total}개 찾음</h2>${total ? `<div class="card">`
     + places.map(([id, area]) => item(area.name, '홈', area.old, `data-go="${id}"`)).join('')
     + hits.slice(0, 40).map(([row, area, sec, adv]) => item(row.n, `${AREAS[area].name} › ${sec.t}${adv ? ' › 고급' : ''}`, row.old, `data-found="${row.id}" data-area="${area}" data-sec="${sec.key}" data-advd="${adv ? 1 : ''}"`)).join('')
@@ -1767,12 +2133,15 @@ function fvHtml() {
     ? `<div class="winbar">${logo(20)}<b style="padding:0 4px">2 / 5</b><button class="btn sm" data-act="이전 그림" aria-label="이전 그림">${ic('back', 16)}</button><button class="btn sm" data-act="다음 그림" aria-label="다음 그림">${ic('chev', 16)}</button><button class="btn sm" data-win="toggle">펼치기</button></div>`
     : mode === 'f' ? `<div class="winfold">${ACTS.map(([icon, label]) => `<button class="btn" data-act="${label}">${ic(icon, 18)}${label}</button>`).join('')}<button class="btn" data-win="toggle">${logo(18)}펼치기</button></div>`
     : `<button class="fab" data-win="toggle" aria-label="Omni 펼치기">${logo(30)}</button>`;
+  // What is switched off under 소리 is not in the viewer at all: no 대사 without TTS, no 음악 without BGM.
+  const tts = !!V.ttsOn, bgm = !!V.bgmOn;
+  if ((fvCard === 'voice' && !tts) || (fvCard === 'music' && !bgm)) fvCard = '';
   const [who, said] = LINES[line], card = FV_CARDS[fvCard]?.() || '';
   const html = `<div class="fv${winFresh ? ' fresh' : ''}${fvShow ? ' show' : ''}${card ? ' has-card' : ''}" id="win" style="transform:translate(${win.x}px,${win.y}px);${win.w ? `width:${win.w}px;` : ''}"><i class="grip" data-grip></i>`
     + (fvPic ? `<div class="fvpic" data-fv="peek">${tools([T.star, T.redo, T.tag, T.zoom])}${steps()}</div>` : '')
     + (card ? `<div class="fvcard${fresh === 'card' ? ' fresh' : ''}">${card}</div>` : '')
-    + `<div class="mini" data-drag>${logo(18)}<button class="round sm" data-act="재생" aria-label="재생">${ic('play', 14)}</button><button class="minitext" data-card="voice"><b>${who}</b> ${said}</button><span class="chip" style="height:22px;padding:0 8px">2 / 4</span><button class="round sm" data-win="toggle" aria-label="접기">${ic('min', 14)}</button></div>`
-    + `<div class="vrow">${vbtn('data-pic', 'draw', '그림', fvPic)}${vbtn('data-card="voice"', 'voices', '대사', fvCard === 'voice')}${vbtn('data-card="music"', 'bgm', '음악', fvCard === 'music')}${vbtn('data-card="cast"', 'chars', '인물', fvCard === 'cast')}${vbtn('data-card="quick"', 'more', '설정', fvCard === 'quick')}</div>`
+    + `<div class="mini" data-drag>${logo(18)}${tts ? `<button class="round sm" data-act="재생" aria-label="재생">${ic('play', 14)}</button><button class="minitext" data-card="voice"><b>${who}</b> ${said}</button>` : `<span class="minitext"><b>Omni</b></span>`}<span class="chip" style="height:22px;padding:0 8px">2 / 4</span><button class="round sm" data-win="toggle" aria-label="접기">${ic('min', 14)}</button></div>`
+    + `<div class="vrow">${vbtn('data-pic', 'draw', '그림', fvPic)}${tts ? vbtn('data-card="voice"', 'voices', '대사', fvCard === 'voice') : ''}${bgm ? vbtn('data-card="music"', 'bgm', '음악', fvCard === 'music') : ''}${vbtn('data-card="cast"', 'chars', '인물', fvCard === 'cast')}${vbtn('data-card="quick"', 'more', '설정', fvCard === 'quick')}</div>`
     + `<div class="vrow">${vbtn('data-act="태그 생성"', 'tag', '태그 생성')}${vbtn('data-act="전부 리롤"', 'redo', '전부 리롤')}${vbtn('data-act="중지"', 'stop', '중지')}</div></div>`;
   winFresh = false;
   return html;
@@ -1803,6 +2172,7 @@ function applyTheme() {
   root.style.setProperty('--accent', accent); root.style.setProperty('--accent-ink', ink); root.style.setProperty('--accent-text', asText);
 }
 function draw() {
+  HOOKS.sync?.({ V, R, sheet, stack });
   applyTheme();
   document.body.classList.toggle('show-old', !!V.showOld);
   document.body.classList.toggle('show-say', !!V.showSay);
@@ -1816,7 +2186,7 @@ function draw() {
     $('#top').innerHTML = `<button class="round back" data-go="home" aria-label="홈으로">${ic('back')}</button><h1></h1><label class="find">${ic('search', 18)}<input id="q" type="search" placeholder="설정 찾기"></label><button class="round" data-sw="showSay" aria-label="설명 전부 보기">?</button><button class="round" data-act="설정 닫기" aria-label="설정 닫기">${ic('x', 18)}</button>`;
   }
   $('#top .back').style.display = view.kind === 'home' ? 'none' : '';
-  $('#top h1').innerHTML = view.kind === 'home' ? `${logo(22)}${title}` : title;
+  $('#top h1').innerHTML = view.kind === 'home' ? logo(22) : title;
   $('#top [data-sw="showSay"]').setAttribute('aria-pressed', !!V.showSay);
   $('#page').innerHTML = query ? searchHtml() : view.kind === 'home' ? homeHtml() : areaHtml(view.id);
   fresh = '';
@@ -1824,7 +2194,15 @@ function draw() {
   spy();
 }
 function go(id) { if (sheet) closeLayer('sheet'); overlay = ''; if (id === 'chat') peek(false); view = id === 'home' ? { kind: 'home' } : { kind: 'area', id }; query = ''; if ($('#q')) $('#q').value = ''; draw(); $('#main').scrollTop = 0; }
-function redraw() { const top = $('#main').scrollTop, at = $('#sheet .body')?.scrollTop; draw(); if (sheet) { drawSheet(); const body = $('#sheet .body'); if (body) body.scrollTop = at; } $('#main').scrollTop = top; spy(); }
+function redraw() {
+  const top = $('#main').scrollTop, at = $('#sheet .body')?.scrollTop, on = document.activeElement;
+  const typing = on?.dataset?.in && on.tagName !== 'SELECT' ? { id: on.dataset.in, value: on.value, from: on.selectionStart, to: on.selectionEnd, inSheet: !!on.closest('#sheet') } : null;
+  draw(); if (sheet) { drawSheet(); const body = $('#sheet .body'); if (body) body.scrollTop = at; } $('#main').scrollTop = top; spy();
+  if (typing) {
+    const again = $(`${typing.inSheet ? '#sheet' : '#page'} [data-in="${CSS.escape(typing.id)}"]`);
+    if (again) { again.value = typing.value; V[typing.id] = typing.value; again.focus(); try { again.setSelectionRange(typing.from, typing.to); } catch { /* a slider has no caret */ } }
+  }
+}
 /* a tap on the floating picture shows its buttons for a few seconds */
 function peek(draws = true) { fvShow = true; if (draws) $('#win')?.classList.add('show'); clearTimeout(peekTimer); peekTimer = setTimeout(() => { fvShow = false; $('#win')?.classList.remove('show'); }, 4500); }
 function jumpTo(key) {
@@ -1844,18 +2222,19 @@ function spy() {
 function wake() { $('#win')?.classList.remove('idle'); clearTimeout(idleTimer); idleTimer = setTimeout(() => $('#win')?.classList.add('idle'), 7000); }
 
 /* sheet */
-function openSheet(key, arg, tab = 0) {
-  if (!SHEETS[key]) return toast('껍데기라 여기까지예요');
+function openSheet(key, arg, tab = 0, from = '') {
+  if (!SHEETS[key]) return toast(HOOKS.real ? '아직 연결되지 않았어요' : '껍데기라 여기까지예요');
   if (sheet?.key === key) { sheet.tab = tab; drawSheet(); return; }
-  sheet = { key, arg, tab }; stack.push(sheet); drawSheet(); $('#sheet').classList.add('on'); $('#shade').classList.add('on');
+  sheet = { key, arg, tab, from }; stack.push(sheet); drawSheet(); $('#sheet').classList.add('on'); $('#shade').classList.add('on');
 }
 function drawSheet() {
-  const def = SHEETS[sheet.key], tabs = def.tabs, tab = tabs ? tabs[sheet.tab] : def;
+  HOOKS.sync?.({ V, R, sheet, stack });
+  const def = SHEETS[sheet.key], tabs = def.tabs, tab = tabs ? tabs[sheet.tab] : def, own = HOOKS.body?.(sheet);
   $('#sheet').classList.toggle('small', !!def.small);
   $('#sheet').innerHTML = `<header>${stack.length > 1 ? `<button class="x" data-close="back" aria-label="뒤로">${ic('back', 18)}</button>` : ''}<b>${def.title ? def.title(sheet.arg) : esc(sheet.arg)}</b>${def.sub ? `<em>${def.sub}</em>` : ''}<button class="x" data-close="sheet" aria-label="닫기">${ic('x', 18)}</button></header>`
     + (def.top ? def.top() : '')
     + (tabs ? `<div class="tabs"><div class="seg">${tabs.map((t, at) => `<button data-tab="${at}" aria-pressed="${at === sheet.tab}">${t.name}</button>`).join('')}</div></div>` : '')
-    + `<div class="body">${tab.html ? tab.html() : ''}${(tab.sections || []).map(sectionHtml).join('')}${tab.lib ? libHtml(tab.lib) : ''}</div>`
+    + `<div class="body">${own ?? `${tab.html ? tab.html() : ''}${(tab.sections || []).map(sectionHtml).join('')}${tab.lib ? libHtml(tab.lib) : ''}`}</div>`
     + (def.footHtml ? `<footer>${def.footHtml()}</footer>` : '')
     + (def.foot ? `<footer>${def.foot.map(([label, tone]) => `<button class="btn ${tone || ''}" data-act="${label}">${label}</button>`).join('')}</footer>` : '');
 }
@@ -1879,18 +2258,19 @@ document.addEventListener('click', event => {
   if (skipClick) { skipClick = false; return; }
   const hit = sel => event.target.closest(sel);
   let el;
-  if ((el = hit('[data-sw]'))) { event.stopPropagation(); V[el.dataset.sw] = !V[el.dataset.sw]; fresh = el.dataset.sw; redraw(); return; }
-  if ((el = hit('[data-set]'))) { V[el.dataset.set] = el.dataset.val; fresh = el.dataset.set; redraw(); return; }
+  if ((el = hit('[data-sw]'))) { event.stopPropagation(); V[el.dataset.sw] = !V[el.dataset.sw]; fresh = el.dataset.sw; HOOKS.changed?.(el.dataset.sw, V[el.dataset.sw]); redraw(); return; }
+  if ((el = hit('[data-set]'))) { V[el.dataset.set] = el.dataset.val; fresh = el.dataset.set; HOOKS.changed?.(el.dataset.set, V[el.dataset.set]); redraw(); return; }
   if ((el = hit('[data-step]'))) {
     const row = R[el.dataset.step], by = Number(el.dataset.by) * (row.step || 1);
     if (row.k === 'range') { const pair = [...V[row.id]]; pair[el.dataset.at] = Math.max(1, pair[el.dataset.at] + by); if (pair[0] > pair[1]) pair[el.dataset.at === '0' ? 1 : 0] = pair[el.dataset.at]; V[row.id] = pair; }
     else V[row.id] = Math.min(row.max ?? 99999, Math.max(row.min ?? 0, Math.round((Number(V[row.id]) + by) * 100) / 100));
+    HOOKS.changed?.(row.id, V[row.id]);
     redraw(); return;
   }
   if ((el = hit('[data-adv]'))) { OPEN.has(el.dataset.adv) ? OPEN.delete(el.dataset.adv) : OPEN.add(el.dataset.adv); fresh = el.dataset.adv; redraw(); return; }
   if ((el = hit('[data-tab]'))) { sheet.tab = Number(el.dataset.tab); drawSheet(); return; }
   if ((el = hit('[data-pic]'))) { fvPic = !fvPic; if (fvPic) peek(false); fresh = 'card'; redraw(); return; }
-  if ((el = hit('[data-done]'))) { closeLayer('back'); return toast(`${el.dataset.done} · 껍데기라 동작은 없어요`); }
+  if ((el = hit('[data-done]'))) { const what = sheet?.arg; closeLayer('back'); if (HOOKS.done?.(what) === true) return; return toast(HOOKS.real ? `${what} · 아직 연결되지 않았어요` : `${el.dataset.done} · 껍데기라 동작은 없어요`); }
   if ((el = hit('[data-card]'))) {
     const card = el.dataset.card; fvCard = winOpen && fvCard === card ? '' : card;
     if (!winOpen) { winOpen = true; winFresh = true; }
@@ -1916,8 +2296,11 @@ document.addEventListener('click', event => {
     if (SEL[key] === name) return openSheet(el.dataset.open, name);
     SEL[key] = name; redraw(); return;
   }
-  if ((el = hit('[data-act]'))) return el.classList.contains('bad') ? openSheet('ask', el.dataset.act) : toast(`${el.dataset.act} · 껍데기라 동작은 없어요`);
-  if ((el = hit('[data-open]'))) return openSheet(el.dataset.open, el.dataset.arg, Number(el.dataset.at || 0));
+  if ((el = hit('[data-act]'))) {
+    if (HOOKS.act?.(el.dataset.act, el, sheet) === true) return;
+    return el.classList.contains('bad') ? openSheet('ask', el.dataset.act) : toast(HOOKS.real ? `${el.dataset.act} · 아직 연결되지 않았어요` : `${el.dataset.act} · 껍데기라 동작은 없어요`);
+  }
+  if ((el = hit('[data-open]'))) return openSheet(el.dataset.open, el.dataset.arg, Number(el.dataset.at || 0), el.closest('[data-id]')?.dataset.id || '');
   if ((el = hit('[data-go]'))) return go(el.dataset.go);
   if ((el = hit('[data-fv]'))) return peek();
   if ((el = hit('[data-say]'))) { const id = el.dataset.say; EXP.has(id) ? EXP.delete(id) : EXP.add(id); fresh = id; redraw(); }
@@ -1928,8 +2311,10 @@ document.addEventListener('input', event => {
   const id = el.dataset.in; if (!id) return;
   V[id] = el.value;
   if (el.type === 'range') el.nextElementSibling.textContent = el.value + (R[id].unit ?? '%');
-  if (el.tagName === 'SELECT' && R[id].kids) { fresh = id; redraw(); }
+  if (el.tagName === 'SELECT') { HOOKS.changed?.(id, el.value); if (R[id]?.kids || HOOKS.real) { fresh = id; redraw(); } }
 });
+// text and sliders are saved when the reader lets go, not on every keystroke
+document.addEventListener('change', event => { const el = event.target, id = el.dataset?.in; if (id && el.tagName !== 'SELECT') HOOKS.changed?.(id, el.value); });
 document.addEventListener('keydown', event => { if (event.key !== 'Escape') return; if (sheet) closeLayer('sheet'); else if (overlay) { overlay = ''; redraw(); } });
 
 /* the window can be moved by its header and sized by its corner, like the floating viewer it replaces */
@@ -1976,6 +2361,7 @@ matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => dra
 
 Object.assign(V, { power: true, showOld: false, showSay: false, tipDone: false, theme: 'sys', tint: 'gold', winCont: true, winNarr: true, winFollow: true, winAuto: true });
 draw();
+if (typeof SHELL_API === 'object' && SHELL_API) Object.assign(SHELL_API, { go, draw, redraw, openSheet, closeLayer, toast, V, R, AREAS, SHEETS, OPEN });
 </script>
 </body>
 </html>

@@ -141,6 +141,7 @@ main.ts                     entry: builds the bridge, publishes globals
 | The bridge object itself (`fetch`, `ready`) | `src/bridge/native.ts` |
 | Shot-tag 도화지 (갤러리 「샷 태그 수정」) | `src/tag-studio/` — peel/assemble in `peel.ts`/`model.ts`, overlay in `mount.ts` |
 | 설정창 크롬 / TTS 탭 afterPaint | `src/settings-ux/` — CSS inject + `__INLAY_SETTINGS_UX__.afterPaint` |
+| 2.0 설정창 (홈 12칸 · 장소 · 시트) | 화면은 `docs/ui-2.0-shell.html` 그 자체다: 그 파일의 CSS·마크업·스크립트를 `tools/extract-shell-ui.mjs`가 `src/ui2/shell.generated.ts`로 옮기고(빌드 때마다, 손으로 고치지 않는다) `src/ui2/app.ts`가 섀도 트리에서 돌린다. 줄과 설정 이름의 짝은 껍데기 안 `BIND` 표, 값 변환은 `src/ui2/binds.ts`, 읽기·쓰기는 `src/ui2/store.ts` (`card.x` 플러그인 설정 · `tts:` · `snd:` · `view:` · `emo:`), 시트의 키·연결 확인은 `src/ui2/sheets.ts`, 홈의 숫자는 `src/ui2/home.ts`. 아직 2.0 화면이 없는 장소는 1.x 화면을 틀 안에 끼워 보인다 (`src/ui2/embed.ts`, app.ts의 `OLD`). 자동화 브라우저에서는 1.x 창이 뜬다 (`ui2Enabled`). `tests/ui2-keys.test.mjs`가 BIND의 이름이 실제 설정인지 지킨다. |
 | 대시보드 설정 프리셋 | `src/services/settings-presets.ts`, `src/domain/settings-preset.ts`, `src/settings-ux/settings-presets.ts` — 일반 설정 + 노트 4종, 기존 스타일/연결 유지 |
 | 설정 검색 · LLM한테 물어보기 (헤더 🔍) | 화면 `src/settings-ux/settings-search.ts` (탭 마크업에서 설정 목록·검색·이동/깜빡임, 질문 본문 만들기), 프롬프트·답 해석 `src/domain/settings-ask.ts` (번호+이름만, 상위 몇 개만 도움말), 호출 `src/services/settings-ask.ts` (`/v1/settings/ask`, 메인 LLM 1회, plain) |
 | 박제 후 읽기 | `src/services/tts.ts` (`card.tts_*`) |

@@ -570,6 +570,8 @@ export async function updateSettings(patch: Record<string, unknown>): Promise<Ap
     if ('stream_inline_cast_first' in card) merged.stream_inline_cast_first = !['false','0','off'].includes(String(card.stream_inline_cast_first));
     if ('stream_tag_bracket' in card) merged.stream_tag_bracket = ['math','percent','dollar','at'].includes(String(card.stream_tag_bracket)) ? card.stream_tag_bracket as 'math' | 'percent' | 'dollar' | 'at' : 'square';
     if ('stream_inline_asset_meta' in card) merged.stream_inline_asset_meta = !['false','0','off'].includes(String(card.stream_inline_asset_meta));
+    if ('ui_theme' in card) merged.ui_theme = ['light','dark'].includes(String(card.ui_theme)) ? card.ui_theme as 'light' | 'dark' : 'system';
+    if ('ui_tint' in card) merged.ui_tint = ['coral','rose','violet','sky','green'].includes(String(card.ui_tint)) ? card.ui_tint as 'coral' | 'rose' | 'violet' | 'sky' | 'green' : 'gold';
     if ('stream_roster_all' in card) merged.stream_roster_all = ['true','1','on'].includes(String(card.stream_roster_all));
     if ('stream_fill_looks' in card) merged.stream_fill_looks = !['false','0','off'].includes(String(card.stream_fill_looks));
     if ('stream_lines_count' in card) merged.stream_lines_count = Math.max(2,Math.min(100,Math.floor(Number(card.stream_lines_count)) || 30));

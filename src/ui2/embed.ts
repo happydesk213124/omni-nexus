@@ -1,5 +1,7 @@
 import { focusSoundPanel, setSoundPage, soundPage } from '../sound-ui/page';
-import type { Page } from './types';
+
+/** A 1.x screen: the frozen UI's tab, and for the sound tab which of its pages and which panel of that page. */
+export interface Page { label: string; tab: string; sound?: 'tts' | 'sound' | 'asset' | 'people' | 'models'; panel?: string }
 
 /**
  * The 1.x screens that 2.0 does not draw itself yet are shown inside the 2.0 frame: the frozen UI's pane

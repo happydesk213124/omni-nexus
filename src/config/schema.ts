@@ -374,6 +374,9 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
   card.stream_inline_cast_first = !['false', '0', 'off'].includes(String(card.stream_inline_cast_first));
   card.stream_tag_bracket = ['math', 'percent', 'dollar', 'at'].includes(String(card.stream_tag_bracket)) ? card.stream_tag_bracket : 'square';
   card.stream_inline_asset_meta = !['false', '0', 'off'].includes(String(card.stream_inline_asset_meta));
+  // The 2.0 window's look: the device's light or dark unless one is chosen, and one of six accents (gold, the mark's).
+  card.ui_theme = ['light', 'dark'].includes(String(card.ui_theme)) ? card.ui_theme : 'system';
+  card.ui_tint = ['coral', 'rose', 'violet', 'sky', 'green'].includes(String(card.ui_tint)) ? card.ui_tint : 'gold';
   // The whole saved list is opt-in (a listed name is written into the story); filling missing looks is on unless switched off.
   card.stream_roster_all = ['true', '1', 'on'].includes(String(card.stream_roster_all));
   card.stream_fill_looks = !['false', '0', 'off'].includes(String(card.stream_fill_looks));

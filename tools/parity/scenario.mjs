@@ -324,6 +324,11 @@ export async function runScenario(N, handles) {
     const marked=(await put('/v1/settings',{card:{stream_tag_bracket:'math'}})).settings.card.stream_tag_bracket;
     const unknown=(await put('/v1/settings',{card:{stream_tag_bracket:'curly'}})).settings.card.stream_tag_bracket;
     if(marked!=='math' || unknown!=='square')throw Error(`block marks did not save: ${marked}, ${unknown}`);
+    // 설정 창의 밝기와 색: the device's light or dark and gold unless chosen; a value that is not one of them falls back.
+    if(card.ui_theme!=='system' || card.ui_tint!=='gold')throw Error(`the window's look must default to system and gold: ${card.ui_theme}, ${card.ui_tint}`);
+    const looked=(await put('/v1/settings',{card:{ui_theme:'light',ui_tint:'sky'}})).settings.card;
+    const odd=(await put('/v1/settings',{card:{ui_theme:'neon',ui_tint:'mud'}})).settings.card;
+    if(looked.ui_theme!=='light' || looked.ui_tint!=='sky' || odd.ui_theme!=='system' || odd.ui_tint!=='gold')throw Error('the window\'s look did not save');
     // 저장된 캐릭터 목록 전부 보내기 is the user's to switch on (a listed name is written into the story);
     // 외형 없는 인물은 보조 모델로 채우고 생성 is on unless switched off. Both save, and a string is read as the others are.
     if(card.stream_roster_all!==false || card.stream_fill_looks!==true)throw Error(`the saved list must default OFF and filling looks ON: ${card.stream_roster_all}, ${card.stream_fill_looks}`);

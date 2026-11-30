@@ -1,0 +1,59 @@
+import { soundData, soundReady } from '../storage/sound-store';
+import { ttsData } from '../storage/tts-store';
+import { actions, read } from './store';
+
+/** What the home shows that is this reader's own: the quota, the connection chips, the line under each tile. */
+interface QuotaKey { ok?: boolean; total?: number; v5_usage?: { pct?: number; label?: string } }
+export interface Quota { v5: number; label: string; anlas: string; plan: string }
+let quota: Quota | null = null;
+let asked = false;
+
+/** The quota is asked for once per opening of the window; `changed` runs when the answer is in. */
+export function quotaNow(changed: () => void): Quota | null {
+  if (!asked) {
+    asked = true;
+    void actions()?.request?.('/v1/nai/quota').then(reply => {
+      const keys = ((reply as { keys?: QuotaKey[] }).keys || []).filter(key => key.ok);
+      if (!keys.length) return;
+      const v5 = keys.find(key => key.v5_usage && Number.isFinite(Number(key.v5_usage.pct)));
+      const pct = Math.max(0, Math.min(100, Number(v5?.v5_usage?.pct) || 0));
+      quota = { v5: pct, label: String(v5?.v5_usage?.label || `${pct}%`), anlas: keys.reduce((sum, key) => sum + (Number(key.total) || 0), 0).toLocaleString(), plan: '' };
+      changed();
+    }).catch(() => { /* no key or no network: the home has no quota line */ });
+  }
+  return quota;
+}
+export function forgetQuota(): void { quota = null; asked = false; }
+
+const naiReady = (): boolean => {
+  const nai = (read('nai') || {}) as Record<string, unknown>;
+  return nai.backend === 'comfy' ? !!String(nai.comfy_workflow_json || '').trim() : Boolean(nai.api_keys_v5_configured || nai.api_keys_v4_configured || nai.api_key_configured);
+};
+export const status = (): [tone: string, label: string, place: string][] => [
+  naiReady() ? ['', `그림 · ${read('nai.backend') === 'comfy' ? 'ComfyUI' : 'NovelAI'}`, 'link'] : ['warn', '그림 · 키 필요', 'link'],
+];
+
+const count = (path: string): number => { const list = read(path); return Array.isArray(list) ? list.length : 0; };
+const voices = (): number | undefined => { try { const data = ttsData(); return data.voices.length + data.irodoriVoices.length + data.geminiVoices.length + data.elevenVoices.length; } catch { return undefined; } };
+function drawSum(): string {
+  if (read('card.auto_gen_on_reply') === false) return '눌러서 그리기';
+  const low = Number(read('card.image_min') ?? 1), high = Number(read('card.image_max') ?? 1);
+  return low === high ? `답장마다 ${low}장` : `답장마다 ${low}~${high}장`;
+}
+
+/** The line under each home tile: what the place holds or does now, in a few words. */
+const SUMS: Record<string, () => string> = {
+  draw: drawSum,
+  sound: () => [read('tts:enabled') && '목소리', read('snd:bgmEnabled') && '음악', read('snd:sfxEnabled') && '효과음'].filter(Boolean).join(' · ') || '꺼짐',
+  viewer: () => '표정 · 배경',
+  chars: () => '이 채팅 · 전역',
+  styles: () => `${count('card.presets')}개`,
+  notes: () => '작가의 노트',
+  voices: () => { const total = voices(); return total === undefined ? '' : `${total}개`; },
+  bgm: () => (soundReady() ? `${soundData().bgm.length}곡` : ''),
+  sfx: () => (soundReady() ? `${soundData().sfx.length}개` : ''),
+  gallery: () => '그린 그림',
+  link: () => '모델 · 키',
+  manage: () => '화면 · 백업',
+};
+export const sum = (id: string): string => SUMS[id]?.() ?? '';

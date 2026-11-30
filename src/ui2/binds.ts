@@ -1,0 +1,237 @@
+import { baseExpression } from '../domain/emotion/emotions';
+import { soundTags } from '../domain/sound/tags';
+import { parseRates } from '../domain/tts/library';
+import { defaultEndpointForProvider, shouldAutoReplaceEndpoint } from '../providers/llm/providers';
+import { omniTts } from '../services/tts-runtime';
+import { ensurePlaceModule } from '../storage/place-module';
+import { ttsData, ttsVolumeOf } from '../storage/tts-store';
+import { read, report, write, writeMany } from './store';
+
+/**
+ * A shell row and the setting it is. The shell's BIND table (docs/ui-2.0-shell.html) names the key; this turns the
+ * stored value into what the row shows and back. `special` rows write more than one key, as their 1.x controls did.
+ * A key with `{s}` in it belongs to a sheet that serves several connections: `{s}` is the slot of the row that opened it.
+ */
+export interface ShellRow {
+  id: string;
+  k: string;
+  v?: unknown;
+  key?: string | [string, string] | null;
+  as?: 'bool' | 'num';
+  /** stored = shown / scale (a 0–100 row over a 0–1 setting has scale 100) */
+  scale?: number;
+  /** the stored switch means the opposite of the row's name */
+  invert?: boolean;
+  /** [family, key]: while that NovelAI family is the one in use, the row also writes the key the request reads */
+  mirror?: [string, string];
+  /** the width and height keys of a size row */
+  dims?: [string, string];
+  /** the base expression a 표정 낱말 row is */
+  face?: string;
+  special?: Special;
+  /** what must be on before the row can be changed (see `gated`) */
+  gate?: 'faces' | 'costumes' | 'nude' | 'places';
+  slot?: string;
+  o?: [string, string][];
+  ph?: string;
+  min?: number;
+  max?: number;
+}
+type Special = 'theme' | 'doneSound' | 'personTag' | 'comicShare' | 'povShare' | 'family' | 'size' | 'keys' | 'key' | 'llmSource' | 'llmProvider' | 'secretText'
+  | 'ttsPower' | 'rate' | 'rates' | 'narrVol' | 'tags' | 'showName' | 'trProvider' | 'trLang' | 'slots' | 'twoFlags' | 'placeModule' | 'faceTag' | 'faceWords';
+
+const VALUE_KINDS = new Set(['sw', 'seg', 'sel', 'num', 'range', 'pct', 'text', 'area', 'tint', 'key']);
+/** A row that holds a value but names no setting yet: drawn, and plainly not live. */
+export const locked = (row: ShellRow): boolean => VALUE_KINDS.has(row.k) && !row.key;
+
+/**
+ * A row that cannot be changed yet, exactly as its 1.x control was disabled: the expression rows while 표정 그림 쓰기
+ * is off, and 옷마다 따로 / 기본 nude until the 그림 태그 model writes tags as it goes (once on, they can be switched off).
+ * Whether a nude picture is shown or drawn for a character is decided elsewhere, per character, every time.
+ */
+export function gated(row: ShellRow): boolean {
+  if (!row.gate) return false;
+  if (row.gate === 'places') return read('emo:placeBackgrounds') !== true;
+  if (read('emo:enabled') !== true) return true;
+  const streaming = read('card.stream_inline_tags') === true;
+  if (row.gate === 'costumes') return !(streaming && read('card.costume') === true) && read('emo:costumes') !== true;
+  if (row.gate === 'nude') return !streaming && read('emo:nude') !== true;
+  return false;
+}
+
+/** The row with its keys made whole for the slot it is shown in; undefined while it has a `{s}` and no slot. */
+export function forSlot(row: ShellRow, slot: string | undefined): ShellRow | undefined {
+  const fill = (key: string): string | undefined => (key.includes('{s}') ? (slot ? key.replace('{s}', slot) : undefined) : key);
+  if (!row.key) return row;
+  if (Array.isArray(row.key)) { const a = fill(row.key[0]), b = fill(row.key[1]); return a && b ? { ...row, key: [a, b] } : undefined; }
+  const key = fill(row.key);
+  return key ? { ...row, key, slot } : undefined;
+}
+
+export const family = (): '5' | '4' => (String(read('nai.model') || '').includes('nai-diffusion-5') ? '5' : '4');
+/** The size rows where the reader chose 직접 정하기: it stays chosen even while the numbers equal a listed size. */
+const ownSize = new Set<string>();
+/** The reader chose 직접 for the language: the code field stays open while they type a code that is also a listed one. */
+let ownLang = false;
+const one = (row: ShellRow): string => row.key as string;
+const list = (path: string): unknown[] => { const value = read(path); return Array.isArray(value) ? value : []; };
+/** 한꺼번에 만들기 is one row for each engine's own number: the row shows and sets the number of the engine in use. */
+const slotsPath = (): string => ({ irodori: 'tts:irodori.concurrency', gemini: 'tts:gemini.concurrency', elevenlabs: 'tts:eleven.concurrency' } as Record<string, string>)[String(read('tts:engine'))] || 'tts:concurrency';
+const DEEPL = { free: 'https://api-free.deepl.com/v2/translate', pro: 'https://api.deepl.com/v2/translate' };
+
+/** The rates the reader can choose from: their own list, and the one in use even if it left the list. */
+export function rateOptions(): [string, string][] {
+  const rates = [...new Set([...list('tts:rates').map(Number), Number(read('tts:rate') ?? 1)].filter(rate => rate > 0))].sort((a, b) => a - b);
+  return rates.map(rate => [String(rate), `${rate}×`]);
+}
+
+const READ: Record<Special, (row: ShellRow) => unknown> = {
+  theme: () => { const saved = read('card.ui_theme'); return saved === 'light' || saved === 'dark' ? saved : 'sys'; },
+  doneSound: () => (read('card.image_done_sound') === true ? String(read('card.image_done_sound_type') || 'ding') : 'off'),
+  personTag: () => (read('card.auto_person_tags') === false ? 'off' : String(read('card.person_tag_mode') || 'gender')),
+  // One slider for two 1.x controls: off is 0, and any share switches it on.
+  comicShare: () => (read('card.comic_gen') === 'off' || read('card.comic_gen') === false ? 0 : Number(read('card.comic_gen_ratio') ?? 50)),
+  // 내 시점 is still a switch in the backend: a share above nothing is on. The share itself comes with the backend change.
+  povShare: () => (read('card.pov_mode') === true ? 100 : 0),
+  family,
+  size: row => {
+    const size = `${Number(read(row.dims![0]) || 832)}x${Number(read(row.dims![1]) || 1216)}`;
+    return !ownSize.has(row.id) && (row.o || []).some(([value]) => value === size) ? size : 'custom';
+  },
+  // Keys are never read back: the count of stored ones is.
+  keys: row => Number(read(`${one(row)}_configured`) || 0),
+  key: row => (read(`${one(row)}_configured`) ? 1 : 0),
+  // A role either follows the 그림 태그 model or names its own source; one choice for the two keys, as in 1.x.
+  llmSource: row => (row.slot !== 'llm' && read(`${row.slot}.follow_main`) === true ? 'follow_main' : String(read(one(row)) || 'custom')),
+  llmProvider: row => String(read(one(row)) || 'openrouter'),
+  secretText: () => '',
+  ttsPower: () => read('tts:enabled') === true,
+  rate: () => String(Number(read('tts:rate') ?? 1)),
+  rates: () => list('tts:rates').join(', '),
+  // Unset, the narration is as loud as the voice: read through the same rule the player uses.
+  narrVol: () => { try { return Math.round(ttsVolumeOf(ttsData().settings, 'narration') * 100); } catch { return 95; } },
+  tags: row => list(one(row)).join(', '),
+  showName: () => read('tts:hideName') !== true,
+  trProvider: () => String(read('tts:translation.provider') || 'off'),
+  trLang: () => { const code = String(read('tts:translation.language') || 'ja'); return !ownLang && ['ja', 'en'].includes(code) ? code : 'custom'; },
+  slots: () => Number(read(slotsPath()) ?? 1),
+  // Two switches of 1.x (보던 곳, 화면 가운데) as one choice: neither, either, or both.
+  twoFlags: row => { const [first, second] = row.key as [string, string]; const a = read(first) === true, b = read(second) === true; return a && b ? 'b' : a ? 'l' : b ? 'c' : '0'; },
+  placeModule: () => read('view:placeModule') === true,
+  // A face's own tags where the reader wrote some; blank means the built-in ones (the row's grey text).
+  faceTag: row => String(read(one(row)) || ''),
+  faceWords: () => Object.entries((read('emo:words') || {}) as Record<string, string>).map(([word, face]) => `${word}=${face}`).join('\n'),
+};
+
+const WRITE: Record<Special, (value: unknown, row: ShellRow) => Record<string, unknown>> = {
+  theme: value => ({ 'card.ui_theme': value === 'light' || value === 'dark' ? value : 'system' }),
+  doneSound: value => (value === 'off' ? { 'card.image_done_sound': false } : { 'card.image_done_sound': true, 'card.image_done_sound_type': value }),
+  personTag: value => ({ 'card.person_tag_mode': value, 'card.auto_person_tags': value !== 'off' }),
+  comicShare: value => (Number(value) > 0 ? { 'card.comic_gen': 'on', 'card.comic_gen_ratio': Number(value) } : { 'card.comic_gen': 'off' }),
+  povShare: value => ({ 'card.pov_mode': Number(value) > 0 }),
+  // The request reads nai.model / sampler / steps: choosing a family copies that family's three into them.
+  family: value => {
+    const tail = value === '5' ? 'v5' : 'v4';
+    return {
+      'nai.model': String(read(`nai.model_${tail}`) || (tail === 'v5' ? 'nai-diffusion-5-full' : 'nai-diffusion-4-5-full')),
+      'nai.sampler': String(read(`nai.sampler_${tail}`) || 'k_euler_ancestral'),
+      'nai.steps': Number(read(`nai.steps_${tail}`) || 28),
+    };
+  },
+  size: (value, row) => {
+    if (value === 'custom') { ownSize.add(row.id); return {}; }
+    ownSize.delete(row.id);
+    const [width, height] = String(value).split('x').map(Number);
+    return width && height ? { [row.dims![0]]: width, [row.dims![1]]: height } : {};
+  },
+  keys: () => ({}),
+  key: () => ({}),
+  llmSource: (value, row) => (row.slot === 'llm' ? { [one(row)]: value }
+    : value === 'follow_main' ? { [`${row.slot}.follow_main`]: true, [one(row)]: 'custom' }
+      : { [`${row.slot}.follow_main`]: false, [one(row)]: value }),
+  // Choosing a service puts its own address in, unless the reader wrote an address of their own.
+  llmProvider: (value, row) => {
+    const endpoint = `${row.slot}.endpoint`;
+    return { [one(row)]: value, ...(shouldAutoReplaceEndpoint(read(endpoint)) ? { [endpoint]: defaultEndpointForProvider(value) } : {}) };
+  },
+  // Sent only when something was pasted: a blank keeps the stored one.
+  secretText: (value, row) => (String(value || '').trim() ? { [one(row)]: String(value) } : {}),
+  // 1.x switches the voice through the player, which stops what is playing before it saves.
+  ttsPower: value => { void omniTts.power(!!value); return {}; },
+  rate: value => ({ 'tts:rate': Number(value) }),
+  rates: value => ({ 'tts:rates': parseRates(String(value), list('tts:rates').map(Number)) }),
+  narrVol: value => ({ 'tts:narrationVolume': Number(value) / 100 }),
+  tags: (value, row) => ({ [one(row)]: soundTags(String(value)) }),
+  // Hiding the name hides the emoji before it too, as 1.x does in the same save.
+  showName: value => (value ? { 'tts:hideName': false } : { 'tts:hideName': true, 'tts:hideEmoji': true }),
+  // The service in use reads `key` and `url`: each service's own key is kept beside them and put back when it is chosen.
+  trProvider: value => ({
+    'tts:translation.provider': value,
+    'tts:translation.key': value === 'google' ? String(read('tts:translation.googleKey') || '') : value === 'deepl' ? String(read('tts:translation.deeplKey') || '') : '',
+    'tts:translation.url': value === 'deepl' ? (String(read('tts:translation.url') || '').includes('api-free') ? DEEPL.free : DEEPL.pro) : '',
+  }),
+  trLang: value => { ownLang = value === 'custom'; return ownLang ? {} : { 'tts:translation.language': value }; },
+  slots: value => {
+    const path = slotsPath(), slots = Number(value);
+    // Fish also has a number for lines made in the background, never above the number made at once.
+    return { [path]: slots, ...(path === 'tts:concurrency' && Number(read('tts:background') ?? 0) > slots ? { 'tts:background': slots } : {}) };
+  },
+  twoFlags: (value, row) => { const [first, second] = row.key as [string, string]; return { [first]: value === 'l' || value === 'b', [second]: value === 'c' || value === 'b' }; },
+  placeModule: () => ({}),
+  faceTag: (value, row) => {
+    const tags = { ...((read('emo:faceTags') || {}) as Record<string, string>) }, text = String(value || '').trim();
+    if (text) tags[row.face!] = text; else delete tags[row.face!];
+    return { 'emo:faceTags': tags };
+  },
+  // One `word=face` per line; a line naming no face 1.x knows is left out, as 1.x leaves it out.
+  faceWords: value => {
+    const words: Record<string, string> = {};
+    for (const line of String(value || '').split('\n')) { const [word, face] = line.split('=').map(part => part.trim()); if (word && face && baseExpression(face)) words[word] = face; }
+    return { 'emo:words': words };
+  },
+};
+
+/** What the row shows for what is saved. */
+export function shown(row: ShellRow): unknown {
+  if (!row.key) return row.v;
+  if (row.special) return READ[row.special](row);
+  if (Array.isArray(row.key)) {
+    const fallback = Array.isArray(row.v) ? row.v as number[] : [1, 1];
+    return [Number(read(row.key[0]) ?? fallback[0]), Number(read(row.key[1]) ?? fallback[1])];
+  }
+  const saved = read(row.key);
+  if (row.k === 'sw') return (saved == null ? !!row.v : !!saved) !== !!row.invert;
+  if (row.as === 'bool') return String(saved == null ? row.v : !!saved);
+  if (row.k === 'num' || row.k === 'pct') return Math.round(Number(saved ?? (Number(row.v ?? 0) / (row.scale || 1))) * (row.scale || 1) * 1000) / 1000;
+  return String(saved ?? row.v ?? '');
+}
+
+/** Saves what the row now shows. */
+export function save(row: ShellRow, value: unknown): Promise<boolean> {
+  if (!row.key) return Promise.resolve(false);
+  // The place module is written to Risu's module list first: the switch is saved only if that worked.
+  if (row.special === 'placeModule') {
+    return ensurePlaceModule(!!value).then(() => write('view:placeModule', !!value), error => { report(error); return false; });
+  }
+  if (row.special) {
+    try {
+      const patch = WRITE[row.special](value, row);
+      return Object.keys(patch).length ? writeMany(patch) : Promise.resolve(true);
+    } catch (error) {
+      // A value the setting cannot take (a rate outside 0.25–4): the reader is told, and nothing is saved.
+      report(error);
+      return Promise.resolve(false);
+    }
+  }
+  if (Array.isArray(row.key)) {
+    const [low, high] = value as [number, number];
+    return writeMany({ [row.key[0]]: Number(low), [row.key[1]]: Number(high) });
+  }
+  const stored = row.k === 'sw' ? !!value !== !!row.invert
+    : row.as === 'bool' ? value === 'true'
+      : row.k === 'num' || row.k === 'pct' || row.as === 'num' ? Number(value) / (row.scale || 1)
+        : String(value ?? '');
+  return writeMany({ [row.key]: stored, ...(row.mirror && row.mirror[0] === family() ? { [row.mirror[1]]: stored } : {}) });
+}
+
+export { write };

@@ -1,0 +1,63 @@
+// The 2.0 settings window is docs/ui-2.0-shell.html run as the program: its BIND table says which setting each
+// row is. A key that names no setting saves nothing and says nothing, so every key is looked up in what the
+// stores really hold.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { DEFAULT_CONFIG, migrateSettings, ttsDefaults, soundDefaults, viewerPrefs, emotionDefaults } from '../.test-build/ui2-shapes.mjs';
+
+const html = readFileSync(new URL('../docs/ui-2.0-shell.html', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]);
+// The first two scripts are the shell's data (places, sheets, BIND); the third is the engine, which needs a page.
+const context = vm.createContext({ console });
+vm.runInContext(`${scripts[0]}\n;\n${scripts[1]}\n;globalThis.OUT = { BIND, AREAS, SHEETS };`, context);
+const { BIND, AREAS, SHEETS } = context.OUT;
+
+// The plugin's settings as a first run makes them: the shipped defaults put through the schema.
+const made = migrateSettings(structuredClone(DEFAULT_CONFIG));
+const STORES = { '': made.card ? made : made.settings, tts: ttsDefaults(), snd: soundDefaults(), view: viewerPrefs(), emo: emotionDefaults() };
+// Settings a first run does not hold yet.
+const KNOWN = new Set([
+  'nai.api_keys_v5', 'nai.api_keys_v4', 'llm_roles.comic.api_key', 'llm_roles.autotag.api_key', 'llm_roles.asset_char.api_key', // write-only: no key is stored yet
+  'nai.model_v5', 'nai.model_v4', // each family's model, unset until chosen (the request falls back to the family's full model)
+  'emo:faceTags', 'emo:words', // maps that start empty: a face's own tags are a key inside them
+]);
+const SLOTS = ['llm', 'llm_roles.comic', 'llm_roles.autotag', 'llm_roles.asset_char'];
+
+function has(path) {
+  if (KNOWN.has(path)) return true;
+  const at = path.indexOf(':');
+  const [store, keys] = at < 0 ? ['', path.split('.')] : [path.slice(0, at), path.slice(at + 1).split('.')];
+  if (KNOWN.has(`${store}:${keys[0]}`)) return true;
+  let node = STORES[store];
+  for (const key of keys) {
+    if (!node || typeof node !== 'object' || !(key in node)) return false;
+    node = node[key];
+  }
+  return true;
+}
+
+test('every row the shell binds names a setting that exists', () => {
+  const missing = [];
+  let checked = 0;
+  for (const [where, key] of BIND) {
+    for (const one of [key].flat().filter(Boolean)) {
+      for (const path of one.includes('{s}') ? SLOTS.map(slot => one.replace('{s}', slot)) : [one]) {
+        checked++;
+        if (!has(path)) missing.push(`${where} -> ${path}`);
+      }
+    }
+  }
+  assert.ok(checked > 250, `only ${checked} keys were checked: the BIND table was not read`);
+  assert.deepEqual(missing, []);
+});
+
+test('a slot named by a row is a settings object that exists', () => {
+  const slots = [];
+  const walk = rows => (rows || []).forEach(row => { if (row.slot) slots.push(row.slot); walk(row.kids); });
+  for (const area of Object.values(AREAS)) for (const section of area.sections || []) { walk(section.rows); walk(section.adv); }
+  for (const sheet of Object.values(SHEETS)) for (const tab of sheet.tabs || [sheet]) for (const section of tab.sections || []) { walk(section.rows); walk(section.adv); }
+  assert.ok(slots.length >= 4, 'no row names a slot');
+  for (const slot of slots) assert.ok(has(slot), `slot ${slot} is not a settings object`);
+});
