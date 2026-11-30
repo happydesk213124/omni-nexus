@@ -95,3 +95,10 @@ test('명령수정 sees the slots and writes them: deltas for the text ones, a r
   for (const line of ['얼굴 특징  + mole under eye', '얼굴 특징  − freckles', '가슴  → large breasts', '손  + red nails', '하체·벗었을 때만  + thigh tattoo']) assert.ok(log.includes(line), line + '\n' + log);
   assert.ok(api.formatCommandDeltaLog({ breast_size: '' }).includes('가슴  → 지정 안 함'));
 });
+
+test('eye colour and eye shape are not face marks: they stay where the 눈 slot reads them', () => {
+  const settled = api.settleBodyLooks({ appearance: '1girl, long silver hair, violet eyes, red-eyed, long eyelashes, heart-shaped pupils, tsurime, mole under eye, freckles' });
+  assert.deepEqual(list(settled.appearance), ['1girl', 'long silver hair', 'violet eyes', 'red-eyed', 'long eyelashes', 'heart-shaped pupils', 'tsurime']);
+  assert.deepEqual(list(settled.face), ['mole under eye', 'freckles']);
+  assert.deepEqual(api.settleBodyLooks({ appearance: '1girl, long silver hair, violet eyes' }), { appearance: '1girl, long silver hair, violet eyes' });
+});

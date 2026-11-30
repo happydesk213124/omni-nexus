@@ -39,6 +39,9 @@ export function commandBodySlotRules(): string {
 
 // Shown only when exposed, by a rule of the caption's own that reads them where they are: they stay in 외형.
 const EXPOSED_ONLY = /penis|pussy|vagina|testicles|anus|pubic|nipples?|areolae?|genitals?|futanari/i;
+// Eye colour and eye shape have a slot of their own (눈), read from 외형 when it is there: `face` is for marks on the
+// face, and a stray `violet eyes` is left where it always was. (`mole under eye` is a mark, and goes.)
+const OF_THE_EYES = /(?:^|[\s-])(?:eyes|eyed)$|\b(?:eyelashes|eyebrows?|pupils|sclera|heterochromia|tsurime|tareme|jitome)\b/;
 
 /**
  * A record with every look in the slot it belongs to: body tags out of 외형 (a face mark to `face`, a chest size to
@@ -55,7 +58,7 @@ export function settleBodyLooks<T extends Record<string, unknown>>(rec: T): T {
   for (const tag of splitTagTokens(rec.appearance)) {
     const plain = plainTag(tag);
     if (isBreastSizeTag(plain)) { if (!size) size = normalizeBreastSize(plain); continue; }
-    if (EXPOSED_ONLY.test(plain)) { stay.push(tag); continue; }
+    if (EXPOSED_ONLY.test(plain) || OF_THE_EYES.test(plain)) { stay.push(tag); continue; }
     const part = lookPart(tag);
     if (part === 'face') add('face', tag);
     else if (part === 'upper') add('upper_body', tag);
