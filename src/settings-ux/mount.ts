@@ -26,6 +26,7 @@ import { bindFullBackup } from './full-backup';
 import { bindRosterStore } from './roster-store-ui';
 import { bindSettingsSearch } from './settings-search';
 import { bindQuickSetup } from './quick-setup';
+import { paintUi2, ui2Enabled } from '../ui2/app';
 
 let explorerOpen = false;
 let explorerCharacter = '';
@@ -376,6 +377,8 @@ export function afterPaint(): void {
   }
   if (tab === 'explorer') bindExplorerPick();
   if (tab === 'debug') { bindDebugBar(); bindFullBackup(); }
+  // The 2.0 window draws over this chrome and slots this pane in where a place still shows a 1.x screen.
+  if (ui2Enabled()) paintUi2(tab);
 }
 
 export function installSettingsUx(): void {
