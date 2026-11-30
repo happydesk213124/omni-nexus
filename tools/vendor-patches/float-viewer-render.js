@@ -25,7 +25,7 @@ function nxFloatRootCss(state) {
     // Prototype collapsed: image gone, tight padding, height auto.
     const width = Math.min(280, vp.w - 16);
     const left = Math.min(Math.max(Math.round(geo.left), 0), Math.max(0, vp.w - width));
-    const top = Math.min(Math.max(Math.round(geo.top), 0), Math.max(0, vp.h - 144));
+    const top = Math.min(Math.max(Math.round(geo.top), 0), Math.max(0, vp.h - 160));
     return `position:fixed;left:${left}px;top:${top}px;width:${width}px;z-index:940;pointer-events:auto;display:flex;flex-direction:column;gap:4px;padding:6px;border-radius:20px;box-sizing:border-box;${idle}`;
   }
   const w = Math.min(vp.w - 16, Math.max(240, Math.round(geo.w || 360))), hh = Math.min(vp.h - 16, Math.max(320, Math.round(geo.h || 560)));
@@ -129,7 +129,7 @@ async function nxFloatRender() {
   await nxFloatPaintCounts();
 }
 
-let nxFloatCounts = null, nxFloatCountsOpen = false, nxFloatCountWrites = Promise.resolve();
+let nxFloatCounts = null, nxFloatCountsOpen = false, nxFloatCountWrites = Promise.resolve(), nxFloatPicLit = '';
 let nxFloatCountBounds = null, nxFloatCountsPaintKey = '';
 async function nxFloatToggleCounts() {
   nxFloatCountsOpen = !nxFloatCountsOpen;
@@ -195,13 +195,17 @@ async function nxFloatPaintChrome() {
   const writes=[];
   const show=(el,css)=>writes.push(nxFloatStyle(el,css));
   writes.push(nxFloatText(nxFloatCompactBtn,nxFloatCompact ? '+' : '−'));
+  // 그림 is lit while the picture is up.
+  const lit = collapsed || nxFloatCompact ? 'false' : 'true';
+  if (nxFloatPicBtn && nxFloatPicLit !== lit) { nxFloatPicLit = lit; writes.push(nxFloatPicBtn.setAttribute('x-nx-float-active', lit)); }
+  // The picture's own two buttons on the grip: beside −, only while the picture is folded away.
+  nxFloatGripBtns.forEach((button, at) => show(button, collapsed && !nxFloatCompact && !iconfold ? `position:absolute;right:${44 * (nxFloatGripBtns.length - at)}px;top:0;width:40px;min-height:44px;` : 'display:none;'));
   const nav=nxFloatNav;
   show(nxFloatCompactBtn, nxFloatCompact ? 'position:static;width:44px;min-height:44px;flex:none;' : 'position:absolute;right:0;top:0;width:40px;min-height:44px;');
   if (nxFloatCompact) {
     show(nxFloatIcon, "display:none;");
     show(nxFloatHead, "display:none;");
     show(nxFloatStage, "display:none;");
-    show(nxFloatBar, "display:none;");
     show(nxFloatResize, "display:none;");
     show(nxFloatFoldGrid, "display:none;");
     show(nav?.main, "display:none;");
@@ -214,7 +218,6 @@ async function nxFloatPaintChrome() {
     show(nxFloatIcon, "display:block;");
     show(nxFloatHead, "display:none;");
     show(nxFloatStage, "display:none;");
-    show(nxFloatBar, "display:none;");
     show(nxFloatResize, "display:none;");
     show(nxFloatFoldGrip, "display:none;");
     show(nxFloatFoldGrid, "display:none;");
@@ -226,23 +229,20 @@ async function nxFloatPaintChrome() {
   if (collapsed) {
     show(nxFloatHead, "display:none;");
     show(nxFloatStage, "display:none;");
-    show(nxFloatBar, "display:none;");
     show(nxFloatResize, "display:none;");
     show(nxFloatFoldGrip, `display:flex;opacity:${idleOp};pointer-events:${nxFloatIdle ? "none" : "auto"};`);
     show(nxFloatFoldGrid, `display:grid;opacity:${idleOp};`);
     show(nav?.main, "display:none;");
     show(nav?.fold, "display:flex;");
-    try { if (nxFloatFoldBtn && nxFloatFoldBtn.setTextContent) writes.push(nxFloatText(nxFloatFoldBtn,"▾")); } catch {}
   } else {
+    // The picture, and under it the deck rows exactly as they are when it is folded away. Idle, only the picture is left.
     show(nxFloatHead, `display:flex;opacity:${idleOp};`);
     show(nxFloatStage, "display:flex;flex:1;min-height:0;align-items:center;justify-content:center;");
-    show(nxFloatBar, `display:flex;opacity:${idleOp};`);
     show(nxFloatResize, `display:block;opacity:${idleOp};`);
     show(nxFloatFoldGrip, "display:none;");
-    show(nxFloatFoldGrid, "display:none;");
+    show(nxFloatFoldGrid, `display:grid;margin-top:6px;opacity:${idleOp};pointer-events:${nxFloatIdle ? "none" : "auto"};`);
     show(nav?.main, "display:flex;");
     show(nav?.fold, "display:none;");
-    try { if (nxFloatFoldBtn && nxFloatFoldBtn.setTextContent) writes.push(nxFloatText(nxFloatFoldBtn,"▴")); } catch {}
   }
   await Promise.all(writes);
 }

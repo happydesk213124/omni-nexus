@@ -147,7 +147,7 @@ test('fullscreen and settings cover the floating viewer; it stays drawn beneath 
   assert.deepEqual(await page.locator('[x-nx-float]').boundingBox(),before,'a background refresh beneath it changes nothing');
   await page.evaluate(()=>fixture.api.closeInspect());
   assert.deepEqual(await page.locator('[x-nx-float]').boundingBox(),before,'closing finds it where it was');
-  await clickAt(page,'[x-nx-float-head] [x-nx-float-btn="fold"]');
+  await clickAt(page,'[x-nx-float-foldgrid] [x-nx-float-btn="pic"]');
   await page.evaluate(()=>fixture.api.inspect({id:'a'}));
   assert.equal(await page.locator('[x-nx-float-foldgrid]').isVisible(),true,'opening from chat leaves the folded controls drawn beneath');
   await page.evaluate(()=>Promise.all([fixture.api.closeInspect(),fixture.api.inspect({id:'b'})]));
@@ -181,7 +181,7 @@ test('floating viewer reuses fixed bounds and unchanged chrome; performance guar
   const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
   try {
     const page=await browser.newPage();await verifyNoIdleBridgeWork(page);
-    assert.deepEqual(await page.locator('[x-nx-float-headbtns="r"] button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('x-nx-float-btn'))),['compact','fold','full']);
+    assert.deepEqual(await page.locator('[x-nx-float-headbtns="r"] button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('x-nx-float-btn'))),['compact','full']);
     await page.close();
     const broken=await browser.newPage();
     const mutation=runtime.replace('nxFloatStyleCache.get(el) === css','false');
@@ -261,12 +261,12 @@ test('floating viewer survives coordinate-only host events, scroll, idle, settin
     assert.notEqual(await page.locator('[x-nx-float]').evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)','hover restores the alpha surface');
     await page.clock.runFor(2500);
     assert.equal(await page.evaluate(()=>fixture.api.state().idle),false,'hovered controls remain usable');
-    await clickAt(page,'[x-nx-float-headbtns="l"] [x-nx-float-btn="tag"]');
+    await clickAt(page,'[x-nx-float-foldgrid] [x-nx-float-btn="tag"]');
     await clickAt(page,'[x-nx-float-head] [x-nx-float-btn="full"]');
     assert.deepEqual(await page.evaluate(()=>fixture.calls.map(c=>c[0])),['tag','full']);
-    await clickAt(page,'[x-nx-float-btn="fold"]');
+    await clickAt(page,'[x-nx-float-foldgrid] [x-nx-float-btn="pic"]');
     await page.evaluate(()=>fixture.api.apply());
-    assert.equal(await page.locator('[x-nx-float-foldgrid] button:visible').count(),10);
+    assert.equal(await page.locator('[x-nx-float-foldgrid] button:visible').count(),8);
     await page.evaluate(()=>{fixture.t.uiOpen=true;return fixture.api.hide();});
     await page.clock.runFor(3000);
     await page.evaluate(()=>fixture.api.apply());
@@ -381,7 +381,7 @@ test('floating counts opens below viewer, edits saved min/max and works folded w
     await page.evaluate(()=>Object.assign(fixture.t.backendSettings.card,{image_min:3,image_max:7}));
     const frame=await page.locator('[x-nx-float]').boundingBox();
     const image=await page.locator('[x-nx-float-body]').boundingBox();
-    await clickAt(page,'[x-nx-float-bar] [x-nx-float-btn="counts"]');
+    await clickAt(page,'[x-nx-float-foldgrid] [x-nx-float-btn="counts"]');
     assert.equal(await page.locator('[x-nx-float-counts]').count(),1,'counts opens locally');
     const panel=page.locator('[x-nx-float-counts]');
     assert.equal(await panel.locator('[x-omni-count-value]').textContent(),'3~7');
@@ -412,7 +412,7 @@ test('floating counts opens below viewer, edits saved min/max and works folded w
     await hoverAt(page,true);
     await page.evaluate(()=>fixture.api.apply());
     assert.equal(await page.evaluate(()=>fixture.calls.some(c=>c[0]==='counts')),false,'no settings-tab action');
-    await clickAt(page,'[x-nx-float-btn="fold"]');
+    await clickAt(page,'[x-nx-float-foldgrid] [x-nx-float-btn="pic"]');
     await clickAt(page,'[x-nx-float-foldgrid] [x-nx-float-btn="counts"]');
     assert.equal(await panel.isVisible(),false,'same toggle closes while folded');
     await clickAt(page,'[x-nx-float-foldgrid] [x-nx-float-btn="counts"]');
@@ -422,11 +422,11 @@ test('floating counts opens below viewer, edits saved min/max and works folded w
     const compact=await page.locator('[x-nx-float]').boundingBox();
     assert.equal(compact.width,64);assert.equal(compact.height,82);
     const compactGrip=await page.locator('[x-nx-float-foldgrip] > span').boundingBox();
-    const restoreButton=await page.locator('[x-nx-float-foldgrip] > button').boundingBox();
+    const restoreButton=await page.locator('[x-nx-float-foldgrip] > [x-nx-float-btn="compact"]').boundingBox();
     assert.ok(restoreButton.y>=compactGrip.y+compactGrip.height,'restore sits below the header');
     assert.ok(compact.width<folded.width && compact.height<folded.height,'header-only mode shrinks both dimensions');
     assert.equal(await page.locator('[x-nx-float] button:visible').count(),1,'only the restore button remains');
-    assert.equal(await page.locator('[x-nx-float-foldgrip] > button').textContent(),'+');
+    assert.equal(await page.locator('[x-nx-float-foldgrip] > [x-nx-float-btn="compact"]').textContent(),'+');
     assert.equal(await panel.isVisible(),false,'compact mode hides open count controls');
     await page.evaluate(()=>{fixture.t.uiOpen=true;return fixture.api.hide();});
     await page.evaluate(()=>{fixture.t.uiOpen=false;return fixture.api.show();});
@@ -434,7 +434,7 @@ test('floating counts opens below viewer, edits saved min/max and works folded w
     await clickAt(page,'[x-nx-float-foldgrip] [x-nx-float-btn="compact"]');
     assert.deepEqual(await page.locator('[x-nx-float]').boundingBox(),folded,'restore keeps folded geometry');
     assert.equal(await panel.isVisible(),true,'restore brings back the open counts');
-    await clickAt(page,'[x-nx-float-btn="unfold"]');
+    await clickAt(page,'[x-nx-float-foldgrid] [x-nx-float-btn="pic"]');
     await clickAt(page,'[x-nx-float-head] [x-nx-float-btn="compact"]');
     assert.equal(await page.locator('[x-nx-float-body]').isVisible(),false);
     await clickAt(page,'[x-nx-float-foldgrip] [x-nx-float-btn="compact"]');
@@ -507,7 +507,7 @@ test('generation follows the central text-only message while the viewer keeps it
       document.querySelector('.default-chat-screen').innerHTML='<div class="risu-chat" data-chat-index="9" data-chat-id="text-nine" style="height:680px">Only text here</div>';
       await fixture.api.scan();
     });
-    await clickAt(page,'[x-nx-float-headbtns="l"] [x-nx-float-btn="tag"]');
+    await clickAt(page,'[x-nx-float-foldgrid] [x-nx-float-btn="tag"]');
     const action=await page.evaluate(()=>fixture.calls.find(c=>c[0]==='tag'));
     assert.equal(action[1].index,9);assert.equal(action[1].hostId,'text-nine');
     assert.equal(await page.evaluate(()=>fixture.api.state().id),'b');
@@ -519,7 +519,7 @@ test('generation follows the central text-only message while the viewer keeps it
 test('mobile header drag updates immediately and stores geometry exactly once on release',async()=>{
   const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
   try {
-    const page=await browser.newPage();await setup(page);await clickAt(page,'[x-nx-float-btn="fold"]');
+    const page=await browser.newPage();await setup(page);await clickAt(page,'[x-nx-float-foldgrid] [x-nx-float-btn="pic"]');
     const grip=await page.locator('[x-nx-float-foldgrip]').boundingBox();assert.ok(grip&&grip.height>=44);
     const x=grip.x+grip.width/2,y=grip.y+grip.height/2;
     await page.locator('body').dispatchEvent('pointerdown',{clientX:x,clientY:y,button:0,pointerType:'touch'});
@@ -556,13 +556,13 @@ test('a press or a tap on the floating viewer asks Risu nothing once its layout 
     // Moved, it is read again; a tap on 접기 then runs from that reading.
     await page.waitForTimeout(400);
     await page.evaluate(()=>{fixture.stats.buttonQueries=0;});
-    const fold=await page.locator('[x-nx-float-btn="fold"]').boundingBox();
+    const fold=await page.locator('[x-nx-float-foldgrid] [x-nx-float-btn="pic"]').boundingBox();
     await page.locator('body').dispatchEvent('click',{clientX:fold.x+fold.width/2,clientY:fold.y+fold.height/2,button:0});
     await page.waitForFunction(()=>fixture.api.state().collapsed===true);
     assert.equal(await page.evaluate(()=>fixture.stats.buttonQueries),0,'the button tapped is told from the reading, not by measuring every button');
     // A press on a button is never a drag.
     await page.waitForTimeout(400);
-    const unfold=await page.locator('[x-nx-float-btn="unfold"]').boundingBox();
+    const unfold=await page.locator('[x-nx-float-foldgrid] [x-nx-float-btn="pic"]').boundingBox();
     await page.locator('body').dispatchEvent('pointerdown',{clientX:unfold.x+unfold.width/2,clientY:unfold.y+unfold.height/2,button:0});
     await page.waitForTimeout(150);
     assert.equal(await page.evaluate(()=>fixture.api.dragCount()),0,'a press on a button starts no drag');
@@ -593,7 +593,7 @@ async function verifyTouchIdle(page,runtimeSource=runtime) {
   await page.clock.runFor(2500);
   await page.evaluate(()=>fixture.api.apply());
   assert.equal(await page.evaluate(()=>fixture.api.state().idle),true,'stationary touch coordinates cannot keep hover alive after release');
-  const buttons=page.locator('[x-nx-float-bar]');
+  const buttons=page.locator('[x-nx-float-foldgrid]');
   assert.equal(await buttons.evaluate(n=>getComputedStyle(n).opacity),'0','touch hover cannot leave any generation button visible after idle');
   assert.equal(await buttons.evaluate(n=>getComputedStyle(n).pointerEvents),'none','hidden generation controls cannot receive touch clicks');
   await page.evaluate(()=>fixture.api.dispose());
@@ -611,48 +611,57 @@ test('touch-only floating controls reveal safely and hide after release; sticky-
   } finally {await browser.close();}
 });
 
-test('expanded viewer gives the image the whole frame and reveals corner controls on hover',async()=>{
+test('expanded viewer: the picture, under it the two deck rows that never move, and on the picture only its own controls, shown on hover',async()=>{
   const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
   try {
     for(const width of [1000,320,240]) {
       const page=await browser.newPage();await setup(page,width);
       await page.addStyleTag({content:'*{transition-duration:0s!important}'});
       const root=page.locator('[x-nx-float]'), body=page.locator('[x-nx-float-body]');
-      const frame=await root.boundingBox(), image=await body.boundingBox();
-      assert.ok(image.height>=frame.height-18,'head/bar cannot reserve vertical image space');
+      const frame=await root.boundingBox(), image=await body.boundingBox(), deck=await page.locator('[x-nx-float-foldgrid]').boundingBox();
+      // The picture has everything the deck rows leave: the full width, and the height down to them.
       assert.ok(image.width>=frame.width-18);
+      assert.ok(image.y-frame.y<=10,'nothing sits over the picture');
+      assert.ok(deck.y>=image.y+image.height-1,'the deck rows are under the picture, never on it');
+      assert.ok(deck.y+deck.height<=frame.y+frame.height+1 && deck.x>=frame.x && deck.x+deck.width<=frame.x+frame.width+1,'the deck rows stay inside the frame');
+      assert.ok(image.height>=frame.height-deck.height-30,'only the deck rows take height from the picture');
       await page.mouse.move(width-1,699);
-      const groups=['[x-nx-float-headbtns="l"]','[x-nx-float-headbtns="r"]','[x-nx-float-bar]'];
+      const groups=['[x-nx-float-headbtns="l"]','[x-nx-float-headbtns="r"]'];
       for(const selector of groups)assert.equal(await page.locator(selector).evaluate(n=>getComputedStyle(n).opacity),'0');
       await page.mouse.move(frame.x+frame.width/2,frame.y+frame.height/2);
       for(const selector of groups)assert.equal(await page.locator(selector).evaluate(n=>getComputedStyle(n).opacity),'1');
-      const rects=await root.locator('[x-nx-float-head] button,[x-nx-float-bar] button').evaluateAll(nodes=>nodes.map(node=>{
+      assert.equal(await page.locator('[x-nx-float-foldgrid]').evaluate(n=>getComputedStyle(n).opacity),'1','the deck rows show while the viewer is in use');
+      const rects=await root.locator('[x-nx-float-head] button,[x-nx-float-foldgrid] button').evaluateAll(nodes=>nodes.map(node=>{
         const r=node.getBoundingClientRect();return {kind:node.getAttribute('x-nx-float-btn'),x:r.x,y:r.y,right:r.right,bottom:r.bottom};
       }));
-      assert.equal(rects.length,11,'all existing expanded controls remain available');
+      assert.equal(rects.length,12,'four on the picture, eight on the deck');
       for(const r of rects)assert.ok(r.x>=frame.x && r.y>=frame.y && r.right<=frame.x+frame.width && r.bottom<=frame.y+frame.height,r.kind+' stays inside the image frame');
       for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++) {
         const a=rects[i],b=rects[j];
         assert.ok(a.right<=b.x || b.right<=a.x || a.bottom<=b.y || b.bottom<=a.y,a.kind+' cannot overlap '+b.kind);
       }
-      const left=await page.locator(groups[0]).boundingBox(), right=await page.locator(groups[1]).boundingBox(), lower=await page.locator(groups[2]).boundingBox();
+      const left=await page.locator(groups[0]).boundingBox(), right=await page.locator(groups[1]).boundingBox();
       assert.ok(left.x<frame.x+20 && left.y<frame.y+20);
-      assert.ok(lower.x<frame.x+20 && lower.y+lower.height>frame.y+frame.height-20);
       assert.ok(right.x+right.width>frame.x+frame.width-20 && right.y<frame.y+20);
-      assert.deepEqual(await page.locator(groups[0]+' button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('x-nx-float-btn'))),['single','tag','regen','stop']);
-      assert.deepEqual(await page.locator(groups[2]+' button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('x-nx-float-btn'))),['note','preset','char','counts']);
+      // On the picture: its reroll and its shot tags. On the deck: a row of five, a row of three.
+      assert.deepEqual(await page.locator(groups[0]+' button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('x-nx-float-btn'))),['single','shot']);
+      assert.deepEqual(await page.locator('[x-nx-float-foldgrid] button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('x-nx-float-btn'))),['pic','char','preset','note','counts','tag','regen','stop']);
       for(const selector of groups) {
         const tops=await page.locator(selector+' button').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().top));
         assert.ok(tops.every(top=>top===tops[0]),'each corner group stays on one line');
       }
+      const rows=await page.locator('[x-nx-float-foldgrid] button').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {top:r.top,w:r.width,h:r.height};}));
+      assert.ok(rows.slice(0,5).every(r=>r.top===rows[0].top) && rows.slice(5).every(r=>r.top===rows[5].top) && rows[5].top>rows[0].top,'two rows: five, then three');
+      assert.ok(rows.every(r=>r.h>=44),'a deck button is tall enough for a finger');
+      assert.equal(await page.locator('[x-nx-float-btn="pic"]').getAttribute('x-nx-float-active'),'true','그림 is lit while the picture is up');
       for(const [w,h] of [[832,1216],[1216,832],[1024,1024]]) {
         await body.locator('img').evaluate((node,{w,h})=>{node.src='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#7132f5"/><stop offset="1" stop-color="#e2e8f0"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><circle cx="${w/2}" cy="${h/2}" r="${Math.min(w,h)/4}" fill="#fff" opacity=".45"/></svg>`);},{w,h});
         await page.screenshot({path:`.test-build/float-overlay-${width}-${w}x${h}.png`});
         assert.deepEqual(await body.boundingBox(),image,'image aspect ratio cannot move the controls');
       }
-      await page.locator('[x-nx-float-headbtns="l"] [x-nx-float-btn="tag"]').click();
+      await page.locator('[x-nx-float-foldgrid] [x-nx-float-btn="tag"]').click();
       await page.waitForFunction(()=>fixture.calls.some(c=>c[0]==='tag'));
-      await page.locator('[x-nx-float-headbtns="l"] [x-nx-float-btn="stop"]').click();
+      await page.locator('[x-nx-float-foldgrid] [x-nx-float-btn="stop"]').click();
       await page.waitForFunction(()=>fixture.calls.some(c=>c[0]==='stop'));
       await page.evaluate(()=>fixture.api.dispose());await page.close();
     }
@@ -760,7 +769,7 @@ test('‹ › step through a message\'s pictures and on to the next message\'s, 
     assert.equal((await look()).id, 'x');
 
     // Folded: ‹ count › at the grip's top left, and they work there too.
-    await clickAt(page, '[x-nx-float-head] [x-nx-float-btn="fold"]');
+    await clickAt(page, '[x-nx-float-foldgrid] [x-nx-float-btn="pic"]');
     assert.equal(await page.locator('[x-nx-float-nav="fold"]').isVisible(), true);
     assert.equal(await page.locator('[x-nx-float-nav="main"]').isVisible(), false);
     assert.equal(await page.locator('[x-nx-float-nav="fold"] [x-nx-float-count]').textContent(), '1/2');
