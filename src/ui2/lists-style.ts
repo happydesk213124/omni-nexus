@@ -1,4 +1,5 @@
 import type { StylePreset } from '../core/types';
+import { savePresetFolders } from '../services/folders';
 import { peekFolderData } from '../storage/folder-data';
 import type { Item, ListTools, Provider, Query } from './lists';
 import { actions, addStore, read, writeMany } from './store';
@@ -199,4 +200,13 @@ export const STYLE_LIST: Provider = {
     return false;
   },
   title: () => byId(editing)?.name || '스타일',
+  folders: () => folders().map((folder): [string, string] => [folder.id, folder.name]),
+  // A style sits in one folder at most: moving takes it out of the others first.
+  move: async (ids, folder) => { const moved = new Set(ids); await savePresetFolders(folders().map(row => ({ ...row, members: [...row.members.filter(id => !moved.has(id)), ...(row.id === folder ? ids : [])] }))); },
+  addFolder: async name => {
+    const title = name.trim().slice(0, 80);
+    if (!title) throw new Error('폴더 이름을 적어 주세요');
+    const made = await savePresetFolders([...folders(), { id: `folder_${Date.now().toString(36)}`, name: title, members: [] }]);
+    return made.find(row => row.name === title)?.id || '';
+  },
 };

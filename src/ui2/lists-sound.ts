@@ -142,6 +142,9 @@ function provider(kind: SoundKind): Provider {
     },
     title: clipTitle,
     foot: () => (draft ? [['넣기', 'pri']] : [['▶ 듣기', 'pri'], ['삭제', 'bad']]),
+    folders: () => soundData().folders[kind].map((name): [string, string] => [name, name]),
+    move: async (ids, folder) => { const keys = new Set(ids); for (const item of list(kind)) if (keys.has(item.key)) item.folder = folder; await saveSoundData(); },
+    addFolder: async name => { const title = name.trim().slice(0, 80); if (!title) throw new Error('폴더 이름을 적어 주세요'); if (!soundData().folders[kind].includes(title)) soundData().folders[kind].push(title); await saveSoundData(); return title; },
   };
 }
 

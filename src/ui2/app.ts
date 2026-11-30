@@ -2,7 +2,7 @@ import { openQuickSetup } from '../settings-ux/quick-setup';
 import { forSlot, gated, locked, rateOptions, save, shown, type ShellRow } from './binds';
 import { adopt, closeWindow, park, show, showing, type Page } from './embed';
 import { forgetQuota, quotaNow, status, sum } from './home';
-import { pickFile, saveFile, type ListTools, type Provider } from './lists';
+import { moveBody, NEW_FOLDER, pickFile, saveFile, type ListTools, type Provider } from './lists';
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
 import { STYLE_LIST, stylePicture } from './lists-style';
 import { VOICE_LIST } from './lists-voice';
@@ -122,6 +122,16 @@ const HOOKS = {
     const ui = api;
     const list = listNow();
     if (listOf(sheet)?.sheetAct?.(name, tools(ui, LIST_OF[area] || '')) === true) return true;
+    // 여러 개 › 폴더로: the same sheet a single item's ⋯ opens, for everything ticked.
+    if (list?.move && !sheet && name === '폴더로 옮기기') { ui.openSheet('item', '*'); return true; }
+    if (list?.move && sheet?.key === 'item') {
+      const key = LIST_OF[area] || '', kit = tools(ui, key);
+      const ids = sheet.arg === '*' ? kit.chosen() : [String(sheet.arg || '')];
+      const moved = async (folder: string): Promise<void> => { await list.move!(ids, folder); kit.clear(); kit.close(); ui.toast(`${ids.length}개 옮겼어요`); ui.redraw(); };
+      const fail = (error: unknown): void => ui.toast(String((error as Error)?.message || error).slice(0, 140));
+      if (name.startsWith('폴더로:')) { void moved(name.slice(4)).catch(fail); return true; }
+      if (name === '새 폴더로' && list.addFolder) { void list.addFolder(String(ui.V[NEW_FOLDER] || '')).then(folder => { ui.V[NEW_FOLDER] = ''; return moved(folder); }).catch(fail); return true; }
+    }
     if (list && !sheet && list.act(name, tools(ui, LIST_OF[area]!))) return true;
     if (!sheet && area === 'manage') {
       // The row a button sits on says what it is about: two rows have a 처음으로.
@@ -140,10 +150,10 @@ const HOOKS = {
     if (page) { chosen.manage = page; api?.redraw(); return true; }
     return false;
   },
-  body: (sheet: Sheet): string | undefined => (api ? body(sheet, api) : undefined),
+  body: (sheet: Sheet): string | undefined => (!api ? undefined : sheet.key === 'item' && listNow()?.move ? moveBody(listNow()!, api.V[NEW_FOLDER]) : body(sheet, api)),
   items: (lib: { menuKey?: string }, query: { key: string; find: string; scope: number }) => LISTS[lib.menuKey || '']?.items(query),
   pick: (key: string, id: string): boolean => LISTS[key]?.pick?.(id) === true,
-  title: (sheet: Sheet): string | undefined => listOf(sheet)?.title?.(),
+  title: (sheet: Sheet): string | undefined => (sheet.key === 'item' && listNow()?.move ? '폴더로 옮기기' : listOf(sheet)?.title?.()),
   foot: (sheet: Sheet): [string, string?][] | undefined => listOf(sheet)?.foot?.(),
   thumb: (row: { n?: string }): string => (opened?.key === 'style' ? stylePicture(String(row.n || '')) : ''),
   quota: () => quotaNow(() => api?.redraw()),

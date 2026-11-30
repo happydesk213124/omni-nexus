@@ -36,6 +36,23 @@ export interface Provider {
   sheetAct?: (name: string, tools: ListTools) => boolean;
   title?: () => string;
   foot?: () => [string, string?][];
+  /** The folders an item can be moved to, as [id, name]. A list with folders has all three. */
+  folders?: () => [string, string][];
+  /** Puts the items in the folder ('' takes them out of every folder). */
+  move?: (ids: string[], folder: string) => Promise<void>;
+  /** Makes a folder and resolves with its id. */
+  addFolder?: (name: string) => Promise<string>;
+}
+
+/** Where the name of a folder being made is typed (kept by the shell like any field). */
+export const NEW_FOLDER = 'ui-new-folder';
+const esc = (text: unknown): string => String(text ?? '').replace(/[&<>"]/g, mark => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[mark]!));
+
+/** The sheet that moves items: every folder as a row to tap, and a place to make one. */
+export function moveBody(provider: Provider, typed: unknown): string {
+  const rows: [string, string][] = [['', '폴더 밖으로'], ...(provider.folders?.() || [])];
+  return `<section><h2>옮길 곳</h2><div class="card">${rows.map(([id, name]) => `<div class="row tap" data-act="폴더로:${esc(id)}"><div class="name"><span>${esc(name)}</span></div></div>`).join('')}</div></section>`
+    + (provider.addFolder ? `<section><h2>새 폴더</h2><div class="card"><div class="row col"><div class="name"><span>이름</span></div><div class="ctl"><input class="field" data-in="${NEW_FOLDER}" placeholder="폴더 이름" value="${esc(typed)}"><button class="btn sm pri" data-act="새 폴더로">만들어 옮기기</button></div></div></div></section>` : '');
 }
 
 export function saveFile(text: string, name: string): void {

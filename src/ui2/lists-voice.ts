@@ -137,5 +137,8 @@ export const VOICE_LIST: Provider = {
     return false;
   },
   title: () => (draft ? '새 목소리' : byKey(editing)?.name || '목소리'),
+  folders: () => ttsData().folders.map((name): [string, string] => [name, name]),
+  move: async (ids, folder) => { const keys = new Set(ids); for (const voice of voices()) if (keys.has(voice.key)) voice.folder = folder; await saveTtsData(); },
+  addFolder: async name => { const title = name.trim().slice(0, 80); if (!title) throw new Error('폴더 이름을 적어 주세요'); if (!ttsData().folders.includes(title)) ttsData().folders.push(title); await saveTtsData(); return title; },
   foot: () => (draft ? [['▶ 듣기'], ['넣기', 'pri']] : [['▶ 듣기', 'pri'], ...(voiceFish() ? [['나레이션으로'] as [string]] : []), ['삭제', 'bad']]),
 };
