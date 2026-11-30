@@ -333,6 +333,22 @@ h2:first-child { margin-top: 12px; }
 .sheet footer .btn { flex: 1; justify-content: center; }
 .fv { width: 264px; }
 .vbtn { font-size: 10px; letter-spacing: -.2px; }
+/* home: twelve tiles, three across */
+.tiles.home { grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
+.tiles.home .tile { min-height: 98px; }
+.tiles.home .tile b { font-size: 14px; white-space: nowrap; }
+.tiles.home .tile span { display: block; font-size: 11px; }
+/* 크게 보기 */
+.zoom .stage { touch-action: none; padding-top: env(safe-area-inset-top); }
+.swipehint { text-align: center; margin: 6px 0; color: #cfc6b3; }
+.reader .vrow { border-top-color: rgba(255, 255, 255, .12); padding-bottom: env(safe-area-inset-bottom); }
+.reader .vbtn { color: #e9e2d2; font-size: 11px; padding: 10px 0; }
+/* the reply's lines, all of them, inside the voice card */
+.fvlines { margin: 0; background: var(--bg); }
+.fvlines .hit { padding: 9px 10px; font-size: var(--f-s); }
+.fvlines .hit.cur { border-left: 3px solid var(--accent); }
+/* with the picture folded, the open card gets its room */
+.fv:not(:has(.fvpic)) .fvcard { max-height: 62dvh; }
 </style>
 </head>
 <body>
@@ -402,7 +418,7 @@ AREAS.draw = { name: '그림', sections: [
     { n: '캐릭터 설명', k: 'sw', v: true, old: 'CharInfo' },
     { n: '내 페르소나', k: 'sw', v: true, old: 'UserInfo' },
   ], adv: [
-    { n: '모든 채팅 캐릭터는 지금 페르소나만', k: 'sw', v: false, old: '전역 캐릭터는 현재 페르소나만' },
+    { n: '전역 캐릭터는 지금 페르소나만', k: 'sw', v: false, old: '전역 캐릭터는 현재 페르소나만' },
     { n: '한 번 잡힌 외형 이어 쓰기', k: 'sw', v: true, old: 'CharAppearance 누적' },
     { n: '로어북 추가 태그', k: 'sel', v: 'c', o: [['c', '캐릭터 것만'], ['a', '전부'], ['n', '안 넣기']], old: 'lb-xnai.lb.extra' },
   ] },
@@ -478,7 +494,7 @@ AREAS.styles = { name: '스타일',
   ] };
 
 AREAS.chars = { name: '캐릭터',
-  lib: { find: '이름 · 별칭 · 외형', add: '새 캐릭터', sheet: 'char', menuKey: '캐릭터', scope: ['이 채팅', '모든 채팅'], items: [
+  lib: { find: '이름 · 별칭 · 외형', add: '새 캐릭터', sheet: 'char', menuKey: '캐릭터', scope: ['이 채팅', '전역 캐릭터'], items: [
     ['린', '교복 · 목소리 있음', '', '#7a3a5c', '#231a38'], ['유저', '사복', '', '#2f5a6b', '#16202c'], ['한진우', '외형 없음', '!외형 없음', '#3d4250', '#15171d'], ['📁 조연', '4명', '', '#2a3150', '#141927'] ] },
   sections: [
     { t: '캐릭터 공통', rows: [
@@ -561,7 +577,7 @@ AREAS.backup = { name: '백업', sections: [
   { t: '골라서', rows: [
     { n: '스타일', k: 'io', old: '스타일 프리셋 › 가져오기 · 내보내기' },
     { n: '캐릭터 · 이 채팅', k: 'io', old: '캐릭터 › 가져오기 · 내보내기' },
-    { n: '캐릭터 · 모든 채팅', k: 'io', old: '전역 로스터 › JSON' },
+    { n: '캐릭터 · 전역', k: 'io', old: '전역 로스터 › JSON' },
     { n: '프롬프트', k: 'io', old: '프롬프트 › 보내기 · 가져오기' },
     { n: '모든 그림에 붙일 태그', k: 'io', old: '고정 프롬프트 › EXPORT · IMPORT' },
     { n: '소리 설정', k: 'io', old: 'TTS 설정 내보내기 · BGM·효과음 설정 파일' },
@@ -794,12 +810,12 @@ SHEETS.style = { sub: '바로 저장', foot: [['복제'], ['폴더로'], ['삭�
   ] },
 ] };
 
-SHEETS.char = { sub: '바로 저장', foot: [['복제'], ['모든 채팅으로'], ['삭제', 'bad']], tabs: [
+SHEETS.char = { sub: '바로 저장', foot: [['복제'], ['전역으로 보내기'], ['삭제', 'bad']], tabs: [
   { name: '외형', sections: [
     { t: '기본', rows: [
       { n: '이름', k: 'text', v: '린' },
       { n: '성별', k: 'seg', v: 'g', o: [['g', '여'], ['b', '남'], ['o', '기타'], ['', '미정']] },
-      { n: '쓰는 곳', k: 'seg', v: 's', o: [['s', '이 채팅'], ['g', '모든 채팅']], old: '현재 캐릭터 챗 / 전역 로스터 · 저장 범위' },
+      { n: '쓰는 곳', k: 'seg', v: 's', o: [['s', '이 채팅'], ['g', '전역 캐릭터']], old: '현재 캐릭터 챗 / 전역 로스터 · 저장 범위' },
     ], adv: [
       { n: '다르게 부르는 이름', k: 'text', v: '', ph: '한진우, HAN JINWOO, 진우', old: '트리거/별칭 · 트리거워드' },
       { n: '원작 캐릭터 태그', k: 'text', v: '', old: '원본' },
@@ -1111,7 +1127,7 @@ SHEETS.shot = { title: () => '샷 태그 수정', sub: '그림 #2', top: shotTop
       { n: '품질', k: 'seg', v: 'h', o: [['h', '높게'], ['m', '빠르게']], old: 'Effort' },
       { n: 'Steps', k: 'num', v: 28, max: 50 }, { n: '가이던스', k: 'num', v: 5, step: 0.5, max: 10, old: 'cfg' }, { n: '리스케일', k: 'num', v: 0, step: 0.1, max: 1, old: 'rescale' },
       { n: '샘플러', k: 'sel', v: 'a', o: [['a', 'Euler Ancestral'], ['e', 'Euler']] }, { n: '스케줄', k: 'sel', v: 'k', o: [['k', 'karras'], ['n', 'native']] },
-      { n: '남은 Anlas', note: '9,820', k: 'btn', o: [['새로 읽기']], old: '탭해서 할당량 새로고침' },
+      { n: '할당량', note: '9,820', k: 'btn', o: [['새로 읽기']], old: '탭해서 할당량 새로고침' },
     ] },
   ] },
   { name: '말로', sections: [
@@ -1218,7 +1234,7 @@ const RULES = [
   '목록은 전부 같은 모양이고, 홈과 쓰는 영역 맨 위에 있다',
   '채팅에는 그림 창 하나와 버튼 줄 하나. 그림 위 버튼은 어디서나 같다',
   '색은 전부 토큰. 밝게·어둡게·테마 색은 토큰만 바꾼다',
-  '매일 쓰는 이름(작가의 노트, 프리셋, 리롤, 태그 생성, 샷 태그 수정)은 바꾸지 않는다',
+  '매일 쓰는 이름(작가의 노트, 프리셋, 리롤, 태그 생성, 샷 태그 수정, 전역 캐릭터)은 바꾸지 않는다',
 ];
 const NEED = {
   '내 시점': '지금은 켜기/끄기. 메인 태거에게 비율을 지시하는 문장을 넣는다 (0=안 함, 100=항상)',
@@ -1294,9 +1310,9 @@ MOVES[3] = ['플로팅 뷰어 = 카드 묶음', '그림 카드 + 한 줄 재생�
 
 /* What is checked every day is on the first screen: the Anlas left is a chip on home and a line in the viewer,
    and sits with the picture model under 연결 rather than under 디버그. */
-STATUS.splice(1, 0, ['plain', 'Anlas 9,820', 'link']);
+STATUS.splice(1, 0, ['plain', '할당량 · Anlas 9,820', 'link']);
 const quota = AREAS.debug.sections[0].rows.splice(1, 1)[0];
-Object.assign(quota, { n: '남은 Anlas', note: '9,820 · Opus', old: '디버그 › 할당량 · NovelAI 할당량' });
+Object.assign(quota, { n: '할당량', note: '9,820 · Opus', old: '디버그 › 할당량 · NovelAI 할당량' });
 AREAS.link.sections[0].rows.splice(1, 0, quota);
 SHEETS.keys = { name: '키', title: arg => arg, sub: '바로 저장', sections: [{ t: '넣어 둔 키', rows: [
   { n: '•••• 4f2a', k: 'btn', o: [['지우기', 'bad']] },
@@ -1307,6 +1323,45 @@ SHEETS.keys = { name: '키', title: arg => arg, sub: '바로 저장', sections: 
 MOVES[3] = ['플로팅 뷰어 = 조작판 + 카드', '아래 버튼 두 줄은 늘 같은 자리. 그림·대사·음악·인물·설정은 그 위로 펼쳐지고, 그림도 접을 수 있다. 대사 전체·곡 고르기만 창으로 연다'];
 MOVES.push(['지우기 확인은 한 가지', '되돌릴 수 없는 일은 전부 같은 작은 창에서 묻는다. 지금은 예/아니오 창, 두 번 누르기, 브라우저 확인 창이 섞여 있다']);
 RULES[4] = '채팅에는 조작판 하나와 버튼 줄 하나. 버튼 자리는 안 움직이고, 열리는 것은 그 위로 펼쳐진다';
+
+/* Home is twelve tiles, three across, one row per kind: 만들기 / 그림에 쓰는 것 / 소리에 쓰는 것 / 그 밖에.
+   What sat on home only to fill a row of four went back where it is used. */
+IC.manage = 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M4 12h2 M18 12h2 M12 4v2 M12 18v2 M6.3 6.3l1.4 1.4 M16.3 16.3l1.4 1.4 M6.3 17.7l1.4-1.4 M16.3 7.7l1.4-1.4';
+AREAS.link.name = 'API 연결';
+for (const def of Object.values(SHEETS)) if (def.name?.startsWith('연결')) def.name = `API ${def.name}`;
+/* 프롬프트 = 작가의 노트 + what 고급 held: 역바 · 태칼 · 비망록 and the prompt texts */
+Object.assign(AREAS.notes, { name: '프롬프트', old: '작가의 노트 · 프롬프트 탭 · 고급' });
+AREAS.notes.sections.push(...AREAS.more.sections);
+delete AREAS.more;
+/* 관리 = 화면 + 색 + 백업 + 문제 해결 + 업데이트 */
+AREAS.backup.sections[0].t = '백업 · 전부';
+AREAS.backup.sections[1].t = '백업 · 골라서';
+AREAS.manage = { name: '관리', old: '화면 · 색 · 백업 · 문제 해결 · 업데이트', sections: [
+  { t: '보기', rows: [
+    { id: 'theme', n: '밝기', k: 'seg', v: 'sys', o: [['sys', '시스템 따라'], ['light', '밝게'], ['dark', '어둡게']], old: '새 기능' },
+    { id: 'tint', n: '색', k: 'tint', v: 'gold', old: '새 기능' },
+  ] },
+  ...AREAS.screen.sections, ...AREAS.backup.sections, ...AREAS.debug.sections, ...AREAS.news.sections,
+] };
+for (const id of ['screen', 'backup', 'debug', 'news', 'look']) delete AREAS[id];
+const regoal = rows => (rows || []).forEach(row => { if (row.go === 'backup') row.go = 'manage'; regoal(row.kids); });
+for (const def of Object.values(SHEETS)) (def.tabs || [def]).forEach(tab => (tab.sections || []).forEach(sec => { regoal(sec.rows); regoal(sec.adv); }));
+AREAS.sfx.links = ['words'];
+HOME.length = 0;
+HOME.push(
+  { t: '만들기', tiles: [['draw', '답장마다 1~3장'], ['sound', '목소리 · 음악'], ['viewer', '표정 · 배경']] },
+  { t: '그림에 쓰는 것', tiles: [['chars', '3명'], ['styles', '7개'], ['notes', '작가의 노트']] },
+  { t: '소리에 쓰는 것', tiles: [['voices', '42개'], ['bgm', '18곡'], ['sfx', '96개']] },
+  { t: '그 밖에', tiles: [['gallery', '128장'], ['link', '모델 · 키'], ['manage', '화면 · 백업']] },
+);
+RULES[0] = '화면은 2단계: 홈 → 영역. 탭 안의 탭은 없다. 홈은 12칸(3×4), 줄마다 한 종류';
+MOVES[3] = ['플로팅 뷰어 = 조작판 + 카드', '아래 버튼 두 줄(그림·대사·음악·인물·설정 / 태그 생성·전부 리롤·중지)은 늘 같은 자리. 열리는 것은 그 위로 펼쳐지고 그림도 접힌다. 샷 태그 수정은 그림 위 버튼에만'];
+MOVES.push(
+  ['홈 12칸', '배경은 옴니 뷰어 안, 효과음 낱말은 효과음 안, 채팅 화면은 검사용 줄로'],
+  ['프롬프트 = 작가의 노트 + 고급', '작가의 노트, 역바·태칼·비망록, 프롬프트 원문이 한 곳'],
+  ['관리 = 화면 + 색 + 백업 + 문제 해결 + 업데이트', '자주 안 여는 것을 한 칸에'],
+  ['크게 보기', '위쪽 버튼 없음. 버튼은 아래 한 줄, 좌우로 밀어 넘기고 아래로 밀어 닫는다'],
+);
 
 /* One sentence per setting. The key is the row's name, so the same name always means the same thing.
    A row with nothing here needs no explaining. */
@@ -1331,7 +1386,7 @@ const SAY = {
   '로어북': '태그를 쓸 때 같이 읽어요.',
   '캐릭터 설명': '태그를 쓸 때 같이 읽어요.',
   '내 페르소나': '태그를 쓸 때 같이 읽어요.',
-  '모든 채팅 캐릭터는 지금 페르소나만': '지금 페르소나와 이름이 같은 것만 써요.',
+  '전역 캐릭터는 지금 페르소나만': '지금 페르소나와 이름이 같은 것만 써요.',
   '한 번 잡힌 외형 이어 쓰기': '옷과 머리색이 장면마다 바뀌지 않게 해요.',
   '로어북 추가 태그': 'lb-xnai 로어북을 어디까지 넣을지예요.',
   '옷': '캐릭터에 저장한 옷을 적어요.',
@@ -1459,7 +1514,7 @@ const SAY = {
   '모델에게 장소 받기': '답장에 장소를 적게 해요.',
   '배경 그림체': '배경을 봇 스타일로 그릴지예요.',
   '쓰는 순서': '1순위가 없을 때 2순위를 써요.',
-  '쓰는 곳': '모든 채팅이면 다른 봇에서도 써요.',
+  '쓰는 곳': '전역 캐릭터면 다른 봇에서도 써요.',
   '다르게 부르는 이름': '이 이름으로 불려도 같은 사람이에요.',
   '윗옷 그대로 두기': '장면이 바뀌어도 이 옷을 지켜요.',
   '아래옷 그대로 두기': '장면이 바뀌어도 이 옷을 지켜요.',
@@ -1484,7 +1539,7 @@ const SAY = {
    6. every colour is a token; light and dark differ only in tokens. */
 const V = {}, R = {}, OPEN = new Set(), EXP = new Set();
 let view = { kind: 'home' }, sheet = null, query = '', fresh = '';
-let winOpen = true, winFresh = true, fvShow = true, fvCard = '', fvPic = true, overlay = '', line = 0, idleTimer = 0, peekTimer = 0, dragging = null, skipClick = false;
+let zoomAt = 2, swipe = null, winOpen = true, winFresh = true, fvShow = true, fvCard = '', fvPic = true, overlay = '', line = 0, idleTimer = 0, peekTimer = 0, dragging = null, skipClick = false;
 /* accent samples: [accent, text on it, accent as text] for dark, then for light */
 const TINTS = {
   gold: { name: '금', d: ['#e8b84f', '#201704', '#f0c868'], l: ['#b47a0d', '#fff', '#8c5e06'] },
@@ -1532,6 +1587,7 @@ function control(row) {
     case 'img': return `<i class="thumb"></i><button class="btn sm" data-act="그림 고르기">고르기</button>`;
     case 'btn': return row.o.map(([label, tone, open]) => `<button class="btn sm ${tone || ''}" ${open ? `data-open="${open}" data-arg="${esc(sheet?.arg || label)}"` : `data-act="${esc(label)}"`}>${label}</button>`).join('');
     case 'io': return `<button class="btn sm" data-act="${esc(row.n)} 내보내기">내보내기</button><button class="btn sm" data-act="${esc(row.n)} 불러오기">불러오기</button>`;
+    case 'tint': return Object.entries(TINTS).map(([key, tint]) => `<button class="swatch" data-set="${row.id}" data-val="${key}" aria-pressed="${V[row.id] === key}" aria-label="${tint.name}" style="--c:${tint.d[0]}"></button>`).join('');
     case 'pick': return `<div class="pickrow"><select data-in="${row.id}">${row.o.map(([val, label]) => `<option value="${val}"${String(v) === val ? ' selected' : ''}>${label}</option>`).join('')}</select><button class="btn sm" data-open="${row.open}" data-arg="${esc(row.arg ?? row.n)}">고치기</button></div>`;
     case 'nav': return `${row.chip ? `<span class="chip ${row.chip[0]}">${row.chip[1]}</span>` : `<span>${esc(row.note || '')}</span>`}${ic('chev', 18)}`;
     default: return '';
@@ -1570,8 +1626,8 @@ function homeHtml() {
   return `<div class="wrap"><div class="status"><div class="line">${logo(30)}<b>${on ? '켜져 있어요' : '꺼져 있어요'}</b>${sw('power', on)}</div>`
     + `<div class="chips">${STATUS.map(([tone, label, area]) => `<button class="chip ${tone}" data-go="${area}">${label}</button>`).join('')}</div>`
     + `<div class="chips"><button class="btn sm pri" data-act="빠른 설정">${ic('bolt', 16)}빠른 설정</button><button class="btn sm" data-act="지금 그리기">지금 그리기</button></div></div>`
-    + HOME.map(group => `<h2>${group.t}</h2><div class="tiles">${group.tiles.map(([id, sum]) => tile(id, sum)).join('')}</div>`).join('')
-    + `<h2>검사용</h2><div class="card"><div class="row tap" data-go="plan"><div class="name"><span>계획 보기</span></div><div class="ctl">${ic('chev', 18)}</div></div>`
+    + `<div class="tiles home">${HOME.flatMap(group => group.tiles).map(([id, sum]) => tile(id, sum)).join('')}</div>`
+    + `<h2>검사용</h2><div class="card"><div class="row tap" data-go="chat"><div class="name"><span>채팅 화면 보기</span></div><div class="ctl">${ic('chev', 18)}</div></div><div class="row tap" data-go="plan"><div class="name"><span>계획 보기</span></div><div class="ctl">${ic('chev', 18)}</div></div>`
     + `<div class="row"><div class="name"><span>예전 이름 같이 보기</span></div><div class="ctl">${sw('showOld', V.showOld)}</div></div></div></div>`;
 }
 /* areas that are a page of their own rather than rows */
@@ -1609,7 +1665,7 @@ function searchHtml() {
 /* ---- the chat screen */
 const ACTS = [['tag', '태그 생성'], ['redo', '리롤'], ['stop', '중지']];
 const actBar = () => `<div class="acts">${ACTS.map(([icon, label]) => `<button class="btn sm" data-act="${label}">${ic(icon, 16)}${label}</button>`).join('')}<button class="btn sm" data-card="quick" aria-label="빨리 바꾸기">${ic('more', 16)}</button></div>`;
-const LINES = [['린', '…그래서 어제는 어디 갔었어?', 'soft'], ['나레이션', '창밖으로 빗소리가 번졌다.', ''], ['유저', '그냥 좀 걸었어.', 'calm'], ['린', '비 오는데?', 'surprised']];
+const LINES = [['린', '…그래서 어제는 어디 갔었어?', 'soft'], ['나레이션', '창밖으로 빗소리가 번졌다.', ''], ['유저', '그냥 좀 걸었어.', 'calm'], ['린', '비 오는데?', 'surprised'], ['나레이션', '린은 우산 끝으로 바닥을 톡 쳤다.', ''], ['린', '다음엔 나도 데려가.', 'pout']];
 const pill = (key, label) => `<button class="chip plain" data-sw="${key}" aria-pressed="${!!V[key]}">${label}</button>`;
 const seek = (pct, from, to) => `<div class="seek"><i style="width:${pct}%"></i></div><div class="time"><span>${from}</span><span>${to}</span></div>`;
 /* the buttons on a picture are the same wherever the picture is: in the chat, in the floating viewer, in the sheet */
@@ -1642,11 +1698,13 @@ const q = row => `<div class="q"><span>${row.n}</span><div class="ctl">${control
 const vbtn = (attr, icon, label, on) => `<button class="vbtn" ${attr}${on === undefined ? '' : ` aria-pressed="${on}"`}>${ic(icon, 18)}<span>${label}</span></button>`;
 const FV_CARDS = {
   voice: () => `${seek(36, '0:04', '0:11')}<div class="chips mid"><button class="btn sm" data-line="prev" aria-label="이전 줄">${ic('back', 16)}</button><button class="btn sm pri" data-act="재생">${ic('play', 16)}재생</button><button class="btn sm" data-line="next" aria-label="다음 줄">${ic('chev', 16)}</button><button class="btn sm" data-act="정지" aria-label="정지">${ic('stop', 16)}</button><button class="btn sm" data-act="이 줄 목소리 다시 만들기" aria-label="이 줄 다시 만들기">${ic('redo', 16)}</button></div>`
-    + `<div class="chips mid">${pill('winCont', '이어 읽기')}${pill('winNarr', '나레이션')}</div>${q(SHEETS.winVoice.sections[0].rows[0])}${q(SHEETS.winVoice.sections[0].rows[2])}<button class="btn sm" data-open="omni" data-arg="Omni" data-at="1">대사 전부 보기</button>`,
+    + `<div class="chips mid">${pill('winCont', '이어 읽기')}${pill('winNarr', '나레이션')}${pill('winFollow', '따라가기')}</div>`
+    + `<div class="card lines fvlines">${LINES.map(([name, said, tone], at) => `<button class="hit${at === line ? ' cur' : ''}" data-line="${at}">${said}<em>${name}${tone ? ` · ${tone}` : ''}</em></button>`).join('')}</div>`
+    + `<p class="hint" style="margin:0">만드는 중 2 · 기다리는 중 3</p>${q(SHEETS.winVoice.sections[0].rows[0])}${q(SHEETS.winVoice.sections[0].rows[2])}`,
   music: () => `<div><b>비 오는 밤</b> <span style="color:var(--mute)">잔잔 · 밤</span></div>${seek(58, '1:42', '2:55')}<div class="chips mid"><button class="btn sm pri" data-act="음악 재생">${ic('play', 16)}재생</button><button class="btn sm" data-open="bgm" data-arg="음악 고르기">곡 고르기</button></div>`
     + `<div class="chips mid"><button class="btn sm" data-act="이 답장에 맞는 곡 고르기">이 답장에 맞게</button>${pill('winAuto', '알아서')}</div>${q(SHEETS.winMusic.sections[0].rows[0])}${q(SHEETS.winMusic.sections[0].rows[2])}`,
   cast: () => `<div class="grid cast">${SHEETS.winCast.lib.items.map(([name, sub, tag]) => `<button class="item" data-open="char" data-arg="${name}"><span class="pic">${tag ? `<i class="tag warn">${tag.replace('!', '')}</i>` : ''}${[...name][0]}</span><b>${name}</b><span>${sub}</span></button>`).join('')}</div><button class="btn sm" data-open="note" data-arg="이 채팅 노트" data-at="1">이 채팅에서 입을 옷</button>`,
-  quick: () => `<div class="q"><span>남은 Anlas</span><div class="ctl"><b>9,820</b><button class="btn sm" data-act="한도 새로 읽기">새로 읽기</button></div></div>${SHEETS.quick.sections[0].rows.map(q).join('')}<button class="btn sm" data-open="note" data-arg="이 채팅 노트">이 채팅 노트 고치기</button>`,
+  quick: () => `<div class="q"><span>할당량</span><div class="ctl"><b>9,820</b><button class="btn sm" data-act="한도 새로 읽기">새로 읽기</button></div></div>${SHEETS.quick.sections[0].rows.map(q).join('')}<button class="btn sm" data-open="note" data-arg="이 채팅 노트">이 채팅 노트 고치기</button>`,
 };
 function fvHtml() {
   const mode = V.foldMode || 'i';
@@ -1660,7 +1718,7 @@ function fvHtml() {
     + (card ? `<div class="fvcard${fresh === 'card' ? ' fresh' : ''}">${card}</div>` : '')
     + `<div class="mini" data-drag>${logo(18)}<button class="round sm" data-act="재생" aria-label="재생">${ic('play', 14)}</button><button class="minitext" data-card="voice"><b>${who}</b> ${said}</button><span class="chip" style="height:22px;padding:0 8px">2 / 4</span><button class="round sm" data-win="toggle" aria-label="접기">${ic('min', 14)}</button></div>`
     + `<div class="vrow">${vbtn('data-pic', 'draw', '그림', fvPic)}${vbtn('data-card="voice"', 'voices', '대사', fvCard === 'voice')}${vbtn('data-card="music"', 'bgm', '음악', fvCard === 'music')}${vbtn('data-card="cast"', 'chars', '인물', fvCard === 'cast')}${vbtn('data-card="quick"', 'more', '설정', fvCard === 'quick')}</div>`
-    + `<div class="vrow">${vbtn('data-act="태그 생성"', 'tag', '태그 생성')}${vbtn('data-act="전부 리롤"', 'redo', '전부 리롤')}${vbtn('data-act="중지"', 'stop', '중지')}${vbtn('data-open="shot" data-arg="샷 태그 수정"', 'notes', '샷 태그 수정')}</div></div>`;
+    + `<div class="vrow">${vbtn('data-act="태그 생성"', 'tag', '태그 생성')}${vbtn('data-act="전부 리롤"', 'redo', '전부 리롤')}${vbtn('data-act="중지"', 'stop', '중지')}</div></div>`;
   winFresh = false;
   return html;
 }
@@ -1671,8 +1729,9 @@ function overlayHtml() {
       + `<div class="stage"><div class="sprite"></div></div><div class="linebox" data-line="next"><em>${line + 1} / ${LINES.length}</em><b>${who}</b><p>${said}</p></div>`
       + `<footer><button class="btn sm" data-open="readerMore" data-arg="더 보기" aria-label="더 보기">${ic('dots', 16)}</button><button class="btn sm" data-open="omni" data-arg="Omni">그림</button><span class="grow"></span><button class="btn" data-line="prev" aria-label="이전">${ic('back', 18)}</button><button class="btn pri" data-line="next" aria-label="다음">${ic('chev', 18)}</button></footer></div>`;
   }
-  if (overlay === 'zoom') return `<div class="reader${fresh === 'over' ? ' fresh' : ''}"><header><b>크게 보기</b><button class="x" data-over="" aria-label="닫기">${ic('x', 18)}</button></header>`
-    + `<div class="stage" style="place-items:center"><div class="big" style="width:min(92%,460px);height:86%;margin:0">${tools([T.star, T.redo, T.tag, ['원본', '원본 받기 · 키우기']])}${steps()}</div></div></div>`;
+  if (overlay === 'zoom') return `<div class="reader zoom${fresh === 'over' ? ' fresh' : ''}"><div class="stage" data-swipe style="place-items:center"><div class="big" style="width:min(94%,480px);height:94%;margin:0"><span class="chip plain cnt" style="left:50%;translate:-50% 0;top:10px;bottom:auto">${zoomAt} / 5</span></div></div>`
+    + `<p class="hint swipehint">좌우로 밀어 넘기기 · 아래로 밀어 닫기</p>`
+    + `<div class="vrow">${vbtn('data-act="즐겨찾기"', 'star', '즐겨찾기')}${vbtn('data-act="이 그림 리롤"', 'redo', '리롤')}${vbtn('data-open="shot" data-arg="샷 태그 수정"', 'tag', '샷 태그')}${vbtn('data-act="원본 받기 · 키우기"', 'bolt', '원본')}${vbtn('data-over=""', 'x', '닫기')}</div></div>`;
   return '';
 }
 function chatHtml() {
@@ -1828,6 +1887,13 @@ document.addEventListener('pointermove', event => {
   else { win.x = dragging.x + dx; win.y = dragging.y + dy; el.style.transform = `translate(${win.x}px,${win.y}px)`; }
 });
 document.addEventListener('pointerup', () => { if (dragging?.moved) skipClick = true; dragging = null; });
+document.addEventListener('pointerdown', event => { if (event.target.closest('[data-swipe]')) swipe = { x: event.clientX, y: event.clientY }; });
+document.addEventListener('pointerup', event => {
+  if (!swipe) return;
+  const dx = event.clientX - swipe.x, dy = event.clientY - swipe.y; swipe = null;
+  if (dy > 80 && dy > Math.abs(dx)) { overlay = ''; skipClick = true; redraw(); return; }
+  if (Math.abs(dx) > 50) { zoomAt = Math.min(5, Math.max(1, zoomAt + (dx < 0 ? 1 : -1))); skipClick = true; redraw(); }
+});
 $('#main').addEventListener('scroll', spy, { passive: true });
 /* The plan, read from the same data the screens are drawn from, so it cannot drift from them. */
 function planHtml() {
