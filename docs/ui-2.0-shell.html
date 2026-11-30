@@ -1455,6 +1455,55 @@ SHEETS.nai.sections[1].adv = [
   Object.assign(adv[0], { v: 0.4, min: 0, max: 2, step: 0.1 }); Object.assign(adv[1], { v: 8000, min: 256, max: 65536, step: 512 });
   adv[2].o = [['default', '기본'], ['none', '안 함'], ['minimal', '아주 조금'], ['low', '조금'], ['medium', '보통'], ['high', '많이'], ['xhigh', '아주 많이'], ['max', '최대']]; adv[2].v = 'default';
 }
+/* 소리 연결 시트: 엔진마다, 연결마다 있는 줄이 다르다. 줄마다 언제 보이는지를 적는다 (when · slots) */
+{
+  const E = (...names) => ['ttsEngine', names];
+  AREAS.link.sections[2].rows[0].id = 'ttsEngine';
+  AREAS.sound.sections.find(sec => sec.t === '번역해서 듣기').rows[0].id = 'trProvider';
+  SHEETS.tts.sections = [{ t: '연결', rows: [
+    { id: 'fishVia', n: '거쳐 가는 곳', k: 'seg', v: 'fish', o: [['fish', '직접'], ['openrouter', 'OpenRouter']], on: ['openrouter'], when: E('fish'), old: '연결 경로', kids: [
+      { id: 'fishRouterKey', n: 'OpenRouter 키', k: 'key', v: 0, old: 'OpenRouter API Key' } ] },
+    { id: 'fishKey', n: '키', k: 'key', v: 0, when: E('fish'), old: 'Fish API Key' },
+    { id: 'fishModel', n: '모델', k: 'sel', v: 's2.1-pro', o: [['s2.1-pro', 's2.1-pro'], ['s2.1-pro-free', 's2.1-pro-free'], ['s2-pro', 's2-pro'], ['s1', 's1'], ['drama-3', 'drama-3'], ['custom', '직접 적기']], on: ['custom'], when: E('fish'), old: '음성 생성 모델', kids: [
+      { id: 'fishModelName', n: '모델 이름', k: 'text', v: '' } ] },
+    { id: 'iroUrl', n: '서버 주소', k: 'text', v: 'http://127.0.0.1:8088', ph: 'http://127.0.0.1:8088', when: E('irodori') },
+    { id: 'iroKey', n: '키', k: 'key', v: 0, when: E('irodori'), note: '서버에 정해 둔 경우만' },
+    { id: 'iroVoice', n: '기본 목소리', k: 'text', v: '', ph: '서버의 voice ID', when: E('irodori') },
+    { id: 'iroModel', n: '모델 이름', k: 'text', v: 'irodori-tts', when: E('irodori') },
+    { id: 'gemVia', n: '연결 방식', k: 'seg', v: 'studio', o: [['studio', 'AI Studio 키'], ['vertex', 'Vertex 서비스 계정']], when: E('gemini') },
+    { id: 'gemKey', n: '키', k: 'key', v: 0, when: [E('gemini'), ['gemVia', ['studio']]], old: 'Gemini API Key (AI Studio)' },
+    { id: 'gemSa', n: '서비스 계정 JSON', k: 'area', v: '', when: [E('gemini'), ['gemVia', ['vertex']]] },
+    { id: 'gemLoc', n: 'Vertex 지역', k: 'text', v: 'global', when: [E('gemini'), ['gemVia', ['vertex']]] },
+    { id: 'gemModel', n: '모델', k: 'text', v: 'gemini-3.8-flash-tts', ph: 'gemini-3.8-flash-tts', when: E('gemini') },
+    { id: 'gemVoice', n: '기본 목소리', k: 'text', v: '', ph: 'Kore', when: E('gemini') },
+    { id: 'elKey', n: '키', k: 'key', v: 0, when: E('elevenlabs'), old: 'ElevenLabs API Key' },
+    { id: 'elModel', n: '모델', k: 'text', v: 'eleven_v3', ph: 'eleven_v3', when: E('elevenlabs') },
+    { id: 'elVoice', n: '기본 목소리', k: 'text', v: '', ph: 'voice ID', when: E('elevenlabs') },
+  ], adv: [
+    { id: 'fishUrl', n: '주소', k: 'text', v: 'https://api.fish.audio/v1/tts', when: E('fish'), old: 'Fish API URL' },
+    { id: 'iroFormat', n: '파일 형식', k: 'seg', v: 'mp3', o: [['mp3', 'mp3'], ['wav', 'wav']], when: E('irodori'), old: '출력 형식' },
+    { id: 'gemPersona', n: '성격을 말투에 담기', k: 'sw', v: true, when: E('gemini'), old: '캐릭터 특징을 말투에 반영' },
+    { id: 'gemAssign', n: '새 인물 목소리', k: 'sel', v: 'design', o: [['design', '특징에 맞춰 만들기'], ['embedding', '목록에서 바로'], ['list', '고르는 모델로']], when: E('gemini'), old: '새 화자의 목소리' },
+  ] }];
+  SHEETS.conn.sections = [{ t: '연결', rows: [
+    { id: 'sfxKey', n: 'ElevenLabs 키', k: 'key', v: 0, slots: ['sfxgen'], old: 'ElevenLabs API Key · 효과음·BGM 생성' },
+    { id: 'jevSite', n: '서비스', k: 'sel', v: 'openrouter', o: [['openrouter', 'OpenRouter'], ['typesafe', 'TypeSafe 공식'], ['custom', '직접 적기']], slots: ['jev'], old: '연결 사이트' },
+    { id: 'jevModel', n: '모델 이름', k: 'text', v: 'typesafe/jev-1.13', slots: ['jev'] },
+    { id: 'jevKey', n: '키', k: 'key', v: 0, slots: ['jev'] },
+    { id: 'embSite', n: '서비스', k: 'sel', v: 'openrouter', o: [['openai', 'OpenAI'], ['voyage', 'Voyage'], ['openrouter', 'OpenRouter'], ['openai_compat', 'OpenAI 호환'], ['lmstudio', 'LM Studio · 내 컴퓨터'], ['ollama', 'Ollama · 내 컴퓨터'], ['custom', '직접 적기']], slots: ['embed'], old: '제공자' },
+    { id: 'embModel', n: '모델 이름', k: 'text', v: 'openai/text-embedding-3-small', slots: ['embed'] },
+    { id: 'embKey', n: '키', k: 'key', v: 0, slots: ['embed'] },
+    { id: 'trNone', n: '지금 번역 방식은 키가 필요 없어요', k: 'info', slots: ['trans'], when: ['trProvider', ['off', 'google-free']] },
+    { id: 'trGoogle', n: 'Google Cloud 키', k: 'key', v: 0, slots: ['trans'], when: ['trProvider', ['google']] },
+    { id: 'trDeepl', n: 'DeepL 키', k: 'key', v: 0, slots: ['trans'], when: ['trProvider', ['deepl']] },
+    { id: 'trPlan', n: 'DeepL 요금제', k: 'seg', v: 'pro', o: [['free', 'API Free'], ['pro', 'API Pro']], slots: ['trans'], when: ['trProvider', ['deepl']] },
+    { id: 'trLlm', n: '번역하는 글 모델', k: 'nav', open: 'llm', slots: ['trans'], when: ['trProvider', ['llm']] },
+  ], adv: [
+    { id: 'jevUrl', n: '주소', k: 'text', v: 'https://openrouter.ai/api/alpha/decisions', slots: ['jev'], old: '요청 URL' },
+    { id: 'jevFormat', n: '요청 형식', k: 'sel', v: 'openrouter', o: [['openrouter', 'OpenRouter Decisions'], ['typesafe', 'TypeSafe System One']], slots: ['jev'], old: 'API 형식' },
+    { id: 'embUrl', n: '주소', k: 'text', v: '', ph: '비우면 서비스의 기본 주소', slots: ['embed'] },
+  ] }];
+}
 /* 옴니 뷰어: 뷰어를 끄는 스위치는 1.x에 없다 (그 이름의 스위치는 표정 그림 스위치였다). 첫 묶음은 '여는 곳'만 남긴다 */
 {
   const first = AREAS.viewer.sections[0];
@@ -1707,6 +1756,26 @@ const BIND = [
   ['@faceWords/표정마다 쓸 태그/설렘', 'emo:faceTags.love', { special: 'faceTag' }],
   ['@faceWords/표정마다 쓸 태그/불쾌', 'emo:faceTags.disgust', { special: 'faceTag' }],
   ['@faceWords/표정마다 쓸 태그/낱말 더하기', 'emo:words', { special: 'faceWords' }],
+  // 소리 연결
+  ['link/소리 모델/효과음 · 음악 만들기', null, { slot: 'sfxgen' }],
+  ['link/고르는 모델/글 모델', null, { slot: 'tts:llm' }],
+  ['link/고르는 모델/JEV', null, { slot: 'jev' }],
+  ['link/고르는 모델/뜻 비교', null, { slot: 'embed' }],
+  ['link/번역/번역 연결', null, { slot: 'trans' }],
+  ['#trLlm', null, { slot: 'tts:translation.llm' }],
+  ['#fishVia', 'tts:fish.via', {}], ['#fishRouterKey', 'tts:fish.routerKey', { special: 'key' }], ['#fishKey', 'tts:fish.key', { special: 'key' }],
+  ['#fishModel', 'tts:fish.model', { special: 'orOwn' }], ['#fishModelName', 'tts:fish.model', {}], ['#fishUrl', 'tts:fish.url', {}],
+  ['#iroUrl', 'tts:irodori.url', {}], ['#iroKey', 'tts:irodori.key', { special: 'key' }], ['#iroVoice', 'tts:irodori.voice', {}], ['#iroModel', 'tts:irodori.model', {}], ['#iroFormat', 'tts:irodori.format', {}],
+  ['#gemVia', 'tts:gemini.via', {}], ['#gemKey', 'tts:gemini.key', { special: 'key' }], ['#gemSa', 'tts:gemini.serviceAccountJson', { special: 'secretText' }], ['#gemLoc', 'tts:gemini.location', {}],
+  ['#gemModel', 'tts:gemini.model', {}], ['#gemVoice', 'tts:gemini.voice', {}], ['#gemPersona', 'tts:gemini.persona', {}], ['#gemAssign', 'tts:gemini.assign', {}],
+  ['#elKey', 'tts:eleven.key', { special: 'key' }], ['#elModel', 'tts:eleven.model', {}], ['#elVoice', 'tts:eleven.voice', {}],
+  ['#sfxKey', 'snd:elevenKey', { special: 'key' }],
+  ['#jevSite', 'tts:jev.url', { special: 'jevSite' }], ['#jevModel', 'tts:jev.model', {}], ['#jevKey', 'tts:jev.key', { special: 'key' }], ['#jevUrl', 'tts:jev.url', {}], ['#jevFormat', 'tts:jev.format', {}],
+  ['#embSite', 'snd:embed.provider', { special: 'embedSite' }], ['#embModel', 'snd:embed.model', {}], ['#embKey', 'snd:embed.key', { special: 'key' }], ['#embUrl', 'snd:embed.endpoint', {}],
+  // each translation service keeps its own key; the one in use is also copied to translation.key, which the request reads
+  ['#trGoogle', 'tts:translation.googleKey', { special: 'key', alsoWhen: ['tts:translation.provider', 'google', 'tts:translation.key'] }],
+  ['#trDeepl', 'tts:translation.deeplKey', { special: 'key', alsoWhen: ['tts:translation.provider', 'deepl', 'tts:translation.key'] }],
+  ['#trPlan', 'tts:translation.url', { special: 'deeplPlan' }],
   // 관리
   ['manage/채팅 속 그림/채팅 속 그림 크기', 'card.inline_chat_scale_pct', { v: 100 }],
   ['manage/채팅 속 그림/남긴 그림 접어 두기', 'card.persist_chat_images_folded', { v: false }],
@@ -1929,6 +1998,7 @@ const SAY = {
    top(areaId)        markup above a place's own page                   sum(areaId, mock)   a tile's summary line
    state(row)         [tone, label] or text shown at the end of a nav row
    body(sheet)        markup that replaces a sheet's body                done(name)          a delete was confirmed; true = handled
+   nav(name, rowId)   a row that opens no sheet was tapped; true = handled
    A sheet is { key, arg, tab, from }: `from` is the id of the row that opened it, and `stack` the sheets under it. */
 const HOOKS = (typeof SHELL_HOOKS === 'object' && SHELL_HOOKS) || {};
 const V = {}, R = {}, OPEN = new Set(), EXP = new Set();
@@ -1987,6 +2057,9 @@ function control(row) {
     default: return '';
   }
 }
+/* which rows are on show: see `when` and `slots` above the connection sheets */
+const slotOf = () => { for (let at = stack.length - 1; at >= 0; at--) { const slot = R[stack[at].from]?.slot; if (slot) return slot; } return ''; };
+const seen = row => (!row.when || (Array.isArray(row.when[0]) ? row.when : [row.when]).every(([id, values]) => values.includes(String(V[id])))) && (!row.slots || row.slots.includes(slotOf()));
 const lockOf = row => { const lock = HOOKS.locked?.(row); return lock === 'gate' ? ' gated' : lock ? ' locked' : ''; };
 function rowHtml(row) {
   const v = V[row.id], say = sayOf(row), open = EXP.has(row.id);
@@ -1996,12 +2069,13 @@ function rowHtml(row) {
   const demo = open && INFO[row.info]?.demo;
   return `<div class="row${wide ? ' col' : ''}${lockOf(row)}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"${say && row.k !== 'nav' ? ` data-say="${row.id}"` : ''}><span>${row.n}</span>${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${say ? `<span class="say${open ? ' on' : ''}">${say}</span>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}${needOf(row) ? `<span class="old">붙일 때: ${needOf(row)}</span>` : ''}</div><div class="ctl">${control(row)}</div></div>`
     + (demo ? `<div class="exp${fresh === row.id ? ' fresh' : ''}"><div class="demo">${demoHtml(demo)}</div></div>` : '')
-    + (kidsOn ? `<div class="kids${fresh === row.id ? ' fresh' : ''}">${row.kids.map(rowHtml).join('')}</div>` : '');
+    + (kidsOn ? `<div class="kids${fresh === row.id ? ' fresh' : ''}">${row.kids.filter(seen).map(rowHtml).join('')}</div>` : '');
 }
 function sectionHtml(sec) {
-  const open = OPEN.has(sec.key);
-  return `<section id="${sec.key}"><h2>${sec.t}</h2><div class="card">${(sec.rows || []).map(rowHtml).join('')}`
-    + (sec.adv ? `${open ? `<div class="advrows${fresh === sec.key ? ' fresh' : ''}">${sec.adv.map(rowHtml).join('')}</div>` : ''}<button class="adv" data-adv="${sec.key}" aria-expanded="${open}">${open ? '접기' : `고급 ${sec.adv.length}개`} ${ic('chev', 14)}</button>` : '')
+  const open = OPEN.has(sec.key), rows = (sec.rows || []).filter(seen), adv = (sec.adv || []).filter(seen);
+  if (!rows.length && !adv.length) return '';
+  return `<section id="${sec.key}"><h2>${sec.t}</h2><div class="card">${rows.map(rowHtml).join('')}`
+    + (adv.length ? `${open ? `<div class="advrows${fresh === sec.key ? ' fresh' : ''}">${adv.map(rowHtml).join('')}</div>` : ''}<button class="adv" data-adv="${sec.key}" aria-expanded="${open}">${open ? '접기' : `고급 ${adv.length}개`} ${ic('chev', 14)}</button>` : '')
     + `</div></section>`;
 }
 /* A library picks first and opens second. A tap selects; the selected tile's actions sit in one row under the list;
@@ -2223,7 +2297,7 @@ function wake() { $('#win')?.classList.remove('idle'); clearTimeout(idleTimer); 
 
 /* sheet */
 function openSheet(key, arg, tab = 0, from = '') {
-  if (!SHEETS[key]) return toast(HOOKS.real ? '아직 연결되지 않았어요' : '껍데기라 여기까지예요');
+  if (!SHEETS[key]) { if (HOOKS.nav?.(arg, from) === true) return; return toast(HOOKS.real ? '아직 연결되지 않았어요' : '껍데기라 여기까지예요'); }
   if (sheet?.key === key) { sheet.tab = tab; drawSheet(); return; }
   sheet = { key, arg, tab, from }; stack.push(sheet); drawSheet(); $('#sheet').classList.add('on'); $('#shade').classList.add('on');
 }

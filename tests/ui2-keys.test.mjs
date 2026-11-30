@@ -59,5 +59,7 @@ test('a slot named by a row is a settings object that exists', () => {
   for (const area of Object.values(AREAS)) for (const section of area.sections || []) { walk(section.rows); walk(section.adv); }
   for (const sheet of Object.values(SHEETS)) for (const tab of sheet.tabs || [sheet]) for (const section of tab.sections || []) { walk(section.rows); walk(section.adv); }
   assert.ok(slots.length >= 4, 'no row names a slot');
-  for (const slot of slots) assert.ok(has(slot), `slot ${slot} is not a settings object`);
+  // A slot is either where a shared sheet's `{s}` keys live, or the name of a connection whose rows are listed by `slots`.
+  const NAMED = new Set(['sfxgen', 'jev', 'embed', 'trans']);
+  for (const slot of slots) assert.ok(NAMED.has(slot) || has(slot), `slot ${slot} is not a settings object`);
 });

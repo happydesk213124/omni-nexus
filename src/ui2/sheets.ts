@@ -1,3 +1,8 @@
+import { testEmbedding } from '../providers/embedding/client';
+import { soundEmbedSettings } from '../providers/sound/embed';
+import { soundData } from '../storage/sound-store';
+import { ttsData } from '../storage/tts-store';
+import { testTtsConnection, type TtsConnection } from '../tts-ui/connection-tests';
 import { family, forSlot, type ShellRow } from './binds';
 import { actions, read, writeMany } from './store';
 
@@ -44,7 +49,7 @@ export function body(sheet: Sheet, ui: Ui): string | undefined {
   if (!row) return undefined;
   const many = row.special === 'keys';
   const ends = many ? ((read(`${row.key}_suffixes`) as string[] | undefined) || []) : [];
-  const has = many ? ends.length > 0 : !!read(`${row.key}_configured`);
+  const has = many ? ends.length > 0 : !!read(String(row.key).includes(':') ? String(row.key) : `${row.key}_configured`);
   const stored = many
     ? ends.map(end => `<div class="row"><div class="name"><span>•••• ${esc(end)}</span></div></div>`).join('')
     : has ? `<div class="row"><div class="name"><span>넣어 둔 키가 있어요</span></div></div>` : '';
@@ -65,6 +70,12 @@ async function test(path: string, send: Record<string, unknown>, ui: Ui): Promis
   }
 }
 
+/** A test that runs here, not through a route: what it resolves with is told to the reader, and so is why it failed. */
+async function say(run: () => Promise<string>, ui: Ui): Promise<void> {
+  ui.toast('확인하는 중…');
+  try { ui.toast((await run()).slice(0, 140)); } catch (error) { ui.toast(`연결하지 못했어요 · ${String((error as Error)?.message || error).slice(0, 120)}`); }
+}
+
 /** Clearing keys, by what the button is called; run only after the reader confirms. */
 const CLEAR: Record<string, () => Record<string, unknown>> = {
   'V5 키': () => ({ 'nai.api_keys_v5': [], 'nai.clearApiKeysV5': true }),
@@ -83,17 +94,35 @@ export function act(name: string, sheet: Sheet | null, ui: Ui): boolean {
     if (name === '키 저장') {
       const lines = String(ui.V[NEW_KEY] || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
       if (!lines.length) { ui.toast('키를 붙여 넣어 주세요'); return true; }
-      void writeMany({ [key]: many ? lines : lines[0] }).then(ok => { if (ok) { ui.V[NEW_KEY] = ''; ui.toast('저장했어요'); ui.redraw(); } });
+      const also = row.alsoWhen && read(row.alsoWhen[0]) === row.alsoWhen[1] ? { [row.alsoWhen[2]]: lines[0] } : {};
+      void writeMany({ [key]: many ? lines : lines[0], ...also }).then(ok => { if (ok) { ui.V[NEW_KEY] = ''; ui.toast('저장했어요'); ui.redraw(); } });
       return true;
     }
     if (name === '키 모두 지우기') {
+      // Plugin settings clear a key by a flag sent with it; the device stores just hold an empty one.
       const flag = many ? `${key.replace('api_keys_v', 'clearApiKeysV')}` : key.replace(/api_key$/, 'clearApiKey');
-      asking = async () => { if (await writeMany({ [key]: many ? [] : '', [flag]: true })) { ui.toast('지웠어요'); ui.redraw(); } };
+      const also = row.alsoWhen && read(row.alsoWhen[0]) === row.alsoWhen[1] ? { [row.alsoWhen[2]]: '' } : {};
+      const gone = key.includes(':') ? { [key]: '', ...also } : { [key]: many ? [] : '', [flag]: true };
+      asking = async () => { if (await writeMany(gone)) { ui.toast('지웠어요'); ui.redraw(); } };
       return false;
     }
   }
   if (CLEAR[name]) { asking = async () => { if (await writeMany(CLEAR[name]!())) { ui.toast('지웠어요'); ui.redraw(); } }; return false; }
   if (name === '연결 확인') {
+    const slot = slotNow(ui.R);
+    const sound: TtsConnection | undefined = sheet.key === 'tts' ? String(read('tts:engine') || 'fish') as TtsConnection
+      : slot === 'jev' ? 'jev' : slot === 'trans' || slot === 'tts:translation.llm' ? 'translation' : slot === 'tts:llm' ? 'llm' : undefined;
+    if (sound) { void say(() => testTtsConnection(sound), ui); return true; }
+    if (slot === 'embed') {
+      void say(async () => {
+        const settings = soundEmbedSettings(soundData().settings, ttsData().settings);
+        if (!settings) throw new Error('키가 없어요');
+        const reply = await testEmbedding(settings);
+        return `연결 성공 · ${reply.model} · ${reply.dims}차원`;
+      }, ui);
+      return true;
+    }
+    if (slot === 'sfxgen') { ui.toast('이 키는 효과음을 만들 때 처음 쓰여요'); return true; }
     if (sheet.key === 'nai' || sheet.key === 'comfy') { void test('/v1/nai/test', {}, ui); return true; }
     // Only the 그림 태그 model is tested from here: the route tests the main model, and a role's own model has no test of its own yet.
     if (sheet.key === 'llm' && (slotNow(ui.R) === 'llm' || read(`${slotNow(ui.R)}.follow_main`) === true)) { void test('/v1/models/test', {}, ui); return true; }
@@ -109,12 +138,21 @@ export function done(): boolean {
   return true;
 }
 
+/** Whether the voice engine in use has what it needs to speak. */
+const ENGINES: Record<string, () => boolean> = {
+  fish: () => !!(read('tts:fish.key') || (read('tts:fish.via') === 'openrouter' && (read('tts:fish.routerKey') || read('tts:jev.key')))),
+  irodori: () => !!read('tts:irodori.url'),
+  gemini: () => !!(read('tts:gemini.via') === 'vertex' ? read('tts:gemini.serviceAccountJson') : read('tts:gemini.key')),
+  elevenlabs: () => !!read('tts:eleven.key'),
+};
+const ENGINE_NAMES: Record<string, string> = { fish: 'Fish Audio', irodori: 'Irodori', gemini: 'Gemini', elevenlabs: 'ElevenLabs' };
+const WAYS: Record<string, string> = { llm: '글 모델', 'google-free': 'Google 무료', google: 'Google Cloud', deepl: 'DeepL' };
 const SOURCES: Record<string, string> = { custom: '직접 연결', main: 'Risu 메인', aux: 'Risu 보조', memory: 'Risu 보조 · 장기기억', translate: 'Risu 보조 · 번역', emotion: 'Risu 보조 · 감정', other: 'Risu 보조 · 기타' };
 function llmState(slot: string): [string, string] {
   if (slot !== 'llm' && read(`${slot}.follow_main`) === true) return ['off', '그림 태그와 같음'];
   const source = String(read(`${slot}.source`) || 'custom');
   if (source !== 'custom') return ['', SOURCES[source] || source];
-  return read(`${slot}.model`) && (read(`${slot}.api_key_configured`) || read(`${slot}.service_account_configured`)) ? ['', String(read(`${slot}.model`)).split('/').pop()!.slice(0, 18)] : ['warn', '키 필요'];
+  return read(`${slot}.model`) && (read(`${slot}.api_key_configured`) || read(`${slot}.service_account_configured`) || read(`${slot}.api_key`)) ? ['', String(read(`${slot}.model`)).split('/').pop()!.slice(0, 18)] : ['warn', '키 필요'];
 }
 
 /** What a row that opens a connection shows at its end. Keyed by the row's name: one name is one thing in the shell. */
@@ -125,6 +163,13 @@ const STATES: Record<string, (row: ShellRow) => string | [string, string]> = {
   '만화 태그 쓰기': row => llmState(row.slot || 'llm'),
   '그림 보고 외형 읽기': row => llmState(row.slot || 'llm'),
   '캐릭터 · 에셋 만들기': row => llmState(row.slot || 'llm'),
+  '목소리 연결': () => { const engine = String(read('tts:engine') || 'fish'); return ENGINES[engine]?.() ? ['', ENGINE_NAMES[engine] || engine] : ['warn', '연결 필요']; },
+  '효과음 · 음악 만들기': () => (read('snd:elevenKey') ? ['', '키 있음'] : ['off', '안 씀']),
+  '글 모델': row => llmState(row.slot || 'tts:llm'),
+  JEV: () => (read('tts:jev.key') ? ['', '키 있음'] : ['off', '안 씀']),
+  '뜻 비교': () => (read('snd:embed.key') || ['lmstudio', 'ollama'].includes(String(read('snd:embed.provider'))) ? ['', String(read('snd:embed.provider') || '')] : ['off', '키 없음']),
+  '번역 연결': () => { const way = String(read('tts:translation.provider') || 'off'); return way === 'off' ? ['off', '안 씀'] : ['', WAYS[way] || way]; },
+  '번역하는 글 모델': row => llmState(row.slot || 'tts:translation.llm'),
 };
 export function state(row: ShellRow & { n?: string; note?: string }): string | [string, string] {
   const real = STATES[row.n || '']?.(row);

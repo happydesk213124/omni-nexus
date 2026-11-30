@@ -25,7 +25,6 @@ const OLD: Record<string, Page[]> = {
   bgs: [{ label: '배경', tab: 'curation', sound: 'asset', panel: 'emo-bg' }],
   gallery: [{ label: '갤러리', tab: 'explorer' }],
   notes: [{ label: '프롬프트 편집', tab: 'prompts' }],
-  link: [{ label: '소리 모델', tab: 'curation', sound: 'models', panel: 'tts-models' }],
   manage: [{ label: '백업 · 문제 해결', tab: 'debug' }, { label: '업데이트', tab: 'changelog' }],
 };
 const WHOLE = new Set(['chars', 'styles', 'voices', 'bgm', 'sfx', 'words', 'bgs', 'gallery']);
@@ -60,9 +59,10 @@ const HOOKS = {
       if (!row.key) continue;
       const whole = forSlot(row, slot);
       if (!whole) continue;
-      if (row.special === 'llmSource' && row.o) { sources ||= row.o; row.o = slot === 'llm' ? sources.filter(([value]) => value !== 'follow_main') : sources; }
+      // Only the three image roles can follow the 그림 태그 model.
+      if (row.special === 'llmSource' && row.o) { sources ||= row.o; row.o = slot?.startsWith('llm_roles.') ? sources : sources.filter(([value]) => value !== 'follow_main'); }
       if (row.special === 'rate') row.o = rateOptions();
-      if (row.special === 'secretText') row.ph = read(`${String(whole.key).replace(/_json$/, '')}_configured`) ? '넣어 둔 것이 있어요 · 새로 붙여 넣으면 바뀌어요' : '붙여 넣기';
+      if (row.special === 'secretText') row.ph = (String(whole.key).includes(':') ? read(String(whole.key)) : read(`${String(whole.key).replace(/_json$/, '')}_configured`)) ? '넣어 둔 것이 있어요 · 새로 붙여 넣으면 바뀌어요' : '붙여 넣기';
       V[row.id] = shown(whole);
     }
     V.power = read('card.power') !== false;
@@ -85,6 +85,13 @@ const HOOKS = {
     return api ? act(name, sheet, api) : false;
   },
   done: (): boolean => done(),
+  nav(name: string): boolean {
+    if (name === 'V5 할당량') { forgetQuota(); api?.redraw(); api?.toast('할당량을 다시 읽어요'); return true; }
+    // The log and the update notes are still the 1.x pages of 관리.
+    const page = name === '기록' ? 1 : name === '업데이트 내역' ? 2 : 0;
+    if (page) { chosen.manage = page; api?.redraw(); return true; }
+    return false;
+  },
   body: (sheet: Sheet): string | undefined => (api ? body(sheet, api) : undefined),
   quota: () => quotaNow(() => api?.redraw()),
   status,

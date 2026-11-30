@@ -1,6 +1,7 @@
 import { baseExpression } from '../domain/emotion/emotions';
 import { soundTags } from '../domain/sound/tags';
 import { parseRates } from '../domain/tts/library';
+import { defaultModelForEmbedding, shouldAutoReplaceEmbeddingModel } from '../providers/embedding/client';
 import { defaultEndpointForProvider, shouldAutoReplaceEndpoint } from '../providers/llm/providers';
 import { omniTts } from '../services/tts-runtime';
 import { ensurePlaceModule } from '../storage/place-module';
@@ -28,6 +29,8 @@ export interface ShellRow {
   dims?: [string, string];
   /** the base expression a 표정 낱말 row is */
   face?: string;
+  /** [path, value, other key]: while `path` holds `value`, a key saved here is also written to the other key */
+  alsoWhen?: [string, string, string];
   special?: Special;
   /** what must be on before the row can be changed (see `gated`) */
   gate?: 'faces' | 'costumes' | 'nude' | 'places';
@@ -38,7 +41,7 @@ export interface ShellRow {
   max?: number;
 }
 type Special = 'theme' | 'doneSound' | 'personTag' | 'comicShare' | 'povShare' | 'family' | 'size' | 'keys' | 'key' | 'llmSource' | 'llmProvider' | 'secretText'
-  | 'ttsPower' | 'rate' | 'rates' | 'narrVol' | 'tags' | 'showName' | 'trProvider' | 'trLang' | 'slots' | 'twoFlags' | 'placeModule' | 'faceTag' | 'faceWords';
+  | 'ttsPower' | 'rate' | 'rates' | 'narrVol' | 'tags' | 'showName' | 'trProvider' | 'trLang' | 'slots' | 'twoFlags' | 'placeModule' | 'faceTag' | 'faceWords' | 'orOwn' | 'jevSite' | 'embedSite' | 'deeplPlan';
 
 const VALUE_KINDS = new Set(['sw', 'seg', 'sel', 'num', 'range', 'pct', 'text', 'area', 'tint', 'key']);
 /** A row that holds a value but names no setting yet: drawn, and plainly not live. */
@@ -69,8 +72,12 @@ export function forSlot(row: ShellRow, slot: string | undefined): ShellRow | und
 }
 
 export const family = (): '5' | '4' => (String(read('nai.model') || '').includes('nai-diffusion-5') ? '5' : '4');
-/** The size rows where the reader chose 직접 정하기: it stays chosen even while the numbers equal a listed size. */
+/** The rows where the reader chose 직접 (a size, a model name, a site): it stays chosen even while what is typed equals a listed choice. */
 const ownSize = new Set<string>();
+const JEV_SITES: Record<string, { url: string; model: string }> = {
+  openrouter: { url: 'https://openrouter.ai/api/alpha/decisions', model: 'typesafe/jev-1.13' },
+  typesafe: { url: 'https://api.typesafe.ai/v1/systemone', model: 'jev-1.13.0' },
+};
 /** The reader chose 직접 for the language: the code field stays open while they type a code that is also a listed one. */
 let ownLang = false;
 const one = (row: ShellRow): string => row.key as string;
@@ -100,7 +107,8 @@ const READ: Record<Special, (row: ShellRow) => unknown> = {
   },
   // Keys are never read back: the count of stored ones is.
   keys: row => Number(read(`${one(row)}_configured`) || 0),
-  key: row => (read(`${one(row)}_configured`) ? 1 : 0),
+  // Plugin settings report a stored key as `…_configured`; the device stores hold the key itself.
+  key: row => ((one(row).includes(':') ? read(one(row)) : read(`${one(row)}_configured`)) ? 1 : 0),
   // A role either follows the 그림 태그 model or names its own source; one choice for the two keys, as in 1.x.
   llmSource: row => (row.slot !== 'llm' && read(`${row.slot}.follow_main`) === true ? 'follow_main' : String(read(one(row)) || 'custom')),
   llmProvider: row => String(read(one(row)) || 'openrouter'),
@@ -120,6 +128,12 @@ const READ: Record<Special, (row: ShellRow) => unknown> = {
   placeModule: () => read('view:placeModule') === true,
   // A face's own tags where the reader wrote some; blank means the built-in ones (the row's grey text).
   faceTag: row => String(read(one(row)) || ''),
+  // A listed choice, or 직접 with the name typed in the row under it.
+  orOwn: row => { const saved = String(read(one(row)) || ''); return !ownSize.has(row.id) && (row.o || []).some(([value]) => value === saved) ? saved : 'custom'; },
+  // The site is not stored: it is read off the address.
+  jevSite: row => { const url = String(read('tts:jev.url') || ''); return ownSize.has(row.id) ? 'custom' : url.includes('openrouter.ai') ? 'openrouter' : url.includes('typesafe.ai') ? 'typesafe' : 'custom'; },
+  embedSite: row => String(read(one(row)) || 'openrouter'),
+  deeplPlan: () => (String(read('tts:translation.url') || '').includes('api-free') ? 'free' : 'pro'),
   faceWords: () => Object.entries((read('emo:words') || {}) as Record<string, string>).map(([word, face]) => `${word}=${face}`).join('\n'),
 };
 
@@ -157,7 +171,7 @@ const WRITE: Record<Special, (value: unknown, row: ShellRow) => Record<string, u
   // Sent only when something was pasted: a blank keeps the stored one.
   secretText: (value, row) => (String(value || '').trim() ? { [one(row)]: String(value) } : {}),
   // 1.x switches the voice through the player, which stops what is playing before it saves.
-  ttsPower: value => { void omniTts.power(!!value); return {}; },
+  ttsPower: value => { void Promise.resolve(omniTts.power(!!value)).catch(report); return {}; },
   rate: value => ({ 'tts:rate': Number(value) }),
   rates: value => ({ 'tts:rates': parseRates(String(value), list('tts:rates').map(Number)) }),
   narrVol: value => ({ 'tts:narrationVolume': Number(value) / 100 }),
@@ -178,6 +192,12 @@ const WRITE: Record<Special, (value: unknown, row: ShellRow) => Record<string, u
   },
   twoFlags: (value, row) => { const [first, second] = row.key as [string, string]; return { [first]: value === 'l' || value === 'b', [second]: value === 'c' || value === 'b' }; },
   placeModule: () => ({}),
+  orOwn: (value, row) => { if (value === 'custom') { ownSize.add(row.id); return {}; } ownSize.delete(row.id); return { [one(row)]: value }; },
+  // Choosing a site puts its address and its model name in, as 1.x does.
+  jevSite: (value, row) => { const site = JEV_SITES[String(value)]; if (!site) { ownSize.add(row.id); return {}; } ownSize.delete(row.id); return { 'tts:jev.url': site.url, 'tts:jev.model': site.model }; },
+  // A model name the reader typed stays; a service's own default follows the service.
+  embedSite: (value, row) => ({ [one(row)]: value, ...(shouldAutoReplaceEmbeddingModel(read('snd:embed.model')) ? { 'snd:embed.model': defaultModelForEmbedding(value) } : {}) }),
+  deeplPlan: value => ({ 'tts:translation.url': value === 'free' ? DEEPL.free : DEEPL.pro }),
   faceTag: (value, row) => {
     const tags = { ...((read('emo:faceTags') || {}) as Record<string, string>) }, text = String(value || '').trim();
     if (text) tags[row.face!] = text; else delete tags[row.face!];
