@@ -1395,16 +1395,6 @@ for (const [key, def] of Object.entries(SHEETS)) if (key.startsWith('menu:')) de
 RULES[3] = '목록은 전부 같은 모양이고 홈과 쓰는 영역 맨 위에 있다. 누르면 고르고, 한 번 더 누르거나 수정을 눌러야 열린다';
 MOVES.push(['목록은 고르기 먼저', '1버전처럼 눌러서 고르면 아래 줄에 그것의 동작(수정 · 참고컷 생성 · Vibe컷 생성 · 2순위로 …)이 나온다. 여러 개 고르기는 도구 줄의 「여러 개」']);
 
-/* the two masters the viewer listens to */
-AREAS.sound.sections.flatMap(sec => sec.rows).find(row => row.n === '목소리로 읽기').id = 'ttsOn';
-Object.assign(AREAS.sound.sections.flatMap(sec => sec.rows).find(row => row.n === '배경 음악'), { id: 'bgmOn', v: true });
-MOVES.push(
-  ['뷰어는 켜진 것만 보여 준다', 'TTS가 꺼져 있으면 대사 버튼과 재생 줄이 없고, BGM이 꺼져 있으면 음악 버튼이 없다. 그림을 접은 것과 같은 원리'],
-  ['붙이는 순서 · 1단계 (본체에 들어감)', '홈 12칸과 영역 칩, 영역별 줄 가리기, 금색, 로고, 홈의 V5 할당량. 원래 탭과 아이디는 그대로라 읽기·저장 로직은 안 바뀐다'],
-  ['붙이는 순서 · 2단계', '줄 이름 바꾸기, 고급 접기, 한 문장 설명, 밝게/어둡게와 테마 색 고르기, 소리 쪽 화면 색 맞추기'],
-  ['붙이는 순서 · 3단계', '플로팅 뷰어 조작판, 크게 보기, 캐릭터 한 창, 만화·내 시점 비율, 목록 동작 줄'],
-);
-
 /* One sentence per setting. The key is the row's name, so the same name always means the same thing.
    A row with nothing here needs no explaining. */
 const SAY = {
@@ -1777,15 +1767,12 @@ function fvHtml() {
     ? `<div class="winbar">${logo(20)}<b style="padding:0 4px">2 / 5</b><button class="btn sm" data-act="이전 그림" aria-label="이전 그림">${ic('back', 16)}</button><button class="btn sm" data-act="다음 그림" aria-label="다음 그림">${ic('chev', 16)}</button><button class="btn sm" data-win="toggle">펼치기</button></div>`
     : mode === 'f' ? `<div class="winfold">${ACTS.map(([icon, label]) => `<button class="btn" data-act="${label}">${ic(icon, 18)}${label}</button>`).join('')}<button class="btn" data-win="toggle">${logo(18)}펼치기</button></div>`
     : `<button class="fab" data-win="toggle" aria-label="Omni 펼치기">${logo(30)}</button>`;
-  // What is switched off under 소리 is not in the viewer at all: no 대사 without TTS, no 음악 without BGM.
-  const tts = !!V.ttsOn, bgm = !!V.bgmOn;
-  if ((fvCard === 'voice' && !tts) || (fvCard === 'music' && !bgm)) fvCard = '';
   const [who, said] = LINES[line], card = FV_CARDS[fvCard]?.() || '';
   const html = `<div class="fv${winFresh ? ' fresh' : ''}${fvShow ? ' show' : ''}${card ? ' has-card' : ''}" id="win" style="transform:translate(${win.x}px,${win.y}px);${win.w ? `width:${win.w}px;` : ''}"><i class="grip" data-grip></i>`
     + (fvPic ? `<div class="fvpic" data-fv="peek">${tools([T.star, T.redo, T.tag, T.zoom])}${steps()}</div>` : '')
     + (card ? `<div class="fvcard${fresh === 'card' ? ' fresh' : ''}">${card}</div>` : '')
-    + `<div class="mini" data-drag>${logo(18)}${tts ? `<button class="round sm" data-act="재생" aria-label="재생">${ic('play', 14)}</button><button class="minitext" data-card="voice"><b>${who}</b> ${said}</button>` : `<span class="minitext"><b>Omni</b></span>`}<span class="chip" style="height:22px;padding:0 8px">2 / 4</span><button class="round sm" data-win="toggle" aria-label="접기">${ic('min', 14)}</button></div>`
-    + `<div class="vrow">${vbtn('data-pic', 'draw', '그림', fvPic)}${tts ? vbtn('data-card="voice"', 'voices', '대사', fvCard === 'voice') : ''}${bgm ? vbtn('data-card="music"', 'bgm', '음악', fvCard === 'music') : ''}${vbtn('data-card="cast"', 'chars', '인물', fvCard === 'cast')}${vbtn('data-card="quick"', 'more', '설정', fvCard === 'quick')}</div>`
+    + `<div class="mini" data-drag>${logo(18)}<button class="round sm" data-act="재생" aria-label="재생">${ic('play', 14)}</button><button class="minitext" data-card="voice"><b>${who}</b> ${said}</button><span class="chip" style="height:22px;padding:0 8px">2 / 4</span><button class="round sm" data-win="toggle" aria-label="접기">${ic('min', 14)}</button></div>`
+    + `<div class="vrow">${vbtn('data-pic', 'draw', '그림', fvPic)}${vbtn('data-card="voice"', 'voices', '대사', fvCard === 'voice')}${vbtn('data-card="music"', 'bgm', '음악', fvCard === 'music')}${vbtn('data-card="cast"', 'chars', '인물', fvCard === 'cast')}${vbtn('data-card="quick"', 'more', '설정', fvCard === 'quick')}</div>`
     + `<div class="vrow">${vbtn('data-act="태그 생성"', 'tag', '태그 생성')}${vbtn('data-act="전부 리롤"', 'redo', '전부 리롤')}${vbtn('data-act="중지"', 'stop', '중지')}</div></div>`;
   winFresh = false;
   return html;

@@ -49,12 +49,8 @@ export function markSoundNav(slot: string): void {
     btn.setAttribute('aria-current', on ? 'page' : 'false');
   });
   const line = document.getElementById('nx-version-line');
-  if (line && slot === 'curation') line.textContent = placeTitle?.() || SOUND_PAGE_TITLES[page];
+  if (line && slot === 'curation') line.textContent = SOUND_PAGE_TITLES[page];
 }
-
-let placeTitle: (() => string | undefined) | undefined;
-/** The settings home names the header by the place the page was opened under (목소리, 음악 …), not by the page. */
-export function setSoundPlaceTitle(read: () => string | undefined): void { placeTitle = read; }
 
 let applier: ((chosen?: boolean) => void) | undefined;
 /** The mounted root registers how to switch its panels; the nav calls it (`chosen`: from the menu). */

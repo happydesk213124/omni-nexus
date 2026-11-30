@@ -58,10 +58,7 @@ test('BGM·효과음 page: menu pages, settings install the ⚛️ modules, link
     await page.locator('#tab-voices').click();
     assert.ok(await fill('tts-voices') < 40, 'the voice list reaches the bottom of the TTS area');
     await page.setViewportSize({ width: 1360, height: 900 });
-    // The menu is the home's places now: several buttons carry one sound page (음악 and 효과음 both open `sound`),
-    // and two pages are reached through a place's chips, their buttons kept unseen. This page has the sound menu
-    // alone (no settings home over it), so a page is chosen by the first button that names it.
-    const openPage = async name => { await page.locator(`#nx-tabs [data-sound-page="${name}"]`).first().dispatchEvent('click'); };
+    const openPage = async name => { await page.locator(`#nx-tabs [data-sound-page="${name}"]`).click(); };
     assert.deepEqual(await tabs(), ['TTS 설정', '캐릭터', '음성 목록'], 'the TTS page no longer carries the model tab');
 
     await openPage('sound');

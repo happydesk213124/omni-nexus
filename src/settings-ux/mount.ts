@@ -26,7 +26,6 @@ import { bindFullBackup } from './full-backup';
 import { bindRosterStore } from './roster-store-ui';
 import { bindSettingsSearch } from './settings-search';
 import { bindQuickSetup } from './quick-setup';
-import { bindAreas, paintAreas, resetAreas } from './areas';
 
 let explorerOpen = false;
 let explorerCharacter = '';
@@ -282,8 +281,6 @@ export function replaceShell(): void {
   if (oldMain) contents.append(...oldMain.childNodes);
   const tab = shell.dataset.initialTab || document.querySelector('#nx-tabs [data-nx-tab].active')?.getAttribute('data-nx-tab') || 'dashboard';
   document.documentElement.classList.add('nx-ux-on');
-  document.documentElement.classList.remove('nx-nav-open');
-  resetAreas();
   ensureCss();
   shell.className = 'wrap nx-ux nx-ux-app';
   shell.dataset.nxUxApp = '1';
@@ -317,7 +314,6 @@ export function afterPaint(): void {
   ensureCss();
   if (shell.dataset.nxUxApp !== '1') replaceShell();
   bindMenu();
-  bindAreas();
   bindSettingsSearch();
   bindQuickSetup();
   bindSoundNav();
@@ -339,8 +335,6 @@ export function afterPaint(): void {
   const main = document.getElementById('nx-main');
   if (main) main.setAttribute('data-nx-ux-tab', tab);
   markSoundNav(tab);
-  // The home's places sit over the tabs: mark the place, filter its rows, draw its chips.
-  paintAreas(tab);
   const help = document.getElementById('nx-help-toggle');
   if (help && !help.dataset.nxUxHelp) {
     help.dataset.nxUxHelp = '1';
