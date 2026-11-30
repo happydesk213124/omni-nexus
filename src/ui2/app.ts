@@ -6,6 +6,7 @@ import { moveBody, NEW_FOLDER, pickFile, saveFile, type ListTools, type Provider
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
 import { STYLE_LIST, stylePicture } from './lists-style';
 import { VOICE_LIST } from './lists-voice';
+import { effectOptions, WORD_LIST } from './lists-words';
 import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
 import { loadNotes, presetOptions } from './notes';
 import { runShell, shellCss, shellMarkup } from './shell.generated';
@@ -29,16 +30,16 @@ const OLD: Record<string, Page[]> = {
   // Shell lists already; the 1.x screen stays one tap away for what the shell list cannot do yet (folders, the ⋯ tools).
   bgm: [{ label: '예전 화면', tab: 'curation', sound: 'sound', panel: 'sound-bgm' }],
   sfx: [{ label: '예전 화면', tab: 'curation', sound: 'sound', panel: 'sound-sfx' }],
-  words: [{ label: '낱말', tab: 'curation', sound: 'sound', panel: 'sound-glossary' }],
+  words: [{ label: '예전 화면', tab: 'curation', sound: 'sound', panel: 'sound-glossary' }],
   bgs: [{ label: '배경', tab: 'curation', sound: 'asset', panel: 'emo-bg' }],
   gallery: [{ label: '갤러리', tab: 'explorer' }],
   manage: [{ label: '백업 · 문제 해결', tab: 'debug' }, { label: '업데이트', tab: 'changelog' }],
 };
-const WHOLE = new Set(['chars', 'words', 'bgs', 'gallery']);
+const WHOLE = new Set(['chars', 'bgs', 'gallery']);
 /** The lists that are shell lists already, by the name the shell gives each list. */
-const LISTS: Record<string, Provider> = { ...SOUND_LISTS, 스타일: STYLE_LIST, 목소리: VOICE_LIST };
+const LISTS: Record<string, Provider> = { ...SOUND_LISTS, 스타일: STYLE_LIST, 목소리: VOICE_LIST, 낱말: WORD_LIST };
 /** The list a place shows (for the buttons under it), and the list a sheet opened from that place edits. */
-const LIST_OF: Record<string, string> = { bgm: '음악', sfx: '효과음', styles: '스타일', voices: '목소리' };
+const LIST_OF: Record<string, string> = { bgm: '음악', sfx: '효과음', styles: '스타일', voices: '목소리', words: '낱말' };
 const THEME: ShellRow = { id: 'theme', k: 'seg', key: 'card.ui_theme', special: 'theme' };
 
 let host: HTMLElement | null = null;
@@ -62,7 +63,7 @@ function tools(ui: Api, key: string): ListTools {
 }
 const listNow = (): Provider | undefined => LISTS[LIST_OF[area] || ''];
 /** The list whose item a sheet edits: a style sheet is always a style's; a sound sheet is of the sound list it was opened from. */
-const listOf = (sheet: Sheet | null | undefined): Provider | undefined => (sheet?.key === 'style' ? STYLE_LIST : sheet?.key === 'voice' ? VOICE_LIST : sheet?.key === 'clip' ? listNow() : undefined);
+const listOf = (sheet: Sheet | null | undefined): Provider | undefined => (sheet?.key === 'style' ? STYLE_LIST : sheet?.key === 'voice' ? VOICE_LIST : sheet?.key === 'term' ? WORD_LIST : sheet?.key === 'clip' ? listNow() : undefined);
 
 /** The chips of a place that still has 1.x screens: its own page first (when it has one), then each 1.x screen. */
 function chips(id: string): string {
@@ -87,6 +88,7 @@ const HOOKS = {
     V.clipShows = clipNew() ? (clipSource() === 'url' ? 'link' : clipSource()) : clipSource();
     if (R.clipFolder && sheet?.key === 'clip') R.clipFolder.o = folderOptions();
     if (R.clipPick) (R.clipPick as ShellRow & { note?: string }).note = clipFile();
+    if (R.termSfx && sheet?.key === 'term') R.termSfx.o = effectOptions();
     const slot = slotNow(R);
     for (const row of Object.values(R)) {
       if (!row.key) continue;

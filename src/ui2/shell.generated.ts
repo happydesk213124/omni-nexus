@@ -1160,6 +1160,13 @@ SHEETS.clip.sections = [{ t: '소리', rows: [
   rows.find(row => row.n === '성별').o = [['female', '여'], ['male', '남'], ['unknown', '미정']];
   rows.find(row => row.k === 'btn').o = [['정보 채우기']];
 }
+/* 낱말 묶음 시트: 낱말 몇 개와 그 낱말이 내는 효과음 하나. (껍데기는 소리 편집 시트를 빌려 썼는데, 묶음은 소리가 아니다) */
+SHEETS.term = { sub: '바로 저장', foot: [['▶ 듣기', 'pri'], ['삭제', 'bad']], sections: [{ t: '묶음', rows: [
+  { n: '쓰기', k: 'sw', v: true, old: '이 묶음 사용' },
+  { n: '낱말', k: 'text', v: '쾅, 펑', ph: '쾅, 펑', old: '용어 칩 · 용어 추가' },
+  { id: 'termSfx', n: '효과음', k: 'sel', v: '', o: [['', '고르지 않음'], ['a', '폭발'], ['b', '문 닫힘']], old: '효과음 고르기' },
+] }] };
+SHEETS.words.lib.sheet = 'term';
 /* 옴니 뷰어: 뷰어를 끄는 스위치는 1.x에 없다 (그 이름의 스위치는 표정 그림 스위치였다). 첫 묶음은 '여는 곳'만 남긴다 */
 {
   const first = AREAS.viewer.sections[0];
@@ -1464,6 +1471,8 @@ const BIND = [
   // 목소리 편집 시트
   ['@voice/목소리/이름', 'voc:name', {}], ['@voice/목소리/성별', 'voc:gender', { v: 'unknown' }], ['@voice/목소리/느낌', 'voc:tags', {}],
   ['@voice/목소리/가져올 곳', 'voc:fishId', {}], ['@voice/목소리/쓰는 말', 'voc:languages', {}],
+  // 낱말 묶음 시트
+  ['@term/묶음/쓰기', 'trm:enabled', {}], ['@term/묶음/낱말', 'trm:words', {}], ['#termSfx', 'trm:sfx', { special: 'termSfx' }],
   // 소리 편집 시트
   ['#clipFrom', 'clip:from', {}], ['#clipUrl', 'clip:url', {}], ['#clipPrompt', 'clip:prompt', {}], ['#clipSeconds', 'clip:seconds', {}],
   ['@clip/소리/이름', 'clip:name', {}], ['@clip/소리/느낌', 'clip:tags', {}], ['@clip/소리/어울리는 상황', 'clip:note', {}],
