@@ -4,6 +4,7 @@ import { adopt, closeWindow, park, show, showing, type Page } from './embed';
 import { forgetQuota, quotaNow, status, sum } from './home';
 import { moveBody, NEW_FOLDER, pickFile, saveFile, type ListTools, type Provider } from './lists';
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
+import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
 import { STYLE_LIST, stylePicture } from './lists-style';
 import { VOICE_LIST } from './lists-voice';
 import { effectOptions, WORD_LIST } from './lists-words';
@@ -31,15 +32,15 @@ const OLD: Record<string, Page[]> = {
   bgm: [{ label: '예전 화면', tab: 'curation', sound: 'sound', panel: 'sound-bgm' }],
   sfx: [{ label: '예전 화면', tab: 'curation', sound: 'sound', panel: 'sound-sfx' }],
   words: [{ label: '예전 화면', tab: 'curation', sound: 'sound', panel: 'sound-glossary' }],
-  bgs: [{ label: '배경', tab: 'curation', sound: 'asset', panel: 'emo-bg' }],
-  gallery: [{ label: '갤러리', tab: 'explorer' }],
+  bgs: [{ label: '예전 화면', tab: 'curation', sound: 'asset', panel: 'emo-bg' }],
+  gallery: [{ label: '예전 화면', tab: 'explorer' }],
   manage: [{ label: '백업 · 문제 해결', tab: 'debug' }, { label: '업데이트', tab: 'changelog' }],
 };
-const WHOLE = new Set(['chars', 'bgs', 'gallery']);
+const WHOLE = new Set(['chars']);
 /** The lists that are shell lists already, by the name the shell gives each list. */
-const LISTS: Record<string, Provider> = { ...SOUND_LISTS, 스타일: STYLE_LIST, 목소리: VOICE_LIST, 낱말: WORD_LIST };
+const LISTS: Record<string, Provider> = { ...SOUND_LISTS, 스타일: STYLE_LIST, 목소리: VOICE_LIST, 낱말: WORD_LIST, 배경: PLACE_LIST, 갤러리: SHOT_LIST };
 /** The list a place shows (for the buttons under it), and the list a sheet opened from that place edits. */
-const LIST_OF: Record<string, string> = { bgm: '음악', sfx: '효과음', styles: '스타일', voices: '목소리', words: '낱말' };
+const LIST_OF: Record<string, string> = { bgm: '음악', sfx: '효과음', styles: '스타일', voices: '목소리', words: '낱말', bgs: '배경', gallery: '갤러리' };
 const THEME: ShellRow = { id: 'theme', k: 'seg', key: 'card.ui_theme', special: 'theme' };
 
 let host: HTMLElement | null = null;
@@ -59,6 +60,7 @@ function tools(ui: Api, key: string): ListTools {
     chosen: () => [...(ui.MULTI[key] || [])],
     clear: () => { ui.MULTI[key] = null; },
     close: () => ui.closeLayer('sheet'),
+    typed: field => ui.V[field],
   };
 }
 const listNow = (): Provider | undefined => LISTS[LIST_OF[area] || ''];
@@ -131,6 +133,11 @@ const HOOKS = {
       void list.addFolder(String(ui.V[NEW_FOLDER] || '')).then(() => { ui.V[NEW_FOLDER] = ''; ui.closeLayer('sheet'); ui.toast('폴더를 만들었어요'); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 140)));
       return true;
     }
+    // A list whose items have no folders: its small sheets (a new background, the sample places) and one item's ⋯.
+    if (list && !list.move && sheet?.key === 'item') {
+      const kit = tools(ui, LIST_OF[area] || '');
+      if (list.itemAct?.(name, String(sheet.arg || ''), kit) || list.act(name, kit)) return true;
+    }
     if (list?.move && sheet?.key === 'item') {
       const key = LIST_OF[area] || '', kit = tools(ui, key);
       const ids = sheet.arg === '*' ? kit.chosen() : [String(sheet.arg || '')];
@@ -151,6 +158,10 @@ const HOOKS = {
   },
   done: (): boolean => done(),
   nav(name: string): boolean {
+    // The first tile of two lists is not "add one": 배경 asks for a place to draw, 갤러리 starts picking several.
+    if (api && !opened && area === 'bgs' && name === '새 배경') { api.openSheet('item', 'bg+'); return true; }
+    if (api && !opened && area === 'gallery' && name === '고르기') { api.MULTI['갤러리'] = api.MULTI['갤러리'] ? null : new Set(); api.redraw(); return true; }
+    if (api && opened?.key === 'menu:배경' && name === '샘플 장소로 그리기') { api.closeLayer('sheet'); api.openSheet('item', 'bg-samples'); return true; }
     // A row of a list's ⋯ menu.
     if (opened?.key.startsWith('menu:') && api) {
       const list = listNow();
@@ -163,10 +174,21 @@ const HOOKS = {
     if (page) { chosen.manage = page; api?.redraw(); return true; }
     return false;
   },
-  body: (sheet: Sheet): string | undefined => (!api ? undefined : sheet.key === 'item' && listNow()?.move ? moveBody(listNow()!, api.V[NEW_FOLDER], sheet.arg === '+') : body(sheet, api)),
+  body(sheet: Sheet): string | undefined {
+    if (!api) return undefined;
+    const list = listNow();
+    if (sheet.key === 'item' && list?.move) return moveBody(list, api.V[NEW_FOLDER], sheet.arg === '+');
+    // A list with no folders: the place sheets, or the one thing an item's ⋯ can do.
+    if (sheet.key === 'item' && list) return placeBody(String(sheet.arg || ''), api.V[NEW_PLACE_FIELD]) ?? `<section><h2>이것</h2><div class="card"><div class="row"><div class="name"><span>지우기</span></div><div class="ctl"><button class="btn sm bad" data-act="삭제">삭제</button></div></div></div></section>`;
+    return body(sheet, api);
+  },
   items: (lib: { menuKey?: string }, query: { key: string; find: string; scope: number }) => LISTS[lib.menuKey || '']?.items(query),
   pick: (key: string, id: string): boolean => LISTS[key]?.pick?.(id) === true,
-  title: (sheet: Sheet): string | undefined => (sheet.key === 'item' && listNow()?.move ? (sheet.arg === '+' ? '새 폴더' : '폴더로 옮기기') : listOf(sheet)?.title?.()),
+  title(sheet: Sheet): string | undefined {
+    if (sheet.key !== 'item' || !listNow()) return listOf(sheet)?.title?.();
+    if (listNow()!.move) return sheet.arg === '+' ? '새 폴더' : '폴더로 옮기기';
+    return sheet.arg === 'bg+' ? '새 배경' : sheet.arg === 'bg-samples' ? '샘플 장소' : '더 보기';
+  },
   foot: (sheet: Sheet): [string, string?][] | undefined => listOf(sheet)?.foot?.(),
   thumb: (row: { n?: string }): string => (opened?.key === 'style' ? stylePicture(String(row.n || '')) : ''),
   quota: () => quotaNow(() => api?.redraw()),
@@ -175,6 +197,8 @@ const HOOKS = {
   state,
   top(id: string): string { area = id; return chips(id); },
   page(id: string): string | null {
+    // A visit to 배경 reads its two lists again: the bot may have changed, and pictures may have been drawn since.
+    if (id !== area && id === 'bgs') void loadPlaces();
     area = id;
     const pages = OLD[id];
     if (!pages) return null;
@@ -206,6 +230,7 @@ function build(): HTMLElement {
   });
   watchStores(() => { if (host?.isConnected) api?.redraw(); });
   onFolderDataChange(() => { if (host?.isConnected) api?.redraw(); });
+  onPictures(() => { if (host?.isConnected) api?.redraw(); });
   onSaveError(error => api?.toast(`저장하지 못했어요 · ${String((error as Error)?.message || error)}`));
   // The shell's scripts ask a document for their nodes: this is that document, for the shadow tree.
   const view = {

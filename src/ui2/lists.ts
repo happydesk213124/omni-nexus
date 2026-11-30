@@ -22,6 +22,8 @@ export interface ListTools {
   save: (text: string, name: string) => void;
   /** Lets the reader pick one file. */
   file: (accept: string) => Promise<File | null>;
+  /** What is typed in a field the list drew itself (by the field's name). */
+  typed: (field: string) => unknown;
 }
 
 export interface Provider {
@@ -34,6 +36,8 @@ export interface Provider {
   act: (name: string, tools: ListTools) => boolean;
   /** A button of the edit sheet. */
   sheetAct?: (name: string, tools: ListTools) => boolean;
+  /** A button of one item's ⋯ sheet, for a list whose items have no folders to move to. */
+  itemAct?: (name: string, id: string, tools: ListTools) => boolean;
   title?: () => string;
   foot?: () => [string, string?][];
   /** The folders an item can be moved to, as [id, name]. A list with folders has all three. */
