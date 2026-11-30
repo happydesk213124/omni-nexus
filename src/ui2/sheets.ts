@@ -1,4 +1,5 @@
 import { testEmbedding } from '../providers/embedding/client';
+import { versionNow } from './news';
 import { soundEmbedSettings } from '../providers/sound/embed';
 import { soundData } from '../storage/sound-store';
 import { ttsData } from '../storage/tts-store';
@@ -206,6 +207,7 @@ const STATES: Record<string, (row: ShellRow) => string | [string, string]> = {
   '번역하는 글 모델': row => llmState(row.slot || 'tts:translation.llm'),
   // The character sheet's 목소리 row: the voice the character speaks with under the engine in use.
   목소리: () => voiceName(),
+  '업데이트 내역': () => versionNow(),
 };
 export function state(row: ShellRow & { n?: string; note?: string }): string | [string, string] {
   const real = STATES[row.n || '']?.(row);

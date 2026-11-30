@@ -13,6 +13,7 @@ import { VOICE_LIST } from './lists-voice';
 import { effectOptions, WORD_LIST } from './lists-words';
 import { psGet, psSet } from '../storage/device-store';
 import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
+import { clearLog, logBody, logText, newsBody } from './news';
 import { loadNotes, presetOptions } from './notes';
 import { runShell, shellCss, shellMarkup } from './shell.generated';
 import { act as backupAct, bundleOptions, loadBundles } from './backup';
@@ -39,7 +40,8 @@ const OLD: Record<string, Page[]> = {
   words: [{ label: '예전 화면', tab: 'curation', sound: 'sound', panel: 'sound-glossary' }],
   bgs: [{ label: '예전 화면', tab: 'curation', sound: 'asset', panel: 'emo-bg' }],
   gallery: [{ label: '예전 화면', tab: 'explorer' }],
-  manage: [{ label: '백업 · 문제 해결', tab: 'debug' }, { label: '업데이트', tab: 'changelog' }],
+  // 업데이트 내역 and 기록 are sheets of the shell (news.ts); the rest of the 1.x 디버그 screen (스크롤 · 태깅 진단) stays one tap away.
+  manage: [{ label: '예전 화면', tab: 'debug' }],
 };
 const WHOLE = new Set<string>();
 /** The lists that are shell lists already, by the name the shell gives each list. */
@@ -208,13 +210,15 @@ const HOOKS = {
       if (list?.act(name, tools(api, LIST_OF[area] || ''))) return true;
     }
     if (name === 'V5 할당량') { forgetQuota(); api?.redraw(); api?.toast('할당량을 다시 읽어요'); return true; }
-    // The log and the update notes are still the 1.x pages of 관리.
-    const page = name === '기록' ? 1 : name === '업데이트 내역' ? 2 : 0;
-    if (page) { chosen.manage = page; api?.redraw(); return true; }
+    // 기록: what the sheet shows is copied as text, or the log is emptied.
+    if (name === '기록 복사') { void navigator.clipboard?.writeText(logText()).then(() => api?.toast('기록을 복사했어요'), () => api?.toast('복사하지 못했어요')); return true; }
+    if (name === '기록 비우기') { clearLog(); api?.redraw(); api?.toast('기록을 비웠어요'); return true; }
     return false;
   },
   body(sheet: Sheet): string | undefined {
     if (!api) return undefined;
+    if (sheet.key === 'news') return newsBody();
+    if (sheet.key === 'log') return logBody();
     const list = listNow();
     if (sheet.key === 'item' && list?.move) return moveBody(list, api.V[NEW_FOLDER], sheet.arg === '+');
     // A list with no folders: the place sheets, or the one thing an item's ⋯ can do.
@@ -333,7 +337,16 @@ const EXTRA_CSS = `
 .u2body { height: 100%; }
 .oldpages { margin: 8px 0 4px; }
 .embedwrap { padding-bottom: 0; }
-::slotted([slot="embed"]) { display: block !important; position: static !important; grid-area: auto !important; min-height: 60vh; padding: 12px 16px 40px !important; overflow: visible !important; }
+::slotted([slot="embed"]) { display: block !important; position: static !important; grid-area: auto !important; min-height: 60vh; padding: 12px 16px 40px !important; overflow: visible !important;
+  /* A 1.x screen shown here takes this window's theme: its own colour names are given this window's colours
+     (it reads --bg, --text, --accent, --accent-soft and --ok from here already, by the same names). */
+  color: var(--text); --surface: var(--panel); --surface-2: var(--panel-2); --muted: var(--mute); --border: var(--line); --row: var(--ghost); --shadow: var(--pop);
+  --accent-dark: var(--accent-text); --accent-deep: var(--accent-text); --accent-lip: var(--accent-text); --ok-text: var(--ok); }
+/* In the light theme a 1.x screen keeps its own dark colours, on a panel of its own: it was drawn for a dark page
+   (light text set here and there by hand), and half of it taking this window's light colours is unreadable. */
+:host([data-mode="light"]) ::slotted([slot="embed"]) { margin: 4px 12px 24px; border-radius: 18px; background: #080b12; color: #f4f7fb;
+  --bg: #080b12; --surface: #101622; --surface-2: #161d2b; --text: #f4f7fb; --muted: #9497a9; --border: rgba(163, 184, 216, .16); --row: rgba(255, 255, 255, .03); --shadow: 0 8px 24px rgba(0, 0, 0, .35);
+  --accent: #7132f5; --accent-dark: #5741d8; --accent-deep: #5b1ecf; --accent-lip: #3d1894; --accent-soft: rgba(133, 91, 251, .16); --ok: #149e61; --ok-text: #026b3f; }
 `;
 
 /**
