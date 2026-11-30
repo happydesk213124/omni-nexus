@@ -155,6 +155,33 @@ export function resolveView(
   return null;
 }
 
+// The body a close-up names, in its cut's base or its person's action.
+const CLOSEUP_OF: ReadonlyArray<[RegExp, FrameName]> = [
+  [/\b(?:breasts?|chest|nipples?|cleavage|paizuri|bust|pectorals?|navel|stomach|belly|armpits?)\b/, 'chest'],
+  [/\b(?:face|eyes?|mouth|lips?|tongue|kiss(?:ing)?|ears?|cheeks?|tears?|teary|blush|smile|expression|neck)\b/, 'face'],
+  [/\b(?:hands?|fingers?|handjob|palms?|wrists?)\b/, 'hands'],
+  [/\b(?:feet|foot|toes?|footjob|soles?)\b/, 'feet'],
+  [/\b(?:crotch|pussy|penis|ass|hips?|thighs?|legs?|vaginal|penetration|insertion|anus|groin|panties)\b/, 'lower'],
+];
+
+/**
+ * The view of a close-up cut that carries no `frame` (a reply in the older format: the cut's kind said "close-up" and
+ * its base said of what). Such a cut used to send no saved looks at all, so a chest close-up went out with no top
+ * and was drawn bare. It is a view like any other now: what it names shows, and a close-up that names nothing is of
+ * a face.
+ * The cut's own line is asked first, the person's action only when that names no body: an action carries what goes
+ * on outside the cut too (the author's note asks for `sex` and a posture in every cut, for continuity).
+ */
+export function closeupView(base: unknown, action?: unknown): Frame {
+  const named = (value: unknown): FrameName[] => {
+    const text = cleanText(value, 2000).toLowerCase().replace(/[_-]+/g, ' ');
+    return CLOSEUP_OF.filter(([re]) => re.test(text)).map(([, name]) => name);
+  };
+  const of = named(base);
+  const names = of.length ? of : named(action);
+  return frameOf(names.length ? names : ['face'])!;
+}
+
 /**
  * The Danbooru tags that draw a view: what a tagger used to write itself (`close-up`, `upperbody`) for a comic cut,
  * and no longer needs to. A cowboy shot and a full body say nothing here: they are what a cut is without one.

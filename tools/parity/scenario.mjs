@@ -1732,12 +1732,12 @@ export async function runScenario(N, handles) {
       const captions = body.parameters.v4_prompt.caption.char_captions.map(c => c.char_caption);
       const closeup = captions.find(c => c.includes('teary eyes'));
       if (!closeup || closeup.startsWith(`${weight}::`) !== enabled) throw new Error(`closeup half wire mismatch: ${batch}/${enabled}`);
-      // 테아 is topless from the first cut. Her looks ride on a close-up only with the option on. Her top rides on none:
-      // a bared half sends none of its own clothes (`coat, topless` asked for it on and off at once). The state itself
-      // is said either way: a close-up that said nothing dressed her again.
-      if (closeup.includes('black hair') !== enabled) throw new Error(`closeup wardrobe mismatch: ${batch}/${enabled}/black hair`);
-      if (closeup.includes('coat')) throw new Error(`closeup sent the top of someone topless: ${batch}/${enabled}`);
-      if (!closeup.includes('topless')) throw new Error(`closeup lost the undress state: ${batch}/${enabled}`);
+      // 테아 is topless from the first cut, and this cut closes in on her eyes. A close-up is a view like any other
+      // now (1.x sent none of her looks without the option, so she had another face in each close-up): her hair rides
+      // either way, weighted down with the option on. Nothing of her chest is in view, so neither her top nor the
+      // word for its being off is said: a tag for what a cut does not show is drawn into it all the same.
+      if (!closeup.includes('black hair')) throw new Error(`closeup lost the face it closes in on: ${batch}/${enabled}`);
+      if (closeup.includes('coat') || closeup.includes('topless')) throw new Error(`a face close-up spoke of the chest: ${batch}/${enabled}: ${closeup}`);
       if (enabled) {
         const group=/^[\d.]+::([^]*?)::/.exec(closeup);
         if (!group || /coat|topless|teary eyes/.test(group[1]) || !closeup.slice(group[0].length).includes('teary eyes')) {

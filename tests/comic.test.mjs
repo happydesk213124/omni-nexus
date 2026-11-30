@@ -13,7 +13,7 @@ import {
 import { pickNextReadyShot } from "../.test-build/comic-schedule.mjs";
 import { comicPairsUsable, resolveComicUseCoords } from "../.test-build/comic-coords.mjs";
 import { formatComicNowWearingBlock, resolveComicSlotCostume } from "../.test-build/comic-costume.mjs";
-import { assignComicPagesToShots, attachInlineComicPages, comicCutHidesLooks, comicSlotLimit, normalizeComicCutKind, parseComicPages, shotKeepsComicSlots, takeComicGenerationSlots } from "../.test-build/comic-page.mjs";
+import { assignComicPagesToShots, attachInlineComicPages, comicSlotLimit, normalizeComicCutKind, parseComicPages, shotKeepsComicSlots, takeComicGenerationSlots } from "../.test-build/comic-page.mjs";
 import { stripComicKomaFromUc, stripComicPageStyleTags, stripComicStyleWords } from "../.test-build/comic-tags.mjs";
 import { comicSpeechCaption, composeComicSlotCaption } from "../.test-build/comic-caption.mjs";
 import { comicLlmWithMain, normalizeComicLlmBatch, resolveComicNaiParams } from "../.test-build/comic-params.mjs";
@@ -176,11 +176,6 @@ test("normalizeComicCutKind maps aliases and falls back to normal", () => {
   assert.equal(normalizeComicCutKind("upperbody"), "upperbody");
   assert.equal(normalizeComicCutKind("whatever"), "normal");
   assert.equal(normalizeComicCutKind(undefined), "normal");
-  assert.equal(comicCutHidesLooks("closeup"), true);
-  assert.equal(comicCutHidesLooks("cross_section"), true);
-  assert.equal(comicCutHidesLooks("normal"), false);
-  assert.equal(comicCutHidesLooks("upperbody"), false);
-  assert.equal(comicCutHidesLooks("background"), false);
 });
 
 const CUT_PAGE = {
@@ -302,6 +297,28 @@ test("attachInlineComicPages flattens cuts and passes cut_kind to characters", (
   assert.equal(shots[0].comic_page.koma, 3);
   assert.equal(shotKeepsComicSlots(shots[0]), true);
   assert.equal(shotKeepsComicSlots({ kind: "comic", characters: [{ name: "테아" }] }), false);
+});
+
+test("a cut person's frame and their cut's line reach the characters a page is captioned from", () => {
+  // The row generation reads is `shot.characters`, made of the page's slots. It left `frame` behind once: every cut
+  // was then captioned as if nobody had written one.
+  const shots = [{ kind: "comic", aspect: "portrait", characters: [{ name: "히나" }], comic_page: { cuts: [
+    { cut_kind: "normal", base: "bedroom", characters: [{ name: "히나", action: "sitting", frame: "upper, back" }] },
+    { cut_kind: "closeup", base: "2::close-up::, woman, chest", characters: [{ name: "히나", action: "close-up" }] },
+  ] } }];
+  attachInlineComicPages(shots);
+  const [wide, close] = shots[0].characters;
+  assert.equal(wide.frame, "upper, back");
+  assert.equal("frame" in close, false);
+  assert.equal(close.cut_base, "2::close-up::, woman, chest");
+  const stored = { name: "히나", gender: "girl", appearance: "girl, blonde hair, blue eyes", attire: "navy dress", bottoms: "black skirt" };
+  const back = composeComicSlotCaption(stored, wide);
+  assert.ok(back.includes("blonde hair") && back.includes("navy dress") && back.includes("from behind"), back);
+  assert.ok(!back.includes("blue eyes") && !back.includes("black skirt"), `seen from behind, waist up: ${back}`);
+  // The older format: the cut's kind says close-up and its base says of what. Her top, not her hair and not her skirt.
+  const chest = composeComicSlotCaption(stored, close);
+  assert.ok(chest.includes("navy dress") && chest.includes("breast focus"), chest);
+  assert.ok(!chest.includes("blonde hair") && !chest.includes("black skirt"), chest);
 });
 
 test("attachInlineComicPages ignores shot-root layout so characters stay the cast", () => {
@@ -484,7 +501,7 @@ test("composeComicSlotCaption forwards source/target/mutual as #-tags", () => {
   assert.match(receiver, /mutual#embrace/);
 });
 
-test("composeComicSlotCaption hides roster looks on closeup cuts but keeps action and speech", () => {
+test("a close-up cut sends the looks of what it closes in on, and nothing of the rest", () => {
   const caption = composeComicSlotCaption(
     {
       name: "히나",
@@ -502,11 +519,11 @@ test("composeComicSlotCaption hides roster looks on closeup cuts but keeps actio
       cut_kind: "closeup",
     },
   );
-  // This is the guard that proves looks-OFF: break it (apply roster looks
-  // here) and navy dress / blonde hair leak back into the caption.
-  assert.ok(!caption.includes("navy dress"), `looks leaked: ${caption}`);
-  assert.ok(!caption.includes("blonde hair"), `looks leaked: ${caption}`);
-  assert.ok(!caption.includes("hair ribbon"), `looks leaked: ${caption}`);
+  // A close-up of eyes is a view of a face: her hair and eyes, none of the dress below it. (It used to send no looks
+  // at all, so the same person had another face in every close-up.)
+  assert.ok(caption.includes("blonde hair") && caption.includes("blue eyes"), `a face close-up keeps the face: ${caption}`);
+  assert.ok(!caption.includes("navy dress") && !caption.includes("white apron"), `clothes out of view leaked: ${caption}`);
+  assert.match(caption, /portrait/);
   assert.match(caption, /teary eyes/);
   assert.match(caption, /source#grab/);
   assert.match(caption, /thought bubble, korean text:미안해/);
@@ -531,32 +548,29 @@ test('closeup half option includes the selected costume and every clothing state
   const stored = { name: 'A', gender: 'girl', appearance: 'girl, 2::black hair::, 1.7::blue eyes::',
     costumes: [{ name: 'default', attire: 'coat', bottoms: 'jeans' }, { name: 'school', attire: '2::white shirt::', bottoms: 'skirt' }], active_costume: 0 };
   for (const wear_state of ['clothed', 'torn', 'top_half', 'bottom_half', 'half', 'topless', 'bottomless', 'completely']) {
-    const slot = { name: 'A', cut_kind: 'closeup', costume: 'school', wear_state, action: 'smile', text: '안녕, 친구', bubble: 'speech' };
+    // A close-up of a face and a chest: hair, eyes and the top are in view, the skirt is not.
+    const slot = { name: 'A', cut_kind: 'closeup', cut_base: '2::close-up::, woman, face, chest', costume: 'school', wear_state, action: 'smile', text: '안녕, 친구', bubble: 'speech' };
     const caption = composeComicSlotCaption(stored, slot, { comic_closeup_character_half: true });
     assert.match(caption, /^0\.5::girl, black hair, blue eyes/);
     assert.match(caption, /^0\.5::girl, black hair, blue eyes::,/);
     assert.match(caption, /smile.*korean text:안녕, 친구$/);
-    assert.doesNotMatch(caption, /coat|jeans/);
-    if (wear_state === 'completely') {
-      assert.match(caption, /completely nude/);
-      assert.doesNotMatch(caption, /white shirt|skirt/);
-    } else if (wear_state === 'topless') {
-      // The bared half sends none of its own clothes: the top with the top off, the bottoms with the bottoms off.
-      assert.match(caption, /skirt/); assert.doesNotMatch(caption, /white shirt/);
-    } else if (wear_state === 'bottomless') {
-      assert.match(caption, /2::white shirt::/); assert.doesNotMatch(caption, /skirt/);
-    } else assert.match(caption, /2::white shirt::.*skirt/);
-    // Without the option a close-up carries no looks and no clothes, and one plain word for the state its person is in.
-    // (A half that is half off says how its clothes are worn: opened, or pulled aside.)
-    const word = { clothed: '', torn: 'torn clothes', top_half: 'open clothes', bottom_half: 'clothes pull', half: 'open clothes', topless: 'topless', bottomless: 'bottomless', completely: 'completely nude' }[wear_state];
+    assert.doesNotMatch(caption, /coat|jeans|skirt|pussy|bottomless|clothes pull/, 'nothing below the waist is in view');
+    // The top is sent unless it is off; a bared top says so, and a top half off says how it is worn.
+    if (wear_state === 'completely' || wear_state === 'topless') assert.doesNotMatch(caption, /white shirt/);
+    else assert.match(caption, /2::white shirt::/);
+    const said = { completely: /completely nude/, topless: /topless/, top_half: /open clothes/, half: /open clothes/, torn: /torn clothes/ }[wear_state];
+    if (said) assert.match(caption, said); else assert.doesNotMatch(caption, /nude|topless|open clothes|torn|nipples|nsfw/);
+    // Without the option: the same tags, unweighted.
     const off = composeComicSlotCaption(stored, slot, { comic_closeup_character_half: false });
-    assert.doesNotMatch(off, /black hair|white shirt|skirt|0\.5::|nipples|pussy|nsfw/);
+    assert.doesNotMatch(off, /0\.5::/);
+    assert.match(off, /^girl, 2::black hair::, 1\.7::blue eyes::/);
+    assert.equal(/white shirt/.test(off), /white shirt/.test(caption));
+    // A cross-section cut is a view inside a body: no looks and no clothes, and one plain word for the state its person is in.
+    const word = { clothed: '', torn: 'torn clothes', top_half: 'open clothes', bottom_half: 'clothes pull', half: 'open clothes', topless: 'topless', bottomless: 'bottomless', completely: 'completely nude' }[wear_state];
     const cross = composeComicSlotCaption(stored, { ...slot, cut_kind: 'cross_section' }, { comic_closeup_character_half: true });
     assert.doesNotMatch(cross, /black hair|white shirt|skirt|0\.5::|nipples|pussy|nsfw/);
-    for (const text of [off, cross]) {
-      if (word) assert.ok(text.split(',').map(tag => tag.trim()).includes(word), `${wear_state}: ${text}`);
-      else assert.doesNotMatch(text, /nude|topless|bottomless|torn/);
-    }
+    if (word) assert.ok(cross.split(',').map(tag => tag.trim()).includes(word), `${wear_state}: ${cross}`);
+    else assert.doesNotMatch(cross, /nude|topless|bottomless|torn/);
   }
 });
 
@@ -612,7 +626,7 @@ test('closeup uses the selected appearance weight including zero and keeps tail 
   const stored = { gender: 'girl', appearance: 'girl, 2::black hair::',
     costumes: [{name: 'school', attire: '2::white shirt::', bottoms: 'skirt'}] };
   for (const weight of [0, 0.1, 0.2, 0.3, 0.4, 0.6, 0.7]) {
-    const caption = composeComicSlotCaption(stored, {cut_kind:'closeup', costume:'school', action:'1.7::smile::'},
+    const caption = composeComicSlotCaption(stored, {cut_kind:'closeup', cut_base:'2::close-up::, woman, face, chest', costume:'school', action:'1.7::smile::'},
       {comic_closeup_character_half:true, comic_closeup_character_weight:weight});
     assert.ok(caption.startsWith(`${weight}::girl, black hair::`),caption);
     assert.match(caption,/2::white shirt::.*1\.7::smile::/);

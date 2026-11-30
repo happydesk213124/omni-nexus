@@ -260,9 +260,19 @@ test('a comic cut character carries a frame; a close-up with one keeps what it c
   assert.ok(has(framed, 'large breasts', 'white shirt', 'close-up'), framed);
   assert.ok(hasNone(framed, 'silver hair', 'red eyes', 'skirt'), framed);
   assert.ok(has(framed, 'breast focus'), 'the framing itself is added: the model no longer writes it');
-  // A close-up that says nothing of what it closes in on: no looks, as before. The switch does not matter.
-  const bare = api.composeComicSlotCaption(man, page.slots[1], on);
-  assert.ok(hasNone(bare, 'black hair', 'blue shirt', 'tan skin'), bare);
+  // Someone in that cut with no frame of their own: the cut's line says what it closes in on (a chest), and they are
+  // seen the same way. Such a cut used to send none of their looks or clothes.
+  assert.equal(page.slots[1].cut_base, '2::close-up::, woman, chest');
+  const other = api.composeComicSlotCaption(man, page.slots[1], on);
+  assert.ok(has(other, 'blue shirt', 'breast focus'), other);
+  assert.ok(hasNone(other, 'black hair'), other);
+  // A close-up that names no body at all is of a face.
+  const plain = api.composeComicSlotCaption(man, { name: '준', action: 'close-up', cut_kind: 'closeup' }, on);
+  assert.ok(has(plain, 'black hair', 'portrait'), plain);
+  assert.ok(hasNone(plain, 'blue shirt'), plain);
+  // The cut's own line is asked before their action: `sex` and a posture ride in every action, for continuity.
+  assert.equal([...api.closeupView('2::close-up::, woman, eyes, teary', 'deep penetration, lying').parts].sort().join(' '), 'face hair');
+  assert.equal([...api.closeupView('2::close-up::', 'hand on thigh').parts].sort().join(' '), 'feet hands lower');
   assert.equal(api.composeComicSlotCaption(woman, page.slots[0], {}), framed);
   // A normal cut with a frame is filtered too.
   const normal = api.composeComicSlotCaption(woman, { ...page.slots[0], cut_kind: 'normal', frame: 'upper, back' }, on);

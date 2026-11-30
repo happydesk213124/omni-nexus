@@ -41,12 +41,6 @@ export function normalizeComicCutKind(value: unknown): ComicCutKind {
   return 'normal';
 }
 
-/** Cuts that never apply roster looks/costume — caption carries visible detail only. */
-export function comicCutHidesLooks(kind: unknown): boolean {
-  const k = normalizeComicCutKind(kind);
-  return k === 'closeup' || k === 'cross_section';
-}
-
 const CUT_LABELS: Record<ComicCutKind, string> = {
   normal: 'scene',
   background: 'scenery',
@@ -92,6 +86,8 @@ export interface ComicSlot {
   center_y: number | null;
   cut_kind: ComicCutKind;
   frame?: string;
+  /** The cut's own base: what an older close-up cut closes in on is said there (`2::close-up::, woman, chest`). */
+  cut_base?: string;
 }
 
 export interface ComicPage {
@@ -202,7 +198,7 @@ export function parseComicPages(raw: unknown): ComicPage[] {
     for (const cut of cuts) {
       for (const ch of cut.characters) {
         if (slots.length >= COMIC_SLOT_MAX) break;
-        slots.push({ ...ch, cut_kind: cut.cut_kind });
+        slots.push({ ...ch, cut_kind: cut.cut_kind, ...(cut.base ? { cut_base: cut.base } : {}) });
       }
       if (slots.length >= COMIC_SLOT_MAX) break;
     }
@@ -237,6 +233,10 @@ export function comicSlotToCharacter(slot: ComicSlot): ShotCharacter {
     center_y: slot.center_y ?? undefined,
     bubble: slot.bubble,
     cut_kind: slot.cut_kind,
+    // Their framing rides along: this is the row a page's people are captioned from, and one that left `frame` behind
+    // captioned every cut as if nobody had written one.
+    ...(slot.frame ? { frame: slot.frame } : {}),
+    ...(slot.cut_base ? { cut_base: slot.cut_base } : {}),
   };
 }
 

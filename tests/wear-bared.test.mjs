@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 
 // A bared half sends none of its own clothes (`white shirt, 2::topless::` asked for a shirt on and off at once, and a
-// comic answered it differently in every cut), and a close-up cut says the undress state its person is in.
+// comic answered it differently in every cut), and a close-up cut is dressed as its person is, in what it shows of them.
 const bundle = await build({ stdin: { contents: `
   export { composeCharacterCaptionTags } from './src/domain/character/tags';
   export { wornLess } from './src/domain/character/frame';
@@ -37,23 +37,36 @@ test('the other states are as they were: dressed and torn keep everything, nude 
   assert.ok(has(caption('completely'), 'completely nude'));
 });
 
-test('a close-up cut says the state its person is in, one plain word; dressed says nothing', () => {
-  const slot = wear_state => ({ name: '하린', action: 'close-up, hand on cheek', cut_kind: 'closeup', bubble: 'speech', text: '', ...(wear_state ? { wear_state } : {}) });
-  const word = { torn: 'torn clothes', top_half: 'open clothes', bottom_half: 'clothes pull', half: 'open clothes', topless: 'topless', bottomless: 'bottomless', completely: 'completely nude' };
-  for (const [state, said] of Object.entries(word)) {
-    const text = api.composeComicSlotCaption(woman, slot(state), {});
-    assert.ok(has(text, said, 'close-up', 'hand on cheek'), `${state}: ${text}`);
-    assert.ok(hasNone(text, 'white shirt', 'black skirt', 'pale skin', 'nipples', 'pussy', 'nsfw'), `${state}: no clothes, looks or anatomy`);
+test('a close-up cut is dressed as its person is, in what it shows of them; a cross-section cut says the state in one word', () => {
+  // A chest close-up (the older format: the cut's line says of what). It used to send no clothes at all, and a
+  // dressed chest was drawn bare.
+  const slot = (wear_state, cut_base = '2::close-up::, woman, chest') => ({ name: '하린', action: 'close-up', cut_kind: 'closeup', cut_base, bubble: 'speech', text: '', ...(wear_state ? { wear_state } : {}) });
+  const at = (state, base) => api.composeComicSlotCaption(woman, slot(state, base), {});
+  for (const state of ['clothed', '', 'bottom_half', 'bottomless']) {
+    assert.ok(has(at(state), 'white shirt', 'black jacket'), `${state}: the top is on: ${at(state)}`);
+    assert.ok(hasNone(at(state), 'black skirt', 'nude', 'topless', 'bottomless', 'clothes pull', 'nipples', 'pussy', 'nsfw'), `${state}: ${at(state)}`);
   }
-  assert.equal(api.composeComicSlotCaption(woman, slot('clothed'), {}), api.composeComicSlotCaption(woman, slot(''), {}));
-  assert.ok(hasNone(api.composeComicSlotCaption(woman, slot('clothed'), {}), 'nude', 'topless', 'torn clothes'));
+  assert.ok(has(at('top_half'), 'white shirt', 'open clothes', 'nipples'), at('top_half'));
+  assert.ok(has(at('half'), 'white shirt', 'open clothes'), at('half'));
+  for (const state of ['topless', 'completely']) {
+    assert.ok(hasNone(at(state), 'white shirt', 'black jacket', 'black skirt', 'pussy'), `${state}: ${at(state)}`);
+    assert.ok(has(at(state), 'nipples'), `${state}: ${at(state)}`);
+  }
+  // Below the waist it is the bottoms that count.
+  const crotch = '2::close-up::, woman, crotch';
+  assert.ok(has(at('topless', crotch), 'black skirt') && hasNone(at('topless', crotch), 'white shirt', 'topless', 'nipples', 'pussy'), at('topless', crotch));
+  assert.ok(has(at('bottomless', crotch), 'bottomless', 'pussy') && hasNone(at('bottomless', crotch), 'black skirt', 'white shirt'), at('bottomless', crotch));
   // Nothing written on the cut: the state saved for them.
-  assert.ok(has(api.composeComicSlotCaption({ ...woman, wear_state: 'nude' }, slot(''), {}), 'open clothes', 'clothes pull'), 'a saved nude: both halves half off');
-  // A cross-section cut is the same kind of cut.
-  assert.ok(has(api.composeComicSlotCaption(woman, { ...slot('completely'), cut_kind: 'cross_section' }, {}), 'completely nude'));
-  // Someone written as under 18: never.
-  for (const state of Object.keys(word)) {
-    assert.doesNotMatch(api.composeComicSlotCaption({ ...woman, age: '15' }, slot(state), {}), /nude|topless|bottomless/, state);
+  assert.ok(has(api.composeComicSlotCaption({ ...woman, wear_state: 'nude' }, slot(''), {}), 'white shirt', 'open clothes'), 'a saved nude: half off');
+  // A cross-section cut is a view inside a body: no clothes, and one plain word for the state.
+  const inside = state => api.composeComicSlotCaption(woman, { ...slot(state), cut_kind: 'cross_section', action: 'cross-section, womb' }, {});
+  assert.ok(has(inside('completely'), 'completely nude') && hasNone(inside('completely'), 'white shirt', 'pale skin', 'nipples', 'pussy'), inside('completely'));
+  assert.ok(hasNone(inside('clothed'), 'nude', 'topless', 'torn clothes'));
+  // Someone written as under 18: never, in either kind of cut.
+  for (const state of ['torn', 'top_half', 'bottom_half', 'half', 'topless', 'bottomless', 'completely']) for (const base of [undefined, crotch]) {
+    const child = { ...woman, age: '15' };
+    assert.doesNotMatch(api.composeComicSlotCaption(child, slot(state, base), {}), /nude|topless|bottomless|nipples|pussy|open clothes|clothes pull/, state);
+    assert.doesNotMatch(api.composeComicSlotCaption(child, { ...slot(state), cut_kind: 'cross_section' }, {}), /nude|topless|bottomless/, state);
   }
 });
 
