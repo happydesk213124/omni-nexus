@@ -354,6 +354,25 @@ h2:first-child { margin-top: 12px; }
 .quota b { font-size: var(--f-l); color: var(--accent-text); }
 .quota .seek { grid-column: 1 / -1; height: 7px; }
 .quota em { grid-column: 1 / -1; font-style: normal; font-size: 11px; color: var(--mute); }
+/* a library's selection and its actions */
+.item.on .pic { outline: 3px solid var(--accent); outline-offset: -3px; }
+.item .check { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; background: var(--bg); border: 2px solid var(--text); color: var(--accent-ink); }
+.item.on .check { background: var(--accent); border-color: var(--accent); }
+.libbar { position: sticky; bottom: 12px; z-index: 4; display: flex; align-items: center; gap: 6px; margin-top: 14px; padding: 8px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--pop); overflow-x: auto; scrollbar-width: none; }
+.libbar b { flex: 1; min-width: 56px; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--f-s); }
+.libbar .btn { flex: none; }
+.sheet .libbar { bottom: 0; }
+/* the selected name on its own line, every action visible under it */
+.libbar { flex-wrap: wrap; overflow: visible; }
+.libbar b { flex: 1 0 100%; padding: 2px 6px 0; }
+.libbar .btn { flex: 1 1 auto; justify-content: center; }
+/* ⋯ sits on the name line; the actions fill the line under it */
+.libbar b { flex: 1 0 calc(100% - 60px); }
+.libbar .btn[aria-label] { order: 1; flex: 0 0 auto; height: 28px; }
+.libbar .btn:not([aria-label]) { order: 2; }
+/* a scope switch takes its own line so the search box keeps its width */
+.bar { flex-wrap: wrap; }
+.bar .seg { order: 3; flex: 1 0 100%; }
 </style>
 </head>
 <body>
@@ -1368,6 +1387,14 @@ MOVES.push(
   ['크게 보기', '위쪽 버튼 없음. 버튼은 아래 한 줄, 좌우로 밀어 넘기고 아래로 밀어 닫는다'],
 );
 
+/* the selected item's ⋯, the same for every list */
+SHEETS.item = { title: arg => arg, sections: [{ t: '이것', rows: [
+  { n: '복제', k: 'nav', open: '' }, { n: '폴더로 옮기기', k: 'nav', open: '' }, { n: '', k: 'btn', o: [['삭제', 'bad']] },
+] }] };
+for (const [key, def] of Object.entries(SHEETS)) if (key.startsWith('menu:')) def.sections[0].rows = def.sections[0].rows.filter(row => row.n !== '여러 개 고르기');
+RULES[3] = '목록은 전부 같은 모양이고 홈과 쓰는 영역 맨 위에 있다. 누르면 고르고, 한 번 더 누르거나 수정을 눌러야 열린다';
+MOVES.push(['목록은 고르기 먼저', '1버전처럼 눌러서 고르면 아래 줄에 그것의 동작(수정 · 참고컷 생성 · Vibe컷 생성 · 2순위로 …)이 나온다. 여러 개 고르기는 도구 줄의 「여러 개」']);
+
 /* One sentence per setting. The key is the row's name, so the same name always means the same thing.
    A row with nothing here needs no explaining. */
 const SAY = {
@@ -1614,13 +1641,32 @@ function sectionHtml(sec) {
     + (sec.adv ? `${open ? `<div class="advrows${fresh === sec.key ? ' fresh' : ''}">${sec.adv.map(rowHtml).join('')}</div>` : ''}<button class="adv" data-adv="${sec.key}" aria-expanded="${open}">${open ? '접기' : `고급 ${sec.adv.length}개`} ${ic('chev', 14)}</button>` : '')
     + `</div></section>`;
 }
+/* A library picks first and opens second. A tap selects; the selected tile's actions sit in one row under the list;
+   a second tap on it, or 수정, opens it. 여러 개 turns the taps into check marks. */
+const SEL = { 스타일: '프리셋 1' }, MULTI = {};
+const LIB_ACTS = {
+  스타일: [['수정', 'open'], ['참고컷 생성'], ['Vibe컷 생성'], ['2순위로']],
+  캐릭터: [['수정', 'open'], ['참고컷 생성'], ['목소리 듣기']],
+  목소리: [['수정', 'open'], ['듣기']], 음악: [['수정', 'open'], ['듣기']], 효과음: [['수정', 'open'], ['듣기']],
+  낱말: [['수정', 'open']], 배경: [['크게 보기'], ['리롤']], 갤러리: [['크게 보기'], ['저장'], ['즐겨찾기']],
+};
 function libHtml(lib) {
-  const tiles = lib.items.map(([name, sub, tag]) => `<button class="item" data-open="${lib.sheet}" data-arg="${name}"><span class="pic">${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}">${tag.replace('!', '')}</i>` : ''}${[...name][0]}</span><b>${name}</b><span>${sub}</span></button>`).join('');
-  if (lib.bare) return `<div class="grid" style="margin-top:12px">${tiles}</div>`;
+  const key = lib.menuKey || `${lib.sheet}-list`, multi = MULTI[key], picked = SEL[key];
+  const tiles = lib.items.map(([name, sub, tag]) => {
+    const on = multi ? multi.has(name) : picked === name;
+    return `<button class="item${on ? ' on' : ''}" data-pick="${key}" data-open="${lib.sheet}" data-arg="${esc(name)}"><span class="pic">${multi ? `<i class="check">${on ? '✓' : ''}</i>` : ''}${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}">${tag.replace('!', '')}</i>` : ''}${[...name][0]}</span><b>${name}</b><span>${sub}</span></button>`;
+  }).join('');
+  const acts = LIB_ACTS[lib.menuKey] || [['수정', 'open']];
+  const bar = multi
+    ? `<div class="libbar"><b>${multi.size}개 고름</b><button class="btn sm" data-act="폴더로 옮기기">폴더로</button><button class="btn sm" data-act="고른 것 내보내기">내보내기</button><button class="btn sm bad" data-act="고른 것 삭제">삭제</button><button class="btn sm pri" data-multi="${key}">끝</button></div>`
+    : picked && lib.items.some(([name]) => name === picked)
+      ? `<div class="libbar"><b>${esc(picked)}</b>${acts.map(([label, how]) => how === 'open' ? `<button class="btn sm pri" data-open="${lib.sheet}" data-arg="${esc(picked)}">${label}</button>` : `<button class="btn sm" data-act="${esc(picked)} · ${label}">${label}</button>`).join('')}<button class="btn sm" data-open="item" data-arg="${esc(picked)}" aria-label="더 보기">${ic('dots', 16)}</button></div>`
+      : '';
+  if (lib.bare) return `<div class="grid" style="margin-top:12px">${tiles}</div>${bar}`;
   return `<div class="bar"><label class="find">${ic('search', 18)}<input placeholder="${lib.find}"></label>`
     + (lib.scope ? `<div class="seg">${lib.scope.map((s, at) => `<button aria-pressed="${at === 0}" data-act="${s}">${s}</button>`).join('')}</div>` : '')
-    + `<button class="btn" data-open="menu:${lib.menuKey}" data-arg="${lib.menuKey}" aria-label="더 보기">${ic('dots', 18)}</button></div>`
-    + `<div class="grid"><button class="item add" data-open="${lib.sheet}" data-arg="${lib.add}"><span class="pic">${ic('plus', 26)}</span><b>${lib.add}</b></button>${tiles}</div>`;
+    + `<button class="btn${multi ? ' pri' : ''}" data-multi="${key}">여러 개</button><button class="btn" data-open="menu:${lib.menuKey}" data-arg="${lib.menuKey}" aria-label="더 보기">${ic('dots', 18)}</button></div>`
+    + `<div class="grid"><button class="item add" data-open="${lib.sheet}" data-arg="${lib.add}"><span class="pic">${ic('plus', 26)}</span><b>${lib.add}</b></button>${tiles}</div>${bar}`;
 }
 const tile = (id, sum) => `<button class="tile" data-go="${id}">${ic(id, 24)}<b>${AREAS[id].name}</b>${sum ? `<span>${sum}</span>` : ''}</button>`;
 
@@ -1862,6 +1908,13 @@ document.addEventListener('click', event => {
   if ((el = hit('[data-found]'))) {
     const { found, area, sec, advd } = el.dataset; if (advd) OPEN.add(sec); go(area);
     const row = $(`[data-id="${CSS.escape(found)}"]`); row?.scrollIntoView({ block: 'center' }); row?.classList.add('flash'); return;
+  }
+  if ((el = hit('[data-multi]'))) { const key = el.dataset.multi; MULTI[key] = MULTI[key] ? null : new Set(); delete SEL[key]; redraw(); return; }
+  if ((el = hit('[data-pick]'))) {
+    const key = el.dataset.pick, name = el.dataset.arg;
+    if (MULTI[key]) { MULTI[key].has(name) ? MULTI[key].delete(name) : MULTI[key].add(name); redraw(); return; }
+    if (SEL[key] === name) return openSheet(el.dataset.open, name);
+    SEL[key] = name; redraw(); return;
   }
   if ((el = hit('[data-act]'))) return el.classList.contains('bad') ? openSheet('ask', el.dataset.act) : toast(`${el.dataset.act} · 껍데기라 동작은 없어요`);
   if ((el = hit('[data-open]'))) return openSheet(el.dataset.open, el.dataset.arg, Number(el.dataset.at || 0));
