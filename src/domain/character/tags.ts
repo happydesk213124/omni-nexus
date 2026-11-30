@@ -465,11 +465,14 @@ export function stripPersonCountTags(tags: unknown): string {
 }
 
 /** Per-character captions may only say `girl`/`boy`, never a count. */
-/** True when one of these tags is `upper body` (any weight, brackets or underscore). */
+/**
+ * True when one of these tags is `upper body`, however it is written: any weight or brackets, `upper_body`,
+ * `upperbody` (what the comic prompt says), `upper-body`, `upper body shot`. Only the exact tag `upper body` was
+ * taken once, and every other spelling sent the skirt along.
+ */
 export function tagsFrameUpperBody(...values: unknown[]): boolean {
-  return splitTagTokens(joinTags(...values)).some(tag => tag.toLowerCase()
-    .replace(/^-?\d+(?:\.\d+)?::|::$/g, '').replace(/[(){}[\]]/g, '').replace(/:-?\d+(?:\.\d+)?$/, '')
-    .replace(/_/g, ' ').trim() === 'upper body');
+  return splitTagTokens(joinTags(...values)).some(tag => /^upper[\s_-]*body(?:[\s_-]*(?:shot|view|portrait|framing))?$/.test(tag.toLowerCase()
+    .replace(/^-?\d+(?:\.\d+)?::|::$/g, '').replace(/[(){}[\]]/g, '').replace(/:-?\d+(?:\.\d+)?$/, '').trim()));
 }
 
 export function normalizeCharacterCaptionTags(tags: unknown): string {
@@ -751,7 +754,12 @@ function composeCaption(
   // 구도 (frame.ts): the framing the tagger named. Only the saved looks of what it shows are sent; null is no framing,
   // and every line below then gives what it always gave. A frame speaks for the viewpoint person too (`hands, pov`),
   // so the older `pov` list is read only without one.
-  const frame = frameOf(shot?.frame);
+  // `upper body` among this character's own tags is that framing said in a tag: their legs are out of the picture,
+  // so nothing below the waist is sent (once only the 하의 slot was held back, and boots kept in 상의, a tail, thighs
+  // in 외형 and the 신발 slot all went along). It works with or without 구도에 맞는 태그만, as it always did. The
+  // viewpoint person named by the older `pov` list keeps that list's own reading.
+  const upperBody = tagsFrameUpperBody(shot?.pose, shot?.action, shot?.gaze, shot?.left_hand, shot?.right_hand);
+  const frame = frameOf(shot?.frame) ?? (upperBody && !povParts(shot?.pov) ? frameOf('upper') : null);
   // The viewpoint person's own word for it stands as well: nothing of theirs is added by a wear state they are not seen in.
   const inFrame = (action: string): string => seenOnly || frame?.pov ? sizedPenis(action, savedPenis) : action;
   const resolvedCostume = resolveCostumeWear(stored || {}, shot?.costume, stored?.active_costume);
@@ -789,9 +797,6 @@ function composeCaption(
   const penis = normalizePenisSize(stored?.penis_size);
   const breastSize = normalizeBreastSize(stored?.breast_size);
   const body = wearBody(gender, !!penis, !!breastSize);
-  // `upper body` among this character's own tags: their legs are out of frame, so
-  // their bottoms are never drawn and no bottoms tags are sent.
-  const upperBody = tagsFrameUpperBody(shot?.pose, shot?.action, shot?.gaze, shot?.left_hand, shot?.right_hand);
   // The viewpoint person: their face and looks are out of frame, and a look sent anyway draws them as another person
   // in the picture. Only what the shot says shows of them goes; the body type they show the tagger writes in the action.
   const shows = { upper: !frame || frame.parts.has('upper'), lower: !frame || frame.parts.has('lower') };
@@ -823,7 +828,8 @@ function composeCaption(
   const dressed = (tags: string, slot: 'upper' | 'lower'): string => bared ? wornLess(tags, slot, bared) : tags;
   const wornAttire = dressed(frame ? wornInFrame(attire, 'upper', frame) : attire, 'upper');
   const wornBottoms = dressed(frame ? wornInFrame(bottoms, 'lower', frame) : bottoms, 'lower');
-  const wear = wearTagsForWearState(joinTags(wornAttire, upperBody ? '' : wornBottoms), wearState, gender, penis, !seenOnly, shows, body);
+  // (`upper body` is the frame's to answer now: it holds the bottoms back with everything else below the waist.)
+  const wear = wearTagsForWearState(joinTags(wornAttire, wornBottoms), wearState, gender, penis, !seenOnly, shows, body);
   const explicitGender = normalizeGender(shot?.gender ?? stored?.gender ?? stored?.sex);
   const build = frameShowsBuild(frame);
   const heightCap = options.character_height === false || !build ? '' : formatHeightCaption(

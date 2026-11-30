@@ -92,7 +92,9 @@ export function composeComicSlotCaption(
     sex: slot.sex,
     wear_state: slot.wear_state,
     nude: slot.nude,
-    frame,
+    // A cut of the kind `upperbody` shows nobody below the waist, whatever was written in their action: the prompt asks
+    // the model to leave bottoms out, but those are added here from the saved costume, where it has no say.
+    frame: frame ?? (normalizeComicCutKind((slot as { cut_kind?: unknown }).cut_kind) === 'upperbody' ? 'upper' : undefined),
   }, options);
   const speech = comicSpeechCaption(slot.bubble, slot.speech || slot.text, speechStyleFromCard(options));
   if (half) {
