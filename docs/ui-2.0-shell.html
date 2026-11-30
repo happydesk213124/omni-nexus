@@ -349,6 +349,11 @@ h2:first-child { margin-top: 12px; }
 .fvlines .hit.cur { border-left: 3px solid var(--accent); }
 /* with the picture folded, the open card gets its room */
 .fv:not(:has(.fvpic)) .fvcard { max-height: 62dvh; }
+.quota { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; width: 100%; padding: 10px 12px; border-radius: var(--r-ctl); background: color-mix(in srgb, var(--bg) 55%, transparent); text-align: left; }
+.quota span { font-size: var(--f-s); color: var(--mute); }
+.quota b { font-size: var(--f-l); color: var(--accent-text); }
+.quota .seek { grid-column: 1 / -1; height: 7px; }
+.quota em { grid-column: 1 / -1; font-style: normal; font-size: 11px; color: var(--mute); }
 </style>
 </head>
 <body>
@@ -1222,7 +1227,7 @@ HOME.push(
   { t: '기본', tiles: [['link', '모델 · 키'], ['screen', '버튼 · 알림'], ['backup', '내보내기']] },
 );
 
-/* ---------------------------------------------------------------- the plan
+/* ---------------------------------------------------------------- the plan (NEED: see below)
    This file is the plan as well as the picture. Three things carry it:
    `old` on a row  = the 1.x label it replaces (nothing may be lost: search finds either name);
    NEED[name]      = what has to change when that row is wired, when it is more than reading and writing one key;
@@ -1255,6 +1260,7 @@ const NEED = {
   '고르는 방법': '목소리·음악·효과음·배경의 선택지 이름을 한 벌로 맞춘다. 값은 각자 그대로',
   '메인 태거 노트': '프리셋 고르기는 지금 있는 것. 채팅 창에서도 같은 요청을 쓴다',
   '버전': '모델 설정의 NAI5/NAI4 탭이 고르던 값',
+  'V5 할당량': '디버그의 할당량 읽기를 그대로 쓴다. 홈·뷰어·API 연결 세 곳이 같은 값을 보여 주고, 생성이 끝날 때마다 새로 읽는다',
 };
 const MOVES = [
   ['캐릭터 하나 = 창 하나', '삽화 캐릭터·TTS 캐릭터·감정 에셋 세 저장소는 그대로 두고, 이름으로 이어서 한 창에 보여 준다'],
@@ -1310,9 +1316,8 @@ MOVES[3] = ['플로팅 뷰어 = 카드 묶음', '그림 카드 + 한 줄 재생�
 
 /* What is checked every day is on the first screen: the Anlas left is a chip on home and a line in the viewer,
    and sits with the picture model under 연결 rather than under 디버그. */
-STATUS.splice(1, 0, ['plain', '할당량 · Anlas 9,820', 'link']);
 const quota = AREAS.debug.sections[0].rows.splice(1, 1)[0];
-Object.assign(quota, { n: '할당량', note: '9,820 · Opus', old: '디버그 › 할당량 · NovelAI 할당량' });
+Object.assign(quota, { n: 'V5 할당량', note: '72% 남음 · Anlas 9,820', old: '디버그 › 할당량 · NovelAI 할당량 (구독 Anlas · Opus · V5)' });
 AREAS.link.sections[0].rows.splice(1, 0, quota);
 SHEETS.keys = { name: '키', title: arg => arg, sub: '바로 저장', sections: [{ t: '넣어 둔 키', rows: [
   { n: '•••• 4f2a', k: 'btn', o: [['지우기', 'bad']] },
@@ -1621,10 +1626,14 @@ const tile = (id, sum) => `<button class="tile" data-go="${id}">${ic(id, 24)}<b>
 
 const lookHtml = () => `<div class="card"><div class="row col"><div class="name"><span>밝기</span></div><div class="ctl"><div class="seg">${[['sys', '시스템 따라'], ['light', '밝게'], ['dark', '어둡게']].map(([val, label]) => `<button data-set="theme" data-val="${val}" aria-pressed="${V.theme === val}">${label}</button>`).join('')}</div></div></div>`
   + `<div class="row"><div class="name"><span>색</span><em>${TINTS[V.tint].name}</em></div><div class="ctl">${Object.entries(TINTS).map(([key, tint]) => `<button class="swatch" data-set="tint" data-val="${key}" aria-pressed="${V.tint === key}" aria-label="${tint.name}" style="--c:${tint.d[0]}"></button>`).join('')}</div></div></div>`;
+/* the V5 share left is what is checked before drawing; Anlas and the plan come after it */
+const QUOTA = { v5: 72, anlas: '9,820', plan: 'Opus' };
+const quotaBar = () => `<button class="quota" data-go="link"><span>V5 할당량</span><b>${QUOTA.v5}% 남음</b><div class="seek"><i style="width:${QUOTA.v5}%"></i></div><em>Anlas ${QUOTA.anlas} · ${QUOTA.plan}</em></button>`;
 function homeHtml() {
   const on = V.power;
   return `<div class="wrap"><div class="status"><div class="line">${logo(30)}<b>${on ? '켜져 있어요' : '꺼져 있어요'}</b>${sw('power', on)}</div>`
     + `<div class="chips">${STATUS.map(([tone, label, area]) => `<button class="chip ${tone}" data-go="${area}">${label}</button>`).join('')}</div>`
+    + quotaBar()
     + `<div class="chips"><button class="btn sm pri" data-act="빠른 설정">${ic('bolt', 16)}빠른 설정</button><button class="btn sm" data-act="지금 그리기">지금 그리기</button></div></div>`
     + `<div class="tiles home">${HOME.flatMap(group => group.tiles).map(([id, sum]) => tile(id, sum)).join('')}</div>`
     + `<h2>검사용</h2><div class="card"><div class="row tap" data-go="chat"><div class="name"><span>채팅 화면 보기</span></div><div class="ctl">${ic('chev', 18)}</div></div><div class="row tap" data-go="plan"><div class="name"><span>계획 보기</span></div><div class="ctl">${ic('chev', 18)}</div></div>`
@@ -1704,7 +1713,7 @@ const FV_CARDS = {
   music: () => `<div><b>비 오는 밤</b> <span style="color:var(--mute)">잔잔 · 밤</span></div>${seek(58, '1:42', '2:55')}<div class="chips mid"><button class="btn sm pri" data-act="음악 재생">${ic('play', 16)}재생</button><button class="btn sm" data-open="bgm" data-arg="음악 고르기">곡 고르기</button></div>`
     + `<div class="chips mid"><button class="btn sm" data-act="이 답장에 맞는 곡 고르기">이 답장에 맞게</button>${pill('winAuto', '알아서')}</div>${q(SHEETS.winMusic.sections[0].rows[0])}${q(SHEETS.winMusic.sections[0].rows[2])}`,
   cast: () => `<div class="grid cast">${SHEETS.winCast.lib.items.map(([name, sub, tag]) => `<button class="item" data-open="char" data-arg="${name}"><span class="pic">${tag ? `<i class="tag warn">${tag.replace('!', '')}</i>` : ''}${[...name][0]}</span><b>${name}</b><span>${sub}</span></button>`).join('')}</div><button class="btn sm" data-open="note" data-arg="이 채팅 노트" data-at="1">이 채팅에서 입을 옷</button>`,
-  quick: () => `<div class="q"><span>할당량</span><div class="ctl"><b>9,820</b><button class="btn sm" data-act="한도 새로 읽기">새로 읽기</button></div></div>${SHEETS.quick.sections[0].rows.map(q).join('')}<button class="btn sm" data-open="note" data-arg="이 채팅 노트">이 채팅 노트 고치기</button>`,
+  quick: () => `<div class="q"><span>V5 할당량 · ${QUOTA.v5}% 남음</span><div class="seek"><i style="width:${QUOTA.v5}%"></i></div><div class="ctl"><span>Anlas ${QUOTA.anlas} · ${QUOTA.plan}</span><button class="btn sm" data-act="할당량 새로 읽기">새로 읽기</button></div></div>${SHEETS.quick.sections[0].rows.map(q).join('')}<button class="btn sm" data-open="note" data-arg="이 채팅 노트">이 채팅 노트 고치기</button>`,
 };
 function fvHtml() {
   const mode = V.foldMode || 'i';
