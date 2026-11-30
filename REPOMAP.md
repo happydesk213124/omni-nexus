@@ -203,6 +203,7 @@ On top of it we keep five logical row stores plus per-image blobs.
 | `onx_pending_shot_assets` | shots saved while an image job ran but not yet registered in the character (`[{target:{id,index},rows:[{name,path}]}]`); registered with the bake, or at the next start |
 | `onx_char_command_presets` | LLM 명령수정 phrase presets (legacy device row; live list is `card.command_presets`) |
 | `onx_settings_presets` | Dashboard settings presets, hidden examples and last applied id; no style collections or credentials. |
+| `onx_ui2` | What the 2.0 settings window remembers on the device, not a setting: `{tipDone}` once the hint above a place was closed (`src/ui2/app.ts`). |
 | `onx_quick_setup` | ⚡ 빠른 설정 opened or applied (`{at}`): a first install (no settings saved before) opens it by itself only until then (`src/settings-ux/quick-setup.ts`). |
 | `onx_session_slice_census` | Which chats hold session rows in their own lorebook (`{v:1,has:[sessionId…]}`): a start reads those chats and no other (`src/storage/chat-session-store.ts`). Missing, the first start looks through the chats once and writes it. |
 | `onx_module_marks` | A content mark per module of ours as last written (`{[moduleId]:mark}`): a start whose marks match, with the module still switched on, reads no module list (`src/storage/module-write.ts`). |

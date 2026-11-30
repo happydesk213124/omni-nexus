@@ -8,6 +8,7 @@ import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LI
 import { STYLE_LIST, stylePicture } from './lists-style';
 import { VOICE_LIST } from './lists-voice';
 import { effectOptions, WORD_LIST } from './lists-words';
+import { psGet, psSet } from '../storage/device-store';
 import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
 import { loadNotes, presetOptions } from './notes';
 import { runShell, shellCss, shellMarkup } from './shell.generated';
@@ -50,6 +51,9 @@ const chosen: Record<string, number> = {};
 let embedShown = false;
 /** Every choice a 글 모델 sheet can offer; the first is only for the roles that can follow the 그림 태그 model. */
 let sources: [string, string][] | undefined;
+/** What the window itself remembers on this device (not a setting of the plugin): the hint was closed. */
+const UI2_KEY = 'onx_ui2';
+const kept: { tipDone?: boolean } = {};
 /** The sheet last seen on top: a list's edit sheet is told once what it is opening for. */
 let opened: Sheet | null = null;
 
@@ -105,6 +109,7 @@ const HOOKS = {
       if (row.special === 'secretText') row.ph = (String(whole.key).includes(':') ? read(String(whole.key)) : read(`${String(whole.key).replace(/_json$/, '')}_configured`)) ? '넣어 둔 것이 있어요 · 새로 붙여 넣으면 바뀌어요' : '붙여 넣기';
       V[row.id] = shown(whole);
     }
+    if (kept.tipDone) V.tipDone = true;
     V.power = read('card.power') !== false;
     V.theme = shown(THEME);
     V.tint = String(read('card.ui_tint') || 'gold');
@@ -113,6 +118,7 @@ const HOOKS = {
     queueMicrotask(() => { if (!embedShown && host?.isConnected) park(); });
   },
   changed(id: string, value: unknown): void {
+    if (id === 'tipDone') { kept.tipDone = true; void psSet(UI2_KEY, kept).catch(() => { /* the hint comes back next time: nothing is lost */ }); return; }
     if (id === 'power') { void write('card.power', !!value); return; }
     if (id === 'tint') { void write('card.ui_tint', String(value)); return; }
     const row = id === 'theme' ? THEME : live(api?.R[id]);
@@ -231,6 +237,7 @@ function build(): HTMLElement {
   watchStores(() => { if (host?.isConnected) api?.redraw(); });
   onFolderDataChange(() => { if (host?.isConnected) api?.redraw(); });
   onPictures(() => { if (host?.isConnected) api?.redraw(); });
+  void psGet(UI2_KEY).then(saved => { if (saved && typeof saved === 'object' && (saved as { tipDone?: unknown }).tipDone === true) { kept.tipDone = true; if (host?.isConnected) api?.redraw(); } }).catch(() => { /* the hint shows: the default */ });
   onSaveError(error => api?.toast(`저장하지 못했어요 · ${String((error as Error)?.message || error)}`));
   // The shell's scripts ask a document for their nodes: this is that document, for the shadow tree.
   const view = {
