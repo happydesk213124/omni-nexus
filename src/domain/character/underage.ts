@@ -20,7 +20,7 @@ import { cleanText, splitTagTokens } from '../../core/util/text.ts';
 // └──────────────────────────────────────────────────────────────────────────┘
 const AGE_WORDS =/초등학생|중학생|고등학생|초딩|중딩|고딩|미성년|어린이|유아|아동|\b(?:elementary|middle|junior high|high)[ -]?school|\bhighschool|\bunderage\b|\bminor\b|\bchild\b|\bkid\b|\bteen(?:age|ager)?\b|\bloli\b|\bshota\b|\btoddler\b/i;
 const LOOK_WORDS = /\b(?:loli|shota|child|toddler)\b/i;
-const EXPOSURE = /\b(?:nude|naked|topless|bottomless|nsfw|pussy|vagina|vulva|penis|testicles?|nipples?|areolae?|breasts? out|sex|fellatio|paizuri|cunnilingus|handjob|footjob|fingering|masturbation|orgasm|ejaculation|cum|anal|vaginal|oral|x-ray|cross-section)\b/i;
+const EXPOSURE = /\b(?:nude|naked|topless|bottomless|nsfw|pussy|vagina|vulva|penis|testicles?|nipples?|areolae?|breasts? out|sex|fellatio|paizuri|cunnilingus|handjob|footjob|fingering|masturbation|orgasm|ejaculation|cum|anal|vaginal|oral|x-ray|cross-section|anus|clitoris|labia|pubic hair|penetration|insertion|missionary|cowgirl position|doggystyle|mating press|piledriver|prone bone|suspended congress|full nelson|buttjob|tribadism|creampie|erection|dildo|vibrator|spread legs|m legs|spread pussy|spread ass|ahegao|rape|molestation|groping|ass grab|breast grab|breast sucking|deepthroat|irrumatio|blowjob|titjob|bukkake|(?:breast|ass|butt|crotch|anus|pussy|penis|thigh|leg|hip|armpit|navel|pectoral) focus)\b/i;
 
 // 이 나이 미만으로 적힌 캐릭터는 노출 그림을 만들지 않는다. 18 아래로 절대 내리지 말 것.
 export const UNDERAGE_FLOOR = 18;

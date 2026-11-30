@@ -271,8 +271,9 @@ test('a comic cut character carries a frame; a close-up with one keeps what it c
   assert.ok(has(plain, 'black hair', 'portrait'), plain);
   assert.ok(hasNone(plain, 'blue shirt'), plain);
   // The cut's own line is asked before their action: `sex` and a posture ride in every action, for continuity.
-  assert.equal([...api.closeupView('2::close-up::, woman, eyes, teary', 'deep penetration, lying').parts].sort().join(' '), 'face hair');
-  assert.equal([...api.closeupView('2::close-up::', 'hand on thigh').parts].sort().join(' '), 'feet hands lower');
+  const eyes = api.closeupView('2::close-up::, woman, eyes, teary', 'deep penetration, lying');
+  assert.equal([...eyes.parts].join(' '), 'face'); assert.deepEqual([...eyes.only.get('face')], ['eyes']);
+  assert.equal([...api.closeupView('2::close-up::', 'hand on thigh').parts].sort().join(' '), 'hands lower');
   assert.equal(api.composeComicSlotCaption(woman, page.slots[0], {}), framed);
   // A normal cut with a frame is filtered too.
   const normal = api.composeComicSlotCaption(woman, { ...page.slots[0], cut_kind: 'normal', frame: 'upper, back' }, on);
@@ -298,4 +299,94 @@ test('the rules reach the tagger only when switched on, and the settings start o
   const mine = '- my own cut rules';
   assert.ok(api.upgradeComicPrompt(mine).startsWith(mine)); assert.ok(api.upgradeComicPrompt(mine).includes('- frame = '), 'a rewritten prompt keeps its lines and learns the field');
   assert.equal(api.upgradeComicPrompt(''), '');
+});
+
+// 세부 부위: a close-up tighter than a part names a spot on it.
+const spotted = { name: '하린', gender: 'girl', age: '24', appearance: 'girl, pale skin, silver hair, long hair, red eyes, tsurime, mole under eye, fangs, pubic hair, thick thighs',
+  breast_size: 'large breasts', face: 'freckles, mole under mouth', upper_body: 'toned, abs, armpit hair', lower_body: 'wide hips, thick thighs, large ass',
+  nude_lower: 'womb tattoo', attire: 'white shirt, glasses, mask, necklace', bottoms: 'black skirt, pantyhose, brown boots' };
+const spotActs = { action: 'smile, teary eyes, blush, lying, deep penetration, sex', gaze: 'looking at viewer', eye_expression: 'half-closed eyes', mouth_expression: 'open mouth' };
+const spot = (frame, wear_state = 'clothed', who = spotted) => api.composeCharacterCaptionTags(who, { ...spotActs, frame, wear_state });
+
+test('a spot is named like a frame; a part named only by its spots shows only those', () => {
+  const only = said => Object.fromEntries([...(api.frameOf(said).only || [])].map(([part, spots]) => [part, [...spots].join(' ')]));
+  assert.deepEqual(only('eyes'), { face: 'eyes' });
+  assert.deepEqual(only('mouth, hair'), { face: 'mouth' });
+  assert.equal([...api.frameOf('mouth, hair').parts].sort().join(' '), 'face hair');
+  assert.deepEqual(only('pussy'), { lower: 'genitals' }); assert.deepEqual(only('crotch'), { lower: 'genitals' });
+  assert.deepEqual(only('anus, ass'), { lower: 'anus ass' });
+  assert.deepEqual(only('armpit'), { upper: 'armpits' }); assert.deepEqual(only('navel'), { upper: 'belly' });
+  // A wider name beside it: the whole part shows.
+  assert.deepEqual(only('face, mouth'), {}); assert.deepEqual(only('lower, anus'), {}); assert.deepEqual(only('chest, armpits'), {});
+  // The framing tags a tagger writes among a person's own tags say the same.
+  for (const [tag, part, spots] of [['eye focus', 'face', 'eyes'], ['ass focus', 'lower', 'ass'], ['armpit focus', 'upper', 'armpits'], ['thigh focus', 'lower', 'thighs'], ['navel focus', 'upper', 'belly'], ['crotch focus', 'lower', 'genitals']]) {
+    assert.equal([...api.frameFromTags(`close-up, ${tag}`).frame.only.get(part)].join(' '), spots, tag);
+  }
+  assert.equal(api.frameFromTags('hip focus').frame.only, undefined, 'the hips are the whole part');
+});
+
+test('a close-up of the eyes or the mouth sends that spot of the face and nothing of the other', () => {
+  const eyes = spot('eyes');
+  assert.ok(has(eyes, 'red eyes', 'tsurime', 'mole under eye', 'glasses', 'half-closed eyes', 'looking at viewer', 'teary eyes', 'blush'), eyes);
+  assert.ok(hasNone(eyes, 'silver hair', 'long hair', 'fangs', 'freckles', 'mole under mouth', 'mask', 'open mouth', 'smile', 'white shirt', 'lying', 'sex', '24 years old'), eyes);
+  const mouth = spot('mouth');
+  assert.ok(has(mouth, 'fangs', 'mole under mouth', 'mask', 'open mouth', 'smile', 'blush'), mouth);
+  assert.ok(hasNone(mouth, 'red eyes', 'tsurime', 'mole under eye', 'glasses', 'half-closed eyes', 'looking at viewer', 'teary eyes', 'silver hair'), mouth);
+  // Hair joined to it: the mouth and the hair, still no eyes.
+  const both = spot('mouth, hair');
+  assert.ok(has(both, 'silver hair', 'long hair', 'fangs') && hasNone(both, 'red eyes', 'glasses', 'looking at viewer'), both);
+  assert.equal(api.framingTags(api.frameOf('eyes')), 'close-up, eye focus');
+  assert.equal(api.framingTags(api.frameOf('mouth, hair')), 'close-up, mouth focus', 'no portrait: it would bring the eyes back');
+  assert.equal(api.framingTags(api.frameOf('face')), 'close-up, portrait');
+});
+
+test('a close-up of a spot below the neck: its own looks, the clothes of its part, and only what is bared there', () => {
+  const armpits = spot('armpits', 'completely');
+  assert.ok(has(armpits, 'armpit hair', 'completely nude') && hasNone(armpits, 'large breasts', 'abs', 'nipples', 'pussy', 'silver hair'), armpits);
+  assert.ok(has(spot('armpits'), 'white shirt', 'necklace') && hasNone(spot('armpits'), 'black skirt', 'glasses'), 'clothes follow the part');
+  assert.ok(has(spot('belly', 'topless'), 'abs', 'topless') && hasNone(spot('belly', 'topless'), 'nipples', 'large breasts', 'armpit hair'), spot('belly', 'topless'));
+  const crotch = spot('crotch', 'completely');
+  assert.ok(has(crotch, 'pubic hair', 'womb tattoo', 'pussy', 'deep penetration', 'sex'), crotch);
+  assert.ok(hasNone(crotch, 'thick thighs', 'wide hips', 'large ass', 'anus', 'nipples', 'lying', 'brown boots', 'smile'), crotch);
+  assert.ok(has(spot('crotch'), 'black skirt', 'pantyhose') && hasNone(spot('crotch'), 'pussy', 'womb tattoo', 'brown boots'), spot('crotch'));
+  const anus = spot('anus', 'bottomless');
+  assert.ok(has(anus, 'bottomless', 'anus') && hasNone(anus, 'pussy', 'large ass', 'thick thighs', 'pubic hair'), anus);
+  assert.ok(hasNone(spot('anus'), 'anus', 'pussy'), 'dressed: nothing is bared');
+  const ass = spot('ass', 'bottomless');
+  assert.ok(has(ass, 'large ass', 'bottomless') && hasNone(ass, 'pussy', 'anus', 'thick thighs', 'wide hips'), ass);
+  // Thighs do not show what goes on between them.
+  const thighs = spot('thighs', 'bottomless');
+  assert.ok(has(thighs, 'thick thighs', 'bottomless') && hasNone(thighs, 'pussy', 'large ass', 'deep penetration', 'sex', 'lying'), thighs);
+  // 성기 태그는 보일 때만: the state adds none of them, the anus included.
+  assert.ok(hasNone(api.composeCharacterCaptionTags(spotted, { frame: 'anus', wear_state: 'bottomless' }, { genitals_when_visible: true }), 'anus', 'pussy'));
+  for (const [said, tags] of [['armpits', 'close-up, armpit focus'], ['belly', 'close-up, navel focus'], ['crotch', 'close-up, crotch focus'], ['anus', 'close-up, anus focus'], ['ass', 'close-up, ass focus'], ['thighs', 'close-up, thigh focus'], ['ass, back', 'close-up, ass focus, from behind']]) {
+    assert.equal(api.framingTags(api.frameOf(said)), tags, said);
+  }
+  // Hair that is not on a head goes with where it grows.
+  assert.equal(api.lookPart('pubic hair'), 'lower'); assert.equal(api.lookPart('armpit hair'), 'upper'); assert.equal(api.lookPart('silver hair'), 'hair');
+});
+
+test('someone under 18 gets no close-up of a body spot: the view is widened to its part, and no body is closed in on', () => {
+  const child = { ...spotted, age: '15' };
+  for (const said of ['crotch', 'anus', 'ass', 'thighs', 'armpits', 'belly']) for (const state of ['clothed', 'bottomless', 'completely']) {
+    const text = spot(said, state, child);
+    assert.doesNotMatch(text, /nude|topless|bottomless|nipples|pussy|anus|pubic hair|sex|penetration/, `${said}/${state}: ${text}`);
+    const cut = api.composeComicSlotCaption(child, { name: '하린', frame: said, wear_state: state, action: 'standing', cut_kind: 'normal' }, {});
+    assert.doesNotMatch(cut, /focus|nude|bottomless|pussy|anus|pubic hair/, `${said}/${state}: ${cut}`);
+  }
+  // The part it sits on shows whole, so it is no close-up.
+  assert.ok(has(spot('anus', 'clothed', child), 'thick thighs', 'wide hips', 'black skirt'), spot('anus', 'clothed', child));
+  assert.doesNotMatch(api.composeComicSlotCaption(child, { name: '하린', frame: 'chest', action: 'standing', cut_kind: 'normal' }, {}), /breast focus/);
+  // An adult's cut does carry its focus: the guard is what took it off above.
+  assert.match(api.composeComicSlotCaption(spotted, { name: '하린', frame: 'ass', action: 'standing', cut_kind: 'normal' }, {}), /ass focus/);
+  // Eyes and mouth are anyone's.
+  assert.ok(has(spot('eyes', 'clothed', child), 'red eyes') && hasNone(spot('eyes', 'clothed', child), 'silver hair'));
+});
+
+test('the tagger and the comic model are told of the spots', () => {
+  for (const name of ['eyes', 'mouth', 'armpits', 'belly', 'crotch', 'anus', 'ass', 'thighs']) {
+    assert.ok(api.frameHowTo().includes(name), name);
+    assert.ok(api.upgradeComicPrompt('- name; action = pose/expression and bare cut-kind tag when required, never weighted or clothing/state tags.').includes(name), name);
+  }
+  assert.match(api.upgradeComicPrompt('x'), /Vary the frames across a page/);
 });

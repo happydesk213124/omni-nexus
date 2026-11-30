@@ -1733,11 +1733,12 @@ export async function runScenario(N, handles) {
       const closeup = captions.find(c => c.includes('teary eyes'));
       if (!closeup || closeup.startsWith(`${weight}::`) !== enabled) throw new Error(`closeup half wire mismatch: ${batch}/${enabled}`);
       // 테아 is topless from the first cut, and this cut closes in on her eyes. A close-up is a view like any other
-      // now (1.x sent none of her looks without the option, so she had another face in each close-up): her hair rides
-      // either way, weighted down with the option on. Nothing of her chest is in view, so neither her top nor the
-      // word for its being off is said: a tag for what a cut does not show is drawn into it all the same.
-      if (!closeup.includes('black hair')) throw new Error(`closeup lost the face it closes in on: ${batch}/${enabled}`);
-      if (closeup.includes('coat') || closeup.includes('topless')) throw new Error(`a face close-up spoke of the chest: ${batch}/${enabled}: ${closeup}`);
+      // now, and one of the eyes shows the eyes: the application says so itself (`eye focus`; 1.x sent the action
+      // alone). Nothing else of her is in view, so neither her hair, her top nor the word for its being off is said:
+      // a tag for what a cut does not show is drawn into it all the same. Who she is still rides, weighted down with
+      // the option on.
+      if (!closeup.includes('girl') || !closeup.includes('eye focus')) throw new Error(`closeup lost the eyes it closes in on: ${batch}/${enabled}: ${closeup}`);
+      if (/black hair|coat|topless/.test(closeup)) throw new Error(`an eye close-up spoke of what it does not show: ${batch}/${enabled}: ${closeup}`);
       if (enabled) {
         const group=/^[\d.]+::([^]*?)::/.exec(closeup);
         if (!group || /coat|topless|teary eyes/.test(group[1]) || !closeup.slice(group[0].length).includes('teary eyes')) {

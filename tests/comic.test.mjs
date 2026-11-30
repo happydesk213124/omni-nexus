@@ -519,11 +519,11 @@ test("a close-up cut sends the looks of what it closes in on, and nothing of the
       cut_kind: "closeup",
     },
   );
-  // A close-up of eyes is a view of a face: her hair and eyes, none of the dress below it. (It used to send no looks
-  // at all, so the same person had another face in every close-up.)
-  assert.ok(caption.includes("blonde hair") && caption.includes("blue eyes"), `a face close-up keeps the face: ${caption}`);
-  assert.ok(!caption.includes("navy dress") && !caption.includes("white apron"), `clothes out of view leaked: ${caption}`);
-  assert.match(caption, /portrait/);
+  // A close-up of eyes shows her eyes: their colour, not her hair and none of the dress below. (It used to send no
+  // looks at all, so the same person had other eyes in every close-up.)
+  assert.ok(caption.includes("blue eyes"), `an eye close-up keeps the eyes: ${caption}`);
+  assert.ok(!caption.includes("blonde hair") && !caption.includes("navy dress") && !caption.includes("white apron"), `out of view: ${caption}`);
+  assert.match(caption, /eye focus/);
   assert.match(caption, /teary eyes/);
   assert.match(caption, /source#grab/);
   assert.match(caption, /thought bubble, korean text:미안해/);

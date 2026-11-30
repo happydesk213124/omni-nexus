@@ -243,7 +243,8 @@ test('session wear persists id-keyed, drops clothed and bogus, omits empty wear 
     { id: 'c', name: 'C', wear: 'flying' },
   ]);
   const note = await api.getSessionAuthorNote(sid('one'));
-  assert.deepEqual(note.wear, [{ id: 'a', name: 'A', wear: 'nude' }]);
+  // `nude` is no state any more: what was saved as one is both halves half off.
+  assert.deepEqual(note.wear, [{ id: 'a', name: 'A', wear: 'half' }]);
   await api.persistSessionWearStates(sid('one'), []);
   const cleared = await api.getSessionAuthorNote(sid('one'));
   assert.ok(!('wear' in cleared));
@@ -274,12 +275,12 @@ test('session costumes override defaults per chat and successful narrative order
   await api.setSessionAuthorNote(sid('one'),{costumes:{a:{name:'Aria',scope:'__global__',costume:'night'}},wear:{a:{name:'Aria',wear:'nude'},b:{name:'Bo',wear:'topless'}}});
   const note=await api.getSessionAuthorNote(sid('one'));
   const view=api.rosterWithSessionOutfits(roster,note);
-  assert.equal(view[0].active_costume,1);assert.equal(view[0].wear_state,'nude');
+  assert.equal(view[0].active_costume,1);assert.equal(view[0].wear_state,'half');
   assert.equal(roster[0].active_costume,0);assert.equal(roster[0].wear_state,'clothed');
   assert.equal((await api.getSessionAuthorNote(sid('two'))).costumes,undefined);
   // Wear and costume of one person on one line.
   const outfits=await api.sessionAuthorNoteLlmContent(sid('one'));
-  assert.match(outfits,/- Aria: nude · costume=night\n/);assert.match(outfits,/- Bo: topless\n/);
+  assert.match(outfits,/- Aria: half · costume=night\n/);assert.match(outfits,/- Bo: topless\n/);
   const revision=api.sessionOutfitRevision(sid('one'));
   await api.persistSessionOutfits(sid('one'),[
     {characters:[{name:'Aria',wear_state:'nude',costume:'night'}]},

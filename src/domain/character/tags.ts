@@ -6,7 +6,7 @@
  * identity, so "holding umbrella" never lands in attire and earrings stay with
  * clothes (not the weapons tab).
  */
-import { frameShowsBuild, lookInFrame, resolveView, wornInFrame, wornLess, type FramePart } from './frame.ts';
+import { faceTagsInFrame, frameShowsBuild, lookInFrame, resolveView, showsSpot, showsWhole, slotInFrame, withoutBodySpots, wornInFrame, wornLess, type FramePart } from './frame.ts';
 import { actsInView, frameShowsTorso } from './act-tags.ts';
 import { BODY_FIELD_PART, normalizeBreastSize, withoutBreastSizeTags, type BodyLookField } from './body-fields.ts';
 
@@ -678,7 +678,11 @@ export function wearLocked(value: unknown): boolean {
 // ╚══════════════════════════════════════════════════════════════════════════╝
 export function composeCharacterCaptionTags(...[stored, shot, options]: Parameters<typeof composeCaption>): string {
   if (!characterIsUnderage(stored, shot, underageRules(options))) return composeCaption(stored, shot, options);
-  return withoutExposureTags(composeCaption(stored ? { ...stored, wear_state: 'clothed' } : stored, { ...shot, wear_state: 'clothed', nude: undefined, sex: '' }, options));
+  // 세부 부위 (frame.ts): no close-up of a body spot either. A view that names one (crotch, anus, ass, thighs, armpits,
+  // belly) is widened to the part it is on.
+  const view = resolveView(shot);
+  return withoutExposureTags(composeCaption(stored ? { ...stored, wear_state: 'clothed' } : stored,
+    { ...shot, wear_state: 'clothed', nude: undefined, sex: '', ...(view ? { frame: withoutBodySpots(view) } : {}) }, options));
 }
 
 /** The look a shot wears says the person is under 18, its age or look tags say so (underage.ts). */
@@ -795,7 +799,10 @@ function composeCaption(
   const penis = normalizePenisSize(stored?.penis_size);
   const breastSize = normalizeBreastSize(stored?.breast_size);
   const body = wearBody(gender, !!penis, !!breastSize);
-  const shows = { upper: !frame || frame.parts.has('upper'), lower: !frame || frame.parts.has('lower') };
+  // A part shown only in spots (세부 부위) bares only what is on them: an armpit close-up no nipples, a thigh close-up
+  // nothing between the legs, an anus close-up the anus and not the rest.
+  const shows = { upper: !frame || frame.parts.has('upper'), lower: !frame || frame.parts.has('lower'),
+    nipples: showsWhole(frame, 'upper'), genitals: showsSpot(frame, 'genitals'), anus: frame?.only?.get('lower')?.has('anus') === true };
   const inView = (part: FramePart): boolean => !frame || frame.parts.has(part);
   // Worn things are placed by what they are, not only by their slot: gloves in 상의 go with the hands, boots with the feet.
   // A bared half wears nothing of its own: `white shirt, 2::topless::` asks for a shirt on and off at once, and a comic
@@ -820,10 +827,10 @@ function composeCaption(
   const hairStyle = inView('hair') ? cleanLookSlot(stored?.hair_style, 400) : '';
   // An expression is on a face: with the face out of frame it would draw one in.
   const faceTags = inView('face') ? joinTags(
-    shot?.eye_expression,
-    shot?.mouth_expression,
-    shot?.emotion,
-    shot?.expression,
+    showsSpot(frame, 'eyes') ? shot?.eye_expression : '',
+    showsSpot(frame, 'mouth') ? shot?.mouth_expression : '',
+    faceTagsInFrame(shot?.emotion, frame),
+    faceTagsInFrame(shot?.expression, frame),
   ) : '';
   // Interaction keys become source#/target#/mutual# tags here — this is the
   // only wire point, so the prefixed form lands on per-character captions
@@ -832,7 +839,7 @@ function composeCaption(
   // The tagger's own tags, by the same view (act-tags.ts): where the eyes look needs a face, a posture a body, an act
   // between the legs the hips. A contact verb is held back only for the hips: it is said by both people of a pair.
   const bodySlots = joinTags(
-    inView('face') ? shot?.gaze : '', frameShowsTorso(frame) ? shot?.pose : '', shot?.left_hand, shot?.right_hand,
+    showsSpot(frame, 'eyes') ? shot?.gaze : '', frameShowsTorso(frame) ? shot?.pose : '', shot?.left_hand, shot?.right_hand,
     actsInView(inFrame(interaction.action), frame),
   );
   const contactTags = actsInView(interaction.tags, frame, ['lower']);
@@ -860,9 +867,9 @@ function composeCaption(
   const storedAppearance = framed(sized(syncGenderIntoAppearance(visibleAppearance(stored?.appearance), explicitGender)));
   // 부위별 칸 (body-fields.ts): each with its part in frame. What is worn on hands and feet goes with the clothes when
   // all of them are off; what shows only undressed, with that half undressed.
-  const slot = (key: BodyLookField, on = true): string => on && inView(BODY_FIELD_PART[key]) ? savedOnly(cleanText(stored?.[key], 400)) : '';
+  const slot = (key: BodyLookField, on = true): string => on ? slotInFrame(savedOnly(cleanText(stored?.[key], 400)), BODY_FIELD_PART[key], frame) : '';
   const bodyLooks = joinTags(
-    slot('face'), inView('upper') ? breastSize : '', slot('upper_body'), slot('lower_body'),
+    slot('face'), showsWhole(frame, 'upper') ? breastSize : '', slot('upper_body'), slot('lower_body'),
     slot('hands', wearState !== 'completely'), slot('shoes', wearState !== 'completely'),
     slot('nude_upper', halves.top !== 'on'), slot('nude_lower', halves.bottom !== 'on'),
   );
@@ -873,13 +880,13 @@ function composeCaption(
     captionAppearance,
     120,
   ) : '';
-  const eyeColor = inView('face') ? lookSlotMissingFromAppearance(
+  const eyeColor = showsSpot(frame, 'eyes') ? lookSlotMissingFromAppearance(
     normalizeEyeColorSlot(stored?.eye_color, 120),
     captionAppearance,
     120,
   ) : '';
   // A character tag (`hatsune miku`) is their whole look, head first: it goes only with the head in frame.
-  const known = inView('hair') || inView('face');
+  const known = inView('hair') || showsWhole(frame, 'face');
 
   if (hasLooks) {
     return normalizeCharacterCaptionTags(

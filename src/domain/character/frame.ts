@@ -5,12 +5,21 @@
  *
  * A name alone is the whole of it (`chest`); names may be joined (`upper, hands`); `back` and `pov` are added to one
  * (`upper, back`). `full`, an unknown word and an empty field all mean what a shot always meant: everything is sent.
+ *
+ * 세부 부위: a close-up tighter than a part names a spot on it (`eyes`, `mouth`, `armpits`, `belly`, `genitals`, `anus`,
+ * `ass`, `thighs`). A part named only by its spots shows only those: of the saved looks the tags that sit on that
+ * spot, and of what an undress state bares only what is there. Clothes are not cut that finely (one skirt covers all
+ * of the hips): they follow the part.
  */
 import { cleanText, splitTagTokens } from '../../core/util/text.ts';
 
 export type FramePart = 'hair' | 'face' | 'upper' | 'hands' | 'lower' | 'feet';
 export const FRAME_PARTS: readonly FramePart[] = ['hair', 'face', 'upper', 'hands', 'lower', 'feet'];
-export type FrameName = 'full' | 'cowboy' | 'upper' | 'chest' | 'face' | 'lower' | 'feet' | 'hands';
+/** A spot on a part, for a close-up tighter than the part: the eyes of a face, the anus of the hips. */
+export type FrameSpot = 'eyes' | 'mouth' | 'armpits' | 'belly' | 'genitals' | 'anus' | 'ass' | 'thighs';
+export const SPOT_PART: Record<FrameSpot, FramePart> = { eyes: 'face', mouth: 'face', armpits: 'upper', belly: 'upper', genitals: 'lower', anus: 'lower', ass: 'lower', thighs: 'lower' };
+export type FrameName = 'full' | 'cowboy' | 'upper' | 'chest' | 'face' | 'hair' | 'lower' | 'feet' | 'hands' | FrameSpot;
+const isSpot = (name: FrameName): name is FrameSpot => Object.hasOwn(SPOT_PART, name);
 
 /** What each framing shows. `chest` is the torso alone: no hair colour, no hands (the user's own rule). */
 export const FRAME_SHOWS: Record<FrameName, readonly FramePart[]> = {
@@ -23,6 +32,9 @@ export const FRAME_SHOWS: Record<FrameName, readonly FramePart[]> = {
   lower: ['lower', 'feet'],
   feet: ['feet'],
   hands: ['hands'],
+  // Hair alone is only ever joined to something (`mouth, hair`: a mouth close-up with the hair in it, the eyes not).
+  hair: ['hair'],
+  eyes: ['face'], mouth: ['face'], armpits: ['upper'], belly: ['upper'], genitals: ['lower'], anus: ['lower'], ass: ['lower'], thighs: ['lower'],
 };
 
 // The words a model reaches for instead of ours.
@@ -32,7 +44,16 @@ const NAME_WORDS: Record<string, FrameName> = {
   upper: 'upper', 'upper body': 'upper', upperbody: 'upper', bust: 'upper', 'waist up': 'upper',
   chest: 'chest', breasts: 'chest', breast: 'chest', torso: 'chest', 'chest only': 'chest', 'breast focus': 'chest',
   face: 'face', head: 'face', headshot: 'face', 'face only': 'face', 'close-up face': 'face', portrait: 'face', 'face focus': 'face',
-  lower: 'lower', 'lower body': 'lower', lowerbody: 'lower', hips: 'lower', crotch: 'lower', legs: 'lower', ass: 'lower', thighs: 'lower', bottom: 'lower', bottoms: 'lower', 'waist down': 'lower',
+  lower: 'lower', 'lower body': 'lower', lowerbody: 'lower', hips: 'lower', bottom: 'lower', bottoms: 'lower', 'waist down': 'lower',
+  hair: 'hair', 'hair only': 'hair',
+  eyes: 'eyes', eye: 'eyes', 'eyes only': 'eyes', 'eye focus': 'eyes',
+  mouth: 'mouth', lips: 'mouth', tongue: 'mouth', 'mouth only': 'mouth', 'mouth focus': 'mouth',
+  armpits: 'armpits', armpit: 'armpits', 'armpit focus': 'armpits',
+  belly: 'belly', navel: 'belly', stomach: 'belly', midriff: 'belly', abs: 'belly', 'navel focus': 'belly',
+  genitals: 'genitals', crotch: 'genitals', pussy: 'genitals', penis: 'genitals', vagina: 'genitals', groin: 'genitals', 'between legs': 'genitals', 'crotch focus': 'genitals',
+  anus: 'anus', asshole: 'anus', 'anus focus': 'anus',
+  ass: 'ass', butt: 'ass', buttocks: 'ass', 'ass focus': 'ass',
+  thighs: 'thighs', thigh: 'thighs', legs: 'thighs', leg: 'thighs', 'thigh focus': 'thighs',
   feet: 'feet', foot: 'feet', 'feet only': 'feet', 'foot focus': 'feet',
   hands: 'hands', hand: 'hands', 'hands only': 'hands', 'hand focus': 'hands',
 };
@@ -48,6 +69,49 @@ export interface Frame {
   back: boolean;
   /** The viewpoint person: nothing of their head shows, nor their height or age. */
   pov: boolean;
+  /** The parts that show only in spots (a part named by its spots and by nothing wider), and which spots. */
+  only?: Map<FramePart, Set<FrameSpot>>;
+}
+
+/** The frame these names make, less what is cut from it. */
+function frameWith(names: FrameName[], cut: { back?: boolean; pov?: boolean; noHead?: boolean; noFeet?: boolean } = {}): Frame {
+  const parts = new Set<FramePart>(names.flatMap(name => FRAME_SHOWS[name]));
+  if (cut.back || cut.pov) parts.delete('face');
+  if (cut.pov) parts.delete('hair');
+  if (cut.noHead) { parts.delete('hair'); parts.delete('face'); }
+  if (cut.noFeet) parts.delete('feet');
+  // `face, mouth` is a face; `mouth` alone is only the mouth.
+  const whole = new Set<FramePart>(names.filter(name => !isSpot(name)).flatMap(name => FRAME_SHOWS[name]));
+  const only = new Map<FramePart, Set<FrameSpot>>();
+  for (const name of names) {
+    if (!isSpot(name) || !parts.has(SPOT_PART[name]) || whole.has(SPOT_PART[name])) continue;
+    only.set(SPOT_PART[name], (only.get(SPOT_PART[name]) || new Set<FrameSpot>()).add(name));
+  }
+  return { names, parts, back: !!cut.back, pov: !!cut.pov, ...(only.size ? { only } : {}) };
+}
+
+/**
+ * The frame with its body spots widened to their parts (`anus` → the hips, `armpits` → the torso); the eyes and the
+ * mouth stay. For someone no close-up of a body spot is made of (tags.ts, the under-18 guard).
+ */
+export function withoutBodySpots(frame: Frame | null): Frame | null {
+  if (!frame?.only) return frame;
+  const { only, ...rest } = frame;
+  const face = only.get('face');
+  return face ? { ...rest, only: new Map([['face', face]]) } : rest;
+}
+
+/** All of this part shows, not only a spot on it. No frame: everything does. */
+export function showsWhole(frame: Frame | null, part: FramePart): boolean {
+  return !frame || (frame.parts.has(part) && !frame.only?.has(part));
+}
+
+/** This spot shows: its part whole, or the spot named. No frame: everything does. */
+export function showsSpot(frame: Frame | null, spot: FrameSpot): boolean {
+  if (!frame) return true;
+  if (!frame.parts.has(SPOT_PART[spot])) return false;
+  const only = frame.only?.get(SPOT_PART[spot]);
+  return !only || only.has(spot);
 }
 
 const word = (value: unknown): string => cleanText(value, 60).toLowerCase().replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -88,10 +152,7 @@ export function frameOf(value: unknown): Frame | null {
   if (!names.length && !back) return null;
   if (!names.length) names.push('full');
   if (names.length === 1 && names[0] === 'full' && !back && !pov) return null;
-  const parts = new Set<FramePart>(names.flatMap(name => FRAME_SHOWS[name]));
-  if (back || pov) parts.delete('face');
-  if (pov) parts.delete('hair');
-  return { names, parts, back, pov };
+  return frameWith(names, { back, pov });
 }
 
 // The framing tags a tagger writes in a person's action or in the shot's camera, as Danbooru names them.
@@ -101,9 +162,17 @@ const TAG_FRAMES: ReadonlyArray<[RegExp, FrameName]> = [
   [/^cowboy shot$/, 'cowboy'],
   [/^upper ?body(?: (?:shot|view|portrait|framing))?$/, 'upper'],
   [/^lower ?body(?: (?:shot|view))?$/, 'lower'],
-  [/^(?:portrait|face focus|eye focus|headshot|face close up)$/, 'face'],
-  [/^(?:breast focus|chest focus|navel focus|armpit focus|back focus|pectoral focus)$/, 'chest'],
-  [/^(?:ass focus|crotch focus|hip focus|thigh focus|pussy focus|penis focus|leg focus|crotch|between legs)$/, 'lower'],
+  [/^(?:portrait|face focus|headshot|face close up)$/, 'face'],
+  [/^(?:eye focus|eyes focus)$/, 'eyes'],
+  [/^(?:mouth focus|lip focus|lips focus|tongue focus)$/, 'mouth'],
+  [/^(?:breast focus|chest focus|back focus|pectoral focus)$/, 'chest'],
+  [/^armpit focus$/, 'armpits'],
+  [/^(?:navel focus|belly focus|stomach focus)$/, 'belly'],
+  [/^hip focus$/, 'lower'],
+  [/^(?:crotch focus|pussy focus|penis focus|crotch|between legs)$/, 'genitals'],
+  [/^anus focus$/, 'anus'],
+  [/^(?:ass focus|butt focus)$/, 'ass'],
+  [/^(?:thigh focus|leg focus)$/, 'thighs'],
   [/^(?:foot focus|feet focus|feet only)$/, 'feet'],
   [/^(?:hand focus|hands only)$/, 'hands'],
 ];
@@ -127,12 +196,9 @@ export function frameFromTags(...values: unknown[]): FrameDecision {
   // Looking back over the shoulder shows the face after all.
   if (back && tags.includes('looking back')) back = false;
   if (!names.length && !back && !noHead && !noFeet) return UNDECIDED;
-  const parts = new Set<FramePart>((names.length ? names : ['full' as FrameName]).flatMap(name => FRAME_SHOWS[name]));
-  if (back) parts.delete('face');
-  if (noHead) { parts.delete('hair'); parts.delete('face'); }
-  if (noFeet) parts.delete('feet');
-  if (parts.size === FRAME_PARTS.length) return { decided: true, frame: null };
-  return { decided: true, frame: { names: names.length ? names : ['full'], parts, back, pov: false } };
+  const frame = frameWith(names.length ? names : ['full'], { back, noHead, noFeet });
+  if (frame.parts.size === FRAME_PARTS.length && !frame.only) return { decided: true, frame: null };
+  return { decided: true, frame };
 }
 
 /**
@@ -157,18 +223,26 @@ export function resolveView(
 
 // The body a close-up names, in its cut's base or its person's action.
 const CLOSEUP_OF: ReadonlyArray<[RegExp, FrameName]> = [
-  [/\b(?:breasts?|chest|nipples?|cleavage|paizuri|bust|pectorals?|navel|stomach|belly|armpits?)\b/, 'chest'],
-  [/\b(?:face|eyes?|mouth|lips?|tongue|kiss(?:ing)?|ears?|cheeks?|tears?|teary|blush|smile|expression|neck)\b/, 'face'],
+  [/\b(?:breasts?|chest|nipples?|cleavage|paizuri|bust|pectorals?)\b/, 'chest'],
+  [/\barmpits?\b/, 'armpits'],
+  [/\b(?:navel|stomach|belly|midriff|abs)\b/, 'belly'],
+  [/\b(?:face|ears?|cheeks?|blush|expression|neck)\b/, 'face'],
+  [/\b(?:eyes?|tears?|teary|pupils?|eyelashes)\b/, 'eyes'],
+  [/\b(?:mouth|lips?|tongue|teeth|kiss(?:ing)?|smile|fellatio|licking)\b/, 'mouth'],
   [/\b(?:hands?|fingers?|handjob|palms?|wrists?)\b/, 'hands'],
   [/\b(?:feet|foot|toes?|footjob|soles?)\b/, 'feet'],
-  [/\b(?:crotch|pussy|penis|ass|hips?|thighs?|legs?|vaginal|penetration|insertion|anus|groin|panties)\b/, 'lower'],
+  [/\bhips?\b/, 'lower'],
+  [/\b(?:crotch|pussy|penis|vaginal|penetration|insertion|groin|panties|clitoris)\b/, 'genitals'],
+  [/\b(?:anus|anal)\b/, 'anus'],
+  [/\b(?:ass|butt|buttocks)\b/, 'ass'],
+  [/\b(?:thighs?|legs?|knees?)\b/, 'thighs'],
 ];
 
 /**
  * The view of a close-up cut that carries no `frame` (a reply in the older format: the cut's kind said "close-up" and
  * its base said of what). Such a cut used to send no saved looks at all, so a chest close-up went out with no top
- * and was drawn bare. It is a view like any other now: what it names shows, and a close-up that names nothing is of
- * a face.
+ * and was drawn bare. It is a view like any other now: what it names shows (a spot when it names one: `eyes`,
+ * `anus`), and a close-up that names nothing is of a face.
  * The cut's own line is asked first, the person's action only when that names no body: an action carries what goes
  * on outside the cut too (the author's note asks for `sex` and a posture in every cut, for continuity).
  */
@@ -182,21 +256,29 @@ export function closeupView(base: unknown, action?: unknown): Frame {
   return frameOf(names.length ? names : ['face'])!;
 }
 
+// The tag that closes in on a spot.
+const SPOT_FOCUS: Record<FrameSpot, string> = { eyes: 'eye focus', mouth: 'mouth focus', armpits: 'armpit focus', belly: 'navel focus', genitals: 'crotch focus', anus: 'anus focus', ass: 'ass focus', thighs: 'thigh focus' };
+
 /**
  * The Danbooru tags that draw a view: what a tagger used to write itself (`close-up`, `upperbody`) for a comic cut,
  * and no longer needs to. A cowboy shot and a full body say nothing here: they are what a cut is without one.
  */
 export function framingTags(frame: Frame | null): string {
   if (!frame) return '';
-  const p = frame.parts, tags: string[] = [];
-  const torso = p.has('upper') && (p.has('face') || p.has('hair'));
-  if (p.has('lower') && torso) tags.push(p.has('feet') ? '' : 'cowboy shot');
+  const tags: string[] = [];
+  const whole = (part: FramePart): boolean => showsWhole(frame, part);
+  const spots = [...(frame.only?.values() || [])].flatMap(set => [...set]);
+  const torso = whole('upper') && (frame.parts.has('face') || frame.parts.has('hair'));
+  if (whole('lower') && torso) tags.push(whole('feet') ? '' : 'cowboy shot');
   else if (torso) tags.push('upper body');
-  else if (p.has('lower')) tags.push('lower body');
-  else if (p.has('upper')) tags.push('close-up', 'breast focus');
-  else if (p.has('face') || p.has('hair')) tags.push('close-up', 'portrait');
-  else if (p.has('feet')) tags.push('close-up', 'foot focus');
-  else if (p.has('hands')) tags.push('close-up', 'hand focus');
+  else if (whole('lower')) tags.push('lower body');
+  else if (whole('upper')) tags.push('close-up', 'breast focus');
+  // A spot is closed in on, whatever is joined to it (`mouth, hair`): a portrait would bring the eyes back.
+  else if (spots.length) tags.push('close-up');
+  else if (whole('face') || whole('hair')) tags.push('close-up', 'portrait');
+  else if (whole('feet')) tags.push('close-up', 'foot focus');
+  else if (whole('hands')) tags.push('close-up', 'hand focus');
+  tags.push(...spots.map(spot => SPOT_FOCUS[spot]));
   if (frame.back) tags.push('from behind');
   return tags.filter(Boolean).join(', ');
 }
@@ -213,7 +295,8 @@ export function dropFramePov(characters: Array<{ frame?: unknown }> | null | und
 export function frameShowsBuild(frame: Frame | null): boolean {
   if (!frame) return true;
   if (frame.pov) return false;
-  return frame.parts.has('upper') || frame.parts.has('lower') || frame.parts.has('face') || frame.parts.has('hair');
+  // A spot alone is no more of a person than a hand is.
+  return showsWhole(frame, 'upper') || showsWhole(frame, 'lower') || showsWhole(frame, 'face') || (frame.parts.has('hair') && !frame.only);
 }
 
 /**
@@ -224,11 +307,17 @@ const HAIR_WEAR = new Set(['hat', 'cap', 'beret', 'helmet', 'hood', 'crown', 'ti
 const FACE_WEAR = new Set(['glasses', 'eyewear', 'sunglasses', 'monocle', 'goggles', 'eyepatch', 'mask', 'earrings', 'earring', 'blindfold', 'lipstick', 'makeup', 'eyeshadow', 'eyeliner', 'piercing']);
 const HAND_WEAR = new Set(['gloves', 'glove', 'mittens', 'gauntlets', 'ring', 'rings', 'bracelet', 'bracelets', 'bangle', 'bangles', 'wristband', 'wristbands', 'cuffs', 'nails', 'polish', 'watch', 'wristwatch']);
 const FOOT_WEAR = new Set(['shoes', 'shoe', 'boots', 'boot', 'sneakers', 'heels', 'sandals', 'slippers', 'loafers', 'socks', 'sock', 'kneehighs', 'footwear', 'barefoot', 'anklet', 'geta', 'zouri', 'janes', 'pumps', 'flats', 'toenails']);
+// Of what is worn on a face, where: a close-up of the eyes has the glasses in it, one of the mouth the mask.
+const EYE_WEAR = new Set(['glasses', 'eyewear', 'sunglasses', 'monocle', 'goggles', 'eyepatch', 'blindfold', 'eyeshadow', 'eyeliner']);
+const MOUTH_WEAR = new Set(['mask', 'lipstick', 'gag']);
 const LOWER_WEAR = new Set(['skirt', 'miniskirt', 'pants', 'shorts', 'jeans', 'trousers', 'panties', 'underwear', 'thighhighs', 'pantyhose', 'stockings', 'leggings', 'bloomers', 'tights', 'belt', 'garter', 'garters', 'hakama', 'thong', 'briefs', 'boxers', 'bottom', 'bottoms', 'legwear', 'sarong', 'loincloth']);
 
+/** A tag as plain words: no weight, no brackets, no underscores. */
+const plainLook = (tag: unknown): string => cleanText(tag, 200).toLowerCase()
+  .replace(/^-?\d+(?:\.\d+)?::|::$/g, '').replace(/[(){}[\]]/g, '').replace(/:-?\d+(?:\.\d+)?$/, '').replace(/_/g, ' ').trim();
+
 export function wornPart(tag: unknown, slot: 'upper' | 'lower'): FramePart {
-  const text = cleanText(tag, 200).toLowerCase()
-    .replace(/^-?\d+(?:\.\d+)?::|::$/g, '').replace(/[(){}[\]]/g, '').replace(/:-?\d+(?:\.\d+)?$/, '').replace(/_/g, ' ').trim();
+  const text = plainLook(tag);
   if (!text) return slot;
   if (/^hair (ornament|ribbon|bow|flower|band|tie|bobbles|bell|stick|tubes?)\b/.test(text) || /\bhair ornament$/.test(text)) return 'hair';
   if (/\b(animal|cat|fox|dog|wolf|rabbit|bunny|elf|pointy|horse|cow|bear|mouse|tiger) ears$/.test(text)) return 'hair';
@@ -255,7 +344,15 @@ function keepTokens(tags: unknown, keep: (tag: string) => boolean): string {
 export function wornInFrame(tags: unknown, slot: 'upper' | 'lower', frame: Frame | null): string {
   const text = cleanText(tags, 4000);
   if (!frame || !text) return text;
-  return keepTokens(text, tag => frame.parts.has(wornPart(tag, slot)));
+  return keepTokens(text, tag => {
+    const part = wornPart(tag, slot);
+    if (!frame.parts.has(part)) return false;
+    // Clothes follow the part, not the spot (one skirt covers all of the hips). Only a face is worn on in spots.
+    const only = part === 'face' ? frame.only?.get('face') : undefined;
+    if (!only) return true;
+    const last = plainLook(tag).split(' ').pop()!;
+    return (EYE_WEAR.has(last) && only.has('eyes')) || (MOUTH_WEAR.has(last) && only.has('mouth'));
+  });
 }
 
 /** The worn tags of `slot` less what sits on `bared`: the half of the body an undress state has uncovered. */
@@ -269,9 +366,12 @@ export function wornLess(tags: unknown, slot: 'upper' | 'lower', bared: 'upper' 
  * The 외형 slot of a character holds all of these together, so they are told apart tag by tag.
  */
 export function lookPart(tag: unknown): FramePart | 'always' {
-  const text = cleanText(tag, 200).toLowerCase()
-    .replace(/^-?\d+(?:\.\d+)?::|::$/g, '').replace(/[(){}[\]]/g, '').replace(/:-?\d+(?:\.\d+)?$/, '').replace(/_/g, ' ').trim();
+  const text = plainLook(tag);
   if (!text) return 'always';
+  // Hair that is not on a head.
+  if (/\b(pubic|leg) hair\b/.test(text)) return 'lower';
+  if (/\b(armpit|chest) hair\b/.test(text)) return 'upper';
+  if (/\bbody hair\b/.test(text)) return 'always';
   // Skin and fur colour name a body part and still belong to all of it.
   if (/\b(skin|skinned|fur|furry|scales|tan|tanlines?|body)\b/.test(text) && !/\b(hair|eyes?)\b/.test(text)) return 'always';
   if (/\b(hair|ponytail|twintails|twin tails|braids?|bangs|ahoge|bun|buns|sidelocks|pigtails|drills?|bob cut|hime cut|pixie cut|undercut|mohawk|dreadlocks|afro|bald|horns?|antlers|halo)\b/.test(text)) return 'hair';
@@ -281,13 +381,66 @@ export function lookPart(tag: unknown): FramePart | 'always' {
   if (/\b(breasts?|chest|nipples?|areolae?|cleavage|abs|navel|belly|stomach|midriff|shoulders?|collarbone|back|wings?|armpits?|pectorals?|waist|ribs)\b/.test(text)) return 'upper';
   if (/\b(hands?|fingers?|fingernails?|nails|claws?|palms?|wrists?|paws)\b/.test(text)) return 'hands';
   if (/\b(feet|foot|toes?|toenails?|soles?|hooves|ankles?)\b/.test(text)) return 'feet';
-  if (/\b(thighs?|hips?|ass|butt|buttocks|legs?|knees?|calves|tail|tails|penis|pussy|vagina|testicles|anus|pubic|crotch|groin|genitals?|bulge|futanari)\b/.test(text)) return 'lower';
+  if (/\b(thighs?|hips?|ass|butt|buttocks|legs?|knees?|calves|tail|tails|penis|pussy|vagina|testicles|anus|pubic|crotch|groin|genitals?|bulge|futanari|clitoris|labia|womb)\b/.test(text)) return 'lower';
   return 'always';
+}
+
+/** The spot a look tag sits on, of the eight a close-up can name. null: on its part and on no one spot of it. */
+export function lookSpot(tag: unknown): FrameSpot | null {
+  const text = plainLook(tag);
+  if (/\b(eyes?|eyed|eyelashes|eyebrows?|pupils|sclera|heterochromia|tsurime|tareme|jitome)\b/.test(text)) return 'eyes';
+  if (/\b(fangs?|lips?|teeth|tongue|mouth|tusks?|beard|mustache|stubble|goatee)\b/.test(text)) return 'mouth';
+  if (/\barmpits?\b/.test(text)) return 'armpits';
+  if (/\b(abs|navel|belly|stomach|midriff|waist)\b/.test(text)) return 'belly';
+  if (/\banus\b/.test(text)) return 'anus';
+  if (/\b(penis|pussy|vagina|testicles|pubic|crotch|groin|genitals?|bulge|futanari|clitoris|labia|womb)\b/.test(text)) return 'genitals';
+  if (/\b(ass|butt|buttocks)\b/.test(text)) return 'ass';
+  if (/\b(thighs?|legs?|knees?|calves)\b/.test(text)) return 'thighs';
+  return null;
+}
+
+/**
+ * The spot of a face a tag the tagger wrote is about (an expression, a gaze, an act of the mouth). null: the face as
+ * a whole (`blush`, `angry`), which a close-up of either spot may carry.
+ */
+export function faceTagSpot(tag: unknown): 'eyes' | 'mouth' | null {
+  const text = plainLook(tag);
+  if (/\b(eyes?|eyed|tears?|teary|crying|sobbing|wink|winking|glaring|staring|looking|gaze|eyebrows?|squinting)\b/.test(text)) return 'eyes';
+  if (/\b(mouth|lips?|tongue|teeth|smile|smiling|grin|smirk|laughing|pout|drooling|saliva|kiss|kissing|licking|biting|yawning|screaming|shouting)\b/.test(text)) return 'mouth';
+  return null;
+}
+
+/** The tagger's face tags (expressions, gaze) this framing shows. No frame: all; no face in it: none. */
+export function faceTagsInFrame(tags: unknown, frame: Frame | null): string {
+  const text = cleanText(tags, 4000);
+  if (!frame || !text) return text;
+  if (!frame.parts.has('face')) return '';
+  const only = frame.only?.get('face');
+  if (!only) return text;
+  return keepTokens(text, tag => { const spot = faceTagSpot(tag); return !spot || only.has(spot); });
+}
+
+/** The tags of a slot whose part is known (부위별 칸): all with the part in frame, of a part shown in spots those on them. */
+export function slotInFrame(tags: unknown, part: FramePart, frame: Frame | null): string {
+  const text = cleanText(tags, 4000);
+  if (!frame || !text) return text;
+  if (!frame.parts.has(part)) return '';
+  const only = frame.only?.get(part);
+  if (!only) return text;
+  return keepTokens(text, tag => { const spot = lookSpot(tag); return !!spot && only.has(spot); });
 }
 
 /** The look tags this framing shows: what sits on a part in frame, and everything that sits on none. No frame: all. */
 export function lookInFrame(tags: unknown, frame: Frame | null): string {
   const text = cleanText(tags, 4000);
   if (!frame || !text) return text;
-  return keepTokens(text, tag => { const part = lookPart(tag); return part === 'always' || frame.parts.has(part); });
+  return keepTokens(text, tag => {
+    const part = lookPart(tag);
+    if (part === 'always') return true;
+    if (!frame.parts.has(part)) return false;
+    const only = frame.only?.get(part);
+    if (!only) return true;
+    const spot = lookSpot(tag);
+    return !!spot && only.has(spot);
+  });
 }

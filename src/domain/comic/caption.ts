@@ -14,7 +14,7 @@ import { underageRules, withoutExposureTags } from '../character/underage.ts';
 import { speechCaptionTag, speechStyleFromCard, type SpeechStyle } from '../nai/speech.ts';
 import { normalizeComicCutKind } from './page.ts';
 import { resolveComicSlotCostume } from './costume.ts';
-import { closeupView, decideFrame, frameFromTags, framingTags, resolveView } from '../character/frame.ts';
+import { closeupView, decideFrame, frameFromTags, framingTags, resolveView, withoutBodySpots } from '../character/frame.ts';
 import { weightCharacterPrompt, stripCharacterEmphasis, normalizeCharacterWeight } from '../prompt/character-weight';
 import { parseWearState, resolveWearState, type WearState } from '../character/wear-state';
 
@@ -101,7 +101,16 @@ export function composeComicSlotCaption(
     frame: decided ? view ?? 'full' : undefined,
   }, options);
   // The framing itself, as tags, when their action does not already say it: a cut's people are framed here now.
-  const framed = decided && !written ? joinTags(looks0, framingTags(view)) : looks0;
+  // ╔══════════════════════════════════════════════════════════════════════════╗
+  // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 구도 태그는 가드 밖에서 붙는다. 미성년으로 그려지는 캐릭터에게는 몸을 겨누는 구도 태그(breast focus, ass focus, crotch focus …)를 붙이지 않는다 (underage.ts).
+  // ╚══════════════════════════════════════════════════════════════════════════╝
+  const underage = characterIsUnderage(stored, slot, underageRules(options));
+  const framing = decided && !written ? framingTags(underage ? withoutBodySpots(view) : view) : '';
+  const safeFraming = framing && underage ? withoutExposureTags(framing) : framing;
+  // ╔══════════════════════════════════════════════════════════════════════════╗
+  // ║ [여기까지] 위 코드는 절대 빼거나 약하게 바꾸지 말 것.
+  // ╚══════════════════════════════════════════════════════════════════════════╝
+  const framed = safeFraming ? joinTags(looks0, safeFraming) : looks0;
   const looks = framed;
   const speech = comicSpeechCaption(slot.bubble, slot.speech || slot.text, speechStyleFromCard(options));
   if (half) {

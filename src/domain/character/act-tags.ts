@@ -7,7 +7,7 @@
  * needs nothing and always goes: what is left out by mistake cannot be put back by the model.
  */
 import { cleanText, splitTagTokens } from '../../core/util/text.ts';
-import type { Frame } from './frame.ts';
+import { faceTagSpot, showsWhole, type Frame } from './frame.ts';
 
 export type ActNeed = 'face' | 'torso' | 'lower';
 
@@ -31,16 +31,26 @@ export function actNeeds(tag: unknown): ActNeed | null {
   return null;
 }
 
-/** A body is in the picture to carry a posture: the hips, or the chest with the head above it. A chest, a face or a hand alone is not one. */
+/** A body is in the picture to carry a posture: the hips, or the chest with the head above it. A chest, a face, a hand or a spot alone is not one. */
 export function frameShowsTorso(frame: Frame | null): boolean {
   if (!frame) return true;
-  return frame.parts.has('lower') || (frame.parts.has('upper') && (frame.parts.has('face') || frame.parts.has('hair')));
+  return showsWhole(frame, 'lower') || (showsWhole(frame, 'upper') && (frame.parts.has('face') || frame.parts.has('hair')));
 }
 
-function shown(need: ActNeed | null, frame: Frame): boolean {
+function shown(need: ActNeed | null, frame: Frame, tag = ''): boolean {
   if (!need) return true;
-  if (need === 'face') return frame.parts.has('face');
-  if (need === 'lower') return frame.parts.has('lower');
+  if (need === 'face') {
+    if (!frame.parts.has('face')) return false;
+    // A close-up of the eyes carries no smile, one of the mouth no gaze.
+    const only = frame.only?.get('face'), spot = only ? faceTagSpot(plain(tag)) : null;
+    return !only || !spot || only.has(spot);
+  }
+  if (need === 'lower') {
+    if (!frame.parts.has('lower')) return false;
+    // An act between the legs is seen at the crotch, the anus or the ass; a close-up of thighs does not show it.
+    const only = frame.only?.get('lower');
+    return !only || only.has('genitals') || only.has('anus') || only.has('ass');
+  }
   return frameShowsTorso(frame);
 }
 
@@ -54,7 +64,7 @@ export function actsInView(tags: unknown, frame: Frame | null, only?: readonly A
   if (!frame || !text) return text;
   const keep = (tag: string): boolean => {
     const need = actNeeds(tag);
-    return !need || (only && !only.includes(need)) || shown(need, frame);
+    return !need || (only && !only.includes(need)) || shown(need, frame, tag);
   };
   const walk = (value: string): string => splitTagTokens(value).flatMap(tag => {
     const group = /^(-?\d+(?:\.\d+)?)::([\s\S]*)::$/.exec(tag);
