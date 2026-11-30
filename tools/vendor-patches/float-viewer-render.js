@@ -1,41 +1,48 @@
-function nxFloatRootCss(state) {
-  // Single builder for the root frame: geometry + alpha surface + idle transparency.
-  // (No classList on SafeElement, so idle/bubble/collapsed all go inline.
-  // Transparency needs !important to beat the surface colors in NX_FLOAT_CSS.)
-  // z-index 940 puts it over the chat and 옴니 뷰어 (45). It stays under Omni's settings (Risu's plugin frame, 1000) and
-  // under 크게보기 (100001), so those cover it and it never has to hide for them. See nxFloatAway.
+// Where a card goes: over the picture's foot while the picture is up (the frame's height stands), else out of the
+// frame, above the mini bar while there is room over it and under the rows when there is not. Either way the mini
+// bar and the two rows stay exactly where they are.
+function nxFloatCardPlace(state, top, height) {
   const vp = nxFloatViewport();
+  if (!state.card || state.compact || state.iconfold) return null;
+  if (!state.collapsed) return {where: 'in', max: Math.max(120, height - NX_FLOAT_DECK_H - 8)};
+  const above = top - 8, below = vp.h - (top + height) - 8;
+  return above >= 170 || above >= below ? {where: 'above', max: Math.max(120, Math.min(above, Math.round(vp.h * .6)))} : {where: 'below', max: Math.max(120, Math.min(below, Math.round(vp.h * .6)))};
+}
+function nxFloatFrame(state) {
+  // The frame's place and size for a state: what nxFloatRootCss writes and what the card is laid against.
+  const vp = nxFloatViewport(), clamp = (value, max) => Math.min(Math.max(Math.round(value), 0), Math.max(0, max));
   if (state.iconfold) {
     const g = nxFloatIconGeo || { left: 120, top: 120 };
-    const left = Math.min(Math.max(Math.round(g.left), 0), Math.max(0, vp.w - 52));
-    const top = Math.min(Math.max(Math.round(g.top), 0), Math.max(0, vp.h - 52));
-    return `position:fixed;left:${left}px;top:${top}px;width:52px;height:52px;z-index:940;border-radius:50% !important;overflow:hidden;cursor:grab;pointer-events:auto;padding:0;gap:0;display:flex;align-items:center;justify-content:center;background:rgba(24,28,40,.78);border:1px solid rgba(255,255,255,.25);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;box-sizing:border-box;`;
+    return {left: clamp(g.left, vp.w - 52), top: clamp(g.top, vp.h - 52), w: 52, h: 52};
   }
   const geo = nxFloatGeo || { left: 60, top: 60, w: 360, h: 560 };
-  const idle = state.idle
-    ? "background:transparent !important;border-color:transparent !important;box-shadow:none !important;-webkit-backdrop-filter:none !important;backdrop-filter:none !important;"
-    : "background:rgba(24,28,40,.78);border:1px solid rgba(255,255,255,.25);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;";
-  if (state.compact) {
-    // Keep the saved viewer geometry intact so + restores the previous layout.
-    const left = Math.min(Math.max(Math.round(geo.left), 0), Math.max(0, vp.w - 64));
-    const top = Math.min(Math.max(Math.round(geo.top), 0), Math.max(0, vp.h - 82));
-    return `position:fixed;left:${left}px;top:${top}px;width:64px;height:82px;z-index:940;pointer-events:auto;display:flex;flex-direction:column;gap:0;padding:6px;box-sizing:border-box;${idle}`;
-  }
-  if (state.collapsed) {
-    // Prototype collapsed: image gone, tight padding, height auto.
-    const width = Math.min(280, vp.w - 16);
-    const left = Math.min(Math.max(Math.round(geo.left), 0), Math.max(0, vp.w - width));
-    const top = Math.min(Math.max(Math.round(geo.top), 0), Math.max(0, vp.h - 160));
-    return `position:fixed;left:${left}px;top:${top}px;width:${width}px;z-index:940;pointer-events:auto;display:flex;flex-direction:column;gap:4px;padding:6px;border-radius:20px;box-sizing:border-box;${idle}`;
-  }
-  const w = Math.min(vp.w - 16, Math.max(240, Math.round(geo.w || 360))), hh = Math.min(vp.h - 16, Math.max(320, Math.round(geo.h || 560)));
-  const left = Math.min(Math.max(Math.round(geo.left), 0), Math.max(0, vp.w - w));
-  const top = Math.min(Math.max(Math.round(geo.top), 0), Math.max(0, vp.h - hh));
-  const button = Math.min(40, Math.floor((w - 40) / 8));
-  return `position:fixed;left:${left}px;top:${top}px;width:${w}px;height:${hh}px;--nx-float-button:${button}px;--nx-float-glyph:${Math.min(20,button-6)}px;max-height:calc(100vh - 20px);z-index:940;pointer-events:auto;display:flex;flex-direction:column;gap:0;padding:8px;border-radius:20px;box-sizing:border-box;${idle}`;
+  if (state.compact) { const w = Math.min(220, vp.w - 16); return {left: clamp(geo.left, vp.w - w), top: clamp(geo.top, vp.h - 42), w, h: 42}; }
+  if (state.collapsed) { const w = Math.min(280, vp.w - 16), h = NX_FLOAT_DECK_H + 2; return {left: clamp(geo.left, vp.w - w), top: clamp(geo.top, vp.h - h), w, h}; }
+  const w = Math.min(vp.w - 16, Math.max(240, Math.round(geo.w || 360))), h = Math.min(vp.h - 16, Math.max(320, Math.round(geo.h || 560)));
+  return {left: clamp(geo.left, vp.w - w), top: clamp(geo.top, vp.h - h), w, h};
+}
+function nxFloatRootCss(state) {
+  // Single builder for the root frame: geometry, the theme's tokens and the idle look.
+  // (No classList on SafeElement, so every state goes inline.)
+  // z-index 940 puts it over the chat and 옴니 뷰어 (45). It stays under Omni's settings (Risu's plugin frame, 1000) and
+  // under 크게보기 (100001), so those cover it and it never has to hide for them. See nxFloatAway.
+  const f = nxFloatFrame(state), theme = nxFloatTheme(), base = `position:fixed;left:${f.left}px;top:${f.top}px;z-index:940;pointer-events:auto;${theme}`;
+  if (state.iconfold) return `${base}width:52px;height:52px;border-radius:50%;overflow:hidden;cursor:grab;display:flex;align-items:center;justify-content:center;`;
+  // Idle with the picture up, only the picture is left; with it away the deck dims.
+  const idle = !state.idle ? '' : !state.collapsed && !state.compact ? 'background:transparent;border-color:transparent;box-shadow:none;' : 'opacity:.4;';
+  if (state.compact) return `${base}width:${f.w}px;display:flex;flex-direction:column;${idle}`;
+  const place = nxFloatCardPlace(state, f.top, f.h);
+  // A card laid out of the frame is one panel with it: the corners between them are square.
+  const radius = place?.where === 'above' ? 'border-radius:0 0 18px 18px;' : place?.where === 'below' ? 'border-radius:18px 18px 0 0;' : '';
+  if (state.collapsed) return `${base}width:${f.w}px;display:flex;flex-direction:column;${radius}${idle}`;
+  return `${base}width:${f.w}px;height:${f.h}px;max-height:calc(100vh - 20px);display:flex;flex-direction:column;${idle}`;
+}
+function nxFloatState(idle = nxFloatIdle) {
+  const collapsed = !!nxFloatCollapsed, compact = !!nxFloatCompact;
+  return {collapsed, compact, iconfold: compact && nxFloatMode() === 'bubble', idle, card: nxFloatCard};
 }
 // SafeElement calls cross Risu's bridge; unchanged chrome must cost no writes.
-const nxFloatStyleCache = new WeakMap(), nxFloatTextCache = new WeakMap(), nxFloatOverlayCache = new WeakMap();
+const nxFloatStyleCache = new WeakMap(), nxFloatTextCache = new WeakMap(), nxFloatHtmlCache = new WeakMap(), nxFloatOverlayCache = new WeakMap();
 let nxFloatRenderDirty = false, nxFloatRenderPending = null, nxFloatBounds = null;
 async function nxFloatStyle(el, css) {
   if (!el || nxFloatStyleCache.get(el) === css) return;
@@ -48,6 +55,12 @@ async function nxFloatText(el, value) {
   nxFloatTextCache.set(el, value);
   try { await el.setTextContent(value); }
   catch(error) { nxFloatTextCache.delete(el); throw error; }
+}
+async function nxFloatHtml(el, value) {
+  if (!el || nxFloatHtmlCache.get(el) === value) return;
+  nxFloatHtmlCache.set(el, value);
+  try { await el.setInnerHTML(value); }
+  catch(error) { nxFloatHtmlCache.delete(el); throw error; }
 }
 function nxFloatContains(rect, x, y) {
   return !!rect && rect.width > 0 && rect.height > 0 && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
@@ -75,10 +88,10 @@ function nxFloatScheduleHits() {
 }
 function nxFloatLayoutKey() {
   if (!nxFloatRoot || nxFloatHidden || nxFloatBlocked()) return '';
-  const collapsed = !!nxFloatCollapsed, mode = nxFloatMode();
+  const sound = nxFloatSound();
   // ‹ › show or not (a count's width shifts them a few px only: no new reading for each picture).
-  return JSON.stringify([nxFloatRootCss({ collapsed, compact: nxFloatCompact, iconfold: !nxFloatCompact && mode === 'bubble' && collapsed, idle: false }),
-    mode, nxFloatCountsOpen, nxFloatNavIds.length > 1, nxFloatViewportSize.w, nxFloatViewportSize.h]);
+  return JSON.stringify([nxFloatRootCss(nxFloatState(false)), nxFloatMode(), nxFloatCard, nxFloatCardRev, nxFloatNavIds.length > 1, !!sound.voice, !!sound.music,
+    nxFloatViewportSize.w, nxFloatViewportSize.h]);
 }
 function nxFloatHitsFresh() { const key = nxFloatLayoutKey(); return !!key && !!nxFloatHitCache && nxFloatHitKey === key; }
 function nxFloatBox(r) { return r && r.width > 0 && r.height > 0 ? {left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height} : null; }
@@ -101,19 +114,29 @@ function nxFloatMeasureHits() {
 /** The button under a point, from the layout read: its kind, '' for none; null when no reading stands. */
 function nxFloatButtonAt(x, y) {
   if (!nxFloatHitsFresh()) return null;
-  return nxFloatHitCache.buttons.find(b => nxFloatContains(b.r, x, y))?.kind || '';
+  // The resize corner lies over the corner of a deck button: there it is the corner that is pressed.
+  if (nxFloatContains(nxFloatHitCache.handles.resize, x, y)) return '';
+  // A card lies over the picture: what is under it is not pressed.
+  const inCard = nxFloatOnCard(x, y);
+  return nxFloatHitCache.buttons.find(b => nxFloatContains(b.r, x, y) && (!inCard || NX_FLOAT_QUICK_KINDS.includes(b.kind)))?.kind || '';
 }
 async function nxFloatRender() {
   if (!nxFloatRoot || nxFloatDrag) return;
-  const mode = nxFloatMode(), collapsed = !!nxFloatCollapsed;
   const hidden = nxFloatHidden || nxFloatAway();
   if (hidden) {
-    nxFloatBounds = null;
+    nxFloatBounds = null; nxFloatCardBounds = null;
     await nxFloatStyle(nxFloatRoot,"position:fixed;left:0;top:0;width:0;height:0;opacity:0;pointer-events:none;visibility:hidden;overflow:hidden;");
     return;
   }
-  const css = nxFloatRootCss({ collapsed, compact: nxFloatCompact, iconfold: !nxFloatCompact && mode === "bubble" && collapsed, idle: nxFloatIdle })+`;--nx-float-touch-opacity:${nxFloatIdle?'0':'1'};--nx-float-touch-events:${nxFloatIdle?'none':'auto'};`;
-  const overlay = !collapsed && !nxFloatCompact;
+  // A sound switched off takes its button with it, and its card if that was the one open.
+  const sound = nxFloatSound();
+  if ((nxFloatCard === 'voice' && !sound.voice) || (nxFloatCard === 'music' && !sound.music)) {
+    nxFloatCard = '';
+    try { globalThis.__OMNI_SOUND_DECK__?.open?.(''); } catch {}
+  }
+  const state = nxFloatState();
+  const css = nxFloatRootCss(state)+`--nx-float-touch-opacity:${nxFloatIdle?'0':'1'};--nx-float-touch-events:${nxFloatIdle?'none':'auto'};`;
+  const overlay = !state.collapsed && !state.compact;
   if(nxFloatOverlayCache.get(nxFloatRoot)!==overlay) {
     await nxFloatRoot.setAttribute('x-nx-float-overlay',overlay?'true':'false');
     nxFloatOverlayCache.set(nxFloatRoot,overlay);
@@ -123,28 +146,23 @@ async function nxFloatRender() {
   if (nxFloatDrag) return;
   const changed = nxFloatStyleCache.get(nxFloatRoot) !== css;
   await nxFloatStyle(nxFloatRoot,css);
-  await nxFloatPaintChrome();
+  await nxFloatPaintChrome(state);
   await nxFloatPaintNav();
   if(changed || !nxFloatBounds)nxFloatBounds = await nxFloatRoot.getBoundingClientRect();
-  await nxFloatPaintCounts();
+  await nxFloatPaintCard(state);
 }
 
-let nxFloatCounts = null, nxFloatCountsOpen = false, nxFloatCountWrites = Promise.resolve(), nxFloatPicLit = '';
-let nxFloatCountBounds = null, nxFloatCountsPaintKey = '';
-async function nxFloatToggleCounts() {
-  nxFloatCountsOpen = !nxFloatCountsOpen;
-  if (!nxFloatCounts && nxFloatCountsOpen) {
-    nxFloatCounts = await H(nxFloatDoc,'div',{style:'display:none;'});
-    await nxFloatCounts.setAttribute('x-nx-float-counts','1');
-    for (const kind of ['min-down','min-up','range','max-down','max-up']) {
-      const node=await H(nxFloatDoc,kind==='range'?'span':'button',{text:kind==='range'?'':kind.endsWith('up')?'+':'−'});
-      await node.setAttribute(kind==='range'?'x-omni-count-value':'x-nx-float-btn',kind);
-      await nxFloatCounts.appendChild(node);
-      // A button is kept for the layout reading (nxFloatMeasureHits); the number between them is let go.
-      if (kind === 'range') await omniRelease(node); else nxFloatButtons.push({kind, node});
-    }
-    await nxFloatRoot.appendChild(nxFloatCounts);
-  }
+// A card: 대사 and 음악 are painted by the sound side into its slot (src/tts-ui/host-viewer.ts), 설정 is the deck's own
+// (how many pictures a reply gets, 스타일, 노트).
+const NX_FLOAT_QUICK_KINDS = ['min-down', 'min-up', 'max-down', 'max-up', 'preset', 'note'];
+let nxFloatCard = '', nxFloatCardNode = null, nxFloatSoundSlot = null, nxFloatQuick = null, nxFloatQuickRange = null;
+let nxFloatCardBounds = null, nxFloatCardKey = '', nxFloatCardRev = 0, nxFloatCountWrites = Promise.resolve();
+const nxFloatLit = new Map();
+function nxFloatOnCard(x, y) { return !!nxFloatCard && nxFloatContains(nxFloatCardBounds, x, y); }
+async function nxFloatOpenCard(kind) {
+  nxFloatCard = nxFloatCard === kind ? '' : kind;
+  // The sound side draws its card only while it is the one open.
+  try { globalThis.__OMNI_SOUND_DECK__?.open?.(nxFloatCard === 'voice' || nxFloatCard === 'music' ? nxFloatCard : ''); } catch {}
   await nxFloatApply();
 }
 async function nxFloatChangeCount(kind) {
@@ -154,95 +172,64 @@ async function nxFloatChangeCount(kind) {
   await nxFloatCountWrites;
   await nxFloatApply();
 }
-async function nxFloatPaintCounts() {
-  if (!nxFloatRoot || (!nxFloatCounts && !nxFloatCountsOpen)) return;
-  const card=t.backendSettings?.card || {},bounds=nxFloatBounds,vp=nxFloatViewport();
-  const key=JSON.stringify([nxFloatCountsOpen,nxFloatCompact,nxFloatCollapsed,nxFloatMode(),nxFloatIdle,card.image_min,card.image_max,bounds?.left,bounds?.top,bounds?.width,bounds?.height,vp.w,vp.h]);
-  if(key===nxFloatCountsPaintKey)return;
-  const refs=omniDomScope();
-  try {
-  for (const button of await refs.all(await nxFloatRoot.querySelectorAll('[x-nx-float-btn="counts"]'))) {
-    await button.setAttribute('x-nx-float-active',nxFloatCountsOpen?'true':'false');
+async function nxFloatPaintCard(state) {
+  if (!nxFloatRoot || !nxFloatCardNode) return;
+  const card=t.backendSettings?.card || {}, bounds=nxFloatBounds, frame=nxFloatFrame(state), place=nxFloatCardPlace(state, frame.top, frame.h);
+  const key=JSON.stringify([place,nxFloatCard,nxFloatCardRev,card.image_min,card.image_max,bounds?.left,bounds?.top,bounds?.width,bounds?.height]);
+  if(key===nxFloatCardKey)return;
+  if (!place) {
+    nxFloatCardBounds=null;
+    await nxFloatStyle(nxFloatCardNode,'display:none;');nxFloatCardKey=key;return;
   }
-  if (!nxFloatCounts) return;
-  if (!nxFloatCountsOpen || nxFloatCompact || (nxFloatCollapsed && nxFloatMode()==='bubble')) {
-    nxFloatCountBounds=null;
-    await nxFloatStyle(nxFloatCounts,'display:none;');nxFloatCountsPaintKey=key;return;
-  }
-  const range=refs.own(await nxFloatCounts.querySelector('[x-omni-count-value]'));
-  await range.setTextContent(Number(card.image_min || 1)+'~'+Number(card.image_max || card.image_min || 1));
-  const rect=nxFloatBounds || await nxFloatRoot.getBoundingClientRect();
-  const width=Math.min(286,vp.w-16);
-  const left=Math.max(8,Math.min(rect.left+(rect.width-width)/2,vp.w-width-8))-rect.left;
-  const top=rect.bottom+70<=vp.h?rect.height+8:-66;
-  await nxFloatStyle(nxFloatCounts,`position:absolute;left:${left}px;top:${top}px;width:${width}px;display:flex;align-items:center;justify-content:center;gap:6px;padding:6px;box-sizing:border-box;z-index:5;opacity:${nxFloatIdle?(nxFloatCollapsed?'.1':'0'):'1'};pointer-events:${nxFloatIdle?'none':'auto'};`);
-  nxFloatCountBounds=await nxFloatCounts.getBoundingClientRect();
-  nxFloatCountsPaintKey=key;
-  } finally {await refs.close();}
+  const where = place.where === 'in' ? `bottom:${NX_FLOAT_DECK_H}px;border-width:1px 0 0;` : place.where === 'above' ? 'bottom:100%;border-bottom:0;border-radius:18px 18px 0 0;' : 'top:100%;border-top:0;border-radius:0 0 18px 18px;';
+  const quick = nxFloatCard === 'quick';
+  await Promise.all([
+    nxFloatStyle(nxFloatCardNode,`position:absolute;left:-1px;right:-1px;${where}max-height:${place.max}px;display:block;z-index:3;`),
+    nxFloatStyle(nxFloatSoundSlot, quick ? 'display:none;' : 'display:block;'),
+    nxFloatStyle(nxFloatQuick, quick ? 'display:flex;' : 'display:none;'),
+    quick ? nxFloatText(nxFloatQuickRange, Number(card.image_min || 1)+'~'+Number(card.image_max || card.image_min || 1)) : null,
+  ]);
+  nxFloatCardBounds=nxFloatBox(await nxFloatCardNode.getBoundingClientRect());
+  nxFloatCardKey=key;
 }
 async function nxFloatHitSurface(x,y) {
   if (!nxFloatRoot || t._nxHostInspectOpen || nxFloatHidden || nxFloatBlocked()) return false;
-  return nxFloatContains(nxFloatBounds,x,y) || !!(nxFloatCountsOpen && nxFloatContains(nxFloatCountBounds,x,y));
+  return nxFloatContains(nxFloatBounds,x,y) || nxFloatOnCard(x,y);
 }
-async function nxFloatPaintChrome() {
+async function nxFloatPaintChrome(state = nxFloatState()) {
   // Child visibility + idle fade. display/opacity are JS-owned (inline);
   // NX_FLOAT_CSS owns the rest.
   if (!nxFloatRoot) return;
-  const mode = nxFloatMode(), collapsed = !!nxFloatCollapsed;
-  const iconfold = mode === "bubble" && collapsed;
-  // Prototype idle: chrome fades out, image only. Collapsed idle: 10% remains.
-  const idleOp = nxFloatIdle ? (collapsed ? "0.1" : "0") : "1";
+  const {collapsed, compact, iconfold} = state, picture = !collapsed && !compact;
+  // Idle with the picture up: the deck fades out and only the picture is left (the frame itself dims otherwise).
+  const fade = nxFloatIdle && picture ? 'opacity:0;pointer-events:none;' : 'opacity:1;';
+  const sound = nxFloatSound(), many = nxFloatNavIds.length > 1;
   const writes=[];
   const show=(el,css)=>writes.push(nxFloatStyle(el,css));
-  writes.push(nxFloatText(nxFloatCompactBtn,nxFloatCompact ? '+' : '−'));
-  // 그림 is lit while the picture is up.
-  const lit = collapsed || nxFloatCompact ? 'false' : 'true';
-  if (nxFloatPicBtn && nxFloatPicLit !== lit) { nxFloatPicLit = lit; writes.push(nxFloatPicBtn.setAttribute('x-nx-float-active', lit)); }
-  // The picture's own two buttons on the grip: beside −, only while the picture is folded away.
-  nxFloatGripBtns.forEach((button, at) => show(button, collapsed && !nxFloatCompact && !iconfold ? `position:absolute;right:${44 * (nxFloatGripBtns.length - at)}px;top:0;width:40px;min-height:44px;` : 'display:none;'));
+  writes.push(nxFloatHtml(nxFloatCompactBtn, nxFloatGlyph(compact ? 'plus' : 'min', 14)));
   const nav=nxFloatNav;
-  show(nxFloatCompactBtn, nxFloatCompact ? 'position:static;width:44px;min-height:44px;flex:none;' : 'position:absolute;right:0;top:0;width:40px;min-height:44px;');
-  if (nxFloatCompact) {
-    show(nxFloatIcon, "display:none;");
-    show(nxFloatHead, "display:none;");
-    show(nxFloatStage, "display:none;");
-    show(nxFloatResize, "display:none;");
-    show(nxFloatFoldGrid, "display:none;");
-    show(nav?.main, "display:none;");
-    show(nav?.fold, "display:none;");
-    show(nxFloatFoldGrip, `display:flex;flex-direction:column;gap:4px;min-height:0;opacity:${nxFloatIdle ? '0.1' : '1'};`);
-    await Promise.all(writes); return;
-  }
+  const lit=(kind, on)=>{ const node=nxFloatDeckBtns[kind], value=on?'true':'false'; if(node && nxFloatLit.get(kind)!==value){nxFloatLit.set(kind,value);writes.push(node.setAttribute('x-nx-float-active',value));} };
+  lit('pic', picture); lit('voice', nxFloatCard === 'voice'); lit('music', nxFloatCard === 'music'); lit('counts', nxFloatCard === 'quick');
+  // 대사 and 음악 are in the row only while that sound is on; the others share the width.
+  const row = NX_FLOAT_ROW1.filter(kind => kind === 'voice' ? !!sound.voice : kind === 'music' ? !!sound.music : true);
+  for (const kind of NX_FLOAT_ROW1) show(nxFloatDeckBtns[kind], row.includes(kind) ? `grid-column:span ${60 / row.length};` : 'display:none;');
+  // What is being read is the sound side's to write; with no voice on, the mini bar says who it is.
+  show(nxFloatMiniLabel, sound.voice ? 'display:none;' : 'display:block;');
+  show(nxFloatMini, sound.voice ? 'display:flex;' : 'display:none;');
+  show(nxFloatIcon, iconfold ? 'display:grid;place-items:center;' : 'display:none;');
   if (iconfold) {
-    // Prototype iconfold: bubble stays fully visible in idle (recovery handle).
-    show(nxFloatIcon, "display:block;");
-    show(nxFloatHead, "display:none;");
-    show(nxFloatStage, "display:none;");
-    show(nxFloatResize, "display:none;");
-    show(nxFloatFoldGrip, "display:none;");
-    show(nxFloatFoldGrid, "display:none;");
-    show(nav?.main, "display:none;");
-    show(nav?.fold, "display:none;");
+    // The bubble stays fully visible in idle (recovery handle).
+    for (const node of [nxFloatStage, nxFloatResize, nxFloatFoldGrip, nxFloatFoldGrid, nav?.main, nav?.fold]) show(node, 'display:none;');
     await Promise.all(writes); return;
   }
-  show(nxFloatIcon, "display:none;");
-  if (collapsed) {
-    show(nxFloatHead, "display:none;");
-    show(nxFloatStage, "display:none;");
-    show(nxFloatResize, "display:none;");
-    show(nxFloatFoldGrip, `display:flex;opacity:${idleOp};pointer-events:${nxFloatIdle ? "none" : "auto"};`);
-    show(nxFloatFoldGrid, `display:grid;opacity:${idleOp};`);
-    show(nav?.main, "display:none;");
-    show(nav?.fold, "display:flex;");
-  } else {
-    // The picture, and under it the deck rows exactly as they are when it is folded away. Idle, only the picture is left.
-    show(nxFloatHead, `display:flex;opacity:${idleOp};`);
-    show(nxFloatStage, "display:flex;flex:1;min-height:0;align-items:center;justify-content:center;");
-    show(nxFloatResize, `display:block;opacity:${idleOp};`);
-    show(nxFloatFoldGrip, "display:none;");
-    show(nxFloatFoldGrid, `display:grid;margin-top:6px;opacity:${idleOp};pointer-events:${nxFloatIdle ? "none" : "auto"};`);
-    show(nav?.main, "display:flex;");
-    show(nav?.fold, "display:none;");
-  }
+  show(nxFloatFoldGrip, `display:flex;${compact ? '' : 'border-top:1px solid var(--nx-line);'}${picture ? fade : 'opacity:1;'}`);
+  // ‹ n/m › sit on the picture; with the picture away they sit on the mini bar.
+  show(nav?.fold, !picture && many ? 'display:flex;' : 'display:none;');
+  show(nav?.main, picture ? 'display:flex;' : 'display:none;');
+  show(nxFloatStage, picture ? 'display:flex;flex:1;min-height:0;align-items:center;justify-content:center;' : 'display:none;');
+  show(nxFloatHead, picture ? 'display:block;' : 'display:none;');
+  show(nxFloatResize, picture ? `display:block;${fade}` : 'display:none;');
+  // Tucked away (−), the deck is its mini bar alone.
+  show(nxFloatFoldGrid, compact ? 'display:none;' : `display:grid;${fade}`);
   await Promise.all(writes);
 }

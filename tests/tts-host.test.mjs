@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 
 test('restricted SafeDOM host binds module buttons, honors five slots, stop interlock and cross-message cache',async()=>{
-  const built=await build({stdin:{contents:`import {installTtsHost} from './src/tts-ui/host-chat';import {cueLineKey} from './src/domain/tts/segment';import {TTS_MODULE_CSS} from './src/domain/tts/module';import {omniTts} from './src/services/tts-runtime';import {loadTtsData,ttsData,updateTtsSettings} from './src/storage/tts-store';import {omniSound} from './src/services/sound-runtime';import {soundData,updateSoundSettings} from './src/storage/sound-store';import {soundPage,soundFocus} from './src/sound-ui/page';Object.assign(window,{soundPage,soundFocus,cueLineKey,TTS_MODULE_CSS,installTtsHost,omniTts,loadTtsData,ttsData,updateTtsSettings,omniSound,soundData,updateSoundSettings});`,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'});
+  const built=await build({stdin:{contents:`import {installTtsHost} from './src/tts-ui/host-chat';import {cueLineKey} from './src/domain/tts/segment';import {TTS_MODULE_CSS} from './src/domain/tts/module';import {omniTts} from './src/services/tts-runtime';import {loadTtsData,ttsData,updateTtsSettings} from './src/storage/tts-store';import {omniSound} from './src/services/sound-runtime';import {soundData,updateSoundSettings} from './src/storage/sound-store';import {soundPage,soundFocus} from './src/sound-ui/page';import {soundDeck} from './src/services/sound-deck';Object.assign(window,{soundDeck,soundPage,soundFocus,cueLineKey,TTS_MODULE_CSS,installTtsHost,omniTts,loadTtsData,ttsData,updateTtsSettings,omniSound,soundData,updateSoundSettings});`,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'});
   const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
   try {
     const page=await browser.newPage(),errors=[];page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(e.message));
@@ -145,7 +145,7 @@ test('restricted SafeDOM host binds module buttons, honors five slots, stop inte
     await page.waitForFunction(()=>window.omniTts.current?.segment.id==='12');
     await page.waitForTimeout(150);
     assert.equal(await page.locator('[data-tts-list-scroll]').evaluate(n=>n.scrollTop),scrolled,'picking a line keeps the list where it was');
-    assert.equal(await page.locator('[data-tts-control="line-12"]').evaluate(n=>n.style.background),'rgba(113, 50, 245, 0.6)','the picked line is highlighted in place');
+    assert.equal(await page.locator('[data-tts-control="line-12"]').evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(113, 50, 245, 0.6)','the picked line is highlighted in place (its own window draws the fallback colour)');
     await page.evaluate(()=>window.omniTts.stop());
     await page.locator('[data-tts-control="list"]').click();
     // The list toggle repaints the viewer; measure once the new header is in place, not mid-repaint. Both boxes
@@ -361,6 +361,34 @@ test('restricted SafeDOM host binds module buttons, honors five slots, stop inte
     assert.equal(await page.evaluate(()=>window.outerReads),0,'window-only settings read no chat');
     await page.evaluate(()=>window.updateTtsSettings({skipChars:(window.ttsData().settings.skipChars||0)+1}));
     await page.waitForFunction(()=>window.outerReads>0,undefined,{timeout:3000});
+    // The floating viewer's deck is up: the sound side paints into the deck's card and mini bar, its own window put away.
+    await page.evaluate(async()=>{window.bgmWas=window.soundData().settings.bgmEnabled;await window.updateSoundSettings({bgmEnabled:false});});
+    assert.deepEqual(await page.evaluate(()=>window.soundDeck.state()),{voice:true,music:false},'대사 is a deck button while TTS is on; 음악 only while BGM is');
+    await page.evaluate(async()=>{
+      const doc=await window.risuai.getRootDocument(),card=await doc.createElement('div'),mini=await doc.createElement('div');
+      card.node.id='deck-card';mini.node.id='deck-mini';document.body.append(card.node,mini.node);
+      window.deckAsked=[];window.deckResized=0;
+      window.soundDeck.dock({card,mini,toggle:kind=>window.deckAsked.push(kind),resized:()=>window.deckResized++});
+    });
+    await page.waitForFunction(()=>document.querySelector('[x-omnitts-viewer]').style.display==='none');
+    assert.equal(await page.locator('#deck-card [data-tts-control]').count(),0,'no card is open: nothing is painted into the deck');
+    await page.waitForFunction(()=>!!document.querySelector('#deck-mini [data-tts-control="mini-play"]'));
+    await page.evaluate(()=>window.soundDeck.open('voice'));
+    await page.waitForFunction(()=>!!document.querySelector('#deck-card [data-tts-control="play"]'));
+    assert.equal(await page.locator('#deck-card [data-tts-control="minimize"],#deck-card [data-tts-control="bgm"]').count(),0,'docked, − and the BGM switch belong to the deck');
+    assert.equal(await page.locator('#deck-card').evaluate(n=>n.style.position),'','the card has no frame of its own');
+    assert.ok(await page.evaluate(()=>window.deckResized)>0,'the deck is told the card changed size');
+    assert.equal(await page.locator('[x-omnitts-viewer]').isVisible(),false,'one window: its own is put away while docked');
+    await page.locator('#deck-mini [data-tts-control="mini-line"]').click();
+    await page.waitForFunction(()=>window.deckAsked.includes('voice'));
+    await page.evaluate(()=>window.updateSoundSettings({bgmEnabled:true}));
+    assert.deepEqual(await page.evaluate(()=>window.soundDeck.state()),{voice:true,music:true});
+    await page.evaluate(()=>window.soundDeck.open('music'));
+    await page.waitForFunction(()=>!!document.querySelector('#deck-card [data-tts-bgm]')&&!document.querySelector('#deck-card [data-tts-control="play"]'));
+    // The deck goes (플로팅 뷰어 off): the sound side has its own window again.
+    await page.evaluate(()=>{window.soundDeck.dock(null);document.querySelector('#deck-card').remove();document.querySelector('#deck-mini').remove();});
+    await page.waitForFunction(()=>document.querySelector('[x-omnitts-viewer]').style.display!=='none'&&!!document.querySelector('[x-omnitts-viewer] [data-tts-control="minimize"]'));
+    await page.evaluate(()=>window.updateSoundSettings({bgmEnabled:window.bgmWas}));
     await page.evaluate(()=>{document.querySelector('.default-chat-screen').remove();});
     await page.waitForFunction(()=>document.querySelector('[x-omnitts-viewer]').style.display==='none');
     await page.evaluate(()=>window.updateTtsSettings({enabled:false}));await page.waitForFunction(()=>document.querySelector('[x-omnitts-viewer]').style.display==='none',undefined,{timeout:12000});

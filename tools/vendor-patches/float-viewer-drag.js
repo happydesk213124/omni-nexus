@@ -79,8 +79,10 @@ async function nxFloatMaybeDrag(ev, kind, pointer=nxFloatPointer) {
   try {
     // A press on a button is the button's, never a drag: told from the layout read with no call, so the drag starts
     // at once; asked of Risu (every button measured) only while no reading stands.
-    const known=nxFloatButtonAt(pos.x,pos.y);
+    // The resize corner lies over the corner of a deck button: pressed there, it is the corner's (no button is asked).
+    const known=kind==='resize'?(nxFloatHitsFresh()?'':undefined):nxFloatButtonAt(pos.x,pos.y);
     if(known) return;
+    if(known===undefined) await nxFloatPainting;
     if(known===null) {
       const refs=omniDomScope();
       try {
@@ -117,7 +119,7 @@ async function nxFloatEndDrag(cancel=false) {
     if(nxFloatDirty)nxFloatScheduleScan();
     if(!cancel) {
       if(d.kind==='bubble-move') {
-        if(!d.moved)await nxFloatSetCollapsed(false);
+        if(!d.moved)await nxFloatSetTucked(false);
         else nxFloatIconGeo=await saveViewerIconGeo(nxFloatIconGeo);
       } else if(d.moved)await qt(nxFloatGeo);
     }

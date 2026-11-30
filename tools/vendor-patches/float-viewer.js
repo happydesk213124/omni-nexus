@@ -19,7 +19,7 @@
 //   below owns colors/buttons/pseudo/:hover only — never display or geometry.
 const nxFloatKey = -1;
 let nxFloatRoot = null, nxFloatHead = null, nxFloatStage = null;
-let nxFloatPicBtn = null, nxFloatGripBtns = [], nxFloatResize = null, nxFloatFoldGrip = null, nxFloatFoldGrid = null;
+let nxFloatDeckBtns = {}, nxFloatMini = null, nxFloatMiniLabel = null, nxFloatSoundStop = null, nxFloatResize = null, nxFloatFoldGrip = null, nxFloatFoldGrid = null;
 let nxFloatIcon = null, nxFloatImgReroll = null, nxFloatCss = null, nxFloatButtons = [];
 let nxFloatDoc = null, nxFloatChatRoot = null, nxFloatMoveListener = null;
 let nxFloatCardId = null, nxFloatAsset = null, nxFloatGen = 0, nxFloatLastUrl = "";
@@ -119,7 +119,7 @@ globalThis.__OMNI_INSPECT_CLOSE__ = async () => { if (t._nxHostInspectOpen && ty
 // A tap on the floating viewer (folding it, its arrows, its picture) is the viewer's, not the chat's beneath: TTS
 // lines, pink slots and message gestures each hit-tested the chat under it, and TTS scanned the chat for it. Told
 // from the frame the viewer keeps (nxFloatBounds), with no call.
-globalThis.__OMNI_CHAT_COVER__?.((x, y) => { try { return !!nxFloatRoot && !nxFloatHidden && !nxFloatBlocked() && nxFloatContains(nxFloatBounds, x, y); } catch { return false; } });
+globalThis.__OMNI_CHAT_COVER__?.((x, y) => { try { return !!nxFloatRoot && !nxFloatHidden && !nxFloatBlocked() && (nxFloatContains(nxFloatBounds, x, y) || nxFloatOnCard(x, y)); } catch { return false; } });
 function nxNotifyTtsVisibility() {
   const refresh = globalThis.__OMNI_TTS_REFRESH_VISIBILITY__;
   if (typeof refresh === 'function') refresh();
@@ -249,8 +249,11 @@ async function nxFloatClick(kind) {
   if (!nxFloatRoot || t._nxHostInspectOpen || nxFloatBlocked() || nxFloatHidden) return;
   nxFloatNudgeIdle();
   try {
-    if (kind === 'compact') { nxFloatCompact = !nxFloatCompact; await nxFloatApply(); return; }
-    if (kind === 'counts') { await nxFloatToggleCounts(); return; }
+    // −: the deck tucked away (its mini bar alone, or the bubble) and brought back.
+    if (kind === 'compact') { await nxFloatSetTucked(!nxFloatCompact); return; }
+    // 설정 · 대사 · 음악: a card over the mini bar, one at a time; pressed again, it closes.
+    if (kind === 'counts') { await nxFloatOpenCard('quick'); return; }
+    if (kind === 'voice' || kind === 'music') { await nxFloatOpenCard(kind); return; }
     if (/^(min|max)-(up|down)$/.test(kind)) { await nxFloatChangeCount(kind); return; }
     if (kind === "prev" || kind === "next") { await nxFloatNavGo(kind === "next" ? 1 : -1); return; }
     // 그림: the picture folded away or brought back; the deck rows stay where they are.
@@ -318,7 +321,8 @@ function nxFloatArmIdle() {
   clearTimeout(nxFloatIdleTimer);
   nxFloatIdleTimer = setTimeout(() => {
     nxFloatIdleTimer = 0;
-    if (nxFloatHovered || nxFloatDrag) return;
+    // An open card is being used: the deck stays awake under it.
+    if (nxFloatHovered || nxFloatDrag || nxFloatCard) return;
     nxFloatIdle = true;
     void nxFloatApply();
   }, 2000);
@@ -384,11 +388,11 @@ async function nxFloatMountTimed(mark) {
   mark(nxFloatRoot ? 'kept' : 'gone');
   if (!nxFloatRoot) {
     const mountEpoch = nxFloatEpoch;
-    const [geo,iconGeo,minimized]=await Promise.all([
+    const [geo,iconGeo,fold]=await Promise.all([
       Aa().catch(()=>null),loadViewerIconGeo().catch(()=>null),
-      nxFloatCollapsed==null?loadViewerMinimized().catch(()=>false):Promise.resolve(nxFloatCollapsed),
+      nxFloatCollapsed==null?nxFloatLoadFold():Promise.resolve({collapsed:nxFloatCollapsed,tucked:nxFloatCompact}),
     ]);
-    nxFloatGeo=geo;nxFloatIconGeo=iconGeo;nxFloatCollapsed=!!minimized;
+    nxFloatGeo=geo;nxFloatIconGeo=iconGeo;nxFloatCollapsed=!!fold.collapsed;nxFloatCompact=!!fold.tucked;
     // Every node crosses the bridge at once and each parent keeps its own child
     // order. A slow host (RisuNest: ~1.4s) pays a few round trips here, not ~40.
     const cssReady = nxFloatCss ? Promise.resolve() : (async () => {
@@ -404,21 +408,26 @@ async function nxFloatMountTimed(mark) {
       await Promise.all(attrs.map(([name, value]) => node.setAttribute(name, value)));
       return node;
     };
-    const [root, icon, head, spanL, spanR, stage, pixels, reroll, resize, foldGrip, gripLabel, foldGrid] = await Promise.all([
+    const [root, icon, head, spanL, stage, pixels, resize, foldGrip, mark, miniLabel, mini, foldGrid, cardNode, soundSlot, quick, quickLabel, quickRange] = await Promise.all([
       make("div", {style:"display:none;"}, [["x-nx-float", "1"]]),
-      make("div", { text: "⚛️" }, [["x-nx-float-icon", "1"]]),
+      make("div", {}, [["x-nx-float-icon", "1"]]),
       make("div", {}, [["x-nx-float-head", "1"]]),
       make("span", {}, [["x-nx-float-headbtns", "l"]]),
-      make("span", {}, [["x-nx-float-headbtns", "r"]]),
       make("div", {}, [["x-nx-float-body", "1"]]),
       make('div', {style:'width:100%;height:100%;min-height:0;display:flex;align-items:center;justify-content:center;'}),
-      make("button", { text: "🎲" }, [["x-nx-float-reroll", "1"], ["x-nx-float-btn", "single"]]),
       make("div", {}, [["x-nx-float-resize", "1"]]),
       make("div", {}, [["x-nx-float-foldgrip", "1"]]),
-      make("span", { text: "⋯⋯", style: 'line-height:20px;' }),
+      make("span", {}, [["x-nx-float-mark", "1"]]),
+      make("span", { text: "Omni" }, [["x-nx-float-minilabel", "1"]]),
+      make("div", {style:"display:none;"}, [["x-nx-float-mini", "1"]]),
       make("div", {}, [["x-nx-float-foldgrid", "1"]]),
+      make("div", {style:"display:none;"}, [["x-nx-float-card", "1"]]),
+      make("div", {style:"display:none;"}, [["x-nx-float-sound", "1"]]),
+      make("div", {style:"display:none;"}, [["x-nx-float-quick", "1"], ["x-nx-float-counts", "1"]]),
+      make("span", { text: "한 답장에 그릴 장수 (적게 ~ 많게)" }, [["x-nx-float-quicklabel", "1"]]),
+      make("span", {}, [["x-omni-count-value", "range"]]),
     ]);
-    // ‹ › with this message's dots: bottom right when open, beside the grip when folded.
+    // ‹ › with this message's dots: on the picture when it is up, on the mini bar when it is folded away.
     const [navMain, navInfo, navDots, navCount, navBtns, navFold, navFoldCount] = await Promise.all([
       make("div", {style:"display:none;"}, [["x-nx-float-nav", "main"]]),
       make("div", {style:"display:none;"}, [["x-nx-float-navinfo", "1"]]),
@@ -430,47 +439,67 @@ async function nxFloatMountTimed(mark) {
     ]);
     const chain = async (parent, kids) => { for (const kid of kids) await parent.appendChild(kid); };
     await Promise.all([
-      // The grip sits over the deck rows; ‹ › belong to the picture, so they are laid on it.
-      chain(root, [icon, head, stage, foldGrip, foldGrid, resize]),
-      chain(head, [spanL, spanR]), chain(stage, [pixels, navMain]), chain(spanL, [reroll]), chain(foldGrip, [gripLabel, navFold]),
+      // Top to bottom: the picture, the card (laid over it or out of the frame), the mini bar, the two rows.
+      chain(root, [icon, stage, cardNode, foldGrip, foldGrid, resize]),
+      chain(stage, [pixels, head, navMain]), chain(head, [spanL]),
+      chain(foldGrip, [mark, navFold, miniLabel, mini]), chain(cardNode, [soundSlot, quick]),
       chain(navMain, [navInfo, navBtns]), chain(navInfo, [navDots, navCount]), chain(navFold, [navFoldCount]),
+      mark.setInnerHTML(nxFloatMark(20)), icon.setInnerHTML(nxFloatMark(30)),
     ]);
-    await omniRelease(gripLabel);
+    await omniRelease(mark);
     nxFloatImage = pixels;
     // The style sheet precedes the viewer, as before, so it never paints unstyled.
     await cssReady;
     await h.body.appendChild(root);
     nxFloatRoot = root; nxFloatHead = head; nxFloatStage = stage;
     nxFloatResize = resize; nxFloatFoldGrip = foldGrip; nxFloatFoldGrid = foldGrid;
-    nxFloatIcon = icon; nxFloatImgReroll = reroll;
+    nxFloatIcon = icon; nxFloatMini = mini; nxFloatMiniLabel = miniLabel;
+    nxFloatCardNode = cardNode; nxFloatSoundSlot = soundSlot; nxFloatQuick = quick; nxFloatQuickRange = quickRange;
     // Every button's handle is kept: where each one is gets read once the layout changes (nxFloatMeasureHits), and a
     // press or a tap is told from that with no call.
-    nxFloatButtons = [{kind: 'single', node: reroll}];
+    nxFloatButtons = []; nxFloatDeckBtns = {};
     nxFloatNav = {main: navMain, info: navInfo, dots: navDots, count: navCount, fold: navFold, foldCount: navFoldCount, edges: null};
     // Event routing is attached once to the host after all controls exist.
-    const wireBtns = async (pairs, host) => {
+    // html: what a button holds when it is more than its name (a line icon, an icon over a name).
+    const wireBtns = async (pairs, host, html) => {
       // Independent button creation crosses the bridge together; insertion
       // remains ordered within each row.
-      const nodes=await Promise.all(pairs.map(async([kind,glyph])=>{
-        const button=await H(h.doc,'button',{text:glyph});
-        await button.setAttribute('x-nx-float-btn',kind);return button;
+      const nodes=await Promise.all(pairs.map(async([kind,label])=>{
+        const button=await H(h.doc,'button',html?{}:{text:label});
+        await Promise.all([button.setAttribute('x-nx-float-btn',kind), html ? button.setInnerHTML(html(kind,label)) : null]);
+        return button;
       }));
       for (let index=0;index<nodes.length;index++) {
         const b=nodes[index],kind=pairs[index][0];
         await host.appendChild(b);
-        if (kind === "pic") nxFloatPicBtn = b;
-        if (kind === "compact" && host === foldGrip) nxFloatCompactBtn = b;
-        else if (host === foldGrip) nxFloatGripBtns.push(b);
+        if (host === foldGrid) nxFloatDeckBtns[kind] = b;
+        if (kind === "compact") nxFloatCompactBtn = b;
+        if (kind === "single") { nxFloatImgReroll = b; await b.setAttribute('x-nx-float-reroll', '1'); }
         nxFloatButtons.push({kind, node: b});
       }
     };
+    const arrow = kind => nxFloatGlyph(kind, 14);
     await Promise.all([
-      wireBtns(NX_FLOAT_HEAD_L,spanL),wireBtns(NX_FLOAT_HEAD_R,spanR),
-      wireBtns(NX_FLOAT_GRID_BTNS,foldGrid),
-      wireBtns([...NX_FLOAT_GRIP_BTNS,["compact","−"]],foldGrip),
-      wireBtns(NX_FLOAT_NAV_BTNS,navBtns),wireBtns(NX_FLOAT_NAV_BTNS,navFold),
+      wireBtns(NX_FLOAT_HEAD_L,spanL),
+      wireBtns(NX_FLOAT_GRID_BTNS,foldGrid,(kind,label)=>nxFloatGlyph(kind,18)+'<span>'+label+'</span>'),
+      wireBtns([["compact",""]],foldGrip,()=>nxFloatGlyph('min',14)),
+      wireBtns(NX_FLOAT_NAV_BTNS,navBtns,arrow),wireBtns(NX_FLOAT_NAV_BTNS,navFold,arrow),
+      // 설정: how many pictures a reply gets (− + the least, − + the most), then 스타일 and 노트.
+      (async()=>{
+        await quick.appendChild(quickLabel);
+        await wireBtns([["min-down","−"],["min-up","+"]],quick);
+        await quick.appendChild(quickRange);
+        await wireBtns([["max-down","−"],["max-up","+"],["preset","스타일"],["note","노트"]],quick);
+      })(),
     ]);
-    await omniRelease(spanL);await omniRelease(spanR);await omniRelease(navBtns);
+    await omniRelease(spanL);await omniRelease(navBtns);await omniRelease(quickLabel);
+    // The sound side (src/services/sound-deck.ts) paints 대사 and 음악 into the card's slot and what is being read
+    // into the mini bar; it says when its card changed size, and may ask for a card itself.
+    try {
+      const sound = globalThis.__OMNI_SOUND_DECK__;
+      nxFloatSoundStop = sound?.watch?.(() => { void nxFloatApply(); }) || null;
+      sound?.dock?.({card: soundSlot, mini, toggle: kind => { void nxFloatOpenCard(kind); }, resized: () => { nxFloatCardRev++; void nxFloatApply(); }});
+    } catch (e) { nxFloatLog('sound.dock', String(e)); }
     await nxFloatBindInputs(h);
     if (t.unloading || mountEpoch !== nxFloatEpoch || t.backendSettings?.card?.floating_viewer === false) {
       await nxFloatDispose();
@@ -492,12 +521,34 @@ async function nxFloatMountTimed(mark) {
   } finally {if(h.root!==nxFloatWatchRoot)await omniRelease(h.root);if(h.body!==nxFloatChatRoot)await omniRelease(h.body);}
 }
 let nxFloatFoldWrites=Promise.resolve();
+// Two things are kept: the picture folded away (그림), and the whole deck tucked away (−). The store held one switch
+// before the deck ("minimized"): the bubble in bubble mode, else the picture folded away; it is read as that.
+async function nxFloatLoadFold() {
+  try {
+    if (typeof Kt === 'function' && typeof minStoreKey !== 'undefined') {
+      const e = await Kt(minStoreKey);
+      if (e && typeof e == 'object' && typeof e.tucked == 'boolean') return {collapsed: !!e.minimized, tucked: e.tucked};
+    }
+    const old = !!await loadViewerMinimized();
+    return nxFloatMode() === 'bubble' ? {collapsed: false, tucked: old} : {collapsed: old, tucked: false};
+  } catch { return {collapsed: false, tucked: false}; }
+}
+function nxFloatSaveFold() {
+  const collapsed=!!nxFloatCollapsed, tucked=!!nxFloatCompact;
+  t.viewerMinimized = collapsed;
+  nxFloatFoldWrites=nxFloatFoldWrites.catch(()=>{}).then(()=>typeof Jt === 'function' && typeof minStoreKey !== 'undefined' ? Jt(minStoreKey,{minimized:collapsed,tucked}) : saveViewerMinimized(collapsed)).catch(error=>nxFloatLog('fold.save',String(error)));
+}
 async function nxFloatSetCollapsed(next) {
   nxFloatCollapsed = !!next;
-  t.viewerMinimized = !!next;
   await nxFloatApply();
-  const value=!!next;
-  nxFloatFoldWrites=nxFloatFoldWrites.catch(()=>{}).then(()=>saveViewerMinimized(value)).catch(error=>nxFloatLog('fold.save',String(error)));
+  nxFloatSaveFold();
+}
+async function nxFloatSetTucked(next) {
+  nxFloatCompact = !!next;
+  // Tucked away, no card is up: the sound side stops drawing one.
+  if (nxFloatCompact && nxFloatCard) { nxFloatCard = ''; try { globalThis.__OMNI_SOUND_DECK__?.open?.(''); } catch {} }
+  await nxFloatApply();
+  nxFloatSaveFold();
 }
 async function nxFloatHide() {
   nxNotifyTtsVisibility();
@@ -522,19 +573,21 @@ async function nxFloatDispose(resetSession = true) {
   ++nxFloatGen; ++nxFloatSelecting; ++nxFloatEpoch;
   await nxFloatUnbindInputs();
   await nxFloatDropNav();
+  try { nxFloatSoundStop?.(); globalThis.__OMNI_SOUND_DECK__?.dock?.(null); } catch {}
+  nxFloatSoundStop = null;
   clearTimeout(nxFloatIdleTimer);
   nxFloatIdleTimer = 0; nxFloatIdle = false; nxFloatHovered = false;
   await nxFloatPainting.catch(() => {});
   try { await nxFloatRoot?.remove(); await nxFloatCss?.remove(); } catch {}
-  for(const ref of new Set([nxFloatCss,nxFloatRoot,nxFloatImage,nxFloatCounts,nxFloatHead,nxFloatStage,nxFloatPicBtn,nxFloatResize,nxFloatFoldGrip,nxFloatFoldGrid,nxFloatIcon,nxFloatImgReroll,nxFloatCompactBtn,...nxFloatButtons.map(b=>b.node)]))await omniRelease(ref);
+  for(const ref of new Set([nxFloatCss,nxFloatRoot,nxFloatImage,nxFloatCardNode,nxFloatSoundSlot,nxFloatQuick,nxFloatQuickRange,nxFloatMini,nxFloatMiniLabel,nxFloatHead,nxFloatStage,nxFloatResize,nxFloatFoldGrip,nxFloatFoldGrid,nxFloatIcon,nxFloatImgReroll,nxFloatCompactBtn,...nxFloatButtons.map(b=>b.node)]))await omniRelease(ref);
   clearTimeout(nxFloatHitTimer); nxFloatButtons = []; nxFloatHitCache = null; nxFloatHitKey = '';
   nxFloatReadingIndex=-1;nxFloatStructureDirty=true;
   nxFloatBounds = null;
   nxFloatCss = null; nxFloatRoot = null; nxFloatImage = null;
-  nxFloatCounts = null; nxFloatCountsOpen = false;
-  nxFloatCountBounds=null;nxFloatCountsPaintKey='';
+  nxFloatCard = ''; nxFloatCardNode = null; nxFloatSoundSlot = null; nxFloatQuick = null; nxFloatQuickRange = null;
+  nxFloatCardBounds = null; nxFloatCardKey = ''; nxFloatLit.clear(); nxFloatMini = null; nxFloatMiniLabel = null; nxFloatDeckBtns = {};
   nxFloatHead = null; nxFloatStage = null;
-  nxFloatPicBtn = null; nxFloatPicLit = ''; nxFloatGripBtns = []; nxFloatResize = null; nxFloatFoldGrip = null; nxFloatFoldGrid = null;
+  nxFloatResize = null; nxFloatFoldGrip = null; nxFloatFoldGrid = null;
   nxFloatIcon = null; nxFloatImgReroll = null;
   nxFloatCompactBtn = null;
   nxFloatCardId = null; nxFloatSelectedCard = null; nxFloatAsset = null; nxFloatShownKey = ''; nxFloatLastUrl = '';
@@ -553,7 +606,7 @@ globalThis.__nxFloatState = () => {
       hiddenModal: !!t._viewerHiddenForModal, hiddenRisu: !!t._viewerHiddenForRisuSettings,
       hidden: !!nxFloatHidden, mounted: !!nxFloatRoot,
       probeBound: !!nxFloatMoveListener, gallery: (t.gallery || []).length,
-      mode: nxFloatMode(), collapsed: !!nxFloatCollapsed, compact: nxFloatCompact,
+      mode: nxFloatMode(), collapsed: !!nxFloatCollapsed, compact: nxFloatCompact, card: nxFloatCard,
       cardId: String(nxFloatCardId || "").slice(0, 8)
     };
   } catch (e) { return { error: String(e) }; }

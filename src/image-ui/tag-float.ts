@@ -7,6 +7,7 @@ import { getConfig, onConfigChange } from '../services/context';
 import { currentTtsContext } from '../services/tts-context';
 import { addChatCover, chatCovered, onHostScreenChange, onViewerCoverChange, viewerCovering } from '../services/viewer-presence';
 import { watchChatScreen, type ChatScreen } from '../services/chat-screen-watch';
+import { deckSlots, onDeck } from '../services/sound-deck';
 import { chatView } from '../viewer/chat-screen';
 import { quiet, release, unwrap } from '../viewer/safe-dom';
 
@@ -238,7 +239,8 @@ function onScreen(screen: ChatScreen): void {
 }
 
 async function step(): Promise<void> {
-  if (getConfig().card?.floating_tag_bar !== true) { if (mounted) await unmount(); return; }
+  // The floating viewer's deck has every one of these buttons: while it is up, 🟪 is not (one window, not two).
+  if (getConfig().card?.floating_tag_bar !== true || deckSlots()) { if (mounted) await unmount(); return; }
   if (!mounted) await mount();
   if (!mounted) return;
   // 옴니 뷰어 has its own 태그, so 🟪 steps aside for it. Omni's other windows only cover it (atRest).
@@ -265,5 +267,6 @@ export function installTagFloat(): void {
   onConfigChange(run);
   onViewerCoverChange(run);
   onHostScreenChange(run);
+  onDeck(run);
   run();
 }

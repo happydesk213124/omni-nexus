@@ -46,7 +46,7 @@ async function nxFloatBindInputs(h) {
     if(known!==null){
       if(known){nxFloatLastTap=null;await nxFloatClick(known);return;}
       // Two taps on the picture: the chat goes to where it is.
-      if(doubled && !nxFloatCollapsed && !nxFloatCompact && nxFloatStage && nxFloatContains(nxFloatHitCache.handles.stage,pos.x,pos.y))await nxFloatRevealCurrent();
+      if(doubled && !nxFloatCollapsed && !nxFloatCompact && nxFloatStage && !nxFloatOnCard(pos.x,pos.y) && nxFloatContains(nxFloatHitCache.handles.stage,pos.x,pos.y))await nxFloatRevealCurrent();
       return;
     }
     const refs=omniDomScope();
@@ -54,9 +54,14 @@ async function nxFloatBindInputs(h) {
     const buttons = await refs.all(await nxFloatRoot.querySelectorAll('[x-nx-float-btn]'));
     const hits=await Promise.all(buttons.map(button=>hitEl(button,pos.x,pos.y)));
     const button=buttons[hits.indexOf(true)];
-    if(button){nxFloatLastTap=null;await nxFloatClick(await button.getAttribute('x-nx-float-btn'));return;}
+    if(button){
+      const kind=await button.getAttribute('x-nx-float-btn');
+      // A card lies over the picture: what is under it is not pressed.
+      if(nxFloatOnCard(pos.x,pos.y) && !NX_FLOAT_QUICK_KINDS.includes(kind))return;
+      nxFloatLastTap=null;await nxFloatClick(kind);return;
+    }
     // Two taps on the picture: the chat goes to where it is.
-    if(doubled && !nxFloatCollapsed && !nxFloatCompact && nxFloatStage && await hitEl(nxFloatStage,pos.x,pos.y))await nxFloatRevealCurrent();
+    if(doubled && !nxFloatCollapsed && !nxFloatCompact && nxFloatStage && !nxFloatOnCard(pos.x,pos.y) && await hitEl(nxFloatStage,pos.x,pos.y))await nxFloatRevealCurrent();
     } finally {await refs.close();}
   }));
   wait.push(nxFloatListen(h.body, 'pointerdown', async e => {
@@ -67,6 +72,8 @@ async function nxFloatBindInputs(h) {
     if(nxFloatTouchOnly()) {
       nxFloatTouchReveal=nxFloatIdle;nxFloatHovered=false;nxFloatNudgeIdle();
     }
+    // A press on a card is the card's (a slider, a list): it never moves the deck.
+    if(nxFloatOnCard(pos.x,pos.y))return;
     const handles=[[nxFloatResize,'resize'],[nxFloatIcon,'bubble-move'],[nxFloatHead,'move'],[nxFloatFoldGrip,'move'],[nxFloatStage,'move']];
     // Which handle, from the layout read (no call; the drag starts at once); asked of Risu only while none stands.
     const cached=nxFloatHitsFresh()?nxFloatHitCache.handles:null;
@@ -83,7 +90,7 @@ async function nxFloatBindInputs(h) {
     if (nxFloatDrag || nxFloatTouchOnly()) return;
     const pos = nxFloatEvPos(e);
     if (!pos || t._nxHostInspectOpen || nxFloatBlocked() || nxFloatHidden) return;
-    const inside=nxFloatContains(nxFloatBounds,pos.x,pos.y) || (nxFloatCountsOpen && nxFloatContains(nxFloatCountBounds,pos.x,pos.y));
+    const inside=nxFloatContains(nxFloatBounds,pos.x,pos.y) || nxFloatOnCard(pos.x,pos.y);
     // A fixed frame changes bounds on render/drag, not on mousemove.
     if(inside!==nxFloatHovered){nxFloatHovered=inside;if(inside)nxFloatNudgeIdle();else nxFloatArmIdle();}
   }, {capture:true}));

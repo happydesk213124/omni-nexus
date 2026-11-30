@@ -33,6 +33,7 @@ import { inlineCastBlock, inlineShotBlocks, inlineShotLine, inlineShotTagged } f
 import { addChatCover } from '../services/viewer-presence';
 import { checkChatScreenSoon, watchChatScreen } from '../services/chat-screen-watch';
 import { noteStreamText } from '../services/tts-context';
+import { soundDeck } from '../services/sound-deck';
 
 export function installUiContractGlobals(): void {
   Reflect.set(globalThis, '__OMNI_EXPORT__', { jsonParts });
@@ -44,6 +45,8 @@ export function installUiContractGlobals(): void {
   Reflect.set(globalThis, '__OMNI_CHAT_SCREEN__', { watch: watchChatScreen, soon: checkChatScreenSoon });
   // Each chunk of a streaming reply, from the output script: the chat read while it streams stands, with this text.
   Reflect.set(globalThis, '__OMNI_STREAM_TEXT__', noteStreamText);
+  // The floating viewer's deck asks which sound buttons it has, and hands the sound side its card and mini bar slots.
+  Reflect.set(globalThis, '__OMNI_SOUND_DECK__', soundDeck);
   Reflect.set(globalThis, '__INLAY_VIEWER_CORE__', { ...viewerCore });
   Reflect.set(globalThis, '__INLAY_STREAM_KW__', {
     ...messageBody,
