@@ -78,6 +78,36 @@ function pictureOf(record: CharacterRecord): string {
   return '';
 }
 
+/** A picture kept by its hash (a reference picture, an example shot), as an object URL once it has been read. */
+function byHash(hash: string): string {
+  if (!hash) return '';
+  const kept = pictures.get(hash);
+  if (kept !== undefined) return kept;
+  if (!reading.has(hash)) {
+    reading.add(hash);
+    void getCharRefAssetBytes(hash).then(bytes => { pictures.set(hash, bytes?.byteLength ? URL.createObjectURL(new Blob([bytes])) : ''); }, () => { pictures.set(hash, ''); }).finally(() => { reading.delete(hash); changed(); });
+  }
+  return '';
+}
+/** The picture a row of the sheet's 참고 그림 tab holds: the example shot, or the character's own Vibe picture. */
+export function charPicture(row: string): string {
+  const record = current() as (CharacterRecord & { ref_hash?: string; example_hash?: string }) | undefined;
+  return byHash(String((row === '예시 그림' ? record?.example_hash : row === 'Vibe 그림' ? record?.ref_hash : '') || ''));
+}
+const base64 = async (file: File): Promise<string> => {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let text = '';
+  for (let from = 0; from < bytes.length; from += 0x8000) text += String.fromCharCode(...bytes.subarray(from, from + 0x8000));
+  return btoa(text);
+};
+/** A picture route of one character: who it is and which roster it is in go with every call. */
+async function shot(path: string, more: Record<string, unknown> = {}, timeout = 60000): Promise<Record<string, unknown>> {
+  const reply = await actions()?.request?.(path, { character_id: editing.id, scope: scopeId(editing.scope), session_id: target.session_id, ...more }, timeout) as (Record<string, unknown> & { ok?: boolean; error?: { message?: string } }) | undefined;
+  if (!reply || reply.ok === false) throw new Error(reply?.error?.message || '요청에 실패했어요');
+  await loadCharacters(true);
+  return reply;
+}
+
 const GENDER: Record<string, string> = { girl: '여', boy: '남', other: '기타' };
 function items(query: Query): Item[] {
   void loadCharacters();
@@ -213,6 +243,29 @@ export const CHAR_LIST: Provider = {
     if (name === '삭제') {
       const scope = editing.scope, id = editing.id;
       tools.confirm(`「${record.name}」 지우기`, async () => { await remove(scope, [id]); tools.close(); tools.toast('지웠어요'); tools.redraw(); });
+      return true;
+    }
+    // 참고 그림: the example shot and the character's own Vibe picture.
+    const picked = /^(예시 그림|Vibe 그림) (고르기|지우기)$/.exec(name);
+    if (picked) {
+      const route = picked[1] === '예시 그림' ? '/v1/characters/example-shot' : '/v1/characters/ref';
+      if (picked[2] === '지우기') { void shot(`${route}/clear`).then(done('그림을 뺐어요'), fail); return true; }
+      void tools.file('image/*').then(async file => { if (!file) return; tools.toast('그림을 넣는 중…'); await shot(route, { image_b64: await base64(file) }); done('그림을 넣었어요')(); }).catch(fail);
+      return true;
+    }
+    if (name === '새로 그리기') {
+      // Drawn with the style in use, from the character as saved; the same route the 1.x 참고컷 생성 used.
+      tools.confirm(`「${record.name}」 예시 그림 그리기 (그림 한 장을 그려요)`, async () => { tools.toast('예시 그림을 그리는 중…'); await shot('/v1/characters/example-shot', { character: record, generate: true }, 180000); tools.toast('예시 그림을 그렸어요'); tools.redraw(); });
+      return true;
+    }
+    if (name === '예시 그림을 Vibe로') {
+      void (async () => {
+        const t = encodeURIComponent;
+        const got = await actions()?.request?.(`/v1/characters/example-shot?character_id=${t(editing.id)}&scope=${t(scopeId(editing.scope))}&session_id=${t(target.session_id)}`) as { image_b64?: string } | undefined;
+        if (!got?.image_b64) throw new Error('예시 그림이 아직 없어요');
+        await shot('/v1/characters/ref', { image_b64: got.image_b64 });
+        done('예시 그림을 Vibe 그림으로 넣었어요')();
+      })().catch(fail);
       return true;
     }
     const costumes = costumesOf(record).map(costume => ({ ...costume })), index = Math.min(at, costumes.length - 1);

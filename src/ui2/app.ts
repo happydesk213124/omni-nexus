@@ -4,7 +4,7 @@ import { adopt, closeWindow, park, show, showing, type Page } from './embed';
 import { forgetQuota, quotaNow, status, sum } from './home';
 import { moveBody, NEW_FOLDER, pickFile, saveFile, type ListTools, type Provider } from './lists';
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
-import { CHAR_LIST, costumeOptions, loadCharacters, onCharacters } from './lists-chars';
+import { CHAR_LIST, charPicture, costumeOptions, loadCharacters, onCharacters } from './lists-chars';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
 import { STYLE_LIST, stylePicture } from './lists-style';
 import { VOICE_LIST } from './lists-voice';
@@ -210,9 +210,9 @@ const HOOKS = {
     return sheet.arg === 'bg+' ? '새 배경' : sheet.arg === 'bg-samples' ? '샘플 장소' : '더 보기';
   },
   foot: (sheet: Sheet): [string, string?][] | undefined => listOf(sheet)?.foot?.(),
-  thumb: (row: { n?: string }): string => (opened?.key === 'style' ? stylePicture(String(row.n || '')) : drawPicture(String(row.n || ''))),
-  // The character sheet's 목소리, 표정 and 참고 그림 tabs are not wired yet: they stay on the 1.x screens, one chip away.
-  tabs: (key: string): number[] | undefined => (key === 'char' ? [0, 1] : undefined),
+  thumb: (row: { n?: string }): string => (opened?.key === 'style' ? stylePicture(String(row.n || '')) : opened?.key === 'char' ? charPicture(String(row.n || '')) : drawPicture(String(row.n || ''))),
+  // The character sheet's 목소리 and 표정 tabs are not wired yet: they stay on the 1.x screens, one chip away.
+  tabs: (key: string): number[] | undefined => (key === 'char' ? [0, 1, 4] : undefined),
   // A list shows only the buttons that work: 캐릭터's 참고컷 and 목소리 buttons come with those tabs.
   acts: (name: string, own?: [string, string?][]): [string, string?][] | undefined => (name === '캐릭터' ? [['수정', 'open']] : own),
   quota: () => quotaNow(() => api?.redraw()),
