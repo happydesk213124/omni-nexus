@@ -4,6 +4,7 @@ import { adopt, closeWindow, park, show, showing, type Page } from './embed';
 import { forgetQuota, quotaNow, status, sum } from './home';
 import { moveBody, NEW_FOLDER, pickFile, saveFile, type ListTools, type Provider } from './lists';
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
+import { FACE_LIST, faceCostumes, facesReady, loadFaces, onFaces } from './chars-faces';
 import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAct } from './chars-voice';
 import { CHAR_LIST, charPicture, costumeOptions, loadCharacters, onCharacters } from './lists-chars';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
@@ -56,6 +57,8 @@ let embedShown = false;
 let atHome = true;
 /** Every choice a 글 모델 sheet can offer; the first is only for the roles that can follow the 그림 태그 model. */
 let sources: [string, string][] | undefined;
+/** The character sheet whose 표정 tab was last read for (who the bot is, which costumes), so it is read once per visit. */
+let facesFor: Sheet | null = null;
 /** What the window itself remembers on this device (not a setting of the plugin): the hint was closed. */
 const UI2_KEY = 'onx_ui2';
 const kept: { tipDone?: boolean } = {};
@@ -107,11 +110,15 @@ const HOOKS = {
     if (R.termSfx && sheet?.key === 'term') R.termSfx.o = effectOptions();
     if (sheet?.key === 'char') {
       V.charVoice = hasVoiceCard() ? '1' : '0';
+      V.faceReady = facesReady() ? '0' : '1';
+      if (sheet.tab === 3 && facesFor !== sheet) { facesFor = sheet; void loadFaces(); }
+      if (sheet.tab !== 3) facesFor = null;
       for (const row of Object.values(R)) {
         if (row.special === 'costume') row.o = costumeOptions();
         if (row.key === 'tvc:gain') row.o = charGains();
         if (row.key === 'tvc:rate') row.o = charRates();
         if (row.key === 'tvc:language') row.o = charLanguages();
+        if (row.key === 'fce:costume') row.o = faceCostumes();
       }
     }
     const slot = slotNow(R);
@@ -154,6 +161,8 @@ const HOOKS = {
     const where = String((ui.R[el.closest<HTMLElement>('[data-id]')?.dataset.id || ''] as { n?: string } | undefined)?.n || '');
     if (buttonAct(name, where, sheet ? sheet.key : atHome ? 'home' : area, { toast: ui.toast, redraw: ui.redraw, confirm: (question, run) => confirm(question, run, ui) })) return true;
     if (sheet?.key === 'char' && voiceAct(name, { toast: ui.toast, redraw: ui.redraw })) return true;
+    // The 표정 tab's buttons, and the three under a picked face.
+    if (sheet?.key === 'char' && sheet.tab === 3 && FACE_LIST.act(name, tools(ui, 'faceEdit-list'))) return true;
     const list = listNow();
     if (listOf(sheet)?.sheetAct?.(name, tools(ui, LIST_OF[area] || '')) === true) return true;
     // 여러 개 › 폴더로: the same sheet a single item's ⋯ opens, for everything ticked.
@@ -212,8 +221,10 @@ const HOOKS = {
     if (sheet.key === 'item' && list) return placeBody(String(sheet.arg || ''), api.V[NEW_PLACE_FIELD]) ?? `<section><h2>이것</h2><div class="card"><div class="row"><div class="name"><span>지우기</span></div><div class="ctl"><button class="btn sm bad" data-act="삭제">삭제</button></div></div></div></section>`;
     return body(sheet, api);
   },
-  items: (lib: { menuKey?: string }, query: { key: string; find: string; scope: number }) => LISTS[lib.menuKey || '']?.items(query),
+  items: (lib: { menuKey?: string; sheet?: string }, query: { key: string; find: string; scope: number }) => (lib.menuKey ? LISTS[lib.menuKey] : lib.sheet === 'faceEdit' && opened?.key === 'char' ? FACE_LIST : undefined)?.items(query),
   pick(key: string, id: string): boolean {
+    // A face already picked and tapped again opens its editor (the 1.x window), not the shell's mock sheet.
+    if (key === 'faceEdit-list' && api && opened?.key === 'char') { if (api.SEL[key] !== id) return false; FACE_LIST.act(`${id} · 편집`, tools(api, key)); return true; }
     if (LISTS[key]?.pick?.(id) === true) return true;
     // The voice list opened from a character's sheet: a tap gives that voice to the character and goes back.
     if (key === '목소리' && opened?.key === 'voices' && sheetBelow()?.key === 'char') {
@@ -229,10 +240,9 @@ const HOOKS = {
   },
   foot: (sheet: Sheet): [string, string?][] | undefined => listOf(sheet)?.foot?.(),
   thumb: (row: { n?: string }): string => (opened?.key === 'style' ? stylePicture(String(row.n || '')) : opened?.key === 'char' ? charPicture(String(row.n || '')) : drawPicture(String(row.n || ''))),
-  // The character sheet's 표정 tab is not wired yet: it stays on the 1.x screen, one chip away.
-  tabs: (key: string): number[] | undefined => (key === 'char' ? [0, 1, 2, 4] : undefined),
+  tabs: (): number[] | undefined => undefined,
   // A list shows only the buttons that work: 캐릭터's 참고컷 and 목소리 buttons come with those tabs.
-  acts: (name: string, own?: [string, string?][]): [string, string?][] | undefined => (name === '캐릭터' ? [['수정', 'open']] : own),
+  acts: (name: string | undefined, own: [string, string?][] | undefined, lib?: { sheet?: string }): [string, string?][] | undefined => (name === '캐릭터' ? [['수정', 'open']] : lib?.sheet === 'faceEdit' ? [['그리기'], ['편집'], ['지우기']] : own),
   quota: () => quotaNow(() => api?.redraw()),
   status,
   sum,
@@ -276,6 +286,7 @@ function build(): HTMLElement {
   onFolderDataChange(() => { if (host?.isConnected) api?.redraw(); });
   onPictures(() => { if (host?.isConnected) api?.redraw(); });
   onCharacters(() => { if (host?.isConnected) api?.redraw(); });
+  onFaces(() => { if (host?.isConnected) api?.redraw(); });
   void psGet(UI2_KEY).then(saved => { if (saved && typeof saved === 'object' && (saved as { tipDone?: unknown }).tipDone === true) { kept.tipDone = true; if (host?.isConnected) api?.redraw(); } }).catch(() => { /* the hint shows: the default */ });
   onSaveError(error => api?.toast(`저장하지 못했어요 · ${String((error as Error)?.message || error)}`));
   // The shell's scripts ask a document for their nodes: this is that document, for the shadow tree.

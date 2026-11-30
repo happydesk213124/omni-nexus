@@ -1,0 +1,141 @@
+import { risuHost } from '../core/host';
+import { BASE_EXPRESSIONS, NUDE_COSTUME, baseExpression } from '../domain/emotion/emotions';
+import { openSpriteEditor } from '../emotion-ui/sprite-editor';
+import {
+  currentEmotionBot, deleteSprite, findSprite, makeSprite, spriteCostumes, spriteJobKey, spriteJobs, subscribeSprites,
+  type EmotionBot, type EmotionSprite,
+} from '../services/emotion-assets';
+import { emotionData, emotionReady } from '../storage/emotion-store';
+import { voiceCard } from './chars-voice';
+import type { Item, ListTools, Provider } from './lists';
+import { addStore } from './store';
+
+/**
+ * 캐릭터 시트 › 표정: the expression pictures of the character's voice card, for the bot whose chat is open.
+ * The costumes offered are the ones `spriteCostumes` lists, never a fixed list: it is that function that decides
+ * whether the nude entry exists for this character at all. Pictures are found and read one by one after the tiles
+ * are up; drawing one is a paid generation and always asked first when it is more than one.
+ */
+let bot: EmotionBot | null = null;
+let costumes: Array<{ index: number; name: string; note: string }> = [{ index: 0, name: 'default', note: '' }];
+let worn = 0;
+let forWho = '';
+let changed: () => void = () => {};
+const found = new Map<string, EmotionSprite | null>();
+const files = new Map<string, string>();
+const asking = new Set<string>();
+let watching = false;
+
+export function onFaces(redraw: () => void): void {
+  changed = redraw;
+  if (!watching) { watching = true; subscribeSprites(() => { found.clear(); changed(); }); }
+}
+
+/** Reads who the open bot is and which costumes this character's pictures can be for. Called when the tab is shown. */
+export async function loadFaces(): Promise<void> {
+  const person = voiceCard();
+  try {
+    bot = await currentEmotionBot();
+    costumes = person && bot ? await spriteCostumes(person, bot) : [{ index: 0, name: 'default', note: '' }];
+  } catch { costumes = [{ index: 0, name: 'default', note: '' }]; }
+  if (!costumes.some(costume => costume.index === worn)) worn = costumes[0]?.index ?? 0;
+  if (forWho !== (person?.id || '')) { forWho = person?.id || ''; found.clear(); }
+  changed();
+}
+/** Whether the tab can do anything: it needs the character's voice card and a bot whose chat is open. */
+export const facesReady = (): '' | 'card' | 'bot' => (!voiceCard() ? 'card' : !bot ? 'bot' : '');
+export const faceCostumes = (): [string, string][] => costumes.map((costume): [string, string] => [String(costume.index), costume.index === NUDE_COSTUME ? 'nude' : `${costume.index ? `${costume.index}번` : '기본'} · ${costume.name}`]);
+
+addStore('fce', { get: () => ({ costume: String(worn) }), set: async patch => { if (typeof patch.costume === 'string') { worn = Number(patch.costume) || 0; found.clear(); } } });
+
+const keyOf = (face: string): string => `${forWho}|${worn}|${face}`;
+function sprite(face: string): EmotionSprite | null | undefined {
+  const person = voiceCard(), key = keyOf(face);
+  if (!person || !bot) return null;
+  if (found.has(key)) return found.get(key);
+  if (!asking.has(key)) {
+    asking.add(key);
+    const here = bot, costume = worn;
+    void findSprite(person, face, here, costume).catch(() => null).then(row => { found.set(key, row); }).finally(() => { asking.delete(key); changed(); });
+  }
+  return undefined;
+}
+function picture(path: string): string {
+  const kept = files.get(path);
+  if (kept !== undefined) return kept;
+  if (!asking.has(path)) {
+    asking.add(path);
+    void Promise.resolve(risuHost()?.readImage?.(path)).then(raw => {
+      const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
+      files.set(path, bytes?.byteLength ? URL.createObjectURL(new Blob([bytes.slice()])) : '');
+      if (files.size > 80) { const [first, old] = files.entries().next().value!; files.delete(first); if (old) URL.revokeObjectURL(old); }
+    }, () => { files.set(path, ''); }).finally(() => { asking.delete(path); changed(); });
+  }
+  return '';
+}
+
+/** The faces shown: the ones seen in this character's lines first, then every base face not seen. */
+function faces(): string[] {
+  const person = voiceCard();
+  const seen = person && emotionReady() ? emotionData().seen[person.id] || [] : [];
+  return [...seen, ...BASE_EXPRESSIONS.map(face => face.key).filter(key => !seen.includes(key))];
+}
+function items(): Item[] {
+  const person = voiceCard();
+  if (!person || !bot) return [];
+  const busy = spriteJobs(), seen = new Set(emotionReady() ? emotionData().seen[person.id] || [] : []);
+  return faces().map((face): Item => {
+    const row = sprite(face), running = busy.has(spriteJobKey(bot!.id, person.id, face, worn));
+    return [baseExpression(face)?.label || face, running ? '그리는 중…' : row === undefined ? '' : row ? (row.source === 'bot' ? '봇 그림' : '옴니') : '없음', seen.has(face) ? '대사에 나옴' : '', face, row ? picture(row.path) : ''];
+  });
+}
+
+async function make(list: string[], tools: ListTools): Promise<void> {
+  const person = voiceCard();
+  if (!person || !bot) return;
+  let done = 0, last = '';
+  for (const face of list) {
+    try { await makeSprite(person, face, bot, true, worn); done++; } catch (error) { last = String((error as Error)?.message || error); }
+  }
+  found.clear();
+  tools.toast(last ? `${done}장 그렸어요 · ${last.slice(0, 100)}` : `${done}장 그렸어요`); tools.redraw();
+}
+const missing = (list: string[]): string[] => list.filter(face => found.get(keyOf(face)) === null);
+
+export const FACE_LIST: Provider = {
+  items,
+  act(name, tools) {
+    const person = voiceCard();
+    if (!person || !bot) { tools.toast(facesReady() === 'card' ? '목소리 탭에서 목소리 카드를 먼저 만들어 주세요' : '봇과의 채팅을 연 뒤에 쓸 수 있어요'); return true; }
+    const fail = (error: unknown): void => tools.toast(String((error as Error)?.message || error).slice(0, 160));
+    const cut = name.lastIndexOf(' · ');
+    const face = cut > 0 ? name.slice(0, cut) : '', what = cut > 0 ? name.slice(cut + 3) : name;
+    if (face && what === '그리기') { tools.toast('표정을 그리는 중…'); void make([face], tools); return true; }
+    if (face && what === '편집') {
+      const row = found.get(keyOf(face));
+      // The 1.x editor window (a picture from the bot or a file, cut out of its background): it saves by itself.
+      openSpriteEditor({ person, face, label: baseExpression(face)?.label || face, bot, costume: worn, path: row?.path ?? null }, { over: null, done: said => { found.clear(); tools.toast(said); tools.redraw(); } });
+      return true;
+    }
+    if (face && what === '지우기') {
+      const row = found.get(keyOf(face));
+      if (row?.source !== 'omni') { tools.toast('옴니가 그린 그림만 지울 수 있어요'); return true; }
+      const here = bot, costume = worn;
+      tools.confirm(`「${baseExpression(face)?.label || face}」 표정 그림 지우기`, async () => { await deleteSprite(person, face, here, costume); found.clear(); tools.toast('지웠어요'); tools.redraw(); });
+      return true;
+    }
+    if (name === '대사에 나온 표정 만들기' || name === '기본 표정 전부') {
+      const want = missing(name === '기본 표정 전부' ? BASE_EXPRESSIONS.map(row => row.key) : emotionReady() ? emotionData().seen[person.id] || [] : []);
+      if (!want.length) { tools.toast('만들 표정이 없어요'); return true; }
+      tools.confirm(`표정 ${want.length}장 그리기 (그림 ${want.length}장을 그려요)`, () => make(want, tools));
+      return true;
+    }
+    if (name === '다시 만들기') {
+      const mine = emotionReady() ? [...new Set(emotionData().made.filter(row => row.bot === bot!.id && row.person === person.id && (row.costume ?? 0) === worn).map(row => row.face))] : [];
+      if (!mine.length) { tools.toast('옴니가 그린 표정이 없어요'); return true; }
+      tools.confirm(`옴니가 그린 표정 ${mine.length}장 다시 그리기`, () => make(mine, tools).catch(fail));
+      return true;
+    }
+    return false;
+  },
+};

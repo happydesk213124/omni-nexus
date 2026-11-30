@@ -1209,6 +1209,13 @@ SHEETS.comfy.foot = [['연결 확인', 'pri']];
   own.rows.find(row => row.n === '번역').o = [['', '전체 설정대로'], ['original', '안 함'], ['ja', '일본어'], ['en', '영어'], ['ko', '한국어']];
   own.adv.find(row => row.n === '목소리 모델').o = [['', '전체 설정대로'], ['s2.1-pro', 's2.1-pro'], ['s2.1-pro-free', 's2.1-pro-free'], ['s2-pro', 's2-pro'], ['s1', 's1'], ['drama-3', 'drama-3']];
 }
+/* 캐릭터 시트 · 표정: 어느 옷의 표정인지는 플러그인이 알려 주는 목록에서 고른다 (nude 칸이 있는지도 거기서 정해진다).
+   목소리 카드와 열린 봇이 있어야 쓸 수 있다 */
+{
+  const rows = SHEETS.char.tabs[3].sections[0].rows;
+  rows.unshift({ id: 'faceHint', n: '목소리 카드와 채팅을 연 봇이 있어야 표정을 그릴 수 있어요', k: 'info', when: ['faceReady', ['0']] });
+  Object.assign(rows.find(row => row.n === '어느 옷'), { id: 'faceCostume', v: '0', o: [['0', '기본 · default'], ['1', '1번 · 교복']] });
+}
 /* 옴니 뷰어: 뷰어를 끄는 스위치는 1.x에 없다 (그 이름의 스위치는 표정 그림 스위치였다). 첫 묶음은 '여는 곳'만 남긴다 */
 {
   const first = AREAS.viewer.sections[0];
@@ -1522,6 +1529,7 @@ const BIND = [
   ['@char/이 캐릭터만/크기', 'tvc:gain', { v: 'auto', gate: 'tvc', special: 'pick' }], ['@char/이 캐릭터만/빠르기', 'tvc:rate', { v: '', gate: 'tvc', special: 'pick' }],
   ['@char/이 캐릭터만/번역', 'tvc:language', { v: '', gate: 'tvc', special: 'pick' }], ['@char/이 캐릭터만/억양', 'tvc:tone', { gate: 'tvc' }],
   ['@char/이 캐릭터만/목소리 바꾸기', 'tvc:fixed', { v: 'auto', gate: 'tvc' }], ['@char/이 캐릭터만/목소리 모델', 'tvc:model', { v: '', gate: 'tvc', special: 'pick' }], ['@char/이 캐릭터만/Fish 주소', 'tvc:fishId', { gate: 'tvc' }],
+  ['#faceCostume', 'fce:costume', { special: 'pick' }],
   // 스타일 편집 시트
   ['@style/기본/이름', 'sty:name', {}], ['@style/기본/모델', 'sty:family', { v: 'v4' }], ['@style/기본/쓰는 순서', 'sty:order', {}],
   ['@style/기본/넣을 태그', 'sty:positive', {}], ['@style/기본/뺄 태그', 'sty:negative', {}],
@@ -1863,12 +1871,12 @@ function libHtml(lib) {
     const arg = id ?? name, on = multi ? multi.has(arg) : picked === arg;
     return `<button class="item${on ? ' on' : ''}" data-pick="${key}" data-open="${lib.sheet}" data-arg="${esc(arg)}"><span class="pic"${img ? ` style="background-image:url('${esc(img)}')"` : ''}>${multi ? `<i class="check">${on ? '✓' : ''}</i>` : ''}${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}">${esc(tag.replace('!', ''))}</i>` : ''}${img ? '' : esc([...String(name)][0] || '')}</span><b>${esc(name)}</b><span>${esc(sub ?? '')}</span></button>`;
   }).join('');
-  const acts = HOOKS.acts?.(lib.menuKey, LIB_ACTS[lib.menuKey]) || LIB_ACTS[lib.menuKey] || [['수정', 'open']];
+  const acts = HOOKS.acts?.(lib.menuKey, LIB_ACTS[lib.menuKey], lib) || LIB_ACTS[lib.menuKey] || [['수정', 'open']];
   const chosen = all.find(([name, , , id]) => (id ?? name) === picked);
   const bar = multi
     ? `<div class="libbar"><b>${multi.size}개 고름</b><button class="btn sm" data-act="폴더로 옮기기">폴더로</button><button class="btn sm" data-act="고른 것 내보내기">내보내기</button><button class="btn sm bad" data-act="고른 것 삭제">삭제</button><button class="btn sm pri" data-multi="${key}">끝</button></div>`
     : chosen
-      ? `<div class="libbar"><b>${esc(chosen[0])}</b>${acts.map(([label, how]) => how === 'open' ? `<button class="btn sm pri" data-open="${lib.sheet}" data-arg="${esc(picked)}">${label}</button>` : `<button class="btn sm" data-act="${esc(picked)} · ${label}">${label}</button>`).join('')}<button class="btn sm" data-open="item" data-arg="${esc(picked)}" aria-label="더 보기">${ic('dots', 16)}</button></div>`
+      ? `<div class="libbar"><b>${esc(chosen[0])}</b>${acts.map(([label, how]) => how === 'open' ? `<button class="btn sm pri" data-open="${lib.sheet}" data-arg="${esc(picked)}">${label}</button>` : `<button class="btn sm" data-act="${esc(picked)} · ${label}">${label}</button>`).join('')}${lib.bare ? '' : `<button class="btn sm" data-open="item" data-arg="${esc(picked)}" aria-label="더 보기">${ic('dots', 16)}</button>`}</div>`
       : '';
   if (lib.bare) return `<div class="grid" style="margin-top:12px">${tiles}</div>${bar}`;
   return `<div class="bar"><label class="find">${ic('search', 18)}<input placeholder="${lib.find}" data-in="find:${key}" value="${esc(find)}"></label>`
