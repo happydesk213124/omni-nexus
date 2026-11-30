@@ -325,11 +325,16 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
   // A streaming reply changes the chat with every chunk, and a scan reads every message on screen over the bridge:
   // one a second then, not one after another for as long as it streams.
   const onChange = (records: unknown) => { void releaseHost(records).catch(()=>{}); schedule(replyStreamingNow() ? 1000 : 200); };
+  // The mark on a watched screen is this instance's own. It used to be "1" for everyone, unmarked as the last step
+  // of taking the plugin down; Risu gives that a second before it ends the plugin, and in a long chat the step was not
+  // reached. The next instance (an update, a reload) then found the screen marked, watched nothing, and every button
+  // drawn after that (a module rewritten, a reply's last render) was one no scan had seen: drawn, and dead to a tap.
+  const watchMark = `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
   const watchChat = async () => {
-    const screen = await doc.querySelector('.default-chat-screen:not([x-omnitts-watched="1"])');
+    const screen = await doc.querySelector(`.default-chat-screen:not([x-omnitts-watched="${watchMark}"])`);
     if (!screen) return;
     // A <details> opened or folded changes no node, only its `open`: heard here, so no tap has to ask for a scan.
-    try { await screen.setAttribute('x-omnitts-watched','1'); const watcher = await host.createMutationObserver!(onChange); await watcher.observe(screen,{childList:true,subtree:true,attributes:true,attributeFilter:['open']}); watchers.push(watcher); }
+    try { await screen.setAttribute('x-omnitts-watched',watchMark); const watcher = await host.createMutationObserver!(onChange); await watcher.observe(screen,{childList:true,subtree:true,attributes:true,attributeFilter:['open']}); watchers.push(watcher); }
     finally { await releaseHost(screen); }
   };
   await watchChat();
@@ -374,7 +379,15 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
     const streaming=replyStreamingNow();
     if(focusTaps()&&!streaming){const chip=await doc.querySelector('[data-omnitts-cast] button:focus');if(!chip)return undefined;await releaseHost(chip);}
     const row=await findHit(e,false);
-    if(row||!streaming)return row;
+    if(row)return row;
+    // Where a tap focuses nothing (WebKit: every iPhone browser), a button drawn since the last scan is not known here
+    // and the tap fell through without a sound or a word. One question finds whether such a button is on screen; only
+    // then is the chat scanned and the point asked again.
+    if(!streaming){
+      const unseen=await doc.querySelector('[data-omnitts-play]:not([x-omnitts-bound]),[x-omnitts-play]:not([x-omnitts-bound])');
+      if(!unseen)return undefined;
+      await releaseHost(unseen);
+    }
     // The buttons known are a second old while a reply streams: the ones on screen now are found and asked again.
     await requestScan();
     return findHit(e,false);
@@ -465,6 +478,6 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
   const viewer=await installTtsViewer(doc,revealInChat);flash=viewer.flash;await requestScan();
   return async()=>{disposed=true;await syncNarrationRule().catch(()=>{});await syncHover().catch(()=>{});inputEpoch++;clearTimeout(timer);unsubscribe();unsubscribeSound();unsubscribeState();unsubscribeUncovered();omniTts.stop();for(const watcher of watchers.splice(0))await disconnectHost(watcher);for(const e of events)await doc.removeEventListener(e.type,e.id,e.options);await removeChatOutputListener(output);for(const b of bindings.values()){await releaseHost(b.node);for(const c of b.chips)await releaseHost(c.node);}bindings.clear();await viewer.dispose();
     // The screens it watched are marked so: unmarked, the next time it is put up watches them again.
-    for(const screen of await safeArray(await doc.querySelectorAll('[x-omnitts-watched="1"]'))){await screen.setAttribute('x-omnitts-watched','0').catch(()=>{});await releaseHost(screen);}
+    for(const screen of await safeArray(await doc.querySelectorAll(`[x-omnitts-watched="${watchMark}"]`))){await screen.setAttribute('x-omnitts-watched','0').catch(()=>{});await releaseHost(screen);}
     await releaseHost(doc);};
 }

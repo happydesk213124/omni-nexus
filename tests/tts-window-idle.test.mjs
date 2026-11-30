@@ -61,8 +61,12 @@ test('SafeDOM: with TTS off the TTS window asks Risu nothing; on, its check is o
     assert.deepEqual(await count(2300),{lookups:0,sizes:0},'TTS off: its window never shows, and nothing is asked for it');
     // TTS and BGM·효과음 both off: nothing of the TTS host is on Risu's page at all.
     const onPage=()=>page.evaluate(()=>({heard:[...window.heard.values()].sort(),watching:window.watching,output:window.outputListeners||0,
-      nodes:document.querySelectorAll('[x-omnitts-viewer],[x-omnitts-toast],[x-omnitts-shield]').length,watched:document.querySelectorAll('[x-omnitts-watched="1"]').length}));
+      nodes:document.querySelectorAll('[x-omnitts-viewer],[x-omnitts-toast],[x-omnitts-shield]').length,watched:document.querySelectorAll('[x-omnitts-watched]:not([x-omnitts-watched="0"])').length}));
     assert.deepEqual(await onPage(),{heard:[],watching:0,output:0,nodes:0,watched:0},'off: no listener, no watcher over the chat, no window');
+    // A plugin taken down in a hurry (an update: Risu gives it a second) leaves its mark on the screen. The mark is
+    // each instance's own, so the next one watches the screen all the same; it used to see "1" and watch nothing,
+    // and the buttons drawn after that answered no tap.
+    await page.evaluate(()=>document.querySelector('.default-chat-screen').setAttribute('x-omnitts-watched','1'));
     await page.evaluate(async()=>{await window.updateTtsSettings({enabled:true});});
     await page.waitForFunction(()=>window.watching===1&&!!document.querySelector('[x-omnitts-viewer]'));
     await page.waitForTimeout(600);

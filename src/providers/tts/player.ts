@@ -93,7 +93,9 @@ export class TtsPlayer {
     audio.src = this.url;
     const played = audio.play();
     try {
-      await Promise.all([resumed, played]);
+      // Neither call is promised to settle (the plugin's window closed mid-unlock, say): left waiting, every later tap
+      // waited behind this one and nothing played until the plugin was reloaded. Three seconds, then it is a failure.
+      await Promise.race([Promise.all([resumed, played]), new Promise(done => setTimeout(done, 3000))]);
       if (ticket !== this.epoch) return;
       this.unlocked = this.context!.state === 'running';
       if (!this.unlocked) throw new Error('음성 재생 활성화 버튼을 다시 눌러 주세요.');
