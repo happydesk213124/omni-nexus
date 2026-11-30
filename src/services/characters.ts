@@ -182,6 +182,9 @@ function characterRosterView(stored: CharacterRecord[], scope: string): Characte
     if (castId) rec.cast_id = castId;
     if (row.disabled === true) rec.disabled = true;
     if (row.pov_reference === true) rec.pov_reference = true;
+    // This character's own reference rows (off, and a Strength of their own): only when set.
+    if (row.ref_use === 'off') rec.ref_use = 'off';
+    if (Number(row.ref_strength) > 0) rec.ref_strength = Number(row.ref_strength);
     rec.tags = fullTags(rec);
     const cid = cleanText(rec.id, 200);
     if (cid) {

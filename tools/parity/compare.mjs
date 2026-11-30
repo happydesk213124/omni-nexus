@@ -741,6 +741,7 @@ const INTENTIONAL_DIFF_STEPS = new Set([
  * keyed by step name.
  */
 const NEW_ONLY_STEPS = new Map([
+  ['costume_image.roundtrip', v => v?.put && v.stored && v.kept && v.cleared && v.nobody ? null : 'A costume picture must be stored on its costume, survive a save that never names it (with the reference rows), clear, and refuse an unknown character: ' + JSON.stringify(v)],
   ['settings.image_output', v => v?.defaults && v.saved && v.exported ? null : 'Image quality/upscale/원본 저장 persistence failed'],
   ['settings.chat_tools', v => v?.defaults && v.saved && v.exported && v.restored ? null : '플로팅 태그 / 바로가기툴 접어두기 must be off by default, save, export and switch back off: ' + JSON.stringify(v)],
   ['cards.upscale_missing', v => v?.ok === false && v.error?.code === 'not_found' ? null : 'Upscale must reject missing cards before charging'],

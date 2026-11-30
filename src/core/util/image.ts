@@ -119,6 +119,7 @@ export function drawToCanvas(
 export async function encodeCharRefWebp(
   buf: BytesLike,
   quality = CHAR_REF_STORE_WEBP_QUALITY,
+  maxWidth = CHAR_REF_STORE_MAX_WIDTH,
 ): Promise<ArrayBuffer> {
   const src = asU8(buf);
   if (!src.length) throw new Error('참고 이미지가 비어 있습니다');
@@ -131,7 +132,7 @@ export async function encodeCharRefWebp(
     throw new Error('참고 이미지를 디코딩하지 못했습니다');
   }
   try {
-    const { w, h } = charRefStoreSize(image.width, image.height, CHAR_REF_STORE_MAX_WIDTH);
+    const { w, h } = charRefStoreSize(image.width, image.height, maxWidth);
     const drawn = drawToCanvas(image, w, h, false) || drawToCanvas(image, w, h, true);
     if (!drawn) return u8ToArrayBuffer(src);
     const webp = await canvasToWebp(drawn, q);

@@ -999,6 +999,30 @@ export async function runScenario(N, handles) {
     wear: {},
   }));
   await rec('char_example.get', () => get('/v1/characters/example-shot?character_id=char_parity&scope=sess_main'));
+  // 2.0-only: a costume's own picture and the reference rows of a character (1.x has neither the route nor the keys).
+  // A picture is put on the second costume, survives a save that never names it (the 1.x form), and is cleared;
+  // a draw for someone not in the roster is refused before anything is generated.
+  await rec('costume_image.roundtrip', async () => {
+    const session_id = 'sess_costume_pic', who = { id: 'cp-mina', name: 'CostumePicMina' };
+    const costumes = [{ name: 'default', attire: 'coat' }, { name: 'swim', attire: 'bikini' }];
+    const list = async () => (await get(`/v1/characters?session_id=${session_id}`))?.characters?.find(row => row.id === who.id);
+    await post('/v1/characters', { session_id, character: { ...who, appearance: '1girl, black hair', attire: 'coat', costumes, ref_use: 'off', ref_strength: 2.5 } });
+    const put = await post('/v1/characters/costume-image', { session_id, scope: session_id, character_id: who.id, costume: 1, image_b64: b64(PNG_1X1) });
+    const stored = await list();
+    await post('/v1/characters', { session_id, character: { ...who, appearance: '1girl, black hair, bangs', attire: 'coat', costumes: [costumes[0], { ...costumes[1], ref_use: 'own' }] } });
+    const kept = await list();
+    const cleared = await post('/v1/characters/costume-image', { session_id, scope: session_id, character_id: who.id, costume: 'swim', clear: true });
+    const after = await list();
+    const nobody = await post('/v1/characters/costume-image', { session_id, scope: session_id, character_id: 'nobody', costume: 0, generate: true }).catch(error => error?.data);
+    const hash = String(put?.image_hash || '');
+    return {
+      put: put?.ok === true && /^[0-9a-f]{64}$/.test(hash) && put.costume === 1,
+      stored: stored?.costumes?.[1]?.image_hash === hash && !stored?.costumes?.[0]?.image_hash,
+      kept: kept?.costumes?.[1]?.image_hash === hash && kept?.costumes?.[1]?.ref_use === 'own' && kept?.ref_use === 'off' && kept?.ref_strength === 2.5,
+      cleared: cleared?.ok === true && cleared.costume === 1 && !after?.costumes?.[1]?.image_hash && after?.costumes?.[1]?.ref_use === 'own',
+      nobody: nobody?.ok === false,
+    };
+  });
   await rec('char_cmd_presets.put', () => put('/v1/character-command-presets', {
     items: [{ id: 'p1', name: '더 밝게', text: 'add smile' }],
   }));

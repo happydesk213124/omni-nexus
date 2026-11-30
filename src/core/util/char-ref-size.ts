@@ -2,6 +2,11 @@
 export const CHAR_REF_STORE_MAX_WIDTH = 400;
 /** Forced webp quality for the module store. */
 export const CHAR_REF_STORE_WEBP_QUALITY = 0.8;
+/**
+ * Max stored width of a picture made to be a reference as it is (a drawn full-body shot, a costume's picture):
+ * NovelAI pads a reference onto 1024×1536, and a 400-wide one loses the face on the way up.
+ */
+export const REFERENCE_SHOT_STORE_WIDTH = 832;
 /** Style-preset look shots (등록 / 생성 / from-image). */
 export const PRESET_LOOK_WEBP_QUALITY = 0.9;
 

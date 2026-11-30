@@ -14,7 +14,7 @@ import { underageRules, withoutExposureTags } from '../domain/character/underage
 import { tokensForFamily } from '../domain/nai/keys';
 import { naiSamplerForFamily, naiStepsForFamily } from '../domain/nai/samplers';
 import { findPresetById, modelForFamily, normalizeNaiFamily, type NaiFamily } from '../domain/nai/routing';
-import { joinCharacterPreviewPrompt, joinExampleShotPrompt } from '../domain/style-presets/look-prompt';
+import { REFERENCE_SHOT_NEGATIVE, joinCharacterPreviewPrompt, joinExampleShotPrompt, joinReferenceShotPrompt } from '../domain/style-presets/look-prompt';
 import { resolveGenerationCfgParams } from '../domain/style-preset-overrides';
 import { generateViaComfy, imageBackendKind } from '../providers/comfy/client';
 import { generateT2i } from '../providers/nai/client';
@@ -102,19 +102,25 @@ export async function generateCharacterPreview(body: Record<string, unknown>): P
     scheduler: row.scheduler,
   });
   const model = modelForRequest(modelForFamily(nai, family));
-  const rawPrompt = joinCharacterPreviewPrompt(joinTags(row.positive, characterPreviewTags(rec)));
+  // `costume`: a costume by its number in the list (a costume's own picture); missing is the costume on now.
+  const costume = body.costume == null || body.costume === '' ? NaN : Number(body.costume);
+  const rawPrompt = joinCharacterPreviewPrompt(joinTags(row.positive, characterPreviewTags(rec, Number.isInteger(costume) && costume >= 0 ? costume : 'active')));
   // 최종 관문에 넘길 값 (underage.ts guardPicture): the one person a preview draws, in any costume they have.
   const guard = { minor: nudeForbidden(rec, underageRules(cfg.card)) };
   // preview-shot (vibe/참고용) and example-shot share one framing. The frozen
   // UI never sends an opt-out, so default to the example tail; pass
   // framing:'none' or example_shot:false only for an unframed raw prompt.
   const wantExample = body.framing !== 'none' && body.example_shot !== false;
-  const prompt = wantExample ? joinExampleShotPrompt(rawPrompt) : rawPrompt;
+  // framing:'reference' is the full-body shot made to be a reference: a tall canvas of NovelAI's own reference shape
+  // (2:3), at the size that still draws for free.
+  const reference = body.framing === 'reference';
+  const prompt = reference ? joinReferenceShotPrompt(rawPrompt) : wantExample ? joinExampleShotPrompt(rawPrompt) : rawPrompt;
+  const negative = reference ? joinTags(String(row.negative || ''), REFERENCE_SHOT_NEGATIVE) : String(row.negative || '');
   const req: T2iRequest = {
     prompt,
-    negative_prompt: String(row.negative || ''),
-    width: 1024,
-    height: 1024,
+    negative_prompt: negative,
+    width: reference ? 832 : 1024,
+    height: reference ? 1216 : 1024,
     seed: Math.floor(Math.random() * 4294967295) || 1,
     steps: params.steps,
     cfg_scale: params.cfg_scale,
@@ -129,7 +135,7 @@ export async function generateCharacterPreview(body: Record<string, unknown>): P
     const [bytes] = await generateViaComfy(
       { ...nai, width: req.width, height: req.height, seed: req.seed, steps: req.steps, sampler: req.sampler },
       prompt,
-      String(row.negative || ''),
+      negative,
       [],
       guard,
     );

@@ -80,6 +80,7 @@ import { resolveGenerationSeed } from '../domain/prompt/command-rewrite';
 import { naiToComfyEmphasis } from '../domain/prompt/nai-to-comfy';
 import { resolveGenerationCfgParams } from '../domain/style-preset-overrides';
 import { prepareDirectorReferenceWebp } from '../core/util/image';
+import { getCharRefAssetBytes } from './char-ref-module';
 import { normalizeReferenceType } from '../domain/nai/reference';
 import { generateViaComfy, imageBackendKind } from '../providers/comfy/client';
 import { generateT2i } from '../providers/nai/client';
@@ -98,7 +99,7 @@ import { imageLocation, putImageLocation } from '../storage/stores';
 import { findAssetMessage } from '../storage/asset-message';
 import { cardWithPreset } from '../domain/style-presets/binding';
 import { getConfig } from './context';
-import { ensureCharRefVibeEncoded, ensurePresetVibeEncoded, ensureVibeEncoded, getCharRefImageBytes, getReferenceImageBytes } from './nai-assets';
+import { charRefChoice, ensureCharRefVibeEncoded, ensurePresetVibeEncoded, ensureVibeEncoded, getReferenceImageBytes } from './nai-assets';
 import { getPrompt } from './settings';
 import { comfyRegionImageSources } from './comfy-images';
 
@@ -711,16 +712,19 @@ export async function generateImage(
   const cast = charRefMode === 'off'
     ? []
     : characterReferenceCandidates(Array.isArray(plan.characters) ? plan.characters : []);
+  // What each of the cast wears in this shot decides which stored picture is theirs (a costume may have its own).
+  const wornBy = (cid: string, scope: string): unknown => ((plan.characters || []) as Array<{ id?: string; scope?: string; raw?: { costume?: unknown } }>).find(one => one.id === cid && one.scope === scope)?.raw?.costume;
   if (charRefMode === 'image') {
     for (const { id: cid, scope } of cast) {
-      const bytes = await getCharRefImageBytes(scope, cid);
-      if (!bytes) continue;
+      const choice = await charRefChoice(scope, cid, wornBy(cid, scope));
+      const bytes = choice ? await getCharRefAssetBytes(choice.hash) : null;
+      if (!choice || !bytes) continue;
       const refType = normalizeReferenceType(card.char_ref_image_type);
       try {
         characterRefs.push({
           image: await prepareDirectorReferenceWebp(bytes, 0.5, refShape),
           type: refType,
-          strength: charRefStrength,
+          strength: choice.strength ?? charRefStrength,
           fidelity: charRefFidelity,
         });
       } catch (err) {
@@ -770,11 +774,13 @@ export async function generateImage(
   if (charRefMode === 'vibe' && shouldPrepareSharedVibe(characterRefs.length) && supportsVibeTransfer(naiModel)) {
     for (const { id: cid, scope } of cast) {
       try {
-        const row = await ensureCharRefVibeEncoded(scope, cid, charRefFidelity, encodeModel);
-        if (!row?.encoded) continue;
+        const choice = await charRefChoice(scope, cid, wornBy(cid, scope));
+        const row = choice ? await ensureCharRefVibeEncoded(scope, cid, charRefFidelity, encodeModel, choice.hash) : null;
+        if (!choice || !row?.encoded) continue;
         vibes.push({
           encoded: row.encoded,
-          strength: charRefStrength,
+          // A vibe's strength stops at 1.
+          strength: Math.min(1, choice.strength ?? charRefStrength),
           information_extracted: charRefFidelity,
         });
       } catch (err) {

@@ -3,7 +3,7 @@ import { cleanText } from '../../core/util/text';
 import { normalizeGender, type CharacterInput } from './identity';
 import { foldCharacterUpsert, normalizeCharacterRecord } from './roster';
 import { syncGenderIntoAppearance, parseWearState, wearLocked } from './tags';
-import { COSTUME_FIELDS, ensureCostumes, promoteCostumeToDefault, syncActiveCostumeFromWear } from './costume';
+import { COSTUME_FIELDS, costumeKey, costumeRefUse, ensureCostumes, promoteCostumeToDefault, syncActiveCostumeFromWear } from './costume';
 import { appendDuplicateCostumes, collapseSameCostumes, costumeOwnerName, describeCharacterCostumes } from './save-costumes';
 import { givenNameDuplicates, mergedGivenNames } from './save-identity';
 import { sanitizeHash } from './char-ref-store';
@@ -125,6 +125,13 @@ export function prepareCharacterUpsert(
     const collapsed = collapseSameCostumes(described, costumeOwnerName(rec), active_costume);
     rec.costumes = collapsed.costumes;
     rec.active_costume = collapsed.active_costume;
+    // A costume's picture and its reference choice ride every save like the hashes: a form that never sends them
+    // (the 1.x tab, the tagger) keeps what the stored costume of that name has.
+    for (const costume of rec.costumes) {
+      const kept = sameRow?.costumes?.find(row => costumeKey(row.name) === costumeKey(costume.name));
+      if (costume.image_hash == null && kept?.image_hash) costume.image_hash = sanitizeHash(kept.image_hash);
+      if (costume.ref_use == null && kept?.ref_use) costume.ref_use = costumeRefUse(kept.ref_use);
+    }
   }
 
   const now = updatedAt;
@@ -135,6 +142,9 @@ export function prepareCharacterUpsert(
   const povReference = mergedDuplicate ? rec.pov_reference === true : hasOwn(raw, 'pov_reference')
     ? (raw as Record<string, unknown>).pov_reference === true
     : rec.pov_reference === true || sameRow?.pov_reference === true;
+  const given = raw as Record<string, unknown>;
+  const refUse = cleanText(hasOwn(raw, 'ref_use') ? given.ref_use : (rec as { ref_use?: unknown }).ref_use ?? sameRow?.ref_use, 20) === 'off';
+  const refStrength = Number(hasOwn(raw, 'ref_strength') ? given.ref_strength : (rec as { ref_strength?: unknown }).ref_strength ?? sameRow?.ref_strength);
   const gender = normalizeGender(rec.gender ?? rec.sex);
   const appearance = syncGenderIntoAppearance(rec.appearance, gender);
   const saved: CharacterRecord = {
@@ -181,6 +191,9 @@ export function prepareCharacterUpsert(
       : sanitizeCastId(rec.cast_id || sameRow?.cast_id || dup?.cast_id),
     ...(disabled ? { disabled: true } : {}),
     ...(povReference ? { pov_reference: true } : {}),
+    ...(refUse ? { ref_use: 'off' } : {}),
+    // 0.01–5 like the shared Strength; anything else means "as the settings say".
+    ...(Number.isFinite(refStrength) && refStrength > 0 ? { ref_strength: Math.max(0.01, Math.min(5, refStrength)) } : {}),
     updated_at: now,
   } as CharacterRecord;
   const replacedIds = new Set([selfId, rec.id, ...duplicates.map(row => row.id)]);

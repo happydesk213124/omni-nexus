@@ -8,6 +8,7 @@
 import type { CharacterCostume, CharacterRecord } from '../../core/types.ts';
 import { cleanText, joinTags, splitTagTokens } from '../../core/util/text.ts';
 import { BODY_LOOK_FIELDS } from './body-fields.ts';
+import { sanitizeHash } from './char-ref-store.ts';
 
 export type CostumeInput = Partial<CharacterCostume> & Record<string, unknown>;
 export const COSTUME_LOOK_FIELDS = ['appearance', 'hair_color', 'hair_style', 'eye_color', 'height', 'age', 'penis_size', ...BODY_LOOK_FIELDS] as const;
@@ -46,6 +47,8 @@ export const addsToBase = (value: unknown): boolean => splitTagTokens(value).inc
 export const costumeKey = (value: unknown): string =>
   cleanText(value, 120).normalize('NFKC').toLocaleLowerCase().replace(/[\s_.·•･-]+/g, '');
 
+export const costumeRefUse = (raw: unknown): '' | 'own' | 'off' => { const text = cleanText(raw, 20).toLowerCase(); return text === 'own' || text === 'off' ? text : ''; };
+
 /** Sanitize one costume row. Empty name → `default` when index is 0, else `costumeN`. */
 export function normalizeCostume(raw: unknown, index = 0): CharacterCostume | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -64,6 +67,10 @@ export function normalizeCostume(raw: unknown, index = 0): CharacterCostume | nu
     else if (index > 0 || name !== 'default') result[key] = '[base]';
   }
   if (index === 0 && name === 'default') for (const key of COSTUME_FIELDS) if (result[key] === '[base]') result[key] = '';
+  // The costume's picture and which picture it is drawn after ride along only when given: a save that never sends
+  // them keeps what is stored (save-record.ts), an empty one clears.
+  if (row.image_hash != null) result.image_hash = sanitizeHash(row.image_hash);
+  if (row.ref_use != null) result.ref_use = costumeRefUse(row.ref_use);
   return result;
 }
 

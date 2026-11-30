@@ -53,6 +53,7 @@ import * as charCommandPresets from '../services/char-command-presets';
 import * as charCommand from '../services/char-command';
 import * as characterPreview from '../services/character-preview';
 import * as characterExample from '../services/character-example';
+import * as costumeImage from '../services/costume-image';
 import * as castIds from '../services/cast-ids';
 import { authorized, parseQuery, q, qAll, type Headers, type Query } from './http';
 
@@ -533,6 +534,18 @@ const WRITE_ROUTES: readonly Route[] = [
     },
   },
   {
+    // A costume's own picture: an upload, `generate` (a full-body shot in that costume) or `clear`.
+    match: exact('/v1/characters/costume-image'),
+    handler: async ({ body }) => {
+      const cid = cleanText(body.character_id || body.characterId || body.id || '', 200);
+      const scope = refScopeFrom(body);
+      if (body.clear) return ok(await costumeImage.clearCostumeImage(scope, cid, body.costume));
+      const rawB64 = uploadBase64(body);
+      if (body.generate || !cleanText(rawB64)) return ok(await costumeImage.generateCostumeImage(scope, cid, body.costume, body));
+      return ok(await costumeImage.setCostumeImage(scope, cid, body.costume, u8ToArrayBuffer(base64ToBytes(rawB64))));
+    },
+  },
+  {
     match: exact('/v1/characters/example-shot/clear'),
     handler: async ({ body }) => {
       const cid = cleanText(body?.character_id || body?.characterId || body?.id || '', 200);
@@ -630,6 +643,8 @@ const WRITE_ROUTES: readonly Route[] = [
       const scope = refScopeFrom(body);
       if (!scope) throw new Error('scope required');
       if (body.clear) return ok(await naiAssets.clearCharRefImage(scope, cid));
+      // `generate`: a full-body shot drawn to be the reference, instead of an upload.
+      if (body.generate) return ok(await naiAssets.generateCharRefImage(scope, cid, body));
       if (body.copy_from) {
         const from = cleanText(body.copy_from, 200);
         const fromScope = refScopeFrom({

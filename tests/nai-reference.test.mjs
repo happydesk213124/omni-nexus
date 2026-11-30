@@ -98,3 +98,28 @@ test('the settings take the new kinds and a Strength to 5; what was saved before
   assert.equal(card({ char_ref_strength: 'x' }).char_ref_strength, 0.6);
   assert.equal(card({ char_ref_fidelity: 3 }).char_ref_fidelity, 1);
 });
+
+test('the three switches (person, clothes, style) are the types: every mix but none, and the stored type reads back as its switches', () => {
+  const type = (character, outfit, style) => api.referenceTypeOf({ character, outfit, style });
+  assert.equal(type(true, false, false), 'character');
+  assert.equal(type(true, true, false), 'character_mainoutfit');
+  assert.equal(type(true, false, true), 'character&style_anyoutfit');
+  assert.equal(type(true, true, true), 'character&style');
+  assert.equal(type(false, false, true), 'style');
+  assert.equal(type(false, true, false), 'costume');
+  assert.equal(type(false, true, true), 'style+costume');
+  assert.equal(type(false, false, false), null, 'none on is not a type');
+  for (const kind of [...api.REFERENCE_TYPES, 'style+costume']) assert.equal(api.referenceTypeOf(api.referenceParts(kind)), kind, kind);
+  assert.deepEqual(api.referenceParts('bogus'), { character: true, outfit: true, style: true }, 'the default is all three');
+  assert.equal(api.migrateSettings({ card: { char_ref_image_type: 'style+costume' } }).card.char_ref_image_type, 'style+costume');
+});
+
+test('clothes and style without the person go as the same picture twice on V5, and as Style alone on V4.5', () => {
+  const refs = [{ image, type: 'style+costume', strength: 2, fidelity: 1 }, { image, type: 'character', strength: 1, fidelity: 1 }];
+  const v5 = api.buildBaseParameters(request(V5, refs));
+  assert.deepEqual(captions(v5), ['style', 'costume', 'character']);
+  assert.deepEqual(v5.director_reference_strength_values, [2, 2, 1]);
+  assert.equal(v5.director_reference_images.length, 3);
+  assert.equal(v5.director_reference_images[0], v5.director_reference_images[1]);
+  assert.deepEqual(captions(api.buildBaseParameters(request(V45, refs))), ['style', 'character']);
+});

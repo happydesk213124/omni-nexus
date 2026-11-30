@@ -1,4 +1,5 @@
 import { baseExpression } from '../domain/emotion/emotions';
+import { referenceParts, referenceTypeOf } from '../domain/nai/reference';
 import { soundTags } from '../domain/sound/tags';
 import { parseRates } from '../domain/tts/library';
 import { defaultModelForEmbedding, shouldAutoReplaceEmbeddingModel } from '../providers/embedding/client';
@@ -44,9 +45,9 @@ export interface ShellRow {
   max?: number;
 }
 type Special = 'theme' | 'doneSound' | 'personTag' | 'comicShare' | 'povShare' | 'family' | 'size' | 'keys' | 'key' | 'llmSource' | 'llmProvider' | 'secretText'
-  | 'ttsPower' | 'rate' | 'rates' | 'narrVol' | 'tags' | 'showName' | 'trProvider' | 'trLang' | 'slots' | 'twoFlags' | 'placeModule' | 'faceTag' | 'faceWords' | 'orOwn' | 'jevSite' | 'embedSite' | 'deeplPlan' | 'notePreset' | 'noteText' | 'bundle' | 'clipFolder' | 'termSfx' | 'costume' | 'pick';
+  | 'ttsPower' | 'rate' | 'rates' | 'narrVol' | 'tags' | 'showName' | 'trProvider' | 'trLang' | 'slots' | 'twoFlags' | 'placeModule' | 'faceTag' | 'faceWords' | 'orOwn' | 'jevSite' | 'embedSite' | 'deeplPlan' | 'notePreset' | 'noteText' | 'bundle' | 'clipFolder' | 'termSfx' | 'costume' | 'pick' | 'refParts';
 
-const VALUE_KINDS = new Set(['sw', 'seg', 'sel', 'num', 'range', 'pct', 'text', 'area', 'tint', 'key']);
+const VALUE_KINDS = new Set(['sw', 'seg', 'togs', 'sel', 'num', 'range', 'pct', 'text', 'area', 'tint', 'key']);
 /** A row that holds a value but names no setting yet: drawn, and plainly not live. */
 export const locked = (row: ShellRow): boolean => VALUE_KINDS.has(row.k) && !row.key;
 
@@ -145,6 +146,8 @@ const READ: Record<Special, (row: ShellRow) => unknown> = {
   costume: row => String(read(one(row)) ?? '0'),
   // A choice whose list is made by the plugin (a character's own level, rate, language, model): the value as it is stored.
   pick: row => String(read(one(row)) ?? ''),
+  // 닮게 할 것: the stored reference type as the toggles that are on (c 인물, o 옷, s 그림체).
+  refParts: row => { const parts = referenceParts(read(one(row))); return `${parts.character ? 'c' : ''}${parts.outfit ? 'o' : ''}${parts.style ? 's' : ''}`; },
   notePreset: () => presetNow(),
   noteText: () => String(read('prm:author_note') ?? ''),
   faceWords: () => Object.entries((read('emo:words') || {}) as Record<string, string>).map(([word, face]) => `${word}=${face}`).join('\n'),
@@ -216,6 +219,10 @@ const WRITE: Record<Special, (value: unknown, row: ShellRow) => Record<string, u
   termSfx: (value, row) => ({ [one(row)]: value }),
   costume: (value, row) => ({ [one(row)]: value }),
   pick: (value, row) => ({ [one(row)]: value }),
+  refParts: (value, row) => {
+    const on = String(value), type = referenceTypeOf({ character: on.includes('c'), outfit: on.includes('o'), style: on.includes('s') });
+    return type ? { [one(row)]: type } : {};
+  },
   // These two save through the preset rules (notes.ts), not as a plain key: see save().
   notePreset: () => ({}),
   noteText: () => ({}),

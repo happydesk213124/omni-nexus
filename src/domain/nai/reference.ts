@@ -17,10 +17,37 @@ export { referenceBucket } from '../../core/util/reference-bucket.ts';
 export const REFERENCE_TYPES = ['character', 'character_mainoutfit', 'character&style', 'character&style_anyoutfit', 'style', 'costume'] as const;
 export type ReferenceType = typeof REFERENCE_TYPES[number];
 
-export function normalizeReferenceType(raw: unknown, fallback: ReferenceType = 'character&style'): ReferenceType {
+/**
+ * What a setting may hold: one of NovelAI's types, or the one mix of two it has no single name for: the clothes and
+ * the art style of a picture without the person in it. That one is sent as the same picture twice (Style and Outfit:
+ * "You're free to mix and match reference types"), so it costs two references.
+ */
+export const STYLE_AND_OUTFIT = 'style+costume';
+export type ReferenceChoice = ReferenceType | typeof STYLE_AND_OUTFIT;
+
+export function normalizeReferenceType(raw: unknown, fallback: ReferenceChoice = 'character&style'): ReferenceChoice {
   const text = String(raw ?? '').trim().toLowerCase().replace(/\s+/g, '');
   if (text === 'outfit' || text === 'clothes') return 'costume';
+  if (text === STYLE_AND_OUTFIT) return STYLE_AND_OUTFIT;
   return (REFERENCE_TYPES as readonly string[]).includes(text) ? text as ReferenceType : fallback;
+}
+
+/**
+ * The three things a reference can be copied for, as switches: the person, the clothes, the art style. Each mix is one
+ * of the types above ("Prefer same outfit" is the clothes switch of the two character types). None on is not a type.
+ */
+export interface ReferenceParts { character: boolean; outfit: boolean; style: boolean }
+const PARTS: ReadonlyArray<[ReferenceChoice, boolean, boolean, boolean]> = [
+  ['character', true, false, false], ['character_mainoutfit', true, true, false],
+  ['character&style_anyoutfit', true, false, true], ['character&style', true, true, true],
+  ['style', false, false, true], ['costume', false, true, false], [STYLE_AND_OUTFIT, false, true, true],
+];
+export function referenceParts(type: unknown): ReferenceParts {
+  const kind = normalizeReferenceType(type), row = PARTS.find(([name]) => name === kind)!;
+  return { character: row[1], outfit: row[2], style: row[3] };
+}
+export function referenceTypeOf(parts: ReferenceParts): ReferenceChoice | null {
+  return PARTS.find(row => row[1] === parts.character && row[2] === parts.outfit && row[3] === parts.style)?.[0] ?? null;
 }
 
 /** `model`: the resolved NAI model name. */
@@ -41,4 +68,9 @@ export function referenceCaption(model: string, type: unknown): string | null {
   if (kind === 'character_mainoutfit') return 'character';
   if (kind === 'character&style_anyoutfit') return 'character&style';
   return kind;
+}
+/** Every caption one reference picture is sent under: one, or two for the clothes-and-style mix (none where the model takes none of it). */
+export function referenceCaptions(model: string, type: unknown): string[] {
+  const kinds = normalizeReferenceType(type) === STYLE_AND_OUTFIT ? ['style', 'costume'] : [type];
+  return kinds.map(kind => referenceCaption(model, kind)).filter((caption): caption is string => !!caption);
 }

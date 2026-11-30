@@ -1,6 +1,6 @@
 import type { CharacterRecord } from '../core/types';
 import { uuid } from '../core/util/text';
-import { COSTUME_FIELDS } from '../domain/character/costume';
+import { COSTUME_FIELDS, costumeRefUse } from '../domain/character/costume';
 import type { LookFolder } from '../domain/character/folders';
 import { getCharRefAssetBytes } from '../services/char-ref-module';
 import { deleteCharacter, upsertCharacter } from '../services/characters';
@@ -19,7 +19,7 @@ import { actions, addStore } from './store';
  * it is written to both; a change to another costume touches only that costume ('[base]' there means "as the default").
  */
 type Scope = 'session' | 'global';
-type Costume = Record<string, unknown> & { name?: string; note?: string };
+type Costume = Record<string, unknown> & { name?: string; note?: string; image_hash?: string; ref_use?: string };
 const GLOBAL = '__global__';
 const FOLDER = 'folder:';
 const bridge = globalThis as typeof globalThis & { __OMNI_FLUSH_CHARACTERS__?: () => Promise<void>; __OMNI_REFRESH_CHARACTER_SCOPE__?: (target: string) => Promise<void> };
@@ -56,12 +56,13 @@ export async function loadCharacters(force = false): Promise<void> {
   changed();
 }
 
-/** A character's picture: the reference picture, else the example shot. The listing has it ready, or it is read by its hash. */
+/** A character's picture: the picture of the costume on now, else the reference picture, else the example shot. The listing has those two ready, or a picture is read by its hash. */
 const pictures = new Map<string, string>();
 const reading = new Set<string>();
 function pictureOf(record: CharacterRecord): string {
   const row = record as CharacterRecord & { ref_preview_url?: string; example_preview_url?: string; ref_hash?: string; example_hash?: string };
-  const hash = String(row.ref_hash || row.example_hash || ''), ready = row.ref_preview_url || row.example_preview_url || '';
+  const worn = String(costumesOf(record)[Number(record.active_costume) || 0]?.image_hash || '');
+  const hash = worn || String(row.ref_hash || row.example_hash || ''), ready = worn ? '' : row.ref_preview_url || row.example_preview_url || '';
   const key = hash || ready.slice(0, 96);
   if (!key) return '';
   const kept = pictures.get(key);
@@ -92,9 +93,10 @@ function byHash(hash: string): string {
   }
   return '';
 }
-/** The picture a row of the sheet's 참고 그림 tab holds: the example shot, or the character's own Vibe picture. */
+/** The picture a row of the sheet holds: the example shot, the character's own Vibe picture, or the picture of the costume being edited. */
 export function charPicture(row: string): string {
   const record = current() as (CharacterRecord & { ref_hash?: string; example_hash?: string }) | undefined;
+  if (row === '대표 그림') { const costumes = record ? costumesOf(record) : []; return byHash(String(costumes[Math.min(at, costumes.length - 1)]?.image_hash || '')); }
   return byHash(String((row === '예시 그림' ? record?.example_hash : row === 'Vibe 그림' ? record?.ref_hash : '') || ''));
 }
 const base64 = async (file: File): Promise<string> => {
@@ -162,7 +164,8 @@ addStore('chr', {
     const costumes = costumesOf(record), index = Math.min(at, costumes.length - 1), look = costumes[index]!;
     return {
       name: record.name || '', gender: String(record.gender || ''), scope: editing.scope, aliases: (record.aliases || []).join(', '), original: record.original || '',
-      costume: String(index), costumeName: String(look.name || ''), note: String(look.note || ''),
+      costume: String(index), costumeName: String(look.name || ''), note: String(look.note || ''), costumeRef: costumeRefUse(look.ref_use),
+      refUse: record.ref_use === 'off' ? 'off' : '', refStrength: record.ref_strength ? String(record.ref_strength) : '',
       ...Object.fromEntries(LOCKS.map(key => [key, record[key] !== false])),
       // The default costume's looks are the character's own fields; a costume made before a field existed has no key for it.
       ...Object.fromEntries(COSTUME_FIELDS.map(key => [key, String(look[key] ?? (index === 0 ? (record as unknown as Record<string, unknown>)[key] ?? '' : ''))])),
@@ -178,12 +181,21 @@ addStore('chr', {
     if (typeof patch.aliases === 'string') { await save(editing.scope, { ...base, aliases: split(patch.aliases) }); return; }
     if (typeof patch.original === 'string') { await save(editing.scope, { ...base, original: patch.original }); return; }
     for (const key of LOCKS) if (typeof patch[key] === 'boolean') { await save(editing.scope, { ...base, [key]: patch[key] }); return; }
+    // 이 캐릭터의 참고: off or as the settings say, and a Strength of their own (blank: the settings').
+    if (typeof patch.refUse === 'string') { await save(editing.scope, { ...base, ref_use: patch.refUse === 'off' ? 'off' : '' }); return; }
+    if (typeof patch.refStrength === 'string') {
+      const text = patch.refStrength.trim(), strength = Number(text);
+      if (text && !(strength >= 0.01 && strength <= 5)) throw new Error('0.01에서 5 사이 숫자를 적어 주세요');
+      await save(editing.scope, { ...base, ref_strength: text ? strength : '' });
+      return;
+    }
     const costumes = costumesOf(record).map(costume => ({ ...costume })), index = Math.min(at, costumes.length - 1);
     // Picking a costume is remembered with the character, as 1.x remembers it.
     if (typeof patch.costume === 'string') { at = Math.max(0, Math.min(costumes.length - 1, Number(patch.costume) || 0)); await save(editing.scope, { ...base, active_costume: at }); return; }
     const more: Record<string, unknown> = {};
     if (typeof patch.costumeName === 'string') costumes[index]!.name = patch.costumeName.trim();
     if (typeof patch.note === 'string') costumes[index]!.note = patch.note.trim().slice(0, 200);
+    if (typeof patch.costumeRef === 'string') costumes[index]!.ref_use = costumeRefUse(patch.costumeRef);
     for (const key of COSTUME_FIELDS) {
       if (!(key in patch)) continue;
       const text = String(patch[key] ?? '').trim();
@@ -249,6 +261,22 @@ export const CHAR_LIST: Provider = {
       return true;
     }
     // 참고 그림: the example shot and the character's own Vibe picture.
+    // 옷 › 대표 그림: the picture of the costume being edited, uploaded or drawn (a full-body shot in that costume).
+    const worn = Math.min(at, costumesOf(record).length - 1);
+    if (name === '대표 그림 지우기') { void shot('/v1/characters/costume-image', { costume: worn, clear: true }).then(done('그림을 뺐어요'), fail); return true; }
+    if (name === '대표 그림 고르기') {
+      void tools.file('image/*').then(async file => { if (!file) return; tools.toast('그림을 넣는 중…'); await shot('/v1/characters/costume-image', { costume: worn, image_b64: await base64(file) }); done('그림을 넣었어요')(); }).catch(fail);
+      return true;
+    }
+    if (name === '이 옷 전신샷 그리기') {
+      tools.confirm(`「${String(costumesOf(record)[worn]?.name || '')}」 옷 전신샷 그리기 (그림 한 장을 그려요)`, async () => { tools.toast('전신샷을 그리는 중…'); await shot('/v1/characters/costume-image', { costume: worn, generate: true }, 180000); tools.toast('이 옷의 대표 그림으로 넣었어요'); tools.redraw(); });
+      return true;
+    }
+    if (name === '참고용 전신샷 그리기') {
+      // Drawn in the costume on now with the style in use, and kept as the character's Vibe (reference) picture.
+      tools.confirm(`「${record.name}」 참고용 전신샷 그리기 (그림 한 장을 그려요)`, async () => { tools.toast('전신샷을 그리는 중…'); await shot('/v1/characters/ref', { generate: true }, 180000); tools.toast('Vibe 그림으로 넣었어요'); tools.redraw(); });
+      return true;
+    }
     const picked = /^(예시 그림|Vibe 그림) (고르기|지우기)$/.exec(name);
     if (picked) {
       const route = picked[1] === '예시 그림' ? '/v1/characters/example-shot' : '/v1/characters/ref';

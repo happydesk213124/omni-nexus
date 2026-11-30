@@ -13,8 +13,9 @@
  */
 
 import { dbg } from '../core/debug';
-import type { ApiResult, MetaRow } from '../core/types';
-import { u8ToArrayBuffer } from '../core/util/bytes';
+import type { ApiResult, CharacterRecord, MetaRow } from '../core/types';
+import { base64ToBytes, u8ToArrayBuffer } from '../core/util/bytes';
+import { PRESET_LOOK_WEBP_QUALITY, REFERENCE_SHOT_STORE_WIDTH } from '../core/util/char-ref-size';
 import {
   CHAR_REF_VIBE_PREFIX,
   GLOBAL_SCOPE,
@@ -28,7 +29,9 @@ import { cleanText } from '../core/util/text';
 import { publishCharacterImage } from '../core/character-ui-events';
 import { refSeedTargets } from '../domain/character/char-ref-seed';
 import { sanitizeHash } from '../domain/character/char-ref-store';
+import { costumeRefUse, ensureCostumes, resolveCostumeWear } from '../domain/character/costume';
 import { referenceLooksForTargets } from './reference-assets';
+import { generateCharacterPreview } from './character-preview';
 import { vibeEncodeToken } from '../domain/nai/keys';
 import { modelToNaia, resolveModel, supportsVibeTransfer } from '../providers/nai/payload';
 import { encodeVibe } from '../providers/nai/vibe';
@@ -409,6 +412,26 @@ export async function ensureCharRefPreviewUrl(scope: unknown, characterId: strin
   return preview;
 }
 
+/**
+ * The stored picture a shot's character is drawn after, and at what Strength when the character has their own.
+ * `costumePick`: what the shot names as worn (missing: the costume on now). A costume may say to use its own
+ * picture (`own`, the character's when it has none) or none (`off`); a character may opt out altogether (`off`).
+ * With none of that set this is the character's reference picture, as it always was.
+ */
+export async function charRefChoice(scope: unknown, characterId: string, costumePick?: unknown): Promise<{ hash: string; strength?: number } | null> {
+  const id = cleanText(characterId, 200), sc = normalizeCharRefScope(scope);
+  if (!id || !sc) return null;
+  const row = await idbGet('characters', { scope: sc, id }) as Partial<CharacterRecord> | undefined;
+  if (!row || cleanText(row.ref_use, 20) === 'off') return null;
+  const worn = ensureCostumes(row).costumes[resolveCostumeWear(row, costumePick).index];
+  const use = costumeRefUse(worn?.ref_use);
+  if (use === 'off') return null;
+  const hash = (use === 'own' ? sanitizeHash(worn?.image_hash) : '') || sanitizeHash(row.ref_hash);
+  if (!hash) return null;
+  const strength = Number(row.ref_strength);
+  return { hash, ...(Number.isFinite(strength) && strength > 0 ? { strength: Math.min(5, strength) } : {}) };
+}
+
 export async function getCharRefImageBytes(scope: unknown, characterId: string): Promise<ArrayBuffer | null> {
   const hash = await readRosterRefHash(scope, characterId);
   return hash ? getCharRefAssetBytes(hash) : null;
@@ -464,7 +487,7 @@ export async function setCharRefImage(
   scope: unknown,
   characterId: string,
   bytes: ArrayBuffer,
-  opts: { overwrite?: boolean; quality?: number } = {},
+  opts: { overwrite?: boolean; quality?: number; maxWidth?: number } = {},
 ): Promise<ApiResult> {
   const id = cleanText(characterId, 200);
   const sc = normalizeCharRefScope(scope);
@@ -487,7 +510,7 @@ export async function setCharRefImage(
       };
     }
   }
-  const stored = await putCharRefAsset(bytes, opts.quality != null ? { quality: opts.quality } : undefined);
+  const stored = await putCharRefAsset(bytes, opts.quality != null || opts.maxWidth != null ? { ...(opts.quality != null ? { quality: opts.quality } : {}), ...(opts.maxWidth != null ? { maxWidth: opts.maxWidth } : {}) } : undefined);
   await writeRosterRefHash(sc, id, stored.hash);
   const preview = pngToDataUrl(stored.bytes);
   setCharRefPreviewUrl(sc, id, preview);
@@ -500,6 +523,22 @@ export async function setCharRefImage(
     bytes: stored.bytes.byteLength,
     preview_url: preview,
   };
+}
+
+/**
+ * The character's reference picture drawn instead of uploaded: a full-body shot in the costume on now, with the
+ * style in use (character-preview.ts, framing 'reference'), kept large enough to be a reference as it is.
+ */
+export async function generateCharRefImage(scope: unknown, characterId: string, body: Record<string, unknown> = {}): Promise<ApiResult> {
+  const id = cleanText(characterId, 200), sc = normalizeCharRefScope(scope);
+  if (!id) throw new Error('character_id required');
+  if (!sc) throw new Error('scope required');
+  const row = await idbGet('characters', { scope: sc, id });
+  if (!row) throw new Error('캐릭터가 없습니다');
+  const shot = await generateCharacterPreview({ ...body, character: row, framing: 'reference' }) as { image_b64?: unknown };
+  const b64 = String(shot.image_b64 || '');
+  if (!b64) throw new Error('전신샷을 그리지 못했습니다');
+  return setCharRefImage(sc, id, u8ToArrayBuffer(base64ToBytes(b64)), { quality: PRESET_LOOK_WEBP_QUALITY, maxWidth: REFERENCE_SHOT_STORE_WIDTH });
 }
 
 export async function clearCharRefImage(scope: unknown, characterId: string): Promise<ApiResult> {
@@ -539,9 +578,11 @@ export async function ensureCharRefVibeEncoded(
   characterId: string,
   informationExtracted?: number,
   encodeModel?: string,
+  /** The picture chosen for this shot (charRefChoice); missing is the character's reference picture. */
+  chosen?: string,
 ): Promise<MetaRow | null> {
-  const hash = await readRosterRefHash(scope, characterId);
-  const png = hash ? await getCharRefImageBytes(scope, characterId) : null;
+  const hash = sanitizeHash(chosen) || await readRosterRefHash(scope, characterId);
+  const png = hash ? await getCharRefAssetBytes(hash) : null;
   if (!hash || !png || png.byteLength < MIN_IMAGE_BYTES) return null;
   const cfg = getConfig();
   const token = requireVibeEncodeToken(false);

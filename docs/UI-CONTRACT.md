@@ -492,6 +492,20 @@ When mode is `image`, `char_ref_image_type` is `character` | `style` |
 V4.5 its three plain types, Strength to 1 and Fidelity, padded onto one of three canvases; V5 all six,
 Strength to 5, no Fidelity, cut to about a megapixel. `image` works on V4.5 and V5; `vibe` on V4.5 alone
 (V5 has no vibe transfer).
+Both type settings (`card.char_ref_image_type`, `nai.image_reference_type`) may also hold `style+costume`:
+the clothes and the art style without the person, sent as the same picture twice (Style and Outfit; on V4.5
+Style alone). The 2.0 window shows the type as three toggles (인물 · 옷 · 그림체, never none); the mapping is
+`referenceParts` / `referenceTypeOf` in `src/domain/nai/reference.ts`. The 1.x select does not list that value.
+
+Per character and per costume (2.0 window, 캐릭터 시트): a character may carry `ref_use: 'off'` (never drawn
+after a reference) and `ref_strength` (`0.01`–`5`, their own Strength; a vibe stops at 1). A costume may carry
+`image_hash` (its own picture, 대표 그림, stored like a reference picture but up to 832 wide) and `ref_use`:
+`''` the character's reference picture, `own` this costume's picture (the character's when it has none), `off`
+none. `charRefChoice` (`src/services/nai-assets.ts`) resolves them per shot from the costume the shot names.
+A save that does not send these keys keeps them (costumes are matched by name); sent empty they clear.
+`POST /v1/characters/costume-image` (`character_id`, `scope`, `costume` index or name) takes `image_b64`,
+`generate` or `clear`; `POST /v1/characters/ref` takes `generate` too. A generated one is a full-body shot
+(`framing: 'reference'` of `/v1/characters/preview-shot`: 832×1216, standing, plain background) in that costume.
 `off` is labeled `안함` and is a hard off: no per-character reference is sent.
 Dashboard controls sit beside 이미지 모서리 (asserted vendor patch). Per-character
 bytes live in a Risu module (`inlay.char_ref`, asset names `inxref_<hash>.webp`)

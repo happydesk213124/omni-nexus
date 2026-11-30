@@ -484,6 +484,13 @@ export interface CharacterCostume {
   /** Bottoms. Missing on old saves → empty (do not split attire). */
   bottoms?: string;
   accessories: string;
+  /** SHA-256 hex of this costume's own picture (대표 그림), kept where the reference pictures are. Empty → none. */
+  image_hash?: string;
+  /**
+   * Which picture a shot wearing this costume is drawn after: '' the character's reference picture, `own` this
+   * costume's picture (the character's when it has none), `off` none at all.
+   */
+  ref_use?: string;
 }
 
 export interface CharacterRecord {
@@ -548,6 +555,10 @@ export interface CharacterRecord {
   ref_configured?: boolean;
   /** Data URL preview when available in-memory. */
   ref_preview_url?: string;
+  /** `off`: this character is never drawn after a reference picture, whatever the settings say. '' follows them. */
+  ref_use?: string;
+  /** This character's own reference Strength; missing follows `card.char_ref_strength`. */
+  ref_strength?: number;
   /** Shared 예제샷 (not ref_hash). */
   example_hash?: string;
   example_configured?: boolean;

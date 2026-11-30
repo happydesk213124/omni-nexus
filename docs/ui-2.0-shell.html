@@ -147,6 +147,13 @@ h2 { margin: 22px 4px 8px; font-size: var(--f-s); font-weight: 600; color: var(-
 .seg { display: flex; padding: 3px; border-radius: var(--r-ctl); background: var(--panel-2); }
 .seg button { flex: 1; min-height: 32px; padding: 0 12px; border-radius: 9px; color: var(--mute); white-space: nowrap; }
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+/* toggles: each one on or off by itself, so each is its own pill (a seg is one choice of several) */
+.togs { display: flex; flex-wrap: wrap; gap: 6px; }
+.togs button { min-height: 32px; padding: 0 14px; border-radius: 999px; background: var(--panel-2); color: var(--mute); white-space: nowrap; }
+.togs button::before { content: '+ '; opacity: .6; }
+.togs button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.togs button[aria-pressed="true"]::before { content: '✓ '; opacity: 1; }
+.row.col .togs { width: 100%; }
 select, .field { height: 38px; padding: 0 10px; border-radius: var(--r-ctl); border: 1px solid var(--line); background: var(--panel-2); color: var(--text); max-width: 190px; }
 .row.col .field, .row.col select { max-width: none; width: 100%; }
 textarea.field { height: auto; min-height: 76px; padding: 10px; resize: vertical; }
@@ -1582,10 +1589,31 @@ for (const [key, def] of Object.entries(SHEETS)) if (key.startsWith('menu:')) fo
 }
 /* 그림 › 닮게 그리기 › 고급: 모든 그림에 쓰는 그림 두 장. 각 그림 아래에 그 그림의 숫자가 온다.
    (껍데기의 Vibe 스위치는 1.x에서도 아무것도 저장하지 않았다: 그림이 있으면 켜진 것이다) */
+{
+  const row = AREAS.draw.sections.find(sec => sec.t === '닮게 그리기').rows.find(one => one.n === '캐릭터마다 참고 그림 쓰기');
+  row.id = 'charRef';
+  // Vibe는 그림의 분위기만 닮는다: 무엇을 닮게 할지는 Image일 때만 고른다
+  Object.assign(row.kids.find(one => one.n === '무엇을 닮게'), { n: '닮게 할 것', k: 'togs', v: 'cos', o: [['c', '인물'], ['o', '옷'], ['s', '그림체']], when: ['charRef', ['image']] });
+}
+/* 캐릭터 시트 · 옷: 옷마다 대표 그림 한 장. 그 옷을 입은 전신샷을 그려 넣을 수 있고, 그 옷을 입은 컷을 어느 그림을 보고 그릴지도 옷마다 고른다 */
+SHEETS.char.tabs[1].sections[0].rows.splice(-1, 0,
+  { n: '대표 그림', k: 'img' },
+  { n: '', k: 'btn', o: [['이 옷 전신샷 그리기', 'pri']] },
+  { n: '이 옷일 때 참고 그림', k: 'seg', v: '', o: [['', '캐릭터 것'], ['own', '이 옷 그림'], ['off', '안 씀']] },
+);
+/* 캐릭터 시트 · 참고 그림: 참고 그림은 전신샷으로 그려 넣을 수 있다. 이 캐릭터만 참고를 끄거나 세기를 따로 줄 수 있다 */
+{
+  const tab = SHEETS.char.tabs[4];
+  tab.sections[0].rows.push({ n: '', k: 'btn', o: [['참고용 전신샷 그리기', 'pri']] });
+  tab.sections.push({ t: '이 캐릭터의 참고', rows: [
+    { n: '참고 그림 쓰기', k: 'seg', v: '', o: [['', '설정대로'], ['off', '안 씀']] },
+    { n: '참고 세기', k: 'text', v: '', ph: '설정대로 (예: 0.8)' },
+  ] });
+}
 AREAS.draw.sections.find(sec => sec.t === '닮게 그리기').adv = [
   { n: '모든 그림에 쓸 참고 그림', k: 'img', old: '참고 이미지 불러오기' },
   { n: '참고 세기', k: 'num', v: 0.6, min: 0, max: 1, step: 0.05, old: 'Reference Strength' }, { n: '참고 충실도', k: 'num', v: 1, min: 0, max: 1, step: 0.05, old: 'Reference Fidelity' },
-  { n: '참고에서 닮게 할 것', k: 'sel', v: 'character&style', o: [['character&style', '캐릭터와 그림체'], ['character', '캐릭터'], ['style', '그림체']], old: 'Reference Type' },
+  { n: '참고에서 닮게 할 것', k: 'togs', v: 'cos', o: [['c', '인물'], ['o', '옷'], ['s', '그림체']], old: 'Reference Type' },
   { n: '모든 그림에 쓸 Vibe 그림', k: 'img', old: 'Vibe 이미지 불러오기' },
   { n: 'Vibe 세기', k: 'num', v: 0.6, min: 0, max: 1, step: 0.05, old: 'Vibe Strength' }, { n: 'Vibe 정보량', k: 'num', v: 1, min: 0, max: 1, step: 0.05, old: 'Vibe IE' },
 ];
@@ -1683,7 +1711,7 @@ const BIND = [
   ['draw/닮게 그리기/캐릭터마다 참고 그림 쓰기', 'card.char_ref_mode', { v: 'off', o: [['off', '안 씀'], ['vibe', 'Vibe'], ['image', 'Image']], on: ['vibe', 'image'] }],
   ['draw/닮게 그리기/캐릭터마다 참고 그림 쓰기>세기', 'card.char_ref_strength', { v: 0.6, min: 0.1, max: 5, step: 0.1 }],
   ['draw/닮게 그리기/캐릭터마다 참고 그림 쓰기>충실도', 'card.char_ref_fidelity', { v: 1, min: 0.1, max: 1, step: 0.1 }],
-  ['draw/닮게 그리기/캐릭터마다 참고 그림 쓰기>무엇을 닮게', 'card.char_ref_image_type', { v: 'character&style', o: [['character', '인물'], ['character&style', '인물과 그림체'], ['style', '그림체'], ['character_mainoutfit', '인물과 옷']] }],
+  ['draw/닮게 그리기/캐릭터마다 참고 그림 쓰기>닮게 할 것', 'card.char_ref_image_type', { v: 'cos', special: 'refParts' }],
   ['draw/대사/그림에 대사 넣기', 'card.nai5_speech', { v: true }],
   ['draw/대사/그림에 대사 넣기>말풍선 세기', 'card.speech_bubble_weight', { v: 1, min: 0, max: 5, step: 0.1 }],
   ['draw/대사/그림에 대사 넣기>글씨 크게', 'card.speech_huge_text', { v: false }],
@@ -1911,9 +1939,10 @@ const BIND = [
   ['@char/생김새/상체', 'chr:upper_body', {}], ['@char/생김새/하체', 'chr:lower_body', {}], ['@char/생김새/손', 'chr:hands', {}], ['@char/생김새/발', 'chr:shoes', {}],
   ['@char/생김새/벗었을 때만 · 상체', 'chr:nude_upper', {}], ['@char/생김새/벗었을 때만 · 하체', 'chr:nude_lower', {}], ['@char/생김새/성기', 'chr:penis_size', {}], ['@char/생김새/외형 태그 전부', 'chr:appearance', {}],
   ['@char/옷 고르기/지금 옷', 'chr:costume', { v: '0', special: 'costume' }], ['@char/옷 고르기/옷 이름', 'chr:costumeName', {}], ['@char/옷 고르기/언제 입을까', 'chr:note', {}],
+  ['@char/옷 고르기/이 옷일 때 참고 그림', 'chr:costumeRef', { v: '' }], ['@char/이 캐릭터의 참고/참고 그림 쓰기', 'chr:refUse', { v: '' }], ['@char/이 캐릭터의 참고/참고 세기', 'chr:refStrength', {}],
   ['@char/입는 것/윗옷', 'chr:attire', {}], ['@char/입는 것/윗옷 그대로 두기', 'chr:attire_locked', {}], ['@char/입는 것/아래옷', 'chr:bottoms', {}], ['@char/입는 것/아래옷 그대로 두기', 'chr:bottoms_locked', {}],
   ['@char/입는 것/소품 · 무기', 'chr:accessories', {}], ['@char/입는 것/소품 그대로 두기', 'chr:accessories_locked', {}],
-  ['draw/닮게 그리기/참고 세기', 'nai.image_reference_strength', {}], ['draw/닮게 그리기/참고 충실도', 'nai.image_reference_fidelity', {}], ['draw/닮게 그리기/참고에서 닮게 할 것', 'nai.image_reference_type', {}],
+  ['draw/닮게 그리기/참고 세기', 'nai.image_reference_strength', {}], ['draw/닮게 그리기/참고 충실도', 'nai.image_reference_fidelity', {}], ['draw/닮게 그리기/참고에서 닮게 할 것', 'nai.image_reference_type', { v: 'cos', special: 'refParts' }],
   ['draw/닮게 그리기/Vibe 세기', 'nai.vibe_transfer_strength', {}], ['draw/닮게 그리기/Vibe 정보량', 'nai.vibe_transfer_information_extracted', {}],
   // 캐릭터 시트 · 목소리 (목소리 카드가 있어야 고칠 수 있다)
   ['@char/목소리/분위기', 'tvc:tags', { gate: 'tvc' }], ['@char/목소리/옷마다 다른 목소리', 'tvc:costumeVoice', { gate: 'tvc' }],
@@ -2013,7 +2042,11 @@ const SAY = {
   '얼마나 자주': '중심 인물을 얼마나 자주 잡을지예요.',
   '세기': '클수록 강하게 들어가요. 1이 보통이에요.',
   '충실도': '클수록 참고 그림 그대로예요.',
-  '무엇을 닮게': '참고 그림에서 가져올 것이에요.',
+  '닮게 할 것': '참고 그림에서 가져올 것이에요. 옷만 따로 가리는 건 V5에서 돼요.',
+  '참고에서 닮게 할 것': '참고 그림에서 가져올 것이에요. 옷만 따로 가리는 건 V5에서 돼요.',
+  '대표 그림': '이 옷을 입은 모습이에요.',
+  '이 옷일 때 참고 그림': '이 옷을 입은 컷을 어느 그림을 보고 그릴지예요.',
+  '참고 세기': '비우면 그림 설정의 세기를 써요.',
   '문장 언어': '문장 설명을 쓸 말이에요.',
   '사람 수 태그': '1girl 같은 태그를 넣는 방법이에요.',
   '사람 수 태그 세기': '1이 보통이에요.',
@@ -2205,6 +2238,7 @@ function control(row) {
   const v = V[row.id];
   switch (row.k) {
     case 'sw': return sw(row.id, v);
+    case 'togs': return `<div class="togs">${row.o.map(([val, label]) => `<button data-tog="${row.id}" data-val="${val}" aria-pressed="${String(v || '').includes(val)}">${label}</button>`).join('')}</div>`;
     case 'seg': return `<div class="seg">${row.o.map(([val, label]) => `<button data-set="${row.id}" data-val="${val}" aria-pressed="${String(v) === val}">${label}</button>`).join('')}</div>`;
     case 'sel': return `<select data-in="${row.id}">${row.o.map(([val, label]) => `<option value="${val}"${String(v) === val ? ' selected' : ''}>${label}</option>`).join('')}</select>`;
     case 'num': return `<div class="step"><button data-step="${row.id}" data-by="-1">−</button><output>${v}</output><button data-step="${row.id}" data-by="1">+</button></div>${row.unit ? `<span>${row.unit}</span>` : ''}`;
@@ -2228,7 +2262,7 @@ const seen = row => !(HOOKS.real && row.soon) && (!row.when || (Array.isArray(ro
 const lockOf = row => { const lock = HOOKS.locked?.(row); return lock === 'gate' ? ' gated' : lock ? ' locked' : ''; };
 function rowHtml(row) {
   const v = V[row.id], say = sayOf(row), open = EXP.has(row.id);
-  const wide = row.k === 'area' || row.k === 'pick' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 14) || (row.k === 'btn' && row.o.length > 2);
+  const wide = row.k === 'area' || row.k === 'pick' || ((row.k === 'seg' || row.k === 'togs') && (row.n + row.o.map(o => o[1]).join('')).length > 14) || (row.k === 'btn' && row.o.length > 2);
   const tap = row.k !== 'nav' ? '' : row.go ? ` tap" data-go="${row.go}` : ` tap" data-open="${row.open || ''}" data-arg="${esc(row.arg ?? row.n)}`;
   const kidsOn = row.kids && (row.on ? row.on.includes(String(v)) : (v && v !== '0'));
   const demo = open && INFO[row.info]?.demo;
@@ -2519,6 +2553,12 @@ document.addEventListener('click', event => {
   const hit = sel => event.target.closest(sel);
   let el;
   if ((el = hit('[data-sw]'))) { event.stopPropagation(); V[el.dataset.sw] = !V[el.dataset.sw]; fresh = el.dataset.sw; HOOKS.changed?.(el.dataset.sw, V[el.dataset.sw]); redraw(); return; }
+  if ((el = hit('[data-tog]'))) {
+    const id = el.dataset.tog, now = String(V[id] || ''), val = el.dataset.val;
+    const next = now.includes(val) ? now.replace(val, '') : now + val;
+    if (!next) { toast('하나는 켜 두어야 해요'); return; }
+    V[id] = next; fresh = id; HOOKS.changed?.(id, next); redraw(); return;
+  }
   if ((el = hit('[data-set]'))) { V[el.dataset.set] = el.dataset.val; fresh = el.dataset.set; HOOKS.changed?.(el.dataset.set, V[el.dataset.set]); redraw(); return; }
   if ((el = hit('[data-step]'))) {
     const row = R[el.dataset.step], by = Number(el.dataset.by) * (row.step || 1);

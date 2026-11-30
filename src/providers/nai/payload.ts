@@ -9,7 +9,7 @@ import models from '../../config/models.json';
 import type { ShotCharacter } from '../../core/types.ts';
 import { bytesToBase64 } from '../../core/util/bytes.ts';
 import { cleanText } from '../../core/util/text.ts';
-import { isV5Model, modelTakesReferences, referenceCaption, referenceStrengthMax } from '../../domain/nai/reference.ts';
+import { isV5Model, modelTakesReferences, referenceCaptions, referenceStrengthMax } from '../../domain/nai/reference.ts';
 
 const MODELS = models as Record<string, string>;
 
@@ -199,7 +199,7 @@ export function buildBaseParameters(req: T2iRequest): Record<string, unknown> {
   }
   // Each model takes its own kinds: an Outfit reference is nothing V4.5 knows, and is left out there.
   const refs = supportsDirectorReference(modelName)
-    ? (req.character_refs || []).flatMap(ref => { const caption = referenceCaption(modelName, ref.type); return caption ? [{ ref, caption }] : []; })
+    ? (req.character_refs || []).flatMap(ref => referenceCaptions(modelName, ref.type).map(caption => ({ ref, caption })))
     : [];
   if (refs.length) {
     const v5 = isV5Model(modelName), top = referenceStrengthMax(modelName);
