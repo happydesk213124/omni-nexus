@@ -125,8 +125,9 @@ test("sessionAuthorNoteSystemContent splits 선행 and 후행", () => {
 });
 
 test("parseSessionWear keeps id-keyed entries and drops unknown states", () => {
+  // A saved `nude` is no state any more: it is read as what it meant, both halves half off (wear-state.ts).
   assert.deepEqual(parseSessionWear({ char_a: { name: "A", wear: "nude" } }), [
-    { id: "char_a", name: "A", wear: "nude" },
+    { id: "char_a", name: "A", wear: "half" },
   ]);
   assert.deepEqual(parseSessionWear({ x: { name: "X", wear: "flying" }, "": { wear: "nude" } }), []);
   assert.deepEqual(parseSessionWear(null), []);
