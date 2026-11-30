@@ -16,9 +16,10 @@
   color-scheme: dark;
   --bg: #100f0d; --panel: #1b1916; --panel-2: #27241e; --line: #37322a;
   --text: #f4f0e7; --mute: #a59d8d;
-  --accent: #e8b84f; --accent-ink: #201704; --accent-soft: rgba(232, 184, 79, .15); --accent-text: #f0c868;
+  --accent: #e8b84f; --accent-ink: #201704; --accent-text: #f0c868;
+  --accent-soft: color-mix(in srgb, var(--accent) 15%, transparent);
   --ok: #4fc58d; --warn: #ff8f57; --bad: #f4728a;
-  --off: #454036; --shade: rgba(5, 4, 3, .62); --hero: linear-gradient(140deg, #4d3710, #1b1916 62%);
+  --off: #454036; --shade: rgba(5, 4, 3, .62); --hero: linear-gradient(140deg, color-mix(in srgb, var(--accent) 30%, var(--panel)), var(--panel) 62%);
   --ghost: rgba(255, 255, 255, .02); --fig: #4d463a; --pic-1: #5c4620; --pic-2: #25201a;
   --pop: 0 20px 60px rgba(0, 0, 0, .5);
   --r-card: 18px; --r-ctl: 12px;
@@ -29,9 +30,9 @@
   color-scheme: light;
   --bg: #f6f2ea; --panel: #fffdf8; --panel-2: #eee8db; --line: #e1d9c8;
   --text: #221d14; --mute: #756c5c;
-  --accent: #b47a0d; --accent-ink: #fff; --accent-soft: rgba(180, 122, 13, .13); --accent-text: #8c5e06;
+  --accent: #b47a0d; --accent-ink: #fff; --accent-text: #8c5e06;
   --ok: #1f9d63; --warn: #d5561c; --bad: #cf3f5c;
-  --off: #cdc5b4; --shade: rgba(40, 32, 18, .38); --hero: linear-gradient(140deg, #fbe6b3, #fffdf8 62%);
+  --off: #cdc5b4; --shade: rgba(40, 32, 18, .38);
   --ghost: rgba(0, 0, 0, .025); --fig: #cfc6b3; --pic-1: #ecd9aa; --pic-2: #cdc1a3;
   --pop: 0 20px 60px rgba(60, 45, 15, .22);
 }
@@ -89,6 +90,11 @@ h2 { margin: 22px 4px 8px; font-size: var(--f-s); font-weight: 600; color: var(-
 .links .tile { min-height: 0; display: flex; align-items: center; gap: 8px; padding: 10px 12px; }
 .links .tile .ic { margin: 0; }
 .links .tile span { display: none; }
+.jump { position: sticky; top: 58px; z-index: 4; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 8px -16px 0; padding: 8px 16px; background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(10px); }
+.jump::-webkit-scrollbar { display: none; }
+.swatch { display: inline-block; width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--c); border: 3px solid var(--panel); outline: 2px solid transparent; }
+.swatch[aria-pressed="true"] { outline-color: var(--text); }
+.round.sm { width: 30px; height: 30px; }
 .tip { display: flex; width: 100%; align-items: center; justify-content: space-between; margin: 6px 0 2px; padding: 10px 14px; border-radius: var(--r-ctl); background: var(--accent-soft); color: var(--accent-text); font-size: var(--f-s); }
 
 /* one row component */
@@ -172,6 +178,7 @@ input[type="range"] { width: 120px; accent-color: var(--accent); }
 .sheet .body { flex: 1; overflow: auto; padding: 0 16px 24px; }
 .sheet footer { display: flex; gap: 8px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .sheet footer .pri { flex: 1; justify-content: center; }
+.sheet footer .acts { flex: 1; margin: 0; }
 
 /* the moving picture inside an explanation */
 .demo { position: relative; padding: 12px; border-radius: 14px; background: var(--bg); }
@@ -199,6 +206,7 @@ input[type="range"] { width: 120px; accent-color: var(--accent); }
 .shot.wait { display: grid; place-items: center; width: 100%; height: 84px; background: none; border: 1.5px dashed var(--line); color: var(--mute); }
 .prog { position: sticky; top: 60px; z-index: 4; display: flex; width: max-content; margin: 0 auto 10px; background: var(--panel); box-shadow: var(--pop); }
 .over { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
+.big .over { flex-wrap: wrap; justify-content: flex-end; left: 8px; }
 .over .btn, .cnt { height: 28px; padding: 0 8px; font-size: 11px; background: color-mix(in srgb, var(--bg) 78%, transparent); backdrop-filter: blur(6px); }
 .cnt { position: absolute; left: 8px; bottom: 8px; display: inline-flex; align-items: center; border-radius: 999px; }
 .acts { display: flex; gap: 6px; margin-top: 10px; }
@@ -210,18 +218,23 @@ input[type="range"] { width: 120px; accent-color: var(--accent); }
 .fab { width: 52px; height: 52px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); display: grid; place-items: center; box-shadow: var(--pop); }
 .winbar, .winfold { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--pop); }
 .winfold { flex-direction: column; align-items: stretch; }
-.win { position: fixed; z-index: 16; right: 12px; bottom: 80px; width: min(360px, calc(100vw - 24px)); max-height: 72dvh; display: flex; flex-direction: column; border-radius: 20px; background: var(--bg); border: 1px solid var(--line); box-shadow: var(--pop); transition: opacity .6s; }
-.win.fresh { animation: winin .26s var(--ease); transform-origin: bottom right; }
-.win.idle { opacity: .35; }
+.fv { width: 210px; border-radius: 18px; overflow: hidden; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--pop); transition: opacity .6s; }
+.fv.fresh { animation: winin .26s var(--ease); transform-origin: bottom right; }
+.fv.idle { opacity: .4; }
 @keyframes winin { from { opacity: 0; scale: .9; } }
-.win header { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px 18px; cursor: grab; touch-action: none; }
-.win header b { flex: 1; }
-.grip { position: absolute; top: 0; left: 0; width: 22px; height: 22px; cursor: nwse-resize; touch-action: none; border-radius: 20px 0 0 0; background: linear-gradient(135deg, var(--mute) 0 3px, transparent 3px 6px, var(--mute) 6px 8px, transparent 8px); opacity: .45; }
-.win .seg { margin: 0 10px 8px; }
-.win .body { flex: 1; overflow: auto; padding: 0 10px 10px; }
-.win footer { padding: 8px 10px; border-top: 1px solid var(--line); }
-.win footer .acts { margin: 0; }
-.win h2 { margin-top: 14px; }
+.fvpic { position: relative; aspect-ratio: 3/4; background: linear-gradient(135deg, var(--pic-1), var(--pic-2)); cursor: grab; touch-action: none; }
+.fvpic > * { opacity: 0; pointer-events: none; transition: opacity .25s; }
+.fv.show .fvpic > * { opacity: 1; pointer-events: auto; }
+.fvpic .over { top: auto; right: 0; left: 0; bottom: 44px; justify-content: center; }
+.fvnav { position: absolute; left: 0; right: 0; bottom: 8px; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.fvnav .btn, .x.fvmin, .x.fvmore { height: 28px; padding: 0 8px; background: color-mix(in srgb, var(--bg) 78%, transparent); backdrop-filter: blur(6px); }
+.x.fvmin, .x.fvmore { position: absolute; top: 6px; width: 30px; height: 30px; padding: 0; }
+.x.fvmin { right: 6px; } .x.fvmore { right: 42px; }
+.grip { position: absolute; top: 0; left: 0; width: 26px; height: 26px; cursor: nwse-resize; touch-action: none; background: linear-gradient(135deg, var(--text) 0 3px, transparent 3px 6px, var(--text) 6px 8px, transparent 8px); }
+.mini { display: flex; align-items: center; gap: 6px; padding: 6px; }
+.minitext { flex: 1; min-width: 0; text-align: left; font-size: var(--f-s); color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.minitext b { color: var(--text); }
+h2:first-child { margin-top: 12px; }
 .big { position: relative; height: 190px; border-radius: 14px; background: linear-gradient(135deg, var(--pic-1), var(--pic-2)); margin-bottom: 8px; }
 .strip { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 8px; }
 .strip i { flex: none; width: 46px; height: 58px; border-radius: 8px; background: linear-gradient(135deg, var(--pic-1), var(--pic-2)); }
@@ -249,7 +262,7 @@ input[type="range"] { width: 120px; accent-color: var(--accent); }
 .sprite { width: 160px; height: 62%; border-radius: 90px 90px 0 0; background: linear-gradient(180deg, #9a8250, #3a3020); opacity: .85; animation: breathe 3.2s ease-in-out infinite; transform-origin: bottom; }
 @keyframes breathe { 50% { transform: scaleY(1.012); } }
 .linebox { margin: 0 12px; padding: 14px 16px; border-radius: var(--r-card); background: rgba(13, 11, 8, .9); border: 1px solid rgba(255, 255, 255, .14); cursor: pointer; }
-.linebox b { color: #f0c868; }
+.linebox b { color: color-mix(in srgb, var(--accent) 70%, #fff); }
 .linebox p { margin: 6px 0 0; font-size: var(--f-l); min-height: 48px; }
 .linebox em { float: right; font-style: normal; font-size: var(--f-s); opacity: .6; }
 .reader footer { display: flex; gap: 8px; align-items: center; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); }
@@ -1086,6 +1099,18 @@ SHEETS.readerMore = { name: '옴니 뷰어 › 더 보기', title: () => '옴니
   { n: '빈 그림 칸', k: 'btn', o: [['전부 그리기', 'pri']], old: '전체 생성' },
 ] }] };
 
+/* How much of each kind of picture: the same two sliders in 그림 and in the chat's 더 보기.
+   내 시점 was a switch (POV on or off); as a share, 100 is "always" and 0 is "never". Needs the backend to take a share. */
+const MIX = () => [
+  { id: 'mixComic', n: '만화', k: 'pct', v: 30, old: '만화 생성 · 만화 생성 비율 (%)' },
+  { id: 'mixPov', n: '내 시점', k: 'pct', v: 0, old: 'POV · 켜기/끄기뿐이었음' },
+];
+const kinds = AREAS.draw.sections.find(sec => sec.t === '만화');
+kinds.t = '그림 종류';
+kinds.rows = [...MIX(), { n: '만화 모양', k: 'seg', v: 'llm', o: [['llm', '알아서'], ['w', '가로'], ['t', '세로'], ['s', '정사각']], old: '만화 비율' }];
+AREAS.chars.sections[0].rows = AREAS.chars.sections[0].rows.filter(row => row.n !== '내 시점으로 그리기');
+SHEETS.acts.sections[0].rows.splice(2, 0, ...MIX());
+
 /* One sentence per setting. The key is the row's name, so the same name always means the same thing.
    A row with nothing here needs no explaining. */
 const SAY = {
@@ -1126,8 +1151,9 @@ const SAY = {
   '그림에 대사 넣기': '말풍선에 대사를 써 넣어요.',
   '말풍선 세기': '1이 보통이에요.',
   '대사도 같이 세게': '말풍선과 대사를 함께 강조해요.',
-  '만화로도 그리기': '여러 칸짜리 그림을 섞어 그려요.',
-  '그림 중 만화': '100이면 전부 만화예요.',
+  '만화': '그림 가운데 만화로 그릴 몫이에요. 0이면 안 그려요.',
+  '내 시점': '그림 가운데 내 눈으로 보는 몫이에요. 100이면 늘 그래요.',
+  '만화 모양': '만화 한 장의 가로·세로예요.',
   '만화 태그 요청': '만화 태그를 모델에 몇 번 물을지예요.',
   '그리는 순서': '태그를 기다렸다 그릴지예요.',
   '칸 자리': '칸마다 인물 자리를 정하는 방법이에요.',
@@ -1256,7 +1282,16 @@ const SAY = {
    6. every colour is a token; light and dark differ only in tokens. */
 const V = {}, R = {}, OPEN = new Set(), EXP = new Set();
 let view = { kind: 'home' }, sheet = null, query = '', fresh = '';
-let winTab = 0, winOpen = true, winFresh = true, overlay = '', line = 0, idleTimer = 0, dragging = null;
+let winOpen = true, winFresh = true, fvShow = true, overlay = '', line = 0, idleTimer = 0, peekTimer = 0, dragging = null, skipClick = false;
+/* accent samples: [accent, text on it, accent as text] for dark, then for light */
+const TINTS = {
+  gold: { name: '금', d: ['#e8b84f', '#201704', '#f0c868'], l: ['#b47a0d', '#fff', '#8c5e06'] },
+  coral: { name: '주황', d: ['#ff9a6b', '#2b1004', '#ffb08b'], l: ['#cf541b', '#fff', '#ab4313'] },
+  rose: { name: '장미', d: ['#f08aa6', '#2a0b14', '#f6a5bb'], l: ['#c2385f', '#fff', '#a32a4d'] },
+  violet: { name: '보라', d: ['#a98bff', '#150b33', '#bfa8ff'], l: ['#6b46e0', '#fff', '#5531c4'] },
+  sky: { name: '하늘', d: ['#6cc4f5', '#04202f', '#8fd3f8'], l: ['#0f7fb8', '#fff', '#0b6796'] },
+  green: { name: '풀', d: ['#6fd49a', '#052314', '#8fe0b1'], l: ['#1f8f58', '#fff', '#17734a'] },
+};
 const stack = [], win = { x: 0, y: 0, w: 0, h: 0 };
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = text => String(text ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1324,13 +1359,15 @@ function libHtml(lib) {
 }
 const tile = (id, sum) => `<button class="tile" data-go="${id}">${ic(id, 26)}<b>${AREAS[id].name}</b><span>${sum || ''}</span></button>`;
 
+const lookHtml = () => `<div class="card"><div class="row col"><div class="name"><span>밝기</span></div><div class="ctl"><div class="seg">${[['sys', '시스템 따라'], ['light', '밝게'], ['dark', '어둡게']].map(([val, label]) => `<button data-set="theme" data-val="${val}" aria-pressed="${V.theme === val}">${label}</button>`).join('')}</div></div></div>`
+  + `<div class="row"><div class="name"><span>색</span><em>${TINTS[V.tint].name}</em></div><div class="ctl">${Object.entries(TINTS).map(([key, tint]) => `<button class="swatch" data-set="tint" data-val="${key}" aria-pressed="${V.tint === key}" aria-label="${tint.name}" style="--c:${tint.d[0]}"></button>`).join('')}</div></div></div>`;
 function homeHtml() {
   const on = V.power;
   return `<div class="wrap"><div class="status"><div class="line">${logo(30)}<b>${on ? '켜져 있어요' : '꺼져 있어요'}</b>${sw('power', on)}</div>`
     + `<div class="chips">${STATUS.map(([tone, label, area]) => `<button class="chip ${tone}" data-go="${area}">${label}</button>`).join('')}</div>`
-    + `<div class="chips"><button class="btn pri" data-act="빠른 설정">${ic('bolt', 18)}빠른 설정</button><button class="btn" data-act="지금 그리기">지금 그리기</button><button class="btn" data-go="chat">${ic('chat', 18)}채팅 화면</button></div>`
-    + `<div class="seg">${[['sys', '시스템 따라'], ['light', '밝게'], ['dark', '어둡게']].map(([val, label]) => `<button data-set="theme" data-val="${val}" aria-pressed="${V.theme === val}">${label}</button>`).join('')}</div></div>`
+    + `<div class="chips"><button class="btn sm pri" data-act="빠른 설정">${ic('bolt', 16)}빠른 설정</button><button class="btn sm" data-act="지금 그리기">지금 그리기</button><button class="btn sm" data-go="chat">${ic('chat', 16)}채팅 화면</button></div></div>`
     + HOME.map(group => `<h2>${group.t}</h2><div class="tiles">${group.tiles.map(([id, sum]) => tile(id, sum)).join('')}</div>`).join('')
+    + `<h2>보기</h2>${lookHtml()}`
     + `<h2>그 밖에</h2><div class="card"><div class="row tap" data-go="more"><div class="name"><span>고급</span><em>프롬프트 · 문제 해결</em></div><div class="ctl">${ic('chev', 18)}</div></div>`
     + `<div class="row"><div class="name"><span>예전 이름 같이 보기</span><em>검사용</em></div><div class="ctl">${sw('showOld', V.showOld)}</div></div></div></div>`;
 }
@@ -1338,7 +1375,7 @@ function areaHtml(id) {
   const area = AREAS[id];
   if (area.chat) return chatHtml();
   const links = area.links ? `<div class="tiles links">${area.links.map(to => tile(to)).join('')}</div>` : '';
-  const jump = (area.sections || []).length > 2 ? `<div class="chips" style="margin:10px 0 0">${area.sections.map(sec => `<button class="chip plain" data-jump="${sec.key}">${sec.t}</button>`).join('')}</div>` : '';
+  const jump = (area.sections || []).length > 2 ? `<div class="jump" id="jump">${area.sections.map((sec, at) => `<button class="chip plain" data-jump="${sec.key}" aria-pressed="${at === 0}">${sec.t}</button>`).join('')}</div>` : '';
   const tip = !V.tipDone && !area.lib ? `<button class="tip" data-sw="tipDone"><span>이름을 누르면 설명이 나와요 · 전부 보려면 ?</span><b>✕</b></button>` : '';
   return `<div class="wrap">${tip}${links}${area.lib ? libHtml(area.lib) : jump}${(area.sections || []).map(sectionHtml).join('')}</div>`;
 }
@@ -1369,56 +1406,66 @@ const actBar = () => `<div class="acts">${ACTS.map(([icon, label]) => `<button c
 const LINES = [['린', '…그래서 어제는 어디 갔었어?', 'soft'], ['나레이션', '창밖으로 빗소리가 번졌다.', ''], ['유저', '그냥 좀 걸었어.', 'calm'], ['린', '비 오는데?', 'surprised']];
 const pill = (key, label) => `<button class="chip plain" data-sw="${key}" aria-pressed="${!!V[key]}">${label}</button>`;
 const seek = (pct, from, to) => `<div class="seek"><i style="width:${pct}%"></i></div><div class="time"><span>${from}</span><span>${to}</span></div>`;
-function winBody() {
-  if (winTab === 0) return `<div class="big"><span class="chip plain cnt">2 / 5</span></div><div class="strip">${[0, 1, 2, 3, 4].map(at => `<i class="${at === 1 ? 'on' : ''}"></i>`).join('')}</div>`
-    + `<div class="acts two"><button class="btn sm" data-act="이 그림만 다시">${ic('redo', 16)}이 그림만 다시</button><button class="btn sm" data-over="zoom">크게 보기</button><button class="btn sm" data-open="shot" data-arg="태그 고치기">${ic('tag', 16)}태그 고치기</button><button class="btn sm" data-act="채팅에서 이 그림 찾기">채팅에서 찾기</button></div>`;
-  if (winTab === 1) {
-    const [who, said, tone] = LINES[line];
-    return `<div class="now"><div><b>${who}</b> <span>${said}</span>${tone ? ` <em class="chip plain" style="font-style:normal;height:22px">${tone}</em>` : ''}</div>${seek(36, '0:04', '0:11')}`
-      + `<div class="chips mid"><button class="btn sm" data-line="prev" aria-label="이전 줄">${ic('back', 16)}</button><button class="btn sm pri" data-act="재생">${ic('play', 16)}재생</button><button class="btn sm" data-line="next" aria-label="다음 줄">${ic('chev', 16)}</button><button class="btn sm" data-act="정지">${ic('stop', 16)}</button><button class="btn sm" data-act="이 줄 목소리 다시 만들기">${ic('redo', 16)}</button></div>`
-      + `<div class="chips mid">${pill('winCont', '이어 읽기')}${pill('winNarr', '나레이션')}${pill('winFollow', '읽는 줄 따라가기')}</div></div>`
-      + `<div class="card lines">${LINES.map(([name, text], at) => `<button class="hit${at === line ? ' cur' : ''}" data-line="${at}">${text}<em>${name}</em></button>`).join('')}</div><p class="hint">만드는 중 2 · 기다리는 중 3</p>${sectionHtml(SHEETS.winVoice.sections[0])}`;
-  }
-  if (winTab === 2) return `<div class="now"><div><b>비 오는 밤</b> <span>잔잔 · 밤</span></div>${seek(58, '1:42', '2:55')}`
+/* the buttons on a picture are the same wherever the picture is: in the chat, in the floating viewer, in the sheet */
+const T = { star: ['★', '즐겨찾기'], redo: ['다시', '이 그림만 다시'], pin: ['고정', '이 그림 고정'], fold: ['접기', '그림 접기'], find: ['찾기', '채팅에서 이 그림 찾기'], tag: ['태그', '', 'data-open="shot" data-arg="태그 고치기"'], zoom: ['크게', '', 'data-over="zoom"'] };
+const tools = list => `<div class="over">${list.map(([label, what, attr]) => `<button class="btn" ${attr || `data-act="${what}"`}>${label}</button>`).join('')}</div>`;
+const steps = () => `<div class="fvnav"><button class="btn" data-act="이전 그림" aria-label="이전 그림">${ic('back', 14)}</button><span class="chip plain cnt" style="position:static">2 / 5</span><button class="btn" data-act="다음 그림" aria-label="다음 그림">${ic('chev', 14)}</button></div>`;
+function picTab() {
+  return `<div class="big" style="height:320px">${tools([T.star, T.redo, T.tag, T.find, T.zoom])}${steps()}</div><div class="strip">${[0, 1, 2, 3, 4].map(at => `<i class="${at === 1 ? 'on' : ''}"></i>`).join('')}</div>`;
+}
+function voiceTab() {
+  const [who, said, tone] = LINES[line];
+  return `<div class="now"><div><b>${who}</b> <span>${said}</span>${tone ? ` <em class="chip plain" style="font-style:normal;height:22px">${tone}</em>` : ''}</div>${seek(36, '0:04', '0:11')}`
+    + `<div class="chips mid"><button class="btn sm" data-line="prev" aria-label="이전 줄">${ic('back', 16)}</button><button class="btn sm pri" data-act="재생">${ic('play', 16)}재생</button><button class="btn sm" data-line="next" aria-label="다음 줄">${ic('chev', 16)}</button><button class="btn sm" data-act="정지">${ic('stop', 16)}</button><button class="btn sm" data-act="이 줄 목소리 다시 만들기">${ic('redo', 16)}</button></div>`
+    + `<div class="chips mid">${pill('winCont', '이어 읽기')}${pill('winNarr', '나레이션')}${pill('winFollow', '읽는 줄 따라가기')}</div></div>`
+    + `<div class="card lines">${LINES.map(([name, text], at) => `<button class="hit${at === line ? ' cur' : ''}" data-line="${at}">${text}<em>${name}</em></button>`).join('')}</div><p class="hint">만드는 중 2 · 기다리는 중 3</p>${sectionHtml(SHEETS.winVoice.sections[0])}`;
+}
+function musicTab() {
+  return `<div class="now"><div><b>비 오는 밤</b> <span>잔잔 · 밤</span></div>${seek(58, '1:42', '2:55')}`
     + `<div class="chips mid"><button class="btn sm pri" data-act="음악 재생">${ic('play', 16)}재생</button><button class="btn sm" data-open="bgm" data-arg="음악 고르기">곡 고르기</button><button class="btn sm" data-act="이 답장에 맞는 곡 고르기">이 답장에 맞게</button></div>`
     + `<div class="chips mid">${pill('winAuto', '알아서 바꾸기')}</div></div>${sectionHtml(SHEETS.winMusic.sections[0])}`;
-  return libHtml(SHEETS.winCast.lib);
 }
-function winHtml() {
+/* the details of the floating viewer live in the one sheet: nothing changes height when a tab changes */
+SHEETS.omni = { name: 'Omni 창', title: () => 'Omni', footHtml: actBar, tabs: [{ name: '그림', html: picTab }, { name: '대사', html: voiceTab }, { name: '음악', html: musicTab }, { name: '인물', html: () => libHtml(SHEETS.winCast.lib) }] };
+/* The floating viewer is the picture itself. Its buttons sit on the picture and show on a tap;
+   under it one line plays the voice. Everything else is one tap away in the sheet. */
+function fvHtml() {
   const mode = V.foldMode || 'i';
   if (!winOpen) return mode === 'b'
     ? `<div class="winbar">${logo(20)}<b style="padding:0 4px">2 / 5</b><button class="btn sm" data-act="이전 그림" aria-label="이전 그림">${ic('back', 16)}</button><button class="btn sm" data-act="다음 그림" aria-label="다음 그림">${ic('chev', 16)}</button><button class="btn sm" data-win="toggle">펼치기</button></div>`
-    : mode === 'f' ? `<div class="winfold">${ACTS.map(([icon, label]) => `<button class="btn" data-act="${label}">${ic(icon, 18)}${label}</button>`).join('')}<button class="btn" data-win="toggle">${logo(18)}펼치기</button></div>` : '';
-  const place = `transform:translate(${win.x}px,${win.y}px);${win.w ? `width:${win.w}px;` : ''}${win.h ? `height:${win.h}px;max-height:none;` : ''}`;
-  const html = `<div class="win${winFresh ? ' fresh' : ''}" id="win" style="${place}"><i class="grip" data-grip></i><header data-drag>${logo(20)}<b>Omni</b><button class="btn sm" data-over="reader">${ic('viewer', 16)}옴니 뷰어</button><button class="x" data-win="toggle" aria-label="접기">${ic('min', 18)}</button></header>`
-    + `<div class="seg">${['그림', '대사', '음악', '인물'].map((name, at) => `<button data-win="${at}" aria-pressed="${at === winTab}">${name}</button>`).join('')}</div><div class="body">${winBody()}</div><footer>${actBar()}</footer></div>`;
+    : mode === 'f' ? `<div class="winfold">${ACTS.map(([icon, label]) => `<button class="btn" data-act="${label}">${ic(icon, 18)}${label}</button>`).join('')}<button class="btn" data-win="toggle">${logo(18)}펼치기</button></div>`
+    : `<button class="fab" data-win="toggle" aria-label="Omni 펼치기">${logo(30)}</button>`;
+  const [who, said] = LINES[line];
+  const html = `<div class="fv${winFresh ? ' fresh' : ''}${fvShow ? ' show' : ''}" id="win" style="transform:translate(${win.x}px,${win.y}px);${win.w ? `width:${win.w}px;` : ''}">`
+    + `<div class="fvpic" data-drag data-fv="peek"><i class="grip" data-grip></i>${tools([T.redo, T.tag, T.zoom])}${steps()}`
+    + `<button class="x fvmin" data-win="toggle" aria-label="접기">${ic('min', 16)}</button><button class="x fvmore" data-open="omni" data-arg="Omni" aria-label="더 보기">${ic('dots', 16)}</button></div>`
+    + `<div class="mini"><button class="round sm" data-act="재생" aria-label="재생">${ic('play', 14)}</button><button class="minitext" data-open="omni" data-arg="Omni" data-at="1"><b>${who}</b> ${said}</button><button class="round sm" data-open="omni" data-arg="Omni" data-at="2" aria-label="음악">${ic('bgm', 14)}</button></div></div>`;
   winFresh = false;
   return html;
 }
 function overlayHtml() {
   if (overlay === 'reader') {
     const [who, said] = LINES[line];
-    return `<div class="reader${fresh === 'over' ? ' fresh' : ''}"><header><b>옴니 뷰어</b><button class="btn sm" data-act="자동 넘김">자동</button><button class="btn sm" data-win="1">${ic('sound', 16)}소리</button><button class="btn sm" data-win="3">${ic('chars', 16)}인물</button><button class="x" data-over="" aria-label="닫기">${ic('x', 18)}</button></header>`
+    return `<div class="reader${fresh === 'over' ? ' fresh' : ''}"><header><b>옴니 뷰어</b><button class="btn sm" data-act="자동 넘김">자동</button><button class="btn sm" data-open="omni" data-arg="Omni" data-at="1">${ic('sound', 16)}소리</button><button class="btn sm" data-open="omni" data-arg="Omni" data-at="3">${ic('chars', 16)}인물</button><button class="x" data-over="" aria-label="닫기">${ic('x', 18)}</button></header>`
       + `<div class="stage"><div class="sprite"></div></div><div class="linebox" data-line="next"><em>${line + 1} / ${LINES.length}</em><b>${who}</b><p>${said}</p></div>`
-      + `<footer><button class="btn sm" data-open="readerMore" data-arg="더 보기" aria-label="더 보기">${ic('dots', 16)}</button><button class="btn sm" data-win="0">그림</button><span class="grow"></span><button class="btn" data-line="prev" aria-label="이전">${ic('back', 18)}</button><button class="btn pri" data-line="next" aria-label="다음">${ic('chev', 18)}</button></footer></div>`;
+      + `<footer><button class="btn sm" data-open="readerMore" data-arg="더 보기" aria-label="더 보기">${ic('dots', 16)}</button><button class="btn sm" data-open="omni" data-arg="Omni">그림</button><span class="grow"></span><button class="btn" data-line="prev" aria-label="이전">${ic('back', 18)}</button><button class="btn pri" data-line="next" aria-label="다음">${ic('chev', 18)}</button></footer></div>`;
   }
-  if (overlay === 'zoom') return `<div class="reader${fresh === 'over' ? ' fresh' : ''}"><header><b>크게 보기</b><span class="chip plain">2 / 5</span><button class="x" data-over="" aria-label="닫기">${ic('x', 18)}</button></header>`
-    + `<div class="stage" style="place-items:center"><div class="big" style="width:min(86%,420px);height:70%;margin:0"></div></div>`
-    + `<footer><button class="btn sm" data-act="즐겨찾기">${ic('star', 16)}즐겨찾기</button><button class="btn sm" data-act="이 그림만 다시">${ic('redo', 16)}다시</button><button class="btn sm" data-open="shot" data-arg="태그 고치기">${ic('tag', 16)}태그 고치기</button><button class="btn sm" data-act="원본 받기 · 키우기">원본 · 키우기</button></footer></div>`;
+  if (overlay === 'zoom') return `<div class="reader${fresh === 'over' ? ' fresh' : ''}"><header><b>크게 보기</b><button class="x" data-over="" aria-label="닫기">${ic('x', 18)}</button></header>`
+    + `<div class="stage" style="place-items:center"><div class="big" style="width:min(92%,460px);height:86%;margin:0">${tools([T.star, T.redo, T.tag, ['원본', '원본 받기 · 키우기']])}${steps()}</div></div></div>`;
   return '';
 }
 function chatHtml() {
   const lines = widths => widths.map(width => `<i class="ln" style="width:${width}%"></i>`).join('');
-  const over = `<div class="over">${[['즐겨찾기', '★'], ['이 그림만 다시', '다시'], ['이 그림 고정', '고정'], ['접기', '접기']].map(([what, label]) => `<button class="btn" data-act="${what}">${label}</button>`).join('')}<button class="btn" data-over="zoom">크게</button></div><span class="chip plain cnt">2 / 5</span>`;
-  const folded = !winOpen && (V.foldMode || 'i') !== 'i';
-  return `<div class="chat"><span class="chip prog">그리는 중 2 / 4</span><div class="bubble">${lines([92, 78, 85])}<div class="shot">${over}</div>${lines([70, 40])}<button class="btn sm" data-act="이 줄 읽기" aria-label="이 줄 읽기">${ic('play', 14)}</button>${actBar()}</div>`
+  return `<div class="chat"><span class="chip prog">그리는 중 2 / 4</span><div class="bubble">${lines([92, 78, 85])}<div class="shot">${tools([T.star, T.redo, T.pin, T.fold, T.tag, T.zoom])}<span class="chip plain cnt">2 / 5</span></div>${lines([70, 40])}<button class="btn sm" data-act="이 줄 읽기" aria-label="이 줄 읽기">${ic('play', 14)}</button>${actBar()}</div>`
     + `<div class="bubble">${lines([60, 88, 30])}<button class="shot wait" data-act="이 칸 그리기">눌러서 그리기</button></div>`
-    + `<div class="dock">${winOpen ? '' : winHtml()}${folded ? '' : `<button class="fab" data-win="toggle" aria-label="Omni 창">${logo(30)}</button>`}</div>${winOpen ? winHtml() : ''}${overlayHtml()}</div>`;
+    + `<div class="dock">${fvHtml()}</div>${overlayHtml()}</div>`;
 }
 
 function applyTheme() {
   const mode = V.theme === 'sys' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : V.theme;
-  document.documentElement.dataset.mode = mode;
+  const root = document.documentElement, [accent, ink, asText] = TINTS[V.tint][mode === 'light' ? 'l' : 'd'];
+  root.dataset.mode = mode;
+  root.style.setProperty('--accent', accent); root.style.setProperty('--accent-ink', ink); root.style.setProperty('--accent-text', asText);
 }
 function draw() {
   applyTheme();
@@ -1431,7 +1478,7 @@ function draw() {
     + `<small>그 밖에</small><button data-go="more" ${here('more')}>${ic('more')}고급</button><span class="grow"></span><button data-go="chat" ${here('chat')}>${ic('chat')}채팅 화면</button>`;
   if (!$('#top').dataset.made) {
     $('#top').dataset.made = '1';
-    $('#top').innerHTML = `<button class="round back" data-go="home" aria-label="홈으로">${ic('back')}</button><h1></h1><label class="find">${ic('search', 18)}<input id="q" type="search" placeholder="설정 찾기"></label><button class="round" data-sw="showSay" aria-label="설명 전부 보기">?</button>`;
+    $('#top').innerHTML = `<button class="round back" data-go="home" aria-label="홈으로">${ic('back')}</button><h1></h1><label class="find">${ic('search', 18)}<input id="q" type="search" placeholder="설정 찾기"></label><button class="round" data-sw="showSay" aria-label="설명 전부 보기">?</button><button class="round" data-act="설정 닫기" aria-label="설정 닫기">${ic('x', 18)}</button>`;
   }
   $('#top .back').style.display = view.kind === 'home' ? 'none' : '';
   $('#top h1').innerHTML = view.kind === 'home' ? `${logo(22)}${title}` : title;
@@ -1439,9 +1486,26 @@ function draw() {
   $('#page').innerHTML = query ? searchHtml() : view.kind === 'home' ? homeHtml() : areaHtml(view.id);
   fresh = '';
   if (view.id === 'chat') wake();
+  spy();
 }
-function go(id) { if (sheet) closeLayer('sheet'); overlay = ''; view = id === 'home' ? { kind: 'home' } : { kind: 'area', id }; query = ''; if ($('#q')) $('#q').value = ''; draw(); $('#main').scrollTop = 0; }
-function redraw() { const top = $('#main').scrollTop, at = $('#sheet .body')?.scrollTop, inWin = $('#win .body')?.scrollTop; draw(); if (sheet) { drawSheet(); const body = $('#sheet .body'); if (body) body.scrollTop = at; } $('#main').scrollTop = top; const winBodyEl = $('#win .body'); if (winBodyEl && inWin) winBodyEl.scrollTop = inWin; }
+function go(id) { if (sheet) closeLayer('sheet'); overlay = ''; if (id === 'chat') peek(false); view = id === 'home' ? { kind: 'home' } : { kind: 'area', id }; query = ''; if ($('#q')) $('#q').value = ''; draw(); $('#main').scrollTop = 0; }
+function redraw() { const top = $('#main').scrollTop, at = $('#sheet .body')?.scrollTop; draw(); if (sheet) { drawSheet(); const body = $('#sheet .body'); if (body) body.scrollTop = at; } $('#main').scrollTop = top; spy(); }
+/* a tap on the floating picture shows its buttons for a few seconds */
+function peek(draws = true) { fvShow = true; if (draws) $('#win')?.classList.add('show'); clearTimeout(peekTimer); peekTimer = setTimeout(() => { fvShow = false; $('#win')?.classList.remove('show'); }, 4500); }
+function jumpTo(key) {
+  const main = $('#main'), target = document.getElementById(key); if (!target) return;
+  main.scrollTop += target.getBoundingClientRect().top - main.getBoundingClientRect().top - ($('#top').offsetHeight + ($('#jump')?.offsetHeight || 0) + 4);
+  spy();
+}
+function spy() {
+  const bar = $('#jump'); if (!bar) return;
+  const line = $('#top').offsetHeight + bar.offsetHeight + 24, main = $('#main');
+  let now = bar.firstElementChild;
+  for (const chip of bar.children) if (document.getElementById(chip.dataset.jump)?.getBoundingClientRect().top - main.getBoundingClientRect().top <= line) now = chip;
+  if (main.scrollTop + main.clientHeight >= main.scrollHeight - 2) now = bar.lastElementChild;
+  for (const chip of bar.children) chip.setAttribute('aria-pressed', chip === now);
+  bar.scrollLeft = now.offsetLeft - (bar.clientWidth - now.offsetWidth) / 2;
+}
 function wake() { $('#win')?.classList.remove('idle'); clearTimeout(idleTimer); idleTimer = setTimeout(() => $('#win')?.classList.add('idle'), 7000); }
 
 /* sheet */
@@ -1454,7 +1518,8 @@ function drawSheet() {
   $('#sheet').innerHTML = `<header>${stack.length > 1 ? `<button class="x" data-close="back" aria-label="뒤로">${ic('back', 18)}</button>` : ''}<b>${def.title ? def.title(sheet.arg) : esc(sheet.arg)}</b>${def.sub ? `<em>${def.sub}</em>` : ''}<button class="x" data-close="sheet" aria-label="닫기">${ic('x', 18)}</button></header>`
     + (def.top ? def.top() : '')
     + (tabs ? `<div class="tabs"><div class="seg">${tabs.map((t, at) => `<button data-tab="${at}" aria-pressed="${at === sheet.tab}">${t.name}</button>`).join('')}</div></div>` : '')
-    + `<div class="body">${(tab.sections || []).map(sectionHtml).join('')}${tab.lib ? libHtml(tab.lib) : ''}</div>`
+    + `<div class="body">${tab.html ? tab.html() : ''}${(tab.sections || []).map(sectionHtml).join('')}${tab.lib ? libHtml(tab.lib) : ''}</div>`
+    + (def.footHtml ? `<footer>${def.footHtml()}</footer>` : '')
     + (def.foot ? `<footer>${def.foot.map(([label, tone]) => `<button class="btn ${tone || ''}" data-act="${label}">${label}</button>`).join('')}</footer>` : '');
 }
 function closeLayer(which) {
@@ -1474,6 +1539,7 @@ setInterval(() => document.querySelectorAll('.demo').forEach(demo => { const on 
 function toast(text) { const el = $('#toast'); el.textContent = text; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1400); }
 
 document.addEventListener('click', event => {
+  if (skipClick) { skipClick = false; return; }
   const hit = sel => event.target.closest(sel);
   let el;
   if ((el = hit('[data-sw]'))) { event.stopPropagation(); V[el.dataset.sw] = !V[el.dataset.sw]; fresh = el.dataset.sw; redraw(); return; }
@@ -1486,11 +1552,11 @@ document.addEventListener('click', event => {
   }
   if ((el = hit('[data-adv]'))) { OPEN.has(el.dataset.adv) ? OPEN.delete(el.dataset.adv) : OPEN.add(el.dataset.adv); fresh = el.dataset.adv; redraw(); return; }
   if ((el = hit('[data-tab]'))) { sheet.tab = Number(el.dataset.tab); drawSheet(); return; }
-  if ((el = hit('[data-win]'))) { const what = el.dataset.win; if (what === 'toggle') { winOpen = !winOpen; winFresh = winOpen; } else { winTab = Number(what); if (!winOpen) winFresh = true; winOpen = true; } redraw(); return; }
+  if ((el = hit('[data-win]'))) { winOpen = !winOpen; winFresh = winOpen; if (winOpen) peek(false); redraw(); return; }
   if ((el = hit('[data-line]'))) { const what = el.dataset.line; line = what === 'next' ? (line + 1) % LINES.length : what === 'prev' ? (line + LINES.length - 1) % LINES.length : Number(what); redraw(); return; }
-  if ((el = hit('[data-over]'))) { overlay = el.dataset.over; if (overlay) winOpen = false; fresh = 'over'; redraw(); return; }
+  if ((el = hit('[data-over]'))) { overlay = el.dataset.over; if (sheet) closeLayer('sheet'); fresh = 'over'; redraw(); return; }
   if ((el = hit('[data-close]'))) return closeLayer(el.dataset.close);
-  if ((el = hit('[data-jump]'))) return document.getElementById(el.dataset.jump)?.scrollIntoView({ block: 'start' });
+  if ((el = hit('[data-jump]'))) return jumpTo(el.dataset.jump);
   if ((el = hit('[data-insheet]'))) {
     const { insheet, at, row, sec, advd } = el.dataset; if (advd) OPEN.add(sec); openSheet(insheet, SHEETS[insheet].name, Number(at));
     const found = $(`#sheet [data-id="${CSS.escape(row)}"]`); found?.scrollIntoView({ block: 'center' }); found?.classList.add('flash'); return;
@@ -1500,8 +1566,9 @@ document.addEventListener('click', event => {
     const row = $(`[data-id="${CSS.escape(found)}"]`); row?.scrollIntoView({ block: 'center' }); row?.classList.add('flash'); return;
   }
   if ((el = hit('[data-act]'))) return toast(`${el.dataset.act} · 껍데기라 동작은 없어요`);
-  if ((el = hit('[data-open]'))) return openSheet(el.dataset.open, el.dataset.arg);
+  if ((el = hit('[data-open]'))) return openSheet(el.dataset.open, el.dataset.arg, Number(el.dataset.at || 0));
   if ((el = hit('[data-go]'))) return go(el.dataset.go);
+  if ((el = hit('[data-fv]'))) return peek();
   if ((el = hit('[data-say]'))) { const id = el.dataset.say; EXP.has(id) ? EXP.delete(id) : EXP.add(id); fresh = id; redraw(); }
 });
 document.addEventListener('input', event => {
@@ -1520,19 +1587,22 @@ document.addEventListener('pointerdown', event => {
   const grip = event.target.closest('[data-grip]'), bar = event.target.closest('[data-drag]');
   if (!grip && (!bar || event.target.closest('button'))) return;
   const box = $('#win').getBoundingClientRect();
-  dragging = { grip: !!grip, sx: event.clientX, sy: event.clientY, x: win.x, y: win.y, w: box.width, h: box.height };
-  event.preventDefault();
+  dragging = { grip: !!grip, sx: event.clientX, sy: event.clientY, x: win.x, y: win.y, w: box.width, moved: false };
 });
 document.addEventListener('pointermove', event => {
   if (!dragging) return;
   const dx = event.clientX - dragging.sx, dy = event.clientY - dragging.sy, el = $('#win');
-  if (dragging.grip) { win.w = Math.max(260, dragging.w - dx); win.h = Math.max(300, dragging.h - dy); Object.assign(el.style, { width: `${win.w}px`, height: `${win.h}px`, maxHeight: 'none' }); }
+  if (Math.abs(dx) + Math.abs(dy) > 6) dragging.moved = true;
+  if (!dragging.moved) return;
+  if (dragging.grip) { win.w = Math.min(420, Math.max(140, dragging.w - dx)); el.style.width = `${win.w}px`; }
   else { win.x = dragging.x + dx; win.y = dragging.y + dy; el.style.transform = `translate(${win.x}px,${win.y}px)`; }
 });
-document.addEventListener('pointerup', () => { dragging = null; });
+document.addEventListener('pointerup', () => { if (dragging?.moved) skipClick = true; dragging = null; });
+$('#main').addEventListener('scroll', spy, { passive: true });
+SHEETS.look = { title: () => '보기', html: lookHtml };
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => draw());
 
-Object.assign(V, { power: true, showOld: false, showSay: false, tipDone: false, theme: 'sys', winCont: true, winNarr: true, winFollow: true, winAuto: true });
+Object.assign(V, { power: true, showOld: false, showSay: false, tipDone: false, theme: 'sys', tint: 'gold', winCont: true, winNarr: true, winFollow: true, winAuto: true });
 draw();
 </script>
 </body>
