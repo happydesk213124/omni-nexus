@@ -2262,7 +2262,7 @@ const seen = row => !(HOOKS.real && row.soon) && (!row.when || (Array.isArray(ro
 const lockOf = row => { const lock = HOOKS.locked?.(row); return lock === 'gate' ? ' gated' : lock ? ' locked' : ''; };
 function rowHtml(row) {
   const v = V[row.id], say = sayOf(row), open = EXP.has(row.id);
-  const wide = row.k === 'area' || row.k === 'pick' || ((row.k === 'seg' || row.k === 'togs') && (row.n + row.o.map(o => o[1]).join('')).length > 14) || (row.k === 'btn' && row.o.length > 2);
+  const wide = row.k === 'area' || row.k === 'pick' || row.k === 'togs' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 14) || (row.k === 'btn' && row.o.length > 2);
   const tap = row.k !== 'nav' ? '' : row.go ? ` tap" data-go="${row.go}` : ` tap" data-open="${row.open || ''}" data-arg="${esc(row.arg ?? row.n)}`;
   const kidsOn = row.kids && (row.on ? row.on.includes(String(v)) : (v && v !== '0'));
   const demo = open && INFO[row.info]?.demo;
