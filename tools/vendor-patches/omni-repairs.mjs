@@ -270,7 +270,9 @@ export function repairOmniUi(source) {
       saveModels: async () => { await flushSettingsSave(); await pe(Oe()); },
       request: (path, body, timeout) => K(path, body === undefined ? {method:"GET"} : {method:"POST",body}, timeout),
       flush: async () => { if (!await xa({silent:true})) throw new Error("현재 설정을 저장하지 못했습니다."); },
-      reload: async () => { t.promptDrafts = {}; await le(); await Je(); if(t.uiOpen) await P(); }
+      reload: async () => { t.promptDrafts = {}; await le(); await Je(); if(t.uiOpen) await P(); },
+      resetWindows: async () => { await flushSettingsSave(); await resetAllWindowPositions(); },
+      openViewer: () => Vt()
     };`);
   replace('"[data-nx-help-id], .toggle-row, .model-form label, #nx-reset-windows, #nx-reset-settings, #nx-save-dash, #nx-run-now, #nx-open-viewer"', '"[data-nx-help-id], .row, .block, .field, .toggle-row, .model-form label, #nx-reset-windows, #nx-reset-settings, #nx-save-dash, #nx-run-now, #nx-open-viewer"');
   // This was a src reset, never a provider reroll.

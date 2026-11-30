@@ -4,7 +4,8 @@ import { adopt, closeWindow, park, show, showing, type Page } from './embed';
 import { forgetQuota, quotaNow, status, sum } from './home';
 import { loadNotes, presetOptions } from './notes';
 import { runShell, shellCss, shellMarkup } from './shell.generated';
-import { act, body, done, seen, slotNow, state, type Sheet, type Ui } from './sheets';
+import { act as backupAct, bundleOptions, loadBundles } from './backup';
+import { act, body, confirm, done, seen, slotNow, state, type Sheet, type Ui } from './sheets';
 import { onSaveError, read, watchStores, write } from './store';
 
 /**
@@ -62,6 +63,7 @@ const HOOKS = {
       // Only the three image roles can follow the 그림 태그 model.
       if (row.special === 'llmSource' && row.o) { sources ||= row.o; row.o = slot?.startsWith('llm_roles.') ? sources : sources.filter(([value]) => value !== 'follow_main'); }
       if (row.special === 'rate') row.o = rateOptions();
+      if (row.special === 'bundle') row.o = bundleOptions();
       // Every place that shows the note picker shares one list of choices: it is refilled in place.
       if (row.special === 'notePreset' && row.o) row.o.splice(0, row.o.length, ...presetOptions());
       if (row.special === 'secretText') row.ph = (String(whole.key).includes(':') ? read(String(whole.key)) : read(`${String(whole.key).replace(/_json$/, '')}_configured`)) ? '넣어 둔 것이 있어요 · 새로 붙여 넣으면 바뀌어요' : '붙여 넣기';
@@ -81,10 +83,19 @@ const HOOKS = {
     if (row?.key) void save(row, value).then(() => api?.redraw());
   },
   locked: (row: ShellRow): boolean | 'gate' => (gated(row) ? 'gate' : locked(row)),
-  act(name: string, _el: Element, sheet: Sheet | null): boolean {
+  act(name: string, el: Element, sheet: Sheet | null): boolean {
     if (name === '설정 닫기') { closeWindow(); return true; }
     if (name === '빠른 설정') { void openQuickSetup(); return true; }
-    return api ? act(name, sheet, api) : false;
+    if (!api) return false;
+    const ui = api;
+    if (!sheet && area === 'manage') {
+      // The row a button sits on says what it is about: two rows have a 처음으로.
+      const where = String((ui.R[el.closest<HTMLElement>('[data-id]')?.dataset.id || ''] as { n?: string } | undefined)?.n || '');
+      // The two clean-ups of unused character memory are still the 1.x page's, each with its own list to tick.
+      if (where === '안 쓰는 캐릭터 기억') { chosen.manage = 1; ui.redraw(); ui.toast('이 화면의 정리 버튼으로 해요'); return true; }
+      if (backupAct(name, where, { toast: ui.toast, redraw: ui.redraw, go: ui.go, confirm: (question, run) => confirm(question, run, ui) })) return true;
+    }
+    return act(name, sheet, ui);
   },
   done: (): boolean => done(),
   nav(name: string): boolean {
@@ -162,6 +173,7 @@ export function paintUi2(tab: string): void {
     for (const key of Object.keys(chosen)) delete chosen[key];
     forgetQuota();
     void loadNotes(() => { if (host?.isConnected) api?.redraw(); });
+    void loadBundles(() => { if (host?.isConnected) api?.redraw(); });
     api?.go((tab !== 'dashboard' && placeFor()) || 'home');
     return;
   }

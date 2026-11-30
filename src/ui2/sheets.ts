@@ -15,7 +15,7 @@ import { actions, read, write, writeMany } from './store';
  */
 export interface Sheet { key: string; arg?: string; tab?: number; from?: string }
 type Rows = Record<string, ShellRow & { n?: string; note?: string }>;
-export interface Ui { V: Record<string, unknown>; R: Rows; toast: (text: string) => void; redraw: () => void }
+export interface Ui { V: Record<string, unknown>; R: Rows; toast: (text: string) => void; redraw: () => void; openSheet: (key: string, arg: string) => void }
 
 let now: Sheet | null = null;
 let under: Sheet[] = [];
@@ -150,6 +150,12 @@ export function act(name: string, sheet: Sheet | null, ui: Ui): boolean {
     if (sheet.key === 'llm' && (slotNow(ui.R) === 'llm' || read(`${slotNow(ui.R)}.follow_main`) === true)) { void test('/v1/models/test', {}, ui); return true; }
   }
   return false;
+}
+
+/** Asks in the shell's small sheet and runs `work` on a yes: for what replaces or deletes, wherever the button is. */
+export function confirm(question: string, work: () => Promise<void>, ui: Ui): void {
+  ui.openSheet('ask', question);
+  asking = () => work().catch(error => ui.toast(String((error as Error)?.message || error).slice(0, 140)));
 }
 
 /** The reader said yes to the delete noted by `act`. */

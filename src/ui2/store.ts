@@ -20,6 +20,10 @@ interface Actions {
   request?: (path: string, body?: unknown, timeout?: number) => Promise<Tree>;
   flush?: () => Promise<void>;
   reload?: () => Promise<void>;
+  /** Puts every floating window back where it starts. */
+  resetWindows?: () => Promise<void>;
+  /** Opens the floating viewer in front. */
+  openViewer?: () => Promise<void>;
 }
 
 export const actions = (): Actions | undefined => Reflect.get(globalThis, '__OMNI_SETTINGS_ACTIONS__') as Actions | undefined;

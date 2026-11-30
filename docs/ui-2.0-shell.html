@@ -1515,6 +1515,11 @@ SHEETS.prompt.sections[0].rows = SHEETS.prompt.sections[0].rows.filter(row => ro
   const all = AREAS.notes.sections.find(sec => sec.t === '프롬프트').adv.find(row => row.n === '프롬프트 전부');
   all.o = [['기본값으로', 'bad']];
 }
+/* 설정 묶음: 새로 · 복제는 이름이 있어야 한다. 이름 칸을 목록 바로 아래에 둔다 */
+{
+  const rows = AREAS.manage.sections.find(sec => sec.t === '설정 묶음').rows;
+  rows.splice(1, 0, { n: '새 묶음 이름', k: 'text', v: '', ph: '새로 · 복제할 때 쓸 이름' });
+}
 /* 옴니 뷰어: 뷰어를 끄는 스위치는 1.x에 없다 (그 이름의 스위치는 표정 그림 스위치였다). 첫 묶음은 '여는 곳'만 남긴다 */
 {
   const first = AREAS.viewer.sections[0];
@@ -1811,6 +1816,10 @@ const BIND = [
   ['notes/프롬프트/lorefilter_scan', null, { slot: 'prm:lorefilter_scan' }],
   ['notes/프롬프트/comic', null, { slot: 'prm:comic' }],
   ['@prompt/내용/글', '{s}', {}],
+  // 관리: 이 창이 잠깐 들고 있는 것 (저장하지 않는다)
+  ['manage/백업 · 전부/API 키도 같이 내보내기', 'ui:backupKeys', { v: false }],
+  ['manage/설정 묶음/지금 묶음', 'ui:bundle', { special: 'bundle' }],
+  ['manage/설정 묶음/새 묶음 이름', 'ui:bundleName', {}],
   // 관리
   ['manage/채팅 속 그림/채팅 속 그림 크기', 'card.inline_chat_scale_pct', { v: 100 }],
   ['manage/채팅 속 그림/남긴 그림 접어 두기', 'card.persist_chat_images_folded', { v: false }],

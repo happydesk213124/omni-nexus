@@ -6,6 +6,7 @@ import { defaultEndpointForProvider, shouldAutoReplaceEndpoint } from '../provid
 import { omniTts } from '../services/tts-runtime';
 import { ensurePlaceModule } from '../storage/place-module';
 import { ttsData, ttsVolumeOf } from '../storage/tts-store';
+import { bundleNow } from './backup';
 import { noteTyped, pickPreset, presetNow } from './notes';
 import { read, report, write, writeMany } from './store';
 
@@ -42,7 +43,7 @@ export interface ShellRow {
   max?: number;
 }
 type Special = 'theme' | 'doneSound' | 'personTag' | 'comicShare' | 'povShare' | 'family' | 'size' | 'keys' | 'key' | 'llmSource' | 'llmProvider' | 'secretText'
-  | 'ttsPower' | 'rate' | 'rates' | 'narrVol' | 'tags' | 'showName' | 'trProvider' | 'trLang' | 'slots' | 'twoFlags' | 'placeModule' | 'faceTag' | 'faceWords' | 'orOwn' | 'jevSite' | 'embedSite' | 'deeplPlan' | 'notePreset' | 'noteText';
+  | 'ttsPower' | 'rate' | 'rates' | 'narrVol' | 'tags' | 'showName' | 'trProvider' | 'trLang' | 'slots' | 'twoFlags' | 'placeModule' | 'faceTag' | 'faceWords' | 'orOwn' | 'jevSite' | 'embedSite' | 'deeplPlan' | 'notePreset' | 'noteText' | 'bundle';
 
 const VALUE_KINDS = new Set(['sw', 'seg', 'sel', 'num', 'range', 'pct', 'text', 'area', 'tint', 'key']);
 /** A row that holds a value but names no setting yet: drawn, and plainly not live. */
@@ -135,6 +136,7 @@ const READ: Record<Special, (row: ShellRow) => unknown> = {
   jevSite: row => { const url = String(read('tts:jev.url') || ''); return ownSize.has(row.id) ? 'custom' : url.includes('openrouter.ai') ? 'openrouter' : url.includes('typesafe.ai') ? 'typesafe' : 'custom'; },
   embedSite: row => String(read(one(row)) || 'openrouter'),
   deeplPlan: () => (String(read('tts:translation.url') || '').includes('api-free') ? 'free' : 'pro'),
+  bundle: () => bundleNow(),
   notePreset: () => presetNow(),
   noteText: () => String(read('prm:author_note') ?? ''),
   faceWords: () => Object.entries((read('emo:words') || {}) as Record<string, string>).map(([word, face]) => `${word}=${face}`).join('\n'),
@@ -201,6 +203,7 @@ const WRITE: Record<Special, (value: unknown, row: ShellRow) => Record<string, u
   // A model name the reader typed stays; a service's own default follows the service.
   embedSite: (value, row) => ({ [one(row)]: value, ...(shouldAutoReplaceEmbeddingModel(read('snd:embed.model')) ? { 'snd:embed.model': defaultModelForEmbedding(value) } : {}) }),
   deeplPlan: value => ({ 'tts:translation.url': value === 'free' ? DEEPL.free : DEEPL.pro }),
+  bundle: value => ({ 'ui:bundle': value }),
   // These two save through the preset rules (notes.ts), not as a plain key: see save().
   notePreset: () => ({}),
   noteText: () => ({}),
