@@ -24,7 +24,10 @@ const STORES = { '': made.card ? made : made.settings, tts: ttsDefaults(), snd: 
   // a voice being edited or added (src/ui2/lists-voice.ts)
   voc: { name: '', gender: 'unknown', tags: '', fishId: '', languages: '' },
   // a bundle of effect words being edited or added (src/ui2/lists-words.ts)
-  trm: { enabled: true, words: '', sfx: '' } };
+  trm: { enabled: true, words: '', sfx: '' },
+  // a character being edited, with the looks of the costume picked (src/ui2/lists-chars.ts)
+  chr: Object.fromEntries(['name', 'gender', 'scope', 'aliases', 'original', 'costume', 'costumeName', 'note', 'attire_locked', 'bottoms_locked', 'accessories_locked',
+    'appearance', 'hair_color', 'hair_style', 'eye_color', 'height', 'age', 'penis_size', 'face', 'breast_size', 'upper_body', 'lower_body', 'hands', 'shoes', 'nude_upper', 'nude_lower', 'attire', 'bottoms', 'accessories'].map(key => [key, ''])) };
 // Settings a first run does not hold yet.
 const KNOWN = new Set([
   'nai.api_keys_v5', 'nai.api_keys_v4', 'llm_roles.comic.api_key', 'llm_roles.autotag.api_key', 'llm_roles.asset_char.api_key', // write-only: no key is stored yet

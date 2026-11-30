@@ -20,6 +20,8 @@ interface Actions {
   request?: (path: string, body?: unknown, timeout?: number) => Promise<Tree>;
   flush?: () => Promise<void>;
   reload?: () => Promise<void>;
+  /** The chat and bot the settings are open on: whose roster the character list is. */
+  characterTarget?: () => { session_id: string; character_id: string };
   /** Puts every floating window back where it starts. */
   resetWindows?: () => Promise<void>;
   /** Opens the floating viewer in front. */

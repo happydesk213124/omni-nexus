@@ -1,0 +1,253 @@
+import type { CharacterRecord } from '../core/types';
+import { uuid } from '../core/util/text';
+import { COSTUME_FIELDS } from '../domain/character/costume';
+import type { LookFolder } from '../domain/character/folders';
+import { getCharRefAssetBytes } from '../services/char-ref-module';
+import { deleteCharacter, upsertCharacter } from '../services/characters';
+import { characterFolders, saveCharacterFolders } from '../services/folders';
+import type { Item, ListTools, Provider, Query } from './lists';
+import { actions, addStore } from './store';
+
+/**
+ * 캐릭터: the two rosters (this bot's chat, and the shared one) as a shell list, and the 외형 and 옷 tabs of the
+ * character sheet. A character is saved one at a time with the service the 1.x tab itself uses for single rows
+ * (`upsertCharacter`): the route's list form deletes every saved row it is not sent, and it is the frozen UI's
+ * form that knew the whole list. A field left out of a save keeps what is stored.
+ *
+ * A costume is a whole look, not only clothes: every 생김새 and 입는 것 row shows and edits the costume picked in
+ * 지금 옷. The default costume (the first) is also what the character's own top-level fields hold, so a change to
+ * it is written to both; a change to another costume touches only that costume ('[base]' there means "as the default").
+ */
+type Scope = 'session' | 'global';
+type Costume = Record<string, unknown> & { name?: string; note?: string };
+const GLOBAL = '__global__';
+const FOLDER = 'folder:';
+const bridge = globalThis as typeof globalThis & { __OMNI_FLUSH_CHARACTERS__?: () => Promise<void>; __OMNI_REFRESH_CHARACTER_SCOPE__?: (target: string) => Promise<void> };
+
+let target = { session_id: '', character_id: '' };
+const rows: Record<Scope, CharacterRecord[]> = { session: [], global: [] };
+const dirs: Record<Scope, LookFolder[]> = { session: [], global: [] };
+const inside: Record<Scope, string> = { session: '', global: '' };
+let scopeNow: Scope = 'session';
+let editing: { scope: Scope; id: string } = { scope: 'session', id: '' };
+/** The costume the sheet is showing (an index into the character's costumes). */
+let at = 0;
+let changed: () => void = () => {};
+let asked = 0;
+
+export function onCharacters(redraw: () => void): void { changed = redraw; }
+const scopeId = (scope: Scope): string => (scope === 'global' ? GLOBAL : target.session_id);
+const current = (): CharacterRecord | undefined => rows[editing.scope].find(row => String(row.id) === editing.id);
+const costumesOf = (record: CharacterRecord): Costume[] => (Array.isArray(record.costumes) && record.costumes.length ? record.costumes as unknown as Costume[] : [{ name: 'default' }]);
+
+/** Reads both rosters and their folders: on a visit to the list, and after every change made here. */
+export async function loadCharacters(force = false): Promise<void> {
+  if (!force && Date.now() - asked < 1500) return;
+  asked = Date.now();
+  try {
+    target = { session_id: '', character_id: '', ...actions()?.characterTarget?.() };
+    const reply = await actions()?.request?.(`/v1/characters?session_id=${encodeURIComponent(target.session_id)}&character_id=${encodeURIComponent(target.character_id)}`) as { characters?: CharacterRecord[]; global?: CharacterRecord[] } | undefined;
+    rows.session = reply?.characters || []; rows.global = reply?.global || [];
+    [dirs.session, dirs.global] = await Promise.all([target.session_id ? characterFolders(target.session_id, target.character_id) : Promise.resolve([]), characterFolders(GLOBAL)]);
+  } catch { /* the list stays as it was */ }
+  changed();
+}
+
+/** A character's picture: the reference picture, else the example shot. The listing has it ready, or it is read by its hash. */
+const pictures = new Map<string, string>();
+const reading = new Set<string>();
+function pictureOf(record: CharacterRecord): string {
+  const row = record as CharacterRecord & { ref_preview_url?: string; example_preview_url?: string; ref_hash?: string; example_hash?: string };
+  const hash = String(row.ref_hash || row.example_hash || ''), ready = row.ref_preview_url || row.example_preview_url || '';
+  const key = hash || ready.slice(0, 96);
+  if (!key) return '';
+  const kept = pictures.get(key);
+  if (kept !== undefined) return kept;
+  if (ready.startsWith('data:')) {
+    try {
+      const [head, body] = ready.split(',');
+      const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(body || ''), char => char.charCodeAt(0))], { type: /data:([^;]+)/.exec(head || '')?.[1] || 'image/webp' }));
+      pictures.set(key, url);
+      return url;
+    } catch { /* read by its hash below */ }
+  }
+  if (hash && !reading.has(hash)) {
+    reading.add(hash);
+    void getCharRefAssetBytes(hash).then(bytes => { pictures.set(key, bytes?.byteLength ? URL.createObjectURL(new Blob([bytes])) : ''); }, () => { pictures.set(key, ''); }).finally(() => { reading.delete(hash); changed(); });
+  }
+  return '';
+}
+
+const GENDER: Record<string, string> = { girl: '여', boy: '남', other: '기타' };
+function items(query: Query): Item[] {
+  void loadCharacters();
+  scopeNow = query.scope === 1 ? 'global' : 'session';
+  const list = rows[scopeNow], folders = dirs[scopeNow], words = query.find.trim().toLowerCase();
+  const tile = (row: CharacterRecord): Item => {
+    const count = costumesOf(row).length;
+    return [row.name, [GENDER[String(row.gender || '')] || '', count > 1 ? `옷 ${count}벌` : ''].filter(Boolean).join(' · '), (row as { disabled?: boolean }).disabled ? '!꺼짐' : '', String(row.id), pictureOf(row)];
+  };
+  if (words) return list.filter(row => [row.name, ...(row.aliases || []), row.original, row.appearance, row.attire].join(' ').toLowerCase().includes(words)).map(tile);
+  const here = inside[scopeNow];
+  if (here) { const folder = folders.find(row => row.id === here), members = new Set(folder?.members || []); return [['‹ 전체', folder?.name || '', '', FOLDER], ...list.filter(row => members.has(String(row.id))).map(tile)]; }
+  const filed = new Set(folders.flatMap(folder => folder.members));
+  return [...folders.map((folder): Item => [`📁 ${folder.name}`, `${folder.members.filter(id => list.some(row => String(row.id) === id)).length}명`, '', FOLDER + folder.id]), ...list.filter(row => !filed.has(String(row.id))).map(tile)];
+}
+
+/** One character saved: whatever the frozen UI had typed goes first, and its copy of the roster is read again after. */
+async function save(scope: Scope, raw: Record<string, unknown>): Promise<void> {
+  await bridge.__OMNI_FLUSH_CHARACTERS__?.();
+  await upsertCharacter(scopeId(scope), raw);
+  await bridge.__OMNI_REFRESH_CHARACTER_SCOPE__?.(scopeId(scope)).catch(() => { /* the 1.x tab reads the roster when it is next opened */ });
+  await loadCharacters(true);
+}
+async function remove(scope: Scope, ids: string[]): Promise<void> {
+  await bridge.__OMNI_FLUSH_CHARACTERS__?.();
+  for (const id of ids) await deleteCharacter(scopeId(scope), id);
+  await bridge.__OMNI_REFRESH_CHARACTER_SCOPE__?.(scopeId(scope)).catch(() => {});
+  await loadCharacters(true);
+}
+/** A move, never a copy: the whole saved row goes over (its pictures and its place in shots with it), then leaves where it was. */
+async function move(id: string, from: Scope, to: Scope): Promise<void> {
+  const row = rows[from].find(one => String(one.id) === id);
+  if (!row || from === to) return;
+  if (to === 'session' && !target.session_id) throw new Error('봇과의 채팅을 연 뒤에 옮길 수 있어요');
+  await bridge.__OMNI_FLUSH_CHARACTERS__?.();
+  await upsertCharacter(scopeId(to), row);
+  await deleteCharacter(scopeId(from), id);
+  for (const scope of [from, to]) await bridge.__OMNI_REFRESH_CHARACTER_SCOPE__?.(scopeId(scope)).catch(() => {});
+  await loadCharacters(true);
+}
+
+const LOCKS = ['attire_locked', 'bottoms_locked', 'accessories_locked'] as const;
+const split = (text: string): string[] => text.split(/[,/\n]/).map(word => word.trim()).filter(Boolean);
+
+addStore('chr', {
+  get: () => {
+    const record = current();
+    if (!record) return undefined;
+    const costumes = costumesOf(record), index = Math.min(at, costumes.length - 1), look = costumes[index]!;
+    return {
+      name: record.name || '', gender: String(record.gender || ''), scope: editing.scope, aliases: (record.aliases || []).join(', '), original: record.original || '',
+      costume: String(index), costumeName: String(look.name || ''), note: String(look.note || ''),
+      ...Object.fromEntries(LOCKS.map(key => [key, record[key] !== false])),
+      // The default costume's looks are the character's own fields; a costume made before a field existed has no key for it.
+      ...Object.fromEntries(COSTUME_FIELDS.map(key => [key, String(look[key] ?? (index === 0 ? (record as unknown as Record<string, unknown>)[key] ?? '' : ''))])),
+    };
+  },
+  set: async patch => {
+    const record = current();
+    if (!record) return;
+    const base = { id: record.id, name: record.name };
+    if (typeof patch.scope === 'string') { const to: Scope = patch.scope === 'global' ? 'global' : 'session'; await move(editing.id, editing.scope, to); editing = { scope: to, id: editing.id }; return; }
+    if (typeof patch.name === 'string') { if (!patch.name.trim()) throw new Error('이름은 비울 수 없어요'); await save(editing.scope, { ...base, name: patch.name.trim() }); return; }
+    if (typeof patch.gender === 'string') { await save(editing.scope, { ...base, gender: ['girl', 'boy', 'other'].includes(patch.gender) ? patch.gender : '' }); return; }
+    if (typeof patch.aliases === 'string') { await save(editing.scope, { ...base, aliases: split(patch.aliases) }); return; }
+    if (typeof patch.original === 'string') { await save(editing.scope, { ...base, original: patch.original }); return; }
+    for (const key of LOCKS) if (typeof patch[key] === 'boolean') { await save(editing.scope, { ...base, [key]: patch[key] }); return; }
+    const costumes = costumesOf(record).map(costume => ({ ...costume })), index = Math.min(at, costumes.length - 1);
+    // Picking a costume is remembered with the character, as 1.x remembers it.
+    if (typeof patch.costume === 'string') { at = Math.max(0, Math.min(costumes.length - 1, Number(patch.costume) || 0)); await save(editing.scope, { ...base, active_costume: at }); return; }
+    const more: Record<string, unknown> = {};
+    if (typeof patch.costumeName === 'string') costumes[index]!.name = patch.costumeName.trim();
+    if (typeof patch.note === 'string') costumes[index]!.note = patch.note.trim().slice(0, 200);
+    for (const key of COSTUME_FIELDS) {
+      if (!(key in patch)) continue;
+      const text = String(patch[key] ?? '').trim();
+      // Age is a number when it is one; a costume past the default may say '[base]'.
+      const value = key === 'age' ? (text === '' ? '' : Number.isFinite(Number(text)) ? Number(text) : text) : text;
+      costumes[index]![key] = value;
+      if (index === 0) more[key] = value;
+    }
+    await save(editing.scope, { ...base, ...more, costumes, active_costume: index });
+  },
+});
+
+/** The choices of 지금 옷: every costume by its place and name, with when it is worn. */
+export function costumeOptions(): [string, string][] {
+  const record = current();
+  return record ? costumesOf(record).map((costume, index): [string, string] => [String(index), `${index === 0 ? '기본' : `${index}`} · ${String(costume.name || '')}${costume.note ? ` · ${String(costume.note)}` : ''}`]) : [['0', '기본']];
+}
+
+export const CHAR_LIST: Provider = {
+  items,
+  pick(id) { if (!id.startsWith(FOLDER)) return false; inside[scopeNow] = id.slice(FOLDER.length); return true; },
+  open(id) {
+    const row = rows[scopeNow].find(one => String(one.id) === id);
+    if (row) { editing = { scope: scopeNow, id }; at = Math.max(0, Math.min(costumesOf(row).length - 1, Number(row.active_costume) || 0)); return; }
+    // 새 캐릭터: saved at once under a name nobody has, as the 1.x button does, and edited in place.
+    const taken = new Set(rows[scopeNow].map(one => one.name));
+    let name = 'New Character';
+    for (let n = 2; taken.has(name); n++) name = `New Character ${n}`;
+    editing = { scope: scopeNow, id: `new_${uuid()}` };
+    at = 0;
+    void save(scopeNow, { id: editing.id, name, aliases: [], appearance: '', attire: '', bottoms: '', accessories: '' }).catch(() => { /* the sheet stays empty; the list shows what is saved */ });
+  },
+  act(name, tools: ListTools) {
+    const ids = tools.chosen();
+    if (name === '고른 것 삭제') {
+      if (!ids.length) { tools.toast('고른 캐릭터가 없어요'); return true; }
+      const scope = scopeNow;
+      tools.confirm(`고른 ${ids.length}명 지우기`, async () => { await remove(scope, ids); tools.clear(); tools.toast('지웠어요'); tools.redraw(); });
+      return true;
+    }
+    return false;
+  },
+  sheetAct(name, tools) {
+    const fail = (error: unknown): void => tools.toast(String((error as Error)?.message || error).slice(0, 160));
+    const record = current();
+    if (!record) return false;
+    const done = (said: string) => (): void => { tools.toast(said); tools.redraw(); };
+    if (name === '복제') {
+      // A copy has its own id and none of the pictures: those are kept by the original's id.
+      const { ref_hash: _ref, example_hash: _example, cast_id: _cast, ...rest } = structuredClone(record) as CharacterRecord & Record<string, unknown>;
+      void _ref; void _example; void _cast;
+      void save(editing.scope, { ...rest, id: `new_${uuid()}`, name: `${record.name} 복사` }).then(() => { tools.close(); done('복제했어요')(); }, fail);
+      return true;
+    }
+    if (name === '전역으로 보내기') {
+      if (editing.scope === 'global') { tools.toast('이미 전역 캐릭터예요 · 쓰는 곳에서 이 채팅으로 바꿀 수 있어요'); return true; }
+      void move(editing.id, 'session', 'global').then(() => { editing = { scope: 'global', id: editing.id }; done('전역 캐릭터로 보냈어요')(); }, fail);
+      return true;
+    }
+    if (name === '삭제') {
+      const scope = editing.scope, id = editing.id;
+      tools.confirm(`「${record.name}」 지우기`, async () => { await remove(scope, [id]); tools.close(); tools.toast('지웠어요'); tools.redraw(); });
+      return true;
+    }
+    const costumes = costumesOf(record).map(costume => ({ ...costume })), index = Math.min(at, costumes.length - 1);
+    const base = { id: record.id, name: record.name };
+    if (name === '옷 추가') {
+      // A new costume starts as the default in everything: '[base]' in every field.
+      costumes.push({ name: `costume${costumes.length}`, ...Object.fromEntries(COSTUME_FIELDS.map(key => [key, '[base]'])) });
+      at = costumes.length - 1;
+      void save(editing.scope, { ...base, costumes, active_costume: at }).then(done('옷을 더했어요'), fail);
+      return true;
+    }
+    if (name === '이 옷 삭제') {
+      if (costumes.length <= 1) { tools.toast('옷은 한 벌 이상 있어야 해요'); return true; }
+      tools.confirm(`「${String(costumes[index]!.name || '')}」 옷 지우기`, async () => { costumes.splice(index, 1); at = 0; await save(editing.scope, { ...base, costumes, active_costume: 0 }); tools.toast('지웠어요'); tools.redraw(); });
+      return true;
+    }
+    if (name === '지금 외형을 기본으로') {
+      if (index === 0) { tools.toast('이미 기본 옷이에요'); return true; }
+      // The backend makes the picked costume the default (its '[base]' values filled from the old default, which is kept as 'previous').
+      void save(editing.scope, { ...base, costumes, active_costume: index, promote_costume_default: true }).then(() => { at = 0; done('이 옷을 기본으로 했어요')(); }, fail);
+      return true;
+    }
+    return false;
+  },
+  title: () => current()?.name || '캐릭터',
+  folders: () => dirs[scopeNow].map((folder): [string, string] => [folder.id, folder.name]),
+  // A character sits in one folder at most: moving takes it out of the others first.
+  move: async (ids, folder) => {
+    const moved = new Set(ids), scope = scopeNow;
+    dirs[scope] = await saveCharacterFolders(scopeId(scope), target.character_id, dirs[scope].map(row => ({ ...row, members: [...row.members.filter(id => !moved.has(id)), ...(row.id === folder ? ids : [])] })));
+  },
+  addFolder: async name => {
+    const title = name.trim().slice(0, 80), scope = scopeNow;
+    if (!title) throw new Error('폴더 이름을 적어 주세요');
+    dirs[scope] = await saveCharacterFolders(scopeId(scope), target.character_id, [...dirs[scope], { id: `folder_${Date.now().toString(36)}`, name: title, members: [] }]);
+    return dirs[scope].find(row => row.name === title)?.id || '';
+  },
+};

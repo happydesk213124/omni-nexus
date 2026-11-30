@@ -1412,9 +1412,10 @@ AREAS.sound.sections.flatMap(sec => sec.rows).find(row => row.n === '목소리�
 Object.assign(AREAS.sound.sections.flatMap(sec => sec.rows).find(row => row.n === '배경 음악'), { id: 'bgmOn', v: true });
 MOVES.push(
   ['뷰어는 켜진 것만 보여 준다', 'TTS가 꺼져 있으면 대사 버튼과 재생 줄이 없고, BGM이 꺼져 있으면 음악 버튼이 없다. 그림을 접은 것과 같은 원리'],
-  ['붙이는 순서 · 1단계 (본체에 들어감)', '홈 12칸과 영역 칩, 영역별 줄 가리기, 금색, 로고, 홈의 V5 할당량. 원래 탭과 아이디는 그대로라 읽기·저장 로직은 안 바뀐다'],
-  ['붙이는 순서 · 2단계', '줄 이름 바꾸기, 고급 접기, 한 문장 설명, 밝게/어둡게와 테마 색 고르기, 소리 쪽 화면 색 맞추기'],
-  ['붙이는 순서 · 3단계', '플로팅 뷰어 조작판, 크게 보기, 캐릭터 한 창, 만화·내 시점 비율, 목록 동작 줄'],
+  ['붙이는 방법', '이 파일이 곧 설정창이다. 빌드할 때 이 파일의 모양·데이터·동작을 그대로 플러그인에 넣고, 플러그인은 실제 설정만 꽂는다 (BIND 표가 줄과 설정 이름의 짝). 다시 그려 옮기지 않는다'],
+  ['껍데기 화면이 된 곳', '홈, 그림, 소리, 옴니 뷰어, 프롬프트, API 연결, 관리, 그리고 목록 일곱 개(스타일 · 목소리 · 음악 · 효과음 · 낱말 · 배경 · 갤러리)'],
+  ['아직 예전 화면', '캐릭터 목록과 캐릭터 시트, 관리의 기록 · 업데이트 내역, 목록마다 예전 화면에만 있는 도구(모델에게 정리 맡기기, 엔진별 목소리 만들기, 스타일 가져오기)'],
+  ['아직 손대지 않은 곳', '채팅 쪽: 플로팅 뷰어 조작판, 그림 크게 보기, 메시지 버튼 줄, 옴니 뷰어. 이 채팅 노트 시트. 내 시점 비율(지금은 켜기/끄기로 저장)'],
 );
 
 /* ---------------------------------------------------------------- BIND: row → the setting it reads and writes
@@ -1560,6 +1561,25 @@ SHEETS.term = { sub: '바로 저장', foot: [['▶ 듣기', 'pri'], ['삭제', '
 SHEETS.words.lib.sheet = 'term';
 /* 목록의 ⋯: 내보내기 · 불러오기는 관리의 백업으로 간다 (백업이 관리 안으로 들어갔다) */
 for (const [key, def] of Object.entries(SHEETS)) if (key.startsWith('menu:')) for (const row of def.sections[0].rows) if (row.go === 'backup') row.go = 'manage';
+/* 캐릭터 시트 · 외형과 옷: 옷은 옷만이 아니라 생김새 전부다. 생김새와 입는 것의 모든 줄은 '지금 옷'에서 고른 옷의 것이다.
+   기본 옷이 아닌 옷에서 [base]는 '기본 옷과 같게'라는 뜻. 머리는 색과 모양 두 칸, 키와 나이는 글자 칸(170cm, tall · [base]) */
+{
+  const [looks, wear] = SHEETS.char.tabs;
+  const [basic, body] = looks.sections;
+  basic.rows.find(row => row.n === '성별').o = [['girl', '여'], ['boy', '남'], ['other', '기타'], ['', '미정']];
+  basic.rows.find(row => row.n === '쓰는 곳').o = [['session', '이 채팅'], ['global', '전역 캐릭터']];
+  const SAME = ['[base]', '기본 옷과 같게'];
+  body.rows = [
+    { n: '머리 색', k: 'text', v: 'black hair', ph: 'black hair', old: '머리' }, { n: '머리 모양', k: 'text', v: 'short hair, bangs', ph: 'short hair, bangs', old: '스타일' },
+    { n: '눈', k: 'text', v: 'amber eyes', old: '눈색·눈 형태' }, { n: '얼굴', k: 'text', v: '', old: '얼굴 특징' },
+    { n: '키', k: 'text', v: '162', ph: '170 또는 170cm, tall' }, { n: '나이', k: 'text', v: '24', ph: '24' },
+    { n: '가슴', k: 'sel', v: '', o: [['', '안 정함'], ['flat chest', 'flat chest'], ['small breasts', 'small breasts'], ['medium breasts', 'medium breasts'], ['large breasts', 'large breasts'], ['huge breasts', 'huge breasts'], ['gigantic breasts', 'gigantic breasts'], SAME] },
+    { ...body.rows.find(row => row.k === 'btn'), soon: true },
+  ];
+  body.adv.find(row => row.n === '성기').o = [['', '없음'], ['small penis', 'small penis'], ['penis', 'penis'], ['huge penis', 'huge penis'], ['gigantic penis', 'gigantic penis'], SAME];
+  const pick = wear.sections[0].rows;
+  pick.splice(1, 0, { n: '옷 이름', k: 'text', v: 'default', ph: '글자 · 숫자 · _ · -', old: '코스튬 이름' });
+}
 /* 옴니 뷰어: 뷰어를 끄는 스위치는 1.x에 없다 (그 이름의 스위치는 표정 그림 스위치였다). 첫 묶음은 '여는 곳'만 남긴다 */
 {
   const first = AREAS.viewer.sections[0];
@@ -1856,6 +1876,16 @@ const BIND = [
   ['notes/프롬프트/lorefilter_scan', null, { slot: 'prm:lorefilter_scan' }],
   ['notes/프롬프트/comic', null, { slot: 'prm:comic' }],
   ['@prompt/내용/글', '{s}', {}],
+  // 캐릭터 시트 · 외형과 옷
+  ['@char/기본/이름', 'chr:name', {}], ['@char/기본/성별', 'chr:gender', { v: 'girl' }], ['@char/기본/쓰는 곳', 'chr:scope', { v: 'session' }],
+  ['@char/기본/다르게 부르는 이름', 'chr:aliases', {}], ['@char/기본/원작 캐릭터 태그', 'chr:original', {}],
+  ['@char/생김새/머리 색', 'chr:hair_color', {}], ['@char/생김새/머리 모양', 'chr:hair_style', {}], ['@char/생김새/눈', 'chr:eye_color', {}], ['@char/생김새/얼굴', 'chr:face', {}],
+  ['@char/생김새/키', 'chr:height', {}], ['@char/생김새/나이', 'chr:age', {}], ['@char/생김새/가슴', 'chr:breast_size', {}],
+  ['@char/생김새/상체', 'chr:upper_body', {}], ['@char/생김새/하체', 'chr:lower_body', {}], ['@char/생김새/손', 'chr:hands', {}], ['@char/생김새/발', 'chr:shoes', {}],
+  ['@char/생김새/벗었을 때만 · 상체', 'chr:nude_upper', {}], ['@char/생김새/벗었을 때만 · 하체', 'chr:nude_lower', {}], ['@char/생김새/성기', 'chr:penis_size', {}], ['@char/생김새/외형 태그 전부', 'chr:appearance', {}],
+  ['@char/옷 고르기/지금 옷', 'chr:costume', { v: '0', special: 'costume' }], ['@char/옷 고르기/옷 이름', 'chr:costumeName', {}], ['@char/옷 고르기/언제 입을까', 'chr:note', {}],
+  ['@char/입는 것/윗옷', 'chr:attire', {}], ['@char/입는 것/윗옷 그대로 두기', 'chr:attire_locked', {}], ['@char/입는 것/아래옷', 'chr:bottoms', {}], ['@char/입는 것/아래옷 그대로 두기', 'chr:bottoms_locked', {}],
+  ['@char/입는 것/소품 · 무기', 'chr:accessories', {}], ['@char/입는 것/소품 그대로 두기', 'chr:accessories_locked', {}],
   // 스타일 편집 시트
   ['@style/기본/이름', 'sty:name', {}], ['@style/기본/모델', 'sty:family', { v: 'v4' }], ['@style/기본/쓰는 순서', 'sty:order', {}],
   ['@style/기본/넣을 태그', 'sty:positive', {}], ['@style/기본/뺄 태그', 'sty:negative', {}],
@@ -2098,6 +2128,7 @@ const SAY = {
    body(sheet)        markup that replaces a sheet's body                done(name)          a delete was confirmed; true = handled
    nav(name, rowId)   a row that opens no sheet was tapped; true = handled
    thumb(row)         the picture an img row holds now
+   tabs(sheetKey)     which tabs of a sheet are on show (their indexes); acts(listName, own) a list's buttons
    A sheet is { key, arg, tab, from }: `from` is the id of the row that opened it, and `stack` the sheets under it. */
 const HOOKS = (typeof SHELL_HOOKS === 'object' && SHELL_HOOKS) || {};
 const V = {}, R = {}, OPEN = new Set(), EXP = new Set();
@@ -2158,7 +2189,7 @@ function control(row) {
 }
 /* which rows are on show: see `when` and `slots` above the connection sheets */
 const slotOf = () => { for (let at = stack.length - 1; at >= 0; at--) { const slot = R[stack[at].from]?.slot; if (slot) return slot; } return ''; };
-const seen = row => (!row.when || (Array.isArray(row.when[0]) ? row.when : [row.when]).every(([id, values]) => values.includes(String(V[id])))) && (!row.slots || row.slots.includes(slotOf()));
+const seen = row => !(HOOKS.real && row.soon) && (!row.when || (Array.isArray(row.when[0]) ? row.when : [row.when]).every(([id, values]) => values.includes(String(V[id])))) && (!row.slots || row.slots.includes(slotOf()));
 const lockOf = row => { const lock = HOOKS.locked?.(row); return lock === 'gate' ? ' gated' : lock ? ' locked' : ''; };
 function rowHtml(row) {
   const v = V[row.id], say = sayOf(row), open = EXP.has(row.id);
@@ -2195,7 +2226,7 @@ function libHtml(lib) {
     const arg = id ?? name, on = multi ? multi.has(arg) : picked === arg;
     return `<button class="item${on ? ' on' : ''}" data-pick="${key}" data-open="${lib.sheet}" data-arg="${esc(arg)}"><span class="pic"${img ? ` style="background-image:url('${esc(img)}')"` : ''}>${multi ? `<i class="check">${on ? '✓' : ''}</i>` : ''}${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}">${esc(tag.replace('!', ''))}</i>` : ''}${img ? '' : esc([...String(name)][0] || '')}</span><b>${esc(name)}</b><span>${esc(sub ?? '')}</span></button>`;
   }).join('');
-  const acts = LIB_ACTS[lib.menuKey] || [['수정', 'open']];
+  const acts = HOOKS.acts?.(lib.menuKey, LIB_ACTS[lib.menuKey]) || LIB_ACTS[lib.menuKey] || [['수정', 'open']];
   const chosen = all.find(([name, , , id]) => (id ?? name) === picked);
   const bar = multi
     ? `<div class="libbar"><b>${multi.size}개 고름</b><button class="btn sm" data-act="폴더로 옮기기">폴더로</button><button class="btn sm" data-act="고른 것 내보내기">내보내기</button><button class="btn sm bad" data-act="고른 것 삭제">삭제</button><button class="btn sm pri" data-multi="${key}">끝</button></div>`
@@ -2427,7 +2458,7 @@ function drawSheet() {
   $('#sheet').classList.toggle('small', !!def.small);
   $('#sheet').innerHTML = `<header>${stack.length > 1 ? `<button class="x" data-close="back" aria-label="뒤로">${ic('back', 18)}</button>` : ''}<b>${esc(HOOKS.title?.(sheet) ?? '') || (def.title ? def.title(sheet.arg) : esc(sheet.arg))}</b>${def.sub ? `<em>${def.sub}</em>` : ''}<button class="x" data-close="sheet" aria-label="닫기">${ic('x', 18)}</button></header>`
     + (def.top ? def.top() : '')
-    + (tabs ? `<div class="tabs"><div class="seg">${tabs.map((t, at) => `<button data-tab="${at}" aria-pressed="${at === sheet.tab}">${t.name}</button>`).join('')}</div></div>` : '')
+    + (tabs ? `<div class="tabs"><div class="seg">${tabs.map((t, at) => ((HOOKS.tabs?.(sheet.key) || tabs.map((_, i) => i)).includes(at) ? `<button data-tab="${at}" aria-pressed="${at === sheet.tab}">${t.name}</button>` : '')).join('')}</div></div>` : '')
     + `<div class="body">${own ?? `${tab.html ? tab.html() : ''}${(tab.sections || []).map(sectionHtml).join('')}${tab.lib ? libHtml(tab.lib) : ''}`}</div>`
     + (def.footHtml ? `<footer>${def.footHtml()}</footer>` : '')
     + ((HOOKS.foot?.(sheet) ?? def.foot) ? `<footer>${(HOOKS.foot?.(sheet) ?? def.foot).map(([label, tone]) => `<button class="btn ${tone || ''}" data-act="${label}">${label}</button>`).join('')}</footer>` : '');

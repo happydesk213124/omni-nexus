@@ -4,6 +4,7 @@ import { adopt, closeWindow, park, show, showing, type Page } from './embed';
 import { forgetQuota, quotaNow, status, sum } from './home';
 import { moveBody, NEW_FOLDER, pickFile, saveFile, type ListTools, type Provider } from './lists';
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
+import { CHAR_LIST, costumeOptions, loadCharacters, onCharacters } from './lists-chars';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
 import { STYLE_LIST, stylePicture } from './lists-style';
 import { VOICE_LIST } from './lists-voice';
@@ -26,7 +27,7 @@ interface Api extends Ui { draw: () => void; go: (id: string) => void }
 
 /** 1.x screens still shown inside the frame, per place. `WHOLE` places have no 2.0 page of their own yet. */
 const OLD: Record<string, Page[]> = {
-  chars: [{ label: '외형', tab: 'characters' }, { label: '목소리', tab: 'curation', sound: 'people', panel: 'tts-characters' }],
+  chars: [{ label: '예전 화면', tab: 'characters' }, { label: '목소리 · 표정', tab: 'curation', sound: 'people', panel: 'tts-characters' }],
   styles: [{ label: '예전 화면', tab: 'style_presets' }],
   voices: [{ label: '예전 화면', tab: 'curation', sound: 'tts', panel: 'tts-voices' }],
   // Shell lists already; the 1.x screen stays one tap away for what the shell list cannot do yet (folders, the ⋯ tools).
@@ -37,11 +38,11 @@ const OLD: Record<string, Page[]> = {
   gallery: [{ label: '예전 화면', tab: 'explorer' }],
   manage: [{ label: '백업 · 문제 해결', tab: 'debug' }, { label: '업데이트', tab: 'changelog' }],
 };
-const WHOLE = new Set(['chars']);
+const WHOLE = new Set<string>();
 /** The lists that are shell lists already, by the name the shell gives each list. */
-const LISTS: Record<string, Provider> = { ...SOUND_LISTS, 스타일: STYLE_LIST, 목소리: VOICE_LIST, 낱말: WORD_LIST, 배경: PLACE_LIST, 갤러리: SHOT_LIST };
+const LISTS: Record<string, Provider> = { ...SOUND_LISTS, 스타일: STYLE_LIST, 목소리: VOICE_LIST, 낱말: WORD_LIST, 배경: PLACE_LIST, 갤러리: SHOT_LIST, 캐릭터: CHAR_LIST };
 /** The list a place shows (for the buttons under it), and the list a sheet opened from that place edits. */
-const LIST_OF: Record<string, string> = { bgm: '음악', sfx: '효과음', styles: '스타일', voices: '목소리', words: '낱말', bgs: '배경', gallery: '갤러리' };
+const LIST_OF: Record<string, string> = { bgm: '음악', sfx: '효과음', styles: '스타일', voices: '목소리', words: '낱말', bgs: '배경', gallery: '갤러리', chars: '캐릭터' };
 const THEME: ShellRow = { id: 'theme', k: 'seg', key: 'card.ui_theme', special: 'theme' };
 
 let host: HTMLElement | null = null;
@@ -56,6 +57,8 @@ const UI2_KEY = 'onx_ui2';
 const kept: { tipDone?: boolean } = {};
 /** The sheet last seen on top: a list's edit sheet is told once what it is opening for. */
 let opened: Sheet | null = null;
+/** Sheets already told what they are for. A sheet that comes back on top when the one over it closes (a confirm, a key sheet) is not opening again. */
+const prepared = new WeakSet<Sheet>();
 
 function tools(ui: Api, key: string): ListTools {
   return {
@@ -69,7 +72,7 @@ function tools(ui: Api, key: string): ListTools {
 }
 const listNow = (): Provider | undefined => LISTS[LIST_OF[area] || ''];
 /** The list whose item a sheet edits: a style sheet is always a style's; a sound sheet is of the sound list it was opened from. */
-const listOf = (sheet: Sheet | null | undefined): Provider | undefined => (sheet?.key === 'style' ? STYLE_LIST : sheet?.key === 'voice' ? VOICE_LIST : sheet?.key === 'term' ? WORD_LIST : sheet?.key === 'clip' ? listNow() : undefined);
+const listOf = (sheet: Sheet | null | undefined): Provider | undefined => (sheet?.key === 'style' ? STYLE_LIST : sheet?.key === 'char' ? CHAR_LIST : sheet?.key === 'voice' ? VOICE_LIST : sheet?.key === 'term' ? WORD_LIST : sheet?.key === 'clip' ? listNow() : undefined);
 
 /** The chips of a place that still has 1.x screens: its own page first (when it has one), then each 1.x screen. */
 function chips(id: string): string {
@@ -87,7 +90,8 @@ const HOOKS = {
   real: true,
   sync({ V, R, sheet, stack }: { V: Record<string, unknown>; R: Record<string, ShellRow>; sheet?: Sheet | null; stack?: Sheet[] }): void {
     seen(sheet, stack);
-    if (sheet !== opened) { opened = sheet ?? null; listOf(sheet)?.open?.(String(sheet?.arg || '')); }
+    opened = sheet ?? null;
+    if (sheet && !prepared.has(sheet)) { prepared.add(sheet); listOf(sheet)?.open?.(String(sheet.arg || '')); }
     // What the clip sheet shows depends on what it is for: a new sound (by address, file or made) or one that exists.
     V.clipNew = clipNew() ? '1' : '0';
     V.clipKind = clipKind();
@@ -95,6 +99,7 @@ const HOOKS = {
     if (R.clipFolder && sheet?.key === 'clip') R.clipFolder.o = folderOptions();
     if (R.clipPick) (R.clipPick as ShellRow & { note?: string }).note = clipFile();
     if (R.termSfx && sheet?.key === 'term') R.termSfx.o = effectOptions();
+    if (sheet?.key === 'char') for (const row of Object.values(R)) if (row.special === 'costume') row.o = costumeOptions();
     const slot = slotNow(R);
     for (const row of Object.values(R)) {
       if (!row.key) continue;
@@ -197,6 +202,10 @@ const HOOKS = {
   },
   foot: (sheet: Sheet): [string, string?][] | undefined => listOf(sheet)?.foot?.(),
   thumb: (row: { n?: string }): string => (opened?.key === 'style' ? stylePicture(String(row.n || '')) : ''),
+  // The character sheet's 목소리, 표정 and 참고 그림 tabs are not wired yet: they stay on the 1.x screens, one chip away.
+  tabs: (key: string): number[] | undefined => (key === 'char' ? [0, 1] : undefined),
+  // A list shows only the buttons that work: 캐릭터's 참고컷 and 목소리 buttons come with those tabs.
+  acts: (name: string, own?: [string, string?][]): [string, string?][] | undefined => (name === '캐릭터' ? [['수정', 'open']] : own),
   quota: () => quotaNow(() => api?.redraw()),
   status,
   sum,
@@ -205,6 +214,7 @@ const HOOKS = {
   page(id: string): string | null {
     // A visit to 배경 reads its two lists again: the bot may have changed, and pictures may have been drawn since.
     if (id !== area && id === 'bgs') void loadPlaces();
+    if (id !== area && id === 'chars') void loadCharacters(true);
     area = id;
     const pages = OLD[id];
     if (!pages) return null;
@@ -237,6 +247,7 @@ function build(): HTMLElement {
   watchStores(() => { if (host?.isConnected) api?.redraw(); });
   onFolderDataChange(() => { if (host?.isConnected) api?.redraw(); });
   onPictures(() => { if (host?.isConnected) api?.redraw(); });
+  onCharacters(() => { if (host?.isConnected) api?.redraw(); });
   void psGet(UI2_KEY).then(saved => { if (saved && typeof saved === 'object' && (saved as { tipDone?: unknown }).tipDone === true) { kept.tipDone = true; if (host?.isConnected) api?.redraw(); } }).catch(() => { /* the hint shows: the default */ });
   onSaveError(error => api?.toast(`저장하지 못했어요 · ${String((error as Error)?.message || error)}`));
   // The shell's scripts ask a document for their nodes: this is that document, for the shadow tree.
