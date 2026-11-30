@@ -313,6 +313,26 @@ h2:first-child { margin-top: 12px; }
 .bar { flex-wrap: nowrap; }
 .bar .find { flex: 1 1 60px; }
 .bar .seg button { padding: 0 8px; }
+/* the deck: button rows at the bottom, cards above */
+.fv { width: 252px; position: relative; }
+.fv > .grip { z-index: 2; opacity: .5; }
+.mini { border-top: 1px solid var(--line); cursor: grab; touch-action: none; }
+.fv > .mini:first-of-type { border-top: 0; }
+.vrow { display: flex; border-top: 1px solid var(--line); }
+.vbtn { flex: 1; min-width: 0; display: grid; justify-items: center; gap: 2px; padding: 7px 0 6px; color: var(--mute); font-size: 10.5px; white-space: nowrap; }
+.vbtn:hover { background: var(--panel-2); }
+.vbtn[aria-pressed="true"] { color: var(--accent-text); background: var(--accent-soft); }
+.fvcard { border-top: 0; border-bottom: 0; }
+.fvpic + .fvcard { border-top: 1px solid var(--line); }
+.cast { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.cast .item b { font-size: var(--f-s); }
+.cast .item span:last-child { font-size: 10.5px; }
+/* a confirmation is a small sheet, the same one everywhere */
+.sheet.small { top: auto; max-height: 60dvh; }
+@media (min-width: 900px) { .sheet.small { top: 0; max-height: none; } }
+.sheet footer .btn { flex: 1; justify-content: center; }
+.fv { width: 264px; }
+.vbtn { font-size: 10px; letter-spacing: -.2px; }
 </style>
 </head>
 <body>
@@ -744,7 +764,7 @@ Object.assign(INFO, {
   coords: { say: '누가 어느 쪽에 설지 정해 줘요.', demo: { off: '모델이 알아서 놓아요', on: '왼쪽 · 오른쪽 자리를 지켜요' } },
   ref: { say: '캐릭터에 저장한 그림을 닮게 그려요.', demo: { offLabel: 'Vibe', onLabel: 'Image', off: '분위기와 그림체를 닮게', on: '생김새를 닮게' } },
   keep: { say: '그림을 채팅 글 안에 넣어 둬요.', demo: { off: '창에서만 보여요', on: '글을 고쳐도 그림이 남아요' } },
-  fan: { say: '메시지마다 이 버튼들이 붙어요.', demo: { tags: ['+태그 만들기', '+다시 그리기', '+캐릭터', '+멈추기', '+스타일'] } },
+  fan: { say: '메시지마다 이 버튼들이 붙어요.', demo: { tags: ['+태그 생성', '+리롤', '+캐릭터', '+중지', '+스타일'] } },
   guard: { say: '모델 이름을 보고 역바 · 태칼을 맞춰 줘요.', demo: { offLabel: '직접 정함', onLabel: '자동', off: '아래 값 그대로', on: 'Gemini · DeepSeek · GLM을 알아봐요' } },
   viewer: { say: '답장을 그림과 대사 창으로 보여 줘요.', demo: { tags: ['+배경', '+캐릭터 표정', '+대사 창'], off: '글만 보여요' } },
   jev: { say: '목록에서 하나를 골라 주는 작은 모델이에요.', demo: { tags: ['목소리', '음악', '효과음', '배경'], off: '', on: '' } },
@@ -972,7 +992,7 @@ SHEETS['menu:배경'] = menuOf([['샘플 장소로 그리기', '샘플 장소']]
 
 /* the chat screen uses the same rows and the same sheet */
 SHEETS.acts = { title: () => '더 보기', sections: [{ t: '이 답장', rows: [
-  { n: '그림 전부', k: 'btn', o: [['다시 그리기']], old: '🔃 전체 이미지 리롤' },
+  { n: '그림 전부', k: 'btn', o: [['리롤']], old: '🔃 전체 이미지 리롤' },
   { n: '한 답장에', k: 'range', v: [1, 3], unit: '장', old: '🔢 생성 장수' },
   { n: '스타일', k: 'nav', note: '프리셋 1', go: 'styles', old: '📚 프리셋' },
   { n: '이 채팅 메모', k: 'nav', open: 'note', old: '✒️ 작가 노트 · 세션 작가의 노트' },
@@ -1044,11 +1064,11 @@ SHEETS.winMusic = { sections: [{ t: '음악 · 효과음', rows: [
   { n: '효과음', k: 'sw', v: true, kids: [{ n: '효과음 크기', k: 'pct', v: 70 }, { n: '소리 낱말 보여 주기', k: 'sw', v: true, old: '글자 표시' }] },
 ] }] };
 
-/* 샷 태그 수정 → 태그 고치기: the same sheet, the picture on top, and one "how to draw" block instead of one per character */
+/* 샷 태그 수정 → 샷 태그 수정: the same sheet, the picture on top, and one "how to draw" block instead of one per character */
 const shotTop = () => `<div class="big" style="margin:0 16px 10px;height:210px"><span class="chip plain cnt">2 / 5</span>`
   + `<button class="btn sm" data-act="린 자리 옮기기" style="position:absolute;left:22%;top:38%">린</button><button class="btn sm" data-act="유저 자리 옮기기" style="position:absolute;left:58%;top:44%">유저</button>`
   + `<div class="over"><button class="btn" data-act="자리 보기">자리</button><button class="btn" data-act="화면에 맞추기">맞춤</button><button class="btn" data-act="크게 키우기">키우기</button></div></div>`;
-SHEETS.shot = { title: () => '태그 고치기', sub: '그림 #2', top: shotTop, foot: [['다시 그리기', 'pri'], ['이 그림으로 저장']], tabs: [
+SHEETS.shot = { title: () => '샷 태그 수정', sub: '그림 #2', top: shotTop, foot: [['리롤', 'pri'], ['이 그림으로 저장']], tabs: [
   { name: '장면', sections: [
     { t: '장면', rows: [
       { n: '스타일', k: 'sel', v: '1', o: [['1', '프리셋 1'], ['2', '프리셋 2'], ['x', '직접 적기']], old: '선행 프리셋' },
@@ -1119,7 +1139,7 @@ SHEETS.tell = { title: arg => `${arg} · 말로 고치기`, foot: [['모델에�
   ] },
 ] };
 SHEETS.char.tabs[0].sections[1].rows.find(row => row.k === 'btn').o = [['그림에서 읽기'], ['말로 고치기', '', 'tell'], ['모델에게 맡기기', 'pri']];
-Object.assign(SHEETS.shot, { name: '태그 고치기' });
+Object.assign(SHEETS.shot, { name: '샷 태그 수정' });
 Object.assign(SHEETS.tell, { name: '말로 고치기' });
 
 /* what the comparison with the 1.x screens showed was missing */
@@ -1198,7 +1218,7 @@ const RULES = [
   '목록은 전부 같은 모양이고, 홈과 쓰는 영역 맨 위에 있다',
   '채팅에는 그림 창 하나와 버튼 줄 하나. 그림 위 버튼은 어디서나 같다',
   '색은 전부 토큰. 밝게·어둡게·테마 색은 토큰만 바꾼다',
-  '매일 쓰는 이름(작가의 노트, 프리셋, 태그)은 바꾸지 않는다',
+  '매일 쓰는 이름(작가의 노트, 프리셋, 리롤, 태그 생성, 샷 태그 수정)은 바꾸지 않는다',
 ];
 const NEED = {
   '내 시점': '지금은 켜기/끄기. 메인 태거에게 비율을 지시하는 문장을 넣는다 (0=안 함, 100=항상)',
@@ -1225,7 +1245,7 @@ const MOVES = [
   ['내보내기·불러오기는 백업 한 곳', '기능은 그대로, 버튼만 모은다. 목록의 ⋯에는 「백업으로」 한 줄만 남는다'],
   ['목소리 목록은 엔진과 상관없이 한 모양', 'Fish·Irodori·Gemini·ElevenLabs마다 다르던 화면을 하나로. 엔진에만 있는 동작은 ⋯에 둔다'],
   ['플로팅 뷰어 = 그림 + 한 줄 재생기', '그림 창과 TTS 창을 합친다. 자세한 것은 아래에서 올라오는 창(그림·대사·음악·인물·설정)'],
-  ['샷 태그 수정 → 태그 고치기', '캐릭터마다 반복되던 설정 묶음을 「그리는 법」 하나로. 저장은 「이 그림으로 저장」 하나'],
+  ['샷 태그 수정 → 샷 태그 수정', '캐릭터마다 반복되던 설정 묶음을 「그리는 법」 하나로. 저장은 「이 그림으로 저장」 하나'],
   ['도움말', '긴 도움말 대신 줄마다 한 문장. 이름을 누르면 펼쳐지고 ?를 누르면 전부 보인다'],
   ['숨겨져 있던 줄은 옮기지 않음', 'Include Min, 상시 이미지 크기, 최대 페이지, 에셋 NAI 태그, Effort(생성 옵션 쪽)'],
   ['아직 그리지 않은 화면', '옴니 뷰어의 요소 편집·기록·메시지 목록, 빠른 설정 마법사, 디버그 기록, 업데이트 내역'],
@@ -1271,6 +1291,22 @@ HOME.push(
 RULES[3] = '목록은 전부 같은 모양이고, 홈과 쓰는 영역 맨 위에 있다. 목록 화면에는 목록만 있다';
 RULES[4] = '채팅에는 그림 카드 하나와 버튼 줄 하나. 자세한 것은 그 자리에서 펼쳐지고, 긴 목록만 창으로 연다';
 MOVES[3] = ['플로팅 뷰어 = 카드 묶음', '그림 카드 + 한 줄 재생기. 대사·음악·빨리 바꾸기는 그 아래로 펼쳐진다. 대사 전체·곡 고르기·인물만 창으로 연다'];
+
+/* What is checked every day is on the first screen: the Anlas left is a chip on home and a line in the viewer,
+   and sits with the picture model under 연결 rather than under 디버그. */
+STATUS.splice(1, 0, ['plain', 'Anlas 9,820', 'link']);
+const quota = AREAS.debug.sections[0].rows.splice(1, 1)[0];
+Object.assign(quota, { n: '남은 Anlas', note: '9,820 · Opus', old: '디버그 › 할당량 · NovelAI 할당량' });
+AREAS.link.sections[0].rows.splice(1, 0, quota);
+SHEETS.keys = { name: '키', title: arg => arg, sub: '바로 저장', sections: [{ t: '넣어 둔 키', rows: [
+  { n: '•••• 4f2a', k: 'btn', o: [['지우기', 'bad']] },
+  { n: '•••• 91cc', k: 'btn', o: [['지우기', 'bad']] },
+  { n: '새 키', k: 'text', v: '', ph: '붙여 넣기', old: 'API 키 · 한 줄에 키 하나' },
+  { n: '', k: 'btn', o: [['더하기', 'pri'], ['모두 지우기', 'bad']], old: '이 탭 키 모두 지우기' },
+] }] };
+MOVES[3] = ['플로팅 뷰어 = 조작판 + 카드', '아래 버튼 두 줄은 늘 같은 자리. 그림·대사·음악·인물·설정은 그 위로 펼쳐지고, 그림도 접을 수 있다. 대사 전체·곡 고르기만 창으로 연다'];
+MOVES.push(['지우기 확인은 한 가지', '되돌릴 수 없는 일은 전부 같은 작은 창에서 묻는다. 지금은 예/아니오 창, 두 번 누르기, 브라우저 확인 창이 섞여 있다']);
+RULES[4] = '채팅에는 조작판 하나와 버튼 줄 하나. 버튼 자리는 안 움직이고, 열리는 것은 그 위로 펼쳐진다';
 
 /* One sentence per setting. The key is the row's name, so the same name always means the same thing.
    A row with nothing here needs no explaining. */
@@ -1448,7 +1484,7 @@ const SAY = {
    6. every colour is a token; light and dark differ only in tokens. */
 const V = {}, R = {}, OPEN = new Set(), EXP = new Set();
 let view = { kind: 'home' }, sheet = null, query = '', fresh = '';
-let winOpen = true, winFresh = true, fvShow = true, fvCard = '', overlay = '', line = 0, idleTimer = 0, peekTimer = 0, dragging = null, skipClick = false;
+let winOpen = true, winFresh = true, fvShow = true, fvCard = '', fvPic = true, overlay = '', line = 0, idleTimer = 0, peekTimer = 0, dragging = null, skipClick = false;
 /* accent samples: [accent, text on it, accent as text] for dark, then for light */
 const TINTS = {
   gold: { name: '금', d: ['#e8b84f', '#201704', '#f0c868'], l: ['#b47a0d', '#fff', '#8c5e06'] },
@@ -1491,7 +1527,7 @@ function control(row) {
     case 'range': return `<div class="step"><button data-step="${row.id}" data-at="0" data-by="-1">−</button><output>${v[0]} ~ ${v[1]}</output><button data-step="${row.id}" data-at="1" data-by="1">+</button></div><span>${row.unit || ''}</span>`;
     case 'pct': return `<input type="range" min="${row.min ?? 0}" max="${row.max ?? 100}" value="${v}" data-in="${row.id}"><output style="min-width:38px;text-align:right">${v}${row.unit ?? '%'}</output>`;
     case 'text': return `<input class="field" value="${esc(v)}" placeholder="${esc(row.ph || '')}" data-in="${row.id}">`;
-    case 'key': return `<span>${v ? `키 ${v}개` : '없음'}</span><button class="btn sm" data-act="키 넣기">${v ? '바꾸기' : '넣기'}</button>`;
+    case 'key': return `<span>${v ? `키 ${v}개` : '없음'}</span><button class="btn sm" data-open="keys" data-arg="${esc(row.n)}">${v ? '바꾸기' : '넣기'}</button>`;
     case 'area': return `<textarea class="field" placeholder="${esc(row.ph || '')}" data-in="${row.id}">${esc(v)}</textarea>`;
     case 'img': return `<i class="thumb"></i><button class="btn sm" data-act="그림 고르기">고르기</button>`;
     case 'btn': return row.o.map(([label, tone, open]) => `<button class="btn sm ${tone || ''}" ${open ? `data-open="${open}" data-arg="${esc(sheet?.arg || label)}"` : `data-act="${esc(label)}"`}>${label}</button>`).join('');
@@ -1571,13 +1607,13 @@ function searchHtml() {
 }
 
 /* ---- the chat screen */
-const ACTS = [['tag', '태그 만들기'], ['redo', '다시 그리기'], ['stop', '멈추기']];
+const ACTS = [['tag', '태그 생성'], ['redo', '리롤'], ['stop', '중지']];
 const actBar = () => `<div class="acts">${ACTS.map(([icon, label]) => `<button class="btn sm" data-act="${label}">${ic(icon, 16)}${label}</button>`).join('')}<button class="btn sm" data-card="quick" aria-label="빨리 바꾸기">${ic('more', 16)}</button></div>`;
 const LINES = [['린', '…그래서 어제는 어디 갔었어?', 'soft'], ['나레이션', '창밖으로 빗소리가 번졌다.', ''], ['유저', '그냥 좀 걸었어.', 'calm'], ['린', '비 오는데?', 'surprised']];
 const pill = (key, label) => `<button class="chip plain" data-sw="${key}" aria-pressed="${!!V[key]}">${label}</button>`;
 const seek = (pct, from, to) => `<div class="seek"><i style="width:${pct}%"></i></div><div class="time"><span>${from}</span><span>${to}</span></div>`;
 /* the buttons on a picture are the same wherever the picture is: in the chat, in the floating viewer, in the sheet */
-const T = { star: ['★', '즐겨찾기'], redo: ['다시', '이 그림만 다시'], pin: ['고정', '이 그림 고정'], fold: ['접기', '그림 접기'], find: ['찾기', '채팅에서 이 그림 찾기'], tag: ['태그', '', 'data-open="shot" data-arg="태그 고치기"'], zoom: ['크게', '', 'data-over="zoom"'] };
+const T = { star: ['★', '즐겨찾기'], redo: ['리롤', '이 그림 리롤'], pin: ['고정', '이 그림 고정'], fold: ['접기', '그림 접기'], find: ['찾기', '채팅에서 이 그림 찾기'], tag: ['샷 태그', '', 'data-open="shot" data-arg="샷 태그 수정"'], zoom: ['크게', '', 'data-over="zoom"'] };
 const tools = list => `<div class="over">${list.map(([label, what, attr]) => `<button class="btn" ${attr || `data-act="${what}"`}>${label}</button>`).join('')}</div>`;
 const steps = () => `<div class="fvnav"><button class="btn" data-act="이전 그림" aria-label="이전 그림">${ic('back', 14)}</button><span class="chip plain cnt" style="position:static">2 / 5</span><button class="btn" data-act="다음 그림" aria-label="다음 그림">${ic('chev', 14)}</button></div>`;
 function picTab() {
@@ -1599,29 +1635,32 @@ function musicTab() {
 SHEETS.omni = { name: 'Omni 창', title: () => 'Omni', footHtml: actBar, tabs: [{ name: '그림', html: picTab }, { name: '대사', html: voiceTab }, { name: '음악', html: musicTab }, { name: '인물', html: () => libHtml(SHEETS.winCast.lib) }] };
 /* The floating viewer is the picture itself. Its buttons sit on the picture and show on a tap;
    under it one line plays the voice. Everything else is one tap away in the sheet. */
-/* The floating viewer is a stack of cards: the picture, one line that plays the voice, and under it
-   whichever card is open (대사 · 음악 · 빨리 바꾸기). A card unfolds where it is; the chat stays in view.
-   Only what is a long list (all the lines, picking a track, the cast) opens the sheet. */
+/* The floating viewer is a control deck. Its two rows of buttons sit at the bottom and never move;
+   what they open unfolds above them: the picture (which can be folded away too), 대사, 음악, 인물, 설정.
+   Someone who does not want the picture still has every action. Only long lists open the sheet. */
 const q = row => `<div class="q"><span>${row.n}</span><div class="ctl">${control(row)}</div></div>`;
+const vbtn = (attr, icon, label, on) => `<button class="vbtn" ${attr}${on === undefined ? '' : ` aria-pressed="${on}"`}>${ic(icon, 18)}<span>${label}</span></button>`;
+const FV_CARDS = {
+  voice: () => `${seek(36, '0:04', '0:11')}<div class="chips mid"><button class="btn sm" data-line="prev" aria-label="이전 줄">${ic('back', 16)}</button><button class="btn sm pri" data-act="재생">${ic('play', 16)}재생</button><button class="btn sm" data-line="next" aria-label="다음 줄">${ic('chev', 16)}</button><button class="btn sm" data-act="정지" aria-label="정지">${ic('stop', 16)}</button><button class="btn sm" data-act="이 줄 목소리 다시 만들기" aria-label="이 줄 다시 만들기">${ic('redo', 16)}</button></div>`
+    + `<div class="chips mid">${pill('winCont', '이어 읽기')}${pill('winNarr', '나레이션')}</div>${q(SHEETS.winVoice.sections[0].rows[0])}${q(SHEETS.winVoice.sections[0].rows[2])}<button class="btn sm" data-open="omni" data-arg="Omni" data-at="1">대사 전부 보기</button>`,
+  music: () => `<div><b>비 오는 밤</b> <span style="color:var(--mute)">잔잔 · 밤</span></div>${seek(58, '1:42', '2:55')}<div class="chips mid"><button class="btn sm pri" data-act="음악 재생">${ic('play', 16)}재생</button><button class="btn sm" data-open="bgm" data-arg="음악 고르기">곡 고르기</button></div>`
+    + `<div class="chips mid"><button class="btn sm" data-act="이 답장에 맞는 곡 고르기">이 답장에 맞게</button>${pill('winAuto', '알아서')}</div>${q(SHEETS.winMusic.sections[0].rows[0])}${q(SHEETS.winMusic.sections[0].rows[2])}`,
+  cast: () => `<div class="grid cast">${SHEETS.winCast.lib.items.map(([name, sub, tag]) => `<button class="item" data-open="char" data-arg="${name}"><span class="pic">${tag ? `<i class="tag warn">${tag.replace('!', '')}</i>` : ''}${[...name][0]}</span><b>${name}</b><span>${sub}</span></button>`).join('')}</div><button class="btn sm" data-open="note" data-arg="이 채팅 노트" data-at="1">이 채팅에서 입을 옷</button>`,
+  quick: () => `<div class="q"><span>남은 Anlas</span><div class="ctl"><b>9,820</b><button class="btn sm" data-act="한도 새로 읽기">새로 읽기</button></div></div>${SHEETS.quick.sections[0].rows.map(q).join('')}<button class="btn sm" data-open="note" data-arg="이 채팅 노트">이 채팅 노트 고치기</button>`,
+};
 function fvHtml() {
   const mode = V.foldMode || 'i';
   if (!winOpen) return mode === 'b'
     ? `<div class="winbar">${logo(20)}<b style="padding:0 4px">2 / 5</b><button class="btn sm" data-act="이전 그림" aria-label="이전 그림">${ic('back', 16)}</button><button class="btn sm" data-act="다음 그림" aria-label="다음 그림">${ic('chev', 16)}</button><button class="btn sm" data-win="toggle">펼치기</button></div>`
     : mode === 'f' ? `<div class="winfold">${ACTS.map(([icon, label]) => `<button class="btn" data-act="${label}">${ic(icon, 18)}${label}</button>`).join('')}<button class="btn" data-win="toggle">${logo(18)}펼치기</button></div>`
     : `<button class="fab" data-win="toggle" aria-label="Omni 펼치기">${logo(30)}</button>`;
-  const [who, said] = LINES[line];
-  const card = fvCard === 'voice'
-    ? `${seek(36, '0:04', '0:11')}<div class="chips mid"><button class="btn sm" data-line="prev" aria-label="이전 줄">${ic('back', 16)}</button><button class="btn sm pri" data-act="재생">${ic('play', 16)}재생</button><button class="btn sm" data-line="next" aria-label="다음 줄">${ic('chev', 16)}</button><button class="btn sm" data-act="정지" aria-label="정지">${ic('stop', 16)}</button><button class="btn sm" data-act="이 줄 목소리 다시 만들기" aria-label="이 줄 다시 만들기">${ic('redo', 16)}</button></div>`
-      + `<div class="chips mid">${pill('winCont', '이어 읽기')}${pill('winNarr', '나레이션')}</div>${q(SHEETS.winVoice.sections[0].rows[0])}${q(SHEETS.winVoice.sections[0].rows[2])}<button class="btn sm" data-open="omni" data-arg="Omni" data-at="1">대사 전부 보기</button>`
-    : fvCard === 'music'
-      ? `<div><b>비 오는 밤</b> <span style="color:var(--mute)">잔잔 · 밤</span></div>${seek(58, '1:42', '2:55')}<div class="chips mid"><button class="btn sm pri" data-act="음악 재생">${ic('play', 16)}재생</button><button class="btn sm" data-open="bgm" data-arg="음악 고르기">곡 고르기</button></div>`
-        + `<div class="chips mid"><button class="btn sm" data-act="이 답장에 맞는 곡 고르기">이 답장에 맞게</button>${pill('winAuto', '알아서')}</div>${q(SHEETS.winMusic.sections[0].rows[0])}${q(SHEETS.winMusic.sections[0].rows[2])}`
-      : fvCard === 'quick' ? `${SHEETS.quick.sections[0].rows.map(q).join('')}<button class="btn sm" data-open="note" data-arg="이 채팅 노트">이 채팅 노트 고치기</button>` : '';
-  const tab = (key, icon, label) => `<button class="round sm" data-card="${key}" aria-pressed="${fvCard === key}" aria-label="${label}">${ic(icon, 14)}</button>`;
-  const html = `<div class="fv${winFresh ? ' fresh' : ''}${fvShow ? ' show' : ''}${card ? ' has-card' : ''}" id="win" style="transform:translate(${win.x}px,${win.y}px);${win.w ? `width:${win.w}px;` : ''}">`
-    + `<div class="fvpic" data-drag data-fv="peek"><i class="grip" data-grip></i>${tools([T.redo, T.tag, T.zoom])}${steps()}<button class="x fvmin" data-win="toggle" aria-label="접기">${ic('min', 16)}</button></div>`
-    + `<div class="mini"><button class="round sm" data-act="재생" aria-label="재생">${ic('play', 14)}</button><button class="minitext" data-card="voice"><b>${who}</b> ${said}</button>${tab('music', 'bgm', '음악')}${tab('quick', 'more', '빨리 바꾸기')}</div>`
-    + (card ? `<div class="fvcard${fresh === 'card' ? ' fresh' : ''}">${card}</div>` : '') + `</div>`;
+  const [who, said] = LINES[line], card = FV_CARDS[fvCard]?.() || '';
+  const html = `<div class="fv${winFresh ? ' fresh' : ''}${fvShow ? ' show' : ''}${card ? ' has-card' : ''}" id="win" style="transform:translate(${win.x}px,${win.y}px);${win.w ? `width:${win.w}px;` : ''}"><i class="grip" data-grip></i>`
+    + (fvPic ? `<div class="fvpic" data-fv="peek">${tools([T.star, T.redo, T.tag, T.zoom])}${steps()}</div>` : '')
+    + (card ? `<div class="fvcard${fresh === 'card' ? ' fresh' : ''}">${card}</div>` : '')
+    + `<div class="mini" data-drag>${logo(18)}<button class="round sm" data-act="재생" aria-label="재생">${ic('play', 14)}</button><button class="minitext" data-card="voice"><b>${who}</b> ${said}</button><span class="chip" style="height:22px;padding:0 8px">2 / 4</span><button class="round sm" data-win="toggle" aria-label="접기">${ic('min', 14)}</button></div>`
+    + `<div class="vrow">${vbtn('data-pic', 'draw', '그림', fvPic)}${vbtn('data-card="voice"', 'voices', '대사', fvCard === 'voice')}${vbtn('data-card="music"', 'bgm', '음악', fvCard === 'music')}${vbtn('data-card="cast"', 'chars', '인물', fvCard === 'cast')}${vbtn('data-card="quick"', 'more', '설정', fvCard === 'quick')}</div>`
+    + `<div class="vrow">${vbtn('data-act="태그 생성"', 'tag', '태그 생성')}${vbtn('data-act="전부 리롤"', 'redo', '전부 리롤')}${vbtn('data-act="중지"', 'stop', '중지')}${vbtn('data-open="shot" data-arg="샷 태그 수정"', 'notes', '샷 태그 수정')}</div></div>`;
   winFresh = false;
   return html;
 }
@@ -1698,6 +1737,7 @@ function openSheet(key, arg, tab = 0) {
 }
 function drawSheet() {
   const def = SHEETS[sheet.key], tabs = def.tabs, tab = tabs ? tabs[sheet.tab] : def;
+  $('#sheet').classList.toggle('small', !!def.small);
   $('#sheet').innerHTML = `<header>${stack.length > 1 ? `<button class="x" data-close="back" aria-label="뒤로">${ic('back', 18)}</button>` : ''}<b>${def.title ? def.title(sheet.arg) : esc(sheet.arg)}</b>${def.sub ? `<em>${def.sub}</em>` : ''}<button class="x" data-close="sheet" aria-label="닫기">${ic('x', 18)}</button></header>`
     + (def.top ? def.top() : '')
     + (tabs ? `<div class="tabs"><div class="seg">${tabs.map((t, at) => `<button data-tab="${at}" aria-pressed="${at === sheet.tab}">${t.name}</button>`).join('')}</div></div>` : '')
@@ -1735,6 +1775,8 @@ document.addEventListener('click', event => {
   }
   if ((el = hit('[data-adv]'))) { OPEN.has(el.dataset.adv) ? OPEN.delete(el.dataset.adv) : OPEN.add(el.dataset.adv); fresh = el.dataset.adv; redraw(); return; }
   if ((el = hit('[data-tab]'))) { sheet.tab = Number(el.dataset.tab); drawSheet(); return; }
+  if ((el = hit('[data-pic]'))) { fvPic = !fvPic; if (fvPic) peek(false); fresh = 'card'; redraw(); return; }
+  if ((el = hit('[data-done]'))) { closeLayer('back'); return toast(`${el.dataset.done} · 껍데기라 동작은 없어요`); }
   if ((el = hit('[data-card]'))) {
     const card = el.dataset.card; fvCard = winOpen && fvCard === card ? '' : card;
     if (!winOpen) { winOpen = true; winFresh = true; }
@@ -1753,7 +1795,7 @@ document.addEventListener('click', event => {
     const { found, area, sec, advd } = el.dataset; if (advd) OPEN.add(sec); go(area);
     const row = $(`[data-id="${CSS.escape(found)}"]`); row?.scrollIntoView({ block: 'center' }); row?.classList.add('flash'); return;
   }
-  if ((el = hit('[data-act]'))) return toast(`${el.dataset.act} · 껍데기라 동작은 없어요`);
+  if ((el = hit('[data-act]'))) return el.classList.contains('bad') ? openSheet('ask', el.dataset.act) : toast(`${el.dataset.act} · 껍데기라 동작은 없어요`);
   if ((el = hit('[data-open]'))) return openSheet(el.dataset.open, el.dataset.arg, Number(el.dataset.at || 0));
   if ((el = hit('[data-go]'))) return go(el.dataset.go);
   if ((el = hit('[data-fv]'))) return peek();
@@ -1801,6 +1843,7 @@ function planHtml() {
     + `<h2>세어 보면</h2>${list([[`설정 줄 ${all.length}개`], [`예전 이름이 적힌 줄 ${all.filter(([row]) => row.old).length}개`], [`한 문장 설명이 달린 줄 ${all.filter(([row]) => sayOf(row)).length}개`]])}`;
 }
 SHEETS.plan = { title: () => '계획', html: planHtml };
+SHEETS.ask = { small: true, title: arg => `${arg}?`, html: () => `<p class="hint" style="margin:0 4px 12px">되돌릴 수 없어요.</p>`, footHtml: () => `<button class="btn" data-close="back">그만두기</button><button class="btn pri" data-done="했어요">네, 할게요</button>` };
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => draw());
 
 Object.assign(V, { power: true, showOld: false, showSay: false, tipDone: false, theme: 'sys', tint: 'gold', winCont: true, winNarr: true, winFollow: true, winAuto: true });
