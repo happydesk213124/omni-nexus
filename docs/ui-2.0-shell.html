@@ -1534,6 +1534,17 @@ SHEETS.clip.sections = [{ t: '소리', rows: [
   { id: 'clipFolder', n: '폴더', k: 'sel', v: '', o: [['', '미분류']] },
   { id: 'clipWords', n: '이 낱말이 나오면', k: 'text', v: '', ph: '쾅, 펑', when: ['clipKind', ['sfx']], old: '용어집 단어' },
 ] }];
+/* 스타일 편집 시트: 고급의 값은 비워 두면 그림 설정을 따른다 (1.x와 같다) */
+{
+  const [basic] = SHEETS.style.sections;
+  basic.rows.find(row => row.n === '모델').o = [['v4', 'NAI4'], ['v5', 'NAI5']];
+  basic.adv = [
+    { n: 'Steps', k: 'text', v: '', ph: '그림 설정대로' },
+    { n: '샘플러', k: 'sel', v: '', o: [['', '그림 설정대로'], ...[["k_euler_ancestral","Euler Ancestral"],["k_euler","Euler"],["k_dpmpp_2s_ancestral","DPM++ 2S Ancestral"],["k_dpmpp_2m_sde","DPM++ 2M SDE"],["k_dpmpp_2m","DPM++ 2M"],["k_dpmpp_sde","DPM++ SDE"]]] },
+    { n: '스케줄', k: 'sel', v: '', o: [['', '그림 설정대로'], ...[["karras","karras"],["native","native"],["exponential","exponential"],["polyexponential","polyexponential"]]] },
+    { n: '가이던스', k: 'text', v: '', ph: '그림 설정대로' }, { n: '리스케일', k: 'text', v: '', ph: '그림 설정대로' },
+  ];
+}
 /* 옴니 뷰어: 뷰어를 끄는 스위치는 1.x에 없다 (그 이름의 스위치는 표정 그림 스위치였다). 첫 묶음은 '여는 곳'만 남긴다 */
 {
   const first = AREAS.viewer.sections[0];
@@ -1830,6 +1841,11 @@ const BIND = [
   ['notes/프롬프트/lorefilter_scan', null, { slot: 'prm:lorefilter_scan' }],
   ['notes/프롬프트/comic', null, { slot: 'prm:comic' }],
   ['@prompt/내용/글', '{s}', {}],
+  // 스타일 편집 시트
+  ['@style/기본/이름', 'sty:name', {}], ['@style/기본/모델', 'sty:family', { v: 'v4' }], ['@style/기본/쓰는 순서', 'sty:order', {}],
+  ['@style/기본/넣을 태그', 'sty:positive', {}], ['@style/기본/뺄 태그', 'sty:negative', {}],
+  ['@style/기본/Steps', 'sty:steps', {}], ['@style/기본/샘플러', 'sty:sampler', {}], ['@style/기본/스케줄', 'sty:scheduler', {}],
+  ['@style/기본/가이던스', 'sty:cfg_scale', {}], ['@style/기본/리스케일', 'sty:cfg_rescale', {}],
   // 소리 편집 시트
   ['#clipFrom', 'clip:from', {}], ['#clipUrl', 'clip:url', {}], ['#clipPrompt', 'clip:prompt', {}], ['#clipSeconds', 'clip:seconds', {}],
   ['@clip/소리/이름', 'clip:name', {}], ['@clip/소리/느낌', 'clip:tags', {}], ['@clip/소리/어울리는 상황', 'clip:note', {}],
@@ -2061,6 +2077,7 @@ const SAY = {
    state(row)         [tone, label] or text shown at the end of a nav row
    body(sheet)        markup that replaces a sheet's body                done(name)          a delete was confirmed; true = handled
    nav(name, rowId)   a row that opens no sheet was tapped; true = handled
+   thumb(row)         the picture an img row holds now
    A sheet is { key, arg, tab, from }: `from` is the id of the row that opened it, and `stack` the sheets under it. */
 const HOOKS = (typeof SHELL_HOOKS === 'object' && SHELL_HOOKS) || {};
 const V = {}, R = {}, OPEN = new Set(), EXP = new Set();
@@ -2110,7 +2127,7 @@ function control(row) {
     case 'text': return `<input class="field" value="${esc(v)}" placeholder="${esc(row.ph || '')}" data-in="${row.id}">`;
     case 'key': return `<span>${v ? `키 ${v}개` : '없음'}</span><button class="btn sm" data-open="keys" data-arg="${esc(row.n)}">${v ? '바꾸기' : '넣기'}</button>`;
     case 'area': return `<textarea class="field" placeholder="${esc(row.ph || '')}" data-in="${row.id}">${esc(v)}</textarea>`;
-    case 'img': return `<i class="thumb"></i><button class="btn sm" data-act="그림 고르기">고르기</button>`;
+    case 'img': { const shot = HOOKS.thumb?.(row); return `<i class="thumb"${shot ? ` style="background-image:url('${esc(shot)}');background-size:cover;background-position:center"` : ''}></i><button class="btn sm" data-act="${esc(row.n)} 고르기">고르기</button>`; }
     case 'btn': return row.o.map(([label, tone, open]) => `<button class="btn sm ${tone || ''}" ${open ? `data-open="${open}" data-arg="${esc(sheet?.arg || label)}"` : `data-act="${esc(label)}"`}>${label}</button>`).join('');
     case 'io': return `<button class="btn sm" data-act="${esc(row.n)} 내보내기">내보내기</button><button class="btn sm" data-act="${esc(row.n)} 불러오기">불러오기</button>`;
     case 'tint': return Object.entries(TINTS).map(([key, tint]) => `<button class="swatch" data-set="${row.id}" data-val="${key}" aria-pressed="${V[row.id] === key}" aria-label="${tint.name}" style="--c:${tint.d[0]}"></button>`).join('');

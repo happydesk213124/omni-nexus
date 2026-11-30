@@ -1,0 +1,202 @@
+import type { StylePreset } from '../core/types';
+import { peekFolderData } from '../storage/folder-data';
+import type { Item, ListTools, Provider, Query } from './lists';
+import { actions, addStore, read, writeMany } from './store';
+
+/**
+ * 스타일: the style presets (`card.presets`) as a shell list. Tapping a style applies it, as in 1.x (a second tap,
+ * or 수정, opens it). The applied style's tags are also kept in `card.custom_pos` / `custom_neg`, which generation
+ * falls back to, so every write that changes which style is applied, or the applied style's tags, writes those too.
+ */
+const FOLDER = 'folder:';
+let inside = '';
+let editing = '';
+
+const presets = (): StylePreset[] => (Array.isArray(read('card.presets')) ? read('card.presets') as StylePreset[] : []);
+const byId = (id: string): StylePreset | undefined => presets().find(preset => String(preset.id) === id);
+const active = (): string => String(read('card.active_preset_id') || '');
+const second = (): string => String(read('card.secondary_preset_id') || '');
+const folders = () => peekFolderData()?.presets || [];
+
+/** A preview is a data URL in the settings: it is turned into an object URL once, so a redraw does not parse it again. */
+const pictures = new Map<string, string>();
+function picture(data: string | undefined): string {
+  if (!data) return '';
+  if (!data.startsWith('data:')) return data;
+  const kept = pictures.get(data);
+  if (kept) return kept;
+  try {
+    const [head, body] = data.split(',');
+    const bytes = Uint8Array.from(atob(body || ''), char => char.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bytes], { type: /data:([^;]+)/.exec(head || '')?.[1] || 'image/webp' }));
+    pictures.set(data, url);
+    return url;
+  } catch { return ''; }
+}
+
+function items(query: Query): Item[] {
+  const words = query.find.trim().toLowerCase();
+  const tile = (preset: StylePreset): Item => [
+    preset.name || '이름 없음', preset.model_family === 'v5' ? 'NAI5' : 'NAI4',
+    String(preset.id) === active() ? '1순위' : String(preset.id) === second() ? '2순위' : '', String(preset.id), picture(preset.look_preview_url),
+  ];
+  if (words) return presets().filter(preset => `${preset.name} ${preset.positive}`.toLowerCase().includes(words)).map(tile);
+  if (inside) {
+    const members = new Set(folders().find(folder => folder.id === inside)?.members || []);
+    return [['‹ 전체', folders().find(folder => folder.id === inside)?.name || '', '', FOLDER], ...presets().filter(preset => members.has(String(preset.id))).map(tile)];
+  }
+  const filed = new Set(folders().flatMap(folder => folder.members));
+  return [...folders().map((folder): Item => [`📁 ${folder.name}`, `${folder.members.length}개`, '', FOLDER + folder.id]), ...presets().filter(preset => !filed.has(String(preset.id))).map(tile)];
+}
+
+/** One save for the list and whatever goes with it; the frozen UI reloads so its own copy of the presets follows. */
+async function save(next: StylePreset[], more: Record<string, unknown> = {}): Promise<void> {
+  // The applied style's tags, kept beside it for generation's fallback.
+  const applied = String(more['card.active_preset_id'] ?? active());
+  const now = next.find(preset => String(preset.id) === applied);
+  // The previews are pictures the backend adds for showing: they are not sent back with every save.
+  const bare = next.map(({ look_preview_url: _look, vibe_preview_url: _vibe, ...preset }) => { void _look; void _vibe; return preset; });
+  await writeMany({ 'card.presets': bare, ...more, ...(now ? { 'card.custom_pos': now.positive || '', 'card.custom_neg': now.negative || '' } : {}) });
+}
+const apply = (id: string): Promise<void> => save(presets(), { 'card.active_preset_id': id });
+
+async function remove(ids: string[]): Promise<void> {
+  const gone = new Set(ids), all = presets(), left = all.filter(preset => !gone.has(String(preset.id)));
+  if (!left.length) throw new Error('스타일은 하나 이상 남겨야 해요');
+  // The applied one, if deleted, passes to the nearest one left after it.
+  const was = all.findIndex(preset => String(preset.id) === active());
+  const next = gone.has(active()) ? all.slice(Math.max(0, was)).find(preset => !gone.has(String(preset.id))) || left[left.length - 1]! : left.find(preset => String(preset.id) === active()) || left[0]!;
+  await save(left, { 'card.active_preset_id': String(next.id), 'card.secondary_preset_id': gone.has(second()) ? '' : second() });
+  for (const id of ids) void actions()?.request?.('/v1/nai/vibe/clear', { preset_id: id }).catch(() => { /* a style with no vibe picture has none to clear */ });
+}
+
+async function duplicate(id: string): Promise<void> {
+  const all = presets(), at = all.findIndex(preset => String(preset.id) === id);
+  if (at < 0) return;
+  // Its own id and no 참고컷: a look is kept by the preset's id, and the copy has drawn none.
+  const { look_hash: _hash, look_preview_url: _url, look_configured: _configured, ...rest } = structuredClone(all[at]!) as StylePreset & Record<string, unknown>;
+  void _hash; void _url; void _configured;
+  const copy = { ...rest, id: `preset_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, name: `${String(all[at]!.name || '프리셋')} 복사` } as StylePreset;
+  await save([...all.slice(0, at + 1), copy, ...all.slice(at + 1)]);
+}
+
+const blank = (value: unknown): string => (value === null || value === undefined ? '' : String(value));
+const number = (value: unknown): number | null => (String(value ?? '').trim() === '' || !Number.isFinite(Number(value)) ? null : Number(value));
+
+addStore('sty', {
+  get: () => {
+    const preset = byId(editing);
+    if (!preset) return undefined;
+    return {
+      name: preset.name || '', family: preset.model_family === 'v5' ? 'v5' : 'v4', order: editing === active() ? '1' : editing === second() ? '2' : '0',
+      positive: preset.positive || '', negative: preset.negative || '',
+      steps: blank(preset.steps), sampler: blank(preset.sampler), scheduler: blank(preset.scheduler), cfg_scale: blank(preset.cfg_scale), cfg_rescale: blank(preset.cfg_rescale),
+    };
+  },
+  set: async patch => {
+    const preset = byId(editing);
+    if (!preset) return;
+    const more: Record<string, unknown> = {};
+    if (typeof patch.order === 'string') {
+      if (patch.order === '1') more['card.active_preset_id'] = editing;
+      else if (editing === active()) throw new Error('1순위는 다른 스타일을 고르면 바뀌어요');
+      else more['card.secondary_preset_id'] = patch.order === '2' ? editing : second() === editing ? '' : second();
+    }
+    const next: StylePreset = {
+      ...preset,
+      ...(typeof patch.name === 'string' ? { name: patch.name } : {}),
+      ...(typeof patch.family === 'string' ? { model_family: patch.family === 'v5' ? 'v5' as const : 'v4' as const } : {}),
+      ...(typeof patch.positive === 'string' ? { positive: patch.positive } : {}),
+      ...(typeof patch.negative === 'string' ? { negative: patch.negative } : {}),
+      // Blank means "as the 그림 settings say": stored as null.
+      ...('steps' in patch ? { steps: number(patch.steps) } : {}),
+      ...('sampler' in patch ? { sampler: String(patch.sampler || '') || null } : {}),
+      ...('scheduler' in patch ? { scheduler: String(patch.scheduler || '') || null } : {}),
+      ...('cfg_scale' in patch ? { cfg_scale: number(patch.cfg_scale) } : {}),
+      ...('cfg_rescale' in patch ? { cfg_rescale: number(patch.cfg_rescale) } : {}),
+    };
+    await save(presets().map(row => (String(row.id) === editing ? next : row)), more);
+  },
+});
+
+/** The picture a row of the style sheet shows: its 참고컷 or its own Vibe picture. */
+export function stylePicture(row: string): string {
+  const preset = byId(editing);
+  return picture(row === '예시 그림' ? preset?.look_preview_url : row === 'Vibe 그림' ? preset?.vibe_preview_url : '');
+}
+
+const base64 = async (file: File): Promise<string> => {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let text = '';
+  for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  return btoa(text);
+};
+
+export const STYLE_LIST: Provider = {
+  items,
+  pick(id) {
+    if (id.startsWith(FOLDER)) { inside = id.slice(FOLDER.length); return true; }
+    // A tap applies the style, as in 1.x; the shell then shows its buttons, and a second tap opens it.
+    if (id !== active() && byId(id)) void apply(id);
+    return false;
+  },
+  open(id) {
+    if (byId(id)) { editing = id; return; }
+    // 새 스타일: made at once and edited in place (every row saves as it changes). It is not applied until it is tapped.
+    const made: StylePreset = { id: `preset_${Date.now()}`, name: `새 스타일 ${presets().length + 1}`, positive: '', negative: '' };
+    editing = made.id;
+    void save([...presets(), made]);
+  },
+  act(name, tools: ListTools) {
+    const fail = (error: unknown): void => tools.toast(String((error as Error)?.message || error).slice(0, 140));
+    const cut = name.lastIndexOf(' · ');
+    const id = cut > 0 ? name.slice(0, cut) : '', what = cut > 0 ? name.slice(cut + 3) : name;
+    if (id && byId(id)) {
+      if (what === '참고컷 생성') {
+        tools.toast('참고컷을 그리는 중…');
+        void actions()?.request?.('/v1/presets/look/generate', { preset_id: id }, 180000).then(async () => { await actions()?.reload?.(); tools.toast('참고컷을 그렸어요'); tools.redraw(); }, fail);
+        return true;
+      }
+      if (what === '2순위로') { void writeMany({ 'card.secondary_preset_id': second() === id ? '' : id }).then(() => tools.redraw()); return true; }
+    }
+    const ids = tools.chosen();
+    if (name === '고른 것 삭제') {
+      if (!ids.length) { tools.toast('고른 것이 없어요'); return true; }
+      tools.confirm(`고른 스타일 ${ids.length}개 지우기`, async () => { await remove(ids); tools.clear(); tools.toast('지웠어요'); tools.redraw(); });
+      return true;
+    }
+    if (name === '고른 것 내보내기') {
+      const chosen = new Set(ids);
+      const rows = presets().filter(preset => chosen.has(String(preset.id))).map(preset => ({ id: String(preset.id || ''), name: String(preset.name || ''), positive: String(preset.positive || ''), negative: String(preset.negative || '') }));
+      if (!rows.length) { tools.toast('고른 것이 없어요'); return true; }
+      tools.save(JSON.stringify({ presets: rows, active_preset_id: rows.some(row => row.id === active()) ? active() : rows[0]!.id }, null, 2), `inlay-nexus-presets-${new Date().toISOString().slice(0, 10)}.json`);
+      return true;
+    }
+    return false;
+  },
+  sheetAct(name, tools) {
+    const fail = (error: unknown): void => tools.toast(String((error as Error)?.message || error).slice(0, 140));
+    const preset = byId(editing);
+    if (!preset) return false;
+    if (name === '복제') { void duplicate(editing).then(() => { tools.close(); tools.toast('복제했어요'); tools.redraw(); }, fail); return true; }
+    if (name === '삭제') {
+      tools.confirm(`「${preset.name}」 스타일 지우기`, async () => { await remove([editing]); tools.close(); tools.toast('지웠어요'); tools.redraw(); });
+      return true;
+    }
+    // The two pictures of a style: 고르기 on the 예시 그림 row puts a 참고컷 in, on the Vibe 그림 row the style's own vibe picture.
+    const picked = /^(예시 그림|Vibe 그림) 고르기$/.exec(name);
+    if (picked) {
+      void tools.file('image/*').then(async file => {
+        if (!file) return;
+        const image_b64 = await base64(file);
+        if (picked[1] === '예시 그림') await actions()?.request?.('/v1/presets/look', { preset_id: editing, image_b64 }, 60000);
+        else await actions()?.request?.('/v1/nai/vibe', { preset_id: editing, image_b64 }, 120000);
+        await actions()?.reload?.();
+        tools.toast('그림을 넣었어요'); tools.redraw();
+      }).catch(fail);
+      return true;
+    }
+    return false;
+  },
+  title: () => byId(editing)?.name || '스타일',
+};

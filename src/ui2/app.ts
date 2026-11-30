@@ -4,6 +4,8 @@ import { adopt, closeWindow, park, show, showing, type Page } from './embed';
 import { forgetQuota, quotaNow, status, sum } from './home';
 import { pickFile, saveFile, type ListTools, type Provider } from './lists';
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
+import { STYLE_LIST, stylePicture } from './lists-style';
+import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
 import { loadNotes, presetOptions } from './notes';
 import { runShell, shellCss, shellMarkup } from './shell.generated';
 import { act as backupAct, bundleOptions, loadBundles } from './backup';
@@ -21,7 +23,7 @@ interface Api extends Ui { draw: () => void; go: (id: string) => void }
 /** 1.x screens still shown inside the frame, per place. `WHOLE` places have no 2.0 page of their own yet. */
 const OLD: Record<string, Page[]> = {
   chars: [{ label: '외형', tab: 'characters' }, { label: '목소리', tab: 'curation', sound: 'people', panel: 'tts-characters' }],
-  styles: [{ label: '스타일', tab: 'style_presets' }],
+  styles: [{ label: '예전 화면', tab: 'style_presets' }],
   voices: [{ label: '목소리', tab: 'curation', sound: 'tts', panel: 'tts-voices' }],
   // Shell lists already; the 1.x screen stays one tap away for what the shell list cannot do yet (folders, the ⋯ tools).
   bgm: [{ label: '예전 화면', tab: 'curation', sound: 'sound', panel: 'sound-bgm' }],
@@ -31,11 +33,11 @@ const OLD: Record<string, Page[]> = {
   gallery: [{ label: '갤러리', tab: 'explorer' }],
   manage: [{ label: '백업 · 문제 해결', tab: 'debug' }, { label: '업데이트', tab: 'changelog' }],
 };
-const WHOLE = new Set(['chars', 'styles', 'voices', 'words', 'bgs', 'gallery']);
+const WHOLE = new Set(['chars', 'voices', 'words', 'bgs', 'gallery']);
 /** The lists that are shell lists already, by the name the shell gives each list. */
-const LISTS: Record<string, Provider> = { ...SOUND_LISTS };
+const LISTS: Record<string, Provider> = { ...SOUND_LISTS, 스타일: STYLE_LIST };
 /** The list a place shows (for the buttons under it), and the list a sheet opened from that place edits. */
-const LIST_OF: Record<string, string> = { bgm: '음악', sfx: '효과음' };
+const LIST_OF: Record<string, string> = { bgm: '음악', sfx: '효과음', styles: '스타일' };
 const THEME: ShellRow = { id: 'theme', k: 'seg', key: 'card.ui_theme', special: 'theme' };
 
 let host: HTMLElement | null = null;
@@ -58,6 +60,8 @@ function tools(ui: Api, key: string): ListTools {
   };
 }
 const listNow = (): Provider | undefined => LISTS[LIST_OF[area] || ''];
+/** The list whose item a sheet edits: a style sheet is always a style's; a sound sheet is of the sound list it was opened from. */
+const listOf = (sheet: Sheet | null | undefined): Provider | undefined => (sheet?.key === 'style' ? STYLE_LIST : sheet?.key === 'clip' ? listNow() : undefined);
 
 /** The chips of a place that still has 1.x screens: its own page first (when it has one), then each 1.x screen. */
 function chips(id: string): string {
@@ -75,7 +79,7 @@ const HOOKS = {
   real: true,
   sync({ V, R, sheet, stack }: { V: Record<string, unknown>; R: Record<string, ShellRow>; sheet?: Sheet | null; stack?: Sheet[] }): void {
     seen(sheet, stack);
-    if (sheet !== opened) { opened = sheet ?? null; if (sheet?.key === 'clip') listNow()?.open?.(String(sheet.arg || '')); }
+    if (sheet !== opened) { opened = sheet ?? null; listOf(sheet)?.open?.(String(sheet?.arg || '')); }
     // What the clip sheet shows depends on what it is for: a new sound (by address, file or made) or one that exists.
     V.clipNew = clipNew() ? '1' : '0';
     V.clipKind = clipKind();
@@ -116,7 +120,7 @@ const HOOKS = {
     if (!api) return false;
     const ui = api;
     const list = listNow();
-    if (list && sheet?.key === 'clip' && list.sheetAct?.(name, tools(ui, LIST_OF[area]!))) return true;
+    if (listOf(sheet)?.sheetAct?.(name, tools(ui, LIST_OF[area] || '')) === true) return true;
     if (list && !sheet && list.act(name, tools(ui, LIST_OF[area]!))) return true;
     if (!sheet && area === 'manage') {
       // The row a button sits on says what it is about: two rows have a 처음으로.
@@ -138,8 +142,9 @@ const HOOKS = {
   body: (sheet: Sheet): string | undefined => (api ? body(sheet, api) : undefined),
   items: (lib: { menuKey?: string }, query: { key: string; find: string; scope: number }) => LISTS[lib.menuKey || '']?.items(query),
   pick: (key: string, id: string): boolean => LISTS[key]?.pick?.(id) === true,
-  title: (sheet: Sheet): string | undefined => (sheet.key === 'clip' ? listNow()?.title?.() : undefined),
-  foot: (sheet: Sheet): [string, string?][] | undefined => (sheet.key === 'clip' ? listNow()?.foot?.() : undefined),
+  title: (sheet: Sheet): string | undefined => listOf(sheet)?.title?.(),
+  foot: (sheet: Sheet): [string, string?][] | undefined => listOf(sheet)?.foot?.(),
+  thumb: (row: { n?: string }): string => (opened?.key === 'style' ? stylePicture(String(row.n || '')) : ''),
   quota: () => quotaNow(() => api?.redraw()),
   status,
   sum,
@@ -176,6 +181,7 @@ function build(): HTMLElement {
     if (chip && area) { chosen[area] = Number(chip.dataset.oldpage); api?.redraw(); }
   });
   watchStores(() => { if (host?.isConnected) api?.redraw(); });
+  onFolderDataChange(() => { if (host?.isConnected) api?.redraw(); });
   onSaveError(error => api?.toast(`저장하지 못했어요 · ${String((error as Error)?.message || error)}`));
   // The shell's scripts ask a document for their nodes: this is that document, for the shadow tree.
   const view = {
@@ -208,6 +214,7 @@ export function paintUi2(tab: string): void {
     forgetQuota();
     void loadNotes(() => { if (host?.isConnected) api?.redraw(); });
     void loadBundles(() => { if (host?.isConnected) api?.redraw(); });
+    void loadFolderData().then(() => { if (host?.isConnected) api?.redraw(); });
     api?.go((tab !== 'dashboard' && placeFor()) || 'home');
     return;
   }
