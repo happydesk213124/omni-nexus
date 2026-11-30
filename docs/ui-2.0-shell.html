@@ -1,0 +1,1135 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Omni Nexus 2.0 · 화면 껍데기</title>
+<!--
+  2.0 front-end shell: looks only, nothing is wired to the backend.
+  One rule set for every screen (see RULES at the bottom of the script):
+  two levels of screens, one row component, one sheet for anything you edit, one window frame in the chat.
+  Every row keeps the label it had in 1.x as `old`, so nothing can be lost on the way: search finds both names.
+-->
+<style>
+:root {
+  --bg: #0c0f18; --panel: #141927; --panel-2: #1c2233; --line: #262d41;
+  --text: #eef0f7; --mute: #98a1b8;
+  --accent: #8257ff; --accent-soft: rgba(130, 87, 255, .16);
+  --ok: #35c486; --warn: #f2b441; --bad: #f2637e;
+  --r-card: 18px; --r-ctl: 12px;
+  --f-s: 12px; --f-m: 14px; --f-l: 16px; --f-xl: 22px;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: var(--f-m)/1.45 system-ui, "Noto Sans KR", "Apple SD Gothic Neo", sans-serif; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; }
+.ic { flex: none; display: block; }
+
+/* frame */
+.app { display: grid; grid-template-columns: 1fr; height: 100dvh; }
+.rail { display: none; }
+main { overflow: auto; overscroll-behavior: contain; scroll-behavior: smooth; }
+.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 10px 16px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); }
+.top h1 { margin: 0; font-size: var(--f-l); flex: none; }
+.top .back { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--panel); }
+.find { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border-radius: 999px; background: var(--panel); color: var(--mute); }
+.find input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); }
+.wrap { max-width: 720px; margin: 0 auto; padding: 4px 16px 96px; }
+@media (min-width: 900px) {
+  .app { grid-template-columns: 232px 1fr; }
+  .rail { display: flex; flex-direction: column; gap: 2px; padding: 16px 10px; border-right: 1px solid var(--line); overflow: auto; }
+  .top .back { display: none; }
+}
+.brand { display: flex; align-items: center; gap: 8px; padding: 4px 10px 14px; font-weight: 700; font-size: var(--f-l); }
+.brand i { width: 22px; height: 22px; border-radius: 7px; background: var(--accent); }
+.rail small { padding: 14px 10px 4px; color: var(--mute); font-size: var(--f-s); }
+.rail button { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px; border-radius: var(--r-ctl); color: var(--mute); text-align: left; }
+.rail button[aria-current="page"] { background: var(--accent-soft); color: var(--text); }
+.rail .grow { flex: 1; }
+
+/* home */
+.status { display: grid; gap: 12px; padding: 16px; border-radius: var(--r-card); background: linear-gradient(140deg, #2a1f55, var(--panel) 60%); }
+.status .line { display: flex; align-items: center; gap: 12px; }
+.status b { font-size: var(--f-xl); flex: 1; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; background: var(--panel-2); font-size: var(--f-s); color: var(--text); white-space: nowrap; }
+.chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.chip.warn::before { background: var(--warn); }
+.chip.off::before { background: var(--mute); }
+.chip.plain::before { display: none; }
+.chip[aria-pressed="true"] { background: var(--accent); }
+h2 { margin: 22px 4px 8px; font-size: var(--f-s); font-weight: 600; color: var(--mute); }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.tile { position: relative; display: grid; gap: 4px; align-content: start; min-height: 100px; padding: 12px; border-radius: var(--r-card); background: var(--panel); text-align: left; min-width: 0; transition: transform .15s var(--ease), background .15s; }
+.tile:active { transform: scale(.97); }
+.tile:hover { background: var(--panel-2); }
+.tile .ic { color: var(--accent); margin-bottom: 6px; }
+.tile b { font-size: 15px; white-space: nowrap; }
+.tile span { font-size: var(--f-s); color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile .sw { position: absolute; top: 12px; right: 12px; }
+.tile.is-off { opacity: .55; }
+
+/* one row component */
+.card { border-radius: var(--r-card); background: var(--panel); overflow: hidden; }
+.row { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 8px 14px; border-top: 1px solid var(--line); }
+.card > .row:first-child, .kids > .row:first-child { border-top: 0; }
+.row.col { flex-direction: column; align-items: stretch; gap: 8px; padding: 12px 14px; }
+.row.tap { cursor: pointer; }
+.row.tap:hover { background: var(--panel-2); }
+.name { flex: 1; min-width: 0; }
+.name em { font-style: normal; font-size: var(--f-s); color: var(--mute); margin-left: 6px; }
+.old { display: none; font-size: var(--f-s); color: var(--warn); }
+.show-old .old { display: block; }
+.i { width: 20px; height: 20px; margin-left: 6px; vertical-align: -4px; border-radius: 50%; border: 1.5px solid var(--mute); color: var(--mute); font: 700 11px/1 Georgia, serif; display: inline-grid; place-items: center; }
+.i:hover { border-color: var(--accent); color: var(--accent); }
+.ctl { flex: none; display: flex; align-items: center; gap: 8px; color: var(--mute); }
+.kids { margin: 0 0 0 14px; border-left: 2px solid var(--accent-soft); background: rgba(255, 255, 255, .015); animation: drop .22s var(--ease); }
+.kids .row { border-top: 1px solid var(--line); }
+@keyframes drop { from { opacity: 0; transform: translateY(-6px); } }
+.adv { display: flex; width: 100%; align-items: center; justify-content: center; gap: 6px; height: 44px; border-top: 1px solid var(--line); color: var(--mute); font-size: var(--f-s); }
+.adv .ic { transition: transform .2s; transform: rotate(90deg); }
+.adv[aria-expanded="true"] .ic { transform: rotate(-90deg); }
+.advrows { animation: drop .22s var(--ease); border-top: 1px solid var(--line); }
+.flash { animation: flash 1.4s; }
+@keyframes flash { 0%, 60% { background: var(--accent-soft); } }
+
+/* controls: the only ones there are */
+.sw { width: 46px; height: 28px; border-radius: 999px; background: #353c52; position: relative; flex: none; transition: background .2s; }
+.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .2s var(--ease); }
+.sw[aria-checked="true"] { background: var(--accent); }
+.sw[aria-checked="true"]::after { transform: translateX(18px); }
+.seg { display: flex; padding: 3px; border-radius: var(--r-ctl); background: var(--panel-2); }
+.seg button { flex: 1; min-height: 32px; padding: 0 12px; border-radius: 9px; color: var(--mute); white-space: nowrap; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+select, .field { height: 38px; padding: 0 10px; border-radius: var(--r-ctl); border: 1px solid var(--line); background: var(--panel-2); color: var(--text); max-width: 190px; }
+.row.col .field, .row.col select { max-width: none; width: 100%; }
+.row.col .ctl { flex-wrap: wrap; }
+.row.col .seg { width: 100%; }
+textarea.field { height: auto; min-height: 76px; padding: 10px; resize: vertical; }
+.step { display: flex; align-items: center; border-radius: var(--r-ctl); background: var(--panel-2); color: var(--text); }
+.step button { width: 34px; height: 36px; font-size: 18px; color: var(--mute); }
+.step output { min-width: 26px; text-align: center; font-variant-numeric: tabular-nums; }
+input[type="range"] { width: 120px; accent-color: var(--accent); }
+.btn { height: 38px; padding: 0 14px; border-radius: var(--r-ctl); background: var(--panel-2); color: var(--text); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.btn.pri { background: var(--accent); color: #fff; }
+.btn.bad { color: var(--bad); }
+.btn.sm { height: 32px; padding: 0 10px; font-size: var(--f-s); }
+.thumb { width: 44px; height: 44px; border-radius: 10px; background: linear-gradient(135deg, #3a2d6e, #1f2a48); flex: none; }
+
+/* library (styles, characters, gallery): the same toolbar and tile everywhere */
+.bar { display: flex; gap: 8px; margin: 8px 0 12px; flex-wrap: wrap; }
+.bar .find { flex: 1 1 160px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+.item { display: grid; gap: 6px; text-align: left; }
+.item .pic { position: relative; aspect-ratio: 3/4; border-radius: 14px; background: linear-gradient(160deg, var(--c1, #3a2d6e), var(--c2, #182038)); display: grid; place-items: center; font-size: 26px; font-weight: 700; color: rgba(255, 255, 255, .5); overflow: hidden; }
+.item .tag { position: absolute; top: 6px; left: 6px; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 11px; line-height: 20px; background: var(--ok); color: #05130c; font-weight: 700; }
+.item .tag.warn { background: var(--warn); }
+.item b { font-size: var(--f-m); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item span { font-size: var(--f-s); color: var(--mute); margin-top: -6px; }
+.item.add .pic { background: none; border: 1.5px dashed var(--line); color: var(--mute); }
+
+/* one sheet for anything you edit */
+.shade { position: fixed; inset: 0; z-index: 20; background: rgba(4, 6, 12, .6); opacity: 0; pointer-events: none; transition: opacity .25s; }
+.shade.on { opacity: 1; pointer-events: auto; }
+.sheet { position: fixed; z-index: 21; left: 0; right: 0; bottom: 0; top: 6dvh; display: flex; flex-direction: column; border-radius: 22px 22px 0 0; background: var(--bg); transform: translateY(102%); transition: transform .32s var(--ease); }
+.sheet.on { transform: none; }
+@media (min-width: 900px) { .sheet { left: auto; top: 0; width: 460px; border-radius: 0; border-left: 1px solid var(--line); transform: translateX(102%); } }
+.sheet header { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; }
+.sheet header b { flex: 1; font-size: var(--f-l); }
+.sheet header em { font-style: normal; font-size: var(--f-s); color: var(--mute); }
+.x { width: 34px; height: 34px; border-radius: 50%; background: var(--panel); display: grid; place-items: center; }
+.tabs { padding: 0 16px 8px; }
+.tabs .seg { overflow-x: auto; }
+.sheet .body { flex: 1; overflow: auto; padding: 0 16px 24px; }
+.sheet footer { display: flex; gap: 8px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.sheet footer .pri { flex: 1; justify-content: center; }
+
+/* the i popup */
+.pop { position: fixed; z-index: 31; left: 12px; right: 12px; bottom: 12px; max-width: 380px; margin: 0 auto; padding: 16px; border-radius: 22px; background: var(--panel-2); box-shadow: 0 20px 60px rgba(0, 0, 0, .5); opacity: 0; transform: translateY(16px) scale(.96); pointer-events: none; transition: opacity .2s, transform .28s var(--ease); }
+.pop.on { opacity: 1; transform: none; pointer-events: auto; }
+@media (min-width: 900px) { .pop { bottom: auto; top: 50%; translate: 0 -50%; } }
+.pop-shade { z-index: 30; }
+.pop b { font-size: var(--f-l); }
+.pop p { margin: 6px 0 12px; color: var(--mute); }
+.demo { position: relative; padding: 12px; border-radius: 14px; background: var(--bg); min-height: 120px; }
+.demo .state { display: flex; align-items: center; gap: 8px; font-size: var(--f-s); color: var(--mute); margin-bottom: 10px; }
+.demo .state .sw { scale: .8; }
+.demo .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.demo .t { height: 26px; padding: 0 9px; border-radius: 8px; background: var(--panel-2); font: 12px/26px ui-monospace, Consolas, monospace; transition: opacity .35s, max-width .35s, padding .35s, background .35s; max-width: 220px; overflow: hidden; white-space: nowrap; }
+.demo .t.on-only, .demo.on .t.off-only { max-width: 0; padding: 0; opacity: 0; }
+.demo.on .t.on-only { max-width: 220px; padding: 0 9px; opacity: 1; background: var(--accent-soft); }
+.demo .t.off-only { background: rgba(242, 99, 126, .16); }
+.demo svg { display: block; margin: 0 auto 8px; }
+.demo .crop { transition: all .5s var(--ease); }
+.demo .msg { display: grid; gap: 6px; }
+.demo .ln { height: 8px; border-radius: 4px; background: var(--panel-2); }
+.demo .img { height: 0; border-radius: 8px; background: linear-gradient(135deg, #4a3a8e, #24345c); opacity: 0; transition: height .4s var(--ease), opacity .4s; }
+.demo:not(.on) .img.off-only, .demo.on .img.on-only { height: 42px; opacity: 1; }
+.demo .cap { margin-top: 10px; font-size: var(--f-s); color: var(--mute); min-height: 18px; }
+.demo .cap span { display: none; } .demo:not(.on) .cap .a, .demo.on .cap .b { display: inline; }
+
+/* chat screen: one window frame for every floating thing */
+.chat { position: relative; min-height: calc(100dvh - 60px); padding: 12px 16px 220px; }
+.bubble { max-width: 560px; margin: 0 auto 12px; padding: 12px 14px; border-radius: 16px; background: var(--panel); }
+.bubble .ln { height: 9px; margin: 7px 0; border-radius: 5px; background: var(--panel-2); }
+.bubble .shot { height: 150px; margin: 10px 0 4px; border-radius: 12px; background: linear-gradient(135deg, #4a3a8e, #24345c); }
+.dock { position: fixed; z-index: 8; right: 12px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; }
+.fab { width: 48px; height: 48px; border-radius: 16px; background: var(--accent); color: #fff; display: grid; place-items: center; box-shadow: 0 8px 24px rgba(0, 0, 0, .4); }
+.win { position: fixed; z-index: 16; right: 12px; bottom: 76px; width: min(360px, calc(100vw - 24px)); max-height: 70dvh; display: flex; flex-direction: column; border-radius: 20px; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0, 0, 0, .55); transform-origin: bottom right; animation: winin .26s var(--ease); }
+@keyframes winin { from { opacity: 0; transform: scale(.9); } }
+.win header { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px 14px; cursor: grab; }
+.win header b { flex: 1; }
+.win .seg { margin: 0 10px 8px; }
+.win .body { overflow: auto; padding: 0 10px 10px; }
+.win footer { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--line); }
+.win footer .btn { flex: 1; justify-content: center; }
+.big { height: 190px; border-radius: 14px; background: linear-gradient(135deg, #4a3a8e, #24345c); margin-bottom: 8px; }
+.strip { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 8px; }
+.strip i { flex: none; width: 46px; height: 58px; border-radius: 8px; background: linear-gradient(135deg, #3a2d6e, #1f2a48); }
+.strip i.on { outline: 2px solid var(--accent); }
+
+.acts { display: flex; gap: 6px; margin-top: 10px; }
+.win footer .acts { flex: 1; margin: 0; }
+.acts .btn { flex: 1; min-width: 0; padding: 0 8px; justify-content: center; }
+.acts .btn:last-child { flex: none; }
+.name.blank { display: none; }
+.show-old .name.blank { display: block; }
+.reader { position: fixed; inset: 0; z-index: 15; display: flex; flex-direction: column; background: linear-gradient(180deg, #2a2340, #0b0c14); animation: winin .26s var(--ease); }
+.reader header { display: flex; align-items: center; gap: 8px; padding: 12px 14px; }
+.reader header b { flex: 1; font-size: var(--f-l); }
+.stage { flex: 1; display: grid; place-items: end center; overflow: hidden; }
+.sprite { width: 160px; height: 62%; border-radius: 90px 90px 0 0; background: linear-gradient(180deg, #6a57a8, #2a2850); opacity: .85; animation: breathe 3.2s ease-in-out infinite; transform-origin: bottom; }
+@keyframes breathe { 50% { transform: scaleY(1.012); } }
+.linebox { margin: 0 12px; padding: 14px 16px; border-radius: var(--r-card); background: rgba(12, 15, 24, .92); border: 1px solid var(--line); cursor: pointer; }
+.linebox b { color: #b79cff; }
+.linebox p { margin: 6px 0 0; font-size: var(--f-l); min-height: 48px; }
+.linebox em { float: right; font-style: normal; font-size: var(--f-s); color: var(--mute); }
+.reader footer { display: flex; gap: 8px; align-items: center; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); }
+.reader footer .grow { flex: 1; }
+.now { padding: 12px 14px; border-radius: var(--r-card); background: var(--panel); }
+.now span { color: var(--mute); }
+.now .chips { margin-top: 10px; justify-content: center; }
+.toast { position: fixed; z-index: 40; left: 50%; bottom: 24px; translate: -50% 0; padding: 10px 16px; border-radius: 999px; background: #fff; color: #111; font-size: var(--f-s); opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap; }
+.toast.on { opacity: 1; }
+.empty { padding: 40px 16px; text-align: center; color: var(--mute); }
+.hit { display: block; width: 100%; text-align: left; padding: 12px 14px; border-top: 1px solid var(--line); }
+.hit:first-child { border-top: 0; }
+.hit em { display: block; font-style: normal; font-size: var(--f-s); color: var(--mute); }
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="rail" id="rail"></nav>
+  <main id="main">
+    <div class="top" id="top"></div>
+    <div id="page"></div>
+  </main>
+</div>
+<div class="shade" id="shade" data-close="sheet"></div>
+<aside class="sheet" id="sheet"></aside>
+<div class="shade pop-shade" id="popShade" data-close="pop"></div>
+<div class="pop" id="pop"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ---------------------------------------------------------------- icons */
+const IC = {
+  home: 'M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z',
+  draw: 'M4 5h16v14H4z M4 16l5-5 4 4 3-3 4 4 M8.5 9.5h.01',
+  sound: 'M4 10v4h3l5 4V6L7 10z M16 9a4 4 0 0 1 0 6 M18.5 6.5a8 8 0 0 1 0 11',
+  viewer: 'M3 5h18v14H3z M3 9h18 M6 7h.01 M9 7h.01',
+  chars: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 20a8 8 0 0 1 16 0',
+  styles: 'M4 20c3 0 5-1 5-4a3 3 0 0 0-3-3c-2 0-3 2-3 4 0 1-.5 2-1.5 2.5 M10 14l9-9a2 2 0 0 1 2.8 2.8l-9 9',
+  gallery: 'M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z',
+  link: 'M9 3v5 M15 3v5 M6 8h12v3a6 6 0 0 1-12 0z M12 17v4',
+  screen: 'M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M11 18h2',
+  backup: 'M4 8l8-4 8 4v8l-8 4-8-4z M4 8l8 4 8-4 M12 12v8',
+  more: 'M4 7h10 M18 7h2 M4 17h4 M12 17h8 M16 5v4 M10 15v4',
+  chat: 'M4 5h16v11H9l-5 4z',
+  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M20 20l-4-4',
+  back: 'M15 5l-7 7 7 7', chev: 'M9 5l7 7-7 7', x: 'M6 6l12 12 M18 6L6 18',
+  plus: 'M12 5v14 M5 12h14', bolt: 'M13 3L5 14h6l-1 7 8-11h-6z', dots: 'M6 12h.01 M12 12h.01 M18 12h.01',
+  min: 'M6 12h12', redo: 'M20 11a8 8 0 1 0-2.3 6 M20 4v7h-7', tag: 'M4 4h8l8 8-8 8-8-8z M8 8h.01', stop: 'M7 7h10v10H7z',
+  play: 'M8 5l11 7-11 7z', folder: 'M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
+};
+const ic = (n, s = 20) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${IC[n]}"/></svg>`;
+
+/* ---------------------------------------------------------------- data
+   A row: n name · k kind · v value · o options · unit · old (its 1.x label) · info (popup key)
+          kids (rows shown while the row is on; `on` lists the values that count as on) */
+const yes = [['1', '켜기'], ['0', '끄기']];
+const AREAS = {};
+AREAS.draw = { name: '그림', sections: [
+  { t: '언제 그릴까', rows: [
+    { n: '답장이 오면 자동으로', k: 'sw', v: true, old: '응답 후 자동 생성', kids: [
+      { n: '짧은 답장은 건너뛰기', k: 'sw', v: false, old: '글자수 제한 · 자 이하', kids: [{ n: '기준', k: 'num', v: 200, step: 50, unit: '자 이하' }] },
+    ] },
+    { n: '한 답장에', k: 'range', v: [1, 3], unit: '장', old: '생성 장수' },
+    { n: '그림 태그를 쓰는 모델', k: 'seg', v: 'main', o: [['main', '메인 모델'], ['aux', '보조 모델']], info: 'who', old: 'Risu 메인 모델 메시지 스트리밍 중에 태그 생성', on: ['main'], kids: [
+      { n: '태그가 나오는 대로 바로 그리기', k: 'sw', v: true, old: '이미지 바로 생성' },
+      { n: '처음 보는 인물은 외형부터 만들기', k: 'sw', v: true, info: 'fill', old: '외형 없는 인물은 보조 모델로 채우고 생성' },
+    ] },
+  ], adv: [
+    { n: '한 그림에 최대', k: 'num', v: 6, min: 1, max: 6, unit: '명', old: '캐릭터 수 제한' },
+    { n: '앞 대화 읽기', k: 'num', v: 0, max: 20, unit: '개', old: '포함할 채팅수' },
+    { n: '저장된 캐릭터를 전부 알려 주기', k: 'sw', v: false, info: 'rosterAll', old: '저장된 캐릭터 목록 전부 보내기' },
+    { n: '새 캐릭터를 목록 맨 앞에', k: 'sw', v: true, old: '새 캐릭터를 맨 앞에 쓰기' },
+    { n: '에셋 정보 참고', k: 'sw', v: false, old: '에셋 메타데이터 참고' },
+    { n: '태그 괄호', k: 'sel', v: 'a', o: [['a', '[[ ]]'], ['b', '⟦ ⟧'], ['c', '%% %%'], ['d', '$$ $$'], ['e', '@@ @@']], old: '블록 괄호' },
+    { n: '답장 쓰는 중에 미리 그리기', note: 'beta', k: 'sw', v: false, old: '줄 단위 선행생성(beta)', kids: [
+      { n: '몇 줄마다', k: 'num', v: 30, min: 2, max: 100, unit: '줄' }, { n: '그때마다', k: 'range', v: [1, 1], unit: '장' } ] },
+    { n: '이 말이 나오면 거기까지만 그리기', k: 'sw', v: false, old: '스트리밍 키워드', kids: [{ n: '말', k: 'text', v: '', ph: 'future plan, RP-Guide' }] },
+    { n: '본문 끝 표시 받기', k: 'sw', v: false, old: '⚛️ omni 보조 프롬' },
+  ] },
+  { t: '무엇을 참고할까', rows: [
+    { n: '로어북', k: 'sw', v: true, old: 'Lorebook 주입' },
+    { n: '캐릭터 설명', k: 'sw', v: true, old: 'CharInfo' },
+    { n: '내 페르소나', k: 'sw', v: true, old: 'UserInfo' },
+  ], adv: [
+    { n: '모든 채팅 캐릭터는 지금 페르소나만', k: 'sw', v: false, old: '전역 캐릭터는 현재 페르소나만' },
+    { n: '한 번 잡힌 외형 이어 쓰기', k: 'sw', v: true, old: 'CharAppearance 누적' },
+    { n: '로어북 추가 태그', k: 'sel', v: 'c', o: [['c', '캐릭터 것만'], ['a', '전부'], ['n', '안 넣기']], old: 'lb-xnai.lb.extra' },
+  ] },
+  { t: '그림에 적을 것', rows: [
+    { n: '문장 설명', k: 'seg', v: 'short', o: [['off', '안 넣기'], ['short', '짧게'], ['detailed', '자세히'], ['sup', '태그 보완']], info: 'natural', old: '자연어 base' },
+    { n: '옷', k: 'sw', v: true, old: '코스튬' },
+    { n: '키', k: 'sw', v: true, old: '캐릭터 키 넣기' },
+    { n: '나이', k: 'sw', v: true, old: '캐릭터 나이 넣기' },
+    { n: '화면에 보이는 것만', k: 'sw', v: true, info: 'frame', old: '구도에 맞는 태그만' },
+    { n: '인물 자리 정하기', k: 'sw', v: true, info: 'coords', old: 'NAI 위치 좌표' },
+    { n: '그림 비율 알아서', k: 'sw', v: true, old: '자동 비율 조절' },
+    { n: '중심 인물', k: 'sel', v: 'off', o: [['off', '없음'], ['f', '여성'], ['m', '남성'], ['llm', '모델이 고름']], old: '중점 캐릭터', on: ['f', 'm', 'llm'], kids: [
+      { n: '세기', k: 'num', v: 1.2, step: 0.1, max: 5, old: '중점강도' },
+      { n: '얼마나 자주', k: 'sel', v: 'd', o: [['d', '필요할 때만'], ['s', '자주'], ['a', '항상'], ['m', '직접 적기']], old: '프롬프트 강도' } ] },
+  ], adv: [
+    { n: '문장 언어', k: 'seg', v: 'en', o: [['en', 'English'], ['ja', '日本語']], old: 'V5 자연어 태그' },
+    { n: '사람 수 태그', k: 'sel', v: 'g', o: [['g', '성별로 나눠'], ['c', '인원수 girl'], ['p', '인원수 people'], ['n', '안 넣기']], old: '사람 태그 자동넣기' },
+    { n: '사람 수 태그 세기', k: 'num', v: 1, step: 0.1, max: 5, old: '사람 태그 강조 (0–5)' },
+    { n: '혼자면 solo', k: 'sw', v: true, old: '캐릭 1명일 때 solo' },
+    { n: '아무도 없으면 no humans', k: 'sw', v: true, old: '캐릭 없을 때 no humans' },
+    { n: '성기 태그는 보일 때만', k: 'sw', v: true, old: 'pussy·penis는 보일 때만' },
+    { n: '장소 태그 세기', k: 'num', v: 1, step: 0.1, max: 5, old: '장소태그 강조 조절' },
+  ] },
+  { t: '닮게 그리기', rows: [
+    { n: '캐릭터마다 참고 그림 쓰기', k: 'seg', v: 'off', o: [['off', '안 씀'], ['vibe', 'Vibe'], ['img', 'Image']], info: 'ref', old: '캐릭터 참고이미지', on: ['vibe', 'img'], kids: [
+      { n: '세기', k: 'num', v: 0.6, step: 0.1, max: 1, old: '참고 Strength' },
+      { n: '충실도', k: 'num', v: 1, step: 0.1, max: 1, old: '참고 Fidelity' },
+      { n: '무엇을 닮게', k: 'sel', v: 'c', o: [['c', '인물'], ['s', '그림체'], ['o', '옷']], old: '참고 Image 종류' } ] },
+  ], adv: [
+    { n: '모든 그림에 쓸 참고 그림', k: 'img', old: '모델 설정 › 참고 이미지' },
+    { n: '세기 · 충실도', k: 'btn', o: [['0.6'], ['1.0']], old: 'Strength · Fidelity · Reference Type' },
+    { n: '모든 그림에 쓸 Vibe 그림', k: 'sw', v: false, old: '모델 설정 › Vibe', kids: [{ n: '그림', k: 'img' }, { n: '세기', k: 'num', v: 0.6, step: 0.1, max: 1 }, { n: '정보량', k: 'num', v: 1, step: 0.1, max: 1 }] },
+  ] },
+  { t: '대사', rows: [
+    { n: '그림에 대사 넣기', note: 'V5', k: 'sw', v: false, old: 'NAI5 대사삽입', kids: [
+      { n: '말풍선 세기', k: 'num', v: 1, step: 0.1, max: 5, old: '말풍선 강조' },
+      { n: '글씨 크게', k: 'sw', v: false, old: '말풍선 글씨 크게' },
+      { n: '대사도 같이 세게', k: 'sw', v: false, old: '텍스트 대사도 같이 강조하기' } ] },
+  ] },
+  { t: '만화', rows: [
+    { n: '만화로도 그리기', k: 'sw', v: true, old: '만화 생성', kids: [
+      { n: '그림 중 만화', k: 'pct', v: 30, old: '만화 생성 비율 (%)' },
+      { n: '모양', k: 'seg', v: 'llm', o: [['llm', '알아서'], ['w', '가로'], ['t', '세로'], ['s', '정사각']], old: '만화 비율' } ] },
+  ], adv: [
+    { n: '만화 태그 요청', k: 'sel', v: '1', o: [['1', '답장마다 한 번'], ['s', '그림마다'], ['m', '메인 태그와 함께']], old: '만화 LLM' },
+    { n: '그리는 순서', k: 'sel', v: 'o', o: [['o', '겹쳐서'], ['a', '태그 다 쓰고']], old: '생성 순서' },
+    { n: '칸 자리', k: 'sel', v: 'l', o: [['l', '모델이 알아서'], ['p', 'Position'], ['a', 'AI choice']], old: '위치' },
+    { n: 'Steps', k: 'num', v: 28, max: 50 }, { n: '샘플러', k: 'sel', v: 'k', o: [['k', '그대로'], ['a', 'Euler Ancestral'], ['e', 'Euler']] },
+    { n: '가이던스', k: 'num', v: 5, step: 0.5, max: 10 }, { n: '리스케일', k: 'num', v: 0, step: 0.1, max: 1 },
+    { n: '만화 지시문', k: 'area', v: '', old: '만화 작가의 노트' },
+    { n: '앞에 붙일 태그', k: 'area', v: '' }, { n: '뒤에 붙일 태그', k: 'area', v: '' },
+  ] },
+  { t: '화질 · 저장', rows: [
+    { n: '두 배로 키우기', note: 'Anlas 사용', k: 'sw', v: false, old: 'Anlas 소모해서 업스케일 하기' },
+    { n: '저장 형식', k: 'seg', v: 'webp', o: [['webp', 'WebP'], ['png', 'PNG 원본']], old: '원본으로 저장', on: ['webp'], kids: [
+      { n: '화질', k: 'pct', v: 90, min: 50, old: '이미지 WebP 품질 (%)' } ] },
+  ], adv: [
+    { n: '🆙 버튼이 하는 일', k: 'sel', v: 'p', o: [['p', 'PNG 원본 받기'], ['u', 'Anlas로 키우기'], ['b', '둘 다']], old: '🆙 버튼 방식' },
+    { n: '그림 정보 같이 저장', k: 'sw', v: true, old: 'WebP 메타데이터 쓰기' },
+    { n: '채팅에 남길 땐 PNG', k: 'sw', v: false, old: '박제는 PNG 원본' },
+    { n: '무손실 WebP', note: 'ComfyUI', k: 'sw', v: false, old: 'WebP 무손실' },
+  ] },
+] };
+
+AREAS.styles = { name: '스타일',
+  lib: { find: '스타일 찾기', add: '새 스타일', sheet: 'style', menuKey: '스타일', items: [
+    ['프리셋 1', 'NAI4', '1순위', '#4b3a94', '#1b2340'], ['프리셋 2', 'NAI5', '2순위', '#27506b', '#182038'], ['말랑', 'NAI4', '', '#6b3a62', '#231a38'],
+    ['깔끔', 'NAI5', '', '#2f5a4a', '#16202c'], ['리얼', 'NAI5', '', '#5a4a2f', '#201c18'], ['수묵', 'NAI4', '', '#3d4250', '#15171d'], ['📁 분위기', '6개', '', '#2a3150', '#141927'] ] },
+  sections: [
+    { t: '모든 그림에 붙일 태그', rows: [
+      { n: '맨 앞', k: 'area', v: '', ph: '스타일보다 앞에', old: '고정 프롬프트 (앞)' },
+      { n: '품질 태그 앞', k: 'area', v: '', ph: '장면 뒤에', old: '고정 프롬프트 (뒤)' } ] },
+  ] };
+
+AREAS.chars = { name: '캐릭터',
+  lib: { find: '이름 · 별칭 · 외형', add: '새 캐릭터', sheet: 'char', menuKey: '캐릭터', scope: ['이 채팅', '모든 채팅'], items: [
+    ['린', '교복 · 목소리 있음', '', '#7a3a5c', '#231a38'], ['유저', '사복', '', '#2f5a6b', '#16202c'], ['한진우', '외형 없음', '!외형 없음', '#3d4250', '#15171d'], ['📁 조연', '4명', '', '#2a3150', '#141927'] ] },
+  sections: [
+    { t: '캐릭터 공통', rows: [
+      { n: '내 시점으로 그리기', k: 'sw', v: false, old: 'POV' },
+      { n: '저장하는 곳', k: 'seg', v: 'lore', o: [['lore', '봇 로어북'], ['plug', '플러그인']], old: '캐릭터 목록 저장 위치' } ] },
+  ] };
+
+AREAS.gallery = { name: '갤러리',
+  lib: { find: '캐릭터 · 채팅', add: '고르기', sheet: '', menuKey: '갤러리', scope: ['최신', '오래된', '★만'], items: [
+    ['린 · 교실', '오늘', '', '#4b3a94', '#1b2340'], ['린 · 옥상', '오늘', '', '#6b3a62', '#231a38'], ['만화 · 3컷', '어제', '', '#27506b', '#182038'],
+    ['유저 · 카페', '어제', '', '#2f5a4a', '#16202c'], ['한진우', '3일 전', '', '#5a4a2f', '#201c18'], ['린 · 비', '3일 전', '', '#3d4250', '#15171d'] ] },
+  sections: [] };
+
+AREAS.screen = { name: '화면', sections: [
+  { t: '채팅 속 그림', rows: [
+    { n: '그림을 채팅 안에 보여 주기', k: 'sw', v: true, old: '이미지 채팅에', kids: [
+      { n: '크기', k: 'pct', v: 100, min: 30, old: '이미지 채팅 배율 (%)' } ] },
+    { n: '다 그리면 채팅에 남기기', k: 'sw', v: true, info: 'keep', old: '생성완료 시 채팅에 박제', kids: [
+      { n: '접어서 남기기', k: 'sw', v: false, old: '박제이미지 접혀있는게 기본' } ] },
+    { n: '그림 크게 보기', k: 'sel', v: '2', o: [['0', '안 씀'], ['2', '두 번 탭'], ['3', '세 번 탭'], ['h', '길게 누르기'], ['h2', '길게 + 두 번 탭']], old: '이미지 크게보기' },
+  ], adv: [
+    { n: '그림 자리', k: 'seg', v: 'b', o: [['f', '글 앞'], ['b', '글 뒤']], old: '선택된글 위치' },
+  ] },
+  { t: '버튼', rows: [
+    { n: '메시지마다 버튼 줄', k: 'sw', v: true, info: 'fan', old: '채팅안에 바로가기툴 추가', kids: [{ n: '접어 두기', k: 'sw', v: false, old: '바로가기툴 접어두기' }] },
+    { n: '화면 옆 버튼', k: 'sw', v: true, old: '플로팅 태그' },
+    { n: 'Risu 설정에 바로가기', k: 'sw', v: true, old: 'Risu 설정 바로가기' },
+  ] },
+  { t: '창', rows: [
+    { n: '그림 창', k: 'sw', v: true, old: '플로팅 뷰어', kids: [
+      { n: '접었을 때', k: 'sel', v: 'i', o: [['i', '작은 아이콘'], ['b', '얇은 줄'], ['f', '큰 버튼']], old: '접힘 표시 방식' } ] },
+    { n: '창 자리', k: 'btn', o: [['처음 자리로'], ['맨 앞으로']], old: '창위치 초기화 · 뷰어 앞으로' },
+  ] },
+  { t: '알림', rows: [
+    { n: '진행 알림', k: 'sw', v: true, old: '진행 토스트', kids: [
+      { n: '자리', k: 'sel', v: 'tr', o: [['tl', '왼쪽 위'], ['bl', '왼쪽 아래'], ['tr', '오른쪽 위'], ['br', '오른쪽 아래'], ['tc', '가운데 위']], old: '토스트 위치' } ] },
+    { n: '다 그리면 소리', k: 'sel', v: '0', o: [['0', '없음'], ['1', '띠링'], ['2', '부드럽게'], ['3', '종소리'], ['4', '크게']], old: '이미지 생성 완료 알림음' },
+    { n: '읽던 자리 지키기', k: 'sw', v: true, old: '스크롤 붙잡기', kids: [{ n: '답장이 써지는 중에도', k: 'sw', v: true, old: '스트리밍 스크롤 붙잡기' }] },
+  ] },
+] };
+
+AREAS.link = { name: '연결', sections: [
+  { t: '그림 모델', rows: [
+    { n: '쓸 곳', k: 'seg', v: 'nai', o: [['nai', 'NovelAI'], ['comfy', 'ComfyUI']], old: '모델 설정 › NovelAI / ComfyUI' },
+    { n: 'NovelAI', k: 'nav', chip: ['', '연결됨'], open: 'nai' },
+    { n: 'ComfyUI', k: 'nav', chip: ['off', '안 씀'], open: 'comfy' },
+    { n: '버전', k: 'seg', v: '5', o: [['5', 'V5'], ['4', 'V4']], old: 'NAI5 / NAI4 탭' },
+  ], adv: [
+    { n: '모델이 장면마다 버전 고르기', k: 'sw', v: false, old: 'LLM한테 V4/V5 선택권' },
+    { n: '항상 V5만', k: 'sw', v: false, old: '무조건 NAI V5만' },
+    { n: 'V5 한도가 끝나면 V4로', k: 'sw', v: true, old: '할당량 끝나면 NAI4 폴백' },
+    { n: '기다리는 시간', k: 'num', v: 120, step: 10, unit: '초', old: 'Timeout (sec)' },
+  ] },
+  { t: '글 모델', rows: [
+    { n: '그림 태그 쓰기', k: 'nav', chip: ['', 'Risu 보조'], open: 'llm', old: '태그 LLM › 메인 태깅' },
+    { n: '만화 태그 쓰기', k: 'nav', chip: ['', '위와 같음'], open: 'llm', old: '태그 LLM › 만화생성' },
+    { n: '그림 보고 외형 읽기', k: 'nav', chip: ['warn', '모델 필요'], open: 'llm', old: '태그 LLM › 오토태그' },
+    { n: '캐릭터 · 에셋 만들기', k: 'nav', chip: ['', 'Risu 보조'], open: 'llm', old: '태그 LLM › 에셋' },
+  ] },
+  { t: '소리 모델', rows: [
+    { n: '목소리 만드는 곳', k: 'sel', v: 'fish', o: [['fish', 'Fish Audio'], ['iro', 'Irodori · 내 서버'], ['gem', 'Gemini'], ['el', 'ElevenLabs']], old: 'TTS 엔진 · 음성을 만드는 곳' },
+    { n: '목소리 연결', k: 'nav', chip: ['warn', '키 필요'], open: 'tts', old: 'Fish Audio · Irodori · Gemini · ElevenLabs 음성 생성' },
+    { n: '효과음 · 음악 만들기', k: 'nav', chip: ['off', '안 씀'], open: 'conn', old: 'ElevenLabs · 효과음·BGM 생성' },
+  ] },
+  { t: '고르는 모델', rows: [
+    { n: '글 모델', k: 'nav', chip: ['', 'Risu 보조'], open: 'llm', old: '보조 LLM · 새 화자의 음성 고르기' },
+    { n: 'JEV', k: 'nav', chip: ['off', '안 씀'], open: 'conn', info: 'jev', old: 'JEV · 음성 프리셋 선택' },
+    { n: '뜻 비교', k: 'nav', chip: ['', 'OpenAI'], open: 'conn', info: 'emb', old: '임베딩 · 효과음·BGM 고르기' },
+  ] },
+  { t: '번역', rows: [
+    { n: '번역 연결', k: 'nav', chip: ['off', '안 씀'], open: 'conn', old: '번역 모델 · 연결 설정' },
+  ] },
+] };
+
+AREAS.backup = { name: '백업', sections: [
+  { t: '전부', rows: [
+    { n: '모든 설정', k: 'io', old: '상단 EXPORT · IMPORT / 디버그 › 백업' },
+    { n: 'API 키도 같이 내보내기', k: 'sw', v: false, old: '모든 설정 내보내기 (키 포함 / 제외)' },
+  ] },
+  { t: '골라서', rows: [
+    { n: '스타일', k: 'io', old: '스타일 프리셋 › 가져오기 · 내보내기' },
+    { n: '캐릭터 · 이 채팅', k: 'io', old: '캐릭터 › 가져오기 · 내보내기' },
+    { n: '캐릭터 · 모든 채팅', k: 'io', old: '전역 로스터 › JSON' },
+    { n: '프롬프트', k: 'io', old: '프롬프트 › 보내기 · 가져오기' },
+    { n: '모든 그림에 붙일 태그', k: 'io', old: '고정 프롬프트 › EXPORT · IMPORT' },
+    { n: '소리 설정', k: 'io', old: 'TTS 설정 내보내기 · BGM·효과음 설정 파일' },
+    { n: '목소리 목록', k: 'io', old: '음성 목록 › 파일 ⋯ · 폴더 ⋯ · Irodori 내보내기' },
+    { n: '음악 · 효과음 목록', k: 'io', old: 'BGM 목록 · 효과음 목록 › 파일 ⋯' },
+  ] },
+  { t: '설정 묶음', rows: [
+    { n: '지금 묶음', k: 'sel', v: 'a', o: [['a', '기본'], ['b', '가볍게'], ['c', '만화 위주']], old: '설정 프리셋' },
+    { n: '', k: 'btn', o: [['적용', 'pri'], ['지금 설정 저장'], ['새로'], ['복제'], ['삭제', 'bad']] },
+    { n: '묶음 파일', k: 'io', old: '설정 프리셋 › JSON 내보내기 · 가져오기' },
+  ] },
+  { t: '지우기', rows: [
+    { n: '창 자리', k: 'btn', o: [['처음으로']] },
+    { n: '참고 그림', k: 'btn', o: [['모두 지우기', 'bad']], old: '레퍼런스 이미지 초기화' },
+    { n: '안 쓰는 캐릭터 기억', k: 'btn', o: [['정리']], old: '고아 메모리 정리' },
+    { n: '모든 설정', k: 'btn', o: [['처음으로', 'bad']], old: '전체 초기화' },
+  ] },
+] };
+
+AREAS.more = { name: '고급', sections: [
+  { t: '모델 다루기', rows: [
+    { n: '태그가 깨지면 다시 요청', k: 'sw', v: true, old: '태거 오류 시 재시도' },
+    { n: '역바 · 태칼 자동', k: 'sel', v: 'off', o: [['off', '직접 정함'], ['auto', '모델 보고 자동'], ['g', 'Gemini'], ['d', 'DeepSeek'], ['z', 'GLM']], info: 'guard', old: '역바태칼 프리셋', on: ['off'], kids: [
+      { n: '역바', k: 'seg', v: 'off', o: [['off', '안 함'], ['memo', '비망록'], ['auth', '권위']], old: '역바', on: ['memo', 'auth'], kids: [
+        { n: '전할 말', k: 'area', v: '', ph: '이번 장면은 밤, 비 오는 거리', old: '비망록 내용' }, { n: '중심 인물', k: 'text', v: '', old: '포커스 캐릭터' } ] },
+      { n: '태칼', k: 'sw', v: false, old: '태칼' } ] },
+    { n: '가벼운 모델용 전처리', k: 'sw', v: false, old: '전처리(저능력 모델용)' },
+  ] },
+  { t: '프롬프트', rows: [
+    { n: '그림 태그 지시문', k: 'nav', note: '묶음 3개', open: 'prompt', old: '메인 태거 작가의 노트 · 프리셋' },
+    { n: '에셋 지시문', k: 'nav', open: 'prompt', old: '에셋 태거 작가의 노트' },
+    { n: '모두에게 전할 지시문', k: 'nav', open: 'prompt', old: '전역 작가의 노트' },
+    { n: '캐릭터 공통 태그', k: 'nav', open: 'prompt', old: '공통 캐릭터 프롬프트' },
+  ], adv: ['tagger', 'format', 'prefill', 'prefill_user', 'jailbreak', '전처리', 'preset_1', 'lore_inject', 'char_inject', 'appearance_inject', 'command_reroll', 'command_char_edit', 'lorefilter_scan', 'comic']
+      .map(name => ({ n: name, k: 'nav', open: 'prompt' })).concat([{ n: '프롬프트 전부', k: 'btn', o: [['기본값으로', 'bad']], old: '프롬프트 › 기본값' }]) },
+  { t: '문제 해결', rows: [
+    { n: '기록 창 띄우기', k: 'sw', v: false, old: '디버그 패널' },
+    { n: 'NovelAI 남은 한도', k: 'nav', note: 'Opus · 9,820', open: '', old: '디버그 › 할당량' },
+    { n: '기록', k: 'nav', open: '', old: '디버그 › 로그 · 스크롤 · 태깅' },
+  ] },
+  { t: '정보', rows: [
+    { n: '업데이트 내역', k: 'nav', note: '2.0.0', open: '' },
+  ] },
+] };
+/* one vocabulary for "who picks": voices, music, effects and backgrounds all ask the same question */
+const PICK = [['auto', '알아서'], ['free', '글자만 · 무료'], ['emb', '뜻 비교'], ['jev', 'JEV'], ['llm', '글 모델']];
+
+AREAS.sound = { name: '소리', sections: [
+  { t: '목소리', rows: [
+    { n: '목소리로 읽기', k: 'sw', v: true, old: 'TTS 사용', kids: [
+      { n: '새 답장이 오면 바로', k: 'sw', v: true, old: '새 답변 완료 후 자동 재생' },
+      { n: '끝까지 이어 읽기', k: 'sw', v: true, old: '다음 구간 이어 읽기' },
+      { n: '나레이션도', k: 'sw', v: true, old: '나레이션 읽기' },
+      { n: '빠르기', k: 'sel', v: '1', o: [['0.8', '0.8×'], ['1', '1×'], ['1.2', '1.2×'], ['1.5', '1.5×']], old: '음성 배속' },
+      { n: '크기', k: 'pct', v: 80, old: '재생 볼륨' },
+      { n: '목소리 목록', k: 'nav', note: '42개', open: 'voices', old: 'TTS 설정 › 음성 목록 탭' },
+    ] },
+  ], adv: [
+    { n: '▶ 누르면 읽기', k: 'sw', v: true, old: '버튼 눌렀을 때 재생하기' },
+    { n: '마우스를 올리면 읽기', k: 'sw', v: false, old: '마우스오버 시 바로 재생하기' },
+    { n: '그림 속 글도 읽기', k: 'sw', v: false, old: '옴니 삽화 텍스트 읽기' },
+    { n: '나레이션 크기', k: 'pct', v: 80, old: '나레이션 볼륨' },
+    { n: '생각은 울리게', k: 'sel', v: '0', o: [['0', '안 함'], ['1', '약하게'], ['2', '중간'], ['3', '강하게']], old: '생각 에코' },
+    { n: '크기 고르게', note: 'Fish', k: 'sw', v: true, old: '목소리 크기 자동 조절' },
+    { n: '말 중간 감정', k: 'sw', v: true, old: '대사 중간 감정 태그' },
+    { n: '기본 억양', note: 'Fish', k: 'text', v: '', old: '기본 억양' },
+    { n: '고를 수 있는 빠르기', k: 'text', v: '0.8, 1, 1.2, 1.5', old: '커스텀 배속 목록' },
+  ] },
+  { t: '읽지 않을 것', rows: [
+    { n: '짧은 줄', k: 'num', v: 2, unit: '자 이하', old: '생성에서 제외할 글자 수' },
+    { n: '기호만 있는 줄', k: 'sw', v: true, old: '숫자·기호만 있는 줄 건너뛰기' },
+    { n: '괄호 안', k: 'sw', v: false, old: '괄호 안의 말도 빼고 읽기' },
+  ], adv: [
+    { n: '이 말이 든 줄', k: 'area', v: '', ph: '상태창, 시스템 안내', old: '이 텍스트 포함하면 생성 안 함' },
+    { n: '빼고 읽을 글자', k: 'text', v: '*~', old: '생략할 문자들' },
+  ] },
+  { t: '새 인물의 목소리', rows: [
+    { n: '알아서 정해 주기', k: 'sw', v: true, old: '새 캐릭터 음성 자동 배정', kids: [
+      { n: '고르는 방법', k: 'sel', v: 'llm', o: PICK.slice(2), old: '음성 선택 모델' } ] },
+  ], adv: [
+    { n: '고를 때 대화도 보여 주기', k: 'sw', v: true, old: '음성 고를 때 채팅 내용 포함' },
+    { n: '첫 대사 이모지로 고르기', k: 'sw', v: false, old: '첫 대사 이모지로 음성 고르기' },
+    { n: 'JEV에게 전할 말', k: 'area', v: '', old: 'JEV 작가의 노트' },
+  ] },
+  { t: '번역해서 듣기', rows: [
+    { n: '번역', k: 'sel', v: 'off', o: [['off', '안 함'], ['llm', '글 모델'], ['gfree', 'Google · 무료'], ['gapi', 'Google Cloud'], ['deepl', 'DeepL']], old: '번역 방식', on: ['llm', 'gfree', 'gapi', 'deepl'], kids: [
+      { n: '어느 말로', k: 'seg', v: 'ja', o: [['ja', '일본어'], ['en', '영어'], ['x', '직접']], old: '도착 언어' } ] },
+  ] },
+  { t: '음악', rows: [
+    { n: '배경 음악', k: 'sw', v: false, old: 'BGM 사용', kids: [
+      { n: '크기', k: 'pct', v: 40, old: 'BGM 볼륨' },
+      { n: '목소리가 나올 때', k: 'pct', v: 20, old: 'TTS 재생 중 BGM' },
+      { n: '고르는 방법', k: 'sel', v: 'auto', o: PICK, old: '곡 고르는 방식' },
+      { n: '음악 목록', k: 'nav', note: '18곡', open: 'bgm', old: 'BGM·효과음 › BGM 목록 탭' },
+    ] },
+  ], adv: [
+    { n: '곡이 바뀔 때 겹치기', k: 'num', v: 2, unit: '초', old: '곡 전환 · 초 크로스페이드' },
+    { n: '읽는 자리에 맞춰 곡 바꾸기', k: 'sw', v: true, old: 'TTS 읽는 위치의 BGM 자동 전환' },
+    { n: '모델에게 음악 표시 받기', k: 'sw', v: true, old: 'LLM에게 BGM 태그 요청' },
+    { n: '무엇을 보고 고를까', k: 'sel', v: 't', o: [['t', '음악 표시'], ['m', '메시지 전체'], ['b', '둘 다']], old: '곡을 고르는 근거' },
+    { n: '쓸 수 있는 음악 표시', k: 'area', v: '', old: 'BGM 태그 목록' },
+    { n: '유튜브 링크 재생', k: 'sw', v: false, old: '유튜브로 재생', kids: [{ n: '유튜브 창 숨기기', k: 'sw', v: true, old: '유튜브 창 숨기기' }] },
+  ] },
+  { t: '효과음', rows: [
+    { n: '효과음', k: 'sw', v: true, old: '효과음 사용', kids: [
+      { n: '크기', k: 'pct', v: 70, old: '효과음 볼륨' },
+      { n: '언제', k: 'seg', v: 'a', o: [['a', '읽으면서'], ['m', '누를 때만']], old: '자동 재생' },
+      { n: '고르는 방법', k: 'sel', v: 'auto', o: PICK, old: '효과음 고르는 방식' },
+      { n: '효과음 목록', k: 'nav', note: '96개', open: 'sfx', old: 'BGM·효과음 › 효과음 목록 탭' },
+      { n: '낱말 → 효과음', k: 'nav', note: '쾅, 똑똑 …', open: 'words', old: '효과음 용어집' },
+    ] },
+  ], adv: [
+    { n: '모델에게 효과음 표시 받기', k: 'sw', v: true, old: 'LLM에게 효과음 표시 요청' },
+    { n: '맞는 게 없으면 만들기', note: 'ElevenLabs', k: 'sw', v: false, old: '맞는 효과음이 없으면 ElevenLabs로 만들기', kids: [{ n: '길이', k: 'num', v: 0, unit: '초 · 0은 자동', old: '생성 길이' }] },
+    { n: '크기 고르게', k: 'sw', v: true, old: '효과음 크기 자동 맞추기' },
+    { n: '앞뒤 조용한 부분 건너뛰기', k: 'sw', v: true, old: '앞뒤 무음 건너뛰기' },
+    { n: '가장 길게', k: 'num', v: 8, unit: '초', old: '효과음 최대 길이' },
+    { n: '함께 볼 앞뒤 문단', k: 'num', v: 1, min: 1, max: 3, unit: '개', old: '함께 보는 앞뒤 문단' },
+    { n: '효과음 설명 붙이기', k: 'sw', v: false, old: '효과음 설명 붙이기' },
+    { n: '이어 읽기에도 넣기', k: 'sw', v: true, old: 'TTS 목록·이어 읽기에 효과음' },
+    { n: '▶를 다른 모듈보다 앞에', k: 'sw', v: false, old: '▶를 다른 모듈보다 먼저 붙이기' },
+    { n: '효과음 표시 모양', k: 'nav', note: '§쾅§', open: '', old: '효과음 규칙' },
+  ] },
+  { t: '채팅에 보이는 모습', rows: [
+    { n: '말한 사람 이름', k: 'sw', v: true, old: '화자 이름 숨기기' },
+    { n: '억양', k: 'sw', v: true, old: '억양 숨기기' },
+    { n: '이모지', k: 'sw', v: true, old: '이모지 숨기기' },
+  ], adv: [
+    { n: '▶ 자리 비워 두기', k: 'sw', v: true, old: '재생 버튼 자리 여백' },
+    { n: '소리 진행 알림', k: 'sw', v: true, old: 'TTS 전용 알림' },
+  ] },
+  { t: '저장 공간', rows: [
+    { n: '목소리', note: '212개 · 84 MB', k: 'btn', o: [['비우기']], old: '캐시 비우기' },
+    { n: '음악', note: '18곡 · 61 MB', k: 'btn', o: [['비우기']], old: 'BGM 기기 저장' },
+  ], adv: [
+    { n: '미리 만들어 둘 줄', k: 'num', v: 3, max: 50, unit: '줄', old: '미리 만들기' },
+    { n: '한꺼번에 만들기', k: 'num', v: 2, min: 1, max: 5, unit: '개', old: 'Fish TTS 최대 동시 요청 · 백그라운드 동시 생성 · 동시 생성 수' },
+    { n: '목소리 저장 한도', k: 'num', v: 200, step: 20, unit: 'MB', old: '음성 캐시 최대 용량 (MB)' },
+    { n: '음악 저장 한도', k: 'num', v: 300, step: 20, unit: 'MB', old: 'BGM 기기 저장 · MB' },
+    { n: '파일 하나 한도', k: 'num', v: 20, unit: 'MB', old: '파일 최대 크기' },
+  ] },
+] };
+
+AREAS.viewer = { name: '옴니 뷰어', sections: [
+  { t: '켜기', rows: [
+    { n: '옴니 뷰어', k: 'sw', v: true, info: 'viewer', old: '빠른 설정 › 옴니 뷰어' },
+    { n: '채팅 버튼으로 열기', k: 'sel', v: 'b', o: [['0', '없음'], ['l', '보던 곳'], ['c', '화면 가운데'], ['b', '둘 다']], old: '바로가기 버튼 · 📽️ 보던 곳 / 🎯 화면 중앙' },
+    { n: '☰ 메뉴로 열기', k: 'sel', v: 'l', o: [['0', '없음'], ['l', '보던 곳'], ['c', '화면 가운데'], ['b', '둘 다']], old: '채팅 ☰ 메뉴 · 📽️ 보던 곳 / 🎯 화면 중앙' },
+  ] },
+  { t: '글', rows: [
+    { n: '글자 크기', k: 'seg', v: 'm', o: [['s', '작게'], ['m', '보통'], ['l', '크게'], ['x', '아주 크게']], old: '글자 크기' },
+    { n: '글자 빠르기', k: 'seg', v: 'm', o: [['0', '즉시'], ['f', '빠르게'], ['m', '보통'], ['s', '느리게']], old: '글자 속도' },
+    { n: '◀ 이전 버튼', k: 'sw', v: true, old: '이전 버튼 타일' },
+  ], adv: [
+    { n: '장면으로 띄우지 않을 말', k: 'area', v: '', ph: '상태창, OOC, 시스템', old: '장면으로 띄우지 않을 단어' },
+    { n: 'risu64로 숨긴 글 풀어 읽기', k: 'sw', v: false, old: 'risu64 난독(base64) 풀어 읽기 · TTS도 같이' },
+  ] },
+  { t: '캐릭터 표정', rows: [
+    { n: '표정 그림 쓰기', k: 'sw', v: true, old: '감정 에셋 사용', kids: [
+      { n: '없는 표정은 그려서 채우기', k: 'sw', v: true, old: '없는 그림 자동 생성' },
+      { n: '봇에 든 그림 쓰기', k: 'sw', v: true, old: '봇에 있는 기존 에셋 쓰기' },
+      { n: '배경 지우기', k: 'sw', v: true, old: '자동 누끼 · 흰/검은 배경 지움' },
+      { n: '숨쉬기', k: 'sw', v: true, old: '숨쉬기' },
+      { n: '통통 튀기', k: 'sw', v: true, old: '통통 튀기' },
+      { n: '말한 뒤 남는 줄', k: 'sel', v: '2', o: [['1', '1줄'], ['2', '2줄'], ['3', '3줄'], ['5', '5줄'], ['e', '답장 끝까지']], old: '말한 뒤 남는 줄' },
+    ] },
+    { n: '표정 그림 만들기', k: 'nav', note: '캐릭터에서', go: 'chars', old: '이 봇의 캐릭터 N명 › 감정 에셋' },
+  ], adv: [
+    { n: '옷마다 따로', k: 'sw', v: false, old: '코스튬별 에셋 · 이름_번호' },
+    { n: '기본 nude', k: 'sw', v: false, old: '기본 nude · 이름_nude' },
+    { n: '천박모드', k: 'sw', v: false, old: '천박모드 · 모든 표정 nude' },
+    { n: '무기 · 소품 태그 빼기', k: 'sw', v: true, old: '무기/기타 태그 빼기' },
+    { n: '표정 그리는 법', k: 'nav', note: 'V5 · 투명', open: 'faceDraw', old: '그리기 · 태그로만' },
+    { n: '표정 낱말', k: 'nav', note: '15개', open: 'faceWords', old: '감정 표 · 표정 태그' },
+    { n: '이 봇 표정 그림', k: 'btn', o: [['비우기', 'bad']], old: '이 봇 감정 에셋 비우기' },
+  ] },
+  { t: '배경', rows: [
+    { n: '장소 배경', k: 'sw', v: true, old: '장소 배경', kids: [
+      { n: '흐리게', k: 'sel', v: '3', o: [['0', '선명하게'], ['1', '아주 약하게'], ['2', '약하게'], ['3', '보통'], ['4', '강하게'], ['5', '아주 강하게']], old: '배경 흐림' },
+      { n: '장소가 안 적힌 답장', k: 'sel', v: 'auto', o: [['auto', '알아서'], ['jev', 'JEV'], ['emb', '뜻 비교'], ['0', '고르지 않음']], old: '장소 없는 메시지' },
+      { n: '배경 목록', k: 'nav', note: '이 봇 6 · 공용 14', open: 'bgs', old: '이 봇의 배경 · 공용 배경' },
+    ] },
+  ], adv: [
+    { n: '모델에게 장소 받기', k: 'sw', v: true, old: '장소 태그 쓰게 하기 · ⚛️ omni place' },
+    { n: '배경 그림체', k: 'seg', v: 'bot', o: [['bot', '봇 스타일대로'], ['none', '스타일 없이']], old: '그림 프리셋' },
+    { n: '배경 앞에 붙일 태그', k: 'area', v: '', old: '배경 선행 태그' },
+  ] },
+] };
+
+AREAS.chat = { name: '채팅 화면', chat: true };
+
+/* the i popups: one sentence and a moving picture, never a page of text */
+const INFO = {};
+Object.assign(INFO, {
+  who: { say: '메인 모델은 답장을 쓰면서 그림 자리를 정해요.', demo: { kind: 'chat', offLabel: '보조 모델 · 답장 뒤에', onLabel: '메인 모델 · 글 사이에' } },
+  fill: { say: '처음 나온 인물은 외형부터 만들고 그려요.', demo: { tags: ['1girl', 'rin', '+black hair', '+amber eyes', '+school uniform'], off: '이름만 있어서 아무나 그려져요', on: '나머지 그림은 먼저 나와요' } },
+  rosterAll: { say: '저장해 둔 사람을 전부 모델에게 알려 줘요.', demo: { tags: ['린', '유저', '+한진우', '+선생님', '+선배'], off: '이 채팅에 나온 사람만', on: '알려 준 사람이 이야기에 끼어들 수 있어요' } },
+  natural: { say: '태그 뒤에 장면을 문장으로 덧붙여요.', demo: { offLabel: '안 넣기', onLabel: '짧게', tags: ['1girl', 'classroom', 'smile', '+She leans on the desk.'] } },
+  frame: { say: '화면 밖에 있는 건 적지 않아요.', demo: { kind: 'frame', box: [34, 4, 52, 46], tags: ['black hair', 'smile', '-skirt', '-boots'] } },
+  coords: { say: '누가 어느 쪽에 설지 정해 줘요.', demo: { off: '모델이 알아서 놓아요', on: '왼쪽 · 오른쪽 자리를 지켜요' } },
+  ref: { say: '캐릭터에 저장한 그림을 닮게 그려요.', demo: { offLabel: 'Vibe', onLabel: 'Image', off: '분위기와 그림체를 닮게', on: '생김새를 닮게' } },
+  keep: { say: '그림을 채팅 글 안에 넣어 둬요.', demo: { off: '창에서만 보여요', on: '글을 고쳐도 그림이 남아요' } },
+  fan: { say: '메시지마다 이 버튼들이 붙어요.', demo: { tags: ['+태그 만들기', '+다시 그리기', '+캐릭터', '+멈추기', '+스타일'] } },
+  guard: { say: '모델 이름을 보고 역바 · 태칼을 맞춰 줘요.', demo: { offLabel: '직접 정함', onLabel: '자동', off: '아래 값 그대로', on: 'Gemini · DeepSeek · GLM을 알아봐요' } },
+  viewer: { say: '답장을 그림과 대사 창으로 보여 줘요.', demo: { tags: ['+배경', '+캐릭터 표정', '+대사 창'], off: '글만 보여요' } },
+  jev: { say: '목록에서 하나를 골라 주는 작은 모델이에요.', demo: { tags: ['목소리', '음악', '효과음', '배경'], off: '', on: '' } },
+  emb: { say: '뜻이 가까운 것을 찾아 줘요. 싸고 빨라요.', demo: { tags: ['쾅', '+→ 폭발음', '+→ 문 닫는 소리'] } },
+});
+
+/* anything you edit opens in the same sheet */
+const SHEETS = {};
+const MODEL_ROWS = [
+  { n: 'Steps', k: 'num', v: 28, max: 50 }, { n: '샘플러', k: 'sel', v: 'a', o: [['a', 'Euler Ancestral'], ['e', 'Euler']] },
+  { n: '스케줄', k: 'sel', v: 'k', o: [['k', 'karras'], ['n', 'native']] }, { n: '가이던스', k: 'num', v: 5, step: 0.5, max: 10 }, { n: '리스케일', k: 'num', v: 0, step: 0.1, max: 1 },
+];
+const dup = rows => rows.map(row => ({ ...row }));
+const face = (name, state) => [name, state, state === '없음' ? '!없음' : '', '#5a3a6e', '#1c1a30'];
+
+SHEETS.style = { sub: '바로 저장', foot: [['복제'], ['폴더로'], ['삭제', 'bad']], sections: [
+  { t: '기본', rows: [
+    { n: '이름', k: 'text', v: '프리셋 1' },
+    { n: '모델', k: 'seg', v: '4', o: [['4', 'NAI4'], ['5', 'NAI5']] },
+    { n: '쓰는 순서', k: 'seg', v: '1', o: [['1', '1순위'], ['2', '2순위'], ['0', '안 씀']], old: '2순위로 사용하기' },
+    { n: '넣을 태그', k: 'area', v: '', ph: 'masterpiece, best quality …', old: 'Positive' },
+    { n: '뺄 태그', k: 'area', v: '', ph: 'lowres, bad anatomy …', old: 'Negative' },
+  ], adv: dup(MODEL_ROWS) },
+  { t: '참고 그림', rows: [
+    { n: '예시 그림', k: 'img', old: '참고컷 등록 · 참고컷 생성' },
+    { n: 'Vibe 그림', k: 'img', old: 'Vibe Transfer' },
+  ] },
+] };
+
+SHEETS.char = { sub: '바로 저장', foot: [['복제'], ['모든 채팅으로'], ['삭제', 'bad']], tabs: [
+  { name: '외형', sections: [
+    { t: '기본', rows: [
+      { n: '이름', k: 'text', v: '린' },
+      { n: '성별', k: 'seg', v: 'g', o: [['g', '여'], ['b', '남'], ['o', '기타'], ['', '미정']] },
+      { n: '쓰는 곳', k: 'seg', v: 's', o: [['s', '이 채팅'], ['g', '모든 채팅']], old: '현재 캐릭터 챗 / 전역 로스터 · 저장 범위' },
+    ], adv: [
+      { n: '다르게 부르는 이름', k: 'text', v: '', ph: '한진우, HAN JINWOO, 진우', old: '트리거/별칭 · 트리거워드' },
+      { n: '원작 캐릭터 태그', k: 'text', v: '', old: '원본' },
+    ] },
+    { t: '생김새', rows: [
+      { n: '머리', k: 'text', v: 'black hair, short hair, bangs', old: '머리 · 스타일' },
+      { n: '눈', k: 'text', v: 'amber eyes' },
+      { n: '얼굴', k: 'text', v: '', ph: 'freckles, mole under eye', old: '얼굴 특징' },
+      { n: '키', k: 'num', v: 162, unit: 'cm' }, { n: '나이', k: 'num', v: 24, unit: '살' },
+      { n: '가슴', k: 'sel', v: '', o: [['', '안 정함'], ['f', 'flat'], ['s', 'small'], ['m', 'medium'], ['l', 'large'], ['h', 'huge']] },
+      { n: '', k: 'btn', o: [['그림에서 읽기'], ['말로 고치기'], ['모델에게 맡기기', 'pri']], old: '오토태그 · 명령수정 · LLM한테 시키기' },
+    ], adv: [
+      { n: '상체', k: 'text', v: '', ph: 'wings, arm tattoo', old: '상체 몸' }, { n: '하체', k: 'text', v: '', ph: 'thick thighs, tail', old: '하체 몸' },
+      { n: '손', k: 'text', v: '', ph: 'black gloves, red nails' }, { n: '발', k: 'text', v: '', ph: 'boots, socks', old: '신발' },
+      { n: '벗었을 때만 · 상체', k: 'text', v: '' }, { n: '벗었을 때만 · 하체', k: 'text', v: '' },
+      { n: '성기', k: 'sel', v: '', o: [['', '없음'], ['s', 'small penis'], ['p', 'penis'], ['h', 'huge penis']], old: '자지' },
+      { n: '외형 태그 전부', k: 'area', v: '', old: '외형 태그 (옷·무기 제외)' },
+    ] },
+  ] },
+  { name: '옷', sections: [
+    { t: '옷 고르기', rows: [
+      { n: '지금 옷', k: 'sel', v: 'd', o: [['d', '기본'], ['1', '1 · 교복'], ['2', '2 · 수영복']], old: '코스튬' },
+      { n: '언제 입을까', k: 'text', v: '', ph: '수영장', old: '언제 쓸지' },
+      { n: '', k: 'btn', o: [['옷 추가'], ['지금 외형을 기본으로'], ['이 옷 삭제', 'bad']] },
+    ] },
+    { t: '입는 것', rows: [
+      { n: '윗옷', k: 'text', v: 'school uniform', old: '상의' }, { n: '윗옷 그대로 두기', k: 'sw', v: true, old: '상의고정' },
+      { n: '아래옷', k: 'text', v: 'pleated skirt', old: '하의' }, { n: '아래옷 그대로 두기', k: 'sw', v: false, old: '하의고정' },
+      { n: '소품 · 무기', k: 'text', v: '', old: '무기·기타' }, { n: '소품 그대로 두기', k: 'sw', v: false, old: '무기·기타고정' },
+    ] },
+  ] },
+  { name: '목소리', sections: [
+    { t: '목소리', rows: [
+      { n: '목소리', k: 'nav', note: '차분한 소녀 03', open: 'voices', old: '음성 프리셋 · 음성 목록에서 선택' },
+      { n: '', k: 'btn', o: [['▶ 듣기'], ['어울리는 목소리 추천', 'pri']], old: 'JEV한테 시키기 · LLM한테 시키기 · 임베딩으로 고르기' },
+      { n: '분위기', k: 'text', v: 'calm, soft', old: '분위기 태그' },
+      { n: '옷마다 다른 목소리', k: 'sw', v: false, old: '코스튬에 따라 음성 변경' },
+    ] },
+    { t: '이 캐릭터만', rows: [
+      { n: '크기', k: 'sel', v: '0', o: [['0', '전체 설정대로'], ['-6', '작게'], ['6', '크게']], old: '개별 음량 보정 (dB)' },
+      { n: '빠르기', k: 'sel', v: '0', o: [['0', '전체 설정대로'], ['0.8', '0.8×'], ['1.2', '1.2×']], old: '개별 속도' },
+      { n: '번역', k: 'sel', v: '0', o: [['0', '전체 설정대로'], ['n', '안 함'], ['ja', '일본어'], ['en', '영어'], ['ko', '한국어']], old: '번역 언어' },
+      { n: '억양', k: 'text', v: '', ph: 'soft, whisper', old: '이 캐릭터 기본 억양' },
+    ], adv: [
+      { n: '목소리 바꾸기', k: 'seg', v: 'auto', o: [['auto', '알아서'], ['fix', '지금 것 고정']], old: '음성 배정 방식' },
+      { n: '목소리 모델', k: 'sel', v: '0', o: [['0', '전체 설정대로'], ['s2', 's2.1-pro'], ['s1', 's1'], ['d3', 'drama-3']], old: '이 캐릭터 오디오 모델' },
+      { n: 'Fish 주소', k: 'text', v: '', old: 'Fish TTS ID 또는 링크' },
+    ] },
+  ] },
+  { name: '표정', sections: [
+    { t: '표정 그림', rows: [
+      { n: '어느 옷', k: 'seg', v: 'd', o: [['d', '기본'], ['1', '교복'], ['n', 'nude']], old: '감정 에셋 › 코스튬 줄' },
+      { n: '', k: 'btn', o: [['대사에 나온 표정 만들기', 'pri'], ['기본 표정 전부'], ['다시 만들기']], old: '본 감정 모두 만들기 · 기본 표정 전부 만들기 · 만든 것 다시 만들기' },
+    ] },
+  ], lib: { bare: true, sheet: 'faceEdit', items: ['기본', '기쁨', '웃음', '슬픔', '울음', '화남', '놀람', '부끄러움'].map((name, at) => face(name, at < 5 ? '있음' : '없음')) } },
+  { name: '참고 그림', sections: [
+    { t: '닮게 그릴 그림', rows: [
+      { n: '예시 그림', k: 'img', old: '예제샷 · 이미지 파일로 등록' },
+      { n: '', k: 'btn', o: [['새로 그리기', 'pri'], ['예시 그림을 Vibe로']], old: '참고컷 생성 · 예제샷 vibe레퍼로' },
+      { n: 'Vibe 그림', k: 'img', old: 'Vibe Transfer 이미지' },
+    ] },
+  ] },
+] };
+
+SHEETS.faceEdit = { sub: '바로 저장', sections: [
+  { t: '그림', rows: [
+    { n: '그림', k: 'img' },
+    { n: '가져오기', k: 'btn', o: [['봇 그림에서'], ['내 파일에서'], ['새로 그리기', 'pri']], old: '에셋에서 · 내 파일에서 · 만들기' },
+    { n: '배경 지우기', k: 'seg', v: 'a', o: [['a', '자동'], ['w', '흰색'], ['k', '검은색'], ['0', '그대로']], old: '누끼' },
+    { n: '지우는 정도', k: 'pct', v: 30, old: '허용 범위' },
+  ] },
+] };
+
+SHEETS.nai = { title: () => 'NovelAI', sub: '바로 저장', foot: [['연결 확인', 'pri']], sections: [
+  { t: '키', rows: [
+    { n: 'V5 키', k: 'key', v: 2, old: 'NAI5 API 키' }, { n: 'V4 키', k: 'key', v: 0, old: 'NAI4 API 키' },
+  ] },
+  { t: '모델', rows: [
+    { n: 'V5', k: 'sel', v: 'f', o: [['f', 'nai-diffusion-5-full'], ['c', 'nai-diffusion-5-curated']], old: 'NAI5 모델' },
+    { n: 'V5 품질', k: 'seg', v: 'h', o: [['h', '높게'], ['m', '빠르게']], old: 'Effort' },
+    { n: 'V4', k: 'sel', v: 'f', o: [['f', 'nai-diffusion-4-5-full'], ['c', 'nai-diffusion-4-5-curated']], old: 'NAI4 모델' },
+    { n: '크기', k: 'sel', v: 'p', o: [['p', '세로 832×1216'], ['l', '가로 1216×832'], ['s', '정사각 1024×1024']], old: 'Width · Height' },
+  ], adv: dup(MODEL_ROWS).concat([
+    { n: 'Variety+', k: 'sw', v: false }, { n: '품질 태그 붙이기', k: 'sw', v: true, old: 'Quality Tags' }, { n: 'SDXL식 강조', k: 'sw', v: false },
+    { n: '이름', k: 'text', v: 'Novel AI', old: '공급자 이름' }, { n: '주소', k: 'text', v: 'https://image.novelai.net' },
+  ]) },
+] };
+SHEETS.comfy = { title: () => 'ComfyUI', sub: '바로 저장', foot: [['연결 확인', 'pri'], ['사용법']], sections: [
+  { t: '연결', rows: [
+    { n: '주소', k: 'text', v: '', ph: 'http://127.0.0.1:8188' },
+    { n: '워크플로', k: 'btn', o: [['파일에서 불러오기'], ['Omni용으로 바꾸기', 'pri']], old: 'JSON 파일 불러오기 · Omni용으로 변환' },
+    { n: '워크플로 내용', k: 'area', v: '' },
+  ] },
+] };
+SHEETS.llm = { sub: '바로 저장', foot: [['연결 확인', 'pri']], sections: [
+  { t: '모델', rows: [
+    { n: '어느 모델', k: 'seg', v: 'aux', o: [['main', 'Risu 메인'], ['aux', 'Risu 보조'], ['own', '직접 연결']], old: '소스', on: ['own'], kids: [
+      { n: '서비스', k: 'sel', v: 'or', o: [['or', 'OpenRouter'], ['oa', 'OpenAI'], ['ge', 'Gemini'], ['an', 'Anthropic'], ['vx', 'Vertex']], old: 'Provider' },
+      { n: '모델 이름', k: 'text', v: 'openai/gpt-oss-20b' }, { n: '주소', k: 'text', v: '', old: 'Endpoint' }, { n: '키', k: 'key', v: 1, old: 'API key' } ] },
+  ], adv: [
+    { n: '온도', k: 'num', v: 0.7, step: 0.1, max: 2, old: 'Temperature' }, { n: '가장 길게', k: 'num', v: 4096, step: 512, max: 32768, unit: '토큰', old: 'Max tokens' },
+    { n: '생각', k: 'sel', v: 'd', o: [['d', '기본'], ['n', '안 함'], ['l', '조금'], ['h', '많이']], old: 'Reasoning' },
+    { n: '서비스 계정 JSON', k: 'area', v: '', old: 'Service Account JSON · SA 지우기' }, { n: 'Vertex 지역', k: 'text', v: '' }, { n: 'Anthropic 버전', k: 'text', v: '' },
+  ] },
+] };
+/* every sound engine gets the same four rows; what only one engine has goes under 고급 */
+SHEETS.tts = { title: () => '목소리 연결', sub: '바로 저장', foot: [['연결 확인', 'pri']], sections: [
+  { t: '연결', rows: [
+    { n: '키', k: 'key', v: 0, old: 'Fish API Key · Gemini API Key · ElevenLabs API Key · Irodori API Key' },
+    { n: '모델', k: 'sel', v: 's2', o: [['s2', 's2.1-pro'], ['s2f', 's2.1-pro-free'], ['s1', 's1'], ['d3', 'drama-3'], ['x', '직접 적기']], old: '음성 생성 모델 · 모델 · 모델 이름' },
+    { n: '기본 목소리', k: 'nav', note: '나레이션', open: 'voices', old: '기본 목소리 · 나레이션 지정 · 기본 목소리로' },
+  ], adv: [
+    { n: '거쳐 가는 곳', k: 'seg', v: 'd', o: [['d', '직접'], ['or', 'OpenRouter']], old: '연결 경로', note: 'Fish' },
+    { n: '주소', k: 'text', v: '', old: 'Fish API URL · 서버 주소' },
+    { n: '파일 형식', k: 'seg', v: 'mp3', o: [['mp3', 'mp3'], ['wav', 'wav']], old: '출력 형식', note: 'Irodori' },
+    { n: '성격을 말투에 담기', k: 'sw', v: true, old: '캐릭터 특징을 말투에 반영', note: 'Gemini' },
+    { n: '새 인물 목소리', k: 'sel', v: 'm', o: [['m', '특징에 맞춰 만들기'], ['g', '목록에서 바로'], ['p', '고르는 모델로']], old: '새 화자의 목소리 (두 곳에 있던 것)', note: 'Gemini' },
+  ] },
+] };
+SHEETS.conn = { sub: '바로 저장', foot: [['연결 확인', 'pri']], sections: [
+  { t: '연결', rows: [
+    { n: '서비스', k: 'sel', v: 'or', o: [['or', 'OpenRouter'], ['oa', 'OpenAI'], ['x', '직접 적기']] },
+    { n: '모델 이름', k: 'text', v: '' }, { n: '키', k: 'key', v: 0 },
+    { n: '목소리와 같은 키 쓰기', k: 'sw', v: true, old: 'ElevenLabs API Key가 두 칸' },
+  ], adv: [{ n: '주소', k: 'text', v: '' }, { n: '맞춰 보기', k: 'text', v: '', ph: '쾅', old: '맞춰 보기 · 효과음 단어' }] },
+] };
+SHEETS.prompt = { sub: '바로 저장', foot: [['기본값으로', 'bad']], sections: [
+  { t: '내용', rows: [
+    { n: '묶음', k: 'sel', v: 'a', o: [['a', '기본'], ['b', '내 묶음 1']], old: '작가의 노트 프리셋' },
+    { n: '글', k: 'area', v: '' },
+  ] },
+] };
+SHEETS.faceDraw = { title: () => '표정 그리는 법', sub: '바로 저장', foot: [['기본값으로', 'bad']], sections: [
+  { t: '그리기', rows: [
+    { n: '모델', k: 'seg', v: '5', o: [['5', 'V5'], ['4', 'V4.5']] },
+    { n: '배경', k: 'seg', v: 't', o: [['t', '투명'], ['w', '흰색']], old: '투명 배경 (V5)' },
+    { n: '크기', k: 'sel', v: 'p', o: [['p', '세로 832×1216'], ['s', '정사각 1024×1024']], old: '가로 / 세로' },
+  ], adv: [
+    { n: '품질', k: 'sel', v: '0', o: [['0', '그림 설정대로'], ['h', '높게'], ['m', '빠르게']], old: 'Effort (V5)' },
+    { n: '앞에 붙일 태그', k: 'area', v: '', old: '선행 프롬프트' }, { n: '자세', k: 'text', v: '', old: '자세 태그' },
+    { n: '뒤에 붙일 태그', k: 'area', v: '', old: '후행 프롬프트' }, { n: '빼는 태그', k: 'area', v: '', old: '이 태그가 들어가면 빼기' },
+  ] },
+] };
+SHEETS.faceWords = { title: () => '표정 낱말', sub: '바로 저장', sections: [
+  { t: '표정마다 쓸 태그', rows: ['기본', '기쁨', '웃음', '슬픔', '울음', '화남', '놀람', '부끄러움'].map(name => ({ n: name, k: 'text', v: '' })),
+    adv: [{ n: '낱말 더하기', k: 'area', v: '', ph: 'pouting=sad', old: '단어 더하기' }] },
+] };
+
+/* every list is the same library: search, add, tiles. Fish, Irodori, Gemini and ElevenLabs voices no longer differ. */
+const tone = [['#4b3a94', '#1b2340'], ['#27506b', '#182038'], ['#6b3a62', '#231a38'], ['#2f5a4a', '#16202c'], ['#5a4a2f', '#201c18'], ['#3d4250', '#15171d']];
+const sample = (names, sub) => names.map((name, at) => [name, sub[at % sub.length], '', ...tone[at % tone.length]]);
+SHEETS.voices = { title: () => '목소리 목록', lib: { find: '이름 · 느낌', add: '새 목소리', sheet: 'voice', menuKey: '목소리', scope: ['전체', '여', '남'],
+  items: sample(['차분한 소녀 03', '밝은 소년', '낮은 남성', '나레이션', '속삭임', '📁 일본어'], ['여 · calm', '남 · bright', '남 · deep', '역할', '여 · whisper', '12개']) } };
+SHEETS.voice = { sub: '바로 저장', foot: [['▶ 듣기', 'pri'], ['삭제', 'bad']], sections: [
+  { t: '목소리', rows: [
+    { n: '이름', k: 'text', v: '' }, { n: '성별', k: 'seg', v: 'g', o: [['g', '여'], ['b', '남'], ['', '미정']] },
+    { n: '느낌', k: 'text', v: '', ph: 'calm, soft', old: '특징 태그' },
+    { n: '가져올 곳', k: 'text', v: '', ph: '주소나 ID', old: 'Fish TTS ID 또는 링크 · 서버의 목소리 ID · voice ID' },
+    { n: '', k: 'btn', o: [['정보 채우기'], ['설명으로 만들기', 'pri']], old: 'Fish 정보 불러오기 · 설명글로 목소리 만들기 · 태그로 목소리 만들기' },
+  ], adv: [{ n: '쓰는 말', k: 'text', v: 'ko, ja', old: '예측 언어' }] },
+] };
+SHEETS.bgm = { title: () => '음악 목록', lib: { find: '이름 · 느낌', add: '새 음악', sheet: 'clip', menuKey: '음악', scope: ['전체', '파일', '유튜브'],
+  items: sample(['비 오는 밤', '전투', '일상', '긴장', '슬픔', '📁 판타지'], ['파일 · 3 MB', '유튜브', '주소', '파일', '주소', '8곡']) } };
+SHEETS.sfx = { title: () => '효과음 목록', lib: { find: '이름 · 느낌', add: '새 효과음', sheet: 'clip', menuKey: '효과음', scope: ['전체', '파일', '주소'],
+  items: sample(['폭발', '문 닫힘', '발소리', '유리 깨짐', '빗소리', '📁 실내'], ['쾅 · 펑', '쿵 · 탁', '저벅', '쨍그랑', '쏴아', '22개']) } };
+SHEETS.clip = { sub: '바로 저장', foot: [['▶ 듣기', 'pri'], ['삭제', 'bad']], sections: [
+  { t: '소리', rows: [
+    { n: '이름', k: 'text', v: '' }, { n: '느낌', k: 'text', v: '', old: '태그' }, { n: '어울리는 상황', k: 'text', v: '', old: '상황' },
+    { n: '가져올 곳', k: 'seg', v: 'u', o: [['u', '주소'], ['f', '내 파일'], ['m', '만들기']], old: '등록 방식' },
+    { n: '이 낱말이 나오면', k: 'text', v: '', ph: '쾅, 펑', old: '용어집 단어' },
+  ] },
+] };
+SHEETS.words = { title: () => '낱말 → 효과음', lib: { find: '낱말 · 효과음', add: '새 묶음', sheet: 'clip', menuKey: '낱말', scope: ['정해 둔 것', '아직 없는 것'],
+  items: sample(['쾅 · 펑', '똑똑', '저벅저벅', '쨍그랑'], ['→ 폭발', '→ 노크', '→ 발소리', '→ 유리 깨짐']) } };
+SHEETS.bgs = { title: () => '배경 목록', lib: { find: '장소', add: '새 배경', sheet: '', menuKey: '배경', scope: ['이 봇', '공용'],
+  items: sample(['교실', '옥상', '카페', '내 방', '거리 · 밤', '바다'], ['이 봇', '이 봇', '공용', '공용', '공용', '공용']) } };
+/* the ⋯ of every library says the same things in the same order */
+const menuOf = extra => ({ title: arg => `${arg} 더 보기`, sections: [{ t: '목록', rows: [
+  { n: '여러 개 고르기', k: 'nav', open: '' }, { n: '새 폴더', k: 'nav', open: '' }, ...extra.map(([n, old]) => ({ n, k: 'nav', open: '', old })),
+  { n: '내보내기 · 불러오기', k: 'nav', note: '백업으로', go: 'backup' },
+] }] });
+SHEETS['menu:스타일'] = menuOf([['그림 파일에서 스타일 읽기', '이미지 프리셋 로드'], ['봇 · 모듈에서 가져오기', '에셋에서 · 모듈에서']]);
+SHEETS['menu:캐릭터'] = menuOf([['모델에게 만들게 하기', 'LLM한테 시키기'], ['다른 봇에서 가져오기', '다른 봇 ▾'], ['로어북 · 페르소나에서 가져오기', '로어북에서 가져오기 · 페르소나에서 가져오기']]);
+SHEETS['menu:갤러리'] = menuOf([['고른 그림 ZIP으로', '선택ZIP'], ['크게 보기', '보통 / 크게']]);
+SHEETS['menu:목소리'] = menuOf([['모델에게 정리 맡기기', 'LLM에게 시키기'], ['서버 · 계정에서 불러오기', '서버 목소리 가져오기 · 목록 불러오기'], ['빈 정보 채우기', '빈 정보 채우기']]);
+SHEETS['menu:음악'] = menuOf([['모델에게 정리 맡기기', 'LLM에게 시키기'], ['예제 불러오기', '예제 불러오기'], ['미리 받아 두기', '미리 받기']]);
+SHEETS['menu:효과음'] = menuOf([['모델에게 정리 맡기기', 'LLM에게 시키기'], ['예제 불러오기', '예제 불러오기'], ['묶음으로 만들기', 'ElevenLabs 묶음 만들기']]);
+SHEETS['menu:낱말'] = menuOf([['모델에게 정리 맡기기', 'LLM에게 시키기'], ['아직 없는 것 자동으로', '⚡ 자동 등록']]);
+SHEETS['menu:배경'] = menuOf([['샘플 장소로 그리기', '샘플 장소']]);
+
+/* the chat screen uses the same rows and the same sheet */
+SHEETS.acts = { title: () => '더 보기', sections: [{ t: '이 답장', rows: [
+  { n: '그림 전부', k: 'btn', o: [['다시 그리기']], old: '🔃 전체 이미지 리롤' },
+  { n: '한 답장에', k: 'range', v: [1, 3], unit: '장', old: '🔢 생성 장수' },
+  { n: '스타일', k: 'nav', note: '프리셋 1', go: 'styles', old: '📚 프리셋' },
+  { n: '이 채팅 메모', k: 'nav', open: 'note', old: '✒️ 작가 노트 · 세션 작가의 노트' },
+  { n: '캐릭터', k: 'nav', note: '3명', go: 'chars', old: '👨‍👩‍👧‍👦 캐릭터' },
+] }] };
+SHEETS.note = { title: () => '이 채팅 메모', sub: '바로 저장', tabs: ['이 채팅', '이 캐릭터'].map(name => ({ name, sections: [{ t: '그릴 때 덧붙일 것', rows: [
+  { n: '스타일', k: 'sel', v: 'f', o: [['f', '전체 설정대로'], ['1', '프리셋 1'], ['2', '프리셋 2']], old: '세션 이미지 프리셋' },
+  { n: '앞에 붙일 말', k: 'area', v: '', old: '작노 선행' }, { n: '뒤에 붙일 말', k: 'area', v: '', old: '작노 후행' },
+  { n: '지금 장소', k: 'text', v: '', old: '장소' },
+  { n: '옷 상태', k: 'sel', v: 'c', o: [['c', '입음'], ['h', '반쯤'], ['n', '벗음']], old: '옷 상태' },
+] }] })) };
+SHEETS.winSound = { sections: [{ t: '크기', rows: [
+  { n: '목소리', k: 'pct', v: 80 }, { n: '나레이션', k: 'pct', v: 80 }, { n: '음악', k: 'pct', v: 40 }, { n: '효과음', k: 'pct', v: 70 },
+  { n: '빠르기', k: 'seg', v: '1', o: [['0.8', '0.8×'], ['1', '1×'], ['1.2', '1.2×'], ['1.5', '1.5×']] },
+] }] };
+SHEETS.winCast = { lib: { bare: true, sheet: 'char', items: [['린', '교복 · 목소리 있음', '', '#7a3a5c', '#231a38'], ['유저', '사복', '', '#2f5a6b', '#16202c'], ['한진우', '눌러서 만들기', '!외형 없음', '#3d4250', '#15171d']] } };
+
+/* names the search shows for rows that live inside a sheet */
+for (const [key, name] of Object.entries({ style: '스타일 편집', char: '캐릭터 편집', faceEdit: '표정 편집', nai: '연결 › NovelAI', comfy: '연결 › ComfyUI', llm: '연결 › 글 모델', tts: '연결 › 목소리', conn: '연결', prompt: '프롬프트', faceDraw: '표정 그리는 법', voice: '목소리 편집', clip: '소리 편집', acts: '채팅 › 더 보기', note: '이 채팅 메모' })) SHEETS[key].name = name;
+
+const HOME = [];
+const STATUS = [['', '그림 · NovelAI V5', 'link'], ['', '글 · Risu 보조', 'link'], ['warn', '소리 · 키 필요', 'link']];
+HOME.push(
+  { t: '만들기', tiles: [['draw', '답장마다 1~3장 · 만화 30%'], ['sound', '목소리 · 음악 · 효과음'], ['viewer', '표정 · 배경 · 대사 창']] },
+  { t: '내 것', tiles: [['chars', '3명'], ['styles', '프리셋 1'], ['gallery', '128장']] },
+  { t: '기본', tiles: [['link', '모델 · 키'], ['screen', '그림 · 버튼 · 알림'], ['backup', '내보내기 · 불러오기']] },
+);
+</script>
+<script>
+/* ---------------------------------------------------------------- engine */
+const V = {}, R = {}, OPEN = new Set();
+let view = { kind: 'home' }, sheet = null, query = '', demoTimer = 0, winTab = 0, winOpen = true, readerOpen = false, readerLine = 0;
+const stack = [];
+const $ = (sel, root = document) => root.querySelector(sel);
+const esc = text => String(text ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function prep(rows, path) {
+  (rows || []).forEach((row, at) => {
+    row.id = row.id || `${path}.${at}`;
+    V[row.id] = row.v ?? (row.k === 'sw' ? false : '');
+    R[row.id] = row;
+    prep(row.kids, row.id);
+  });
+}
+function prepSections(sections, path) {
+  (sections || []).forEach((sec, at) => { sec.key = `${path}/${at}`; prep(sec.rows, sec.key); prep(sec.adv, sec.key + '+'); });
+}
+for (const [id, area] of Object.entries(AREAS)) prepSections(area.sections, id);
+for (const [id, def] of Object.entries(SHEETS)) (def.tabs || [def]).forEach((tab, at) => prepSections(tab.sections, `${id}:${at}`));
+
+const sw = (id, on, extra = '') => `<button class="sw" role="switch" aria-checked="${!!on}" data-sw="${id}" ${extra}></button>`;
+function control(row) {
+  const v = V[row.id];
+  switch (row.k) {
+    case 'sw': return sw(row.id, v);
+    case 'seg': return `<div class="seg">${row.o.map(([val, label]) => `<button data-set="${row.id}" data-val="${val}" aria-pressed="${String(v) === val}">${label}</button>`).join('')}</div>`;
+    case 'sel': return `<select data-in="${row.id}">${row.o.map(([val, label]) => `<option value="${val}"${String(v) === val ? ' selected' : ''}>${label}</option>`).join('')}</select>`;
+    case 'num': return `<div class="step"><button data-step="${row.id}" data-by="-1">−</button><output>${v}</output><button data-step="${row.id}" data-by="1">+</button></div>${row.unit ? `<span>${row.unit}</span>` : ''}`;
+    case 'range': return `<div class="step"><button data-step="${row.id}" data-at="0" data-by="-1">−</button><output>${v[0]} ~ ${v[1]}</output><button data-step="${row.id}" data-at="1" data-by="1">+</button></div><span>${row.unit || ''}</span>`;
+    case 'pct': return `<input type="range" min="${row.min ?? 0}" max="${row.max ?? 100}" value="${v}" data-in="${row.id}"><output style="min-width:38px;text-align:right">${v}${row.unit ?? '%'}</output>`;
+    case 'text': return `<input class="field" value="${esc(v)}" placeholder="${esc(row.ph || '')}" data-in="${row.id}">`;
+    case 'key': return `<span>${v ? `키 ${v}개` : '없음'}</span><button class="btn sm" data-act="키 넣기">${v ? '바꾸기' : '넣기'}</button>`;
+    case 'area': return `<textarea class="field" placeholder="${esc(row.ph || '')}" data-in="${row.id}">${esc(v)}</textarea>`;
+    case 'img': return `<i class="thumb"></i><button class="btn sm" data-act="그림 고르기">고르기</button>`;
+    case 'btn': return row.o.map(([label, tone]) => `<button class="btn sm ${tone || ''}" data-act="${esc(label)}">${label}</button>`).join('');
+    case 'io': return `<button class="btn sm" data-act="${esc(row.n)} 내보내기">내보내기</button><button class="btn sm" data-act="${esc(row.n)} 불러오기">불러오기</button>`;
+    case 'nav': return `${row.chip ? `<span class="chip ${row.chip[0]}">${row.chip[1]}</span>` : `<span>${esc(row.note || '')}</span>`}${ic('chev', 18)}`;
+    default: return '';
+  }
+}
+function rowHtml(row) {
+  const v = V[row.id];
+  const wide = row.k === 'area' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 16) || (row.k === 'btn' && row.o.length > 2);
+  const tap = row.k !== 'nav' ? '' : row.go ? ` tap" data-go="${row.go}` : ` tap" data-open="${row.open || ''}" data-arg="${esc(row.arg ?? row.n)}`;
+  const kidsOn = row.kids && (row.on ? row.on.includes(String(v)) : (v && v !== '0'));
+  return `<div class="row${wide ? ' col' : ''}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"><span>${row.n}</span>${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${row.info ? `<button class="i" data-info="${row.info}" data-row="${row.id}" aria-label="설명">i</button>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}</div><div class="ctl">${control(row)}</div></div>`
+    + (kidsOn ? `<div class="kids">${row.kids.map(rowHtml).join('')}</div>` : '');
+}
+function sectionHtml(sec) {
+  const open = OPEN.has(sec.key);
+  return `<section id="${sec.key}"><h2>${sec.t}</h2><div class="card">${(sec.rows || []).map(rowHtml).join('')}`
+    + (sec.adv ? `${open ? `<div class="advrows">${sec.adv.map(rowHtml).join('')}</div>` : ''}<button class="adv" data-adv="${sec.key}" aria-expanded="${open}">${open ? '접기' : `고급 ${sec.adv.length}개`} ${ic('chev', 14)}</button>` : '')
+    + `</div></section>`;
+}
+function libHtml(lib) {
+  const tiles = lib.items.map(([name, sub, tag, c1, c2]) => `<button class="item" data-open="${lib.sheet}" data-arg="${name}"><span class="pic" style="--c1:${c1};--c2:${c2}">${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}" style="font-style:normal">${tag.replace('!', '')}</i>` : ''}${[...name][0]}</span><b>${name}</b><span>${sub}</span></button>`).join('');
+  if (lib.bare) return `<div class="grid" style="margin-top:12px">${tiles}</div>`;
+  return `<div class="bar"><label class="find">${ic('search', 18)}<input placeholder="${lib.find}"></label>`
+    + (lib.scope ? `<div class="seg">${lib.scope.map((s, at) => `<button aria-pressed="${at === 0}" data-act="${s}">${s}</button>`).join('')}</div>` : '')
+    + `<button class="btn" data-open="menu:${lib.menuKey}" data-arg="${lib.menuKey}" aria-label="더 보기">${ic('dots', 18)}</button></div>`
+    + `<div class="grid"><button class="item add" data-open="${lib.sheet}" data-arg="${lib.add}"><span class="pic">${ic('plus', 26)}</span><b>${lib.add}</b></button>`
+    + tiles + `</div>`;
+}
+
+function homeHtml() {
+  const on = V.power;
+  return `<div class="wrap"><div class="status"><div class="line"><b>${on ? '켜져 있어요' : '꺼져 있어요'}</b>${sw('power', on)}</div>`
+    + `<div class="chips">${STATUS.map(([tone, label, area]) => `<button class="chip ${tone}" data-go="${area}">${label}</button>`).join('')}</div>`
+    + `<div class="chips"><button class="btn pri" data-act="빠른 설정">${ic('bolt', 18)}빠른 설정</button><button class="btn" data-act="지금 그리기">지금 그리기</button><button class="btn" data-go="chat">${ic('chat', 18)}채팅 화면 보기</button></div></div>`
+    + HOME.map(group => `<h2>${group.t}</h2><div class="tiles">${group.tiles.map(([id, sum, key]) => `<button class="tile${key && !V[key] ? ' is-off' : ''}" data-go="${id}">${ic(id, 26)}<b>${AREAS[id].name}</b><span>${typeof sum === 'function' ? sum() : sum}</span>${key ? sw(key, V[key]) : ''}</button>`).join('')}</div>`).join('')
+    + `<h2>그 밖에</h2><div class="card"><div class="row tap" data-go="more"><div class="name"><span>고급</span><em>프롬프트 · 문제 해결</em></div><div class="ctl">${ic('chev', 18)}</div></div><div class="row"><div class="name"><span>예전 이름 같이 보기</span><em>검사용</em></div><div class="ctl">${sw('showOld', V.showOld)}</div></div></div></div>`;
+}
+function areaHtml(id) {
+  const area = AREAS[id];
+  if (area.chat) return chatHtml();
+  const jump = (area.sections || []).length > 2 ? `<div class="chips" style="margin:6px 0 0">${area.sections.map(sec => `<button class="chip plain" data-jump="${sec.key}">${sec.t}</button>`).join('')}</div>` : '';
+  return `<div class="wrap">${area.lib ? libHtml(area.lib) : jump}${(area.sections || []).map(sectionHtml).join('')}</div>`;
+}
+function searchHtml() {
+  const words = query.toLowerCase(), hits = [];
+  const walk = (rows, area, sec, adv) => (rows || []).forEach(row => {
+    if (`${row.n} ${row.old || ''}`.toLowerCase().includes(words)) hits.push([row, area, sec, adv]);
+    walk(row.kids, area, sec, adv);
+  });
+  for (const [id, area] of Object.entries(AREAS)) for (const sec of area.sections || []) { walk(sec.rows, id, sec, false); walk(sec.adv, id, sec, true); }
+  const inSheets = [];
+  for (const [key, def] of Object.entries(SHEETS)) if (def.name) (def.tabs || [def]).forEach((tab, at) => (tab.sections || []).forEach(sec => {
+    const before = hits.length; walk(sec.rows, key, sec, false); walk(sec.adv, key, sec, true);
+    for (const hitRow of hits.splice(before)) inSheets.push([...hitRow, at, def, tab]);
+  }));
+  const total = hits.length + inSheets.length;
+  const line = (row, where, attrs) => `<button class="hit" ${attrs}>${row.n || '버튼'}<em>${where}${row.old ? ` · 예전: ${esc(row.old)}` : ''}</em></button>`;
+  return `<div class="wrap"><h2>${total}개 찾음</h2>${total ? `<div class="card">`
+    + hits.slice(0, 40).map(([row, area, sec, adv]) => line(row, `${AREAS[area].name} › ${sec.t}${adv ? ' › 고급' : ''}`, `data-found="${row.id}" data-area="${area}" data-sec="${sec.key}" data-advd="${adv ? 1 : ''}"`)).join('')
+    + inSheets.slice(0, 30).map(([row, key, sec, adv, at, def, tab]) => line(row, `${def.name}${tab.name ? ` › ${tab.name}` : ''} › ${sec.t}${adv ? ' › 고급' : ''}`, `data-insheet="${key}" data-at="${at}" data-row="${row.id}" data-sec="${sec.key}" data-advd="${adv ? 1 : ''}"`)).join('')
+    + `</div>` : `<div class="empty">없어요</div>`}</div>`;
+}
+
+const ACTS = [['tag', '태그 만들기'], ['redo', '다시 그리기'], ['stop', '멈추기']];
+const actBar = () => `<div class="acts">${ACTS.map(([icon, label]) => `<button class="btn sm" data-act="${label}">${ic(icon, 16)}${label}</button>`).join('')}<button class="btn sm" data-open="acts" data-arg="더 보기" aria-label="더 보기">${ic('dots', 16)}</button></div>`;
+const LINES = [['린', '…그래서 어제는 어디 갔었어?'], ['나레이션', '창밖으로 빗소리가 번졌다.'], ['유저', '그냥 좀 걸었어.']];
+function winHtml() {
+  if (!winOpen) return '';
+  const body = winTab === 0
+    ? `<div class="big"></div><div class="strip">${[0, 1, 2, 3, 4].map(at => `<i class="${at === 1 ? 'on' : ''}"></i>`).join('')}</div><div class="acts" style="margin:0"><button class="btn sm" data-act="이 그림만 다시">${ic('redo', 16)}이 그림만 다시</button><button class="btn sm" data-act="크게 보기">크게 보기</button><button class="btn sm" data-act="태그 고치기">태그 고치기</button></div>`
+    : winTab === 1
+      ? `<div class="now"><b>${LINES[readerLine][0]}</b> <span>${LINES[readerLine][1]}</span><div class="chips"><button class="btn sm" data-reader="prev" aria-label="이전">${ic('back', 16)}</button><button class="btn sm pri" data-act="재생">${ic('play', 16)}재생</button><button class="btn sm" data-reader="next" aria-label="다음">${ic('chev', 16)}</button><button class="btn sm" data-act="정지">${ic('stop', 16)}</button></div></div>${sectionHtml(SHEETS.winSound.sections[0])}`
+      : libHtml(SHEETS.winCast.lib);
+  return `<div class="win"><header><b>Omni</b><button class="btn sm" data-reader="open">${ic('viewer', 16)}옴니 뷰어</button><button class="x" data-win="toggle" aria-label="접기">${ic('min', 18)}</button></header>`
+    + `<div class="seg">${['그림', '소리', '인물'].map((name, at) => `<button data-win="${at}" aria-pressed="${at === winTab}">${name}</button>`).join('')}</div><div class="body">${body}</div><footer>${actBar()}</footer></div>`;
+}
+function readerHtml() {
+  const [who, said] = LINES[readerLine];
+  return `<div class="reader"><header><b>옴니 뷰어</b><button class="btn sm" data-act="자동 넘김">자동</button><button class="btn sm" data-win="1">${ic('sound', 16)}소리</button><button class="btn sm" data-win="2">${ic('chars', 16)}인물</button><button class="x" data-reader="close" aria-label="닫기">${ic('x', 18)}</button></header>`
+    + `<div class="stage"><div class="sprite"></div></div><div class="linebox"><em>${readerLine + 1} / ${LINES.length}</em><b>${who}</b><p>${said}</p></div>`
+    + `<footer><button class="btn sm" data-act="기록">기록</button><span class="grow"></span><button class="btn" data-reader="prev" aria-label="이전">${ic('back', 18)}</button><button class="btn pri" data-reader="next" aria-label="다음">${ic('chev', 18)}</button></footer></div>`;
+}
+function chatHtml() {
+  const lines = widths => widths.map(width => `<i class="ln" style="display:block;width:${width}%"></i>`).join('');
+  return `<div class="chat"><div class="bubble">${lines([92, 78, 85])}<div class="shot"></div>${lines([70, 40])}${actBar()}</div><div class="bubble">${lines([60, 88, 30])}</div>`
+    + `<div class="dock"><button class="fab" data-win="toggle" aria-label="Omni 창">${ic('draw', 24)}</button></div>${winHtml()}${readerOpen ? readerHtml() : ''}</div>`;
+}
+function draw() {
+  document.body.classList.toggle('show-old', !!V.showOld);
+  const title = view.kind === 'area' ? AREAS[view.id].name : 'Omni Nexus';
+  $('#rail').innerHTML = `<div class="brand"><i></i>Omni Nexus</div><button data-go="home" aria-current="${view.kind === 'home' ? 'page' : 'false'}">${ic('home')}홈</button>`
+    + HOME.map(group => `<small>${group.t}</small>${group.tiles.map(([id]) => `<button data-go="${id}" aria-current="${view.id === id ? 'page' : 'false'}">${ic(id)}${AREAS[id].name}</button>`).join('')}`).join('')
+    + `<small>그 밖에</small><button data-go="more" aria-current="${view.id === 'more' ? 'page' : 'false'}">${ic('more')}고급</button>`
+    + `<span class="grow"></span><button data-go="chat" aria-current="${view.id === 'chat' ? 'page' : 'false'}">${ic('chat')}채팅 화면</button>`;
+  if (!$('#top').dataset.made) {
+    $('#top').dataset.made = '1';
+    $('#top').innerHTML = `<button class="back" data-go="home" aria-label="홈으로">${ic('back')}</button><h1></h1><label class="find">${ic('search', 18)}<input id="q" type="search" placeholder="설정 찾기"></label>`;
+  }
+  $('#top .back').style.display = view.kind === 'home' ? 'none' : '';
+  $('#top h1').textContent = title;
+  $('#page').innerHTML = query ? searchHtml() : view.kind === 'home' ? homeHtml() : areaHtml(view.id);
+}
+function go(id) { if (sheet) closeLayer('sheet'); readerOpen = false; view = id === 'home' ? { kind: 'home' } : { kind: 'area', id }; query = ''; if ($('#q')) $('#q').value = ''; draw(); $('#main').scrollTop = 0; }
+
+/* sheet */
+function openSheet(key, arg, tab = 0) {
+  if (!SHEETS[key]) return toast('껍데기라 여기까지예요');
+  sheet = { key, arg, tab }; stack.push(sheet); drawSheet(); $('#sheet').classList.add('on'); $('#shade').classList.add('on');
+}
+function drawSheet() {
+  const def = SHEETS[sheet.key];
+  const tabs = def.tabs, tab = tabs ? tabs[sheet.tab] : def;
+  $('#sheet').innerHTML = `<header>${stack.length > 1 ? `<button class="x" data-close="back" aria-label="뒤로">${ic('back', 18)}</button>` : ''}<b>${def.title ? def.title(sheet.arg) : esc(sheet.arg)}</b>${def.sub ? `<em>${def.sub}</em>` : ''}<button class="x" data-close="sheet" aria-label="닫기">${ic('x', 18)}</button></header>`
+    + (tabs ? `<div class="tabs"><div class="seg">${tabs.map((t, at) => `<button data-tab="${at}" aria-pressed="${at === sheet.tab}">${t.name}</button>`).join('')}</div></div>` : '')
+    + `<div class="body">${(tab.sections || []).map(sectionHtml).join('')}${tab.lib ? libHtml(tab.lib) : ''}</div>`
+    + (def.foot ? `<footer>${def.foot.map(([label, tone]) => `<button class="btn ${tone || ''}" data-act="${label}">${label}</button>`).join('')}</footer>` : '');
+}
+function closeLayer(which) {
+  if (which === 'pop') { $('#pop').classList.remove('on'); $('#popShade').classList.remove('on'); clearInterval(demoTimer); return; }
+  if (which === 'back' && stack.length > 1) { stack.pop(); sheet = stack[stack.length - 1]; drawSheet(); return; }
+  stack.length = 0; sheet = null; $('#sheet').classList.remove('on'); $('#shade').classList.remove('on');
+}
+
+/* i popup */
+function demoHtml(d) {
+  const state = `<div class="state"><span class="sw" aria-checked="false"></span><span class="cap" style="margin:0"><span class="a">${d.offLabel || '끄면'}</span><span class="b">${d.onLabel || '켜면'}</span></span></div>`;
+  const tags = list => `<div class="tags">${list.map(tag => { const mark = tag[0]; const cls = mark === '+' ? ' on-only' : mark === '-' ? ' off-only' : ''; return `<span class="t${cls}">${esc(cls ? tag.slice(1) : tag)}</span>`; }).join('')}</div>`;
+  if (d.kind === 'frame') return state + `<svg width="120" height="130" viewBox="0 0 120 130"><g fill="#3b4563"><circle cx="60" cy="24" r="14"/><path d="M38 44h44l6 40H32z"/><path d="M40 84h16l-2 42H42z M64 84h16l-2 42H66z"/></g><rect class="crop" x="${d.box[0]}" y="${d.box[1]}" width="${d.box[2]}" height="${d.box[3]}" rx="6" fill="none" stroke="#8257ff" stroke-width="2.5" stroke-dasharray="5 4"/></svg>` + tags(d.tags);
+  if (d.kind === 'chat') return state + `<div class="msg"><i class="ln" style="width:90%"></i><i class="ln" style="width:70%"></i><i class="img on-only"></i><i class="ln" style="width:85%"></i><i class="ln" style="width:60%"></i><i class="img on-only"></i><i class="ln" style="width:40%"></i><i class="img off-only"></i></div>`;
+  return state + (d.tags ? tags(d.tags) : '') + `<div class="cap"><span class="a">${d.off || ''}</span><span class="b">${d.on || ''}</span></div>`;
+}
+function openInfo(key, rowId) {
+  const info = INFO[key]; if (!info) return;
+  $('#pop').innerHTML = `<b>${R[rowId]?.n || ''}</b><p>${info.say}</p><div class="demo" id="demo">${demoHtml(info.demo)}</div>`;
+  $('#pop').classList.add('on'); $('#popShade').classList.add('on');
+  clearInterval(demoTimer);
+  const flip = () => { const demo = $('#demo'); if (!demo) return; const on = demo.classList.toggle('on'); $('.sw', demo).setAttribute('aria-checked', on); };
+  demoTimer = setInterval(flip, 1700); setTimeout(flip, 500);
+}
+function toast(text) { const el = $('#toast'); el.textContent = text; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1400); }
+
+document.addEventListener('click', event => {
+  const hit = sel => event.target.closest(sel);
+  let el;
+  if ((el = hit('[data-info]'))) return openInfo(el.dataset.info, el.dataset.row);
+  if ((el = hit('[data-sw]'))) { event.stopPropagation(); V[el.dataset.sw] = !V[el.dataset.sw]; redraw(); return; }
+  if ((el = hit('[data-set]'))) { V[el.dataset.set] = el.dataset.val; redraw(); return; }
+  if ((el = hit('[data-step]'))) {
+    const row = R[el.dataset.step], by = Number(el.dataset.by) * (row.step || 1);
+    if (row.k === 'range') { const pair = [...V[row.id]]; pair[el.dataset.at] = Math.max(1, pair[el.dataset.at] + by); if (pair[0] > pair[1]) pair[el.dataset.at === '0' ? 1 : 0] = pair[el.dataset.at]; V[row.id] = pair; }
+    else V[row.id] = Math.min(row.max ?? 999, Math.max(row.min ?? 0, Math.round((Number(V[row.id]) + by) * 100) / 100));
+    redraw(); return;
+  }
+  if ((el = hit('[data-adv]'))) { OPEN.has(el.dataset.adv) ? OPEN.delete(el.dataset.adv) : OPEN.add(el.dataset.adv); redraw(); return; }
+  if ((el = hit('[data-tab]'))) { sheet.tab = Number(el.dataset.tab); drawSheet(); return; }
+  if ((el = hit('[data-win]'))) { const what = el.dataset.win; if (what === 'toggle') winOpen = !winOpen; else { winTab = Number(what); winOpen = true; } draw(); return; }
+  if ((el = hit('[data-close]'))) return closeLayer(el.dataset.close);
+  if ((el = hit('[data-jump]'))) return document.getElementById(el.dataset.jump)?.scrollIntoView({ block: 'start' });
+  if ((el = hit('[data-insheet]'))) {
+    const { insheet, at, row, sec, advd } = el.dataset; if (advd) OPEN.add(sec); openSheet(insheet, SHEETS[insheet].name, Number(at));
+    const found = $(`#sheet [data-id="${CSS.escape(row)}"]`); found?.scrollIntoView({ block: 'center' }); found?.classList.add('flash'); return;
+  }
+  if ((el = hit('[data-found]'))) {
+    const { found, area, sec, advd } = el.dataset; if (advd) OPEN.add(sec); go(area);
+    const row = $(`[data-id="${CSS.escape(found)}"]`); row?.scrollIntoView({ block: 'center' }); row?.classList.add('flash'); return;
+  }
+  if ((el = hit('[data-act]'))) return toast(`${el.dataset.act} · 껍데기라 동작은 없어요`);
+  if ((el = hit('.linebox'))) { readerLine = (readerLine + 1) % LINES.length; draw(); return; }
+  if ((el = hit('[data-reader]'))) { const what = el.dataset.reader; if (what === 'next') readerLine = (readerLine + 1) % LINES.length; else if (what === 'prev') readerLine = (readerLine + LINES.length - 1) % LINES.length; else readerOpen = what === 'open'; draw(); return; }
+  if ((el = hit('[data-open]'))) return openSheet(el.dataset.open, el.dataset.arg);
+  if ((el = hit('[data-go]'))) return go(el.dataset.go);
+});
+document.addEventListener('input', event => {
+  const el = event.target;
+  if (el.id === 'q') { query = el.value.trim(); $('#page').innerHTML = query ? searchHtml() : view.kind === 'home' ? homeHtml() : areaHtml(view.id); return; }
+  const id = el.dataset.in; if (!id) return;
+  V[id] = el.value;
+  if (el.type === 'range') el.nextElementSibling.textContent = el.value + (R[id].unit ?? '%');
+  if (el.tagName === 'SELECT' && R[id].kids) redraw();
+});
+function redraw() { const top = $('#main').scrollTop, body = $('#sheet .body'), at = body?.scrollTop; draw(); if (sheet) { drawSheet(); const next = $('#sheet .body'); if (next) next.scrollTop = at; } $('#main').scrollTop = top; }
+document.addEventListener('keydown', event => { if (event.key === 'Escape') { if ($('#pop').classList.contains('on')) closeLayer('pop'); else if (sheet) closeLayer('sheet'); } });
+
+V.power = true; V.showOld = false;
+for (const group of HOME) for (const [, , key, start] of group.tiles) if (key) V[key] = start !== false;
+draw();
+</script>
+</body>
+</html>
