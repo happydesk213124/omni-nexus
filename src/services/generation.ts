@@ -35,6 +35,7 @@ import {
 } from '../domain/character/focus';
 import { dedupeShotCharacters, resolveCharacter } from '../domain/character/roster';
 import { underageRules, withoutExposureTags } from '../domain/character/underage';
+import { castHasMinor } from './cast-ids';
 import { isViewpoint, viewpointMainTags } from '../domain/character/pov-hands';
 import { decideFrame, resolveView } from '../domain/character/frame';
 import { frameShowsTorso, sceneActsInView } from '../domain/character/act-tags';
@@ -147,6 +148,8 @@ export interface GenerationPlan {
   main: string;
   neg: string;
   captions: NaiCaption[];
+  /** 최종 관문에 넘길 값 (underage.ts guardPicture): someone drawn as under 18 is in this picture. */
+  minor: boolean;
   meta: GenerationMeta;
   route: ShotNaiRoute;
   use_coords: boolean;
@@ -164,7 +167,7 @@ export interface GenerationPlan {
  * these without ever producing a `GenerationMeta`, so `generateImage` asks for
  * no more than it uses.
  */
-export type ImageRequest = Pick<GenerationPlan, 'main' | 'neg' | 'captions'> & {
+export type ImageRequest = Pick<GenerationPlan, 'main' | 'neg' | 'captions' | 'minor'> & {
   /** Optional per-shot canvas override (auto_aspect). */
   width?: number;
   height?: number;
@@ -366,13 +369,16 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   const ucPreset = 'none';
   const neg = joinTags(styleNeg, fixedNeg, (UC_PRESETS[naiaModel] || {})[ucPreset] || '');
 
+  // 최종 관문에 넘길 값 (underage.ts guardPicture): someone drawn as under 18 is in this picture, the viewpoint person
+  // included. Everyone who shares it is composed dressed as well (`beside_minor`): the gate strips every line of it.
+  const minor = [...chars, ...viewers].some(char => characterIsUnderage(storedOf(char), char, underageRules(card)));
   const captions: NaiCaption[] = [];
   const charMeta: GenerationCharacter[] = [];
   for (let idx = 0; idx < chars.length; idx++) {
     const char = chars[idx];
     const name = cleanText(char.name, 200);
     const stored = name ? resolveCharacter(name, roster) : null;
-    const prompt = joinTags(composeCharacterCaptionTags(stored, { ...char, frame: views[idx] ?? 'full' }, card));
+    const prompt = joinTags(composeCharacterCaptionTags(stored, { ...char, frame: views[idx] ?? 'full' }, { ...card, beside_minor: minor }));
     const uc = cleanText(char.negative);
     const taggedX = readNaiCoord(char.center_x);
     const taggedY = readNaiCoord(char.center_y);
@@ -429,6 +435,7 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   const use_coords = shouldUseNaiCoords(cardFlagOn(card.nai_use_coords, true), taggedPairs);
   return {
     ...(imageBackendKind(nai) === 'comfy' ? { main, neg, captions } : insertCharacterPlaceholders(main, neg, captions)),
+    minor,
     meta: {
       setup,
       person,
@@ -533,12 +540,14 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
 
   const captions: NaiCaption[] = [];
   const charMeta: GenerationCharacter[] = [];
+  // 최종 관문에 넘길 값 (underage.ts guardPicture): someone drawn as under 18 is on this page, a viewpoint person included.
+  const minor = [...slots, ...viewers].some(char => characterIsUnderage(storedOf(char), char, underageRules(card)));
   const taggedPairs: Array<CoordPair | null> = [];
   for (let idx = 0; idx < slots.length; idx++) {
     const char = slots[idx]!;
     const name = cleanText(char.name, 200);
     const stored = name ? resolveCharacter(name, roster) : null;
-    const prompt = joinTags(composeComicSlotCaption(stored, char, card)) || 'girl';
+    const prompt = joinTags(composeComicSlotCaption(stored, char, { ...card, beside_minor: minor })) || 'girl';
     const uc = cleanText(char.negative);
     const taggedX = readNaiCoord(char.center_x);
     const taggedY = readNaiCoord(char.center_y);
@@ -561,6 +570,7 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
   const cfg = resolveComicNaiParams(card, nai, route.preset);
   return {
     ...(imageBackendKind(nai) === 'comfy' ? { main, neg, captions } : insertCharacterPlaceholders(main, neg, captions)),
+    minor,
     meta: {
       setup: layout,
       person,
@@ -628,6 +638,7 @@ export async function generateImage(
       comfyPlan.main,
       comfyPlan.neg,
       comfyPlan.captions as unknown as ShotCharacter[],
+      { minor: plan.minor },
       refBytes,
       await comfyRegionImageSources(nai, plan, active?.id),
       // ComfyUI writes this into the file it saves, so that file can be kept exactly as delivered (원본으로 저장).
@@ -846,7 +857,7 @@ export async function generateImage(
   if (!req.seed) req.seed = Math.floor(Math.random() * 4294967295) || 1;
   const apiUrl = cleanText(nai.request_url) || API_URL;
   // `generateT2i` serialises NovelAI generations internally.
-  const result = await generateT2i(token, req, apiUrl, { timeoutMs: 90000 });
+  const result = await generateT2i(token, req, apiUrl, { minor: plan.minor }, { timeoutMs: 90000 });
   const {character_refs: _refs, vibes: _vibes, ...recipe} = req;
   return { bytes: result.raw_bytes, seed: req.seed || 0, recipe };
 }
@@ -888,6 +899,9 @@ export async function generateFromNaiReplay(req: T2iRequest, cast: Array<{id?:st
     width:req.width, height:req.height, seed:req.seed, model:req.model, use_coords:req.use_coords,
     cfg:{steps:req.steps,cfg_scale:req.cfg_scale,cfg_rescale:req.cfg_rescale,sampler:req.sampler,scheduler:req.scheduler},
     replay:req,
+    // A picture drawn again from its saved prompt: who is in it is read from its cast, as they are now. (A cast that
+    // cannot be read: the gate still goes by what the lines say.)
+    minor: await castHasMinor(cast),
   });
 }
 

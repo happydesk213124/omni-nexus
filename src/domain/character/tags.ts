@@ -677,7 +677,10 @@ export function wearLocked(value: unknown): boolean {
 // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 미성년으로 그려지는 캐릭터의 노출 막기 (underage.ts).
 // ╚══════════════════════════════════════════════════════════════════════════╝
 export function composeCharacterCaptionTags(...[stored, shot, options]: Parameters<typeof composeCaption>): string {
-  if (!characterIsUnderage(stored, shot, underageRules(options))) return composeCaption(stored, shot, options);
+  // `beside_minor`: someone drawn as under 18 is in the same picture. Everyone in it is composed as the guard
+  // composes them: dressed, nothing exposed (the final gate strips every line of such a picture, underage.ts).
+  const beside = (options as { beside_minor?: unknown } | undefined)?.beside_minor === true;
+  if (!beside && !characterIsUnderage(stored, shot, underageRules(options))) return composeCaption(stored, shot, options);
   // 세부 부위 (frame.ts): no close-up of a body spot either. A view that names one (crotch, anus, ass, thighs, armpits,
   // belly) is widened to the part it is on.
   const view = resolveView(shot);
@@ -751,7 +754,7 @@ function composeCaption(
     /** 구도: how much of them the shot shows (frame.ts). */
     frame?: unknown;
   } | null | undefined,
-  options: { character_height?: unknown; character_age?: unknown; genitals_when_visible?: unknown } = {},
+  options: { character_height?: unknown; character_age?: unknown; genitals_when_visible?: unknown; beside_minor?: unknown } = {},
 ): string {
   // 성기 태그는 보일 때만: none from the wear state or the saved looks, only the tagger's own word for this shot.
   const seenOnly = options.genitals_when_visible === true;

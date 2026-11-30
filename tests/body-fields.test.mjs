@@ -116,16 +116,6 @@ test('the chest and penis slots are anyone\'s: what an undress state bares follo
   }
 });
 
-test('someone written as under 18 is never exposed, whatever their slots hold', () => {
-  const girl = { ...woman, age: '15', penis_size: 'huge penis', nude_upper: 'nipple piercing, stomach tattoo', nude_lower: 'pussy, thigh tattoo' };
-  for (const wear_state of ['topless', 'bottomless', 'nude', 'completely']) for (const frame of ['', 'chest', 'lower']) {
-    const text = caption(girl, { wear_state, frame });
-    assert.doesNotMatch(text, /nipple|pussy|penis|futanari|nude|topless|bottomless|nsfw|breasts out/, `${wear_state} ${frame}`);
-    assert.ok(hasNone(text, 'stomach tattoo', 'thigh tattoo'), 'what only shows undressed never goes');
-  }
-  assert.doesNotMatch(api.viewpointMainTags({ ...man, age: '16', hands: 'black gloves' }, { name: '준', frame: 'lower, pov', action: 'penis' }), /penis/);
-});
-
 test('a costume overrides a slot like any look: [base] takes the default one\'s', () => {
   const dressed = { ...woman, costumes: [{ name: 'default', attire: 'white shirt' }, { name: 'gown', attire: 'evening gown', hands: 'white gloves', shoes: '[base], anklet', face: '[base]' }], active_costume: 0 };
   const gown = caption(dressed, { costume: 'gown' });

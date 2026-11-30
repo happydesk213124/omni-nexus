@@ -16,6 +16,9 @@ import { risuHost } from '../core/host';
 import { errorBody, makeFetchError } from '../core/errors';
 import { bytesToDataUrlAsync, sniffImageMime } from '../core/util/bytes';
 import { listCharacters, upsertCharacter } from './characters';
+import { getConfig } from './context';
+import { nudeForbidden } from '../domain/character/tags';
+import { underageRules } from '../domain/character/underage';
 
 type RosterReadError = (scope: string, error: unknown) => void;
 function readCastRosters(onReadError?: RosterReadError) {
@@ -121,6 +124,24 @@ export async function resolveCastNames(ids: readonly unknown[], onReadError?: Ro
     if (c && want.has(c) && !(c in out)) out[c] = cleanText(r.name, 200);
   }
   return out;
+}
+
+/**
+ * 최종 관문에 넘길 값 (underage.ts guardPicture): someone of this cast is drawn as under 18, in any costume they have
+ * (a picture drawn again does not say which they wore). A row that cannot be read counts for nothing here: the gate
+ * still goes by what the lines themselves say.
+ */
+export async function castHasMinor(cast: ReadonlyArray<{ id?: unknown; scope?: unknown }> | null | undefined): Promise<boolean> {
+  const people = (cast || []).map(person => ({ id: cleanText(person.id, 200), scope: cleanText(person.scope, 200) || GLOBAL_SCOPE })).filter(person => person.id);
+  if (!people.length) return false;
+  const rules = underageRules(getConfig().card);
+  for (const scope of new Set(people.map(person => person.scope))) {
+    const rows = await readCharacterRoster(scope).catch(() => []);
+    for (const row of rows) {
+      if (people.some(person => person.scope === scope && person.id === String(row.id)) && nudeForbidden(row, rules)) return true;
+    }
+  }
+  return false;
 }
 
 /** Identity travels with the name so a global cast never opens a session namesake. */

@@ -28,7 +28,7 @@ test('dedicated paid endpoint uses current official payload and shares generatio
   };
   const [out]=await Promise.all([
     upscaleNaiImage('test',buffer(PNG_NAI_1X1)),
-    generateT2i('test',{prompt:'test',width:832,height:1216,seed:1,model:'nai-diffusion-5-full'},'https://image.novelai.net/ai/generate-image'),
+    generateT2i('test',{prompt:'test',width:832,height:1216,seed:1,model:'nai-diffusion-5-full'},'https://image.novelai.net/ai/generate-image',{minor:false}),
   ]);
   assert.equal(peak,1);
   assert.equal(calls[0].url,'https://image.novelai.net/ai/upscale');

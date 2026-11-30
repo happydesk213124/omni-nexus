@@ -1507,6 +1507,7 @@ async function runJob(jobId: string): Promise<void> {
             main,
             neg,
             captions,
+            minor: built.minor,
             characters: meta.characters,
             sourceCharacterId: characterId,
             token,

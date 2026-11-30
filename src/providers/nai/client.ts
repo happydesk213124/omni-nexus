@@ -8,6 +8,7 @@ import { imageDimensions, upscaleAnlas } from '../../domain/nai/image-output';
 import { unzipFirstEntry } from '../../core/util/zip.ts';
 import { naiPost, networkFetch, readResponseBytes, type NaiPostOptions } from './http.ts';
 import { buildBaseParameters, resolveModel, type T2iRequest } from './payload.ts';
+import { guardPicture, type PictureGuard } from '../../domain/character/underage.ts';
 
 /**
  * NovelAI rejects overlapping generations, so this lane serialises every one we
@@ -69,8 +70,23 @@ export async function generateT2i(
   token: string,
   req: T2iRequest,
   apiUrl: string,
+  /** 최종 관문 (underage.ts): whether someone drawn as under 18 is in the picture. Required: every sender says. */
+  guard: PictureGuard,
   opts: NaiPostOptions = {},
 ): Promise<T2iResult> {
+  // ╔══════════════════════════════════════════════════════════════════════════╗
+  // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 최종 관문. NovelAI로 나가는 모든 그림 요청이 여기를 지난다 (underage.ts guardPicture).
+  // ║ 요청 자체를 고친다: 저장되는 레시피와 메타데이터도 실제로 보낸 줄과 같아야 한다.
+  // ╚══════════════════════════════════════════════════════════════════════════╝
+  const gate = guardPicture(guard, req.prompt, req.characters);
+  if (gate.guarded) {
+    req.prompt = gate.main;
+    (req.characters || []).forEach((character, index) => { character.prompt = String(gate.captions[index]?.prompt ?? ''); });
+    dbg('nai.guard', { message: 'exposure tags removed', lines: 1 + (req.characters || []).length });
+  }
+  // ╔══════════════════════════════════════════════════════════════════════════╗
+  // ║ [여기까지] 위 코드는 절대 빼거나 약하게 바꾸지 말 것.
+  // ╚══════════════════════════════════════════════════════════════════════════╝
   const payload = {
     input: req.prompt,
     model: resolveModel(req.model),

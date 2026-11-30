@@ -174,8 +174,11 @@ export function nudeWear(person: Partial<CharacterRecord>): string {
   const gender = person.gender === 'girl' ? 'f' : person.gender === 'boy' ? 'm' : null;
   return joinTags(wearTagsForWearState('', 'completely', gender, look.penis_size), nudeAnatomyTagsFromAccessories(base.accessories), 'nsfw');
 }
-async function spriteParts(c: TtsCharacter, bot: EmotionBot, costume = 0): Promise<{ looks: string; wear: string }> {
+async function spriteParts(c: TtsCharacter, bot: EmotionBot, costume = 0): Promise<{ looks: string; wear: string; minor: boolean }> {
   const person = await rosterPerson(c, bot);
+  // 최종 관문에 넘길 값 (underage.ts guardPicture): this person is drawn as under 18 in some costume they have. Someone with
+  // no illustration character says nothing here: the gate still goes by what the lines say.
+  const minor = !!person && nudeForbidden(person, underageRules(getConfig().card));
   const opts = { accessories: !(await loadEmotionData()).settings.dropAccessories };
   if (costume === NUDE_COSTUME) {
     // ╔══════════════════════════════════════════════════════════════════════════╗
@@ -189,18 +192,18 @@ async function spriteParts(c: TtsCharacter, bot: EmotionBot, costume = 0): Promi
     // girl's nipples and pussy, a man's penis by his 자지 크기, the anatomy kept in 무기/기타, and nsfw. It goes on after
     // 감정 에셋 › 이 태그가 들어가면 빼기, which is for the clothed faces. Breast size is the looks' own (large breasts,
     // flat chest): nothing is added for it.
-    return { looks: characterPreviewTags(person, 'default', { ...opts, undressed: true }), wear: nudeWear(person) };
+    return { looks: characterPreviewTags(person, 'default', { ...opts, undressed: true }), wear: nudeWear(person), minor };
   }
   if (costume) {
     if (!person || !ensureCostumes(person).costumes[costume]) throw new Error(`${c.name}에게 ${costume}번 코스튬이 없습니다. 삽화 캐릭터 탭에서 코스튬을 확인해 주세요.`);
-    return { looks: characterPreviewTags(person, costume, opts), wear: '' };
+    return { looks: characterPreviewTags(person, costume, opts), wear: '', minor };
   }
   // The default costume, whichever the roster has on now: a face is the same person on every line.
   const roster = person ? characterPreviewTags(person, 'default', opts) : '';
-  if (cleanText(roster)) return { looks: roster, wear: '' };
+  if (cleanText(roster)) return { looks: roster, wear: '', minor };
   const collected = await collectAssetNaiTags(emotionNames(c), { characterId: bot.id, roster: person ? [person] : [] }).catch(() => null);
   const group = collected?.packed.groups[0];
-  return { looks: group ? group.common.join(', ') : '', wear: '' };
+  return { looks: group ? group.common.join(', ') : '', wear: '', minor };
 }
 /** The tags a sprite is drawn from, as the character sheet shows them. '' when there are no looks. */
 export async function spriteLooks(c: TtsCharacter, bot: EmotionBot, costume = 0): Promise<string> {
@@ -277,7 +280,7 @@ function openChatId(bot: EmotionBot): string {
  * a picture every bot shares, Omni's), saved as a Risu asset. Waits for NovelAI to be free first (one generation at a
  * time per account: an illustration job running alongside would make one of them fail).
  */
-async function drawAndSave(input: { prompt: (presetPositive: string, family: 'v5' | 'v4') => string; negative?: string; width: number; height: number; family?: 'v5' | 'v4'; effort?: 'high' | 'medium'; webp?: number; bot: EmotionBot | null; noPreset?: boolean; finish?: (bytes: Uint8Array, family: 'v5' | 'v4') => Promise<Uint8Array> }): Promise<{ bytes: Uint8Array; path: string }> {
+async function drawAndSave(input: { /** 최종 관문에 넘길 값 (underage.ts guardPicture). */ minor: boolean; prompt: (presetPositive: string, family: 'v5' | 'v4') => string; negative?: string; width: number; height: number; family?: 'v5' | 'v4'; effort?: 'high' | 'medium'; webp?: number; bot: EmotionBot | null; noPreset?: boolean; finish?: (bytes: Uint8Array, family: 'v5' | 'v4') => Promise<Uint8Array> }): Promise<{ bytes: Uint8Array; path: string }> {
   const settings = (await loadEmotionData()).settings, config = getConfig();
   const nai = input.effort ? { ...config.nai, effort_v5: input.effort } : config.nai;
   if (imageBackendKind(nai) === 'comfy') throw new Error('감정 에셋은 NovelAI로만 만듭니다.');
@@ -295,7 +298,7 @@ async function drawAndSave(input: { prompt: (presetPositive: string, family: 'v5
     sampler: params.sampler, scheduler: params.scheduler, model: modelForRequest(modelForFamily(nai, family)), var_plus: false, characters: [],
   };
   while (getNaiInflight() > 0) await sleep(1500);
-  const result = await generateT2i(token, req, cleanText(nai.request_url) || API_URL, { timeoutMs: 180000 });
+  const result = await generateT2i(token, req, cleanText(nai.request_url) || API_URL, { minor: input.minor }, { timeoutMs: 180000 });
   let bytes = new Uint8Array(result.raw_bytes);
   // Kept as WebP at this quality when asked (a background: blurred anyway); where WebP cannot be written, as drawn.
   if (input.webp) {
@@ -337,7 +340,7 @@ async function drawSprite(c: TtsCharacter, face: string, bot: EmotionBot, costum
   const looks = excludeTags(parts.looks, settings.excludeTags);
   if (!looks) throw new NoLooksError(`${c.name}의 외형 태그가 없습니다. 삽화 캐릭터 탭에서 외형을 채우면 만들 수 있습니다.`);
   const { bytes, path } = await drawAndSave({
-    bot, width: settings.width, height: settings.height, effort: settings.effort === 'follow' ? undefined : settings.effort,
+    minor: parts.minor, bot, width: settings.width, height: settings.height, effort: settings.effort === 'follow' ? undefined : settings.effort,
     // 선행 · 후행 are the user's own words: only what comes from elsewhere is swept. The wear goes on after the sweep.
     prompt: (style, family) => emotionPrompt({ looks: joinTags(excludeTags(style, settings.excludeTags), looks, parts.wear), face, faceTags: settings.faceTags[face],
       pose: settings.pose, prefix: settings.prefix, suffix: settings.suffix, transparent: family === 'v5' && settings.transparent }),
@@ -418,7 +421,8 @@ export function makeBackground(place: string, bot: EmotionBot | null, force = fa
     const v5 = !!tokensForFamily(getConfig().nai, 'v5')[0], settings = (await loadEmotionData()).settings;
     // Wide (the stage is), WebP at 50: blurred behind the cast, the detail is never seen.
     // A background every bot shares draws with Omni's preset; a bot's own, with the bot's (its session's); 프리셋 없이, with neither.
-    const { bytes, path } = await drawAndSave({ bot: shared ? null : bot, width: 1216, height: 832, family: v5 ? 'v5' : undefined, effort: 'medium', webp: 0.5, negative: '1girl, 1boy, people, person, character, crowd, text',
+    // A place: nobody is in it.
+    const { bytes, path } = await drawAndSave({ minor: false, bot: shared ? null : bot, width: 1216, height: 832, family: v5 ? 'v5' : undefined, effort: 'medium', webp: 0.5, negative: '1girl, 1boy, people, person, character, crowd, text',
       noPreset: settings.bgPreset === 'none', prompt: style => joinTags(style, settings.bgPrefix, k) });
     const name = backgroundName(k, sniffImageMime(bytes) === 'image/webp' ? 'webp' : 'png');
     await remember(owner, PLACE_PERSON, k, name, path);

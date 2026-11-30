@@ -72,6 +72,10 @@ export async function clearPresetLook(presetId: string): Promise<ApiResult> {
   return { ok: true, preset_id: id, configured: false, preview_url: '' };
 }
 
+// 최종 관문에 넘길 값 (underage.ts guardPicture): a preset's sample picture has nobody of the roster in it. A prompt that
+// says someone under 18 is drawn is still caught by the gate itself.
+const NOBODY = { minor: false };
+
 export async function generatePresetLook(body: Record<string, unknown>): Promise<ApiResult> {
   const id = cleanText(body.preset_id || body.presetId || '', 120);
   const row = requirePreset(id);
@@ -116,11 +120,12 @@ export async function generatePresetLook(body: Record<string, unknown>): Promise
       req.prompt,
       negative,
       [],
+      NOBODY,
     );
     return storeLookBytes(id, bytes);
   }
   const apiUrl = cleanText(nai.request_url) || API_URL;
-  const result = await generateT2i(token, req, apiUrl, { timeoutMs: 180000 });
+  const result = await generateT2i(token, req, apiUrl, NOBODY, { timeoutMs: 180000 });
   return storeLookBytes(id, result.raw_bytes);
 }
 

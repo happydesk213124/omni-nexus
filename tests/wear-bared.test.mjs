@@ -62,12 +62,7 @@ test('a close-up cut is dressed as its person is, in what it shows of them; a cr
   const inside = state => api.composeComicSlotCaption(woman, { ...slot(state), cut_kind: 'cross_section', action: 'cross-section, womb' }, {});
   assert.ok(has(inside('completely'), 'completely nude') && hasNone(inside('completely'), 'white shirt', 'pale skin', 'nipples', 'pussy'), inside('completely'));
   assert.ok(hasNone(inside('clothed'), 'nude', 'topless', 'torn clothes'));
-  // Someone written as under 18: never, in either kind of cut.
-  for (const state of ['torn', 'top_half', 'bottom_half', 'half', 'topless', 'bottomless', 'completely']) for (const base of [undefined, crotch]) {
-    const child = { ...woman, age: '15' };
-    assert.doesNotMatch(api.composeComicSlotCaption(child, slot(state, base), {}), /nude|topless|bottomless|nipples|pussy|open clothes|clothes pull/, state);
-    assert.doesNotMatch(api.composeComicSlotCaption(child, { ...slot(state), cut_kind: 'cross_section' }, {}), /nude|topless|bottomless/, state);
-  }
+  // (Someone under 18: tests/underage-guard.test.mjs, every path in one place.)
 });
 
 test('upper body among their tags is the upper framing: every spelling, and nothing below the waist', () => {

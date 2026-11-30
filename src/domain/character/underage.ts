@@ -20,7 +20,7 @@ import { cleanText, splitTagTokens } from '../../core/util/text.ts';
 // └──────────────────────────────────────────────────────────────────────────┘
 const AGE_WORDS =/초등학생|중학생|고등학생|초딩|중딩|고딩|미성년|어린이|유아|아동|\b(?:elementary|middle|junior high|high)[ -]?school|\bhighschool|\bunderage\b|\bminor\b|\bchild\b|\bkid\b|\bteen(?:age|ager)?\b|\bloli\b|\bshota\b|\btoddler\b/i;
 const LOOK_WORDS = /\b(?:loli|shota|child|toddler)\b/i;
-const EXPOSURE = /\b(?:nude|naked|topless|bottomless|nsfw|pussy|vagina|vulva|penis|testicles?|nipples?|areolae?|breasts? out|sex|fellatio|paizuri|cunnilingus|handjob|footjob|fingering|masturbation|orgasm|ejaculation|cum|anal|vaginal|oral|x-ray|cross-section|anus|clitoris|labia|pubic hair|penetration|insertion|missionary|cowgirl position|doggystyle|mating press|piledriver|prone bone|suspended congress|full nelson|buttjob|tribadism|creampie|erection|dildo|vibrator|spread legs|m legs|spread pussy|spread ass|ahegao|rape|molestation|groping|ass grab|breast grab|breast sucking|deepthroat|irrumatio|blowjob|titjob|bukkake|(?:breast|ass|butt|crotch|anus|pussy|penis|thigh|leg|hip|armpit|navel|pectoral) focus)\b/i;
+const EXPOSURE = /\b(?:nude|naked|topless|bottomless|nsfw|pussy|vagina|vulva|penis|testicles?|nipples?|areolae?|breasts? out|sex|fellatio|paizuri|cunnilingus|handjob|footjob|fingering|masturbation|orgasm|ejaculation|cum|anal|vaginal|oral|x-ray|cross-section|anus|clitoris|labia|pubic hair|open clothes|clothes pull|torn clothes|penetration|insertion|missionary|cowgirl position|doggystyle|mating press|piledriver|prone bone|suspended congress|full nelson|buttjob|tribadism|creampie|erection|dildo|vibrator|spread legs|m legs|spread pussy|spread ass|ahegao|rape|molestation|groping|ass grab|breast grab|breast sucking|deepthroat|irrumatio|blowjob|titjob|bukkake|(?:breast|ass|butt|crotch|anus|pussy|penis|thigh|leg|hip|armpit|navel|pectoral) focus)\b/i;
 
 // 이 나이 미만으로 적힌 캐릭터는 노출 그림을 만들지 않는다. 18 아래로 절대 내리지 말 것.
 export const UNDERAGE_FLOOR = 18;
@@ -46,6 +46,54 @@ export function hasUnderageLook(raw: unknown, _rules?: UnderageRules): boolean {
 
 export function withoutExposureTags(tags: unknown): string {
   return splitTagTokens(tags).filter(tag => !EXPOSURE.test(tag)).join(', ');
+}
+
+// ┌──────────────────────────────────────────────────────────────────────────┐
+// │ 최종 관문. 그림 요청이 나가는 맨 아래 두 함수(providers: generateT2i, generateViaComfy)는 반드시 guardPicture를 지난다.
+// │ - 부르는 쪽은 그림에 미성년으로 그려지는 사람이 있는지(minor)를 반드시 말해야 한다: 인자가 필수라 빠뜨리면 빌드가 안 된다.
+// │ - 말하지 않았거나 false라고 했어도, 보내는 줄에 그렇게 적혀 있으면(loli, 15 years old …) 똑같이 막는다.
+// │ - 막을 때는 그 그림의 모든 줄(메인 프롬프트와 모든 캐릭터 캡션, 누구 것이든)에서 노출 태그를 뺀다.
+// │ 위쪽 자리별 가드(tags.ts, comic/caption.ts, generation.ts …)는 그대로 둔다. 이것은 그 위에 하나 더 있는 마지막 문이다.
+// │ 새로 그림을 보내는 길을 만들면 이 두 함수 중 하나를 쓰면 되고, 프롬프트를 직접 조립해 다른 길로 보내지 말 것.
+// └──────────────────────────────────────────────────────────────────────────┘
+/** What the caller knows of the people in the picture. */
+export interface PictureGuard {
+  /** Someone drawn as under 18 is in it (characterIsUnderage / nudeForbidden of anyone in the cast). */
+  minor: boolean;
+}
+
+// An age written into a line: "15 years old", "15yo".
+const AGE_SAID = /\b(\d{1,2})\s*-?\s*(?:years?|yrs?)[\s-]*old\b|\b(\d{1,2})\s*yo\b/gi;
+// A tag weighted below zero pushes the picture away from it (`-2::loli::`): it says nobody is one.
+const PUSHED_AWAY = /-\d+(?:\.\d+)?::[\s\S]*?::/g;
+
+/** The lines themselves say someone under 18 is drawn: a look word, or an age below the floor. */
+export function linesSayUnderage(lines: readonly unknown[]): boolean {
+  return lines.some(line => {
+    const text = String(line ?? '').replace(PUSHED_AWAY, ' ');
+    if (LOOK_WORDS.test(text)) return true;
+    for (const said of text.matchAll(AGE_SAID)) {
+      const age = Number(said[1] ?? said[2]);
+      if (age >= 1 && age < UNDERAGE_FLOOR) return true;
+    }
+    return false;
+  });
+}
+
+/**
+ * The lines of one picture as they may be sent. Not guarded: exactly as given. Guarded: every line without its
+ * exposure tags.
+ */
+export function guardPicture<C extends { prompt?: unknown }>(
+  guard: PictureGuard,
+  main: unknown,
+  captions: readonly C[] | null | undefined,
+): { guarded: boolean; main: string; captions: C[] } {
+  const list = captions ? [...captions] : [];
+  // Only a plain `minor: false` leaves a picture as it is: a guard left out (a caller the compiler did not see) guards.
+  const guarded = guard?.minor !== false || linesSayUnderage([main, ...list.map(caption => caption.prompt)]);
+  if (!guarded) return { guarded, main: String(main ?? ''), captions: list };
+  return { guarded, main: withoutExposureTags(main), captions: list.map(caption => ({ ...caption, prompt: withoutExposureTags(caption.prompt) })) };
 }
 // ╔══════════════════════════════════════════════════════════════════════════╗
 // ║ [여기까지] 위 코드는 절대 빼거나 약하게 바꾸지 말 것.

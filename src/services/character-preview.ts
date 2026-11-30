@@ -9,7 +9,7 @@ import { cleanText, joinTags } from '../core/util/text';
 import { ensureCostumes, resolveCostumeFields } from '../domain/character/costume';
 import { formatAgeCaption, formatHeightCaption } from '../domain/character/looks-fields';
 import { normalizeBreastSize } from '../domain/character/body-fields';
-import { characterIsUnderage } from '../domain/character/tags';
+import { characterIsUnderage, nudeForbidden } from '../domain/character/tags';
 import { underageRules, withoutExposureTags } from '../domain/character/underage';
 import { tokensForFamily } from '../domain/nai/keys';
 import { naiSamplerForFamily, naiStepsForFamily } from '../domain/nai/samplers';
@@ -103,6 +103,8 @@ export async function generateCharacterPreview(body: Record<string, unknown>): P
   });
   const model = modelForRequest(modelForFamily(nai, family));
   const rawPrompt = joinCharacterPreviewPrompt(joinTags(row.positive, characterPreviewTags(rec)));
+  // 최종 관문에 넘길 값 (underage.ts guardPicture): the one person a preview draws, in any costume they have.
+  const guard = { minor: nudeForbidden(rec, underageRules(cfg.card)) };
   // preview-shot (vibe/참고용) and example-shot share one framing. The frozen
   // UI never sends an opt-out, so default to the example tail; pass
   // framing:'none' or example_shot:false only for an unframed raw prompt.
@@ -129,6 +131,7 @@ export async function generateCharacterPreview(body: Record<string, unknown>): P
       prompt,
       String(row.negative || ''),
       [],
+      guard,
     );
     const preview = pngToDataUrl(bytes);
     return {
@@ -140,7 +143,7 @@ export async function generateCharacterPreview(body: Record<string, unknown>): P
     };
   }
   const apiUrl = cleanText(nai.request_url) || API_URL;
-  const result = await generateT2i(token, req, apiUrl, { timeoutMs: 180000 });
+  const result = await generateT2i(token, req, apiUrl, guard, { timeoutMs: 180000 });
   const preview = pngToDataUrl(result.raw_bytes);
   return {
     ok: true,

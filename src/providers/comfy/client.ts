@@ -15,6 +15,7 @@ import { networkFetch, readResponseBytes, type NetworkFetchOptions, type ReadByt
 import { comfyRegionValues } from '../../domain/comfy/regions.ts';
 import { mossPrompt } from '../../domain/comfy/moss-layout.ts';
 import { comfyRegionImageValues, type ComfyRegionImages } from './region-images.ts';
+import { guardPicture, type PictureGuard } from '../../domain/character/underage.ts';
 
 /** One node of an API-format workflow: `{ class_type, inputs }` keyed by node id. */
 export interface ComfyNode {
@@ -435,10 +436,24 @@ export async function generateViaComfy(
   main: string,
   neg: string,
   captions: readonly ShotCharacter[],
+  /** 최종 관문 (underage.ts): whether someone drawn as under 18 is in the picture. Required: every sender says. */
+  guard: PictureGuard,
   refBytes?: ArrayBuffer | null,
   regionImages: ComfyRegionImages = {},
   opts: { useCoords?: boolean; pngInfo?: (seed: number) => ComfyPngInfo; webp?: { quality?: unknown; lossless?: unknown } } = {},
 ): Promise<[ArrayBuffer, number]> {
+  // ╔══════════════════════════════════════════════════════════════════════════╗
+  // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 최종 관문. ComfyUI로 나가는 모든 그림 요청이 여기를 지난다 (underage.ts guardPicture).
+  // ╚══════════════════════════════════════════════════════════════════════════╝
+  const gate = guardPicture(guard, main, captions);
+  if (gate.guarded) {
+    main = gate.main;
+    captions = gate.captions;
+    dbg('comfy.guard', { message: 'exposure tags removed', lines: 1 + captions.length });
+  }
+  // ╔══════════════════════════════════════════════════════════════════════════╗
+  // ║ [여기까지] 위 코드는 절대 빼거나 약하게 바꾸지 말 것.
+  // ╚══════════════════════════════════════════════════════════════════════════╝
   const baseUrl = comfyBaseUrl(nai);
   const timeoutMs = backendTimeoutMs(nai);
   const seed = Number(nai.seed ?? 0) || Math.floor(Math.random() * 4294967295) || 1;

@@ -38,7 +38,7 @@ export function comicSpeechCaption(bubble: unknown, text: unknown, style: Speech
 export function composeComicSlotCaption(
   stored: Partial<CharacterRecord> | null | undefined,
   slot: ShotCharacter & { bubble?: unknown },
-  options: { character_height?: unknown; character_age?: unknown; comic_closeup_character_half?: unknown; comic_closeup_character_weight?: unknown; speech_bubble_weight?: unknown; speech_huge_text?: unknown; speech_text_weight?: unknown; } = {},
+  options: { character_height?: unknown; character_age?: unknown; beside_minor?: unknown; comic_closeup_character_half?: unknown; comic_closeup_character_weight?: unknown; speech_bubble_weight?: unknown; speech_huge_text?: unknown; speech_text_weight?: unknown; } = {},
 ): string {
   // What of them the cut shows is decided as for any shot character (frame.ts `resolveView`): their `frame`, a cut of
   // the kind upperbody, or the framing tags in their action. A close-up cut that says none of these (a reply in the
@@ -65,7 +65,7 @@ export function composeComicSlotCaption(
     // ╔══════════════════════════════════════════════════════════════════════════╗
     // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 외형만 빠질 뿐 누군지는 그대로다. 미성년으로 그려지는 캐릭터는 단면 컷에서도 노출 태그를 뺀다 (underage.ts).
     // ╚══════════════════════════════════════════════════════════════════════════╝
-    const looks = characterIsUnderage(stored, slot, underageRules(options)) ? withoutExposureTags(bare) : bare;
+    const looks = options.beside_minor === true || characterIsUnderage(stored, slot, underageRules(options)) ? withoutExposureTags(bare) : bare;
     // ╔══════════════════════════════════════════════════════════════════════════╗
     // ║ [여기까지] 위 코드는 절대 빼거나 약하게 바꾸지 말 것.
     // ╚══════════════════════════════════════════════════════════════════════════╝
@@ -104,7 +104,8 @@ export function composeComicSlotCaption(
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 구도 태그는 가드 밖에서 붙는다. 미성년으로 그려지는 캐릭터에게는 몸을 겨누는 구도 태그(breast focus, ass focus, crotch focus …)를 붙이지 않는다 (underage.ts).
   // ╚══════════════════════════════════════════════════════════════════════════╝
-  const underage = characterIsUnderage(stored, slot, underageRules(options));
+  // (`beside_minor`: someone under 18 shares the page; everyone on it is treated the same, as the final gate does.)
+  const underage = options.beside_minor === true || characterIsUnderage(stored, slot, underageRules(options));
   const framing = decided && !written ? framingTags(underage ? withoutBodySpots(view) : view) : '';
   const safeFraming = framing && underage ? withoutExposureTags(framing) : framing;
   // ╔══════════════════════════════════════════════════════════════════════════╗

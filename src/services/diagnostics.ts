@@ -202,7 +202,8 @@ export async function probeNaiGenerate(): Promise<ApiResult> {
     const apiUrl = cleanText(nai.request_url) || API_URL;
     // Shares the provider's generation lane, so a probe cannot collide with an
     // image the user is waiting on.
-    const result = await generateT2i(token, req, apiUrl, { timeoutMs: 90000 });
+    // 최종 관문에 넘길 값 (underage.ts guardPicture): a fixed test prompt, nobody of the roster in it.
+    const result = await generateT2i(token, req, apiUrl, { minor: false }, { timeoutMs: 90000 });
     const bytes = result.raw_bytes.byteLength;
     const isPng = isPngBytes(asU8(result.raw_bytes));
     span.end({ bytes, is_png: isPng, seed: result.seed });

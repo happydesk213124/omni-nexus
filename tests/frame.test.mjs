@@ -135,15 +135,7 @@ test('an undress state says only what the frame shows of it', () => {
   assert.ok(has(caption(man, { wear_state: 'completely', frame: 'chest' }), 'completely nude'));
 });
 
-test('someone written as under 18 is framed like anyone, and never exposed', () => {
-  const girl = { ...woman, age: '15' };
-  for (const frame of ['', 'chest', 'lower', 'upper, back', 'hands, pov']) for (const wear_state of ['topless', 'bottomless', 'nude', 'completely']) {
-    const text = caption(girl, { wear_state, frame, action: 'nipples, pussy, penis' });
-    assert.doesNotMatch(text, /nipples|pussy|penis|nude|topless|bottomless|nsfw|breasts out/, `${frame} ${wear_state}`);
-  }
-  assert.ok(hasNone(caption(girl, { frame: 'chest' }), 'silver hair', 'skirt'), 'the frame still filters');
-});
-
+// (Someone under 18: tests/underage-guard.test.mjs, every path in one place.)
 test('the viewpoint person: what of them goes into the main prompt, read against what the shot shows of them', () => {
   assert.equal(api.isViewpoint({ frame: 'hands, pov' }), true);
   assert.equal(api.isViewpoint({ pov: 'none' }), true);
@@ -160,11 +152,6 @@ test('the viewpoint person: what of them goes into the main prompt, read against
   assert.equal(tags(api.viewpointMainTags(man, { name: '준', frame: 'hands, pov', action: 'penis' })).filter(tag => tag.includes('penis')).length, 1);
   // The older list names them too: their hands, and nothing of the clothes it lists (the main prompt is everyone's).
   assert.equal(tags(api.viewpointMainTags(man, { name: '준', pov: 'attire, bottoms', action: 'pov hands' })).join('|'), 'pov|pov hands|wristwatch');
-  // Under 18: none of it, whatever the shot says.
-  const boy = { ...man, age: '16' };
-  for (const shot of [{ frame: 'lower, pov', action: 'penis, nude' }, { pov: 'penis', action: 'pov hands' }]) {
-    assert.doesNotMatch(api.viewpointMainTags(boy, { name: '준', ...shot }), /penis|nude/);
-  }
 });
 
 test('a plan: the viewpoint person has no caption and no place in the count; the camera frames someone alone; the scene follows', async () => {
@@ -198,10 +185,6 @@ test('a plan: the viewpoint person has no caption and no place in the count; the
     // The older `pov` list names them too.
     const old = await api.buildGenerationForShot({ shot: { ...shot(), characters: [shot().characters[0], { name: '준', pov: 'none', action: 'pov hands' }] }, roster });
     assert.equal(old.meta.characters.length, 1);
-    // Under 18: the scene tags lose their exposure too.
-    const young = await api.buildGenerationForShot({ shot: { ...shot(), action: 'nude, sex', characters: [shot().characters[0], { name: '준', frame: 'lower, pov', action: 'penis' }] },
-      roster: [woman, { ...man, age: '16' }] });
-    assert.doesNotMatch(young.main, /penis|\bnude\b/);
     // The camera frames someone who is alone in the picture, and the scene's own tags follow what shows.
     const close = await api.buildGenerationForShot({ shot: { kind: 'illustration', camera: 'close-up, breast focus', action: 'sex, deep penetration, bedroom scene',
       characters: [{ name: '하린', action: 'smile, on back, deep penetration, hand on chest' }] }, roster });
@@ -364,23 +347,6 @@ test('a close-up of a spot below the neck: its own looks, the clothes of its par
   }
   // Hair that is not on a head goes with where it grows.
   assert.equal(api.lookPart('pubic hair'), 'lower'); assert.equal(api.lookPart('armpit hair'), 'upper'); assert.equal(api.lookPart('silver hair'), 'hair');
-});
-
-test('someone under 18 gets no close-up of a body spot: the view is widened to its part, and no body is closed in on', () => {
-  const child = { ...spotted, age: '15' };
-  for (const said of ['crotch', 'anus', 'ass', 'thighs', 'armpits', 'belly']) for (const state of ['clothed', 'bottomless', 'completely']) {
-    const text = spot(said, state, child);
-    assert.doesNotMatch(text, /nude|topless|bottomless|nipples|pussy|anus|pubic hair|sex|penetration/, `${said}/${state}: ${text}`);
-    const cut = api.composeComicSlotCaption(child, { name: '하린', frame: said, wear_state: state, action: 'standing', cut_kind: 'normal' }, {});
-    assert.doesNotMatch(cut, /focus|nude|bottomless|pussy|anus|pubic hair/, `${said}/${state}: ${cut}`);
-  }
-  // The part it sits on shows whole, so it is no close-up.
-  assert.ok(has(spot('anus', 'clothed', child), 'thick thighs', 'wide hips', 'black skirt'), spot('anus', 'clothed', child));
-  assert.doesNotMatch(api.composeComicSlotCaption(child, { name: '하린', frame: 'chest', action: 'standing', cut_kind: 'normal' }, {}), /breast focus/);
-  // An adult's cut does carry its focus: the guard is what took it off above.
-  assert.match(api.composeComicSlotCaption(spotted, { name: '하린', frame: 'ass', action: 'standing', cut_kind: 'normal' }, {}), /ass focus/);
-  // Eyes and mouth are anyone's.
-  assert.ok(has(spot('eyes', 'clothed', child), 'red eyes') && hasNone(spot('eyes', 'clothed', child), 'silver hair'));
 });
 
 test('the tagger and the comic model are told of the spots', () => {
