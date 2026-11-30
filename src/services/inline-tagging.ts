@@ -159,10 +159,17 @@ export async function inlineTagState(scope: InlineScope): Promise<string> {
   roster = roster.filter(char => cleanText(char.name, 200));
   const recent = texts(scope.recent);
   const remembered = noteId ? await sessionRecentCast(noteId) : [];
-  roster = withoutAbsentCast(roster, [...texts(scope.story), ...recent], note, remembered);
+  // 저장된 캐릭터 목록 전부 보내기 (card.stream_roster_all): everyone with saved looks is listed, whether this chat has
+  // met them or not. The cost is known and the user's to take: a name in the list is a name the model writes in.
+  const everyone = getConfig().card?.stream_roster_all === true;
+  const present = withoutAbsentCast(roster, [...texts(scope.story), ...recent], note, remembered);
+  roster = everyone ? roster.filter(char => present.includes(char) || characterHasAppearance(char)) : present;
   if (noteId) {
     const order = orderCast(roster, castInTexts(recent, roster), remembered);
-    rememberRecentCast(noteId, order.map(char => cleanText(char.id || char.name, 200)));
+    // Only this chat's people are remembered as its cast: with the whole saved list sent, the others are not made
+    // part of the chat by having been listed (switching the option off again must give the short list back).
+    const here = new Set(present.map(char => cleanText(char.id || char.name, 200)));
+    rememberRecentCast(noteId, order.map(char => cleanText(char.id || char.name, 200)).filter(id => here.has(id)));
     roster = order;
   }
   // The user is in every chat, however long since anyone named them.
@@ -177,7 +184,7 @@ export async function inlineTagState(scope: InlineScope): Promise<string> {
   if (!people.length && !location && !sessionNote && !folders.length) return '';
   return [
     INLINE_STATE_MARK,
-    people.length ? `Registered characters, most recently in the story first (reuse these exact names in "characters"; never repeat a saved one in new_characters; pick a listed costume instead of registering the same look again). Unless a line says otherwise: ${withCostumes ? 'costume default[0], ' : ''}wear_state=clothed.\n${people.join('\n')}` : '',
+    people.length ? `Registered characters, most recently in the story first (reuse these exact names in "characters"; never repeat a saved one in new_characters; pick a listed costume instead of registering the same look again).${everyone ? ' The list is everyone saved, not who is present: bring one in only when the story itself does.' : ''} Unless a line says otherwise: ${withCostumes ? 'costume default[0], ' : ''}wear_state=clothed.\n${people.join('\n')}` : '',
     folders.length ? streamingFolderNote(folders) : '',
     location,
     sessionNote,

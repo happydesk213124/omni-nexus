@@ -376,6 +376,10 @@ const normalize = (root) => {
         // The marks its blocks are written in (스트리밍 태그 괄호): 1.x has no blocks at all. The same
         // settings.stream_inline_contract step asserts its default, saving and the fallback for an unknown value.
         if (k === 'stream_tag_bracket') continue;
+        // Two more options of streaming tags, which 1.x does not have at all: the whole saved list for the story
+        // model, and the character LLM writing the looks of someone a block draws with none. The same
+        // settings.stream_inline_contract step asserts their defaults (off, on), saving and coercion.
+        if (k === 'stream_roster_all' || k === 'stream_fill_looks') continue;
         // 2.4 NAI5/4 routing, 1st/2nd preset, multi-key lists. No 1.x fields;
         // schema + nai-routing unit tests assert defaults and family pick.
         // Legacy `api_key` / `api_key_configured` still compared.

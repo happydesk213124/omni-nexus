@@ -188,6 +188,8 @@ export function tabHtml(tab: string, vendorHtml: string, settings?: {card?: Reco
     ['nx-stream-inline-autogen', 'stream_inline_autogen', true],
     ['nx-stream-inline-cast', 'stream_inline_cast_first', true],
     ['nx-stream-inline-asset-meta', 'stream_inline_asset_meta', true],
+    ['nx-stream-roster-all', 'stream_roster_all', false],
+    ['nx-stream-fill-looks', 'stream_fill_looks', true],
     ['nx-omni-helper', 'omni_helper_prompt', false],
     ['nx-speech-huge-text', 'speech_huge_text', false],
     ['nx-speech-text-weight', 'speech_text_weight', false],

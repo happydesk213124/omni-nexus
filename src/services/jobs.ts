@@ -85,6 +85,7 @@ import { stripStoredCardMeta } from '../domain/gallery/strip-stored-meta';
 import { dropPov } from '../domain/character/pov';
 import { dropFramePov } from '../domain/character/frame';
 import { dedupeShotCharacters, resolveCharacter } from '../domain/character/roster';
+import { makeMissingLooks, peopleWithoutLooks } from './shot-looks';
 import { publishImage, resolveImageUrl } from '../storage/image-urls';
 import { idbGet, idbPut, rememberSessionAlias } from '../storage/stores';
 import { getConfig, jobEpochByKey, jobRunMeta, jobLlmControllers, requestMessageRerollStop } from './context';
@@ -1150,6 +1151,19 @@ async function runJob(jobId: string): Promise<void> {
       // A streaming block's model knew only this chat's people: a saved one written as new keeps the saved looks.
       keepSavedLooks: inlineBlock !== null,
     });
+    // 외형 없는 인물은 보조 모델로 채우기 (card.stream_fill_looks): someone this block draws who is registered nowhere and
+    // whose looks it did not write is made by the character LLM first, as the Omni viewer's 외형 없음 · 눌러서 만들기 makes
+    // one. Only this block waits for it: the reply's other blocks are jobs of their own and go on to be drawn.
+    if (inlineBlock !== null && card.stream_fill_looks !== false) {
+      const lookless = peopleWithoutLooks(allChars, roster, cardFlagOn(card.pov_mode, false));
+      if (lookless.length) {
+        await setJob(jobId, 'tagging', { phase: 'tagging', progress: 0, message: `외형 만드는 중… ${lookless.map(char => cleanText(char.name, 40)).join(', ')}`, shot_count: shots.length, shot_done: 0, debug_stage: 'job.fill_looks' });
+        const made = await makeMissingLooks({ characterId, sessionId: noteSessionId, people: lookless, story: request.assistant_text });
+        // Saved as this job saves everyone: buffered, out with its bake (never a character write mid-reply).
+        if (made.length) roster = await mergeRosterFromTagged({ sessionId, tagged: { new_characters: made, scenes: [] } as unknown as TaggerResult, shotChars: [], unifiedSessionId, characterId, sourceSessionIds, bufferWrites: true, keepSavedLooks: true });
+        if (await cancelJobIfStale(jobId)) return;
+      }
+    }
     if (inlineBlock !== null) rosterWritten(request);
     roster = rosterWithSessionOutfits(roster, await getSessionAuthorNote(noteSessionId));
     // 폴더 공통 태그: joined here, on the copy every shot of this job resolves its people from (never saved back).

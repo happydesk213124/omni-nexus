@@ -619,7 +619,8 @@ test('an older stored waiting slot ([[@inraywait]]) still generates from its sav
 });
 
 test('a broken block is fixed from its own JSON with the shape; one that ends without an image stays in place as its block with its JSON',{timeout:15000},async()=>{
-  const f=await fixture();Object.assign(f.api.getConfig().card,{stream_inline_tags:true,llm_json_retry:false});
+  // (외형 없는 인물은 보조 모델로 채우고 생성 off: A and C have no looks, and this test counts the repair's own requests.)
+  const f=await fixture();Object.assign(f.api.getConfig().card,{stream_inline_tags:true,llm_json_retry:false,stream_fill_looks:false});
   const lines=['First narrative paragraph long enough for generating images.','Second dialogue in the scene.','Third line of the reply here.'];
   const brokenA='{"place":"garden","aspect":"portrait","characters":[{"name":"A","action":"waving"}',brokenC='{"place":"roof" "characters":[{"name":"C"}]}';
   const good='{"place":"hall","aspect":"portrait","characters":[]}';
@@ -1416,3 +1417,95 @@ test('전역 캐릭터는 현재 페르소나만, streaming: the persona heads t
     assert.match(state,/- 소라 \(also: 주인공\) — the user's persona, looks saved/);
   } finally {risuai.getDatabase=read;card.user_info_persona_only=false;}
 });
+
+test('저장된 캐릭터 목록 전부 보내기: off, only this chat\'s people are listed; on, everyone with saved looks, and switching it off gives the short list back',async()=>{
+  const f=await fixture();Object.assign(f.api.getConfig().card,{stream_inline_tags:true});
+  let replacer;risuai.addRisuReplacer=async(type,fn)=>{if(type==='beforeRequest')replacer=fn;};
+  await f.api.installInlineTags();
+  const looks={appearance:'1girl, blue hair',attire:'school uniform'};
+  await f.api.upsertCharacter('c',{name:'하나',...looks});
+  await f.api.ensureInrayDisplayModule();
+  await f.api.upsertCharacter('__global__',{name:'유리',...looks});
+  await f.api.upsertCharacter('c',{name:'무명'});
+  const state=async(...message)=>{
+    const character=await risuai.getCharacterFromIndex(0);await risuai.setCharacterToIndex(0,{...character,chats:[{...character.chats[0],message}]});
+    const sent=await replacer([{role:'system',content:'main'},{role:'user',content:'go'}],'model');
+    return String(sent.find(m=>String(m.content).startsWith(f.api.INLINE_STATE_MARK))?.content ?? '');
+  };
+  const names=text=>[...text.matchAll(/^- (\S+)/gm)].map(m=>m[1]).sort();
+  const hello={role:'user',chatId:'m1',data:'안녕'};
+  assert.notEqual(f.api.getConfig().card.stream_roster_all,true,'off unless chosen');
+  assert.deepEqual(names(await state(hello)),[],'a new chat: nobody is listed');
+  f.api.getConfig().card.stream_roster_all=true;
+  const all=await state(hello);
+  assert.deepEqual(names(all),['유리','하나'],'everyone with saved looks, met or not; someone with none is not a saved look');
+  assert.match(all,/everyone saved, not who is present/,'and the model is told what the list is');
+  f.api.getConfig().card.stream_roster_all=false;
+  const off=await state(hello);
+  assert.deepEqual(names(off),[],'off again: having been listed did not make them this chat\'s people');
+  assert.doesNotMatch(off,/everyone saved/);
+});
+
+test('외형 없는 인물은 보조 모델로 채우고 생성: only the block that shows them waits, they are asked for once, and then drawn with the looks made',{timeout:20000},async()=>{
+  const f=await fixture();Object.assign(f.api.getConfig().card,{stream_inline_tags:true,image_min:3,image_max:3});
+  const first='미나가 문을 열고 웃었다. A narrative paragraph long enough for generating images.';
+  const block=(n,body)=>`[[inx${n}]]${body}[[/inx${n}]]`;
+  const withMina='{"place":"office, indoor","aspect":"portrait","characters":[{"name":"미나"}]}',empty='{"place":"garden, outdoor","aspect":"portrait","characters":[]}';
+  await risuai.setCharacterToIndex(0,{chaId:'c',name:'C',chats:[{id:'chat',isStreaming:true,message:[{role:'char',chatId:'m',data:`${first}\n${block(1,withMina)}\n${block(2,empty)}\n${block(3,withMina)}\nLast line.`}]}]});
+  const shot=(place,characters)=>({new_characters:[],scenes:[{place,shots:[{aspect:'portrait',characters,line:1,paragraph:0}]}]});
+  const job=(n,tagged)=>f.api.createJob({...f.request,assistant_text:first,stream_line_start:1,stream_line_end:1,inline_block:n,inline_tagged:tagged});
+  // The character LLM is slow: its answer is held until the test lets it go.
+  f.host.setLlmReply(JSON.stringify({new_characters:[{name:'미나',gender:'girl',appearance:'1girl, pink hair',attire:'white dress'}]}));
+  const nativeFetch=risuai.nativeFetch;let release;const gate=new Promise(r=>release=r);
+  const runLLMModel=risuai.runLLMModel;
+  risuai.nativeFetch=async(url,options)=>{if(String(url).includes('completions'))await gate;return nativeFetch(url,options);};
+  risuai.runLLMModel=async input=>{await gate;return runLLMModel(input);};
+  const captions=()=>f.host.naiRequests.filter(r=>r.kind==='generate').map(r=>JSON.stringify(r.body.parameters?.v4_prompt?.caption?.char_captions));
+  try {
+    assert.notEqual(f.api.getConfig().card.stream_fill_looks,false,'on unless switched off');
+    const mina=(await job(1,shot('office, indoor',[{name:'미나',action:'smile'}]))).job_id;
+    const garden=(await job(2,shot('garden, outdoor',[]))).job_id;
+    const again=(await job(3,shot('office, indoor',[{name:'미나',action:'waving'}]))).job_id;
+    // The picture with nobody missing is drawn while the other two still wait for her looks.
+    await f.wait(garden,j=>j.progress.phase==='waiting_output');
+    assert.equal(captions().length,1,'only the picture that could be drawn has been');
+    const waiting=await f.wait(mina,j=>/외형 만드는 중/.test(String(j.progress.message)));
+    assert.match(String(waiting.progress.message),/미나/);
+    release();
+    for(const id of [mina,again])await f.wait(id,j=>j.progress.phase==='waiting_output');
+    assert.equal(f.host.llmRequests.length,1,'asked for once, though two blocks show her');
+    const asked=f.host.llmRequests[0].messages.map(m=>m.content).join('\n');
+    assert.match(asked,/Create exactly one character, "미나"/);assert.match(asked,/미나가 문을 열고 웃었다/,'with the line of the reply that names her');
+    assert.equal(captions().filter(c=>/pink hair/.test(c)&&/white dress/.test(c)).length,2,'both of her pictures carry the looks made: '+captions().join(' | '));
+    // She is saved like anyone a block registers: a later block finds her and asks nobody.
+    const later=(await job(4,shot('office, indoor',[{name:'미나',action:'sitting'}]))).job_id;
+    await f.wait(later,j=>j.progress.phase==='waiting_output');
+    assert.equal(f.host.llmRequests.length,1);
+    assert.match(captions().at(-1),/pink hair/);
+  } finally { release();risuai.nativeFetch=nativeFetch;risuai.runLLMModel=runLLMModel; }
+});
+
+test('외형 없는 인물은 보조 모델로 채우고 생성: off, or when nobody of that name comes back, the block is drawn as written; a failure is not asked for again',{timeout:20000},async()=>{
+  const first='A narrative paragraph long enough for generating images.';
+  const shot=name=>({new_characters:[],scenes:[{place:'office, indoor',shots:[{aspect:'portrait',characters:[{name,action:'smile'}],line:1,paragraph:0}]}]});
+  const open=async()=>{
+    const f=await fixture();Object.assign(f.api.getConfig().card,{stream_inline_tags:true,image_min:3,image_max:3});
+    const block=n=>`[[inx${n}]]{"place":"office, indoor","aspect":"portrait","characters":[{"name":"미나"}]}[[/inx${n}]]`;
+    await risuai.setCharacterToIndex(0,{chaId:'c',name:'C',chats:[{id:'chat',isStreaming:true,message:[{role:'char',chatId:'m',data:`${first}\n${block(1)}\n${block(2)}\nLast line.`}]}]});
+    const job=async n=>{const id=(await f.api.createJob({...f.request,assistant_text:first,stream_line_start:1,stream_line_end:1,inline_block:n,inline_tagged:shot('미나')})).job_id;await f.wait(id,j=>j.progress.phase==='waiting_output');};
+    const captions=()=>f.host.naiRequests.filter(r=>r.kind==='generate').map(r=>JSON.stringify(r.body.parameters?.v4_prompt?.caption?.char_captions));
+    return {f,job,captions};
+  };
+  // Switched off: nobody is asked, and she is drawn with what the block wrote.
+  const off=await open();off.f.api.getConfig().card.stream_fill_looks=false;
+  off.f.host.setLlmReply(JSON.stringify({new_characters:[{name:'미나',appearance:'1girl, pink hair'}]}));
+  await off.job(1);
+  assert.equal(off.f.host.llmRequests.length,0);assert.equal(off.captions().length,1);assert.doesNotMatch(off.captions()[0],/pink hair/);
+  // On, and the model makes somebody else: her picture is still drawn, and the next block does not pay for it again.
+  const other=await open();
+  other.f.host.setLlmReply(JSON.stringify({new_characters:[{name:'다른사람',appearance:'1girl, pink hair'}]}));
+  await other.job(1);await other.job(2);
+  assert.equal(other.f.host.llmRequests.length,1,'one failed request, not one per block');
+  assert.equal(other.captions().length,2);for(const caption of other.captions())assert.doesNotMatch(caption,/pink hair/);
+});
+

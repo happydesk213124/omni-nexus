@@ -16,7 +16,11 @@ import { chatNoteSessionId, sessionAuthorNoteLlmContent } from './session-author
 import { getPrompt } from './settings';
 import { folderListForLlm } from './folders';
 
-export async function createCharactersFromDescription(body: Record<string, unknown>): Promise<ApiResult> {
+/**
+ * The character LLM's answer to a description, not yet saved: 캐릭터 › LLM 추가 saves it at once below; an image job
+ * saves it with its own buffered write (never a character write mid-reply).
+ */
+export async function describeCharacters(body: Record<string, unknown>): Promise<{ chars: ReturnType<typeof parseCharacterCreateReply>; scope: string; characterId: string; own: Awaited<ReturnType<typeof listCharacters>> }> {
   const instruction = characterCreateInstruction(body.instruction);
   const characterId = cleanText(body.character_id, 200);
   const scope = cleanText(body.scope || body.session_id, 200) || unifiedSessionIdForCharacter(characterId);
@@ -41,7 +45,11 @@ export async function createCharactersFromDescription(body: Record<string, unkno
   ];
   const messages = characterCreateMessages({ instruction, sharedPrompt: await characterPrompt('batch'), notes, roster, lore, folders: await folderListForLlm(scope, characterId) });
   const raw = await callLlm(resolveLlmRole(getConfig(), 'asset_char'), messages);
-  const chars = parseCharacterCreateReply(raw);
+  return { chars: parseCharacterCreateReply(raw), scope, characterId, own };
+}
+
+export async function createCharactersFromDescription(body: Record<string, unknown>): Promise<ApiResult> {
+  const { chars, scope, characterId, own } = await describeCharacters(body);
   await mergeRosterFromTagged({ sessionId: scope, characterId, tagged: { new_characters: chars, scenes: [] }, shotChars: [] });
   const characters = await listCharacters(scope);
   const previous = new Set(own.map(row => row.id));

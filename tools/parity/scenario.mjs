@@ -324,6 +324,12 @@ export async function runScenario(N, handles) {
     const marked=(await put('/v1/settings',{card:{stream_tag_bracket:'math'}})).settings.card.stream_tag_bracket;
     const unknown=(await put('/v1/settings',{card:{stream_tag_bracket:'curly'}})).settings.card.stream_tag_bracket;
     if(marked!=='math' || unknown!=='square')throw Error(`block marks did not save: ${marked}, ${unknown}`);
+    // 저장된 캐릭터 목록 전부 보내기 is the user's to switch on (a listed name is written into the story);
+    // 외형 없는 인물은 보조 모델로 채우고 생성 is on unless switched off. Both save, and a string is read as the others are.
+    if(card.stream_roster_all!==false || card.stream_fill_looks!==true)throw Error(`the saved list must default OFF and filling looks ON: ${card.stream_roster_all}, ${card.stream_fill_looks}`);
+    const flipped=(await put('/v1/settings',{card:{stream_roster_all:true,stream_fill_looks:false}})).settings.card;
+    const worded=(await put('/v1/settings',{card:{stream_roster_all:'off',stream_fill_looks:'on'}})).settings.card;
+    if(flipped.stream_roster_all!==true || flipped.stream_fill_looks!==false || worded.stream_roster_all!==false || worded.stream_fill_looks!==true)throw Error('the saved list / filling looks did not save');
     return {defaultOff:true,defaultAutogen:true,saved:true,coerced:coerced.stream_inline_tags===true && coerced.stream_inline_autogen===false && coerced.stream_inline_cast_first===false && coerced.stream_inline_asset_meta===false,restored:restored.stream_inline_tags===false && restored.stream_inline_autogen===true && restored.stream_inline_cast_first===true && restored.stream_inline_asset_meta===true};
   });
   // Streaming tags with 「이미지 바로 생성」 off: the reply's end writes nothing any more —

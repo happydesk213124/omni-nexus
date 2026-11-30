@@ -345,6 +345,10 @@ export interface CardSettings {
   stream_tag_bracket?: 'square' | 'math' | 'percent' | 'dollar' | 'at';
   /** The chat state carries asset NAI metadata for people still missing looks. */
   stream_inline_asset_meta?: boolean;
+  /** 저장된 캐릭터 목록 전부 보내기: the streaming model is told of everyone with saved looks, not only this chat's people. Off unless chosen: a listed name is written into the story. */
+  stream_roster_all?: boolean;
+  /** 외형 없는 인물은 보조 모델로 채우고 생성: someone a streaming block draws who has no looks anywhere is made by the character LLM before that block is drawn. */
+  stream_fill_looks?: boolean;
   /** Speak the character line after bake. Stored under existing onx_* card blob. */
   tts_on?: boolean;
   /** speechSynthesis rate, typically 0.5–2. */

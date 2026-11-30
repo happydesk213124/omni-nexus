@@ -374,6 +374,9 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
   card.stream_inline_cast_first = !['false', '0', 'off'].includes(String(card.stream_inline_cast_first));
   card.stream_tag_bracket = ['math', 'percent', 'dollar', 'at'].includes(String(card.stream_tag_bracket)) ? card.stream_tag_bracket : 'square';
   card.stream_inline_asset_meta = !['false', '0', 'off'].includes(String(card.stream_inline_asset_meta));
+  // The whole saved list is opt-in (a listed name is written into the story); filling missing looks is on unless switched off.
+  card.stream_roster_all = ['true', '1', 'on'].includes(String(card.stream_roster_all));
+  card.stream_fill_looks = !['false', '0', 'off'].includes(String(card.stream_fill_looks));
   card.stream_lines_count = Math.max(2, Math.min(100, Math.floor(Number(card.stream_lines_count)) || 30));
   const lineImages=streamLineImageLimits(card);
   card.stream_lines_image_min=lineImages.min;card.stream_lines_image_max=lineImages.max;

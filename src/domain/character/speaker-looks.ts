@@ -9,6 +9,31 @@ export interface SpeakerSeen { said: string[]; story: string[] }
  * the looks come from the lorebook, the voice card (gender, and the age and personality 첫 대사 이모지 left in its
  * tags) and what the story shows of them.
  */
+/** The lines of a reply that name someone, newest last: where the story shows them. */
+export function linesNaming(text: unknown, name: unknown, limit = 6): string[] {
+  const who = cleanText(name, 200).toLowerCase();
+  if (!who) return [];
+  return String(text ?? '').split(/\r?\n/).map(line => cleanText(line, 600)).filter(line => line && line.toLowerCase().includes(who)).slice(-limit);
+}
+
+/**
+ * 외형 없는 인물은 보조 모델로 채우기 (스트리밍 태그): what the character LLM is asked for someone a streaming block
+ * draws who is registered nowhere and whose looks the block did not write. The request the Omni viewer makes for a
+ * speaker with no looks, from the other end: their name as the block wrote it (that is how the picture finds them),
+ * what the picture says of them, and the lines of the reply that name them. The lorebook is added by the caller.
+ */
+export function shotLooksInstruction(input: { name: string; gender?: unknown; shown?: unknown; story?: readonly string[] }): string {
+  const name = cleanText(input.name, 200).replace(/"/g, '');
+  const gender = cleanText(input.gender, 20), shown = cleanText(input.shown, 600);
+  const story = (input.story || []).map(line => cleanText(line, 600)).filter(Boolean).slice(0, 6);
+  return [
+    `Create exactly one character, "${name}". Keep "${name}" as their name, exactly as written.`,
+    gender ? `Gender: ${gender}.` : '',
+    shown ? `A picture is about to show them: ${shown}.` : '',
+    story.length ? `The story around them:\n${story.map(line => `- ${line}`).join('\n')}` : '',
+  ].filter(Boolean).join('\n\n');
+}
+
 export function speakerLooksInstruction(input: { name: string; gender?: string; tags?: readonly string[] } & Partial<SpeakerSeen>): string {
   const name = cleanText(input.name, 200).replace(/"/g, '');
   const gender = input.gender === 'female' || input.gender === 'male' ? input.gender : '';
