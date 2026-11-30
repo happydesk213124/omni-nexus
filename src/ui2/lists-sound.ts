@@ -2,7 +2,9 @@ import type { SoundItem, SoundKind } from '../core/sound-types';
 import { soundTags } from '../domain/sound/tags';
 import { omniSound } from '../services/sound-runtime';
 import { setWordsFor, wordsFor } from '../sound-ui/glossary';
-import { saveSoundData, soundData, soundReady } from '../storage/sound-store';
+import { sampleSoundData } from '../config/sound-samples';
+import { uuid } from '../core/util/text';
+import { normalizeSoundData, saveSoundData, soundData, soundReady } from '../storage/sound-store';
 import type { Item, ListTools, Provider, Query } from './lists';
 import { addStore, read } from './store';
 
@@ -37,6 +39,19 @@ function items(kind: SoundKind, query: Query): Item[] {
   const folders = soundData().folders[kind].map((name): Item => [`📁 ${name}`, `${scoped.filter(item => item.folder === name).length}${kind === 'bgm' ? '곡' : '개'}`, '', FOLDER + name]);
   return [...folders, ...scoped.filter(item => !item.folder || !soundData().folders[kind].includes(item.folder)).map(tile)];
 }
+
+/** Adds sounds from a list file or the examples: read like stored data, links and files already here skipped. */
+export async function mergeSounds(kind: SoundKind, rows: unknown, folders: unknown): Promise<number> {
+  const parsed = normalizeSoundData({ [kind]: rows, folders: { [kind]: folders } });
+  const mine = list(kind), seen = new Set(mine.map(item => item.url || item.assetPath));
+  const fresh = parsed[kind].filter(item => !seen.has(item.url || item.assetPath)).map(item => ({ ...item, key: uuid() }));
+  mine.push(...fresh);
+  for (const name of parsed.folders[kind]) if (!soundData().folders[kind].includes(name)) soundData().folders[kind].push(name);
+  await saveSoundData();
+  return fresh.length;
+}
+/** What a list file holds: the same shape the 1.x list wrote. */
+export const soundFile = (kind: SoundKind): string => JSON.stringify({ kind, items: list(kind), folders: soundData().folders[kind] }, null, 2);
 
 /** The sound a clip sheet is making: nothing of it is stored until 넣기. */
 interface Draft { kind: SoundKind; name: string; tags: string; note: string; folder: string; words: string; url: string; from: 'url' | 'file' | 'eleven'; prompt: string; seconds: number; file: File | null }
@@ -119,6 +134,29 @@ function provider(kind: SoundKind): Provider {
       if (name === '고른 것 내보내기') {
         const keys = new Set(tools.chosen());
         tools.save(JSON.stringify({ kind, items: list(kind).filter(row => keys.has(row.key)), folders: soundData().folders[kind] }, null, 2), `omni-${kind}.json`);
+        return true;
+      }
+      // The ⋯ menu's tools.
+      if (name === '예제 불러오기') {
+        const samples = sampleSoundData();
+        void mergeSounds(kind, samples[kind], samples.folders[kind]).then(added => { tools.close(); tools.toast(added ? `예제 ${added}개를 더했어요` : '예제는 이미 모두 목록에 있어요'); tools.redraw(); }, fail);
+        return true;
+      }
+      if (name === '미리 받아 두기') {
+        const links = list(kind).filter(row => row.source === 'url');
+        if (!links.length) { tools.toast('미리 받을 주소 곡이 없어요'); return true; }
+        if (soundData().settings.bgmCacheMb <= 0) { tools.toast('소리 › 저장 공간의 음악 저장 한도를 0보다 크게 해 주세요'); return true; }
+        tools.close(); tools.toast(`받는 중 · ${links.length}곡`);
+        void omniSound.prefetchBgm(links).then(fetched => tools.toast(`${fetched}곡을 이 기기에 받아 두었어요`), fail);
+        return true;
+      }
+      if (name === '묶음으로 만들기') {
+        const missing = omniSound.elevenPackMissing();
+        if (!missing.length) { tools.toast('묶음은 이미 모두 목록에 있어요'); return true; }
+        tools.confirm(`ElevenLabs로 효과음 ${missing.length}개 만들기 (크레딧을 써요)`, async () => {
+          const made = await omniSound.makeElevenPack((done, all) => tools.toast(`만드는 중 · ${done}/${all}`));
+          tools.toast(`${made.made}개를 만들었어요${made.failed ? ` · ${made.failed}개는 실패` : ''}`); tools.redraw();
+        });
         return true;
       }
       return false;

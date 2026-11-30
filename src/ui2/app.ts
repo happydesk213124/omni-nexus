@@ -126,6 +126,11 @@ const HOOKS = {
     if (listOf(sheet)?.sheetAct?.(name, tools(ui, LIST_OF[area] || '')) === true) return true;
     // 여러 개 › 폴더로: the same sheet a single item's ⋯ opens, for everything ticked.
     if (list?.move && !sheet && name === '폴더로 옮기기') { ui.openSheet('item', '*'); return true; }
+    // A list's ⋯ menu: 새 폴더 asks for a name; the rest are the list's own tools.
+    if (list?.addFolder && sheet?.key === 'item' && name === '새 폴더 만들기') {
+      void list.addFolder(String(ui.V[NEW_FOLDER] || '')).then(() => { ui.V[NEW_FOLDER] = ''; ui.closeLayer('sheet'); ui.toast('폴더를 만들었어요'); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 140)));
+      return true;
+    }
     if (list?.move && sheet?.key === 'item') {
       const key = LIST_OF[area] || '', kit = tools(ui, key);
       const ids = sheet.arg === '*' ? kit.chosen() : [String(sheet.arg || '')];
@@ -146,16 +151,22 @@ const HOOKS = {
   },
   done: (): boolean => done(),
   nav(name: string): boolean {
+    // A row of a list's ⋯ menu.
+    if (opened?.key.startsWith('menu:') && api) {
+      const list = listNow();
+      if (name === '새 폴더' && list?.addFolder) { api.closeLayer('sheet'); api.openSheet('item', '+'); return true; }
+      if (list?.act(name, tools(api, LIST_OF[area] || ''))) return true;
+    }
     if (name === 'V5 할당량') { forgetQuota(); api?.redraw(); api?.toast('할당량을 다시 읽어요'); return true; }
     // The log and the update notes are still the 1.x pages of 관리.
     const page = name === '기록' ? 1 : name === '업데이트 내역' ? 2 : 0;
     if (page) { chosen.manage = page; api?.redraw(); return true; }
     return false;
   },
-  body: (sheet: Sheet): string | undefined => (!api ? undefined : sheet.key === 'item' && listNow()?.move ? moveBody(listNow()!, api.V[NEW_FOLDER]) : body(sheet, api)),
+  body: (sheet: Sheet): string | undefined => (!api ? undefined : sheet.key === 'item' && listNow()?.move ? moveBody(listNow()!, api.V[NEW_FOLDER], sheet.arg === '+') : body(sheet, api)),
   items: (lib: { menuKey?: string }, query: { key: string; find: string; scope: number }) => LISTS[lib.menuKey || '']?.items(query),
   pick: (key: string, id: string): boolean => LISTS[key]?.pick?.(id) === true,
-  title: (sheet: Sheet): string | undefined => (sheet.key === 'item' && listNow()?.move ? '폴더로 옮기기' : listOf(sheet)?.title?.()),
+  title: (sheet: Sheet): string | undefined => (sheet.key === 'item' && listNow()?.move ? (sheet.arg === '+' ? '새 폴더' : '폴더로 옮기기') : listOf(sheet)?.title?.()),
   foot: (sheet: Sheet): [string, string?][] | undefined => listOf(sheet)?.foot?.(),
   thumb: (row: { n?: string }): string => (opened?.key === 'style' ? stylePicture(String(row.n || '')) : ''),
   quota: () => quotaNow(() => api?.redraw()),

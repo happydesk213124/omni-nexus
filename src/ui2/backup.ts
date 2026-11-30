@@ -1,7 +1,9 @@
+import { parseVoiceImport } from '../domain/tts/library';
 import { exportableSoundSettings, importSoundSettings } from '../sound-ui/settings-transfer';
 import { soundData } from '../storage/sound-store';
-import { ttsData } from '../storage/tts-store';
+import { saveTtsData, ttsData } from '../storage/tts-store';
 import { exportableTtsSettings, importTtsSettings } from '../tts-ui/settings-transfer';
+import { mergeSounds, soundFile } from './lists-sound';
 import { actions, read, write, writeMany } from './store';
 
 /**
@@ -85,6 +87,10 @@ const EXPORTS: Record<string, (tools: Tools) => Promise<string>> = {
     saveFile(JSON.stringify({ tts: exportableTtsSettings(ttsData().settings), sound: exportableSoundSettings(soundData().settings) }, null, 2), `omni-sound-settings-${today()}.json`);
     return '내보냈어요 · API 키는 들어 있지 않아요';
   },
+  // Fish's voice library, as the 1.x list wrote it.
+  '목소리 목록': async () => { saveFile(JSON.stringify({ voices: ttsData().voices }, null, 2), 'omnitts-voices.json'); return '내보냈어요'; },
+  // Two files, one per list, each the file its 1.x list wrote.
+  '음악 · 효과음 목록': async () => { saveFile(soundFile('bgm'), 'omni-bgm.json'); saveFile(soundFile('sfx'), 'omni-sfx.json'); return '음악과 효과음 목록을 내보냈어요'; },
   '묶음 파일': async () => {
     const bundle = picked();
     if (!bundle) throw new Error('묶음을 먼저 골라 주세요');
@@ -123,6 +129,18 @@ const IMPORTS: Record<string, (file: File, tools: Tools) => Promise<void>> = {
     if (both || 'bgmEnabled' in data || 'sfxEnabled' in data) await importSoundSettings(both ? data.sound : data);
     tools.toast('불러왔어요 · API 키는 그대로예요');
   },
+  '목소리 목록': async (file, tools) => {
+    const rows = parseVoiceImport(JSON.parse(await file.text()), '');
+    ttsData().voices.push(...rows);
+    await saveTtsData();
+    tools.toast(`목소리 ${rows.length}개를 더했어요`);
+  },
+  // The file says which list it is for (kind); one without it is taken as music.
+  '음악 · 효과음 목록': async (file, tools) => {
+    const data = JSON.parse(await file.text()) as { kind?: string; items?: unknown; folders?: unknown };
+    const kind = data.kind === 'sfx' ? 'sfx' : 'bgm';
+    tools.toast(`${kind === 'sfx' ? '효과음' : '음악'} ${await mergeSounds(kind, data.items, data.folders)}개를 더했어요`);
+  },
   '묶음 파일': async (file, tools) => {
     await ask('/v1/settings-presets/import', { json: await file.text(), name: file.name.replace(/\.json$/i, '') });
     await loadBundles(tools.redraw);
@@ -131,7 +149,7 @@ const IMPORTS: Record<string, (file: File, tools: Tools) => Promise<void>> = {
 };
 
 /** Backups that are still done from the list they belong to (its ⋯ menu), until those lists are 2.0 screens. */
-const ELSEWHERE: Record<string, string> = { 스타일: 'styles', '캐릭터 · 이 채팅': 'chars', '캐릭터 · 전역': 'chars', '목소리 목록': 'voices', '음악 · 효과음 목록': 'bgm' };
+const ELSEWHERE: Record<string, string> = { 스타일: 'styles', '캐릭터 · 이 채팅': 'chars', '캐릭터 · 전역': 'chars' };
 
 /** A button of the 관리 place. `where` is the name of the row it sits on. True when handled. */
 export function act(name: string, where: string, tools: Tools): boolean {
@@ -139,7 +157,7 @@ export function act(name: string, where: string, tools: Tools): boolean {
   const io = / (내보내기|불러오기)$/.exec(name);
   if (io) {
     const what = name.slice(0, io.index);
-    if (ELSEWHERE[what]) { tools.go(ELSEWHERE[what]!); tools.toast('이 목록의 ⋯ 에서 내보내고 불러와요'); return true; }
+    if (ELSEWHERE[what]) { tools.go(ELSEWHERE[what]!); tools.toast('이 목록의 예전 화면에서 내보내고 불러와요'); return true; }
     if (io[1] === '내보내기' && EXPORTS[what]) { void EXPORTS[what]!(tools).then(tools.toast, fail); return true; }
     if (io[1] === '불러오기' && IMPORTS[what]) { void pickFile().then(file => (file ? IMPORTS[what]!(file, tools) : undefined)).then(() => tools.redraw(), fail); return true; }
     return false;

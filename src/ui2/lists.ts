@@ -49,7 +49,9 @@ export const NEW_FOLDER = 'ui-new-folder';
 const esc = (text: unknown): string => String(text ?? '').replace(/[&<>"]/g, mark => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[mark]!));
 
 /** The sheet that moves items: every folder as a row to tap, and a place to make one. */
-export function moveBody(provider: Provider, typed: unknown): string {
+export function moveBody(provider: Provider, typed: unknown, onlyNew = false): string {
+  // 새 폴더 from the ⋯ menu: nothing is being moved, so only the name is asked.
+  if (onlyNew) return `<section><h2>새 폴더</h2><div class="card"><div class="row col"><div class="name"><span>이름</span></div><div class="ctl"><input class="field" data-in="${NEW_FOLDER}" placeholder="폴더 이름" value="${esc(typed)}"><button class="btn sm pri" data-act="새 폴더 만들기">만들기</button></div></div></div></section>`;
   const rows: [string, string][] = [['', '폴더 밖으로'], ...(provider.folders?.() || [])];
   return `<section><h2>옮길 곳</h2><div class="card">${rows.map(([id, name]) => `<div class="row tap" data-act="폴더로:${esc(id)}"><div class="name"><span>${esc(name)}</span></div></div>`).join('')}</div></section>`
     + (provider.addFolder ? `<section><h2>새 폴더</h2><div class="card"><div class="row col"><div class="name"><span>이름</span></div><div class="ctl"><input class="field" data-in="${NEW_FOLDER}" placeholder="폴더 이름" value="${esc(typed)}"><button class="btn sm pri" data-act="새 폴더로">만들어 옮기기</button></div></div></div></section>` : '');

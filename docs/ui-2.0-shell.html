@@ -1558,6 +1558,8 @@ SHEETS.term = { sub: '바로 저장', foot: [['▶ 듣기', 'pri'], ['삭제', '
   { id: 'termSfx', n: '효과음', k: 'sel', v: '', o: [['', '고르지 않음'], ['a', '폭발'], ['b', '문 닫힘']], old: '효과음 고르기' },
 ] }] };
 SHEETS.words.lib.sheet = 'term';
+/* 목록의 ⋯: 내보내기 · 불러오기는 관리의 백업으로 간다 (백업이 관리 안으로 들어갔다) */
+for (const [key, def] of Object.entries(SHEETS)) if (key.startsWith('menu:')) for (const row of def.sections[0].rows) if (row.go === 'backup') row.go = 'manage';
 /* 옴니 뷰어: 뷰어를 끄는 스위치는 1.x에 없다 (그 이름의 스위치는 표정 그림 스위치였다). 첫 묶음은 '여는 곳'만 남긴다 */
 {
   const first = AREAS.viewer.sections[0];
