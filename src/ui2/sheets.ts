@@ -5,6 +5,7 @@ import { ttsData } from '../storage/tts-store';
 import { testTtsConnection, type TtsConnection } from '../tts-ui/connection-tests';
 import { EMOTION_EXCLUDE_DEFAULT } from '../domain/emotion/emotions';
 import { family, forSlot, type ShellRow } from './binds';
+import { voiceName } from './chars-voice';
 import { deletePreset, presetDeletable, resetAllPrompts, resetPrompt, savePreset } from './notes';
 import { actions, read, write, writeMany } from './store';
 
@@ -24,6 +25,8 @@ let now: Sheet | null = null;
 let under: Sheet[] = [];
 export function seen(sheet: Sheet | null | undefined, stack: Sheet[] | undefined): void { now = sheet ?? null; under = stack ?? []; }
 export const sheetNow = (): Sheet | null => now;
+/** The sheet under the one on top (a list opened from a sheet to pick something for it). */
+export const sheetBelow = (): Sheet | undefined => under[under.length - 2];
 
 /** The slot of the sheet on top: that of the row that opened it, or of the sheet it was opened from. */
 export function slotNow(R: Rows): string | undefined {
@@ -201,6 +204,8 @@ const STATES: Record<string, (row: ShellRow) => string | [string, string]> = {
   '뜻 비교': () => (read('snd:embed.key') || ['lmstudio', 'ollama'].includes(String(read('snd:embed.provider'))) ? ['', String(read('snd:embed.provider') || '')] : ['off', '키 없음']),
   '번역 연결': () => { const way = String(read('tts:translation.provider') || 'off'); return way === 'off' ? ['off', '안 씀'] : ['', WAYS[way] || way]; },
   '번역하는 글 모델': row => llmState(row.slot || 'tts:translation.llm'),
+  // The character sheet's 목소리 row: the voice the character speaks with under the engine in use.
+  목소리: () => voiceName(),
 };
 export function state(row: ShellRow & { n?: string; note?: string }): string | [string, string] {
   const real = STATES[row.n || '']?.(row);

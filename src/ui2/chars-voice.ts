@@ -1,0 +1,154 @@
+import type { CharacterRecord } from '../core/types';
+import type { TtsCharacter, TtsVoice } from '../core/tts-types';
+import { bindVoice, boundVoiceKey, ownVoiceEngine, ownVoices } from '../domain/tts/engine-voice';
+import { ttsNameKey } from '../domain/tts/identity';
+import { fishVoiceId } from '../domain/tts/library';
+import { selectTtsVoices } from '../providers/tts/selection';
+import { currentTtsContext } from '../services/tts-context';
+import { blankTtsCharacter, voiceAbout, voiceEmbedding, voicePickOptions } from '../services/tts-characters';
+import { saveTtsData, ttsCandidateVoices, ttsData, ttsEngine, ttsEngineVoices } from '../storage/tts-store';
+import { audition } from '../tts-ui/common';
+import { currentCharacter, openBot } from './lists-chars';
+import { addStore } from './store';
+
+/**
+ * 캐릭터 시트 › 목소리. A character of the roster has no stored link to its voice card: the card is the one whose
+ * name or triggers match the character's names (this bot's before a shared one), as 1.x finds it. With no card the
+ * rows cannot be changed until one is made. Rows read and write the card as `tvc:<field>`.
+ */
+const whoNow = (): { record: CharacterRecord; bot: string } | null => { const record = currentCharacter(); return record ? { record, bot: openBot() } : null; };
+
+const ready = (): boolean => { try { ttsData(); return true; } catch { return false; } };
+export function voiceCard(): TtsCharacter | null {
+  const who = whoNow();
+  if (!who || !ready()) return null;
+  const { record, bot } = who;
+  const names = new Set([record.name, record.given_name, ...(record.aliases || []), ...(record.given_name_variants || [])].map(name => ttsNameKey(String(name || '').trim())).filter(Boolean));
+  const theirs = ttsData().characters.filter(card => !card.role && [card.name, ...card.triggers].some(name => names.has(ttsNameKey(name))));
+  return theirs.find(card => card.scope === `bot:${bot}`) ?? theirs.find(card => card.scope === 'global') ?? theirs[0] ?? null;
+}
+export const hasVoiceCard = (): boolean => !!voiceCard();
+
+const list = (text: string): string[] => text.split(/[,，、\n]/).map(word => word.trim()).filter(Boolean);
+/** The voice the card speaks with under the engine in use: Fish by its id, another engine by the preset bound for it. */
+function voiceOf(card: TtsCharacter): TtsVoice | undefined {
+  const data = ttsData(), engine = ttsEngine();
+  if (ownVoiceEngine(engine)) { const key = boundVoiceKey(card, engine); return ownVoices(data, engine).find(voice => voice.key === key); }
+  return data.voices.find(voice => voice.key === card.voiceKey) || data.voices.find(voice => card.fishId && voice.fishId === card.fishId);
+}
+/** What the 목소리 row shows at its end. */
+export function voiceName(): string {
+  const card = voiceCard();
+  if (!card) return '목소리 카드 없음';
+  const voice = voiceOf(card);
+  return voice ? voice.name : ttsEngine() === 'fish' && card.fishId ? '직접 지정' : '정하지 않음';
+}
+
+addStore('tvc', {
+  get: () => {
+    const card = voiceCard();
+    if (!card) return undefined;
+    return {
+      tags: card.tags.join(', '), costumeVoice: card.costumeVoice === true,
+      // 전체 설정대로 is "let the player level it": a number is this character's own, in dB.
+      gain: (card.autoGain ?? card.gain === 0) ? 'auto' : String(card.gain),
+      rate: card.rate === undefined ? '' : String(card.rate),
+      language: card.language || '', tone: card.tone || '', fixed: card.fixed ? 'fix' : 'auto', model: card.model || '', fishId: card.fishId || '',
+    };
+  },
+  set: async patch => {
+    const card = voiceCard();
+    if (!card) throw new Error('목소리 카드를 먼저 만들어 주세요');
+    if (typeof patch.tags === 'string') card.tags = list(patch.tags);
+    if (typeof patch.costumeVoice === 'boolean') { if (patch.costumeVoice) card.costumeVoice = true; else delete card.costumeVoice; }
+    if (typeof patch.gain === 'string') { card.autoGain = patch.gain === 'auto'; if (patch.gain !== 'auto') card.gain = Number(patch.gain) || 0; }
+    if (typeof patch.rate === 'string') { if (patch.rate === '') delete card.rate; else card.rate = Number(patch.rate); }
+    if (typeof patch.language === 'string') card.language = patch.language;
+    if (typeof patch.tone === 'string') { if (patch.tone.trim()) card.tone = patch.tone.trim(); else delete card.tone; }
+    if (typeof patch.fixed === 'string') card.fixed = patch.fixed === 'fix';
+    if (typeof patch.model === 'string') { if (patch.model) card.model = patch.model; else delete card.model; }
+    if (typeof patch.fishId === 'string') {
+      const id = fishVoiceId(patch.fishId);
+      if (patch.fishId.trim() && !id) throw new Error('Fish ID나 링크를 확인해 주세요');
+      card.fishId = id;
+      card.voiceKey = ttsData().voices.find(voice => id && voice.fishId === id)?.key || '';
+    }
+    await saveTtsData();
+  },
+});
+
+/** The choices of 빠르기 for one character: 전체 설정대로, the reader's rates, and the one in use if it left the list. */
+export function charRates(): [string, string][] {
+  const card = voiceCard(), rates = ready() ? ttsData().settings.rates : [];
+  const all = [...new Set([...rates, ...(card?.rate !== undefined ? [card.rate] : [])])].sort((a, b) => a - b);
+  return [['', '전체 설정대로'], ...all.map((rate): [string, string] => [String(rate), `${rate}×`])];
+}
+/** The choices of 크기: the player's own levelling, or this many dB for this character (the one in use is always listed). */
+export function charGains(): [string, string][] {
+  const card = voiceCard(), own = card && !(card.autoGain ?? card.gain === 0) ? [card.gain] : [];
+  const all = [...new Set([-12, -9, -6, -3, 3, 6, 9, 12, ...own])].sort((a, b) => a - b);
+  return [['auto', '전체 설정대로'], ...all.map((gain): [string, string] => [String(gain), `${gain > 0 ? '+' : ''}${gain} dB`])];
+}
+/** The choices of 번역: the listed ones, and a language typed in 1.x if that is what is stored. */
+export function charLanguages(): [string, string][] {
+  const base: [string, string][] = [['', '전체 설정대로'], ['original', '안 함'], ['ja', '일본어'], ['en', '영어'], ['ko', '한국어']];
+  const now = voiceCard()?.language || '';
+  return base.some(([value]) => value === now) ? base : [...base, [now, now]];
+}
+
+export interface VoiceKit { toast: (text: string) => void; redraw: () => void }
+const fail = (kit: VoiceKit) => (error: unknown): void => kit.toast(String((error as Error)?.message || error).slice(0, 160));
+
+/** A voice picked from the list for this character: bound for the engine in use, as the 1.x picker binds it. */
+export async function chooseVoice(key: string): Promise<boolean> {
+  const card = voiceCard(), voice = ttsEngineVoices().find(row => row.key === key);
+  if (!card || !voice) return false;
+  const engine = ttsEngine();
+  if (ownVoiceEngine(engine)) bindVoice(card, voice, engine);
+  else { card.voiceKey = voice.key; card.fishId = voice.fishId; }
+  await saveTtsData();
+  return true;
+}
+
+/** A button of the 목소리 tab. */
+export function voiceAct(name: string, kit: VoiceKit): boolean {
+  if (name === '목소리 카드 만들기') {
+    const who = whoNow();
+    if (!who || !ready()) return false;
+    if (voiceCard()) { kit.toast('이미 목소리 카드가 있어요'); return true; }
+    // Made for this bot when one is open, else shared: where the 1.x "현재 봇" card would go.
+    ttsData().characters.push(blankTtsCharacter(who.bot ? `bot:${who.bot}` : 'global', who.record.name));
+    void saveTtsData().then(() => { kit.toast('목소리 카드를 만들었어요'); kit.redraw(); }, fail(kit));
+    return true;
+  }
+  const card = voiceCard();
+  if (!card) return false;
+  if (name === '▶ 듣기') {
+    const engine = ttsEngine(), voice = voiceOf(card);
+    const sound = engine === 'fish' ? card.fishId || voice?.fishId || '' : voice?.fishId || '';
+    if (!sound && engine === 'fish') { kit.toast('목소리를 먼저 정해 주세요'); return true; }
+    kit.toast('목소리를 만드는 중…');
+    void audition(sound, (card.autoGain ?? card.gain === 0) ? 0 : card.gain, { engine, ...(card.tone ? { tone: card.tone } : {}), ...(card.model ? { model: card.model } : {}) }).catch(fail(kit));
+    return true;
+  }
+  if (name === '어울리는 목소리 추천') {
+    kit.toast('어울리는 목소리를 고르는 중…');
+    void (async () => {
+      // The way the reader chose in 소리 › 새 인물의 목소리 (뜻 비교, JEV or the 글 모델) picks here too.
+      const settings = ttsData().settings, way = settings.selector;
+      const about = way === 'embedding' ? await voiceAbout(await currentTtsContext().catch(() => null), [card]) : undefined;
+      const found = (await selectTtsVoices([card], ttsCandidateVoices(), settings, way, undefined, way === 'embedding' ? await voiceEmbedding() : null, voicePickOptions([card], about))).get(card.id) || [];
+      const voice = found[0];
+      if (!voice) throw new Error('어울리는 목소리를 찾지 못했어요');
+      // An empty 분위기 and an unknown gender are taken from the voice, as the 1.x button fills them.
+      if (!card.tags.length && voice.tags.length) card.tags = [...voice.tags];
+      if (card.gender === 'unknown' && voice.gender !== 'unknown') card.gender = voice.gender;
+      const engine = ttsEngine();
+      if (ownVoiceEngine(engine)) bindVoice(card, voice, engine); else { card.voiceKey = voice.key; card.fishId = voice.fishId; }
+      await saveTtsData();
+      kit.toast(`「${voice.name}」로 정했어요`); kit.redraw();
+    })().catch(fail(kit));
+    return true;
+  }
+  return false;
+}

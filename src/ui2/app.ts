@@ -4,6 +4,7 @@ import { adopt, closeWindow, park, show, showing, type Page } from './embed';
 import { forgetQuota, quotaNow, status, sum } from './home';
 import { moveBody, NEW_FOLDER, pickFile, saveFile, type ListTools, type Provider } from './lists';
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
+import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAct } from './chars-voice';
 import { CHAR_LIST, charPicture, costumeOptions, loadCharacters, onCharacters } from './lists-chars';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
 import { STYLE_LIST, stylePicture } from './lists-style';
@@ -15,7 +16,7 @@ import { loadNotes, presetOptions } from './notes';
 import { runShell, shellCss, shellMarkup } from './shell.generated';
 import { act as backupAct, bundleOptions, loadBundles } from './backup';
 import { act as buttonAct, cacheNote, drawPicture } from './buttons';
-import { act, body, confirm, done, seen, slotNow, state, type Sheet, type Ui } from './sheets';
+import { act, body, confirm, done, seen, sheetBelow, slotNow, state, type Sheet, type Ui } from './sheets';
 import { onSaveError, read, watchStores, write } from './store';
 
 /**
@@ -104,7 +105,15 @@ const HOOKS = {
     // What the voice cache holds now, beside its 비우기.
     for (const row of Object.values(R) as (ShellRow & { n?: string; note?: string })[]) if (row.k === 'btn' && row.id.startsWith('sound/') && (row.n === '목소리' || row.n === '음악')) row.note = cacheNote(row.n) ?? '';
     if (R.termSfx && sheet?.key === 'term') R.termSfx.o = effectOptions();
-    if (sheet?.key === 'char') for (const row of Object.values(R)) if (row.special === 'costume') row.o = costumeOptions();
+    if (sheet?.key === 'char') {
+      V.charVoice = hasVoiceCard() ? '1' : '0';
+      for (const row of Object.values(R)) {
+        if (row.special === 'costume') row.o = costumeOptions();
+        if (row.key === 'tvc:gain') row.o = charGains();
+        if (row.key === 'tvc:rate') row.o = charRates();
+        if (row.key === 'tvc:language') row.o = charLanguages();
+      }
+    }
     const slot = slotNow(R);
     for (const row of Object.values(R)) {
       if (!row.key) continue;
@@ -144,6 +153,7 @@ const HOOKS = {
     // The row a button sits on says what it is about (two rows can both have a 비우기).
     const where = String((ui.R[el.closest<HTMLElement>('[data-id]')?.dataset.id || ''] as { n?: string } | undefined)?.n || '');
     if (buttonAct(name, where, sheet ? sheet.key : atHome ? 'home' : area, { toast: ui.toast, redraw: ui.redraw, confirm: (question, run) => confirm(question, run, ui) })) return true;
+    if (sheet?.key === 'char' && voiceAct(name, { toast: ui.toast, redraw: ui.redraw })) return true;
     const list = listNow();
     if (listOf(sheet)?.sheetAct?.(name, tools(ui, LIST_OF[area] || '')) === true) return true;
     // 여러 개 › 폴더로: the same sheet a single item's ⋯ opens, for everything ticked.
@@ -203,7 +213,15 @@ const HOOKS = {
     return body(sheet, api);
   },
   items: (lib: { menuKey?: string }, query: { key: string; find: string; scope: number }) => LISTS[lib.menuKey || '']?.items(query),
-  pick: (key: string, id: string): boolean => LISTS[key]?.pick?.(id) === true,
+  pick(key: string, id: string): boolean {
+    if (LISTS[key]?.pick?.(id) === true) return true;
+    // The voice list opened from a character's sheet: a tap gives that voice to the character and goes back.
+    if (key === '목소리' && opened?.key === 'voices' && sheetBelow()?.key === 'char') {
+      void chooseVoice(id).then(done => { if (done) { api?.closeLayer('back'); api?.toast('목소리를 정했어요'); api?.redraw(); } });
+      return true;
+    }
+    return false;
+  },
   title(sheet: Sheet): string | undefined {
     if (sheet.key !== 'item' || !listNow()) return listOf(sheet)?.title?.();
     if (listNow()!.move) return sheet.arg === '+' ? '새 폴더' : '폴더로 옮기기';
@@ -211,8 +229,8 @@ const HOOKS = {
   },
   foot: (sheet: Sheet): [string, string?][] | undefined => listOf(sheet)?.foot?.(),
   thumb: (row: { n?: string }): string => (opened?.key === 'style' ? stylePicture(String(row.n || '')) : opened?.key === 'char' ? charPicture(String(row.n || '')) : drawPicture(String(row.n || ''))),
-  // The character sheet's 목소리 and 표정 tabs are not wired yet: they stay on the 1.x screens, one chip away.
-  tabs: (key: string): number[] | undefined => (key === 'char' ? [0, 1, 4] : undefined),
+  // The character sheet's 표정 tab is not wired yet: it stays on the 1.x screen, one chip away.
+  tabs: (key: string): number[] | undefined => (key === 'char' ? [0, 1, 2, 4] : undefined),
   // A list shows only the buttons that work: 캐릭터's 참고컷 and 목소리 buttons come with those tabs.
   acts: (name: string, own?: [string, string?][]): [string, string?][] | undefined => (name === '캐릭터' ? [['수정', 'open']] : own),
   quota: () => quotaNow(() => api?.redraw()),

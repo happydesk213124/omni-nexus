@@ -7,6 +7,7 @@ import { omniTts } from '../services/tts-runtime';
 import { ensurePlaceModule } from '../storage/place-module';
 import { ttsData, ttsVolumeOf } from '../storage/tts-store';
 import { bundleNow } from './backup';
+import { hasVoiceCard } from './chars-voice';
 import { noteTyped, pickPreset, presetNow } from './notes';
 import { read, report, write, writeMany } from './store';
 
@@ -35,7 +36,7 @@ export interface ShellRow {
   alsoWhen?: [string, string, string];
   special?: Special;
   /** what must be on before the row can be changed (see `gated`) */
-  gate?: 'faces' | 'costumes' | 'nude' | 'places';
+  gate?: 'faces' | 'costumes' | 'nude' | 'places' | 'tvc';
   slot?: string;
   o?: [string, string][];
   ph?: string;
@@ -43,7 +44,7 @@ export interface ShellRow {
   max?: number;
 }
 type Special = 'theme' | 'doneSound' | 'personTag' | 'comicShare' | 'povShare' | 'family' | 'size' | 'keys' | 'key' | 'llmSource' | 'llmProvider' | 'secretText'
-  | 'ttsPower' | 'rate' | 'rates' | 'narrVol' | 'tags' | 'showName' | 'trProvider' | 'trLang' | 'slots' | 'twoFlags' | 'placeModule' | 'faceTag' | 'faceWords' | 'orOwn' | 'jevSite' | 'embedSite' | 'deeplPlan' | 'notePreset' | 'noteText' | 'bundle' | 'clipFolder' | 'termSfx' | 'costume';
+  | 'ttsPower' | 'rate' | 'rates' | 'narrVol' | 'tags' | 'showName' | 'trProvider' | 'trLang' | 'slots' | 'twoFlags' | 'placeModule' | 'faceTag' | 'faceWords' | 'orOwn' | 'jevSite' | 'embedSite' | 'deeplPlan' | 'notePreset' | 'noteText' | 'bundle' | 'clipFolder' | 'termSfx' | 'costume' | 'pick';
 
 const VALUE_KINDS = new Set(['sw', 'seg', 'sel', 'num', 'range', 'pct', 'text', 'area', 'tint', 'key']);
 /** A row that holds a value but names no setting yet: drawn, and plainly not live. */
@@ -56,6 +57,8 @@ export const locked = (row: ShellRow): boolean => VALUE_KINDS.has(row.k) && !row
  */
 export function gated(row: ShellRow): boolean {
   if (!row.gate) return false;
+  // A character's voice rows need its voice card.
+  if (row.gate === 'tvc') return !hasVoiceCard();
   if (row.gate === 'places') return read('emo:placeBackgrounds') !== true;
   if (read('emo:enabled') !== true) return true;
   const streaming = read('card.stream_inline_tags') === true;
@@ -140,6 +143,8 @@ const READ: Record<Special, (row: ShellRow) => unknown> = {
   clipFolder: row => String(read(one(row)) ?? ''),
   termSfx: row => String(read(one(row)) ?? ''),
   costume: row => String(read(one(row)) ?? '0'),
+  // A choice whose list is made by the plugin (a character's own level, rate, language, model): the value as it is stored.
+  pick: row => String(read(one(row)) ?? ''),
   notePreset: () => presetNow(),
   noteText: () => String(read('prm:author_note') ?? ''),
   faceWords: () => Object.entries((read('emo:words') || {}) as Record<string, string>).map(([word, face]) => `${word}=${face}`).join('\n'),
@@ -210,6 +215,7 @@ const WRITE: Record<Special, (value: unknown, row: ShellRow) => Record<string, u
   clipFolder: (value, row) => ({ [one(row)]: value }),
   termSfx: (value, row) => ({ [one(row)]: value }),
   costume: (value, row) => ({ [one(row)]: value }),
+  pick: (value, row) => ({ [one(row)]: value }),
   // These two save through the preset rules (notes.ts), not as a plain key: see save().
   notePreset: () => ({}),
   noteText: () => ({}),

@@ -1591,6 +1591,15 @@ AREAS.draw.sections.find(sec => sec.t === '닮게 그리기').adv = [
 ];
 /* ComfyUI 시트의 사용법은 아직 글이 없다: 실제 창에서는 뺀다 */
 SHEETS.comfy.foot = [['연결 확인', 'pri']];
+/* 캐릭터 시트 · 목소리: 이 캐릭터의 목소리 카드(이름으로 찾는다)가 없으면 줄을 고칠 수 없고, 카드를 만드는 버튼이 맨 위에 온다 */
+{
+  const [voice, own] = SHEETS.char.tabs[2].sections;
+  voice.rows.unshift({ id: 'charVoiceMake', n: '목소리 카드', k: 'btn', o: [['목소리 카드 만들기', 'pri']], when: ['charVoice', ['0']] });
+  own.rows.find(row => row.n === '크기').o = [['auto', '전체 설정대로'], ['-6', '-6 dB'], ['6', '+6 dB']];
+  own.rows.find(row => row.n === '빠르기').o = [['', '전체 설정대로'], ['0.75', '0.75×'], ['1.25', '1.25×']];
+  own.rows.find(row => row.n === '번역').o = [['', '전체 설정대로'], ['original', '안 함'], ['ja', '일본어'], ['en', '영어'], ['ko', '한국어']];
+  own.adv.find(row => row.n === '목소리 모델').o = [['', '전체 설정대로'], ['s2.1-pro', 's2.1-pro'], ['s2.1-pro-free', 's2.1-pro-free'], ['s2-pro', 's2-pro'], ['s1', 's1'], ['drama-3', 'drama-3']];
+}
 /* 옴니 뷰어: 뷰어를 끄는 스위치는 1.x에 없다 (그 이름의 스위치는 표정 그림 스위치였다). 첫 묶음은 '여는 곳'만 남긴다 */
 {
   const first = AREAS.viewer.sections[0];
@@ -1899,6 +1908,11 @@ const BIND = [
   ['@char/입는 것/소품 · 무기', 'chr:accessories', {}], ['@char/입는 것/소품 그대로 두기', 'chr:accessories_locked', {}],
   ['draw/닮게 그리기/참고 세기', 'nai.image_reference_strength', {}], ['draw/닮게 그리기/참고 충실도', 'nai.image_reference_fidelity', {}], ['draw/닮게 그리기/참고에서 닮게 할 것', 'nai.image_reference_type', {}],
   ['draw/닮게 그리기/Vibe 세기', 'nai.vibe_transfer_strength', {}], ['draw/닮게 그리기/Vibe 정보량', 'nai.vibe_transfer_information_extracted', {}],
+  // 캐릭터 시트 · 목소리 (목소리 카드가 있어야 고칠 수 있다)
+  ['@char/목소리/분위기', 'tvc:tags', { gate: 'tvc' }], ['@char/목소리/옷마다 다른 목소리', 'tvc:costumeVoice', { gate: 'tvc' }],
+  ['@char/이 캐릭터만/크기', 'tvc:gain', { v: 'auto', gate: 'tvc', special: 'pick' }], ['@char/이 캐릭터만/빠르기', 'tvc:rate', { v: '', gate: 'tvc', special: 'pick' }],
+  ['@char/이 캐릭터만/번역', 'tvc:language', { v: '', gate: 'tvc', special: 'pick' }], ['@char/이 캐릭터만/억양', 'tvc:tone', { gate: 'tvc' }],
+  ['@char/이 캐릭터만/목소리 바꾸기', 'tvc:fixed', { v: 'auto', gate: 'tvc' }], ['@char/이 캐릭터만/목소리 모델', 'tvc:model', { v: '', gate: 'tvc', special: 'pick' }], ['@char/이 캐릭터만/Fish 주소', 'tvc:fishId', { gate: 'tvc' }],
   // 스타일 편집 시트
   ['@style/기본/이름', 'sty:name', {}], ['@style/기본/모델', 'sty:family', { v: 'v4' }], ['@style/기본/쓰는 순서', 'sty:order', {}],
   ['@style/기본/넣을 태그', 'sty:positive', {}], ['@style/기본/뺄 태그', 'sty:negative', {}],
