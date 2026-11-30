@@ -5,30 +5,39 @@ import { actions, read } from './store';
 /** What the home shows that is this reader's own: the quota, the connection chips, the line under each tile. */
 interface QuotaKey { ok?: boolean; total?: number; v5_usage?: { pct?: number; label?: string } }
 export interface Quota { v5: number; label: string; anlas: string; plan: string }
+/** `wait`: being read. `fail`: could not be read. Both keep the box on the home, so nothing jumps when the number arrives. */
+export type QuotaState = Quota | { wait: true } | { fail: true } | null;
 let quota: Quota | null = null;
 let asked = false;
-
-/** The quota is asked for once per opening of the window; `changed` runs when the answer is in. */
-export function quotaNow(changed: () => void): Quota | null {
-  if (!asked) {
-    asked = true;
-    void actions()?.request?.('/v1/nai/quota').then(reply => {
-      const keys = ((reply as { keys?: QuotaKey[] }).keys || []).filter(key => key.ok);
-      if (!keys.length) return;
-      const v5 = keys.find(key => key.v5_usage && Number.isFinite(Number(key.v5_usage.pct)));
-      const pct = Math.max(0, Math.min(100, Number(v5?.v5_usage?.pct) || 0));
-      quota = { v5: pct, label: String(v5?.v5_usage?.label || `${pct}%`), anlas: keys.reduce((sum, key) => sum + (Number(key.total) || 0), 0).toLocaleString(), plan: '' };
-      changed();
-    }).catch(() => { /* no key or no network: the home has no quota line */ });
-  }
-  return quota;
-}
-export function forgetQuota(): void { quota = null; asked = false; }
+let failed = false;
 
 const naiReady = (): boolean => {
   const nai = (read('nai') || {}) as Record<string, unknown>;
   return nai.backend === 'comfy' ? !!String(nai.comfy_workflow_json || '').trim() : Boolean(nai.api_keys_v5_configured || nai.api_keys_v4_configured || nai.api_key_configured);
 };
+/**
+ * The quota is asked for once per opening of the window; `changed` runs when the answer is in. Until then the last
+ * number read stays up (or the empty box, the first time). No box at all where there is nothing to read: ComfyUI, or no key.
+ */
+export function quotaNow(changed: () => void): QuotaState {
+  if (read('nai.backend') === 'comfy' || !naiReady()) return null;
+  if (!asked) {
+    asked = true;
+    failed = false;
+    void actions()?.request?.('/v1/nai/quota').then(reply => {
+      const keys = ((reply as { keys?: QuotaKey[] }).keys || []).filter(key => key.ok);
+      if (!keys.length) { failed = true; changed(); return; }
+      const v5 = keys.find(key => key.v5_usage && Number.isFinite(Number(key.v5_usage.pct)));
+      const pct = Math.max(0, Math.min(100, Number(v5?.v5_usage?.pct) || 0));
+      quota = { v5: pct, label: String(v5?.v5_usage?.label || `${pct}%`), anlas: keys.reduce((sum, key) => sum + (Number(key.total) || 0), 0).toLocaleString(), plan: '' };
+      changed();
+    }).catch(() => { failed = true; changed(); });
+  }
+  return quota ?? (failed ? { fail: true } : { wait: true });
+}
+/** A new opening asks again; the number already read stays up meanwhile. */
+export function forgetQuota(): void { asked = false; }
+
 export const status = (): [tone: string, label: string, place: string][] => [
   naiReady() ? ['', `그림 · ${read('nai.backend') === 'comfy' ? 'ComfyUI' : 'NovelAI'}`, 'link'] : ['warn', '그림 · 키 필요', 'link'],
 ];

@@ -378,6 +378,11 @@ h2:first-child { margin-top: 12px; }
 .row.locked .name > span:first-child::after { content: " · 준비 중"; font-size: 11px; color: var(--mute); }
 /* a row that needs another switch on first: drawn, and not changeable */
 .row.gated { opacity: .42; pointer-events: none; }
+/* the home fills the screen: its tiles take the room there is, up to a size that still reads as a tile (fitHome sets --tile-h) */
+.homewrap { padding-bottom: 20px; }
+.tiles.home { grid-auto-rows: var(--tile-h, 98px); }
+.tiles.home .tile { min-height: 0; }
+.quota.wait b { color: var(--mute); }
 </style>
 </head>
 <body>
@@ -2112,10 +2117,15 @@ const lookHtml = () => `<div class="card"><div class="row col"><div class="name"
 /* the V5 share left is what is checked before drawing; Anlas and the plan come after it */
 const QUOTA = { v5: 72, anlas: '9,820', plan: 'Opus' };
 const quotaNow = () => (HOOKS.quota ? HOOKS.quota() : QUOTA);
-const quotaBar = () => { const q = quotaNow(); return q ? `<button class="quota" data-go="link"><span>V5 할당량</span><b>${q.label || `${q.v5}% 남음`}</b><div class="seek"><i style="width:${q.v5}%"></i></div><em>Anlas ${q.anlas}${q.plan ? ` · ${q.plan}` : ''}</em></button>` : ''; };
+/* q.wait: the number is being read; q.fail: it could not be. Both keep the box, so the home does not jump. */
+const quotaBar = () => {
+  const q = quotaNow(); if (!q) return '';
+  const ready = !q.wait && !q.fail;
+  return `<button class="quota${ready ? '' : ' wait'}" data-go="link"><span>V5 할당량</span><b>${ready ? (q.label || `${q.v5}% 남음`) : q.wait ? '…' : '–'}</b><div class="seek"><i style="width:${ready ? q.v5 : 0}%"></i></div><em>${ready ? `Anlas ${q.anlas}${q.plan ? ` · ${q.plan}` : ''}` : q.wait ? '읽는 중' : '읽지 못했어요'}</em></button>`;
+};
 function homeHtml() {
   const on = V.power;
-  return `<div class="wrap"><div class="status"><div class="line">${logo(30)}<b>${on ? '켜져 있어요' : '꺼져 있어요'}</b>${sw('power', on)}</div>`
+  return `<div class="wrap homewrap"><div class="status"><div class="line">${logo(30)}<b>${on ? '켜져 있어요' : '꺼져 있어요'}</b>${sw('power', on)}</div>`
     + `<div class="chips">${(HOOKS.status?.() || STATUS).map(([tone, label, area]) => `<button class="chip ${tone}" data-go="${area}">${label}</button>`).join('')}</div>`
     + quotaBar()
     + `<div class="chips"><button class="btn sm pri" data-act="빠른 설정">${ic('bolt', 16)}빠른 설정</button><button class="btn sm" data-act="지금 그리기">지금 그리기</button></div></div>`
@@ -2265,8 +2275,20 @@ function draw() {
   $('#page').innerHTML = query ? searchHtml() : view.kind === 'home' ? homeHtml() : areaHtml(view.id);
   fresh = '';
   if (view.id === 'chat') wake();
+  fitHome();
   spy();
 }
+/* the home's tile rows share the height left under the hero; see .tiles.home */
+function fitHome() {
+  const tiles = $('.tiles.home'); if (!tiles) return;
+  tiles.style.removeProperty('--tile-h');
+  const main = $('#main'), box = tiles.getBoundingClientRect(), rows = Math.ceil(tiles.children.length / 3);
+  const under = tiles.parentElement.getBoundingClientRect().bottom - box.bottom;
+  const free = main.clientHeight - (box.top - main.getBoundingClientRect().top + main.scrollTop) - under - (rows - 1) * 10;
+  tiles.style.setProperty('--tile-h', `${Math.max(98, Math.min(150, Math.floor(free / rows)))}px`);
+}
+/* the screen can change under the window (a turned phone, the keyboard): the tiles follow the room */
+if (typeof ResizeObserver === 'function') new ResizeObserver(() => fitHome()).observe($('#main'));
 function go(id) { if (sheet) closeLayer('sheet'); overlay = ''; if (id === 'chat') peek(false); view = id === 'home' ? { kind: 'home' } : { kind: 'area', id }; query = ''; if ($('#q')) $('#q').value = ''; draw(); $('#main').scrollTop = 0; }
 function redraw() {
   const top = $('#main').scrollTop, at = $('#sheet .body')?.scrollTop, on = document.activeElement;
