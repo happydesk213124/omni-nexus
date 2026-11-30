@@ -6,6 +6,7 @@ import { defaultEndpointForProvider, shouldAutoReplaceEndpoint } from '../provid
 import { omniTts } from '../services/tts-runtime';
 import { ensurePlaceModule } from '../storage/place-module';
 import { ttsData, ttsVolumeOf } from '../storage/tts-store';
+import { noteTyped, pickPreset, presetNow } from './notes';
 import { read, report, write, writeMany } from './store';
 
 /**
@@ -41,7 +42,7 @@ export interface ShellRow {
   max?: number;
 }
 type Special = 'theme' | 'doneSound' | 'personTag' | 'comicShare' | 'povShare' | 'family' | 'size' | 'keys' | 'key' | 'llmSource' | 'llmProvider' | 'secretText'
-  | 'ttsPower' | 'rate' | 'rates' | 'narrVol' | 'tags' | 'showName' | 'trProvider' | 'trLang' | 'slots' | 'twoFlags' | 'placeModule' | 'faceTag' | 'faceWords' | 'orOwn' | 'jevSite' | 'embedSite' | 'deeplPlan';
+  | 'ttsPower' | 'rate' | 'rates' | 'narrVol' | 'tags' | 'showName' | 'trProvider' | 'trLang' | 'slots' | 'twoFlags' | 'placeModule' | 'faceTag' | 'faceWords' | 'orOwn' | 'jevSite' | 'embedSite' | 'deeplPlan' | 'notePreset' | 'noteText';
 
 const VALUE_KINDS = new Set(['sw', 'seg', 'sel', 'num', 'range', 'pct', 'text', 'area', 'tint', 'key']);
 /** A row that holds a value but names no setting yet: drawn, and plainly not live. */
@@ -134,6 +135,8 @@ const READ: Record<Special, (row: ShellRow) => unknown> = {
   jevSite: row => { const url = String(read('tts:jev.url') || ''); return ownSize.has(row.id) ? 'custom' : url.includes('openrouter.ai') ? 'openrouter' : url.includes('typesafe.ai') ? 'typesafe' : 'custom'; },
   embedSite: row => String(read(one(row)) || 'openrouter'),
   deeplPlan: () => (String(read('tts:translation.url') || '').includes('api-free') ? 'free' : 'pro'),
+  notePreset: () => presetNow(),
+  noteText: () => String(read('prm:author_note') ?? ''),
   faceWords: () => Object.entries((read('emo:words') || {}) as Record<string, string>).map(([word, face]) => `${word}=${face}`).join('\n'),
 };
 
@@ -198,6 +201,9 @@ const WRITE: Record<Special, (value: unknown, row: ShellRow) => Record<string, u
   // A model name the reader typed stays; a service's own default follows the service.
   embedSite: (value, row) => ({ [one(row)]: value, ...(shouldAutoReplaceEmbeddingModel(read('snd:embed.model')) ? { 'snd:embed.model': defaultModelForEmbedding(value) } : {}) }),
   deeplPlan: value => ({ 'tts:translation.url': value === 'free' ? DEEPL.free : DEEPL.pro }),
+  // These two save through the preset rules (notes.ts), not as a plain key: see save().
+  notePreset: () => ({}),
+  noteText: () => ({}),
   faceTag: (value, row) => {
     const tags = { ...((read('emo:faceTags') || {}) as Record<string, string>) }, text = String(value || '').trim();
     if (text) tags[row.face!] = text; else delete tags[row.face!];
@@ -232,6 +238,10 @@ export function save(row: ShellRow, value: unknown): Promise<boolean> {
   // The place module is written to Risu's module list first: the switch is saved only if that worked.
   if (row.special === 'placeModule') {
     return ensurePlaceModule(!!value).then(() => write('view:placeModule', !!value), error => { report(error); return false; });
+  }
+  if (row.special === 'notePreset' || row.special === 'noteText') {
+    const work = row.special === 'notePreset' ? pickPreset(String(value)) : noteTyped(String(value ?? ''));
+    return work.then(() => true, error => { report(error); return false; });
   }
   if (row.special) {
     try {

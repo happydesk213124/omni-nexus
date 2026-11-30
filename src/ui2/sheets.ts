@@ -3,8 +3,10 @@ import { soundEmbedSettings } from '../providers/sound/embed';
 import { soundData } from '../storage/sound-store';
 import { ttsData } from '../storage/tts-store';
 import { testTtsConnection, type TtsConnection } from '../tts-ui/connection-tests';
+import { EMOTION_EXCLUDE_DEFAULT } from '../domain/emotion/emotions';
 import { family, forSlot, type ShellRow } from './binds';
-import { actions, read, writeMany } from './store';
+import { deletePreset, presetDeletable, resetAllPrompts, resetPrompt, savePreset } from './notes';
+import { actions, read, write, writeMany } from './store';
 
 /**
  * What the shell's sheets need beyond rows: which connection a shared sheet is editing (its slot), the key sheet
@@ -86,7 +88,27 @@ let asking: (() => Promise<void>) | null = null;
 /** A button in a sheet. True when it was handled here; a delete is only noted, and runs from `done`. */
 export function act(name: string, sheet: Sheet | null, ui: Ui): boolean {
   asking = null;
-  if (!sheet) return false;
+  const then = (work: Promise<unknown>, said: string): void => { void work.then(() => { ui.toast(said); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 120))); };
+  // 프롬프트 전부 › 기본값으로, on the place itself: every prompt but the three author's notes.
+  if (!sheet) {
+    if (name === '기본값으로') asking = async () => { await resetAllPrompts(ui.redraw); ui.toast('프롬프트를 기본값으로 돌렸어요'); };
+    return false;
+  }
+  if (sheet.key === 'noteEdit') {
+    if (name === '프리셋으로 저장') { void savePreset().then(said => { ui.toast(said); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error))); return true; }
+    if (name === '이 프리셋 삭제') {
+      if (!presetDeletable()) { ui.toast('내 프리셋만 지울 수 있어요'); return true; }
+      asking = async () => { await deletePreset(); ui.toast('지웠어요 · 직접 입력으로 돌아왔어요'); ui.redraw(); };
+      return false;
+    }
+  }
+  if (name === '기본값으로') {
+    const slot = slotNow(ui.R) || '';
+    // A prompt goes back to the text it shipped with; the comic note ships empty; 표정 그리는 법 resets what 1.x reset, the tags left out.
+    if (slot.startsWith('prm:')) { asking = async () => { await resetPrompt(slot.slice(4)); ui.toast('기본값으로 돌렸어요'); ui.redraw(); }; return false; }
+    if (slot === 'card.comic_author_note') { asking = async () => { await write(slot, ''); ui.toast('비웠어요'); ui.redraw(); }; return false; }
+    if (sheet.key === 'faceDraw') { then(write('emo:excludeTags', EMOTION_EXCLUDE_DEFAULT), '빼는 태그를 기본값으로 돌렸어요'); return true; }
+  }
   if (sheet.key === 'keys') {
     const row = keyRow(ui.R);
     if (!row) return false;

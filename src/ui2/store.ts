@@ -31,6 +31,8 @@ const SIDE: Record<string, { get: () => Tree | undefined; set: (patch: Tree) => 
   view: { get: () => viewerPrefs() as unknown as Tree, set: patch => saveViewerPrefs(patch) },
   emo: { get: () => (emotionReady() ? emotionData().settings as unknown as Tree : undefined), set: patch => updateEmotionSettings(patch) },
 };
+/** A store kept by another module of the window (the prompt texts): same paths, same saves. */
+export function addStore(name: string, store: { get: () => Tree | undefined; set: (patch: Tree) => Promise<void> }): void { SIDE[name] = store; }
 const split = (path: string): [store: string, keys: string[]] => {
   const at = path.indexOf(':');
   return at < 0 ? ['', path.split('.')] : [path.slice(0, at), path.slice(at + 1).split('.')];

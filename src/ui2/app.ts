@@ -2,6 +2,7 @@ import { openQuickSetup } from '../settings-ux/quick-setup';
 import { forSlot, gated, locked, rateOptions, save, shown, type ShellRow } from './binds';
 import { adopt, closeWindow, park, show, showing, type Page } from './embed';
 import { forgetQuota, quotaNow, status, sum } from './home';
+import { loadNotes, presetOptions } from './notes';
 import { runShell, shellCss, shellMarkup } from './shell.generated';
 import { act, body, done, seen, slotNow, state, type Sheet, type Ui } from './sheets';
 import { onSaveError, read, watchStores, write } from './store';
@@ -24,7 +25,6 @@ const OLD: Record<string, Page[]> = {
   words: [{ label: '낱말', tab: 'curation', sound: 'sound', panel: 'sound-glossary' }],
   bgs: [{ label: '배경', tab: 'curation', sound: 'asset', panel: 'emo-bg' }],
   gallery: [{ label: '갤러리', tab: 'explorer' }],
-  notes: [{ label: '프롬프트 편집', tab: 'prompts' }],
   manage: [{ label: '백업 · 문제 해결', tab: 'debug' }, { label: '업데이트', tab: 'changelog' }],
 };
 const WHOLE = new Set(['chars', 'styles', 'voices', 'bgm', 'sfx', 'words', 'bgs', 'gallery']);
@@ -62,6 +62,8 @@ const HOOKS = {
       // Only the three image roles can follow the 그림 태그 model.
       if (row.special === 'llmSource' && row.o) { sources ||= row.o; row.o = slot?.startsWith('llm_roles.') ? sources : sources.filter(([value]) => value !== 'follow_main'); }
       if (row.special === 'rate') row.o = rateOptions();
+      // Every place that shows the note picker shares one list of choices: it is refilled in place.
+      if (row.special === 'notePreset' && row.o) row.o.splice(0, row.o.length, ...presetOptions());
       if (row.special === 'secretText') row.ph = (String(whole.key).includes(':') ? read(String(whole.key)) : read(`${String(whole.key).replace(/_json$/, '')}_configured`)) ? '넣어 둔 것이 있어요 · 새로 붙여 넣으면 바뀌어요' : '붙여 넣기';
       V[row.id] = shown(whole);
     }
@@ -159,6 +161,7 @@ export function paintUi2(tab: string): void {
     adopt(made);
     for (const key of Object.keys(chosen)) delete chosen[key];
     forgetQuota();
+    void loadNotes(() => { if (host?.isConnected) api?.redraw(); });
     api?.go((tab !== 'dashboard' && placeFor()) || 'home');
     return;
   }

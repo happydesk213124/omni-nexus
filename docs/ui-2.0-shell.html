@@ -1509,6 +1509,12 @@ SHEETS.nai.sections[1].adv = [
     { id: 'embUrl', n: '주소', k: 'text', v: '', ph: '비우면 서비스의 기본 주소', slots: ['embed'] },
   ] }];
 }
+/* 프롬프트 시트: 연 줄이 가리키는 글 하나를 고친다. '묶음'은 메인 태거 노트의 프리셋이었으므로 여기서는 뺀다 */
+SHEETS.prompt.sections[0].rows = SHEETS.prompt.sections[0].rows.filter(row => row.n !== '묶음');
+{
+  const all = AREAS.notes.sections.find(sec => sec.t === '프롬프트').adv.find(row => row.n === '프롬프트 전부');
+  all.o = [['기본값으로', 'bad']];
+}
 /* 옴니 뷰어: 뷰어를 끄는 스위치는 1.x에 없다 (그 이름의 스위치는 표정 그림 스위치였다). 첫 묶음은 '여는 곳'만 남긴다 */
 {
   const first = AREAS.viewer.sections[0];
@@ -1781,6 +1787,30 @@ const BIND = [
   ['#trGoogle', 'tts:translation.googleKey', { special: 'key', alsoWhen: ['tts:translation.provider', 'google', 'tts:translation.key'] }],
   ['#trDeepl', 'tts:translation.deeplKey', { special: 'key', alsoWhen: ['tts:translation.provider', 'deepl', 'tts:translation.key'] }],
   ['#trPlan', 'tts:translation.url', { special: 'deeplPlan' }],
+  // 프롬프트: 노트와 프롬프트 글
+  ['#noteMain', 'prm:author_note', { v: 'custom', special: 'notePreset' }],
+  ['@noteEdit/내용/이름', 'ui:noteName', {}],
+  ['@noteEdit/내용/글', 'prm:author_note', { special: 'noteText' }],
+  ['notes/작가의 노트/만화 노트', null, { slot: 'card.comic_author_note' }],
+  ['notes/작가의 노트/에셋 태거 노트', null, { slot: 'prm:asset_author_note' }],
+  ['notes/작가의 노트/전체 공통 노트', null, { slot: 'prm:global_author_note' }],
+  ['@noteText/내용/글', '{s}', {}],
+  ['notes/프롬프트/캐릭터 공통 태그', null, { slot: 'prm:character_common' }],
+  ['notes/프롬프트/tagger', null, { slot: 'prm:tagger' }],
+  ['notes/프롬프트/format', null, { slot: 'prm:format' }],
+  ['notes/프롬프트/prefill', null, { slot: 'prm:prefill' }],
+  ['notes/프롬프트/prefill_user', null, { slot: 'prm:prefill_user' }],
+  ['notes/프롬프트/jailbreak', null, { slot: 'prm:jailbreak' }],
+  ['notes/프롬프트/전처리', null, { slot: 'prm:preprocess' }],
+  ['notes/프롬프트/preset_1', null, { slot: 'prm:preset_1' }],
+  ['notes/프롬프트/lore_inject', null, { slot: 'prm:lore_inject' }],
+  ['notes/프롬프트/char_inject', null, { slot: 'prm:char_inject' }],
+  ['notes/프롬프트/appearance_inject', null, { slot: 'prm:appearance_inject' }],
+  ['notes/프롬프트/command_reroll', null, { slot: 'prm:command_reroll' }],
+  ['notes/프롬프트/command_char_edit', null, { slot: 'prm:command_char_edit' }],
+  ['notes/프롬프트/lorefilter_scan', null, { slot: 'prm:lorefilter_scan' }],
+  ['notes/프롬프트/comic', null, { slot: 'prm:comic' }],
+  ['@prompt/내용/글', '{s}', {}],
   // 관리
   ['manage/채팅 속 그림/채팅 속 그림 크기', 'card.inline_chat_scale_pct', { v: 100 }],
   ['manage/채팅 속 그림/남긴 그림 접어 두기', 'card.persist_chat_images_folded', { v: false }],

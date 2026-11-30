@@ -36,7 +36,7 @@ const MODULES = {
   // With the 옴니 뷰어 switch it pauses for: one copy of it, the test's and the watcher's.
   'chat-screen-watch': ['src/services/chat-screen-watch.ts', 'src/services/viewer-presence.ts'],
   // What each store holds by default: the 2.0 window's rows must name settings that exist (tests/ui2-keys.test.mjs).
-  'ui2-shapes': ['src/config/defaults.ts', 'src/config/schema.ts', 'src/config/tts-defaults.ts', 'src/config/sound-defaults.ts', 'src/storage/viewer-prefs.ts', 'src/storage/emotion-store.ts'],
+  'ui2-shapes': ['src/core/constants.ts', 'src/config/defaults.ts', 'src/config/schema.ts', 'src/config/tts-defaults.ts', 'src/config/sound-defaults.ts', 'src/storage/viewer-prefs.ts', 'src/storage/emotion-store.ts'],
   'elements-live': 'src/viewer/elements-live.ts',
   'elements-pop': 'src/viewer/elements-pop.ts',
   'explorer-selection': 'src/ui-contract/explorer-selection.ts',
