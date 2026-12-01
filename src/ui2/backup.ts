@@ -1,4 +1,8 @@
+import type { CharacterRecord, StylePreset } from '../core/types';
+import { uuid } from '../core/util/text';
+import { parseStylePresetsFromJson, toPresetsJson } from '../domain/style-presets/io';
 import { parseVoiceImport } from '../domain/tts/library';
+import { upsertCharacter } from '../services/characters';
 import { exportableSoundSettings, importSoundSettings } from '../sound-ui/settings-transfer';
 import { soundData } from '../storage/sound-store';
 import { saveTtsData, ttsData } from '../storage/tts-store';
@@ -64,7 +68,48 @@ export function bundleNow(): string {
 }
 const picked = (): Bundle | undefined => bundles.find(row => row.id === bundleNow());
 
+/**
+ * A roster file, as 1.x's 캐릭터 tab wrote it (`inlay-<scope>-characters-<date>.json`): the same file is read by either window.
+ * Read back, each character is saved by itself (the route's list form deletes every row it is not sent), and one
+ * whose id is already there is written over: nobody else in the roster is touched.
+ */
+const GLOBAL = '__global__';
+async function roster(): Promise<{ target: { session_id: string; character_id: string }; session: CharacterRecord[]; global: CharacterRecord[] }> {
+  const target = { session_id: '', character_id: '', ...actions()?.characterTarget?.() }, t = encodeURIComponent;
+  const reply = await actions()?.request?.(`/v1/characters?session_id=${t(target.session_id)}&character_id=${t(target.character_id)}`) as { characters?: CharacterRecord[]; global?: CharacterRecord[] } | undefined;
+  return { target, session: reply?.characters || [], global: reply?.global || [] };
+}
+async function exportRoster(scope: 'session' | 'global'): Promise<string> {
+  const now = await roster(), list = now[scope];
+  if (scope === 'session' && !now.target.session_id) throw new Error('봇과의 채팅을 연 뒤에 내보낼 수 있어요');
+  if (!list.length) throw new Error('내보낼 캐릭터가 없어요');
+  saveFile(JSON.stringify({ format: 'inlay-nexus-characters', version: 1, scope, exported_at: new Date().toISOString(), characters: list, [scope]: list }, null, 2), `inlay-${scope}-characters-${today()}.json`);
+  return `${list.length}명을 내보냈어요`;
+}
+async function importRoster(file: File, scope: 'session' | 'global', tools: Tools): Promise<void> {
+  const parsed = JSON.parse(await file.text()) as { characters?: unknown; session?: unknown; global?: unknown } | unknown[];
+  // The file's own list for this roster, else its one list (a file of the other roster may be read into this one).
+  const from = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.[scope]) ? parsed[scope] : Array.isArray(parsed?.characters) ? parsed.characters : Array.isArray(parsed?.session) ? parsed.session : parsed?.global;
+  const rows = (Array.isArray(from) ? from : []).filter((row): row is CharacterRecord => !!row && typeof row === 'object' && typeof (row as CharacterRecord).name === 'string' && !!(row as CharacterRecord).name);
+  if (!rows.length) throw new Error('이 파일에는 캐릭터 목록이 없어요');
+  const target = { session_id: '', character_id: '', ...actions()?.characterTarget?.() };
+  if (scope === 'session' && !target.session_id) throw new Error('봇과의 채팅을 연 뒤에 불러올 수 있어요');
+  tools.confirm(`캐릭터 ${rows.length}명을 ${scope === 'global' ? '전역 캐릭터' : '이 채팅'}에 불러오기 (같은 캐릭터는 파일 것으로 바뀌어요)`, async () => {
+    for (const row of rows) await upsertCharacter(scope === 'global' ? GLOBAL : target.session_id, { ...row, id: String(row.id || `new_${uuid()}`) });
+    tools.toast(`${rows.length}명을 불러왔어요`);
+  });
+}
+
 const EXPORTS: Record<string, (tools: Tools) => Promise<string>> = {
+  // 스타일: the file 1.x's 스타일 프리셋 tab writes (every style, and which one is applied).
+  스타일: async () => {
+    const list = (Array.isArray(read('card.presets')) ? read('card.presets') : []) as StylePreset[];
+    if (!list.length) throw new Error('내보낼 스타일이 없어요');
+    saveFile(JSON.stringify(toPresetsJson(list, String(read('card.active_preset_id') || '')), null, 2), `inlay-nexus-presets-${today()}.json`);
+    return `스타일 ${list.length}개를 내보냈어요`;
+  },
+  '캐릭터 · 이 채팅': () => exportRoster('session'),
+  '캐릭터 · 전역': () => exportRoster('global'),
   '모든 설정': async () => {
     const keys = read('ui:backupKeys') === true;
     await actions()?.flush?.();
@@ -101,6 +146,18 @@ const EXPORTS: Record<string, (tools: Tools) => Promise<string>> = {
 };
 
 const IMPORTS: Record<string, (file: File, tools: Tools) => Promise<void>> = {
+  // 스타일: read as 1.x reads it (its own file, a Risu lorebook export, or `[Positive]…[Negative]…` text); added to the list, none replaced.
+  스타일: async (file, tools) => {
+    const found = parseStylePresetsFromJson(await file.text());
+    if (!found.length) throw new Error('이 파일에서 스타일을 찾지 못했어요');
+    const list = (Array.isArray(read('card.presets')) ? read('card.presets') : []) as StylePreset[], taken = new Set(list.map(row => String(row.id)));
+    const added = found.map((row, at): StylePreset => ({ ...row, id: !row.id || taken.has(String(row.id)) ? `preset_${Date.now().toString(36)}${at}` : String(row.id) } as StylePreset));
+    await write('card.presets', [...list, ...added]);
+    await actions()?.reload?.();
+    tools.toast(`스타일 ${added.length}개를 더했어요`);
+  },
+  '캐릭터 · 이 채팅': (file, tools) => importRoster(file, 'session', tools),
+  '캐릭터 · 전역': (file, tools) => importRoster(file, 'global', tools),
   '모든 설정': async (file, tools) => {
     if (file.size > 20 * 1024 * 1024) throw new Error('백업 파일은 20 MB까지 불러올 수 있어요');
     const json = await file.text();
@@ -149,7 +206,6 @@ const IMPORTS: Record<string, (file: File, tools: Tools) => Promise<void>> = {
 };
 
 /** Backups that are still done from the list they belong to (its ⋯ menu), until those lists are 2.0 screens. */
-const ELSEWHERE: Record<string, string> = { 스타일: 'styles', '캐릭터 · 이 채팅': 'chars', '캐릭터 · 전역': 'chars' };
 
 /** A button of the 관리 place. `where` is the name of the row it sits on. True when handled. */
 export function act(name: string, where: string, tools: Tools): boolean {
@@ -157,7 +213,6 @@ export function act(name: string, where: string, tools: Tools): boolean {
   const io = / (내보내기|불러오기)$/.exec(name);
   if (io) {
     const what = name.slice(0, io.index);
-    if (ELSEWHERE[what]) { tools.go(ELSEWHERE[what]!); tools.toast('이 목록의 예전 화면에서 내보내고 불러와요'); return true; }
     if (io[1] === '내보내기' && EXPORTS[what]) { void EXPORTS[what]!(tools).then(tools.toast, fail); return true; }
     if (io[1] === '불러오기' && IMPORTS[what]) { void pickFile().then(file => (file ? IMPORTS[what]!(file, tools) : undefined)).then(() => tools.redraw(), fail); return true; }
     return false;
