@@ -13,6 +13,7 @@ import { VOICE_LIST } from './lists-voice';
 import { effectOptions, WORD_LIST } from './lists-words';
 import { psGet, psSet } from '../storage/device-store';
 import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
+import { loadChatNote, noteStyles, onChatNote } from './chatnote';
 import { clearLog, logBody, logText, newsBody } from './news';
 import { loadNotes, presetOptions } from './notes';
 import { runShell, shellCss, shellMarkup } from './shell.generated';
@@ -100,7 +101,7 @@ const HOOKS = {
   sync({ V, R, sheet, stack }: { V: Record<string, unknown>; R: Record<string, ShellRow>; sheet?: Sheet | null; stack?: Sheet[] }): void {
     seen(sheet, stack);
     opened = sheet ?? null;
-    if (sheet && !prepared.has(sheet)) { prepared.add(sheet); listOf(sheet)?.open?.(String(sheet.arg || '')); }
+    if (sheet && !prepared.has(sheet)) { prepared.add(sheet); listOf(sheet)?.open?.(String(sheet.arg || '')); if (sheet.key === 'note') void loadChatNote(); }
     // What the clip sheet shows depends on what it is for: a new sound (by address, file or made) or one that exists.
     V.clipNew = clipNew() ? '1' : '0';
     V.clipKind = clipKind();
@@ -110,6 +111,8 @@ const HOOKS = {
     // What the voice cache holds now, beside its 비우기.
     for (const row of Object.values(R) as (ShellRow & { n?: string; note?: string })[]) if (row.k === 'btn' && row.id.startsWith('sound/') && (row.n === '목소리' || row.n === '음악')) row.note = cacheNote(row.n) ?? '';
     if (R.termSfx && sheet?.key === 'term') R.termSfx.o = effectOptions();
+    // 이 채팅 노트: the styles there are, for the chat (which may follow its bot) and for the bot.
+    if (sheet?.key === 'note') { if (R.noteChatStyle) R.noteChatStyle.o = noteStyles('chat'); if (R.noteBotStyle) R.noteBotStyle.o = noteStyles('bot'); }
     if (sheet?.key === 'char') {
       V.charVoice = hasVoiceCard() ? '1' : '0';
       V.faceReady = facesReady() ? '0' : '1';
@@ -290,6 +293,7 @@ function build(): HTMLElement {
   onFolderDataChange(() => { if (host?.isConnected) api?.redraw(); });
   onPictures(() => { if (host?.isConnected) api?.redraw(); });
   onCharacters(() => { if (host?.isConnected) api?.redraw(); });
+  onChatNote(() => { if (host?.isConnected) api?.redraw(); });
   onFaces(() => { if (host?.isConnected) api?.redraw(); });
   void psGet(UI2_KEY).then(saved => { if (saved && typeof saved === 'object' && (saved as { tipDone?: unknown }).tipDone === true) { kept.tipDone = true; if (host?.isConnected) api?.redraw(); } }).catch(() => { /* the hint shows: the default */ });
   onSaveError(error => api?.toast(`저장하지 못했어요 · ${String((error as Error)?.message || error)}`));

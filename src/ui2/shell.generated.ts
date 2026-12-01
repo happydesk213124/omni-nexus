@@ -1197,6 +1197,20 @@ for (const [key, def] of Object.entries(SHEETS)) if (key.startsWith('menu:')) fo
   // Vibe는 그림의 분위기만 닮는다: 무엇을 닮게 할지는 Image일 때만 고른다
   Object.assign(row.kids.find(one => one.n === '무엇을 닮게'), { n: '닮게 할 것', k: 'togs', v: 'cos', o: [['c', '인물'], ['o', '옷'], ['s', '그림체']], when: ['charRef', ['image']] });
 }
+/* 이 채팅 노트: 이 채팅 탭은 이 채팅의 노트(앞 · 뒤 · 지금 장소)와 이 채팅이 쓸 스타일, 이 캐릭터 탭은 그 봇의 노트와 스타일.
+   스타일은 채팅 → 캐릭터 → 전체 설정 순으로 따른다. 옷 상태는 인물마다 따로라 캐릭터 쪽에서 정한다 (실제 창에서는 뺀다) */
+{
+  const [chat, bot] = SHEETS.note.tabs.map(tab => tab.sections[0].rows);
+  const name = (rows, n, id, more = {}) => Object.assign(rows.find(row => row.n === n), { id, ...more });
+  name(chat, '스타일', 'noteChatStyle', { v: '', o: [['', '이 캐릭터대로'], ['omni', '전체 설정대로'], ['1', '프리셋 1'], ['2', '프리셋 2']] });
+  name(chat, '앞에 붙일 말', 'noteChatBefore'); name(chat, '뒤에 붙일 말', 'noteChatAfter'); name(chat, '지금 장소', 'noteChatPlace', { ph: 'classroom, window, sunset' });
+  name(chat, '옷 상태', 'noteChatWear', { soon: true });
+  name(bot, '스타일', 'noteBotStyle', { v: '', o: [['', '전체 설정대로'], ['1', '프리셋 1'], ['2', '프리셋 2']] });
+  name(bot, '앞에 붙일 말', 'noteBotBefore'); name(bot, '뒤에 붙일 말', 'noteBotAfter');
+  // a place and a state of dress are of one chat, never of a bot in every chat
+  SHEETS.note.tabs[1].sections[0].rows = bot.filter(row => row.n !== '지금 장소' && row.n !== '옷 상태');
+  SHEETS.note.sub = '바로 저장';
+}
 /* 관리 › 업데이트 내역 · 기록: 시트로 연다. 실제 창에서는 플러그인이 내용을 채운다 (업데이트 카드, 최근 기록) */
 SHEETS.news = { title: () => '업데이트 내역', html: () => `<div class="news"><div class="card"><b>2.0.0 · 새 화면</b><p class="sub">2026-12-01 · 설정 창과 채팅 조작판을 새로 만들었어요.</p><ul><li><b>홈</b>: 열두 곳으로 나눴어요.</li><li><b>조작판</b>: 그림 · 대사 · 음악이 한 창이에요.</li></ul></div></div>` };
 SHEETS.log = { title: () => '기록', html: () => `<pre class="logbox">12:04:11 info  job.start  shots=3\n12:04:19 info  nai.done   832x1216\n12:04:20 warn  tts.queue  waiting=2</pre>`, foot: [['기록 복사'], ['기록 비우기', 'bad']] };
@@ -1559,6 +1573,8 @@ const BIND = [
   ['@char/이 캐릭터만/번역', 'tvc:language', { v: '', gate: 'tvc', special: 'pick' }], ['@char/이 캐릭터만/억양', 'tvc:tone', { gate: 'tvc' }],
   ['@char/이 캐릭터만/목소리 바꾸기', 'tvc:fixed', { v: 'auto', gate: 'tvc' }], ['@char/이 캐릭터만/목소리 모델', 'tvc:model', { v: '', gate: 'tvc', special: 'pick' }], ['@char/이 캐릭터만/Fish 주소', 'tvc:fishId', { gate: 'tvc' }],
   ['#faceCostume', 'fce:costume', { special: 'pick' }],
+  ['#noteChatStyle', 'nte:chat.preset', { v: '', special: 'pick' }], ['#noteChatBefore', 'nte:chat.prefix', {}], ['#noteChatAfter', 'nte:chat.suffix', {}], ['#noteChatPlace', 'nte:chat.location', {}],
+  ['#noteBotStyle', 'nte:bot.preset', { v: '', special: 'pick' }], ['#noteBotBefore', 'nte:bot.prefix', {}], ['#noteBotAfter', 'nte:bot.suffix', {}],
   // 스타일 편집 시트
   ['@style/기본/이름', 'sty:name', {}], ['@style/기본/모델', 'sty:family', { v: 'v4' }], ['@style/기본/쓰는 순서', 'sty:order', {}],
   ['@style/기본/넣을 태그', 'sty:positive', {}], ['@style/기본/뺄 태그', 'sty:negative', {}],

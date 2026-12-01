@@ -26,6 +26,8 @@ const STORES = { '': made.card ? made : made.settings, tts: ttsDefaults(), snd: 
   // a bundle of effect words being edited or added (src/ui2/lists-words.ts)
   trm: { enabled: true, words: '', sfx: '' },
   // a character being edited, with the looks of the costume picked (src/ui2/lists-chars.ts)
+  // 이 채팅 노트: the open chat's note and its bot's (src/ui2/chatnote.ts)
+  nte: { chat: { prefix: '', suffix: '', location: '', preset: '' }, bot: { prefix: '', suffix: '', preset: '' } },
   // which costume the 표정 tab shows (src/ui2/chars-faces.ts)
   fce: { costume: '0' },
   // the voice card of the character being edited (src/ui2/chars-voice.ts)
