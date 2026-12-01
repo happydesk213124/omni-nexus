@@ -21,8 +21,11 @@ const whoNow = (): { record: CharacterRecord; bot: string } | null => { const re
 const ready = (): boolean => { try { ttsData(); return true; } catch { return false; } };
 export function voiceCard(): TtsCharacter | null {
   const who = whoNow();
-  if (!who || !ready()) return null;
-  const { record, bot } = who;
+  return who ? cardOf(who.record, who.bot) : null;
+}
+/** The voice card of a character of the roster: the one whose name or triggers match theirs, this bot's before a shared one. */
+function cardOf(record: CharacterRecord, bot: string): TtsCharacter | null {
+  if (!ready()) return null;
   const names = new Set([record.name, record.given_name, ...(record.aliases || []), ...(record.given_name_variants || [])].map(name => ttsNameKey(String(name || '').trim())).filter(Boolean));
   const theirs = ttsData().characters.filter(card => !card.role && [card.name, ...card.triggers].some(name => names.has(ttsNameKey(name))));
   return theirs.find(card => card.scope === `bot:${bot}`) ?? theirs.find(card => card.scope === 'global') ?? theirs[0] ?? null;
@@ -110,6 +113,39 @@ export async function chooseVoice(key: string): Promise<boolean> {
   return true;
 }
 
+/** The voice that fits a card best, by the way the reader chose (뜻 비교, JEV or the 글 모델), bound for the engine in use. */
+async function recommend(card: TtsCharacter): Promise<TtsVoice> {
+  const settings = ttsData().settings, way = settings.selector;
+  const about = way === 'embedding' ? await voiceAbout(await currentTtsContext().catch(() => null), [card]) : undefined;
+  const found = (await selectTtsVoices([card], ttsCandidateVoices(), settings, way, undefined, way === 'embedding' ? await voiceEmbedding() : null, voicePickOptions([card], about))).get(card.id) || [];
+  const voice = found[0];
+  if (!voice) throw new Error('어울리는 목소리를 찾지 못했어요');
+  // An empty 분위기 and an unknown gender are taken from the voice, as the 1.x button fills them.
+  if (!card.tags.length && voice.tags.length) card.tags = [...voice.tags];
+  if (card.gender === 'unknown' && voice.gender !== 'unknown') card.gender = voice.gender;
+  const engine = ttsEngine();
+  if (ownVoiceEngine(engine)) bindVoice(card, voice, engine); else { card.voiceKey = voice.key; card.fishId = voice.fishId; }
+  return voice;
+}
+
+/**
+ * 캐릭터 ⋯ › 고른 캐릭터에 목소리 붙이기: each character picked gets a voice card if it has none (this bot's, else
+ * shared) and the voice that fits it. One with a voice already keeps it. Says who got which, and who could not.
+ */
+export async function giveVoices(records: CharacterRecord[], bot: string): Promise<string> {
+  if (!ready()) throw new Error('소리 설정을 아직 읽지 못했어요');
+  const given: string[] = [], kept: string[] = [], failed: string[] = [];
+  for (const record of records) {
+    let card = cardOf(record, bot);
+    if (!card) { card = blankTtsCharacter(bot ? `bot:${bot}` : 'global', record.name); ttsData().characters.push(card); }
+    if (voiceOf(card)) { kept.push(record.name); continue; }
+    try { const voice = await recommend(card); given.push(`${record.name} → ${voice.name}`); }
+    catch { failed.push(record.name); }
+  }
+  await saveTtsData();
+  return [given.length ? given.join(', ') : '', kept.length ? `${kept.join(', ')}: 이미 목소리가 있어요` : '', failed.length ? `${failed.join(', ')}: 찾지 못했어요` : ''].filter(Boolean).join(' · ') || '붙일 캐릭터가 없어요';
+}
+
 /** A button of the 목소리 tab. */
 export function voiceAct(name: string, kit: VoiceKit): boolean {
   if (name === '목소리 카드 만들기') {
@@ -135,16 +171,7 @@ export function voiceAct(name: string, kit: VoiceKit): boolean {
     kit.toast('어울리는 목소리를 고르는 중…');
     void (async () => {
       // The way the reader chose in 소리 › 새 인물의 목소리 (뜻 비교, JEV or the 글 모델) picks here too.
-      const settings = ttsData().settings, way = settings.selector;
-      const about = way === 'embedding' ? await voiceAbout(await currentTtsContext().catch(() => null), [card]) : undefined;
-      const found = (await selectTtsVoices([card], ttsCandidateVoices(), settings, way, undefined, way === 'embedding' ? await voiceEmbedding() : null, voicePickOptions([card], about))).get(card.id) || [];
-      const voice = found[0];
-      if (!voice) throw new Error('어울리는 목소리를 찾지 못했어요');
-      // An empty 분위기 and an unknown gender are taken from the voice, as the 1.x button fills them.
-      if (!card.tags.length && voice.tags.length) card.tags = [...voice.tags];
-      if (card.gender === 'unknown' && voice.gender !== 'unknown') card.gender = voice.gender;
-      const engine = ttsEngine();
-      if (ownVoiceEngine(engine)) bindVoice(card, voice, engine); else { card.voiceKey = voice.key; card.fishId = voice.fishId; }
+      const voice = await recommend(card);
       await saveTtsData();
       kit.toast(`「${voice.name}」로 정했어요`); kit.redraw();
     })().catch(fail(kit));

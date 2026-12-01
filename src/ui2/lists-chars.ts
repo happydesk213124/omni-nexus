@@ -6,6 +6,7 @@ import { getCharRefAssetBytes } from '../services/char-ref-module';
 import { deleteCharacter, upsertCharacter } from '../services/characters';
 import { characterFolders, saveCharacterFolders } from '../services/folders';
 import { rosterStoreMode, setRosterStoreMode, type RosterStoreMode } from '../services/roster-store';
+import { giveVoices } from './chars-voice';
 import type { Item, ListTools, Provider, Query } from './lists';
 import { actions, addStore } from './store';
 
@@ -251,6 +252,14 @@ export const CHAR_LIST: Provider = {
   },
   act(name, tools: ListTools) {
     const ids = tools.chosen();
+    // 고른 캐릭터에 목소리 붙이기 (the list's ⋯): the ones picked with 「여러 개」 each get a voice card and a fitting voice.
+    if (name === '고른 캐릭터에 목소리 붙이기') {
+      const picked = rows[scopeNow].filter(row => ids.includes(String(row.id)));
+      if (!picked.length) { tools.toast('「여러 개」로 캐릭터를 먼저 골라 주세요'); return true; }
+      tools.close(); tools.toast(`${picked.length}명에게 어울리는 목소리를 고르는 중…`);
+      void giveVoices(picked, target.character_id).then(said => { tools.toast(said.slice(0, 200)); tools.redraw(); }, error => tools.toast(String((error as Error)?.message || error).slice(0, 160)));
+      return true;
+    }
     if (name === '고른 것 삭제') {
       if (!ids.length) { tools.toast('고른 캐릭터가 없어요'); return true; }
       const scope = scopeNow;

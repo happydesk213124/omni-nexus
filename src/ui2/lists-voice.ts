@@ -102,6 +102,23 @@ export const VOICE_LIST: Provider = {
       return true;
     }
     if (name === '고른 것 내보내기') { tools.save(JSON.stringify({ voices: voices().filter(row => keys.has(row.key)) }, null, 2), 'omnitts-voices.json'); return true; }
+    // 빈 정보 채우기 (the list's ⋯): every Fish voice with no tags yet (or the ones picked) takes Fish's own record of it.
+    if (name === '빈 정보 채우기') {
+      if (!voiceFish()) { tools.toast('Fish 목소리에서만 채울 수 있어요'); return true; }
+      const todo = voices().filter(row => row.fishId && (keys.size ? keys.has(row.key) : !row.tags.length));
+      if (!todo.length) { tools.toast('채울 목소리가 없어요'); return true; }
+      tools.close(); tools.toast(`목소리 ${todo.length}개의 정보를 읽는 중…`);
+      void (async () => {
+        let done = 0, last = '';
+        for (const row of todo) {
+          try { const info = await fetchFishVoice(row.fishId, ttsData().settings); Object.assign(row, { name: info.name || row.name, tags: info.tags, gender: info.gender, languages: info.languages }); done++; }
+          catch (error) { last = String((error as Error)?.message || error); }
+        }
+        if (done) await saveTtsData();
+        tools.toast(last ? `${done}개 채웠어요 · ${last.slice(0, 80)}` : `${done}개 채웠어요`); tools.redraw();
+      })().catch(fail);
+      return true;
+    }
     return false;
   },
   sheetAct(name, tools) {
