@@ -159,6 +159,9 @@ const HOOKS = {
   locked: (row: ShellRow): boolean | 'gate' => (gated(row) ? 'gate' : locked(row)),
   act(name: string, el: Element, sheet: Sheet | null): boolean {
     if (name === '설정 닫기') { closeWindow(); return true; }
+    // 기록: what the sheet shows is copied as text, or the log is emptied.
+    if (name === '기록 복사') { void navigator.clipboard?.writeText(logText()).then(() => api?.toast('기록을 복사했어요'), () => api?.toast('복사하지 못했어요')); return true; }
+    if (name === '기록 비우기') { clearLog(); api?.redraw(); api?.toast('기록을 비웠어요'); return true; }
     if (name === '빠른 설정') { void openQuickSetup(); return true; }
     if (!api) return false;
     const ui = api;
@@ -213,9 +216,13 @@ const HOOKS = {
       if (list?.act(name, tools(api, LIST_OF[area] || ''))) return true;
     }
     if (name === 'V5 할당량') { forgetQuota(); api?.redraw(); api?.toast('할당량을 다시 읽어요'); return true; }
-    // 기록: what the sheet shows is copied as text, or the log is emptied.
-    if (name === '기록 복사') { void navigator.clipboard?.writeText(logText()).then(() => api?.toast('기록을 복사했어요'), () => api?.toast('복사하지 못했어요')); return true; }
-    if (name === '기록 비우기') { clearLog(); api?.redraw(); api?.toast('기록을 비웠어요'); return true; }
+    // A row that is not done here yet is done on the place's 1.x screen: the reader is taken there, never left with a dead row.
+    if (api && OLD[area]?.length && (opened?.key.startsWith('menu:') || opened == null)) {
+      chosen[area] = WHOLE.has(area) ? 0 : 1;
+      if (opened) api.closeLayer('sheet');
+      api.redraw(); api.toast(`예전 화면에서 할 수 있어요 · ${name}`);
+      return true;
+    }
     return false;
   },
   body(sheet: Sheet): string | undefined {

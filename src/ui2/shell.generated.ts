@@ -1197,6 +1197,15 @@ for (const [key, def] of Object.entries(SHEETS)) if (key.startsWith('menu:')) fo
   // Vibe는 그림의 분위기만 닮는다: 무엇을 닮게 할지는 Image일 때만 고른다
   Object.assign(row.kids.find(one => one.n === '무엇을 닮게'), { n: '닮게 할 것', k: 'togs', v: 'cos', o: [['c', '인물'], ['o', '옷'], ['s', '그림체']], when: ['charRef', ['image']] });
 }
+/* 목록의 ⋯: 폴더가 없는 목록(갤러리 · 낱말 · 배경)에는 「새 폴더」가 없다 (실제 창에서 뺀다) */
+for (const key of ['menu:갤러리', 'menu:낱말', 'menu:배경']) for (const row of SHEETS[key]?.sections?.[0]?.rows || []) if (row.n === '새 폴더') row.soon = true;
+/* 캐릭터 목록을 두는 곳: 봇 로어북 / 플러그인 저장소. 바꾸면 모든 봇의 목록을 한 번 옮긴다 */
+for (const sec of SHEETS['menu:캐릭터'].sections) for (const row of sec.rows) if (row.n === '저장하는 곳') Object.assign(row, { id: 'rosterStore', v: 'lorebook', o: [['lorebook', '봇 로어북'], ['plugin', '플러그인']] });
+/* 소리 › 효과음 표시 모양: 소리 낱말을 감싸는 앞뒤 글자 (§쾅§). 글에 이 모양으로 적힌 낱말이 효과음으로 읽힌다 */
+SHEETS.marks = { title: () => '효과음 표시 모양', sub: '바로 저장', sections: [{ t: '소리 낱말을 감싸는 글자', rows: [
+  { id: 'markOpen', n: '앞 글자', k: 'text', v: '§', ph: '§' }, { id: 'markClose', n: '뒤 글자', k: 'text', v: '§', ph: '§' },
+] }] };
+for (const sec of AREAS.sound.sections) for (const row of [...(sec.rows || []), ...(sec.adv || [])]) if (row.n === '효과음 표시 모양') row.open = 'marks';
 /* 이 채팅 노트: 이 채팅 탭은 이 채팅의 노트(앞 · 뒤 · 지금 장소)와 이 채팅이 쓸 스타일, 이 캐릭터 탭은 그 봇의 노트와 스타일.
    스타일은 채팅 → 캐릭터 → 전체 설정 순으로 따른다. 옷 상태는 인물마다 따로라 캐릭터 쪽에서 정한다 (실제 창에서는 뺀다) */
 {
@@ -1575,6 +1584,8 @@ const BIND = [
   ['#faceCostume', 'fce:costume', { special: 'pick' }],
   ['#noteChatStyle', 'nte:chat.preset', { v: '', special: 'pick' }], ['#noteChatBefore', 'nte:chat.prefix', {}], ['#noteChatAfter', 'nte:chat.suffix', {}], ['#noteChatPlace', 'nte:chat.location', {}],
   ['#noteBotStyle', 'nte:bot.preset', { v: '', special: 'pick' }], ['#noteBotBefore', 'nte:bot.prefix', {}], ['#noteBotAfter', 'nte:bot.suffix', {}],
+  ['#rosterStore', 'rst:place', { v: 'lorebook' }],
+  ['#markOpen', 'mrk:open', {}], ['#markClose', 'mrk:close', {}],
   // 스타일 편집 시트
   ['@style/기본/이름', 'sty:name', {}], ['@style/기본/모델', 'sty:family', { v: 'v4' }], ['@style/기본/쓰는 순서', 'sty:order', {}],
   ['@style/기본/넣을 태그', 'sty:positive', {}], ['@style/기본/뺄 태그', 'sty:negative', {}],
@@ -1639,6 +1650,8 @@ const SAY = {
   '메인 태거 노트': '답장을 그림 태그로 바꾸는 모델에게 전하는 말이에요.',
   '만화 노트': '만화 칸을 짜는 모델에게 전하는 말이에요.',
   '이 채팅 노트': '이 채팅에서만 덧붙는 말이에요.',
+  '앞 글자': '소리 낱말 앞에 적는 글자예요.',
+  '뒤 글자': '소리 낱말 뒤에 적는 글자예요.',
   '에셋 태거 노트': '외형과 옷을 읽는 모델에게 전하는 말이에요.',
   '전체 공통 노트': '위 모델 모두에게 함께 전해요.',
   '답장이 오면 자동으로': '새 답장마다 그림을 그려요.',

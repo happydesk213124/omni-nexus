@@ -26,6 +26,10 @@ const STORES = { '': made.card ? made : made.settings, tts: ttsDefaults(), snd: 
   // a bundle of effect words being edited or added (src/ui2/lists-words.ts)
   trm: { enabled: true, words: '', sfx: '' },
   // a character being edited, with the looks of the costume picked (src/ui2/lists-chars.ts)
+  // the marks a sound word is written between (src/ui2/lists-words.ts)
+  mrk: { open: '§', close: '§' },
+  // where the character rosters are kept (src/ui2/lists-chars.ts)
+  rst: { place: 'lorebook' },
   // 이 채팅 노트: the open chat's note and its bot's (src/ui2/chatnote.ts)
   nte: { chat: { prefix: '', suffix: '', location: '', preset: '' }, bot: { prefix: '', suffix: '', preset: '' } },
   // which costume the 표정 tab shows (src/ui2/chars-faces.ts)

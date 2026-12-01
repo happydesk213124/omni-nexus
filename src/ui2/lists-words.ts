@@ -3,7 +3,8 @@ import { uuid } from '../core/util/text';
 import { soundTags } from '../domain/sound/tags';
 import { omniSound } from '../services/sound-runtime';
 import { giveWords } from '../sound-ui/glossary';
-import { saveSoundData, soundData, soundReady } from '../storage/sound-store';
+import { saveSoundData, soundData, soundReady, updateSoundSettings } from '../storage/sound-store';
+import { sfxMarksProblem } from '../domain/sound/audio';
 import type { Item, ListTools, Provider, Query } from './lists';
 import { addStore } from './store';
 
@@ -53,6 +54,23 @@ addStore('trm', {
       giveWords(row, next);
     }
     await saveSoundData();
+  },
+});
+
+/**
+ * 효과음 표시 모양: the marks a sound word is written between (§쾅§). 1.x keeps a list of such rules; the sheet edits
+ * the first one, which is the one every save starts with, and leaves any other as it is.
+ */
+export const effectMarks = (): { open: string; close: string } => { try { const rule = soundData().settings.sfxRules[0]; return { open: rule?.open ?? '§', close: rule?.close ?? '§' }; } catch { return { open: '§', close: '§' }; } };
+addStore('mrk', {
+  get: () => effectMarks(),
+  set: async patch => {
+    const now = effectMarks(), open = typeof patch.open === 'string' ? patch.open : now.open, close = typeof patch.close === 'string' ? patch.close : now.close;
+    const problem = sfxMarksProblem(open, close);
+    if (problem) throw new Error(problem);
+    const rules = soundData().settings.sfxRules.map(rule => ({ ...rule }));
+    if (rules[0]) Object.assign(rules[0], { open, close }); else rules.push({ id: 'rule_1', name: '규칙', open, close, enabled: true });
+    await updateSoundSettings({ sfxRules: rules });
   },
 });
 
