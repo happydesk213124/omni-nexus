@@ -17,6 +17,7 @@ import { applyProposals, askFor, askScope, proposalsBody, propose, toggleProposa
 import { importBody, loadImport, makeFromText, runImport, toggleImport } from './chars-make';
 import { loadChatNote, noteStyles, onChatNote } from './chatnote';
 import { clearLog, logBody, logText, newsBody } from './news';
+import { cleanPicked, loadOrphans, orphansBody, orphansPicked, toggleOrphan } from './orphans';
 import { loadNotes, presetOptions } from './notes';
 import { runShell, shellCss, shellMarkup } from './shell.generated';
 import { act as backupAct, bundleOptions, loadBundles } from './backup';
@@ -107,6 +108,7 @@ const HOOKS = {
       prepared.add(sheet); listOf(sheet)?.open?.(String(sheet.arg || ''));
       if (sheet.key === 'note') void loadChatNote();
       if (sheet.key === 'charImport') void loadImport(() => { if (host?.isConnected) api?.redraw(); });
+      if (sheet.key === 'orphans') void loadOrphans(() => { if (host?.isConnected) api?.redraw(); });
       // 모델에게 정리 맡기기: for the list of the place it was opened from.
       if (sheet.key === 'sort') askFor(LIST_OF[area] || '');
     }
@@ -180,6 +182,15 @@ const HOOKS = {
       void makeFromText(String(read('ui:charAsk') || ''), listIsGlobal()).then(async said => { await write('ui:charAsk', ''); ui.closeLayer('sheet'); ui.toast(said); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 160)));
       return true;
     }
+    // 안 쓰는 캐릭터 기억: what is kept for nobody is ticked, and the ticked ones are deleted after a yes.
+    if (sheet?.key === 'orphans') {
+      if (name.startsWith('안 쓰는 기억 · ')) { if (toggleOrphan(name.slice('안 쓰는 기억 · '.length))) ui.redraw(); return true; }
+      if (name === '고른 것 지우기') {
+        if (!orphansPicked()) { ui.toast('지울 것을 골라 주세요'); return true; }
+        confirm(`고른 ${orphansPicked()}개 지우기`, async () => { const count = await cleanPicked(); ui.closeLayer('sheet'); ui.toast(`${count}개를 지웠어요`); ui.redraw(); }, ui);
+        return true;
+      }
+    }
     // 말로 고치기 (a character): the model's plan is shown in the small sheet and applied only on a yes.
     if (sheet?.key === 'tell' && name === '모델에게 시키기') {
       ui.toast('고칠 것을 받는 중…');
@@ -242,8 +253,8 @@ const HOOKS = {
     if (!sheet && area === 'manage') {
       // The row a button sits on says what it is about: two rows have a 처음으로.
       const where = String((ui.R[el.closest<HTMLElement>('[data-id]')?.dataset.id || ''] as { n?: string } | undefined)?.n || '');
-      // The two clean-ups of unused character memory are still the 1.x page's, each with its own list to tick.
-      if (where === '안 쓰는 캐릭터 기억') { chosen.manage = 1; ui.redraw(); ui.toast('이 화면의 정리 버튼으로 해요'); return true; }
+      // What is kept for nobody (rosters, folders, picture records): a sheet to tick, the ticked ones deleted after a yes.
+      if (where === '안 쓰는 캐릭터 기억') { ui.openSheet('orphans', '안 쓰는 캐릭터 기억'); return true; }
       if (backupAct(name, where, { toast: ui.toast, redraw: ui.redraw, go: ui.go, confirm: (question, run) => confirm(question, run, ui) })) return true;
     }
     return act(name, sheet, ui);
@@ -274,6 +285,7 @@ const HOOKS = {
     if (!api) return undefined;
     if (sheet.key === 'news') return newsBody();
     if (sheet.key === 'charImport') return importBody();
+    if (sheet.key === 'orphans') return orphansBody();
     if (sheet.key === 'sortPick') return proposalsBody();
     if (sheet.key === 'log') return logBody();
     const list = listNow();
