@@ -134,6 +134,8 @@ const MODULES = {
   'history-services': ['src/services/image-history.ts','src/services/cards.ts','src/services/generation.ts','src/services/context.ts','src/services/characters.ts','src/services/cast-ids.ts','src/storage/stores.ts','src/storage/image-urls.ts','src/services/char-ref-module.ts','src/domain/nai-meta/generation-data.ts'],
   'comic-kind': 'src/domain/comic/kind.ts',
   'pov-share': 'src/domain/character/pov-share.ts',
+  'toast-lane': 'src/domain/toast-lane.ts',
+  'tts-notice-words': 'src/domain/tts/notice-words.ts',
   'comic-llm-prose': 'src/domain/comic/llm-prose.ts',
   'comic-schedule': 'src/domain/comic/schedule.ts',
   'comic-coords': 'src/domain/comic/coords.ts',

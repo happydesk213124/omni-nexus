@@ -31,15 +31,19 @@
       syncProgressToast().catch(error => Pe('progress toast', error));
     }, Math.max(1, ms));
   }
+  // The card is one of the plugin's toast lane (src/services/host-toasts.ts): one column, one look, at the corner the
+  // 진행 알림 › 자리 setting names, which the lane reads from here.
+  globalThis.__OMNI_TOAST_ANCHOR__ = () => nxToastAnchor();
+  const nxLane = () => globalThis.__OMNI_TOASTS__;
   async function destroyProgressToast() {
     nxProgressWake(null);
-    const nodes = nxProgress.nodes;
+    const shown = nxProgress.nodes;
     nxProgress.nodes = null;
     nxProgress.cache = {};
     nxProgress.run = null;
     t._progressToastRoot = null;
     t._progressToastShown = false;
-    if (nodes) await nodes.root.remove();
+    if (shown) await nxLane()?.hide('job');
   }
   async function nxDisposeProgressToast() {
     nxProgress.disposed = true;
@@ -47,66 +51,23 @@
     try { await nxProgress.pending; } catch {}
     await destroyProgressToast();
   }
-  async function nxProgressField(key, value, write) {
-    if (nxProgress.cache[key] === value) return;
-    await write(value);
-    nxProgress.cache[key] = value;
-  }
   async function nxProgressVisible(visible) {
-    if (!nxProgress.nodes) return;
-    // Pass input through the toast; a status message must never eat chat gestures.
-    const style = nxToastPos({ visible, pointerEvents: false, zIndex: 99999 });
-    await nxProgressField('position', style, value => nxProgress.nodes.root.setStyleAttribute(value));
-    t._progressToastShown = visible;
-  }
-  async function nxProgressMount() {
-    if (nxProgress.nodes) return nxProgress.nodes;
-    const doc = await ue();
-    const body = doc && await Ee(doc);
-    if (!body) return null;
-    const styles = globalThis.__INLAY_VIEWER_CORE__.progressToastStyles;
-    const root = await H(doc, 'div', { style: nxToastPos({ visible: false, pointerEvents: false }) });
-    try {
-      // SafeElement.setAttribute only accepts x-* names. Standard accessibility
-      // attributes belong in the sanitized, static shell; updates stay text-only.
-      await root.setAttribute('x-omni-progress-toast', 'true');
-      await root.setInnerHTML(`<div role="status" aria-live="polite" aria-atomic="true" style="${styles.card}">
-        <div style="${styles.header}">
-          <span data-omni-progress="icon" aria-hidden="true" style="flex:none;font:600 12px Arial;width:14px;text-align:center;"></span>
-          <span data-omni-progress="title" style="${styles.title}"></span>
-          <span data-omni-progress="clock" aria-hidden="true" style="${styles.clock}"></span>
-        </div>
-        <div data-omni-progress="detail" style="${styles.detail}"></div>
-        <div data-omni-progress="rail" aria-hidden="true" style="${styles.rail}"><span data-omni-progress="fill"></span></div>
-      </div>`);
-      const nodes = { root };
-      for (const key of ['icon', 'title', 'clock', 'detail', 'rail', 'fill']) {
-        nodes[key] = await root.querySelector(`[data-omni-progress="${key}"]`);
-        if (!nodes[key]) throw new Error('Progress toast shell missing: ' + key);
-      }
-      await body.appendChild(root);
-      nxProgress.nodes = nodes;
-      t._progressToastRoot = root;
-      return nxProgress.nodes;
-    } catch (error) {
-      await root.remove().catch(() => {});
-      throw error;
-    }
+    if (visible || !nxProgress.nodes) return;
+    nxProgress.nodes = null;
+    nxProgress.cache = {};
+    t._progressToastShown = false;
+    await nxLane()?.hide('job');
   }
   async function nxProgressRender(view) {
-    const nodes = await nxProgressMount();
-    if (!nodes || nxProgress.disposed) return;
-    const styles = globalThis.__INLAY_VIEWER_CORE__.progressToastStyles;
-    const icon = { busy: '•', success: '✓', error: '!', muted: '–' }[view.tone];
-    await nxProgressField('title', view.title, value => nodes.title.setTextContent(value));
-    await nxProgressField('detail', view.detail, value => nodes.detail.setTextContent(value));
-    await nxProgressField('clock', view.clock, value => nodes.clock.setTextContent(value));
-    await nxProgressField('icon', icon, value => nodes.icon.setTextContent(value));
-    await nxProgressField('detailStyle', view.detail ? styles.detail : 'display:none;', value => nodes.detail.setStyleAttribute(value));
-    await nxProgressField('rail', view.showRail ? styles.rail : 'display:none;', value => nodes.rail.setStyleAttribute(value));
-    const fillStyle = styles.fill + `background:#fff;opacity:${view.measured ? 1 : .3};transform:scaleX(${view.measured ? view.ratio : .24});`;
-    await nxProgressField('fill', fillStyle, value => nodes.fill.setStyleAttribute(value));
-    await nxProgressVisible(true);
+    const lane = nxLane();
+    if (!lane || nxProgress.disposed) return;
+    const tone = { busy: 'busy', success: 'ok', error: 'error', muted: 'info' }[view.tone] || 'info';
+    // A bar only for counted work (an estimate showed a bar a quarter full that meant nothing).
+    const card = { title: view.title, detail: view.detail, clock: view.clock, tone, ratio: view.showRail && view.measured ? view.ratio : null };
+    const said = JSON.stringify(card);
+    if (nxProgress.cache.card !== said) { nxProgress.cache.card = said; await lane.show('job', card); }
+    nxProgress.nodes = true;
+    t._progressToastShown = true;
   }
   async function nxProgressFlush() {
     nxProgressWake(null);

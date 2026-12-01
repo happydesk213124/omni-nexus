@@ -158,6 +158,7 @@ main.ts                     entry: builds the bridge, publishes globals
 | 이 채팅의 옷 · 옷 상태 (세션 노트의 `costumes` · `wear`) | 읽기 · 쓰기 `src/image-ui/chat-outfits.ts` (덱의 인물 카드와 이 채팅 노트 › 인물이 같이 쓴다, 지켜야 할 사람은 입음 · 찢어짐만), 상태 계산 `src/domain/character/wear-state.ts` (`wearOf` · `wearFrom`). 노트는 ✒️ · 덱의 노트 · Risu 왼쪽 메뉴 「🏵️ 이 채팅 노트」(`src/image-ui/note-shortcut.ts`)에서 연다 |
 | 봇·세션 이미지 프리셋 (세션 → 봇 → Omni) | `src/services/preset-bindings.ts`, `src/domain/style-presets/binding.ts`; jobs/tagger read `effectivePresetIdFor` once per request |
 | Reaching the Risu host API | `src/core/host.ts` — the only place that touches `globalThis.risuai` |
+| 채팅 위 토스트 (그림 진행 · 분홍 칸 · 대사 목소리 · 알림) | 한 줄 `src/services/host-toasts.ts` (`showToast` / `hideToast`, 프로즌 UI는 `__OMNI_TOASTS__`), 무엇을 어떤 순서 · 모양으로 `src/domain/toast-lane.ts`, 목소리 오류 문구 `src/domain/tts/notice-words.ts`. 진행 카드의 때 맞추기는 `tools/vendor-patches/progress-toast-runtime.js`, 문구는 `src/ui-contract/progress-toast.ts`. 자리는 관리 › 알림 › 진행 알림 › 자리 (`card.toast_anchor`) |
 
 ---
 

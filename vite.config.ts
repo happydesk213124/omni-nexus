@@ -16095,6 +16095,14 @@ const VENDOR_PROGRESS_TOAST_FN_PATCH = `  async function dismissProgressToast() 
   }
   async function nxHostToast(text, opts = {}) {
     const msg = String(text || "");
+    // A card of the plugin's one toast lane (src/services/host-toasts.ts), in its look, not a blue chip of its own.
+    const lane = globalThis.__OMNI_TOASTS__;
+    if (lane) {
+      if (!msg) { await lane.hide("note"); return; }
+      const tone = opts.tone || (/실패|못|오류|없습니다|없어요|먼저|확인|입력하세요/.test(msg) ? "warn" : "info");
+      await lane.show("note", { title: msg, tone }, Math.max(1800, Number(opts.ms) || 2600));
+      return;
+    }
     const root = await ensureHostToastRoot();
     if (!root) return;
     if (t._hostToastTimer) clearTimeout(t._hostToastTimer), t._hostToastTimer = null;

@@ -6,6 +6,8 @@ import { getConfig } from '../services/context';
 import { inlineWaitCount, subscribeInlineWaits } from '../storage/inline-wait-store';
 import { hitHost, releaseHost, safeArray, type HostPoint } from '../tts-ui/host-utils';
 import { focusTaps, noteFocusTap, omniWindowUp } from '../services/viewer-presence';
+import { hideToast, showToast } from '../services/host-toasts';
+import type { ToastCard } from '../domain/toast-lane';
 
 /**
  * Pink waiting slots (streaming tags): a double tap generates that slot. Chat clicks are
@@ -109,29 +111,10 @@ export function installWaitTaps(): void {
     } finally { for (const item of owned) await releaseHost(item); }
   };
 
-  // A short notice at the top of the page while a press is held and while its slots are made.
-  let toast: SafeElement | null = null, toastTimer: ReturnType<typeof setTimeout> | undefined, toastTail: Promise<void> = Promise.resolve();
-  const say = (text: string, holdMs = 0): Promise<void> => toastTail = toastTail.catch(() => {}).then(async () => {
-    clearTimeout(toastTimer);
-    if (!doc) return;
-    if (!toast) {
-      const node = await doc.createElement('div'), body = await doc.querySelector('body');
-      await node.setAttribute('x-omni-wait-toast', '1');
-      await node.setStyleAttribute('position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:2147483200;width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box;padding:10px 14px;border:1px solid #f472b688;border-radius:12px;color:#fde7f3;background:rgba(60,18,44,.95);font:13px/18px sans-serif;text-align:center;pointer-events:none');
-      if (body) await body.appendChild(node);
-      await releaseHost(body);
-      toast = node;
-    }
-    await toast.setTextContent(text);
-    if (holdMs) toastTimer = setTimeout(() => { void hush(); }, holdMs);
-  });
-  const hush = (): Promise<void> => toastTail = toastTail.catch(() => {}).then(async () => {
-    clearTimeout(toastTimer);
-    const node = toast; toast = null;
-    if (!node) return;
-    try { await node.remove(); } catch { /* gone with the page */ }
-    await releaseHost(node);
-  });
+  // A card of the toast lane while a press is held and while its slots are made. Busy, it stands for the pictures it
+  // starts: the lane does not show their own card beside it (each slot is a job of one picture).
+  const say = (card: ToastCard, holdMs = 0): Promise<void> => showToast('wait', card, holdMs);
+  const hush = (): Promise<void> => hideToast('wait');
 
   /**
    * A double tap on one slot makes it; a single tap (scrolling, a stray touch) never spends a request. Nor does it
@@ -180,11 +163,11 @@ export function installWaitTaps(): void {
       if (press !== held) return;
       if (!slot) { press = null; return; }
       held.shown = true;
-      void say('꾹 누르는 중… 1.5초 누르면 이 메시지의 분홍 칸을 모두 만듭니다');
+      void say({ title: '계속 누르면 이 답장의 분홍 칸을 다 그려요', tone: 'info' });
       held.timer = setTimeout(() => {
         if (press !== held) return;
         held.fired = true; ignoreClickUntil = Date.now() + 1000;
-        void makeAll(slot).catch(error => { void say(String((error as Error)?.message || error), 4000); });
+        void makeAll(slot).catch(error => { void say({ title: '분홍 칸을 그리지 못했어요', detail: String((error as Error)?.message || error), tone: 'error' }, 6000); });
       }, Math.max(0, LONG_PRESS_MS - (Date.now() - at)));
     })().catch(error => dbg('wait.press', { message: String(error) }, 'warn')); }, PRESS_LOOK_MS);
   };
@@ -193,13 +176,19 @@ export function installWaitTaps(): void {
     if (held && !held.fired) { clearTimeout(held.timer); if (held.shown) void hush(); }
   };
   const makeAll = async (slot: { id: string; index: number }) => {
+    let ended = false;
     const result = await makeMessageWaits(slot.index, state => {
-      if (state.finished) void say(state.stopped ? `분홍 칸 만들기 멈춤 · ${state.stopped}` : `분홍 칸 ${state.made}/${state.total}개 만들기 끝`, 4000);
-      else void say(`분홍 칸 만드는 중 ${Math.min(state.done + 1, state.total)}/${state.total}`);
+      if (state.finished) {
+        ended = true;
+        if (state.stopped) void say({ title: `분홍 칸 ${state.made}개 그리고 멈췄어요`, detail: String(state.stopped), tone: 'warn' }, 6000);
+        else void say({ title: `분홍 칸 ${state.made}개를 다 그렸어요`, tone: 'ok' }, 2500);
+      } else void say({ title: `분홍 칸 그리는 중 · ${Math.min(state.done + 1, state.total)}번째 / ${state.total}개`, tone: 'busy', ratio: state.total ? state.done / state.total : null });
     }, slot.id);
     if (!result) { await hush(); return; }
-    if (!result.ok) await say(String(result.error?.message || '분홍 칸을 만들지 못했습니다.'), 4000);
-    else await say(`분홍 칸 ${Number(result.total)}개를 누른 칸부터 차례로 만듭니다`);
+    if (!result.ok) await say({ title: '분홍 칸을 그리지 못했어요', detail: String(result.error?.message || ''), tone: 'error' }, 6000);
+    // The run is over when this returns: its last word (다 그렸어요, 멈췄어요) stays. A "starting" card here stood after
+    // it with nothing left to end it.
+    else if (!ended) await say({ title: `분홍 칸 ${Number(result.total)}개를 누른 칸부터 그려요`, tone: 'busy', ratio: 0 }, 4000);
   };
 
   const listen = async (type: string, fn: (event: HostPoint) => void) => { listeners.push([type, await doc!.addEventListener(type, fn)]); };

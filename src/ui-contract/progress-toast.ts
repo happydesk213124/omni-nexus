@@ -41,11 +41,12 @@ export function progressToastView(job: ProgressToastJob, elapsedMs = 0) {
       : /nai\.read_bytes/.test(message) ? '이미지 받는 중'
       : /생성 준비/.test(message) ? '이미지 생성 준비 중'
       : reroll ? '이미지 재생성 중' : '이미지 생성 중';
-    if (total) detail = done >= total ? `${done}장 생성됨 · 마무리 중` : `${current} / ${total}장 · ${done}장 완료`;
+    // One picture (a pink slot, 이 그림만 다시) says nothing more than its title: "1 / 1장 · 0장 완료" showed for each.
+    if (total > 1) detail = done >= total ? `${total}장 다 그림 · 넣는 중` : `${total}장 중 ${current}번째`;
   } else if (state === 'done') {
     const stopped = /사용자.*중단/.test(message);
     title = original ? 'PNG 원본 받기 완료' : upscale ? '업스케일 완료' : failed ? '일부 이미지 재생성 실패' : stopped ? '생성 중단됨' : reroll ? '재생성 완료' : '생성 완료';
-    if (total) detail = failed ? `${done}장 완료 · ${failed}장 실패` : `${stopped ? done : total}장 ${stopped ? '유지' : '완료'}`;
+    if (total > 1 || failed) detail = failed ? `${done}장 완료 · ${failed}장 실패` : `${stopped ? done : total}장 ${stopped ? '유지' : '완료'}`;
   } else if (state === 'cancelled') {
     title = /사용자.*중단/.test(message) ? (reroll ? '재생성 중단됨' : '생성 중단됨') : '생성 취소됨';
     if (done) detail = `${done} / ${total}장 완료`;

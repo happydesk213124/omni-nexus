@@ -15,6 +15,8 @@ import { parseTtsMessage } from '../domain/tts/segment';
 import { voiceTagMode, withoutVoiceTags } from '../domain/tts/voice-tags';
 import { resolveTtsSpeaker } from '../domain/tts/identity';
 import { deckCard, deckPainter, deckSlots, onDeck } from '../services/sound-deck';
+import { hideToast, showToast } from '../services/host-toasts';
+import { ttsNoticeCard } from '../domain/tts/notice-words';
 
 /** The BGM bar opens above the header; a top-anchored viewer moves up by this much so the header stays put. */
 const BGM_H = 100;
@@ -35,9 +37,9 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
   await omniSound.init().catch(error=>console.warn('OmniSound',error));
   const bgmOpen=()=>{try{return soundData().settings.viewerBgm;}catch{return false;}};
   for(const node of await safeArray(await doc.querySelectorAll('[x-omnitts-viewer],[x-omnitts-toast]'))){await node.remove();await releaseHost(node);}
-  const own = await doc.createElement('div'), toast = await doc.createElement('div');
-  await own.setAttribute('x-omnitts-viewer','1'); await toast.setAttribute('x-omnitts-toast','1');
-  await body.appendChild(own); await body.appendChild(toast);await releaseHost(body);
+  const own = await doc.createElement('div');
+  await own.setAttribute('x-omnitts-viewer','1');
+  await body.appendChild(own);await releaseHost(body);
   // Where it paints: its own window, or, while the floating viewer's deck is up, the deck's card slot (sound-deck.ts).
   // Docked there is no frame of its own, no drag and no minimise: the deck is the window.
   let viewer: SafeElement = own;
@@ -68,14 +70,14 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
     if(painting){again=true;return;} painting=true;
     try {
       const s=ttsData().settings,q=omniTts.queue.status,state=omniTts.player.status;
-      // A failed click explains itself; background generation keeps the opt-in toast.
+      // A failed click explains itself; background generation keeps the opt-in toast. Both are a card of the one toast
+      // lane (services/host-toasts.ts), in words: it said "음성 생성 2/3 · 대기 4", the 3 being how many may run at once.
       const failing=!!notice&&Date.now()<noticeUntil;
-      const status=failing?notice:`음성 생성 ${q.active}/${s.concurrency}${q.waiting?' · 대기 '+q.waiting:''}`;
       const shown=s.enabled&&shownHere()&&(failing||(s.toast&&q.active>0));
-      // Hidden, it does not follow the queue: every voice made changed its text, two calls each.
-      const toastNext=shown?JSON.stringify([status,failing,shown]):'hidden';
-      if(toastNext!==toastSignature){toastSignature=toastNext;await toast.setTextContent(status);
-      await toast.setStyleAttribute(`position:fixed;right:16px;top:18px;z-index:980;width:min(290px,calc(100vw - 32px));${failing?'min-height:44px;max-height:120px':'height:44px'};box-sizing:border-box;padding:12px;border:1px solid ${failing?'#f8717188':'var(--nx-line,#ffffff24)'};border-radius:12px;color:#eee;background:${failing?'rgba(69,20,28,.95)':'rgba(23,32,49,.93)'};font:12px/18px sans-serif;overflow:hidden;overflow-wrap:anywhere;pointer-events:none;display:${shown?'block':'none'}`);}
+      const notes=failing?ttsNoticeCard(notice):{title:'대사 목소리 만드는 중',detail:`지금 ${q.active}줄${q.waiting?` · 남은 ${q.waiting}줄`:''}`,tone:'busy' as const};
+      // Hidden, it does not follow the queue: every voice made changed its text.
+      const toastNext=shown?JSON.stringify(notes):'hidden';
+      if(toastNext!==toastSignature){toastSignature=toastNext;await(shown?showToast("tts",notes):hideToast('tts'));}
       if(drag?.busy)return;
       const dock=docked(),card=deckCard(),min=!dock&&s.minimized;
       const bgmLift=!dock&&!min&&bgmOpen()?BGM_H:0;
@@ -331,5 +333,5 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
     notice=message.slice(0,240);noticeUntil=Date.now()+5000;clearTimeout(noticeTimer);
     noticeTimer=setTimeout(()=>{noticeUntil=0;render();},5100);render();
   };
-  return {flash,dispose:async()=>{disposed=true;deckPainter(false);unsubscribeDeck();unsubscribeScreenSound();for(const a of miniActions.values())await releaseHost(a.node);miniActions.clear();unsubscribeUncovered();unsubscribeScreenSetting();stopScreenWatch?.();stopScreenWatch=undefined;clearTimeout(noticeTimer);clickEpoch++;clearInterval(interval);clearInterval(bgmTick);unsubscribeRuntime();unsubscribeSettings();unsubscribeSound();omniSound.player.onChange=soundChange;await drag?.dispose();for(const e of events)await doc.removeEventListener(e.type,e.id);for(const a of actions.values())await releaseHost(a.node);actions.clear();await releaseHost(listViewport);if(Reflect.get(globalThis,'__OMNI_TTS_REFRESH_VISIBILITY__')===refreshSignal)Reflect.deleteProperty(globalThis,'__OMNI_TTS_REFRESH_VISIBILITY__');await own.remove();await toast.remove();await releaseHost(own);await releaseHost(toast);}};
+  return {flash,dispose:async()=>{disposed=true;deckPainter(false);unsubscribeDeck();unsubscribeScreenSound();for(const a of miniActions.values())await releaseHost(a.node);miniActions.clear();unsubscribeUncovered();unsubscribeScreenSetting();stopScreenWatch?.();stopScreenWatch=undefined;clearTimeout(noticeTimer);clickEpoch++;clearInterval(interval);clearInterval(bgmTick);unsubscribeRuntime();unsubscribeSettings();unsubscribeSound();omniSound.player.onChange=soundChange;await drag?.dispose();for(const e of events)await doc.removeEventListener(e.type,e.id);for(const a of actions.values())await releaseHost(a.node);actions.clear();await releaseHost(listViewport);if(Reflect.get(globalThis,'__OMNI_TTS_REFRESH_VISIBILITY__')===refreshSignal)Reflect.deleteProperty(globalThis,'__OMNI_TTS_REFRESH_VISIBILITY__');await own.remove();await releaseHost(own);await hideToast('tts');}};
 }

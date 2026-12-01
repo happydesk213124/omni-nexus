@@ -55,7 +55,7 @@ test('restricted SafeDOM host binds module buttons, honors five slots, stop inte
     await page.waitForFunction(()=>window.omniTts.list.length===1);
     assert.equal(await page.locator('[x-omnitts-viewer]').isVisible(),true,'existing chat works on startup without leaving and reopening it');
     assert.equal(await page.evaluate(()=>window.omniTts.notice),'','temporarily unavailable chat IDs are normal startup state');
-    assert.equal(await page.locator('[x-omnitts-toast]').isVisible(),false,'no toast is shown before a real synthesis request');
+    assert.equal(await page.locator('[x-omni-toasts] [data-omni-toast="tts"]').isVisible(),false,'no toast is shown before a real synthesis request');
     // Module output: no ids, only a zero-width control after each rendered line.
     const tail=kind=>`<span data-omnitts-tail="1"><button type="button" data-omnitts-play="1" data-omnitts-kind="${kind}" title="재생" aria-label="재생"></button></span>`;
     await page.evaluate(([dialogue,narration])=>{const style=document.createElement('style');style.textContent=window.TTS_MODULE_CSS;document.head.append(style);document.querySelector('.default-chat-screen').innerHTML=DOMPurify.sanitize(window.messages.map((m,i)=>`<div class="risu-chat" data-chat-index="${i}" data-chat-id="${m.chatId}"><div class="regex-quote-block" style="height:50px">“${m.data.match(/"(.*)"/)[1]}”${dialogue}</div>${i===2?`<div>[상태] 체력 99${narration}</div>`:''}</div>`).join(''));},[tail('dialogue'),tail('narration')]);
@@ -73,9 +73,9 @@ test('restricted SafeDOM host binds module buttons, honors five slots, stop inte
     await page.waitForFunction(()=>window.requests.length>=7,undefined,{timeout:12000});
     await page.evaluate(()=>window.pending.splice(0).forEach(resolve=>resolve()));
     await page.waitForFunction(()=>window.omniTts.queue.status.active===0,undefined,{timeout:12000});
-    assert.equal(await page.locator('[x-omnitts-toast]').isVisible(),false,'toast hides as soon as synthesis finishes');
+    assert.equal(await page.locator('[x-omni-toasts] [data-omni-toast="tts"]').isVisible(),false,'toast hides as soon as synthesis finishes');
     await page.evaluate(()=>window.omniTts.report(new Error('채팅 ID를 선택해 주세요.')));
-    assert.equal(await page.locator('[x-omnitts-toast]').isVisible(),false,'setup notices must not become generation toasts');
+    assert.equal(await page.locator('[x-omni-toasts] [data-omni-toast="tts"]').isVisible(),false,'setup notices must not become generation toasts');
     await page.evaluate(()=>window.omniTts.report(''));
     assert.equal(await page.evaluate(()=>window.peak),5);assert.deepEqual(await page.evaluate(()=>window.played),[]);
     const before=await page.evaluate(()=>window.requests.length);
@@ -252,7 +252,7 @@ test('restricted SafeDOM host binds module buttons, honors five slots, stop inte
     assert.ok(await page.evaluate(()=>window.messages.some(m=>m.data===window.guessed)),'the text of a reply in this chat');
     await page.evaluate(()=>{window.omniSound.guessBgm=async()=>{throw new Error('메시지에 맞는 곡을 고르지 못했습니다.');};});
     await page.locator('[data-tts-control="bgm-guess"]').click();
-    await page.waitForFunction(()=>/고르지 못했습니다/.test(document.querySelector('[x-omnitts-toast]')?.textContent||''));
+    await page.waitForFunction(()=>/고르지 못했습니다/.test(document.querySelector('[x-omni-toasts] [data-omni-toast="tts"]')?.textContent||''));
     // Dragging with the bar open stores the header's top, so the viewer does not creep upward.
     await page.waitForTimeout(450);
     const grab=await page.locator('[data-tts-header]').boundingBox(),anchorBefore=await page.evaluate(()=>window.ttsData().settings.viewerAnchor);

@@ -83,12 +83,14 @@ test('a press held 1.5 s on a pink slot makes every pink slot of its message; a 
   const doc = {
     async querySelectorAll() { looks++; return [slot]; },
     async querySelector(selector) { return selector === 'body' ? { async appendChild(n) { n.attached = true; } } : null; },
-    async createElement() { const n = { text: '', removed: false, async setAttribute() {}, async setStyleAttribute(css) { n.css = css; }, async setTextContent(t) { n.text = t; n.texts.push(t); }, async remove() { n.removed = true; }, texts: [] }; toasts.push(n); return n; },
+    // The toast lane (services/host-toasts.ts): one element, painted whole; `texts` is what it read each time.
+    async createElement() { const n = { removed: false, async setAttribute() {}, async setStyleAttribute(css) { n.css = css; }, async setInnerHTML(html) { n.texts.push(html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()); }, async remove() { n.removed = true; }, texts: [] }; toasts.push(n); return n; },
     async addEventListener(type, fn) { const id = 'p' + (listeners.size + 1); listeners.set(id, { type, fn }); return id; },
     async removeEventListener(_type, id) { listeners.delete(id); },
   };
   globalThis.risuai = { pluginStorage: { getItem: async k => kv.get(k), setItem: async (k, v) => kv.set(k, v) }, getRootDocument: async () => doc,
     getCurrentCharacterIndex: async () => 4, getCurrentChatIndex: async () => 1 };
+  const shown = () => toasts[0]?.texts.at(-1) || '';
   globalThis.ctx = { sessionId: 'risu_s', characterId: 'c', chatId: 'chat', messages: [{}, {}, { chatId: 'm2', data: 'reply' }] };
   globalThis.__OMNI_TRACK_JOB__ = (session, job) => globalThis.tracked.push([session, job]);
   // A fresh copy: the first test's watcher holds its own fake document.
@@ -113,8 +115,9 @@ test('a press held 1.5 s on a pink slot makes every pink slot of its message; a 
   assert.equal(globalThis.bulk.length, 0, 'streaming: no run');
   // Lifted after half a second: no run, the notice goes.
   fire('pointerdown'); await sleep(500); fire('pointerup'); await sleep(50);
-  assert.equal(toasts.length, 1); assert.match(toasts[0].texts[0], /꾹 누르는 중/);
-  assert.equal(toasts[0].removed, true, 'the notice goes with the finger');
+  assert.equal(toasts.length, 1); assert.match(toasts[0].texts[0], /계속 누르면 이 답장의 분홍 칸을 다 그려요/);
+  assert.equal(shown(), '', 'the notice goes with the finger');
+  assert.match(toasts[0].css, /display:none/);
   await sleep(fresh.LONG_PRESS_MS); assert.equal(globalThis.bulk.length, 0, 'a short press makes nothing');
   // A scroll cancels the pointer: no run either.
   fire('pointerdown'); await sleep(300); fire('pointercancel'); await sleep(fresh.LONG_PRESS_MS);
@@ -124,9 +127,11 @@ test('a press held 1.5 s on a pink slot makes every pink slot of its message; a 
   assert.equal(globalThis.bulk.length, 1, 'held 1.5 s: every slot of the message');
   assert.deepEqual({ ...globalThis.bulk[0] }, { wait_id: 'w123', session_id: 'risu_s', character_id: 'c', chat_id: 'chat', char_index: 4, chat_index: 1, host_message_id: 'm2', message_index: 2 });
   assert.deepEqual(globalThis.tracked, [['risu_s', 'job-a'], ['risu_s', 'job-b']], 'each slot\'s job gets the usual progress toast');
-  const notice = toasts.at(-1);
-  assert.ok(notice.texts.some(t => /분홍 칸 만드는 중 1\/2/.test(t)), notice.texts.join(' | '));
-  assert.ok(notice.texts.some(t => /2\/2개 만들기 끝/.test(t)), notice.texts.join(' | '));
+  assert.equal(toasts.length, 1, 'one lane for every notice');
+  const notice = toasts[0];
+  // Steps that come faster than the lane paints are folded into the last one (here the run is instant).
+  await sleep(50);
+  assert.match(shown(), /분홍 칸 2개를 다 그렸어요/, 'the run\'s last word stays, not a "starting" card after it: ' + notice.texts.join(' | '));
   // The finger lifting after the run started is not a tap of its own.
   fire('pointerup'); fire('click'); await sleep(30); fire('click'); await sleep(30);
   assert.equal(globalThis.generated.length, 0, 'the lift after a press does not count as a double tap');

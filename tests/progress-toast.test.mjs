@@ -47,48 +47,28 @@ function legacyFixture() {
     + '\n' + readFileSync(new URL('../tools/vendor-patches/message-runtime.js', import.meta.url), 'utf8')
     + '\n' + readFileSync(new URL('../tools/vendor-patches/float-viewer.js', import.meta.url), 'utf8');
 }
+/**
+ * The runtime paints its card on the plugin's toast lane (src/services/host-toasts.ts, `__OMNI_TOASTS__`): `writes` is
+ * every call it made to the lane, `lane.card` what the lane shows for it now.
+ */
 function harness() {
   let now = 1000, sequence = 0;
-  const timers = new Map(), writes = [], elements = [];
-  class Element {
-    constructor(tag) { this.tag = tag; this.children = []; elements.push(this); }
-    async setAttribute(key, value) {
-      if (!key.startsWith('x-')) throw new Error(`SafeElement forbids attribute: ${key}`);
-      this[key] = value; writes.push(['attr', key, value]);
-    }
-    async setStyleAttribute(value) { this.style = value; writes.push(['style', value]); }
-    async setTextContent(value) { this.text = value; writes.push(['text', value]); }
-    async appendChild(node) { this.children.push(node); writes.push(['append']); }
-    async remove() { writes.push(['remove']); }
-    async setInnerHTML(html) {
-      assert.equal(this.html, undefined, 'Only the initial static shell may use HTML');
-      this.html = html;
-      this.parts = new Map([...html.matchAll(/<(span|div) data-omni-progress="([^"]+)"/g)]
-        .map(([, tag, key]) => [key, new Element(tag)]));
-      writes.push(['html', html]);
-    }
-    async querySelector(selector) { return this.parts?.get(selector.match(/data-omni-progress="([^"]+)"/)?.[1]) ?? null; }
-    async getBoundingClientRect() { throw Error('Toast must not measure layout'); }
-  }
-  const body = new Element('body');
+  const timers = new Map(), writes = [];
+  const lane = { card: null, async show(channel, card) { assert.equal(channel, 'job'); lane.card = card; writes.push(['show', card]); }, async hide(channel) { assert.equal(channel, 'job'); lane.card = null; writes.push(['hide']); } };
   const t = { backendSettings: { card: { progress_toast: true } } };
   const context = vm.createContext({
-    t, Date: { now: () => now }, Promise,
+    t, Date: { now: () => now }, Promise, JSON,
     __INLAY_VIEWER_CORE__: { progressToastView, progressToastStyles },
+    __OMNI_TOASTS__: lane,
     setTimeout: (fn, ms) => { const id = ++sequence; timers.set(id, { fn, at: now + ms }); return id; },
     clearTimeout: id => timers.delete(id),
     setInterval: () => { throw Error('No idle polling'); },
     Pe: (_label, error) => { throw error; },
-    ue: async () => ({}), Ee: async () => body,
-    H: async (_doc, tag, options = {}) => {
-      const node = new Element(tag);
-      if (options.style) await node.setStyleAttribute(options.style);
-      return node;
-    },
-    nxToastPos: options => `position:fixed;display:${options.visible ? 'block' : 'none'};pointer-events:${options.pointerEvents ? 'auto' : 'none'};`,
+    nxToastAnchor: () => 'tc',
   });
+  context.globalThis = context;
   const api = vm.runInContext(runtime + ';({sync:syncProgressToast,dispose:nxDisposeProgressToast,state:nxProgress,prepare:nxWithScenePreparation})', context);
-  return { t, timers, writes, elements, context, ...api,
+  return { t, timers, writes, lane, context, ...api, title: () => lane.card?.title,
     async advance(ms) {
       now += ms;
       for (const [id, timer] of [...timers]) if (timer.at <= now) { timers.delete(id); timer.fn(); }
@@ -105,20 +85,17 @@ test('tag click paints preparation immediately while work is pending, then hands
   assert.equal(typeof finish, 'function', 'the request starts without waiting for SafeDOM');
   await h.sync();
   assert.equal(h.t._progressToastShown, true, 'no 450ms delay on a user click');
-  assert.equal(h.state.nodes.title.text, '장면 정리 중');
-  const root = h.state.nodes.root;
+  assert.equal(h.title(), '장면 정리 중');
   h.writes.length = 0;
   h.t.jobProgress = job({ state: 'queued' });
   await h.sync();
   finish(); await pending; await h.sync();
   assert.equal(h.t._progressToastShown, true);
-  assert.equal(h.state.nodes.root, root);
-  assert.equal(h.state.nodes.title.text, '장면 정리 중');
+  assert.equal(h.title(), '장면 정리 중');
   h.t.jobProgress = job({ state: 'tagging' });
   await h.sync();
-  assert.equal(h.state.nodes.title.text, '장면 분석 중');
-  assert.equal(h.state.nodes.root, root);
-  assert.equal(h.writes.some(([type, css]) => type === 'style' && css.includes('position:fixed;display:none')), false);
+  assert.equal(h.title(), '장면 분석 중');
+  assert.equal(h.writes.some(([type]) => type === 'hide'), false, 'handed off without hiding');
 });
 
 test('nested preparation shares one run and stale or failed starts leave no toast or timer', async () => {
@@ -154,7 +131,7 @@ test('preparation respects disabled toasts and never replaces an existing active
   await h.prepare(async () => {});
   await h.sync();
   assert.equal(h.t.jobProgress, active);
-  assert.equal(h.state.nodes.title.text, '이미지 생성 중');
+  assert.equal(h.title(), '이미지 생성 중');
 });
 
 test('shipped tag and reroll entry wrappers begin preparation before viewport or message reads', async () => {
@@ -171,12 +148,12 @@ test('shipped tag and reroll entry wrappers begin preparation before viewport or
       const pending = run(kind, 1);
       await h.sync();
       assert.equal(h.t._progressToastShown, true, `${name}:${kind} must show before reads finish`);
-      assert.equal(h.state.nodes.title.text, kind === 'tag' ? '장면 정리 중' : '이미지 재생성 준비 중');
+      assert.equal(h.title(), kind === 'tag' ? '장면 정리 중' : '이미지 재생성 준비 중');
       if (kind !== 'tag') {
         h.t.jobProgress = job({ jobId: 'reroll', kind: 'reroll' });
         await h.sync();
         assert.equal(h.t._progressToastShown, true);
-        assert.equal(h.state.nodes.title.text, '이미지 재생성 중');
+        assert.equal(h.title(), '이미지 재생성 중');
       }
       finish(); await pending; await h.sync();
     }
@@ -187,8 +164,11 @@ test('shipped tag and reroll entry wrappers begin preparation before viewport or
 test('progress details use real counts, ignore fabricated percent, and distinguish useful stages', () => {
   const view = progressToastView(job({ progress: 88 }), 15000);
   assert.equal(view.ratio, .25);
-  assert.equal(view.detail, '2 / 4장 · 1장 완료');
+  assert.equal(view.detail, '4장 중 2번째');
   assert.equal(view.clock, '15초');
+  // One picture (a pink slot): its title says it all; "1 / 1장 · 0장 완료" showed again for every slot.
+  assert.equal(progressToastView(job({ shot_count: 1, shot_done: 0, shot_index: 0 })).detail, '');
+  assert.equal(progressToastView(job({ state: 'done', shot_count: 1, shot_done: 1 })).detail, '');
   assert.equal(progressToastView(job({ state: 'tagging', progress: 28 })).measured, false);
   for (const [message, expected] of [
     ['에셋 캐릭터 룩 태깅 중…', '캐릭터 외형 확인 중'],
@@ -226,12 +206,11 @@ test('idle and background warm create no nodes, writes, or timers; quick success
   assert.equal(h.timers.size, 0);
 });
 
-test('one mount, unchanged states make zero DOM calls, clock updates only one text node', async () => {
+test('unchanged states make zero lane calls; the clock is one call each five seconds', async () => {
   const h = harness();
   h.t.jobProgress = job();
   await h.sync();
   await h.advance(450);
-  const mounted = h.elements.length;
   assert.equal(h.t._progressToastShown, true);
   h.writes.length = 0;
   for (let i = 0; i < 30; i++) {
@@ -239,16 +218,16 @@ test('one mount, unchanged states make zero DOM calls, clock updates only one te
     await h.sync();
   }
   assert.equal(h.writes.length, 0);
-  assert.equal(h.elements.length, mounted);
   assert.equal(h.timers.size, 1);
   await h.advance(4550);
-  assert.deepEqual(h.writes, [['text', '5초']]);
+  assert.equal(h.writes.length, 1);
+  assert.equal(h.lane.card.clock, '5초');
   h.writes.length = 0;
   h.t.jobProgress = job({ shot_done: 2, shot_index: 2 });
   await h.sync();
-  assert.equal(h.writes.filter(row => row[0] === 'text').length, 1);
-  assert.equal(h.writes.filter(row => row[0] === 'style').length, 1);
-  assert.equal(h.elements.length, mounted);
+  assert.equal(h.writes.length, 1);
+  assert.equal(h.lane.card.detail, '4장 중 3번째');
+  assert.equal(h.lane.card.ratio, .5, 'counted work has its bar');
 });
 
 test('errors survive job cleanup for six seconds, then hide once with no polling or resurrection', async () => {
@@ -279,7 +258,7 @@ test('a new job replaces the previous terminal timeout and disabled settings tea
   await h.advance(450);
   await h.advance(6000);
   assert.equal(h.t._progressToastShown, true);
-  assert.equal(h.state.nodes.title.text, '이미지 생성 중');
+  assert.equal(h.title(), '이미지 생성 중');
   h.t.backendSettings.card.progress_toast = false;
   await h.sync();
   assert.equal(h.timers.size, 0);
@@ -292,20 +271,20 @@ test('in-flight SafeDOM writes coalesce and retain terminal updates; unload rele
   await h.sync();
   await h.advance(450);
   let release;
-  const original = h.state.nodes.title.setTextContent.bind(h.state.nodes.title);
-  h.state.nodes.title.setTextContent = async text => {
+  const original = h.lane.show;
+  h.lane.show = async (channel, card) => {
     await new Promise(resolve => { release = resolve; });
-    return original(text);
+    return original(channel, card);
   };
   h.t.jobProgress = job({ message: '이미지 반영 중' });
   const pending = h.sync();
   while (!release) await Promise.resolve();
   h.t.jobProgress = job({ state: 'done' });
   assert.equal(h.sync(), pending);
-  h.state.nodes.title.setTextContent = original;
+  h.lane.show = original;
   release();
   await pending;
-  assert.equal(h.state.nodes.title.text, '생성 완료');
+  assert.equal(h.title(), '생성 완료');
   await h.dispose();
   assert.equal(h.timers.size, 0);
   assert.equal(h.state.nodes, null);
