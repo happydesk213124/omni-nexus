@@ -34,6 +34,9 @@ function nxFloatEvPos(ev) {
 }
 function nxFloatMoveDrag(ev) {
   const p = nxFloatEvPos(ev), d = nxFloatDrag;
+  // Exactly 0,0 far from where the drag began is no finger: a cancelled touch, or a release Risu could not place. Taken,
+  // it threw the viewer to the top-left corner.
+  if (p && p.x === 0 && p.y === 0 && d && Math.hypot(d.sx, d.sy) > 40) return;
   if (p && nxFloatPointer) nxFloatPointer.pos = p;
   if (!p || !d || d.ending) return;
   if (Math.hypot(p.x-d.sx,p.y-d.sy)>4) d.moved=true;
@@ -96,7 +99,11 @@ async function nxFloatMaybeDrag(ev, kind, pointer=nxFloatPointer) {
     // drag (nxFloatRender), and waiting for it lost the drag whenever the finger lifted first.
     const rect=nxFloatBounds || await nxFloatRoot.getBoundingClientRect();
     if(!pointer?.held || pointer!==nxFloatPointer || nxFloatBlocked())return;
-    const geo=nxFloatGeo || {left:60,top:60,w:360,h:560};
+    const saved=nxFloatGeo || {left:60,top:60,w:360,h:560};
+    // A resize holds the corner it does not drag where the frame is drawn. The saved place can lie lower than that (the
+    // frame is lifted to fit the screen when the place plus its height runs past the bottom): resized from the saved
+    // place, the frame dropped toward it with every change of height, a jump across the screen when it was far.
+    const geo=kind==='resize'?{...saved,left:rect.left,top:rect.top}:saved;
     nxFloatDrag={kind,sx:pos.x,sy:pos.y,left:rect.left,top:rect.top,w:geo.w,h:geo.h,geo,visibleW:rect.width,visibleH:rect.height,moved:false,pos};
     // From the grab on, the whole screen is the handle (the cover sits just
     // under the viewer), so outrunning the frame never drops onto the chat.

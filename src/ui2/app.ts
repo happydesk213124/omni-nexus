@@ -490,7 +490,7 @@ function build(): HTMLElement {
   made.id = 'nx-ui2';
   const root = made.attachShadow({ mode: 'open' });
   // .alone: only the sheet, over the chat (see openAlone).
-  root.innerHTML = `<style>${shellCss}.u2body { height: 100%; } :host(.alone) { background: transparent; } :host(.alone) .app { display: none; }</style><div class="u2body">${shellMarkup}</div>`;
+  root.innerHTML = `<style>${shellCss}.u2body { height: 100%; } :host(.alone) { background: transparent; } :host(.alone) .app { display: none; } :host(.early) { position: fixed; inset: 0; z-index: 2147483000; display: block; }</style><div class="u2body">${shellMarkup}</div>`;
   watchStores(() => { if (host?.isConnected) api?.redraw(); });
   onFolderDataChange(() => { if (host?.isConnected) api?.redraw(); });
   onPictures(() => { if (host?.isConnected) api?.redraw(); });
@@ -520,11 +520,27 @@ function build(): HTMLElement {
   return made;
 }
 
+/**
+ * The settings window is opening and the 2.0 window was made before: it goes on the page at once, over everything, at
+ * the home (or where it was asked to go), before the 1.x pane is painted; paintUi2 then moves it into that pane. False
+ * the first time (nothing made yet: it is made with the pane) or while a note is shown on its own.
+ */
+Reflect.set(globalThis, '__OMNI_UI2_EARLY__', (): boolean => {
+  if (!host || !api || alone) return false;
+  host.classList.add('early');
+  document.body.append(host);
+  if (wanted) arrive(); else api.go('home');
+  return true;
+});
+
 /** Called after every paint of the frozen UI: puts the 2.0 window over it and keeps the 1.x pane slotted. */
 export function paintUi2(tab: string): void {
   const shell = document.getElementById('nx-shell');
   if (!shell) return;
   const made = host ?? build();
+  // Put up early (see __OMNI_UI2_EARLY__): it is in the pane now, and already where it was to go.
+  const early = made.classList.contains('early');
+  made.classList.remove('early');
   // The note shown on its own, and now the settings window: the window is the settings' again, the note open in it.
   if (alone) { alone = false; made.classList.remove('alone'); }
   shell.style.removeProperty('visibility');
@@ -535,7 +551,8 @@ export function paintUi2(tab: string): void {
     void loadNotes(() => { if (host?.isConnected) api?.redraw(); });
     void loadBundles(() => { if (host?.isConnected) api?.redraw(); });
     void loadFolderData().then(() => { if (host?.isConnected) api?.redraw(); });
-    if (wanted) arrive(); else api?.go((tab !== 'dashboard' && TAB_PLACE[tab]) || 'home');
+    // Already at its place if it went up early (going there again would throw away a scroll begun meanwhile).
+    if (wanted) arrive(); else if (early && (tab === 'dashboard' || !TAB_PLACE[tab])) api?.redraw(); else api?.go((tab !== 'dashboard' && TAB_PLACE[tab]) || 'home');
     return;
   }
   if (wanted) arrive(); else api?.redraw();

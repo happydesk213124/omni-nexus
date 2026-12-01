@@ -24,8 +24,20 @@
     const hide='position:fixed;left:0;top:0;width:0;height:0;opacity:0;pointer-events:none;visibility:hidden;';
     for(const node of [t.overlayUi?.fullscreen,t.overlayUi?.actionMenu])void node?.setStyleAttribute(hide).catch(()=>{});
     document.body.innerHTML='';
+    // The 2.0 window kept from the last opening goes up first, on its own: Risu shows the frame with it, and the 1.x
+    // pane it sits in is painted behind it a frame later. Painting the pane first held the frame blank for as long as
+    // that took (the pause before the window came, longest on a phone).
+    let early=false;
+    try{early=!!globalThis.__OMNI_UI2_EARLY__?.();}catch{}
     const shown=Promise.resolve(k.showContainer?.('fullscreen')).finally(()=>openMark('show'));
     void hidden.then(()=>openMark('hide'));
+    if(early) {
+      openMark('early');
+      // Shown, then one frame for it to be drawn (a hidden frame may never give one: 120 ms at most).
+      await Promise.race([shown.catch(()=>{}),new Promise(resolve=>setTimeout(resolve,240))]);
+      await new Promise(resolve=>{const done=()=>resolve();const timer=setTimeout(done,120);if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>{clearTimeout(timer);setTimeout(done,0);});});
+      if(!t.uiOpen)return;
+    }
     for(let attempt=0;attempt<3 && t.uiOpen;attempt++) {
       await P();
       if(document.getElementById('nx-shell'))break;

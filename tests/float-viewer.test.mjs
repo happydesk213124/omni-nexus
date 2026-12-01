@@ -128,7 +128,7 @@ async function setup(page, width = 1000, cacheGallery = true, runtimeSource = ru
     t._nxInspectOpener = async (...args) => calls.push(['full',...args]);
     const k = {getChatFromIndex:async()=>{stats.chatReads=(stats.chatReads||0)+1;return structuredClone(window.fixture?.chat ?? null);},createMutationObserver:async fn=>{const observer=new MutationObserver(fn);return {observe:async(node,opts)=>observer.observe(node.n,opts),disconnect:async()=>observer.disconnect()};}};
     const deps = {omniFavoriteIds:async()=>(window.favs||=new Set()),omniToggleFavorite:async id=>{const all=(window.favs||=new Set());if(all.has(id))all.delete(id);else all.add(id);calls.push(['fav',id]);},formatViewerJob:job=>job?{busy:job.state!=='done',stage:job.stage,shot:job.shot}:null,omniScope:{pending:null},omniPerf:{released:0,viewerPasses:0},omniReadScope:async()=>scope,t,H,k,pe:async patch=>{await new Promise(r=>setTimeout(r,10));Object.assign(t.backendSettings.card,patch.card);calls.push(['save',patch]);},ue:async()=>doc,Z:async()=>scope,ce:async sid=>{stats.galleryLoads++;t.gallery=sid==='s'?cards:[];t._galleryCache={sessionId:sid};},
-      Aa:async()=>({left:10,top:10,w:360,h:560}),loadViewerIconGeo:async()=>({left:10,top:10}),loadViewerMinimized:async()=>false,
+      Aa:async()=>(opts.geo||{left:10,top:10,w:360,h:560}),loadViewerIconGeo:async()=>({left:10,top:10}),loadViewerMinimized:async()=>false,
       saveViewerMinimized:async v=>calls.push(['collapsed',v]),saveViewerIconGeo:async v=>v,qt:async v=>calls.push(['geo',v]),
       omniFooterTargets:targets,omniFooterAction:async(kind,key)=>calls.push([kind,targets.get(key)]),
       nxUnwrapSafeNodes:async v=>v,hitEl:async(el,x,y)=>{const r=await el.getBoundingClientRect();return r.width>0&&r.height>0&&x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;},
@@ -734,6 +734,61 @@ test('인물 is a popup of one size whatever its list holds; 설정\'s style pic
     await paint(2);
     assert.equal(Math.round((await card()).height),Math.round(own.height),'and back to its size');
     assert.equal(await page.locator('[x-nx-float-quick]').isVisible(),true);
+  } finally {await browser.close();}
+});
+
+test('a resize keeps the frame where it is drawn, though its saved place is lower (lifted to fit the screen)',async()=>{
+  const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
+  try {
+    const page=await browser.newPage();
+    // Saved 400 down with 560 of height on a 700 high screen: drawn lifted to 140.
+    await setup(page,1000,true,runtime,{geo:{left:10,top:400,w:360,h:560}});
+    const frame=()=>page.locator('[x-nx-float]').boundingBox();
+    const before=await frame();
+    assert.equal(Math.round(before.y),140);
+    const resize=async(dx,dy)=>{
+      const r=await page.locator('[x-nx-float-resize]').boundingBox(), x=r.x+r.width/2, y=r.y+r.height/2;
+      await page.locator('body').dispatchEvent('pointerdown',{clientX:x,clientY:y,button:0});
+      await page.waitForTimeout(80);
+      await page.locator('body').dispatchEvent('pointermove',{clientX:x+dx/2,clientY:y+dy/2,button:0});
+      await page.locator('body').dispatchEvent('pointermove',{clientX:x+dx,clientY:y+dy,button:0});
+      await page.waitForTimeout(80);
+      await page.locator('body').dispatchEvent('pointerup',{clientX:x+dx,clientY:y+dy,button:0});
+      await page.waitForTimeout(150);await page.evaluate(()=>fixture.api.apply());
+    };
+    await resize(-30,-40);
+    const smaller=await frame();
+    assert.equal(Math.round(smaller.y),140,'smaller: the top stays (it dropped toward the saved 400)');
+    assert.equal(Math.round(smaller.height),520);
+    await resize(20,30);
+    assert.equal(Math.round((await frame()).y),140,'and taller again: still there');
+    assert.equal(Math.round((await frame()).height),550,'it can grow again (from where it is drawn, the room below is counted)');
+  } finally {await browser.close();}
+});
+
+test('a fast pull the browser cancels (its point 0,0) leaves the viewer where the finger took it; a grab just past the corner resizes',async()=>{
+  const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
+  try {
+    const page=await browser.newPage();
+    await setup(page,1000,true,runtime,{geo:{left:200,top:60,w:360,h:520}});
+    const frame=()=>page.locator('[x-nx-float]').boundingBox();
+    const fire=(kind,x,y)=>page.locator('body').dispatchEvent(kind,{clientX:x,clientY:y,button:0});
+    // A move from the head, then the browser cancels the touch with a point of 0,0.
+    const head=await page.locator('[x-nx-float-head]').boundingBox(), start=await frame();
+    const hx=head.x+head.width/2, hy=head.y+head.height/2;
+    await fire('pointerdown',hx,hy);await page.waitForTimeout(80);
+    await fire('pointermove',hx+30,hy+20);await fire('pointermove',hx+60,hy+40);await page.waitForTimeout(80);
+    await fire('pointercancel',0,0);await page.waitForTimeout(150);await page.evaluate(()=>fixture.api.apply());
+    const moved=await frame();
+    assert.deepEqual([Math.round(moved.x),Math.round(moved.y)],[Math.round(start.x)+60,Math.round(start.y)+40],'where the last move left it, not the top-left');
+    // A grab 6 px past the bottom-right corner, pulled out: a resize, the frame where it was.
+    const corner=await page.locator('[x-nx-float-resize]').boundingBox(), cx=corner.x+corner.width+6, cy=corner.y+corner.height+6;
+    await fire('pointerdown',cx,cy);await page.waitForTimeout(80);
+    await fire('pointermove',cx+20,cy+20);await fire('pointermove',cx+40,cy+40);await page.waitForTimeout(80);
+    await fire('pointerup',cx+40,cy+40);await page.waitForTimeout(150);await page.evaluate(()=>fixture.api.apply());
+    const grown=await frame();
+    assert.deepEqual([Math.round(grown.x),Math.round(grown.y)],[Math.round(moved.x),Math.round(moved.y)],'it did not move');
+    assert.deepEqual([Math.round(grown.width),Math.round(grown.height)],[Math.round(moved.width)+40,Math.round(moved.height)+40],'it grew');
   } finally {await browser.close();}
 });
 

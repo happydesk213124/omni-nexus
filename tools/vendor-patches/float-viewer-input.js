@@ -82,7 +82,12 @@ async function nxFloatBindInputs(h) {
     const outside=!nxFloatContains(nxFloatBounds,pos.x,pos.y);
     const edgeX=Math.min(Math.max(pos.x,nxFloatBounds.left),nxFloatBounds.right),edgeY=Math.min(Math.max(pos.y,nxFloatBounds.top),nxFloatBounds.bottom);
     const onIcon=()=>cached?nxFloatContains(cached.icon,edgeX,edgeY):!!nxFloatIcon&&hitEl(nxFloatIcon,edgeX,edgeY);
-    const found=handles[hits.indexOf(true)] || (outside ? [null, await onIcon() ? 'bubble-move' : 'move'] : undefined);
+    // Missed by a few px at the resize corner, it is a resize: as a move, pulling it out to make it bigger dragged the
+    // whole viewer instead.
+    // (The edge point is on the frame's outer edge; the corner sits inside its border: a few px are allowed.)
+    const grow=r=>r&&{left:r.left-4,top:r.top-4,right:r.right+4,bottom:r.bottom+4,width:r.width+8,height:r.height+8};
+    const onCorner=()=>cached?nxFloatContains(grow(cached.resize),edgeX,edgeY):!!nxFloatResize&&hitEl(nxFloatResize,edgeX-3,edgeY-3);
+    const found=handles[hits.indexOf(true)] || (outside ? [null, await onIcon() ? 'bubble-move' : await onCorner() ? 'resize' : 'move'] : undefined);
     if(found)await nxFloatMaybeDrag(e,found[1],pointer);
   }));
   wait.push(nxFloatListen(h.body, 'pointermove', e => {
@@ -101,7 +106,11 @@ async function nxFloatBindInputs(h) {
       if(nxFloatPointer?.pos && nxFloatContains(nxFloatBounds,nxFloatPointer.pos.x,nxFloatPointer.pos.y))nxFloatArmIdle();
       if(kind==='pointercancel')nxFloatTouchReveal=false;
     }
-    nxFloatMoveDrag(e);void nxFloatEndDrag(kind==='pointercancel');
+    // A cancel (the browser taking a fast swipe for itself) says nowhere: its point is often 0,0, and taken as the
+    // finger's last place it threw the viewer to the top-left corner (or a resize to its smallest). The drag ends
+    // where the last real move left it, and that is kept.
+    if(kind==='pointerup')nxFloatMoveDrag(e);
+    void nxFloatEndDrag(false);
   },{capture:true}));
   wait.push(nxFloatListen(h.body, 'scroll', () => nxFloatScheduleScan(), {capture:true}));
   wait.push(nxFloatListen(h.body, 'scrollend', () => nxFloatScrollEnded(), {capture:true}));

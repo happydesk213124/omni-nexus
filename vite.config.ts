@@ -7756,13 +7756,14 @@ const VENDOR_SETTINGS_CLOSE_STICKY_NEEDLE = `    document.getElementById("nx-clo
     }),`;
 const VENDOR_SETTINGS_CLOSE_STICKY_PATCH = `    document.getElementById("nx-close")?.addEventListener("click", async () => {
       if (!t.uiOpen) return;
-      omniCaptureSettingsSave();
       const closeEpoch = t._settingsCloseEpoch = (t._settingsCloseEpoch || 0) + 1;
       t.uiOpen = !1, t._debugTabTimer && (clearInterval(t._debugTabTimer), t._debugTabTimer = null), t._hostReaper && (clearInterval(t._hostReaper), t._hostReaper = null), t._settingsWatch && (clearInterval(t._settingsWatch), t._settingsWatch = null);
       if (t.overlayUi) t.overlayUi._stickyEditorOpen = !1;
       const closeAt = Date.now(), closeSteps = [];
       const closeMark = (step) => closeSteps.push(step + "=" + (Date.now() - closeAt));
       const hiding = typeof k.hideContainer == "function" ? k.hideContainer() : Promise.resolve();
+      // Read after the hide is sent: the page is still there to read, and the window goes without waiting on it.
+      omniCaptureSettingsSave();
       // Hiding is dispatched before any asynchronous save or host DOM work.
       setTimeout(() => { void xa({ silent: !0, captured: !0 }); }, 0);
       await hiding;
