@@ -63,13 +63,28 @@ export async function storeSoundBytes(bytes: ArrayBuffer): Promise<string> {
   if (!back || back.byteLength !== bytes.byteLength) throw new Error('저장한 파일을 다시 읽지 못했습니다.');
   return path;
 }
+/**
+ * A stored sound read back. Risu answers `readImage` in more than one shape: bytes (from this frame or, through the
+ * bridge, another, where `instanceof` does not hold), a Blob, or text: a data URL or bare base64. Only bytes were read
+ * before, so on a Risu that answers with text a file sound was stored, failed its read-back check and never played.
+ */
 export async function readSoundAsset(path: string): Promise<ArrayBuffer | null> {
   const host = risuHost();
   if (!host?.readImage || !path) return null;
   const data: unknown = await host.readImage(path);
-  if (typeof Blob !== 'undefined' && data instanceof Blob) return data.arrayBuffer();
-  if (data instanceof ArrayBuffer) return data;
-  if (data instanceof Uint8Array) return data.slice().buffer as ArrayBuffer;
+  return soundBytes(data);
+}
+export async function soundBytes(data: unknown): Promise<ArrayBuffer | null> {
+  if (!data) return null;
+  const kind = Object.prototype.toString.call(data);
+  if (kind === '[object ArrayBuffer]') return data as ArrayBuffer;
+  if (ArrayBuffer.isView(data)) { const view = data as ArrayBufferView; return new Uint8Array(view.buffer, view.byteOffset, view.byteLength).slice().buffer as ArrayBuffer; }
+  if (kind === '[object Blob]' || kind === '[object File]') return (data as Blob).arrayBuffer();
+  if (typeof data === 'string') {
+    const body = /^data:[^,]*;base64,/i.test(data) ? data.slice(data.indexOf(',') + 1) : data;
+    if (!/^[A-Za-z0-9+/=\s]+$/.test(body)) return null;
+    try { return Uint8Array.from(atob(body.replace(/\s+/g, '')), char => char.charCodeAt(0)).buffer as ArrayBuffer; } catch { return null; }
+  }
   return null;
 }
 export const soundModuleId = (kind: SoundKind): string => SOUND_MODULES[kind].id;

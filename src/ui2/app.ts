@@ -287,7 +287,7 @@ const HOOKS = {
     if (sheet?.key === 'char' && sheet.tab === 3 && FACE_LIST.act(name, tools(ui, 'faceEdit-list'))) return true;
     const list = listNow();
     if (listOf(sheet)?.sheetAct?.(name, tools(ui, LIST_OF[area] || '')) === true) return true;
-    // 여러 개 › 폴더로: the same sheet a single item's ⋯ opens, for everything ticked.
+    // 선택 모드 › 폴더로: the same sheet a single item's ⋯ opens, for everything ticked.
     if (list?.move && !sheet && name === '폴더로 옮기기') { ui.openSheet('item', '*'); return true; }
     // A list's ⋯ menu: 새 폴더 asks for a name; the rest are the list's own tools.
     if (list?.addFolder && sheet?.key === 'item' && name === '새 폴더 만들기') {
@@ -321,7 +321,7 @@ const HOOKS = {
   nav(name: string): boolean {
     // The first tile of two lists is not "add one": 배경 asks for a place to draw, 갤러리 starts picking several.
     if (api && !opened && area === 'bgs' && name === '새 배경') { api.openSheet('item', 'bg+'); return true; }
-    if (api && !opened && area === 'gallery' && name === '고르기') { api.MULTI['갤러리'] = api.MULTI['갤러리'] ? null : new Set(); api.redraw(); return true; }
+    if (api && !opened && area === 'gallery' && name === '선택 모드') { api.MULTI['갤러리'] = api.MULTI['갤러리'] ? null : new Set(); api.redraw(); return true; }
     if (api && opened?.key === 'menu:배경' && name === '샘플 장소로 그리기') { api.closeLayer('sheet'); api.openSheet('item', 'bg-samples'); return true; }
     // A row of a list's ⋯ menu.
     if (opened?.key.startsWith('menu:') && api) {

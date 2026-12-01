@@ -60,7 +60,10 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .rail { display: none; }
 main { overflow: auto; overscroll-behavior: contain; scroll-behavior: smooth; }
 .top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 10px 16px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); }
-.top h1 { margin: 0; font-size: var(--f-l); flex: none; display: flex; align-items: center; gap: 6px; }
+/* the place's name has one width, whatever its length: the search box beside it never moves from place to place */
+.top h1 { margin: 0; font-size: var(--f-l); flex: none; width: 6.5em; line-height: 36px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top h1 .ic { vertical-align: middle; }
+@media (max-width: 559px) { .top h1 { width: 5em; font-size: var(--f-m); } }
 .round { width: 36px; height: 36px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--panel); font-weight: 700; }
 .round[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .find { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border-radius: 999px; background: var(--panel); color: var(--mute); }
@@ -1398,7 +1401,7 @@ SHEETS.keys = { name: '키', title: arg => arg, sub: '바로 저장', sections: 
   { n: '•••• 4f2a', k: 'btn', o: [['지우기', 'bad']] },
   { n: '•••• 91cc', k: 'btn', o: [['지우기', 'bad']] },
   { n: '새 키', k: 'text', v: '', ph: '붙여 넣기', old: 'API 키 · 한 줄에 키 하나' },
-  { n: '', k: 'btn', o: [['더하기', 'pri'], ['모두 지우기', 'bad']], old: '이 탭 키 모두 지우기' },
+  { n: '', k: 'btn', o: [['추가', 'pri'], ['모두 지우기', 'bad']], old: '이 탭 키 모두 지우기' },
 ] }] };
 MOVES[3] = ['플로팅 뷰어 = 조작판 + 카드', '아래 버튼 두 줄은 늘 같은 자리. 그림·대사·음악·인물·설정은 그 위로 펼쳐지고, 그림도 접을 수 있다. 대사 전체·곡 고르기만 창으로 연다'];
 MOVES.push(['지우기 확인은 한 가지', '되돌릴 수 없는 일은 전부 같은 작은 창에서 묻는다. 지금은 예/아니오 창, 두 번 누르기, 브라우저 확인 창이 섞여 있다']);
@@ -1447,9 +1450,9 @@ MOVES.push(
 SHEETS.item = { title: arg => arg, sections: [{ t: '이것', rows: [
   { n: '복제', k: 'nav', open: '' }, { n: '폴더로 옮기기', k: 'nav', open: '' }, { n: '', k: 'btn', o: [['삭제', 'bad']] },
 ] }] };
-for (const [key, def] of Object.entries(SHEETS)) if (key.startsWith('menu:')) def.sections[0].rows = def.sections[0].rows.filter(row => row.n !== '여러 개 고르기');
+for (const [key, def] of Object.entries(SHEETS)) if (key.startsWith('menu:')) def.sections[0].rows = def.sections[0].rows.filter(row => row.n !== '선택 모드 고르기');
 RULES[3] = '목록은 전부 같은 모양이고 홈과 쓰는 영역 맨 위에 있다. 누르면 고르고, 한 번 더 누르거나 수정을 눌러야 열린다';
-MOVES.push(['목록은 고르기 먼저', '1버전처럼 눌러서 고르면 아래 줄에 그것의 동작(수정 · 참고컷 생성 · Vibe컷 생성 · 2순위로 …)이 나온다. 여러 개 고르기는 도구 줄의 「여러 개」']);
+MOVES.push(['목록은 고르기 먼저', '1버전처럼 눌러서 고르면 아래 줄에 그것의 동작(수정 · 참고컷 생성 · Vibe컷 생성 · 2순위로 …)이 나온다. 선택 모드 고르기는 도구 줄의 「선택 모드」']);
 
 /* the two masters the viewer listens to */
 AREAS.sound.sections.flatMap(sec => sec.rows).find(row => row.n === '목소리로 읽기').id = 'ttsOn';
@@ -2367,9 +2370,9 @@ const SAY = {
 };
 
 /* 2.0 다듬기 · 2 */
-/* 음악 · 효과음: 전체는 모든 곡을 한 번에(폴더 없이), 폴더는 폴더별로. 파일 · 유튜브(주소)도 폴더 없이 그 종류 전부. 타일의 ▶로 바로 듣는다 */
-SHEETS.bgm.lib.scope = ['전체', '폴더', '파일', '유튜브'];
-SHEETS.sfx.lib.scope = ['전체', '폴더', '파일', '주소'];
+/* 음악 · 효과음: 전체는 모든 곡을 한 번에(폴더 없이), 폴더는 폴더별로, 유튜브(효과음은 주소)는 그 종류 전부. 타일의 ▶로 바로 듣는다 */
+SHEETS.bgm.lib.scope = ['전체', '폴더', '유튜브'];
+SHEETS.sfx.lib.scope = ['전체', '폴더', '주소'];
 for (const lib of [SHEETS.bgm.lib, SHEETS.sfx.lib, SHEETS.voices.lib]) lib.play = true;
 /* 끌어서 옮기기: 타일을 꾹 눌러(마우스는 그냥) 끌면 폴더 위에서는 그 폴더로, 다른 타일 위에서는 그 자리로 간다 */
 for (const lib of [AREAS.styles.lib, AREAS.chars.lib, SHEETS.bgm.lib, SHEETS.sfx.lib]) lib.drag = true;
@@ -2382,6 +2385,9 @@ AREAS.chars.lib.noMore = true;
 }
 /* Omni 창의 −는 언제나 🏵️ 하나로 접힌다: 「접었을 때」는 고를 것이 없어 뺀다 (설정 값은 그대로 둔다) */
 for (const sec of AREAS.manage?.sections || []) for (const row of sec.rows || []) for (const kid of row.kids || []) if (kid.n === '접었을 때') kid.soon = true;
+/* 버튼 이름은 하는 일 그대로: 갤러리의 첫 타일은 「선택 모드」, 설정 묶음의 「새로」는 「새 묶음」 */
+AREAS.gallery.lib.add = '선택 모드';
+for (const sec of AREAS.manage?.sections || []) for (const row of sec.rows || []) if (row.k === 'btn') for (const button of row.o) if (button[0] === '새로') button[0] = '새 묶음';
 </script>
 <script>
 /* ---------------------------------------------------------------- engine
@@ -2489,7 +2495,7 @@ function sectionHtml(sec) {
     + `</div></section>`;
 }
 /* A library picks first and opens second. A tap selects; the selected tile's actions sit in one row under the list;
-   a second tap on it, or 수정, opens it. 여러 개 turns the taps into check marks. */
+   a second tap on it, or 수정, opens it. 선택 모드 turns the taps into check marks. */
 const SEL = HOOKS.real ? {} : { 스타일: '프리셋 1' }, MULTI = {}, SCOPE = {};
 const LIB_ACTS = {
   스타일: [['수정', 'open'], ['참고컷 생성'], ['Vibe컷 생성'], ['2순위로']],
@@ -2510,7 +2516,7 @@ function libHtml(lib) {
   const acts = HOOKS.acts?.(lib.menuKey, LIB_ACTS[lib.menuKey], lib) || LIB_ACTS[lib.menuKey] || [['수정', 'open']];
   const chosen = all.find(([name, , , id]) => (id ?? name) === picked);
   const bar = multi
-    ? `<div class="libbar"><b>${multi.size}개 고름</b><button class="btn sm" data-act="폴더로 옮기기">폴더로</button><button class="btn sm" data-act="고른 것 내보내기">내보내기</button><button class="btn sm bad" data-act="고른 것 삭제">삭제</button><button class="btn sm pri" data-multi="${key}">끝</button></div>`
+    ? `<div class="libbar"><b>${multi.size}개 선택</b><button class="btn sm" data-act="폴더로 옮기기">폴더로</button><button class="btn sm" data-act="고른 것 내보내기">내보내기</button><button class="btn sm bad" data-act="고른 것 삭제">삭제</button><button class="btn sm pri" data-multi="${key}">취소</button></div>`
     : chosen
       ? `<div class="libbar"><b>${esc(chosen[0])}</b>${acts.map(([label, how]) => how === 'open' ? `<button class="btn sm pri" data-open="${lib.sheet}" data-arg="${esc(picked)}">${label}</button>` : `<button class="btn sm${how === 'bad' ? ' bad' : ''}" data-act="${esc(picked)} · ${label}">${label}</button>`).join('')}${lib.bare || lib.noMore ? '' : `<button class="btn sm" data-open="item" data-arg="${esc(picked)}" aria-label="더 보기">${ic('dots', 16)}</button>`}</div>`
       : '';
@@ -2518,7 +2524,7 @@ function libHtml(lib) {
   const drag = lib.drag && !multi ? ' drag' : '';
   return `<div class="bar"><label class="find">${ic('search', 18)}<input placeholder="${lib.find}" data-in="find:${key}" value="${esc(find)}"></label>`
     + (lib.scope ? `<div class="seg">${lib.scope.map((s, at) => `<button aria-pressed="${at === scope}" data-scope="${key}" data-val="${at}">${s}</button>`).join('')}</div>` : '')
-    + `<button class="btn${multi ? ' pri' : ''}" data-multi="${key}">여러 개</button><button class="btn" data-open="menu:${lib.menuKey}" data-arg="${lib.menuKey}" aria-label="더 보기">${ic('dots', 18)}</button></div>`
+    + `<button class="btn${multi ? ' pri' : ''}" data-multi="${key}">선택 모드</button><button class="btn" data-open="menu:${lib.menuKey}" data-arg="${lib.menuKey}" aria-label="더 보기">${ic('dots', 18)}</button></div>`
     + `<div class="grid${drag}" data-lib="${key}"><button class="item add" data-open="${lib.sheet}" data-arg="${lib.add}"><span class="pic">${ic('plus', 26)}</span><b>${lib.add}</b></button>${tiles}</div>${bar}`;
 }
 const tile = (id, mock) => { const sum = HOOKS.sum ? HOOKS.sum(id, mock) : mock; return `<button class="tile" data-go="${id}">${ic(id, 24)}<b>${AREAS[id].name}</b>${sum ? `<span>${sum}</span>` : ''}</button>`; };
@@ -2932,7 +2938,7 @@ function planHtml() {
     + `<h2>세어 보면</h2>${list([[`설정 줄 ${all.length}개`], [`예전 이름이 적힌 줄 ${all.filter(([row]) => row.old).length}개`], [`한 문장 설명이 달린 줄 ${all.filter(([row]) => sayOf(row)).length}개`]])}`;
 }
 SHEETS.plan = { title: () => '계획', html: planHtml };
-SHEETS.ask = { small: true, title: arg => `${arg}?`, html: () => `<p class="hint" style="margin:0 4px 12px">되돌릴 수 없어요.</p>`, footHtml: () => `<button class="btn" data-close="back">그만두기</button><button class="btn pri" data-done="했어요">네, 할게요</button>` };
+SHEETS.ask = { small: true, title: arg => `${arg}?`, html: () => `<p class="hint" style="margin:0 4px 12px">되돌릴 수 없어요.</p>`, footHtml: () => `<button class="btn" data-close="back">취소</button><button class="btn pri" data-done="했어요">네, 할게요</button>` };
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => draw());
 
 Object.assign(V, { power: true, showOld: false, showSay: false, tipDone: false, theme: 'sys', tint: 'gold', winCont: true, winNarr: true, winFollow: true, winAuto: true });

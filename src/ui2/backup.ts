@@ -229,11 +229,11 @@ export function act(name: string, where: string, tools: Tools): boolean {
     tools.confirm(`‘${bundle.name}’ 묶음을 지금 설정으로 덮어쓰기`, async () => { await ask('/v1/settings-presets/save', { id: bundle.id, name: bundle.name, description: bundle.description, capture: true }); await again('지금 설정을 담았어요'); });
     return true;
   }
-  if (name === '새로' || name === '복제') {
+  if (name === '새 묶음' || name === '복제') {
     if (!title) { tools.toast('새 묶음 이름을 적어 주세요'); return true; }
     if (name === '복제' && !bundle) { tools.toast('묶음을 먼저 골라 주세요'); return true; }
-    const body = name === '새로' ? { name: title, capture: true } : { copy_from: bundle!.id, name: title, description: bundle!.description, capture: false };
-    void ask('/v1/settings-presets/save', body).then(async () => { await write('ui:bundleName', ''); await again(name === '새로' ? `‘${title}’ 묶음을 만들었어요` : `‘${title}’로 복제했어요`); }, fail);
+    const body = name === '새 묶음' ? { name: title, capture: true } : { copy_from: bundle!.id, name: title, description: bundle!.description, capture: false };
+    void ask('/v1/settings-presets/save', body).then(async () => { await write('ui:bundleName', ''); await again(name === '새 묶음' ? `‘${title}’ 묶음을 만들었어요` : `‘${title}’로 복제했어요`); }, fail);
     return true;
   }
   if (name === '삭제' && where === '') {

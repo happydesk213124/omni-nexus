@@ -220,7 +220,7 @@ export const SHOT_LIST: Provider = {
       return true;
     }
     if (name === '고른 것 내보내기' || name === '고른 그림 ZIP으로') {
-      if (!ids.length) { tools.toast('여러 개로 그림을 먼저 골라 주세요'); return true; }
+      if (!ids.length) { tools.toast('「선택 모드」로 그림을 먼저 골라 주세요'); return true; }
       tools.toast('ZIP으로 묶는 중…');
       void actions()?.request?.('/v1/gallery/export', { card_ids: ids }, 120000).then(reply => {
         const zip = reply as { ok?: boolean; zip_base64?: string; filename?: string; error?: { message?: string } } | undefined;

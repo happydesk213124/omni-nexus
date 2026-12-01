@@ -322,10 +322,10 @@ export const CHAR_LIST: Provider = {
       return CHAR_LIST.sheetAct!(one[2] === '전역으로' ? '전역으로 보내기' : one[2]!, tools);
     }
     const ids = tools.chosen();
-    // 고른 캐릭터에 목소리 붙이기 (the list's ⋯): the ones picked with 「여러 개」 each get a voice card and a fitting voice.
+    // 고른 캐릭터에 목소리 붙이기 (the list's ⋯): the ones picked with 「선택 모드」 each get a voice card and a fitting voice.
     if (name === '고른 캐릭터에 목소리 붙이기') {
       const picked = rows[scopeNow].filter(row => ids.includes(String(row.id)));
-      if (!picked.length) { tools.toast('「여러 개」로 캐릭터를 먼저 골라 주세요'); return true; }
+      if (!picked.length) { tools.toast('「선택 모드」로 캐릭터를 먼저 골라 주세요'); return true; }
       tools.close(); tools.toast(`${picked.length}명에게 어울리는 목소리를 고르는 중…`);
       void giveVoices(picked, target.character_id).then(said => { tools.toast(said.slice(0, 200)); tools.redraw(); }, error => tools.toast(String((error as Error)?.message || error).slice(0, 160)));
       return true;

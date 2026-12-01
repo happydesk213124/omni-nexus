@@ -12,9 +12,9 @@ export interface ListTools {
   redraw: () => void;
   /** Asks in the shell's small sheet; `run` only after a yes. */
   confirm: (question: string, run: () => Promise<void>) => void;
-  /** The ids ticked while 여러 개 is on. */
+  /** The ids ticked while 선택 모드 is on. */
   chosen: () => string[];
-  /** Ends 여러 개 and forgets what was picked. */
+  /** Ends 선택 모드 and forgets what was picked. */
   clear: () => void;
   /** Closes the sheet on top. */
   close: () => void;
@@ -32,7 +32,7 @@ export interface Provider {
   pick?: (id: string) => boolean;
   /** The edit sheet is opening for this id (or for the list's "새 …" label). */
   open?: (id: string) => void;
-  /** A button under the list (`<id> · 듣기`), in its ⋯ menu, or in the 여러 개 bar. */
+  /** A button under the list (`<id> · 듣기`), in its ⋯ menu, or in the 선택 모드 bar. */
   act: (name: string, tools: ListTools) => boolean;
   /** A button of the edit sheet. */
   sheetAct?: (name: string, tools: ListTools) => boolean;
