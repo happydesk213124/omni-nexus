@@ -1,4 +1,4 @@
-import { composeCharacterCaptionTags, personCountTagsForShot } from '../domain/character/tags.ts';
+import { composeCharacterCaptionTags, nudeForbidden, personCountTagsForShot } from '../domain/character/tags.ts';
 import { resolveCharacter } from '../domain/character/roster.ts';
 import { normalizeGender, type CharacterInput } from '../domain/character/identity.ts';
 import { formatAgeCaption, formatHeightCaption, lookSlotMissingFromAppearance, normalizeEyeColorSlot, normalizeHairColorSlot } from '../domain/character/looks-fields.ts';
@@ -245,7 +245,9 @@ export function studioCaptionWearState(caption: unknown, saved?: unknown): WearS
 
 /** Only an explicit wardrobe selection rebuilds wear tags; opening/toggling never does. */
 export function applyStudioWearState(c: StudioChar, stored: CharacterInput | null | undefined, value: unknown): void {
-  const next = parseWearState(value) || 'clothed';
+  // Someone the guard keeps clothed (unknown, or under 18 in any costume: nudeForbidden) is never undressed here either.
+  const asked = parseWearState(value) || 'clothed';
+  const next: WearState = nudeForbidden(stored) && asked !== 'torn' ? 'clothed' : asked;
   const normalized = normalizeGender(stored?.gender || stored?.sex);
   const gender = normalized === 'girl' ? 'f' : normalized === 'boy' ? 'm' : null;
   // (`nude`: the state tag of captions made before the states were halves.)

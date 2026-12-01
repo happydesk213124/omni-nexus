@@ -1,4 +1,5 @@
 import { openImagePeek } from '../char-command/peek';
+import { risuHost } from '../core/host';
 import { quickSetupPlace } from '../settings-ux/quick-setup';
 import { forSlot, gated, locked, rateOptions, save, shown, type ShellRow } from './binds';
 import { closeWindow, park } from './embed';
@@ -85,6 +86,8 @@ const live = (row: ShellRow | undefined): ShellRow | undefined => (row && api ? 
 
 const HOOKS = {
   real: true,
+  /** The last sheet closed: the note shown on its own goes with it. */
+  closed(): void { if (alone) endAlone(); },
   sync({ V, R, sheet, stack }: { V: Record<string, unknown>; R: Record<string, ShellRow>; sheet?: Sheet | null; stack?: Sheet[] }): void {
     seen(sheet, stack);
     opened = sheet ?? null;
@@ -411,6 +414,8 @@ const HOOKS = {
 interface Wanted { place: string; person?: string; tab?: number; sheet?: string }
 let wanted: Wanted | null = null;
 async function openAt(spec: Wanted): Promise<boolean> {
+  // 이 채팅 노트 with the settings window shut: the sheet on its own over the chat, at once.
+  if (spec.sheet === 'note' && !settingsShown() && await openAlone(spec.tab ?? 0)) return true;
   const openTab = Reflect.get(globalThis, '__OMNI_OPEN_SETTINGS__');
   if (typeof openTab !== 'function') return false;
   wanted = spec;
@@ -435,12 +440,46 @@ function arrive(): void {
 }
 Reflect.set(globalThis, '__OMNI_UI2_OPEN__', openAt);
 
+/**
+ * 이 채팅 노트 on its own: it was the whole settings window opened (the frozen UI painted under it first) for one sheet.
+ * Now the same window, its page hidden and its back clear, shows only the sheet: on the right on a wide screen, from
+ * the bottom on a phone (the shell's sheet is both already). It is drawn before anything is read; the note fills in as
+ * it comes. Closing the sheet closes it; the settings window opened meanwhile takes the window over as it is.
+ */
+let alone = false;
+const settingsShown = (): boolean => { const read = Reflect.get(globalThis, '__OMNI_TTS_SETTINGS_OPEN__'); return typeof read === 'function' && !!read(); };
+async function openAlone(tab: number): Promise<boolean> {
+  const risu = risuHost();
+  if (typeof risu?.showContainer !== 'function') return false;
+  const made = host ?? build();
+  if (!api) return false;
+  if (made.parentElement !== document.body) document.body.append(made);
+  // The frozen UI's window stays in the page once shut: hidden while the note is over the chat, so the chat shows.
+  document.getElementById('nx-shell')?.style.setProperty('visibility', 'hidden');
+  if (!alone) { forgetQuota(); void loadNotes(() => { if (host?.isConnected) api?.redraw(); }); }
+  api.go('notes');
+  alone = true;
+  made.classList.add('alone');
+  api.openSheet('note', '이 채팅 노트', tab);
+  try { await risu.showContainer('fullscreen'); } catch (error) { endAlone(); throw error; }
+  return true;
+}
+function endAlone(): void {
+  if (!alone) return;
+  alone = false;
+  host?.classList.remove('alone');
+  if (host?.parentElement === document.body) host.remove();
+  document.getElementById('nx-shell')?.style.removeProperty('visibility');
+  if (!settingsShown()) void Promise.resolve(risuHost()?.hideContainer?.()).catch(() => { /* already hidden */ });
+}
+
 
 function build(): HTMLElement {
   const made = document.createElement('div');
   made.id = 'nx-ui2';
   const root = made.attachShadow({ mode: 'open' });
-  root.innerHTML = `<style>${shellCss}.u2body { height: 100%; }</style><div class="u2body">${shellMarkup}</div>`;
+  // .alone: only the sheet, over the chat (see openAlone).
+  root.innerHTML = `<style>${shellCss}.u2body { height: 100%; } :host(.alone) { background: transparent; } :host(.alone) .app { display: none; }</style><div class="u2body">${shellMarkup}</div>`;
   watchStores(() => { if (host?.isConnected) api?.redraw(); });
   onFolderDataChange(() => { if (host?.isConnected) api?.redraw(); });
   onPictures(() => { if (host?.isConnected) api?.redraw(); });
@@ -475,6 +514,9 @@ export function paintUi2(tab: string): void {
   const shell = document.getElementById('nx-shell');
   if (!shell) return;
   const made = host ?? build();
+  // The note shown on its own, and now the settings window: the window is the settings' again, the note open in it.
+  if (alone) { alone = false; made.classList.remove('alone'); }
+  shell.style.removeProperty('visibility');
   if (made.parentElement !== shell) {
     // A new opening of the window: the same shell, back at the home unless it was opened on a tab for a reason.
     shell.append(made);

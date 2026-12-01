@@ -19,7 +19,9 @@ export function repairOmniUi(source) {
   };
   replace('        R && (R.innerHTML = u);', '        if (R) globalThis.__INLAY_SETTINGS_UX__.replaceMain(R, u, t.uiTab);');
   replace('  async function openSettingsTab(tab) {', '  globalThis.__OMNI_TTS_SETTINGS_OPEN__ = () => !!t.uiOpen;\n  globalThis.__OMNI_OPEN_TTS__ = () => openSettingsTab("curation");\n  globalThis.__OMNI_OPEN_SETTINGS__ = tab => openSettingsTab(tab || "dashboard");\n  async function openSettingsTab(tab) {');
-  replace('if (next !== "characters" && next !== "style_presets" && next !== "gen_options") return;', 'if (next !== "characters" && next !== "style_presets" && next !== "gen_options" && next !== "curation") return;');
+  // dashboard: what the 2.0 window is opened on to go to one of its places (__OMNI_UI2_OPEN__ from ✒️, ☰'s 이 채팅
+  // 노트, the deck, the viewer). Left out, the window never opened for them while it was shut.
+  replace('if (next !== "characters" && next !== "style_presets" && next !== "gen_options") return;', 'if (next !== "dashboard" && next !== "characters" && next !== "style_presets" && next !== "gen_options" && next !== "curation") return;');
   replace('  async function Tt(e, n) {', `  globalThis.__OMNI_AUTOTAG_CARD__ = Tt;
   globalThis.__OMNI_RENDER_CHARACTER_CARD__ = (row, scope) => wt([row], scope, "");
   async function Tt(e, n) {`);
@@ -262,7 +264,10 @@ export function repairOmniUi(source) {
   // A live read answers its caller only: it never moves the UI (unified) session,
   // or live and unified reads take turns "switching" the session.
   replace('    }, S = t.lastScope?.sessionId || "";\n    if (S && S !== b) {', '    }, S = t.lastScope?.sessionId || "";\n    if (e.useOverride === !1) return C;\n    if (S && S !== b) {');
-  replace('    shell.dataset.nxLiveSave = "1";', `    shell.dataset.nxLiveSave = "1";
+  // Set before the window check: this runs at boot too, with no settings window yet, and the deck's cards (a style
+  // tapped, an outfit) and the 2.0 window save through it. Set only once the window had been opened, a tap on a style
+  // in the deck did nothing until then.
+  replace('  function nxBindLiveSettings() {\n', `  function nxBindLiveSettings() {
     globalThis.__OMNI_SETTINGS_ACTIONS__ = {
       config: () => t.backendSettings,
       characterTarget: () => ({ session_id:t.lastScope?.sessionId || "", character_id:t.lastScope?.characterId || "" }),

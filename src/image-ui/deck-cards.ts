@@ -16,7 +16,7 @@ import { wearOf, type WearHalf } from '../domain/character/wear-state';
 /**
  * Two cards of the floating viewer's deck, painted into the slot the deck hands over (services/sound-deck.ts):
  *  - 설정 (under the deck's own − + row): the styles as picture tiles, the one in use outlined and a tap applying
- *    another; how much of the pictures are comics; the way to the style list and this chat's note.
+ *    another; how much of the pictures are comics; POV on or off; the way to the style list and this chat's note.
  *  - 인물: this chat's people as picture tiles (what each wears here under the name), with a box to look for a name.
  *    A person tapped is shown on their own: their costumes as tiles and their state of dress, each a tap, for this
  *    chat (kept in its note, as 1.x's 세션 작가의 노트 kept them), and 캐릭터 고치기 for their sheet.
@@ -83,7 +83,8 @@ function quickHtml(): string {
   // The one in use first, so it is in sight with the list folded.
   const ordered = [...presets.filter(preset => String(preset.id) === active), ...presets.filter(preset => String(preset.id) !== active)];
   const shown = allStyles ? ordered : ordered.slice(0, FIRST);
-  acts = [...shown.map(preset => `style:${preset.id}`), ...(shown.length < ordered.length ? ['more:style'] : []), ...SHARES.map(([value]) => `comic:${value}`), 'preset', 'note'];
+  const pov = card.pov_mode === true;
+  acts = [...shown.map(preset => `style:${preset.id}`), ...(shown.length < ordered.length ? ['more:style'] : []), ...SHARES.map(([value]) => `comic:${value}`), 'pov:0', 'pov:1', 'preset', 'note'];
   const tiles = shown.map(preset => {
     const look = lookOf(preset), id = String(preset.id);
     const picture = look ? deckThumb(`style:${id}:${look.length}:${look.slice(-24)}`, () => blobOf(look), run) : '';
@@ -91,6 +92,7 @@ function quickHtml(): string {
   }).join('');
   return `<div style="${LABEL}">스타일</div><div style="${GRID}">${tiles}</div>${more('more:style', ordered.length - shown.length)}`
     + `<div style="${LABEL}">그림 중 만화</div><div style="display:flex;gap:4px">${SHARES.map(([value, label]) => chip(`comic:${value}`, label, value === near, true)).join('')}</div>`
+    + `<div style="${LABEL}">내 시점 (POV)</div><div style="display:flex;gap:4px">${chip('pov:0', '끔', !pov, true)}${chip('pov:1', '켬', pov, true)}</div>`
     + `<div style="display:flex;gap:4px;margin-top:10px">${chip('preset', '스타일 고치기', false, true)}${chip('note', '이 채팅 노트', false, true)}</div>${saidHtml()}`;
 }
 
@@ -194,6 +196,14 @@ async function press(act: string): Promise<void> {
     if (!save) { say('아직 준비되지 않았어요.'); return; }
     await save({ card: share > 0 ? { comic_gen: 'on', comic_gen_ratio: share } : { comic_gen: 'off' } });
     say(share > 0 ? `그림 중 만화 ${share}%` : '만화는 그리지 않아요');
+    return;
+  }
+  if (act.startsWith('pov:')) {
+    const on = act === 'pov:1';
+    if (!save) { say('아직 준비되지 않았어요.'); return; }
+    if ((getConfig().card as Record<string, unknown>).pov_mode === true === on) return;
+    await save({ card: { pov_mode: on } });
+    say(on ? '내 시점(POV)으로도 그려요' : '내 시점(POV)은 쓰지 않아요');
     return;
   }
   // 옷 · 옷 상태: for this chat, saved at once; the card is read again so it says what is kept.

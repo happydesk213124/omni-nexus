@@ -2781,6 +2781,8 @@ function drawSheet() {
 function closeLayer(which) {
   if (which === 'back' && stack.length > 1) { stack.pop(); sheet = stack[stack.length - 1]; drawSheet(); return; }
   stack.length = 0; sheet = null; $('#sheet').classList.remove('on'); $('#shade').classList.remove('on');
+  // A sheet shown on its own (이 채팅 노트 over the chat) closes its window with it.
+  HOOKS.closed?.();
 }
 
 /* the moving picture of an explanation */

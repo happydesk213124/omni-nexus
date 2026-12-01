@@ -92,14 +92,15 @@ export function tagStudioCss(): string {
 
 #nx-tag-studio .stage { min-height: 0; display: flex; position: relative; overflow: hidden; }
 
+/* The tags are what is edited: the left side is as wide as a phone (it was 340px, its tabs and rows cramped). */
 #nx-tag-studio .side {
-  width: 340px; flex: 0 0 340px;
+  width: 400px; flex: 0 0 400px;
   background: var(--panel);
   border-right: 1px solid var(--line);
   display: flex; flex-direction: column; min-height: 0;
   transition: margin-left .22s ease, height .22s ease;
 }
-#nx-tag-studio .side:not(.right).collapsed { margin-left: -340px; }
+#nx-tag-studio .side:not(.right).collapsed { margin-left: -400px; }
 #nx-tag-studio .right {
   width: 216px; flex: 0 0 216px;
   border-right: 0; border-left: 1px solid var(--line);
@@ -131,8 +132,18 @@ export function tagStudioCss(): string {
   border-bottom: 1px solid var(--line);
   background: var(--panel-2);
 }
-#nx-tag-studio .tabrow { display: flex; flex-wrap: wrap; align-items: stretch; min-height: 32px; }
+/* One line that scrolls: the tabs (장면, the people, 말로 고치기), then ＋ 캐릭터 넣기 · +, then 삭제 (only with a
+   person's tab open). It wrapped into two lines, tabs and buttons mixed. */
+#nx-tag-studio .tabrow { display: flex; flex-wrap: nowrap; align-items: stretch; min-height: 32px; overflow-x: auto; scrollbar-width: none; }
+#nx-tag-studio .tabrow::-webkit-scrollbar { display: none; }
 #nx-tag-studio .tabscroll { display: contents; }
+#nx-tag-studio #charTabsBar .tab { order: 1; }
+#nx-tag-studio #tabsBar .tab[data-tab="llm"] { order: 2; }
+#nx-tag-studio .tabrow .pick, #nx-tag-studio .tabrow .tabadd { order: 3; }
+#nx-tag-studio #tabDelete { order: 4; margin-left: auto; color: var(--warn, #d5561c); }
+#nx-tag-studio #tabDelete:disabled { display: none; }
+#nx-tag-studio .personrow { align-items: center; margin-top: 2px; }
+#nx-tag-studio .personrow .k { margin: 0; }
 #nx-tag-studio .tab {
   height: 32px; padding: 0 8px;
   max-width: 11em;
@@ -145,8 +156,7 @@ export function tagStudioCss(): string {
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 #nx-tag-studio .tab.on { background: var(--panel); color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent); }
-#nx-tag-studio #tabDelete:disabled { opacity: .4; cursor: default; }
-#nx-tag-studio .tabrow .pick { flex: 0 0 120px; min-width: 120px; padding: 3px 6px; }
+#nx-tag-studio .tabrow .pick { flex: 0 0 128px; min-width: 128px; padding: 3px 6px; }
 #nx-tag-studio .tabrow .pick select { height: 26px; padding: 0 6px; font-size: 12px; }
 #nx-tag-studio .tabadd {
   width: 34px; border: 0; border-left: 1px solid var(--line);
@@ -504,8 +514,9 @@ export function tagStudioCss(): string {
   }
   #nx-tag-studio .right.collapsed .handle.r { display: none; }
   #nx-tag-studio .rhead .hclose { display: inline-grid; place-items: center; }
-  #nx-tag-studio .floor .tools { display: flex; }
-  #nx-tag-studio .floor .tools .btn { height: 36px; display: inline-flex; align-items: center; justify-content: center; }
+  #nx-tag-studio .floor .tools { display: flex; flex-wrap: wrap; overflow-x: visible; }
+  /* Every tool in sight on a phone: they share the width (히스토리 was cut off past the edge). */
+  #nx-tag-studio .floor .tools .btn { height: 36px; display: inline-flex; align-items: center; justify-content: center; flex: 1 0 auto; padding: 0 7px; font-size: 12px; white-space: nowrap; }
   #nx-tag-studio .floor .tools .loop { height: 36px; }
   #nx-tag-studio .peek { top: 8px; }
   #nx-tag-studio .foot { z-index: 8; border-top: 0; padding-top: 4px; }

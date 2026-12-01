@@ -2,6 +2,7 @@ import { NAI_SIZE_PRESETS, upscaleAnlas } from '../domain/nai/image-output';
 import { shareableJson } from '../services/export';
 import { cleanText, joinTags } from '../core/util/text.ts';
 import { resolveCharacter } from '../domain/character/roster.ts';
+import { nudeForbidden } from '../domain/character/tags';
 import type { CharacterInput } from '../domain/character/identity.ts';
 import { peelMain, peelStudioCharFields, splitStudioCostume } from './peel.ts';
 import {
@@ -51,7 +52,7 @@ const MODELS: Array<[string, string]> = [
   ['nai-diffusion-5-full', 'V5'],
 ];
 const SAMPLERS: Array<[string, string]> = [
-  ['', ''],
+  ['', '이미지 값'],
   ['k_euler_ancestral', 'Euler Ancestral'],
   ['k_euler', 'Euler'],
   ['k_dpmpp_2s_ancestral', 'DPM++ 2S Ancestral'],
@@ -60,14 +61,17 @@ const SAMPLERS: Array<[string, string]> = [
   ['k_dpmpp_sde', 'DPM++ SDE'],
 ];
 const SCHEDULERS: Array<[string, string]> = [
-  ['', ''], ['karras', 'Karras'], ['native', 'Native'], ['exponential', 'Exponential'],
+  ['', '이미지 값'], ['karras', 'Karras'], ['native', 'Native'], ['exponential', 'Exponential'],
 ];
+// '' adds nothing, as 'off' does: a blank box said nothing of that.
 const PERSON_MODES: Array<[string, string]> = [
-  ['', ''], ['gender', 'gender'], ['girls', 'girls'], ['people', 'people'], ['off', '안 넣기'],
+  ['', '안 넣기'], ['gender', '성별대로 (1girl, 1boy)'], ['girls', 'girls (2girls)'], ['people', 'people (2people)'], ['off', '안 넣기'],
 ];
 const WEIGHTS: Array<[string, string]> = [
-  ['', ''], ['0', '0'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5'],
+  ['', '없음'], ['0', '0'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5'],
 ];
+/** What a tab says (its id stays): 장면 is the whole picture's tags, 말로 고치기 asks the model to change them. */
+const TAB_NAMES: Record<string, string> = { main: '장면', llm: '말로 고치기' };
 
 type StyleRow = Record<string, unknown>;
 type CmdRow = { id: string; name: string; cmd: string; cmd_post: string };
@@ -761,14 +765,12 @@ export async function openTagStudio(card: unknown): Promise<void> {
     const negPane = m.presetPane === 'neg';
     return [
       sec('preset',
-        `<span class="name">선행 프리셋</span>
-        ${metaLoading ? '<span class="metaload" role="status"><i aria-hidden="true"></i>메타 불러오는 중…</span>' : ''}
-        <span class="grow"></span>
-        <button class="btn sm ${m.autoPerson ? 'on' : ''}" data-act="autoPerson" type="button">인원수 자동넣기 ${m.autoPerson ? '켬' : '끔'}</button>`,
+        `<span class="name">스타일</span>
+        ${metaLoading ? '<span class="metaload" role="status"><i aria-hidden="true"></i>메타 불러오는 중…</span>' : ''}`,
         `${optionBar({
           nameAttr: 'data-m="presetName"',
           nameValue: m.presetName,
-          placeholder: '프리셋 이름',
+          placeholder: '스타일 이름',
           selectAttr: 'data-opt="style"',
           options: optAdd(namedStyle(stylePresets).map((p) => {
             const id = cleanText(p.id, 120);
@@ -779,19 +781,24 @@ export async function openTagStudio(card: unknown): Promise<void> {
           popAct: 'stylePop',
         })}
         <div class="seg">
-          <button class="${negPane ? '' : 'on'}" data-act="presetPos" type="button">선행 프리셋</button>
-          <button class="${negPane ? 'on' : ''}" data-act="presetNeg" type="button">네거티브</button>
+          <button class="${negPane ? '' : 'on'}" data-act="presetPos" type="button">앞에 붙는 태그</button>
+          <button class="${negPane ? 'on' : ''}" data-act="presetNeg" type="button">빼는 태그</button>
         </div>
         ${negPane
-          ? `<textarea class="t big" data-m="neg" placeholder="이 샷의 네거티브.">${esc(m.neg)}</textarea>`
-          : `<textarea class="t big" data-m="presetPrompt" placeholder="선행으로 붙일 태그.">${esc(m.presetPrompt)}</textarea>`}
-        <div class="g2">
-          <label class="k">인원 태그<select data-m="personMode">${opts(PERSON_MODES, m.personMode)}</select></label>
+          ? `<textarea class="t big" data-m="neg" placeholder="이 그림에서 빼고 싶은 것 (네거티브).">${esc(m.neg)}</textarea>`
+          : `<textarea class="t big" data-m="presetPrompt" placeholder="이 스타일이 맨 앞에 붙이는 태그.">${esc(m.presetPrompt)}</textarea>`}
+        <div class="inline personrow">
+          <span class="k">인원 태그 (2girls …)</span>
+          <span class="grow"></span>
+          <button class="btn sm ${m.autoPerson ? 'on' : ''}" data-act="autoPerson" type="button">${m.autoPerson ? '켬' : '끔'}</button>
+        </div>
+        ${m.autoPerson ? `<div class="g2">
+          <label class="k">어떻게<select data-m="personMode">${opts(PERSON_MODES.filter(([v]) => v !== 'off' || m.personMode === 'off'), m.personMode)}</select></label>
           <label class="k">강조<select data-m="personWeight">${opts(WEIGHTS, m.personWeight)}</select></label>
         </div>
-        <label class="chk"><input type="checkbox" data-m="personSolo" ${m.personSolo ? 'checked' : ''}/> 1명이면 solo</label>`,
+        <label class="chk"><input type="checkbox" data-m="personSolo" ${m.personSolo ? 'checked' : ''}/> 1명이면 solo</label>` : ''}`,
       ),
-      sec('post', `<span class="name">main 후행</span>`,
+      sec('post', `<span class="name">장면 태그</span>`,
         `<textarea class="t big" data-m="post" placeholder="장면·구도·배경. 프리셋에 없는 것들.">${esc(m.post)}</textarea>`),
       sec('gset', `<span class="name">설정</span>`, genSettings()),
     ].join('');
@@ -801,14 +808,14 @@ export async function openTagStudio(card: unknown): Promise<void> {
     const l = state.llm;
     return [
       sec('llm',
-        `<span class="name">LLM 명령 프리셋</span>
+        `<span class="name">말로 고치기</span>
         <span class="grow"></span>
         <button class="btn sm" data-act="llmExport" type="button">내보내기</button>
         <button class="btn sm" data-act="llmImport" type="button">가져오기</button>`,
         `${optionBar({
           nameAttr: 'data-l="presetName"',
           nameValue: l.presetName,
-          placeholder: '명령 프리셋 이름',
+          placeholder: '자주 쓰는 말 이름',
           selectAttr: 'data-opt="llm"',
           options: optAdd(namedCmd(commandPresets).map((p) => (
             `<option value="${esc(p.id)}"${p.id === l.presetId ? ' selected' : ''}>${esc(p.name)}</option>`
@@ -816,14 +823,14 @@ export async function openTagStudio(card: unknown): Promise<void> {
           saveAct: 'llmSave',
           delAct: 'llmDel',
         })}
-        <label class="k">명령어
+        <label class="k">어떻게 고칠까
           <textarea class="t big" data-l="cmd" placeholder="예: 옷만 교복으로 바꾸고 구도는 그대로.">${esc(l.cmd)}</textarea>
         </label>
-        <label class="k">후행 명령어
-          <textarea class="t" data-l="cmdPost" placeholder="추가로 지킬 것.">${esc(l.cmdPost)}</textarea>
+        <label class="k">꼭 지킬 것
+          <textarea class="t" data-l="cmdPost" placeholder="예: 인원수는 그대로.">${esc(l.cmdPost)}</textarea>
         </label>
-        <button class="btn" data-act="llmRun" type="button" style="width:100%;height:38px">LLM 호출</button>
-        <p class="hint">LLM은 프롬프트 칸만 고칩니다. 이미지는 만들지 않습니다.</p>`,
+        <button class="btn" data-act="llmRun" type="button" style="width:100%;height:38px">태그 고쳐 받기</button>
+        <p class="hint">글 모델이 태그 칸만 고쳐요. 그림은 그리지 않아요. 고친 뒤 「생성」을 누르면 그려요.</p>`,
       ),
       sec('llmPeek', `<span class="name">조립 미리보기</span>`,
         `<pre id="assembledLlm" style="margin:0;white-space:pre-wrap;word-break:break-word;font-size:11.5px;color:#c8c6d6;background:rgba(20,22,29,.45);border-radius:8px;padding:8px">${esc(assembleText())}</pre>`),
@@ -859,20 +866,23 @@ export async function openTagStudio(card: unknown): Promise<void> {
         saveAct: 'charSave',
         delAct: 'charDel',
       }),
-      sec('ap', `<span class="name">${esc(tab?.label || 'C')}</span><textarea class="t" rows="1" inputmode="decimal" data-c="appearanceWeight" data-tab="${esc(tabId)}" aria-label="선행 외형 가중치" style="width:48px;min-height:0;height:28px;resize:none;padding:3px 6px">${normalizeCharacterWeight(c.appearanceWeight)}</textarea><button class="btn sm ${c.halfWeight ? 'on' : ''}" data-act="charHalfWeight" type="button" aria-pressed="${c.halfWeight === true}" title="선행 외형 태그의 기존 강조를 제거하고 입력한 가중치로 감쌉니다">약화</button>`,
+      sec('ap', `<span class="name">${esc(tab?.label || 'C')} · 외모</span><span class="hint" style="font-size:11px">강조</span><textarea class="t" rows="1" inputmode="decimal" data-c="appearanceWeight" data-tab="${esc(tabId)}" aria-label="외모 태그 강조" style="width:48px;min-height:0;height:28px;resize:none;padding:3px 6px">${normalizeCharacterWeight(c.appearanceWeight)}</textarea><button class="btn sm ${c.halfWeight ? 'on' : ''}" data-act="charHalfWeight" type="button" aria-pressed="${c.halfWeight === true}" title="외모 태그의 원래 강조를 빼고 적은 값으로 감싸요">약화</button>`,
         `<textarea class="t big" data-c="tags" data-tab="${esc(tabId)}" placeholder="1girl, long hair, blue eyes …">${esc(c.tags)}</textarea>`),
-      sec('po', `<span class="name">${esc((tab?.label || 'C').split(' ')[0] || 'C')} 후행</span>`,
+      sec('po', `<span class="name">이 그림에서만 (표정 · 동작)</span>`,
         `<textarea class="t" data-c="post" data-tab="${esc(tabId)}" placeholder="이 샷에서만 더할 것. 표정·상태 같은 것.">${esc(c.post)}</textarea>
-         <label class="k">UC
+         <label class="k">빼는 태그 (UC)
           <textarea class="t" data-c="uc" data-tab="${esc(tabId)}" style="min-height:56px">${esc(c.uc)}</textarea>
          </label>`),
       sec('costume',
-        `<span class="name">코스튬</span><select class="t" style="width:auto;max-width:150px;padding:3px 6px" data-c="wearState" data-tab="${esc(tabId)}" aria-label="옷 상태">${opts([
-          ['clothed', 'clothed · 입음'], ['torn', 'torn · 찢어짐'],
-          ['top_half', 'top_half · 상체 반라'], ['bottom_half', 'bottom_half · 하체 반라'], ['half', 'half · 상하의 반라'],
-          ['topless', 'topless · 상의 벗음'], ['bottomless', 'bottomless · 하의 벗음'],
-          ['topless_bottom_half', 'topless + 하체 반라'], ['top_half_bottomless', '상체 반라 + bottomless'], ['completely', 'completely · 완전 누드'],
-        ], c.wearState || 'clothed')}</select>`,
+        `<span class="name">옷</span><select class="t" style="width:auto;max-width:150px;padding:3px 6px" data-c="wearState" data-tab="${esc(tabId)}" aria-label="옷 상태">${opts([
+          ['clothed', '입음'], ['torn', '찢어짐'],
+          // Only someone the guard lets undress is offered more (nudeForbidden; applyStudioWearState holds to it too).
+          ...(nudeForbidden(stored) ? [] : [
+            ['top_half', '위 풀어짐'], ['bottom_half', '아래 풀어짐'], ['half', '위아래 풀어짐'],
+            ['topless', '위 벗음'], ['bottomless', '아래 벗음'],
+            ['topless_bottom_half', '위 벗음 · 아래 풀어짐'], ['top_half_bottomless', '위 풀어짐 · 아래 벗음'], ['completely', '다 벗음'],
+          ] as Array<[string, string]>),
+        ] as Array<[string, string]>, c.wearState || 'clothed')}</select>`,
         `${optionBar({
           nameAttr: `data-c="costumeName" data-tab="${esc(tabId)}"`,
           nameValue: c.costumeName || costume.name || '',
@@ -901,8 +911,9 @@ export async function openTagStudio(card: unknown): Promise<void> {
 
   function tabBtn(t: StudioTab): string {
     const on = state.active === t.id ? 'on' : '';
-    const lab = `<span class="lab">${esc(t.label)}</span>`;
-    return `<button class="tab ${on}" data-tab="${esc(t.id)}" type="button" title="${esc(t.label)}">${lab}</button>`;
+    const label = TAB_NAMES[t.id] || t.label;
+    const lab = `<span class="lab">${esc(label)}</span>`;
+    return `<button class="tab ${on}" data-tab="${esc(t.id)}" type="button" title="${esc(label)}">${lab}</button>`;
   }
 
   function renderTabs(): void {
@@ -917,7 +928,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
     charBar.innerHTML = chars.map(tabBtn).join('');
     if (remove) remove.disabled = !chars.some((t) => t.id === state.active);
     if (pick) {
-      const pairs: Array<[string, string]> = [['', '캐릭터 고르기'], ...roster
+      const pairs: Array<[string, string]> = [['', '＋ 캐릭터 넣기'], ...roster
         .filter((r) => cleanText(r.id, 80) || cleanText(r.name, 200))
         .map((r): [string, string] => [cleanText(r.id || r.name, 80), cleanText(r.name, 200) || cleanText(r.id, 80)])];
       pick.innerHTML = opts(pairs, '');
@@ -1129,7 +1140,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
   async function saveStylePreset(): Promise<void> {
     const name = cleanText(state.main.presetName, 200);
     if (!name) return toast('프리셋 이름을 적어 주세요.');
-    if (!await askYesNo(`「${name}」 선행 프리셋을 저장할까요?`)) return;
+    if (!await askYesNo(`「${name}」 스타일을 저장할까요?`)) return;
     const cur = styleById(state.main.presetId);
     if (cur && cleanText(cur.id, 120)) {
       cur.name = name;
@@ -1143,7 +1154,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
     }
     try {
       await persistCard({ presets: stylePresets });
-      toast('선행 프리셋을 저장했습니다.');
+      toast('스타일을 저장했습니다.');
     } catch (err) {
       toast(String((err as Error).message || err));
     }
@@ -1163,7 +1174,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
       while (stylePresets.some((p) => cleanText(p.name, 200) === `${name} ${n}`)) n++;
       name = `${name} ${n}`;
     }
-    if (!await askYesNo(`「${name}」 프리셋을 새로 만들까요? 지금 선행 태그와 설정, 이 이미지로 만듭니다.`)) return;
+    if (!await askYesNo(`「${name}」 프리셋을 새로 만들까요? 지금 앞에 붙는 태그와 설정, 이 그림으로 만들어요.`)) return;
     const id = nextId('p');
     const v5 = state.gen.model ? state.gen.model.includes('diffusion-5') : picked?.model_family === 'v5';
     const steps = Math.floor(Number(state.gen.steps));
@@ -1216,7 +1227,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
     state.main.presetName = '';
     try {
       await persistCard({ presets: stylePresets });
-      toast('선행 프리셋을 지웠습니다.');
+      toast('스타일을 지웠습니다.');
     } catch (err) {
       toast(String((err as Error).message || err));
     }
@@ -1993,6 +2004,8 @@ export async function openTagStudio(card: unknown): Promise<void> {
       }
       case 'autoPerson':
         state.main.autoPerson = !state.main.autoPerson;
+        // Turned on with no way picked, it added nothing: it starts by each one's gender (1girl, 1boy).
+        if (state.main.autoPerson && (!state.main.personMode || state.main.personMode === 'off')) state.main.personMode = 'gender';
         renderPanel();
         renderPeek();
         break;
