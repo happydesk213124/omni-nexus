@@ -757,9 +757,20 @@ async function toSettings(page: SoundPage, focus: Omit<SoundFocus, 'shown'>): Pr
     awaitingBack = true;
   } finally { toSettingsBusy = false; }
 }
-/** A person's TTS 캐릭터 sheet, by the name a line is spoken under: theirs, or a new card in that name. */
-function toSheetOf(speaker: string): Promise<void> {
+/**
+ * The 2.0 window on one of its places (and a person's sheet there), when that window is the one in use: 옴니 뷰어's own
+ * settings are its 옴니 뷰어 place, a person's voice is the 목소리 tab of their character sheet.
+ */
+async function toWindow(spec: { place: string; person?: string; tab?: number }): Promise<boolean> {
+  const open = Reflect.get(globalThis, '__OMNI_UI2_OPEN__');
+  if (typeof open !== 'function' || !(await (open as (spec: unknown) => Promise<boolean>)(spec))) return false;
+  awaitingBack = true;
+  return true;
+}
+/** A person's sheet, by the name a line is spoken under: in the 2.0 window their character's 목소리, else their TTS 캐릭터 card (or a new one in that name). */
+async function toSheetOf(speaker: string): Promise<void> {
   const person = context ? resolveTtsSpeaker(speaker, ttsData().characters, context.rosterScope) : null, name = person?.name || speaker;
+  if (await toWindow({ place: 'chars', person: name, tab: 2 })) return;
   return toSettings('people', { panel: 'tts-characters', search: name, sheet: { id: person?.id ?? '', name }, done: () => void backToViewer(true) });
 }
 /** The settings window closed. Told by the window, so nothing polls for it. Only a window the viewer sent the reader to counts. */
@@ -1997,13 +2008,13 @@ async function act(name: string): Promise<void> {
   // VOICE opens 소리: each sound's switch and level (its own old switch is Voice's there).
   else if (name === 'voice') await toggleSound();
   // Its settings live on a page of the settings window (감정 에셋 › 옴니 뷰어), see toSettings.
-  else if (name === 'set') await toSettings('asset', { panel: '', search: '' });
+  else if (name === 'set') { if (!(await toWindow({ place: 'viewer' }))) await toSettings('asset', { panel: '', search: '' }); }
   else if (name === 'cast') {
     // This reply's people in TTS 캐릭터, searched ("하린, 세라"), as the chat's 👨‍👩‍👧‍👦 opens the
     // illustration roster on a message's; a reply of one person opens their sheet.
     const people = replyPeople();
     if (people.length === 1) await toSheetOf(people[0]!);
-    else await toSettings('people', { panel: 'tts-characters', search: people.join(', ') });
+    else if (!(await toWindow({ place: 'chars' }))) await toSettings('people', { panel: 'tts-characters', search: people.join(', ') });
   }
   else if (name === 'narr') await toggleNarration();
   else if (name === 'bgm') await toggleBgm();

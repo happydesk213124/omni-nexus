@@ -2,20 +2,29 @@
 export function tagStudioCss(): string {
   return `
 #nx-tag-studio {
-  --bg: #0a0b0f;
-  --stage: #15161c;
-  --panel: #171922;
-  --panel-2: #1c1f2b;
-  --head: #222634;
-  --line: #2b2f3d;
-  --line-2: #3b4157;
-  --ink: #ecebf3;
-  --muted: #8b8fa3;
-  --accent: #b7a4ff;
-  --accent-2: #6d5cc6;
-  --pink: #e85a8c;
-  --pink-2: #bf3a68;
-  --ok: #6ee7b7;
+  color-scheme: dark;
+  /* the 2.0 shell's tokens (docs/ui-2.0-shell.html); --accent, --accent-ink and --accent-text are the reader's tint, set on the node */
+  --bg: #100f0d;
+  --stage: #141310;
+  --panel: #1b1916;
+  --panel-2: #27241e;
+  --head: #27241e;
+  --line: #37322a;
+  --line-2: #4a4338;
+  --ink: #f4f0e7;
+  --muted: #a59d8d;
+  --field: #141310;
+  --sunk: #171512;
+  --accent: #e8b84f;
+  --accent-ink: #201704;
+  --accent-text: #f0c868;
+  --accent-2: color-mix(in srgb, var(--accent) 70%, #000);
+  --soft: color-mix(in srgb, var(--accent) 15%, transparent);
+  --soft-line: color-mix(in srgb, var(--accent) 45%, transparent);
+  --pink: var(--accent);
+  --pink-2: var(--accent-2);
+  --ok: #4fc58d;
+  --bad: #f4728a;
   --shadow: 0 20px 60px rgba(0,0,0,.5);
   position: fixed;
   inset: 0;
@@ -29,13 +38,20 @@ export function tagStudioCss(): string {
   flex-direction: column;
   height: 100%;
 }
+#nx-tag-studio[data-mode="light"] {
+  color-scheme: light;
+  --bg: #f6f2ea; --stage: #ece6da; --panel: #fffdf8; --panel-2: #eee8db; --head: #eee8db; --line: #e1d9c8; --line-2: #cdc5b4;
+  --ink: #221d14; --muted: #756c5c; --field: #fffdf8; --sunk: #f3eee4; --ok: #1f9d63; --bad: #cf3f5c;
+  --accent-2: color-mix(in srgb, var(--accent) 80%, #fff);
+  --shadow: 0 20px 60px rgba(60,45,15,.22);
+}
 #nx-tag-studio * { box-sizing: border-box; }
 #nx-tag-studio button, #nx-tag-studio select, #nx-tag-studio textarea, #nx-tag-studio input { font: inherit; color: inherit; }
 #nx-tag-studio button { cursor: pointer; }
 #nx-tag-studio textarea { resize: vertical; }
 #nx-tag-studio select, #nx-tag-studio textarea, #nx-tag-studio input[type="text"], #nx-tag-studio input[type="number"] {
   width: 100%;
-  background: #0e1017;
+  background: var(--field);
   border: 1px solid var(--line);
   border-radius: 9px;
   padding: 8px 9px;
@@ -53,14 +69,14 @@ export function tagStudioCss(): string {
   display: flex; align-items: center; gap: 8px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--line);
-  background: #12141b;
+  background: var(--sunk);
 }
 #nx-tag-studio .title { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 #nx-tag-studio .title b { font-size: 14px; }
 #nx-tag-studio .title span { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #nx-tag-studio .tag {
-  font-size: 11px; color: var(--accent);
-  border: 1px solid #4a4177; background: #221d38;
+  font-size: 11px; color: var(--accent-text);
+  border: 1px solid var(--soft-line); background: var(--soft);
   border-radius: 999px; padding: 3px 8px; white-space: nowrap;
 }
 #nx-tag-studio .btn {
@@ -69,10 +85,10 @@ export function tagStudioCss(): string {
   border-radius: 8px; white-space: nowrap;
 }
 #nx-tag-studio .btn:hover { background: var(--panel-2); border-color: var(--line-2); }
-#nx-tag-studio .btn.on { background: #2b2350; border-color: #57499a; color: #ddd3ff; }
-#nx-tag-studio .btn.ok { background: #14241d; border-color: #2d5a48; color: var(--ok); }
+#nx-tag-studio .btn.on { background: var(--soft); border-color: var(--soft-line); color: var(--accent-text); }
+#nx-tag-studio .btn.ok { background: color-mix(in srgb, var(--ok) 14%, transparent); border-color: color-mix(in srgb, var(--ok) 45%, transparent); color: var(--ok); }
 #nx-tag-studio .btn.sm { height: 27px; padding: 0 8px; font-size: 12px; }
-#nx-tag-studio .btn.warn { color: #ff9db1; }
+#nx-tag-studio .btn.warn { color: var(--bad); }
 
 #nx-tag-studio .stage { min-height: 0; display: flex; position: relative; overflow: hidden; }
 
@@ -134,7 +150,7 @@ export function tagStudioCss(): string {
 #nx-tag-studio .tabrow .pick select { height: 26px; padding: 0 6px; font-size: 12px; }
 #nx-tag-studio .tabadd {
   width: 34px; border: 0; border-left: 1px solid var(--line);
-  background: transparent; color: var(--accent); font-size: 16px;
+  background: transparent; color: var(--accent-text); font-size: 16px;
 }
 
 #nx-tag-studio .body { flex: 1; min-height: 0; overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
@@ -169,8 +185,8 @@ export function tagStudioCss(): string {
 #nx-tag-studio .quota {
   display: block; width: 100%; text-align: left;
   padding: 8px 10px; border-radius: 9px;
-  border: 1px solid var(--line); background: #0e1017;
-  color: #c8c6d6; font-size: 11.5px; line-height: 1.45; white-space: pre-wrap;
+  border: 1px solid var(--line); background: var(--field);
+  color: var(--ink); font-size: 11.5px; line-height: 1.45; white-space: pre-wrap;
 }
 #nx-tag-studio .quota:hover { border-color: var(--line-2); color: var(--ink); }
 #nx-tag-studio .quota .qbar {
@@ -179,11 +195,11 @@ export function tagStudioCss(): string {
 }
 #nx-tag-studio .quota .qbar i {
   display: block; height: 100%; border-radius: 999px;
-  background: linear-gradient(90deg, #7c6cff, #c4b5fd);
+  background: linear-gradient(90deg, var(--accent-2), var(--accent));
 }
 #nx-tag-studio .seg { display: flex; gap: 6px; }
-#nx-tag-studio .seg button { flex: 1; height: 32px; border: 1px solid var(--line); background: #0e1017; border-radius: 8px; color: var(--muted); }
-#nx-tag-studio .seg button.on { background: #2b2350; border-color: #57499a; color: #ddd3ff; }
+#nx-tag-studio .seg button { flex: 1; height: 32px; border: 1px solid var(--line); background: var(--field); border-radius: 8px; color: var(--muted); }
+#nx-tag-studio .seg button.on { background: var(--soft); border-color: var(--soft-line); color: var(--accent-text); }
 #nx-tag-studio .chk { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); user-select: none; }
 #nx-tag-studio .chk input { width: auto; height: auto; }
 #nx-tag-studio textarea.t { min-height: 74px; font-size: 12px; }
@@ -193,14 +209,14 @@ export function tagStudioCss(): string {
 #nx-tag-studio .cbar {
   position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
   display: flex; gap: 6px; padding: 5px;
-  background: rgba(20,22,29,.86); border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel) 86%, transparent); border: 1px solid var(--line);
   border-radius: 8px; backdrop-filter: blur(10px); z-index: 5;
   max-width: calc(100% - 20px); overflow: auto; scrollbar-width: none;
 }
 #nx-tag-studio .cbar::-webkit-scrollbar { display: none; }
 #nx-tag-studio .viewport { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: grab; }
 #nx-tag-studio .viewport.grabbing { cursor: grabbing; }
-#nx-tag-studio .viewport.dropok { outline: 2px dashed #7c6cff; outline-offset: -8px; }
+#nx-tag-studio .viewport.dropok { outline: 2px dashed var(--accent); outline-offset: -8px; }
 #nx-tag-studio .frame { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 #nx-tag-studio .frame canvas { display: block; border-radius: 4px; box-shadow: var(--shadow); }
 #nx-tag-studio .dots {
@@ -217,9 +233,9 @@ export function tagStudioCss(): string {
   position: absolute; transform: translate(-50%, -50%);
   min-width: 96px; min-height: 64px; padding: 6px 16px; box-sizing: border-box;
   display: grid; place-items: center; align-content: center; line-height: 1.1;
-  font-size: 22px; font-weight: 800; color: #12101c;
+  font-size: 22px; font-weight: 800; color: var(--accent-ink);
   background: var(--accent); border-radius: 999px;
-  box-shadow: 0 0 0 4px rgba(183,164,255,.28);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 28%, transparent);
   cursor: grab; touch-action: none; white-space: nowrap;
   pointer-events: auto;
   user-select: none;
@@ -262,11 +278,11 @@ export function tagStudioCss(): string {
   width: 32px; height: 28px; padding: 0;
   font-size: 16px;
 }
-#nx-tag-studio .dot.auto { background: #4a4f66; color: #cfd2e0; box-shadow: none; }
-#nx-tag-studio .dot.sel { background: var(--pink); color: #fff; box-shadow: 0 0 0 3px rgba(232,90,140,.25); }
+#nx-tag-studio .dot.auto { background: var(--line-2); color: var(--ink); box-shadow: none; }
+#nx-tag-studio .dot.sel { background: var(--accent); color: var(--accent-ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
 #nx-tag-studio .readout {
   position: absolute; left: 10px; bottom: 10px; z-index: 5;
-  display: flex; align-items: center; flex-wrap: wrap; gap: 4px; max-width: calc(100% - 20px); font-size: 9px; color: #cfd2e0;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px; max-width: calc(100% - 20px); font-size: 9px; color: var(--ink);
   background: rgba(8,9,13,.12); border: 1px solid rgba(148,153,173,.06);
   padding: 1px 3px; border-radius: 3px;
   pointer-events: none;
@@ -275,45 +291,45 @@ export function tagStudioCss(): string {
   position: absolute; right: 28px; top: 48px; z-index: 10;
   width: min(360px, calc(100% - 48px)); max-height: calc(100% - 64px);
   overflow: auto;
-  background: rgba(20,22,29,.52); border: 1px solid rgba(255,255,255,.12);
+  background: color-mix(in srgb, var(--panel) 52%, transparent); border: 1px solid var(--line);
   border-radius: 12px; padding: 10px; box-shadow: var(--shadow);
   backdrop-filter: blur(8px);
   display: none;
 }
 #nx-tag-studio .peek.on { display: block; }
 #nx-tag-studio .peek h4 { margin: 0 0 6px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-#nx-tag-studio .peek pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 11.5px; color: #c8c6d6; }
+#nx-tag-studio .peek pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 11.5px; color: var(--ink); }
 
 #nx-tag-studio .rhead {
   display: flex; align-items: center; justify-content: space-between;
   padding: 8px 10px; border-bottom: 1px solid var(--line);
   background: var(--panel-2); font-size: 12px; font-weight: 650;
 }
-#nx-tag-studio .count { background: #2b2350; border: 1px solid #57499a; color: #ddd3ff; border-radius: 999px; font-size: 10px; padding: 1px 7px; }
+#nx-tag-studio .count { background: var(--soft); border: 1px solid var(--soft-line); color: var(--accent-text); border-radius: 999px; font-size: 10px; padding: 1px 7px; }
 #nx-tag-studio .hgrid { flex: 1; min-height: 0; overflow: auto; padding: 8px; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: max-content; gap: 8px; align-content: start; }
-#nx-tag-studio .hitem { position: relative; aspect-ratio: 1; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: #0e1017; cursor: pointer; }
+#nx-tag-studio .hitem { position: relative; aspect-ratio: 1; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--field); cursor: pointer; }
 #nx-tag-studio .hitem img { width: 100%; height: 100%; object-fit: cover; display: block; }
-#nx-tag-studio .hitem.on { border-color: var(--accent-2); box-shadow: 0 0 0 2px rgba(183,164,255,.25); }
-#nx-tag-studio .hitem b { position: absolute; left: 5px; bottom: 4px; font-size: 10px; padding: 1px 5px; border-radius: 999px; background: rgba(8,9,13,.7); color: #dcd8ee; font-weight: 600; }
+#nx-tag-studio .hitem.on { border-color: var(--accent-2); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+#nx-tag-studio .hitem b { position: absolute; left: 5px; bottom: 4px; font-size: 10px; padding: 1px 5px; border-radius: 999px; background: rgba(8,9,13,.7); color: #f4f0e7; font-weight: 600; }
 #nx-tag-studio .hitem .hdel {
   position: absolute; right: 4px; top: 4px; width: 24px; height: 24px; padding: 0;
   display: grid; place-items: center; border: 0; border-radius: 999px;
-  background: rgba(8,9,13,.72); color: #f3c2d2; font-size: 11px; line-height: 1; cursor: pointer;
+  background: rgba(8,9,13,.72); color: var(--bad); font-size: 11px; line-height: 1; cursor: pointer;
 }
-#nx-tag-studio .hitem .hdel:hover { background: #8a2a4a; color: #fff; }
+#nx-tag-studio .hitem .hdel:hover { background: var(--bad); color: #fff; }
 #nx-tag-studio .hitem.loading::after {
   content: ''; position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px;
-  border: 3px solid rgba(183,164,255,.25); border-top-color: var(--accent); border-radius: 50%;
+  border: 3px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); border-radius: 50%;
   animation: nx-tag-studio-spin .7s linear infinite;
 }
 #nx-tag-studio .metaload { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); white-space: nowrap; }
 #nx-tag-studio .metaload i {
-  width: 11px; height: 11px; border: 2px solid rgba(183,164,255,.25); border-top-color: var(--accent);
+  width: 11px; height: 11px; border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent);
   border-radius: 50%; animation: nx-tag-studio-spin .7s linear infinite;
 }
 #nx-tag-studio .rfoot { padding: 8px; border-top: 1px solid var(--line); flex: 0 0 auto; background: var(--panel); }
 
-#nx-tag-studio .floor { display: flex; flex-direction: column; background: #12141b; }
+#nx-tag-studio .floor { display: flex; flex-direction: column; background: var(--sunk); }
 #nx-tag-studio .floor .tools {
   display: none;
   gap: 5px;
@@ -325,12 +341,12 @@ export function tagStudioCss(): string {
 #nx-tag-studio .foot {
   display: flex; align-items: center; gap: 6px;
   padding: 7px 10px calc(7px + env(safe-area-inset-bottom));
-  border-top: 1px solid var(--line); background: #12141b;
+  border-top: 1px solid var(--line); background: var(--sunk);
 }
 #nx-tag-studio .gen {
   flex: 1; height: 40px; border: 0; border-radius: 10px;
-  background: linear-gradient(180deg, #ef6d9c, var(--pink-2));
-  color: #fff; font-weight: 800; letter-spacing: .04em;
+  background: var(--accent);
+  color: var(--accent-ink); font-weight: 800; letter-spacing: .04em;
 }
 #nx-tag-studio .gen:active { transform: translateY(1px); }
 #nx-tag-studio .foot .btn, #nx-tag-studio .gen {
@@ -352,7 +368,7 @@ export function tagStudioCss(): string {
 #nx-tag-studio .toast {
   position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%);
   z-index: 60; max-width: min(92vw, 460px); text-align: center;
-  background: #29213d; border: 1px solid #574a86; color: var(--ink);
+  background: var(--soft); border: 1px solid var(--soft-line); color: var(--ink);
   padding: 9px 14px; border-radius: 11px; font-size: 12.5px; box-shadow: var(--shadow);
 }
 
@@ -371,7 +387,7 @@ export function tagStudioCss(): string {
   position: absolute; inset: 0;
   display: grid; place-items: center;
   border: 1px solid var(--line); border-left: 0;
-  border-radius: 0 9px 9px 0; background: #0e1017; color: var(--ink);
+  border-radius: 0 9px 9px 0; background: var(--field); color: var(--ink);
   pointer-events: none; font-weight: 700;
 }
 #nx-tag-studio .optcaret select {
@@ -386,17 +402,17 @@ export function tagStudioCss(): string {
 #nx-tag-studio .spop { position: fixed; inset: 0; z-index: 70; background: rgba(8,9,13,.35); }
 #nx-tag-studio .spop-card {
   position: fixed; overflow-y: auto; padding: 8px;
-  background: #12141c; border: 1px solid var(--line-2); border-radius: 12px; box-shadow: var(--shadow);
+  background: var(--panel); border: 1px solid var(--line-2); border-radius: 12px; box-shadow: var(--shadow);
 }
 #nx-tag-studio .stiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
 #nx-tag-studio .stile {
   position: relative; aspect-ratio: 1 / 1; padding: 0; overflow: hidden;
-  border: 1px solid var(--line); border-radius: 10px; background: #0e1017; color: #fff; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); cursor: pointer;
 }
 #nx-tag-studio .stile img, #nx-tag-studio .stile .noimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 #nx-tag-studio .stile .noimg {
   display: grid; place-items: center; font-style: normal; font-size: 22px; color: var(--muted);
-  background: linear-gradient(160deg, #1b1f2c, #0c0e14);
+  background: linear-gradient(160deg, var(--panel-2), var(--field));
 }
 #nx-tag-studio .stile span {
   position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 5px 5px;
@@ -420,7 +436,7 @@ export function tagStudioCss(): string {
 #nx-tag-studio .spinveil.on { display: grid; }
 #nx-tag-studio .spin {
   width: 54px; height: 54px;
-  border: 4px solid rgba(183,164,255,.22);
+  border: 4px solid color-mix(in srgb, var(--accent) 22%, transparent);
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: nx-tag-studio-spin .7s linear infinite;

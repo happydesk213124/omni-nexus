@@ -46,6 +46,8 @@ export interface Provider {
   move?: (ids: string[], folder: string) => Promise<void>;
   /** Makes a folder and resolves with its id. */
   addFolder?: (name: string) => Promise<string>;
+  /** A tile dragged onto another takes its place: a list whose order is its own (스타일). */
+  reorder?: (id: string, onto: string) => Promise<void>;
 }
 
 /** Where the name of a folder being made is typed (kept by the shell like any field). */

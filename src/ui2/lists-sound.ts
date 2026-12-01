@@ -29,11 +29,12 @@ function sub(item: SoundItem): string {
 
 function items(kind: SoundKind, query: Query): Item[] {
   const words = query.find.trim().toLowerCase();
-  // 파일 is what is kept in the module; the third choice is YouTube for music and a link for effects.
-  const scoped = list(kind).filter(item => query.scope === 0 || (query.scope === 1 ? item.source === 'asset' : item.source === (kind === 'bgm' ? 'youtube' : 'url')));
-  const tile = (item: SoundItem): Item => [item.name, sub(item), '', item.key];
-  // Searching looks through every folder at once; otherwise the list shows one folder, with the folders as tiles at the top.
-  if (words) return scoped.filter(item => `${item.name} ${item.tags.join(' ')} ${item.note || ''}`.toLowerCase().includes(words)).map(tile);
+  // 전체 is every sound at once, 폴더 the same by folder; 파일 is what is kept in the module, the last YouTube for music and
+  // a link for effects (both every one of that kind, folders or not).
+  const scoped = list(kind).filter(item => query.scope < 2 || (query.scope === 2 ? item.source === 'asset' : item.source === (kind === 'bgm' ? 'youtube' : 'url')));
+  const tile = (item: SoundItem): Item => [item.name, query.scope === 1 || !item.folder ? sub(item) : `${item.folder} · ${sub(item)}`, '', item.key];
+  // Searching looks through every folder at once, and only 폴더 shows one folder at a time, with the folders as tiles at the top.
+  if (words || query.scope !== 1) return scoped.filter(item => !words || `${item.name} ${item.tags.join(' ')} ${item.note || ''} ${item.folder || ''}`.toLowerCase().includes(words)).map(tile);
   const here = inside[kind];
   if (here) return [['‹ 전체', here, '', FOLDER], ...scoped.filter(item => item.folder === here).map(tile)];
   const folders = soundData().folders[kind].map((name): Item => [`📁 ${name}`, `${scoped.filter(item => item.folder === name).length}${kind === 'bgm' ? '곡' : '개'}`, '', FOLDER + name]);

@@ -2,6 +2,8 @@ import { omniTts } from '../services/tts-runtime';
 import { openTtsSettings } from './host-utils';
 import { risuHost } from '../core/host';
 import layout from './layout.json';
+import { getConfig } from '../services/context';
+import { uiLook } from '../domain/ui-tint';
 
 let popup: (() => void) | undefined;
 let waiting: { action: () => Promise<void> | void; reservation: number } | undefined;
@@ -23,11 +25,14 @@ async function showChatActivation(): Promise<void> {
   const holder=document.createElement('div');holder.innerHTML=layout.dialogs;
   const node=holder.querySelector<HTMLDialogElement>('#audio-unlock-dialog')!;
   node.id='omnitts-chat-activation';
-  node.style.cssText='width:min(380px,calc(100vw - 40px));box-sizing:border-box;border:1px solid #7543bf;border-radius:14px;padding:20px;background:#101622;color:#eee;font:14px/1.5 sans-serif';
+  // In the reader's look (관리 › 화면 › 밝기 · 색), as the settings window and the floating viewer.
+  const look=uiLook(getConfig().card as {ui_theme?:unknown;ui_tint?:unknown},typeof matchMedia==='function'&&matchMedia('(prefers-color-scheme: light)').matches);
+  const [panel,panel2,line,text]=look.light?['#fffdf8','#eee8db','#e1d9c8','#221d14']:['#1b1916','#27241e','#37322a','#f4f0e7'];
+  node.style.cssText=`width:min(380px,calc(100vw - 40px));box-sizing:border-box;border:1px solid ${line};border-radius:18px;padding:20px;background:${panel};color:${text};font:14px/1.5 system-ui,"Noto Sans KR",sans-serif;box-shadow:0 20px 60px rgba(0,0,0,.45)`;
   const buttons=[...node.querySelectorAll<HTMLButtonElement>('button')];
-  for(const button of buttons){button.id+='-chat';button.style.cssText='min-height:40px;padding:8px 14px;margin:4px;border:1px solid #ffffff30;border-radius:10px;background:#1b2434;color:#fff;cursor:pointer';}
+  for(const button of buttons){button.id+='-chat';button.style.cssText=`min-height:40px;padding:8px 16px;margin:4px;border:0;border-radius:12px;background:${panel2};color:${text};font:600 14px/1 system-ui,sans-serif;cursor:pointer`;}
   const confirm=buttons.find(button=>button.id==='audio-unlock-confirm-chat')!,cancel=buttons.find(button=>button.id==='audio-unlock-cancel-chat')!;
-  confirm.style.background='#7132f5';
+  confirm.style.background=look.accent;confirm.style.color=look.ink;
   let closed=false;
   const close=async()=>{if(closed)return;closed=true;node.remove();if(chatPopup===node)chatPopup=undefined;if(!settingsOpen())await host.hideContainer?.();};
   // The window is hidden only once the unlock has settled (or three seconds passed): WebKit stopped the sound of a

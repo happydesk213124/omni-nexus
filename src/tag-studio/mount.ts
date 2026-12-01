@@ -42,6 +42,8 @@ import {
 import { formatStudioQuota, studioQuotaFillPct } from './quota.ts';
 import { replaceInlinePhotoAfterSave } from './replace-inline.ts';
 import { tagStudioCss } from './styles.ts';
+import { getConfig } from '../services/context';
+import { lookVars, uiLook } from '../domain/ui-tint';
 
 const MODELS: Array<[string, string]> = [
   ['', ''],
@@ -247,6 +249,10 @@ export async function openTagStudio(card: unknown): Promise<void> {
 
   const root = document.createElement('div');
   root.id = 'nx-tag-studio';
+  // The reader's look (관리 › 화면): light or dark, and their tint as the accent.
+  const look = uiLook(getConfig().card as { ui_theme?: unknown; ui_tint?: unknown }, typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches);
+  root.dataset.mode = look.light ? 'light' : 'dark';
+  root.setAttribute('style', lookVars(look));
   const style = document.createElement('style');
   style.textContent = tagStudioCss();
   root.append(style);

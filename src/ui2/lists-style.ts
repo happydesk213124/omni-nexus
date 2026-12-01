@@ -1,5 +1,6 @@
 import type { StylePreset } from '../core/types';
 import { extractNaiMetadata, naiMetaHasPrompt } from '../domain/nai-meta/index';
+import { getPresetLookPreviewUrl, getPresetVibePreviewUrl } from '../services/context';
 import { savePresetFolders } from '../services/folders';
 import { peekFolderData } from '../storage/folder-data';
 import type { AssetJob } from './assets';
@@ -21,6 +22,8 @@ const active = (): string => String(read('card.active_preset_id') || '');
 const second = (): string => String(read('card.secondary_preset_id') || '');
 const folders = () => peekFolderData()?.presets || [];
 
+/** A style's 참고컷: the one the settings carry, else the one read from the device (a save sends the settings without it). */
+export const lookOf = (preset: StylePreset): string => picture(preset.look_preview_url || getPresetLookPreviewUrl(String(preset.id)));
 /** A preview is a data URL in the settings: it is turned into an object URL once, so a redraw does not parse it again. */
 const pictures = new Map<string, string>();
 function picture(data: string | undefined): string {
@@ -37,11 +40,28 @@ function picture(data: string | undefined): string {
   } catch { return ''; }
 }
 
+/**
+ * The 참고컷 of the styles are read from the device when they are first shown (the 1.x style tab asked for them as it
+ * opened): until then the settings carry none, and every tile would show its first letter.
+ */
+let looksAsked = false, looksRead: (() => void) | null = null;
+/** Told when the 참고컷 have been read, so the tiles are drawn again with them. */
+export function onStyleLooks(listener: () => void): void { looksRead = listener; }
+export function askStyleLooks(): void {
+  if (looksAsked) return;
+  looksAsked = true;
+  const native = Reflect.get(globalThis, '__INLAY_NATIVE__') as { hydrateSettingsPreviews?: (tab: string) => Promise<boolean> } | undefined;
+  void Promise.resolve(native?.hydrateSettingsPreviews?.('style_presets'))
+    .then(first => { if (first) looksRead?.(); })
+    .catch(() => { looksAsked = false; });
+}
+
 function items(query: Query): Item[] {
+  askStyleLooks();
   const words = query.find.trim().toLowerCase();
   const tile = (preset: StylePreset): Item => [
     preset.name || '이름 없음', preset.model_family === 'v5' ? 'NAI5' : 'NAI4',
-    String(preset.id) === active() ? '1순위' : String(preset.id) === second() ? '2순위' : '', String(preset.id), picture(preset.look_preview_url),
+    String(preset.id) === active() ? '1순위' : String(preset.id) === second() ? '2순위' : '', String(preset.id), lookOf(preset),
   ];
   if (words) return presets().filter(preset => `${preset.name} ${preset.positive}`.toLowerCase().includes(words)).map(tile);
   if (inside) {
@@ -125,7 +145,8 @@ addStore('sty', {
 /** The picture a row of the style sheet shows: its 참고컷 or its own Vibe picture. */
 export function stylePicture(row: string): string {
   const preset = byId(editing);
-  return picture(row === '예시 그림' ? preset?.look_preview_url : row === 'Vibe 그림' ? preset?.vibe_preview_url : '');
+  if (!preset) return '';
+  return row === '예시 그림' ? lookOf(preset) : row === 'Vibe 그림' ? picture(preset.vibe_preview_url || getPresetVibePreviewUrl(String(preset.id))) : '';
 }
 
 const base64 = async (file: File): Promise<string> => {
@@ -243,6 +264,14 @@ export const STYLE_LIST: Provider = {
   },
   title: () => byId(editing)?.name || '스타일',
   folders: () => folders().map((folder): [string, string] => [folder.id, folder.name]),
+  // The presets' own order is the order (1.x's tile drag): the one dragged takes the place of the one it is set down on.
+  reorder: async (id, onto) => {
+    const all = presets(), from = all.findIndex(preset => String(preset.id) === id), to = all.findIndex(preset => String(preset.id) === onto);
+    if (from < 0 || to < 0 || from === to) return;
+    const next = [...all], [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved!);
+    await save(next);
+  },
   // A style sits in one folder at most: moving takes it out of the others first.
   move: async (ids, folder) => { const moved = new Set(ids); await savePresetFolders(folders().map(row => ({ ...row, members: [...row.members.filter(id => !moved.has(id)), ...(row.id === folder ? ids : [])] }))); },
   addFolder: async name => {

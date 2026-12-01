@@ -49,7 +49,7 @@ const PROMPTS_DIR = resolve(configRoot, 'prompts');
 const PLUGIN_ID = 'omni-nexus';
 const VENDOR_PLUGIN_ID_NEEDLE = 'var Zt = "inlay-nexus-native"';
 const VENDOR_PLUGIN_ID_PATCH = `var Zt = "${PLUGIN_ID}"`;
-const PLUGIN_VERSION = '1.6.9';
+const PLUGIN_VERSION = '2.0.0';
 
 /** The version string the frozen UI bundle hardcodes for its footer. */
 const VENDOR_VERSION_NEEDLE = 'He = "1.3.0"';
@@ -1002,6 +1002,19 @@ const VENDOR_CURATION_PANEL_PATCH =
         <div class="card">
           <strong>Omni Nexus 업데이트 내역</strong>
           <div class="muted" style="margin-top:8px">정식 출시 안내와 주요 기능을 먼저 확인하세요. 이전 개발 버전 기록은 아래에서 펼칠 수 있습니다.</div>
+        </div>
+        <div class="card" style="margin-top:14px">
+          <strong>2.0.0 · 새 설정창과 Omni 창</strong>
+          <div class="muted" style="margin-top:8px">2026.12.01 · 설정창을 처음부터 다시 만들고, 채팅의 떠 있는 창 셋을 Omni 창 하나로 합쳤어요.</div>
+          <ul style="margin:10px 0 0;padding-left:18px;line-height:1.55;color:#c9d4e6;font-size:13px">
+            <li><strong>새 설정창</strong>: 홈에서 곳(그림 · 소리 · 옴니 뷰어 · 캐릭터 · 스타일 · 프롬프트 · 목소리 · 음악 · 효과음 · 갤러리 · API 연결 · 관리)을 고르고, 고친 것은 바로 저장돼요. 위의 찾기로 설정 이름을 찾을 수 있어요.</li>
+            <li><strong>빠른 설정</strong>: 팝업이 아니라 설정창 안의 한 곳이에요. 켠 기능에 필요한 것만 묻고, 「적용」을 누를 때 한 번에 바뀌어요.</li>
+            <li><strong>목록</strong>: 스타일 · 캐릭터 · 음악 · 효과음을 그림 타일로 보여 줘요. 타일을 꾹 눌러 끌면 폴더에 넣거나 순서를 바꿀 수 있고, 음악 · 효과음은 타일의 ▶로 바로 들어요.</li>
+            <li><strong>캐릭터</strong>: 옷마다 대표 그림과 전신샷, 옷 줄마다 「그대로 두기」, 목소리 탭의 「어울리는 목소리 추천」(JEV · 임베딩 · 글 모델로 후보를 보고 고르기)이 있어요.</li>
+            <li><strong>Omni 창</strong>: 그림 · 대사 · 음악 · 인물 · 설정이 창 하나에 있어요. 설정에서 스타일을 그림으로 고르고, 인물에서 사람을 찾아 옷을 바로 갈아입혀요. −를 누르면 🏵️ 하나로 접혀요.</li>
+            <li><strong>옴니 뷰어</strong>: 뷰어의 설정 · 인물 버튼이 새 설정창의 그 자리로 열려요.</li>
+            <li><strong>색</strong>: 샷 태그 수정과 음성 재생 허락 창도 관리 › 화면의 밝기와 색을 따라요.</li>
+          </ul>
         </div>
         <div class="card" style="margin-top:14px">
           <strong>1.6.9 · 캐릭터 목록 저장 위치 · 목소리 다중선택 · 블록 괄호</strong>
@@ -10037,8 +10050,8 @@ const VENDOR_RISU_NAV_FN_PATCH =
     if (enabled) {
       if (!t.hamburgerButtonRegistered) {
         const registered = await D("registerButton", () => k.registerButton({
-          name: "⚛️Omni Nexus",
-          icon: "⚛️",
+          name: "🏵️Omni Nexus",
+          icon: "🏵️",
           iconType: "html",
           location: "hamburger",
           id: "omni-nexus-hamburger"
@@ -10047,8 +10060,8 @@ const VENDOR_RISU_NAV_FN_PATCH =
       }
       if (!t.chatMenuButtonRegistered) {
         const registered = await D("registerButton", () => k.registerButton({
-          name: "⚛️Omni Nexus",
-          icon: "⚛️",
+          name: "🏵️Omni Nexus",
+          icon: "🏵️",
           iconType: "html",
           location: "chat",
           id: "omni-nexus-chat-menu"
@@ -10072,7 +10085,7 @@ const VENDOR_RISU_NAV_FN_PATCH =
 const VENDOR_RISU_NAV_BOOT_NEEDLE =
   `typeof k.registerSetting == "function" && await D("registerSetting", () => k.registerSetting("Inlay Nexus", At, "🖼️", "html", "inlay-nexus-settings"), null), await syncQuickSettingsButton((t.backendSettings?.card || {}).show_risu_settings_button !== !1), await Rt();`;
 const VENDOR_RISU_NAV_BOOT_PATCH =
-  `typeof k.registerSetting == "function" && await D("registerSetting", () => k.registerSetting("⚛️Omni Nexus", At, '<span aria-hidden="true" style="display:inline-grid;width:100%;height:100%;min-width:30px;min-height:30px;place-items:center;border-radius:10px;background:#7132f5;color:#fff">⚛️</span>', "html", "omni-nexus-settings"), null), await syncQuickSettingsButton((t.backendSettings?.card || {}).show_risu_settings_button !== !1), await syncRisuNavButtons(!0), await Rt(), typeof nxBindLiveSettings == "function" && nxBindLiveSettings();`;
+  `typeof k.registerSetting == "function" && await D("registerSetting", () => k.registerSetting("🏵️Omni Nexus", At, '<span aria-hidden="true" style="display:inline-grid;width:100%;height:100%;min-width:30px;min-height:30px;place-items:center;border-radius:10px;background:#2a2112;color:#e8b84f">🏵️</span>', "html", "omni-nexus-settings"), null), await syncQuickSettingsButton((t.backendSettings?.card || {}).show_risu_settings_button !== !1), await syncRisuNavButtons(!0), await Rt(), typeof nxBindLiveSettings == "function" && nxBindLiveSettings();`;
 
 /** Full save: tab-agnostic chars/prompts + llm_roles; silent mode for close. */
 const VENDOR_XA_FULL_NEEDLE =
@@ -15654,7 +15667,7 @@ const VENDOR_HEAD_HELP_DEFAULT_NEEDLE =
 const VENDOR_HEAD_HELP_DEFAULT_PATCH =
   `  const HEAD_HELP_DEFAULT = {
     title: "${PLUGIN_VERSION}",
-    body: "1.6.9 · 캐릭터 목록 저장 위치(로어북 · 플러그인 저장소) · 고아 메모리 정리 · 전역 로스터 폴더 · 타일 Shift·Ctrl+클릭 · Gemini·ElevenLabs 목소리 다중선택 · 스트리밍 태그 블록 괄호([[ ]] · ⟦ ⟧ · %% · $$ · @@) · 1.6.8 · 스타일 프리셋도 캐릭터처럼 끌기(보라색 줄이 그림 위에) · 꾹 눌러 메뉴 0.25초 단축 · Character assets unavailable 오류 수정 · 1.6.7 · 📁 폴더(삽화 캐릭터·스타일 프리셋, 끌어서 옮기기·순서 바꾸기) · 폴더 공통 태그·폴더 메모 · ElevenLabs TTS(네 번째 음성 엔진) · 대사 중간 감정 태그 · 생각 에코 · 텍스트 대사도 같이 강조하기 · 1.6.6 · ⭐ 즐겨찾기(채팅 그림·크게보기) · ✕ 채팅에서 그림 빼기 · 이미지 탐색 타일 수정 · 뷰어 다시 열어도 삽화·BGM 유지 · 1.6.5 · Gemini TTS(세 번째 음성 엔진) · 효과음 설명 붙이기·JEV 후보 255개 · 감정 에셋 자동 누끼·편집 · 새 채팅에 예전 캐릭터가 나오던 문제 수정 · 1.6.0 · Irodori TTS(내 PC 음성 엔진)·목소리 프리셋 · ComfyUI MOSS 레이아웃과 받은 그대로 저장 · 1.5.3 · 1.5.3 · 음성 선택이 임베딩이면 새 화자도 LLM 없이 이모지·로어북으로 목소리 · 1.5.2 · 첫 채팅에서도 🟪·옴니 뷰어의 ✒️로 세션 작가의 노트 · 1.5.1 · 감정 에셋 nude는 삽화와 같은 노출 태그 + nsfw · 빼기 기본값 줄임, 기본값으로 버튼 · 첫 채팅에서도 세션 작가의 노트 · 1.5.0 · 쓰고 싶은 것만 켜세요(삽화만·TTS만·소리만 가능) · ⚡ 빠른 설정 새로 · BGM·효과음·목소리 고르기 개선 · 속도·배터리 · 1.4.16 · BGM이 같은 곡만 돌지 않게: 태그가 겹치는 곡 최대 10곡 중에서 큐 뒤 400자(임베딩)와 곡의 「상황」으로 고르고, 임베딩이 없으면 그중 무작위 · 예제 187곡에 상황 추가 · 1.4.15 · ⚡ 빠른 설정 새로 만듦: 창 크기 고정·단계 목록·BGM/효과음 따로·이미지 수와 만화 비율 더 잘게·API 키는 필요한 것만, 👁와 확인 버튼 · 1.4.14 · 효과음 「임베딩만」·앞뒤 문단과 상황으로 고르기·예제 효과음에 의성어·상황, 18개 추가·ElevenLabs 묶음 만들기·같은 봇 캐릭터끼리 목소리 안 겹침·태그는 영어로, 기본 음성은 영어 이름과 함께 · 1.4.13 · 속도·배터리 최적화: 시작할 때 채팅을 읽지 않음·그림 생성 중 봇 읽기 26→3번·스타일을 페이지에 한 번만·바로가기툴 Lua 트리거를 정규식으로·TTS/BGM 꺼지면 채팅 감시 안 함 · 1.4.12 · LLM이 등록된 코스튬을 못 바꿈([base], 태그로 그 그림만 추가)·전역 캐릭터는 현재 페르소나만(UserInfo 아래 토글)·전역 캐릭터를 현재 챗으로 이동(여러 명 가능)·TTS에 JEV 작가의 노트·첫 대사 이모지에서 학생은 어린이로 안 잡힘·감정 에셋 태그 빼기 칸과 무기/기타 빼기 스위치 · 1.4.11 · 스트리밍에서 이 채팅에 안 나온 전역 캐릭터는 명단에서 제외(깡통봇 엑스트라 방지)·POV 시점 인물은 LLM이 고른 것만(옷 상태 태그 없음, completely만 nude)·생성 옵션에 Effort(모델 설정과 같은 값)·프리셋 참고컷 태그 변경"
+    body: "2.0.0 · 2.0.0 · 새 설정창과 Omni 창 · 1.6.9 · 캐릭터 목록 저장 위치(로어북 · 플러그인 저장소) · 고아 메모리 정리 · 전역 로스터 폴더 · 타일 Shift·Ctrl+클릭 · Gemini·ElevenLabs 목소리 다중선택 · 스트리밍 태그 블록 괄호([[ ]] · ⟦ ⟧ · %% · $$ · @@) · 1.6.8 · 스타일 프리셋도 캐릭터처럼 끌기(보라색 줄이 그림 위에) · 꾹 눌러 메뉴 0.25초 단축 · Character assets unavailable 오류 수정 · 1.6.7 · 📁 폴더(삽화 캐릭터·스타일 프리셋, 끌어서 옮기기·순서 바꾸기) · 폴더 공통 태그·폴더 메모 · ElevenLabs TTS(네 번째 음성 엔진) · 대사 중간 감정 태그 · 생각 에코 · 텍스트 대사도 같이 강조하기 · 1.6.6 · ⭐ 즐겨찾기(채팅 그림·크게보기) · ✕ 채팅에서 그림 빼기 · 이미지 탐색 타일 수정 · 뷰어 다시 열어도 삽화·BGM 유지 · 1.6.5 · Gemini TTS(세 번째 음성 엔진) · 효과음 설명 붙이기·JEV 후보 255개 · 감정 에셋 자동 누끼·편집 · 새 채팅에 예전 캐릭터가 나오던 문제 수정 · 1.6.0 · Irodori TTS(내 PC 음성 엔진)·목소리 프리셋 · ComfyUI MOSS 레이아웃과 받은 그대로 저장 · 1.5.3 · 1.5.3 · 음성 선택이 임베딩이면 새 화자도 LLM 없이 이모지·로어북으로 목소리 · 1.5.2 · 첫 채팅에서도 🟪·옴니 뷰어의 ✒️로 세션 작가의 노트 · 1.5.1 · 감정 에셋 nude는 삽화와 같은 노출 태그 + nsfw · 빼기 기본값 줄임, 기본값으로 버튼 · 첫 채팅에서도 세션 작가의 노트 · 1.5.0 · 쓰고 싶은 것만 켜세요(삽화만·TTS만·소리만 가능) · ⚡ 빠른 설정 새로 · BGM·효과음·목소리 고르기 개선 · 속도·배터리 · 1.4.16 · BGM이 같은 곡만 돌지 않게: 태그가 겹치는 곡 최대 10곡 중에서 큐 뒤 400자(임베딩)와 곡의 「상황」으로 고르고, 임베딩이 없으면 그중 무작위 · 예제 187곡에 상황 추가 · 1.4.15 · ⚡ 빠른 설정 새로 만듦: 창 크기 고정·단계 목록·BGM/효과음 따로·이미지 수와 만화 비율 더 잘게·API 키는 필요한 것만, 👁와 확인 버튼 · 1.4.14 · 효과음 「임베딩만」·앞뒤 문단과 상황으로 고르기·예제 효과음에 의성어·상황, 18개 추가·ElevenLabs 묶음 만들기·같은 봇 캐릭터끼리 목소리 안 겹침·태그는 영어로, 기본 음성은 영어 이름과 함께 · 1.4.13 · 속도·배터리 최적화: 시작할 때 채팅을 읽지 않음·그림 생성 중 봇 읽기 26→3번·스타일을 페이지에 한 번만·바로가기툴 Lua 트리거를 정규식으로·TTS/BGM 꺼지면 채팅 감시 안 함 · 1.4.12 · LLM이 등록된 코스튬을 못 바꿈([base], 태그로 그 그림만 추가)·전역 캐릭터는 현재 페르소나만(UserInfo 아래 토글)·전역 캐릭터를 현재 챗으로 이동(여러 명 가능)·TTS에 JEV 작가의 노트·첫 대사 이모지에서 학생은 어린이로 안 잡힘·감정 에셋 태그 빼기 칸과 무기/기타 빼기 스위치 · 1.4.11 · 스트리밍에서 이 채팅에 안 나온 전역 캐릭터는 명단에서 제외(깡통봇 엑스트라 방지)·POV 시점 인물은 LLM이 고른 것만(옷 상태 태그 없음, completely만 nude)·생성 옵션에 Effort(모델 설정과 같은 값)·프리셋 참고컷 태그 변경"
   };`;
 
 /** Message select gesture: options + help + save + reader. */
@@ -17827,7 +17840,7 @@ const loadVendorUi = (): string => {
   return (() => {
     let out = raw
       .replace(VENDOR_VERSION_NEEDLE, `He = "${PLUGIN_VERSION}"`)
-      .replace(VENDOR_PRODUCT_NAME_NEEDLE, 'ea = "⚛️Omni Nexus"')
+      .replace(VENDOR_PRODUCT_NAME_NEEDLE, 'ea = "🏵️Omni Nexus"')
       .replace(VENDOR_PLUGIN_ID_NEEDLE, VENDOR_PLUGIN_ID_PATCH)
       .replace(VENDOR_THEME_ROOT_NEEDLE, VENDOR_THEME_ROOT_PATCH)
       .replace(VENDOR_THEME_CHROME_NEEDLE, VENDOR_THEME_CHROME_PATCH)

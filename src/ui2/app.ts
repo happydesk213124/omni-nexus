@@ -1,3 +1,4 @@
+import { openImagePeek } from '../char-command/peek';
 import { quickSetupPlace } from '../settings-ux/quick-setup';
 import { forSlot, gated, locked, rateOptions, save, shown, type ShellRow } from './binds';
 import { adopt, closeWindow, park, show, showing, type Page } from './embed';
@@ -5,10 +6,10 @@ import { forgetQuota, quotaNow, status, sum } from './home';
 import { moveBody, NEW_FOLDER, pickFile, saveFile, type ListTools, type Provider } from './lists';
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
 import { FACE_LIST, faceCostumes, facesReady, loadFaces, onFaces } from './chars-faces';
-import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAct, voiceCostumes } from './chars-voice';
-import { applyTell, CHAR_ASSETS, CHAR_LIST, charPicture, costumeOptions, listIsGlobal, loadCharacters, onCharacters, planTell } from './lists-chars';
+import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAct, voiceCostumes, voicePicksBody } from './chars-voice';
+import { applyTell, CHAR_ASSETS, CHAR_LIST, charPicture, costumeOptions, findCharacter, listIsGlobal, loadCharacters, onCharacters, planTell } from './lists-chars';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
-import { STYLE_ASSETS, STYLE_LIST, stylePicture } from './lists-style';
+import { onStyleLooks, STYLE_ASSETS, STYLE_LIST, stylePicture } from './lists-style';
 import { VOICE_LIST, voiceDesigns } from './lists-voice';
 import { effectOptions, WORD_LIST } from './lists-words';
 import { psGet, psSet } from '../storage/device-store';
@@ -34,14 +35,11 @@ import { onSaveError, read, watchStores, write } from './store';
  * What the shell draws is therefore what the plugin shows. A row the shell's BIND table does not name yet is
  * drawn "준비 중", and a place whose own screen is not wired yet shows its 1.x screen inside the frame (`OLD`).
  */
-interface Api extends Ui { draw: () => void; go: (id: string) => void }
+interface Api extends Ui { draw: () => void; go: (id: string) => void; SCOPE: Record<string, number>; openSheet: (key: string, arg: string, tab?: number) => void }
 
 /** 1.x screens still shown inside the frame, per place. `WHOLE` places have no 2.0 page of their own yet. */
 const OLD: Record<string, Page[]> = {
   voices: [{ label: '예전 화면', tab: 'curation', sound: 'tts', panel: 'tts-voices' }],
-  // Shell lists already; the 1.x screen stays one tap away for what the shell list cannot do yet (folders, the ⋯ tools).
-  bgm: [{ label: '예전 화면', tab: 'curation', sound: 'sound', panel: 'sound-bgm' }],
-  sfx: [{ label: '예전 화면', tab: 'curation', sound: 'sound', panel: 'sound-sfx' }],
   words: [{ label: '예전 화면', tab: 'curation', sound: 'sound', panel: 'sound-glossary' }],
   bgs: [{ label: '예전 화면', tab: 'curation', sound: 'asset', panel: 'emo-bg' }],
   gallery: [{ label: '예전 화면', tab: 'explorer' }],
@@ -204,6 +202,15 @@ const HOOKS = {
     if (name === '마지막 답장으로 진단') { void runProbe(() => { if (host?.isConnected) api?.redraw(); }); return true; }
     if (!api) return false;
     const ui = api;
+    // ▶ on a tile: the list the tile is in plays it (a list in a sheet too, such as the voices opened from a character).
+    const lib = el.closest<HTMLElement>('[data-pick]')?.dataset.pick || '';
+    if (el.matches('[data-play]') && LISTS[lib]) return LISTS[lib]!.act(name, tools(ui, lib));
+    // A picture row's picture opens it large, over the window.
+    const big = el.matches('button.thumb') ? /^(.+) 크게 보기$/.exec(name) : null;
+    if (big) { const url = HOOKS.thumb({ n: big[1] }); if (url) openImagePeek(url, null); return true; }
+    // 폴더로 under a list: the same sheet an item's ⋯ opened.
+    const filed = !sheet ? /^(.+) · 폴더로$/.exec(name) : null;
+    if (filed && listNow()?.move) { ui.openSheet('item', filed[1]!); return true; }
     // 빠른 설정: the buttons of the place. Nothing is saved before 적용.
     if (area === 'setup' && !sheet) {
       const key = setupKeyOf(name);
@@ -371,13 +378,28 @@ const HOOKS = {
   thumb: (row: { n?: string }): string => (opened?.key === 'style' ? stylePicture(String(row.n || '')) : opened?.key === 'char' ? charPicture(String(row.n || '')) : drawPicture(String(row.n || ''))),
   tabs: (): number[] | undefined => undefined,
   // A list shows only the buttons that work: 캐릭터's 참고컷 and 목소리 buttons come with those tabs.
-  acts: (name: string | undefined, own: [string, string?][] | undefined, lib?: { sheet?: string }): [string, string?][] | undefined => (name === '캐릭터' ? [['수정', 'open']] : lib?.sheet === 'faceEdit' ? [['그리기'], ['편집'], ['지우기']] : own),
+  acts: (name: string | undefined, own: [string, string?][] | undefined, lib?: { sheet?: string }): [string, string?][] | undefined => (name === '캐릭터' ? [['수정', 'open'], ['복제'], [listIsGlobal() ? '이 채팅으로' : '전역으로'], ['폴더로'], ['삭제', 'bad']] : lib?.sheet === 'faceEdit' ? [['그리기'], ['편집'], ['지우기']] : own),
   quota: () => quotaNow(() => api?.redraw()),
   status,
   sum,
   state,
   top(id: string): string { area = id; return chips(id); },
-  below: (sheet: Sheet): string | undefined => (sheet.key === 'assets' ? assetsBelow(String(api?.V['find:assets'] || '')) : undefined),
+  below: (sheet: Sheet): string | undefined => (sheet.key === 'assets' ? assetsBelow(String(api?.V['find:assets'] || '')) : sheet.key === 'char' && sheet.tab === 2 ? voicePicksBody() : undefined),
+  /** A tile set down on a folder goes in it (on ‹ 전체, out of its folder); on another tile it takes its place where the list has an order of its own. */
+  drop(key: string, id: string, onto: string): boolean {
+    const list = LISTS[key];
+    if (!list || !api) return false;
+    const ui = api, fail = (error: unknown): void => ui.toast(String((error as Error)?.message || error).slice(0, 140));
+    if (id.startsWith('folder:')) { ui.toast('폴더는 옮기지 않아요'); return true; }
+    if (onto.startsWith('folder:') && list.move) {
+      const folder = onto.slice('folder:'.length);
+      void list.move([id], folder).then(() => { ui.toast(folder ? '폴더에 넣었어요' : '폴더 밖으로 뺐어요'); ui.redraw(); }, fail);
+      return true;
+    }
+    if (list.reorder) { void list.reorder(id, onto).then(() => ui.redraw(), fail); return true; }
+    ui.toast(list.move ? '폴더 위에 놓으면 그 폴더에 들어가요' : '이 목록은 순서를 바꾸지 않아요');
+    return true;
+  },
   tail: (id: string): string | undefined => (id === 'setup' ? setupTail(api?.R || {}) : undefined),
   page(id: string): string | null {
     atHome = false;
@@ -400,6 +422,35 @@ const HOOKS = {
     return `<div class="wrap embedwrap">${chips(id)}</div><div class="embed"><slot name="embed"></slot></div>`;
   },
 };
+
+/**
+ * A button outside the window (the 옴니 뷰어's 설정, a speaker's name) asks for one of its places, or a person's sheet
+ * there on one of its tabs. The window opens, or is already open, and goes there. False when the 1.x window is in use.
+ */
+interface Wanted { place: string; person?: string; tab?: number }
+let wanted: Wanted | null = null;
+async function openAt(spec: Wanted): Promise<boolean> {
+  const openTab = Reflect.get(globalThis, '__OMNI_OPEN_SETTINGS__');
+  if (!ui2Enabled() || typeof openTab !== 'function') return false;
+  wanted = spec;
+  await (openTab as (tab: string) => Promise<void>)('dashboard');
+  if (wanted && host?.isConnected) arrive();
+  return true;
+}
+function arrive(): void {
+  const spec = wanted, ui = api;
+  wanted = null;
+  if (!spec || !ui) return;
+  ui.go(spec.place);
+  if (spec.person) void findCharacter(spec.person).then(found => {
+    // Someone the roster does not have yet: the list, looked through for that name.
+    if (!found) { ui.V['find:캐릭터'] = spec.person; ui.redraw(); return; }
+    ui.SCOPE['캐릭터'] = found.global ? 1 : 0;
+    ui.redraw();
+    ui.openSheet('char', found.id, spec.tab ?? 0);
+  });
+}
+Reflect.set(globalThis, '__OMNI_UI2_OPEN__', openAt);
 
 /** The place the window was opened on for a reason (a chat button's 캐릭터 or 프리셋, a person's voice). */
 function placeFor(): string {
@@ -425,6 +476,7 @@ function build(): HTMLElement {
   onCharacters(() => { if (host?.isConnected) api?.redraw(); });
   onChatNote(() => { if (host?.isConnected) api?.redraw(); });
   onFaces(() => { if (host?.isConnected) api?.redraw(); });
+  onStyleLooks(() => { if (host?.isConnected) api?.redraw(); });
   void psGet(UI2_KEY).then(saved => { if (saved && typeof saved === 'object' && (saved as { tipDone?: unknown }).tipDone === true) { kept.tipDone = true; if (host?.isConnected) api?.redraw(); } }).catch(() => { /* the hint shows: the default */ });
   onSaveError(error => api?.toast(`저장하지 못했어요 · ${String((error as Error)?.message || error)}`));
   // The shell's scripts ask a document for their nodes: this is that document, for the shadow tree.
@@ -461,11 +513,11 @@ export function paintUi2(tab: string): void {
     void loadNotes(() => { if (host?.isConnected) api?.redraw(); });
     void loadBundles(() => { if (host?.isConnected) api?.redraw(); });
     void loadFolderData().then(() => { if (host?.isConnected) api?.redraw(); });
-    api?.go((tab !== 'dashboard' && (placeFor() || TAB_PLACE[tab])) || 'home');
+    if (wanted) arrive(); else api?.go((tab !== 'dashboard' && (placeFor() || TAB_PLACE[tab])) || 'home');
     return;
   }
   adopt(made);
-  api?.redraw();
+  if (wanted) arrive(); else api?.redraw();
 }
 
 /** What the shell's sheet does not need when it stands alone. */

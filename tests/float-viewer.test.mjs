@@ -30,6 +30,17 @@ async function clickAt(page, selector) {
   await page.locator('body').dispatchEvent('click',{clientX:rect.x+rect.width/2,clientY:rect.y+rect.height/2,button:0});
   await page.evaluate(()=>fixture.api.apply());
 }
+// A tap on the tucked deck's mark: a press and a release where it is (its drag handler unfolds the deck on a release
+// that did not move). Waited out on fake timers as on real ones.
+async function tapMark(page) {
+  const rect = await page.locator('[x-nx-float-icon]').boundingBox();
+  assert.ok(rect, 'the mark must be visible');
+  const at = {clientX:rect.x+rect.width/2,clientY:rect.y+rect.height/2,button:0};
+  await page.locator('body').dispatchEvent('pointerdown',at);
+  await page.locator('body').dispatchEvent('pointerup',at);
+  for (let i=0;i<60 && await page.evaluate(()=>globalThis.__nxFloatState().compact);i++) { try { await page.clock.runFor(25); } catch { await page.waitForTimeout(25); } }
+  await page.evaluate(()=>fixture.api.apply());
+}
 async function hoverAt(page, inside) {
   await page.locator('body').dispatchEvent('pointermove',{clientX:inside?30:900,clientY:inside?30:650});
   await page.waitForFunction(want=>fixture.api.hovered()===want,inside);
@@ -279,11 +290,11 @@ test('floating viewer survives coordinate-only host events, scroll, idle, settin
     assert.equal(await page.locator('[x-nx-float-icon]').isVisible(),true,'tucked away in bubble mode, the deck is the bubble');
     const bubble=await page.locator('[x-nx-float]').boundingBox(); assert.equal(bubble.width,52);
     assert.equal(await page.locator('[x-nx-float]').evaluate(n=>getComputedStyle(n).borderRadius),'50%');
-    // In buttons mode the same tucked deck is its mini bar; + brings the rows back.
+    // A mode saved as buttons tucks into the mark as well (− always leaves the mark alone); a tap on it brings the rows back.
     await page.evaluate(()=>{fixture.t.backendSettings.card.viewer_minimize_mode='buttons';return fixture.api.ensure();});
-    assert.equal(await page.locator('[x-nx-float-icon]').isVisible(),false);
-    assert.equal(await page.locator('[x-nx-float-foldgrid]').isVisible(),false,'tucked away, the deck is its mini bar alone');
-    await clickAt(page,'[x-nx-float-foldgrip] [x-nx-float-btn="compact"]');
+    assert.equal(await page.locator('[x-nx-float-icon]').isVisible(),true,'tucked away, the deck is its mark whatever mode was saved');
+    assert.equal(await page.locator('[x-nx-float-foldgrid]').isVisible(),false,'tucked away, no row is left');
+    await tapMark(page);
     await page.evaluate(async()=>{
       document.querySelector('.default-chat-screen').outerHTML=document.querySelector('.default-chat-screen').outerHTML;
       document.querySelector('[x-nx-float]').remove();
@@ -435,22 +446,22 @@ test('설정 opens a card right above the mini bar: it edits saved min/max, move
     const folded=await page.locator('[x-nx-float]').boundingBox();
     await clickAt(page,'[x-nx-float-foldgrip] [x-nx-float-btn="compact"]');
     const compact=await page.locator('[x-nx-float]').boundingBox();
-    assert.ok(compact.width<=220 && compact.height<=44,'tucked away, the deck is its mini bar');
-    assert.ok(compact.width<folded.width && compact.height<folded.height,'the mini bar alone is smaller both ways');
+    assert.ok(compact.width===52 && compact.height===52,'tucked away, the deck is its mark alone');
+    assert.ok(compact.width<folded.width && compact.height<folded.height,'the mark alone is smaller both ways');
     assert.equal(await page.locator('[x-nx-float-foldgrid]').isVisible(),false,'no row is left');
-    assert.equal(await page.locator('[x-nx-float-foldgrip] [x-nx-float-btn="compact"]').isVisible(),true,'+ stays to bring it back');
+    assert.equal(await page.locator('[x-nx-float-icon]').isVisible(),true,'the mark stays to bring it back');
     assert.equal(await page.evaluate(()=>globalThis.__nxFloatState().compact),true);
     assert.equal(await panel.isVisible(),false,'tucking the deck away closes its card');
     await page.evaluate(()=>{fixture.t.uiOpen=true;return fixture.api.hide();});
     await page.evaluate(()=>{fixture.t.uiOpen=false;return fixture.api.show();});
     assert.deepEqual(await page.locator('[x-nx-float]').boundingBox(),compact,'settings round trip preserves compact mode');
-    await clickAt(page,'[x-nx-float-foldgrip] [x-nx-float-btn="compact"]');
+    await tapMark(page);
     assert.deepEqual(await page.locator('[x-nx-float]').boundingBox(),folded,'restore keeps folded geometry');
     assert.equal(await panel.isVisible(),false,'the card stays closed');
     await clickAt(page,'[x-nx-float-foldgrid] [x-nx-float-btn="pic"]');
     await clickAt(page,'[x-nx-float-foldgrip] [x-nx-float-btn="compact"]');
     assert.equal(await page.locator('[x-nx-float-body]').isVisible(),false);
-    await clickAt(page,'[x-nx-float-foldgrip] [x-nx-float-btn="compact"]');
+    await tapMark(page);
     assert.deepEqual(await page.locator('[x-nx-float]').boundingBox(),frame,'restore also keeps expanded geometry');
     assert.deepEqual(await page.locator('[x-nx-float-body]').boundingBox(),image);
     await page.evaluate(()=>Object.assign(fixture.t.backendSettings.card,{image_min:6,image_max:6}));

@@ -298,6 +298,19 @@ h2:first-child { margin-top: 12px; }
 .empty { padding: 40px 16px; text-align: center; color: var(--mute); }
 .pickrow { display: flex; gap: 8px; width: 100%; }
 .pickrow select { flex: 1; width: auto; max-width: none; min-width: 0; }
+.golink { flex: none; display: inline-flex; align-items: center; gap: 2px; padding: 0 0 0 6px; background: none; border: 0; color: var(--mute); font: inherit; cursor: pointer; }
+.golink:hover { color: var(--text); }
+button.thumb { border: 0; padding: 0; cursor: zoom-in; }
+.row.paired { display: grid; grid-template-columns: 1fr auto; align-items: center; }
+.row.paired > .ctl { grid-column: 1 / -1; }
+.row.paired > .under { grid-column: 1 / -1; }
+.pairsw { display: flex; align-items: center; gap: 8px; color: var(--mute); font-size: var(--f-s); cursor: pointer; }
+.item .play { position: absolute; right: 6px; bottom: 6px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-style: normal; background: rgba(16, 15, 13, .72); color: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .3); }
+.item .play:hover { background: var(--accent); color: var(--accent-ink); }
+.grid.drag .item[data-pick] { touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.item.lifted { opacity: .35; }
+.item.dropto .pic { outline: 3px dashed var(--accent); outline-offset: -3px; }
+.item.ghost { position: fixed; z-index: 99; pointer-events: none; opacity: .9; transform: scale(1.04); filter: drop-shadow(0 10px 18px rgba(0, 0, 0, .4)); }
 .row.col .pickrow .field { flex: 1; width: auto; min-width: 0; }
 /* a line under a control: what the chosen value means, or what a key's check said */
 .under { margin: 0; font-size: var(--f-s); line-height: 1.45; color: var(--mute); }
@@ -1441,8 +1454,8 @@ Object.assign(AREAS.sound.sections.flatMap(sec => sec.rows).find(row => row.n ==
 MOVES.push(
   ['뷰어는 켜진 것만 보여 준다', 'TTS가 꺼져 있으면 대사 버튼과 재생 줄이 없고, BGM이 꺼져 있으면 음악 버튼이 없다. 그림을 접은 것과 같은 원리'],
   ['붙이는 방법', '이 파일이 곧 설정창이다. 빌드할 때 이 파일의 모양·데이터·동작을 그대로 플러그인에 넣고, 플러그인은 실제 설정만 꽂는다 (BIND 표가 줄과 설정 이름의 짝). 다시 그려 옮기지 않는다'],
-  ['껍데기 화면이 된 곳', '설정창: 홈의 12곳과 그 아래 시트 전부, 빠른 설정(창 안의 한 곳). 스타일 · 캐릭터 · 관리는 예전 화면이 하나도 남지 않았다. 채팅: Omni 창 하나(그림 · 대사 · 음악 · 인물 · 설정 / 태그 생성 · 전부 리롤 · 중지; 설정과 인물은 창 안의 카드), 크게 보기의 아래 한 줄, 메시지 아래 버튼 줄, 옴니 뷰어의 색'],
-  ['아직 예전 화면에만 있는 것', '목소리의 Irodori 기본 세트 만들기 · Gemini 캐릭터마다 새 목소리, 음악 · 효과음 · 낱말 · 배경 · 갤러리 예전 화면의 정렬 · 걸러 보기 같은 잔손질. 그 곳들 위에 「예전 화면」 칩이 남아 있다'],
+  ['껍데기 화면이 된 곳', '설정창: 홈의 12곳과 그 아래 시트 전부, 빠른 설정(창 안의 한 곳). 스타일 · 캐릭터 · 음악 · 효과음 · 관리는 예전 화면이 남지 않았다. 채팅: Omni 창 하나(그림 · 대사 · 음악 · 인물 · 설정 / 태그 생성 · 전부 리롤 · 중지; 설정과 인물은 그림 타일의 카드, −는 🏵️ 하나로), 크게 보기의 아래 한 줄, 메시지 아래 버튼 줄, 옴니 뷰어의 색과 설정 · 인물 버튼(새 창으로 연다), 샷 태그 수정과 음성 재생 허락 창의 색'],
+  ['아직 예전 화면에만 있는 것', '목소리의 Irodori 기본 세트 만들기 · Gemini 캐릭터마다 새 목소리, 낱말 · 배경 · 갤러리 예전 화면의 정렬 · 걸러 보기 같은 잔손질. 목소리 · 낱말 · 배경 · 갤러리 위에 「예전 화면」 칩이 남아 있다'],
   ['아직 손대지 않은 곳', '샷 태그 수정 창과 옴니 뷰어의 구조(지금은 1.x 것 그대로, 색만 맞춤), 말로 고치기의 자주 쓰는 말 · 덧붙일 말 · 기록, 이 채팅 노트의 옷 상태, 내 시점 비율(지금은 켜기/끄기로 저장), 소리 창이 따로 뜨던 때의 코드 걷어내기(이제 뜨지 않는다)'],
 );
 
@@ -1819,7 +1832,7 @@ const BIND = [
   ['draw/언제 그릴까/답장이 오면 자동으로>짧은 답장은 건너뛰기', 'card.auto_gen_char_limit_enabled', { v: false }],
   ['draw/언제 그릴까/답장이 오면 자동으로>짧은 답장은 건너뛰기>기준', 'card.auto_gen_char_limit', { v: 500, min: 0, max: 20000, step: 50 }],
   ['#count', ['card.image_min', 'card.image_max'], { v: [3, 3], min: 1, max: 20 }],
-  ['draw/언제 그릴까/그림 태그를 쓰는 모델', 'card.stream_inline_tags', { as: 'bool', v: 'false', o: [['true', '메인 모델'], ['false', '보조 모델']], on: ['true'] }],
+  ['draw/언제 그릴까/그림 태그를 쓰는 모델', 'card.stream_inline_tags', { as: 'bool', v: 'false', o: [['true', '채팅에 쓰는 모델'], ['false', '보조 모델']], on: ['true'] }],
   ['draw/언제 그릴까/그림 태그를 쓰는 모델>태그가 나오는 대로 바로 그리기', 'card.stream_inline_autogen', { v: true }],
   ['draw/언제 그릴까/그림 태그를 쓰는 모델>처음 보는 인물은 외형부터 만들기', 'card.stream_fill_looks', { v: true }],
   ['draw/언제 그릴까/한 그림에 최대', 'card.character_max', { v: 6, min: 1, max: 6 }],
@@ -2349,6 +2362,23 @@ const SAY = {
   '외형 그대로 두기': '이 그림의 외형을 다음에도 써요.',
   '목소리와 같은 키 쓰기': '키를 한 번만 넣어도 돼요.',
 };
+
+/* 2.0 다듬기 · 2 */
+/* 음악 · 효과음: 전체는 모든 곡을 한 번에(폴더 없이), 폴더는 폴더별로. 파일 · 유튜브(주소)도 폴더 없이 그 종류 전부. 타일의 ▶로 바로 듣는다 */
+SHEETS.bgm.lib.scope = ['전체', '폴더', '파일', '유튜브'];
+SHEETS.sfx.lib.scope = ['전체', '폴더', '파일', '주소'];
+for (const lib of [SHEETS.bgm.lib, SHEETS.sfx.lib, SHEETS.voices.lib]) lib.play = true;
+/* 끌어서 옮기기: 타일을 꾹 눌러(마우스는 그냥) 끌면 폴더 위에서는 그 폴더로, 다른 타일 위에서는 그 자리로 간다 */
+for (const lib of [AREAS.styles.lib, AREAS.chars.lib, SHEETS.bgm.lib, SHEETS.sfx.lib]) lib.drag = true;
+/* 캐릭터: 고른 캐릭터의 동작은 아래 줄에 전부 있다(수정 · 복제 · 전역으로 · 폴더로 · 삭제). 따로 ⋯가 없다 */
+AREAS.chars.lib.noMore = true;
+/* 캐릭터 시트 · 옷 › 입는 것: 줄 이름 옆에 「그대로 두기」, 그 아래 줄 전체가 태그 칸 */
+{
+  const sec = SHEETS.char.tabs[1].sections.find(one => one.t === '입는 것');
+  sec.rows.forEach((row, at) => { const next = sec.rows[at + 1]; if (row.k === 'text' && next?.k === 'sw' && /그대로 두기$/.test(next.n)) { row.k = 'area'; row.pair = next; next.inPair = true; } });
+}
+/* Omni 창의 −는 언제나 🏵️ 하나로 접힌다: 「접었을 때」는 고를 것이 없어 뺀다 (설정 값은 그대로 둔다) */
+for (const sec of AREAS.manage?.sections || []) for (const row of sec.rows || []) for (const kid of row.kids || []) if (kid.n === '접었을 때') kid.soon = true;
 </script>
 <script>
 /* ---------------------------------------------------------------- engine
@@ -2423,11 +2453,11 @@ function control(row) {
     }
     case 'key': return `<span>${v ? `키 ${v}개` : '없음'}</span><button class="btn sm" data-open="keys" data-arg="${esc(row.n)}">${v ? '바꾸기' : '넣기'}</button>`;
     case 'area': return `<textarea class="field" placeholder="${esc(row.ph || '')}" data-in="${row.id}">${esc(v)}</textarea>`;
-    case 'img': { const shot = HOOKS.thumb?.(row); return `<i class="thumb"${shot ? ` style="background-image:url('${esc(shot)}');background-size:cover;background-position:center"` : ''}></i><button class="btn sm" data-act="${esc(row.n)} 고르기">고르기</button>${shot ? `<button class="btn sm" data-act="${esc(row.n)} 지우기">빼기</button>` : ''}`; }
+    case 'img': { const shot = HOOKS.thumb?.(row); return `${shot ? `<button class="thumb" data-act="${esc(row.n)} 크게 보기" aria-label="크게 보기" style="background-image:url('${esc(shot)}');background-size:cover;background-position:center"></button>` : '<i class="thumb"></i>'}<button class="btn sm" data-act="${esc(row.n)} 고르기">고르기</button>${shot ? `<button class="btn sm" data-act="${esc(row.n)} 지우기">빼기</button>` : ''}`; }
     case 'btn': return row.o.map(([label, tone, open]) => `<button class="btn sm ${tone || ''}" ${open ? `data-open="${open}" data-arg="${esc(sheet?.arg || label)}"` : `data-act="${esc(label)}"`}>${label}</button>`).join('');
     case 'io': return `<button class="btn sm" data-act="${esc(row.n)} 내보내기">내보내기</button><button class="btn sm" data-act="${esc(row.n)} 불러오기">불러오기</button>`;
     case 'tint': return Object.entries(TINTS).map(([key, tint]) => `<button class="swatch" data-set="${row.id}" data-val="${key}" aria-pressed="${V[row.id] === key}" aria-label="${tint.name}" style="--c:${tint.d[0]}"></button>`).join('');
-    case 'pick': return `<div class="pickrow"><select data-in="${row.id}">${row.o.map(([val, label]) => `<option value="${val}"${String(v) === val ? ' selected' : ''}>${label}</option>`).join('')}</select><button class="btn sm" data-open="${row.open}" data-arg="${esc(row.arg ?? row.n)}">고치기</button></div>`;
+    case 'pick': return `<div class="pickrow"><select data-in="${row.id}">${row.o.map(([val, label]) => `<option value="${val}"${String(v) === val ? ' selected' : ''}>${label}</option>`).join('')}</select><button class="golink" data-open="${row.open}" data-arg="${esc(row.arg ?? row.n)}">고치기${ic('chev', 18)}</button></div>`;
     case 'nav': { const state = HOOKS.state ? HOOKS.state(row) : (row.chip || row.note || ''); return `${Array.isArray(state) ? `<span class="chip ${state[0]}">${state[1]}</span>` : `<span>${esc(state || '')}</span>`}${ic('chev', 18)}`; }
     default: return '';
   }
@@ -2437,13 +2467,14 @@ const slotOf = () => { for (let at = stack.length - 1; at >= 0; at--) { const sl
 const seen = row => !(HOOKS.real && row.soon) && (!row.when || (Array.isArray(row.when[0]) ? row.when : [row.when]).every(([id, values]) => values.includes(String(V[id])))) && (!row.slots || row.slots.includes(slotOf()));
 const lockOf = row => { const lock = HOOKS.locked?.(row); return lock === 'gate' ? ' gated' : lock ? ' locked' : ''; };
 function rowHtml(row) {
+  if (row.inPair) return '';
   const v = V[row.id], say = sayOf(row), open = EXP.has(row.id);
   const under = row.unders?.[String(v)] ?? row.under;
   const wide = !!under || !!row.wide || row.k === 'area' || row.k === 'pick' || row.k === 'togs' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 14) || (row.k === 'btn' && row.o.length > 2);
   const tap = row.k !== 'nav' ? '' : row.go ? ` tap" data-go="${row.go}` : ` tap" data-open="${row.open || ''}" data-arg="${esc(row.arg ?? row.n)}`;
   const kidsOn = row.kids && (row.on ? row.on.includes(String(v)) : (v && v !== '0'));
   const demo = open && INFO[row.info]?.demo;
-  return `<div class="row${wide ? ' col' : ''}${lockOf(row)}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"${say && row.k !== 'nav' ? ` data-say="${row.id}"` : ''}><span>${row.n}</span>${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${say ? `<span class="say${open ? ' on' : ''}">${say}</span>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}${needOf(row) ? `<span class="old">붙일 때: ${needOf(row)}</span>` : ''}</div><div class="ctl">${control(row)}</div>${under ? `<p class="under ${row.tone || ''}">${esc(under)}</p>` : ''}</div>`
+  return `<div class="row${wide ? ' col' : ''}${row.pair ? ' paired' : ''}${lockOf(row)}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"${say && row.k !== 'nav' ? ` data-say="${row.id}"` : ''}><span>${row.n}</span>${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${say ? `<span class="say${open ? ' on' : ''}">${say}</span>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}${needOf(row) ? `<span class="old">붙일 때: ${needOf(row)}</span>` : ''}</div>${row.pair ? `<label class="pairsw">${row.pair.n.split(' ').slice(-2).join(' ')}${sw(row.pair.id, V[row.pair.id])}</label>` : ''}<div class="ctl">${control(row)}</div>${under ? `<p class="under ${row.tone || ''}">${esc(under)}</p>` : ''}</div>`
     + (demo ? `<div class="exp${fresh === row.id ? ' fresh' : ''}"><div class="demo">${demoHtml(demo)}</div></div>` : '')
     + (kidsOn ? `<div class="kids${fresh === row.id ? ' fresh' : ''}">${row.kids.filter(seen).map(rowHtml).join('')}</div>` : '');
 }
@@ -2459,7 +2490,7 @@ function sectionHtml(sec) {
 const SEL = HOOKS.real ? {} : { 스타일: '프리셋 1' }, MULTI = {}, SCOPE = {};
 const LIB_ACTS = {
   스타일: [['수정', 'open'], ['참고컷 생성'], ['Vibe컷 생성'], ['2순위로']],
-  캐릭터: [['수정', 'open'], ['참고컷 생성'], ['목소리 듣기']],
+  캐릭터: [['수정', 'open'], ['복제'], ['전역으로'], ['폴더로'], ['삭제', 'bad']],
   목소리: [['수정', 'open'], ['듣기']], 음악: [['수정', 'open'], ['듣기']], 효과음: [['수정', 'open'], ['듣기']],
   낱말: [['수정', 'open']], 배경: [['크게 보기'], ['리롤']], 갤러리: [['크게 보기'], ['저장'], ['즐겨찾기']],
 };
@@ -2470,20 +2501,22 @@ function libHtml(lib) {
   const all = HOOKS.items?.(lib, { key, find, scope }) || lib.items.filter(([name]) => !find || String(name).includes(find));
   const tiles = all.map(([name, sub, tag, id, img]) => {
     const arg = id ?? name, on = multi ? multi.has(arg) : picked === arg;
-    return `<button class="item${on ? ' on' : ''}" data-pick="${key}" data-open="${lib.sheet}" data-arg="${esc(arg)}"><span class="pic"${img ? ` style="background-image:url('${esc(img)}')"` : ''}>${multi ? `<i class="check">${on ? '✓' : ''}</i>` : ''}${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}">${esc(tag.replace('!', ''))}</i>` : ''}${img ? '' : esc([...String(name)][0] || '')}</span><b>${esc(name)}</b><span>${esc(sub ?? '')}</span></button>`;
+    const playable = lib.play && !multi && !String(id ?? '').startsWith('folder:') && !/^(📁|‹)/.test(String(name));
+    return `<button class="item${on ? ' on' : ''}" data-pick="${key}" data-open="${lib.sheet}" data-arg="${esc(arg)}"><span class="pic"${img ? ` style="background-image:url('${esc(img)}')"` : ''}>${playable ? `<i class="play" data-play="${esc(arg)}" aria-label="듣기">${ic('play', 14)}</i>` : ''}${multi ? `<i class="check">${on ? '✓' : ''}</i>` : ''}${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}">${esc(tag.replace('!', ''))}</i>` : ''}${img ? '' : esc([...String(name)][0] || '')}</span><b>${esc(name)}</b><span>${esc(sub ?? '')}</span></button>`;
   }).join('');
   const acts = HOOKS.acts?.(lib.menuKey, LIB_ACTS[lib.menuKey], lib) || LIB_ACTS[lib.menuKey] || [['수정', 'open']];
   const chosen = all.find(([name, , , id]) => (id ?? name) === picked);
   const bar = multi
     ? `<div class="libbar"><b>${multi.size}개 고름</b><button class="btn sm" data-act="폴더로 옮기기">폴더로</button><button class="btn sm" data-act="고른 것 내보내기">내보내기</button><button class="btn sm bad" data-act="고른 것 삭제">삭제</button><button class="btn sm pri" data-multi="${key}">끝</button></div>`
     : chosen
-      ? `<div class="libbar"><b>${esc(chosen[0])}</b>${acts.map(([label, how]) => how === 'open' ? `<button class="btn sm pri" data-open="${lib.sheet}" data-arg="${esc(picked)}">${label}</button>` : `<button class="btn sm" data-act="${esc(picked)} · ${label}">${label}</button>`).join('')}${lib.bare ? '' : `<button class="btn sm" data-open="item" data-arg="${esc(picked)}" aria-label="더 보기">${ic('dots', 16)}</button>`}</div>`
+      ? `<div class="libbar"><b>${esc(chosen[0])}</b>${acts.map(([label, how]) => how === 'open' ? `<button class="btn sm pri" data-open="${lib.sheet}" data-arg="${esc(picked)}">${label}</button>` : `<button class="btn sm${how === 'bad' ? ' bad' : ''}" data-act="${esc(picked)} · ${label}">${label}</button>`).join('')}${lib.bare || lib.noMore ? '' : `<button class="btn sm" data-open="item" data-arg="${esc(picked)}" aria-label="더 보기">${ic('dots', 16)}</button>`}</div>`
       : '';
   if (lib.bare) return `<div class="grid" style="margin-top:12px">${tiles}</div>${bar}`;
+  const drag = lib.drag && !multi ? ' drag' : '';
   return `<div class="bar"><label class="find">${ic('search', 18)}<input placeholder="${lib.find}" data-in="find:${key}" value="${esc(find)}"></label>`
     + (lib.scope ? `<div class="seg">${lib.scope.map((s, at) => `<button aria-pressed="${at === scope}" data-scope="${key}" data-val="${at}">${s}</button>`).join('')}</div>` : '')
     + `<button class="btn${multi ? ' pri' : ''}" data-multi="${key}">여러 개</button><button class="btn" data-open="menu:${lib.menuKey}" data-arg="${lib.menuKey}" aria-label="더 보기">${ic('dots', 18)}</button></div>`
-    + `<div class="grid"><button class="item add" data-open="${lib.sheet}" data-arg="${lib.add}"><span class="pic">${ic('plus', 26)}</span><b>${lib.add}</b></button>${tiles}</div>${bar}`;
+    + `<div class="grid${drag}" data-lib="${key}"><button class="item add" data-open="${lib.sheet}" data-arg="${lib.add}"><span class="pic">${ic('plus', 26)}</span><b>${lib.add}</b></button>${tiles}</div>${bar}`;
 }
 const tile = (id, mock) => { const sum = HOOKS.sum ? HOOKS.sum(id, mock) : mock; return `<button class="tile" data-go="${id}">${ic(id, 24)}<b>${AREAS[id].name}</b>${sum ? `<span>${sum}</span>` : ''}</button>`; };
 
@@ -2503,7 +2536,7 @@ function homeHtml() {
   return `<div class="wrap homewrap"><div class="status"><div class="line">${logo(30)}<b>${on ? '켜져 있어요' : '꺼져 있어요'}</b>${sw('power', on)}</div>`
     + `<div class="chips">${(HOOKS.status?.() || STATUS).map(([tone, label, area]) => `<button class="chip ${tone}" data-go="${area}">${label}</button>`).join('')}</div>`
     + quotaBar()
-    + `<div class="chips"><button class="btn sm pri" data-go="setup">${ic('bolt', 16)}빠른 설정</button><button class="btn sm" data-act="지금 그리기">지금 그리기</button></div></div>`
+    + `<div class="chips"><button class="btn sm pri" data-go="setup">${ic('bolt', 16)}빠른 설정</button></div></div>`
     + `<div class="tiles home">${HOME.flatMap(group => group.tiles).map(([id, sum]) => tile(id, sum)).join('')}</div>`
     + (HOOKS.real ? `</div>` : `<h2>검사용</h2><div class="card"><div class="row tap" data-go="chat"><div class="name"><span>채팅 화면 보기</span></div><div class="ctl">${ic('chev', 18)}</div></div><div class="row tap" data-go="plan"><div class="name"><span>계획 보기</span></div><div class="ctl">${ic('chev', 18)}</div></div>`
     + `<div class="row"><div class="name"><span>예전 이름 같이 보기</span></div><div class="ctl">${sw('showOld', V.showOld)}</div></div></div></div>`);
@@ -2779,6 +2812,7 @@ document.addEventListener('click', event => {
   }
   if ((el = hit('[data-multi]'))) { const key = el.dataset.multi; MULTI[key] = MULTI[key] ? null : new Set(); delete SEL[key]; redraw(); return; }
   if ((el = hit('[data-scope]'))) { SCOPE[el.dataset.scope] = Number(el.dataset.val); redraw(); return; }
+  if ((el = hit('[data-play]'))) { if (HOOKS.act?.(`${el.dataset.play} · 듣기`, el, sheet) !== true) toast('▶ 껍데기라 소리는 없어요'); return; }
   if ((el = hit('[data-pick]'))) {
     const key = el.dataset.pick, name = el.dataset.arg;
     if (HOOKS.pick?.(key, name) === true) { redraw(); return; }
@@ -2839,6 +2873,48 @@ document.addEventListener('pointerup', event => {
   if (Math.abs(dx) > 50) { zoomAt = Math.min(5, Math.max(1, zoomAt + (dx < 0 ? 1 : -1))); skipClick = true; redraw(); }
 });
 $('#main').addEventListener('scroll', spy, { passive: true });
+/* A tile of a list that can be ordered is held (a finger for a moment, a mouse at once) and dragged: set down on a
+   folder it goes in it, on another tile it takes that tile's place. Where each tile is, is read when the drag starts. */
+let held = null;
+const tilesOf = grid => [...grid.querySelectorAll('.item[data-pick]')].map(el => ({ el, box: el.getBoundingClientRect() }));
+function lift() {
+  const box = held.tile.getBoundingClientRect(), ghost = held.tile.cloneNode(true);
+  ghost.classList.add('ghost'); ghost.style.width = box.width + 'px'; ghost.style.left = box.left + 'px'; ghost.style.top = box.top + 'px';
+  held.tile.classList.add('lifted'); document.body.appendChild(ghost);
+  held.on = true; held.ghost = ghost; held.dx = held.x - box.left; held.dy = held.y - box.top; held.tiles = tilesOf(held.grid); held.top = $('#main').scrollTop;
+  try { navigator.vibrate?.(15); } catch { /* no vibration here */ }
+}
+function drop(cancel) {
+  clearTimeout(held.timer);
+  if (held.on) {
+    held.ghost.remove(); held.tile.classList.remove('lifted');
+    const to = held.tiles.find(one => one.el.classList.contains('dropto'));
+    to?.el.classList.remove('dropto');
+    skipClick = true;
+    if (!cancel && to && to.el !== held.tile && HOOKS.drop?.(held.grid.dataset.lib, held.tile.dataset.arg, to.el.dataset.arg) !== true) toast('껍데기라 옮기지는 않아요');
+  }
+  held = null;
+}
+document.addEventListener('pointerdown', event => {
+  const tile = event.target.closest('.grid.drag .item[data-pick]');
+  if (!tile || event.button > 0 || event.target.closest('[data-play]')) return;
+  held = { tile, grid: tile.closest('.grid'), x: event.clientX, y: event.clientY, mouse: event.pointerType === 'mouse', on: false };
+  if (!held.mouse) held.timer = setTimeout(() => { if (held && !held.on) lift(); }, 380);
+});
+document.addEventListener('pointermove', event => {
+  if (!held) return;
+  const far = Math.abs(event.clientX - held.x) + Math.abs(event.clientY - held.y);
+  if (!held.on) { if (held.mouse && far > 8) lift(); else if (!held.mouse && far > 10) { drop(true); return; } if (!held?.on) return; }
+  held.ghost.style.left = (event.clientX - held.dx) + 'px'; held.ghost.style.top = (event.clientY - held.dy) + 'px';
+  const main = $('#main'), edge = main.getBoundingClientRect();
+  if (!held.grid.closest('#sheet')) { if (event.clientY < edge.top + 70) main.scrollTop -= 14; else if (event.clientY > edge.bottom - 50) main.scrollTop += 14; }
+  const moved = main.scrollTop - held.top, x = event.clientX, y = event.clientY + (held.grid.closest('#sheet') ? 0 : moved);
+  for (const one of held.tiles) one.el.classList.toggle('dropto', one.el !== held.tile && x >= one.box.left && x <= one.box.right && y >= one.box.top && y <= one.box.bottom);
+});
+document.addEventListener('touchmove', event => { if (held?.on) event.preventDefault(); }, { passive: false });
+document.addEventListener('pointerup', () => { if (held) drop(false); });
+document.addEventListener('pointercancel', () => { if (held) drop(!held.on); });
+document.addEventListener('contextmenu', event => { if (held) event.preventDefault(); });
 /* The plan, read from the same data the screens are drawn from, so it cannot drift from them. */
 function planHtml() {
   const all = [], seen = new Set();

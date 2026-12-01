@@ -282,6 +282,18 @@ export const CHAR_ASSETS: AssetJob = {
   pick: (asset, blob) => looksFromPicture(new File([blob], asset.name, { type: blob.type || 'image/png' })),
 };
 
+/** A person of the roster by a name they go by (this chat's before the shared ones): a button outside the window opens their sheet. */
+export async function findCharacter(name: string): Promise<{ global: boolean; id: string } | null> {
+  await loadCharacters(true);
+  const wanted = name.trim().toLowerCase();
+  if (!wanted) return null;
+  for (const scope of ['session', 'global'] as Scope[]) {
+    const row = rows[scope].find(one => [one.name, one.given_name, ...(one.aliases || [])].some(called => String(called || '').trim().toLowerCase() === wanted));
+    if (row) return { global: scope === 'global', id: String(row.id) };
+  }
+  return null;
+}
+
 export const CHAR_LIST: Provider = {
   items,
   pick(id) { if (!id.startsWith(FOLDER)) return false; inside[scopeNow] = id.slice(FOLDER.length); return true; },
@@ -297,6 +309,18 @@ export const CHAR_LIST: Provider = {
     void save(scopeNow, { id: editing.id, name, aliases: [], appearance: '', attire: '', bottoms: '', accessories: '' }).catch(() => { /* the sheet stays empty; the list shows what is saved */ });
   },
   act(name, tools: ListTools) {
+    // The bar under the list: what the sheet's foot does, for the character picked (it is the one edited from here on).
+    const one = /^(.+) · (복제|전역으로|이 채팅으로|삭제)$/.exec(name);
+    const row = one && rows[scopeNow].find(record => String(record.id) === one[1]);
+    if (one && row) {
+      editing = { scope: scopeNow, id: one[1]! };
+      at = Math.max(0, Math.min(costumesOf(row).length - 1, Number(row.active_costume) || 0));
+      if (one[2] === '이 채팅으로') {
+        void move(one[1]!, 'global', 'session').then(() => { editing = { scope: 'session', id: one[1]! }; tools.toast('이 채팅 캐릭터로 옮겼어요'); tools.redraw(); }, error => tools.toast(String((error as Error)?.message || error).slice(0, 160)));
+        return true;
+      }
+      return CHAR_LIST.sheetAct!(one[2] === '전역으로' ? '전역으로 보내기' : one[2]!, tools);
+    }
     const ids = tools.chosen();
     // 고른 캐릭터에 목소리 붙이기 (the list's ⋯): the ones picked with 「여러 개」 each get a voice card and a fitting voice.
     if (name === '고른 캐릭터에 목소리 붙이기') {
@@ -364,13 +388,16 @@ export const CHAR_LIST: Provider = {
       void tools.file('image/*').then(async file => { if (!file) return; tools.toast('그림을 넣는 중…'); await shot('/v1/characters/costume-image', { costume: worn, image_b64: await base64(file) }); done('그림을 넣었어요')(); }).catch(fail);
       return true;
     }
+    // The two full-body shots are drawn at once: the button says what it does, and a picture can be drawn again.
     if (name === '이 옷 전신샷 그리기') {
-      tools.confirm(`「${String(costumesOf(record)[worn]?.name || '')}」 옷 전신샷 그리기 (그림 한 장을 그려요)`, async () => { tools.toast('전신샷을 그리는 중…'); await shot('/v1/characters/costume-image', { costume: worn, generate: true }, 180000); tools.toast('이 옷의 대표 그림으로 넣었어요'); tools.redraw(); });
+      tools.toast('전신샷을 그리는 중…');
+      void shot('/v1/characters/costume-image', { costume: worn, generate: true }, 180000).then(done('이 옷의 대표 그림으로 넣었어요'), fail);
       return true;
     }
     if (name === '참고용 전신샷 그리기') {
       // Drawn in the costume on now with the style in use, and kept as the character's Vibe (reference) picture.
-      tools.confirm(`「${record.name}」 참고용 전신샷 그리기 (그림 한 장을 그려요)`, async () => { tools.toast('전신샷을 그리는 중…'); await shot('/v1/characters/ref', { generate: true }, 180000); tools.toast('Vibe 그림으로 넣었어요'); tools.redraw(); });
+      tools.toast('전신샷을 그리는 중…');
+      void shot('/v1/characters/ref', { generate: true }, 180000).then(done('Vibe 그림으로 넣었어요'), fail);
       return true;
     }
     const picked = /^(예시 그림|Vibe 그림) (고르기|지우기)$/.exec(name);

@@ -1,5 +1,5 @@
 import type { CharacterRecord } from '../core/types';
-import type { TtsCharacter, TtsVoice } from '../core/tts-types';
+import type { TtsCharacter, TtsSettings, TtsVoice } from '../core/tts-types';
 import { bindVoice, boundVoiceKey, ownVoiceEngine, ownVoices } from '../domain/tts/engine-voice';
 import { ttsNameKey } from '../domain/tts/identity';
 import { fishVoiceId } from '../domain/tts/library';
@@ -134,19 +134,55 @@ export async function chooseVoice(key: string): Promise<boolean> {
   return true;
 }
 
-/** The voice that fits a card best, by the way the reader chose (뜻 비교, JEV or the 글 모델), bound for the engine in use. */
-async function recommend(card: TtsCharacter): Promise<TtsVoice> {
-  const settings = ttsData().settings, way = settings.selector;
+type Way = TtsSettings['selector'];
+/** The voices that fit a card, best first, by one way of choosing (JEV, 임베딩 or the 글 모델). */
+async function rank(card: TtsCharacter, way: Way): Promise<TtsVoice[]> {
+  const settings = ttsData().settings;
   const about = way === 'embedding' ? await voiceAbout(await currentTtsContext().catch(() => null), [card]) : undefined;
-  const found = (await selectTtsVoices([card], ttsCandidateVoices(), settings, way, undefined, way === 'embedding' ? await voiceEmbedding() : null, voicePickOptions([card], about))).get(card.id) || [];
-  const voice = found[0];
-  if (!voice) throw new Error('어울리는 목소리를 찾지 못했어요');
-  // An empty 분위기 and an unknown gender are taken from the voice, as the 1.x button fills them.
+  return (await selectTtsVoices([card], ttsCandidateVoices(), settings, way, undefined, way === 'embedding' ? await voiceEmbedding() : null, voicePickOptions([card], about))).get(card.id) || [];
+}
+/** A voice given to a card, bound for the engine in use. An empty 분위기 and an unknown gender are taken from the voice, as the 1.x button fills them. */
+function give(card: TtsCharacter, voice: TtsVoice): void {
   if (!card.tags.length && voice.tags.length) card.tags = [...voice.tags];
   if (card.gender === 'unknown' && voice.gender !== 'unknown') card.gender = voice.gender;
   const engine = ttsEngine();
   if (ownVoiceEngine(engine)) bindVoice(card, voice, engine); else { card.voiceKey = voice.key; card.fishId = voice.fishId; }
+}
+/** The voice that fits a card best, by the way the reader chose in 소리 (임베딩, JEV or the 글 모델), bound for the engine in use. */
+async function recommend(card: TtsCharacter): Promise<TtsVoice> {
+  const voice = (await rank(card, ttsData().settings.selector))[0];
+  if (!voice) throw new Error('어울리는 목소리를 찾지 못했어요');
+  give(card, voice);
   return voice;
+}
+
+/**
+ * 어울리는 목소리 추천: the voices that fit, best first, in a box at the foot of the tab, each to hear and to pick.
+ * The way of choosing can be changed in the box. Nothing is given until one is picked.
+ */
+const WAYS: [Way, string][] = [['jev', 'JEV'], ['embedding', '임베딩'], ['llm', '글 모델']];
+let picks: { card: string; way: Way; voices: TtsVoice[]; busy: boolean; said: string } | null = null;
+function look(card: TtsCharacter, way: Way, kit: VoiceKit): void {
+  const mine = { card: card.id, way, voices: [] as TtsVoice[], busy: true, said: '' };
+  picks = mine;
+  kit.redraw();
+  void rank(card, way).then(voices => { mine.voices = voices; mine.said = voices.length ? '' : '어울리는 목소리를 찾지 못했어요'; },
+    error => { mine.said = String((error as Error)?.message || error).slice(0, 200); })
+    .finally(() => { mine.busy = false; if (picks === mine) kit.redraw(); });
+}
+const escape = (text: unknown): string => String(text ?? '').replace(/[&<>"]/g, mark => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[mark]!));
+const SEX: Record<string, string> = { female: '여', male: '남' };
+/** The box, once 추천 was pressed for the character whose sheet is open. */
+export function voicePicksBody(): string {
+  const card = voiceCard(), now = picks;
+  if (!now || !card || now.card !== card.id) return '';
+  const current = voiceOf(card)?.key;
+  const ways = `<div class="seg">${WAYS.map(([way, label]) => `<button data-act="추천 방법 · ${way}" aria-pressed="${now.way === way}">${label}</button>`).join('')}</div>`;
+  const line = (text: string): string => `<div class="row"><div class="name"><span class="say on">${escape(text)}</span></div></div>`;
+  const rows = now.busy ? line('고르는 중…') : now.said ? line(now.said) : now.voices.map((voice, at) => `<div class="row"><div class="name"><span>${at + 1}. ${escape(voice.name)}</span>${SEX[voice.gender] ? `<em>${SEX[voice.gender]}</em>` : ''}${voice.tags.length ? `<span class="say on">${escape(voice.tags.slice(0, 6).join(', '))}</span>` : ''}</div>`
+    + `<div class="ctl"><button class="btn sm" data-act="추천 듣기 · ${escape(voice.key)}" aria-label="듣기">▶</button>${voice.key === current ? '<span class="chip ok">지금</span>' : `<button class="btn sm pri" data-act="추천 고르기 · ${escape(voice.key)}">고르기</button>`}</div></div>`).join('');
+  return `<section class="voicepicks"><h2>어울리는 목소리</h2><div class="card"><div class="row col"><div class="name"><span>고르는 방법</span></div><div class="ctl">${ways}</div></div>${rows}`
+    + `<div class="row"><div class="name"></div><div class="ctl"><button class="btn sm" data-act="추천 닫기">닫기</button></div></div></div></section>`;
 }
 
 /**
@@ -188,15 +224,20 @@ export function voiceAct(name: string, kit: VoiceKit): boolean {
     void audition(sound, (card.autoGain ?? card.gain === 0) ? 0 : card.gain, { engine, ...(card.tone ? { tone: card.tone } : {}), ...(card.model ? { model: card.model } : {}) }).catch(fail(kit));
     return true;
   }
-  if (name === '어울리는 목소리 추천') {
-    kit.toast('어울리는 목소리를 고르는 중…');
-    void (async () => {
-      // The way the reader chose in 소리 › 새 인물의 목소리 (뜻 비교, JEV or the 글 모델) picks here too.
-      const voice = await recommend(card);
-      await saveTtsData();
-      kit.toast(`「${voice.name}」로 정했어요`); kit.redraw();
-    })().catch(fail(kit));
+  // The way the reader chose in 소리 › 새 인물의 목소리 looks first; the box can ask by another way.
+  if (name === '어울리는 목소리 추천') { look(card, picks?.card === card.id ? picks.way : ttsData().settings.selector, kit); return true; }
+  if (name === '추천 닫기') { picks = null; kit.redraw(); return true; }
+  const asked = /^추천 (방법|듣기|고르기) · (.+)$/.exec(name);
+  if (!asked) return false;
+  if (asked[1] === '방법') { const way = WAYS.find(([one]) => one === asked[2])?.[0]; if (way) look(card, way, kit); return true; }
+  const voice = picks?.voices.find(row => row.key === asked[2]);
+  if (!voice) return true;
+  if (asked[1] === '듣기') {
+    kit.toast('목소리를 만드는 중…');
+    void audition(voice.fishId, (card.autoGain ?? card.gain === 0) ? 0 : card.gain, { engine: ttsEngine(), ...(card.tone ? { tone: card.tone } : {}), ...(card.model ? { model: card.model } : {}) }).catch(fail(kit));
     return true;
   }
-  return false;
+  give(card, voice);
+  void saveTtsData().then(() => { kit.toast(`「${voice.name}」로 정했어요`); kit.redraw(); }, fail(kit));
+  return true;
 }

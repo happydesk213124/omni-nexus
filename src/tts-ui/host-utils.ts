@@ -1,5 +1,6 @@
 export { safeList as safeArray } from '../core/util/safe-list';
-export async function openTtsSettings(): Promise<void> { const open = Reflect.get(globalThis,'__OMNI_OPEN_TTS__'); if (typeof open !== 'function') throw new Error('플러그인 설정에서 TTS 탭을 열어 주세요.'); await open(); }
+/** 소리's settings: the 2.0 window's 소리 place when that window is in use (app.ts `__OMNI_UI2_OPEN__`), else the 1.x TTS tab. */
+export async function openTtsSettings(): Promise<void> { const ui2 = Reflect.get(globalThis,'__OMNI_UI2_OPEN__'); if (typeof ui2 === 'function' && await (ui2 as (spec: { place: string }) => Promise<boolean>)({ place: 'sound' })) return; const open = Reflect.get(globalThis,'__OMNI_OPEN_TTS__'); if (typeof open !== 'function') throw new Error('플러그인 설정에서 TTS 탭을 열어 주세요.'); await open(); }
 export interface HostPoint { clientX:number;clientY:number;button?:number;buttons?:number }
 // Risu sanitizes x-* in HTML but preserves data-*. SafeElement only permits
 // getAttribute(x-*), so read the sanitized opening tag, as the image viewer does.

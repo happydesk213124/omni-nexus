@@ -31,7 +31,7 @@ export function syncViewerShortcuts(host: RisuHost, open: (from: ViewerFrom) => 
           if (typeof host.registerButton !== 'function') continue;
           const { label, emoji } = SHORTCUT_LOOK[from];
           // The menu draws an icon at its text's size: the emoji kept as large as ⚛️Omni Nexus's beside it.
-          await host.registerButton({ name: `⚛️Omni 뷰어 · ${label}`, icon: location === 'chat' ? `<span style="font-size:16px">${emoji}</span>` : emoji, iconType: 'html', location, id }, () => open(from));
+          await host.registerButton({ name: `🏵️Omni 뷰어 · ${label}`, icon: location === 'chat' ? `<span style="font-size:16px">${emoji}</span>` : emoji, iconType: 'html', location, id }, () => open(from));
           shown.add(id);
         } else if (typeof host.unregisterUIPart === 'function') {
           await host.unregisterUIPart(id);

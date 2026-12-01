@@ -94,9 +94,10 @@ const NX_FLOAT_GRID_BTNS = [["pic", "그림"], ["voice", "대사"], ["music", "�
 const NX_FLOAT_ROW1 = ["pic", "voice", "music", "char", "counts"];
 // From the foot of the frame to the top of the mini bar: the mini bar (40) and the two rows (48 each).
 const NX_FLOAT_DECK_H = 136;
+// − tucks the deck into its mark alone (🏵️), wherever it was: a long bar of buttons left on the chat was the deck still
+// in the way. card.viewer_minimize_mode is kept as it was saved but no longer chooses.
 function nxFloatMode() {
-  const m = String(t.backendSettings?.card?.viewer_minimize_mode || "buttons");
-  return m === "bubble" ? "bubble" : "buttons";
+  return "bubble";
 }
 // The reader's theme and tint (설정 › 관리 › 색), as the shell's tokens: [accent, text on it, accent as text].
 const NX_FLOAT_TINTS = {

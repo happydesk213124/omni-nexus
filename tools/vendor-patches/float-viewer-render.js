@@ -259,7 +259,9 @@ async function nxFloatPaintChrome(state = nxFloatState()) {
     for (const node of [nxFloatStage, nxFloatResize, nxFloatFoldGrip, nxFloatFoldGrid, nav?.main, nav?.fold]) show(node, 'display:none;');
     await Promise.all(writes); return;
   }
-  show(nxFloatFoldGrip, `display:flex;${compact ? '' : 'border-top:1px solid var(--nx-line);'}${picture ? fade : 'opacity:1;'}`);
+  // A line between the picture and the mini bar only: with the picture away the mini bar is the frame's top, and a
+  // straight line there ran past the frame's rounded corners.
+  show(nxFloatFoldGrip, `display:flex;${picture ? 'border-top:1px solid var(--nx-line);' : ''}${picture ? fade : 'opacity:1;'}`);
   // ‹ n/m › sit on the picture; with the picture away they sit on the mini bar.
   show(nav?.fold, !picture && many ? 'display:flex;' : 'display:none;');
   show(nav?.main, picture ? 'display:flex;' : 'display:none;');
