@@ -2068,6 +2068,41 @@ SHEETS.note.tabs.splice(1, 0, { name: '인물', html: () => `<p class="hint" sty
   SAY['그 코스튬의 목소리'] = '대사에 그 코스튬이 적혀 있으면 이 목소리로 읽어요.';
 }
 
+/* 닮게 그리기의 두 방법은 이름을 하나씩만 쓴다: Vibe(분위기 · 그림체를 닮게, NAI4.5만)와 정밀 참고(생김새를 닮게,
+   NovelAI의 Precise Reference · 예전 이름 Image). 그냥 「참고 그림」이라는 말은 어느 쪽인지 몰라 쓰지 않는다.
+   캐릭터가 가진 그 한 장은 「대표 그림」(Vibe로도 정밀 참고로도 보낸다), 목록 타일의 그림은 「예시 그림」. */
+{
+  const sec = AREAS.draw.sections.find(one => one.t === '닮게 그리기');
+  const mode = sec.rows.find(row => row.id === 'charRef');
+  Object.assign(mode, { n: '캐릭터 대표 그림 쓰기', o: [['off', '안 씀'], ['vibe', 'Vibe'], ['image', '정밀 참고']],
+    unders: { off: '캐릭터의 대표 그림(캐릭터 › 참고 탭)을 보내지 않아요.', vibe: '분위기와 그림체를 닮게 해요. NAI4.5에서만 돼요 (NAI5에는 Vibe가 없어요).', image: '얼굴 · 옷 같은 생김새를 닮게 해요. NovelAI의 정밀 참고(Precise Reference)예요.' } });
+  INFO.ref = { ...INFO.ref, say: '캐릭터마다 저장한 대표 그림을 닮게 그려요.', demo: { ...INFO.ref.demo, onLabel: '정밀 참고' } };
+  const rename = { '모든 그림에 쓸 참고 그림': '모든 그림에 · 정밀 참고 그림', '참고 세기': '정밀 참고 세기', '참고 충실도': '정밀 참고 충실도', '참고에서 닮게 할 것': '정밀 참고로 닮게 할 것', '모든 그림에 쓸 Vibe 그림': '모든 그림에 · Vibe 그림' };
+  for (const row of sec.adv) if (rename[row.n]) row.n = rename[row.n];
+  Object.assign(sec.adv.find(row => row.n === '모든 그림에 · 정밀 참고 그림'), { say: '모든 그림에 같이 보내는 정밀 참고 그림이에요. 생김새를 닮게 해요.' });
+  Object.assign(sec.adv.find(row => row.n === '모든 그림에 · Vibe 그림'), { say: '모든 그림에 같이 보내는 Vibe 그림이에요. 분위기와 그림체를 닮게 해요 (NAI4.5만).' });
+  // 그림에 적을 것 › 인물 좌표: off is NovelAI placing them itself (AI's Choice), said so.
+  const place = AREAS.draw.sections.flatMap(one => one.rows || []).find(row => row.n === '인물 자리 정하기');
+  Object.assign(place, { n: '인물 좌표 정하기', say: '켜면 누가 어느 쪽에 설지 좌표로 정해 줘요. 끄면 NovelAI가 알아서 자리를 정해요 (AI\'s Choice).' });
+  INFO.coords = { ...INFO.coords, demo: { ...INFO.coords.demo, off: 'NovelAI가 알아서 (AI\'s Choice)', on: '왼쪽 · 오른쪽 좌표를 지켜요' } };
+  // 캐릭터 시트 › 참고: the character's one picture is 대표 그림, sent as Vibe or as 정밀 참고 by the setting above.
+  const tab = SHEETS.char.tabs[4], [pics, own] = tab.sections;
+  for (const row of pics.rows) {
+    if (row.n === 'Vibe 그림') Object.assign(row, { n: '대표 그림', say: '그림 › 닮게 그리기의 「캐릭터 대표 그림 쓰기」로 이 캐릭터를 닮게 그릴 때 보내는 그림이에요. 코스튬 그림이 없을 때도 이 그림을 써요.' });
+    if (row.n === '예시 그림') row.say = '캐릭터 목록 타일에 보이는 그림이에요. 그릴 때 보내지는 않아요.';
+    if (row.k === 'btn') for (const button of row.o) {
+      if (button[0] === '예시 그림을 Vibe로') button[0] = '예시 그림을 대표 그림으로';
+      if (button[0] === '참고용 전신샷 그리기') button[0] = '대표 그림 그리기';
+    }
+  }
+  pics.t = '그림';
+  own.t = '이 캐릭터만';
+  for (const row of own.rows) {
+    if (row.n === '참고 그림 쓰기') Object.assign(row, { n: '대표 그림 쓰기', say: '이 캐릭터만 대표 그림을 보내지 않을 수 있어요.' });
+    if (row.n === '참고 세기') row.n = '세기';
+  }
+}
+
 ;
 
 /* ---------------------------------------------------------------- engine

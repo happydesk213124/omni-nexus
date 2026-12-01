@@ -32,15 +32,15 @@ async function post(path: string, body: unknown, timeout = 60000): Promise<void>
 
 /** The two pictures every drawing can use: where each is put, and where it is taken away. */
 const PICTURES: Record<string, { put: (image_b64: string) => Promise<void>; clear: () => Promise<void> }> = {
-  '모든 그림에 쓸 참고 그림': { put: image_b64 => post('/v1/nai/reference', { image_b64 }), clear: () => post('/v1/nai/reference/clear', {}) },
+  '모든 그림에 · 정밀 참고 그림': { put: image_b64 => post('/v1/nai/reference', { image_b64 }), clear: () => post('/v1/nai/reference/clear', {}) },
   // The picture is encoded with the strength and the amount of information set beside it, as the 1.x upload sent them.
-  '모든 그림에 쓸 Vibe 그림': {
+  '모든 그림에 · Vibe 그림': {
     put: image_b64 => post('/v1/nai/vibe', { image_b64, information_extracted: Number(read('nai.vibe_transfer_information_extracted') ?? 1), strength: Number(read('nai.vibe_transfer_strength') ?? 0.6) }, 120000),
     clear: () => post('/v1/nai/vibe/clear', {}),
   },
 };
 /** The picture a row of 그림 holds now (the settings carry a preview of each while one is set). */
-export const drawPicture = (row: string): string => String(read(row === '모든 그림에 쓸 참고 그림' ? 'nai.reference_preview_url' : row === '모든 그림에 쓸 Vibe 그림' ? 'nai.vibe_preview_url' : '') || '');
+export const drawPicture = (row: string): string => String(read(row === '모든 그림에 · 정밀 참고 그림' ? 'nai.reference_preview_url' : row === '모든 그림에 · Vibe 그림' ? 'nai.vibe_preview_url' : '') || '');
 
 export function act(name: string, where: string, place: string, kit: Kit): boolean {
   const fail = (error: unknown): void => kit.toast(String((error as Error)?.message || error).slice(0, 160));

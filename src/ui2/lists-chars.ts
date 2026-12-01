@@ -139,11 +139,11 @@ function byHash(hash: string): string {
   }
   return '';
 }
-/** The picture a row of the sheet holds: the example shot, the character's own Vibe picture, or the picture of the costume being edited. */
+/** The picture a row of the sheet holds: the example shot, the character's 대표 그림 (sent as Vibe or as 정밀 참고), or the picture of the costume being edited. */
 export function charPicture(row: string): string {
   const record = current() as (CharacterRecord & { ref_hash?: string; example_hash?: string }) | undefined;
   if (row === '코스튬 그림') { const costumes = record ? costumesOf(record) : []; return byHash(String(costumes[Math.min(at, costumes.length - 1)]?.image_hash || '')); }
-  return byHash(String((row === '예시 그림' ? record?.example_hash : row === 'Vibe 그림' ? record?.ref_hash : '') || ''));
+  return byHash(String((row === '예시 그림' ? record?.example_hash : row === '대표 그림' ? record?.ref_hash : '') || ''));
 }
 const base64 = async (file: File): Promise<string> => {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -385,7 +385,7 @@ export const CHAR_LIST: Provider = {
     if (name === '참고컷 생성') {
       // From the bar under the list, as 스타일's: the example shot (1.x's 참고컷 생성), drawn at once with the style in use.
       tools.toast(`「${record.name}」 참고컷을 그리는 중…`);
-      void shot('/v1/characters/example-shot', { character: record, generate: true }, 180000).then(done('참고컷을 그렸어요 · 수정 › 참고 그림에 있어요'), fail);
+      void shot('/v1/characters/example-shot', { character: record, generate: true }, 180000).then(done('참고컷을 그렸어요 · 수정 › 참고 탭에 있어요'), fail);
       return true;
     }
     if (name === '전역으로 보내기') {
@@ -398,7 +398,7 @@ export const CHAR_LIST: Provider = {
       tools.confirm(`「${record.name}」 지우기`, async () => { await remove(scope, [id]); tools.close(); tools.toast('지웠어요'); tools.redraw(); });
       return true;
     }
-    // 참고 그림: the example shot and the character's own Vibe picture.
+    // 참고: the example shot (the list's tile) and the character's 대표 그림 (sent as Vibe or as 정밀 참고).
     // 생김새's three buttons: what a picture shows, and what the model writes for this character.
     if (name === '그림에서 읽기') {
       void tools.file('image/*').then(async file => {
@@ -432,13 +432,13 @@ export const CHAR_LIST: Provider = {
       void shot('/v1/characters/costume-image', { costume: worn, generate: true }, 180000).then(done('이 코스튬 그림으로 넣었어요'), fail);
       return true;
     }
-    if (name === '참고용 전신샷 그리기') {
-      // Drawn in the costume on now with the style in use, and kept as the character's Vibe (reference) picture.
+    if (name === '대표 그림 그리기') {
+      // Drawn in the costume on now with the style in use, and kept as the character's 대표 그림.
       tools.toast('전신샷을 그리는 중…');
-      void shot('/v1/characters/ref', { generate: true }, 180000).then(done('Vibe 그림으로 넣었어요'), fail);
+      void shot('/v1/characters/ref', { generate: true }, 180000).then(done('대표 그림으로 넣었어요'), fail);
       return true;
     }
-    const picked = /^(예시 그림|Vibe 그림) (고르기|지우기)$/.exec(name);
+    const picked = /^(예시 그림|대표 그림) (고르기|지우기)$/.exec(name);
     if (picked) {
       const route = picked[1] === '예시 그림' ? '/v1/characters/example-shot' : '/v1/characters/ref';
       if (picked[2] === '지우기') { void shot(`${route}/clear`).then(done('그림을 뺐어요'), fail); return true; }
@@ -452,13 +452,13 @@ export const CHAR_LIST: Provider = {
       void shot('/v1/characters/example-shot', { character: record, generate: true }, 180000).then(done('예시 그림을 그렸어요'), fail);
       return true;
     }
-    if (name === '예시 그림을 Vibe로') {
+    if (name === '예시 그림을 대표 그림으로') {
       void (async () => {
         const t = encodeURIComponent;
         const got = await actions()?.request?.(`/v1/characters/example-shot?character_id=${t(editing.id)}&scope=${t(scopeId(editing.scope))}&session_id=${t(target.session_id)}`) as { image_b64?: string } | undefined;
         if (!got?.image_b64) throw new Error('예시 그림이 아직 없어요');
         await shot('/v1/characters/ref', { image_b64: got.image_b64 });
-        done('예시 그림을 Vibe 그림으로 넣었어요')();
+        done('예시 그림을 대표 그림으로 넣었어요')();
       })().catch(fail);
       return true;
     }
