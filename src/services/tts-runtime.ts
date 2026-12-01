@@ -77,6 +77,8 @@ export class OmniTtsRuntime {
   private readingSequence: TtsRequest[] = [];
   private sequenceIndex = -1;
   private moduleSignature = '';
+  /** Tries left for a module write that failed (see changed). */
+  private moduleRetries = 0;
   private settingsSignature = '';
   private sound?: TtsSoundCuePlayer;
   notice = '';
@@ -126,8 +128,18 @@ export class OmniTtsRuntime {
     if (!s.enabled && !this.moduleSignature) return;
     const marks = this.sound?.marks?.() ?? [];
     const moduleKey = JSON.stringify([s.enabled, s.hideName, s.hideTone, s.controlGutter, s.illustration, s.passageLine, s.excludeText, s.skipChars, s.skipSymbolOnly, s.cueEmoji, s.hideEmoji, s.engine, s.inlineTags, voiceTagMode(s), marks]);
-    if (moduleKey !== this.moduleSignature) { await ensureTtsModule(s, marks); this.moduleSignature = moduleKey; }
+    // The module not written (Risu still asking for permission, its first write refused) no longer keeps the cache from
+    // being set up: the voices worked only after a restart. It is tried again a little later, a few times.
+    let moduleFailed: unknown = null;
+    if (moduleKey !== this.moduleSignature) {
+      try { await ensureTtsModule(s, marks); this.moduleSignature = moduleKey; this.moduleRetries = 0; }
+      catch (error) { moduleFailed = error; }
+    }
     if (s.enabled && this.cacheBudget !== s.cacheMb) { await this.cache.configure(s.cacheMb); this.cacheBudget = s.cacheMb; }
+    if (moduleFailed) {
+      if (this.moduleRetries++ < 3) setTimeout(() => { void this.changed().catch(() => {}); }, 4000 * this.moduleRetries);
+      throw moduleFailed;
+    }
   }
   setContext(context: TtsChatContext): void {
     if (this.scope === context.scope) return;

@@ -94,3 +94,14 @@ test('a module write goes through setDatabaseLite where Risu has it: the full wr
   await api.writeHostDatabase({ enabledModules: [] });
   assert.deepEqual(calls, ['lite', 'full'], 'a host without it is written the old way');
 });
+
+// Risu asks for the data permission on a session's first write and, once it is given, fails the write that was
+// waiting ("다음 요청부터 적용됩니다"). That write is tried once more: the module is in after the yes, no restart.
+test('a module write Risu fails while it asks for the data permission is tried again and lands', async () => {
+  let refused = 1;
+  const set = globalThis.risuai.setDatabase;
+  globalThis.risuai.setDatabase = async patch => { if (refused-- > 0) throw new Error('permission was being asked: not applied'); return set(patch); };
+  assert.equal(await api.ensureInlineTagModule(true), true);
+  assert.ok(db.modules.some(module => module.id === 'omni-inline-tags'), 'the module is in');
+  assert.ok(db.enabledModules.includes('omni-inline-tags'), 'and switched on');
+});

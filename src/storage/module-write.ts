@@ -4,8 +4,19 @@ import { psGet, psSet } from './device-store';
 
 // Risu replaces the entire modules array. All plugin module writers share this queue.
 let tail: Promise<unknown> = Promise.resolve();
+/**
+ * A write that fails (or is refused, false) is tried once more a moment later. Risu asks for the data permission on the
+ * first write of a session; once it is given, it fails the request that was waiting ("방금 요청은 적용하지 않고 플러그인에
+ * 실패로 알렸습니다. 다음 요청부터 적용됩니다"). Taken as final, that left the voices' module unwritten (and their cache
+ * unset) until PocketRisu was restarted.
+ */
 export function serializeModuleWrite<T>(work: () => Promise<T>): Promise<T> {
-  const result = tail.then(work);
+  const again = (): Promise<T> => new Promise<void>(resolve => setTimeout(resolve, 700)).then(work);
+  const result = tail.then(async () => {
+    let first: T;
+    try { first = await work(); } catch { return again(); }
+    return first === false ? again() : first;
+  });
   tail = result.catch(() => undefined);
   return result;
 }
