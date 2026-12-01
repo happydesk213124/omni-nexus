@@ -28,6 +28,9 @@ const STORES = { '': made.card ? made : made.settings, tts: ttsDefaults(), snd: 
   // a character being edited, with the looks of the costume picked (src/ui2/lists-chars.ts)
   // the marks a sound word is written between (src/ui2/lists-words.ts)
   mrk: { open: '§', close: '§' },
+  // 빠른 설정's answers, kept in the window until 적용 (src/ui2/setup.ts)
+  qs: { image: false, comic: false, tts: false, bgm: false, sfx: false, viewer: false, tagMode: 'stream', images: 3, comicShare: 50, speech: true, quality: false, ttsAuto: false, narration: true,
+    sfxMatcher: 'auto', helper: 'aux', helperModel: '', picker: 'off', naiKey: '', routerKey: '', fishKey: '' },
   // where the character rosters are kept (src/ui2/lists-chars.ts)
   rst: { place: 'lorebook' },
   // 이 채팅 노트: the open chat's note and its bot's (src/ui2/chatnote.ts)

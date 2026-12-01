@@ -298,6 +298,13 @@ h2:first-child { margin-top: 12px; }
 .empty { padding: 40px 16px; text-align: center; color: var(--mute); }
 .pickrow { display: flex; gap: 8px; width: 100%; }
 .pickrow select { flex: 1; width: auto; max-width: none; min-width: 0; }
+.row.col .pickrow .field { flex: 1; width: auto; min-width: 0; }
+/* a line under a control: what the chosen value means, or what a key's check said */
+.under { margin: 0; font-size: var(--f-s); line-height: 1.45; color: var(--mute); }
+.under.ok { color: var(--ok); }
+.under.bad { color: var(--bad); }
+.under.warn { color: var(--warn); }
+.under.lone { margin: 10px 4px 0; }
 /* home: four across, a tile is an icon and a name */
 .tiles { grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .tile { min-height: 84px; padding: 12px 4px 10px; gap: 6px; justify-items: center; align-content: center; text-align: center; }
@@ -1645,6 +1652,54 @@ for (const sec of SHEETS.char.tabs[2].sections) for (const row of sec.rows || []
   { id: 'tvcCostumeAt', n: '어느 옷', k: 'sel', v: '1', o: [['1', '1 · 교복'], ['2', '2 · 수영복']] },
   { id: 'tvcCostumeFish', n: '그 옷의 목소리', k: 'text', v: '', ph: 'Fish ID 또는 링크 · 비우면 기본 목소리' },
 ];
+/* 빠른 설정: 창 안의 한 곳이다 (예전에는 설정창 위에 뜨는 여섯 단계짜리 창). 쓸 것을 켜면 그에 필요한 물음만 아래에 나오고,
+   적용을 누를 때까지 아무것도 바뀌지 않는다. 줄 아래 글(unders)은 고른 값에 따라 바뀐다. */
+const qsOn = id => [id, ['true']];
+AREAS.setup = { name: '빠른 설정', old: '⚡ 빠른 설정 (여섯 단계 창)', jump: false,
+  /* 껍데기 혼자일 때 어느 물음이 나올지: 실제 창에서는 플러그인이 같은 이름으로 채운다 */
+  flags: V => {
+    const f = on => (on ? '1' : '0'), draw = V.qsImage || V.qsComic, picks = V.qsTts || V.qsBgm || V.qsSfx || V.qsViewer;
+    const nai = draw || V.qsViewer, router = V.qsHelper === 'custom' || (picks && V.qsPicker !== 'off') || (V.qsSfx && V.qsSfxMatcher === 'embedding-only');
+    return { qsDraw: f(draw), qsBoth: f(V.qsImage && V.qsComic), qsPicks: f(picks), qsNeedNai: f(nai), qsNeedRouter: f(router), qsNeedFish: f(V.qsTts), qsNeedAny: f(nai || router || V.qsTts) };
+  },
+  tail: () => `<section><h2>바뀌는 것 · 2</h2><div class="card"><div class="row"><div class="name"><span>만화</span></div><div class="ctl"><span>켬</span></div></div><div class="row"><div class="name"><span>한 답장에</span></div><div class="ctl"><span>2~3장</span></div></div></div></section><div class="libbar"><b>바뀌는 항목 2개</b><button class="btn sm" data-act="처음대로">처음대로</button><button class="btn sm pri" data-act="적용">적용</button></div>`,
+  sections: [
+  { t: '쓸 것', rows: [
+    { id: 'qsLead', n: '켠 것에 필요한 것만 아래에 물어봐요. 적용을 누르기 전에는 아무것도 바뀌지 않아요.', k: 'info' },
+    { id: 'qsPreset', n: '한 번에 고르기', k: 'btn', o: [['그림만'], ['그림 + 목소리'], ['전부 켜기'], ['모두 끄기']] },
+    { id: 'qsImage', n: '삽화', note: '답장 속 장면을 그림으로', k: 'sw', v: true },
+    { id: 'qsComic', n: '만화', note: '대화와 동작을 컷 만화로', k: 'sw', v: false },
+    { id: 'qsTts', n: '목소리', note: '대사를 캐릭터마다 다른 목소리로', k: 'sw', v: true },
+    { id: 'qsBgm', n: '배경 음악', note: '장면 분위기에 맞는 곡', k: 'sw', v: false },
+    { id: 'qsSfx', n: '효과음', note: '§쾅§ 같은 소리 낱말에', k: 'sw', v: false },
+    { id: 'qsViewer', n: '옴니 뷰어', note: '비주얼노벨처럼 스탠딩과 배경', k: 'sw', v: false },
+  ] },
+  { t: '그림', rows: [
+    { id: 'qsTagMode', n: '그림 태그를 쓰는 모델', k: 'seg', v: 'stream', o: [['stream', '답장 쓰는 모델'], ['tagger', '보조 모델이 따로']], when: ['qsDraw', ['1']], unders: { stream: '답장과 같이 나와서 빠르고, 키가 더 들지 않아요. 그림삽화 · 아르곤 삽화모듈과 같은 방식이에요.', tagger: '답장이 끝나면 보조 모델이 장면을 골라 태그를 써요. 답장 글이 깔끔해요.' } },
+    { id: 'qsImages', n: '한 답장에', k: 'seg', v: '3', o: [['1', '1장'], ['2', '1~2장'], ['3', '2~3장'], ['4', '3~4장']], when: ['qsDraw', ['1']], under: '많을수록 Anlas와 시간이 더 들어요.' },
+    { id: 'qsComicShare', n: '그림 중 만화는', k: 'seg', v: '50', o: [['25', '가끔'], ['50', '반반'], ['75', '자주'], ['100', '전부']], when: ['qsBoth', ['1']], unders: { 25: '4장 중 1장쯤이 만화예요.', 50: '대표 장면은 삽화로, 나머지는 만화로 그려요.', 75: '4장 중 3장쯤이 만화예요.', 100: '삽화 없이 전부 만화로 그려요.' } },
+    { id: 'qsSpeech', n: '만화 말풍선', k: 'seg', v: 'true', o: [['true', '대사 넣기'], ['false', '대사 없이']], when: qsOn('qsComic') },
+    { id: 'qsQuality', n: '퀄리티 향상 프롬프트', note: '태그를 만들 때마다 토큰을 더 써요', k: 'sw', v: false, when: ['qsDraw', ['1']], say: '구도 · 연속성 · 인물 태그 규칙을 그림 태그 모델에게 더 일러 줘요.' },
+  ] },
+  { t: '소리', rows: [
+    { id: 'qsTtsAuto', n: '목소리로 읽는 때', k: 'seg', v: 'false', o: [['true', '새 답장이 오면 바로'], ['false', '▶를 누를 때만']], when: qsOn('qsTts') },
+    { id: 'qsNarration', n: '읽는 것', k: 'seg', v: 'true', o: [['true', '대사 + 나레이션'], ['false', '대사만']], when: qsOn('qsTts') },
+    { id: 'qsSfxMatcher', n: '효과음 고르는 법', k: 'seg', v: 'auto', o: [['auto', '자동'], ['embedding-only', '임베딩만'], ['tag', '글자만']], when: qsOn('qsSfx'), unders: { auto: '낱말 묶음 → JEV → 임베딩 → 글자 순서로, 있는 것만 써요.', 'embedding-only': '앞뒤 문단을 보고 장면에 맞는 소리를 골라요. OpenRouter 키가 필요해요.', tag: '의성어 글자가 같은 소리를 골라요. 요청도 키도 들지 않아요.' } },
+    { id: 'qsBgmInfo', n: '배경 음악은 더 물어볼 것이 없어요. 예제 곡이 들어 있고, 장면이 바뀌면 곡도 바뀌어요.', k: 'info', when: qsOn('qsBgm') },
+  ] },
+  { t: '모델', rows: [
+    { id: 'qsHelper', n: '보조 모델', k: 'seg', v: 'aux', o: [['aux', 'Risu 보조'], ['main', 'Risu 메인'], ['custom', '직접 고르기']], say: '캐릭터 등록, 답장 뒤 태그 쓰기, 감정 고르기처럼 Omni가 따로 물어볼 때 쓰는 모델이에요.', unders: { aux: 'Risu 설정의 보조 모델을 그대로 써요. 따로 넣을 것이 없어요.', main: '대화에 쓰는 모델이에요. 똑똑하지만 비싸요.', custom: 'OpenRouter의 모델을 이름으로 골라요. OpenRouter 키가 필요해요.' } },
+    { id: 'qsHelperModel', n: '모델 이름', k: 'text', v: '', ph: 'google/gemini-2.5-flash · 비우면 이 모델', when: ['qsHelper', ['custom']] },
+    { id: 'qsPicker', n: '알아서 고르기', k: 'seg', v: 'off', o: [['jev', 'JEV'], ['embedding', '임베딩'], ['off', '안 씀']], when: ['qsPicks', ['1']], say: '새 캐릭터의 목소리, 옴니 뷰어의 배경, 장면에 맞는 곡을 고르는 방법이에요.', unders: { jev: '가장 잘 골라요. 고를 때마다 조금 들고, OpenRouter 키가 필요해요.', embedding: '빠르고 거의 들지 않아요. OpenRouter 키가 필요해요.', off: '보조 모델과 이름 · 태그 글자로 짐작해요. 키가 들지 않아요.' } },
+  ] },
+  { t: 'API 키', rows: [
+    { id: 'qsNaiKey', n: 'NovelAI', note: '필요', k: 'text', v: '', secret: true, wide: true, ph: 'pst-… 붙여 넣기', act: ['확인', 'NovelAI 키 확인'], under: '발급: novelai.net › 설정 › Account › Get Persistent API Token', when: ['qsNeedNai', ['1']] },
+    { id: 'qsRouterKey', n: 'OpenRouter', note: '필요', k: 'text', v: '', secret: true, wide: true, ph: 'sk-or-… 붙여 넣기', act: ['확인', 'OpenRouter 키 확인'], under: '발급: openrouter.ai › Keys › Create Key', when: ['qsNeedRouter', ['1']] },
+    { id: 'qsFishKey', n: 'Fish Audio', note: '저장돼 있어요', k: 'text', v: '', secret: true, wide: true, ph: '저장돼 있어요 · 바꿀 때만 넣기', act: ['확인', 'Fish Audio 키 확인'], under: '발급: fish.audio › API › API Keys', when: ['qsNeedFish', ['1']] },
+    { id: 'qsNoKey', n: '지금 고른 것은 키가 필요 없어요.', k: 'info', when: ['qsNeedAny', ['0']] },
+    { id: 'qsMoreKeys', n: '다른 키 · 서비스', k: 'nav', go: 'link', note: 'API 연결' },
+  ] },
+] };
 /* 이 채팅 노트: 이 채팅 탭은 이 채팅의 노트(앞 · 뒤 · 지금 장소)와 이 채팅이 쓸 스타일, 이 캐릭터 탭은 그 봇의 노트와 스타일.
    스타일은 채팅 → 캐릭터 → 전체 설정 순으로 따른다. 옷 상태는 인물마다 따로라 캐릭터 쪽에서 정한다 (실제 창에서는 뺀다) */
 {
@@ -2029,6 +2084,12 @@ const BIND = [
   ['#askText', 'ui:askText', {}], ['#askSource', 'ui:askSource', {}],
   ['#tellText', 'ui:tellText', {}], ['#tellLore', 'ui:tellLore', { v: true }],
   ['#tvcCostumeAt', 'tvc:costumeAt', { v: '', gate: 'tvc', special: 'pick' }], ['#tvcCostumeFish', 'tvc:costumeFish', { gate: 'tvc' }],
+  // 빠른 설정: 고른 것은 창 안에만 있다가 적용을 누를 때 한꺼번에 저장된다 (src/ui2/setup.ts)
+  ['#qsImage', 'qs:image', {}], ['#qsComic', 'qs:comic', {}], ['#qsTts', 'qs:tts', {}], ['#qsBgm', 'qs:bgm', {}], ['#qsSfx', 'qs:sfx', {}], ['#qsViewer', 'qs:viewer', {}],
+  ['#qsTagMode', 'qs:tagMode', {}], ['#qsImages', 'qs:images', {}], ['#qsComicShare', 'qs:comicShare', {}], ['#qsSpeech', 'qs:speech', { as: 'bool' }], ['#qsQuality', 'qs:quality', {}],
+  ['#qsTtsAuto', 'qs:ttsAuto', { as: 'bool' }], ['#qsNarration', 'qs:narration', { as: 'bool' }], ['#qsSfxMatcher', 'qs:sfxMatcher', {}],
+  ['#qsHelper', 'qs:helper', {}], ['#qsHelperModel', 'qs:helperModel', {}], ['#qsPicker', 'qs:picker', {}],
+  ['#qsNaiKey', 'qs:naiKey', {}], ['#qsRouterKey', 'qs:routerKey', {}], ['#qsFishKey', 'qs:fishKey', {}],
   // 스타일 편집 시트
   ['@style/기본/이름', 'sty:name', {}], ['@style/기본/모델', 'sty:family', { v: 'v4' }], ['@style/기본/쓰는 순서', 'sty:order', {}],
   ['@style/기본/넣을 태그', 'sty:positive', {}], ['@style/기본/뺄 태그', 'sty:negative', {}],
@@ -2328,7 +2389,10 @@ function control(row) {
     case 'num': return `<div class="step"><button data-step="${row.id}" data-by="-1">−</button><output>${v}</output><button data-step="${row.id}" data-by="1">+</button></div>${row.unit ? `<span>${row.unit}</span>` : ''}`;
     case 'range': return `<div class="step"><button data-step="${row.id}" data-at="0" data-by="-1">−</button><output>${v[0]} ~ ${v[1]}</output><button data-step="${row.id}" data-at="1" data-by="1">+</button></div><span>${row.unit || ''}</span>`;
     case 'pct': return `<input type="range" min="${row.min ?? 0}" max="${row.max ?? 100}" value="${v}" data-in="${row.id}"><output style="min-width:38px;text-align:right">${v}${row.unit ?? '%'}</output>`;
-    case 'text': return `<input class="field" value="${esc(v)}" placeholder="${esc(row.ph || '')}" data-in="${row.id}">`;
+    case 'text': {
+      const field = `<input class="field"${row.secret ? ' type="password" autocomplete="off" autocapitalize="off" spellcheck="false"' : ''} value="${esc(v)}" placeholder="${esc(row.ph || '')}" data-in="${row.id}">`;
+      return row.act ? `<div class="pickrow">${field}<button class="btn sm" data-act="${esc(row.act[1])}">${row.act[0]}</button></div>` : field;
+    }
     case 'key': return `<span>${v ? `키 ${v}개` : '없음'}</span><button class="btn sm" data-open="keys" data-arg="${esc(row.n)}">${v ? '바꾸기' : '넣기'}</button>`;
     case 'area': return `<textarea class="field" placeholder="${esc(row.ph || '')}" data-in="${row.id}">${esc(v)}</textarea>`;
     case 'img': { const shot = HOOKS.thumb?.(row); return `<i class="thumb"${shot ? ` style="background-image:url('${esc(shot)}');background-size:cover;background-position:center"` : ''}></i><button class="btn sm" data-act="${esc(row.n)} 고르기">고르기</button>${shot ? `<button class="btn sm" data-act="${esc(row.n)} 지우기">빼기</button>` : ''}`; }
@@ -2346,11 +2410,12 @@ const seen = row => !(HOOKS.real && row.soon) && (!row.when || (Array.isArray(ro
 const lockOf = row => { const lock = HOOKS.locked?.(row); return lock === 'gate' ? ' gated' : lock ? ' locked' : ''; };
 function rowHtml(row) {
   const v = V[row.id], say = sayOf(row), open = EXP.has(row.id);
-  const wide = row.k === 'area' || row.k === 'pick' || row.k === 'togs' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 14) || (row.k === 'btn' && row.o.length > 2);
+  const under = row.unders?.[String(v)] ?? row.under;
+  const wide = !!under || !!row.wide || row.k === 'area' || row.k === 'pick' || row.k === 'togs' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 14) || (row.k === 'btn' && row.o.length > 2);
   const tap = row.k !== 'nav' ? '' : row.go ? ` tap" data-go="${row.go}` : ` tap" data-open="${row.open || ''}" data-arg="${esc(row.arg ?? row.n)}`;
   const kidsOn = row.kids && (row.on ? row.on.includes(String(v)) : (v && v !== '0'));
   const demo = open && INFO[row.info]?.demo;
-  return `<div class="row${wide ? ' col' : ''}${lockOf(row)}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"${say && row.k !== 'nav' ? ` data-say="${row.id}"` : ''}><span>${row.n}</span>${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${say ? `<span class="say${open ? ' on' : ''}">${say}</span>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}${needOf(row) ? `<span class="old">붙일 때: ${needOf(row)}</span>` : ''}</div><div class="ctl">${control(row)}</div></div>`
+  return `<div class="row${wide ? ' col' : ''}${lockOf(row)}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"${say && row.k !== 'nav' ? ` data-say="${row.id}"` : ''}><span>${row.n}</span>${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${say ? `<span class="say${open ? ' on' : ''}">${say}</span>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}${needOf(row) ? `<span class="old">붙일 때: ${needOf(row)}</span>` : ''}</div><div class="ctl">${control(row)}</div>${under ? `<p class="under ${row.tone || ''}">${esc(under)}</p>` : ''}</div>`
     + (demo ? `<div class="exp${fresh === row.id ? ' fresh' : ''}"><div class="demo">${demoHtml(demo)}</div></div>` : '')
     + (kidsOn ? `<div class="kids${fresh === row.id ? ' fresh' : ''}">${row.kids.filter(seen).map(rowHtml).join('')}</div>` : '');
 }
@@ -2410,7 +2475,7 @@ function homeHtml() {
   return `<div class="wrap homewrap"><div class="status"><div class="line">${logo(30)}<b>${on ? '켜져 있어요' : '꺼져 있어요'}</b>${sw('power', on)}</div>`
     + `<div class="chips">${(HOOKS.status?.() || STATUS).map(([tone, label, area]) => `<button class="chip ${tone}" data-go="${area}">${label}</button>`).join('')}</div>`
     + quotaBar()
-    + `<div class="chips"><button class="btn sm pri" data-act="빠른 설정">${ic('bolt', 16)}빠른 설정</button><button class="btn sm" data-act="지금 그리기">지금 그리기</button></div></div>`
+    + `<div class="chips"><button class="btn sm pri" data-go="setup">${ic('bolt', 16)}빠른 설정</button><button class="btn sm" data-act="지금 그리기">지금 그리기</button></div></div>`
     + `<div class="tiles home">${HOME.flatMap(group => group.tiles).map(([id, sum]) => tile(id, sum)).join('')}</div>`
     + (HOOKS.real ? `</div>` : `<h2>검사용</h2><div class="card"><div class="row tap" data-go="chat"><div class="name"><span>채팅 화면 보기</span></div><div class="ctl">${ic('chev', 18)}</div></div><div class="row tap" data-go="plan"><div class="name"><span>계획 보기</span></div><div class="ctl">${ic('chev', 18)}</div></div>`
     + `<div class="row"><div class="name"><span>예전 이름 같이 보기</span></div><div class="ctl">${sw('showOld', V.showOld)}</div></div></div></div>`);
@@ -2424,9 +2489,10 @@ function areaHtml(id) {
   if (custom) return custom;
   if (area.page) return `<div class="wrap">${PAGES[area.page]()}</div>`;
   const links = area.links ? `<div class="tiles links">${area.links.map(to => tile(to)).join('')}</div>` : '';
-  const jump = (area.sections || []).length > 2 ? `<div class="jump" id="jump">${area.sections.map((sec, at) => `<button class="chip plain" data-jump="${sec.key}" aria-pressed="${at === 0}">${sec.t}</button>`).join('')}</div>` : '';
+  if (area.flags && !HOOKS.real) Object.assign(V, area.flags(V));
+  const jump = area.jump === false ? '' : (area.sections || []).length > 2 ? `<div class="jump" id="jump">${area.sections.map((sec, at) => `<button class="chip plain" data-jump="${sec.key}" aria-pressed="${at === 0}">${sec.t}</button>`).join('')}</div>` : '';
   const tip = !V.tipDone && !area.lib ? `<button class="tip" data-sw="tipDone"><span>이름을 누르면 설명이 나와요 · 전부 보려면 ?</span><b>✕</b></button>` : '';
-  return `<div class="wrap">${HOOKS.top?.(id) || ''}${tip}${links}${area.lib ? libHtml(area.lib) : jump}${(area.sections || []).map(sectionHtml).join('')}</div>`;
+  return `<div class="wrap">${HOOKS.top?.(id) || ''}${tip}${links}${area.lib ? libHtml(area.lib) : jump}${(area.sections || []).map(sectionHtml).join('')}${HOOKS.tail?.(id) ?? area.tail?.() ?? ''}</div>`;
 }
 function searchHtml() {
   const words = query.toLowerCase(), hits = [], inSheets = [];
@@ -2544,7 +2610,7 @@ function draw() {
   document.body.classList.toggle('show-say', !!V.showSay);
   const title = view.kind === 'area' ? AREAS[view.id].name : 'Omni Nexus';
   const here = id => `aria-current="${view.id === id ? 'page' : 'false'}"`;
-  $('#rail').innerHTML = `<div class="brand">${logo(24)}Omni Nexus</div><button data-go="home" aria-current="${view.kind === 'home' ? 'page' : 'false'}">${ic('home')}홈</button>`
+  $('#rail').innerHTML = `<div class="brand">${logo(24)}Omni Nexus</div><button data-go="home" aria-current="${view.kind === 'home' ? 'page' : 'false'}">${ic('home')}홈</button><button data-go="setup" ${here('setup')}>${ic('bolt')}빠른 설정</button>`
     + HOME.map(group => `<small>${group.t}</small>${group.tiles.map(([id]) => `<button data-go="${id}" ${here(id)}>${ic(id)}${AREAS[id].name}</button>`).join('')}`).join('')
     + `<span class="grow"></span>`;
   if (!$('#top').dataset.made) {
@@ -2572,7 +2638,17 @@ function fitHome() {
 /* the screen can change under the window (a turned phone, the keyboard): the tiles follow the room */
 if (typeof ResizeObserver === 'function') new ResizeObserver(() => fitHome()).observe($('#main'));
 function go(id) { if (sheet) closeLayer('sheet'); overlay = ''; if (id === 'chat') peek(false); view = id === 'home' ? { kind: 'home' } : { kind: 'area', id }; query = ''; if ($('#q')) $('#q').value = ''; draw(); $('#main').scrollTop = 0; }
+/* A field is saved when the reader leaves it, and the save redraws. Leaving it by pressing a button would replace
+   that button between the press and its click, and the click would be lost: a redraw waits for the press to end. */
+let pressing = false, redrawOwed = false, pressTimer = 0;
+const endPress = () => { pressing = false; clearTimeout(pressTimer); if (redrawOwed) setTimeout(() => { if (redrawOwed && !pressing) redraw(); }, 0); };
+document.addEventListener('pointerdown', () => { pressing = true; clearTimeout(pressTimer); pressTimer = setTimeout(endPress, 1500); }, true);
+window.addEventListener('pointerup', () => { if (pressing) { clearTimeout(pressTimer); pressTimer = setTimeout(endPress, 150); } }, true);
+window.addEventListener('pointercancel', endPress, true);
+document.addEventListener('click', endPress, true);
 function redraw() {
+  if (pressing) { redrawOwed = true; return; }
+  redrawOwed = false;
   const top = $('#main').scrollTop, at = $('#sheet .body')?.scrollTop, on = document.activeElement;
   const typing = on?.dataset?.in && on.tagName !== 'SELECT' ? { id: on.dataset.in, value: on.value, from: on.selectionStart, to: on.selectionEnd, inSheet: !!on.closest('#sheet') } : null;
   draw(); if (sheet) { drawSheet(); const body = $('#sheet .body'); if (body) body.scrollTop = at; } $('#main').scrollTop = top; spy();
@@ -2702,6 +2778,12 @@ document.addEventListener('input', event => {
 });
 // text and sliders are saved when the reader lets go, not on every keystroke
 document.addEventListener('change', event => { const el = event.target, id = el.dataset?.in; if (id && el.tagName !== 'SELECT') HOOKS.changed?.(id, el.value); });
+document.addEventListener('keydown', event => {
+  const id = event.target?.dataset?.in, act = id && R[id]?.act;
+  if (event.key !== 'Enter' || !act) return;
+  event.preventDefault(); V[id] = event.target.value; HOOKS.changed?.(id, V[id]);
+  if (HOOKS.act?.(act[1], event.target, sheet) !== true) toast(`${act[1]} · 껍데기라 동작은 없어요`);
+});
 document.addEventListener('keydown', event => { if (event.key !== 'Escape') return; if (sheet) closeLayer('sheet'); else if (overlay) { overlay = ''; redraw(); } });
 
 /* the window can be moved by its header and sized by its corner, like the floating viewer it replaces */

@@ -1,4 +1,4 @@
-import { openQuickSetup } from '../settings-ux/quick-setup';
+import { quickSetupPlace } from '../settings-ux/quick-setup';
 import { forSlot, gated, locked, rateOptions, save, shown, type ShellRow } from './binds';
 import { adopt, closeWindow, park, show, showing, type Page } from './embed';
 import { forgetQuota, quotaNow, status, sum } from './home';
@@ -18,6 +18,7 @@ import { importBody, loadImport, makeFromText, runImport, toggleImport } from '.
 import { loadChatNote, noteStyles, onChatNote } from './chatnote';
 import { clearLog, logBody, logText, newsBody } from './news';
 import { cleanPicked, loadOrphans, orphansBody, orphansPicked, toggleOrphan } from './orphans';
+import { applySetup, checkSetupKey, loadSetup, resetSetup, setupFlags, setupKeyOf, setupPreset, setupReady, setupRows, setupTail } from './setup';
 import { loadNotes, presetOptions } from './notes';
 import { runShell, shellCss, shellMarkup } from './shell.generated';
 import { act as backupAct, bundleOptions, loadBundles } from './backup';
@@ -59,6 +60,8 @@ let api: Api | null = null;
 let area = '';
 const chosen: Record<string, number> = {};
 let embedShown = false;
+/** 빠른 설정 is on show (it reads the settings when it comes on show), and whether this drawing drew it. */
+let setupOpen = false, setupSeen = false;
 /** Whether the home is what is drawn (a place's page says otherwise when it is drawn). */
 let atHome = true;
 /** Every choice a 글 모델 sheet can offer; the first is only for the roles that can follow the 그림 태그 model. */
@@ -152,6 +155,10 @@ const HOOKS = {
       if (row.special === 'secretText') row.ph = (String(whole.key).includes(':') ? read(String(whole.key)) : read(`${String(whole.key).replace(/_json$/, '')}_configured`)) ? '넣어 둔 것이 있어요 · 새로 붙여 넣으면 바뀌어요' : '붙여 넣기';
       V[row.id] = shown(whole);
     }
+    // 빠른 설정: which questions show, and what each key's row says now.
+    Object.assign(V, setupFlags());
+    setupRows(R);
+    setupSeen = false;
     if (kept.tipDone) V.tipDone = true;
     V.power = read('card.power') !== false;
     V.theme = shown(THEME);
@@ -159,7 +166,7 @@ const HOOKS = {
     embedShown = false;
     atHome = true;
     // A page of 2.0's own is showing unless page() says otherwise: the frozen UI then sits on its formless tab.
-    queueMicrotask(() => { if (!embedShown && host?.isConnected) park(); });
+    queueMicrotask(() => { if (!embedShown && host?.isConnected) park(); if (!setupSeen) setupOpen = false; });
   },
   changed(id: string, value: unknown): void {
     if (id === 'tipDone') { kept.tipDone = true; void psSet(UI2_KEY, kept).catch(() => { /* the hint comes back next time: nothing is lost */ }); return; }
@@ -174,9 +181,20 @@ const HOOKS = {
     // 기록: what the sheet shows is copied as text, or the log is emptied.
     if (name === '기록 복사') { void navigator.clipboard?.writeText(logText()).then(() => api?.toast('기록을 복사했어요'), () => api?.toast('복사하지 못했어요')); return true; }
     if (name === '기록 비우기') { clearLog(); api?.redraw(); api?.toast('기록을 비웠어요'); return true; }
-    if (name === '빠른 설정') { void openQuickSetup(); return true; }
     if (!api) return false;
     const ui = api;
+    // 빠른 설정: the buttons of the place. Nothing is saved before 적용.
+    if (area === 'setup' && !sheet) {
+      const key = setupKeyOf(name);
+      if (key) { checkSetupKey(key); return true; }
+      if (setupPreset(name)) { ui.redraw(); return true; }
+      if (name === '처음대로') { resetSetup(); ui.redraw(); return true; }
+      if (name === '적용') {
+        void applySetup().then(count => { if (count < 0) return; ui.toast(count ? `적용했어요 · ${count}개 바꿈` : '바뀐 것이 없어요'); ui.go('home'); },
+          error => { ui.redraw(); ui.toast(`적용하지 못했어요 · ${String((error as Error)?.message || error)}`); });
+        return true;
+      }
+    }
     // 캐릭터 ⋯: the model writes a character from a description, or from lorebook entries and personas picked in the sheet.
     if (sheet?.key === 'charMake' && name === '캐릭터 만들기') {
       ui.toast('캐릭터를 만드는 중…');
@@ -324,12 +342,19 @@ const HOOKS = {
   sum,
   state,
   top(id: string): string { area = id; return chips(id); },
+  tail: (id: string): string | undefined => (id === 'setup' ? setupTail(api?.R || {}) : undefined),
   page(id: string): string | null {
     atHome = false;
     // A visit to 배경 reads its two lists again: the bot may have changed, and pictures may have been drawn since.
     if (id !== area && id === 'bgs') void loadPlaces();
     if (id !== area && id === 'chars') void loadCharacters(true);
     area = id;
+    // 빠른 설정 starts from the settings as they are, every time it is come to.
+    if (id === 'setup') {
+      setupSeen = true;
+      if (!setupOpen) { setupOpen = true; void loadSetup(() => { if (host?.isConnected) api?.redraw(); }); }
+      return setupReady() ? null : '<div class="wrap"><p class="hint">지금 설정을 읽는 중…</p></div>';
+    }
     const pages = OLD[id];
     if (!pages) return null;
     const page = pages[(chosen[id] ?? 0) - (WHOLE.has(id) ? 0 : 1)];
@@ -381,6 +406,8 @@ function build(): HTMLElement {
   host = made;
   runShell(view, HOOKS, shell);
   api = shell;
+  // ⚡ and a first install open the place, not the 1.x sheet.
+  quickSetupPlace(() => api?.go('setup'));
   return made;
 }
 

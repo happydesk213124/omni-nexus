@@ -128,8 +128,16 @@ async function apply(actions: Actions, a: QuickAnswers, opened: QuickAnswers): P
   return plan;
 }
 
+/** What the 2.0 window's 빠른 설정 place is made of (src/ui2/setup.ts): the same reading, check and save as the sheet below. */
+export { apply as applyQuickSetup, checkKey as checkQuickKey, currentAnswers as quickAnswersNow, failure as quickFailure, helperDefaults as quickHelperDefaults, settingsActions as quickActions, QUALITY_TEXT as QUICK_QUALITY_TEXT };
+
+/** The 2.0 window shows 빠른 설정 as one of its places: it says how to go there, and the sheet below is then not built. */
+let place: (() => void) | undefined;
+export function quickSetupPlace(go: () => void): void { place = go; }
+
 let openSheet: HTMLElement | null = null;
 export async function openQuickSetup(): Promise<void> {
+  if (place) { place(); return; }
   const actions = settingsActions();
   if (!actions || openSheet?.isConnected) return;
   const { answers, saved, savedKeys } = await currentAnswers(actions);
