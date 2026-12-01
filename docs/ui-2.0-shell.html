@@ -1590,7 +1590,7 @@ for (const [key, def] of Object.entries(SHEETS)) if (key.startsWith('menu:')) fo
     { n: '눈', k: 'text', v: 'amber eyes', old: '눈색·눈 형태' }, { n: '얼굴', k: 'text', v: '', old: '얼굴 특징' },
     { n: '키', k: 'text', v: '162', ph: '170 또는 170cm, tall' }, { n: '나이', k: 'text', v: '24', ph: '24' },
     { n: '가슴', k: 'sel', v: '', o: [['', '안 정함'], ['flat chest', 'flat chest'], ['small breasts', 'small breasts'], ['medium breasts', 'medium breasts'], ['large breasts', 'large breasts'], ['huge breasts', 'huge breasts'], ['gigantic breasts', 'gigantic breasts'], SAME] },
-    { ...body.rows.find(row => row.k === 'btn'), soon: true },
+    body.rows.find(row => row.k === 'btn'),
   ];
   body.adv.find(row => row.n === '성기').o = [['', '없음'], ['small penis', 'small penis'], ['penis', 'penis'], ['huge penis', 'huge penis'], ['gigantic penis', 'gigantic penis'], SAME];
   const pick = wear.sections[0].rows;
@@ -1631,6 +1631,13 @@ SHEETS.sort = { title: () => '모델에게 정리 맡기기', sections: [{ t: '�
 ] }], foot: [['정리안 받기', 'pri']] };
 SHEETS.sortPick = { title: () => '정리안', html: () => `<p class="hint">2 / 3개 적용 · 누르면 빼요</p><div class="card lines"><button class="hit cur">차분한 소녀 03 → 소녀 · 차분</button><button class="hit cur">비 오는 밤 → 폴더 「잔잔」</button><button class="hit">새 폴더 「활기」</button></div>`, foot: [['고른 것 적용', 'pri']] };
 for (const key of ['menu:목소리', 'menu:음악', 'menu:효과음', 'menu:낱말']) for (const row of SHEETS[key]?.sections?.[0]?.rows || []) if (row.n === '모델에게 정리 맡기기') row.open = 'sort';
+/* 말로 고치기 (캐릭터 시트): 시킬 말을 적으면 글 모델이 고칠 것을 내놓고, 확인한 뒤에 고친다. 자주 쓰는 말 · 덧붙일 말 · 기록은 아직 없다 (실제 창에서 뺀다) */
+{
+  const [main] = SHEETS.tell.sections;
+  Object.assign(main.rows.find(row => row.n === '시킬 말'), { id: 'tellText' });
+  Object.assign(main.rows.find(row => row.n === '로어북도 보여 주기'), { id: 'tellLore' });
+  for (const row of main.adv) row.soon = true;
+}
 /* 이 채팅 노트: 이 채팅 탭은 이 채팅의 노트(앞 · 뒤 · 지금 장소)와 이 채팅이 쓸 스타일, 이 캐릭터 탭은 그 봇의 노트와 스타일.
    스타일은 채팅 → 캐릭터 → 전체 설정 순으로 따른다. 옷 상태는 인물마다 따로라 캐릭터 쪽에서 정한다 (실제 창에서는 뺀다) */
 {
@@ -2013,6 +2020,7 @@ const BIND = [
   ['#markOpen', 'mrk:open', {}], ['#markClose', 'mrk:close', {}],
   ['#charAsk', 'ui:charAsk', {}],
   ['#askText', 'ui:askText', {}], ['#askSource', 'ui:askSource', {}],
+  ['#tellText', 'ui:tellText', {}], ['#tellLore', 'ui:tellLore', { v: true }],
   // 스타일 편집 시트
   ['@style/기본/이름', 'sty:name', {}], ['@style/기본/모델', 'sty:family', { v: 'v4' }], ['@style/기본/쓰는 순서', 'sty:order', {}],
   ['@style/기본/넣을 태그', 'sty:positive', {}], ['@style/기본/뺄 태그', 'sty:negative', {}],

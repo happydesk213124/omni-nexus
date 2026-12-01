@@ -6,7 +6,7 @@ import { moveBody, NEW_FOLDER, pickFile, saveFile, type ListTools, type Provider
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
 import { FACE_LIST, faceCostumes, facesReady, loadFaces, onFaces } from './chars-faces';
 import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAct } from './chars-voice';
-import { CHAR_LIST, charPicture, costumeOptions, listIsGlobal, loadCharacters, onCharacters } from './lists-chars';
+import { applyTell, CHAR_LIST, charPicture, costumeOptions, listIsGlobal, loadCharacters, onCharacters, planTell } from './lists-chars';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
 import { STYLE_LIST, stylePicture } from './lists-style';
 import { VOICE_LIST } from './lists-voice';
@@ -180,6 +180,15 @@ const HOOKS = {
       void makeFromText(String(read('ui:charAsk') || ''), listIsGlobal()).then(async said => { await write('ui:charAsk', ''); ui.closeLayer('sheet'); ui.toast(said); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 160)));
       return true;
     }
+    // 말로 고치기 (a character): the model's plan is shown in the small sheet and applied only on a yes.
+    if (sheet?.key === 'tell' && name === '모델에게 시키기') {
+      ui.toast('고칠 것을 받는 중…');
+      void planTell(String(read('ui:tellText') || ''), read('ui:tellLore') !== false).then(plan => {
+        if (!plan) { ui.toast('바꿀 것이 없다는 답이에요'); return; }
+        confirm(`이렇게 고치기: ${plan.log || '외형 · 옷'}`, async () => { await applyTell(plan.plan); await write('ui:tellText', ''); ui.closeLayer('sheet'); ui.toast('고쳤어요'); ui.redraw(); }, ui);
+      }, error => ui.toast(String((error as Error)?.message || error).slice(0, 160)));
+      return true;
+    }
     // 모델에게 정리 맡기기: the request goes to the model; its changes are a second sheet to tick, then one apply.
     if (sheet?.key === 'sort' && name === '정리안 받기') {
       ui.toast('정리안을 받는 중…');
@@ -286,6 +295,8 @@ const HOOKS = {
     return false;
   },
   title(sheet: Sheet): string | undefined {
+    // 말로 고치기 is about the character whose sheet it was opened from, by name.
+    if (sheet.key === 'tell' && sheetBelow()?.key === 'char') return `${CHAR_LIST.title?.() || '캐릭터'} · 말로 고치기`;
     if (sheet.key !== 'item' || !listNow()) return listOf(sheet)?.title?.();
     if (listNow()!.move) return sheet.arg === '+' ? '새 폴더' : '폴더로 옮기기';
     return sheet.arg === 'bg+' ? '새 배경' : sheet.arg === 'bg-samples' ? '샘플 장소' : '더 보기';

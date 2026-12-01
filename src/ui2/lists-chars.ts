@@ -43,6 +43,28 @@ export const currentCharacter = (): CharacterRecord | undefined => current();
 export const openBot = (): string => target.character_id;
 /** Whether the list is showing the shared roster (전역 캐릭터): what a new character made from the ⋯ menu joins. */
 export const listIsGlobal = (): boolean => scopeNow === 'global';
+
+/**
+ * 말로 고치기: the model is told what to change about the character being edited and answers with a plan (what it
+ * would change, as a line of text); nothing is written until the plan is applied.
+ */
+export interface TellPlan { log: string; plan: unknown }
+export async function planTell(instruction: string, lore: boolean): Promise<TellPlan | null> {
+  const record = current();
+  if (!record) throw new Error('고칠 캐릭터를 찾지 못했어요');
+  if (!instruction.trim()) throw new Error('무엇을 고칠지 적어 주세요');
+  const reply = await actions()?.request?.('/v1/characters/command-plan', { scope: scopeId(editing.scope), character_id: target.character_id, session_id: target.session_id, instruction: instruction.trim(), ids: [editing.id], lore, xnai: lore }, 180000) as { ok?: boolean; error?: { message?: string }; empty?: boolean; plan?: { edits?: Array<{ log?: string }>; deletes?: unknown[]; adds?: unknown[] } } | undefined;
+  if (!reply || reply.ok === false) throw new Error(reply?.error?.message || '모델이 답하지 않았어요');
+  const edits = reply.plan?.edits || [];
+  if (reply.empty || !edits.length) return null;
+  // Only this character is changed here: a plan to delete or add someone is the list's business, not this sheet's.
+  return { log: edits.map(row => String(row.log || '')).filter(Boolean).join(' / ').slice(0, 300), plan: { edits, deletes: [], adds: [] } };
+}
+export async function applyTell(plan: unknown): Promise<void> {
+  const reply = await actions()?.request?.('/v1/characters/command-apply', { scope: scopeId(editing.scope), character_id: target.character_id, session_id: target.session_id, plan }, 60000) as { ok?: boolean; error?: { message?: string } } | undefined;
+  if (!reply || reply.ok === false) throw new Error(reply?.error?.message || '고치지 못했어요');
+  await loadCharacters(true);
+}
 const scopeId = (scope: Scope): string => (scope === 'global' ? GLOBAL : target.session_id);
 const current = (): CharacterRecord | undefined => rows[editing.scope].find(row => String(row.id) === editing.id);
 const costumesOf = (record: CharacterRecord): Costume[] => (Array.isArray(record.costumes) && record.costumes.length ? record.costumes as unknown as Costume[] : [{ name: 'default' }]);
@@ -291,6 +313,34 @@ export const CHAR_LIST: Provider = {
       return true;
     }
     // 참고 그림: the example shot and the character's own Vibe picture.
+    // 생김새's three buttons: what a picture shows, and what the model writes for this character.
+    if (name === '그림에서 읽기') {
+      void tools.file('image/*').then(async file => {
+        if (!file) return;
+        tools.toast('그림에서 외형을 읽는 중…');
+        const read = await actions()?.request?.('/v1/characters/analyze-asset', { image_b64: await base64(file), name: record.name, aliases: record.aliases || [], session_id: target.session_id, character_id: target.character_id }, 180000) as (Record<string, unknown> & { ok?: boolean; error?: { message?: string } }) | undefined;
+        if (!read || read.ok === false) throw new Error(read?.error?.message || '그림을 읽지 못했어요');
+        // Only what the picture said: a field it left empty keeps what is written.
+        const looks = Object.fromEntries(COSTUME_FIELDS.map(key => [key, String(read[key] ?? '').trim()]).filter(([, value]) => value));
+        if (!Object.keys(looks).length) throw new Error('그림에서 읽은 외형이 없어요');
+        const costumes = costumesOf(record).map(costume => ({ ...costume })), index = Math.min(at, costumes.length - 1);
+        Object.assign(costumes[index]!, looks);
+        await save(editing.scope, { id: record.id, name: record.name, ...(index === 0 ? looks : {}), ...(!record.gender && read.gender ? { gender: String(read.gender) } : {}), costumes, active_costume: index });
+        done(`그림에서 ${Object.keys(looks).length}칸을 읽어 넣었어요`)();
+      }).catch(fail);
+      return true;
+    }
+    if (name === '모델에게 맡기기') {
+      // The model writes the looks of this name from the bot's lorebook; what is already written stays (1.x's 「LLM한테 시키기」).
+      tools.confirm(`「${record.name}」의 빈 외형을 모델에게 맡기기 (글 모델을 한 번 써요)`, async () => {
+        tools.toast('외형을 쓰는 중…');
+        const reply = await actions()?.request?.('/v1/characters/create-from-description', { instruction: [record.name, ...(record.aliases || [])].join(', '), character_id: target.character_id, session_id: target.session_id, scope: scopeId(editing.scope) }, 180000) as { ok?: boolean; error?: { message?: string }; message?: string } | undefined;
+        if (!reply || reply.ok === false) throw new Error(reply?.error?.message || '모델이 답하지 않았어요');
+        await loadCharacters(true);
+        tools.toast(reply.message || '외형을 채웠어요'); tools.redraw();
+      });
+      return true;
+    }
     // 옷 › 대표 그림: the picture of the costume being edited, uploaded or drawn (a full-body shot in that costume).
     const worn = Math.min(at, costumesOf(record).length - 1);
     if (name === '대표 그림 지우기') { void shot('/v1/characters/costume-image', { costume: worn, clear: true }).then(done('그림을 뺐어요'), fail); return true; }
