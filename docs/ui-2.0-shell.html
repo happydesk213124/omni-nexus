@@ -578,6 +578,11 @@ h2 .h2note { margin-left: 6px; font-style: normal; font-weight: 400; color: var(
 /* a tile with no picture shows what it is (a song's feel) where its letter would be: small, up top, clear of the name */
 .item .pic .blurb { position: absolute; left: 8px; right: 8px; top: 9px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; font-style: normal; font-size: 11.5px; font-weight: 500; line-height: 1.45; text-align: left; color: color-mix(in srgb, var(--text) 78%, transparent); word-break: keep-all; overflow-wrap: anywhere; }
 .item:has(.corner) .pic .blurb, .item:has(.tag) .pic .blurb { top: 30px; -webkit-line-clamp: 4; }
+/* 선택 모드's 전체 (tick all / untick all) sits at the end of the bar's first line, where a picked item's ⋯ is */
+.libbar b:has(+ [data-all]) { flex: 1 0 calc(100% - 84px); }
+.libbar .btn[data-all] { min-width: 64px; }
+/* (선택 모드's tick is at the tile's top right: the words stop short of it) */
+.item:has(.check) .pic .blurb { right: 34px; }
 </style>
 </head>
 <body>
@@ -2855,6 +2860,9 @@ function sectionHtml(sec) {
 /* A library picks first and opens second. A tap selects; the selected tile's actions sit in one row under the list;
    a second tap on it, or 수정, opens it. 선택 모드 turns the taps into check marks. */
 const SEL = HOOKS.real ? {} : { 스타일: '프리셋 1' }, MULTI = {}, SCOPE = {};
+/* 선택 모드: the tile ticked last in each list (Shift + a tap ticks from it), and the tiles on show that can be ticked */
+const LAST = {};
+const canPick = key => [...document.querySelectorAll('[data-pick][data-can]')].filter(tile => tile.dataset.pick === key).map(tile => tile.dataset.arg);
 const LIB_ACTS = {
   스타일: [['수정', 'open'], ['참고컷 생성'], ['참고컷을 Vibe로'], ['2순위로']],
   캐릭터: [['수정', 'open'], ['참고컷 생성'], ['복제'], ['전역으로'], ['폴더로'], ['삭제', 'bad']],
@@ -2872,12 +2880,17 @@ function libHtml(lib) {
   const tiles = all.map(([name, sub, tag, id, img, corner, blurb]) => {
     const arg = id ?? name, on = multi ? multi.has(arg) : picked === arg;
     const playable = lib.play && !multi && !String(id ?? '').startsWith('folder:') && !/^(📁|‹)/.test(String(name));
-    return `<button class="item${on ? ' on' : ''}" data-pick="${key}" data-open="${lib.sheet}" data-arg="${esc(arg)}"><span class="pic"${img ? ` style="background-image:url('${esc(img)}')"` : ''}>${playable ? playBtn(key, arg) : ''}${corner && !multi ? `<i class="corner">${esc(corner)}</i>` : ''}${multi ? `<i class="check">${on ? '✓' : ''}</i>` : ''}${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}">${esc(tag.replace('!', ''))}</i>` : ''}${img ? '' : blurb ? `<em class="blurb">${esc(blurb)}</em>` : esc([...String(name)][0] || '')}</span><b>${esc(name)}</b><span>${esc(sub ?? '')}</span></button>`;
+    // what 선택 모드 can tick: not a folder, the way back out of one, or the 「더」 tile
+    const can = !/^(folder:|more:)/.test(String(id ?? '')) && !/^(📁|‹)/.test(String(name));
+    return `<button class="item${on ? ' on' : ''}" data-pick="${key}"${can ? ' data-can="1"' : ''} data-open="${lib.sheet}" data-arg="${esc(arg)}"><span class="pic"${img ? ` style="background-image:url('${esc(img)}')"` : ''}>${playable ? playBtn(key, arg) : ''}${corner && !multi ? `<i class="corner">${esc(corner)}</i>` : ''}${multi ? `<i class="check">${on ? '✓' : ''}</i>` : ''}${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}">${esc(tag.replace('!', ''))}</i>` : ''}${img ? '' : blurb ? `<em class="blurb">${esc(blurb)}</em>` : esc([...String(name)][0] || '')}</span><b>${esc(name)}</b><span>${esc(sub ?? '')}</span></button>`;
   }).join('');
   const acts = HOOKS.acts?.(lib.menuKey, LIB_ACTS[lib.menuKey], lib) || LIB_ACTS[lib.menuKey] || [['수정', 'open']];
   const chosen = all.find(([name, , , id]) => (id ?? name) === picked);
+  // 선택 모드: 전체 ticks everything on show, and unticks it when it all is (a toggle). Shift + a tap ticks from the last one to this.
+  const cans = all.filter(([name, , , id]) => !/^(folder:|more:)/.test(String(id ?? '')) && !/^(📁|‹)/.test(String(name))).map(([name, , , id]) => id ?? name);
+  const allOn = !!multi && cans.length > 0 && cans.every(id => multi.has(id));
   const bar = multi
-    ? `<div class="libbar"><b>${multi.size}개 선택</b><button class="btn sm" data-act="폴더로 옮기기">폴더로</button><button class="btn sm" data-act="고른 것 내보내기">내보내기</button><button class="btn sm bad" data-act="고른 것 삭제">삭제</button><button class="btn sm pri" data-multi="${key}">취소</button></div>`
+    ? `<div class="libbar"><b>${multi.size}개 선택</b><button class="btn sm${allOn ? ' pri' : ''}" data-all="${key}" aria-label="${allOn ? '전체 해제' : '전체 선택'}" aria-pressed="${allOn}">${allOn ? '✓ 전체' : '전체'}</button><button class="btn sm" data-act="폴더로 옮기기">폴더로</button><button class="btn sm" data-act="고른 것 내보내기">내보내기</button><button class="btn sm bad" data-act="고른 것 삭제">삭제</button><button class="btn sm pri" data-multi="${key}">취소</button></div>`
     : chosen
       ? `<div class="libbar"><b>${esc(chosen[0])}</b>${acts.map(([label, how]) => how === 'open' ? `<button class="btn sm pri" data-open="${lib.sheet}" data-arg="${esc(picked)}">${label}</button>` : `<button class="btn sm${how === 'bad' ? ' bad' : ''}" data-act="${esc(picked)} · ${label}">${label}</button>`).join('')}${lib.bare || lib.noMore ? '' : `<button class="btn sm" data-open="item" data-arg="${esc(picked)}" aria-label="더 보기">${ic('dots', 16)}</button>`}</div>`
       : '';
@@ -3213,13 +3226,20 @@ document.addEventListener('click', event => {
     const { found, area, sec, advd } = el.dataset; if (advd) OPEN.add(sec); go(area);
     const row = $(`[data-id="${CSS.escape(found)}"]`); row?.scrollIntoView({ block: 'center' }); row?.classList.add('flash'); return;
   }
-  if ((el = hit('[data-multi]'))) { const key = el.dataset.multi; MULTI[key] = MULTI[key] ? null : new Set(); delete SEL[key]; redraw(); return; }
+  if ((el = hit('[data-multi]'))) { const key = el.dataset.multi; MULTI[key] = MULTI[key] ? null : new Set(); delete SEL[key]; delete LAST[key]; redraw(); return; }
+  // 선택 모드 › 전체: everything on show ticked, or all of it unticked when it already is.
+  if ((el = hit('[data-all]'))) { const key = el.dataset.all, ids = canPick(key), set = MULTI[key]; if (!set) return; if (ids.length && ids.every(id => set.has(id))) ids.forEach(id => set.delete(id)); else ids.forEach(id => set.add(id)); redraw(); return; }
   if ((el = hit('[data-scope]'))) { SCOPE[el.dataset.scope] = Number(el.dataset.val); redraw(); return; }
   if ((el = hit('[data-play]'))) { if (HOOKS.act?.(`${el.dataset.play} · 듣기`, el, sheet) !== true) toast('▶ 껍데기라 소리는 없어요'); return; }
   if ((el = hit('[data-pick]'))) {
     const key = el.dataset.pick, name = el.dataset.arg;
     if (HOOKS.pick?.(key, name) === true) { redraw(); return; }
-    if (MULTI[key]) { MULTI[key].has(name) ? MULTI[key].delete(name) : MULTI[key].add(name); redraw(); return; }
+    if (MULTI[key]) {
+      // Shift + a tap: everything from the one ticked last to this one, in the order shown.
+      const ids = canPick(key), from = ids.indexOf(LAST[key]), to = ids.indexOf(name);
+      if (event.shiftKey && from >= 0 && to >= 0) { for (const id of ids.slice(Math.min(from, to), Math.max(from, to) + 1)) MULTI[key].add(id); redraw(); return; }
+      MULTI[key].has(name) ? MULTI[key].delete(name) : MULTI[key].add(name); LAST[key] = name; redraw(); return;
+    }
     if (SEL[key] === name) return openSheet(el.dataset.open, name);
     SEL[key] = name; redraw(); return;
   }

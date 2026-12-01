@@ -37,7 +37,14 @@ function items(query: Query): Item[] {
   if (!ready()) return [];
   const narrator = ttsData().settings.narrationVoice;
   const scoped = voices().filter(voice => query.scope === 0 || voice.gender === (query.scope === 1 ? 'female' : 'male'));
-  const tile = (voice: TtsVoice): Item => [voice.name, [GENDER[voice.gender] || '', ...voice.tags.slice(0, 2)].filter(Boolean).join(' · '), voice.error ? '!오류' : voice.key === narrator ? '나레이션' : '', voice.key];
+  // A voice has no picture and often a long name (「Call Center Agent 4 · 49-year-old Customer Service Agent from …」)
+  // that the tile's foot cut off. The foot holds what comes before the first ' · '; the rest of the name, what the
+  // voice was designed from and its tags are the words in the tile, as a song's feel is in its tile.
+  const tile = (voice: TtsVoice): Item => {
+    const cut = voice.name.indexOf(' · '), short = cut > 0 ? voice.name.slice(0, cut) : voice.name;
+    const words = [cut > 0 ? voice.name.slice(cut + 3) : '', voice.caption || '', voice.tags.join(', ')].filter(Boolean).join(' · ');
+    return [short, [GENDER[voice.gender] || '', ...voice.tags.slice(0, 2)].filter(Boolean).join(' · '), voice.error ? '!오류' : voice.key === narrator ? '나레이션' : '', voice.key, '', '', words || voice.name];
+  };
   if (query.find.trim()) return scoped.filter(voice => matchesVoiceSearch(voice, query.find)).map(tile);
   const folders = ttsData().folders;
   if (inside) return [['‹ 전체', inside, '', FOLDER], ...scoped.filter(voice => voice.folder === inside).map(tile)];

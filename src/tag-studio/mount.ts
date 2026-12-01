@@ -163,12 +163,14 @@ const SHELL = `
       <div class="tabs">
         <div class="tabrow" id="tabrow1">
           <div class="tabscroll" id="tabsBar"></div>
-          <button class="tab" id="tabDelete" type="button" title="현재 캐릭터 칸 삭제" disabled>삭제</button>
-          <div class="pick" id="charPickWrap">
-            <select id="charPick"></select>
-          </div>
-          <button class="tabadd" id="tabAdd" type="button" title="캐릭터 칸 추가">+</button>
           <div class="tabscroll" id="charTabsBar"></div>
+        </div>
+        <div class="addrow">
+          <span class="hint">이 샷에 인물 넣기</span>
+          <div class="pick" id="charPickWrap">
+            <select id="charPick" aria-label="등록된 캐릭터를 이 샷에 넣기"></select>
+          </div>
+          <button class="tabadd" id="tabAdd" type="button" title="이 샷에 빈 인물 칸을 하나 더해요 (캐릭터 목록에는 아무것도 생기지 않아요)">＋ 빈 칸</button>
         </div>
       </div>
       <div class="body" id="panel"><p class="hint">불러오는 중…</p></div>
@@ -201,11 +203,11 @@ const SHELL = `
       <div class="rhead">
         <span>이미지 히스토리</span>
         <span class="count" id="hcount">0</span>
-        <button class="btn sm hclose" id="hClose" type="button">▶</button>
+        <button class="btn sm hclose" id="hClose" type="button">닫기</button>
       </div>
       <div class="hgrid" id="hgrid"></div>
       <div class="rfoot">
-        <button class="btn" id="zip" type="button" style="width:100%">히스토리 zip으로 받기</button>
+        <button class="btn" id="zip" type="button">히스토리 zip으로 받기</button>
       </div>
     </aside>
   </div>
@@ -607,7 +609,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
 
   function sec(id: string, head: string, bodyHtml: string): string {
     return `<section class="sec ${secOpen(id) ? '' : 'fold'}" data-sec="${esc(id)}">
-      <div class="h" data-foldhit="${esc(id)}">${head}<span class="arrow" style="margin-left:auto">▼</span></div>
+      <div class="h" data-foldhit="${esc(id)}">${head}<i class="arrow" aria-hidden="true"></i></div>
       <div class="c">${bodyHtml}</div>
     </section>`;
   }
@@ -626,6 +628,9 @@ export async function openTagStudio(card: unknown): Promise<void> {
     notePlaceholder?: string;
     /** The caret opens this action (a popup) instead of the native list. */
     popAct?: string;
+    /** What 저장 · 삭제 say when it must be plain where they write (a character: the roster, not this shot). */
+    saveLabel?: string;
+    delLabel?: string;
   }): string {
     return `<div class="optstack">
       <div class="optbar">
@@ -635,8 +640,8 @@ export async function openTagStudio(card: unknown): Promise<void> {
             ? `<button type="button" data-act="${esc(args.popAct)}" aria-label="목록 열기"></button>`
             : `<select ${args.selectAttr}>${args.options}</select>`}</div>
         </div>
-        <button class="btn sm" data-act="${esc(args.saveAct)}" type="button">저장</button>
-        <button class="btn sm warn" data-act="${esc(args.delAct)}" type="button">삭제</button>
+        <button class="btn sm" data-act="${esc(args.saveAct)}" type="button">${esc(args.saveLabel || '저장')}</button>
+        <button class="btn sm warn" data-act="${esc(args.delAct)}" type="button">${esc(args.delLabel || '삭제')}</button>
         ${args.extra || ''}
       </div>
       ${args.noteAttr
@@ -829,11 +834,11 @@ export async function openTagStudio(card: unknown): Promise<void> {
         <label class="k">꼭 지킬 것
           <textarea class="t" data-l="cmdPost" placeholder="예: 인원수는 그대로.">${esc(l.cmdPost)}</textarea>
         </label>
-        <button class="btn" data-act="llmRun" type="button" style="width:100%;height:38px">태그 고쳐 받기</button>
+        <button class="btn on" data-act="llmRun" type="button">태그 고쳐 받기</button>
         <p class="hint">글 모델이 태그 칸만 고쳐요. 그림은 그리지 않아요. 고친 뒤 「생성」을 누르면 그려요.</p>`,
       ),
       sec('llmPeek', `<span class="name">조립 미리보기</span>`,
-        `<pre id="assembledLlm" style="margin:0;white-space:pre-wrap;word-break:break-word;font-size:11.5px;color:#c8c6d6;background:rgba(20,22,29,.45);border-radius:8px;padding:8px">${esc(assembleText())}</pre>`),
+        `<pre class="pre" id="assembledLlm">${esc(assembleText())}</pre>`),
     ].join('');
   }
 
@@ -853,20 +858,32 @@ export async function openTagStudio(card: unknown): Promise<void> {
         </div>
         <p class="hint">${state.coordVisible ? '그림 위 C1~C6를 끌어서 옮겨도 됩니다.' : '점·격자는 숨겼습니다. 숫자는 그대로 생성에 넣습니다.'}</p>`;
 
+    // Two different things were both called 삭제 here. This tab is one person of THIS SHOT: 이 샷에서 빼기 takes the
+    // tab away and nothing else. The row under it is the registered character (설정 › 캐릭터) the tab is filled from:
+    // its 저장 · 삭제 write to that list, for every chat, and say so.
     return [
-      optionBar({
-        nameAttr: `data-c="charName" data-tab="${esc(tabId)}"`,
-        nameValue: stored?.name || c.charName || '',
-        placeholder: '캐릭터 이름',
-        selectAttr: `data-opt="char" data-tab="${esc(tabId)}"`,
-        options: optAdd(roster.filter((x) => cleanText(x.id, 80) || cleanText(x.name, 200)).map((x) => {
-          const id = cleanText(x.id || x.name, 80);
-          return `<option value="${esc(id)}"${id === c.rosterId || cleanText(x.name, 200) === c.charName ? ' selected' : ''}>${esc(x.name || id)}</option>`;
-        }).join('')),
-        saveAct: 'charSave',
-        delAct: 'charDel',
-      }),
-      sec('ap', `<span class="name">${esc(tab?.label || 'C')} · 외모</span><span class="hint" style="font-size:11px">강조</span><textarea class="t" rows="1" inputmode="decimal" data-c="appearanceWeight" data-tab="${esc(tabId)}" aria-label="외모 태그 강조" style="width:48px;min-height:0;height:28px;resize:none;padding:3px 6px">${normalizeCharacterWeight(c.appearanceWeight)}</textarea><button class="btn sm ${c.halfWeight ? 'on' : ''}" data-act="charHalfWeight" type="button" aria-pressed="${c.halfWeight === true}" title="외모 태그의 원래 강조를 빼고 적은 값으로 감싸요">약화</button>`,
+      `<section class="sec">
+        <div class="slot"><b>${esc(tab?.label || 'C')}</b><span class="grow">이 샷의 인물</span><button class="btn sm warn" id="tabDelete" type="button" title="이 샷에서만 빼요. 캐릭터 목록에는 그대로 있어요.">이 샷에서 빼기</button></div>
+        <div class="c">
+          <label class="k">등록된 캐릭터 (캐릭터 목록)</label>
+          ${optionBar({
+            nameAttr: `data-c="charName" data-tab="${esc(tabId)}"`,
+            nameValue: stored?.name || c.charName || '',
+            placeholder: '캐릭터 이름',
+            selectAttr: `data-opt="char" data-tab="${esc(tabId)}"`,
+            options: optAdd(roster.filter((x) => cleanText(x.id, 80) || cleanText(x.name, 200)).map((x) => {
+              const id = cleanText(x.id || x.name, 80);
+              return `<option value="${esc(id)}"${id === c.rosterId || cleanText(x.name, 200) === c.charName ? ' selected' : ''}>${esc(x.name || id)}</option>`;
+            }).join('')),
+            saveAct: 'charSave',
+            delAct: 'charDel',
+            saveLabel: '목록에 저장',
+            delLabel: '목록에서 삭제',
+          })}
+          <p class="hint">「목록에 저장 · 목록에서 삭제」는 캐릭터 목록 자체를 바꿔요. 이 샷에서만 빼려면 위의 「이 샷에서 빼기」.</p>
+        </div>
+      </section>`,
+      sec('ap', `<span class="name">외모</span><span class="hint">강조</span><textarea class="t wnum" rows="1" inputmode="decimal" data-c="appearanceWeight" data-tab="${esc(tabId)}" aria-label="외모 태그 강조">${normalizeCharacterWeight(c.appearanceWeight)}</textarea><button class="btn sm ${c.halfWeight ? 'on' : ''}" data-act="charHalfWeight" type="button" aria-pressed="${c.halfWeight === true}" title="외모 태그의 원래 강조를 빼고 적은 값으로 감싸요">약화</button>`,
         `<textarea class="t big" data-c="tags" data-tab="${esc(tabId)}" placeholder="1girl, long hair, blue eyes …">${esc(c.tags)}</textarea>`),
       sec('po', `<span class="name">이 그림에서만 (표정 · 동작)</span>`,
         `<textarea class="t" data-c="post" data-tab="${esc(tabId)}" placeholder="이 샷에서만 더할 것. 표정·상태 같은 것.">${esc(c.post)}</textarea>
@@ -874,7 +891,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
           <textarea class="t" data-c="uc" data-tab="${esc(tabId)}" style="min-height:56px">${esc(c.uc)}</textarea>
          </label>`),
       sec('costume',
-        `<span class="name">옷</span><select class="t" style="width:auto;max-width:150px;padding:3px 6px" data-c="wearState" data-tab="${esc(tabId)}" aria-label="옷 상태">${opts([
+        `<span class="name">코스튬</span><select class="t" data-c="wearState" data-tab="${esc(tabId)}" aria-label="옷 상태">${opts([
           ['clothed', '입음'], ['torn', '찢어짐'],
           // Only someone the guard lets undress is offered more (nudeForbidden; applyStudioWearState holds to it too).
           ...(nudeForbidden(stored) ? [] : [
@@ -928,7 +945,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
     charBar.innerHTML = chars.map(tabBtn).join('');
     if (remove) remove.disabled = !chars.some((t) => t.id === state.active);
     if (pick) {
-      const pairs: Array<[string, string]> = [['', '＋ 캐릭터 넣기'], ...roster
+      const pairs: Array<[string, string]> = [['', '등록된 캐릭터에서…'], ...roster
         .filter((r) => cleanText(r.id, 80) || cleanText(r.name, 200))
         .map((r): [string, string] => [cleanText(r.id || r.name, 80), cleanText(r.name, 200) || cleanText(r.id, 80)])];
       pick.innerHTML = opts(pairs, '');
@@ -1044,7 +1061,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
     const hR = $('#hR');
     if (hR) hR.textContent = state.rightFold ? '◀' : '▶';
     const close = $('#hClose');
-    if (close) close.textContent = '▶';
+    if (close) close.textContent = '닫기';
   }
 
   function renderAll(): void {
@@ -1350,7 +1367,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
     const stored = rosterById(c.rosterId) || (c.charName ? resolveCharacter(c.charName, roster) : null);
     const name = cleanText(c.charName || stored?.name, 200);
     if (!name) return toast('캐릭터 이름을 적어 주세요.');
-    if (!await askYesNo(`「${name}」 캐릭터를 저장할까요?`)) return;
+    if (!await askYesNo(`「${name}」 캐릭터를 캐릭터 목록에 저장할까요?`)) return;
     const costumes = costumesOf(stored);
     try {
       await persistCharacter({
@@ -1380,7 +1397,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
     const c = liveChar(id);
     const stored = rosterById(c?.rosterId || '') || (c?.charName ? resolveCharacter(c.charName, roster) : null);
     if (!stored?.id && !stored?.name) return toast('고른 캐릭터가 없습니다.');
-    if (!await askYesNo(`「${stored.name || stored.id}」 캐릭터를 삭제할까요?`)) return;
+    if (!await askYesNo(`「${stored.name || stored.id}」 캐릭터를 캐릭터 목록에서 삭제할까요? 모든 그림에서 없어져요. 이 샷에서만 빼려면 「이 샷에서 빼기」를 눌러 주세요.`)) return;
     try {
       if (rowIsGlobal(stored)) {
         const globals = (Array.isArray(rosterPayload.global) ? rosterPayload.global : [])
