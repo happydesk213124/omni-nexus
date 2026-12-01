@@ -1,9 +1,11 @@
-import { dropFramePov, frameHasPov } from './frame.ts';
-import { dropPov, povParts } from './pov.ts';
-
 /**
- * 내 시점 (POV) as a share of a reply's pictures (`card.pov_ratio`, 0–100; 2.0's 그림 › 내 시점 and the deck's 설정).
- * 1.x had POV on or off only: on was every shot the tagger chose to see through someone's eyes, which is 100 here.
+ * 내 시점 (POV) as a share (`card.pov_ratio`, 0–100; 2.0's 그림 › 내 시점 and the deck's 설정). 1.x had POV on or
+ * off only: on was every reply, which is 100 here.
+ *
+ * The share is of replies, decided before the tagger writes: a reply POV is given to has the POV rules and may see
+ * through the viewpoint person's eyes; the others are tagged as with POV off. It is never decided after the shots are
+ * written: a POV shot is composed without the viewpoint person's looks (only their hands) and with the others looking
+ * at the viewer, so taking its pov off afterwards drew a person with no looks into a first-person picture.
  */
 export function normalizePovRatio(raw: unknown): number {
   const value = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() ? Number(raw) : NaN;
@@ -11,36 +13,9 @@ export function normalizePovRatio(raw: unknown): number {
   return Math.min(100, Math.max(0, Math.round(value)));
 }
 
-type PovCharacter = { pov?: unknown; frame?: unknown };
-/** A shot seen through someone's eyes: one of its people has `pov`, or a `frame` ending in pov. */
-export function shotIsPov(shot: { characters?: PovCharacter[] | null }): boolean {
-  return (shot.characters || []).some(character => povParts(character.pov) !== null || frameHasPov(character.frame));
-}
-
-/** How many of a reply's shots may be POV at this share (rounded, as the comic share is). */
-export function povCapFromRatio(total: number, ratio: unknown): number {
-  return Math.round(Math.max(0, total) * normalizePovRatio(ratio) / 100);
-}
-
-/**
- * Past the share, the later POV shots are drawn as ordinary shots: their pov is taken off as it is with POV off
- * (dropPov, dropFramePov), so the viewpoint person is drawn whole. The earlier ones keep it. At 100 nothing changes.
- */
-export function clampPovByRatio<T extends { characters?: PovCharacter[] | null }>(shots: T[], ratio: unknown): T[] {
-  if (normalizePovRatio(ratio) >= 100) return shots;
-  let left = povCapFromRatio(shots.length, ratio);
-  for (const shot of shots) {
-    if (!shotIsPov(shot)) continue;
-    if (left > 0) { left--; continue; }
-    dropPov(shot.characters);
-    dropFramePov(shot.characters);
-  }
-  return shots;
-}
-
-/** What the tagger is told of the share: nothing at 100 (it chooses, as it always did). */
-export function povShareHowTo(ratio: unknown): string {
-  const share = normalizePovRatio(ratio);
-  if (share >= 100) return '';
-  return `Only about ${share}% of a reply's shots (rounded) are seen through the viewpoint person's eyes; the rest are ordinary shots with no pov.`;
+/** Whether this reply is given POV: always at 100 (as 1.x), never with POV off, else by the share's chance. */
+export function povThisReply(card: { pov_mode?: unknown; pov_ratio?: unknown }, roll: () => number = Math.random): boolean {
+  if (card.pov_mode !== true) return false;
+  const share = normalizePovRatio(card.pov_ratio);
+  return share >= 100 || (share > 0 && roll() * 100 < share);
 }

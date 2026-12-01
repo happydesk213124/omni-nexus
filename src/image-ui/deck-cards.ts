@@ -234,7 +234,7 @@ async function press(act: string): Promise<void> {
     if (!save) { say('아직 준비되지 않았어요.'); return; }
     // As 2.0's 내 시점 saves it: POV on with its share, or off (the share kept for next time).
     await save({ card: share > 0 ? { pov_mode: true, pov_ratio: share } : { pov_mode: false } });
-    say(share > 0 ? `그림 중 내 시점(POV) ${share}%` : '내 시점(POV)은 쓰지 않아요');
+    say(share >= 100 ? '답장마다 내 시점(POV)을 써요' : share > 0 ? `답장 ${share}%에서 내 시점(POV)을 써요` : '내 시점(POV)은 쓰지 않아요');
     return;
   }
   // 옷 · 옷 상태: for this chat, saved at once; the card is read again so it says what is kept.

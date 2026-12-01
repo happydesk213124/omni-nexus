@@ -36,11 +36,16 @@ export function comicLineRange(
   return [start, end];
 }
 
-export function comicCapFromRatio(shotCount: number, ratioPct: unknown): number {
+/**
+ * A share of a few shots is rarely a whole number: the part left over is a chance, so over many replies the share
+ * holds. Rounded instead, one picture a reply at 25% was never a comic, and at 50% always one.
+ */
+export function comicCapFromRatio(shotCount: number, ratioPct: unknown, roll: () => number = Math.random): number {
   const n = Math.max(0, Math.floor(Number(shotCount) || 0));
   const pct = normalizeComicGenRatio(ratioPct);
   if (!n || !pct) return 0;
-  return Math.max(0, Math.min(n, Math.round((n * pct) / 100)));
+  const exact = (n * pct) / 100, whole = Math.floor(exact);
+  return Math.max(0, Math.min(n, whole + (roll() < exact - whole ? 1 : 0)));
 }
 
 /** Extra comic shots become illustration so image_max still fills. */

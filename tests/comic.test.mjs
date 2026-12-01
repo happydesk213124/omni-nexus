@@ -87,6 +87,15 @@ test("clampComicByRatio uses percent of the shot list", () => {
   assert.equal(out.length, 4);
 });
 
+test("a share that is not a whole number of shots is a chance for the last one, so it holds over many replies", () => {
+  assert.equal(comicCapFromRatio(1, 25, () => 0.1), 1, "one picture at 25%: a comic a quarter of the time");
+  assert.equal(comicCapFromRatio(1, 25, () => 0.4), 0);
+  assert.equal(comicCapFromRatio(1, 50, () => 0.6), 0, "50% is no longer every time");
+  assert.equal(comicCapFromRatio(3, 50, () => 0.4), 2);
+  assert.equal(comicCapFromRatio(3, 50, () => 0.6), 1);
+  assert.equal(comicCapFromRatio(2, 100, () => 0.99), 2);
+});
+
 test("applyComicKindGuard drops kind when tab is off", () => {
   const shots = [{ kind: "comic", comic_line_end: 9, line: 3 }];
   applyComicKindGuard(shots, false);

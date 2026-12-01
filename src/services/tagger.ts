@@ -9,7 +9,7 @@ import { comicNaturalInstruction } from '../domain/comic/natural';
 import { comicPackForMainTagger } from '../domain/comic/main-pack';
 import { comicCloseupCharacterInstruction } from '../domain/comic/caption';
 import { frameHowTo, povHowTo, upgradeComicPrompt } from '../domain/character/frame-rules';
-import { povShareHowTo } from '../domain/character/pov-share';
+import { povThisReply } from '../domain/character/pov-share';
 import { bodyFieldsOf } from '../domain/character/body-fields';
 import { upgradeWearRule } from '../domain/character/wear-state';
 /**
@@ -588,7 +588,8 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
     cardFlagOn(card.nai_use_coords, true) ? naiCoordsHowTo() : '',
     cardFlagOn(card.nai5_speech, false) ? naiSpeechHowTo() : '',
     cardFlagOn(card.frame_tags, false) ? frameHowTo() : '',
-    cardFlagOn(card.pov_mode, false) ? [povHowTo(), povShareHowTo(card.pov_ratio)].filter(Boolean).join('\n') : '',
+    // 내 시점's share is of replies, decided here, before anything is written (pov-share.ts says why never after).
+    cardFlagOn(card.pov_mode, false) && povThisReply({ pov_mode: true, pov_ratio: card.pov_ratio }) ? povHowTo() : '',
     cardFlagOn(card.genitals_when_visible, false) ? genitalsHowTo() : '',
     comicGenOn(card) ? comicKindHowTo(card.comic_gen_ratio, card.comic_aspect, withMain, inline) : '',
     comicPack,
