@@ -150,6 +150,9 @@ async function nxFloatRender() {
   await nxFloatPaintNav();
   if(changed || !nxFloatBounds)nxFloatBounds = await nxFloatRoot.getBoundingClientRect();
   await nxFloatPaintCard(state);
+  // A job running (started here or by a reply): the mini bar says what it is doing.
+  await nxFloatPaintJob();
+  if (nxFloatJobText()) nxFloatWatchJob();
 }
 
 // A card: 대사 and 음악 are painted by the sound side into its slot (src/tts-ui/host-viewer.ts), 설정 is the deck's own
@@ -191,6 +194,37 @@ async function nxFloatPaintCard(state) {
   ]);
   nxFloatCardBounds=nxFloatBox(await nxFloatCardNode.getBoundingClientRect());
   nxFloatCardKey=key;
+}
+// ★ is lit while the picture shown is a favourite. Asked once a picture (the list is kept by chat-image-actions.js).
+async function nxFloatPaintFav() {
+  if (!nxFloatFavBtn || typeof omniFavoriteIds !== 'function') return;
+  const id = String(nxFloatCardId || ''), on = !!id && (await omniFavoriteIds()).has(id);
+  if (id !== String(nxFloatCardId || '') || !nxFloatFavBtn) return;
+  const value = on ? 'true' : 'false';
+  if (nxFloatLit.get('fav') !== value) { nxFloatLit.set('fav', value); await nxFloatFavBtn.setAttribute('x-nx-float-active', value); }
+}
+// What is being drawn, on the mini bar: "장면 태깅", "이미지 생성 2/4". Read from the frozen UI's own job state
+// (formatViewerJob) once a second while a job runs, and not at all otherwise: the look-out ends with the job.
+function nxFloatJobText() {
+  try {
+    const job = typeof formatViewerJob === 'function' ? formatViewerJob(t.jobProgress) : null;
+    return job?.busy ? [job.stage, job.shot].filter(Boolean).join(' ') : '';
+  } catch { return ''; }
+}
+async function nxFloatPaintJob() {
+  if (!nxFloatJob) return;
+  const text = nxFloatJobText();
+  await Promise.all([nxFloatText(nxFloatJob, text), nxFloatStyle(nxFloatJob, text ? 'display:block;' : 'display:none;')]);
+}
+function nxFloatWatchJob() {
+  if (nxFloatJobTimer) return;
+  let quiet = 0;
+  nxFloatJobTimer = setInterval(() => {
+    // A job takes a moment to start after its button: a few quiet reads before the look-out ends.
+    quiet = nxFloatJobText() ? 0 : quiet + 1;
+    if (quiet > 4 || !nxFloatRoot) { clearInterval(nxFloatJobTimer); nxFloatJobTimer = 0; }
+    if (nxFloatRoot && !nxFloatHidden && !nxFloatBlocked()) void nxFloatPaintJob().catch(() => {});
+  }, 1000);
 }
 async function nxFloatHitSurface(x,y) {
   if (!nxFloatRoot || t._nxHostInspectOpen || nxFloatHidden || nxFloatBlocked()) return false;

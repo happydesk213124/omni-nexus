@@ -116,7 +116,7 @@ async function setup(page, width = 1000, cacheGallery = true, runtimeSource = ru
     globalThis.__INLAY_NATIVE__ = {resolveImageUrl:c=>'data:image/png;base64,'+c.id,ensureImageUrl:async id=>'data:image/png;base64,'+id};
     t._nxInspectOpener = async (...args) => calls.push(['full',...args]);
     const k = {getChatFromIndex:async()=>{stats.chatReads=(stats.chatReads||0)+1;return structuredClone(window.fixture?.chat ?? null);},createMutationObserver:async fn=>{const observer=new MutationObserver(fn);return {observe:async(node,opts)=>observer.observe(node.n,opts),disconnect:async()=>observer.disconnect()};}};
-    const deps = {omniScope:{pending:null},omniPerf:{released:0,viewerPasses:0},omniReadScope:async()=>scope,t,H,k,pe:async patch=>{await new Promise(r=>setTimeout(r,10));Object.assign(t.backendSettings.card,patch.card);calls.push(['save',patch]);},ue:async()=>doc,Z:async()=>scope,ce:async sid=>{stats.galleryLoads++;t.gallery=sid==='s'?cards:[];t._galleryCache={sessionId:sid};},
+    const deps = {omniFavoriteIds:async()=>(window.favs||=new Set()),omniToggleFavorite:async id=>{const all=(window.favs||=new Set());if(all.has(id))all.delete(id);else all.add(id);calls.push(['fav',id]);},formatViewerJob:job=>job?{busy:job.state!=='done',stage:job.stage,shot:job.shot}:null,omniScope:{pending:null},omniPerf:{released:0,viewerPasses:0},omniReadScope:async()=>scope,t,H,k,pe:async patch=>{await new Promise(r=>setTimeout(r,10));Object.assign(t.backendSettings.card,patch.card);calls.push(['save',patch]);},ue:async()=>doc,Z:async()=>scope,ce:async sid=>{stats.galleryLoads++;t.gallery=sid==='s'?cards:[];t._galleryCache={sessionId:sid};},
       Aa:async()=>({left:10,top:10,w:360,h:560}),loadViewerIconGeo:async()=>({left:10,top:10}),loadViewerMinimized:async()=>false,
       saveViewerMinimized:async v=>calls.push(['collapsed',v]),saveViewerIconGeo:async v=>v,qt:async v=>calls.push(['geo',v]),
       omniFooterTargets:targets,omniFooterAction:async(kind,key)=>calls.push([kind,targets.get(key)]),
@@ -181,7 +181,7 @@ test('floating viewer reuses fixed bounds and unchanged chrome; performance guar
   const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
   try {
     const page=await browser.newPage();await verifyNoIdleBridgeWork(page);
-    assert.deepEqual(await page.locator('[x-nx-float-headbtns="l"] button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('x-nx-float-btn'))),['single','shot','full']);
+    assert.deepEqual(await page.locator('[x-nx-float-headbtns="l"] button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('x-nx-float-btn'))),['fav','single','shot','full']);
     await page.close();
     const broken=await browser.newPage();
     const mutation=runtime.replace('nxFloatStyleCache.get(el) === css','false');
@@ -651,7 +651,7 @@ test('expanded viewer: the picture, under it the two deck rows that never move, 
       const rects=await root.locator('[x-nx-float-head] button,[x-nx-float-foldgrid] button').evaluateAll(nodes=>nodes.map(node=>{
         const r=node.getBoundingClientRect();return {kind:node.getAttribute('x-nx-float-btn'),x:r.x,y:r.y,right:r.right,bottom:r.bottom};
       }));
-      assert.equal(rects.filter(r=>r.right>r.x).length,9,'three on the picture, six on the deck (대사 and 음악 only while that sound is on)');
+      assert.equal(rects.filter(r=>r.right>r.x).length,10,'four on the picture, six on the deck (대사 and 음악 only while that sound is on)');
       const drawn=rects.filter(r=>r.right>r.x);
       for(const r of drawn)assert.ok(r.x>=frame.x && r.y>=frame.y && r.right<=frame.x+frame.width+1 && r.bottom<=frame.y+frame.height+1,r.kind+' stays inside the frame');
       for(let i=0;i<drawn.length;i++)for(let j=i+1;j<drawn.length;j++) {
@@ -661,7 +661,7 @@ test('expanded viewer: the picture, under it the two deck rows that never move, 
       // On the picture, over its foot: its reroll, its shot tags, 크게. On the deck: the first row, then three.
       const tools=await page.locator(groups[0]+' button').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {y:r.y,bottom:r.bottom};}));
       assert.ok(tools.every(r=>r.y>image.y+image.height/2 && r.bottom<image.y+image.height),'the picture\'s chips sit over its foot');
-      assert.deepEqual(await page.locator(groups[0]+' button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('x-nx-float-btn'))),['single','shot','full']);
+      assert.deepEqual(await page.locator(groups[0]+' button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('x-nx-float-btn'))),['fav','single','shot','full']);
       assert.deepEqual(await page.locator('[x-nx-float-foldgrid] button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('x-nx-float-btn'))),['pic','voice','music','char','counts','tag','regen','stop']);
       assert.deepEqual(await page.locator('[x-nx-float-foldgrid] button:visible').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('x-nx-float-btn'))),['pic','char','counts','tag','regen','stop'],'no sound on: no 대사, no 음악');
       for(const selector of groups) {
@@ -741,6 +741,33 @@ test('대사 and 음악 are deck buttons only while that sound is on; their card
     await page.evaluate(()=>fixture.api.dispose());
     assert.equal(await page.evaluate(()=>window.deck.docks.at(-1)),null,'gone, the deck says so: the sound side has its own window again');
     assert.equal(await page.evaluate(()=>window.deck.stopped),true);
+  }finally{await browser.close();}
+});
+
+test('★ on the picture is that picture\u2019s favourite, lit while it is one; a running job is said on the mini bar and goes when it ends',async()=>{
+  const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
+  try {
+    const page=await browser.newPage();await setup(page,320);
+    const star=page.locator('[x-nx-float-head] [x-nx-float-btn="fav"]');
+    await page.mouse.move(100,200);await page.evaluate(()=>fixture.api.apply());
+    const shown=await page.evaluate(()=>fixture.api.state().id);
+    assert.notEqual(await star.getAttribute('x-nx-float-active'),'true','not a favourite yet');
+    await clickAt(page,'[x-nx-float-head] [x-nx-float-btn="fav"]');
+    await page.waitForFunction(()=>document.querySelector('[x-nx-float-btn="fav"]').getAttribute('x-nx-float-active')==='true');
+    assert.deepEqual(await page.evaluate(()=>fixture.calls.filter(c=>c[0]==='fav')),[['fav',shown]],'the picture shown is the one made a favourite');
+    await clickAt(page,'[x-nx-float-head] [x-nx-float-btn="fav"]');
+    await page.waitForFunction(()=>document.querySelector('[x-nx-float-btn="fav"]').getAttribute('x-nx-float-active')==='false');
+    // A job: its stage and how far it is, on the mini bar; done, nothing is said.
+    const job=page.locator('[x-nx-float-job]');
+    assert.equal(await job.isVisible(),false);
+    await page.evaluate(()=>{fixture.t.jobProgress={state:'generating',stage:'이미지 생성',shot:'2/4'};return fixture.api.apply();});
+    assert.equal(await job.textContent(),'이미지 생성 2/4');
+    assert.equal(await job.isVisible(),true);
+    const bar=await page.locator('[x-nx-float-foldgrip]').boundingBox(),chip=await job.boundingBox();
+    assert.ok(chip.x>=bar.x&&chip.x+chip.width<=bar.x+bar.width&&chip.y>=bar.y&&chip.y+chip.height<=bar.y+bar.height,'the chip sits on the mini bar');
+    await page.evaluate(()=>{fixture.t.jobProgress={state:'done'};return fixture.api.apply();});
+    assert.equal(await job.isVisible(),false,'the job done, the chip goes');
+    await page.evaluate(()=>fixture.api.dispose());
   }finally{await browser.close();}
 });
 

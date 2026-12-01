@@ -41,6 +41,8 @@ const NX_FLOAT_CSS = `
 [x-nx-float-mark]{flex:none;display:grid;place-items:center;width:20px;height:20px;}
 [x-nx-float-minilabel]{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--nx-text);font-weight:700;}
 [x-nx-float-mini]{flex:1;min-width:0;align-items:center;gap:6px;overflow:hidden;}
+/* what is being drawn now, said on the mini bar while a job runs */
+[x-nx-float-job]{flex:none;max-width:46%;height:22px;padding:0 8px;border-radius:999px;font:600 11px/22px system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--nx-accent-text);background:var(--nx-accent-soft);font-variant-numeric:tabular-nums;}
 [x-nx-float-foldgrip] > button,[x-nx-float-nav="fold"] button{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--nx-panel2);color:var(--nx-text);}
 [x-nx-float-nav="fold"]{flex:none;align-items:center;gap:2px;}
 [x-nx-float-nav="fold"] [x-nx-float-count]{order:1;min-width:30px;text-align:center;font:600 12px/1 system-ui;color:var(--nx-text);font-variant-numeric:tabular-nums;}
@@ -81,7 +83,7 @@ function nxFloatMark(size = 20) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${[0, 45, 90, 135, 180, 225, 270, 315].map(turn => `<circle cx="12" cy="4.7" r="3.5" transform="rotate(${turn} 12 12)" fill="var(--nx-accent)"/>`).join('')}<circle cx="12" cy="12" r="5.4" fill="var(--nx-accent)"/><circle cx="12" cy="12" r="3" fill="var(--nx-accent-ink)" opacity=".55"/></svg>`;
 }
 // On the picture: only what is about that picture, by the names used every day.
-const NX_FLOAT_HEAD_L = [["single", "리롤"], ["shot", "샷 태그"], ["full", "크게"]];
+const NX_FLOAT_HEAD_L = [["fav", "★"], ["single", "리롤"], ["shot", "샷 태그"], ["full", "크게"]];
 const NX_FLOAT_NAV_BTNS = [["prev", ""], ["next", ""]];
 // The deck: two rows that never move. 대사 and 음악 are there only while that sound is on (nxFloatSound).
 const NX_FLOAT_GRID_BTNS = [["pic", "그림"], ["voice", "대사"], ["music", "음악"], ["char", "인물"], ["counts", "설정"],

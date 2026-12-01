@@ -19,7 +19,7 @@
 //   below owns colors/buttons/pseudo/:hover only — never display or geometry.
 const nxFloatKey = -1;
 let nxFloatRoot = null, nxFloatHead = null, nxFloatStage = null;
-let nxFloatDeckBtns = {}, nxFloatMini = null, nxFloatMiniLabel = null, nxFloatSoundStop = null, nxFloatResize = null, nxFloatFoldGrip = null, nxFloatFoldGrid = null;
+let nxFloatDeckBtns = {}, nxFloatMini = null, nxFloatMiniLabel = null, nxFloatFavBtn = null, nxFloatJob = null, nxFloatJobTimer = 0, nxFloatSoundStop = null, nxFloatResize = null, nxFloatFoldGrip = null, nxFloatFoldGrid = null;
 let nxFloatIcon = null, nxFloatImgReroll = null, nxFloatCss = null, nxFloatButtons = [];
 let nxFloatDoc = null, nxFloatChatRoot = null, nxFloatMoveListener = null;
 let nxFloatCardId = null, nxFloatAsset = null, nxFloatGen = 0, nxFloatLastUrl = "";
@@ -206,6 +206,7 @@ async function nxFloatSelect(id, bubbleHtml = '', asset = null, shot = null) {
   if (token !== nxFloatSelecting || epoch !== nxFloatEpoch) return false;
   nxFloatCardId = id;
   nxFloatAsset = asset || null;
+  if (changed) void nxFloatPaintFav().catch(() => {});
   // Older baked images can be outside the gallery's 120-card window. Their
   // stable id and owning message still support inspect/reroll actions.
   if (!card) {
@@ -258,6 +259,13 @@ async function nxFloatClick(kind) {
     if (kind === "prev" || kind === "next") { await nxFloatNavGo(kind === "next" ? 1 : -1); return; }
     // 그림: the picture folded away or brought back; the deck rows stay where they are.
     if (kind === "pic") { await nxFloatSetCollapsed(!nxFloatCollapsed); return; }
+    // ★: this picture is a favourite of 이미지 탐색, or no longer (what 크게보기's ★ does).
+    if (kind === "fav") {
+      if (!nxFloatCardId || typeof omniToggleFavorite !== 'function') return;
+      await omniToggleFavorite(String(nxFloatCardId));
+      await nxFloatPaintFav();
+      return;
+    }
     if (kind === "shot") {
       const card = nxFloatFind(nxFloatCardId);
       if (!card) { $e("이 그림의 샷 태그를 찾지 못했습니다."); return; }
@@ -275,6 +283,7 @@ async function nxFloatClick(kind) {
       if (typeof open == "function") await open(card, nxFloatAsset || undefined, nxFloatImage);
       return;
     }
+    if (kind === "tag" || kind === "regen" || kind === "single") nxFloatWatchJob();
     if (kind === "tag" || kind === "regen" || kind === "note") {
       // The message being read, asked now: the scroll scans look for pictures only.
       await nxFloatReadTarget();
@@ -408,7 +417,7 @@ async function nxFloatMountTimed(mark) {
       await Promise.all(attrs.map(([name, value]) => node.setAttribute(name, value)));
       return node;
     };
-    const [root, icon, head, spanL, stage, pixels, resize, foldGrip, mark, miniLabel, mini, foldGrid, cardNode, soundSlot, quick, quickLabel, quickRange] = await Promise.all([
+    const [root, icon, head, spanL, stage, pixels, resize, foldGrip, mark, miniLabel, job, mini, foldGrid, cardNode, soundSlot, quick, quickLabel, quickRange] = await Promise.all([
       make("div", {style:"display:none;"}, [["x-nx-float", "1"]]),
       make("div", {}, [["x-nx-float-icon", "1"]]),
       make("div", {}, [["x-nx-float-head", "1"]]),
@@ -419,6 +428,7 @@ async function nxFloatMountTimed(mark) {
       make("div", {}, [["x-nx-float-foldgrip", "1"]]),
       make("span", {}, [["x-nx-float-mark", "1"]]),
       make("span", { text: "Omni" }, [["x-nx-float-minilabel", "1"]]),
+      make("span", {style:"display:none;"}, [["x-nx-float-job", "1"]]),
       make("div", {style:"display:none;"}, [["x-nx-float-mini", "1"]]),
       make("div", {}, [["x-nx-float-foldgrid", "1"]]),
       make("div", {style:"display:none;"}, [["x-nx-float-card", "1"]]),
@@ -442,7 +452,7 @@ async function nxFloatMountTimed(mark) {
       // Top to bottom: the picture, the card (laid over it or out of the frame), the mini bar, the two rows.
       chain(root, [icon, stage, cardNode, foldGrip, foldGrid, resize]),
       chain(stage, [pixels, head, navMain]), chain(head, [spanL]),
-      chain(foldGrip, [mark, navFold, miniLabel, mini]), chain(cardNode, [soundSlot, quick]),
+      chain(foldGrip, [mark, navFold, miniLabel, mini, job]), chain(cardNode, [soundSlot, quick]),
       chain(navMain, [navInfo, navBtns]), chain(navInfo, [navDots, navCount]), chain(navFold, [navFoldCount]),
       mark.setInnerHTML(nxFloatMark(20)), icon.setInnerHTML(nxFloatMark(30)),
     ]);
@@ -453,7 +463,7 @@ async function nxFloatMountTimed(mark) {
     await h.body.appendChild(root);
     nxFloatRoot = root; nxFloatHead = head; nxFloatStage = stage;
     nxFloatResize = resize; nxFloatFoldGrip = foldGrip; nxFloatFoldGrid = foldGrid;
-    nxFloatIcon = icon; nxFloatMini = mini; nxFloatMiniLabel = miniLabel;
+    nxFloatIcon = icon; nxFloatMini = mini; nxFloatMiniLabel = miniLabel; nxFloatJob = job;
     nxFloatCardNode = cardNode; nxFloatSoundSlot = soundSlot; nxFloatQuick = quick; nxFloatQuickRange = quickRange;
     // Every button's handle is kept: where each one is gets read once the layout changes (nxFloatMeasureHits), and a
     // press or a tap is told from that with no call.
@@ -475,6 +485,7 @@ async function nxFloatMountTimed(mark) {
         if (host === foldGrid) nxFloatDeckBtns[kind] = b;
         if (kind === "compact") nxFloatCompactBtn = b;
         if (kind === "single") { nxFloatImgReroll = b; await b.setAttribute('x-nx-float-reroll', '1'); }
+        if (kind === "fav") nxFloatFavBtn = b;
         nxFloatButtons.push({kind, node: b});
       }
     };
@@ -579,13 +590,14 @@ async function nxFloatDispose(resetSession = true) {
   nxFloatIdleTimer = 0; nxFloatIdle = false; nxFloatHovered = false;
   await nxFloatPainting.catch(() => {});
   try { await nxFloatRoot?.remove(); await nxFloatCss?.remove(); } catch {}
-  for(const ref of new Set([nxFloatCss,nxFloatRoot,nxFloatImage,nxFloatCardNode,nxFloatSoundSlot,nxFloatQuick,nxFloatQuickRange,nxFloatMini,nxFloatMiniLabel,nxFloatHead,nxFloatStage,nxFloatResize,nxFloatFoldGrip,nxFloatFoldGrid,nxFloatIcon,nxFloatImgReroll,nxFloatCompactBtn,...nxFloatButtons.map(b=>b.node)]))await omniRelease(ref);
+  for(const ref of new Set([nxFloatCss,nxFloatRoot,nxFloatImage,nxFloatCardNode,nxFloatSoundSlot,nxFloatQuick,nxFloatQuickRange,nxFloatMini,nxFloatMiniLabel,nxFloatJob,nxFloatHead,nxFloatStage,nxFloatResize,nxFloatFoldGrip,nxFloatFoldGrid,nxFloatIcon,nxFloatImgReroll,nxFloatCompactBtn,...nxFloatButtons.map(b=>b.node)]))await omniRelease(ref);
   clearTimeout(nxFloatHitTimer); nxFloatButtons = []; nxFloatHitCache = null; nxFloatHitKey = '';
   nxFloatReadingIndex=-1;nxFloatStructureDirty=true;
   nxFloatBounds = null;
   nxFloatCss = null; nxFloatRoot = null; nxFloatImage = null;
   nxFloatCard = ''; nxFloatCardNode = null; nxFloatSoundSlot = null; nxFloatQuick = null; nxFloatQuickRange = null;
-  nxFloatCardBounds = null; nxFloatCardKey = ''; nxFloatLit.clear(); nxFloatMini = null; nxFloatMiniLabel = null; nxFloatDeckBtns = {};
+  nxFloatCardBounds = null; nxFloatCardKey = ''; nxFloatLit.clear(); nxFloatMini = null; nxFloatMiniLabel = null; nxFloatDeckBtns = {}; nxFloatFavBtn = null; nxFloatJob = null;
+  clearInterval(nxFloatJobTimer); nxFloatJobTimer = 0;
   nxFloatHead = null; nxFloatStage = null;
   nxFloatResize = null; nxFloatFoldGrip = null; nxFloatFoldGrid = null;
   nxFloatIcon = null; nxFloatImgReroll = null;
