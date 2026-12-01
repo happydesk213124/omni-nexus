@@ -310,7 +310,7 @@ export const CHAR_LIST: Provider = {
   },
   act(name, tools: ListTools) {
     // The bar under the list: what the sheet's foot does, for the character picked (it is the one edited from here on).
-    const one = /^(.+) · (복제|전역으로|이 채팅으로|삭제)$/.exec(name);
+    const one = /^(.+) · (참고컷 생성|복제|전역으로|이 채팅으로|삭제)$/.exec(name);
     const row = one && rows[scopeNow].find(record => String(record.id) === one[1]);
     if (one && row) {
       editing = { scope: scopeNow, id: one[1]! };
@@ -348,6 +348,12 @@ export const CHAR_LIST: Provider = {
       const { ref_hash: _ref, example_hash: _example, cast_id: _cast, ...rest } = structuredClone(record) as CharacterRecord & Record<string, unknown>;
       void _ref; void _example; void _cast;
       void save(editing.scope, { ...rest, id: `new_${uuid()}`, name: `${record.name} 복사` }).then(() => { tools.close(); done('복제했어요')(); }, fail);
+      return true;
+    }
+    if (name === '참고컷 생성') {
+      // From the bar under the list, as 스타일's: the example shot (1.x's 참고컷 생성), drawn at once with the style in use.
+      tools.toast(`「${record.name}」 참고컷을 그리는 중…`);
+      void shot('/v1/characters/example-shot', { character: record, generate: true }, 180000).then(done('참고컷을 그렸어요 · 수정 › 참고 그림에 있어요'), fail);
       return true;
     }
     if (name === '전역으로 보내기') {
@@ -409,7 +415,9 @@ export const CHAR_LIST: Provider = {
     }
     if (name === '새로 그리기') {
       // Drawn with the style in use, from the character as saved; the same route the 1.x 참고컷 생성 used.
-      tools.confirm(`「${record.name}」 예시 그림 그리기 (그림 한 장을 그려요)`, async () => { tools.toast('예시 그림을 그리는 중…'); await shot('/v1/characters/example-shot', { character: record, generate: true }, 180000); tools.toast('예시 그림을 그렸어요'); tools.redraw(); });
+      // Drawn at once, as the bar's 참고컷 생성 and the full-body shots are (the button says what it does).
+      tools.toast('예시 그림을 그리는 중…');
+      void shot('/v1/characters/example-shot', { character: record, generate: true }, 180000).then(done('예시 그림을 그렸어요'), fail);
       return true;
     }
     if (name === '예시 그림을 Vibe로') {

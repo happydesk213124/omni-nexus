@@ -1199,6 +1199,8 @@ for (const [key, def] of Object.entries(SHEETS)) if (key.startsWith('menu:')) fo
 }
 /* 목록의 ⋯: 폴더가 없는 목록(갤러리 · 낱말 · 배경)에는 「새 폴더」가 없다 (실제 창에서 뺀다) */
 for (const key of ['menu:갤러리', 'menu:낱말', 'menu:배경']) for (const row of SHEETS[key]?.sections?.[0]?.rows || []) if (row.n === '새 폴더') row.soon = true;
+/* 갤러리 ⋯ 「크게 보기」(1버전의 보통 / 크게 썸네일): 2.0의 타일은 한 크기라 할 일이 없는 줄이었다. 그림 하나를 크게 보는 건 선택 줄에 있다 */
+SHEETS['menu:갤러리'].sections[0].rows = SHEETS['menu:갤러리'].sections[0].rows.filter(row => row.n !== '크게 보기');
 /* 캐릭터 목록을 두는 곳: 봇 로어북 / 플러그인 저장소. 바꾸면 모든 봇의 목록을 한 번 옮긴다 */
 for (const sec of SHEETS['menu:캐릭터'].sections) for (const row of sec.rows) if (row.n === '저장하는 곳') Object.assign(row, { id: 'rosterStore', v: 'lorebook', o: [['lorebook', '봇 로어북'], ['plugin', '플러그인']] });
 /* 소리 › 효과음 표시 모양: 소리 낱말을 감싸는 앞뒤 글자 (§쾅§). 글에 이 모양으로 적힌 낱말이 효과음으로 읽힌다 */
@@ -2073,8 +2075,8 @@ function sectionHtml(sec) {
    a second tap on it, or 수정, opens it. 선택 모드 turns the taps into check marks. */
 const SEL = HOOKS.real ? {} : { 스타일: '프리셋 1' }, MULTI = {}, SCOPE = {};
 const LIB_ACTS = {
-  스타일: [['수정', 'open'], ['참고컷 생성'], ['Vibe컷 생성'], ['2순위로']],
-  캐릭터: [['수정', 'open'], ['복제'], ['전역으로'], ['폴더로'], ['삭제', 'bad']],
+  스타일: [['수정', 'open'], ['참고컷 생성'], ['참고컷을 Vibe로'], ['2순위로']],
+  캐릭터: [['수정', 'open'], ['참고컷 생성'], ['복제'], ['전역으로'], ['폴더로'], ['삭제', 'bad']],
   목소리: [['수정', 'open'], ['듣기']], 음악: [['수정', 'open'], ['듣기']], 효과음: [['수정', 'open'], ['듣기']],
   낱말: [['수정', 'open']], 배경: [['크게 보기'], ['리롤']], 갤러리: [['크게 보기'], ['저장'], ['즐겨찾기']],
 };

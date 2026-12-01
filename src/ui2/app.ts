@@ -368,7 +368,7 @@ const HOOKS = {
   thumb: (row: { n?: string }): string => (opened?.key === 'style' ? stylePicture(String(row.n || '')) : opened?.key === 'char' ? charPicture(String(row.n || '')) : drawPicture(String(row.n || ''))),
   tabs: (): number[] | undefined => undefined,
   // A list shows only the buttons that work: 캐릭터's 참고컷 and 목소리 buttons come with those tabs.
-  acts: (name: string | undefined, own: [string, string?][] | undefined, lib?: { sheet?: string }): [string, string?][] | undefined => (name === '캐릭터' ? [['수정', 'open'], ['복제'], [listIsGlobal() ? '이 채팅으로' : '전역으로'], ['폴더로'], ['삭제', 'bad']] : lib?.sheet === 'faceEdit' ? [['그리기'], ['편집'], ['지우기']] : own),
+  acts: (name: string | undefined, own: [string, string?][] | undefined, lib?: { sheet?: string }): [string, string?][] | undefined => (name === '캐릭터' ? [['수정', 'open'], ['참고컷 생성'], ['복제'], [listIsGlobal() ? '이 채팅으로' : '전역으로'], ['폴더로'], ['삭제', 'bad']] : lib?.sheet === 'faceEdit' ? [['그리기'], ['편집'], ['지우기']] : own),
   quota: () => quotaNow(() => api?.redraw()),
   status,
   sum,

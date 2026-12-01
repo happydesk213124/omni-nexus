@@ -149,7 +149,7 @@ export function stylePicture(row: string): string {
   return row === '예시 그림' ? lookOf(preset) : row === 'Vibe 그림' ? picture(preset.vibe_preview_url || getPresetVibePreviewUrl(String(preset.id))) : '';
 }
 
-const base64 = async (file: File): Promise<string> => {
+const base64 = async (file: Blob): Promise<string> => {
   const bytes = new Uint8Array(await file.arrayBuffer());
   let text = '';
   for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
@@ -209,6 +209,18 @@ export const STYLE_LIST: Provider = {
       if (what === '참고컷 생성') {
         tools.toast('참고컷을 그리는 중…');
         void actions()?.request?.('/v1/presets/look/generate', { preset_id: id }, 180000).then(async () => { await actions()?.reload?.(); tools.toast('참고컷을 그렸어요'); tools.redraw(); }, fail);
+        return true;
+      }
+      if (what === '참고컷을 Vibe로') {
+        // The style's 참고컷 becomes its own Vibe picture, as 캐릭터's 예시 그림을 Vibe로 (the bar's Vibe컷 생성 did nothing).
+        const look = lookOf(byId(id)!);
+        if (!look) { tools.toast('참고컷이 아직 없어요 · 참고컷 생성부터 눌러 주세요'); return true; }
+        void (async () => {
+          const image_b64 = await base64(await (await fetch(look)).blob());
+          await actions()?.request?.('/v1/nai/vibe', { preset_id: id, image_b64 }, 120000);
+          await actions()?.reload?.();
+          tools.toast('참고컷을 Vibe 그림으로 넣었어요'); tools.redraw();
+        })().catch(fail);
         return true;
       }
       if (what === '2순위로') { void writeMany({ 'card.secondary_preset_id': second() === id ? '' : id }).then(() => tools.redraw()); return true; }
