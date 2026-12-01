@@ -2173,5 +2173,4 @@ test('prompt tab autosaves like the other tabs', () => {
   assert.match(bundle, /omniEnqueueLiveWrite\("prompt:" \+ key/);
   assert.match(bundle, /if \(text === String\(t\.prompts\?\.find/);
   assert.match(bundle, /t.promptDrafts\[key\]=text/);
-  assert.match(bundle, /입력하면 잠시 뒤 자동 저장됩니다/);
 });

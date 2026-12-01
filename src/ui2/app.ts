@@ -1,7 +1,7 @@
 import { openImagePeek } from '../char-command/peek';
 import { quickSetupPlace } from '../settings-ux/quick-setup';
 import { forSlot, gated, locked, rateOptions, save, shown, type ShellRow } from './binds';
-import { adopt, closeWindow, park, show, showing, type Page } from './embed';
+import { closeWindow, park } from './embed';
 import { forgetQuota, quotaNow, status, sum } from './home';
 import { moveBody, NEW_FOLDER, pickFile, saveFile, type ListTools, type Provider } from './lists';
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
@@ -10,7 +10,7 @@ import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAc
 import { applyTell, CHAR_ASSETS, CHAR_LIST, charPicture, costumeOptions, findCharacter, listIsGlobal, loadCharacters, onCharacters, planTell } from './lists-chars';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
 import { onStyleLooks, STYLE_ASSETS, STYLE_LIST, stylePicture } from './lists-style';
-import { VOICE_LIST, voiceDesigns } from './lists-voice';
+import { VOICE_LIST, voiceDesigns, voiceEngine } from './lists-voice';
 import { effectOptions, WORD_LIST } from './lists-words';
 import { psGet, psSet } from '../storage/device-store';
 import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
@@ -33,18 +33,11 @@ import { onSaveError, read, watchStores, write } from './store';
  * The 2.0 settings window is docs/ui-2.0-shell.html itself: its sheet, its markup and its scripts run here in a
  * shadow tree over the 1.x chrome, and this file gives them the real settings through the shell's HOOKS.
  * What the shell draws is therefore what the plugin shows. A row the shell's BIND table does not name yet is
- * drawn "준비 중", and a place whose own screen is not wired yet shows its 1.x screen inside the frame (`OLD`).
+ * drawn "준비 중". It is the only settings window: the frozen UI runs under it (it saves the settings and hosts the
+ * chat's deck), parked on a tab with no form.
  */
 interface Api extends Ui { draw: () => void; go: (id: string) => void; SCOPE: Record<string, number>; openSheet: (key: string, arg: string, tab?: number) => void }
 
-/** 1.x screens still shown inside the frame, per place. `WHOLE` places have no 2.0 page of their own yet. */
-const OLD: Record<string, Page[]> = {
-  voices: [{ label: '예전 화면', tab: 'curation', sound: 'tts', panel: 'tts-voices' }],
-  words: [{ label: '예전 화면', tab: 'curation', sound: 'sound', panel: 'sound-glossary' }],
-  bgs: [{ label: '예전 화면', tab: 'curation', sound: 'asset', panel: 'emo-bg' }],
-  gallery: [{ label: '예전 화면', tab: 'explorer' }],
-};
-const WHOLE = new Set<string>();
 /** A tab the window is opened on for a reason (a chat button's 캐릭터 or 스타일) whose place is all the shell's now. */
 const TAB_PLACE: Record<string, string> = { characters: 'chars', style_presets: 'styles' };
 /** The lists that are shell lists already, by the name the shell gives each list. */
@@ -56,8 +49,6 @@ const THEME: ShellRow = { id: 'theme', k: 'seg', key: 'card.ui_theme', special: 
 let host: HTMLElement | null = null;
 let api: Api | null = null;
 let area = '';
-const chosen: Record<string, number> = {};
-let embedShown = false;
 /** 빠른 설정 is on show (it reads the settings when it comes on show), and whether this drawing drew it. */
 let setupOpen = false, setupSeen = false;
 /** Whether the home is what is drawn (a place's page says otherwise when it is drawn). */
@@ -88,15 +79,6 @@ const listNow = (): Provider | undefined => LISTS[LIST_OF[area] || ''];
 /** The list whose item a sheet edits: a style sheet is always a style's; a sound sheet is of the sound list it was opened from. */
 const listOf = (sheet: Sheet | null | undefined): Provider | undefined => (sheet?.key === 'style' ? STYLE_LIST : sheet?.key === 'char' ? CHAR_LIST : sheet?.key === 'voice' ? VOICE_LIST : sheet?.key === 'term' ? WORD_LIST : sheet?.key === 'clip' ? listNow() : undefined);
 
-/** The chips of a place that still has 1.x screens: its own page first (when it has one), then each 1.x screen. */
-function chips(id: string): string {
-  const pages = OLD[id];
-  if (!pages) return '';
-  const labels = [...(WHOLE.has(id) ? [] : [LIST_OF[id] ? '목록' : '설정']), ...pages.map(page => page.label)];
-  if (labels.length < 2) return '';
-  const at = chosen[id] ?? 0;
-  return `<div class="chips oldpages">${labels.map((label, index) => `<button class="chip plain" data-oldpage="${index}" aria-pressed="${index === at}">${label}</button>`).join('')}</div>`;
-}
 
 const live = (row: ShellRow | undefined): ShellRow | undefined => (row && api ? forSlot(row, slotNow(api.R)) : row);
 
@@ -136,6 +118,8 @@ const HOOKS = {
     if (sheet?.key === 'assets') { V.astCheck = assetsCanCheck() ? '1' : '0'; if (R.astModule) R.astModule.o = assetModules(); }
     else if (assetsOpen() && !stack?.some(under => under.key === 'assets')) closeAssets();
     if (sheet?.key === 'voice') V.vocDesign = voiceDesigns() ? '1' : '0';
+    // 목소리 ⋯ shows the list tools of the engine in use.
+    if (sheet?.key === 'menu:목소리') V.vocEngine = voiceEngine();
     if (sheet?.key === 'note') { if (R.noteChatStyle) R.noteChatStyle.o = noteStyles('chat'); if (R.noteBotStyle) R.noteBotStyle.o = noteStyles('bot'); }
     if (sheet?.key === 'char') {
       V.charVoice = hasVoiceCard() ? '1' : '0';
@@ -173,10 +157,9 @@ const HOOKS = {
     V.power = read('card.power') !== false;
     V.theme = shown(THEME);
     V.tint = String(read('card.ui_tint') || 'gold');
-    embedShown = false;
     atHome = true;
     // A page of 2.0's own is showing unless page() says otherwise: the frozen UI then sits on its formless tab.
-    queueMicrotask(() => { if (!embedShown && host?.isConnected) park(); if (!setupSeen) setupOpen = false; });
+    queueMicrotask(() => { if (host?.isConnected) park(); if (!setupSeen) setupOpen = false; });
   },
   changed(id: string, value: unknown): void {
     if (id === 'tipDone') { kept.tipDone = true; void psSet(UI2_KEY, kept).catch(() => { /* the hint comes back next time: nothing is lost */ }); return; }
@@ -330,13 +313,6 @@ const HOOKS = {
       if (list?.act(name, tools(api, LIST_OF[area] || ''))) return true;
     }
     if (name === 'V5 할당량') { forgetQuota(); api?.redraw(); api?.toast('할당량을 다시 읽어요'); return true; }
-    // A row that is not done here yet is done on the place's 1.x screen: the reader is taken there, never left with a dead row.
-    if (api && OLD[area]?.length && (opened?.key.startsWith('menu:') || opened == null)) {
-      chosen[area] = WHOLE.has(area) ? 0 : 1;
-      if (opened) api.closeLayer('sheet');
-      api.redraw(); api.toast(`예전 화면에서 할 수 있어요 · ${name}`);
-      return true;
-    }
     return false;
   },
   body(sheet: Sheet): string | undefined {
@@ -383,7 +359,7 @@ const HOOKS = {
   status,
   sum,
   state,
-  top(id: string): string { area = id; return chips(id); },
+  top(id: string): string { area = id; return ''; },
   below: (sheet: Sheet): string | undefined => (sheet.key === 'assets' ? assetsBelow(String(api?.V['find:assets'] || '')) : sheet.key === 'char' && sheet.tab === 2 ? voicePicksBody() : undefined),
   /** A tile set down on a folder goes in it (on ‹ 전체, out of its folder); on another tile it takes its place where the list has an order of its own. */
   drop(key: string, id: string, onto: string): boolean {
@@ -413,13 +389,7 @@ const HOOKS = {
       if (!setupOpen) { setupOpen = true; void loadSetup(() => { if (host?.isConnected) api?.redraw(); }); }
       return setupReady() ? null : '<div class="wrap"><p class="hint">지금 설정을 읽는 중…</p></div>';
     }
-    const pages = OLD[id];
-    if (!pages) return null;
-    const page = pages[(chosen[id] ?? 0) - (WHOLE.has(id) ? 0 : 1)];
-    if (!page) return null;
-    embedShown = true;
-    if (!showing(page)) show(page);
-    return `<div class="wrap embedwrap">${chips(id)}</div><div class="embed"><slot name="embed"></slot></div>`;
+    return null;
   },
 };
 
@@ -431,7 +401,7 @@ interface Wanted { place: string; person?: string; tab?: number }
 let wanted: Wanted | null = null;
 async function openAt(spec: Wanted): Promise<boolean> {
   const openTab = Reflect.get(globalThis, '__OMNI_OPEN_SETTINGS__');
-  if (!ui2Enabled() || typeof openTab !== 'function') return false;
+  if (typeof openTab !== 'function') return false;
   wanted = spec;
   await (openTab as (tab: string) => Promise<void>)('dashboard');
   if (wanted && host?.isConnected) arrive();
@@ -452,24 +422,12 @@ function arrive(): void {
 }
 Reflect.set(globalThis, '__OMNI_UI2_OPEN__', openAt);
 
-/** The place the window was opened on for a reason (a chat button's 캐릭터 or 프리셋, a person's voice). */
-function placeFor(): string {
-  for (const [id, pages] of Object.entries(OLD)) {
-    const at = pages.findIndex(showing);
-    if (at >= 0) { chosen[id] = at + (WHOLE.has(id) ? 0 : 1); return id; }
-  }
-  return '';
-}
 
 function build(): HTMLElement {
   const made = document.createElement('div');
   made.id = 'nx-ui2';
   const root = made.attachShadow({ mode: 'open' });
-  root.innerHTML = `<style>${shellCss}${EXTRA_CSS}</style><div class="u2body">${shellMarkup}</div>`;
-  root.addEventListener('click', event => {
-    const chip = (event.target as Element).closest<HTMLElement>('[data-oldpage]');
-    if (chip && area) { chosen[area] = Number(chip.dataset.oldpage); api?.redraw(); }
-  });
+  root.innerHTML = `<style>${shellCss}.u2body { height: 100%; }</style><div class="u2body">${shellMarkup}</div>`;
   watchStores(() => { if (host?.isConnected) api?.redraw(); });
   onFolderDataChange(() => { if (host?.isConnected) api?.redraw(); });
   onPictures(() => { if (host?.isConnected) api?.redraw(); });
@@ -507,41 +465,14 @@ export function paintUi2(tab: string): void {
   if (made.parentElement !== shell) {
     // A new opening of the window: the same shell, back at the home unless it was opened on a tab for a reason.
     shell.append(made);
-    adopt(made);
-    for (const key of Object.keys(chosen)) delete chosen[key];
     forgetQuota();
     void loadNotes(() => { if (host?.isConnected) api?.redraw(); });
     void loadBundles(() => { if (host?.isConnected) api?.redraw(); });
     void loadFolderData().then(() => { if (host?.isConnected) api?.redraw(); });
-    if (wanted) arrive(); else api?.go((tab !== 'dashboard' && (placeFor() || TAB_PLACE[tab])) || 'home');
+    if (wanted) arrive(); else api?.go((tab !== 'dashboard' && TAB_PLACE[tab]) || 'home');
     return;
   }
-  adopt(made);
   if (wanted) arrive(); else api?.redraw();
 }
 
-/** What the shell's sheet does not need when it stands alone. */
-const EXTRA_CSS = `
-.u2body { height: 100%; }
-.oldpages { margin: 8px 0 4px; }
-.embedwrap { padding-bottom: 0; }
-::slotted([slot="embed"]) { display: block !important; position: static !important; grid-area: auto !important; min-height: 60vh; padding: 12px 16px 40px !important; overflow: visible !important;
-  /* A 1.x screen shown here takes this window's theme: its own colour names are given this window's colours
-     (it reads --bg, --text, --accent, --accent-soft and --ok from here already, by the same names). */
-  color: var(--text); --surface: var(--panel); --surface-2: var(--panel-2); --muted: var(--mute); --border: var(--line); --row: var(--ghost); --shadow: var(--pop);
-  --accent-dark: var(--accent-text); --accent-deep: var(--accent-text); --accent-lip: var(--accent-text); --ok-text: var(--ok); }
-/* In the light theme a 1.x screen keeps its own dark colours, on a panel of its own: it was drawn for a dark page
-   (light text set here and there by hand), and half of it taking this window's light colours is unreadable. */
-:host([data-mode="light"]) ::slotted([slot="embed"]) { margin: 4px 12px 24px; border-radius: 18px; background: #080b12; color: #f4f7fb;
-  --bg: #080b12; --surface: #101622; --surface-2: #161d2b; --text: #f4f7fb; --muted: #9497a9; --border: rgba(163, 184, 216, .16); --row: rgba(255, 255, 255, .03); --shadow: 0 8px 24px rgba(0, 0, 0, .35);
-  --accent: #7132f5; --accent-dark: #5741d8; --accent-deep: #5b1ecf; --accent-lip: #3d1894; --accent-soft: rgba(133, 91, 251, .16); --ok: #149e61; --ok-text: #026b3f; }
-`;
 
-/**
- * Whether the 2.0 window draws. An automated browser keeps the 1.x window, which the existing checks drive,
- * unless the page asks for 2.0 (\`globalThis.__OMNI_UI2__ = true\`): 2.0 has its own checks.
- */
-export function ui2Enabled(): boolean {
-  const asked = Reflect.get(globalThis, '__OMNI_UI2__');
-  return asked === true || (asked !== false && !navigator.webdriver);
-}

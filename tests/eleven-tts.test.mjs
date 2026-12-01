@@ -4,7 +4,7 @@ import { build } from 'esbuild';
 
 // ElevenLabs as a TTS engine: one line a request by an API key, the account's own voices as presets (a card keeps one
 // per engine), [audio tags] sent only to the models that act on them.
-const built = await build({ stdin: { contents: "export * from './src/providers/tts/eleven';export * from './src/domain/tts/eleven-voices';export {normalizeTtsSettings,loadTtsData,ttsData,ttsCandidateVoices,ttsEngineVoices} from './src/storage/tts-store';export {ttsDefaults} from './src/config/tts-defaults';export {synthesisSignature,parseTtsMessage} from './src/domain/tts/segment';export {boundVoiceKey,bindVoice,ownVoiceEngine,ownVoices} from './src/domain/tts/engine-voice';export {synthesizeSpeech,speechReady} from './src/providers/tts/speech';export {TtsHttpError} from './src/providers/tts/http';export {exportableTtsSettings} from './src/tts-ui/settings-transfer';export {loadElevenVoiceList,addElevenVoice,removeElevenVoice,ensureElevenVoiceList} from './src/services/eleven-voices';export {OmniTtsRuntime} from './src/services/tts-runtime';export {blankTtsCharacter} from './src/services/tts-characters';export {voiceTagsOn} from './src/domain/tts/voice-tags';export {engineTabs} from './src/tts-ui/irodori-markup';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node' });
+const built = await build({ stdin: { contents: "export * from './src/providers/tts/eleven';export * from './src/domain/tts/eleven-voices';export {normalizeTtsSettings,loadTtsData,ttsData,ttsCandidateVoices,ttsEngineVoices} from './src/storage/tts-store';export {ttsDefaults} from './src/config/tts-defaults';export {synthesisSignature,parseTtsMessage} from './src/domain/tts/segment';export {boundVoiceKey,bindVoice,ownVoiceEngine,ownVoices} from './src/domain/tts/engine-voice';export {synthesizeSpeech,speechReady} from './src/providers/tts/speech';export {TtsHttpError} from './src/providers/tts/http';export {exportableTtsSettings} from './src/tts-ui/settings-transfer';export {loadElevenVoiceList,addElevenVoice,removeElevenVoice,ensureElevenVoiceList} from './src/services/eleven-voices';export {OmniTtsRuntime} from './src/services/tts-runtime';export {blankTtsCharacter} from './src/services/tts-characters';export {voiceTagsOn} from './src/domain/tts/voice-tags';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node' });
 const api = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
 const tick = () => new Promise(r => setImmediate(r));
 const VOICE = '21m00Tcm4TlvDq8ikWAM', OTHER = 'EXAVITQu4vr4xnSDxMaL';
@@ -32,7 +32,6 @@ test('settings: defaults, an older save filled in, the engine kept, the key out 
   assert.equal(api.normalizeTtsSettings({ engine: 'elevenlab' }).engine, 'fish', 'an unknown engine is Fish');
   assert.equal(api.exportableTtsSettings(eleven()).settings.eleven.key, '');
   assert.equal(api.speechReady(eleven()), true); assert.equal(api.speechReady(eleven({ key: ' ' })), false);
-  assert.deepEqual(api.engineTabs(['tts-settings', 'tts-voices'], 'elevenlabs'), ['tts-settings', 'tts-eleven-voices']);
 });
 
 test('a card keeps a voice per engine; ElevenLabs is an engine of its own voices', () => {

@@ -17333,7 +17333,7 @@ const VENDOR_HIDE_MODAL_CANCEL_EXPAND_PATCH =
   }`;
 
 const PLUGIN_HEADER = `//@name ${PLUGIN_ID}
-//@display-name ⚛️Omni Nexus ${PLUGIN_VERSION}
+//@display-name 🏵️Omni Nexus ${PLUGIN_VERSION}
 //@api 3.0
 //@version ${PLUGIN_VERSION}
 //@update-url https://raw.githubusercontent.com/happydesk213124/omni-nexus/main/dist/omninexus.js

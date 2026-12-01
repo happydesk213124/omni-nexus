@@ -39,5 +39,5 @@ HTML에는 사진·영상 대신 촬영 지시를 글로 넣었다. 업로드한
 - 비교 대상은 제공된 `test레퍼.txt`의 라이트보드 삽화 4.5.1. 해당 모듈 외부에 있는 Lightboard 공통 라이브러리 전체까지 비교한 것은 아니다.
 - 비교 대상에도 있는 만화·프롬프트 편집·재생성·캐릭터 태그 기록·ComfyUI 연계를 옴니 전용 기능으로 소개하지 않았다.
 - 예전 인레이 가이드의 큐레이팅 설치 안내, Proton 링크, 50% 스트리밍 조건과 구식 Base 버튼 설명은 현재 사용법으로 옮기지 않았다.
-- 코드 확인: 스트리밍 도움말은 `docs/settings-ux-preview.html`, 캐릭터·갤러리는 `src/services/`, 편집 기능은 `src/tag-studio/mount.ts`, 설정 프리셋은 `src/services/settings-presets.ts`와 `src/settings-ux/settings-presets.ts`.
+- 코드 확인: 스트리밍 도움말은 `docs/settings-ux-preview.html`, 캐릭터·갤러리는 `src/services/`, 편집 기능은 `src/tag-studio/mount.ts`, 설정 프리셋은 `src/services/settings-presets.ts`와 src/settings-ux/settings-presets.ts (2.0.0에서 지움).
 - TTS와 FISHTTS는 개발 중으로 안내한다.

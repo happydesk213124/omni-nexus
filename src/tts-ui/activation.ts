@@ -1,7 +1,8 @@
 import { omniTts } from '../services/tts-runtime';
 import { openTtsSettings } from './host-utils';
 import { risuHost } from '../core/host';
-import layout from './layout.json';
+/** The one dialog this needs (the 1.x TTS screen's other dialogs went with that screen). */
+const UNLOCK_DIALOG = '<dialog id="audio-unlock-dialog"><h2 style="margin:0;font-size:17px">음성 재생을 켤까요?</h2><p style="margin-top:14px">브라우저가 소리를 자동으로 틀지 못하게 막아 두어서, 한 번 눌러 주셔야 해요. 켜면 설정한 대로 대사를 읽어요.</p><div class="dialog-actions" style="display:flex;justify-content:flex-end;gap:4px;margin-top:12px"><button id="audio-unlock-cancel">나중에</button><button class="primary" id="audio-unlock-confirm">음성 재생 켜기</button></div></dialog>';
 import { getConfig } from '../services/context';
 import { uiLook } from '../domain/ui-tint';
 
@@ -22,7 +23,7 @@ async function showChatActivation(): Promise<void> {
   if(chatPopup?.isConnected){chatPopup.showModal();return;}
   // Own iframe DOM is necessary for a real browser user gesture. Showing this
   // temporary dialog must not navigate to or replace the user's settings tab.
-  const holder=document.createElement('div');holder.innerHTML=layout.dialogs;
+  const holder=document.createElement('div');holder.innerHTML=UNLOCK_DIALOG;
   const node=holder.querySelector<HTMLDialogElement>('#audio-unlock-dialog')!;
   node.id='omnitts-chat-activation';
   // In the reader's look (관리 › 화면 › 밝기 · 색), as the settings window and the floating viewer.

@@ -79,7 +79,6 @@ async function pool(tasks, size) {
 }
 
 const t0 = Date.now();
-await run('extract-preview-ux', 'node tools/extract-preview-ux.mjs');
 await run('build-tests', 'node tools/build-tests.mjs');
 await Promise.all([
   run('typecheck', 'npx tsc --noEmit'),

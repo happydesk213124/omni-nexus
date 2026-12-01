@@ -4,7 +4,9 @@ import { fishVoiceId, matchesVoiceSearch } from '../domain/tts/library';
 import { fetchFishVoice } from '../providers/tts/fish';
 import { designIrodoriVoice, irodoriNoRef, irodoriVoiceSlug, listIrodoriVoices, uploadIrodoriVoice } from '../providers/tts/irodori';
 import { loadElevenVoiceList } from '../services/eleven-voices';
-import { designVoice, loadGeminiVoiceList } from '../services/gemini-voices';
+import { missingIrodoriStarters } from '../domain/tts/irodori-starter';
+import { cardsWithoutOwnVoice, clearLoadedGeminiVoices, designVoice, designVoiceFor, loadDefaultGeminiVoiceList, loadGeminiVoiceList } from '../services/gemini-voices';
+import { currentTtsContext } from '../services/tts-context';
 import { saveTtsData, ttsData, ttsEngine, ttsEngineVoices, updateTtsSettings } from '../storage/tts-store';
 import { audition } from '../tts-ui/common';
 import type { Item, ListTools, Provider, Query } from './lists';
@@ -85,8 +87,60 @@ async function remove(keys: ReadonlySet<string>): Promise<void> {
 
 export const voiceNew = (): boolean => !!draft;
 export const voiceFish = (): boolean => ttsEngine() === 'fish';
+/** The engine in use ('' before the sound settings are read). */
+export const voiceEngine = (): string => (ready() ? String(ttsEngine()) : '');
 /** A new voice can be made from a description: the engines that design one (the sheet shows 어떤 목소리 then). */
 export const voiceDesigns = (): boolean => !!draft && (ttsEngine() === 'gemini' || ttsEngine() === 'irodori');
+
+/**
+ * Irodori's starter set: the voices of it no preset stands for yet, made one at a time on the server and saved as each is
+ * made, so what was made stays if it stops halfway. Pressed again while it runs, it stops after the voice being made.
+ */
+let starting = false, stopStarters = false;
+async function makeStarters(tools: ListTools): Promise<void> {
+  if (starting) { stopStarters = true; tools.toast('지금 만드는 목소리까지 만들고 멈춰요'); return; }
+  const todo = missingIrodoriStarters(ttsData().irodoriVoices);
+  if (!todo.length) { tools.toast('기본 세트 목소리는 이미 모두 있어요'); return; }
+  starting = true; stopStarters = false;
+  let made = 0;
+  try {
+    const settings = { irodori: ttsData().settings.irodori };
+    for (const starter of todo) {
+      if (stopStarters) break;
+      tools.toast(`기본 세트 만드는 중 ${made + 1}/${todo.length} · ${starter.name}`);
+      const id = await uploadIrodoriVoice(await designIrodoriVoice(starter.caption, settings), 'design.wav', starter.id, settings);
+      ttsData().irodoriVoices.push({ key: uuid(), name: starter.name, fishId: id, tags: [...starter.tags], gender: starter.gender, folder: '', caption: starter.caption });
+      await saveTtsData(); made++; tools.redraw();
+    }
+  } finally {
+    starting = false;
+    tools.toast(made ? `기본 세트 ${made}개를 만들었어요${made < todo.length ? ` · 다시 누르면 남은 ${todo.length - made}개를 이어서 만들어요` : ''}` : '만들지 못했어요');
+  }
+}
+/** A recording sent up as a server voice named after the file (a name the server holds gets a short tail), and listed. */
+async function voiceFromRecording(file: File): Promise<TtsVoice> {
+  const settings = { irodori: ttsData().settings.irodori }, name = file.name.replace(/\.[^.]+$/, '') || '새 목소리';
+  const slug = irodoriVoiceSlug(name), held = await listIrodoriVoices(settings).catch(() => [] as string[]);
+  const id = await uploadIrodoriVoice(await file.arrayBuffer(), file.name, held.includes(slug) ? `${slug.slice(0, 50)}-${Date.now().toString(36).slice(-5)}` : slug, settings);
+  const made: TtsVoice = { key: uuid(), name, fishId: id, tags: [], gender: 'unknown', folder: inside };
+  ttsData().irodoriVoices.push(made);
+  await saveTtsData();
+  return made;
+}
+/** Gemini: every voice card of the open bot (and the shared ones) with no voice of its own gets one made from its gender and traits. */
+async function voicePerCard(tools: ListTools): Promise<void> {
+  const context = await currentTtsContext().catch(() => null), cards = cardsWithoutOwnVoice(context?.rosterScope || 'global');
+  if (!cards.length) { tools.toast('모든 캐릭터가 이미 자기 목소리를 써요'); return; }
+  let made = 0, shared = 0;
+  const failed: string[] = [];
+  for (const [at, card] of cards.entries()) {
+    tools.toast(`목소리 맞추는 중 ${at + 1}/${cards.length} · ${card.name}`);
+    try { if ((await designVoiceFor(card)).reused) shared++; else made++; }
+    catch (error) { failed.push(`${card.name}: ${String((error as Error)?.message || error).slice(0, 80)}`); if (failed.length >= 3 && !made && !shared) break; }
+  }
+  tools.toast(`새 목소리 ${made}개${shared ? ` · 같은 특징이라 함께 쓰는 캐릭터 ${shared}명` : ''}${failed.length ? ` · 실패 ${failed.length}명 (${failed[0]})` : ''}`);
+  tools.redraw();
+}
 
 /** 서버 · 계정에서 불러오기, by engine. Says what came in. */
 async function pullVoices(): Promise<string> {
@@ -146,6 +200,33 @@ export const VOICE_LIST: Provider = {
       void pullVoices().then(said => { tools.toast(said); tools.redraw(); }, fail);
       return true;
     }
+    // The engines' own list tools (목소리 ⋯), each shown only for the engine in use.
+    if (name === '기본 세트 만들기') { tools.close(); void makeStarters(tools).catch(fail); return true; }
+    if (name === '녹음 파일로 목소리 만들기') {
+      void tools.file('audio/*,.wav,.mp3,.ogg,.m4a,.flac,.webm').then(async file => {
+        if (!file) return;
+        tools.close(); tools.toast('서버에 올리는 중…');
+        const made = await voiceFromRecording(file);
+        tools.toast(`「${made.name}」 목소리를 만들었어요`); tools.redraw();
+      }).catch(fail);
+      return true;
+    }
+    if (name === '기본 목록으로 맞추기') {
+      tools.confirm('Google 목록을 새로 받아 기본 목록(300개)으로 맞추기 (만든 목소리와 캐릭터가 쓰는 목소리는 남아요)', async () => {
+        tools.close(); tools.toast('기본 목록을 받는 중…');
+        const offered = await loadDefaultGeminiVoiceList(undefined, true);
+        tools.toast(offered ? `기본 목록으로 맞췄어요 · 지금 ${ttsData().geminiVoices.length}개` : `새 목소리가 없어요 · 지금 ${ttsData().geminiVoices.length}개`); tools.redraw();
+      });
+      return true;
+    }
+    if (name === '불러온 목록 지우기') {
+      tools.confirm('Google에서 불러온 목소리를 목록에서 지우기 (기본 · 만든 목소리와 캐릭터가 쓰는 목소리는 남아요)', async () => {
+        const gone = await clearLoadedGeminiVoices();
+        tools.close(); tools.toast(gone ? `불러온 목소리 ${gone}개를 지웠어요` : '지울 목소리가 없어요'); tools.redraw();
+      });
+      return true;
+    }
+    if (name === '캐릭터마다 새 목소리') { tools.close(); void voicePerCard(tools).catch(fail); return true; }
     // 빈 정보 채우기 (the list's ⋯): every Fish voice with no tags yet (or the ones picked) takes Fish's own record of it.
     if (name === '빈 정보 채우기') {
       if (!voiceFish()) { tools.toast('Fish 목소리에서만 채울 수 있어요'); return true; }

@@ -112,7 +112,7 @@ test('every built-in word counts; a word alone keeps clear of children, children
   for (const look of ['children', 'childrencafe', 'childish smile', 'holding lolipop', 'school uniform']) assert.equal(api.hasUnderageLook(`girl, ${look}`), false, look);
   const fs = await import('node:fs');
   for (const file of ['src/config/default-settings.json', 'src/config/reset-factory.json']) assert.equal(/underage_/.test(fs.readFileSync(file, 'utf8')), false, file);
-  for (const file of ['tools/vendor-patches/runtime-rebuild.mjs', 'docs/settings-ux-preview.html', 'src/settings-ux/tab-html.ts']) assert.equal(/nx-underage|underage_(?:strict|age|tags)/.test(fs.readFileSync(file, 'utf8')), false, file);
+  for (const file of ['tools/vendor-patches/runtime-rebuild.mjs', 'docs/settings-ux-preview.html', 'docs/ui-2.0-shell.html', 'src/ui2/shell.generated.ts']) assert.equal(/nx-underage|underage_(?:strict|age|tags)/.test(fs.readFileSync(file, 'utf8')), false, file);
 });
 
 // 감정 에셋 nude 허락 판정: 모르는 사람(삽화 캐릭터 없음)은 안 됨, 성인은 됨, 빈 나이는 18로 침.

@@ -39,7 +39,7 @@
 3. `installTtsHost` (`src/tts-ui/host-chat.ts`) — TTS 줄 버튼. 안에서 TTS 창(`host-viewer.ts`)과 창 드래그(`host-drag.ts`)도 설치.
 4. `installInlineTags` — 스트리밍 태그(답장 중 그림 태그).
 5. `installWaitTaps` (`src/image-ui/wait-taps.ts`) — 분홍 칸 두 번 탭·꾹 누르기.
-6. `installNoteExtras`, `installTagFloat` (`src/image-ui/tag-float.ts`) — 🟪 플로팅 태그.
+6. `installNoteExtras`, `installTagFloat` (src/image-ui/tag-float.ts (2.0.0에서 지움)) — 🟪 플로팅 태그.
 7. `installOmniViewer` (`src/viewer/omni-viewer.ts`) — 옴니 뷰어(열기 전엔 버튼과 훅만).
 8. `installQuickSetup`, `restorePendingShotAssets`.
 9. 벤더 UI(`vendor/inlay-nexus-ui.js` + `tools/vendor-patches/*`) — 이벤트 셸(포인터 파이프라인), 플로팅 뷰어

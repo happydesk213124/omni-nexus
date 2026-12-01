@@ -1947,9 +1947,16 @@ AREAS.chars.lib.noMore = true;
 }
 /* Omni 창의 −는 언제나 🏵️ 하나로 접힌다: 「접었을 때」는 고를 것이 없어 뺀다 (설정 값은 그대로 둔다) */
 for (const sec of AREAS.manage?.sections || []) for (const row of sec.rows || []) for (const kid of row.kids || []) if (kid.n === '접었을 때') kid.soon = true;
-/* 버튼 이름은 하는 일 그대로: 갤러리의 첫 타일은 「선택 모드」, 설정 묶음의 「새로」는 「새 묶음」 */
-AREAS.gallery.lib.add = '선택 모드';
+/* 버튼 이름은 하는 일 그대로: 설정 묶음의 「새로」는 「새 묶음」. 갤러리는 새로 넣을 것이 없어 첫 타일이 없다(선택 모드는 위 줄에) */
+AREAS.gallery.lib.add = '';
 for (const sec of AREAS.manage?.sections || []) for (const row of sec.rows || []) if (row.k === 'btn') for (const button of row.o) if (button[0] === '새로') button[0] = '새 묶음';
+/* 목소리 ⋯: 엔진마다의 목록 손질. 쓰는 엔진의 것만 보인다 (vocEngine). Irodori: 기본 세트 20개를 서버에서 만들기, 녹음 파일로 목소리 만들기. Gemini: 기본 목록(300개)으로 맞추기, 불러온 목록 지우기, 캐릭터마다 새 목소리 */
+SHEETS['menu:목소리'].sections[0].rows.splice(-1, 0,
+  { n: '기본 세트 만들기', k: 'nav', open: '', when: ['vocEngine', ['irodori']], note: 'Irodori' },
+  { n: '녹음 파일로 목소리 만들기', k: 'nav', open: '', when: ['vocEngine', ['irodori']], note: 'Irodori' },
+  { n: '기본 목록으로 맞추기', k: 'nav', open: '', when: ['vocEngine', ['gemini']], note: 'Gemini' },
+  { n: '불러온 목록 지우기', k: 'nav', open: '', when: ['vocEngine', ['gemini']], note: 'Gemini' },
+  { n: '캐릭터마다 새 목소리', k: 'nav', open: '', when: ['vocEngine', ['gemini']], note: 'Gemini' });
 
 ;
 
@@ -2088,7 +2095,7 @@ function libHtml(lib) {
   return `<div class="bar"><label class="find">${ic('search', 18)}<input placeholder="${lib.find}" data-in="find:${key}" value="${esc(find)}"></label>`
     + (lib.scope ? `<div class="seg">${lib.scope.map((s, at) => `<button aria-pressed="${at === scope}" data-scope="${key}" data-val="${at}">${s}</button>`).join('')}</div>` : '')
     + `<button class="btn${multi ? ' pri' : ''}" data-multi="${key}">선택 모드</button><button class="btn" data-open="menu:${lib.menuKey}" data-arg="${lib.menuKey}" aria-label="더 보기">${ic('dots', 18)}</button></div>`
-    + `<div class="grid${drag}" data-lib="${key}"><button class="item add" data-open="${lib.sheet}" data-arg="${lib.add}"><span class="pic">${ic('plus', 26)}</span><b>${lib.add}</b></button>${tiles}</div>${bar}`;
+    + `<div class="grid${drag}" data-lib="${key}">${lib.add ? `<button class="item add" data-open="${lib.sheet}" data-arg="${lib.add}"><span class="pic">${ic('plus', 26)}</span><b>${lib.add}</b></button>` : ''}${tiles}</div>${bar}`;
 }
 const tile = (id, mock) => { const sum = HOOKS.sum ? HOOKS.sum(id, mock) : mock; return `<button class="tile" data-go="${id}">${ic(id, 24)}<b>${AREAS[id].name}</b>${sum ? `<span>${sum}</span>` : ''}</button>`; };
 
