@@ -1795,7 +1795,7 @@ for (const sec of AREAS.manage.sections) if ((sec.rows || []).some(row => row.n 
   const name = (rows, n, id, more = {}) => Object.assign(rows.find(row => row.n === n), { id, ...more });
   // the styles as square tiles of their 참고컷, as 1.x's note showed them: a name alone says little about a look
   name(chat, '스타일', 'noteChatStyle', { k: 'tiles', v: '', o:[['', '이 캐릭터대로'], ['omni', '전체 설정대로'], ['1', '프리셋 1'], ['2', '프리셋 2']] });
-  name(chat, '앞에 붙일 말', 'noteChatBefore'); name(chat, '뒤에 붙일 말', 'noteChatAfter'); name(chat, '지금 장소', 'noteChatPlace', { ph: 'classroom, window, sunset' });
+  name(chat, '앞에 붙일 말', 'noteChatBefore'); name(chat, '뒤에 붙일 말', 'noteChatAfter'); name(chat, '지금 장소', 'noteChatPlace', { k: 'area', ph: 'classroom, window, sunset' }); // a box as big as the note's: a place is a line of tags, longer than a field shows
   name(chat, '옷 상태', 'noteChatWear', { soon: true });
   name(bot, '스타일', 'noteBotStyle', { k: 'tiles', v: '', o:[['', '전체 설정대로'], ['1', '프리셋 1'], ['2', '프리셋 2']] });
   name(bot, '앞에 붙일 말', 'noteBotBefore'); name(bot, '뒤에 붙일 말', 'noteBotAfter');
