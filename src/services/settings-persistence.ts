@@ -16,6 +16,25 @@ let displayKey: string | undefined;
 let helperEnabled: boolean | undefined;
 let inlineKey: string | undefined;
 
+/**
+ * The streaming-tag module is written into Risu's database: every module read and written back, which froze the
+ * window for a moment on a big library each time 그림 태그 만들기 was flipped. It is written after the flips stop
+ * (the latest one only), and while the settings window is open, once it shuts (the module matters to the chat, not
+ * to the window). A minute at most, then it is written anyway.
+ */
+let inlineTimer: ReturnType<typeof setTimeout> | undefined;
+function scheduleInlineModule(key: string, write: () => Promise<boolean>): void {
+  clearTimeout(inlineTimer);
+  const started = Date.now();
+  const settingsOpen = (): boolean => { const open = Reflect.get(globalThis, '__OMNI_TTS_SETTINGS_OPEN__'); return typeof open === 'function' && !!open(); };
+  const attempt = (): void => {
+    if (inlineKey !== key) return;
+    if (settingsOpen() && Date.now() - started < 60000) { inlineTimer = setTimeout(attempt, 1500); return; }
+    void write().then(ok => { if (!ok && inlineKey === key) inlineKey = undefined; }, () => { if (inlineKey === key) inlineKey = undefined; });
+  };
+  inlineTimer = setTimeout(attempt, 1200);
+}
+
 function syncDisplay(snapshot: Settings): void {
   const card = snapshot.card;
   const folded = card?.persist_chat_images_folded === true;
@@ -40,9 +59,7 @@ function syncDisplay(snapshot: Settings): void {
     inlineKey = nextInline;
     // Taps on waiting slots follow the switch.
     (Reflect.get(globalThis, '__OMNI_WAIT_TAPS__') as { sync?: () => void } | undefined)?.sync?.();
-    void ensureInlineTagModule(inline, scale, pending, rest).then(ok => {
-      if (!ok && inlineKey === nextInline) inlineKey = undefined;
-    }, () => { if (inlineKey === nextInline) inlineKey = undefined; });
+    scheduleInlineModule(nextInline, () => ensureInlineTagModule(inline, scale, pending, rest));
   }
   const key = JSON.stringify([folded, scale, controls]);
   if (key === displayKey) return;

@@ -174,6 +174,12 @@ const HOOKS = {
     if (id === 'tipDone') { kept.tipDone = true; void psSet(UI2_KEY, kept).catch(() => { /* the hint comes back next time: nothing is lost */ }); return; }
     if (id === 'power') { void write('card.power', !!value); return; }
     if (id === 'tint') { void write('card.ui_tint', String(value)); return; }
+    // 그림 태그 만들기 › 답장에 같이 생성: the reply carries its tags, so 답장 쓰는 중에 미리 그리기 (the side model asked
+    // every few lines) would draw them twice. It is switched off, and said; it can still be switched on again.
+    if (id === 'tagWay' && String(value) === 'true' && read('card.stream_lines_enabled') === true) {
+      void write('card.stream_lines_enabled', false).then(() => api?.redraw());
+      api?.toast('「답장 쓰는 중에 미리 그리기」를 껐어요 · 태그를 두 번 만들지 않게요');
+    }
     // 이 채팅 노트 › 인물: the bar's 의상 and 옷 상태 for the person picked.
     if (api && noteOutfitsChange(id, value, api.toast)) return;
     const row = id === 'theme' ? THEME : live(api?.R[id]);
