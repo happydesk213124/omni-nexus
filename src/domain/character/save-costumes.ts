@@ -55,9 +55,9 @@ export function collapseSameCostumes(costumes: readonly CharacterCostume[], owne
   return { costumes: kept, active_costume: moved[active] ?? 0 };
 }
 
-const lookKey = (costume: CharacterCostume): string => COSTUME_FIELDS.map(field =>
+const lookKey = (costume: CharacterCostume): string => [...COSTUME_FIELDS.map(field =>
   splitTagTokens(costume[field]).map(tag => tag.toLowerCase()).sort().join('\0'),
-).join('\n');
+), costume.gender || ''].join('\n');
 
 /** Resolve donor inheritance before appending; [base] must never change owners. */
 export function appendDuplicateCostumes(survivor: CharacterInput, donors: CharacterInput[]): CharacterCostume[] {

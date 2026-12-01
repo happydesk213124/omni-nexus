@@ -12,14 +12,15 @@ import type { Item, ListTools, Provider, Query } from './lists';
 import { actions, addStore } from './store';
 
 /**
- * 캐릭터: the two rosters (this bot's chat, and the shared one) as a shell list, and the 외형 and 옷 tabs of the
+ * 캐릭터: the two rosters (this bot's chat, and the shared one) as a shell list, and the 이름 and 외형 tabs of the
  * character sheet. A character is saved one at a time with the service the 1.x tab itself uses for single rows
  * (`upsertCharacter`): the route's list form deletes every saved row it is not sent, and it is the frozen UI's
  * form that knew the whole list. A field left out of a save keeps what is stored.
  *
- * A costume is a whole look, not only clothes: every 생김새 and 입는 것 row shows and edits the costume picked in
- * 지금 옷. The default costume (the first) is also what the character's own top-level fields hold, so a change to
- * it is written to both; a change to another costume touches only that costume ('[base]' there means "as the default").
+ * A costume is a whole look, not only clothes: every 생김새 and 입는 것 row shows and edits the costume on the card
+ * at the top of 외형 (picked in its 옷장). The default costume (the first) is also what the character's own top-level
+ * fields hold, so a change to it is written to both; a change to another costume touches only that costume ('[base]'
+ * there means "as the default", shown as an empty field).
  */
 type Scope = 'session' | 'global';
 type Costume = Record<string, unknown> & { name?: string; note?: string; image_hash?: string; ref_use?: string };
@@ -141,7 +142,7 @@ function byHash(hash: string): string {
 /** The picture a row of the sheet holds: the example shot, the character's own Vibe picture, or the picture of the costume being edited. */
 export function charPicture(row: string): string {
   const record = current() as (CharacterRecord & { ref_hash?: string; example_hash?: string }) | undefined;
-  if (row === '대표 그림') { const costumes = record ? costumesOf(record) : []; return byHash(String(costumes[Math.min(at, costumes.length - 1)]?.image_hash || '')); }
+  if (row === '코스튬 그림') { const costumes = record ? costumesOf(record) : []; return byHash(String(costumes[Math.min(at, costumes.length - 1)]?.image_hash || '')); }
   return byHash(String((row === '예시 그림' ? record?.example_hash : row === 'Vibe 그림' ? record?.ref_hash : '') || ''));
 }
 const base64 = async (file: File): Promise<string> => {
@@ -165,7 +166,7 @@ function items(query: Query): Item[] {
   const list = rows[scopeNow], folders = dirs[scopeNow], words = query.find.trim().toLowerCase();
   const tile = (row: CharacterRecord): Item => {
     const count = costumesOf(row).length;
-    return [row.name, [GENDER[String(row.gender || '')] || '', count > 1 ? `옷 ${count}벌` : ''].filter(Boolean).join(' · '), (row as { disabled?: boolean }).disabled ? '!꺼짐' : '', String(row.id), pictureOf(row)];
+    return [row.name, [GENDER[String(row.gender || '')] || '', count > 1 ? `코스튬 ${count}벌` : ''].filter(Boolean).join(' · '), (row as { disabled?: boolean }).disabled ? '!꺼짐' : '', String(row.id), pictureOf(row)];
   };
   if (words) return list.filter(row => [row.name, ...(row.aliases || []), row.original, row.appearance, row.attire].join(' ').toLowerCase().includes(words)).map(tile);
   const here = inside[scopeNow];
@@ -207,13 +208,23 @@ addStore('chr', {
     const record = current();
     if (!record) return undefined;
     const costumes = costumesOf(record), index = Math.min(at, costumes.length - 1), look = costumes[index]!;
+    const ref = costumeRefUse(look.ref_use);
     return {
       name: record.name || '', gender: String(record.gender || ''), scope: editing.scope, aliases: (record.aliases || []).join(', '), original: record.original || '',
-      costume: String(index), costumeName: String(look.name || ''), note: String(look.note || ''), costumeRef: costumeRefUse(look.ref_use),
+      // The default costume's name is shown as its placeholder (기본) rather than the id 'default'.
+      costume: String(index), costumeName: index === 0 && look.name === 'default' ? '' : String(look.name || ''), note: String(look.note || ''),
+      // `own` is what '' means now (this costume's picture first).
+      costumeRef: ref === 'own' ? '' : ref,
+      // 성별 of the costume being edited: the default costume's is the character's own.
+      costumeGender: String(look.gender || (index === 0 ? record.gender || '' : '')),
       refUse: record.ref_use === 'off' ? 'off' : '', refStrength: record.ref_strength ? String(record.ref_strength) : '',
       ...Object.fromEntries(LOCKS.map(key => [key, record[key] !== false])),
       // The default costume's looks are the character's own fields; a costume made before a field existed has no key for it.
-      ...Object.fromEntries(COSTUME_FIELDS.map(key => [key, String(look[key] ?? (index === 0 ? (record as unknown as Record<string, unknown>)[key] ?? '' : ''))])),
+      // Past the default a field that is '[base]' (as the default) shows empty, with 「기본과 같게」 as its placeholder.
+      ...Object.fromEntries(COSTUME_FIELDS.map(key => {
+        const value = String(look[key] ?? (index === 0 ? (record as unknown as Record<string, unknown>)[key] ?? '' : ''));
+        return [key, index > 0 && value.trim() === '[base]' ? '' : value];
+      })),
     };
   },
   set: async patch => {
@@ -241,9 +252,17 @@ addStore('chr', {
     if (typeof patch.costumeName === 'string') costumes[index]!.name = patch.costumeName.trim();
     if (typeof patch.note === 'string') costumes[index]!.note = patch.note.trim().slice(0, 200);
     if (typeof patch.costumeRef === 'string') costumes[index]!.ref_use = costumeRefUse(patch.costumeRef);
+    if (typeof patch.costumeGender === 'string') {
+      const gender = ['girl', 'boy', 'other'].includes(patch.costumeGender) ? patch.costumeGender : '';
+      // The default costume's gender is the character's: kept there, never on the costume.
+      // (An empty one is sent, not left out: a save that leaves it out keeps what the costume had.)
+      if (index === 0) { costumes[0]!.gender = ''; await save(editing.scope, { ...base, gender, costumes, active_costume: index }); return; }
+      costumes[index]!.gender = gender;
+    }
     for (const key of COSTUME_FIELDS) {
       if (!(key in patch)) continue;
-      const text = String(patch[key] ?? '').trim();
+      // Past the default an emptied field is 「기본과 같게」 again.
+      const text = String(patch[key] ?? '').trim() || (index > 0 ? '[base]' : '');
       // Age is a number when it is one; a costume past the default may say '[base]'.
       const value = key === 'age' ? (text === '' ? '' : Number.isFinite(Number(text)) ? Number(text) : text) : text;
       costumes[index]![key] = value;
@@ -253,10 +272,23 @@ addStore('chr', {
   },
 });
 
-/** The choices of 지금 옷: every costume by its place and name, with when it is worn. */
-export function costumeOptions(): [string, string][] {
+/** The costumes of the character being edited for the 옷장: index, name (the default's id shown as 기본), when it is worn. */
+export function costumeOptions(): [string, string, string][] {
   const record = current();
-  return record ? costumesOf(record).map((costume, index): [string, string] => [String(index), `${index === 0 ? '기본' : `${index}`} · ${String(costume.name || '')}${costume.note ? ` · ${String(costume.note)}` : ''}`]) : [['0', '기본']];
+  const name = (costume: Costume, index: number): string => (index === 0 && (!costume.name || costume.name === 'default') ? '기본' : String(costume.name || `코스튬 ${index}`));
+  return record ? costumesOf(record).map((costume, index): [string, string, string] => [String(index), name(costume, index), String(costume.note || '')]) : [['0', '기본', '']];
+}
+/** A costume's own picture (the 옷장's tiles), by its place in the list. */
+export function costumePicture(index: number): string {
+  const record = current();
+  return record ? byHash(String(costumesOf(record)[index]?.image_hash || '')) : '';
+}
+/** Whether the costume on the sheet is the default one, and whether they are a boy in it (가슴 or 성기 in the row). */
+export function costumeState(): { index: number; male: boolean } {
+  const record = current();
+  if (!record) return { index: 0, male: false };
+  const costumes = costumesOf(record), index = Math.min(at, costumes.length - 1);
+  return { index, male: String(costumes[index]?.gender || record.gender || '') === 'boy' };
 }
 
 /**
@@ -378,7 +410,7 @@ export const CHAR_LIST: Provider = {
     }
     if (name === '모델에게 맡기기') {
       // The model writes the looks of this name from the bot's lorebook; what is already written stays (1.x's 「LLM한테 시키기」).
-      tools.confirm(`「${record.name}」의 빈 외형을 모델에게 맡기기 (글 모델을 한 번 써요)`, async () => {
+      tools.confirm(`「${record.name}」의 빈 외형을 로어북에서 채우기 (글 모델을 한 번 써요)`, async () => {
         tools.toast('외형을 쓰는 중…');
         const reply = await actions()?.request?.('/v1/characters/create-from-description', { instruction: [record.name, ...(record.aliases || [])].join(', '), character_id: target.character_id, session_id: target.session_id, scope: scopeId(editing.scope) }, 180000) as { ok?: boolean; error?: { message?: string }; message?: string } | undefined;
         if (!reply || reply.ok === false) throw new Error(reply?.error?.message || '모델이 답하지 않았어요');
@@ -387,17 +419,17 @@ export const CHAR_LIST: Provider = {
       });
       return true;
     }
-    // 옷 › 대표 그림: the picture of the costume being edited, uploaded or drawn (a full-body shot in that costume).
+    // 외형 › the costume card's ✎: the picture of the costume being edited, uploaded or drawn (a full-body shot in it).
     const worn = Math.min(at, costumesOf(record).length - 1);
-    if (name === '대표 그림 지우기') { void shot('/v1/characters/costume-image', { costume: worn, clear: true }).then(done('그림을 뺐어요'), fail); return true; }
-    if (name === '대표 그림 고르기') {
+    if (name === '코스튬 그림 빼기') { void shot('/v1/characters/costume-image', { costume: worn, clear: true }).then(done('그림을 뺐어요'), fail); return true; }
+    if (name === '코스튬 그림 고르기') {
       void tools.file('image/*').then(async file => { if (!file) return; tools.toast('그림을 넣는 중…'); await shot('/v1/characters/costume-image', { costume: worn, image_b64: await base64(file) }); done('그림을 넣었어요')(); }).catch(fail);
       return true;
     }
     // The two full-body shots are drawn at once: the button says what it does, and a picture can be drawn again.
-    if (name === '이 옷 전신샷 그리기') {
-      tools.toast('전신샷을 그리는 중…');
-      void shot('/v1/characters/costume-image', { costume: worn, generate: true }, 180000).then(done('이 옷의 대표 그림으로 넣었어요'), fail);
+    if (name === '코스튬 그림 그리기') {
+      tools.toast('이 코스튬 전신샷을 그리는 중…');
+      void shot('/v1/characters/costume-image', { costume: worn, generate: true }, 180000).then(done('이 코스튬 그림으로 넣었어요'), fail);
       return true;
     }
     if (name === '참고용 전신샷 그리기') {
@@ -432,22 +464,26 @@ export const CHAR_LIST: Provider = {
     }
     const costumes = costumesOf(record).map(costume => ({ ...costume })), index = Math.min(at, costumes.length - 1);
     const base = { id: record.id, name: record.name };
-    if (name === '옷 추가') {
+    if (name === '코스튬 추가') {
       // A new costume starts as the default in everything: '[base]' in every field.
       costumes.push({ name: `costume${costumes.length}`, ...Object.fromEntries(COSTUME_FIELDS.map(key => [key, '[base]'])) });
       at = costumes.length - 1;
-      void save(editing.scope, { ...base, costumes, active_costume: at }).then(done('옷을 더했어요'), fail);
+      void save(editing.scope, { ...base, costumes, active_costume: at }).then(done('코스튬을 더했어요 · 빈칸은 기본과 같아요'), fail);
       return true;
     }
-    if (name === '이 옷 삭제') {
-      if (costumes.length <= 1) { tools.toast('옷은 한 벌 이상 있어야 해요'); return true; }
-      tools.confirm(`「${String(costumes[index]!.name || '')}」 옷 지우기`, async () => { costumes.splice(index, 1); at = 0; await save(editing.scope, { ...base, costumes, active_costume: 0 }); tools.toast('지웠어요'); tools.redraw(); });
+    if (name === '코스튬 삭제') {
+      if (index === 0) { tools.toast('기본 코스튬은 지울 수 없어요 · 다른 코스튬을 기본으로 하면 지울 수 있어요'); return true; }
+      tools.confirm(`「${String(costumes[index]!.name || '')}」 코스튬 지우기`, async () => { costumes.splice(index, 1); at = 0; await save(editing.scope, { ...base, costumes, active_costume: 0 }); tools.toast('지웠어요'); tools.redraw(); });
       return true;
     }
-    if (name === '지금 외형을 기본으로') {
-      if (index === 0) { tools.toast('이미 기본 옷이에요'); return true; }
+    // ○ 기본: lit on the default; turning it off is not offered, some costume is always the default.
+    if (name === '이 코스튬을 기본으로') {
+      if (index === 0) { tools.toast('이미 기본 코스튬이에요'); return true; }
       // The backend makes the picked costume the default (its '[base]' values filled from the old default, which is kept as 'previous').
-      void save(editing.scope, { ...base, costumes, active_costume: index, promote_costume_default: true }).then(() => { at = 0; done('이 옷을 기본으로 했어요')(); }, fail);
+      // A costume with a gender of its own brings it to the character, and the old default keeps the gender it had.
+      const own = String(costumes[index]!.gender || ''), was = String(record.gender || '');
+      const gender = own && own !== was ? (costumes[index]!.gender = '', costumes[0]!.gender = was, { gender: own }) : {};
+      void save(editing.scope, { ...base, ...gender, costumes, active_costume: index, promote_costume_default: true }).then(() => { at = 0; done('이 코스튬을 기본으로 했어요')(); }, fail);
       return true;
     }
     return false;

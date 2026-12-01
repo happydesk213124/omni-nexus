@@ -414,9 +414,9 @@ export async function ensureCharRefPreviewUrl(scope: unknown, characterId: strin
 
 /**
  * The stored picture a shot's character is drawn after, and at what Strength when the character has their own.
- * `costumePick`: what the shot names as worn (missing: the costume on now). A costume may say to use its own
- * picture (`own`, the character's when it has none) or none (`off`); a character may opt out altogether (`off`).
- * With none of that set this is the character's reference picture, as it always was.
+ * `costumePick`: what the shot names as worn (missing: the costume on now). The costume's own picture is used, the
+ * character's reference picture when it has none; a costume may say to use the character's (`char`) or none (`off`),
+ * and a character may opt out altogether (`off`).
  */
 export async function charRefChoice(scope: unknown, characterId: string, costumePick?: unknown): Promise<{ hash: string; strength?: number } | null> {
   const id = cleanText(characterId, 200), sc = normalizeCharRefScope(scope);
@@ -426,7 +426,8 @@ export async function charRefChoice(scope: unknown, characterId: string, costume
   const worn = ensureCostumes(row).costumes[resolveCostumeWear(row, costumePick).index];
   const use = costumeRefUse(worn?.ref_use);
   if (use === 'off') return null;
-  const hash = (use === 'own' ? sanitizeHash(worn?.image_hash) : '') || sanitizeHash(row.ref_hash);
+  // This costume's picture comes first unless the costume says the character's (`char`): the costume is what is worn.
+  const hash = (use === 'char' ? '' : sanitizeHash(worn?.image_hash)) || sanitizeHash(row.ref_hash);
   if (!hash) return null;
   const strength = Number(row.ref_strength);
   return { hash, ...(Number.isFinite(strength) && strength > 0 ? { strength: Math.min(5, strength) } : {}) };

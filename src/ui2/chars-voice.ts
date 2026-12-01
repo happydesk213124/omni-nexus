@@ -51,9 +51,10 @@ export function voiceName(): string {
 let costumeAt = '';
 /** The costumes that can have a voice of their own: every one but the default, by its number in the list. */
 export function voiceCostumes(): [string, string][] {
-  const list = costumeOptions().filter(([index]) => index !== '0');
+  // shown by their number and name, with when each is worn
+  const list = costumeOptions().filter(([index]) => index !== '0').map(([index, name, note]): [string, string] => [index, `${index} · ${name}${note ? ` · ${note}` : ''}`]);
   if (!list.some(([index]) => index === costumeAt)) costumeAt = list[0]?.[0] || '';
-  return list.length ? list : [['', '옷이 기본 하나뿐이에요']];
+  return list.length ? list : [['', '코스튬이 기본 하나뿐이에요']];
 }
 
 addStore('tvc', {
@@ -78,7 +79,7 @@ addStore('tvc', {
     // Which costume is being looked at is the window's own; nothing is saved for it.
     if (typeof patch.costumeAt === 'string') { costumeAt = patch.costumeAt; return; }
     if (typeof patch.costumeFish === 'string') {
-      if (!costumeAt) throw new Error('옷을 먼저 골라 주세요');
+      if (!costumeAt) throw new Error('코스튬을 먼저 골라 주세요');
       const id = fishVoiceId(patch.costumeFish);
       if (patch.costumeFish.trim() && !id) throw new Error('Fish ID나 링크를 확인해 주세요');
       const voices = { ...(card.costumeFish || {}) };

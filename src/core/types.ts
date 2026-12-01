@@ -489,10 +489,15 @@ export interface CharacterCostume {
   /** SHA-256 hex of this costume's own picture (대표 그림), kept where the reference pictures are. Empty → none. */
   image_hash?: string;
   /**
-   * Which picture a shot wearing this costume is drawn after: '' the character's reference picture, `own` this
-   * costume's picture (the character's when it has none), `off` none at all.
+   * Which picture a shot wearing this costume is drawn after: '' (and the older `own`) this costume's picture, the
+   * character's when it has none; `char` the character's reference picture only; `off` none at all.
    */
   ref_use?: string;
+  /**
+   * Who they are in this costume, when it differs from the character (a transformation): `girl` · `boy` · `other`.
+   * Empty: the character's own gender. Only the default costume's gender is the character's top-level `gender`.
+   */
+  gender?: string;
 }
 
 export interface CharacterRecord {

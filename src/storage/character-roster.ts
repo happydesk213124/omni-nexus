@@ -21,7 +21,7 @@ function clean(row: Row): CharacterRecord {
   if (!out.id || typeof out.id !== 'string' || typeof out.name !== 'string') throw new Error('Invalid character roster record');
   if (Array.isArray(out.costumes)) out.costumes = out.costumes.map(value=> {
     const costume=object(value) || {};
-    return Object.fromEntries(Object.entries(costume).filter(([key])=>['name','note',...COSTUME_FIELDS,'attire_locked','bottoms_locked','accessories_locked','image_hash','ref_use'].includes(key)));
+    return Object.fromEntries(Object.entries(costume).filter(([key])=>['name','note',...COSTUME_FIELDS,'attire_locked','bottoms_locked','accessories_locked','image_hash','ref_use','gender'].includes(key)));
   });
   if (/data:image\/|data:application\//i.test(JSON.stringify(out))) throw new Error('Image bytes cannot be stored in character lore');
   return out as CharacterRecord;

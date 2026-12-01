@@ -9,6 +9,7 @@ import type { CharacterCostume, CharacterRecord } from '../../core/types.ts';
 import { cleanText, joinTags, splitTagTokens } from '../../core/util/text.ts';
 import { BODY_LOOK_FIELDS } from './body-fields.ts';
 import { sanitizeHash } from './char-ref-store.ts';
+import { normalizeGender } from './identity.ts';
 
 export type CostumeInput = Partial<CharacterCostume> & Record<string, unknown>;
 export const COSTUME_LOOK_FIELDS = ['appearance', 'hair_color', 'hair_style', 'eye_color', 'height', 'age', 'penis_size', ...BODY_LOOK_FIELDS] as const;
@@ -47,7 +48,8 @@ export const addsToBase = (value: unknown): boolean => splitTagTokens(value).inc
 export const costumeKey = (value: unknown): string =>
   cleanText(value, 120).normalize('NFKC').toLocaleLowerCase().replace(/[\s_.·•･-]+/g, '');
 
-export const costumeRefUse = (raw: unknown): '' | 'own' | 'off' => { const text = cleanText(raw, 20).toLowerCase(); return text === 'own' || text === 'off' ? text : ''; };
+// '' and `own` mean the same now (this costume's picture first): `own` stays readable for what older saves wrote.
+export const costumeRefUse = (raw: unknown): '' | 'own' | 'off' | 'char' => { const text = cleanText(raw, 20).toLowerCase(); return text === 'own' || text === 'off' || text === 'char' ? text : ''; };
 
 /** Sanitize one costume row. Empty name → `default` when index is 0, else `costumeN`. */
 export function normalizeCostume(raw: unknown, index = 0): CharacterCostume | null {
@@ -71,6 +73,9 @@ export function normalizeCostume(raw: unknown, index = 0): CharacterCostume | nu
   // them keeps what is stored (save-record.ts), an empty one clears.
   if (row.image_hash != null) result.image_hash = sanitizeHash(row.image_hash);
   if (row.ref_use != null) result.ref_use = costumeRefUse(row.ref_use);
+  // A costume's own gender (a transformation); empty is the character's. Like the picture it rides only when given,
+  // so a form that never sends it keeps what is stored (save-record.ts) and an empty one clears it.
+  if (row.gender != null) result.gender = normalizeGender(row.gender);
   return result;
 }
 
@@ -157,7 +162,8 @@ export function dedupeIdenticalCostumeTags(
 function costumeWearKey(row: CharacterCostume): string {
   const norm = (value: string) =>
     splitTagTokens(value).map((t) => t.toLowerCase()).sort().join('\0');
-  return COSTUME_FIELDS.map(key => norm(row[key] || '')).join('\n');
+  // Two costumes alike in every tag but not in gender (before and after a transformation) are two costumes.
+  return [...COSTUME_FIELDS.map(key => norm(row[key] || '')), row.gender || ''].join('\n');
 }
 
 export function matchingCostumeIndex(list: CharacterCostume[], candidate: CharacterCostume): number {
@@ -269,7 +275,7 @@ export function resolveCostumeWear(
   stored: Partial<CharacterRecord> | null | undefined,
   pick: unknown,
   previousPick: unknown = undefined,
-): Record<CostumeField, string> & { index: number; name: string } {
+): Record<CostumeField, string> & { index: number; name: string; gender?: string } {
   const { costumes, active_costume } = ensureCostumes(stored || {});
   let index = resolveCostumeIndex(costumes, pick);
   if (index < 0) index = resolveCostumeIndex(costumes, previousPick);
@@ -280,6 +286,8 @@ export function resolveCostumeWear(
     ...resolveCostumeFields(c, costumes[0]!),
     index,
     name: c.name,
+    // Spread over the stored row by its callers: a costume of another gender is drawn as that gender.
+    ...(c.gender ? { gender: c.gender } : {}),
   };
 }
 

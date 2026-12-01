@@ -578,7 +578,10 @@ export function personCountTagsForShot(
   let unknown = 0;
   for (const char of cast) {
     const name = cleanText(char.name, 200);
-    const stored = name ? resolveCharacter(name, roster) : null;
+    const found = name ? resolveCharacter(name, roster) : null;
+    // Counted as the costume they wear in this shot: a transformation can change who is a girl or a boy.
+    const worn = found ? resolveCostumeWear(found, (char as { costume?: unknown }).costume, found.active_costume).gender : '';
+    const stored = found && worn ? { ...found, gender: worn } : found;
     const gender = resolveCharacterGender(char, stored);
     if (gender === 'f') female++;
     else if (gender === 'm') male++;

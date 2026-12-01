@@ -1,6 +1,6 @@
 /**
- * A costume's own picture (대표 그림): what the costume looks like, shown where the costume is picked, and, when the
- * costume says so (`ref_use: 'own'`), the picture a shot wearing it is drawn after. Kept where the character
+ * A costume's own picture: what the costume looks like, shown where the costume is picked, and the picture a shot
+ * wearing it is drawn after unless the costume says otherwise (`ref_use: 'char' | 'off'`). Kept where the character
  * reference pictures are (the Risu module, by hash); the costume row holds only `image_hash`.
  */
 

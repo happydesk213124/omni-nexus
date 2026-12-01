@@ -8,7 +8,8 @@ import { moveBody, NEW_FOLDER, pickFile, saveFile, type ListTools, type Provider
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
 import { FACE_LIST, faceCostumes, facesReady, loadFaces, onFaces } from './chars-faces';
 import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAct, voiceCostumes, voicePicksBody } from './chars-voice';
-import { applyTell, CHAR_ASSETS, CHAR_LIST, charPicture, costumeOptions, findCharacter, listIsGlobal, loadCharacters, onCharacters, planTell } from './lists-chars';
+import { applyTell, CHAR_ASSETS, CHAR_LIST, charPicture, costumeOptions, costumePicture, costumeState, findCharacter, listIsGlobal, loadCharacters, onCharacters, planTell } from './lists-chars';
+import { COSTUME_FIELDS } from '../domain/character/costume';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
 import { onStyleLooks, STYLE_ASSETS, STYLE_LIST, styleLookById, stylePicture } from './lists-style';
 import { VOICE_LIST, voiceDesigns, voiceEngine } from './lists-voice';
@@ -84,6 +85,8 @@ const listOf = (sheet: Sheet | null | undefined): Provider | undefined => (sheet
 
 
 const live = (row: ShellRow | undefined): ShellRow | undefined => (row && api ? forSlot(row, slotNow(api.R)) : row);
+/** The character sheet's rows that are a costume's own (looks and wear): past the default, empty is 「기본과 같게」. */
+const COSTUME_KEYS = new Set<string>(COSTUME_FIELDS.map(field => `chr:${field}`));
 
 const HOOKS = {
   real: true,
@@ -135,6 +138,14 @@ const HOOKS = {
       V.faceReady = facesReady() ? '0' : '1';
       if (sheet.tab === 3 && facesFor !== sheet) { facesFor = sheet; void loadFaces(); }
       if (sheet.tab !== 3) facesFor = null;
+      // 외형: 가슴 or 성기 beside 키 · 나이 by who they are in this costume; past the default costume an empty field
+      // (and 성별 left empty) is 「기본과 같게」.
+      const worn = costumeState();
+      V.chrSex = worn.male ? 'm' : 'f';
+      for (const row of Object.values(R) as (ShellRow & { ph0?: string })[]) {
+        if (row.key === 'chr:costumeGender' && row.o?.length) row.o[row.o.length - 1] = ['', worn.index ? '기본과 같게' : '미정'];
+        if (row.ph0 !== undefined && COSTUME_KEYS.has(String(row.key))) row.ph = worn.index ? '기본과 같게' : row.ph0;
+      }
       for (const row of Object.values(R)) {
         if (row.special === 'costume') row.o = costumeOptions();
         if (row.key === 'tvc:gain') row.o = charGains();
@@ -219,6 +230,13 @@ const HOOKS = {
     // ▶ on a tile: the list the tile is in plays it (a list in a sheet too, such as the voices opened from a character).
     const lib = el.closest<HTMLElement>('[data-pick]')?.dataset.pick || '';
     if (el.matches('[data-play]') && LISTS[lib]) return LISTS[lib]!.act(name, tools(ui, lib));
+    // The costume card's ⤢ (or its bare picture), and a 옷장 tile's: the picture large, nothing picked.
+    const zoom = sheet?.key === 'char' ? /^코스튬 크게 보기(?: · (\d+))?$/.exec(name) : null;
+    if (zoom) {
+      const url = zoom[1] ? costumePicture(Number(zoom[1])) : charPicture('코스튬 그림');
+      if (url) openImagePeek(url, null); else ui.toast('아직 그림이 없어요 · ✎로 그리거나 골라요');
+      return true;
+    }
     // A picture row's picture opens it large, over the window.
     const big = el.matches('button.thumb') ? /^(.+) 크게 보기$/.exec(name) : null;
     if (big) { const url = HOOKS.thumb({ n: big[1] }); if (url) openImagePeek(url, null); return true; }
@@ -388,7 +406,7 @@ const HOOKS = {
   foot: (sheet: Sheet): [string, string?][] | undefined => listOf(sheet)?.foot?.(),
   thumb: (row: { n?: string }): string => (opened?.key === 'style' ? stylePicture(String(row.n || '')) : opened?.key === 'char' ? charPicture(String(row.n || '')) : drawPicture(String(row.n || ''))),
   // A tile row's picture: 이 채팅 노트's styles show their 참고컷.
-  tile: (row: { id?: string }, value: string): string => (row.id === 'noteChatStyle' || row.id === 'noteBotStyle' ? styleLookById(value) : ''),
+  tile: (row: { id?: string; key?: string }, value: string): string => (row.id === 'noteChatStyle' || row.id === 'noteBotStyle' ? styleLookById(value) : row.key === 'chr:costume' ? costumePicture(Number(value)) : ''),
   tabs: (): number[] | undefined => undefined,
   // A list shows only the buttons that work: 캐릭터's 참고컷 and 목소리 buttons come with those tabs.
   acts: (name: string | undefined, own: [string, string?][] | undefined, lib?: { sheet?: string }): [string, string?][] | undefined => (name === '캐릭터' ? [['수정', 'open'], ['참고컷 생성'], ['복제'], [listIsGlobal() ? '이 채팅으로' : '전역으로'], ['폴더로'], ['삭제', 'bad']] : lib?.sheet === 'faceEdit' ? [['그리기'], ['편집'], ['지우기']] : own),
@@ -465,7 +483,8 @@ function arrive(): void {
     if (!found) { ui.V['find:캐릭터'] = spec.person; ui.redraw(); return; }
     ui.SCOPE['캐릭터'] = found.global ? 1 : 0;
     ui.redraw();
-    ui.openSheet('char', found.id, spec.tab ?? 0);
+    // (no tab named: the sheet's own first, 외형)
+    ui.openSheet('char', found.id, spec.tab);
   });
 }
 Reflect.set(globalThis, '__OMNI_UI2_OPEN__', openAt);

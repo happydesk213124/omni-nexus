@@ -131,6 +131,7 @@ export function prepareCharacterUpsert(
       const kept = sameRow?.costumes?.find(row => costumeKey(row.name) === costumeKey(costume.name));
       if (costume.image_hash == null && kept?.image_hash) costume.image_hash = sanitizeHash(kept.image_hash);
       if (costume.ref_use == null && kept?.ref_use) costume.ref_use = costumeRefUse(kept.ref_use);
+      if (costume.gender == null && kept?.gender) costume.gender = kept.gender;
     }
   }
 
