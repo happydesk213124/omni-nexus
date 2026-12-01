@@ -12,7 +12,7 @@ const NX_FLOAT_CSS = `
 /* on the picture: what is about that picture, as small chips over its foot, and ‹ n/m › under them */
 [x-nx-float-head]{position:absolute;inset:0;z-index:2;pointer-events:none;transition:opacity .25s ease;}
 [x-nx-float-headbtns]{position:absolute;left:0;right:0;bottom:44px;display:flex;justify-content:center;gap:4px;pointer-events:none;}
-[x-nx-float-head] button,[x-nx-float-nav="main"] button,[x-nx-float-navinfo]{height:28px;padding:0 9px;border-radius:999px;font-size:11px;font-weight:600;color:var(--nx-text);background:var(--nx-chip);white-space:nowrap;}
+[x-nx-float-head] button,[x-nx-float-nav="main"] button,[x-nx-float-navinfo]{height:28px;padding:0 9px;border-radius:999px;font-size:11px;font-weight:600;color:#fff;background:rgba(16,15,13,.72);white-space:nowrap;}
 [x-nx-float-head] button{min-width:40px;}
 [x-nx-float-head] button:active,[x-nx-float-nav] button:active,[x-nx-float-foldgrid] button:active,[x-nx-float-quick] button:active{transform:scale(.94);}
 [x-nx-float-nav]{transition:opacity .25s ease;}
@@ -59,6 +59,9 @@ const NX_FLOAT_CSS = `
 [x-nx-float-quick] button{min-width:36px;min-height:36px;padding:0 8px;border-radius:12px;background:var(--nx-panel2);color:var(--nx-text);font-size:18px;line-height:1;}
 [x-nx-float-quick] button:is([x-nx-float-btn="preset"],[x-nx-float-btn="note"]){flex:1 1 40%;min-height:40px;font-size:12px;font-weight:600;}
 [x-nx-float-quick] [x-omni-count-value]{min-width:44px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums;}
+/* With the plugin's panel under it, 스타일 and 노트 are the panel's (a style is picked right there). */
+[x-nx-float-cards="1"] [x-nx-float-quick] button:is([x-nx-float-btn="preset"],[x-nx-float-btn="note"]){display:none;}
+[x-nx-float-panel]{padding:2px 10px 10px;}
 /* its name on a line of its own, then − + n~m − +, then 스타일 and 노트 */
 [x-nx-float-quicklabel]{flex:1 1 100%;text-align:center;color:var(--nx-mute);}
 [x-nx-float-resize]{position:absolute;right:0;bottom:0;width:22px;height:22px;cursor:nwse-resize;touch-action:none;border-bottom-right-radius:17px;transition:opacity .45s ease;}

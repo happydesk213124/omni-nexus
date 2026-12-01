@@ -720,7 +720,7 @@ test('대사 and 음악 are deck buttons only while that sound is on; their card
     assert.equal(await page.evaluate(()=>window.deck.opened.at(-1)),'music');
     assert.equal(await page.locator('[x-nx-float-btn="voice"]').getAttribute('x-nx-float-active'),'false');
     await clickAt(page,'[x-nx-float-foldgrid] [x-nx-float-btn="counts"]');
-    assert.equal(await page.evaluate(()=>window.deck.opened.at(-1)),'');
+    assert.equal(await page.evaluate(()=>window.deck.opened.at(-1)),'quick','설정 is told too: its panel is painted by the plugin');
     assert.equal(await page.locator('[x-nx-float-sound]').isVisible(),false);
     assert.equal(await page.locator('[x-nx-float-quick]').isVisible(),true);
     // The sound side may ask for its card (a tap on the line in the mini bar), and its card is no handle: a press on it moves nothing.

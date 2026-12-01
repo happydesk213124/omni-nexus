@@ -7,7 +7,7 @@ import {chromium} from 'playwright';
 // The TTS window hears whether the chat screen is up from the one check it shares (chat-screen-watch.ts), and only
 // while TTS is on. It looked for the screen itself once a second before, TTS on or off: two calls and a release.
 test('SafeDOM: with TTS off the TTS window asks Risu nothing; on, its check is one call a second, the chat screen kept until it is gone',async()=>{
-  const built=await build({stdin:{contents:`import {installTtsHost} from './src/tts-ui/host-chat';import {loadTtsData,ttsData,updateTtsSettings} from './src/storage/tts-store';Object.assign(window,{installTtsHost,loadTtsData,ttsData,updateTtsSettings});`,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'});
+  const built=await build({stdin:{contents:`import {installTtsHost} from './src/tts-ui/host-chat';import {ttsWindowAlone} from './src/tts-ui/host-viewer';ttsWindowAlone(true);import {loadTtsData,ttsData,updateTtsSettings} from './src/storage/tts-store';Object.assign(window,{installTtsHost,loadTtsData,ttsData,updateTtsSettings});`,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'});
   const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
   try {
     const page=await browser.newPage(),errors=[];page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(e.message));

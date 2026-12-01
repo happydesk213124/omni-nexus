@@ -22,6 +22,14 @@ const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60))
 
 const LINE_STYLE='backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none;text-shadow:none;transition:none;display:block;width:100%;box-sizing:border-box;margin:0 0 3px;padding:5px 8px;min-height:30px;border:1px solid var(--nx-line,#ffffff18);border-radius:8px;color:var(--nx-text,#eee);text-align:left;font:inherit;cursor:pointer;';
 
+/**
+ * Sound once had a window of its own on the chat when the floating viewer was off. It no longer shows: the deck is the
+ * one window, and with it off sound is heard and worked from the messages. The frame is still drawn for the host tests
+ * that grew up on it (they switch it on here) until the docked card is tested on its own; then it goes.
+ */
+let alone = false;
+export function ttsWindowAlone(on: boolean): void { alone = on; }
+
 export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Promise<void> = async () => {}): Promise<{dispose:()=>Promise<void>;flash:(message:string)=>void}> {
   const body = await doc.querySelector('body'); if (!body) return {dispose:async()=>{},flash:()=>{}};
   await omniSound.init().catch(error=>console.warn('OmniSound',error));
@@ -73,7 +81,8 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
       const bgmLift=!dock&&!min&&bgmOpen()?BGM_H:0;
       const placement=s.viewerAnchor?`right:min(${Math.max(8,s.viewerAnchor.right)}px,calc(100vw - ${min?46:310}px));top:min(${Math.max(8,s.viewerAnchor.top-bgmLift)}px,calc(100dvh - 64px));max-height:calc(100dvh - min(${Math.max(8,s.viewerAnchor.top-bgmLift)}px,calc(100dvh - 64px)) - 8px)`:'right:16px;bottom:16px;max-height:80vh';
       // Docked, it shows while its card is the one open: 대사 with TTS on, 음악 whenever its button is there.
-      const visible=dock?shownHere()&&((card==='voice'&&s.enabled)||card==='music'):s.enabled&&s.viewer&&shownHere();
+      // With no deck up there is no window: sound's place on the screen is the deck's 대사 and 음악 cards, nowhere else.
+      const visible=dock?shownHere()&&((card==='voice'&&s.enabled)||card==='music'):alone&&s.enabled&&s.viewer&&shownHere();
       const frame=dock?`display:${visible?'block':'none'};color:var(--nx-text,#eee);font:12px/1.5 system-ui,sans-serif`:`position:fixed;${placement};z-index:970;will-change:transform;contain:layout style;width:${min?'38px':'min(302px,calc(100vw - 24px))'};overflow:auto;border:1px solid #ffffff26;border-radius:12px;background:rgba(16,22,34,.82);color:#eee;text-shadow:none;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none;user-select:none;-webkit-user-select:none;font:12px/1.5 sans-serif;display:${visible?'block':'none'}`;
       if(frame!==frameSignature){frameSignature=frame;await viewer.setStyleAttribute(frame);}
       // Out of sight nothing inside is drawn: it is drawn afresh, once, when it shows again.
@@ -277,7 +286,7 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
   events.push({type:'keydown',id:await doc.addEventListener('keydown',(e:{key:string})=>act(async()=>{
     const volume=actions.get('volume');if(allowed()&&volume&&['ArrowLeft','ArrowRight'].includes(e.key)&&await volume.node.matches(':focus'))await updateTtsSettings({volume:ttsData().settings.volume+(e.key==='ArrowRight'?.05:-.05)});
   }))});
-  drag=await bindTtsDrag(doc,own,()=>!docked()&&allowed()&&ttsData().settings.enabled&&ttsData().settings.viewer,paint,()=>!ttsData().settings.minimized&&bgmOpen()?BGM_H:0);
+  drag=await bindTtsDrag(doc,own,()=>alone&&!docked()&&allowed()&&ttsData().settings.enabled&&ttsData().settings.viewer,paint,()=>!ttsData().settings.minimized&&bgmOpen()?BGM_H:0);
   const apply=()=>{if(!allowed()&&drag?.busy)void drag.cancel();render();};
   // Whether Risu's chat screen is up comes from the one check everyone shares (chat-screen-watch.ts), and only while
   // TTS is on: off, the window shows nothing whatever the screen, so it asks nothing. It looked for the screen itself

@@ -18,7 +18,7 @@ import { installTtsHost } from './tts-ui/host-chat';
 import { installInlineTags } from './services/inline-tagging';
 import { installWaitTaps } from './image-ui/wait-taps';
 import { installNoteExtras } from './image-ui/note-extras';
-import { installTagFloat } from './image-ui/tag-float';
+import { installDeckCards } from './image-ui/deck-cards';
 import { installDisplayCss } from './image-ui/display-css';
 import { installChatOutputHub } from './services/chat-output';
 import { restorePendingShotAssets } from './storage/shot-character';
@@ -35,7 +35,7 @@ void installInlineTags({ ready }).catch(error => dbg('inline-tags.boot', { messa
 installWaitTaps();
 void installDisplayCss({ ready }).catch(error => dbg('display-css.boot', { message: String(error) }, 'warn'));
 installNoteExtras();
-installTagFloat();
+installDeckCards();
 void installOmniViewer().catch(error => dbg('viewer.boot', { message: String(error) }, 'warn'));
 void installQuickSetup({ ready }).catch(error => dbg('quick-setup.boot', { message: String(error) }, 'warn'));
 // Shots saved but not registered when the app last closed (shot-character).

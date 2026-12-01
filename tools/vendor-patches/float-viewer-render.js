@@ -158,14 +158,14 @@ async function nxFloatRender() {
 // A card: 대사 and 음악 are painted by the sound side into its slot (src/tts-ui/host-viewer.ts), 설정 is the deck's own
 // (how many pictures a reply gets, 스타일, 노트).
 const NX_FLOAT_QUICK_KINDS = ['min-down', 'min-up', 'max-down', 'max-up', 'preset', 'note'];
-let nxFloatCard = '', nxFloatCardNode = null, nxFloatSoundSlot = null, nxFloatQuick = null, nxFloatQuickRange = null;
+let nxFloatCard = '', nxFloatCardNode = null, nxFloatSoundSlot = null, nxFloatQuick = null, nxFloatQuickRange = null, nxFloatPanel = null;
 let nxFloatCardBounds = null, nxFloatCardKey = '', nxFloatCardRev = 0, nxFloatCountWrites = Promise.resolve();
 const nxFloatLit = new Map();
 function nxFloatOnCard(x, y) { return !!nxFloatCard && nxFloatContains(nxFloatCardBounds, x, y); }
 async function nxFloatOpenCard(kind) {
   nxFloatCard = nxFloatCard === kind ? '' : kind;
-  // The sound side draws its card only while it is the one open.
-  try { globalThis.__OMNI_SOUND_DECK__?.open?.(nxFloatCard === 'voice' || nxFloatCard === 'music' ? nxFloatCard : ''); } catch {}
+  // Whoever paints a card draws it only while it is the one open.
+  try { globalThis.__OMNI_SOUND_DECK__?.open?.(nxFloatCard); } catch {}
   await nxFloatApply();
 }
 async function nxFloatChangeCount(kind) {
@@ -178,17 +178,20 @@ async function nxFloatChangeCount(kind) {
 async function nxFloatPaintCard(state) {
   if (!nxFloatRoot || !nxFloatCardNode) return;
   const card=t.backendSettings?.card || {}, bounds=nxFloatBounds, frame=nxFloatFrame(state), place=nxFloatCardPlace(state, frame.top, frame.h);
-  const key=JSON.stringify([place,nxFloatCard,nxFloatCardRev,card.image_min,card.image_max,bounds?.left,bounds?.top,bounds?.width,bounds?.height]);
+  const cards=!!nxFloatSound().cards;
+  const key=JSON.stringify([place,nxFloatCard,nxFloatCardRev,cards,card.image_min,card.image_max,bounds?.left,bounds?.top,bounds?.width,bounds?.height]);
   if(key===nxFloatCardKey)return;
   if (!place) {
     nxFloatCardBounds=null;
     await nxFloatStyle(nxFloatCardNode,'display:none;');nxFloatCardKey=key;return;
   }
   const where = place.where === 'in' ? `bottom:${NX_FLOAT_DECK_H}px;border-width:1px 0 0;` : place.where === 'above' ? 'bottom:100%;border-bottom:0;border-radius:18px 18px 0 0;' : 'top:100%;border-top:0;border-radius:0 0 18px 18px;';
-  const quick = nxFloatCard === 'quick';
+  const quick = nxFloatCard === 'quick', own = quick || nxFloatCard === 'cast';
   await Promise.all([
     nxFloatStyle(nxFloatCardNode,`position:absolute;left:-1px;right:-1px;${where}max-height:${place.max}px;display:block;z-index:3;`),
-    nxFloatStyle(nxFloatSoundSlot, quick ? 'display:none;' : 'display:block;'),
+    nxFloatStyle(nxFloatSoundSlot, own ? 'display:none;' : 'display:block;'),
+    nxFloatStyle(nxFloatPanel, own && cards ? 'display:block;' : 'display:none;'),
+    nxFloatCardNode.setAttribute('x-nx-float-cards', cards ? '1' : '0'),
     nxFloatStyle(nxFloatQuick, quick ? 'display:flex;' : 'display:none;'),
     quick ? nxFloatText(nxFloatQuickRange, Number(card.image_min || 1)+'~'+Number(card.image_max || card.image_min || 1)) : null,
   ]);
@@ -243,7 +246,7 @@ async function nxFloatPaintChrome(state = nxFloatState()) {
   writes.push(nxFloatHtml(nxFloatCompactBtn, nxFloatGlyph(compact ? 'plus' : 'min', 14)));
   const nav=nxFloatNav;
   const lit=(kind, on)=>{ const node=nxFloatDeckBtns[kind], value=on?'true':'false'; if(node && nxFloatLit.get(kind)!==value){nxFloatLit.set(kind,value);writes.push(node.setAttribute('x-nx-float-active',value));} };
-  lit('pic', picture); lit('voice', nxFloatCard === 'voice'); lit('music', nxFloatCard === 'music'); lit('counts', nxFloatCard === 'quick');
+  lit('pic', picture); lit('voice', nxFloatCard === 'voice'); lit('music', nxFloatCard === 'music'); lit('counts', nxFloatCard === 'quick'); lit('char', nxFloatCard === 'cast');
   // 대사 and 음악 are in the row only while that sound is on; the others share the width.
   const row = NX_FLOAT_ROW1.filter(kind => kind === 'voice' ? !!sound.voice : kind === 'music' ? !!sound.music : true);
   for (const kind of NX_FLOAT_ROW1) show(nxFloatDeckBtns[kind], row.includes(kind) ? `grid-column:span ${60 / row.length};` : 'display:none;');

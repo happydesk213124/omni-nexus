@@ -15,14 +15,16 @@ export interface DeckSlots {
   card: SafeElement;
   /** The mini bar's slot: play and the line being read. */
   mini: SafeElement;
+  /** Under 설정's own row, and all of 인물's card: painted by src/image-ui/deck-cards.ts. */
+  panel?: SafeElement;
   /** Ask the deck to open (or, when open, close) a sound card. */
   toggle(kind: 'voice' | 'music'): void;
   /** The card's content changed size: the deck reads where it is again. */
   resized(): void;
 }
-export type DeckCard = '' | 'voice' | 'music';
+export type DeckCard = '' | 'voice' | 'music' | 'quick' | 'cast';
 
-let slots: DeckSlots | null = null, open: DeckCard = '', painter = false;
+let slots: DeckSlots | null = null, open: DeckCard = '', painter = false, cards = false;
 const heard = new Set<() => void>();
 const tell = (): void => { for (const callback of [...heard]) { try { callback(); } catch { /* one listener never stops the others */ } } };
 
@@ -35,15 +37,19 @@ export function onDeck(callback: () => void): () => void { heard.add(callback); 
 /** The sound side is up to paint into the deck (it is put up with the chat's TTS host). */
 export function deckPainter(on: boolean): void { if (painter !== on) { painter = on; tell(); for (const callback of [...watchers]) callback(); } }
 
+/** The plugin is up to paint 설정's and 인물's cards (src/image-ui/deck-cards.ts). */
+export function deckCards(on: boolean): void { if (cards !== on) { cards = on; for (const callback of [...watchers]) callback(); } }
+
 const watchers = new Set<() => void>();
 export const soundDeck = {
   /** Which sound buttons the deck has: 대사 while TTS is on, 음악 while BGM is. Neither without the sound side up to paint them. */
-  state(): { voice: boolean; music: boolean } {
-    if (!painter) return { voice: false, music: false };
-    let voice = false, music = false;
-    try { voice = ttsData().settings.enabled === true; } catch { /* not read yet */ }
-    try { music = soundData().settings.bgmEnabled === true; } catch { /* not read yet */ }
-    return { voice, music };
+  state(): { voice: boolean; music: boolean; cards: boolean } {
+    if (!painter) return { voice: false, music: false, cards };
+    let voice = false, music = false, tabs = true;
+    // 관리 › 창 › 대사 · 음악 탭: off, the deck has neither button.
+    try { const settings = ttsData().settings; tabs = settings.viewer !== false; voice = tabs && settings.enabled === true; } catch { /* not read yet */ }
+    try { music = tabs && soundData().settings.bgmEnabled === true; } catch { /* not read yet */ }
+    return { voice, music, cards };
   },
   /** Told when either sound's settings change (a button may come or go). */
   watch(callback: () => void): () => void {
@@ -53,6 +59,6 @@ export const soundDeck = {
   },
   /** The deck is up with these slots, or (null) gone. */
   dock(next: DeckSlots | null): void { slots = next; if (!next) open = ''; tell(); },
-  /** The sound card the deck shows now ('' for none or for a card that is not sound's). */
+  /** The card the deck shows now ('' for none). */
   open(kind: DeckCard): void { if (open === kind) return; open = kind; tell(); },
 };

@@ -1298,6 +1298,8 @@ SHEETS.char.tabs[0].sections[1].rows.find(row => row.k === 'btn').o.splice(1, 0,
 /* 캐릭터 ⋯ › 다른 봇에서 가져오기: 봇을 고르고, 그 봇에 등록된 캐릭터 가운데 고른 것을 지금 목록으로 베껴 온다 */
 SHEETS.charBots = { title: () => '다른 봇에서 가져오기', html: () => `<div class="card lines"><button class="hit">‹ 학원물 봇<em>다른 봇 고르기</em></button></div><p class="hint">가져올 캐릭터를 골라요 · 1명 고름</p><div class="card lines"><button class="hit cur">린<em>female · 검은 단발, 교복</em></button><button class="hit">한진우<em>male · 정장, 안경</em></button></div>`, foot: [['고른 캐릭터 가져오기', 'pri']] };
 for (const row of SHEETS['menu:캐릭터'].sections[0].rows) if (row.n === '다른 봇에서 가져오기') row.open = 'charBots';
+/* 화면 옆 버튼(🟪)은 없앴다: 태그 생성 · 전부 리롤 · 중지는 Omni 창 하나에 있다 */
+for (const sec of AREAS.manage.sections) sec.rows = (sec.rows || []).filter(row => row.n !== '화면 옆 버튼');
 /* 이 채팅 노트: 이 채팅 탭은 이 채팅의 노트(앞 · 뒤 · 지금 장소)와 이 채팅이 쓸 스타일, 이 캐릭터 탭은 그 봇의 노트와 스타일.
    스타일은 채팅 → 캐릭터 → 전체 설정 순으로 따른다. 옷 상태는 인물마다 따로라 캐릭터 쪽에서 정한다 (실제 창에서는 뺀다) */
 {
@@ -1715,7 +1717,7 @@ const BIND = [
   ['manage/채팅 속 그림/그림 자리', 'card.inline_chat_text_side', { v: 'before', o: [['before', '글 앞'], ['after', '글 뒤']] }],
   ['manage/버튼/메시지마다 버튼 줄', 'card.inline_msg_fan', { v: true }],
   ['manage/버튼/메시지마다 버튼 줄>접어 두기', 'card.inline_msg_fan_folded', { v: false }],
-  ['manage/버튼/화면 옆 버튼', 'card.floating_tag_bar', { v: false }],
+  // 화면 옆 버튼 (🟪 플로팅 태그) is gone: its buttons are the Omni 창's, folded or open.
   ['manage/버튼/Risu 설정에 바로가기', 'card.show_risu_settings_button', { v: true }],
   ['manage/창/Omni 창', 'card.floating_viewer', { v: true }],
   ['manage/창/Omni 창>접었을 때', 'card.viewer_minimize_mode', { v: 'buttons', o: [['buttons', '큰 버튼'], ['bubble', '작은 아이콘']] }],

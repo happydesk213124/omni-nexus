@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 
 test('restricted SafeDOM host binds module buttons, honors five slots, stop interlock and cross-message cache',async()=>{
-  const built=await build({stdin:{contents:`import {installTtsHost} from './src/tts-ui/host-chat';import {cueLineKey} from './src/domain/tts/segment';import {TTS_MODULE_CSS} from './src/domain/tts/module';import {omniTts} from './src/services/tts-runtime';import {loadTtsData,ttsData,updateTtsSettings} from './src/storage/tts-store';import {omniSound} from './src/services/sound-runtime';import {soundData,updateSoundSettings} from './src/storage/sound-store';import {soundPage,soundFocus} from './src/sound-ui/page';import {soundDeck} from './src/services/sound-deck';Object.assign(window,{soundDeck,soundPage,soundFocus,cueLineKey,TTS_MODULE_CSS,installTtsHost,omniTts,loadTtsData,ttsData,updateTtsSettings,omniSound,soundData,updateSoundSettings});`,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'});
+  const built=await build({stdin:{contents:`import {installTtsHost} from './src/tts-ui/host-chat';import {ttsWindowAlone} from './src/tts-ui/host-viewer';ttsWindowAlone(true);import {cueLineKey} from './src/domain/tts/segment';import {TTS_MODULE_CSS} from './src/domain/tts/module';import {omniTts} from './src/services/tts-runtime';import {loadTtsData,ttsData,updateTtsSettings} from './src/storage/tts-store';import {omniSound} from './src/services/sound-runtime';import {soundData,updateSoundSettings} from './src/storage/sound-store';import {soundPage,soundFocus} from './src/sound-ui/page';import {soundDeck} from './src/services/sound-deck';Object.assign(window,{soundDeck,soundPage,soundFocus,cueLineKey,TTS_MODULE_CSS,installTtsHost,omniTts,loadTtsData,ttsData,updateTtsSettings,omniSound,soundData,updateSoundSettings});`,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'});
   const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
   try {
     const page=await browser.newPage(),errors=[];page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(e.message));
@@ -363,7 +363,7 @@ test('restricted SafeDOM host binds module buttons, honors five slots, stop inte
     await page.waitForFunction(()=>window.outerReads>0,undefined,{timeout:3000});
     // The floating viewer's deck is up: the sound side paints into the deck's card and mini bar, its own window put away.
     await page.evaluate(async()=>{window.bgmWas=window.soundData().settings.bgmEnabled;await window.updateSoundSettings({bgmEnabled:false});});
-    assert.deepEqual(await page.evaluate(()=>window.soundDeck.state()),{voice:true,music:false},'대사 is a deck button while TTS is on; 음악 only while BGM is');
+    assert.deepEqual(await page.evaluate(()=>window.soundDeck.state()),{voice:true,music:false,cards:false},'대사 is a deck button while TTS is on; 음악 only while BGM is');
     await page.evaluate(async()=>{
       const doc=await window.risuai.getRootDocument(),card=await doc.createElement('div'),mini=await doc.createElement('div');
       card.node.id='deck-card';mini.node.id='deck-mini';document.body.append(card.node,mini.node);
@@ -382,7 +382,7 @@ test('restricted SafeDOM host binds module buttons, honors five slots, stop inte
     await page.locator('#deck-mini [data-tts-control="mini-line"]').click();
     await page.waitForFunction(()=>window.deckAsked.includes('voice'));
     await page.evaluate(()=>window.updateSoundSettings({bgmEnabled:true}));
-    assert.deepEqual(await page.evaluate(()=>window.soundDeck.state()),{voice:true,music:true});
+    assert.deepEqual(await page.evaluate(()=>window.soundDeck.state()),{voice:true,music:true,cards:false});
     await page.evaluate(()=>window.soundDeck.open('music'));
     await page.waitForFunction(()=>!!document.querySelector('#deck-card [data-tts-bgm]')&&!document.querySelector('#deck-card [data-tts-control="play"]'));
     // The deck goes (플로팅 뷰어 off): the sound side has its own window again.
