@@ -8,7 +8,7 @@ import { currentTtsContext } from '../services/tts-context';
 import { blankTtsCharacter, voiceAbout, voiceEmbedding, voicePickOptions } from '../services/tts-characters';
 import { saveTtsData, ttsCandidateVoices, ttsData, ttsEngine, ttsEngineVoices } from '../storage/tts-store';
 import { audition } from '../tts-ui/common';
-import { currentCharacter, openBot } from './lists-chars';
+import { costumeOptions, currentCharacter, openBot } from './lists-chars';
 import { addStore } from './store';
 
 /**
@@ -47,11 +47,22 @@ export function voiceName(): string {
   return voice ? voice.name : ttsEngine() === 'fish' && card.fishId ? '직접 지정' : '정하지 않음';
 }
 
+/** The costume whose own voice the 목소리 tab is showing (never the default one: that is the card's voice). */
+let costumeAt = '';
+/** The costumes that can have a voice of their own: every one but the default, by its number in the list. */
+export function voiceCostumes(): [string, string][] {
+  const list = costumeOptions().filter(([index]) => index !== '0');
+  if (!list.some(([index]) => index === costumeAt)) costumeAt = list[0]?.[0] || '';
+  return list.length ? list : [['', '옷이 기본 하나뿐이에요']];
+}
+
 addStore('tvc', {
   get: () => {
     const card = voiceCard();
     if (!card) return undefined;
+    voiceCostumes();
     return {
+      costumeAt, costumeFish: costumeAt ? card.costumeFish?.[costumeAt] || '' : '',
       tags: card.tags.join(', '), costumeVoice: card.costumeVoice === true,
       // 전체 설정대로 is "let the player level it": a number is this character's own, in dB.
       gain: (card.autoGain ?? card.gain === 0) ? 'auto' : String(card.gain),
@@ -64,6 +75,16 @@ addStore('tvc', {
     if (!card) throw new Error('목소리 카드를 먼저 만들어 주세요');
     if (typeof patch.tags === 'string') card.tags = list(patch.tags);
     if (typeof patch.costumeVoice === 'boolean') { if (patch.costumeVoice) card.costumeVoice = true; else delete card.costumeVoice; }
+    // Which costume is being looked at is the window's own; nothing is saved for it.
+    if (typeof patch.costumeAt === 'string') { costumeAt = patch.costumeAt; return; }
+    if (typeof patch.costumeFish === 'string') {
+      if (!costumeAt) throw new Error('옷을 먼저 골라 주세요');
+      const id = fishVoiceId(patch.costumeFish);
+      if (patch.costumeFish.trim() && !id) throw new Error('Fish ID나 링크를 확인해 주세요');
+      const voices = { ...(card.costumeFish || {}) };
+      if (id) voices[costumeAt] = id; else delete voices[costumeAt];
+      if (Object.keys(voices).length) card.costumeFish = voices; else delete card.costumeFish;
+    }
     if (typeof patch.gain === 'string') { card.autoGain = patch.gain === 'auto'; if (patch.gain !== 'auto') card.gain = Number(patch.gain) || 0; }
     if (typeof patch.rate === 'string') { if (patch.rate === '') delete card.rate; else card.rate = Number(patch.rate); }
     if (typeof patch.language === 'string') card.language = patch.language;

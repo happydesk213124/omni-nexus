@@ -5,7 +5,7 @@ import { forgetQuota, quotaNow, status, sum } from './home';
 import { moveBody, NEW_FOLDER, pickFile, saveFile, type ListTools, type Provider } from './lists';
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
 import { FACE_LIST, faceCostumes, facesReady, loadFaces, onFaces } from './chars-faces';
-import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAct } from './chars-voice';
+import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAct, voiceCostumes } from './chars-voice';
 import { applyTell, CHAR_LIST, charPicture, costumeOptions, listIsGlobal, loadCharacters, onCharacters, planTell } from './lists-chars';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
 import { STYLE_LIST, stylePicture } from './lists-style';
@@ -134,6 +134,7 @@ const HOOKS = {
         if (row.key === 'tvc:gain') row.o = charGains();
         if (row.key === 'tvc:rate') row.o = charRates();
         if (row.key === 'tvc:language') row.o = charLanguages();
+        if (row.key === 'tvc:costumeAt') row.o = voiceCostumes();
         if (row.key === 'fce:costume') row.o = faceCostumes();
       }
     }

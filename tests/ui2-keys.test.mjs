@@ -34,8 +34,8 @@ const STORES = { '': made.card ? made : made.settings, tts: ttsDefaults(), snd: 
   nte: { chat: { prefix: '', suffix: '', location: '', preset: '' }, bot: { prefix: '', suffix: '', preset: '' } },
   // which costume the 표정 tab shows (src/ui2/chars-faces.ts)
   fce: { costume: '0' },
-  // the voice card of the character being edited (src/ui2/chars-voice.ts)
-  tvc: { tags: '', costumeVoice: false, gain: 'auto', rate: '', language: '', tone: '', fixed: 'auto', model: '', fishId: '' },
+  // the voice card of the character being edited (src/ui2/chars-voice.ts), and the costume whose own voice is shown
+  tvc: { tags: '', costumeVoice: false, costumeAt: '', costumeFish: '', gain: 'auto', rate: '', language: '', tone: '', fixed: 'auto', model: '', fishId: '' },
   chr: Object.fromEntries(['name', 'gender', 'scope', 'aliases', 'original', 'costume', 'costumeName', 'note', 'costumeRef', 'refUse', 'refStrength', 'attire_locked', 'bottoms_locked', 'accessories_locked',
     'appearance', 'hair_color', 'hair_style', 'eye_color', 'height', 'age', 'penis_size', 'face', 'breast_size', 'upper_body', 'lower_body', 'hands', 'shoes', 'nude_upper', 'nude_lower', 'attire', 'bottoms', 'accessories'].map(key => [key, ''])) };
 // Settings a first run does not hold yet.
