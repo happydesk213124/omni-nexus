@@ -6,6 +6,7 @@ import { getCharRefAssetBytes } from '../services/char-ref-module';
 import { deleteCharacter, upsertCharacter } from '../services/characters';
 import { characterFolders, saveCharacterFolders } from '../services/folders';
 import { rosterStoreMode, setRosterStoreMode, type RosterStoreMode } from '../services/roster-store';
+import type { AssetJob } from './assets';
 import { giveVoices } from './chars-voice';
 import type { Item, ListTools, Provider, Query } from './lists';
 import { actions, addStore } from './store';
@@ -258,6 +259,29 @@ export function costumeOptions(): [string, string][] {
   return record ? costumesOf(record).map((costume, index): [string, string] => [String(index), `${index === 0 ? '기본' : `${index}`} · ${String(costume.name || '')}${costume.note ? ` · ${String(costume.note)}` : ''}`]) : [['0', '기본']];
 }
 
+/**
+ * 생김새 › 그림에서 읽기 · 에셋에서 읽기: what a picture shows is written into the costume being edited of the
+ * character whose sheet is open. Only what the picture said: a field it left empty keeps what is written.
+ */
+export async function looksFromPicture(file: File): Promise<string> {
+  const record = current();
+  if (!record) throw new Error('캐릭터 시트를 연 뒤에 쓸 수 있어요');
+  const scope = editing.scope;
+  const read = await actions()?.request?.('/v1/characters/analyze-asset', { image_b64: await base64(file), name: record.name, aliases: record.aliases || [], session_id: target.session_id, character_id: target.character_id }, 180000) as (Record<string, unknown> & { ok?: boolean; error?: { message?: string } }) | undefined;
+  if (!read || read.ok === false) throw new Error(read?.error?.message || '그림을 읽지 못했어요');
+  const looks = Object.fromEntries(COSTUME_FIELDS.map(key => [key, String(read[key] ?? '').trim()]).filter(([, value]) => value));
+  if (!Object.keys(looks).length) throw new Error('그림에서 읽은 외형이 없어요');
+  const costumes = costumesOf(record).map(costume => ({ ...costume })), index = Math.min(at, costumes.length - 1);
+  Object.assign(costumes[index]!, looks);
+  await save(scope, { id: record.id, name: record.name, ...(index === 0 ? looks : {}), ...(!record.gender && read.gender ? { gender: String(read.gender) } : {}), costumes, active_costume: index });
+  return `그림에서 ${Object.keys(looks).length}칸을 읽어 넣었어요`;
+}
+/** 캐릭터 시트 › 에셋에서 읽기: the asset tapped is read as the picture above. */
+export const CHAR_ASSETS: AssetJob = {
+  hint: '누르면 그 그림에서 외형을 읽어요 (글 모델을 한 번 써요)',
+  pick: (asset, blob) => looksFromPicture(new File([blob], asset.name, { type: blob.type || 'image/png' })),
+};
+
 export const CHAR_LIST: Provider = {
   items,
   pick(id) { if (!id.startsWith(FOLDER)) return false; inside[scopeNow] = id.slice(FOLDER.length); return true; },
@@ -318,15 +342,7 @@ export const CHAR_LIST: Provider = {
       void tools.file('image/*').then(async file => {
         if (!file) return;
         tools.toast('그림에서 외형을 읽는 중…');
-        const read = await actions()?.request?.('/v1/characters/analyze-asset', { image_b64: await base64(file), name: record.name, aliases: record.aliases || [], session_id: target.session_id, character_id: target.character_id }, 180000) as (Record<string, unknown> & { ok?: boolean; error?: { message?: string } }) | undefined;
-        if (!read || read.ok === false) throw new Error(read?.error?.message || '그림을 읽지 못했어요');
-        // Only what the picture said: a field it left empty keeps what is written.
-        const looks = Object.fromEntries(COSTUME_FIELDS.map(key => [key, String(read[key] ?? '').trim()]).filter(([, value]) => value));
-        if (!Object.keys(looks).length) throw new Error('그림에서 읽은 외형이 없어요');
-        const costumes = costumesOf(record).map(costume => ({ ...costume })), index = Math.min(at, costumes.length - 1);
-        Object.assign(costumes[index]!, looks);
-        await save(editing.scope, { id: record.id, name: record.name, ...(index === 0 ? looks : {}), ...(!record.gender && read.gender ? { gender: String(read.gender) } : {}), costumes, active_costume: index });
-        done(`그림에서 ${Object.keys(looks).length}칸을 읽어 넣었어요`)();
+        done(await looksFromPicture(file))();
       }).catch(fail);
       return true;
     }

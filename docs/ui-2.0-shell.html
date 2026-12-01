@@ -305,6 +305,11 @@ h2:first-child { margin-top: 12px; }
 .under.bad { color: var(--bad); }
 .under.warn { color: var(--warn); }
 .under.lone { margin: 10px 4px 0; }
+/* a search field standing alone in a sheet, the tiles of pictures to pick from, and the button that shows more */
+.find.box { margin-top: 12px; background: var(--panel-2); }
+.grid.picks { margin-top: 10px; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+.grid.picks .pic { aspect-ratio: 1; background-size: contain; background-repeat: no-repeat; background-position: center; }
+.btn.more { width: 100%; justify-content: center; margin-top: 12px; }
 /* home: four across, a tile is an icon and a name */
 .tiles { grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .tile { min-height: 84px; padding: 12px 4px 10px; gap: 6px; justify-items: center; align-content: center; text-align: center; }
@@ -1700,6 +1705,18 @@ AREAS.setup = { name: '빠른 설정', old: '⚡ 빠른 설정 (여섯 단계 �
     { id: 'qsMoreKeys', n: '다른 키 · 서비스', k: 'nav', go: 'link', note: 'API 연결' },
   ] },
 ] };
+/* Risu의 그림 하나를 고르는 시트: 이 봇의 에셋이나 켜 둔 모듈의 그림. 스타일 ⋯ 「봇 · 모듈에서 가져오기」는 고른 그림에 든 설정으로
+   스타일을 만들고, 캐릭터 시트 「에셋에서 읽기」는 고른 그림에서 외형을 읽는다 (예전: 에셋에서 · 모듈에서 창) */
+SHEETS.assets = { title: () => '에셋에서 고르기', sections: [{ t: '어디서', rows: [
+  { id: 'astFrom', n: '어디서', k: 'seg', v: 'character', o: [['character', '이 봇의 에셋'], ['module', '켜 둔 모듈']] },
+  { id: 'astModule', n: '모듈', k: 'sel', v: '', o: [['', '모듈을 골라 주세요'], ['0', '삽화 모듈']], when: ['astFrom', ['module']] },
+  { id: 'astOnly', n: 'NovelAI 정보가 든 그림만', note: '하나씩 열어 봐서 오래 걸릴 수 있어요', k: 'sw', v: false, when: ['astCheck', ['1']] },
+] }], below: () => `<label class="find box"><input placeholder="에셋 이름 · 쉼표로 여러 낱말" data-in="find:assets" value=""></label><p class="hint">6개 · 누르면 그 그림을 써요</p><div class="grid picks"><button class="item"><span class="pic"></span><b>교복 전신</b></button><button class="item"><span class="pic"></span><b>수영복</b></button><button class="item"><span class="pic"></span><b>겨울 코트</b></button><button class="item"><span class="pic"></span><b>파자마</b></button><button class="item"><span class="pic"></span><b>정장</b></button><button class="item"><span class="pic"></span><b>메이드복</b></button></div>` };
+for (const row of SHEETS['menu:스타일'].sections[0].rows) if (row.n === '봇 · 모듈에서 가져오기') row.open = 'assets';
+SHEETS.char.tabs[0].sections[1].rows.find(row => row.k === 'btn').o.splice(1, 0, ['에셋에서 읽기', '', 'assets']);
+/* 캐릭터 ⋯ › 다른 봇에서 가져오기: 봇을 고르고, 그 봇에 등록된 캐릭터 가운데 고른 것을 지금 목록으로 베껴 온다 */
+SHEETS.charBots = { title: () => '다른 봇에서 가져오기', html: () => `<div class="card lines"><button class="hit">‹ 학원물 봇<em>다른 봇 고르기</em></button></div><p class="hint">가져올 캐릭터를 골라요 · 1명 고름</p><div class="card lines"><button class="hit cur">린<em>female · 검은 단발, 교복</em></button><button class="hit">한진우<em>male · 정장, 안경</em></button></div>`, foot: [['고른 캐릭터 가져오기', 'pri']] };
+for (const row of SHEETS['menu:캐릭터'].sections[0].rows) if (row.n === '다른 봇에서 가져오기') row.open = 'charBots';
 /* 이 채팅 노트: 이 채팅 탭은 이 채팅의 노트(앞 · 뒤 · 지금 장소)와 이 채팅이 쓸 스타일, 이 캐릭터 탭은 그 봇의 노트와 스타일.
    스타일은 채팅 → 캐릭터 → 전체 설정 순으로 따른다. 옷 상태는 인물마다 따로라 캐릭터 쪽에서 정한다 (실제 창에서는 뺀다) */
 {
@@ -2090,6 +2107,8 @@ const BIND = [
   ['#qsTtsAuto', 'qs:ttsAuto', { as: 'bool' }], ['#qsNarration', 'qs:narration', { as: 'bool' }], ['#qsSfxMatcher', 'qs:sfxMatcher', {}],
   ['#qsHelper', 'qs:helper', {}], ['#qsHelperModel', 'qs:helperModel', {}], ['#qsPicker', 'qs:picker', {}],
   ['#qsNaiKey', 'qs:naiKey', {}], ['#qsRouterKey', 'qs:routerKey', {}], ['#qsFishKey', 'qs:fishKey', {}],
+  // Risu의 그림을 고르는 시트: 어디서 · 어느 모듈 · 쓸 수 있는 그림만 (창 안에서만, src/ui2/assets.ts)
+  ['#astFrom', 'ast:from', {}], ['#astModule', 'ast:module', { v: '', special: 'pick' }], ['#astOnly', 'ast:only', {}],
   // 스타일 편집 시트
   ['@style/기본/이름', 'sty:name', {}], ['@style/기본/모델', 'sty:family', { v: 'v4' }], ['@style/기본/쓰는 순서', 'sty:order', {}],
   ['@style/기본/넣을 태그', 'sty:positive', {}], ['@style/기본/뺄 태그', 'sty:negative', {}],
@@ -2688,7 +2707,7 @@ function drawSheet() {
   $('#sheet').innerHTML = `<header>${stack.length > 1 ? `<button class="x" data-close="back" aria-label="뒤로">${ic('back', 18)}</button>` : ''}<b>${esc(HOOKS.title?.(sheet) ?? '') || (def.title ? def.title(sheet.arg) : esc(sheet.arg))}</b>${def.sub ? `<em>${def.sub}</em>` : ''}<button class="x" data-close="sheet" aria-label="닫기">${ic('x', 18)}</button></header>`
     + (def.top ? def.top() : '')
     + (tabs ? `<div class="tabs"><div class="seg">${tabs.map((t, at) => ((HOOKS.tabs?.(sheet.key) || tabs.map((_, i) => i)).includes(at) ? `<button data-tab="${at}" aria-pressed="${at === sheet.tab}">${t.name}</button>` : '')).join('')}</div></div>` : '')
-    + `<div class="body">${own ?? `${tab.html ? tab.html() : ''}${(tab.sections || []).map(sectionHtml).join('')}${tab.lib ? libHtml(tab.lib) : ''}`}</div>`
+    + `<div class="body">${own ?? `${tab.html ? tab.html() : ''}${(tab.sections || []).map(sectionHtml).join('')}${tab.lib ? libHtml(tab.lib) : ''}${HOOKS.below?.(sheet) ?? tab.below?.() ?? ''}`}</div>`
     + (def.footHtml ? `<footer>${def.footHtml()}</footer>` : '')
     + ((HOOKS.foot?.(sheet) ?? def.foot) ? `<footer>${(HOOKS.foot?.(sheet) ?? def.foot).map(([label, tone]) => `<button class="btn ${tone || ''}" data-act="${label}">${label}</button>`).join('')}</footer>` : '');
 }

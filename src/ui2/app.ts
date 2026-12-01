@@ -6,9 +6,9 @@ import { moveBody, NEW_FOLDER, pickFile, saveFile, type ListTools, type Provider
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
 import { FACE_LIST, faceCostumes, facesReady, loadFaces, onFaces } from './chars-faces';
 import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAct, voiceCostumes } from './chars-voice';
-import { applyTell, CHAR_LIST, charPicture, costumeOptions, listIsGlobal, loadCharacters, onCharacters, planTell } from './lists-chars';
+import { applyTell, CHAR_ASSETS, CHAR_LIST, charPicture, costumeOptions, listIsGlobal, loadCharacters, onCharacters, planTell } from './lists-chars';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
-import { STYLE_LIST, stylePicture } from './lists-style';
+import { STYLE_ASSETS, STYLE_LIST, stylePicture } from './lists-style';
 import { VOICE_LIST } from './lists-voice';
 import { effectOptions, WORD_LIST } from './lists-words';
 import { psGet, psSet } from '../storage/device-store';
@@ -17,6 +17,8 @@ import { applyProposals, askFor, askScope, proposalsBody, propose, toggleProposa
 import { importBody, loadImport, makeFromText, runImport, toggleImport } from './chars-make';
 import { loadChatNote, noteStyles, onChatNote } from './chatnote';
 import { clearLog, logBody, logText, newsBody } from './news';
+import { assetModules, assetsAct, assetsBelow, assetsCanCheck, assetsOpen, closeAssets, loadAssets, openAssets } from './assets';
+import { adoptPicked, botsAct, botsBody, loadBots } from './chars-bots';
 import { cleanPicked, loadOrphans, orphansBody, orphansPicked, toggleOrphan } from './orphans';
 import { applySetup, checkSetupKey, loadSetup, resetSetup, setupFlags, setupKeyOf, setupPreset, setupReady, setupRows, setupTail } from './setup';
 import { loadNotes, presetOptions } from './notes';
@@ -112,6 +114,15 @@ const HOOKS = {
       if (sheet.key === 'note') void loadChatNote();
       if (sheet.key === 'charImport') void loadImport(() => { if (host?.isConnected) api?.redraw(); });
       if (sheet.key === 'orphans') void loadOrphans(() => { if (host?.isConnected) api?.redraw(); });
+      if (sheet.key === 'charBots') void loadBots(() => { if (host?.isConnected) api?.redraw(); });
+      if (sheet.key === 'assets') {
+        openAssets(stack?.some(under => under.key === 'char') ? CHAR_ASSETS : STYLE_ASSETS);
+        if (api) api.V['find:assets'] = '';
+        void loadAssets(() => { if (host?.isConnected) api?.redraw(); }, (key, url) => {
+          const pic = host?.shadowRoot?.querySelector<HTMLElement>(`[data-asset="${CSS.escape(key)}"] .pic`);
+          if (pic) pic.style.backgroundImage = `url('${url}')`;
+        });
+      }
       // 모델에게 정리 맡기기: for the list of the place it was opened from.
       if (sheet.key === 'sort') askFor(LIST_OF[area] || '');
     }
@@ -126,6 +137,8 @@ const HOOKS = {
     if (R.termSfx && sheet?.key === 'term') R.termSfx.o = effectOptions();
     if (sheet?.key === 'sort') { const about = askScope(); V.askHasSource = about.source ? '1' : '0'; if (R.askInfo) (R.askInfo as ShellRow & { n?: string }).n = about.scope; if (R.askText) R.askText.ph = about.example; }
     // 이 채팅 노트: the styles there are, for the chat (which may follow its bot) and for the bot.
+    if (sheet?.key === 'assets') { V.astCheck = assetsCanCheck() ? '1' : '0'; if (R.astModule) R.astModule.o = assetModules(); }
+    else if (assetsOpen() && !stack?.some(under => under.key === 'assets')) closeAssets();
     if (sheet?.key === 'note') { if (R.noteChatStyle) R.noteChatStyle.o = noteStyles('chat'); if (R.noteBotStyle) R.noteBotStyle.o = noteStyles('bot'); }
     if (sheet?.key === 'char') {
       V.charVoice = hasVoiceCard() ? '1' : '0';
@@ -200,6 +213,17 @@ const HOOKS = {
       ui.toast('캐릭터를 만드는 중…');
       void makeFromText(String(read('ui:charAsk') || ''), listIsGlobal()).then(async said => { await write('ui:charAsk', ''); ui.closeLayer('sheet'); ui.toast(said); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 160)));
       return true;
+    }
+    // A Risu picture is picked: the job the sheet was opened for takes it, says what it did, and the sheets close.
+    if (sheet?.key === 'assets' && assetsAct(name, said => { ui.closeLayer('sheet'); ui.toast(said); ui.redraw(); })) return true;
+    // 다른 봇에서 가져오기: a bot, then the people ticked in its roster.
+    if (sheet?.key === 'charBots') {
+      if (botsAct(name)) { ui.redraw(); return true; }
+      if (name === '고른 캐릭터 가져오기') {
+        ui.toast('가져오는 중…');
+        void adoptPicked(listIsGlobal()).then(said => { ui.closeLayer('sheet'); ui.toast(said); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 160)));
+        return true;
+      }
     }
     // 안 쓰는 캐릭터 기억: what is kept for nobody is ticked, and the ticked ones are deleted after a yes.
     if (sheet?.key === 'orphans') {
@@ -305,6 +329,7 @@ const HOOKS = {
     if (sheet.key === 'news') return newsBody();
     if (sheet.key === 'charImport') return importBody();
     if (sheet.key === 'orphans') return orphansBody();
+    if (sheet.key === 'charBots') return botsBody();
     if (sheet.key === 'sortPick') return proposalsBody();
     if (sheet.key === 'log') return logBody();
     const list = listNow();
@@ -342,6 +367,7 @@ const HOOKS = {
   sum,
   state,
   top(id: string): string { area = id; return chips(id); },
+  below: (sheet: Sheet): string | undefined => (sheet.key === 'assets' ? assetsBelow(String(api?.V['find:assets'] || '')) : undefined),
   tail: (id: string): string | undefined => (id === 'setup' ? setupTail(api?.R || {}) : undefined),
   page(id: string): string | null {
     atHome = false;

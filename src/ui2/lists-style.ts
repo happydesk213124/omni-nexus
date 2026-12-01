@@ -1,6 +1,8 @@
 import type { StylePreset } from '../core/types';
+import { extractNaiMetadata, naiMetaHasPrompt } from '../domain/nai-meta/index';
 import { savePresetFolders } from '../services/folders';
 import { peekFolderData } from '../storage/folder-data';
+import type { AssetJob } from './assets';
 import type { Item, ListTools, Provider, Query } from './lists';
 import { actions, addStore, read, writeMany } from './store';
 
@@ -133,6 +135,36 @@ const base64 = async (file: File): Promise<string> => {
   return btoa(text);
 };
 
+/**
+ * A NovelAI picture's own settings (its artist and quality tags, its negative, its guidance) become a new style, and
+ * the picture becomes its 참고컷, as 1.x's 이미지 프리셋 로드 does. The style is not applied until it is tapped.
+ */
+export async function styleFromPicture(file: File, name: string): Promise<string> {
+  const image_b64 = await base64(file);
+  const read = await actions()?.request?.('/v1/presets/from-image', { image_b64 }, 60000) as { ok?: boolean; error?: { message?: string }; positive?: string; negative?: string; cfg_scale?: number; cfg_rescale?: number; model_family?: string } | undefined;
+  if (!read || read.ok === false) throw new Error(read?.error?.message || '그림에서 스타일을 읽지 못했어요');
+  const title = name.trim().slice(0, 40) || `새 스타일 ${presets().length + 1}`;
+  const made: StylePreset = { id: `preset_${Date.now()}`, name: title, positive: read.positive || '', negative: read.negative || '', model_family: read.model_family === 'v5' ? 'v5' : 'v4',
+    ...(read.cfg_scale != null ? { cfg_scale: read.cfg_scale } : {}), ...(read.cfg_rescale != null ? { cfg_rescale: read.cfg_rescale } : {}) };
+  await save([...presets(), made]);
+  // The picture itself as the style's 참고컷: a style without one is still a style.
+  await actions()?.request?.('/v1/presets/look', { preset_id: made.id, image_b64 }, 60000).then(() => actions()?.reload?.(), () => { /* no 참고컷: it can be put in from the style's sheet */ });
+  return title;
+}
+/** Whether a picture holds NovelAI's recipe with a prompt (in its text chunks or its alpha channel). */
+async function hasRecipe(blob: Blob): Promise<boolean> {
+  try { const meta = await extractNaiMetadata(new Uint8Array(await blob.arrayBuffer())); return !!meta && naiMetaHasPrompt(meta); } catch { return false; }
+}
+/** 스타일 ⋯ › 봇 · 모듈에서 가져오기: the asset tapped becomes a style, named after the asset. */
+export const STYLE_ASSETS: AssetJob = {
+  hint: '누르면 그 그림에 든 설정으로 스타일을 만들어요',
+  usable: hasRecipe,
+  pick: async (asset, blob) => {
+    if (!await hasRecipe(blob)) throw new Error(`「${asset.name}」에는 NovelAI 정보(텍스트 · 알파값)가 없어요`);
+    return `「${await styleFromPicture(new File([blob], asset.name, { type: blob.type || 'image/png' }), asset.name)}」 스타일을 만들었어요`;
+  },
+};
+
 export const STYLE_LIST: Provider = {
   items,
   pick(id) {
@@ -165,12 +197,7 @@ export const STYLE_LIST: Provider = {
       void tools.file('image/*').then(async file => {
         if (!file) return;
         tools.toast('그림에서 스타일을 읽는 중…');
-        const read = await actions()?.request?.('/v1/presets/from-image', { image_b64: await base64(file) }, 60000) as { ok?: boolean; error?: { message?: string }; positive?: string; negative?: string; cfg_scale?: number; cfg_rescale?: number; model_family?: string } | undefined;
-        if (!read || read.ok === false) throw new Error(read?.error?.message || '그림에서 스타일을 읽지 못했어요');
-        const title = file.name.replace(/\.[^.]+$/, '').slice(0, 40) || `새 스타일 ${presets().length + 1}`;
-        const made: StylePreset = { id: `preset_${Date.now()}`, name: title, positive: read.positive || '', negative: read.negative || '', model_family: read.model_family === 'v5' ? 'v5' : 'v4',
-          ...(read.cfg_scale != null ? { cfg_scale: read.cfg_scale } : {}), ...(read.cfg_rescale != null ? { cfg_rescale: read.cfg_rescale } : {}) };
-        await save([...presets(), made]);
+        const title = await styleFromPicture(file, file.name.slice(0, file.name.lastIndexOf(".") > 0 ? file.name.lastIndexOf(".") : undefined));
         tools.close(); tools.toast(`「${title}」 스타일을 만들었어요`); tools.redraw();
       }).catch(fail);
       return true;
