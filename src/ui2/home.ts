@@ -1,6 +1,7 @@
 import { soundData, soundReady } from '../storage/sound-store';
 import { ttsData } from '../storage/tts-store';
-import { actions, read } from './store';
+import { omniTts } from '../services/tts-runtime';
+import { actions, read, write } from './store';
 
 /** What the home shows that is this reader's own: the quota, the connection chips, the line under each tile. */
 interface QuotaKey { ok?: boolean; total?: number; v5_usage?: { pct?: number; label?: string } }
@@ -41,6 +42,24 @@ export function forgetQuota(): void { asked = false; }
 export const status = (): [tone: string, label: string, place: string][] => [
   naiReady() ? ['', `그림 · ${read('nai.backend') === 'comfy' ? 'ComfyUI' : 'NovelAI'}`, 'link'] : ['warn', '그림 · 키 필요', 'link'],
 ];
+
+/**
+ * The switches beside 빠른 설정, each turned over where it lives: 삽화 is drawing on its own when a reply comes (off:
+ * a press draws), TTS the voices (through the runtime, which stops what plays), BGM and 효과음 their sound settings.
+ */
+export const quickToggles = (): [string, string, boolean][] => [
+  ['art', '삽화', read('card.auto_gen_on_reply') !== false],
+  ['tts', 'TTS', read('tts:enabled') === true],
+  ['bgm', 'BGM', read('snd:bgmEnabled') === true],
+  ['sfx', '효과음', read('snd:sfxEnabled') === true],
+];
+export async function quickToggle(id: string): Promise<void> {
+  const now = Object.fromEntries(quickToggles().map(([key, , on]) => [key, on]));
+  if (id === 'art') await write('card.auto_gen_on_reply', !now.art);
+  else if (id === 'tts') await omniTts.power(!now.tts);
+  else if (id === 'bgm') await write('snd:bgmEnabled', !now.bgm);
+  else if (id === 'sfx') await write('snd:sfxEnabled', !now.sfx);
+}
 
 const count = (path: string): number => { const list = read(path); return Array.isArray(list) ? list.length : 0; };
 const voices = (): number | undefined => { try { const data = ttsData(); return data.voices.length + data.irodoriVoices.length + data.geminiVoices.length + data.elevenVoices.length; } catch { return undefined; } };

@@ -3,7 +3,7 @@ import { risuHost } from '../core/host';
 import { quickSetupPlace } from '../settings-ux/quick-setup';
 import { forSlot, gated, locked, rateOptions, save, shown, type ShellRow } from './binds';
 import { closeWindow, park } from './embed';
-import { forgetQuota, quotaNow, status, sum } from './home';
+import { forgetQuota, quickToggle, quickToggles, quotaNow, status, sum } from './home';
 import { moveBody, NEW_FOLDER, pickFile, saveFile, type ListTools, type Provider } from './lists';
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
 import { FACE_LIST, faceCostumes, facesReady, loadFaces, onFaces } from './chars-faces';
@@ -377,6 +377,9 @@ const HOOKS = {
   acts: (name: string | undefined, own: [string, string?][] | undefined, lib?: { sheet?: string }): [string, string?][] | undefined => (name === '캐릭터' ? [['수정', 'open'], ['참고컷 생성'], ['복제'], [listIsGlobal() ? '이 채팅으로' : '전역으로'], ['폴더로'], ['삭제', 'bad']] : lib?.sheet === 'faceEdit' ? [['그리기'], ['편집'], ['지우기']] : own),
   quota: () => quotaNow(() => api?.redraw()),
   status,
+  // The switches beside 빠른 설정 (삽화 · TTS · BGM · 효과음); a failed switch says why.
+  quickToggles,
+  quickToggle: (id: string): Promise<void> => quickToggle(id).catch(error => api?.toast(String((error as Error)?.message || error).slice(0, 140))),
   sum,
   state,
   top(id: string): string { area = id; return ''; },

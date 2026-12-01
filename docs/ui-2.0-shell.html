@@ -86,6 +86,14 @@ main { overflow: auto; overscroll-behavior: contain; scroll-behavior: smooth; }
 .status b { font-size: var(--f-xl); flex: 1; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .chips.mid { justify-content: center; }
+/* the home's switches beside 빠른 설정: one row with it, sharing what is left (a phone too); lit while on */
+.status { grid-template-columns: minmax(0, 1fr); }
+.chips.quickrow { flex-wrap: nowrap; gap: 6px; align-items: center; min-width: 0; }
+.chips.quickrow .btn { flex: none; }
+.qtog { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 34px; padding: 0 8px; border-radius: 999px; background: rgba(0, 0, 0, .28); border: 1px solid var(--line); color: var(--mute); font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background .15s, color .15s; }
+.qtog::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; border: 1.5px solid currentColor; }
+.qtog.on { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+.qtog.on::before { background: currentColor; }
 .chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; background: var(--panel-2); font-size: var(--f-s); color: var(--text); white-space: nowrap; }
 .chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
 .chip.warn::before { background: var(--warn); }
@@ -2611,12 +2619,15 @@ const quotaBar = () => {
   const ready = !q.wait && !q.fail;
   return `<button class="quota${ready ? '' : ' wait'}" data-go="link"><span>V5 할당량</span><b>${ready ? (q.label || `${q.v5}% 남음`) : q.wait ? '…' : '–'}</b><div class="seek"><i style="width:${ready ? q.v5 : 0}%"></i></div><em>${ready ? `Anlas ${q.anlas}${q.plan ? ` · ${q.plan}` : ''}` : q.wait ? '읽는 중' : '읽지 못했어요'}</em></button>`;
 };
+/* the home's switches beside 빠른 설정 (the shell's own, for showing; the plugin gives the real ones) */
+const QUICK_TOGGLES = [['art', '삽화', true], ['tts', 'TTS', false], ['bgm', 'BGM', true], ['sfx', '효과음', false]];
 function homeHtml() {
   const on = V.power;
   return `<div class="wrap homewrap"><div class="status"><div class="line">${logo(30)}<b>${on ? '켜져 있어요' : '꺼져 있어요'}</b>${sw('power', on)}</div>`
     + `<div class="chips">${(HOOKS.status?.() || STATUS).map(([tone, label, area]) => `<button class="chip ${tone}" data-go="${area}">${label}</button>`).join('')}</div>`
     + quotaBar()
-    + `<div class="chips"><button class="btn sm pri" data-go="setup">${ic('bolt', 16)}빠른 설정</button></div></div>`
+    // Beside 빠른 설정: what is on, each a chip to switch it off or on without going to its place.
+    + `<div class="chips quickrow"><button class="btn sm pri" data-go="setup">${ic('bolt', 16)}빠른 설정</button>${(HOOKS.quickToggles?.() || QUICK_TOGGLES).map(([id, label, on]) => `<button class="qtog${on ? ' on' : ''}" data-qtog="${id}" aria-pressed="${!!on}">${label}</button>`).join('')}</div></div>`
     + `<div class="tiles home">${HOME.flatMap(group => group.tiles).map(([id, sum]) => tile(id, sum)).join('')}</div>`
     + (HOOKS.real ? `</div>` : `<h2>검사용</h2><div class="card"><div class="row tap" data-go="chat"><div class="name"><span>채팅 화면 보기</span></div><div class="ctl">${ic('chev', 18)}</div></div><div class="row tap" data-go="plan"><div class="name"><span>계획 보기</span></div><div class="ctl">${ic('chev', 18)}</div></div>`
     + `<div class="row"><div class="name"><span>예전 이름 같이 보기</span></div><div class="ctl">${sw('showOld', V.showOld)}</div></div></div></div>`);
@@ -2863,6 +2874,12 @@ document.addEventListener('click', event => {
     const next = now.includes(val) ? now.replace(val, '') : now + val;
     if (!next) { toast('하나는 켜 두어야 해요'); return; }
     V[id] = next; fresh = id; HOOKS.changed?.(id, next); redraw(); return;
+  }
+  // A switch beside 빠른 설정: the plugin turns it over and the home is drawn again.
+  if ((el = hit('[data-qtog]'))) {
+    const id = el.dataset.qtog;
+    if (HOOKS.quickToggle) { void Promise.resolve(HOOKS.quickToggle(id)).then(() => redraw(), () => redraw()); return; }
+    const row = QUICK_TOGGLES.find(one => one[0] === id); if (row) row[2] = !row[2]; redraw(); return;
   }
   // A tile row's button opens its tiles over the sheet (or closes them); a tile chosen there closes them too.
   if ((el = hit('[data-tilepop]'))) { tilePop = tilePop === el.dataset.tilepop ? '' : el.dataset.tilepop; redraw(); return; }
