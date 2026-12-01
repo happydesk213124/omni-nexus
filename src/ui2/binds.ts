@@ -45,7 +45,7 @@ export interface ShellRow {
   min?: number;
   max?: number;
 }
-type Special = 'theme' | 'doneSound' | 'personTag' | 'comicShare' | 'povShare' | 'family' | 'size' | 'orient' | 'keys' | 'key' | 'llmSource' | 'llmProvider' | 'secretText'
+type Special = 'theme' | 'doneSound' | 'personTag' | 'comicShare' | 'povShare' | 'family' | 'size' | 'orient' | 'globalRef' | 'keys' | 'key' | 'llmSource' | 'llmProvider' | 'secretText'
   | 'ttsPower' | 'rate' | 'rates' | 'narrVol' | 'tags' | 'showName' | 'trProvider' | 'trLang' | 'slots' | 'twoFlags' | 'placeModule' | 'faceTag' | 'faceWords' | 'orOwn' | 'jevSite' | 'embedSite' | 'deeplPlan' | 'notePreset' | 'noteText' | 'bundle' | 'clipFolder' | 'termSfx' | 'costume' | 'pick' | 'refParts';
 
 const VALUE_KINDS = new Set(['sw', 'seg', 'togs', 'sel', 'num', 'range', 'pct', 'text', 'area', 'tint', 'key']);
@@ -79,6 +79,7 @@ export function forSlot(row: ShellRow, slot: string | undefined): ShellRow | und
 }
 
 /** The picture size every non-comic picture uses while 그림 비율 알아서 is off (generation.ts → canvasDimsForShot). */
+const isOn = (value: unknown): boolean => !['', 'none', 'off', 'false', '0'].includes(String(value ?? '').trim().toLowerCase());
 const naiDims = (): [number, number] => [Number(read('nai.width')) || 832, Number(read('nai.height')) || 1216];
 export const family = (): '5' | '4' => (String(read('nai.model') || '').includes('nai-diffusion-5') ? '5' : '4');
 /** The rows where the reader chose 직접 (a size, a model name, a site): it stays chosen even while what is typed equals a listed choice. */
@@ -115,6 +116,9 @@ const READ: Record<Special, (row: ShellRow) => unknown> = {
     return !ownSize.has(row.id) && (row.o || []).some(([value]) => value === size) ? size : 'custom';
   },
   orient: () => { const [width, height] = naiDims(); return width > height ? 'l' : height > width ? 'p' : 's'; },
+  // 모든 그림에 · 보내는 방법: the two 1.x switches (참고 이미지, Vibe) as one choice. Both on sent no Vibe anyway
+  // (NovelAI takes none beside a Precise Reference), so the reference wins the reading.
+  globalRef: () => (isOn(read('nai.image_reference')) ? 'ref' : isOn(read('nai.vibe_transfer')) ? 'vibe' : 'off'),
   // Keys are never read back: the count of stored ones is.
   keys: row => Number(read(`${one(row)}_configured`) || 0),
   // Plugin settings report a stored key as `…_configured`; the device stores hold the key itself.
@@ -178,6 +182,8 @@ const WRITE: Record<Special, (value: unknown, row: ShellRow) => Record<string, u
     const [width, height] = String(value).split('x').map(Number);
     return width && height ? { [row.dims![0]]: width, [row.dims![1]]: height } : {};
   },
+  // Each picture stays stored: choosing a way only says which one is sent.
+  globalRef: value => ({ 'nai.image_reference': value === 'ref' ? 'file' : 'none', 'nai.vibe_transfer': value === 'vibe' ? 'file' : 'none' }),
   // 그림 모양 (그림 비율 알아서 off): only the shape changes, the size the reader set in API 연결 stays. A square turns
   // to the usual 832×1216 / 1216×832, since it has no long side to keep; a square is as big as the picture was.
   orient: value => {

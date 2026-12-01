@@ -30,17 +30,23 @@ async function post(path: string, body: unknown, timeout = 60000): Promise<void>
   if (!reply || reply.ok === false) throw new Error(reply?.error?.message || '요청에 실패했어요');
 }
 
-/** The two pictures every drawing can use: where each is put, and where it is taken away. */
+/**
+ * 그림 › 모든 그림에: the two pictures every drawing can use, where each is put and where it is taken away. Putting one
+ * in also makes it the one sent (보내는 방법 shows the way of the picture just put in); the other stays stored.
+ */
 const PICTURES: Record<string, { put: (image_b64: string) => Promise<void>; clear: () => Promise<void> }> = {
-  '모든 그림에 · 정밀 참고 그림': { put: image_b64 => post('/v1/nai/reference', { image_b64 }), clear: () => post('/v1/nai/reference/clear', {}) },
+  '정밀 참고 그림': { put: async image_b64 => { await post('/v1/nai/reference', { image_b64 }); await write('nai.vibe_transfer', 'none'); }, clear: () => post('/v1/nai/reference/clear', {}) },
   // The picture is encoded with the strength and the amount of information set beside it, as the 1.x upload sent them.
-  '모든 그림에 · Vibe 그림': {
-    put: image_b64 => post('/v1/nai/vibe', { image_b64, information_extracted: Number(read('nai.vibe_transfer_information_extracted') ?? 1), strength: Number(read('nai.vibe_transfer_strength') ?? 0.6) }, 120000),
+  'Vibe 그림': {
+    put: async image_b64 => {
+      await post('/v1/nai/vibe', { image_b64, information_extracted: Number(read('nai.vibe_transfer_information_extracted') ?? 1), strength: Number(read('nai.vibe_transfer_strength') ?? 0.6) }, 120000);
+      await write('nai.image_reference', 'none');
+    },
     clear: () => post('/v1/nai/vibe/clear', {}),
   },
 };
 /** The picture a row of 그림 holds now (the settings carry a preview of each while one is set). */
-export const drawPicture = (row: string): string => String(read(row === '모든 그림에 · 정밀 참고 그림' ? 'nai.reference_preview_url' : row === '모든 그림에 · Vibe 그림' ? 'nai.vibe_preview_url' : '') || '');
+export const drawPicture = (row: string): string => String(read(row === '정밀 참고 그림' ? 'nai.reference_preview_url' : row === 'Vibe 그림' ? 'nai.vibe_preview_url' : '') || '');
 
 export function act(name: string, where: string, place: string, kit: Kit): boolean {
   const fail = (error: unknown): void => kit.toast(String((error as Error)?.message || error).slice(0, 160));
@@ -55,7 +61,8 @@ export function act(name: string, where: string, place: string, kit: Kit): boole
   }
 
   const picture = / (고르기|지우기)$/.exec(name);
-  if (picture && PICTURES[name.slice(0, picture.index)]) {
+  // Only in 그림: a style's sheet has a 「Vibe 그림」 of its own (lists-style.ts).
+  if (picture && place === 'draw' && PICTURES[name.slice(0, picture.index)]) {
     const row = PICTURES[name.slice(0, picture.index)]!;
     if (picture[1] === '지우기') { then(row.clear().then(() => actions()?.reload?.()), '그림을 뺐어요'); return true; }
     void pickFile('image/*').then(async file => {

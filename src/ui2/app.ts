@@ -30,6 +30,7 @@ import { loadNotes, presetOptions } from './notes';
 import { runShell, shellCss, shellMarkup } from './shell.generated';
 import { act as backupAct, bundleOptions, loadBundles } from './backup';
 import { act as buttonAct, cacheNote, drawPicture } from './buttons';
+import { likenessSent, type SentLine } from './likeness';
 import { act, body, confirm, done, seen, sheetBelow, slotNow, state, type Sheet, type Ui } from './sheets';
 import { onSaveError, read, watchStores, write } from './store';
 
@@ -404,6 +405,8 @@ const HOOKS = {
     return sheet.arg === 'bg+' ? '새 배경' : sheet.arg === 'bg-samples' ? '샘플 장소' : '더 보기';
   },
   foot: (sheet: Sheet): [string, string?][] | undefined => listOf(sheet)?.foot?.(),
+  // 그림 › 모든 그림에 › 지금 보내는 것
+  sent: (): SentLine[] => likenessSent(),
   thumb: (row: { n?: string }): string => (opened?.key === 'style' ? stylePicture(String(row.n || '')) : opened?.key === 'char' ? charPicture(String(row.n || '')) : drawPicture(String(row.n || ''))),
   // A tile row's picture: 이 채팅 노트's styles show their 참고컷.
   tile: (row: { id?: string; key?: string }, value: string): string => (row.id === 'noteChatStyle' || row.id === 'noteBotStyle' ? styleLookById(value) : row.key === 'chr:costume' ? costumePicture(Number(value)) : ''),

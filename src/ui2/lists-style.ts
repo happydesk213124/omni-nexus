@@ -154,7 +154,7 @@ export function styleLookById(id: string): string {
 export function stylePicture(row: string): string {
   const preset = byId(editing);
   if (!preset) return '';
-  return row === '예시 그림' ? lookOf(preset) : row === 'Vibe 그림' ? picture(preset.vibe_preview_url || getPresetVibePreviewUrl(String(preset.id))) : '';
+  return row === '예시 그림' ? lookOf(preset) : row === 'Vibe 그림' || row === '그림체 그림' ? picture(preset.vibe_preview_url || getPresetVibePreviewUrl(String(preset.id))) : '';
 }
 
 const base64 = async (file: Blob): Promise<string> => {
@@ -267,8 +267,13 @@ export const STYLE_LIST: Provider = {
       tools.confirm(`「${preset.name}」 스타일 지우기`, async () => { await remove([editing]); tools.close(); tools.toast('지웠어요'); tools.redraw(); });
       return true;
     }
-    // The two pictures of a style: 고르기 on the 예시 그림 row puts a 참고컷 in, on the Vibe 그림 row the style's own vibe picture.
-    const picked = /^(예시 그림|Vibe 그림) 고르기$/.exec(name);
+    // The style's own picture (Vibe 그림 on NAI4.5, 그림체 그림 on NAI5: one stored picture) taken out.
+    if (name === 'Vibe 그림 지우기' || name === '그림체 그림 지우기') {
+      void actions()?.request?.('/v1/nai/vibe/clear', { preset_id: editing }, 60000).then(async () => { await actions()?.reload?.(); tools.toast('그림을 뺐어요'); tools.redraw(); }, fail);
+      return true;
+    }
+    // The two pictures of a style: 고르기 on the 예시 그림 row puts a 참고컷 in, on the Vibe 그림 (그림체 그림) row the style's own picture.
+    const picked = /^(예시 그림|Vibe 그림|그림체 그림) 고르기$/.exec(name);
     if (picked) {
       void tools.file('image/*').then(async file => {
         if (!file) return;

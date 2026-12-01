@@ -99,7 +99,7 @@ import { imageLocation, putImageLocation } from '../storage/stores';
 import { findAssetMessage } from '../storage/asset-message';
 import { cardWithPreset } from '../domain/style-presets/binding';
 import { getConfig } from './context';
-import { charRefChoice, ensureCharRefVibeEncoded, ensurePresetVibeEncoded, ensureVibeEncoded, getReferenceImageBytes } from './nai-assets';
+import { charRefChoice, ensureCharRefVibeEncoded, ensurePresetVibeEncoded, ensureVibeEncoded, getPresetVibeTransfer, getReferenceImageBytes } from './nai-assets';
 import { getPrompt } from './settings';
 import { comfyRegionImageSources } from './comfy-images';
 
@@ -733,6 +733,28 @@ export async function generateImage(
           { message: String((err as Error)?.message || err), character_id: cid, scope },
           'warn',
         );
+      }
+    }
+  }
+
+  // NAI5 has no Vibe Transfer: a style's own picture (stored as its vibe image, 2.0's 그림체 그림) goes as a Precise
+  // Reference of the art style instead, so a NAI5 style is not left without it.
+  if (isNaiV5(routeModel) && presetId) {
+    const own = await getPresetVibeTransfer(presetId).catch(() => null);
+    if (own?.png && own.png.byteLength > 0) {
+      let strength = Number(nai.vibe_transfer_strength ?? 0.6);
+      let fidelity = Number(own.information_extracted ?? 1);
+      if (Number.isNaN(strength)) strength = 0.6;
+      if (Number.isNaN(fidelity)) fidelity = 1;
+      try {
+        characterRefs.push({
+          image: await prepareDirectorReferenceWebp(own.png, 0.5, refShape),
+          type: 'style',
+          strength: Math.max(0.01, Math.min(5, strength)),
+          fidelity: Math.max(0.01, Math.min(1, fidelity)),
+        });
+      } catch (err) {
+        dbg('nai.preset_ref.prepare_fail', { message: String((err as Error)?.message || err), preset_id: presetId }, 'warn');
       }
     }
   }
