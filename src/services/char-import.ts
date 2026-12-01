@@ -65,7 +65,15 @@ export interface AnalyzeAssetLookOptions {
   assetName?: unknown;
   sessionId?: unknown;
   characterId?: unknown;
+  /** 에셋에서 고르기 › 고급 명령: what the reader asks of this reading, in their words ("옷만", "머리색은 로어북대로"). */
+  instruction?: unknown;
 }
+
+/** The reader's own words for a reading, put after everything else so they win over the defaults. */
+const readingInstruction = (raw: unknown): string => {
+  const text = cleanText(raw, 800);
+  return text ? `The user's own instruction for reading this picture. Follow it over the defaults above, still answering JSON only with the look slots:\n${text}` : '';
+};
 
 interface ImportPick {
   kind: ImportKind;
@@ -563,6 +571,8 @@ export async function analyzeAssetLook(
       messages.push(...await characterImageInput([{ name: cleanText(opts.assetName) || name, trigger: name, bytes }],
         getConfig().card.image_analysis_separate === true));
     }
+    const asked=readingInstruction(opts.instruction);
+    if(asked)messages.push({role:'user',content:asked});
     const looks=stampIdentity(await parseLooks(messages,'asset_char'),[row]);
     if(!looks.length)throw new Error('에셋 태거가 외형 정보를 반환하지 않았습니다.');
     return normalizeAnalyzedAssetLook(looks[0]!, 'metadata', packed.weightMap||new Map());
@@ -573,7 +583,8 @@ export async function analyzeAssetLook(
     const head=[entry.comment,...parseAliasList(entry.keys),...parseAliasList(entry.key)].join(' ').toLocaleLowerCase();
     return needles.some(needle=>head.includes(needle));
   }).map(entry=>cleanText(entry.content,1600)).filter(Boolean).join('\n').slice(0,2500);
-  const look=await runVisionAutotagLook(bytes,{loreRef});
+  const asked=readingInstruction(opts.instruction);
+  const look=await runVisionAutotagLook(bytes,{loreRef,...(asked?{loreExtraPriority:asked}:{})});
   return normalizeAnalyzedAssetLook(look as unknown as Record<string,unknown>,'vision');
 }
 

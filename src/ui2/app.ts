@@ -22,7 +22,7 @@ import { loadChatNote, loadNotePresets, NOTE_PRESET_FIELD, notePresetAct, notePr
 import { onPlayState } from './play-state';
 import { forgetNoteOutfits, loadNoteOutfits, NOTE_FIND_FIELD, noteOutfitsAct, noteOutfitsBody, noteOutfitsChange, notePeopleFrom } from './note-outfits';
 import { clearLog, clearScroll, logBody, logText, newsBody, probeBody, probeText, runProbe, scrollBody, scrollText } from './news';
-import { assetModules, assetsAct, assetsBelow, assetsCanCheck, assetsOpen, closeAssets, loadAssets, openAssets } from './assets';
+import { assetModules, assetsAct, assetsBelow, assetsCanCheck, assetsHasOptions, assetsOpen, assetsSearch, closeAssets, loadAssets, openAssets } from './assets';
 import { adoptPicked, botsAct, botsBody, loadBots } from './chars-bots';
 import { cleanPicked, loadOrphans, orphansBody, orphansPicked, toggleOrphan } from './orphans';
 import { applySetup, checkSetupKey, loadSetup, resetSetup, setupFlags, setupKeyOf, setupPreset, setupReady, setupRows, setupTail } from './setup';
@@ -103,7 +103,7 @@ const HOOKS = {
       if (sheet.key === 'charBots') void loadBots(() => { if (host?.isConnected) api?.redraw(); });
       if (sheet.key === 'assets') {
         openAssets(stack?.some(under => under.key === 'char') ? CHAR_ASSETS : STYLE_ASSETS);
-        if (api) api.V['find:assets'] = '';
+        if (api) api.V['find:assets'] = assetsSearch();
         void loadAssets(() => { if (host?.isConnected) api?.redraw(); }, (key, url) => {
           const pic = host?.shadowRoot?.querySelector<HTMLElement>(`[data-asset="${CSS.escape(key)}"] .pic`);
           if (pic) pic.style.backgroundImage = `url('${url}')`;
@@ -123,7 +123,7 @@ const HOOKS = {
     if (R.termSfx && sheet?.key === 'term') R.termSfx.o = effectOptions();
     if (sheet?.key === 'sort') { const about = askScope(); V.askHasSource = about.source ? '1' : '0'; if (R.askInfo) (R.askInfo as ShellRow & { n?: string }).n = about.scope; if (R.askText) R.askText.ph = about.example; }
     // 이 채팅 노트: the styles there are, for the chat (which may follow its bot) and for the bot.
-    if (sheet?.key === 'assets') { V.astCheck = assetsCanCheck() ? '1' : '0'; if (R.astModule) R.astModule.o = assetModules(); }
+    if (sheet?.key === 'assets') { V.astCheck = assetsCanCheck() ? '1' : '0'; V.astChar = assetsHasOptions() ? '1' : '0'; if (R.astModule) R.astModule.o = assetModules(); }
     else if (assetsOpen() && !stack?.some(under => under.key === 'assets')) closeAssets();
     if (sheet?.key === 'voice') V.vocDesign = voiceDesigns() ? '1' : '0';
     // 목소리 ⋯ shows the list tools of the engine in use.

@@ -1,6 +1,7 @@
 import type { CharacterRecord } from '../core/types';
 import { uuid } from '../core/util/text';
 import { COSTUME_FIELDS, costumeRefUse } from '../domain/character/costume';
+import { normalizeGender } from '../domain/character/identity';
 import type { LookFolder } from '../domain/character/folders';
 import { getCharRefAssetBytes } from '../services/char-ref-module';
 import { deleteCharacter, upsertCharacter } from '../services/characters';
@@ -295,23 +296,60 @@ export function costumeState(): { index: number; male: boolean } {
  * 생김새 › 그림에서 읽기 · 에셋에서 읽기: what a picture shows is written into the costume being edited of the
  * character whose sheet is open. Only what the picture said: a field it left empty keeps what is written.
  */
-export async function looksFromPicture(file: File): Promise<string> {
+async function readLooks(record: CharacterRecord, file: File, note: string): Promise<{ looks: Record<string, string>; gender: string }> {
+  const read = await actions()?.request?.('/v1/characters/analyze-asset', { image_b64: await base64(file), name: record.name, aliases: record.aliases || [], asset_name: file.name, session_id: target.session_id, character_id: target.character_id, ...(note ? { instruction: note } : {}) }, 180000) as (Record<string, unknown> & { ok?: boolean; error?: { message?: string } }) | undefined;
+  if (!read || read.ok === false) throw new Error(read?.error?.message || '그림을 읽지 못했어요');
+  const looks = Object.fromEntries(COSTUME_FIELDS.map(key => [key, String(read[key] ?? '').trim()]).filter(([, value]) => value));
+  if (!Object.keys(looks).length) throw new Error(`「${file.name}」에서 읽은 외형이 없어요`);
+  return { looks, gender: String(read.gender || '') };
+}
+export async function looksFromPicture(file: File, note = ''): Promise<string> {
   const record = current();
   if (!record) throw new Error('캐릭터 시트를 연 뒤에 쓸 수 있어요');
   const scope = editing.scope;
-  const read = await actions()?.request?.('/v1/characters/analyze-asset', { image_b64: await base64(file), name: record.name, aliases: record.aliases || [], session_id: target.session_id, character_id: target.character_id }, 180000) as (Record<string, unknown> & { ok?: boolean; error?: { message?: string } }) | undefined;
-  if (!read || read.ok === false) throw new Error(read?.error?.message || '그림을 읽지 못했어요');
-  const looks = Object.fromEntries(COSTUME_FIELDS.map(key => [key, String(read[key] ?? '').trim()]).filter(([, value]) => value));
-  if (!Object.keys(looks).length) throw new Error('그림에서 읽은 외형이 없어요');
+  const { looks, gender } = await readLooks(record, file, note);
   const costumes = costumesOf(record).map(costume => ({ ...costume })), index = Math.min(at, costumes.length - 1);
   Object.assign(costumes[index]!, looks);
-  await save(scope, { id: record.id, name: record.name, ...(index === 0 ? looks : {}), ...(!record.gender && read.gender ? { gender: String(read.gender) } : {}), costumes, active_costume: index });
+  await save(scope, { id: record.id, name: record.name, ...(index === 0 ? looks : {}), ...(!record.gender && gender ? { gender } : {}), costumes, active_costume: index });
   return `그림에서 ${Object.keys(looks).length}칸을 읽어 넣었어요`;
 }
-/** 캐릭터 시트 › 에셋에서 읽기: the asset tapped is read as the picture above. */
+/**
+ * 에셋에서 고르기 › 코스튬으로 추가: each picture becomes a costume of its own, named after the picture, its looks read
+ * from it and the picture kept as that costume's (what 닮게 그리기 sends while it is worn). A field the picture says
+ * nothing of stays as the default ('[base]'), as with 코스튬 추가.
+ */
+export async function costumesFromPictures(files: File[], note: string, progress: (text: string) => void): Promise<string> {
+  const scope = editing.scope, id = editing.id;
+  for (const [n, file] of files.entries()) {
+    progress(`${n + 1} / ${files.length} · 「${file.name}」에서 외형을 읽는 중…`);
+    const before = rows[scope].find(row => String(row.id) === id);
+    if (!before) throw new Error('캐릭터 시트를 연 뒤에 쓸 수 있어요');
+    const { looks, gender } = await readLooks(before, file, note);
+    // Read again after the wait: a costume added meanwhile (the one before this) is kept.
+    const record = rows[scope].find(row => String(row.id) === id) || before;
+    const costumes = costumesOf(record).map(costume => ({ ...costume }));
+    const name = file.name.replace(/\.(png|jpe?g|webp|gif|avif)$/i, '').trim() || `costume${costumes.length}`;
+    const sex = normalizeGender(gender);
+    costumes.push({ name, ...Object.fromEntries(COSTUME_FIELDS.map(key => [key, '[base]'])), ...looks, ...(sex && sex !== normalizeGender(record.gender) ? { gender: sex } : {}) });
+    const index = costumes.length - 1;
+    await save(scope, { id: record.id, name: record.name, costumes, active_costume: index });
+    editing = { scope, id };
+    at = index;
+    progress(`${n + 1} / ${files.length} · 「${name}」 그림을 코스튬 그림으로 넣는 중…`);
+    await shot('/v1/characters/costume-image', { costume: index, image_b64: await base64(file) });
+  }
+  return `코스튬 ${files.length}벌을 더했어요`;
+}
+/** 캐릭터 시트 › 에셋에서 읽기: the asset tapped is read as the picture above, or several become costumes. */
 export const CHAR_ASSETS: AssetJob = {
   hint: '누르면 그 그림에서 외형을 읽어요 (글 모델을 한 번 써요)',
-  pick: (asset, blob) => looksFromPicture(new File([blob], asset.name, { type: blob.type || 'image/png' })),
+  pick: (asset, blob, note) => looksFromPicture(new File([blob], asset.name, { type: blob.type || 'image/png' }), note),
+  // As 1.x's dialog: the search starts with every name the character goes by, so their pictures come first.
+  search: () => {
+    const record = current();
+    return record ? [...new Set([record.name, record.given_name, ...(record.aliases || [])].map(name => String(name || '').trim()).filter(Boolean))].join(', ') : '';
+  },
+  many: (picked, note, progress) => costumesFromPictures(picked.map(({ asset, blob }) => new File([blob], asset.name, { type: blob.type || 'image/png' })), note, progress),
 };
 
 /** A person of the roster by a name they go by (this chat's before the shared ones): a button outside the window opens their sheet. */

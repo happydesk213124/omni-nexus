@@ -130,6 +130,9 @@ h2 { margin: 22px 4px 8px; font-size: var(--f-s); font-weight: 600; color: var(-
 .card { border-radius: var(--r-card); background: var(--panel); overflow: hidden; }
 .row { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 8px 14px; border-top: 1px solid var(--line); }
 .card > .row:first-child, .kids > .row:first-child { border-top: 0; }
+.row.swunder { flex-wrap: wrap; row-gap: 4px; padding: 10px 14px; }
+.row.swunder > .name { flex: 1; min-width: 0; }
+.row.swunder > .under { flex-basis: 100%; }
 .row.col { flex-direction: column; align-items: stretch; gap: 8px; padding: 12px 14px; }
 .row.col .ctl { flex-wrap: wrap; }
 .row.col .seg { width: 100%; }
@@ -369,6 +372,13 @@ button.thumb { border: 0; padding: 0; cursor: zoom-in; }
 /* a search field standing alone in a sheet, the tiles of pictures to pick from, and the button that shows more */
 .find.box { margin-top: 12px; background: var(--panel-2); }
 .grid.picks { margin-top: 10px; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+/* 말로 고치기: the box is what the sheet is for, so it is given the room */
+.row[data-id="tellText"] textarea { min-height: 200px; }
+/* 코스튬으로 추가: how many are ticked and the button that adds them, kept in sight while the tiles scroll */
+.pickbar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 8px 8px 12px; border-radius: var(--r-ctl, 12px); background: var(--panel-2); box-shadow: 0 6px 14px -8px rgb(0 0 0 / .5); font-size: var(--f-s); }
+.pickbar span { flex: 1; min-width: 0; color: var(--mute); }
+.pickbar .btn[disabled] { opacity: .45; pointer-events: none; }
+.grid.picks .item .check { font-weight: 800; }
 .grid.picks .pic { aspect-ratio: 1; background-size: contain; background-repeat: no-repeat; background-position: center; }
 /* a row whose choice is square tiles (a style by its 참고컷): one button with what is chosen; its tiles pop up over the
    sheet, dimming it, with a scroll of their own (the sheet is the positioned box; the page's scroll does not hold them) */
@@ -1840,8 +1850,10 @@ for (const key of ['menu:목소리', 'menu:음악', 'menu:효과음', 'menu:낱�
 /* 말로 고치기 (캐릭터 시트): 시킬 말을 적으면 글 모델이 고칠 것을 내놓고, 확인한 뒤에 고친다. 자주 쓰는 말 · 덧붙일 말 · 기록은 아직 없다 (실제 창에서 뺀다) */
 {
   const [main] = SHEETS.tell.sections;
-  Object.assign(main.rows.find(row => row.n === '시킬 말'), { id: 'tellText' });
+  Object.assign(main.rows.find(row => row.n === '시킬 말'), { id: 'tellText', under: '적은 대로 글 모델이 외형을 고쳐요. 바뀔 것을 먼저 보여 주고, 확인하면 저장해요.' });
   Object.assign(main.rows.find(row => row.n === '로어북도 보여 주기'), { id: 'tellLore' });
+  // Under the box, words to start from: a tap puts them in (the sheet had nothing below and looked empty).
+  main.rows.splice(1, 0, { id: 'tellIdeas', n: '예', k: 'chips', addTo: 'tellText', o: [['머리를 길게'], ['안경 추가'], ['교복으로 갈아입히기'], ['키를 크게'], ['눈을 빨갛게'],['소품은 빼기'], ['옷은 그대로, 머리만']] });
   for (const row of main.adv) row.soon = true;
 }
 /* 관리 › 안 쓰는 캐릭터 기억: 없어진 봇의 캐릭터 · 폴더, 옮기고 남은 옛 사본을 보여 주고 고른 것만 지운다 */
@@ -1901,10 +1913,16 @@ AREAS.setup = { name: '빠른 설정', old: '⚡ 빠른 설정 (여섯 단계 �
 ] };
 /* Risu의 그림 하나를 고르는 시트: 이 봇의 에셋이나 켜 둔 모듈의 그림. 스타일 ⋯ 「봇 · 모듈에서 가져오기」는 고른 그림에 든 설정으로
    스타일을 만들고, 캐릭터 시트 「에셋에서 읽기」는 고른 그림에서 외형을 읽는다 (예전: 에셋에서 · 모듈에서 창) */
-SHEETS.assets = { title: () => '에셋에서 고르기', sections: [{ t: '어디서', rows: [
+/* The section has no title: its first row is 어디서 already. For a character (astChar) two more rows: 코스튬으로 추가
+   ticks several pictures, each a new costume; 고급 명령, folded, opens a box for words to the reading model. */
+SHEETS.assets = { title: () => '에셋에서 고르기', sections: [{ t: '', rows: [
   { id: 'astFrom', n: '어디서', k: 'seg', v: 'character', o: [['character', '이 봇의 에셋'], ['module', '켜 둔 모듈']] },
   { id: 'astModule', n: '모듈', k: 'sel', v: '', o: [['', '모듈을 골라 주세요'], ['0', '삽화 모듈']], when: ['astFrom', ['module']] },
   { id: 'astOnly', n: 'NovelAI 정보가 든 그림만', note: '하나씩 열어 봐서 오래 걸릴 수 있어요', k: 'sw', v: false, when: ['astCheck', ['1']] },
+  { id: 'astMany', n: '코스튬으로 추가', k: 'sw', v: false, when: ['astChar', ['1']], unders: { false: '누르면 지금 코스튬에 그 그림의 외형을 읽어 넣어요.', true: '여러 장 골라 한 장마다 새 코스튬으로 더해요. 그 그림이 코스튬 그림이 돼요.' } },
+  { id: 'astAdv', n: '고급 명령', k: 'sw', v: false, when: ['astChar', ['1']], kids: [
+    { id: 'astNote', n: '읽을 때 시킬 말', k: 'area', v: '', ph: '예: 옷만 읽어 줘, 머리색은 로어북대로, 소품은 빼 줘' },
+  ] },
 ] }], below: () => `<label class="find box"><input placeholder="에셋 이름 · 쉼표로 여러 낱말" data-in="find:assets" value=""></label><p class="hint">6개 · 누르면 그 그림을 써요</p><div class="grid picks"><button class="item"><span class="pic"></span><b>교복 전신</b></button><button class="item"><span class="pic"></span><b>수영복</b></button><button class="item"><span class="pic"></span><b>겨울 코트</b></button><button class="item"><span class="pic"></span><b>파자마</b></button><button class="item"><span class="pic"></span><b>정장</b></button><button class="item"><span class="pic"></span><b>메이드복</b></button></div>` };
 for (const row of SHEETS['menu:스타일'].sections[0].rows) if (row.n === '봇 · 모듈에서 가져오기') row.open = 'assets';
 SHEETS.char.tabs[0].sections[1].rows.find(row => row.k === 'btn').o.splice(1, 0, ['에셋에서 읽기', '', 'assets']);
@@ -2312,7 +2330,7 @@ const BIND = [
   ['#qsHelper', 'qs:helper', {}], ['#qsHelperModel', 'qs:helperModel', {}], ['#qsPicker', 'qs:picker', {}],
   ['#qsNaiKey', 'qs:naiKey', {}], ['#qsRouterKey', 'qs:routerKey', {}], ['#qsFishKey', 'qs:fishKey', {}],
   // Risu의 그림을 고르는 시트: 어디서 · 어느 모듈 · 쓸 수 있는 그림만 (창 안에서만, src/ui2/assets.ts)
-  ['#astFrom', 'ast:from', {}], ['#astModule', 'ast:module', { v: '', special: 'pick' }], ['#astOnly', 'ast:only', {}],
+  ['#astFrom', 'ast:from', {}], ['#astModule', 'ast:module', { v: '', special: 'pick' }], ['#astOnly', 'ast:only', {}], ['#astMany', 'ast:many', {}], ['#astAdv', 'ast:adv', {}], ['#astNote', 'ast:note', {}],
   // 스타일 편집 시트
   ['@style/기본/이름', 'sty:name', {}], ['@style/기본/모델', 'sty:family', { v: 'v4' }], ['@style/기본/쓰는 순서', 'sty:order', {}],
   ['@style/기본/넣을 태그', 'sty:positive', {}], ['@style/기본/뺄 태그', 'sty:negative', {}],
@@ -2841,6 +2859,8 @@ function costumeHtml(row) {
 /* A row of small chips after a label, in one line (외형's 불러오기 · 로어북 · 내 파일 · 에셋 · 말로).
    Each is [label, tone, sheet it opens, act it says] (the act is the label when not given). */
 function chipsHtml(row) {
+  // `addTo`: each chip is words put into that field (말로 고치기's examples), not a button of its own.
+  if (row.addTo) return `<div class="fillrow" data-id="${row.id}"><span class="flabel">${esc(row.n)}</span>${row.o.map(([label]) => `<button data-addto="${row.addTo}" data-text="${esc(label)}">${esc(label)}</button>`).join('')}</div>`;
   return `<div class="fillrow" data-id="${row.id}"><span class="flabel">${esc(row.n)}</span>${row.o.map(([label, tone, open, act]) => (open
     ? `<button class="${tone || ''}" data-open="${open}" data-arg="${esc(sheet?.arg || label)}">${label}</button>`
     : `<button class="${tone || ''}" data-act="${esc(act || label)}">${label}</button>`)).join('')}</div>`;
@@ -2858,11 +2878,13 @@ function rowHtml(row) {
   if (row.k === 'group') return groupHtml(row);
   const v = V[row.id], say = sayOf(row), open = EXP.has(row.id);
   const under = row.unders?.[String(v)] ?? row.under;
-  const wide = !!under || !!row.wide || row.k === 'area' || row.k === 'pick' || row.k === 'togs' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 14) || (row.k === 'btn' && row.o.length > 2);
+  // A switch keeps its place at the end of its line; its line under it goes the whole width below (not a column).
+  const swUnder = row.k === 'sw' && !!under && !row.wide;
+  const wide = (!!under && !swUnder) || !!row.wide || row.k === 'area' || row.k === 'pick' || row.k === 'togs' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 14) || (row.k === 'btn' && row.o.length > 2);
   const tap = row.k !== 'nav' ? '' : row.go ? ` tap" data-go="${row.go}` : ` tap" data-open="${row.open || ''}" data-arg="${esc(row.arg ?? row.n)}`;
   const kidsOn = row.kids && (row.on ? row.on.includes(String(v)) : (v && v !== '0'));
   const demo = open && INFO[row.info]?.demo;
-  return `<div class="row${wide ? ' col' : ''}${row.sub ? ' subrow' : ''}${row.pair ? ' paired' : ''}${lockOf(row)}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"${say && row.k !== 'nav' ? ` data-say="${row.id}"` : ''}><span>${row.n}</span>${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${say ? `<span class="say${open ? ' on' : ''}">${say}</span>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}${needOf(row) ? `<span class="old">붙일 때: ${needOf(row)}</span>` : ''}</div>${row.pair ? `<label class="pairsw">${row.pair.n.split(' ').slice(-2).join(' ')}${sw(row.pair.id, V[row.pair.id])}</label>` : ''}<div class="ctl">${control(row)}</div>${under ? `<p class="under ${row.tone || ''}">${esc(under)}</p>` : ''}</div>`
+  return `<div class="row${wide ? ' col' : ''}${swUnder ? ' swunder' : ''}${row.sub ? ' subrow' : ''}${row.pair ? ' paired' : ''}${lockOf(row)}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"${say && row.k !== 'nav' ? ` data-say="${row.id}"` : ''}><span>${row.n}</span>${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${say ? `<span class="say${open ? ' on' : ''}">${say}</span>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}${needOf(row) ? `<span class="old">붙일 때: ${needOf(row)}</span>` : ''}</div>${row.pair ? `<label class="pairsw">${row.pair.n.split(' ').slice(-2).join(' ')}${sw(row.pair.id, V[row.pair.id])}</label>` : ''}<div class="ctl">${control(row)}</div>${under ? `<p class="under ${row.tone || ''}">${esc(under)}</p>` : ''}</div>`
     + (demo ? `<div class="exp${fresh === row.id ? ' fresh' : ''}"><div class="demo">${demoHtml(demo)}</div></div>` : '')
     + (kidsOn ? `<div class="kids${fresh === row.id ? ' fresh' : ''}">${row.kids.filter(seen).map(rowHtml).join('')}</div>` : '');
 }
@@ -2872,7 +2894,7 @@ function sectionHtml(sec) {
   // A bare section is its rows alone: no heading, no card (외형's costume card is a card of its own).
   if (sec.bare) return `<section id="${sec.key}" class="bare">${rows.map(rowHtml).join('')}</section>`;
   const note = typeof sec.note === 'function' ? sec.note(V) : '';
-  return `<section id="${sec.key}"><h2>${sec.t}${note ? ` <em class="h2note">${esc(note)}</em>` : ''}</h2><div class="card">${rows.map(rowHtml).join('')}`
+  return `<section id="${sec.key}">${sec.t || note ? `<h2>${sec.t}${note ? ` <em class="h2note">${esc(note)}</em>` : ''}</h2>` : ''}<div class="card">${rows.map(rowHtml).join('')}`
     + (adv.length ? `${open ? `<div class="advrows${fresh === sec.key ? ' fresh' : ''}">${adv.map(rowHtml).join('')}</div>` : ''}<button class="adv" data-adv="${sec.key}" aria-expanded="${open}">${open ? '접기' : `고급 ${adv.length}개`} ${ic('chev', 14)}</button>` : '')
     + `</div></section>`;
 }
@@ -3220,6 +3242,12 @@ document.addEventListener('click', event => {
   }
   // A tile row's button opens its tiles over the sheet (or closes them); a tile chosen there closes them too.
   if ((el = hit('[data-tilepop]'))) { tilePop = tilePop === el.dataset.tilepop ? '' : el.dataset.tilepop; redraw(); return; }
+  if ((el = hit('[data-addto]'))) {
+    // What is typed so far is kept (the box may not have been let go of yet); the words go after it, once.
+    const id = el.dataset.addto, box = document.querySelector(`[data-in="${id}"]`), now = String(box?.value ?? V[id] ?? '').trim(), text = el.dataset.text;
+    if (now.split(/\s*,\s*/).includes(text)) return;
+    V[id] = now ? `${now.replace(/[,\s]+$/, '')}, ${text}` : text; HOOKS.changed?.(id, V[id]); redraw(); return;
+  }
   if ((el = hit('[data-set]'))) { if (el.closest('.tilepop')) tilePop = ''; V[el.dataset.set] = el.dataset.val; fresh = el.dataset.set; HOOKS.changed?.(el.dataset.set, V[el.dataset.set]); redraw(); return; }
   if ((el = hit('[data-step]'))) {
     const row = R[el.dataset.step], by = Number(el.dataset.by) * (row.step || 1);

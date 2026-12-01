@@ -16,8 +16,13 @@ export interface AssetJob {
   hint: string;
   /** Whether a picture is one this job can use (it holds NovelAI's recipe): offers "그런 그림만". */
   usable?: (blob: Blob) => Promise<boolean>;
-  /** The tapped picture. Resolves with what to say; the sheet then closes. A throw is shown and the sheet stays. */
-  pick: (asset: RisuNamedAsset, blob: Blob) => Promise<string>;
+  /** The tapped picture. Resolves with what to say; the sheet then closes. A throw is shown and the sheet stays.
+   *  `note` is what the reader wrote under 고급 명령 (blank when it is off). */
+  pick: (asset: RisuNamedAsset, blob: Blob, note: string) => Promise<string>;
+  /** What the search starts with (a character's name and the names they go by, as 1.x's dialog did). */
+  search?: () => string;
+  /** 코스튬으로 추가: several pictures picked with a tick, handed over together. Its presence shows the switch. */
+  many?: (picked: Array<{ asset: RisuNamedAsset; blob: Blob }>, note: string, progress: (text: string) => void) => Promise<string>;
 }
 type Module = Record<string, unknown> & { assets?: unknown };
 
@@ -27,6 +32,10 @@ const esc = (text: unknown): string => String(text ?? '').replace(/[&<>"']/g, ch
 let job: AssetJob | null = null, from: 'character' | 'module' = 'character', only = false;
 let own: RisuNamedAsset[] = [], modules: Module[] = [], moduleAt = '', assets: RisuNamedAsset[] = [];
 let status = '', showing = PAGE, busy = false, ticket = 0, lastFind = '';
+// 코스튬으로 추가 (a tick on each tile, in the order picked) and 고급 명령 (the reader's words for the reading).
+let many = false, adv = false, note = '', chosen: string[] = [];
+/** A ticked picture by its key: it may be ticked in the bot's list and the window then turned to a module's. */
+const picks = new Map<string, RisuNamedAsset>();
 let tell: () => void = () => { /* nobody is looking yet */ };
 let paint: (key: string, url: string) => void = () => { /* no window yet */ };
 const thumbs = new Map<string, string>(), asked = new Set<string>(), verdicts = new Map<string, boolean>();
@@ -39,7 +48,12 @@ function forget(): void {
 }
 
 /** Says what the sheet is being opened for; the sheet itself is opened by the caller. */
-export function openAssets(next: AssetJob): void { job = next; from = 'character'; only = false; moduleAt = ''; assets = []; own = []; modules = []; status = ''; forget(); }
+export function openAssets(next: AssetJob): void { job = next; from = 'character'; only = false; moduleAt = ''; assets = []; own = []; modules = []; status = ''; many = false; chosen = []; picks.clear(); forget(); }
+/** Whether this job takes several pictures and words for the reading (the 코스튬으로 추가 and 고급 명령 rows show). */
+export const assetsHasOptions = (): boolean => !!job?.many;
+/** What the search starts with for this job. */
+export const assetsSearch = (): string => job?.search?.() || '';
+const said = (): string => (adv ? note.trim() : '');
 export const assetsOpen = (): boolean => !!job;
 export function closeAssets(): void { job = null; ticket++; forget(); }
 
@@ -88,9 +102,12 @@ async function useModule(at: string): Promise<void> {
 }
 
 addStore('ast', {
-  get: () => ({ from, module: moduleAt, only }),
-  // The sheet's own choices: nothing is saved.
+  get: () => ({ from, module: moduleAt, only, many, adv, note }),
+  // The sheet's own choices: nothing is saved (the words for the reading stay until the window is closed, for the next picture).
   set: async patch => {
+    if (typeof patch.many === 'boolean') { many = patch.many; chosen = []; picks.clear(); }
+    if (typeof patch.adv === 'boolean') adv = patch.adv;
+    if (typeof patch.note === 'string') note = patch.note;
     if (patch.from === 'character' || patch.from === 'module') {
       from = patch.from; ticket++; status = ''; forget();
       assets = from === 'character' ? own : [];
@@ -149,11 +166,16 @@ export function assetsBelow(find: string): string {
   queueMicrotask(pump);
   const waiting = from === 'module' && !moduleAt;
   const line = status || (busy ? '그림을 읽는 중…' : waiting ? (modules.length ? '모듈을 골라 주세요.' : '켜 둔 모듈이 없어요.') : list.length ? `${list.length}개 · ${job.hint}` : assets.length ? '맞는 에셋이 없어요.' : '에셋이 없어요.');
+  const ticking = many && !!job.many;
   const tiles = shown.map(asset => {
-    const url = thumbs.get(asset.key);
-    return `<button class="item" data-act="에셋 · ${esc(asset.key)}" data-asset="${esc(asset.key)}" title="${esc(asset.name)}"><span class="pic"${url ? ` style="background-image:url('${esc(url)}')"` : ''}></span><b>${esc(asset.name)}</b></button>`;
+    const url = thumbs.get(asset.key), at = chosen.indexOf(asset.key);
+    // Ticking, a tap picks or unpicks; the number is the order the costumes are added in.
+    const act = ticking ? `에셋 고르기 · ${asset.key}` : `에셋 · ${asset.key}`;
+    return `<button class="item${at >= 0 ? ' on' : ''}" data-act="${esc(act)}" data-asset="${esc(asset.key)}" title="${esc(asset.name)}"><span class="pic"${url ? ` style="background-image:url('${esc(url)}')"` : ''}></span>${ticking ? `<i class="check">${at >= 0 ? at + 1 : ''}</i>` : ''}<b>${esc(asset.name)}</b></button>`;
   }).join('');
-  return `<label class="find box"><input placeholder="에셋 이름 · 쉼표로 여러 낱말" data-in="find:assets" value="${esc(find)}"></label><p class="hint">${esc(line)}</p>`
+  const bar = ticking ? `<div class="pickbar"><span>${chosen.length ? `${chosen.length}장 골랐어요` : '코스튬으로 만들 그림을 골라 주세요'}</span>${chosen.length ? '<button class="btn sm" data-act="에셋 고른 것 풀기">풀기</button>' : ''}<button class="btn sm pri" data-act="에셋 코스튬으로"${chosen.length && !busy ? '' : ' disabled'}>${chosen.length ? `코스튬 ${chosen.length}벌 더하기` : '코스튬으로 더하기'}</button></div>` : '';
+  return `<label class="find box"><input placeholder="에셋 이름 · 쉼표로 여러 낱말" data-in="find:assets" value="${esc(find)}"></label><p class="hint">${esc(ticking && !status && !busy && list.length ? `${list.length}개 · 누르면 골라져요. 한 장마다 새 코스튬이 되고, 그 그림에서 외형을 읽어요` : line)}</p>`
+    + bar
     + (tiles ? `<div class="grid picks">${tiles}</div>` : '')
     + (list.length > shown.length ? `<button class="btn more" data-act="에셋 더 보기">더 보기 · ${shown.length} / ${list.length}</button>` : '');
 }
@@ -162,6 +184,31 @@ export function assetsBelow(find: string): string {
 export function assetsAct(name: string, done: (said: string) => void): boolean {
   if (!job) return false;
   if (name === '에셋 더 보기') { showing += PAGE; tell(); return true; }
+  if (name === '에셋 고른 것 풀기') { chosen = []; picks.clear(); tell(); return true; }
+  if (name.startsWith('에셋 고르기 · ')) {
+    const key = name.slice('에셋 고르기 · '.length), asset = assets.find(one => one.key === key);
+    if (!busy && chosen.includes(key)) { chosen = chosen.filter(one => one !== key); picks.delete(key); }
+    else if (!busy && asset) { chosen = [...chosen, key]; picks.set(key, asset); }
+    tell();
+    return true;
+  }
+  if (name === '에셋 코스튬으로') {
+    const now = job, take = now.many, keys = [...chosen];
+    if (!take || !keys.length || busy) return true;
+    busy = true; status = ''; tell();
+    void (async () => {
+      // Kept from every list it was ticked in (the bot's, a module's): read now, one by one.
+      const picked: Array<{ asset: RisuNamedAsset; blob: Blob }> = [];
+      for (const key of keys) {
+        const asset = picks.get(key) || assets.find(one => one.key === key);
+        const blob = asset ? await read(asset) : null;
+        if (!asset || !blob) throw new Error(`에셋 그림을 읽지 못했어요 · ${asset?.name || key}`);
+        picked.push({ asset, blob });
+      }
+      return take(picked, said(), text => { if (job === now) { status = text; tell(); } });
+    })().then(text => { busy = false; chosen = []; if (job === now) done(text); }, error => { busy = false; status = String((error as Error)?.message || error).slice(0, 160); tell(); });
+    return true;
+  }
   if (!name.startsWith('에셋 · ')) return false;
   const key = name.slice('에셋 · '.length), asset = assets.find(one => one.key === key), now = job;
   if (!asset || busy) return true;
@@ -169,7 +216,7 @@ export function assetsAct(name: string, done: (said: string) => void): boolean {
   void (async () => {
     const blob = await read(asset);
     if (!blob) throw new Error('에셋 그림을 읽지 못했어요');
-    return now.pick(asset, blob);
+    return now.pick(asset, blob, said());
   })().then(said => { busy = false; if (job === now) done(said); }, error => { busy = false; status = String((error as Error)?.message || error).slice(0, 160); tell(); });
   return true;
 }

@@ -571,6 +571,7 @@ const WRITE_ROUTES: readonly Route[] = [
           assetName: body.asset_name || body.assetName,
           sessionId: body.session_id || body.sessionId,
           characterId: body.character_id || body.characterId,
+          instruction: body.instruction,
         }),
       );
     },
