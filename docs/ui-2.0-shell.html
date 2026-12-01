@@ -109,6 +109,12 @@ h2 { margin: 22px 4px 8px; font-size: var(--f-s); font-weight: 600; color: var(-
 .tile b { font-size: 15px; white-space: nowrap; }
 .tile span { font-size: var(--f-s); color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* the lists an area uses sit at its top, as the same tile made small */
+/* the chips under a place's head: places next to it and where its settings are; one row, scrolled sideways if long */
+.linkrow { display: flex; gap: 6px; margin: 2px 0 12px; padding: 2px 0; overflow-x: auto; scrollbar-width: none; }
+.linkrow::-webkit-scrollbar { display: none; }
+.linkchip { flex: none; height: 34px; padding: 0 12px 0 10px; gap: 6px; font-weight: 600; background: var(--panel); border: 1px solid var(--line); }
+.linkchip svg { color: var(--accent); }
+.linkchip.set { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
 .links { margin: 8px 0 0; }
 .links .tile { min-height: 0; display: flex; align-items: center; gap: 8px; padding: 10px 12px; }
 .links .tile .ic { margin: 0; }
@@ -2451,6 +2457,24 @@ SHEETS['menu:목소리'].sections[0].rows.splice(-1, 0,
 /* 이 채팅 노트 › 인물: 이 채팅에서 각자 입은 옷과 옷 상태(위 · 아래 각각 입음 · 풀어짐 · 벗음, 찢어짐). 사람을 누르면 그 사람만 보이고 거기서 고른다.
    1.x 세션 작가의 노트의 옷 상태 목록이 이것이다. 채팅 조작판의 인물 카드와 같은 값이다 */
 SHEETS.note.tabs.splice(1, 0, { name: '인물', html: () => `<p class="hint" style="margin:0 4px 10px">이 채팅에서 각자 입은 옷과 옷 상태예요. 누르면 바꿔요.</p><section><div class="card">${[['린', '교복 · 입음'], ['서준', '기본 · 위 풀어짐']].map(([who, now]) => `<div class="row tap" data-act="노트 인물 · ${who}"><i class="thumb"></i><div class="name"><span>${who}</span><span class="say on">${now}</span></div><div class="ctl"><span>고르기</span></div></div>`).join('')}</div></section>` });
+
+/* 장소마다 머리 아래 칩 한 줄: 옆 장소로, 그리고 이 장소의 설정이 있는 곳(다른 장소의 한 묶음)으로 바로.
+   효과음 ↔ 효과음 낱말처럼 서로 오가게, 목록 장소에는 그 설정 칩(효과음 설정 = 소리 › 효과음)을 둔다. 스크롤하면 같이 올라간다 */
+{
+  const set = (to, sec, label) => ({ to, sec, label });
+  Object.assign(AREAS.draw, { links: ['chars', 'styles', 'notes', 'gallery'] });
+  Object.assign(AREAS.sound, { links: ['voices', 'bgm', 'sfx', 'words'] });
+  Object.assign(AREAS.viewer, { links: ['chars', 'bgs', set('sound', '목소리', '목소리 설정')] });
+  Object.assign(AREAS.voices, { links: [set('sound', '목소리', '목소리 설정'), 'chars', 'bgm', 'sfx'] });
+  Object.assign(AREAS.bgm, { links: [set('sound', '음악', '음악 설정'), 'sfx', 'voices'] });
+  Object.assign(AREAS.sfx, { links: [set('sound', '효과음', '효과음 설정'), 'words', 'bgm'] });
+  Object.assign(AREAS.words, { links: ['sfx', set('sound', '효과음', '효과음 설정')] });
+  Object.assign(AREAS.chars, { links: [set('draw', '닮게 그리기', '닮게 그리기 설정'), 'voices', 'styles', 'bgs'] });
+  Object.assign(AREAS.bgs, { links: [set('viewer', '배경', '배경 설정'), 'chars', set('viewer', '캐릭터 표정', '표정 설정')] });
+  Object.assign(AREAS.styles, { links: [set('draw', '그림에 적을 것', '그림 설정'), 'chars', 'gallery'] });
+  Object.assign(AREAS.gallery, { links: [set('draw', '화질 · 저장', '저장 설정'), 'styles'] });
+  Object.assign(AREAS.notes, { links: ['draw', 'styles', 'chars'] });
+}
 </script>
 <script>
 /* ---------------------------------------------------------------- engine
@@ -2640,7 +2664,15 @@ function areaHtml(id) {
   const custom = HOOKS.page?.(id);
   if (custom) return custom;
   if (area.page) return `<div class="wrap">${PAGES[area.page]()}</div>`;
-  const links = area.links ? `<div class="tiles links">${area.links.map(to => tile(to)).join('')}</div>` : '';
+  // Where to go from here, as a row of chips under the head (it scrolls away with the page): a place next to this one,
+  // or a section of a place where this one's settings are ({ to, sec, label }). A tile each, it was a row of big
+  // buttons, one alone on a row a waste of room.
+  const linkChip = to => {
+    if (typeof to === 'string') return AREAS[to] ? `<button class="chip plain linkchip" data-go="${to}">${ic(to, 16)}${AREAS[to].name}</button>` : '';
+    const at = (AREAS[to.to]?.sections || []).findIndex(sec => sec.t === to.sec);
+    return `<button class="chip plain linkchip set" data-go="${to.to}"${at >= 0 ? ` data-then="${to.to}/${at}"` : ''}>${ic('manage', 16)}${to.label}</button>`;
+  };
+  const links = area.links ? `<div class="linkrow">${area.links.map(linkChip).join('')}</div>` : '';
   if (area.flags && !HOOKS.real) Object.assign(V, area.flags(V));
   const jump = area.jump === false ? '' : (area.sections || []).length > 2 ? `<div class="jump" id="jump">${area.sections.map((sec, at) => `<button class="chip plain" data-jump="${sec.key}" aria-pressed="${at === 0}">${sec.t}</button>`).join('')}</div>` : '';
   const tip = !V.tipDone && !area.lib ? `<button class="tip" data-sw="tipDone"><span>이름을 누르면 설명이 나와요 · 전부 보려면 ?</span><b>✕</b></button>` : '';
@@ -2928,7 +2960,8 @@ document.addEventListener('click', event => {
     return el.classList.contains('bad') ? openSheet('ask', el.dataset.act) : toast(HOOKS.real ? `${el.dataset.act} · 아직 연결되지 않았어요` : `${el.dataset.act} · 껍데기라 동작은 없어요`);
   }
   if ((el = hit('[data-open]'))) return openSheet(el.dataset.open, el.dataset.arg, Number(el.dataset.at || 0), el.closest('[data-id]')?.dataset.id || '');
-  if ((el = hit('[data-go]'))) return go(el.dataset.go);
+  // A settings chip goes to its place and on to its section there.
+  if ((el = hit('[data-go]'))) { const then = el.dataset.then; go(el.dataset.go); if (then) { jumpTo(then); setTimeout(() => { if (view.id === el.dataset.go && $('#main').scrollTop < 8) jumpTo(then); }, 160); } return; }
   if ((el = hit('[data-fv]'))) return peek();
   if ((el = hit('[data-say]'))) { const id = el.dataset.say; EXP.has(id) ? EXP.delete(id) : EXP.add(id); fresh = id; redraw(); }
 });
