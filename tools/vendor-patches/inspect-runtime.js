@@ -15,7 +15,10 @@ showFullscreen = async (f) => {
     ? f.image_url : f._nxAssetLoading || f._nxInspectError ? "" : Ie(f);
   const html = src
     ? `<img src="${h(src)}" style="display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;background:transparent" alt="전체 화면 이미지">`
-    : `<div role="status" style="color:#e8eef8;font:14px Segoe UI,sans-serif">${h(f._nxInspectError || "이미지 불러오는 중…")}</div>`;
+    // While the picture comes: a turning ring where it will be (the buttons are up already); an error in words.
+    : f._nxInspectError
+      ? `<div role="status" style="color:#e8eef8;font:14px Segoe UI,sans-serif">${h(f._nxInspectError)}</div>`
+      : `<div role="status" aria-label="이미지 불러오는 중" style="width:34px;height:34px;box-sizing:border-box;border-radius:50%;border:3px solid rgba(255,255,255,.18);border-top-color:#fff;animation:nxInspectSpin .8s linear infinite"></div>`;
   if (nxInspectImageHtml !== html) {
     await fullscreen.setInnerHTML(html);
     nxInspectImageHtml = html;
@@ -125,10 +128,13 @@ showFullscreen = async (f) => {
     if (!live()) return;
     // Mount the complete reserved layout before showing any image.
     if (opening) {
-      await root.setStyleAttribute("position:fixed;inset:0;z-index:100003;display:grid;grid-template-rows:minmax(0,1fr) auto;background:rgba(0,0,0,.92);");
-      await fullscreen.setStyleAttribute("position:relative;display:flex;min-width:0;min-height:0;pointer-events:auto;align-items:center;justify-content:center;padding:12px 12px 4px;box-sizing:border-box;");
-      if (typeof fullscreen.setAttribute === 'function') await fullscreen.setAttribute('x-inray-history-host','1');
-      await actionMenu.setStyleAttribute("display:flex;max-height:65dvh;overflow:auto;pointer-events:auto;background:transparent;align-items:flex-start;justify-content:center;padding:4px 10px max(10px,env(safe-area-inset-bottom));box-sizing:border-box;");
+      // One round of host writes, not four in a row: the layer, the picture's place and the buttons show together.
+      await Promise.all([
+        root.setStyleAttribute("position:fixed;inset:0;z-index:100003;display:grid;grid-template-rows:minmax(0,1fr) auto;background:rgba(0,0,0,.92);"),
+        fullscreen.setStyleAttribute("position:relative;display:flex;min-width:0;min-height:0;pointer-events:auto;align-items:center;justify-content:center;padding:12px 12px 4px;box-sizing:border-box;"),
+        typeof fullscreen.setAttribute === 'function' ? fullscreen.setAttribute('x-inray-history-host','1') : null,
+        actionMenu.setStyleAttribute("display:flex;max-height:65dvh;overflow:auto;pointer-events:auto;background:transparent;align-items:flex-start;justify-content:center;padding:4px 10px max(10px,env(safe-area-inset-bottom));box-sizing:border-box;"),
+      ]);
     }
     if (!live()) return;
     await showFullscreen(snapshot);
@@ -192,9 +198,12 @@ showFullscreen = async (f) => {
   const gen = t._inspectGen = (t._inspectGen || 0) + 1;
   actionCard = f; inspectOpen = true; pendingSheetHit = null;
   t._nxHostInspectOpen = true;
-  // 크게보기 sits above the floating viewer, so the viewer stays drawn beneath it and only stops working.
-  await nxFloatPause();
+  // 크게보기 sits above the floating viewer, so the viewer stays drawn beneath it and only stops working. It is told
+  // while the sheet paints, not before: the sheet covers it either way, and the open is not held up by it.
+  const pausing = nxFloatPause().catch(() => {});
   inspectGuardUntil = Date.now() + 400; inspectZones = []; inspectSheetEl = null;
   hidePressFill().catch(() => {});
-  return nxPaintInspect(f, gen, true);
+  const painted = nxPaintInspect(f, gen, true);
+  await pausing;
+  return painted;
 },

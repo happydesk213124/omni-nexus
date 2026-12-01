@@ -197,8 +197,9 @@ export function buildBaseParameters(req: T2iRequest): Record<string, unknown> {
     params.reference_information_extracted_multiple = req.vibes.map((v) => v.information_extracted);
     params.normalize_reference_strength_multiple = true;
   }
-  // Each model takes its own kinds: an Outfit reference is nothing V4.5 knows, and is left out there.
-  const refs = supportsDirectorReference(modelName)
+  // Each model takes its own kinds: an Outfit reference is nothing V4.5 knows, and is left out there. V5's 빠르게
+  // (Medium effort, a distilled model) takes no Precise Reference at all: NovelAI refuses the whole request with one.
+  const refs = supportsDirectorReference(modelName) && !medium
     ? (req.character_refs || []).flatMap(ref => referenceCaptions(modelName, ref.type).map(caption => ({ ref, caption })))
     : [];
   if (refs.length) {

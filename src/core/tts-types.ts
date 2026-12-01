@@ -171,7 +171,7 @@ export interface TtsSettings {
    * gender and pitch, by the embedding when one is set, else by the words their tags share with the voice. `listed`: the voice list was
    * read in by itself once.
    */
-  gemini: { via: 'studio' | 'vertex'; key: string; serviceAccountJson: string; location: string; model: string; voice: string; concurrency: number; persona: boolean; assign: 'design' | 'list' | 'embedding'; listed: boolean };
+  gemini: { via: 'studio' | 'vertex' | 'openrouter'; key: string; serviceAccountJson: string; location: string; model: string; voice: string; concurrency: number; persona: boolean; assign: 'design' | 'list' | 'embedding'; listed: boolean };
   /**
    * ElevenLabs: an API key, the model that speaks (`eleven_v3` and the v4 ones take [audio tags] in the text; the
    * multilingual and flash ones read them aloud, so none is sent there) and `voice`, the voice id a card with no voice

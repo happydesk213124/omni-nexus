@@ -184,7 +184,8 @@ let listing: Promise<void> | undefined;
  */
 export function ensureGeminiVoiceList(): Promise<void> {
   const s = ttsData().settings;
-  if (s.engine !== 'gemini' || s.gemini.listed || !geminiReady(s)) return Promise.resolve();
+  // Through OpenRouter there is no voices list to read (Google's own routes only): the built-in names are used.
+  if (s.engine !== 'gemini' || s.gemini.listed || s.gemini.via === 'openrouter' || !geminiReady(s)) return Promise.resolve();
   return listing ??= (async () => {
     await updateTtsSettings({ gemini: { ...ttsData().settings.gemini, listed: true } });
     // In the language read first (a voice of that language reads it as its own); a catalog with none so marked, whole.

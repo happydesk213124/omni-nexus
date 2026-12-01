@@ -1681,6 +1681,10 @@ MOVES.push(
 /* 연결 시트: 1.x가 가진 그대로의 선택지. NovelAI는 V5와 V4가 Steps·샘플러를 따로 가진다. */
 SHEETS.nai.sections[1].rows[0].o = [["nai-diffusion-5-full","nai-diffusion-5-full"],["nai-diffusion-5-curated","nai-diffusion-5-curated"]];
 SHEETS.nai.sections[1].rows[1].o = [['high', '높게'], ['medium', '빠르게']];
+/* 그림 › 화질 · 저장: V5 품질은 자주 바꾸는 것이라 API 연결에 가지 않아도 되게 여기에도 (같은 설정 nai.effort_v5) */
+AREAS.draw.sections.find(sec => sec.t === '화질 · 저장').rows.unshift({ id: 'drawEffort', n: 'V5 품질', k: 'seg', v: 'high', o: [['high', '높게'], ['medium', '빠르게']], old: 'Effort',
+  unders: { high: '보통대로 그려요.', medium: '빠르게 그려요. 14스텝 · Euler Ancestral로 고정되고, 네거티브와 정밀 참고는 빠져요 (NAI5 Full만).' },
+  say: 'API 연결 › NovelAI의 V5 품질과 같은 설정이에요. 어느 쪽에서 바꿔도 같아요.' });
 SHEETS.nai.sections[1].rows[2].o = [["nai-diffusion-4-5-full","nai-diffusion-4-5-full"],["nai-diffusion-4-5-curated","nai-diffusion-4-5-curated"],["nai-diffusion-4-full","nai-diffusion-4-full"]];
 Object.assign(SHEETS.nai.sections[1].rows[3], { o: [['832x1216', '세로 832×1216'], ['1216x832', '가로 1216×832'], ['1024x1024', '정사각 1024×1024'], ['custom', '직접 정하기']], on: ['custom'], kids: [
   { n: '가로', k: 'num', v: 832, min: 256, max: 2048, step: 64, unit: 'px', old: 'Width' }, { n: '세로', k: 'num', v: 1216, min: 256, max: 2048, step: 64, unit: 'px', old: 'Height' },
@@ -1719,8 +1723,10 @@ SHEETS.nai.sections[1].adv = [
     { id: 'iroKey', n: '키', k: 'key', v: 0, when: E('irodori'), note: '서버에 정해 둔 경우만' },
     { id: 'iroVoice', n: '기본 목소리', k: 'text', v: '', ph: '서버의 voice ID', when: E('irodori') },
     { id: 'iroModel', n: '모델 이름', k: 'text', v: 'irodori-tts', when: E('irodori') },
-    { id: 'gemVia', n: '연결 방식', k: 'seg', v: 'studio', o: [['studio', 'AI Studio 키'], ['vertex', 'Vertex 서비스 계정']], when: E('gemini') },
+    { id: 'gemVia', n: '연결 방식', k: 'seg', v: 'studio', o: [['studio', 'AI Studio'], ['vertex', 'Vertex'], ['openrouter', 'OpenRouter']], when: E('gemini'),
+      unders: { studio: 'AI Studio 키로 Google에 바로 보내요.', vertex: 'Google Cloud 서비스 계정으로 Vertex AI에 보내요.', openrouter: 'OpenRouter 키로 보내요. 목소리 만들기 · 목록 받기는 안 되고, 기본 목소리 이름(Kore 같은)으로 읽어요.' } },
     { id: 'gemKey', n: '키', k: 'key', v: 0, when: [E('gemini'), ['gemVia', ['studio']]], old: 'Gemini API Key (AI Studio)' },
+    { id: 'gemRouterKey', n: 'OpenRouter 키', k: 'key', v: 0, when: [E('gemini'), ['gemVia', ['openrouter']]], note: 'Fish와 같은 키' },
     { id: 'gemSa', n: '서비스 계정 JSON', k: 'area', v: '', when: [E('gemini'), ['gemVia', ['vertex']]] },
     { id: 'gemLoc', n: 'Vertex 지역', k: 'text', v: 'global', when: [E('gemini'), ['gemVia', ['vertex']]] },
     { id: 'gemModel', n: '모델', k: 'text', v: 'gemini-3.8-flash-tts', ph: 'gemini-3.8-flash-tts', when: E('gemini') },
@@ -1728,8 +1734,8 @@ SHEETS.nai.sections[1].adv = [
     { id: 'elKey', n: '키', k: 'key', v: 0, when: E('elevenlabs'), old: 'ElevenLabs API Key' },
     { id: 'elModel', n: '모델', k: 'text', v: 'eleven_v3', ph: 'eleven_v3', when: E('elevenlabs') },
     { id: 'elVoice', n: '기본 목소리', k: 'text', v: '', ph: 'voice ID', when: E('elevenlabs') },
-  ], adv: [
-    { id: 'fishUrl', n: '주소', k: 'text', v: 'https://api.fish.audio/v1/tts', when: E('fish'), old: 'Fish API URL' },
+    // What was under 고급, in the open: the sheet is short, and a fold over three rows only hid them. Fish's address
+    // is no row: the plugin knows it (and goes to OpenRouter's own when 거쳐 가는 곳 says so).
     { id: 'iroFormat', n: '파일 형식', k: 'seg', v: 'mp3', o: [['mp3', 'mp3'], ['wav', 'wav']], when: E('irodori'), old: '출력 형식' },
     { id: 'gemPersona', n: '성격을 말투에 담기', k: 'sw', v: true, when: E('gemini'), old: '캐릭터 특징을 말투에 반영' },
     { id: 'gemAssign', n: '새 인물 목소리', k: 'sel', v: 'design', o: [['design', '특징에 맞춰 만들기'], ['embedding', '목록에서 바로'], ['list', '고르는 모델로']], when: E('gemini'), old: '새 화자의 목소리' },
@@ -2156,7 +2162,7 @@ const BIND = [
   ['@nai/키/V5 키', 'nai.api_keys_v5', { special: 'keys' }],
   ['@nai/키/V4 키', 'nai.api_keys_v4', { special: 'keys' }],
   ['@nai/모델/V5', 'nai.model_v5', { v: 'nai-diffusion-5-full', mirror: ['5', 'nai.model'] }],
-  ['@nai/모델/V5 품질', 'nai.effort_v5', { v: 'high' }],
+  ['@nai/모델/V5 품질', 'nai.effort_v5', { v: 'high' }], ['#drawEffort', 'nai.effort_v5', { v: 'high' }],
   ['@nai/모델/V4', 'nai.model_v4', { v: 'nai-diffusion-4-5-full', mirror: ['4', 'nai.model'] }],
   ['@nai/모델/크기', 'nai.width', { v: '832x1216', special: 'size', dims: ['nai.width', 'nai.height'] }],
   ['@nai/모델/크기>가로', 'nai.width', {}], ['@nai/모델/크기>세로', 'nai.height', {}],
@@ -2296,9 +2302,9 @@ const BIND = [
   ['link/번역/번역 연결', null, { slot: 'trans' }],
   ['#trLlm', null, { slot: 'tts:translation.llm' }],
   ['#fishVia', 'tts:fish.via', {}], ['#fishRouterKey', 'tts:fish.routerKey', { special: 'key' }], ['#fishKey', 'tts:fish.key', { special: 'key' }],
-  ['#fishModel', 'tts:fish.model', { special: 'orOwn' }], ['#fishModelName', 'tts:fish.model', {}], ['#fishUrl', 'tts:fish.url', {}],
+  ['#fishModel', 'tts:fish.model', { special: 'orOwn' }], ['#fishModelName', 'tts:fish.model', {}],
   ['#iroUrl', 'tts:irodori.url', {}], ['#iroKey', 'tts:irodori.key', { special: 'key' }], ['#iroVoice', 'tts:irodori.voice', {}], ['#iroModel', 'tts:irodori.model', {}], ['#iroFormat', 'tts:irodori.format', {}],
-  ['#gemVia', 'tts:gemini.via', {}], ['#gemKey', 'tts:gemini.key', { special: 'key' }], ['#gemSa', 'tts:gemini.serviceAccountJson', { special: 'secretText' }], ['#gemLoc', 'tts:gemini.location', {}],
+  ['#gemVia', 'tts:gemini.via', {}], ['#gemKey', 'tts:gemini.key', { special: 'key' }], ['#gemRouterKey', 'tts:fish.routerKey', { special: 'key' }], ['#gemSa', 'tts:gemini.serviceAccountJson', { special: 'secretText' }], ['#gemLoc', 'tts:gemini.location', {}],
   ['#gemModel', 'tts:gemini.model', {}], ['#gemVoice', 'tts:gemini.voice', {}], ['#gemPersona', 'tts:gemini.persona', {}], ['#gemAssign', 'tts:gemini.assign', {}],
   ['#elKey', 'tts:eleven.key', { special: 'key' }], ['#elModel', 'tts:eleven.model', {}], ['#elVoice', 'tts:eleven.voice', {}],
   ['#sfxKey', 'snd:elevenKey', { special: 'key' }],
@@ -2958,7 +2964,7 @@ const canPick = key => [...document.querySelectorAll('[data-pick][data-can]')].f
 const LIB_ACTS = {
   스타일: [['수정', 'open'], ['참고컷 생성'], ['2순위로'], ['복제'], ['삭제', 'bad']],
   캐릭터: [['수정', 'open'], ['참고컷 생성'], ['복제'], ['전역으로'], ['폴더로'], ['삭제', 'bad']],
-  목소리: [['수정', 'open'], ['듣기']], 음악: [['수정', 'open'], ['삭제', 'bad'], ['듣기']], 효과음: [['수정', 'open'], ['삭제', 'bad'], ['듣기']],
+  목소리: [['수정', 'open'], ['삭제', 'bad'], ['듣기']], 음악: [['수정', 'open'], ['삭제', 'bad'], ['듣기']], 효과음: [['수정', 'open'], ['삭제', 'bad'], ['듣기']],
   낱말: [['수정', 'open']], 배경: [['크게 보기'], ['리롤']], 갤러리: [['크게 보기'], ['저장'], ['즐겨찾기']],
 };
 /* a tile's ▶: turning while what it plays is fetched or made, ■ while it plays (HOOKS.playState) */

@@ -43,5 +43,7 @@ export function likenessSent(): SentLine[] {
     if (v5) lines.push(['go', `스타일 ${presetName} · 그림체 그림`, '정밀 참고(그림체)로 1장']);
     else if (!vibeOn) lines.push(precise ? ['drop', `스타일 ${presetName} · Vibe 그림`, '정밀 참고와 같이 못 보내서 빠져요'] : ['go', `스타일 ${presetName} · Vibe 그림`, '이 스타일로 그릴 때 1장']);
   }
-  return lines;
+  // V5 품질 빠르게 (Medium, a distilled model) takes no Precise Reference: everything sent as one is left out there.
+  const fast = v5 && String(read('nai.effort_v5') || 'high') === 'medium' && !String(read('nai.model') || '').includes('curated');
+  return fast ? lines.map(([state, what, why]): SentLine => (state === 'go' && /정밀 참고|그림체 그림/.test(`${what} ${why}`) ? ['drop', what, 'V5 품질이 「빠르게」라 빠져요 (빠르게는 정밀 참고를 못 받아요)'] : [state, what, why])) : lines;
 }

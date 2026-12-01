@@ -11,6 +11,16 @@ export function repairGestures(source) {
         if(nxPhysical)nxPhysical.cancelled=true;
         cancelMobilePress();
         nxPhysical={held:new Set(),starts:new Map(),cancelled:false,at:Date.now(),x:f.clientX,y:f.clientY,movement:0};
+        // A double or triple tap is counted as each finger lands: a tap's own (slow, host-bound) resolve is cancelled
+        // by the next tap before it is counted, so counting there lost the first taps and the gesture never fired.
+        // A tap on the open 크게 보기 (the one that closes it, too) is no tap toward opening it again.
+        if(typeof inspectOpen!=='undefined' && inspectOpen) t._nxTapTrail=[];
+        else {
+          const nxTrail=(t._nxTapTrail||[]).filter(tap=>nxPhysical.at-tap.at<=1500);
+          nxTrail.push({at:nxPhysical.at,x:f.clientX,y:f.clientY});
+          t._nxTapTrail=nxTrail.slice(-4);
+        }
+        nxPhysical.trail=(t._nxTapTrail||[]).slice();
       }
       const physical=nxPhysical;physical.held.add(f.pointerId??0);physical.starts.set(f.pointerId??0,{x:f.clientX,y:f.clientY});
       nxPointerWork=nxPointerWork.catch(()=>{}).then(()=>resolvePointerDown(f,physical));

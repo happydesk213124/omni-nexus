@@ -119,12 +119,13 @@ async function boot(): Promise<void> {
 
 // Previews are UI data, not a boot dependency.
 const previewHydration = new Map<string,Promise<void>>();
-async function hydrateSettingsPreviews(tab: string): Promise<boolean> {
+// `each`: told as each style's 참고컷 lands (the first caller's), so its tiles fill one by one instead of all at the end.
+async function hydrateSettingsPreviews(tab: string, each?: () => void): Promise<boolean> {
   if (!['gen_options','style_presets'].includes(tab)) return false;
   const first=!previewHydration.has(tab);
   if (!previewHydration.has(tab)) previewHydration.set(tab,(async () => {
     if(tab==='style_presets') {
-      await Promise.all([hydratePresetVibePreviews(),hydratePresetLookPreviews()]);
+      await Promise.all([hydratePresetVibePreviews(),hydratePresetLookPreviews(each)]);
     } else {
       const ref = await idbGet('meta', 'reference_image');
       if (ref?.png) setRefPreviewUrl(pngToDataUrl(ref.png));

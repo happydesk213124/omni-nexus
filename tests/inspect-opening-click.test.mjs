@@ -50,6 +50,8 @@ function harness(clickSource=click) {
     const ${show};
     const nxOpenAssetInspect=async card=>{t._inspectEpoch=(t._inspectEpoch||0)+1;await showStickyInspect({...card});};
     const resolvePointerDown=async(f,physical)=>{
+      // As the shipped one (gesture-repairs.mjs): a tap overtaken by the next one is dropped here.
+      if(physical.cancelled || physical!==nxPhysical)return;
       if(inspectOpen)return;
       const x=f.clientX,I=f.clientY;
       if(mode==='button') {${button}}
@@ -101,6 +103,17 @@ for(const mode of ['button','hold','tap']) {
     await nextClick(h,closePoint);assert.equal(h.state().open,false);
   });
 }
+
+test('tap: taps that land faster than the host answers still add up to a triple tap',async()=>{
+  // Each new tap cancels the one before it while that one still waits in the pointer queue: counted there, only the
+  // last tap was ever seen and the triple tap never opened. Counted as they land, three quick taps open it.
+  const h=harness();h.mode('tap');
+  const work=[];
+  // No wait between them: the queue has not reached a tap before the next one lands.
+  for(let i=0;i<3;i++){work.push(h.down(point));h.up(point);}
+  await Promise.all(work);await h.tick(0);
+  assert.equal(h.state().open,true,'three quick taps must open 크게 보기');
+});
 
 test('a cancelled or missing opening click never swallows the next real click',async()=>{
   for(const cancel of [false,true]) {

@@ -129,7 +129,8 @@ export async function generatePresetLook(body: Record<string, unknown>): Promise
   return storeLookBytes(id, result.raw_bytes);
 }
 
-export async function hydratePresetLookPreviews(): Promise<void> {
+/** `each` is told after every 참고컷 is read, in the styles' own order, so a list can show them one by one. */
+export async function hydratePresetLookPreviews(each?: () => void): Promise<void> {
   const presets = getConfig().card?.presets;
   if (!Array.isArray(presets)) return;
   for (const raw of presets) {
@@ -141,5 +142,6 @@ export async function hydratePresetLookPreviews(): Promise<void> {
     const bytes = await getCharRefAssetBytes(hash);
     if (!bytes || bytes.byteLength < MIN_IMAGE_BYTES) continue;
     setPresetLookPreviewUrl(id, pngToDataUrl(bytes));
+    each?.();
   }
 }

@@ -6377,13 +6377,26 @@ const VENDOR_INLINE_LONGPRESS_PATCH =
       };
       // Shared by chat controls and the floating viewer, without opening settings.
       t._nxInspectOpener = nxOpenAssetInspect;
+      // 크게 보기 is built once, a while after boot, while nobody waits: its first open was its build (some 35 host
+      // round trips) and came a beat late. Built, it stays hidden until opened.
+      if (typeof setTimeout === "function") setTimeout(() => { if (typeof nxEnsureInspectSheet === "function") nxEnsureInspectSheet().catch(() => {}); }, 5000);
       const nxFireTap = async (card, node) => {
         const need = nxTapNeed();
         if (!need || !card) return !1;
         const VC = globalThis.__INLAY_VIEWER_CORE__;
         const now = Date.now();
         const prev = t._imageTap;
-        const next = typeof VC?.imagePressTapHits == "function"
+        // The taps as they landed (gesture-repairs.mjs): each within 450 ms and 28 px of the one before it.
+        const trail = typeof nxPhysical !== "undefined" && Array.isArray(nxPhysical?.trail) ? nxPhysical.trail : null;
+        const landed = trail && trail.length ? (() => {
+          let count = 1;
+          for (let i = trail.length - 1; i > 0; i--) {
+            const a = trail[i], b = trail[i - 1];
+            if (a.at - b.at <= 450 && Math.hypot(a.x - b.x, a.y - b.y) <= 28) count++; else break;
+          }
+          return { hit: count >= need, count };
+        })() : null;
+        const next = landed || (typeof VC?.imagePressTapHits == "function"
           ? VC.imagePressTapHits({
             prevAt: prev?.at,
             prevX: prev?.x,
@@ -6401,10 +6414,10 @@ const VENDOR_INLINE_LONGPRESS_PATCH =
               && Math.hypot(x - Number(prev.x), I - Number(prev.y)) <= 28);
             const count = linked ? Math.max(1, Math.floor(Number(prev?.count) || 0) + 1) : 1;
             return { hit: count >= need, count };
-          })();
+          })());
         t._imageTap = { at: now, x, y: I, cardId: String(card.id || ""), count: next.count };
         if (!next.hit) return !1;
-        t._imageTap = null;
+        t._imageTap = null; t._nxTapTrail = [];
         try { if (typeof f.preventDefault == "function") await f.preventDefault(); } catch {}
         cancelMobilePress();
         // Triple-tap takes the same by-name path as ⛶: the hit node is the

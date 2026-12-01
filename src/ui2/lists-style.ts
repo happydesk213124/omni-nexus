@@ -50,8 +50,11 @@ export function onStyleLooks(listener: () => void): void { looksRead = listener;
 export function askStyleLooks(): void {
   if (looksAsked) return;
   looksAsked = true;
-  const native = Reflect.get(globalThis, '__INLAY_NATIVE__') as { hydrateSettingsPreviews?: (tab: string) => Promise<boolean> } | undefined;
-  void Promise.resolve(native?.hydrateSettingsPreviews?.('style_presets'))
+  const native = Reflect.get(globalThis, '__INLAY_NATIVE__') as { hydrateSettingsPreviews?: (tab: string, each?: () => void) => Promise<boolean> } | undefined;
+  // Each 참고컷 shows as it is read (a draw at most once a frame), not all of them after the last one.
+  let queued = false;
+  const each = (): void => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; looksRead?.(); }); };
+  void Promise.resolve(native?.hydrateSettingsPreviews?.('style_presets', each))
     .then(first => { if (first) looksRead?.(); })
     .catch(() => { looksAsked = false; });
 }

@@ -198,6 +198,11 @@ export const VOICE_LIST: Provider = {
     const voice = cut > 0 ? byKey(name.slice(0, cut)) : undefined;
     // Its ▶ turns while the line is made, then shows ■ while it is heard (no toast: the tile says it).
     if (voice && name.slice(cut + 3) === '듣기') { void trackPlay(`voice:${voice.key}`, () => audition(voice.fishId, 0, { engine: ttsEngine() }), () => omniTts.player.status === 'playing').catch(fail); return true; }
+    // The bar under the list: what the voice's sheet foot does, for the voice picked.
+    if (voice && name.slice(cut + 3) === '삭제') {
+      tools.confirm(`「${voice.name}」 목소리 지우기`, async () => { await remove(new Set([voice.key])); tools.toast('지웠어요'); tools.redraw(); });
+      return true;
+    }
     const keys = new Set(tools.chosen());
     if (name === '고른 것 삭제') {
       if (!keys.size) { tools.toast('고른 것이 없어요'); return true; }

@@ -138,7 +138,8 @@ const failed = new Map<string, number>();
 export function ensureTtsSpeakers(context: TtsChatContext, names: string[], current: () => boolean, messageIds: string[] = [], marks: ReadonlyMap<string, string> = new Map()): Promise<void> {
   if (!ttsData().settings.autoAssign || !names.length || !current()) return Promise.resolve();
   const data = ttsData();
-  if (data.settings.engine === 'gemini' && data.settings.gemini.assign === 'design') return ensureOwnVoices(context, names, current, messageIds, marks);
+  // A voice is designed on Google's own routes only: through OpenRouter a new person takes one from the list as with 고르는 모델.
+  if (data.settings.engine === 'gemini' && data.settings.gemini.assign === 'design' && data.settings.gemini.via !== 'openrouter') return ensureOwnVoices(context, names, current, messageIds, marks);
   return ensureListedVoices(context, names, current, messageIds, marks);
 }
 /**

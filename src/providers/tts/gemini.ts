@@ -1,7 +1,8 @@
 import type { TtsSettings, TtsVoice } from '../../core/tts-types';
 import { base64ToBytes } from '../../core/util/bytes';
 import { GEMINI_DEFAULT_VOICE, geminiListedVoice } from '../../domain/tts/gemini-voices';
-import { objectValue, ttsFetch, ttsJson, TtsHttpError } from './http';
+import { fishRouterKey, OPENROUTER_SPEECH_URL } from './fish';
+import { objectValue, ttsBytes, ttsFetch, ttsJson, TtsHttpError } from './http';
 
 /**
  * Gemini TTS, by an AI Studio key (the Gemini API) or a Vertex AI service account (its JSON key: an access token is
@@ -12,8 +13,13 @@ import { objectValue, ttsFetch, ttsJson, TtsHttpError } from './http';
  * part's `speech_metadata.style`; the older ones (2.5, 3.1) take `prebuiltVoiceConfig.voiceName` and read a style
  * written before the line. The model name says which is tried first; refused as malformed, the other is tried once.
  */
-type Gemini = Pick<TtsSettings, 'gemini'>;
+// `fish` · `jev`: where the OpenRouter key lives (one key for every voice that goes through OpenRouter).
+type Gemini = Pick<TtsSettings, 'gemini'> & Partial<Pick<TtsSettings, 'fish' | 'jev'>>;
 const STUDIO = 'https://generativelanguage.googleapis.com/v1beta';
+/** Through OpenRouter: its speech route (OpenAI's shape), Google's models as `google/<model>`. */
+const routerKey = (s: Gemini): string => (s.fish && s.jev ? fishRouterKey({ fish: s.fish, jev: s.jev }) : s.fish?.routerKey?.trim() || '');
+export const geminiRouterModel = (model: string): string => (model.includes('/') ? model : `google/${model}`);
+const NO_ROUTER_VOICES = 'OpenRouter로는 Gemini 목소리 목록 · 만들기를 쓸 수 없어요. 기본 목소리에 이름(Kore 같은)을 적어 주세요.';
 const SCOPE = 'https://www.googleapis.com/auth/cloud-platform';
 
 /** The model that speaks; empty, the newest Flash TTS. */
@@ -34,6 +40,7 @@ export function parseServiceAccount(json: string): ServiceAccount | null {
 }
 /** An AI Studio key, or a Vertex service account JSON that reads as one. */
 export function geminiReady(s: Gemini): boolean {
+  if (s.gemini.via === 'openrouter') return !!routerKey(s);
   return s.gemini.via === 'vertex' ? !!parseServiceAccount(s.gemini.serviceAccountJson) : !!s.gemini.key.trim();
 }
 
@@ -114,6 +121,20 @@ export function geminiAudio(answer: unknown): ArrayBuffer {
 export async function synthesizeGemini(text: string, tone: string, voice: string, s: Gemini): Promise<ArrayBuffer> {
   if (!text.trim() || text.length > 8000) throw new Error('재생 구간은 1~8000자여야 합니다.');
   const model = modelOf(s), id = voice.trim() || geminiDefaultVoice(s), style = tone.trim().slice(0, 300), first = geminiNewShape(model);
+  if (s.gemini.via === 'openrouter') {
+    // OpenRouter reads the line as written (a direction in it would be spoken): the style goes in `instructions`.
+    // Gemini answers there in raw 16-bit PCM only, given a WAV header here as Google's own PCM is.
+    const key = routerKey(s);
+    if (!key) throw new Error('TTS 모델 설정에 OpenRouter API 키를 넣어 주세요.');
+    const response = await ttsFetch(OPENROUTER_SPEECH_URL, {
+      method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: geminiRouterModel(model), input: text, voice: id, response_format: 'pcm', ...(style ? { instructions: style } : {}) }),
+    }, 'gemini');
+    const pcm = new Uint8Array(await ttsBytes(response));
+    const audio = pcm.length > 12 && String.fromCharCode(...pcm.subarray(0, 4)) === 'RIFF' ? pcm.slice().buffer as ArrayBuffer : wavOf(pcm);
+    if (audio.byteLength <= 44 || audio.byteLength > 60 * 1024 * 1024) throw new Error('Gemini 음성 응답의 크기가 올바르지 않습니다.');
+    return audio;
+  }
   const send = async (newShape: boolean) => {
     const { url, headers } = await endpoint(s, model);
     return ttsJson(await ttsFetch(url, { method: 'POST', headers, body: JSON.stringify(geminiBody(text, style, id, newShape)) }, 'gemini'));
@@ -134,6 +155,7 @@ export async function synthesizeGemini(text: string, tone: string, voice: string
  * another than the settings' is tried.
  */
 async function voicesEndpoint(s: Gemini, location = ''): Promise<{ url: string; headers: Record<string, string>; camel: boolean }> {
+  if (s.gemini.via === 'openrouter') throw new Error(NO_ROUTER_VOICES);
   if (s.gemini.via !== 'vertex') {
     const key = s.gemini.key.trim();
     if (!key) throw new Error('TTS 모델 설정에 Gemini API 키(AI Studio)를 넣어 주세요.');
