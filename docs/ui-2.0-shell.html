@@ -241,6 +241,18 @@ input[type="range"] { width: 120px; accent-color: var(--accent); }
 .demo .ln { height: 8px; border-radius: 4px; background: var(--panel-2); }
 .demo .img { height: 0; border-radius: 8px; background: linear-gradient(135deg, var(--pic-1), var(--pic-2)); opacity: 0; transition: height .4s var(--ease), opacity .4s; }
 .demo:not(.on) .img.off-only, .demo.on .img.on-only { height: 42px; opacity: 1; }
+/* the reply being written: each switch of state restarts it (a different animation name per state), so the order
+   things arrive in is what the picture shows */
+.demo .flow .pic { height: 42px; border-radius: 8px; background: linear-gradient(135deg, var(--pic-1), var(--pic-2)); }
+.demo .flow .ln { animation: demoLnB .3s var(--b) both; }
+.demo .flow .pic { animation: demoPicB .4s var(--b) both var(--ease); }
+.demo.on .flow .ln { animation-name: demoLnA; animation-delay: var(--a); }
+.demo.on .flow .pic { animation-name: demoPicA; animation-delay: var(--a); }
+@keyframes demoLnA { from { opacity: 0; } }
+@keyframes demoLnB { from { opacity: 0; } }
+@keyframes demoPicA { from { height: 0; opacity: 0; } }
+@keyframes demoPicB { from { height: 0; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .demo .flow .ln, .demo .flow .pic { animation: none !important; } }
 .demo .cap { margin-top: 10px; font-size: var(--f-s); color: var(--mute); min-height: 18px; }
 .demo .cap span { display: none; }
 .demo:not(.on) .cap .a, .demo.on .cap .b { display: inline; }
@@ -1006,7 +1018,7 @@ AREAS.chat = { name: '채팅 화면', chat: true };
 /* the i popups: one sentence and a moving picture, never a page of text */
 const INFO = {};
 Object.assign(INFO, {
-  who: { say: '메인 모델은 답장을 쓰면서 그림 자리를 정해요.', demo: { kind: 'chat', offLabel: '보조 모델 · 답장 뒤에', onLabel: '메인 모델 · 글 사이에' } },
+  who: { say: '어느 쪽이든 그림은 글 사이에 들어가요. 다른 건 언제 그리느냐예요. 메인 모델은 글이 나오는 동안 태그가 나오는 대로 그리고, 보조 모델은 답장이 끝난 뒤 들어갈 줄을 골라 그려요.', demo: { kind: 'chat', offLabel: '보조 모델 · 답장이 끝나면', onLabel: '메인 모델 · 글이 나오면서' } },
   fill: { say: '처음 나온 인물은 외형부터 만들고 그려요.', demo: { tags: ['1girl', 'rin', '+black hair', '+amber eyes', '+school uniform'], off: '이름만 있어서 아무나 그려져요', on: '나머지 그림은 먼저 나와요' } },
   rosterAll: { say: '저장해 둔 사람을 전부 모델에게 알려 줘요.', demo: { tags: ['린', '유저', '+한진우', '+선생님', '+선배'], off: '이 채팅에 나온 사람만', on: '알려 준 사람이 이야기에 끼어들 수 있어요' } },
   natural: { say: '태그 뒤에 장면을 문장으로 덧붙여요.', demo: { offLabel: '안 넣기', onLabel: '짧게', tags: ['1girl', 'classroom', 'smile', '+She leans on the desk.'] } },
@@ -1857,7 +1869,7 @@ AREAS.setup = { name: '빠른 설정', old: '⚡ 빠른 설정 (여섯 단계 �
     { id: 'qsViewer', n: '옴니 뷰어', note: '비주얼노벨처럼 스탠딩과 배경', k: 'sw', v: false },
   ] },
   { t: '그림', rows: [
-    { id: 'qsTagMode', n: '그림 태그 생성', k: 'seg', v: 'stream', o: [['stream', '답장에 같이 생성'], ['tagger', '따로 생성']], when: ['qsDraw', ['1']], unders: { stream: '답장과 같이 나와서 빠르고, 키가 더 들지 않아요. 그림삽화 · 아르곤 삽화모듈과 같은 방식이에요.', tagger: '답장이 끝나면 보조 모델이 장면을 골라 태그를 써요. 답장 글이 깔끔해요.' } },
+    { id: 'qsTagMode', n: '그림 태그 생성', k: 'seg', v: 'stream', o: [['stream', '답장에 같이 생성'], ['tagger', '따로 생성']], when: ['qsDraw', ['1']], unders: { stream: '글이 나오는 동안 태그가 나오는 대로 바로 그려요. 빠르고, 키가 더 들지 않아요. 그림삽화 · 아르곤 삽화모듈과 같은 방식이에요.', tagger: '답장이 끝나면 보조 모델이 장면과 들어갈 줄을 골라 태그를 써요. 그림은 그 줄 사이에 들어가고, 답장 글이 깔끔해요.' } },
     { id: 'qsImages', n: '한 답장에', k: 'seg', v: '3', o: [['1', '1장'], ['2', '1~2장'], ['3', '2~3장'], ['4', '3~4장']], when: ['qsDraw', ['1']], under: '많을수록 Anlas와 시간이 더 들어요.' },
     { id: 'qsComicShare', n: '그림 중 만화는', k: 'seg', v: '50', o: [['25', '가끔'], ['50', '반반'], ['75', '자주'], ['100', '전부']], when: ['qsBoth', ['1']], unders: { 25: '4장 중 1장쯤이 만화예요.', 50: '대표 장면은 삽화로, 나머지는 만화로 그려요.', 75: '4장 중 3장쯤이 만화예요.', 100: '삽화 없이 전부 만화로 그려요.' } },
     { id: 'qsSpeech', n: '만화 말풍선', k: 'seg', v: 'true', o: [['true', '대사 넣기'], ['false', '대사 없이']], when: qsOn('qsComic') },
@@ -2377,7 +2389,7 @@ const SAY = {
   '에셋 정보 참고': '봇에 든 그림 정보를 같이 보여 줘요.',
   '태그 괄호': '다른 모듈이 [[ ]]를 지울 때만 바꿔요.',
   '답장 쓰는 중에 미리 그리기': '답장이 나오는 동안 몇 줄 쌓일 때마다, 보조 모델이 그 부분의 태그를 따로 만들어 바로 그려요. 답장이 다 끝나기 전에 그림이 하나씩 나오는 대신, 보조 모델을 그만큼 더 불러요. 「답장에 같이 생성」은 답장 안에 이미 태그가 있어서 함께 쓰면 두 번 그리게 되니, 그쪽으로 바꾸면 이건 꺼져요(다시 켤 수는 있어요).',
-  '그림 태그 생성': '답장에 같이 생성: 채팅 모델이 답장을 쓰면서 그 안에 그림 태그도 같이 써요(빠르고 따로 부르지 않아요). 따로 생성: 답장이 끝난 뒤 보조 모델이 태그를 따로 만들어요.',
+  '그림 태그 생성': '답장에 같이 생성: 채팅 모델이 답장을 쓰면서 그 안에 그림 태그도 같이 써서, 글이 나오는 동안 바로 그려요(따로 부르지 않아요). 따로 생성: 답장이 끝난 뒤 보조 모델이 들어갈 줄을 골라 태그를 따로 만들어요. 어느 쪽이든 그림은 글 사이에 들어가요.',
   '이 말이 나오면 거기까지만 그리기': '상태창 같은 뒷부분은 빼고 그려요.',
   '본문 끝 표시 받기': '본문이 끝난 곳을 모델이 표시해 줘요.',
   '로어북': '태그를 쓸 때 같이 읽어요.',
@@ -3163,7 +3175,12 @@ function demoHtml(d) {
   const state = `<div class="state"><span class="sw" aria-checked="false"></span><span class="cap" style="margin:0"><span class="a">${d.offLabel || '끄면'}</span><span class="b">${d.onLabel || '켜면'}</span></span></div>`;
   const tags = list => `<div class="tags">${list.map(tag => { const mark = tag[0]; const cls = mark === '+' ? ' on-only' : mark === '-' ? ' off-only' : ''; return `<span class="t${cls}">${esc(cls ? tag.slice(1) : tag)}</span>`; }).join('')}</div>`;
   if (d.kind === 'frame') return state + `<svg width="120" height="130" viewBox="0 0 120 130"><g fill="var(--fig)"><circle cx="60" cy="24" r="14"/><path d="M38 44h44l6 40H32z"/><path d="M40 84h16l-2 42H42z M64 84h16l-2 42H66z"/></g><rect x="${d.box[0]}" y="${d.box[1]}" width="${d.box[2]}" height="${d.box[3]}" rx="6" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-dasharray="5 4"/></svg>` + tags(d.tags);
-  if (d.kind === 'chat') return state + `<div class="msg"><i class="ln" style="width:90%"></i><i class="ln" style="width:70%"></i><i class="img on-only"></i><i class="ln" style="width:85%"></i><i class="ln" style="width:60%"></i><i class="img on-only"></i><i class="ln" style="width:40%"></i><i class="img off-only"></i></div>`;
+  // Both ways put the pictures between the lines; what differs is when. --a is when a piece shows with the main model
+  // (in reading order, pictures as their tags come), --b with the side model (all the text first, then the pictures).
+  if (d.kind === 'chat') {
+    const flow = [['ln', 90, 0, 0], ['ln', 70, .14, .08], ['pic', 0, .28, .6], ['ln', 85, .42, .16], ['ln', 60, .56, .24], ['pic', 0, .7, .7], ['ln', 40, .84, .32]];
+    return state + `<div class="msg flow">${flow.map(([k, w, a, b]) => `<i class="${k}" style="${w ? `width:${w}%;` : ''}--a:${a}s;--b:${b}s"></i>`).join('')}</div>`;
+  }
   return state + (d.tags ? tags(d.tags) : '') + `<div class="cap"><span class="a">${d.off || ''}</span><span class="b">${d.on || ''}</span></div>`;
 }
 setInterval(() => document.querySelectorAll('.demo').forEach(demo => { const on = demo.classList.toggle('on'); $('.sw', demo)?.setAttribute('aria-checked', on); }), 1700);
