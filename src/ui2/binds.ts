@@ -45,7 +45,7 @@ export interface ShellRow {
   min?: number;
   max?: number;
 }
-type Special = 'theme' | 'doneSound' | 'personTag' | 'comicShare' | 'povShare' | 'family' | 'size' | 'keys' | 'key' | 'llmSource' | 'llmProvider' | 'secretText'
+type Special = 'theme' | 'doneSound' | 'personTag' | 'comicShare' | 'povShare' | 'family' | 'size' | 'orient' | 'keys' | 'key' | 'llmSource' | 'llmProvider' | 'secretText'
   | 'ttsPower' | 'rate' | 'rates' | 'narrVol' | 'tags' | 'showName' | 'trProvider' | 'trLang' | 'slots' | 'twoFlags' | 'placeModule' | 'faceTag' | 'faceWords' | 'orOwn' | 'jevSite' | 'embedSite' | 'deeplPlan' | 'notePreset' | 'noteText' | 'bundle' | 'clipFolder' | 'termSfx' | 'costume' | 'pick' | 'refParts';
 
 const VALUE_KINDS = new Set(['sw', 'seg', 'togs', 'sel', 'num', 'range', 'pct', 'text', 'area', 'tint', 'key']);
@@ -78,6 +78,8 @@ export function forSlot(row: ShellRow, slot: string | undefined): ShellRow | und
   return key ? { ...row, key, slot } : undefined;
 }
 
+/** The picture size every non-comic picture uses while 그림 비율 알아서 is off (generation.ts → canvasDimsForShot). */
+const naiDims = (): [number, number] => [Number(read('nai.width')) || 832, Number(read('nai.height')) || 1216];
 export const family = (): '5' | '4' => (String(read('nai.model') || '').includes('nai-diffusion-5') ? '5' : '4');
 /** The rows where the reader chose 직접 (a size, a model name, a site): it stays chosen even while what is typed equals a listed choice. */
 const ownSize = new Set<string>();
@@ -112,6 +114,7 @@ const READ: Record<Special, (row: ShellRow) => unknown> = {
     const size = `${Number(read(row.dims![0]) || 832)}x${Number(read(row.dims![1]) || 1216)}`;
     return !ownSize.has(row.id) && (row.o || []).some(([value]) => value === size) ? size : 'custom';
   },
+  orient: () => { const [width, height] = naiDims(); return width > height ? 'l' : height > width ? 'p' : 's'; },
   // Keys are never read back: the count of stored ones is.
   keys: row => Number(read(`${one(row)}_configured`) || 0),
   // Plugin settings report a stored key as `…_configured`; the device stores hold the key itself.
@@ -174,6 +177,15 @@ const WRITE: Record<Special, (value: unknown, row: ShellRow) => Record<string, u
     ownSize.delete(row.id);
     const [width, height] = String(value).split('x').map(Number);
     return width && height ? { [row.dims![0]]: width, [row.dims![1]]: height } : {};
+  },
+  // 그림 모양 (그림 비율 알아서 off): only the shape changes, the size the reader set in API 연결 stays. A square turns
+  // to the usual 832×1216 / 1216×832, since it has no long side to keep; a square is as big as the picture was.
+  orient: value => {
+    const [width, height] = naiDims();
+    const long = Math.max(width, height), short = Math.min(width, height);
+    if (value === 's') { const side = Math.round(Math.sqrt(width * height) / 64) * 64 || 1024; return { 'nai.width': side, 'nai.height': side }; }
+    if (long === short) return value === 'l' ? { 'nai.width': 1216, 'nai.height': 832 } : { 'nai.width': 832, 'nai.height': 1216 };
+    return value === 'l' ? { 'nai.width': long, 'nai.height': short } : { 'nai.width': short, 'nai.height': long };
   },
   keys: () => ({}),
   key: () => ({}),

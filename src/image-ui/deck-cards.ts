@@ -109,7 +109,7 @@ function quickHtml(): string {
   const row = (kind: string, share: number): string => `<div style="display:flex;gap:4px">${SHARES.map(([value, label]) => chip(`${kind}:${value}`, label, value === nearest(share), true)).join('')}</div>`;
   return `<div style="${LABEL}">스타일</div><div style="display:flex">${chip('pick:style', `${current?.name || '고르지 않음'}${now.whose ? ` · ${now.whose}` : ''}  ›`, false, true)}</div>`
     + `<div style="${LABEL}">그림 중 만화</div>${row('comic', comic)}`
-    + `<div style="${LABEL}">내 시점 (POV)</div>${row('pov', pov)}`
+    + `<div style="${LABEL}">내 시점 (pov)</div>${row('pov', pov)}`
     + `<div style="display:flex;margin-top:10px">${chip('note', '이 채팅 노트', false, true)}</div>${saidLine()}`;
 }
 /**

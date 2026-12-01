@@ -1427,8 +1427,13 @@ SHEETS.readerMore = { name: '옴니 뷰어 › 더 보기', title: () => '옴니
    내 시점 was a switch (POV on or off); as a share, 100 is "always" and 0 is "never" (card.pov_ratio, domain/character/pov-share.ts). */
 const MIX = () => [
   { id: 'mixComic', n: '만화', k: 'pct', v: 30, old: '만화 생성 · 만화 생성 비율 (%)' },
-  { id: 'mixPov', n: '내 시점', k: 'pct', v: 0, old: 'POV · 켜기/끄기뿐이었음' },
+  { id: 'mixPov', n: '내 시점 (pov)', k: 'pct', v: 0, old: 'POV · 켜기/끄기뿐이었음' },
 ];
+/* 그림 비율 알아서 off: every picture is drawn at API 연결's size, so its shape is chosen right here (만화 모양 is beside
+   it); the size stays, only the shape turns (binds.ts orient). */
+Object.assign(AREAS.draw.sections.flatMap(sec => sec.rows).find(row => row.n === '그림 비율 알아서'), {
+  on: ['false'], kids: [{ n: '그림 모양', k: 'seg', v: 'p', o: [['l', '가로'], ['p', '세로'], ['s', '정사각']] }],
+});
 const kinds = AREAS.draw.sections.find(sec => sec.t === '만화');
 kinds.t = '그림 종류';
 kinds.rows = [...MIX(), { n: '만화 모양', k: 'seg', v: 'llm', o: [['llm', '알아서'], ['w', '가로'], ['t', '세로'], ['s', '정사각']], old: '만화 비율' }];
@@ -1483,7 +1488,7 @@ const RULES = [
   '매일 쓰는 이름(작가의 노트, 프리셋, 리롤, 태그 생성, 샷 태그 수정, 전역 캐릭터)은 바꾸지 않는다',
 ];
 const NEED = {
-  '내 시점': '답장마다 그 비율의 확률로 POV를 허용한다 (태그를 쓰기 전에 정함; 0=안 함, 100=늘)',
+  '내 시점 (pov)': '답장마다 그 비율의 확률로 POV를 허용한다 (태그를 쓰기 전에 정함; 0=안 함, 100=늘)',
   '만화': '켜기/끄기와 비율 두 값을 하나로: 0이면 끄기로 저장',
   '저장 형식': '「원본으로 저장」 스위치와 같은 값. PNG 원본 = 켜짐',
   '채팅 버튼으로 열기': '스위치 2개(보던 곳·화면 가운데)를 선택 하나로 읽고 쓴다',
@@ -2037,6 +2042,7 @@ const BIND = [
   ['draw/그림에 적을 것/화면에 보이는 것만', 'card.frame_tags', { v: false }],
   ['draw/그림에 적을 것/인물 자리 정하기', 'card.nai_use_coords', { v: true }],
   ['draw/그림에 적을 것/그림 비율 알아서', 'card.auto_aspect', { v: true }],
+  ['draw/그림에 적을 것/그림 비율 알아서>그림 모양', 'nai.width', { special: 'orient' }],
   ['draw/그림에 적을 것/중심 인물', 'card.focus_character', { v: 'off', o: [['off', '없음'], ['female', '여성'], ['male', '남성'], ['auto', '모델이 고름']], on: ['female', 'male', 'auto'] }],
   ['draw/그림에 적을 것/중심 인물>세기', 'card.focus_weight', { v: 2, min: 0, max: 5, step: 0.1 }],
   ['draw/그림에 적을 것/중심 인물>얼마나 자주', 'card.focus_prompt', { v: 'default', o: [['default', '필요할 때만'], ['strong', '자주'], ['always', '항상'], ['manual', '직접 적기']] }],
@@ -2401,7 +2407,8 @@ const SAY = {
   '옷': '캐릭터에 저장한 옷을 적어요.',
   '키': '캐릭터에 저장한 키를 적어요.',
   '나이': '캐릭터에 저장한 나이를 적어요.',
-  '그림 비율 알아서': '장면에 맞춰 가로·세로를 골라요.',
+  '그림 비율 알아서': '장면에 맞춰 가로·세로를 골라요. 끄면 아래 그림 모양으로 그려요.',
+  '그림 모양': '크기는 API 연결에서 정한 그대로 두고 모양만 바꿔요.',
   '중심 인물': '누구를 더 크게 잡을지예요.',
   '얼마나 자주': '중심 인물을 얼마나 자주 잡을지예요.',
   '세기': '클수록 강하게 들어가요. 1이 보통이에요.',
@@ -2422,7 +2429,7 @@ const SAY = {
   '말풍선 세기': '1이 보통이에요.',
   '대사도 같이 세게': '말풍선과 대사를 함께 강조해요.',
   '만화': '그림 가운데 만화로 그릴 몫이에요. 0이면 안 그려요.',
-  '내 시점': '답장 가운데 내 눈으로 보는 그림을 쓸 몫이에요. 100이면 답장마다 써요.',
+  '내 시점 (pov)': '답장 가운데 내 눈으로 보는 그림(pov)을 쓸 몫이에요. 100이면 답장마다 써요.',
   '만화 모양': '만화 한 장의 가로·세로예요.',
   '만화 태그 요청': '만화 태그를 모델에 몇 번 물을지예요.',
   '그리는 순서': '태그를 기다렸다 그릴지예요.',
