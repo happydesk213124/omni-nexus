@@ -39,7 +39,8 @@ export interface ShellRow {
   /** what must be on before the row can be changed (see `gated`) */
   gate?: 'faces' | 'costumes' | 'nude' | 'places' | 'tvc';
   slot?: string;
-  o?: [string, string][];
+  /** [value, label], and for a tile row a word for a tile with no picture. */
+  o?: [string, string, string?][];
   ph?: string;
   min?: number;
   max?: number;

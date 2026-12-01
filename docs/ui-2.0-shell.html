@@ -332,6 +332,11 @@ button.thumb { border: 0; padding: 0; cursor: zoom-in; }
 .find.box { margin-top: 12px; background: var(--panel-2); }
 .grid.picks { margin-top: 10px; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
 .grid.picks .pic { aspect-ratio: 1; background-size: contain; background-repeat: no-repeat; background-position: center; }
+/* a row whose choice is square tiles (a style by its 참고컷): the tiles take the row's width, the picture fills its square */
+.ctl > .grid.tiles { width: 100%; margin-top: 2px; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
+.grid.tiles .pic { background-size: cover; background-position: top center; }
+.grid.tiles .item b { font-size: var(--f-s); }
+.grid.tiles .pic.word { font-size: var(--f-m); font-weight: 600; }
 .btn.more { width: 100%; justify-content: center; margin-top: 12px; }
 /* home: four across, a tile is an icon and a name */
 .tiles { grid-template-columns: repeat(4, 1fr); gap: 8px; }
@@ -1755,10 +1760,11 @@ for (const sec of AREAS.manage.sections) if ((sec.rows || []).some(row => row.n 
 {
   const [chat, bot] = SHEETS.note.tabs.map(tab => tab.sections[0].rows);
   const name = (rows, n, id, more = {}) => Object.assign(rows.find(row => row.n === n), { id, ...more });
-  name(chat, '스타일', 'noteChatStyle', { v: '', o: [['', '이 캐릭터대로'], ['omni', '전체 설정대로'], ['1', '프리셋 1'], ['2', '프리셋 2']] });
+  // the styles as square tiles of their 참고컷, as 1.x's note showed them: a name alone says little about a look
+  name(chat, '스타일', 'noteChatStyle', { k: 'tiles', v: '', o:[['', '이 캐릭터대로'], ['omni', '전체 설정대로'], ['1', '프리셋 1'], ['2', '프리셋 2']] });
   name(chat, '앞에 붙일 말', 'noteChatBefore'); name(chat, '뒤에 붙일 말', 'noteChatAfter'); name(chat, '지금 장소', 'noteChatPlace', { ph: 'classroom, window, sunset' });
   name(chat, '옷 상태', 'noteChatWear', { soon: true });
-  name(bot, '스타일', 'noteBotStyle', { v: '', o: [['', '전체 설정대로'], ['1', '프리셋 1'], ['2', '프리셋 2']] });
+  name(bot, '스타일', 'noteBotStyle', { k: 'tiles', v: '', o:[['', '전체 설정대로'], ['1', '프리셋 1'], ['2', '프리셋 2']] });
   name(bot, '앞에 붙일 말', 'noteBotBefore'); name(bot, '뒤에 붙일 말', 'noteBotAfter');
   // a place and a state of dress are of one chat, never of a bot in every chat
   SHEETS.note.tabs[1].sections[0].rows = bot.filter(row => row.n !== '지금 장소' && row.n !== '옷 상태');
@@ -2469,6 +2475,9 @@ function control(row) {
     case 'togs': return `<div class="togs">${row.o.map(([val, label]) => `<button data-tog="${row.id}" data-val="${val}" aria-pressed="${String(v || '').includes(val)}">${label}</button>`).join('')}</div>`;
     case 'seg': return `<div class="seg">${row.o.map(([val, label]) => `<button data-set="${row.id}" data-val="${val}" aria-pressed="${String(v) === val}">${label}</button>`).join('')}</div>`;
     case 'sel': return `<select data-in="${row.id}">${row.o.map(([val, label]) => `<option value="${val}"${String(v) === val ? ' selected' : ''}>${label}</option>`).join('')}</select>`;
+    // Square picture tiles, one tapped is the choice (a style by its 참고컷): HOOKS.tile gives each one's picture.
+    // A tile with no picture shows its third item (a word) or else its first letter.
+    case 'tiles': return `<div class="grid picks tiles">${row.o.map(([val, label, word]) => { const shot = HOOKS.tile?.(row, val) || ''; return `<button class="item${String(v) === val ? ' on' : ''}" data-set="${row.id}" data-val="${esc(val)}" aria-pressed="${String(v) === val}"><span class="pic${word && !shot ? ' word' : ''}"${shot ? ` style="background-image:url('${esc(shot)}')"` : ''}>${shot ? '' : esc(word || String(label).slice(0, 1))}</span><b>${esc(label)}</b></button>`; }).join('')}</div>`;
     case 'num': return `<div class="step"><button data-step="${row.id}" data-by="-1">−</button><output>${v}</output><button data-step="${row.id}" data-by="1">+</button></div>${row.unit ? `<span>${row.unit}</span>` : ''}`;
     // The least and the most, each between its own − and + (one − and one + could only widen it).
     case 'range': { const one = at => `<div class="step"><button data-step="${row.id}" data-at="${at}" data-by="-1" aria-label="${at ? '최대' : '최소'} 줄이기">−</button><output>${v[at]}</output><button data-step="${row.id}" data-at="${at}" data-by="1" aria-label="${at ? '최대' : '최소'} 늘리기">+</button></div>`;
@@ -2497,7 +2506,7 @@ function rowHtml(row) {
   if (row.inPair) return '';
   const v = V[row.id], say = sayOf(row), open = EXP.has(row.id);
   const under = row.unders?.[String(v)] ?? row.under;
-  const wide = !!under || !!row.wide || row.k === 'area' || row.k === 'pick' || row.k === 'togs' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 14) || (row.k === 'btn' && row.o.length > 2);
+  const wide = !!under || !!row.wide || row.k === 'area' || row.k === 'pick' || row.k === 'togs' || row.k === 'tiles' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 14) || (row.k === 'btn' && row.o.length > 2);
   const tap = row.k !== 'nav' ? '' : row.go ? ` tap" data-go="${row.go}` : ` tap" data-open="${row.open || ''}" data-arg="${esc(row.arg ?? row.n)}`;
   const kidsOn = row.kids && (row.on ? row.on.includes(String(v)) : (v && v !== '0'));
   const demo = open && INFO[row.info]?.demo;

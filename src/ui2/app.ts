@@ -10,7 +10,7 @@ import { FACE_LIST, faceCostumes, facesReady, loadFaces, onFaces } from './chars
 import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAct, voiceCostumes, voicePicksBody } from './chars-voice';
 import { applyTell, CHAR_ASSETS, CHAR_LIST, charPicture, costumeOptions, findCharacter, listIsGlobal, loadCharacters, onCharacters, planTell } from './lists-chars';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
-import { onStyleLooks, STYLE_ASSETS, STYLE_LIST, stylePicture } from './lists-style';
+import { onStyleLooks, STYLE_ASSETS, STYLE_LIST, styleLookById, stylePicture } from './lists-style';
 import { VOICE_LIST, voiceDesigns, voiceEngine } from './lists-voice';
 import { effectOptions, WORD_LIST } from './lists-words';
 import { psGet, psSet } from '../storage/device-store';
@@ -18,7 +18,7 @@ import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
 import { applyProposals, askFor, askScope, proposalsBody, propose, toggleProposal } from './ask';
 import { importBody, loadImport, makeFromText, runImport, toggleImport } from './chars-make';
 import { loadChatNote, loadNotePresets, NOTE_PRESET_FIELD, notePresetAct, notePresetsBody, noteStyles, onChatNote } from './chatnote';
-import { forgetNoteOutfits, loadNoteOutfits, noteOutfitsAct, noteOutfitsBody } from './note-outfits';
+import { forgetNoteOutfits, loadNoteOutfits, NOTE_FIND_FIELD, noteOutfitsAct, noteOutfitsBody } from './note-outfits';
 import { clearLog, clearScroll, logBody, logText, newsBody, probeBody, probeText, runProbe, scrollBody, scrollText } from './news';
 import { assetModules, assetsAct, assetsBelow, assetsCanCheck, assetsOpen, closeAssets, loadAssets, openAssets } from './assets';
 import { adoptPicked, botsAct, botsBody, loadBots } from './chars-bots';
@@ -56,7 +56,7 @@ let setupOpen = false, setupSeen = false;
 /** Whether the home is what is drawn (a place's page says otherwise when it is drawn). */
 let atHome = true;
 /** Every choice a 글 모델 sheet can offer; the first is only for the roles that can follow the 그림 태그 model. */
-let sources: [string, string][] | undefined;
+let sources: [string, string, string?][] | undefined;
 /** The character sheet whose 표정 tab was last read for (who the bot is, which costumes), so it is read once per visit. */
 let facesFor: Sheet | null = null;
 /** What the window itself remembers on this device (not a setting of the plugin): the hint was closed. */
@@ -189,6 +189,7 @@ const HOOKS = {
       return true;
     }
     if (name === '스크롤 기록 비우기') { clearScroll(); api?.redraw(); api?.toast('스크롤 기록을 비웠어요'); return true; }
+    if (sheet?.key === 'note' && api && name === '노트 인물 찾기 비우기') { api.V[NOTE_FIND_FIELD] = ''; api.redraw(); return true; }
     if (sheet?.key === 'note' && api && noteOutfitsAct(name, api.toast)) return true;
     if (sheet?.key === 'note' && api && (name.startsWith('노트 프리셋 · ') || name === '노트 프리셋 저장')) {
       const ui = api;
@@ -338,7 +339,7 @@ const HOOKS = {
     if (sheet.key === 'log') return logBody();
     if (sheet.key === 'scrollLog') return scrollBody();
     if (sheet.key === 'tagProbe') return probeBody();
-    if (sheet.key === 'note' && sheet.tab === 1) return noteOutfitsBody();
+    if (sheet.key === 'note' && sheet.tab === 1) return noteOutfitsBody(api.V);
     const list = listNow();
     if (sheet.key === 'item' && list?.move) return moveBody(list, api.V[NEW_FOLDER], sheet.arg === '+');
     // A list with no folders: the place sheets, or the one thing an item's ⋯ can do.
@@ -366,6 +367,8 @@ const HOOKS = {
   },
   foot: (sheet: Sheet): [string, string?][] | undefined => listOf(sheet)?.foot?.(),
   thumb: (row: { n?: string }): string => (opened?.key === 'style' ? stylePicture(String(row.n || '')) : opened?.key === 'char' ? charPicture(String(row.n || '')) : drawPicture(String(row.n || ''))),
+  // A tile row's picture: 이 채팅 노트's styles show their 참고컷.
+  tile: (row: { id?: string }, value: string): string => (row.id === 'noteChatStyle' || row.id === 'noteBotStyle' ? styleLookById(value) : ''),
   tabs: (): number[] | undefined => undefined,
   // A list shows only the buttons that work: 캐릭터's 참고컷 and 목소리 buttons come with those tabs.
   acts: (name: string | undefined, own: [string, string?][] | undefined, lib?: { sheet?: string }): [string, string?][] | undefined => (name === '캐릭터' ? [['수정', 'open'], ['참고컷 생성'], ['복제'], [listIsGlobal() ? '이 채팅으로' : '전역으로'], ['폴더로'], ['삭제', 'bad']] : lib?.sheet === 'faceEdit' ? [['그리기'], ['편집'], ['지우기']] : own),

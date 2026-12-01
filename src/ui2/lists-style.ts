@@ -142,6 +142,13 @@ addStore('sty', {
   },
 });
 
+/** A style's 참고컷 by its id (이 채팅 노트's style tiles), read from the device the first time any is asked for. */
+export function styleLookById(id: string): string {
+  askStyleLooks();
+  const preset = byId(id);
+  return preset ? lookOf(preset) : '';
+}
+
 /** The picture a row of the style sheet shows: its 참고컷 or its own Vibe picture. */
 export function stylePicture(row: string): string {
   const preset = byId(editing);

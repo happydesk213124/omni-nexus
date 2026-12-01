@@ -729,6 +729,21 @@ test('인물 and 설정\'s style picker are popups of one size: the card is as t
   } finally {await browser.close();}
 });
 
+test('인물 with the 2.0 window there opens 이 채팅 노트 on its 인물 tab, and the deck opens no card of its own',async()=>{
+  const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
+  try {
+    const page=await browser.newPage();
+    await page.evaluate(()=>{window.asked=[];window.__OMNI_UI2_OPEN__=async spec=>{window.asked.push(spec);return true;};window.deck={state:{voice:false,music:false,cards:true},opened:[],watchers:[]};window.__OMNI_SOUND_DECK__={state:()=>window.deck.state,watch:fn=>{window.deck.watchers.push(fn);return()=>{};},dock:slots=>{window.deck.slots=slots;},open:kind=>{window.deck.opened.push(kind);}};});
+    await setup(page,320);
+    const frame=await page.locator('[x-nx-float]').boundingBox();
+    await clickAt(page,'[x-nx-float-foldgrid] [x-nx-float-btn="char"]');
+    await page.waitForFunction(()=>window.asked.length>0);
+    assert.deepEqual(await page.evaluate(()=>window.asked),[{place:'notes',sheet:'note',tab:1}]);
+    assert.equal(await page.locator('[x-nx-float-card]').isVisible(),false,'no 인물 card in the deck');
+    assert.deepEqual(await page.locator('[x-nx-float]').boundingBox(),frame,'the deck keeps its size');
+  } finally {await browser.close();}
+});
+
 test('대사 and 음악 are deck buttons only while that sound is on; their card is painted by the sound side, told which one is open',async()=>{
   const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
   try {

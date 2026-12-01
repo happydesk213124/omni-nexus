@@ -274,7 +274,12 @@ async function nxFloatClick(kind) {
     if (kind === "stop") { await omniFooterAction("stop", nxFloatKey); return; }
     if (kind === "single") { await nxFloatRerollOne(); return; }
     // 인물 looks for the names of the message being read: which one that is, is asked now (no scroll asks it).
-    // 인물: this chat's people and what each wears, as a card of the deck while the plugin is up to paint it.
+    // 인물: this chat's people and what each wears, in 이 채팅 노트's 인물 tab (a panel on the right, a sheet from the
+    // bottom on a phone): the deck stays its own size. The deck's own card is for when the 2.0 window is not there.
+    if (kind === "char") {
+      const note = globalThis.__OMNI_UI2_OPEN__;
+      if (typeof note === 'function' && await note({ place: 'notes', sheet: 'note', tab: 1 })) { if (nxFloatCard) await nxFloatOpenCard(nxFloatCard); return; }
+    }
     if (kind === "char" && nxFloatSound().cards) { await nxFloatOpenCard('cast'); return; }
     if(kind === "char") await nxFloatReadTarget().catch(() => null);
     if(kind === "char" || kind === "preset") {await omniFooterAction(kind,nxFloatKey);return;}

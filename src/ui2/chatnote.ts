@@ -39,9 +39,13 @@ export async function loadChatNote(): Promise<void> {
   changed();
 }
 
-/** The choices of 스타일: this chat follows its bot unless it says otherwise; a bot follows 스타일's own choice. */
-export function noteStyles(tab: 'chat' | 'bot'): [string, string][] {
-  return tab === 'chat' ? [['', '이 캐릭터대로'], ['omni', '전체 설정대로'], ...styles] : [['', '전체 설정대로'], ...styles];
+/**
+ * The choices of 스타일: this chat follows its bot unless it says otherwise; a bot follows 스타일's own choice. They are
+ * square tiles; the two that follow something have no 참고컷, so their square says whom they follow (the third item).
+ */
+export function noteStyles(tab: 'chat' | 'bot'): [string, string, string?][] {
+  const all: [string, string, string] = ['', '전체 설정대로', '전체'];
+  return tab === 'chat' ? [['', '이 캐릭터대로', '캐릭터'], ['omni', ...all.slice(1) as [string, string]], ...styles] : [all, ...styles];
 }
 
 addStore('nte', {
