@@ -255,13 +255,12 @@ async function omniToggleCounts(footer,key) {
   if(existing){const hidden=await existing.getAttribute('x-omni-hidden')==='1';await existing.setAttribute('x-omni-hidden',hidden?'0':'1');await existing.setStyleAttribute(hidden?'display:flex;gap:6px;align-items:center':'display:none');if(hidden)await omniRefreshCountLabels();return;}
   const doc=t.hostDoc || omniFooterDoc,card=t.backendSettings?.card || {};
   const panel=await H(doc,'div',{className:'x-omni-counts'});await panel.setAttribute('x-omni-counts','1');await panel.setStyleAttribute('display:flex;gap:6px;align-items:center');
-  // 최소 − n +  최대 − m +: each number between its own − and +, named (it was − + n~m − +, which pair moved which
-  // did not read). The range as one text stays, hidden, for what reads it.
+  // − n + ~ − m +: each number between its own − and + (it was − + n~m − +, which pair moved which did not read).
+  // The range as one text stays, hidden, for what reads it.
   const range=await H(doc,'span',{text:Number(card.image_min || 1)+'~'+Number(card.image_max || card.image_min || 1)});
   await range.setAttribute('x-omni-count-value','range');await range.setStyleAttribute('display:none');await panel.appendChild(range);
   for(const name of ['min','max']) {
-    const tag=await H(doc,'span',{text:name==='min'?'최소':'최대'});
-    await tag.setStyleAttribute(name==='max'?'margin-left:8px;opacity:.7;font-size:.85em':'opacity:.7;font-size:.85em');await panel.appendChild(tag);
+    if(name==='max'){const to=await H(doc,'span',{text:'~'});await to.setStyleAttribute('padding:0 4px;opacity:.7');await panel.appendChild(to);}
     for(const [suffix,label] of [['down','−'],['up','+']]) {
       const button=await H(doc,'button',{text:label});
       await button.setAttribute('x-omni-action',name+'-'+suffix);await button.setAttribute('x-omni-target',String(key));await panel.appendChild(button);

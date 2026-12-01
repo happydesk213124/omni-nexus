@@ -1862,7 +1862,7 @@ async function toggleTags(): Promise<void> {
   if (tagsOpen) setTimeout(() => void settle(3).catch(() => {}), 380);
 }
 /**
- * 태그's 🔢: not the settings window but a row under 태그's, 최소 − 1 + 최대 − 3 + as the floating viewer has it, open with
+ * 태그's 🔢: not the settings window but a row under 태그's, − 1 + ~ − 3 + as the floating viewer has it, open with
  * the row it came from. The counts are the chat's own (__OMNI_IMAGE_COUNTS__, message-runtime.js): read as it opens,
  * and each step written as the chat's 🔢 writes it, so every count on screen and the settings show the same.
  */
