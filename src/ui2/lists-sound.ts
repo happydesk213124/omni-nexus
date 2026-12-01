@@ -33,7 +33,8 @@ function items(kind: SoundKind, query: Query): Item[] {
   // 전체 is every sound at once, 폴더 the same by folder, the last YouTube for music and a link for effects (every one of
   // that kind, folders or not).
   const scoped = list(kind).filter(item => query.scope < 2 || item.source === (kind === 'bgm' ? 'youtube' : 'url'));
-  const tile = (item: SoundItem): Item => [item.name, query.scope === 1 || !item.folder ? sub(item) : `${item.folder} · ${sub(item)}`, '', item.key];
+  // A sound has no picture: its tile shows what it sounds like (its note, else its tags) where a letter would be.
+  const tile = (item: SoundItem): Item => [item.name, query.scope === 1 || !item.folder ? sub(item) : `${item.folder} · ${sub(item)}`, '', item.key, '', '', item.note || item.tags.join(', ')];
   // Searching looks through every folder at once, and only 폴더 shows one folder at a time, with the folders as tiles at the top.
   if (words || query.scope !== 1) return scoped.filter(item => !words || `${item.name} ${item.tags.join(' ')} ${item.note || ''} ${item.folder || ''}`.toLowerCase().includes(words)).map(tile);
   const here = inside[kind];
@@ -129,6 +130,11 @@ function provider(kind: SoundKind): Provider {
       const item = cut > 0 ? find(name.slice(0, cut)) : undefined;
       // Its ▶ turns while the sound is fetched; music then shows ■ while it plays (playState below).
       if (item && name.slice(cut + 3) === '듣기') { void trackPlay(`${kind}:${item.key}`, () => play(item)).catch(fail); return true; }
+      // The bar's 삭제 (수정 · 삭제 · 듣기): the sound picked, after a yes.
+      if (item && name.slice(cut + 3) === '삭제') {
+        tools.confirm(`「${item.name}」 지우기`, async () => { if (omniSound.player.bgmKey === item.key) omniSound.player.stopBgm(); await omniSound.remove(kind, new Set([item.key])); tools.toast('지웠어요'); tools.redraw(); });
+        return true;
+      }
       if (name === '고른 것 삭제') {
         const keys = new Set(tools.chosen());
         if (!keys.size) { tools.toast('고른 것이 없어요'); return true; }

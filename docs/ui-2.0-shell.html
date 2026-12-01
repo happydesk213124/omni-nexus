@@ -575,6 +575,9 @@ section.bare { margin-top: 12px; }
 .row.group .field, .row.group select { width: 100%; max-width: none; }
 .advrows > .row.group:first-child { border-top: 1px solid var(--line); }
 h2 .h2note { margin-left: 6px; font-style: normal; font-weight: 400; color: var(--accent-text); }
+/* a tile with no picture shows what it is (a song's feel) where its letter would be: small, up top, clear of the name */
+.item .pic .blurb { position: absolute; left: 8px; right: 8px; top: 9px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; font-style: normal; font-size: 11.5px; font-weight: 500; line-height: 1.45; text-align: left; color: color-mix(in srgb, var(--text) 78%, transparent); word-break: keep-all; overflow-wrap: anywhere; }
+.item:has(.corner) .pic .blurb, .item:has(.tag) .pic .blurb { top: 30px; -webkit-line-clamp: 4; }
 </style>
 </head>
 <body>
@@ -2855,7 +2858,7 @@ const SEL = HOOKS.real ? {} : { 스타일: '프리셋 1' }, MULTI = {}, SCOPE = 
 const LIB_ACTS = {
   스타일: [['수정', 'open'], ['참고컷 생성'], ['참고컷을 Vibe로'], ['2순위로']],
   캐릭터: [['수정', 'open'], ['참고컷 생성'], ['복제'], ['전역으로'], ['폴더로'], ['삭제', 'bad']],
-  목소리: [['수정', 'open'], ['듣기']], 음악: [['수정', 'open'], ['듣기']], 효과음: [['수정', 'open'], ['듣기']],
+  목소리: [['수정', 'open'], ['듣기']], 음악: [['수정', 'open'], ['삭제', 'bad'], ['듣기']], 효과음: [['수정', 'open'], ['삭제', 'bad'], ['듣기']],
   낱말: [['수정', 'open']], 배경: [['크게 보기'], ['리롤']], 갤러리: [['크게 보기'], ['저장'], ['즐겨찾기']],
 };
 /* a tile's ▶: turning while what it plays is fetched or made, ■ while it plays (HOOKS.playState) */
@@ -2865,10 +2868,11 @@ function libHtml(lib) {
   const find = String(V[`find:${key}`] || ''), scope = SCOPE[key] || 0;
   /* an item is [name, sub, tag, id, img, corner] (corner: a chip at the top right, as a style's model): the mock ones have no id (their name stands in) and no picture */
   const all = HOOKS.items?.(lib, { key, find, scope }) || lib.items.filter(([name]) => !find || String(name).includes(find));
-  const tiles = all.map(([name, sub, tag, id, img, corner]) => {
+  // blurb (7th): words for a tile with no picture, where its letter would be (a song's feel)
+  const tiles = all.map(([name, sub, tag, id, img, corner, blurb]) => {
     const arg = id ?? name, on = multi ? multi.has(arg) : picked === arg;
     const playable = lib.play && !multi && !String(id ?? '').startsWith('folder:') && !/^(📁|‹)/.test(String(name));
-    return `<button class="item${on ? ' on' : ''}" data-pick="${key}" data-open="${lib.sheet}" data-arg="${esc(arg)}"><span class="pic"${img ? ` style="background-image:url('${esc(img)}')"` : ''}>${playable ? playBtn(key, arg) : ''}${corner && !multi ? `<i class="corner">${esc(corner)}</i>` : ''}${multi ? `<i class="check">${on ? '✓' : ''}</i>` : ''}${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}">${esc(tag.replace('!', ''))}</i>` : ''}${img ? '' : esc([...String(name)][0] || '')}</span><b>${esc(name)}</b><span>${esc(sub ?? '')}</span></button>`;
+    return `<button class="item${on ? ' on' : ''}" data-pick="${key}" data-open="${lib.sheet}" data-arg="${esc(arg)}"><span class="pic"${img ? ` style="background-image:url('${esc(img)}')"` : ''}>${playable ? playBtn(key, arg) : ''}${corner && !multi ? `<i class="corner">${esc(corner)}</i>` : ''}${multi ? `<i class="check">${on ? '✓' : ''}</i>` : ''}${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}">${esc(tag.replace('!', ''))}</i>` : ''}${img ? '' : blurb ? `<em class="blurb">${esc(blurb)}</em>` : esc([...String(name)][0] || '')}</span><b>${esc(name)}</b><span>${esc(sub ?? '')}</span></button>`;
   }).join('');
   const acts = HOOKS.acts?.(lib.menuKey, LIB_ACTS[lib.menuKey], lib) || LIB_ACTS[lib.menuKey] || [['수정', 'open']];
   const chosen = all.find(([name, , , id]) => (id ?? name) === picked);
