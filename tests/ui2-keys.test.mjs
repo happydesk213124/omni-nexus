@@ -16,7 +16,7 @@ const { BIND, AREAS, SHEETS } = context.OUT;
 
 // The plugin's settings as a first run makes them: the shipped defaults put through the schema.
 const made = migrateSettings(structuredClone(DEFAULT_CONFIG));
-const STORES = { '': made.card ? made : made.settings, tts: ttsDefaults(), snd: soundDefaults(), view: viewerPrefs(), emo: emotionDefaults(), prm: Object.fromEntries(PROMPT_KEYS.map(key => [key, ''])), ui: { noteName: '', bundle: '', bundleName: '', backupKeys: false, charAsk: '' },
+const STORES = { '': made.card ? made : made.settings, tts: ttsDefaults(), snd: soundDefaults(), view: viewerPrefs(), emo: emotionDefaults(), prm: Object.fromEntries(PROMPT_KEYS.map(key => [key, ''])), ui: { noteName: '', bundle: '', bundleName: '', backupKeys: false, charAsk: '', askText: '', askSource: '' },
   // a sound being edited or made (src/ui2/lists-sound.ts)
   clip: { name: '', tags: '', note: '', folder: '', words: '', url: '', from: 'url', prompt: '', seconds: 0 },
   // a style preset being edited (src/ui2/lists-style.ts)

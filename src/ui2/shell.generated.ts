@@ -1216,6 +1216,14 @@ for (const row of SHEETS['menu:캐릭터'].sections[0].rows) {
   if (row.n === '모델에게 만들게 하기') row.open = 'charMake';
   if (row.n === '로어북 · 페르소나에서 가져오기') row.open = 'charImport';
 }
+/* 목록 ⋯ › 모델에게 정리 맡기기: 말로 시키면(폴더 나누기 · 이름 · 태그 · 붙여 넣은 목록에서 추가) 정리안을 받아 고른 것만 적용한다 */
+SHEETS.sort = { title: () => '모델에게 정리 맡기기', sections: [{ t: '무엇을 할까', rows: [
+  { id: 'askInfo', n: '전체 42개 · 폴더 3개', k: 'info' },
+  { id: 'askText', n: '요청', k: 'area', v: '', ph: '예: 분위기별로 폴더를 나누고 이름을 짧게' },
+  { id: 'askSource', n: '붙여 넣을 자료', k: 'area', v: '', ph: '사이트에서 복사한 목록을 붙이면 그 안의 것을 더해요 (선택)', when: ['askHasSource', ['1']] },
+] }], foot: [['정리안 받기', 'pri']] };
+SHEETS.sortPick = { title: () => '정리안', html: () => `<p class="hint">2 / 3개 적용 · 누르면 빼요</p><div class="card lines"><button class="hit cur">차분한 소녀 03 → 소녀 · 차분</button><button class="hit cur">비 오는 밤 → 폴더 「잔잔」</button><button class="hit">새 폴더 「활기」</button></div>`, foot: [['고른 것 적용', 'pri']] };
+for (const key of ['menu:목소리', 'menu:음악', 'menu:효과음', 'menu:낱말']) for (const row of SHEETS[key]?.sections?.[0]?.rows || []) if (row.n === '모델에게 정리 맡기기') row.open = 'sort';
 /* 이 채팅 노트: 이 채팅 탭은 이 채팅의 노트(앞 · 뒤 · 지금 장소)와 이 채팅이 쓸 스타일, 이 캐릭터 탭은 그 봇의 노트와 스타일.
    스타일은 채팅 → 캐릭터 → 전체 설정 순으로 따른다. 옷 상태는 인물마다 따로라 캐릭터 쪽에서 정한다 (실제 창에서는 뺀다) */
 {
@@ -1597,6 +1605,7 @@ const BIND = [
   ['#rosterStore', 'rst:place', { v: 'lorebook' }],
   ['#markOpen', 'mrk:open', {}], ['#markClose', 'mrk:close', {}],
   ['#charAsk', 'ui:charAsk', {}],
+  ['#askText', 'ui:askText', {}], ['#askSource', 'ui:askSource', {}],
   // 스타일 편집 시트
   ['@style/기본/이름', 'sty:name', {}], ['@style/기본/모델', 'sty:family', { v: 'v4' }], ['@style/기본/쓰는 순서', 'sty:order', {}],
   ['@style/기본/넣을 태그', 'sty:positive', {}], ['@style/기본/뺄 태그', 'sty:negative', {}],
@@ -1661,6 +1670,7 @@ const SAY = {
   '메인 태거 노트': '답장을 그림 태그로 바꾸는 모델에게 전하는 말이에요.',
   '만화 노트': '만화 칸을 짜는 모델에게 전하는 말이에요.',
   '이 채팅 노트': '이 채팅에서만 덧붙는 말이에요.',
+  '요청': '폴더 나누기, 이름, 태그를 말로 시켜요. 적용 전에 확인해요.',
   '설명': '누구인지, 어떻게 생겼는지 적어요. 글 모델을 한 번 써요.',
   '앞 글자': '소리 낱말 앞에 적는 글자예요.',
   '뒤 글자': '소리 낱말 뒤에 적는 글자예요.',

@@ -13,6 +13,7 @@ import { VOICE_LIST } from './lists-voice';
 import { effectOptions, WORD_LIST } from './lists-words';
 import { psGet, psSet } from '../storage/device-store';
 import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
+import { applyProposals, askFor, askScope, proposalsBody, propose, toggleProposal } from './ask';
 import { importBody, loadImport, makeFromText, runImport, toggleImport } from './chars-make';
 import { loadChatNote, noteStyles, onChatNote } from './chatnote';
 import { clearLog, logBody, logText, newsBody } from './news';
@@ -106,6 +107,8 @@ const HOOKS = {
       prepared.add(sheet); listOf(sheet)?.open?.(String(sheet.arg || ''));
       if (sheet.key === 'note') void loadChatNote();
       if (sheet.key === 'charImport') void loadImport(() => { if (host?.isConnected) api?.redraw(); });
+      // 모델에게 정리 맡기기: for the list of the place it was opened from.
+      if (sheet.key === 'sort') askFor(LIST_OF[area] || '');
     }
     // What the clip sheet shows depends on what it is for: a new sound (by address, file or made) or one that exists.
     V.clipNew = clipNew() ? '1' : '0';
@@ -116,6 +119,7 @@ const HOOKS = {
     // What the voice cache holds now, beside its 비우기.
     for (const row of Object.values(R) as (ShellRow & { n?: string; note?: string })[]) if (row.k === 'btn' && row.id.startsWith('sound/') && (row.n === '목소리' || row.n === '음악')) row.note = cacheNote(row.n) ?? '';
     if (R.termSfx && sheet?.key === 'term') R.termSfx.o = effectOptions();
+    if (sheet?.key === 'sort') { const about = askScope(); V.askHasSource = about.source ? '1' : '0'; if (R.askInfo) (R.askInfo as ShellRow & { n?: string }).n = about.scope; if (R.askText) R.askText.ph = about.example; }
     // 이 채팅 노트: the styles there are, for the chat (which may follow its bot) and for the bot.
     if (sheet?.key === 'note') { if (R.noteChatStyle) R.noteChatStyle.o = noteStyles('chat'); if (R.noteBotStyle) R.noteBotStyle.o = noteStyles('bot'); }
     if (sheet?.key === 'char') {
@@ -175,6 +179,19 @@ const HOOKS = {
       ui.toast('캐릭터를 만드는 중…');
       void makeFromText(String(read('ui:charAsk') || ''), listIsGlobal()).then(async said => { await write('ui:charAsk', ''); ui.closeLayer('sheet'); ui.toast(said); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 160)));
       return true;
+    }
+    // 모델에게 정리 맡기기: the request goes to the model; its changes are a second sheet to tick, then one apply.
+    if (sheet?.key === 'sort' && name === '정리안 받기') {
+      ui.toast('정리안을 받는 중…');
+      void propose(String(read('ui:askText') || ''), String(read('ui:askSource') || '')).then(count => { if (count) ui.openSheet('sortPick', '정리안'); else ui.toast('바꿀 것이 없다는 답이에요'); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 160)));
+      return true;
+    }
+    if (sheet?.key === 'sortPick') {
+      if (name.startsWith('정리안 · ')) { if (toggleProposal(Number(name.slice('정리안 · '.length)))) ui.redraw(); return true; }
+      if (name === '고른 것 적용') {
+        void applyProposals().then(async count => { await write('ui:askText', ''); await write('ui:askSource', ''); ui.closeLayer('sheet'); ui.toast(`${count}개를 적용했어요`); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 160)));
+        return true;
+      }
     }
     if (sheet?.key === 'charImport') {
       if (name.startsWith('가져올 것 · ')) { if (toggleImport(name.slice('가져올 것 · '.length))) ui.redraw(); return true; }
@@ -248,6 +265,7 @@ const HOOKS = {
     if (!api) return undefined;
     if (sheet.key === 'news') return newsBody();
     if (sheet.key === 'charImport') return importBody();
+    if (sheet.key === 'sortPick') return proposalsBody();
     if (sheet.key === 'log') return logBody();
     const list = listNow();
     if (sheet.key === 'item' && list?.move) return moveBody(list, api.V[NEW_FOLDER], sheet.arg === '+');
