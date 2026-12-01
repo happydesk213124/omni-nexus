@@ -136,6 +136,9 @@ const EXPORTS: Record<string, (tools: Tools) => Promise<string>> = {
   '목소리 목록': async () => { saveFile(JSON.stringify({ voices: ttsData().voices }, null, 2), 'omnitts-voices.json'); return '내보냈어요'; },
   // Two files, one per list, each the file its 1.x list wrote.
   '음악 · 효과음 목록': async () => { saveFile(soundFile('bgm'), 'omni-bgm.json'); saveFile(soundFile('sfx'), 'omni-sfx.json'); return '음악과 효과음 목록을 내보냈어요'; },
+  // One list at a time, from that list's ⋯ (the same files).
+  '음악 목록': async () => { saveFile(soundFile('bgm'), 'omni-bgm.json'); return '음악 목록을 내보냈어요'; },
+  '효과음 목록': async () => { saveFile(soundFile('sfx'), 'omni-sfx.json'); return '효과음 목록을 내보냈어요'; },
   '묶음 파일': async () => {
     const bundle = picked();
     if (!bundle) throw new Error('묶음을 먼저 골라 주세요');
@@ -198,6 +201,9 @@ const IMPORTS: Record<string, (file: File, tools: Tools) => Promise<void>> = {
     const kind = data.kind === 'sfx' ? 'sfx' : 'bgm';
     tools.toast(`${kind === 'sfx' ? '효과음' : '음악'} ${await mergeSounds(kind, data.items, data.folders)}개를 더했어요`);
   },
+  // From a list's own ⋯: into that list, whatever the file says it was.
+  '음악 목록': async (file, tools) => { const data = JSON.parse(await file.text()) as { items?: unknown; folders?: unknown }; tools.toast(`음악 ${await mergeSounds('bgm', data.items, data.folders)}개를 더했어요`); },
+  '효과음 목록': async (file, tools) => { const data = JSON.parse(await file.text()) as { items?: unknown; folders?: unknown }; tools.toast(`효과음 ${await mergeSounds('sfx', data.items, data.folders)}개를 더했어요`); },
   '묶음 파일': async (file, tools) => {
     await ask('/v1/settings-presets/import', { json: await file.text(), name: file.name.replace(/\.json$/i, '') });
     await loadBundles(tools.redraw);

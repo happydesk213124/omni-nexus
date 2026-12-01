@@ -1662,8 +1662,13 @@ SHEETS.term = { sub: '바로 저장', foot: [['▶ 듣기', 'pri'], ['삭제', '
   { id: 'termSfx', n: '효과음', k: 'sel', v: '', o: [['', '고르지 않음'], ['a', '폭발'], ['b', '문 닫힘']], old: '효과음 고르기' },
 ] }] };
 SHEETS.words.lib.sheet = 'term';
-/* 목록의 ⋯: 내보내기 · 불러오기는 관리의 백업으로 간다 (백업이 관리 안으로 들어갔다) */
-for (const [key, def] of Object.entries(SHEETS)) if (key.startsWith('menu:')) for (const row of def.sections[0].rows) if (row.go === 'backup') row.go = 'manage';
+/* 목록의 ⋯: 내보내기 · 불러오기를 그 자리에서 (관리 › 백업으로 보내지 않는다). 파일이 없는 목록(갤러리는 ZIP이 따로, 배경, 낱말)은 줄을 뺀다 */
+for (const [key, def] of Object.entries(SHEETS)) if (key.startsWith('menu:')) {
+  const rows = def.sections[0].rows, at = rows.findIndex(row => row.n === '내보내기 · 불러오기');
+  if (at < 0) continue;
+  if (['menu:스타일', 'menu:캐릭터', 'menu:목소리', 'menu:음악', 'menu:효과음'].includes(key)) rows[at] = { n: '파일로', k: 'btn', o: [['내보내기'], ['불러오기']], say: '이 목록만 파일로 내보내거나, 파일에서 더해요.' };
+  else rows.splice(at, 1);
+}
 /* 캐릭터 시트 · 외형과 옷: 옷은 옷만이 아니라 생김새 전부다. 생김새와 입는 것의 모든 줄은 '지금 옷'에서 고른 옷의 것이다.
    기본 옷이 아닌 옷에서 [base]는 '기본 옷과 같게'라는 뜻. 머리는 색과 모양 두 칸, 키와 나이는 글자 칸(170cm, tall · [base]) */
 {

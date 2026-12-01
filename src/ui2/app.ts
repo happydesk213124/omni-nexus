@@ -192,6 +192,13 @@ const HOOKS = {
       return true;
     }
     if (name === '스크롤 기록 비우기') { clearScroll(); api?.redraw(); api?.toast('스크롤 기록을 비웠어요'); return true; }
+    // A list's ⋯ › 파일로: that list exported or added to from a file, there (it sent the reader to 관리 › 백업). The
+    // character list is the scope on show (이 채팅 or 전역).
+    if (sheet?.key.startsWith('menu:') && api && (name === '내보내기' || name === '불러오기')) {
+      const kinds: Record<string, string> = { 스타일: '스타일', 캐릭터: listIsGlobal() ? '캐릭터 · 전역' : '캐릭터 · 이 채팅', 목소리: '목소리 목록', 음악: '음악 목록', 효과음: '효과음 목록' };
+      const kind = kinds[sheet.key.slice('menu:'.length)], ui = api;
+      if (kind) return backupAct(`${kind} ${name}`, '', { toast: ui.toast, redraw: ui.redraw, go: ui.go, confirm: (question, run) => confirm(question, run, ui) });
+    }
     if (sheet?.key === 'note' && api && name === '노트 인물 찾기 비우기') { api.V[NOTE_FIND_FIELD] = ''; api.redraw(); return true; }
     if (sheet?.key === 'note' && api && noteOutfitsAct(name, api.toast)) return true;
     if (sheet?.key === 'note' && api && (name.startsWith('노트 프리셋 · ') || name === '노트 프리셋 저장')) {
