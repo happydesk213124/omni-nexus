@@ -1022,9 +1022,9 @@ Object.assign(AREAS.sound.sections.flatMap(sec => sec.rows).find(row => row.n ==
 MOVES.push(
   ['뷰어는 켜진 것만 보여 준다', 'TTS가 꺼져 있으면 대사 버튼과 재생 줄이 없고, BGM이 꺼져 있으면 음악 버튼이 없다. 그림을 접은 것과 같은 원리'],
   ['붙이는 방법', '이 파일이 곧 설정창이다. 빌드할 때 이 파일의 모양·데이터·동작을 그대로 플러그인에 넣고, 플러그인은 실제 설정만 꽂는다 (BIND 표가 줄과 설정 이름의 짝). 다시 그려 옮기지 않는다'],
-  ['껍데기 화면이 된 곳', '설정창: 홈의 12곳과 그 아래 시트 전부. 채팅: 조작판 하나(그림 · 대사 · 음악 · 인물 · 설정 / 태그 생성 · 전부 리롤 · 중지), 크게 보기의 아래 한 줄, 메시지 아래 버튼 줄(태그 생성 · 전부 리롤 · 중지 · ⋯), 옴니 뷰어의 색'],
-  ['아직 예전 화면에만 있는 것', '스타일의 「봇 · 모듈에서 가져오기」, 캐릭터의 「다른 봇에서 가져오기」, 목소리의 「서버 · 계정에서 불러오기」와 엔진별 목소리 만들기, 관리의 스크롤 · 태깅 진단. 누르면 그 화면으로 간다(각 화면 위 「예전 화면」 칩)'],
-  ['아직 손대지 않은 곳', '샷 태그 수정 창과 옴니 뷰어의 구조(지금은 1.x 것 그대로, 색만 맞춤), 말로 고치기의 자주 쓰는 말 · 덧붙일 말 · 기록, 이 채팅 노트의 옷 상태, 내 시점 비율(지금은 켜기/끄기로 저장)'],
+  ['껍데기 화면이 된 곳', '설정창: 홈의 12곳과 그 아래 시트 전부, 빠른 설정(창 안의 한 곳). 스타일 · 캐릭터 · 관리는 예전 화면이 하나도 남지 않았다. 채팅: Omni 창 하나(그림 · 대사 · 음악 · 인물 · 설정 / 태그 생성 · 전부 리롤 · 중지; 설정과 인물은 창 안의 카드), 크게 보기의 아래 한 줄, 메시지 아래 버튼 줄, 옴니 뷰어의 색'],
+  ['아직 예전 화면에만 있는 것', '목소리의 Irodori 기본 세트 만들기 · Gemini 캐릭터마다 새 목소리, 음악 · 효과음 · 낱말 · 배경 · 갤러리 예전 화면의 정렬 · 걸러 보기 같은 잔손질. 그 곳들 위에 「예전 화면」 칩이 남아 있다'],
+  ['아직 손대지 않은 곳', '샷 태그 수정 창과 옴니 뷰어의 구조(지금은 1.x 것 그대로, 색만 맞춤), 말로 고치기의 자주 쓰는 말 · 덧붙일 말 · 기록, 이 채팅 노트의 옷 상태, 내 시점 비율(지금은 켜기/끄기로 저장), 소리 창이 따로 뜨던 때의 코드 걷어내기(이제 뜨지 않는다)'],
 );
 
 /* ---------------------------------------------------------------- BIND: row → the setting it reads and writes
@@ -1300,6 +1300,12 @@ SHEETS.charBots = { title: () => '다른 봇에서 가져오기', html: () => `<
 for (const row of SHEETS['menu:캐릭터'].sections[0].rows) if (row.n === '다른 봇에서 가져오기') row.open = 'charBots';
 /* 화면 옆 버튼(🟪)은 없앴다: 태그 생성 · 전부 리롤 · 중지는 Omni 창 하나에 있다 */
 for (const sec of AREAS.manage.sections) sec.rows = (sec.rows || []).filter(row => row.n !== '화면 옆 버튼');
+/* 새 목소리 › 설명으로 만들기: 목소리를 말로 지어 주는 엔진(Gemini · Irodori)에서만 나온다. 설명을 적고 만들면 그 목소리가 목록에 들어온다 */
+for (const tab of SHEETS.voice.tabs || [SHEETS.voice]) for (const sec of tab.sections || []) if (sec.t === '목소리') sec.rows.push({ id: 'vocCaption', n: '어떤 목소리', k: 'area', v: '', ph: '예: 차분하고 낮은 20대 여성, 또박또박 말함', when: ['vocDesign', ['1']], say: '적은 설명대로 목소리를 새로 지어요. 가져올 곳은 비워 둬요.' });
+/* 관리 › 문제 해결: 스크롤 기록(답장이 오는 동안 화면이 왜 움직였는지)과 태그 진단(마지막 답장에 어떤 로어북 · 에셋이 걸렸는지)도 시트로 연다 */
+SHEETS.scrollLog = { title: () => '스크롤 기록', html: () => `<pre class="logbox">12:04:19 hold  y=1820 reason=stream\n12:04:18 user  wheel up 120</pre>`, foot: [['스크롤 기록 복사'], ['스크롤 기록 비우기', 'bad']] };
+SHEETS.tagProbe = { title: () => '태그 진단', html: () => `<p class="hint">마지막 답장을 그림 태그로 바꿀 때 어떤 로어북 항목과 에셋이 쓰이는지 보여 줘요.</p><pre class="logbox">{\n  "lore_entries_fired": ["린", "교실"],\n  "asset_match_triggers": ["rin_uniform"]\n}</pre>`, foot: [['진단 복사'], ['마지막 답장으로 진단', 'pri']] };
+for (const sec of AREAS.manage.sections) if ((sec.rows || []).some(row => row.n === '기록')) sec.rows.push({ n: '스크롤 기록', k: 'nav', open: 'scrollLog', old: '디버그 › 스크롤' }, { n: '태그 진단', k: 'nav', open: 'tagProbe', old: '디버그 › 태깅 · 선택 DOM → 로어/에셋 체크' });
 /* 이 채팅 노트: 이 채팅 탭은 이 채팅의 노트(앞 · 뒤 · 지금 장소)와 이 채팅이 쓸 스타일, 이 캐릭터 탭은 그 봇의 노트와 스타일.
    스타일은 채팅 → 캐릭터 → 전체 설정 순으로 따른다. 옷 상태는 인물마다 따로라 캐릭터 쪽에서 정한다 (실제 창에서는 뺀다) */
 {
@@ -1699,6 +1705,7 @@ const BIND = [
   ['@style/기본/가이던스', 'sty:cfg_scale', {}], ['@style/기본/리스케일', 'sty:cfg_rescale', {}],
   // 목소리 편집 시트
   ['@voice/목소리/이름', 'voc:name', {}], ['@voice/목소리/성별', 'voc:gender', { v: 'unknown' }], ['@voice/목소리/느낌', 'voc:tags', {}],
+  ['#vocCaption', 'voc:caption', {}],
   ['@voice/목소리/가져올 곳', 'voc:fishId', {}], ['@voice/목소리/쓰는 말', 'voc:languages', {}],
   // 낱말 묶음 시트
   ['@term/묶음/쓰기', 'trm:enabled', {}], ['@term/묶음/낱말', 'trm:words', {}], ['#termSfx', 'trm:sfx', { special: 'termSfx' }],

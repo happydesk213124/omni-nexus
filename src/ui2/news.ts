@@ -1,5 +1,9 @@
 import { VERSION } from '../core/constants';
 import { clearDebug, debugSnapshot, type DebugEvent } from '../core/debug';
+import { collectTriggeredLoreKeys } from '../domain/lore/assemble';
+import { fetchHostLorebookEntries } from '../services/lorefilter';
+import { currentTtsContext } from '../services/tts-context';
+import { actions } from './store';
 
 /**
  * 관리 › 업데이트 내역 and 기록, as sheets of the shell.
@@ -43,3 +47,47 @@ export function logBody(): string {
   return text ? `<pre class="logbox">${esc(text)}</pre>` : '<p class="hint">아직 기록이 없어요.</p>';
 }
 export function clearLog(): void { clearDebug(); }
+
+/** 스크롤 기록: why the chat moved (or was held) while a reply came in, newest first (tools/vendor-patches/scroll-runtime.js). */
+const scrollTrace = (): { lines?: () => string[]; clear?: () => void } | undefined => Reflect.get(globalThis, '__OMNI_SCROLL_TRACE__') as { lines?: () => string[]; clear?: () => void } | undefined;
+export const scrollText = (): string => (scrollTrace()?.lines?.() || []).slice().reverse().join('\n');
+export function scrollBody(): string {
+  const text = scrollText();
+  return text ? `<pre class="logbox">${esc(text)}</pre>` : '<p class="hint">아직 기록이 없어요. 답장이 오는 동안 위로 올려 읽어 보면 여기에 남아요.</p>';
+}
+export function clearScroll(): void { scrollTrace()?.clear?.(); }
+
+/**
+ * 태그 진단: what turning the open chat's last reply into picture tags would be given. 1.x asked this of the message
+ * tapped in the chat (디버그 › 태깅); here it is the last reply, the one a 태그 생성 would work on. The answer is the
+ * backend's own report (`/v1/debug/asset-tags`), shown as it is.
+ */
+let probe = '', probing = false;
+export const probeText = (): string => probe;
+export function probeBody(): string {
+  const lead = '<p class="hint">마지막 답장을 그림 태그로 바꿀 때 어떤 로어북 항목과 에셋이 쓰이는지 보여 줘요.</p>';
+  return lead + (probing ? '<p class="hint">진단하는 중…</p>' : probe ? `<pre class="logbox">${esc(probe)}</pre>` : '');
+}
+export async function runProbe(changed: () => void): Promise<void> {
+  if (probing) return;
+  probing = true; changed();
+  try {
+    const request = actions()?.request, target = { session_id: '', character_id: '', ...actions()?.characterTarget?.() };
+    if (!request) throw new Error('창이 아직 준비되지 않았어요');
+    const context = await currentTtsContext({ chatOnly: true });
+    const reply = [...context.messages].reverse().find(message => message?.role !== 'user' && String(message?.data || '').trim());
+    if (!reply) throw new Error('이 채팅에는 답장이 없어요');
+    const message = String(reply.data || ''), entries = await fetchHostLorebookEntries();
+    // The lorebook as the backend reads it: no folders, at most 500 entries.
+    const lorebook = (entries as unknown as Record<string, unknown>[]).filter(entry => entry && entry.mode !== 'folder').slice(0, 500).map(entry => ({
+      comment: String(entry.comment || ''), content: String(entry.content || ''), key: Array.isArray(entry.key) ? entry.key.join(', ') : String(entry.key || ''),
+      secondkey: Array.isArray(entry.secondkey) ? entry.secondkey.join(', ') : String(entry.secondkey || ''), alwaysActive: entry.alwaysActive === true, mode: String(entry.mode || ''),
+    }));
+    const roster = await request(`/v1/characters?session_id=${encodeURIComponent(target.session_id)}&character_id=${encodeURIComponent(target.character_id)}`).catch(() => ({})) as { characters?: unknown[]; global?: unknown[] };
+    const answer = await request('/v1/debug/asset-tags', { message, lorebook, lore_trigger_keys: collectTriggeredLoreKeys(entries, message), character_id: target.character_id,
+      roster: [...(roster.characters || []), ...(roster.global || [])], selected: { role: 'char', preview: message.slice(0, 80) } }, 60000) as { ok?: boolean; report?: unknown; error?: { message?: string } };
+    if (answer?.ok === false) throw new Error(answer.error?.message || '진단하지 못했어요');
+    probe = JSON.stringify(answer?.report ?? answer, null, 2);
+  } catch (error) { probe = `진단하지 못했어요 · ${String((error as Error)?.message || error)}`; }
+  probing = false; changed();
+}

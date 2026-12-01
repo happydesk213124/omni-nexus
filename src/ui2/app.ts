@@ -9,14 +9,14 @@ import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAc
 import { applyTell, CHAR_ASSETS, CHAR_LIST, charPicture, costumeOptions, listIsGlobal, loadCharacters, onCharacters, planTell } from './lists-chars';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
 import { STYLE_ASSETS, STYLE_LIST, stylePicture } from './lists-style';
-import { VOICE_LIST } from './lists-voice';
+import { VOICE_LIST, voiceDesigns } from './lists-voice';
 import { effectOptions, WORD_LIST } from './lists-words';
 import { psGet, psSet } from '../storage/device-store';
 import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
 import { applyProposals, askFor, askScope, proposalsBody, propose, toggleProposal } from './ask';
 import { importBody, loadImport, makeFromText, runImport, toggleImport } from './chars-make';
 import { loadChatNote, noteStyles, onChatNote } from './chatnote';
-import { clearLog, logBody, logText, newsBody } from './news';
+import { clearLog, clearScroll, logBody, logText, newsBody, probeBody, probeText, runProbe, scrollBody, scrollText } from './news';
 import { assetModules, assetsAct, assetsBelow, assetsCanCheck, assetsOpen, closeAssets, loadAssets, openAssets } from './assets';
 import { adoptPicked, botsAct, botsBody, loadBots } from './chars-bots';
 import { cleanPicked, loadOrphans, orphansBody, orphansPicked, toggleOrphan } from './orphans';
@@ -38,8 +38,6 @@ interface Api extends Ui { draw: () => void; go: (id: string) => void }
 
 /** 1.x screens still shown inside the frame, per place. `WHOLE` places have no 2.0 page of their own yet. */
 const OLD: Record<string, Page[]> = {
-  chars: [{ label: '예전 화면', tab: 'characters' }, { label: '목소리 · 표정', tab: 'curation', sound: 'people', panel: 'tts-characters' }],
-  styles: [{ label: '예전 화면', tab: 'style_presets' }],
   voices: [{ label: '예전 화면', tab: 'curation', sound: 'tts', panel: 'tts-voices' }],
   // Shell lists already; the 1.x screen stays one tap away for what the shell list cannot do yet (folders, the ⋯ tools).
   bgm: [{ label: '예전 화면', tab: 'curation', sound: 'sound', panel: 'sound-bgm' }],
@@ -47,10 +45,10 @@ const OLD: Record<string, Page[]> = {
   words: [{ label: '예전 화면', tab: 'curation', sound: 'sound', panel: 'sound-glossary' }],
   bgs: [{ label: '예전 화면', tab: 'curation', sound: 'asset', panel: 'emo-bg' }],
   gallery: [{ label: '예전 화면', tab: 'explorer' }],
-  // 업데이트 내역 and 기록 are sheets of the shell (news.ts); the rest of the 1.x 디버그 screen (스크롤 · 태깅 진단) stays one tap away.
-  manage: [{ label: '예전 화면', tab: 'debug' }],
 };
 const WHOLE = new Set<string>();
+/** A tab the window is opened on for a reason (a chat button's 캐릭터 or 스타일) whose place is all the shell's now. */
+const TAB_PLACE: Record<string, string> = { characters: 'chars', style_presets: 'styles' };
 /** The lists that are shell lists already, by the name the shell gives each list. */
 const LISTS: Record<string, Provider> = { ...SOUND_LISTS, 스타일: STYLE_LIST, 목소리: VOICE_LIST, 낱말: WORD_LIST, 배경: PLACE_LIST, 갤러리: SHOT_LIST, 캐릭터: CHAR_LIST };
 /** The list a place shows (for the buttons under it), and the list a sheet opened from that place edits. */
@@ -139,6 +137,7 @@ const HOOKS = {
     // 이 채팅 노트: the styles there are, for the chat (which may follow its bot) and for the bot.
     if (sheet?.key === 'assets') { V.astCheck = assetsCanCheck() ? '1' : '0'; if (R.astModule) R.astModule.o = assetModules(); }
     else if (assetsOpen() && !stack?.some(under => under.key === 'assets')) closeAssets();
+    if (sheet?.key === 'voice') V.vocDesign = voiceDesigns() ? '1' : '0';
     if (sheet?.key === 'note') { if (R.noteChatStyle) R.noteChatStyle.o = noteStyles('chat'); if (R.noteBotStyle) R.noteBotStyle.o = noteStyles('bot'); }
     if (sheet?.key === 'char') {
       V.charVoice = hasVoiceCard() ? '1' : '0';
@@ -194,6 +193,15 @@ const HOOKS = {
     // 기록: what the sheet shows is copied as text, or the log is emptied.
     if (name === '기록 복사') { void navigator.clipboard?.writeText(logText()).then(() => api?.toast('기록을 복사했어요'), () => api?.toast('복사하지 못했어요')); return true; }
     if (name === '기록 비우기') { clearLog(); api?.redraw(); api?.toast('기록을 비웠어요'); return true; }
+    // 스크롤 기록 · 태그 진단: what the sheet shows is copied as text; the scroll record is emptied; the last reply is looked at.
+    if (name === '스크롤 기록 복사' || name === '진단 복사') {
+      const text = name === '진단 복사' ? probeText() : scrollText();
+      if (!text) { api?.toast('복사할 것이 없어요'); return true; }
+      void navigator.clipboard?.writeText(text).then(() => api?.toast('복사했어요'), () => api?.toast('복사하지 못했어요'));
+      return true;
+    }
+    if (name === '스크롤 기록 비우기') { clearScroll(); api?.redraw(); api?.toast('스크롤 기록을 비웠어요'); return true; }
+    if (name === '마지막 답장으로 진단') { void runProbe(() => { if (host?.isConnected) api?.redraw(); }); return true; }
     if (!api) return false;
     const ui = api;
     // 빠른 설정: the buttons of the place. Nothing is saved before 적용.
@@ -332,6 +340,8 @@ const HOOKS = {
     if (sheet.key === 'charBots') return botsBody();
     if (sheet.key === 'sortPick') return proposalsBody();
     if (sheet.key === 'log') return logBody();
+    if (sheet.key === 'scrollLog') return scrollBody();
+    if (sheet.key === 'tagProbe') return probeBody();
     const list = listNow();
     if (sheet.key === 'item' && list?.move) return moveBody(list, api.V[NEW_FOLDER], sheet.arg === '+');
     // A list with no folders: the place sheets, or the one thing an item's ⋯ can do.
@@ -451,7 +461,7 @@ export function paintUi2(tab: string): void {
     void loadNotes(() => { if (host?.isConnected) api?.redraw(); });
     void loadBundles(() => { if (host?.isConnected) api?.redraw(); });
     void loadFolderData().then(() => { if (host?.isConnected) api?.redraw(); });
-    api?.go((tab !== 'dashboard' && placeFor()) || 'home');
+    api?.go((tab !== 'dashboard' && (placeFor() || TAB_PLACE[tab])) || 'home');
     return;
   }
   adopt(made);

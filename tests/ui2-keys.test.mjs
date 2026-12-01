@@ -22,7 +22,7 @@ const STORES = { '': made.card ? made : made.settings, tts: ttsDefaults(), snd: 
   // a style preset being edited (src/ui2/lists-style.ts)
   sty: { name: '', family: 'v4', order: '0', positive: '', negative: '', steps: '', sampler: '', scheduler: '', cfg_scale: '', cfg_rescale: '' },
   // a voice being edited or added (src/ui2/lists-voice.ts)
-  voc: { name: '', gender: 'unknown', tags: '', fishId: '', languages: '' },
+  voc: { name: '', gender: 'unknown', tags: '', fishId: '', languages: '', caption: '' },
   // a bundle of effect words being edited or added (src/ui2/lists-words.ts)
   trm: { enabled: true, words: '', sfx: '' },
   // a character being edited, with the looks of the costume picked (src/ui2/lists-chars.ts)

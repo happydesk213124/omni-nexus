@@ -2,6 +2,9 @@ import type { TtsVoice } from '../core/tts-types';
 import { uuid } from '../core/util/text';
 import { fishVoiceId, matchesVoiceSearch } from '../domain/tts/library';
 import { fetchFishVoice } from '../providers/tts/fish';
+import { designIrodoriVoice, irodoriNoRef, irodoriVoiceSlug, listIrodoriVoices, uploadIrodoriVoice } from '../providers/tts/irodori';
+import { loadElevenVoiceList } from '../services/eleven-voices';
+import { designVoice, loadGeminiVoiceList } from '../services/gemini-voices';
 import { saveTtsData, ttsData, ttsEngine, ttsEngineVoices, updateTtsSettings } from '../storage/tts-store';
 import { audition } from '../tts-ui/common';
 import type { Item, ListTools, Provider, Query } from './lists';
@@ -10,12 +13,12 @@ import { addStore } from './store';
 /**
  * 목소리: the voices of the engine in use (Fish's library, or the engine's own list) as a shell list. A voice is
  * edited as `voc:<field>`; a new one is a draft until 넣기, since a voice needs a name and where it comes from.
- * What only one engine's 1.x tab does (designing an Irodori voice, reading an account's voices) stays on that tab.
+ * An engine's own ways in are here too: reading the voices its server or account holds, and making one from a description.
  */
 const FOLDER = 'folder:';
 let inside = '';
 let editing = '';
-interface Draft { name: string; gender: string; tags: string; fishId: string; languages: string }
+interface Draft { name: string; gender: string; tags: string; fishId: string; languages: string; caption: string }
 let draft: Draft | null = null;
 
 const ready = (): boolean => { try { ttsData(); return true; } catch { return false; } };
@@ -41,7 +44,7 @@ addStore('voc', {
   get: () => {
     if (draft) return { ...draft };
     const voice = byKey(editing);
-    return voice ? { name: voice.name, gender: voice.gender, tags: voice.tags.join(', '), fishId: voice.fishId, languages: (voice.languages || []).join(', ') } : undefined;
+    return voice ? { name: voice.name, gender: voice.gender, tags: voice.tags.join(', '), fishId: voice.fishId, languages: (voice.languages || []).join(', '), caption: voice.caption || '' } : undefined;
   },
   set: async patch => {
     if (draft) { Object.assign(draft, patch); return; }
@@ -82,13 +85,48 @@ async function remove(keys: ReadonlySet<string>): Promise<void> {
 
 export const voiceNew = (): boolean => !!draft;
 export const voiceFish = (): boolean => ttsEngine() === 'fish';
+/** A new voice can be made from a description: the engines that design one (the sheet shows 어떤 목소리 then). */
+export const voiceDesigns = (): boolean => !!draft && (ttsEngine() === 'gemini' || ttsEngine() === 'irodori');
+
+/** 서버 · 계정에서 불러오기, by engine. Says what came in. */
+async function pullVoices(): Promise<string> {
+  const engine = ttsEngine();
+  if (engine === 'gemini') { const count = await loadGeminiVoiceList('', 300, false); return count ? `Gemini 목소리 ${count}개를 불러왔어요` : '새로 불러올 목소리가 없어요'; }
+  if (engine === 'elevenlabs') { const count = await loadElevenVoiceList(); return count ? `ElevenLabs 목소리 ${count}개를 불러왔어요` : '새로 불러올 목소리가 없어요'; }
+  if (engine === 'irodori') {
+    // One row per server voice that has none yet, named by its id (the server's own no-reference voice is no recording).
+    const ids = await listIrodoriVoices({ irodori: ttsData().settings.irodori }), known = new Set(ttsData().irodoriVoices.map(voice => voice.fishId));
+    const held = ids.filter(id => !irodoriNoRef(id)), fresh = held.filter(id => !known.has(id));
+    if (!fresh.length) return held.length ? '서버의 목소리는 모두 목록에 있어요' : '서버에 등록된 목소리가 없어요';
+    ttsData().irodoriVoices.push(...fresh.map(id => ({ key: uuid(), name: id, fishId: id, tags: [], gender: 'unknown' as const, folder: '' })));
+    await saveTtsData();
+    return `목소리 ${fresh.length}개를 가져왔어요 · 성별과 느낌을 적어 두면 더 잘 골라요`;
+  }
+  return 'Fish 목소리는 ID나 링크로 넣어요 (＋ 새 목소리)';
+}
+
+/** A voice made from words, in the engine's own way, and put in the list. */
+async function designFrom(name: string, caption: string, from: Draft): Promise<TtsVoice> {
+  const gender = from.gender === 'female' || from.gender === 'male' ? from.gender : undefined;
+  if (ttsEngine() === 'gemini') {
+    const { voice } = await designVoice({ name, description: caption, ...(gender ? { gender } : {}) });
+    return voice;
+  }
+  // Irodori speaks a sample in the described voice; the sample is kept on its server as the voice's reference.
+  const settings = { irodori: ttsData().settings.irodori };
+  const id = await uploadIrodoriVoice(await designIrodoriVoice(caption, settings), 'design.wav', irodoriVoiceSlug(name), settings);
+  const made: TtsVoice = { key: uuid(), name, fishId: id, tags: list(from.tags), gender: gender || 'unknown', folder: inside, caption };
+  ttsData().irodoriVoices.push(made);
+  await saveTtsData();
+  return made;
+}
 
 export const VOICE_LIST: Provider = {
   items,
   pick(id) { if (!id.startsWith(FOLDER)) return false; inside = id.slice(FOLDER.length); return true; },
   open(id) {
     editing = byKey(id) ? id : '';
-    draft = editing ? null : { name: '', gender: 'unknown', tags: '', fishId: '', languages: '' };
+    draft = editing ? null : { name: '', gender: 'unknown', tags: '', fishId: '', languages: '', caption: '' };
   },
   act(name, tools: ListTools) {
     const fail = (error: unknown): void => tools.toast(String((error as Error)?.message || error).slice(0, 140));
@@ -102,6 +140,12 @@ export const VOICE_LIST: Provider = {
       return true;
     }
     if (name === '고른 것 내보내기') { tools.save(JSON.stringify({ voices: voices().filter(row => keys.has(row.key)) }, null, 2), 'omnitts-voices.json'); return true; }
+    // 서버 · 계정에서 불러오기: the voices the engine's own server or account holds come into the list.
+    if (name === '서버 · 계정에서 불러오기') {
+      tools.close(); tools.toast('목소리 목록을 읽는 중…');
+      void pullVoices().then(said => { tools.toast(said); tools.redraw(); }, fail);
+      return true;
+    }
     // 빈 정보 채우기 (the list's ⋯): every Fish voice with no tags yet (or the ones picked) takes Fish's own record of it.
     if (name === '빈 정보 채우기') {
       if (!voiceFish()) { tools.toast('Fish 목소리에서만 채울 수 있어요'); return true; }
@@ -126,6 +170,14 @@ export const VOICE_LIST: Provider = {
     if (name === '정보 채우기') {
       if (!voiceFish()) { tools.toast('Fish 목소리에서만 채울 수 있어요'); return true; }
       void fill().then(() => { tools.toast('정보를 채웠어요'); tools.redraw(); }, fail);
+      return true;
+    }
+    // 설명으로 만들기: the engine makes a new voice from the words (Gemini at Google, Irodori on its server).
+    if (name === '설명으로 만들기' && draft) {
+      const title = draft.name.trim(), caption = draft.caption.trim();
+      if (!title || !caption) { tools.toast('이름과 어떤 목소리인지 적어 주세요'); return true; }
+      tools.toast('목소리를 만드는 중…');
+      void designFrom(title, caption, draft).then(made => { draft = null; editing = made.key; tools.close(); tools.toast(`「${made.name}」 만들었어요`); tools.redraw(); }, fail);
       return true;
     }
     if (name === '넣기' && draft) {
@@ -157,5 +209,5 @@ export const VOICE_LIST: Provider = {
   folders: () => ttsData().folders.map((name): [string, string] => [name, name]),
   move: async (ids, folder) => { const keys = new Set(ids); for (const voice of voices()) if (keys.has(voice.key)) voice.folder = folder; await saveTtsData(); },
   addFolder: async name => { const title = name.trim().slice(0, 80); if (!title) throw new Error('폴더 이름을 적어 주세요'); if (!ttsData().folders.includes(title)) ttsData().folders.push(title); await saveTtsData(); return title; },
-  foot: () => (draft ? [['▶ 듣기'], ['넣기', 'pri']] : [['▶ 듣기', 'pri'], ...(voiceFish() ? [['나레이션으로'] as [string]] : []), ['삭제', 'bad']]),
+  foot: () => (draft ? (voiceDesigns() ? [['▶ 듣기'], ['설명으로 만들기'], ['넣기', 'pri']] : [['▶ 듣기'], ['넣기', 'pri']]) : [['▶ 듣기', 'pri'], ...(voiceFish() ? [['나레이션으로'] as [string]] : []), ['삭제', 'bad']]),
 };
