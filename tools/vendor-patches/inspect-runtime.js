@@ -67,31 +67,38 @@ showFullscreen = async (f) => {
     // Two fixed chip rows prevent roster completion from resizing the image.
     const rowStyle = "display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;pointer-events:auto;";
     const [sheet, chipRow, castRow, actRow, closeRow, status] = await Promise.all([
-      H(e, "div", { style: "position:relative;width:min(440px,100%);box-sizing:border-box;flex-shrink:0;background:rgba(18,22,32,.9);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:10px;display:grid;gap:8px;pointer-events:auto;" }),
+      // The deck's panel (float-viewer-style.js nxFloatTheme): the reader's theme and tint, with what this sheet always had as the fallback.
+      H(e, "div", { style: (typeof nxFloatTheme === 'function' ? nxFloatTheme() : '') + "position:relative;width:min(440px,100%);box-sizing:border-box;flex-shrink:0;background:var(--nx-panel,rgba(18,22,32,.9));color:var(--nx-text,#fff);border:1px solid var(--nx-line,rgba(255,255,255,.14));border-radius:18px;padding:10px 6px 4px;display:grid;gap:8px;pointer-events:auto;" }),
       H(e, "div", { style: rowStyle + "height:72px;min-height:72px;" }), H(e, "div", { style: rowStyle + "width:100%;height:72px;min-height:72px;overflow:auto;align-content:flex-start;" }),
       H(e, "div", { style: "display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;" }), H(e, "div", { style: "position:relative;display:flex;min-width:0;" }),
-      H(e, "div", { style: "position:absolute;inset:10px 10px auto;pointer-events:none;color:#cbd5e1;text-align:center;font:12px Segoe UI,sans-serif;" })
+      H(e, "div", { style: "position:absolute;inset:10px 10px auto;pointer-events:none;color:var(--nx-mute,#cbd5e1);text-align:center;font:12px Segoe UI,sans-serif;" })
     ]);
     const chipStyle = "border:0;border-radius:999px;padding:7px 11px;font:700 11px/18px Segoe UI,sans-serif;height:32px;box-sizing:border-box;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;touch-action:manipulation;pointer-events:auto";
-    const actStyle = "width:100%;min-width:0;height:44px;box-sizing:border-box;border:0;border-radius:10px;padding:0 4px;font:22px Segoe UI,sans-serif;white-space:nowrap;touch-action:manipulation;pointer-events:auto;transition:background .15s";
+    const actStyle = "width:100%;min-width:0;height:48px;box-sizing:border-box;border:0;border-radius:10px;padding:0 2px;font:600 10px/1.2 system-ui,sans-serif;letter-spacing:-.2px;white-space:nowrap;touch-action:manipulation;pointer-events:auto;transition:background .15s";
     const spinShow = "position:absolute;top:-19px;right:4px;width:10px;height:10px;box-sizing:border-box;border-radius:50%;border:2px solid rgba(255,255,255,.25);border-top-color:#fff;animation:nxInspectSpin .8s linear infinite;pointer-events:none";
     const spinHide = spinShow + ";visibility:hidden";
     // Cast-loading indicator sits above 닫기: a small spinner with no
     // layout shift, instead of a full-width status row.
     const spinner = await H(e, "div", { style: spinHide });
     await closeRow.appendChild(spinner);
+    // A button at rest: no box of its own, the deck's quiet colour (lit, the favourite takes the accent).
+    const actRest = "background:transparent;color:var(--nx-mute,#cbd5e1)";
     const specs = [
-      [actRow, "⚛️", "retag", `${actStyle};background:rgba(255,255,255,.08);color:#fff`],
+      [actRow, "⚛️", "retag", `${actStyle};${actRest}`],
       // ⭐ where 🔃 (the whole message again) was: that one is in the chat's own row, and a favourite is this picture's.
-      [actRow, "⭐", "fav", `${actStyle};background:rgba(255,255,255,.08);color:#fff;filter:grayscale(1)`],
-      [actRow, "🎲", "reroll", `${actStyle};background:rgba(255,255,255,.08);color:#fff`],
-      [actRow, "🔮", "base", `${actStyle};background:rgba(255,255,255,.08);color:#fff`],
-      [actRow, "🆙", "upscale", `${actStyle};background:rgba(255,255,255,.08);color:#fff`],
-      [closeRow, "닫기", "close", `${actStyle};font-size:14px;background:rgba(255,255,255,.08);color:#fff`]
+      [actRow, "⭐", "fav", `${actStyle};${actRest}`],
+      [actRow, "🎲", "reroll", `${actStyle};${actRest}`],
+      [actRow, "🔮", "base", `${actStyle};${actRest}`],
+      [actRow, "🆙", "upscale", `${actStyle};${actRest}`],
+      [closeRow, "닫기", "close", `${actStyle};${actRest}`]
     ];
     const buttons = await Promise.all(specs.map(([, text, , style]) => H(e, "button", { text, style })));
     const names = ['태그 생성','즐겨찾기','이 이미지 리롤','샷 태그 수정','PNG 원본 · 업스케일','닫기'];
-    await Promise.all(buttons.map((button, i) => button.setInnerHTML(`<span data-inray-inspect-action="1" role="img" aria-label="${names[i]}">${specs[i][1]}</span>`)));
+    // What each shows: a line icon over its everyday name (the deck's buttons), the full name read out.
+    const short = ['태그 생성','즐겨찾기','리롤','샷 태그','원본','닫기'];
+    const paths = ['M4 4h8l8 8-8 8-8-8z M8 8h.01','M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z','M20 11a8 8 0 1 0-2.3 6 M20 4v7h-7','M4 20h4L19 9l-4-4L4 16z M13 7l4 4','M13 3L5 14h6l-1 7 8-11h-6z','M6 6l12 12 M18 6L6 18'];
+    const icon = d => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block;pointer-events:none"><path d="${d}"/></svg>`;
+    await Promise.all(buttons.map((button, i) => button.setInnerHTML(`<span data-inray-inspect-action="1" role="img" aria-label="${names[i]}" style="display:grid;justify-items:center;gap:3px;pointer-events:none">${icon(paths[i])}<span>${short[i]}</span></span>`)));
     // Keep action identity beside its node for coordinate hit testing.
     await Promise.all(buttons.map((button, i) => specs[i][0].appendChild(button)));
     await chipRow.appendChild(castRow);
@@ -138,7 +145,7 @@ showFullscreen = async (f) => {
       if (!live()) return;
       const buttons = await Promise.all(chars.map((row, i) => H(e, "button", {
         text: `c${i + 1}${row.name ? `·${w(row.name, 40)}` : ""}`,
-        style: `${shell.chipStyle};background:rgba(255,255,255,.06);color:#e8eef8;border:1px solid rgba(255,255,255,.14)`
+        style: `${shell.chipStyle};background:var(--nx-panel2,rgba(255,255,255,.06));color:var(--nx-text,#e8eef8);border:1px solid var(--nx-line,rgba(255,255,255,.14))`
       })));
       if (!live()) return;
       await Promise.all(buttons.map(button => shell.castRow.appendChild(button)));
@@ -167,7 +174,7 @@ showFullscreen = async (f) => {
   const on = (await omniFavoriteIds()).has(String(id));
   if (live && !live()) return;
   shell.favOn = on;
-  const style = shell.actStyle + (on ? ";background:rgba(251,191,36,.3);color:#fff" : ";background:rgba(255,255,255,.08);color:#fff;filter:grayscale(1)");
+  const style = shell.actStyle + (on ? ";background:var(--nx-accent-soft,rgba(251,191,36,.3));color:var(--nx-accent-text,#fbbf24)" : ";background:transparent;color:var(--nx-mute,#cbd5e1)");
   if (style !== shell.favShown) { await shell.favBtn.setStyleAttribute(style); shell.favShown = style; }
 }, nxInspectFavorite = async (card) => {
   // The sheet's tap reaches here by its click and by the chat's press both: one toggle per tap, not two that cancel.

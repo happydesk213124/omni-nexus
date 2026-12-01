@@ -100,13 +100,13 @@ test('shipped fullscreen hides navigation and pin, shows count on hover and high
     await page.waitForFunction(()=>fixture.api.state().id==='shot_r2');
     const labels=await page.locator('button span[role=img]').allTextContents();
     // ⭐ (이미지 탐색's favourite) stands where 🔃 did: the whole message again is the chat row's.
-    assert.deepEqual(labels,['⚛️','⭐','🎲','🔮','🆙','닫기']);
+    assert.deepEqual(labels,['태그 생성','즐겨찾기','리롤','샷 태그','원본','닫기']);
     assert.equal(await page.evaluate(()=>fixture.reads.length),1,'fullscreen navigation caches metadata and loads only the chosen pixels');
     assert.deepEqual(await page.evaluate(()=>fixture.pixels),['shot_r1','shot_r2']);
     for(const [name,act] of [['태그 생성','retag'],['즐겨찾기','fav'],['이 이미지 리롤','reroll'],['샷 태그 수정','base'],['PNG 원본 · 업스케일','upscale']]) {
       const button=page.getByRole('button',{name,exact:true});
       await page.mouse.move(0,0);
-      await page.waitForFunction(want=>{const n=[...document.querySelectorAll('button')].find(n=>n.textContent===want);return getComputedStyle(n).backgroundColor==='rgba(255, 255, 255, 0.08)';},await button.textContent());
+      await page.waitForFunction(want=>{const n=[...document.querySelectorAll('button')].find(n=>n.textContent===want);return getComputedStyle(n).backgroundColor==='rgba(0, 0, 0, 0)';},await button.textContent());
       await button.hover();
       await page.waitForFunction(want=>{const n=[...document.querySelectorAll('button')].find(n=>n.textContent===want);return getComputedStyle(n).backgroundColor==='rgba(65, 55, 90, 0.85)';},await button.textContent());
       await button.click();
@@ -114,7 +114,7 @@ test('shipped fullscreen hides navigation and pin, shows count on hover and high
     }
     assert.deepEqual(await page.evaluate(()=>fixture.errors),[]);
     await page.mouse.move(0,0);
-    await page.waitForFunction(()=>[...document.querySelectorAll('[data-inray-inspect-action]')].every(n=>getComputedStyle(n.parentElement).backgroundColor==='rgba(255, 255, 255, 0.08)'));
+    await page.waitForFunction(()=>[...document.querySelectorAll('[data-inray-inspect-action]')].every(n=>['rgba(0, 0, 0, 0)','rgba(251, 191, 36, 0.3)'].includes(getComputedStyle(n.parentElement).backgroundColor)));
     await page.evaluate(()=>{fixture.hoverEnabled=false;const style=document.createElement('style');style.textContent=HistoryUi.imageHistoryCss();document.head.appendChild(style);});
     const cssButton=page.getByRole('button',{name:'태그 생성',exact:true});
     await cssButton.hover();

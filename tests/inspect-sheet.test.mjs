@@ -96,10 +96,11 @@ test('frozen sheet exposes close during loading and reuses all nodes on reopen',
   assert.deepEqual(Array.from(c.inspectZones,z=>z.act),['retag','fav','reroll','base','upscale','close']);
   assert.deepEqual(Array.from(c.inspectZones,z=>z.el.text),['⚛️','⭐','🎲','🔮','🆙','닫기']);
   const upscale=c.inspectZones.find(z=>z.act==='upscale').el;
-  assert.match(upscale.html,/🆙/);assert.match(upscale.html,/PNG 원본 · 업스케일/);
+  // A line icon over its everyday name; the full name is what is read out.
+  assert.match(upscale.html,/<svg[^>]*>.*<span>원본<\/span>/);assert.match(upscale.html,/PNG 원본 · 업스케일/);
   const edit=c.inspectZones.find(z=>z.act==='base').el,reroll=c.inspectZones.find(z=>z.act==='reroll').el;
   assert.equal(edit.style.split(';background:')[0],reroll.style.split(';background:')[0]);
-  assert.match(edit.style,/background:rgba\(255,255,255,.08\)/);
+  assert.match(edit.style,/background:transparent/);
   view.image_url='data:image/png;base64,FILE';view._nxAssetLoading=false;
   await c.update(view);
   assert.match(c.fullscreen.html,/base64,FILE/);

@@ -240,8 +240,8 @@ async function omniInspectHistoryHoverPaint(shell) {
     if (!inspectOpen || gen !== t._inspectGen) return;
     if (action !== shell.hoverAction) {
       // A lit ⭐ (a favourite, inspect-runtime.js) goes back to its own colour, not the plain one.
-      if (shell.hoverAction) await shell.hoverAction.setStyle('background', shell.hoverAction === shell.favBtn && shell.favOn ? 'rgba(251,191,36,.3)' : 'rgba(255,255,255,.08)');
-      if (action) await action.setStyle('background','rgba(65,55,90,.85)');
+      if (shell.hoverAction) await shell.hoverAction.setStyle('background', shell.hoverAction === shell.favBtn && shell.favOn ? 'var(--nx-accent-soft,rgba(251,191,36,.3))' : 'transparent');
+      if (action) await action.setStyle('background','var(--nx-panel2,rgba(65,55,90,.85))');
       shell.hoverAction = action;
     }
     const rect = await omniInspectHistoryLayout(shell,nxInspectSurface.fullscreen);

@@ -6,7 +6,7 @@ export function imageHistoryCss(): string {
   const nav='[data-inray-history-layer] button';
   const chrome=`:is(${nav},[data-inray-history-dots])`;
   return `${host}{position:relative}` +
-    'button:has([data-inray-inspect-action]):hover{background:rgba(65,55,90,.85)!important}' +
+    'button:has([data-inray-inspect-action]):hover{background:var(--nx-panel2,rgba(65,55,90,.85))!important}' +
     '[data-inray-history-layer]{position:absolute;inset:0;pointer-events:none;z-index:2}' +
     `${host}:hover ${chrome},${host}:focus-within ${chrome}{opacity:1}` +
     `${nav}{position:absolute;top:0;bottom:0;width:18%;min-width:44px;max-width:72px;border:0;padding:0;color:white;font:36px/1 sans-serif;cursor:pointer;pointer-events:auto;opacity:0;transition:opacity .16s;background:linear-gradient(90deg,rgba(0,0,0,.5),transparent)}` +
