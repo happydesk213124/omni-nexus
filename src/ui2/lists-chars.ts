@@ -146,7 +146,7 @@ export function charPicture(row: string): string {
   if (row === '코스튬 그림') { const costumes = record ? costumesOf(record) : []; return byHash(String(costumes[Math.min(at, costumes.length - 1)]?.image_hash || '')); }
   return byHash(String((row === '예시 그림' ? record?.example_hash : row === '대표 그림' ? record?.ref_hash : '') || ''));
 }
-const base64 = async (file: File): Promise<string> => {
+const base64 = async (file: Blob): Promise<string> => {
   const bytes = new Uint8Array(await file.arrayBuffer());
   let text = '';
   for (let from = 0; from < bytes.length; from += 0x8000) text += String.fromCharCode(...bytes.subarray(from, from + 0x8000));
@@ -303,16 +303,38 @@ async function readLooks(record: CharacterRecord, file: File, note: string): Pro
   if (!Object.keys(looks).length) throw new Error(`「${file.name}」에서 읽은 외형이 없어요`);
   return { looks, gender: String(read.gender || '') };
 }
+/**
+ * 그림에서 읽기 · 에셋에서 읽기 · a picture pasted on the costume card: its looks go into the costume being edited, and
+ * a costume with no picture of its own takes this one (it is what 닮게 그리기 sends while the costume is worn). A
+ * costume that has a picture keeps it: one drawn or picked on purpose is not replaced by a picture read for its words.
+ */
 export async function looksFromPicture(file: File, note = ''): Promise<string> {
   const record = current();
   if (!record) throw new Error('캐릭터 시트를 연 뒤에 쓸 수 있어요');
   const scope = editing.scope;
   const { looks, gender } = await readLooks(record, file, note);
   const costumes = costumesOf(record).map(costume => ({ ...costume })), index = Math.min(at, costumes.length - 1);
+  const hadPicture = !!String(costumes[index]?.image_hash || '');
   Object.assign(costumes[index]!, looks);
   await save(scope, { id: record.id, name: record.name, ...(index === 0 ? looks : {}), ...(!record.gender && gender ? { gender } : {}), costumes, active_costume: index });
-  return `그림에서 ${Object.keys(looks).length}칸을 읽어 넣었어요`;
+  const read = `그림에서 ${Object.keys(looks).length}칸을 읽어 넣었어요`;
+  if (hadPicture) return `${read} · 코스튬 그림은 있던 것 그대로예요`;
+  await shot('/v1/characters/costume-image', { costume: index, image_b64: await base64(file) });
+  return `${read} · 이 그림을 코스튬 그림으로도 넣었어요`;
 }
+/** The costume card's ✎ › 내 파일 · 에셋 · a picture pasted with nothing to read: the picture only, as this costume's own. */
+export async function costumePictureFrom(file: Blob): Promise<string> {
+  if (!current()) throw new Error('캐릭터 시트를 연 뒤에 쓸 수 있어요');
+  const index = Math.min(at, costumesOf(current()!).length - 1);
+  await shot('/v1/characters/costume-image', { costume: index, image_b64: await base64(file) });
+  return '코스튬 그림으로 넣었어요';
+}
+/** The costume card's ✎ › 에셋: the asset tapped becomes the picture of the costume being edited (nothing is read). */
+export const COSTUME_PICTURE_ASSETS: AssetJob = {
+  hint: '누르면 그 그림을 이 코스튬 그림으로 넣어요 (닮게 그리기에서 이 그림을 보내요)',
+  pick: (_asset, blob) => costumePictureFrom(blob),
+  search: () => CHAR_ASSETS.search?.() || '',
+};
 /**
  * 에셋에서 고르기 › 코스튬으로 추가: each picture becomes a costume of its own, named after the picture, its looks read
  * from it and the picture kept as that costume's (what 닮게 그리기 sends while it is worn). A field the picture says

@@ -236,6 +236,8 @@ export interface CardSettings {
   comic_gen?: 'off' | 'on' | boolean;
   /** Tone / world for the comic LLM. Not an artist stack. */
   comic_author_note?: string;
+  /** 내 시점 노트: words for the tagger in a reply drawn from the user's eyes (POV), as 만화 노트 is for comics. */
+  pov_author_note?: string;
   /** Append a natural-language description after each cut's base tags. */
   comic_natural_supplement?: boolean;
   /** Close-up captions keep the current look/outfit with all positive tags at 0.5. */

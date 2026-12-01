@@ -437,6 +437,8 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
   card.comic_closeup_character_half = flagOn(card.comic_closeup_character_half, false);
   card.comic_closeup_character_weight = normalizeCharacterWeight(card.comic_closeup_character_weight);
   card.comic_author_note = String(card.comic_author_note ?? '').trim().slice(0, 8000);
+  // 내 시점 노트: sent only in a reply drawn with POV (tagger.ts), as 만화 노트 only with comics.
+  card.pov_author_note = String(card.pov_author_note ?? '').trim().slice(0, 8000);
   card.comic_llm_batch = normalizeComicLlmBatch(card.comic_llm_batch);
   card.comic_schedule = normalizeComicSchedule(card.comic_schedule);
   card.comic_max_pages = normalizeComicMaxPages(card.comic_max_pages);

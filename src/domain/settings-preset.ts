@@ -50,8 +50,7 @@ export function normalizeSettingsPreset(raw: unknown, defaults: unknown, fallbac
   if (NOTE_KEYS.some(key => notes[key].length > 100_000)) throw new Error('작가의 노트가 너무 깁니다.');
   const portable = portableSettings(settings, defaults);
   if (!Object.keys(portable.card).length) throw new Error('불러올 일반 설정이 없는 JSON입니다.');
-  if (typeof portable.card.comic_author_note !== 'string') portable.card.comic_author_note = '';
-  return { id: String(doc.id || '').slice(0, 100), name, description: String(doc.description || '').slice(0, 400), settings: portable, prompts: notes };
+  if (typeof portable.card.comic_author_note !== 'string') portable.card.comic_author_note = '';  return { id: String(doc.id || '').slice(0, 100), name, description: String(doc.description || '').slice(0, 400), settings: portable, prompts: notes };
 }
 
 export function settingsPresetJson(preset: SettingsPreset): string {

@@ -372,6 +372,8 @@ button.thumb { border: 0; padding: 0; cursor: zoom-in; }
 /* a search field standing alone in a sheet, the tiles of pictures to pick from, and the button that shows more */
 .find.box { margin-top: 12px; background: var(--panel-2); }
 .grid.picks { margin-top: 10px; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+/* a picture held over a place that takes it */
+[data-drop].dropping { outline: 2px dashed var(--accent); outline-offset: 4px; border-radius: 14px; }
 /* 닮게 그리기 › 지금 보내는 것: a dot for each line (sent, not asked for, left out) */
 .sent { display: grid; gap: 6px; }
 .sent .it { display: flex; gap: 10px; align-items: flex-start; padding: 9px 12px; border-radius: 12px; background: var(--bg); }
@@ -384,6 +386,8 @@ button.thumb { border: 0; padding: 0; cursor: zoom-in; }
 .sent .it.drop small { color: var(--bad); }
 /* 말로 고치기: the box is what the sheet is for, so it is given the room */
 .row[data-id="tellText"] textarea { min-height: 200px; }
+/* 작가의 노트: the text is the whole sheet, so it runs down to the buttons (the rows above it, a preset and a name, are short) */
+.row[data-id="noteBody"] textarea { min-height: max(220px, calc(100dvh - 400px)); }
 /* 코스튬으로 추가: how many are ticked and the button that adds them, kept in sight while the tiles scroll */
 .pickbar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 8px 8px 12px; border-radius: var(--r-ctl, 12px); background: var(--panel-2); box-shadow: 0 6px 14px -8px rgb(0 0 0 / .5); font-size: var(--f-s); }
 .pickbar span { flex: 1; min-width: 0; color: var(--mute); }
@@ -1445,9 +1449,10 @@ SHEETS.readerMore = { name: '옴니 뷰어 › 더 보기', title: () => '옴니
 
 /* How much of each kind of picture: the same two sliders in 그림 and in the chat's 더 보기.
    내 시점 was a switch (POV on or off); as a share, 100 is "always" and 0 is "never" (card.pov_ratio, domain/character/pov-share.ts). */
+// Each has its note a tap away (작가의 노트 › 만화 노트 · 내 시점 노트), sent only when that kind is drawn (0% sends none).
 const MIX = () => [
-  { id: 'mixComic', n: '만화', k: 'pct', v: 30, old: '만화 생성 · 만화 생성 비율 (%)' },
-  { id: 'mixPov', n: '내 시점 (pov)', k: 'pct', v: 0, old: 'POV · 켜기/끄기뿐이었음' },
+  { id: 'mixComic', n: '만화', k: 'pct', v: 30, old: '만화 생성 · 만화 생성 비율 (%)', link: { label: '노트', open: 'noteText', arg: '만화 노트', from: 'noteComic' } },
+  { id: 'mixPov', n: '내 시점 (pov)', k: 'pct', v: 0, old: 'POV · 켜기/끄기뿐이었음', link: { label: '노트', open: 'noteText', arg: '내 시점 (pov) 노트', from: 'notePov' } },
 ];
 /* 그림 비율 알아서 off: every picture is drawn at API 연결's size, so its shape is chosen right here (만화 모양 is beside
    it); the size stays, only the shape turns (binds.ts orient). */
@@ -1467,7 +1472,8 @@ const NOTE_SETS = [['custom', '직접 입력'], ['m1', '내 프리셋 · 차분�
 const notePick = () => ({ id: 'noteMain', n: '메인 태거 노트', k: 'pick', v: 'custom', o: NOTE_SETS, open: 'noteEdit', old: '메인 태거 작가의 노트 · 작가의 노트 프리셋 · POV' });
 AREAS.notes = { name: '작가의 노트', old: '프롬프트 탭 › 메인 태거 작가의 노트', sections: [{ t: '작가의 노트', rows: [
   notePick(),
-  { n: '만화 노트', k: 'nav', note: '고치기', open: 'noteText', old: '만화 생성 › 작가의 프롬프트' },
+  { id: 'noteComic', n: '만화 노트', k: 'nav', note: '고치기', open: 'noteText', old: '만화 생성 › 작가의 프롬프트' },
+  { id: 'notePov', n: '내 시점 (pov) 노트', k: 'nav', note: '고치기', open: 'noteText' },
   { n: '이 채팅 노트', k: 'nav', note: '고치기', open: 'note', old: '✒️ 세션 작가의 노트' },
   { n: '에셋 태거 노트', k: 'nav', note: '고치기', open: 'noteText', old: '에셋 태거 작가의 노트' },
   { n: '전체 공통 노트', k: 'nav', note: '고치기', open: 'noteText', old: '전역 작가의 노트' },
@@ -1477,7 +1483,7 @@ SHEETS.noteEdit = { name: '메인 태거 노트', title: () => '메인 태거 �
   { n: '이름', k: 'text', v: '', ph: '프리셋 이름' },
   { n: '글', k: 'area', v: '', ph: '태그를 쓰는 모델에게 전할 말' },
 ] }] };
-SHEETS.noteText = { name: '작가의 노트', title: arg => arg, sub: '바로 저장', foot: [['기본값으로', 'bad']], sections: [{ t: '내용', rows: [{ n: '글', k: 'area', v: '' }] }] };
+SHEETS.noteText = { name: '작가의 노트', title: arg => arg, sub: '바로 저장', foot: [['기본값으로', 'bad']], sections: [{ t: '내용', rows: [{ id: 'noteBody', n: '글', k: 'area', v: '' }] }] };
 SHEETS.note.title = () => '이 채팅 노트';
 const noteRow = SHEETS.acts.sections[0].rows.find(row => row.open === 'note'); Object.assign(noteRow, { n: '이 채팅 노트' });
 SHEETS.acts.sections[0].rows.splice(SHEETS.acts.sections[0].rows.indexOf(noteRow), 0, notePick());
@@ -2307,6 +2313,7 @@ const BIND = [
   ['@noteEdit/내용/이름', 'ui:noteName', {}],
   ['@noteEdit/내용/글', 'prm:author_note', { special: 'noteText' }],
   ['notes/작가의 노트/만화 노트', null, { slot: 'card.comic_author_note' }],
+  ['notes/작가의 노트/내 시점 (pov) 노트', null, { slot: 'card.pov_author_note' }],
   ['notes/작가의 노트/에셋 태거 노트', null, { slot: 'prm:asset_author_note' }],
   ['notes/작가의 노트/전체 공통 노트', null, { slot: 'prm:global_author_note' }],
   ['@noteText/내용/글', '{s}', {}],
@@ -2426,7 +2433,8 @@ const BIND = [
    A row with nothing here needs no explaining. */
 const SAY = {
   '메인 태거 노트': '답장을 그림 태그로 바꾸는 모델에게 전하는 말이에요.',
-  '만화 노트': '만화 칸을 짜는 모델에게 전하는 말이에요.',
+  '만화 노트': '만화 칸을 짜는 모델에게 전하는 말이에요. 만화를 그리는 답장에만 들어가요.',
+  '내 시점 (pov) 노트': '내 눈으로 보는 그림(pov)을 쓸 때 태그 모델에게 전하는 말이에요. pov로 그리는 답장에만 들어가요.',
   '이 채팅 노트': '이 채팅에서만 덧붙는 말이에요.',
   '그 옷의 목소리': '대사에 그 옷이 적혀 있으면 이 목소리로 읽어요.',
   '요청': '폴더 나누기, 이름, 태그를 말로 시켜요. 적용 전에 확인해요.',
@@ -2845,7 +2853,7 @@ function control(row) {
     // The least and the most, each between its own − and + (one − and one + could only widen it).
     case 'range': { const one = at => `<div class="step"><button data-step="${row.id}" data-at="${at}" data-by="-1" aria-label="${at ? '최대' : '최소'} 줄이기">−</button><output>${v[at]}</output><button data-step="${row.id}" data-at="${at}" data-by="1" aria-label="${at ? '최대' : '최소'} 늘리기">+</button></div>`;
       return `<div class="steps">${one(0)}<span class="to">~</span>${one(1)}</div><span>${row.unit || ''}</span>`; }
-    case 'pct': return `<input type="range" min="${row.min ?? 0}" max="${row.max ?? 100}" value="${v}" data-in="${row.id}"><output style="min-width:38px;text-align:right">${v}${row.unit ?? '%'}</output>`;
+    case 'pct': return `${row.link ? `<button class="btn sm" data-open="${row.link.open}" data-arg="${esc(row.link.arg)}" data-from="${row.link.from}">${esc(row.link.label)}</button>` : ''}<input type="range" min="${row.min ?? 0}" max="${row.max ?? 100}" value="${v}" data-in="${row.id}"><output style="min-width:38px;text-align:right">${v}${row.unit ?? '%'}</output>`;
     case 'text': {
       const field = `<input class="field"${row.secret ? ' type="password" autocomplete="off" autocapitalize="off" spellcheck="false"' : ''} value="${esc(v)}" placeholder="${esc(row.ph || '')}" data-in="${row.id}">`;
       return row.act ? `<div class="pickrow">${field}<button class="btn sm" data-act="${esc(row.act[1])}">${row.act[0]}</button></div>` : field;
@@ -2875,9 +2883,11 @@ function costumeHtml(row) {
   const shot = HOOKS.thumb?.({ n: '코스튬 그림' }) || '', open = tilePop === row.id, menu = picMenu === row.id;
   const bg = url => (url ? ` style="background-image:url('${esc(url)}')"` : '');
   const strip = menu
-    ? `<div class="pmenu"><button data-act="코스튬 그림 그리기">그리기</button><button data-act="코스튬 그림 고르기">고르기</button>${shot ? '<button class="bad" data-act="코스튬 그림 빼기">빼기</button>' : ''}</div>`
+    // The picture is what 닮게 그리기 sends while this costume is worn: drawn, from a file, or one of Risu's (bot · module).
+    ? `<div class="pmenu"><button data-act="코스튬 그림 그리기">그리기</button><button data-act="코스튬 그림 고르기">내 파일</button><button data-open="assets" data-arg="코스튬 그림">에셋</button>${shot ? '<button class="bad" data-act="코스튬 그림 빼기">빼기</button>' : ''}</div>`
     : `<button class="closet" data-tilepop="${row.id}" aria-expanded="${open}">옷장 <small>· ${list.length}벌</small> ${open ? '▾' : '▴'}</button>`;
-  const card = `<div class="costume${shot ? '' : ' nopic'}" data-id="${row.id}"><span class="cpic"${bg(shot)}></span><button class="cpicbtn" data-zoom="코스튬 크게 보기" aria-label="크게 보기"></button>`
+  // A picture pasted into the card's boxes, or dropped on it, is read as 내 파일 is (data-paste · data-drop).
+  const card = `<div class="costume${shot ? '' : ' nopic'}" data-id="${row.id}" data-paste="costume" data-drop="costume"><span class="cpic"${bg(shot)}></span><button class="cpicbtn" data-zoom="코스튬 크게 보기" aria-label="크게 보기"></button>`
     + `<div class="ct"><div class="nrow"><input class="field cname" value="${esc(V[name.id] ?? '')}" placeholder="${isDef ? '기본' : '코스튬 이름'}" data-in="${name.id}" aria-label="코스튬 이름">`
     + `<button class="pico${menu ? ' on' : ''}" data-picmenu="${row.id}" aria-label="이 코스튬 그림 · 그리기 · 고르기 · 빼기" aria-expanded="${menu}">✎</button><button class="pico" data-zoom="코스튬 크게 보기" aria-label="크게 보기">⤢</button></div>`
     + `<textarea class="field cwhen" rows="2" placeholder="언제 입을까 · 예: 수련할 때, 비 오는 날 밖에서" data-in="${note.id}" aria-label="언제 입을까">${esc(V[note.id] ?? '')}</textarea>${strip}</div>`
@@ -2946,7 +2956,7 @@ const SEL = HOOKS.real ? {} : { 스타일: '프리셋 1' }, MULTI = {}, SCOPE = 
 const LAST = {};
 const canPick = key => [...document.querySelectorAll('[data-pick][data-can]')].filter(tile => tile.dataset.pick === key).map(tile => tile.dataset.arg);
 const LIB_ACTS = {
-  스타일: [['수정', 'open'], ['참고컷 생성'], ['참고컷을 Vibe로'], ['2순위로']],
+  스타일: [['수정', 'open'], ['참고컷 생성'], ['2순위로'], ['복제'], ['삭제', 'bad']],
   캐릭터: [['수정', 'open'], ['참고컷 생성'], ['복제'], ['전역으로'], ['폴더로'], ['삭제', 'bad']],
   목소리: [['수정', 'open'], ['듣기']], 음악: [['수정', 'open'], ['삭제', 'bad'], ['듣기']], 효과음: [['수정', 'open'], ['삭제', 'bad'], ['듣기']],
   낱말: [['수정', 'open']], 배경: [['크게 보기'], ['리롤']], 갤러리: [['크게 보기'], ['저장'], ['즐겨찾기']],
@@ -2981,7 +2991,7 @@ function libHtml(lib) {
   return `<div class="bar"><label class="find">${ic('search', 18)}<input placeholder="${lib.find}" data-in="find:${key}" value="${esc(find)}"></label>`
     + (lib.scope ? `<div class="seg">${lib.scope.map((s, at) => `<button aria-pressed="${at === scope}" data-scope="${key}" data-val="${at}">${s}</button>`).join('')}</div>` : '')
     + `<button class="btn${multi ? ' pri' : ''}" data-multi="${key}">선택 모드</button><button class="btn" data-open="menu:${lib.menuKey}" data-arg="${lib.menuKey}" aria-label="더 보기">${ic('dots', 18)}</button></div>`
-    + `<div class="grid${drag}" data-lib="${key}">${lib.add ? `<button class="item add" data-open="${lib.sheet}" data-arg="${lib.add}"><span class="pic">${ic('plus', 26)}</span><b>${lib.add}</b></button>` : ''}${tiles}</div>${bar}`;
+    + `<div class="grid${drag}" data-lib="${key}" data-drop="lib:${key}">${lib.add ? `<button class="item add" data-open="${lib.sheet}" data-arg="${lib.add}"><span class="pic">${ic('plus', 26)}</span><b>${lib.add}</b></button>` : ''}${tiles}</div>${bar}`;
 }
 const tile = (id, mock) => { const sum = HOOKS.sum ? HOOKS.sum(id, mock) : mock; return `<button class="tile" data-go="${id}">${ic(id, 24)}<b>${AREAS[id].name}</b>${sum ? `<span>${sum}</span>` : ''}</button>`; };
 
@@ -3340,7 +3350,8 @@ document.addEventListener('click', event => {
     if (HOOKS.act?.(el.dataset.act, el, sheet) === true) return;
     return el.classList.contains('bad') ? openSheet('ask', el.dataset.act) : toast(HOOKS.real ? `${el.dataset.act} · 아직 연결되지 않았어요` : `${el.dataset.act} · 껍데기라 동작은 없어요`);
   }
-  if ((el = hit('[data-open]'))) return openSheet(el.dataset.open, el.dataset.arg, el.dataset.at ? Number(el.dataset.at) : undefined, el.closest('[data-id]')?.dataset.id || '');
+  // data-from: a shortcut that opens a sheet as its own row would (만화 · 내 시점's 노트 → that note's row in 작가의 노트).
+  if ((el = hit('[data-open]'))) return openSheet(el.dataset.open, el.dataset.arg, el.dataset.at ? Number(el.dataset.at) : undefined, el.dataset.from || el.closest('[data-id]')?.dataset.id || '');
   // A settings chip goes to its place and on to its section there.
   if ((el = hit('[data-go]'))) { const then = el.dataset.then; go(el.dataset.go); if (then) { jumpTo(then); setTimeout(() => { if (view.id === el.dataset.go && $('#main').scrollTop < 8) jumpTo(then); }, 160); } return; }
   if ((el = hit('[data-fv]'))) return peek();
@@ -3354,6 +3365,26 @@ document.addEventListener('input', event => {
   if (id.startsWith('find:')) { redraw(); return; }
   if (el.type === 'range') el.nextElementSibling.textContent = el.value + (R[id].unit ?? '%');
   if (el.tagName === 'SELECT') { HOOKS.changed?.(id, el.value); if (R[id]?.kids || HOOKS.real) { fresh = id; redraw(); } }
+});
+/* A picture from the clipboard or from the files: pasted into a box that takes one (a list's search, the costume card;
+   on a phone a paste needs a box to land in), or dropped on a list or the card. The plugin says what it does with it. */
+const imageIn = list => [...(list || [])].map(item => (item.kind === 'file' ? item.getAsFile() : item)).filter(file => file && /^image\//.test(file.type));
+document.addEventListener('paste', event => {
+  const [file] = imageIn(event.clipboardData?.items), el = event.target;
+  if (!file || !el?.closest) return;
+  const spot = el.closest('[data-paste]')?.dataset.paste || (String(el.dataset?.in || '').startsWith('find:') ? `lib:${el.dataset.in.slice(5)}` : '');
+  if (spot && HOOKS.image?.(spot, [file]) === true) event.preventDefault();
+});
+const dropSpot = event => (event.dataTransfer?.types || []).includes?.('Files') ? event.target?.closest?.('[data-drop]') : null;
+document.addEventListener('dragover', event => { const spot = dropSpot(event); if (!spot || !HOOKS.image) return; event.preventDefault(); spot.classList.add('dropping'); });
+document.addEventListener('dragleave', event => { const spot = event.target?.closest?.('[data-drop]'); if (spot && !spot.contains(event.relatedTarget)) spot.classList.remove('dropping'); });
+document.addEventListener('drop', event => {
+  const spot = dropSpot(event);
+  if (!spot) return;
+  event.preventDefault(); spot.classList.remove('dropping');
+  const files = imageIn(event.dataTransfer.files);
+  if (!files.length) { toast('그림 파일만 놓을 수 있어요'); return; }
+  if (HOOKS.image?.(spot.dataset.drop, files) !== true) toast('여기에는 그림을 놓을 수 없어요');
 });
 // text and sliders are saved when the reader lets go, not on every keystroke
 document.addEventListener('change', event => { const el = event.target, id = el.dataset?.in; if (id && el.tagName !== 'SELECT') HOOKS.changed?.(id, el.value); });

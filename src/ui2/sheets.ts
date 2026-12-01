@@ -114,7 +114,7 @@ export function act(name: string, sheet: Sheet | null, ui: Ui): boolean {
     const slot = slotNow(ui.R) || '';
     // A prompt goes back to the text it shipped with; the comic note ships empty; 표정 그리는 법 resets what 1.x reset, the tags left out.
     if (slot.startsWith('prm:')) { asking = async () => { await resetPrompt(slot.slice(4)); ui.toast('기본값으로 돌렸어요'); ui.redraw(); }; return false; }
-    if (slot === 'card.comic_author_note') { asking = async () => { await write(slot, ''); ui.toast('비웠어요'); ui.redraw(); }; return false; }
+    if (slot === 'card.comic_author_note' || slot === 'card.pov_author_note') { asking = async () => { await write(slot, ''); ui.toast('비웠어요'); ui.redraw(); }; return false; }
     if (sheet.key === 'faceDraw') { then(write('emo:excludeTags', EMOTION_EXCLUDE_DEFAULT), '빼는 태그를 기본값으로 돌렸어요'); return true; }
   }
   if (sheet.key === 'keys') {

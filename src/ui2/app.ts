@@ -8,10 +8,10 @@ import { moveBody, NEW_FOLDER, pickFile, saveFile, type ListTools, type Provider
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
 import { FACE_LIST, faceCostumes, facesReady, loadFaces, onFaces } from './chars-faces';
 import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAct, voiceCostumes, voicePicksBody } from './chars-voice';
-import { applyTell, CHAR_ASSETS, CHAR_LIST, charPicture, costumeOptions, costumePicture, costumeState, findCharacter, listIsGlobal, loadCharacters, onCharacters, planTell } from './lists-chars';
+import { applyTell, CHAR_ASSETS, CHAR_LIST, COSTUME_PICTURE_ASSETS, charPicture, costumeOptions, costumePicture, costumeState, findCharacter, listIsGlobal, loadCharacters, looksFromPicture, onCharacters, planTell } from './lists-chars';
 import { COSTUME_FIELDS } from '../domain/character/costume';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
-import { onStyleLooks, STYLE_ASSETS, STYLE_LIST, styleLookById, stylePicture } from './lists-style';
+import { onStyleLooks, STYLE_ASSETS, STYLE_LIST, styleFromPicture, styleLookById, stylePicture } from './lists-style';
 import { VOICE_LIST, voiceDesigns, voiceEngine } from './lists-voice';
 import { effectOptions, WORD_LIST } from './lists-words';
 import { psGet, psSet } from '../storage/device-store';
@@ -103,7 +103,9 @@ const HOOKS = {
       if (sheet.key === 'orphans') void loadOrphans(() => { if (host?.isConnected) api?.redraw(); });
       if (sheet.key === 'charBots') void loadBots(() => { if (host?.isConnected) api?.redraw(); });
       if (sheet.key === 'assets') {
-        openAssets(stack?.some(under => under.key === 'char') ? CHAR_ASSETS : STYLE_ASSETS);
+        // From a character: the costume card's ✎ › 에셋 puts the picture in as the costume's own; 불러오기 › 에셋 reads its looks.
+        const char = stack?.some(under => under.key === 'char');
+        openAssets(char && sheet.arg === '코스튬 그림' ? COSTUME_PICTURE_ASSETS : char ? CHAR_ASSETS : STYLE_ASSETS);
         if (api) api.V['find:assets'] = assetsSearch();
         void loadAssets(() => { if (host?.isConnected) api?.redraw(); }, (key, url) => {
           const pic = host?.shadowRoot?.querySelector<HTMLElement>(`[data-asset="${CSS.escape(key)}"] .pic`);
@@ -407,6 +409,34 @@ const HOOKS = {
   foot: (sheet: Sheet): [string, string?][] | undefined => listOf(sheet)?.foot?.(),
   // 그림 › 모든 그림에 › 지금 보내는 것
   sent: (): SentLine[] => likenessSent(),
+  /**
+   * A picture pasted (from the clipboard, into a box) or dropped (from the files). On the costume card it is read as
+   * 내 파일 is: its looks go in, and it becomes the costume's picture if it has none. On the styles it becomes a style
+   * from its NovelAI settings, one style per picture, as 그림 파일에서 스타일 읽기.
+   */
+  image: (spot: string, files: File[]): boolean => {
+    const ui = api;
+    if (!ui) return false;
+    const fail = (error: unknown): void => ui.toast(String((error as Error)?.message || error).slice(0, 160));
+    if (spot === 'costume' && opened?.key === 'char') {
+      ui.toast('그림에서 외형을 읽는 중…');
+      void looksFromPicture(files[0]!).then(said => { ui.toast(said); ui.redraw(); }, fail);
+      return true;
+    }
+    if (spot === 'lib:styles' || (spot.startsWith('lib:') && area === 'styles')) {
+      void (async () => {
+        const made: string[] = [];
+        for (const [n, file] of files.entries()) {
+          ui.toast(files.length > 1 ? `그림에서 스타일을 읽는 중… ${n + 1} / ${files.length}` : '그림에서 스타일을 읽는 중…');
+          const name = file.name && file.name !== 'image.png' ? file.name.replace(/\.[a-z0-9]+$/i, '') : '';
+          made.push(await styleFromPicture(file, name));
+        }
+        ui.toast(made.length > 1 ? `스타일 ${made.length}개를 만들었어요` : `「${made[0]}」 스타일을 만들었어요`); ui.redraw();
+      })().catch(fail);
+      return true;
+    }
+    return false;
+  },
   thumb: (row: { n?: string }): string => (opened?.key === 'style' ? stylePicture(String(row.n || '')) : opened?.key === 'char' ? charPicture(String(row.n || '')) : drawPicture(String(row.n || ''))),
   // A tile row's picture: 이 채팅 노트's styles show their 참고컷.
   tile: (row: { id?: string; key?: string }, value: string): string => (row.id === 'noteChatStyle' || row.id === 'noteBotStyle' ? styleLookById(value) : row.key === 'chr:costume' ? costumePicture(Number(value)) : ''),

@@ -231,6 +231,12 @@ export const STYLE_LIST: Provider = {
         })().catch(fail);
         return true;
       }
+      // The bar under the list does what the style's sheet foot does, for the style picked.
+      if (what === '복제') { void duplicate(id).then(() => { tools.toast('복제했어요'); tools.redraw(); }, fail); return true; }
+      if (what === '삭제') {
+        tools.confirm(`「${byId(id)!.name}」 스타일 지우기`, async () => { await remove([id]); tools.toast('지웠어요'); tools.redraw(); });
+        return true;
+      }
       if (what === '2순위로') { void writeMany({ 'card.secondary_preset_id': second() === id ? '' : id }).then(() => tools.redraw()); return true; }
     }
     // A NovelAI picture's own settings (its artist and quality tags, its negative, its guidance) become a new style.

@@ -576,6 +576,8 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
   const withMain = comicGenOn(card) && effectiveComicLlmBatch(card) === 'with_main';
   // A cut's framing is said by `frame`: the shipped lines about cut kinds are replaced where they still stand (frame-rules.ts).
   const comicPack = withMain ? upgradeComicPrompt(comicPackForMainTagger(stripCbs(await getPrompt('comic')))).trim() : '';
+  const povNow = cardFlagOn(card.pov_mode, false) && povThisReply({ pov_mode: true, pov_ratio: card.pov_ratio });
+  const povNote = povNow ? stripCbs(cleanText(card.pov_author_note, 8000)) : '';
   return [
     `${tagger}\n\n${fmt}`.trim(),
     loreHow,
@@ -589,7 +591,9 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
     cardFlagOn(card.nai5_speech, false) ? naiSpeechHowTo() : '',
     cardFlagOn(card.frame_tags, false) ? frameHowTo() : '',
     // 내 시점's share is of replies, decided here, before anything is written (pov-share.ts says why never after).
-    cardFlagOn(card.pov_mode, false) && povThisReply({ pov_mode: true, pov_ratio: card.pov_ratio }) ? povHowTo() : '',
+    // Its note goes with it, only into a reply drawn with POV (as 만화 노트 only with comics).
+    povNow ? povHowTo() : '',
+    povNow && povNote ? `# Priority: POV author's note\n${povNote}\nFollow this note for the shots drawn from the user's eyes; if it conflicts with earlier POV rules, this note wins.` : '',
     cardFlagOn(card.genitals_when_visible, false) ? genitalsHowTo() : '',
     comicGenOn(card) ? comicKindHowTo(card.comic_gen_ratio, card.comic_aspect, withMain, inline) : '',
     comicPack,

@@ -386,6 +386,9 @@ const normalize = (root) => {
         // 내 시점 (POV) as a share of a reply's pictures: 1.x had POV on or off only. The same
         // settings.stream_inline_contract step asserts its default (100), saving and coercion.
         if (k === 'pov_ratio') continue;
+        // 내 시점 노트 (POV note), beside 만화 노트: 1.x has no such note. The same settings.stream_inline_contract
+        // step asserts its default (empty), saving and the length cap.
+        if (k === 'pov_author_note') continue;
         // 2.4 NAI5/4 routing, 1st/2nd preset, multi-key lists. No 1.x fields;
         // schema + nai-routing unit tests assert defaults and family pick.
         // Legacy `api_key` / `api_key_configured` still compared.
