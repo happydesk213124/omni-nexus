@@ -35,6 +35,7 @@ import { chatNoteSessionId, getSessionAuthorNote } from '../services/session-aut
 import { replyPlace } from '../storage/viewer-places';
 import { botFrom, holdBot } from '../storage/current-bot';
 import { currentTtsContext, type TtsChatContext } from '../services/tts-context';
+import { getConfig } from '../services/context';
 import { addChatOutputListener } from '../services/chat-output';
 import { omniTts, type TtsRequest } from '../services/tts-runtime';
 import { emotionData, loadEmotionData } from '../storage/emotion-store';
@@ -2445,6 +2446,8 @@ export async function openViewer(from: ViewerFrom = 'resume'): Promise<void> {
     if (!body) throw new Error('Risu 화면을 찾지 못했습니다.');
     for (const old of await unwrap(await doc.querySelectorAll('[x-omni-vn],[x-omni-vn-style]'))) { await old.remove(); await release(old); }
     root = await doc.createElement('div'); await root.setAttribute('x-omni-vn', '1'); await root.setInnerHTML(FRAME);
+    // The reader's own tint (설정 › 관리 › 색) is the viewer's accent: look.ts has a rule a tint.
+    await root.setAttribute('x-vn-tint', String(getConfig().card?.ui_tint || 'gold'));
     await root.setStyleAttribute(FALLBACK_RECT);
     const css = await doc.createElement('style'); await css.setAttribute('x-omni-vn-style', 'static'); await css.setTextContent(STATIC_CSS);
     fold = await doc.createElement('style'); await fold.setAttribute('x-omni-vn-style', 'fold');

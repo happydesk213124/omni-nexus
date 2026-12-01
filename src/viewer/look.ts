@@ -19,7 +19,8 @@ const FADE_MS = 240;
 const SERIF = '"Gowun Batang","Nanum Myeongjo","Noto Serif KR","Noto Serif CJK KR",serif';
 export const STATIC_CSS = `
 [x-omni-vn]{position:fixed;z-index:45;isolation:isolate;overflow:hidden;color:#f4f1ea;font:14px/1.5 system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;user-select:none;-webkit-user-select:none;touch-action:manipulation;
-  background:radial-gradient(120% 90% at 50% 0%,#2a2340 0%,#141224 45%,#07070c 100%);--gold:#e3c27a;--line:rgba(227,194,122,.38)}
+  background:radial-gradient(120% 90% at 50% 0%,color-mix(in srgb,var(--gold) 20%,#15120d) 0%,#100f0d 48%,#07070a 100%);--gold:#e8b84f;--line:color-mix(in srgb,var(--gold) 38%,transparent)}
+[x-omni-vn][x-vn-tint="coral"]{--gold:#ff9a6b}[x-omni-vn][x-vn-tint="rose"]{--gold:#f08aa6}[x-omni-vn][x-vn-tint="violet"]{--gold:#a98bff}[x-omni-vn][x-vn-tint="sky"]{--gold:#6cc4f5}[x-omni-vn][x-vn-tint="green"]{--gold:#6fd49a}
 [x-omni-vn] *{box-sizing:border-box}
 /* Its own stacking: a background's order over the one it replaces (z-index, see stageCss) stays inside it, never over the picture. */
 [x-omni-vn] [data-vn-bg]{position:absolute;inset:0;pointer-events:none;isolation:isolate}

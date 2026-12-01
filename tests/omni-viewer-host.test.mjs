@@ -295,7 +295,7 @@ test('옴니 뷰어 over a restricted SafeDOM: a tap costs no rect read, sprites
     // 기록 now sits by 최신 and stays reachable while open; its rows read as buttons (the pointer, a light under it).
     await press('log');
     await page.waitForFunction(() => getComputedStyle(document.querySelector('[x-omni-vn] [data-vn-log]')).display === 'block');
-    await page.waitForFunction(() => getComputedStyle(document.querySelector('[x-omni-vn] [data-vn-act="log"]')).color === 'rgb(227, 194, 122)');
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('[x-omni-vn] [data-vn-act="log"]')).color === 'rgb(232, 184, 79)');
     const row = page.locator('[x-omni-vn] [data-vn-log] p').first();
     assert.equal(await row.evaluate(n => getComputedStyle(n).cursor), 'pointer');
     const unlit = await row.evaluate(n => getComputedStyle(n).backgroundColor);
