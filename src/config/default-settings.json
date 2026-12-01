@@ -35,6 +35,7 @@
     "user_info": true,
     "char_appearance": true,
     "pov_mode": false,
+    "pov_ratio": 100,
     "frame_tags": false,
     "pov_hands_only": false,
     "genitals_when_visible": false,

@@ -383,6 +383,9 @@ const normalize = (root) => {
         // model, and the character LLM writing the looks of someone a block draws with none. The same
         // settings.stream_inline_contract step asserts their defaults (off, on), saving and coercion.
         if (k === 'stream_roster_all' || k === 'stream_fill_looks') continue;
+        // 내 시점 (POV) as a share of a reply's pictures: 1.x had POV on or off only. The same
+        // settings.stream_inline_contract step asserts its default (100), saving and coercion.
+        if (k === 'pov_ratio') continue;
         // 2.4 NAI5/4 routing, 1st/2nd preset, multi-key lists. No 1.x fields;
         // schema + nai-routing unit tests assert defaults and family pick.
         // Legacy `api_key` / `api_key_configured` still compared.

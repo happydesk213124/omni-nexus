@@ -284,6 +284,10 @@ export function framingTags(frame: Frame | null): string {
 }
 
 /** POV switched off: `pov` in a frame a model wrote anyway is not said (the framing beside it stands). */
+/** Whether a character's `frame` says the shot is seen through their eyes (the words dropFramePov takes away). */
+export function frameHasPov(frame: unknown): boolean {
+  return typeof frame === 'string' && frame.split(/[,+/&;|]/).some(part => POV_WORDS.has(word(part)));
+}
 export function dropFramePov(characters: Array<{ frame?: unknown }> | null | undefined): void {
   for (const character of characters || []) {
     if (typeof character.frame !== 'string') continue;

@@ -335,6 +335,14 @@ export async function runScenario(N, handles) {
     const flipped=(await put('/v1/settings',{card:{stream_roster_all:true,stream_fill_looks:false}})).settings.card;
     const worded=(await put('/v1/settings',{card:{stream_roster_all:'off',stream_fill_looks:'on'}})).settings.card;
     if(flipped.stream_roster_all!==true || flipped.stream_fill_looks!==false || worded.stream_roster_all!==false || worded.stream_fill_looks!==true)throw Error('the saved list / filling looks did not save');
+    // 내 시점 (POV) as a share of a reply's pictures: 100 unless chosen (POV on then is as it always was), kept
+    // within 0–100 and whole, anything else back to 100.
+    if(card.pov_ratio!==100)throw Error(`the POV share must default to 100: ${card.pov_ratio}`);
+    const shared=(await put('/v1/settings',{card:{pov_mode:true,pov_ratio:25}})).settings.card;
+    const over=(await put('/v1/settings',{card:{pov_ratio:250}})).settings.card.pov_ratio;
+    const junk=(await put('/v1/settings',{card:{pov_ratio:'lots'}})).settings.card.pov_ratio;
+    if(shared.pov_mode!==true || shared.pov_ratio!==25 || over!==100 || junk!==100)throw Error(`the POV share did not save: ${shared.pov_ratio}, ${over}, ${junk}`);
+    await put('/v1/settings',{card:{pov_mode:false,pov_ratio:100}});
     return {defaultOff:true,defaultAutogen:true,saved:true,coerced:coerced.stream_inline_tags===true && coerced.stream_inline_autogen===false && coerced.stream_inline_cast_first===false && coerced.stream_inline_asset_meta===false,restored:restored.stream_inline_tags===false && restored.stream_inline_autogen===true && restored.stream_inline_cast_first===true && restored.stream_inline_asset_meta===true};
   });
   // Streaming tags with 「이미지 바로 생성」 off: the reply's end writes nothing any more —

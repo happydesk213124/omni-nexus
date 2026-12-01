@@ -84,6 +84,7 @@ import { slimCardCharacters } from '../domain/gallery/slim-cast';
 import { stripStoredCardMeta } from '../domain/gallery/strip-stored-meta';
 import { dropPov } from '../domain/character/pov';
 import { dropFramePov } from '../domain/character/frame';
+import { clampPovByRatio } from '../domain/character/pov-share';
 import { dedupeShotCharacters, resolveCharacter } from '../domain/character/roster';
 import { makeMissingLooks, peopleWithoutLooks } from './shot-looks';
 import { publishImage, resolveImageUrl } from '../storage/image-urls';
@@ -1176,6 +1177,8 @@ async function runJob(jobId: string): Promise<void> {
       shot.characters = dedupeShotCharacters(shot.characters || [], roster, charMax);
       if (!cardFlagOn(card.pov_mode, false)) { dropPov(shot.characters); dropFramePov(shot.characters); }
     }
+    // 내 시점's share: past it, the later POV shots are drawn as ordinary ones (nothing changes at 100).
+    if (cardFlagOn(card.pov_mode, false)) shots = clampPovByRatio(shots, card.pov_ratio);
     // Session-remembered outfits (id-keyed, from prior generations in this
     // chat). Roster first, then the note, then the clothed default inside
     // applyWearContinuityToShots.

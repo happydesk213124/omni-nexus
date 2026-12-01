@@ -9,6 +9,7 @@ import { normalizeLlmRolesSettings } from '../domain/llm/roles.ts';
 import { normalizeGuardrailPreset } from '../domain/llm/guardrail-preset';
 import { naiStepsForFamily, normalizeNaiSampler, optionalNaiSampler } from '../domain/nai/samplers.ts';
 import { normalizeComicCoordsMode } from '../domain/comic/coords.ts';
+import { normalizePovRatio } from '../domain/character/pov-share.ts';
 import { comicGenOn } from '../domain/comic/kind.ts';
 import { normalizeComicAspect } from '../domain/comic/aspect.ts';
 import { normalizeComicGenRatio, normalizeComicLlmBatch, normalizeComicMaxPages, normalizeComicSchedule } from '../domain/comic/params.ts';
@@ -280,6 +281,7 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
   card.location_tag_weight = normalizeLocationWeight(card.location_tag_weight);
   card.message_select_gesture = normalizeMessageSelectGesture(card.message_select_gesture);
   card.pov_mode = card.pov_mode === true;
+  card.pov_ratio = normalizePovRatio(card.pov_ratio);
   card.frame_tags = card.frame_tags === true;
   card.pov_hands_only = card.pov_hands_only === true;
   card.genitals_when_visible = card.genitals_when_visible === true;

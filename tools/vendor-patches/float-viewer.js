@@ -519,7 +519,8 @@ async function nxFloatMountTimed(mark) {
     try {
       const sound = globalThis.__OMNI_SOUND_DECK__;
       nxFloatSoundStop = sound?.watch?.(() => { void nxFloatApply(); }) || null;
-      sound?.dock?.({card: soundSlot, mini, panel, toggle: kind => { void nxFloatOpenCard(kind); }, resized: () => { nxFloatCardRev++; void nxFloatApply(); }});
+      sound?.dock?.({card: soundSlot, mini, panel, toggle: kind => { void nxFloatOpenCard(kind); }, resized: () => { nxFloatCardRev++; void nxFloatApply(); },
+        tall: on => { if (nxFloatCardTall === !!on) return; nxFloatCardTall = !!on; nxFloatCardRev++; void nxFloatApply(); }});
     } catch (e) { nxFloatLog('sound.dock', String(e)); }
     await nxFloatBindInputs(h);
     if (t.unloading || mountEpoch !== nxFloatEpoch || t.backendSettings?.card?.floating_viewer === false) {

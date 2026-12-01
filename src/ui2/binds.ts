@@ -104,8 +104,8 @@ const READ: Record<Special, (row: ShellRow) => unknown> = {
   personTag: () => (read('card.auto_person_tags') === false ? 'off' : String(read('card.person_tag_mode') || 'gender')),
   // One slider for two 1.x controls: off is 0, and any share switches it on.
   comicShare: () => (read('card.comic_gen') === 'off' || read('card.comic_gen') === false ? 0 : Number(read('card.comic_gen_ratio') ?? 50)),
-  // 내 시점 is still a switch in the backend: a share above nothing is on. The share itself comes with the backend change.
-  povShare: () => (read('card.pov_mode') === true ? 100 : 0),
+  // 내 시점: off is 0; on, its share of a reply's pictures (card.pov_ratio, domain/character/pov-share.ts).
+  povShare: () => (read('card.pov_mode') === true ? Number(read('card.pov_ratio') ?? 100) : 0),
   family,
   size: row => {
     const size = `${Number(read(row.dims![0]) || 832)}x${Number(read(row.dims![1]) || 1216)}`;
@@ -158,7 +158,7 @@ const WRITE: Record<Special, (value: unknown, row: ShellRow) => Record<string, u
   doneSound: value => (value === 'off' ? { 'card.image_done_sound': false } : { 'card.image_done_sound': true, 'card.image_done_sound_type': value }),
   personTag: value => ({ 'card.person_tag_mode': value, 'card.auto_person_tags': value !== 'off' }),
   comicShare: value => (Number(value) > 0 ? { 'card.comic_gen': 'on', 'card.comic_gen_ratio': Number(value) } : { 'card.comic_gen': 'off' }),
-  povShare: value => ({ 'card.pov_mode': Number(value) > 0 }),
+  povShare: value => (Number(value) > 0 ? { 'card.pov_mode': true, 'card.pov_ratio': Number(value) } : { 'card.pov_mode': false }),
   // The request reads nai.model / sampler / steps: choosing a family copies that family's three into them.
   family: value => {
     const tail = value === '5' ? 'v5' : 'v4';

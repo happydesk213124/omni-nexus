@@ -823,7 +823,7 @@ SHEETS.readerMore = { name: '옴니 뷰어 › 더 보기', title: () => '옴니
 ] }] };
 
 /* How much of each kind of picture: the same two sliders in 그림 and in the chat's 더 보기.
-   내 시점 was a switch (POV on or off); as a share, 100 is "always" and 0 is "never". Needs the backend to take a share. */
+   내 시점 was a switch (POV on or off); as a share, 100 is "always" and 0 is "never" (card.pov_ratio, domain/character/pov-share.ts). */
 const MIX = () => [
   { id: 'mixComic', n: '만화', k: 'pct', v: 30, old: '만화 생성 · 만화 생성 비율 (%)' },
   { id: 'mixPov', n: '내 시점', k: 'pct', v: 0, old: 'POV · 켜기/끄기뿐이었음' },

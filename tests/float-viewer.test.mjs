@@ -698,6 +698,37 @@ test('expanded viewer: the picture, under it the two deck rows that never move, 
   }finally{await browser.close();}
 });
 
+test('인물 and 설정\'s style picker are popups of one size: the card is as tall as it can be whatever the list holds, and 설정 alone keeps its own size',async()=>{
+  const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
+  try {
+    const page=await browser.newPage();
+    await page.evaluate(()=>{window.deck={state:{voice:false,music:false,cards:true},opened:[],watchers:[]};window.__OMNI_SOUND_DECK__={state:()=>window.deck.state,watch:fn=>{window.deck.watchers.push(fn);return()=>{};},dock:slots=>{window.deck.slots=slots;},open:kind=>{window.deck.opened.push(kind);}};});
+    await setup(page,320);
+    const paint=async rows=>{await page.evaluate(async rows=>{await window.deck.slots.panel.setInnerHTML('<div style="height:'+(rows*40)+'px">list</div>');window.deck.slots.resized();await fixture.api.apply();},rows);};
+    const card=()=>page.locator('[x-nx-float-card]').boundingBox();
+    const frame=await page.locator('[x-nx-float]').boundingBox();
+    await clickAt(page,'[x-nx-float-foldgrid] [x-nx-float-btn="char"]');
+    await paint(1);
+    const short=await card();
+    await paint(30);
+    const long=await card();
+    assert.equal(Math.round(short.height),Math.round(long.height),'인물 is one size, a short list or a long one');
+    assert.ok(short.height>frame.height/2,'as tall as the card can be over the picture: '+short.height);
+    assert.deepEqual(await page.locator('[x-nx-float]').boundingBox(),frame,'the deck itself never moves');
+    // 설정: its own size, then the picker over it as tall as 인물, then back.
+    await clickAt(page,'[x-nx-float-foldgrid] [x-nx-float-btn="counts"]');
+    await paint(2);
+    const own=await card();
+    assert.ok(own.height<short.height,'설정 alone is its own size');
+    await page.evaluate(async()=>{window.deck.slots.tall(true);await fixture.api.apply();});
+    assert.equal(Math.round((await card()).height),Math.round(short.height),'the picker is the popup');
+    assert.equal(await page.locator('[x-nx-float-quick]').isVisible(),false,'its own row waits under the picker');
+    await page.evaluate(async()=>{window.deck.slots.tall(false);await fixture.api.apply();});
+    assert.equal(Math.round((await card()).height),Math.round(own.height),'and back to its size');
+    assert.equal(await page.locator('[x-nx-float-quick]').isVisible(),true);
+  } finally {await browser.close();}
+});
+
 test('대사 and 음악 are deck buttons only while that sound is on; their card is painted by the sound side, told which one is open',async()=>{
   const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
   try {

@@ -2,6 +2,7 @@ import { retainLocalCredentials } from '../core/util/export-secrets';
 import { shareableJson } from './export';
 import { withoutLegacyPercentPrompt } from '../domain/prompt/message-body';
 import { streamLineImageLimits } from '../domain/prompt/stream-lines';
+import { normalizePovRatio } from '../domain/character/pov-share';
 /**
  * Settings, the prompt store, and the health payload.
  *
@@ -574,6 +575,7 @@ export async function updateSettings(patch: Record<string, unknown>): Promise<Ap
     if ('ui_tint' in card) merged.ui_tint = ['coral','rose','violet','sky','green'].includes(String(card.ui_tint)) ? card.ui_tint as 'coral' | 'rose' | 'violet' | 'sky' | 'green' : 'gold';
     if ('stream_roster_all' in card) merged.stream_roster_all = ['true','1','on'].includes(String(card.stream_roster_all));
     if ('stream_fill_looks' in card) merged.stream_fill_looks = !['false','0','off'].includes(String(card.stream_fill_looks));
+    if ('pov_ratio' in card) merged.pov_ratio = normalizePovRatio(card.pov_ratio);
     if ('stream_lines_count' in card) merged.stream_lines_count = Math.max(2,Math.min(100,Math.floor(Number(card.stream_lines_count)) || 30));
     if ('stream_lines_image_min' in card || 'stream_lines_image_max' in card) {
       const limits=streamLineImageLimits(merged);

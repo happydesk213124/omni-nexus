@@ -123,6 +123,8 @@ export interface CardSettings {
   char_appearance: boolean;
   /** POV: the tagger may mark a shot's viewpoint person. Off, nothing about tagging changes. */
   pov_mode: boolean;
+  /** 내 시점's share of a reply's pictures with POV on (0–100, 100 the tagger's own choice as in 1.x): domain/character/pov-share.ts. */
+  pov_ratio?: number;
   /**
    * 구도에 맞는 태그만: the tagger is asked to name each person's framing (`characters[].frame`). Reading a framing is
    * always on (the field, a person's own framing tags, the camera): off, only the asking is.

@@ -17,10 +17,12 @@ export interface DeckSlots {
   mini: SafeElement;
   /** Under 설정's own row, and all of 인물's card: painted by src/image-ui/deck-cards.ts. */
   panel?: SafeElement;
-  /** Ask the deck to open (or, when open, close) a sound card. */
-  toggle(kind: 'voice' | 'music'): void;
+  /** Ask the deck to open (or, when open, close) a card. */
+  toggle(kind: 'voice' | 'music' | 'quick' | 'cast'): void;
   /** The card's content changed size: the deck reads where it is again. */
   resized(): void;
+  /** 설정's style picker is up (true) or down: the card is then a popup as tall as it can be (인물's always is). */
+  tall?(on: boolean): void;
 }
 export type DeckCard = '' | 'voice' | 'music' | 'quick' | 'cast';
 

@@ -15,9 +15,10 @@ import { wearOf, type WearHalf } from '../domain/character/wear-state';
 
 /**
  * Two cards of the floating viewer's deck, painted into the slot the deck hands over (services/sound-deck.ts):
- *  - 설정 (under the deck's own − + row): the styles as picture tiles, the one in use outlined and a tap applying
- *    another; how much of the pictures are comics; POV on or off; the way to the style list and this chat's note.
- *  - 인물: this chat's people as picture tiles (what each wears here under the name), with a box to look for a name.
+ *  - 설정 (under the deck's own − n + ~ − m + row): one size always. The style in use as a button that opens the
+ *    styles as a popup of picture tiles (a tap applies one and closes it); the shares of comics and of POV; the note.
+ *  - 인물: a popup of one size (the deck keeps it as tall as it can be). This chat's people as picture tiles (what
+ *    each wears here under the name), with a box to look for a name.
  *    A person tapped is shown on their own: their costumes as tiles and their state of dress, each a tap, for this
  *    chat (kept in its note, as 1.x's 세션 작가의 노트 kept them), and 캐릭터 고치기 for their sheet.
  * Pictures are small copies made once (deck-thumbs.ts), so the card stays light however long the lists are.
@@ -28,7 +29,8 @@ interface HostPoint { clientX: number; clientY: number }
 type Box = { left: number; top: number; right: number; bottom: number };
 type Actions = { save?: (patch: Record<string, unknown>) => Promise<void> };
 
-const SHARES: [number, string][] = [[0, '끔'], [25, '가끔'], [50, '반반'], [75, '자주'], [100, '전부']];
+/** 그림 중 만화 and 내 시점 (POV): a share of a reply's pictures, as 2.0's settings show them. */
+const SHARES: [number, string][] = [[0, '끔'], [25, '25%'], [50, '50%'], [75, '75%'], [100, '100%']];
 /** Tiles shown before 더 보기: a long list is a few rows, not a wall. */
 const FIRST = 12;
 const esc = (text: unknown): string => String(text ?? '').replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char] || char));
@@ -61,7 +63,6 @@ function say(text: string): void {
   sayTimer = setTimeout(() => { said = ''; run(); }, 3200);
   run();
 }
-const saidHtml = (): string => (said ? `<div style="${LABEL};color:var(--nx-accent-text)">${esc(said)}</div>` : '');
 const more = (act: string, left: number): string => (left > 0 ? `<div style="display:flex;margin-top:6px">${chip(act, `더 보기 · ${left}개`, false, true)}</div>` : '');
 
 /** The 참고컷 of the styles are read from the device the first time 설정 opens (the settings carry none until then). */
@@ -74,26 +75,48 @@ function askLooks(): void {
 }
 const lookOf = (preset: StylePreset): string => String(preset.look_preview_url || getPresetLookPreviewUrl(String(preset.id)) || '');
 
+/**
+ * 설정 stays one size: the style in use as one button, the shares of comics and of POV, the note. The styles are a
+ * popup over it (the picker): the deck makes the card as tall as it can be while it is up, the list scrolling inside.
+ * The styles as tiles in the card made it grow and shrink with the list.
+ */
+let picking = false;
+const tall = (on: boolean): void => { try { deckSlots()?.tall?.(on); } catch { /* an older deck: the card just grows */ } };
+/** The head of a popup: it stays in sight while the list under it scrolls (the card is the scroller). */
+const STICKY = 'position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;margin:0 -10px 6px;padding:8px 10px;background:var(--nx-panel);border-bottom:1px solid var(--nx-line)';
+const nearest = (share: number): number => SHARES.reduce((best, [value]) => (Math.abs(value - share) < Math.abs(best - share) ? value : best), 0);
+/** What a press said, on a line that is always there (a line that came and went moved the card). */
+const saidLine = (): string => `<div style="min-height:16px;margin-top:6px;font-size:11px;line-height:16px;color:var(--nx-accent-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(said)}</div>`;
+
 function quickHtml(): string {
-  askLooks();
   const card = getConfig().card as Record<string, unknown>;
   const presets = (Array.isArray(card.presets) ? card.presets : []) as StylePreset[], active = String(card.active_preset_id || ''), second = String(card.secondary_preset_id || '');
-  const share = card.comic_gen === 'off' || card.comic_gen === false ? 0 : Number(card.comic_gen_ratio ?? 50);
-  const near = SHARES.reduce((best, [value]) => (Math.abs(value - share) < Math.abs(best - share) ? value : best), 0);
-  // The one in use first, so it is in sight with the list folded.
+  if (picking) return pickerHtml(presets, active, second);
+  const comic = card.comic_gen === 'off' || card.comic_gen === false ? 0 : Number(card.comic_gen_ratio ?? 50);
+  // The same share 2.0's 그림 › 내 시점 shows (POV off is 0).
+  const pov = card.pov_mode === true ? Number(card.pov_ratio ?? 100) : 0;
+  const current = presets.find(preset => String(preset.id) === active);
+  acts = ['pick:style', ...SHARES.map(([value]) => `comic:${value}`), ...SHARES.map(([value]) => `pov:${value}`), 'note'];
+  const row = (kind: string, share: number): string => `<div style="display:flex;gap:4px">${SHARES.map(([value, label]) => chip(`${kind}:${value}`, label, value === nearest(share), true)).join('')}</div>`;
+  return `<div style="${LABEL}">스타일</div><div style="display:flex">${chip('pick:style', `${current?.name || '고르지 않음'}  ›`, false, true)}</div>`
+    + `<div style="${LABEL}">그림 중 만화</div>${row('comic', comic)}`
+    + `<div style="${LABEL}">내 시점 (POV)</div>${row('pov', pov)}`
+    + `<div style="display:flex;margin-top:10px">${chip('note', '이 채팅 노트', false, true)}</div>${saidLine()}`;
+}
+/** The picker: every style as a picture tile, the one in use first; a tap puts it on and closes the picker. */
+function pickerHtml(presets: StylePreset[], active: string, second: string): string {
+  askLooks();
   const ordered = [...presets.filter(preset => String(preset.id) === active), ...presets.filter(preset => String(preset.id) !== active)];
   const shown = allStyles ? ordered : ordered.slice(0, FIRST);
-  const pov = card.pov_mode === true;
-  acts = [...shown.map(preset => `style:${preset.id}`), ...(shown.length < ordered.length ? ['more:style'] : []), ...SHARES.map(([value]) => `comic:${value}`), 'pov:0', 'pov:1', 'preset', 'note'];
+  acts = ['pick:close', ...shown.map(preset => `style:${preset.id}`), ...(shown.length < ordered.length ? ['more:style'] : [])];
   const tiles = shown.map(preset => {
     const look = lookOf(preset), id = String(preset.id);
     const picture = look ? deckThumb(`style:${id}:${look.length}:${look.slice(-24)}`, () => blobOf(look), run) : '';
     return tile(`style:${id}`, picture, preset.name || '이름 없음', id === active, false, id === active ? '1순위' : id === second ? '2순위' : '');
   }).join('');
-  return `<div style="${LABEL}">스타일</div><div style="${GRID}">${tiles}</div>${more('more:style', ordered.length - shown.length)}`
-    + `<div style="${LABEL}">그림 중 만화</div><div style="display:flex;gap:4px">${SHARES.map(([value, label]) => chip(`comic:${value}`, label, value === near, true)).join('')}</div>`
-    + `<div style="${LABEL}">내 시점 (POV)</div><div style="display:flex;gap:4px">${chip('pov:0', '끔', !pov, true)}${chip('pov:1', '켬', pov, true)}</div>`
-    + `<div style="display:flex;gap:4px;margin-top:10px">${chip('preset', '스타일 고치기', false, true)}${chip('note', '이 채팅 노트', false, true)}</div>${saidHtml()}`;
+  return `<div style="${STICKY}"><b style="flex:1;font-size:13px">스타일 고르기</b>${chip('pick:close', '닫기')}</div>`
+    + (tiles ? `<div style="${GRID}">${tiles}</div>` : '<div style="color:var(--nx-mute);padding:4px 2px">스타일이 없어요. 2.0 설정 › 스타일에서 만들어요.</div>')
+    + more('more:style', ordered.length - shown.length);
 }
 
 /** The open chat's people and what they wear in it: read when 인물 opens, and again after something is changed. */
@@ -108,12 +131,15 @@ const costumeName = (name: string, index: number): string => (index === 0 && (!n
 const pictureBy = (hash: string, shape: 'person' | 'square'): string => (hash ? deckThumb(`char:${hash}`, async () => { const bytes = await getCharRefAssetBytes(hash); return bytes?.byteLength ? new Blob([bytes]) : null; }, run, shape) : '');
 
 /** The box to look for a name: Risu's own page takes the typing, and what is typed is read from it (see `watchFinder`). */
-const castHead = (): string => `<div style="display:flex;align-items:center;gap:6px;margin:8px 0 6px;padding:0 10px;min-height:34px;border-radius:10px;background:var(--nx-panel2);color:var(--nx-mute)">`
-  + `<span style="flex:none;font-size:12px">찾기</span><div data-dk-find="1" contenteditable="true" role="searchbox" aria-label="이름 찾기" style="flex:1;min-width:0;min-height:20px;outline:none;color:var(--nx-text);font:13px/20px system-ui,sans-serif;white-space:nowrap;overflow:hidden;user-select:text;-webkit-user-select:text"></div></div>`;
+// 인물 is a popup (the deck keeps it as tall as it can be): its head, the box and 닫기, stays in sight over the list.
+const castHead = (): string => `<div style="${STICKY}"><div style="flex:1;display:flex;align-items:center;gap:6px;padding:0 10px;min-height:32px;border-radius:10px;background:var(--nx-panel2);color:var(--nx-mute)">`
+  + `<span style="flex:none;font-size:12px">찾기</span><div data-dk-find="1" contenteditable="true" role="searchbox" aria-label="이름 찾기" style="flex:1;min-width:0;min-height:20px;outline:none;color:var(--nx-text);font:13px/20px system-ui,sans-serif;white-space:nowrap;overflow:hidden;user-select:text;-webkit-user-select:text"></div></div>`
+  + `${chip('close', '닫기')}</div>`;
 function castBody(): string {
-  acts = [];
   if (chosen && !cast.some(one => one.id === chosen)) chosen = '';
   const picked = cast.find(one => one.id === chosen);
+  // The list's head (drawn above the body) holds 닫기, the first button of the card.
+  acts = picked ? [] : ['close'];
   return picked ? personBody(picked) : listBody();
 }
 /** Everybody, as tiles: what each wears in this chat is the line under the name. */
@@ -130,13 +156,13 @@ function listBody(): string {
   acts.push('char');
   const empty = cast.length ? '찾는 이름이 없어요.' : '이 채팅에 등록된 캐릭터가 없어요.';
   return `${tiles ? `<div style="${GRID}">${tiles}</div>` : `<div style="color:var(--nx-mute);padding:4px 2px">${empty}</div>`}${more('more:people', found.length - shown.length)}`
-    + `<div style="display:flex;margin-top:10px">${chip('char', '캐릭터 고치기', false, true)}</div>${saidHtml()}`;
+    + `<div style="display:flex;margin-top:10px">${chip('char', '캐릭터 고치기', false, true)}</div>${saidLine()}`;
 }
 /** One person: back, their costumes in a row of tiles, their state of dress, their sheet. Nothing below the fold. */
 function personBody(one: OutfitPerson): string {
   const half = wearChoices(one), now = wearOf(one.wear);
-  acts.push('back');
-  const head = `<div style="display:flex;align-items:center;gap:8px;margin:8px 0 2px">${chip('back', '‹ 인물')}<b style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(one.name)}</b><span style="font-size:11px;color:var(--nx-mute)">${one.global ? '전역' : '이 봇'}</span></div>`;
+  acts.push('back', 'close');
+  const head = `<div style="${STICKY}">${chip('back', '‹ 인물')}<b style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(one.name)}</b><span style="font-size:11px;color:var(--nx-mute)">${one.global ? '전역' : '이 봇'}</span>${chip('close', '닫기')}</div>`;
   const looks = one.costumes.map((look, index) => {
     acts.push(`look:${index}`);
     return `<div style="flex:0 0 76px">${tile(`look:${index}`, pictureBy(look.picture, 'person'), costumeName(look.name, index), look.name === one.costume, true)}</div>`;
@@ -152,7 +178,7 @@ function personBody(one: OutfitPerson): string {
   return head
     + `<div style="${LABEL}">옷 · 이 채팅에서</div><div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;overscroll-behavior:contain">${looks}</div>`
     + `<div style="${LABEL}">옷 상태 · ${esc(wearLabel(one.wear))}</div>${dress}`
-    + `<div style="display:flex;margin-top:10px">${chip('char', `「${one.name}」 고치기`, false, true)}</div>${saidHtml()}`;
+    + `<div style="display:flex;margin-top:10px">${chip('char', `「${one.name}」 고치기`, false, true)}</div>${saidLine()}`;
 }
 
 async function messageAction(kind: string): Promise<void> {
@@ -173,6 +199,9 @@ async function press(act: string): Promise<void> {
   if (act === 'more:people') { allPeople = true; run(); return; }
   if (act.startsWith('who:')) { chosen = act.slice(4); run(); return; }
   if (act === 'back') { chosen = ''; run(); return; }
+  if (act === 'close') { deckSlots()?.toggle('cast'); return; }
+  if (act === 'pick:style') { picking = true; allStyles = false; tall(true); run(); return; }
+  if (act === 'pick:close') { picking = false; tall(false); run(); return; }
   if (act === 'char') {
     // The person picked opens on their 옷 tab in the 2.0 window; with nobody picked, the list.
     const picked = cast.find(one => one.id === chosen), open = Reflect.get(globalThis, '__OMNI_UI2_OPEN__');
@@ -188,6 +217,8 @@ async function press(act: string): Promise<void> {
     if (!preset || !save) { say('아직 준비되지 않았어요.'); return; }
     // The applied style's tags go with it: generation falls back to them (as the style list saves it).
     await save({ card: { active_preset_id: id, custom_pos: preset.positive || '', custom_neg: preset.negative || '' } });
+    // Picked: the popup goes, and 설정 says what is on now.
+    picking = false; tall(false);
     say(`「${preset.name || '이름 없음'}」 스타일로 그려요`);
     return;
   }
@@ -199,11 +230,11 @@ async function press(act: string): Promise<void> {
     return;
   }
   if (act.startsWith('pov:')) {
-    const on = act === 'pov:1';
+    const share = Number(act.slice(4));
     if (!save) { say('아직 준비되지 않았어요.'); return; }
-    if ((getConfig().card as Record<string, unknown>).pov_mode === true === on) return;
-    await save({ card: { pov_mode: on } });
-    say(on ? '내 시점(POV)으로도 그려요' : '내 시점(POV)은 쓰지 않아요');
+    // As 2.0's 내 시점 saves it: POV on with its share, or off (the share kept for next time).
+    await save({ card: share > 0 ? { pov_mode: true, pov_ratio: share } : { pov_mode: false } });
+    say(share > 0 ? `그림 중 내 시점(POV) ${share}%` : '내 시점(POV)은 쓰지 않아요');
     return;
   }
   // 옷 · 옷 상태: for this chat, saved at once; the card is read again so it says what is kept.
@@ -270,7 +301,7 @@ async function step(): Promise<void> {
   const slots = deckSlots(), panel = slots?.panel ?? null, kind = deckCard();
   if (!panel || (kind !== 'quick' && kind !== 'cast')) {
     if (painted && paintedOn) await quiet(paintedOn.setInnerHTML(''));
-    painted = ''; paintedHead = ''; paintedOn = panel; words = ''; chosen = ''; allStyles = false; allPeople = false;
+    painted = ''; paintedHead = ''; paintedOn = panel; words = ''; chosen = ''; allStyles = false; allPeople = false; picking = false;
     watchFinder(false);
     return;
   }
@@ -295,6 +326,8 @@ async function step(): Promise<void> {
     return;
   }
   watchFinder(false);
+  // 인물 opened over 설정 and back: the deck forgot the picker was up (it is tall again only while it is).
+  if (picking) tall(true);
   const html = quickHtml();
   if (html === painted && panel === paintedOn && !paintedHead) return;
   await panel.setInnerHTML(html);
