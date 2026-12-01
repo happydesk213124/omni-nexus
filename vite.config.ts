@@ -876,7 +876,7 @@ const VENDOR_MODELS_TAB_ALARM_PATCH =
 const VENDOR_HEAD_NAI_MISS_NEEDLE =
   `<div class="head-brand"><h1>Inlay Nexus</h1><div class="muted" id="nx-version-line">v\${He}</div></div>`;
 const VENDOR_HEAD_NAI_MISS_PATCH =
-  `<div class="head-brand"><h1>⚛️Omni Nexus</h1><div class="muted" id="nx-version-line">v\${He}</div><div id="nx-nai-miss" class="nx-nai-miss" hidden>nai 키 없음</div></div>`;
+  `<div class="head-brand"><h1>🏵️Omni Nexus</h1><div class="muted" id="nx-version-line">v\${He}</div><div id="nx-nai-miss" class="nx-nai-miss" hidden>nai 키 없음</div></div>`;
 
 const VENDOR_HEAD_NAI_MISS_SYNC_NEEDLE =
   `        const d = document.getElementById("nx-version-line");

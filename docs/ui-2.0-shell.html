@@ -2395,6 +2395,9 @@ SHEETS['menu:목소리'].sections[0].rows.splice(-1, 0,
   { n: '기본 목록으로 맞추기', k: 'nav', open: '', when: ['vocEngine', ['gemini']], note: 'Gemini' },
   { n: '불러온 목록 지우기', k: 'nav', open: '', when: ['vocEngine', ['gemini']], note: 'Gemini' },
   { n: '캐릭터마다 새 목소리', k: 'nav', open: '', when: ['vocEngine', ['gemini']], note: 'Gemini' });
+/* 이 채팅 노트 › 인물: 이 채팅에서 각자 입은 옷과 옷 상태(위 · 아래 각각 입음 · 풀어짐 · 벗음, 찢어짐). 사람을 누르면 그 사람만 보이고 거기서 고른다.
+   1.x 세션 작가의 노트의 옷 상태 목록이 이것이다. 채팅 조작판의 인물 카드와 같은 값이다 */
+SHEETS.note.tabs.splice(1, 0, { name: '인물', html: () => `<p class="hint" style="margin:0 4px 10px">이 채팅에서 각자 입은 옷과 옷 상태예요. 누르면 바꿔요.</p><section><div class="card">${[['린', '교복 · 입음'], ['서준', '기본 · 위 풀어짐']].map(([who, now]) => `<div class="row tap" data-act="노트 인물 · ${who}"><i class="thumb"></i><div class="name"><span>${who}</span><span class="say on">${now}</span></div><div class="ctl"><span>고르기</span></div></div>`).join('')}</div></section>` });
 </script>
 <script>
 /* ---------------------------------------------------------------- engine

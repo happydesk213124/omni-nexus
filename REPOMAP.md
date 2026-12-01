@@ -154,7 +154,8 @@ main.ts                     entry: builds the bridge, publishes globals
 | 효과음 고르기 (임베딩만·앞뒤 문단·상황) | `src/services/sound-runtime.ts` `resolveSfx`/`shortlist`, 점수 `embedPickSfx` in `src/providers/sound/embed.ts`, 앞뒤 문단은 `src/domain/tts/segment.ts`의 `story`. 예제의 의성어·상황·영어는 `src/config/sound-samples/sfx.json` (`en`은 저장하지 않음), 옛 저장본 채우기는 `upgradeSampleSfx` (`omnisound.data` version 3). ElevenLabs 묶음 목록 `src/config/sound-eleven-pack.ts` |
 | 캐릭터 LLM 명령수정 / 헤더 참고 | `src/char-command/` — `mount.ts`, `src/domain/character/command-edit.ts` |
 | 이 세션 작가 노트 | `src/services/session-author-note.ts`, tagger inject in `src/services/tagger.ts` |
-| 캐릭터 작가의 노트 (봇 노트, 세션 노트 앞에 붙음) | `src/services/character-note.ts`, `src/domain/tagging/character-note.ts`, tab UI in `src/image-ui/note-extras.ts` |
+| 캐릭터 작가의 노트 (봇 노트, 세션 노트 앞에 붙음) | `src/services/character-note.ts`, `src/domain/tagging/character-note.ts`, 화면은 2.0 창의 이 채팅 노트 (`src/ui2/chatnote.ts`: 이 채팅 · 이 캐릭터 · 노트 프리셋, `src/ui2/note-outfits.ts`: 인물 탭) |
+| 이 채팅의 옷 · 옷 상태 (세션 노트의 `costumes` · `wear`) | 읽기 · 쓰기 `src/image-ui/chat-outfits.ts` (덱의 인물 카드와 이 채팅 노트 › 인물이 같이 쓴다, 지켜야 할 사람은 입음 · 찢어짐만), 상태 계산 `src/domain/character/wear-state.ts` (`wearOf` · `wearFrom`). 노트는 ✒️ · 덱의 노트 · Risu 왼쪽 메뉴 「🏵️ 이 채팅 노트」(`src/image-ui/note-shortcut.ts`)에서 연다 |
 | 봇·세션 이미지 프리셋 (세션 → 봇 → Omni) | `src/services/preset-bindings.ts`, `src/domain/style-presets/binding.ts`; jobs/tagger read `effectivePresetIdFor` once per request |
 | Reaching the Risu host API | `src/core/host.ts` — the only place that touches `globalThis.risuai` |
 

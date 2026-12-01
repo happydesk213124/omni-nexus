@@ -1,24 +1,25 @@
 import { dbg } from '../core/debug';
 import { risuHost } from '../core/host';
-import type { CharacterRecord, StylePreset } from '../core/types';
-import { unifiedSessionIdForCharacter } from '../core/util/text';
+import type { StylePreset } from '../core/types';
 import { readingReply } from '../domain/viewer/reply-at';
 import { getCharRefAssetBytes } from '../services/char-ref-module';
-import { listCharacters, upsertCharacter } from '../services/characters';
 import { getConfig, getPresetLookPreviewUrl, onConfigChange } from '../services/context';
 import { deckCard, deckCards, deckSlots, onDeck } from '../services/sound-deck';
 import { currentTtsContext } from '../services/tts-context';
 import { chatCovered } from '../services/viewer-presence';
 import { chatView } from '../viewer/chat-screen';
 import { quiet, release, unwrap } from '../viewer/safe-dom';
+import { readOutfits, setOutfit, wearChoices, wearLabel, type OutfitPerson } from './chat-outfits';
 import { blobOf, deckThumb } from './deck-thumbs';
+import { wearOf, type WearHalf } from '../domain/character/wear-state';
 
 /**
  * Two cards of the floating viewer's deck, painted into the slot the deck hands over (services/sound-deck.ts):
  *  - 설정 (under the deck's own − + row): the styles as picture tiles, the one in use outlined and a tap applying
  *    another; how much of the pictures are comics; the way to the style list and this chat's note.
- *  - 인물: this bot's people and the shared ones as picture tiles, with a box to look for a name. A person tapped
- *    shows their costumes as tiles under the list; a tap puts one on. 캐릭터 고치기 opens that person's sheet.
+ *  - 인물: this chat's people as picture tiles (what each wears here under the name), with a box to look for a name.
+ *    A person tapped is shown on their own: their costumes as tiles and their state of dress, each a tap, for this
+ *    chat (kept in its note, as 1.x's 세션 작가의 노트 kept them), and 캐릭터 고치기 for their sheet.
  * Pictures are small copies made once (deck-thumbs.ts), so the card stays light however long the lists are.
  * What changes is saved the way the settings window saves it (the frozen UI's own save, so it keeps one copy).
  * Nothing is read from Risu's page until a card is open, and a tap is looked at only while one is.
@@ -26,10 +27,7 @@ import { blobOf, deckThumb } from './deck-thumbs';
 interface HostPoint { clientX: number; clientY: number }
 type Box = { left: number; top: number; right: number; bottom: number };
 type Actions = { save?: (patch: Record<string, unknown>) => Promise<void> };
-type Costume = { name?: string; image_hash?: string };
-type Person = { scope: string; row: CharacterRecord };
 
-const GLOBAL = '__global__';
 const SHARES: [number, string][] = [[0, '끔'], [25, '가끔'], [50, '반반'], [75, '자주'], [100, '전부']];
 /** Tiles shown before 더 보기: a long list is a few rows, not a wall. */
 const FIRST = 12;
@@ -51,7 +49,7 @@ function tile(act: string, picture: string, label: string, on: boolean, tall: bo
 
 let installed = false, doc: SafeDocument | null = null, clickId = '';
 let painted = '', paintedHead = '', paintedOn: SafeElement | null = null, acts: string[] = [], said = '', sayTimer: ReturnType<typeof setTimeout> | undefined;
-let cast: Person[] = [], castFor = '', castAsked = 0;
+let cast: OutfitPerson[] = [], castFor = '', castAsked = 0;
 let ticking = false, rerun = false;
 /** 인물: the person tapped (scope + id), and what is typed in the box. 더 보기 per card. */
 let chosen = '', words = '', allStyles = false, allPeople = false;
@@ -96,48 +94,63 @@ function quickHtml(): string {
     + `<div style="display:flex;gap:4px;margin-top:10px">${chip('preset', '스타일 고치기', false, true)}${chip('note', '이 채팅 노트', false, true)}</div>${saidHtml()}`;
 }
 
-/** This bot's people, then the shared ones: read when 인물 opens, and again after a costume is put on. */
+/** The open chat's people and what they wear in it: read when 인물 opens, and again after something is changed. */
 async function readCast(force = false): Promise<void> {
-  const context = await currentTtsContext({ chatOnly: true }).catch(() => null), bot = String(context?.characterId || '');
-  if (!force && bot === castFor && Date.now() - castAsked < 4000) return;
-  castFor = bot; castAsked = Date.now();
-  const session = bot ? unifiedSessionIdForCharacter(bot) : '';
-  const [own, shared] = await Promise.all([session ? listCharacters(session).catch(() => []) : Promise.resolve([]), listCharacters(GLOBAL).catch(() => [])]);
-  cast = [...own.map(row => ({ scope: session, row })), ...shared.map(row => ({ scope: GLOBAL, row }))].filter(one => one.row?.name);
+  const context = await currentTtsContext({ chatOnly: true }).catch(() => null), chat = String(context?.chatId ?? context?.characterId ?? '');
+  if (!force && chat === castFor && Date.now() - castAsked < 4000) return;
+  castFor = chat; castAsked = Date.now();
+  cast = (await readOutfits().catch(() => ({ sid: '', people: [] as OutfitPerson[] }))).people;
 }
-const costumesOf = (row: CharacterRecord): Costume[] => (Array.isArray(row.costumes) && row.costumes.length ? row.costumes : [{ name: 'default' }]) as Costume[];
-const keyOf = (one: Person): string => `${one.scope}\u0000${String(one.row.id)}`;
-const costumeName = (costume: Costume | undefined, index: number): string => (index === 0 && (!costume?.name || costume.name === 'default') ? '기본' : String(costume?.name || `옷 ${index + 1}`));
+const costumeName = (name: string, index: number): string => (index === 0 && (!name || name === 'default') ? '기본' : name || `옷 ${index + 1}`);
 /** A picture of the roster by its hash, small. */
 const pictureBy = (hash: string, shape: 'person' | 'square'): string => (hash ? deckThumb(`char:${hash}`, async () => { const bytes = await getCharRefAssetBytes(hash); return bytes?.byteLength ? new Blob([bytes]) : null; }, run, shape) : '');
-function facesOf(row: CharacterRecord): string {
-  const extra = row as CharacterRecord & { ref_hash?: string; example_hash?: string };
-  const worn = costumesOf(row)[Math.min(costumesOf(row).length - 1, Number(row.active_costume) || 0)];
-  return String(worn?.image_hash || extra.example_hash || extra.ref_hash || '');
-}
 
 /** The box to look for a name: Risu's own page takes the typing, and what is typed is read from it (see `watchFinder`). */
 const castHead = (): string => `<div style="display:flex;align-items:center;gap:6px;margin:8px 0 6px;padding:0 10px;min-height:34px;border-radius:10px;background:var(--nx-panel2);color:var(--nx-mute)">`
   + `<span style="flex:none;font-size:12px">찾기</span><div data-dk-find="1" contenteditable="true" role="searchbox" aria-label="이름 찾기" style="flex:1;min-width:0;min-height:20px;outline:none;color:var(--nx-text);font:13px/20px system-ui,sans-serif;white-space:nowrap;overflow:hidden;user-select:text;-webkit-user-select:text"></div></div>`;
 function castBody(): string {
   acts = [];
+  if (chosen && !cast.some(one => one.id === chosen)) chosen = '';
+  const picked = cast.find(one => one.id === chosen);
+  return picked ? personBody(picked) : listBody();
+}
+/** Everybody, as tiles: what each wears in this chat is the line under the name. */
+function listBody(): string {
   const wanted = words.trim().toLowerCase();
-  const found = !wanted ? cast : cast.filter(({ row }) => [row.name, row.given_name, ...(row.aliases || [])].some(name => String(name || '').toLowerCase().includes(wanted)));
+  const found = !wanted ? cast : cast.filter(one => one.name.toLowerCase().includes(wanted));
   const shown = allPeople || wanted ? found.slice(0, 60) : found.slice(0, FIRST);
-  if (chosen && !cast.some(one => keyOf(one) === chosen)) chosen = '';
-  const tiles = shown.map(one => { acts.push(`who:${cast.indexOf(one)}`); return tile(`who:${cast.indexOf(one)}`, pictureBy(facesOf(one.row), 'person'), one.row.name, keyOf(one) === chosen, true, one.scope === GLOBAL ? '전역' : ''); }).join('');
+  const tiles = shown.map(one => {
+    acts.push(`who:${one.id}`);
+    const at = Math.max(0, one.costumes.findIndex(look => look.name === one.costume));
+    return `<div style="min-width:0">${tile(`who:${one.id}`, pictureBy(one.picture, 'person'), one.name, false, true, one.global ? '전역' : '')}<div style="margin-top:3px;font-size:10.5px;line-height:1.3;color:var(--nx-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(costumeName(one.costume, at))} · ${esc(wearLabel(one.wear))}</div></div>`;
+  }).join('');
   if (shown.length < found.length) acts.push('more:people');
-  const picked = cast.find(one => keyOf(one) === chosen);
-  let wear = '';
-  if (picked) {
-    const at = cast.indexOf(picked), costumes = costumesOf(picked.row), worn = Math.min(costumes.length - 1, Number(picked.row.active_costume) || 0);
-    const costumeTiles = costumes.map((costume, index) => { acts.push(`wear:${at}:${index}`); return tile(`wear:${at}:${index}`, pictureBy(String(costume.image_hash || (index === 0 ? facesOf({ ...picked.row, active_costume: 0 } as CharacterRecord) : '')), 'person'), costumeName(costume, index), index === worn, true); }).join('');
-    wear = `<div style="${LABEL}">${esc(picked.row.name)}의 옷${costumes.length > 1 ? ' · 눌러서 갈아입기' : ''}</div><div style="${GRID}">${costumeTiles}</div>`;
-  }
   acts.push('char');
-  const empty = cast.length ? '찾는 이름이 없어요.' : '등록된 캐릭터가 없어요.';
-  return `${tiles ? `<div style="${GRID}">${tiles}</div>` : `<div style="color:var(--nx-mute);padding:4px 2px">${empty}</div>`}${more('more:people', found.length - shown.length)}${wear}`
-    + `<div style="display:flex;margin-top:10px">${chip('char', picked ? `「${picked.row.name}」 고치기` : '캐릭터 고치기', false, true)}</div>${saidHtml()}`;
+  const empty = cast.length ? '찾는 이름이 없어요.' : '이 채팅에 등록된 캐릭터가 없어요.';
+  return `${tiles ? `<div style="${GRID}">${tiles}</div>` : `<div style="color:var(--nx-mute);padding:4px 2px">${empty}</div>`}${more('more:people', found.length - shown.length)}`
+    + `<div style="display:flex;margin-top:10px">${chip('char', '캐릭터 고치기', false, true)}</div>${saidHtml()}`;
+}
+/** One person: back, their costumes in a row of tiles, their state of dress, their sheet. Nothing below the fold. */
+function personBody(one: OutfitPerson): string {
+  const half = wearChoices(one), now = wearOf(one.wear);
+  acts.push('back');
+  const head = `<div style="display:flex;align-items:center;gap:8px;margin:8px 0 2px">${chip('back', '‹ 인물')}<b style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(one.name)}</b><span style="font-size:11px;color:var(--nx-mute)">${one.global ? '전역' : '이 봇'}</span></div>`;
+  const looks = one.costumes.map((look, index) => {
+    acts.push(`look:${index}`);
+    return `<div style="flex:0 0 76px">${tile(`look:${index}`, pictureBy(look.picture, 'person'), costumeName(look.name, index), look.name === one.costume, true)}</div>`;
+  }).join('');
+  const side = (label: string, part: 'top' | 'bottom'): string => {
+    const options: [WearHalf, string][] = [['on', '입음'], ...(half.half ? [['half', '풀어짐'] as [WearHalf, string]] : []), ...(half.off ? [['off', '벗음'] as [WearHalf, string]] : [])];
+    return `<div style="display:flex;align-items:center;gap:4px;margin-top:4px"><span style="flex:0 0 34px;font-size:11px;color:var(--nx-mute)">${label}</span>${options.map(([value, name]) => { acts.push(`half:${part}:${value}`); return chip(`half:${part}:${value}`, name, now[part] === value && !(value === 'on' && now.torn), true); }).join('')}</div>`;
+  };
+  acts.push('torn');
+  const dress = side('위', 'top') + side('아래', 'bottom')
+    + `<div style="display:flex;align-items:center;gap:4px;margin-top:4px"><span style="flex:0 0 34px"></span>${chip('torn', '찢어짐', now.torn, true)}</div>`;
+  acts.push('char');
+  return head
+    + `<div style="${LABEL}">옷 · 이 채팅에서</div><div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;overscroll-behavior:contain">${looks}</div>`
+    + `<div style="${LABEL}">옷 상태 · ${esc(wearLabel(one.wear))}</div>${dress}`
+    + `<div style="display:flex;margin-top:10px">${chip('char', `「${one.name}」 고치기`, false, true)}</div>${saidHtml()}`;
 }
 
 async function messageAction(kind: string): Promise<void> {
@@ -156,11 +169,12 @@ async function messageAction(kind: string): Promise<void> {
 async function press(act: string): Promise<void> {
   if (act === 'more:style') { allStyles = true; run(); return; }
   if (act === 'more:people') { allPeople = true; run(); return; }
-  if (act.startsWith('who:')) { const one = cast[Number(act.slice(4))]; chosen = one && keyOf(one) !== chosen ? keyOf(one) : ''; run(); return; }
+  if (act.startsWith('who:')) { chosen = act.slice(4); run(); return; }
+  if (act === 'back') { chosen = ''; run(); return; }
   if (act === 'char') {
     // The person picked opens on their 옷 tab in the 2.0 window; with nobody picked, the list.
-    const picked = cast.find(one => keyOf(one) === chosen), open = Reflect.get(globalThis, '__OMNI_UI2_OPEN__');
-    if (typeof open === 'function' && await (open as (spec: { place: string; person?: string; tab?: number }) => Promise<boolean>)(picked ? { place: 'chars', person: picked.row.name, tab: 1 } : { place: 'chars' })) return;
+    const picked = cast.find(one => one.id === chosen), open = Reflect.get(globalThis, '__OMNI_UI2_OPEN__');
+    if (typeof open === 'function' && await (open as (spec: { place: string; person?: string; tab?: number }) => Promise<boolean>)(picked ? { place: 'chars', person: picked.name, tab: 1 } : { place: 'chars' })) return;
     await messageAction('char');
     return;
   }
@@ -182,12 +196,27 @@ async function press(act: string): Promise<void> {
     say(share > 0 ? `그림 중 만화 ${share}%` : '만화는 그리지 않아요');
     return;
   }
-  if (act.startsWith('wear:')) {
-    const [, at, index] = act.split(':'), one = cast[Number(at)];
-    if (!one) return;
-    await upsertCharacter(one.scope, { id: one.row.id, name: one.row.name, active_costume: Number(index) });
+  // 옷 · 옷 상태: for this chat, saved at once; the card is read again so it says what is kept.
+  const one = cast.find(person => person.id === chosen);
+  if (!one) return;
+  if (act.startsWith('look:')) {
+    const look = one.costumes[Number(act.slice(5))];
+    if (!look || look.name === one.costume) return;
+    await setOutfit(one, { costume: look.name });
     await readCast(true);
-    say(`${one.row.name} · ${costumeName(costumesOf(one.row)[Number(index)], Number(index))}${Number(index) === 0 ? ' 옷' : ''}으로 그려요`);
+    say(`${one.name} · ${costumeName(look.name, Number(act.slice(5)))}${look.name === 'default' ? ' 옷' : ''}으로 그려요`);
+    return;
+  }
+  if (act.startsWith('half:')) {
+    const [, part, value] = act.split(':') as [string, 'top' | 'bottom', WearHalf];
+    await setOutfit(one, { wear: { [part]: value, torn: false } });
+    await readCast(true);
+    return;
+  }
+  if (act === 'torn') {
+    const now = wearOf(one.wear);
+    await setOutfit(one, { wear: now.torn ? { torn: false } : { top: 'on', bottom: 'on', torn: true } });
+    await readCast(true);
   }
 }
 
@@ -242,7 +271,7 @@ async function step(): Promise<void> {
   }
   if (kind === 'cast') {
     await readCast();
-    const head = castHead(), body = castBody();
+    const head = chosen ? '' : castHead(), body = castBody();
     // The box is drawn once per opening, so what is being typed (and where) is never wiped: only the list under it changes.
     if (paintedHead === head && panel === paintedOn) {
       if (body === painted) return;

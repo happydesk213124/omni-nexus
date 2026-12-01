@@ -16,7 +16,8 @@ import { psGet, psSet } from '../storage/device-store';
 import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
 import { applyProposals, askFor, askScope, proposalsBody, propose, toggleProposal } from './ask';
 import { importBody, loadImport, makeFromText, runImport, toggleImport } from './chars-make';
-import { loadChatNote, noteStyles, onChatNote } from './chatnote';
+import { loadChatNote, loadNotePresets, NOTE_PRESET_FIELD, notePresetAct, notePresetsBody, noteStyles, onChatNote } from './chatnote';
+import { forgetNoteOutfits, loadNoteOutfits, noteOutfitsAct, noteOutfitsBody } from './note-outfits';
 import { clearLog, clearScroll, logBody, logText, newsBody, probeBody, probeText, runProbe, scrollBody, scrollText } from './news';
 import { assetModules, assetsAct, assetsBelow, assetsCanCheck, assetsOpen, closeAssets, loadAssets, openAssets } from './assets';
 import { adoptPicked, botsAct, botsBody, loadBots } from './chars-bots';
@@ -89,7 +90,7 @@ const HOOKS = {
     opened = sheet ?? null;
     if (sheet && !prepared.has(sheet)) {
       prepared.add(sheet); listOf(sheet)?.open?.(String(sheet.arg || ''));
-      if (sheet.key === 'note') void loadChatNote();
+      if (sheet.key === 'note') { void loadChatNote(); void loadNotePresets(); }
       if (sheet.key === 'charImport') void loadImport(() => { if (host?.isConnected) api?.redraw(); });
       if (sheet.key === 'orphans') void loadOrphans(() => { if (host?.isConnected) api?.redraw(); });
       if (sheet.key === 'charBots') void loadBots(() => { if (host?.isConnected) api?.redraw(); });
@@ -120,6 +121,9 @@ const HOOKS = {
     if (sheet?.key === 'voice') V.vocDesign = voiceDesigns() ? '1' : '0';
     // 목소리 ⋯ shows the list tools of the engine in use.
     if (sheet?.key === 'menu:목소리') V.vocEngine = voiceEngine();
+    // 이 채팅 노트 › 인물: read when that tab comes up; forgotten once the note is not open, so another chat is read afresh.
+    if (sheet?.key === 'note' && sheet.tab === 1) void loadNoteOutfits(() => { if (host?.isConnected) api?.redraw(); });
+    if (!stack?.some(under => under.key === 'note')) forgetNoteOutfits();
     if (sheet?.key === 'note') { if (R.noteChatStyle) R.noteChatStyle.o = noteStyles('chat'); if (R.noteBotStyle) R.noteBotStyle.o = noteStyles('bot'); }
     if (sheet?.key === 'char') {
       V.charVoice = hasVoiceCard() ? '1' : '0';
@@ -182,6 +186,12 @@ const HOOKS = {
       return true;
     }
     if (name === '스크롤 기록 비우기') { clearScroll(); api?.redraw(); api?.toast('스크롤 기록을 비웠어요'); return true; }
+    if (sheet?.key === 'note' && api && noteOutfitsAct(name, api.toast)) return true;
+    if (sheet?.key === 'note' && api && (name.startsWith('노트 프리셋 · ') || name === '노트 프리셋 저장')) {
+      const ui = api;
+      void notePresetAct(name, ui.V[NOTE_PRESET_FIELD]).then(said => { if (said) { if (name === '노트 프리셋 저장') ui.V[NOTE_PRESET_FIELD] = ''; ui.toast(said); ui.redraw(); } }, error => ui.toast(String((error as Error)?.message || error).slice(0, 140)));
+      return true;
+    }
     if (name === '마지막 답장으로 진단') { void runProbe(() => { if (host?.isConnected) api?.redraw(); }); return true; }
     if (!api) return false;
     const ui = api;
@@ -325,6 +335,7 @@ const HOOKS = {
     if (sheet.key === 'log') return logBody();
     if (sheet.key === 'scrollLog') return scrollBody();
     if (sheet.key === 'tagProbe') return probeBody();
+    if (sheet.key === 'note' && sheet.tab === 1) return noteOutfitsBody();
     const list = listNow();
     if (sheet.key === 'item' && list?.move) return moveBody(list, api.V[NEW_FOLDER], sheet.arg === '+');
     // A list with no folders: the place sheets, or the one thing an item's ⋯ can do.
@@ -360,7 +371,7 @@ const HOOKS = {
   sum,
   state,
   top(id: string): string { area = id; return ''; },
-  below: (sheet: Sheet): string | undefined => (sheet.key === 'assets' ? assetsBelow(String(api?.V['find:assets'] || '')) : sheet.key === 'char' && sheet.tab === 2 ? voicePicksBody() : undefined),
+  below: (sheet: Sheet): string | undefined => (sheet.key === 'assets' ? assetsBelow(String(api?.V['find:assets'] || '')) : sheet.key === 'char' && sheet.tab === 2 ? voicePicksBody() : sheet.key === 'note' && sheet.tab === 0 ? notePresetsBody(api?.V[NOTE_PRESET_FIELD]) : undefined),
   /** A tile set down on a folder goes in it (on ‹ 전체, out of its folder); on another tile it takes its place where the list has an order of its own. */
   drop(key: string, id: string, onto: string): boolean {
     const list = LISTS[key];
@@ -397,7 +408,7 @@ const HOOKS = {
  * A button outside the window (the 옴니 뷰어's 설정, a speaker's name) asks for one of its places, or a person's sheet
  * there on one of its tabs. The window opens, or is already open, and goes there. False when the 1.x window is in use.
  */
-interface Wanted { place: string; person?: string; tab?: number }
+interface Wanted { place: string; person?: string; tab?: number; sheet?: string }
 let wanted: Wanted | null = null;
 async function openAt(spec: Wanted): Promise<boolean> {
   const openTab = Reflect.get(globalThis, '__OMNI_OPEN_SETTINGS__');
@@ -412,6 +423,8 @@ function arrive(): void {
   wanted = null;
   if (!spec || !ui) return;
   ui.go(spec.place);
+  // A sheet of the place (이 채팅 노트 from the ✒️ under a reply, the side menu or the deck).
+  if (spec.sheet) { ui.openSheet(spec.sheet, spec.sheet === 'note' ? '이 채팅 노트' : spec.sheet, spec.tab ?? 0); return; }
   if (spec.person) void findCharacter(spec.person).then(found => {
     // Someone the roster does not have yet: the list, looked through for that name.
     if (!found) { ui.V['find:캐릭터'] = spec.person; ui.redraw(); return; }

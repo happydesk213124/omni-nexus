@@ -54,6 +54,12 @@ export function wearOf(state: WearState): Wear {
   return HALVES[state] || HALVES.clothed;
 }
 
+/** The state of two halves (and torn, which only a fully dressed body can be). */
+export function wearFrom(wear: Wear): WearState {
+  const state = BY_HALVES[`${wear.top}/${wear.bottom}`] || 'clothed';
+  return state === 'clothed' && wear.torn ? 'torn' : state;
+}
+
 /** Map legacy shot.nude 0..3 onto wear_state. */
 export function wearStateFromNudeLevel(level: 0 | 1 | 2 | 3): WearState {
   if (level <= 0) return 'clothed';

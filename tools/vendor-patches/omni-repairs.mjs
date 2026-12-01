@@ -212,8 +212,8 @@ export function repairOmniUi(source) {
 
   replace('t.uiTab === "characters" && !t._charsBgRefresh) {', 'false && t.uiTab === "characters" && !t._charsBgRefresh) {');
   replace(`        name: "Inlay Nexus",
-        icon: "🖼️",`, `        name: "⚛️Omni Nexus",
-        icon: '<span aria-hidden="true" style="display:inline-grid;width:100%;height:100%;min-width:30px;min-height:30px;place-items:center;border-radius:10px;background:#7132f5;color:#fff">⚛️</span>',`);
+        icon: "🖼️",`, `        name: "🏵️Omni Nexus",
+        icon: '<span aria-hidden="true" style="display:inline-grid;width:100%;height:100%;min-width:30px;min-height:30px;place-items:center;border-radius:10px;background:#2a2112;color:#e8b84f">🏵️</span>',`);
 
   replace('        o.preventDefault(), o.stopPropagation(), t.uiTab = r;', `        o.preventDefault(), o.stopPropagation(), t.uiTab = r;
         if (r === "explorer") {
@@ -348,6 +348,10 @@ export function repairOmniUi(source) {
   replace('    return o && HEAD_HELP[o] ? { id: o, tip: HEAD_HELP[o], host: n } : null;', `    const tip = globalThis.__INLAY_SETTINGS_UX__?.previewHelp?.(o) || HEAD_HELP[o];
     return o && tip ? {id:o,tip,host:n} : null;`);
   replace('  async function runMsgChipAction(', `  async function openOmniNote(msg,resolveTarget) {
+    // The 2.0 window's 이 채팅 노트 (its 인물 tab holds each person's costume and state of dress for this chat): the
+    // window below is what the 1.x settings had, kept only for a host without the 2.0 window.
+    const ui2=globalThis.__OMNI_UI2_OPEN__;
+    if(typeof ui2==="function"&&await ui2({place:"notes",sheet:"note"}))return;
     if(t._omniNoteLoading?.parentNode || t._omniNoteRoot?.parentNode)return;
     t._omniNoteLoading=null;t._omniNoteRoot=null;
     const owned=!t.uiOpen;
