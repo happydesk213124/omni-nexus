@@ -146,17 +146,17 @@ export function tagStudioCss(): string {
   z-index: 13;
 }
 
-/* Who is in this shot: one line of pills that scrolls (장면, the people, 말로 고치기), then what puts someone in
-   (a registered character, or an empty slot). Taking someone out of the shot is in their own tab, said in words. */
+/* Who is in this shot: one line of pills that scrolls (장면, the people), then what puts someone in (a registered
+   character, or an empty slot). Taking someone out of the shot is in their own tab, said in words. 말로 고치기 is a
+   tool beside 연속생성, not a tab. */
 #nx-tag-studio .tabs { padding: 10px 10px 2px; }
 #nx-tag-studio .tabrow { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; }
 #nx-tag-studio .tabrow::-webkit-scrollbar { display: none; }
 #nx-tag-studio .tabscroll { display: contents; }
 #nx-tag-studio #charTabsBar .tab { order: 1; }
-#nx-tag-studio #tabsBar .tab[data-tab="llm"] { order: 2; }
-/* under the tabs: what puts someone in this shot, said as that (a registered character, or an empty slot) */
+/* under the tabs: what puts someone in this shot (a registered character, or an empty slot); the list's first line
+   and the button say it, so no label in front */
 #nx-tag-studio .addrow { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
-#nx-tag-studio .addrow .hint { flex: 0 0 auto; margin-right: 2px; }
 #nx-tag-studio .personrow { align-items: center; }
 #nx-tag-studio .personrow .k { margin: 0; }
 #nx-tag-studio .tab {
@@ -383,10 +383,15 @@ export function tagStudioCss(): string {
 #nx-tag-studio .gen:hover { background: color-mix(in srgb, var(--accent) 88%, #fff); }
 #nx-tag-studio .foot .btn { height: 42px; padding: 0 14px; border-radius: 12px; }
 #nx-tag-studio .foot .mobset { flex: 0 0 auto; display: none; }
-#nx-tag-studio .loop { flex-direction: column; gap: 1px; padding: 0 12px; }
-#nx-tag-studio .loop b { display: block; font-size: 12px; }
-#nx-tag-studio .loop .hint { font-size: 10.5px; font-weight: 500; }
-#nx-tag-studio .loop.on .hint { color: inherit; }
+/* 연속생성 reads as a switch, like ○ 기본 in the settings: an empty ring when off, filled when on. */
+#nx-tag-studio .loop { gap: 6px; padding: 0 12px; }
+#nx-tag-studio .loop b { font-size: 12px; }
+#nx-tag-studio .loop .tick {
+  flex: 0 0 auto; width: 12px; height: 12px; border-radius: 50%;
+  border: 2px solid currentColor; opacity: .7; box-sizing: border-box;
+}
+#nx-tag-studio .loop.on .tick { opacity: 1; background: currentColor; box-shadow: inset 0 0 0 2px var(--accent); }
+#nx-tag-studio .talk { white-space: nowrap; }
 
 #nx-tag-studio .toast {
   position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%);
@@ -519,10 +524,10 @@ export function tagStudioCss(): string {
      opened from 히스토리 in the tools. */
   #nx-tag-studio .handle.r { display: none; }
   #nx-tag-studio .rhead .hclose { display: inline-flex; }
-  /* Every tool in sight on a phone, in even columns: four, then three with 연속생성 two wide (they were of every width). */
+  /* Every tool in sight on a phone, in even columns: two rows of four, 말로 고치기 last beside 연속생성. */
   #nx-tag-studio .floor .tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow-x: visible; }
   #nx-tag-studio .floor .tools .btn { height: 34px; padding: 0 4px; font-size: 12px; border-radius: 10px; overflow: hidden; }
-  #nx-tag-studio .floor .tools .loop { grid-column: span 2; flex-direction: row; gap: 5px; }
+  #nx-tag-studio .floor .tools .loop { gap: 5px; }
   #nx-tag-studio .peek { top: 8px; right: 8px; width: calc(100% - 16px); }
   #nx-tag-studio .foot { z-index: 8; }
   #nx-tag-studio .foot .btn { padding: 0 12px; }

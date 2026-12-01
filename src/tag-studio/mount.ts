@@ -166,7 +166,6 @@ const SHELL = `
           <div class="tabscroll" id="charTabsBar"></div>
         </div>
         <div class="addrow">
-          <span class="hint">이 샷에 인물 넣기</span>
           <div class="pick" id="charPickWrap">
             <select id="charPick" aria-label="등록된 캐릭터를 이 샷에 넣기"></select>
           </div>
@@ -219,10 +218,12 @@ const SHELL = `
       <button class="btn sm" data-act="peek" type="button">조립</button>
       <button class="btn sm" data-act="upscale" type="button" title="PNG 원본 받아오기 · NAI 업스케일(Anlas 소모)">🆙 업스케일</button>
       <button class="btn sm" data-act="history" type="button">히스토리</button>
-      <button class="btn sm loop" id="loop" type="button"><b>연속생성</b> <span class="hint">꺼짐</span></button>
+      <button class="btn sm loop" id="loop" type="button" aria-pressed="false"><i class="tick" aria-hidden="true"></i><b>연속생성</b></button>
+      <button class="btn sm talk" data-act="talk" type="button" title="바꾸고 싶은 것을 말로 적으면 모델이 태그를 고쳐요">말로 고치기</button>
     </nav>
     <footer class="foot">
-      <button class="btn loop deskonly" id="loopDesk" type="button"><b>연속생성</b><span class="hint">꺼짐</span></button>
+      <button class="btn loop deskonly" id="loopDesk" type="button" aria-pressed="false"><i class="tick" aria-hidden="true"></i><b>연속생성</b></button>
+      <button class="btn talk deskonly" data-act="talk" type="button" title="바꾸고 싶은 것을 말로 적으면 모델이 태그를 고쳐요">말로 고치기</button>
       <button class="btn mobset" data-act="settings" type="button">설정</button>
       <button class="gen" id="gen" type="button">생성</button>
       <button class="btn" id="save" type="button">저장</button>
@@ -787,7 +788,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
         })}
         <div class="seg">
           <button class="${negPane ? '' : 'on'}" data-act="presetPos" type="button">앞에 붙는 태그</button>
-          <button class="${negPane ? 'on' : ''}" data-act="presetNeg" type="button">빼는 태그</button>
+          <button class="${negPane ? 'on' : ''}" data-act="presetNeg" type="button">네거티브</button>
         </div>
         ${negPane
           ? `<textarea class="t big" data-m="neg" placeholder="이 그림에서 빼고 싶은 것 (네거티브).">${esc(m.neg)}</textarea>`
@@ -887,7 +888,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
         `<textarea class="t big" data-c="tags" data-tab="${esc(tabId)}" placeholder="1girl, long hair, blue eyes …">${esc(c.tags)}</textarea>`),
       sec('po', `<span class="name">이 그림에서만 (표정 · 동작)</span>`,
         `<textarea class="t" data-c="post" data-tab="${esc(tabId)}" placeholder="이 샷에서만 더할 것. 표정·상태 같은 것.">${esc(c.post)}</textarea>
-         <label class="k">빼는 태그 (UC)
+         <label class="k">네거티브
           <textarea class="t" data-c="uc" data-tab="${esc(tabId)}" style="min-height:56px">${esc(c.uc)}</textarea>
          </label>`),
       sec('costume',
@@ -939,9 +940,11 @@ export async function openTagStudio(card: unknown): Promise<void> {
     const remove = $('#tabDelete') as HTMLButtonElement | null;
     const pick = $('#charPick') as HTMLSelectElement | null;
     if (!bar || !charBar) return;
-    const mains = state.tabs.filter((t) => t.kind !== 'char');
+    // 말로 고치기 is not a part of the shot like 장면 and the people, so it is a tool beside 연속생성, not a tab.
+    const mains = state.tabs.filter((t) => t.kind === 'main');
     const chars = state.tabs.filter((t) => t.kind === 'char');
     bar.innerHTML = mains.map(tabBtn).join('');
+    root.querySelectorAll('[data-act="talk"]').forEach((b) => b.classList.toggle('on', state.active === 'llm'));
     charBar.innerHTML = chars.map(tabBtn).join('');
     if (remove) remove.disabled = !chars.some((t) => t.id === state.active);
     if (pick) {
@@ -1893,8 +1896,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
       const b = $(sel);
       if (!b) return;
       b.classList.toggle('on', on);
-      const hint = b.querySelector('.hint');
-      if (hint) hint.textContent = on ? '켬' : '꺼짐';
+      b.setAttribute('aria-pressed', String(on));
     });
   }
 
@@ -2004,6 +2006,12 @@ export async function openTagStudio(card: unknown): Promise<void> {
         break;
       case 'history':
         toggleHistory();
+        break;
+      case 'talk':
+        state.leftFold = false;
+        syncLeftFold();
+        state.active = 'llm';
+        renderAll();
         break;
       case 'settings': {
         state.leftFold = false;
@@ -2334,26 +2342,64 @@ export async function openTagStudio(card: unknown): Promise<void> {
       renderDots();
     });
 
+    // One finger (or the mouse) moves the picture; two fingers pinch it bigger or smaller around the point between
+    // them, and moving both moves it too. The viewport is touch-action: none, so the page itself never zooms here.
+    const fingers = new Map<number, { x: number; y: number }>();
+    let grab: { sx: number; sy: number } | null = null;
+    let pinch: { dist: number; mx: number; my: number; scale: number; vx: number; vy: number } | null = null;
+    const pair = () => {
+      const [a, b] = [...fingers.values()];
+      const r = viewport.getBoundingClientRect();
+      return { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2 - r.left, my: (a.y + b.y) / 2 - r.top };
+    };
+    const startGrab = () => {
+      const [p] = [...fingers.values()];
+      grab = p ? { sx: p.x - view.x, sy: p.y - view.y } : null;
+    };
     on(viewport, 'pointerdown', (e) => {
       if (e.target instanceof Element && e.target.closest('[data-dot]')) return;
       if (dragging) return;
       viewport.setPointerCapture(e.pointerId);
       viewport.classList.add('grabbing');
-      const sx = e.clientX - view.x;
-      const sy = e.clientY - view.y;
-      const move = (ev: PointerEvent) => {
-        view.x = ev.clientX - sx;
-        view.y = ev.clientY - sy;
-        applyView();
-      };
-      const up = () => {
-        viewport.classList.remove('grabbing');
-        viewport.removeEventListener('pointermove', move);
-        viewport.removeEventListener('pointerup', up);
-      };
-      viewport.addEventListener('pointermove', move);
-      viewport.addEventListener('pointerup', up);
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (fingers.size === 2) {
+        const p = pair();
+        pinch = { ...p, scale: view.scale, vx: view.x, vy: view.y };
+        grab = null;
+      } else if (fingers.size === 1) {
+        pinch = null;
+        startGrab();
+      }
     });
+    on(viewport, 'pointermove', (e) => {
+      if (!fingers.has(e.pointerId)) return;
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && fingers.size >= 2) {
+        const p = pair();
+        const next = Math.min(8, Math.max(0.1, pinch.scale * (p.dist / pinch.dist)));
+        const k = next / pinch.scale;
+        view.x = p.mx - (pinch.mx - pinch.vx) * k;
+        view.y = p.my - (pinch.my - pinch.vy) * k;
+        view.scale = next;
+        applyView();
+      } else if (grab) {
+        view.x = e.clientX - grab.sx;
+        view.y = e.clientY - grab.sy;
+        applyView();
+      }
+    });
+    const lift = (e: PointerEvent) => {
+      if (!fingers.delete(e.pointerId)) return;
+      if (fingers.size < 2) pinch = null;
+      // The finger left behind after a pinch carries on moving from where the picture is now, without a jump.
+      if (fingers.size === 1) startGrab();
+      if (fingers.size === 0) {
+        grab = null;
+        viewport.classList.remove('grabbing');
+      }
+    };
+    on(viewport, 'pointerup', lift);
+    on(viewport, 'pointercancel', lift);
 
     on(viewport, 'dblclick', () => fitView());
 
