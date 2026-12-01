@@ -29,7 +29,9 @@
   --accent-soft: color-mix(in srgb, var(--accent) 15%, transparent);
   --ok: #4fc58d; --warn: #ff8f57; --bad: #f4728a;
   --off: #454036; --shade: rgba(5, 4, 3, .62); --hero: linear-gradient(140deg, color-mix(in srgb, var(--accent) 30%, var(--panel)), var(--panel) 62%);
-  --ghost: rgba(255, 255, 255, .02); --fig: #4d463a; --pic-1: #5c4620; --pic-2: #25201a;
+  --ghost: rgba(255, 255, 255, .02); --fig: #4d463a;
+  /* a tile with no picture yet: the reader's tint, dimmed into the panel (it follows 관리 › 화면 › 색) */
+  --pic-1: color-mix(in srgb, var(--accent) 30%, var(--panel)); --pic-2: color-mix(in srgb, var(--accent) 6%, var(--panel));
   --pop: 0 20px 60px rgba(0, 0, 0, .5);
   --r-card: 18px; --r-ctl: 12px;
   --f-s: 12px; --f-m: 14px; --f-l: 16px; --f-xl: 22px;
@@ -42,7 +44,8 @@
   --accent: #b47a0d; --accent-ink: #fff; --accent-text: #8c5e06;
   --ok: #1f9d63; --warn: #d5561c; --bad: #cf3f5c;
   --off: #cdc5b4; --shade: rgba(40, 32, 18, .38);
-  --ghost: rgba(0, 0, 0, .025); --fig: #cfc6b3; --pic-1: #ecd9aa; --pic-2: #cdc1a3;
+  --ghost: rgba(0, 0, 0, .025); --fig: #cfc6b3;
+  --pic-1: color-mix(in srgb, var(--accent) 30%, var(--panel)); --pic-2: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
   --pop: 0 20px 60px rgba(60, 45, 15, .22);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
