@@ -355,8 +355,10 @@ export function repairOmniUi(source) {
   replace('  async function runMsgChipAction(', `  async function openOmniNote(msg,resolveTarget) {
     // The 2.0 window's 이 채팅 노트 (its 인물 tab holds each person's costume and state of dress for this chat): the
     // window below is what the 1.x settings had, kept only for a host without the 2.0 window.
+    // Its 인물 search starts with who this reply names, as 1.x's 옷 상태 search did (read after the sheet is up).
     const ui2=globalThis.__OMNI_UI2_OPEN__;
-    if(typeof ui2==="function"&&await ui2({place:"notes",sheet:"note"}))return;
+    const reply=msg&&Number.isInteger(msg.index)?{characterId:msg.characterId,chatId:msg.chatId,index:msg.index,text:msg.text||""}:null;
+    if(typeof ui2==="function"&&await ui2({place:"notes",sheet:"note",people:()=>omniMessagePeople(reply)}))return;
     if(t._omniNoteLoading?.parentNode || t._omniNoteRoot?.parentNode)return;
     t._omniNoteLoading=null;t._omniNoteRoot=null;
     const owned=!t.uiOpen;

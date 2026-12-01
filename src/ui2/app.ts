@@ -18,7 +18,7 @@ import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
 import { applyProposals, askFor, askScope, proposalsBody, propose, toggleProposal } from './ask';
 import { importBody, loadImport, makeFromText, runImport, toggleImport } from './chars-make';
 import { loadChatNote, loadNotePresets, NOTE_PRESET_FIELD, notePresetAct, notePresetsBody, noteStyles, onChatNote } from './chatnote';
-import { forgetNoteOutfits, loadNoteOutfits, NOTE_FIND_FIELD, noteOutfitsAct, noteOutfitsBody } from './note-outfits';
+import { forgetNoteOutfits, loadNoteOutfits, NOTE_FIND_FIELD, noteOutfitsAct, noteOutfitsBody, noteOutfitsChange, notePeopleFrom } from './note-outfits';
 import { clearLog, clearScroll, logBody, logText, newsBody, probeBody, probeText, runProbe, scrollBody, scrollText } from './news';
 import { assetModules, assetsAct, assetsBelow, assetsCanCheck, assetsOpen, closeAssets, loadAssets, openAssets } from './assets';
 import { adoptPicked, botsAct, botsBody, loadBots } from './chars-bots';
@@ -126,7 +126,8 @@ const HOOKS = {
     if (sheet?.key === 'menu:목소리') V.vocEngine = voiceEngine();
     // 이 채팅 노트 › 인물: read when that tab comes up; forgotten once the note is not open, so another chat is read afresh.
     if (sheet?.key === 'note' && sheet.tab === 1) void loadNoteOutfits(() => { if (host?.isConnected) api?.redraw(); });
-    if (!stack?.some(under => under.key === 'note')) forgetNoteOutfits();
+    // Its search box too: the next opening fills it with that reply's names, not what was typed last time.
+    if (!stack?.some(under => under.key === 'note')) { forgetNoteOutfits(); V[NOTE_FIND_FIELD] = ''; }
     if (sheet?.key === 'note') { if (R.noteChatStyle) R.noteChatStyle.o = noteStyles('chat'); if (R.noteBotStyle) R.noteBotStyle.o = noteStyles('bot'); }
     if (sheet?.key === 'char') {
       V.charVoice = hasVoiceCard() ? '1' : '0';
@@ -172,6 +173,8 @@ const HOOKS = {
     if (id === 'tipDone') { kept.tipDone = true; void psSet(UI2_KEY, kept).catch(() => { /* the hint comes back next time: nothing is lost */ }); return; }
     if (id === 'power') { void write('card.power', !!value); return; }
     if (id === 'tint') { void write('card.ui_tint', String(value)); return; }
+    // 이 채팅 노트 › 인물: the bar's 의상 and 옷 상태 for the person picked.
+    if (api && noteOutfitsChange(id, value, api.toast)) return;
     const row = id === 'theme' ? THEME : live(api?.R[id]);
     if (row?.key) void save(row, value).then(() => api?.redraw());
   },
@@ -414,9 +417,11 @@ const HOOKS = {
  * A button outside the window (the 옴니 뷰어's 설정, a speaker's name) asks for one of its places, or a person's sheet
  * there on one of its tabs. The window opens, or is already open, and goes there. False when the 1.x window is in use.
  */
-interface Wanted { place: string; person?: string; tab?: number; sheet?: string }
+interface Wanted { place: string; person?: string; tab?: number; sheet?: string; people?: () => Promise<string[]> }
 let wanted: Wanted | null = null;
 async function openAt(spec: Wanted): Promise<boolean> {
+  // 이 채팅 노트's 인물 search: who the reply it was opened from names (none given: the newest reply's).
+  if (spec.sheet === 'note') notePeopleFrom(typeof spec.people === 'function' ? spec.people : null);
   // 이 채팅 노트 with the settings window shut: the sheet on its own over the chat, at once.
   if (spec.sheet === 'note' && !settingsShown() && await openAlone(spec.tab ?? 0)) return true;
   const openTab = Reflect.get(globalThis, '__OMNI_OPEN_SETTINGS__');

@@ -130,6 +130,22 @@ async function omniFooterAction(kind,key) {
   } catch(error){y('error','footer.action',String(error));$e(String(error?.message || error));}
   finally {await button?.setAttribute('x-omni-busy','false');}
 }
+// Who a reply names: the people its text calls up (the lookup 1.x's 세션 작가의 노트 filled its 옷 상태 search with).
+// `target` is a reply of this chat ({characterId, chatId, index}, `text` when already read); null is the newest reply.
+// The 2.0 window's 이 채팅 노트 asks it for its 인물 search (`people` of __OMNI_UI2_OPEN__, else this global).
+async function omniMessagePeople(target) {
+  const scope=await Z({useOverride:false});
+  if(target && (scope.characterId!==target.characterId || scope.chatId!==target.chatId))return [];
+  const rows=scope.chat?.message || scope.chat?.messages || [];
+  const row=target ? rows[target.index] : [...rows].reverse().find(one=>one?.role==='char');
+  const text=String((target && target.text) || row?.data || row?.saying || '');
+  if(!text)return [];
+  const matched=await K('/v1/characters/triggered',{method:'POST',body:{message:text,session_id:scope.sessionId,character_id:scope.characterId||'',
+    unified_session_id:scope.unifiedSessionId||('risu_'+ye((scope.characterId||'')+'|__unified__')),source_session_ids:typeof rootChatSessionIds==='function'?rootChatSessionIds(scope):[]}});
+  if(matched?.ok===false)return [];
+  return [...new Set((matched?.characters||[]).map(c=>String(c?.name||'').trim()).filter(Boolean))];
+}
+globalThis.__OMNI_MESSAGE_PEOPLE__=omniMessagePeople;
 // 👨‍👩‍👧‍👦 opens the roster at once; then its search is filled with who this message
 // names (the lookup the session note's 옷 상태 uses), comma-separated. Never over what
 // the reader is already typing there.
@@ -137,14 +153,7 @@ async function omniSearchMessageCharacters(keyOrTarget) {
   try {
     const target=typeof keyOrTarget==='object'?keyOrTarget:omniFooterTargets.get(Number(keyOrTarget));
     if(!target)return;
-    const scope=await Z({useOverride:false});
-    if(scope.characterId!==target.characterId || scope.chatId!==target.chatId)return;
-    const row=(scope.chat?.message || scope.chat?.messages || [])[target.index];
-    const text=String(row?.data ?? row?.saying ?? '');
-    if(!text)return;
-    const matched=await K('/v1/characters/triggered',{method:'POST',body:{message:text,session_id:scope.sessionId,character_id:scope.characterId||'',
-      unified_session_id:scope.unifiedSessionId||('risu_'+ye((scope.characterId||'')+'|__unified__')),source_session_ids:typeof rootChatSessionIds==='function'?rootChatSessionIds(scope):[]}});
-    const names=[...new Set((matched?.characters||[]).map(c=>String(c?.name||'').trim()).filter(Boolean))];
+    const names=await omniMessagePeople({characterId:target.characterId,chatId:target.chatId,index:target.index});
     if(!names.length)return;
     // The roster draws after the tab opens: wait for its tiles, at most 6 s.
     for(let i=0;i<60 && t.uiOpen;i++) {

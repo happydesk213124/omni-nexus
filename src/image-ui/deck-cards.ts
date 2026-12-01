@@ -27,7 +27,11 @@ import { wearOf, type WearHalf } from '../domain/character/wear-state';
  */
 interface HostPoint { clientX: number; clientY: number }
 type Box = { left: number; top: number; right: number; bottom: number };
-type Actions = { save?: (patch: Record<string, unknown>) => Promise<void> };
+type Actions = {
+  save?: (patch: Record<string, unknown>) => Promise<void>;
+  request?: (path: string, body?: unknown) => Promise<unknown>;
+  characterTarget?: () => { session_id?: string; character_id?: string };
+};
 
 /** 그림 중 만화 and 내 시점 (POV): a share of a reply's pictures, as 2.0's settings show them. */
 const SHARES: [number, string][] = [[0, '끔'], [25, '25%'], [50, '50%'], [75, '75%'], [100, '100%']];
@@ -40,10 +44,12 @@ const GRID = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1f
 const chip = (act: string, label: string, on = false, grow = false): string =>
   `<button type="button" data-dk="${esc(act)}" style="${grow ? 'flex:1 1 0;' : ''}min-height:32px;padding:0 10px;border:0;border-radius:10px;font:600 12px/1 system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;cursor:pointer;background:${on ? 'var(--nx-accent-soft)' : 'var(--nx-panel2)'};color:${on ? 'var(--nx-accent-text)' : 'var(--nx-text)'}">${esc(label)}</button>`;
 /** A picture tile, as the 1.x session note's tiles: the picture fills it, the name sits on a shade at its foot. */
-function tile(act: string, picture: string, label: string, on: boolean, tall: boolean, badge = ''): string {
+function tile(act: string, picture: string, label: string, on: boolean, tall: boolean, badge = '', word = ''): string {
   const face = picture
-    ? `<img src="${esc(picture)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none">`
-    : `<span style="position:absolute;inset:0;display:grid;place-items:center;font:700 20px/1 system-ui,sans-serif;color:var(--nx-mute)">${esc([...label][0] || '·')}</span>`;
+    ? `<img src="${esc(picture)}" alt="" loading="lazy" decoding="async" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none">`
+    : word
+      ? `<span style="position:absolute;inset:0 0 18px;display:grid;place-items:center;font:700 13px/1.2 system-ui,sans-serif;color:var(--nx-text)">${esc(word)}</span>`
+      : `<span style="position:absolute;inset:0;display:grid;place-items:center;font:700 20px/1 system-ui,sans-serif;color:var(--nx-mute)">${esc([...label][0] || '·')}</span>`;
   return `<button type="button" data-dk="${esc(act)}" style="position:relative;display:block;width:100%;aspect-ratio:${tall ? '3/4' : '1/1'};padding:0;overflow:hidden;border:0;border-radius:10px;cursor:pointer;background:linear-gradient(160deg,var(--nx-panel2),var(--nx-panel));${on ? 'outline:2px solid var(--nx-accent);outline-offset:-2px;' : ''}">${face}`
     + (badge ? `<span style="position:absolute;top:4px;left:4px;padding:1px 6px;border-radius:999px;background:var(--nx-accent);color:var(--nx-accent-ink,#201704);font:700 10px/16px system-ui,sans-serif">${esc(badge)}</span>` : '')
     + `<span style="position:absolute;left:0;right:0;bottom:0;padding:14px 4px 4px;background:linear-gradient(transparent,rgba(0,0,0,.82));color:#fff;font:600 11px/1.2 system-ui,sans-serif;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px #000">${esc(label)}</span></button>`;
@@ -54,7 +60,7 @@ let painted = '', paintedHead = '', paintedOn: SafeElement | null = null, acts: 
 let cast: OutfitPerson[] = [], castFor = '', castAsked = 0;
 let ticking = false, rerun = false;
 /** 인물: the person tapped (scope + id), and what is typed in the box. 더 보기 per card. */
-let chosen = '', words = '', allStyles = false, allPeople = false;
+let chosen = '', words = '', allPeople = false;
 let finder: ReturnType<typeof setInterval> | undefined;
 
 function say(text: string): void {
@@ -95,28 +101,75 @@ function quickHtml(): string {
   const comic = card.comic_gen === 'off' || card.comic_gen === false ? 0 : Number(card.comic_gen_ratio ?? 50);
   // The same share 2.0's 그림 › 내 시점 shows (POV off is 0).
   const pov = card.pov_mode === true ? Number(card.pov_ratio ?? 100) : 0;
-  const current = presets.find(preset => String(preset.id) === active);
-  acts = ['pick:style', ...SHARES.map(([value]) => `comic:${value}`), ...SHARES.map(([value]) => `pov:${value}`), 'note'];
+  // The style that draws in this chat (its own, its bot's, or the 전역 one), read once per chat.
+  const chatNow = chatTarget().session_id;
+  if (bindingsFor !== chatNow) { bindingsFor = chatNow; void readBindings().then(run); }
+  const now = styleNow(presets, active), current = now.preset;
+  acts =['pick:style', ...SHARES.map(([value]) => `comic:${value}`), ...SHARES.map(([value]) => `pov:${value}`), 'note'];
   const row = (kind: string, share: number): string => `<div style="display:flex;gap:4px">${SHARES.map(([value, label]) => chip(`${kind}:${value}`, label, value === nearest(share), true)).join('')}</div>`;
-  return `<div style="${LABEL}">스타일</div><div style="display:flex">${chip('pick:style', `${current?.name || '고르지 않음'}  ›`, false, true)}</div>`
+  return `<div style="${LABEL}">스타일</div><div style="display:flex">${chip('pick:style', `${current?.name || '고르지 않음'}${now.whose ? ` · ${now.whose}` : ''}  ›`, false, true)}</div>`
     + `<div style="${LABEL}">그림 중 만화</div>${row('comic', comic)}`
     + `<div style="${LABEL}">내 시점 (POV)</div>${row('pov', pov)}`
     + `<div style="display:flex;margin-top:10px">${chip('note', '이 채팅 노트', false, true)}</div>${saidLine()}`;
 }
-/** The picker: every style as a picture tile, the one in use first; a tap puts it on and closes the picker. */
+/**
+ * The picker: every style as a picture tile, the one in use first; a tap puts it on and closes the picker. All of them
+ * at once, scrolled through: a "더 보기 · 25개" button added rows that were gone again the next time, and the popup is as
+ * tall as its tiles (the deck's `tall`), so it is never longer than the list. Pictures load as they scroll into sight.
+ */
 function pickerHtml(presets: StylePreset[], active: string, second: string): string {
   askLooks();
-  const ordered = [...presets.filter(preset => String(preset.id) === active), ...presets.filter(preset => String(preset.id) !== active)];
-  const shown = allStyles ? ordered : ordered.slice(0, FIRST);
-  acts = ['pick:close', ...shown.map(preset => `style:${preset.id}`), ...(shown.length < ordered.length ? ['more:style'] : [])];
-  const tiles = shown.map(preset => {
+  // In 이 채팅 / 이 캐릭터 the tile on is what that one is bound to; following the one above is a tile of its own.
+  const picked = pickScope === 'all' ? active : pickScope === 'chat' ? bound.chat : bound.bot;
+  const follows: [string, string, string][] = pickScope === 'chat' ? [['', '캐릭터대로', '캐릭터'], ['omni', '전역대로', '전역']] : pickScope === 'bot' ? [['', '전역대로', '전역']] : [];
+  const shown = [...presets.filter(preset => String(preset.id) === active), ...presets.filter(preset => String(preset.id) !== active)];
+  const scopes: [PickScope, string][] = [['all', '전역'], ['chat', '이 채팅'], ['bot', '이 캐릭터']];
+  acts = [...scopes.map(([scope]) => `scope:${scope}`), 'pick:close', ...follows.map(([value]) => `follow:${value}`), ...shown.map(preset => `style:${preset.id}`)];
+  const tiles = follows.map(([value, label, word]) => tile(`follow:${value}`, '', label, bound.read && picked === value, false, '', word)).join('') + shown.map(preset => {
     const look = lookOf(preset), id = String(preset.id);
     const picture = look ? deckThumb(`style:${id}:${look.length}:${look.slice(-24)}`, () => blobOf(look), run) : '';
-    return tile(`style:${id}`, picture, preset.name || '이름 없음', id === active, false, id === active ? '1순위' : id === second ? '2순위' : '');
+    const badge = pickScope === 'all' ? (id === active ? '1순위' : id === second ? '2순위' : '') : '';
+    return tile(`style:${id}`, picture, preset.name || '이름 없음', (pickScope === 'all' || bound.read) && id === picked, false, badge);
   }).join('');
-  return `<div style="${STICKY}"><b style="flex:1;font-size:13px">스타일 고르기</b>${chip('pick:close', '닫기')}</div>`
-    + (tiles ? `<div style="${GRID}">${tiles}</div>` : '<div style="color:var(--nx-mute);padding:4px 2px">스타일이 없어요. 2.0 설정 › 스타일에서 만들어요.</div>')
-    + more('more:style', ordered.length - shown.length);
+  // The head: whose style is being chosen (the words "스타일 고르기" took the room these need), and 닫기.
+  return `<div style="${STICKY}"><div style="flex:1;min-width:0;display:flex;gap:4px">${scopes.map(([scope, label]) => chip(`scope:${scope}`, label, scope === pickScope, true)).join('')}</div>${chip('pick:close', '닫기')}</div>`
+    + (tiles ? `<div style="${GRID}">${tiles}</div>` : '<div style="color:var(--nx-mute);padding:4px 2px">스타일이 없어요. 2.0 설정 › 스타일에서 만들어요.</div>');
+}
+
+/**
+ * Whose style the picker chooses: 전역 (the style in use everywhere), 이 채팅 (this chat only) or 이 캐릭터 (this bot in
+ * every chat): the bindings 이 채팅 노트 had them in (`/v1/preset-bindings`; a chat follows its bot, a bot the 전역 one).
+ * It opens on the one that decides now.
+ */
+type PickScope = 'all' | 'chat' | 'bot';
+let pickScope: PickScope = 'all';
+let bound = { chat: '', bot: '', read: false }, bindingsFor: string | null = null;
+const chatTarget = (): { session_id: string; character_id: string } => { const target = actions()?.characterTarget?.(); return { session_id: String(target?.session_id || ''), character_id: String(target?.character_id || '') }; };
+async function readBindings(): Promise<void> {
+  const request = actions()?.request, target = chatTarget(), t = encodeURIComponent;
+  bound = { chat: '', bot: '', read: false };
+  if (!request) return;
+  const reply = await request(`/v1/preset-bindings?character_id=${t(target.character_id)}&session_id=${t(target.session_id)}`).catch(() => null) as { session?: string; character?: string } | null;
+  bound = { chat: String(reply?.session || ''), bot: String(reply?.character || ''), read: true };
+  pickScope = bound.chat ? 'chat' : bound.bot ? 'bot' : 'all';
+}
+/** The style that draws in this chat now, and whose choice it is. */
+function styleNow(presets: StylePreset[], active: string): { preset: StylePreset | undefined; whose: string } {
+  const byId = (id: string) => presets.find(preset => String(preset.id) === id);
+  if (bound.chat && bound.chat !== 'omni' && byId(bound.chat)) return { preset: byId(bound.chat), whose: '이 채팅' };
+  if (bound.chat !== 'omni' && bound.bot && byId(bound.bot)) return { preset: byId(bound.bot), whose: '이 캐릭터' };
+  return { preset: byId(active), whose: '' };
+}
+/** A binding chosen in the picker: '' follows the one above, 'omni' (a chat) the 전역 one. */
+async function bind(scope: 'chat' | 'bot', value: string, said: string): Promise<void> {
+  const request = actions()?.request, target = chatTarget();
+  if (!request) { say('아직 준비되지 않았어요.'); return; }
+  if (scope === 'chat' ? !target.session_id : !target.character_id) { say('봇과의 채팅을 연 뒤에 정할 수 있어요'); return; }
+  const reply = await request('/v1/preset-bindings', { character_id: target.character_id, session_id: target.session_id, [scope === 'chat' ? 'session' : 'character']: value }).catch(error => ({ ok: false, error: { message: String((error as Error)?.message || error) } })) as { ok?: boolean; error?: { message?: string } } | null;
+  if (reply?.ok === false) { say(`정하지 못했어요 · ${String(reply.error?.message || '').slice(0, 80)}`); return; }
+  bound = { ...bound, [scope]: value };
+  picking = false; tall(false);
+  say(said);
 }
 
 /** The open chat's people and what they wear in it: read when 인물 opens, and again after something is changed. */
@@ -195,12 +248,18 @@ async function messageAction(kind: string): Promise<void> {
 }
 
 async function press(act: string): Promise<void> {
-  if (act === 'more:style') { allStyles = true; run(); return; }
   if (act === 'more:people') { allPeople = true; run(); return; }
   if (act.startsWith('who:')) { chosen = act.slice(4); run(); return; }
   if (act === 'back') { chosen = ''; run(); return; }
   if (act === 'close') { deckSlots()?.toggle('cast'); return; }
-  if (act === 'pick:style') { picking = true; allStyles = false; tall(true); run(); return; }
+  if (act === 'pick:style') { picking = true; tall(true); run(); void readBindings().then(run); return; }
+  if (act.startsWith('scope:')) { pickScope = act.slice(6) as PickScope; run(); return; }
+  if (act.startsWith('follow:')) {
+    const value = act.slice(7);
+    if (pickScope === 'chat') await bind('chat', value, value === 'omni' ? '이 채팅은 전역 스타일로 그려요' : '이 채팅은 이 캐릭터의 스타일을 따라요');
+    else if (pickScope === 'bot') await bind('bot', '', '이 캐릭터는 전역 스타일을 따라요');
+    return;
+  }
   if (act === 'pick:close') { picking = false; tall(false); run(); return; }
   if (act === 'char') {
     // The person picked opens on their 옷 tab in the 2.0 window; with nobody picked, the list.
@@ -214,12 +273,15 @@ async function press(act: string): Promise<void> {
   if (act.startsWith('style:')) {
     const card = getConfig().card as Record<string, unknown>, id = act.slice(6);
     const preset = ((Array.isArray(card.presets) ? card.presets : []) as StylePreset[]).find(one => String(one.id) === id);
+    if (preset && pickScope !== 'all') { await bind(pickScope, id, `「${preset.name || '이름 없음'}」 스타일 · ${pickScope === 'chat' ? '이 채팅에서만' : '이 캐릭터의 채팅마다'}`); return; }
     if (!preset || !save) { say('아직 준비되지 않았어요.'); return; }
     // The applied style's tags go with it: generation falls back to them (as the style list saves it).
     await save({ card: { active_preset_id: id, custom_pos: preset.positive || '', custom_neg: preset.negative || '' } });
     // Picked: the popup goes, and 설정 says what is on now.
     picking = false; tall(false);
-    say(`「${preset.name || '이름 없음'}」 스타일로 그려요`);
+    // 전역 changed while this chat has a style of its own: say so, or the picture keeps the other look with no word why.
+    const own = styleNow((Array.isArray(card.presets) ? card.presets : []) as StylePreset[], id);
+    say(own.whose ? `전역은 「${preset.name || '이름 없음'}」 · 여기는 ${own.whose} 스타일 「${own.preset?.name || ''}」` : `「${preset.name || '이름 없음'}」 스타일로 그려요`);
     return;
   }
   if (act.startsWith('comic:')) {
@@ -301,7 +363,7 @@ async function step(): Promise<void> {
   const slots = deckSlots(), panel = slots?.panel ?? null, kind = deckCard();
   if (!panel || (kind !== 'quick' && kind !== 'cast')) {
     if (painted && paintedOn) await quiet(paintedOn.setInnerHTML(''));
-    painted = ''; paintedHead = ''; paintedOn = panel; words = ''; chosen = ''; allStyles = false; allPeople = false; picking = false;
+    painted = ''; paintedHead = ''; paintedOn = panel; words = ''; chosen = ''; allPeople = false; picking = false; bindingsFor = null;
     watchFinder(false);
     return;
   }

@@ -278,7 +278,13 @@ async function nxFloatClick(kind) {
     // bottom on a phone): the deck stays its own size. The deck's own card is for when the 2.0 window is not there.
     if (kind === "char") {
       const note = globalThis.__OMNI_UI2_OPEN__;
-      if (typeof note === 'function' && await note({ place: 'notes', sheet: 'note', tab: 1 })) { if (nxFloatCard) await nxFloatOpenCard(nxFloatCard); return; }
+      // Its search: who the reply being read names (asked after the sheet is up, as 1.x's 옷 상태 search was filled).
+      const people = async () => {
+        await nxFloatReadTarget().catch(() => null);
+        const read = omniFooterTargets.get(nxFloatKey);
+        return omniMessagePeople(read ? { characterId: read.characterId, chatId: read.chatId, index: read.index } : null);
+      };
+      if (typeof note === 'function' && await note({ place: 'notes', sheet: 'note', tab: 1, people })) { if (nxFloatCard) await nxFloatOpenCard(nxFloatCard); return; }
     }
     if (kind === "char" && nxFloatSound().cards) { await nxFloatOpenCard('cast'); return; }
     if(kind === "char") await nxFloatReadTarget().catch(() => null);

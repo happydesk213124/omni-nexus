@@ -160,9 +160,10 @@ async function nxFloatRender() {
 const NX_FLOAT_QUICK_KINDS = ['min-down', 'min-up', 'max-down', 'max-up', 'preset', 'note'];
 let nxFloatCard = '', nxFloatCardNode = null, nxFloatSoundSlot = null, nxFloatQuick = null, nxFloatQuickRange = null, nxFloatPanel = null, nxFloatQuickMin = null, nxFloatQuickMax = null;
 let nxFloatCardBounds = null, nxFloatCardKey = '', nxFloatCardRev = 0, nxFloatCountWrites = Promise.resolve();
-// A list of the plugin's (인물, or 설정's style picker: src/image-ui/deck-cards.ts) is a popup: the card is as tall as
-// it can be whatever it holds, the list scrolling inside, so the deck never grows and shrinks with what is listed.
-// 인물 always is; 설정 only while its picker is open (the plugin says so through the dock's `tall`).
+// A list of the plugin's (인물, or 설정's style picker: src/image-ui/deck-cards.ts) is a popup over the card's own row.
+// 인물 is as tall as it can be whatever it holds (its search narrows the list, which made the card jump). 설정's
+// picker, while open (the plugin says so through the dock's `tall`), holds every style, so it is as tall as they need,
+// up to the most it can be, the rest scrolling: a few styles were a short list in a tall empty card.
 let nxFloatCardTall = false;
 const nxFloatCardIsTall = () => nxFloatCard === 'cast' || (nxFloatCard === 'quick' && nxFloatCardTall);
 const nxFloatLit = new Map();
@@ -195,7 +196,7 @@ async function nxFloatPaintCard(state) {
   const where = place.where === 'in' ? `bottom:${NX_FLOAT_DECK_H}px;border-width:1px 0 0;` : place.where === 'above' ? 'bottom:100%;border-bottom:0;border-radius:18px 18px 0 0;' : 'top:100%;border-top:0;border-radius:0 0 18px 18px;';
   const quick = nxFloatCard === 'quick', own = quick || nxFloatCard === 'cast';
   await Promise.all([
-    nxFloatStyle(nxFloatCardNode,`position:absolute;left:-1px;right:-1px;${where}${tall ? `height:${place.max}px;` : ''}max-height:${place.max}px;display:block;z-index:3;`),
+    nxFloatStyle(nxFloatCardNode,`position:absolute;left:-1px;right:-1px;${where}${nxFloatCard === 'cast' ? `height:${place.max}px;` : ''}max-height:${place.max}px;display:block;z-index:3;`),
     nxFloatStyle(nxFloatSoundSlot, own ? 'display:none;' : 'display:block;'),
     nxFloatStyle(nxFloatPanel, own && cards ? 'display:block;' : 'display:none;'),
     nxFloatCardNode.setAttribute('x-nx-float-cards', cards ? '1' : '0'),

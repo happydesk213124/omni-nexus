@@ -698,7 +698,7 @@ test('expanded viewer: the picture, under it the two deck rows that never move, 
   }finally{await browser.close();}
 });
 
-test('인물 and 설정\'s style picker are popups of one size: the card is as tall as it can be whatever the list holds, and 설정 alone keeps its own size',async()=>{
+test('인물 is a popup of one size whatever its list holds; 설정\'s style picker is as tall as its tiles up to that, and 설정 alone keeps its own size',async()=>{
   const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
   try {
     const page=await browser.newPage();
@@ -715,15 +715,23 @@ test('인물 and 설정\'s style picker are popups of one size: the card is as t
     assert.equal(Math.round(short.height),Math.round(long.height),'인물 is one size, a short list or a long one');
     assert.ok(short.height>frame.height/2,'as tall as the card can be over the picture: '+short.height);
     assert.deepEqual(await page.locator('[x-nx-float]').boundingBox(),frame,'the deck itself never moves');
-    // 설정: its own size, then the picker over it as tall as 인물, then back.
+    // 설정: its own size, then the picker over it, as tall as its tiles (a few styles: a short popup, not a tall empty
+    // one), at most as tall as 인물 (many: the rest scroll), then back.
     await clickAt(page,'[x-nx-float-foldgrid] [x-nx-float-btn="counts"]');
     await paint(2);
     const own=await card();
     assert.ok(own.height<short.height,'설정 alone is its own size');
     await page.evaluate(async()=>{window.deck.slots.tall(true);await fixture.api.apply();});
-    assert.equal(Math.round((await card()).height),Math.round(short.height),'the picker is the popup');
+    await paint(3);
+    const few=await card();
+    assert.ok(few.height<short.height-20,'a few styles: the popup is no taller than they need: '+few.height+' vs '+short.height);
+    await paint(30);
+    assert.equal(Math.round((await card()).height),Math.round(short.height),'many styles: as tall as it can be, the rest scrolling');
+    await paint(3);
+    assert.equal(Math.round((await card()).height),Math.round(few.height),'opened again with the same list: the same size');
     assert.equal(await page.locator('[x-nx-float-quick]').isVisible(),false,'its own row waits under the picker');
     await page.evaluate(async()=>{window.deck.slots.tall(false);await fixture.api.apply();});
+    await paint(2);
     assert.equal(Math.round((await card()).height),Math.round(own.height),'and back to its size');
     assert.equal(await page.locator('[x-nx-float-quick]').isVisible(),true);
   } finally {await browser.close();}
@@ -738,7 +746,8 @@ test('인물 with the 2.0 window there opens 이 채팅 노트 on its 인물 tab
     const frame=await page.locator('[x-nx-float]').boundingBox();
     await clickAt(page,'[x-nx-float-foldgrid] [x-nx-float-btn="char"]');
     await page.waitForFunction(()=>window.asked.length>0);
-    assert.deepEqual(await page.evaluate(()=>window.asked),[{place:'notes',sheet:'note',tab:1}]);
+    // With who the reply being read names, for its search (as 1.x's 옷 상태 search was filled).
+    assert.deepEqual(await page.evaluate(()=>window.asked.map(({people,...spec})=>({...spec,people:typeof people}))),[{place:'notes',sheet:'note',tab:1,people:'function'}]);
     assert.equal(await page.locator('[x-nx-float-card]').isVisible(),false,'no 인물 card in the deck');
     assert.deepEqual(await page.locator('[x-nx-float]').boundingBox(),frame,'the deck keeps its size');
   } finally {await browser.close();}
