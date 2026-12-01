@@ -6,6 +6,8 @@ export const MESSAGE_CONTROLS_COMMENT = 'omni-message-controls';
 const MARK_OPEN = '\uE004OMNI', MARK_CLOSE = '\uE005';
 /** A message's controls in their order: kind, icon, label. 옴니 뷰어's 태그 tab is the same row, for the reply on stage. */
 export const MESSAGE_CONTROL_KINDS = [['tag','⚛️','태그 생성'],['regen','🔃','전체 이미지 리롤'],['char','👨‍👩‍👧‍👦','캐릭터'],['stop','🟥','중지'],['preset','📚','프리셋'],['note','✒️','작가 노트'],['counts','🔢','생성 장수']] as const;
+/** What each control is called on the row itself: the everyday names the deck uses. */
+export const MESSAGE_CONTROL_NAMES: Record<string, string> = { tag: '태그 생성', regen: '전부 리롤', stop: '중지', char: '인물', preset: '스타일', note: '노트', counts: '장수' };
 /** The row as the settings ask for it: 채팅안에 바로가기툴 추가, also on the reader's messages, and folded to 🟪. */
 export function messageControlsOf(card: { inline_msg_fan?: unknown; userchat?: unknown; inline_msg_fan_folded?: unknown } | null | undefined) {
   return { enabled: card?.inline_msg_fan === true, userchat: card?.userchat === true, folded: card?.inline_msg_fan_folded === true };
@@ -15,15 +17,18 @@ export function messageControlsOf(card: { inline_msg_fan?: unknown; userchat?: u
 // plugin appends folds with it (its display is inline, so it takes !important to hide). Folded, the row keeps its box,
 // so a fold never changes its height. Its buttons are 34 px, 3 px apart: at 38 px the seven and the 🔢 panel just
 // filled a phone's chat about 520 px wide, and 🟪's one more pushed the panel down to a second line.
-const FOLD_CSS = '[data-omni-folded]{gap:3px}[data-omni-folded] button,[data-omni-fold]{width:34px;height:34px;flex:0 0 34px}[data-omni-fold]{display:inline-grid;place-items:center;border-radius:12px;cursor:pointer;font:18px/1 system-ui;user-select:none;-webkit-user-select:none}[data-omni-fold] input{display:none}[data-omni-fold]:has(> input:checked){background:#7132f533}[data-omni-folded]:not(:has(> [data-omni-fold] > input:checked)) > :not([data-omni-fold]){display:none!important}';
+const FOLD_CSS = '[data-omni-fold]{display:inline-grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:50%;background:color-mix(in srgb,currentColor 12%,transparent);cursor:pointer;font:18px/1 system-ui;user-select:none;-webkit-user-select:none}[data-omni-fold] input{display:none}[data-omni-fold]:has(> input:checked){background:color-mix(in srgb,currentColor 24%,transparent)}[data-omni-folded]:not(:has(> [data-omni-fold] > input:checked)) > :not([data-omni-fold]){display:none!important}';
 /** The row's stylesheet: once in the module and once in the page, not in front of every row (see chatDisplayCss). */
 export function messageControlsCss(folded = false): string {
-  return '[data-omni-footer]{position:relative;display:flex;align-items:center;flex-wrap:wrap;gap:4px;width:max-content;max-width:100%;min-height:40px;margin:.75rem auto .1rem 0;padding:4px;box-sizing:border-box;border:1px solid #344052;border-radius:12px;background:#161e2c;color:#eee;overflow-anchor:none}[data-omni-edge="top"]{margin:.1rem auto .75rem 0}[data-omni-footer] button{display:inline-grid;place-items:center;width:38px;height:38px;flex:0 0 38px;padding:0;border:1px solid transparent;border-radius:12px;background:transparent;color:inherit;box-shadow:none;cursor:pointer;font:18px/1 system-ui}[data-omni-footer] button:hover,[data-omni-footer] button:focus-visible{background:#7132f533;border-color:#7132f5;outline:none}[data-omni-footer] button:active{background:#7132f566}' + (folded ? FOLD_CSS : '');
+  return '[data-omni-footer]{position:relative;display:flex;align-items:center;flex-wrap:wrap;gap:6px;width:max-content;max-width:100%;min-height:34px;margin:.75rem auto .1rem 0;padding:0;box-sizing:border-box;color:inherit;overflow-anchor:none}[data-omni-edge="top"]{margin:.1rem auto .75rem 0}[data-omni-footer] button,[data-omni-more]{display:inline-grid;place-items:center;height:34px;flex:none;padding:0 12px;border:0;border-radius:999px;background:color-mix(in srgb,currentColor 12%,transparent);color:inherit;box-shadow:none;cursor:pointer;font:600 12px/1 system-ui;white-space:nowrap;user-select:none;-webkit-user-select:none}[data-omni-more]{padding:0 10px;font-size:16px}[data-omni-more] input{display:none}[data-omni-footer] button:hover,[data-omni-footer] button:focus-visible,[data-omni-more]:hover,[data-omni-more]:has(> input:checked){background:color-mix(in srgb,currentColor 24%,transparent);outline:none}[data-omni-footer] button:active{background:color-mix(in srgb,currentColor 34%,transparent)}[data-omni-footer]:not(:has(> [data-omni-more] > input:checked)) > [data-omni-extra]{display:none!important}' + (folded ? FOLD_CSS : '');
 }
 export function messageControlsDisplayScript(folded = false) {
-  const buttons = MESSAGE_CONTROL_KINDS.map(([kind, icon, label]) => `<button type="button" data-omni-action="${kind}" title="${label}" aria-label="${label}">${icon}</button>`).join('');
+  // The shell's row: 태그 생성 · 전부 리롤 · 중지 by name, then ⋯ for the rest (the browser's own checkbox, like the fold:
+  // it opens at once and asks the plugin nothing).
+  const button = (kind: string, extra = false): string => { const row = MESSAGE_CONTROL_KINDS.find(([name]) => name === kind)!; return `<button type="button" data-omni-action="${kind}"${extra ? ' data-omni-extra' : ''} title="${row[2]}" aria-label="${row[2]}">${MESSAGE_CONTROL_NAMES[kind]}</button>`; };
+  const buttons = ['tag', 'regen', 'stop'].map(kind => button(kind)).join('') + '<label data-omni-more title="더 보기" aria-label="더 보기"><input type="checkbox">⋯</label>' + ['char', 'preset', 'note', 'counts'].map(kind => button(kind, true)).join('');
   const css = messageControlsCss(folded);
-  const fold = folded ? '<label data-omni-fold title="바로가기 펼치기" aria-label="바로가기 펼치기"><input type="checkbox">🟪</label>' : '';
+  const fold = folded ? '<label data-omni-fold title="바로가기 펼치기" aria-label="바로가기 펼치기"><input type="checkbox">❁</label>' : '';
   return { comment: 'omni-message-controls-display', type: 'editdisplay', ableFlag: true, flag: 'g<order -10090>',
     in: `${MARK_OPEN}([0-9]{1,7})(top|bottom)${MARK_CLOSE}`,
     out: `<style>${css}</style><div data-omni-footer="$1" data-omni-edge="$2"${folded ? ' data-omni-folded' : ''}>${fold}${buttons}</div>` };

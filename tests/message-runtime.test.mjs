@@ -93,10 +93,13 @@ test('module-owned controls dispatch, reject stale targets, and lazily reuse per
  } finally {await browser.close();}
 });
 
-test('바로가기툴 접어두기: folded, only 🟪 shows; pressed, the seven and the 🔢 panel open; pressed again, they fold',async()=>{
+test('바로가기툴 접어두기: folded, only the mark shows; pressed, the row and the 🔢 panel open (three by name, ⋯ for the other four); pressed again, they fold',async()=>{
  const folded=messageControlsDisplayScript(true);
  assert.equal((folded.out.match(/data-omni-action=/g)||[]).length,7);
- assert.match(folded.out,/data-omni-folded><label data-omni-fold[^>]*><input type="checkbox">🟪<\/label><button/);
+ assert.match(folded.out,/data-omni-folded><label data-omni-fold[^>]*><input type="checkbox">❁<\/label><button/);
+ // The shell's row: 태그 생성 · 전부 리롤 · 중지 by name, ⋯, then the four it opens.
+ assert.deepEqual([...display.out.matchAll(/<button[^>]*data-omni-action="([a-z]+)"( data-omni-extra)?[^>]*>([^<]+)</g)].map(m=>[m[1],!!m[2],m[3]]),[['tag',false,'태그 생성'],['regen',false,'전부 리롤'],['stop',false,'중지'],['char',true,'인물'],['preset',true,'스타일'],['note',true,'노트'],['counts',true,'장수']]);
+ assert.match(display.out,/중지<\/button><label data-omni-more[^>]*><input type="checkbox">⋯<\/label><button/);
  assert.doesNotMatch(display.out,/data-omni-fold/,'unfolded unless switched');
  assert.equal(folded.in,display.in);
  const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
@@ -118,13 +121,19 @@ test('바로가기툴 접어두기: folded, only 🟪 shows; pressed, the seven 
   assert.equal(seen.before.buttons,0,'folded: no button');
   assert.equal(seen.before.panel,'none','folded: no 🔢 panel');
   assert.notEqual(seen.before.label,'none');
-  // Folded, the row keeps its box: a fold never changes its height.
-  assert.deepEqual([seen.before.border,seen.before.box],['1px','rgb(22, 30, 44)'],'folded, its box stays');
+  // The row has no box of its own (it sits in the chat's own colours); a fold never changes its height.
+  assert.deepEqual([seen.before.border,seen.before.box],['0px','rgba(0, 0, 0, 0)']);
   await page.mouse.click(seen.at.x,seen.at.y);
   const open=await page.evaluate(()=>readRow());
-  assert.deepEqual([open.buttons,open.panel],[7,'flex'],'pressed: the seven and the panel');
+  assert.deepEqual([open.buttons,open.panel],[3,'flex'],'pressed: the three by name and the panel');
   assert.equal(open.height,seen.before.height,'open, as tall as folded');
-  assert.ok(Math.abs(open.panelTop-open.labelTop)<=4,'🔢\'s panel on the same line, right of the seven');
+  assert.ok(Math.abs(open.panelTop-open.labelTop)<=4,'the count panel on the same line, right of the row');
+  // ⋯ is the browser's own switch too: the other four come and go with it.
+  const more=await page.evaluate(()=>{const r=document.querySelector('[data-omni-more]').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};});
+  await page.mouse.click(more.x,more.y);
+  assert.equal((await page.evaluate(()=>readRow())).buttons,7,'⋯: all seven');
+  await page.mouse.click(more.x,more.y);
+  assert.equal((await page.evaluate(()=>readRow())).buttons,3,'⋯ again: the three');
   await page.mouse.click(seen.at.x,seen.at.y);
   const again=await page.evaluate(()=>readRow());
   assert.equal(again.buttons,0,'pressed again: folded');
