@@ -332,8 +332,19 @@ button.thumb { border: 0; padding: 0; cursor: zoom-in; }
 .find.box { margin-top: 12px; background: var(--panel-2); }
 .grid.picks { margin-top: 10px; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
 .grid.picks .pic { aspect-ratio: 1; background-size: contain; background-repeat: no-repeat; background-position: center; }
-/* a row whose choice is square tiles (a style by its 참고컷): the tiles take the row's width, the picture fills its square */
-.ctl > .grid.tiles { width: 100%; margin-top: 2px; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
+/* a row whose choice is square tiles (a style by its 참고컷): one button with what is chosen; its tiles pop up over the
+   sheet, dimming it, with a scroll of their own (the sheet is the positioned box; the page's scroll does not hold them) */
+.tilebtn { display: flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; height: 46px; padding: 4px 10px 4px 4px; border-radius: 12px; background: var(--panel-2); color: var(--text); }
+.tilebtn .pic { flex: none; width: 38px; height: 38px; border-radius: 9px; display: grid; place-items: center; overflow: hidden; background: linear-gradient(160deg, var(--pic-1), var(--pic-2)); background-size: cover; background-position: top center; color: var(--mute); font-size: 15px; font-weight: 700; }
+.tilebtn .pic.word { font-size: 11px; }
+.tilebtn b { min-width: 0; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--f-s); }
+.tilebtn .chev { color: var(--mute); font-size: 12px; }
+.tileshade { position: absolute; inset: 0; z-index: 5; background: rgba(0, 0, 0, .4); border-radius: inherit; }
+.tilepop { position: absolute; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 6; max-height: 64%; display: flex; flex-direction: column; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--pop); animation: drop .2s var(--ease); }
+.tilepop header { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; }
+.tilepop header b { flex: 1; font-size: var(--f-m); }
+.tilescroll { overflow: auto; overscroll-behavior: contain; padding: 2px 14px 14px; }
+.tilescroll .grid.tiles { margin: 0; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
 .grid.tiles .pic { background-size: cover; background-position: top center; }
 .grid.tiles .item b { font-size: var(--f-s); }
 .grid.tiles .pic.word { font-size: var(--f-m); font-weight: 600; }
@@ -2467,6 +2478,8 @@ for (const [id, def] of Object.entries(SHEETS)) (def.tabs || [def]).forEach((tab
 const needOf = row => row.need ?? NEED[row.n] ?? '';
 const sayOf = row => row.say ?? SAY[row.n] ?? INFO[row.info]?.say ?? '';
 
+/** The tile row whose tiles are up over the sheet ('' none). */
+let tilePop = '';
 const sw = (id, on) => `<button class="sw" role="switch" aria-checked="${!!on}" data-sw="${id}"></button>`;
 function control(row) {
   const v = V[row.id];
@@ -2476,8 +2489,17 @@ function control(row) {
     case 'seg': return `<div class="seg">${row.o.map(([val, label]) => `<button data-set="${row.id}" data-val="${val}" aria-pressed="${String(v) === val}">${label}</button>`).join('')}</div>`;
     case 'sel': return `<select data-in="${row.id}">${row.o.map(([val, label]) => `<option value="${val}"${String(v) === val ? ' selected' : ''}>${label}</option>`).join('')}</select>`;
     // Square picture tiles, one tapped is the choice (a style by its 참고컷): HOOKS.tile gives each one's picture.
+    // A choice of picture tiles: one button saying what is chosen; pressed, the tiles pop up over the sheet with a
+    // scroll of their own (a tap chooses and closes). Laid out in the page they pushed everything under them away.
     // A tile with no picture shows its third item (a word) or else its first letter.
-    case 'tiles': return `<div class="grid picks tiles">${row.o.map(([val, label, word]) => { const shot = HOOKS.tile?.(row, val) || ''; return `<button class="item${String(v) === val ? ' on' : ''}" data-set="${row.id}" data-val="${esc(val)}" aria-pressed="${String(v) === val}"><span class="pic${word && !shot ? ' word' : ''}"${shot ? ` style="background-image:url('${esc(shot)}')"` : ''}>${shot ? '' : esc(word || String(label).slice(0, 1))}</span><b>${esc(label)}</b></button>`; }).join('')}</div>`;
+    case 'tiles': {
+      const face = (val, label, word) => { const shot = HOOKS.tile?.(row, val) || ''; return `<span class="pic${word && !shot ? ' word' : ''}"${shot ? ` style="background-image:url('${esc(shot)}')"` : ''}>${shot ? '' : esc(word || String(label).slice(0, 1))}</span>`; };
+      const now = row.o.find(([val]) => String(v) === val) || row.o[0], open = tilePop === row.id;
+      const button = `<button class="tilebtn" data-tilepop="${row.id}" aria-expanded="${open}">${face(...now)}<b>${esc(now[1])}</b><span class="chev">${open ? '▴' : '▾'}</span></button>`;
+      if (!open) return button;
+      const tiles = row.o.map(([val, label, word]) => `<button class="item${String(v) === val ? ' on' : ''}" data-set="${row.id}" data-val="${esc(val)}" aria-pressed="${String(v) === val}">${face(val, label, word)}<b>${esc(label)}</b></button>`).join('');
+      return button + `<div class="tileshade" data-tilepop="${row.id}"></div><div class="tilepop"><header><b>${esc(row.n)} 고르기</b><button class="btn sm" data-tilepop="${row.id}">닫기</button></header><div class="tilescroll"><div class="grid picks tiles">${tiles}</div></div></div>`;
+    }
     case 'num': return `<div class="step"><button data-step="${row.id}" data-by="-1">−</button><output>${v}</output><button data-step="${row.id}" data-by="1">+</button></div>${row.unit ? `<span>${row.unit}</span>` : ''}`;
     // The least and the most, each between its own − and + (one − and one + could only widen it).
     case 'range': { const one = at => `<div class="step"><button data-step="${row.id}" data-at="${at}" data-by="-1" aria-label="${at ? '최대' : '최소'} 줄이기">−</button><output>${v[at]}</output><button data-step="${row.id}" data-at="${at}" data-by="1" aria-label="${at ? '최대' : '최소'} 늘리기">+</button></div>`;
@@ -2506,7 +2528,7 @@ function rowHtml(row) {
   if (row.inPair) return '';
   const v = V[row.id], say = sayOf(row), open = EXP.has(row.id);
   const under = row.unders?.[String(v)] ?? row.under;
-  const wide = !!under || !!row.wide || row.k === 'area' || row.k === 'pick' || row.k === 'togs' || row.k === 'tiles' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 14) || (row.k === 'btn' && row.o.length > 2);
+  const wide = !!under || !!row.wide || row.k === 'area' || row.k === 'pick' || row.k === 'togs' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 14) || (row.k === 'btn' && row.o.length > 2);
   const tap = row.k !== 'nav' ? '' : row.go ? ` tap" data-go="${row.go}` : ` tap" data-open="${row.open || ''}" data-arg="${esc(row.arg ?? row.n)}`;
   const kidsOn = row.kids && (row.on ? row.on.includes(String(v)) : (v && v !== '0'));
   const demo = open && INFO[row.info]?.demo;
@@ -2775,6 +2797,7 @@ function wake() { $('#win')?.classList.remove('idle'); clearTimeout(idleTimer); 
 /* sheet */
 function openSheet(key, arg, tab = 0, from = '') {
   if (!SHEETS[key]) { if (HOOKS.nav?.(arg, from) === true) return; return toast(HOOKS.real ? '아직 연결되지 않았어요' : '껍데기라 여기까지예요'); }
+  tilePop = '';
   if (sheet?.key === key) { sheet.tab = tab; drawSheet(); return; }
   sheet = { key, arg, tab, from }; stack.push(sheet); drawSheet(); $('#sheet').classList.add('on'); $('#shade').classList.add('on');
 }
@@ -2790,6 +2813,7 @@ function drawSheet() {
     + ((HOOKS.foot?.(sheet) ?? def.foot) ? `<footer>${(HOOKS.foot?.(sheet) ?? def.foot).map(([label, tone]) => `<button class="btn ${tone || ''}" data-act="${label}">${label}</button>`).join('')}</footer>` : '');
 }
 function closeLayer(which) {
+  tilePop = '';
   if (which === 'back' && stack.length > 1) { stack.pop(); sheet = stack[stack.length - 1]; drawSheet(); return; }
   stack.length = 0; sheet = null; $('#sheet').classList.remove('on'); $('#shade').classList.remove('on');
   // A sheet shown on its own (이 채팅 노트 over the chat) closes its window with it.
@@ -2818,7 +2842,9 @@ document.addEventListener('click', event => {
     if (!next) { toast('하나는 켜 두어야 해요'); return; }
     V[id] = next; fresh = id; HOOKS.changed?.(id, next); redraw(); return;
   }
-  if ((el = hit('[data-set]'))) { V[el.dataset.set] = el.dataset.val; fresh = el.dataset.set; HOOKS.changed?.(el.dataset.set, V[el.dataset.set]); redraw(); return; }
+  // A tile row's button opens its tiles over the sheet (or closes them); a tile chosen there closes them too.
+  if ((el = hit('[data-tilepop]'))) { tilePop = tilePop === el.dataset.tilepop ? '' : el.dataset.tilepop; redraw(); return; }
+  if ((el = hit('[data-set]'))) { if (el.closest('.tilepop')) tilePop = ''; V[el.dataset.set] = el.dataset.val; fresh = el.dataset.set; HOOKS.changed?.(el.dataset.set, V[el.dataset.set]); redraw(); return; }
   if ((el = hit('[data-step]'))) {
     const row = R[el.dataset.step], by = Number(el.dataset.by) * (row.step || 1);
     if (row.k === 'range') { const pair = [...V[row.id]]; pair[el.dataset.at] = Math.min(row.max ?? 99, Math.max(row.min ?? 1, pair[el.dataset.at] + by)); if (pair[0] > pair[1]) pair[el.dataset.at === '0' ? 1 : 0] = pair[el.dataset.at]; V[row.id] = pair; }
