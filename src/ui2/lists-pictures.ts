@@ -173,7 +173,8 @@ function shotItems(query: Query): Item[] {
   const order = (rows: Shot[]): Shot[] => [...rows].sort((a, b) => a.character_order - b.character_order || (query.scope === 1 ? a.asset_order - b.asset_order : b.asset_order - a.asset_order));
   const pick = (rows: Shot[]): Item[] => {
     const kept = order(query.scope === 2 ? rows.filter(shot => stars.has(shot.id)) : rows);
-    return [...kept.slice(0, shown).map(tile), ...(kept.length > shown ? [[`${kept.length - shown}장 더`, '눌러서 더 보기', '', MORE] as Item] : [])];
+    // The last tile is taken by itself when the list is scrolled near it (the shell's autoMore): no press needed.
+    return [...kept.slice(0, shown).map(tile), ...(kept.length > shown ? [[`${kept.length - shown}장 더`, '불러오는 중…', '', MORE] as Item] : [])];
   };
   if (words) return pick(shots.filter(shot => `${shot.character_name} ${shot.chat_name}`.toLowerCase().includes(words)));
   if (at === '*') return [['‹ 전체', '모든 그림', '', FOLDER], ...pick(shots)];

@@ -331,6 +331,11 @@ button.thumb { border: 0; padding: 0; cursor: zoom-in; }
 .pairsw { display: flex; align-items: center; gap: 8px; color: var(--mute); font-size: var(--f-s); cursor: pointer; }
 .item .play { position: absolute; right: 6px; bottom: 6px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-style: normal; background: rgba(16, 15, 13, .72); color: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .3); }
 .item .play:hover { background: var(--accent); color: var(--accent-ink); }
+/* while it loads the ▶ turns; while it plays it is ■, lit */
+.item .play.loading, .item .play.playing { background: var(--accent); color: var(--accent-ink); }
+.item .play .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; animation: playspin .75s linear infinite; }
+.item .play .stopmark { width: 10px; height: 10px; border-radius: 2px; background: currentColor; }
+@keyframes playspin { to { transform: rotate(360deg); } }
 .grid.drag .item[data-pick] { touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .item.lifted { opacity: .35; }
 .item.dropto .pic { outline: 3px dashed var(--accent); outline-offset: -3px; }
@@ -488,6 +493,26 @@ button.thumb { border: 0; padding: 0; cursor: zoom-in; }
 .quota.wait b { color: var(--mute); }
 /* a list item's own picture fills its tile */
 .item .pic { background-size: cover; background-position: center; }
+
+/* Every tile carries its words inside it, on a shade at the foot of the picture (the deck's tiles do): set under the
+   picture, a name and a line made each tile half again as tall and the grid twice as long. One rule for every list
+   (배경, 캐릭터, 갤러리, 목소리, 음악, 효과음, 스타일) and the pickers (이 채팅 노트's styles). */
+.item { position: relative; display: block; }
+.item .pic::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 58%; background: linear-gradient(transparent, rgba(0, 0, 0, .8)); pointer-events: none; }
+.item.add .pic::after, .item .pic.word::after { display: none; }
+.item > b, .item > span:not(.pic) { position: absolute; left: 8px; right: 8px; margin: 0; pointer-events: none; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item > b { bottom: 22px; font-size: 12.5px; font-weight: 700; line-height: 16px; }
+.item > b:last-child { bottom: 8px; }
+.item > span:not(.pic) { bottom: 7px; font-size: 11px; line-height: 14px; color: rgba(255, 255, 255, .78); }
+/* the ▶ sits at the foot too: the words stop short of it */
+.item:has(.play) > b, .item:has(.play) > span:not(.pic) { right: 42px; }
+/* a tile with no picture: its letter (or word) a little up, clear of the words */
+.item .pic { padding-bottom: 18%; }
+.item .pic[style*="background-image"] { padding-bottom: 0; }
+/* the new-item tile and a folder say what they are in the middle, in the list's own colours */
+.item.add > b, .item.add > span:not(.pic) { color: var(--text); text-shadow: none; }
+.item.add > span:not(.pic) { color: var(--mute); }
+.grid { gap: 8px; }
 </style>
 </head>
 <body>
@@ -2611,6 +2636,8 @@ const LIB_ACTS = {
   목소리: [['수정', 'open'], ['듣기']], 음악: [['수정', 'open'], ['듣기']], 효과음: [['수정', 'open'], ['듣기']],
   낱말: [['수정', 'open']], 배경: [['크게 보기'], ['리롤']], 갤러리: [['크게 보기'], ['저장'], ['즐겨찾기']],
 };
+/* a tile's ▶: turning while what it plays is fetched or made, ■ while it plays (HOOKS.playState) */
+const playBtn = (key, arg) => { const st = HOOKS.playState?.(key, arg) || ''; return `<i class="play${st ? ' ' + st : ''}" data-play="${esc(arg)}" aria-label="${st === 'playing' ? '중지' : '듣기'}">${st === 'loading' ? '<span class="spin"></span>' : st === 'playing' ? '<span class="stopmark"></span>' : ic('play', 14)}</i>`; };
 function libHtml(lib) {
   const key = lib.menuKey || `${lib.sheet}-list`, multi = MULTI[key], picked = SEL[key];
   const find = String(V[`find:${key}`] || ''), scope = SCOPE[key] || 0;
@@ -2619,7 +2646,7 @@ function libHtml(lib) {
   const tiles = all.map(([name, sub, tag, id, img]) => {
     const arg = id ?? name, on = multi ? multi.has(arg) : picked === arg;
     const playable = lib.play && !multi && !String(id ?? '').startsWith('folder:') && !/^(📁|‹)/.test(String(name));
-    return `<button class="item${on ? ' on' : ''}" data-pick="${key}" data-open="${lib.sheet}" data-arg="${esc(arg)}"><span class="pic"${img ? ` style="background-image:url('${esc(img)}')"` : ''}>${playable ? `<i class="play" data-play="${esc(arg)}" aria-label="듣기">${ic('play', 14)}</i>` : ''}${multi ? `<i class="check">${on ? '✓' : ''}</i>` : ''}${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}">${esc(tag.replace('!', ''))}</i>` : ''}${img ? '' : esc([...String(name)][0] || '')}</span><b>${esc(name)}</b><span>${esc(sub ?? '')}</span></button>`;
+    return `<button class="item${on ? ' on' : ''}" data-pick="${key}" data-open="${lib.sheet}" data-arg="${esc(arg)}"><span class="pic"${img ? ` style="background-image:url('${esc(img)}')"` : ''}>${playable ? playBtn(key, arg) : ''}${multi ? `<i class="check">${on ? '✓' : ''}</i>` : ''}${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}">${esc(tag.replace('!', ''))}</i>` : ''}${img ? '' : esc([...String(name)][0] || '')}</span><b>${esc(name)}</b><span>${esc(sub ?? '')}</span></button>`;
   }).join('');
   const acts = HOOKS.acts?.(lib.menuKey, LIB_ACTS[lib.menuKey], lib) || LIB_ACTS[lib.menuKey] || [['수정', 'open']];
   const chosen = all.find(([name, , , id]) => (id ?? name) === picked);
@@ -3014,6 +3041,14 @@ document.addEventListener('pointerup', event => {
   if (Math.abs(dx) > 50) { zoomAt = Math.min(5, Math.max(1, zoomAt + (dx < 0 ? 1 : -1))); skipClick = true; redraw(); }
 });
 $('#main').addEventListener('scroll', spy, { passive: true });
+/* a long list (the gallery) draws more as it is scrolled near its end: its 「더」 tile is taken, no press needed */
+let moreAt = 0;
+const autoMore = () => {
+  const main = $('#main'); if (!main || main.scrollTop + main.clientHeight < main.scrollHeight - 600 || Date.now() - moreAt < 400) return;
+  const more = main.querySelector('.item[data-arg^="more:"]'); if (!more) return;
+  moreAt = Date.now(); more.click();
+};
+$('#main').addEventListener('scroll', autoMore, { passive: true });
 /* A tile of a list that can be ordered is held (a finger for a moment, a mouse at once) and dragged: set down on a
    folder it goes in it, on another tile it takes that tile's place. Where each tile is, is read when the drag starts. */
 let held = null;

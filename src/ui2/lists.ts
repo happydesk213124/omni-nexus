@@ -48,6 +48,8 @@ export interface Provider {
   addFolder?: (name: string) => Promise<string>;
   /** A tile dragged onto another takes its place: a list whose order is its own (스타일). */
   reorder?: (id: string, onto: string) => Promise<void>;
+  /** What a tile's ▶ shows: a spinner while it loads, ■ while it plays (play-state.ts). */
+  playState?: (id: string) => '' | 'loading' | 'playing';
 }
 
 /** Where the name of a folder being made is typed (kept by the shell like any field). */

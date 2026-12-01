@@ -9,6 +9,8 @@ import { cardsWithoutOwnVoice, clearLoadedGeminiVoices, designVoice, designVoice
 import { currentTtsContext } from '../services/tts-context';
 import { saveTtsData, ttsData, ttsEngine, ttsEngineVoices, updateTtsSettings } from '../storage/tts-store';
 import { audition } from '../tts-ui/common';
+import { omniTts } from '../services/tts-runtime';
+import { playStateOf, trackPlay } from './play-state';
 import type { Item, ListTools, Provider, Query } from './lists';
 import { addStore } from './store';
 
@@ -177,6 +179,7 @@ async function designFrom(name: string, caption: string, from: Draft): Promise<T
 
 export const VOICE_LIST: Provider = {
   items,
+  playState: id => playStateOf(`voice:${id}`),
   pick(id) { if (!id.startsWith(FOLDER)) return false; inside = id.slice(FOLDER.length); return true; },
   open(id) {
     editing = byKey(id) ? id : '';
@@ -186,7 +189,8 @@ export const VOICE_LIST: Provider = {
     const fail = (error: unknown): void => tools.toast(String((error as Error)?.message || error).slice(0, 140));
     const cut = name.lastIndexOf(' · ');
     const voice = cut > 0 ? byKey(name.slice(0, cut)) : undefined;
-    if (voice && name.slice(cut + 3) === '듣기') { tools.toast('목소리를 만드는 중…'); void audition(voice.fishId, 0, { engine: ttsEngine() }).catch(fail); return true; }
+    // Its ▶ turns while the line is made, then shows ■ while it is heard (no toast: the tile says it).
+    if (voice && name.slice(cut + 3) === '듣기') { void trackPlay(`voice:${voice.key}`, () => audition(voice.fishId, 0, { engine: ttsEngine() }), () => omniTts.player.status === 'playing').catch(fail); return true; }
     const keys = new Set(tools.chosen());
     if (name === '고른 것 삭제') {
       if (!keys.size) { tools.toast('고른 것이 없어요'); return true; }

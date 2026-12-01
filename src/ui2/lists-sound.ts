@@ -7,6 +7,7 @@ import { uuid } from '../core/util/text';
 import { normalizeSoundData, saveSoundData, soundData, soundReady } from '../storage/sound-store';
 import type { Item, ListTools, Provider, Query } from './lists';
 import { addStore, read } from './store';
+import { playStateOf, trackPlay } from './play-state';
 
 /**
  * 음악 · 효과음: the two sound lists as shell lists. The items are the ones 1.x keeps (soundData().bgm / .sfx) and
@@ -119,13 +120,15 @@ async function play(item: SoundItem): Promise<void> {
 function provider(kind: SoundKind): Provider {
   return {
     items: query => items(kind, query),
+    playState: id => playStateOf(`${kind}:${id}`) || (kind === 'bgm' && omniSound.player.bgmKey === id && omniSound.player.bgmPlaying ? 'playing' : ''),
     pick: id => { if (!id.startsWith(FOLDER)) return false; inside[kind] = id.slice(FOLDER.length); return true; },
     open: id => openClip(id, kind),
     act(name, tools: ListTools): boolean {
       const fail = (error: unknown): void => tools.toast(String((error as Error)?.message || error).slice(0, 140));
       const cut = name.lastIndexOf(' · ');
       const item = cut > 0 ? find(name.slice(0, cut)) : undefined;
-      if (item && name.slice(cut + 3) === '듣기') { void play(item).catch(fail); return true; }
+      // Its ▶ turns while the sound is fetched; music then shows ■ while it plays (playState below).
+      if (item && name.slice(cut + 3) === '듣기') { void trackPlay(`${kind}:${item.key}`, () => play(item)).catch(fail); return true; }
       if (name === '고른 것 삭제') {
         const keys = new Set(tools.chosen());
         if (!keys.size) { tools.toast('고른 것이 없어요'); return true; }

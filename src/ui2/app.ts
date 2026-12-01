@@ -18,6 +18,7 @@ import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
 import { applyProposals, askFor, askScope, proposalsBody, propose, toggleProposal } from './ask';
 import { importBody, loadImport, makeFromText, runImport, toggleImport } from './chars-make';
 import { loadChatNote, loadNotePresets, NOTE_PRESET_FIELD, notePresetAct, notePresetsBody, noteStyles, onChatNote } from './chatnote';
+import { onPlayState } from './play-state';
 import { forgetNoteOutfits, loadNoteOutfits, NOTE_FIND_FIELD, noteOutfitsAct, noteOutfitsBody, noteOutfitsChange, notePeopleFrom } from './note-outfits';
 import { clearLog, clearScroll, logBody, logText, newsBody, probeBody, probeText, runProbe, scrollBody, scrollText } from './news';
 import { assetModules, assetsAct, assetsBelow, assetsCanCheck, assetsOpen, closeAssets, loadAssets, openAssets } from './assets';
@@ -386,6 +387,8 @@ const HOOKS = {
   status,
   // The switches beside 빠른 설정 (삽화 · TTS · BGM · 효과음); a failed switch says why.
   quickToggles,
+  // A tile's ▶ while it loads or plays (the list knows).
+  playState: (key: string, id: string): string => LISTS[key]?.playState?.(id) || '',
   quickToggle: (id: string): Promise<void> => quickToggle(id).catch(error => api?.toast(String((error as Error)?.message || error).slice(0, 140))),
   sum,
   state,
@@ -505,6 +508,7 @@ function build(): HTMLElement {
   onChatNote(() => { if (host?.isConnected) api?.redraw(); });
   onFaces(() => { if (host?.isConnected) api?.redraw(); });
   onStyleLooks(() => { if (host?.isConnected) api?.redraw(); });
+  onPlayState(() => { if (host?.isConnected) api?.redraw(); });
   void psGet(UI2_KEY).then(saved => { if (saved && typeof saved === 'object' && (saved as { tipDone?: unknown }).tipDone === true) { kept.tipDone = true; if (host?.isConnected) api?.redraw(); } }).catch(() => { /* the hint shows: the default */ });
   onSaveError(error => api?.toast(`저장하지 못했어요 · ${String((error as Error)?.message || error)}`));
   // The shell's scripts ask a document for their nodes: this is that document, for the shadow tree.
