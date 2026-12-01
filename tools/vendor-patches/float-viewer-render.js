@@ -158,7 +158,7 @@ async function nxFloatRender() {
 // A card: 대사 and 음악 are painted by the sound side into its slot (src/tts-ui/host-viewer.ts), 설정 is the deck's own
 // (how many pictures a reply gets, 스타일, 노트).
 const NX_FLOAT_QUICK_KINDS = ['min-down', 'min-up', 'max-down', 'max-up', 'preset', 'note'];
-let nxFloatCard = '', nxFloatCardNode = null, nxFloatSoundSlot = null, nxFloatQuick = null, nxFloatQuickRange = null, nxFloatPanel = null;
+let nxFloatCard = '', nxFloatCardNode = null, nxFloatSoundSlot = null, nxFloatQuick = null, nxFloatQuickRange = null, nxFloatPanel = null, nxFloatQuickMin = null, nxFloatQuickMax = null;
 let nxFloatCardBounds = null, nxFloatCardKey = '', nxFloatCardRev = 0, nxFloatCountWrites = Promise.resolve();
 const nxFloatLit = new Map();
 function nxFloatOnCard(x, y) { return !!nxFloatCard && nxFloatContains(nxFloatCardBounds, x, y); }
@@ -194,6 +194,8 @@ async function nxFloatPaintCard(state) {
     nxFloatCardNode.setAttribute('x-nx-float-cards', cards ? '1' : '0'),
     nxFloatStyle(nxFloatQuick, quick ? 'display:flex;' : 'display:none;'),
     quick ? nxFloatText(nxFloatQuickRange, Number(card.image_min || 1)+'~'+Number(card.image_max || card.image_min || 1)) : null,
+    quick ? nxFloatText(nxFloatQuickMin, String(Number(card.image_min || 1))) : null,
+    quick ? nxFloatText(nxFloatQuickMax, String(Number(card.image_max || card.image_min || 1))) : null,
   ]);
   nxFloatCardBounds=nxFloatBox(await nxFloatCardNode.getBoundingClientRect());
   nxFloatCardKey=key;

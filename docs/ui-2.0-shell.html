@@ -166,6 +166,10 @@ textarea.field { height: auto; min-height: 76px; padding: 10px; resize: vertical
 .step { display: flex; align-items: center; border-radius: var(--r-ctl); background: var(--panel-2); color: var(--text); }
 .step button { width: 34px; height: 36px; font-size: 18px; color: var(--mute); }
 .step output { min-width: 26px; text-align: center; font-variant-numeric: tabular-nums; }
+.steps { display: flex; align-items: center; gap: 4px; }
+.steps .step button { width: 30px; }
+.steps .step output { min-width: 22px; font-weight: 600; }
+.steps .to { color: var(--mute); }
 input[type="range"] { width: 120px; accent-color: var(--accent); }
 .btn { height: 38px; padding: 0 14px; border-radius: var(--r-ctl); background: var(--panel-2); color: var(--text); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
 .btn.pri { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
@@ -2464,7 +2468,9 @@ function control(row) {
     case 'seg': return `<div class="seg">${row.o.map(([val, label]) => `<button data-set="${row.id}" data-val="${val}" aria-pressed="${String(v) === val}">${label}</button>`).join('')}</div>`;
     case 'sel': return `<select data-in="${row.id}">${row.o.map(([val, label]) => `<option value="${val}"${String(v) === val ? ' selected' : ''}>${label}</option>`).join('')}</select>`;
     case 'num': return `<div class="step"><button data-step="${row.id}" data-by="-1">−</button><output>${v}</output><button data-step="${row.id}" data-by="1">+</button></div>${row.unit ? `<span>${row.unit}</span>` : ''}`;
-    case 'range': return `<div class="step"><button data-step="${row.id}" data-at="0" data-by="-1">−</button><output>${v[0]} ~ ${v[1]}</output><button data-step="${row.id}" data-at="1" data-by="1">+</button></div><span>${row.unit || ''}</span>`;
+    // The least and the most, each between its own − and + (one − and one + could only widen it).
+    case 'range': { const one = at => `<div class="step"><button data-step="${row.id}" data-at="${at}" data-by="-1" aria-label="${at ? '최대' : '최소'} 줄이기">−</button><output>${v[at]}</output><button data-step="${row.id}" data-at="${at}" data-by="1" aria-label="${at ? '최대' : '최소'} 늘리기">+</button></div>`;
+      return `<div class="steps">${one(0)}<span class="to">~</span>${one(1)}</div><span>${row.unit || ''}</span>`; }
     case 'pct': return `<input type="range" min="${row.min ?? 0}" max="${row.max ?? 100}" value="${v}" data-in="${row.id}"><output style="min-width:38px;text-align:right">${v}${row.unit ?? '%'}</output>`;
     case 'text': {
       const field = `<input class="field"${row.secret ? ' type="password" autocomplete="off" autocapitalize="off" spellcheck="false"' : ''} value="${esc(v)}" placeholder="${esc(row.ph || '')}" data-in="${row.id}">`;
@@ -2802,7 +2808,7 @@ document.addEventListener('click', event => {
   if ((el = hit('[data-set]'))) { V[el.dataset.set] = el.dataset.val; fresh = el.dataset.set; HOOKS.changed?.(el.dataset.set, V[el.dataset.set]); redraw(); return; }
   if ((el = hit('[data-step]'))) {
     const row = R[el.dataset.step], by = Number(el.dataset.by) * (row.step || 1);
-    if (row.k === 'range') { const pair = [...V[row.id]]; pair[el.dataset.at] = Math.max(1, pair[el.dataset.at] + by); if (pair[0] > pair[1]) pair[el.dataset.at === '0' ? 1 : 0] = pair[el.dataset.at]; V[row.id] = pair; }
+    if (row.k === 'range') { const pair = [...V[row.id]]; pair[el.dataset.at] = Math.min(row.max ?? 99, Math.max(row.min ?? 1, pair[el.dataset.at] + by)); if (pair[0] > pair[1]) pair[el.dataset.at === '0' ? 1 : 0] = pair[el.dataset.at]; V[row.id] = pair; }
     else V[row.id] = Math.min(row.max ?? 99999, Math.max(row.min ?? 0, Math.round((Number(V[row.id]) + by) * 100) / 100));
     HOOKS.changed?.(row.id, V[row.id]);
     redraw(); return;

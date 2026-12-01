@@ -58,11 +58,18 @@ const NX_FLOAT_CSS = `
 [x-nx-float-quick]{padding:10px;gap:6px;flex-wrap:wrap;align-items:center;justify-content:center;}
 [x-nx-float-quick] button{min-width:36px;min-height:36px;padding:0 8px;border-radius:12px;background:var(--nx-panel2);color:var(--nx-text);font-size:18px;line-height:1;}
 [x-nx-float-quick] button:is([x-nx-float-btn="preset"],[x-nx-float-btn="note"]){flex:1 1 40%;min-height:40px;font-size:12px;font-weight:600;}
-[x-nx-float-quick] [x-omni-count-value]{min-width:44px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums;}
+[x-nx-float-quick] [x-omni-count-value]{display:none;}
+[x-nx-float-quicktag]{color:var(--nx-mute);font-size:11px;padding-right:2px;}
+[x-nx-float-quicktag="max"]{margin-left:10px;}
+[x-nx-float-quicklabel]{order:0;}
+[x-nx-float-quicktag="min"]{order:1;}[x-nx-float-btn="min-down"]{order:2;}[x-nx-float-quicknum="min"]{order:3;}[x-nx-float-btn="min-up"]{order:4;}
+[x-nx-float-quicktag="max"]{order:5;}[x-nx-float-btn="max-down"]{order:6;}[x-nx-float-quicknum="max"]{order:7;}[x-nx-float-btn="max-up"]{order:8;}
+[x-nx-float-quick] button:is([x-nx-float-btn="preset"],[x-nx-float-btn="note"]){order:9;}
+[x-nx-float-quicknum]{min-width:24px;text-align:center;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;}
 /* With the plugin's panel under it, 스타일 and 노트 are the panel's (a style is picked right there). */
 [x-nx-float-cards="1"] [x-nx-float-quick] button:is([x-nx-float-btn="preset"],[x-nx-float-btn="note"]){display:none;}
 [x-nx-float-panel]{padding:2px 10px 10px;}
-/* its name on a line of its own, then − + n~m − +, then 스타일 and 노트 */
+/* its name on a line of its own, then 최소 − n + 최대 − m +, then 스타일 and 노트 */
 [x-nx-float-quicklabel]{flex:1 1 100%;text-align:center;color:var(--nx-mute);}
 [x-nx-float-resize]{position:absolute;right:0;bottom:0;width:22px;height:22px;cursor:nwse-resize;touch-action:none;border-bottom-right-radius:17px;transition:opacity .45s ease;}
 [x-nx-float-resize]::after{content:"";position:absolute;right:4px;bottom:4px;width:11px;height:11px;background:linear-gradient(to top left,var(--nx-mute) 0 2px,transparent 2px 5px,var(--nx-mute) 5px 7px,transparent 7px);opacity:.7;}

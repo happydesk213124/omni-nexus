@@ -126,12 +126,15 @@ export const STATIC_CSS = `
 /* 태그: the chat's own message controls (⚛️ 태그 생성 … 🔢 생성 장수) for the reply on stage, a row slid out over its tab. */
 [x-omni-vn] [data-vn-tagbar]{position:absolute;left:0;top:calc(38% + 84px);z-index:5;display:flex;flex-wrap:wrap;gap:4px;max-width:calc(100% - 16px);padding:6px;background:rgba(10,9,17,.94);border:1px solid var(--line);border-left:0;border-radius:0 14px 14px 0;translate:-105% 0;transition:translate .32s cubic-bezier(.2,.8,.25,1)}
 [x-omni-vn] [data-vn-tagbar] button{width:40px;height:40px;min-width:0;padding:0;border:0;border-radius:10px;font-size:20px;letter-spacing:0;background:rgba(255,255,255,.08)}
-/* Its 🔢: − + 1~3 − + as the floating viewer's (the left pair the least, the right the most), a drawer of its own hung
-   under the row, as the floating 태그's is: the row keeps its size (a line inside made it a box twice as tall, all of
-   it gap), and the drawer, the row's child, slides with it. */
-[x-omni-vn] [data-vn-counts]{display:none;position:absolute;left:0;top:calc(100% + 6px);align-items:center;gap:6px;width:max-content;padding:6px;background:rgba(10,9,17,.94);border:1px solid var(--line);border-left:0;border-radius:0 14px 14px 0;animation:vn-counts-in .18s ease-out}
-[x-omni-vn] [data-vn-counts] button{font-size:22px}
-[x-omni-vn] [data-vn-range]{min-width:54px;text-align:center;font:600 15px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#efe9da}
+/* Its 🔢: 최소 − 1 + 최대 − 3 + as the floating viewer's, a drawer of its own hung under the row, as the floating 태그's
+   is: the row keeps its size (a line inside made it a box twice as tall, all of it gap), and the drawer, the row's
+   child, slides with it. Narrower than the row above it. */
+[x-omni-vn] [data-vn-counts]{display:none;position:absolute;left:0;top:calc(100% + 6px);align-items:center;gap:4px;width:max-content;padding:6px;background:rgba(10,9,17,.94);border:1px solid var(--line);border-left:0;border-radius:0 14px 14px 0;animation:vn-counts-in .18s ease-out}
+[x-omni-vn] [data-vn-counts] button{width:36px;font-size:22px}
+[x-omni-vn] [data-vn-range]{display:none}
+[x-omni-vn] [data-vn-ctag]{font:12px/1 system-ui,sans-serif;color:var(--mute,#a49c8c);padding-left:2px}
+[x-omni-vn] [data-vn-ctag="max"]{padding-left:8px}
+[x-omni-vn] [data-vn-cnum]{min-width:22px;text-align:center;font:600 15px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#efe9da}
 /* 요소: a bot's own elements as stickers (inert: their buttons are the chat's, not the stage's), 편집, the end's choices.
    Over the people (the one speaking stands at 3 too, painted before; at 2 a sticker went under them), under the box. */
 [x-omni-vn] [data-vn-stickers]{position:absolute;inset:0;z-index:3;pointer-events:none}
@@ -289,10 +292,12 @@ export const STATIC_CSS = `
 export const CAST_CHIPS = 6;
 // 태그's row: the message controls' own kinds, each `m` + its kind (mtag, mregen …).
 const TAG_BAR = MESSAGE_CONTROL_KINDS.map(([kind, icon, label]) => `<button data-vn-act="m${kind}" type="button" title="${label}" aria-label="${label}">${icon}</button>`).join('');
-// Its 🔢 row: each step `c` + its name without the dash (cmindown …), the range between the pairs.
+// Its 🔢 row: each step `c` + its name without the dash (cmindown …). 최소 − n + 최대 − m +: each number between its
+// own − and +, named (− + n~m − + did not say which pair moved which). The range as one text stays, hidden, for what reads it.
 export const COUNT_STEPS = [['cmindown', '−', '최소 줄이기'], ['cminup', '+', '최소 늘리기'], ['cmaxdown', '−', '최대 줄이기'], ['cmaxup', '+', '최대 늘리기']] as const;
 const countButton = ([act, glyph, label]: typeof COUNT_STEPS[number]) => `<button data-vn-act="${act}" type="button" title="${label}" aria-label="${label}">${glyph}</button>`;
-const COUNT_BAR = `${countButton(COUNT_STEPS[0])}${countButton(COUNT_STEPS[1])}<span data-vn-range></span>${countButton(COUNT_STEPS[2])}${countButton(COUNT_STEPS[3])}`;
+const COUNT_BAR = `<span data-vn-range></span><span data-vn-ctag>최소</span>${countButton(COUNT_STEPS[0])}<span data-vn-cnum="min"></span>${countButton(COUNT_STEPS[1])}`
+  + `<span data-vn-ctag="max">최대</span>${countButton(COUNT_STEPS[2])}<span data-vn-cnum="max"></span>${countButton(COUNT_STEPS[3])}`;
 const CHIPS = Array.from({ length: CAST_CHIPS }, (_, i) => `<button data-vn-act="cgc${i + 1}" type="button"></button>`).join('');
 // VOICE and AUTO sit up top: the bottom row keeps 기록 · 나레이션 · BGM · 효과음 and the arrows, big enough for a finger on a phone.
 // 최신 is beside 메시지's foot (it was next to 기록, and a finger meant for 기록 took it); VOICE opens 소리's panel under it.
@@ -511,7 +516,7 @@ export function stageCss(s: StageState): string {
     s.rate !== undefined ? `[x-omni-vn] [data-vn-act="rate"]::after{content:"${Number(s.rate)}×"}@media (max-width:380px){[x-omni-vn] [data-vn-act="rate"]::after{content:"${Number(s.rate)}"}}` : '',
     s.rates ? '[x-omni-vn] [data-vn-rates]{display:flex}[x-omni-vn] [data-vn-menu] [data-vn-act="rate"]{color:var(--gold)}' : '',
     s.tags ? '[x-omni-vn] [data-vn-tagbar]{translate:0 0}[x-omni-vn] [data-vn-act="tags"]{opacity:0}' : '',
-    s.tags && s.counts ? `[x-omni-vn] [data-vn-counts]{display:flex}[x-omni-vn] [data-vn-tagbar] [data-vn-act="mcounts"]{background:rgba(227,194,122,.28)}[x-omni-vn] [data-vn-range]::after{content:${JSON.stringify(s.counts)}}` : '',
+    s.tags && s.counts ? `[x-omni-vn] [data-vn-counts]{display:flex}[x-omni-vn] [data-vn-tagbar] [data-vn-act="mcounts"]{background:rgba(227,194,122,.28)}[x-omni-vn] [data-vn-range]::after{content:${JSON.stringify(s.counts)}}[x-omni-vn] [data-vn-cnum="min"]::after{content:${JSON.stringify(s.counts.split('~')[0] ?? '')}}[x-omni-vn] [data-vn-cnum="max"]::after{content:${JSON.stringify(s.counts.split('~')[1] ?? s.counts)}}` : '',
     s.back ? `[x-omni-vn] [data-vn-act="back"]{display:inline-flex;left:${s.back.x}%;top:${s.back.y}%}` : '',
     s.pink ? `[x-omni-vn] [data-vn-act="pink"]{display:inline-flex}${s.pinkBusy ? '[x-omni-vn] [data-vn-act="pink"]{opacity:.7}[x-omni-vn] [data-vn-act="pink"]::before{border-color:rgba(236,72,153,.3);border-top-color:#ec4899;background:transparent;animation:vn-spin .8s linear infinite}' : ''}` : '',
   ].filter(Boolean).join('\n');

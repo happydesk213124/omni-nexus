@@ -419,7 +419,7 @@ async function nxFloatMountTimed(mark) {
       await Promise.all(attrs.map(([name, value]) => node.setAttribute(name, value)));
       return node;
     };
-    const [root, icon, head, spanL, stage, pixels, resize, foldGrip, mark, miniLabel, job, mini, foldGrid, cardNode, soundSlot, quick, quickLabel, quickRange, panel] = await Promise.all([
+    const [root, icon, head, spanL, stage, pixels, resize, foldGrip, mark, miniLabel, job, mini, foldGrid, cardNode, soundSlot, quick, quickLabel, quickRange, panel, quickMinTag, quickMin, quickMaxTag, quickMax] = await Promise.all([
       make("div", {style:"display:none;"}, [["x-nx-float", "1"]]),
       make("div", {}, [["x-nx-float-icon", "1"]]),
       make("div", {}, [["x-nx-float-head", "1"]]),
@@ -436,10 +436,13 @@ async function nxFloatMountTimed(mark) {
       make("div", {style:"display:none;"}, [["x-nx-float-card", "1"]]),
       make("div", {style:"display:none;"}, [["x-nx-float-sound", "1"]]),
       make("div", {style:"display:none;"}, [["x-nx-float-quick", "1"], ["x-nx-float-counts", "1"]]),
-      make("span", { text: "한 답장에 그릴 장수 (적게 ~ 많게)" }, [["x-nx-float-quicklabel", "1"]]),
+      make("span", { text: "한 답장에 그릴 장수" }, [["x-nx-float-quicklabel", "1"]]),
       make("span", {}, [["x-omni-count-value", "range"]]),
       // What the plugin paints under 설정's own row, and all of 인물's card (src/image-ui/deck-cards.ts).
       make("div", {style:"display:none;"}, [["x-nx-float-panel", "1"]]),
+      // 최소 − 3 +  최대 − 7 +: each number between its own − and +, named, so which pair moves which reads at a glance.
+      make("span", { text: "최소" }, [["x-nx-float-quicktag", "min"]]), make("span", {}, [["x-nx-float-quicknum", "min"]]),
+      make("span", { text: "최대" }, [["x-nx-float-quicktag", "max"]]), make("span", {}, [["x-nx-float-quicknum", "max"]]),
     ]);
     // ‹ › with this message's dots: on the picture when it is up, on the mini bar when it is folded away.
     const [navMain, navInfo, navDots, navCount, navBtns, navFold, navFoldCount] = await Promise.all([
@@ -468,7 +471,7 @@ async function nxFloatMountTimed(mark) {
     nxFloatRoot = root; nxFloatHead = head; nxFloatStage = stage;
     nxFloatResize = resize; nxFloatFoldGrip = foldGrip; nxFloatFoldGrid = foldGrid;
     nxFloatIcon = icon; nxFloatMini = mini; nxFloatMiniLabel = miniLabel; nxFloatJob = job;
-    nxFloatCardNode = cardNode; nxFloatSoundSlot = soundSlot; nxFloatQuick = quick; nxFloatQuickRange = quickRange; nxFloatPanel = panel;
+    nxFloatCardNode = cardNode; nxFloatSoundSlot = soundSlot; nxFloatQuick = quick; nxFloatQuickRange = quickRange; nxFloatPanel = panel; nxFloatQuickMin = quickMin; nxFloatQuickMax = quickMax;
     // Every button's handle is kept: where each one is gets read once the layout changes (nxFloatMeasureHits), and a
     // press or a tap is told from that with no call.
     nxFloatButtons = []; nxFloatDeckBtns = {};
@@ -499,15 +502,18 @@ async function nxFloatMountTimed(mark) {
       wireBtns(NX_FLOAT_GRID_BTNS,foldGrid,(kind,label)=>nxFloatGlyph(kind,18)+'<span>'+label+'</span>'),
       wireBtns([["compact",""]],foldGrip,()=>nxFloatGlyph('min',14)),
       wireBtns(NX_FLOAT_NAV_BTNS,navBtns,arrow),wireBtns(NX_FLOAT_NAV_BTNS,navFold,arrow),
-      // 설정: how many pictures a reply gets (− + the least, − + the most), then 스타일 and 노트.
+      // 설정: how many pictures a reply gets (최소 − n +, 최대 − n +), then 스타일 and 노트. Where each sits is the style
+      // sheet's (flex order), so the parts go in together with no more bridge rounds. The range as one text stays,
+      // hidden, for what reads it.
       (async()=>{
         await quick.appendChild(quickLabel);
         await wireBtns([["min-down","−"],["min-up","+"]],quick);
         await quick.appendChild(quickRange);
         await wireBtns([["max-down","−"],["max-up","+"],["preset","스타일"],["note","노트"]],quick);
       })(),
+      chain(quick, [quickMinTag, quickMin, quickMaxTag, quickMax]),
     ]);
-    await omniRelease(spanL);await omniRelease(navBtns);await omniRelease(quickLabel);
+    await omniRelease(spanL);await omniRelease(navBtns);await omniRelease(quickLabel);await omniRelease(quickMinTag);await omniRelease(quickMaxTag);
     // The sound side (src/services/sound-deck.ts) paints 대사 and 음악 into the card's slot and what is being read
     // into the mini bar; it says when its card changed size, and may ask for a card itself.
     try {
@@ -599,7 +605,7 @@ async function nxFloatDispose(resetSession = true) {
   nxFloatReadingIndex=-1;nxFloatStructureDirty=true;
   nxFloatBounds = null;
   nxFloatCss = null; nxFloatRoot = null; nxFloatImage = null;
-  nxFloatCard = ''; nxFloatCardNode = null; nxFloatSoundSlot = null; nxFloatQuick = null; nxFloatQuickRange = null; nxFloatPanel = null;
+  nxFloatCard = ''; nxFloatCardNode = null; nxFloatSoundSlot = null; nxFloatQuick = null; nxFloatQuickRange = null; nxFloatPanel = null; nxFloatQuickMin = null; nxFloatQuickMax = null;
   nxFloatCardBounds = null; nxFloatCardKey = ''; nxFloatLit.clear(); nxFloatMini = null; nxFloatMiniLabel = null; nxFloatDeckBtns = {}; nxFloatFavBtn = null; nxFloatJob = null;
   clearInterval(nxFloatJobTimer); nxFloatJobTimer = 0;
   nxFloatHead = null; nxFloatStage = null;

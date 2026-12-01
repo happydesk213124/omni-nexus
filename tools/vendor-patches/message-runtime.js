@@ -255,15 +255,21 @@ async function omniToggleCounts(footer,key) {
   if(existing){const hidden=await existing.getAttribute('x-omni-hidden')==='1';await existing.setAttribute('x-omni-hidden',hidden?'0':'1');await existing.setStyleAttribute(hidden?'display:flex;gap:6px;align-items:center':'display:none');if(hidden)await omniRefreshCountLabels();return;}
   const doc=t.hostDoc || omniFooterDoc,card=t.backendSettings?.card || {};
   const panel=await H(doc,'div',{className:'x-omni-counts'});await panel.setAttribute('x-omni-counts','1');await panel.setStyleAttribute('display:flex;gap:6px;align-items:center');
+  // 최소 − n +  최대 − m +: each number between its own − and +, named (it was − + n~m − +, which pair moved which
+  // did not read). The range as one text stays, hidden, for what reads it.
   const range=await H(doc,'span',{text:Number(card.image_min || 1)+'~'+Number(card.image_max || card.image_min || 1)});
-  await range.setAttribute('x-omni-count-value','range');
+  await range.setAttribute('x-omni-count-value','range');await range.setStyleAttribute('display:none');await panel.appendChild(range);
   for(const name of ['min','max']) {
-    if(name==='max')await panel.appendChild(range);
+    const tag=await H(doc,'span',{text:name==='min'?'최소':'최대'});
+    await tag.setStyleAttribute(name==='max'?'margin-left:8px;opacity:.7;font-size:.85em':'opacity:.7;font-size:.85em');await panel.appendChild(tag);
     for(const [suffix,label] of [['down','−'],['up','+']]) {
       const button=await H(doc,'button',{text:label});
       await button.setAttribute('x-omni-action',name+'-'+suffix);await button.setAttribute('x-omni-target',String(key));await panel.appendChild(button);
+      if(suffix==='down'){
+        const value=await H(doc,'span',{text:String(name==='min'?Number(card.image_min || 1):Number(card.image_max || card.image_min || 1))});
+        await value.setAttribute('x-omni-count-value',name);await value.setStyleAttribute('min-width:1.4em;text-align:center;font-weight:700');await panel.appendChild(value);
+      }
     }
-    if(name==='min')await panel.appendChild(range);
   }
   await footer.appendChild(panel);
 }
@@ -283,8 +289,9 @@ async function omniWriteCount(kind) {
 async function omniRefreshCountLabels() {
   const card=t.backendSettings?.card || {},doc=t.hostDoc || omniFooterDoc;
   if(!doc)return;
-  for(const node of await nxUnwrapSafeNodes(await doc.querySelectorAll('[x-omni-count-value="range"]'))) {
-    try {await node.setTextContent(Number(card.image_min || 1)+'~'+Number(card.image_max || card.image_min || 1));} finally {await omniRelease(node);}
+  const min=Number(card.image_min || 1),max=Number(card.image_max || card.image_min || 1),said={range:min+'~'+max,min:String(min),max:String(max)};
+  for(const name of ['range','min','max'])for(const node of await nxUnwrapSafeNodes(await doc.querySelectorAll('[x-omni-count-value="'+name+'"]'))) {
+    try {await node.setTextContent(said[name]);} finally {await omniRelease(node);}
   }
 }
 async function omniDisposeMessageRuntime() {
