@@ -6,13 +6,14 @@ import { moveBody, NEW_FOLDER, pickFile, saveFile, type ListTools, type Provider
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
 import { FACE_LIST, faceCostumes, facesReady, loadFaces, onFaces } from './chars-faces';
 import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAct } from './chars-voice';
-import { CHAR_LIST, charPicture, costumeOptions, loadCharacters, onCharacters } from './lists-chars';
+import { CHAR_LIST, charPicture, costumeOptions, listIsGlobal, loadCharacters, onCharacters } from './lists-chars';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
 import { STYLE_LIST, stylePicture } from './lists-style';
 import { VOICE_LIST } from './lists-voice';
 import { effectOptions, WORD_LIST } from './lists-words';
 import { psGet, psSet } from '../storage/device-store';
 import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
+import { importBody, loadImport, makeFromText, runImport, toggleImport } from './chars-make';
 import { loadChatNote, noteStyles, onChatNote } from './chatnote';
 import { clearLog, logBody, logText, newsBody } from './news';
 import { loadNotes, presetOptions } from './notes';
@@ -101,7 +102,11 @@ const HOOKS = {
   sync({ V, R, sheet, stack }: { V: Record<string, unknown>; R: Record<string, ShellRow>; sheet?: Sheet | null; stack?: Sheet[] }): void {
     seen(sheet, stack);
     opened = sheet ?? null;
-    if (sheet && !prepared.has(sheet)) { prepared.add(sheet); listOf(sheet)?.open?.(String(sheet.arg || '')); if (sheet.key === 'note') void loadChatNote(); }
+    if (sheet && !prepared.has(sheet)) {
+      prepared.add(sheet); listOf(sheet)?.open?.(String(sheet.arg || ''));
+      if (sheet.key === 'note') void loadChatNote();
+      if (sheet.key === 'charImport') void loadImport(() => { if (host?.isConnected) api?.redraw(); });
+    }
     // What the clip sheet shows depends on what it is for: a new sound (by address, file or made) or one that exists.
     V.clipNew = clipNew() ? '1' : '0';
     V.clipKind = clipKind();
@@ -165,6 +170,20 @@ const HOOKS = {
     if (name === '빠른 설정') { void openQuickSetup(); return true; }
     if (!api) return false;
     const ui = api;
+    // 캐릭터 ⋯: the model writes a character from a description, or from lorebook entries and personas picked in the sheet.
+    if (sheet?.key === 'charMake' && name === '캐릭터 만들기') {
+      ui.toast('캐릭터를 만드는 중…');
+      void makeFromText(String(read('ui:charAsk') || ''), listIsGlobal()).then(async said => { await write('ui:charAsk', ''); ui.closeLayer('sheet'); ui.toast(said); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 160)));
+      return true;
+    }
+    if (sheet?.key === 'charImport') {
+      if (name.startsWith('가져올 것 · ')) { if (toggleImport(name.slice('가져올 것 · '.length))) ui.redraw(); return true; }
+      if (name === '고른 것 가져오기') {
+        ui.toast('캐릭터로 만드는 중…');
+        void runImport(listIsGlobal()).then(said => { ui.closeLayer('sheet'); ui.toast(said); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 160)));
+        return true;
+      }
+    }
     // The row a button sits on says what it is about (two rows can both have a 비우기).
     const where = String((ui.R[el.closest<HTMLElement>('[data-id]')?.dataset.id || ''] as { n?: string } | undefined)?.n || '');
     if (buttonAct(name, where, sheet ? sheet.key : atHome ? 'home' : area, { toast: ui.toast, redraw: ui.redraw, confirm: (question, run) => confirm(question, run, ui) })) return true;
@@ -228,6 +247,7 @@ const HOOKS = {
   body(sheet: Sheet): string | undefined {
     if (!api) return undefined;
     if (sheet.key === 'news') return newsBody();
+    if (sheet.key === 'charImport') return importBody();
     if (sheet.key === 'log') return logBody();
     const list = listNow();
     if (sheet.key === 'item' && list?.move) return moveBody(list, api.V[NEW_FOLDER], sheet.arg === '+');

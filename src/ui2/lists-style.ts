@@ -160,6 +160,21 @@ export const STYLE_LIST: Provider = {
       }
       if (what === '2순위로') { void writeMany({ 'card.secondary_preset_id': second() === id ? '' : id }).then(() => tools.redraw()); return true; }
     }
+    // A NovelAI picture's own settings (its artist and quality tags, its negative, its guidance) become a new style.
+    if (name === '그림 파일에서 스타일 읽기') {
+      void tools.file('image/*').then(async file => {
+        if (!file) return;
+        tools.toast('그림에서 스타일을 읽는 중…');
+        const read = await actions()?.request?.('/v1/presets/from-image', { image_b64: await base64(file) }, 60000) as { ok?: boolean; error?: { message?: string }; positive?: string; negative?: string; cfg_scale?: number; cfg_rescale?: number; model_family?: string } | undefined;
+        if (!read || read.ok === false) throw new Error(read?.error?.message || '그림에서 스타일을 읽지 못했어요');
+        const title = file.name.replace(/\.[^.]+$/, '').slice(0, 40) || `새 스타일 ${presets().length + 1}`;
+        const made: StylePreset = { id: `preset_${Date.now()}`, name: title, positive: read.positive || '', negative: read.negative || '', model_family: read.model_family === 'v5' ? 'v5' : 'v4',
+          ...(read.cfg_scale != null ? { cfg_scale: read.cfg_scale } : {}), ...(read.cfg_rescale != null ? { cfg_rescale: read.cfg_rescale } : {}) };
+        await save([...presets(), made]);
+        tools.close(); tools.toast(`「${title}」 스타일을 만들었어요`); tools.redraw();
+      }).catch(fail);
+      return true;
+    }
     const ids = tools.chosen();
     if (name === '고른 것 삭제') {
       if (!ids.length) { tools.toast('고른 것이 없어요'); return true; }

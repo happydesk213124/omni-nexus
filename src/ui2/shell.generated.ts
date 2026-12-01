@@ -1206,6 +1206,16 @@ SHEETS.marks = { title: () => '효과음 표시 모양', sub: '바로 저장', s
   { id: 'markOpen', n: '앞 글자', k: 'text', v: '§', ph: '§' }, { id: 'markClose', n: '뒤 글자', k: 'text', v: '§', ph: '§' },
 ] }] };
 for (const sec of AREAS.sound.sections) for (const row of [...(sec.rows || []), ...(sec.adv || [])]) if (row.n === '효과음 표시 모양') row.open = 'marks';
+/* 캐릭터 ⋯ › 모델에게 만들게 하기: 설명을 적으면 글 모델이 외형을 써서 지금 보는 목록(이 채팅 / 전역)에 더한다 */
+SHEETS.charMake = { title: () => '모델에게 만들게 하기', sections: [{ t: '어떤 캐릭터', rows: [
+  { id: 'charAsk', n: '설명', k: 'area', v: '', ph: '예: 린의 언니. 20대 중반, 검은 단발, 정장 차림' },
+] }], foot: [['캐릭터 만들기', 'pri']] };
+/* 캐릭터 ⋯ › 로어북 · 페르소나에서 가져오기: 고른 항목을 글 모델이 읽어 캐릭터로 만든다 */
+SHEETS.charImport = { title: () => '로어북 · 페르소나에서', html: () => `<p class="hint">고른 항목을 글 모델이 읽어 캐릭터로 만들어요 · 1개 고름</p><div class="card lines"><button class="hit cur">린<em>로어북 · 검은 단발, 교복</em></button><button class="hit">한진우<em>로어북 · 정장, 안경</em></button><button class="hit">나<em>페르소나</em></button></div>`, foot: [['고른 것 가져오기', 'pri']] };
+for (const row of SHEETS['menu:캐릭터'].sections[0].rows) {
+  if (row.n === '모델에게 만들게 하기') row.open = 'charMake';
+  if (row.n === '로어북 · 페르소나에서 가져오기') row.open = 'charImport';
+}
 /* 이 채팅 노트: 이 채팅 탭은 이 채팅의 노트(앞 · 뒤 · 지금 장소)와 이 채팅이 쓸 스타일, 이 캐릭터 탭은 그 봇의 노트와 스타일.
    스타일은 채팅 → 캐릭터 → 전체 설정 순으로 따른다. 옷 상태는 인물마다 따로라 캐릭터 쪽에서 정한다 (실제 창에서는 뺀다) */
 {
@@ -1586,6 +1596,7 @@ const BIND = [
   ['#noteBotStyle', 'nte:bot.preset', { v: '', special: 'pick' }], ['#noteBotBefore', 'nte:bot.prefix', {}], ['#noteBotAfter', 'nte:bot.suffix', {}],
   ['#rosterStore', 'rst:place', { v: 'lorebook' }],
   ['#markOpen', 'mrk:open', {}], ['#markClose', 'mrk:close', {}],
+  ['#charAsk', 'ui:charAsk', {}],
   // 스타일 편집 시트
   ['@style/기본/이름', 'sty:name', {}], ['@style/기본/모델', 'sty:family', { v: 'v4' }], ['@style/기본/쓰는 순서', 'sty:order', {}],
   ['@style/기본/넣을 태그', 'sty:positive', {}], ['@style/기본/뺄 태그', 'sty:negative', {}],
@@ -1650,6 +1661,7 @@ const SAY = {
   '메인 태거 노트': '답장을 그림 태그로 바꾸는 모델에게 전하는 말이에요.',
   '만화 노트': '만화 칸을 짜는 모델에게 전하는 말이에요.',
   '이 채팅 노트': '이 채팅에서만 덧붙는 말이에요.',
+  '설명': '누구인지, 어떻게 생겼는지 적어요. 글 모델을 한 번 써요.',
   '앞 글자': '소리 낱말 앞에 적는 글자예요.',
   '뒤 글자': '소리 낱말 뒤에 적는 글자예요.',
   '에셋 태거 노트': '외형과 옷을 읽는 모델에게 전하는 말이에요.',

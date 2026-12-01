@@ -40,6 +40,8 @@ export function onCharacters(redraw: () => void): void { changed = redraw; }
 /** The character the sheet is editing, and the bot whose chat the list is open on (for the tabs kept in other files). */
 export const currentCharacter = (): CharacterRecord | undefined => current();
 export const openBot = (): string => target.character_id;
+/** Whether the list is showing the shared roster (전역 캐릭터): what a new character made from the ⋯ menu joins. */
+export const listIsGlobal = (): boolean => scopeNow === 'global';
 const scopeId = (scope: Scope): string => (scope === 'global' ? GLOBAL : target.session_id);
 const current = (): CharacterRecord | undefined => rows[editing.scope].find(row => String(row.id) === editing.id);
 const costumesOf = (record: CharacterRecord): Costume[] => (Array.isArray(record.costumes) && record.costumes.length ? record.costumes as unknown as Costume[] : [{ name: 'default' }]);
