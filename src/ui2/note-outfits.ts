@@ -1,6 +1,6 @@
 import { getCharRefAssetBytes } from '../services/char-ref-module';
 import { readOutfits, setOutfit, wearLabel, type OutfitPerson } from '../image-ui/chat-outfits';
-import { WEAR_STATES, wearOf, type WearState } from '../domain/character/wear-state';
+import { WEAR_STATES, wearFrom, wearOf, type Wear, type WearState } from '../domain/character/wear-state';
 
 /**
  * 이 채팅 노트 › 인물: each person of this chat with the costume and the state of dress they have in it, as 1.x's 세션
@@ -80,7 +80,7 @@ export function noteOutfitsBody(field: Record<string, unknown>): string {
   const words = String(field[NOTE_FIND_FIELD] ?? '');
   const shown = people.filter(one => matches(one, words) || one.id === chosen);
   // The box: the same pill as a list's 찾기, with × at its end while it has words.
-  const box = `<label class="find" style="margin:0 0 10px;background:var(--panel-2)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`
+  const box = `<label class="find" style="flex:none;margin:0 0 10px;background:var(--panel-2)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`
     + `<input placeholder="${found === null ? '이 답장에 나온 인물을 찾는 중…' : '이름 찾기 · 쉼표로 여럿'}" data-in="${NOTE_FIND_FIELD}" value="${esc(words)}">`
     + (words ? '<button data-act="노트 인물 찾기 비우기" aria-label="찾기 비우기" style="flex:none;width:28px;height:28px;margin-right:-6px;border-radius:50%;display:grid;place-items:center;font-size:18px;line-height:1;color:var(--mute)">×</button>' : '')
     + '</label>';
@@ -91,39 +91,45 @@ export function noteOutfitsBody(field: Record<string, unknown>): string {
   }).join('');
   const none = shown.length ? '' : `<p class="hint" style="margin:6px 4px">「${esc(words)}」에 맞는 인물이 없어요 · ×를 누르면 모두 보여요</p>`;
   const one = people.find(person => person.id === chosen);
-  return `<p class="hint" style="margin:0 4px 10px">이 채팅에서 각자 입은 옷과 옷 상태예요. 누르면 아래에서 바꿔요.</p>${box}${none}${rows ? `<section><div class="card">${rows}</div></section>` : ''}${one ? barHtml(one) : ''}`;
+  // A column the sheet's height at least: a short list leaves the bar at the foot, not under the last row mid-sheet.
+  return `<div style="min-height:100%;display:flex;flex-direction:column"><p class="hint" style="margin:0 4px 10px">이 채팅에서 각자 입은 옷과 옷 상태예요. 누르면 아래에서 바꿔요.</p>${box}${none}${rows ? `<section><div class="card">${rows}</div></section>` : ''}${one ? barHtml(one) : ''}</div>`;
 }
 
-/** The two choices of the bar under the list (a <select> each, so the window's `changed` hears them). */
+/** The bar's costume choice (a tile) and its state of dress (a chip), as the window's `changed` would hear them. */
 export const NOTE_COSTUME_FIELD = 'noteCostume', NOTE_WEAR_FIELD = 'noteWear';
 
-/** The costume tiles are up over the bar (its picture or the costume's name was tapped). */
+/** The costume tiles are up over the bar (its picture was tapped). */
 let pickingCostume = false;
+type Chip = 'on' | 'half' | 'off' | 'torn';
+const CHIPS: [Chip, string][] = [['on', '입음'], ['half', '풀어짐'], ['off', '벗음'], ['torn', '찢어짐']];
 
 /**
  * The person picked, in a bar at the foot of the list (the 2.0 lists' selection bar: what 수정 · 삭제 sit in for a
- * character): the costume's picture, the costume's name, and 옷 상태 as a choice. The picture (or the name) opens the
- * costumes as picture tiles over the bar, scrolled through, one tap to wear one. Each is saved as it is chosen. It
- * folded open under the row before, costume tiles and three rows of buttons, and pushed the rest of the list down.
+ * character), as the reader drew it: the costume's picture on the left, then 위 and 아래, each a row of chips (입음 ·
+ * 풀어짐 · 벗음 · 찢어짐). The picture opens the costumes as picture tiles over the bar, a scroll of their own, one tap
+ * to wear one. Each is saved as it is chosen. It folded open under the row before and pushed the list down.
  */
 function barHtml(one: OutfitPerson): string {
   const index = Math.max(0, one.costumes.findIndex(look => look.name === one.costume));
   const face = picture(one.costumes[index]?.picture || one.picture);
+  const now = wearOf(one.wear);
   // Someone kept clothed is offered only their clothes on, whole or torn (wearChoices).
-  const states = one.clothedOnly ? WEAR_STATES.filter(state => state === 'clothed' || state === 'torn') : [...WEAR_STATES];
-  const tiles = pickingCostume ? one.costumes.map((look, at) => {
-    const shot = picture(look.picture);
-    return `<button class="item${at === index ? ' on' : ''}" data-act="노트 옷 · ${at}"><span class="pic"${shot ? ` style="background-image:url('${esc(shot)}');background-size:cover;background-position:top center"` : ''}>${shot ? '' : esc(costumeName(look.name, at).slice(0, 1))}</span><b>${esc(costumeName(look.name, at))}</b></button>`;
-  }).join('') : '';
+  const chips = one.clothedOnly ? CHIPS.filter(([chip]) => chip === 'on' || chip === 'torn') : CHIPS;
+  const half = (label: string, part: 'top' | 'bottom'): string => `<div class="nbhalf"><b>${label}</b><div class="nbchips">${chips.map(([chip, name]) => {
+    const on = chip === 'torn' ? now.torn : !now.torn && now[part] === chip;
+    return `<button class="${on ? 'on' : ''}" data-act="노트 ${label} · ${chip}" aria-pressed="${on}">${name}</button>`;
+  }).join('')}</div></div>`;
+  // The tiles scroll inside a box of their own: the grid itself as the scroller squeezed its rows and the tiles lay
+  // over each other.
   const costumes = pickingCostume
-    ? `<div style="display:flex;align-items:center;gap:8px;margin:0 2px 6px"><b style="flex:1;font-size:var(--f-s)">${esc(one.name)} · 의상 고르기</b><button class="btn sm" data-act="노트 옷 닫기" style="flex:none">닫기</button></div>`
-      + `<div style="max-height:min(46vh,340px);overflow:auto;margin:0 0 8px;padding:2px"><div class="grid picks" style="margin-top:0">${tiles}</div></div>`
+    ? `<div class="nbpop"><header><b>${esc(one.name)} · 옷 고르기</b><button class="btn sm" data-act="노트 옷 닫기">닫기</button></header><div class="nbscroll"><div class="nbtiles">${one.costumes.map((look, at) => {
+      const shot = picture(look.picture);
+      return `<button class="nbtile${at === index ? ' on' : ''}" data-act="노트 옷 · ${at}"${shot ? ` style="background-image:url('${esc(shot)}')"` : ''}>${shot ? '' : `<i>${esc(costumeName(look.name, at).slice(0, 1))}</i>`}<span>${esc(costumeName(look.name, at))}</span></button>`;
+    }).join('')}</div></div></div>`
     : '';
-  return `<div class="libbar" style="display:block">${costumes}<div style="display:flex;align-items:center;gap:8px">`
-    + `<button class="thumb" data-act="노트 옷 고르기" aria-label="의상 고르기" style="order:0;flex:none;width:44px;height:44px;${face ? `background-image:url('${esc(face)}');background-size:cover;background-position:top center` : ''}${pickingCostume ? ';outline:2px solid var(--accent)' : ''}"></button>`
-    + `<button class="btn sm" data-act="노트 옷 고르기" style="order:0;flex:1 1 0;min-width:0;justify-content:space-between;height:36px"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">의상 · ${esc(costumeName(one.costume, index))}</span><span aria-hidden="true">${pickingCostume ? '▴' : '▾'}</span></button>`
-    + `<select data-in="${NOTE_WEAR_FIELD}" aria-label="옷 상태" style="order:0;flex:0 1 120px;min-width:0;height:36px">${states.map(state => `<option value="${state}"${state === one.wear ? ' selected' : ''}>${esc(wearLabel(state))}</option>`).join('')}</select>`
-    + '</div></div>';
+  return `<div class="libbar notebar">${costumes}`
+    + `<button class="nbpick" data-act="노트 옷 고르기" aria-label="옷 고르기" aria-expanded="${pickingCostume}"${face ? ` style="background-image:url('${esc(face)}')"` : ''}><em>${pickingCostume ? '▾' : '▴'}</em><span>${esc(costumeName(one.costume, index))}</span></button>`
+    + `<div class="nbhalves">${half('위', 'top')}${half('아래', 'bottom')}</div></div>`;
 }
 
 /** A choice of the bar: saved for the picked person at once. True when it was one of its own. */
@@ -158,5 +164,16 @@ export function noteOutfitsAct(name: string, toast: (text: string) => void): boo
   if (name === '노트 옷 닫기') { pickingCostume = false; changed(); return true; }
   // A costume tile: worn at once, and the tiles go.
   if (name.startsWith('노트 옷 · ')) { pickingCostume = false; noteOutfitsChange(NOTE_COSTUME_FIELD, name.slice('노트 옷 · '.length), toast); changed(); return true; }
+  // A chip of 위 or 아래: that half as chosen (the other as it is); 찢어짐 is the clothes on, torn, both halves.
+  const chip = /^노트 (위|아래) · (on|half|off|torn)$/.exec(name);
+  const one = people.find(person => person.id === chosen);
+  if (chip && one) {
+    const now = wearOf(one.wear), part = chip[1] === '위' ? 'top' : 'bottom', value = chip[2] as Chip;
+    const next = value === 'torn' ? (now.torn ? wearFrom({ top: 'on', bottom: 'on', torn: false }) : 'torn')
+      : wearFrom({ top: now.torn ? 'on' : now.top, bottom: now.torn ? 'on' : now.bottom, [part]: value, torn: false } as Wear);
+    noteOutfitsChange(NOTE_WEAR_FIELD, next, toast);
+    changed();
+    return true;
+  }
   return false;
 }
