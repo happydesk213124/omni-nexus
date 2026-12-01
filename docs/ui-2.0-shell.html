@@ -505,6 +505,8 @@ button.thumb { border: 0; padding: 0; cursor: zoom-in; }
    picture, a name and a line made each tile half again as tall and the grid twice as long. One rule for every list
    (배경, 캐릭터, 갤러리, 목소리, 음악, 효과음, 스타일) and the pickers (이 채팅 노트's styles). */
 .item { position: relative; display: block; }
+/* (the picture is a span too: the old pull-up of the line under the name lifted it into the row above) */
+.item > .pic { margin: 0; }
 .item .pic::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 58%; background: linear-gradient(transparent, rgba(0, 0, 0, .8)); pointer-events: none; }
 .item.add .pic::after, .item .pic.word::after { display: none; }
 .item > b, .item > span:not(.pic) { position: absolute; left: 8px; right: 8px; margin: 0; pointer-events: none; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -513,9 +515,8 @@ button.thumb { border: 0; padding: 0; cursor: zoom-in; }
 .item > span:not(.pic) { bottom: 7px; font-size: 11px; line-height: 14px; color: rgba(255, 255, 255, .78); }
 /* the ▶ sits at the foot too: the words stop short of it */
 .item:has(.play) > b, .item:has(.play) > span:not(.pic) { right: 42px; }
-/* a tile with no picture: its letter (or word) a little up, clear of the words */
-.item .pic { padding-bottom: 18%; }
-.item .pic[style*="background-image"] { padding-bottom: 0; }
+/* a chip at the tile's top right: what kind it is (a style's model, NAI5 · NAI4.5) */
+.item .corner { position: absolute; top: 6px; right: 6px; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 10.5px; line-height: 20px; font-style: normal; font-weight: 700; background: rgba(0, 0, 0, .62); color: #fff; }
 /* the new-item tile and a folder say what they are in the middle, in the list's own colours */
 .item.add > b, .item.add > span:not(.pic) { color: var(--text); text-shadow: none; }
 .item.add > span:not(.pic) { color: var(--mute); }
@@ -2661,12 +2662,12 @@ const playBtn = (key, arg) => { const st = HOOKS.playState?.(key, arg) || ''; re
 function libHtml(lib) {
   const key = lib.menuKey || `${lib.sheet}-list`, multi = MULTI[key], picked = SEL[key];
   const find = String(V[`find:${key}`] || ''), scope = SCOPE[key] || 0;
-  /* an item is [name, sub, tag, id, img]: the mock ones have no id (their name stands in) and no picture */
+  /* an item is [name, sub, tag, id, img, corner] (corner: a chip at the top right, as a style's model): the mock ones have no id (their name stands in) and no picture */
   const all = HOOKS.items?.(lib, { key, find, scope }) || lib.items.filter(([name]) => !find || String(name).includes(find));
-  const tiles = all.map(([name, sub, tag, id, img]) => {
+  const tiles = all.map(([name, sub, tag, id, img, corner]) => {
     const arg = id ?? name, on = multi ? multi.has(arg) : picked === arg;
     const playable = lib.play && !multi && !String(id ?? '').startsWith('folder:') && !/^(📁|‹)/.test(String(name));
-    return `<button class="item${on ? ' on' : ''}" data-pick="${key}" data-open="${lib.sheet}" data-arg="${esc(arg)}"><span class="pic"${img ? ` style="background-image:url('${esc(img)}')"` : ''}>${playable ? playBtn(key, arg) : ''}${multi ? `<i class="check">${on ? '✓' : ''}</i>` : ''}${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}">${esc(tag.replace('!', ''))}</i>` : ''}${img ? '' : esc([...String(name)][0] || '')}</span><b>${esc(name)}</b><span>${esc(sub ?? '')}</span></button>`;
+    return `<button class="item${on ? ' on' : ''}" data-pick="${key}" data-open="${lib.sheet}" data-arg="${esc(arg)}"><span class="pic"${img ? ` style="background-image:url('${esc(img)}')"` : ''}>${playable ? playBtn(key, arg) : ''}${corner && !multi ? `<i class="corner">${esc(corner)}</i>` : ''}${multi ? `<i class="check">${on ? '✓' : ''}</i>` : ''}${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}">${esc(tag.replace('!', ''))}</i>` : ''}${img ? '' : esc([...String(name)][0] || '')}</span><b>${esc(name)}</b><span>${esc(sub ?? '')}</span></button>`;
   }).join('');
   const acts = HOOKS.acts?.(lib.menuKey, LIB_ACTS[lib.menuKey], lib) || LIB_ACTS[lib.menuKey] || [['수정', 'open']];
   const chosen = all.find(([name, , , id]) => (id ?? name) === picked);

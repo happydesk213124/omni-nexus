@@ -4,7 +4,8 @@
  * 1.x screen inside the frame (app.ts `OLD`).
  */
 /** A tile: its name, the line under it, a badge ('' for none, '!…' for a warning), its id, and a picture if it has one. */
-export type Item = [name: string, sub: string, tag: string, id: string, img?: string];
+/** corner: a chip at the tile's top right (a style's model). */
+export type Item = [name: string, sub: string, tag: string, id: string, img?: string, corner?: string];
 export interface Query { key: string; find: string; scope: number }
 
 export interface ListTools {

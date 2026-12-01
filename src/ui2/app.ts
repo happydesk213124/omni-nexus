@@ -368,6 +368,9 @@ const HOOKS = {
     // A face already picked and tapped again opens its editor (the 1.x window), not the shell's mock sheet.
     if (key === 'faceEdit-list' && api && opened?.key === 'char') { if (api.SEL[key] !== id) return false; FACE_LIST.act(`${id} · 편집`, tools(api, key)); return true; }
     if (LISTS[key]?.pick?.(id) === true) return true;
+    // A picture tapped again once it is the one picked (갤러리, 배경) opens it large, as its bar's 크게 보기 does: these
+    // lists have no sheet to open, and the shell said 「아직 연결되지 않았어요」.
+    if (api && (key === '갤러리' || key === '배경') && api.SEL[key] === id && !/^(folder|more):/.test(id) && LISTS[key]?.act(`${id} · 크게 보기`, tools(api, key))) return true;
     // The voice list opened from a character's sheet: a tap gives that voice to the character and goes back.
     if (key === '목소리' && opened?.key === 'voices' && sheetBelow()?.key === 'char') {
       void chooseVoice(id).then(done => { if (done) { api?.closeLayer('back'); api?.toast('목소리를 정했어요'); api?.redraw(); } });
