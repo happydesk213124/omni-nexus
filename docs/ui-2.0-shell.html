@@ -161,10 +161,17 @@ h2 { margin: 22px 4px 8px; font-size: var(--f-s); font-weight: 600; color: var(-
 /* a row shown only for one choice of the row above it (답장이 오면 자동으로 under 따로 생성): drawn as its child */
 .row.subrow { margin-left: 14px; border-left: 2px solid var(--accent-soft); background: var(--ghost); }
 .row.subrow + .kids { margin-left: 28px; }
-/* a sheet that is one text and nothing else (a prompt, a note, a pasted key file): the box takes the sheet's height,
-   not a few lines over an empty sheet */
-.sheet .body section:only-of-type > .card > .row.col:only-child textarea.field { min-height: max(220px, calc(100dvh - 340px)); }
-@media (min-width: 900px) { .sheet .body section:only-of-type > .card > .row.col:only-child textarea.field { min-height: max(260px, calc(100dvh - 260px)); } }
+/* One rule for every sheet: when what a sheet ends with is a text box (a prompt, a note, a preset's text, a key file,
+   말로 고치기), the box takes the rest of the sheet's height, down to its buttons, never a few lines over an empty
+   sheet. The sheet's body is a column; its last section, card, row and box grow into what is left. */
+.sheet .body { display: flex; flex-direction: column; }
+.sheet .body > * { flex: none; }
+.sheet .body > section:last-of-type:has(> .card > .row.col:last-child > .ctl > textarea.field) { flex: 1 0 auto; display: flex; flex-direction: column; }
+.sheet .body > section:last-of-type:has(> .card > .row.col:last-child > .ctl > textarea.field) > .card { flex: 1 0 auto; display: flex; flex-direction: column; }
+.sheet .body > section:last-of-type > .card > .row.col:last-child:has(> .ctl > textarea.field) { flex: 1 0 auto; }
+.sheet .body > section:last-of-type > .card > .row.col:last-child:has(> .ctl > textarea.field) > .name { flex: none; }
+.sheet .body > section:last-of-type > .card > .row.col:last-child > .ctl:has(> textarea.field) { flex: 1 0 auto; display: flex; flex-direction: column; }
+.sheet .body > section:last-of-type > .card > .row.col:last-child > .ctl > textarea.field { flex: 1 0 auto; min-height: 160px; }
 .fresh { animation: drop .22s var(--ease); }
 @keyframes drop { from { opacity: 0; transform: translateY(-6px); } }
 .adv { display: flex; width: 100%; align-items: center; justify-content: center; gap: 6px; height: 44px; border-top: 1px solid var(--line); color: var(--mute); font-size: var(--f-s); }
@@ -390,10 +397,8 @@ button.thumb { border: 0; padding: 0; cursor: zoom-in; }
 .sent .it small { display: block; font-size: var(--f-s); color: var(--mute); }
 .sent .it.drop b { text-decoration: line-through; color: var(--mute); }
 .sent .it.drop small { color: var(--bad); }
-/* 말로 고치기: the box is what the sheet is for, so it is given the room */
+/* 말로 고치기: the box is what the sheet is for, so it is given the room even where something follows it */
 .row[data-id="tellText"] textarea { min-height: 200px; }
-/* 작가의 노트: the text is the whole sheet, so it runs down to the buttons (the rows above it, a preset and a name, are short) */
-.row[data-id="noteBody"] textarea { min-height: max(220px, calc(100dvh - 400px)); }
 /* 코스튬으로 추가: how many are ticked and the button that adds them, kept in sight while the tiles scroll */
 .pickbar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 8px 8px 12px; border-radius: var(--r-ctl, 12px); background: var(--panel-2); box-shadow: 0 6px 14px -8px rgb(0 0 0 / .5); font-size: var(--f-s); }
 .pickbar span { flex: 1; min-width: 0; color: var(--mute); }
@@ -1918,6 +1923,15 @@ for (const sec of AREAS.sound.sections) for (const row of [...(sec.rows || []), 
 /* 캐릭터 ⋯ › 모델에게 만들게 하기: 설명을 적으면 글 모델이 외형을 써서 지금 보는 목록(이 채팅 / 전역)에 더한다 */
 // 캐릭터 › 다른 채팅: another bot's roster without opening that bot's chat (its chats as tiles, then its people).
 AREAS.chars.lib.scope = ['이 채팅', '전역 캐릭터', '다른 채팅'];
+/* 그림 › 무엇을 참고할까 › 고급: 1.x의 에셋 태깅 세 스위치. 봇 에셋 그림의 NovelAI 정보로 외형 없는 인물을 채우고,
+   그걸 메인 태깅 한 번에 같이 할지(꺼면 따로 먼저), 메타데이터 없는 그림은 「그림 보고 외형 읽기」 모델로 따로 볼지 */
+{
+  const sec = AREAS.draw.sections.find(one => one.t === '무엇을 참고할까');
+  sec.adv.push({ id: 'assetTags', n: '에셋 태깅', k: 'sw', v: true, old: '에셋 태깅', say: '봇 에셋 그림에 든 NovelAI 정보로, 외형이 비어 있는 인물의 외형을 채워요.', kids: [
+    { id: 'assetInline', n: '메인 태깅에 포함', k: 'sw', v: true, old: '에셋태깅 메인태깅에 포함', say: '켜면 메인 태깅 한 번에 같이 해요(모델 호출이 하나 적어요). 끄면 외형을 따로 먼저 채운 뒤 메인 태깅을 해요.' },
+    { id: 'assetVision', n: '그림은 따로 읽기', k: 'sw', v: false, old: '이미지는 분기해서 하기', say: '메타데이터가 없는 그림은 API 연결 › 글 모델 › 「그림 보고 외형 읽기」 모델에 보내 읽어요. 그만큼 호출이 늘어요.' },
+  ] });
+}
 SHEETS.charMake = { title: () => '모델에게 만들게 하기', sections: [{ t: '어떤 캐릭터', rows: [
   { id: 'charAsk', n: '설명', k: 'area', v: '', ph: '예: 린의 언니. 20대 중반, 검은 단발, 정장 차림' },
 ] }], foot: [['캐릭터 만들기', 'pri']] };
@@ -2169,6 +2183,7 @@ SHEETS.faceWords.sections[0].adv[0].ph = '한 줄에 하나 · pouting=sad';
 }
 AREAS.link.sections[0].adv[3] = { n: '기다리는 시간', k: 'num', v: 300, min: 30, max: 1800, step: 30, unit: '초', old: 'Timeout (sec)', note: 'ComfyUI' };
 const BIND = [
+  ['#assetTags', 'card.asset_nai_tags', { v: true, special: 'assetTags' }], ['#assetInline', 'card.asset_nai_tags', { v: true, special: 'assetInline' }], ['#assetVision', 'card.image_analysis_separate', { v: false }],
   ['#cfdName', 'cfd:name', {}], ['#cfdMemo', 'cfd:memo', {}], ['#cfdStore', 'cfd:store', { v: '' }],
   ['#cfdAppearance', 'cfd:appearance', {}], ['#cfdHairColor', 'cfd:hair_color', {}], ['#cfdHairStyle', 'cfd:hair_style', {}], ['#cfdEyeColor', 'cfd:eye_color', {}],
   ['#cfdHeight', 'cfd:height', {}], ['#cfdAge', 'cfd:age', {}], ['#cfdAttire', 'cfd:attire', {}], ['#cfdBottoms', 'cfd:bottoms', {}], ['#cfdAccessories', 'cfd:accessories', {}],

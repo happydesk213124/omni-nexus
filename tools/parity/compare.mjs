@@ -1153,9 +1153,9 @@ const NEW_ONLY_STEPS = new Map([
   ],
   [
     'settings.boot_floor',
-    // Boot pack is the user's recommended defaults (3/3/auto, 11 presets).
+    // Boot pack is the user's recommended defaults (3/3/auto, 11 presets). 에셋 태깅 rides the main tagging (inline).
     (v) => (v?.image_min === 3 && v?.image_max === 3 && v?.execute === 'auto'
-      && v?.lore_extra === 'full' && v?.asset_nai_tags === 'prepass'
+      && v?.lore_extra === 'full' && v?.asset_nai_tags === 'inline'
       && v?.active_preset_id === '이미지_프리셋_8_8ohbu' && v?.presets === 11
       ? null
       : `boot must apply the user recommended pack, got ${JSON.stringify(v)}`),
@@ -1163,9 +1163,9 @@ const NEW_ONLY_STEPS = new Map([
   [
     'settings.reset_factory_floor',
     // Factory pack is the user's recommended settings (3/3/auto). lore_extra/asset_nai_tags
-    // unchanged by the swap.
+    // unchanged by the swap (에셋 태깅 inline, with the main tagging).
     (v) => (v?.image_min === 3 && v?.image_max === 3 && v?.execute === 'auto'
-      && v?.lore_extra === 'full' && v?.asset_nai_tags === 'prepass' && v?.tagger_wiped === true
+      && v?.lore_extra === 'full' && v?.asset_nai_tags === 'inline' && v?.tagger_wiped === true
       ? null
       : `reset must apply the recommended pack and wipe dirty prompts, got ${JSON.stringify(v)}`),
   ],

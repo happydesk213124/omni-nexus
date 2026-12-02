@@ -46,7 +46,7 @@ export interface ShellRow {
   max?: number;
 }
 type Special = 'theme' | 'doneSound' | 'personTag' | 'comicShare' | 'povShare' | 'family' | 'size' | 'orient' | 'globalRef' | 'keys' | 'key' | 'llmSource' | 'llmProvider' | 'secretText'
-  | 'ttsPower' | 'rate' | 'rates' | 'narrVol' | 'tags' | 'showName' | 'trProvider' | 'trLang' | 'slots' | 'twoFlags' | 'placeModule' | 'faceTag' | 'faceWords' | 'orOwn' | 'jevSite' | 'embedSite' | 'deeplPlan' | 'notePreset' | 'noteText' | 'bundle' | 'clipFolder' | 'termSfx' | 'costume' | 'pick' | 'refParts';
+  | 'ttsPower' | 'rate' | 'rates' | 'narrVol' | 'tags' | 'showName' | 'trProvider' | 'trLang' | 'slots' | 'twoFlags' | 'placeModule' | 'faceTag' | 'faceWords' | 'orOwn' | 'jevSite' | 'embedSite' | 'deeplPlan' | 'notePreset' | 'noteText' | 'bundle' | 'clipFolder' | 'termSfx' | 'costume' | 'pick' | 'refParts' | 'assetTags' | 'assetInline';
 
 const VALUE_KINDS = new Set(['sw', 'seg', 'togs', 'sel', 'num', 'range', 'pct', 'text', 'area', 'tint', 'key']);
 /** A row that holds a value but names no setting yet: drawn, and plainly not live. */
@@ -156,6 +156,9 @@ const READ: Record<Special, (row: ShellRow) => unknown> = {
   pick: row => String(read(one(row)) ?? ''),
   // 닮게 할 것: the stored reference type as the toggles that are on (c 인물, o 옷, s 그림체).
   refParts: row => { if (isReferenceNone(read(one(row)))) return ''; const parts = referenceParts(read(one(row))); return `${parts.character ? 'c' : ''}${parts.outfit ? 'o' : ''}${parts.style ? 's' : ''}`; },
+  // 에셋 태깅 (card.asset_nai_tags: off · inline · prepass): on or off, and whether it rides the main tagging.
+  assetTags: () => String(read('card.asset_nai_tags') || 'off') !== 'off',
+  assetInline: () => String(read('card.asset_nai_tags') || 'off') === 'inline',
   notePreset: () => presetNow(),
   noteText: () => String(read('prm:author_note') ?? ''),
   faceWords: () => Object.entries((read('emo:words') || {}) as Record<string, string>).map(([word, face]) => `${word}=${face}`).join('\n'),
@@ -243,6 +246,9 @@ const WRITE: Record<Special, (value: unknown, row: ShellRow) => Record<string, u
     const on = String(value), type = on ? referenceTypeOf({ character: on.includes('c'), outfit: on.includes('o'), style: on.includes('s') }) : REFERENCE_NONE;
     return type ? { [one(row)]: type } : {};
   },
+  // Turned on, it rides the main tagging (as it starts); the inline switch picks between the two ways while on.
+  assetTags: value => ({ 'card.asset_nai_tags': value ? 'inline' : 'off' }),
+  assetInline: value => ({ 'card.asset_nai_tags': value ? 'inline' : 'prepass' }),
   // These two save through the preset rules (notes.ts), not as a plain key: see save().
   notePreset: () => ({}),
   noteText: () => ({}),

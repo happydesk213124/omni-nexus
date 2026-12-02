@@ -23,7 +23,7 @@
     "preset": 1,
     "lorebook": true,
     "lore_extra": "full",
-    "asset_nai_tags": "prepass",
+    "asset_nai_tags": "inline",
     "auto_aspect": true,
     "llm_json_retry": true,
     "llm_reverse_bar": "authority",
