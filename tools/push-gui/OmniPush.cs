@@ -473,17 +473,148 @@ namespace OmniPush
         static void Multi(TextBox box) { box.Multiline = true; box.Dock = DockStyle.Fill; box.ScrollBars = ScrollBars.Vertical; box.WordWrap = true; box.AcceptsReturn = true; box.AcceptsTab = true; box.Font = new Font("Consolas", 10f); }
     }
 
+    /// <summary>
+    /// OmniPushCli.exe (the same source built as a console program, CLI defined): 계정 확인 → 바꾸기 → omninexus.js만 커밋
+    /// → 푸쉬, with the settings the window saved, and one word out: success or fail. Nothing of the list, of what was
+    /// replaced or how much, is printed; what happened goes to %APPDATA%\OmniPush\last.log (counts and steps only).
+    /// OMNIPUSH_DRYRUN=1 does everything but the push (a test run).
+    /// </summary>
+    static class Headless
+    {
+        const string Target = "dist\\omninexus.js";
+        static readonly List<string> log = new List<string>();
+        static string repo = "";
+
+        static void Note(string text) { log.Add(DateTime.Now.ToString("HH:mm:ss") + " " + text); }
+
+        static string Exec(string file, string args, out int code, Dictionary<string, string> env = null)
+        {
+            var info = new ProcessStartInfo(file, args) { WorkingDirectory = repo, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 };
+            info.EnvironmentVariables["GIT_TERMINAL_PROMPT"] = "0";
+            info.EnvironmentVariables["GCM_INTERACTIVE"] = "never";
+            if (env != null) foreach (var pair in env) info.EnvironmentVariables[pair.Key] = pair.Value;
+            try
+            {
+                using (var process = Process.Start(info))
+                {
+                    var err = process.StandardError.ReadToEndAsync();
+                    var output = process.StandardOutput.ReadToEnd();
+                    process.WaitForExit();
+                    code = process.ExitCode;
+                    return (output + "\n" + err.Result).Trim();
+                }
+            }
+            catch (Exception error) { code = -1; return error.Message; }
+        }
+
+        static bool Fail(string why) { Note("fail: " + why); return false; }
+
+        static bool Run()
+        {
+            var settings = Settings.Load();
+            repo = settings.RepoPath ?? "";
+            if (repo.Length == 0 || !Directory.Exists(repo)) return Fail("저장소 폴더가 없어요 (창에서 먼저 골라 주세요)");
+            var path = Path.Combine(repo, Target);
+            if (!File.Exists(path)) return Fail("dist\\omninexus.js가 없어요");
+            int code;
+
+            // 계정 확인: the token's own login, as GitHub says it, and the remote that account's.
+            var name = (settings.Account ?? "").Trim();
+            var token = Exec("gh", "auth token --user " + name, out code).Trim();
+            if (code != 0 || token.Length == 0 || token.Contains(" ")) return Fail("gh에 그 계정의 토큰이 없어요");
+            string login;
+            try
+            {
+                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+                var request = (HttpWebRequest)WebRequest.Create("https://api.github.com/user");
+                request.UserAgent = "OmniPush"; request.Headers["Authorization"] = "token " + token; request.Timeout = 15000;
+                using (var response = request.GetResponse())
+                using (var reader = new StreamReader(response.GetResponseStream()))
+                {
+                    var m = System.Text.RegularExpressions.Regex.Match(reader.ReadToEnd(), "\"login\"\\s*:\\s*\"([^\"]+)\"");
+                    login = m.Success ? m.Groups[1].Value : "";
+                }
+            }
+            catch (Exception error) { return Fail("GitHub에 계정을 묻지 못했어요: " + error.Message); }
+            if (!string.Equals(login, name, StringComparison.OrdinalIgnoreCase)) return Fail("계정이 달라요");
+            var origin = Exec("git", "remote get-url origin", out code).Trim();
+            if (origin.IndexOf("github.com/" + name + "/", StringComparison.OrdinalIgnoreCase) < 0 && origin.IndexOf("github.com:" + name + "/", StringComparison.OrdinalIgnoreCase) < 0)
+                return Fail("origin이 그 계정의 저장소가 아니에요");
+            Note("계정 확인됨");
+
+            // 바꾸기: the rules that are on, in order, as the window applies them; the file as it was kept for 되돌리기.
+            var bytes = File.ReadAllBytes(path);
+            var bom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
+            var text = new UTF8Encoding(false).GetString(bytes, bom ? 3 : 0, bytes.Length - (bom ? 3 : 0));
+            var before = text;
+            int rules = 0;
+            foreach (var rule in settings.Rules.Where(r => r.Enabled && !string.IsNullOrEmpty(r.Find)))
+            {
+                try { text = rule.Regex ? System.Text.RegularExpressions.Regex.Replace(text, rule.Find, rule.Replace) : text.Replace(rule.Find, rule.Replace); }
+                catch (ArgumentException) { return Fail("정규식 오류가 있는 항목이 있어요"); }
+                rules++;
+            }
+            if (text != before)
+            {
+                File.WriteAllBytes(Settings.BackupPath, bytes);
+                var body = new UTF8Encoding(false).GetBytes(text);
+                File.WriteAllBytes(path, bom ? new byte[] { 0xEF, 0xBB, 0xBF }.Concat(body).ToArray() : body);
+                Note("바꿈 (켜 둔 항목 " + rules + "개)");
+            }
+            else Note("바뀐 곳 없음 (켜 둔 항목 " + rules + "개)");
+
+            // 커밋: that one file only, whatever else is changed or staged.
+            var file = Target.Replace('\\', '/');
+            if (Exec("git", "status --porcelain -- " + file, out code).Trim().Length > 0)
+            {
+                var msgFile = Path.GetTempFileName();
+                File.WriteAllText(msgFile, ((settings.CommitMessage ?? "").Trim().Length > 0 ? settings.CommitMessage.Trim() : "dist: omninexus.js") + "\n", new UTF8Encoding(false));
+                Exec("git", "-c core.autocrlf=true commit -q -F \"" + msgFile + "\" --only -- " + file, out code);
+                File.Delete(msgFile);
+                if (code != 0) return Fail("커밋하지 못했어요");
+                Note("커밋함");
+            }
+            else Note("커밋할 것 없음");
+
+            // 푸쉬: main and nightly as the window has them, the token through the environment only.
+            var refs = new List<string>();
+            if (settings.PushMain) refs.Add("HEAD:main");
+            if (settings.PushNightly) refs.Add("HEAD:nightly");
+            if (refs.Count == 0) return Fail("main · nightly 중 하나는 골라 주세요 (창에서)");
+            if (Environment.GetEnvironmentVariable("OMNIPUSH_DRYRUN") == "1") { Note("시험 실행: 푸쉬는 하지 않음"); return true; }
+            var env = new Dictionary<string, string> { { "OMNIPUSH_USER", name }, { "OMNIPUSH_TOKEN", token } };
+            Exec("git", "-c credential.helper= -c \"credential.helper=!f() { echo username=$OMNIPUSH_USER; echo password=$OMNIPUSH_TOKEN; }; f\" push -q origin " + string.Join(" ", refs), out code, env);
+            if (code != 0) return Fail("푸쉬하지 못했어요");
+            Note("푸쉬함");
+            return true;
+        }
+
+        public static int RunOnce()
+        {
+            bool ok;
+            try { ok = Run(); } catch (Exception error) { ok = Fail("오류: " + error.Message); }
+            try { File.WriteAllLines(Path.Combine(Path.GetDirectoryName(Settings.BackupPath), "last.log"), log, new UTF8Encoding(false)); } catch { }
+            Console.WriteLine(ok ? "success" : "fail");
+            return ok ? 0 : 1;
+        }
+    }
+
     static class Program
     {
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
 
         [STAThread]
-        static void Main()
+        static int Main()
         {
+#if CLI
+            return Headless.RunOnce();
+#else
             try { SetProcessDPIAware(); } catch { }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new MainForm());
+            return 0;
+#endif
         }
     }
 }
