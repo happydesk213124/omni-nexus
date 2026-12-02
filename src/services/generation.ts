@@ -291,7 +291,7 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   const viewerTags = joinTags(...viewers.map(char => viewpointMainTags(storedOf(char), char, card)));
   // Said in 기록 beside the picture's 참고 그림 line: the viewpoint person is drawn as hands, so no caption and no
   // reference goes for them (a person the tagger made the viewpoint is why only the others looked like themselves).
-  if (viewers.length) dbg('nai.char_ref.viewpoint', { message: `시점 인물(POV): ${viewers.map(char => cleanText(char.name, 40) || '?').join(', ')} · 보이는 손 · 다리 · 발만 그려서 캡션 · 참고 그림 없음` });
+  if (viewers.length) dbg('nai.char_ref.viewpoint', { message: `시점 인물(POV): ${viewers.map(char => cleanText(char.name, 40) || '?').join(', ')} · 보이는 손 · 입 · 다리 · 발만 그려서 캡션 · 참고 그림 없음` });
   // What of each person the picture shows (frame.ts): the shot's camera speaks for someone who is alone in it.
   const views = chars.map(char => resolveView(char, { camera: shot.camera, alone: chars.length === 1 }));
   const n = Math.max(1, chars.length);

@@ -23,15 +23,15 @@ export function frameHowTo(): string {
 export function povHowTo(): string {
   return [
     '## POV (per shot)',
-    'A shot seen through one person\'s eyes keeps that person in characters[] with `frame` ending in pov: "hands, pov" (their hands show), "lower, pov" (they look down at their own hips and legs), "feet, pov" (only their feet show), "thighs, pov" (their thighs). Join them when both show ("hands, feet, pov"). Someone kissing, licking, sucking or touching their feet or legs, or kneeling at their feet: their feet or legs are in the picture, so name them in the frame. Everyone else is an ordinary character; camera also gets pov. A shot that is not through their eyes has no pov, and they are drawn in full.',
-    'The viewpoint person is not drawn as a person: only what their frame shows is sent (their hands; their legs and feet with what they wear there; their penis when it is in the picture), and the application adds those clothes itself. Their action is what their hands or feet do (pov hands, grabbing, headpat, foot on lap), plus penis only when it is in the picture. Never write their looks, clothes, face, expression, gaze or posture.',
+    'A shot seen through one person\'s eyes keeps that person in characters[] with `frame` ending in pov: "hands, pov" (their hands show), "lower, pov" (they look down at their own hips and legs), "feet, pov" (only their feet show), "thighs, pov" (their thighs), "mouth, pov" (their lips and tongue: they kiss or lick someone, their mouth at the edge of the picture). Join them when both show ("hands, feet, pov"; "mouth, hands, pov"). Someone kissing, licking, sucking or touching their feet or legs, or kneeling at their feet: their feet or legs are in the picture, so name them in the frame. Everyone else is an ordinary character; camera also gets pov. A shot that is not through their eyes has no pov, and they are drawn in full.',
+    'The viewpoint person is not drawn as a person: only what their frame shows is sent (their hands; their lips, and their tongue when their action uses it; their legs and feet with what they wear there; their penis when it is in the picture), and the application adds those clothes and looks itself. Their action is what their hands, mouth or feet do (pov hands, grabbing, headpat, kiss, licking, foot on lap), plus penis only when it is in the picture. Never write their looks, clothes, face, expression, gaze or posture.',
     'Others get looking at viewer only when they look at this person. In `natural`, call this person the viewer and never describe their face or head.',
   ].join('\n');
 }
 
 /** POV in a comic page: the same rule, said of a cut. */
 export function comicPovHowTo(): string {
-  return 'POV cut: a cut seen through one person\'s eyes lists that person among its characters with frame ending in pov ("hands, pov"; "feet, pov" or "lower, pov" when their feet or legs show, as when someone kisses, licks or touches them). They are not drawn as a person: their action is what their hands or feet do, and they take no bubble.';
+  return 'POV cut: a cut seen through one person\'s eyes lists that person among its characters with frame ending in pov ("hands, pov"; "feet, pov" or "lower, pov" when their feet or legs show, as when someone kisses, licks or touches them; "mouth, pov" when their own lips or tongue show, as when they kiss or lick someone). They are not drawn as a person: their action is what their hands, mouth or feet do, and they take no bubble.';
 }
 
 // The comic prompt's own lines about framing, word for word as shipped, and what each becomes. A cut used to carry its

@@ -174,6 +174,15 @@ test('the viewpoint person\'s hands, legs and feet are each one tag, with what i
   // Undressed: a bared half wears nothing, and with nothing on the feet are still hers.
   assert.deepEqual(pov(her, { frame: 'lower, pov', wear_state: 'completely' }), ['pov', 'pov girl legs', 'pov girl feet']);
   assert.deepEqual(pov(her, { frame: 'lower, pov', wear_state: 'bottomless' }), ['pov', 'pov girl legs', 'pov brown boots girl feet']);
+  // Their mouth, when they kiss or lick: the lips with what sits on them, the tongue only when they use it, nothing else of the face.
+  const kisser = { ...her, face: 'red lips, freckles, long eyelashes' };
+  assert.equal(api.isViewpoint({ frame: 'mouth, pov' }), true);
+  assert.deepEqual(pov(kisser, { frame: 'mouth, pov', action: 'kiss' }), ['pov', 'pov red lips girl lips', 'kiss']);
+  assert.deepEqual(pov(kisser, { frame: 'mouth, pov', source: 'licking' }), ['pov', 'pov red lips girl lips', 'pov girl tongue', 'licking']);
+  assert.deepEqual(pov({ ...man, accessories: 'red lipstick' }, { frame: 'mouth, hands, pov', mouth_expression: 'tongue out' }), ['pov', 'pov wristwatch boy hands', 'pov red lipstick boy lips', 'pov boy tongue']);
+  assert.deepEqual(pov({ name: '모름' }, { frame: 'mouth, pov', action: 'french kiss' }), ['pov', 'pov lips', 'pov tongue', 'french kiss']);
+  assert.ok(hasNone(api.viewpointMainTags(kisser, { name: '하린', frame: 'mouth, pov', target: 'licking' }), 'tongue'), 'licked by someone else: not their tongue');
+  assert.ok(hasNone(api.viewpointMainTags(kisser, { name: '하린', frame: 'hands, pov', action: 'kiss' }), 'lips'), 'no mouth in the frame, no lips');
   // Only a frame written shows the legs: hips added for an act, or a close-up of the crotch, are no legs.
   assert.ok(hasNone(api.viewpointMainTags(man, { name: '준', frame: 'hands, pov', action: 'penis' }), 'legs', 'jeans'));
   assert.ok(hasNone(api.viewpointMainTags(man, { name: '준', frame: 'crotch, pov' }), 'legs', 'jeans'));

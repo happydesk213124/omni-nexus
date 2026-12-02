@@ -9,7 +9,7 @@
 import { cleanText, joinTags, splitTagTokens } from '../../core/util/text.ts';
 import type { ShotCharacter } from '../../core/types.ts';
 import { expandBaseTokens, resolveCostumeWear } from './costume.ts';
-import { frameOf, wornInFrame, wornLess, wornPart, type Frame, type FramePart } from './frame.ts';
+import { frameOf, lookSpot, wornInFrame, wornLess, wornPart, type Frame, type FramePart } from './frame.ts';
 import { resolveWearState, wearOf } from './wear-state.ts';
 import { actsInView } from './act-tags.ts';
 import { normalizeGender, type CharacterInput } from './identity.ts';
@@ -74,6 +74,22 @@ function legsOf(stored: CharacterInput | null | undefined, char: ShotCharacter, 
   ].filter(Boolean);
 }
 
+// What the viewpoint person does with their tongue: their own verbs only (a `target` verb is done to them).
+const TONGUE = /\b(?:tongue|tongues|licking|licks?|french kiss(?:ing)?)\b/i;
+
+/**
+ * Their lips, and their tongue when they use it, when the frame the tagger wrote shows their mouth (`mouth, pov`:
+ * they kiss or lick someone): what of their looks sits on the mouth (red lips, fangs, lipstick) bound into the lips'
+ * tag. Nothing else of their face goes: no eyes, no hair, no expression.
+ */
+function mouthOf(stored: CharacterInput | null | undefined, char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWear>, said: Frame | null, who: string, keep: (items: string[]) => string[]): string[] {
+  if (!said?.names.includes('mouth')) return [];
+  const looks = splitTagTokens(joinTags(cleanText((stored as Record<string, unknown> | null | undefined)?.face, 400), cleanText(worn.appearance ?? stored?.appearance, 4000), cleanText(worn.attire, 4000), cleanText(worn.accessories, 4000)))
+    .filter(tag => lookSpot(tag) === 'mouth' || /\blipstick\b/i.test(tag));
+  const verbs = splitTagTokens(joinTags(char.pose, char.action, char.left_hand, char.right_hand, char.source, char.mutual, char.mouth_expression)).map(tag => tag.replace(PREFIX, ''));
+  return [partTag(keep(looks), who, 'lips'), verbs.some(tag => TONGUE.test(tag)) ? partTag([], who, 'tongue') : ''].filter(Boolean);
+}
+
 /**
  * What of the viewpoint person goes into the main prompt. Their own caption would carry `source#grab`; here it is
  * the plain verb, since the main prompt has no characters to pair it between.
@@ -108,7 +124,7 @@ export function viewpointMainTags(
   const own = splitTagTokens(actsInView(acts.join(', '), view)).map(tag => tag.toLowerCase() === 'penis' ? size : tag);
   // Between the legs only when the shot says it is in the picture: the older list names it, or their action does.
   const shown = old?.has('penis') === true || own.some(tag => HAS_PENIS.test(tag));
-  const tags = joinTags('pov', parts.has('hands') ? partTag(keep(onHands), who, 'hands') : '', ...legsOf(stored, char, worn, said, who, keep), ...own, shown && !own.some(tag => HAS_PENIS.test(tag)) ? size : '');
+  const tags = joinTags('pov', parts.has('hands') ? partTag(keep(onHands), who, 'hands') : '', ...mouthOf(stored, char, worn, said, who, keep), ...legsOf(stored, char, worn, said, who, keep), ...own, shown && !own.some(tag => HAS_PENIS.test(tag)) ? size : '');
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 미성년으로 그려지는 시점 인물은 메인 프롬프트에서도 노출 태그를 뺀다 (underage.ts).
   // ╚══════════════════════════════════════════════════════════════════════════╝
