@@ -1963,7 +1963,9 @@ for (const row of SHEETS['menu:캐릭터'].sections[0].rows) if (row.n === '다�
 /* 화면 옆 버튼(🟪)은 없앴다: 태그 생성 · 전부 리롤 · 중지는 Omni 창 하나에 있다 */
 for (const sec of AREAS.manage.sections) sec.rows = (sec.rows || []).filter(row => row.n !== '화면 옆 버튼');
 /* 새 목소리 › 설명으로 만들기: 목소리를 말로 지어 주는 엔진(Gemini · Irodori)에서만 나온다. 설명을 적고 만들면 그 목소리가 목록에 들어온다 */
-for (const tab of SHEETS.voice.tabs || [SHEETS.voice]) for (const sec of tab.sections || []) if (sec.t === '목소리') sec.rows.push({ id: 'vocCaption', n: '어떤 목소리', k: 'area', v: '', ph: '예: 차분하고 낮은 20대 여성, 또박또박 말함', when: ['vocDesign', ['1']], say: '이 목소리를 지은 설명이에요. 새 목소리면 적은 설명대로 지어요 (목소리 ID는 비워 둬요).' });
+for (const tab of SHEETS.voice.tabs || [SHEETS.voice]) for (const sec of tab.sections || []) if (sec.t === '목소리') sec.rows.push({ id: 'vocCaption', n: '어떤 목소리', k: 'area', v: '', ph: '예: 차분하고 낮은 20대 여성, 또박또박 말함', when: ['vocDesign', ['1']], say: '이 목소리를 지은 설명이에요. 새 목소리면 적은 설명대로 지어요 (목소리 ID는 비워 둬요).' },
+  // The description in the language the engine designs best from (Irodori: Japanese, Gemini: English), by the TTS helper model.
+  { id: 'vocTranslate', n: '번역하기', k: 'btn', o: [['일본어로'], ['영어로']], when: ['vocDesign', ['1']], say: 'TTS 보조 모델이 위 설명을 옮겨 적어요. Irodori는 일본어, Gemini는 영어 설명을 잘 알아들어요.' });
 /* 관리 › 문제 해결: 스크롤 기록(답장이 오는 동안 화면이 왜 움직였는지)과 태그 진단(마지막 답장에 어떤 로어북 · 에셋이 걸렸는지)도 시트로 연다 */
 SHEETS.scrollLog = { title: () => '스크롤 기록', html: () => `<pre class="logbox">12:04:19 hold  y=1820 reason=stream\n12:04:18 user  wheel up 120</pre>`, foot: [['스크롤 기록 복사'], ['스크롤 기록 비우기', 'bad']] };
 SHEETS.tagProbe = { title: () => '태그 진단', html: () => `<p class="hint">마지막 답장을 그림 태그로 바꿀 때 어떤 로어북 항목과 에셋이 쓰이는지 보여 줘요.</p><pre class="logbox">{\n  "lore_entries_fired": ["린", "교실"],\n  "asset_match_triggers": ["rin_uniform"]\n}</pre>`, foot: [['진단 복사'], ['마지막 답장으로 진단', 'pri']] };
