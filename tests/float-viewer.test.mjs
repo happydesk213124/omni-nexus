@@ -8,7 +8,7 @@ const scrollSource=readFileSync(new URL('../tools/vendor-patches/scroll-runtime.
 // The opening-tag reader the viewer shares with the scroll holds (a shallow copy's HTML).
 const streamHelpers=streamSource.slice(streamSource.indexOf('async function omniRelease'),streamSource.indexOf('let omniObserverWork'))
   +scrollSource.slice(scrollSource.indexOf('let omniShallowTags=true;'),scrollSource.indexOf('const OMNI_SLOT_ID'));
-const parts = ['style', '', 'render', 'input', 'position', 'drag', 'nav'];
+const parts = ['style', 'picture', '', 'render', 'input', 'position', 'drag', 'nav'];
 let runtime = parts.map(part => readFileSync(new URL(`../tools/vendor-patches/float-viewer${part ? '-'+part : ''}.js`,import.meta.url),'utf8')).join('\n');
 if(process.env.BREAK_FLOAT_INSPECT) runtime=runtime.replace('t.uiOpen || t._nxHostInspectOpen ||','t.uiOpen ||');
 const inspectRuntime=readFileSync(new URL('../tools/vendor-patches/inspect-runtime.js',import.meta.url),'utf8');
@@ -1080,4 +1080,68 @@ test('a message Risu redraws in a new wrapper (stream end, bake) is read again; 
     await assert.rejects(() => verifyWrappedList(p, neither, {settleMs: 300, redo: false}), /a picture baked after the viewer opened/, 'without either the stale list stays');
     await p.close();
   } finally { await browser.close(); }
+});
+
+// 그림 창 (card.picture_window, tools/vendor-patches/float-viewer-picture.js; mock .claude/picture-only-mock.html).
+test('그림 창: alone, the window is the picture with its buttons in its corners and a card beside it; with, the picture hangs beside the deck and 그림 folds it',async()=>{
+  const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
+  const overlap=(a,b)=>!(a.x+a.width<=b.x+1 || b.x+b.width<=a.x+1 || a.y+a.height<=b.y+1 || b.y+b.height<=a.y+1);
+  try {
+    for(const width of [1000,390]) {
+      const page=await browser.newPage();await setup(page,width);
+      await page.addStyleTag({content:'*{transition-duration:0s!important}'});
+      const shown=async selector=>page.locator(selector).first().evaluate(n=>getComputedStyle(n).display!=='none');
+      // 그림 창만: no deck, the frame as tall as the picture is for its width.
+      await page.evaluate(()=>{fixture.t.backendSettings.card.picture_window='alone';return fixture.api.apply();});
+      const root=page.locator('[x-nx-float]'), body=page.locator('[x-nx-float-body]');
+      // The picture painted with it off is copied in again so its shape is read (a scan, a moment later).
+      await page.waitForTimeout(400);await page.evaluate(()=>fixture.api.apply());
+      const frame=await root.boundingBox(), stage=await body.boundingBox();
+      assert.equal(await shown('[x-nx-float-foldgrid]'),false,'alone: no deck rows');
+      assert.equal(await shown('[x-nx-float-foldgrip]'),false,'alone: no mini bar');
+      assert.ok(Math.abs(stage.width-frame.width)<=3 && Math.abs(stage.height-frame.height)<=3,'alone: the picture is the whole window');
+      const img=await page.locator('.shot img').first().boundingBox();
+      assert.ok(Math.abs(frame.height/frame.width-img.height/img.width)<0.05,'alone: the window has the picture\'s shape (no empty band)');
+      await page.mouse.move(frame.x+frame.width/2,frame.y+frame.height/2);
+      assert.equal(await page.locator('[x-nx-float-pvui]').evaluate(n=>getComputedStyle(n).opacity),'1','its buttons show over the picture while it is hovered');
+      const corners=await page.locator('[x-nx-float-pvc] button:visible').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {kind:n.getAttribute('x-nx-float-btn'),x:r.x,y:r.y,right:r.right,bottom:r.bottom};}));
+      for(const r of corners)assert.ok(r.x>=frame.x-1 && r.y>=frame.y-1 && r.right<=frame.x+frame.width+1 && r.bottom<=frame.y+frame.height+1,r.kind+' stays on the picture');
+      assert.deepEqual(corners.map(r=>r.kind).sort(),(frame.width<240?['pv-fav','pv-fold','pv-full','pv-menu','pv-single']:['pv-fav','pv-fold','pv-full','pv-menu','pv-shot','pv-single']).sort());
+      await page.screenshot({path:`.test-build/picture-alone-${width}.png`});
+      // ⋯ › 설정: the list goes, the card opens beside the picture, never over it.
+      await clickAt(page,'[x-nx-float-btn="pv-menu"]');
+      assert.equal(await shown('[x-nx-float-pvmenu]'),true,'⋯ opens its list');
+      await page.screenshot({path:`.test-build/picture-alone-menu-${width}.png`});
+      await clickAt(page,'[x-nx-float-pvmenu] [x-nx-float-btn="pv-counts"]');
+      assert.equal(await shown('[x-nx-float-pvmenu]'),false,'a card from the list puts the list away');
+      const card=await page.locator('[x-nx-float-card]').boundingBox();
+      assert.ok(card && !overlap(card,frame),'the card is beside the picture, not over it');
+      assert.ok(card.x>=-1 && card.x+card.width<=width+1,'the card stays on the screen');
+      await page.screenshot({path:`.test-build/picture-alone-card-${width}.png`});
+      await clickAt(page,'[x-nx-float-pvmenu] [x-nx-float-btn="pv-counts"]').catch(()=>{});
+      await page.evaluate(()=>fixture.api.apply());
+      // − folds the window to its mark.
+      await clickAt(page,'[x-nx-float-btn="pv-fold"]');
+      assert.equal(await page.evaluate(()=>globalThis.__nxFloatState().compact),true,'− folds the picture window to its mark');
+      await tapMark(page);
+      // Omni 창과 같이: the deck as with the picture away, the picture beside it; 그림 folds and brings it back.
+      await page.evaluate(()=>{fixture.t.backendSettings.card.picture_window='with';return fixture.api.apply();});
+      const deck=await root.boundingBox(), pic=await body.boundingBox();
+      assert.equal(await shown('[x-nx-float-foldgrid]'),true,'with: the deck rows are there');
+      assert.ok(pic && !overlap(pic,deck),'with: the picture hangs beside the deck, not in it');
+      assert.ok(pic.x>=-1 && pic.y>=-1 && pic.x+pic.width<=width+1,'with: the picture stays on the screen');
+      assert.equal(await page.locator('[x-nx-float-foldgrid] [x-nx-float-btn="pic"]').getAttribute('x-nx-float-active'),'true','그림 is lit while the picture is up');
+      assert.equal(await shown('[x-nx-float-btn="pv-menu"]'),false,'with: no ⋯ on the picture (the deck holds all of it)');
+      await page.screenshot({path:`.test-build/picture-with-${width}.png`});
+      await clickAt(page,'[x-nx-float-foldgrid] [x-nx-float-btn="pic"]');
+      assert.equal(await shown('[x-nx-float-body]'),false,'그림 folds the picture away');
+      await clickAt(page,'[x-nx-float-foldgrid] [x-nx-float-btn="pic"]');
+      assert.equal(await shown('[x-nx-float-body]'),true,'그림 brings it back');
+      await page.mouse.move(pic.x+pic.width/2,pic.y+pic.height/2);
+      await clickAt(page,'[x-nx-float-btn="pv-fold"]');
+      assert.equal(await shown('[x-nx-float-body]'),false,'− on the picture folds it away');
+      assert.equal(await page.locator('[x-nx-float-foldgrid] [x-nx-float-btn="pic"]').getAttribute('x-nx-float-active'),'false','and 그림 goes off with it');
+      await page.evaluate(()=>fixture.api.dispose());await page.close();
+    }
+  }finally{await browser.close();}
 });

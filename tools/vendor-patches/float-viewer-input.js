@@ -45,6 +45,8 @@ async function nxFloatBindInputs(h) {
     const known=nxFloatButtonAt(pos.x,pos.y);
     if(known!==null){
       if(known){nxFloatLastTap=null;await nxFloatClick(known);return;}
+      // A tap off its buttons puts the picture window's ⋯ list away.
+      if(nxFloatPvOpen){nxFloatPvOpen=false;await nxFloatApply();return;}
       // Two taps on the picture: the chat goes to where it is.
       if(doubled && !nxFloatCollapsed && !nxFloatCompact && nxFloatStage && !nxFloatOnCard(pos.x,pos.y) && nxFloatContains(nxFloatHitCache.handles.stage,pos.x,pos.y))await nxFloatRevealCurrent();
       return;
@@ -68,18 +70,21 @@ async function nxFloatBindInputs(h) {
     const pos = nxFloatEvPos(e);
     const pointer=nxFloatPointer={held:true,pos};
     const slack=12,near=nxFloatBounds&&{left:nxFloatBounds.left-slack,right:nxFloatBounds.right+slack,top:nxFloatBounds.top-slack,bottom:nxFloatBounds.bottom+slack,width:nxFloatBounds.width,height:nxFloatBounds.height};
-    if (!pos || t._nxHostInspectOpen || nxFloatBlocked() || nxFloatHidden || !nxFloatContains(near,pos.x,pos.y)) return;
+    // The picture window's panel hangs outside the frame ('with'): a press on it is the viewer's too.
+    const onPic=!!pos && nxFloatOnPic(pos.x,pos.y);
+    if (!pos || t._nxHostInspectOpen || nxFloatBlocked() || nxFloatHidden || (!nxFloatContains(near,pos.x,pos.y) && !onPic)) return;
     if(nxFloatTouchOnly()) {
       nxFloatTouchReveal=nxFloatIdle;nxFloatHovered=false;nxFloatNudgeIdle();
     }
     // A press on a card is the card's (a slider, a list): it never moves the deck.
     if(nxFloatOnCard(pos.x,pos.y))return;
-    const handles=[[nxFloatResize,'resize'],[nxFloatIcon,'bubble-move'],[nxFloatHead,'move'],[nxFloatFoldGrip,'move'],[nxFloatStage,'move']];
+    // The picture window's resize corner and handle come before the picture they lie on (a press there moves it).
+    const handles=[[nxFloatPv?.resize,'pic-resize'],[nxFloatPv?.handle,'move'],[nxFloatResize,'resize'],[nxFloatIcon,'bubble-move'],[nxFloatHead,'move'],[nxFloatFoldGrip,'move'],[nxFloatStage,'move']];
     // Which handle, from the layout read (no call; the drag starts at once); asked of Risu only while none stands.
     const cached=nxFloatHitsFresh()?nxFloatHitCache.handles:null;
-    const hits=cached?[cached.resize,cached.icon,cached.head,cached.foldGrip,cached.stage].map(r=>nxFloatContains(r,pos.x,pos.y)):await Promise.all(handles.map(([handle])=>hitEl(handle,pos.x,pos.y)));
+    const hits=cached?[cached.pvresize,cached.pvhandle,cached.resize,cached.icon,cached.head,cached.foldGrip,cached.stage].map(r=>nxFloatContains(r,pos.x,pos.y)):await Promise.all(handles.map(([handle])=>handle?hitEl(handle,pos.x,pos.y):false));
     // Just outside the frame (a fast grab that misses by a few px) still moves it.
-    const outside=!nxFloatContains(nxFloatBounds,pos.x,pos.y);
+    const outside=!nxFloatContains(nxFloatBounds,pos.x,pos.y) && !onPic;
     const edgeX=Math.min(Math.max(pos.x,nxFloatBounds.left),nxFloatBounds.right),edgeY=Math.min(Math.max(pos.y,nxFloatBounds.top),nxFloatBounds.bottom);
     const onIcon=()=>cached?nxFloatContains(cached.icon,edgeX,edgeY):!!nxFloatIcon&&hitEl(nxFloatIcon,edgeX,edgeY);
     // Missed by a few px at the resize corner, it is a resize: as a move, pulling it out to make it bigger dragged the
@@ -95,7 +100,7 @@ async function nxFloatBindInputs(h) {
     if (nxFloatDrag || nxFloatTouchOnly()) return;
     const pos = nxFloatEvPos(e);
     if (!pos || t._nxHostInspectOpen || nxFloatBlocked() || nxFloatHidden) return;
-    const inside=nxFloatContains(nxFloatBounds,pos.x,pos.y) || nxFloatOnCard(pos.x,pos.y);
+    const inside=nxFloatContains(nxFloatBounds,pos.x,pos.y) || nxFloatOnCard(pos.x,pos.y) || nxFloatOnPic(pos.x,pos.y);
     // A fixed frame changes bounds on render/drag, not on mousemove.
     if(inside!==nxFloatHovered){nxFloatHovered=inside;if(inside)nxFloatNudgeIdle();else nxFloatArmIdle();}
   }, {capture:true}));
@@ -103,7 +108,7 @@ async function nxFloatBindInputs(h) {
     if(nxFloatPointer)nxFloatPointer.held=false;
     if(nxFloatTouchOnly()) {
       nxFloatHovered=false;
-      if(nxFloatPointer?.pos && nxFloatContains(nxFloatBounds,nxFloatPointer.pos.x,nxFloatPointer.pos.y))nxFloatArmIdle();
+      if(nxFloatPointer?.pos && (nxFloatContains(nxFloatBounds,nxFloatPointer.pos.x,nxFloatPointer.pos.y) || nxFloatOnPic(nxFloatPointer.pos.x,nxFloatPointer.pos.y)))nxFloatArmIdle();
       if(kind==='pointercancel')nxFloatTouchReveal=false;
     }
     // A cancel (the browser taking a fast swipe for itself) says nowhere: its point is often 0,0, and taken as the

@@ -351,6 +351,13 @@ export async function runScenario(N, handles) {
     const long=(await put('/v1/settings',{card:{pov_author_note:'x'.repeat(9000)}})).settings.card.pov_author_note;
     if(noted!=='look down at her' || long.length!==8000)throw Error(`the POV note did not save: ${noted}, ${long.length}`);
     await put('/v1/settings',{card:{pov_author_note:card.pov_author_note}});
+    // 그림 창 (the Omni window's picture on its own): off unless chosen, the picture alone or beside the deck, anything
+    // else back to off.
+    if(card.picture_window!=='off')throw Error(`the picture window must default to off: ${card.picture_window}`);
+    const pictured=(await put('/v1/settings',{card:{picture_window:'alone'}})).settings.card.picture_window;
+    const beside=(await put('/v1/settings',{card:{picture_window:'with'}})).settings.card.picture_window;
+    const nonsense=(await put('/v1/settings',{card:{picture_window:'huge'}})).settings.card.picture_window;
+    if(pictured!=='alone' || beside!=='with' || nonsense!=='off')throw Error(`the picture window did not save: ${pictured}, ${beside}, ${nonsense}`);
     return {defaultOff:true,defaultAutogen:true,saved:true,coerced:coerced.stream_inline_tags===true && coerced.stream_inline_autogen===false && coerced.stream_inline_cast_first===false && coerced.stream_inline_asset_meta===false,restored:restored.stream_inline_tags===false && restored.stream_inline_autogen===true && restored.stream_inline_cast_first===true && restored.stream_inline_asset_meta===true};
   });
   // Streaming tags with 「이미지 바로 생성」 off: the reply's end writes nothing any more —

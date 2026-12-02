@@ -4,6 +4,7 @@
 function nxFloatCardPlace(state, top, height) {
   const vp = nxFloatViewport();
   if (!state.card || state.compact || state.iconfold) return null;
+  if (state.pic !== 'off') return nxFloatPvCardPlace(state, nxFloatFrame(state));
   if (!state.collapsed) return {where: 'in', max: Math.max(120, height - NX_FLOAT_DECK_H - 8)};
   const above = top - 8, below = vp.h - (top + height) - 8;
   return above >= 170 || above >= below ? {where: 'above', max: Math.max(120, Math.min(above, Math.round(vp.h * .6)))} : {where: 'below', max: Math.max(120, Math.min(below, Math.round(vp.h * .6)))};
@@ -17,6 +18,8 @@ function nxFloatFrame(state) {
   }
   const geo = nxFloatGeo || { left: 60, top: 60, w: 360, h: 560 };
   if (state.compact) { const w = Math.min(220, vp.w - 16); return {left: clamp(geo.left, vp.w - w), top: clamp(geo.top, vp.h - 42), w, h: 42}; }
+  // 그림 창만: the frame is the picture, its height the picture's for its width.
+  if (state.pic === 'alone') { const {w, h} = nxFloatPvFrame(geo, vp); return {left: clamp(geo.left, vp.w - w), top: clamp(geo.top, vp.h - h), w, h}; }
   if (state.collapsed) { const w = Math.min(280, vp.w - 16), h = NX_FLOAT_DECK_H + 2; return {left: clamp(geo.left, vp.w - w), top: clamp(geo.top, vp.h - h), w, h}; }
   const w = Math.min(vp.w - 16, Math.max(240, Math.round(geo.w || 360))), h = Math.min(vp.h - 16, Math.max(320, Math.round(geo.h || 560)));
   return {left: clamp(geo.left, vp.w - w), top: clamp(geo.top, vp.h - h), w, h};
@@ -29,8 +32,11 @@ function nxFloatRootCss(state) {
   const f = nxFloatFrame(state), theme = nxFloatTheme(), base = `position:fixed;left:${f.left}px;top:${f.top}px;z-index:940;pointer-events:auto;${theme}`;
   if (state.iconfold) return `${base}width:52px;height:52px;border-radius:50%;overflow:hidden;cursor:grab;display:flex;align-items:center;justify-content:center;`;
   // Idle with the picture up, only the picture is left; with it away the deck dims.
-  const idle = !state.idle ? '' : !state.collapsed && !state.compact ? 'background:transparent;border-color:transparent;box-shadow:none;' : 'opacity:.4;';
+  // (With the picture hanging off the deck, nothing dims: the picture would dim with it.)
+  const idle = !state.idle || state.picShown ? '' : !state.collapsed && !state.compact ? 'background:transparent;border-color:transparent;box-shadow:none;' : 'opacity:.4;';
   if (state.compact) return `${base}width:${f.w}px;display:flex;flex-direction:column;${idle}`;
+  // 그림 창만: nothing around the picture, and it never dims (its buttons show on a hover or a tap instead).
+  if (state.pic === 'alone') return `${base}width:${f.w}px;height:${f.h}px;display:flex;flex-direction:column;background:#000;`;
   const place = nxFloatCardPlace(state, f.top, f.h);
   // A card laid out of the frame is one panel with it: the corners between them are square.
   const radius = place?.where === 'above' ? 'border-radius:0 0 18px 18px;' : place?.where === 'below' ? 'border-radius:18px 18px 0 0;' : '';
@@ -38,8 +44,12 @@ function nxFloatRootCss(state) {
   return `${base}width:${f.w}px;height:${f.h}px;max-height:calc(100vh - 20px);display:flex;flex-direction:column;${idle}`;
 }
 function nxFloatState(idle = nxFloatIdle) {
-  const collapsed = !!nxFloatCollapsed, compact = !!nxFloatCompact;
-  return {collapsed, compact, iconfold: compact && nxFloatMode() === 'bubble', idle, card: nxFloatCard};
+  const compact = !!nxFloatCompact, pic = nxFloatPicMode();
+  // 그림 창: 'with' lays the frame out as the deck with the picture folded away (the picture hangs beside it while
+  // 그림 is on); 'alone' always has the picture (− folds the window to its mark instead).
+  const collapsed = pic === 'with' ? true : pic === 'alone' ? false : !!nxFloatCollapsed;
+  const picShown = pic === 'with' ? !nxFloatCollapsed && !compact : pic === 'alone' ? !compact : false;
+  return {collapsed, compact, iconfold: compact && nxFloatMode() === 'bubble', idle, card: nxFloatCard, pic, picShown};
 }
 // SafeElement calls cross Risu's bridge; unchanged chrome must cost no writes.
 const nxFloatStyleCache = new WeakMap(), nxFloatTextCache = new WeakMap(), nxFloatHtmlCache = new WeakMap(), nxFloatOverlayCache = new WeakMap();
@@ -91,7 +101,7 @@ function nxFloatLayoutKey() {
   const sound = nxFloatSound();
   // ‹ › show or not (a count's width shifts them a few px only: no new reading for each picture).
   return JSON.stringify([nxFloatRootCss(nxFloatState(false)), nxFloatMode(), nxFloatCard, nxFloatCardRev, nxFloatNavIds.length > 1, !!sound.voice, !!sound.music,
-    nxFloatViewportSize.w, nxFloatViewportSize.h]);
+    nxFloatViewportSize.w, nxFloatViewportSize.h, nxFloatPicMode(), nxFloatCollapsed, nxFloatPvOpen, nxFloatPvW, nxFloatAspect, !!nxFloatJobText()]);
 }
 function nxFloatHitsFresh() { const key = nxFloatLayoutKey(); return !!key && !!nxFloatHitCache && nxFloatHitKey === key; }
 function nxFloatBox(r) { return r && r.width > 0 && r.height > 0 ? {left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height} : null; }
@@ -101,12 +111,12 @@ function nxFloatMeasureHits() {
   if (nxFloatHitMeasuring) return nxFloatHitMeasuring;
   nxFloatHitMeasuring = (async () => {
     const box = node => node ? Promise.resolve(node.getBoundingClientRect()).then(nxFloatBox, () => null) : Promise.resolve(null);
-    const buttons = nxFloatButtons.slice(), handles = [nxFloatResize, nxFloatIcon, nxFloatHead, nxFloatFoldGrip, nxFloatStage];
+    const buttons = nxFloatButtons.slice(), handles = [nxFloatResize, nxFloatIcon, nxFloatHead, nxFloatFoldGrip, nxFloatStage, nxFloatPv?.handle, nxFloatPv?.resize];
     // All asked at once: one pass of the bridge, not one wait per button.
     const [rects, handleRects] = await Promise.all([Promise.all(buttons.map(b => box(b.node))), Promise.all(handles.map(box))]);
     // Laid out anew meanwhile (or moved): this reading is of no layout that still stands.
     if (key !== nxFloatLayoutKey() || nxFloatDrag) return;
-    nxFloatHitCache = {buttons: buttons.map((b, i) => ({kind: b.kind, r: rects[i]})).filter(b => b.r), handles: {resize: handleRects[0], icon: handleRects[1], head: handleRects[2], foldGrip: handleRects[3], stage: handleRects[4]}};
+    nxFloatHitCache = {buttons: buttons.map((b, i) => ({kind: b.kind, r: rects[i]})).filter(b => b.r), handles: {resize: handleRects[0], icon: handleRects[1], head: handleRects[2], foldGrip: handleRects[3], stage: handleRects[4], pvhandle: handleRects[5], pvresize: handleRects[6]}};
     nxFloatHitKey = key;
   })().finally(() => { nxFloatHitMeasuring = null; });
   return nxFloatHitMeasuring;
@@ -136,7 +146,7 @@ async function nxFloatRender() {
   }
   const state = nxFloatState();
   const css = nxFloatRootCss(state)+`--nx-float-touch-opacity:${nxFloatIdle?'0':'1'};--nx-float-touch-events:${nxFloatIdle?'none':'auto'};`;
-  const overlay = !state.collapsed && !state.compact;
+  const overlay = (!state.collapsed && !state.compact) || state.picShown;
   if(nxFloatOverlayCache.get(nxFloatRoot)!==overlay) {
     await nxFloatRoot.setAttribute('x-nx-float-overlay',overlay?'true':'false');
     nxFloatOverlayCache.set(nxFloatRoot,overlay);
@@ -148,6 +158,7 @@ async function nxFloatRender() {
   await nxFloatStyle(nxFloatRoot,css);
   await nxFloatPaintChrome(state);
   await nxFloatPaintNav();
+  await nxFloatPvPaint(state, nxFloatFrame(state));
   if(changed || !nxFloatBounds)nxFloatBounds = await nxFloatRoot.getBoundingClientRect();
   await nxFloatPaintCard(state);
   // A job running (started here or by a reply): the mini bar says what it is doing.
@@ -193,10 +204,11 @@ async function nxFloatPaintCard(state) {
     nxFloatCardBounds=null;
     await nxFloatStyle(nxFloatCardNode,'display:none;');nxFloatCardKey=key;return;
   }
-  const where = place.where === 'in' ? `bottom:${NX_FLOAT_DECK_H}px;border-width:1px 0 0;` : place.where === 'above' ? 'bottom:100%;border-bottom:0;border-radius:18px 18px 0 0;' : 'top:100%;border-top:0;border-radius:0 0 18px 18px;';
+  // 'at' (그림 창만): a panel of its own beside the picture, placed in px against the frame (nxFloatPvCardPlace).
+  const where = place.where === 'at' ? `${place.css}border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.35);` : place.where === 'in' ? `left:-1px;right:-1px;bottom:${NX_FLOAT_DECK_H}px;border-width:1px 0 0;` : place.where === 'above' ? 'left:-1px;right:-1px;bottom:100%;border-bottom:0;border-radius:18px 18px 0 0;' : 'left:-1px;right:-1px;top:100%;border-top:0;border-radius:0 0 18px 18px;';
   const quick = nxFloatCard === 'quick', own = quick || nxFloatCard === 'cast';
   await Promise.all([
-    nxFloatStyle(nxFloatCardNode,`position:absolute;left:-1px;right:-1px;${where}${nxFloatCard === 'cast' ? `height:${place.max}px;` : ''}max-height:${place.max}px;display:block;z-index:3;`),
+    nxFloatStyle(nxFloatCardNode,`position:absolute;${where}${nxFloatCard === 'cast' ? `height:${place.max}px;` : ''}max-height:${place.max}px;display:block;z-index:3;`),
     nxFloatStyle(nxFloatSoundSlot, own ? 'display:none;' : 'display:block;'),
     nxFloatStyle(nxFloatPanel, own && cards ? 'display:block;' : 'display:none;'),
     nxFloatCardNode.setAttribute('x-nx-float-cards', cards ? '1' : '0'),
@@ -228,7 +240,8 @@ function nxFloatJobText() {
 async function nxFloatPaintJob() {
   if (!nxFloatJob) return;
   const text = nxFloatJobText();
-  await Promise.all([nxFloatText(nxFloatJob, text), nxFloatStyle(nxFloatJob, text ? 'display:block;' : 'display:none;')]);
+  // The picture window says it on the picture, with ■ to stop it (its deck may be hidden or far).
+  await Promise.all([nxFloatText(nxFloatJob, text), nxFloatStyle(nxFloatJob, text ? 'display:block;' : 'display:none;'), nxFloatPvJob(text)]);
 }
 function nxFloatWatchJob() {
   if (nxFloatJobTimer) return;
@@ -242,7 +255,7 @@ function nxFloatWatchJob() {
 }
 async function nxFloatHitSurface(x,y) {
   if (!nxFloatRoot || t._nxHostInspectOpen || nxFloatHidden || nxFloatBlocked()) return false;
-  return nxFloatContains(nxFloatBounds,x,y) || nxFloatOnCard(x,y);
+  return nxFloatContains(nxFloatBounds,x,y) || nxFloatOnCard(x,y) || nxFloatOnPic(x,y);
 }
 async function nxFloatPaintChrome(state = nxFloatState()) {
   // Child visibility + idle fade. display/opacity are JS-owned (inline);
@@ -257,7 +270,7 @@ async function nxFloatPaintChrome(state = nxFloatState()) {
   writes.push(nxFloatHtml(nxFloatCompactBtn, nxFloatGlyph(compact ? 'plus' : 'min', 14)));
   const nav=nxFloatNav;
   const lit=(kind, on)=>{ const node=nxFloatDeckBtns[kind], value=on?'true':'false'; if(node && nxFloatLit.get(kind)!==value){nxFloatLit.set(kind,value);writes.push(node.setAttribute('x-nx-float-active',value));} };
-  lit('pic', picture); lit('voice', nxFloatCard === 'voice'); lit('music', nxFloatCard === 'music'); lit('counts', nxFloatCard === 'quick'); lit('char', nxFloatCard === 'cast');
+  lit('pic', state.pic === 'with' ? state.picShown : picture); lit('voice', nxFloatCard === 'voice'); lit('music', nxFloatCard === 'music'); lit('counts', nxFloatCard === 'quick'); lit('char', nxFloatCard === 'cast');
   // 대사 and 음악 are in the row only while that sound is on; the others share the width.
   const row = NX_FLOAT_ROW1.filter(kind => kind === 'voice' ? !!sound.voice : kind === 'music' ? !!sound.music : true);
   for (const kind of NX_FLOAT_ROW1) show(nxFloatDeckBtns[kind], row.includes(kind) ? `grid-column:span ${60 / row.length};` : 'display:none;');
@@ -268,6 +281,19 @@ async function nxFloatPaintChrome(state = nxFloatState()) {
   if (iconfold) {
     // The bubble stays fully visible in idle (recovery handle).
     for (const node of [nxFloatStage, nxFloatResize, nxFloatFoldGrip, nxFloatFoldGrid, nav?.main, nav?.fold]) show(node, 'display:none;');
+    await Promise.all(writes); return;
+  }
+  // 그림 창: 'alone' is the picture and nothing else; 'with' is the deck, the picture hanging beside it while 그림 is on.
+  // The old chips and ‹ n/m › on the picture give way to the picture window's own (float-viewer-picture.js).
+  if (state.pic !== 'off') {
+    const alone = state.pic === 'alone', f = nxFloatFrame(state);
+    show(nxFloatFoldGrip, alone ? 'display:none;' : 'display:flex;opacity:1;');
+    show(nxFloatFoldGrid, alone ? 'display:none;' : 'display:grid;opacity:1;');
+    show(nav?.fold, !alone && !state.picShown && many ? 'display:flex;' : 'display:none;');
+    show(nav?.main, 'display:none;');
+    show(nxFloatHead, 'display:none;');
+    show(nxFloatStage, state.picShown ? nxFloatPvStageCss(state, f) : 'display:none;');
+    show(nxFloatResize, alone ? 'display:block;' : 'display:none;');
     await Promise.all(writes); return;
   }
   // A line between the picture and the mini bar only: with the picture away the mini bar is the frame's top, and a

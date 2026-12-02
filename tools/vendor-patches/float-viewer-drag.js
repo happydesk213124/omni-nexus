@@ -53,7 +53,17 @@ function nxFloatPaintMove() {
     nxFloatMoveDirty=false;
     const d=nxFloatDrag,p=d.pos,dx=p.x-d.sx,dy=p.y-d.sy,vp=nxFloatViewport();
     let work;
-    if(d.kind==='resize') {
+    if(d.kind==='pic-resize') {
+      // 그림 창 'with': the picture's corner away from the deck; its height follows its width.
+      nxFloatPvW=Math.min(vp.w-16,Math.max(160,Math.round(d.pw+(d.side==='right'?dx:-dx))));
+      const state=nxFloatState();
+      work=nxFloatStyle(nxFloatStage,nxFloatPvStageCss(state,nxFloatFrame(state)));
+    } else if(d.kind==='resize' && nxFloatPicMode()==='alone') {
+      // 그림 창만: the frame is the picture, as tall as its width makes it.
+      const {w,h}=nxFloatPvFrame({w:Math.min(vp.w-d.left,Math.max(160,d.w+dx))},vp);
+      nxFloatGeo={...d.geo,w,h};
+      work=Promise.all([nxFloatRoot.setStyle('width',w+'px'),nxFloatRoot.setStyle('height',h+'px')]);
+    } else if(d.kind==='resize') {
       nxFloatGeo={...d.geo,w:Math.min(vp.w-d.left,Math.max(240,d.w+dx)),h:Math.min(vp.h-d.top,Math.max(320,d.h+dy))};
       work=Promise.all([nxFloatRoot.setStyle('width',nxFloatGeo.w+'px'),nxFloatRoot.setStyle('height',nxFloatGeo.h+'px')]);
     } else {
@@ -83,7 +93,7 @@ async function nxFloatMaybeDrag(ev, kind, pointer=nxFloatPointer) {
     // A press on a button is the button's, never a drag: told from the layout read with no call, so the drag starts
     // at once; asked of Risu (every button measured) only while no reading stands.
     // The resize corner lies over the corner of a deck button: pressed there, it is the corner's (no button is asked).
-    const known=kind==='resize'?(nxFloatHitsFresh()?'':undefined):nxFloatButtonAt(pos.x,pos.y);
+    const known=kind==='resize'||kind==='pic-resize'?(nxFloatHitsFresh()?'':undefined):nxFloatButtonAt(pos.x,pos.y);
     if(known) return;
     if(known===undefined) await nxFloatPainting;
     if(known===null) {
@@ -104,7 +114,9 @@ async function nxFloatMaybeDrag(ev, kind, pointer=nxFloatPointer) {
     // frame is lifted to fit the screen when the place plus its height runs past the bottom): resized from the saved
     // place, the frame dropped toward it with every change of height, a jump across the screen when it was far.
     const geo=kind==='resize'?{...saved,left:rect.left,top:rect.top}:saved;
-    nxFloatDrag={kind,sx:pos.x,sy:pos.y,left:rect.left,top:rect.top,w:geo.w,h:geo.h,geo,visibleW:rect.width,visibleH:rect.height,moved:false,pos};
+    // A picture resize starts from the picture as drawn, on the side it hangs.
+    const pv=kind==='pic-resize'?nxFloatPvPlace(nxFloatFrame(nxFloatState())):null;
+    nxFloatDrag={kind,sx:pos.x,sy:pos.y,left:rect.left,top:rect.top,w:geo.w,h:geo.h,geo,visibleW:rect.width,visibleH:rect.height,moved:false,pos,pw:pv?.w,side:pv?.side};
     // From the grab on, the whole screen is the handle (the cover sits just
     // under the viewer), so outrunning the frame never drops onto the chat.
     void nxFloatCover(true);
@@ -128,7 +140,8 @@ async function nxFloatEndDrag(cancel=false) {
       if(d.kind==='bubble-move') {
         if(!d.moved)await nxFloatSetTucked(false);
         else nxFloatIconGeo=await saveViewerIconGeo(nxFloatIconGeo);
-      } else if(d.moved)await qt(nxFloatGeo);
+      } else if(d.kind==='pic-resize') { if(d.moved)nxFloatPvSave(); }
+      else if(d.moved)await qt(nxFloatGeo);
     }
     nxFloatArmIdle();
   })();

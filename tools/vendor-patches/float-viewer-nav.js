@@ -151,6 +151,8 @@ async function nxFloatPaintNav() {
     nxFloatStyle(nxFloatNav.info, total > 1 ? 'display:flex;' : 'display:none;'),
     nxFloatStyle(nxFloatNav.dots, dots ? 'display:inline;' : 'display:none;'),
     nxFloatStyle(nxFloatNav.foldCount, count ? 'display:inline;' : 'display:none;'),
+    // The picture window's own count (by its handle) and dots (at its foot).
+    nxFloatPvNav(count, dots),
   ];
   const key = (edges.prev ? 'p' : '') + (edges.next ? 'n' : '');
   if (nxFloatNav.edges !== key) {

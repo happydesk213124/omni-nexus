@@ -119,7 +119,7 @@ globalThis.__OMNI_INSPECT_CLOSE__ = async () => { if (t._nxHostInspectOpen && ty
 // A tap on the floating viewer (folding it, its arrows, its picture) is the viewer's, not the chat's beneath: TTS
 // lines, pink slots and message gestures each hit-tested the chat under it, and TTS scanned the chat for it. Told
 // from the frame the viewer keeps (nxFloatBounds), with no call.
-globalThis.__OMNI_CHAT_COVER__?.((x, y) => { try { return !!nxFloatRoot && !nxFloatHidden && !nxFloatBlocked() && (nxFloatContains(nxFloatBounds, x, y) || nxFloatOnCard(x, y)); } catch { return false; } });
+globalThis.__OMNI_CHAT_COVER__?.((x, y) => { try { return !!nxFloatRoot && !nxFloatHidden && !nxFloatBlocked() && (nxFloatContains(nxFloatBounds, x, y) || nxFloatOnCard(x, y) || nxFloatOnPic(x, y)); } catch { return false; } });
 function nxNotifyTtsVisibility() {
   const refresh = globalThis.__OMNI_TTS_REFRESH_VISIBILITY__;
   if (typeof refresh === 'function') refresh();
@@ -159,7 +159,13 @@ async function nxFloatPaintShot(shot) {
   const gen = nxFloatGen, img = await shot.node.querySelector('img');
   if (!img) { shot.dead = true; return false; }
   let copy = null;
-  try { copy = await img.cloneNode(false); } finally { await omniRelease(img); }
+  // 그림 창 with a picture whose card has no size: its shape is read off the chat's own as drawn (one call, then only).
+  const shape = nxFloatPicMode() !== 'off' && !nxFloatCardAspect(nxFloatSelectedCard);
+  try {
+    const [made, box] = await Promise.all([img.cloneNode(false), shape ? Promise.resolve(img.getBoundingClientRect()).catch(() => null) : null]);
+    copy = made;
+    if (box?.width > 0 && box?.height > 0) nxFloatSetAspect(box.height / box.width);
+  } finally { await omniRelease(img); }
   try {
     if (gen !== nxFloatGen || !nxFloatImage) return false;
     // Sent together and done by Risu in the order sent: the copy restyled, the old picture cleared, the copy put in.
@@ -216,6 +222,8 @@ async function nxFloatSelect(id, bubbleHtml = '', asset = null, shot = null) {
     card={id,session_id:nxFloatSession,character_id:scope.characterId,chat_id:scope.chatId,message_index:Number.isInteger(index)?index:undefined};
   }
   nxFloatSelectedCard = card;
+  // 그림 창 follows the picture's shape: the card's size (else the chat's picture as drawn, read as it is copied in).
+  nxFloatSetAspect(nxFloatCardAspect(card));
   const shotIndex = Number(/data-chat-index="(\d+)"/.exec(bubbleHtml)?.[1] ?? card.message_index ?? -1);
   nxFloatShotIndex = Number.isInteger(shotIndex) ? shotIndex : -1;
   if (changed) nxFloatNavShots(null);
@@ -250,6 +258,9 @@ async function nxFloatClick(kind) {
   if (!nxFloatRoot || t._nxHostInspectOpen || nxFloatBlocked() || nxFloatHidden) return;
   nxFloatNudgeIdle();
   try {
+    // The picture window's ⋯ and −; any other button closes its ⋯ list (a card from it opens in its place).
+    if (await nxFloatPvClick(kind)) return;
+    if (nxFloatPvOpen) { nxFloatPvOpen = false; void nxFloatApply(); }
     // −: the deck tucked away (its mini bar alone, or the bubble) and brought back.
     if (kind === 'compact') { await nxFloatSetTucked(!nxFloatCompact); return; }
     // 설정 · 대사 · 음악: a card over the mini bar, one at a time; pressed again, it closes.
@@ -344,7 +355,7 @@ function nxFloatArmIdle() {
   nxFloatIdleTimer = setTimeout(() => {
     nxFloatIdleTimer = 0;
     // An open card is being used: the deck stays awake under it.
-    if (nxFloatHovered || nxFloatDrag || nxFloatCard) return;
+    if (nxFloatHovered || nxFloatDrag || nxFloatCard || nxFloatPvOpen) return;
     nxFloatIdle = true;
     void nxFloatApply();
   }, 2000);
@@ -413,6 +424,7 @@ async function nxFloatMountTimed(mark) {
     const [geo,iconGeo,fold]=await Promise.all([
       Aa().catch(()=>null),loadViewerIconGeo().catch(()=>null),
       nxFloatCollapsed==null?nxFloatLoadFold():Promise.resolve({collapsed:nxFloatCollapsed,tucked:nxFloatCompact}),
+      nxFloatPvLoad(),
     ]);
     nxFloatGeo=geo;nxFloatIconGeo=iconGeo;nxFloatCollapsed=!!fold.collapsed;nxFloatCompact=!!fold.tucked;
     // Every node crosses the bridge at once and each parent keeps its own child
@@ -525,6 +537,8 @@ async function nxFloatMountTimed(mark) {
       chain(quick, [quickMin, quickTo, quickMax]),
     ]);
     await omniRelease(spanL);await omniRelease(navBtns);await omniRelease(quickLabel);await omniRelease(quickTo);
+    // 그림 창's own parts on the picture (float-viewer-picture.js), shown only while it is on.
+    await nxFloatPvBuild(h.doc, stage);
     // The sound side (src/services/sound-deck.ts) paints 대사 and 음악 into the card's slot and what is being read
     // into the mini bar; it says when its card changed size, and may ask for a card itself.
     try {
@@ -606,6 +620,7 @@ async function nxFloatDispose(resetSession = true) {
   ++nxFloatGen; ++nxFloatSelecting; ++nxFloatEpoch;
   await nxFloatUnbindInputs();
   await nxFloatDropNav();
+  await nxFloatPvDispose();
   try { nxFloatSoundStop?.(); globalThis.__OMNI_SOUND_DECK__?.dock?.(null); } catch {}
   nxFloatSoundStop = null;
   clearTimeout(nxFloatIdleTimer);

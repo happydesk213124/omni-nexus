@@ -77,6 +77,41 @@ const NX_FLOAT_CSS = `
 [x-nx-float-resize]{position:absolute;right:0;bottom:0;width:22px;height:22px;cursor:nwse-resize;touch-action:none;border-bottom-right-radius:17px;transition:opacity .45s ease;}
 [x-nx-float-resize]::after{content:"";position:absolute;right:4px;bottom:4px;width:11px;height:11px;background:linear-gradient(to top left,var(--nx-mute) 0 2px,transparent 2px 5px,var(--nx-mute) 5px 7px,transparent 7px);opacity:.7;}
 [x-nx-float-icon]{touch-action:none;}
+/* 그림 창 (float-viewer-picture.js): its buttons in the picture's corners, there only while it is hovered (a pointer)
+   or tapped (a finger), over a shade at its top and foot so they read on any picture. */
+[x-nx-float-pvui]{position:absolute;inset:0;z-index:2;opacity:0;pointer-events:none;transition:opacity .18s ease;background:linear-gradient(rgba(0,0,0,.5),transparent 64px),linear-gradient(0deg,rgba(0,0,0,.55),transparent 84px);}
+@media(hover:hover){[x-nx-float-body]:hover [x-nx-float-pvui]{opacity:1;pointer-events:auto;}}
+@media(hover:none){[x-nx-float-pvui]{opacity:var(--nx-float-touch-opacity,0);pointer-events:var(--nx-float-touch-events,none);}}
+[x-nx-float-pvopen="true"] [x-nx-float-pvui]{opacity:1!important;pointer-events:auto!important;}
+[x-nx-float-pvc]{position:absolute;display:flex;gap:6px;align-items:center;}
+[x-nx-float-pvc="tl"]{top:10px;left:10px;}[x-nx-float-pvc="tr"]{top:10px;right:10px;}[x-nx-float-pvc="bl"]{bottom:10px;left:10px;}[x-nx-float-pvc="br"]{bottom:10px;right:10px;}
+[x-nx-float-pvc] button,[x-nx-float-pvedge] button{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(20,18,15,.62);}
+@media(hover:hover){[x-nx-float-pvc] button:hover,[x-nx-float-pvedge] button:hover{background:rgba(48,43,36,.9);}}
+[x-nx-float-pvc] button:active,[x-nx-float-pvedge] button:active,[x-nx-float-pvmenu] button:active{transform:scale(.94);}
+[x-nx-float-pvhandle]{height:30px;padding:0 10px 0 7px;border-radius:999px;display:flex;align-items:center;gap:6px;color:#fff;background:rgba(20,18,15,.62);font:700 12px/1 system-ui,sans-serif;cursor:grab;touch-action:none;font-variant-numeric:tabular-nums;}
+[x-nx-float-pvmark]{display:grid;place-items:center;}
+[x-nx-float-pvedge]{position:absolute;top:50%;transform:translateY(-50%);width:42px;height:40%;display:grid;place-items:center;}
+[x-nx-float-pvedge="prev"]{left:0;}[x-nx-float-pvedge="next"]{right:0;}
+[x-nx-float-prev-off="true"] [x-nx-float-pvedge="prev"] button,[x-nx-float-next-off="true"] [x-nx-float-pvedge="next"] button{opacity:.35;}
+[x-nx-float-pvdots]{position:absolute;left:50%;bottom:7px;transform:translateX(-50%);z-index:1;gap:4px;pointer-events:none;transition:opacity .18s ease;}
+[x-nx-float-pvdots] i{width:5px;height:5px;border-radius:3px;background:rgba(255,255,255,.45);}
+[x-nx-float-pvdots] i[x-on]{width:12px;background:#fff;}
+@media(hover:hover){[x-nx-float-body]:hover [x-nx-float-pvdots]{opacity:0;}}
+[x-nx-float-pvopen="true"] [x-nx-float-pvdots]{opacity:0;}
+/* ⋯: what the deck would hold, two columns of tiles over the picture's foot (it fits a phone's narrow window) */
+[x-nx-float-pvmenu]{position:absolute;left:10px;right:10px;bottom:52px;max-height:calc(100% - 64px);overflow:auto;padding:6px;border-radius:14px;background:var(--nx-panel);border:1px solid var(--nx-line);box-shadow:0 12px 34px rgba(0,0,0,.45);grid-template-columns:1fr 1fr;gap:4px;}
+[x-nx-float-pvmenu] button{min-width:0;height:38px;padding:0 8px;border-radius:9px;display:flex;align-items:center;gap:8px;background:var(--nx-panel2);color:var(--nx-text);font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;}
+[x-nx-float-pvmenu] button svg{color:var(--nx-mute);}
+[x-nx-float-pvmenu] button[x-nx-float-btn="pv-stop"]{color:#f4728a;}
+[x-nx-float-pvrow]{display:contents;}
+[x-nx-float-pvmenu] [x-nx-float-active="true"] svg{color:var(--nx-accent-text);}
+/* drawing now: always on (small), with ■ to stop; lower while the buttons are up so it clears the handle */
+[x-nx-float-pvbusy]{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:3;height:26px;padding:0 4px 0 10px;border-radius:999px;align-items:center;gap:6px;color:#fff;background:rgba(20,18,15,.72);font:600 11.5px/1 system-ui,sans-serif;white-space:nowrap;max-width:calc(100% - 20px);overflow:hidden;opacity:1!important;pointer-events:auto!important;transition:top .18s ease;}
+[x-nx-float-pvbusy] button{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.16);color:#fff;flex:none;}
+[x-nx-float-pvbusytext]{overflow:hidden;text-overflow:ellipsis;}
+@media(hover:hover){[x-nx-float-body]:hover [x-nx-float-pvbusy]{top:48px;}}
+[x-nx-float-pvresize]{position:absolute;z-index:3;width:22px;height:22px;cursor:nwse-resize;touch-action:none;}
+[x-nx-float-pvresize]::after{content:"";position:absolute;left:4px;top:4px;width:11px;height:11px;background:linear-gradient(135deg,#fff 0 2px,transparent 2px 5px,#fff 5px 7px,transparent 7px);opacity:.75;}
 `;
 // The shell's line icons (docs/ui-2.0-shell.html `IC`), by the names the deck's buttons use.
 const NX_FLOAT_IC = {

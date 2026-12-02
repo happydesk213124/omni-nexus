@@ -285,6 +285,7 @@
     "fixed_prompt_prefix": "",
     "fixed_prompt_suffix": "dutch angle, dyanmic veiw,",
     "viewer_minimize_mode": "buttons",
+    "picture_window": "off",
     "unified_chat_priority": false,
     "unified_winners_only": false,
     "preset_from_image_filter": false,

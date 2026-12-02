@@ -810,6 +810,9 @@ AREAS.sound.sections[0].rows.push({ n: '이 기기에서 소리 내기', k: 'btn
 const winRow = AREAS.screen.sections[2].rows[0];
 Object.assign(winRow, { n: 'Omni 창', old: '플로팅 뷰어' });
 winRow.kids.push({ n: '대사 · 음악 탭', k: 'sw', v: true, old: 'TTS 플로팅 뷰어', say: '창에서 목소리와 음악도 다뤄요.' });
+// 그림 창: the picture on its own, without the deck's rows taking its room (float-viewer-picture.js).
+winRow.kids.push({ n: '그림 창', k: 'sel', v: 'off', o: [['off', '창 하나 (지금처럼)'], ['alone', '그림 창만'], ['with', 'Omni 창과 같이']],
+  say: '그림 창만: 창이 그림 그 자체가 되고, 버튼은 그림을 누르거나 마우스를 올릴 때만 모서리에 떠요. 대사 · 음악 · 인물 · 설정은 ⋯ 안에. Omni 창과 같이: 그림이 Omni 창 옆에 따로 떠 있고, 「그림」 버튼이 접었다 펼쳤다 해요.' });
 AREAS.chars.lib.items.push(['나레이션', '역할 · 목소리만', ''], ['혼잣말', '역할 · 목소리만', '']);
 SHEETS['menu:캐릭터'].sections[0].rows.splice(3, 0, { n: '고른 캐릭터에 목소리 붙이기', k: 'nav', open: '', old: 'JEV 음성 배정' });
 SHEETS.conn.sections[0].adv.push({ n: '요청 형식', note: 'JEV', k: 'sel', v: 'd', o: [['d', 'OpenRouter Decisions'], ['s', 'TypeSafe System One']], old: 'API 형식' });
@@ -1749,6 +1752,7 @@ const BIND = [
   ["draw/그림 종류/샘플러", "card.comic_sampler", { v: '', o: [['', '그림과 같게'], ['k_euler_ancestral', 'Euler Ancestral'], ['k_euler', 'Euler'], ['k_dpmpp_2s_ancestral', 'DPM++ 2S Ancestral'], ['k_dpmpp_2m_sde', 'DPM++ 2M SDE'], ['k_dpmpp_2m', 'DPM++ 2M'], ['k_dpmpp_sde', 'DPM++ SDE']] }],
   ["link/소리 모델/목소리 만드는 곳", "tts:engine", { v: 'fish', o: [['fish', 'Fish Audio'], ['irodori', 'Irodori · 내 서버'], ['qwen3', 'Qwen3-TTS · 내 서버'], ['voicevox', 'VOICEVOX · 내 PC'], ['gemini', 'Gemini'], ['elevenlabs', 'ElevenLabs']] }],
   ["manage/창/Omni 창>대사 · 음악 탭", "tts:viewer", { v: true }],
+  ["manage/창/Omni 창>그림 창", "card.picture_window", { v: 'off' }],
   ['@faceDraw/그리기/모델', 'emo:family', {}],
   ['@faceDraw/그리기/배경', 'emo:transparent', { as: 'bool' }],
   ['@faceDraw/그리기/크기', 'emo:width', { special: 'size', dims: ['emo:width', 'emo:height'] }],

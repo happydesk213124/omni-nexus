@@ -557,6 +557,8 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
     // Old modes retired with the galleryUi window: icon → bubble, toolbar/actions → buttons.
     card.viewer_minimize_mode = mm === 'bubble' || mm === 'icon' ? 'bubble' : 'buttons';
   }
+  // 그림 창 (the Omni window's picture on its own): off, the picture alone, or the picture beside the deck.
+  card.picture_window = card.picture_window === 'alone' || card.picture_window === 'with' ? card.picture_window : 'off';
   settings.settings_schema_version = 2;
   return settings as MigratedSettings;
 }
