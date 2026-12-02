@@ -3,7 +3,7 @@ import { risuHost } from '../core/host';
 import { quickSetupPlace } from '../settings-ux/quick-setup';
 import { forSlot, gated, locked, rateOptions, save, shown, type ShellRow } from './binds';
 import { closeWindow, park } from './embed';
-import { forgetQuota, quickToggle, quickToggles, quotaNow, status, sum } from './home';
+import { forgetQuota, loadNewsSeen, markNewsSeen, quickToggle, quickToggles, quotaNow, status, sum, versionChip } from './home';
 import { moveBody, NEW_FOLDER, pickFile, saveFile, type ListTools, type Provider } from './lists';
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
 import { FACE_LIST, faceCostumePicture, faceCostumes, facesReady, loadFaces, onFaces } from './chars-faces';
@@ -115,6 +115,8 @@ const HOOKS = {
       if (sheet.key === 'voices' && stack?.at(-2)?.key === 'defVoice' && api) { const slot = slotOf(String(stack.at(-2)?.arg || '')); api.SCOPE['목소리'] = slot === 'female' ? 1 : slot === 'male' ? 2 : 0; }
       if (sheet.key === 'note') { void loadChatNote(); void loadNotePresets(); }
       if (sheet.key === 'charFolder') openFolder(String(sheet.arg || ''));
+      // 업데이트 내역 seen: the version chip's dot goes (on this device).
+      if (sheet.key === 'news' && markNewsSeen()) setTimeout(() => { if (host?.isConnected) api?.redraw(); }, 0);
       if (sheet.key === 'charImport') void loadImport(() => { if (host?.isConnected) api?.redraw(); });
       if (sheet.key === 'orphans') void loadOrphans(() => { if (host?.isConnected) api?.redraw(); });
       if (sheet.key === 'charBots') void loadBots(() => { if (host?.isConnected) api?.redraw(); });
@@ -554,6 +556,8 @@ const HOOKS = {
   acts: (name: string | undefined, own: [string, string?, string?][] | undefined, lib?: { sheet?: string }, picked?: string): [string, string?, string?][] | undefined => (name === '캐릭터' && String(picked || '').startsWith('folder:') ? [['수정', 'open', 'charFolder'], ['들어가기'], ['복제'], ['삭제', 'bad']] : name === '캐릭터' ? [['수정', 'open'], ['참고컷 생성'], ['복제'], [listIsGlobal() ? '이 채팅으로' : '전역으로'], ['폴더로'], ['삭제', 'bad']] : lib?.sheet === 'faceEdit' ? [['그리기'], ['편집'], ['지우기']] : own),
   quota: () => quotaNow(() => api?.redraw()),
   status,
+  // The version chip beside them, its dot on until 업데이트 내역 was opened on this device.
+  version: versionChip,
   // The switches beside 빠른 설정 (삽화 · TTS · BGM · 효과음); a failed switch says why.
   quickToggles,
   // A tile's ▶ while it loads or plays (the list knows).
@@ -734,6 +738,7 @@ export function paintUi2(tab: string): void {
     shell.append(made);
     forgetQuota();
     void loadNotes(() => { if (host?.isConnected) api?.redraw(); });
+    void loadNewsSeen().then(() => { if (host?.isConnected) api?.redraw(); });
     void loadBundles(() => { if (host?.isConnected) api?.redraw(); });
     void loadFolderData().then(() => { if (host?.isConnected) api?.redraw(); });
     // Already at its place if it went up early (going there again would throw away a scroll begun meanwhile).

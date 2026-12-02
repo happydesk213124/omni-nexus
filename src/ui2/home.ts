@@ -3,6 +3,8 @@ import { ttsData } from '../storage/tts-store';
 import { omniTts } from '../services/tts-runtime';
 import { comicGenOn } from '../domain/comic/kind';
 import { actions, read, write } from './store';
+import { psGet, psSet } from '../storage/device-store';
+import { VERSION } from '../core/constants';
 
 /** What the home shows that is this reader's own: the quota, the connection chips, the line under each tile. */
 interface QuotaKey { ok?: boolean; total?: number; v5_usage?: { pct?: number; label?: string } }
@@ -93,3 +95,22 @@ const SUMS: Record<string, () => string> = {
   manage: () => '화면 · 백업',
 };
 export const sum = (id: string): string => SUMS[id]?.() ?? '';
+
+/**
+ * The version, beside the status chips, with a dot until its 업데이트 내역 has been opened once on this device. Kept on
+ * the device (not in the settings every device shares): each one says what is new until it was looked at there.
+ */
+const NEWS_SEEN_KEY = 'omni.news_seen';
+let newsSeen: string | null = null;
+export async function loadNewsSeen(): Promise<void> {
+  try { newsSeen = String((await psGet(NEWS_SEEN_KEY)) || ''); } catch { newsSeen = ''; }
+}
+/** What the chip says, and whether its dot is on (not until the seen version was read: no dot that comes and goes). */
+export const versionChip = (): { text: string; fresh: boolean } => ({ text: VERSION, fresh: newsSeen !== null && newsSeen !== VERSION });
+/** True when this was the first look (the home is drawn again then, its dot gone: it is under the sheet, not redrawn). */
+export function markNewsSeen(): boolean {
+  if (newsSeen === VERSION) return false;
+  newsSeen = VERSION;
+  void psSet(NEWS_SEEN_KEY, VERSION).catch(() => { /* the dot comes back next time; nothing else is lost */ });
+  return true;
+}

@@ -112,6 +112,11 @@ main { overflow: auto; overscroll-behavior: contain; scroll-behavior: smooth; sc
 .chip.warn::before { background: var(--warn); }
 .chip.off::before { background: var(--mute); }
 .chip.plain::before { display: none; }
+/* the version on the home, at the right end of the status row: quiet, a dot of the reader's tint at its corner while
+   its notes are unread (every other dot on the home is the tint; a ring of the panel keeps it off the tinted card) */
+.verchip { position: relative; margin-left: auto; color: var(--mute); font-variant-numeric: tabular-nums; cursor: pointer; }
+.verchip.fresh { color: var(--text); }
+.verchip.fresh::after { content: ""; position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--panel); }
 .chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 h2 { margin: 22px 4px 8px; font-size: var(--f-s); font-weight: 600; color: var(--mute); }
 .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -3192,7 +3197,8 @@ const QUICK_TOGGLES = [['art', '삽화', true], ['comic', '만화', false], ['po
 function homeHtml() {
   const on = V.power;
   return `<div class="wrap homewrap"><div class="status"><div class="line">${logo(30)}<b>${on ? '켜져 있어요' : '꺼져 있어요'}</b>${sw('power', on)}</div>`
-    + `<div class="chips">${(HOOKS.status?.() || STATUS).map(([tone, label, area]) => `<button class="chip ${tone}" data-go="${area}">${label}</button>`).join('')}</div>`
+    // Beside them the version: a dot on it until its 업데이트 내역 was opened once (the plugin keeps that per device).
+    + `<div class="chips">${(HOOKS.status?.() || STATUS).map(([tone, label, area]) => `<button class="chip ${tone}" data-go="${area}">${label}</button>`).join('')}${(ver => `<button class="chip plain verchip${ver.fresh ? ' fresh' : ''}" data-open="news" aria-label="업데이트 내역${ver.fresh ? ' · 새 소식' : ''}">v${esc(ver.text)}</button>`)(HOOKS.version?.() || { text: '2.0.0', fresh: true })}</div>`
     + quotaBar()
     // Beside 빠른 설정: what is on, each a chip to switch it off or on without going to its place.
     + `<div class="chips quickrow"><button class="btn sm pri" data-go="setup">${ic('bolt', 16)}빠른 설정</button><span class="qtogs">${(HOOKS.quickToggles?.() || QUICK_TOGGLES).map(([id, label, on]) => `<button class="qtog${on ? ' on' : ''}" data-qtog="${id}" aria-pressed="${!!on}">${label}</button>`).join('')}</span></div></div>`
