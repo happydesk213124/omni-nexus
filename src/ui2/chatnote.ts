@@ -71,39 +71,74 @@ addStore('nte', {
 });
 
 /**
- * 노트 프리셋 (1.x's session note had them): saved pairs of 앞 · 뒤 to put in this chat's note with a tap, and the note as
- * it stands saved as one under a name. Drawn under the 이 채팅 tab; the name is typed in `ui-note-preset`.
+ * 노트 프리셋, under 이 채팅 and under 이 캐릭터: the main tagger note's presets (메인 태거 노트: the reader's own and
+ * the examples) and the saved pairs of 앞 · 뒤 (1.x's session note had them). A tap puts it into that tab's note, so a
+ * chat (or a bot, in every chat) can draw by a preset of its own; the main tagger note itself is left as it is. The note
+ * as it stands is saved as a pair under a name typed in `ui-note-preset`.
  */
 interface NotePreset { id: string; name: string; prefix: string; suffix: string }
+interface MainPreset { id: string; name: string; text: string; builtin?: boolean }
 let presets: NotePreset[] = [];
+let mains: MainPreset[] = [];
 export const NOTE_PRESET_FIELD = 'ui-note-preset';
 export async function loadNotePresets(): Promise<void> {
-  const reply = await ask()('/v1/session-author-note-presets').catch(() => null) as { items?: NotePreset[] } | null;
-  presets = (reply?.items || []).filter(row => row && row.id);
+  const [pairs, main] = await Promise.all([
+    ask()('/v1/session-author-note-presets').catch(() => null) as Promise<{ items?: NotePreset[] } | null>,
+    ask()('/v1/author-note-presets').catch(() => null) as Promise<{ items?: MainPreset[] } | null>,
+  ]);
+  presets = (pairs?.items || []).filter(row => row && row.id);
+  mains = (main?.items || []).filter(row => row && row.id && String(row.text || '').trim());
   changed();
 }
 const escape = (text: unknown): string => String(text ?? '').replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char] || char));
-export function notePresetsBody(typed: unknown): string {
-  const chips = presets.map(row => `<button class="chip plain" data-act="노트 프리셋 · ${escape(row.id)}">${escape(row.name)}</button>`).join('');
-  return `<section><h2>노트 프리셋</h2><div class="card"><div class="row col"><div class="name"><span>누르면 앞 · 뒤에 넣어요</span></div><div class="ctl">${chips ? `<div class="chips">${chips}</div>` : '<span class="say on">저장한 프리셋이 없어요</span>'}</div></div>`
-    + `<div class="row col"><div class="name"><span>지금 앞 · 뒤를 프리셋으로</span></div><div class="ctl"><div class="pickrow"><input class="field" data-in="${NOTE_PRESET_FIELD}" placeholder="프리셋 이름" value="${escape(typed)}"><button class="btn sm" data-act="노트 프리셋 저장">저장</button></div></div></div></div></section>`;
+export function notePresetsBody(typed: unknown, tab: 'chat' | 'bot' = 'chat'): string {
+  const chip = (act: string, label: string): string => `<button class="chip plain" data-act="${escape(act)}">${escape(label)}</button>`;
+  const main = [...mains.filter(row => !row.builtin), ...mains.filter(row => row.builtin)]
+    .map(row => chip(`노트 메인 · ${tab} · ${row.id}`, `${row.builtin ? '예제' : '내 프리셋'} · ${row.name}`)).join('');
+  const pairs = presets.map(row => chip(`노트 프리셋 · ${tab} · ${row.id}`, row.name)).join('');
+  const where = tab === 'chat' ? '이 채팅' : '이 캐릭터';
+  return `<section><h2>노트 프리셋</h2><div class="card">`
+    + `<div class="row col"><div class="name"><span>메인 태거 노트 프리셋</span><span class="say on">누르면 그 글을 ${where} 작가의 노트(앞에 붙일 말)에 넣어요</span></div><div class="ctl">${main ? `<div class="chips">${main}</div>` : '<span class="say on">메인 태거 노트에 저장한 프리셋이 없어요</span>'}</div></div>`
+    + `<div class="row col"><div class="name"><span>앞 · 뒤 프리셋</span><span class="say on">누르면 앞 · 뒤에 넣어요</span></div><div class="ctl">${pairs ? `<div class="chips">${pairs}</div>` : '<span class="say on">저장한 프리셋이 없어요</span>'}</div></div>`
+    + `<div class="row col"><div class="name"><span>지금 앞 · 뒤를 프리셋으로</span></div><div class="ctl"><div class="pickrow"><input class="field" data-in="${NOTE_PRESET_FIELD}" placeholder="프리셋 이름" value="${escape(typed)}"><button class="btn sm" data-act="노트 프리셋 저장 · ${tab}">저장</button></div></div></div></div></section>`;
+}
+/** Writes 앞 · 뒤 into the chat's note or the bot's (the bot's is written whole, as the rows write it). */
+async function putNote(tab: 'chat' | 'bot', prefix: string, suffix: string, presetId = ''): Promise<void> {
+  if (tab === 'chat') {
+    if (!target.session_id) throw new Error('봇과의 채팅을 연 뒤에 쓸 수 있어요');
+    const saved = sure(await ask()('/v1/session-author-note', { session_id: target.session_id, prefix, suffix, ...(presetId ? { preset_id: presetId } : {}) }));
+    Object.assign(chat, { prefix: saved.prefix ?? prefix, suffix: saved.suffix ?? suffix });
+  } else {
+    if (!target.character_id) throw new Error('봇을 연 뒤에 쓸 수 있어요');
+    const saved = sure(await ask()('/v1/character-author-note', { character_id: target.character_id, prefix, suffix }));
+    Object.assign(bot, { prefix: saved.prefix ?? prefix, suffix: saved.suffix ?? suffix });
+  }
+  changed();
 }
 /** A button of that section. True when it was one. */
 export async function notePresetAct(name: string, typed: unknown): Promise<string | null> {
-  if (name.startsWith('노트 프리셋 · ')) {
-    const row = presets.find(one => one.id === name.slice('노트 프리셋 · '.length));
+  const main = /^노트 메인 · (chat|bot) · (.+)$/.exec(name);
+  if (main) {
+    const tab = main[1] as 'chat' | 'bot', row = mains.find(one => one.id === main[2]);
     if (!row) return null;
-    if (!target.session_id) throw new Error('봇과의 채팅을 연 뒤에 쓸 수 있어요');
-    const saved = sure(await ask()('/v1/session-author-note', { session_id: target.session_id, prefix: row.prefix, suffix: row.suffix, preset_id: row.id }));
-    Object.assign(chat, { prefix: saved.prefix ?? row.prefix, suffix: saved.suffix ?? row.suffix });
-    changed();
+    // The preset's text is the note's 앞; what was after it stays.
+    await putNote(tab, row.text, tab === 'chat' ? chat.suffix : bot.suffix);
+    return `「${row.name}」을 ${tab === 'chat' ? '이 채팅' : '이 캐릭터'} 노트에 넣었어요`;
+  }
+  const pair = /^노트 프리셋 · (chat|bot) · (.+)$/.exec(name);
+  if (pair) {
+    const tab = pair[1] as 'chat' | 'bot', row = presets.find(one => one.id === pair[2]);
+    if (!row) return null;
+    await putNote(tab, row.prefix, row.suffix, tab === 'chat' ? row.id : '');
     return `「${row.name}」을 넣었어요`;
   }
-  if (name === '노트 프리셋 저장') {
+  const saving = /^노트 프리셋 저장(?: · (chat|bot))?$/.exec(name);
+  if (saving) {
+    const from = saving[1] === 'bot' ? bot : chat;
     const title = String(typed || '').trim().slice(0, 80);
     if (!title) throw new Error('프리셋 이름을 적어 주세요');
     const same = presets.find(one => one.name === title);
-    const row: NotePreset = { id: same?.id || `note-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: title, prefix: chat.prefix, suffix: chat.suffix };
+    const row: NotePreset = { id: same?.id || `note-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: title, prefix: from.prefix, suffix: from.suffix };
     const reply = sure(await ask()('/v1/session-author-note-presets', { items: [...presets.filter(one => one.id !== row.id), row] })) as Reply & { items?: NotePreset[] };
     presets = (reply.items || [...presets.filter(one => one.id !== row.id), row]).filter(one => one && one.id);
     changed();

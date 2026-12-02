@@ -222,9 +222,9 @@ const HOOKS = {
     }
     if (sheet?.key === 'note' && api && name === '노트 인물 찾기 비우기') { api.V[NOTE_FIND_FIELD] = ''; api.redraw(); return true; }
     if (sheet?.key === 'note' && api && noteOutfitsAct(name, api.toast)) return true;
-    if (sheet?.key === 'note' && api && (name.startsWith('노트 프리셋 · ') || name === '노트 프리셋 저장')) {
+    if (sheet?.key === 'note' && api && /^노트 (프리셋|메인) · |^노트 프리셋 저장/.test(name)) {
       const ui = api;
-      void notePresetAct(name, ui.V[NOTE_PRESET_FIELD]).then(said => { if (said) { if (name === '노트 프리셋 저장') ui.V[NOTE_PRESET_FIELD] = ''; ui.toast(said); ui.redraw(); } }, error => ui.toast(String((error as Error)?.message || error).slice(0, 140)));
+      void notePresetAct(name, ui.V[NOTE_PRESET_FIELD]).then(said => { if (said) { if (name.startsWith('노트 프리셋 저장')) ui.V[NOTE_PRESET_FIELD] = ''; ui.toast(said); ui.redraw(); } }, error => ui.toast(String((error as Error)?.message || error).slice(0, 140)));
       return true;
     }
     if (name === '마지막 답장으로 진단') { void runProbe(() => { if (host?.isConnected) api?.redraw(); }); return true; }
@@ -453,7 +453,7 @@ const HOOKS = {
   sum,
   state,
   top(id: string): string { area = id; return ''; },
-  below: (sheet: Sheet): string | undefined => (sheet.key === 'assets' ? assetsBelow(String(api?.V['find:assets'] || '')) : sheet.key === 'char' && sheet.tab === 2 ? voicePicksBody() : sheet.key === 'note' && sheet.tab === 0 ? notePresetsBody(api?.V[NOTE_PRESET_FIELD]) : undefined),
+  below: (sheet: Sheet): string | undefined => (sheet.key === 'assets' ? assetsBelow(String(api?.V['find:assets'] || '')) : sheet.key === 'char' && sheet.tab === 2 ? voicePicksBody() : sheet.key === 'note' && sheet.tab === 0 ? notePresetsBody(api?.V[NOTE_PRESET_FIELD], 'chat') : sheet.key === 'note' && sheet.tab === 2 ? notePresetsBody(api?.V[NOTE_PRESET_FIELD], 'bot') : undefined),
   /** A tile set down on a folder goes in it (on ‹ 전체, out of its folder); on another tile it takes its place where the list has an order of its own. */
   drop(key: string, id: string, onto: string): boolean {
     const list = LISTS[key];

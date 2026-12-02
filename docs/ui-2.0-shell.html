@@ -1978,6 +1978,13 @@ for (const sec of AREAS.manage.sections) if ((sec.rows || []).some(row => row.n 
   // a place and a state of dress are of one chat, never of a bot in every chat
   SHEETS.note.tabs[1].sections[0].rows = bot.filter(row => row.n !== '지금 장소' && row.n !== '옷 상태');
   SHEETS.note.sub = '바로 저장';
+  // The style is not a part of the note: it sits on its own line above it, named as what it is (이 노트의 스타일), and the
+  // note is called what it is, this chat's (this bot's) author's note.
+  SHEETS.note.tabs.forEach((tab, at) => {
+    const [sec] = tab.sections, style = sec.rows.find(row => row.n === '스타일');
+    Object.assign(style, { n: '이 노트의 스타일' });
+    tab.sections = [{ t: '', rows: [style] }, { ...sec, t: at === 0 ? '이 채팅 작가의 노트' : '이 캐릭터 작가의 노트', rows: sec.rows.filter(row => row !== style) }];
+  });
 }
 /* 관리 › 업데이트 내역 · 기록: 시트로 연다. 실제 창에서는 플러그인이 내용을 채운다 (업데이트 카드, 최근 기록) */
 SHEETS.news = { title: () => '업데이트 내역', html: () => `<div class="news"><div class="card"><b>2.0.0 · 새 화면</b><p class="sub">2026-12-01 · 설정 창과 채팅 조작판을 새로 만들었어요.</p><ul><li><b>홈</b>: 열두 곳으로 나눴어요.</li><li><b>조작판</b>: 그림 · 대사 · 음악이 한 창이에요.</li></ul></div></div>` };
