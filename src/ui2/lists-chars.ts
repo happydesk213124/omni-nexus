@@ -41,7 +41,9 @@ const inside: Record<Scope, string> = { session: '', global: '', other: '' };
 interface OtherBot { id: string; name: string; image: string }
 let other: OtherBot | null = null;
 let bots: OtherBot[] | null = null, botsReading = false;
-const BOT = 'more:bot:', BOTS = 'more:bots', NOTHING = 'more:none';
+// Not `more:`: the shell presses the first `more:` tile by itself once a list is scrolled near its end (the
+// gallery's 「더」), and a bot under that name was opened by a finger that only meant to scroll.
+const BOT = 'other:bot:', BOTS = 'other:bots', NOTHING = 'other:none';
 let scopeNow: Scope = 'session';
 let editing: { scope: Scope; id: string } = { scope: 'session', id: '' };
 /** The costume the sheet is showing (an index into the character's costumes). */

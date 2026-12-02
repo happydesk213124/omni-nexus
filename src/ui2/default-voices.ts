@@ -2,6 +2,7 @@ import type { TtsCharacter, TtsSettings, TtsVoice } from '../core/tts-types';
 import { bindVoice, boundVoiceKey, OWN_ENGINE_NAME, ownVoiceEngine } from '../domain/tts/engine-voice';
 import { saveTtsData, ttsData, ttsEngine, ttsEngineVoices, updateTtsSettings } from '../storage/tts-store';
 import type { Item } from './lists';
+import { addStore } from './store';
 
 /**
  * 기본 목소리: who speaks a line no voice was chosen for, for the engine in use. A woman's and a man's default (a
@@ -62,3 +63,61 @@ export function slotBadge(key: string): string {
 }
 /** The engine the slots are for, said in the section's title. */
 export const defaultVoiceEngine = (): string => (ready() ? (ownVoiceEngine(ttsEngine()) ? OWN_ENGINE_NAME[ttsEngine() as Exclude<Engine, 'fish'>] : 'Fish Audio') : '');
+
+/**
+ * A slot's sheet also says how its voice reads: 빠르기, 번역 and (Fish) 목소리 모델, as a character's 이 캐릭터만 does.
+ * The woman's and the man's are kept in the settings (any engine); the narration's are the global narrator card's own,
+ * which is where 1.x kept them. Rows read and write `dfv:<field>` for the slot whose sheet is open.
+ */
+let openSlot: Slot | undefined;
+export const showSlot = (slot: Slot | undefined): void => { openSlot = slot; };
+const FIELDS = ['rate', 'language', 'model'] as const;
+type Style = { rate?: number; language?: string; model?: string };
+function styleOf(slot: Slot): Style {
+  if (slot !== 'narration') return ttsData().settings.defaultVoiceStyle?.[slot] ?? {};
+  const card = narrator();
+  return card ? { rate: card.rate, language: card.language, model: card.model } : {};
+}
+addStore('dfv', {
+  get: () => {
+    if (!openSlot || !ready()) return undefined;
+    const style = styleOf(openSlot);
+    return { rate: style.rate === undefined ? '' : String(style.rate), language: style.language || '', model: style.model || '' };
+  },
+  set: async patch => {
+    const slot = openSlot;
+    if (!slot) return;
+    const next: Style = { ...styleOf(slot) };
+    for (const field of FIELDS) {
+      const value = patch[field];
+      if (typeof value !== 'string') continue;
+      if (field === 'rate') { if (value === '') delete next.rate; else next.rate = Number(value); }
+      else if (value) next[field] = value; else delete next[field];
+    }
+    if (slot !== 'narration') {
+      const all = { ...(ttsData().settings.defaultVoiceStyle ?? {}) };
+      if (Object.keys(next).length) all[slot] = next; else delete all[slot];
+      await updateTtsSettings({ defaultVoiceStyle: all });
+      return;
+    }
+    const card = narrator();
+    if (!card) throw new Error('나레이션 카드가 아직 없어요');
+    if (next.rate === undefined) delete card.rate; else card.rate = next.rate;
+    card.language = next.language || '';
+    if (next.model) card.model = next.model; else delete card.model;
+    await saveTtsData();
+  },
+});
+/** 빠르기: 전체 설정대로, the reader's rates, and the one in use if it left the list. */
+export function slotRates(): [string, string][] {
+  if (!ready()) return [['', '전체 설정대로']];
+  const now = openSlot ? styleOf(openSlot).rate : undefined;
+  const all = [...new Set([...ttsData().settings.rates, ...(now !== undefined ? [now] : [])])].sort((a, b) => a - b);
+  return [['', '전체 설정대로'], ...all.map((rate): [string, string] => [String(rate), `${rate}×`])];
+}
+/** 번역: the listed languages, and one typed in 1.x if that is what is stored. */
+export function slotLanguages(): [string, string][] {
+  const base: [string, string][] = [['', '전체 설정대로'], ['original', '안 함'], ['ja', '일본어'], ['en', '영어'], ['ko', '한국어']];
+  const now = openSlot && ready() ? styleOf(openSlot).language || '' : '';
+  return base.some(([value]) => value === now) ? base : [...base, [now, now]];
+}

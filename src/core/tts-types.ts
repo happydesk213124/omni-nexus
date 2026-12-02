@@ -173,6 +173,12 @@ export interface TtsSettings {
    */
   defaultVoices?: Partial<Record<'fish' | 'irodori' | 'gemini' | 'elevenlabs' | 'qwen3' | 'voicevox', { female?: string; male?: string }>>;
   /**
+   * How the woman's and the man's default voice read, whatever the engine: 빠르기, 번역 (a language, or 'original'
+   * for none) and the Fish model. Used only for a line spoken with that default voice, and only where the card left
+   * the same thing empty. (The narration's are on the global narrator card, as 1.x keeps them.)
+   */
+  defaultVoiceStyle?: Partial<Record<'female' | 'male', { rate?: number; language?: string; model?: string }>>;
+  /**
    * Irodori-TTS-Server: self-hosted, the OpenAI speech API, Japanese only. `voice` is the server's voice every line
    * speaks with. The server makes one line at a time unless it is set up for more, hence its own `concurrency`.
    */

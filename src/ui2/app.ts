@@ -32,7 +32,7 @@ import { runShell, shellCss, shellMarkup } from './shell.generated';
 import { act as backupAct, bundleOptions, loadBundles } from './backup';
 import { act as buttonAct, cacheNote, drawPicture } from './buttons';
 import { likenessSent, type SentLine } from './likeness';
-import { defaultVoiceEngine, SLOT_ID, SLOTS, setSlot, slotOf, slotState, slotVoice } from './default-voices';
+import { defaultVoiceEngine, showSlot, SLOT_ID, SLOTS, setSlot, slotLanguages, slotOf, slotRates, slotState, slotVoice } from './default-voices';
 import { ttsEngine } from '../storage/tts-store';
 import { audition } from '../tts-ui/common';
 import { act, body, confirm, done, seen, sheetBelow, slotNow, state, type Sheet, type Ui } from './sheets';
@@ -176,6 +176,13 @@ const HOOKS = {
     }
     // 기본 목소리: the engine its slots are for, over the section.
     V.dfvEngine = defaultVoiceEngine();
+    // A slot's sheet: whose 빠르기 · 번역 · 모델 its rows are, and the model only while Fish speaks.
+    if (sheet?.key === 'defVoice') {
+      showSlot(slotOf(String(sheet.arg || '')));
+      if (R.dfvRate) R.dfvRate.o = slotRates();
+      if (R.dfvLanguage) R.dfvLanguage.o = slotLanguages();
+      V.dfvFish = ttsEngine() === 'fish' ? '1' : '0';
+    }
     if (sheet?.key === 'char') {
       V.charVoice = hasVoiceCard() ? '1' : '0';
       V.faceReady = facesReady() ? '0' : '1';

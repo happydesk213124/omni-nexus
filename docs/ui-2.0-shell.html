@@ -1801,6 +1801,11 @@ SHEETS.nai.sections[1].adv = [
   ] });
   SHEETS.defVoice = { title: arg => arg, sub: '바로 저장', foot: [['▶ 듣기', 'pri'], ['비우기', 'bad']], sections: [{ t: '', rows: [
     { id: 'dfvPick', n: '목소리', k: 'nav', open: 'voices', say: '누르면 목소리 목록이 열려요. 카드를 누르면 그 목소리로 정해요. 엔진마다 따로 기억해요.' },
+  ] }, { t: '이 목소리로 읽을 때', rows: [
+    // How the slot's voice reads (src/ui2/default-voices.ts): a character's own setting, where it has one, wins.
+    { id: 'dfvRate', n: '빠르기', k: 'sel', v: '', o: [['', '전체 설정대로']], say: '이 목소리로 읽을 때의 빠르기예요. 캐릭터가 따로 정한 빠르기가 있으면 그걸 써요.' },
+    { id: 'dfvLanguage', n: '번역', k: 'sel', v: '', o: [['', '전체 설정대로'], ['original', '안 함'], ['ja', '일본어'], ['en', '영어'], ['ko', '한국어']], say: '이 목소리로 읽는 대사를 이 말로 옮겨 읽어요. 캐릭터가 따로 정한 번역이 있으면 그걸 써요.' },
+    { id: 'dfvModel', n: '목소리 모델', k: 'sel', v: '', o: [['', '전체 설정대로'], ['s2.1-pro', 's2.1-pro'], ['s2.1-pro-free', 's2.1-pro-free'], ['s2-pro', 's2-pro'], ['s1', 's1'], ['drama-3', 'drama-3']], when: ['dfvFish', ['1']], say: 'Fish Audio로 읽을 때 쓰는 모델이에요.' },
   ] }] };
   // The voice list's fourth tab: the three slots as tiles.
   SHEETS.voices.lib.scope = ['전체', '여', '남', '기본 목소리'];
@@ -2500,6 +2505,7 @@ const BIND = [
   ['#askText', 'ui:askText', {}], ['#askSource', 'ui:askSource', {}],
   ['#tellText', 'ui:tellText', {}], ['#tellLore', 'ui:tellLore', { v: true }],
   ['#tvcCostumeAt', 'tvc:costumeAt', { v: '', gate: 'tvc', special: 'pick' }], ['#tvcCostumeFish', 'tvc:costumeFish', { gate: 'tvc' }],
+  ['#dfvRate', 'dfv:rate', { v: '', special: 'pick' }], ['#dfvLanguage', 'dfv:language', { v: '', special: 'pick' }], ['#dfvModel', 'dfv:model', { v: '' }],
   // 빠른 설정: 고른 것은 창 안에만 있다가 적용을 누를 때 한꺼번에 저장된다 (src/ui2/setup.ts)
   ['#qsImage', 'qs:image', {}], ['#qsComic', 'qs:comic', {}], ['#qsPov', 'qs:pov', {}], ['#qsTts', 'qs:tts', {}], ['#qsBgm', 'qs:bgm', {}], ['#qsSfx', 'qs:sfx', {}], ['#qsViewer', 'qs:viewer', {}],
   ['#qsTagMode', 'qs:tagMode', {}], ['#qsImages', 'qs:images', {}], ['#qsComicShare', 'qs:comicShare', {}], ['#qsSpeech', 'qs:speech', { as: 'bool' }], ['#qsQuality', 'qs:quality', {}],

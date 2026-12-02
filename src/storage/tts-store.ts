@@ -91,6 +91,11 @@ export function normalizeTtsSettings(raw: Partial<TtsSettings>): TtsSettings {
       const pick = { ...(typeof row.female === 'string' && row.female ? { female: row.female.slice(0, 200) } : {}), ...(typeof row.male === 'string' && row.male ? { male: row.male.slice(0, 200) } : {}) };
       if (Object.keys(pick).length) kept[engine as keyof typeof kept] = pick; }
     if (Object.keys(kept).length) result.defaultVoices = kept; else delete result.defaultVoices; }
+  { const raw = result.defaultVoiceStyle && typeof result.defaultVoiceStyle === 'object' ? result.defaultVoiceStyle as Record<string, unknown> : {}, kept: NonNullable<TtsSettings['defaultVoiceStyle']> = {};
+    for (const slot of ['female', 'male'] as const) { const row = raw[slot] && typeof raw[slot] === 'object' ? raw[slot] as Record<string, unknown> : null; if (!row) continue;
+      const rate = Number(row.rate), style = { ...(row.rate !== undefined && row.rate !== '' && Number.isFinite(rate) && rate > 0 ? { rate: clamp(rate, 0.25, 4, 1) } : {}), ...(typeof row.language === 'string' && row.language.trim() ? { language: row.language.trim().slice(0, 40) } : {}), ...(typeof row.model === 'string' && row.model.trim() ? { model: row.model.trim().slice(0, 80) } : {}) };
+      if (Object.keys(style).length) kept[slot] = style; }
+    if (Object.keys(kept).length) result.defaultVoiceStyle = kept; else delete result.defaultVoiceStyle; }
   result.eleven = { ...defaults.eleven, ...result.eleven };
   for (const field of ['key', 'model', 'voice'] as const) if (typeof result.eleven[field] !== 'string') result.eleven[field] = defaults.eleven[field];
   if (!result.eleven.model.trim()) result.eleven.model = defaults.eleven.model;

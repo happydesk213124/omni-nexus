@@ -318,18 +318,21 @@ export class OmniTtsRuntime {
         return key ? ((engine === 'fish' ? ttsData().voices : presetsOf(engine as OwnVoiceEngine)).find(v => v.key === key)?.fishId || '') : '';
       };
       const fallback = byGender(ownEngine) || (ownEngine === 'gemini' ? geminiDefaultVoice(settings) : ownEngine === 'elevenlabs' ? elevenDefaultVoice(settings) : ownEngine === 'qwen3' ? qwen3DefaultVoice(settings) : ownEngine === 'voicevox' ? voicevoxDefaultVoice(settings) : irodoriDefaultVoice(settings));
-      const fishId = own ? (request.fishId || preset?.fishId || '').trim() || fallback : request.fishId || worn || character?.fishId || voice?.fishId || byGender('fish');
+      const mine = own ? (request.fishId || preset?.fishId || '').trim() : request.fishId || worn || character?.fishId || voice?.fishId || '';
+      const fishId = mine || (own ? fallback : byGender('fish'));
+      // A line read by the woman's or the man's default voice reads as that slot says, where the card said nothing.
+      const slot = !mine && !role && fishId && fishId === byGender(own ? ownEngine : 'fish') ? settings.defaultVoiceStyle?.[character?.gender === 'male' ? 'male' : 'female'] : undefined;
       // A costume's voice that fails is not replaced by another for the whole card.
       const recoverable = !own && !request.fishId && !worn && character && request.segment.kind !== 'audition' && !role;
       // The speaker's own base delivery and model, else the settings' ones.
       const word = (value: unknown) => typeof value === 'string' ? value.trim() : '';
-      const base = word(request.tone) || word(character?.tone) || settings.tone, model = word(request.model) || word(character?.model);
+      const base = word(request.tone) || word(character?.tone) || settings.tone, model = word(request.model) || word(character?.model) || word(slot?.model);
       const engine: TtsSettings['engine'] = own ? ownEngine : 'fish';
       const voiceSettings = model || engine !== settings.engine ? { ...settings, engine, fish: model ? { ...settings.fish, model } : settings.fish } : settings;
       // 대사 중간 감정 태그: the voice is in the line; the cue's parentheses chose only the face. The card's own base
       // delivery still goes along, as it is the character's and not the line's.
       const tags = voiceTagMode(voiceSettings);
-      return fishId ? [{ request, text: spokenText(request.segment.spoken ?? request.segment.text, settings, tags), signature: '', fishId, gain: request.gain ?? (character ? ttsCharacterGain(character) : 0), rate: character?.rate, settings: voiceSettings, language: (character?.language || '').trim(), tone: [engine === 'gemini' && settings.gemini.persona ? geminiPersona(character ?? undefined, fishId) : '', speechTone(tags ? '' : request.segment.tone, base)].filter(Boolean).join('; '), character: recoverable ? JSON.parse(JSON.stringify(character)) as TtsCharacter : undefined }] : [];
+      return fishId ? [{ request, text: spokenText(request.segment.spoken ?? request.segment.text, settings, tags), signature: '', fishId, gain: request.gain ?? (character ? ttsCharacterGain(character) : 0), rate: character?.rate ?? slot?.rate, settings: voiceSettings, language: (character?.language || slot?.language || '').trim(), tone: [engine === 'gemini' && settings.gemini.persona ? geminiPersona(character ?? undefined, fishId) : '', speechTone(tags ? '' : request.segment.tone, base)].filter(Boolean).join('; '), character: recoverable ? JSON.parse(JSON.stringify(character)) as TtsCharacter : undefined }] : [];
     });
     if (!prepared.length) throw new Error(irodori ? `TTS 모델 설정에서 ${ownVoiceEngine(current) ? OWN_ENGINE_NAME[current] : 'Irodori'} 목소리를 먼저 골라 주세요.` : '캐릭터 또는 나레이션 음성을 먼저 지정해 주세요.');
     const missing: Prepared[] = [];
