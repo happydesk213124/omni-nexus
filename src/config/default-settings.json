@@ -229,7 +229,7 @@
     "nai_use_coords": true,
     "comic_gen": "on",
     "comic_author_note": "",
-    "pov_author_note": "",
+    "pov_author_note": "[POV · hands and touch]\nA pov shot is seen through the viewpoint person's eyes: the first-person narrator, else the user persona. Follow the text when the eyes change.\n- camera: pov + the framing and angle the gaze gives: close-up, upper body, cowboy shot; from above when they look down, from below when they look up.\n- The viewpoint person stays in characters[] with frame \"hands, pov\" (their hands in frame) or \"lower, pov\" (looking down at their own lap). Only their hands and their penis can show, and only when the text puts them in frame.\n- Their action is only what those do: pov hands, headpat, holding hands, hand on another's cheek, grabbing, handjob, penis. Never their looks, clothes, face, expression, gaze or posture, nor their arms, torso, legs or feet.\n- Contact with them: source on them, target with the same verb on the other person; the other person's action carries the reaction (blush, looking at viewer, closed eyes).\n- A kiss or hug toward the camera: incoming kiss / incoming hug on the other person's action only, nothing on the viewpoint person.\n- Others get looking at viewer only when they look at the viewpoint person.\n- Prefer moments when their hands meet the others: that is what makes the viewpoint felt.\n- V5 natural: call them \"the viewer\"; mention only the viewer's hand (or penis) entering from the bottom edge, never any other part of them.",
     "comic_natural_supplement": false,
     "comic_llm_batch": "with_main",
     "comic_schedule": "overlap",

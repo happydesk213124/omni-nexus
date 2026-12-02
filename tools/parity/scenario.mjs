@@ -344,12 +344,13 @@ export async function runScenario(N, handles) {
     const junk=(await put('/v1/settings',{card:{pov_ratio:'lots'}})).settings.card.pov_ratio;
     if(shared.pov_mode!==true || shared.pov_ratio!==25 || over!==100 || junk!==100)throw Error(`the POV share did not save: ${shared.pov_ratio}, ${over}, ${junk}`);
     await put('/v1/settings',{card:{pov_mode:false,pov_ratio:100}});
-    // 내 시점 노트: empty unless written, saved trimmed, at most 8000 characters (as 만화 노트).
-    if(card.pov_author_note!=='')throw Error(`the POV note must default empty: ${card.pov_author_note}`);
+    // 내 시점 노트: a fresh install ships with the POV hands-and-touch note (default-settings.json; the floor this
+    // scenario imports carries none, so it reads empty here), saved trimmed, at most 8000 characters (as 만화 노트).
+    if(typeof card.pov_author_note!=='string')throw Error(`the POV note must be text: ${card.pov_author_note}`);
     const noted=(await put('/v1/settings',{card:{pov_author_note:'  look down at her  '}})).settings.card.pov_author_note;
     const long=(await put('/v1/settings',{card:{pov_author_note:'x'.repeat(9000)}})).settings.card.pov_author_note;
     if(noted!=='look down at her' || long.length!==8000)throw Error(`the POV note did not save: ${noted}, ${long.length}`);
-    await put('/v1/settings',{card:{pov_author_note:''}});
+    await put('/v1/settings',{card:{pov_author_note:card.pov_author_note}});
     return {defaultOff:true,defaultAutogen:true,saved:true,coerced:coerced.stream_inline_tags===true && coerced.stream_inline_autogen===false && coerced.stream_inline_cast_first===false && coerced.stream_inline_asset_meta===false,restored:restored.stream_inline_tags===false && restored.stream_inline_autogen===true && restored.stream_inline_cast_first===true && restored.stream_inline_asset_meta===true};
   });
   // Streaming tags with 「이미지 바로 생성」 off: the reply's end writes nothing any more —

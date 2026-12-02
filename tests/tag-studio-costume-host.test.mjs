@@ -42,7 +42,7 @@ test('studio character picking and plus include separate look slots for illustra
       await page.locator('#charPick').evaluate(pick => { pick.value = 'hana'; });
       await page.locator('#tabAdd').click();
       assert.equal(await tags.inputValue(), hana);
-      assert.equal(await page.locator('#charTabsBar .tab').count(), 2);
+      assert.equal(await page.locator('#charTabsBar .whotab').count(), 2);
       await page.locator('#charPick').evaluate(pick => { pick.value = ''; });
       await page.locator('#tabAdd').click();
       assert.equal(await tags.inputValue(), '', 'an unassigned tab cannot invent look slots');
@@ -82,7 +82,7 @@ test('studio costume columns edit, save, switch and clear upper/lower tags', asy
         } };
         void Studio.openTagStudio({ id: 'card1', session_id: 'session1' });
       });
-      await page.locator('#charTabsBar .tab').first().click();
+      await page.locator('#charTabsBar .whotab').first().click();
       const upper = page.locator('[data-c="costumeTags"]');
       const lower = page.locator('[data-c="costumeBottoms"]');
       assert.equal(await upper.inputValue(), 'hoodie');
@@ -138,7 +138,7 @@ test('studio headers restore half mode and nude state, and costume picking respe
         } };
         void Studio.openTagStudio({ id: 'card1', session_id: 'session1', kind: 'comic' });
       });
-      await page.locator('#charTabsBar .tab').first().click();
+      await page.locator('#charTabsBar .whotab').first().click();
       const half = page.locator('[data-sec="ap"] .h [data-act="charHalfWeight"]');
       const weight = page.locator('[data-sec="ap"] .h [data-c="appearanceWeight"]');
       const wear = page.locator('[data-sec="costume"] .h [data-c="wearState"]');

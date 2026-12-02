@@ -142,7 +142,7 @@ test('좌표보기: a slot linked to a character carries its name under C1; one 
     const dots = page.locator('#dots .dot');
     await dots.nth(1).waitFor();
     assert.equal(await page.locator('#dots .dot-name').count(), 0, 'no one linked, no name');
-    await page.locator('.tab', { hasText: 'C1' }).first().click();
+    await page.locator('.whotab', { hasText: 'C1' }).first().click();
     const name = page.locator('[data-c="charName"]').first();
     await name.fill('오미선');
     await page.locator('#dots .dot-name').first().waitFor();

@@ -146,20 +146,23 @@ export function tagStudioCss(): string {
   z-index: 13;
 }
 
-/* Who is in this shot: one line of pills that scrolls (장면, the people), then what puts someone in (a registered
-   character, or an empty slot). Taking someone out of the shot is in their own tab, said in words. 말로 고치기 is a
-   tool beside 연속생성, not a tab. */
-#nx-tag-studio .tabs { padding: 10px 10px 2px; }
-#nx-tag-studio .tabrow { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; }
-#nx-tag-studio .tabrow::-webkit-scrollbar { display: none; }
+/* Who is in this shot: the pills (장면, the people), every one in sight (they wrap: one scrolled out of view was a
+   person nobody could find, the one being edited among them), then a row of its own for what puts someone in (a
+   registered character, or an empty slot). Taking someone out of the shot is in their own tab, said in words.
+   말로 고치기 is a tool beside 연속생성, not a tab. The box is .who, not .tabs: the frozen settings page styles every
+   .tabs of the document as its own tab strip (one line, a border, a background), and that is what had put the add
+   row beside the pills and cut them off. */
+#nx-tag-studio .who { display: block; padding: 10px 10px 4px; border-bottom: 1px solid var(--line); }
+#nx-tag-studio .tabrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 #nx-tag-studio .tabscroll { display: contents; }
-#nx-tag-studio #charTabsBar .tab { order: 1; }
+#nx-tag-studio #charTabsBar .whotab { order: 1; }
 /* under the tabs: what puts someone in this shot (a registered character, or an empty slot); the list's first line
    and the button say it, so no label in front */
-#nx-tag-studio .addrow { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+#nx-tag-studio .addrow { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; }
 #nx-tag-studio .personrow { align-items: center; }
 #nx-tag-studio .personrow .k { margin: 0; }
-#nx-tag-studio .tab {
+/* .whotab, not .tab: the frozen settings page sizes every .tab of the document (38px tall at least) */
+#nx-tag-studio .whotab {
   height: 32px; padding: 0 12px;
   max-width: 11em;
   border-radius: 999px;
@@ -167,8 +170,8 @@ export function tagStudioCss(): string {
   display: flex; align-items: center; gap: 4px;
   flex: 0 0 auto; font-size: 12.5px;
 }
-#nx-tag-studio .tab .lab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#nx-tag-studio .tab.on { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+#nx-tag-studio .whotab .lab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#nx-tag-studio .whotab.on { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
 #nx-tag-studio .addrow .pick { flex: 1 1 0; min-width: 0; }
 #nx-tag-studio .addrow .pick select { height: var(--h-sm); padding: 0 8px; border-radius: 9px; font-size: 12px; font-weight: 600; background: var(--panel-2); }
 #nx-tag-studio .tabadd { flex: 0 0 auto; height: var(--h-sm); padding: 0 12px; border-radius: 9px; background: var(--panel-2); color: var(--ink); font-size: 12px; font-weight: 600; white-space: nowrap; }
@@ -501,10 +504,10 @@ export function tagStudioCss(): string {
     margin-left: 0;
     height: 26px;
   }
-  #nx-tag-studio .side:not(.right).collapsed .tabs,
+  #nx-tag-studio .side:not(.right).collapsed .who,
   #nx-tag-studio .side:not(.right).collapsed .body { display: none; }
   #nx-tag-studio .foldbar { display: block; flex: 0 0 auto; }
-  #nx-tag-studio .tabs { padding-top: 2px; }
+  #nx-tag-studio .who { padding-top: 2px; }
   #nx-tag-studio .right {
     position: absolute;
     top: 0; right: 0; bottom: 0;

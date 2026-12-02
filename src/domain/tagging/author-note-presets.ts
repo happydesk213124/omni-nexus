@@ -58,9 +58,8 @@ V5 natural: call the viewpoint person "the viewer" (e.g. the viewer's hand reach
 
 type Example = [id: string, name: string, text: string];
 const EXAMPLES: Example[] = [
-  // The user's quality pass, with their additions (keep wear_state, heart eyes, back view,
-  // x-ray when it helps an insertion shot, motion blur, the goal), compacted to English by request.
-  // The back-view lines are theirs word for word, the Korean one too: so worded, it was used more.
+  // The user's quality pass, word for word as they gave it (2026-12-02: ten points, 9 posture and 10 ongoing
+  // penetration added); English by request, it rides along on every tagging call.
   ['quality', '퀄리티 향상', `1 Speech text: Korean, ≤6 chars, fits context.
 2 Continuity: keep pose, sex position, location (e.g. bed) and wear_state across shots; no random stand/sit jumps, no clothes coming back.
 3 Main prompt (natural language): describe layout, poses, hand positions, actions and camera like a hand-made render. Camera view (upper body, dutch angle, from above...) goes in BOTH main and character prompts; vary angles, pick the exact one needed (high/low). Face focus -> close-up. Aroused or ecstatic faces: use heart eyes often, written as "heart-shaped pupils" + a detailed expression.
@@ -75,7 +74,8 @@ const EXAMPLES: Example[] = [
 7 Structure: spread "line" (L12, L15...) evenly, no bias; precise location ("on bed") so no one stands by accident; keep character coords far apart (real hitboxes), too close merges tags into malformed bodies.
 8 Apply "motion blur" to dynamic scenes.
 Goal: intensely arousing images with striking composition and mood.
-그 사람한테도 이미지상 뭔가 뒷모습 보이는게 자연스러우면 back view 태그 넣어줘`],
+9 - Posture: every character's action must include one body-posture tag (standing, sitting, kneeling, squatting, all fours, or lying with on back / on stomach / on side), even in close-up, portrait or face-only shots where the body is out of frame. "Omit out-of-frame details" never applies to posture. Keep the previous shot's posture unless the message changes it.
+10 - Ongoing penetration: once penetration starts it continues in every later shot until the message says it ends (pulls out, finishes, separates). While it continues, BOTH participants' action must include "deep penetration, 2::sex::", even when the shot is about another act (kissing, breast sucking, groping) or is a close-up. The source/target/mutual key stays with that other act; penetration goes in action as plain tags, never dropped for lack of a key.`],
   ['pov', 'POV · 1인칭 시점', `[POV]
 ${POV_CORE}`],
   ['new-pov', 'New POV · 시점 인물도 캐릭터로', `[New POV]

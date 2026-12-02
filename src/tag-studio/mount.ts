@@ -160,7 +160,7 @@ const SHELL = `
   <div class="stage" id="stage">
     <aside class="side" id="left">
       <button class="foldbar" id="leftFold" type="button">▼</button>
-      <div class="tabs">
+      <div class="who">
         <div class="tabrow" id="tabrow1">
           <div class="tabscroll" id="tabsBar"></div>
           <div class="tabscroll" id="charTabsBar"></div>
@@ -931,7 +931,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
     const on = state.active === t.id ? 'on' : '';
     const label = TAB_NAMES[t.id] || t.label;
     const lab = `<span class="lab">${esc(label)}</span>`;
-    return `<button class="tab ${on}" data-tab="${esc(t.id)}" type="button" title="${esc(label)}">${lab}</button>`;
+    return `<button class="whotab ${on}" data-tab="${esc(t.id)}" type="button" title="${esc(label)}">${lab}</button>`;
   }
 
   function renderTabs(): void {
@@ -2221,7 +2221,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
         return;
       }
       const tab = t.closest('[data-tab]');
-      if (tab instanceof HTMLElement && tab.classList.contains('tab')) {
+      if (tab instanceof HTMLElement && tab.classList.contains('whotab')) {
         state.active = tab.dataset.tab || 'main';
         const found = state.tabs.find((x) => x.id === state.active);
         if (found?.kind === 'char') state.selChar = found.id;

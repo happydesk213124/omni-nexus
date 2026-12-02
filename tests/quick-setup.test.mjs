@@ -96,9 +96,11 @@ test('퀄리티 향상: its text, and about how many tokens it adds', () => {
   assert.ok(quality, 'the example is there to pick');
   assert.match(quality.text, /2::back head::, "2::back view::"/);
   assert.match(quality.text, /8 Apply "motion blur" to dynamic scenes\./);
-  assert.match(quality.text, /뒷모습 보이는게 자연스러우면 back view 태그 넣어줘$/);
+  // Ten points (2026-12-02): 9 keeps a posture in every action, 10 keeps an ongoing penetration in every later shot.
+  assert.match(quality.text, /9 - Posture: every character's action must include one body-posture tag/);
+  assert.match(quality.text, /never dropped for lack of a key\.$/);
   const tokens = api.estimateTokens(quality.text);
-  assert.ok(tokens > 300 && tokens < 900, String(tokens));
+  assert.ok(tokens > 400 && tokens < 1200, String(tokens));
   assert.equal(api.estimateTokens('abcd'.repeat(10)), 10);
   assert.equal(api.estimateTokens('가나다'), 3);
   assert.equal(plan({ quality: true }).quality, true);
