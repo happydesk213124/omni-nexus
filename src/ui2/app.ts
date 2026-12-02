@@ -8,7 +8,7 @@ import { moveBody, NEW_FOLDER, pickFile, saveFile, type ListTools, type Provider
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
 import { FACE_LIST, faceCostumePicture, faceCostumes, facesReady, loadFaces, onFaces } from './chars-faces';
 import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAct, voiceCostumes, voicePicksBody } from './chars-voice';
-import { applyTell, CHAR_ASSETS, CHAR_LIST, charPicture, chatOpen, COSTUME_PICTURE_ASSETS, costumeOptions, costumePicture, costumeState, findCharacter, folderTitle, listIsGlobal, loadCharacters, looksFromPicture, onCharacters, openFolder, otherPicked, planTell } from './lists-chars';
+import { applyTell, CHAR_ASSETS, CHAR_LIST, charPicture, chatOpen, COSTUME_PICTURE_ASSETS, costumeOptions, costumePicture, costumeState, editPerson, findCharacter, folderTitle, listIsGlobal, loadCharacters, looksFromPicture, onCharacters, openFolder, otherPicked, planTell, removePerson } from './lists-chars';
 import { COSTUME_FIELDS } from '../domain/character/costume';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
 import { onStyleLooks, STYLE_ASSETS, STYLE_LIST, styleFromPicture, styleLookById, stylePicture } from './lists-style';
@@ -20,7 +20,7 @@ import { applyProposals, askFor, askScope, proposalsBody, propose, toggleProposa
 import { importBody, loadImport, makeFromText, runImport, toggleImport } from './chars-make';
 import { loadChatNote, loadNotePresets, NOTE_PRESET_FIELD, noteHasBefore, noteMainOptions, notePickOptions, notePresetAct, notePresetsBody, noteStyles, onChatNote } from './chatnote';
 import { onPlayState } from './play-state';
-import { forgetNoteOutfits, loadNoteOutfits, NOTE_FIND_FIELD, noteOutfitsAct, noteOutfitsBody, noteOutfitsChange, notePeopleFrom } from './note-outfits';
+import { forgetNoteOutfits, loadNoteOutfits, NOTE_FIND_FIELD, noteOutfitsAct, noteOutfitsBody, noteOutfitsChange, noteOutfitsStale, notePeopleFrom } from './note-outfits';
 import { clearLog, clearScroll, logBody, logText, newsBody, probeBody, probeText, runProbe, scrollBody, scrollText } from './news';
 import { assetModules, assetsAct, assetsBelow, assetsCanCheck, assetsGoBack, assetsHasOptions, assetsOpen, assetsSearch, closeAssets, loadAssets, openAssets } from './assets';
 import { closeFaceEdit, FACE_ASSETS, faceEditAct, faceEditBody, faceEditFoot, faceEditImage, faceEditOpen, faceEditTitle, openFaceEdit } from './face-edit';
@@ -285,7 +285,6 @@ const HOOKS = {
       const kind = kinds[sheet.key.slice('menu:'.length)], ui = api;
       if (kind) return backupAct(`${kind} ${name}`, '', { toast: ui.toast, redraw: ui.redraw, go: ui.go, confirm: (question, run) => confirm(question, run, ui) });
     }
-    if (sheet?.key === 'note' && api && name === '노트 인물 찾기 비우기') { api.V[NOTE_FIND_FIELD] = ''; api.redraw(); return true; }
     // A 기본 목소리 slot's sheet: hear the voice it holds, or take it away (the engine's own default speaks then).
     if (sheet?.key === 'defVoice' && api) {
       const slot = slotOf(String(sheet.arg || '')), ui = api;
@@ -293,7 +292,20 @@ const HOOKS = {
       if (name === '▶ 듣기') { const voice = slotVoice(slot); if (!voice) { ui.toast('아직 고른 목소리가 없어요'); return true; } void audition(voice.fishId, 0, { engine: ttsEngine() }).catch(error => ui.toast(String((error as Error)?.message || error).slice(0, 140))); return true; }
       if (name === '비우기') { void setSlot(slot, '').then(() => { ui.toast('비웠어요 · 엔진의 기본 목소리로 읽어요'); ui.redraw(); }); return true; }
     }
-    if (sheet?.key === 'note' && api && noteOutfitsAct(name, api.toast)) return true;
+    // 인물: a person opens in the 캐릭터 sheet over the note (back comes to it), or is taken out of their roster.
+    if (sheet?.key === 'note' && api) {
+      const ui = api, fail = (error: unknown): void => ui.toast(String((error as Error)?.message || error).slice(0, 140));
+      const kit = {
+        toast: ui.toast,
+        edit: (id: string, global: boolean): void => {
+          void editPerson(id, global).then(found => { if (!found) { ui.toast('캐릭터 목록에서 찾지 못했어요'); return; } noteOutfitsStale(); ui.openSheet('char', id); }, fail);
+        },
+        remove: (id: string, global: boolean, who: string): void => {
+          confirm(global ? `전역 캐릭터 「${who}」 지우기 · 모든 채팅에서 빠져요` : `「${who}」 지우기`, async () => { await removePerson(id, global); noteOutfitsStale(); ui.toast('지웠어요'); ui.redraw(); }, ui);
+        },
+      };
+      if (noteOutfitsAct(name, kit)) return true;
+    }
     if (sheet?.key === 'note' && api && /^노트 (프리셋|메인) · |^노트 프리셋 저장/.test(name)) {
       const ui = api;
       void notePresetAct(name, ui.V[NOTE_PRESET_FIELD]).then(said => { if (said) { if (name.startsWith('노트 프리셋 저장')) ui.V[NOTE_PRESET_FIELD] = ''; ui.toast(said); ui.redraw(); } }, error => ui.toast(String((error as Error)?.message || error).slice(0, 140)));

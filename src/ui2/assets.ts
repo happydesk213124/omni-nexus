@@ -180,7 +180,7 @@ export function assetsBelow(find: string): string {
     return `<button class="item${at >= 0 ? ' on' : ''}" data-act="${esc(act)}" data-asset="${esc(asset.key)}" title="${esc(asset.name)}"><span class="pic"${url ? ` style="background-image:url('${esc(url)}')"` : ''}></span>${ticking ? `<i class="check">${at >= 0 ? at + 1 : ''}</i>` : ''}<b>${esc(asset.name)}</b></button>`;
   }).join('');
   const bar = ticking ? `<div class="pickbar"><span>${chosen.length ? `${chosen.length}장 골랐어요` : '코스튬으로 만들 그림을 골라 주세요'}</span>${chosen.length ? '<button class="btn sm" data-act="에셋 고른 것 풀기">풀기</button>' : ''}<button class="btn sm pri" data-act="에셋 코스튬으로"${chosen.length && !busy ? '' : ' disabled'}>${chosen.length ? `코스튬 ${chosen.length}벌 더하기` : '코스튬으로 더하기'}</button></div>` : '';
-  return `<label class="find box"><input placeholder="에셋 이름 · 쉼표로 여러 낱말" data-in="find:assets" value="${esc(find)}"></label><p class="hint">${esc(ticking && !status && !busy && list.length ? `${list.length}개 · 누르면 골라져요. 한 장마다 새 코스튬이 되고, 그 그림에서 외형을 읽어요` : line)}</p>`
+  return `<label class="find box"><input placeholder="에셋 이름 · 쉼표로 여러 낱말" data-in="find:assets" value="${esc(find)}"><button class="wipe" data-wipe aria-label="찾기 비우기">×</button></label><p class="hint">${esc(ticking && !status && !busy && list.length ? `${list.length}개 · 누르면 골라져요. 한 장마다 새 코스튬이 되고, 그 그림에서 외형을 읽어요` : line)}</p>`
     + bar
     + (tiles ? `<div class="grid picks">${tiles}</div>` : '')
     + (list.length > shown.length ? `<button class="btn more" data-act="에셋 더 보기">더 보기 · ${shown.length} / ${list.length}</button>` : '');

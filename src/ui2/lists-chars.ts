@@ -252,6 +252,21 @@ async function remove(scope: Scope, ids: string[]): Promise<void> {
   await bridge.__OMNI_REFRESH_CHARACTER_SCOPE__?.(scopeId(scope)).catch(() => {});
   await loadCharacters(true);
 }
+/**
+ * A person of the open chat picked somewhere else (이 채팅 노트 › 인물): the 캐릭터 sheet opened next edits them, in the
+ * roster they are in (this chat's, or the shared one). False when they are not in it any more.
+ */
+export async function editPerson(id: string, global: boolean): Promise<boolean> {
+  const scope: Scope = global ? 'global' : 'session';
+  if (!rows[scope].some(row => String(row.id) === id)) await loadCharacters(true);
+  const row = rows[scope].find(one => String(one.id) === id);
+  if (!row) return false;
+  scopeNow = scope; editing = { scope, id };
+  at = Math.max(0, Math.min(costumesOf(row).length - 1, Number(row.active_costume) || 0));
+  return true;
+}
+/** That person taken out of their roster (a shared one leaves every chat). */
+export async function removePerson(id: string, global: boolean): Promise<void> { await remove(global ? 'global' : 'session', [id]); }
 /** A move, never a copy: the whole saved row goes over (its pictures and its place in shots with it), then leaves where it was. */
 async function move(id: string, from: Scope, to: Scope): Promise<void> {
   const row = rows[from].find(one => String(one.id) === id);

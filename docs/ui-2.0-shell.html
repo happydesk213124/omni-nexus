@@ -70,6 +70,11 @@ main { overflow: auto; overscroll-behavior: contain; scroll-behavior: smooth; sc
 .round[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .find { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border-radius: 999px; background: var(--panel); color: var(--mute); }
 .find input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); }
+/* every search box's ×, while it has words (the browser's own × of a search field gives way to it) */
+.find .wipe { flex: none; width: 28px; height: 28px; margin-right: -6px; border-radius: 50%; display: grid; place-items: center; font-size: 18px; line-height: 1; color: var(--mute); }
+.find .wipe:hover { color: var(--text); background: var(--ghost); }
+.find:has(input:placeholder-shown) .wipe { display: none; }
+.find input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
 .wrap { max-width: 720px; margin: 0 auto; padding: 4px 16px 96px; }
 @media (min-width: 900px) {
   .app { grid-template-columns: 232px 1fr; }
@@ -444,7 +449,11 @@ button.thumb { border: 0; padding: 0; cursor: zoom-in; }
 .tilescroll .grid.tiles { margin: 0; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
 /* 이 채팅 노트 › 인물: the picked person's bar (the costume's picture, then 위 · 아래 as rows of chips) and the costume
    tiles that come up over it. Not the selection bar's sideways scroll: it would cut off the tiles above it. */
-.libbar.notebar { display: flex; flex-wrap: nowrap; align-items: stretch; gap: 8px; overflow: visible; margin-top: auto; }
+.libbar.notebar { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; overflow: visible; margin-top: auto; }
+/* 수정 · 삭제 over the picture and the chips, the person's name beside them (a picked character's bar in the list) */
+.notebar .nbacts { flex: 1 0 100%; display: flex; align-items: center; gap: 6px; }
+.notebar .nbacts b { flex: 1 1 auto; min-width: 0; padding: 0 4px; font-size: var(--f-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notebar .nbacts .btn { flex: 0 0 auto; min-width: 72px; justify-content: center; }
 .notebar .nbpick { position: relative; flex: none; width: 76px; min-height: 84px; padding: 0; border-radius: 12px; overflow: hidden; background: linear-gradient(160deg, var(--pic-1), var(--pic-2)); background-size: cover; background-position: top center; color: #fff; }
 .notebar .nbpick em { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, .55); font-style: normal; font-size: 10px; }
 .notebar .nbpick span { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 4px 5px; background: linear-gradient(transparent, rgba(0, 0, 0, .85)); font-size: 11.5px; font-weight: 600; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2053,7 +2062,7 @@ SHEETS.assets = { title: () => '에셋에서 고르기', sections: [{ t: '', row
   { id: 'astAdv', n: '고급 명령', k: 'sw', v: false, when: ['astChar', ['1']], kids: [
     { id: 'astNote', n: '읽을 때 시킬 말', k: 'area', v: '', ph: '예: 옷만 읽어 줘, 머리색은 로어북대로, 소품은 빼 줘' },
   ] },
-] }], below: () => `<label class="find box"><input placeholder="에셋 이름 · 쉼표로 여러 낱말" data-in="find:assets" value=""></label><p class="hint">6개 · 누르면 그 그림을 써요</p><div class="grid picks"><button class="item"><span class="pic"></span><b>교복 전신</b></button><button class="item"><span class="pic"></span><b>수영복</b></button><button class="item"><span class="pic"></span><b>겨울 코트</b></button><button class="item"><span class="pic"></span><b>파자마</b></button><button class="item"><span class="pic"></span><b>정장</b></button><button class="item"><span class="pic"></span><b>메이드복</b></button></div>` };
+] }], below: () => `<label class="find box"><input placeholder="에셋 이름 · 쉼표로 여러 낱말" data-in="find:assets" value=""><button class="wipe" data-wipe aria-label="찾기 비우기">×</button></label><p class="hint">6개 · 누르면 그 그림을 써요</p><div class="grid picks"><button class="item"><span class="pic"></span><b>교복 전신</b></button><button class="item"><span class="pic"></span><b>수영복</b></button><button class="item"><span class="pic"></span><b>겨울 코트</b></button><button class="item"><span class="pic"></span><b>파자마</b></button><button class="item"><span class="pic"></span><b>정장</b></button><button class="item"><span class="pic"></span><b>메이드복</b></button></div>` };
 for (const row of SHEETS['menu:스타일'].sections[0].rows) if (row.n === '봇 · 모듈에서 가져오기') row.open = 'assets';
 SHEETS.char.tabs[0].sections[1].rows.find(row => row.k === 'btn').o.splice(1, 0, ['에셋에서 읽기', '', 'assets']);
 /* 캐릭터 ⋯ › 다른 봇에서 가져오기: 봇을 고르고, 그 봇에 등록된 캐릭터 가운데 고른 것을 지금 목록으로 베껴 온다 */
@@ -3147,7 +3156,7 @@ function libHtml(lib) {
       : '';
   if (lib.bare) return `<div class="grid" style="margin-top:12px">${tiles}</div>${bar}`;
   const drag = lib.drag && !multi ? ' drag' : '';
-  return `<div class="bar"><label class="find">${ic('search', 18)}<input placeholder="${lib.find}" data-in="find:${key}" value="${esc(find)}"></label>`
+  return `<div class="bar"><label class="find">${ic('search', 18)}<input placeholder="${lib.find}" data-in="find:${key}" value="${esc(find)}"><button class="wipe" data-wipe aria-label="찾기 비우기">×</button></label>`
     + (lib.scope ? `<div class="seg">${(lib.scopeOrder || lib.scope.map((_, at) => at)).map(at => `<button aria-pressed="${at === scope}" data-scope="${key}" data-val="${at}">${lib.scope[at]}</button>`).join('')}</div>` : '')
     + `<button class="btn${multi ? ' pri' : ''}" data-multi="${key}">선택 모드</button><button class="btn" data-open="menu:${lib.menuKey}" data-arg="${lib.menuKey}" aria-label="더 보기">${ic('dots', 18)}</button></div>`
     // noAdd: tabs where nothing is made (목소리 › 기본 목소리 holds the three slots only).
@@ -3322,7 +3331,7 @@ function draw() {
     + `<span class="grow"></span>`;
   if (!$('#top').dataset.made) {
     $('#top').dataset.made = '1';
-    $('#top').innerHTML = `<button class="round back" data-go="home" aria-label="홈으로">${ic('back')}</button><h1></h1><label class="find">${ic('search', 18)}<input id="q" type="search" placeholder="설정 찾기"></label><button class="round" data-sw="showSay" aria-label="설명 전부 보기">?</button><button class="round" data-act="설정 닫기" aria-label="설정 닫기">${ic('x', 18)}</button>`;
+    $('#top').innerHTML = `<button class="round back" data-go="home" aria-label="홈으로">${ic('back')}</button><h1></h1><label class="find">${ic('search', 18)}<input id="q" type="search" placeholder="설정 찾기"><button class="wipe" data-wipe aria-label="찾기 비우기">×</button></label><button class="round" data-sw="showSay" aria-label="설명 전부 보기">?</button><button class="round" data-act="설정 닫기" aria-label="설정 닫기">${ic('x', 18)}</button>`;
   }
   $('#top .back').style.display = view.kind === 'home' ? 'none' : '';
   $('#top h1').innerHTML = view.kind === 'home' ? logo(22) : title;
@@ -3428,6 +3437,8 @@ function toast(text) { const el = $('#toast'); el.textContent = text; el.classLi
 
 document.addEventListener('click', event => {
   if (skipClick) { skipClick = false; return; }
+  // A search box's ×: empty, as if every letter had been taken back (the list or the search follows its input).
+  { const wipe = event.target.closest('[data-wipe]'); if (wipe) { event.preventDefault(); const box = wipe.closest('.find')?.querySelector('input'); if (box) { box.value = ''; box.dispatchEvent(new Event('input', { bubbles: true })); } return; } }
   const hit = sel => event.target.closest(sel);
   let el;
   // The costume card: ⤢ (or the bare picture, or a 옷장 tile's ⤢) shows a picture large and picks nothing; ✎ swaps

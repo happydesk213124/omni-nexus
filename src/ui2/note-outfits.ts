@@ -7,13 +7,16 @@ import { spritePicture } from './sprite-pictures';
  * 이 채팅 노트 › 인물: each person of this chat with the costume and the state of dress they have in it, as 1.x's 세션
  * 작가의 노트 had them in its 옷 상태 list. The list is people as rows; a row tapped is picked, and a bar at the foot of
  * the list (as a character picked in the settings has its 수정 · 삭제) holds its 의상 and 옷 상태, each saved as it is
- * chosen; tapped again, the bar goes. The same data as the floating viewer's 인물 card (image-ui/chat-outfits.ts).
+ * chosen; tapped again, the person opens in the 캐릭터 sheet (as a folder opens on a second tap), and the bar's 수정 ·
+ * 삭제 do the same as the character list's. The same data as the floating viewer's 인물 card (image-ui/chat-outfits.ts).
  *
  * The roster has every shared (전역) person too, so a box above looks through it. As 1.x's 옷 상태 search was, it starts
  * with who the reply it was opened from names ("린, 서준": the people its text calls up, `/v1/characters/triggered`),
  * the newest reply when it was opened from a menu; any one name a match, and its × empties it to show everyone.
  */
 let people: OutfitPerson[] = [], loaded = false, loading = false, chosen = '', failed = '';
+/** A person was opened to be edited (or removed): read again when the tab shows next, as names and costumes may differ. */
+let stale = false;
 /** The box is filled with the reply's names once per opening; after that it says what was typed. */
 let seeded = false;
 type AskPeople = () => Promise<string[]>;
@@ -59,7 +62,7 @@ export async function loadNoteOutfits(redraw: () => void, again = false): Promis
   finally { loading = false; loaded = true; redraw(); }
 }
 /** The sheet closed: read afresh next time (another chat may be open then). */
-export function forgetNoteOutfits(): void { loaded = false; chosen = ''; pickingCostume = false; seeded = false; found = null; asking = false; }
+export function forgetNoteOutfits(): void { stale = false; loaded = false; chosen = ''; pickingCostume = false; seeded = false; found = null; asking = false; }
 
 const matches = (one: OutfitPerson, words: string): boolean => {
   const wanted = words.split(/[,，、]/).map(word => word.trim().toLowerCase()).filter(Boolean);
@@ -68,6 +71,7 @@ const matches = (one: OutfitPerson, words: string): boolean => {
 
 /** The tab, with the window's fields (the box's words are kept there, as a list's 찾기 is). */
 export function noteOutfitsBody(field: Record<string, unknown>): string {
+  if (stale && !loading) { stale = false; void loadNoteOutfits(changed, true); }
   if (!loaded || loading) return '<p class="hint">이 채팅의 인물을 읽는 중…</p>';
   if (failed) return `<p class="hint">읽지 못했어요 · ${esc(failed)}</p>`;
   if (!people.length) return '<p class="hint">이 채팅에 등록된 캐릭터가 없어요. 캐릭터에서 넣으면 여기서 옷을 골라요.</p>';
@@ -83,10 +87,10 @@ export function noteOutfitsBody(field: Record<string, unknown>): string {
   if (found !== null && !seeded) { seeded = true; if (!String(field[NOTE_FIND_FIELD] ?? '').trim()) field[NOTE_FIND_FIELD] = found.join(', '); }
   const words = String(field[NOTE_FIND_FIELD] ?? '');
   const shown = people.filter(one => matches(one, words) || one.id === chosen);
-  // The box: the same pill as a list's 찾기, with × at its end while it has words.
+  // The box: the same pill as a list's 찾기, with the same × at its end while it has words.
   const box = `<label class="find" style="flex:none;margin:0 0 10px;background:var(--panel-2)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`
     + `<input placeholder="${found === null ? '이 답장에 나온 인물을 찾는 중…' : '이름 찾기 · 쉼표로 여럿'}" data-in="${NOTE_FIND_FIELD}" value="${esc(words)}">`
-    + (words ? '<button data-act="노트 인물 찾기 비우기" aria-label="찾기 비우기" style="flex:none;width:28px;height:28px;margin-right:-6px;border-radius:50%;display:grid;place-items:center;font-size:18px;line-height:1;color:var(--mute)">×</button>' : '')
+    + '<button class="wipe" data-wipe aria-label="찾기 비우기">×</button>'
     + '</label>';
   // Tiles, as 캐릭터's: the picture fills the tile, the name and what they wear on it (a row each was a list of
   // thumbnails beside the 2.0 lists' tiles everywhere else).
@@ -98,7 +102,7 @@ export function noteOutfitsBody(field: Record<string, unknown>): string {
   const none = shown.length ? '' : `<p class="hint" style="margin:6px 4px">「${esc(words)}」에 맞는 인물이 없어요 · ×를 누르면 모두 보여요</p>`;
   const one = people.find(person => person.id === chosen);
   // A column the sheet's height at least: a short list leaves the bar at the foot, not under the last row mid-sheet.
-  return `<div style="min-height:100%;display:flex;flex-direction:column"><p class="hint" style="margin:0 4px 10px">이 채팅에서 각자 입은 옷과 옷 상태예요. 누르면 아래에서 바꿔요.</p>${box}${none}${rows ? `<div class="grid notegrid">${rows}</div>` : ''}${one ? barHtml(one) : ''}</div>`;
+  return `<div style="min-height:100%;display:flex;flex-direction:column"><p class="hint" style="margin:0 4px 10px">이 채팅에서 각자 입은 옷과 옷 상태예요. 누르면 아래에서 바꾸고, 한 번 더 누르면 캐릭터를 수정해요.</p>${box}${none}${rows ? `<div class="grid notegrid">${rows}</div>` : ''}${one ? barHtml(one) : ''}</div>`;
 }
 
 /** The bar's costume choice (a tile) and its state of dress (a chip), as the window's `changed` would hear them. */
@@ -133,7 +137,9 @@ function barHtml(one: OutfitPerson): string {
       return `<button class="nbtile${at === index ? ' on' : ''}" data-act="노트 옷 · ${at}"${shot ? ` style="background-image:url('${esc(shot)}')"` : ''}>${shot ? '' : `<i>${esc(costumeName(look.name, at).slice(0, 1))}</i>`}<span>${esc(costumeName(look.name, at))}</span></button>`;
     }).join('')}</div></div></div>`
     : '';
-  return `<div class="libbar notebar">${costumes}`
+  // 수정 · 삭제 over the chips, as a character picked in the list has them.
+  const acts = `<div class="nbacts"><b>${esc(one.name)}${one.global ? ' · 전역' : ''}</b><button class="btn sm pri" data-act="노트 인물 수정">수정</button><button class="btn sm bad" data-act="노트 인물 삭제">삭제</button></div>`;
+  return `<div class="libbar notebar">${costumes}${acts}`
     + `<button class="nbpick" data-act="노트 옷 고르기" aria-label="옷 고르기" aria-expanded="${pickingCostume}"${face ? ` style="background-image:url('${esc(face)}')"` : ''}><em>${pickingCostume ? '▾' : '▴'}</em><span>${esc(costumeName(one.costume, index))}</span></button>`
     + `<div class="nbhalves">${half('위', 'top')}${half('아래', 'bottom')}</div></div>`;
 }
@@ -162,10 +168,23 @@ export function noteOutfitsChange(id: string, value: unknown, toast: (text: stri
   return true;
 }
 
+/** What the tab asks of the window: open a person in the 캐릭터 sheet, or take them out after asking. */
+export interface NoteKit { toast: (text: string) => void; edit: (id: string, global: boolean) => void; remove: (id: string, global: boolean, name: string) => void }
+/** A person was opened or removed from here: the list is read again when it shows. */
+export const noteOutfitsStale = (): void => { stale = true; };
+
 /** A button of the tab. True when it was one of its own. */
-export function noteOutfitsAct(name: string, toast: (text: string) => void): boolean {
-  // A row tapped is the one the bar is about; tapped again, the bar goes.
-  if (name.startsWith('노트 인물 · ')) { const id = name.slice('노트 인물 · '.length); chosen = chosen === id ? '' : id; pickingCostume = false; changed(); return true; }
+export function noteOutfitsAct(name: string, kit: NoteKit): boolean {
+  const toast = kit.toast;
+  // A tile tapped is the one the bar is about; tapped again, it opens to be edited.
+  if (name.startsWith('노트 인물 · ')) {
+    const id = name.slice('노트 인물 · '.length), one = people.find(person => person.id === id);
+    if (chosen === id && one) { kit.edit(one.id, one.global); return true; }
+    chosen = id; pickingCostume = false; changed(); return true;
+  }
+  const picked = people.find(person => person.id === chosen);
+  if (name === '노트 인물 수정') { if (picked) kit.edit(picked.id, picked.global); return true; }
+  if (name === '노트 인물 삭제') { if (picked) kit.remove(picked.id, picked.global, picked.name); return true; }
   if (name === '노트 옷 고르기') { pickingCostume = !pickingCostume; changed(); return true; }
   if (name === '노트 옷 닫기') { pickingCostume = false; changed(); return true; }
   // A costume tile: worn at once, and the tiles go.
