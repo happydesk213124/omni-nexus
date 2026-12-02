@@ -65,6 +65,8 @@ addStore('voc', {
     if (typeof patch.gender === 'string') voice.gender = patch.gender === 'female' || patch.gender === 'male' ? patch.gender : 'unknown';
     if (typeof patch.tags === 'string') voice.tags = list(patch.tags);
     if (typeof patch.languages === 'string') voice.languages = list(patch.languages).map(code => code.toLowerCase());
+    // The words the voice was designed from (Irodori · Gemini): shown on its sheet, so what is changed there is kept.
+    if (typeof patch.caption === 'string') { const caption = patch.caption.trim(); if (caption) voice.caption = caption; else delete voice.caption; }
     if (typeof patch.fishId === 'string') {
       const id = idOf(patch.fishId);
       if (!id) throw new Error('올바른 ID나 링크를 적어 주세요');

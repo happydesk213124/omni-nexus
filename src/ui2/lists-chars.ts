@@ -481,7 +481,8 @@ export const CHAR_LIST: Provider = {
     }
     // 외형 › the costume card's ✎: the picture of the costume being edited, uploaded or drawn (a full-body shot in it).
     const worn = Math.min(at, costumesOf(record).length - 1);
-    if (name === '코스튬 그림 빼기') { void shot('/v1/characters/costume-image', { costume: worn, clear: true }).then(done('그림을 뺐어요'), fail); return true; }
+    // Asked first: the ✕ sits right by the name, and a drawn picture is not got back.
+    if (name === '코스튬 그림 빼기') { tools.confirm('이 코스튬 그림 빼기 (닮게 그리기에서 대표 그림을 대신 보내요)', async () => { await shot('/v1/characters/costume-image', { costume: worn, clear: true }); done('그림을 뺐어요')(); }); return true; }
     if (name === '코스튬 그림 고르기') {
       void tools.file('image/*').then(async file => { if (!file) return; tools.toast('그림을 넣는 중…'); await shot('/v1/characters/costume-image', { costume: worn, image_b64: await base64(file) }); done('그림을 넣었어요')(); }).catch(fail);
       return true;

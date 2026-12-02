@@ -12,7 +12,7 @@ import { applyTell, CHAR_ASSETS, CHAR_LIST, COSTUME_PICTURE_ASSETS, charPicture,
 import { COSTUME_FIELDS } from '../domain/character/costume';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
 import { onStyleLooks, STYLE_ASSETS, STYLE_LIST, styleFromPicture, styleLookById, stylePicture } from './lists-style';
-import { VOICE_LIST, voiceDesigns, voiceEngine } from './lists-voice';
+import { VOICE_LIST, voiceDesigns, voiceEngine, voiceNew } from './lists-voice';
 import { effectOptions, WORD_LIST } from './lists-words';
 import { psGet, psSet } from '../storage/device-store';
 import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
@@ -48,6 +48,11 @@ const TAB_PLACE: Record<string, string> = { characters: 'chars', style_presets: 
 /** The lists that are shell lists already, by the name the shell gives each list. */
 const LISTS: Record<string, Provider> = { ...SOUND_LISTS, 스타일: STYLE_LIST, 목소리: VOICE_LIST, 낱말: WORD_LIST, 배경: PLACE_LIST, 갤러리: SHOT_LIST, 캐릭터: CHAR_LIST };
 /** The list a place shows (for the buttons under it), and the list a sheet opened from that place edits. */
+/** 목소리 sheet: what a voice is found by, per engine (its name in the row, and an example). */
+const VOICE_SOURCE: Record<string, [string, string]> = {
+  fish: ['가져올 곳', 'Fish 목소리 ID나 fish.audio 링크'], irodori: ['목소리 ID', '서버에 있는 voice ID'],
+  gemini: ['목소리 이름', 'Kore 같은 이름, 만든 목소리면 voice_…'], elevenlabs: ['목소리 ID', 'ElevenLabs voice ID'],
+};
 const LIST_OF: Record<string, string> = { bgm: '음악', sfx: '효과음', styles: '스타일', voices: '목소리', words: '낱말', bgs: '배경', gallery: '갤러리', chars: '캐릭터' };
 const THEME: ShellRow = { id: 'theme', k: 'seg', key: 'card.ui_theme', special: 'theme' };
 
@@ -128,7 +133,13 @@ const HOOKS = {
     // 이 채팅 노트: the styles there are, for the chat (which may follow its bot) and for the bot.
     if (sheet?.key === 'assets') { V.astCheck = assetsCanCheck() ? '1' : '0'; V.astChar = assetsHasOptions() ? '1' : '0'; if (R.astModule) R.astModule.o = assetModules(); }
     else if (assetsOpen() && !stack?.some(under => under.key === 'assets')) closeAssets();
-    if (sheet?.key === 'voice') V.vocDesign = voiceDesigns() ? '1' : '0';
+    if (sheet?.key === 'voice') {
+      // The sheet follows the engine in use: what a voice is found by, its description (Irodori · Gemini keep one), Fish's 정보 채우기.
+      const engine = voiceEngine(), source = VOICE_SOURCE[engine] || VOICE_SOURCE.fish!;
+      V.vocDesign = voiceDesigns() || ((engine === 'irodori' || engine === 'gemini') && !voiceNew()) ? '1' : '0';
+      V.vocFish = engine === 'fish' ? '1' : '0';
+      if (R.vocSource) Object.assign(R.vocSource, { n: source[0], ph: source[1] });
+    }
     // 목소리 ⋯ shows the list tools of the engine in use.
     if (sheet?.key === 'menu:목소리') V.vocEngine = voiceEngine();
     // 이 채팅 노트 › 인물: read when that tab comes up; forgotten once the note is not open, so another chat is read afresh.

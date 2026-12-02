@@ -576,6 +576,7 @@ section.bare { margin-top: 12px; }
 .costume .cwhen { flex: 1; min-height: 50px; height: auto; margin: 6px 0 4px; padding: 6px 8px; resize: none; font-size: 13px; line-height: 1.4; color: #e6ddd2; }
 .costume .pico { flex: none; width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border-radius: 10px; background: rgba(0, 0, 0, .5); color: #fff; font-size: 15px; line-height: 1; }
 .costume .pico:hover, .costume .pico.on { background: rgba(0, 0, 0, .8); }
+.costume .pico.out { color: #ffb4a8; font-size: 13px; }
 /* 옷장 is the picture's foot, a black fade to the card's left and bottom edges; ✎ puts the picture's buttons there */
 .costume .closet, .costume .pmenu { flex: none; height: 46px; margin: 0 0 -12px -12px; width: calc(100% + 12px); }
 .costume .closet { padding: 10px 12px 0; border-radius: 0; text-align: left; background: linear-gradient(0deg, rgba(0, 0, 0, .9), rgba(0, 0, 0, 0)); color: #fff; font-size: 14px; font-weight: 700; text-shadow: 0 1px 3px rgba(0, 0, 0, .8);
@@ -1802,7 +1803,10 @@ SHEETS.clip.sections = [{ t: '소리', rows: [
 {
   const rows = SHEETS.voice.sections[0].rows;
   rows.find(row => row.n === '성별').o = [['female', '여'], ['male', '남'], ['unknown', '미정']];
-  rows.find(row => row.k === 'btn').o = [['정보 채우기']];
+  // 정보 채우기 reads Fish's own record of a voice: no other engine has one, so the button is Fish's alone (vocFish).
+  Object.assign(rows.find(row => row.k === 'btn'), { o: [['정보 채우기']], when: ['vocFish', ['1']] });
+  // What the voice is found by is named by the engine in use (the plugin sets the name and its example: vocSource).
+  Object.assign(rows.find(row => row.n === '가져올 곳'), { id: 'vocSource' });
 }
 /* 낱말 묶음 시트: 낱말 몇 개와 그 낱말이 내는 효과음 하나. (껍데기는 소리 편집 시트를 빌려 썼는데, 묶음은 소리가 아니다) */
 SHEETS.term = { sub: '바로 저장', foot: [['▶ 듣기', 'pri'], ['삭제', 'bad']], sections: [{ t: '묶음', rows: [
@@ -1959,7 +1963,7 @@ for (const row of SHEETS['menu:캐릭터'].sections[0].rows) if (row.n === '다�
 /* 화면 옆 버튼(🟪)은 없앴다: 태그 생성 · 전부 리롤 · 중지는 Omni 창 하나에 있다 */
 for (const sec of AREAS.manage.sections) sec.rows = (sec.rows || []).filter(row => row.n !== '화면 옆 버튼');
 /* 새 목소리 › 설명으로 만들기: 목소리를 말로 지어 주는 엔진(Gemini · Irodori)에서만 나온다. 설명을 적고 만들면 그 목소리가 목록에 들어온다 */
-for (const tab of SHEETS.voice.tabs || [SHEETS.voice]) for (const sec of tab.sections || []) if (sec.t === '목소리') sec.rows.push({ id: 'vocCaption', n: '어떤 목소리', k: 'area', v: '', ph: '예: 차분하고 낮은 20대 여성, 또박또박 말함', when: ['vocDesign', ['1']], say: '적은 설명대로 목소리를 새로 지어요. 가져올 곳은 비워 둬요.' });
+for (const tab of SHEETS.voice.tabs || [SHEETS.voice]) for (const sec of tab.sections || []) if (sec.t === '목소리') sec.rows.push({ id: 'vocCaption', n: '어떤 목소리', k: 'area', v: '', ph: '예: 차분하고 낮은 20대 여성, 또박또박 말함', when: ['vocDesign', ['1']], say: '이 목소리를 지은 설명이에요. 새 목소리면 적은 설명대로 지어요 (목소리 ID는 비워 둬요).' });
 /* 관리 › 문제 해결: 스크롤 기록(답장이 오는 동안 화면이 왜 움직였는지)과 태그 진단(마지막 답장에 어떤 로어북 · 에셋이 걸렸는지)도 시트로 연다 */
 SHEETS.scrollLog = { title: () => '스크롤 기록', html: () => `<pre class="logbox">12:04:19 hold  y=1820 reason=stream\n12:04:18 user  wheel up 120</pre>`, foot: [['스크롤 기록 복사'], ['스크롤 기록 비우기', 'bad']] };
 SHEETS.tagProbe = { title: () => '태그 진단', html: () => `<p class="hint">마지막 답장을 그림 태그로 바꿀 때 어떤 로어북 항목과 에셋이 쓰이는지 보여 줘요.</p><pre class="logbox">{\n  "lore_entries_fired": ["린", "교실"],\n  "asset_match_triggers": ["rin_uniform"]\n}</pre>`, foot: [['진단 복사'], ['마지막 답장으로 진단', 'pri']] };
@@ -2897,11 +2901,13 @@ function costumeHtml(row) {
   const bg = url => (url ? ` style="background-image:url('${esc(url)}')"` : '');
   const strip = menu
     // The picture is what 닮게 그리기 sends while this costume is worn: drawn, from a file, or one of Risu's (bot · module).
-    ? `<div class="pmenu"><button data-act="코스튬 그림 그리기">그리기</button><button data-act="코스튬 그림 고르기">내 파일</button><button data-open="assets" data-arg="코스튬 그림">에셋</button>${shot ? '<button class="bad" data-act="코스튬 그림 빼기">빼기</button>' : ''}</div>`
+    ? `<div class="pmenu"><button data-act="코스튬 그림 그리기">그리기</button><button data-act="코스튬 그림 고르기">내 파일</button><button data-open="assets" data-arg="코스튬 그림">에셋</button></div>`
     : `<button class="closet" data-tilepop="${row.id}" aria-expanded="${open}">옷장 <small>· ${list.length}벌</small> ${open ? '▾' : '▴'}</button>`;
   // A picture pasted into the card's boxes, or dropped on it, is read as 내 파일 is (data-paste · data-drop).
   const card = `<div class="costume${shot ? '' : ' nopic'}" data-id="${row.id}" data-paste="costume" data-drop="costume"><span class="cpic"${bg(shot)}></span><button class="cpicbtn" data-zoom="코스튬 크게 보기" aria-label="크게 보기"></button>`
     + `<div class="ct"><div class="nrow"><input class="field cname" value="${esc(V[name.id] ?? '')}" placeholder="${isDef ? '기본' : '코스튬 이름'}" data-in="${name.id}" aria-label="코스튬 이름">`
+    // The picture (what 닮게 그리기 sends while this costume is worn) taken out: its own button beside ✎, there while there is one.
+    + (shot ? '<button class="pico out" data-act="코스튬 그림 빼기" aria-label="이 코스튬 그림 빼기" title="그림 빼기">✕</button>' : '')
     + `<button class="pico${menu ? ' on' : ''}" data-picmenu="${row.id}" aria-label="이 코스튬 그림 · 그리기 · 고르기 · 빼기" aria-expanded="${menu}">✎</button><button class="pico" data-zoom="코스튬 크게 보기" aria-label="크게 보기">⤢</button></div>`
     + `<textarea class="field cwhen" rows="2" placeholder="언제 입을까 · 예: 수련할 때, 비 오는 날 밖에서" data-in="${note.id}" aria-label="언제 입을까">${esc(V[note.id] ?? '')}</textarea>${strip}</div>`
     + `<div class="cacts"><button data-act="코스튬 추가">+ 추가</button><button class="deft${isDef ? ' on' : ''}" data-act="이 코스튬을 기본으로" aria-pressed="${isDef}"><b></b>기본</button><button class="bad" data-act="코스튬 삭제"${isDef ? ' disabled' : ''}>삭제</button></div></div>`;
