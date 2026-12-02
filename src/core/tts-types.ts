@@ -36,6 +36,10 @@ export interface TtsCharacter {
   geminiKey?: string;
   /** The ElevenLabs voice the card speaks with while ElevenLabs is the engine (its other engines' voices kept beside it). */
   elevenKey?: string;
+  /** The Qwen3-TTS voice (a preset speaker, or a clone on the user's server) while Qwen3-TTS is the engine. */
+  qwen3Key?: string;
+  /** The VOICEVOX voice (a character's style) while VOICEVOX is the engine. */
+  voicevoxKey?: string;
   fixed: boolean;
   gain: number;
   /** true: leave loudness to automatic normalization and ignore gain. Absent on older rows (nonzero gain = manual). */
@@ -154,8 +158,15 @@ export interface TtsSettings {
    * is the OpenRouter key (empty: JEV's, when JEV goes through OpenRouter).
    */
   fish: { url: string; key: string; model: string; via: 'fish' | 'openrouter'; routerKey: string };
-  /** Which service speaks: Fish Audio, the user's own Irodori-TTS server, Gemini TTS, or ElevenLabs. */
-  engine: 'fish' | 'irodori' | 'gemini' | 'elevenlabs';
+  /** Which service speaks: Fish Audio, the user's own Irodori-TTS / Qwen3-TTS / VOICEVOX server, Gemini TTS, or ElevenLabs. */
+  engine: 'fish' | 'irodori' | 'gemini' | 'elevenlabs' | 'qwen3' | 'voicevox';
+  /**
+   * Qwen3-TTS on the user's server (the Omni Nexus one-click pack): `model` '1.7b' (instructions, voice design) or
+   * '0.6b' (light); `voice` a preset speaker (Sohee …) or a clone's id. Reads Korean and Japanese as they are.
+   */
+  qwen3: { url: string; model: '1.7b' | '0.6b'; voice: string; concurrency: number };
+  /** VOICEVOX ENGINE on the user's PC: `voice` a style id (a character in one manner). Japanese only. */
+  voicevox: { url: string; voice: string; concurrency: number };
   /**
    * Irodori-TTS-Server: self-hosted, the OpenAI speech API, Japanese only. `voice` is the server's voice every line
    * speaks with. The server makes one line at a time unless it is set up for more, hence its own `concurrency`.
@@ -177,7 +188,8 @@ export interface TtsSettings {
    * multilingual and flash ones read them aloud, so none is sent there) and `voice`, the voice id a card with no voice
    * of its own speaks with. `listed`: the account's voices were read in by themselves once.
    */
-  eleven: { key: string; model: string; voice: string; concurrency: number; listed: boolean };
+  /** `stability` (감정 폭, 0-1): sent with every line when set; unset, each voice keeps its own settings at ElevenLabs. */
+  eleven: { key: string; model: string; voice: string; concurrency: number; listed: boolean; stability?: number };
   llm: LlmSettings;
   translation: {
     provider: 'off' | 'llm' | 'google-free' | 'google' | 'deepl';
@@ -206,4 +218,8 @@ export interface TtsData {
   geminiVoices: TtsVoice[];
   /** ElevenLabs's voices: the account's own (its library, cloned and designed ones), read from its voice list. */
   elevenVoices: TtsVoice[];
+  /** Qwen3-TTS's voices: the server's preset speakers and the clones in its voices folder, read from the server. */
+  qwen3Voices: TtsVoice[];
+  /** VOICEVOX's voices: one per character style, read from the engine. */
+  voicevoxVoices: TtsVoice[];
 }

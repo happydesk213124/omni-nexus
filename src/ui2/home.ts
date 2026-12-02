@@ -62,7 +62,7 @@ export async function quickToggle(id: string): Promise<void> {
 }
 
 const count = (path: string): number => { const list = read(path); return Array.isArray(list) ? list.length : 0; };
-const voices = (): number | undefined => { try { const data = ttsData(); return data.voices.length + data.irodoriVoices.length + data.geminiVoices.length + data.elevenVoices.length; } catch { return undefined; } };
+const voices = (): number | undefined => { try { const data = ttsData(); return data.voices.length + data.irodoriVoices.length + data.geminiVoices.length + data.elevenVoices.length + (data.qwen3Voices?.length ?? 0) + (data.voicevoxVoices?.length ?? 0); } catch { return undefined; } };
 function drawSum(): string {
   if (read('card.auto_gen_on_reply') === false) return '눌러서 그리기';
   const low = Number(read('card.image_min') ?? 1), high = Number(read('card.image_max') ?? 1);

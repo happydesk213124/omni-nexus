@@ -2,6 +2,10 @@ import type { TtsVoice } from '../core/tts-types';
 import { uuid } from '../core/util/text';
 import { fishVoiceId, matchesVoiceSearch } from '../domain/tts/library';
 import { callLlm } from '../providers/llm/client';
+import { designElevenVoice } from '../providers/tts/eleven';
+import { ttsBytes, ttsFetch } from '../providers/tts/http';
+import { designQwen3Voice, QWEN3_KEY_PREFIX, uploadQwen3Voice } from '../providers/tts/qwen3';
+import { loadLocalVoiceList } from '../services/local-voices';
 import { fetchFishVoice } from '../providers/tts/fish';
 import { designIrodoriVoice, irodoriNoRef, irodoriVoiceSlug, listIrodoriVoices, uploadIrodoriVoice } from '../providers/tts/irodori';
 import { loadElevenVoiceList } from '../services/eleven-voices';
@@ -23,7 +27,8 @@ import { addStore } from './store';
 const FOLDER = 'folder:';
 let inside = '';
 let editing = '';
-interface Draft { name: string; gender: string; tags: string; fishId: string; languages: string; caption: string }
+// cloneUrl · cloneWords: 녹음으로 복제's recording address and what is said in it (Qwen3-TTS, Irodori).
+interface Draft { name: string; gender: string; tags: string; fishId: string; languages: string; caption: string; cloneUrl: string; cloneWords: string }
 let draft: Draft | null = null;
 
 const ready = (): boolean => { try { ttsData(); return true; } catch { return false; } };
@@ -112,7 +117,13 @@ export const voiceFish = (): boolean => ttsEngine() === 'fish';
 /** The engine in use ('' before the sound settings are read). */
 export const voiceEngine = (): string => (ready() ? String(ttsEngine()) : '');
 /** A new voice can be made from a description: the engines that design one (the sheet shows 어떤 목소리 then). */
-export const voiceDesigns = (): boolean => !!draft && (ttsEngine() === 'gemini' || ttsEngine() === 'irodori');
+export const voiceDesigns = (): boolean => !!draft && DESIGNS.has(ttsEngine()) && (ttsEngine() !== 'qwen3' || ttsData().settings.qwen3.model !== '0.6b');
+/** 녹음으로 복제: the engines that keep a recording on the user's own server as a voice (a new voice's sheet shows it). */
+export const voiceClones = (): boolean => !!draft && (ttsEngine() === 'qwen3' || ttsEngine() === 'irodori');
+/** The engines that make a voice from a description (Gemini at Google, Irodori on its server, ElevenLabs's Voice Design). */
+const DESIGNS = new Set<string>(['gemini', 'irodori', 'elevenlabs', 'qwen3']);
+/** Whether the engine in use keeps a voice's description (shown on its sheet). */
+export const voiceHasCaption = (): boolean => ready() && DESIGNS.has(ttsEngine());
 
 /**
  * Irodori's starter set: the voices of it no preset stands for yet, made one at a time on the server and saved as each is
@@ -169,6 +180,7 @@ async function pullVoices(): Promise<string> {
   const engine = ttsEngine();
   if (engine === 'gemini') { const count = await loadGeminiVoiceList('', 300, false); return count ? `Gemini 목소리 ${count}개를 불러왔어요` : '새로 불러올 목소리가 없어요'; }
   if (engine === 'elevenlabs') { const count = await loadElevenVoiceList(); return count ? `ElevenLabs 목소리 ${count}개를 불러왔어요` : '새로 불러올 목소리가 없어요'; }
+  if (engine === 'qwen3' || engine === 'voicevox') { const count = await loadLocalVoiceList(engine); return count ? `목소리 ${count}개를 불러왔어요` : '새로 불러올 목소리가 없어요'; }
   if (engine === 'irodori') {
     // One row per server voice that has none yet, named by its id (the server's own no-reference voice is no recording).
     const ids = await listIrodoriVoices({ irodori: ttsData().settings.irodori }), known = new Set(ttsData().irodoriVoices.map(voice => voice.fishId));
@@ -181,12 +193,58 @@ async function pullVoices(): Promise<string> {
   return 'Fish 목소리는 ID나 링크로 넣어요 (＋ 새 목소리)';
 }
 
+/**
+ * 녹음으로 복제: a recording (a file picked, or one at an address) kept on the user's own server as a voice and
+ * listed. Qwen3-TTS keeps what is said in it beside it (far closer); Irodori takes the recording alone.
+ */
+async function cloneFrom(audio: ArrayBuffer, fileName: string, from: Draft): Promise<TtsVoice> {
+  const name = from.name.trim() || fileName.replace(/\.[^.]+$/, '') || '새 목소리';
+  const gender = from.gender === 'female' || from.gender === 'male' ? from.gender : 'unknown';
+  if (ttsEngine() === 'qwen3') {
+    const id = await uploadQwen3Voice({ qwen3: ttsData().settings.qwen3 }, name, audio, from.cloneWords);
+    const made: TtsVoice = { key: `${QWEN3_KEY_PREFIX}${id}`, name, fishId: id, tags: list(from.tags).length ? list(from.tags) : ['clone'], gender, folder: inside };
+    ttsData().qwen3Voices.push(made);
+    await saveTtsData();
+    return made;
+  }
+  const settings = { irodori: ttsData().settings.irodori }, slug = irodoriVoiceSlug(name), held = await listIrodoriVoices(settings).catch(() => [] as string[]);
+  const id = await uploadIrodoriVoice(audio, fileName || 'voice.wav', held.includes(slug) ? `${slug.slice(0, 50)}-${Date.now().toString(36).slice(-5)}` : slug, settings);
+  const made: TtsVoice = { key: uuid(), name, fishId: id, tags: list(from.tags), gender, folder: inside };
+  ttsData().irodoriVoices.push(made);
+  await saveTtsData();
+  return made;
+}
+/** A recording at an address (https), read through Risu so the page's own rules do not stop it. */
+async function recordingAt(url: string): Promise<ArrayBuffer> {
+  const address = url.trim();
+  if (!/^https:\/\//i.test(address)) throw new Error('녹음 주소는 https:// 로 시작해야 해요');
+  const audio = await ttsBytes(await ttsFetch(address, { method: 'GET' }));
+  if (audio.byteLength < 2000) throw new Error('그 주소에서 녹음을 받지 못했어요');
+  if (audio.byteLength > 20 * 1024 * 1024) throw new Error('녹음이 너무 커요 (20MB까지)');
+  return audio;
+}
 /** A voice made from words, in the engine's own way, and put in the list. */
 async function designFrom(name: string, caption: string, from: Draft): Promise<TtsVoice> {
   const gender = from.gender === 'female' || from.gender === 'male' ? from.gender : undefined;
   if (ttsEngine() === 'gemini') {
     const { voice } = await designVoice({ name, description: caption, ...(gender ? { gender } : {}) });
     return voice;
+  }
+  // Qwen3-TTS (1.7B) speaks a sample in the described voice and keeps it in its voices folder as a clone.
+  if (ttsEngine() === 'qwen3') {
+    const { id } = await designQwen3Voice({ qwen3: ttsData().settings.qwen3 }, name, caption);
+    const made: TtsVoice = { key: `${QWEN3_KEY_PREFIX}${id}`, name, fishId: id, tags: list(from.tags), gender: gender || 'unknown', folder: inside, caption };
+    ttsData().qwen3Voices.push(made);
+    await saveTtsData();
+    return made;
+  }
+  // ElevenLabs makes it as a voice of the account (Voice Design) and it is listed here as the account's others are.
+  if (ttsEngine() === 'elevenlabs') {
+    const { voice } = await designElevenVoice({ eleven: ttsData().settings.eleven }, name, caption);
+    const made: TtsVoice = { ...voice, tags: list(from.tags), gender: gender || 'unknown', folder: inside };
+    ttsData().elevenVoices.push(made);
+    await saveTtsData();
+    return made;
   }
   // Irodori speaks a sample in the described voice; the sample is kept on its server as the voice's reference.
   const settings = { irodori: ttsData().settings.irodori };
@@ -203,7 +261,7 @@ export const VOICE_LIST: Provider = {
   pick(id) { if (!id.startsWith(FOLDER)) return false; inside = id.slice(FOLDER.length); return true; },
   open(id) {
     editing = byKey(id) ? id : '';
-    draft = editing ? null : { name: '', gender: 'unknown', tags: '', fishId: '', languages: '', caption: '' };
+    draft = editing ? null : { name: '', gender: 'unknown', tags: '', fishId: '', languages: '', caption: '', cloneUrl: '', cloneWords: '' };
   },
   act(name, tools: ListTools) {
     const fail = (error: unknown): void => tools.toast(String((error as Error)?.message || error).slice(0, 140));
@@ -287,6 +345,14 @@ export const VOICE_LIST: Provider = {
         else if (voice) { voice.caption = text; await saveTtsData(); }
         tools.toast(`${name} 옮겼어요`); tools.redraw();
       }, fail);
+      return true;
+    }
+    // 녹음으로 복제 · 내 파일에서 / 주소에서: the recording goes to the server, the new voice is listed and opened.
+    if (draft && (name === '내 파일에서 고르기' || name === '주소에서 받기')) {
+      const from = draft;
+      const take = (audio: ArrayBuffer, fileName: string): Promise<void> => cloneFrom(audio, fileName, from).then(made => { draft = null; editing = made.key; tools.close(); tools.toast(`「${made.name}」 목소리를 복제했어요 · 서버 voices 폴더에 저장됨`); tools.redraw(); });
+      if (name === '내 파일에서 고르기') void tools.file('audio/*,.mp3,.wav,.flac,.m4a,.ogg').then(async file => { if (!file) return; tools.toast('녹음을 서버에 올리는 중…'); await take(await file.arrayBuffer(), file.name); }).catch(fail);
+      else { tools.toast('녹음을 받는 중…'); void recordingAt(from.cloneUrl).then(audio => take(audio, from.cloneUrl.split(/[?#]/)[0]!.split('/').pop() || 'voice.mp3')).catch(fail); }
       return true;
     }
     if (name === '정보 채우기') {

@@ -17,8 +17,11 @@ const JA = String.raw`\[[${KANA}][${KANA}ー・、 ]{0,29}\]`;
 export const voiceTagSource = (language: VoiceTagLanguage = 'en'): string => language === 'ja' ? `(?:${EN}|${JA})` : EN;
 const pattern = (language: VoiceTagLanguage, flags = 'gu') => new RegExp(voiceTagSource(language), flags);
 
-/** Fish and Gemini take the tags; Irodori has its own voice emoji instead. */
-export const voiceTagsOn = (settings: Pick<TtsSettings, 'inlineTags' | 'engine'>): boolean => settings.inlineTags !== false && settings.engine !== 'irodori';
+/**
+ * Fish, Gemini and ElevenLabs take the tags; Irodori has its own voice emoji instead; Qwen3-TTS and VOICEVOX would
+ * read a bracket aloud (Qwen3-TTS takes the delivery as an instruction beside the line, VOICEVOX none).
+ */
+export const voiceTagsOn = (settings: Pick<TtsSettings, 'inlineTags' | 'engine'>): boolean => settings.inlineTags !== false && settings.engine !== 'irodori' && settings.engine !== 'qwen3' && settings.engine !== 'voicevox';
 const JAPANESE = /^(?:ja|jp|jpn|japanese|日本語|일본어)$/i;
 export const japaneseTarget = (language: string): boolean => JAPANESE.test(language.trim());
 /** The language the tags are written in: the TTS translation's target when that is Japanese. */

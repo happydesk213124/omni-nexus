@@ -30,6 +30,10 @@ export function synthesisSignature(text: string, tone: string, fishId: string, s
   if (settings.engine === 'irodori') return JSON.stringify([1, 'irodori', settings.irodori.url.trim(), settings.irodori.model, fishId, text, settings.irodori.format]);
   if (settings.engine === 'gemini') return JSON.stringify([1, 'gemini', settings.gemini.via, settings.gemini.model.trim(), fishId, tone, text]);
   // ElevenLabs: the model, the voice, the delivery (cues in front on a model that takes tags) and the words.
+  // Qwen3-TTS: the server, the model (1.7B acts on the delivery, 0.6B does not), the voice, the delivery and the words.
+  if (settings.engine === 'qwen3') return JSON.stringify([1, 'qwen3', settings.qwen3.url.trim(), settings.qwen3.model, fishId, settings.qwen3.model === '0.6b' ? '' : tone.trim().toLowerCase(), text]);
+  // VOICEVOX: the engine, the style and the (Japanese) words; it takes no delivery.
+  if (settings.engine === 'voicevox') return JSON.stringify([1, 'voicevox', settings.voicevox.url.trim(), fishId, text]);
   if (settings.engine === 'elevenlabs') return JSON.stringify([1, 'elevenlabs', settings.eleven.model.trim(), fishId, tone.trim().toLowerCase(), text]);
   return JSON.stringify([1, settings.fish.url, settings.fish.model, fishId, tone.trim().toLowerCase(), text, settings.normalize, 'mp3']);
 }

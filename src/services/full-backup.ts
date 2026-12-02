@@ -108,6 +108,7 @@ export async function importFullBackup(json: string): Promise<ApiResult> {
     if (keyless) retainLocalCredentials(tts, ttsData().settings, isVoiceKey);
     const irodori = object(tts.irodori);
     if (keyless && irodori && !String(irodori.url ?? '').trim()) irodori.url = ttsData().settings.irodori.url;
+    for (const local of ['qwen3', 'voicevox'] as const) { const row = object(tts[local]); if (keyless && row && !String(row.url ?? '').trim()) row.url = ttsData().settings[local].url; }
     await updateTtsSettings(tts as Partial<TtsSettings>); restored.push('TTS');
   }
   const sound = object(doc.sound);

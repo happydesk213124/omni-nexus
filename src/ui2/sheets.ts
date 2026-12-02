@@ -180,8 +180,10 @@ const ENGINES: Record<string, () => boolean> = {
   irodori: () => !!read('tts:irodori.url'),
   gemini: () => !!(read('tts:gemini.via') === 'vertex' ? read('tts:gemini.serviceAccountJson') : read('tts:gemini.key')),
   elevenlabs: () => !!read('tts:eleven.key'),
+  qwen3: () => !!read('tts:qwen3.url'),
+  voicevox: () => !!read('tts:voicevox.url'),
 };
-const ENGINE_NAMES: Record<string, string> = { fish: 'Fish Audio', irodori: 'Irodori', gemini: 'Gemini', elevenlabs: 'ElevenLabs' };
+const ENGINE_NAMES: Record<string, string> = { fish: 'Fish Audio', irodori: 'Irodori', gemini: 'Gemini', elevenlabs: 'ElevenLabs', qwen3: 'Qwen3-TTS', voicevox: 'VOICEVOX' };
 const WAYS: Record<string, string> = { llm: '글 모델', 'google-free': 'Google 무료', google: 'Google Cloud', deepl: 'DeepL' };
 const SOURCES: Record<string, string> = { custom: '직접 연결', main: 'Risu 메인', aux: 'Risu 보조', memory: 'Risu 보조 · 장기기억', translate: 'Risu 보조 · 번역', emotion: 'Risu 보조 · 감정', other: 'Risu 보조 · 기타' };
 function llmState(slot: string): [string, string] {

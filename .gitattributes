@@ -7,3 +7,6 @@ prompts/*.txt -text
 # against. Any rewriting here would produce phantom differences.
 reference/** -text
 vendor/** -text
+
+# The one-click packs: cmd reads a .bat line by line and wants CRLF; checked out as written, zipped as written.
+oneclick/** -text

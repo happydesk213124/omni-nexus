@@ -24,7 +24,11 @@ export function ttsDefaults(): TtsSettings {
     fish: { url: 'https://api.fish.audio/v1/tts', key: '', model: 's2.1-pro', via: 'fish', routerKey: '' },
     engine: 'fish', irodori: { url: 'http://127.0.0.1:8088', key: '', model: 'irodori-tts', voice: '', format: 'mp3', concurrency: 1 },
     gemini: { via: 'studio', key: '', serviceAccountJson: '', location: 'global', model: 'gemini-3.8-flash-tts', voice: '', concurrency: 3, persona: true, assign: 'design', listed: false },
-    eleven: { key: '', model: 'eleven_v3', voice: '', concurrency: 3, listed: false },
+    // v4 is what ElevenLabs recommends now; two at once is the Free plan's limit (a line over it waits there anyway).
+    eleven: { key: '', model: 'eleven_v4', voice: '', concurrency: 2, listed: false },
+    // The one-click packs' own addresses (oneclick/qwen3-tts, oneclick/voicevox). One line at a time: a local GPU is one.
+    qwen3: { url: 'http://127.0.0.1:8089', model: '1.7b', voice: 'Sohee', concurrency: 1 },
+    voicevox: { url: 'http://127.0.0.1:50021', voice: '', concurrency: 1 },
     llm: ttsLlmDefaults(),
     translation: { provider: 'google-free', language: 'ja', narrationLanguage: 'original', url: '', key: '', googleKey: '', deeplKey: '', llm: ttsLlmDefaults() },
     jev: { url: 'https://openrouter.ai/api/alpha/decisions', key: '', model: 'typesafe/jev-1.13', format: 'openrouter' },

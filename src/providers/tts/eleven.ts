@@ -11,10 +11,11 @@ import { objectValue, ttsBytes, ttsFetch, ttsJson } from './http';
  */
 type Eleven = Pick<TtsSettings, 'eleven'>;
 const API = 'https://api.elevenlabs.io';
-export const ELEVEN_DEFAULT_MODEL = 'eleven_v3';
+// ElevenLabs's docs recommend v4 over v3 in almost every case (library and professional clones are tuned for it too).
+export const ELEVEN_DEFAULT_MODEL = 'eleven_v4';
 /** The models offered; any other id may be typed. */
 export const ELEVEN_MODELS: ReadonlyArray<readonly [string, string]> = [
-  ['eleven_v3', 'v3 · 감정 태그 · 5,000자'], ['eleven_v4', 'v4 · 감정 태그 · 최고 품질'], ['eleven_v4_turbo', 'v4 Turbo · 감정 태그 · 빠름'],
+  ['eleven_v4', 'v4 · 감정 태그 · 최고 품질 (추천)'], ['eleven_v4_turbo', 'v4 Turbo · 감정 태그 · 빠름'], ['eleven_v3', 'v3 · 감정 태그 · 5,000자'],
   ['eleven_multilingual_v2', 'Multilingual v2 · 태그 없음'], ['eleven_flash_v2_5', 'Flash v2.5 · 태그 없음 · 가장 빠름'],
 ];
 export const elevenModel = (s: Eleven): string => s.eleven.model.trim() || ELEVEN_DEFAULT_MODEL;
@@ -35,15 +36,26 @@ export function elevenText(text: string, tone: string, model: string): string {
   // Japanese mode covers English tags too: whichever language the line's tags were written in, none is left.
   return elevenTagModel(model) ? fishText(text, tone) : withoutVoiceTags(text, 'ja');
 }
-/** The language told to a 2.5 model (it otherwise guesses, and reads numbers the wrong way): only when the script says so. */
+/**
+ * The language told to the model (it otherwise guesses from the voice, and reads numbers the wrong way), by the
+ * script of the line: kana is Japanese, hangul Korean, Latin letters alone English. Every model takes it but
+ * Multilingual v2, which refuses it.
+ */
 function languageOf(text: string, model: string): string {
-  if (!/_v2_5$/.test(model.trim())) return '';
-  return /[぀-ヿ]/.test(text) ? 'ja' : /[가-힣]/.test(text) ? 'ko' : '';
+  if (/multilingual_v2$/.test(model.trim())) return '';
+  const words = text.replace(/\[[^\]]*\]/g, '');
+  return /[぀-ヿ]/.test(words) ? 'ja' : /[가-힣]/.test(words) ? 'ko' : /[a-z]/i.test(words) && !/[^\x00-\x7f‘-”…]/.test(words) ? 'en' : '';
 }
-/** The request for one line. No voice settings are sent: the voice keeps the ones set for it at ElevenLabs. */
-export function elevenBody(text: string, tone: string, model: string): Record<string, unknown> {
+/**
+ * The request for one line. `stability` (감정 폭): lower lets a v3 / v4 voice range wider in feeling; unset, the voice
+ * keeps the settings made for it at ElevenLabs. Flash reads numbers and dates as written unless told to normalise.
+ */
+export function elevenBody(text: string, tone: string, model: string, stability?: number): Record<string, unknown> {
   const spoken = elevenText(text, tone, model), language = languageOf(spoken, model);
-  return { text: spoken, model_id: model, ...(language ? { language_code: language } : {}) };
+  const steady = typeof stability === 'number' && Number.isFinite(stability) ? Math.max(0, Math.min(1, stability)) : undefined;
+  return { text: spoken, model_id: model, ...(language ? { language_code: language } : {}),
+    ...(steady !== undefined ? { voice_settings: { stability: steady } } : {}),
+    ...(/flash_v2_5$/.test(model.trim()) ? { apply_text_normalization: 'on' } : {}) };
 }
 const headers = (s: Eleven): Record<string, string> => {
   const key = s.eleven.key.trim();
@@ -55,7 +67,7 @@ const headers = (s: Eleven): Record<string, string> => {
 export async function synthesizeEleven(text: string, tone: string, voice: string, s: Eleven): Promise<ArrayBuffer> {
   const model = elevenModel(s), id = elevenVoiceId(voice) || elevenVoiceId(elevenDefaultVoice(s));
   if (!id) throw new Error('ElevenLabs 목소리를 먼저 골라 주세요. 「ElevenLabs 목소리」 탭에서 목록을 불러와 기본 목소리로 지정할 수 있습니다.');
-  const body = elevenBody(text, tone, model), spoken = String(body.text);
+  const body = elevenBody(text, tone, model, s.eleven.stability), spoken = String(body.text);
   if (!spoken.trim()) throw new Error('읽을 내용이 없습니다.');
   if (spoken.length > elevenTextLimit(model)) throw new Error(`재생 구간이 너무 깁니다. ${model} 모델은 한 번에 ${elevenTextLimit(model).toLocaleString('en-US')}자까지 읽습니다.`);
   const response = await ttsFetch(`${API}/v1/text-to-speech/${encodeURIComponent(id)}?output_format=mp3_44100_128`, { method: 'POST', headers: headers(s), body: JSON.stringify(body) }, 'elevenlabs');
@@ -80,6 +92,29 @@ export async function listElevenVoices(s: Eleven, max = 1000): Promise<TtsVoice[
     if (answer.has_more !== true || !page || !rows.length) break;
   }
   return out.slice(0, max);
+}
+/**
+ * Voice design: a voice from a description in words (20-1,000 characters, English reads best). ElevenLabs makes
+ * previews (`/v1/text-to-voice/design`, a sample text of its own); the first is kept as a voice of the account
+ * (`/v1/text-to-voice`), which may count against the plan's voice slots. Returns the voice and the preview heard.
+ */
+export async function designElevenVoice(s: Eleven, name: string, description: string): Promise<{ voice: TtsVoice; sample?: ArrayBuffer }> {
+  const words = description.trim();
+  if (words.length < 20 || words.length > 1000) throw new Error('ElevenLabs 목소리 설명은 20~1,000자여야 해요 (영어로 적으면 가장 잘 알아들어요).');
+  const made = objectValue(await ttsJson(await ttsFetch(`${API}/v1/text-to-voice/design`, { method: 'POST', headers: headers(s),
+    body: JSON.stringify({ voice_description: words, model_id: 'eleven_ttv_v3', auto_generate_text: true }) }, 'elevenlabs')));
+  const previews = Array.isArray(made.previews) ? made.previews.map(objectValue) : [];
+  const first = previews.find(row => typeof row.generated_voice_id === 'string');
+  if (!first) throw new Error('ElevenLabs가 목소리 미리 듣기를 만들지 않았어요.');
+  const title = name.trim().slice(0, 80) || 'Omni voice';
+  const saved = objectValue(await ttsJson(await ttsFetch(`${API}/v1/text-to-voice`, { method: 'POST', headers: headers(s),
+    body: JSON.stringify({ voice_name: title, voice_description: words, generated_voice_id: first.generated_voice_id }) }, 'elevenlabs')));
+  const id = typeof saved.voice_id === 'string' ? saved.voice_id : '';
+  if (!id) throw new Error('ElevenLabs가 만든 목소리의 ID를 주지 않았어요.');
+  const audio = typeof first.audio_base_64 === 'string' ? first.audio_base_64 : '';
+  let sample: ArrayBuffer | undefined;
+  if (audio) { const raw = atob(audio), bytes = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i); sample = bytes.buffer; }
+  return { voice: { key: `eleven:${id}`, name: title, fishId: id, tags: [], gender: 'unknown', folder: '', caption: words }, ...(sample ? { sample } : {}) };
 }
 /** One voice by its id (or a link ending in it): how a voice not in the list read is added by hand. */
 export async function fetchElevenVoice(input: string, s: Eleven): Promise<TtsVoice> {

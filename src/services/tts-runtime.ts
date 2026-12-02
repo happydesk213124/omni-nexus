@@ -3,9 +3,12 @@ import { TtsQueue } from '../domain/tts/queue';
 import { isSoundSegment, speechTone, synthesisSignature } from '../domain/tts/segment';
 import { irodoriLine } from '../domain/tts/irodori-emoji';
 import { irodoriDefaultVoice } from '../providers/tts/irodori';
+import { qwen3DefaultVoice } from '../providers/tts/qwen3';
+import { voicevoxDefaultVoice } from '../providers/tts/voicevox';
 import { geminiDefaultVoice } from '../providers/tts/gemini';
 import { elevenDefaultVoice } from '../providers/tts/eleven';
 import { ensureElevenVoiceList } from './eleven-voices';
+import { ensureLocalVoiceList } from './local-voices';
 import { ensureGeminiVoiceList, geminiPersona } from './gemini-voices';
 import { boundVoiceKey, OWN_ENGINE_NAME, ownVoiceEngine, ownVoices, type OwnVoiceEngine } from '../domain/tts/engine-voice';
 import { allowedTtsText, ttsExcludeTerms, ttsSpokenText, ttsWithoutParentheticals } from '../domain/tts/filter';
@@ -113,11 +116,11 @@ export class OmniTtsRuntime {
   private async changed(): Promise<void> {
     const s = ttsData().settings;
     // Irodori's server makes one line at a time unless it was set up for more: requests past that only wait in its queue.
-    const slots = s.engine === 'irodori' ? s.irodori.concurrency : s.engine === 'gemini' ? s.gemini.concurrency : s.engine === 'elevenlabs' ? s.eleven.concurrency : s.concurrency;
+    const slots = s.engine === 'qwen3' ? s.qwen3.concurrency : s.engine === 'voicevox' ? s.voicevox.concurrency : s.engine === 'irodori' ? s.irodori.concurrency : s.engine === 'gemini' ? s.gemini.concurrency : s.engine === 'elevenlabs' ? s.eleven.concurrency : s.concurrency;
     this.queue.configure(slots, Math.min(s.background, slots));
     // The line playing keeps its own kind's level (a narration line, narration's): a level moved meanwhile is heard at once.
     this.player.configure(s.rate, ttsVolumeOf(s, this.current?.segment.kind));
-    const generation = JSON.stringify([s.enabled, s.engine, s.irodori, { ...s.gemini, concurrency: 0 }, [s.eleven.key, s.eleven.model], s.fish, s.translation, s.normalize, s.excludeText, s.skipChars, s.stripBrackets, s.omitCharacters, s.omitParenText, s.skipSymbolOnly, s.inlineTags]);
+    const generation = JSON.stringify([s.enabled, s.engine, s.irodori, { ...s.gemini, concurrency: 0 }, [s.eleven.key, s.eleven.model, s.eleven.stability], { ...s.qwen3, concurrency: 0 }, { ...s.voicevox, concurrency: 0 }, s.fish, s.translation, s.normalize, s.excludeText, s.skipChars, s.stripBrackets, s.omitCharacters, s.omitParenText, s.skipSymbolOnly, s.inlineTags]);
     if (generation !== this.settingsSignature) {
       this.failedAudio.clear();
       this.settingsSignature = generation; this.viewport++; this.queue.cancelPending(); this.stop();
@@ -284,6 +287,8 @@ export class OmniTtsRuntime {
     // ElevenLabs's own voices the same way: until they are read there is none to give a cast. With no default voice
     // either there is none to speak with at all, so the very first line waits for the list (its first voice then speaks).
     if (current === 'elevenlabs') { const listed = ensureElevenVoiceList(); if (!ttsData().elevenVoices.length && !ttsData().settings.eleven.voice.trim()) await listed; if (!valid()) return []; }
+    // The local engines' lists, read from their servers the first time (VOICEVOX has no voice of its own to wait with).
+    if (current === 'qwen3' || current === 'voicevox') { const listed = ensureLocalVoiceList(current); if (current === 'voicevox' && !ttsData().settings.voicevox.voice.trim()) await listed; if (!valid()) return []; }
     const presetsOf = (engine: OwnVoiceEngine) => ownVoices(ttsData(), engine);
     const speaking = irodori && !presetsOf(current).length ? [] : requests.filter(r => !r.fishId && r.segment.speaker);
     // 첫 대사 이모지: the emoji a speaker's line opened with tell a new voice's gender and age.
@@ -307,7 +312,7 @@ export class OmniTtsRuntime {
       const ownEngine: OwnVoiceEngine = request.engine && ownVoiceEngine(request.engine) ? request.engine : ownVoiceEngine(current) ? current : 'irodori';
       const presetKey = character ? boundVoiceKey(character, ownEngine) : '';
       const preset = own && !request.fishId && presetKey ? presetsOf(ownEngine).find(v => v.key === presetKey) : undefined;
-      const fallback = ownEngine === 'gemini' ? geminiDefaultVoice(settings) : ownEngine === 'elevenlabs' ? elevenDefaultVoice(settings) : irodoriDefaultVoice(settings);
+      const fallback = ownEngine === 'gemini' ? geminiDefaultVoice(settings) : ownEngine === 'elevenlabs' ? elevenDefaultVoice(settings) : ownEngine === 'qwen3' ? qwen3DefaultVoice(settings) : ownEngine === 'voicevox' ? voicevoxDefaultVoice(settings) : irodoriDefaultVoice(settings);
       const fishId = own ? (request.fishId || preset?.fishId || '').trim() || fallback : request.fishId || worn || character?.fishId || voice?.fishId || '';
       // A costume's voice that fails is not replaced by another for the whole card.
       const recoverable = !own && !request.fishId && !worn && character && request.segment.kind !== 'audition' && !role;
@@ -327,7 +332,8 @@ export class OmniTtsRuntime {
     // it still translates through the key-free Google service.
     // Irodori reads Japanese only: its lines, narration too, go out in Japanese whatever the language settings say,
     // through the key-free Google service when translation is off.
-    const japanese = (p: Prepared) => p.settings.engine === 'irodori';
+    // VOICEVOX reads Japanese only as well (without Irodori's voice emoji).
+    const japanese = (p: Prepared) => p.settings.engine === 'irodori' || p.settings.engine === 'voicevox';
     const target = (p: Prepared) => japanese(p) ? 'ja' : p.language || ttsTargetLanguage(p.request.segment, settings);
     const provider = (p: Prepared): TtsSettings['translation']['provider'] => settings.translation.provider === 'off' && (japanese(p) || (p.language && p.language !== 'original')) ? 'google-free' : settings.translation.provider;
     const cacheKey = (p: Prepared) => JSON.stringify([provider(p), target(p), settings.translation.url, settings.translation.llm.source, settings.translation.llm.endpoint, settings.translation.llm.model, p.request.segment.speaker, p.request.segment.tone, p.text]);
@@ -355,7 +361,7 @@ export class OmniTtsRuntime {
       p.text = spokenText(p.text, settings, voiceTagMode(p.settings));
       // Irodori: its voice emoji in the form it knows, through the translation too; every other emoji out; a line
       // still written for Fish gives its delivery as the nearest emoji. An audition is said as it is.
-      if (japanese(p) && p.request.segment.kind !== 'audition') p.text = irodoriLine(p.request.segment.spoken ?? p.request.segment.text, p.text, p.request.segment.tone);
+      if (p.settings.engine === 'irodori' && p.request.segment.kind !== 'audition') p.text = irodoriLine(p.request.segment.spoken ?? p.request.segment.text, p.text, p.request.segment.tone);
       p.signature = synthesisSignature(p.text, p.tone, p.fishId, p.settings);
     }
     return prepared;

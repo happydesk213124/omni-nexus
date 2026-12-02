@@ -20,6 +20,7 @@ export function ttsData(): TtsData {
   if (!state) throw new Error('TTS 설정을 아직 불러오지 않았습니다.');
   return state;
 }
+const ENGINES = new Set<string>(['fish', 'irodori', 'gemini', 'elevenlabs', 'qwen3', 'voicevox']);
 export function normalizeTtsSettings(raw: Partial<TtsSettings>): TtsSettings {
   const defaults = ttsDefaults();
   const result = { ...defaults, ...raw, fish: { ...defaults.fish, ...raw.fish }, irodori: { ...defaults.irodori, ...raw.irodori }, llm: { ...defaults.llm, ...raw.llm },
@@ -73,11 +74,23 @@ export function normalizeTtsSettings(raw: Partial<TtsSettings>): TtsSettings {
   result.fish = { ...defaults.fish, ...result.fish };
   if (result.fish.via !== 'openrouter') result.fish.via = 'fish';
   if (typeof result.fish.routerKey !== 'string') result.fish.routerKey = '';
-  if (result.engine !== 'irodori' && result.engine !== 'gemini' && result.engine !== 'elevenlabs') result.engine = 'fish';
+  if (!ENGINES.has(result.engine)) result.engine = 'fish';
+  // The two local engines of the one-click packs: an address, a voice, one line at a time unless more is set.
+  result.qwen3 = { ...defaults.qwen3, ...result.qwen3 };
+  if (typeof result.qwen3.url !== 'string') result.qwen3.url = defaults.qwen3.url;
+  if (typeof result.qwen3.voice !== 'string') result.qwen3.voice = defaults.qwen3.voice;
+  result.qwen3.model = String(result.qwen3.model) === '0.6b' ? '0.6b' : '1.7b';
+  result.qwen3.concurrency = Math.floor(clamp(result.qwen3.concurrency, 1, 5, 1));
+  result.voicevox = { ...defaults.voicevox, ...result.voicevox };
+  if (typeof result.voicevox.url !== 'string') result.voicevox.url = defaults.voicevox.url;
+  if (typeof result.voicevox.voice !== 'string') result.voicevox.voice = '';
+  result.voicevox.concurrency = Math.floor(clamp(result.voicevox.concurrency, 1, 5, 1));
   result.eleven = { ...defaults.eleven, ...result.eleven };
   for (const field of ['key', 'model', 'voice'] as const) if (typeof result.eleven[field] !== 'string') result.eleven[field] = defaults.eleven[field];
   if (!result.eleven.model.trim()) result.eleven.model = defaults.eleven.model;
-  result.eleven.listed = result.eleven.listed === true; result.eleven.concurrency = Math.floor(clamp(result.eleven.concurrency, 1, 5, 3));
+  result.eleven.listed = result.eleven.listed === true; result.eleven.concurrency = Math.floor(clamp(result.eleven.concurrency, 1, 5, 2));
+  // 감정 폭: a number from 0 to 1 when chosen; anything else is "the voice's own" (not sent).
+  { const st = Number(result.eleven.stability); if (result.eleven.stability == null || result.eleven.stability === '' as unknown || !Number.isFinite(st)) delete result.eleven.stability; else result.eleven.stability = Math.max(0, Math.min(1, st)); }
   result.gemini = { ...defaults.gemini, ...result.gemini };
   for (const field of ['key', 'serviceAccountJson', 'location', 'model', 'voice'] as const) if (typeof result.gemini[field] !== 'string') result.gemini[field] = defaults.gemini[field];
   if (result.gemini.via !== 'vertex' && result.gemini.via !== 'openrouter') result.gemini.via = 'studio';
@@ -90,7 +103,7 @@ export function normalizeTtsSettings(raw: Partial<TtsSettings>): TtsSettings {
   return result;
 }
 /** The engine in use; Fish until the data is read (the settings markup is built before the mount reads it). */
-export function ttsEngine(): TtsSettings['engine'] { const engine = state?.settings.engine; return engine === 'irodori' || engine === 'gemini' || engine === 'elevenlabs' ? engine : 'fish'; }
+export function ttsEngine(): TtsSettings['engine'] { const engine = state?.settings.engine; return engine && ENGINES.has(engine) ? engine : 'fish'; }
 /** The voice presets of the engine in use: Fish's library, or Irodori's own. */
 export function ttsEngineVoices(): TtsVoice[] { const data = ttsData(); return ownVoiceEngine(data.settings.engine) ? ownVoices(data, data.settings.engine) : data.voices; }
 /**
@@ -109,6 +122,8 @@ export function ttsCandidateVoices(): TtsVoice[] {
   if (ttsData().settings.engine === 'irodori') return ttsData().irodoriVoices;
   // ElevenLabs: the account's voices, a few dozen to a few hundred; the same cut as Gemini's when it is long.
   if (ttsData().settings.engine === 'elevenlabs') return leastUsed(ttsData().elevenVoices, c => c.elevenKey);
+  if (ttsData().settings.engine === 'qwen3') return ttsData().qwen3Voices;
+  if (ttsData().settings.engine === 'voicevox') return leastUsed(ttsData().voicevoxVoices, c => c.voicevoxKey);
   // Gemini's list can be hundreds long: a model is asked among the designed ones, then the least used, a couple of
   // hundred in all (the whole list in one prompt is more than it reads well).
   if (ttsData().settings.engine === 'gemini') return leastUsed(ttsData().geminiVoices, c => c.geminiKey);
@@ -134,7 +149,7 @@ export function loadTtsData(): Promise<TtsData> {
   loading = (async () => {
     const raw: unknown = await psGet(TTS_DATA_KEY);
     if (raw == null || raw === '') {
-      state = { version: 1, settings: ttsDefaults(), voices: parseVoiceImport(presetVoiceRows()), folders: [], characters: [], irodoriVoices: [], geminiVoices: geminiPrebuiltVoices(), elevenVoices: [] };
+      state = { version: 1, settings: ttsDefaults(), voices: parseVoiceImport(presetVoiceRows()), folders: [], characters: [], irodoriVoices: [], geminiVoices: geminiPrebuiltVoices(), elevenVoices: [], qwen3Voices: [], voicevoxVoices: [] };
     } else {
       const value = (typeof raw === 'string' ? JSON.parse(raw) : raw) as Partial<TtsData>;
       if (value.version !== 1 || !value.settings || !Array.isArray(value.voices) || !Array.isArray(value.characters) || !Array.isArray(value.folders)) throw new Error('TTS 저장 데이터 형식을 확인할 수 없습니다. 원본은 변경하지 않았습니다.');
@@ -150,7 +165,7 @@ export function loadTtsData(): Promise<TtsData> {
         if (!error || Number.isInteger(error.count) && error.count > 0 && Number.isFinite(error.lastAt) && error.lastAt >= 0 && Number.isInteger(error.status) && error.status >= 400 && error.status <= 599) return voice;
         const clean = { ...voice }; delete clean.error; return clean;
       });
-      state = { version: 1, settings: normalizeTtsSettings(value.settings), voices, characters, folders: value.folders, irodoriVoices: irodoriPresetRows(value.irodoriVoices), geminiVoices: geminiPresetRows(value.geminiVoices), elevenVoices: listedPresetRows(value.elevenVoices) };
+      state = { version: 1, settings: normalizeTtsSettings(value.settings), voices, characters, folders: value.folders, irodoriVoices: irodoriPresetRows(value.irodoriVoices), geminiVoices: geminiPresetRows(value.geminiVoices), elevenVoices: listedPresetRows(value.elevenVoices), qwen3Voices: listedPresetRows(value.qwen3Voices), voicevoxVoices: listedPresetRows(value.voicevoxVoices) };
     }
     state.characters = ensureTtsRoleCards(state.characters, 'global', state.voices, state.settings.narrationVoice, state.settings.translation.narrationLanguage);
     return state;

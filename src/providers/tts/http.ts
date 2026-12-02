@@ -40,9 +40,25 @@ const ELEVEN_HINTS: Record<number, string> = {
   500: ' · ElevenLabs 서버 오류입니다. 잠시 뒤 다시 시도해 주세요',
   503: ' · ElevenLabs 서버가 바쁩니다. 잠시 뒤 다시 시도해 주세요',
 };
-export type TtsService = 'fish' | 'irodori' | 'gemini' | 'elevenlabs';
+/** Qwen3-TTS on the user's PC (the one-click pack's server). */
+const QWEN3_HINTS: Record<number, string> = {
+  400: ' · Qwen3-TTS 서버가 요청을 거절했습니다. 대사 길이와 목소리를 확인해 주세요',
+  404: ' · Qwen3-TTS 서버에 그 목소리가 없습니다. 목소리 목록을 서버에서 다시 불러와 주세요',
+  500: ' · Qwen3-TTS 서버 안에서 오류가 났습니다. 그래픽카드 메모리가 모자라면 모델을 0.6B로 바꿔 보세요',
+};
+/** VOICEVOX ENGINE on the user's PC. */
+const VOICEVOX_HINTS: Record<number, string> = {
+  403: ' · VOICEVOX 엔진이 이 페이지를 막았습니다. 엔진을 --cors_policy_mode all 로 켜 주세요 (원클릭 bat은 그렇게 켭니다)',
+  404: ' · VOICEVOX 엔진에 그 목소리(스타일)가 없습니다. 목소리 목록을 다시 불러와 주세요',
+  422: ' · VOICEVOX 엔진이 요청을 받아들이지 않았습니다. 목소리 ID를 확인해 주세요',
+};
+export type TtsService = 'fish' | 'irodori' | 'gemini' | 'elevenlabs' | 'qwen3' | 'voicevox';
+/** The servers the user runs: plain http is allowed, and a failure with no answer says that server is off. */
+const OWN_SERVERS: Partial<Record<TtsService, string>> = { irodori: 'Irodori 서버', qwen3: 'Qwen3-TTS 서버', voicevox: 'VOICEVOX 엔진' };
 /** Fish's own reading of the common failures, so the toast says what to fix. */
 function ttsStatusHint(status: number | undefined, service: TtsService = 'fish'): string {
+  if (service === 'qwen3') return status ? QWEN3_HINTS[status] || '' : ' · Qwen3-TTS 서버에 닿지 못했습니다. start-qwen3-tts.bat 창이 켜져 있는지, 주소가 맞는지 확인해 주세요';
+  if (service === 'voicevox') return status ? VOICEVOX_HINTS[status] || '' : ' · VOICEVOX 엔진에 닿지 못했습니다. start-voicevox.bat 창이 켜져 있는지, 주소가 맞는지 확인해 주세요';
   if (service === 'gemini') return status ? GEMINI_HINTS[status] || '' : '';
   if (service === 'elevenlabs') return status ? ELEVEN_HINTS[status] || '' : '';
   if (service === 'irodori') return status ? IRODORI_HINTS[status] || '' : ' · Irodori 서버에 닿지 못했습니다. 서버가 켜져 있는지, 주소가 맞는지 확인해 주세요. 브라우저에서 여는 Risu라면 서버를 IRODORI_CORS_ORIGINS=["*"] 설정으로 띄워야 합니다';
@@ -84,8 +100,8 @@ async function refusalDetail(response: TtsResponse): Promise<string> {
 export async function ttsFetch(url: string, options: RequestInit = {}, service: TtsService = 'fish'): Promise<TtsResponse> {
   let endpoint: URL;
   try { endpoint = new URL(url); } catch { throw new Error('API 주소가 올바른 URL이 아닙니다.'); }
-  const own = service === 'irodori';
-  if (!(endpoint.protocol === 'https:' || (own && endpoint.protocol === 'http:')) || endpoint.username || endpoint.password) throw new Error(own ? 'Irodori 서버 주소는 인증 정보가 없는 http(s) URL이어야 합니다.' : 'API 주소는 인증 정보가 없는 HTTPS URL이어야 합니다.');
+  const own = !!OWN_SERVERS[service];
+  if (!(endpoint.protocol === 'https:' || (own && endpoint.protocol === 'http:')) || endpoint.username || endpoint.password) throw new Error(own ? `${OWN_SERVERS[service]} 주소는 인증 정보가 없는 http(s) URL이어야 합니다.` : 'API 주소는 인증 정보가 없는 HTTPS URL이어야 합니다.');
   const host = risuHost();
   if (!host?.nativeFetch) throw new Error('Risu nativeFetch API를 사용할 수 없습니다.');
   const controller = new AbortController();
@@ -100,7 +116,7 @@ export async function ttsFetch(url: string, options: RequestInit = {}, service: 
     // translation must explicitly use GET or Risu rejects the missing body.
     const request:RequestInit & {requestTimeoutMs:number}={method:'GET',...options,signal:controller.signal,requestTimeoutMs:90_000};
     const response: TtsResponse = await host.nativeFetch(url, request);
-    if (response.ok === false || (response.status != null && response.status >= 400)) throw new TtsHttpError(response.status, service, service === 'gemini' || service === 'elevenlabs' ? await refusalDetail(response) : '');
+    if (response.ok === false || (response.status != null && response.status >= 400)) throw new TtsHttpError(response.status, service, service === 'gemini' || service === 'elevenlabs' || service === 'qwen3' || service === 'voicevox' ? await refusalDetail(response) : '');
     return { ok:response.ok, status:response.status, data:response.data, headers:response.headers,
       json:response.json ? () => response.json!() : undefined, arrayBuffer:response.arrayBuffer ? () => response.arrayBuffer!() : undefined, finish };
   } catch(error) {

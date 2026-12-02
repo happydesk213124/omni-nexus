@@ -6,11 +6,13 @@ import { synthesizeFish } from '../providers/tts/fish';
 import { synthesizeIrodori } from '../providers/tts/irodori';
 import { geminiDefaultVoice, synthesizeGemini } from '../providers/tts/gemini';
 import { elevenDefaultVoice, elevenModel, synthesizeEleven } from '../providers/tts/eleven';
+import { qwen3DefaultVoice, synthesizeQwen3 } from '../providers/tts/qwen3';
+import { listVoicevoxVoices, synthesizeVoicevox, voicevoxDefaultVoice } from '../providers/tts/voicevox';
 import { selectTtsVoices } from '../providers/tts/selection';
 import { translateTts } from '../providers/tts/translation';
 import { input, on, text } from './common';
 
-export type TtsConnection = 'fish' | 'irodori' | 'gemini' | 'elevenlabs' | 'llm' | 'jev' | 'translation';
+export type TtsConnection = 'fish' | 'irodori' | 'gemini' | 'elevenlabs' | 'qwen3' | 'voicevox' | 'llm' | 'jev' | 'translation';
 
 /** Tries one sound connection with the settings as they are saved. Resolves with what to tell the reader; throws why not. */
 export async function testTtsConnection(kind: TtsConnection): Promise<string> {
@@ -35,6 +37,18 @@ export async function testTtsConnection(kind: TtsConnection): Promise<string> {
     const voice=elevenDefaultVoice(settings)||data.elevenVoices[0]?.fishId||'';
     const bytes=await omniTts.queue.request('connection-elevenlabs',()=>synthesizeEleven('안녕하세요. 연결 테스트입니다.','',voice,settings),0);
     return `연결 성공 · 음성 ${(bytes.byteLength/1024).toFixed(1)} KB (${elevenModel(settings)} · ${voice})`;
+  }
+  if(kind==='qwen3'){
+    const voice=qwen3DefaultVoice(settings);
+    const bytes=await omniTts.queue.request('connection-qwen3',()=>synthesizeQwen3('안녕하세요. 연결 테스트입니다.','',voice,settings),0);
+    return `연결 성공 · 음성 ${(bytes.byteLength/1024).toFixed(1)} KB (${settings.qwen3.model.toUpperCase()} · ${voice})`;
+  }
+  if(kind==='voicevox'){
+    // The default voice, else the first one read in (the engine is asked for its list when none is).
+    let voice=voicevoxDefaultVoice(settings)||data.voicevoxVoices[0]?.fishId||'';
+    if(!voice)voice=(await listVoicevoxVoices(settings))[0]?.fishId||'';
+    const bytes=await omniTts.queue.request('connection-voicevox',()=>synthesizeVoicevox('こんにちは。接続テストです。',voice,settings),0);
+    return `연결 성공 · 음성 ${(bytes.byteLength/1024).toFixed(1)} KB (스타일 ${voice})`;
   }
   if(kind==='llm'){
     const answer=await callLlm({...settings.llm,max_tokens:32},[{role:'user',content:'Connection test. Reply only OK.'}]);

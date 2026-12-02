@@ -12,7 +12,7 @@ import { applyTell, CHAR_ASSETS, CHAR_LIST, COSTUME_PICTURE_ASSETS, charPicture,
 import { COSTUME_FIELDS } from '../domain/character/costume';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
 import { onStyleLooks, STYLE_ASSETS, STYLE_LIST, styleFromPicture, styleLookById, stylePicture } from './lists-style';
-import { VOICE_LIST, voiceDesigns, voiceEngine, voiceNew } from './lists-voice';
+import { VOICE_LIST, voiceClones, voiceDesigns, voiceEngine, voiceHasCaption, voiceNew } from './lists-voice';
 import { effectOptions, WORD_LIST } from './lists-words';
 import { psGet, psSet } from '../storage/device-store';
 import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
@@ -52,6 +52,7 @@ const LISTS: Record<string, Provider> = { ...SOUND_LISTS, 스타일: STYLE_LIST,
 const VOICE_SOURCE: Record<string, [string, string]> = {
   fish: ['가져올 곳', 'Fish 목소리 ID나 fish.audio 링크'], irodori: ['목소리 ID', '서버에 있는 voice ID'],
   gemini: ['목소리 이름', 'Kore 같은 이름, 만든 목소리면 voice_…'], elevenlabs: ['목소리 ID', 'ElevenLabs voice ID'],
+  qwen3: ['목소리 이름', 'Sohee 같은 기본 목소리나 복제한 목소리 ID'], voicevox: ['스타일 번호', 'VOICEVOX 스타일 ID (숫자)'],
 };
 const LIST_OF: Record<string, string> = { bgm: '음악', sfx: '효과음', styles: '스타일', voices: '목소리', words: '낱말', bgs: '배경', gallery: '갤러리', chars: '캐릭터' };
 const THEME: ShellRow = { id: 'theme', k: 'seg', key: 'card.ui_theme', special: 'theme' };
@@ -136,8 +137,11 @@ const HOOKS = {
     if (sheet?.key === 'voice') {
       // The sheet follows the engine in use: what a voice is found by, its description (Irodori · Gemini keep one), Fish's 정보 채우기.
       const engine = voiceEngine(), source = VOICE_SOURCE[engine] || VOICE_SOURCE.fish!;
-      V.vocDesign = voiceDesigns() || ((engine === 'irodori' || engine === 'gemini') && !voiceNew()) ? '1' : '0';
+      V.vocDesign = voiceDesigns() || (voiceHasCaption() && !voiceNew()) ? '1' : '0';
       V.vocFish = engine === 'fish' ? '1' : '0';
+      // 녹음으로 복제: a new voice on a server of the user's own; what is said in it helps Qwen3-TTS alone.
+      V.vocClone = voiceClones() ? '1' : '0';
+      V.vocWords = voiceClones() && engine === 'qwen3' ? '1' : '0';
       if (R.vocSource) Object.assign(R.vocSource, { n: source[0], ph: source[1] });
     }
     // 목소리 ⋯ shows the list tools of the engine in use.

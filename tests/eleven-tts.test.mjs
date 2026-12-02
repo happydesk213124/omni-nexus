@@ -23,12 +23,12 @@ function host(reply) {
 const audio = { bytes: new Uint8Array(64).buffer };
 
 test('settings: defaults, an older save filled in, the engine kept, the key out of a shared file', () => {
-  assert.deepEqual(api.ttsDefaults().eleven, { key: '', model: 'eleven_v3', voice: '', concurrency: 3, listed: false });
+  assert.deepEqual(api.ttsDefaults().eleven, { key: '', model: 'eleven_v4', voice: '', concurrency: 2, listed: false }, 'v4 as ElevenLabs recommends; two at once, the limit of its Free plan');
   const old = api.normalizeTtsSettings({ engine: 'elevenlabs' });
   assert.equal(old.engine, 'elevenlabs');
   assert.deepEqual(old.eleven, api.ttsDefaults().eleven, 'a save from before ElevenLabs');
   const odd = api.normalizeTtsSettings({ eleven: { key: 5, model: '  ', voice: null, concurrency: 99, listed: 'yes' } });
-  assert.deepEqual(odd.eleven, { key: '', model: 'eleven_v3', voice: '', concurrency: 5, listed: false });
+  assert.deepEqual(odd.eleven, { key: '', model: 'eleven_v4', voice: '', concurrency: 5, listed: false });
   assert.equal(api.normalizeTtsSettings({ engine: 'elevenlab' }).engine, 'fish', 'an unknown engine is Fish');
   assert.equal(api.exportableTtsSettings(eleven()).settings.eleven.key, '');
   assert.equal(api.speechReady(eleven()), true); assert.equal(api.speechReady(eleven({ key: ' ' })), false);
@@ -58,7 +58,7 @@ test('the request: the voice in the path, the key in xi-api-key, mp3 asked for; 
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, `https://api.elevenlabs.io/v1/text-to-speech/${VOICE}?output_format=mp3_44100_128`);
   assert.equal(calls[0].method, 'POST'); assert.equal(calls[0].headers['xi-api-key'], 'sk_test'); assert.equal(calls[0].headers['Content-Type'], 'application/json');
-  assert.deepEqual(calls[0].body, { text: '[soft tone][slow][sad] 괜찮아… [sobbing] 정말', model_id: 'eleven_v3' }, "the card's base delivery in front, the line's own tags as written; no voice settings (the voice keeps its own)");
+  assert.deepEqual(calls[0].body, { text: '[soft tone][slow][sad] 괜찮아… [sobbing] 정말', model_id: 'eleven_v4', language_code: 'ko' }, "the card's base delivery in front, the line's own tags as written, the language by the script; no voice settings (the voice keeps its own)");
   // Japanese tags (the TTS translation going to Japanese) go as written too.
   calls = host(() => audio);
   await api.synthesizeSpeech('[ため息] 大丈夫', '', VOICE, eleven({ model: 'eleven_v4_turbo' }));
@@ -70,13 +70,17 @@ test('the request: the voice in the path, the key in xi-api-key, mp3 asked for; 
   // A 2.5 model is told the language when the script says it.
   calls = host(() => audio);
   await api.synthesizeSpeech('안녕하세요', '', VOICE, eleven({ model: 'eleven_flash_v2_5' }));
-  assert.deepEqual(calls[0].body, { text: '안녕하세요', model_id: 'eleven_flash_v2_5', language_code: 'ko' });
+  assert.deepEqual(calls[0].body, { text: '안녕하세요', model_id: 'eleven_flash_v2_5', language_code: 'ko', apply_text_normalization: 'on' }, 'Flash reads numbers as written unless told to normalise');
   calls = host(() => audio);
   await api.synthesizeSpeech('こんにちは', '', VOICE, eleven({ model: 'eleven_flash_v2_5' }));
   assert.equal(calls[0].body.language_code, 'ja');
   calls = host(() => audio);
   await api.synthesizeSpeech('Hello', '', '', eleven({ model: 'eleven_flash_v2_5' }));
-  assert.equal('language_code' in calls[0].body, false);
+  assert.equal(calls[0].body.language_code, 'en', 'Latin letters alone: English');
+  // 감정 폭: the stability chosen goes with the line.
+  calls = host(() => audio);
+  await api.synthesizeSpeech('안녕', '', VOICE, eleven({ stability: 0.3 }));
+  assert.deepEqual(calls[0].body.voice_settings, { stability: 0.3 });
   assert.match(calls[0].url, new RegExp(`/text-to-speech/${VOICE}\\?`), 'no voice named: the default voice');
 });
 
@@ -84,7 +88,7 @@ test('refused before it is sent: no key, no voice, too long for the model, nothi
   const calls = host(() => audio);
   await assert.rejects(api.synthesizeSpeech('안녕', '', VOICE, eleven({ key: '' })), /ElevenLabs API 키/);
   await assert.rejects(api.synthesizeSpeech('안녕', '', '', eleven({ voice: '' })), /목소리를 먼저 골라/);
-  await assert.rejects(api.synthesizeSpeech('가'.repeat(5001), '', VOICE, eleven()), /5,000자/);
+  await assert.rejects(api.synthesizeSpeech('가'.repeat(5001), '', VOICE, eleven({ model: 'eleven_v3' })), /5,000자/);
   await assert.rejects(api.synthesizeSpeech('[sad]', '', VOICE, eleven({ model: 'eleven_multilingual_v2' })), /읽을 내용이 없습니다/);
   assert.equal(calls.length, 0);
 });
@@ -133,9 +137,9 @@ test('the list is read a hundred a page until it says there is no more; one voic
 
 test('the cache key: the model, the voice, the delivery and the words; nothing of another engine', () => {
   const s = eleven(), sign = (text, tone, voice, settings = s) => api.synthesisSignature(text, tone, voice, settings);
-  assert.equal(sign('안녕', 'Soft Tone ', VOICE), JSON.stringify([1, 'elevenlabs', 'eleven_v3', VOICE, 'soft tone', '안녕']));
+  assert.equal(sign('안녕', 'Soft Tone ', VOICE), JSON.stringify([1, 'elevenlabs', 'eleven_v4', VOICE, 'soft tone', '안녕']));
   assert.notEqual(sign('안녕', '', VOICE), sign('안녕', '', OTHER));
-  assert.notEqual(sign('안녕', '', VOICE), sign('안녕', '', VOICE, eleven({ model: 'eleven_v4' })));
+  assert.notEqual(sign('안녕', '', VOICE), sign('안녕', '', VOICE, eleven({ model: 'eleven_v3' })));
   assert.equal(sign('안녕', '', VOICE), sign('안녕', '', VOICE, { ...s, fish: { ...s.fish, model: 'other' }, eleven: { ...s.eleven, key: 'another', voice: OTHER, listed: true } }), 'the key, the default voice and Fish change no audio');
   assert.equal(api.voiceTagsOn({ inlineTags: true, engine: 'elevenlabs' }), true, '대사 중간 감정 태그 is asked for as with Fish');
 });
@@ -171,7 +175,7 @@ test('the runtime: a card speaks with its ElevenLabs voice, anyone else with the
     const first = await say('하린 (sad): "[sad] 괜찮아… [sobbing] 정말."');
     assert.match(first.url, new RegExp(`/v1/text-to-speech/${OTHER}\\?output_format=mp3_44100_128$`), "the card's own voice");
     assert.equal(first.key, 'sk_test');
-    assert.deepEqual(first.body, { text: '[husky][sad] 괜찮아… [sobbing] 정말.', model_id: 'eleven_v3' }, 'the parentheses are the face only; the base delivery and the tags in the line speak');
+    assert.deepEqual(first.body, { text: '[husky][sad] 괜찮아… [sobbing] 정말.', model_id: 'eleven_v4', language_code: 'ko' }, 'the parentheses are the face only; the base delivery and the tags in the line speak');
     // The account's voices were read in by themselves, once: the one kept here keeps its name and tags, the new one
     // joins, and with no default voice chosen the first of the list becomes it.
     for (let i = 0; i < 200 && !(data.settings.eleven.listed && data.settings.eleven.voice); i++) await tick();
@@ -181,7 +185,7 @@ test('the runtime: a card speaks with its ElevenLabs voice, anyone else with the
     assert.deepEqual(api.ttsEngineVoices().map(v => v.fishId), [VOICE, OTHER]); assert.deepEqual(api.ttsCandidateVoices().map(v => v.fishId), [VOICE, OTHER]);
     const second = await say('민수 (happy): "좋아!"');
     assert.match(second.url, new RegExp(`/text-to-speech/${VOICE}\\?`), 'no voice of his own: the default voice');
-    assert.deepEqual(second.body, { text: '좋아!', model_id: 'eleven_v3' });
+    assert.deepEqual(second.body, { text: '좋아!', model_id: 'eleven_v4', language_code: 'ko' });
     // A model that reads brackets aloud: the tags are out of what it is sent.
     data.settings.eleven.model = 'eleven_multilingual_v2';
     assert.deepEqual((await say('하린 (sad): "[sad] 그만해 [sigh]."')).body, { text: '그만해.', model_id: 'eleven_multilingual_v2' });

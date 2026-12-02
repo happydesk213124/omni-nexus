@@ -93,7 +93,7 @@ let ownLang = false;
 const one = (row: ShellRow): string => row.key as string;
 const list = (path: string): unknown[] => { const value = read(path); return Array.isArray(value) ? value : []; };
 /** 한꺼번에 만들기 is one row for each engine's own number: the row shows and sets the number of the engine in use. */
-const slotsPath = (): string => ({ irodori: 'tts:irodori.concurrency', gemini: 'tts:gemini.concurrency', elevenlabs: 'tts:eleven.concurrency' } as Record<string, string>)[String(read('tts:engine'))] || 'tts:concurrency';
+const slotsPath = (): string => ({ irodori: 'tts:irodori.concurrency', gemini: 'tts:gemini.concurrency', elevenlabs: 'tts:eleven.concurrency', qwen3: 'tts:qwen3.concurrency', voicevox: 'tts:voicevox.concurrency' } as Record<string, string>)[String(read('tts:engine'))] || 'tts:concurrency';
 const DEEPL = { free: 'https://api-free.deepl.com/v2/translate', pro: 'https://api.deepl.com/v2/translate' };
 
 /** The rates the reader can choose from: their own list, and the one in use even if it left the list. */

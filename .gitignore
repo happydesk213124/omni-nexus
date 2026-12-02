@@ -34,3 +34,6 @@ dist/*
 # Local-only root drafts — never publish.
 /아카라이브_HTML_GUIDE*.md
 /아카라이브_인레이넥서스_가이드.html
+
+# built one-click zips (made from oneclick/* by the pack script)
+oneclick/dist/

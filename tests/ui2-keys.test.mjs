@@ -22,7 +22,7 @@ const STORES = { '': made.card ? made : made.settings, tts: ttsDefaults(), snd: 
   // a style preset being edited (src/ui2/lists-style.ts)
   sty: { name: '', family: 'v4', order: '0', positive: '', negative: '', steps: '', sampler: '', scheduler: '', cfg_scale: '', cfg_rescale: '' },
   // a voice being edited or added (src/ui2/lists-voice.ts)
-  voc: { name: '', gender: 'unknown', tags: '', fishId: '', languages: '', caption: '' },
+  voc: { name: '', gender: 'unknown', tags: '', fishId: '', languages: '', caption: '', cloneUrl: '', cloneWords: '' },
   // a bundle of effect words being edited or added (src/ui2/lists-words.ts)
   trm: { enabled: true, words: '', sfx: '' },
   // a character being edited, with the looks of the costume picked (src/ui2/lists-chars.ts)
@@ -48,6 +48,7 @@ const KNOWN = new Set([
   'nai.api_keys_v5', 'nai.api_keys_v4', 'llm_roles.comic.api_key', 'llm_roles.autotag.api_key', 'llm_roles.asset_char.api_key', // write-only: no key is stored yet
   'nai.model_v5', 'nai.model_v4', // each family's model, unset until chosen (the request falls back to the family's full model)
   'emo:faceTags', 'emo:words', // maps that start empty: a face's own tags are a key inside them
+  'tts:eleven.stability', // 감정 폭: unset until chosen (each voice keeps its own settings at ElevenLabs)
 ]);
 const SLOTS = ['llm', 'llm_roles.comic', 'llm_roles.autotag', 'llm_roles.asset_char'];
 // The three prompts that hold the writer's standing instructions have no row: nothing in the window may change them.

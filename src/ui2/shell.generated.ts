@@ -1106,8 +1106,19 @@ SHEETS.nai.sections[1].adv = [
     { id: 'gemLoc', n: 'Vertex 지역', k: 'text', v: 'global', when: [E('gemini'), ['gemVia', ['vertex']]] },
     { id: 'gemModel', n: '모델', k: 'text', v: 'gemini-3.8-flash-tts', ph: 'gemini-3.8-flash-tts', when: E('gemini') },
     { id: 'gemVoice', n: '기본 목소리', k: 'text', v: '', ph: 'Kore', when: E('gemini') },
+    // Qwen3-TTS · VOICEVOX: the one-click packs' servers on this PC (oneclick/qwen3-tts, oneclick/voicevox).
+    { id: 'qwUrl', n: '서버 주소', k: 'text', v: 'http://127.0.0.1:8089', ph: 'http://127.0.0.1:8089', when: E('qwen3'), say: 'start-qwen3-tts.bat을 켠 PC의 주소예요. 같은 PC면 그대로 두면 돼요.' },
+    { id: 'qwModel', n: '모델', k: 'seg', v: '1.7b', o: [['1.7b', '1.7B'], ['0.6b', '0.6B']], when: E('qwen3'),
+      unders: { '1.7b': '대사마다 말투 · 감정을 지시할 수 있고, 설명으로 목소리를 만들어요. 그래픽카드 메모리 6GB 이상.', '0.6b': '가볍고 빨라요. 기본 목소리와 복제 목소리로만 읽어요 (감정 지시 · 목소리 만들기 없음).' } },
+    { id: 'qwVoice', n: '기본 목소리', k: 'text', v: 'Sohee', ph: 'Sohee', when: E('qwen3'), say: '목소리를 정하지 않은 대사를 읽는 목소리예요. Sohee는 한국어, Ono_Anna는 일본어 기본 목소리예요.' },
+    { id: 'vvUrl', n: '엔진 주소', k: 'text', v: 'http://127.0.0.1:50021', ph: 'http://127.0.0.1:50021', when: E('voicevox'), say: 'start-voicevox.bat을 켠 PC의 주소예요. 일본어만 읽어서 대사를 일본어로 옮겨 보내요.' },
+    { id: 'vvVoice', n: '기본 목소리', k: 'text', v: '', ph: '스타일 번호 (비우면 목록의 첫 목소리)', when: E('voicevox') },
+    { id: 'vvTerms', n: '캐릭터마다 이용 약관이 있어요', k: 'info', when: E('voicevox'), say: '공개할 때는 「VOICEVOX:캐릭터 이름」을 적어야 하고, R-18 이용을 막은 캐릭터도 있어요 (雨晴はう, 春歌ナナ 등). 쓰기 전에 캐릭터별 규약을 확인하세요.' },
     { id: 'elKey', n: '키', k: 'key', v: 0, when: E('elevenlabs'), old: 'ElevenLabs API Key' },
-    { id: 'elModel', n: '모델', k: 'text', v: 'eleven_v3', ph: 'eleven_v3', when: E('elevenlabs') },
+    { id: 'elModel', n: '모델', k: 'sel', v: 'eleven_v4', o: [['eleven_v4', 'v4 · 감정 태그 (추천)'], ['eleven_v4_turbo', 'v4 Turbo · 빠름'], ['eleven_v3', 'v3 · 감정 태그'], ['eleven_multilingual_v2', 'Multilingual v2 · 태그 없음'], ['eleven_flash_v2_5', 'Flash v2.5 · 가장 빠름'], ['custom', '직접 적기']], on: ['custom'], when: E('elevenlabs'),
+      say: 'v4 · v3는 [whispers] [sighs] 같은 감정 태그로 연기해요. ElevenLabs는 v4를 권해요.', kids: [{ id: 'elModelName', n: '모델 이름', k: 'text', v: '' }] },
+    { id: 'elStability', n: '감정 폭', k: 'seg', v: '', o: [['', '목소리대로'], ['0.3', '크게'], ['0.5', '보통'], ['0.8', '차분하게']], when: E('elevenlabs'),
+      say: '크게일수록 대사마다 감정이 크게 바뀌고, 차분할수록 고르게 읽어요 (stability). 목소리대로는 ElevenLabs에서 그 목소리에 정해 둔 대로예요.' },
     { id: 'elVoice', n: '기본 목소리', k: 'text', v: '', ph: 'voice ID', when: E('elevenlabs') },
     // What was under 고급, in the open: the sheet is short, and a fold over three rows only hid them. Fish's address
     // is no row: the plugin knows it (and goes to OpenRouter's own when 거쳐 가는 곳 says so).
@@ -1339,7 +1350,12 @@ for (const sec of AREAS.manage.sections) sec.rows = (sec.rows || []).filter(row 
 /* 새 목소리 › 설명으로 만들기: 목소리를 말로 지어 주는 엔진(Gemini · Irodori)에서만 나온다. 설명을 적고 만들면 그 목소리가 목록에 들어온다 */
 for (const tab of SHEETS.voice.tabs || [SHEETS.voice]) for (const sec of tab.sections || []) if (sec.t === '목소리') sec.rows.push({ id: 'vocCaption', n: '어떤 목소리', k: 'area', v: '', ph: '예: 차분하고 낮은 20대 여성, 또박또박 말함', when: ['vocDesign', ['1']], say: '이 목소리를 지은 설명이에요. 새 목소리면 적은 설명대로 지어요 (목소리 ID는 비워 둬요).' },
   // The description in the language the engine designs best from (Irodori: Japanese, Gemini: English), by the TTS helper model.
-  { id: 'vocTranslate', n: '번역하기', k: 'btn', o: [['일본어로'], ['영어로']], when: ['vocDesign', ['1']], say: 'TTS 보조 모델이 위 설명을 옮겨 적어요. Irodori는 일본어, Gemini는 영어 설명을 잘 알아들어요.' });
+  { id: 'vocTranslate', n: '번역하기', k: 'btn', o: [['일본어로'], ['영어로']], when: ['vocDesign', ['1']], say: 'TTS 보조 모델이 위 설명을 옮겨 적어요. Irodori는 일본어, Gemini · ElevenLabs는 영어 설명을 잘 알아들어요.' },
+  // 녹음으로 복제 (Qwen3-TTS, Irodori: a new voice only): a recording from a file or an address, kept in the server's voices folder.
+  { id: 'vocCloneFrom', n: '녹음으로 복제', k: 'btn', o: [['내 파일에서 고르기'], ['주소에서 받기']], when: ['vocClone', ['1']],
+    say: '한 사람이 또렷하게 말하는 녹음 5~30초(mp3 · wav)를 주면 내 서버의 voices 폴더에 저장하고 그 목소리로 읽어요. Risu에는 저장하지 않아요.' },
+  { id: 'vocCloneUrl', n: '녹음 주소', k: 'text', v: '', ph: 'https://…/voice.mp3 (주소에서 받기)', when: ['vocClone', ['1']] },
+  { id: 'vocCloneWords', n: '녹음에서 하는 말', k: 'area', v: '', ph: '녹음에서 실제로 하는 말을 적으면 훨씬 닮게 읽어요', when: ['vocWords', ['1']] });
 /* 관리 › 문제 해결: 스크롤 기록(답장이 오는 동안 화면이 왜 움직였는지)과 태그 진단(마지막 답장에 어떤 로어북 · 에셋이 걸렸는지)도 시트로 연다 */
 SHEETS.scrollLog = { title: () => '스크롤 기록', html: () => `<pre class="logbox">12:04:19 hold  y=1820 reason=stream\n12:04:18 user  wheel up 120</pre>`, foot: [['스크롤 기록 복사'], ['스크롤 기록 비우기', 'bad']] };
 SHEETS.tagProbe = { title: () => '태그 진단', html: () => `<p class="hint">마지막 답장을 그림 태그로 바꿀 때 어떤 로어북 항목과 에셋이 쓰이는지 보여 줘요.</p><pre class="logbox">{\n  "lore_entries_fired": ["린", "교실"],\n  "asset_match_triggers": ["rin_uniform"]\n}</pre>`, foot: [['진단 복사'], ['마지막 답장으로 진단', 'pri']] };
@@ -1656,7 +1672,7 @@ const BIND = [
   ["viewer/배경/배경 그림체", "emo:bgPreset", { v: 'bot', gate: 'places' }],
   ["viewer/배경/배경 앞에 붙일 태그", "emo:bgPrefix", { v: '2::no humans::, scenery, wide shot, detailed background', gate: 'places' }],
   ["draw/그림 종류/샘플러", "card.comic_sampler", { v: '', o: [['', '그림과 같게'], ['k_euler_ancestral', 'Euler Ancestral'], ['k_euler', 'Euler'], ['k_dpmpp_2s_ancestral', 'DPM++ 2S Ancestral'], ['k_dpmpp_2m_sde', 'DPM++ 2M SDE'], ['k_dpmpp_2m', 'DPM++ 2M'], ['k_dpmpp_sde', 'DPM++ SDE']] }],
-  ["link/소리 모델/목소리 만드는 곳", "tts:engine", { v: 'fish', o: [['fish', 'Fish Audio'], ['irodori', 'Irodori · 내 서버'], ['gemini', 'Gemini'], ['elevenlabs', 'ElevenLabs']] }],
+  ["link/소리 모델/목소리 만드는 곳", "tts:engine", { v: 'fish', o: [['fish', 'Fish Audio'], ['irodori', 'Irodori · 내 서버'], ['qwen3', 'Qwen3-TTS · 내 서버'], ['voicevox', 'VOICEVOX · 내 PC'], ['gemini', 'Gemini'], ['elevenlabs', 'ElevenLabs']] }],
   ["manage/창/Omni 창>대사 · 음악 탭", "tts:viewer", { v: true }],
   ['@faceDraw/그리기/모델', 'emo:family', {}],
   ['@faceDraw/그리기/배경', 'emo:transparent', { as: 'bool' }],
@@ -1693,7 +1709,9 @@ const BIND = [
   ['#iroUrl', 'tts:irodori.url', {}], ['#iroKey', 'tts:irodori.key', { special: 'key' }], ['#iroVoice', 'tts:irodori.voice', {}], ['#iroModel', 'tts:irodori.model', {}], ['#iroFormat', 'tts:irodori.format', {}],
   ['#gemVia', 'tts:gemini.via', {}], ['#gemKey', 'tts:gemini.key', { special: 'key' }], ['#gemRouterKey', 'tts:fish.routerKey', { special: 'key' }], ['#gemSa', 'tts:gemini.serviceAccountJson', { special: 'secretText' }], ['#gemLoc', 'tts:gemini.location', {}],
   ['#gemModel', 'tts:gemini.model', {}], ['#gemVoice', 'tts:gemini.voice', {}], ['#gemPersona', 'tts:gemini.persona', {}], ['#gemAssign', 'tts:gemini.assign', {}],
-  ['#elKey', 'tts:eleven.key', { special: 'key' }], ['#elModel', 'tts:eleven.model', {}], ['#elVoice', 'tts:eleven.voice', {}],
+  ['#elKey', 'tts:eleven.key', { special: 'key' }], ['#elModel', 'tts:eleven.model', { special: 'orOwn' }], ['#elModelName', 'tts:eleven.model', {}], ['#elStability', 'tts:eleven.stability', { v: '', special: 'pick' }],
+  ['#qwUrl', 'tts:qwen3.url', {}], ['#qwModel', 'tts:qwen3.model', {}], ['#qwVoice', 'tts:qwen3.voice', {}], ['#vvUrl', 'tts:voicevox.url', {}], ['#vvVoice', 'tts:voicevox.voice', {}],
+  ['#vocCloneUrl', 'voc:cloneUrl', {}], ['#vocCloneWords', 'voc:cloneWords', {}], ['#elVoice', 'tts:eleven.voice', {}],
   ['#sfxKey', 'snd:elevenKey', { special: 'key' }],
   ['#jevSite', 'tts:jev.url', { special: 'jevSite' }], ['#jevModel', 'tts:jev.model', {}], ['#jevKey', 'tts:jev.key', { special: 'key' }], ['#jevUrl', 'tts:jev.url', {}], ['#jevFormat', 'tts:jev.format', {}],
   ['#embSite', 'snd:embed.provider', { special: 'embedSite' }], ['#embModel', 'snd:embed.model', {}], ['#embKey', 'snd:embed.key', { special: 'key' }], ['#embUrl', 'snd:embed.endpoint', {}],
