@@ -418,7 +418,7 @@ export async function ensureCharRefPreviewUrl(scope: unknown, characterId: strin
  * character's reference picture when it has none; a costume may say to use the character's (`char`) or none (`off`),
  * and a character may opt out altogether (`off`).
  */
-export async function charRefChoice(scope: unknown, characterId: string, costumePick?: unknown): Promise<{ hash: string; strength?: number; fidelity?: number; use: '' | 'image' | 'vibe' } | null> {
+export async function charRefChoice(scope: unknown, characterId: string, costumePick?: unknown): Promise<{ hash: string; alt?: string; strength?: number; fidelity?: number; use: '' | 'image' | 'vibe' } | null> {
   const id = cleanText(characterId, 200), sc = normalizeCharRefScope(scope);
   if (!id || !sc) return null;
   const row = await idbGet('characters', { scope: sc, id }) as Partial<CharacterRecord> | undefined;
@@ -431,8 +431,10 @@ export async function charRefChoice(scope: unknown, characterId: string, costume
   const hash = (use === 'char' ? '' : sanitizeHash(worn?.image_hash)) || sanitizeHash(row.ref_hash);
   if (!hash) return null;
   const strength = Number(row.ref_strength), fidelity = Number(row.ref_fidelity);
+  // The costume's picture can be listed and yet unreadable (its file gone): the character's own 대표 그림 then.
+  const alt = sanitizeHash(row.ref_hash);
   return {
-    hash, use: own,
+    hash, use: own, ...(alt && alt !== hash ? { alt } : {}),
     ...(Number.isFinite(strength) && strength > 0 ? { strength: Math.min(5, strength) } : {}),
     ...(Number.isFinite(fidelity) && fidelity > 0 ? { fidelity: Math.max(0.01, Math.min(1, fidelity)) } : {}),
   };

@@ -715,15 +715,22 @@ export async function generateImage(
   // Each of the cast is drawn after their picture as they say (캐릭터 › 이 캐릭터만: 정밀 참고 · Vibe · 안 씀), else as
   // 닮게 그리기 says; what the model cannot take goes (V5 has no Vibe). A character's own choice works with 닮게 그리기 off.
   const picked: Array<{ cid: string; scope: string; mode: 'image' | 'vibe'; choice: NonNullable<Awaited<ReturnType<typeof charRefChoice>>> }> = [];
+  // Who of the cast is drawn after a picture and who is not, and why: said once per picture in 기록, so "only one of
+  // them looked like themselves" can be read off the log (no id in the roster, no picture, switched off, unreadable).
+  const refLog: string[] = [];
+  const nameOf = (cid: string): string => cleanText(((plan.characters || []) as Array<{ id?: string; name?: string }>).find(one => one.id === cid)?.name || cid, 40);
+  for (const one of (plan.characters || []) as Array<{ id?: string; scope?: string; name?: string }>) if (!cleanText(one?.id) || !cleanText(one?.scope)) refLog.push(`${cleanText(one?.name, 40) || '?'}: 목록에 없음`);
   for (const { id: cid, scope } of characterReferenceCandidates(Array.isArray(plan.characters) ? plan.characters : [])) {
     const choice = await charRefChoice(scope, cid, wornBy(cid, scope)).catch(() => null);
     const mode = choice ? effectiveCharacterReferenceMode(routeModel, choice.use || charRefMode) : 'off';
     if (choice && mode !== 'off') picked.push({ cid, scope, mode, choice });
+    else refLog.push(`${nameOf(cid)}: ${choice ? '안 씀' : '그림 없음 · 안 씀'}`);
   }
   for (const { cid, scope, choice } of picked.filter(one => one.mode === 'image' && !isReferenceNone(card.char_ref_image_type))) {
     {
-      const bytes = await getCharRefAssetBytes(choice.hash);
-      if (!bytes) continue;
+      // The costume's picture first; unreadable, the character's 대표 그림 (it was skipped outright before).
+      const bytes = await getCharRefAssetBytes(choice.hash) || (choice.alt ? await getCharRefAssetBytes(choice.alt) : null);
+      if (!bytes) { refLog.push(`${nameOf(cid)}: 그림을 읽지 못함`); continue; }
       const refType = normalizeReferenceType(card.char_ref_image_type);
       try {
         characterRefs.push({
@@ -732,7 +739,9 @@ export async function generateImage(
           strength: choice.strength ?? charRefStrength,
           fidelity: choice.fidelity ?? charRefFidelity,
         });
+        refLog.push(`${nameOf(cid)}: 정밀 참고`);
       } catch (err) {
+        refLog.push(`${nameOf(cid)}: 그림을 고치지 못함`);
         dbg(
           'nai.char_ref.prepare_fail',
           { message: String((err as Error)?.message || err), character_id: cid, scope },
@@ -830,6 +839,7 @@ export async function generateImage(
     vibes.length = 0;
   }
 
+  if (refLog.length || characterRefs.length) dbg('nai.char_ref.cast', { message: `참고 그림 ${characterRefs.length}장 · ${refLog.join(' · ')}`.slice(0, 230) });
   if (characterRefs.length && !supportsDirectorReference(naiModel)) {
     dbg('nai.ref.drop_director', {
       message: `이 모델은 Precise Reference를 아직 안 받음 · ${characterRefs.length}개 제외`,
