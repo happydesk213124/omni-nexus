@@ -37,3 +37,5 @@ dist/*
 
 # built one-click zips (made from oneclick/* by the pack script)
 oneclick/dist/
+# OmniPush: built from tools/push-gui/OmniPush.cs by build.cmd; the exe is never committed
+tools/push-gui/*.exe

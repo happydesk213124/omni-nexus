@@ -71,8 +71,9 @@ build them.
 2. Change it. Keep the layering in REPOMAP §4 — imports point downward only.
 3. `npm run test:related` while working (only what the change can reach); `npm test` once before committing.
 4. If parity reports a diff, resolve it before moving on.
-5. Bump a version with `npm run release -- <version> <notes.json>` (`tools/release.mjs`): it writes `PLUGIN_VERSION`, the changelog card, the `HEAD_HELP` line, the fallback in `src/core/constants.ts` and both package files in one go, and stops with nothing written when a needle drifted. Do not hand-edit those places one by one. Then `npm run build` and **commit locally** (include `dist/`). Do not push unless asked.
+5. Bump a version with `npm run release -- <version> <notes.json>` (`tools/release.mjs`): it writes `PLUGIN_VERSION`, the changelog card, the `HEAD_HELP` line, the fallback in `src/core/constants.ts` and both package files in one go, and stops with nothing written when a needle drifted. Do not hand-edit those places one by one. Then `npm run build` and **commit locally**, leaving `dist/omninexus.js` out of the commit. Do not push unless asked.
 6. When they ask to put it on **main**, also fast-forward and push **nightly** to the same commit. Do not leave `origin/nightly` behind.
+7. `dist/omninexus.js` is pushed by the user, never by an agent. They run OmniPush (`tools/push-gui/build.cmd` builds `OmniPush.exe`, which is gitignored). It applies their own find/replace list to the built file, then commits and pushes that one file after GitHub confirms the push account. Your pushes carry everything else.
 
 When you add a guard, prove it can fail. Break the thing it watches, watch it go
 red, then put it back. Two of the checks in `tools/` were passing vacuously when
