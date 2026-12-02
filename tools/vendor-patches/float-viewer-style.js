@@ -52,6 +52,10 @@ const NX_FLOAT_CSS = `
 [x-nx-float-foldgrid] button{grid-column:span 12;display:grid;justify-items:center;align-content:center;gap:2px;min-width:0;border-top:1px solid var(--nx-line);color:var(--nx-mute);font-size:10px;letter-spacing:-.2px;white-space:nowrap;overflow:hidden;}
 [x-nx-float-foldgrid] button:is([x-nx-float-btn="tag"],[x-nx-float-btn="regen"],[x-nx-float-btn="stop"]){grid-column:span 20;}
 @media(hover:hover){[x-nx-float-foldgrid] button:hover,[x-nx-float-quick] button:hover{background:var(--nx-panel2);}}
+/* The bottom row (태그 생성 · 전부 리롤 · 중지) is the window's foot: its two end buttons take the window's corners
+   (18px less its 1px border), so a hover's fill stays inside the rounded frame rather than poking out square. */
+[x-nx-float-foldgrid] button[x-nx-float-btn="tag"]{border-bottom-left-radius:17px;}
+[x-nx-float-foldgrid] button[x-nx-float-btn="stop"]{border-bottom-right-radius:17px;}
 [x-nx-float] [x-nx-float-active="true"]{color:var(--nx-accent-text) !important;background:var(--nx-accent-soft) !important;}
 /* a card: what a deck button opens, laid right above the mini bar so the rows stay where they are */
 [x-nx-float-card]{background:var(--nx-panel);color:var(--nx-text);border:1px solid var(--nx-line);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;font-size:12px;}

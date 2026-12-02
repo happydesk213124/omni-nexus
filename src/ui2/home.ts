@@ -45,10 +45,12 @@ export const status = (): [tone: string, label: string, place: string][] => [
 
 /**
  * The switches beside 빠른 설정, each turned over where it lives: 삽화 is drawing on its own when a reply comes (off:
- * a press draws), TTS the voices (through the runtime, which stops what plays), BGM and 효과음 their sound settings.
+ * a press draws), POV 내 시점, TTS the voices (through the runtime, which stops what plays), BGM and 효과음 their sound settings.
  */
 export const quickToggles = (): [string, string, boolean][] => [
   ['art', '삽화', read('card.auto_gen_on_reply') !== false],
+  // 내 시점 (POV): some shots through the user's eyes, their hands in frame (how often: 그림 › 그림 종류 › 내 시점).
+  ['pov', 'POV', read('card.pov_mode') === true],
   ['tts', 'TTS', read('tts:enabled') === true],
   ['bgm', 'BGM', read('snd:bgmEnabled') === true],
   ['sfx', '효과음', read('snd:sfxEnabled') === true],
@@ -56,6 +58,7 @@ export const quickToggles = (): [string, string, boolean][] => [
 export async function quickToggle(id: string): Promise<void> {
   const now = Object.fromEntries(quickToggles().map(([key, , on]) => [key, on]));
   if (id === 'art') await write('card.auto_gen_on_reply', !now.art);
+  else if (id === 'pov') await write('card.pov_mode', !now.pov);
   else if (id === 'tts') await omniTts.power(!now.tts);
   else if (id === 'bgm') await write('snd:bgmEnabled', !now.bgm);
   else if (id === 'sfx') await write('snd:sfxEnabled', !now.sfx);

@@ -25,6 +25,8 @@ export interface QuickAnswers {
   comicShare: 25 | 50 | 75 | 100;
   /** Comic pages carry the lines in speech bubbles. */
   speech: boolean;
+  /** 내 시점 (POV): shots through the user's eyes, their hands in frame (card.pov_mode). Asked only when something draws. */
+  pov: boolean;
   /** The 퀄리티 향상 author's note for the main tagger. */
   quality: boolean;
   /** TTS: a new reply is read at once (else only when ▶ is pressed). */
@@ -105,7 +107,9 @@ export function planQuickSetup(a: QuickAnswers, helper: { endpoint: string; mode
     const share = has(a, 'image') ? (kept('comicShare') ? null : a.comicShare) : 100;
     Object.assign(card, kept('images') ? {} : { image_min: min, image_max: max },
       a.tagMode === 'stream' ? { stream_inline_tags: true, stream_inline_autogen: true } : { stream_inline_tags: false, auto_gen_on_reply: true },
-      has(a, 'comic') ? { comic_gen: 'on', ...(share === null ? {} : { comic_gen_ratio: share }), comic_llm_batch: 'with_main', nai5_speech: a.speech } : { comic_gen: 'off' });
+      has(a, 'comic') ? { comic_gen: 'on', ...(share === null ? {} : { comic_gen_ratio: share }), comic_llm_batch: 'with_main', nai5_speech: a.speech } : { comic_gen: 'off' },
+      // An answer from before the question (no pov) leaves 내 시점 as it is.
+      typeof a.pov === 'boolean' ? { pov_mode: a.pov } : {});
   }
   const router = a.routerKey.trim();
   const llm = a.helper === 'custom'

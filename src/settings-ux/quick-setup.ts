@@ -65,6 +65,7 @@ async function currentAnswers(actions: Actions): Promise<{ answers: QuickAnswers
       images: quickImagesOf(Number(card.image_min), Number(card.image_max)),
       comicShare: quickComicShareOf(Number(card.comic_gen_ratio)),
       speech: card.nai5_speech !== false,
+      pov: card.pov_mode === true,
       quality: listing?.selected === QUALITY_PRESET_ID,
       ttsAuto: tts.settings.autoReply === true,
       narration: tts.settings.narration !== false,

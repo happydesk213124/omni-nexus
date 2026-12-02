@@ -22,6 +22,14 @@ test('⚡ 빠른 설정: illustrations by streaming tags, two to three a reply, 
   assert.deepEqual(plan({ features: ['tts'] }).settings.card, { power: false }, 'no pictures wanted: Omni\'s drawing is off, the rest untouched');
 });
 
+test('내 시점 (POV): written with the pictures; an answer from before the question leaves it alone', () => {
+  assert.equal(plan({ pov: true }).settings.card.pov_mode, true);
+  assert.equal(plan({ pov: false }).settings.card.pov_mode, false);
+  assert.ok(!('pov_mode' in plan({}).settings.card), 'no pov answer: 내 시점 stays as saved');
+  // Nothing drawn: the drawing switches are not written at all.
+  assert.ok(!('pov_mode' in plan({ features: [], pov: true }).settings.card));
+});
+
 test('comics: beside illustrations half or all; alone, always all of them', () => {
   assert.equal(plan({ features: ['image', 'comic'] }).settings.card.comic_gen_ratio, 50);
   assert.equal(plan({ features: ['image', 'comic'], comicShare: 100 }).settings.card.comic_gen_ratio, 100);

@@ -22,7 +22,7 @@ const KEY_ROWS: Record<QuickKey, [row: string, name: string, paste: string]> = {
 const CHOICES: Partial<Record<keyof QuickAnswers, readonly string[]>> = {
   tagMode: ['stream', 'tagger'], sfxMatcher: ['auto', 'embedding-only', 'tag'], helper: ['aux', 'main', 'custom'], picker: ['jev', 'embedding', 'off'],
 };
-const FLAGS: readonly (keyof QuickAnswers)[] = ['speech', 'quality', 'ttsAuto', 'narration'];
+const FLAGS: readonly (keyof QuickAnswers)[] = ['speech', 'pov', 'quality', 'ttsAuto', 'narration'];
 const esc = (text: unknown): string => String(text ?? '').replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char] || char));
 const idle = (): QuickCheck => ({ state: 'idle', text: '' });
 
@@ -136,7 +136,7 @@ export function checkSetupKey(key: QuickKey): void {
 
 /** The 1.x review's line names and the row of this place each one is, so a change is said in this place's own words. */
 const LINE_ROWS: Record<string, string> = {
-  삽화: 'qsImage', 만화: 'qsComic', '그림 태그': 'qsTagMode', '한 답장에': 'qsImages', 말풍선: 'qsSpeech', '퀄리티 향상': 'qsQuality', 'TTS 음성': 'qsTts', BGM: 'qsBgm', 효과음: 'qsSfx',
+  삽화: 'qsImage', 만화: 'qsComic', '내 시점 (POV)': 'qsPov', '그림 태그': 'qsTagMode', '한 답장에': 'qsImages', 말풍선: 'qsSpeech', '퀄리티 향상': 'qsQuality', 'TTS 음성': 'qsTts', BGM: 'qsBgm', 효과음: 'qsSfx',
   '효과음 고르기': 'qsSfxMatcher', '옴니 뷰어': 'qsViewer', '자동 고르기': 'qsPicker',
 };
 const LINE_NAMES: Record<string, string> = { '만화 비율': '그림 중 만화는', 'TTS 읽기': '목소리로 읽기' };

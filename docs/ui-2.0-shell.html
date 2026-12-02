@@ -90,8 +90,12 @@ main { overflow: auto; overscroll-behavior: contain; scroll-behavior: smooth; sc
 .chips.mid { justify-content: center; }
 /* the home's switches beside 빠른 설정: one row with it, sharing what is left (a phone too); lit while on */
 .status { grid-template-columns: minmax(0, 1fr); }
-.chips.quickrow { flex-wrap: nowrap; gap: 6px; align-items: center; min-width: 0; }
+/* 빠른 설정, then the switches as one group of equal pills: beside it where there is room, on a line of their own
+   (the card's width, shared evenly) where there is not, so none is cut to a letter or two on a phone */
+.chips.quickrow { flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
 .chips.quickrow .btn { flex: none; }
+.qtogs { display: flex; gap: 6px; flex: 1 1 280px; min-width: 0; }
+.qtogs .qtog { flex: 1 1 0; }
 .qtog { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 34px; padding: 0 8px; border-radius: 999px; background: rgba(0, 0, 0, .28); border: 1px solid var(--line); color: var(--mute); font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background .15s, color .15s; }
 .qtog::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; border: 1.5px solid currentColor; }
 .qtog.on { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
@@ -1998,6 +2002,7 @@ AREAS.setup = { name: '빠른 설정', old: '⚡ 빠른 설정 (여섯 단계 �
     { id: 'qsPreset', n: '한 번에 고르기', k: 'btn', o: [['그림만'], ['그림 + 목소리'], ['전부 켜기'], ['모두 끄기']] },
     { id: 'qsImage', n: '삽화', note: '답장 속 장면을 그림으로', k: 'sw', v: true },
     { id: 'qsComic', n: '만화', note: '대화와 동작을 컷 만화로', k: 'sw', v: false },
+    { id: 'qsPov', n: '내 시점 (POV)', note: '내 눈으로 보는 장면 · 내 손까지', k: 'sw', v: false, when: ['qsDraw', ['1']], sub: true, say: '어떤 그림은 1인칭으로 그려요. 시점 인물은 손만 보이고, 얼마나 자주는 그림 › 그림 종류 › 내 시점에서 정해요.' },
     { id: 'qsTts', n: '목소리', note: '대사를 캐릭터마다 다른 목소리로', k: 'sw', v: true },
     { id: 'qsBgm', n: '배경 음악', note: '장면 분위기에 맞는 곡', k: 'sw', v: false },
     { id: 'qsSfx', n: '효과음', note: '§쾅§ 같은 소리 낱말에', k: 'sw', v: false },
@@ -2494,7 +2499,7 @@ const BIND = [
   ['#tellText', 'ui:tellText', {}], ['#tellLore', 'ui:tellLore', { v: true }],
   ['#tvcCostumeAt', 'tvc:costumeAt', { v: '', gate: 'tvc', special: 'pick' }], ['#tvcCostumeFish', 'tvc:costumeFish', { gate: 'tvc' }],
   // 빠른 설정: 고른 것은 창 안에만 있다가 적용을 누를 때 한꺼번에 저장된다 (src/ui2/setup.ts)
-  ['#qsImage', 'qs:image', {}], ['#qsComic', 'qs:comic', {}], ['#qsTts', 'qs:tts', {}], ['#qsBgm', 'qs:bgm', {}], ['#qsSfx', 'qs:sfx', {}], ['#qsViewer', 'qs:viewer', {}],
+  ['#qsImage', 'qs:image', {}], ['#qsComic', 'qs:comic', {}], ['#qsPov', 'qs:pov', {}], ['#qsTts', 'qs:tts', {}], ['#qsBgm', 'qs:bgm', {}], ['#qsSfx', 'qs:sfx', {}], ['#qsViewer', 'qs:viewer', {}],
   ['#qsTagMode', 'qs:tagMode', {}], ['#qsImages', 'qs:images', {}], ['#qsComicShare', 'qs:comicShare', {}], ['#qsSpeech', 'qs:speech', { as: 'bool' }], ['#qsQuality', 'qs:quality', {}],
   ['#qsTtsAuto', 'qs:ttsAuto', { as: 'bool' }], ['#qsNarration', 'qs:narration', { as: 'bool' }], ['#qsSfxMatcher', 'qs:sfxMatcher', {}],
   ['#qsHelper', 'qs:helper', {}], ['#qsHelperModel', 'qs:helperModel', {}], ['#qsPicker', 'qs:picker', {}],
@@ -3161,7 +3166,7 @@ function homeHtml() {
     + `<div class="chips">${(HOOKS.status?.() || STATUS).map(([tone, label, area]) => `<button class="chip ${tone}" data-go="${area}">${label}</button>`).join('')}</div>`
     + quotaBar()
     // Beside 빠른 설정: what is on, each a chip to switch it off or on without going to its place.
-    + `<div class="chips quickrow"><button class="btn sm pri" data-go="setup">${ic('bolt', 16)}빠른 설정</button>${(HOOKS.quickToggles?.() || QUICK_TOGGLES).map(([id, label, on]) => `<button class="qtog${on ? ' on' : ''}" data-qtog="${id}" aria-pressed="${!!on}">${label}</button>`).join('')}</div></div>`
+    + `<div class="chips quickrow"><button class="btn sm pri" data-go="setup">${ic('bolt', 16)}빠른 설정</button><span class="qtogs">${(HOOKS.quickToggles?.() || QUICK_TOGGLES).map(([id, label, on]) => `<button class="qtog${on ? ' on' : ''}" data-qtog="${id}" aria-pressed="${!!on}">${label}</button>`).join('')}</span></div></div>`
     + `<div class="tiles home">${HOME.flatMap(group => group.tiles).map(([id, sum]) => tile(id, sum)).join('')}</div>`
     + (HOOKS.real ? `</div>` : `<h2>검사용</h2><div class="card"><div class="row tap" data-go="chat"><div class="name"><span>채팅 화면 보기</span></div><div class="ctl">${ic('chev', 18)}</div></div><div class="row tap" data-go="plan"><div class="name"><span>계획 보기</span></div><div class="ctl">${ic('chev', 18)}</div></div>`
     + `<div class="row"><div class="name"><span>예전 이름 같이 보기</span></div><div class="ctl">${sw('showOld', V.showOld)}</div></div></div></div>`);
