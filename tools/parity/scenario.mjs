@@ -2206,7 +2206,7 @@ export async function runScenario(N, handles) {
     const after = await get('/v1/author-note-presets');
     const mine = rows => (rows?.items || []).filter(row => !row.builtin).map(row => row.id).join();
     // No pick or preset save ever touches 직접 입력 (tests/author-note-presets covers its first-run upgrade).
-    const picked = await post('/v1/author-note-presets', { selected: 'example-pov' });
+    const picked = await post('/v1/author-note-presets', { selected: 'example-cinematic' });
     return { examples: (before?.items || []).filter(row => row.builtin).length, savedMine: mine(saved), listedMine: mine(after),
       examplesKept: (after?.items || []).filter(row => row.builtin).length,
       customStays: typeof before?.custom === 'string' && after?.custom === before.custom && picked?.custom === before.custom,

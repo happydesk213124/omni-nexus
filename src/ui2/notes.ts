@@ -1,5 +1,5 @@
-import { NEW_POV_PRESET_IDS, type AuthorNotePreset } from '../domain/tagging/author-note-presets';
-import { actions, addStore, read, write } from './store';
+import type { AuthorNotePreset } from '../domain/tagging/author-note-presets';
+import { actions, addStore, write } from './store';
 
 /**
  * 프롬프트: the prompt texts and the main tagger note's presets. Both live behind routes, not in the settings
@@ -64,13 +64,12 @@ export const presetOptions = (): [string, string][] => [
 ];
 export const presetNow = (): string => selected;
 
-/** Picks a preset: its text goes into the note, a 내 시점 example switches 내 시점 on, and the choice is remembered. */
+/** Picks a preset: its text goes into the note, and the choice is remembered. */
 export async function pickPreset(id: string): Promise<void> {
   const row = rows.find(item => item.id === id);
   selected = row ? id : CUSTOM;
   local.noteName = row && !row.builtin ? row.name : '';
   await write('prm:author_note', row ? row.text : custom);
-  if (NEW_POV_PRESET_IDS.includes(id) && read('card.pov_mode') !== true) await write('card.pov_mode', true);
   await ask(PRESETS, { selected });
 }
 

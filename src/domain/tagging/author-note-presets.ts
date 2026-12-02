@@ -34,28 +34,9 @@ export function normalizeAuthorNotePresets(raw: unknown): AuthorNotePreset[] {
   return out;
 }
 
-// The viewpoint person stays in the cast here, unlike POV_CORE: the tagger hears of `pov` with POV on.
-const NEW_POV_CORE = `Every shot is seen through one person's eyes: the first-person narrator, else the user persona. When the text changes whose eyes they are, follow it.
-- camera gets pov plus framing/angle (close-up, upper body, cowboy shot, from above when looking down, from below when looking up).
-- The viewpoint person goes in characters[] with \`pov\` (see POV); the people they look at are ordinary characters.
-- Acts that would show the viewpoint person's face or back (kiss, hug): write only the incoming form on the other person's action (incoming kiss, incoming hug), with no source/target/mutual, and add nothing for it to the viewpoint person.
-- Other contact uses source/target like anyone's; the other person's action carries the reaction (blush, looking at viewer, closed eyes).
-- Prefer moments when their hands or body meet the others: they make the viewpoint felt.`;
-
-// English on purpose: the note rides along on every tagging call, and English
-// costs a fraction of the tokens Korean does. Names stay Korean; they are UI labels.
-const POV_CORE = `Camera = the viewpoint person's eyes (the first-person narrator, else the user persona).
-Every shot: camera gets pov plus framing/angle (close-up, upper body, cowboy shot, from above when looking down, from below when looking up).
-
-The viewpoint person is never a character:
-- Never put them in characters[] or new_characters, not even when their hands or body are in frame. Only the people they look at are characters.
-- Their visible parts go in camera: pov hands (hands in frame), pov crotch (lower body in frame), plus what those hands do (e.g. pov hands, headpat / holding hands / hand on another's cheek).
-- Their body type, from {{user}} Info or their looks, goes in camera too, as gendered tags only so it never lands on the others: dark-skinned male, muscular male, fat man, old man / dark-skinned female. No cue: add none.
-- Contact with them has no source/target (they are not in the cast): the act goes in camera, the other person's action carries the reaction (blush, looking at viewer, closed eyes).
-- Others get looking at viewer only when they look at the viewpoint person.
-
-V5 natural: call the viewpoint person "the viewer" (e.g. the viewer's hand reaches in from the bottom edge); never describe the viewer's face or head.`;
-
+// English on purpose: the note rides along on every tagging call, and English costs a fraction of the tokens Korean
+// does. Names stay Korean; they are UI labels. POV is not here: it has a note of its own (프롬프트 › 내 시점 (pov) 노트),
+// read only on the replies drawn through the user's eyes.
 type Example = [id: string, name: string, text: string];
 const EXAMPLES: Example[] = [
   // The user's quality pass, word for word as they gave it (2026-12-02: ten points, 9 posture and 10 ongoing
@@ -76,53 +57,51 @@ const EXAMPLES: Example[] = [
 Goal: intensely arousing images with striking composition and mood.
 9 - Posture: every character's action must include one body-posture tag (standing, sitting, kneeling, squatting, all fours, or lying with on back / on stomach / on side), even in close-up, portrait or face-only shots where the body is out of frame. "Omit out-of-frame details" never applies to posture. Keep the previous shot's posture unless the message changes it.
 10 - Ongoing penetration: once penetration starts it continues in every later shot until the message says it ends (pulls out, finishes, separates). While it continues, BOTH participants' action must include "deep penetration, 2::sex::", even when the shot is about another act (kissing, breast sucking, groping) or is a close-up. The source/target/mutual key stays with that other act; penetration goes in action as plain tags, never dropped for lack of a key.`],
-  ['pov', 'POV · 1인칭 시점', `[POV]
-${POV_CORE}`],
-  ['new-pov', 'New POV · 시점 인물도 캐릭터로', `[New POV]
-${NEW_POV_CORE}`],
-  ['new-pov-touch', 'New POV · 손과 스킨십', `[New POV · hands and touch]
-${NEW_POV_CORE}
-
-Prefer shots where the viewpoint person's hands are in frame:
-- When the text has them touching someone (holding, stroking, handing over, hugging), pick that moment.
-- Frame hands and partner together (close-up or upper body): the viewpoint person's action e.g. pov hands, headpat; the partner's action carries the reaction (blush, surprised, looking at viewer, closed eyes).`],
-  ['pov-touch', 'POV · 손과 스킨십', `[POV · hands and touch]
-${POV_CORE}
-
-Prefer shots where the viewpoint person's hands are in frame:
-- When the text has them touching someone (holding, stroking, handing over, hugging), pick that moment.
-- Frame hands and partner together (close-up or upper body): camera e.g. pov, pov hands, headpat; the partner's action carries the reaction (blush, surprised, looking at viewer, closed eyes).`],
   ['cinematic', '영화 같은 연출', `[Cinematic]
-Cut the message's shots like a film; adjacent shots never repeat the same framing and angle.
-- Establishing/location change: wide shot or full body, a readable angle (from above, from side), aspect landscape; place names location, time and light source.
-- Action: cowboy shot or upper body; motion blur for big movement, dutch angle for tension, foreshortening for depth.
-- Emotional peak: close-up or portrait, depth of field, blurry background, aspect portrait.
-- Dialogue: alternate a from behind shot over the listener with a frontal shot of the speaker.
-- Lighting: 1-2 that fit the text's time and source: backlighting, rim lighting, sunlight, light rays, sunset, moonlight, dim lighting, silhouette, lens flare.
-- Never invent events, people or props for the sake of staging.`],
-  ['emotion', '표정 클로즈업', `[Expression close-ups]
-Pick shots around the speaker's and the listener's reactions.
-- camera: close-up, portrait or upper body; 1-2 people per shot.
-- action names the expression: blush, light blush, tearing up, tears, furrowed brow, raised eyebrows, parted lips, pout, smirk, gentle smile, trembling.
-- Always give gaze: looking at another, looking away, looking down, averting eyes, eye contact (in each person's action, not mutual).
-- Add telling gestures: hand on own chest, covering mouth, clenched hand, fidgeting.
-- No emotion or line the text does not have.`],
-  ['action', '액션 흐름', `[Action flow]
-Pick shots so the key action reads as setup -> strike -> reaction; complexity dynamic.
-- camera: setup full body or cowboy shot; strike dutch angle, from below, foreshortening; reaction upper body.
-- action names the motion: running, jumping, swinging, lunging, dodging, fighting stance, outstretched arm, dynamic pose.
-- Speed: motion blur, motion lines, speed lines. Impact as visible things: debris, dust cloud, sparks.
-- weapon: on for whoever wields one. Keep positions, direction of travel and props consistent across shots; never merge different moments into one shot.`],
-  ['scenery', '풍경과 공간', `[Scenery]
-Prefer shots of the places and atmosphere the text describes.
-- camera: wide shot, scenery; from above from a height, from below toward sky or buildings; aspect landscape.
-- place gives structure, material, time, weather and light: night sky, starry sky, sunset, overcast, rain, fog, snow, cherry blossoms, city lights, light rays.
-- People present in the text appear small (very wide shot, from behind); otherwise leave characters empty (no humans is added automatically).
+Cut the reply's shots like a film: no two neighbouring shots share a framing or an angle.
+- Opening or a new place: wide shot or full body from a readable angle (from above, from side); location names the place, the time and the light.
+- Action: cowboy shot or upper body; dutch angle for tension, foreshortening for depth, motion blur for big movement.
+- Emotional peak: close-up or portrait, depth of field, blurry background.
+- Dialogue: from behind the listener, then a frontal shot of the speaker.
+- With frames on, each person's frame follows the camera: full in the wide shot, upper or face in the close ones.
+- Light: one or two that fit the time and source: backlighting, rim lighting, sunlight, light rays, sunset, moonlight, dim lighting.
+- Never invent events, people or props for the staging.`],
+  ['emotion', '감정 · 표정', `[Emotion]
+Pick the reaction moments: the face after a line lands, not only the one who speaks.
+- camera: close-up, portrait or upper body; one or two people; with frames on, frame face or upper.
+- action names the feeling exactly: light blush, tearing up, trembling lips, furrowed brow, wide eyes, smirk, gentle smile, pout, biting lip.
+- Every person's action has a gaze: looking at viewer, looking at another, looking away, looking down, averting eyes.
+- A telling gesture when the text has one: hand on own chest, covering mouth, clenched fist, fidgeting, hugging own arms.
+- Light that carries the mood: soft lighting, backlighting, light catching the tears.
+- No feeling or line the text does not have.`],
+  ['romance', '설렘 · 스킨십', `[Romance]
+Prefer the moments two people touch or nearly touch.
+- camera: the two close in frame (upper body, cowboy shot, close-up); from side to show the distance between them.
+- Contact through source/target with the same verb: holding hands, headpat, hand on another's cheek, hug, leaning on shoulder; mutual when both do it at once (eye contact, holding hands).
+- The reaction goes on the one receiving it: blush, flustered, shy smile, closed eyes, looking away.
+- Soft light that fits the time: sunset, warm lighting, backlighting, bokeh, light particles.
+- Only the touch the text has.`],
+  ['action', '액션', `[Action]
+Show the key action as setup -> impact -> reaction, each a shot of its own.
+- camera: setup full body or cowboy shot; impact dutch angle, from below, foreshortening, close-up; reaction upper body.
+- action names the motion: running, jumping, lunging, swinging, dodging, kicking, fighting stance, outstretched arm, dynamic pose.
+- Speed and force as things you can see: motion blur, speed lines, impact lines, debris, dust cloud, sparks.
+- Weapons and props on whoever holds them; keep sides, direction of travel and props the same across shots.
+- Never merge two moments into one shot.`],
+  ['daily', '일상 · 생활감', `[Everyday]
+Draw the ordinary moments with the life in them.
+- Prefer shots where the hands are busy with something the text has: cooking, eating, reading, holding a phone, carrying a bag, drinking from a cup.
+- camera at eye level, cowboy shot or upper body; alternate a wide shot of the room with a closer one.
+- location with the lived-in details the text gives: messy desk, kitchen counter, sofa, window light, plants.
+- Relaxed postures in action: sitting, leaning, lying on sofa, stretching; natural expressions (light smile, yawning, half-closed eyes).
+- Light that fits the hour: morning light, afternoon sun, lamp light at night.`],
+  ['scenery', '장소 · 분위기', `[Scenery]
+Give the place shots of its own when the text describes it or the scene moves.
+- camera: wide shot, scenery, very wide shot; from above from a height, from below toward the sky or buildings.
+- location names structure, material, time, weather and light: night sky, starry sky, sunset, overcast, rain, fog, snow, cherry blossoms, city lights, light rays.
+- People present are small in it (very wide shot, from behind); with no one present leave characters empty (no humans is added for you).
 - No people, buildings or props the text does not have.`],
 ];
-
-/** Picking one of these turns POV on: they ask for a field the tagger only hears about with POV on. */
-export const NEW_POV_PRESET_IDS: readonly string[] = ['example-new-pov', 'example-new-pov-touch'];
 
 export function authorNotePresetExamples(): AuthorNotePreset[] {
   return EXAMPLES.map(([id, name, text]) => ({ id: `example-${id}`, name, text, builtin: true }));

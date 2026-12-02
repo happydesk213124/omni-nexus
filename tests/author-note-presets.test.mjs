@@ -19,16 +19,12 @@ const kv = new Map();
 globalThis.__INLAY_NATIVE_PROMPTS__ = { author_note: readFileSync('prompts/author_note.txt', 'utf8') };
 globalThis.risuai = { pluginStorage: { getItem: async k => kv.get(k), setItem: async (k, v) => kv.set(k, v), removeItem: async k => kv.delete(k) } };
 
-test('examples carry the POV and cinematic tag rules the tagger needs', () => {
+test('examples: 퀄리티 향상 and the six for 2.0; none about POV (it has a note of its own)', () => {
   const examples = api.authorNotePresetExamples();
-  const pov = examples.find(row => row.id === 'example-pov');
+  assert.deepEqual(examples.map(row => row.id), ['example-quality', 'example-cinematic', 'example-emotion', 'example-romance', 'example-action', 'example-daily', 'example-scenery']);
   assert.ok(examples.every(row => row.builtin && row.id.startsWith('example-') && row.text.length > 100));
-  for (const tag of ['pov hands', 'pov crotch', 'looking at viewer', 'muscular male', 'fat man', 'dark-skinned female', 'the viewer'])
-    assert.ok(pov.text.includes(tag), tag);
-  // A cast entry would bring the persona's whole registered look (hair, face) into the picture.
-  for (const row of examples.filter(item => item.id.startsWith('example-pov')))
-    assert.match(row.text, /Never put them in characters\[\] or new_characters, not even when their hands or body are in frame/, row.id + ': the persona is never a character');
-  assert.doesNotMatch(examples.map(row => row.text).join('\n'), /source: headpat|target: headpat/, 'no contact pair with a viewer who is not in the cast');
+  // POV lives in 내 시점 노트: no example tells the tagger where the viewpoint person goes.
+  assert.doesNotMatch(examples.map(row => row.text).join('\n'), /viewpoint person|pov hands|pov crotch/);
   assert.match(examples.find(row => row.id === 'example-cinematic').text, /wide shot[\s\S]*close-up/);
 });
 
@@ -39,10 +35,10 @@ test('직접 입력 holds the hand-written note: picking a preset never touches 
   assert.equal(first.selected, 'custom');
   assert.deepEqual(first.items.filter(row => !row.builtin), [], 'no extra preset is made for it');
   // A pick: the note shows the example, the selection is saved, 직접 입력 stays.
-  const pov = first.items.find(row => row.id === 'example-pov');
+  const pov = first.items.find(row => row.id === 'example-cinematic');
   await api.setPrompt('author_note', pov.text);
-  const picked = await api.saveAuthorNotePresets({ selected: 'example-pov' });
-  assert.equal(picked.custom, 'my own rules');assert.equal(picked.selected, 'example-pov');
+  const picked = await api.saveAuthorNotePresets({ selected: 'example-cinematic' });
+  assert.equal(picked.custom, 'my own rules');assert.equal(picked.selected, 'example-cinematic');
   const again = await api.listAuthorNotePresets();
   assert.equal(again.custom, 'my own rules', 'going back to 직접 입력 brings the writing back');
   // Typing in 직접 입력 is what changes it.
@@ -53,14 +49,14 @@ test('직접 입력 holds the hand-written note: picking a preset never touches 
 });
 
 test('an older save (before 직접 입력) moves 「내 기존 노트」 into 직접 입력 when the note is now an example', async () => {
-  const pov = api.authorNotePresetExamples().find(row => row.id === 'example-pov');
+  const pov = api.authorNotePresetExamples().find(row => row.id === 'example-cinematic');
   await api.saveAuthorNotePresets([{ id: 'kept-x', name: '내 기존 노트', text: 'the note before the update' }]);
   // Simulate the older shape: items only.
   for (const [key, value] of kv) if (value && typeof value === 'object') kv.set(key, { items: value.items });
   await api.setPrompt('author_note', pov.text);
   const listed = await api.listAuthorNotePresets();
   assert.equal(listed.custom, 'the note before the update');
-  assert.equal(listed.selected, 'example-pov', 'the note on screen is still the example it is');
+  assert.equal(listed.selected, 'example-cinematic', 'the note on screen is still the example it is');
   kv.clear();
 });
 
@@ -76,7 +72,7 @@ test('saved presets round-trip; examples and example ids are never stored', asyn
   const examples = api.authorNotePresetExamples();
   const saved = await api.saveAuthorNotePresets([
     { id: 'mine', name: '  내   POV ', text: 'a\r\nb' },
-    { id: 'example-pov', name: 'shadow', text: 'x' },
+    { id: 'example-cinematic', name: 'shadow', text: 'x' },
     { id: 'mine', name: 'dupe', text: 'y' },
     { name: 'no id', text: 'z' },
     ...examples,
@@ -109,7 +105,7 @@ test('header EXPORT carries 직접 입력, presets and the pick; IMPORT restores
 
 test('an older settings file (no picker) puts its note into 직접 입력 and picks it', async () => {
   await api.setPrompt('author_note', 'current');
-  await api.saveAuthorNotePresets({ custom: 'before', selected: 'example-pov' });
+  await api.saveAuthorNotePresets({ custom: 'before', selected: 'example-cinematic' });
   const doc = JSON.parse(await api.exportSettingsFile());
   delete doc.author_note_presets; doc.prompts = { ...doc.prompts, author_note: 'the note from the old file' };
   assert.equal((await api.importSettingsFile(JSON.stringify(doc))).ok, true);
@@ -117,11 +113,11 @@ test('an older settings file (no picker) puts its note into 직접 입력 and pi
   assert.equal(await api.getPrompt('author_note'), 'the note from the old file');
   assert.equal(listed.custom, 'the note from the old file', 'the old note is 직접 입력');assert.equal(listed.selected, 'custom');
   // A note that is exactly an example's text picks it and leaves 직접 입력 alone.
-  const pov = api.authorNotePresetExamples().find(row => row.id === 'example-pov');
+  const pov = api.authorNotePresetExamples().find(row => row.id === 'example-cinematic');
   doc.prompts.author_note = pov.text;
   await api.importSettingsFile(JSON.stringify(doc));
   const again = await api.listAuthorNotePresets();
-  assert.equal(again.custom, 'the note from the old file');assert.equal(again.selected, 'example-pov');
+  assert.equal(again.custom, 'the note from the old file');assert.equal(again.selected, 'example-cinematic');
   resetNotes();
 });
 
