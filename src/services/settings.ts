@@ -573,6 +573,7 @@ export async function updateSettings(patch: Record<string, unknown>): Promise<Ap
     if ('stream_inline_asset_meta' in card) merged.stream_inline_asset_meta = !['false','0','off'].includes(String(card.stream_inline_asset_meta));
     if ('ui_theme' in card) merged.ui_theme = ['light','dark'].includes(String(card.ui_theme)) ? card.ui_theme as 'light' | 'dark' : 'system';
     if ('ui_tint' in card) merged.ui_tint = ['coral','rose','violet','sky','green'].includes(String(card.ui_tint)) ? card.ui_tint as 'coral' | 'rose' | 'violet' | 'sky' | 'green' : 'gold';
+    if ('ui_width' in card) merged.ui_width = ['wide','wider','full'].includes(String(card.ui_width)) ? card.ui_width as 'wide' | 'wider' | 'full' : 'normal';
     // 그림 창: the picture alone, beside the deck, or off (anything else).
     if ('picture_window' in card) (merged as Record<string, unknown>).picture_window = ['alone','with'].includes(String(card.picture_window)) ? card.picture_window : 'off';
     if ('stream_roster_all' in card) merged.stream_roster_all = ['true','1','on'].includes(String(card.stream_roster_all));

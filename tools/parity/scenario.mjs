@@ -330,6 +330,11 @@ export async function runScenario(N, handles) {
     const looked=(await put('/v1/settings',{card:{ui_theme:'light',ui_tint:'sky'}})).settings.card;
     const odd=(await put('/v1/settings',{card:{ui_theme:'neon',ui_tint:'mud'}})).settings.card;
     if(looked.ui_theme!=='light' || looked.ui_tint!=='sky' || odd.ui_theme!=='system' || odd.ui_tint!=='gold')throw Error('the window\'s look did not save');
+    // PC에서 폭: 보통 unless chosen; one of the three wider ones saves, anything else is 보통 again.
+    if(card.ui_width!=='normal')throw Error(`the window's width must default to normal: ${card.ui_width}`);
+    const widened=(await put('/v1/settings',{card:{ui_width:'wider'}})).settings.card.ui_width;
+    const narrow=(await put('/v1/settings',{card:{ui_width:'huge'}})).settings.card.ui_width;
+    if(widened!=='wider' || narrow!=='normal')throw Error(`the window's width did not save: ${widened}, ${narrow}`);
     // 저장된 캐릭터 목록 전부 보내기 is the user's to switch on (a listed name is written into the story);
     // 외형 없는 인물은 보조 모델로 채우고 생성 is on unless switched off. Both save, and a string is read as the others are.
     if(card.stream_roster_all!==false || card.stream_fill_looks!==true)throw Error(`the saved list must default OFF and filling looks ON: ${card.stream_roster_all}, ${card.stream_fill_looks}`);

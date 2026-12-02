@@ -226,8 +226,10 @@ test('testNai persists posted nai keys and checks every stored token', () => {
 
 test('Oe() collect writes per-family NAI sampler and steps', () => {
   const bundle = read('dist', 'omninexus.js');
-  const start = bundle.indexOf('function Oe()');
-  const end = bundle.indexOf('function ba()', start);
+  // The frozen UI's Oe(), by how that build is spaced: our own minified code may also come to name a function Oe
+  // (`function Oe(){`, the tag studio's did once a setting was added), and the first of those is not this one.
+  const start = bundle.indexOf('function Oe() {');
+  const end = bundle.indexOf('function ba() {', start);
   assert.ok(start >= 0 && end > start, 'built Oe() not found');
   const body = bundle.slice(start, end);
   assert.match(body, /nx-nai-steps-v5/);

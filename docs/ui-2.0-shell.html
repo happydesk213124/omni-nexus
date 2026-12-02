@@ -75,7 +75,9 @@ main { overflow: auto; overscroll-behavior: contain; scroll-behavior: smooth; sc
 .find .wipe:hover { color: var(--text); background: var(--ghost); }
 .find:has(input:placeholder-shown) .wipe { display: none; }
 .find input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
-.wrap { max-width: 720px; margin: 0 auto; padding: 4px 16px 96px; }
+/* the page's width on a wide screen is the reader's (관리 › 보기 › PC에서 폭); a phone is as wide as it is */
+.wrap { max-width: var(--wrap-w, 720px); margin: 0 auto; padding: 4px 16px 96px; }
+@media (max-width: 899px) { .row[data-id="pcWidth"] { display: none; } }
 @media (min-width: 900px) {
   .app { grid-template-columns: 232px 1fr; }
   .rail { display: flex; flex-direction: column; gap: 2px; padding: 16px 10px; border-right: 1px solid var(--line); overflow: auto; }
@@ -247,7 +249,7 @@ input[type="range"] { width: 120px; accent-color: var(--accent); }
 .shade.on { opacity: 1; pointer-events: auto; }
 .sheet { position: fixed; z-index: 21; left: 0; right: 0; bottom: 0; top: 6dvh; display: flex; flex-direction: column; border-radius: 22px 22px 0 0; background: var(--bg); transform: translateY(102%); transition: transform .32s var(--ease); }
 .sheet.on { transform: none; }
-@media (min-width: 900px) { .sheet { left: auto; top: 0; width: 460px; border-radius: 0; border-left: 1px solid var(--line); transform: translateX(102%); } }
+@media (min-width: 900px) { .sheet { left: auto; top: 0; width: var(--sheet-w, 460px); border-radius: 0; border-left: 1px solid var(--line); transform: translateX(102%); } }
 .sheet header { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; }
 .sheet header b { flex: 1; font-size: var(--f-l); }
 .sheet header em { font-style: normal; font-size: var(--f-s); color: var(--mute); }
@@ -1670,6 +1672,7 @@ AREAS.manage = { name: '관리', old: '화면 · 색 · 백업 · 문제 해결 
   { t: '보기', rows: [
     { id: 'theme', n: '밝기', k: 'seg', v: 'sys', o: [['sys', '시스템 따라'], ['light', '밝게'], ['dark', '어둡게']], old: '새 기능' },
     { id: 'tint', n: '색', k: 'tint', v: 'gold', old: '새 기능' },
+    { id: 'pcWidth', n: 'PC에서 폭', k: 'seg', v: 'normal', o: [['normal', '보통'], ['wide', '넓게'], ['wider', '더 넓게'], ['full', '꽉 차게']], wide: true, old: '새 기능' },
   ] },
   ...AREAS.screen.sections, ...AREAS.backup.sections, ...AREAS.debug.sections, ...AREAS.news.sections,
 ] };
@@ -2222,6 +2225,7 @@ const BIND = [
   ['#power', 'card.power', { v: true }],
   ['#theme', 'card.ui_theme', { v: 'sys', special: 'theme' }],
   ['#tint', 'card.ui_tint', { v: 'gold' }],
+  ['manage/보기/PC에서 폭', 'card.ui_width', { v: 'normal' }],
   // 그림
   ['draw/언제 그릴까/답장이 오면 자동으로', 'card.auto_gen_on_reply', { v: true }],
   ['draw/언제 그릴까/답장이 오면 자동으로>짧은 답장은 건너뛰기', 'card.auto_gen_char_limit_enabled', { v: false }],
@@ -2607,6 +2611,7 @@ const SAY = {
   '그 옷의 목소리': '대사에 그 옷이 적혀 있으면 이 목소리로 읽어요.',
   '요청': '폴더 나누기, 이름, 태그를 말로 시켜요. 적용 전에 확인해요.',
   '설명': '누구인지, 어떻게 생겼는지 적어요. 글 모델을 한 번 써요.',
+  'PC에서 폭': '넓은 화면에서 설정 창 내용이 차지하는 폭이에요.',
   '앞 글자': '소리 낱말 앞에 적는 글자예요.',
   '뒤 글자': '소리 낱말 뒤에 적는 글자예요.',
   '에셋 태거 노트': '외형과 옷을 읽는 모델에게 전하는 말이에요.',
@@ -3331,11 +3336,15 @@ function chatHtml() {
     + `<div class="dock">${fvHtml()}</div>${overlayHtml()}</div>`;
 }
 
+const PC_WIDTHS = { normal: ['720px', '460px'], wide: ['960px', '520px'], wider: ['1200px', '580px'], full: ['none', '640px'] };
 function applyTheme() {
   const mode = V.theme === 'sys' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : V.theme;
   const root = document.documentElement, [accent, ink, asText] = TINTS[V.tint][mode === 'light' ? 'l' : 'd'];
   root.dataset.mode = mode;
   root.style.setProperty('--accent', accent); root.style.setProperty('--accent-ink', ink); root.style.setProperty('--accent-text', asText);
+  // 관리 › 보기 › PC에서 폭: the page and the side sheet, wider together (CSS uses them from 900px up only)
+  const [page, side] = PC_WIDTHS[V.pcWidth] || PC_WIDTHS.normal;
+  root.style.setProperty('--wrap-w', page); root.style.setProperty('--sheet-w', side);
 }
 function draw() {
   HOOKS.sync?.({ V, R, sheet, stack });

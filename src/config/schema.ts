@@ -381,6 +381,7 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
   // The 2.0 window's look: the device's light or dark unless one is chosen, and one of six accents (gold, the mark's).
   card.ui_theme = ['light', 'dark'].includes(String(card.ui_theme)) ? card.ui_theme : 'system';
   card.ui_tint = ['coral', 'rose', 'violet', 'sky', 'green'].includes(String(card.ui_tint)) ? card.ui_tint : 'gold';
+  card.ui_width = ['wide', 'wider', 'full'].includes(String(card.ui_width)) ? card.ui_width : 'normal';
   // The whole saved list is opt-in (a listed name is written into the story); filling missing looks is on unless switched off.
   card.stream_roster_all = ['true', '1', 'on'].includes(String(card.stream_roster_all));
   card.stream_fill_looks = !['false', '0', 'off'].includes(String(card.stream_fill_looks));

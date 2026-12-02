@@ -376,9 +376,9 @@ const normalize = (root) => {
         // The marks its blocks are written in (스트리밍 태그 괄호): 1.x has no blocks at all. The same
         // settings.stream_inline_contract step asserts its default, saving and the fallback for an unknown value.
         if (k === 'stream_tag_bracket') continue;
-        // The 2.0 settings window's look (light or dark, the accent): 1.x has one look and no such keys. The
+        // The 2.0 settings window's look (light or dark, the accent, how wide its page is on a PC): 1.x has one look and no such keys. The
         // settings.stream_inline_contract step asserts their defaults, saving and the fallback for an unknown value.
-        if (k === 'ui_theme' || k === 'ui_tint') continue;
+        if (k === 'ui_theme' || k === 'ui_tint' || k === 'ui_width') continue;
         // Two more options of streaming tags, which 1.x does not have at all: the whole saved list for the story
         // model, and the character LLM writing the looks of someone a block draws with none. The same
         // settings.stream_inline_contract step asserts their defaults (off, on), saving and coercion.
