@@ -259,14 +259,15 @@ export async function runScenario(N, handles) {
   await rec('settings.frame_contract', async () => {
     const initial = (await get('/v1/settings')).settings.card;
     if (!('frame_tags' in initial)) return {unsupported:true};
-    for (const key of ['frame_tags', 'pov_hands_only']) {
-      if (initial[key] !== false) throw new Error(`${key} must start off`);
-      const on = (await put('/v1/settings', {card:{[key]:true}})).settings.card;
-      if (on[key] !== true) throw new Error(`${key} must persist`);
-      const off = (await put('/v1/settings', {card:{[key]:false}})).settings.card;
-      if (off[key] !== false) throw new Error(`${key} must turn off`);
+    // 화면에 보이는 것만 starts on (and turns off and back); POV 손만 starts off.
+    for (const [key, start] of [['frame_tags', true], ['pov_hands_only', false]]) {
+      if (initial[key] !== start) throw new Error(`${key} must start ${start ? 'on' : 'off'}`);
+      const flip = (await put('/v1/settings', {card:{[key]:!start}})).settings.card;
+      if (flip[key] !== !start) throw new Error(`${key} must persist`);
+      const back = (await put('/v1/settings', {card:{[key]:start}})).settings.card;
+      if (back[key] !== start) throw new Error(`${key} must turn back`);
     }
-    return {defaultOff:true,persists:true};
+    return {frameOn:true,handsOff:true,persists:true};
   });
   await rec('settings.genitals_when_visible_contract', async () => {
     const initial = (await get('/v1/settings')).settings.card;
@@ -1035,6 +1036,40 @@ export async function runScenario(N, handles) {
       kept: kept?.costumes?.[1]?.image_hash === hash && kept?.costumes?.[1]?.ref_use === 'own' && kept?.ref_use === 'off' && kept?.ref_strength === 2.5,
       cleared: cleared?.ok === true && cleared.costume === 1 && !after?.costumes?.[1]?.image_hash && after?.costumes?.[1]?.ref_use === 'own',
       nobody: nobody?.ok === false,
+    };
+  });
+  // 2.0-only: a character drawn after their picture their own way (정밀 참고 · Vibe · 안 씀, '' as the settings say) and
+  // a Fidelity of their own; nonsense is as the settings say, and a blank Fidelity is cleared.
+  await rec('char_ref_own.roundtrip', async () => {
+    const session_id = 'sess_char_ref_own', who = { id: 'cro-mina', name: 'CharRefOwnMina', appearance: '1girl', attire: 'coat' };
+    const list = async () => (await get(`/v1/characters?session_id=${session_id}`))?.characters?.find(row => row.id === who.id);
+    await post('/v1/characters', { session_id, character: { ...who, ref_use: 'vibe', ref_strength: 0.7, ref_fidelity: 0.4 } });
+    const vibe = await list();
+    await post('/v1/characters', { session_id, character: { ...who, ref_use: 'image', ref_fidelity: 7 } });
+    const image = await list();
+    await post('/v1/characters', { session_id, character: { ...who, ref_use: 'sideways', ref_fidelity: '' } });
+    const cleared = await list();
+    return {
+      vibe: vibe?.ref_use === 'vibe' && vibe?.ref_strength === 0.7 && vibe?.ref_fidelity === 0.4,
+      image: image?.ref_use === 'image' && image?.ref_fidelity === 1 && image?.ref_strength === 0.7,
+      cleared: !cleared?.ref_use && !cleared?.ref_fidelity,
+    };
+  });
+  // 2.0-only: a chat draws by a main tagger note preset of its own (이 채팅 노트 › 메인 태거 노트 프리셋); the pick is
+  // kept beside the note, cleared by '', and a note that never had one answers without the key (as 1.x's does).
+  await rec('chat_main_note.roundtrip', async () => {
+    // The scenario's own chat (a note needs a chat that exists); its note is put back as it was after.
+    const session_id = 'risu_937274804192db48';
+    const before = await get(`/v1/session-author-note?session_id=${session_id}`);
+    const picked = await put('/v1/session-author-note', { session_id, suffix: 'rain', main_note: 'example-default' });
+    const kept = await put('/v1/session-author-note', { session_id, suffix: 'rain, night' });
+    const cleared = await put('/v1/session-author-note', { session_id, main_note: '' });
+    await put('/v1/session-author-note', { session_id, prefix: before?.prefix ?? '', suffix: before?.suffix ?? '' });
+    return {
+      none: before?.ok !== false && !('main_note' in (before || {})),
+      picked: picked?.main_note === 'example-default' && picked?.suffix === 'rain',
+      kept: kept?.main_note === 'example-default' && kept?.suffix === 'rain, night',
+      cleared: !('main_note' in (cleared || {})) && cleared?.suffix === 'rain, night',
     };
   });
   await rec('char_cmd_presets.put', () => put('/v1/character-command-presets', {

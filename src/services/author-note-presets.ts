@@ -64,6 +64,16 @@ export async function saveAuthorNotePresets(body: unknown): Promise<ApiResult> {
   return shape(next);
 }
 
+/** A main tagger note preset's text by its id ('custom': the 직접 입력 text); null when there is none by that id. */
+export async function authorNotePresetText(id: string): Promise<string | null> {
+  const key = clipId(id);
+  if (!key) return null;
+  const stored = await load();
+  if (key === CUSTOM_NOTE_ID) return stored.custom;
+  const row = [...stored.items, ...examples()].find(one => one.id === key);
+  return row ? row.text : null;
+}
+
 /** What a settings file carries: the saved presets, 직접 입력 and the pick (examples ship with the plugin). */
 export async function exportAuthorNotePresets(): Promise<Stored> {
   const stored = await load();

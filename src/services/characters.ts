@@ -4,6 +4,7 @@ import { activeRoster, mergeSessionAndGlobalRoster } from '../domain/character/r
 import { readCharacterRoster, mutateCharacterRoster } from '../storage/character-roster';
 import { givenNameDuplicates, mergedGivenNames } from '../domain/character/save-identity';
 import { appendDuplicateCostumes, describeCharacterCostumes } from '../domain/character/save-costumes';
+import { characterRefUse } from '../domain/character/costume';
 /**
  * Bot-owned character rosters. Storage resolves chat aliases to one disabled
  * character-lore entry; it never reads legacy plugin/global roster rows.
@@ -182,9 +183,11 @@ function characterRosterView(stored: CharacterRecord[], scope: string): Characte
     if (castId) rec.cast_id = castId;
     if (row.disabled === true) rec.disabled = true;
     if (row.pov_reference === true) rec.pov_reference = true;
-    // This character's own reference rows (off, and a Strength of their own): only when set.
-    if (row.ref_use === 'off') rec.ref_use = 'off';
+    // This character's own reference rows (how, and a Strength and Fidelity of their own): only when set.
+    const refUse = characterRefUse(row.ref_use);
+    if (refUse) rec.ref_use = refUse;
     if (Number(row.ref_strength) > 0) rec.ref_strength = Number(row.ref_strength);
+    if (Number(row.ref_fidelity) > 0) rec.ref_fidelity = Number(row.ref_fidelity);
     rec.tags = fullTags(rec);
     const cid = cleanText(rec.id, 200);
     if (cid) {

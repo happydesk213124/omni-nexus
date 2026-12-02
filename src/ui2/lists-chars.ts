@@ -1,12 +1,14 @@
 import type { CharacterRecord } from '../core/types';
-import { uuid } from '../core/util/text';
-import { COSTUME_FIELDS, costumeRefUse } from '../domain/character/costume';
+import { risuHost } from '../core/host';
+import { unifiedSessionIdForCharacter, uuid } from '../core/util/text';
+import { characterRefUse, COSTUME_FIELDS, costumeRefUse } from '../domain/character/costume';
 import { normalizeGender } from '../domain/character/identity';
-import type { LookFolder } from '../domain/character/folders';
+import { FOLDER_LOOK_FIELDS, type LookFolder } from '../domain/character/folders';
 import { getCharRefAssetBytes } from '../services/char-ref-module';
 import { deleteCharacter, upsertCharacter } from '../services/characters';
 import { characterFolders, saveCharacterFolders } from '../services/folders';
 import { rosterStoreMode, setRosterStoreMode, type RosterStoreMode } from '../services/roster-store';
+import { characterDirectory } from '../storage/character-directory';
 import type { AssetJob } from './assets';
 import { giveVoices } from './chars-voice';
 import type { Item, ListTools, Provider, Query } from './lists';
@@ -23,16 +25,22 @@ import { actions, addStore } from './store';
  * fields hold, so a change to it is written to both; a change to another costume touches only that costume ('[base]'
  * there means "as the default", shown as an empty field).
  */
-type Scope = 'session' | 'global';
+/** 이 채팅 (the open bot's), 전역 캐릭터, and 다른 채팅 (another bot's, picked from its tiles without opening it). */
+type Scope = 'session' | 'global' | 'other';
 type Costume = Record<string, unknown> & { name?: string; note?: string; image_hash?: string; ref_use?: string };
 const GLOBAL = '__global__';
 const FOLDER = 'folder:';
 const bridge = globalThis as typeof globalThis & { __OMNI_FLUSH_CHARACTERS__?: () => Promise<void>; __OMNI_REFRESH_CHARACTER_SCOPE__?: (target: string) => Promise<void> };
 
 let target = { session_id: '', character_id: '' };
-const rows: Record<Scope, CharacterRecord[]> = { session: [], global: [] };
-const dirs: Record<Scope, LookFolder[]> = { session: [], global: [] };
-const inside: Record<Scope, string> = { session: '', global: '' };
+const rows: Record<Scope, CharacterRecord[]> = { session: [], global: [], other: [] };
+const dirs: Record<Scope, LookFolder[]> = { session: [], global: [], other: [] };
+const inside: Record<Scope, string> = { session: '', global: '', other: '' };
+/** 다른 채팅: the bot picked there (its roster is kept under the one address every chat of a bot's shares). */
+interface OtherBot { id: string; name: string; image: string }
+let other: OtherBot | null = null;
+let bots: OtherBot[] | null = null, botsReading = false;
+const BOT = 'more:bot:', BOTS = 'more:bots', NOTHING = 'more:none';
 let scopeNow: Scope = 'session';
 let editing: { scope: Scope; id: string } = { scope: 'session', id: '' };
 /** The costume the sheet is showing (an index into the character's costumes). */
@@ -43,7 +51,11 @@ let asked = 0;
 export function onCharacters(redraw: () => void): void { changed = redraw; }
 /** The character the sheet is editing, and the bot whose chat the list is open on (for the tabs kept in other files). */
 export const currentCharacter = (): CharacterRecord | undefined => current();
-export const openBot = (): string => target.character_id;
+export const openBot = (): string => botOf(editing.scope);
+/** Whether a bot's chat is open (the settings were opened from one): with none, 이 채팅 has no roster. */
+export const chatOpen = (): boolean => !!(actions()?.characterTarget?.()?.session_id || target.session_id);
+/** Whether 다른 채팅 has a bot picked (its people are on show, not the bots). */
+export const otherPicked = (): boolean => !!other;
 /** Whether the list is showing the shared roster (전역 캐릭터): what a new character made from the ⋯ menu joins. */
 export const listIsGlobal = (): boolean => scopeNow === 'global';
 
@@ -56,7 +68,7 @@ export async function planTell(instruction: string, lore: boolean): Promise<Tell
   const record = current();
   if (!record) throw new Error('고칠 캐릭터를 찾지 못했어요');
   if (!instruction.trim()) throw new Error('무엇을 고칠지 적어 주세요');
-  const reply = await actions()?.request?.('/v1/characters/command-plan', { scope: scopeId(editing.scope), character_id: target.character_id, session_id: target.session_id, instruction: instruction.trim(), ids: [editing.id], lore, xnai: lore }, 180000) as { ok?: boolean; error?: { message?: string }; empty?: boolean; plan?: { edits?: Array<{ log?: string }>; deletes?: unknown[]; adds?: unknown[] } } | undefined;
+  const reply = await actions()?.request?.('/v1/characters/command-plan', { scope: scopeId(editing.scope), character_id: botOf(editing.scope), session_id: sessionOf(editing.scope), instruction: instruction.trim(), ids: [editing.id], lore, xnai: lore }, 180000) as { ok?: boolean; error?: { message?: string }; empty?: boolean; plan?: { edits?: Array<{ log?: string }>; deletes?: unknown[]; adds?: unknown[] } } | undefined;
   if (!reply || reply.ok === false) throw new Error(reply?.error?.message || '모델이 답하지 않았어요');
   const edits = reply.plan?.edits || [];
   if (reply.empty || !edits.length) return null;
@@ -64,11 +76,14 @@ export async function planTell(instruction: string, lore: boolean): Promise<Tell
   return { log: edits.map(row => String(row.log || '')).filter(Boolean).join(' / ').slice(0, 300), plan: { edits, deletes: [], adds: [] } };
 }
 export async function applyTell(plan: unknown): Promise<void> {
-  const reply = await actions()?.request?.('/v1/characters/command-apply', { scope: scopeId(editing.scope), character_id: target.character_id, session_id: target.session_id, plan }, 60000) as { ok?: boolean; error?: { message?: string } } | undefined;
+  const reply = await actions()?.request?.('/v1/characters/command-apply', { scope: scopeId(editing.scope), character_id: botOf(editing.scope), session_id: sessionOf(editing.scope), plan }, 60000) as { ok?: boolean; error?: { message?: string } } | undefined;
   if (!reply || reply.ok === false) throw new Error(reply?.error?.message || '고치지 못했어요');
   await loadCharacters(true);
 }
-const scopeId = (scope: Scope): string => (scope === 'global' ? GLOBAL : target.session_id);
+const scopeId = (scope: Scope): string => (scope === 'global' ? GLOBAL : scope === 'other' ? (other ? unifiedSessionIdForCharacter(other.id) : '') : target.session_id);
+/** The chat and bot a character's routes go with: 다른 채팅's bot for its people, else the chat that is open. */
+const sessionOf = (scope: Scope): string => (scope === 'other' ? scopeId('other') : target.session_id);
+const botOf = (scope: Scope): string => (scope === 'other' ? other?.id || '' : target.character_id);
 const current = (): CharacterRecord | undefined => rows[editing.scope].find(row => String(row.id) === editing.id);
 const costumesOf = (record: CharacterRecord): Costume[] => (Array.isArray(record.costumes) && record.costumes.length ? record.costumes as unknown as Costume[] : [{ name: 'default' }]);
 
@@ -82,8 +97,43 @@ export async function loadCharacters(force = false): Promise<void> {
     rows.session = reply?.characters || []; rows.global = reply?.global || [];
     [dirs.session, dirs.global] = await Promise.all([target.session_id ? characterFolders(target.session_id, target.character_id) : Promise.resolve([]), characterFolders(GLOBAL)]);
   } catch { /* the list stays as it was */ }
+  if (other) await loadOther(other);
   rosterPlace = await rosterStoreMode().catch(() => rosterPlace);
   changed();
+}
+/** 다른 채팅: the picked bot's people and folders, read as 「다른 봇에서 가져오기」 reads them. */
+async function loadOther(bot: OtherBot): Promise<void> {
+  try {
+    const session = unifiedSessionIdForCharacter(bot.id);
+    const reply = await actions()?.request?.(`/v1/characters?session_id=${encodeURIComponent(session)}&character_id=${encodeURIComponent(bot.id)}`) as { characters?: CharacterRecord[] } | undefined;
+    if (other !== bot) return;
+    rows.other = (reply?.characters || []).filter(row => row && row.name);
+    dirs.other = await characterFolders(session, bot.id);
+  } catch { /* the list stays as it was */ }
+}
+/** Every bot there is but the one whose chat is open (that one is 이 채팅), each with its picture. */
+async function loadBots(): Promise<void> {
+  if (botsReading) return;
+  botsReading = true;
+  try {
+    const list = await characterDirectory();
+    bots = (list || []).map(row => ({ id: row.chaId || row.id, name: row.name || '이름 없는 봇', image: typeof row.image === 'string' ? row.image : '' })).filter(row => row.id && row.id !== target.character_id);
+  } catch { bots = []; }
+  botsReading = false;
+  changed();
+}
+/** A bot's picture (its Risu avatar), read once. */
+const avatars = new Map<string, string>();
+function avatarOf(bot: OtherBot): string {
+  if (!bot.image) return '';
+  const kept = avatars.get(bot.image);
+  if (kept !== undefined) return kept;
+  avatars.set(bot.image, '');
+  void Promise.resolve(risuHost()?.readImage?.(bot.image)).then(raw => {
+    const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
+    if (bytes?.byteLength) { avatars.set(bot.image, URL.createObjectURL(new Blob([bytes.slice()]))); changed(); }
+  }, () => { /* the tile shows its letter */ });
+  return '';
 }
 
 /**
@@ -154,7 +204,7 @@ const base64 = async (file: Blob): Promise<string> => {
 };
 /** A picture route of one character: who it is and which roster it is in go with every call. */
 async function shot(path: string, more: Record<string, unknown> = {}, timeout = 60000): Promise<Record<string, unknown>> {
-  const reply = await actions()?.request?.(path, { character_id: editing.id, scope: scopeId(editing.scope), session_id: target.session_id, ...more }, timeout) as (Record<string, unknown> & { ok?: boolean; error?: { message?: string } }) | undefined;
+  const reply = await actions()?.request?.(path, { character_id: editing.id, scope: scopeId(editing.scope), session_id: sessionOf(editing.scope), ...more }, timeout) as (Record<string, unknown> & { ok?: boolean; error?: { message?: string } }) | undefined;
   if (!reply || reply.ok === false) throw new Error(reply?.error?.message || '요청에 실패했어요');
   await loadCharacters(true);
   return reply;
@@ -163,17 +213,25 @@ async function shot(path: string, more: Record<string, unknown> = {}, timeout = 
 const GENDER: Record<string, string> = { girl: '여', boy: '남', other: '기타' };
 function items(query: Query): Item[] {
   void loadCharacters();
-  scopeNow = query.scope === 1 ? 'global' : 'session';
-  const list = rows[scopeNow], folders = dirs[scopeNow], words = query.find.trim().toLowerCase();
+  scopeNow = query.scope === 1 ? 'global' : query.scope === 2 ? 'other' : 'session';
+  const words = query.find.trim().toLowerCase();
+  // 다른 채팅 before a bot is picked: the bots, as tiles with their pictures; a tap opens that bot's people.
+  if (scopeNow === 'other' && !other) {
+    if (!bots) { void loadBots(); return [['봇을 찾는 중…', '', '', NOTHING]]; }
+    const shown = bots.filter(bot => !words || bot.name.toLowerCase().includes(words));
+    return shown.length ? shown.map((bot): Item => [bot.name, '채팅', '', BOT + bot.id, avatarOf(bot)]) : [[bots.length ? '맞는 봇이 없어요' : '다른 봇이 없어요', '', '', NOTHING]];
+  }
+  const list = rows[scopeNow], folders = dirs[scopeNow];
+  const back: Item[] = scopeNow === 'other' && other ? [['‹ 채팅 목록', other.name, '', BOTS, avatarOf(other)]] : [];
   const tile = (row: CharacterRecord): Item => {
     const count = costumesOf(row).length;
     return [row.name, [GENDER[String(row.gender || '')] || '', count > 1 ? `코스튬 ${count}벌` : ''].filter(Boolean).join(' · '), (row as { disabled?: boolean }).disabled ? '!꺼짐' : '', String(row.id), pictureOf(row)];
   };
-  if (words) return list.filter(row => [row.name, ...(row.aliases || []), row.original, row.appearance, row.attire].join(' ').toLowerCase().includes(words)).map(tile);
+  if (words) return [...back, ...list.filter(row => [row.name, ...(row.aliases || []), row.original, row.appearance, row.attire].join(' ').toLowerCase().includes(words)).map(tile)];
   const here = inside[scopeNow];
   if (here) { const folder = folders.find(row => row.id === here), members = new Set(folder?.members || []); return [['‹ 전체', folder?.name || '', '', FOLDER], ...list.filter(row => members.has(String(row.id))).map(tile)]; }
   const filed = new Set(folders.flatMap(folder => folder.members));
-  return [...folders.map((folder): Item => [`📁 ${folder.name}`, `${folder.members.filter(id => list.some(row => String(row.id) === id)).length}명`, '', FOLDER + folder.id]), ...list.filter(row => !filed.has(String(row.id))).map(tile)];
+  return [...back, ...folders.map((folder): Item => [`📁 ${folder.name}`, `${folder.members.filter(id => list.some(row => String(row.id) === id)).length}명${folder.memo ? ' · 메모' : ''}`, '', FOLDER + folder.id]), ...list.filter(row => !filed.has(String(row.id))).map(tile)];
 }
 
 /** One character saved: whatever the frozen UI had typed goes first, and its copy of the roster is read again after. */
@@ -193,12 +251,62 @@ async function remove(scope: Scope, ids: string[]): Promise<void> {
 async function move(id: string, from: Scope, to: Scope): Promise<void> {
   const row = rows[from].find(one => String(one.id) === id);
   if (!row || from === to) return;
-  if (to === 'session' && !target.session_id) throw new Error('봇과의 채팅을 연 뒤에 옮길 수 있어요');
+  if (!scopeId(to)) throw new Error('봇과의 채팅을 연 뒤에 옮길 수 있어요');
   await bridge.__OMNI_FLUSH_CHARACTERS__?.();
   await upsertCharacter(scopeId(to), row);
   await deleteCharacter(scopeId(from), id);
   for (const scope of [from, to]) await bridge.__OMNI_REFRESH_CHARACTER_SCOPE__?.(scopeId(scope)).catch(() => {});
   await loadCharacters(true);
+}
+
+/**
+ * 캐릭터 › 폴더 › 수정: the folder's name, its memo (what the character model files a new person by; a folder with
+ * none is never shown to it), where its people are kept, and the looks every member is drawn with (폴더 공통 태그,
+ * joined to a member only as a shot is built). Each change is saved at once.
+ */
+let folderAt: { scope: Scope; id: string } = { scope: 'session', id: '' };
+const folderNow = (): LookFolder | undefined => dirs[folderAt.scope].find(row => row.id === folderAt.id);
+/** The folder sheet is opened for a folder tile of the list on show (its id after `folder:`). */
+export function openFolder(arg: string): void { folderAt = { scope: scopeNow, id: arg.startsWith(FOLDER) ? arg.slice(FOLDER.length) : arg }; }
+export const folderTitle = (): string => `📁 ${folderNow()?.name || '폴더'}`;
+async function saveFolders(scope: Scope, list: LookFolder[]): Promise<void> {
+  dirs[scope] = await saveCharacterFolders(scopeId(scope), botOf(scope), list);
+  changed();
+}
+addStore('cfd', {
+  get: () => {
+    const folder = folderNow();
+    if (!folder) return undefined;
+    return { name: folder.name, memo: folder.memo || '', store: folder.store || '', ...Object.fromEntries(FOLDER_LOOK_FIELDS.map(key => [key, String(folder[key] || '')])) };
+  },
+  set: async patch => {
+    const folder = folderNow(), scope = folderAt.scope;
+    if (!folder) return;
+    const next: LookFolder = { ...folder };
+    if (typeof patch.name === 'string') { if (!patch.name.trim()) throw new Error('폴더 이름은 비울 수 없어요'); next.name = patch.name.trim().slice(0, 80); }
+    if (typeof patch.memo === 'string') next.memo = patch.memo.trim();
+    if (typeof patch.store === 'string') { if (patch.store === 'plugin') next.store = 'plugin'; else delete next.store; }
+    for (const key of FOLDER_LOOK_FIELDS) if (typeof patch[key] === 'string') next[key] = String(patch[key]).trim();
+    await saveFolders(scope, dirs[scope].map(row => (row.id === folder.id ? next : row)));
+  },
+});
+/** A folder's buttons under the list (it is picked with one tap and opened with a second). */
+function folderAct(id: string, what: string, tools: ListTools): boolean {
+  const scope = scopeNow, folder = dirs[scope].find(row => row.id === id);
+  if (!folder) return false;
+  const fail = (error: unknown): void => tools.toast(String((error as Error)?.message || error).slice(0, 160));
+  if (what === '들어가기') { inside[scope] = id; tools.redraw(); return true; }
+  // A copy keeps the memo and the shared looks, and no one: a character sits in one folder at most.
+  if (what === '복제') {
+    const copy: LookFolder = { ...structuredClone(folder), id: `folder_${Date.now().toString(36)}`, name: `${folder.name} 복사`.slice(0, 80), members: [] };
+    void saveFolders(scope, [...dirs[scope], copy]).then(() => { tools.toast('폴더를 복제했어요 · 사람은 옮기지 않았어요'); tools.redraw(); }, fail);
+    return true;
+  }
+  if (what === '삭제') {
+    tools.confirm(`「${folder.name}」 폴더 지우기 (안의 캐릭터는 지우지 않고 밖으로 나와요)`, async () => { await saveFolders(scope, dirs[scope].filter(row => row.id !== id)); tools.toast('폴더를 지웠어요'); tools.redraw(); });
+    return true;
+  }
+  return false;
 }
 
 const LOCKS = ['attire_locked', 'bottoms_locked', 'accessories_locked'] as const;
@@ -218,7 +326,8 @@ addStore('chr', {
       costumeRef: ref === 'own' ? '' : ref,
       // 성별 of the costume being edited: the default costume's is the character's own.
       costumeGender: String(look.gender || (index === 0 ? record.gender || '' : '')),
-      refUse: record.ref_use === 'off' ? 'off' : '', refStrength: record.ref_strength ? String(record.ref_strength) : '',
+      refUse: characterRefUse(record.ref_use), refStrength: record.ref_strength ? String(record.ref_strength) : '',
+      refFidelity: (record as { ref_fidelity?: number }).ref_fidelity ? String((record as { ref_fidelity?: number }).ref_fidelity) : '',
       ...Object.fromEntries(LOCKS.map(key => [key, record[key] !== false])),
       // The default costume's looks are the character's own fields; a costume made before a field existed has no key for it.
       // Past the default a field that is '[base]' (as the default) shows empty, with 「기본과 같게」 as its placeholder.
@@ -238,8 +347,15 @@ addStore('chr', {
     if (typeof patch.aliases === 'string') { await save(editing.scope, { ...base, aliases: split(patch.aliases) }); return; }
     if (typeof patch.original === 'string') { await save(editing.scope, { ...base, original: patch.original }); return; }
     for (const key of LOCKS) if (typeof patch[key] === 'boolean') { await save(editing.scope, { ...base, [key]: patch[key] }); return; }
-    // 이 캐릭터의 참고: off or as the settings say, and a Strength of their own (blank: the settings').
-    if (typeof patch.refUse === 'string') { await save(editing.scope, { ...base, ref_use: patch.refUse === 'off' ? 'off' : '' }); return; }
+    // 이 캐릭터만: drawn after their picture as 정밀 참고, Vibe, never, or as the settings say, and a Strength and a
+    // Fidelity of their own (blank: the settings').
+    if (typeof patch.refUse === 'string') { await save(editing.scope, { ...base, ref_use: characterRefUse(patch.refUse) }); return; }
+    if (typeof patch.refFidelity === 'string') {
+      const text = patch.refFidelity.trim(), fidelity = Number(text);
+      if (text && !(fidelity >= 0.01 && fidelity <= 1)) throw new Error('0.01에서 1 사이 숫자를 적어 주세요');
+      await save(editing.scope, { ...base, ref_fidelity: text ? fidelity : '' });
+      return;
+    }
     if (typeof patch.refStrength === 'string') {
       const text = patch.refStrength.trim(), strength = Number(text);
       if (text && !(strength >= 0.01 && strength <= 5)) throw new Error('0.01에서 5 사이 숫자를 적어 주세요');
@@ -297,7 +413,7 @@ export function costumeState(): { index: number; male: boolean } {
  * character whose sheet is open. Only what the picture said: a field it left empty keeps what is written.
  */
 async function readLooks(record: CharacterRecord, file: File, note: string): Promise<{ looks: Record<string, string>; gender: string }> {
-  const read = await actions()?.request?.('/v1/characters/analyze-asset', { image_b64: await base64(file), name: record.name, aliases: record.aliases || [], asset_name: file.name, session_id: target.session_id, character_id: target.character_id, ...(note ? { instruction: note } : {}) }, 180000) as (Record<string, unknown> & { ok?: boolean; error?: { message?: string } }) | undefined;
+  const read = await actions()?.request?.('/v1/characters/analyze-asset', { image_b64: await base64(file), name: record.name, aliases: record.aliases || [], asset_name: file.name, session_id: sessionOf(editing.scope), character_id: botOf(editing.scope), ...(note ? { instruction: note } : {}) }, 180000) as (Record<string, unknown> & { ok?: boolean; error?: { message?: string } }) | undefined;
   if (!read || read.ok === false) throw new Error(read?.error?.message || '그림을 읽지 못했어요');
   const looks = Object.fromEntries(COSTUME_FIELDS.map(key => [key, String(read[key] ?? '').trim()]).filter(([, value]) => value));
   if (!Object.keys(looks).length) throw new Error(`「${file.name}」에서 읽은 외형이 없어요`);
@@ -388,7 +504,21 @@ export async function findCharacter(name: string): Promise<{ global: boolean; id
 
 export const CHAR_LIST: Provider = {
   items,
-  pick(id) { if (!id.startsWith(FOLDER)) return false; inside[scopeNow] = id.slice(FOLDER.length); return true; },
+  pick(id) {
+    // 다른 채팅: a bot's tile opens its people; 「‹ 채팅 목록」 goes back to the bots.
+    if (id === NOTHING) return true;
+    if (id === BOTS) { other = null; rows.other = []; dirs.other = []; inside.other = ''; return true; }
+    if (id.startsWith(BOT)) {
+      const bot = bots?.find(row => row.id === id.slice(BOT.length));
+      if (!bot) return false;
+      other = bot; rows.other = []; dirs.other = []; inside.other = '';
+      void loadOther(bot).then(changed);
+      return true;
+    }
+    if (!id.startsWith(FOLDER)) return false;
+    inside[scopeNow] = id.slice(FOLDER.length);
+    return true;
+  },
   open(id) {
     const row = rows[scopeNow].find(one => String(one.id) === id);
     if (row) { editing = { scope: scopeNow, id }; at = Math.max(0, Math.min(costumesOf(row).length - 1, Number(row.active_costume) || 0)); return; }
@@ -401,6 +531,8 @@ export const CHAR_LIST: Provider = {
     void save(scopeNow, { id: editing.id, name, aliases: [], appearance: '', attire: '', bottoms: '', accessories: '' }).catch(() => { /* the sheet stays empty; the list shows what is saved */ });
   },
   act(name, tools: ListTools) {
+    const box = /^folder:(.+) · (들어가기|복제|삭제)$/.exec(name);
+    if (box) return folderAct(box[1]!, box[2]!, tools);
     // The bar under the list: what the sheet's foot does, for the character picked (it is the one edited from here on).
     const one = /^(.+) · (참고컷 생성|복제|전역으로|이 채팅으로|삭제)$/.exec(name);
     const row = one && rows[scopeNow].find(record => String(record.id) === one[1]);
@@ -419,7 +551,7 @@ export const CHAR_LIST: Provider = {
       const picked = rows[scopeNow].filter(row => ids.includes(String(row.id)));
       if (!picked.length) { tools.toast('「선택 모드」로 캐릭터를 먼저 골라 주세요'); return true; }
       tools.close(); tools.toast(`${picked.length}명에게 어울리는 목소리를 고르는 중…`);
-      void giveVoices(picked, target.character_id).then(said => { tools.toast(said.slice(0, 200)); tools.redraw(); }, error => tools.toast(String((error as Error)?.message || error).slice(0, 160)));
+      void giveVoices(picked, botOf(scopeNow)).then(said => { tools.toast(said.slice(0, 200)); tools.redraw(); }, error => tools.toast(String((error as Error)?.message || error).slice(0, 160)));
       return true;
     }
     if (name === '고른 것 삭제') {
@@ -450,7 +582,7 @@ export const CHAR_LIST: Provider = {
     }
     if (name === '전역으로 보내기') {
       if (editing.scope === 'global') { tools.toast('이미 전역 캐릭터예요 · 쓰는 곳에서 이 채팅으로 바꿀 수 있어요'); return true; }
-      void move(editing.id, 'session', 'global').then(() => { editing = { scope: 'global', id: editing.id }; done('전역 캐릭터로 보냈어요')(); }, fail);
+      void move(editing.id, editing.scope, 'global').then(() => { editing = { scope: 'global', id: editing.id }; done('전역 캐릭터로 보냈어요')(); }, fail);
       return true;
     }
     if (name === '삭제') {
@@ -472,7 +604,7 @@ export const CHAR_LIST: Provider = {
       // The model writes the looks of this name from the bot's lorebook; what is already written stays (1.x's 「LLM한테 시키기」).
       tools.confirm(`「${record.name}」의 빈 외형을 로어북에서 채우기 (글 모델을 한 번 써요)`, async () => {
         tools.toast('외형을 쓰는 중…');
-        const reply = await actions()?.request?.('/v1/characters/create-from-description', { instruction: [record.name, ...(record.aliases || [])].join(', '), character_id: target.character_id, session_id: target.session_id, scope: scopeId(editing.scope) }, 180000) as { ok?: boolean; error?: { message?: string }; message?: string } | undefined;
+        const reply = await actions()?.request?.('/v1/characters/create-from-description', { instruction: [record.name, ...(record.aliases || [])].join(', '), character_id: botOf(editing.scope), session_id: sessionOf(editing.scope), scope: scopeId(editing.scope) }, 180000) as { ok?: boolean; error?: { message?: string }; message?: string } | undefined;
         if (!reply || reply.ok === false) throw new Error(reply?.error?.message || '모델이 답하지 않았어요');
         await loadCharacters(true);
         tools.toast(reply.message || '외형을 채웠어요'); tools.redraw();
@@ -516,7 +648,7 @@ export const CHAR_LIST: Provider = {
     if (name === '예시 그림을 대표 그림으로') {
       void (async () => {
         const t = encodeURIComponent;
-        const got = await actions()?.request?.(`/v1/characters/example-shot?character_id=${t(editing.id)}&scope=${t(scopeId(editing.scope))}&session_id=${t(target.session_id)}`) as { image_b64?: string } | undefined;
+        const got = await actions()?.request?.(`/v1/characters/example-shot?character_id=${t(editing.id)}&scope=${t(scopeId(editing.scope))}&session_id=${t(sessionOf(editing.scope))}`) as { image_b64?: string } | undefined;
         if (!got?.image_b64) throw new Error('예시 그림이 아직 없어요');
         await shot('/v1/characters/ref', { image_b64: got.image_b64 });
         done('예시 그림을 대표 그림으로 넣었어요')();
@@ -554,12 +686,12 @@ export const CHAR_LIST: Provider = {
   // A character sits in one folder at most: moving takes it out of the others first.
   move: async (ids, folder) => {
     const moved = new Set(ids), scope = scopeNow;
-    dirs[scope] = await saveCharacterFolders(scopeId(scope), target.character_id, dirs[scope].map(row => ({ ...row, members: [...row.members.filter(id => !moved.has(id)), ...(row.id === folder ? ids : [])] })));
+    dirs[scope] = await saveCharacterFolders(scopeId(scope), botOf(scope), dirs[scope].map(row => ({ ...row, members: [...row.members.filter(id => !moved.has(id)), ...(row.id === folder ? ids : [])] })));
   },
   addFolder: async name => {
     const title = name.trim().slice(0, 80), scope = scopeNow;
     if (!title) throw new Error('폴더 이름을 적어 주세요');
-    dirs[scope] = await saveCharacterFolders(scopeId(scope), target.character_id, [...dirs[scope], { id: `folder_${Date.now().toString(36)}`, name: title, members: [] }]);
+    dirs[scope] = await saveCharacterFolders(scopeId(scope), botOf(scope), [...dirs[scope], { id: `folder_${Date.now().toString(36)}`, name: title, members: [] }]);
     return dirs[scope].find(row => row.name === title)?.id || '';
   },
 };

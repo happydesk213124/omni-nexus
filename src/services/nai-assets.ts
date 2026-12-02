@@ -29,7 +29,7 @@ import { cleanText } from '../core/util/text';
 import { publishCharacterImage } from '../core/character-ui-events';
 import { refSeedTargets } from '../domain/character/char-ref-seed';
 import { sanitizeHash } from '../domain/character/char-ref-store';
-import { costumeRefUse, ensureCostumes, resolveCostumeWear } from '../domain/character/costume';
+import { characterRefUse, costumeRefUse, ensureCostumes, resolveCostumeWear } from '../domain/character/costume';
 import { referenceLooksForTargets } from './reference-assets';
 import { generateCharacterPreview } from './character-preview';
 import { vibeEncodeToken } from '../domain/nai/keys';
@@ -418,19 +418,24 @@ export async function ensureCharRefPreviewUrl(scope: unknown, characterId: strin
  * character's reference picture when it has none; a costume may say to use the character's (`char`) or none (`off`),
  * and a character may opt out altogether (`off`).
  */
-export async function charRefChoice(scope: unknown, characterId: string, costumePick?: unknown): Promise<{ hash: string; strength?: number } | null> {
+export async function charRefChoice(scope: unknown, characterId: string, costumePick?: unknown): Promise<{ hash: string; strength?: number; fidelity?: number; use: '' | 'image' | 'vibe' } | null> {
   const id = cleanText(characterId, 200), sc = normalizeCharRefScope(scope);
   if (!id || !sc) return null;
   const row = await idbGet('characters', { scope: sc, id }) as Partial<CharacterRecord> | undefined;
-  if (!row || cleanText(row.ref_use, 20) === 'off') return null;
+  const own = characterRefUse(row?.ref_use);
+  if (!row || own === 'off') return null;
   const worn = ensureCostumes(row).costumes[resolveCostumeWear(row, costumePick).index];
   const use = costumeRefUse(worn?.ref_use);
   if (use === 'off') return null;
   // This costume's picture comes first unless the costume says the character's (`char`): the costume is what is worn.
   const hash = (use === 'char' ? '' : sanitizeHash(worn?.image_hash)) || sanitizeHash(row.ref_hash);
   if (!hash) return null;
-  const strength = Number(row.ref_strength);
-  return { hash, ...(Number.isFinite(strength) && strength > 0 ? { strength: Math.min(5, strength) } : {}) };
+  const strength = Number(row.ref_strength), fidelity = Number(row.ref_fidelity);
+  return {
+    hash, use: own,
+    ...(Number.isFinite(strength) && strength > 0 ? { strength: Math.min(5, strength) } : {}),
+    ...(Number.isFinite(fidelity) && fidelity > 0 ? { fidelity: Math.max(0.01, Math.min(1, fidelity)) } : {}),
+  };
 }
 
 export async function getCharRefImageBytes(scope: unknown, characterId: string): Promise<ArrayBuffer | null> {

@@ -149,7 +149,9 @@ export async function findSprite(c: TtsCharacter, face: string, bot: EmotionBot,
 /** The illustration roster's person for a TTS character, if any. */
 async function rosterPerson(c: TtsCharacter, bot: EmotionBot): Promise<CharacterRecord | null> {
   // 폴더 공통 태그 go with the person here too: a sprite is drawn, and its age and looks judged, by what a shot would use.
-  const people = await rosterWithFolderLooks([...await listCharacters(GLOBAL_SCOPE).catch(() => []), ...await listCharacters(unifiedSessionIdForCharacter(bot.id)).catch(() => [])], bot.id);
+  // This bot's chat roster first, then the shared one (as a voice card is found): a shared namesake (an older copy with
+  // fewer costumes) must not stand in for the one the chat draws, or 표정 offers and draws that one's costumes.
+  const people = await rosterWithFolderLooks([...await listCharacters(unifiedSessionIdForCharacter(bot.id)).catch(() => []), ...await listCharacters(GLOBAL_SCOPE).catch(() => [])], bot.id);
   return people.find(p => matchIllustrationSpeaker(p, [c], c.scope) === c) ?? null;
 }
 /**

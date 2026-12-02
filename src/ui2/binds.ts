@@ -1,5 +1,5 @@
 import { baseExpression } from '../domain/emotion/emotions';
-import { referenceParts, referenceTypeOf } from '../domain/nai/reference';
+import { isReferenceNone, REFERENCE_NONE, referenceParts, referenceTypeOf } from '../domain/nai/reference';
 import { soundTags } from '../domain/sound/tags';
 import { parseRates } from '../domain/tts/library';
 import { defaultModelForEmbedding, shouldAutoReplaceEmbeddingModel } from '../providers/embedding/client';
@@ -155,7 +155,7 @@ const READ: Record<Special, (row: ShellRow) => unknown> = {
   // A choice whose list is made by the plugin (a character's own level, rate, language, model): the value as it is stored.
   pick: row => String(read(one(row)) ?? ''),
   // 닮게 할 것: the stored reference type as the toggles that are on (c 인물, o 옷, s 그림체).
-  refParts: row => { const parts = referenceParts(read(one(row))); return `${parts.character ? 'c' : ''}${parts.outfit ? 'o' : ''}${parts.style ? 's' : ''}`; },
+  refParts: row => { if (isReferenceNone(read(one(row)))) return ''; const parts = referenceParts(read(one(row))); return `${parts.character ? 'c' : ''}${parts.outfit ? 'o' : ''}${parts.style ? 's' : ''}`; },
   notePreset: () => presetNow(),
   noteText: () => String(read('prm:author_note') ?? ''),
   faceWords: () => Object.entries((read('emo:words') || {}) as Record<string, string>).map(([word, face]) => `${word}=${face}`).join('\n'),
@@ -238,8 +238,9 @@ const WRITE: Record<Special, (value: unknown, row: ShellRow) => Record<string, u
   termSfx: (value, row) => ({ [one(row)]: value }),
   costume: (value, row) => ({ [one(row)]: value }),
   pick: (value, row) => ({ [one(row)]: value }),
+  // All three off is 안 씀 (`none`: nothing is sent), and the row stays to pick again.
   refParts: (value, row) => {
-    const on = String(value), type = referenceTypeOf({ character: on.includes('c'), outfit: on.includes('o'), style: on.includes('s') });
+    const on = String(value), type = on ? referenceTypeOf({ character: on.includes('c'), outfit: on.includes('o'), style: on.includes('s') }) : REFERENCE_NONE;
     return type ? { [one(row)]: type } : {};
   },
   // These two save through the preset rules (notes.ts), not as a plain key: see save().

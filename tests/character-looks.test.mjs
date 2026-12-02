@@ -20,7 +20,7 @@ test("age is integer years only", () => {
   assert.equal(parseAgeYears(24), 24);
   assert.equal(parseAgeYears("17세"), 17);
   assert.equal(parseAgeYears("teen"), null);
-  assert.equal(formatAgeCaption(24), "24 years old");
+  assert.equal(formatAgeCaption(24), "24yo");
 });
 
 test("height prefers cm and infers tall/petite", () => {
@@ -71,7 +71,7 @@ test("caption joins look slots and sized penis only when bottomless+", () => {
   });
   assert.match(clothed, /black hair/);
   assert.match(clothed, /180cm, tall/);
-  assert.match(clothed, /24 years old/);
+  assert.match(clothed, /24yo/);
   assert.match(clothed, /half-closed eyes/);
   assert.match(clothed, /looking at viewer/);
   assert.equal(clothed.includes("huge penis"), false);

@@ -9,6 +9,8 @@ export function parseSessionAuthorNote(raw: unknown): {
   location: string;
   wear: SessionWearEntry[];
   costumes?: SessionCostumeEntry[];
+  /** The main tagger note preset this chat draws by ('custom' the 직접 입력 text); absent: the main note as set. */
+  main_note?: string;
 } {
   if (typeof raw === 'string') {
     return { prefix: cleanText(raw, 8000), suffix: '', preset_id: '', location: '', wear: [] };
@@ -20,7 +22,9 @@ export function parseSessionAuthorNote(raw: unknown): {
     const preset_id = cleanText(rec.preset_id ?? rec.presetId ?? '', 80);
     const location = cleanText(rec.location ?? rec.location_tags ?? '', 800);
     const costumes = parseSessionCostumes(rec.costumes);
-    return { prefix, suffix, preset_id, location, wear: parseSessionWear(rec.wear), ...(costumes.length ? { costumes } : {}) };
+    // Absent unless picked, so a note that never had one reads (and answers) exactly as before.
+    const mainNote = cleanText(rec.main_note ?? '', 80);
+    return { prefix, suffix, preset_id, location, wear: parseSessionWear(rec.wear), ...(costumes.length ? { costumes } : {}), ...(mainNote ? { main_note: mainNote } : {}) };
   }
   return { prefix: '', suffix: '', preset_id: '', location: '', wear: [] };
 }

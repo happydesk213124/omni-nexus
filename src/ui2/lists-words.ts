@@ -83,6 +83,19 @@ export const WORD_LIST: Provider = {
     draft = { enabled: true, words: id.startsWith(UNKNOWN) ? id.slice(UNKNOWN.length) : '', sfx: '' };
   },
   act(name, tools: ListTools) {
+    // The bar under the list: 삭제 beside 수정, for the bundle picked (a word not known yet is forgotten).
+    const one = / · 삭제$/.test(name) ? name.slice(0, -' · 삭제'.length) : '';
+    if (one) {
+      const row = byId(one), unknown = one.startsWith(UNKNOWN) ? one.slice(UNKNOWN.length) : '';
+      if (!row && !unknown) return false;
+      tools.confirm(row ? '이 묶음 지우기' : `「${unknown}」 낱말 잊기`, async () => {
+        const data = soundData();
+        if (row) data.glossary = data.glossary.filter(item => item !== row);
+        else data.unknownTerms = data.unknownTerms.filter(word => word !== unknown);
+        await saveSoundData(); tools.toast('지웠어요'); tools.redraw();
+      });
+      return true;
+    }
     const ids = tools.chosen();
     if (name === '고른 것 삭제') {
       if (!ids.length) { tools.toast('고른 것이 없어요'); return true; }

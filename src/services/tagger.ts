@@ -58,7 +58,7 @@ import { effectiveComicLlmBatch, normalizeComicGenRatio } from '../domain/comic/
 import { hostHas, risuHost } from '../core/host';
 import { mergeTaggerCharUserFields, pickSelectedPersona } from '../domain/tagging/char-user-info';
 import { authorNoteSystemContent } from '../domain/tagging/session-note';
-import { chatNoteSessionId, getSessionAuthorNote, rosterWithSessionOutfits, sessionAuthorNoteLlmContent } from './session-author-note';
+import { chatMainTaggerNote, chatNoteSessionId, getSessionAuthorNote, rosterWithSessionOutfits, sessionAuthorNoteLlmContent } from './session-author-note';
 import { formatPrevLocationLine } from '../domain/tagging/location';
 import { normalizeComicAspect } from '../domain/comic/aspect';
 import { numberMessageLinesForTagger, normalizeShotLines } from '../domain/tagging/shot-line';
@@ -589,7 +589,7 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
       : '',
     cardFlagOn(card.nai_use_coords, true) ? naiCoordsHowTo() : '',
     cardFlagOn(card.nai5_speech, false) ? naiSpeechHowTo() : '',
-    cardFlagOn(card.frame_tags, false) ? frameHowTo() : '',
+    cardFlagOn(card.frame_tags, true) ? frameHowTo() : '',
     // 내 시점's share is of replies, decided here, before anything is written (pov-share.ts says why never after).
     // Its note goes with it, only into a reply drawn with POV (as 만화 노트 only with comics).
     povNow ? povHowTo() : '',
@@ -632,9 +632,11 @@ export async function buildTaggerMessages(
     ].filter(Boolean).join('\n\n'),
   }];
 
-  await pushAuthorNoteTurns(messages, chatNoteSessionId(sessionId, request), {
+  // The main note: this chat's own pick of its presets (or its bot's), else the note as 프롬프트 has it.
+  const noteSession = chatNoteSessionId(sessionId, request);
+  await pushAuthorNoteTurns(messages, noteSession, {
     label: "Author's Note",
-    text: await getPrompt('author_note'),
+    text: await chatMainTaggerNote(noteSession) ?? await getPrompt('author_note'),
   });
 
   if (withMain) {

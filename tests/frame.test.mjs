@@ -88,7 +88,7 @@ test('a framing sends the saved looks of what it shows, and nothing of the rest'
   const chest = shot('chest');
   assert.ok(has(chest, 'girl', 'pale skin', 'slender', 'large breasts', 'white shirt', 'black jacket', 'necklace', 'arms crossed'), chest);
   assert.ok(hasNone(chest, 'silver hair', 'ponytail', 'red eyes', 'freckles', 'smile', 'thighs', 'tail', 'skirt', 'pantyhose', 'boots', 'gloves', 'glasses', 'hat'), chest);
-  assert.ok(has(chest, '24 years old', '165cm'), 'height and age go with a body');
+  assert.ok(has(chest, '24yo', '165cm'), 'height and age go with a body');
   const face = shot('face');
   assert.ok(has(face, 'silver hair', 'ponytail', 'red eyes', 'freckles', 'smile', 'glasses', 'hat', 'pale skin'), face);
   assert.ok(hasNone(face, 'large breasts', 'white shirt', 'jacket', 'skirt', 'boots', 'gloves', 'thighs'), face);
@@ -100,10 +100,10 @@ test('a framing sends the saved looks of what it shows, and nothing of the rest'
   assert.ok(hasNone(lower, 'silver hair', 'red eyes', 'large breasts', 'white shirt', 'gloves', 'smile', 'glasses'), lower);
   const feet = shot('feet');
   assert.ok(has(feet, 'brown boots', 'pale skin'), feet);
-  assert.ok(hasNone(feet, 'skirt', 'pantyhose', 'silver hair', 'white shirt', '24 years old', '165cm', 'thighs'), feet);
+  assert.ok(hasNone(feet, 'skirt', 'pantyhose', 'silver hair', 'white shirt', '24yo', '165cm', 'thighs'), feet);
   const hands = shot('hands');
   assert.ok(has(hands, 'black gloves', 'pale skin', 'arms crossed'), hands);
-  assert.ok(hasNone(hands, 'white shirt', 'silver hair', 'red eyes', 'skirt', '24 years old', '165cm', 'large breasts'), hands);
+  assert.ok(hasNone(hands, 'white shirt', 'silver hair', 'red eyes', 'skirt', '24yo', '165cm', 'large breasts'), hands);
   // From behind: the hair is there, the face is not.
   const back = shot('upper, back');
   assert.ok(has(back, 'silver hair', 'ponytail', 'large breasts', 'white shirt', 'hat'), back);
@@ -266,7 +266,8 @@ test('a comic cut character carries a frame; a close-up with one keeps what it c
 
 test('the rules reach the tagger only when switched on, and the settings start off', async () => {
   const initial = api.getConfig();
-  assert.equal(api.migrateSettings({}).card.frame_tags, false);
+  assert.equal(api.migrateSettings({}).card.frame_tags, true);
+  assert.equal(api.migrateSettings({ card: { frame_tags: false } }).card.frame_tags, false);
   assert.equal(api.migrateSettings({}).card.pov_hands_only, false);
   assert.equal(api.migrateSettings({ card: { frame_tags: true, pov_hands_only: 'yes' } }).card.frame_tags, true);
   assert.equal(api.migrateSettings({ card: { pov_hands_only: 'yes' } }).card.pov_hands_only, false);
@@ -311,7 +312,7 @@ test('a spot is named like a frame; a part named only by its spots shows only th
 test('a close-up of the eyes or the mouth sends that spot of the face and nothing of the other', () => {
   const eyes = spot('eyes');
   assert.ok(has(eyes, 'red eyes', 'tsurime', 'mole under eye', 'glasses', 'half-closed eyes', 'looking at viewer', 'teary eyes', 'blush'), eyes);
-  assert.ok(hasNone(eyes, 'silver hair', 'long hair', 'fangs', 'freckles', 'mole under mouth', 'mask', 'open mouth', 'smile', 'white shirt', 'lying', 'sex', '24 years old'), eyes);
+  assert.ok(hasNone(eyes, 'silver hair', 'long hair', 'fangs', 'freckles', 'mole under mouth', 'mask', 'open mouth', 'smile', 'white shirt', 'lying', 'sex', '24yo'), eyes);
   const mouth = spot('mouth');
   assert.ok(has(mouth, 'fangs', 'mole under mouth', 'mask', 'open mouth', 'smile', 'blush'), mouth);
   assert.ok(hasNone(mouth, 'red eyes', 'tsurime', 'mole under eye', 'glasses', 'half-closed eyes', 'looking at viewer', 'teary eyes', 'silver hair'), mouth);

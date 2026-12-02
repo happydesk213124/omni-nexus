@@ -33,7 +33,8 @@ export function parseAgeYears(raw: unknown): number | null {
 
 export function formatAgeCaption(raw: unknown): string {
   const years = parseAgeYears(raw);
-  return years == null ? '' : `${years} years old`;
+  // `24yo`: NovelAI reads it as `24 years old`, in fewer tokens (the under-18 guard reads both, underage.ts).
+  return years == null ? '' : `${years}yo`;
 }
 
 export interface ParsedHeight {

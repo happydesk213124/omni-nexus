@@ -31,13 +31,13 @@ test('studio character picking and plus include separate look slots for illustra
       }, comic);
       await page.locator('#charPick').selectOption('hana');
       const tags = page.locator('[data-c="tags"]');
-      const hana = 'girl, freckles, black hair, long hair, green eyes, 172cm, tall, 24 years old';
+      const hana = 'girl, freckles, black hair, long hair, green eyes, 172cm, tall, 24yo';
       assert.equal(await tags.inputValue(), hana);
       assert.equal(await page.locator('[data-c="costumeTags"]').inputValue(), 'hoodie');
       assert.equal(await page.locator('[data-c="costumeBottoms"]').inputValue(), 'jeans');
       assert.ok((await page.locator('#assembled').textContent()).includes(hana));
       await page.locator('[data-opt="char"]').selectOption('jun');
-      assert.equal(await tags.inputValue(), 'boy, brown hair, short hair, blue eyes, 181cm, tall, 28 years old');
+      assert.equal(await tags.inputValue(), 'boy, brown hair, short hair, blue eyes, 181cm, tall, 28yo');
       // Exercise the + handler itself; the picker change handler also adds a tab.
       await page.locator('#charPick').evaluate(pick => { pick.value = 'hana'; });
       await page.locator('#tabAdd').click();

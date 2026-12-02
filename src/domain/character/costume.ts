@@ -49,6 +49,8 @@ export const costumeKey = (value: unknown): string =>
   cleanText(value, 120).normalize('NFKC').toLocaleLowerCase().replace(/[\s_.·•･-]+/g, '');
 
 // '' and `own` mean the same now (this costume's picture first): `own` stays readable for what older saves wrote.
+/** A character's own `ref_use` (not a costume's): `image` · `vibe` · `off`, or '' to follow the settings. */
+export const characterRefUse = (raw: unknown): '' | 'off' | 'image' | 'vibe' => { const text = cleanText(raw, 20).toLowerCase(); return text === 'off' || text === 'image' || text === 'vibe' ? text : ''; };
 export const costumeRefUse = (raw: unknown): '' | 'own' | 'off' | 'char' => { const text = cleanText(raw, 20).toLowerCase(); return text === 'own' || text === 'off' || text === 'char' ? text : ''; };
 
 /** Sanitize one costume row. Empty name → `default` when index is 0, else `costumeN`. */

@@ -1,5 +1,6 @@
 import { characterIdForNoteSession, queueChatNote, readChatNote, writeChatNote } from '../storage/chat-session-store';
-import { characterNoteLlmContent } from './character-note';
+import { characterNoteLlmContent, readCharacterMainNote } from './character-note';
+import { authorNotePresetText } from './author-note-presets';
 import { SESSION_AUTHOR_NOTE_PRESETS_KEY } from '../core/constants';
 import type { ApiResult } from '../core/types';
 import { cleanText, sessionIdHash } from '../core/util/text';
@@ -108,6 +109,21 @@ export async function sessionAuthorNoteLlmContent(sessionId: unknown, outfits: {
   }
 }
 
+/**
+ * The main tagger note for a chat: the preset the chat picked (이 채팅 노트 › 메인 태거 노트 프리셋), else its bot's
+ * pick, else null (the main note as set in 프롬프트). A pick whose preset is gone is as no pick.
+ */
+export async function chatMainTaggerNote(sessionId: unknown): Promise<string | null> {
+  const id = cleanText(sessionId, 200);
+  if (!id) return null;
+  try {
+    const own = parseSessionAuthorNote(await readChatNote(id)).main_note || '';
+    const bot = own ? '' : await characterIdForNoteSession(id).then(cid => (cid ? readCharacterMainNote(cid) : ''), () => '');
+    const pick = own || bot;
+    return pick ? await authorNotePresetText(pick) : null;
+  } catch { return null; }
+}
+
 async function setSessionAuthorNoteUnlocked(
   sessionId: unknown,
   body: Record<string, unknown> | unknown,
@@ -118,7 +134,7 @@ async function setSessionAuthorNoteUnlocked(
   const id = chatNoteSessionId(sessionId, rec);
   if (!id) throw new Error('session_id required');
   const patch: Record<string, unknown> = {};
-  for (const key of ['prefix', 'suffix', 'preset_id', 'location']) {
+  for (const key of ['prefix', 'suffix', 'preset_id', 'location', 'main_note']) {
     if (rec[key] != null) patch[key] = rec[key];
   }
   if (rec.wear != null) {
@@ -136,7 +152,7 @@ async function setSessionAuthorNoteUnlocked(
     // wear is already a validated id→{name, wear} map, not text — cleanText
     // would stringify it into oblivion.
     if (key === 'wear' || key === 'costumes') continue;
-    patch[key] = cleanText(patch[key], key === 'location' ? 800 : key === 'preset_id' ? 80 : 8000);
+    patch[key] = cleanText(patch[key], key === 'location' ? 800 : key === 'preset_id' || key === 'main_note' ? 80 : 8000);
   }
   const next = parseSessionAuthorNote(await writeChatNote(id, patch));
   if (rec.wear != null || rec.costumes != null) outfitRevisions.set(id, sessionOutfitRevision(id) + 1);

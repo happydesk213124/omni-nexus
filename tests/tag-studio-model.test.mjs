@@ -184,9 +184,9 @@ it('picker looks resolve costume slots and retain weighted appearance without du
         eye_color: '[base]', age: '28', height: '165cm', attire: 'shirt', bottoms: 'skirt' },
     ] };
   assert.equal(studioCharacterLookTags(stored, 'default'),
-    'girl, 2::black hair::, freckles, long hair, blue eyes, 172cm, tall, 24 years old');
+    'girl, 2::black hair::, freckles, long hair, blue eyes, 172cm, tall, 24yo');
   assert.equal(studioCharacterLookTags(stored, 'alternate'),
-    'girl, 2::black hair::, freckles, red hair, ponytail, blue eyes, 165cm, 28 years old');
+    'girl, 2::black hair::, freckles, red hair, ponytail, blue eyes, 165cm, 28yo');
   assert.equal(studioCharacterLookTags({ appearance: 'freckles' }), 'freckles');
   assert.equal(studioCharacterLookTags(null), '');
 });

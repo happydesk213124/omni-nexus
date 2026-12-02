@@ -533,7 +533,7 @@ export interface CharacterRecord {
   eye_color?: string;
   /** cm and/or tall|short|petite, e.g. `170` or `170cm, tall`. */
   height?: string;
-  /** Integer years. Caption uses `24 years old`. */
+  /** Integer years. Caption uses `24yo`. */
   age?: number | string;
   /** `small penis` | `penis` | `huge penis` | `gigantic penis`. Anyone may have one: on a girl it is drawn as futanari (wear-state.ts). */
   penis_size?: string;
@@ -564,10 +564,15 @@ export interface CharacterRecord {
   ref_configured?: boolean;
   /** Data URL preview when available in-memory. */
   ref_preview_url?: string;
-  /** `off`: this character is never drawn after a reference picture, whatever the settings say. '' follows them. */
+  /**
+   * How this character is drawn after their reference picture, whatever 닮게 그리기 says: `image` (Precise Reference),
+   * `vibe` (Vibe Transfer) or `off` (never). '' (missing) follows 닮게 그리기's 캐릭터마다 참고 그림 쓰기.
+   */
   ref_use?: string;
   /** This character's own reference Strength; missing follows `card.char_ref_strength`. */
   ref_strength?: number;
+  /** This character's own Fidelity (Vibe: information extracted), 0.01–1; missing follows `card.char_ref_fidelity`. */
+  ref_fidelity?: number;
   /** Shared 예제샷 (not ref_hash). */
   example_hash?: string;
   example_configured?: boolean;

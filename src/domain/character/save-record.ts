@@ -3,7 +3,7 @@ import { cleanText } from '../../core/util/text';
 import { normalizeGender, type CharacterInput } from './identity';
 import { foldCharacterUpsert, normalizeCharacterRecord } from './roster';
 import { syncGenderIntoAppearance, parseWearState, wearLocked } from './tags';
-import { COSTUME_FIELDS, costumeKey, costumeRefUse, ensureCostumes, promoteCostumeToDefault, syncActiveCostumeFromWear } from './costume';
+import { characterRefUse, COSTUME_FIELDS, costumeKey, costumeRefUse, ensureCostumes, promoteCostumeToDefault, syncActiveCostumeFromWear } from './costume';
 import { appendDuplicateCostumes, collapseSameCostumes, costumeOwnerName, describeCharacterCostumes } from './save-costumes';
 import { givenNameDuplicates, mergedGivenNames } from './save-identity';
 import { sanitizeHash } from './char-ref-store';
@@ -144,8 +144,9 @@ export function prepareCharacterUpsert(
     ? (raw as Record<string, unknown>).pov_reference === true
     : rec.pov_reference === true || sameRow?.pov_reference === true;
   const given = raw as Record<string, unknown>;
-  const refUse = cleanText(hasOwn(raw, 'ref_use') ? given.ref_use : (rec as { ref_use?: unknown }).ref_use ?? sameRow?.ref_use, 20) === 'off';
+  const refUse = characterRefUse(hasOwn(raw, 'ref_use') ? given.ref_use : (rec as { ref_use?: unknown }).ref_use ?? sameRow?.ref_use);
   const refStrength = Number(hasOwn(raw, 'ref_strength') ? given.ref_strength : (rec as { ref_strength?: unknown }).ref_strength ?? sameRow?.ref_strength);
+  const refFidelity = Number(hasOwn(raw, 'ref_fidelity') ? given.ref_fidelity : (rec as { ref_fidelity?: unknown }).ref_fidelity ?? sameRow?.ref_fidelity);
   const gender = normalizeGender(rec.gender ?? rec.sex);
   const appearance = syncGenderIntoAppearance(rec.appearance, gender);
   const saved: CharacterRecord = {
@@ -192,9 +193,10 @@ export function prepareCharacterUpsert(
       : sanitizeCastId(rec.cast_id || sameRow?.cast_id || dup?.cast_id),
     ...(disabled ? { disabled: true } : {}),
     ...(povReference ? { pov_reference: true } : {}),
-    ...(refUse ? { ref_use: 'off' } : {}),
+    ...(refUse ? { ref_use: refUse } : {}),
     // 0.01–5 like the shared Strength; anything else means "as the settings say".
     ...(Number.isFinite(refStrength) && refStrength > 0 ? { ref_strength: Math.max(0.01, Math.min(5, refStrength)) } : {}),
+    ...(Number.isFinite(refFidelity) && refFidelity > 0 ? { ref_fidelity: Math.max(0.01, Math.min(1, refFidelity)) } : {}),
     updated_at: now,
   } as CharacterRecord;
   const replacedIds = new Set([selfId, rec.id, ...duplicates.map(row => row.id)]);

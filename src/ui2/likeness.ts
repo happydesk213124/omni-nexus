@@ -1,4 +1,5 @@
 import type { CardSettings, StylePreset } from '../core/types';
+import { isReferenceNone } from '../domain/nai/reference';
 import { pickPresetForFamily } from '../domain/nai/routing';
 import { getPresetVibePreviewUrl } from '../services/context';
 import { family } from './binds';
@@ -24,16 +25,21 @@ export function likenessSent(): SentLine[] {
   const presetPic = !!preset && !!(preset.vibe_preview_url || getPresetVibePreviewUrl(String(preset.id || '')));
   const presetName = preset ? `「${String(preset.name || '스타일')}」` : '';
 
-  const charRef = charMode === 'image', globalRef = refOn && refPic, styleRef = v5 && presetPic;
+  // 닮게 할 것 all off is 안 씀 (nothing sent): such a picture neither goes nor pushes a Vibe out.
+  const charNone = isReferenceNone(read('card.char_ref_image_type')), refNone = isReferenceNone(read('nai.image_reference_type'));
+  const charRef = charMode === 'image' && !charNone, globalRef = refOn && refPic && !refNone, styleRef = v5 && presetPic;
   // A Vibe is left out once any Precise Reference goes (the character ones only when a character in the shot has a picture).
   const precise = charRef || globalRef || styleRef;
   const lines: SentLine[] = [];
 
-  if (charMode === 'image') lines.push(['go', '캐릭터 그림 · 정밀 참고', '그림에 나온 캐릭터마다 1장 (입은 코스튬 그림, 없으면 대표 그림)']);
+  if (charMode === 'image' && charNone) lines.push(['off', '캐릭터 그림 · 정밀 참고', '닮게 할 것을 다 꺼서 안 보내요']);
+  else if (charMode === 'image') lines.push(['go', '캐릭터 그림 · 정밀 참고', '그림에 나온 캐릭터마다 1장 (입은 코스튬 그림, 없으면 대표 그림)']);
   else if (charMode === 'vibe') lines.push(v5 ? ['drop', '캐릭터 그림 · Vibe', 'NAI5에는 Vibe가 없어서 빠져요'] : precise ? ['drop', '캐릭터 그림 · Vibe', '정밀 참고와 같이 못 보내서 빠져요'] : ['go', '캐릭터 그림 · Vibe', '그림에 나온 캐릭터마다 1장']);
-  else lines.push(['off', '캐릭터 그림', '안 씀']);
+  // A character may say otherwise for themselves (캐릭터 › 참고 › 이 캐릭터 닮게), with this off too.
+  else lines.push(['off', '캐릭터 그림', '안 씀 · 캐릭터 › 참고에서 따로 켠 캐릭터만 보내요']);
 
-  if (refOn) lines.push(refPic ? ['go', '모든 그림에 · 정밀 참고', '1장, 매번'] : ['drop', '모든 그림에 · 정밀 참고', '그림을 아직 안 넣었어요']);
+  if (refOn && refNone) lines.push(['off', '모든 그림에 · 정밀 참고', '닮게 할 것을 다 꺼서 안 보내요']);
+  else if (refOn) lines.push(refPic ? ['go', '모든 그림에 · 정밀 참고', '1장, 매번'] : ['drop', '모든 그림에 · 정밀 참고', '그림을 아직 안 넣었어요']);
   else if (vibeOn) {
     const which = !v5 && presetPic ? `스타일 ${presetName}의 Vibe 그림으로 바뀌어요` : '1장, 매번';
     lines.push(v5 ? ['drop', '모든 그림에 · Vibe', 'NAI5에는 Vibe가 없어서 빠져요'] : precise ? ['drop', '모든 그림에 · Vibe', '정밀 참고와 같이 못 보내서 빠져요'] : vibePic || presetPic ? ['go', '모든 그림에 · Vibe', which] : ['drop', '모든 그림에 · Vibe', '그림을 아직 안 넣었어요']);

@@ -36,12 +36,14 @@ const STORES = { '': made.card ? made : made.settings, tts: ttsDefaults(), snd: 
   // where the character rosters are kept (src/ui2/lists-chars.ts)
   rst: { place: 'lorebook' },
   // 이 채팅 노트: the open chat's note and its bot's (src/ui2/chatnote.ts)
-  nte: { chat: { prefix: '', suffix: '', location: '', preset: '' }, bot: { prefix: '', suffix: '', preset: '' } },
+  nte: { chat: { prefix: '', suffix: '', location: '', preset: '', preset_id: '', main_note: '' }, bot: { prefix: '', suffix: '', preset: '', preset_id: '', main_note: '' } },
+  // a character folder being edited (src/ui2/lists-chars.ts: name, memo, where its people are kept, 폴더 공통 태그)
+  cfd: Object.fromEntries(['name', 'memo', 'store', 'appearance', 'hair_color', 'hair_style', 'eye_color', 'height', 'age', 'attire', 'bottoms', 'accessories'].map(key => [key, ''])),
   // which costume the 표정 tab shows (src/ui2/chars-faces.ts)
   fce: { costume: '0' },
   // the voice card of the character being edited (src/ui2/chars-voice.ts), and the costume whose own voice is shown
   tvc: { tags: '', costumeVoice: false, costumeAt: '', costumeFish: '', gain: 'auto', rate: '', language: '', tone: '', fixed: 'auto', model: '', fishId: '' },
-  chr: Object.fromEntries(['name', 'gender', 'scope', 'aliases', 'original', 'costume', 'costumeName', 'note', 'costumeRef', 'refUse', 'refStrength', 'attire_locked', 'bottoms_locked', 'accessories_locked',
+  chr: Object.fromEntries(['name', 'gender', 'scope', 'aliases', 'original', 'costume', 'costumeName', 'note', 'costumeRef', 'refUse', 'refStrength', 'refFidelity', 'attire_locked', 'bottoms_locked', 'accessories_locked',
     'appearance', 'hair_color', 'hair_style', 'eye_color', 'height', 'age', 'penis_size', 'face', 'breast_size', 'upper_body', 'lower_body', 'hands', 'shoes', 'nude_upper', 'nude_lower', 'attire', 'bottoms', 'accessories'].map(key => [key, ''])) };
 // Settings a first run does not hold yet.
 const KNOWN = new Set([

@@ -1,12 +1,13 @@
 import { risuHost } from '../core/host';
 import { BASE_EXPRESSIONS, NUDE_COSTUME, baseExpression } from '../domain/emotion/emotions';
-import { openSpriteEditor } from '../emotion-ui/sprite-editor';
 import {
   currentEmotionBot, deleteSprite, findSprite, makeSprite, spriteCostumes, spriteJobKey, spriteJobs, subscribeSprites,
   type EmotionBot, type EmotionSprite,
 } from '../services/emotion-assets';
 import { emotionData, emotionReady } from '../storage/emotion-store';
 import { voiceCard } from './chars-voice';
+import { costumePicture } from './lists-chars';
+import type { FaceEditTarget } from './face-edit';
 import type { Item, ListTools, Provider } from './lists';
 import { addStore } from './store';
 
@@ -20,14 +21,19 @@ let bot: EmotionBot | null = null;
 let costumes: Array<{ index: number; name: string; note: string }> = [{ index: 0, name: 'default', note: '' }];
 let worn = 0;
 let forWho = '';
-let changed: () => void = () => {};
+let redrawNow: () => void = () => {};
+let editor: (target: FaceEditTarget) => void = () => {};
+// Every face found and every picture read asks for the sheet again: one redraw for each would draw it twenty and
+// more times over as a costume's faces come in, so the asks within a moment are drawn once.
+let soon: ReturnType<typeof setTimeout> | null = null;
+const changed = (): void => { if (!soon) soon = setTimeout(() => { soon = null; redrawNow(); }, 40); };
 const found = new Map<string, EmotionSprite | null>();
 const files = new Map<string, string>();
 const asking = new Set<string>();
 let watching = false;
 
-export function onFaces(redraw: () => void): void {
-  changed = redraw;
+export function onFaces(redraw: () => void, edit: (target: FaceEditTarget) => void): void {
+  redrawNow = redraw; editor = edit;
   if (!watching) { watching = true; subscribeSprites(() => { found.clear(); changed(); }); }
 }
 
@@ -44,9 +50,13 @@ export async function loadFaces(): Promise<void> {
 }
 /** Whether the tab can do anything: it needs the character's voice card and a bot whose chat is open. */
 export const facesReady = (): '' | 'card' | 'bot' => (!voiceCard() ? 'card' : !bot ? 'bot' : '');
-export const faceCostumes = (): [string, string][] => costumes.map((costume): [string, string] => [String(costume.index), costume.index === NUDE_COSTUME ? 'nude' : `${costume.index ? `${costume.index}번` : '기본'} · ${costume.name}`]);
+/** The 옷장 tiles: a costume by its number (what a cue's `이름_2` names) and name; nude has no picture, its word instead. */
+export const faceCostumes = (): [string, string, string][] => costumes.map((costume): [string, string, string] => [String(costume.index), costume.index === NUDE_COSTUME ? 'nude' : costume.index ? `${costume.index} · ${costume.name}` : '기본', costume.index === NUDE_COSTUME ? 'nude' : '']);
+/** A 옷장 tile's picture: the costume's own (the 외형 tab's), none for nude. */
+export const faceCostumePicture = (value: string): string => (Number(value) === NUDE_COSTUME ? '' : costumePicture(Number(value) || 0));
 
-addStore('fce', { get: () => ({ costume: String(worn) }), set: async patch => { if (typeof patch.costume === 'string') { worn = Number(patch.costume) || 0; found.clear(); } } });
+addStore('fce', { get: () => ({ costume: String(worn) }), set: async patch => { if (typeof patch.costume === 'string') worn = Number(patch.costume) || 0; } });
+// A costume's faces are kept under their own key (keyOf has the costume in it): going back to one shows it at once.
 
 const keyOf = (face: string): string => `${forWho}|${worn}|${face}`;
 function sprite(face: string): EmotionSprite | null | undefined {
@@ -113,8 +123,8 @@ export const FACE_LIST: Provider = {
     if (face && what === '그리기') { tools.toast('표정을 그리는 중…'); void make([face], tools); return true; }
     if (face && what === '편집') {
       const row = found.get(keyOf(face));
-      // The 1.x editor window (a picture from the bot or a file, cut out of its background): it saves by itself.
-      openSpriteEditor({ person, face, label: baseExpression(face)?.label || face, bot, costume: worn, path: row?.path ?? null }, { over: null, done: said => { found.clear(); tools.toast(said); tools.redraw(); } });
+      // 표정 편집, a sheet of the window (face-edit.ts): a picture from the bot, a file or a paste, its background taken.
+      editor({ person, face, label: baseExpression(face)?.label || face, bot, costume: worn, path: row?.path ?? null });
       return true;
     }
     if (face && what === '지우기') {

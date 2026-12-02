@@ -81,7 +81,7 @@ import { naiToComfyEmphasis } from '../domain/prompt/nai-to-comfy';
 import { resolveGenerationCfgParams } from '../domain/style-preset-overrides';
 import { prepareDirectorReferenceWebp } from '../core/util/image';
 import { getCharRefAssetBytes } from './char-ref-module';
-import { normalizeReferenceType } from '../domain/nai/reference';
+import { isReferenceNone, normalizeReferenceType } from '../domain/nai/reference';
 import { generateViaComfy, imageBackendKind } from '../providers/comfy/client';
 import { generateT2i } from '../providers/nai/client';
 import {
@@ -660,7 +660,8 @@ export async function generateImage(
   // V5 takes a reference cut to about a megapixel at its own shape; V4.5 one padded onto one of three canvases.
   const refShape = isNaiV5(routeModel) ? 'bucket' as const : 'canvas' as const;
   const refMode = cleanText(nai.image_reference || 'none').toLowerCase();
-  if (!['', 'none', 'off', 'false', '0'].includes(refMode)) {
+  // 닮게 할 것 all off ('none') is 안 씀: no picture is read or sent.
+  if (!['', 'none', 'off', 'false', '0'].includes(refMode) && !isReferenceNone(nai.image_reference_type)) {
     const refBytes = await getReferenceImageBytes();
     if (refBytes) {
       const refType = normalizeReferenceType(nai.image_reference_type);
@@ -709,23 +710,27 @@ export async function generateImage(
   if (Number.isNaN(charRefFidelity)) charRefFidelity = 1;
   charRefStrength = Math.max(0.01, Math.min(5, charRefStrength));
   charRefFidelity = Math.max(0.01, Math.min(1, charRefFidelity));
-  const cast = charRefMode === 'off'
-    ? []
-    : characterReferenceCandidates(Array.isArray(plan.characters) ? plan.characters : []);
   // What each of the cast wears in this shot decides which stored picture is theirs (a costume may have its own).
   const wornBy = (cid: string, scope: string): unknown => ((plan.characters || []) as Array<{ id?: string; scope?: string; raw?: { costume?: unknown } }>).find(one => one.id === cid && one.scope === scope)?.raw?.costume;
-  if (charRefMode === 'image') {
-    for (const { id: cid, scope } of cast) {
-      const choice = await charRefChoice(scope, cid, wornBy(cid, scope));
-      const bytes = choice ? await getCharRefAssetBytes(choice.hash) : null;
-      if (!choice || !bytes) continue;
+  // Each of the cast is drawn after their picture as they say (캐릭터 › 이 캐릭터만: 정밀 참고 · Vibe · 안 씀), else as
+  // 닮게 그리기 says; what the model cannot take goes (V5 has no Vibe). A character's own choice works with 닮게 그리기 off.
+  const picked: Array<{ cid: string; scope: string; mode: 'image' | 'vibe'; choice: NonNullable<Awaited<ReturnType<typeof charRefChoice>>> }> = [];
+  for (const { id: cid, scope } of characterReferenceCandidates(Array.isArray(plan.characters) ? plan.characters : [])) {
+    const choice = await charRefChoice(scope, cid, wornBy(cid, scope)).catch(() => null);
+    const mode = choice ? effectiveCharacterReferenceMode(routeModel, choice.use || charRefMode) : 'off';
+    if (choice && mode !== 'off') picked.push({ cid, scope, mode, choice });
+  }
+  for (const { cid, scope, choice } of picked.filter(one => one.mode === 'image' && !isReferenceNone(card.char_ref_image_type))) {
+    {
+      const bytes = await getCharRefAssetBytes(choice.hash);
+      if (!bytes) continue;
       const refType = normalizeReferenceType(card.char_ref_image_type);
       try {
         characterRefs.push({
           image: await prepareDirectorReferenceWebp(bytes, 0.5, refShape),
           type: refType,
           strength: choice.strength ?? charRefStrength,
-          fidelity: charRefFidelity,
+          fidelity: choice.fidelity ?? charRefFidelity,
         });
       } catch (err) {
         dbg(
@@ -793,17 +798,17 @@ export async function generateImage(
     }
   }
 
-  if (charRefMode === 'vibe' && shouldPrepareSharedVibe(characterRefs.length) && supportsVibeTransfer(naiModel)) {
-    for (const { id: cid, scope } of cast) {
+  if (shouldPrepareSharedVibe(characterRefs.length) && supportsVibeTransfer(naiModel)) {
+    for (const { cid, scope, choice } of picked.filter(one => one.mode === 'vibe')) {
       try {
-        const choice = await charRefChoice(scope, cid, wornBy(cid, scope));
-        const row = choice ? await ensureCharRefVibeEncoded(scope, cid, charRefFidelity, encodeModel, choice.hash) : null;
-        if (!choice || !row?.encoded) continue;
+        const fidelity = choice.fidelity ?? charRefFidelity;
+        const row = await ensureCharRefVibeEncoded(scope, cid, fidelity, encodeModel, choice.hash);
+        if (!row?.encoded) continue;
         vibes.push({
           encoded: row.encoded,
           // A vibe's strength stops at 1.
           strength: Math.min(1, choice.strength ?? charRefStrength),
-          information_extracted: charRefFidelity,
+          information_extracted: fidelity,
         });
       } catch (err) {
         dbg('nai.vibe.char_ref_encode_fail', {

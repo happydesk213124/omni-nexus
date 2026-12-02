@@ -36,9 +36,11 @@
     "char_appearance": true,
     "pov_mode": false,
     "pov_ratio": 100,
-    "frame_tags": false,
+    "frame_tags": true,
     "pov_hands_only": false,
-    "genitals_when_visible": false,
+    "genitals_when_visible": false,
+
+
     "user_info_persona_only": false,
     "preprocessing": false,
     "person_tag_mode": "gender",

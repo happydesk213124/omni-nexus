@@ -20,7 +20,7 @@ import { normalizeImagePressInspect, normalizeToastAnchor } from '../domain/toas
 import { normalizeCharacterWeight } from '../domain/prompt/character-weight';
 import { normalizeLocationWeight } from '../domain/prompt/location-weight';
 import { speechBubbleWeight } from '../domain/nai/speech';
-import { normalizeReferenceType } from '../domain/nai/reference';
+import { isReferenceNone, normalizeReferenceType, REFERENCE_NONE } from '../domain/nai/reference';
 
 /** NovelAI base natural-language mode (replaces the old boolean toggle). */
 export type NaturalBaseMode = 'off' | 'short' | 'detailed' | 'supplement';
@@ -282,7 +282,8 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
   card.message_select_gesture = normalizeMessageSelectGesture(card.message_select_gesture);
   card.pov_mode = card.pov_mode === true;
   card.pov_ratio = normalizePovRatio(card.pov_ratio);
-  card.frame_tags = card.frame_tags === true;
+  // On unless switched off: a close-up drawn with the whole outfit's tags breaks its own framing (frame.ts).
+  card.frame_tags = card.frame_tags !== false;
   card.pov_hands_only = card.pov_hands_only === true;
   card.genitals_when_visible = card.genitals_when_visible === true;
   // 나이 제한 (1.4.13 removed): the under-18 guard goes by its built-in age and words alone (underage.ts).
@@ -359,7 +360,8 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
     card.char_ref_strength = Number.isFinite(Number(card.char_ref_strength)) ? Math.max(0.01, Math.min(5, Number(card.char_ref_strength))) : 0.6;
     card.char_ref_fidelity = clamp01(card.char_ref_fidelity, 1);
     {
-      card.char_ref_image_type = normalizeReferenceType(card.char_ref_image_type);
+      // 'none' (닮게 할 것 all off) is kept: it is 안 씀, not a broken type.
+      card.char_ref_image_type = isReferenceNone(card.char_ref_image_type) ? REFERENCE_NONE : normalizeReferenceType(card.char_ref_image_type);
     }
   }
   card.unified_winners_only =

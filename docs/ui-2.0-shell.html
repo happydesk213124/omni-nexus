@@ -58,7 +58,9 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 /* frame */
 .app { display: grid; grid-template-columns: 1fr; height: 100dvh; }
 .rail { display: none; }
-main { overflow: auto; overscroll-behavior: contain; scroll-behavior: smooth; }
+/* the scrollbar's place is kept whether a page is long or short: a long list (음악) and a short one (목소리) start in the
+   same place, rather than a page jumping by the bar's width as one goes between them */
+main { overflow: auto; overscroll-behavior: contain; scroll-behavior: smooth; scrollbar-gutter: stable; }
 .top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 10px 16px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); }
 /* the place's name has one width, whatever its length: the search box beside it never moves from place to place */
 .top h1 { margin: 0; font-size: var(--f-l); flex: none; width: 6.5em; line-height: 36px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -405,6 +407,24 @@ button.thumb { border: 0; padding: 0; cursor: zoom-in; }
 .tilebtn .pic.word { font-size: 11px; }
 .tilebtn b { min-width: 0; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--f-s); }
 .tilebtn .chev { color: var(--mute); font-size: 12px; }
+/* a choice among words: the button, and its list over the sheet (the tiles' pop, with lines instead of tiles) */
+.popbtn { display: flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; height: 40px; padding: 0 12px; border-radius: 12px; background: var(--panel-2); color: var(--text); }
+.popbtn b { min-width: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--f-s); }
+.popbtn .chev { color: var(--mute); font-size: 12px; }
+.tilepop .card.lines { margin: 0; }
+.row.col .popbtn { width: 100%; justify-content: space-between; }
+.row.col .popbtn b { max-width: none; }
+/* 표정's 옷장: the costume worn, how many there are, and the tiles as the costume card's closet */
+.tilebtn.closetbtn small { flex: none; color: var(--mute); font-size: 12px; white-space: nowrap; }
+/* 표정 편집: the picture as it would be saved, on a checkerboard so what 누끼 took shows; a drop target */
+.ffix { margin-top: 4px; }
+.ffpic { display: grid; place-items: center; height: min(46vh, 380px); border-radius: 16px; border: 1px solid var(--line); overflow: hidden;
+  background-color: var(--panel-2); background-image: linear-gradient(45deg, var(--line) 25%, transparent 25%), linear-gradient(-45deg, var(--line) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, var(--line) 75%), linear-gradient(-45deg, transparent 75%, var(--line) 75%);
+  background-size: 18px 18px; background-position: 0 0, 0 9px, 9px -9px, -9px 0; }
+.ffpic img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.ffpic .empty { padding: 10px 16px; border-radius: 12px; background: var(--panel); color: var(--mute); text-align: center; font-size: var(--f-s); line-height: 1.5; }
+.ffpic.dropping { outline: 2px dashed var(--accent); outline-offset: -6px; }
+.ffnote { margin: 8px 2px 0; min-height: 1.4em; color: var(--mute); font-size: var(--f-s); }
 .tileshade { position: absolute; inset: 0; z-index: 5; background: rgba(0, 0, 0, .4); border-radius: inherit; }
 .tilepop { position: absolute; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 6; max-height: 64%; display: flex; flex-direction: column; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--pop); animation: drop .2s var(--ease); }
 .tilepop header { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; }
@@ -1774,6 +1794,8 @@ SHEETS.nai.sections[1].adv = [
   // The voice list's fourth tab: the three slots as tiles.
   SHEETS.voices.lib.scope = ['전체', '여', '남', '기본 목소리'];
   SHEETS.voices.lib.noAdd = [3];
+  // Shown 전체 · 기본 목소리 · 여 · 남 (the slots beside 전체); the numbers stay, so a tab's place in code does not move.
+  SHEETS.voices.lib.scopeOrder = [0, 3, 1, 2];
   SHEETS.conn.sections = [{ t: '연결', rows: [
     { id: 'sfxKey', n: 'ElevenLabs 키', k: 'key', v: 0, slots: ['sfxgen'], old: 'ElevenLabs API Key · 효과음·BGM 생성' },
     { id: 'jevSite', n: '서비스', k: 'sel', v: 'openrouter', o: [['openrouter', 'OpenRouter'], ['typesafe', 'TypeSafe 공식'], ['custom', '직접 적기']], slots: ['jev'], old: '연결 사이트' },
@@ -1894,9 +1916,27 @@ SHEETS.marks = { title: () => '효과음 표시 모양', sub: '바로 저장', s
 ] }] };
 for (const sec of AREAS.sound.sections) for (const row of [...(sec.rows || []), ...(sec.adv || [])]) if (row.n === '효과음 표시 모양') row.open = 'marks';
 /* 캐릭터 ⋯ › 모델에게 만들게 하기: 설명을 적으면 글 모델이 외형을 써서 지금 보는 목록(이 채팅 / 전역)에 더한다 */
+// 캐릭터 › 다른 채팅: another bot's roster without opening that bot's chat (its chats as tiles, then its people).
+AREAS.chars.lib.scope = ['이 채팅', '전역 캐릭터', '다른 채팅'];
 SHEETS.charMake = { title: () => '모델에게 만들게 하기', sections: [{ t: '어떤 캐릭터', rows: [
   { id: 'charAsk', n: '설명', k: 'area', v: '', ph: '예: 린의 언니. 20대 중반, 검은 단발, 정장 차림' },
 ] }], foot: [['캐릭터 만들기', 'pri']] };
+/* 캐릭터 › 폴더: 한 번 누르면 고르고(아래 줄에 수정 · 들어가기 · 복제 · 삭제), 고른 채로 한 번 더 누르면 들어간다.
+   수정은 1.x의 폴더 설정: 메모(글 모델이 새 인물을 넣을 폴더를 고르는 기준)와 폴더 사람 모두에게 붙는 공통 태그 */
+SHEETS.charFolder = { title: arg => arg, sub: '바로 저장', sections: [
+  { t: '폴더', rows: [
+    { id: 'cfdName', n: '이름', k: 'text', v: '' },
+    { id: 'cfdMemo', n: '폴더 메모', k: 'area', v: '', ph: '예: 학생회 사람들 · 린의 반 친구들', say: '누가 이 폴더에 들어가는지 적어요. 메모가 있는 폴더만 글 모델이 보고, 새 인물을 맞는 폴더에 넣어요.' },
+    { id: 'cfdStore', n: '저장하는 곳', k: 'seg', v: '', o: [['', '설정대로'], ['plugin', '플러그인 저장소']], say: '이 폴더 사람만 봇의 로어북 대신 플러그인 저장소에 둘 수 있어요.' },
+  ] },
+  { t: '폴더 공통 태그', rows: [
+    { id: 'cfdInfo', n: '여기 적은 태그는 폴더 안 모든 캐릭터를 그릴 때 덧붙여요. 캐릭터 자체는 바뀌지 않아서, 폴더에서 빼면 원래대로예요.', k: 'info' },
+    { id: 'cfdAppearance', n: '외형 태그', k: 'area', v: '', ph: '예: school uniform, same art style' },
+    { id: 'cfdHairColor', n: '머리 색', k: 'text', v: '' }, { id: 'cfdHairStyle', n: '머리 모양', k: 'text', v: '' },
+    { id: 'cfdEyeColor', n: '눈', k: 'text', v: '' }, { id: 'cfdHeight', n: '키', k: 'text', v: '' }, { id: 'cfdAge', n: '나이', k: 'text', v: '' },
+    { id: 'cfdAttire', n: '윗옷', k: 'text', v: '' }, { id: 'cfdBottoms', n: '아래옷', k: 'text', v: '' }, { id: 'cfdAccessories', n: '소품 · 무기', k: 'text', v: '' },
+  ] },
+] };
 /* 캐릭터 ⋯ › 로어북 · 페르소나에서 가져오기: 고른 항목을 글 모델이 읽어 캐릭터로 만든다 */
 SHEETS.charImport = { title: () => '로어북 · 페르소나에서', html: () => `<p class="hint">고른 항목을 글 모델이 읽어 캐릭터로 만들어요 · 1개 고름</p><div class="card lines"><button class="hit cur">린<em>로어북 · 검은 단발, 교복</em></button><button class="hit">한진우<em>로어북 · 정장, 안경</em></button><button class="hit">나<em>페르소나</em></button></div>`, foot: [['고른 것 가져오기', 'pri']] };
 for (const row of SHEETS['menu:캐릭터'].sections[0].rows) {
@@ -2016,10 +2056,16 @@ for (const sec of AREAS.manage.sections) if ((sec.rows || []).some(row => row.n 
   const name = (rows, n, id, more = {}) => Object.assign(rows.find(row => row.n === n), { id, ...more });
   // the styles as square tiles of their 참고컷, as 1.x's note showed them: a name alone says little about a look
   name(chat, '스타일', 'noteChatStyle', { k: 'tiles', v: '', o:[['', '이 캐릭터대로'], ['omni', '전체 설정대로'], ['1', '프리셋 1'], ['2', '프리셋 2']] });
-  name(chat, '앞에 붙일 말', 'noteChatBefore'); name(chat, '뒤에 붙일 말', 'noteChatAfter'); name(chat, '지금 장소', 'noteChatPlace', { k: 'area', ph: 'classroom, window, sunset' }); // a box as big as the note's: a place is a line of tags, longer than a field shows
+  // The note is one text after the main note (뒤에 붙일 말); 앞에 붙일 말 shows only for a note that still has one.
+  // 메인 태거 노트 프리셋: this chat draws by a main note of its own; 노트 프리셋: a saved note put into this one.
+  const picks = (rows, who, main, pick) => rows.splice(rows.findIndex(row => row.n === '앞에 붙일 말'), 0,
+    { id: main, n: '메인 태거 노트 프리셋', k: 'pop', wide: true, v: '', o: [['', '설정대로'], ['p1', '수정한퀄향상'], ['p2', 'pov 업그레이드']], say: `${who}만 프롬프트의 메인 태거 노트 대신 고른 프리셋으로 그려요. 아래 노트는 그 뒤에 덧붙어요.` },
+    { id: pick, n: '노트 프리셋', k: 'pop', wide: true, v: '', o: [['', '고르지 않음'], ['n1', '전투 장면']], say: '고르면 그 프리셋의 글을 아래 노트에 넣어요. 저장은 맨 아래에서 해요.' });
+  picks(chat, '이 채팅', 'noteChatMain', 'noteChatPick'); picks(bot, '이 캐릭터의 모든 채팅', 'noteBotMain', 'noteBotPick');
+  name(chat, '앞에 붙일 말', 'noteChatBefore', { when: ['noteChatOld', ['1']] }); name(chat, '뒤에 붙일 말', 'noteChatAfter'); name(chat, '지금 장소', 'noteChatPlace', { k: 'area', ph: 'classroom, window, sunset' }); // a box as big as the note's: a place is a line of tags, longer than a field shows
   name(chat, '옷 상태', 'noteChatWear', { soon: true });
   name(bot, '스타일', 'noteBotStyle', { k: 'tiles', v: '', o:[['', '전체 설정대로'], ['1', '프리셋 1'], ['2', '프리셋 2']] });
-  name(bot, '앞에 붙일 말', 'noteBotBefore'); name(bot, '뒤에 붙일 말', 'noteBotAfter');
+  name(bot, '앞에 붙일 말', 'noteBotBefore', { when: ['noteBotOld', ['1']] }); name(bot, '뒤에 붙일 말', 'noteBotAfter');
   // a place and a state of dress are of one chat, never of a bot in every chat
   SHEETS.note.tabs[1].sections[0].rows = bot.filter(row => row.n !== '지금 장소' && row.n !== '옷 상태');
   SHEETS.note.sub = '바로 저장';
@@ -2049,8 +2095,9 @@ SHEETS.char.tabs[1].sections[0].rows.splice(-1, 0,
   const tab = SHEETS.char.tabs[4];
   tab.sections[0].rows.push({ n: '', k: 'btn', o: [['참고용 전신샷 그리기', 'pri']] });
   tab.sections.push({ t: '이 캐릭터의 참고', rows: [
-    { n: '참고 그림 쓰기', k: 'seg', v: '', o: [['', '설정대로'], ['off', '안 씀']] },
-    { n: '참고 세기', k: 'text', v: '', ph: '설정대로 (예: 0.8)' },
+    { id: 'chrRefUse', n: '참고 그림 쓰기', k: 'seg', v: '', o: [['', '설정대로'], ['image', '정밀 참고'], ['vibe', 'Vibe'], ['off', '안 씀']] },
+    { id: 'chrRefStrength', n: '참고 세기', k: 'text', v: '', ph: '설정대로 (예: 0.8)', when: ['chrRefOn', ['1']] },
+    { id: 'chrRefFidelity', n: '참고 충실도', k: 'text', v: '', ph: '설정대로 (예: 1)', when: ['chrRefOn', ['1']] },
   ] });
 }
 /* 그림 › 모든 그림에 (닮게 그리기 바로 아래): 캐릭터와 상관없이 모든 그림에 보내는 한 장. 1.x의 참고 이미지와 Vibe 두 스위치는
@@ -2091,8 +2138,12 @@ SHEETS.comfy.foot = [['연결 확인', 'pri']];
 {
   const rows = SHEETS.char.tabs[3].sections[0].rows;
   rows.unshift({ id: 'faceHint', n: '목소리 카드와 채팅을 연 봇이 있어야 표정을 그릴 수 있어요', k: 'info', when: ['faceReady', ['0']] });
-  Object.assign(rows.find(row => row.n === '어느 옷'), { id: 'faceCostume', v: '0', o: [['0', '기본 · default'], ['1', '1번 · 교복']] });
+  // 옷장 button like the costume card's: the tiles (each costume's own picture) pop up over the sheet, as many as there are.
+  Object.assign(rows.find(row => row.n === '어느 옷'), { id: 'faceCostume', k: 'tiles', closet: '표정', v: '0', o: [['0', '기본'], ['1', '1 · 교복'], ['2', '2 · 수영복'], ['3', '3 · 파자마']] });
 }
+/* 표정 편집: a sheet of the window now (the 1.x window showed under it). Nothing is kept before 저장 */
+SHEETS.faceEdit.sub = '저장해야 바뀌어요';
+SHEETS.faceEdit.foot = [['취소'], ['저장', 'pri']];
 /* 옴니 뷰어: 뷰어를 끄는 스위치는 1.x에 없다 (그 이름의 스위치는 표정 그림 스위치였다). 첫 묶음은 '여는 곳'만 남긴다 */
 {
   const first = AREAS.viewer.sections[0];
@@ -2118,6 +2169,9 @@ SHEETS.faceWords.sections[0].adv[0].ph = '한 줄에 하나 · pouting=sad';
 }
 AREAS.link.sections[0].adv[3] = { n: '기다리는 시간', k: 'num', v: 300, min: 30, max: 1800, step: 30, unit: '초', old: 'Timeout (sec)', note: 'ComfyUI' };
 const BIND = [
+  ['#cfdName', 'cfd:name', {}], ['#cfdMemo', 'cfd:memo', {}], ['#cfdStore', 'cfd:store', { v: '' }],
+  ['#cfdAppearance', 'cfd:appearance', {}], ['#cfdHairColor', 'cfd:hair_color', {}], ['#cfdHairStyle', 'cfd:hair_style', {}], ['#cfdEyeColor', 'cfd:eye_color', {}],
+  ['#cfdHeight', 'cfd:height', {}], ['#cfdAge', 'cfd:age', {}], ['#cfdAttire', 'cfd:attire', {}], ['#cfdBottoms', 'cfd:bottoms', {}], ['#cfdAccessories', 'cfd:accessories', {}],
   ['#power', 'card.power', { v: true }],
   ['#theme', 'card.ui_theme', { v: 'sys', special: 'theme' }],
   ['#tint', 'card.ui_tint', { v: 'gold' }],
@@ -2151,7 +2205,7 @@ const BIND = [
   ['draw/그림에 적을 것/옷', 'card.costume', { v: true }],
   ['draw/그림에 적을 것/키', 'card.character_height', { v: true }],
   ['draw/그림에 적을 것/나이', 'card.character_age', { v: true }],
-  ['draw/그림에 적을 것/화면에 보이는 것만', 'card.frame_tags', { v: false }],
+  ['draw/그림에 적을 것/화면에 보이는 것만', 'card.frame_tags', { v: true }],
   ['draw/그림에 적을 것/인물 자리 정하기', 'card.nai_use_coords', { v: true }],
   ['draw/그림에 적을 것/그림 비율 알아서', 'card.auto_aspect', { v: true }],
   ['draw/그림에 적을 것/그림 비율 알아서>그림 모양', 'nai.width', { special: 'orient' }],
@@ -2170,7 +2224,7 @@ const BIND = [
   ['draw/닮게 그리기/캐릭터마다 참고 그림 쓰기', 'card.char_ref_mode', { v: 'off', o: [['off', '안 씀'], ['vibe', 'Vibe'], ['image', 'Image']], on: ['vibe', 'image'] }],
   ['draw/닮게 그리기/캐릭터마다 참고 그림 쓰기>세기', 'card.char_ref_strength', { v: 0.6, min: 0.1, max: 5, step: 0.1 }],
   ['draw/닮게 그리기/캐릭터마다 참고 그림 쓰기>충실도', 'card.char_ref_fidelity', { v: 1, min: 0.1, max: 1, step: 0.1 }],
-  ['draw/닮게 그리기/캐릭터마다 참고 그림 쓰기>닮게 할 것', 'card.char_ref_image_type', { v: 'cos', special: 'refParts' }],
+  ['draw/닮게 그리기/캐릭터마다 참고 그림 쓰기>닮게 할 것', 'card.char_ref_image_type', { v: 'cos', special: 'refParts', none: true }],
   ['draw/대사/그림에 대사 넣기', 'card.nai5_speech', { v: true }],
   ['draw/대사/그림에 대사 넣기>말풍선 세기', 'card.speech_bubble_weight', { v: 1, min: 0, max: 5, step: 0.1 }],
   ['draw/대사/그림에 대사 넣기>글씨 크게', 'card.speech_huge_text', { v: false }],
@@ -2253,17 +2307,17 @@ const BIND = [
   ["sound/읽지 않을 것/이 말이 든 줄", "tts:excludeText", { v: '┣, ::, DD_, ✨Upcoming' }],
   ["sound/읽지 않을 것/빼고 읽을 글자", "tts:omitCharacters", { v: '[, ], (, )' }],
   ["sound/새 인물의 목소리/알아서 정해 주기", "tts:autoAssign", { v: true }],
-  ["sound/새 인물의 목소리/알아서 정해 주기>고르는 방법", "tts:selector", { v: 'embedding', o: [['embedding', '뜻 비교'], ['jev', 'JEV'], ['llm', '글 모델']] }],
+  ["sound/새 인물의 목소리/알아서 정해 주기>고르는 방법", "tts:selector", { v: 'embedding', o: [['embedding', '뜻 비교 (임베딩)'], ['jev', 'JEV'], ['llm', '글 모델 (LLM)']] }],
   ["sound/새 인물의 목소리/고를 때 대화도 보여 주기", "tts:assignWithChat", { v: true }],
   ["sound/새 인물의 목소리/첫 대사 이모지로 고르기", "tts:cueEmoji", { v: false }],
   ["sound/새 인물의 목소리/JEV에게 전할 말", "tts:jevNote", { v: '' }],
-  ["sound/번역해서 듣기/번역", "tts:translation.provider", { v: 'google-free', special: 'trProvider', on: ['llm', 'google-free', 'google', 'deepl'], o: [['off', '안 함'], ['llm', '글 모델'], ['google-free', 'Google · 무료'], ['google', 'Google Cloud'], ['deepl', 'DeepL']] }],
+  ["sound/번역해서 듣기/번역", "tts:translation.provider", { v: 'google-free', special: 'trProvider', on: ['llm', 'google-free', 'google', 'deepl'], o: [['off', '안 함'], ['llm', '글 모델 (LLM)'], ['google-free', 'Google · 무료'], ['google', 'Google Cloud'], ['deepl', 'DeepL']] }],
   ["sound/번역해서 듣기/번역>어느 말로", "tts:translation.language", { v: 'ja', special: 'trLang' }],
   ["sound/번역해서 듣기/번역>어느 말로>언어 코드", "tts:translation.language", { v: '' }],
   ["#bgmOn", "snd:bgmEnabled", { v: false }],
   ["sound/음악/배경 음악>크기", "snd:bgmVolume", { v: 29, scale: 100 }],
   ["sound/음악/배경 음악>목소리가 나올 때", "snd:duck", { v: 26, scale: 100 }],
-  ["sound/음악/배경 음악>고르는 방법", "snd:bgmMatcher", { v: 'auto', o: [['auto', '알아서'], ['tag', '글자만 · 무료'], ['embedding', '뜻 비교'], ['jev', 'JEV'], ['llm', '글 모델']] }],
+  ["sound/음악/배경 음악>고르는 방법", "snd:bgmMatcher", { v: 'auto', o: [['auto', '알아서'], ['tag', '글자만 (낱말) · 무료'], ['embedding', '뜻 비교 (임베딩)'], ['jev', 'JEV'], ['llm', '글 모델 (LLM)']] }],
   ["sound/음악/곡이 바뀔 때 겹치기", "snd:crossfadeMs", { v: 0.5, scale: 0.001, min: 0, max: 10, step: 0.5 }],
   ["sound/음악/읽는 자리에 맞춰 곡 바꾸기", "snd:listBgm", { v: true }],
   ["sound/음악/모델에게 음악 표시 받기", "snd:bgmPrompt", { v: true }],
@@ -2274,7 +2328,7 @@ const BIND = [
   ["sound/효과음/효과음", "snd:sfxEnabled", { v: false }],
   ["sound/효과음/효과음>크기", "snd:sfxVolume", { v: 100, scale: 100 }],
   ["sound/효과음/효과음>언제", "snd:sfxAutoPlay", { v: 'reply', o: [['reply', '읽으면서'], ['button', '누를 때만']] }],
-  ["sound/효과음/효과음>고르는 방법", "snd:sfxMatcher", { v: 'auto', o: [['auto', '알아서'], ['tag', '글자만 · 무료'], ['embedding', '뜻 비교'], ['embedding-only', '뜻 비교만 · 낱말 안 씀'], ['jev', 'JEV'], ['jev-only', 'JEV만 · 낱말 안 씀'], ['llm', '글 모델']] }],
+  ["sound/효과음/효과음>고르는 방법", "snd:sfxMatcher", { v: 'auto', o: [['auto', '알아서'], ['tag', '글자만 (낱말) · 무료'], ['embedding', '뜻 비교 (임베딩)'], ['embedding-only', '뜻 비교만 (임베딩) · 낱말 안 씀'], ['jev', 'JEV'], ['jev-only', 'JEV만 · 낱말 안 씀'], ['llm', '글 모델 (LLM)']] }],
   ["sound/효과음/모델에게 효과음 표시 받기", "snd:sfxCue", { v: true }],
   ["sound/효과음/맞는 게 없으면 만들기", "snd:sfxAutoCreate", { v: false }],
   ["sound/효과음/맞는 게 없으면 만들기>길이", "snd:sfxDuration", { v: 0, min: 0, max: 30, step: 0.5 }],
@@ -2316,7 +2370,7 @@ const BIND = [
   ["viewer/캐릭터 표정/무기 · 소품 태그 빼기", "emo:dropAccessories", { v: false, gate: 'faces' }],
   ["viewer/배경/장소 배경", "emo:placeBackgrounds", { v: true }],
   ["viewer/배경/장소 배경>흐리게", "view:bgBlur", { v: '3', as: 'num', o: [['0', '선명하게'], ['1', '아주 약하게'], ['2', '약하게'], ['3', '보통'], ['5', '강하게'], ['8', '아주 강하게'], ['12', '가장 강하게']] }],
-  ["viewer/배경/장소 배경>장소가 안 적힌 답장", "view:bgPick", { v: 'auto', o: [['auto', '알아서'], ['jev', 'JEV'], ['embedding', '뜻 비교'], ['off', '고르지 않음']] }],
+  ["viewer/배경/장소 배경>장소가 안 적힌 답장", "view:bgPick", { v: 'auto', o: [['auto', '알아서'], ['jev', 'JEV'], ['embedding', '뜻 비교 (임베딩)'], ['off', '고르지 않음']] }],
   ["viewer/배경/모델에게 장소 받기", "view:placeModule", { v: false, special: 'placeModule', gate: 'places' }],
   ["viewer/배경/배경 그림체", "emo:bgPreset", { v: 'bot', gate: 'places' }],
   ["viewer/배경/배경 앞에 붙일 태그", "emo:bgPrefix", { v: '2::no humans::, scenery, wide shot, detailed background', gate: 'places' }],
@@ -2401,12 +2455,12 @@ const BIND = [
   ['@char/생김새/상체', 'chr:upper_body', {}], ['@char/생김새/하체', 'chr:lower_body', {}], ['@char/생김새/손', 'chr:hands', {}], ['@char/생김새/발', 'chr:shoes', {}],
   ['@char/생김새/벗었을 때만 · 상체', 'chr:nude_upper', {}], ['@char/생김새/벗었을 때만 · 하체', 'chr:nude_lower', {}], ['@char/생김새/성기', 'chr:penis_size', {}], ['@char/생김새/외형 태그 전부', 'chr:appearance', {}],
   ['@char/옷 고르기/지금 옷', 'chr:costume', { v: '0', special: 'costume' }], ['@char/옷 고르기/옷 이름', 'chr:costumeName', {}], ['@char/옷 고르기/언제 입을까', 'chr:note', {}],
-  ['@char/옷 고르기/이 옷일 때 참고 그림', 'chr:costumeRef', { v: '' }], ['@char/이 캐릭터의 참고/참고 그림 쓰기', 'chr:refUse', { v: '' }], ['@char/이 캐릭터의 참고/참고 세기', 'chr:refStrength', {}],
+  ['@char/옷 고르기/이 옷일 때 참고 그림', 'chr:costumeRef', { v: '' }], ['#chrRefUse', 'chr:refUse', { v: '' }], ['#chrRefStrength', 'chr:refStrength', {}], ['#chrRefFidelity', 'chr:refFidelity', {}],
   ['@char/입는 것/윗옷', 'chr:attire', {}], ['@char/입는 것/윗옷 그대로 두기', 'chr:attire_locked', {}], ['@char/입는 것/아래옷', 'chr:bottoms', {}], ['@char/입는 것/아래옷 그대로 두기', 'chr:bottoms_locked', {}],
   ['@char/입는 것/소품 · 무기', 'chr:accessories', {}], ['@char/입는 것/소품 그대로 두기', 'chr:accessories_locked', {}],
   // 모든 그림에: one way for the one picture (binds.ts globalRef), then the numbers of that way
   ['#allRef', 'nai.image_reference', { v: 'off', special: 'globalRef' }],
-  ['#allRefStr', 'nai.image_reference_strength', {}], ['#allRefFid', 'nai.image_reference_fidelity', {}], ['#allRefType', 'nai.image_reference_type', { v: 's', special: 'refParts' }],
+  ['#allRefStr', 'nai.image_reference_strength', {}], ['#allRefFid', 'nai.image_reference_fidelity', {}], ['#allRefType', 'nai.image_reference_type', { v: 's', special: 'refParts', none: true }],
   ['#allVibeStr', 'nai.vibe_transfer_strength', {}], ['#allVibeIe', 'nai.vibe_transfer_information_extracted', {}],
   // 캐릭터 시트 · 목소리 (목소리 카드가 있어야 고칠 수 있다)
   ['@char/목소리/분위기', 'tvc:tags', { gate: 'tvc' }], ['@char/목소리/옷마다 다른 목소리', 'tvc:costumeVoice', { gate: 'tvc' }],
@@ -2414,6 +2468,8 @@ const BIND = [
   ['@char/이 캐릭터만/번역', 'tvc:language', { v: '', gate: 'tvc', special: 'pick' }], ['@char/이 캐릭터만/억양', 'tvc:tone', { gate: 'tvc' }],
   ['@char/이 캐릭터만/목소리 바꾸기', 'tvc:fixed', { v: 'auto', gate: 'tvc' }], ['@char/이 캐릭터만/목소리 모델', 'tvc:model', { v: '', gate: 'tvc', special: 'pick' }], ['@char/이 캐릭터만/Fish 주소', 'tvc:fishId', { gate: 'tvc' }],
   ['#faceCostume', 'fce:costume', { special: 'pick' }],
+  ['#noteChatMain', 'nte:chat.main_note', { v: '', special: 'pick' }], ['#noteChatPick', 'nte:chat.preset_id', { v: '', special: 'pick' }],
+  ['#noteBotMain', 'nte:bot.main_note', { v: '', special: 'pick' }], ['#noteBotPick', 'nte:bot.preset_id', { v: '', special: 'pick' }],
   ['#noteChatStyle', 'nte:chat.preset', { v: '', special: 'pick' }], ['#noteChatBefore', 'nte:chat.prefix', {}], ['#noteChatAfter', 'nte:chat.suffix', {}], ['#noteChatPlace', 'nte:chat.location', {}],
   ['#noteBotStyle', 'nte:bot.preset', { v: '', special: 'pick' }], ['#noteBotBefore', 'nte:bot.prefix', {}], ['#noteBotAfter', 'nte:bot.suffix', {}],
   ['#rosterStore', 'rst:place', { v: 'lorebook' }],
@@ -2826,8 +2882,10 @@ SHEETS.note.tabs.splice(1, 0, { name: '인물', html: () => `<p class="hint" sty
   pics.t = '그림';
   own.t = '이 캐릭터만';
   for (const row of own.rows) {
-    if (row.n === '참고 그림 쓰기') Object.assign(row, { n: '대표 그림 쓰기', say: '이 캐릭터만 대표 그림을 보내지 않을 수 있어요.' });
+    // How this character is drawn after their 대표 그림, whatever 닮게 그리기 says (the plugin says what that is now).
+    if (row.n === '참고 그림 쓰기') Object.assign(row, { n: '이 캐릭터 닮게', say: '설정대로면 그림 › 닮게 그리기의 「캐릭터를 닮게」를 따라요. 정밀 참고 · Vibe를 고르면 그 설정이 꺼져 있어도 이 캐릭터는 대표 그림을 보고 그려요.' });
     if (row.n === '참고 세기') row.n = '세기';
+    if (row.n === '참고 충실도') Object.assign(row, { n: '충실도', say: '정밀 참고면 그림의 작은 부분까지 따라가는 정도, Vibe면 그림에서 가져오는 정보량이에요. 비우면 설정대로예요.' });
   }
 }
 </script>
@@ -2904,10 +2962,20 @@ function control(row) {
     case 'tiles': {
       const face = (val, label, word) => { const shot = HOOKS.tile?.(row, val) || ''; return `<span class="pic${word && !shot ? ' word' : ''}"${shot ? ` style="background-image:url('${esc(shot)}')"` : ''}>${shot ? '' : esc(word || String(label).slice(0, 1))}</span>`; };
       const now = row.o.find(([val]) => String(v) === val) || row.o[0], open = tilePop === row.id;
-      const button = `<button class="tilebtn" data-tilepop="${row.id}" aria-expanded="${open}">${face(...now)}<b>${esc(now[1])}</b><span class="chev">${open ? '▴' : '▾'}</span></button>`;
+      // A closet (표정's costumes): the button says how many there are, and the tiles pop up as 옷장.
+      const button = `<button class="tilebtn${row.closet ? ' closetbtn' : ''}" data-tilepop="${row.id}" aria-expanded="${open}">${face(...now)}<b>${esc(now[1])}</b>${row.closet ? `<small>옷장 · ${row.o.length}벌</small>` : ''}<span class="chev">${open ? '▴' : '▾'}</span></button>`;
       if (!open) return button;
       const tiles = row.o.map(([val, label, word]) => `<button class="item${String(v) === val ? ' on' : ''}" data-set="${row.id}" data-val="${esc(val)}" aria-pressed="${String(v) === val}">${face(val, label, word)}<b>${esc(label)}</b></button>`).join('');
-      return button + `<div class="tileshade" data-tilepop="${row.id}"></div><div class="tilepop"><header><b>${esc(row.n)} 고르기</b><button class="btn sm" data-tilepop="${row.id}">닫기</button></header><div class="tilescroll"><div class="grid picks tiles">${tiles}</div></div></div>`;
+      return button + `<div class="tileshade" data-tilepop="${row.id}"></div><div class="tilepop"><header><b>${esc(row.closet ? `${row.closet} · 옷장` : `${row.n} 고르기`)}</b><button class="btn sm" data-tilepop="${row.id}">닫기</button></header><div class="tilescroll"><div class="grid picks tiles">${tiles}</div></div></div>`;
+    }
+    // A choice among words (a note preset): one button saying what is chosen; pressed, the choices come up over the
+    // sheet as a list with a scroll of its own, each with a line under it (the third item).
+    case 'pop': {
+      const now = row.o.find(([val]) => String(v) === val) || row.o[0], open = tilePop === row.id;
+      const button = `<button class="popbtn" data-tilepop="${row.id}" aria-expanded="${open}"><b>${esc(now[1])}</b><span class="chev">${open ? '▴' : '▾'}</span></button>`;
+      if (!open) return button;
+      const lines = row.o.map(([val, label, sub]) => `<button class="hit${String(v) === val ? ' cur' : ''}" data-set="${row.id}" data-val="${esc(val)}" aria-pressed="${String(v) === val}">${esc(label)}${sub ? `<em>${esc(sub)}</em>` : ''}</button>`).join('');
+      return button + `<div class="tileshade" data-tilepop="${row.id}"></div><div class="tilepop"><header><b>${esc(row.n)}</b><button class="btn sm" data-tilepop="${row.id}">닫기</button></header><div class="tilescroll"><div class="card lines">${lines}</div></div></div>`;
     }
     case 'num': return `<div class="step"><button data-step="${row.id}" data-by="-1">−</button><output>${v}</output><button data-step="${row.id}" data-by="1">+</button></div>${row.unit ? `<span>${row.unit}</span>` : ''}`;
     // The least and the most, each between its own − and + (one − and one + could only widen it).
@@ -3021,7 +3089,7 @@ const LIB_ACTS = {
   스타일: [['수정', 'open'], ['참고컷 생성'], ['2순위로'], ['복제'], ['삭제', 'bad']],
   캐릭터: [['수정', 'open'], ['참고컷 생성'], ['복제'], ['전역으로'], ['폴더로'], ['삭제', 'bad']],
   목소리: [['수정', 'open'], ['삭제', 'bad'], ['듣기']], 음악: [['수정', 'open'], ['삭제', 'bad'], ['듣기']], 효과음: [['수정', 'open'], ['삭제', 'bad'], ['듣기']],
-  낱말: [['수정', 'open']], 배경: [['크게 보기'], ['리롤']], 갤러리: [['크게 보기'], ['저장'], ['즐겨찾기']],
+  낱말: [['수정', 'open'], ['삭제', 'bad']], 배경: [['크게 보기'], ['리롤']], 갤러리: [['크게 보기'], ['저장'], ['즐겨찾기']],
 };
 /* a tile's ▶: turning while what it plays is fetched or made, ■ while it plays (HOOKS.playState) */
 const playBtn = (key, arg) => { const st = HOOKS.playState?.(key, arg) || ''; return `<i class="play${st ? ' ' + st : ''}" data-play="${esc(arg)}" aria-label="${st === 'playing' ? '중지' : '듣기'}">${st === 'loading' ? '<span class="spin"></span>' : st === 'playing' ? '<span class="stopmark"></span>' : ic('play', 14)}</i>`; };
@@ -3038,7 +3106,8 @@ function libHtml(lib) {
     const can = !/^(folder:|more:)/.test(String(id ?? '')) && !/^(📁|‹)/.test(String(name));
     return `<button class="item${on ? ' on' : ''}" data-pick="${key}"${can ? ' data-can="1"' : ''} data-open="${lib.sheet}" data-arg="${esc(arg)}"><span class="pic"${img ? ` style="background-image:url('${esc(img)}')"` : ''}>${playable ? playBtn(key, arg) : ''}${corner && !multi ? `<i class="corner">${esc(corner)}</i>` : ''}${multi ? `<i class="check">${on ? '✓' : ''}</i>` : ''}${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}">${esc(tag.replace('!', ''))}</i>` : ''}${img ? '' : blurb ? `<em class="blurb">${esc(blurb)}</em>` : esc([...String(name)][0] || '')}</span><b>${esc(name)}</b><span>${esc(sub ?? '')}</span></button>`;
   }).join('');
-  const acts = HOOKS.acts?.(lib.menuKey, LIB_ACTS[lib.menuKey], lib) || LIB_ACTS[lib.menuKey] || [['수정', 'open']];
+  // The plugin may give the one picked its own buttons (a folder's), and an `open` its own sheet (the third item).
+  const acts = HOOKS.acts?.(lib.menuKey, LIB_ACTS[lib.menuKey], lib, picked) || LIB_ACTS[lib.menuKey] || [['수정', 'open']];
   const chosen = all.find(([name, , , id]) => (id ?? name) === picked);
   // 선택 모드: 전체 ticks everything on show, and unticks it when it all is (a toggle). Shift + a tap ticks from the last one to this.
   const cans = all.filter(([name, , , id]) => !/^(folder:|more:)/.test(String(id ?? '')) && !/^(📁|‹)/.test(String(name))).map(([name, , , id]) => id ?? name);
@@ -3046,15 +3115,15 @@ function libHtml(lib) {
   const bar = multi
     ? `<div class="libbar"><b>${multi.size}개 선택</b><button class="btn sm${allOn ? ' pri' : ''}" data-all="${key}" aria-label="${allOn ? '전체 해제' : '전체 선택'}" aria-pressed="${allOn}">${allOn ? '✓ 전체' : '전체'}</button><button class="btn sm" data-act="폴더로 옮기기">폴더로</button><button class="btn sm" data-act="고른 것 내보내기">내보내기</button><button class="btn sm bad" data-act="고른 것 삭제">삭제</button><button class="btn sm pri" data-multi="${key}">취소</button></div>`
     : chosen
-      ? `<div class="libbar"><b>${esc(chosen[0])}</b>${acts.map(([label, how]) => how === 'open' ? `<button class="btn sm pri" data-open="${lib.sheet}" data-arg="${esc(picked)}">${label}</button>` : `<button class="btn sm${how === 'bad' ? ' bad' : ''}" data-act="${esc(picked)} · ${label}">${label}</button>`).join('')}${lib.bare || lib.noMore ? '' : `<button class="btn sm" data-open="item" data-arg="${esc(picked)}" aria-label="더 보기">${ic('dots', 16)}</button>`}</div>`
+      ? `<div class="libbar"><b>${esc(chosen[0])}</b>${acts.map(([label, how, sheetKey]) => how === 'open' ? `<button class="btn sm pri" data-open="${sheetKey || lib.sheet}" data-arg="${esc(picked)}">${label}</button>` : `<button class="btn sm${how === 'bad' ? ' bad' : ''}" data-act="${esc(picked)} · ${label}">${label}</button>`).join('')}${lib.bare || lib.noMore ? '' : `<button class="btn sm" data-open="item" data-arg="${esc(picked)}" aria-label="더 보기">${ic('dots', 16)}</button>`}</div>`
       : '';
   if (lib.bare) return `<div class="grid" style="margin-top:12px">${tiles}</div>${bar}`;
   const drag = lib.drag && !multi ? ' drag' : '';
   return `<div class="bar"><label class="find">${ic('search', 18)}<input placeholder="${lib.find}" data-in="find:${key}" value="${esc(find)}"></label>`
-    + (lib.scope ? `<div class="seg">${lib.scope.map((s, at) => `<button aria-pressed="${at === scope}" data-scope="${key}" data-val="${at}">${s}</button>`).join('')}</div>` : '')
+    + (lib.scope ? `<div class="seg">${(lib.scopeOrder || lib.scope.map((_, at) => at)).map(at => `<button aria-pressed="${at === scope}" data-scope="${key}" data-val="${at}">${lib.scope[at]}</button>`).join('')}</div>` : '')
     + `<button class="btn${multi ? ' pri' : ''}" data-multi="${key}">선택 모드</button><button class="btn" data-open="menu:${lib.menuKey}" data-arg="${lib.menuKey}" aria-label="더 보기">${ic('dots', 18)}</button></div>`
     // noAdd: tabs where nothing is made (목소리 › 기본 목소리 holds the three slots only).
-    + `<div class="grid${drag}" data-lib="${key}" data-drop="lib:${key}">${lib.add && !(lib.noAdd || []).includes(scope) ? `<button class="item add" data-open="${lib.sheet}" data-arg="${lib.add}"><span class="pic">${ic('plus', 26)}</span><b>${lib.add}</b></button>` : ''}${tiles}</div>${bar}`;
+    + `<div class="grid${drag}" data-lib="${key}" data-drop="lib:${key}">${lib.add && !(lib.noAdd || []).includes(scope) && HOOKS.canAdd?.(key, scope) !== false ? `<button class="item add" data-open="${lib.sheet}" data-arg="${lib.add}"><span class="pic">${ic('plus', 26)}</span><b>${lib.add}</b></button>` : ''}${tiles}</div>${bar}`;
 }
 const tile = (id, mock) => { const sum = HOOKS.sum ? HOOKS.sum(id, mock) : mock; return `<button class="tile" data-go="${id}">${ic(id, 24)}<b>${AREAS[id].name}</b>${sum ? `<span>${sum}</span>` : ''}</button>`; };
 
@@ -3345,7 +3414,8 @@ document.addEventListener('click', event => {
   if ((el = hit('[data-tog]'))) {
     const id = el.dataset.tog, now = String(V[id] || ''), val = el.dataset.val;
     const next = now.includes(val) ? now.replace(val, '') : now + val;
-    if (!next) { toast('하나는 켜 두어야 해요'); return; }
+    // A row may be turned all off (닮게 할 것: none is 안 씀); the others keep one on.
+    if (!next && !R[id]?.none) { toast('하나는 켜 두어야 해요'); return; }
     V[id] = next; fresh = id; HOOKS.changed?.(id, next); redraw(); return;
   }
   // A switch beside 빠른 설정: the plugin turns it over and the home is drawn again.

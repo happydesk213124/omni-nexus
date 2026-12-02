@@ -61,11 +61,11 @@ test('Comfy moves negative weights and appends requested characters in original 
 
 test('height and age toggles independently suppress injected fields and preserve saved values', () => {
   const character = {name:'Minji',gender:'girl',appearance:'girl, blue hair',height:'170',age:24};
-  assert.match(composeCharacterCaptionTags(character,{}),/170cm, tall, 24 years old/);
+  assert.match(composeCharacterCaptionTags(character,{}),/170cm, tall, 24yo/);
   const noHeight = composeCharacterCaptionTags(character,{}, {character_height:false});
-  assert.doesNotMatch(noHeight,/170cm|tall/);assert.match(noHeight,/24 years old/);
+  assert.doesNotMatch(noHeight,/170cm|tall/);assert.match(noHeight,/24yo/);
   const noAge = composeCharacterCaptionTags(character,{}, {character_age:false});
-  assert.match(noAge,/170cm/);assert.doesNotMatch(noAge,/years old/);
+  assert.match(noAge,/170cm/);assert.doesNotMatch(noAge,/\d+yo\b|years old/);
   assert.equal(character.height,'170');assert.equal(character.age,24);
 });
 

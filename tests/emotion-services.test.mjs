@@ -483,7 +483,7 @@ test('기본 nude: an adult\'s nude face is the default looks undressed, plus co
     assert.equal(nude.name, 'omni_nude_오미선_happy.png');
     const sent = f.host.naiRequests.at(-1).body, input = String((typeof sent === 'string' ? JSON.parse(sent) : sent).input || '');
     assert.match(input, /black hair/);
-    assert.match(input, /24 years old/);
+    assert.match(input, /24yo/);
     // A girl's nude wear is a shot's `completely` (nipples, pussy) and nsfw, after the sweep; her looks' 1.2::penis:: is still swept.
     assert.match(input, /2::completely nude::, nipples, pussy, nsfw/);
     assert.doesNotMatch(input, /penis/);

@@ -23,6 +23,10 @@ export interface AssetJob {
   search?: () => string;
   /** 코스튬으로 추가: several pictures picked with a tick, handed over together. Its presence shows the switch. */
   many?: (picked: Array<{ asset: RisuNamedAsset; blob: Blob }>, note: string, progress: (text: string) => void) => Promise<string>;
+  /** The bot's pictures this job offers, when not its assets alone (a face also among its Risu emotion images). */
+  rows?: (character: Record<string, unknown> | undefined) => RisuNamedAsset[];
+  /** Picked, the sheet goes back to the one it was opened from instead of closing every sheet. */
+  back?: boolean;
 }
 type Module = Record<string, unknown> & { assets?: unknown };
 
@@ -55,6 +59,8 @@ export const assetsHasOptions = (): boolean => !!job?.many;
 export const assetsSearch = (): string => job?.search?.() || '';
 const said = (): string => (adv ? note.trim() : '');
 export const assetsOpen = (): boolean => !!job;
+/** Whether a picked picture goes back to the sheet below rather than closing them all. */
+export const assetsGoBack = (): boolean => !!job?.back;
 export function closeAssets(): void { job = null; ticket++; forget(); }
 
 /** Reads the open bot's assets and the modules that are on (for the bot, its chat, or everywhere). */
@@ -70,7 +76,7 @@ export async function loadAssets(changed: () => void, painted: (key: string, url
     ]);
     if (mine !== ticket) return;
     const character = (direct ? picked : db?.characters?.[index]) as Record<string, unknown> | undefined;
-    own = parseRisuAssetRows(character?.additionalAssets);
+    own = job?.rows ? job.rows(character) : parseRisuAssetRows(character?.additionalAssets);
     const enabled = new Set<string>([...(db?.enabledModules || []).map(String), ...(Array.isArray(character?.modules) ? character.modules.map(String) : [])]);
     const chats = Array.isArray(character?.chats) ? character.chats as Record<string, unknown>[] : [], chat = chats[Number(character?.chatPage) || 0];
     if (Array.isArray(chat?.modules)) for (const id of chat.modules) enabled.add(String(id));

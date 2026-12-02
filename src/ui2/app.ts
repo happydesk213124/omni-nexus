@@ -6,9 +6,9 @@ import { closeWindow, park } from './embed';
 import { forgetQuota, quickToggle, quickToggles, quotaNow, status, sum } from './home';
 import { moveBody, NEW_FOLDER, pickFile, saveFile, type ListTools, type Provider } from './lists';
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
-import { FACE_LIST, faceCostumes, facesReady, loadFaces, onFaces } from './chars-faces';
+import { FACE_LIST, faceCostumePicture, faceCostumes, facesReady, loadFaces, onFaces } from './chars-faces';
 import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAct, voiceCostumes, voicePicksBody } from './chars-voice';
-import { applyTell, CHAR_ASSETS, CHAR_LIST, COSTUME_PICTURE_ASSETS, charPicture, costumeOptions, costumePicture, costumeState, findCharacter, listIsGlobal, loadCharacters, looksFromPicture, onCharacters, planTell } from './lists-chars';
+import { applyTell, CHAR_ASSETS, CHAR_LIST, charPicture, chatOpen, COSTUME_PICTURE_ASSETS, costumeOptions, costumePicture, costumeState, findCharacter, folderTitle, listIsGlobal, loadCharacters, looksFromPicture, onCharacters, openFolder, otherPicked, planTell } from './lists-chars';
 import { COSTUME_FIELDS } from '../domain/character/costume';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
 import { onStyleLooks, STYLE_ASSETS, STYLE_LIST, styleFromPicture, styleLookById, stylePicture } from './lists-style';
@@ -18,11 +18,12 @@ import { psGet, psSet } from '../storage/device-store';
 import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
 import { applyProposals, askFor, askScope, proposalsBody, propose, toggleProposal } from './ask';
 import { importBody, loadImport, makeFromText, runImport, toggleImport } from './chars-make';
-import { loadChatNote, loadNotePresets, NOTE_PRESET_FIELD, notePresetAct, notePresetsBody, noteStyles, onChatNote } from './chatnote';
+import { loadChatNote, loadNotePresets, NOTE_PRESET_FIELD, noteHasBefore, noteMainOptions, notePickOptions, notePresetAct, notePresetsBody, noteStyles, onChatNote } from './chatnote';
 import { onPlayState } from './play-state';
 import { forgetNoteOutfits, loadNoteOutfits, NOTE_FIND_FIELD, noteOutfitsAct, noteOutfitsBody, noteOutfitsChange, notePeopleFrom } from './note-outfits';
 import { clearLog, clearScroll, logBody, logText, newsBody, probeBody, probeText, runProbe, scrollBody, scrollText } from './news';
-import { assetModules, assetsAct, assetsBelow, assetsCanCheck, assetsHasOptions, assetsOpen, assetsSearch, closeAssets, loadAssets, openAssets } from './assets';
+import { assetModules, assetsAct, assetsBelow, assetsCanCheck, assetsGoBack, assetsHasOptions, assetsOpen, assetsSearch, closeAssets, loadAssets, openAssets } from './assets';
+import { closeFaceEdit, FACE_ASSETS, faceEditAct, faceEditBody, faceEditFoot, faceEditImage, faceEditOpen, faceEditTitle, openFaceEdit } from './face-edit';
 import { adoptPicked, botsAct, botsBody, loadBots } from './chars-bots';
 import { cleanPicked, loadOrphans, orphansBody, orphansPicked, toggleOrphan } from './orphans';
 import { applySetup, checkSetupKey, loadSetup, resetSetup, setupFlags, setupKeyOf, setupPreset, setupReady, setupRows, setupTail } from './setup';
@@ -99,6 +100,8 @@ const live = (row: ShellRow | undefined): ShellRow | undefined => (row && api ? 
 /** The character sheet's rows that are a costume's own (looks and wear): past the default, empty is 「기본과 같게」. */
 const COSTUME_KEYS = new Set<string>(COSTUME_FIELDS.map(field => `chr:${field}`));
 
+let otherShown = false;
+const listItems = (lib: { menuKey?: string; sheet?: string }, query: { key: string; find: string; scope: number }) => (lib.menuKey ? LISTS[lib.menuKey] : lib.sheet === 'faceEdit' && opened?.key === 'char' ? FACE_LIST : undefined)?.items(query);
 const HOOKS = {
   real: true,
   /** The last sheet closed: the note shown on its own goes with it. */
@@ -111,13 +114,15 @@ const HOOKS = {
       // The voice list opened to fill a 기본 목소리 slot opens on that slot's gender (the narration's, on 전체).
       if (sheet.key === 'voices' && stack?.at(-2)?.key === 'defVoice' && api) { const slot = slotOf(String(stack.at(-2)?.arg || '')); api.SCOPE['목소리'] = slot === 'female' ? 1 : slot === 'male' ? 2 : 0; }
       if (sheet.key === 'note') { void loadChatNote(); void loadNotePresets(); }
+      if (sheet.key === 'charFolder') openFolder(String(sheet.arg || ''));
       if (sheet.key === 'charImport') void loadImport(() => { if (host?.isConnected) api?.redraw(); });
       if (sheet.key === 'orphans') void loadOrphans(() => { if (host?.isConnected) api?.redraw(); });
       if (sheet.key === 'charBots') void loadBots(() => { if (host?.isConnected) api?.redraw(); });
       if (sheet.key === 'assets') {
         // From a character: the costume card's ✎ › 에셋 puts the picture in as the costume's own; 불러오기 › 에셋 reads its looks.
+        // From 표정 편집 the picture is that face's, and the sheet goes back to it.
         const char = stack?.some(under => under.key === 'char');
-        openAssets(char && sheet.arg === '코스튬 그림' ? COSTUME_PICTURE_ASSETS : char ? CHAR_ASSETS : STYLE_ASSETS);
+        openAssets(stack?.at(-2)?.key === 'faceEdit' ? FACE_ASSETS : char && sheet.arg === '코스튬 그림' ? COSTUME_PICTURE_ASSETS : char ? CHAR_ASSETS : STYLE_ASSETS);
         if (api) api.V['find:assets'] = assetsSearch();
         void loadAssets(() => { if (host?.isConnected) api?.redraw(); }, (key, url) => {
           const pic = host?.shadowRoot?.querySelector<HTMLElement>(`[data-asset="${CSS.escape(key)}"] .pic`);
@@ -140,6 +145,8 @@ const HOOKS = {
     // 이 채팅 노트: the styles there are, for the chat (which may follow its bot) and for the bot.
     if (sheet?.key === 'assets') { V.astCheck = assetsCanCheck() ? '1' : '0'; V.astChar = assetsHasOptions() ? '1' : '0'; if (R.astModule) R.astModule.o = assetModules(); }
     else if (assetsOpen() && !stack?.some(under => under.key === 'assets')) closeAssets();
+    // 표정 편집 lets its picture go once it is not open (closed, saved or let go), so the next face starts clean.
+    if (faceEditOpen() && !stack?.some(under => under.key === 'faceEdit')) closeFaceEdit();
     if (sheet?.key === 'voice') {
       // The sheet follows the engine in use: what a voice is found by, its description (Irodori · Gemini keep one), Fish's 정보 채우기.
       const engine = voiceEngine(), source = VOICE_SOURCE[engine] || VOICE_SOURCE.fish!;
@@ -156,12 +163,29 @@ const HOOKS = {
     if (sheet?.key === 'note' && sheet.tab === 1) void loadNoteOutfits(() => { if (host?.isConnected) api?.redraw(); });
     // Its search box too: the next opening fills it with that reply's names, not what was typed last time.
     if (!stack?.some(under => under.key === 'note')) { forgetNoteOutfits(); V[NOTE_FIND_FIELD] = ''; }
-    if (sheet?.key === 'note') { if (R.noteChatStyle) R.noteChatStyle.o = noteStyles('chat'); if (R.noteBotStyle) R.noteBotStyle.o = noteStyles('bot'); }
+    if (sheet?.key === 'note') {
+      if (R.noteChatStyle) R.noteChatStyle.o = noteStyles('chat');
+      if (R.noteBotStyle) R.noteBotStyle.o = noteStyles('bot');
+      // 메인 태거 노트 프리셋 · 노트 프리셋: lists that come up; 앞에 붙일 말 only for a note that still has one.
+      for (const tab of ['chat', 'bot'] as const) {
+        const side = tab === 'chat' ? 'Chat' : 'Bot', main = R[`note${side}Main`], pick = R[`note${side}Pick`];
+        if (main) main.o = noteMainOptions(tab);
+        if (pick) pick.o = notePickOptions(tab);
+        V[`note${side}Old`] = noteHasBefore(tab) ? '1' : '0';
+      }
+    }
     // 기본 목소리: the engine its slots are for, over the section.
     V.dfvEngine = defaultVoiceEngine();
     if (sheet?.key === 'char') {
       V.charVoice = hasVoiceCard() ? '1' : '0';
       V.faceReady = facesReady() ? '0' : '1';
+      // 이 캐릭터만 › 이 캐릭터 닮게: what 설정대로 is now, and 세기 · 충실도 only while this character is drawn after a picture.
+      const shared = String(read('card.char_ref_mode') || 'off'), own = String(V.chrRefUse ?? '');
+      const sharedName = shared === 'image' ? '정밀 참고' : shared === 'vibe' ? 'Vibe' : '안 씀';
+      V.chrRefOn = (own || shared) !== 'off' ? '1' : '0';
+      if (R.chrRefUse) R.chrRefUse.o = [['', `설정대로 · ${sharedName}`], ['image', '정밀 참고'], ['vibe', 'Vibe'], ['off', '안 씀']];
+      if (R.chrRefStrength) R.chrRefStrength.ph = `비우면 설정대로 (${String(read('card.char_ref_strength') ?? 0.6)})`;
+      if (R.chrRefFidelity) R.chrRefFidelity.ph = `비우면 설정대로 (${String(read('card.char_ref_fidelity') ?? 1)})`;
       if (sheet.tab === 3 && facesFor !== sheet) { facesFor = sheet; void loadFaces(); }
       if (sheet.tab !== 3) facesFor = null;
       // 외형: 가슴 or 성기 beside 키 · 나이 by who they are in this costume; past the default costume an empty field
@@ -225,6 +249,17 @@ const HOOKS = {
   locked: (row: ShellRow): boolean | 'gate' => (gated(row) ? 'gate' : locked(row)),
   act(name: string, el: Element, sheet: Sheet | null): boolean {
     if (name === '설정 닫기') { closeWindow(); return true; }
+    // 표정 편집: 누끼, 허용 범위, a file, 저장 (back to the faces) and 취소.
+    if (sheet?.key === 'faceEdit' && faceEditOpen() && api) {
+      const ui = api;
+      void faceEditAct(name, pickFile).then(reply => {
+        if (!reply) { ui.toast(`${name} · 아직 연결되지 않았어요`); return; }
+        if (reply.done) ui.closeLayer('back');
+        if (reply.said) ui.toast(reply.said);
+        ui.redraw();
+      }, error => ui.toast(String((error as Error)?.message || error).slice(0, 160)));
+      return true;
+    }
     // 기록: what the sheet shows is copied as text, or the log is emptied.
     if (name === '기록 복사') { void navigator.clipboard?.writeText(logText()).then(() => api?.toast('기록을 복사했어요'), () => api?.toast('복사하지 못했어요')); return true; }
     if (name === '기록 비우기') { clearLog(); api?.redraw(); api?.toast('기록을 비웠어요'); return true; }
@@ -295,7 +330,7 @@ const HOOKS = {
       return true;
     }
     // A Risu picture is picked: the job the sheet was opened for takes it, says what it did, and the sheets close.
-    if (sheet?.key === 'assets' && assetsAct(name, said => { ui.closeLayer('sheet'); ui.toast(said); ui.redraw(); })) return true;
+    if (sheet?.key === 'assets' && assetsAct(name, said => { ui.closeLayer(assetsGoBack() ? 'back' : 'sheet'); ui.toast(said); ui.redraw(); })) return true;
     // 다른 봇에서 가져오기: a bot, then the people ticked in its roster.
     if (sheet?.key === 'charBots') {
       if (botsAct(name)) { ui.redraw(); return true; }
@@ -399,6 +434,7 @@ const HOOKS = {
   },
   body(sheet: Sheet): string | undefined {
     if (!api) return undefined;
+    if (sheet.key === 'faceEdit' && faceEditOpen()) return faceEditBody();
     if (sheet.key === 'news') return newsBody();
     if (sheet.key === 'charImport') return importBody();
     if (sheet.key === 'orphans') return orphansBody();
@@ -414,8 +450,17 @@ const HOOKS = {
     if (sheet.key === 'item' && list) return placeBody(String(sheet.arg || ''), api.V[NEW_PLACE_FIELD]) ?? `<section><h2>이것</h2><div class="card"><div class="row"><div class="name"><span>지우기</span></div><div class="ctl"><button class="btn sm bad" data-act="삭제">삭제</button></div></div></div></section>`;
     return body(sheet, api);
   },
-  items: (lib: { menuKey?: string; sheet?: string }, query: { key: string; find: string; scope: number }) => (lib.menuKey ? LISTS[lib.menuKey] : lib.sheet === 'faceEdit' && opened?.key === 'char' ? FACE_LIST : undefined)?.items(query),
+  items: (lib: { menuKey?: string; sheet?: string }, query: { key: string; find: string; scope: number }) => {
+    // With no chat open, 캐릭터 opens on 다른 채팅 (once): there is no 이 채팅 to show, and a bot is picked there instead.
+    if (lib.menuKey === '캐릭터' && api && query.scope === 0 && !chatOpen() && !otherShown) {
+      otherShown = true; api.SCOPE['캐릭터'] = 2; query = { ...query, scope: 2 };
+      setTimeout(() => api?.redraw(), 0);
+    }
+    return listItems(lib, query);
+  },
   pick(key: string, id: string): boolean {
+    // A folder of 캐릭터 is picked with one tap (its buttons come up: 수정 · 들어가기 · 복제 · 삭제) and opened with a second.
+    if (key === '캐릭터' && api && /^folder:./.test(id)) { if (api.SEL[key] !== id) return false; api.SEL[key] = undefined; }
     // A face already picked and tapped again opens its editor (the 1.x window), not the shell's mock sheet.
     if (key === 'faceEdit-list' && api && opened?.key === 'char') { if (api.SEL[key] !== id) return false; FACE_LIST.act(`${id} · 편집`, tools(api, key)); return true; }
     if (LISTS[key]?.pick?.(id) === true) return true;
@@ -442,11 +487,13 @@ const HOOKS = {
   title(sheet: Sheet): string | undefined {
     // 말로 고치기 is about the character whose sheet it was opened from, by name.
     if (sheet.key === 'tell' && sheetBelow()?.key === 'char') return `${CHAR_LIST.title?.() || '캐릭터'} · 말로 고치기`;
+    if (sheet.key === 'faceEdit') return faceEditTitle();
+    if (sheet.key === 'charFolder') return folderTitle();
     if (sheet.key !== 'item' || !listNow()) return listOf(sheet)?.title?.();
     if (listNow()!.move) return sheet.arg === '+' ? '새 폴더' : '폴더로 옮기기';
     return sheet.arg === 'bg+' ? '새 배경' : sheet.arg === 'bg-samples' ? '샘플 장소' : '더 보기';
   },
-  foot: (sheet: Sheet): [string, string?][] | undefined => listOf(sheet)?.foot?.(),
+  foot: (sheet: Sheet): [string, string?][] | undefined => (sheet.key === 'faceEdit' && faceEditOpen() ? faceEditFoot() : listOf(sheet)?.foot?.()),
   // 그림 › 모든 그림에 › 지금 보내는 것
   sent: (): SentLine[] => likenessSent(),
   /**
@@ -458,6 +505,7 @@ const HOOKS = {
     const ui = api;
     if (!ui) return false;
     const fail = (error: unknown): void => ui.toast(String((error as Error)?.message || error).slice(0, 160));
+    if (spot === 'faceEdit' && opened?.key === 'faceEdit') { void faceEditImage(files[0]!).catch(fail); return true; }
     if (spot === 'costume' && opened?.key === 'char') {
       ui.toast('그림에서 외형을 읽는 중…');
       void looksFromPicture(files[0]!).then(said => { ui.toast(said); ui.redraw(); }, fail);
@@ -479,10 +527,12 @@ const HOOKS = {
   },
   thumb: (row: { n?: string }): string => (opened?.key === 'style' ? stylePicture(String(row.n || '')) : opened?.key === 'char' ? charPicture(String(row.n || '')) : drawPicture(String(row.n || ''))),
   // A tile row's picture: 이 채팅 노트's styles show their 참고컷.
-  tile: (row: { id?: string; key?: string }, value: string): string => (row.id === 'noteChatStyle' || row.id === 'noteBotStyle' ? styleLookById(value) : row.key === 'chr:costume' ? costumePicture(Number(value)) : ''),
+  tile: (row: { id?: string; key?: string }, value: string): string => (row.id === 'noteChatStyle' || row.id === 'noteBotStyle' ? styleLookById(value) : row.key === 'chr:costume' ? costumePicture(Number(value)) : row.key === 'fce:costume' ? faceCostumePicture(value) : ''),
   tabs: (): number[] | undefined => undefined,
+  // 캐릭터: no new character where there is no roster yet (이 채팅 with no chat open, 다른 채팅 before a bot is picked).
+  canAdd: (key: string, scope: number): boolean => !(key === '캐릭터' && ((scope === 0 && !chatOpen()) || (scope === 2 && !otherPicked()))),
   // A list shows only the buttons that work: 캐릭터's 참고컷 and 목소리 buttons come with those tabs.
-  acts: (name: string | undefined, own: [string, string?][] | undefined, lib?: { sheet?: string }): [string, string?][] | undefined => (name === '캐릭터' ? [['수정', 'open'], ['참고컷 생성'], ['복제'], [listIsGlobal() ? '이 채팅으로' : '전역으로'], ['폴더로'], ['삭제', 'bad']] : lib?.sheet === 'faceEdit' ? [['그리기'], ['편집'], ['지우기']] : own),
+  acts: (name: string | undefined, own: [string, string?, string?][] | undefined, lib?: { sheet?: string }, picked?: string): [string, string?, string?][] | undefined => (name === '캐릭터' && String(picked || '').startsWith('folder:') ? [['수정', 'open', 'charFolder'], ['들어가기'], ['복제'], ['삭제', 'bad']] : name === '캐릭터' ? [['수정', 'open'], ['참고컷 생성'], ['복제'], [listIsGlobal() ? '이 채팅으로' : '전역으로'], ['폴더로'], ['삭제', 'bad']] : lib?.sheet === 'faceEdit' ? [['그리기'], ['편집'], ['지우기']] : own),
   quota: () => quotaNow(() => api?.redraw()),
   status,
   // The switches beside 빠른 설정 (삽화 · TTS · BGM · 효과음); a failed switch says why.
@@ -611,7 +661,7 @@ function build(): HTMLElement {
   onPictures(() => { if (host?.isConnected) api?.redraw(); });
   onCharacters(() => { if (host?.isConnected) api?.redraw(); });
   onChatNote(() => { if (host?.isConnected) api?.redraw(); });
-  onFaces(() => { if (host?.isConnected) api?.redraw(); });
+  onFaces(() => { if (host?.isConnected) api?.redraw(); }, target => { openFaceEdit(target, () => { if (host?.isConnected) api?.redraw(); }); api?.openSheet('faceEdit', target.label); });
   onStyleLooks(() => { if (host?.isConnected) api?.redraw(); });
   onPlayState(() => { if (host?.isConnected) api?.redraw(); });
   void psGet(UI2_KEY).then(saved => { if (saved && typeof saved === 'object' && (saved as { tipDone?: unknown }).tipDone === true) { kept.tipDone = true; if (host?.isConnected) api?.redraw(); } }).catch(() => { /* the hint shows: the default */ });

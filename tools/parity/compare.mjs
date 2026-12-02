@@ -552,8 +552,10 @@ function expectedAssetChange(a,b,at) {
   if (/\.value\.(?:settings|json)\.card\.omni_helper_prompt$/.test(at)) return a === undefined && b === false;
   // POV is opt-in; the scenario asserts it starts off, persists and turns back off. Only absent → off passes.
   if (/\.value\.(?:settings|json)\.card\.pov_mode$/.test(at)) return a === undefined && b === false;
-  // 구도에 맞는 태그만 and POV 손만 are opt-in and new in 2.x; the scenario asserts each starts off, persists and turns back off. Only absent → off passes.
-  if (/\.value\.(?:settings|json)\.card\.(?:frame_tags|pov_hands_only)$/.test(at)) return a === undefined && b === false;
+  // 화면에 보이는 것만 (frame_tags) is new in 2.x and on by default; POV 손만 is opt-in. The scenario asserts how each
+  // starts, that it persists and that it turns back. Only absent → that default passes.
+  if (/\.value\.(?:settings|json)\.card\.frame_tags$/.test(at)) return a === undefined && b === true;
+  if (/\.value\.(?:settings|json)\.card\.pov_hands_only$/.test(at)) return a === undefined && b === false;
   // 성기 태그는 보일 때만 is opt-in; the scenario asserts it starts off, persists and turns back off. Only absent → off passes.
   if (/\.value\.(?:settings|json)\.card\.genitals_when_visible$/.test(at)) return a === undefined && b === false;
   // 나이 제한 was removed in 1.4.13. The scenario writes its old fields once to assert they are not stored; 1.x keeps any
@@ -747,6 +749,10 @@ const INTENTIONAL_DIFF_STEPS = new Set([
  * keyed by step name.
  */
 const NEW_ONLY_STEPS = new Map([
+  // 1.x keeps no main note pick per chat: only the new side is held to it.
+  ['chat_main_note.roundtrip', v => v?.none && v.picked && v.kept && v.cleared ? null : 'A chat must keep its own main tagger note pick beside its note, keep it through a note save, clear it with an empty pick, and answer without the key when it never had one: ' + JSON.stringify(v)],
+  // 1.x keeps no ref_use other than off and no ref_fidelity: the old side cannot answer this, only the new side is held to it.
+  ['char_ref_own.roundtrip', v => v?.vibe && v.image && v.cleared ? null : 'A character must keep their own 정밀 참고 · Vibe choice and Fidelity (clamped to 1), and drop nonsense and a blank Fidelity: ' + JSON.stringify(v)],
   ['costume_image.roundtrip', v => v?.put && v.stored && v.kept && v.cleared && v.nobody ? null : 'A costume picture must be stored on its costume, survive a save that never names it (with the reference rows), clear, and refuse an unknown character: ' + JSON.stringify(v)],
   ['settings.image_output', v => v?.defaults && v.saved && v.exported ? null : 'Image quality/upscale/원본 저장 persistence failed'],
   ['settings.chat_tools', v => v?.defaults && v.saved && v.exported && v.restored ? null : '플로팅 태그 / 바로가기툴 접어두기 must be off by default, save, export and switch back off: ' + JSON.stringify(v)],
@@ -790,7 +796,8 @@ const NEW_ONLY_STEPS = new Map([
   ['settings.stream_contract', v => v?.defaultOff === true && v.helperToggle === true && v.mandatoryOn === true && v.percentDisabled === true ? null : 'streaming settings contract failed'],
   ['settings.pov_contract', v => v?.defaultOff === true && v.persists === true ? null : 'POV setting contract broken'],
   ['settings.genitals_when_visible_contract', v => v?.defaultOff === true && v.persists === true ? null : 'genitals-when-visible setting contract broken'],
-  ['settings.frame_contract', v => v?.defaultOff === true && v.persists === true ? null : 'frame / POV hands-only setting contract broken'],
+  // 화면에 보이는 것만 starts on, POV 손만 off; both persist and turn back.
+  ['settings.frame_contract', v => v?.frameOn === true && v.handsOff === true && v.persists === true ? null : 'frame (on by default) / POV hands-only (off) setting contract broken'],
   // 나이 제한 was removed: the settings carry none of it and a write of it is not stored (scenario.mjs).
   ['settings.underage_contract', v => v?.setting === false ? null : 'age-limit setting must stay removed'],
   ['settings.persona_only_contract', v => v?.defaultOff === true && v.persists === true ? null : 'persona-only setting contract broken'],

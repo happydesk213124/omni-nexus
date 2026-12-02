@@ -25,6 +25,10 @@ export type ReferenceType = typeof REFERENCE_TYPES[number];
 export const STYLE_AND_OUTFIT = 'style+costume';
 export type ReferenceChoice = ReferenceType | typeof STYLE_AND_OUTFIT;
 
+/** 닮게 할 것 with all three off: the picture is not sent at all (as 안 씀), and the row keeps its place to pick again. */
+export const REFERENCE_NONE = 'none';
+export const isReferenceNone = (raw: unknown): boolean => String(raw ?? '').trim().toLowerCase() === REFERENCE_NONE;
+
 export function normalizeReferenceType(raw: unknown, fallback: ReferenceChoice = 'character&style'): ReferenceChoice {
   const text = String(raw ?? '').trim().toLowerCase().replace(/\s+/g, '');
   if (text === 'outfit' || text === 'clothes') return 'costume';

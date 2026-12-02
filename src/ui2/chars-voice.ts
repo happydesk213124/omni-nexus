@@ -161,7 +161,7 @@ async function recommend(card: TtsCharacter): Promise<TtsVoice> {
  * 어울리는 목소리 추천: the voices that fit, best first, in a box at the foot of the tab, each to hear and to pick.
  * The way of choosing can be changed in the box. Nothing is given until one is picked.
  */
-const WAYS: [Way, string][] = [['jev', 'JEV'], ['embedding', '임베딩'], ['llm', '글 모델']];
+const WAYS: [Way, string][] = [['jev', 'JEV'], ['embedding', '뜻 비교 (임베딩)'], ['llm', '글 모델 (LLM)']];
 let picks: { card: string; way: Way; voices: TtsVoice[]; busy: boolean; said: string } | null = null;
 function look(card: TtsCharacter, way: Way, kit: VoiceKit): void {
   const mine = { card: card.id, way, voices: [] as TtsVoice[], busy: true, said: '' };
