@@ -125,6 +125,8 @@ export interface TtsSettings {
   omitSeed?: number;
   /** Also leave out the words inside parentheses, not just the marks. */
   omitParenText: boolean;
+  /** 빼고 읽을 정규식: one rule a line, `pattern` or `pattern => replacement`, applied to each line before it is parsed (domain/tts/line-rules.ts). */
+  omitRegex: string;
   /** 「재생 버튼 자리 여백」: blocks with a chat control keep a gutter so it never hangs outside. */
   controlGutter: boolean;
   /** Base delivery for every voice, English Fish cues by comma; a character's own replaces it. */

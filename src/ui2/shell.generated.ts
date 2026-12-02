@@ -1130,6 +1130,9 @@ SHEETS.nai.sections[1].adv = [
   ] }];
   // The engines' own default-voice rows step back: 소리 › 기본 목소리 chooses from the list (what is typed here stays the last fallback).
   for (const row of SHEETS.tts.sections[0].rows) if (['iroVoice', 'gemVoice', 'qwVoice', 'vvVoice', 'elVoice'].includes(row.id)) row.hide = true;
+  /* 소리 › 읽지 않을 것 › 고급: 다른 모듈이 글에 남기는 표시(음량모듈의 SD(18): …)를 줄을 나누기 전에 뺀다 (domain/tts/line-rules.ts) */
+  AREAS.sound.sections.find(sec => sec.t === '읽지 않을 것').adv.push({ n: '빼고 읽을 정규식', k: 'area', v: '', ph: '한 줄에 하나 · 패턴, 또는 패턴 => 바꿀 말',
+    say: '다른 모듈이 글에 남기는 표시를 읽기 전에 빼요. 한 줄에 하나씩 정규식을 적어요. 「패턴」이면 맞는 곳을 지우고, 「패턴 => 바꿀 말」이면 바꿔요($1도 돼요). 소리 · 번역 · 채팅의 ▶ · 옴니 뷰어 자막에 다 적용돼요. 틀린 줄은 건너뛰어요.' });
   /* 소리 › 기본 목소리: 쓰는 엔진의 목록에서 고른다. 성별이 남자인 캐릭터는 남자 기본, 나머지는 여자 기본, 나레이션은 나레이션 카드 (ui2/default-voices.ts) */
   const soundAt = AREAS.sound.sections.findIndex(sec => sec.t === '목소리');
   // Each slot opens its own sheet (as a character's 목소리 tab): 목소리 › the list, a tap there fills it.
@@ -1672,6 +1675,7 @@ const BIND = [
   ["sound/읽지 않을 것/괄호 안", "tts:omitParenText", { v: false }],
   ["sound/읽지 않을 것/이 말이 든 줄", "tts:excludeText", { v: '┣, ::, DD_, ✨Upcoming' }],
   ["sound/읽지 않을 것/빼고 읽을 글자", "tts:omitCharacters", { v: '[, ], (, )' }],
+  ["sound/읽지 않을 것/빼고 읽을 정규식", "tts:omitRegex", { v: '' }],
   ["sound/새 인물의 목소리/알아서 정해 주기", "tts:autoAssign", { v: true }],
   ["sound/새 인물의 목소리/알아서 정해 주기>고르는 방법", "tts:selector", { v: 'embedding', o: [['embedding', '뜻 비교 (임베딩)'], ['jev', 'JEV'], ['llm', '글 모델 (LLM)']] }],
   ["sound/새 인물의 목소리/고를 때 대화도 보여 주기", "tts:assignWithChat", { v: true }],

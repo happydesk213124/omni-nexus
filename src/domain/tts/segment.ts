@@ -1,6 +1,7 @@
 import type { TtsSegment, TtsSettings } from '../../core/tts-types';
 import type { SfxRule } from '../../core/sound-types';
 import { allowedTtsText } from './filter';
+import { applyTtsLineRules } from './line-rules';
 import { BGM_CUE_SCENE_MAX, bgmMarkers } from '../sound/tags';
 import { sfxHits, withSfxHint, withoutSfx } from '../sound/audio';
 import { INLINE_CAST_MASK_SOURCE, INLINE_SHOT_MASK_SOURCE, INLINE_WAIT_BLOCK_SOURCE, PLACE_MARKER_SOURCE } from '../prompt/inline-shot-pattern';
@@ -111,7 +112,10 @@ function oneLineTag(line: string): boolean {
 export function parseTtsMessage(text: string, excludeTerms: readonly string[] = [], skipChars = 1, requireLetter = true, sound?: TtsSoundCues): TtsSegment[] {
   // Streaming-tag blocks are image slots (a cast block a registration), never read; nor is a place mark.
   // Blanked in place, so every offset still points at the source.
-  const lines = text.replace(new RegExp(`${INLINE_WAIT_BLOCK_SOURCE}|${INLINE_CAST_MASK_SOURCE}|${INLINE_SHOT_MASK_SOURCE}|${PLACE_MARKER_SOURCE}`, 'gi'), block => block.replace(/[^\n]/g, ' ')).split('\n');
+  const raw = text.replace(new RegExp(`${INLINE_WAIT_BLOCK_SOURCE}|${INLINE_CAST_MASK_SOURCE}|${INLINE_SHOT_MASK_SOURCE}|${PLACE_MARKER_SOURCE}`, 'gi'), block => block.replace(/[^\n]/g, ' ')).split('\n');
+  // 빼고 읽을 정규식 first, so what is read, what the chat's ▶ is matched by and the captions all lack those marks. Each
+  // offset (and so a line's source key) still counts the line as it was: `size` is its length before the rules.
+  const lines = raw.map(line => applyTtsLineRules(line)), size = (at: number): number => raw[at]!.length;
   const response = /^#[*\t ]*(?:Response|응답|応答|响应|OOC)[*\t ]*$/;
   const beginning = lines.findIndex(line => response.test(line.trim()));
   let fenced = false, html = false, hidden = '', post = false, offset = 0;
@@ -174,7 +178,7 @@ export function parseTtsMessage(text: string, excludeTerms: readonly string[] = 
     if (/^#[*\t ]*(Post-response|사후응답|事後応答)/.test(trimmed)) post = true;
     if (hidden || post || index <= beginning) {
       if (hidden && trimmed.toLowerCase().includes(`</${hidden}>`)) hidden = '';
-      offset += line.length + 1; continue;
+      offset += size(index) + 1; continue;
     }
     if (trimmed.startsWith('```') || trimmed.startsWith('~~~')) fenced = !fenced;
     else if (!fenced) {
@@ -186,21 +190,21 @@ export function parseTtsMessage(text: string, excludeTerms: readonly string[] = 
         const header=cueHeader(trimmed),next=lines[index+1],speech=next===undefined?null:quotedCue(next);
         if(header&&speech&&!/[<>]/.test(speech)){
           const spoken = sound ? withoutSfx(speech, sound.sfxRules) : speech;
-          const around = sound ? cues(next, index + 2, offset + line.length + 1, speech) : none;
+          const around = sound ? cues(next, index + 2, offset + size(index) + 1, speech) : none;
           result.push(...around.before);
-          if (allowedTtsText(spoken, excludeTerms, skipChars, requireLetter)) result.push({id:String(index+1),...header,text:speech,...(spoken !== speech ? { spoken } : {}),kind:'dialogue',...(isThought(next)?{thought:true}:{}),start:offset,end:offset+line.length+1+next.length});
+          if (allowedTtsText(spoken, excludeTerms, skipChars, requireLetter)) result.push({id:String(index+1),...header,text:speech,...(spoken !== speech ? { spoken } : {}),kind:'dialogue',...(isThought(next)?{thought:true}:{}),start:offset,end:offset+size(index)+1+size(index+1)});
           result.push(...around.after);
-          offset+=line.length+1+next.length+1;index++;continue;
+          offset+=size(index)+1+size(index+1)+1;index++;continue;
         }
       }
       const segment = !html ? parseCueLine(line, String(index + 1)) : null;
       const around = !html && sound ? cues(line, index + 1, offset, segment?.kind === 'dialogue' ? segment.text : undefined) : none;
       result.push(...around.before);
       const spoken = segment && sound ? withoutSfx(segment.text, sound.sfxRules) : segment?.text;
-      if (segment && allowedTtsText(spoken!, excludeTerms, skipChars, requireLetter)) result.push({ ...segment, ...(spoken !== segment.text ? { spoken } : {}), start: offset, end: offset + line.length });
+      if (segment && allowedTtsText(spoken!, excludeTerms, skipChars, requireLetter)) result.push({ ...segment, ...(spoken !== segment.text ? { spoken } : {}), start: offset, end: offset + size(index) });
       result.push(...around.after);
     }
-    offset += line.length + 1;
+    offset += size(index) + 1;
   }
   return result;
 }

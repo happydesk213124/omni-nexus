@@ -120,7 +120,7 @@ export class OmniTtsRuntime {
     this.queue.configure(slots, Math.min(s.background, slots));
     // The line playing keeps its own kind's level (a narration line, narration's): a level moved meanwhile is heard at once.
     this.player.configure(s.rate, ttsVolumeOf(s, this.current?.segment.kind));
-    const generation = JSON.stringify([s.enabled, s.engine, s.irodori, { ...s.gemini, concurrency: 0 }, [s.eleven.key, s.eleven.model, s.eleven.stability], { ...s.qwen3, concurrency: 0 }, { ...s.voicevox, concurrency: 0 }, s.fish, s.translation, s.normalize, s.excludeText, s.skipChars, s.stripBrackets, s.omitCharacters, s.omitParenText, s.skipSymbolOnly, s.inlineTags]);
+    const generation = JSON.stringify([s.enabled, s.engine, s.irodori, { ...s.gemini, concurrency: 0 }, [s.eleven.key, s.eleven.model, s.eleven.stability], { ...s.qwen3, concurrency: 0 }, { ...s.voicevox, concurrency: 0 }, s.fish, s.translation, s.normalize, s.excludeText, s.skipChars, s.stripBrackets, s.omitCharacters, s.omitParenText, s.omitRegex, s.skipSymbolOnly, s.inlineTags]);
     if (generation !== this.settingsSignature) {
       this.failedAudio.clear();
       this.settingsSignature = generation; this.viewport++; this.queue.cancelPending(); this.stop();

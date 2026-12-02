@@ -8,6 +8,7 @@ import { ensureTtsRoleCards } from '../domain/tts/identity';
 import { psGet, psSet } from './device-store';
 import { presetVoiceRows, upgradedPresetTags } from '../domain/tts/voice-words';
 import { ttsExcludeTerms } from '../domain/tts/filter';
+import { setTtsLineRules } from '../domain/tts/line-rules';
 import { readBotTtsCharacters, writeBotTtsCharacters, ttsBotScope, validTtsCharacter } from './tts-roster';
 
 export const TTS_DATA_KEY = 'omnitts.data';
@@ -28,6 +29,7 @@ export function normalizeTtsSettings(raw: Partial<TtsSettings>): TtsSettings {
     jev: { ...defaults.jev, ...raw.jev } };
   for (const field of Object.keys(defaults) as (keyof TtsSettings)[]) if (typeof defaults[field] === 'boolean' && typeof result[field] !== 'boolean') Object.assign(result, { [field]: defaults[field] });
   if (typeof result.excludeText !== 'string') result.excludeText = '';
+  result.omitRegex = typeof result.omitRegex === 'string' ? result.omitRegex.slice(0, 4000) : '';
   if (typeof result.jevNote !== 'string') result.jevNote = '';
   // 화자 이름 숨기기 once hid the emoji before the name as well: a save from then keeps its screen as it was.
   if (typeof raw.hideEmoji !== 'boolean') result.hideEmoji = result.hideName;
@@ -111,6 +113,8 @@ export function normalizeTtsSettings(raw: Partial<TtsSettings>): TtsSettings {
   if (result.irodori.format !== 'wav') result.irodori.format = 'mp3';
   result.irodori.concurrency = Math.floor(clamp(result.irodori.concurrency, 1, 5, 1));
   if (result.viewerAnchor && (!Number.isFinite(result.viewerAnchor.right) || !Number.isFinite(result.viewerAnchor.top))) result.viewerAnchor = null;
+  // The line parser reads its rules from here (every reader of a reply parses it, few of them hold the settings).
+  setTtsLineRules(result.omitRegex);
   return result;
 }
 /** The engine in use; Fish until the data is read (the settings markup is built before the mount reads it). */
