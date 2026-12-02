@@ -186,6 +186,12 @@ test('the runtime: a card speaks with its ElevenLabs voice, anyone else with the
     const second = await say('민수 (happy): "좋아!"');
     assert.match(second.url, new RegExp(`/text-to-speech/${VOICE}\\?`), 'no voice of his own: the default voice');
     assert.deepEqual(second.body, { text: '좋아!', model_id: 'eleven_v4', language_code: 'ko' });
+    // 기본 목소리: with a woman's default chosen, a card of no gender and no voice speaks with it; a man's goes to men.
+    data.settings.defaultVoices = { elevenlabs: { female: `eleven:${OTHER}`, male: `eleven:${VOICE}` } };
+    assert.match((await say('민수 (happy): "그래, 가자!"')).url, new RegExp(`/text-to-speech/${OTHER}\\?`), "no gender: the woman's default");
+    data.characters.find(c => c.name === '민수').gender = 'male';
+    assert.match((await say('민수 (happy): "다시 가자!"')).url, new RegExp(`/text-to-speech/${VOICE}\\?`), "a man: the man's default");
+    delete data.settings.defaultVoices;
     // A model that reads brackets aloud: the tags are out of what it is sent.
     data.settings.eleven.model = 'eleven_multilingual_v2';
     assert.deepEqual((await say('하린 (sad): "[sad] 그만해 [sigh]."')).body, { text: '그만해.', model_id: 'eleven_multilingual_v2' });

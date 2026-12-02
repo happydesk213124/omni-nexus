@@ -6,6 +6,7 @@ import { designElevenVoice } from '../providers/tts/eleven';
 import { ttsBytes, ttsFetch } from '../providers/tts/http';
 import { designQwen3Voice, QWEN3_KEY_PREFIX, uploadQwen3Voice } from '../providers/tts/qwen3';
 import { loadLocalVoiceList } from '../services/local-voices';
+import { SLOT_ID, slotBadge, slotTiles, slotVoice, type Slot } from './default-voices';
 import { fetchFishVoice } from '../providers/tts/fish';
 import { designIrodoriVoice, irodoriNoRef, irodoriVoiceSlug, listIrodoriVoices, uploadIrodoriVoice } from '../providers/tts/irodori';
 import { loadElevenVoiceList } from '../services/eleven-voices';
@@ -42,7 +43,8 @@ const idOf = (input: string): string => (ttsEngine() === 'fish' ? fishVoiceId(in
 
 function items(query: Query): Item[] {
   if (!ready()) return [];
-  const narrator = ttsData().settings.narrationVoice;
+  // 기본 목소리 (the fourth tab): the woman's, the man's and the narration's slot, each opening its own sheet.
+  if (query.scope === 3) return slotTiles();
   const scoped = voices().filter(voice => query.scope === 0 || voice.gender === (query.scope === 1 ? 'female' : 'male'));
   // A voice has no picture and often a long name (「Call Center Agent 4 · 49-year-old Customer Service Agent from …」)
   // that the tile's foot cut off. The foot holds what comes before the first ' · '; the rest of the name, what the
@@ -50,7 +52,7 @@ function items(query: Query): Item[] {
   const tile = (voice: TtsVoice): Item => {
     const cut = voice.name.indexOf(' · '), short = cut > 0 ? voice.name.slice(0, cut) : voice.name;
     const words = [cut > 0 ? voice.name.slice(cut + 3) : '', voice.caption || '', voice.tags.join(', ')].filter(Boolean).join(' · ');
-    return [short, [GENDER[voice.gender] || '', ...voice.tags.slice(0, 2)].filter(Boolean).join(' · '), voice.error ? '!오류' : voice.key === narrator ? '나레이션' : '', voice.key, '', '', words || voice.name];
+    return [short, [GENDER[voice.gender] || '', ...voice.tags.slice(0, 2)].filter(Boolean).join(' · '), voice.error ? '!오류' : slotBadge(voice.key), voice.key, '', '', words || voice.name];
   };
   if (query.find.trim()) return scoped.filter(voice => matchesVoiceSearch(voice, query.find)).map(tile);
   const folders = ttsData().folders;
@@ -276,6 +278,13 @@ export const VOICE_LIST: Provider = {
     const cut = name.lastIndexOf(' · ');
     const voice = cut > 0 ? byKey(name.slice(0, cut)) : undefined;
     // Its ▶ turns while the line is made, then shows ■ while it is heard (no toast: the tile says it).
+    // A 기본 목소리 slot's ▶: the voice it holds.
+    const slotted = cut > 0 && name.startsWith(SLOT_ID) && name.slice(cut + 3) === '듣기' ? slotVoice(name.slice(SLOT_ID.length, cut) as Slot) : undefined;
+    if (cut > 0 && name.startsWith(SLOT_ID) && name.slice(cut + 3) === '듣기') {
+      if (!slotted) { tools.toast('아직 고른 목소리가 없어요 · 눌러서 골라요'); return true; }
+      void trackPlay(`voice:${name.slice(0, cut)}`, () => audition(slotted.fishId, 0, { engine: ttsEngine() }), () => omniTts.player.status === 'playing').catch(fail);
+      return true;
+    }
     if (voice && name.slice(cut + 3) === '듣기') { void trackPlay(`voice:${voice.key}`, () => audition(voice.fishId, 0, { engine: ttsEngine() }), () => omniTts.player.status === 'playing').catch(fail); return true; }
     // The bar under the list: what the voice's sheet foot does, for the voice picked.
     if (voice && name.slice(cut + 3) === '삭제') {

@@ -25,6 +25,8 @@ export interface ListTools {
   file: (accept: string) => Promise<File | null>;
   /** What is typed in a field the list drew itself (by the field's name). */
   typed: (field: string) => unknown;
+  /** Turns the list to one of its tabs (전체 · 여 · 남 …), nothing picked. Optional: not every caller's lists have tabs. */
+  scope?: (at: number) => void;
 }
 
 export interface Provider {

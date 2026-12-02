@@ -312,8 +312,13 @@ export class OmniTtsRuntime {
       const ownEngine: OwnVoiceEngine = request.engine && ownVoiceEngine(request.engine) ? request.engine : ownVoiceEngine(current) ? current : 'irodori';
       const presetKey = character ? boundVoiceKey(character, ownEngine) : '';
       const preset = own && !request.fishId && presetKey ? presetsOf(ownEngine).find(v => v.key === presetKey) : undefined;
-      const fallback = ownEngine === 'gemini' ? geminiDefaultVoice(settings) : ownEngine === 'elevenlabs' ? elevenDefaultVoice(settings) : ownEngine === 'qwen3' ? qwen3DefaultVoice(settings) : ownEngine === 'voicevox' ? voicevoxDefaultVoice(settings) : irodoriDefaultVoice(settings);
-      const fishId = own ? (request.fishId || preset?.fishId || '').trim() || fallback : request.fishId || worn || character?.fishId || voice?.fishId || '';
+      // 기본 목소리: a card with no voice of its own speaks with the default of its gender (a man's, else a woman's), then the engine's own.
+      const byGender = (engine: TtsSettings['engine']): string => {
+        const key = settings.defaultVoices?.[engine]?.[character?.gender === 'male' ? 'male' : 'female'];
+        return key ? ((engine === 'fish' ? ttsData().voices : presetsOf(engine as OwnVoiceEngine)).find(v => v.key === key)?.fishId || '') : '';
+      };
+      const fallback = byGender(ownEngine) || (ownEngine === 'gemini' ? geminiDefaultVoice(settings) : ownEngine === 'elevenlabs' ? elevenDefaultVoice(settings) : ownEngine === 'qwen3' ? qwen3DefaultVoice(settings) : ownEngine === 'voicevox' ? voicevoxDefaultVoice(settings) : irodoriDefaultVoice(settings));
+      const fishId = own ? (request.fishId || preset?.fishId || '').trim() || fallback : request.fishId || worn || character?.fishId || voice?.fishId || byGender('fish');
       // A costume's voice that fails is not replaced by another for the whole card.
       const recoverable = !own && !request.fishId && !worn && character && request.segment.kind !== 'audition' && !role;
       // The speaker's own base delivery and model, else the settings' ones.

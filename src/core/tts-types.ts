@@ -168,6 +168,11 @@ export interface TtsSettings {
   /** VOICEVOX ENGINE on the user's PC: `voice` a style id (a character in one manner). Japanese only. */
   voicevox: { url: string; voice: string; concurrency: number };
   /**
+   * 기본 목소리, per engine: the voice (its key in that engine's list) a card with none of its own speaks with, by the
+   * card's gender (a man's; everyone else, a woman's). Unset, the engine's own default voice above.
+   */
+  defaultVoices?: Partial<Record<'fish' | 'irodori' | 'gemini' | 'elevenlabs' | 'qwen3' | 'voicevox', { female?: string; male?: string }>>;
+  /**
    * Irodori-TTS-Server: self-hosted, the OpenAI speech API, Japanese only. `voice` is the server's voice every line
    * speaks with. The server makes one line at a time unless it is set up for more, hence its own `concurrency`.
    */

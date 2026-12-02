@@ -1755,7 +1755,25 @@ SHEETS.nai.sections[1].adv = [
     { id: 'iroFormat', n: '파일 형식', k: 'seg', v: 'mp3', o: [['mp3', 'mp3'], ['wav', 'wav']], when: E('irodori'), old: '출력 형식' },
     { id: 'gemPersona', n: '성격을 말투에 담기', k: 'sw', v: true, when: E('gemini'), old: '캐릭터 특징을 말투에 반영' },
     { id: 'gemAssign', n: '새 인물 목소리', k: 'sel', v: 'design', o: [['design', '특징에 맞춰 만들기'], ['embedding', '목록에서 바로'], ['list', '고르는 모델로']], when: E('gemini'), old: '새 화자의 목소리' },
+    // Who speaks a line with no voice is chosen in 소리 › 기본 목소리 (a woman's, a man's, the narration), from the list.
+    { id: 'ttsDefaultsLink', n: '기본 목소리', k: 'nav', go: 'sound', note: '소리 › 기본 목소리', say: '목소리를 정하지 않은 대사를 누가 읽을지는 소리 › 기본 목소리에서 여자 · 남자 · 나레이션으로 정해요.' },
   ] }];
+  // The engines' own default-voice rows step back: 소리 › 기본 목소리 chooses from the list (what is typed here stays the last fallback).
+  for (const row of SHEETS.tts.sections[0].rows) if (['iroVoice', 'gemVoice', 'qwVoice', 'vvVoice', 'elVoice'].includes(row.id)) row.hide = true;
+  /* 소리 › 기본 목소리: 쓰는 엔진의 목록에서 고른다. 성별이 남자인 캐릭터는 남자 기본, 나머지는 여자 기본, 나레이션은 나레이션 카드 (ui2/default-voices.ts) */
+  const soundAt = AREAS.sound.sections.findIndex(sec => sec.t === '목소리');
+  // Each slot opens its own sheet (as a character's 목소리 tab): 목소리 › the list, a tap there fills it.
+  AREAS.sound.sections.splice(soundAt + 1, 0, { t: '기본 목소리', note: V => V.dfvEngine || '', rows: [
+    { id: 'dfvFemale', n: '여자 기본 목소리', k: 'nav', open: 'defVoice', arg: '여자 기본 목소리', say: '목소리를 정하지 않은 여자 캐릭터(성별을 모르는 캐릭터도)가 읽는 목소리예요.' },
+    { id: 'dfvMale', n: '남자 기본 목소리', k: 'nav', open: 'defVoice', arg: '남자 기본 목소리', say: '목소리를 정하지 않은 남자 캐릭터가 읽는 목소리예요.' },
+    { id: 'dfvNarr', n: '나레이션', k: 'nav', open: 'defVoice', arg: '나레이션', say: '나레이션(따옴표 밖의 글)을 읽는 목소리예요. 엔진마다 따로 기억해요.' },
+  ] });
+  SHEETS.defVoice = { title: arg => arg, sub: '바로 저장', foot: [['▶ 듣기', 'pri'], ['비우기', 'bad']], sections: [{ t: '', rows: [
+    { id: 'dfvPick', n: '목소리', k: 'nav', open: 'voices', say: '누르면 목소리 목록이 열려요. 카드를 누르면 그 목소리로 정해요. 엔진마다 따로 기억해요.' },
+  ] }] };
+  // The voice list's fourth tab: the three slots as tiles.
+  SHEETS.voices.lib.scope = ['전체', '여', '남', '기본 목소리'];
+  SHEETS.voices.lib.noAdd = [3];
   SHEETS.conn.sections = [{ t: '연결', rows: [
     { id: 'sfxKey', n: 'ElevenLabs 키', k: 'key', v: 0, slots: ['sfxgen'], old: 'ElevenLabs API Key · 효과음·BGM 생성' },
     { id: 'jevSite', n: '서비스', k: 'sel', v: 'openrouter', o: [['openrouter', 'OpenRouter'], ['typesafe', 'TypeSafe 공식'], ['custom', '직접 적기']], slots: ['jev'], old: '연결 사이트' },
@@ -3035,7 +3053,8 @@ function libHtml(lib) {
   return `<div class="bar"><label class="find">${ic('search', 18)}<input placeholder="${lib.find}" data-in="find:${key}" value="${esc(find)}"></label>`
     + (lib.scope ? `<div class="seg">${lib.scope.map((s, at) => `<button aria-pressed="${at === scope}" data-scope="${key}" data-val="${at}">${s}</button>`).join('')}</div>` : '')
     + `<button class="btn${multi ? ' pri' : ''}" data-multi="${key}">선택 모드</button><button class="btn" data-open="menu:${lib.menuKey}" data-arg="${lib.menuKey}" aria-label="더 보기">${ic('dots', 18)}</button></div>`
-    + `<div class="grid${drag}" data-lib="${key}" data-drop="lib:${key}">${lib.add ? `<button class="item add" data-open="${lib.sheet}" data-arg="${lib.add}"><span class="pic">${ic('plus', 26)}</span><b>${lib.add}</b></button>` : ''}${tiles}</div>${bar}`;
+    // noAdd: tabs where nothing is made (목소리 › 기본 목소리 holds the three slots only).
+    + `<div class="grid${drag}" data-lib="${key}" data-drop="lib:${key}">${lib.add && !(lib.noAdd || []).includes(scope) ? `<button class="item add" data-open="${lib.sheet}" data-arg="${lib.add}"><span class="pic">${ic('plus', 26)}</span><b>${lib.add}</b></button>` : ''}${tiles}</div>${bar}`;
 }
 const tile = (id, mock) => { const sum = HOOKS.sum ? HOOKS.sum(id, mock) : mock; return `<button class="tile" data-go="${id}">${ic(id, 24)}<b>${AREAS[id].name}</b>${sum ? `<span>${sum}</span>` : ''}</button>`; };
 
