@@ -38,6 +38,7 @@ import { encodeVibe } from '../providers/nai/vibe';
 import { pngToDataUrl } from '../storage/image-urls';
 import { characterSource } from './character-source';
 import { characterIdForRosterScope, readCharacterRoster } from '../storage/character-roster';
+import { resolveCharacter } from '../domain/character/roster';
 import { warmCharacterImagePreviews, type CharacterPreviewTarget } from './character-image-hydration';
 import { idbDelete, idbGet, idbGetAll, idbPut } from '../storage/stores';
 import {
@@ -438,6 +439,26 @@ export async function charRefChoice(scope: unknown, characterId: string, costume
     ...(Number.isFinite(strength) && strength > 0 ? { strength: Math.min(5, strength) } : {}),
     ...(Number.isFinite(fidelity) && fidelity > 0 ? { fidelity: Math.max(0.01, Math.min(1, fidelity)) } : {}),
   };
+}
+
+/**
+ * The reference of a person of a picture's cast, the copy on the other roster included. One person can be on both the
+ * chat's roster and the shared one, and the roster a picture is drawn from keeps the shared copy then
+ * (mergeSessionAndGlobalRoster): a 대표 그림 set on the chat's copy was never found, and that person was drawn with none
+ * while the others had theirs. The copy drawn from is asked first; with no picture there, the namesake on the other
+ * roster. Switched off (이 캐릭터 닮게 · 안 씀) on the copy drawn from is off: no namesake is asked then.
+ */
+export async function castRefChoice(scope: unknown, characterId: string, name: unknown, botId: string, costumePick?: unknown): Promise<Awaited<ReturnType<typeof charRefChoice>>> {
+  const own = await charRefChoice(scope, characterId, costumePick).catch(() => null);
+  if (own) return own;
+  const sc = normalizeCharRefScope(scope), id = cleanText(characterId, 200);
+  if (!sc || !id) return null;
+  const row = (await readCharacterRoster(sc).catch(() => [] as CharacterRecord[])).find(one => String(one.id) === id);
+  if (!row || characterRefUse(row.ref_use) === 'off') return null;
+  const otherScope = sc === GLOBAL_SCOPE ? cleanText(botId, 200) : GLOBAL_SCOPE;
+  if (!otherScope || otherScope === sc) return null;
+  const twin = resolveCharacter(cleanText(name || row.name, 200), await readCharacterRoster(otherScope).catch(() => [] as CharacterRecord[]));
+  return twin?.id ? charRefChoice(otherScope, String(twin.id), costumePick).catch(() => null) : null;
 }
 
 export async function getCharRefImageBytes(scope: unknown, characterId: string): Promise<ArrayBuffer | null> {

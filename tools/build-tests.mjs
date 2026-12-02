@@ -131,7 +131,7 @@ const MODULES = {
   tts: 'src/services/tts.ts',
   'inray-display': 'src/domain/inray-display.ts',
   'image-history': 'src/domain/gallery/image-history.ts',
-  'history-services': ['src/services/image-history.ts','src/services/cards.ts','src/services/generation.ts','src/services/context.ts','src/services/characters.ts','src/services/cast-ids.ts','src/storage/stores.ts','src/storage/image-urls.ts','src/services/char-ref-module.ts','src/domain/nai-meta/generation-data.ts'],
+  'history-services': ['src/services/image-history.ts','src/services/cards.ts','src/services/generation.ts','src/services/context.ts','src/services/characters.ts','src/services/nai-assets.ts','src/services/cast-ids.ts','src/storage/stores.ts','src/storage/image-urls.ts','src/services/char-ref-module.ts','src/domain/nai-meta/generation-data.ts'],
   'comic-kind': 'src/domain/comic/kind.ts',
   'pov-share': 'src/domain/character/pov-share.ts',
   'toast-lane': 'src/domain/toast-lane.ts',
