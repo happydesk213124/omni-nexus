@@ -142,8 +142,9 @@ test('the viewpoint person: what of them goes into the main prompt, read against
   assert.equal(api.isViewpoint({ frame: 'upper' }), false);
   assert.equal(api.isViewpoint({}), false);
   const main = api.viewpointMainTags(man, { name: '준', frame: 'hands, pov', action: 'pov hands, source#headpat, smile, standing, looking down', source: 'grab' });
-  assert.equal(tags(main).join('|'), 'pov|pov hands|wristwatch|headpat|grab', 'their hands and what the hands do: no face, no posture');
-  assert.ok(hasNone(main, 'penis', 'blue shirt', 'black hair', 'boy', 'tan skin', 'jeans', '#'), main);
+  assert.equal(tags(main).join('|'), 'pov|pov wristwatch boy hands|headpat|grab', 'their hands, bound to what is on them, and what the hands do: no face, no posture');
+  assert.ok(hasNone(main, 'penis', 'blue shirt', 'black hair', 'tan skin', 'jeans', '#'), main);
+  assert.ok(!tags(main).includes('boy'), 'no person of them: boy only says whose hands');
   // Between the legs only when the shot says it is in the picture, at the saved size.
   assert.ok(has(api.viewpointMainTags(man, { name: '준', frame: 'hands, pov', action: 'pov hands, penis' }), 'huge penis'));
   assert.ok(has(api.viewpointMainTags(man, { name: '준', pov: 'penis' }), 'huge penis'));
@@ -151,7 +152,31 @@ test('the viewpoint person: what of them goes into the main prompt, read against
   assert.ok(hasNone(api.viewpointMainTags(man, { name: '준', frame: 'lower, pov' }), 'pov hands'), 'no hands in a frame without them');
   assert.equal(tags(api.viewpointMainTags(man, { name: '준', frame: 'hands, pov', action: 'penis' })).filter(tag => tag.includes('penis')).length, 1);
   // The older list names them too: their hands, and nothing of the clothes it lists (the main prompt is everyone's).
-  assert.equal(tags(api.viewpointMainTags(man, { name: '준', pov: 'attire, bottoms', action: 'pov hands' })).join('|'), 'pov|pov hands|wristwatch');
+  assert.equal(tags(api.viewpointMainTags(man, { name: '준', pov: 'attire, bottoms', action: 'pov hands' })).join('|'), 'pov|pov wristwatch boy hands');
+});
+
+test('the viewpoint person\'s hands, legs and feet are each one tag, with what is worn there and whose they are', () => {
+  const her = { ...woman, hands: 'red nails' };
+  const pov = (who, shot) => tags(api.viewpointMainTags(who, { name: who.name, ...shot }));
+  // Said apart, a watch is a tag of the whole picture and the other person wears it: bound into the hands' tag it is theirs.
+  assert.deepEqual(pov(her, { frame: 'hands, pov' }), ['pov', 'pov red nails black gloves girl hands']);
+  assert.deepEqual(pov({ name: '빈손', gender: 'boy' }, { frame: 'hands, pov' }), ['pov', 'pov boy hands'], 'nothing on them: still whose hands');
+  assert.deepEqual(pov({ name: '모름' }, { frame: 'hands, pov' }), ['pov', 'pov hands'], 'no gender known: as before');
+  assert.deepEqual(pov(her, { frame: 'hands, pov', action: 'pov hands, headpat' }), ['pov', 'pov red nails black gloves girl hands', 'headpat'], 'the tagger\'s own pov hands is said once');
+  // Someone at their feet: the feet and what is on them, nothing else of them.
+  assert.deepEqual(pov(her, { frame: 'feet, pov' }), ['pov', 'pov brown boots girl feet']);
+  assert.deepEqual(pov(her, { frame: 'lower, pov' }), ['pov', 'pov black skirt pantyhose girl legs', 'pov brown boots girl feet']);
+  assert.deepEqual(pov(her, { frame: 'thighs, pov' }), ['pov', 'pov black skirt pantyhose girl thighs']);
+  assert.deepEqual(pov(man, { frame: 'hands, feet, pov' }), ['pov', 'pov wristwatch boy hands', 'pov sneakers boy feet']);
+  // A costume of another gender is drawn as that gender; the shot's own bottoms win; a weight and underscores come off.
+  assert.deepEqual(pov({ ...man, bottoms: '1.2::white_socks::, loafers' }, { frame: 'feet, pov' }), ['pov', 'pov white socks loafers boy feet']);
+  assert.deepEqual(pov(her, { frame: 'feet, pov', bottoms: 'sandals' }), ['pov', 'pov sandals girl feet']);
+  // Undressed: a bared half wears nothing, and with nothing on the feet are still hers.
+  assert.deepEqual(pov(her, { frame: 'lower, pov', wear_state: 'completely' }), ['pov', 'pov girl legs', 'pov girl feet']);
+  assert.deepEqual(pov(her, { frame: 'lower, pov', wear_state: 'bottomless' }), ['pov', 'pov girl legs', 'pov brown boots girl feet']);
+  // Only a frame written shows the legs: hips added for an act, or a close-up of the crotch, are no legs.
+  assert.ok(hasNone(api.viewpointMainTags(man, { name: '준', frame: 'hands, pov', action: 'penis' }), 'legs', 'jeans'));
+  assert.ok(hasNone(api.viewpointMainTags(man, { name: '준', frame: 'crotch, pov' }), 'legs', 'jeans'));
 });
 
 test('a plan: the viewpoint person has no caption and no place in the count; the camera frames someone alone; the scene follows', async () => {
@@ -168,7 +193,7 @@ test('a plan: the viewpoint person has no caption and no place in the count; the
     assert.equal(on.meta.characters.length, 1);
     assert.equal(on.meta.characters[0].name, '하린');
     assert.match(on.meta.person, /1girl/); assert.doesNotMatch(on.meta.person, /boy/);
-    assert.ok(has(on.main, 'pov hands', 'wristwatch', 'headpat'), on.main);
+    assert.ok(tags(on.main).includes('pov wristwatch boy hands') && has(on.main, 'headpat'), on.main);
     assert.ok(hasNone(on.main, '1boy', 'blue shirt', 'black hair'), on.main);
     assert.doesNotMatch(on.meta.characters[0].prompt, /wristwatch|tan skin/);
     // No switch for it: POV 손만 off or on, the same.
@@ -181,7 +206,7 @@ test('a plan: the viewpoint person has no caption and no place in the count; the
     const alone = await api.buildGenerationForShot({ shot: { ...shot(), characters: [shot().characters[1]] }, roster });
     assert.equal(alone.meta.characters.length, 0);
     assert.doesNotMatch(alone.main, /no humans/);
-    assert.ok(has(alone.main, 'pov hands'));
+    assert.ok(tags(alone.main).includes('pov wristwatch boy hands'), alone.main);
     // The older `pov` list names them too.
     const old = await api.buildGenerationForShot({ shot: { ...shot(), characters: [shot().characters[0], { name: '준', pov: 'none', action: 'pov hands' }] }, roster });
     assert.equal(old.meta.characters.length, 1);

@@ -1,16 +1,18 @@
 /**
  * The viewpoint person of a pov shot is no character of the picture. Sent as one (`boy`, at the bottom edge), the
  * model draws a body for them however little of their looks goes along: NovelAI draws what it is given. So they get
- * no caption and no place in the person count: their hands, what is on them, and what else of them the shot shows
- * between the legs go into the main prompt, and nothing more of them is sent. One rule, for a shot and for a comic
+ * no caption and no place in the person count: their hands, what is on them, their legs and feet with what is on them
+ * when the frame shows them, and what else of them the shot shows between the legs go into the main prompt, and
+ * nothing more of them is sent. One rule, for a shot and for a comic
  * cut alike (it was a switch, POV 손만, beside two other ways of saying the same person).
  */
 import { cleanText, joinTags, splitTagTokens } from '../../core/util/text.ts';
 import type { ShotCharacter } from '../../core/types.ts';
-import { resolveCostumeWear } from './costume.ts';
-import { frameOf, wornPart, type Frame, type FramePart } from './frame.ts';
+import { expandBaseTokens, resolveCostumeWear } from './costume.ts';
+import { frameOf, wornInFrame, wornLess, wornPart, type Frame, type FramePart } from './frame.ts';
+import { resolveWearState, wearOf } from './wear-state.ts';
 import { actsInView } from './act-tags.ts';
-import type { CharacterInput } from './identity.ts';
+import { normalizeGender, type CharacterInput } from './identity.ts';
 import { normalizePenisSize } from './looks-fields.ts';
 import { povParts } from './pov.ts';
 import { characterIsUnderage } from './tags.ts';
@@ -25,6 +27,53 @@ export function isViewpoint(char: Pick<ShotCharacter, 'pov' | 'frame'> | null | 
 const PREFIX = /^(?:source|target|mutual)#\s*/i;
 const HAS_PENIS = /\bpenis\b/i;
 
+/** A worn tag as words of a phrase: a weight, NovelAI's brackets and underscores off. */
+const words = (tag: string): string[] => {
+  const group = /^-?\d+(?:\.\d+)?::([\s\S]*)::$/.exec(tag.trim());
+  if (group) return splitTagTokens(group[1]).flatMap(words);
+  const plain = tag.replace(/[{}[\]]/g, '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+  return plain ? [plain] : [];
+};
+
+/**
+ * One tag for a part of the viewpoint person: `pov wristwatch girl hands`, `pov black thighhighs girl legs`,
+ * `pov boy feet`. Said apart (`pov hands, wristwatch`), what they wear is a tag of the whole picture, and NovelAI puts
+ * it on whoever it sees: the person looking at them wears the watch. Bound into the part's own tag it stays on that
+ * part, and the gender says whose hand it is even with nothing on it. No gender known: `pov hands` as before.
+ */
+function partTag(items: string[], who: string, part: string): string {
+  const worn = [...new Set(items.flatMap(words))];
+  return !worn.length && !who && part === 'hands' ? 'pov hands' : ['pov', ...worn, who, part].filter(Boolean).join(' ');
+}
+
+/**
+ * Their legs and feet, when the frame the tagger wrote shows them (`feet, pov`: someone at their feet, licking or
+ * kissing them): what they wear there and the 하체 · 신발 slots, else NovelAI draws bare legs or dresses them as it
+ * likes. Only by a written frame: hips added for an act between the legs, or the older `pov` list, send no clothes
+ * (that list's clothes were never sent). A close-up of the hips alone (crotch, ass) is no leg; one of the thighs is.
+ * A half the wear state bared wears nothing.
+ */
+function legsOf(stored: CharacterInput | null | undefined, char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWear>, said: Frame | null, who: string, keep: (items: string[]) => string[]): string[] {
+  if (!said) return [];
+  const spots = said.only?.get('lower');
+  const legs = said.parts.has('lower') && (!spots || spots.has('thighs')), feet = said.parts.has('feet');
+  if (!legs && !feet) return [];
+  const state = resolveWearState(char, stored?.wear_state), halves = wearOf(state);
+  const bottoms = expandBaseTokens(char.bottoms, worn.bottoms) || worn.bottoms;
+  // Legwear and shoes may sit in 상의 too (as gloves do): each worn tag goes by what it is.
+  const on = (part: FramePart): string[] => {
+    if (state === 'completely') return [];
+    const view: Frame = { names: [], parts: new Set([part]), back: false, pov: true };
+    const bared = (tags: string, slot: 'upper' | 'lower'): string => halves.bottom === 'off' ? wornLess(tags, slot, 'lower') : tags;
+    return splitTagTokens(joinTags(bared(wornInFrame(bottoms, 'lower', view), 'lower'), bared(wornInFrame(worn.attire, 'upper', view), 'upper')));
+  };
+  const slot = (key: 'lower_body' | 'shoes'): string[] => splitTagTokens(cleanText((stored as Record<string, unknown> | null | undefined)?.[key], 400));
+  return [
+    legs ? partTag(keep([...on('lower'), ...slot('lower_body')]), who, spots ? 'thighs' : 'legs') : '',
+    feet ? partTag(keep([...on('feet'), ...(state === 'completely' ? [] : slot('shoes'))]), who, 'feet') : '',
+  ].filter(Boolean);
+}
+
 /**
  * What of the viewpoint person goes into the main prompt. Their own caption would carry `source#grab`; here it is
  * the plain verb, since the main prompt has no characters to pair it between.
@@ -35,10 +84,19 @@ export function viewpointMainTags(
   options: Parameters<typeof underageRules>[0] = undefined,
 ): string {
   const worn = resolveCostumeWear(stored || {}, char.costume, stored?.active_costume);
+  // Whose hand it is: a costume of another gender is drawn as that gender (as a caption is).
+  const sex = normalizeGender(char.gender) || normalizeGender(worn.gender) || normalizeGender(stored?.gender);
+  const who = sex === 'girl' || sex === 'boy' ? sex : '';
+  // What is worn goes inside a part's tag, past the tag-by-tag filter below: for someone drawn under 18 it is filtered
+  // here first, by the same list.
+  const minor = characterIsUnderage(stored, char, underageRules(options));
+  const keep = (items: string[]): string[] => minor ? splitTagTokens(withoutExposureTags(items.join(', '))) : items;
   // What is on their hands: the 손 slot, and whatever in 상의 is worn there.
   const onHands = [...splitTagTokens(cleanText(worn.hands, 400)), ...splitTagTokens(cleanText(worn.attire, 4000)).filter(tag => wornPart(tag, 'upper') === 'hands')];
   const acts = splitTagTokens(joinTags(char.pose, char.left_hand, char.right_hand, char.action, char.source, char.target, char.mutual))
-    .map(tag => tag.replace(PREFIX, '').trim()).filter(Boolean);
+    .map(tag => tag.replace(PREFIX, '').trim()).filter(Boolean)
+    // `pov hands` the tagger wrote is said by the hands' own tag.
+    .filter(tag => !/^pov hands?$/i.test(tag));
   // What of them the shot shows: their frame (`hands, pov`, `lower, pov`), or the older list (hands, and the hips when
   // it names what is there). Their own tags are read against it as anyone's are: no face, no posture.
   const said = frameOf(char.frame), old = povParts(char.pov);
@@ -50,7 +108,7 @@ export function viewpointMainTags(
   const own = splitTagTokens(actsInView(acts.join(', '), view)).map(tag => tag.toLowerCase() === 'penis' ? size : tag);
   // Between the legs only when the shot says it is in the picture: the older list names it, or their action does.
   const shown = old?.has('penis') === true || own.some(tag => HAS_PENIS.test(tag));
-  const tags = joinTags('pov', parts.has('hands') ? joinTags('pov hands', ...onHands) : '', ...own, shown && !own.some(tag => HAS_PENIS.test(tag)) ? size : '');
+  const tags = joinTags('pov', parts.has('hands') ? partTag(keep(onHands), who, 'hands') : '', ...legsOf(stored, char, worn, said, who, keep), ...own, shown && !own.some(tag => HAS_PENIS.test(tag)) ? size : '');
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 미성년으로 그려지는 시점 인물은 메인 프롬프트에서도 노출 태그를 뺀다 (underage.ts).
   // ╚══════════════════════════════════════════════════════════════════════════╝
