@@ -35,8 +35,12 @@ test('a person on both rosters is drawn from the shared copy, and the 대표 그
 test('switched off on the copy drawn from, no namesake is asked; a picture of its own wins', async () => {
   const { api, shared } = await fixture();
   const row = await api.idbGet('characters', { scope: '__global__', id: shared.id });
+  // 기록 says why, in the settings' words (generation.ts nai.char_ref.cast).
+  assert.equal(await api.charRefWhyNot('__global__', shared.id), '대표 그림 없음(전역)');
+  assert.equal(await api.charRefWhyNot('__global__', 'nobody'), '목록에서 못 찾음(__global__)');
   await api.idbPut('characters', { ...row, ref_use: 'off' });
   assert.equal(await api.castRefChoice('__global__', shared.id, '두리', 'owner'), null, '안 씀 stays 안 씀');
+  assert.equal(await api.charRefWhyNot('__global__', shared.id), '이 캐릭터 닮게 · 안 씀');
   const own = await api.putCharRefAsset(png(32, 48));
   await api.idbPut('characters', { ...row, ref_use: '', ref_hash: own.hash });
   assert.equal((await api.castRefChoice('__global__', shared.id, '두리', 'owner'))?.hash, own.hash, 'the shared copy\'s own picture first');

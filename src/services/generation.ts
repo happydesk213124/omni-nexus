@@ -99,7 +99,7 @@ import { imageLocation, putImageLocation } from '../storage/stores';
 import { findAssetMessage } from '../storage/asset-message';
 import { cardWithPreset } from '../domain/style-presets/binding';
 import { getConfig } from './context';
-import { castRefChoice, charRefChoice, ensureCharRefVibeEncoded, ensurePresetVibeEncoded, ensureVibeEncoded, getPresetVibeTransfer, getReferenceImageBytes } from './nai-assets';
+import { castRefChoice, charRefChoice, charRefWhyNot, ensureCharRefVibeEncoded, ensurePresetVibeEncoded, ensureVibeEncoded, getPresetVibeTransfer, getReferenceImageBytes } from './nai-assets';
 import { getPrompt } from './settings';
 import { comfyRegionImageSources } from './comfy-images';
 
@@ -721,13 +721,14 @@ export async function generateImage(
   // The bot whose chat this is: where a shared person's namesake would be (the shot's own bot, else a chat row's roster).
   const botOfCast = cleanText(plan.sourceCharacterId || ((plan.characters || []) as Array<{ scope?: string }>).map(one => normalizeCharRefScope(one?.scope)).find(sc => sc && sc !== GLOBAL_SCOPE) || '', 200);
   const nameOf = (cid: string): string => cleanText(((plan.characters || []) as Array<{ id?: string; name?: string }>).find(one => one.id === cid)?.name || cid, 40);
-  for (const one of (plan.characters || []) as Array<{ id?: string; scope?: string; name?: string }>) if (!cleanText(one?.id) || !cleanText(one?.scope)) refLog.push(`${cleanText(one?.name, 40) || '?'}: 목록에 없음`);
+  for (const one of (plan.characters || []) as Array<{ id?: string; scope?: string; name?: string }>) if (!cleanText(one?.id) || !cleanText(one?.scope)) refLog.push(`${cleanText(one?.name, 40) || '?'}: 캐릭터 목록의 이름 · 별칭과 안 맞음`);
   for (const { id: cid, scope } of characterReferenceCandidates(Array.isArray(plan.characters) ? plan.characters : [])) {
     // The copy drawn from, else the same person on the other roster (the chat's or the shared one: castRefChoice).
     const choice = await castRefChoice(scope, cid, nameOf(cid), botOfCast, wornBy(cid, scope)).catch(() => null);
     const mode = choice ? effectiveCharacterReferenceMode(routeModel, choice.use || charRefMode) : 'off';
     if (choice && mode !== 'off') picked.push({ cid, scope, mode, choice });
-    else refLog.push(`${nameOf(cid)}: ${choice ? '안 씀' : '그림 없음 · 안 씀'}`);
+    // Said in the settings' words: which switch, which roster, which costume (or the mode: Vibe has no place on V5).
+    else refLog.push(`${nameOf(cid)}: ${choice ? `이 모델에선 안 씀(${choice.use || charRefMode || '설정'})` : await charRefWhyNot(scope, cid, wornBy(cid, scope)).catch(() => '알 수 없음')}`);
   }
   for (const { cid, scope, choice } of picked.filter(one => one.mode === 'image' && !isReferenceNone(card.char_ref_image_type))) {
     {

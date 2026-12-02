@@ -461,6 +461,17 @@ export async function castRefChoice(scope: unknown, characterId: string, name: u
   return twin?.id ? charRefChoice(otherScope, String(twin.id), costumePick).catch(() => null) : null;
 }
 
+/** Why a person of the cast has no reference, in the words of the settings (for 기록: "only one of them looked like themselves"). */
+export async function charRefWhyNot(scope: unknown, characterId: string, costumePick?: unknown): Promise<string> {
+  const sc = normalizeCharRefScope(scope), id = cleanText(characterId, 200);
+  const row = sc && id ? (await readCharacterRoster(sc).catch(() => [] as CharacterRecord[])).find(one => String(one.id) === id) : undefined;
+  if (!row) return `목록에서 못 찾음(${sc || '?'})`;
+  if (characterRefUse(row.ref_use) === 'off') return '이 캐릭터 닮게 · 안 씀';
+  const worn = ensureCostumes(row).costumes[resolveCostumeWear(row, costumePick).index];
+  if (costumeRefUse(worn?.ref_use) === 'off') return `${worn?.name || '이 옷'} · 그릴 때 참고 그림 안 씀`;
+  return sanitizeHash(worn?.image_hash) || sanitizeHash(row.ref_hash) ? '그림은 있는데 못 고름' : `대표 그림 없음(${sc === GLOBAL_SCOPE ? '전역' : '이 채팅'})`;
+}
+
 export async function getCharRefImageBytes(scope: unknown, characterId: string): Promise<ArrayBuffer | null> {
   const hash = await readRosterRefHash(scope, characterId);
   return hash ? getCharRefAssetBytes(hash) : null;
