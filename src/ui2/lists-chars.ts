@@ -11,6 +11,7 @@ import { rosterStoreMode, setRosterStoreMode, type RosterStoreMode } from '../se
 import { characterDirectory } from '../storage/character-directory';
 import type { AssetJob } from './assets';
 import { giveVoices } from './chars-voice';
+import { spritePicture } from './sprite-pictures';
 import type { Item, ListTools, Provider, Query } from './lists';
 import { actions, addStore } from './store';
 
@@ -159,6 +160,8 @@ const reading = new Set<string>();
 function pictureOf(record: CharacterRecord): string {
   const row = record as CharacterRecord & { ref_preview_url?: string; example_preview_url?: string; ref_hash?: string; example_hash?: string };
   const worn = String(costumesOf(record)[Number(record.active_costume) || 0]?.image_hash || '');
+  // No picture of the costume worn: its 기본 expression picture, when 감정 에셋 has one (sprite-pictures.ts).
+  if (!worn) { const face = spritePicture(record, Number(record.active_costume) || 0, changed); if (face) return face; }
   const hash = worn || String(row.ref_hash || row.example_hash || ''), ready = worn ? '' : row.ref_preview_url || row.example_preview_url || '';
   const key = hash || ready.slice(0, 96);
   if (!key) return '';
@@ -398,7 +401,9 @@ export function costumeOptions(): [string, string, string][] {
 /** A costume's own picture (the 옷장's tiles), by its place in the list. */
 export function costumePicture(index: number): string {
   const record = current();
-  return record ? byHash(String(costumesOf(record)[index]?.image_hash || '')) : '';
+  if (!record) return '';
+  const hash = String(costumesOf(record)[index]?.image_hash || '');
+  return hash ? byHash(hash) : spritePicture(record, index, changed);
 }
 /** Whether the costume on the sheet is the default one, and whether they are a boy in it (가슴 or 성기 in the row). */
 export function costumeState(): { index: number; male: boolean } {

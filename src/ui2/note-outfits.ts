@@ -1,6 +1,7 @@
 import { getCharRefAssetBytes } from '../services/char-ref-module';
 import { readOutfits, setOutfit, wearLabel, type OutfitPerson } from '../image-ui/chat-outfits';
 import { WEAR_STATES, wearFrom, wearOf, type Wear, type WearState } from '../domain/character/wear-state';
+import { spritePicture } from './sprite-pictures';
 
 /**
  * 이 채팅 노트 › 인물: each person of this chat with the costume and the state of dress they have in it, as 1.x's 세션
@@ -45,6 +46,9 @@ function picture(hash: string): string {
   return '';
 }
 
+/** A person in a costume: the costume's picture, else its 기본 expression picture (감정 에셋), else theirs. */
+const lookOf = (one: OutfitPerson, at: number): string => picture(one.costumes[at]?.picture || '') || spritePicture({ id: one.id, name: one.name }, at, changed) || picture(one.picture);
+
 /** Read when the tab comes up (and again after each change, so it says what was kept). */
 export async function loadNoteOutfits(redraw: () => void, again = false): Promise<void> {
   changed = redraw;
@@ -87,7 +91,7 @@ export function noteOutfitsBody(field: Record<string, unknown>): string {
   // Tiles, as 캐릭터's: the picture fills the tile, the name and what they wear on it (a row each was a list of
   // thumbnails beside the 2.0 lists' tiles everywhere else).
   const rows = shown.map(one => {
-    const at = Math.max(0, one.costumes.findIndex(look => look.name === one.costume)), on = one.id === chosen, shot = picture(one.picture);
+    const at = Math.max(0, one.costumes.findIndex(look => look.name === one.costume)), on = one.id === chosen, shot = lookOf(one, at);
     return `<button class="item${on ? ' on' : ''}" data-act="노트 인물 · ${esc(one.id)}" aria-pressed="${on}"><span class="pic"${shot ? ` style="background-image:url('${esc(shot)}')"` : ''}>`
       + `${one.global ? '<i class="tag">전역</i>' : ''}${shot ? '' : esc([...one.name][0] || '')}</span><b>${esc(one.name)}</b><span>${esc(costumeName(one.costume, at))} · ${esc(wearLabel(one.wear))}</span></button>`;
   }).join('');
@@ -113,7 +117,7 @@ const CHIPS: [Chip, string][] = [['on', '입음'], ['half', '풀어짐'], ['off'
  */
 function barHtml(one: OutfitPerson): string {
   const index = Math.max(0, one.costumes.findIndex(look => look.name === one.costume));
-  const face = picture(one.costumes[index]?.picture || one.picture);
+  const face = lookOf(one, index);
   const now = wearOf(one.wear);
   // Someone kept clothed is offered only their clothes on, whole or torn (wearChoices).
   const chips = one.clothedOnly ? CHIPS.filter(([chip]) => chip === 'on' || chip === 'torn') : CHIPS;
@@ -125,7 +129,7 @@ function barHtml(one: OutfitPerson): string {
   // over each other.
   const costumes = pickingCostume
     ? `<div class="nbpop"><header><b>${esc(one.name)} · 옷 고르기</b><button class="btn sm" data-act="노트 옷 닫기">닫기</button></header><div class="nbscroll"><div class="nbtiles">${one.costumes.map((look, at) => {
-      const shot = picture(look.picture);
+      const shot = picture(look.picture) || spritePicture({ id: one.id, name: one.name }, at, changed);
       return `<button class="nbtile${at === index ? ' on' : ''}" data-act="노트 옷 · ${at}"${shot ? ` style="background-image:url('${esc(shot)}')"` : ''}>${shot ? '' : `<i>${esc(costumeName(look.name, at).slice(0, 1))}</i>`}<span>${esc(costumeName(look.name, at))}</span></button>`;
     }).join('')}</div></div></div>`
     : '';

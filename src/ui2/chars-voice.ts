@@ -31,6 +31,8 @@ function cardOf(record: CharacterRecord, bot: string): TtsCharacter | null {
   return theirs.find(card => card.scope === `bot:${bot}`) ?? theirs.find(card => card.scope === 'global') ?? theirs[0] ?? null;
 }
 export const hasVoiceCard = (): boolean => !!voiceCard();
+/** The voice card of any character of the roster, for a bot (the expression pictures are found by it). */
+export const voiceCardFor = (record: CharacterRecord, bot: string): TtsCharacter | null => cardOf(record, bot);
 
 const list = (text: string): string[] => text.split(/[,，、\n]/).map(word => word.trim()).filter(Boolean);
 /** The voice the card speaks with under the engine in use: Fish by its id, another engine by the preset bound for it. */
