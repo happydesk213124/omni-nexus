@@ -130,6 +130,10 @@ h2 { margin: 22px 4px 8px; font-size: var(--f-s); font-weight: 600; color: var(-
 .card { border-radius: var(--r-card); background: var(--panel); overflow: hidden; }
 .row { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 8px 14px; border-top: 1px solid var(--line); }
 .card > .row:first-child, .kids > .row:first-child { border-top: 0; }
+/* a box row's own buttons on its title line, at the right (어떤 목소리 · 일본어로 / 영어로) */
+.row.col:has(> .headacts) { position: relative; }
+.row.col > .headacts { position: absolute; top: 8px; right: 14px; display: flex; gap: 6px; }
+.row.col:has(> .headacts) > .name { padding-right: 150px; min-height: 30px; }
 .row.swunder { flex-wrap: wrap; row-gap: 4px; padding: 10px 14px; }
 .row.swunder > .name { flex: 1; min-width: 0; }
 .row.swunder > .under { flex-basis: 100%; }
@@ -1974,9 +1978,10 @@ for (const row of SHEETS['menu:캐릭터'].sections[0].rows) if (row.n === '다�
 /* 화면 옆 버튼(🟪)은 없앴다: 태그 생성 · 전부 리롤 · 중지는 Omni 창 하나에 있다 */
 for (const sec of AREAS.manage.sections) sec.rows = (sec.rows || []).filter(row => row.n !== '화면 옆 버튼');
 /* 새 목소리 › 설명으로 만들기: 목소리를 말로 지어 주는 엔진(Gemini · Irodori)에서만 나온다. 설명을 적고 만들면 그 목소리가 목록에 들어온다 */
-for (const tab of SHEETS.voice.tabs || [SHEETS.voice]) for (const sec of tab.sections || []) if (sec.t === '목소리') sec.rows.push({ id: 'vocCaption', n: '어떤 목소리', k: 'area', v: '', ph: '예: 차분하고 낮은 20대 여성, 또박또박 말함', when: ['vocDesign', ['1']], say: '이 목소리를 지은 설명이에요. 새 목소리면 적은 설명대로 지어요 (목소리 ID는 비워 둬요).' },
-  // The description in the language the engine designs best from (Irodori: Japanese, Gemini: English), by the TTS helper model.
-  { id: 'vocTranslate', n: '번역하기', k: 'btn', o: [['일본어로'], ['영어로']], when: ['vocDesign', ['1']], say: 'TTS 보조 모델이 위 설명을 옮겨 적어요. Irodori는 일본어, Gemini · ElevenLabs는 영어 설명을 잘 알아들어요.' },
+for (const tab of SHEETS.voice.tabs || [SHEETS.voice]) for (const sec of tab.sections || []) if (sec.t === '목소리') sec.rows.push({ id: 'vocCaption', n: '어떤 목소리', k: 'area', v: '', ph: '예: 차분하고 낮은 20대 여성, 또박또박 말함', when: ['vocDesign', ['1']],
+  // 일본어로 · 영어로 on its own title line: the description in the language the engine designs best from, by the TTS helper model.
+  headActs: [['일본어로'], ['영어로']],
+  say: '이 목소리를 지은 설명이에요. 새 목소리면 적은 설명대로 지어요 (목소리 ID는 비워 둬요). 일본어로 · 영어로는 TTS 보조 모델이 설명을 옮겨 적어요: Irodori는 일본어, Gemini · ElevenLabs는 영어 설명을 잘 알아들어요.' },
   // 녹음으로 복제 (Qwen3-TTS, Irodori: a new voice only): a recording from a file or an address, kept in the server's voices folder.
   { id: 'vocCloneFrom', n: '녹음으로 복제', k: 'btn', o: [['내 파일에서 고르기'], ['주소에서 받기']], when: ['vocClone', ['1']],
     say: '한 사람이 또렷하게 말하는 녹음 5~30초(mp3 · wav)를 주면 내 서버의 voices 폴더에 저장하고 그 목소리로 읽어요. Risu에는 저장하지 않아요.' },
@@ -2974,7 +2979,7 @@ function rowHtml(row) {
   const tap = row.k !== 'nav' ? '' : row.go ? ` tap" data-go="${row.go}` : ` tap" data-open="${row.open || ''}" data-arg="${esc(row.arg ?? row.n)}`;
   const kidsOn = row.kids && (row.on ? row.on.includes(String(v)) : (v && v !== '0'));
   const demo = open && INFO[row.info]?.demo;
-  return `<div class="row${wide ? ' col' : ''}${swUnder ? ' swunder' : ''}${row.sub ? ' subrow' : ''}${row.pair ? ' paired' : ''}${lockOf(row)}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"${say && row.k !== 'nav' ? ` data-say="${row.id}"` : ''}><span>${row.n}</span>${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${say ? `<span class="say${open ? ' on' : ''}">${say}</span>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}${needOf(row) ? `<span class="old">붙일 때: ${needOf(row)}</span>` : ''}</div>${row.pair ? `<label class="pairsw">${row.pair.n.split(' ').slice(-2).join(' ')}${sw(row.pair.id, V[row.pair.id])}</label>` : ''}<div class="ctl">${control(row)}</div>${under ? `<p class="under ${row.tone || ''}">${esc(under)}</p>` : ''}</div>`
+  return `<div class="row${wide ? ' col' : ''}${swUnder ? ' swunder' : ''}${row.sub ? ' subrow' : ''}${row.pair ? ' paired' : ''}${lockOf(row)}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"${say && row.k !== 'nav' ? ` data-say="${row.id}"` : ''}><span>${row.n}</span>${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${say ? `<span class="say${open ? ' on' : ''}">${say}</span>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}${needOf(row) ? `<span class="old">붙일 때: ${needOf(row)}</span>` : ''}</div>${row.headActs ? `<div class="headacts">${row.headActs.map(([label]) => `<button class="btn sm" data-act="${esc(label)}">${esc(label)}</button>`).join('')}</div>` : ''}${row.pair ? `<label class="pairsw">${row.pair.n.split(' ').slice(-2).join(' ')}${sw(row.pair.id, V[row.pair.id])}</label>` : ''}<div class="ctl">${control(row)}</div>${under ? `<p class="under ${row.tone || ''}">${esc(under)}</p>` : ''}</div>`
     + (demo ? `<div class="exp${fresh === row.id ? ' fresh' : ''}"><div class="demo">${demoHtml(demo)}</div></div>` : '')
     + (kidsOn ? `<div class="kids${fresh === row.id ? ' fresh' : ''}">${row.kids.filter(seen).map(rowHtml).join('')}</div>` : '');
 }
