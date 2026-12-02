@@ -2381,13 +2381,15 @@ let picMenu = '';
 function costumeHtml(row) {
   const { pick, name, note } = row.parts, at = String(V[pick.id] ?? '0'), list = pick.o || [], isDef = at === '0';
   const shot = HOOKS.thumb?.({ n: '코스튬 그림' }) || '', open = tilePop === row.id, menu = picMenu === row.id;
+  // No picture of its own: the costume's 기본 expression picture (감정 에셋) stands in on the card, shown only; ✕ is for its own.
+  const face = shot ? '' : HOOKS.thumb?.({ n: '코스튬 기본 표정' }) || '';
   const bg = url => (url ? ` style="background-image:url('${esc(url)}')"` : '');
   const strip = menu
     // The picture is what 닮게 그리기 sends while this costume is worn: drawn, from a file, or one of Risu's (bot · module).
     ? `<div class="pmenu"><button data-act="코스튬 그림 그리기">그리기</button><button data-act="코스튬 그림 고르기">내 파일</button><button data-open="assets" data-arg="코스튬 그림">에셋</button></div>`
     : `<button class="closet" data-tilepop="${row.id}" aria-expanded="${open}">옷장 <small>· ${list.length}벌</small> ${open ? '▾' : '▴'}</button>`;
   // A picture pasted into the card's boxes, or dropped on it, is read as 내 파일 is (data-paste · data-drop).
-  const card = `<div class="costume${shot ? '' : ' nopic'}" data-id="${row.id}" data-paste="costume" data-drop="costume"><span class="cpic"${bg(shot)}></span><button class="cpicbtn" data-zoom="코스튬 크게 보기" aria-label="크게 보기"></button>`
+  const card = `<div class="costume${shot || face ? '' : ' nopic'}" data-id="${row.id}" data-paste="costume" data-drop="costume"><span class="cpic"${bg(shot || face)}></span><button class="cpicbtn" data-zoom="코스튬 크게 보기" aria-label="크게 보기"></button>`
     + `<div class="ct"><div class="nrow"><input class="field cname" value="${esc(V[name.id] ?? '')}" placeholder="${isDef ? '기본' : '코스튬 이름'}" data-in="${name.id}" aria-label="코스튬 이름">`
     // The picture (what 닮게 그리기 sends while this costume is worn) taken out: its own button beside ✎, there while there is one.
     + (shot ? '<button class="pico out" data-act="코스튬 그림 빼기" aria-label="이 코스튬 그림 빼기" title="그림 빼기">✕</button>' : '')

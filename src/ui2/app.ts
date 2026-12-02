@@ -320,7 +320,7 @@ const HOOKS = {
     // The costume card's ⤢ (or its bare picture), and a 옷장 tile's: the picture large, nothing picked.
     const zoom = sheet?.key === 'char' ? /^코스튬 크게 보기(?: · (\d+))?$/.exec(name) : null;
     if (zoom) {
-      const url = zoom[1] ? costumePicture(Number(zoom[1])) : charPicture('코스튬 그림');
+      const url = zoom[1] ? costumePicture(Number(zoom[1])) : charPicture('코스튬 그림') || charPicture('코스튬 기본 표정');
       if (url) openImagePeek(url, null); else ui.toast('아직 그림이 없어요 · ✎로 그리거나 골라요');
       return true;
     }
