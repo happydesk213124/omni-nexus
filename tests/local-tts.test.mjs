@@ -80,3 +80,15 @@ test('VOICEVOX: the accent query, then the speech of that query, in the style ch
   host(() => ({ status: 403, json: { detail: 'Origin not allowed' } }));
   await assert.rejects(api.synthesizeSpeech('こんにちは', '', '3', vv()), /cors_policy_mode all/);
 });
+
+test("Qwen3-TTS's starter set: Irodori's people, each with an English description by gender, age and manner", async () => {
+  const built2 = await build({ stdin: { contents: "export * from './src/domain/tts/qwen3-starter';export {IRODORI_STARTERS} from './src/domain/tts/irodori-starter';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node' });
+  const set = await import('data:text/javascript;base64,' + Buffer.from(built2.outputFiles[0].text).toString('base64'));
+  assert.equal(set.QWEN3_STARTERS.length, set.IRODORI_STARTERS.length);
+  assert.deepEqual(set.QWEN3_STARTERS.map(s => s.id), set.IRODORI_STARTERS.map(s => s.id), 'the same voices, so the same server ids');
+  assert.equal(set.qwen3StarterCaption({ id: 'omni-f-child-bright', gender: 'female' }).startsWith('A young girl, around ten years old, bright'), true);
+  assert.match(set.qwen3StarterCaption({ id: 'omni-m-adult-low', gender: 'male' }), /^An adult man around thirty, low, deep/);
+  assert.match(set.qwen3StarterCaption({ id: 'omni-f-elder', gender: 'female' }), /^An elderly woman around seventy, slightly hoarse/);
+  for (const s of set.QWEN3_STARTERS) assert.doesNotMatch(s.caption, /undefined|\{who\}|[぀-ヿ]/, s.id);
+  assert.deepEqual(set.missingQwen3Starters([{ fishId: 'omni-f-child-bright' }]).length, set.QWEN3_STARTERS.length - 1);
+});

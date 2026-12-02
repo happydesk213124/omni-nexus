@@ -10,6 +10,7 @@ import { fetchFishVoice } from '../providers/tts/fish';
 import { designIrodoriVoice, irodoriNoRef, irodoriVoiceSlug, listIrodoriVoices, uploadIrodoriVoice } from '../providers/tts/irodori';
 import { loadElevenVoiceList } from '../services/eleven-voices';
 import { missingIrodoriStarters } from '../domain/tts/irodori-starter';
+import { missingQwen3Starters } from '../domain/tts/qwen3-starter';
 import { cardsWithoutOwnVoice, clearLoadedGeminiVoices, designVoice, designVoiceFor, loadDefaultGeminiVoiceList, loadGeminiVoiceList } from '../services/gemini-voices';
 import { currentTtsContext } from '../services/tts-context';
 import { saveTtsData, ttsData, ttsEngine, ttsEngineVoices, updateTtsSettings } from '../storage/tts-store';
@@ -132,7 +133,9 @@ export const voiceHasCaption = (): boolean => ready() && DESIGNS.has(ttsEngine()
 let starting = false, stopStarters = false;
 async function makeStarters(tools: ListTools): Promise<void> {
   if (starting) { stopStarters = true; tools.toast('지금 만드는 목소리까지 만들고 멈춰요'); return; }
-  const todo = missingIrodoriStarters(ttsData().irodoriVoices);
+  // Qwen3-TTS: the same set, designed by its 1.7B VoiceDesign (whatever model reads the lines) and kept as clones.
+  const qwen = ttsEngine() === 'qwen3';
+  const todo = qwen ? missingQwen3Starters(ttsData().qwen3Voices) : missingIrodoriStarters(ttsData().irodoriVoices);
   if (!todo.length) { tools.toast('기본 세트 목소리는 이미 모두 있어요'); return; }
   starting = true; stopStarters = false;
   let made = 0;
@@ -141,8 +144,13 @@ async function makeStarters(tools: ListTools): Promise<void> {
     for (const starter of todo) {
       if (stopStarters) break;
       tools.toast(`기본 세트 만드는 중 ${made + 1}/${todo.length} · ${starter.name}`);
-      const id = await uploadIrodoriVoice(await designIrodoriVoice(starter.caption, settings), 'design.wav', starter.id, settings);
-      ttsData().irodoriVoices.push({ key: uuid(), name: starter.name, fishId: id, tags: [...starter.tags], gender: starter.gender, folder: '', caption: starter.caption });
+      if (qwen) {
+        const { id } = await designQwen3Voice({ qwen3: ttsData().settings.qwen3 }, starter.id, starter.caption, 'ko');
+        ttsData().qwen3Voices.push({ key: `${QWEN3_KEY_PREFIX}${id}`, name: starter.name, fishId: id, tags: [...starter.tags], gender: starter.gender, folder: '', caption: starter.caption });
+      } else {
+        const id = await uploadIrodoriVoice(await designIrodoriVoice(starter.caption, settings), 'design.wav', starter.id, settings);
+        ttsData().irodoriVoices.push({ key: uuid(), name: starter.name, fishId: id, tags: [...starter.tags], gender: starter.gender, folder: '', caption: starter.caption });
+      }
       await saveTtsData(); made++; tools.redraw();
     }
   } finally {

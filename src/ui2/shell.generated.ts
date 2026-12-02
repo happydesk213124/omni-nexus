@@ -2039,7 +2039,7 @@ AREAS.gallery.lib.add = '';
 for (const sec of AREAS.manage?.sections || []) for (const row of sec.rows || []) if (row.k === 'btn') for (const button of row.o) if (button[0] === '새로') button[0] = '새 묶음';
 /* 목소리 ⋯: 엔진마다의 목록 손질. 쓰는 엔진의 것만 보인다 (vocEngine). Irodori: 기본 세트 20개를 서버에서 만들기, 녹음 파일로 목소리 만들기. Gemini: 기본 목록(300개)으로 맞추기, 불러온 목록 지우기, 캐릭터마다 새 목소리 */
 SHEETS['menu:목소리'].sections[0].rows.splice(-1, 0,
-  { n: '기본 세트 만들기', k: 'nav', open: '', when: ['vocEngine', ['irodori']], note: 'Irodori' },
+  { n: '기본 세트 만들기', k: 'nav', open: '', when: ['vocEngine', ['irodori', 'qwen3']], note: '성별 · 나이 · 성격별 33개' },
   { n: '녹음 파일로 목소리 만들기', k: 'nav', open: '', when: ['vocEngine', ['irodori']], note: 'Irodori' },
   { n: '기본 목록으로 맞추기', k: 'nav', open: '', when: ['vocEngine', ['gemini']], note: 'Gemini' },
   { n: '불러온 목록 지우기', k: 'nav', open: '', when: ['vocEngine', ['gemini']], note: 'Gemini' },
