@@ -1,6 +1,7 @@
 import { soundData, soundReady } from '../storage/sound-store';
 import { ttsData } from '../storage/tts-store';
 import { omniTts } from '../services/tts-runtime';
+import { comicGenOn } from '../domain/comic/kind';
 import { actions, read, write } from './store';
 
 /** What the home shows that is this reader's own: the quota, the connection chips, the line under each tile. */
@@ -45,10 +46,12 @@ export const status = (): [tone: string, label: string, place: string][] => [
 
 /**
  * The switches beside 빠른 설정, each turned over where it lives: 삽화 is drawing on its own when a reply comes (off:
- * a press draws), POV 내 시점, TTS the voices (through the runtime, which stops what plays), BGM and 효과음 their sound settings.
+ * a press draws), 만화 its share of the pictures, POV 내 시점, TTS the voices (through the runtime, which stops what plays), BGM and 효과음 their sound settings.
  */
 export const quickToggles = (): [string, string, boolean][] => [
   ['art', '삽화', read('card.auto_gen_on_reply') !== false],
+  // 만화: some of a reply's pictures drawn as comic pages (how many: 그림 › 그림 종류 › 그림 중 만화).
+  ['comic', '만화', comicGenOn({ comic_gen: read('card.comic_gen') }) && Number(read('card.comic_gen_ratio') ?? 50) > 0],
   // 내 시점 (POV): some shots through the user's eyes, their hands in frame (how often: 그림 › 그림 종류 › 내 시점).
   ['pov', 'POV', read('card.pov_mode') === true],
   ['tts', 'TTS', read('tts:enabled') === true],
@@ -59,6 +62,8 @@ export async function quickToggle(id: string): Promise<void> {
   const now = Object.fromEntries(quickToggles().map(([key, , on]) => [key, on]));
   if (id === 'art') await write('card.auto_gen_on_reply', !now.art);
   else if (id === 'pov') await write('card.pov_mode', !now.pov);
+  // A share of 0 is no comics either: turned on from there it starts at a third, as 그림 중 만화 offers.
+  else if (id === 'comic') { await write('card.comic_gen', now.comic ? 'off' : 'on'); if (!now.comic && !(Number(read('card.comic_gen_ratio')) > 0)) await write('card.comic_gen_ratio', 30); }
   else if (id === 'tts') await omniTts.power(!now.tts);
   else if (id === 'bgm') await write('snd:bgmEnabled', !now.bgm);
   else if (id === 'sfx') await write('snd:sfxEnabled', !now.sfx);

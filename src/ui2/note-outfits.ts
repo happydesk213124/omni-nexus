@@ -84,15 +84,17 @@ export function noteOutfitsBody(field: Record<string, unknown>): string {
     + `<input placeholder="${found === null ? '이 답장에 나온 인물을 찾는 중…' : '이름 찾기 · 쉼표로 여럿'}" data-in="${NOTE_FIND_FIELD}" value="${esc(words)}">`
     + (words ? '<button data-act="노트 인물 찾기 비우기" aria-label="찾기 비우기" style="flex:none;width:28px;height:28px;margin-right:-6px;border-radius:50%;display:grid;place-items:center;font-size:18px;line-height:1;color:var(--mute)">×</button>' : '')
     + '</label>';
+  // Tiles, as 캐릭터's: the picture fills the tile, the name and what they wear on it (a row each was a list of
+  // thumbnails beside the 2.0 lists' tiles everywhere else).
   const rows = shown.map(one => {
-    const at = Math.max(0, one.costumes.findIndex(look => look.name === one.costume)), on = one.id === chosen;
-    return `<div class="row tap" data-act="노트 인물 · ${esc(one.id)}" aria-selected="${on}"${on ? ' style="background:var(--accent-soft)"' : ''}><i class="thumb" style="${picture(one.picture) ? `background-image:url('${esc(picture(one.picture))}');background-size:cover;background-position:top center` : ''}"></i>`
-      + `<div class="name"><span>${esc(one.name)}</span>${one.global ? '<em>전역</em>' : ''}<span class="say on">${esc(costumeName(one.costume, at))} · ${esc(wearLabel(one.wear))}</span></div></div>`;
+    const at = Math.max(0, one.costumes.findIndex(look => look.name === one.costume)), on = one.id === chosen, shot = picture(one.picture);
+    return `<button class="item${on ? ' on' : ''}" data-act="노트 인물 · ${esc(one.id)}" aria-pressed="${on}"><span class="pic"${shot ? ` style="background-image:url('${esc(shot)}')"` : ''}>`
+      + `${one.global ? '<i class="tag">전역</i>' : ''}${shot ? '' : esc([...one.name][0] || '')}</span><b>${esc(one.name)}</b><span>${esc(costumeName(one.costume, at))} · ${esc(wearLabel(one.wear))}</span></button>`;
   }).join('');
   const none = shown.length ? '' : `<p class="hint" style="margin:6px 4px">「${esc(words)}」에 맞는 인물이 없어요 · ×를 누르면 모두 보여요</p>`;
   const one = people.find(person => person.id === chosen);
   // A column the sheet's height at least: a short list leaves the bar at the foot, not under the last row mid-sheet.
-  return `<div style="min-height:100%;display:flex;flex-direction:column"><p class="hint" style="margin:0 4px 10px">이 채팅에서 각자 입은 옷과 옷 상태예요. 누르면 아래에서 바꿔요.</p>${box}${none}${rows ? `<section><div class="card">${rows}</div></section>` : ''}${one ? barHtml(one) : ''}</div>`;
+  return `<div style="min-height:100%;display:flex;flex-direction:column"><p class="hint" style="margin:0 4px 10px">이 채팅에서 각자 입은 옷과 옷 상태예요. 누르면 아래에서 바꿔요.</p>${box}${none}${rows ? `<div class="grid notegrid">${rows}</div>` : ''}${one ? barHtml(one) : ''}</div>`;
 }
 
 /** The bar's costume choice (a tile) and its state of dress (a chip), as the window's `changed` would hear them. */

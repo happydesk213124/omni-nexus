@@ -94,8 +94,10 @@ main { overflow: auto; overscroll-behavior: contain; scroll-behavior: smooth; sc
    (the card's width, shared evenly) where there is not, so none is cut to a letter or two on a phone */
 .chips.quickrow { flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
 .chips.quickrow .btn { flex: none; }
-.qtogs { display: flex; gap: 6px; flex: 1 1 280px; min-width: 0; }
+.qtogs { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 280px; min-width: 0; }
 .qtogs .qtog { flex: 1 1 0; }
+/* six on a phone: two rows of three, each wide enough for its name */
+@media (max-width: 559px) { .qtogs .qtog { flex: 1 1 calc((100% - 12px) / 3); } }
 .qtog { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 34px; padding: 0 8px; border-radius: 999px; background: rgba(0, 0, 0, .28); border: 1px solid var(--line); color: var(--mute); font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background .15s, color .15s; }
 .qtog::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; border: 1.5px solid currentColor; }
 .qtog.on { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
@@ -3159,7 +3161,7 @@ const quotaBar = () => {
   return `<button class="quota${ready ? '' : ' wait'}" data-go="link"><span>V5 할당량</span><b>${ready ? (q.label || `${q.v5}% 남음`) : q.wait ? '…' : '–'}</b><div class="seek"><i style="width:${ready ? q.v5 : 0}%"></i></div><em>${ready ? `Anlas ${q.anlas}${q.plan ? ` · ${q.plan}` : ''}` : q.wait ? '읽는 중' : '읽지 못했어요'}</em></button>`;
 };
 /* the home's switches beside 빠른 설정 (the shell's own, for showing; the plugin gives the real ones) */
-const QUICK_TOGGLES = [['art', '삽화', true], ['tts', 'TTS', false], ['bgm', 'BGM', true], ['sfx', '효과음', false]];
+const QUICK_TOGGLES = [['art', '삽화', true], ['comic', '만화', false], ['pov', 'POV', false], ['tts', 'TTS', false], ['bgm', 'BGM', true], ['sfx', '효과음', false]];
 function homeHtml() {
   const on = V.power;
   return `<div class="wrap homewrap"><div class="status"><div class="line">${logo(30)}<b>${on ? '켜져 있어요' : '꺼져 있어요'}</b>${sw('power', on)}</div>`

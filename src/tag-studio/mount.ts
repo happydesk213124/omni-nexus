@@ -438,7 +438,9 @@ export async function openTagStudio(card: unknown): Promise<void> {
 
   async function persistCard(patch: Record<string, unknown>): Promise<void> {
     cardSettings = { ...cardSettings, ...patch };
-    await saveSettings({ card: { ...cardSettings } });
+    // Only what changed goes: the copy read when the studio opened is stale by now, and sent whole it put back
+    // whatever was switched elsewhere meanwhile (홈's 삽화 went off again after a section was folded here).
+    await saveSettings({ card: { ...patch } });
   }
 
   function applyNaiPayload(nai: Record<string, unknown>): void {
