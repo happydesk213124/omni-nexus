@@ -2218,7 +2218,9 @@ const BIND = [
   ['draw/언제 그릴까/답장이 오면 자동으로', 'card.auto_gen_on_reply', { v: true }],
   ['draw/언제 그릴까/답장이 오면 자동으로>짧은 답장은 건너뛰기', 'card.auto_gen_char_limit_enabled', { v: false }],
   ['draw/언제 그릴까/답장이 오면 자동으로>짧은 답장은 건너뛰기>기준', 'card.auto_gen_char_limit', { v: 500, min: 0, max: 20000, step: 50 }],
-  ['#count', ['card.image_min', 'card.image_max'], { v: [3, 3], min: 1, max: 20 }],
+  // No ceiling of its own beyond what fits: the chat's −/+ and the drawing have none, and a count over 20 set there was
+  // pulled back to 20 the moment this row's −/+ was touched.
+  ['#count', ['card.image_min', 'card.image_max'], { v: [3, 3], min: 1, max: 99 }],
   ['draw/언제 그릴까/그림 태그를 쓰는 모델', 'card.stream_inline_tags', { as: 'bool', v: 'false', o: [['true', '답장에 같이 생성'], ['false', '따로 생성']], on: ['true'] }],
   ['draw/언제 그릴까/그림 태그를 쓰는 모델>태그가 나오는 대로 바로 그리기', 'card.stream_inline_autogen', { v: true }],
   ['draw/언제 그릴까/그림 태그를 쓰는 모델>처음 보는 인물은 외형부터 만들기', 'card.stream_fill_looks', { v: true }],
