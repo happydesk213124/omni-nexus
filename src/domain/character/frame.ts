@@ -18,7 +18,7 @@ export const FRAME_PARTS: readonly FramePart[] = ['hair', 'face', 'upper', 'hand
 /** A spot on a part, for a close-up tighter than the part: the eyes of a face, the anus of the hips. */
 export type FrameSpot = 'eyes' | 'mouth' | 'armpits' | 'belly' | 'genitals' | 'anus' | 'ass' | 'thighs';
 export const SPOT_PART: Record<FrameSpot, FramePart> = { eyes: 'face', mouth: 'face', armpits: 'upper', belly: 'upper', genitals: 'lower', anus: 'lower', ass: 'lower', thighs: 'lower' };
-export type FrameName = 'full' | 'cowboy' | 'upper' | 'chest' | 'face' | 'hair' | 'lower' | 'feet' | 'hands' | FrameSpot;
+export type FrameName = 'full' | 'cowboy' | 'upper' | 'chest' | 'face' | 'portrait' | 'hair' | 'lower' | 'feet' | 'hands' | FrameSpot;
 const isSpot = (name: FrameName): name is FrameSpot => Object.hasOwn(SPOT_PART, name);
 
 /** What each framing shows. `chest` is the torso alone: no hair colour, no hands (the user's own rule). */
@@ -29,6 +29,8 @@ export const FRAME_SHOWS: Record<FrameName, readonly FramePart[]> = {
   upper: ['hair', 'face', 'upper', 'hands'],
   chest: ['upper'],
   face: ['hair', 'face'],
+  // A portrait shows what a face does; it differs only in what it sends (FRAME_DRESSES).
+  portrait: ['hair', 'face'],
   lower: ['lower', 'feet'],
   feet: ['feet'],
   hands: ['hands'],
@@ -37,13 +39,25 @@ export const FRAME_SHOWS: Record<FrameName, readonly FramePart[]> = {
   eyes: ['face'], mouth: ['face'], armpits: ['upper'], belly: ['upper'], genitals: ['lower'], anus: ['lower'], ass: ['lower'], thighs: ['lower'],
 };
 
+/**
+ * What of a person a framing sends, where that is wider than what it shows: their clothes (FRAME_DRESSES), and their
+ * saved looks and posture (FRAME_BODIES). A portrait still has the neck and shoulders in it, and an upper-body shot
+ * often the thighs (sitting, a hand in the lap): with the top or the stockings held back, the model drew them bare or
+ * in clothes of its own, and a picture in a series came out in another outfit. So these send what a cowboy shot
+ * sends: everything but the feet (the user's call). A face close-up (`face focus`, `headshot`, the tagger's `face`)
+ * is tighter: it sends the top with the head, the shoulders being in it still, and of the body nothing more.
+ * What the framing shows is unchanged: the framing tags, the acts and what an undress state bares follow FRAME_SHOWS.
+ */
+const FRAME_DRESSES: Partial<Record<FrameName, readonly FramePart[]>> = { upper: FRAME_SHOWS.cowboy, portrait: FRAME_SHOWS.cowboy, face: ['hair', 'face', 'upper'] };
+const FRAME_BODIES: Partial<Record<FrameName, readonly FramePart[]>> = { upper: FRAME_SHOWS.cowboy, portrait: FRAME_SHOWS.cowboy };
+
 // The words a model reaches for instead of ours.
 const NAME_WORDS: Record<string, FrameName> = {
   full: 'full', 'full body': 'full', fullbody: 'full', whole: 'full', 'whole body': 'full', all: 'full', wide: 'full', 'wide shot': 'full',
   cowboy: 'cowboy', 'cowboy shot': 'cowboy', 'thighs up': 'cowboy', 'knees up': 'cowboy',
   upper: 'upper', 'upper body': 'upper', upperbody: 'upper', bust: 'upper', 'waist up': 'upper',
   chest: 'chest', breasts: 'chest', breast: 'chest', torso: 'chest', 'chest only': 'chest', 'breast focus': 'chest',
-  face: 'face', head: 'face', headshot: 'face', 'face only': 'face', 'close-up face': 'face', portrait: 'face', 'face focus': 'face',
+  face: 'face', head: 'face', headshot: 'face', 'face only': 'face', 'close-up face': 'face', portrait: 'portrait', 'face focus': 'face',
   lower: 'lower', 'lower body': 'lower', lowerbody: 'lower', hips: 'lower', bottom: 'lower', bottoms: 'lower', 'waist down': 'lower',
   hair: 'hair', 'hair only': 'hair',
   eyes: 'eyes', eye: 'eyes', 'eyes only': 'eyes', 'eye focus': 'eyes',
@@ -71,15 +85,24 @@ export interface Frame {
   pov: boolean;
   /** The parts that show only in spots (a part named by its spots and by nothing wider), and which spots. */
   only?: Map<FramePart, Set<FrameSpot>>;
+  /** The parts whose clothes go, when wider than `parts` (FRAME_DRESSES). */
+  dressed?: Set<FramePart>;
+  /** The parts whose saved looks and posture go, when wider than `parts` (FRAME_BODIES). */
+  bodied?: Set<FramePart>;
 }
 
 /** The frame these names make, less what is cut from it. */
 function frameWith(names: FrameName[], cut: { back?: boolean; pov?: boolean; noHead?: boolean; noFeet?: boolean } = {}): Frame {
-  const parts = new Set<FramePart>(names.flatMap(name => FRAME_SHOWS[name]));
-  if (cut.back || cut.pov) parts.delete('face');
-  if (cut.pov) parts.delete('hair');
-  if (cut.noHead) { parts.delete('hair'); parts.delete('face'); }
-  if (cut.noFeet) parts.delete('feet');
+  const less = (set: Set<FramePart>): Set<FramePart> => {
+    if (cut.back || cut.pov) set.delete('face');
+    if (cut.pov) set.delete('hair');
+    if (cut.noHead) { set.delete('hair'); set.delete('face'); }
+    if (cut.noFeet) set.delete('feet');
+    return set;
+  };
+  const parts = less(new Set<FramePart>(names.flatMap(name => FRAME_SHOWS[name])));
+  const dressed = less(new Set<FramePart>(names.flatMap(name => FRAME_DRESSES[name] ?? FRAME_SHOWS[name])));
+  const bodied = less(new Set<FramePart>(names.flatMap(name => FRAME_BODIES[name] ?? FRAME_SHOWS[name])));
   // `face, mouth` is a face; `mouth` alone is only the mouth.
   const whole = new Set<FramePart>(names.filter(name => !isSpot(name)).flatMap(name => FRAME_SHOWS[name]));
   const only = new Map<FramePart, Set<FrameSpot>>();
@@ -87,7 +110,19 @@ function frameWith(names: FrameName[], cut: { back?: boolean; pov?: boolean; noH
     if (!isSpot(name) || !parts.has(SPOT_PART[name]) || whole.has(SPOT_PART[name])) continue;
     only.set(SPOT_PART[name], (only.get(SPOT_PART[name]) || new Set<FrameSpot>()).add(name));
   }
-  return { names, parts, back: !!cut.back, pov: !!cut.pov, ...(only.size ? { only } : {}) };
+  return { names, parts, back: !!cut.back, pov: !!cut.pov, ...(only.size ? { only } : {}),
+    ...(dressed.size > parts.size ? { dressed } : {}), ...(bodied.size > parts.size ? { bodied } : {}) };
+}
+
+/**
+ * The frame as the clothes ('wear') or the saved looks and posture ('body') are sent by it: its wider parts in place of
+ * what it shows (FRAME_DRESSES, FRAME_BODIES). A spot named beside it still narrows its own part. No frame: all goes.
+ */
+export function dressView(frame: Frame | null, what: 'wear' | 'body'): Frame | null {
+  const wider = what === 'wear' ? frame?.dressed : frame?.bodied;
+  if (!frame || !wider) return frame;
+  const { dressed: _dressed, bodied: _bodied, ...rest } = frame;
+  return { ...rest, parts: wider };
 }
 
 /**
@@ -162,7 +197,8 @@ const TAG_FRAMES: ReadonlyArray<[RegExp, FrameName]> = [
   [/^cowboy shot$/, 'cowboy'],
   [/^upper ?body(?: (?:shot|view|portrait|framing))?$/, 'upper'],
   [/^lower ?body(?: (?:shot|view))?$/, 'lower'],
-  [/^(?:portrait|face focus|headshot|face close up)$/, 'face'],
+  [/^portrait$/, 'portrait'],
+  [/^(?:face focus|headshot|face close up)$/, 'face'],
   [/^(?:eye focus|eyes focus)$/, 'eyes'],
   [/^(?:mouth focus|lip focus|lips focus|tongue focus)$/, 'mouth'],
   [/^(?:breast focus|chest focus|back focus|pectoral focus)$/, 'chest'],

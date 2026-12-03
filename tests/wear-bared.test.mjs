@@ -65,32 +65,33 @@ test('a close-up cut is dressed as its person is, in what it shows of them; a cr
   // (Someone under 18: tests/underage-guard.test.mjs, every path in one place.)
 });
 
-test('upper body among their tags is the upper framing: every spelling, and nothing below the waist', () => {
+test('upper body among their tags is the upper framing: every spelling, and of their clothes and looks only the feet held back', () => {
   const who = { name: 'A', gender: 'girl', appearance: 'girl, pale skin, thick thighs', hair_color: 'silver hair', eye_color: 'red eyes', attire: 'white shirt, boots, black gloves', bottoms: 'black skirt, pantyhose',
     shoes: 'sneakers', lower_body: 'fox tail', upper_body: 'wings', hands: 'red nails' };
   for (const said of ['upper body', '2::upper body::', '{upper body}', 'upper_body', 'upperbody', 'upper-body', 'Upper Body', 'upper body shot', 'upperbody shot']) {
     const text = api.composeCharacterCaptionTags(who, { action: `${said}, smile` });
-    assert.ok(has(text, 'white shirt', 'black gloves', 'red nails', 'wings', 'silver hair', 'red eyes', 'pale skin', 'smile'), `${said}: ${text}`);
-    assert.ok(hasNone(text, 'black skirt', 'pantyhose', 'boots', 'sneakers', 'fox tail', 'thick thighs'), `${said}: ${text}`);
+    // The thighs are often in it (sitting, a hand in the lap): the skirt and the pantyhose go, as in a cowboy shot.
+    assert.ok(has(text, 'white shirt', 'black gloves', 'red nails', 'wings', 'silver hair', 'red eyes', 'pale skin', 'smile', 'black skirt', 'pantyhose', 'fox tail', 'thick thighs'), `${said}: ${text}`);
+    assert.ok(hasNone(text, 'boots', 'sneakers'), `${said}: ${text}`);
   }
   // Not that tag: everything goes.
   for (const said of ['smile', 'upper teeth', 'body blush', 'upper body focus on hands']) {
     assert.ok(has(api.composeCharacterCaptionTags(who, { action: said }), 'black skirt', 'sneakers', 'fox tail'), said);
   }
-  // Below the waist an undress state says nothing either.
+  // What an undress state bares still follows what the picture shows: nothing below the waist.
   assert.ok(hasNone(api.composeCharacterCaptionTags(who, { action: 'upper body', wear_state: 'nude' }), 'pussy'));
   assert.ok(has(api.composeCharacterCaptionTags(who, { action: 'upper body', wear_state: 'nude' }), 'nipples'));
   // A frame the tagger wrote is the one that counts.
   assert.ok(has(api.composeCharacterCaptionTags(who, { action: 'upper body', frame: 'lower' }), 'black skirt', 'fox tail'));
 });
 
-test('a comic cut of the kind upperbody shows nobody below the waist, whatever their action says', () => {
+test('a comic cut of the kind upperbody sends no feet, whatever their action says', () => {
   const who = { name: 'A', gender: 'girl', appearance: 'girl, pale skin, thick thighs', attire: 'white shirt, boots', bottoms: 'black skirt', shoes: 'sneakers', lower_body: 'fox tail' };
   const slot = (cut_kind, action) => ({ name: 'A', cut_kind, action, bubble: 'speech', text: '' });
   for (const action of ['upperbody, smile', 'upper body, smile', 'smile']) {
     const text = api.composeComicSlotCaption(who, slot('upperbody', action), {});
-    assert.ok(has(text, 'white shirt', 'pale skin', 'smile'), `${action}: ${text}`);
-    assert.ok(hasNone(text, 'black skirt', 'boots', 'sneakers', 'fox tail', 'thick thighs'), `${action}: ${text}`);
+    assert.ok(has(text, 'white shirt', 'pale skin', 'smile', 'black skirt', 'fox tail', 'thick thighs'), `${action}: ${text}`);
+    assert.ok(hasNone(text, 'boots', 'sneakers'), `${action}: ${text}`);
   }
   assert.ok(has(api.composeComicSlotCaption(who, slot('normal', 'smile'), {}), 'black skirt', 'sneakers', 'fox tail'), 'a normal cut is whole');
 });

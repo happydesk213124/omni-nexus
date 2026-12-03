@@ -90,11 +90,15 @@ test('a framing sends the saved looks of what it shows, and nothing of the rest'
   assert.ok(hasNone(chest, 'silver hair', 'ponytail', 'red eyes', 'freckles', 'smile', 'thighs', 'tail', 'skirt', 'pantyhose', 'boots', 'gloves', 'glasses', 'hat'), chest);
   assert.ok(has(chest, '24yo', '165cm'), 'height and age go with a body');
   const face = shot('face');
-  assert.ok(has(face, 'silver hair', 'ponytail', 'red eyes', 'freckles', 'smile', 'glasses', 'hat', 'pale skin'), face);
-  assert.ok(hasNone(face, 'large breasts', 'white shirt', 'jacket', 'skirt', 'boots', 'gloves', 'thighs'), face);
-  const upper = shot('upper');
-  assert.ok(has(upper, 'silver hair', 'red eyes', 'large breasts', 'white shirt', 'gloves', 'glasses', 'hat', 'smile'), upper);
-  assert.ok(hasNone(upper, 'skirt', 'pantyhose', 'boots', 'thighs', 'tail'), upper);
+  // A face close-up sends the top (its shoulders show: without it they were drawn bare), and of the body nothing more.
+  assert.ok(has(face, 'silver hair', 'ponytail', 'red eyes', 'freckles', 'smile', 'glasses', 'hat', 'pale skin', 'white shirt', 'black jacket'), face);
+  assert.ok(hasNone(face, 'large breasts', 'skirt', 'boots', 'gloves', 'thighs'), face);
+  // A portrait and an upper body send what a cowboy shot sends: everything but the feet.
+  for (const wide of ['portrait', 'upper']) {
+    const text = shot(wide);
+    assert.ok(has(text, 'silver hair', 'red eyes', 'large breasts', 'white shirt', 'gloves', 'glasses', 'hat', 'smile', 'black skirt', 'pantyhose', 'thick thighs', 'fox tail', 'arms crossed'), `${wide}: ${text}`);
+    assert.ok(hasNone(text, 'boots'), `${wide}: ${text}`);
+  }
   const lower = shot('lower');
   assert.ok(has(lower, 'thick thighs', 'fox tail', 'black skirt', 'pantyhose', 'brown boots', 'pale skin'), lower);
   assert.ok(hasNone(lower, 'silver hair', 'red eyes', 'large breasts', 'white shirt', 'gloves', 'smile', 'glasses'), lower);
@@ -228,7 +232,7 @@ test('a plan: the viewpoint person has no caption and no place in the count; the
     // With two in the picture the camera decides for neither: each by their own tags.
     const two = await api.buildGenerationForShot({ shot: { kind: 'illustration', camera: 'close-up, breast focus', characters: [{ name: '하린', action: 'smile' }, { name: '준', frame: 'face', action: 'smile, standing' }] }, roster });
     assert.ok(has(two.meta.characters[0].prompt, 'silver hair', 'black skirt', 'smile'));
-    assert.ok(has(two.meta.characters[1].prompt, 'black hair', 'smile')); assert.ok(hasNone(two.meta.characters[1].prompt, 'blue shirt', 'jeans', 'standing'));
+    assert.ok(has(two.meta.characters[1].prompt, 'black hair', 'smile', 'blue shirt')); assert.ok(hasNone(two.meta.characters[1].prompt, 'jeans', 'standing'));
     // POV itself off: a pov a model wrote anyway names nobody.
     api.setConfig({ ...initial, card: card({ pov_mode: false }) });
     assert.equal((await api.buildGenerationForShot({ shot: { ...shot(), characters: shot().characters.map(c => ({ ...c, frame: undefined })) }, roster })).meta.characters.length, 2);
@@ -285,8 +289,8 @@ test('a comic cut character carries a frame; a close-up with one keeps what it c
   assert.ok(hasNone(other, 'black hair'), other);
   // A close-up that names no body at all is of a face.
   const plain = api.composeComicSlotCaption(man, { name: '준', action: 'close-up', cut_kind: 'closeup' }, on);
-  assert.ok(has(plain, 'black hair', 'portrait'), plain);
-  assert.ok(hasNone(plain, 'blue shirt'), plain);
+  assert.ok(has(plain, 'black hair', 'portrait', 'blue shirt'), plain);
+  assert.ok(hasNone(plain, 'jeans'), plain);
   // The cut's own line is asked before their action: `sex` and a posture ride in every action, for continuity.
   const eyes = api.closeupView('2::close-up::, woman, eyes, teary', 'deep penetration, lying');
   assert.equal([...eyes.parts].join(' '), 'face'); assert.deepEqual([...eyes.only.get('face')], ['eyes']);
@@ -294,8 +298,8 @@ test('a comic cut character carries a frame; a close-up with one keeps what it c
   assert.equal(api.composeComicSlotCaption(woman, page.slots[0], {}), framed);
   // A normal cut with a frame is filtered too.
   const normal = api.composeComicSlotCaption(woman, { ...page.slots[0], cut_kind: 'normal', frame: 'upper, back' }, on);
-  assert.ok(has(normal, 'silver hair', 'white shirt'), normal);
-  assert.ok(hasNone(normal, 'red eyes', 'skirt'), normal);
+  assert.ok(has(normal, 'silver hair', 'white shirt', 'black skirt'), normal);
+  assert.ok(hasNone(normal, 'red eyes', 'boots'), normal);
 });
 
 test('the rules reach the tagger only when switched on, and the settings start off', async () => {

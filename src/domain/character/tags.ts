@@ -6,7 +6,7 @@
  * identity, so "holding umbrella" never lands in attire and earrings stay with
  * clothes (not the weapons tab).
  */
-import { faceTagsInFrame, frameShowsBuild, lookInFrame, resolveView, showsSpot, showsWhole, slotInFrame, withoutBodySpots, wornInFrame, wornLess, type FramePart } from './frame.ts';
+import { dressView, faceTagsInFrame, frameShowsBuild, lookInFrame, resolveView, showsSpot, showsWhole, slotInFrame, withoutBodySpots, wornInFrame, wornLess, type FramePart } from './frame.ts';
 import { actsInView, frameShowsTorso } from './act-tags.ts';
 import { BODY_FIELD_PART, normalizeBreastSize, withoutBreastSizeTags, type BodyLookField } from './body-fields.ts';
 
@@ -769,6 +769,13 @@ function composeCaption(
   // undress state bares, and the tagger's own tags alike (NovelAI draws every tag it is given).
   // The viewpoint person of a pov shot is not captioned at all (pov-hands.ts): they never come through here.
   const frame = resolveView(shot);
+  // What of their saved looks, clothes and posture goes: as wide as the frame, or wider for a portrait and an upper-body
+  // shot (frame.ts FRAME_DRESSES · FRAME_BODIES: everything but the feet, as a cowboy shot; a face close-up its top).
+  // Acts, expressions and what an undress state bares follow `frame` itself.
+  const dress = dressView(frame, 'wear'), looks = dressView(frame, 'body');
+  // A posture (sitting, kneeling) goes with a body in frame, or with the hips among what is sent (a portrait); a face
+  // close-up sends its top and no posture. Never does a posture take anyone's clothes away.
+  const posture = frameShowsTorso(frame) || showsWhole(looks, 'lower');
   const inFrame = (action: string): string => seenOnly ? sizedPenis(action, savedPenis) : action;
   const resolvedCostume = resolveCostumeWear(stored || {}, shot?.costume, stored?.active_costume);
   const ownsAppearance = Array.isArray(stored?.costumes) && Object.hasOwn(stored.costumes[resolvedCostume.index] || {}, 'appearance');
@@ -819,9 +826,9 @@ function composeCaption(
     const lessTop = halves.top === 'off' ? wornLess(tags, slot, 'upper') : tags;
     return halves.bottom === 'off' ? wornLess(lessTop, slot, 'lower') : lessTop;
   };
-  const wornAttire = dressed(frame ? wornInFrame(attire, 'upper', frame) : attire, 'upper');
-  const wornBottoms = dressed(frame ? wornInFrame(bottoms, 'lower', frame) : bottoms, 'lower');
-  // (`upper body` is the frame's to answer now: it holds the bottoms back with everything else below the waist.)
+  const wornAttire = dressed(dress ? wornInFrame(attire, 'upper', dress) : attire, 'upper');
+  const wornBottoms = dressed(dress ? wornInFrame(bottoms, 'lower', dress) : bottoms, 'lower');
+  // (`upper body` and a portrait keep the top and the bottoms: only the feet are out of what they send.)
   const wear = wearTagsForWearState(joinTags(wornAttire, wornBottoms), wearState, gender, penis, !seenOnly, shows, body);
   const explicitGender = normalizeGender(shot?.gender ?? stored?.gender ?? stored?.sex);
   const build = frameShowsBuild(frame);
@@ -845,8 +852,8 @@ function composeCaption(
   // The tagger's own tags, by the same view (act-tags.ts): where the eyes look needs a face, a posture a body, an act
   // between the legs the hips. A contact verb is held back only for the hips: it is said by both people of a pair.
   const bodySlots = joinTags(
-    showsSpot(frame, 'eyes') ? shot?.gaze : '', frameShowsTorso(frame) ? shot?.pose : '', shot?.left_hand, shot?.right_hand,
-    actsInView(inFrame(interaction.action), frame),
+    showsSpot(frame, 'eyes') ? shot?.gaze : '', posture ? shot?.pose : '', shot?.left_hand, shot?.right_hand,
+    actsInView(inFrame(interaction.action), frame, undefined, posture),
   );
   const contactTags = actsInView(interaction.tags, frame, ['lower']);
   const sexTags = actsInView(shot?.sex, frame);
@@ -867,17 +874,18 @@ function composeCaption(
     return kept ? [`${group[1]}::${kept}::`] : [];
   }).join(', ');
   // The 외형 slot holds a whole body in one line: of it, what sits on a part out of frame stays behind (frame.ts).
-  const framed = (tags: string): string => frame ? lookInFrame(tags, frame) : tags;
+  const framed = (tags: string): string => looks ? lookInFrame(tags, looks) : tags;
   // The size slot is the one that says it: `large breasts` left in 외형 beside a `small breasts` slot draws neither.
   const sized = (tags: string): string => breastSize ? withoutBreastSizeTags(tags) : tags;
   const storedAppearance = framed(sized(syncGenderIntoAppearance(visibleAppearance(stored?.appearance), explicitGender)));
   // 부위별 칸 (body-fields.ts): each with its part in frame. What is worn on hands and feet goes with the clothes when
   // all of them are off; what shows only undressed, with that half undressed.
-  const slot = (key: BodyLookField, on = true): string => on ? slotInFrame(savedOnly(cleanText(stored?.[key], 400)), BODY_FIELD_PART[key], frame) : '';
+  // What shows only undressed goes by the frame itself, as what an undress state bares does.
+  const slot = (key: BodyLookField, on = true, view = looks): string => on ? slotInFrame(savedOnly(cleanText(stored?.[key], 400)), BODY_FIELD_PART[key], view) : '';
   const bodyLooks = joinTags(
-    slot('face'), showsWhole(frame, 'upper') ? breastSize : '', slot('upper_body'), slot('lower_body'),
+    slot('face'), showsWhole(looks, 'upper') ? breastSize : '', slot('upper_body'), slot('lower_body'),
     slot('hands', wearState !== 'completely'), slot('shoes', wearState !== 'completely'),
-    slot('nude_upper', halves.top !== 'on'), slot('nude_lower', halves.bottom !== 'on'),
+    slot('nude_upper', halves.top !== 'on', frame), slot('nude_lower', halves.bottom !== 'on', frame),
   );
   const shotAppearance = framed(syncGenderIntoAppearance(visibleAppearance(shot?.appearance), explicitGender));
   const captionAppearance = hasLooks ? storedAppearance : shotAppearance;

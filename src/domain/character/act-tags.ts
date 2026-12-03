@@ -37,7 +37,7 @@ export function frameShowsTorso(frame: Frame | null): boolean {
   return showsWhole(frame, 'lower') || (showsWhole(frame, 'upper') && (frame.parts.has('face') || frame.parts.has('hair')));
 }
 
-function shown(need: ActNeed | null, frame: Frame, tag = ''): boolean {
+function shown(need: ActNeed | null, frame: Frame, tag = '', torso?: boolean): boolean {
   if (!need) return true;
   if (need === 'face') {
     if (!frame.parts.has('face')) return false;
@@ -51,20 +51,21 @@ function shown(need: ActNeed | null, frame: Frame, tag = ''): boolean {
     const only = frame.only?.get('lower');
     return !only || only.has('genitals') || only.has('anus') || only.has('ass');
   }
-  return frameShowsTorso(frame);
+  return torso ?? frameShowsTorso(frame);
 }
 
 /**
  * `tags` with only what this framing shows. No frame: all of them, as written. A weighted group (`2::a, b::`) is
  * opened, filtered and closed again. `only`: ask of these needs alone (a contact verb is held back for the hips
  * being out of the picture, never for a face: `source#kiss` belongs to both people whichever of them shows theirs).
+ * `torso`: whether a posture goes, when the caller sends one wider than the frame shows (a portrait, frame.ts FRAME_BODIES).
  */
-export function actsInView(tags: unknown, frame: Frame | null, only?: readonly ActNeed[]): string {
+export function actsInView(tags: unknown, frame: Frame | null, only?: readonly ActNeed[], torso?: boolean): string {
   const text = cleanText(tags, 4000);
   if (!frame || !text) return text;
   const keep = (tag: string): boolean => {
     const need = actNeeds(tag);
-    return !need || (only && !only.includes(need)) || shown(need, frame, tag);
+    return !need || (only && !only.includes(need)) || shown(need, frame, tag, torso);
   };
   const walk = (value: string): string => splitTagTokens(value).flatMap(tag => {
     const group = /^(-?\d+(?:\.\d+)?)::([\s\S]*)::$/.exec(tag);

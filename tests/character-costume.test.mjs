@@ -210,9 +210,10 @@ test("composeCharacterCaptionTags uses shot.costume over attire mirror", () => {
   assert.doesNotMatch(fallback, /bikini/);
 });
 
-test("`upper body` in a character's own tags drops only their bottoms, in any wear state", () => {
+test("`upper body` in a character's own tags drops only what is on their feet, in any wear state", () => {
   const stored = {
     appearance: "girl, black hair",
+    shoes: "loafers",
     costumes: [{ name: "default", attire: "white shirt", bottoms: "pleated skirt, black thighhighs", accessories: "ribbon" }],
   };
   const full = composeCharacterCaptionTags(stored, { pose: "standing" });
@@ -220,11 +221,37 @@ test("`upper body` in a character's own tags drops only their bottoms, in any we
   assert.match(full, /pleated skirt/, "framed whole: bottoms stay");
   for (const pose of ["upper body", "1.2::upper body::", "upper_body, arms crossed", "(upper body:1.1)"]) {
     const framed = composeCharacterCaptionTags(stored, { pose });
-    assert.doesNotMatch(framed, /pleated skirt|thighhighs/, `${pose}: no bottoms`);
+    assert.match(framed, /pleated skirt/, `${pose}: the bottoms stay`);
+    assert.match(framed, /black thighhighs/, `${pose}: the stockings stay`);
+    assert.doesNotMatch(framed, /loafers/, `${pose}: no shoes`);
     assert.match(framed, /white shirt/, "the top stays");
     assert.match(framed, /black hair/, "looks stay");
   }
-  assert.doesNotMatch(composeCharacterCaptionTags(stored, { action: "waving, upper body" }), /pleated skirt/, "from the action too");
+  assert.doesNotMatch(composeCharacterCaptionTags(stored, { action: "waving, upper body" }), /loafers/, "from the action too");
   assert.doesNotMatch(composeCharacterCaptionTags(stored, { pose: "upper body", wear_state: "bottomless" }), /pleated skirt/, "whatever the wear state");
-  assert.match(composeCharacterCaptionTags(stored, { pose: "cowboy shot" }), /pleated skirt/, "only upper body counts");
+  assert.match(composeCharacterCaptionTags(stored, { pose: "cowboy shot" }), /pleated skirt/, "a cowboy shot as before");
+});
+
+test("a portrait sends everything but the feet; a face close-up its top with the head", () => {
+  const stored = {
+    appearance: "girl, black hair, large breasts",
+    shoes: "loafers",
+    costumes: [{ name: "default", attire: "white shirt", bottoms: "pleated skirt, black pantyhose" }],
+  };
+  for (const shot of [{ camera: "x", action: "portrait, smile" }, { frame: "portrait", action: "smile" }]) {
+    const text = composeCharacterCaptionTags(stored, { ...shot, pose: "sitting" });
+    assert.match(text, /white shirt/, `${JSON.stringify(shot)}: the top (neck and shoulders show)`);
+    assert.match(text, /pleated skirt/, `${JSON.stringify(shot)}: the bottoms`);
+    assert.match(text, /black pantyhose/, `${JSON.stringify(shot)}: the stockings`);
+    assert.match(text, /large breasts/, `${JSON.stringify(shot)}: the looks`);
+    assert.match(text, /sitting/, `${JSON.stringify(shot)}: the posture`);
+    assert.doesNotMatch(text, /loafers/, `${JSON.stringify(shot)}: no shoes`);
+  }
+  for (const shot of [{ action: "face focus, smile" }, { action: "headshot, smile" }, { frame: "face", action: "smile" }]) {
+    const text = composeCharacterCaptionTags(stored, { ...shot, pose: "sitting" });
+    assert.match(text, /white shirt/, `${JSON.stringify(shot)}: the top`);
+    assert.match(text, /black hair/, `${JSON.stringify(shot)}: the head`);
+    assert.doesNotMatch(text, /pleated skirt|pantyhose|loafers/, `${JSON.stringify(shot)}: nothing below the waist`);
+    assert.doesNotMatch(text, /sitting/, `${JSON.stringify(shot)}: no posture`);
+  }
 });
