@@ -1,6 +1,7 @@
 import { estimateTokens, quickDraws, quickKeyNeeds, quickPicks, type QuickAnswers, type QuickFeature, type QuickKey } from '../domain/quick-setup';
 import { applyQuickSetup, checkQuickKey, quickActions, quickAnswersNow, quickFailure, quickHelperDefaults, QUICK_QUALITY_TEXT } from '../settings-ux/quick-setup';
 import { keyCardState, missingKeys, QUICK_PRESETS, reviewGroups, type QuickCheck, type QuickView } from '../settings-ux/quick-setup-view';
+import { rosterStoreMode, type RosterStoreMode } from '../services/roster-store';
 import type { ShellRow } from './binds';
 import { addStore } from './store';
 
@@ -8,6 +9,8 @@ import { addStore } from './store';
  * 빠른 설정 as a place of the window. The answers start from the settings as they are (the same reading, plan and
  * save as the 1.x sheet: settings-ux/quick-setup.ts, domain/quick-setup.ts) and live only here, as the `qs:` store
  * the shell's rows are bound to, until 적용 writes them all. Which questions show follows what is switched on.
+ * 캐릭터 목록 › 저장하는 곳 is not one of the 1.x answers: it is the roster store's own mode (services/roster-store.ts),
+ * read with the rest and, when changed, moved after the other answers are written.
  */
 type Loaded = Awaited<ReturnType<typeof quickAnswersNow>>;
 type Row = ShellRow & { n?: string; note?: string; under?: string; tone?: string; act?: [string, string] };
@@ -27,6 +30,7 @@ const esc = (text: unknown): string => String(text ?? '').replace(/[&<>"]/g, cha
 const idle = (): QuickCheck => ({ state: 'idle', text: '' });
 
 let now: Loaded | null = null, opened: QuickAnswers | null = null, busy = false, ticket = 0;
+let roster: RosterStoreMode = 'lorebook', rosterOpened: RosterStoreMode = 'lorebook';
 let tell: () => void = () => { /* nobody is looking yet */ };
 const checks: Record<QuickKey, QuickCheck> = { naiKey: idle(), routerKey: idle(), fishKey: idle() };
 
@@ -37,8 +41,9 @@ export async function loadSetup(changed: () => void): Promise<void> {
   const mine = ++ticket, actions = quickActions();
   now = null; opened = null;
   if (!actions) return;
-  const loaded = await quickAnswersNow(actions);
+  const [loaded, place] = await Promise.all([quickAnswersNow(actions), rosterStoreMode().catch(() => 'lorebook' as const)]);
   if (mine !== ticket) return;
+  roster = rosterOpened = place;
   now = loaded; opened = { ...loaded.answers, features: [...loaded.answers.features] };
   for (const key of KEYS) checks[key] = idle();
   changed();
@@ -53,7 +58,7 @@ addStore('qs', {
   get: () => {
     const a = now?.answers;
     if (!a) return undefined;
-    return { ...Object.fromEntries(FEATURES.map(feature => [feature, a.features.includes(feature)])), ...a, features: undefined };
+    return { ...Object.fromEntries(FEATURES.map(feature => [feature, a.features.includes(feature)])), ...a, features: undefined, roster };
   },
   // Nothing is saved here: the answer is kept until 적용.
   set: async patch => {
@@ -70,6 +75,8 @@ addStore('qs', {
         if (clean !== loose[key]) checks[key as QuickKey] = idle();
         loose[key] = clean;
       } else if (key === 'images') { const count = Number(value); if ([1, 2, 3, 4].includes(count)) a.images = count as QuickAnswers['images']; }
+      else if (key === 'povShare') { const share = Number(value); if ([25, 50, 75, 100].includes(share)) a.povShare = share as QuickAnswers['povShare']; }
+      else if (key === 'roster') roster = value === 'plugin' ? 'plugin' : 'lorebook';
       else if (key === 'comicShare') { const share = Number(value); if ([25, 50, 75, 100].includes(share)) a.comicShare = share as QuickAnswers['comicShare']; }
       else if ((FLAGS as readonly string[]).includes(key)) loose[key] = !!value;
       else if (key === 'helperModel') a.helperModel = String(value ?? '').trim();
@@ -86,6 +93,7 @@ export function setupFlags(): Record<string, string> {
   return {
     qsDraw: flag(quickDraws(a)), qsBoth: flag(a.features.includes('image') && a.features.includes('comic')), qsPicks: flag(quickPicks(a)),
     qsNeedNai: flag(need('naiKey')), qsNeedRouter: flag(need('routerKey')), qsNeedFish: flag(need('fishKey')), qsNeedAny: flag(needs.some(row => row.needed)),
+    qsPovOn: flag(quickDraws(a) && a.pov),
   };
 }
 
@@ -137,7 +145,7 @@ export function checkSetupKey(key: QuickKey): void {
 /** The 1.x review's line names and the row of this place each one is, so a change is said in this place's own words. */
 const LINE_ROWS: Record<string, string> = {
   삽화: 'qsImage', 만화: 'qsComic', '내 시점 (POV)': 'qsPov', '그림 태그': 'qsTagMode', '한 답장에': 'qsImages', 말풍선: 'qsSpeech', '퀄리티 향상': 'qsQuality', 'TTS 음성': 'qsTts', BGM: 'qsBgm', 효과음: 'qsSfx',
-  '효과음 고르기': 'qsSfxMatcher', '옴니 뷰어': 'qsViewer', '자동 고르기': 'qsPicker',
+  '효과음 고르기': 'qsSfxMatcher', '옴니 뷰어': 'qsViewer', '자동 고르기': 'qsPicker', '내 시점 비율': 'qsPovShare',
 };
 const LINE_NAMES: Record<string, string> = { '만화 비율': '그림 중 만화는', 'TTS 읽기': '목소리로 읽기' };
 function changes(v: QuickView, R: Record<string, ShellRow> = {}): Array<{ label: string; value: string }> {
@@ -148,7 +156,7 @@ function changes(v: QuickView, R: Record<string, ShellRow> = {}): Array<{ label:
     // A choice is said as its button says it; a switch as 켬 / 끔 (the line's own words).
     const answer = typeof row.key === 'string' ? String(answers[row.key.slice(3)]) : '', picked = row.o?.find(([value]) => value === answer)?.[1];
     return { label: row.n || line.label, value: picked || line.value };
-  });
+  }).concat(roster !== rosterOpened ? [{ label: '캐릭터 목록 저장하는 곳', value: roster === 'plugin' ? '플러그인 저장소' : '봇 로어북' }] : []);
 }
 
 /** The end of the page: what would change, the keys still missing, and the bar with 적용. */
@@ -166,16 +174,20 @@ export function setupTail(R: Record<string, ShellRow>): string {
 export function resetSetup(): void {
   if (!now || !opened) return;
   now.answers = { ...opened, features: [...opened.features] };
+  roster = rosterOpened;
   for (const key of KEYS) checks[key] = idle();
 }
 
-/** 적용: writes the plan, then reads the settings again. Says how many lines changed, or -1 when nothing could be done. */
-export async function applySetup(): Promise<number> {
+/**
+ * 적용: writes the plan, then reads the settings again. Says how many lines changed (null when nothing could be done),
+ * and the roster place asked for when it differs: that move is not made here but asked and shown (roster-move.ts).
+ */
+export async function applySetup(): Promise<{ count: number; move: RosterStoreMode | null } | null> {
   const actions = quickActions(), v = view();
-  if (!actions || !now || !opened || !v || busy) return -1;
-  const count = changes(v).length;
+  if (!actions || !now || !opened || !v || busy) return null;
+  const count = changes(v).length, move = roster !== rosterOpened ? roster : null;
   busy = true; tell();
   try { await applyQuickSetup(actions, now.answers, opened); } finally { busy = false; }
   await loadSetup(tell);
-  return count;
+  return { count, move };
 }

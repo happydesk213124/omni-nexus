@@ -1,6 +1,6 @@
 import { dbg } from '../core/debug';
 import { sleep } from '../core/util/async';
-import { estimateTokens, JEV_OPENROUTER, planQuickSetup, QUALITY_PRESET_ID, quickComicShareOf, quickImagesOf, quickStepSkipped, type QuickAnswers, type QuickFeature, type QuickKey, type QuickPlan, type QuickStep } from '../domain/quick-setup';
+import { estimateTokens, JEV_OPENROUTER, planQuickSetup, QUALITY_PRESET_ID, quickComicShareOf, quickImagesOf, quickPovShareOf, quickStepSkipped, type QuickAnswers, type QuickFeature, type QuickKey, type QuickPlan, type QuickStep } from '../domain/quick-setup';
 import { authorNotePresetExamples } from '../domain/tagging/author-note-presets';
 import { comicGenOn } from '../domain/comic/kind';
 import { soundDefaults } from '../config/sound-defaults';
@@ -66,6 +66,9 @@ async function currentAnswers(actions: Actions): Promise<{ answers: QuickAnswers
       comicShare: quickComicShareOf(Number(card.comic_gen_ratio)),
       speech: card.nai5_speech !== false,
       pov: card.pov_mode === true,
+      // Off, a share picked before (between never and always) still says how often it was; otherwise turning it on
+      // starts at 가끔, not every reply (the settings fill a missing share in as 100, 1.x's "on").
+      povShare: card.pov_mode === true || (Number(card.pov_ratio) > 0 && Number(card.pov_ratio) < 100) ? quickPovShareOf(card.pov_ratio) : 25,
       quality: listing?.selected === QUALITY_PRESET_ID,
       ttsAuto: tts.settings.autoReply === true,
       narration: tts.settings.narration !== false,

@@ -8,7 +8,7 @@ import { moveBody, NEW_FOLDER, pickFile, saveFile, type ListTools, type Provider
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
 import { FACE_LIST, faceCostumePicture, faceCostumes, facesReady, loadFaces, onFaces } from './chars-faces';
 import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAct, voiceCostumes, voicePicksBody } from './chars-voice';
-import { applyTell, CHAR_ASSETS, CHAR_LIST, charPicture, chatOpen, COSTUME_PICTURE_ASSETS, costumeOptions, costumePicture, costumeState, editPerson, findCharacter, folderTitle, listIsGlobal, loadCharacters, looksFromPicture, onCharacters, openFolder, otherPicked, planTell, removePerson } from './lists-chars';
+import { applyTell, CHAR_ASSETS, CHAR_LIST, charPicture, chatOpen, COSTUME_PICTURE_ASSETS, costumeOptions, costumePicture, costumeState, editPerson, findCharacter, folderTitle, listIsGlobal, loadCharacters, looksFromPicture, onCharacters, onRosterMove, openFolder, otherPicked, planTell, removePerson } from './lists-chars';
 import { COSTUME_FIELDS } from '../domain/character/costume';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
 import { onStyleLooks, STYLE_ASSETS, STYLE_LIST, styleFromPicture, styleLookById, stylePicture } from './lists-style';
@@ -26,7 +26,9 @@ import { clearLog, clearScroll, logBody, logText, newsBody, probeBody, probeText
 import { assetModules, assetsAct, assetsBelow, assetsCanCheck, assetsGoBack, assetsHasOptions, assetsOpen, assetsSearch, closeAssets, loadAssets, openAssets } from './assets';
 import { closeFaceEdit, FACE_ASSETS, faceEditAct, faceEditBody, faceEditFoot, faceEditImage, faceEditOpen, faceEditTitle, openFaceEdit } from './face-edit';
 import { adoptPicked, botsAct, botsBody, loadBots } from './chars-bots';
-import { cleanPicked, loadOrphans, orphansBody, orphansPicked, toggleOrphan } from './orphans';
+import { cleanPicked, loadOrphans, orphansBody, orphansPicked, pickedLines, toggleOrphan, toggleOrphanGroup } from './orphans';
+import { askRosterMove } from './roster-move';
+import { askWork, workAct, workBody, workFoot } from './work';
 import { applySetup, checkSetupKey, loadSetup, resetSetup, setupFlags, setupKeyOf, setupPreset, setupReady, setupRows, setupTail } from './setup';
 import { loadNotes, presetOptions } from './notes';
 import { runShell, shellCss, shellMarkup } from './shell.generated';
@@ -348,7 +350,12 @@ const HOOKS = {
       if (setupPreset(name)) { ui.redraw(); return true; }
       if (name === '처음대로') { resetSetup(); ui.redraw(); return true; }
       if (name === '적용') {
-        void applySetup().then(count => { if (count < 0) return; ui.toast(count ? `적용했어요 · ${count}개 바꿈` : '바뀐 것이 없어요'); ui.go('home'); },
+        void applySetup().then(done => {
+          if (!done) return;
+          // The roster place is asked and moved in front of the reader; the page stays until that is done.
+          if (done.move) { askRosterMove(ui, done.move); return; }
+          ui.toast(done.count ? `적용했어요 · ${done.count}개 바꿈` : '바뀐 것이 없어요'); ui.go('home');
+        },
           error => { ui.redraw(); ui.toast(`적용하지 못했어요 · ${String((error as Error)?.message || error)}`); });
         return true;
       }
@@ -370,12 +377,19 @@ const HOOKS = {
         return true;
       }
     }
-    // 안 쓰는 캐릭터 기억: what is kept for nobody is ticked, and the ticked ones are deleted after a yes.
+    // A job's sheet (work.ts): 취소, the yes, 닫기.
+    if (sheet?.key === 'work' && workAct(name)) return true;
+    // 안 쓰는 캐릭터 기억: everything found starts ticked; what is left ticked is deleted after a yes.
     if (sheet?.key === 'orphans') {
       if (name.startsWith('안 쓰는 기억 · ')) { if (toggleOrphan(name.slice('안 쓰는 기억 · '.length))) ui.redraw(); return true; }
+      if (name.startsWith('안 쓰는 기억 묶음 · ')) { if (toggleOrphanGroup(name.slice('안 쓰는 기억 묶음 · '.length))) ui.redraw(); return true; }
       if (name === '고른 것 지우기') {
         if (!orphansPicked()) { ui.toast('지울 것을 골라 주세요'); return true; }
-        confirm(`고른 ${orphansPicked()}개 지우기`, async () => { const count = await cleanPicked(); ui.closeLayer('sheet'); ui.toast(`${count}개를 지웠어요`); ui.redraw(); }, ui);
+        askWork(ui, {
+          title: `${orphansPicked()}개 지우기`, question: '플러그인 저장소에서 아래 것을 지워요. 봇 로어북과 그림 파일은 그대로예요. 지운 것은 되돌릴 수 없어요.',
+          lines: pickedLines(), go: '지우기', tone: 'bad', run: cleanPicked,
+          then: () => { void loadOrphans(() => api?.redraw()); },
+        });
         return true;
       }
     }
@@ -486,6 +500,7 @@ const HOOKS = {
     if (sheet.key === 'charExport') return exportBody();
     if (sheet.key === 'charFile') return fileBody();
     if (sheet.key === 'orphans') return orphansBody();
+    if (sheet.key === 'work') return workBody();
     if (sheet.key === 'charBots') return botsBody();
     if (sheet.key === 'sortPick') return proposalsBody();
     if (sheet.key === 'log') return logBody();
@@ -541,7 +556,7 @@ const HOOKS = {
     if (listNow()!.move) return sheet.arg === '+' ? '새 폴더' : '폴더로 옮기기';
     return sheet.arg === 'bg+' ? '새 배경' : sheet.arg === 'bg-samples' ? '샘플 장소' : '더 보기';
   },
-  foot: (sheet: Sheet): [string, string?][] | undefined => (sheet.key === 'faceEdit' && faceEditOpen() ? faceEditFoot() : listOf(sheet)?.foot?.()),
+  foot: (sheet: Sheet): [string, string?][] | undefined => (sheet.key === 'work' ? workFoot() : sheet.key === 'faceEdit' && faceEditOpen() ? faceEditFoot() : listOf(sheet)?.foot?.()),
   // 그림 › 모든 그림에 › 지금 보내는 것
   sent: (): SentLine[] => likenessSent(),
   /**
@@ -710,6 +725,8 @@ function build(): HTMLElement {
   onFolderDataChange(() => { if (host?.isConnected) api?.redraw(); });
   onPictures(() => { if (host?.isConnected) api?.redraw(); });
   onCharacters(() => { if (host?.isConnected) api?.redraw(); });
+  // 저장하는 곳 tapped in 캐릭터 ⋯: asked, then moved in the work sheet.
+  onRosterMove(place => { if (api) askRosterMove(api, place); });
   onChatNote(() => { if (host?.isConnected) api?.redraw(); });
   onFaces(() => { if (host?.isConnected) api?.redraw(); }, target => { openFaceEdit(target, () => { if (host?.isConnected) api?.redraw(); }); api?.openSheet('faceEdit', target.label); });
   onStyleLooks(() => { if (host?.isConnected) api?.redraw(); });

@@ -113,3 +113,11 @@ test('퀄리티 향상: its text, and about how many tokens it adds', () => {
   assert.equal(api.estimateTokens('가나다'), 3);
   assert.equal(plan({ quality: true }).quality, true);
 });
+
+test('내 시점 비율: 가끔 · 반반 · 자주 · 전부 is the share of replies; one left as it opened keeps a finer saved share', () => {
+  assert.equal(plan({ pov: true, povShare: 50 }).settings.card.pov_ratio, 50);
+  assert.equal(plan({ pov: true, povShare: 100 }).settings.card.pov_ratio, 100);
+  assert.ok(!('pov_ratio' in plan({ pov: true, povShare: 25 }, { ...base, pov: true, povShare: 25 }).settings.card), 'untouched: a saved 30% stays 30%');
+  assert.ok(!('pov_ratio' in plan({ pov: false, povShare: 75 }).settings.card), 'off: the share is not written');
+  assert.deepEqual([0, 10, 30, 40, 70, 90, 100, undefined].map(api.quickPovShareOf), [25, 25, 25, 50, 75, 100, 100, 100]);
+});

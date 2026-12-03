@@ -7,7 +7,7 @@ import { FOLDER_LOOK_FIELDS, type LookFolder } from '../domain/character/folders
 import { getCharRefAssetBytes } from '../services/char-ref-module';
 import { deleteCharacter, upsertCharacter } from '../services/characters';
 import { characterFolders, saveCharacterFolders } from '../services/folders';
-import { rosterStoreMode, setRosterStoreMode, type RosterStoreMode } from '../services/roster-store';
+import { rosterStoreMode, setRosterStoreMode, type ConvertResult, type ConvertStep, type RosterStoreMode } from '../services/roster-store';
 import { characterDirectory } from '../storage/character-directory';
 import type { AssetJob } from './assets';
 import { giveVoices } from './chars-voice';
@@ -144,21 +144,26 @@ function avatarOf(bot: OtherBot): string {
 }
 
 /**
- * 저장하는 곳 (the list's ⋯): every bot's people in its own lorebook entry, or in plugin storage (전역 캐릭터 along). Changing it copies
- * every bot's roster to the new place once (services/roster-store.ts); a bot that could not be moved is named.
+ * 저장하는 곳 (the list's ⋯): every bot's people in its own lorebook entry, or in plugin storage (전역 캐릭터 along). A
+ * tap only asks (roster-move.ts, through `onRosterMove`): the choice stays as it is until the move is said yes to and done.
  */
 let rosterPlace: RosterStoreMode = 'lorebook';
+let askMove: ((place: RosterStoreMode) => void) | null = null;
+export function onRosterMove(ask: (place: RosterStoreMode) => void): void { askMove = ask; }
 addStore('rst', {
   get: () => ({ place: rosterPlace }),
   set: async patch => {
     const place: RosterStoreMode = patch.place === 'plugin' ? 'plugin' : 'lorebook';
-    if (place === rosterPlace) return;
-    const result = await setRosterStoreMode(place);
-    rosterPlace = place;
-    await loadCharacters(true);
-    if (result.failed.length) throw new Error(`${result.failed.length}곳의 목록은 옮기지 못했어요 · ${result.failed[0]!.name}`);
+    if (place !== rosterPlace) askMove?.(place);
   },
 });
+/** The move itself, each bot said as it goes (services/roster-store.ts); the list read again after. */
+export async function moveRosters(place: RosterStoreMode, step: ConvertStep): Promise<ConvertResult> {
+  const result = await setRosterStoreMode(place, step);
+  rosterPlace = place;
+  await loadCharacters(true);
+  return result;
+}
 
 /** A character's picture: the picture of the costume on now, else the reference picture, else the example shot. The listing has those two ready, or a picture is read by its hash. */
 const pictures = new Map<string, string>();

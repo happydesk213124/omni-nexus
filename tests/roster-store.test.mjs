@@ -66,11 +66,12 @@ test('플러그인 저장소: a conversion copies every bot once and deletes not
   await f.api.mutateCharacterRoster('bot1', rows => [...rows, f.person('b', { appearance: 'boy' })]);
   assert.deepEqual((await f.kept()).gone, []);
   assert.deepEqual((await f.read()).find(row => row[0] === 'b'), ['b', 'boy'], 'the new one, not the bot\'s old copy');
-  // 고아 메모리 정리: everything the entry still holds is an old copy; taken out, nobody is gone.
+  // 고아 메모리 정리 never touches a lorebook: what the entry still holds is the bot's own copy, and stays.
+  const lore = await f.lore();
   const report = await f.api.orphanReport();
-  assert.deepEqual(report.items.map(item => [item.kind, item.botId, item.count]), [['copies', 'bot1', 3]]);
-  assert.equal(await f.api.cleanOrphans(report.items), 1);
-  assert.deepEqual(await f.lore(), []);
+  assert.deepEqual(report.items, [], 'nothing in plugin storage is anyone\'s orphan');
+  assert.equal(await f.api.cleanOrphans([{ kind: 'copies', botId: 'bot1' }]), 0, 'and no kind of line deletes the lorebook copy');
+  assert.deepEqual(await f.lore(), lore);
   assert.deepEqual(ids((await f.api.readCharacterRoster('bot1'))), ['a', 'b', 'c', 'd', 'e']);
 });
 
@@ -111,7 +112,7 @@ test('플러그인 저장소: a bot that came after the conversion is read from 
   assert.deepEqual(ids(await f.lore(1)), ['z'], 'nothing deleted');
 });
 
-test('back to 로어북: the bot gets everyone as they now are, and what plugin storage held is kept aside', async () => {
+test('back to 로어북: the bot gets everyone as they now are, and what plugin storage held is deleted there', async () => {
   const f = await fixture();
   await f.api.setRosterStoreMode('plugin');
   await f.edit('a', 'girl, red hair');
@@ -119,16 +120,24 @@ test('back to 로어북: the bot gets everyone as they now are, and what plugin 
   const result = await f.api.setRosterStoreMode('lorebook');
   assert.deepEqual(result.failed, []);
   assert.deepEqual((await f.lore()).map(row => [row.id, row.appearance]).sort(), [['a', 'girl, red hair'], ['c', 'girl'], ['d', 'girl']], 'the edit, without the deleted, with the new');
-  assert.deepEqual((await f.kept()).rows, [], 'plugin storage holds nobody: the bot\'s rows are read');
-  assert.deepEqual(ids((await f.kept()).old), ['a', 'c', 'd'], 'kept aside, not deleted');
-  assert.deepEqual(await f.read(), [['a', 'girl, red hair'], ['c', 'girl'], ['d', 'girl']]);
-  // 고아 메모리 정리 offers what was kept aside; cleared, the key is gone.
-  const report = await f.api.orphanReport();
-  assert.deepEqual(report.items.map(item => [item.kind, item.botId, item.count]), [['old', 'bot1', 3]]);
-  assert.equal(await f.api.cleanOrphans(report.items), 1);
-  assert.equal(await f.kept(), null);
+  assert.equal(await f.kept(), null, 'plugin storage holds nothing for the bot: the move took its data with it');
   assert.equal(await risuai.pluginStorage.getItem('onx_roster_store'), null);
   assert.deepEqual(await f.read(), [['a', 'girl, red hair'], ['c', 'girl'], ['d', 'girl']]);
+  assert.deepEqual((await f.api.orphanReport()).items, [], 'nothing left over to clean');
+});
+
+test('rows an older version kept aside in plugin storage are offered, named by their people, and cleared there alone', async () => {
+  const f = await fixture();
+  const lore = await f.lore();
+  await risuai.pluginStorage.setItem('onx_roster_store_bot1', { rows: [], gone: [], old: [f.person('a'), f.person('c')] });
+  await risuai.pluginStorage.setItem('onx_roster_store', { bots: ['bot1'] });
+  const report = await f.api.orphanReport();
+  assert.deepEqual(report.items.map(item => [item.kind, item.botId, item.count, item.people]), [['old', 'bot1', 2, ['A', 'C']]]);
+  const told = [];
+  assert.equal(await f.api.cleanOrphans(report.items, (item, cleared) => { told.push([item.kind, cleared]); }), 1);
+  assert.deepEqual(told, [['old', true]], 'each line is told as it is done');
+  assert.equal(await f.kept(), null);
+  assert.deepEqual(await f.lore(), lore, 'the bot lorebook untouched');
 });
 
 test('a conversion that fails loses nobody: the rows are read from where they are', async () => {
@@ -162,11 +171,9 @@ test('a folder kept in plugin storage (대시보드 on 로어북): its people ar
   assert.deepEqual(f.botWrites, [0], 'an edit of someone else writes the bot');
   assert.deepEqual(await f.read(), [['a', 'girl, red hair'], ['b', 'girl'], ['c', 'girl, tall']]);
   assert.deepEqual((await f.lore()).find(row => row.id === 'c').appearance, 'girl', 'the bot\'s old copy is left as it was');
-  // 고아 메모리 정리: the bot's old copy, which nothing reads, can be taken out of the bot.
-  const report = await f.api.orphanReport();
-  assert.deepEqual(report.items.map(item => [item.kind, item.botId, item.name, item.count]), [['copies', 'bot1', 'Bot one', 1]]);
-  assert.equal(await f.api.cleanOrphans(report.items), 1);
-  assert.deepEqual(ids(await f.lore()), ['a', 'b']);
+  // 고아 메모리 정리 leaves the bot's old copy in its lorebook: a lorebook is never cleaned from here.
+  assert.deepEqual((await f.api.orphanReport()).items, []);
+  assert.deepEqual(ids(await f.lore()), ['a', 'b', 'c']);
   assert.deepEqual(await f.read(), [['a', 'girl, red hair'], ['b', 'girl'], ['c', 'girl, tall']], 'nobody gone');
   // A job registers someone (waiting for the bake), then files them in that folder: plugin storage now, never the bot.
   f.botWrites.length = 0;
@@ -200,6 +207,7 @@ test('고아 메모리 정리: what is kept for a bot that is gone, only when th
   const report = await f.api.orphanReport();
   assert.equal(report.listed, true);
   assert.deepEqual(report.items.map(item => [item.kind, item.botId, item.count]), [['bot', 'bot1', 3], ['folders', 'bot1', 1]]);
+  assert.deepEqual(report.items[0].people, ['A', 'B', 'C'], 'a gone bot is named by its people: the sheet has no bot name to show');
   // Back before the cleaning (a backup restored): it keeps its own.
   await risuai.setCharacterToIndex(2, { chaId: 'bot1', name: 'Bot one', chats: [], globalLore: [] });
   assert.equal(await f.api.cleanOrphans(report.items), 0);
@@ -210,7 +218,7 @@ test('고아 메모리 정리: what is kept for a bot that is gone, only when th
   assert.equal((await f.api.loadFolderData()).characters.bot1, undefined);
 });
 
-test('전역 캐릭터 go along: kept in plugin storage, read and written with no module read; back to 로어북 into the module, the plugin copy kept aside', async () => {
+test('전역 캐릭터 go along: copied to plugin storage, read and written with no module read; back to 로어북 into the module, the plugin copy deleted', async () => {
   const f = await fixture();
   const shared = roster => ({ comment: 'omni.nexus.data.globalcharacter', key: '', secondkey: '', alwaysActive: false, selective: false, mode: 'normal', insertorder: 0, content: JSON.stringify({ version: 1, roster }) });
   await risuai.setDatabase({ modules: [{ id: 'inlay-inray-display', name: 'Omni', lorebook: [shared([f.person('me', { appearance: 'boy' }), f.person('rin')])] }] });
@@ -229,18 +237,13 @@ test('전역 캐릭터 go along: kept in plugin storage, read and written with n
   assert.deepEqual([moduleReads, moduleWrites], [0, 0], 'the module is not read nor written');
   risuai.getDatabase = getDatabase; risuai.setDatabase = setDatabase;
   assert.deepEqual(ids(await inModule()), ['me', 'rin'], 'the module as it was: an old copy');
-  // 고아 메모리 정리: that old copy, named 전역 캐릭터, never a bot that is gone.
-  const report = await f.api.orphanReport();
-  assert.deepEqual(report.items.filter(item => item.botId === '__global__').map(item => [item.kind, item.name, item.count]), [['copies', '전역 캐릭터', 2]]);
+  // 고아 메모리 정리: the module's copy is the module's own and is not offered; the shared roster is never a gone bot.
+  assert.deepEqual((await f.api.orphanReport()).items.filter(item => item.botId === '__global__'), []);
   assert.equal(await f.api.cleanOrphans([{ kind: 'bot', botId: '__global__' }]), 0, 'the shared roster is never deleted as a gone bot');
-  assert.equal(await f.api.cleanOrphans([{ kind: 'copies', botId: '__global__' }]), 1);
-  assert.deepEqual(await inModule(), [], 'the module entry is gone');
-  assert.deepEqual(await f.read('__global__'), [['me', 'boy'], ['rin', 'girl, twintails'], ['yuna', 'girl']], 'and nobody with it');
-  // Back to 로어북: everyone as they now are, into the module; what plugin storage held is kept aside, not read.
+  assert.deepEqual(ids(await inModule()), ['me', 'rin'], 'the module entry stays');
+  // Back to 로어북: everyone as they now are, into the module; what plugin storage held is deleted there.
   assert.deepEqual((await f.api.setRosterStoreMode('lorebook')).failed, []);
   assert.deepEqual(ids(await inModule()), ['me', 'rin', 'yuna']);
-  const kept = await f.kept('__global__');
-  assert.equal(kept.whole, undefined);
-  assert.deepEqual(ids(kept.old), ['me', 'rin', 'yuna']);
+  assert.equal(await f.kept('__global__'), null, 'no plugin copy left behind');
   assert.deepEqual(await f.read('__global__'), [['me', 'boy'], ['rin', 'girl, twintails'], ['yuna', 'girl']]);
 });

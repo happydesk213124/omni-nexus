@@ -352,6 +352,25 @@ h2:first-child { margin-top: 12px; }
 .hit:first-child { border-top: 0; }
 .hit em { display: block; font-style: normal; font-size: var(--f-s); color: var(--mute); }
 .hit.cur { background: var(--accent-soft); }
+/* a line to tick (안 쓰는 캐릭터 기억): the box says picked or not, not the colour alone */
+.hit.pick { display: flex; gap: 12px; align-items: flex-start; }
+.hit.pick > span { flex: 1; min-width: 0; }
+.hit.pick .tick { flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 6px; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 800; border: 2px solid var(--mute); color: var(--accent-ink); }
+.hit.pick.cur .tick { background: var(--accent); border-color: var(--accent); }
+.orphhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 4px 0; }
+.orphhead b { font-size: var(--f-m); }
+.orphgroup { margin-top: 14px; }
+.orphtitle { display: flex; width: 100%; justify-content: space-between; align-items: center; padding: 0 4px 6px; font-size: var(--f-s); color: var(--mute); font-weight: 700; }
+.orphtitle span { font-weight: 600; color: var(--accent-text); }
+/* a job's sheet (work.ts): the question, then the bar and the lines as it goes */
+.workq { margin: 2px 4px 10px; font-size: var(--f-m); font-weight: 700; line-height: 1.45; }
+.worklines .hit { cursor: default; font-size: var(--f-s); color: var(--mute); padding: 10px 14px; }
+.workbar { height: 8px; margin: 0 4px; border-radius: 99px; background: var(--panel-2); overflow: hidden; }
+.workbar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .25s var(--ease); }
+.worklog { max-height: 42vh; overflow: auto; }
+.worklog .hit { cursor: default; display: flex; gap: 10px; padding: 9px 14px; font-size: var(--f-s); }
+.worklog .hit b { flex: none; width: 14px; color: var(--ok); }
+.worklog .hit.bad b, .worklog .hit.bad { color: var(--bad); }
 
 /* 옴니 뷰어 is a stage: its scene stays dark in both modes, its buttons are the same buttons */
 .reader { position: fixed; inset: 0; z-index: 15; display: flex; flex-direction: column; color: #f4f0e7; background: linear-gradient(180deg, #3a2c12, #0d0b08); }
@@ -1949,6 +1968,8 @@ for (const key of ['menu:갤러리', 'menu:낱말', 'menu:배경']) for (const r
 SHEETS['menu:갤러리'].sections[0].rows = SHEETS['menu:갤러리'].sections[0].rows.filter(row => row.n !== '크게 보기');
 /* 캐릭터 목록을 두는 곳: 봇 로어북 / 플러그인 저장소. 바꾸면 모든 봇의 목록을 한 번 옮긴다 */
 for (const sec of SHEETS['menu:캐릭터'].sections) for (const row of sec.rows) if (row.n === '저장하는 곳') Object.assign(row, { id: 'rosterStore', v: 'lorebook', o: [['lorebook', '봇 로어북'], ['plugin', '플러그인']] });
+/* 저장하는 곳 바로 아래: 안 쓰는 기억 정리 (관리 › 백업의 「안 쓰는 캐릭터 기억」과 같은 시트). 옮긴 뒤 남은 옛 사본도 여기서 지운다 */
+for (const sec of SHEETS['menu:캐릭터'].sections) { const at = sec.rows.findIndex(row => row.id === 'rosterStore'); if (at >= 0) sec.rows.splice(at + 1, 0, { id: 'rosterClean', n: '안 쓰는 기억 정리', k: 'nav', note: '정리', open: 'orphans', old: '고아 메모리 정리', say: '플러그인 저장소에서 주인이 없어진 것(없어진 봇의 캐릭터 · 폴더, 없어진 인물의 그림 기록)만 한 번에 지워요. 봇 로어북은 건드리지 않아요. 지우기 전에 봇이 정말 없어졌는지 다시 확인해요.' }); }
 /* 소리 › 효과음 표시 모양: 소리 낱말을 감싸는 앞뒤 글자 (§쾅§). 글에 이 모양으로 적힌 낱말이 효과음으로 읽힌다 */
 SHEETS.marks = { title: () => '효과음 표시 모양', sub: '바로 저장', sections: [{ t: '소리 낱말을 감싸는 글자', rows: [
   { id: 'markOpen', n: '앞 글자', k: 'text', v: '§', ph: '§' }, { id: 'markClose', n: '뒤 글자', k: 'text', v: '§', ph: '§' },
@@ -2017,7 +2038,10 @@ for (const key of ['menu:목소리', 'menu:음악', 'menu:효과음', 'menu:낱�
   for (const row of main.adv) row.soon = true;
 }
 /* 관리 › 안 쓰는 캐릭터 기억: 없어진 봇의 캐릭터 · 폴더, 옮기고 남은 옛 사본을 보여 주고 고른 것만 지운다 */
-SHEETS.orphans = { title: () => '안 쓰는 캐릭터 기억', html: () => `<p class="hint">지울 것을 골라요 · 1개 고름</p><div class="card lines"><button class="hit cur">없어진 봇의 캐릭터 4명<em>bot_81f2…</em></button><button class="hit">봇 로어북에 남은 옛 사본 12줄<em>린</em></button></div>`, foot: [['고른 것 지우기', 'bad']] };
+SHEETS.orphans = { title: () => '안 쓰는 캐릭터 기억', html: () => `<p class="hint">플러그인 저장소에서 주인이 없어진 것만 보여요. 봇 로어북은 건드리지 않아요. 전부 골라 두었으니 남길 것만 눌러서 빼요.</p><div class="orphhead"><b>4개 중 3개 지움</b><button class="btn sm">전부 빼기</button></div><div class="orphgroup"><button class="orphtitle">없어진 봇 · 2<span>전부 빼기</span></button><div class="card lines"><button class="hit pick cur" aria-pressed="true"><i class="tick">✓</i><span>없어진 봇의 캐릭터 4명<em>린 · 미선 · 한진우 외 1명</em></span></button><button class="hit pick cur" aria-pressed="true"><i class="tick">✓</i><span>없어진 봇의 폴더 2개<em>조연 · 엑스트라</em></span></button></div></div><div class="orphgroup"><button class="orphtitle">예전 버전이 따로 둔 목록 · 1<span>전부 빼기</span></button><div class="card lines"><button class="hit pick" aria-pressed="false"><i class="tick"></i><span>예전에 따로 둔 옛 목록 3명<em>린의 봇 · 린 · 미선 · 수아</em></span></button></div></div><div class="orphgroup"><button class="orphtitle">그린 그림의 기록 · 1<span>전부 빼기</span></button><div class="card lines"><button class="hit pick cur" aria-pressed="true"><i class="tick">✓</i><span>그린 그림의 기록 31개<em>없어진 봇 2개 · 없어진 인물 3명 (그림 파일은 그대로)</em></span></button></div></div>`, foot: [['고른 것 지우기', 'bad']] };
+/* 여러 곳을 한꺼번에 바꾸는 일(저장하는 곳 옮기기, 안 쓰는 기억 지우기): 먼저 무엇이 되고 무엇이 그대로인지 묻고, 네를 누르면
+   막대 · 지금 하는 것 · 하나씩 끝난 줄을 보여 주고, 끝나면 결과를 말한다 (src/ui2/work.ts). 껍데기 혼자일 때는 진행 중 모습 */
+SHEETS.work = { small: true, title: arg => arg || '플러그인 저장소로 옮기기', html: () => `<p class="workq">복사하는 중 · 하루</p><div class="workbar" role="progressbar"><i style="width:40%"></i></div><p class="hint">6 / 15</p><div class="card lines worklog"><div class="hit"><b>✓</b>린의 봇</div><div class="hit bad"><b>✕</b>미선의 봇 · 로어북을 읽지 못했어요</div><div class="hit"><b>✓</b>한진우의 봇</div></div>`, foot: [] };
 /* 캐릭터 시트 · 목소리 › 옷마다 다른 목소리: 켜면 옷을 고르고 그 옷의 목소리를 적는다 (기본 옷은 카드의 목소리 그대로) */
 for (const sec of SHEETS.char.tabs[2].sections) for (const row of sec.rows || []) if (row.n === '옷마다 다른 목소리') row.kids = [
   { id: 'tvcCostumeAt', n: '어느 옷', k: 'sel', v: '1', o: [['1', '1 · 교복'], ['2', '2 · 수영복']] },
@@ -2031,7 +2055,7 @@ AREAS.setup = { name: '빠른 설정', old: '⚡ 빠른 설정 (여섯 단계 �
   flags: V => {
     const f = on => (on ? '1' : '0'), draw = V.qsImage || V.qsComic, picks = V.qsTts || V.qsBgm || V.qsSfx || V.qsViewer;
     const nai = draw || V.qsViewer, router = V.qsHelper === 'custom' || (picks && V.qsPicker !== 'off') || (V.qsSfx && V.qsSfxMatcher === 'embedding-only');
-    return { qsDraw: f(draw), qsBoth: f(V.qsImage && V.qsComic), qsPicks: f(picks), qsNeedNai: f(nai), qsNeedRouter: f(router), qsNeedFish: f(V.qsTts), qsNeedAny: f(nai || router || V.qsTts) };
+    return { qsDraw: f(draw), qsBoth: f(V.qsImage && V.qsComic), qsPicks: f(picks), qsNeedNai: f(nai), qsNeedRouter: f(router), qsNeedFish: f(V.qsTts), qsNeedAny: f(nai || router || V.qsTts), qsPovOn: f(draw && V.qsPov) };
   },
   tail: () => `<section><h2>바뀌는 것 · 2</h2><div class="card"><div class="row"><div class="name"><span>만화</span></div><div class="ctl"><span>켬</span></div></div><div class="row"><div class="name"><span>한 답장에</span></div><div class="ctl"><span>2~3장</span></div></div></div></section><div class="libbar"><b>바뀌는 항목 2개</b><button class="btn sm" data-act="처음대로">처음대로</button><button class="btn sm pri" data-act="적용">적용</button></div>`,
   sections: [
@@ -2039,8 +2063,8 @@ AREAS.setup = { name: '빠른 설정', old: '⚡ 빠른 설정 (여섯 단계 �
     { id: 'qsLead', n: '켠 것에 필요한 것만 아래에 물어봐요. 적용을 누르기 전에는 아무것도 바뀌지 않아요.', k: 'info' },
     { id: 'qsPreset', n: '한 번에 고르기', k: 'btn', o: [['그림만'], ['그림 + 목소리'], ['전부 켜기'], ['모두 끄기']] },
     { id: 'qsImage', n: '삽화', note: '답장 속 장면을 그림으로', k: 'sw', v: true },
-    { id: 'qsComic', n: '만화', note: '대화와 동작을 컷 만화로', k: 'sw', v: false },
-    { id: 'qsPov', n: '내 시점 (POV)', note: '내 눈으로 보는 장면 · 내 손까지', k: 'sw', v: false, when: ['qsDraw', ['1']], sub: true, say: '어떤 그림은 1인칭으로 그려요. 시점 인물은 손만 보이고, 얼마나 자주는 그림 › 그림 종류 › 내 시점에서 정해요.' },
+    { id: 'qsComic', n: '만화', note: '대화와 동작을 컷 만화로', k: 'sw', v: false, sub: true },
+    { id: 'qsPov', n: '내 시점 (POV)', note: '내 눈으로 보는 장면 · 내 손까지', k: 'sw', v: false, when: ['qsDraw', ['1']], sub: true, say: '어떤 그림은 1인칭으로 그려요. 시점 인물은 손 · 다리 · 발만 보여요. 얼마나 자주는 아래 그림에서 골라요.' },
     { id: 'qsTts', n: '목소리', note: '대사를 캐릭터마다 다른 목소리로', k: 'sw', v: true },
     { id: 'qsBgm', n: '배경 음악', note: '장면 분위기에 맞는 곡', k: 'sw', v: false },
     { id: 'qsSfx', n: '효과음', note: '§쾅§ 같은 소리 낱말에', k: 'sw', v: false },
@@ -2050,6 +2074,7 @@ AREAS.setup = { name: '빠른 설정', old: '⚡ 빠른 설정 (여섯 단계 �
     { id: 'qsTagMode', n: '그림 태그 생성', k: 'seg', v: 'stream', o: [['stream', '답장에 같이 생성'], ['tagger', '따로 생성']], when: ['qsDraw', ['1']], unders: { stream: '글이 나오는 동안 태그가 나오는 대로 바로 그려요. 빠르고, 키가 더 들지 않아요. 그림삽화 · 아르곤 삽화모듈과 같은 방식이에요.', tagger: '답장이 끝나면 보조 모델이 장면과 들어갈 줄을 골라 태그를 써요. 그림은 그 줄 사이에 들어가고, 답장 글이 깔끔해요.' } },
     { id: 'qsImages', n: '한 답장에', k: 'seg', v: '3', o: [['1', '1장'], ['2', '1~2장'], ['3', '2~3장'], ['4', '3~4장']], when: ['qsDraw', ['1']], under: '많을수록 Anlas와 시간이 더 들어요.' },
     { id: 'qsComicShare', n: '그림 중 만화는', k: 'seg', v: '50', o: [['25', '가끔'], ['50', '반반'], ['75', '자주'], ['100', '전부']], when: ['qsBoth', ['1']], unders: { 25: '4장 중 1장쯤이 만화예요.', 50: '대표 장면은 삽화로, 나머지는 만화로 그려요.', 75: '4장 중 3장쯤이 만화예요.', 100: '삽화 없이 전부 만화로 그려요.' } },
+    { id: 'qsPovShare', n: '내 시점은', k: 'seg', v: '25', o: [['25', '가끔'], ['50', '반반'], ['75', '자주'], ['100', '전부']], when: ['qsPovOn', ['1']], unders: { 25: '답장 4번 중 1번쯤 내 시점 그림이 섞여요.', 50: '답장 2번 중 1번쯤 내 시점 그림이 섞여요.', 75: '답장 4번 중 3번쯤 내 시점 그림이 섞여요.', 100: '답장마다 내 시점 그림이 섞여요. 어느 그림을 내 시점으로 할지는 태그 모델이 골라요.' } },
     { id: 'qsSpeech', n: '만화 말풍선', k: 'seg', v: 'true', o: [['true', '대사 넣기'], ['false', '대사 없이']], when: qsOn('qsComic') },
     { id: 'qsQuality', n: '퀄리티 향상 프롬프트', note: '태그를 만들 때마다 토큰을 더 써요', k: 'sw', v: false, when: ['qsDraw', ['1']], say: '구도 · 연속성 · 인물 태그 규칙을 그림 태그 모델에게 더 일러 줘요.' },
   ] },
@@ -2063,6 +2088,9 @@ AREAS.setup = { name: '빠른 설정', old: '⚡ 빠른 설정 (여섯 단계 �
     { id: 'qsHelper', n: '보조 모델', k: 'seg', v: 'aux', o: [['aux', 'Risu 보조'], ['main', 'Risu 메인'], ['custom', '직접 고르기']], say: '캐릭터 등록, 답장 뒤 태그 쓰기, 감정 고르기처럼 Omni가 따로 물어볼 때 쓰는 모델이에요.', unders: { aux: 'Risu 설정의 보조 모델을 그대로 써요. 따로 넣을 것이 없어요.', main: '대화에 쓰는 모델이에요. 똑똑하지만 비싸요.', custom: 'OpenRouter의 모델을 이름으로 골라요. OpenRouter 키가 필요해요.' } },
     { id: 'qsHelperModel', n: '모델 이름', k: 'text', v: '', ph: 'google/gemini-2.5-flash · 비우면 이 모델', when: ['qsHelper', ['custom']] },
     { id: 'qsPicker', n: '알아서 고르기', k: 'seg', v: 'off', o: [['jev', 'JEV'], ['embedding', '임베딩'], ['off', '안 씀']], when: ['qsPicks', ['1']], say: '새 캐릭터의 목소리, 옴니 뷰어의 배경, 장면에 맞는 곡을 고르는 방법이에요.', unders: { jev: '가장 잘 골라요. 고를 때마다 조금 들고, OpenRouter 키가 필요해요.', embedding: '빠르고 거의 들지 않아요. OpenRouter 키가 필요해요.', off: '보조 모델과 이름 · 태그 글자로 짐작해요. 키가 들지 않아요.' } },
+  ] },
+  { t: '캐릭터 목록', rows: [
+    { id: 'qsRoster', n: '저장하는 곳', k: 'seg', v: 'lorebook', o: [['lorebook', '봇 로어북'], ['plugin', '플러그인 저장소']], say: 'Omni가 봇마다 기억하는 캐릭터 목록(이름 · 외형 · 코스튬)과 전역 캐릭터를 어디에 둘지예요. 플러그인으로 바꾸면 로어북은 그대로 두고 복사하고, 봇 로어북으로 되돌리면 플러그인 저장소 것을 로어북에 쓰고 지워요. 적용하면 한 번 더 물어본 뒤 옮기는 과정을 보여 줘요.', unders: { lorebook: '좋은 점: 목록이 봇 안에 있어서 봇 파일만 내보내거나 넘겨도 같이 가요. 아쉬운 점: 봇을 열 때마다 로어북을 통째로 읽어서 캐릭터가 많으면 느려지고, 봇 로어북에 Omni 줄이 늘어요.', plugin: '좋은 점: 더 빨리 읽고 봇 로어북이 깨끗해요. 전역 캐릭터도 Omni 모듈 대신 여기에 둬요. Risu 저장 파일(백업)과는 같이 옮겨져요. 아쉬운 점: 봇 파일만 내보내면 목록이 따라가지 않아요. 그럴 땐 캐릭터 ⋯ › 파일로 › 내보내기로 옮겨요.' } },
   ] },
   { t: 'API 키', rows: [
     { id: 'qsNaiKey', n: 'NovelAI', note: '필요', k: 'text', v: '', secret: true, wide: true, ph: 'pst-… 붙여 넣기', act: ['확인', 'NovelAI 키 확인'], under: '발급: novelai.net › 설정 › Account › Get Persistent API Token', when: ['qsNeedNai', ['1']] },
@@ -2547,6 +2575,7 @@ const BIND = [
   ['#qsTagMode', 'qs:tagMode', {}], ['#qsImages', 'qs:images', {}], ['#qsComicShare', 'qs:comicShare', {}], ['#qsSpeech', 'qs:speech', { as: 'bool' }], ['#qsQuality', 'qs:quality', {}],
   ['#qsTtsAuto', 'qs:ttsAuto', { as: 'bool' }], ['#qsNarration', 'qs:narration', { as: 'bool' }], ['#qsSfxMatcher', 'qs:sfxMatcher', {}],
   ['#qsHelper', 'qs:helper', {}], ['#qsHelperModel', 'qs:helperModel', {}], ['#qsPicker', 'qs:picker', {}],
+  ['#qsPovShare', 'qs:povShare', {}], ['#qsRoster', 'qs:roster', {}],
   ['#qsNaiKey', 'qs:naiKey', {}], ['#qsRouterKey', 'qs:routerKey', {}], ['#qsFishKey', 'qs:fishKey', {}],
   // Risu의 그림을 고르는 시트: 어디서 · 어느 모듈 · 쓸 수 있는 그림만 (창 안에서만, src/ui2/assets.ts)
   ['#astFrom', 'ast:from', {}], ['#astModule', 'ast:module', { v: '', special: 'pick' }], ['#astOnly', 'ast:only', {}], ['#astMany', 'ast:many', {}], ['#astAdv', 'ast:adv', {}], ['#astNote', 'ast:note', {}],
@@ -2684,7 +2713,7 @@ const SAY = {
   '맨 앞': '스타일보다 앞에 붙어요.',
   '품질 태그 앞': '장면 뒤, 품질 태그 앞에 붙어요.',
   '내 시점으로 그리기': '내 캐릭터는 그리지 않고 내 눈으로 봐요.',
-  '저장하는 곳': '봇 로어북에 두면 봇과 같이 옮겨져요. 플러그인에 두면 전역 캐릭터도 Omni 모듈 대신 플러그인 저장소에 둬서 더 빨리 읽어요. 플러그인 저장소는 Risu 저장 파일과 같이 옮겨져요.',
+  '저장하는 곳': '봇 로어북에 두면 봇과 같이 옮겨져요. 플러그인에 두면 전역 캐릭터도 Omni 모듈 대신 플러그인 저장소에 둬서 더 빨리 읽어요. 플러그인으로 바꾸면 로어북은 그대로 두고 복사하고, 봇 로어북으로 되돌리면 플러그인 저장소 것을 로어북에 다시 쓰고 지워요. 바꾸기 전에 한 번 물어봐요.',
   '그림을 채팅 안에 보여 주기': '그림이 그 글 옆에 나와요.',
   '접어서 남기기': '남긴 그림을 접힌 채로 둬요.',
   '그림 크게 보기': '그림을 크게 여는 손짓이에요.',

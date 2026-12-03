@@ -179,6 +179,7 @@ export function reviewGroups(a: QuickAnswers, initial: QuickAnswers, helperDefau
     line('한 답장에', x => IMAGES_TEXT[x.images]),
     ...(has(a, 'comic') ? [line('만화 비율', x => `${has(x, 'image') ? x.comicShare : 100}%`), line('말풍선', x => x.speech ? '대사 넣기' : '무대사')] : []),
     line('내 시점 (POV)', x => onOff(x.pov)),
+    ...(a.pov ? [line('내 시점 비율', x => (x.pov ? `${x.povShare}%` : '끔'))] : []),
     line('퀄리티 향상', x => onOff(x.quality)));
   groups.push({ title: '그림', lines: draw });
   const sound = [line('TTS 음성', x => onOff(has(x, 'tts'))), line('BGM', x => onOff(has(x, 'bgm'))), line('효과음', x => onOff(has(x, 'sfx')))];

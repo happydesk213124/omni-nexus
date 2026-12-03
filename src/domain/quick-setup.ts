@@ -1,3 +1,4 @@
+import { normalizePovRatio } from './character/pov-share';
 /**
  * ⚡ 빠른 설정: a few answers, turned into the settings they mean. Pure, so the mapping is tested on its
  * own: the sheet reads the current settings into answers, asks, and writes what this returns. Anything
@@ -27,6 +28,8 @@ export interface QuickAnswers {
   speech: boolean;
   /** 내 시점 (POV): shots through the user's eyes, their hands in frame (card.pov_mode). Asked only when something draws. */
   pov: boolean;
+  /** With 내 시점 on: the share of replies given it (card.pov_ratio, domain/character/pov-share.ts). */
+  povShare: 25 | 50 | 75 | 100;
   /** The 퀄리티 향상 author's note for the main tagger. */
   quality: boolean;
   /** TTS: a new reply is read at once (else only when ▶ is pressed). */
@@ -60,6 +63,12 @@ export function quickImagesOf(min: number, max: number): QuickAnswers['images'] 
 export function quickComicShareOf(ratio: number): QuickAnswers['comicShare'] {
   const r = Number(ratio);
   return !Number.isFinite(r) || r <= 0 ? 50 : r >= 88 ? 100 : r >= 63 ? 75 : r >= 38 ? 50 : 25;
+}
+
+/** The 내 시점 share nearest a saved ratio (a saved 0 reads as 가끔: turning it on starts small). */
+export function quickPovShareOf(ratio: unknown): QuickAnswers['povShare'] {
+  const r = normalizePovRatio(ratio);
+  return r <= 0 ? 25 : r >= 88 ? 100 : r >= 63 ? 75 : r >= 38 ? 50 : 25;
 }
 
 const has = (a: QuickAnswers, feature: QuickFeature) => a.features.includes(feature);
@@ -100,7 +109,7 @@ export function quickKeyLooksRight(key: QuickKey, value: string): boolean {
  */
 export function planQuickSetup(a: QuickAnswers, helper: { endpoint: string; model: string }, opened?: QuickAnswers): QuickPlan {
   const draws = quickDraws(a), [min, max] = QUICK_IMAGES[a.images];
-  const kept = (key: 'images' | 'comicShare' | 'sfxMatcher') => !!opened && opened[key] === a[key];
+  const kept = (key: 'images' | 'comicShare' | 'sfxMatcher' | 'povShare') => !!opened && opened[key] === a[key];
   const card: Record<string, unknown> = { power: draws };
   if (draws) {
     // Comics alone are every image: at 100% the tagger is told so (any share below leaves most of them illustrations).
@@ -109,7 +118,8 @@ export function planQuickSetup(a: QuickAnswers, helper: { endpoint: string; mode
       a.tagMode === 'stream' ? { stream_inline_tags: true, stream_inline_autogen: true } : { stream_inline_tags: false, auto_gen_on_reply: true },
       has(a, 'comic') ? { comic_gen: 'on', ...(share === null ? {} : { comic_gen_ratio: share }), comic_llm_batch: 'with_main', nai5_speech: a.speech } : { comic_gen: 'off' },
       // An answer from before the question (no pov) leaves 내 시점 as it is.
-      typeof a.pov === 'boolean' ? { pov_mode: a.pov } : {});
+      // Its share, like the comic share, is written only when it was changed (가끔 stands for a saved 30% too).
+      typeof a.pov === 'boolean' ? { pov_mode: a.pov, ...(a.pov && a.povShare && !kept('povShare') ? { pov_ratio: a.povShare } : {}) } : {});
   }
   const router = a.routerKey.trim();
   const llm = a.helper === 'custom'
