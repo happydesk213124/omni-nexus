@@ -1,9 +1,10 @@
 import type { CharacterRecord } from '../core/types';
 import { risuHost } from '../core/host';
 import { unifiedSessionIdForCharacter, uuid } from '../core/util/text';
-import { characterRefUse, COSTUME_FIELDS, costumeRefUse } from '../domain/character/costume';
+import { characterRefUse, COSTUME_FIELDS, costumeKey, costumeRefUse } from '../domain/character/costume';
 import { normalizeGender } from '../domain/character/identity';
 import { FOLDER_LOOK_FIELDS, type LookFolder } from '../domain/character/folders';
+import { parseSessionCostumes } from '../domain/tagging/session-note';
 import { getCharRefAssetBytes } from '../services/char-ref-module';
 import { deleteCharacter, upsertCharacter } from '../services/characters';
 import { characterFolders, saveCharacterFolders } from '../services/folders';
@@ -25,6 +26,9 @@ import { actions, addStore } from './store';
  * at the top of 외형 (picked in its 옷장). The default costume (the first) is also what the character's own top-level
  * fields hold, so a change to it is written to both; a change to another costume touches only that costume ('[base]'
  * there means "as the default", and an empty field means nothing).
+ *
+ * The sheet opens on the costume the open chat has the person in (the chat note's `costumes`, what 이 채팅 노트 › 인물
+ * and the floating viewer set), not the one last picked in 옷장: a character changes clothes chat by chat.
  */
 /** 이 채팅 (the open bot's), 전역 캐릭터, and 다른 채팅 (another bot's, picked from its tiles without opening it). */
 type Scope = 'session' | 'global' | 'other';
@@ -94,6 +98,34 @@ const botOf = (scope: Scope): string => (scope === 'other' ? other?.id || '' : t
 const current = (): CharacterRecord | undefined => rows[editing.scope].find(row => String(row.id) === editing.id);
 const costumesOf = (record: CharacterRecord): Costume[] => (Array.isArray(record.costumes) && record.costumes.length ? record.costumes as unknown as Costume[] : [{ name: 'default' }]);
 
+/** Each person's costume in the open chat, by id, as its note keeps it. */
+let chatWorn: Record<string, string> = {};
+async function readChatWorn(): Promise<void> {
+  const sid = target.session_id;
+  if (!sid) { chatWorn = {}; return; }
+  const note = await actions()?.request?.(`/v1/session-author-note?session_id=${encodeURIComponent(sid)}`).catch(() => undefined) as { costumes?: unknown } | undefined;
+  if (target.session_id !== sid) return;
+  chatWorn = Object.fromEntries(parseSessionCostumes(note?.costumes).map(entry => [entry.id, entry.costume]));
+}
+/** The costume a person opens in: the one this chat has them in (by name, as the note says it), else the one their card has on. */
+function wornAt(row: CharacterRecord, scope: Scope): number {
+  const costumes = costumesOf(row), set = scope === 'other' ? '' : chatWorn[String(row.id || row.name)];
+  const inChat = set ? costumes.findIndex((look, index) => costumeKey(String(look.name || (index ? `costume${index}` : 'default'))) === costumeKey(set)) : -1;
+  return inChat >= 0 ? inChat : Math.max(0, Math.min(costumes.length - 1, Number(row.active_costume) || 0));
+}
+/**
+ * Opens the sheet on that costume, then reads the note again (인물 or the viewer may have changed it since the list was
+ * read) and follows it, unless a costume was picked in 옷장 meanwhile.
+ */
+function openOn(row: CharacterRecord, scope: Scope): void {
+  const id = String(row.id), first = at = wornAt(row, scope);
+  void readChatWorn().then(() => {
+    if (editing.id !== id || at !== first) return;
+    const now = wornAt(row, scope);
+    if (now !== at) { at = now; changed(); }
+  });
+}
+
 /** Reads both rosters and their folders: on a visit to the list, and after every change made here. */
 export async function loadCharacters(force = false): Promise<void> {
   if (!force && Date.now() - asked < 1500) return;
@@ -102,7 +134,7 @@ export async function loadCharacters(force = false): Promise<void> {
     target = { session_id: '', character_id: '', ...actions()?.characterTarget?.() };
     const reply = await actions()?.request?.(`/v1/characters?session_id=${encodeURIComponent(target.session_id)}&character_id=${encodeURIComponent(target.character_id)}`) as { characters?: CharacterRecord[]; global?: CharacterRecord[] } | undefined;
     rows.session = reply?.characters || []; rows.global = reply?.global || [];
-    [dirs.session, dirs.global] = await Promise.all([target.session_id ? characterFolders(target.session_id, target.character_id) : Promise.resolve([]), characterFolders(GLOBAL)]);
+    [[dirs.session, dirs.global]] = await Promise.all([Promise.all([target.session_id ? characterFolders(target.session_id, target.character_id) : Promise.resolve([]), characterFolders(GLOBAL)]), readChatWorn()]);
   } catch { /* the list stays as it was */ }
   if (other) await loadOther(other);
   rosterPlace = await rosterStoreMode().catch(() => rosterPlace);
@@ -278,7 +310,7 @@ export async function editPerson(id: string, global: boolean): Promise<boolean> 
   const row = rows[scope].find(one => String(one.id) === id);
   if (!row) return false;
   scopeNow = scope; editing = { scope, id };
-  at = Math.max(0, Math.min(costumesOf(row).length - 1, Number(row.active_costume) || 0));
+  openOn(row, scope);
   return true;
 }
 /** That person taken out of their roster (a shared one leaves every chat). */
@@ -559,7 +591,7 @@ export const CHAR_LIST: Provider = {
   },
   open(id) {
     const row = rows[scopeNow].find(one => String(one.id) === id);
-    if (row) { editing = { scope: scopeNow, id }; at = Math.max(0, Math.min(costumesOf(row).length - 1, Number(row.active_costume) || 0)); return; }
+    if (row) { editing = { scope: scopeNow, id }; openOn(row, scopeNow); return; }
     // 새 캐릭터: saved at once under a name nobody has, as the 1.x button does, and edited in place.
     const taken = new Set(rows[scopeNow].map(one => one.name));
     let name = 'New Character';
@@ -576,7 +608,7 @@ export const CHAR_LIST: Provider = {
     const row = one && rows[scopeNow].find(record => String(record.id) === one[1]);
     if (one && row) {
       editing = { scope: scopeNow, id: one[1]! };
-      at = Math.max(0, Math.min(costumesOf(row).length - 1, Number(row.active_costume) || 0));
+      openOn(row, scopeNow);
       if (one[2] === '이 채팅으로') {
         void move(one[1]!, 'global', 'session').then(() => { editing = { scope: 'session', id: one[1]! }; tools.toast('이 채팅 캐릭터로 옮겼어요'); tools.redraw(); }, error => tools.toast(String((error as Error)?.message || error).slice(0, 160)));
         return true;
