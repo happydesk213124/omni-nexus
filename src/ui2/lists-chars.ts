@@ -200,7 +200,12 @@ export function charPicture(row: string): string {
   const record = current() as (CharacterRecord & { ref_hash?: string; example_hash?: string }) | undefined;
   if (row === '코스튬 그림') { const costumes = record ? costumesOf(record) : []; return byHash(String(costumes[Math.min(at, costumes.length - 1)]?.image_hash || '')); }
   // The card's stand-in when the costume has no picture: its 기본 expression picture, shown only (sprite-pictures.ts).
-  if (row === '코스튬 기본 표정') { const costumes = record ? costumesOf(record) : []; const index = Math.min(at, costumes.length - 1); return record && !costumes[index]?.image_hash ? spritePicture(record, Math.max(0, index), changed) : ''; }
+  // With none for the default costume, the 대표 그림: it is that look (another costume is not, so it shows nothing).
+  if (row === '코스튬 기본 표정') {
+    const costumes = record ? costumesOf(record) : []; const index = Math.max(0, Math.min(at, costumes.length - 1));
+    if (!record || costumes[index]?.image_hash) return '';
+    return spritePicture(record, index, changed) || (index === 0 ? byHash(String(record.ref_hash || '')) : '');
+  }
   return byHash(String((row === '예시 그림' ? record?.example_hash : row === '대표 그림' ? record?.ref_hash : '') || ''));
 }
 const base64 = async (file: Blob): Promise<string> => {
