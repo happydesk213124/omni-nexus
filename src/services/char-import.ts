@@ -442,6 +442,13 @@ async function personasFromHost(): Promise<Array<Record<string, unknown>>> {
 }
 
 
+/** Each persona's picture (its Risu icon), by the id the picker gives it: shown on 페르소나에서 가져오기's tiles. */
+export async function personaPictures(): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  (await personasFromHost()).forEach((p, i) => { const icon = cleanText(p.icon, 400); if (icon) out.set(cleanText(p.id, 80) || `p:${i}`, icon); });
+  return out;
+}
+
 export async function listImportPicker(kind: string, characterId: string): Promise<ApiResult> {
   const mode = cleanText(kind, 40).toLowerCase() || 'session';
   if (mode === 'persona') {

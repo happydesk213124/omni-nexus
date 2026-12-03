@@ -209,3 +209,38 @@ test('고아 메모리 정리: what is kept for a bot that is gone, only when th
   assert.equal(await f.kept(), null);
   assert.equal((await f.api.loadFolderData()).characters.bot1, undefined);
 });
+
+test('전역 캐릭터 go along: kept in plugin storage, read and written with no module read; back to 로어북 into the module, the plugin copy kept aside', async () => {
+  const f = await fixture();
+  const shared = roster => ({ comment: 'omni.nexus.data.globalcharacter', key: '', secondkey: '', alwaysActive: false, selective: false, mode: 'normal', insertorder: 0, content: JSON.stringify({ version: 1, roster }) });
+  await risuai.setDatabase({ modules: [{ id: 'inlay-inray-display', name: 'Omni', lorebook: [shared([f.person('me', { appearance: 'boy' }), f.person('rin')])] }] });
+  const inModule = async () => JSON.parse((await risuai.getDatabase(['modules'])).modules[0].lorebook.find(e => e.comment === 'omni.nexus.data.globalcharacter')?.content ?? '{"roster":[]}').roster;
+  assert.deepEqual((await f.api.setRosterStoreMode('plugin')).failed, []);
+  assert.deepEqual(ids((await f.kept('__global__')).rows), ['me', 'rin'], 'copied to plugin storage');
+  assert.equal((await f.kept('__global__')).whole, true);
+  // From here on the shared roster asks for no module: not to read it, not to write it.
+  const getDatabase = risuai.getDatabase, setDatabase = risuai.setDatabase;
+  let moduleReads = 0, moduleWrites = 0;
+  risuai.getDatabase = async keys => { if (keys?.includes?.('modules')) moduleReads++; return getDatabase(keys); };
+  risuai.setDatabase = async next => { if (next?.modules) moduleWrites++; return setDatabase(next); };
+  assert.deepEqual(await f.read('__global__'), [['me', 'boy'], ['rin', 'girl']]);
+  await f.api.mutateCharacterRoster('__global__', rows => [...rows.map(row => row.id === 'rin' ? { ...row, appearance: 'girl, twintails' } : row), f.person('yuna')]);
+  assert.deepEqual(await f.read('__global__'), [['me', 'boy'], ['rin', 'girl, twintails'], ['yuna', 'girl']]);
+  assert.deepEqual([moduleReads, moduleWrites], [0, 0], 'the module is not read nor written');
+  risuai.getDatabase = getDatabase; risuai.setDatabase = setDatabase;
+  assert.deepEqual(ids(await inModule()), ['me', 'rin'], 'the module as it was: an old copy');
+  // 고아 메모리 정리: that old copy, named 전역 캐릭터, never a bot that is gone.
+  const report = await f.api.orphanReport();
+  assert.deepEqual(report.items.filter(item => item.botId === '__global__').map(item => [item.kind, item.name, item.count]), [['copies', '전역 캐릭터', 2]]);
+  assert.equal(await f.api.cleanOrphans([{ kind: 'bot', botId: '__global__' }]), 0, 'the shared roster is never deleted as a gone bot');
+  assert.equal(await f.api.cleanOrphans([{ kind: 'copies', botId: '__global__' }]), 1);
+  assert.deepEqual(await inModule(), [], 'the module entry is gone');
+  assert.deepEqual(await f.read('__global__'), [['me', 'boy'], ['rin', 'girl, twintails'], ['yuna', 'girl']], 'and nobody with it');
+  // Back to 로어북: everyone as they now are, into the module; what plugin storage held is kept aside, not read.
+  assert.deepEqual((await f.api.setRosterStoreMode('lorebook')).failed, []);
+  assert.deepEqual(ids(await inModule()), ['me', 'rin', 'yuna']);
+  const kept = await f.kept('__global__');
+  assert.equal(kept.whole, undefined);
+  assert.deepEqual(ids(kept.old), ['me', 'rin', 'yuna']);
+  assert.deepEqual(await f.read('__global__'), [['me', 'boy'], ['rin', 'girl, twintails'], ['yuna', 'girl']]);
+});

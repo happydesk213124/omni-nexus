@@ -467,7 +467,20 @@ export const SHARED_ROSTER_LORE = 'omni.nexus.data.globalcharacter';
  * what is kept; a change made elsewhere meanwhile (another device, the module edited by hand) shows with the next job.
  */
 let sharedKept: { stretch: number; host: unknown; roster: CharacterRecord[] } | null = null, sharedReading: Promise<CharacterRecord[]> | null = null;
+const SHARED = '__global__';
+/**
+ * 대시보드 › 캐릭터 목록 저장 위치 › 플러그인 저장소 takes the shared roster there too, kept whole under its own key
+ * (roster-store, by the shared scope's name): read from there alone, so no read of every module, and no display
+ * module needed to save a person. The module's entry is left as it was, an old copy, until 고아 메모리 정리 clears it.
+ * Null when it is not kept there.
+ */
+async function storedShared(): Promise<CharacterRecord[] | null> {
+  const kept = await storedRoster(SHARED);
+  return kept?.whole ? kept.rows.map(value => ({ ...clean(value), scope: SHARED })) : null;
+}
 async function sharedRoster(): Promise<CharacterRecord[]> {
+  const stored = await storedShared();
+  if (stored) return deepcopy(stored);
   const stretch = heldStretch(), host = risuHost();
   if (!stretch) return (await readShared()).roster;
   if (sharedKept && sharedKept.stretch === stretch && sharedKept.host === host) return deepcopy(sharedKept.roster);
@@ -503,13 +516,32 @@ async function readShared(fresh = false) {
   }
   return {modules,module,entries,roster};
 }
-async function mutateShared(change:(rows:CharacterRecord[])=>CharacterRecord[]):Promise<void> {
+/**
+ * A change to the shared roster, written where 저장 위치 puts it. Plugin storage: kept whole there (the module's rows
+ * the first time, when nothing is kept yet). The bots' lorebooks: into the module's entry; what plugin storage held is
+ * the roster then, and is kept aside there (`old`) once it is written back. `force`: written even unchanged (a conversion).
+ */
+async function mutateShared(change:(rows:CharacterRecord[])=>CharacterRecord[], force=false):Promise<void> {
   await serializeSessionStorage(async()=> {
+    const plugin=(await loadFolderData()).rosterStore==='plugin', stored=await storedShared();
+    if(plugin) {
+      const base=stored ?? (await readShared(true)).roster;
+      const next=change(deepcopy(base)).map(clean);
+      if(new Set(next.map(r=>r.id)).size!==next.length)throw new Error('Duplicate roster IDs');
+      if(stored && unstamped(base.map(clean))===unstamped(next)) { keepShared(base); return; }
+      keepShared(null);
+      await saveStoredRoster(SHARED,{rows:next,gone:[],whole:true});
+      keepShared(next.map(row=>({...row,scope:SHARED})));
+      return;
+    }
     const host=risuHost();
-    const {modules,module,entries,roster}=await readShared(true);
-    const next=change(roster).map(clean);
+    const {modules,module,entries,roster:inLore}=await readShared(true);
+    const roster=stored ?? inLore;
+    const next=change(deepcopy(roster)).map(clean);
     if(new Set(next.map(r=>r.id)).size!==next.length)throw new Error('Duplicate roster IDs');
-    if(unstamped(roster.map(clean))===unstamped(next)) { keepShared(roster); return; }
+    if(!stored && !force && unstamped(roster.map(clean))===unstamped(next)) { keepShared(roster); return; }
+    // Nobody to write back and nobody in the module: nothing for the module to hold (none may even be installed).
+    if(!next.length && !inLore.length) { if(stored) await saveStoredRoster(SHARED,null); keepShared([]); return; }
     if(!host?.setDatabase)throw new Error('Module writing unavailable');
     if(!module) throw new Error('Omni display module required');
     const entry={comment:SHARED_ROSTER_LORE,key:'',secondkey:'',alwaysActive:false,selective:false,mode:'normal',insertorder:0,content:JSON.stringify({version:1,roster:next})};
@@ -519,6 +551,26 @@ async function mutateShared(change:(rows:CharacterRecord[])=>CharacterRecord[]):
     await writeHostDatabase({modules:modules.map(m=>m===module?{...m,lorebook:lore}:m)});
     const written=(await readShared(true)).roster;
     if(JSON.stringify(written.map(clean))!==JSON.stringify(next))throw new Error('Shared roster verification failed');
+    // Back in the module: plugin storage's copy is no longer read; kept aside until 고아 메모리 정리.
+    if(stored) await saveStoredRoster(SHARED,{rows:[],gone:[],...(stored.length?{old:stored.map(clean)}:{})});
     keepShared(written);
   });
+}
+/** 저장 위치 changed: the shared roster written where it now goes, changed or not. */
+export function convertSharedRoster(): Promise<void> { return mutateShared(rows=>rows,true); }
+/**
+ * 고아 메모리 정리: the module's entry left behind once the shared roster is kept in plugin storage, as a count of its
+ * rows (0: none, or the roster is read from the module). `drop`: the entry taken out of the module.
+ */
+export async function sharedLoreCopy(drop=false):Promise<number> {
+  if(!(await storedShared())) return 0;
+  const {roster}=await readShared(true).catch(()=>({roster:[] as CharacterRecord[]}));
+  if(!drop || !roster.length) return roster.length;
+  await serializeSessionStorage(async()=> {
+    if(!(await storedShared())) return;
+    const {modules,module,entries}=await readShared(true);
+    if(!module) return;
+    await writeHostDatabase({modules:modules.map(m=>m===module?{...m,lorebook:entries.filter(e=>object(e)?.comment!==SHARED_ROSTER_LORE)}:m)});
+  });
+  return roster.length;
 }

@@ -609,3 +609,49 @@ test('무기/기타 태그 빼기 keeps the accessories out of a sprite, of the 
   assert.doesNotMatch(await f.api.spriteLooks(f.person, f.bot, 1), /great sword/);
   await f.api.updateEmotionSettings({ dropAccessories: false });
 });
+
+// 캐릭터 ⋯ › 파일로: a person with their voice card, the faces Omni made for the bot and their 대표 그림, written to one
+// file and read back on another device (a fresh host), where nothing of theirs was.
+test('a character file carries the voice card, the faces and the pictures, and brings them back whole on another device', async () => {
+  const png = (seed) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...Array.from({ length: 120 }, (_, i) => (i * seed) & 255)]);
+  const f = await fixture();
+  globalThis.__OMNI_REPLY_STREAMING__ = () => false;
+  try {
+    const ref = await f.api.putCharRefAsset(png(7));
+    const misun = await f.api.upsertCharacter(unifiedSessionIdForCharacter('bot'), { name: '오미선', aliases: ['미선', 'Misun'], gender: 'girl', appearance: 'girl, black hair', ref_hash: ref.hash });
+    await f.api.replaceSprite(f.person, 'happy', f.bot, png(3));
+    // A face drawn before her card was made, under her own id: it goes too.
+    await f.api.replaceSprite(f.api.rosterFaceCard(misun, 'bot:bot'), 'sad', f.bot, png(5));
+    assert.deepEqual(await f.api.countBundle([misun], 'bot'), { voices: 1, faces: 2, pictures: 1 });
+    const { json, count, missing } = await f.api.writeBundle([misun], 'session', { id: 'bot', name: 'Bot' }, { voices: true, faces: true, pictures: true });
+    assert.deepEqual([count, missing], [{ voices: 1, faces: 2, pictures: 1 }, 0]);
+    const doc = JSON.parse(json);
+    assert.equal(doc.format, 'inlay-nexus-characters');
+    assert.deepEqual(doc.session.map(row => row.name), ['오미선'], 'the rows where version 1 had them: an older Omni reads the people');
+    const none = await f.api.writeBundle([misun], 'session', { id: 'bot', name: 'Bot' }, { voices: false, faces: false, pictures: false });
+    assert.deepEqual(none.count, { voices: 0, faces: 0, pictures: 0 }, 'switched off, nothing of theirs goes');
+
+    // Another device: a fresh host, no card for her, no faces, no picture.
+    const g = await fixture();
+    g.api.ttsData().characters.length = 0;
+    const bundle = g.api.readBundle(json, 'session');
+    assert.deepEqual(g.api.bundleHas(bundle, misun.id), { voice: true, faces: 2, pictures: 1 });
+    assert.equal(await g.api.getCharRefAssetBytes(ref.hash), null, 'her picture is not here yet');
+    const done = await g.api.readIntoRoster(bundle, new Set([misun.id]), { voices: true, faces: true, pictures: true }, { scope: 'session', sessionId: unifiedSessionIdForCharacter('bot'), bot: g.bot });
+    assert.deepEqual([done.people, done.voices, done.faces, done.pictures, done.failed], [1, 1, 2, 1, []]);
+    const back = (await g.api.listCharacters(unifiedSessionIdForCharacter('bot'))).find(row => row.name === '오미선');
+    assert.equal(back.id, misun.id);
+    assert.ok((await g.api.getCharRefAssetBytes(back.ref_hash))?.byteLength, 'her 대표 그림 is readable by the hash her row names');
+    const card = g.api.ttsData().characters.find(row => row.id === f.person.id);
+    assert.equal(card?.scope, 'global', 'a shared card stays shared');
+    assert.equal((await g.api.findSprite(card, 'happy', g.bot))?.source, 'omni');
+    assert.equal((await g.api.findSprite(card, 'sad', g.bot))?.source, 'omni', 'the face drawn without a card, found by the card brought with it');
+    // Read again: written over, not doubled (by id, or by name when the bot was loaded again and ids changed).
+    await g.api.readIntoRoster(bundle, new Set([misun.id]), { voices: true, faces: false, pictures: false }, { scope: 'session', sessionId: unifiedSessionIdForCharacter('bot'), bot: g.bot });
+    assert.equal((await g.api.listCharacters(unifiedSessionIdForCharacter('bot'))).filter(row => row.name === '오미선').length, 1);
+    assert.equal(g.api.ttsData().characters.filter(row => row.id === f.person.id).length, 1);
+    // 1.x's file: the rows alone, read the same way.
+    assert.deepEqual(g.api.readBundle(JSON.stringify({ characters: [{ name: '하린' }] }), 'session').characters.map(row => row.name), ['하린']);
+    assert.throws(() => g.api.readBundle('{"characters":[]}', 'session'), /캐릭터 목록이 없어요/);
+  } finally { delete globalThis.__OMNI_REPLY_STREAMING__; }
+});

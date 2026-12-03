@@ -642,7 +642,7 @@ const menuOf = extra => ({ title: arg => `${arg} 더 보기`, sections: [{ t: '�
   { n: '내보내기 · 불러오기', k: 'nav', note: '백업으로', go: 'backup' },
 ] }] });
 SHEETS['menu:스타일'] = menuOf([['그림 파일에서 스타일 읽기', '이미지 프리셋 로드'], ['봇 · 모듈에서 가져오기', '에셋에서 · 모듈에서']]);
-SHEETS['menu:캐릭터'] = menuOf([['모델에게 만들게 하기', 'LLM한테 시키기'], ['다른 봇에서 가져오기', '다른 봇 ▾'], ['로어북 · 페르소나에서 가져오기', '로어북에서 가져오기 · 페르소나에서 가져오기']]);
+SHEETS['menu:캐릭터'] = menuOf([['모델에게 만들게 하기', 'LLM한테 시키기'], ['다른 봇에서 가져오기', '다른 봇 ▾'], ['로어북에서 가져오기', '로어북 · 페르소나에서 가져오기'], ['페르소나에서 가져오기', '로어북 · 페르소나에서 가져오기']]);
 SHEETS['menu:갤러리'] = menuOf([['고른 그림 ZIP으로', '선택ZIP'], ['크게 보기', '보통 / 크게']]);
 SHEETS['menu:목소리'] = menuOf([['모델에게 정리 맡기기', 'LLM에게 시키기'], ['서버 · 계정에서 불러오기', '서버 목소리 가져오기 · 목록 불러오기'], ['빈 정보 채우기', '빈 정보 채우기']]);
 SHEETS['menu:음악'] = menuOf([['모델에게 정리 맡기기', 'LLM에게 시키기'], ['예제 불러오기', '예제 불러오기'], ['미리 받아 두기', '미리 받기']]);
@@ -1236,7 +1236,7 @@ SHEETS.words.lib.sheet = 'term';
 for (const [key, def] of Object.entries(SHEETS)) if (key.startsWith('menu:')) {
   const rows = def.sections[0].rows, at = rows.findIndex(row => row.n === '내보내기 · 불러오기');
   if (at < 0) continue;
-  if (['menu:스타일', 'menu:캐릭터', 'menu:목소리', 'menu:음악', 'menu:효과음'].includes(key)) rows[at] = { n: '파일로', k: 'btn', o: [['내보내기'], ['불러오기']], say: '이 목록만 파일로 내보내거나, 파일에서 더해요.' };
+  if (['menu:스타일', 'menu:캐릭터', 'menu:목소리', 'menu:음악', 'menu:효과음'].includes(key)) rows[at] = { n: '파일로', k: 'btn', o: [['내보내기'], ['불러오기']], say: key === 'menu:캐릭터' ? '고른 캐릭터를 목소리 카드 · 감정 그림 · 대표 그림과 같이 파일 하나로 옮겨요. 봇을 다시 불러오거나 다른 기기로 옮길 때 써요.' : '이 목록만 파일로 내보내거나, 파일에서 더해요.' };
   else rows.splice(at, 1);
 }
 /* 캐릭터 시트 · 외형과 옷: 옷은 옷만이 아니라 생김새 전부다. 생김새와 입는 것의 모든 줄은 '지금 옷'에서 고른 옷의 것이다.
@@ -1308,11 +1308,19 @@ SHEETS.charFolder = { title: arg => arg, sub: '바로 저장', sections: [
     { id: 'cfdAttire', n: '윗옷', k: 'text', v: '' }, { id: 'cfdBottoms', n: '아래옷', k: 'text', v: '' }, { id: 'cfdAccessories', n: '소품 · 무기', k: 'text', v: '' },
   ] },
 ] };
-/* 캐릭터 ⋯ › 로어북 · 페르소나에서 가져오기: 고른 항목을 글 모델이 읽어 캐릭터로 만든다 */
-SHEETS.charImport = { title: () => '로어북 · 페르소나에서', html: () => `<p class="hint">고른 항목을 글 모델이 읽어 캐릭터로 만들어요 · 1개 고름</p><div class="card lines"><button class="hit cur">린<em>로어북 · 검은 단발, 교복</em></button><button class="hit">한진우<em>로어북 · 정장, 안경</em></button><button class="hit">나<em>페르소나</em></button></div>`, foot: [['고른 것 가져오기', 'pri']] };
+/* 캐릭터 ⋯ › 로어북에서 가져오기: 고른 로어북 항목을 글 모델이 읽어 캐릭터로 만든다 */
+SHEETS.charImport = { title: () => '로어북에서 가져오기', html: () => `<p class="hint">고른 항목을 글 모델이 읽어 이 채팅 캐릭터로 만들어요 · 1개 고름</p><div class="card lines"><button class="hit cur">린<em>검은 단발, 교복</em></button><button class="hit">한진우<em>정장, 안경</em></button></div>`, foot: [['고른 것 가져오기', 'pri']] };
+/* 캐릭터 ⋯ › 페르소나에서 가져오기: Risu 페르소나를 사진 타일로, 여러 명 골라 글 모델이 캐릭터로 만든다 */
+SHEETS.personaImport = { title: () => '페르소나에서 가져오기', html: () => `<p class="hint">고른 페르소나를 글 모델이 읽어 이 채팅 캐릭터로 만들어요 · 1명 고름</p><div class="grid picks tiles persona">${[['나', '대학생, 자취', 1], ['유저', '', 0], ['기사', '은빛 갑옷', 0]].map(([name, note, on]) => `<button class="item${on ? ' on' : ''}" aria-pressed="${!!on}"><span class="pic word"><i class="check">${on ? '✓' : ''}</i>${name.slice(0, 1)}</span><b>${name}</b>${note ? `<span>${note}</span>` : ''}</button>`).join('')}</div>`, foot: [['고른 것 가져오기', 'pri']] };
+/* 캐릭터 ⋯ › 파일로 › 내보내기: 고른 캐릭터를 목소리 카드 · 감정 그림 · 그림과 같이 파일 하나로 */
+const fileTile = (name, on, sub, tag) => `<button class="item${on ? ' on' : ''}" aria-pressed="${on}"><span class="pic word"><i class="check">${on ? '✓' : ''}</i>${tag ? '<i class="tag">있음</i>' : ''}${name.slice(0, 1)}</span><b>${name}</b>${sub ? `<span>${sub}</span>` : ''}</button>`, fileSw = (label, n, on) => `<div class="row"><div class="name"><span>${label}</span><em>${n}</em></div><div class="ctl"><button class="sw" role="switch" aria-checked="${on}"></button></div></div>`;
+SHEETS.charExport = { title: () => '캐릭터 내보내기', html: () => `<p class="hint">이 채팅 캐릭터를 파일 하나로 내보내요 · 2/3명 고름</p><div class="headacts"><button class="btn sm">전부 고르기</button></div><div class="grid picks tiles">${fileTile('린', true) + fileTile('한진우', true) + fileTile('세나', false)}</div><p class="hint">같이 담을 것</p><div class="card">${fileSw('목소리 카드', '2장', true) + fileSw('감정 그림', '18장', true) + fileSw('대표 · 코스튬 그림', '5장', true)}</div>`, foot: [['파일로 내보내기', 'pri']] };
+/* 캐릭터 ⋯ › 파일로 › 불러오기: 파일 속 캐릭터를 타일로, 고른 사람만 이 채팅이나 전역에 */
+SHEETS.charFile = { title: () => '캐릭터 불러오기', html: () => `<p class="hint">omni-characters-3명.json · 린 봇에서 · 2026-12-03 · 3/3명 고름</p><div class="headacts"><button class="btn sm">전부 빼기</button></div><div class="grid picks tiles">${fileTile('린', true, '있음 · 바뀜 · 목소리 · 감정 12', true) + fileTile('한진우', true, '감정 6') + fileTile('세나', true, '')}</div><div class="card"><div class="row col"><div class="name"><span>어디로</span><em>같은 캐릭터는 파일 것으로 바뀌어요</em></div><div class="ctl"><div class="seg"><button aria-pressed="true">이 채팅</button><button aria-pressed="false">전역</button></div></div></div>${fileSw('목소리 카드', '1장', true) + fileSw('감정 그림', '18장', true) + fileSw('대표 · 코스튬 그림', '5장', true)}</div>`, foot: [['고른 캐릭터 불러오기', 'pri']] };
 for (const row of SHEETS['menu:캐릭터'].sections[0].rows) {
   if (row.n === '모델에게 만들게 하기') row.open = 'charMake';
-  if (row.n === '로어북 · 페르소나에서 가져오기') row.open = 'charImport';
+  if (row.n === '로어북에서 가져오기') row.open = 'charImport';
+  if (row.n === '페르소나에서 가져오기') row.open = 'personaImport';
 }
 /* 목록 ⋯ › 모델에게 정리 맡기기: 말로 시키면(폴더 나누기 · 이름 · 태그 · 붙여 넣은 목록에서 추가) 정리안을 받아 고른 것만 적용한다 */
 SHEETS.sort = { title: () => '모델에게 정리 맡기기', sections: [{ t: '무엇을 할까', rows: [
@@ -1999,7 +2007,7 @@ const SAY = {
   '맨 앞': '스타일보다 앞에 붙어요.',
   '품질 태그 앞': '장면 뒤, 품질 태그 앞에 붙어요.',
   '내 시점으로 그리기': '내 캐릭터는 그리지 않고 내 눈으로 봐요.',
-  '저장하는 곳': '봇 로어북에 두면 봇과 같이 옮겨져요.',
+  '저장하는 곳': '봇 로어북에 두면 봇과 같이 옮겨져요. 플러그인에 두면 전역 캐릭터도 Omni 모듈 대신 플러그인 저장소에 둬서 더 빨리 읽어요. 플러그인 저장소는 Risu 저장 파일과 같이 옮겨져요.',
   '그림을 채팅 안에 보여 주기': '그림이 그 글 옆에 나와요.',
   '접어서 남기기': '남긴 그림을 접힌 채로 둬요.',
   '그림 크게 보기': '그림을 크게 여는 손짓이에요.',

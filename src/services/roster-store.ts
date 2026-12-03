@@ -1,7 +1,7 @@
 import { GLOBAL_SCOPE } from '../core/constants';
 import { dbg } from '../core/debug';
 import { characterDirectory } from '../storage/character-directory';
-import { mutateCharacterRoster, rosterBots, shadowedRosterRows } from '../storage/character-roster';
+import { convertSharedRoster, mutateCharacterRoster, rosterBots, shadowedRosterRows, sharedLoreCopy } from '../storage/character-roster';
 import { loadFolderData, saveFolderData } from '../storage/folder-data';
 import { saveStoredRoster, storedRoster, storedRosterBots } from '../storage/roster-store';
 
@@ -9,7 +9,9 @@ import { saveStoredRoster, storedRoster, storedRosterBots } from '../storage/ros
  * 대시보드 › 캐릭터 목록 저장 위치: a bot's people in its own lorebook entry, or in plugin storage (storage/roster-store).
  * Changing it copies every bot's roster to the new place once; what was in the old place stays there until the user
  * clears it (고아 메모리 정리). A bot that could not be converted loses nobody: its rows are read from where they are.
- * A bot converted to plugin storage is read from there alone from then on (its lorebook entry is not opened).
+ * A bot converted to plugin storage is read from there alone from then on (its lorebook entry is not opened). The
+ * shared roster (전역 캐릭터, in the display module's lorebook) goes along: kept in plugin storage too, the module is
+ * not read for it.
  */
 export type RosterStoreMode = 'lorebook' | 'plugin';
 export async function rosterStoreMode(): Promise<RosterStoreMode> { return (await loadFolderData()).rosterStore === 'plugin' ? 'plugin' : 'lorebook'; }
@@ -37,7 +39,15 @@ export async function setRosterStoreMode(mode: RosterStoreMode, onProgress?: (do
       result.failed.push({ name, message });
     }
   }
-  onProgress?.(todo.length, todo.length, '');
+  // The shared roster last, as one more: its module entry, or plugin storage.
+  onProgress?.(todo.length, todo.length + 1, '전역 캐릭터');
+  try { await convertSharedRoster(); result.bots++; }
+  catch (error) {
+    const message = String((error as Error)?.message || error);
+    dbg('roster-store.convert', { message: `전역 캐릭터: ${message}` }, 'warn');
+    result.failed.push({ name: '전역 캐릭터', message });
+  }
+  onProgress?.(todo.length + 1, todo.length + 1, '');
   return result;
 }
 
@@ -55,6 +65,13 @@ export async function orphanReport(): Promise<{ items: OrphanItem[]; listed: boo
   for (const botId of await storedRosterBots()) {
     const kept = await storedRoster(botId), bot = bots.get(botId);
     if (!kept) continue;
+    // The shared roster is nobody's bot, never gone: only its old copies are anyone's to clear.
+    if (botId === GLOBAL_SCOPE) {
+      const copies = await sharedLoreCopy().catch(() => 0);
+      if (copies) items.push({ kind: 'copies', botId, name: '전역 캐릭터', count: copies });
+      if (kept.old?.length) items.push({ kind: 'old', botId, name: '전역 캐릭터', count: kept.old.length });
+      continue;
+    }
     if (!bot) { if (listed) items.push({ kind: 'bot', botId, name: botId, count: kept.rows.length }); continue; }
     const copies = await shadowedRosterRows(botId).catch(() => 0);
     if (copies) items.push({ kind: 'copies', botId, name: bot.name || botId, count: copies });
@@ -75,7 +92,7 @@ export async function cleanOrphans(picked: readonly Pick<OrphanItem, 'kind' | 'b
   let done = 0;
   for (const item of picked) {
     if (item.kind === 'bot') {
-      if (!listed || here.has(item.botId)) continue;
+      if (!listed || here.has(item.botId) || item.botId === GLOBAL_SCOPE) continue;
       await saveStoredRoster(item.botId, null); done++;
     } else if (item.kind === 'folders') {
       if (!listed || here.has(item.botId)) continue;
@@ -84,7 +101,7 @@ export async function cleanOrphans(picked: readonly Pick<OrphanItem, 'kind' | 'b
       if (data.order) { delete data.order[item.botId]; if (!Object.keys(data.order).length) delete data.order; }
       await saveFolderData(); done++;
     } else if (item.kind === 'copies') {
-      if (await shadowedRosterRows(item.botId, true)) done++;
+      if (item.botId === GLOBAL_SCOPE ? await sharedLoreCopy(true) : await shadowedRosterRows(item.botId, true)) done++;
     } else {
       const kept = await storedRoster(item.botId);
       if (kept?.old?.length) { const { old: _old, ...rest } = kept; await saveStoredRoster(item.botId, rest); done++; }

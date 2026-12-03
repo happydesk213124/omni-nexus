@@ -18,6 +18,7 @@ import { psGet, psSet } from '../storage/device-store';
 import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
 import { applyProposals, askFor, askScope, proposalsBody, propose, toggleProposal } from './ask';
 import { importBody, loadImport, makeFromText, runImport, toggleImport } from './chars-make';
+import { chooseFile, exportAct, exportBody, fileAct, fileBody, openExport, runExport, runFile } from './chars-file';
 import { loadChatNote, loadNotePresets, NOTE_PRESET_FIELD, noteHasBefore, noteMainOptions, notePickOptions, notePresetAct, notePresetsBody, noteStyles, onChatNote } from './chatnote';
 import { onPlayState } from './play-state';
 import { forgetNoteOutfits, loadNoteOutfits, NOTE_FIND_FIELD, noteOutfitsAct, noteOutfitsBody, noteOutfitsChange, noteOutfitsStale, notePeopleFrom } from './note-outfits';
@@ -117,7 +118,8 @@ const HOOKS = {
       if (sheet.key === 'charFolder') openFolder(String(sheet.arg || ''));
       // 업데이트 내역 seen: the version chip's dot goes (on this device).
       if (sheet.key === 'news' && markNewsSeen()) setTimeout(() => { if (host?.isConnected) api?.redraw(); }, 0);
-      if (sheet.key === 'charImport') void loadImport(() => { if (host?.isConnected) api?.redraw(); });
+      if (sheet.key === 'charExport') void openExport(() => { if (host?.isConnected) api?.redraw(); });
+      if (sheet.key === 'charImport' || sheet.key === 'personaImport') void loadImport(() => { if (host?.isConnected) api?.redraw(); }, sheet.key === 'personaImport' ? 'persona' : 'lore');
       if (sheet.key === 'orphans') void loadOrphans(() => { if (host?.isConnected) api?.redraw(); });
       if (sheet.key === 'charBots') void loadBots(() => { if (host?.isConnected) api?.redraw(); });
       if (sheet.key === 'assets') {
@@ -282,6 +284,13 @@ const HOOKS = {
     if (name === '스크롤 기록 비우기') { clearScroll(); api?.redraw(); api?.toast('스크롤 기록을 비웠어요'); return true; }
     // A list's ⋯ › 파일로: that list exported or added to from a file, there (it sent the reader to 관리 › 백업). The
     // character list is the scope on show (이 채팅 or 전역).
+    if (sheet?.key === 'menu:캐릭터' && api && (name === '내보내기' || name === '불러오기')) {
+      // 캐릭터: the people picked, with their voice cards, faces and pictures (chars-file.ts), in a sheet of its own.
+      const ui = api;
+      if (name === '내보내기') { ui.closeLayer('sheet'); ui.openSheet('charExport', '내보내기'); return true; }
+      void chooseFile(() => { if (host?.isConnected) api?.redraw(); }).then(found => { if (found) { ui.closeLayer('sheet'); ui.openSheet('charFile', '불러오기'); } }, error => ui.toast(String((error as Error)?.message || error).slice(0, 160)));
+      return true;
+    }
     if (sheet?.key.startsWith('menu:') && api && (name === '내보내기' || name === '불러오기')) {
       const kinds: Record<string, string> = { 스타일: '스타일', 캐릭터: listIsGlobal() ? '캐릭터 · 전역' : '캐릭터 · 이 채팅', 목소리: '목소리 목록', 음악: '음악 목록', 효과음: '효과음 목록' };
       const kind = kinds[sheet.key.slice('menu:'.length)], ui = api;
@@ -392,7 +401,23 @@ const HOOKS = {
         return true;
       }
     }
-    if (sheet?.key === 'charImport') {
+    if (sheet?.key === 'charExport') {
+      if (exportAct(name)) return true;
+      if (name === '파일로 내보내기') {
+        ui.toast('파일을 만드는 중…');
+        void runExport().then(said => { ui.closeLayer('sheet'); ui.toast(said); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 160)));
+        return true;
+      }
+    }
+    if (sheet?.key === 'charFile') {
+      if (fileAct(name)) return true;
+      if (name === '고른 캐릭터 불러오기') {
+        ui.toast('불러오는 중…');
+        void runFile().then(said => { ui.closeLayer('sheet'); ui.toast(said); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 160)));
+        return true;
+      }
+    }
+    if (sheet?.key === 'charImport' || sheet?.key === 'personaImport') {
       if (name.startsWith('가져올 것 · ')) { if (toggleImport(name.slice('가져올 것 · '.length))) ui.redraw(); return true; }
       if (name === '고른 것 가져오기') {
         ui.toast('캐릭터로 만드는 중…');
@@ -457,7 +482,9 @@ const HOOKS = {
     if (!api) return undefined;
     if (sheet.key === 'faceEdit' && faceEditOpen()) return faceEditBody();
     if (sheet.key === 'news') return newsBody();
-    if (sheet.key === 'charImport') return importBody();
+    if (sheet.key === 'charImport' || sheet.key === 'personaImport') return importBody();
+    if (sheet.key === 'charExport') return exportBody();
+    if (sheet.key === 'charFile') return fileBody();
     if (sheet.key === 'orphans') return orphansBody();
     if (sheet.key === 'charBots') return botsBody();
     if (sheet.key === 'sortPick') return proposalsBody();

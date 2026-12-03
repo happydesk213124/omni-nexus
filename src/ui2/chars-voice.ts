@@ -1,6 +1,7 @@
 import type { CharacterRecord } from '../core/types';
 import type { TtsCharacter, TtsSettings, TtsVoice } from '../core/tts-types';
 import { bindVoice, boundVoiceKey, ownVoiceEngine, ownVoices } from '../domain/tts/engine-voice';
+import { voiceCardOf } from '../domain/character/bundle';
 import { rosterFaceCard } from '../domain/emotion/face-owner';
 import { ttsNameKey } from '../domain/tts/identity';
 import { fishVoiceId } from '../domain/tts/library';
@@ -27,9 +28,7 @@ export function voiceCard(): TtsCharacter | null {
 /** The voice card of a character of the roster: the one whose name or triggers match theirs, this bot's before a shared one. */
 function cardOf(record: CharacterRecord, bot: string): TtsCharacter | null {
   if (!ready()) return null;
-  const names = new Set([record.name, record.given_name, ...(record.aliases || []), ...(record.given_name_variants || [])].map(name => ttsNameKey(String(name || '').trim())).filter(Boolean));
-  const theirs = ttsData().characters.filter(card => !card.role && [card.name, ...card.triggers].some(name => names.has(ttsNameKey(name))));
-  return theirs.find(card => card.scope === `bot:${bot}`) ?? theirs.find(card => card.scope === 'global') ?? theirs[0] ?? null;
+  return voiceCardOf(record, bot, ttsData().characters, ttsNameKey);
 }
 export const hasVoiceCard = (): boolean => !!voiceCard();
 /** The voice card of any character of the roster, for a bot. */

@@ -61,6 +61,10 @@ export const chatOpen = (): boolean => !!(actions()?.characterTarget?.()?.sessio
 export const otherPicked = (): boolean => !!other;
 /** Whether the list is showing the shared roster (전역 캐릭터): what a new character made from the ⋯ menu joins. */
 export const listIsGlobal = (): boolean => scopeNow === 'global';
+/** The people of the list on show (이 채팅 or 전역), as last read: 파일로 › 내보내기 offers them. */
+export const listRecords = (): CharacterRecord[] => [...rows[scopeNow]];
+/** A person's tile picture, as the list shows it ('' until it is read): the file sheets show the same faces. */
+export const recordPicture = (record: CharacterRecord): string => pictureOf(record);
 
 /**
  * 말로 고치기: the model is told what to change about the character being edited and answers with a plan (what it
@@ -140,7 +144,7 @@ function avatarOf(bot: OtherBot): string {
 }
 
 /**
- * 저장하는 곳 (the list's ⋯): every bot's people in its own lorebook entry, or in plugin storage. Changing it copies
+ * 저장하는 곳 (the list's ⋯): every bot's people in its own lorebook entry, or in plugin storage (전역 캐릭터 along). Changing it copies
  * every bot's roster to the new place once (services/roster-store.ts); a bot that could not be moved is named.
  */
 let rosterPlace: RosterStoreMode = 'lorebook';
@@ -152,7 +156,7 @@ addStore('rst', {
     const result = await setRosterStoreMode(place);
     rosterPlace = place;
     await loadCharacters(true);
-    if (result.failed.length) throw new Error(`봇 ${result.failed.length}개의 목록은 옮기지 못했어요 · ${result.failed[0]!.name}`);
+    if (result.failed.length) throw new Error(`${result.failed.length}곳의 목록은 옮기지 못했어요 · ${result.failed[0]!.name}`);
   },
 });
 

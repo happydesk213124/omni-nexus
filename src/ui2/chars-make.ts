@@ -1,13 +1,15 @@
+import { risuHost } from '../core/host';
+import { personaPictures } from '../services/char-import';
 import { actions } from './store';
-import { loadCharacters } from './lists-chars';
+import { listIsGlobal, loadCharacters } from './lists-chars';
 
 /**
  * 캐릭터 ⋯: two ways the 그림 태그 · 에셋 model fills the roster, as sheets of the shell.
  *  - 모델에게 만들게 하기: a description goes to `/v1/characters/create-from-description`, which writes looks for the
  *    people in it and adds them (1.x's 「LLM 추가」).
- *  - 로어북 · 페르소나에서 가져오기: the entries of this bot's lorebook picked for drawing, and the reader's personas, are
- *    listed (`/v1/characters/import-picker`); the ones chosen go to `/v1/characters/import-fill`, which reads each
- *    and adds a character for it (1.x's 「불러오기」).
+ *  - 로어북에서 가져오기 · 페르소나에서 가져오기: the entries of this bot's lorebook picked for drawing, or the reader's
+ *    personas (tiles with their pictures), are listed (`/v1/characters/import-picker`); the ones chosen go to
+ *    `/v1/characters/import-fill`, which reads each and adds a character for it (1.x's 「불러오기」).
  * Both spend a model call, so neither starts by itself: each has its own button.
  */
 type Ask = (path: string, body?: unknown, timeout?: number) => Promise<unknown>;
@@ -32,31 +34,63 @@ export async function makeFromText(text: string, global: boolean): Promise<strin
   return reply.names?.length ? `${reply.names.join(', ')} 추가했어요` : reply.message || '추가했어요';
 }
 
-let picks: Pick[] = [], loaded = false, failed = '';
+let picks: Pick[] = [], loaded = false, failed = '', mode: ImportKind = 'lore';
 const chosen = new Set<string>();
 const keyOf = (pick: Pick): string => `${pick.kind}:${pick.id}`;
+// The personas' own pictures (Risu's persona icons) as object URLs once read, by picture path; and by persona id.
+const faces = new Map<string, string>(), faceOf = new Map<string, string>();
+let redraw: () => void = () => {};
 
-/** Read when the sheet opens: this bot's lorebook entries first, then the personas. */
-export async function loadImport(changed: () => void): Promise<void> {
-  loaded = false; failed = ''; picks = []; chosen.clear();
+/**
+ * 로어북에서 가져오기 (`lore`: this bot's lorebook entries picked for drawing) and 페르소나에서 가져오기 (`persona`: the
+ * reader's Risu personas, as tiles with their pictures): two sheets, each read when it opens.
+ */
+export type ImportKind = 'lore' | 'persona';
+export async function loadImport(changed: () => void, kind: ImportKind = 'lore'): Promise<void> {
+  loaded = false; failed = ''; picks = []; chosen.clear(); mode = kind; redraw = changed;
   changed();
   const target = where(), t = encodeURIComponent;
-  const list = async (kind: string): Promise<Pick[]> => {
-    const reply = (await ask()(`/v1/characters/import-picker?kind=${kind}&character_id=${t(target.character_id)}`).catch(() => null)) as { items?: Array<Record<string, unknown>> } | null;
-    return (reply?.items || []).map(row => ({ kind: String(row.kind || kind), id: String(row.id || ''), name: String(row.name || ''), preview: String(row.preview || ''), badge: String(row.badge || '') })).filter(row => row.id);
+  const list = async (asked: string): Promise<Pick[]> => {
+    const reply = (await ask()(`/v1/characters/import-picker?kind=${asked}&character_id=${t(target.character_id)}`).catch(() => null)) as { items?: Array<Record<string, unknown>> } | null;
+    return (reply?.items || []).map(row => ({ kind: String(row.kind || asked), id: String(row.id || ''), name: String(row.name || ''), preview: String(row.preview || ''), badge: String(row.badge || '') })).filter(row => row.id);
   };
-  try { picks = [...(target.character_id ? await list('session') : []), ...await list('persona')]; }
+  try { picks = kind === 'persona' ? await list('persona') : target.character_id ? await list('session') : []; }
   catch (error) { failed = String((error as Error)?.message || error); }
   loaded = true;
   changed();
+  if (kind === 'persona') void readFaces(picks);
+}
+/** Each persona's picture, one after another behind the tiles; one already read is not read again. */
+async function readFaces(list: Pick[]): Promise<void> {
+  const paths = await personaPictures().catch(() => new Map<string, string>());
+  for (const pick of list) {
+    const path = paths.get(pick.id);
+    if (!path) continue;
+    if (!faces.has(path)) {
+      const raw = await Promise.resolve(risuHost()?.readImage?.(path)).catch(() => null);
+      const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
+      faces.set(path, bytes?.byteLength ? URL.createObjectURL(new Blob([bytes.slice()])) : '');
+    }
+    faceOf.set(pick.id, faces.get(path) || '');
+    if (mode === 'persona') redraw();
+  }
 }
 
 export function importBody(): string {
   if (!loaded) return '<p class="hint">가져올 수 있는 것을 찾는 중…</p>';
   if (failed) return `<p class="hint">${esc(failed)}</p>`;
-  if (!picks.length) return '<p class="hint">가져올 로어북 항목이나 페르소나가 없어요. 봇의 로어북 항목은 그림 › 무엇을 참고할까에서 고른 것만 나와요.</p>';
-  const rows = picks.map(pick => `<button class="hit${chosen.has(keyOf(pick)) ? ' cur' : ''}" data-act="가져올 것 · ${esc(keyOf(pick))}">${esc(pick.name)}<em>${esc(pick.kind === 'persona' ? '페르소나' : '로어북')}${pick.preview ? ` · ${esc(pick.preview.slice(0, 60))}` : ''}</em></button>`).join('');
-  return `<p class="hint">고른 항목을 글 모델이 읽어 캐릭터로 만들어요 · ${chosen.size}개 고름</p><div class="card lines">${rows}</div>`;
+  const where = listIsGlobal() ? '전역 캐릭터' : '이 채팅 캐릭터';
+  if (mode === 'persona') {
+    if (!picks.length) return '<p class="hint">Risu에 페르소나가 없어요. Risu 설정 › 페르소나에서 만든 것이 여기 나와요.</p>';
+    const tiles = picks.map(pick => {
+      const on = chosen.has(keyOf(pick)), shot = faceOf.get(pick.id) || '';
+      return `<button class="item${on ? ' on' : ''}" data-act="가져올 것 · ${esc(keyOf(pick))}" aria-pressed="${on}"><span class="pic${shot ? '' : ' word'}"${shot ? ` style="background-image:url('${esc(shot)}')"` : ''}><i class="check">${on ? '✓' : ''}</i>${shot ? '' : esc([...pick.name][0] || '')}</span><b>${esc(pick.name)}</b>${pick.preview ? `<span>${esc(pick.preview.slice(0, 40))}</span>` : ''}</button>`;
+    }).join('');
+    return `<p class="hint">고른 페르소나를 글 모델이 읽어 ${where}로 만들어요 · ${chosen.size}명 고름</p><div class="grid picks tiles persona">${tiles}</div>`;
+  }
+  if (!picks.length) return '<p class="hint">가져올 로어북 항목이 없어요. 봇의 로어북 항목은 그림 › 무엇을 참고할까에서 고른 것만 나와요.</p>';
+  const rows = picks.map(pick => `<button class="hit${chosen.has(keyOf(pick)) ? ' cur' : ''}" data-act="가져올 것 · ${esc(keyOf(pick))}">${esc(pick.name)}${pick.preview ? `<em>${esc(pick.preview.slice(0, 60))}</em>` : ''}</button>`).join('');
+  return `<p class="hint">고른 항목을 글 모델이 읽어 ${where}로 만들어요 · ${chosen.size}개 고름</p><div class="card lines">${rows}</div>`;
 }
 /** A tap on a row of the sheet: picked, or no longer. */
 export function toggleImport(key: string): boolean {
