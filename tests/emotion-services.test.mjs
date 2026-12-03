@@ -396,6 +396,53 @@ test('고아 메모 정리: records of a bot gone from Risu or a person gone fro
   assert.equal(await f.api.orphanMade(), null);
 });
 
+test('no voice card: a roster person draws, finds and lists their faces by their own id (char:<id>), and the bot\'s pictures by their names', async () => {
+  const f = await fixture([['하린_happy', 'assets/harin-happy.png', 'png']]);
+  const harin = await f.api.upsertCharacter(unifiedSessionIdForCharacter('bot'), { name: '한하린', aliases: ['하린'], gender: 'girl', appearance: 'girl, red hair, twintails', costumes: [{ name: 'default' }, { name: 'coat', attire: 'long coat' }] });
+  assert.ok(!f.api.ttsData().characters.some(c => c.name === '한하린'), 'no voice card for her');
+  const card = f.api.rosterFaceCard(harin, 'bot:bot');
+  assert.equal(card.id, `char:${harin.id}`);
+  assert.equal(f.api.rosterIdOf(card.id), harin.id);
+  assert.equal(f.api.rosterIdOf('t-misun'), '', "a voice card's id names no roster person");
+  globalThis.__OMNI_REPLY_STREAMING__ = () => false;
+  try {
+    assert.equal((await f.api.findSprite(card, 'happy', f.bot))?.path, 'assets/harin-happy.png', "the bot's own picture, by her names");
+    assert.deepEqual((await f.api.spriteCostumes(card, f.bot)).map(c => c.name), ['default', 'coat'], 'her costumes, found by her id');
+    const sad = await f.api.makeSprite(card, 'sad', f.bot, true);
+    assert.match(JSON.stringify(f.host.naiRequests.at(-1).body), /red hair, twintails/, 'drawn from her own looks');
+    assert.equal(f.api.emotionData().made.at(-1).person, card.id);
+    assert.equal((await f.api.findSprite(card, 'sad', f.bot))?.path, sad.path);
+    assert.equal(await f.api.findSprite(f.person, 'sad', f.bot), null, "another person's card does not see her faces");
+    assert.equal(await f.api.deleteSprite(card, 'sad', f.bot), true);
+    assert.equal(await f.api.findSprite(card, 'sad', f.bot), null);
+  } finally { delete globalThis.__OMNI_REPLY_STREAMING__; }
+});
+
+test('a voice card made later finds the faces drawn before it under its roster person\'s id; its own newer face comes first', async () => {
+  const f = await fixture();
+  const misunRecord = await f.api.upsertCharacter(unifiedSessionIdForCharacter('bot'), { name: '오미선', aliases: ['미선', 'Misun'], gender: 'girl', appearance: 'girl, black hair' });
+  const made = (person, face, path, at) => ({ bot: 'bot', person, face, name: `omni_오미선_${face}.png`, path, registered: true, at });
+  f.api.emotionData().made.push(made(`char:${misunRecord.id}`, 'angry', 'assets/before.png', 1));
+  assert.equal((await f.api.findSprite(f.person, 'angry', f.bot))?.path, 'assets/before.png', 'drawn with no card, found with one');
+  assert.equal(f.api.spriteNow(f.person, 'angry', f.bot)?.path, 'assets/before.png', 'and with no wait once linked');
+  f.api.emotionData().made.push(made('t-misun', 'angry', 'assets/card.png', 2));
+  assert.equal((await f.api.findSprite(f.person, 'angry', f.bot))?.path, 'assets/card.png', 'the newest first');
+  assert.equal(await f.api.deleteSprite(f.person, 'angry', f.bot), true);
+  assert.equal(await f.api.findSprite(f.person, 'angry', f.bot), null, 'both owners\' records of that face go');
+});
+
+test('고아 메모 정리: a roster person\'s own faces (char:<id>) stay while that bot\'s roster has them; deleted or never there, they go', async () => {
+  const f = await fixture();
+  const kept = await f.api.upsertCharacter(unifiedSessionIdForCharacter('bot'), { name: '한하린', aliases: ['하린'], appearance: 'girl' });
+  const gone = await f.api.upsertCharacter(unifiedSessionIdForCharacter('bot'), { name: '강도윤', aliases: ['도윤'], appearance: 'boy' });
+  const made = (person, name) => ({ bot: 'bot', person, face: 'happy', name, path: `assets/${name}.png`, registered: true, at: 1 });
+  f.api.emotionData().made.push(made(`char:${kept.id}`, 'mine'), made(`char:${gone.id}`, 'deleted'), made('char:nobody', 'never'));
+  await f.api.deleteCharacter(unifiedSessionIdForCharacter('bot'), gone.id);
+  const found = await f.api.orphanMade();
+  assert.deepEqual(found.records.map(m => m.name).sort(), ['deleted', 'never']);
+  assert.equal(found.people, 2);
+});
+
 // 감정 에셋 and 배경 drew with Omni's preset (스타일 프리셋) whatever the bot or its session was bound to: they draw with
 // the one rule now, the session's choice, else the bot's, else Omni's; a background every bot shares, with Omni's.
 test('감정 에셋 and a bot\'s background draw with the session\'s preset, else the bot\'s, else Omni\'s; a shared background with Omni\'s', async () => {

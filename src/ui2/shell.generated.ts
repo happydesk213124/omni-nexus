@@ -1509,7 +1509,7 @@ SHEETS.comfy.foot = [['연결 확인', 'pri']];
    목소리 카드와 열린 봇이 있어야 쓸 수 있다 */
 {
   const rows = SHEETS.char.tabs[3].sections[0].rows;
-  rows.unshift({ id: 'faceHint', n: '목소리 카드와 채팅을 연 봇이 있어야 표정을 그릴 수 있어요', k: 'info', when: ['faceReady', ['0']] });
+  rows.unshift({ id: 'faceHint', n: '봇과의 채팅을 열어야 표정을 그릴 수 있어요', k: 'info', when: ['faceReady', ['0']] });
   // 옷장 button like the costume card's: the tiles (each costume's own picture) pop up over the sheet, as many as there are.
   Object.assign(rows.find(row => row.n === '어느 옷'), { id: 'faceCostume', k: 'tiles', closet: '표정', v: '0', o: [['0', '기본'], ['1', '1 · 교복'], ['2', '2 · 수영복'], ['3', '3 · 파자마']] });
 }

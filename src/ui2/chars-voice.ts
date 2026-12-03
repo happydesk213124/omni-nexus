@@ -1,6 +1,7 @@
 import type { CharacterRecord } from '../core/types';
 import type { TtsCharacter, TtsSettings, TtsVoice } from '../core/tts-types';
 import { bindVoice, boundVoiceKey, ownVoiceEngine, ownVoices } from '../domain/tts/engine-voice';
+import { rosterFaceCard } from '../domain/emotion/face-owner';
 import { ttsNameKey } from '../domain/tts/identity';
 import { fishVoiceId } from '../domain/tts/library';
 import { selectTtsVoices } from '../providers/tts/selection';
@@ -31,8 +32,17 @@ function cardOf(record: CharacterRecord, bot: string): TtsCharacter | null {
   return theirs.find(card => card.scope === `bot:${bot}`) ?? theirs.find(card => card.scope === 'global') ?? theirs[0] ?? null;
 }
 export const hasVoiceCard = (): boolean => !!voiceCard();
-/** The voice card of any character of the roster, for a bot (the expression pictures are found by it). */
+/** The voice card of any character of the roster, for a bot. */
 export const voiceCardFor = (record: CharacterRecord, bot: string): TtsCharacter | null => cardOf(record, bot);
+/**
+ * Whose expression pictures these are (표정, the tiles' 기본 표정): the voice card when there is one, else the roster
+ * person themself (face-owner.ts). Faces need no TTS: the card only names whose they were before this.
+ */
+export const faceCardFor = (record: CharacterRecord, bot: string): TtsCharacter | null => cardOf(record, bot) ?? (record.id ? rosterFaceCard(record, bot ? `bot:${bot}` : 'global') : null);
+export function faceCard(): TtsCharacter | null {
+  const who = whoNow();
+  return who ? faceCardFor(who.record, who.bot) : null;
+}
 
 const list = (text: string): string[] => text.split(/[,，、\n]/).map(word => word.trim()).filter(Boolean);
 /** The voice the card speaks with under the engine in use: Fish by its id, another engine by the preset bound for it. */

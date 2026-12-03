@@ -6,6 +6,8 @@ import { risuHost } from '../core/host';
 import { isWebpBytes, sniffImageMime } from '../core/util/bytes';
 import { encodeWebpQuality } from '../core/util/image';
 import { cleanText, joinTags, unifiedSessionIdForCharacter } from '../core/util/text';
+import { rosterIdOf, rosterOwner } from '../domain/emotion/face-owner';
+import { rosterOwnerOf } from './costume-names';
 import { assetMatchesExpression, emotionAssetName, emotionPrompt, excludeTags, expressionOfTone, NUDE_COSTUME } from '../domain/emotion/emotions';
 import { nudeAnatomyTagsFromAccessories, nudeForbidden } from '../domain/character/tags';
 import { underageRules } from '../domain/character/underage';
@@ -101,7 +103,7 @@ export function spriteNow(c: TtsCharacter, face: string, bot: EmotionBot, costum
   const data = emotionData(), worn = costume ? { costume } : {};
   for (let i = data.made.length - 1; i >= 0; i--) {
     const m = data.made[i]!;
-    if (m.bot === bot.id && m.person === c.id && m.face === face && (m.costume ?? 0) === costume) return { face, name: m.name, path: m.path, source: 'omni', ...worn };
+    if (m.bot === bot.id && owns(c, bot, m.person) && m.face === face && (m.costume ?? 0) === costume) return { face, name: m.name, path: m.path, source: 'omni', ...worn };
   }
   // A nude face is only ever Omni's own: a bot's picture so named is not looked for (nobody checked who it shows).
   if (!data.settings.useExisting || costume === NUDE_COSTUME) return null;
@@ -132,26 +134,59 @@ function cutBotPicture(c: TtsCharacter, face: string, bot: EmotionBot, costume: 
     const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
     const out = bytes?.byteLength ? await cutoutBytes(bytes) : null;
     now.checked = [...now.checked.filter(p => p !== path), path].slice(-1000);
-    if (out?.result === 'cut' && !now.made.some(m => m.bot === bot.id && m.person === c.id && m.face === face && (m.costume ?? 0) === costume)) {
+    if (out?.result === 'cut' && !now.made.some(m => m.bot === bot.id && owns(c, bot, m.person) && m.face === face && (m.costume ?? 0) === costume)) {
       await replaceSprite(c, face, bot, out.bytes, costume);
       dbg('emotion.cutout', { message: `${c.name} · ${face}: 봇 그림의 배경을 지운 복사본`, path });
     } else await saveEmotionData();
   }).catch(error => { dbg('emotion.cutout', { message: String((error as Error)?.message || error) }, 'warn'); }).finally(() => cutQueued.delete(path));
 }
 export async function findSprite(c: TtsCharacter, face: string, bot: EmotionBot, costume = 0): Promise<EmotionSprite | null> {
-  await loadEmotionData();
+  await Promise.all([loadEmotionData(), linkOwner(c, bot)]);
   const now = spriteNow(c, face, bot, costume);
   if (now !== undefined) return now;
   await botImages(bot);
   return spriteNow(c, face, bot, costume) ?? null;
 }
 
-/** The illustration roster's person for a TTS character, if any. */
+/**
+ * The other owner a voice card's faces may sit under: its roster person's `char:` one (face-owner.ts), where faces
+ * drawn before the card was made are. The first lookup waits for it; after that it is read again behind once a minute
+ * (the roster is not read for every line), and a lookup never waits on that re-read: the link known answers.
+ */
+const LINK_MS = 60_000;
+interface Link { at: number; job: Promise<string>; owner?: string }
+const links = new Map<string, Link>();
+const linkKey = (bot: string, card: string): string => `${bot}\u0000${card}`;
+function linkOwner(c: TtsCharacter, bot: EmotionBot): Promise<string> {
+  if (rosterIdOf(c.id)) return Promise.resolve('');
+  const key = linkKey(bot.id, c.id);
+  // Read already with the costume names (the viewer reads those per bot ahead of the stage): no roster read here.
+  const named = rosterOwnerOf(bot.id, c.id);
+  if (named !== undefined) { links.set(key, { at: Date.now(), job: Promise.resolve(named), owner: named }); return Promise.resolve(named); }
+  const kept = links.get(key);
+  if (kept && (kept.owner === undefined || Date.now() - kept.at < LINK_MS)) return kept.owner === undefined ? kept.job : Promise.resolve(kept.owner);
+  const row: Link = { at: Date.now(), job: Promise.resolve(''), owner: kept?.owner };
+  row.job = rosterPerson(c, bot).then(person => (row.owner = person?.id ? rosterOwner(String(person.id)) : ''), () => (row.owner ??= ''));
+  links.set(key, row);
+  return kept ? Promise.resolve(kept.owner!) : row.job;
+}
+/** The `char:` owner linked to this card for this bot, once read; '' none (or not read yet). */
+const linkedOwner = (bot: string, card: string): string => links.get(linkKey(bot, card))?.owner || '';
+/** Whether a record's owner is this card's: its own id, or its roster person's `char:` one. */
+export function owns(c: TtsCharacter, bot: EmotionBot, owner: string): boolean {
+  if (owner === c.id) return true;
+  const linked = linkedOwner(bot.id, c.id);
+  return !!linked && owner === linked;
+}
+
+/** The illustration roster's person for a TTS character (a stand-in card's by its own id), if any. */
 async function rosterPerson(c: TtsCharacter, bot: EmotionBot): Promise<CharacterRecord | null> {
   // 폴더 공통 태그 go with the person here too: a sprite is drawn, and its age and looks judged, by what a shot would use.
   // This bot's chat roster first, then the shared one (as a voice card is found): a shared namesake (an older copy with
   // fewer costumes) must not stand in for the one the chat draws, or 표정 offers and draws that one's costumes.
   const people = await rosterWithFolderLooks([...await listCharacters(unifiedSessionIdForCharacter(bot.id)).catch(() => []), ...await listCharacters(GLOBAL_SCOPE).catch(() => [])], bot.id);
+  const own = rosterIdOf(c.id);
+  if (own) return people.find(p => String(p.id) === own) ?? null;
   return people.find(p => matchIllustrationSpeaker(p, [c], c.scope) === c) ?? null;
 }
 /**
@@ -264,7 +299,8 @@ export function makeSprite(c: TtsCharacter, face: string, bot: EmotionBot, force
  */
 export async function forgetMade(bot: string, person: string, face: string, costume = 0): Promise<void> {
   const data = await loadEmotionData(), before = data.made.length;
-  data.made = data.made.filter(m => !(m.bot === bot && m.person === person && m.face === face && (m.costume ?? 0) === costume));
+  const linked = linkedOwner(bot, person);
+  data.made = data.made.filter(m => !(m.bot === bot && (m.person === person || (!!linked && m.person === linked)) && m.face === face && (m.costume ?? 0) === costume));
   if (data.made.length !== before) await saveEmotionData();
 }
 const listeners = new Set<() => void>();
@@ -551,7 +587,8 @@ async function registerNow(): Promise<void> {
   await saveEmotionData();
 }
 /**
- * 고아 메모 정리: the records of pictures whose bot is gone from Risu, or whose person from TTS 캐릭터. Nothing else
+ * 고아 메모 정리: the records of pictures whose bot is gone from Risu, or whose person is gone: a voice card from TTS
+ * 캐릭터, a roster person's own (`char:`) from that bot's roster and the shared one. Nothing else
  * ever drops them (a redraw replaces its own, a background's delete takes its own). Only the records, never the
  * files: those are Risu's assets. A shared background (every bot's) and a place stay. Null when Risu's bot list
  * cannot be read: then nothing counts as gone.
@@ -564,7 +601,23 @@ export async function orphanMade(): Promise<OrphanMade | null> {
   if (!list) return null;
   const bots = new Set(list.map(c => String(c?.chaId || '')).filter(Boolean));
   const people = new Set((await loadTtsData()).characters.map(c => c.id));
-  const records = (await loadEmotionData()).made.filter(m => m.bot !== SHARED_BOT && (!bots.has(m.bot) || (m.person !== PLACE_PERSON && !people.has(m.person))));
+  const made = (await loadEmotionData()).made;
+  // A roster person's own faces (`char:<id>`) are theirs while that bot's roster or the shared one has them. A roster
+  // that cannot be read keeps its faces: nothing counts as gone on a failed read.
+  const rostered = new Map<string, Set<string> | null>();
+  const readRoster = async (scope: string): Promise<Set<string> | null> => {
+    if (!rostered.has(scope)) rostered.set(scope, await listCharacters(scope).then(rows => new Set(rows.map(row => String(row.id))), () => null));
+    return rostered.get(scope)!;
+  };
+  const personGone = async (m: EmotionMade): Promise<boolean> => {
+    if (m.person === PLACE_PERSON) return false;
+    const own = rosterIdOf(m.person);
+    if (!own) return !people.has(m.person);
+    const [mine, shared] = [await readRoster(unifiedSessionIdForCharacter(m.bot)), await readRoster(GLOBAL_SCOPE)];
+    return !!mine && !!shared && !mine.has(own) && !shared.has(own);
+  };
+  const records: EmotionMade[] = [];
+  for (const m of made) if (m.bot !== SHARED_BOT && (!bots.has(m.bot) || await personGone(m))) records.push(m);
   return { records, bots: new Set(records.filter(m => !bots.has(m.bot)).map(m => m.bot)).size,
     people: new Set(records.filter(m => bots.has(m.bot)).map(m => m.person)).size, bytes: JSON.stringify(records).length };
 }
@@ -600,7 +653,7 @@ export async function deleteSprite(c: TtsCharacter, face: string, bot: EmotionBo
   if (jobs.has(key)) throw new Error('만드는 중인 그림이 끝난 뒤 다시 눌러 주세요.');
   return inTurn(async () => {
     const data = await loadEmotionData();
-    const gone = data.made.filter(m => m.bot === bot.id && m.person === c.id && m.face === face && (m.costume ?? 0) === costume);
+    const gone = data.made.filter(m => m.bot === bot.id && owns(c, bot, m.person) && m.face === face && (m.costume ?? 0) === costume);
     if (!gone.length) return false;
     await removeCharacterAssetRows({ id: bot.id, index: bot.index }, [...new Set(gone.map(m => m.name))]);
     data.made = data.made.filter(m => !gone.includes(m));

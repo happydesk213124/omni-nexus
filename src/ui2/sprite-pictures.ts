@@ -1,7 +1,7 @@
 import type { CharacterRecord } from '../core/types';
 import { risuHost } from '../core/host';
 import { currentEmotionBot, findSprite, subscribeSprites, type EmotionBot } from '../services/emotion-assets';
-import { voiceCardFor } from './chars-voice';
+import { faceCardFor } from './chars-voice';
 
 /**
  * A costume with no picture of its own is shown by its 기본 (neutral) expression picture, when 감정 에셋 has one for
@@ -32,7 +32,8 @@ export function spritePicture(who: Who, costume: number, changed: () => void): s
   if (!bot || Date.now() - botAt > 60_000) { bot = currentEmotionBot().catch(() => null); botAt = Date.now(); }
   void bot.then(async open => {
     if (!open) return '';
-    const card = voiceCardFor(who as CharacterRecord, open.id);
+    // Their voice card's, else their own (no TTS needed): a tile shows what 표정 drew either way.
+    const card = faceCardFor(who as CharacterRecord, open.id);
     if (!card) return '';
     const row = await findSprite(card, 'neutral', open, costume).catch(() => null);
     if (!row?.path) return '';

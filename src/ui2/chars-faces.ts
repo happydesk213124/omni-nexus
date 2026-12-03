@@ -1,18 +1,19 @@
 import { risuHost } from '../core/host';
 import { BASE_EXPRESSIONS, NUDE_COSTUME, baseExpression } from '../domain/emotion/emotions';
 import {
-  currentEmotionBot, deleteSprite, findSprite, makeSprite, spriteCostumes, spriteJobKey, spriteJobs, subscribeSprites,
+  currentEmotionBot, deleteSprite, findSprite, makeSprite, owns, spriteCostumes, spriteJobKey, spriteJobs, subscribeSprites,
   type EmotionBot, type EmotionSprite,
 } from '../services/emotion-assets';
 import { emotionData, emotionReady } from '../storage/emotion-store';
-import { voiceCard } from './chars-voice';
+import { faceCard } from './chars-voice';
 import { costumePicture } from './lists-chars';
 import type { FaceEditTarget } from './face-edit';
 import type { Item, ListTools, Provider } from './lists';
 import { addStore } from './store';
 
 /**
- * 캐릭터 시트 › 표정: the expression pictures of the character's voice card, for the bot whose chat is open.
+ * 캐릭터 시트 › 표정: the character's expression pictures (their voice card's, else their own: chars-voice faceCard), for
+ * the bot whose chat is open.
  * The costumes offered are the ones `spriteCostumes` lists, never a fixed list: it is that function that decides
  * whether the nude entry exists for this character at all. Pictures are found and read one by one after the tiles
  * are up; drawing one is a paid generation and always asked first when it is more than one.
@@ -39,7 +40,7 @@ export function onFaces(redraw: () => void, edit: (target: FaceEditTarget) => vo
 
 /** Reads who the open bot is and which costumes this character's pictures can be for. Called when the tab is shown. */
 export async function loadFaces(): Promise<void> {
-  const person = voiceCard();
+  const person = faceCard();
   try {
     bot = await currentEmotionBot();
     costumes = person && bot ? await spriteCostumes(person, bot) : [{ index: 0, name: 'default', note: '' }];
@@ -48,8 +49,8 @@ export async function loadFaces(): Promise<void> {
   if (forWho !== (person?.id || '')) { forWho = person?.id || ''; found.clear(); }
   changed();
 }
-/** Whether the tab can do anything: it needs the character's voice card and a bot whose chat is open. */
-export const facesReady = (): '' | 'card' | 'bot' => (!voiceCard() ? 'card' : !bot ? 'bot' : '');
+/** Whether the tab can do anything: it needs a bot whose chat is open (the pictures are its assets). No voice card needed. */
+export const facesReady = (): '' | 'card' | 'bot' => (!faceCard() ? 'card' : !bot ? 'bot' : '');
 /** The 옷장 tiles: a costume by its number (what a cue's `이름_2` names) and name; nude has no picture, its word instead. */
 export const faceCostumes = (): [string, string, string][] => costumes.map((costume): [string, string, string] => [String(costume.index), costume.index === NUDE_COSTUME ? 'nude' : costume.index ? `${costume.index} · ${costume.name}` : '기본', costume.index === NUDE_COSTUME ? 'nude' : '']);
 /** A 옷장 tile's picture: the costume's own (the 외형 tab's), none for nude. */
@@ -60,7 +61,7 @@ addStore('fce', { get: () => ({ costume: String(worn) }), set: async patch => { 
 
 const keyOf = (face: string): string => `${forWho}|${worn}|${face}`;
 function sprite(face: string): EmotionSprite | null | undefined {
-  const person = voiceCard(), key = keyOf(face);
+  const person = faceCard(), key = keyOf(face);
   if (!person || !bot) return null;
   if (found.has(key)) return found.get(key);
   if (!asking.has(key)) {
@@ -86,12 +87,12 @@ function picture(path: string): string {
 
 /** The faces shown: the ones seen in this character's lines first, then every base face not seen. */
 function faces(): string[] {
-  const person = voiceCard();
+  const person = faceCard();
   const seen = person && emotionReady() ? emotionData().seen[person.id] || [] : [];
   return [...seen, ...BASE_EXPRESSIONS.map(face => face.key).filter(key => !seen.includes(key))];
 }
 function items(): Item[] {
-  const person = voiceCard();
+  const person = faceCard();
   if (!person || !bot) return [];
   const busy = spriteJobs(), seen = new Set(emotionReady() ? emotionData().seen[person.id] || [] : []);
   return faces().map((face): Item => {
@@ -101,7 +102,7 @@ function items(): Item[] {
 }
 
 async function make(list: string[], tools: ListTools): Promise<void> {
-  const person = voiceCard();
+  const person = faceCard();
   if (!person || !bot) return;
   let done = 0, last = '';
   for (const face of list) {
@@ -115,8 +116,8 @@ const missing = (list: string[]): string[] => list.filter(face => found.get(keyO
 export const FACE_LIST: Provider = {
   items,
   act(name, tools) {
-    const person = voiceCard();
-    if (!person || !bot) { tools.toast(facesReady() === 'card' ? '목소리 탭에서 목소리 카드를 먼저 만들어 주세요' : '봇과의 채팅을 연 뒤에 쓸 수 있어요'); return true; }
+    const person = faceCard();
+    if (!person || !bot) { tools.toast(facesReady() === 'card' ? '캐릭터를 먼저 골라 주세요' : '봇과의 채팅을 연 뒤에 쓸 수 있어요'); return true; }
     const fail = (error: unknown): void => tools.toast(String((error as Error)?.message || error).slice(0, 160));
     const cut = name.lastIndexOf(' · ');
     const face = cut > 0 ? name.slice(0, cut) : '', what = cut > 0 ? name.slice(cut + 3) : name;
@@ -141,7 +142,7 @@ export const FACE_LIST: Provider = {
       return true;
     }
     if (name === '다시 만들기') {
-      const mine = emotionReady() ? [...new Set(emotionData().made.filter(row => row.bot === bot!.id && row.person === person.id && (row.costume ?? 0) === worn).map(row => row.face))] : [];
+      const mine = emotionReady() ? [...new Set(emotionData().made.filter(row => row.bot === bot!.id && owns(person, bot!, row.person) && (row.costume ?? 0) === worn).map(row => row.face))] : [];
       if (!mine.length) { tools.toast('옴니가 그린 표정이 없어요'); return true; }
       tools.confirm(`옴니가 그린 표정 ${mine.length}장 다시 그리기`, () => make(mine, tools).catch(fail));
       return true;

@@ -2,11 +2,12 @@ import type { TtsCharacter } from '../core/tts-types';
 import { dbg } from '../core/debug';
 import { risuHost } from '../core/host';
 import { DEFAULT_EXPRESSION, NUDE_COSTUME } from '../domain/emotion/emotions';
+import { rosterIdOf } from '../domain/emotion/face-owner';
 import { compactHash, cueLineKey, isSoundSegment, parseTtsMessage } from '../domain/tts/segment';
 import { sfxHintOf, withSfxHint } from '../domain/sound/audio';
 import { revealSegments } from '../domain/tts/base64-words';
 import { namedCostumes } from '../domain/tts/costume-cue';
-import { costumesOf, nudeAllowedFor, refreshCostumeNames } from '../services/costume-names';
+import { costumeNamesRead, costumesOf, nudeAllowedFor, refreshCostumeNames, rosterSpeaker } from '../services/costume-names';
 import { ttsComparable } from '../domain/tts/anchors';
 import { ttsExcludeTerms } from '../domain/tts/filter';
 import type { TtsSegment } from '../core/tts-types';
@@ -267,7 +268,7 @@ function makeForReply(): void {
   for (const p of new Set([basePlace, ...placeMarks.map(mark => mark.place)].filter(Boolean))) wants.push({ place: p });
   for (const scene of scenes) {
     if (scene.kind !== 'line' || !scene.speaker) continue;
-    const person = resolveTtsSpeaker(scene.speaker, ttsData().characters, context.rosterScope), face = scene.face || DEFAULT_EXPRESSION, costume = dressOf(person, scene.costume);
+    const person = faceOwner(scene.speaker, context.rosterScope, who.id), face = scene.face || DEFAULT_EXPRESSION, costume = dressOf(person, scene.costume);
     if (!person || seen.has(`${person.id}|${face}|${costume}`)) continue;
     seen.add(`${person.id}|${face}|${costume}`); wants.push({ person, face, costume });
   }
@@ -673,6 +674,12 @@ function voice(scene: ViewerScene): void {
 }
 
 /** `front`: 0 spoke last (in front where people overlap), then on back. `costume`: the one their latest line names (0 the default). */
+/**
+ * Whose faces a speaker's are: their TTS card, else their illustration character (a stand-in card, face-owner.ts), so
+ * faces drawn with no voice card stand on stage too. A speaker who is neither stays a silhouette.
+ */
+const faceOwner = (speaker: string, rosterScope: string, botId: string): TtsCharacter | null =>
+  resolveTtsSpeaker(speaker, ttsData().characters, rosterScope) ?? (botId ? rosterSpeaker(botId, speaker) : null);
 interface Member { key: string; name: string; person: TtsCharacter | null; face: string; costume: number; speaking: boolean; front: number }
 /** A line's costume, as the stage dresses it: 감정 에셋's 코스튬별 에셋 off, everyone is in the default one. */
 const costumeOf = (costume: number | undefined): number => costume && costume !== NUDE_COSTUME && emotionData().settings.costumes ? costume : 0;
@@ -691,20 +698,21 @@ function costumeName(scene: ViewerScene): string {
   return costume && context && bot ? costumesOf(context.rosterScope, bot.id)(scene.speaker)?.[costume] ?? '' : '';
 }
 /** The reply's lines as the stage reads them (who speaks, with what face), worked out once per reply and roster. */
-let staged: { scenes: ViewerScene[]; roster: readonly TtsCharacter[]; size: number; scope: string; lines: Array<StageLine | null>; who: Map<string, { name: string; person: TtsCharacter | null }> } | null = null;
+let staged: { scenes: ViewerScene[]; roster: readonly TtsCharacter[]; size: number; scope: string; read: number; lines: Array<StageLine | null>; who: Map<string, { name: string; person: TtsCharacter | null }> } | null = null;
 function stageLines(): NonNullable<typeof staged> {
   const roster = ttsData().characters, scope = context?.rosterScope ?? '';
-  if (staged && staged.scenes === scenes && staged.roster === roster && staged.size === roster.length && staged.scope === scope) return staged;
+  const read = costumeNamesRead();
+  if (staged && staged.scenes === scenes && staged.roster === roster && staged.size === roster.length && staged.scope === scope && staged.read === read) return staged;
   const who = new Map<string, { name: string; person: TtsCharacter | null }>();
   const lines = scenes.map((scene): StageLine | null => {
     if (scene.kind === 'cg') return null;
     if (scene.kind !== 'line' || !scene.speaker) return { who: '', face: null };
-    const person = context ? resolveTtsSpeaker(scene.speaker, roster, context.rosterScope) : null;
+    const person = context ? faceOwner(scene.speaker, context.rosterScope, bot?.id || '') : null;
     const id = person ? `t${key(person.id)}` : `n${key(scene.speaker)}`;
     if (!who.has(id)) who.set(id, { name: person?.name || scene.speaker, person });
     return { who: id, face: scene.face, costume: scene.costume };
   });
-  return staged = { scenes, roster, size: roster.length, scope, lines, who };
+  return staged = { scenes, roster, size: roster.length, scope, read, lines, who };
 }
 /**
  * Who stands on stage at scene `index` (`stageAt`): who spoke within 뷰어 설정's 말한 뒤
@@ -804,7 +812,8 @@ function ovalLabel(m: Member): string {
 const looksMaking = new Map<string, { state: 'running' | 'failed'; message: string }>();
 /** A default-costume face that could not be drawn for want of looks (or making them failed): its oval makes them. */
 function offersLooks(m: Member): boolean {
-  if (!m.person || !bot || m.costume || !emotionData().settings.enabled) return false;
+  // A person with no voice card has an illustration character already (a stand-in is one): its looks are filled there.
+  if (!m.person || !bot || m.costume || rosterIdOf(m.person.id) || !emotionData().settings.enabled) return false;
   const making = looksMaking.get(m.person.id);
   return making ? making.state === 'failed' : !!spriteStatus(bot.id, m.person.id, m.face, m.costume).noLooks;
 }
@@ -2587,7 +2596,7 @@ async function ahead(): Promise<void> {
   await refreshCostumeNames(who.id, ctx.rosterScope);
   for (const scene of buildScenes(text, namedCostumes(parseTtsMessage(text), costumesOf(ctx.rosterScope, who.id)), settings.words)) {
     if (scene.kind !== 'line' || !scene.speaker) continue;
-    const person = resolveTtsSpeaker(scene.speaker, ttsData().characters, ctx.rosterScope), face = scene.face || DEFAULT_EXPRESSION;
+    const person = faceOwner(scene.speaker, ctx.rosterScope, who.id), face = scene.face || DEFAULT_EXPRESSION;
     if (!person || seen.has(person.id + face)) continue;
     seen.add(person.id + face); wants.push({ person, face });
   }
