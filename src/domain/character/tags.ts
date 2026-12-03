@@ -7,7 +7,7 @@
  * clothes (not the weapons tab).
  */
 import { dressView, faceTagsInFrame, frameShowsBuild, lookInFrame, resolveView, showsSpot, showsWhole, slotInFrame, withoutBodySpots, wornInFrame, wornLess, type FramePart } from './frame.ts';
-import { actsInView, frameShowsTorso } from './act-tags.ts';
+import { actsInView } from './act-tags.ts';
 import { BODY_FIELD_PART, normalizeBreastSize, withoutBreastSizeTags, type BodyLookField } from './body-fields.ts';
 
 const IDENTITY_SLOTS = ['face', 'breast_size', 'upper_body', 'lower_body'] as const;
@@ -773,9 +773,6 @@ function composeCaption(
   // shot (frame.ts FRAME_DRESSES · FRAME_BODIES: everything but the feet, as a cowboy shot; a face close-up its top).
   // Acts, expressions and what an undress state bares follow `frame` itself.
   const dress = dressView(frame, 'wear'), looks = dressView(frame, 'body');
-  // A posture (sitting, kneeling) goes with a body in frame, or with the hips among what is sent (a portrait); a face
-  // close-up sends its top and no posture. Never does a posture take anyone's clothes away.
-  const posture = frameShowsTorso(frame) || showsWhole(looks, 'lower');
   const inFrame = (action: string): string => seenOnly ? sizedPenis(action, savedPenis) : action;
   const resolvedCostume = resolveCostumeWear(stored || {}, shot?.costume, stored?.active_costume);
   const ownsAppearance = Array.isArray(stored?.costumes) && Object.hasOwn(stored.costumes[resolvedCostume.index] || {}, 'appearance');
@@ -849,11 +846,11 @@ function composeCaption(
   // only wire point, so the prefixed form lands on per-character captions
   // (both Danbooru and V5-natural paths call this) and never the base prompt.
   const interaction = applyInteractionKeys(shot);
-  // The tagger's own tags, by the same view (act-tags.ts): where the eyes look needs a face, a posture a body, an act
-  // between the legs the hips. A contact verb is held back only for the hips: it is said by both people of a pair.
+  // The tagger's own tags, by the same view (act-tags.ts): where the eyes look needs a face, an act between the legs the
+  // hips; a posture always goes. A contact verb is held back only for the hips: it is said by both people of a pair.
   const bodySlots = joinTags(
-    showsSpot(frame, 'eyes') ? shot?.gaze : '', posture ? shot?.pose : '', shot?.left_hand, shot?.right_hand,
-    actsInView(inFrame(interaction.action), frame, undefined, posture),
+    showsSpot(frame, 'eyes') ? shot?.gaze : '', shot?.pose, shot?.left_hand, shot?.right_hand,
+    actsInView(inFrame(interaction.action), frame),
   );
   const contactTags = actsInView(interaction.tags, frame, ['lower']);
   const sexTags = actsInView(shot?.sex, frame);

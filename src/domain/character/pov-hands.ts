@@ -11,7 +11,7 @@ import type { ShotCharacter } from '../../core/types.ts';
 import { expandBaseTokens, resolveCostumeWear } from './costume.ts';
 import { frameOf, lookSpot, wornInFrame, wornLess, wornPart, type Frame, type FramePart } from './frame.ts';
 import { resolveWearState, wearOf } from './wear-state.ts';
-import { actsInView } from './act-tags.ts';
+import { actsInView, withoutPostures } from './act-tags.ts';
 import { normalizeGender, type CharacterInput } from './identity.ts';
 import { normalizePenisSize } from './looks-fields.ts';
 import { povParts } from './pov.ts';
@@ -121,7 +121,7 @@ export function viewpointMainTags(
   parts.delete('hair'); parts.delete('face');
   const view: Frame = { names: [], parts, back: false, pov: true };
   const size = normalizePenisSize(stored?.penis_size) || 'penis';
-  const own = splitTagTokens(actsInView(acts.join(', '), view)).map(tag => tag.toLowerCase() === 'penis' ? size : tag);
+  const own = splitTagTokens(withoutPostures(actsInView(acts.join(', '), view))).map(tag => tag.toLowerCase() === 'penis' ? size : tag);
   // Between the legs only when the shot says it is in the picture: the older list names it, or their action does.
   const shown = old?.has('penis') === true || own.some(tag => HAS_PENIS.test(tag));
   const tags = joinTags('pov', parts.has('hands') ? partTag(keep(onHands), who, 'hands') : '', ...mouthOf(stored, char, worn, said, who, keep), ...legsOf(stored, char, worn, said, who, keep), ...own, shown && !own.some(tag => HAS_PENIS.test(tag)) ? size : '');

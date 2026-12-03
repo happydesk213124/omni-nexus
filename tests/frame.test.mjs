@@ -227,12 +227,13 @@ test('a plan: the viewpoint person has no caption and no place in the count; the
     const close = await api.buildGenerationForShot({ shot: { kind: 'illustration', camera: 'close-up, breast focus', action: 'sex, deep penetration, bedroom scene',
       characters: [{ name: '하린', action: 'smile, on back, deep penetration, hand on chest' }] }, roster });
     assert.ok(has(close.meta.characters[0].prompt, 'large breasts', 'white shirt', 'hand on chest'), close.meta.characters[0].prompt);
-    assert.ok(hasNone(close.meta.characters[0].prompt, 'silver hair', 'red eyes', 'black skirt', 'smile', 'on back', 'deep penetration'), close.meta.characters[0].prompt);
+    assert.ok(hasNone(close.meta.characters[0].prompt, 'silver hair', 'red eyes', 'black skirt', 'smile', 'deep penetration'), close.meta.characters[0].prompt);
+    assert.ok(has(close.meta.characters[0].prompt, 'on back'), 'a posture always goes');
     assert.ok(hasNone(close.meta.setup, 'sex', 'deep penetration'), close.meta.setup); assert.ok(has(close.meta.setup, 'breast focus', 'bedroom scene'));
     // With two in the picture the camera decides for neither: each by their own tags.
     const two = await api.buildGenerationForShot({ shot: { kind: 'illustration', camera: 'close-up, breast focus', characters: [{ name: '하린', action: 'smile' }, { name: '준', frame: 'face', action: 'smile, standing' }] }, roster });
     assert.ok(has(two.meta.characters[0].prompt, 'silver hair', 'black skirt', 'smile'));
-    assert.ok(has(two.meta.characters[1].prompt, 'black hair', 'smile', 'blue shirt')); assert.ok(hasNone(two.meta.characters[1].prompt, 'jeans', 'standing'));
+    assert.ok(has(two.meta.characters[1].prompt, 'black hair', 'smile', 'blue shirt')); assert.ok(hasNone(two.meta.characters[1].prompt, 'jeans')); assert.ok(has(two.meta.characters[1].prompt, 'standing'));
     // POV itself off: a pov a model wrote anyway names nobody.
     api.setConfig({ ...initial, card: card({ pov_mode: false }) });
     assert.equal((await api.buildGenerationForShot({ shot: { ...shot(), characters: shot().characters.map(c => ({ ...c, frame: undefined })) }, roster })).meta.characters.length, 2);
@@ -243,15 +244,15 @@ test('the tagger\'s own tags are read against the view: an expression needs the 
   const during = frame => caption(woman, { frame, wear_state: 'half', mutual: 'sex', action: 'on back, smile, blush, looking at viewer, deep penetration, 2::sex::, hand on chest' });
   const all = ['on back', 'smile', 'blush', 'looking at viewer', 'deep penetration', 'sex', 'hand on chest'];
   for (const frame of ['', 'cowboy']) assert.ok(has(during(frame), ...all, 'mutual#sex'), `${frame}: ${during(frame)}`);
-  assert.ok(has(during('chest'), 'hand on chest')); assert.ok(hasNone(during('chest'), 'on back', 'smile', 'blush', 'looking at viewer', 'deep penetration', 'sex', 'mutual#sex', 'pussy'), during('chest'));
+  assert.ok(has(during('chest'), 'hand on chest', 'on back')); assert.ok(hasNone(during('chest'), 'smile', 'blush', 'looking at viewer', 'deep penetration', 'sex', 'mutual#sex', 'pussy'), during('chest'));
   assert.ok(has(during('upper'), 'on back', 'smile', 'blush', 'hand on chest')); assert.ok(hasNone(during('upper'), 'deep penetration', 'sex', 'mutual#sex'), during('upper'));
-  assert.ok(has(during('face'), 'smile', 'blush', 'looking at viewer')); assert.ok(hasNone(during('face'), 'on back', 'deep penetration', 'sex', 'nipples'), during('face'));
+  assert.ok(has(during('face'), 'smile', 'blush', 'looking at viewer', 'on back')); assert.ok(hasNone(during('face'), 'deep penetration', 'sex', 'nipples'), during('face'));
   assert.ok(has(during('lower'), 'on back', 'deep penetration', 'sex', 'mutual#sex')); assert.ok(hasNone(during('lower'), 'smile', 'blush', 'looking at viewer'), during('lower'));
   // A contact verb is held back for the hips alone: a kiss is said by both, whichever of them shows a face.
   assert.ok(has(caption(woman, { frame: 'chest', source: 'kiss', action: 'kiss' }), 'source#kiss'));
   // What is not known needs nothing.
   assert.ok(has(caption(woman, { frame: 'hands', action: 'holding cup, something new' }), 'holding cup', 'something new'));
-  assert.equal(api.actNeeds('2::deep penetration::'), 'lower'); assert.equal(api.actNeeds('standing'), 'torso'); assert.equal(api.actNeeds('smile'), 'face'); assert.equal(api.actNeeds('holding cup'), null);
+  assert.equal(api.actNeeds('2::deep penetration::'), 'lower'); assert.equal(api.actNeeds('standing'), null, 'a posture always goes'); assert.equal(api.actNeeds('smile'), 'face'); assert.equal(api.actNeeds('holding cup'), null);
 });
 
 test('what shows is decided once, by the first that says: the frame, their own framing tags, then the camera', () => {
@@ -350,7 +351,8 @@ test('a spot is named like a frame; a part named only by its spots shows only th
 test('a close-up of the eyes or the mouth sends that spot of the face and nothing of the other', () => {
   const eyes = spot('eyes');
   assert.ok(has(eyes, 'red eyes', 'tsurime', 'mole under eye', 'glasses', 'half-closed eyes', 'looking at viewer', 'teary eyes', 'blush'), eyes);
-  assert.ok(hasNone(eyes, 'silver hair', 'long hair', 'fangs', 'freckles', 'mole under mouth', 'mask', 'open mouth', 'smile', 'white shirt', 'lying', 'sex', '24yo'), eyes);
+  assert.ok(hasNone(eyes, 'silver hair', 'long hair', 'fangs', 'freckles', 'mole under mouth', 'mask', 'open mouth', 'smile', 'white shirt', 'sex', '24yo'), eyes);
+  assert.ok(has(eyes, 'lying'), 'a posture always goes');
   const mouth = spot('mouth');
   assert.ok(has(mouth, 'fangs', 'mole under mouth', 'mask', 'open mouth', 'smile', 'blush'), mouth);
   assert.ok(hasNone(mouth, 'red eyes', 'tsurime', 'mole under eye', 'glasses', 'half-closed eyes', 'looking at viewer', 'teary eyes', 'silver hair'), mouth);
@@ -369,7 +371,8 @@ test('a close-up of a spot below the neck: its own looks, the clothes of its par
   assert.ok(has(spot('belly', 'topless'), 'abs', 'topless') && hasNone(spot('belly', 'topless'), 'nipples', 'large breasts', 'armpit hair'), spot('belly', 'topless'));
   const crotch = spot('crotch', 'completely');
   assert.ok(has(crotch, 'pubic hair', 'womb tattoo', 'pussy', 'deep penetration', 'sex'), crotch);
-  assert.ok(hasNone(crotch, 'thick thighs', 'wide hips', 'large ass', 'anus', 'nipples', 'lying', 'brown boots', 'smile'), crotch);
+  assert.ok(hasNone(crotch, 'thick thighs', 'wide hips', 'large ass', 'anus', 'nipples', 'brown boots', 'smile'), crotch);
+  assert.ok(has(crotch, 'lying'), 'a posture always goes');
   assert.ok(has(spot('crotch'), 'black skirt', 'pantyhose') && hasNone(spot('crotch'), 'pussy', 'womb tattoo', 'brown boots'), spot('crotch'));
   const anus = spot('anus', 'bottomless');
   assert.ok(has(anus, 'bottomless', 'anus') && hasNone(anus, 'pussy', 'large ass', 'thick thighs', 'pubic hair'), anus);
@@ -378,7 +381,8 @@ test('a close-up of a spot below the neck: its own looks, the clothes of its par
   assert.ok(has(ass, 'large ass', 'bottomless') && hasNone(ass, 'pussy', 'anus', 'thick thighs', 'wide hips'), ass);
   // Thighs do not show what goes on between them.
   const thighs = spot('thighs', 'bottomless');
-  assert.ok(has(thighs, 'thick thighs', 'bottomless') && hasNone(thighs, 'pussy', 'large ass', 'deep penetration', 'sex', 'lying'), thighs);
+  assert.ok(has(thighs, 'thick thighs', 'bottomless') && hasNone(thighs, 'pussy', 'large ass', 'deep penetration', 'sex'), thighs);
+  assert.ok(has(thighs, 'lying'), 'a posture always goes');
   // 성기 태그는 보일 때만: the state adds none of them, the anus included.
   assert.ok(hasNone(api.composeCharacterCaptionTags(spotted, { frame: 'anus', wear_state: 'bottomless' }, { genitals_when_visible: true }), 'anus', 'pussy'));
   for (const [said, tags] of [['armpits', 'close-up, armpit focus'], ['belly', 'close-up, navel focus'], ['crotch', 'close-up, crotch focus'], ['anus', 'close-up, anus focus'], ['ass', 'close-up, ass focus'], ['thighs', 'close-up, thigh focus'], ['ass, back', 'close-up, ass focus, from behind']]) {

@@ -252,6 +252,6 @@ test("a portrait sends everything but the feet; a face close-up its top with the
     assert.match(text, /white shirt/, `${JSON.stringify(shot)}: the top`);
     assert.match(text, /black hair/, `${JSON.stringify(shot)}: the head`);
     assert.doesNotMatch(text, /pleated skirt|pantyhose|loafers/, `${JSON.stringify(shot)}: nothing below the waist`);
-    assert.doesNotMatch(text, /sitting/, `${JSON.stringify(shot)}: no posture`);
+    assert.match(text, /sitting/, `${JSON.stringify(shot)}: a posture always goes`);
   }
 });
