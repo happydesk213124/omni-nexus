@@ -9,7 +9,6 @@ import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } f
 import { FACE_LIST, faceCostumePicture, faceCostumes, facesReady, loadFaces, onFaces } from './chars-faces';
 import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAct, voiceCostumes, voicePicksBody } from './chars-voice';
 import { applyTell, CHAR_ASSETS, CHAR_LIST, charPicture, chatOpen, COSTUME_PICTURE_ASSETS, costumeOptions, costumePicture, costumeState, editPerson, findCharacter, folderTitle, listIsGlobal, loadCharacters, looksFromPicture, onCharacters, onRosterMove, openFolder, otherPicked, planTell, removePerson } from './lists-chars';
-import { COSTUME_FIELDS } from '../domain/character/costume';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
 import { onStyleLooks, STYLE_ASSETS, STYLE_LIST, styleFromPicture, styleLookById, stylePicture } from './lists-style';
 import { VOICE_LIST, voiceClones, voiceDesigns, voiceEngine, voiceHasCaption, voiceNew } from './lists-voice';
@@ -100,8 +99,6 @@ const listOf = (sheet: Sheet | null | undefined): Provider | undefined => (sheet
 
 
 const live = (row: ShellRow | undefined): ShellRow | undefined => (row && api ? forSlot(row, slotNow(api.R)) : row);
-/** The character sheet's rows that are a costume's own (looks and wear): past the default, empty is 「기본과 같게」. */
-const COSTUME_KEYS = new Set<string>(COSTUME_FIELDS.map(field => `chr:${field}`));
 
 let otherShown = false;
 const listItems = (lib: { menuKey?: string; sheet?: string }, query: { key: string; find: string; scope: number }) => (lib.menuKey ? LISTS[lib.menuKey] : lib.sheet === 'faceEdit' && opened?.key === 'char' ? FACE_LIST : undefined)?.items(query);
@@ -201,13 +198,12 @@ const HOOKS = {
       if (R.chrRefFidelity) R.chrRefFidelity.ph = `비우면 설정대로 (${String(read('card.char_ref_fidelity') ?? 1)})`;
       if (sheet.tab === 3 && facesFor !== sheet) { facesFor = sheet; void loadFaces(); }
       if (sheet.tab !== 3) facesFor = null;
-      // 외형: 가슴 or 성기 beside 키 · 나이 by who they are in this costume; past the default costume an empty field
-      // (and 성별 left empty) is 「기본과 같게」.
+      // 외형: 가슴 or 성기 beside 키 · 나이 by who they are in this costume; past the default costume 성별 left empty is
+      // the character's, 「기본과 같게」 (an empty tag field is nothing: '[base]' is what follows the default).
       const worn = costumeState();
       V.chrSex = worn.male ? 'm' : 'f';
-      for (const row of Object.values(R) as (ShellRow & { ph0?: string })[]) {
+      for (const row of Object.values(R)) {
         if (row.key === 'chr:costumeGender' && row.o?.length) row.o[row.o.length - 1] = ['', worn.index ? '기본과 같게' : '미정'];
-        if (row.ph0 !== undefined && COSTUME_KEYS.has(String(row.key))) row.ph = worn.index ? '기본과 같게' : row.ph0;
       }
       for (const row of Object.values(R)) {
         if (row.special === 'costume') row.o = costumeOptions();

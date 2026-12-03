@@ -24,7 +24,7 @@ import { actions, addStore } from './store';
  * A costume is a whole look, not only clothes: every 생김새 and 입는 것 row shows and edits the costume on the card
  * at the top of 외형 (picked in its 옷장). The default costume (the first) is also what the character's own top-level
  * fields hold, so a change to it is written to both; a change to another costume touches only that costume ('[base]'
- * there means "as the default", shown as an empty field).
+ * there means "as the default", and an empty field means nothing).
  */
 /** 이 채팅 (the open bot's), 전역 캐릭터, and 다른 채팅 (another bot's, picked from its tiles without opening it). */
 type Scope = 'session' | 'global' | 'other';
@@ -366,11 +366,9 @@ addStore('chr', {
       refFidelity: (record as { ref_fidelity?: number }).ref_fidelity ? String((record as { ref_fidelity?: number }).ref_fidelity) : '',
       ...Object.fromEntries(LOCKS.map(key => [key, record[key] !== false])),
       // The default costume's looks are the character's own fields; a costume made before a field existed has no key for it.
-      // Past the default a field that is '[base]' (as the default) shows empty, with 「기본과 같게」 as its placeholder.
-      ...Object.fromEntries(COSTUME_FIELDS.map(key => {
-        const value = String(look[key] ?? (index === 0 ? (record as unknown as Record<string, unknown>)[key] ?? '' : ''));
-        return [key, index > 0 && value.trim() === '[base]' ? '' : value];
-      })),
+      // Shown as stored: past the default '[base]' is 「기본과 같게」 and an empty field is nothing (the reader's rule;
+      // hiding '[base]' as an empty field left no way to say nothing).
+      ...Object.fromEntries(COSTUME_FIELDS.map(key => [key, String(look[key] ?? (index === 0 ? (record as unknown as Record<string, unknown>)[key] ?? '' : ''))])),
     };
   },
   set: async patch => {
@@ -414,8 +412,8 @@ addStore('chr', {
     }
     for (const key of COSTUME_FIELDS) {
       if (!(key in patch)) continue;
-      // Past the default an emptied field is 「기본과 같게」 again.
-      const text = String(patch[key] ?? '').trim() || (index > 0 ? '[base]' : '');
+      // Saved as typed: an emptied field is nothing, in any costume ('[base]' is written by the reader to follow the default).
+      const text = String(patch[key] ?? '').trim();
       // Age is a number when it is one; a costume past the default may say '[base]'.
       const value = key === 'age' ? (text === '' ? '' : Number.isFinite(Number(text)) ? Number(text) : text) : text;
       costumes[index]![key] = value;
@@ -701,7 +699,7 @@ export const CHAR_LIST: Provider = {
       // A new costume starts as the default in everything: '[base]' in every field.
       costumes.push({ name: `costume${costumes.length}`, ...Object.fromEntries(COSTUME_FIELDS.map(key => [key, '[base]'])) });
       at = costumes.length - 1;
-      void save(editing.scope, { ...base, costumes, active_costume: at }).then(done('코스튬을 더했어요 · 빈칸은 기본과 같아요'), fail);
+      void save(editing.scope, { ...base, costumes, active_costume: at }).then(done('코스튬을 더했어요 · [base]는 기본과 같게, 빈칸은 없음'), fail);
       return true;
     }
     if (name === '코스튬 삭제') {

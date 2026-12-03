@@ -2904,13 +2904,11 @@ SHEETS.note.tabs.splice(1, 0, { name: '인물', html: () => `<p class="hint" sty
   const twin = row => { const copy = { ...row }; delete copy.id; return copy; };
   const breastAdv = sexed(twin(breast), 'm'), penisAdv = sexed(twin(penis), 'f');
   sexed(breast, 'f'); sexed(penis, 'm');
-  // Past the default costume an empty field means 「기본과 같게」: each keeps its own placeholder for the default.
-  for (const row of every) if (row.key && /^chr:/.test(row.key)) row.ph0 = row.ph || '';
   const wear = wearTab.sections.find(sec => sec.t === '입는 것');
   const say = (rows, from, to) => { const row = rows.find(one => one.n === from); if (row) row.n = to; return row; };
   say(wear.rows, '윗옷', '상의'); say(wear.rows, '아래옷', '하의');
   for (const row of wear.rows) if (row.inPair) row.n = '고정';
-  const notDefault = V => (V[pick.id] && String(V[pick.id]) !== '0' ? '빈칸은 기본과 같게' : '');
+  const notDefault = V => (V[pick.id] && String(V[pick.id]) !== '0' ? '빈칸은 없음 · [base]는 기본과 같게' : '');
   SHEETS.char.foot = undefined;
   SHEETS.char.start = 1;
   SHEETS.char.tabs[0] = { name: '이름', foot: [['복제'], ['삭제', 'bad']], sections: [
