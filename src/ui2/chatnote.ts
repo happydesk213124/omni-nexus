@@ -49,13 +49,20 @@ export function noteStyles(tab: 'chat' | 'bot'): [string, string, string?][] {
   return tab === 'chat' ? [['', '이 캐릭터대로', '캐릭터'], ['omni', ...all.slice(1) as [string, string]], ...styles] : [all, ...styles];
 }
 
+/**
+ * What a save of one tab changes. It comes whole, one field changed (writeMany sends the siblings as they are), so 노트
+ * 프리셋 is always there: taken as a pick every time, it ate 스타일 and the typed note before either was saved.
+ */
+const differs = <T extends object>(sent: Partial<T>, now: T): Partial<T> =>
+  Object.fromEntries(Object.entries(sent).filter(([key, value]) => value !== (now as Record<string, unknown>)[key])) as Partial<T>;
+
 addStore('nte', {
   get: () => ({ chat: { ...chat }, bot: { ...bot } }),
   set: async patch => {
     const next = patch as { chat?: Partial<typeof chat>; bot?: Partial<typeof bot> };
     if (next.chat) {
       if (!target.session_id) throw new Error('봇과의 채팅을 연 뒤에 쓸 수 있어요');
-      const { preset, preset_id: pickedNote, ...note } = next.chat;
+      const { preset, preset_id: pickedNote, ...note } = differs(next.chat, chat);
       if (pickedNote !== undefined) { await useNotePreset('chat', pickedNote); changed(); return; }
       // Only what changed goes: a field left out of the note keeps what is stored.
       if (Object.keys(note).length) { const saved = sure(await ask()('/v1/session-author-note', { session_id: target.session_id, ...note })); Object.assign(chat, { prefix: saved.prefix ?? chat.prefix, suffix: saved.suffix ?? chat.suffix, location: saved.location ?? chat.location, main_note: saved.main_note ?? '' }); }
@@ -63,7 +70,7 @@ addStore('nte', {
     }
     if (next.bot) {
       if (!target.character_id) throw new Error('봇을 연 뒤에 쓸 수 있어요');
-      const { preset, preset_id: pickedNote, ...note } = next.bot;
+      const { preset, preset_id: pickedNote, ...note } = differs(next.bot, bot);
       if (pickedNote !== undefined) { await useNotePreset('bot', pickedNote); changed(); return; }
       // The bot's note is written whole: both halves go, the one not changed as it stands (its main note pick too).
       if (Object.keys(note).length) {
