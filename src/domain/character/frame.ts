@@ -48,12 +48,13 @@ export const FRAME_SHOWS: Record<FrameName, readonly FramePart[]> = {
  * often the thighs (sitting, a hand in the lap): with the top or the stockings held back, the model drew them bare or
  * in clothes of its own, and a picture in a series came out in another outfit. So these send what a cowboy shot
  * sends: everything but the feet (the user's call). That spelling only: a plain `upper body` (and the tagger's `upper`, a
- * comic upperbody cut) still holds back everything below the waist. `face focus` is tighter: it sends the top with the head, the
- * shoulders being in it still, and of the body nothing more. That tag only (the user's call): `headshot`, `face close
- * up` and the tagger's `face` send the head alone, as they always did.
+ * comic upperbody cut) still holds back everything below the waist. A face (`face focus`, `headshot`, `face close up`,
+ * the tagger's `frame: face`, a comic close-up that names nothing) is tighter: it sends the top with the head, the
+ * shoulders being in it still, and of the body nothing more (the user's call, after head-only faces kept coming out
+ * with bare shoulders). The tighter spots of a face (`eyes`, `mouth`) still send only what is on them.
  * What the framing shows is unchanged: the framing tags, the acts and what an undress state bares follow FRAME_SHOWS.
  */
-const FRAME_DRESSES: Partial<Record<FrameName, readonly FramePart[]>> = { upperShot: FRAME_SHOWS.cowboy, portrait: FRAME_SHOWS.cowboy, faceFocus: ['hair', 'face', 'upper'] };
+const FRAME_DRESSES: Partial<Record<FrameName, readonly FramePart[]>> = { upperShot: FRAME_SHOWS.cowboy, portrait: FRAME_SHOWS.cowboy, faceFocus: ['hair', 'face', 'upper'], face: ['hair', 'face', 'upper'] };
 const FRAME_BODIES: Partial<Record<FrameName, readonly FramePart[]>> = { upperShot: FRAME_SHOWS.cowboy, portrait: FRAME_SHOWS.cowboy };
 
 // The words a model reaches for instead of ours.

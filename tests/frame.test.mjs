@@ -89,10 +89,11 @@ test('a framing sends the saved looks of what it shows, and nothing of the rest'
   assert.ok(has(chest, 'girl', 'pale skin', 'slender', 'large breasts', 'white shirt', 'black jacket', 'necklace', 'arms crossed'), chest);
   assert.ok(hasNone(chest, 'silver hair', 'ponytail', 'red eyes', 'freckles', 'smile', 'thighs', 'tail', 'skirt', 'pantyhose', 'boots', 'gloves', 'glasses', 'hat'), chest);
   assert.ok(has(chest, '24yo', '165cm'), 'height and age go with a body');
+  // A face sends the top too (its shoulders show: without it they were drawn bare), and of the body nothing more:
+  // the tagger's face as face focus does.
   const face = shot('face');
-  assert.ok(has(face, 'silver hair', 'ponytail', 'red eyes', 'freckles', 'smile', 'glasses', 'hat', 'pale skin'), face);
-  assert.ok(hasNone(face, 'large breasts', 'white shirt', 'jacket', 'skirt', 'boots', 'gloves', 'thighs'), face);
-  // face focus alone sends the top too (its shoulders show: without it they were drawn bare), and of the body nothing more.
+  assert.ok(has(face, 'silver hair', 'ponytail', 'red eyes', 'freckles', 'smile', 'glasses', 'hat', 'pale skin', 'white shirt', 'black jacket'), face);
+  assert.ok(hasNone(face, 'large breasts', 'skirt', 'boots', 'gloves', 'thighs'), face);
   const focus = shot('face focus');
   assert.ok(has(focus, 'silver hair', 'red eyes', 'smile', 'glasses', 'white shirt', 'black jacket'), focus);
   assert.ok(hasNone(focus, 'large breasts', 'skirt', 'boots', 'gloves', 'thighs'), focus);
@@ -239,7 +240,7 @@ test('a plan: the viewpoint person has no caption and no place in the count; the
     // With two in the picture the camera decides for neither: each by their own tags.
     const two = await api.buildGenerationForShot({ shot: { kind: 'illustration', camera: 'close-up, breast focus', characters: [{ name: '하린', action: 'smile' }, { name: '준', frame: 'face', action: 'smile, standing' }] }, roster });
     assert.ok(has(two.meta.characters[0].prompt, 'silver hair', 'black skirt', 'smile'));
-    assert.ok(has(two.meta.characters[1].prompt, 'black hair', 'smile')); assert.ok(hasNone(two.meta.characters[1].prompt, 'blue shirt', 'jeans')); assert.ok(has(two.meta.characters[1].prompt, 'standing'));
+    assert.ok(has(two.meta.characters[1].prompt, 'black hair', 'smile')); assert.ok(has(two.meta.characters[1].prompt, 'blue shirt')); assert.ok(hasNone(two.meta.characters[1].prompt, 'jeans')); assert.ok(has(two.meta.characters[1].prompt, 'standing'));
     // POV itself off: a pov a model wrote anyway names nobody.
     api.setConfig({ ...initial, card: card({ pov_mode: false }) });
     assert.equal((await api.buildGenerationForShot({ shot: { ...shot(), characters: shot().characters.map(c => ({ ...c, frame: undefined })) }, roster })).meta.characters.length, 2);
@@ -294,10 +295,10 @@ test('a comic cut character carries a frame; a close-up with one keeps what it c
   const other = api.composeComicSlotCaption(man, page.slots[1], on);
   assert.ok(has(other, 'blue shirt', 'breast focus'), other);
   assert.ok(hasNone(other, 'black hair'), other);
-  // A close-up that names no body at all is of a face.
+  // A close-up that names no body at all is of a face, and a face sends its top.
   const plain = api.composeComicSlotCaption(man, { name: '준', action: 'close-up', cut_kind: 'closeup' }, on);
   assert.ok(has(plain, 'black hair', 'portrait'), plain);
-  assert.ok(hasNone(plain, 'blue shirt'), plain);
+  assert.ok(has(plain, 'blue shirt'), plain);
   // The cut's own line is asked before their action: `sex` and a posture ride in every action, for continuity.
   const eyes = api.closeupView('2::close-up::, woman, eyes, teary', 'deep penetration, lying');
   assert.equal([...eyes.parts].join(' '), 'face'); assert.deepEqual([...eyes.only.get('face')], ['eyes']);
