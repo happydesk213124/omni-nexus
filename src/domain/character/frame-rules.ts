@@ -10,9 +10,18 @@
 export function frameHowTo(): string {
   return [
     '## Frame (per character, per shot)',
-    '`frame`: how much of that person the picture shows, in one word: full (whole body; the default, leave the key out), cowboy (thighs up), upper (waist up), chest (torso only, no head), face (head only), lower (hips and legs), feet, hands. A tight close-up names the spot instead: eyes, mouth, hair, armpits, belly, crotch, anus, ass, thighs. Two may be joined ("chest, hands"; "mouth, hair"). Add back when they are seen from behind and their face does not show ("upper, back").',
-    'The application sends only what the frame shows: their saved looks and clothes, and of what you write for them an expression only with the face in it, a posture only with a body in it, an act between the legs only with the hips in it. So name the frame the picture really has, and widen it yourself when more must be seen (breast sucking during sex that should still show the sex: "cowboy", not "chest"). Unsure: leave it out.',
-    'Write the framing in camera too, as tags (close-up, breast focus, from behind).',
+    '`frame`: which part of that person is inside the picture. Look at where the picture cuts them and pick the one value that covers everything of them that shows:',
+    '- full: head to feet (the default: leave the key out).',
+    '- cowboy: head to thighs, feet cut off.',
+    '- upper: head to waist, hips and legs cut off.',
+    '- face: head and shoulders only (a face close-up, a portrait).',
+    '- body: neck down, the head cut off (head out of frame): torso, arms and legs.',
+    '- chest: chest and belly only, no head, no hips.',
+    '- lower: hips and legs only, nothing above the navel. If any of their chest or belly is in the picture it is not lower: body (head cut off) or cowboy (head in).',
+    '- feet, hands: only those.',
+    'A tight close-up names the spot instead: eyes, mouth, hair, armpits, belly, crotch, anus, ass, thighs. Two may be joined ("chest, hands"; "mouth, hair"). Add back when they are seen from behind and their face does not show ("upper, back").',
+    'The application sends only what the frame shows: their saved looks and clothes on those parts (a face keeps its top for the shoulders), an expression only with the face in, an act between the legs only with the hips in; a posture always goes. So name the frame the picture really has, and widen it when more must be seen (breast sucking during sex that should still show the sex: "cowboy" or "body", not "chest"). Unsure: leave it out, and everything is sent.',
+    'Write the framing in camera too, as tags (close-up, breast focus, from behind, head out of frame).',
   ].join('\n');
 }
 
@@ -48,7 +57,9 @@ const COMIC_LINES: ReadonlyArray<[string, string]> = [
   ['{"name":"B","action":"surprised","target":"grab","costume":"shirt","bubble"', '{"name":"B","frame":"upper","action":"surprised","target":"grab","bubble"'],
 ];
 const COMIC_ACTION_LINE = '- name; action = pose/expression and bare cut-kind tag when required, never weighted or clothing/state tags.';
-const COMIC_FRAME_LINE = '- frame = how much of them this cut shows: cowboy, upper, chest, face, lower, feet or hands; a tight close-up names the spot: eyes, mouth, hair, armpits, belly, crotch, anus, ass, thighs. Two may be joined ("mouth, hair"); add back when seen from behind. Omit when the whole body shows. A close-up is a frame, not a cut kind.\n'
+// The frame line as shipped before `body` (a user may have copied it into their own prompt): replaced, not doubled.
+const COMIC_FRAME_LINE_BEFORE = '- frame = how much of them this cut shows: cowboy, upper, chest, face, lower, feet or hands; a tight close-up names the spot: eyes, mouth, hair, armpits, belly, crotch, anus, ass, thighs. Two may be joined ("mouth, hair"); add back when seen from behind. Omit when the whole body shows. A close-up is a frame, not a cut kind.\n';
+const COMIC_FRAME_LINE = '- frame = how much of them this cut shows: cowboy (head to thighs), upper (head to waist), face (head and shoulders), body (neck down, head cut off), chest (chest and belly only), lower (hips and legs only, nothing above the navel: with the chest or belly in, use body or cowboy), feet or hands; a tight close-up names the spot: eyes, mouth, hair, armpits, belly, crotch, anus, ass, thighs. Two may be joined ("mouth, hair"); add back when seen from behind. Omit when the whole body shows. A close-up is a frame, not a cut kind.\n'
   + '- Vary the frames across a page: one wide cut that shows where everyone is and what they do, then closer ones: a face for the reaction, a tight close-up on the spot the action is about. Never give every cut the same frame.';
 
 /**
@@ -60,6 +71,7 @@ export function upgradeComicPrompt(prompt: unknown): string {
   let text = String(prompt ?? '');
   if (!text.trim() || text.includes(COMIC_FRAME_LINE)) return text;
   for (const [from, to] of COMIC_LINES) if (text.includes(from)) text = text.replace(from, () => to);
+  if (text.includes(COMIC_FRAME_LINE_BEFORE)) return text.replace(COMIC_FRAME_LINE_BEFORE, () => COMIC_FRAME_LINE.slice(0, COMIC_FRAME_LINE.indexOf('\n') + 1));
   if (text.includes(COMIC_ACTION_LINE)) return text.replace(COMIC_ACTION_LINE, () => `- name; action = pose/expression.\n${COMIC_FRAME_LINE}`);
   return `${text.trimEnd()}\n${COMIC_FRAME_LINE}`;
 }

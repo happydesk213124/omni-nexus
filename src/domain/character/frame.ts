@@ -18,7 +18,7 @@ export const FRAME_PARTS: readonly FramePart[] = ['hair', 'face', 'upper', 'hand
 /** A spot on a part, for a close-up tighter than the part: the eyes of a face, the anus of the hips. */
 export type FrameSpot = 'eyes' | 'mouth' | 'armpits' | 'belly' | 'genitals' | 'anus' | 'ass' | 'thighs';
 export const SPOT_PART: Record<FrameSpot, FramePart> = { eyes: 'face', mouth: 'face', armpits: 'upper', belly: 'upper', genitals: 'lower', anus: 'lower', ass: 'lower', thighs: 'lower' };
-export type FrameName = 'full' | 'cowboy' | 'upper' | 'chest' | 'face' | 'portrait' | 'faceFocus' | 'upperShot' | 'hair' | 'lower' | 'feet' | 'hands' | FrameSpot;
+export type FrameName = 'full' | 'cowboy' | 'upper' | 'chest' | 'body' | 'face' | 'portrait' | 'faceFocus' | 'upperShot' | 'hair' | 'lower' | 'feet' | 'hands' | FrameSpot;
 const isSpot = (name: FrameName): name is FrameSpot => Object.hasOwn(SPOT_PART, name);
 
 /** What each framing shows. `chest` is the torso alone: no hair colour, no hands (the user's own rule). */
@@ -30,6 +30,8 @@ export const FRAME_SHOWS: Record<FrameName, readonly FramePart[]> = {
   // `upper body shot` shows what `upper body` does; it differs only in what it sends (FRAME_DRESSES).
   upperShot: ['hair', 'face', 'upper', 'hands'],
   chest: ['upper'],
+  // Neck down: everything but the head (head out of frame), where `lower` was written for a body with its torso in it.
+  body: ['upper', 'hands', 'lower', 'feet'],
   face: ['hair', 'face'],
   // A portrait and a face focus show what a face does; they differ only in what they send (FRAME_DRESSES).
   portrait: ['hair', 'face'],
@@ -63,6 +65,7 @@ const NAME_WORDS: Record<string, FrameName> = {
   cowboy: 'cowboy', 'cowboy shot': 'cowboy', 'thighs up': 'cowboy', 'knees up': 'cowboy',
   upper: 'upper', 'upper body': 'upper', upperbody: 'upper', bust: 'upper', 'waist up': 'upper', 'upper body shot': 'upperShot', 'upperbody shot': 'upperShot',
   chest: 'chest', breasts: 'chest', breast: 'chest', torso: 'chest', 'chest only': 'chest', 'breast focus': 'chest',
+  body: 'body', 'neck down': 'body', neckdown: 'body', 'below neck': 'body', 'below the neck': 'body', headless: 'body', 'no head': 'body', 'head out of frame': 'body',
   face: 'face', head: 'face', headshot: 'face', 'face only': 'face', 'close-up face': 'face', portrait: 'portrait', 'face focus': 'faceFocus',
   lower: 'lower', 'lower body': 'lower', lowerbody: 'lower', hips: 'lower', bottom: 'lower', bottoms: 'lower', 'waist down': 'lower',
   hair: 'hair', 'hair only': 'hair',
@@ -313,7 +316,9 @@ export function framingTags(frame: Frame | null): string {
   const whole = (part: FramePart): boolean => showsWhole(frame, part);
   const spots = [...(frame.only?.values() || [])].flatMap(set => [...set]);
   const torso = whole('upper') && (frame.parts.has('face') || frame.parts.has('hair'));
-  if (whole('lower') && torso) tags.push(whole('feet') ? '' : 'cowboy shot');
+  // Neck down: the whole body less its head (not the viewpoint person's, whose head is never drawn anyway).
+  if (whole('upper') && whole('lower') && !torso && !frame.pov) tags.push('head out of frame');
+  else if (whole('lower') && torso) tags.push(whole('feet') ? '' : 'cowboy shot');
   else if (torso) tags.push('upper body');
   else if (whole('lower')) tags.push('lower body');
   else if (whole('upper')) tags.push('close-up', 'breast focus');

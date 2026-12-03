@@ -406,3 +406,28 @@ test('the tagger and the comic model are told of the spots', () => {
   }
   assert.match(api.upgradeComicPrompt('x'), /Vary the frames across a page/);
 });
+
+test('body is neck down: everything but the head, and the tagger is told lower is the hips and legs alone', () => {
+  const parts = value => [...api.frameOf(value).parts].sort().join(' ');
+  assert.equal(parts('body'), 'feet hands lower upper');
+  for (const said of ['neck down', 'Head out of frame', 'headless', 'below the neck']) assert.equal(api.frameOf(said).names.join(), 'body', said);
+  // Its clothes top to toe and the body's looks; no hair, eyes or face, no expression; a posture still goes.
+  const body = caption(woman, { frame: 'body', action: 'standing, smile, blush, arms crossed' });
+  assert.ok(has(body, 'white shirt', 'black jacket', 'black skirt', 'pantyhose', 'brown boots', 'black gloves', 'large breasts', 'thick thighs', 'standing', 'arms crossed'), body);
+  assert.ok(hasNone(body, 'silver hair', 'ponytail', 'red eyes', 'freckles', 'glasses', 'hat', 'smile', 'blush'), body);
+  assert.equal(api.framingTags(api.frameOf('body')), 'head out of frame');
+  // The viewpoint person's body is not a headless one: their head is never drawn anyway.
+  assert.equal(api.framingTags(api.frameOf('full, pov')).includes('head out of frame'), false);
+  // The rule names body, and says when lower is not the frame.
+  for (const said of ['body: neck down', 'nothing above the navel', 'a posture always goes']) assert.ok(api.frameHowTo().includes(said), said);
+  assert.equal(api.frameHowTo().includes('a posture only with a body'), false, 'the old posture rule is gone');
+  // A comic prompt carrying the frame line as shipped before gets the new one in its place, once.
+  const old = '- frame = how much of them this cut shows: cowboy, upper, chest, face, lower, feet or hands; a tight close-up names the spot: eyes, mouth, hair, armpits, belly, crotch, anus, ass, thighs. Two may be joined ("mouth, hair"); add back when seen from behind. Omit when the whole body shows. A close-up is a frame, not a cut kind.\n'
+    + '- Vary the frames across a page: one wide cut that shows where everyone is and what they do, then closer ones: a face for the reaction, a tight close-up on the spot the action is about. Never give every cut the same frame.';
+  const now = api.upgradeComicPrompt(`- name; action = pose/expression.\n${old}`);
+  assert.ok(now.includes('body (neck down, head cut off)'), now);
+  assert.equal(now.split('- frame = ').length, 2, 'one frame line');
+  assert.equal(now.split('Vary the frames').length, 2, 'one variety line');
+  assert.equal(api.upgradeComicPrompt(now), now, 'once');
+  assert.ok(api.upgradeComicPrompt('x').includes('body (neck down, head cut off)'));
+});
