@@ -18,7 +18,7 @@ export const FRAME_PARTS: readonly FramePart[] = ['hair', 'face', 'upper', 'hand
 /** A spot on a part, for a close-up tighter than the part: the eyes of a face, the anus of the hips. */
 export type FrameSpot = 'eyes' | 'mouth' | 'armpits' | 'belly' | 'genitals' | 'anus' | 'ass' | 'thighs';
 export const SPOT_PART: Record<FrameSpot, FramePart> = { eyes: 'face', mouth: 'face', armpits: 'upper', belly: 'upper', genitals: 'lower', anus: 'lower', ass: 'lower', thighs: 'lower' };
-export type FrameName = 'full' | 'cowboy' | 'upper' | 'chest' | 'face' | 'portrait' | 'hair' | 'lower' | 'feet' | 'hands' | FrameSpot;
+export type FrameName = 'full' | 'cowboy' | 'upper' | 'chest' | 'face' | 'portrait' | 'faceFocus' | 'upperShot' | 'hair' | 'lower' | 'feet' | 'hands' | FrameSpot;
 const isSpot = (name: FrameName): name is FrameSpot => Object.hasOwn(SPOT_PART, name);
 
 /** What each framing shows. `chest` is the torso alone: no hair colour, no hands (the user's own rule). */
@@ -27,10 +27,13 @@ export const FRAME_SHOWS: Record<FrameName, readonly FramePart[]> = {
   // A cowboy shot ends at the thighs: everything but the feet.
   cowboy: ['hair', 'face', 'upper', 'hands', 'lower'],
   upper: ['hair', 'face', 'upper', 'hands'],
+  // `upper body shot` shows what `upper body` does; it differs only in what it sends (FRAME_DRESSES).
+  upperShot: ['hair', 'face', 'upper', 'hands'],
   chest: ['upper'],
   face: ['hair', 'face'],
-  // A portrait shows what a face does; it differs only in what it sends (FRAME_DRESSES).
+  // A portrait and a face focus show what a face does; they differ only in what they send (FRAME_DRESSES).
   portrait: ['hair', 'face'],
+  faceFocus: ['hair', 'face'],
   lower: ['lower', 'feet'],
   feet: ['feet'],
   hands: ['hands'],
@@ -41,23 +44,25 @@ export const FRAME_SHOWS: Record<FrameName, readonly FramePart[]> = {
 
 /**
  * What of a person a framing sends, where that is wider than what it shows: their clothes (FRAME_DRESSES), and their
- * saved looks and posture (FRAME_BODIES). A portrait still has the neck and shoulders in it, and an upper-body shot
+ * saved looks and posture (FRAME_BODIES). A portrait still has the neck and shoulders in it, and an `upper body shot`
  * often the thighs (sitting, a hand in the lap): with the top or the stockings held back, the model drew them bare or
  * in clothes of its own, and a picture in a series came out in another outfit. So these send what a cowboy shot
- * sends: everything but the feet (the user's call). A face close-up (`face focus`, `headshot`, the tagger's `face`)
- * is tighter: it sends the top with the head, the shoulders being in it still, and of the body nothing more.
+ * sends: everything but the feet (the user's call). That spelling only: a plain `upper body` (and the tagger's `upper`, a
+ * comic upperbody cut) still holds back everything below the waist. `face focus` is tighter: it sends the top with the head, the
+ * shoulders being in it still, and of the body nothing more. That tag only (the user's call): `headshot`, `face close
+ * up` and the tagger's `face` send the head alone, as they always did.
  * What the framing shows is unchanged: the framing tags, the acts and what an undress state bares follow FRAME_SHOWS.
  */
-const FRAME_DRESSES: Partial<Record<FrameName, readonly FramePart[]>> = { upper: FRAME_SHOWS.cowboy, portrait: FRAME_SHOWS.cowboy, face: ['hair', 'face', 'upper'] };
-const FRAME_BODIES: Partial<Record<FrameName, readonly FramePart[]>> = { upper: FRAME_SHOWS.cowboy, portrait: FRAME_SHOWS.cowboy };
+const FRAME_DRESSES: Partial<Record<FrameName, readonly FramePart[]>> = { upperShot: FRAME_SHOWS.cowboy, portrait: FRAME_SHOWS.cowboy, faceFocus: ['hair', 'face', 'upper'] };
+const FRAME_BODIES: Partial<Record<FrameName, readonly FramePart[]>> = { upperShot: FRAME_SHOWS.cowboy, portrait: FRAME_SHOWS.cowboy };
 
 // The words a model reaches for instead of ours.
 const NAME_WORDS: Record<string, FrameName> = {
   full: 'full', 'full body': 'full', fullbody: 'full', whole: 'full', 'whole body': 'full', all: 'full', wide: 'full', 'wide shot': 'full',
   cowboy: 'cowboy', 'cowboy shot': 'cowboy', 'thighs up': 'cowboy', 'knees up': 'cowboy',
-  upper: 'upper', 'upper body': 'upper', upperbody: 'upper', bust: 'upper', 'waist up': 'upper',
+  upper: 'upper', 'upper body': 'upper', upperbody: 'upper', bust: 'upper', 'waist up': 'upper', 'upper body shot': 'upperShot', 'upperbody shot': 'upperShot',
   chest: 'chest', breasts: 'chest', breast: 'chest', torso: 'chest', 'chest only': 'chest', 'breast focus': 'chest',
-  face: 'face', head: 'face', headshot: 'face', 'face only': 'face', 'close-up face': 'face', portrait: 'portrait', 'face focus': 'face',
+  face: 'face', head: 'face', headshot: 'face', 'face only': 'face', 'close-up face': 'face', portrait: 'portrait', 'face focus': 'faceFocus',
   lower: 'lower', 'lower body': 'lower', lowerbody: 'lower', hips: 'lower', bottom: 'lower', bottoms: 'lower', 'waist down': 'lower',
   hair: 'hair', 'hair only': 'hair',
   eyes: 'eyes', eye: 'eyes', 'eyes only': 'eyes', 'eye focus': 'eyes',
@@ -195,10 +200,12 @@ const tagWord = (tag: string): string => tag.toLowerCase().replace(/^-?\d+(?:\.\
 const TAG_FRAMES: ReadonlyArray<[RegExp, FrameName]> = [
   [/^(?:full body|fullbody|wide shot|very wide shot)$/, 'full'],
   [/^cowboy shot$/, 'cowboy'],
-  [/^upper ?body(?: (?:shot|view|portrait|framing))?$/, 'upper'],
+  [/^upper ?body shot$/, 'upperShot'],
+  [/^upper ?body(?: (?:view|portrait|framing))?$/, 'upper'],
   [/^lower ?body(?: (?:shot|view))?$/, 'lower'],
   [/^portrait$/, 'portrait'],
-  [/^(?:face focus|headshot|face close up)$/, 'face'],
+  [/^face focus$/, 'faceFocus'],
+  [/^(?:headshot|face close up)$/, 'face'],
   [/^(?:eye focus|eyes focus)$/, 'eyes'],
   [/^(?:mouth focus|lip focus|lips focus|tongue focus)$/, 'mouth'],
   [/^(?:breast focus|chest focus|back focus|pectoral focus)$/, 'chest'],

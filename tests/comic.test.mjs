@@ -322,9 +322,8 @@ test("a cut person's frame and their cut's line reach the characters a page is c
   assert.equal(close.cut_base, "2::close-up::, woman, chest");
   const stored = { name: "히나", gender: "girl", appearance: "girl, blonde hair, blue eyes", attire: "navy dress", bottoms: "black skirt" };
   const back = composeComicSlotCaption(stored, wide);
-  // Waist up still sends the skirt (an upper-body shot sends all but the feet); from behind, no eyes.
-  assert.ok(back.includes("blonde hair") && back.includes("navy dress") && back.includes("black skirt") && back.includes("from behind"), back);
-  assert.ok(!back.includes("blue eyes"), `seen from behind, waist up: ${back}`);
+  assert.ok(back.includes("blonde hair") && back.includes("navy dress") && back.includes("from behind"), back);
+  assert.ok(!back.includes("blue eyes") && !back.includes("black skirt"), `seen from behind, waist up: ${back}`);
   // The older format: the cut's kind says close-up and its base says of what. Her top, not her hair and not her skirt.
   const chest = composeComicSlotCaption(stored, close);
   assert.ok(chest.includes("navy dress") && chest.includes("breast focus"), chest);
