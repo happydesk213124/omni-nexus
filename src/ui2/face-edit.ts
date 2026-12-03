@@ -6,6 +6,7 @@ import { replaceSprite, type EmotionBot } from '../services/emotion-assets';
 import { cutoutBytes } from '../services/sprite-cutout';
 import { emotionData, emotionReady } from '../storage/emotion-store';
 import type { AssetJob } from './assets';
+import { characterSearch } from './lists-chars';
 
 /**
  * 캐릭터 시트 › 표정 › 편집: one face's picture put in by hand, as a sheet of the window (the 1.x editor window,
@@ -114,10 +115,14 @@ export async function faceEditAct(name: string, pick: (accept: string) => Promis
 /** A picture pasted or dropped on the sheet's picture. */
 export async function faceEditImage(file: File): Promise<void> { await bring(new Uint8Array(await file.arrayBuffer()), '그림'); }
 
-/** 에셋에서: the bot's pictures (its assets and its Risu emotion images), looked for by the character's names. */
+/**
+ * 에셋에서: the bot's pictures (its assets and its Risu emotion images), looked for by the character's names. The
+ * roster's names and 별칭 come first, as 캐릭터 › 에셋에서 searches: a voice card carries only the names it was made
+ * with, so a person with one lost their 별칭 here.
+ */
 export const FACE_ASSETS: AssetJob = {
   hint: '누르면 그 그림을 가져와요',
-  search: () => (target ? spriteSearch(target.person) : ''),
+  search: () => (target ? [...new Set([characterSearch(), spriteSearch(target.person)].join(', ').split(',').map(word => word.trim()).filter(Boolean))].join(', ') : ''),
   rows: spriteRows,
   back: true,
   pick: async (_asset, blob) => { await bring(new Uint8Array(await blob.arrayBuffer()), '에셋'); return '에셋 그림을 가져왔어요'; },

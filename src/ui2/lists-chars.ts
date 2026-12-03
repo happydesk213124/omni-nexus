@@ -516,15 +516,17 @@ export async function costumesFromPictures(files: File[], note: string, progress
   }
   return `코스튬 ${files.length}벌을 더했어요`;
 }
+/** Every name the open character goes by (name, given name, 별칭), comma-separated: an asset search starts with it. */
+export function characterSearch(): string {
+  const record = current();
+  return record ? [...new Set([record.name, record.given_name, ...(record.aliases || [])].map(name => String(name || '').trim()).filter(Boolean))].join(', ') : '';
+}
 /** 캐릭터 시트 › 에셋에서 읽기: the asset tapped is read as the picture above, or several become costumes. */
 export const CHAR_ASSETS: AssetJob = {
   hint: '누르면 그 그림에서 외형을 읽어요 (글 모델을 한 번 써요)',
   pick: (asset, blob, note) => looksFromPicture(new File([blob], asset.name, { type: blob.type || 'image/png' }), note),
   // As 1.x's dialog: the search starts with every name the character goes by, so their pictures come first.
-  search: () => {
-    const record = current();
-    return record ? [...new Set([record.name, record.given_name, ...(record.aliases || [])].map(name => String(name || '').trim()).filter(Boolean))].join(', ') : '';
-  },
+  search: () => characterSearch(),
   many: (picked, note, progress) => costumesFromPictures(picked.map(({ asset, blob }) => new File([blob], asset.name, { type: blob.type || 'image/png' })), note, progress),
 };
 
