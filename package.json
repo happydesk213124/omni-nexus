@@ -1,7 +1,7 @@
 {
   "name": "omni-nexus",
   "displayName": "Omni Nexus",
-  "version": "2.0.6",
+  "version": "2.0.7",
   "description": "Omni Nexus LLM tagging + NovelAI overlay",
   "type": "module",
   "private": true,
