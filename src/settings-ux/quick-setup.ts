@@ -44,7 +44,8 @@ async function currentAnswers(actions: Actions): Promise<{ answers: QuickAnswers
   const config = loose(actions.config()), card = loose(config.card), llm = loose(config.llm), nai = loose(config.nai), fresh = settingsWereNew();
   const features: QuickFeature[] = [];
   const comic = comicGenOn(card), power = card.power !== false;
-  if (power && !(comic && Number(card.comic_gen_ratio) >= 100)) features.push('image');
+  // 삽화 is drawing on at all, whatever share of it is comics: a saved 100% is 만화 전부, not 삽화 off.
+  if (power) features.push('image');
   if (power && comic) features.push('comic');
   if (tts.settings.enabled) features.push('tts');
   if (sound.settings.bgmEnabled) features.push('bgm');

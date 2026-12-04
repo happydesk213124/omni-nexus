@@ -1,4 +1,4 @@
-import { estimateTokens, quickDraws, quickKeyNeeds, quickPicks, type QuickAnswers, type QuickFeature, type QuickKey } from '../domain/quick-setup';
+import { estimateTokens, quickComics, quickDraws, quickKeyNeeds, quickPicks, type QuickAnswers, type QuickFeature, type QuickKey } from '../domain/quick-setup';
 import { applyQuickSetup, checkQuickKey, quickActions, quickAnswersNow, quickFailure, quickHelperDefaults, QUICK_QUALITY_TEXT } from '../settings-ux/quick-setup';
 import { keyCardState, missingKeys, QUICK_PRESETS, reviewGroups, type QuickCheck, type QuickView } from '../settings-ux/quick-setup-view';
 import { rosterStoreMode, type RosterStoreMode } from '../services/roster-store';
@@ -82,6 +82,8 @@ addStore('qs', {
       else if (key === 'helperModel') a.helperModel = String(value ?? '').trim();
       else if (CHOICES[key as keyof QuickAnswers]?.includes(String(value))) loose[key] = String(value);
     }
+    // 만화 and 내 시점 are under 삽화: with it off both are off, and neither is turned on without it.
+    if (!a.features.includes('image')) { a.features = a.features.filter(one => one !== 'comic'); a.pov = false; }
   },
 });
 
@@ -91,7 +93,7 @@ export function setupFlags(): Record<string, string> {
   if (!a) return {};
   const flag = (on: boolean): string => (on ? '1' : '0'), needs = quickKeyNeeds(a), need = (key: QuickKey): boolean => needs.some(row => row.key === key && row.needed);
   return {
-    qsDraw: flag(quickDraws(a)), qsBoth: flag(a.features.includes('image') && a.features.includes('comic')), qsPicks: flag(quickPicks(a)),
+    qsDraw: flag(quickDraws(a)), qsBoth: flag(quickComics(a)), qsPicks: flag(quickPicks(a)),
     qsNeedNai: flag(need('naiKey')), qsNeedRouter: flag(need('routerKey')), qsNeedFish: flag(need('fishKey')), qsNeedAny: flag(needs.some(row => row.needed)),
     qsPovOn: flag(quickDraws(a) && a.pov),
   };

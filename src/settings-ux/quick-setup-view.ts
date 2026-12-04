@@ -1,4 +1,4 @@
-import { QUICK_STEPS, quickDraws, quickKeyLooksRight, quickKeyNeeds, quickPicks, quickStepSkipped, type QuickAnswers, type QuickFeature, type QuickKey, type QuickStep } from '../domain/quick-setup';
+import { QUICK_STEPS, quickComics, quickDraws, quickKeyLooksRight, quickKeyNeeds, quickPicks, quickStepSkipped, type QuickAnswers, type QuickFeature, type QuickKey, type QuickStep } from '../domain/quick-setup';
 
 /**
  * ⚡ 빠른 설정's look: one window over the settings, the same size from the first step to the last (it once grew and
@@ -77,14 +77,14 @@ function ask(key: keyof QuickAnswers, title: string, current: unknown, rows: rea
 }
 
 function drawPane(v: QuickView): string {
-  const a = v.answers, image = a.features.includes('image'), comic = a.features.includes('comic');
+  const a = v.answers, comic = quickComics(a);
   return [
     ask('tagMode', '그림 태그는 누가 쓸까요', a.tagMode, [
       ['stream', '메인 모델이 답장 쓰면서', '그림삽화·아르곤 삽화모듈 같은 방식 · 답장과 함께 나와 빠름 · 추가 키 없음', '추천'],
       ['tagger', '답장 뒤 보조 모델이 따로', '답장이 끝나면 보조 모델이 장면을 골라 태그를 씀 · 답장 글이 깔끔함'],
     ], '', 2),
     ask('images', '한 답장에 몇 장', a.images, [[1, '1장', '핵심 한 장'], [2, '1~2장', '가볍게'], [3, '2~3장', '', '추천'], [4, '3~4장', '장면이 많을 때']], '많을수록 Anlas와 시간이 더 듭니다.', 4),
-    image && comic ? ask('comicShare', '그림 중 만화는 얼마나', a.comicShare, [[25, '가끔', '4장 중 1장쯤'], [50, '반반', '대표 장면은 삽화'], [75, '자주', '4장 중 3장쯤'], [100, '전부 만화', '삽화 없이']], '', 4) : '',
+    comic ? ask('comicShare', '그림 중 만화는 얼마나', a.comicShare, [[25, '가끔', '4장 중 1장쯤'], [50, '반반', '대표 장면은 삽화'], [75, '자주', '4장 중 3장쯤'], [100, '전부 만화', '삽화 없이']], '', 4) : '',
     comic ? ask('speech', '만화 말풍선', a.speech, [[true, '대사 넣기', '말풍선에 짧은 대사'], [false, '무대사', '표정과 행동만']], '', 2) : '',
     ask('quality', '퀄리티 향상 프롬프트', a.quality, [
       [true, '켜기', `구도·연속성·인물 태그 규칙 · 성인 묘사 규칙 포함 · 태그 만들 때마다 약 ${v.qualityTokens.toLocaleString('ko-KR')} 토큰 더 씀`],
@@ -173,11 +173,11 @@ export function reviewGroups(a: QuickAnswers, initial: QuickAnswers, helperDefau
   const has = (x: QuickAnswers, f: QuickFeature) => x.features.includes(f), onOff = (b: boolean) => b ? '켬' : '끔';
   const line = (label: string, of: (x: QuickAnswers) => string): ReviewLine => ({ label, value: of(a), changed: of(a) !== of(initial) });
   const groups: Array<{ title: string; lines: ReviewLine[] }> = [];
-  const draw = [line('삽화', x => onOff(has(x, 'image'))), line('만화', x => onOff(has(x, 'comic')))];
+  const draw = [line('삽화', x => onOff(has(x, 'image'))), line('만화', x => onOff(quickComics(x)))];
   if (quickDraws(a)) draw.push(
     line('그림 태그', x => x.tagMode === 'stream' ? '메인 모델이 답장 쓰면서 (스트리밍 태그)' : '답장 뒤 보조 모델이 따로'),
     line('한 답장에', x => IMAGES_TEXT[x.images]),
-    ...(has(a, 'comic') ? [line('만화 비율', x => `${has(x, 'image') ? x.comicShare : 100}%`), line('말풍선', x => x.speech ? '대사 넣기' : '무대사')] : []),
+    ...(quickComics(a) ? [line('만화 비율', x => `${x.comicShare}%`), line('말풍선', x => x.speech ? '대사 넣기' : '무대사')] : []),
     line('내 시점 (POV)', x => onOff(x.pov)),
     ...(a.pov ? [line('내 시점 비율', x => (x.pov ? `${x.povShare}%` : '끔'))] : []),
     line('퀄리티 향상', x => onOff(x.quality)));

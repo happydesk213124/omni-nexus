@@ -22,7 +22,7 @@ export interface QuickAnswers {
   picker: 'jev' | 'embedding' | 'off';
   /** Images per reply: one, one to two, two to three, three to four. */
   images: 1 | 2 | 3 | 4;
-  /** Beside illustrations: this share of the images are comics. Comics without illustrations are always all of them. */
+  /** With 만화 on: this share of the images are comics (100: all of them, no illustrations). */
   comicShare: 25 | 50 | 75 | 100;
   /** Comic pages carry the lines in speech bubbles. */
   speech: boolean;
@@ -72,7 +72,13 @@ export function quickPovShareOf(ratio: unknown): QuickAnswers['povShare'] {
 }
 
 const has = (a: QuickAnswers, feature: QuickFeature) => a.features.includes(feature);
-export const quickDraws = (a: QuickAnswers): boolean => has(a, 'image') || has(a, 'comic');
+/**
+ * 삽화 is the switch for drawing at all; 만화 and 내 시점 are kinds of picture under it, so neither counts with it off.
+ * Comics alone are 삽화 on, 만화 on and 그림 중 만화 전부 (100): they used to be 만화 on with 삽화 off, so a saved 100%
+ * opened as 삽화 off.
+ */
+export const quickDraws = (a: QuickAnswers): boolean => has(a, 'image');
+export const quickComics = (a: QuickAnswers): boolean => has(a, 'image') && has(a, 'comic');
 export const quickSounds = (a: QuickAnswers): boolean => has(a, 'tts') || has(a, 'bgm') || has(a, 'sfx');
 /** Something is picked for a scene on its own (a voice, a place, a track): only then does the picker matter. */
 export const quickPicks = (a: QuickAnswers): boolean => quickSounds(a) || has(a, 'viewer');
@@ -87,7 +93,7 @@ export function quickStepSkipped(step: QuickStep, a: QuickAnswers): boolean {
 /** Which keys the answers call for, and what each is for. One not called for is left alone. */
 export interface QuickKeyNeed { key: QuickKey; needed: boolean; why: string }
 export function quickKeyNeeds(a: QuickAnswers): QuickKeyNeed[] {
-  const draws = quickDraws(a), nai = [draws && (has(a, 'image') && has(a, 'comic') ? '삽화·만화' : has(a, 'comic') ? '만화' : '삽화'), has(a, 'viewer') && '옴니 뷰어 스탠딩'].filter(Boolean);
+  const draws = quickDraws(a), nai = [draws && (quickComics(a) ? '삽화·만화' : '삽화'), has(a, 'viewer') && '옴니 뷰어 스탠딩'].filter(Boolean);
   const router = [a.helper === 'custom' && '보조 모델', quickPicks(a) && a.picker === 'jev' && 'JEV', (quickPicks(a) && a.picker === 'embedding' || has(a, 'sfx') && a.sfxMatcher === 'embedding-only') && '임베딩'].filter(Boolean);
   return [
     { key: 'naiKey', needed: nai.length > 0, why: nai.join(' · ') },
@@ -112,11 +118,11 @@ export function planQuickSetup(a: QuickAnswers, helper: { endpoint: string; mode
   const kept = (key: 'images' | 'comicShare' | 'sfxMatcher' | 'povShare') => !!opened && opened[key] === a[key];
   const card: Record<string, unknown> = { power: draws };
   if (draws) {
-    // Comics alone are every image: at 100% the tagger is told so (any share below leaves most of them illustrations).
-    const share = has(a, 'image') ? (kept('comicShare') ? null : a.comicShare) : 100;
+    // At 100% (전부) comics are every image, and the tagger is told so (any share below leaves some illustrations).
+    const share = kept('comicShare') ? null : a.comicShare;
     Object.assign(card, kept('images') ? {} : { image_min: min, image_max: max },
       a.tagMode === 'stream' ? { stream_inline_tags: true, stream_inline_autogen: true } : { stream_inline_tags: false, auto_gen_on_reply: true },
-      has(a, 'comic') ? { comic_gen: 'on', ...(share === null ? {} : { comic_gen_ratio: share }), comic_llm_batch: 'with_main', nai5_speech: a.speech } : { comic_gen: 'off' },
+      quickComics(a) ? { comic_gen: 'on', ...(share === null ? {} : { comic_gen_ratio: share }), comic_llm_batch: 'with_main', nai5_speech: a.speech } : { comic_gen: 'off' },
       // An answer from before the question (no pov) leaves 내 시점 as it is.
       // Its share, like the comic share, is written only when it was changed (가끔 stands for a saved 30% too).
       typeof a.pov === 'boolean' ? { pov_mode: a.pov, ...(a.pov && a.povShare && !kept('povShare') ? { pov_ratio: a.povShare } : {}) } : {});

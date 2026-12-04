@@ -2053,7 +2053,7 @@ const qsOn = id => [id, ['true']];
 AREAS.setup = { name: '빠른 설정', old: '⚡ 빠른 설정 (여섯 단계 창)', jump: false,
   /* 껍데기 혼자일 때 어느 물음이 나올지: 실제 창에서는 플러그인이 같은 이름으로 채운다 */
   flags: V => {
-    const f = on => (on ? '1' : '0'), draw = V.qsImage || V.qsComic, picks = V.qsTts || V.qsBgm || V.qsSfx || V.qsViewer;
+    const f = on => (on ? '1' : '0'), draw = V.qsImage, picks = V.qsTts || V.qsBgm || V.qsSfx || V.qsViewer;
     const nai = draw || V.qsViewer, router = V.qsHelper === 'custom' || (picks && V.qsPicker !== 'off') || (V.qsSfx && V.qsSfxMatcher === 'embedding-only');
     return { qsDraw: f(draw), qsBoth: f(V.qsImage && V.qsComic), qsPicks: f(picks), qsNeedNai: f(nai), qsNeedRouter: f(router), qsNeedFish: f(V.qsTts), qsNeedAny: f(nai || router || V.qsTts), qsPovOn: f(draw && V.qsPov) };
   },
@@ -2063,7 +2063,7 @@ AREAS.setup = { name: '빠른 설정', old: '⚡ 빠른 설정 (여섯 단계 �
     { id: 'qsLead', n: '켠 것에 필요한 것만 아래에 물어봐요. 적용을 누르기 전에는 아무것도 바뀌지 않아요.', k: 'info' },
     { id: 'qsPreset', n: '한 번에 고르기', k: 'btn', o: [['그림만'], ['그림 + 목소리'], ['전부 켜기'], ['모두 끄기']] },
     { id: 'qsImage', n: '삽화', note: '답장 속 장면을 그림으로', k: 'sw', v: true },
-    { id: 'qsComic', n: '만화', note: '대화와 동작을 컷 만화로', k: 'sw', v: false, sub: true },
+    { id: 'qsComic', n: '만화', note: '대화와 동작을 컷 만화로', k: 'sw', v: false, when: ['qsDraw', ['1']], sub: true },
     { id: 'qsPov', n: '내 시점 (POV)', note: '내 눈으로 보는 장면 · 내 손까지', k: 'sw', v: false, when: ['qsDraw', ['1']], sub: true, say: '어떤 그림은 1인칭으로 그려요. 시점 인물은 손 · 다리 · 발만 보여요. 얼마나 자주는 아래 그림에서 골라요.' },
     { id: 'qsTts', n: '목소리', note: '대사를 캐릭터마다 다른 목소리로', k: 'sw', v: true },
     { id: 'qsBgm', n: '배경 음악', note: '장면 분위기에 맞는 곡', k: 'sw', v: false },

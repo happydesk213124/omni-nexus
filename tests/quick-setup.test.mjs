@@ -30,11 +30,14 @@ test('내 시점 (POV): written with the pictures; an answer from before the que
   assert.ok(!('pov_mode' in plan({ features: [], pov: true }).settings.card));
 });
 
-test('comics: beside illustrations half or all; alone, always all of them', () => {
+test('comics: a share of the pictures, all of them at 전부; with 삽화 off nothing draws, comics included', () => {
   assert.equal(plan({ features: ['image', 'comic'] }).settings.card.comic_gen_ratio, 50);
   assert.equal(plan({ features: ['image', 'comic'], comicShare: 100 }).settings.card.comic_gen_ratio, 100);
-  const alone = plan({ features: ['comic'], comicShare: 50, speech: false }).settings.card;
-  assert.deepEqual([alone.power, alone.comic_gen, alone.comic_gen_ratio, alone.comic_llm_batch, alone.nai5_speech], [true, 'on', 100, 'with_main', false]);
+  const all = plan({ features: ['image', 'comic'], comicShare: 100, speech: false }).settings.card;
+  assert.deepEqual([all.power, all.comic_gen, all.comic_gen_ratio, all.comic_llm_batch, all.nai5_speech], [true, 'on', 100, 'with_main', false]);
+  // 만화 is under 삽화: on its own it draws nothing.
+  const alone = plan({ features: ['comic'], comicShare: 50 }).settings.card;
+  assert.deepEqual([alone.power, 'comic_gen' in alone, 'comic_gen_ratio' in alone], [false, false, false]);
   // Finer shares, and finer counts: one, one to two, two to three, three to four.
   assert.equal(plan({ features: ['image', 'comic'], comicShare: 25 }).settings.card.comic_gen_ratio, 25);
   assert.equal(plan({ features: ['image', 'comic'], comicShare: 75 }).settings.card.comic_gen_ratio, 75);
@@ -53,7 +56,10 @@ test('an answer left as the sheet opened it is not written over a finer saved va
   assert.equal('sfxMatcher' in same.sound, false);
   const moved = plan({ features: ['image', 'comic', 'sfx'], images: 4, comicShare: 75, sfxMatcher: 'embedding-only' }, opened);
   assert.deepEqual([moved.settings.card.image_min, moved.settings.card.image_max, moved.settings.card.comic_gen_ratio, moved.sound.sfxMatcher], [3, 4, 75, 'embedding-only']);
-  assert.equal(plan({ features: ['comic'] }, opened).settings.card.comic_gen_ratio, 100, 'comics alone are all of them, whatever was open');
+  // A saved 100% opens as 만화 전부 and, untouched, is not written again.
+  const allOpened = { ...base, features: ['image', 'comic'], comicShare: 100 };
+  assert.equal('comic_gen_ratio' in plan({ features: ['image', 'comic'], comicShare: 100 }, allOpened).settings.card, false);
+  assert.equal(plan({ features: ['image', 'comic'], comicShare: 100 }, opened).settings.card.comic_gen_ratio, 100, '전부 picked: all of them');
 });
 
 test('sound is asked apart: BGM and effects each on their own, how TTS reads, how an effect is matched', () => {
