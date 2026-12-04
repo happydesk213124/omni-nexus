@@ -684,25 +684,50 @@ section.bare { margin-top: 12px; }
 /* 외형's tag fields: one box each the width of the card, its name small in the top left corner and the tags under it,
    growing line by line as they are typed (a one-line input cut them off at a few words). A 고정 switch sits in the
    top right corner. Short ones (키 · 나이 · 가슴) are the same box side by side. */
-.row.tbrow { display: block; min-height: 0; padding: 5px 14px; border-top: 0; }
-.row:not(.tbrow) + .row.tbrow { border-top: 1px solid var(--line); padding-top: 12px; }
+.row.tbrow { display: block; min-height: 0; padding: 8px 14px 6px; border-top: 0; }
+.row:not(.tbrow):not(.tbside) + .row.tbrow { border-top: 1px solid var(--line); padding-top: 12px; }
 .card > .row.tbrow:first-child { padding-top: 12px; }
 .card > .row.tbrow:last-child, .advrows > .row.tbrow:last-child { padding-bottom: 12px; }
-.row.group.tbgroup { align-items: stretch; padding: 5px 14px; border-top: 0; }
-.row:not(.tbrow):not(.tbgroup) + .row.tbgroup { border-top: 1px solid var(--line); padding-top: 12px; }
+.row.group.tbgroup { align-items: stretch; row-gap: 14px; padding: 8px 14px 6px; border-top: 0; }
+.row:not(.tbrow):not(.tbgroup):not(.tbside) + .row.tbgroup { border-top: 1px solid var(--line); padding-top: 12px; }
 .card > .row.tbgroup:last-child, .advrows > .row.tbgroup:last-child, .row.tbgroup:has(+ .adv) { padding-bottom: 12px; }
-.tbox { position: relative; display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 7px 12px 8px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--panel-2); cursor: text; transition: border-color .15s; }
+/* 원작 · 성별: the box takes what the choice leaves; the choice keeps its name beside it. */
+.row.tbside { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; min-height: 0; padding: 12px 14px 5px; }
+.row.tbside > .tbox { flex: 1 1 80px; }
+.row.tbside > .tbctl { display: flex; align-items: center; gap: 8px; flex: none; }
+.row.tbside > .tbctl > .tbctlname { font-size: var(--f-s); color: var(--text); white-space: nowrap; }
+.row.tbside > .tbctl > .tbctlname[data-say] { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
+.row.tbside > .say { flex-basis: 100%; margin: 0 2px; }
+.row.tbside > .tbctl .seg button { padding-inline: 10px; }
+.tbgroup[style*="--cols:4"] .tbox { padding-inline: 8px; }
+.tbgroup[style*="--cols:4"] .tbox > .tbname { left: 5px; max-width: calc(100% - 10px); }
+/* The name sits on the box's top-left border, cutting the line as a legend does: always readable, never under the
+   tags, and it costs no line inside. 고정 sits the same way on the top-right border. */
+.tbox { --lh: 20px; position: relative; display: flex; flex-direction: column; min-width: 0; padding: 9px 11px 8px; container-type: inline-size; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--panel-2); cursor: text; transition: border-color .15s; }
 .tbox:focus-within { border-color: var(--accent); }
-.tbox > .tbname { font-size: 11.5px; font-weight: 600; line-height: 1.3; color: var(--mute); }
+.tbox > .tbname { position: absolute; z-index: 2; pointer-events: none; top: -7px; left: 7px; max-width: calc(100% - 14px); padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 600; line-height: 13px; color: var(--mute); background: linear-gradient(var(--panel) 50%, var(--panel-2) 50%); transition: color .15s; }
+.tbox > .tbarea, .tbox > select { position: relative; z-index: 1; }
 .tbox:focus-within > .tbname { color: var(--accent-text); }
-.tbox > .tbname[data-say] { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
-.tbox .tbarea, .tbox > select, .tbox > input { display: block; width: 100%; max-width: none; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--text); outline: none; }
-.tbox .tbarea { min-height: 1.45em; height: auto; line-height: 1.45; resize: none; overflow: hidden; field-sizing: content; }
-.tbox > select { height: 22px; cursor: pointer; }
+/* An empty box keeps one line (its example would size it); typing shows the example whole. */
+.tbox > .tbarea:placeholder-shown:not(:focus) { field-sizing: fixed; height: var(--lh); min-height: 0; white-space: nowrap; text-overflow: ellipsis; }
+.tbox:has(> .tblock) > .tbarea:placeholder-shown:not(:focus) { height: calc(var(--lh) * 3); white-space: pre-wrap; }
+.tbox > .tbname[data-say] { pointer-events: auto; cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
+.tbox .tbarea, .tbox > select, .tbox > input { display: block; width: 100%; max-width: none; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--text); font-size: 14px; outline: none; }
+.tbox .tbarea { min-height: var(--lh); height: auto; line-height: var(--lh); resize: none; overflow: hidden; field-sizing: content; }
+/* A choice: its own small mark, the native arrow took a third of a narrow box. */
+.tbox > select { flex: 1; height: var(--lh); padding-right: 10px; font-size: 13px; cursor: pointer; appearance: none; -webkit-appearance: none; }
+.tbox:has(> select)::after { content: ""; position: absolute; right: 7px; top: 50%; width: 5px; height: 5px; margin-top: -4px; border: solid var(--mute); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }
 .tbox > input { height: 21px; }
-.tbox > .tbpair { position: absolute; top: 4px; right: 6px; display: flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--mute); cursor: default; }
-.tbox > .tbpair .sw { transform: scale(.72); transform-origin: right center; margin-left: -8px; }
-.tbox:has(> .tbpair) > .tbname { padding-right: 76px; }
+/* 고정: the name and the switch share a top line, the tags under it. */
+/* 고정: a small lock on the top border (it takes no room from the tags); lit when on. */
+.tbox > .tblock { position: absolute; z-index: 3; top: -8px; right: 6px; display: flex; align-items: center; gap: 3px; height: 16px; padding: 0 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2); color: var(--mute); font: 600 10.5px/1 inherit; cursor: pointer; }
+.tbox > .tblock[aria-checked="true"] { border-color: var(--accent); background: var(--accent); color: var(--accent-ink, #1a1a1a); }
+.tbox:has(> .tblock) > .tbname { max-width: calc(100% - 66px); }
+@container (max-width: 110px) { .tbox > .tblock > span { display: none; } }
+.tbox:has(> .tblock) > .tbname { max-width: calc(100% - 40px); }
+@container (min-width: 111px) { .tbox:has(> .tblock) > .tbname { max-width: calc(100% - 66px); } }
+/* 상의 · 하의 · 소품: room for a whole outfit. */
+.tbox:has(> .tblock) > .tbarea { min-height: calc(var(--lh) * 3); }
 .row.tbrow > .say, .row.tbrow > .under { margin: 6px 2px 0; }
 h2 .h2note { margin-left: 6px; font-style: normal; font-weight: 400; color: var(--accent-text); }
 /* a tile with no picture shows what it is (a song's feel) where its letter would be: small, up top, clear of the name */
@@ -2911,10 +2936,12 @@ SHEETS.note.tabs.splice(1, 0, { name: '인물', html: () => `<p class="hint" sty
   const by = n => { const row = every.find(one => one.n === n); if (!row) throw new Error('char sheet row missing: ' + n); return row; };
   const name = by('이름'), gender = by('성별'), scope = by('쓰는 곳'), aliases = by('다르게 부르는 이름'), original = by('원작 캐릭터 태그');
   const pick = by('지금 옷'), cname = by('옷 이름'), note = by('언제 입을까'), ref = by('이 옷일 때 참고 그림');
-  const breast = by('가슴'), penis = by('성기');
+  const breast = by('가슴'), penis = by('성기'), all = by('외형 태그 전부');
+  // 외형 태그 전부: whatever the named boxes have no place for (skin, build), on show right under 원작.
+  Object.assign(all, { n: '외형 태그 (피부색, 체형, 추가 태그)', ph: 'pale skin, slim' });
   Object.assign(aliases, { under: '답장에 이 이름으로 나와도 같은 사람으로 알아봐요. 쉼표로 여럿.' });
   Object.assign(scope, { unders: { session: '이 봇과의 채팅에서만 써요.', global: '다른 봇, 다른 채팅에서도 같은 사람으로 써요.' } });
-  Object.assign(original, { ph: 'hatsune miku (vocaloid)', say:'원작 태그를 적으면 그림 모델이 원작 모습을 알아서 그려요.' });
+  Object.assign(original, { short: '원작', ph: 'hatsune miku (vocaloid)', say:'원작 태그를 적으면 그림 모델이 원작 모습을 알아서 그려요.' });
   by('키').ph = '170cm, tall';
   // 성별 is the costume's (a transformation may change it); the default costume's is the character's.
   Object.assign(gender, { key: 'chr:costumeGender', v: '', say:'변신처럼 코스튬마다 바뀔 수 있어요. 기본 코스튬의 성별이 캐릭터의 성별이에요.' });
@@ -2922,11 +2949,6 @@ SHEETS.note.tabs.splice(1, 0, { name: '인물', html: () => `<p class="hint" sty
   Object.assign(pick, { hide: true, o: [['0', '기본', '평소'], ['1', '교복', '학교 갈 때'], ['2', '수영복', '수영장']] });
   Object.assign(cname, { hide: true });
   Object.assign(note, { hide: true });
-  // 가슴 or 성기 beside 키 · 나이 by who they are in this costume; the other one waits under 고급 (chrSex: the plugin says).
-  const sexed = (row, sex) => Object.assign(row, { when: ['chrSex', [sex]] });
-  const twin = row => { const copy = { ...row }; delete copy.id; return copy; };
-  const breastAdv = sexed(twin(breast), 'm'), penisAdv = sexed(twin(penis), 'f');
-  sexed(breast, 'f'); sexed(penis, 'm');
   const wear = wearTab.sections.find(sec => sec.t === '입는 것');
   const say = (rows, from, to) => { const row = rows.find(one => one.n === from); if (row) row.n = to; return row; };
   say(wear.rows, '윗옷', '상의'); say(wear.rows, '아래옷', '하의');
@@ -2944,19 +2966,21 @@ SHEETS.note.tabs.splice(1, 0, { name: '인물', html: () => `<p class="hint" sty
       { n: '', k: 'costume', parts: { pick, name: cname, note } },
       { n: '불러오기', k: 'chips', o: [['로어북', 'pri', '', '모델에게 맡기기'], ['내 파일', '', '', '그림에서 읽기'], ['에셋', '', 'assets'], ['말로', '', 'tell']] },
     ] },
-    { t: '생김새', note: notDefault, rows: [gender, original,
-      { n: '', k: 'group', cols: 2, kids: [by('머리 색'), by('머리 모양')] }, { n: '', k: 'group', cols: 2, kids: [by('눈'), by('얼굴')] },
-      { n: '', k: 'group', cols: 3, kids: [by('키'), by('나이'), breast, penis] }],
+    // 원작 beside 성별 (성별's name moves to its choice, the line it left is 원작's), then the head four in one row.
+    { t: '생김새', note: notDefault, rows: [{ n: '', k: 'group', side: true, kids: [original, gender] }, all,
+      { n: '', k: 'group', cols: 4, kids: [by('머리 색'), by('머리 모양'), by('눈'), by('얼굴')] },
+      { n: '', k: 'group', cols: 4, kids: [by('키'), by('나이'), breast, penis] },
+      // 상의 · 하의 · 소품 right under them, three across (their 고정 switches ride on the boxes).
+      { n: '', k: 'group', cols: 3, kids: wear.rows.filter(row => !row.inPair) }, ...wear.rows.filter(row => row.inPair)],
     adv: [
       { n: '', k: 'group', cols: 2, kids: ['상체', '하체', '손', '발', '벗었을 때만 · 상체', '벗었을 때만 · 하체'].map(by) },
-      ref, breastAdv, penisAdv, by('외형 태그 전부'),
+      ref,
     ] },
-    { t: '입는 것', note: notDefault, rows: wear.rows },
   ] };
   // 외형's tag fields are tag boxes: the name inside the box, the tags growing under it (a one-line field beside a
   // name cut them off at a few words). The short ones (키 · 나이 · 가슴) are boxes side by side.
   for (const row of [original, ...['머리 색', '머리 모양', '눈', '얼굴', '키', '나이'].map(by), breast, penis,
-    ...['상체', '하체', '손', '발', '벗었을 때만 · 상체', '벗었을 때만 · 하체', '외형 태그 전부'].map(by),
+    ...['상체', '하체', '손', '발', '벗었을 때만 · 상체', '벗었을 때만 · 하체'].map(by), all,
     ...wear.rows.filter(row => row.k === 'text' || row.k === 'area')]) row.box = true;
   SHEETS.char.tabs[3].name = '감정';
   SHEETS.char.tabs[3].sections[0].t = '감정 그림';
@@ -3173,29 +3197,47 @@ function chipsHtml(row) {
 function groupHtml(row) {
   const kids = (row.kids || []).filter(seen);
   if (!kids.length) return '';
+  // A tag box with a choice beside it, the choice's name moved next to it (외형: 원작 · 성별).
+  if (row.side) {
+    const [box, ctl] = kids, says = kids.map(kid => { const say = sayOf(kid); return say ? `<span class="say${EXP.has(kid.id) ? ' on' : ''}">${say}</span>` : ''; }).join('');
+    return `<div class="row tbside" data-id="${ctl?.id ?? box.id}">${box ? boxCell(box) : ''}`
+      + (ctl ? `<div class="tbctl${lockOf(ctl)}"><span class="tbctlname"${sayOf(ctl) ? ` data-say="${ctl.id}"` : ''}>${esc(ctl.n)}</span>${control(ctl)}</div>` : '') + `${says}</div>`;
+  }
   // Boxed (외형): each field a tag box with its name inside, side by side.
-  if (kids.every(kid => kid.box)) return `<div class="row group tbgroup" data-id="${row.id}" style="--cols:${row.cols || kids.length}">${kids.map(kid => `<label class="tbox${lockOf(kid)}" data-id="${kid.id}"><span class="tbname">${esc(kid.n)}</span>${boxControl(kid)}</label>`).join('')}</div>`;
+  if (kids.every(kid => kid.box)) return `<div class="row group tbgroup" data-id="${row.id}" style="--cols:${row.cols || kids.length}">${kids.map(kid => boxCell(kid)).join('')}</div>`;
   return `<div class="row group" data-id="${row.id}" style="--cols:${row.cols || kids.length}">${kids.map(kid => `<label class="gcell${lockOf(kid)}" data-id="${kid.id}"><span>${esc(kid.n)}</span>${control(kid)}</label>`).join('')}</div>`;
 }
 /* A tag box's field: text grows as a textarea (one line to start, Enter does not break it: tags are one line); a
    choice stays a choice. */
 function boxControl(row) {
   const v = V[row.id] ?? '';
-  if (row.k === 'text' || row.k === 'area') return `<textarea class="tbarea" rows="1" placeholder="${esc(row.ph || '')}" data-in="${row.id}" data-tags="1">${esc(v)}</textarea>`;
+  if (row.k === 'text' || row.k === 'area') return `<textarea class="tbarea" rows="1" placeholder="${esc(row.ph || ' ')}" data-in="${row.id}" data-tags="1">${esc(v)}</textarea>`;
   return control(row);
+}
+/* One tag box: its name faint at the top left, the tags starting on that same line after it (the name hides while
+   typing, so it costs no line of its own). A box with a 고정 switch keeps a top line for the name and the switch. */
+/* 고정 on a tag box: a lock on its top border (shut when on), the same switch as anywhere (data-sw). */
+const LOCK = { on: 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z', off: 'M7 11V8a5 5 0 0 1 9.6-2M5 11h14v10H5z' };
+const lockSw = (id, on) => `<button class="tblock" role="switch" aria-checked="${!!on}" data-sw="${id}" aria-label="고정" title="고정 · 장면이 바뀌어도 지켜요"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${on ? LOCK.on : LOCK.off}"/></svg><span>고정</span></button>`;
+function boxCell(row, inRow = false) {
+  const say = sayOf(row);
+  // A box with a 고정 switch is no <label>: a label would hand a tap on the name to the switch, its first control.
+  const tag = row.pair ? 'div' : 'label';
+  return `<${tag} class="tbox${inRow ? '' : lockOf(row)}${row.pair ? ' paired' : ''}" data-id="${row.id}"><span class="tbname"${say ? ` data-say="${row.id}"` : ''}>${esc(row.short || row.n)}</span>`
+    + (row.pair ? lockSw(row.pair.id, V[row.pair.id]) : '')
+    + `${boxControl(row)}</${tag}>`;
 }
 function boxHtml(row) {
   const say = sayOf(row), open = EXP.has(row.id), under = row.unders?.[String(V[row.id])] ?? row.under;
-  // A box with a 고정 switch is no <label>: a label would hand a tap on the name to the switch, its first control.
-  const tag = row.pair ? 'div' : 'label';
-  return `<div class="row tbrow${lockOf(row)}" data-id="${row.id}"><${tag} class="tbox"><span class="tbname"${say ? ` data-say="${row.id}"` : ''}>${row.n}</span>`
-    + (row.pair ? `<span class="tbpair">${row.pair.n.split(' ').slice(-2).join(' ')}${sw(row.pair.id, V[row.pair.id])}</span>` : '')
-    + `${boxControl(row)}</${tag}>${say ? `<span class="say${open ? ' on' : ''}">${say}</span>` : ''}${under ? `<p class="under ${row.tone || ''}">${esc(under)}</p>` : ''}</div>`;
+  const cell = boxCell(row, true);
+  return `<div class="row tbrow${lockOf(row)}" data-id="${row.id}">${cell}${say ? `<span class="say${open ? ' on' : ''}">${say}</span>` : ''}${under ? `<p class="under ${row.tone || ''}">${esc(under)}</p>` : ''}</div>`;
 }
 /* Where field-sizing is not there yet (Safari), a tag box grows by its scroll height. */
 const fitsItself = typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content');
 function fitBox(el) { if (fitsItself || !el) return; el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; }
-function fitBoxes() { if (!fitsItself) document.querySelectorAll('textarea.tbarea').forEach(fitBox); }
+function fitBoxes() {
+  if (!fitsItself) document.querySelectorAll('textarea.tbarea').forEach(fitBox);
+}
 function rowHtml(row) {
   if (row.inPair || row.hide) return '';
   if (row.box && (row.k === 'text' || row.k === 'area')) return boxHtml(row);
