@@ -76,6 +76,8 @@ addStore('tvc', {
     return {
       costumeAt, costumeFish: costumeAt ? card.costumeFish?.[costumeAt] || '' : '',
       tags: card.tags.join(', '), costumeVoice: card.costumeVoice === true,
+      // 목소리 성별: the gender its voices are chosen among; 자동 (unknown, and 'other' too: neither narrows) takes the cue emoji's.
+      gender: card.gender === 'male' || card.gender === 'female' ? card.gender : 'unknown',
       // 전체 설정대로 is "let the player level it": a number is this character's own, in dB.
       gain: (card.autoGain ?? card.gain === 0) ? 'auto' : String(card.gain),
       rate: card.rate === undefined ? '' : String(card.rate),
@@ -102,6 +104,7 @@ addStore('tvc', {
     if (typeof patch.language === 'string') card.language = patch.language;
     if (typeof patch.tone === 'string') { if (patch.tone.trim()) card.tone = patch.tone.trim(); else delete card.tone; }
     if (typeof patch.fixed === 'string') card.fixed = patch.fixed === 'fix';
+    if (patch.gender === 'male' || patch.gender === 'female' || patch.gender === 'unknown') card.gender = patch.gender;
     if (typeof patch.model === 'string') { if (patch.model) card.model = patch.model; else delete card.model; }
     if (typeof patch.fishId === 'string') {
       const id = fishVoiceId(patch.fishId);

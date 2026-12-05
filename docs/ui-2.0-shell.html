@@ -467,6 +467,8 @@ button.thumb { border: 0; padding: 0; cursor: zoom-in; }
 .sent .it.drop small { color: var(--bad); }
 /* 말로 고치기: the box is what the sheet is for, so it is given the room even where something follows it */
 .row[data-id="tellText"] textarea { min-height: 300px; }
+/* 캐릭터 › 목소리 › 목소리 성별: labels of one or two letters, so each button is given a width to tap */
+.row[data-id="voiceGender"] .seg button { min-width: 52px; }
 /* its 프리셋 list (a popup): tiles as the image presets are, a tap on one takes its words, 복제 · 삭제 under each */
 .ptiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 8px; }
 .ptile { display: flex; flex-direction: column; min-width: 0; border-radius: 14px; border: 1px solid var(--line); background: color-mix(in srgb, var(--text) 5%, var(--panel)); overflow: hidden; }
@@ -1346,6 +1348,7 @@ SHEETS.char = { sub: '바로 저장', foot: [['복제'], ['전역으로 보내�
       { n: '목소리', k: 'nav', note: '차분한 소녀 03', open: 'voices', old: '음성 프리셋 · 음성 목록에서 선택' },
       { n: '', k: 'btn', o: [['▶ 듣기'], ['어울리는 목소리 추천', 'pri']], old: 'JEV한테 시키기 · LLM한테 시키기 · 임베딩으로 고르기' },
       { n: '분위기', k: 'text', v: 'calm, soft', old: '분위기 태그' },
+      { id: 'voiceGender', n: '목소리 성별', k: 'seg', v: 'unknown', o: [['unknown', '자동'], ['male', '남'], ['female', '여']] },
       { n: '옷마다 다른 목소리', k: 'sw', v: false, old: '코스튬에 따라 음성 변경' },
     ] },
     { t: '이 캐릭터만', rows: [
@@ -2747,7 +2750,7 @@ const BIND = [
   ['#allRefStr', 'nai.image_reference_strength', {}], ['#allRefFid', 'nai.image_reference_fidelity', {}], ['#allRefType', 'nai.image_reference_type', { v: 's', special: 'refParts', none: true }],
   ['#allVibeStr', 'nai.vibe_transfer_strength', {}], ['#allVibeIe', 'nai.vibe_transfer_information_extracted', {}],
   // 캐릭터 시트 · 목소리 (목소리 카드가 있어야 고칠 수 있다)
-  ['@char/목소리/분위기', 'tvc:tags', { gate: 'tvc' }], ['@char/목소리/옷마다 다른 목소리', 'tvc:costumeVoice', { gate: 'tvc' }],
+  ['@char/목소리/분위기', 'tvc:tags', { gate: 'tvc' }], ['@char/목소리/목소리 성별', 'tvc:gender', { v: 'unknown', gate: 'tvc' }], ['@char/목소리/옷마다 다른 목소리', 'tvc:costumeVoice', { gate: 'tvc' }],
   ['@char/이 캐릭터만/크기', 'tvc:gain', { v: 'auto', gate: 'tvc', special: 'pick' }], ['@char/이 캐릭터만/빠르기', 'tvc:rate', { v: '', gate: 'tvc', special: 'pick' }],
   ['@char/이 캐릭터만/번역', 'tvc:language', { v: '', gate: 'tvc', special: 'pick' }], ['@char/이 캐릭터만/억양', 'tvc:tone', { gate: 'tvc' }],
   ['@char/이 캐릭터만/목소리 바꾸기', 'tvc:fixed', { v: 'auto', gate: 'tvc' }], ['@char/이 캐릭터만/목소리 모델', 'tvc:model', { v: '', gate: 'tvc', special: 'pick' }], ['@char/이 캐릭터만/Fish 주소', 'tvc:fishId', { gate: 'tvc' }],
@@ -3014,6 +3017,7 @@ const SAY = {
   '옷마다 다른 목소리': '옷이 바뀌면 목소리도 바꿔요.',
   '목소리 바꾸기': '알아서면 더 어울리는 것으로 바뀔 수 있어요.',
   '분위기': '어울리는 목소리를 고를 때 봐요.',
+  '목소리 성별': '이 성별 목소리 중에서 골라요. 남자라도 목소리가 여자면 여로 두세요. 자동은 대사 이모지를 따라요.',
   '같은 시드로': '같은 구도로 다시 그려요.',
   '계속 그리기': '멈출 때까지 이어서 그려요.',
   '외형 그대로 두기': '이 그림의 외형을 다음에도 써요.',
