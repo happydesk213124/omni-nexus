@@ -42,7 +42,7 @@ function botOf(value: unknown, index: number): Bot | null {
 let reading: Promise<Bot | null> | null = null;
 // Who the open bot was at its last read (its index and names only, never its data): a scope naming someone else,
 // with that bot still open, goes to the directory without a read of the open one.
-let seen: { index: number; aliases: Set<string> } | null = null;
+let seen: { index: number; id: string; aliases: Set<string> } | null = null;
 const held = new Map<string, { bot: Bot; jobs: number }>();
 /**
  * Scopes whose bot is kept while an image job runs. Such a job asks for its bot dozens of times (its roster nine
@@ -92,12 +92,20 @@ export function readOpenBot(): Promise<Bot | null> {
     const epoch = botWrites;
     const bot = botOf(await host.getCharacterFromIndex!(index), index);
     // Not after a write that came meanwhile: what it names may be older than the write.
-    if (bot && reading === read) { seen = { index, aliases: bot.aliases }; keepBot(bot, epoch); }
+    if (bot && reading === read) { seen = { index, id: bot.id, aliases: bot.aliases }; keepBot(bot, epoch); }
     return bot;
   };
   const read: Promise<Bot | null> = job().finally(() => { if (reading === read) reading = null; });
   reading = read;
   return read;
+}
+
+/**
+ * The bot read last, if the scope names it: its index and id only, no read. Its names are kept from that read (the id
+ * is the bot's own, whatever index it has since), so it answers "whose roster is this" for a roster kept by id.
+ */
+export function seenBot(scope: string): { index: number; id: string } | null {
+  return scope && seen?.aliases.has(scope) ? { index: seen.index, id: seen.id } : null;
 }
 
 /** A bot a job holds, by any of its scopes; null when none is held for it. */

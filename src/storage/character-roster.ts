@@ -5,7 +5,7 @@ import { sessionIdHash, unifiedSessionIdForCharacter } from '../core/util/text';
 import { serializeSessionStorage } from './chat-session-store';
 import { COSTUME_FIELDS } from '../domain/character/costume';
 import { characterDirectory, directoryWarm } from './character-directory';
-import { botFrom, botReadEpoch, forgetBots, heldBot, heldStretch, keepBot, openBotFor } from './current-bot';
+import { botFrom, botReadEpoch, forgetBots, heldBot, heldStretch, keepBot, openBotFor, seenBot } from './current-bot';
 import { deepcopy } from '../core/util/object';
 import { readModulesDb } from './host-database';
 import { loadFolderData } from './folder-data';
@@ -268,6 +268,14 @@ export async function writeCharacterLoreText(scope: string, comment: string, con
 
 export async function readCharacterRoster(scope:string):Promise<CharacterRecord[]> {
   if(scope==='__global__') return sharedRoster();
+  // A bot read before, whose whole roster is in plugin storage: read from there and the bot not at all. Its read is
+  // every chat of it and every asset row, only to learn whose roster this is (opening the note or the 캐릭터 tab read
+  // it each time). The rows are the same either way: a whole roster is never read from the bot (rosterRows).
+  const known=heldBot(scope) ? null : seenBot(scope);
+  if(known && (await storedRoster(known.id))?.whole) {
+    const t={index:known.index,id:known.id,scope:unifiedSessionIdForCharacter(known.id)};
+    return withBuffered(t,await rosterRows(t,()=>[]));
+  }
   // The open bot (or one a job holds): no directory of every bot, no second copy of it.
   const bot=await openBotFor(scope);
   if(bot) {

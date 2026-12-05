@@ -96,6 +96,24 @@ test('플러그인 저장소: a converted bot is read from plugin storage alone,
   risuai.getCharacterFromIndex = getChar;
 });
 
+test('플러그인 저장소: the open bot is read once to know it; after that its roster comes from plugin storage, the bot not read again', async () => {
+  const f = await fixture();
+  await f.api.setRosterStoreMode('plugin');
+  const fetched = [], getChar = risuai.getCharacterFromIndex;
+  risuai.getCharacterFromIndex = async index => { fetched.push(index); return getChar(index); };
+  await f.read();
+  const first = fetched.length;
+  assert.ok(first <= 1, `at most one read of the bot to learn whose roster it is: ${first}`);
+  for (let i = 0; i < 3; i++) assert.deepEqual(await f.read(), [['a', 'girl'], ['b', 'girl'], ['c', 'girl']]);
+  assert.equal(fetched.length, first, 'every read after it: the bot not read (it is every chat of it)');
+  // What plugin storage holds is the roster: an edit is read back with no read of the bot.
+  await f.edit('a', 'girl, red hair');
+  fetched.length = 0;
+  assert.deepEqual((await f.read()).find(row => row[0] === 'a'), ['a', 'girl, red hair']);
+  assert.deepEqual(fetched, []);
+  risuai.getCharacterFromIndex = getChar;
+});
+
 test('플러그인 저장소: a bot that came after the conversion is read from its entry until its first write takes it whole', async () => {
   const f = await fixture();
   await f.api.setRosterStoreMode('plugin');

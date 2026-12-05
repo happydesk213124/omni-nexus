@@ -319,10 +319,11 @@ export async function loadTaggerRoster(args: TaggerRosterArgs = {}): Promise<Cha
   const unifiedSessionId = cleanText(args.unifiedSessionId || '', 200);
   const characterId = cleanText(args.characterId || '', 200);
   const sourceSessionIds = args.sourceSessionIds ?? [];
+  // Built once. It was built again through absorbAliasesOntoLatinPeers, which only reads this same roster (it
+  // writes nothing), and each build reads the open bot whole when no job holds it: the note's names, twice over.
   const roster = await rosterForSession(sessionId, unifiedSessionId, characterId, sourceSessionIds);
-  if (!roster.length) return roster;
   // 비활성화 characters are never offered to the tagger.
-  return activeRoster(await absorbAliasesOntoLatinPeers({ sessionId, unifiedSessionId, characterId, sourceSessionIds }));
+  return roster.length ? activeRoster(roster) : roster;
 }
 
 /** Characters the tagger would list as "Characters in this message". */
