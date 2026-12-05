@@ -227,6 +227,8 @@ section.ping > .card, section.bare.ping { outline: 2px solid transparent; outlin
 select, .field { height: 38px; padding: 0 10px; border-radius: var(--r-ctl); border: 1px solid var(--line); background: var(--panel-2); color: var(--text); max-width: 190px; }
 .row.col .field, .row.col select { max-width: none; width: 100%; }
 textarea.field { height: auto; min-height: 76px; padding: 10px; resize: vertical; }
+/* A box read whole (a style's 넣을 태그): as tall as what is in it, never a scroll, and room under it to keep typing. */
+textarea.field.tall { field-sizing: content; min-height: 200px; padding-bottom: 64px; overflow: hidden; }
 .step { display: flex; align-items: center; border-radius: var(--r-ctl); background: var(--panel-2); color: var(--text); }
 .step button { width: 34px; height: 36px; font-size: 18px; color: var(--mute); }
 .step output { min-width: 26px; text-align: center; font-variant-numeric: tabular-nums; }
@@ -1253,7 +1255,7 @@ SHEETS.style = { sub: '바로 저장', foot: [['복제'], ['폴더로'], ['삭�
     { n: '이름', k: 'text', v: '프리셋 1' },
     { n: '모델', k: 'seg', v: '4', o: [['4', 'NAI4'], ['5', 'NAI5']] },
     { n: '쓰는 순서', k: 'seg', v: '1', o: [['1', '1순위'], ['2', '2순위'], ['0', '안 씀']], old: '2순위로 사용하기' },
-    { n: '넣을 태그', k: 'area', v: '', ph: 'masterpiece, best quality …', old: 'Positive' },
+    { n: '넣을 태그', k: 'area', v: '', ph: 'masterpiece, best quality …', old: 'Positive', tall: true },
     { n: '뺄 태그', k: 'area', v: '', ph: 'lowres, bad anatomy …', old: 'Negative' },
   ], adv: dup(MODEL_ROWS) },
   { t: '참고 그림', rows: [
@@ -3295,7 +3297,7 @@ function control(row) {
       return row.act ? `<div class="pickrow">${field}<button class="btn sm" data-act="${esc(row.act[1])}">${row.act[0]}</button></div>` : field;
     }
     case 'key': return `<span>${v ? `키 ${v}개` : '없음'}</span><button class="btn sm" data-open="keys" data-arg="${esc(row.n)}">${v ? '바꾸기' : '넣기'}</button>`;
-    case 'area': return `<textarea class="field" placeholder="${esc(row.ph || '')}" data-in="${row.id}">${esc(v)}</textarea>`;
+    case 'area': return `<textarea class="field${row.tall ? ' tall' : ''}" placeholder="${esc(row.ph || '')}" data-in="${row.id}"${row.tall ? ' data-tags="1"' : ''}>${esc(v)}</textarea>`;
     case 'img': { const shot = HOOKS.thumb?.(row); return `${shot ? `<button class="thumb" data-act="${esc(row.n)} 크게 보기" aria-label="크게 보기" style="background-image:url('${esc(shot)}');background-size:cover;background-position:center"></button>` : '<i class="thumb"></i>'}<button class="btn sm" data-act="${esc(row.n)} 고르기">고르기</button>${shot ? `<button class="btn sm" data-act="${esc(row.n)} 지우기">빼기</button>` : ''}`; }
     case 'btn': return row.o.map(([label, tone, open]) => `<button class="btn sm ${tone || ''}" ${open ? `data-open="${open}" data-arg="${esc(sheet?.arg || label)}"` : `data-act="${esc(label)}"`}>${label}</button>`).join('');
     case 'io': return `<button class="btn sm" data-act="${esc(row.n)} 내보내기">내보내기</button><button class="btn sm" data-act="${esc(row.n)} 불러오기">불러오기</button>`;
@@ -3399,7 +3401,7 @@ function boxHtml(row) {
 const fitsItself = typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content');
 function fitBox(el) { if (fitsItself || !el) return; el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; }
 function fitBoxes() {
-  if (!fitsItself) document.querySelectorAll('textarea.tbarea').forEach(fitBox);
+  if (!fitsItself) document.querySelectorAll('textarea.tbarea, textarea.field.tall').forEach(fitBox);
 }
 function rowHtml(row) {
   if (row.inPair || row.hide) return '';
