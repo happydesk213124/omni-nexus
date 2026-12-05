@@ -201,9 +201,10 @@ h2 { margin: 22px 4px 8px; font-size: var(--f-s); font-weight: 600; color: var(-
 .advrows { border-top: 1px solid var(--line); }
 .flash { animation: flash 1.4s; }
 @keyframes flash { 0%, 60% { background: var(--accent-soft); } }
-/* a jump chip's section, once there: its border blinks three times, so the eye finds where the page went */
-section.ping > .card, section.bare.ping { outline: 2px solid transparent; outline-offset: -2px; animation: ping 1.5s steps(1, end); }
-@keyframes ping { 0%, 33%, 66% { outline-color: var(--accent); } 16.5%, 49.5%, 82.5%, 100% { outline-color: transparent; } }
+/* a jump chip's section, once there: its border shows, then fades away, so the eye finds where the page went (it
+   blinked three times, which drew the eye but nagged it) */
+section.ping > .card, section.bare.ping { outline: 2px solid transparent; outline-offset: -2px; animation: ping 1.8s ease-out; }
+@keyframes ping { 0%, 28% { outline-color: var(--accent); } 100% { outline-color: transparent; } }
 @media (prefers-reduced-motion: reduce) { section.ping > .card, section.bare.ping { animation: none; outline-color: var(--accent); } }
 .exp { padding: 0 14px 12px; }
 
@@ -3757,12 +3758,12 @@ function jumpTo(key) {
   const main = $('#main'), target = document.getElementById(key); if (!target) return;
   main.scrollTop += target.getBoundingClientRect().top - main.getBoundingClientRect().top - ($('#top').offsetHeight + ($('#jump')?.offsetHeight || 0) + 4);
   spy();
-  // Blink its border (again from the start when pressed again); a still screen keeps it lit a moment instead.
+  // Its border shows and fades (again from the start when pressed again); a still screen keeps it lit a moment instead.
   document.querySelectorAll('section.ping').forEach(sec => sec.classList.remove('ping'));
   void target.offsetWidth;
   target.classList.add('ping');
   clearTimeout(jumpTo.t);
-  jumpTo.t = setTimeout(() => target.classList.remove('ping'), 1600);
+  jumpTo.t = setTimeout(() => target.classList.remove('ping'), 1900);
 }
 function spy() {
   const bar = $('#jump'); if (!bar) return;
