@@ -441,12 +441,20 @@ async function choiceTap(p: HostPoint): Promise<void> {
   if (chosen !== i) { chosen = i; await paintChoices(); await measureChoices(); await arm(options[i]!); return; }
   const send = risuHost()?.sendChat;
   if (typeof send !== 'function') throw new Error('이 Risu는 플러그인이 메시지를 보낼 수 없습니다 (sendChat 없음).');
-  const text = options[i]!;
+  const text = options[i]!, list = options;
   // Sent on its own: never a second time by the handler.
   await arm(null);
   choicesOn = false; chosen = -1; options = [];
   await host?.restyle();
-  await send.call(risuHost(), text);
+  try { await send.call(risuHost(), text); } catch (error) {
+    // Not sent (it throws before anything is written): the list comes back with this one picked and armed.
+    options = list; choicesOn = true; chosen = i;
+    await paintChoices(); await host?.restyle(); await measureChoices(); await arm(text);
+    // Risu sends nothing for a plugin while the chat's model is one a plugin provides (pluginmodel:::, against loops
+    // between plugins): the reader's own send still takes the armed choice with it.
+    if (!/plugin-based model/i.test(String((error as Error)?.message ?? error))) throw error;
+    host?.say('지금 모델은 플러그인 모델이라 Risu가 플러그인의 전송을 막아요. 이 선택지는 골라 둔 채라, 입력창에 이어서 할 말을 쓰고 보내면 앞에 붙어서 가요.', 6000);
+  }
 }
 /** A choice picked and not sent: armed. */
 export const choiceArmed = (): boolean => choicesOn && chosen >= 0;

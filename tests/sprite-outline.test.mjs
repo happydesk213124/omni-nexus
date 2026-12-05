@@ -47,15 +47,25 @@ test('테두리 near the frame: a margin at the left, the right and the top keep
   assert.deepEqual(at(lined, 30, -2), [17, 17, 17, 255], 'over their head too');
 });
 
-test('a figure the frame cuts runs on into the margin: its line goes along it, never across the cut', () => {
+test('a figure the frame cuts: its line goes along it to the frame\'s edge and stops, never across the cut nor into the margin', () => {
   // An arm out of the left of the frame: rows 30..39 reach x = 0.
   const { px, w, h } = picture();
   for (let y = 30; y < 40; y++) for (let x = 0; x < 20; x++) px.set([200, 60, 60, 255], (y * w + x) * 4);
   const lined = outlineLayer(px, w, h, 'wk');
   assert.equal(at(lined, -1, 35)[3], 0, 'no line across the cut');
   assert.equal(at(lined, -lined.pad, 35)[3], 0, 'nor at the margin\'s end');
-  assert.equal(at(lined, -2, 29)[0], 255, 'the line over the arm goes on out');
-  assert.equal(at(lined, -2, 40)[0], 255, 'and the line under it');
+  assert.equal(at(lined, 0, 29)[0], 255, 'the line over the arm runs to the frame\'s edge');
+  assert.equal(at(lined, 0, 40)[0], 255, 'and the line under it');
+  assert.equal(at(lined, -2, 29)[3], 0, 'and stops there: none out in the margin over the arm');
+  assert.equal(at(lined, -2, 40)[3], 0, 'nor under it');
+});
+
+test('a thin touch at the frame (a fingertip, two rows at the right edge) leaves no open tube in the margin', () => {
+  const { px, w, h } = picture();
+  for (let y = 44; y < 46; y++) for (let x = 40; x < w; x++) px.set([200, 60, 60, 255], (y * w + x) * 4);
+  const lined = outlineLayer(px, w, h, 'wk');
+  for (let x = w; x < w + lined.pad; x++) for (let y = 38; y < 52; y++) assert.equal(at(lined, x, y)[3], 0, `nothing in the right margin at ${x},${y}`);
+  assert.equal(at(lined, 50, 43)[0], 255, 'the line still runs along the touch inside the frame');
 });
 
 test('테두리 on a picture with no figure (all see-through, or specks only): nothing made', () => {

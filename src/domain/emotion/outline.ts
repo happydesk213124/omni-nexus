@@ -80,7 +80,8 @@ export interface Outlined { layer: Uint8ClampedArray<ArrayBuffer>; width: number
  * The layer is larger than the picture by a margin the lines' width at the left, the right and the top, so a figure
  * near the frame keeps its line whole (inside the frame it was cut off straight). None at the bottom: a figure stands
  * cut off there, and the stage sets them on their feet by the picture's bottom. A figure the frame cuts (an arm going
- * out of it) runs on into the margin, as far as the line would: its line goes along it to the end, never across the cut.
+ * out of it) runs on into the margin, as far as the line would: its line goes along it to the frame's edge and stops,
+ * never across the cut and never on into the margin beside it.
  */
 export function outlineLayer(px: Uint8ClampedArray, w: number, h: number, mode: string): Outlined | null {
   const white = mode.includes('w'), black = mode.includes('k');
@@ -102,10 +103,20 @@ export function outlineLayer(px: Uint8ClampedArray, w: number, h: number, mode: 
     if (figure[0]) solid.fill(1, row, row + pad);
     if (figure[w - 1]) solid.fill(1, row + pad + w, row + W);
   }
+  // What was carried out past the frame. Its line is not drawn in the margin: round a thin touch (a fingertip, a
+  // sleeve's corner at the edge) it stood out as a little open tube, two lines with nothing between them. The line
+  // runs along the figure to the frame's edge and stops there.
+  const carried = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const p = y * W + x;
+    if (solid[p] && (x < pad || x >= pad + w || y < pad)) carried[p] = 1;
+  }
+  const nearCut = carried.includes(1) ? distanceFrom(carried, W, H, outer + 2) : null;
   const d = distanceFrom(solid, W, H, outer + 2), out = new Uint8ClampedArray(W * H * 4);
   for (let p = 0; p < d.length; p++) {
     const dist = d[p]!;
     if (!dist || dist > outer + 0.5) continue;
+    if (nearCut && nearCut[p]! <= outer + 0.5) { const x = p % W, y = (p - x) / W; if (x < pad || x >= pad + w || y < pad) continue; }
     // Edges eased over half a pixel each way, so the lines are not jagged.
     const a = Math.min(1, outer + 0.5 - dist), w8 = white && black ? Math.max(0, Math.min(1, inner + 0.5 - dist)) : white ? 1 : 0;
     const c = Math.round(255 * w8 + BLACK_RGB * (1 - w8)), i = p * 4;
