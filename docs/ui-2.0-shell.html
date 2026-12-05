@@ -635,6 +635,8 @@ button.tchip.add { gap: 4px; padding: 0 13px 0 10px; border-style: dashed; color
 .libbar b { flex: 1 0 calc(100% - 60px); }
 .libbar .btn[aria-label] { order: 1; flex: 0 0 auto; height: 28px; }
 .libbar .btn:not([aria-label]) { order: 2; }
+/* 스타일 also has 🔍 (its 참고컷 large) on the name line, left of ⋯ */
+.libbar:has(> .btn[aria-label="크게 보기"]) b { flex-basis: calc(100% - 104px); }
 /* a scope switch takes its own line so the search box keeps its width */
 .bar { flex-wrap: wrap; }
 .bar .seg { order: 3; flex: 1 0 100%; }
@@ -831,6 +833,7 @@ const IC = {
   back: 'M15 5l-7 7 7 7', chev: 'M9 5l7 7-7 7', x: 'M6 6l12 12 M18 6L6 18',
   plus: 'M12 5v14 M5 12h14', bolt: 'M13 3L5 14h6l-1 7 8-11h-6z', dots: 'M6 12h.01 M12 12h.01 M18 12h.01',
   min: 'M6 12h12', redo: 'M20 11a8 8 0 1 0-2.3 6 M20 4v7h-7', tag: 'M4 4h8l8 8-8 8-8-8z M8 8h.01', stop: 'M7 7h10v10H7z',
+  zoom: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M20 20l-4-4 M11 8v6 M8 11h6',
   play: 'M8 5l11 7-11 7z', folder: 'M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
 };
 const ic = (n, s = 20) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${IC[n]}"/></svg>`;
@@ -933,7 +936,7 @@ AREAS.draw = { name: '그림', sections: [
 ] };
 
 AREAS.styles = { name: '스타일',
-  lib: { find: '스타일 찾기', add: '새 스타일', sheet: 'style', menuKey: '스타일', items: [
+  lib: { find: '스타일 찾기', add: '새 스타일', sheet: 'style', menuKey: '스타일', zoom: true, items: [
     ['프리셋 1', 'NAI4', '1순위', '#4b3a94', '#1b2340'], ['프리셋 2', 'NAI5', '2순위', '#27506b', '#182038'], ['말랑', 'NAI4', '', '#6b3a62', '#231a38'],
     ['깔끔', 'NAI5', '', '#2f5a4a', '#16202c'], ['리얼', 'NAI5', '', '#5a4a2f', '#201c18'], ['수묵', 'NAI4', '', '#3d4250', '#15171d'], ['📁 분위기', '6개', '', '#2a3150', '#141927'] ] },
   sections: [
@@ -3468,7 +3471,7 @@ function libHtml(lib) {
   const bar = multi
     ? `<div class="libbar"><b>${multi.size}개 선택</b><button class="btn sm${allOn ? ' pri' : ''}" data-all="${key}" aria-label="${allOn ? '전체 해제' : '전체 선택'}" aria-pressed="${allOn}">${allOn ? '✓ 전체' : '전체'}</button><button class="btn sm" data-act="폴더로 옮기기">폴더로</button><button class="btn sm" data-act="고른 것 내보내기">내보내기</button><button class="btn sm bad" data-act="고른 것 삭제">삭제</button><button class="btn sm pri" data-multi="${key}">취소</button></div>`
     : chosen
-      ? `<div class="libbar"><b>${esc(chosen[0])}</b>${acts.map(([label, how, sheetKey]) => how === 'open' ? `<button class="btn sm pri" data-open="${sheetKey || lib.sheet}" data-arg="${esc(picked)}">${label}</button>` : `<button class="btn sm${how === 'bad' ? ' bad' : ''}" data-act="${esc(picked)} · ${label}">${label}</button>`).join('')}${lib.bare || lib.noMore ? '' : `<button class="btn sm" data-open="item" data-arg="${esc(picked)}" aria-label="더 보기">${ic('dots', 16)}</button>`}</div>`
+      ? `<div class="libbar"><b>${esc(chosen[0])}</b>${acts.map(([label, how, sheetKey]) => how === 'open' ? `<button class="btn sm pri" data-open="${sheetKey || lib.sheet}" data-arg="${esc(picked)}">${label}</button>` : `<button class="btn sm${how === 'bad' ? ' bad' : ''}" data-act="${esc(picked)} · ${label}">${label}</button>`).join('')}${lib.zoom && !/^(folder|more):/.test(String(picked)) ? `<button class="btn sm" data-act="${esc(picked)} · 크게 보기" aria-label="크게 보기">${ic('zoom', 16)}</button>` : ''}${lib.bare || lib.noMore ? '' : `<button class="btn sm" data-open="item" data-arg="${esc(picked)}" aria-label="더 보기">${ic('dots', 16)}</button>`}</div>`
       : '';
   if (lib.bare) return `<div class="grid" style="margin-top:12px">${tiles}</div>${bar}`;
   const drag = lib.drag && !multi ? ' drag' : '';

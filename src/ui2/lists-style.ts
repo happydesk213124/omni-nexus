@@ -1,4 +1,5 @@
 import type { StylePreset } from '../core/types';
+import { openImagePeek } from '../char-command/peek';
 import { extractNaiMetadata, naiMetaHasPrompt } from '../domain/nai-meta/index';
 import { getPresetLookPreviewUrl, getPresetVibePreviewUrl } from '../services/context';
 import { savePresetFolders } from '../services/folders';
@@ -217,6 +218,12 @@ export const STYLE_LIST: Provider = {
     const cut = name.lastIndexOf(' · ');
     const id = cut > 0 ? name.slice(0, cut) : '', what = cut > 0 ? name.slice(cut + 3) : name;
     if (id && byId(id)) {
+      // The bar's 🔍: the style's 참고컷 large at once, without opening the style and its picture row.
+      if (what === '크게 보기') {
+        const look = lookOf(byId(id)!);
+        if (look) openImagePeek(look, null, { closeBelow: true }); else tools.toast('참고컷이 아직 없어요 · 참고컷 생성부터 눌러 주세요');
+        return true;
+      }
       if (what === '참고컷 생성') {
         tools.toast('참고컷을 그리는 중…');
         void actions()?.request?.('/v1/presets/look/generate', { preset_id: id }, 180000).then(async () => { await actions()?.reload?.(); tools.toast('참고컷을 그렸어요'); tools.redraw(); }, fail);
