@@ -11,6 +11,7 @@ import { characterLoreReference } from '../domain/lore/character-reference';
 import { fetchCharacterLorebookEntries, fetchHostLorebookEntries } from './lorefilter';
 import { GLOBAL_SCOPE } from '../core/constants';
 import { commandBodySlotRules } from '../domain/character/body-llm';
+import { commandNamePartRules } from '../domain/character/name-llm';
 
 export interface CharCommandRewriteBody {
   instruction?: unknown;
@@ -43,7 +44,7 @@ export async function commandRewriteCharacter(
   if (!cleanText(current.id, 80)) current.id = cleanText(characterId, 80);
   const instruction = cleanText(body.instruction, 4000);
   // 부위별 칸: after the prompt, so a rewritten one gets them too (body-llm.ts).
-  const system = [stripCbs(await getPrompt('command_char_edit')), commandBodySlotRules()].filter(Boolean).join('\n\n');
+  const system = [stripCbs(await getPrompt('command_char_edit')), commandBodySlotRules(), commandNamePartRules()].filter(Boolean).join('\n\n');
   const reference = body.xnai || body.lore
     ? characterLoreReference(await characterLoreFor(cleanText(body.scope, 200)), characterTriggers(current), { xnai: body.xnai === true, lore: body.lore === true })
     : {};

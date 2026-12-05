@@ -8,7 +8,7 @@ import { moveBody, NEW_FOLDER, pickFile, saveFile, type ListTools, type Provider
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
 import { FACE_LIST, faceCostumePicture, faceCostumes, facesReady, loadFaces, onFaces } from './chars-faces';
 import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAct, voiceCostumes, voicePicksBody } from './chars-voice';
-import { applyTell, CHAR_ASSETS, CHAR_LIST, charPicture, chatOpen, COSTUME_PICTURE_ASSETS, costumeOptions, costumePicture, costumeState, editPerson, findCharacter, folderTitle, listIsGlobal, loadCharacters, looksFromPicture, onCharacters, onRosterMove, openFolder, otherPicked, planTell, removePerson } from './lists-chars';
+import { CHAR_ASSETS, CHAR_LIST, charPicture, chatOpen, COSTUME_PICTURE_ASSETS, costumeOptions, costumePicture, costumeState, editPerson, findCharacter, folderTitle, listIsGlobal, loadCharacters, looksFromPicture, onCharacters, onRosterMove, openFolder, otherPicked, removePerson } from './lists-chars';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
 import { onStyleLooks, STYLE_ASSETS, STYLE_LIST, styleFromPicture, styleLookById, stylePicture } from './lists-style';
 import { VOICE_LIST, voiceClones, voiceDesigns, voiceEngine, voiceHasCaption, voiceNew } from './lists-voice';
@@ -20,6 +20,7 @@ import { importBody, loadImport, makeFromText, runImport, toggleImport } from '.
 import { chooseFile, exportAct, exportBody, fileAct, fileBody, openExport, runExport, runFile } from './chars-file';
 import { loadChatNote, loadNotePresets, NOTE_PRESET_FIELD, noteHasBefore, noteMainOptions, notePickOptions, notePresetAct, notePresetsBody, noteStyles, onChatNote } from './chatnote';
 import { onPlayState } from './play-state';
+import { forgetTell, loadTellPresets, tellAct, tellBelow, tellPresetChips } from './tell';
 import { forgetNoteSound, loadNoteSound, NOTE_SOUND_FIND, NOTE_SOUND_JEV, noteSoundAct, noteSoundBody, saveNoteSoundJev } from './note-sound';
 import { forgetNoteOutfits, loadNoteOutfits, NOTE_FIND_FIELD, noteOutfitsAct, noteOutfitsBody, noteOutfitsChange, noteOutfitsStale, notePeopleFrom } from './note-outfits';
 import { clearLog, clearScroll, logBody, logText, newsBody, probeBody, probeText, runProbe, scrollBody, scrollText } from './news';
@@ -168,6 +169,10 @@ const HOOKS = {
     // Its search box too: the next opening fills it with that reply's names, not what was typed last time.
     // 이 채팅 노트 › 소리: the music list and the bot's choices, read when that tab comes up.
     if (sheet?.key === 'note' && sheet.tab === 3) void loadNoteSound(() => { if (host?.isConnected) api?.redraw(); });
+    // 말로 고치기: its 프리셋, read once (a chip's 4th item is its act, chipsHtml); what the model answered is let go
+    // once the sheet is not open.
+    if (sheet?.key === 'tell') { loadTellPresets(() => { if (host?.isConnected) api?.redraw(); }); if (R.tellPresets) R.tellPresets.o = tellPresetChips() as unknown as ShellRow['o']; }
+    if (!stack?.some(under => under.key === 'tell')) forgetTell();
     if (!stack?.some(under => under.key === 'note')) { forgetNoteOutfits(); V[NOTE_FIND_FIELD] = ''; forgetNoteSound(); V[NOTE_SOUND_FIND] = ''; }
     if (sheet?.key === 'note') {
       if (R.noteChatStyle) R.noteChatStyle.o = noteStyles('chat');
@@ -406,13 +411,16 @@ const HOOKS = {
         return true;
       }
     }
-    // 말로 고치기 (a character): the model's plan is shown in the small sheet and applied only on a yes.
-    if (sheet?.key === 'tell' && name === '모델에게 시키기') {
-      ui.toast('고칠 것을 받는 중…');
-      void planTell(String(read('ui:tellText') || ''), read('ui:tellLore') !== false).then(plan => {
-        if (!plan) { ui.toast('바꿀 것이 없다는 답이에요'); return; }
-        confirm(`이렇게 고치기: ${plan.log || '외형 · 옷'}`, async () => { await applyTell(plan.plan); await write('ui:tellText', ''); ui.closeLayer('sheet'); ui.toast('고쳤어요'); ui.redraw(); }, ui);
-      }, error => ui.toast(String((error as Error)?.message || error).slice(0, 160)));
+    // 말로 고치기 (a character): its 프리셋 list, and the model's plan as a log, each in a popup over the sheet.
+    if (sheet?.key === 'tell' && (name === '모델에게 시키기' || name.startsWith('말로 고치기 · ') || name.startsWith('말 프리셋'))) {
+      // What is in the box now, typed or not yet saved (the box saves when it is left).
+      const text = (): string => String(ui.V.tellText ?? read('ui:tellText') ?? '');
+      void tellAct(name, {
+        text, lore: () => (ui.V.tellLore ?? read('ui:tellLore')) !== false,
+        setText: async words => { ui.V.tellText = words; await write('ui:tellText', words); },
+        redraw: () => { if (host?.isConnected) ui.redraw(); }, toast: ui.toast,
+        done: () => { ui.closeLayer('back'); ui.redraw(); },
+      });
       return true;
     }
     // 모델에게 정리 맡기기: the request goes to the model; its changes are a second sheet to tick, then one apply.
@@ -626,7 +634,7 @@ const HOOKS = {
     return slot ? slotState(slot) : state(row);
   },
   top(id: string): string { area = id; return ''; },
-  below: (sheet: Sheet): string | undefined => (sheet.key === 'assets' ? assetsBelow(String(api?.V['find:assets'] || '')) : sheet.key === 'char' && sheet.tab === 2 ? voicePicksBody() : sheet.key === 'note' && sheet.tab === 0 ? notePresetsBody(api?.V[NOTE_PRESET_FIELD], 'chat') : sheet.key === 'note' && sheet.tab === 2 ? notePresetsBody(api?.V[NOTE_PRESET_FIELD], 'bot') : undefined),
+  below: (sheet: Sheet): string | undefined => (sheet.key === 'tell' ? tellBelow(String(api?.V.tellText ?? read('ui:tellText') ?? '')) : sheet.key === 'assets' ? assetsBelow(String(api?.V['find:assets'] || '')) : sheet.key === 'char' && sheet.tab === 2 ? voicePicksBody() : sheet.key === 'note' && sheet.tab === 0 ? notePresetsBody(api?.V[NOTE_PRESET_FIELD], 'chat') : sheet.key === 'note' && sheet.tab === 2 ? notePresetsBody(api?.V[NOTE_PRESET_FIELD], 'bot') : undefined),
   /** A tile set down on a folder goes in it (on ‹ 전체, out of its folder); on another tile it takes its place where the list has an order of its own. */
   drop(key: string, id: string, onto: string): boolean {
     const list = LISTS[key];

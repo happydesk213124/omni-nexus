@@ -466,7 +466,30 @@ button.thumb { border: 0; padding: 0; cursor: zoom-in; }
 .sent .it.drop b { text-decoration: line-through; color: var(--mute); }
 .sent .it.drop small { color: var(--bad); }
 /* 말로 고치기: the box is what the sheet is for, so it is given the room even where something follows it */
-.row[data-id="tellText"] textarea { min-height: 200px; }
+.row[data-id="tellText"] textarea { min-height: 300px; }
+/* its 프리셋 list (a popup): tiles as the image presets are, a tap on one takes its words, 복제 · 삭제 under each */
+.ptiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 8px; }
+.ptile { display: flex; flex-direction: column; min-width: 0; border-radius: 14px; border: 1px solid var(--line); background: color-mix(in srgb, var(--text) 5%, var(--panel)); overflow: hidden; }
+.ptile.cur { border-color: var(--accent); background: var(--accent-soft); }
+.ptile .take { flex: 1; display: grid; gap: 4px; align-content: start; min-height: 64px; padding: 11px 12px 9px; text-align: left; }
+.ptile .take b { font-size: var(--f-s); font-weight: 700; overflow-wrap: anywhere; }
+.ptile .take em { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-style: normal; font-size: 12px; color: var(--mute); overflow-wrap: anywhere; }
+.ptile .pacts { display: flex; border-top: 1px solid var(--line); }
+.ptile .pacts button { flex: 1; height: 34px; font-size: 12.5px; font-weight: 600; color: var(--mute); }
+.ptile .pacts button + button { border-left: 1px solid var(--line); }
+.ptile .pacts .bad { color: var(--bad); }
+/* what the model would change, as a log: what, then + added / − taken out / was → now, and the two answers under it */
+.tellplan .tlog { padding: 6px 14px; font-size: 13px; }
+.tellplan .tl { display: flex; gap: 10px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.tellplan .tl:last-child { border-bottom: 0; }
+.tellplan .tl .k { flex: 0 0 32%; color: var(--mute); font-size: 12.5px; overflow-wrap: anywhere; }
+.tellplan .tl .v { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.tellplan .tl .v.add { color: var(--ok); }
+.tellplan .tl .v.del { color: var(--bad); }
+.tellplan .tl .v s, .tellplan .tl .v .none { color: var(--mute); font-weight: 400; font-style: normal; }
+.tellplan .tbtns { display: flex; gap: 8px; padding: 0 14px 14px; }
+.tellplan .tbtns .btn { flex: 1; justify-content: center; }
+.tellplan .spin { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -2px; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; animation: playspin .75s linear infinite; }
 /* 코스튬으로 추가: how many are ticked and the button that adds them, kept in sight while the tiles scroll */
 .pickbar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 8px 8px 12px; border-radius: var(--r-ctl, 12px); background: var(--panel-2); box-shadow: 0 6px 14px -8px rgb(0 0 0 / .5); font-size: var(--f-s); }
 .pickbar span { flex: 1; min-width: 0; color: var(--mute); }
@@ -2194,10 +2217,11 @@ for (const key of ['menu:목소리', 'menu:음악', 'menu:효과음', 'menu:낱�
 /* 말로 고치기 (캐릭터 시트): 시킬 말을 적으면 글 모델이 고칠 것을 내놓고, 확인한 뒤에 고친다. 자주 쓰는 말 · 덧붙일 말 · 기록은 아직 없다 (실제 창에서 뺀다) */
 {
   const [main] = SHEETS.tell.sections;
-  Object.assign(main.rows.find(row => row.n === '시킬 말'), { id: 'tellText', under: '적은 대로 글 모델이 외형을 고쳐요. 바뀔 것을 먼저 보여 주고, 확인하면 저장해요.' });
+  Object.assign(main.rows.find(row => row.n === '시킬 말'), { id: 'tellText', under: '적은 대로 글 모델이 외형 · 옷 · 이름을 고쳐요. 바뀔 것을 이 아래에 보여 주고, 이대로 고치기를 누르면 저장해요.' });
   Object.assign(main.rows.find(row => row.n === '로어북도 보여 주기'), { id: 'tellLore' });
-  // Under the box, words to start from: a tap puts them in (the sheet had nothing below and looked empty).
-  main.rows.splice(1, 0, { id: 'tellIdeas', n: '예', k: 'chips', addTo: 'tellText', o: [['머리를 길게'], ['안경 추가'], ['교복으로 갈아입히기'], ['키를 크게'], ['눈을 빨갛게'],['소품은 빼기'], ['옷은 그대로, 머리만']] });
+  // Under the box, 프리셋: words kept to tap in again. Two buttons side by side; the list comes up as a popup over the
+  // sheet (the plugin draws it), and so does what the model would change, as a log with its yes and no.
+  main.rows.splice(1, 0, { id: 'tellPresets', n: '프리셋', k: 'chips', o: [['프리셋 고르기', '', '', '말 프리셋 고르기'], ['지금 말 저장', '', '', '말 프리셋 저장']] });
   for (const row of main.adv) row.soon = true;
 }
 /* 관리 › 안 쓰는 캐릭터 기억: 없어진 봇의 캐릭터 · 폴더, 옮기고 남은 옛 사본을 보여 주고 고른 것만 지운다 */
@@ -3128,7 +3152,10 @@ SHEETS.note.tabs.push({ name: '소리', html: () => noteSoundHtml(HOOKS.noteSoun
   const notDefault = V => (V[pick.id] && String(V[pick.id]) !== '0' ? '빈칸은 없음 · [base]는 기본과 같게' : '');
   SHEETS.char.foot = undefined;
   SHEETS.char.start = 1;
+  // 불러오기 on 이름 too: the lorebook, a file, an asset or a word to the model fills the name parts as well as the looks.
+  const fetchRow = () => ({ n: '불러오기', k: 'chips', o: [['로어북', 'pri', '', '모델에게 맡기기'], ['내 파일', '', '', '그림에서 읽기'], ['에셋', '', 'assets'], ['말로', '', 'tell']] });
   SHEETS.char.tabs[0] = { name: '이름', foot: [['복제'], ['삭제', 'bad']], sections: [
+    { t: '', bare: true, rows: [fetchRow()] },
     { t: '이름', rows: [name, { n: '', k: 'group', cols: 2, kids: [surname, surnameEn] }, { n: '', k: 'group', cols: 2, kids: [given, givenEn] }, aliases] },
     { t: '어디서 쓸까', rows: [scope] },
   ] };
@@ -3136,7 +3163,7 @@ SHEETS.note.tabs.push({ name: '소리', html: () => noteSoundHtml(HOOKS.noteSoun
     { t: '', bare: true, rows: [
       { id: 'chrSex', n: '', k: 'info', hide: true, v: 'f' }, pick, cname, note,
       { n: '', k: 'costume', parts: { pick, name: cname, note } },
-      { n: '불러오기', k: 'chips', o: [['로어북', 'pri', '', '모델에게 맡기기'], ['내 파일', '', '', '그림에서 읽기'], ['에셋', '', 'assets'], ['말로', '', 'tell']] },
+      fetchRow(),
     ] },
     // 원작 beside 성별 (성별's name moves to its choice, the line it left is 원작's), then the head four in one row.
     { t: '생김새', note: notDefault, rows: [{ n: '', k: 'group', side: true, kids: [original, gender] }, all,

@@ -648,6 +648,22 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
       existing?.given_name,
     ]),
   });
+  // Someone already saved whom a reply (or 로어북 on their sheet) writes again: their 성 · 이름 are filled where empty
+  // and new spellings added, never replaced. Before, that path wrote only looks, so the name parts of anyone saved
+  // without them stayed empty for good.
+  const spellingsOf = (value: unknown): string[] => parseAliasList(Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : []);
+  const missingNameParts = (rec: NamePartSource, existing: NamePartSource): Partial<NameParts> => {
+    const out: Partial<NameParts> = {};
+    for (const key of ['surname', 'given_name'] as const) {
+      const given = cleanText(rec?.[key] || '', 200);
+      if (given && !cleanText(existing?.[key] || '', 200)) out[key] = given;
+    }
+    for (const key of ['surname_variants', 'given_name_variants'] as const) {
+      const had = spellingsOf(existing?.[key]), both = parseAliasList([...had, ...spellingsOf(rec?.[key])]);
+      if (both.length > had.length) out[key] = both;
+    }
+    return out;
+  };
   for (const char of shotChars || []) {
     const name = cleanText(char.name, 200);
     if (!name || isOff(name)) continue;
@@ -706,6 +722,12 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
     Object.assign(rec, settleBodyLooks(rec as unknown as Record<string, unknown>));
     const existing = resolveCharacter(rec.name, pool) || resolveCharacter(rec.name, roster);
     if (existing && args.keepSavedLooks && characterHasAppearance(existing)) {
+      // Their looks stay as saved; only name parts still missing are taken (once filled, nothing is written again).
+      const names = missingNameParts(rec, existing);
+      if (Object.keys(names).length) {
+        await upsertCharacter(existing.scope === GLOBAL_SCOPE ? GLOBAL_SCOPE : (existing.scope || writeSessionId), { id: existing.id, name: existing.name, ...names }, writeOpts);
+        roster = await readRoster();
+      }
       savedCostumeOwners.add(rec.name);
       keptAsSaved.add(normalizeAlias(existing.name));
       keptAsSaved.add(normalizeAlias(rec.name));
@@ -740,6 +762,7 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
           ...(cleanText(rec.penis_size || '') ? { penis_size: rec.penis_size } : {}),
           ...bodyFieldsOf(rec),
           ...(rec.gender ? { gender: rec.gender } : {}),
+          ...missingNameParts(rec, existing),
         }, writeOpts);
       } else {
         const writeScope = existing.scope === GLOBAL_SCOPE ? GLOBAL_SCOPE : (existing.scope || writeSessionId);
@@ -748,6 +771,7 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
           name: existing.name,
           costumes: appendDuplicateCostumes(existing, [rec]),
           active_costume: existing.active_costume,
+          ...missingNameParts(rec, existing),
         }, writeOpts);
         savedCostumeOwners.add(rec.name);
       }

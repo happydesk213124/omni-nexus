@@ -40,8 +40,7 @@ export function characterCreateMessages(input: {
       + 'Use matching lorebook/roster references first; if they contain no such information, choose a restrained coherent design compatible with the description. Preserve explicit user-provided design details. '
       + 'In this freeform creation task, age and height may also be chosen coherently when absent from both the description and matching references; this overrides the shared rule to leave those optional fields empty for new characters only. '
       + 'Never invent source-character identities/original tags or unsupported anatomy. '
-      + 'Keep the supplied name in name. Include its Korean spelling and a recognizable English spelling/transliteration in aliases where applicable. '
-      + 'For Korean names, fill given_name and given_name_variants (a string array), surname and surname_variants (a string array) only as supported; never invent a surname. '
+      + 'Keep the supplied name in name, and fill its name parts as the name-part rules say: surname and given_name split from it, their Korean and English spellings in surname_variants and given_name_variants. Never invent a surname the name does not have. '
       + 'Never use placeholder identities such as New character or single-letter aliases. '
       + 'Use existing roster names/aliases as references; preserve the requested full name and requested look in the returned record even when the person is already listed. The application preserves existing names, aliases and default looks and stores the returned design as an additional costume. Do not generate person-name prefixes in costume notes; the application adds them. '
       + 'Return only {"new_characters":[...]} with the shared character fields, no scenes.',

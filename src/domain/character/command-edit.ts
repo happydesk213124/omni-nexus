@@ -27,6 +27,14 @@ function asRecord(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
+/** 성 · 이름 · 표기: replaced, never a delta (name-llm.ts). The spellings come as an array or a comma line. */
+const NAME_PARTS = ['surname', 'given_name'] as const, NAME_SPELLINGS = ['surname_variants', 'given_name_variants'] as const;
+function spellings(value: unknown): string[] {
+  const seen = new Set<string>();
+  return (Array.isArray(value) ? value : [value]).flatMap(item => String(item ?? '').split(','))
+    .map(item => cleanText(item, 200)).filter(item => item && !seen.has(item.toLowerCase()) && seen.add(item.toLowerCase()));
+}
+
 const LOOK_SLOTS = ['hair_color', 'hair_style', 'eye_color', 'height', 'face', 'upper_body', 'lower_body', 'hands', 'shoes', 'nude_upper', 'nude_lower'] as const;
 /** A replaced value, never a tag delta: a number, or one of a fixed list. */
 const SCALAR = new Set(['age', 'penis_size', 'breast_size']);
@@ -53,6 +61,8 @@ export function applyCharacterCommandDeltas(
   const base = { ...(rec || {}) } as CharacterRecord;
   const delta = asRecord(parsed) || {};
   if ('name' in delta) base.name = cleanText(delta.name, 200);
+  for (const key of NAME_PARTS) if (typeof delta[key] === 'string') base[key] = cleanText(delta[key], 200);
+  for (const key of NAME_SPELLINGS) if (key in delta && delta[key] != null) base[key] = spellings(delta[key]);
   if ('id' in delta) base.id = cleanText(delta.id, 80);
   if ('original' in delta) {
     // Prompt says replace-if-present, but models often emit {add,remove} like other tag slots.
@@ -187,6 +197,10 @@ export function formatCommandDeltaLog(parsed: unknown): string {
   if (!delta) return '';
   const lines: string[] = [];
   if ('name' in delta) lines.push(`이름  → ${cleanText(delta.name, 200)}`);
+  if (typeof delta.surname === 'string') lines.push(`성  → ${cleanText(delta.surname, 200) || '없음'}`);
+  if (typeof delta.given_name === 'string') lines.push(`성을 뺀 이름  → ${cleanText(delta.given_name, 200) || '없음'}`);
+  if (delta.surname_variants != null) lines.push(`성 · 한영 표기  → ${spellings(delta.surname_variants).join(', ') || '없음'}`);
+  if (delta.given_name_variants != null) lines.push(`이름 · 한영 표기  → ${spellings(delta.given_name_variants).join(', ') || '없음'}`);
   if ('id' in delta) lines.push(`id  → ${cleanText(delta.id, 80)}`);
   if ('original' in delta) {
     if (isDelta(delta.original)) lines.push(...formatDeltaLines('original', delta.original));
@@ -246,6 +260,10 @@ export function characterCommandSnapshot(rec: Partial<CharacterRecord> | null | 
   return {
     id: cleanText(rec?.id, 80),
     name: cleanText(rec?.name, 200),
+    surname: cleanText(rec?.surname, 200),
+    given_name: cleanText(rec?.given_name, 200),
+    surname_variants: spellings(rec?.surname_variants),
+    given_name_variants: spellings(rec?.given_name_variants),
     original: cleanText(rec?.original, 400),
     appearance: cleanText(rec?.appearance, 4000),
     gender: cleanText(rec?.gender, 20),

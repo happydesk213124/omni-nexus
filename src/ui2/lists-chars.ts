@@ -74,7 +74,21 @@ export const recordPicture = (record: CharacterRecord): string => pictureOf(reco
  * 말로 고치기: the model is told what to change about the character being edited and answers with a plan (what it
  * would change, as a line of text); nothing is written until the plan is applied.
  */
-export interface TellPlan { log: string; plan: unknown }
+/** A line of the plan, as the log writes it (`머리  + long hair`): what, how (+ added, − taken out, → set) and to what. */
+export interface TellLine { what: string; how: '+' | '−' | '→' | ''; to: string; was?: string }
+export interface TellPlan { lines: TellLine[]; plan: unknown }
+// For a line that sets one value: what it was, from the character as it is now.
+const TELL_WAS: Record<string, (record: CharacterRecord) => unknown> = {
+  이름: record => record.name, 성: record => record.surname, '성을 뺀 이름': record => record.given_name,
+  '성 · 한영 표기': record => (record.surname_variants || []).join(', '), '이름 · 한영 표기': record => (record.given_name_variants || []).join(', '),
+  성별: record => record.gender, 나이: record => record.age, 가슴: record => record.breast_size, '활성 코스튬': record => record.active_costume,
+};
+function tellLine(text: string, record: CharacterRecord): TellLine {
+  const cut = /^(.*?)\s{2,}([+−→])\s*(.*)$/.exec(text.trim());
+  if (!cut) return { what: '', how: '', to: text.trim() };
+  const [, what = '', how = '', to = ''] = cut, was = how === '→' ? String(TELL_WAS[what.trim()]?.(record) ?? '').trim() : '';
+  return { what: what.trim(), how: how as TellLine['how'], to, ...(was ? { was } : {}) };
+}
 export async function planTell(instruction: string, lore: boolean): Promise<TellPlan | null> {
   const record = current();
   if (!record) throw new Error('고칠 캐릭터를 찾지 못했어요');
@@ -84,7 +98,7 @@ export async function planTell(instruction: string, lore: boolean): Promise<Tell
   const edits = reply.plan?.edits || [];
   if (reply.empty || !edits.length) return null;
   // Only this character is changed here: a plan to delete or add someone is the list's business, not this sheet's.
-  return { log: edits.map(row => String(row.log || '')).filter(Boolean).join(' / ').slice(0, 300), plan: { edits, deletes: [], adds: [] } };
+  return { lines: edits.flatMap(row => String(row.log || '').split('\n')).filter(line => line.trim()).map(line => tellLine(line, record)), plan: { edits, deletes: [], adds: [] } };
 }
 export async function applyTell(plan: unknown): Promise<void> {
   const reply = await actions()?.request?.('/v1/characters/command-apply', { scope: scopeId(editing.scope), character_id: botOf(editing.scope), session_id: sessionOf(editing.scope), plan }, 60000) as { ok?: boolean; error?: { message?: string } } | undefined;
