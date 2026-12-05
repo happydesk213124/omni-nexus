@@ -1,4 +1,5 @@
 import { bytesToBase64, sniffImageMime } from '../core/util/bytes';
+import { outlineLayer } from '../domain/emotion/outline';
 
 /**
  * A sprite or a background goes to Risu's screen as a data URL (a blob URL the plugin
@@ -7,11 +8,14 @@ import { bytesToBase64, sniffImageMime } from '../core/util/bytes';
  * It goes at the size it is seen at, as WebP with its alpha (a tenth of the bytes or
  * less); where WebP cannot be written (Safari), a smaller PNG; never larger than the
  * original. Kept per file for the session.
+ *
+ * `outline` (a standing figure, 뷰어 › 테두리): its line is drawn in here, under the picture, once (see
+ * domain/emotion/outline.ts); kept per file and line, so turning it another way makes it again.
  */
 const made = new Map<string, string>();
 const KEEP = 60;
-export async function screenImage(path: string, bytes: Uint8Array, box: { width: number; height: number; quality: number }): Promise<string> {
-  const hit = made.get(path);
+export async function screenImage(path: string, bytes: Uint8Array, box: { width: number; height: number; quality: number }, outline = ''): Promise<string> {
+  const slot = outline ? `${path}|${outline}` : path, hit = made.get(slot);
   if (hit) return hit;
   let url = '';
   try {
@@ -22,14 +26,18 @@ export async function screenImage(path: string, bytes: Uint8Array, box: { width:
       const canvas = new OffscreenCanvas(width, height), context = canvas.getContext('2d');
       if (context) {
         context.drawImage(bitmap, 0, 0, width, height);
+        const layer = outline ? outlineLayer(context.getImageData(0, 0, width, height).data, width, height, outline) : null;
+        // The line under the picture: put in as it is, the picture drawn back over it.
+        if (layer) { context.putImageData(new ImageData(layer, width, height), 0, 0); context.drawImage(bitmap, 0, 0, width, height); }
         const blob = await canvas.convertToBlob({ type: 'image/webp', quality: box.quality });
-        if (blob.size < bytes.byteLength) url = `data:${blob.type || 'image/png'};base64,${bytesToBase64(new Uint8Array(await blob.arrayBuffer()))}`;
+        // With its line it goes even when larger: the original has none.
+        if (blob.size < bytes.byteLength || layer) url = `data:${blob.type || 'image/png'};base64,${bytesToBase64(new Uint8Array(await blob.arrayBuffer()))}`;
       }
       bitmap.close();
     }
   } catch { url = ''; }
   if (!url) url = `data:${sniffImageMime(bytes) || 'image/png'};base64,${bytesToBase64(bytes)}`;
-  made.set(path, url);
+  made.set(slot, url);
   while (made.size > KEEP) made.delete(made.keys().next().value!);
   return url;
 }

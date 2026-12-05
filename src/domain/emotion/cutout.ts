@@ -26,12 +26,6 @@ const TOP_SHARE = 0.9;
 const CROPPED_SHARE = 0.45;
 // The share of the edge already transparent that makes a picture one with a background taken already.
 const CLEAR_SHARE = 0.3;
-// A speck: a bit of picture standing alone in the see-through, smaller than this share of it (at least SPECK_MIN
-// pixels), the noise a fill leaves behind. It goes too: the viewer's outline (look.ts) would ring every one of them.
-const SPECK_SHARE = 1 / 5000;
-const SPECK_MIN = 24;
-// A ring pixel this close to the background goes whole: the outline would draw a faint ring around next to nothing.
-const FAINT = 0.12;
 
 const WHITE: readonly [number, number, number] = [255, 255, 255];
 const BLACK: readonly [number, number, number] = [0, 0, 0];
@@ -63,34 +57,7 @@ function fillFrom(px: Uint8ClampedArray, w: number, h: number, edge: readonly nu
 }
 
 /**
- * Specks gone, in place: every bit of picture (alpha above 0, its eight neighbours joined) smaller than a speck. Done
- * once here, where the picture is made, so the viewer's outline costs nothing more than its drop-shadows. The count gone.
- */
-export function clearSpecks(px: Uint8ClampedArray, w: number, h: number): number {
-  const limit = Math.max(SPECK_MIN, Math.round(w * h * SPECK_SHARE)), seen = new Uint8Array(w * h), queue = new Int32Array(w * h);
-  let cleared = 0;
-  for (let s = 0; s < w * h; s++) {
-    if (seen[s] || !px[s * 4 + 3]) continue;
-    // One bit at a time, each from the queue's start: the bits never share a pixel, so queue[0..tail) is this one.
-    let head = 0, tail = 0;
-    seen[s] = 1; queue[tail++] = s;
-    while (head < tail) {
-      const p = queue[head++]!, x = p % w, y = (p - x) / w;
-      for (let yy = Math.max(0, y - 1); yy <= Math.min(h - 1, y + 1); yy++) for (let xx = Math.max(0, x - 1); xx <= Math.min(w - 1, x + 1); xx++) {
-        const q = yy * w + xx;
-        if (!seen[q] && px[q * 4 + 3]) { seen[q] = 1; queue[tail++] = q; }
-      }
-    }
-    if (tail >= limit) continue;
-    for (let k = 0; k < tail; k++) px[queue[k]! * 4 + 3] = 0;
-    cleared += tail;
-  }
-  return cleared;
-}
-
-/**
- * Takes the background away, in place, and the specks it leaves. `transparent`: the edge is mostly see-through already
- * (only its specks go; nothing else done); `mixed`: neither a white nor a black background reaches the edge (nothing
+ * Takes the background away, in place. `transparent`: the edge is mostly see-through already (nothing done); `mixed`: neither a white nor a black background reaches the edge (nothing
  * done). On its own a background mostly one colour around the edge, or a plain top over a figure cut off at the bottom
  * and sides, is taken in that colour; anything else is tried in white and in black, the one taking more kept.
  */
@@ -98,10 +65,7 @@ export function cutoutPixels(px: Uint8ClampedArray, w: number, h: number, option
   const tolerance = Math.max(0, Math.min(255, Math.round(options.tolerance ?? CUTOUT_TOLERANCE))), wanted = options.color ?? 'auto';
   if (!(w > 0 && h > 0) || px.length < w * h * 4) return { result: 'mixed', cleared: 0 };
   const edge = edgeOf(w, h);
-  if (wanted === 'auto' && edge.filter(p => px[p * 4 + 3]! < 250).length >= edge.length * CLEAR_SHARE) {
-    const specks = clearSpecks(px, w, h);
-    return specks ? { result: 'cut', cleared: specks } : { result: 'transparent', cleared: 0 };
-  }
+  if (wanted === 'auto' && edge.filter(p => px[p * 4 + 3]! < 250).length >= edge.length * CLEAR_SHARE) return { result: 'transparent', cleared: 0 };
   const near = (bg: readonly number[]) => edge.filter(p => px[p * 4 + 3]! >= 250 && off(px, p * 4, bg) <= tolerance).length;
   let color: 'white' | 'black', fill: { gone: Uint8Array; count: number };
   if (wanted === 'white' || wanted === 'black') { color = wanted; fill = fillFrom(px, w, h, edge, wanted === 'white' ? WHITE : BLACK, tolerance); }
@@ -134,9 +98,8 @@ export function cutoutPixels(px: Uint8ClampedArray, w: number, h: number, option
     if (!ring) continue;
     const i = p * 4, a = Math.min(1, off(px, i, bg) / soft);
     if (a >= 1) continue;
-    if (a < FAINT) { px[i + 3] = 0; continue; }
     for (let c = 0; c < 3; c++) px[i + c] = Math.max(0, Math.min(255, Math.round((px[i + c]! - bg[c]! * (1 - a)) / Math.max(a, 0.05))));
     px[i + 3] = Math.round(px[i + 3]! * a);
   }
-  return { result: 'cut', color, cleared: tail + clearSpecks(px, w, h) };
+  return { result: 'cut', color, cleared: tail };
 }

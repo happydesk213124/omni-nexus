@@ -72,25 +72,6 @@ test('already see-through: nothing is done; a mixed edge: white and black are bo
   assert.deepEqual(grey, kept, 'untouched');
 });
 
-test('specks left in the background go with it; a see-through picture loses only its specks', () => {
-  const w = 80, h = 80, px = picture(w, h, [255, 255, 255]);
-  // Noise in the white (too far from it to be filled): a 2×2 dot and a lone pixel.
-  for (const [x, y] of [[2, 30], [3, 30], [2, 31], [3, 31], [70, 2]]) px.set([150, 150, 150, 255], (y * w + x) * 4);
-  const out = cutoutPixels(px, w, h);
-  assert.equal(out.result, 'cut');
-  assert.equal(alpha(px, w, 2, 30), 0, 'the dot went');
-  assert.equal(alpha(px, w, 70, 2), 0, 'the lone pixel went');
-  assert.equal(alpha(px, w, 40, 40), 255, 'the figure stays');
-  // Cut already, a dot left beside it: 자동 takes the dot alone.
-  px.set([150, 150, 150, 255], (30 * w + 2) * 4);
-  const again = cutoutPixels(px, w, h);
-  assert.equal(again.result, 'cut');
-  assert.equal(again.color, undefined);
-  assert.equal(again.cleared, 1);
-  assert.equal(alpha(px, w, 2, 30), 0);
-  assert.equal(alpha(px, w, 40, 40), 255);
-});
-
 test('a figure cut off at the bottom and sides (its coat on the edge, the top plain) is taken unasked', () => {
   const w = 40, h = 60, px = picture(w, h, [255, 255, 255]);
   // The coat: the lower 40% of the picture, edge to edge, dark grey (not black: it is no background).

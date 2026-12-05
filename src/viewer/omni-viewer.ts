@@ -913,7 +913,7 @@ function sendFace(m: Member, place: SafeElement, sprite: EmotionSprite): Promise
     const raw = await risuHost()?.readImage?.(sprite.path).catch(() => null);
     const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
     if (!bytes?.byteLength) { if (sprite.source === 'omni' && bot && m.person) void forgetMade(bot.id, m.person.id, sprite.face, sprite.costume ?? 0).catch(() => {}); return; }
-    const src = await screenImage(sprite.path, bytes, SPRITE_BOX);
+    const src = await screenImage(sprite.path, bytes, SPRITE_BOX, viewerPrefs().outline);
     if (!doc || run !== opened) return;
     const id = key(sprite.path), holder = await doc.createElement('div');
     // Sent together: the bridge keeps their order.
@@ -1386,7 +1386,7 @@ const state = (cast: CastEntry[], extra: Partial<StageState> = {}): StageState =
   cgView: cgView === 'none' ? undefined : cgView, cgSize: viewerPrefs().cgSize, cast, narration: false, bg, bgPrev, cg: cgView === 'none' ? '' : lastCg, revealed: revealedAt === at,
   zoomAt: cgView === 'fold' && cgThumb ? { left: cgThumb.left - rect.left, top: cgThumb.top + cgThumb.height - rect.top } : undefined, chips: shownCast(),
   rate: ttsData().settings.rate, rates: ratesOpen, tags: tagsOpen, counts: tagsOpen && countsOpen ? countRange || '…' : undefined, pink: pinkCount() > 0, pinkBusy: pinkRun, back: viewerPrefs().backTile ? { x: viewerPrefs().backX, y: viewerPrefs().backY } : undefined,
-  log: logOpen, logSel: logOpen ? logSel : -1, bgNote: bgNote(), textScale: TEXT_SCALE[viewerPrefs().textSize], bgBlur: viewerPrefs().bgBlur, motion: { breathe: viewerPrefs().breathe, bounce: viewerPrefs().bounce }, outline: viewerPrefs().outline, strip: stripOpen, msgs: msgsOpen, sound: soundOpen, sfxNote: sfxNote ? { text: sfxNote, on: sfxNoteOn } : undefined, auto: viewerPrefs().auto, voice: viewerPrefs().voice, narrVoice: ttsData().settings.narration !== false,
+  log: logOpen, logSel: logOpen ? logSel : -1, bgNote: bgNote(), textScale: TEXT_SCALE[viewerPrefs().textSize], bgBlur: viewerPrefs().bgBlur, motion: { breathe: viewerPrefs().breathe, bounce: viewerPrefs().bounce }, strip: stripOpen, msgs: msgsOpen, sound: soundOpen, sfxNote: sfxNote ? { text: sfxNote, on: sfxNoteOn } : undefined, auto: viewerPrefs().auto, voice: viewerPrefs().voice, narrVoice: ttsData().settings.narration !== false,
   bgm: omniSound.player.bgmPlaying, sfx: effectsOn(), cgFill, cgPending: lastCg === PENDING, endCg: cgView === 'open' && scenes[at]?.kind === 'cg' && atEnd(), cgNav: cgView === 'full' ? { prev: cgNeighbour(-1) >= 0, next: cgNeighbour(1) >= 0 } : undefined,
   busy: busy > 0, msgsLoading, cgLocked: shotLocked(), cgRolling: rolling, cgNote: shotNote, voiceWait: voiceWaiting, boxHeight: boxFit,
   count: scenes.length ? `${at + 1} / ${scenes.length}${streaming ? ' · 받는 중' : ''}` : '', ...extra });

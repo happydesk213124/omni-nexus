@@ -196,12 +196,3 @@ test('the picture is over the people: shown big they take no z-index (it has non
   assert.equal(ruleOf(folded, 'tA').includes('z-index:3'), true, 'folded, the stage is lit as ever');
 });
 
-test('테두리: white, black, or black round white on every standing picture; none, the stage shadow alone', () => {
-  const rule = css => (css.match(/\[x-omni-vn\] \[x-vn-sp\] img\{filter:[^}]*\}/) || [''])[0];
-  assert.equal(rule(stage({})), '', 'none asked: no rule');
-  assert.match(rule(stage({ outline: 'w' })), /drop-shadow\(2px 0px 0 #fff\)/);
-  assert.doesNotMatch(rule(stage({ outline: 'w' })), /#111/);
-  const both = rule(stage({ outline: 'wk' }));
-  assert.ok(both.indexOf('#fff') < both.indexOf('#111'), 'the black goes round the white');
-  assert.match(both, /drop-shadow\(0 6px 18px rgba\(0,0,0,\.45\)\)\}$/, 'the soft shadow under them stays last');
-});
