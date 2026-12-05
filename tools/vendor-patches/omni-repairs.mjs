@@ -326,6 +326,10 @@ export function repairOmniUi(source) {
   globalThis.__OMNI_OPEN_CAST_EDITOR__ = e => Ua(e);
   async function Ua(e) {
     await closeCardTagEdit();
+    // The 2.0 window opens itself on the person. Opened here first (the 1.x 캐릭터 tab), it was painted twice, and it
+    // was already open when the 2.0 window looked: closing the sheet then left the settings window to be shut after it.
+    // What follows is the 1.x window's way (responsiveness.mjs reads its list in when the person is not in it yet).
+    if (globalThis.__INLAY_SETTINGS_UX__?.openCharacterEditor?.(e || {})) return;
     await openSettingsTab("characters");
     const opened = globalThis.__INLAY_SETTINGS_UX__?.openCharacterEditor?.(e || {});
     if (!opened) $e("캐릭터 목록에서 수정할 대상을 선택하세요.");

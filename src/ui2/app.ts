@@ -686,10 +686,19 @@ async function openAt(spec: Wanted): Promise<boolean> {
   if (typeof openTab !== 'function') return false;
   // The window opened for this sheet alone (it was shut): closing the sheet shuts it again (sheetClosed).
   wanted = { ...spec, outside: !settingsShown() };
-  await (openTab as (tab: string) => Promise<void>)('dashboard');
+  const opening = Promise.resolve((openTab as (tab: string) => Promise<void>)('dashboard'));
+  const done: Promise<void> = opening.then(() => {}, () => {});
+  windowOpening = done;
+  void done.then(() => { if (windowOpening === done) windowOpening = null; });
+  await opening;
   if (wanted && host?.isConnected) arrive();
   return true;
 }
+/**
+ * The settings window's opening, while it is under way. The sheet is up before it ends (the window goes up early), and
+ * its 닫기 does nothing until the window is done: a sheet closed that soon shuts the window once it is (sheetClosed).
+ */
+let windowOpening: Promise<void> | null = null;
 function arrive(): void {
   const spec = wanted, ui = api;
   wanted = null;
@@ -724,7 +733,7 @@ function sheetClosed(): void {
   sheetFromOutside = false;
   // A place gone to closes the sheet and draws the place at once, in the same turn (go(): sync runs, and says so).
   closing = true;
-  queueMicrotask(() => { if (!closing) return; closing = false; closeWindow(); });
+  queueMicrotask(() => { if (!closing) return; closing = false; void Promise.resolve(windowOpening).then(() => closeWindow()); });
 }
 Reflect.set(globalThis, '__OMNI_UI2_OPEN__', openAt);
 
