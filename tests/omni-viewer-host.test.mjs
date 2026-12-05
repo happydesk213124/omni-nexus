@@ -368,6 +368,8 @@ test('옴니 뷰어 over a restricted SafeDOM: a tap costs no rect read, sprites
       assert.equal(await page.evaluate(() => window.viewerPrefs().cgSize), size, 'the size is kept');
       // At 4 a tap on the box where the − lies is the box's: the size stays.
       if (size === 4) { const z = await plus(); await page.mouse.click(z.x + z.width / 2, z.y + z.height / 2); await page.waitForTimeout(300); assert.equal(await page.evaluate(() => window.viewerPrefs().cgSize), 4, 'the − under the box took no tap'); }
+      // 크게보기 in its corner shows it big here, with its bar (리롤, 샷 태그 …); ▲ 접기 puts it back at 4.
+      if (size === 4) { await press('bigview'); await page.waitForFunction(() => getComputedStyle(document.querySelector('[x-omni-vn] [data-vn-act="cgroll"]')).display !== 'none'); await press('cgclose'); await page.waitForFunction(() => getComputedStyle(document.querySelector('[x-omni-vn] [data-vn-act="picsize"]')).display !== 'none'); }
     }
     assert.match(await count(), /^"5 \//, 'sizing the picture reads no line on');
     // 전체화면 (the bottom row's): the box, the stickers and every button but the arrows and 전체화면 hidden, until

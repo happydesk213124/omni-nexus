@@ -1357,7 +1357,7 @@ let away = false, awayTimer: ReturnType<typeof setInterval> | undefined;
  * Where full screen goes back to: the picture's own scene, big (it was opened there, the line before it under the
  * hidden box), else the picture shown again over the line read, which folds.
  */
-let fullFrom: 'open' | 'show' | 'fold' = 'show';
+let fullFrom: 'open' | 'show' = 'show';
 async function inspectCg(): Promise<boolean> {
   const scene = scenes[lastCgAt], shot = Reflect.get(globalThis, '__OMNI_INSPECT_SHOT__');
   if (scene?.cg?.kind !== 'baked' || typeof shot !== 'function') return false;
@@ -2024,8 +2024,9 @@ async function act(name: string): Promise<void> {
   // The + on it (a mouse over it) and the square up top (a tap, no hover needed) are the same four steps.
   else if (name === 'zoom' || name === 'picsize') { await saveViewerPrefs({ cgSize: (viewerPrefs().cgSize % 4 + 1) as CgSize }); cgThumb = null; await restyle(); await measureCgThumb(); }
   else if (name === 'hidebox') await setBare(!bare);
-  // 크게보기 from the folded picture's corner: Omni's own, as 전체화면 on the big one opens it; back to where it was.
-  else if (name === 'bigview') { fullFrom = cgView === 'open' ? 'open' : 'fold'; if (!await inspectCg()) { cgView = 'full'; await restyle(); await measureCgControls(); } }
+  // 크게보기 from the folded picture's corner: the picture shown big here, as a tap on a small one does, with its bar
+  // (its cast's chips, 리롤, 샷 태그, 전체화면). At 4 a tap on the picture is the story's, so this is the way there.
+  else if (name === 'bigview') { cgView = 'show'; await restyle(); await measureCgControls(); }
   else if (name === 'cgroll' || name === 'cgtags') await shotAction(name === 'cgroll' ? 'reroll' : 'base');
   else if (CHIP_ACTS.includes(name)) await castChip(CHIP_ACTS.indexOf(name));
   else if (name === 'cgprev' || name === 'cgnext') await cgStep(name === 'cgnext' ? 1 : -1);
