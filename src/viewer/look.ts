@@ -439,7 +439,7 @@ const foldHeight = (size: number | undefined): string => size === 3 ? '45%' : si
  */
 const foldPlace = (size: number | undefined): string => size === 4
   ? 'left:50%!important;right:auto!important;top:50%!important;bottom:auto!important;height:calc(100% - 104px)!important;width:auto!important;max-width:96%!important;max-height:calc(100% - 104px)!important;translate:-50% -50%;opacity:1;z-index:3'
-  : `left:auto!important;right:12px!important;top:60px!important;bottom:auto!important;height:${foldHeight(size)}!important;width:auto!important;max-width:${size === 2 || size === 3 ? '60%' : '120px'}!important;max-height:${foldHeight(size)}!important;translate:0 0;opacity:.92;z-index:4`;
+  : `left:auto!important;right:12px!important;top:60px!important;bottom:auto!important;height:${foldHeight(size)}!important;width:auto!important;max-width:${size === 2 || size === 3 ? '60%' : '120px'}!important;max-height:${foldHeight(size)}!important;translate:0 0;opacity:1;z-index:4`;
 /** The square in the size button, as big as the step the picture is at. */
 const FOLD_SQUARE = ['6px', '9px', '12px', '16px'];
 /**
