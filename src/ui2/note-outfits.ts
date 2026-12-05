@@ -52,9 +52,24 @@ function picture(hash: string): string {
 /** A person in a costume: the costume's picture, else its 기본 expression picture (감정 에셋), else theirs. */
 const lookOf = (one: OutfitPerson, at: number): string => picture(one.costumes[at]?.picture || '') || spritePicture({ id: one.id, name: one.name }, at, changed) || picture(one.picture);
 
+/**
+ * The reply's names, asked for once per opening. Asked first, as the tab comes up and beside the read of the people:
+ * it is Risu's to answer (the chat, then `/v1/characters/triggered`), and asked after the list was drawn it waited in
+ * line behind every picture that list called for. The sheet never waits on it: the list shows meanwhile.
+ */
+function askNames(): void {
+  if (found !== null || asking) return;
+  asking = true;
+  const from = ask ?? newestPeople;
+  ask = null;
+  void from().then(names => { found = [...new Set((names || []).map(name => String(name).trim()).filter(Boolean))]; }, () => { found = []; })
+    .finally(() => { asking = false; changed(); });
+}
+
 /** Read when the tab comes up (and again after each change, so it says what was kept). */
 export async function loadNoteOutfits(redraw: () => void, again = false): Promise<void> {
   changed = redraw;
+  askNames();
   if (loading || (loaded && !again)) return;
   loading = true;
   try { people = (await readOutfits()).people; failed = ''; }
@@ -75,18 +90,15 @@ export function noteOutfitsBody(field: Record<string, unknown>): string {
   if (!loaded || loading) return '<p class="hint">이 채팅의 인물을 읽는 중…</p>';
   if (failed) return `<p class="hint">읽지 못했어요 · ${esc(failed)}</p>`;
   if (!people.length) return '<p class="hint">이 채팅에 등록된 캐릭터가 없어요. 캐릭터에서 넣으면 여기서 옷을 골라요.</p>';
-  // The reply's names are asked for once the list is up, so the sheet never waits on them.
-  if (found === null && !asking) {
-    asking = true;
-    const from = ask ?? newestPeople;
-    ask = null;
-    void from().then(names => { found = [...new Set((names || []).map(name => String(name).trim()).filter(Boolean))]; }, () => { found = []; })
-      .finally(() => { asking = false; changed(); });
-  }
+  askNames();
   // Filled once, and never over what was typed meanwhile; nobody named leaves it empty (everyone shows).
   if (found !== null && !seeded) { seeded = true; if (!String(field[NOTE_FIND_FIELD] ?? '').trim()) field[NOTE_FIND_FIELD] = found.join(', '); }
   const words = String(field[NOTE_FIND_FIELD] ?? '');
   const shown = people.filter(one => matches(one, words) || one.id === chosen);
+  // No picture is read while the names are still being found and nothing is typed: everyone shows until then, and their
+  // pictures (shared people's too) would be asked of Risu ahead of the names, for tiles the names then hide. The names
+  // in, only the people they leave are read (everyone, when the reply names nobody).
+  const holdPictures = found === null && !words.trim();
   // The box: the same pill as a list's 찾기, with the same × at its end while it has words.
   const box = `<label class="find" style="flex:none;margin:0 0 10px;background:var(--panel-2)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`
     + `<input placeholder="${found === null ? '이 답장에 나온 인물을 찾는 중…' : '이름 찾기 · 쉼표로 여럿'}" data-in="${NOTE_FIND_FIELD}" value="${esc(words)}">`
@@ -95,7 +107,7 @@ export function noteOutfitsBody(field: Record<string, unknown>): string {
   // Tiles, as 캐릭터's: the picture fills the tile, the name and what they wear on it (a row each was a list of
   // thumbnails beside the 2.0 lists' tiles everywhere else).
   const rows = shown.map(one => {
-    const at = Math.max(0, one.costumes.findIndex(look => look.name === one.costume)), on = one.id === chosen, shot = lookOf(one, at);
+    const at = Math.max(0, one.costumes.findIndex(look => look.name === one.costume)), on = one.id === chosen, shot = holdPictures ? '' : lookOf(one, at);
     return `<button class="item${on ? ' on' : ''}" data-act="노트 인물 · ${esc(one.id)}" aria-pressed="${on}"><span class="pic"${shot ? ` style="background-image:url('${esc(shot)}')"` : ''}>`
       + `${one.global ? '<i class="tag">전역</i>' : ''}${shot ? '' : esc([...one.name][0] || '')}</span><b>${esc(one.name)}</b><span>${esc(costumeName(one.costume, at))} · ${esc(wearLabel(one.wear))}</span></button>`;
   }).join('');

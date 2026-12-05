@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+
+// 이 채팅 노트 › 인물, with what it reads stubbed: who is asked for what, and in which order.
+const calls = [];
+globalThis.__noteStub = { calls, people: [], readOutfits: null };
+const stubs = {
+  'chat-outfits': `export const readOutfits = () => globalThis.__noteStub.readOutfits(); export const setOutfit = async () => {}; export const wearLabel = () => '';`,
+  'char-ref-module': `export const getCharRefAssetBytes = async hash => { globalThis.__noteStub.calls.push('picture ' + hash); return null; };`,
+  'sprite-pictures': `export const spritePicture = () => '';`,
+};
+const built = await build({
+  stdin: { contents: "export * from './src/ui2/note-outfits';", resolveDir: process.cwd(), loader: 'ts' },
+  bundle: true, write: false, format: 'esm', platform: 'node',
+  plugins: [{ name: 'stubs', setup(b) {
+    b.onResolve({ filter: /(chat-outfits|char-ref-module|sprite-pictures)$/ }, args => ({ path: args.path.split('/').pop(), namespace: 'stub' }));
+    b.onLoad({ filter: /.*/, namespace: 'stub' }, args => ({ contents: stubs[args.path], loader: 'js' }));
+  } }],
+});
+const note = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
+
+const person = (id, name, picture) => ({ id, name, picture, costume: '', costumes: [{ name: 'default', picture: '' }], wear: '', global: id === 'c' });
+const later = () => { let done; const promise = new Promise(resolve => { done = resolve; }); return { promise, done }; };
+const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+
+test('인물: the reply\'s names are asked for first, and no picture is read until they are in; then only the named', async () => {
+  const outfits = later(), names = later();
+  globalThis.__noteStub.readOutfits = () => { calls.push('people'); return outfits.promise; };
+  note.notePeopleFrom(() => { calls.push('names'); return names.promise; });
+  void note.loadNoteOutfits(() => {});
+  assert.deepEqual(calls.slice(0, 2), ['names', 'people'], 'the names asked for as the tab comes up, not after the list is drawn');
+  outfits.done({ sid: 's', people: [person('a', 'Alice', 'h1'), person('b', 'Bob', 'h2'), person('c', 'Carol', 'h3')] });
+  await flush();
+  const field = {};
+  // The list is up while the names are being found: everyone, with no picture asked for.
+  const before = note.noteOutfitsBody(field);
+  assert.ok(before.includes('Alice') && before.includes('Carol'), 'the list shows meanwhile');
+  await flush();
+  assert.deepEqual(calls.filter(call => call.startsWith('picture')), [], 'no picture read before the names');
+  // Typed in meanwhile: the pictures of who it finds are read at once.
+  assert.ok(note.noteOutfitsBody({ [note.NOTE_FIND_FIELD]: 'Bob' }).includes('Bob'));
+  await flush();
+  assert.deepEqual(calls.filter(call => call.startsWith('picture')), ['picture h2']);
+  calls.length = 0;
+  names.done(['Alice']);
+  await flush();
+  const after = note.noteOutfitsBody(field);
+  assert.equal(field[note.NOTE_FIND_FIELD], 'Alice');
+  assert.ok(after.includes('Alice') && !after.includes('Carol'));
+  await flush();
+  assert.deepEqual(calls, ['picture h1'], 'the names in: only the one they leave');
+  note.forgetNoteOutfits();
+});
+
+test('인물: a reply naming nobody shows everyone, pictures and all', async () => {
+  calls.length = 0;
+  globalThis.__noteStub.readOutfits = async () => ({ sid: 's', people: [person('a', 'Alice', 'h4'), person('b', 'Bob', 'h5')] });
+  note.notePeopleFrom(async () => []);
+  await note.loadNoteOutfits(() => {});
+  await flush();
+  const field = {};
+  note.noteOutfitsBody(field);
+  await flush();
+  assert.deepEqual(calls.filter(call => call.startsWith('picture')).sort(), ['picture h4', 'picture h5']);
+  note.forgetNoteOutfits();
+});
