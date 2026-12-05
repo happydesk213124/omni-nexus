@@ -38,7 +38,12 @@ export interface QuickAnswers {
   narration: boolean;
   /** How an effect word finds its sound: the glossary and then the models, the embedding with the scene alone, or free word matching. */
   sfxMatcher: 'auto' | 'embedding-only' | 'tag';
+  /** NAI 버전: the style preset's own (안 씀), NAI5 for every shot, or the tagging model choosing per shot (card.nai5_only · nai5_first). */
+  naiVer?: QuickNaiVer;
 }
+export type QuickNaiVer = 'preset' | 'v5' | 'auto';
+/** The answer the two saved switches read as: 항상 V5만 wins over the per-scene choice, as routing.ts has it. */
+export const quickNaiVerOf = (card: Record<string, unknown>): QuickNaiVer => (card.nai5_only === true ? 'v5' : card.nai5_first === true ? 'auto' : 'preset');
 export interface QuickPlan {
   settings: { card: Record<string, unknown>; nai?: { api_key: string }; llm?: Record<string, unknown> };
   tts: { enabled: boolean; selector: 'llm' | 'jev' | 'embedding'; autoReply?: boolean; narration?: boolean; fishKey?: string; jevKey?: string };
@@ -115,7 +120,7 @@ export function quickKeyLooksRight(key: QuickKey, value: string): boolean {
  */
 export function planQuickSetup(a: QuickAnswers, helper: { endpoint: string; model: string }, opened?: QuickAnswers): QuickPlan {
   const draws = quickDraws(a), [min, max] = QUICK_IMAGES[a.images];
-  const kept = (key: 'images' | 'comicShare' | 'sfxMatcher' | 'povShare') => !!opened && opened[key] === a[key];
+  const kept = (key: 'images' | 'comicShare' | 'sfxMatcher' | 'povShare' | 'naiVer') => !!opened && opened[key] === a[key];
   const card: Record<string, unknown> = { power: draws };
   if (draws) {
     // At 100% (전부) comics are every image, and the tagger is told so (any share below leaves some illustrations).
@@ -125,7 +130,9 @@ export function planQuickSetup(a: QuickAnswers, helper: { endpoint: string; mode
       quickComics(a) ? { comic_gen: 'on', ...(share === null ? {} : { comic_gen_ratio: share }), comic_llm_batch: 'with_main', nai5_speech: a.speech } : { comic_gen: 'off' },
       // An answer from before the question (no pov) leaves 내 시점 as it is.
       // Its share, like the comic share, is written only when it was changed (가끔 stands for a saved 30% too).
-      typeof a.pov === 'boolean' ? { pov_mode: a.pov, ...(a.pov && a.povShare && !kept('povShare') ? { pov_ratio: a.povShare } : {}) } : {});
+      typeof a.pov === 'boolean' ? { pov_mode: a.pov, ...(a.pov && a.povShare && !kept('povShare') ? { pov_ratio: a.povShare } : {}) } : {},
+      // Both switches on reads as NAI5 항상: left as it opened, neither is written.
+      a.naiVer && !kept('naiVer') ? { nai5_only: a.naiVer === 'v5', nai5_first: a.naiVer === 'auto' } : {});
   }
   const router = a.routerKey.trim();
   const llm = a.helper === 'custom'

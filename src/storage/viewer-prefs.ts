@@ -28,7 +28,7 @@ const BG_PICKS: readonly ViewerBgPick[] = ['auto', 'jev', 'embedding', 'off'];
  * ◀), off unless switched on; backX, backY: where it was dragged to, as shares of the frame (percent).
  * bgBlur: 배경 흐림, the stage background's blur in px (3 as it always was; 0 sharp).
  */
-export interface ViewerPrefs { bgBlur: number; auto: boolean; voice: boolean; sfx: boolean; sfxText: boolean; skipWords: string; speed: ViewerSpeed; textSize: ViewerTextSize; placeModule: boolean; bgPick: ViewerBgPick; breathe: boolean; bounce: boolean; stageReach: number; revealBase64: boolean; cgSize: CgSize; floatResume: boolean; floatCenter: boolean; menuResume: boolean; menuCenter: boolean; elements: boolean; backTile: boolean; backX: number; backY: number }
+export interface ViewerPrefs { bgBlur: number; auto: boolean; voice: boolean; sfx: boolean; sfxText: boolean; skipWords: string; speed: ViewerSpeed; textSize: ViewerTextSize; placeModule: boolean; bgPick: ViewerBgPick; breathe: boolean; bounce: boolean; outline: ViewerOutline; stageReach: number; revealBase64: boolean; cgSize: CgSize; floatResume: boolean; floatCenter: boolean; menuResume: boolean; menuCenter: boolean; elements: boolean; backTile: boolean; backX: number; backY: number }
 export type CgSize = 1 | 2 | 3;
 export const STAGE_REACHES: readonly number[] = [1, 2, 3, 4, 5, 0];
 export const BG_BLURS: readonly number[] = [0, 1, 2, 3, 5, 8, 12];
@@ -37,6 +37,11 @@ const TEXT_SIZES: readonly ViewerTextSize[] = ['small', 'normal', 'large', 'xlar
 export const TEXT_SCALE: Record<ViewerTextSize, number> = { small: 0.88, normal: 1, large: 1.16, xlarge: 1.34 };
 const SPEEDS: readonly ViewerSpeed[] = ['instant', 'fast', 'normal', 'slow'];
 /** How long letters take, against 'fast' (the speed the viewer had before it was a choice). */
+/**
+ * 테두리: lines drawn round a standing picture whose background was taken, to hide its rough edge. `w` white, `k`
+ * black; both, the black goes round the white.
+ */
+export type ViewerOutline = '' | 'w' | 'k' | 'wk';
 export const SPEED_PACE: Record<ViewerSpeed, number> = { instant: 0, fast: 1, normal: 1.7, slow: 2.6 };
 
 /** A place on the frame, in percent (0 to 94: the tile stays on it). */
@@ -51,6 +56,8 @@ function normalize(raw: unknown): ViewerPrefs {
     textSize: TEXT_SIZES.includes(r.textSize as ViewerTextSize) ? r.textSize as ViewerTextSize : 'normal',
     placeModule: r.placeModule === true, bgPick: BG_PICKS.includes(r.bgPick as ViewerBgPick) ? r.bgPick as ViewerBgPick : 'auto',
     breathe: r.breathe !== false, bounce: r.bounce !== false,
+    // Only the two colours, white first: a stored 'kw' reads as 'wk', anything else as none.
+    outline: (['w', 'k'] as const).filter(c => typeof r.outline === 'string' && r.outline.includes(c)).join('') as ViewerOutline,
     stageReach: typeof r.stageReach === 'number' && STAGE_REACHES.includes(r.stageReach) ? r.stageReach : 3,
     revealBase64: r.revealBase64 === true,
     cgSize: r.cgSize === 2 || r.cgSize === 3 ? r.cgSize : 1,

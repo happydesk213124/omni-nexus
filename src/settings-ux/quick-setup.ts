@@ -1,6 +1,6 @@
 import { dbg } from '../core/debug';
 import { sleep } from '../core/util/async';
-import { estimateTokens, JEV_OPENROUTER, planQuickSetup, QUALITY_PRESET_ID, quickComicShareOf, quickImagesOf, quickPovShareOf, quickStepSkipped, type QuickAnswers, type QuickFeature, type QuickKey, type QuickPlan, type QuickStep } from '../domain/quick-setup';
+import { estimateTokens, JEV_OPENROUTER, planQuickSetup, QUALITY_PRESET_ID, quickComicShareOf, quickImagesOf, quickNaiVerOf, quickPovShareOf, quickStepSkipped, type QuickAnswers, type QuickFeature, type QuickKey, type QuickPlan, type QuickStep } from '../domain/quick-setup';
 import { authorNotePresetExamples } from '../domain/tagging/author-note-presets';
 import { comicGenOn } from '../domain/comic/kind';
 import { soundDefaults } from '../config/sound-defaults';
@@ -74,6 +74,7 @@ async function currentAnswers(actions: Actions): Promise<{ answers: QuickAnswers
       ttsAuto: tts.settings.autoReply === true,
       narration: tts.settings.narration !== false,
       sfxMatcher: matcher === 'embedding-only' || matcher === 'tag' ? matcher : 'auto',
+      naiVer: quickNaiVerOf(card),
     },
     savedKeys,
     saved: {

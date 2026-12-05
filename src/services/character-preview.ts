@@ -9,6 +9,7 @@ import { cleanText, joinTags } from '../core/util/text';
 import { ensureCostumes, resolveCostumeFields } from '../domain/character/costume';
 import { formatAgeCaption, formatHeightCaption } from '../domain/character/looks-fields';
 import { normalizeBreastSize } from '../domain/character/body-fields';
+import { normalizeGender } from '../domain/character/identity';
 import { characterIsUnderage, nudeForbidden } from '../domain/character/tags';
 import { underageRules, withoutExposureTags } from '../domain/character/underage';
 import { tokensForFamily } from '../domain/nai/keys';
@@ -26,6 +27,17 @@ function asChar(raw: unknown): Partial<CharacterRecord> {
   return raw && typeof raw === 'object' && !Array.isArray(raw)
     ? raw as Partial<CharacterRecord>
     : {};
+}
+
+/**
+ * The full-body shot's person count from 성별: 1girl · 1boy (기타 · 미정 say none). The bare `girl` / `boy` a save puts
+ * in the looks (syncGenderIntoAppearance) says the same, so it goes where the count tag comes in.
+ */
+export function withPersonCount(tags: string, gender: unknown): string {
+  const g = normalizeGender(gender), count = g === 'girl' ? '1girl' : g === 'boy' ? '1boy' : '';
+  if (!count) return tags;
+  const rest = tags.split(',').map(tag => tag.trim()).filter(tag => tag && !['girl', 'boy', '1girl', '1boy'].includes(tag.toLowerCase().replace(/_/g, ' ')));
+  return joinTags(count, rest.join(', '));
 }
 
 function requirePreset(presetId: string): StylePreset {
@@ -104,7 +116,9 @@ export async function generateCharacterPreview(body: Record<string, unknown>): P
   const model = modelForRequest(modelForFamily(nai, family));
   // `costume`: a costume by its number in the list (a costume's own picture); missing is the costume on now.
   const costume = body.costume == null || body.costume === '' ? NaN : Number(body.costume);
-  const rawPrompt = joinCharacterPreviewPrompt(joinTags(row.positive, characterPreviewTags(rec, Number.isInteger(costume) && costume >= 0 ? costume : 'active')));
+  const looks = characterPreviewTags(rec, Number.isInteger(costume) && costume >= 0 ? costume : 'active');
+  // framing:'reference' is what the 외형 side draws (a costume's 그리기, the 참고 그림): it says who, 1girl · 1boy, first.
+  const rawPrompt = joinCharacterPreviewPrompt(joinTags(row.positive, body.framing === 'reference' ? withPersonCount(looks, rec.gender ?? rec.sex) : looks));
   // 최종 관문에 넘길 값 (underage.ts guardPicture): the one person a preview draws, in any costume they have.
   const guard = { minor: nudeForbidden(rec, underageRules(cfg.card)) };
   // preview-shot (vibe/참고용) and example-shot share one framing. The frozen

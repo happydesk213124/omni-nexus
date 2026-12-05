@@ -369,6 +369,8 @@ export interface StageState {
   boxHeight?: number;
   /** 뷰어 설정: the people breathe; a spring when one comes in, changes face or steps forward. */
   motion?: { breathe: boolean; bounce: boolean };
+  /** 테두리 (뷰어 설정): '' none, `w` white, `k` black, `wk` black round white. */
+  outline?: string;
   /** 글자 크기: the box's letters and name against their usual size (1 = as designed). */
   textScale?: number;
   /** 배경 흐림: the background's blur in px (3 = as designed, 0 sharp). */
@@ -401,6 +403,15 @@ export interface StageState {
   /** The floating 이전 tile (뷰어 설정): where it stands, in percent of the frame. */
   back?: { x: number; y: number };
   pinkBusy?: boolean;
+}
+/**
+ * 테두리: four hard shadows a colour, one each way, make a line round what is not see-through; a second colour's four
+ * go round the first. The soft shadow under the picture (the stage's own) stays last, under both.
+ */
+const RING = (px: number, colour: string): string => [[px, 0], [-px, 0], [0, px], [0, -px]].map(([x, y]) => `drop-shadow(${x}px ${y}px 0 ${colour})`).join(' ');
+function outlining(outline: string | undefined): string {
+  const rings = [outline?.includes('w') ? RING(2, '#fff') : '', outline?.includes('k') ? RING(1.5, '#111') : ''].filter(Boolean);
+  return rings.length ? `[x-omni-vn] [x-vn-sp] img{filter:${rings.join(' ')} drop-shadow(0 6px 18px rgba(0,0,0,.45))}` : '';
 }
 // Each breathes at their own pace, so two lit at once never move as one.
 const BREATH = [[4.6, 0], [5.2, -1.7], [4.2, -3.1]] as const;
@@ -500,6 +511,7 @@ export function stageCss(s: StageState): string {
     s.msgs ? '[x-omni-vn] [data-vn-msgwrap]{translate:0 0}[x-omni-vn] [data-vn-act="msgs"]{opacity:0}[x-omni-vn] [data-vn-msgwrap] [data-vn-act="newest"]{display:inline-flex}' : '',
     s.count ? `[x-omni-vn] [data-vn-box]::after{content:"${s.count.replace(/["\\]/g, '')}"}` : '',
     breathing(s),
+    outlining(s.outline),
     s.busy ? '[x-omni-vn] [data-vn-busy]{display:block}' : '',
     s.voiceWait ? '[x-omni-vn] [data-vn-voicewait]{display:block}' : '',
     // A least height, not a height: a line that needs more than reckoned still grows the box itself.

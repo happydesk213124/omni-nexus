@@ -1,7 +1,7 @@
 import { risuHost } from '../core/host';
 import { BASE_EXPRESSIONS, NUDE_COSTUME, baseExpression } from '../domain/emotion/emotions';
 import {
-  currentEmotionBot, deleteSprite, findSprite, makeSprite, owns, spriteCostumes, spriteJobKey, spriteJobs, subscribeSprites,
+  currentEmotionBot, deleteSprite, findSprite, makeSprite, owns, recutSprites, spriteCostumes, spriteJobKey, spriteJobs, subscribeSprites,
   type EmotionBot, type EmotionSprite,
 } from '../services/emotion-assets';
 import { emotionData, emotionReady } from '../storage/emotion-store';
@@ -112,6 +112,16 @@ async function make(list: string[], tools: ListTools): Promise<void> {
   tools.toast(last ? `${done}장 그렸어요 · ${last.slice(0, 100)}` : `${done}장 그렸어요`); tools.redraw();
 }
 const missing = (list: string[]): string[] => list.filter(face => found.get(keyOf(face)) === null);
+/** 자동 · 흰색 · 검은색 · 원본 under the make buttons: what each does to every face of the costume shown. */
+const RECUT: Record<string, 'auto' | 'white' | 'black' | 'none'> = { 자동: 'auto', 흰색: 'white', 검은색: 'black', 원본: 'none' };
+async function recut(color: 'auto' | 'white' | 'black' | 'none', tools: ListTools): Promise<void> {
+  const person = faceCard();
+  if (!person || !bot) return;
+  const { done, same, lost } = await recutSprites(person, bot, worn, faces(), color);
+  found.clear();
+  const left = [same ? `${same}장은 ${color === 'none' ? '이미 원본이에요' : '지울 배경을 못 찾았어요'}` : '', lost ? `${lost}장은 원본이 남아 있지 않아요` : ''].filter(Boolean).join(' · ');
+  tools.toast(`${done}장 ${color === 'none' ? '원본으로 돌렸어요' : '배경을 지웠어요'}${left ? ` · ${left}` : ''}`); tools.redraw();
+}
 
 export const FACE_LIST: Provider = {
   items,
@@ -139,6 +149,12 @@ export const FACE_LIST: Provider = {
       const want = missing(name === '기본 표정 전부' ? BASE_EXPRESSIONS.map(row => row.key) : emotionReady() ? emotionData().seen[person.id] || [] : []);
       if (!want.length) { tools.toast('만들 표정이 없어요'); return true; }
       tools.confirm(`표정 ${want.length}장 그리기 (그림 ${want.length}장을 그려요)`, () => make(want, tools));
+      return true;
+    }
+    if (RECUT[name]) {
+      if (!faces().some(face => found.get(keyOf(face)))) { tools.toast('이 코스튬에는 표정 그림이 없어요'); return true; }
+      tools.toast(name === '원본' ? '원본으로 돌리는 중…' : '배경 지우는 중…');
+      void recut(RECUT[name]!, tools).catch(fail);
       return true;
     }
     if (name === '다시 만들기') {

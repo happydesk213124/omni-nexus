@@ -1,4 +1,4 @@
-import { QUICK_STEPS, quickComics, quickDraws, quickKeyLooksRight, quickKeyNeeds, quickPicks, quickStepSkipped, type QuickAnswers, type QuickFeature, type QuickKey, type QuickStep } from '../domain/quick-setup';
+import { QUICK_STEPS, quickComics, quickDraws, quickKeyLooksRight, quickKeyNeeds, quickPicks, quickStepSkipped, type QuickAnswers, type QuickFeature, type QuickKey, type QuickNaiVer, type QuickStep } from '../domain/quick-setup';
 
 /**
  * ⚡ 빠른 설정's look: one window over the settings, the same size from the first step to the last (it once grew and
@@ -167,6 +167,7 @@ export function missingKeys(v: Pick<QuickView, 'answers' | 'saved'>): string[] {
 
 // ── review ──
 const IMAGES_TEXT: Record<QuickAnswers['images'], string> = { 1: '1장', 2: '1~2장', 3: '2~3장', 4: '3~4장' };
+const NAI_VER_TEXT: Record<QuickNaiVer, string> = { preset: '안 씀', v5: 'NAI5 항상', auto: 'LLM이 알아서' };
 interface ReviewLine { label: string; value: string; changed: boolean }
 /** What will be set, in groups; a line whose answer differs from the one the sheet opened with is `changed`. */
 export function reviewGroups(a: QuickAnswers, initial: QuickAnswers, helperDefault: string): Array<{ title: string; lines: ReviewLine[] }> {
@@ -177,6 +178,7 @@ export function reviewGroups(a: QuickAnswers, initial: QuickAnswers, helperDefau
   if (quickDraws(a)) draw.push(
     line('그림 태그', x => x.tagMode === 'stream' ? '메인 모델이 답장 쓰면서 (스트리밍 태그)' : '답장 뒤 보조 모델이 따로'),
     line('한 답장에', x => IMAGES_TEXT[x.images]),
+    line('NAI 버전', x => NAI_VER_TEXT[x.naiVer || 'preset']),
     ...(quickComics(a) ? [line('만화 비율', x => `${x.comicShare}%`), line('말풍선', x => x.speech ? '대사 넣기' : '무대사')] : []),
     line('내 시점 (POV)', x => onOff(x.pov)),
     ...(a.pov ? [line('내 시점 비율', x => (x.pov ? `${x.povShare}%` : '끔'))] : []),

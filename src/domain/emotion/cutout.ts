@@ -20,6 +20,10 @@ export interface CutoutOptions {
 export const CUTOUT_TOLERANCE = 28;
 // The share of the edge that must be that one colour for a background to be taken unasked.
 const EDGE_SHARE = 0.8;
+// A figure cut off at the bottom and sides puts its clothes on the edge: with the whole top edge (all but this share of
+// it) the background, a background this share of the edge is taken unasked too. A room behind them has no plain top.
+const TOP_SHARE = 0.9;
+const CROPPED_SHARE = 0.45;
 // The share of the edge already transparent that makes a picture one with a background taken already.
 const CLEAR_SHARE = 0.3;
 
@@ -38,7 +42,8 @@ function edgeOf(w: number, h: number): number[] {
 
 /**
  * Takes the background away, in place. `transparent`: the edge is mostly see-through already (nothing done); `mixed`:
- * the edge is no one colour (a room behind them: nothing done, a hand-picked colour still takes it).
+ * the edge is no one colour (a room behind them: nothing done, a hand-picked colour still takes it). A figure cut off
+ * at the bottom and sides, its clothes on the edge under a plain top, is not mixed: its background is taken.
  */
 export function cutoutPixels(px: Uint8ClampedArray, w: number, h: number, options: CutoutOptions = {}): { result: CutoutResult; color?: 'white' | 'black'; cleared: number } {
   const tolerance = Math.max(0, Math.min(255, Math.round(options.tolerance ?? CUTOUT_TOLERANCE))), wanted = options.color ?? 'auto';
@@ -50,8 +55,13 @@ export function cutoutPixels(px: Uint8ClampedArray, w: number, h: number, option
   if (wanted === 'white' || wanted === 'black') color = wanted;
   else {
     const whites = near(WHITE), blacks = near(BLACK);
-    if (Math.max(whites, blacks) < edge.length * EDGE_SHARE) return { result: 'mixed', cleared: 0 };
     color = whites >= blacks ? 'white' : 'black';
+    if (Math.max(whites, blacks) < edge.length * EDGE_SHARE) {
+      const bg = color === 'white' ? WHITE : BLACK;
+      let top = 0;
+      for (let x = 0; x < w; x++) if (px[x * 4 + 3]! >= 250 && off(px, x * 4, bg) <= tolerance) top++;
+      if (top < w * TOP_SHARE || Math.max(whites, blacks) < edge.length * CROPPED_SHARE) return { result: 'mixed', cleared: 0 };
+    }
   }
   const bg = color === 'white' ? WHITE : BLACK;
   // From every edge pixel close to it, inward through its neighbours that are too.

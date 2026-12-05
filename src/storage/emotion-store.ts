@@ -57,8 +57,11 @@ export interface EmotionSettings {
   /** More words → a base face (`pouting` → `sad`). */
   words: Record<string, string>;
 }
-/** A sprite Omni saved. `registered`: it is in the bot's asset list (writes wait for a reply to end). `costume`: not the default one's. */
-export interface EmotionMade { bot: string; person: string; face: string; name: string; path: string; registered: boolean; at: number; costume?: number }
+/**
+ * A sprite Omni saved. `registered`: it is in the bot's asset list (writes wait for a reply to end). `costume`: not the
+ * default one's. `from`: the picture it is with its background taken (a bot asset, or the face before), for 원본.
+ */
+export interface EmotionMade { bot: string; person: string; face: string; name: string; path: string; registered: boolean; at: number; costume?: number; from?: string }
 /**
  * checked: the bot's own pictures 자동 누끼 has looked at already (their paths), each once: taken (its copy is Omni's
  * face now, and 지우기 on that copy leaves the bot's as it is) or left (see-through already, no one colour behind).
@@ -112,6 +115,7 @@ export function normalizeEmotionData(raw: unknown): EmotionData {
     bot: text(m.bot, 200), person: text(m.person, 120), face: text(m.face, 400), name: text(m.name, 200), path: text(m.path, 800),
     registered: m.registered === true, at: Number(m.at) || 0,
     ...(Number.isInteger(m.costume) && Number(m.costume) > 0 && (Number(m.costume) < 100 || m.costume === NUDE_COSTUME) ? { costume: Number(m.costume) } : {}),
+    ...(text(m.from, 800) ? { from: text(m.from, 800) } : {}),
   })).filter(m => m.bot && m.name && m.path).slice(-2000);
   const checked = [...new Set((Array.isArray(r.checked) ? r.checked : []).map(p => text(p, 800)).filter(Boolean))].slice(-1000);
   return { settings: normalizeEmotionSettings(r.settings), seen, made, checked };

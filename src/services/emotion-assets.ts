@@ -21,6 +21,7 @@ import { matchIllustrationSpeaker, resolveTtsSpeaker } from '../domain/tts/ident
 import { parseTtsMessage } from '../domain/tts/segment';
 import { imageBackendKind } from '../providers/comfy/client';
 import { cutoutBytes } from './sprite-cutout';
+import type { CutoutColor } from '../domain/emotion/cutout';
 import { generateT2i, getNaiQuotaDetail } from '../providers/nai/client';
 import { getNaiInflight } from '../providers/nai/http';
 import { sleep } from '../core/util/async';
@@ -135,7 +136,7 @@ function cutBotPicture(c: TtsCharacter, face: string, bot: EmotionBot, costume: 
     const out = bytes?.byteLength ? await cutoutBytes(bytes) : null;
     now.checked = [...now.checked.filter(p => p !== path), path].slice(-1000);
     if (out?.result === 'cut' && !now.made.some(m => m.bot === bot.id && owns(c, bot, m.person) && m.face === face && (m.costume ?? 0) === costume)) {
-      await replaceSprite(c, face, bot, out.bytes, costume);
+      await replaceSprite(c, face, bot, out.bytes, costume, path);
       dbg('emotion.cutout', { message: `${c.name} · ${face}: 봇 그림의 배경을 지운 복사본`, path });
     } else await saveEmotionData();
   }).catch(error => { dbg('emotion.cutout', { message: String((error as Error)?.message || error) }, 'warn'); }).finally(() => cutQueued.delete(path));
@@ -354,23 +355,46 @@ async function drawAndSave(input: { /** 최종 관문에 넘길 값 (underage.ts
  * A face put in by hand (편집: a bot asset, a file, or the picture with its background taken): saved as Omni's own under
  * the name a drawn one has (`omni_이름_감정.png`), in its place. The bot's own picture it came from stays as it was.
  */
-export async function replaceSprite(c: TtsCharacter, face: string, bot: EmotionBot, bytes: Uint8Array, costume = 0): Promise<EmotionSprite> {
+export async function replaceSprite(c: TtsCharacter, face: string, bot: EmotionBot, bytes: Uint8Array, costume = 0, from = ''): Promise<EmotionSprite> {
   if (!bytes.byteLength) throw new Error('그림이 비어 있습니다.');
   const host = risuHost();
   if (!host?.saveAsset) throw new Error('Risu 에셋 저장을 쓸 수 없습니다.');
   const path = normalizeAssetPath(cleanText(await host.saveAsset(bytes.slice()), 800));
   if (!path) throw new Error('감정 에셋 파일을 저장하지 못했습니다.');
   const name = emotionAssetName(c.name, face, sniffImageMime(bytes) === 'image/webp' ? 'webp' : 'png', costume);
-  await remember(bot.id, c.id, face, name, path, costume);
+  await remember(bot.id, c.id, face, name, path, costume, from);
   failures.delete(spriteJobKey(bot.id, c.id, face, costume));
   notify();
   return { face, name, path, source: 'omni', ...(costume ? { costume } : {}) };
 }
-async function remember(owner: string, person: string, face: string, name: string, path: string, costume = 0): Promise<void> {
+async function remember(owner: string, person: string, face: string, name: string, path: string, costume = 0, from = ''): Promise<void> {
   const data = emotionData();
-  data.made = [...data.made.filter(m => !(m.bot === owner && m.person === person && m.face === face && (m.costume ?? 0) === costume)), { bot: owner, person, face, name, path, registered: false, at: Date.now(), ...(costume ? { costume } : {}) }];
+  data.made = [...data.made.filter(m => !(m.bot === owner && m.person === person && m.face === face && (m.costume ?? 0) === costume)), { bot: owner, person, face, name, path, registered: false, at: Date.now(), ...(costume ? { costume } : {}), ...(from ? { from } : {}) }];
   await saveEmotionData();
   registerWhenIdle();
+}
+/**
+ * 표정 탭 › 자동 · 흰색 · 검은색 · 원본: every face given, of one costume, at once. A face is cut from the picture it came
+ * from (`from`) when Omni keeps one, so cutting again with another colour never cuts a cut picture; 원본 puts that one
+ * back. A face drawn with its background taken as it was drawn has no picture before: 원본 leaves it (`lost`).
+ */
+export interface RecutCount { done: number; same: number; lost: number }
+export async function recutSprites(c: TtsCharacter, bot: EmotionBot, costume: number, faces: readonly string[], color: CutoutColor | 'none'): Promise<RecutCount> {
+  const count: RecutCount = { done: 0, same: 0, lost: 0 };
+  for (const face of faces) {
+    const row = await findSprite(c, face, bot, costume);
+    if (!row) continue;
+    const mine = (await loadEmotionData()).made.find(m => m.bot === bot.id && owns(c, bot, m.person) && m.face === face && (m.costume ?? 0) === costume && m.path === row.path);
+    const source = mine?.from || row.path;
+    if (color === 'none' && !mine?.from) { if (row.source === 'omni') count.lost++; else count.same++; continue; }
+    const raw = await risuHost()?.readImage?.(source).catch(() => null);
+    const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
+    if (!bytes?.byteLength) { count.lost++; continue; }
+    if (color === 'none') { await replaceSprite(c, face, bot, bytes, costume); count.done++; continue; }
+    const out = await cutoutBytes(bytes, { color });
+    if (out.result === 'cut') { await replaceSprite(c, face, bot, out.bytes, costume, source); count.done++; } else count.same++;
+  }
+  return count;
 }
 async function drawSprite(c: TtsCharacter, face: string, bot: EmotionBot, costume = 0): Promise<EmotionSprite> {
   const settings = (await loadEmotionData()).settings;

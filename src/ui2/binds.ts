@@ -46,7 +46,7 @@ export interface ShellRow {
   max?: number;
 }
 type Special = 'theme' | 'doneSound' | 'personTag' | 'comicShare' | 'povShare' | 'family' | 'size' | 'orient' | 'globalRef' | 'keys' | 'key' | 'llmSource' | 'llmProvider' | 'secretText'
-  | 'ttsPower' | 'rate' | 'rates' | 'narrVol' | 'tags' | 'showName' | 'trProvider' | 'trLang' | 'slots' | 'twoFlags' | 'placeModule' | 'faceTag' | 'faceWords' | 'orOwn' | 'jevSite' | 'embedSite' | 'deeplPlan' | 'notePreset' | 'noteText' | 'bundle' | 'clipFolder' | 'termSfx' | 'costume' | 'pick' | 'refParts' | 'assetTags' | 'assetInline';
+  | 'ttsPower' | 'rate' | 'rates' | 'narrVol' | 'tags' | 'showName' | 'trProvider' | 'trLang' | 'slots' | 'twoFlags' | 'placeModule' | 'faceTag' | 'faceWords' | 'orOwn' | 'jevSite' | 'embedSite' | 'deeplPlan' | 'notePreset' | 'noteText' | 'bundle' | 'clipFolder' | 'termSfx' | 'costume' | 'pick' | 'refParts' | 'assetTags' | 'assetInline' | 'naiVer' | 'aspect';
 
 const VALUE_KINDS = new Set(['sw', 'seg', 'togs', 'sel', 'num', 'range', 'pct', 'text', 'area', 'tint', 'key']);
 /** A row that holds a value but names no setting yet: drawn, and plainly not live. */
@@ -116,6 +116,10 @@ const READ: Record<Special, (row: ShellRow) => unknown> = {
     return !ownSize.has(row.id) && (row.o || []).some(([value]) => value === size) ? size : 'custom';
   },
   orient: () => { const [width, height] = naiDims(); return width > height ? 'l' : height > width ? 'p' : 's'; },
+  // NAI 버전: 항상 V5만 wins over the per-scene choice (domain/nai/routing.ts), so it wins the reading too.
+  naiVer: () => (read('card.nai5_only') === true ? 'v5' : read('card.nai5_first') === true ? 'auto' : 'preset'),
+  // 그림 비율: 알아서 is card.auto_aspect; off, the shape the size in use has.
+  aspect: () => (read('card.auto_aspect') === true ? 'auto' : READ.orient({} as ShellRow)),
   // 모든 그림에 · 보내는 방법: the two 1.x switches (참고 이미지, Vibe) as one choice. Both on sent no Vibe anyway
   // (NovelAI takes none beside a Precise Reference), so the reference wins the reading.
   globalRef: () => (isOn(read('nai.image_reference')) ? 'ref' : isOn(read('nai.vibe_transfer')) ? 'vibe' : 'off'),
@@ -196,6 +200,8 @@ const WRITE: Record<Special, (value: unknown, row: ShellRow) => Record<string, u
     if (long === short) return value === 'l' ? { 'nai.width': 1216, 'nai.height': 832 } : { 'nai.width': 832, 'nai.height': 1216 };
     return value === 'l' ? { 'nai.width': long, 'nai.height': short } : { 'nai.width': short, 'nai.height': long };
   },
+  naiVer: value => ({ 'card.nai5_only': value === 'v5', 'card.nai5_first': value === 'auto' }),
+  aspect: (value, row) => (value === 'auto' ? { 'card.auto_aspect': true } : { 'card.auto_aspect': false, ...WRITE.orient(value, row) }),
   keys: () => ({}),
   key: () => ({}),
   llmSource: (value, row) => (row.slot === 'llm' ? { [one(row)]: value }

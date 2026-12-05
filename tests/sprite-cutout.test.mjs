@@ -67,6 +67,22 @@ test('already see-through: nothing is done; a mixed edge (a room behind them): n
   assert.equal(alpha(room, w, 1, 1), 255, 'the green half stays');
 });
 
+test('a figure cut off at the bottom and sides (its coat on the edge, the top plain) is taken unasked', () => {
+  const w = 40, h = 60, px = picture(w, h, [255, 255, 255]);
+  // The coat: the lower 40% of the picture, edge to edge, dark grey (not black: it is no background).
+  for (let y = Math.floor(h * 0.6); y < h; y++) for (let x = 0; x < w; x++) px.set([60, 60, 66, 255], (y * w + x) * 4);
+  const out = cutoutPixels(px, w, h);
+  assert.equal(out.result, 'cut');
+  assert.equal(out.color, 'white');
+  assert.equal(alpha(px, w, 0, 0), 0, 'the white above them went');
+  assert.equal(alpha(px, w, 20, h - 2), 255, 'the coat stays');
+  // The same coat under a top that is not plain (a room, a window): still mixed.
+  const room = picture(w, h, [255, 255, 255]);
+  for (let y = Math.floor(h * 0.6); y < h; y++) for (let x = 0; x < w; x++) room.set([60, 60, 66, 255], (y * w + x) * 4);
+  for (let x = 0; x < w / 2; x++) room.set([90, 120, 60, 255], x * 4);
+  assert.equal(cutoutPixels(room, w, h).result, 'mixed');
+});
+
 test('the tolerance decides how far from the colour a pixel may be', () => {
   const w = 32, h = 40;
   const strict = picture(w, h, [235, 235, 235]);
