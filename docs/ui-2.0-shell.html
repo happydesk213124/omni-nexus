@@ -211,6 +211,8 @@ h2 { margin: 22px 4px 8px; font-size: var(--f-s); font-weight: 600; color: var(-
 .seg { display: flex; padding: 3px; border-radius: var(--r-ctl); background: var(--panel-2); }
 .seg button { flex: 1; min-height: 32px; padding: 0 12px; border-radius: 9px; color: var(--mute); white-space: nowrap; }
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+/* On a phone four long picks (NAI 버전) fit on one line by their words alone: the side room goes. */
+@media (max-width: 420px) { .seg button { padding: 0 4px; } }
 /* toggles: each one on or off by itself, so each is its own pill (a seg is one choice of several) */
 .togs { display: flex; flex-wrap: wrap; gap: 6px; }
 .togs button { min-height: 32px; padding: 0 14px; border-radius: 999px; background: var(--panel-2); color: var(--mute); white-space: nowrap; }
@@ -954,16 +956,18 @@ AREAS.screen = { name: '화면', sections: [
   ] },
 ] };
 
+/* NAI 버전's line under it, the same in its three places (그림 › 화질 · 저장, API 연결 › 그림 모델 고급, 빠른 설정). */
+const NAI_VER_UNDERS = { preset: '스타일 1순위 프리셋의 버전대로 그려요. 정해 둔 게 없으면 NAI5예요.', v5: '모든 컷을 NAI5로 그려요.', v4: '모든 컷을 NAI4.5로 그려요. 만화 컷만 NAI5예요.', auto: 'LLM이 컷마다 NAI5와 NAI4.5 중에 골라요.' };
 AREAS.link = { name: '연결', sections: [
   { t: '그림 모델', rows: [
     { n: '쓸 곳', k: 'seg', v: 'nai', o: [['nai', 'NovelAI'], ['comfy', 'ComfyUI']], old: '모델 설정 › NovelAI / ComfyUI' },
     { n: 'NovelAI', k: 'nav', chip: ['', '연결됨'], open: 'nai' },
     { n: 'ComfyUI', k: 'nav', chip: ['off', '안 씀'], open: 'comfy' },
-    { n: '버전', k: 'seg', v: '5', o: [['5', 'V5'], ['4', 'V4']], old: 'NAI5 / NAI4 탭' },
   ], adv: [
-    // 그림 › 화질 · 저장 › NAI 버전과 같은 설정: the two switches it was (LLM한테 V4/V5 선택권 · 무조건 NAI V5만) as one row.
-    { n: 'NAI 버전', k: 'seg', v: 'preset', o: [['preset', '안 씀'], ['v5', 'NAI5 항상'], ['auto', 'LLM이 알아서']], info: 'naiVer', old: 'LLM한테 V4/V5 선택권 · 무조건 NAI V5만',
-      unders: { preset: '스타일 프리셋의 버전대로 그려요.', v5: '모든 컷을 NAI5로 그려요.', auto: 'LLM이 컷마다 NAI5와 NAI4.5 중에 골라요.' } },
+    // 그림 › 화질 · 저장 › NAI 버전과 같은 설정: the two switches it was (LLM한테 V4/V5 선택권 · 무조건 NAI V5만) and the
+    // 버전 (V5 · V4) row that was above it, as one row. 안 씀 follows the style's 1순위 preset; NAI4.5 항상 is the V4 there was.
+    { n: 'NAI 버전', k: 'seg', v: 'preset', o: [['preset', '안 씀'], ['v5', 'NAI5 항상'], ['v4', 'NAI4.5 항상'], ['auto', 'LLM이 알아서']], info: 'naiVer', old: 'LLM한테 V4/V5 선택권 · 무조건 NAI V5만',
+      unders: NAI_VER_UNDERS },
     { n: 'V5 한도가 끝나면 V4로', k: 'sw', v: true, old: '할당량 끝나면 NAI4 폴백' },
     { n: '기다리는 시간', k: 'num', v: 120, step: 10, unit: '초', old: 'Timeout (sec)' },
   ] },
@@ -1686,7 +1690,6 @@ const NEED = {
   'API 키도 같이 내보내기': '버튼 2개(키 포함·키 제외)를 스위치 + 버튼 하나로',
   '고르는 방법': '목소리·음악·효과음·배경의 선택지 이름을 한 벌로 맞춘다. 값은 각자 그대로',
   '메인 태거 노트': '프리셋 고르기는 지금 있는 것. 채팅 창에서도 같은 요청을 쓴다',
-  '버전': '모델 설정의 NAI5/NAI4 탭이 고르던 값',
   'V5 할당량': '디버그의 할당량 읽기를 그대로 쓴다. 홈·뷰어·API 연결 세 곳이 같은 값을 보여 주고, 생성이 끝날 때마다 새로 읽는다',
 };
 const MOVES = [
@@ -1859,11 +1862,27 @@ AREAS.draw.sections.find(sec => sec.t === '화질 · 저장').rows.unshift({ id:
 }
 /* 그림 › 화질 · 저장 › NAI 버전: 어느 버전으로 그릴지를 한 줄에서 (card.nai5_only · card.nai5_first를 셋 중 하나로).
    LLM이 알아서는 2순위 프리셋을 쓰는데, 그 고르기는 스타일에서 하던 그대로: 여기는 ?의 설명과 예시로만 보여 준다. */
-AREAS.draw.sections.find(sec => sec.t === '화질 · 저장').rows.unshift({ id: 'drawNaiVer', n: 'NAI 버전', k: 'seg', v: 'preset', o: [['preset', '안 씀'], ['v5', 'NAI5 항상'], ['auto', 'LLM이 알아서']], info: 'naiVer', old: 'LLM한테 V4/V5 선택권 · 무조건 NAI V5만',
-  unders: { preset: '스타일 프리셋의 버전대로 그려요.', v5: '모든 컷을 NAI5로 그려요.', auto: 'LLM이 컷마다 NAI5와 NAI4.5 중에 골라요.' } });
-INFO.naiVer = { say: 'LLM이 알아서는 태그를 쓸 때 컷마다 simple · dynamic을 매겨요. simple은 2순위 프리셋으로 NAI4.5, dynamic은 NAI5로 그려요. 2순위 프리셋은 스타일에서 정해요. 만화 컷은 어느 쪽이든 NAI5예요.',
-  demo: { offLabel: 'simple', onLabel: 'dynamic', tags: ['1girl', 'classroom', '-sitting', '-smile', '+running', '+motion blur', '+from below'], off: '단순한 장면 → NAI4.5 · 2순위 프리셋', on: '움직임 많은 장면 → NAI5 · 1순위 프리셋',
-    tiles: [['프리셋 1', '1순위', 'NAI5', '#27506b', 'b'], ['프리셋 2', '2순위', 'NAI4.5', '#4b3a94', 'a']] } };
+AREAS.draw.sections.find(sec => sec.t === '화질 · 저장').rows.unshift({ id: 'drawNaiVer', n: 'NAI 버전', k: 'seg', v: 'preset', o: [['preset', '안 씀'], ['v5', 'NAI5 항상'], ['v4', 'NAI4.5 항상'], ['auto', 'LLM이 알아서']], info: 'naiVer', old: 'LLM한테 V4/V5 선택권 · 무조건 NAI V5만',
+  unders: NAI_VER_UNDERS });
+{
+  const TILE1 = ['프리셋 1', '1순위', 'NAI5', '#27506b'], TILE2 = ['프리셋 2', '2순위', 'NAI4.5', '#4b3a94'];
+  const SAYS = {
+    preset: '스타일에서 1순위로 고른 프리셋의 버전으로 모든 컷을 그려요. 1순위가 NAI5면 NAI5, NAI4.5면 NAI4.5예요. 만화 컷은 언제나 NAI5예요.',
+    v5: '모든 컷을 NAI5로, 스타일 프리셋 중 NAI5인 것으로 그려요.',
+    v4: '모든 컷을 NAI4.5로, 스타일 프리셋 중 NAI4.5인 것으로 그려요. 만화 컷만 NAI5예요.',
+    auto: 'LLM이 태그를 쓸 때 컷마다 simple · dynamic을 매겨요. simple은 2순위 프리셋으로 NAI4.5, dynamic은 NAI5로 그려요. 2순위 프리셋은 스타일에서 정해요. 만화 컷은 어느 쪽이든 NAI5예요.',
+  };
+  // A still picture for the three that pick one version (the lit preset is the one drawn with), the moving one for
+  // LLM이 알아서 (simple and dynamic in turn).
+  const DEMOS = {
+    preset: { still: true, label: '스타일 1순위 프리셋대로', tags: ['1girl', 'classroom', 'running'], cap: '모든 컷 → 1순위 프리셋 · 그 버전', tiles: [[...TILE1, 'a'], [...TILE2, 'b']] },
+    v5: { still: true, label: 'NAI5 항상', tags: ['1girl', 'classroom', 'running'], cap: '모든 컷 → NAI5 · NAI5인 프리셋', tiles: [[...TILE1, 'a'], [...TILE2, 'b']] },
+    v4: { still: true, label: 'NAI4.5 항상', tags: ['1girl', 'classroom', 'running'], cap: '모든 컷 → NAI4.5 · NAI4.5인 프리셋', tiles: [[...TILE1, 'b'], [...TILE2, 'a']] },
+    auto: { offLabel: 'simple', onLabel: 'dynamic', tags: ['1girl', 'classroom', '-sitting', '-smile', '+running', '+motion blur', '+from below'], off: '단순한 장면 → NAI4.5 · 2순위 프리셋', on: '움직임 많은 장면 → NAI5 · 1순위 프리셋',
+      tiles: [[...TILE1, 'b'], [...TILE2, 'a']] },
+  };
+  INFO.naiVer = { say: SAYS.auto, sayFor: value => SAYS[value] || SAYS.preset, demoFor: value => DEMOS[value] || DEMOS.preset };
+}
 SHEETS.nai.sections[1].rows[2].o = [["nai-diffusion-4-5-full","nai-diffusion-4-5-full"],["nai-diffusion-4-5-curated","nai-diffusion-4-5-curated"],["nai-diffusion-4-full","nai-diffusion-4-full"]];
 Object.assign(SHEETS.nai.sections[1].rows[3], { o: [['832x1216', '세로 832×1216'], ['1216x832', '가로 1216×832'], ['1024x1024', '정사각 1024×1024'], ['custom', '직접 정하기']], on: ['custom'], kids: [
   { n: '가로', k: 'num', v: 832, min: 256, max: 2048, step: 64, unit: 'px', old: 'Width' }, { n: '세로', k: 'num', v: 1216, min: 256, max: 2048, step: 64, unit: 'px', old: 'Height' },
@@ -2172,8 +2191,8 @@ AREAS.setup = { name: '빠른 설정', old: '⚡ 빠른 설정 (여섯 단계 �
     { id: 'qsTagMode', n: '그림 태그 생성', k: 'seg', v: 'stream', o: [['stream', '답장에 같이 생성'], ['tagger', '따로 생성']], when: ['qsDraw', ['1']], unders: { stream: '글이 나오는 동안 태그가 나오는 대로 바로 그려요. 빠르고, 키가 더 들지 않아요. 그림삽화 · 아르곤 삽화모듈과 같은 방식이에요.', tagger: '답장이 끝나면 보조 모델이 장면과 들어갈 줄을 골라 태그를 써요. 그림은 그 줄 사이에 들어가고, 답장 글이 깔끔해요.' } },
     { id: 'qsImages', n: '한 답장에', k: 'seg', v: '3', o: [['1', '1장'], ['2', '1~2장'], ['3', '2~3장'], ['4', '3~4장']], when: ['qsDraw', ['1']], under: '많을수록 Anlas와 시간이 더 들어요.' },
     // 그림 › 화질 · 저장 › NAI 버전과 같은 설정 (card.nai5_only · card.nai5_first): ?는 그쪽과 같은 설명과 예시.
-    { id: 'qsNaiVer', n: 'NAI 버전', k: 'seg', v: 'preset', o: [['preset', '안 씀'], ['v5', 'NAI5 항상'], ['auto', 'LLM이 알아서']], info: 'naiVer', when: ['qsDraw', ['1']],
-      unders: { preset: '스타일 프리셋의 버전대로 그려요.', v5: '모든 컷을 NAI5로 그려요.', auto: 'LLM이 컷마다 NAI5와 NAI4.5 중에 골라요.' } },
+    { id: 'qsNaiVer', n: 'NAI 버전', k: 'seg', v: 'preset', o: [['preset', '안 씀'], ['v5', 'NAI5 항상'], ['v4', 'NAI4.5 항상'], ['auto', 'LLM이 알아서']], info: 'naiVer', when: ['qsDraw', ['1']],
+      unders: NAI_VER_UNDERS },
     { id: 'qsComicShare', n: '그림 중 만화는', k: 'seg', v: '50', o: [['25', '가끔'], ['50', '반반'], ['75', '자주'], ['100', '전부']], when: ['qsBoth', ['1']], unders: { 25: '4장 중 1장쯤이 만화예요.', 50: '대표 장면은 삽화로, 나머지는 만화로 그려요.', 75: '4장 중 3장쯤이 만화예요.', 100: '삽화 없이 전부 만화로 그려요.' } },
     { id: 'qsPovShare', n: '내 시점은', k: 'seg', v: '25', o: [['25', '가끔'], ['50', '반반'], ['75', '자주'], ['100', '전부']], when: ['qsPovOn', ['1']], unders: { 25: '답장 4번 중 1번쯤 내 시점 그림이 섞여요.', 50: '답장 2번 중 1번쯤 내 시점 그림이 섞여요.', 75: '답장 4번 중 3번쯤 내 시점 그림이 섞여요.', 100: '답장마다 내 시점 그림이 섞여요. 어느 그림을 내 시점으로 할지는 태그 모델이 골라요.' } },
     { id: 'qsSpeech', n: '만화 말풍선', k: 'seg', v: 'true', o: [['true', '대사 넣기'], ['false', '대사 없이']], when: qsOn('qsComic') },
@@ -2444,11 +2463,10 @@ const BIND = [
   ['notes/모델 다루기/역바 · 태칼 자동>태칼', 'card.llm_tag_cal', { v: false }],
   ['notes/모델 다루기/가벼운 모델용 전처리', 'card.preprocessing', { v: false }],
   // API 연결
-  // NAI 버전: card.nai5_only · card.nai5_first as 안 씀 · NAI5 항상 · LLM이 알아서 (binds.ts naiVer), in all three places.
+  // NAI 버전: 안 씀 · NAI5 항상 · NAI4.5 항상 · LLM이 알아서 (binds.ts naiVer; NAI4.5 항상 is not wired yet), in all three places.
   ['link/그림 모델/NAI 버전', 'card.nai5_only', { special: 'naiVer' }], ['#drawNaiVer', 'card.nai5_only', { special: 'naiVer' }], ['#qsNaiVer', 'qs:naiVer', {}],
   ['link/그림 모델/V5 한도가 끝나면 V4로', 'card.nai4_fallback', { v: false }],
   ['link/그림 모델/쓸 곳', 'nai.backend', { v: 'nai' }],
-  ['link/그림 모델/버전', 'nai.model', { v: '5', special: 'family' }],
   ['link/그림 모델/기다리는 시간', 'nai.backend_timeout_seconds', {}],
   // which settings a 글 모델 sheet edits is decided by the row that opened it
   ['link/글 모델/그림 태그 쓰기', null, { slot: 'llm' }],
@@ -2837,7 +2855,6 @@ const SAY = {
   '읽던 자리 지키기': '예전 이름은 스크롤 붙잡기예요. 그림이 붙어도 보던 말풍선이 화면 같은 자리에 남아요. 맨 아래 최신 말을 보고 있으면 Risu가 알아서 내려가요.',
   '답장이 끝날 때도': '예전 이름은 스트리밍 스크롤 붙잡기예요. 답장이 다 써지면 Risu가 메시지를 다시 그려서 화면이 메시지 처음으로 튀는데, 켜면 보던 자리로 되돌려요.',
   '쓸 곳': '그림을 어디서 그릴지예요.',
-  '버전': '기본으로 쓸 NovelAI 버전이에요.',
   'V5 한도가 끝나면 V4로': '멈추지 않고 V4로 이어 그려요.',
   '기다리는 시간': '이 시간이 지나면 실패로 봐요.',
   '그림 태그 쓰기': '답장을 읽고 그림 태그를 쓰는 모델이에요.',
@@ -3154,7 +3171,7 @@ function prepSections(sections, path) {
 for (const [id, area] of Object.entries(AREAS)) prepSections(area.sections, id);
 for (const [id, def] of Object.entries(SHEETS)) (def.tabs || [def]).forEach((tab, at) => prepSections(tab.sections, `${id}:${at}`));
 const needOf = row => row.need ?? NEED[row.n] ?? '';
-const sayOf = row => row.say ?? SAY[row.n] ?? INFO[row.info]?.say ?? '';
+const sayOf = row => row.say ?? SAY[row.n] ?? INFO[row.info]?.sayFor?.(String(V[row.id])) ?? INFO[row.info]?.say ?? '';
 
 /** The tile row whose tiles are up over the sheet ('' none). */
 let tilePop = '';
@@ -3317,7 +3334,7 @@ function rowHtml(row) {
   const wide = (!!under && !swUnder) || !!row.wide || row.k === 'area' || row.k === 'pick' || row.k === 'togs' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 14) || (row.k === 'btn' && row.o.length > 2);
   const tap = row.k !== 'nav' ? '' : row.go ? ` tap" data-go="${row.go}` : ` tap" data-open="${row.open || ''}" data-arg="${esc(row.arg ?? row.n)}`;
   const kidsOn = row.kids && (row.on ? row.on.includes(String(v)) : (v && v !== '0'));
-  const demo = open && INFO[row.info]?.demo;
+  const info = INFO[row.info], demo = open && (info?.demoFor ? info.demoFor(String(V[row.id])) : info?.demo);
   return `<div class="row${wide ? ' col' : ''}${swUnder ? ' swunder' : ''}${row.sub ? ' subrow' : ''}${row.pair ? ' paired' : ''}${row.fill ? ' fill' : ''}${lockOf(row)}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"${say && row.k !== 'nav' ? ` data-say="${row.id}"` : ''}><span>${row.n}</span>${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${say ? `<span class="say${open ? ' on' : ''}">${say}</span>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}${needOf(row) ? `<span class="old">붙일 때: ${needOf(row)}</span>` : ''}</div>${row.headActs ? `<div class="headacts">${row.headActs.map(([label]) => `<button class="btn sm" data-act="${esc(label)}">${esc(label)}</button>`).join('')}</div>` : ''}${row.pair ? `<label class="pairsw">${row.pair.n.split(' ').slice(-2).join(' ')}${sw(row.pair.id, V[row.pair.id])}</label>` : ''}<div class="ctl">${control(row)}</div>${under ? `<p class="under ${row.tone || ''}">${esc(under)}</p>` : ''}</div>`
     + (demo ? `<div class="exp${fresh === row.id ? ' fresh' : ''}"><div class="demo${demo.still ? ' still' : ''}">${demoHtml(demo)}</div></div>` : '')
     + (kidsOn ? `<div class="kids${fresh === row.id ? ' fresh' : ''}">${row.kids.filter(seen).map(rowHtml).join('')}</div>` : '');
@@ -3643,7 +3660,9 @@ function closeLayer(which) {
 
 /* the moving picture of an explanation */
 function demoHtml(d) {
-  if (d.still) return `<div class="state">${esc(d.label)}</div><div class="tags">${d.tags.map(tag => { const hl = tag[0] === '*', text = hl ? tag.slice(1) : tag; return `<span class="t${hl ? ' hl' : ''}${text.length > 32 ? ' long' : ''}">${esc(text)}</span>`; }).join('')}</div><div class="cap">${esc(d.cap)}</div>`;
+  // tiles: [name, rank, model, colour, 'a' | 'b' (lit while off | on; a still example is never on)]
+  const tiles = d.tiles ? `<div class="ptiles">${d.tiles.map(([name, rank, fam, c, when]) => `<div class="ptile ${when}"><span style="--c:${c}"><i class="rank">${rank}</i><i class="fam">${fam}</i></span><b>${name}</b></div>`).join('')}</div>` : '';
+  if (d.still) return `<div class="state">${esc(d.label)}</div><div class="tags">${d.tags.map(tag => { const hl = tag[0] === '*', text = hl ? tag.slice(1) : tag; return `<span class="t${hl ? ' hl' : ''}${text.length > 32 ? ' long' : ''}">${esc(text)}</span>`; }).join('')}</div><div class="cap">${esc(d.cap)}</div>` + tiles;
   const state = `<div class="state"><span class="sw" aria-checked="false"></span><span class="cap" style="margin:0"><span class="a">${d.offLabel || '끄면'}</span><span class="b">${d.onLabel || '켜면'}</span></span></div>`;
   const tags = list => `<div class="tags">${list.map(tag => { const mark = tag[0]; const cls = mark === '+' ? ' on-only' : mark === '-' ? ' off-only' : ''; const text = cls ? tag.slice(1) : tag; return `<span class="t${cls}${text.length > 32 ? ' long' : ''}">${esc(text)}</span>`; }).join('')}</div>`;
   if (d.kind === 'frame') return state + `<svg width="120" height="130" viewBox="0 0 120 130"><g fill="var(--fig)"><circle cx="60" cy="24" r="14"/><path d="M38 44h44l6 40H32z"/><path d="M40 84h16l-2 42H42z M64 84h16l-2 42H66z"/></g><rect x="${d.box[0]}" y="${d.box[1]}" width="${d.box[2]}" height="${d.box[3]}" rx="6" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-dasharray="5 4"/></svg>` + tags(d.tags);
@@ -3653,8 +3672,6 @@ function demoHtml(d) {
     const flow = [['ln', 90, 0, 0], ['ln', 70, .14, .08], ['pic', 0, .28, .6], ['ln', 85, .42, .16], ['ln', 60, .56, .24], ['pic', 0, .7, .7], ['ln', 40, .84, .32]];
     return state + `<div class="msg flow">${flow.map(([k, w, a, b]) => `<i class="${k}" style="${w ? `width:${w}%;` : ''}--a:${a}s;--b:${b}s"></i>`).join('')}</div>`;
   }
-  // tiles: [name, rank, model, colour, 'a' | 'b' (lit while off | on)]
-  const tiles = d.tiles ? `<div class="ptiles">${d.tiles.map(([name, rank, fam, c, when]) => `<div class="ptile ${when}"><span style="--c:${c}"><i class="rank">${rank}</i><i class="fam">${fam}</i></span><b>${name}</b></div>`).join('')}</div>` : '';
   return state + (d.tags ? tags(d.tags) : '') + `<div class="cap"><span class="a">${d.off || ''}</span><span class="b">${d.on || ''}</span></div>` + tiles;
 }
 setInterval(() => document.querySelectorAll('.demo:not(.still)').forEach(demo => { const on = demo.classList.toggle('on'); $('.sw', demo)?.setAttribute('aria-checked', on); }), 1700);
