@@ -8,7 +8,7 @@ import { moveBody, NEW_FOLDER, pickFile, saveFile, type ListTools, type Provider
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
 import { FACE_LIST, faceCostumePicture, faceCostumes, facesReady, loadFaces, onFaces } from './chars-faces';
 import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAct, voiceCostumes, voicePicksBody } from './chars-voice';
-import { CHAR_ASSETS, CHAR_LIST, charPicture, chatOpen, COSTUME_PICTURE_ASSETS, costumeOptions, costumePicture, costumeState, editPerson, findCharacter, folderTitle, listIsGlobal, loadCharacters, looksFromPicture, onCharacters, onRosterMove, openFolder, otherPicked, removePerson } from './lists-chars';
+import { CHAR_ASSETS, CHAR_LIST, charPicture, chatOpen, COSTUME_PICTURE_ASSETS, costumeOptions, costumePicture, costumeState, editPerson, findCharacter, folderTitle, holdCharacterTiles, listIsGlobal, loadCharacters, looksFromPicture, onCharacters, onRosterMove, openFolder, otherPicked, removePerson } from './lists-chars';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
 import { onStyleLooks, STYLE_ASSETS, STYLE_LIST, styleFromPicture, styleLookById, stylePicture } from './lists-style';
 import { VOICE_LIST, voiceClones, voiceDesigns, voiceEngine, voiceHasCaption, voiceNew } from './lists-voice';
@@ -106,9 +106,13 @@ let otherShown = false;
 const listItems = (lib: { menuKey?: string; sheet?: string }, query: { key: string; find: string; scope: number }) => (lib.menuKey ? LISTS[lib.menuKey] : lib.sheet === 'faceEdit' && opened?.key === 'char' ? FACE_LIST : undefined)?.items(query);
 const HOOKS = {
   real: true,
-  /** The last sheet closed: the note shown on its own goes with it. */
-  closed(): void { if (alone) endAlone(); },
+  /** The last sheet closed: the note shown on its own goes with it, and a window opened for a sheet alone (sheetClosed). */
+  closed(): void { sheetClosed(); },
   sync({ V, R, sheet, stack }: { V: Record<string, unknown>; R: Record<string, ShellRow>; sheet?: Sheet | null; stack?: Sheet[] }): void {
+    // Drawn again in the same turn as the sheet closed: a place was gone to, and the window stays (sheetClosed).
+    closing = false;
+    // A character's sheet up, or one on its way: the list's tiles behind it read no picture.
+    holdCharacterTiles(personComing || !!stack?.some(under => under.key === 'char'));
     seen(sheet, stack);
     opened = sheet ?? null;
     if (sheet && !prepared.has(sheet)) {
@@ -671,7 +675,7 @@ const HOOKS = {
  * A button outside the window (the 옴니 뷰어's 설정, a speaker's name) asks for one of its places, or a person's sheet
  * there on one of its tabs. The window opens, or is already open, and goes there. False when the 1.x window is in use.
  */
-interface Wanted { place: string; person?: string; tab?: number; sheet?: string; people?: () => Promise<string[]> }
+interface Wanted { place: string; person?: string; tab?: number; sheet?: string; people?: () => Promise<string[]>; outside?: boolean }
 let wanted: Wanted | null = null;
 async function openAt(spec: Wanted): Promise<boolean> {
   // 이 채팅 노트's 인물 search: who the reply it was opened from names (none given: the newest reply's).
@@ -680,7 +684,8 @@ async function openAt(spec: Wanted): Promise<boolean> {
   if (spec.sheet === 'note' && !settingsShown() && await openAlone(spec.tab ?? 0)) return true;
   const openTab = Reflect.get(globalThis, '__OMNI_OPEN_SETTINGS__');
   if (typeof openTab !== 'function') return false;
-  wanted = spec;
+  // The window opened for this sheet alone (it was shut): closing the sheet shuts it again (sheetClosed).
+  wanted = { ...spec, outside: !settingsShown() };
   await (openTab as (tab: string) => Promise<void>)('dashboard');
   if (wanted && host?.isConnected) arrive();
   return true;
@@ -689,17 +694,37 @@ function arrive(): void {
   const spec = wanted, ui = api;
   wanted = null;
   if (!spec || !ui) return;
+  // A person to open: the list behind the sheet reads no picture meanwhile (see holdCharacterTiles).
+  personComing = !!spec.person;
+  sheetFromOutside = false;
   ui.go(spec.place);
   // A sheet of the place (이 채팅 노트 from the ✒️ under a reply, the side menu or the deck).
-  if (spec.sheet) { ui.openSheet(spec.sheet, spec.sheet === 'note' ? '이 채팅 노트' : spec.sheet, spec.tab ?? 0); return; }
+  if (spec.sheet) { ui.openSheet(spec.sheet, spec.sheet === 'note' ? '이 채팅 노트' : spec.sheet, spec.tab ?? 0); sheetFromOutside = !!spec.outside; return; }
   if (spec.person) void findCharacter(spec.person).then(found => {
     // Someone the roster does not have yet: the list, looked through for that name.
-    if (!found) { ui.V['find:캐릭터'] = spec.person; ui.redraw(); return; }
+    if (!found) { personComing = false; ui.V['find:캐릭터'] = spec.person; ui.redraw(); return; }
     ui.SCOPE['캐릭터'] = found.global ? 1 : 0;
     ui.redraw();
     // (no tab named: the sheet's own first, 외형)
     ui.openSheet('char', found.id, spec.tab);
-  });
+    sheetFromOutside = !!spec.outside;
+  }).finally(() => { if (personComing) { personComing = false; if (host?.isConnected) ui.redraw(); } });
+}
+/** A person is being looked up to open in their sheet (the viewers' 수정): the list behind it holds its pictures. */
+let personComing = false;
+/**
+ * The sheet open now came from outside the window (the viewers' 수정, a note from the chat) and the window was opened for
+ * it: closing it (✕, Esc, or ✕ on a sheet over it) closes the window too, rather than leaving the settings to be shut
+ * after it. Not when a place was gone to instead (the rail, a card): the window is in use then.
+ */
+let sheetFromOutside = false, closing = false;
+function sheetClosed(): void {
+  if (alone) { endAlone(); return; }
+  if (!sheetFromOutside) return;
+  sheetFromOutside = false;
+  // A place gone to closes the sheet and draws the place at once, in the same turn (go(): sync runs, and says so).
+  closing = true;
+  queueMicrotask(() => { if (!closing) return; closing = false; closeWindow(); });
 }
 Reflect.set(globalThis, '__OMNI_UI2_OPEN__', openAt);
 

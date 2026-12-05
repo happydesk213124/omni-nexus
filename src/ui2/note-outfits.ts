@@ -32,6 +32,9 @@ const newestPeople: AskPeople = async () => {
 export const NOTE_FIND_FIELD = 'find:노트인물';
 const pictures = new Map<string, string>(), reading = new Set<string>();
 let changed: () => void = () => {};
+/** Pictures come in together: one redraw for the lot, a moment after the first, not one whole redraw per picture. */
+let redrawSoon: ReturnType<typeof setTimeout> | null = null;
+const pictureCame = (): void => { if (!redrawSoon) redrawSoon = setTimeout(() => { redrawSoon = null; changed(); }, 50); };
 
 const esc = (text: unknown): string => String(text ?? '').replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char] || char));
 const costumeName = (name: string, index: number): string => (index === 0 && (!name || name === 'default') ? '기본' : name || `옷 ${index + 1}`);
@@ -44,13 +47,13 @@ function picture(hash: string): string {
   if (!reading.has(hash)) {
     reading.add(hash);
     void getCharRefAssetBytes(hash).then(bytes => { pictures.set(hash, bytes?.byteLength ? URL.createObjectURL(new Blob([bytes])) : ''); }, () => { pictures.set(hash, ''); })
-      .finally(() => { reading.delete(hash); changed(); });
+      .finally(() => { reading.delete(hash); pictureCame(); });
   }
   return '';
 }
 
 /** A person in a costume: the costume's picture, else its 기본 expression picture (감정 에셋), else theirs. */
-const lookOf = (one: OutfitPerson, at: number): string => picture(one.costumes[at]?.picture || '') || spritePicture({ id: one.id, name: one.name }, at, changed) || picture(one.picture);
+const lookOf = (one: OutfitPerson, at: number): string => picture(one.costumes[at]?.picture || '') || spritePicture({ id: one.id, name: one.name }, at, pictureCame) || picture(one.picture);
 
 /**
  * The reply's names, asked for once per opening. Asked first, as the tab comes up and beside the read of the people:

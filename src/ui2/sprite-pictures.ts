@@ -1,6 +1,7 @@
 import type { CharacterRecord } from '../core/types';
 import { risuHost } from '../core/host';
-import { currentEmotionBot, findSprite, subscribeSprites, type EmotionBot } from '../services/emotion-assets';
+import { currentEmotionBot, findSprite, findSpriteKnown, subscribeSprites, type EmotionBot } from '../services/emotion-assets';
+import { openBotSeen } from '../storage/current-bot';
 import { faceCardFor } from './chars-voice';
 
 /**
@@ -12,7 +13,12 @@ import { faceCardFor } from './chars-voice';
 type Who = Pick<CharacterRecord, 'name'> & Partial<Pick<CharacterRecord, 'id' | 'given_name' | 'aliases' | 'given_name_variants'>>;
 
 const urls = new Map<string, string>(), asking = new Set<string>();
-let bot: Promise<EmotionBot | null> | null = null, botAt = 0;
+/**
+ * The open bot read whole, once for the tiles asking together, and let go when the last of them is done: it is every
+ * chat of the bot, and kept on (as it was, a minute at a time) it held all of that in memory for nothing.
+ */
+let whole: Promise<EmotionBot | null> | null = null;
+const wholeBot = (): Promise<EmotionBot | null> => (whole ??= currentEmotionBot().catch(() => null));
 let watching = false;
 
 function forget(): void {
@@ -28,18 +34,27 @@ export function spritePicture(who: Who, costume: number, changed: () => void): s
   if (kept !== undefined) return kept;
   if (asking.has(key) || !who.name) return '';
   asking.add(key);
-  // The open bot is asked for again after a minute: the chat may have changed under the window.
-  if (!bot || Date.now() - botAt > 60_000) { bot = currentEmotionBot().catch(() => null); botAt = Date.now(); }
-  void bot.then(async open => {
+  void (async (): Promise<string> => {
+    // Who is open, from the bot read last while it still is (one small call): Omni's own faces, and the bot's pictures
+    // as last listed, need no more. The bot is read whole only when its pictures must be listed again.
+    const seen = await openBotSeen().catch(() => null);
+    const open = seen ?? await wholeBot();
     if (!open) return '';
     // Their voice card's, else their own (no TTS needed): a tile shows what 표정 drew either way.
     const card = faceCardFor(who as CharacterRecord, open.id);
     if (!card) return '';
-    const row = await findSprite(card, 'neutral', open, costume).catch(() => null);
+    let row = seen ? await findSpriteKnown(card, 'neutral', seen, costume).catch(() => null) : undefined;
+    if (row === undefined) {
+      const whole = seen ? await wholeBot() : open as EmotionBot;
+      row = whole && whole.id === open.id ? await findSprite(card, 'neutral', whole, costume).catch(() => null) : null;
+    }
     if (!row?.path) return '';
     const raw = await Promise.resolve(risuHost()?.readImage?.(row.path)).catch(() => null);
     const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
     return bytes?.byteLength ? URL.createObjectURL(new Blob([bytes.slice()])) : '';
-  }).then(url => { urls.set(key, url); if (url) changed(); }, () => { urls.set(key, ''); }).finally(() => { asking.delete(key); });
+  })().then(url => { urls.set(key, url); if (url) changed(); }, () => { urls.set(key, ''); }).finally(() => { asking.delete(key); if (!asking.size) whole = null; });
   return '';
 }
+
+/** The picture of this person in this costume if it was read already; '' otherwise, and nothing is read. */
+export function spriteKept(who: Who, costume: number): string { return urls.get(`${who.id || who.name}|${costume}`) || ''; }

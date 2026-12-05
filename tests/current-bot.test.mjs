@@ -208,3 +208,12 @@ test('로어북: another bot opened since, or an entry copied from another bot, 
   await api.readCharacterRoster('bot-b');
   assert.ok(reads.getCharacterFromIndex >= 1, 'a copy stamped with another bot: the bot is read');
 });
+
+test('openBotSeen: who is open from the bot read last, with no read of it; null once another bot is open', async () => {
+  await api.readCharacterRoster('bot-a');
+  zero();
+  assert.deepEqual(await api.openBotSeen(), { index: 0, id: 'bot-a' });
+  assert.equal(reads.getCharacterFromIndex, 0, 'the bot not read');
+  open = 1;
+  assert.equal(await api.openBotSeen(), null, 'another bot open now');
+});

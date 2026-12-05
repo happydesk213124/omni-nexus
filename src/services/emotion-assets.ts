@@ -29,6 +29,7 @@ import { compactHash } from '../domain/tts/segment';
 import { backgroundName, backgroundPlace, hashedPlace, placeKey, samePlace } from '../domain/viewer/place';
 import { modelForRequest, type T2iRequest } from '../providers/nai/payload';
 import { emotionData, loadEmotionData, noteSeenFaces, saveEmotionData, type EmotionMade } from '../storage/emotion-store';
+import { readOpenBot } from '../storage/current-bot';
 import { putCharacterAssetRows, removeCharacterAssetRows } from '../storage/shot-character';
 import { drawingPresetId } from './preset-bindings';
 import { PLACE_SAMPLES } from '../config/place-samples';
@@ -59,13 +60,10 @@ export function emotionNames(c: Pick<TtsCharacter, 'name' | 'triggers' | 'surnam
 }
 
 export async function currentEmotionBot(): Promise<EmotionBot | null> {
-  const host = risuHost();
-  if (!host?.getCurrentCharacterIndex || !host.getCharacterFromIndex) return null;
-  const index = Number(await host.getCurrentCharacterIndex());
-  if (!Number.isInteger(index) || index < 0) return null;
-  const character = await host.getCharacterFromIndex(index) as Record<string, unknown> | null;
-  const id = cleanText(character?.chaId || character?.id, 200);
-  return id && character ? { id, index, character } : null;
+  // The open bot's read is shared with whoever reads it meanwhile (the roster, another tile): it is every chat of it.
+  const bot = await readOpenBot();
+  const id = cleanText(bot?.id, 200);
+  return bot && id ? { id, index: bot.index, character: bot.char } : null;
 }
 
 // The bot's images: its assets, its emotion images and enabled modules. Read once, then
@@ -100,7 +98,7 @@ export function forgetEmotionPool(): void { pool = undefined; }
  * no wait: Omni's own (newest) first, then the bot's when allowed. undefined while the bot's
  * images have never been read (findSprite reads them).
  */
-export function spriteNow(c: TtsCharacter, face: string, bot: EmotionBot, costume = 0): EmotionSprite | null | undefined {
+export function spriteNow(c: TtsCharacter, face: string, bot: EmotionBot, costume = 0, known = false): EmotionSprite | null | undefined {
   const data = emotionData(), worn = costume ? { costume } : {};
   for (let i = data.made.length - 1; i >= 0; i--) {
     const m = data.made[i]!;
@@ -108,12 +106,13 @@ export function spriteNow(c: TtsCharacter, face: string, bot: EmotionBot, costum
   }
   // A nude face is only ever Omni's own: a bot's picture so named is not looked for (nobody checked who it shows).
   if (!data.settings.useExisting || costume === NUDE_COSTUME) return null;
-  const assets = poolNow(bot);
+  // `known`: the list as read, while fresh, and never read again from here (that bot may carry no character).
+  const assets = known ? (pool?.bot === bot.id && Date.now() - pool.at <= POOL_MS ? pool.assets : undefined) : poolNow(bot);
   if (!assets) return undefined;
   // A costume's are Omni's own (`omni_이름_c2_happy`, in the bot once registered): its number reads as part of the name.
   const names = costume ? emotionNames(c).map(name => `${name}_c${costume}`) : emotionNames(c);
   const hit = assets.find(asset => assetMatchesExpression(asset.name, names, face));
-  if (hit) cutBotPicture(c, face, bot, costume, hit.key);
+  if (hit && !known) cutBotPicture(c, face, bot, costume, hit.key);
   return hit ? { face, name: hit.name, path: hit.key, source: 'bot', ...worn } : null;
 }
 /**
@@ -141,6 +140,16 @@ function cutBotPicture(c: TtsCharacter, face: string, bot: EmotionBot, costume: 
     } else await saveEmotionData();
   }).catch(error => { dbg('emotion.cutout', { message: String((error as Error)?.message || error) }, 'warn'); }).finally(() => cutQueued.delete(path));
 }
+/**
+ * findSprite with no read of the bot: Omni's own faces, then the bot's pictures as last read while that list is fresh.
+ * Undefined when they must be read (findSprite does that, with the bot read whole). `bot.character` is not looked at.
+ */
+export async function findSpriteKnown(c: TtsCharacter, face: string, bot: Pick<EmotionBot, 'id' | 'index'>, costume = 0): Promise<EmotionSprite | null | undefined> {
+  const light: EmotionBot = { ...bot, character: {} };
+  await Promise.all([loadEmotionData(), linkOwner(c, light)]);
+  return spriteNow(c, face, light, costume, true);
+}
+
 export async function findSprite(c: TtsCharacter, face: string, bot: EmotionBot, costume = 0): Promise<EmotionSprite | null> {
   await Promise.all([loadEmotionData(), linkOwner(c, bot)]);
   const now = spriteNow(c, face, bot, costume);
@@ -180,12 +189,26 @@ export function owns(c: TtsCharacter, bot: EmotionBot, owner: string): boolean {
   return !!linked && owner === linked;
 }
 
+/**
+ * The bot's people (its chat roster, then the shared one, with their folders' looks), one read for every lookup that
+ * asks while it is under way: a list of tiles asks for everyone at once, and each read both rosters. Let go when it
+ * is done, so a later lookup reads afresh and nothing is kept.
+ */
+const peopleReads = new Map<string, Promise<CharacterRecord[]>>();
+function botPeople(bot: string): Promise<CharacterRecord[]> {
+  const reading = peopleReads.get(bot);
+  if (reading) return reading;
+  const job = (async () => rosterWithFolderLooks([...await listCharacters(unifiedSessionIdForCharacter(bot)).catch(() => []), ...await listCharacters(GLOBAL_SCOPE).catch(() => [])], bot))()
+    .finally(() => { if (peopleReads.get(bot) === job) peopleReads.delete(bot); });
+  peopleReads.set(bot, job);
+  return job;
+}
 /** The illustration roster's person for a TTS character (a stand-in card's by its own id), if any. */
 async function rosterPerson(c: TtsCharacter, bot: EmotionBot): Promise<CharacterRecord | null> {
   // 폴더 공통 태그 go with the person here too: a sprite is drawn, and its age and looks judged, by what a shot would use.
   // This bot's chat roster first, then the shared one (as a voice card is found): a shared namesake (an older copy with
   // fewer costumes) must not stand in for the one the chat draws, or 표정 offers and draws that one's costumes.
-  const people = await rosterWithFolderLooks([...await listCharacters(unifiedSessionIdForCharacter(bot.id)).catch(() => []), ...await listCharacters(GLOBAL_SCOPE).catch(() => [])], bot.id);
+  const people = await botPeople(bot.id);
   const own = rosterIdOf(c.id);
   if (own) return people.find(p => String(p.id) === own) ?? null;
   return people.find(p => matchIllustrationSpeaker(p, [c], c.scope) === c) ?? null;

@@ -122,6 +122,16 @@ export async function openBotLore(bot: { index: number }): Promise<unknown[] | n
   return entries;
 }
 
+/**
+ * The open bot's id and index with no read of it: the bot read last, while it is still the one open (one small call,
+ * as openBotFor asks it). Null before any read, or when another bot is open now.
+ */
+export async function openBotSeen(): Promise<{ index: number; id: string } | null> {
+  const host = risuHost(), last = seen;
+  if (!last || typeof host?.getCurrentCharacterIndex !== 'function') return null;
+  return Number(await host.getCurrentCharacterIndex()) === last.index ? { index: last.index, id: last.id } : null;
+}
+
 /** A bot a job holds, by any of its scopes; null when none is held for it. */
 export function heldBot(scope: string): Bot | null {
   if (!scope) return null;

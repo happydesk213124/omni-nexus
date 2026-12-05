@@ -12,7 +12,7 @@ import { rosterStoreMode, setRosterStoreMode, type ConvertResult, type ConvertSt
 import { characterDirectory } from '../storage/character-directory';
 import type { AssetJob } from './assets';
 import { giveVoices } from './chars-voice';
-import { spritePicture } from './sprite-pictures';
+import { spriteKept, spritePicture } from './sprite-pictures';
 import type { Item, ListTools, Provider, Query } from './lists';
 import { actions, addStore } from './store';
 
@@ -54,8 +54,21 @@ let editing: { scope: Scope; id: string } = { scope: 'session', id: '' };
 let at = 0;
 let changed: () => void = () => {};
 let asked = 0;
+/** The read of both rosters under way (loadCharacters): a lookup waits on it instead of reading them again. */
+let listRead: Promise<void> | null = null;
+/**
+ * While a character's sheet is open, or one is being opened from the viewer, the tiles of the list behind it read no
+ * picture: they were read ahead of the sheet's own (Risu answers one at a time), and the sheet waited on every one.
+ * What was read already still shows; the rest are read once the sheet is closed.
+ */
+let holdTiles = false;
+/** Pictures come in together: one redraw for the lot, a moment after the first, not one whole redraw per picture. */
+let redrawSoon: ReturnType<typeof setTimeout> | null = null;
+const pictureCame = (): void => { if (!redrawSoon) redrawSoon = setTimeout(() => { redrawSoon = null; changed(); }, 50); };
 
 export function onCharacters(redraw: () => void): void { changed = redraw; }
+/** The window says whether a character's sheet is up (or on its way): the list's tiles behind it hold their reads. */
+export function holdCharacterTiles(on: boolean): void { holdTiles = on; }
 /** The character the sheet is editing, and the bot whose chat the list is open on (for the tabs kept in other files). */
 export const currentCharacter = (): CharacterRecord | undefined => current();
 export const openBot = (): string => botOf(editing.scope);
@@ -141,9 +154,14 @@ function openOn(row: CharacterRecord, scope: Scope): void {
 }
 
 /** Reads both rosters and their folders: on a visit to the list, and after every change made here. */
-export async function loadCharacters(force = false): Promise<void> {
-  if (!force && Date.now() - asked < 1500) return;
+export function loadCharacters(force = false): Promise<void> {
+  if (!force && Date.now() - asked < 1500) return listRead ?? Promise.resolve();
   asked = Date.now();
+  const read: Promise<void> = readLists().finally(() => { if (listRead === read) listRead = null; });
+  listRead = read;
+  return read;
+}
+async function readLists(): Promise<void> {
   try {
     target = { session_id: '', character_id: '', ...actions()?.characterTarget?.() };
     const reply = await actions()?.request?.(`/v1/characters?session_id=${encodeURIComponent(target.session_id)}&character_id=${encodeURIComponent(target.character_id)}`) as { characters?: CharacterRecord[]; global?: CharacterRecord[] } | undefined;
@@ -214,11 +232,11 @@ export async function moveRosters(place: RosterStoreMode, step: ConvertStep): Pr
 /** A character's picture: the picture of the costume on now, else the reference picture, else the example shot. The listing has those two ready, or a picture is read by its hash. */
 const pictures = new Map<string, string>();
 const reading = new Set<string>();
-function pictureOf(record: CharacterRecord): string {
+function pictureOf(record: CharacterRecord, read = true): string {
   const row = record as CharacterRecord & { ref_preview_url?: string; example_preview_url?: string; ref_hash?: string; example_hash?: string };
   const worn = String(costumesOf(record)[Number(record.active_costume) || 0]?.image_hash || '');
   // No picture of the costume worn: its 기본 expression picture, when 감정 에셋 has one (sprite-pictures.ts).
-  if (!worn) { const face = spritePicture(record, Number(record.active_costume) || 0, changed); if (face) return face; }
+  if (!worn) { const face = read ? spritePicture(record, Number(record.active_costume) || 0, pictureCame) : spriteKept(record, Number(record.active_costume) || 0); if (face) return face; }
   const hash = worn || String(row.ref_hash || row.example_hash || ''), ready = worn ? '' : row.ref_preview_url || row.example_preview_url || '';
   const key = hash || ready.slice(0, 96);
   if (!key) return '';
@@ -232,9 +250,10 @@ function pictureOf(record: CharacterRecord): string {
       return url;
     } catch { /* read by its hash below */ }
   }
+  if (!read) return '';
   if (hash && !reading.has(hash)) {
     reading.add(hash);
-    void getCharRefAssetBytes(hash).then(bytes => { pictures.set(key, bytes?.byteLength ? URL.createObjectURL(new Blob([bytes])) : ''); }, () => { pictures.set(key, ''); }).finally(() => { reading.delete(hash); changed(); });
+    void getCharRefAssetBytes(hash).then(bytes => { pictures.set(key, bytes?.byteLength ? URL.createObjectURL(new Blob([bytes])) : ''); }, () => { pictures.set(key, ''); }).finally(() => { reading.delete(hash); pictureCame(); });
   }
   return '';
 }
@@ -246,7 +265,7 @@ function byHash(hash: string): string {
   if (kept !== undefined) return kept;
   if (!reading.has(hash)) {
     reading.add(hash);
-    void getCharRefAssetBytes(hash).then(bytes => { pictures.set(hash, bytes?.byteLength ? URL.createObjectURL(new Blob([bytes])) : ''); }, () => { pictures.set(hash, ''); }).finally(() => { reading.delete(hash); changed(); });
+    void getCharRefAssetBytes(hash).then(bytes => { pictures.set(hash, bytes?.byteLength ? URL.createObjectURL(new Blob([bytes])) : ''); }, () => { pictures.set(hash, ''); }).finally(() => { reading.delete(hash); pictureCame(); });
   }
   return '';
 }
@@ -259,7 +278,7 @@ export function charPicture(row: string): string {
   if (row === '코스튬 기본 표정') {
     const costumes = record ? costumesOf(record) : []; const index = Math.max(0, Math.min(at, costumes.length - 1));
     if (!record || costumes[index]?.image_hash) return '';
-    return spritePicture(record, index, changed) || (index === 0 ? byHash(String(record.ref_hash || '')) : '');
+    return spritePicture(record, index, pictureCame) || (index === 0 ? byHash(String(record.ref_hash || '')) : '');
   }
   return byHash(String((row === '예시 그림' ? record?.example_hash : row === '대표 그림' ? record?.ref_hash : '') || ''));
 }
@@ -292,7 +311,7 @@ function items(query: Query): Item[] {
   const back: Item[] = scopeNow === 'other' && other ? [['‹ 채팅 목록', other.name, '', BOTS, avatarOf(other)]] : [];
   const tile = (row: CharacterRecord): Item => {
     const count = costumesOf(row).length;
-    return [row.name, [GENDER[String(row.gender || '')] || '', count > 1 ? `코스튬 ${count}벌` : ''].filter(Boolean).join(' · '), (row as { disabled?: boolean }).disabled ? '!꺼짐' : '', String(row.id), pictureOf(row)];
+    return [row.name, [GENDER[String(row.gender || '')] || '', count > 1 ? `코스튬 ${count}벌` : ''].filter(Boolean).join(' · '), (row as { disabled?: boolean }).disabled ? '!꺼짐' : '', String(row.id), pictureOf(row, !holdTiles || String(row.id) === editing.id)];
   };
   if (words) return [...back, ...list.filter(row => [row.name, ...(row.aliases || []), row.original, row.appearance, row.attire].join(' ').toLowerCase().includes(words)).map(tile)];
   const here = inside[scopeNow];
@@ -487,7 +506,7 @@ export function costumePicture(index: number): string {
   const record = current();
   if (!record) return '';
   const hash = String(costumesOf(record)[index]?.image_hash || '');
-  return hash ? byHash(hash) : spritePicture(record, index, changed);
+  return hash ? byHash(hash) : spritePicture(record, index, pictureCame);
 }
 /** Whether the costume on the sheet is the default one, and whether they are a boy in it (가슴 or 성기 in the row). */
 export function costumeState(): { index: number; male: boolean } {
@@ -593,14 +612,23 @@ export const CHAR_ASSETS: AssetJob = {
 
 /** A person of the roster by a name they go by (this chat's before the shared ones): a button outside the window opens their sheet. */
 export async function findCharacter(name: string): Promise<{ global: boolean; id: string } | null> {
-  await loadCharacters(true);
   const wanted = name.trim().toLowerCase();
   if (!wanted) return null;
-  for (const scope of ['session', 'global'] as Scope[]) {
-    const row = rows[scope].find(one => [one.name, one.given_name, ...(one.aliases || [])].some(called => String(called || '').trim().toLowerCase() === wanted));
-    if (row) return { global: scope === 'global', id: String(row.id) };
-  }
-  return null;
+  const look = (): { global: boolean; id: string } | null => {
+    for (const scope of ['session', 'global'] as Scope[]) {
+      const row = rows[scope].find(one => [one.name, one.given_name, ...(one.aliases || [])].some(called => String(called || '').trim().toLowerCase() === wanted));
+      if (row) return { global: scope === 'global', id: String(row.id) };
+    }
+    return null;
+  };
+  // The read the visit to the list began, or one just done: looked through, not read again (the viewer's 수정 read both
+  // rosters twice over). Read afresh when it is older, or does not have them (added since that read began).
+  if (listRead) await listRead;
+  else if (Date.now() - asked >= 1500) { await loadCharacters(true); return look(); }
+  const hit = look();
+  if (hit) return hit;
+  await loadCharacters(true);
+  return look();
 }
 
 export const CHAR_LIST: Provider = {

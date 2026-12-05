@@ -655,3 +655,20 @@ test('a character file carries the voice card, the faces and the pictures, and b
     assert.throws(() => g.api.readBundle('{"characters":[]}', 'session'), /캐릭터 목록이 없어요/);
   } finally { delete globalThis.__OMNI_REPLY_STREAMING__; }
 });
+
+test('findSpriteKnown: a face known without the bot read (Omni\'s own, the bot\'s pictures as listed); undefined while they must be listed', async () => {
+  const f = await fixture([['미선_sad', 'assets/sad.png', 'png']]);
+  f.api.forgetEmotionPool();
+  const light = { id: f.bot.id, index: f.bot.index };
+  assert.equal(await f.api.findSpriteKnown(f.person, 'sad', light), undefined, 'the bot\'s pictures never listed: findSprite must read it');
+  await f.api.findSprite(f.person, 'sad', f.bot);
+  const getChar = risuai.getCharacterFromIndex;
+  let reads = 0;
+  risuai.getCharacterFromIndex = async index => { reads++; return getChar(index); };
+  try {
+    assert.equal((await f.api.findSpriteKnown(f.person, 'sad', light))?.path, 'assets/sad.png', 'listed once: known');
+    f.api.emotionData().made.push({ bot: 'bot', person: 't-misun', face: 'angry', name: 'omni_오미선_angry.png', path: 'assets/mine.png', registered: true, at: 1 });
+    assert.equal((await f.api.findSpriteKnown(f.person, 'angry', light))?.source, 'omni');
+    assert.equal(reads, 0, 'the bot not read');
+  } finally { risuai.getCharacterFromIndex = getChar; }
+});
