@@ -29,7 +29,7 @@ const BG_PICKS: readonly ViewerBgPick[] = ['auto', 'jev', 'embedding', 'off'];
  * bgBlur: 배경 흐림, the stage background's blur in px (3 as it always was; 0 sharp).
  */
 export interface ViewerPrefs { bgBlur: number; auto: boolean; voice: boolean; sfx: boolean; sfxText: boolean; skipWords: string; speed: ViewerSpeed; textSize: ViewerTextSize; placeModule: boolean; bgPick: ViewerBgPick; breathe: boolean; bounce: boolean; outline: ViewerOutline; stageReach: number; revealBase64: boolean; cgSize: CgSize; floatResume: boolean; floatCenter: boolean; menuResume: boolean; menuCenter: boolean; elements: boolean; backTile: boolean; backX: number; backY: number }
-export type CgSize = 1 | 2 | 3;
+export type CgSize = 1 | 2 | 3 | 4;
 export const STAGE_REACHES: readonly number[] = [1, 2, 3, 4, 5, 0];
 export const BG_BLURS: readonly number[] = [0, 1, 2, 3, 5, 8, 12];
 const TEXT_SIZES: readonly ViewerTextSize[] = ['small', 'normal', 'large', 'xlarge'];
@@ -60,7 +60,7 @@ function normalize(raw: unknown): ViewerPrefs {
     outline: (['w', 'k'] as const).filter(c => typeof r.outline === 'string' && r.outline.includes(c)).join('') as ViewerOutline,
     stageReach: typeof r.stageReach === 'number' && STAGE_REACHES.includes(r.stageReach) ? r.stageReach : 3,
     revealBase64: r.revealBase64 === true,
-    cgSize: r.cgSize === 2 || r.cgSize === 3 ? r.cgSize : 1,
+    cgSize: r.cgSize === 2 || r.cgSize === 3 || r.cgSize === 4 ? r.cgSize : 1,
     // The floating pair is new over the chat: up only once switched on (the menu's pair was always there).
     floatResume: r.floatResume === true, floatCenter: r.floatCenter === true,
     menuResume: r.menuResume !== false, menuCenter: r.menuCenter !== false,

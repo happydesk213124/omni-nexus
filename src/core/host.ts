@@ -22,6 +22,20 @@ export function risuHost(): RisuHost | undefined {
   return g.risuai ?? g.Risuai;
 }
 
+/**
+ * Asks Risu for the data permission once, as the plugin starts. PocketRisu asks for it on the first write that needs
+ * it, and when that is given it fails the write that was waiting ("다음 요청부터 적용"). That first write was often
+ * the one putting a reply's finished pictures into its message, after an update changed the display module: the
+ * pictures stayed in the gallery and the message went back to spinners, and a tap drew them again on the quota.
+ * Asked here, the question comes before anything is written.
+ */
+let dataAsked: Promise<boolean> | undefined;
+export function askDataPermission(): Promise<boolean> {
+  const host = risuHost();
+  if (typeof host?.requestPluginPermission !== 'function') return Promise.resolve(true);
+  return dataAsked ??= Promise.resolve(host.requestPluginPermission('db')).then(Boolean, () => false);
+}
+
 /** True when the host exposes a callable method of that name. */
 export function hostHas(method: string): boolean {
   return typeof risuHost()?.[method] === 'function';

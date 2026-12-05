@@ -105,7 +105,9 @@ export const STATIC_CSS = `
 [x-omni-vn] [data-vn-menu]{position:absolute;left:18px;right:18px;bottom:16px;display:flex;align-items:center;gap:2px;z-index:4}
 [x-omni-vn] [data-vn-menu] button{height:30px;min-width:30px;padding:0 9px;font-size:11.5px;border-radius:8px;background:transparent;border-color:transparent;color:#d8cfb4}
 [x-omni-vn] [data-vn-act="bgm"]{width:64px}
-[x-omni-vn] [data-vn-act="rate"]{margin-right:auto}
+[x-omni-vn] [data-vn-act="hidebox"]{margin-right:auto}
+/* A narrow phone: 전체 alone, or the row with 1.75× ran past the arrows. */
+@media (max-width:420px){[x-omni-vn] [data-vn-act="hidebox"] span{display:none}}
 /* 배속: the voice's speeds (TTS 설정's list, as the floating TTS viewer's 1× opens them), over the menu while open. */
 [x-omni-vn] [data-vn-rates]{display:none;position:absolute;left:50%;bottom:58px;translate:-50% 0;z-index:6;width:max-content;max-width:calc(100% - 24px);flex-wrap:wrap;justify-content:center;gap:4px;padding:8px;border-radius:12px;background:rgba(10,9,17,.95);border:1px solid var(--line);box-shadow:0 8px 26px rgba(0,0,0,.5)}
 [x-omni-vn] [data-vn-rates] button{height:30px;min-width:46px;padding:0 9px;font-size:12px}
@@ -190,6 +192,10 @@ export const STATIC_CSS = `
 [x-omni-vn] [x-vn-st] [data-omnitts-tail],[x-omni-vn] [x-vn-st] [data-omnitts-play]{display:none!important}
 /* 요소 편집 in the top bar, left of ⚙ (the reader's place for it): there while 요소 is on or 편집 open, lit while open. */
 [x-omni-vn] [data-vn-act="eledit"]{display:none;flex:none;white-space:nowrap;font-size:12px}
+/* The folded picture's size, left of 요소 편집 while it is folded: a square as big as the step it is at (stageCss). */
+[x-omni-vn] [data-vn-act="picsize"]{display:none;flex:none;align-items:center;justify-content:center;width:34px;min-width:0;padding:0}
+[x-omni-vn] [data-vn-act="picsize"]::after{content:"";box-sizing:border-box;width:var(--vn-sq,6px);height:var(--vn-sq,6px);border:1.5px solid currentColor;border-radius:2px}
+@media (hover:none),(pointer:coarse){[x-omni-vn] [data-vn-act="picsize"]{width:40px}}
 /* 편집's own 닫기, at the panel's top right by its title. */
 [x-omni-vn] [data-vn-edit] [data-vn-edx]{position:absolute;top:8px;right:10px;padding:4px 12px;border-radius:999px;border:1px solid var(--line);color:#efe9da;font:600 12px/1.4 system-ui,sans-serif;font-style:normal;cursor:pointer}
 [x-omni-vn] [data-vn-edit]{position:absolute;top:104px;right:0;width:min(84%,330px);max-height:calc(100% - 104px - clamp(136px,26%,200px) - 24px);overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:12px;z-index:7;display:flex;flex-direction:column;gap:8px;
@@ -301,7 +307,7 @@ const CHIPS = Array.from({ length: CAST_CHIPS }, (_, i) => `<button data-vn-act=
 // VOICE and AUTO sit up top: the bottom row keeps 기록 · 나레이션 · BGM · 효과음 and the arrows, big enough for a finger on a phone.
 // 최신 is beside 메시지's foot (it was next to 기록, and a finger meant for 기록 took it); VOICE opens 소리's panel under it.
 export const FRAME = `<div data-vn-bg></div><div data-vn-cast></div><div data-vn-cg></div><button data-vn-act="zoom" type="button" aria-label="접힌 삽화 크기"></button><button data-vn-act="back" type="button" aria-label="이전"><b>◀</b><span>이전</span></button><div data-vn-stickers></div><div data-vn-pop><b data-vn-spin></b><i data-vn-popx>닫기</i></div><div data-vn-groupbar><div data-vn-gb="select"><b>☑️</b><span>선택</span></div><div data-vn-gb="group"><b>🔗</b><span>그룹화</span></div><div data-vn-gb="split"><b>✂️</b><span>분리</span></div><div data-vn-gb="absent"><b>🙈</b><span>없는것 숨김</span></div></div>
-<div data-vn-hud><div data-vn-clock></div><div data-vn-busy></div><button data-vn-act="pink" type="button" title="이 답장의 분홍 칸 전체 생성" aria-label="이 답장의 분홍 칸 전체 생성">전체 생성</button><button data-vn-act="eledit" type="button">요소 편집</button><button data-vn-act="set" type="button" aria-label="뷰어 설정">⚙</button><button data-vn-act="cast" type="button" aria-label="이 답장의 TTS 캐릭터 설정">👨‍👩‍👧‍👦</button><button data-vn-act="voice" type="button">VOICE</button><button data-vn-act="auto" type="button">AUTO</button><button data-vn-act="close" type="button" aria-label="닫기">✕</button></div><div data-vn-sound></div>
+<div data-vn-hud><div data-vn-clock></div><div data-vn-busy></div><button data-vn-act="pink" type="button" title="이 답장의 분홍 칸 전체 생성" aria-label="이 답장의 분홍 칸 전체 생성">전체 생성</button><button data-vn-act="picsize" type="button" aria-label="삽화 크기" title="삽화 크기"></button><button data-vn-act="eledit" type="button">요소 편집</button><button data-vn-act="set" type="button" aria-label="뷰어 설정">⚙</button><button data-vn-act="cast" type="button" aria-label="이 답장의 TTS 캐릭터 설정">👨‍👩‍👧‍👦</button><button data-vn-act="voice" type="button">VOICE</button><button data-vn-act="auto" type="button">AUTO</button><button data-vn-act="close" type="button" aria-label="닫기">✕</button></div><div data-vn-sound></div>
 <div data-vn-box></div><div data-vn-log></div>
 <button data-vn-act="msgs" type="button">메시지</button><div data-vn-msgwrap><div data-vn-msgs></div><button data-vn-act="newest" type="button" aria-label="최신 답장으로">최신 ▸</button></div>
 <button data-vn-act="tags" type="button">태그</button><div data-vn-tagbar>${TAG_BAR}<div data-vn-counts>${COUNT_BAR}</div></div>
@@ -309,7 +315,7 @@ export const FRAME = `<div data-vn-bg></div><div data-vn-cast></div><div data-vn
 <button data-vn-act="elems" type="button">요소</button><div data-vn-edit></div><div data-vn-choices></div>
 <div data-vn-note></div><div data-vn-cgchips>${CHIPS}</div><div data-vn-cgbar><button data-vn-act="cgfull" type="button">⛶ 전체화면</button><button data-vn-act="cgroll" type="button" aria-label="이 삽화 리롤">🎲 리롤</button><button data-vn-act="cgtags" type="button" aria-label="샷 태그 수정">🔮 샷 태그</button><button data-vn-act="cgclose" type="button">▲ 접기</button></div>
 <div data-vn-dock><button data-vn-act="cgprev" type="button" aria-label="이전 삽화">◀</button><button data-vn-act="cgfit" type="button" aria-label="맞춤 / 채움">🔍</button><button data-vn-act="cgnext" type="button" aria-label="다음 삽화">▶</button><button data-vn-act="cgback" type="button">닫기</button></div>
-<div data-vn-menu><button data-vn-act="log" type="button">기록</button><button data-vn-act="narr" type="button">나레이션</button><button data-vn-act="bgm" type="button">BGM</button><button data-vn-act="sfx" type="button">효과음</button><button data-vn-act="rate" type="button" aria-label="음성 배속"></button><button data-vn-act="first" type="button" aria-label="이 답장의 처음">◀</button><button data-vn-act="prev" type="button" aria-label="이전">◀</button><button data-vn-act="next" type="button" aria-label="다음">▶</button><button data-vn-act="last" type="button" aria-label="이 답장의 끝">▶</button></div><div data-vn-rates></div>`;
+<div data-vn-menu><button data-vn-act="log" type="button">기록</button><button data-vn-act="narr" type="button">나레이션</button><button data-vn-act="bgm" type="button">BGM</button><button data-vn-act="sfx" type="button">효과음</button><button data-vn-act="rate" type="button" aria-label="음성 배속"></button><button data-vn-act="hidebox" type="button" aria-label="전체화면 (글 상자 숨기기)">전체<span>화면</span></button><button data-vn-act="first" type="button" aria-label="이 답장의 처음">◀</button><button data-vn-act="prev" type="button" aria-label="이전">◀</button><button data-vn-act="next" type="button" aria-label="다음">▶</button><button data-vn-act="last" type="button" aria-label="이 답장의 끝">▶</button></div><div data-vn-rates></div>`;
 
 /** A person's place on stage: an oval with their name until their picture comes. */
 export const personHtml = (name: string): string => `<div data-vn-sil style="--c:${accentOf(name)}"><b>${esc(name)}</b></div>`;
@@ -345,8 +351,10 @@ export interface StageState {
   count?: string;
   /** The reply's last CG: coming in, folded at the top, shown again, or full screen. */
   cgView?: 'open' | 'fold' | 'show' | 'full';
-  /** Folded, how big it stays at the top (its + button): 1 the small thumb, 2 and 3 bigger. */
+  /** Folded, how big it stays (its + button, the square up top): 1 the small thumb, 2 and 3 bigger, 4 big in the middle. */
   cgSize?: number;
+  /** 전체화면: the line's box and every button but the arrows (and 전체화면, to come back) gone, the stage left bare. */
+  bare?: boolean;
   /** The folded picture's bottom-left corner in the frame, px, where its + stands: absent until the picture is measured. */
   zoomAt?: { left: number; top: number };
   /** The cast of the picture on show, c1 first ('' a name unknown): chips over its bar while it is big. */
@@ -426,12 +434,21 @@ const SPOTS: Record<number, number[]> = { 1: [50], 2: [33, 67], 3: [24, 50, 76] 
  */
 const foldHeight = (size: number | undefined): string => size === 3 ? '45%' : size === 2 ? '30%' : '84px';
 /**
+ * Where the folded picture stands: up at the right, or at 4 in the middle of the stage as big as it goes between the
+ * top bar and the bottom row, a picture in a visual novel (under the line's box: the box comes after it, at its z-index).
+ */
+const foldPlace = (size: number | undefined): string => size === 4
+  ? 'left:50%!important;right:auto!important;top:50%!important;bottom:auto!important;height:calc(100% - 104px)!important;width:auto!important;max-width:96%!important;max-height:calc(100% - 104px)!important;translate:-50% -50%;opacity:1;z-index:3'
+  : `left:auto!important;right:12px!important;top:60px!important;bottom:auto!important;height:${foldHeight(size)}!important;width:auto!important;max-width:${size === 2 || size === 3 ? '60%' : '120px'}!important;max-height:${foldHeight(size)}!important;translate:0 0;opacity:.92;z-index:4`;
+/** The square in the size button, as big as the step the picture is at. */
+const FOLD_SQUARE = ['6px', '9px', '12px', '16px'];
+/**
  * The + inside the folded picture at its bottom-left corner (its own translate keeps it 4px in): its width is the
  * picture's, so the corner is known only from the picture as measured, and until then the + is not shown.
  */
 const foldZoom = (size: number | undefined, at: StageState['zoomAt']): string => !at ? ''
   : `[x-omni-vn] [data-vn-act="zoom"]{display:inline-flex;left:${Math.round(at.left)}px;top:${Math.round(at.top)}px}`
-  + `[x-omni-vn] [data-vn-act="zoom"]::after{content:"${size === 3 ? '−' : '+'}"}`;
+  + `[x-omni-vn] [data-vn-act="zoom"]::after{content:"${size === 4 ? '−' : '+'}"}`;
 /** The chips shown over a big picture's bar: c1·하쿠키 (a long name cut short), or c1 alone for a name unknown. */
 const chipLabel = (name: string): string => { const chars = [...name.replace(/[\u0000-\u001f]/g, '').trim()]; return chars.length > 12 ? `${chars.slice(0, 11).join('')}…` : chars.join(''); };
 const castChips = (chips: readonly string[] | undefined): string => (chips ?? []).slice(0, CAST_CHIPS).map((name, i) =>
@@ -477,7 +494,8 @@ export function stageCss(s: StageState): string {
     // Folded, the picture is a thumb above the people (their z-index is at most 3): a head in front of it hid it.
     // Every place is !important, here and below: the picture is the chat's <img> cloned with its inline style, and a
     // picture drawn in a spinner's slot carries inset:0 and object-fit there (it put the big one's middle on the frame's corner).
-    s.cg && s.cgView === 'fold' ? `[x-omni-vn] :is(img,div)[x-vn-cg="${s.cg}"]{display:block;left:auto!important;right:12px!important;top:60px!important;bottom:auto!important;height:${foldHeight(s.cgSize)}!important;width:auto!important;max-width:${s.cgSize === 2 || s.cgSize === 3 ? '60%' : '120px'}!important;max-height:${foldHeight(s.cgSize)}!important;translate:0 0;rotate:0deg;border-width:2px!important;animation:none;opacity:.92;z-index:4}`
+    s.cg && s.cgView === 'fold' ? `[x-omni-vn] :is(img,div)[x-vn-cg="${s.cg}"]{display:block;${foldPlace(s.cgSize)};rotate:0deg;border-width:2px!important;animation:none}`
+      + `[x-omni-vn] [data-vn-act="picsize"]{display:inline-flex;--vn-sq:${FOLD_SQUARE[(s.cgSize ?? 1) - 1] ?? FOLD_SQUARE[0]}}`
       // A picture's box is the picture: both sides auto under both limits keeps its own shape (a replaced element's
       // limits are met keeping its ratio). With the height set, a wide one held to the width limit stood in a box
       // as tall as ever, blank above and below it. The frame of one still being drawn has no shape but its own.
@@ -513,6 +531,11 @@ export function stageCss(s: StageState): string {
     s.bgm ? '[x-omni-vn] [data-vn-menu] [data-vn-act="bgm"]{color:var(--gold)}[x-omni-vn] [data-vn-act="bgm"]::after{content:"❚❚"}' : '',
     // A narrow phone's row has no room for the × (the list it opens says what the figure is).
     s.rate !== undefined ? `[x-omni-vn] [data-vn-act="rate"]::after{content:"${Number(s.rate)}×"}@media (max-width:380px){[x-omni-vn] [data-vn-act="rate"]::after{content:"${Number(s.rate)}"}}` : '',
+    // 전체화면: only the stage (its people, picture and stickers) and the bottom row's arrows, with 전체화면 lit to come back.
+    // Hidden, not removed: everything keeps its place, and a tap is read by the viewer (any tap off the arrows comes back).
+    s.bare ? '[x-omni-vn] > :not([data-vn-bg],[data-vn-cast],[data-vn-cg],[data-vn-stickers],[data-vn-menu]){visibility:hidden!important;pointer-events:none!important}'
+      + '[x-omni-vn] [data-vn-menu] > :not([data-vn-act="first"],[data-vn-act="prev"],[data-vn-act="next"],[data-vn-act="last"],[data-vn-act="hidebox"]){visibility:hidden}'
+      + '[x-omni-vn] [data-vn-menu] [data-vn-act="hidebox"]{color:var(--gold)}' : '',
     s.rates ? '[x-omni-vn] [data-vn-rates]{display:flex}[x-omni-vn] [data-vn-menu] [data-vn-act="rate"]{color:var(--gold)}' : '',
     s.tags ? '[x-omni-vn] [data-vn-tagbar]{translate:0 0}[x-omni-vn] [data-vn-act="tags"]{opacity:0}' : '',
     s.tags && s.counts ? `[x-omni-vn] [data-vn-counts]{display:flex}[x-omni-vn] [data-vn-tagbar] [data-vn-act="mcounts"]{background:rgba(227,194,122,.28)}[x-omni-vn] [data-vn-range]::after{content:${JSON.stringify(s.counts)}}[x-omni-vn] [data-vn-cnum="min"]::after{content:${JSON.stringify(s.counts.split('~')[0] ?? '')}}[x-omni-vn] [data-vn-cnum="max"]::after{content:${JSON.stringify(s.counts.split('~')[1] ?? s.counts)}}` : '',

@@ -11,6 +11,7 @@
 
 import { VERSION } from './core/constants';
 import { dbg } from './core/debug';
+import { askDataPermission } from './core/host';
 import { installNativeBridge, ready } from './bridge/native';
 import { installUiContractGlobals } from './bridge/ui-globals';
 import { installSettingsUx } from './settings-ux/mount';
@@ -25,6 +26,8 @@ import { restorePendingShotAssets } from './storage/shot-character';
 import { installOmniViewer } from './viewer/omni-viewer';
 import { installQuickSetup } from './settings-ux/quick-setup';
 
+// First of all: Risu's data permission, before any write could be the one its question fails (core/host.ts).
+void askDataPermission().catch(() => {});
 installUiContractGlobals();
 // Before the frozen UI boots: its chat output listener goes through the same one as ours (chat-output.ts).
 installChatOutputHub();
