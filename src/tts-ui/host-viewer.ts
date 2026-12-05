@@ -154,6 +154,8 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
   async function paintMini(): Promise<void> {
     const node=deckSlots()?.mini;
     if(!node){miniSignature='';return;}
+    // Under 옴니 뷰어 nobody sees it: it is painted when the viewer closes (onViewerUncovered), not on every line read there.
+    if(viewerCovering())return;
     const s=ttsData().settings,state=omniTts.player.status,current=omniTts.current;
     const next=JSON.stringify([s.enabled,state==='playing',current?.messageId,current?.segment.id,current?.segment.text]);
     if(next===miniSignature)return;miniSignature=next;

@@ -14,6 +14,8 @@ export class TtsQueue<T> {
   private backgroundActive = 0;
   private limit = 5;
   private backgroundLimit = 5;
+  /** Slots kept free of background jobs (for the line being played); never the only slot. */
+  private reserved = 0;
   onChange: () => void = () => {};
   get status(): { active: number; waiting: number } { return { active: this.active, waiting: this.jobs.size - this.active }; }
   configure(limit: number, background: number): void {
@@ -21,6 +23,8 @@ export class TtsQueue<T> {
     this.backgroundLimit = Math.max(1, Math.min(this.limit, Math.floor(background) || 1));
     this.pump();
   }
+  reserve(slots: number): void { this.reserved = Math.max(0, Math.floor(slots) || 0); this.pump(); }
+  private get backgroundRoom(): number { return Math.min(this.backgroundLimit, Math.max(1, this.limit - this.reserved)); }
   request(key: string, run: () => Promise<T>, priority = 1): Promise<T> {
     const existing = this.jobs.get(key);
     if (existing) { if (priority > 0) existing.backgroundPriority = Math.min(priority, existing.backgroundPriority ?? priority); existing.priority = Math.min(priority, existing.priority); this.pump(); return existing.promise; }
@@ -54,7 +58,7 @@ export class TtsQueue<T> {
   }
   private pump(): void {
     while (this.active < this.limit) {
-      const next = [...this.jobs.values()].filter(j => !j.started && (j.priority === 0 || this.backgroundActive < this.backgroundLimit)).sort((a, b) => a.priority - b.priority)[0];
+      const next = [...this.jobs.values()].filter(j => !j.started && (j.priority === 0 || this.backgroundActive < this.backgroundRoom)).sort((a, b) => a.priority - b.priority)[0];
       if (!next) break;
       next.started = true;
       const background = next.priority > 0;

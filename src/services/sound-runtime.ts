@@ -1,6 +1,7 @@
 import type { SoundItem, SoundKind } from '../core/sound-types';
 import { uuid } from '../core/util/text';
 import { dbg } from '../core/debug';
+import { quiet } from '../core/util/quiet';
 import { SoundPlayer } from '../providers/sound/player';
 import { AUDIO_EXTENSIONS, sfxHintOf, sfxMarksProblem, sniffAudioMime } from '../domain/sound/audio';
 import { BGM_DRAW, bgmForBot, bgmPool, drawBgm, drawBgmByScene, drawBgmFromPool, exactSfx, glossarySfx, guessSfx, tagScore } from '../domain/sound/match';
@@ -139,7 +140,9 @@ export class OmniSoundRuntime {
     clearTimeout(this.moduleTimer);
     this.moduleTimer = setTimeout(() => {
       this.lastModule = wanted;
-      void ensureSoundModules(soundData()).catch(error => { this.lastModule = ''; this.notice = String((error as Error).message || error); });
+      // Every module of Risu's is read and written for it: not between two steps of a reader (an effect made for a line
+      // plays from memory meanwhile).
+      void quiet(3000, 60_000).then(() => ensureSoundModules(soundData())).catch(error => { this.lastModule = ''; this.notice = String((error as Error).message || error); });
     }, 300);
   }
   list(kind: SoundKind): SoundItem[] { return kind === 'bgm' ? soundData().bgm : soundData().sfx; }
@@ -387,7 +390,16 @@ export class OmniSoundRuntime {
   private async learn(word: string, key: string): Promise<void> {
     const data = soundData(), row = data.glossary.find(r => r.sfxKey === key);
     if (row) row.terms = soundTags([...row.terms, word]); else data.glossary.push({ id: uuid(), terms: [word], sfxKey: key, enabled: true });
-    data.unknownTerms = data.unknownTerms.filter(w => w !== word); await saveSoundData();
+    data.unknownTerms = data.unknownTerms.filter(w => w !== word); this.saveLater();
+  }
+  /**
+   * What the glossary learned and the words nobody knew are saved once the reader's hands rest, and once for all of
+   * them: each save copied the whole store (every track and effect) and wrote it, as a line with a new word came up,
+   * and the effect waited for it before it sounded.
+   */
+  private saving?: Promise<void>;
+  private saveLater(): void {
+    this.saving ||= quiet(3000, 30_000).then(() => { this.saving = undefined; return saveSoundData(); }).catch(error => { this.saving = undefined; dbg('sound.save', { message: String((error as Error)?.message || error) }, 'warn'); });
   }
   /**
    * A word the glossary does not know: JEV or the LLM picks a listed effect or
@@ -590,7 +602,7 @@ export class OmniSoundRuntime {
     const ask = missing.filter(i => !this.noMatch().has(normalizeSoundTag(parts[i]!)));
     if (ask.length) { const resolved = await this.resolveSfx(ask.map(i => parts[i]!), context); ask.forEach((i, k) => { found[i] = resolved[k] ?? null; }); }
     const unknown = parts.filter((part, i) => !found[i] && !data.unknownTerms.includes(part));
-    if (unknown.length) { data.unknownTerms = [...new Set(unknown), ...data.unknownTerms].slice(0, 200); await saveSoundData(); }
+    if (unknown.length) { data.unknownTerms = [...new Set(unknown), ...data.unknownTerms].slice(0, 200); this.saveLater(); }
     const kept = parts.flatMap((part, i) => found[i] ? [{ part, item: found[i]! }] : []);
     const seconds = sfxPartSeconds(kept.map(row => row.part), data.settings.sfxMaxSec);
     return kept.map((row, i) => ({ item: row.item, seconds: seconds[i] }));
@@ -609,7 +621,7 @@ export class OmniSoundRuntime {
     const item = this.known(word, context) || (this.noMatch().has(normalizeSoundTag(word)) ? null : (await this.resolveSfx([word], context))[0]);
     if (item) return item;
     const data = soundData(), clean = word.trim().slice(0, 60);
-    if (clean && !data.unknownTerms.includes(clean)) { data.unknownTerms = [clean, ...data.unknownTerms].slice(0, 200); await saveSoundData(); }
+    if (clean && !data.unknownTerms.includes(clean)) { data.unknownTerms = [clean, ...data.unknownTerms].slice(0, 200); this.saveLater(); }
     return null;
   }
 }

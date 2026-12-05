@@ -25,12 +25,13 @@ import type { CutoutColor } from '../domain/emotion/cutout';
 import { generateT2i, getNaiQuotaDetail } from '../providers/nai/client';
 import { getNaiInflight } from '../providers/nai/http';
 import { sleep } from '../core/util/async';
+import { stepping } from '../core/util/quiet';
 import { compactHash } from '../domain/tts/segment';
 import { backgroundName, backgroundPlace, hashedPlace, placeKey, samePlace } from '../domain/viewer/place';
 import { modelForRequest, type T2iRequest } from '../providers/nai/payload';
 import { emotionData, loadEmotionData, noteSeenFaces, saveEmotionData, type EmotionMade } from '../storage/emotion-store';
 import { readOpenBot } from '../storage/current-bot';
-import { putCharacterAssetRows, removeCharacterAssetRows } from '../storage/shot-character';
+import { putCharacterAssetRows, removeCharacterAssetRows, shotsHeld } from '../storage/shot-character';
 import { drawingPresetId } from './preset-bindings';
 import { PLACE_SAMPLES } from '../config/place-samples';
 import { putSharedBackgrounds, removeSharedBackgrounds, sharedBackgroundRows } from './char-ref-module';
@@ -127,7 +128,8 @@ function cutBotPicture(c: TtsCharacter, face: string, bot: EmotionBot, costume: 
   if (!data.settings.autoCutout || data.checked.includes(path) || cutQueued.has(path)) return;
   cutQueued.add(path);
   cutting = cutting.catch(() => {}).then(async () => {
-    while (replyStreaming()) await sleep(1500);
+    // A picture read whole and cut pixel by pixel on the reader's thread: not while they step through 옴니 뷰어 either.
+    while (replyStreaming() || stepping(5000)) await sleep(1500);
     const now = await loadEmotionData();
     if (now.checked.includes(path) || !now.settings.autoCutout) return;
     const raw = await risuHost()?.readImage?.(path).catch(() => null);
@@ -602,11 +604,23 @@ export async function makeAhead(wants: ReadonlyArray<{ person: TtsCharacter; fac
 const POLL_MS = 1500;
 let registerTimer: ReturnType<typeof setTimeout> | undefined;
 const replyStreaming = (): boolean => { const live = Reflect.get(globalThis, '__OMNI_REPLY_STREAMING__'); return typeof live === 'function' && !!live(); };
+/**
+ * Pictures drawn while 옴니 뷰어 is read (a background for the scene, a face for a line) are held and put on the bot
+ * together once the reader's hands rest: the write is the whole bot read three times and written once, and between
+ * two steps it was a step that came late. The file and its record are saved already, so the viewer shows it meanwhile;
+ * the wait is capped, so a long read still gets them on the bot.
+ */
+const REGISTER_REST_MS = 8000, REGISTER_CAP_MS = 180_000;
+let registerWanted = 0;
 export function registerWhenIdle(): void {
   if (registerTimer) return;
+  registerWanted ||= Date.now();
   registerTimer = setTimeout(() => {
     registerTimer = undefined;
-    if (replyStreaming() || jobs.size) { registerWhenIdle(); return; }
+    // Nor while an illustration is on its way into the reply: its bake writes the bot too, and the two writes back to
+    // back were the bot read six times over in the second the reply ended.
+    if (replyStreaming() || jobs.size || shotsHeld() || (stepping(REGISTER_REST_MS) && Date.now() - registerWanted < REGISTER_CAP_MS)) { registerWhenIdle(); return; }
+    registerWanted = 0;
     void registerMadeSprites().catch(error => dbg('emotion.register', { message: String((error as Error)?.message || error) }, 'warn'));
   }, POLL_MS);
 }
@@ -640,7 +654,8 @@ async function registerNow(): Promise<void> {
     await putCharacterAssetRows({ id: botId, index }, rows.map(m => ({ name: m.name, path: m.path })));
     for (const m of rows) m.registered = true;
   }
-  forgetEmotionPool();
+  // The list of the bot's own pictures is not read again for this: what went on the bot is Omni's own, found by its
+  // record before that list is looked at (spriteNow, findBackground), and reading it is every module read whole.
   await saveEmotionData();
 }
 /**

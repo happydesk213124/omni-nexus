@@ -73,6 +73,8 @@ const PENDING_SHOTS_KEY = 'onx_pending_shot_assets';
 const SHOT_SAFETY_MS = 120_000;
 let shotHolds = 0, shotTimer: ReturnType<typeof setTimeout> | undefined;
 export function holdShotAssets(): void { shotHolds++; }
+/** Whether an image job is holding the bot's registrations for its bake (it writes the bot itself when it ends). */
+export const shotsHeld = (): boolean => shotHolds > 0;
 export function releaseShotAssets(): void {
   shotHolds = Math.max(0, shotHolds - 1);
   if (!shotHolds) void flushShotAssets().catch(error => console.warn('[omni] shot registration deferred', error));

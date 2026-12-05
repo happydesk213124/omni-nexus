@@ -52,7 +52,8 @@ import { chatWatchStart, chatWatchStop } from './chat-watch';
 import { CHAT_LIST, chatArea, messageAtCenter } from './chat-screen';
 import { replyAt } from '../domain/viewer/reply-at';
 import { syncViewerShortcuts, type ViewerFrom } from './shortcuts';
-import { BACKGROUND_BOX, PICTURE_BOX, screenImage, SPRITE_BOX } from './shrink';
+import { BACKGROUND_BOX, PICTURE_BOX, screenImage, screenImageKept, SPRITE_BOX } from './shrink';
+import { rested, touched } from '../core/util/quiet';
 import { imageAssetRef } from '../storage/stores';
 import { onSticker, choiceArmed, closeElementPop, disarmChoice, elementsAtEnd, elementsClick, elementsClose, elementsCss, elementsDown, elementsEditing, elementsForReply, elementsOpen, elementsPopOpen, elementsRelayLive, elementsShown, elementsSyncLive, elementsUp, toggleEdit, toggleElements } from './elements';
 
@@ -377,10 +378,15 @@ function sendBackground(made: EmotionSprite, who: EmotionBot): Promise<string> {
   const d = doc, layer = bgLayer, run = opened;
   job = (async () => {
     if (!d || !layer) return '';
-    const raw = await risuHost()?.readImage?.(made.path).catch(() => null);
-    const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
-    if (!bytes?.byteLength) { dbg('viewer.background', { message: `${made.path}: unreadable, drawn again` }, 'warn'); void forgetMade(made.shared ? SHARED_BOT : who.id, PLACE_PERSON, made.face).catch(() => {}); return ''; }
-    const id = key(made.path), src = await screenImage(made.path, bytes, BACKGROUND_BOX), holder = await d.createElement('div');
+    // Made for the screen already (the viewer opened before): its file is not read again for nothing.
+    let src = screenImageKept(made.path);
+    if (!src) {
+      const raw = await risuHost()?.readImage?.(made.path).catch(() => null);
+      const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
+      if (!bytes?.byteLength) { dbg('viewer.background', { message: `${made.path}: unreadable, drawn again` }, 'warn'); void forgetMade(made.shared ? SHARED_BOT : who.id, PLACE_PERSON, made.face).catch(() => {}); return ''; }
+      src = await screenImage(made.path, bytes, BACKGROUND_BOX);
+    }
+    const id = key(made.path), holder = await d.createElement('div');
     // Sent together: the bridge keeps their order.
     await Promise.all([holder.setAttribute('x-vn-bg', id), holder.setInnerHTML(`<img alt="" src="${src}">`), layer.appendChild(holder)]);
     await release(holder);
@@ -660,12 +666,20 @@ function nextReplyRequests(index: number, count: number): TtsRequest[] {
   return out;
 }
 /** The line's voice is being made or fetched (the player says loading, for this line): its spinner turns, a restyle each way. */
-let voiceWaiting = false, unsubscribeVoice: (() => void) | undefined;
+let voiceWaiting = false, voiceWaitTimer: ReturnType<typeof setTimeout> | undefined, unsubscribeVoice: (() => void) | undefined;
+/** A voice in hand is 'loading' for an instant: its spinner would turn on and off, a restyle each way, on every line stepped. It turns only for a wait this long. */
+const VOICE_WAIT_MS = 250;
+const voiceLoading = (): boolean => { const c = omniTts.current; return !!voiceKey && omniTts.player.status === 'loading' && !!c && `${c.messageId}:${c.segment.id}` === voiceKey; };
 function onVoiceChange(): void {
   if (!open) return;
-  const c = omniTts.current, now = !!voiceKey && omniTts.player.status === 'loading' && !!c && `${c.messageId}:${c.segment.id}` === voiceKey;
-  if (now === voiceWaiting) return;
-  voiceWaiting = now;
+  const now = voiceLoading();
+  if (now) {
+    if (!voiceWaiting) voiceWaitTimer ||= setTimeout(() => { voiceWaitTimer = undefined; if (!open || voiceWaiting || !voiceLoading()) return; voiceWaiting = true; void restyle().catch(() => {}); }, VOICE_WAIT_MS);
+    return;
+  }
+  clearTimeout(voiceWaitTimer); voiceWaitTimer = undefined;
+  if (!voiceWaiting) return;
+  voiceWaiting = false;
   void restyle().catch(() => {});
 }
 /** The line's voice, and the next lines' made meanwhile. 나레이션 off: narration is shown, never voiced (its voice is not even made). */
@@ -673,12 +687,28 @@ function voice(scene: ViewerScene): void {
   const request = requestOf(scene);
   if (!request) return;
   voiceKey = `${request.messageId}:${request.segment.id}`;
+  // Lines being readied ahead that have not started are let go (asked again below, once the reader rests on a line):
+  // none of them is in front of this line's voice.
+  omniTts.holdAhead(); askedFor = '';
   void omniTts.play([request], 0).catch(error => dbg('viewer.voice', { message: String(error) }, 'warn'));
   // The lines after it are made once the reader stays on one: stepped through, each step asked again for the window
   // moved on by a line, and what that set going (a voice made, kept in Risu's store) stood in the next step's way.
   clearTimeout(voicesAheadTimer);
   const here = at;
-  voicesAheadTimer = setTimeout(() => { if (open && at === here && !stepping && !pendingSteps) voicesAhead(); }, AHEAD_PAUSE_MS);
+  voicesAheadTimer = setTimeout(() => { if (open && at === here && !stepping && !pendingSteps) { voicesAhead(); effectsAhead(); } }, AHEAD_PAUSE_MS);
+}
+/**
+ * The effects of the next lines are matched and cut while the reader rests on one (the chat does this for what is on
+ * screen; the viewer did it on the step itself: a word the glossary does not know asked JEV as its line came up).
+ */
+const EFFECT_LINES_AHEAD = 8;
+function effectsAhead(): void {
+  if (!viewerPrefs().sfx) return;
+  const words: Array<{ text: string; context: string }> = [];
+  for (const scene of scenes.slice(at + 1, at + 1 + EFFECT_LINES_AHEAD)) {
+    for (const cue of cues) if (cue.kind === 'sfx' && cue.start >= scene.start - 400 && cue.start <= scene.end) words.push({ text: cue.text, context: withSfxHint(scene.text, sfxHintOf(cue.context || '').hint) });
+  }
+  if (words.length) void omniSound.prepareEffects(words).catch(error => dbg('viewer.sfx.ahead', { message: String(error) }, 'warn'));
 }
 /** How long the reader stays on a line before the lines after it are made (voices, faces): a pause, not a step. */
 const AHEAD_PAUSE_MS = 450;
@@ -931,12 +961,16 @@ function sendFace(m: Member, place: SafeElement, sprite: EmotionSprite, still: (
   const job = (async () => {
     await yieldTurn();
     if (!wanted()) return;
-    const raw = await risuHost()?.readImage?.(sprite.path).catch(() => null);
-    const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
-    if (!bytes?.byteLength) { if (sprite.source === 'omni' && bot && m.person) void forgetMade(bot.id, m.person.id, sprite.face, sprite.costume ?? 0).catch(() => {}); return; }
-    await yieldTurn();
-    if (!wanted()) return;
-    const src = await screenImage(sprite.path, bytes, SPRITE_BOX, viewerPrefs().outline);
+    // Made for the screen already (the viewer opened before, with this line around it): its file is not read again.
+    let src = screenImageKept(sprite.path, viewerPrefs().outline);
+    if (!src) {
+      const raw = await risuHost()?.readImage?.(sprite.path).catch(() => null);
+      const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
+      if (!bytes?.byteLength) { if (sprite.source === 'omni' && bot && m.person) void forgetMade(bot.id, m.person.id, sprite.face, sprite.costume ?? 0).catch(() => {}); return; }
+      await yieldTurn();
+      if (!wanted()) return;
+      src = await screenImage(sprite.path, bytes, SPRITE_BOX, viewerPrefs().outline);
+    }
     await yieldTurn();
     if (!doc || run !== opened || !wanted()) return;
     const id = key(sprite.path), holder = await doc.createElement('div');
@@ -1149,6 +1183,8 @@ function watchPending(): void {
     const count = Array.isArray(found) ? found.length : await found.length();
     const was = slotsShown; slotsShown = count;
     if (was < 0 || count >= was) return;
+    // The bake itself says so (rereadBaked): one read of the reply for it, not this one too.
+    if (bakedDue || Date.now() - bakedRead < 3000) return;
     await load(messageIndex, true, 'fresh');
     await render();
   })().catch(error => dbg('viewer.pending', { message: String(error) }, 'warn')), 2500);
@@ -1159,11 +1195,14 @@ function stopPending(): void { clearInterval(pendingTimer); pendingTimer = undef
  * stream's previews, and 🎲 리롤 / 🔮 샷 태그 waited for them to be saved). Read again once Risu has drawn it; a few
  * bakes in a row are one read, after the last.
  */
-let bakedTimer: ReturnType<typeof setTimeout> | undefined;
+let bakedTimer: ReturnType<typeof setTimeout> | undefined, bakedDue = false, bakedRead = 0;
 function rereadBaked(): void {
   clearTimeout(bakedTimer);
+  bakedDue = true;
   bakedTimer = setTimeout(() => {
+    bakedDue = false;
     if (!open || streaming || messageIndex < 0) return;
+    bakedRead = Date.now();
     void load(messageIndex, true, 'fresh').then(() => render()).catch(error => dbg('viewer.baked', { message: String(error) }, 'warn'));
   }, 600);
 }
@@ -1711,6 +1750,8 @@ let pendingSteps = 0, stepping = false, burstTimer: ReturnType<typeof setTimeout
 let stepDir: 1 | -1 = 1;
 /** `burst`: 광클. Those taps are gathered and drawn once they pause, so a burst is one jump. */
 function queueStep(delta: number, burst = false): void {
+  // What can wait (a voice written to the cache, a picture put on the bot, a store saved) waits for the hands to rest.
+  touched();
   pendingSteps += delta;
   if (stepping) return;
   clearTimeout(burstTimer);
@@ -2592,6 +2633,7 @@ export async function openViewer(from: ViewerFrom = 'resume'): Promise<void> {
     // Behind it the chat's TTS buttons and window go quiet until it closes.
     setViewerCovering(true);
     voiceWaiting = false; unsubscribeVoice?.(); unsubscribeVoice = omniTts.subscribe(onVoiceChange);
+    omniTts.keepSlot(true);
     // Taps first: ✕ has to work even when the reply cannot be read. Only while open: closed, it costs Risu nothing.
     clickId = await doc.addEventListener('click', (e: HostPoint) => onClick(e));
     keysOn = true; logSel = -1;
@@ -2627,6 +2669,7 @@ export async function closeViewer(): Promise<void> {
 }
 async function takeDown(): Promise<void> {
   kept = source ? { head: replyHead(source), fired: new Set(fired) } : null;
+  rested(); omniTts.keepSlot(false);
   open = false; epoch++; clearTimeout(autoTimer); autoDue = 0; clearInterval(positionTimer); clearInterval(awayTimer); if (away) closeInspect(); away = false; stopPending();
   clearInterval(shotWatch); shotWatch = undefined; unsubscribeVoice?.(); unsubscribeVoice = undefined;
   if (markTimer) flushMarks();

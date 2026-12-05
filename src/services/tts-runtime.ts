@@ -415,6 +415,18 @@ export class OmniTtsRuntime {
       return this.audio({ ...p, fishId, signature }, priority, valid, false);
     }
   }
+  /**
+   * The reader stepped on (옴니 뷰어): lines being readied ahead that have not started are let go, and the ones being
+   * prepared stop. Their turn comes again when the reader rests on a line (prefetch); meanwhile none of them is in
+   * front of the line stepped to, and none of their work lands between two steps.
+   */
+  holdAhead(): void { this.viewport++; this.queue.retainBackground(new Set()); }
+  /**
+   * 옴니 뷰어 open: a slot is kept for the line being heard (where there is more than one), so lines made ahead never
+   * hold them all and the line the reader steps to starts at once, not behind a whole other line. The chat's own
+   * reading ahead keeps every slot, as it always had.
+   */
+  keepSlot(on: boolean): void { this.queue.reserve(on ? 1 : 0); }
   async prefetch(requests: TtsRequest[]): Promise<void> {
     await this.init();
     const s = ttsData().settings;

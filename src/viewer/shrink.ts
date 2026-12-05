@@ -48,6 +48,8 @@ export async function screenImage(path: string, bytes: Uint8Array, box: { width:
   while (made.size > KEEP) made.delete(made.keys().next().value!);
   return url;
 }
+/** The picture as made already for the screen (its file need not be read again); undefined when it never was, or was let go. */
+export const screenImageKept = (path: string, outline = ''): string | undefined => made.get(outline ? `${path}|${outline}` : path);
 /** A picture read from its file (its reply too old for the chat to draw it): enough for full screen on a phone. */
 export const PICTURE_BOX = { width: 1080, height: 1600, quality: 0.86 };
 /** A standing figure fills at most the stage's height: this much is enough on a phone's dense screen. */

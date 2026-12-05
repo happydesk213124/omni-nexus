@@ -100,9 +100,9 @@ test('faces asked together wait in one line, in order: the first is drawn, the r
   const made = await Promise.all(runs);
   assert.equal(f.host.naiRequests.length - before, 3, 'three faces, three drawings');
   assert.equal(f.api.spriteJobPlace(key('angry')), -1);
-  // Their registration on the bot runs behind: waited out here, so it never lands in the next test's bot.
-  const listed = async () => (await risuai.getCharacterFromIndex(0)).additionalAssets.map(a => a[1]);
-  for (let i = 0; i < 60; i++) { const now = await listed(); if (made.every(one => now.includes(one.path))) break; await new Promise(r => setTimeout(r, 100)); }
+  // Their registration on the bot runs behind: waited out here (by this module's own records: a path is a counter the
+  // fake host starts again for each test, so an earlier test's late registration may have put the same paths here).
+  for (let i = 0; i < 80 && !f.api.emotionData().made.every(m => m.registered); i++) await new Promise(r => setTimeout(r, 100));
 });
 
 test('a person deleted from the roster: every face Omni drew of them goes from the records and the bot\'s assets; another person\'s and the bot\'s own stay', async () => {
@@ -111,12 +111,12 @@ test('a person deleted from the roster: every face Omni drew of them goes from t
   const made = [await f.api.makeSprite(f.person, 'happy', f.bot, true), await f.api.makeSprite(f.person, 'angry', f.bot, true)];
   f.api.emotionData().made.push({ bot: 'bot', person: 'char:other', face: 'happy', name: 'omni_다른_happy.png', path: 'assets/other.png', registered: true, at: 1 });
   f.api.emotionData().seen[f.person.id] = ['happy'];
-  const listed = async () => (await risuai.getCharacterFromIndex(0)).additionalAssets.map(a => a[1]);
-  for (let i = 0; i < 60; i++) { const now = await listed(); if (made.every(one => now.includes(one.path))) break; await new Promise(r => setTimeout(r, 100)); }
+  const listed = async () => (await risuai.getCharacterFromIndex(0)).additionalAssets.map(a => a[0]);
+  for (let i = 0; i < 80 && !f.api.emotionData().made.every(m => m.registered); i++) await new Promise(r => setTimeout(r, 100));
   assert.equal(await f.api.deleteFacesOf([f.person.id, 'char:nobody'], f.bot), 2, 'both of theirs');
   const rows = await listed();
-  assert.ok(made.every(one => !rows.includes(one.path)), 'out of the bot\'s assets: ' + rows);
-  assert.ok(rows.includes('assets/own-sad.png'), 'the bot\'s own picture stays');
+  assert.ok(made.every(one => !rows.includes(one.name)), 'out of the bot\'s assets: ' + rows);
+  assert.ok(rows.includes('오미선_sad.png'), 'the bot\'s own picture stays');
   assert.deepEqual(f.api.emotionData().made.map(m => m.person), ['char:other'], 'another person\'s faces stay');
   assert.equal(f.api.emotionData().seen[f.person.id], undefined, 'and what was seen of them is forgotten');
   assert.equal(await f.api.deleteFacesOf([f.person.id], f.bot), 0, 'nothing left of theirs');
@@ -511,13 +511,13 @@ test('감정 에셋 비우기: Omni\'s faces of the bot go from the records and 
   await f.api.upsertCharacter(unifiedSessionIdForCharacter('bot'), { name: '오미선', aliases: ['미선', 'Misun'], gender: 'girl', appearance: 'girl, black hair, short hair, blue eyes' });
   const made = await f.api.makeSprite(f.person, 'happy', f.bot, true);
   await f.api.makeBackground('library, indoors', f.bot, true);
-  const listed = async () => (await risuai.getCharacterFromIndex(0)).additionalAssets.map(a => a[1]);
-  for (let i = 0; i < 40 && !(await listed()).includes(made.path); i++) await new Promise(r => setTimeout(r, 100));
-  assert.ok((await listed()).includes(made.path), 'registered on the bot first');
+  const listed = async () => (await risuai.getCharacterFromIndex(0)).additionalAssets.map(a => a[1]), names = async () => (await risuai.getCharacterFromIndex(0)).additionalAssets.map(a => a[0]);
+  for (let i = 0; i < 80 && !f.api.emotionData().made.every(m => m.registered); i++) await new Promise(r => setTimeout(r, 100));
+  assert.ok((await names()).includes(made.name), 'registered on the bot first (by name: the fake host numbers paths anew for each test)');
   assert.equal(await f.api.madeSpriteCount('bot'), 1, 'one face (the background is no face)');
   assert.equal(await f.api.clearMadeSprites(await f.api.currentEmotionBot()), 1);
   assert.equal(await f.api.madeSpriteCount('bot'), 0);
-  assert.ok(!(await listed()).includes(made.path), 'out of the bot\'s assets');
+  assert.ok(!(await names()).includes(made.name), 'out of the bot\'s assets');
   assert.ok((await listed()).includes('assets/own-sad.png'), 'the bot\'s own picture stays');
   assert.equal((await f.api.findSprite(f.person, 'happy', f.bot))?.source, 'bot', 'happy is no longer Omni\'s');
   assert.ok(f.api.emotionData().made.some(m => m.person === f.api.PLACE_PERSON), 'the background stays');

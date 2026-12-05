@@ -120,7 +120,8 @@ export async function commitStreamOutput(input: Record<string, unknown>): Promis
     // and the message is found by its id (Risu keeps it for the whole reply).
     const inline = !!row.lineAttachments && group.every(r=>Number.isInteger(r.request.inline_block));
     const host = risuHost();
-    const character = await host?.getCharacterFromIndex?.(Number(request.char_index));
+    // The bot is read whole (every chat it has) only where it is checked: a streaming block is found by its message id.
+    const character = inline ? null : await host?.getCharacterFromIndex?.(Number(request.char_index));
     const chat = await host?.getChatFromIndex?.(Number(request.char_index), Number(request.chat_index));
     const index = inline ? (chat?.message ?? []).findIndex((m: { chatId?: unknown; id?: unknown } | null) => String(m?.chatId || m?.id || '') === request.host_message_id) : Number(input.message_index);
     const msg = Number.isInteger(index) && index >= 0 ? chat?.message?.[index] : null;

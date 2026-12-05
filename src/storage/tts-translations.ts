@@ -1,4 +1,5 @@
 import { risuHost } from '../core/host';
+import { quiet } from '../core/util/quiet';
 
 const KEY = 'omnitts.translations';
 export class TtsTranslationCache {
@@ -20,7 +21,15 @@ export class TtsTranslationCache {
     return value;
   }
   put(key: string, value: string): void { this.entries.set(key, value); }
-  async flush(): Promise<void> {
+  /**
+   * Saved once the reader's hands rest, and once for every line translated meanwhile: the store is one key, every
+   * entry of it sent again on each save (up to 5 MB), and lines made ahead are translated one after another.
+   */
+  private saving?: Promise<void>;
+  flush(): Promise<void> {
+    return this.saving ||= quiet(2000, 30_000).then(() => { this.saving = undefined; return this.write(); }, error => { this.saving = undefined; throw error; });
+  }
+  private async write(): Promise<void> {
     let bytes = [...this.entries].reduce((n, [k, v]) => n + 2 * (k.length + v.length), 0);
     for (const [k, v] of this.entries) {
       if (bytes <= 5 * 1024 * 1024 && this.entries.size <= 2000) break;
@@ -31,5 +40,5 @@ export class TtsTranslationCache {
     this.tail = result;
     await result;
   }
-  async clear(): Promise<void> { this.entries.clear(); await this.flush(); }
+  async clear(): Promise<void> { this.entries.clear(); await this.write(); }
 }

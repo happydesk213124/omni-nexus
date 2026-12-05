@@ -23,6 +23,24 @@ test('five running Fish requests reserve slots and the latest user request prece
   await Promise.all([...jobs,click]);await tick();assert.equal(queue.status.active,0);
 });
 
+test('a slot kept for the line being played (옴니 뷰어 open): lines made ahead leave it free, and it is never the only slot',async()=>{
+  const queue=new api.TtsQueue(),started=[],running=[];
+  const run=id=>()=>{started.push(id);const task=deferred();running.push(task);return task.promise;};
+  queue.configure(3,3);queue.reserve(1);
+  const ahead=Array.from({length:3},(_,i)=>queue.request('a'+i,run(i),i+1));
+  await tick();assert.deepEqual(started,[0,1],'two of three slots for the lines ahead');
+  const played=queue.request('played',run('played'),0);
+  await tick();assert.deepEqual(started,[0,1,'played'],'the line stepped to starts at once, behind none of them');
+  queue.reserve(0);await tick();
+  assert.deepEqual(started,[0,1,'played'],'every slot is busy: the third line ahead still waits');
+  for(const task of running)task.resolve('ok');await tick();
+  assert.deepEqual(started,[0,1,'played',2]);
+  running.at(-1).resolve('ok');await Promise.all([...ahead,played]);
+  const single=new api.TtsQueue(),began=[];single.configure(1,1);single.reserve(1);
+  const only=single.request('only',()=>{began.push('only');return Promise.resolve(1);},1);
+  await only;assert.deepEqual(began,['only'],'one slot is never held back from the lines ahead');
+});
+
 test('same synthesis in different messages joins one job, including a priority upgrade',async()=>{
   const queue=new api.TtsQueue();queue.configure(1,1);
   const occupied=deferred();const blocker=queue.request('block',()=>occupied.promise);

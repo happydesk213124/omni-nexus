@@ -1,10 +1,13 @@
 import { risuHost } from '../core/host';
 import { bytesToBase64Async, base64ToBytes } from '../core/util/bytes';
+import { quiet } from '../core/util/quiet';
 import { compactHash } from '../domain/tts/segment';
 
 interface CacheMeta { signature: string; bytes: number; used: number }
 interface AudioRow { signature: string; base64: string }
 const PREFIX = 'omnitts.cache.';
+/** Audio waiting to be written that is held in memory for the reader's sake: past this it is written anyway. */
+const HOLD_BYTES = 6 * 1024 * 1024;
 export class TtsAudioCache {
   private api?: SafeLocalPluginStorage;
   private index: Record<string, CacheMeta> = {};
@@ -15,6 +18,9 @@ export class TtsAudioCache {
   private memory = new Map<string, ArrayBuffer>();
   private memoryBytes = 0;
   private pending = new Map<string, { audio: ArrayBuffer; generation: number }>();
+  /** Clips on their way to storage, and whether the index has rows not yet saved: the last of them saves it once. */
+  private writing = 0;
+  private dirty = false;
   get bytes(): number { return Object.values(this.index).reduce((sum, row) => sum + row.bytes, 0); }
   get count(): number { return Object.keys(this.index).length; }
   private init(): Promise<void> {
@@ -70,8 +76,15 @@ export class TtsAudioCache {
     const pending = { audio, generation };
     this.pending.set(signature, pending);
     this.remember(signature, audio);
+    this.writing++;
     try {
       await this.init();
+      // Turning it to text and sending it to storage is work between the reader's steps (옴니 뷰어, Enter after Enter):
+      // it waits for their hands to rest. `pending` plays it meanwhile; with much in hand already it is not held longer.
+      let held = 0;
+      for (const row of this.pending.values()) held += row.audio.byteLength;
+      if (held < HOLD_BYTES) await quiet();
+      if (generation !== this.epoch) return;
       const base64 = await bytesToBase64Async(audio);
       await this.serial(async () => {
         if (generation !== this.epoch) return;
@@ -81,9 +94,14 @@ export class TtsAudioCache {
         await this.api!.setItem(PREFIX + key, { signature, base64 });
         if (generation !== this.epoch) return;
         this.index[key] = { signature, bytes, used: Date.now() };
-        await this.trim();
+        this.dirty = true;
+        // The index holds every clip's row: written once for the clips going in together, by the last of them.
+        if (this.writing <= 1) await this.trim();
       });
-    } finally { if (this.pending.get(signature) === pending) this.pending.delete(signature); }
+    } finally {
+      if (this.pending.get(signature) === pending) this.pending.delete(signature);
+      if (--this.writing === 0 && this.dirty) void this.serial(() => this.trim()).catch(() => { /* the next clip written saves it */ });
+    }
   }
   /** Drops one clip so the next request synthesizes it again. */
   async remove(signature: string): Promise<void> {
@@ -114,6 +132,7 @@ export class TtsAudioCache {
       used -= meta.bytes; delete this.index[key];
     }
     await this.api!.setItem(PREFIX + 'index', this.index);
+    this.dirty = false;
   }
   async clear(): Promise<void> {
     this.epoch++;

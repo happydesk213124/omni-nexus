@@ -294,7 +294,9 @@ test('옴니 뷰어 over a restricted SafeDOM: while the line\'s voice is being 
     });
     const spinner = () => page.evaluate(() => { const n = document.querySelector('[x-omni-vn] [data-vn-voicewait]'); return n ? getComputedStyle(n).display : 'gone'; });
     await page.waitForFunction(() => /목소리가 오는 중/.test(document.querySelector('[x-omni-vn] [data-vn-text]')?.textContent || ''));
-    await page.waitForFunction(() => getComputedStyle(document.querySelector('[x-omni-vn] [data-vn-voicewait]')).display === 'block');
+    // It turns only for a wait (a voice in hand is 'loading' for an instant), so it comes on after the line is up: looked for on a
+    // clock, the headless page's frames being too few to find it by.
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('[x-omni-vn] [data-vn-voicewait]')).display === 'block', null, { polling: 30 });
     const corner = await page.evaluate(() => { const box = document.querySelector('[x-omni-vn] [data-vn-box]').getBoundingClientRect(), s = document.querySelector('[x-omni-vn] [data-vn-voicewait]').getBoundingClientRect(); return { right: box.right - s.right, bottom: box.bottom - s.bottom }; });
     assert.ok(corner.right < 60 && corner.bottom < 80, 'at the box\'s bottom right: ' + JSON.stringify(corner));
     await page.waitForFunction(() => getComputedStyle(document.querySelector('[x-omni-vn] [data-vn-voicewait]')).display === 'none');
