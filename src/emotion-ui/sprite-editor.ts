@@ -34,9 +34,10 @@ async function readPicture(path: string): Promise<Uint8Array | null> {
   return bytes?.byteLength ? bytes : null;
 }
 export function cutoutNote(outcome: CutoutOutcome, asked: CutoutColor): string {
-  if (outcome.result === 'cut') return `${outcome.color === 'black' ? '검은' : '흰'} 배경을 지웠어요.`;
+  // No colour: the picture was see-through already, and only the specks left around it went.
+  if (outcome.result === 'cut') return outcome.color ? `${outcome.color === 'black' ? '검은' : '흰'} 배경을 지웠어요.` : '배경에 남은 작은 점을 지웠어요.';
   if (outcome.result === 'transparent') return '이미 배경이 투명한 그림이에요.';
-  if (outcome.result === 'mixed') return asked === 'auto' ? '가장자리 색이 섞여 있어 자동으로는 지우지 않았어요. 흰 배경·검은 배경을 직접 골라 보세요.' : '지울 배경을 찾지 못했어요.';
+  if (outcome.result === 'mixed') return asked === 'auto' ? '가장자리에 흰 배경도 검은 배경도 없어 지우지 않았어요.' : '지울 배경을 찾지 못했어요.';
   return '이 그림은 여기서 읽을 수 없어요.';
 }
 

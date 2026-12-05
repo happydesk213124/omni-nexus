@@ -49,22 +49,46 @@ test('the outline\'s blend with the background turns see-through by how close it
   assert.ok(px[i] < 200, `its white share taken out: ${px[i]}`);
 });
 
-test('already see-through: nothing is done; a mixed edge (a room behind them): nothing unless a colour is picked', () => {
+test('already see-through: nothing is done; a mixed edge: white and black are both tried, the one taking more kept', () => {
   const w = 32, h = 40;
   const clear = picture(w, h, [255, 255, 255]);
   for (let p = 0; p < w * h; p++) if (alpha(clear, w, p % w, Math.floor(p / w)) === 255 && (p % w < 6)) clear[p * 4 + 3] = 0;
   const before = clear.slice();
   assert.equal(cutoutPixels(clear, w, h).result, 'transparent');
   assert.deepEqual(clear, before, 'untouched');
+  // Half the edge green, a little black on it too: white takes more, so white it is.
   const room = picture(w, h, [255, 255, 255]);
   for (let x = 0; x < w; x++) for (let y = 0; y < h / 2; y++) room.set([90, 120, 60, 255], (y * w + x) * 4);
-  const kept = room.slice();
-  assert.equal(cutoutPixels(room, w, h).result, 'mixed');
-  assert.deepEqual(room, kept, 'untouched');
-  // Picked by hand: the white part joined to the edge goes.
-  assert.equal(cutoutPixels(room, w, h, { color: 'white' }).result, 'cut');
-  assert.equal(alpha(room, w, 1, h - 2), 0);
-  assert.equal(alpha(room, w, 1, 1), 255, 'the green half stays');
+  for (let x = 0; x < 3; x++) room.set([0, 0, 0, 255], x * 4);
+  const out = cutoutPixels(room, w, h);
+  assert.equal(out.result, 'cut');
+  assert.equal(out.color, 'white');
+  assert.equal(alpha(room, w, 1, h - 2), 0, 'the white part joined to the edge went');
+  assert.equal(alpha(room, w, 10, 1), 255, 'the green half stays');
+  assert.equal(alpha(room, w, 1, 0), 255, 'the black bit stays: black took less');
+  // No white and no black on the edge at all: nothing done.
+  const grey = picture(w, h, [128, 128, 128]), kept = grey.slice();
+  assert.equal(cutoutPixels(grey, w, h).result, 'mixed');
+  assert.deepEqual(grey, kept, 'untouched');
+});
+
+test('specks left in the background go with it; a see-through picture loses only its specks', () => {
+  const w = 80, h = 80, px = picture(w, h, [255, 255, 255]);
+  // Noise in the white (too far from it to be filled): a 2×2 dot and a lone pixel.
+  for (const [x, y] of [[2, 30], [3, 30], [2, 31], [3, 31], [70, 2]]) px.set([150, 150, 150, 255], (y * w + x) * 4);
+  const out = cutoutPixels(px, w, h);
+  assert.equal(out.result, 'cut');
+  assert.equal(alpha(px, w, 2, 30), 0, 'the dot went');
+  assert.equal(alpha(px, w, 70, 2), 0, 'the lone pixel went');
+  assert.equal(alpha(px, w, 40, 40), 255, 'the figure stays');
+  // Cut already, a dot left beside it: 자동 takes the dot alone.
+  px.set([150, 150, 150, 255], (30 * w + 2) * 4);
+  const again = cutoutPixels(px, w, h);
+  assert.equal(again.result, 'cut');
+  assert.equal(again.color, undefined);
+  assert.equal(again.cleared, 1);
+  assert.equal(alpha(px, w, 2, 30), 0);
+  assert.equal(alpha(px, w, 40, 40), 255);
 });
 
 test('a figure cut off at the bottom and sides (its coat on the edge, the top plain) is taken unasked', () => {
@@ -76,11 +100,6 @@ test('a figure cut off at the bottom and sides (its coat on the edge, the top pl
   assert.equal(out.color, 'white');
   assert.equal(alpha(px, w, 0, 0), 0, 'the white above them went');
   assert.equal(alpha(px, w, 20, h - 2), 255, 'the coat stays');
-  // The same coat under a top that is not plain (a room, a window): still mixed.
-  const room = picture(w, h, [255, 255, 255]);
-  for (let y = Math.floor(h * 0.6); y < h; y++) for (let x = 0; x < w; x++) room.set([60, 60, 66, 255], (y * w + x) * 4);
-  for (let x = 0; x < w / 2; x++) room.set([90, 120, 60, 255], x * 4);
-  assert.equal(cutoutPixels(room, w, h).result, 'mixed');
 });
 
 test('the tolerance decides how far from the colour a pixel may be', () => {
