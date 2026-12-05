@@ -60,8 +60,9 @@ function activePresetId(want: string): string {
 /**
  * `wear`: the costume on now ('active'), the default one ('default': 감정 에셋's), or a costume by its number in the list.
  * `undressed`: 감정 에셋's 기본 nude, the clothes (상의·하의) and 무기/기타 left out; the nude tags are its own to add.
+ * `genitals: false`: the 성기 칸 left out (a costume's own picture is of its clothes, for the 옷장).
  */
-export function characterPreviewTags(rec: Partial<CharacterRecord>, wear: 'active' | 'default' | number = 'active', opts: { accessories?: boolean; undressed?: boolean } = {}): string {
+export function characterPreviewTags(rec: Partial<CharacterRecord>, wear: 'active' | 'default' | number = 'active', opts: { accessories?: boolean; undressed?: boolean; genitals?: boolean } = {}): string {
   const { costumes, active_costume } = ensureCostumes(rec);
   const worn = typeof wear === 'number' ? costumes[wear] || costumes[0]! : wear === 'default' ? costumes[0]! : costumes[active_costume] || costumes[0]!;
   const look = resolveCostumeFields(worn, costumes[0]!);
@@ -74,7 +75,7 @@ export function characterPreviewTags(rec: Partial<CharacterRecord>, wear: 'activ
     look.eye_color,
     card.character_height === false ? '' : formatHeightCaption(look.height, gender === 'girl' || gender === 'boy' || gender === 'other' ? gender : ''),
     card.character_age === false ? '' : formatAgeCaption(look.age),
-    look.penis_size,
+    opts.genitals === false ? '' : look.penis_size,
     // 부위별 칸: the whole person is in a preview, so every slot that applies goes.
     look.face, normalizeBreastSize(look.breast_size), look.upper_body, look.lower_body,
     opts.undressed ? joinTags(look.nude_upper, look.nude_lower) : joinTags(look.hands, look.shoes),
@@ -116,7 +117,8 @@ export async function generateCharacterPreview(body: Record<string, unknown>): P
   const model = modelForRequest(modelForFamily(nai, family));
   // `costume`: a costume by its number in the list (a costume's own picture); missing is the costume on now.
   const costume = body.costume == null || body.costume === '' ? NaN : Number(body.costume);
-  const looks = characterPreviewTags(rec, Number.isInteger(costume) && costume >= 0 ? costume : 'active');
+  // `wardrobe`: a costume's own picture (코스튬 카드 › 그리기), for the 옷장: its clothes, no 성기 칸.
+  const looks = characterPreviewTags(rec, Number.isInteger(costume) && costume >= 0 ? costume : 'active', body.wardrobe === true ? { genitals: false } : {});
   // framing:'reference' is what the 외형 side draws (a costume's 그리기, the 참고 그림): it says who, 1girl · 1boy, first.
   const rawPrompt = joinCharacterPreviewPrompt(joinTags(row.positive, body.framing === 'reference' ? withPersonCount(looks, rec.gender ?? rec.sex) : looks));
   // 최종 관문에 넘길 값 (underage.ts guardPicture): the one person a preview draws, in any costume they have.

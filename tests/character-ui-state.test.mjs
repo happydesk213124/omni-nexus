@@ -112,3 +112,15 @@ test('character sample uses the selected full costume, inheritance and bottoms w
  for(const tag of ['series','1boy','pink hair','long hair','gold eyes','robe','shorts','staff'])assert.ok(tags.includes(tag),tag);
  assert.doesNotMatch(tags,/\[base\]|wrong|1girl|black hair|trousers/);
 });
+test('a costume\'s own picture (옷장) leaves the 성기 칸 out; every other preview keeps it',async()=>{
+ const b=await build({entryPoints:['src/services/character-preview.ts'],bundle:true,write:false,format:'iife',globalName:'Preview'});
+ const c={TextEncoder,TextDecoder,Uint8Array,ArrayBuffer,URL,AbortController,Map,Set,setTimeout,clearTimeout};runInNewContext(b.outputFiles[0].text,c);
+ const rec={gender:'boy',costumes:[{name:'default',appearance:'1boy',hair_color:'black hair',age:'25',penis_size:'large penis',attire:'shirt',bottoms:'jeans'}],active_costume:0};
+ const full=c.Preview.characterPreviewTags(rec,0);
+ assert.ok(full.includes('large penis'),'a preview has it');
+ const wardrobe=c.Preview.characterPreviewTags(rec,0,{genitals:false});
+ assert.doesNotMatch(wardrobe,/penis/);
+ for(const tag of ['black hair','shirt','jeans'])assert.ok(wardrobe.includes(tag),tag);
+ const source=await readFile('src/services/costume-image.ts','utf8');
+ assert.match(source,/framing: 'reference', wardrobe: true/,'the costume card\'s 그리기 asks for it');
+});

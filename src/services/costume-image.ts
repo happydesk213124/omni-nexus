@@ -53,7 +53,7 @@ export async function clearCostumeImage(scope: string, characterId: string, pick
 /** A full-body shot of the character in this costume, drawn with the style in use, and kept as the costume's picture. */
 export async function generateCostumeImage(scope: string, characterId: string, pick: unknown, body: Record<string, unknown> = {}): Promise<ApiResult> {
   const { row, index } = await costumeOf(scope, characterId, pick);
-  const shot = await generateCharacterPreview({ ...body, character: row, costume: index, framing: 'reference' }) as Record<string, unknown>;
+  const shot = await generateCharacterPreview({ ...body, character: row, costume: index, framing: 'reference', wardrobe: true }) as Record<string, unknown>;
   const b64 = String(shot.image_b64 || '');
   if (!b64) throw new Error('전신샷을 그리지 못했습니다');
   return setCostumeImage(scope, characterId, index, u8ToArrayBuffer(base64ToBytes(b64)));
