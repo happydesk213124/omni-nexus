@@ -2622,7 +2622,9 @@ function libHtml(lib) {
     // noAdd: tabs where nothing is made (목소리 › 기본 목소리 holds the three slots only).
     + `<div class="grid${drag}" data-lib="${key}" data-drop="lib:${key}">${lib.add && !(lib.noAdd || []).includes(scope) && HOOKS.canAdd?.(key, scope) !== false ? `<button class="item add" data-open="${lib.sheet}" data-arg="${lib.add}"><span class="pic">${ic('plus', 26)}</span><b>${lib.add}</b></button>` : ''}${tiles}</div>${bar}`;
 }
-const tile = (id, mock) => { const sum = HOOKS.sum ? HOOKS.sum(id, mock) : mock; return `<button class="tile" data-go="${id}">${ic(id, 24)}<b>${AREAS[id].name}</b>${sum ? `<span>${sum}</span>` : ''}</button>`; };
+// The line under the name is always there, blank while its count is still being read: the tile is drawn at the height
+// it will have, and does not grow when the count comes.
+const tile = (id, mock) => { const sum = HOOKS.sum ? HOOKS.sum(id, mock) : mock; return `<button class="tile" data-go="${id}">${ic(id, 24)}<b>${AREAS[id].name}</b>${sum ? `<span>${sum}</span>` : '<span aria-hidden="true">&nbsp;</span>'}</button>`; };
 
 const lookHtml = () => `<div class="card"><div class="row col"><div class="name"><span>밝기</span></div><div class="ctl"><div class="seg">${[['sys', '시스템 따라'], ['light', '밝게'], ['dark', '어둡게']].map(([val, label]) => `<button data-set="theme" data-val="${val}" aria-pressed="${V.theme === val}">${label}</button>`).join('')}</div></div></div>`
   + `<div class="row"><div class="name"><span>색</span><em>${TINTS[V.tint].name}</em></div><div class="ctl">${Object.entries(TINTS).map(([key, tint]) => `<button class="swatch" data-set="tint" data-val="${key}" aria-pressed="${V.tint === key}" aria-label="${tint.name}" style="--c:${tint.d[0]}"></button>`).join('')}</div></div></div>`;
