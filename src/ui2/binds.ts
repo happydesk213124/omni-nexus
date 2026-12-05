@@ -117,7 +117,7 @@ const READ: Record<Special, (row: ShellRow) => unknown> = {
   },
   orient: () => { const [width, height] = naiDims(); return width > height ? 'l' : height > width ? 'p' : 's'; },
   // NAI 버전: 항상 V5만 wins over the per-scene choice (domain/nai/routing.ts), so it wins the reading too.
-  naiVer: () => (read('card.nai5_only') === true ? 'v5' : read('card.nai5_first') === true ? 'auto' : 'preset'),
+  naiVer: () => (read('card.nai5_only') === true ? 'v5' : read('card.nai4_only') === true ? 'v4' : read('card.nai5_first') === true ? 'auto' : 'preset'),
   // 그림 비율: 알아서 is card.auto_aspect; off, the shape the size in use has.
   aspect: () => (read('card.auto_aspect') === true ? 'auto' : READ.orient({} as ShellRow)),
   // 모든 그림에 · 보내는 방법: the two 1.x switches (참고 이미지, Vibe) as one choice. Both on sent no Vibe anyway
@@ -200,7 +200,7 @@ const WRITE: Record<Special, (value: unknown, row: ShellRow) => Record<string, u
     if (long === short) return value === 'l' ? { 'nai.width': 1216, 'nai.height': 832 } : { 'nai.width': 832, 'nai.height': 1216 };
     return value === 'l' ? { 'nai.width': long, 'nai.height': short } : { 'nai.width': short, 'nai.height': long };
   },
-  naiVer: value => ({ 'card.nai5_only': value === 'v5', 'card.nai5_first': value === 'auto' }),
+  naiVer: value => ({ 'card.nai5_only': value === 'v5', 'card.nai4_only': value === 'v4', 'card.nai5_first': value === 'auto' }),
   aspect: (value, row) => (value === 'auto' ? { 'card.auto_aspect': true } : { 'card.auto_aspect': false, ...WRITE.orient(value, row) }),
   keys: () => ({}),
   key: () => ({}),

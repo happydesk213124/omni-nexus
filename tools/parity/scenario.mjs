@@ -246,6 +246,17 @@ export async function runScenario(N, handles) {
     if (off.user_info_persona_only !== false) throw new Error('Persona-only must turn off');
     return {defaultOff:true,persists:true};
   });
+  // NAI 버전 › V4.5 항상 (card.nai4_only): new in 2.0.8, off by default; it persists, turns off, and V5 항상 stays its own.
+  await rec('settings.nai4_only_contract', async () => {
+    const initial = (await get('/v1/settings')).settings.card;
+    if (!('nai4_only' in initial)) return {unsupported:true};
+    if (initial.nai4_only !== false) throw new Error('V4.5 항상 must start off');
+    const on = (await put('/v1/settings', {card:{nai4_only:true}})).settings.card;
+    if (on.nai4_only !== true || on.nai5_only !== initial.nai5_only) throw new Error('V4.5 항상 must persist alone');
+    const off = (await put('/v1/settings', {card:{nai4_only:false}})).settings.card;
+    if (off.nai4_only !== false) throw new Error('V4.5 항상 must turn off');
+    return {defaultOff:true,persists:true};
+  });
   await rec('settings.pov_contract', async () => {
     const initial = (await get('/v1/settings')).settings.card;
     if (!('pov_mode' in initial)) return {unsupported:true};

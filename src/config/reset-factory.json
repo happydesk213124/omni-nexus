@@ -216,6 +216,7 @@
     "command_presets": [],
     "nai5_first": false,
     "nai5_only": false,
+    "nai4_only": false,
     "nai4_fallback": false,
     "nai5_speech": true,
     "studio_seed_lock": false,

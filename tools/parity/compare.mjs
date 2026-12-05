@@ -553,6 +553,9 @@ function expectedAssetChange(a,b,at) {
   // The scenario separately attempts to re-enable it and asserts L-number output.
   if (/\.value\.(?:settings|json)\.card\.llm_anchor_percent$/.test(at)) return a === true && b === false;
   if (/\.value\.(?:settings|json)\.card\.omni_helper_prompt$/.test(at)) return a === undefined && b === false;
+  // NAI 버전 › V4.5 항상 is new in 2.0.8 and opt-in; the scenario asserts it starts off, persists and turns back off.
+  // Only absent → off passes.
+  if (/\.value\.(?:settings|json)\.card\.nai4_only$/.test(at)) return a === undefined && b === false;
   // POV is opt-in; the scenario asserts it starts off, persists and turns back off. Only absent → off passes.
   if (/\.value\.(?:settings|json)\.card\.pov_mode$/.test(at)) return a === undefined && b === false;
   // 화면에 보이는 것만 (frame_tags) is new in 2.x and on by default; POV 손만 is opt-in. The scenario asserts how each
@@ -798,6 +801,7 @@ const NEW_ONLY_STEPS = new Map([
   ]),
   ['settings.stream_contract', v => v?.defaultOff === true && v.helperToggle === true && v.mandatoryOn === true && v.percentDisabled === true ? null : 'streaming settings contract failed'],
   ['settings.pov_contract', v => v?.defaultOff === true && v.persists === true ? null : 'POV setting contract broken'],
+  ['settings.nai4_only_contract', v => v?.defaultOff === true && v.persists === true ? null : 'V4.5 항상 setting contract broken'],
   ['settings.genitals_when_visible_contract', v => v?.defaultOff === true && v.persists === true ? null : 'genitals-when-visible setting contract broken'],
   // 화면에 보이는 것만 starts on, POV 손만 off; both persist and turn back.
   ['settings.frame_contract', v => v?.frameOn === true && v.handsOff === true && v.persists === true ? null : 'frame (on by default) / POV hands-only (off) setting contract broken'],

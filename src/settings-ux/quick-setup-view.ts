@@ -167,7 +167,7 @@ export function missingKeys(v: Pick<QuickView, 'answers' | 'saved'>): string[] {
 
 // ── review ──
 const IMAGES_TEXT: Record<QuickAnswers['images'], string> = { 1: '1장', 2: '1~2장', 3: '2~3장', 4: '3~4장' };
-const NAI_VER_TEXT: Record<QuickNaiVer, string> = { preset: '안 씀', v5: 'NAI5 항상', auto: 'LLM이 알아서' };
+const NAI_VER_TEXT: Record<QuickNaiVer, string> = { preset: '안 씀', v5: 'V5 항상', v4: 'V4.5 항상', auto: 'LLM이 알아서' };
 interface ReviewLine { label: string; value: string; changed: boolean }
 /** What will be set, in groups; a line whose answer differs from the one the sheet opened with is `changed`. */
 export function reviewGroups(a: QuickAnswers, initial: QuickAnswers, helperDefault: string): Array<{ title: string; lines: ReviewLine[] }> {

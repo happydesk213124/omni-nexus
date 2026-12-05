@@ -23,7 +23,7 @@ const KEY_ROWS: Record<QuickKey, [row: string, name: string, paste: string]> = {
   fishKey: ['qsFishKey', 'Fish Audio', '32자리 키 붙여 넣기'],
 };
 const CHOICES: Partial<Record<keyof QuickAnswers, readonly string[]>> = {
-  tagMode: ['stream', 'tagger'], sfxMatcher: ['auto', 'embedding-only', 'tag'], helper: ['aux', 'main', 'custom'], picker: ['jev', 'embedding', 'off'], naiVer: ['preset', 'v5', 'auto'],
+  tagMode: ['stream', 'tagger'], sfxMatcher: ['auto', 'embedding-only', 'tag'], helper: ['aux', 'main', 'custom'], picker: ['jev', 'embedding', 'off'], naiVer: ['preset', 'v5', 'v4', 'auto'],
 };
 const FLAGS: readonly (keyof QuickAnswers)[] = ['speech', 'pov', 'quality', 'ttsAuto', 'narration'];
 const esc = (text: unknown): string => String(text ?? '').replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char] || char));

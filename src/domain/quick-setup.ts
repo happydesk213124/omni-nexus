@@ -38,12 +38,12 @@ export interface QuickAnswers {
   narration: boolean;
   /** How an effect word finds its sound: the glossary and then the models, the embedding with the scene alone, or free word matching. */
   sfxMatcher: 'auto' | 'embedding-only' | 'tag';
-  /** NAI 버전: the style preset's own (안 씀), NAI5 for every shot, or the tagging model choosing per shot (card.nai5_only · nai5_first). */
+  /** NAI 버전: the style's 1순위 preset's own (안 씀), V5 or V4.5 for every shot, or the tagging model choosing per shot (card.nai5_only · nai4_only · nai5_first). */
   naiVer?: QuickNaiVer;
 }
-export type QuickNaiVer = 'preset' | 'v5' | 'auto';
+export type QuickNaiVer = 'preset' | 'v5' | 'v4' | 'auto';
 /** The answer the two saved switches read as: 항상 V5만 wins over the per-scene choice, as routing.ts has it. */
-export const quickNaiVerOf = (card: Record<string, unknown>): QuickNaiVer => (card.nai5_only === true ? 'v5' : card.nai5_first === true ? 'auto' : 'preset');
+export const quickNaiVerOf = (card: Record<string, unknown>): QuickNaiVer => (card.nai5_only === true ? 'v5' : card.nai4_only === true ? 'v4' : card.nai5_first === true ? 'auto' : 'preset');
 export interface QuickPlan {
   settings: { card: Record<string, unknown>; nai?: { api_key: string }; llm?: Record<string, unknown> };
   tts: { enabled: boolean; selector: 'llm' | 'jev' | 'embedding'; autoReply?: boolean; narration?: boolean; fishKey?: string; jevKey?: string };
@@ -132,7 +132,7 @@ export function planQuickSetup(a: QuickAnswers, helper: { endpoint: string; mode
       // Its share, like the comic share, is written only when it was changed (가끔 stands for a saved 30% too).
       typeof a.pov === 'boolean' ? { pov_mode: a.pov, ...(a.pov && a.povShare && !kept('povShare') ? { pov_ratio: a.povShare } : {}) } : {},
       // Both switches on reads as NAI5 항상: left as it opened, neither is written.
-      a.naiVer && !kept('naiVer') ? { nai5_only: a.naiVer === 'v5', nai5_first: a.naiVer === 'auto' } : {});
+      a.naiVer && !kept('naiVer') ? { nai5_only: a.naiVer === 'v5', nai4_only: a.naiVer === 'v4', nai5_first: a.naiVer === 'auto' } : {});
   }
   const router = a.routerKey.trim();
   const llm = a.helper === 'custom'

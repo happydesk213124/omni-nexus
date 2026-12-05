@@ -34,68 +34,48 @@ test('Medium effort applies only to V5 Full', () => {
   assert.equal(modelForFamily({ model: 'nai-diffusion-5-full', model_v4: 'nai-diffusion-4-full', effort_v5: 'high' }, 'v4'), 'nai-diffusion-4-full');
 });
 
-test('NAI5 first off uses selected model for every shot', () => {
-  assert.equal(
-    resolveShotFamily({ nai5_first: false }, { model: 'nai-diffusion-5-full' }, { complexity: 'simple' }),
-    'v5',
-  );
-  assert.equal(
-    resolveShotFamily({ nai5_first: false }, { model: 'nai-diffusion-4-5-full' }, { complexity: 'dynamic' }),
-    'v4',
-  );
+const P5 = { id: 'a', name: '5', positive: 'p', negative: 'n', model_family: 'v5' };
+const P4 = { id: 'b', name: '4', positive: 'p', negative: 'n', model_family: 'v4' };
+
+test('안 씀: every shot by the style\'s 1순위 preset\'s version, V5 with none; the shot\'s simple · dynamic is not read', () => {
+  assert.equal(resolveShotFamily({ presets: [P5, P4], active_preset_id: 'b' }, { complexity: 'dynamic' }), 'v4', '1순위 V4.5');
+  assert.equal(resolveShotFamily({ presets: [P4, P5], active_preset_id: 'a' }, { complexity: 'simple' }), 'v5', '1순위 V5');
+  assert.equal(resolveShotFamily({ presets: [P4, P5], active_preset_id: '' }, {}), 'v4', 'none picked: the first there is');
+  assert.equal(resolveShotFamily({ presets: [] }, { complexity: 'simple' }), 'v5', 'no preset: V5');
 });
 
-test('NAI5 only wins over first and the selected model', () => {
-  assert.equal(
-    resolveShotFamily(
-      { nai5_only: true, nai5_first: true },
-      { model: 'nai-diffusion-4-5-full' },
-      { complexity: 'simple' },
-    ),
-    'v5',
-  );
-  assert.equal(
-    taggerShouldUseV5Rules(
-      { nai5_only: true, nai5_first: false, presets: [], active_preset_id: '', secondary_preset_id: '' },
-      { model: 'nai-diffusion-4-5-full' },
-    ),
-    true,
-  );
+test('V5 항상 wins over V4.5 항상 and LLM이 알아서; V4.5 항상 wins over LLM이 알아서', () => {
+  assert.equal(resolveShotFamily({ nai5_only: true, nai4_only: true, nai5_first: true, presets: [P4] }, { complexity: 'simple' }), 'v5');
+  assert.equal(resolveShotFamily({ nai4_only: true, nai5_first: true, presets: [P5] }, { complexity: 'dynamic' }), 'v4');
+  assert.equal(taggerShouldUseV5Rules({ nai5_only: true, nai5_first: false, presets: [], active_preset_id: '', secondary_preset_id: '' }), true);
+  assert.equal(taggerShouldUseV5Rules({ nai4_only: true, nai5_first: true, presets: [P5], active_preset_id: 'a', secondary_preset_id: '' }), false);
 });
 
 test('comic shots are always V5', () => {
-  assert.equal(
-    resolveShotFamily(
-      { nai5_first: true, nai5_only: false },
-      { model: 'nai-diffusion-4-5-full' },
-      { complexity: 'simple', kind: 'comic' },
-    ),
-    'v5',
-  );
+  assert.equal(resolveShotFamily({ nai5_first: true, nai5_only: false }, { complexity: 'simple', kind: 'comic' }), 'v5');
+  assert.equal(resolveShotFamily({ nai4_only: true }, { kind: 'comic' }), 'v5', 'V4.5 항상 too');
 });
 
-test('NAI5 first on routes simple→V4 and dynamic/missing→V5', () => {
-  const card = { nai5_first: true };
-  const nai = { model: 'nai-diffusion-4-5-full' };
-  assert.equal(resolveShotFamily(card, nai, { complexity: 'simple' }), 'v4');
-  assert.equal(resolveShotFamily(card, nai, { complexity: 'dynamic' }), 'v5');
-  assert.equal(resolveShotFamily(card, nai, {}), 'v5');
+test('LLM이 알아서 routes simple→V4 and dynamic/missing→V5', () => {
+  const card = { nai5_first: true, presets: [P5, P4], active_preset_id: 'a' };
+  assert.equal(resolveShotFamily(card, { complexity: 'simple' }), 'v4');
+  assert.equal(resolveShotFamily(card, { complexity: 'dynamic' }), 'v5');
+  assert.equal(resolveShotFamily(card, {}), 'v5');
 });
 
 test('preset pick prefers matching family, else 1st', () => {
-  const v5 = { id: 'a', name: '5', positive: 'p', negative: 'n', model_family: 'v5' };
-  const v4 = { id: 'b', name: '4', positive: 'p', negative: 'n', model_family: 'v4' };
-  const card = { presets: [v5, v4], active_preset_id: 'a', secondary_preset_id: 'b' };
+  const card = { presets: [P5, P4], active_preset_id: 'a', secondary_preset_id: 'b' };
   assert.equal(pickPresetForFamily(card, 'v5')?.id, 'a');
   assert.equal(pickPresetForFamily(card, 'v4')?.id, 'b');
   assert.equal(pickPresetForFamily({ ...card, secondary_preset_id: '' }, 'v4')?.id, 'a');
 });
 
-test('tagger V5 rules when first/selected/preset is V5', () => {
-  const emptyCard = { nai5_first: false, presets: [], active_preset_id: '', secondary_preset_id: '' };
-  assert.equal(taggerShouldUseV5Rules(emptyCard, { model: 'nai-diffusion-4-5-full' }), false);
-  assert.equal(taggerShouldUseV5Rules({ ...emptyCard, nai5_first: true }, { model: 'nai-diffusion-4-5-full' }), true);
-  assert.equal(taggerShouldUseV5Rules(emptyCard, { model: 'nai-diffusion-5-full' }), true);
+test('tagger V5 rules as the shots go: 안 씀 by the 1순위 preset (V5 with none), LLM이 알아서 always', () => {
+  const card = { nai5_first: false, presets: [P4, P5], active_preset_id: 'a', secondary_preset_id: 'b' };
+  assert.equal(taggerShouldUseV5Rules({ ...card, active_preset_id: 'b', secondary_preset_id: 'a' }), false, '1순위 V4.5: no V5 shot under 안 씀, whatever the 2순위');
+  assert.equal(taggerShouldUseV5Rules(card), true, '1순위 V5');
+  assert.equal(taggerShouldUseV5Rules({ ...card, nai5_first: true }), true);
+  assert.equal(taggerShouldUseV5Rules({ ...card, presets: [], active_preset_id: '' }), true, 'no preset: V5');
 });
 
 test('character refs stay off unless vibe/image is explicit on V4.5', () => {

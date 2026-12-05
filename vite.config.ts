@@ -1007,7 +1007,7 @@ const VENDOR_CURATION_PANEL_PATCH =
           <strong>2.0.8 · NAI 버전 한 줄 · 표정 배경 한 번에 · 표정 테두리</strong>
           <div class="muted" style="margin-top:8px">2026.12.05 · NAI 버전과 그림 비율을 한 줄씩으로, 코스튬 카드 새 배치, 감정 탭에서 배경 지우기를 한 번에, 표정에 흰색 · 검은색 테두리</div>
           <ul style="margin:10px 0 0;padding-left:18px;line-height:1.55;color:#c9d4e6;font-size:13px">
-            <li><strong>그림 › NAI 버전</strong>: 안 씀 · NAI5 항상 · LLM이 알아서 중에 골라요. 빠른 설정 · API 연결에도 같은 줄이 있고, 새로 깔면 안 씀(스타일 프리셋의 버전대로)이에요</li>
+            <li><strong>그림 › NAI 버전</strong>: 안 씀 · V5 항상 · V4.5 항상 · LLM이 알아서 중에 골라요. 안 씀은 스타일 1순위 프리셋의 버전대로(없으면 V5) 그려요. API 연결의 버전(V5 · V4) 줄은 빠졌어요. 빠른 설정 · API 연결에도 같은 줄이 있고, ?를 누르면 고른 칸의 설명과 예시가 나와요. LLM이 알아서가 아니면 태그 모델에 simple · dynamic을 묻지 않아요</li>
             <li><strong>그림 › 그림 비율</strong>: 알아서 · 가로 · 세로 · 정사각 한 줄이에요. 가로 · 세로는 API 연결에서 정한 크기 그대로 모양만 바꿔요</li>
             <li><strong>캐릭터 › 코스튬 카드</strong>: 그리기 · 내 파일 · 에셋 · 그림 빼기가 늘 보여요. 오른쪽 끝은 옷장과 크게 보기예요</li>
             <li><strong>캐릭터 › 감정</strong>: 자동 · 흰색 · 검은색 · 원본으로 이 코스튬의 표정 그림 배경을 한 번에 지우거나 되돌려요</li>

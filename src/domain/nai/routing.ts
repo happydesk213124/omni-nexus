@@ -78,7 +78,7 @@ export function cardFlagOn(raw: unknown, fallback = false): boolean {
  * answer is read (resolveShotFamily). Asked otherwise, every shot wrote a field that went nowhere.
  */
 export function asksShotComplexity(card: Record<string, unknown>): boolean {
-  return !cardFlagOn(card.nai5_only, false) && cardFlagOn(card.nai5_first, false);
+  return !cardFlagOn(card.nai5_only, false) && !cardFlagOn(card.nai4_only, false) && cardFlagOn(card.nai5_first, false);
 }
 
 /**
@@ -117,20 +117,27 @@ export function presetFamily(preset: StylePreset | null | undefined): NaiFamily 
   return normalizeNaiFamily(preset.model_family);
 }
 
-/** Which model family this shot should generate with (before quota fallback). */
+/** The style's 1순위 preset: the one picked (active_preset_id), else the first there is. */
+function firstPreset(card: Record<string, unknown>): StylePreset | null {
+  const presets = Array.isArray(card.presets) ? card.presets : [];
+  return findPresetById(presets, cleanText(card.active_preset_id, 120)) || (presets[0] && typeof presets[0] === 'object' ? presets[0] as StylePreset : null);
+}
+
+/**
+ * Which model family this shot should generate with (before quota fallback), by NAI 버전: V5 항상, V4.5 항상, LLM이
+ * 알아서 (the shot's simple · dynamic), or 안 씀: the style's 1순위 preset's version, V5 with no preset. A comic cut is
+ * always V5. The API 연결 버전 (V5 · V4, nai.model) no longer decides: 안 씀 said "the preset's version" and drew by it.
+ */
 export function resolveShotFamily(
   card: Pick<CardSettings, 'nai5_first' | 'nai5_only'> & Record<string, unknown>,
-  nai: Pick<NaiSettings, 'model'>,
   shot: Pick<TaggedShot, 'complexity'> & Record<string, unknown>,
 ): NaiFamily {
   if (normalizeShotKind((shot as { kind?: unknown }).kind) === 'comic') return 'v5';
   if (cardFlagOn(card.nai5_only, false)) return 'v5';
-  if (!cardFlagOn(card.nai5_first, false)) {
-    return naiFamilyOfModel(nai.model);
-  }
-  const complexity = normalizeShotComplexity(shot.complexity);
-  if (complexity === 'simple') return 'v4';
-  return 'v5';
+  if (cardFlagOn(card.nai4_only, false)) return 'v4';
+  if (cardFlagOn(card.nai5_first, false)) return normalizeShotComplexity(shot.complexity) === 'simple' ? 'v4' : 'v5';
+  const first = firstPreset(card);
+  return first ? presetFamily(first) : 'v5';
 }
 
 export function modelForFamily(
@@ -179,7 +186,7 @@ export function resolveShotRoute(
   nai: NaiSettings,
   shot: TaggedShot,
 ): ShotNaiRoute {
-  const family = resolveShotFamily(card, nai, shot);
+  const family = resolveShotFamily(card, shot);
   const preset = pickPresetForFamily(card, family);
   const speechOn = cardFlagOn(card.nai5_speech, false);
   return {
@@ -191,17 +198,13 @@ export function resolveShotRoute(
   };
 }
 
-/** Tagger should emit V5 natural rules when any upcoming shot may go V5. */
-export function taggerShouldUseV5Rules(
-  card: CardSettings,
-  nai: NaiSettings,
-): boolean {
+/** Tagger should emit V5 natural rules when any upcoming shot (but a comic cut, which has its own) may go V5: as resolveShotFamily. */
+export function taggerShouldUseV5Rules(card: CardSettings): boolean {
   if (cardFlagOn(card.nai5_only, false)) return true;
+  if (cardFlagOn(card.nai4_only, false)) return false;
   if (cardFlagOn(card.nai5_first, false)) return true;
-  if (naiFamilyOfModel(nai.model) === 'v5') return true;
-  const first = findPresetById(card.presets || [], cleanText(card.active_preset_id, 120));
-  const second = findPresetById(card.presets || [], cleanText(card.secondary_preset_id, 120));
-  return presetFamily(first) === 'v5' || presetFamily(second) === 'v5';
+  const first = firstPreset(card as unknown as Record<string, unknown>);
+  return first ? presetFamily(first) === 'v5' : true;
 }
 
 export function isNaiQuotaError(err: unknown): boolean {

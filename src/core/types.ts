@@ -216,6 +216,8 @@ export interface CardSettings {
   nai5_first: boolean;
   /** When true, every shot uses V5. Wins over nai5_first and the model-tab pick. */
   nai5_only: boolean;
+  /** NAI 버전 › V4.5 항상: every shot but a comic one uses V4. nai5_only wins over it; it wins over nai5_first. */
+  nai4_only?: boolean;
   /** Per-shot: V5 quota gone → that shot only uses V4.5 + NAI4 preset. */
   nai4_fallback: boolean;
   /** V5 shots: speech → main tags. */

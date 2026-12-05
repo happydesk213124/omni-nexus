@@ -586,7 +586,7 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
     appearanceHow,
     await characterPrompt('scene'),
     withCostumes ? costumeHowTo() : '',
-    taggerShouldUseV5Rules(card, getConfig().nai)
+    taggerShouldUseV5Rules(card)
       ? v5NaturalHowTo(normalizeV5NaturalLang(card.v5_natural_lang), complexity)
       : '',
     cardFlagOn(card.nai_use_coords, true) ? naiCoordsHowTo() : '',
