@@ -4,6 +4,7 @@ import { compactHash } from '../domain/tts/segment';
 import { findElementKinds, kindLabel, type ElementKind } from '../domain/viewer/elements';
 import { elementKey, elementRules, elementSig, GROUP_LETTERS, saveElementRules, type ElementFrom, type ElementRole, type ElementRule, type ElementRules } from '../storage/viewer-elements';
 import { saveViewerPrefs, viewerPrefs } from '../storage/viewer-prefs';
+import { appendUserMessage } from '../storage/chat-append';
 import { liveTargets } from './elements-live';
 import { popAt, popAttach, popClose, popCloseAt, popCss, popDetach, popOpen, popOpenSig, popRelay, popRetarget, popSeen, popSync, popTapped, type PopHost, type PopTile } from './elements-pop';
 import { quiet, release, rowAt, unwrap } from './safe-dom';
@@ -447,12 +448,18 @@ async function choiceTap(p: HostPoint): Promise<void> {
   choicesOn = false; chosen = -1; options = [];
   await host?.restyle();
   try { await send.call(risuHost(), text); } catch (error) {
-    // Not sent (it throws before anything is written): the list comes back with this one picked and armed.
+    // Risu sends nothing for a plugin while the chat's model is one a plugin provides (pluginmodel:::, against loops
+    // between plugins), and throws before anything is written. The choice goes in as the reader's message instead:
+    // Risu's own send with the box empty answers it (chat-append.ts).
+    const blocked = /plugin-based model/i.test(String((error as Error)?.message ?? error));
+    if (blocked && await appendUserMessage(text).catch(() => false)) {
+      host?.say('지금 모델은 플러그인 모델이라 바로 보낼 수 없어서, 이 선택지를 내 메시지로 넣었어요. 입력창을 비운 채 보내기를 누르면 답이 와요.', 6000);
+      return;
+    }
+    // Not sent: the list comes back with this one picked and armed (what the reader types goes with it).
     options = list; choicesOn = true; chosen = i;
     await paintChoices(); await host?.restyle(); await measureChoices(); await arm(text);
-    // Risu sends nothing for a plugin while the chat's model is one a plugin provides (pluginmodel:::, against loops
-    // between plugins): the reader's own send still takes the armed choice with it.
-    if (!/plugin-based model/i.test(String((error as Error)?.message ?? error))) throw error;
+    if (!blocked) throw error;
     host?.say('지금 모델은 플러그인 모델이라 Risu가 플러그인의 전송을 막아요. 이 선택지는 골라 둔 채라, 입력창에 이어서 할 말을 쓰고 보내면 앞에 붙어서 가요.', 6000);
   }
 }
