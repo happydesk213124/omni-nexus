@@ -674,8 +674,15 @@ function voice(scene: ViewerScene): void {
   if (!request) return;
   voiceKey = `${request.messageId}:${request.segment.id}`;
   void omniTts.play([request], 0).catch(error => dbg('viewer.voice', { message: String(error) }, 'warn'));
-  voicesAhead();
+  // The lines after it are made once the reader stays on one: stepped through, each step asked again for the window
+  // moved on by a line, and what that set going (a voice made, kept in Risu's store) stood in the next step's way.
+  clearTimeout(voicesAheadTimer);
+  const here = at;
+  voicesAheadTimer = setTimeout(() => { if (open && at === here && !stepping && !pendingSteps) voicesAhead(); }, AHEAD_PAUSE_MS);
 }
+/** How long the reader stays on a line before the lines after it are made (voices, faces): a pause, not a step. */
+const AHEAD_PAUSE_MS = 450;
+let voicesAheadTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** `front`: 0 spoke last (in front where people overlap), then on back. `costume`: the one their latest line names (0 the default). */
 /**
@@ -906,19 +913,32 @@ function spriteKnown(m: Member): EmotionSprite | null | undefined {
 /**
  * A face's picture sent into its person's place, once (the bytes read, fitted, sent:
  * the dearest thing a scene does). Asked for twice at once, it is sent once.
+ *
+ * `still`: whether whoever asked still wants it. Its work runs on the page's own thread (the picture decoded, its line
+ * drawn, encoded), and a line stepped past while it ran waited for all of it: the next Enter came late. So it gives
+ * the keys their turn before each dear part, and stops there once nobody asking wants it any more (a line or a
+ * look-ahead stepped past). What it made by then is kept (shrink.ts), so asked again it is quick.
  */
-const sending = new Map<string, Promise<void>>(), shownFace = new Map<string, string>();
+const sending = new Map<string, { job: Promise<void>; wants: Array<() => boolean> }>(), shownFace = new Map<string, string>();
 let opened = 0;
-function sendFace(m: Member, place: SafeElement, sprite: EmotionSprite): Promise<void> {
+/** A turn for what waits (a key from the page), before work that holds the thread. */
+const yieldTurn = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0));
+function sendFace(m: Member, place: SafeElement, sprite: EmotionSprite, still: () => boolean = () => true): Promise<void> {
   const slot = `${m.key}|${sprite.path}`, run = opened;
   const known = sending.get(slot);
-  if (known) return known;
+  if (known) { known.wants.push(still); return known.job; }
+  const wants = [still], wanted = (): boolean => wants.some(want => want());
   const job = (async () => {
+    await yieldTurn();
+    if (!wanted()) return;
     const raw = await risuHost()?.readImage?.(sprite.path).catch(() => null);
     const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
     if (!bytes?.byteLength) { if (sprite.source === 'omni' && bot && m.person) void forgetMade(bot.id, m.person.id, sprite.face, sprite.costume ?? 0).catch(() => {}); return; }
+    await yieldTurn();
+    if (!wanted()) return;
     const src = await screenImage(sprite.path, bytes, SPRITE_BOX, viewerPrefs().outline);
-    if (!doc || run !== opened) return;
+    await yieldTurn();
+    if (!doc || run !== opened || !wanted()) return;
     const id = key(sprite.path), holder = await doc.createElement('div');
     // Sent together: the bridge keeps their order.
     await Promise.all([holder.setAttribute('x-vn-sp', id), holder.setInnerHTML(`<img alt="" src="${src}">`), place.appendChild(holder)]);
@@ -926,7 +946,7 @@ function sendFace(m: Member, place: SafeElement, sprite: EmotionSprite): Promise
     // Closed and opened again meanwhile: that place is gone, and so is this face.
     if (run === opened) faces.set(slot, id);
   })().catch(error => { dbg('viewer.face', { message: String(error) }, 'warn'); }).finally(() => sending.delete(slot));
-  sending.set(slot, job);
+  sending.set(slot, { job, wants });
   return job;
 }
 /** `makeLooks`: its oval shows, offering to make their looks (a tap there does, see looklessUnder). */
@@ -941,7 +961,9 @@ type Later = Array<() => Promise<unknown>>;
  */
 function castNow(index: number, later: Later): CastEntry[] {
   const cast: CastEntry[] = [];
-  const send = (m: Member, sprite: EmotionSprite) => placeFor(m).then(place => place ? sendFace(m, place, sprite) : undefined);
+  // Wanted while the reader is on this scene (a streaming reply drawn again keeps it): a line stepped past drops it.
+  const still = (): boolean => open && at === index;
+  const send = (m: Member, sprite: EmotionSprite) => placeFor(m).then(place => place ? sendFace(m, place, sprite, still) : undefined);
   for (const m of castAt(index)) {
     if (!people.has(m.key)) later.push(() => placeFor(m));
     const sprite = spriteKnown(m);
@@ -1010,14 +1032,14 @@ function sendAhead(mine: number): void {
         const sprite = await spriteFor(m);
         if (!sprite || faces.has(`${m.key}|${sprite.path}`)) continue;
         const place = await placeFor(m);
-        if (place) await sendFace(m, place, sprite);
+        if (place) await sendFace(m, place, sprite, () => mine === epoch && !stepping && !pendingSteps);
       }
     }
     if (mine !== epoch || stepping || pendingSteps || streaming) return;
     const list = charIndexes(), here = list.indexOf(messageIndex);
     if (at >= scenes.length - 2 && list[here + 1] !== undefined) await shownOf(list[here + 1]!);
     if (at <= 1 && here > 0) await shownOf(list[here - 1]!);
-  })().catch(error => dbg('viewer.ahead', { message: String(error) }, 'warn')), 300);
+  })().catch(error => dbg('viewer.ahead', { message: String(error) }, 'warn')), AHEAD_PAUSE_MS);
 }
 /**
  * A streaming reply's CG (its `[[inxN]]` slot) is a frame saying it is being drawn: the
