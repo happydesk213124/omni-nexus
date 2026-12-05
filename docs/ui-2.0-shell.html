@@ -667,13 +667,12 @@ button.tchip.add { gap: 4px; padding: 0 13px 0 10px; border-style: dashed; color
 .item > span:not(.pic) { bottom: 7px; font-size: 11px; line-height: 14px; color: rgba(255, 255, 255, .78); }
 /* the ▶ sits at the foot too: the words stop short of it */
 .item:has(.play) > b, .item:has(.play) > span:not(.pic) { right: 42px; }
-/* a chip at the foot's right end, on the name's line: what kind it is (a style's model: V5 in the theme's colour,
-   V4.5 in its opposite on the colour wheel). The name stops short of it; 1순위 · 2순위 keeps the top left and the
-   tile's ⤢ (크게 보기) the top right, so nothing covers anything. */
-.item .corner { position: absolute; right: 6px; bottom: 20px; z-index: 1; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 10.5px; line-height: 20px; font-style: normal; font-weight: 700; background: rgba(0, 0, 0, .62); color: #fff; }
-.item:has(> .pic > .corner) > b, .item:has(> .pic > .corner) > span:not(.pic) { right: 48px; }
+/* a chip at the bottom right, just over the name's line: what kind it is (a style's model: V5 in the theme's colour,
+   V4.5 in its opposite on the colour wheel, a little see-through). The name keeps the tile's whole width under it;
+   1순위 · 2순위 keeps the top left and the tile's ⤢ (크게 보기) the top right, so nothing covers anything. */
+.item .corner { position: absolute; right: 6px; bottom: 42px; z-index: 1; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 10.5px; line-height: 20px; font-style: normal; font-weight: 700; background: rgba(0, 0, 0, .62); color: #fff; }
 .item .corner[data-kind="V5"] { background: var(--accent); color: var(--accent-ink); }
-.item .corner[data-kind="V4.5"] { background: #4f7fe8; background: hsl(from var(--accent) calc(h + 180) s l); color: var(--accent-ink); }
+.item .corner[data-kind="V4.5"] { background: rgba(79, 127, 232, .78); background: hsl(from var(--accent) calc(h + 180) s l / .78); color: var(--accent-ink); }
 /* the new-item tile and a folder say what they are in the middle, in the list's own colours */
 .item.add > b, .item.add > span:not(.pic) { color: var(--text); text-shadow: none; }
 .item.add > span:not(.pic) { color: var(--mute); }
