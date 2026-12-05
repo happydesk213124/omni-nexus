@@ -64,7 +64,7 @@ function items(query: Query): Item[] {
   askStyleLooks();
   const words = query.find.trim().toLowerCase();
   const tile = (preset: StylePreset): Item => [
-    // The model as a chip at the top left (V5 in the theme's colour, V4.5 in its opposite), 1순위 · 2순위 under it.
+    // The model as a chip at the foot's right end (V5 in the theme's colour, V4.5 in its opposite), the name short of it.
     preset.name || '이름 없음', '',
     String(preset.id) === active() ? '1순위' : String(preset.id) === second() ? '2순위' : '', String(preset.id), lookOf(preset), preset.model_family === 'v5' ? 'V5' : 'V4.5',
   ];
