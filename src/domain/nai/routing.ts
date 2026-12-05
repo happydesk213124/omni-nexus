@@ -73,6 +73,25 @@ export function cardFlagOn(raw: unknown, fallback = false): boolean {
   return raw === true || raw === 'true' || raw === 1 || raw === '1' || raw === 'on';
 }
 
+/**
+ * simple · dynamic is asked of the tagging model only under NAI 버전 › LLM이 알아서: that is the one place a shot's
+ * answer is read (resolveShotFamily). Asked otherwise, every shot wrote a field that went nowhere.
+ */
+export function asksShotComplexity(card: Record<string, unknown>): boolean {
+  return !cardFlagOn(card.nai5_only, false) && cardFlagOn(card.nai5_first, false);
+}
+
+/**
+ * The tagger prompt and its answer format with the complexity field taken out: its line in the shot list and its
+ * key in the JSON. They are the user's to edit, so each goes only where it still stands as shipped (near enough).
+ */
+export function withoutShotComplexity(text: string): string {
+  return text
+    .replace(/^[ \t]*-[ \t]*complexity[ \t]*:.*(?:\r?\n|$)/gim, '')
+    .replace(/"complexity"[ \t]*:[ \t]*"[^"\n]*"[ \t]*,[ \t]*/g, '')
+    .replace(/,[ \t]*"complexity"[ \t]*:[ \t]*"[^"\n]*"/g, '');
+}
+
 export function normalizeV5NaturalLang(raw: unknown): 'en' | 'ja' {
   const s = String(raw || '').toLowerCase().trim();
   if (s === 'ja' || s === 'jp' || s === 'japanese' || s === '日本語') return 'ja';

@@ -70,7 +70,7 @@ import { collectAssetNaiTags, collectBestLookAssets, setLastAssetWeightMap, type
 import { loadTaggerRoster, rosterForSession } from './characters';
 import { effectivePresetIdFor } from './preset-bindings';
 import { cardWithPreset } from '../domain/style-presets/binding';
-import { cardFlagOn, taggerShouldUseV5Rules, normalizeV5NaturalLang } from '../domain/nai/routing';
+import { asksShotComplexity, cardFlagOn, taggerShouldUseV5Rules, normalizeV5NaturalLang, withoutShotComplexity } from '../domain/nai/routing';
 import { getConfig } from './context';
 import { getPrompt } from './settings';
 
@@ -551,8 +551,10 @@ function costumeHowTo(): string {
  */
 export async function taggerRules(card: CardSettings, opts: { imageMin: number; imageMax: number; assetHow?: boolean; inline?: boolean }): Promise<string> {
   const { imageMin, imageMax, inline = false } = opts;
-  const tagger = upgradeWearRule(scenePromptWithoutLegacyLooks(stripCbs(await getPrompt('tagger'))), 'tagger');
-  const fmt = stripCbs(await getPrompt('format'));
+  // simple · dynamic only when the model picks the version with it (LLM이 알아서); else nothing reads it.
+  const complexity = asksShotComplexity(card), asked = (text: string) => complexity ? text : withoutShotComplexity(text);
+  const tagger = asked(upgradeWearRule(scenePromptWithoutLegacyLooks(stripCbs(await getPrompt('tagger'))), 'tagger'));
+  const fmt = asked(stripCbs(await getPrompt('format')));
   const loreHow = inline ? '' : stripCbs(await getPrompt('lore_inject')).trim();
   const appearanceHow = inline ? '' : stripCbs(await getPrompt('appearance_inject')).trim();
   const withCostumes = card.costume === true;
@@ -585,7 +587,7 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
     await characterPrompt('scene'),
     withCostumes ? costumeHowTo() : '',
     taggerShouldUseV5Rules(card, getConfig().nai)
-      ? v5NaturalHowTo(normalizeV5NaturalLang(card.v5_natural_lang))
+      ? v5NaturalHowTo(normalizeV5NaturalLang(card.v5_natural_lang), complexity)
       : '',
     cardFlagOn(card.nai_use_coords, true) ? naiCoordsHowTo() : '',
     cardFlagOn(card.nai5_speech, false) ? naiSpeechHowTo() : '',
@@ -812,18 +814,18 @@ function focusCharacterSystemMessage(
   ].filter(Boolean).join(' ');
 }
 
-function v5NaturalHowTo(lang: 'en' | 'ja'): string {
+function v5NaturalHowTo(lang: 'en' | 'ja', complexity: boolean): string {
   const langLine = lang === 'ja'
     ? 'Write V5 `natural` and characters[].action (gaze/pose/hands/face) in Japanese natural language.'
     : 'Write V5 `natural` and characters[].action (gaze/pose/hands/face) in English natural language.';
   // The complexity field itself is defined in the tagger prompt's shot list; only what V5 changes is said here.
   return [
     '## V5 natural (per shot)',
-    'V5 shots (complexity dynamic or omitted): main `natural` = POSITIONS ONLY, who is where (left/right/front/behind, lying, standing, above); no acts, gaze or hands. Gaze, pose, hands, face and solo acts go in characters[].action as one comma string (no gaze/pose/left_hand keys); contact follows the source/target/mutual rules.',
+    `V5 shots${complexity ? ' (complexity dynamic or omitted)' : ''}: main \`natural\` = POSITIONS ONLY, who is where (left/right/front/behind, lying, standing, above); no acts, gaze or hands. Gaze, pose, hands, face and solo acts go in characters[].action as one comma string (no gaze/pose/left_hand keys); contact follows the source/target/mutual rules.`,
     "Never Korean or romanized display names in tags. Name others as one fused chunk, hair color + girl/boy + original tag with NO comma: right `looking at red hair girl's makima`, `facing black hair boy's monkey d. luffy`, `sitting on black hair boy's monkey d. luffy's hips`; wrong `looking at makima, red hair`, `facing him`, `on his hips`.",
     'Never him/her/his for other people. OC with no original: `brown hair girl` or `black hair 150cm boy`.',
     langLine,
-    'V4 shots (complexity=simple): follow the Natural base mode message; English Danbooru-adjacent phrases.',
+    `V4 shots${complexity ? ' (complexity=simple)' : ''}: follow the Natural base mode message; English Danbooru-adjacent phrases.`,
   ].join('\n');
 }
 
