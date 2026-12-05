@@ -201,6 +201,10 @@ h2 { margin: 22px 4px 8px; font-size: var(--f-s); font-weight: 600; color: var(-
 .advrows { border-top: 1px solid var(--line); }
 .flash { animation: flash 1.4s; }
 @keyframes flash { 0%, 60% { background: var(--accent-soft); } }
+/* a jump chip's section, once there: its border blinks three times, so the eye finds where the page went */
+section.ping > .card, section.bare.ping { outline: 2px solid transparent; outline-offset: -2px; animation: ping 1.5s steps(1, end); }
+@keyframes ping { 0%, 33%, 66% { outline-color: var(--accent); } 16.5%, 49.5%, 82.5%, 100% { outline-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { section.ping > .card, section.bare.ping { animation: none; outline-color: var(--accent); } }
 .exp { padding: 0 14px 12px; }
 
 /* controls: the only ones there are */
@@ -749,6 +753,12 @@ section.bare { margin-top: 12px; }
 .tbox > select { flex: 1; height: var(--lh); padding-right: 10px; font-size: 13px; cursor: pointer; appearance: none; -webkit-appearance: none; }
 .tbox:has(> select)::after { content: ""; position: absolute; right: 7px; top: 50%; width: 5px; height: 5px; margin-top: -4px; border: solid var(--mute); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }
 .tbox > input { height: 21px; }
+/* 직접 입력 under a choice (가슴 · 성기): the choice keeps its one line, the typed tags go under a dashed rule */
+.tbox:has(> .tbarea.free) > select { flex: none; }
+.tbox:has(> .tbarea.free)::after { top: calc(9px + var(--lh) / 2); }
+.tbox > .tbarea.free { margin-top: 5px; padding-top: 5px; border-top: 1px dashed var(--line-2, var(--mute)); }
+/* four across on a phone leave 직접 입력 no room for its own name: a typed one takes two places */
+@media (max-width: 480px) { .tbgroup[style*="--cols:4"] > .tbox:has(> .tbarea.free) { grid-column: span 2; } }
 /* 고정: the name and the switch share a top line, the tags under it. */
 /* 고정: a small lock on the top border (it takes no room from the tags); lit when on. */
 .tbox > .tblock { position: absolute; z-index: 3; top: -8px; right: 6px; display: flex; align-items: center; gap: 3px; height: 16px; padding: 0 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2); color: var(--mute); font-weight: 600; font-size: 10.5px; line-height: 1; cursor: pointer; }
@@ -1915,7 +1925,7 @@ SHEETS.nai.sections[1].adv = [
     { id: 'fishVia', n: '거쳐 가는 곳', k: 'seg', v: 'fish', o: [['fish', '직접'], ['openrouter', 'OpenRouter']], on: ['openrouter'], when: E('fish'), old: '연결 경로', kids: [
       { id: 'fishRouterKey', n: 'OpenRouter 키', k: 'key', v: 0, old: 'OpenRouter API Key' } ] },
     { id: 'fishKey', n: '키', k: 'key', v: 0, when: E('fish'), old: 'Fish API Key' },
-    { id: 'fishModel', n: '모델', k: 'sel', v: 's2.1-pro', o: [['s2.1-pro', 's2.1-pro'], ['s2.1-pro-free', 's2.1-pro-free'], ['s2-pro', 's2-pro'], ['s1', 's1'], ['drama-3', 'drama-3'], ['custom', '직접 적기']], on: ['custom'], when: E('fish'), old: '음성 생성 모델', kids: [
+    { id: 'fishModel', n: '모델', k: 'sel', v: 's2.1-pro', o: [['s3-pro', 's3-pro'], ['s3-pro-free', 's3-pro-free'], ['s2.1-pro', 's2.1-pro'], ['s2-pro', 's2-pro'], ['s1', 's1'], ['drama-3', 'drama-3'], ['custom', '직접 적기']], on: ['custom'], when: E('fish'), old: '음성 생성 모델', kids: [
       { id: 'fishModelName', n: '모델 이름', k: 'text', v: '' } ] },
     { id: 'iroUrl', n: '서버 주소', k: 'text', v: 'http://127.0.0.1:8088', ph: 'http://127.0.0.1:8088', when: E('irodori') },
     { id: 'iroKey', n: '키', k: 'key', v: 0, when: E('irodori'), note: '서버에 정해 둔 경우만' },
@@ -1964,7 +1974,7 @@ SHEETS.nai.sections[1].adv = [
     // How the slot's voice reads (src/ui2/default-voices.ts): a character's own setting, where it has one, wins.
     { id: 'dfvRate', n: '빠르기', k: 'sel', v: '', o: [['', '전체 설정대로']], say: '이 목소리로 읽을 때의 빠르기예요. 캐릭터가 따로 정한 빠르기가 있으면 그걸 써요.' },
     { id: 'dfvLanguage', n: '번역', k: 'sel', v: '', o: [['', '전체 설정대로'], ['original', '안 함'], ['ja', '일본어'], ['en', '영어'], ['ko', '한국어']], say: '이 목소리로 읽는 대사를 이 말로 옮겨 읽어요. 캐릭터가 따로 정한 번역이 있으면 그걸 써요.' },
-    { id: 'dfvModel', n: '목소리 모델', k: 'sel', v: '', o: [['', '전체 설정대로'], ['s2.1-pro', 's2.1-pro'], ['s2.1-pro-free', 's2.1-pro-free'], ['s2-pro', 's2-pro'], ['s1', 's1'], ['drama-3', 'drama-3']], when: ['dfvFish', ['1']], say: 'Fish Audio로 읽을 때 쓰는 모델이에요.' },
+    { id: 'dfvModel', n: '목소리 모델', k: 'sel', v: '', o: [['', '전체 설정대로'], ['s3-pro', 's3-pro'], ['s3-pro-free', 's3-pro-free'], ['s2.1-pro', 's2.1-pro'], ['s2-pro', 's2-pro'], ['s1', 's1'], ['drama-3', 'drama-3']], when: ['dfvFish', ['1']], say: 'Fish Audio로 읽을 때 쓰는 모델이에요.' },
   ] }] };
   // The voice list's fourth tab: the three slots as tiles.
   SHEETS.voices.lib.scope = ['전체', '여', '남', '기본 목소리'];
@@ -2064,10 +2074,10 @@ for (const [key, def] of Object.entries(SHEETS)) if (key.startsWith('menu:')) {
     { n: '머리 색', k: 'text', v: 'black hair', ph: 'black hair', old: '머리' }, { n: '머리 모양', k: 'text', v: 'short hair, bangs', ph: 'short hair, bangs', old: '스타일' },
     { n: '눈', k: 'text', v: 'amber eyes', old: '눈색·눈 형태' }, { n: '얼굴', k: 'text', v: '', old: '얼굴 특징' },
     { n: '키', k: 'text', v: '162', ph: '170 또는 170cm, tall' }, { n: '나이', k: 'text', v: '24', ph: '24' },
-    { n: '가슴', k: 'sel', v: '', o: [['', '안 정함'], ['flat chest', 'flat chest'], ['small breasts', 'small breasts'], ['medium breasts', 'medium breasts'], ['large breasts', 'large breasts'], ['huge breasts', 'huge breasts'], ['gigantic breasts', 'gigantic breasts'], SAME] },
+    { n: '가슴', k: 'sel', v: '', o: [['', '안 정함'], ['flat chest', 'flat chest'], ['small breasts', 'small breasts'], ['medium breasts', 'medium breasts'], ['large breasts', 'large breasts'], ['huge breasts', 'huge breasts'], ['gigantic breasts', 'gigantic breasts'], SAME], free: 'perky breasts' },
     body.rows.find(row => row.k === 'btn'),
   ];
-  body.adv.find(row => row.n === '성기').o = [['', '없음'], ['small penis', 'small penis'], ['penis', 'penis'], ['huge penis', 'huge penis'], ['gigantic penis', 'gigantic penis'], SAME];
+  Object.assign(body.adv.find(row => row.n === '성기'), { o: [['', '없음'], ['small penis', 'small penis'], ['penis', 'penis'], ['huge penis', 'huge penis'], ['gigantic penis', 'gigantic penis'], SAME], free: 'large penis, veiny penis' });
   const pick = wear.sections[0].rows;
   pick.splice(1, 0, { n: '옷 이름', k: 'text', v: 'default', ph: '글자 · 숫자 · _ · -', old: '코스튬 이름' });
 }
@@ -2336,7 +2346,7 @@ SHEETS.comfy.foot = [['연결 확인', 'pri']];
   own.rows.find(row => row.n === '크기').o = [['auto', '전체 설정대로'], ['-6', '-6 dB'], ['6', '+6 dB']];
   own.rows.find(row => row.n === '빠르기').o = [['', '전체 설정대로'], ['0.75', '0.75×'], ['1.25', '1.25×']];
   own.rows.find(row => row.n === '번역').o = [['', '전체 설정대로'], ['original', '안 함'], ['ja', '일본어'], ['en', '영어'], ['ko', '한국어']];
-  own.adv.find(row => row.n === '목소리 모델').o = [['', '전체 설정대로'], ['s2.1-pro', 's2.1-pro'], ['s2.1-pro-free', 's2.1-pro-free'], ['s2-pro', 's2-pro'], ['s1', 's1'], ['drama-3', 'drama-3']];
+  own.adv.find(row => row.n === '목소리 모델').o = [['', '전체 설정대로'], ['s3-pro', 's3-pro'], ['s3-pro-free', 's3-pro-free'], ['s2.1-pro', 's2.1-pro'], ['s2-pro', 's2-pro'], ['s1', 's1'], ['drama-3', 'drama-3']];
 }
 /* 캐릭터 시트 · 표정: 어느 옷의 표정인지는 플러그인이 알려 주는 목록에서 고른다 (nude 칸이 있는지도 거기서 정해진다).
    목소리 카드와 열린 봇이 있어야 쓸 수 있다 */
@@ -3173,6 +3183,9 @@ for (const [id, area] of Object.entries(AREAS)) prepSections(area.sections, id);
 for (const [id, def] of Object.entries(SHEETS)) (def.tabs || [def]).forEach((tab, at) => prepSections(tab.sections, `${id}:${at}`));
 const needOf = row => row.need ?? NEED[row.n] ?? '';
 const sayOf = row => row.say ?? SAY[row.n] ?? INFO[row.info]?.sayFor?.(String(V[row.id])) ?? INFO[row.info]?.say ?? '';
+/* A choice with 직접 입력 (`free`): typed when 직접 입력 was just picked, or the value is none of the choices. */
+const FREE_PICK = '__free__', FREE = new Set();
+const typedOf = row => !!row.free && (FREE.has(row.id) || (String(V[row.id] ?? '') !== '' && !row.o.some(([val]) => String(V[row.id]) === val)));
 
 /** The tile row whose tiles are up over the sheet ('' none). */
 let tilePop = '';
@@ -3183,7 +3196,11 @@ function control(row) {
     case 'sw': return sw(row.id, v);
     case 'togs': return `<div class="togs">${row.o.map(([val, label]) => `<button data-tog="${row.id}" data-val="${val}" aria-pressed="${String(v || '').includes(val)}">${label}</button>`).join('')}</div>`;
     case 'seg': return `<div class="seg">${row.o.map(([val, label]) => `<button data-set="${row.id}" data-val="${val}" aria-pressed="${String(v) === val}">${label}</button>`).join('')}</div>`;
-    case 'sel': return `<select data-in="${row.id}">${row.o.map(([val, label]) => `<option value="${val}"${String(v) === val ? ' selected' : ''}>${label}</option>`).join('')}</select>`;
+    case 'sel': {
+      // `free`: the last choice is 직접 입력, the tags typed under it (a value none of the choices has shows as typed).
+      const typed = typedOf(row);
+      return `<select data-in="${row.id}">${row.o.map(([val, label]) => `<option value="${val}"${!typed && String(v) === val ? ' selected' : ''}>${label}</option>`).join('')}${row.free ? `<option value="${FREE_PICK}"${typed ? ' selected' : ''}>직접 입력</option>` : ''}</select>`;
+    }
     // Square picture tiles, one tapped is the choice (a style by its 참고컷): HOOKS.tile gives each one's picture.
     // A choice of picture tiles: one button saying what is chosen; pressed, the tiles pop up over the sheet with a
     // scroll of their own (a tap chooses and closes). Laid out in the page they pushed everything under them away.
@@ -3295,6 +3312,7 @@ function groupHtml(row) {
 function boxControl(row) {
   const v = V[row.id] ?? '';
   if (row.k === 'text' || row.k === 'area') return `<textarea class="tbarea" rows="1" placeholder="${esc(row.ph || ' ')}" data-in="${row.id}" data-tags="1">${esc(v)}</textarea>`;
+  if (typedOf(row)) return control(row) + `<textarea class="tbarea free" rows="1" placeholder="${esc(row.free)}" data-in="${row.id}" data-tags="1" aria-label="${esc(row.n)} 직접 입력">${esc(v)}</textarea>`;
   return control(row);
 }
 /* One tag box: its name faint at the top left, the tags starting on that same line after it (the name hides while
@@ -3610,7 +3628,7 @@ function redraw() {
   const typing = on?.dataset?.in && on.tagName !== 'SELECT' ? { id: on.dataset.in, value: on.value, from: on.selectionStart, to: on.selectionEnd, inSheet: !!on.closest('#sheet') } : null;
   draw(); if (sheet) { drawSheet(); const body = $('#sheet .body'); if (body) body.scrollTop = at; } fitBoxes(); $('#main').scrollTop = top; spy();
   if (typing) {
-    const again = $(`${typing.inSheet ? '#sheet' : '#page'} [data-in="${CSS.escape(typing.id)}"]`);
+    const again = $(`${typing.inSheet ? '#sheet' : '#page'} [data-in="${CSS.escape(typing.id)}"]:not(select)`);
     if (again) { again.value = typing.value; V[typing.id] = typing.value; again.focus(); try { again.setSelectionRange(typing.from, typing.to); } catch { /* a slider has no caret */ } }
   }
 }
@@ -3620,6 +3638,12 @@ function jumpTo(key) {
   const main = $('#main'), target = document.getElementById(key); if (!target) return;
   main.scrollTop += target.getBoundingClientRect().top - main.getBoundingClientRect().top - ($('#top').offsetHeight + ($('#jump')?.offsetHeight || 0) + 4);
   spy();
+  // Blink its border (again from the start when pressed again); a still screen keeps it lit a moment instead.
+  document.querySelectorAll('section.ping').forEach(sec => sec.classList.remove('ping'));
+  void target.offsetWidth;
+  target.classList.add('ping');
+  clearTimeout(jumpTo.t);
+  jumpTo.t = setTimeout(() => target.classList.remove('ping'), 1600);
 }
 function spy() {
   const bar = $('#jump'); if (!bar) return;
@@ -3774,6 +3798,11 @@ document.addEventListener('input', event => {
   const el = event.target;
   if (el.id === 'q') { query = el.value.trim(); $('#page').innerHTML = query ? searchHtml() : view.kind === 'home' ? homeHtml() : areaHtml(view.id); return; }
   const id = el.dataset.in; if (!id) return;
+  // 직접 입력 picked: nothing is saved yet, a box opens under the choice for the tags (saved when it is left).
+  if (el.tagName === 'SELECT' && R[id]?.free) {
+    if (el.value === FREE_PICK) { FREE.add(id); redraw(); document.querySelector(`textarea.free[data-in="${CSS.escape(id)}"]`)?.focus(); return; }
+    FREE.delete(id);
+  }
   V[id] = el.value;
   if (el.dataset.tags) fitBox(el);
   if (id.startsWith('find:')) { redraw(); return; }

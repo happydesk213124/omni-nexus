@@ -64,7 +64,7 @@ function ttsStatusHint(status: number | undefined, service: TtsService = 'fish')
   if (service === 'irodori') return status ? IRODORI_HINTS[status] || '' : ' · Irodori 서버에 닿지 못했습니다. 서버가 켜져 있는지, 주소가 맞는지 확인해 주세요. 브라우저에서 여는 Risu라면 서버를 IRODORI_CORS_ORIGINS=["*"] 설정으로 띄워야 합니다';
   const hints: Record<number, string> = {
     401: ' · API 키를 확인해 주세요',
-    402: ' · Fish API 잔액이 없습니다. 웹 구독(Plus 등)과 별개로 API 크레딧을 충전해야 합니다. 무료로 쓰려면 모델을 s2.1-pro-free로 바꿔 주세요',
+    402: ' · Fish API 잔액이 없습니다. 웹 구독(Plus 등)과 별개로 API 크레딧을 충전해야 합니다. 무료로 쓰려면 모델을 s3-pro-free로 바꿔 주세요',
     403: ' · 이 키로는 쓸 수 없는 요청입니다',
     429: ' · 동시 요청 한도에 걸렸습니다. 잠시 뒤 다시 시도됩니다',
     503: ' · Fish 서버가 바쁩니다. 잠시 뒤 다시 시도해 주세요',
