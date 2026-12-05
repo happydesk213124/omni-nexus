@@ -668,13 +668,12 @@ button.tchip.add { gap: 4px; padding: 0 13px 0 10px; border-style: dashed; color
 /* the ▶ sits at the foot too: the words stop short of it */
 .item:has(.play) > b, .item:has(.play) > span:not(.pic) { right: 42px; }
 /* a chip at the tile's top right: what kind it is (a style's model: V5 in the theme's colour, V4.5 in its opposite on
-   the colour wheel, a little see-through). A style's ⤢ (its 참고컷 large) shows under it on the tile picked or
-   under the mouse only, so the tiles stay clean. */
+   the colour wheel, a little see-through). A style's ⤢ (its 참고컷 large) sits at the bottom right, always there,
+   and the name stops short of it. A style has no line under its name, so the name takes the bottom line itself. */
 .item .corner { position: absolute; top: 6px; right: 6px; z-index: 1; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 10.5px; line-height: 20px; font-style: normal; font-weight: 700; background: rgba(0, 0, 0, .62); color: #fff; }
-.item .zoom.peek { display: none; }
-.item .pic:has(> .corner) > .zoom.peek { top: 30px; }
-.item.on .zoom.peek { display: grid; }
-@media (hover: hover) { .item:hover .zoom.peek { display: grid; } }
+.item:has(> .pic > .corner) > b:has(+ span:empty) { bottom: 8px; }
+.item .zoom.peek { top: auto; bottom: 4px; right: 4px; width: 26px; height: 26px; border-radius: 8px; font-size: 13px; }
+.item:has(> .pic > .zoom.peek) > b, .item:has(> .pic > .zoom.peek) > span:not(.pic) { right: 36px; }
 .item .corner[data-kind="V5"] { background: var(--accent); color: var(--accent-ink); }
 .item .corner[data-kind="V4.5"] { background: rgba(79, 127, 232, .78); background: hsl(from var(--accent) calc(h + 180) s l / .78); color: var(--accent-ink); }
 /* the new-item tile and a folder say what they are in the middle, in the list's own colours */
