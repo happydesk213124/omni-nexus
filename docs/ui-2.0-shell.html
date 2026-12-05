@@ -667,8 +667,13 @@ button.tchip.add { gap: 4px; padding: 0 13px 0 10px; border-style: dashed; color
 .item > span:not(.pic) { bottom: 7px; font-size: 11px; line-height: 14px; color: rgba(255, 255, 255, .78); }
 /* the ▶ sits at the foot too: the words stop short of it */
 .item:has(.play) > b, .item:has(.play) > span:not(.pic) { right: 42px; }
-/* a chip at the tile's top right: what kind it is (a style's model, NAI5 · NAI4.5) */
-.item .corner { position: absolute; top: 6px; right: 6px; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 10.5px; line-height: 20px; font-style: normal; font-weight: 700; background: rgba(0, 0, 0, .62); color: #fff; }
+/* a chip at the top left: what kind it is (a style's model: V5 in the theme's colour, V4.5 in its opposite on the
+   colour wheel). Its 1순위 · 2순위 goes under it, so neither covers the other or the name at the foot; the top right
+   is the tile's ⤢ (크게 보기). */
+.item .corner { position: absolute; left: 6px; top: 6px; z-index: 1; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 10.5px; line-height: 20px; font-style: normal; font-weight: 700; background: rgba(0, 0, 0, .62); color: #fff; }
+.item .pic:has(> .corner) > .tag { top: 30px; }
+.item .corner[data-kind="V5"] { background: var(--accent); color: var(--accent-ink); }
+.item .corner[data-kind="V4.5"] { background: #4f7fe8; background: hsl(from var(--accent) calc(h + 180) s l); color: var(--accent-ink); }
 /* the new-item tile and a folder say what they are in the middle, in the list's own colours */
 .item.add > b, .item.add > span:not(.pic) { color: var(--text); text-shadow: none; }
 .item.add > span:not(.pic) { color: var(--mute); }
@@ -3460,7 +3465,7 @@ function libHtml(lib) {
     const playable = lib.play && !multi && !String(id ?? '').startsWith('folder:') && !/^(📁|‹)/.test(String(name));
     // what 선택 모드 can tick: not a folder, the way back out of one, or the 「더」 tile
     const can = !/^(folder:|more:)/.test(String(id ?? '')) && !/^(📁|‹)/.test(String(name));
-    return `<button class="item${on ? ' on' : ''}" data-pick="${key}"${can ? ' data-can="1"' : ''} data-open="${lib.sheet}" data-arg="${esc(arg)}"><span class="pic"${img ? ` style="background-image:url('${esc(img)}')"` : ''}>${playable ? playBtn(key, arg) : ''}${corner && !multi ? `<i class="corner">${esc(corner)}</i>` : ''}${multi ? `<i class="check">${on ? '✓' : ''}</i>` : ''}${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}">${esc(tag.replace('!', ''))}</i>` : ''}${img ? '' : blurb ? `<em class="blurb">${esc(blurb)}</em>` : esc([...String(name)][0] || '')}</span><b>${esc(name)}</b><span>${esc(sub ?? '')}</span></button>`;
+    return `<button class="item${on ? ' on' : ''}" data-pick="${key}"${can ? ' data-can="1"' : ''} data-open="${lib.sheet}" data-arg="${esc(arg)}"><span class="pic"${img ? ` style="background-image:url('${esc(img)}')"` : ''}>${playable ? playBtn(key, arg) : ''}${corner && !multi ? `<i class="corner" data-kind="${esc(corner)}">${esc(corner)}</i>` : ''}${lib.zoom && img && can && !multi ? `<i class="zoom" role="button" data-zoom="${esc(arg)} · 크게 보기" aria-label="크게 보기">⤢</i>` : ''}${multi ? `<i class="check">${on ? '✓' : ''}</i>` : ''}${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}">${esc(tag.replace('!', ''))}</i>` : ''}${img ? '' : blurb ? `<em class="blurb">${esc(blurb)}</em>` : esc([...String(name)][0] || '')}</span><b>${esc(name)}</b><span>${esc(sub ?? '')}</span></button>`;
   }).join('');
   // The plugin may give the one picked its own buttons (a folder's), and an `open` its own sheet (the third item).
   const acts = HOOKS.acts?.(lib.menuKey, LIB_ACTS[lib.menuKey], lib, picked) || LIB_ACTS[lib.menuKey] || [['수정', 'open']];
