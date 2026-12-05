@@ -388,6 +388,11 @@ addStore('chr', {
     const ref = costumeRefUse(look.ref_use);
     return {
       name: record.name || '', gender: String(record.gender || ''), scope: editing.scope, aliases: (record.aliases || []).join(', '), original: record.original || '',
+      // 성 · 이름 and their 한·영 표기 (1.x's 기본 · 한·영 표기 table): what a reply may call them by, and what an asset search starts with.
+      surname: record.surname || '', given_name: record.given_name || '',
+      // The store keeps 성 itself among its spellings (Han, 한): the box shows only the other spellings.
+      surname_variants: (record.surname_variants || []).filter(word => word !== record.surname).join(', '),
+      given_name_variants: (record.given_name_variants || []).filter(word => word !== record.given_name).join(', '),
       // The default costume's name is shown as its placeholder (기본) rather than the id 'default'.
       costume: String(index), costumeName: index === 0 && look.name === 'default' ? '' : String(look.name || ''), note: String(look.note || ''),
       // `own` is what '' means now (this costume's picture first).
@@ -411,6 +416,8 @@ addStore('chr', {
     if (typeof patch.name === 'string') { if (!patch.name.trim()) throw new Error('이름은 비울 수 없어요'); await save(editing.scope, { ...base, name: patch.name.trim() }); return; }
     if (typeof patch.gender === 'string') { await save(editing.scope, { ...base, gender: ['girl', 'boy', 'other'].includes(patch.gender) ? patch.gender : '' }); return; }
     if (typeof patch.aliases === 'string') { await save(editing.scope, { ...base, aliases: split(patch.aliases) }); return; }
+    for (const key of ['surname', 'given_name'] as const) if (typeof patch[key] === 'string') { await save(editing.scope, { ...base, [key]: patch[key].trim() }); return; }
+    for (const key of ['surname_variants', 'given_name_variants'] as const) if (typeof patch[key] === 'string') { await save(editing.scope, { ...base, [key]: split(patch[key]) }); return; }
     if (typeof patch.original === 'string') { await save(editing.scope, { ...base, original: patch.original }); return; }
     for (const key of LOCKS) if (typeof patch[key] === 'boolean') { await save(editing.scope, { ...base, [key]: patch[key] }); return; }
     // 이 캐릭터만: drawn after their picture as 정밀 참고, Vibe, never, or as the settings say, and a Strength and a
@@ -546,10 +553,20 @@ export async function costumesFromPictures(files: File[], note: string, progress
   }
   return `코스튬 ${files.length}벌을 더했어요`;
 }
-/** Every name the open character goes by (name, given name, 별칭), comma-separated: an asset search starts with it. */
+/** Each word once, whatever its case (the asset search reads them all lower case): Jinwoo and JINWOO are one. */
+export function onceEach(words: readonly unknown[]): string[] {
+  const seen = new Set<string>();
+  return words.map(word => String(word || '').trim()).filter(word => word && !seen.has(word.toLowerCase()) && !!seen.add(word.toLowerCase()));
+}
+/** Every name the open character goes by, comma-separated: an asset search starts with it. 이름, 성을 뺀 이름, the
+ *  English ones (이름's 한·영 표기, and 성 + 이름 in letters: Han Jinwoo), then 별칭. */
 export function characterSearch(): string {
   const record = current();
-  return record ? [...new Set([record.name, record.given_name, ...(record.aliases || [])].map(name => String(name || '').trim()).filter(Boolean))].join(', ') : '';
+  if (!record) return '';
+  const letters = (word: string): boolean => /^[A-Za-z][A-Za-z' -]*$/.test(word.trim());
+  const given = record.given_name_variants || [];
+  const english = (record.surname_variants || []).filter(letters).flatMap(surname => given.filter(letters).map(name => `${surname.trim()} ${name.trim()}`));
+  return onceEach([record.name, record.given_name, ...given, ...english, ...(record.aliases || [])]).join(', ');
 }
 /** 캐릭터 시트 › 에셋에서 읽기: the asset tapped is read as the picture above, or several become costumes. */
 export const CHAR_ASSETS: AssetJob = {

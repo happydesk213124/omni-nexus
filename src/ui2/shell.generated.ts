@@ -467,6 +467,8 @@ SHEETS.char = { sub: '바로 저장', foot: [['복제'], ['전역으로 보내�
       { n: '쓰는 곳', k: 'seg', v: 's', o: [['s', '이 채팅'], ['g', '전역 캐릭터']], old: '현재 캐릭터 챗 / 전역 로스터 · 저장 범위' },
     ], adv: [
       { n: '다르게 부르는 이름', k: 'text', v: '', ph: '한진우, HAN JINWOO, 진우', old: '트리거/별칭 · 트리거워드' },
+      { n: '성', k: 'text', v: '', ph: '한', old: '기본 · 성' }, { n: '성 · 한영 표기', k: 'text', v: '', ph: 'Han, HAN', old: '한·영 표기 · 성' },
+      { n: '성을 뺀 이름', k: 'text', v: '', ph: '진우', old: '기본 · 이름' }, { n: '이름 · 한영 표기', k: 'text', v: '', ph: 'Jinwoo, JINWOO', old: '한·영 표기 · 이름' },
       { n: '원작 캐릭터 태그', k: 'text', v: '', old: '원본' },
     ] },
     { t: '생김새', rows: [
@@ -1886,7 +1888,9 @@ const BIND = [
   ['@prompt/내용/글', '{s}', {}],
   // 캐릭터 시트 · 외형과 옷
   ['@char/기본/이름', 'chr:name', {}], ['@char/기본/성별', 'chr:gender', { v: 'girl' }], ['@char/기본/쓰는 곳', 'chr:scope', { v: 'session' }],
-  ['@char/기본/다르게 부르는 이름', 'chr:aliases', {}], ['@char/기본/원작 캐릭터 태그', 'chr:original', {}],
+  ['@char/기본/다르게 부르는 이름', 'chr:aliases', {}],
+  ['@char/기본/성', 'chr:surname', {}], ['@char/기본/성 · 한영 표기', 'chr:surname_variants', {}],
+  ['@char/기본/성을 뺀 이름', 'chr:given_name', {}], ['@char/기본/이름 · 한영 표기', 'chr:given_name_variants', {}], ['@char/기본/원작 캐릭터 태그', 'chr:original', {}],
   ['@char/생김새/머리 색', 'chr:hair_color', {}], ['@char/생김새/머리 모양', 'chr:hair_style', {}], ['@char/생김새/눈', 'chr:eye_color', {}], ['@char/생김새/얼굴', 'chr:face', {}],
   ['@char/생김새/키', 'chr:height', {}], ['@char/생김새/나이', 'chr:age', {}], ['@char/생김새/가슴', 'chr:breast_size', {}],
   ['@char/생김새/상체', 'chr:upper_body', {}], ['@char/생김새/하체', 'chr:lower_body', {}], ['@char/생김새/손', 'chr:hands', {}], ['@char/생김새/발', 'chr:shoes', {}],
@@ -2243,11 +2247,17 @@ SHEETS.note.tabs.splice(1, 0, { name: '인물', html: () => `<p class="hint" sty
   const every = [...looksTab.sections, ...wearTab.sections].flatMap(sec => [...(sec.rows || []), ...(sec.adv || [])]);
   const by = n => { const row = every.find(one => one.n === n); if (!row) throw new Error('char sheet row missing: ' + n); return row; };
   const name = by('이름'), gender = by('성별'), scope = by('쓰는 곳'), aliases = by('다르게 부르는 이름'), original = by('원작 캐릭터 태그');
+  // 1.x's 기본 · 한·영 표기 table: 성 and 이름 beside their spellings in letters, two boxes a line.
+  const surname = by('성'), surnameEn = by('성 · 한영 표기'), given = by('성을 뺀 이름'), givenEn = by('이름 · 한영 표기');
+  Object.assign(surnameEn, { short: '성 · 한·영 표기' });
+  Object.assign(given, { short: '이름 (성 빼고)' });
+  Object.assign(givenEn, { short: '이름 · 한·영 표기' });
+  for (const row of [surname, surnameEn, given, givenEn]) row.box = true;
   const pick = by('지금 옷'), cname = by('옷 이름'), note = by('언제 입을까'), ref = by('이 옷일 때 참고 그림');
   const breast = by('가슴'), penis = by('성기'), all = by('외형 태그 전부');
   // 외형 태그 전부: whatever the named boxes have no place for (skin, build), on show right under 원작.
   Object.assign(all, { n: '외형 태그 (피부색, 체형, 추가 태그)', ph: 'pale skin, slim' });
-  Object.assign(aliases, { under: '답장에 이 이름으로 나와도 같은 사람으로 알아봐요. 쉼표로 여럿.' });
+  Object.assign(aliases, { under: '답장에 이 이름으로 나와도 같은 사람으로 알아봐요. 쉼표로 여럿. 성 · 이름과 한·영 표기도 같이 알아보고, 에셋을 찾을 때도 이 이름들로 찾아요.' });
   Object.assign(scope, { unders: { session: '이 봇과의 채팅에서만 써요.', global: '다른 봇, 다른 채팅에서도 같은 사람으로 써요.' } });
   Object.assign(original, { short: '원작', ph: 'hatsune miku (vocaloid)', say:'원작 태그를 적으면 그림 모델이 원작 모습을 알아서 그려요.' });
   by('키').ph = '170cm, tall';
@@ -2265,7 +2275,7 @@ SHEETS.note.tabs.splice(1, 0, { name: '인물', html: () => `<p class="hint" sty
   SHEETS.char.foot = undefined;
   SHEETS.char.start = 1;
   SHEETS.char.tabs[0] = { name: '이름', foot: [['복제'], ['삭제', 'bad']], sections: [
-    { t: '이름', rows: [name, aliases] },
+    { t: '이름', rows: [name, { n: '', k: 'group', cols: 2, kids: [surname, surnameEn] }, { n: '', k: 'group', cols: 2, kids: [given, givenEn] }, aliases] },
     { t: '어디서 쓸까', rows: [scope] },
   ] };
   SHEETS.char.tabs[1] = { name: '외형', sections: [

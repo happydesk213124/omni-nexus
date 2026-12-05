@@ -20,8 +20,16 @@ export interface SpriteEditHost { over: Element | null; done: (message: string) 
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const SOUND = /\.(mp3|ogg|wav|m4a|aac|flac|opus|webm|mp4)$/i;
-/** Who to look for among the bot's assets: their names and trigger words, comma-separated (as 삽화 캐릭터's 에셋에서 searches). */
-export const spriteSearch = (c: TtsCharacter): string => [...new Set([c.name, c.givenName, ...(c.givenAliases || []), ...(c.triggers || [])].map(s => String(s || '').trim()).filter(Boolean))].join(', ');
+/** Who to look for among the bot's assets: their names (the English ones too: Jinwoo, Han Jinwoo) and trigger words,
+ *  comma-separated, each once whatever its case (as 삽화 캐릭터's 에셋에서 searches). */
+export function spriteSearch(c: TtsCharacter): string {
+  const letters = (word: string): boolean => /^[A-Za-z][A-Za-z' -]*$/.test(String(word || '').trim());
+  const given = (c.givenAliases || []).filter(letters);
+  const english = [c.surname, ...(c.surnameAliases || [])].filter(letters).flatMap(surname => given.map(name => `${String(surname).trim()} ${String(name).trim()}`));
+  const seen = new Set<string>();
+  return [c.name, c.givenName, ...(c.givenAliases || []), ...english, ...(c.triggers || [])].map(s => String(s || '').trim())
+    .filter(s => s && !seen.has(s.toLowerCase()) && !!seen.add(s.toLowerCase())).join(', ');
+}
 /** The bot's pictures: its assets and its Risu emotion images, each once, its sounds and Omni's own copies (omni_…) left out. */
 export function spriteRows(character: Record<string, unknown> | undefined): RisuNamedAsset[] {
   const seen = new Set<string>();

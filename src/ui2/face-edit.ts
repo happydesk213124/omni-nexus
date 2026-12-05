@@ -6,7 +6,7 @@ import { replaceSprite, type EmotionBot } from '../services/emotion-assets';
 import { cutoutBytes } from '../services/sprite-cutout';
 import { emotionData, emotionReady } from '../storage/emotion-store';
 import type { AssetJob } from './assets';
-import { characterSearch } from './lists-chars';
+import { characterSearch, onceEach } from './lists-chars';
 
 /**
  * 캐릭터 시트 › 표정 › 편집: one face's picture put in by hand, as a sheet of the window (the 1.x editor window,
@@ -122,7 +122,7 @@ export async function faceEditImage(file: File): Promise<void> { await bring(new
  */
 export const FACE_ASSETS: AssetJob = {
   hint: '누르면 그 그림을 가져와요',
-  search: () => (target ? [...new Set([characterSearch(), spriteSearch(target.person)].join(', ').split(',').map(word => word.trim()).filter(Boolean))].join(', ') : ''),
+  search: () => (target ? onceEach([characterSearch(), spriteSearch(target.person)].join(', ').split(',')).join(', ') : ''),
   rows: spriteRows,
   back: true,
   pick: async (_asset, blob) => { await bring(new Uint8Array(await blob.arrayBuffer()), '에셋'); return '에셋 그림을 가져왔어요'; },
