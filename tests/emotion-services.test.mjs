@@ -105,6 +105,23 @@ test('faces asked together wait in one line, in order: the first is drawn, the r
   for (let i = 0; i < 60; i++) { const now = await listed(); if (made.every(one => now.includes(one.path))) break; await new Promise(r => setTimeout(r, 100)); }
 });
 
+test('a person deleted from the roster: every face Omni drew of them goes from the records and the bot\'s assets; another person\'s and the bot\'s own stay', async () => {
+  const f = await fixture([['오미선_sad.png', 'assets/own-sad.png', 'png']]);
+  await f.api.upsertCharacter(unifiedSessionIdForCharacter('bot'), { name: '오미선', aliases: ['미선'], gender: 'girl', appearance: 'girl, black hair' });
+  const made = [await f.api.makeSprite(f.person, 'happy', f.bot, true), await f.api.makeSprite(f.person, 'angry', f.bot, true)];
+  f.api.emotionData().made.push({ bot: 'bot', person: 'char:other', face: 'happy', name: 'omni_다른_happy.png', path: 'assets/other.png', registered: true, at: 1 });
+  f.api.emotionData().seen[f.person.id] = ['happy'];
+  const listed = async () => (await risuai.getCharacterFromIndex(0)).additionalAssets.map(a => a[1]);
+  for (let i = 0; i < 60; i++) { const now = await listed(); if (made.every(one => now.includes(one.path))) break; await new Promise(r => setTimeout(r, 100)); }
+  assert.equal(await f.api.deleteFacesOf([f.person.id, 'char:nobody'], f.bot), 2, 'both of theirs');
+  const rows = await listed();
+  assert.ok(made.every(one => !rows.includes(one.path)), 'out of the bot\'s assets: ' + rows);
+  assert.ok(rows.includes('assets/own-sad.png'), 'the bot\'s own picture stays');
+  assert.deepEqual(f.api.emotionData().made.map(m => m.person), ['char:other'], 'another person\'s faces stay');
+  assert.equal(f.api.emotionData().seen[f.person.id], undefined, 'and what was seen of them is forgotten');
+  assert.equal(await f.api.deleteFacesOf([f.person.id], f.bot), 0, 'nothing left of theirs');
+});
+
 test('지우기: Omni\'s picture of one face goes from the records and the bot\'s assets; the bot\'s own picture of it is the face again', async () => {
   const f = await fixture([['오미선_sad.png', 'assets/old.png', 'png']]);
   await f.api.upsertCharacter(unifiedSessionIdForCharacter('bot'), { name: '오미선', aliases: ['미선'], gender: 'girl', appearance: 'girl, black hair' });

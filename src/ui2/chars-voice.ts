@@ -2,12 +2,15 @@ import type { CharacterRecord } from '../core/types';
 import type { TtsCharacter, TtsSettings, TtsVoice } from '../core/tts-types';
 import { bindVoice, boundVoiceKey, ownVoiceEngine, ownVoices } from '../domain/tts/engine-voice';
 import { voiceCardOf } from '../domain/character/bundle';
-import { rosterFaceCard } from '../domain/emotion/face-owner';
+import { rosterFaceCard, rosterOwner } from '../domain/emotion/face-owner';
+import { deleteFacesOf } from '../services/emotion-assets';
+import { emotionData, emotionReady } from '../storage/emotion-store';
+import { openBotSeen } from '../storage/current-bot';
 import { ttsNameKey } from '../domain/tts/identity';
 import { fishVoiceId } from '../domain/tts/library';
 import { selectTtsVoices } from '../providers/tts/selection';
 import { currentTtsContext } from '../services/tts-context';
-import { blankTtsCharacter, voiceAbout, voiceEmbedding, voicePickOptions } from '../services/tts-characters';
+import { blankTtsCharacter, deleteTtsCharacters, voiceAbout, voiceEmbedding, voicePickOptions } from '../services/tts-characters';
 import { saveTtsData, ttsCandidateVoices, ttsData, ttsEngine, ttsEngineVoices } from '../storage/tts-store';
 import { audition } from '../tts-ui/common';
 import { costumeOptions, currentCharacter, openBot } from './lists-chars';
@@ -31,6 +34,29 @@ function cardOf(record: CharacterRecord, bot: string): TtsCharacter | null {
   return voiceCardOf(record, bot, ttsData().characters, ttsNameKey);
 }
 export const hasVoiceCard = (): boolean => !!voiceCard();
+/**
+ * What goes with people deleted from the roster: each one's voice card, unless someone `left` in the rosters still
+ * speaks with it (a card is found by name, so two people may share one), and the owners their faces are kept under
+ * (their `char:` id, and the card's id when the card goes too). `faces`: how many Omni drew of them for this bot.
+ */
+export function goesWith(gone: readonly CharacterRecord[], left: readonly CharacterRecord[], bot: string): { cards: TtsCharacter[]; owners: string[]; faces: number } {
+  const cards = new Set<TtsCharacter>(), owners = new Set<string>();
+  for (const record of gone) {
+    if (record.id) owners.add(rosterOwner(String(record.id)));
+    const card = cardOf(record, bot);
+    if (card && !left.some(other => cardOf(other, bot) === card)) { cards.add(card); owners.add(card.id); }
+  }
+  const faces = bot && emotionReady() ? emotionData().made.filter(row => row.bot === bot && owners.has(row.person)).length : 0;
+  return { cards: [...cards], owners: [...owners], faces };
+}
+/** Takes those out: the cards now, the faces once no reply streams in (emotion-assets `deleteFacesOf`). */
+export async function dropWith(theirs: { cards: TtsCharacter[]; owners: string[] }, bot: string): Promise<void> {
+  if (theirs.cards.length && ready()) { deleteTtsCharacters(theirs.cards); await saveTtsData(); }
+  if (!bot || !theirs.owners.length) return;
+  // The bot whose chat is open only: another bot's asset list is not written from here.
+  const open = await openBotSeen().catch(() => null);
+  if (open?.id === bot) void deleteFacesOf(theirs.owners, open).catch(() => { /* the records stay; 표정 › 지우기 still takes them */ });
+}
 /** The voice card of any character of the roster, for a bot. */
 export const voiceCardFor = (record: CharacterRecord, bot: string): TtsCharacter | null => cardOf(record, bot);
 /**
@@ -216,6 +242,35 @@ export async function giveVoices(records: CharacterRecord[], bot: string): Promi
   }
   await saveTtsData();
   return [given.length ? given.join(', ') : '', kept.length ? `${kept.join(', ')}: 이미 목소리가 있어요` : '', failed.length ? `${failed.join(', ')}: 찾지 못했어요` : ''].filter(Boolean).join(' · ') || '붙일 캐릭터가 없어요';
+}
+
+/**
+ * The 목소리 line of the bar under 캐릭터 (shown while TTS is on; 1.x's JEV · LLM · E.B · ✕ on a card): a voice picked
+ * that way for each character, in place of the one they have, in one request for all of them; `clear` takes theirs
+ * off (the default voice reads them). One with no card gets one first. Several at once pass over a card set to 고정.
+ */
+export async function pickVoices(records: readonly CharacterRecord[], bot: string, how: Way | 'clear'): Promise<string> {
+  if (!ready()) throw new Error('소리 설정을 아직 읽지 못했어요');
+  if (how === 'clear') {
+    const cleared = records.flatMap(record => { const card = cardOf(record, bot); if (!card) return []; bindVoice(card, null, ttsEngine()); return [record.name]; });
+    if (cleared.length) await saveTtsData();
+    return cleared.length ? `${cleared.join(', ')}: 목소리를 비웠어요` : '비울 목소리가 없어요';
+  }
+  const held: string[] = [], pairs: Array<[CharacterRecord, TtsCharacter]> = [];
+  for (const record of records) {
+    let card = cardOf(record, bot);
+    if (card?.fixed && records.length > 1) { held.push(record.name); continue; }
+    if (!card) { card = blankTtsCharacter(bot ? `bot:${bot}` : 'global', record.name); ttsData().characters.push(card); }
+    pairs.push([record, card]);
+  }
+  const cards = pairs.map(([, card]) => card), given: string[] = [], failed: string[] = [];
+  if (cards.length) {
+    const about = how === 'embedding' ? await voiceAbout(await currentTtsContext().catch(() => null), cards) : undefined;
+    const found = await selectTtsVoices(cards, ttsCandidateVoices(), ttsData().settings, how, undefined, how === 'embedding' ? await voiceEmbedding() : null, voicePickOptions(cards, about));
+    for (const [record, card] of pairs) { const voice = found.get(card.id)?.[0]; if (voice) { give(card, voice); given.push(`${record.name} → ${voice.name}`); } else failed.push(record.name); }
+    await saveTtsData();
+  }
+  return [given.join(', '), held.length ? `${held.join(', ')}: 고정이라 그대로 둬요` : '', failed.length ? `${failed.join(', ')}: 찾지 못했어요` : ''].filter(Boolean).join(' · ') || '고를 캐릭터가 없어요';
 }
 
 /** A button of the 목소리 tab. */

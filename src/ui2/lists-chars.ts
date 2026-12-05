@@ -11,7 +11,7 @@ import { characterFolders, saveCharacterFolders } from '../services/folders';
 import { rosterStoreMode, setRosterStoreMode, type ConvertResult, type ConvertStep, type RosterStoreMode } from '../services/roster-store';
 import { characterDirectory } from '../storage/character-directory';
 import type { AssetJob } from './assets';
-import { giveVoices } from './chars-voice';
+import { dropWith, giveVoices, goesWith, pickVoices } from './chars-voice';
 import { spriteKept, spritePicture } from './sprite-pictures';
 import type { Item, ListTools, Provider, Query } from './lists';
 import { actions, addStore } from './store';
@@ -327,9 +327,25 @@ async function save(scope: Scope, raw: Record<string, unknown>): Promise<void> {
   await bridge.__OMNI_REFRESH_CHARACTER_SCOPE__?.(scopeId(scope)).catch(() => { /* the 1.x tab reads the roster when it is next opened */ });
   await loadCharacters(true);
 }
+const VOICE_HOW: Record<string, 'jev' | 'llm' | 'embedding' | 'clear'> = { JEV: 'jev', '글 모델': 'llm', 임베딩: 'embedding', 비우기: 'clear' };
+/** The voice cards and faces that go with these people (chars-voice goesWith): the rest of their roster and the shared one are who is left. */
+function theirs(scope: Scope, ids: readonly string[]): ReturnType<typeof goesWith> {
+  const gone = rows[scope].filter(row => ids.includes(String(row.id)));
+  const left = [...rows[scope], ...(scope === 'global' ? rows.session : rows.global)].filter(row => !gone.includes(row));
+  return goesWith(gone, left, botOf(scope));
+}
+/** What a delete says it takes along, for the question asked first: '' when it is the people alone. */
+function alongWith(scope: Scope, ids: readonly string[]): string {
+  const { cards, faces } = theirs(scope, ids);
+  const said = [cards.length ? '목소리 카드' : '', faces ? `옴니가 그린 표정 ${faces}장` : ''].filter(Boolean).join(' · ');
+  return said ? ` (${said}도 같이 지워요)` : '';
+}
 async function remove(scope: Scope, ids: string[]): Promise<void> {
+  const along = theirs(scope, ids);
   await bridge.__OMNI_FLUSH_CHARACTERS__?.();
   for (const id of ids) await deleteCharacter(scopeId(scope), id);
+  // Their voice card and the faces Omni drew of them go too: 목소리 and 표정 are tabs of the character now, not lists of their own.
+  await dropWith(along, scope === 'other' ? '' : botOf(scope)).catch(() => { /* the people are gone; a card left is found again by name */ });
   await bridge.__OMNI_REFRESH_CHARACTER_SCOPE__?.(scopeId(scope)).catch(() => {});
   await loadCharacters(true);
 }
@@ -675,6 +691,16 @@ export const CHAR_LIST: Provider = {
       return CHAR_LIST.sheetAct!(one[2] === '전역으로' ? '전역으로 보내기' : one[2]!, tools);
     }
     const ids = tools.chosen();
+    // The bar's 목소리 line (while TTS is on): for the one picked, or for everyone ticked in 선택 모드.
+    const voice = /^(.+) · (JEV|글 모델|임베딩|비우기)$/.exec(name);
+    if (voice) {
+      const who = rows[scopeNow].filter(row => (voice[1] === '고른 것' ? ids.includes(String(row.id)) : String(row.id) === voice[1]));
+      if (!who.length) { tools.toast('캐릭터를 먼저 골라 주세요'); return true; }
+      const how = VOICE_HOW[voice[2]!]!;
+      if (how !== 'clear') tools.toast(who.length > 1 ? `${who.length}명에게 어울리는 목소리를 고르는 중…` : `「${who[0]!.name}」에게 어울리는 목소리를 고르는 중…`);
+      void pickVoices(who, botOf(scopeNow), how).then(said => { tools.toast(said.slice(0, 200)); tools.redraw(); }, error => tools.toast(String((error as Error)?.message || error).slice(0, 160)));
+      return true;
+    }
     // 고른 캐릭터에 목소리 붙이기 (the list's ⋯): the ones picked with 「선택 모드」 each get a voice card and a fitting voice.
     if (name === '고른 캐릭터에 목소리 붙이기') {
       const picked = rows[scopeNow].filter(row => ids.includes(String(row.id)));
@@ -686,7 +712,7 @@ export const CHAR_LIST: Provider = {
     if (name === '고른 것 삭제') {
       if (!ids.length) { tools.toast('고른 캐릭터가 없어요'); return true; }
       const scope = scopeNow;
-      tools.confirm(`고른 ${ids.length}명 지우기`, async () => { await remove(scope, ids); tools.clear(); tools.toast('지웠어요'); tools.redraw(); });
+      tools.confirm(`고른 ${ids.length}명 지우기${alongWith(scope, ids)}`, async () => { await remove(scope, ids); tools.clear(); tools.toast('지웠어요'); tools.redraw(); });
       return true;
     }
     return false;
@@ -716,7 +742,7 @@ export const CHAR_LIST: Provider = {
     }
     if (name === '삭제') {
       const scope = editing.scope, id = editing.id;
-      tools.confirm(`「${record.name}」 지우기`, async () => { await remove(scope, [id]); tools.close(); tools.toast('지웠어요'); tools.redraw(); });
+      tools.confirm(`「${record.name}」 지우기${alongWith(scope, [id])}`, async () => { await remove(scope, [id]); tools.close(); tools.toast('지웠어요'); tools.redraw(); });
       return true;
     }
     // 참고: the example shot (the list's tile) and the character's 대표 그림 (sent as Vibe or as 정밀 참고).

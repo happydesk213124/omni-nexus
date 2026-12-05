@@ -42,6 +42,10 @@ import { audition } from '../tts-ui/common';
 import { act, body, confirm, done, seen, sheetBelow, slotNow, state, type Sheet, type Ui } from './sheets';
 import { onSaveError, read, watchStores, write } from './store';
 
+/** An action of the bar under a list: its label, how it acts ('open' a sheet, 'bad' a delete, 'row' a new line named by the label), the sheet and its tab. */
+type BarAct = [string, string?, string?, number?];
+const VOICE_ROW: BarAct[] = [['목소리', 'row'], ['JEV'], ['글 모델'], ['임베딩']];
+
 /**
  * The 2.0 settings window is docs/ui-2.0-shell.html itself: its sheet, its markup and its scripts run here in a
  * shadow tree over the 1.x chrome, and this file gives them the real settings through the shell's HOOKS.
@@ -621,7 +625,11 @@ const HOOKS = {
   // 캐릭터: no new character where there is no roster yet (이 채팅 with no chat open, 다른 채팅 before a bot is picked).
   canAdd: (key: string, scope: number): boolean => !(key === '캐릭터' && ((scope === 0 && !chatOpen()) || (scope === 2 && !otherPicked()))),
   // A list shows only the buttons that work: 캐릭터's 참고컷 and 목소리 buttons come with those tabs.
-  acts: (name: string | undefined, own: [string, string?, string?][] | undefined, lib?: { sheet?: string }, picked?: string): [string, string?, string?][] | undefined => (name === '캐릭터' && String(picked || '').startsWith('folder:') ? [['수정', 'open', 'charFolder'], ['들어가기'], ['복제'], ['삭제', 'bad']] : name === '캐릭터' ? [['수정', 'open'], ['참고컷 생성'], ['복제'], [listIsGlobal() ? '이 채팅으로' : '전역으로'], ['폴더로'], ['삭제', 'bad']] : lib?.sheet === 'faceEdit' ? [['그리기'], ['편집'], ['지우기']] : own),
+  // While TTS is on a character picked has a second line, 목소리 (1.x's buttons on a TTS card): a voice by JEV, the 글 모델
+  // or 임베딩, the 목소리 tab to pick one from the list, or theirs taken off.
+  acts: (name: string | undefined, own: BarAct[] | undefined, lib?: { sheet?: string }, picked?: string): BarAct[] | undefined => (name === '캐릭터' && String(picked || '').startsWith('folder:') ? [['수정', 'open', 'charFolder'], ['들어가기'], ['복제'], ['삭제', 'bad']] : name === '캐릭터' ? [['수정', 'open'], ['참고컷 생성'], ['복제'], [listIsGlobal() ? '이 채팅으로' : '전역으로'], ['폴더로'], ['삭제', 'bad'], ...(read('tts:enabled') === true ? [...VOICE_ROW, ['목록', 'open', 'char', 2] as BarAct, ['비우기'] as BarAct] : [])] : lib?.sheet === 'faceEdit' ? [['그리기'], ['편집'], ['지우기']] : own),
+  // 선택 모드: the same line, for everyone ticked.
+  multiActs: (name: string | undefined): BarAct[] => (name === '캐릭터' && read('tts:enabled') === true ? [...VOICE_ROW, ['비우기']] : []),
   quota: () => quotaNow(() => api?.redraw()),
   status,
   // The version chip beside them, its dot on until 업데이트 내역 was opened on this device.

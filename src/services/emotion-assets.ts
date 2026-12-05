@@ -721,6 +721,30 @@ export async function deleteSprite(c: TtsCharacter, face: string, bot: EmotionBo
     return true;
   });
 }
+/**
+ * A person taken out of the roster: every face Omni made of them for this bot goes with them, from the records and the
+ * bot's assets, as 지우기 takes one. `owners`: their `char:` owner and their voice card's id. The bot's own pictures
+ * are never taken. Not while a reply streams in or one of theirs is being drawn: it waits those out, then runs.
+ */
+export async function deleteFacesOf(owners: readonly string[], bot: Pick<EmotionBot, 'id' | 'index'>): Promise<number> {
+  const theirs = owners.map(owner => `${bot.id}\u0000${owner}\u0000`), mine = new Set(owners);
+  const drawing = (): boolean => [...jobs.keys()].some(key => theirs.some(head => key.startsWith(head)));
+  while (replyStreaming() || drawing()) await sleep(1500);
+  return inTurn(async () => {
+    const data = await loadEmotionData();
+    const gone = data.made.filter(m => m.bot === bot.id && mine.has(m.person));
+    for (const owner of owners) delete data.seen[owner];
+    for (const key of [...failures.keys()]) if (theirs.some(head => key.startsWith(head))) failures.delete(key);
+    if (gone.length) {
+      await removeCharacterAssetRows({ id: bot.id, index: bot.index }, [...new Set(gone.map(m => m.name))]);
+      data.made = data.made.filter(m => !gone.includes(m));
+      forgetEmotionPool();
+    }
+    await saveEmotionData();
+    notify();
+    return gone.length;
+  });
+}
 async function clearNow(bot: EmotionBot, theirs: string, place: string): Promise<number> {
   const data = await loadEmotionData(), gone = madeFaces(data, bot.id);
   if (!gone.length) return 0;

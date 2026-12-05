@@ -667,6 +667,10 @@ button.tchip.add { gap: 4px; padding: 0 13px 0 10px; border-style: dashed; color
 .libbar .btn:not([aria-label]) { order: 2; }
 /* 스타일 also has 🔍 (its 참고컷 large) on the name line, left of ⋯ */
 .libbar:has(> .btn[aria-label="크게 보기"]) b { flex-basis: calc(100% - 104px); }
+/* a second line of actions under the first, named at its left (목소리: how a voice is picked for the one chosen) */
+.libbar .barbreak { order: 3; flex: 1 0 100%; height: 0; margin: 1px 0; border-top: 1px solid var(--line); }
+.libbar .barrow { order: 4; flex: 0 0 auto; padding: 0 4px 0 6px; font-style: normal; font-size: var(--f-s); color: var(--mute); }
+.libbar .btn.low { order: 4; padding: 0 7px; }
 /* a scope switch takes its own line so the search box keeps its width */
 .bar { flex-wrap: wrap; }
 .bar .seg { order: 3; flex: 1 0 100%; }
@@ -3506,6 +3510,19 @@ const LIB_ACTS = {
 };
 /* a tile's ▶: turning while what it plays is fetched or made, ■ while it plays (HOOKS.playState) */
 const playBtn = (key, arg) => { const st = HOOKS.playState?.(key, arg) || ''; return `<i class="play${st ? ' ' + st : ''}" data-play="${esc(arg)}" aria-label="${st === 'playing' ? '중지' : '듣기'}">${st === 'loading' ? '<span class="spin"></span>' : st === 'playing' ? '<span class="stopmark"></span>' : ic('play', 14)}</i>`; };
+/* the bar's actions: [label, how, sheetKey, tab]. how 'open' opens a sheet (at a tab), 'bad' is a delete, and 'row'
+   starts a second line named by its label (목소리, while TTS is on): the acts after it sit on that line. With no
+   one picked (선택 모드) an act is `고른 것 · label`, for everyone ticked. */
+function barActs(acts, lib, picked) {
+  let low = false;
+  return acts.map(([label, how, sheetKey, tab]) => {
+    if (how === 'row') { low = true; return `<i class="barbreak"></i><i class="barrow">${esc(label)}</i>`; }
+    const cls = `btn sm${how === 'bad' ? ' bad' : ''}${how === 'open' && !low ? ' pri' : ''}${low ? ' low' : ''}`;
+    return how === 'open'
+      ? `<button class="${cls}" data-open="${sheetKey || lib.sheet}" data-arg="${esc(picked)}"${tab === undefined ? '' : ` data-at="${tab}"`}>${label}</button>`
+      : `<button class="${cls}" data-act="${esc(picked || '고른 것')} · ${esc(label)}">${label}</button>`;
+  }).join('');
+}
 function libHtml(lib) {
   const key = lib.menuKey || `${lib.sheet}-list`, multi = MULTI[key], picked = SEL[key];
   const find = String(V[`find:${key}`] || ''), scope = SCOPE[key] || 0;
@@ -3526,9 +3543,9 @@ function libHtml(lib) {
   const cans = all.filter(([name, , , id]) => !/^(folder:|more:)/.test(String(id ?? '')) && !/^(📁|‹)/.test(String(name))).map(([name, , , id]) => id ?? name);
   const allOn = !!multi && cans.length > 0 && cans.every(id => multi.has(id));
   const bar = multi
-    ? `<div class="libbar"><b>${multi.size}개 선택</b><button class="btn sm${allOn ? ' pri' : ''}" data-all="${key}" aria-label="${allOn ? '전체 해제' : '전체 선택'}" aria-pressed="${allOn}">${allOn ? '✓ 전체' : '전체'}</button><button class="btn sm" data-act="폴더로 옮기기">폴더로</button><button class="btn sm" data-act="고른 것 내보내기">내보내기</button><button class="btn sm bad" data-act="고른 것 삭제">삭제</button><button class="btn sm pri" data-multi="${key}">취소</button></div>`
+    ? `<div class="libbar"><b>${multi.size}개 선택</b><button class="btn sm${allOn ? ' pri' : ''}" data-all="${key}" aria-label="${allOn ? '전체 해제' : '전체 선택'}" aria-pressed="${allOn}">${allOn ? '✓ 전체' : '전체'}</button><button class="btn sm" data-act="폴더로 옮기기">폴더로</button><button class="btn sm" data-act="고른 것 내보내기">내보내기</button><button class="btn sm bad" data-act="고른 것 삭제">삭제</button><button class="btn sm pri" data-multi="${key}">취소</button>${barActs(HOOKS.multiActs?.(lib.menuKey) || [], lib, '')}</div>`
     : chosen
-      ? `<div class="libbar"><b>${esc(chosen[0])}</b>${acts.map(([label, how, sheetKey]) => how === 'open' ? `<button class="btn sm pri" data-open="${sheetKey || lib.sheet}" data-arg="${esc(picked)}">${label}</button>` : `<button class="btn sm${how === 'bad' ? ' bad' : ''}" data-act="${esc(picked)} · ${label}">${label}</button>`).join('')}${lib.zoom && !/^(folder|more):/.test(String(picked)) ? `<button class="btn sm" data-act="${esc(picked)} · 크게 보기" aria-label="크게 보기">${ic('zoom', 16)}</button>` : ''}${lib.bare || lib.noMore ? '' : `<button class="btn sm" data-open="item" data-arg="${esc(picked)}" aria-label="더 보기">${ic('dots', 16)}</button>`}</div>`
+      ? `<div class="libbar"><b>${esc(chosen[0])}</b>${barActs(acts, lib, picked)}${lib.zoom && !/^(folder|more):/.test(String(picked)) ? `<button class="btn sm" data-act="${esc(picked)} · 크게 보기" aria-label="크게 보기">${ic('zoom', 16)}</button>` : ''}${lib.bare || lib.noMore ? '' : `<button class="btn sm" data-open="item" data-arg="${esc(picked)}" aria-label="더 보기">${ic('dots', 16)}</button>`}</div>`
       : '';
   if (lib.bare) return `<div class="grid" style="margin-top:12px">${tiles}</div>${bar}`;
   const drag = lib.drag && !multi ? ' drag' : '';
