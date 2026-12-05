@@ -210,12 +210,20 @@ test('restricted SafeDOM host binds module buttons, honors five slots, stop inte
     await page.waitForFunction(was=>window.soundData().settings.listBgm===!was,follow);
     await page.locator('[data-tts-control="bgm-follow"]').click();
     await page.waitForFunction(was=>window.soundData().settings.listBgm===was,follow);
-    // Two levels in one row: BGM, and BGM while TTS speaks; a tap sets each.
+    // Two levels, a row each (two to a row they were too small for a finger): BGM, and BGM while TTS speaks; a tap sets each.
     const slider=async id=>{const box=await page.locator(`[data-tts-control="${id}"]`).boundingBox();await page.mouse.click(box.x+box.width*0.75,box.y+box.height/2);};
     const [volume,duck]=await Promise.all(['bgm-volume','bgm-duck'].map(id=>page.locator(`[data-tts-control="${id}"]`).boundingBox()));
-    assert.ok(Math.abs(volume.y-duck.y)<=1,'both levels share one row');
+    assert.ok(duck.y>=volume.y+volume.height-1,'each level has its own row');
+    assert.ok(volume.height>=24&&duck.height>=24,'each level is tall enough to tap');
     await slider('bgm-volume');await page.waitForFunction(()=>Math.abs(window.soundData().settings.bgmVolume-0.75)<0.06);
     await slider('bgm-duck');await page.waitForFunction(()=>Math.abs(window.soundData().settings.duck-0.75)<0.06);
+    // A level follows a drag: pressed at a quarter, let go near the end, it ends near the end.
+    {const box=await page.locator('[data-tts-control="bgm-volume"]').boundingBox(),y=box.y+box.height/2;
+      await page.mouse.move(box.x+box.width*0.25,y);await page.mouse.down();
+      await page.waitForFunction(()=>Math.abs(window.soundData().settings.bgmVolume-0.25)<0.06);
+      await page.mouse.move(box.x+box.width*0.9,y,{steps:6});await page.mouse.up();
+      await page.waitForFunction(()=>Math.abs(window.soundData().settings.bgmVolume-0.9)<0.06);
+      await slider('bgm-volume');await page.waitForFunction(()=>Math.abs(window.soundData().settings.bgmVolume-0.75)<0.06);}
     assert.match(await page.locator('[data-tts-bgm]').textContent(),/BGM 7\d%[\s\S]*TTS 중 7\d%/,'the bar shows the levels it set');
     // While a track is fetched, play spins.
     await page.evaluate(()=>{window.omniSound.bgmLoading='x';window.omniSound.player.onChange();});

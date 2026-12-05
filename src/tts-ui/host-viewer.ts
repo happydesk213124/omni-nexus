@@ -19,7 +19,7 @@ import { hideToast, showToast } from '../services/host-toasts';
 import { ttsNoticeCard } from '../domain/tts/notice-words';
 
 /** The BGM bar opens above the header; a top-anchored viewer moves up by this much so the header stays put. */
-const BGM_H = 100;
+const BGM_H = 128;
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
 const LINE_STYLE='backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none;text-shadow:none;transition:none;display:block;width:100%;box-sizing:border-box;margin:0 0 3px;padding:5px 8px;min-height:30px;border:1px solid var(--nx-line,#ffffff18);border-radius:8px;color:var(--nx-text,#eee);text-align:left;font:inherit;cursor:pointer;';
@@ -103,7 +103,7 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
       const header=`<div data-tts-header="1" style="display:flex;gap:3px;align-items:center;${dock?'':'cursor:grab;'}touch-action:none;user-select:none;padding:${min?'0':'4px'}">${min?'':`<span data-tts-state="1" style="width:16px;text-align:center">${stateIcon(state)}</span>${control('narration',dock?'나레이션':'▤','나레이션 읽기',s.narration)}${control('audio',`${s.rate}×`,'배속·볼륨',shownPanel==='audio'&&!picking)}${dock?'':control('people','👨‍👩‍👧‍👦','이 메시지의 TTS 캐릭터')}${control('list',dock?glyph(LIST_ICON):'☷','현재 메시지 음성 목록',s.panel==='list'&&!picking)}<span style="flex:1;display:flex;justify-content:center">${dock?'':control('bgm','♪','BGM',bgmOpen())}</span>${control('settings',dock?glyph(SETTINGS_ICON):'⚙','TTS 설정')}`}${dock?'':control('minimize',min?'+':'−',min?'펼치기':'최소화')}</div>`;
       const current=omniTts.current;
       let panel='';
-      if(shownPanel==='audio')panel=`<div style="display:flex;gap:4px;flex-wrap:wrap">${s.rates.map((r,i)=>control(`rate-${i}`,`${r}×`,'배속',r===s.rate)).join('')}</div><div style="display:flex;gap:6px;align-items:center;margin-top:7px"><span>볼륨 ${Math.round(s.volume*100)}%</span><button data-tts-control="volume" aria-label="볼륨 조절" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(s.volume*100)}" style="flex:1;height:32px;border:1px solid var(--nx-line,#ffffff30);background:linear-gradient(to right,var(--nx-accent,#7132f5) ${s.volume*100}%,var(--nx-panel2,#283043) 0);border-radius:6px"></button></div><div style="margin-top:7px;color:var(--nx-mute,#9aa3b5);font-size:11px">생성 ${q.active}/${s.concurrency} · 대기 ${q.waiting} · 캐시 ${omniTts.cache.count}개 · ${(omniTts.cache.bytes/1024/1024).toFixed(1)} MB</div>`;
+      if(shownPanel==='audio')panel=`<div style="display:flex;gap:4px;flex-wrap:wrap">${s.rates.map((r,i)=>control(`rate-${i}`,`${r}×`,'배속',r===s.rate)).join('')}</div><div style="display:flex;gap:6px;align-items:center;margin-top:7px"><span>볼륨 ${Math.round(s.volume*100)}%</span><button data-tts-control="volume" aria-label="볼륨 조절" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(s.volume*100)}" style="flex:1;height:32px;touch-action:none;border:1px solid var(--nx-line,#ffffff30);background:linear-gradient(to right,var(--nx-accent,#7132f5) ${s.volume*100}%,var(--nx-panel2,#283043) 0);border-radius:6px"></button></div><div style="margin-top:7px;color:var(--nx-mute,#9aa3b5);font-size:11px">생성 ${q.active}/${s.concurrency} · 대기 ${q.waiting} · 캐시 ${omniTts.cache.count}개 · ${(omniTts.cache.bytes/1024/1024).toFixed(1)} MB</div>`;
       if(s.panel==='list')panel=`<div data-tts-list-scroll="1" style="max-height:max(0px,min(240px,35dvh,calc(80vh - 170px)));overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y">${omniTts.list.map((r,i)=>s.narration||r.segment.kind!=='narration'?`<button data-tts-control="line-${i}" title="재생" aria-label="${esc(lineLabel(r.segment))} 재생" style="${LINE_STYLE}background:var(--nx-panel2,#11182780)">${lineHtml(r.segment)}</button>`:'').join('')}</div>`;
       // The track list stands in for whichever panel is open; closing it brings that one back.
       if(picking)panel=bgmPicker();
@@ -195,8 +195,9 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
   const bgmFill=(p:{current:number;duration:number})=>`linear-gradient(to right,var(--nx-accent,#7132f5) ${p.duration>0?p.current/p.duration*100:0}%,var(--nx-panel2,#283043) 0)`;
   // The TTS module (on whenever the viewer shows) defines omnitts-spin.
   const SPIN='<span aria-hidden="true" style="display:inline-block;box-sizing:border-box;width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-2px;animation:omnitts-spin .8s linear infinite"></span>';
-  /** A level slider for the bar: label, value and a track a tap or drag sets. */
-  const level=(id:string,label:string,value:number,title:string)=>`<small style="white-space:nowrap;line-height:18px">${label} ${Math.round(value*100)}%</small><button data-tts-control="${id}" aria-label="${title}" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(value*100)}" style="flex:1;min-width:0;height:10px;padding:0;border:1px solid var(--nx-line,#ffffff24);border-radius:5px;cursor:pointer;background:linear-gradient(to right,var(--nx-accent,#7132f5) ${value*100}%,var(--nx-panel2,#283043) 0)"></button>`;
+  /** A level slider for the bar, a row of its own: label, value and a track a tap or drag sets. The track is drawn
+   * 12px tall in a 26px button, so a finger finds it (two to a row at 10px, they were hard to hit on a phone). */
+  const level=(id:string,label:string,value:number,title:string)=>`<div style="display:flex;align-items:center;gap:8px;height:26px"><small style="flex:none;width:68px;white-space:nowrap;line-height:26px">${label} ${Math.round(value*100)}%</small><button data-tts-control="${id}" aria-label="${title}" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(value*100)}" style="flex:1;min-width:0;height:26px;padding:7px 0;margin:0;border:0;background:none;cursor:pointer;touch-action:none"><span style="display:block;height:12px;box-sizing:border-box;border:1px solid var(--nx-line,#ffffff24);border-radius:6px;background:linear-gradient(to right,var(--nx-accent,#7132f5) ${value*100}%,var(--nx-panel2,#283043) 0)"></span></button></div>`;
   /**
    * BGM bar: the time and its seek bar on top (like the voice bar), then play,
    * the track (opens the track list) and on/off. Repainted with the viewer; the
@@ -211,7 +212,7 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
       +`<button data-tts-control="bgm-pick" title="BGM 곡 고르기" aria-label="BGM 곡 고르기" aria-expanded="${bgmPicking}" style="${LINE_STYLE}flex:1;min-width:0;width:auto;margin:0;min-height:36px;display:flex;align-items:center;gap:4px;background:${bgmPicking?'var(--nx-accent,#7132f599)':'var(--nx-panel2,#11182780)'}"><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">♪ ${name}</span><span aria-hidden="true">${bgmPicking?'▴':'▾'}</span></button>`
       // BGM on/off lives in the settings. The last button is 「TTS 목록·이어 읽기에 BGM」: reading switches to the track its ♪ rows name.
       +`${control('bgm-guess',bgmGuessing?'…':'⚡','이 메시지로 곡 고르기 (JEV·LLM)',bgmGuessing)}${control('bgm-follow','자동',s.listBgm?'TTS 읽는 위치의 BGM 자동 전환 · 켜짐':'TTS 읽는 위치의 BGM 자동 전환 · 꺼짐',s.listBgm)}</div>`
-      +`<div style="display:flex;gap:6px;align-items:center;margin-top:6px;height:18px">${level('bgm-volume','BGM',s.bgmVolume,'BGM 볼륨')}${level('bgm-duck','TTS 중',s.duck,'TTS 재생 중 BGM 크기')}</div></div>`;
+      +`<div style="display:flex;flex-direction:column;gap:2px;margin-top:4px">${level('bgm-volume','BGM',s.bgmVolume,'BGM 볼륨')}${level('bgm-duck','TTS 중',s.duck,'TTS 재생 중 BGM 크기')}</div></div>`;
   }
   /** The BGM list by folder; the track that plays is marked. */
   function bgmPicker():string{
@@ -277,6 +278,16 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
     const rows=[...actions.entries()],hits=await Promise.all(rows.map(([id,a])=>id.startsWith('line-')&&!insideList?false:hitHost(a.node,e)));
     return rows[hits.indexOf(true)];
   };
+  // A level being dragged, and the value it is to take: one write at a time, the latest wins (every write repaints
+  // the bar over the bridge, so a write per pointer move would queue up behind the finger).
+  type Level='volume'|'bgm-volume'|'bgm-duck';
+  let sliding:{id:Level;rect:DOMRect}|undefined,want:{id:Level;fraction:number}|undefined,writing=false;
+  const pump=()=>{
+    if(writing||!want)return;
+    const {id,fraction}=want;want=undefined;writing=true;
+    const write=id==='bgm-volume'?updateSoundSettings({bgmVolume:fraction}):id==='bgm-duck'?updateSoundSettings({duck:fraction}):updateTtsSettings({volume:fraction});
+    void Promise.resolve(write).catch(error=>omniTts.report(error)).finally(()=>{writing=false;pump();});
+  };
   // SafeElement events are document-wide and contain no event target.
   events.push({type:'click',id:await doc.addEventListener('click',(e:HostPoint)=>{
     const epoch=++clickEpoch;act(async()=>{const row=await hit(e);if(epoch===clickEpoch&&row&&!drag?.busy)await row[1].run();});
@@ -286,9 +297,19 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
     const sliders=(['volume','seek','bgm-seek','bgm-volume','bgm-duck'] as const).flatMap(id=>{const a=actions.get(id);return a?[[id,a] as const]:[];});
     const hits=await Promise.all(sliders.map(([,a])=>hitHost(a.node,e))),row=sliders[hits.indexOf(true)];if(!row)return;
     const rect=await row[1].node.getBoundingClientRect(),fraction=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width));
-    if(row[0]==='bgm-volume')await updateSoundSettings({bgmVolume:fraction});else if(row[0]==='bgm-duck')await updateSoundSettings({duck:fraction});
-    else if(row[0]==='volume')await updateTtsSettings({volume:fraction});else if(row[0]==='bgm-seek'){omniSound.player.seekBgm(fraction*omniSound.player.bgmProgress.duration);await paintBgmTime();}else omniTts.player.seek(fraction*omniTts.player.progress.duration);
+    if(row[0]==='bgm-volume'||row[0]==='bgm-duck'||row[0]==='volume'){
+      // A level follows the pointer until it is let go: a press only set it once, so dragging did nothing.
+      sliding={id:row[0],rect};
+      want={id:row[0],fraction};pump();
+    }
+    else if(row[0]==='bgm-seek'){omniSound.player.seekBgm(fraction*omniSound.player.bgmProgress.duration);await paintBgmTime();}else omniTts.player.seek(fraction*omniTts.player.progress.duration);
   }))});
+  events.push({type:'pointermove',id:await doc.addEventListener('pointermove',(e:HostPoint)=>{
+    if(!sliding)return;
+    want={id:sliding.id,fraction:Math.max(0,Math.min(1,(e.clientX-sliding.rect.left)/sliding.rect.width))};pump();
+  })});
+  events.push({type:'pointerup',id:await doc.addEventListener('pointerup',()=>{sliding=undefined;})});
+  events.push({type:'pointercancel',id:await doc.addEventListener('pointercancel',()=>{sliding=undefined;})});
   events.push({type:'keydown',id:await doc.addEventListener('keydown',(e:{key:string})=>act(async()=>{
     const volume=actions.get('volume');if(allowed()&&volume&&['ArrowLeft','ArrowRight'].includes(e.key)&&await volume.node.matches(':focus'))await updateTtsSettings({volume:ttsData().settings.volume+(e.key==='ArrowRight'?.05:-.05)});
   }))});
