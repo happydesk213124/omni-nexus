@@ -3171,11 +3171,12 @@ SHEETS.note.tabs.push({ name: '소리', html: () => noteSoundHtml(HOOKS.noteSoun
     { t: '이름', rows: [name, { n: '', k: 'group', cols: 2, kids: [surname, surnameEn] }, { n: '', k: 'group', cols: 2, kids: [given, givenEn] }, aliases] },
     { t: '어디서 쓸까', rows: [scope] },
   ] };
+  // 불러오기 first, right under the tabs as on 이름, then the costume card.
   SHEETS.char.tabs[1] = { name: '외형', sections: [
+    { t: '', bare: true, rows: [fetchRow()] },
     { t: '', bare: true, rows: [
       { id: 'chrSex', n: '', k: 'info', hide: true, v: 'f' }, pick, cname, note,
       { n: '', k: 'costume', parts: { pick, name: cname, note } },
-      fetchRow(),
     ] },
     // 원작 beside 성별 (성별's name moves to its choice, the line it left is 원작's), then the head four in one row.
     { t: '생김새', note: notDefault, rows: [{ n: '', k: 'group', side: true, kids: [original, gender] }, all,
