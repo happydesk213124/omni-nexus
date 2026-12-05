@@ -502,11 +502,11 @@ export function costumeOptions(): [string, string, string][] {
   return record ? costumesOf(record).map((costume, index): [string, string, string] => [String(index), name(costume, index), String(costume.note || '')]) : [['0', '기본', '']];
 }
 /** A costume's own picture (the 옷장's tiles), by its place in the list. */
-export function costumePicture(index: number): string {
+export function costumePicture(index: number, others: readonly string[] = []): string {
   const record = current();
   if (!record) return '';
   const hash = String(costumesOf(record)[index]?.image_hash || '');
-  return hash ? byHash(hash) : spritePicture(record, index, pictureCame);
+  return hash ? byHash(hash) : spritePicture(record, index, pictureCame, others);
 }
 /** Whether the costume on the sheet is the default one, and whether they are a boy in it (가슴 or 성기 in the row). */
 export function costumeState(): { index: number; male: boolean } {

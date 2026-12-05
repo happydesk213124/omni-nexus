@@ -87,6 +87,24 @@ test('자동 누끼: a face drawn on white (V4.5) is read to take its white; one
   } finally { delete globalThis.createImageBitmap; }
 });
 
+test('faces asked together wait in one line, in order: the first is drawn, the rest know their place, and one asked again is not drawn twice', async () => {
+  const f = await fixture();
+  await f.api.upsertCharacter(unifiedSessionIdForCharacter('bot'), { name: '오미선', aliases: ['미선'], gender: 'girl', appearance: 'girl, black hair' });
+  const key = face => f.api.spriteJobKey('bot', f.person.id, face);
+  const before = f.host.naiRequests.length;
+  const runs = ['sad', 'happy', 'angry'].map(face => f.api.makeSprite(f.person, face, f.bot, true));
+  assert.deepEqual(['sad', 'happy', 'angry', 'cry'].map(face => f.api.spriteJobPlace(key(face))), [0, 1, 2, -1], 'drawn now, one before it, two before it, not asked');
+  assert.equal(f.api.makeSprite(f.person, 'happy', f.bot, true), runs[1], 'asked again while it waits: the same draw');
+  await runs[0];
+  assert.equal(f.api.spriteJobPlace(key('happy')), 0, 'the next one up');
+  const made = await Promise.all(runs);
+  assert.equal(f.host.naiRequests.length - before, 3, 'three faces, three drawings');
+  assert.equal(f.api.spriteJobPlace(key('angry')), -1);
+  // Their registration on the bot runs behind: waited out here, so it never lands in the next test's bot.
+  const listed = async () => (await risuai.getCharacterFromIndex(0)).additionalAssets.map(a => a[1]);
+  for (let i = 0; i < 60; i++) { const now = await listed(); if (made.every(one => now.includes(one.path))) break; await new Promise(r => setTimeout(r, 100)); }
+});
+
 test('지우기: Omni\'s picture of one face goes from the records and the bot\'s assets; the bot\'s own picture of it is the face again', async () => {
   const f = await fixture([['오미선_sad.png', 'assets/old.png', 'png']]);
   await f.api.upsertCharacter(unifiedSessionIdForCharacter('bot'), { name: '오미선', aliases: ['미선'], gender: 'girl', appearance: 'girl, black hair' });

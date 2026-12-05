@@ -1,7 +1,7 @@
 import { risuHost } from '../core/host';
 import { BASE_EXPRESSIONS, NUDE_COSTUME, baseExpression } from '../domain/emotion/emotions';
 import {
-  currentEmotionBot, deleteSprite, findSprite, makeSprite, owns, recutSprites, spriteCostumes, spriteJobKey, spriteJobs, subscribeSprites,
+  currentEmotionBot, deleteSprite, findSprite, makeSprite, owns, recutSprites, spriteCostumes, spriteJobKey, spriteJobPlace, spriteJobs, subscribeSprites,
   type EmotionBot, type EmotionSprite,
 } from '../services/emotion-assets';
 import { emotionData, emotionReady } from '../storage/emotion-store';
@@ -53,8 +53,8 @@ export async function loadFaces(): Promise<void> {
 export const facesReady = (): '' | 'card' | 'bot' => (!faceCard() ? 'card' : !bot ? 'bot' : '');
 /** The 옷장 tiles: a costume by its number (what a cue's `이름_2` names) and name; nude has no picture, its word instead. */
 export const faceCostumes = (): [string, string, string][] => costumes.map((costume): [string, string, string] => [String(costume.index), costume.index === NUDE_COSTUME ? 'nude' : costume.index ? `${costume.index} · ${costume.name}` : '기본', costume.index === NUDE_COSTUME ? 'nude' : '']);
-/** A 옷장 tile's picture: the costume's own (the 외형 tab's), none for nude. */
-export const faceCostumePicture = (value: string): string => (Number(value) === NUDE_COSTUME ? '' : costumePicture(Number(value) || 0));
+/** A 옷장 tile's picture: the costume's own (the 외형 tab's), else its 기본 face, else its first face in the tab's order; none for nude. */
+export const faceCostumePicture = (value: string): string => (Number(value) === NUDE_COSTUME ? '' : costumePicture(Number(value) || 0, faces()));
 
 addStore('fce', { get: () => ({ costume: String(worn) }), set: async patch => { if (typeof patch.costume === 'string') worn = Number(patch.costume) || 0; } });
 // A costume's faces are kept under their own key (keyOf has the costume in it): going back to one shows it at once.
@@ -94,22 +94,35 @@ function faces(): string[] {
 function items(): Item[] {
   const person = faceCard();
   if (!person || !bot) return [];
-  const busy = spriteJobs(), seen = new Set(emotionReady() ? emotionData().seen[person.id] || [] : []);
+  const seen = new Set(emotionReady() ? emotionData().seen[person.id] || [] : []);
   return faces().map((face): Item => {
-    const row = sprite(face), running = busy.has(spriteJobKey(bot!.id, person.id, face, worn));
-    return [baseExpression(face)?.label || face, running ? '그리는 중…' : row === undefined ? '' : row ? (row.source === 'bot' ? '봇 그림' : '옴니') : '없음', seen.has(face) ? '대사에 나옴' : '', face, row ? picture(row.path) : ''];
+    // Drawn one at a time in the order asked: the one being drawn turns (the shell's 그리는 중 chip), the rest say
+    // how many are before them, so it is plain which is which.
+    const row = sprite(face), place = spriteJobPlace(spriteJobKey(bot!.id, person.id, face, worn));
+    const sub = place === 0 ? '그리는 중…' : place > 0 ? `기다리는 중 · 앞에 ${place}장` : row === undefined ? '' : row ? (row.source === 'bot' ? '봇 그림' : '옴니') : '없음';
+    return [baseExpression(face)?.label || face, sub, seen.has(face) ? '대사에 나옴' : '', face, row ? picture(row.path) : '', place === 0 ? '그리는 중' : place > 0 ? `대기 ${place}` : ''];
   });
 }
 
-async function make(list: string[], tools: ListTools): Promise<void> {
+/**
+ * Every face asked for goes in the line at once, in the order given: each is then known to be waiting (and shown so),
+ * and a face already in the line, by this press or an earlier one, is never put in it twice.
+ */
+function make(list: string[], tools: ListTools): Promise<void> {
   const person = faceCard();
-  if (!person || !bot) return;
-  let done = 0, last = '';
-  for (const face of list) {
-    try { await makeSprite(person, face, bot, true, worn); done++; } catch (error) { last = String((error as Error)?.message || error); }
-  }
-  found.clear();
-  tools.toast(last ? `${done}장 그렸어요 · ${last.slice(0, 100)}` : `${done}장 그렸어요`); tools.redraw();
+  if (!person || !bot) return Promise.resolve();
+  const busy = spriteJobs(), here = bot;
+  const fresh = list.filter(face => !busy.has(spriteJobKey(here.id, person.id, face, worn)));
+  if (!fresh.length) { tools.toast('이미 그리는 중이에요'); return Promise.resolve(); }
+  tools.toast(fresh.length < list.length ? `${fresh.length}장 줄 세웠어요 · ${list.length - fresh.length}장은 이미 그리는 중` : fresh.length > 1 ? `${fresh.length}장 차례로 그려요` : '표정을 그리는 중…');
+  const runs = fresh.map(face => makeSprite(person, face, here, true, worn));
+  tools.redraw();
+  return Promise.allSettled(runs).then(ends => {
+    const done = ends.filter(end => end.status === 'fulfilled').length;
+    const lost = ends.find((end): end is PromiseRejectedResult => end.status === 'rejected');
+    found.clear();
+    tools.toast(lost ? `${done}장 그렸어요 · ${String((lost.reason as Error)?.message || lost.reason).slice(0, 100)}` : `${done}장 그렸어요`); tools.redraw();
+  });
 }
 const missing = (list: string[]): string[] => list.filter(face => found.get(keyOf(face)) === null);
 /** 자동 · 흰색 · 검은색 · 원본 under the make buttons: what each does to every face of the costume shown. */
@@ -131,7 +144,7 @@ export const FACE_LIST: Provider = {
     const fail = (error: unknown): void => tools.toast(String((error as Error)?.message || error).slice(0, 160));
     const cut = name.lastIndexOf(' · ');
     const face = cut > 0 ? name.slice(0, cut) : '', what = cut > 0 ? name.slice(cut + 3) : name;
-    if (face && what === '그리기') { tools.toast('표정을 그리는 중…'); void make([face], tools); return true; }
+    if (face && what === '그리기') { void make([face], tools); return true; }
     if (face && what === '편집') {
       const row = found.get(keyOf(face));
       // 표정 편집, a sheet of the window (face-edit.ts): a picture from the bot, a file or a paste, its background taken.

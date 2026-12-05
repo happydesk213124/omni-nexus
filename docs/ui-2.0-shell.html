@@ -707,6 +707,10 @@ button.tchip.add { gap: 4px; padding: 0 13px 0 10px; border-style: dashed; color
 .item .zoom.peek:hover { background: rgba(0, 0, 0, .5); color: #fff; }
 .item .corner[data-kind="V5"] { background: var(--accent); background: hsl(from var(--accent) h s l / .78); color: var(--accent-ink); }
 .item .corner[data-kind="V4.5"] { background: rgba(79, 127, 232, .78); background: hsl(from var(--accent) calc(h + 180) s l / .78); color: var(--accent-ink); }
+/* a picture being drawn now turns in its chip (감정 에셋 › 표정); the ones waiting their turn say 대기 n, still */
+.item .corner[data-kind="그리는 중"] { display: inline-flex; align-items: center; gap: 5px; background: var(--accent); color: var(--accent-ink); }
+.item .corner[data-kind="그리는 중"]::before { content: ''; width: 9px; height: 9px; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; animation: playspin .75s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .item .corner[data-kind="그리는 중"]::before { animation: none; } }
 /* the new-item tile and a folder say what they are in the middle, in the list's own colours */
 .item.add > b, .item.add > span:not(.pic) { color: var(--text); text-shadow: none; }
 .item.add > span:not(.pic) { color: var(--mute); }

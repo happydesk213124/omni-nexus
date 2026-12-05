@@ -26,10 +26,13 @@ function forget(): void {
   urls.clear();
 }
 
-/** The 기본 expression picture of this person in this costume, as an object URL; '' until it is read, or when there is none. */
-export function spritePicture(who: Who, costume: number, changed: () => void): string {
+/**
+ * The 기본 expression picture of this person in this costume, as an object URL; '' until it is read, or when there is none.
+ * `others`: with no 기본, the first of these faces that has a picture stands in (감정 에셋's 옷장, in its own order).
+ */
+export function spritePicture(who: Who, costume: number, changed: () => void, others: readonly string[] = []): string {
   if (!watching) { watching = true; subscribeSprites(forget); }
-  const key = `${who.id || who.name}|${costume}`;
+  const key = `${who.id || who.name}|${costume}${others.length ? '|any' : ''}`;
   const kept = urls.get(key);
   if (kept !== undefined) return kept;
   if (asking.has(key) || !who.name) return '';
@@ -43,10 +46,14 @@ export function spritePicture(who: Who, costume: number, changed: () => void): s
     // Their voice card's, else their own (no TTS needed): a tile shows what 표정 drew either way.
     const card = faceCardFor(who as CharacterRecord, open.id);
     if (!card) return '';
-    let row = seen ? await findSpriteKnown(card, 'neutral', seen, costume).catch(() => null) : undefined;
-    if (row === undefined) {
-      const whole = seen ? await wholeBot() : open as EmotionBot;
-      row = whole && whole.id === open.id ? await findSprite(card, 'neutral', whole, costume).catch(() => null) : null;
+    let row = null as Awaited<ReturnType<typeof findSprite>>;
+    for (const face of ['neutral', ...others.filter(one => one !== 'neutral')]) {
+      let hit = seen ? await findSpriteKnown(card, face, seen, costume).catch(() => null) : undefined;
+      if (hit === undefined) {
+        const whole = seen ? await wholeBot() : open as EmotionBot;
+        hit = whole && whole.id === open.id ? await findSprite(card, face, whole, costume).catch(() => null) : null;
+      }
+      if (hit?.path) { row = hit; break; }
     }
     if (!row?.path) return '';
     const raw = await Promise.resolve(risuHost()?.readImage?.(row.path)).catch(() => null);

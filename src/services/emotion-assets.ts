@@ -278,6 +278,16 @@ let chain: Promise<unknown> = Promise.resolve();
 export const spriteJobKey = (bot: string, person: string, face: string, costume = 0): string => `${bot}\u0000${person}\u0000${face}${costume ? `\u0000c${costume}` : ''}`;
 export const spriteJobs = (): ReadonlySet<string> => new Set(jobs.keys());
 /**
+ * Where a draw stands in the one line: 0 while it is drawn, n with n draws before it, -1 when it is not asked for.
+ * The jobs are drawn one after another in the order they were asked for, and each leaves the map before the next
+ * starts, so the map's own order is the line and its first key the one being drawn.
+ */
+export function spriteJobPlace(key: string): number {
+  let at = 0;
+  for (const one of jobs.keys()) { if (one === key) return at; at++; }
+  return -1;
+}
+/**
  * A draw that failed is tried again, never at once and never never: after 30 s, then a
  * minute, then two, up to ten (a viewer redraws often, and each try may cost Anlas).
  * 만들기 in the asset tab asks at once.
