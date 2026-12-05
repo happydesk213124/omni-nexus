@@ -70,17 +70,39 @@ function distanceFrom(solid: Uint8Array, w: number, h: number, cap: number): Flo
   return d;
 }
 
+/** The line layer and the picture's place on it: `pad` in from the left and the top (and the right), none at the bottom. */
+export interface Outlined { layer: Uint8ClampedArray<ArrayBuffer>; width: number; height: number; pad: number }
+
 /**
  * The line layer for a picture's pixels (RGBA, w×h), to go under it: `mode` holds 'w' (white), 'k' (black), or both
  * (black round white). Null when there is no line to draw: none asked for, or no figure (all see-through or all specks).
+ *
+ * The layer is larger than the picture by a margin the lines' width at the left, the right and the top, so a figure
+ * near the frame keeps its line whole (inside the frame it was cut off straight). None at the bottom: a figure stands
+ * cut off there, and the stage sets them on their feet by the picture's bottom. A figure the frame cuts (an arm going
+ * out of it) runs on into the margin, as far as the line would: its line goes along it to the end, never across the cut.
  */
-export function outlineLayer(px: Uint8ClampedArray, w: number, h: number, mode: string): Uint8ClampedArray<ArrayBuffer> | null {
+export function outlineLayer(px: Uint8ClampedArray, w: number, h: number, mode: string): Outlined | null {
   const white = mode.includes('w'), black = mode.includes('k');
   if (!(white || black) || !(w > 0 && h > 0) || px.length < w * h * 4) return null;
-  const solid = figureOf(px, w, h);
-  if (!solid.includes(1)) return null;
+  const figure = figureOf(px, w, h);
+  if (!figure.includes(1)) return null;
   const inner = white ? Math.max(WHITE_MIN, h * WHITE_SHARE) : 0, outer = inner + (black ? Math.max(BLACK_MIN, h * BLACK_SHARE) : 0);
-  const d = distanceFrom(solid, w, h, outer + 2), out = new Uint8ClampedArray(w * h * 4);
+  const pad = Math.ceil(outer) + 1, W = w + pad * 2, H = h + pad, solid = new Uint8Array(W * H);
+  for (let y = 0; y < h; y++) solid.set(figure.subarray(y * w, y * w + w), (y + pad) * W + pad);
+  // The cut carried out: each frame-edge pixel of the figure fills the margin straight out from it (corners too).
+  for (let y = 0; y < h; y++) {
+    const row = (y + pad) * W;
+    if (figure[y * w]) solid.fill(1, row, row + pad);
+    if (figure[y * w + w - 1]) solid.fill(1, row + pad + w, row + W);
+  }
+  for (let k = 0; k < pad; k++) {
+    const row = k * W;
+    for (let x = 0; x < w; x++) if (figure[x]) solid[row + pad + x] = 1;
+    if (figure[0]) solid.fill(1, row, row + pad);
+    if (figure[w - 1]) solid.fill(1, row + pad + w, row + W);
+  }
+  const d = distanceFrom(solid, W, H, outer + 2), out = new Uint8ClampedArray(W * H * 4);
   for (let p = 0; p < d.length; p++) {
     const dist = d[p]!;
     if (!dist || dist > outer + 0.5) continue;
@@ -89,5 +111,5 @@ export function outlineLayer(px: Uint8ClampedArray, w: number, h: number, mode: 
     const c = Math.round(255 * w8 + BLACK_RGB * (1 - w8)), i = p * 4;
     out[i] = c; out[i + 1] = c; out[i + 2] = c; out[i + 3] = Math.round(255 * a);
   }
-  return out;
+  return { layer: out, width: W, height: H, pad };
 }

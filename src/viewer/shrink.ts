@@ -26,12 +26,19 @@ export async function screenImage(path: string, bytes: Uint8Array, box: { width:
       const canvas = new OffscreenCanvas(width, height), context = canvas.getContext('2d');
       if (context) {
         context.drawImage(bitmap, 0, 0, width, height);
-        const layer = outline ? outlineLayer(context.getImageData(0, 0, width, height).data, width, height, outline) : null;
-        // The line under the picture: put in as it is, the picture drawn back over it.
-        if (layer) { context.putImageData(new ImageData(layer, width, height), 0, 0); context.drawImage(bitmap, 0, 0, width, height); }
-        const blob = await canvas.convertToBlob({ type: 'image/webp', quality: box.quality });
+        const lined = outline ? outlineLayer(context.getImageData(0, 0, width, height).data, width, height, outline) : null;
+        // The line under the picture, on a canvas its margin larger: put in as it is, the picture drawn over it in its place.
+        let out = canvas;
+        if (lined) {
+          out = new OffscreenCanvas(lined.width, lined.height);
+          const under = out.getContext('2d');
+          if (under) { under.putImageData(new ImageData(lined.layer, lined.width, lined.height), 0, 0); under.drawImage(bitmap, lined.pad, lined.pad, width, height); }
+          else out = canvas;
+        }
+        const blob = await out.convertToBlob({ type: 'image/webp', quality: box.quality });
+        if (out !== canvas) { out.width = 0; out.height = 0; }
         // With its line it goes even when larger: the original has none.
-        if (blob.size < bytes.byteLength || layer) url = `data:${blob.type || 'image/png'};base64,${bytesToBase64(new Uint8Array(await blob.arrayBuffer()))}`;
+        if (blob.size < bytes.byteLength || lined) url = `data:${blob.type || 'image/png'};base64,${bytesToBase64(new Uint8Array(await blob.arrayBuffer()))}`;
       }
       bitmap.close();
     }

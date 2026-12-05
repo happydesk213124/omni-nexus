@@ -5,34 +5,57 @@ import { build } from 'esbuild';
 const built = await build({ stdin: { contents: "export * from './src/domain/emotion/outline';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node' });
 const { outlineLayer } = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
 
-/** A see-through w×h picture with a figure (a block) and a 2×2 speck left in the see-through. */
-function picture(w = 60, h = 80) {
+/** A see-through w×h picture with a figure (a block at x0..x1, y0..y1) and a 2×2 speck left in the see-through. */
+function picture({ w = 60, h = 80, x0 = 20, x1 = 40, y0 = 20, y1 = 60 } = {}) {
   const px = new Uint8ClampedArray(w * h * 4);
-  for (let y = 20; y < 60; y++) for (let x = 20; x < 40; x++) px.set([200, 60, 60, 255], (y * w + x) * 4);
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) px.set([200, 60, 60, 255], (y * w + x) * 4);
   for (const [x, y] of [[5, 5], [6, 5], [5, 6], [6, 6]]) px.set([150, 150, 150, 255], (y * w + x) * 4);
   return { px, w, h };
 }
-const at = (layer, w, x, y) => Array.from(layer.slice((y * w + x) * 4, (y * w + x) * 4 + 4));
+/** A layer pixel, at the picture's own (x, y): the margin taken into account. */
+const at = (lined, x, y) => { const i = ((y + lined.pad) * lined.width + x + lined.pad) * 4; return Array.from(lined.layer.slice(i, i + 4)); };
 
 test('테두리: a line round the figure, none round a speck; nothing asked, nothing made', () => {
   const { px, w, h } = picture();
   assert.equal(outlineLayer(px, w, h, ''), null);
   const white = outlineLayer(px, w, h, 'w');
-  assert.deepEqual(at(white, w, 19, 40), [255, 255, 255, 255], 'just outside the figure: white');
-  assert.equal(at(white, w, 30, 40)[3], 0, 'under the figure: nothing (the picture covers it)');
-  assert.equal(at(white, w, 4, 5)[3], 0, 'beside the speck: no line');
-  assert.equal(at(white, w, 2, 70)[3], 0, 'far off: nothing');
-  assert.deepEqual(at(px, w, 5, 5), [150, 150, 150, 255], 'the speck itself stays in the picture');
+  assert.deepEqual(at(white, 19, 40), [255, 255, 255, 255], 'just outside the figure: white');
+  assert.equal(at(white, 30, 40)[3], 0, 'under the figure: nothing (the picture covers it)');
+  assert.equal(at(white, 4, 5)[3], 0, 'beside the speck: no line');
+  assert.equal(at(white, 2, 70)[3], 0, 'far off: nothing');
+  assert.deepEqual(Array.from(px.slice((5 * w + 5) * 4, (5 * w + 5) * 4 + 4)), [150, 150, 150, 255], 'the speck itself stays in the picture');
 });
 
 test('테두리 both: black round white; black alone sits on the figure', () => {
   const { px, w, h } = picture();
   const both = outlineLayer(px, w, h, 'wk');
-  assert.equal(at(both, w, 19, 40)[0], 255, 'next to the figure: white');
-  assert.deepEqual(at(both, w, 17, 40), [17, 17, 17, 255], 'further out: black');
-  assert.equal(at(both, w, 14, 40)[3], 0, 'past both: nothing');
+  assert.equal(at(both, 19, 40)[0], 255, 'next to the figure: white');
+  assert.deepEqual(at(both, 17, 40), [17, 17, 17, 255], 'further out: black');
+  assert.equal(at(both, 14, 40)[3], 0, 'past both: nothing');
   const black = outlineLayer(px, w, h, 'k');
-  assert.equal(at(black, w, 19, 40)[0], 17, 'black alone: right next to the figure');
+  assert.equal(at(black, 19, 40)[0], 17, 'black alone: right next to the figure');
+});
+
+test('테두리 near the frame: a margin at the left, the right and the top keeps the line whole; none at the bottom', () => {
+  const { px, w, h } = picture({ x0: 1, x1: 59, y0: 1, y1: 80 });
+  const lined = outlineLayer(px, w, h, 'wk');
+  assert.ok(lined.pad >= 4, `a margin as wide as the lines: ${lined.pad}`);
+  assert.equal(lined.width, w + lined.pad * 2);
+  assert.equal(lined.height, h + lined.pad, 'nothing added under their feet');
+  assert.equal(at(lined, 0, 40)[0], 255, 'inside the frame, the white');
+  assert.deepEqual(at(lined, -2, 40), [17, 17, 17, 255], 'out in the margin, the black: not cut off');
+  assert.deepEqual(at(lined, 30, -2), [17, 17, 17, 255], 'over their head too');
+});
+
+test('a figure the frame cuts runs on into the margin: its line goes along it, never across the cut', () => {
+  // An arm out of the left of the frame: rows 30..39 reach x = 0.
+  const { px, w, h } = picture();
+  for (let y = 30; y < 40; y++) for (let x = 0; x < 20; x++) px.set([200, 60, 60, 255], (y * w + x) * 4);
+  const lined = outlineLayer(px, w, h, 'wk');
+  assert.equal(at(lined, -1, 35)[3], 0, 'no line across the cut');
+  assert.equal(at(lined, -lined.pad, 35)[3], 0, 'nor at the margin\'s end');
+  assert.equal(at(lined, -2, 29)[0], 255, 'the line over the arm goes on out');
+  assert.equal(at(lined, -2, 40)[0], 255, 'and the line under it');
 });
 
 test('테두리 on a picture with no figure (all see-through, or specks only): nothing made', () => {
