@@ -1005,7 +1005,7 @@ const VENDOR_CURATION_PANEL_PATCH =
         </div>
         <div class="card" style="margin-top:14px">
           <strong>2.0.9 · 노트 소리 탭 · 성 · 이름 칸 · Fish s3</strong>
-          <div class="muted" style="margin-top:8px">2026.12.05 · 봇마다 쓸 배경 음악과 JEV에게 전할 말, 캐릭터 성 · 이름 · 영어 표기, 직접 입력, Fish s3-pro · s3-pro-free, 플로팅 뷰어 위 줄 정리</div>
+          <div class="muted" style="margin-top:8px">2026.12.05 · 봇마다 쓸 배경 음악과 JEV에게 전할 말, 캐릭터 성 · 이름 · 영어 표기, 직접 입력, Fish s3-pro · s3-pro-free, 플로팅 뷰어 위 줄 정리, 스타일 타일에서 참고컷 크게 보기</div>
           <ul style="margin:10px 0 0;padding-left:18px;line-height:1.55;color:#c9d4e6;font-size:13px">
             <li><strong>이 채팅 노트 › 소리</strong>: 이 봇의 채팅에서 쓸 배경 음악을 전체 목록 또는 고른 폴더 · 곡만으로 정해요. JEV가 이 봇의 인물 목소리를 고를 때 붙여 보낼 말도 여기 적어요. 로어북이 아니라 플러그인 저장소에 둬요</li>
             <li><strong>캐릭터 › 이름</strong>: 성 · 성을 뺀 이름 · 각각의 한영 표기 칸이 돌아왔어요</li>
@@ -1014,6 +1014,7 @@ const VENDOR_CURATION_PANEL_PATCH =
             <li><strong>Fish 모델</strong>: s3-pro · s3-pro-free가 들어가고 s2.1-pro-free는 빠졌어요</li>
             <li><strong>플로팅 뷰어</strong>: 대사 카드 위 줄에서 인물 버튼을 뺐어요(아래 인물 카드와 같아요). 목록 · 설정은 아이콘이라 한 줄에 들어가요</li>
             <li><strong>스타일 › 넣을 태그</strong>: 칸이 처음부터 내용만큼 열리고 아래에 여유가 있어요</li>
+            <li><strong>스타일 › 타일</strong>: 오른쪽 아래 ⤢로 들어가지 않고 참고컷을 바로 크게 봐요. 고른 스타일 아래 줄의 🔍도 같아요. 모델 칩은 V5(테마색) · V4.5(보색)로 나눠 보여요</li>
             <li><strong>코스튬 카드 › 그리기</strong>: 옷장용 그림이라 성기 칸을 넣지 않아요</li>
             <li><strong>바로가기</strong>: 설정 바로가기 칩으로 간 칸의 테두리가 잠깐 깜박여요</li>
           </ul>
