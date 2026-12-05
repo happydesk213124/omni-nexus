@@ -221,7 +221,7 @@ test('the bottom row keeps every button on a phone, 효과음, 배속 and |◀ �
         const root = document.createElement('div'); root.setAttribute('x-omni-vn', '1'); root.style.cssText = 'left:0;top:0;width:100vw;height:calc(100dvh - 96px)'; root.innerHTML = window.FRAME; document.body.append(root);
         const menu = root.querySelector('[data-vn-menu]'), box = root.querySelector('[data-vn-box]').getBoundingClientRect();
         const buttons = [...menu.children].filter(b => getComputedStyle(b).display !== 'none'), rects = buttons.map(b => b.getBoundingClientRect());
-        const name = b => b.textContent || getComputedStyle(b, '::after').content.replace(/"/g, '');
+        const name = b => b.innerText.replace(/\s+/g, '') || getComputedStyle(b, '::after').content.replace(/"/g, '');
         // Each button at its own width too: a row out of room squeezes its buttons (over their words, into their padding)
         // rather than overflowing, so none may give way here.
         const hold = document.createElement('style'); hold.textContent = '[x-omni-vn] [data-vn-menu] button{flex-shrink:0!important}'; document.head.append(hold);
@@ -232,8 +232,8 @@ test('the bottom row keeps every button on a phone, 효과음, 배속 and |◀ �
       });
       assert.equal(row.coarse, true);
       assert.ok(row.box <= width, 'laid out at the phone width: ' + row.box);
-      // Under 360 px there is no room for |◀ ▶|: ◀ ▶ alone. Up to 380 px 배속 drops its ×.
-      assert.deepEqual(row.names, ['기록', '나레이션', 'BGM', '효과음', width > 380 ? '1.75×' : '1.75', ...(width >= 360 ? ['◀', '◀', '▶', '▶'] : ['◀', '▶'])]);
+      // Under 360 px there is no room for |◀ ▶|: ◀ ▶ alone. Up to 380 px 배속 drops its ×, up to 460 px 전체화면 is 전체.
+      assert.deepEqual(row.names, ['기록', '나레이션', 'BGM', '효과음', width > 380 ? '1.75×' : '1.75', width > 460 ? '전체화면' : '전체', ...(width >= 360 ? ['◀', '◀', '▶', '▶'] : ['◀', '▶'])]);
       // |◀ and ▶| stand off from ◀ ▶: a slip of the finger is never a jump.
       if (width >= 360) assert.ok(row.gaps[0] >= 8 && row.gaps[1] >= 8, width + 'px, the ends stood off: ' + JSON.stringify(row.gaps));
       assert.ok(row.fits && row.right <= row.box && row.left >= row.boxLeft, width + 'px: ' + JSON.stringify(row));

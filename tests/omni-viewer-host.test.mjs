@@ -353,8 +353,8 @@ test('옴니 뷰어 over a restricted SafeDOM: a tap costs no rect read, sprites
     assert.ok(Math.abs((await folded()).height - 84) < 2 && await plusIn(), 'the + in the small thumb\'s bottom-left corner');
     assert.equal(await plusSays(), '"+"');
     // The fourth, big in the middle between the top bar and the bottom row, is taken by the square up top (the same
-    // steps without a mouse over the picture).
-    for (const [size, share, label, button] of [[2, 0.3, '"+"', 'zoom'], [3, 0.45, '"+"', 'zoom'], [4, -1, '"−"', 'picsize'], [1, 0, '"+"', 'zoom']]) {
+    // steps without a mouse over the picture); there the − lies under the line's box, so the square takes it back too.
+    for (const [size, share, label, button] of [[2, 0.3, '"+"', 'zoom'], [3, 0.45, '"+"', 'zoom'], [4, -1, '"−"', 'picsize'], [1, 0, '"+"', 'picsize']]) {
       await press(button);
       // At 4 it is as big as it goes: as tall as the room between the bars, or (narrower) as wide as 96% of the frame.
       if (share < 0) await page.waitForFunction(({ w, h }) => { const r = document.querySelector('[x-omni-vn] img[x-vn-cg]:not([x-vn-cg^="pv"])').getBoundingClientRect(); return Math.abs(r.height - h) < 2 || Math.abs(r.width - w) < 2; }, { w: box.width * 0.96, h: box.height - 104 });
@@ -362,19 +362,26 @@ test('옴니 뷰어 over a restricted SafeDOM: a tap costs no rect read, sprites
       // Read again once the picture is: the + follows it a moment later.
       await page.waitForFunction(() => { const cg = document.querySelector('[x-omni-vn] img[x-vn-cg]:not([x-vn-cg^="pv"])').getBoundingClientRect(), z = document.querySelector('[x-omni-vn] [data-vn-act="zoom"]').getBoundingClientRect(); return Math.abs(z.left - cg.left - 4) < 2 && Math.abs(cg.bottom - z.bottom - 4) < 2; });
       assert.ok(await plusIn(), `size ${size}: the + still in its corner`);
+      // 크게보기 stands in the picture's top-right corner, read as the + is.
+      await page.waitForFunction(() => { const cg = document.querySelector('[x-omni-vn] img[x-vn-cg]:not([x-vn-cg^="pv"])').getBoundingClientRect(), b = document.querySelector('[x-omni-vn] [data-vn-act="bigview"]').getBoundingClientRect(); return b.width > 0 && Math.abs(cg.right - 4 - b.right) < 2 && Math.abs(cg.top + 4 - b.top) < 2; });
       assert.equal(await plusSays(), label);
       assert.equal(await page.evaluate(() => window.viewerPrefs().cgSize), size, 'the size is kept');
+      // At 4 a tap on the box where the − lies is the box's: the size stays.
+      if (size === 4) { const z = await plus(); await page.mouse.click(z.x + z.width / 2, z.y + z.height / 2); await page.waitForTimeout(300); assert.equal(await page.evaluate(() => window.viewerPrefs().cgSize), 4, 'the − under the box took no tap'); }
     }
     assert.match(await count(), /^"5 \//, 'sizing the picture reads no line on');
-    // 전체화면 (the bottom row's): the box and every button but the arrows and 전체화면 hidden; a tap off them brings
-    // the box back and is only that.
+    // 전체화면 (the bottom row's): the box, the stickers and every button but the arrows and 전체화면 hidden, until
+    // 전체화면 is pressed again: a tap elsewhere is the story's, and the box stays hidden.
     const seen = sel => page.evaluate(q => getComputedStyle(document.querySelector(q)).visibility, sel);
     await press('hidebox');
     await page.waitForFunction(() => getComputedStyle(document.querySelector('[x-omni-vn] [data-vn-box]')).visibility === 'hidden');
-    assert.deepEqual([await seen('[x-omni-vn] [data-vn-act="log"]'), await seen('[x-omni-vn] [data-vn-hud]'), await seen('[x-omni-vn] [data-vn-act="next"]'), await seen('[x-omni-vn] [data-vn-act="hidebox"]')], ['hidden', 'hidden', 'visible', 'visible']);
+    assert.deepEqual([await seen('[x-omni-vn] [data-vn-act="log"]'), await seen('[x-omni-vn] [data-vn-hud]'), await seen('[x-omni-vn] [data-vn-stickers]'), await seen('[x-omni-vn] [data-vn-act="next"]'), await seen('[x-omni-vn] [data-vn-act="hidebox"]')], ['hidden', 'hidden', 'hidden', 'visible', 'visible']);
     await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.3);
+    await page.waitForTimeout(400);
+    assert.equal(await seen('[x-omni-vn] [data-vn-box]'), 'hidden', 'a tap keeps 전체화면');
+    await press('hidebox');
     await page.waitForFunction(() => getComputedStyle(document.querySelector('[x-omni-vn] [data-vn-box]')).visibility === 'visible');
-    assert.match(await count(), /^"5 \//, 'the tap that brought the box back read no line on');
+    assert.match(await count(), /^"5 \//, 'the reply\'s end: the tap moved nothing on');
     // 전체화면 opens Omni's own 크게보기 (stubbed): the viewer steps down under it, takes no tap, and comes back when it closes.
     await page.evaluate(() => {
       window.__OMNI_INSPECT_SHOT__ = async (card, asset) => { window.inspected = [card, asset]; window.inspecting = true; return true; };

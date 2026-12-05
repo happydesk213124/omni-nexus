@@ -170,6 +170,8 @@ async function measure(): Promise<void> {
   rect = next;
   controls = await measureActs('[data-vn-act]', ACTS);
   boxRect = box ? await box.getBoundingClientRect() : null;
+  // The folded picture is sized by the frame: its corners (the + and 크게보기) are read again with it.
+  if (lastCg && inPlace()) void measureCgThumb().catch(() => {});
   // The frame moved or took another size: 작동's windows (placed in it) and their holes go with it.
   void elementsRelayLive().catch(() => {});
 }
@@ -1201,20 +1203,23 @@ let bare = false;
  * The folded picture takes a tap (it opens big) only up at the right: at 4 it is big in the middle already, and the
  * line's box lies over its foot, so a tap there is the story's.
  */
+/** The picture stands where it stays: folded, or coming in at 4 (look.ts flies it in there). */
+const inPlace = (): boolean => cgView === 'fold' || (cgView === 'open' && viewerPrefs().cgSize === 4);
 const onThumb = (p: HostPoint): boolean => cgView === 'fold' && !!cgThumb && viewerPrefs().cgSize !== 4 && inside(p, cgThumb);
 async function measureCgThumb(): Promise<void> {
   cgThumb = null;
-  if (!cgLayer || !lastCg || cgView !== 'fold') return;
+  if (!cgLayer || !lastCg || !inPlace()) return;
   const id = lastCg, node = await cgLayer.querySelector(`img[x-vn-cg="${id}"]`);
   if (!node) return;
   const box = await node.getBoundingClientRect();
   await release(node);
   // Only the folded picture is the thumb: a key back to its scene meanwhile (it came up big)
   // made this the big one, and the thumb would never take a tap again.
-  if (cgView === 'fold' && lastCg === id) cgThumb = box; else return;
+  if (inPlace() && lastCg === id) cgThumb = box; else return;
   // Its + stands inside it, at its bottom-left corner: put there from this rectangle, then read where it is.
   await restyle();
   await remeasure('zoom');
+  await remeasure('bigview');
 }
 /**
  * The cast of the picture shown big, by its file name (`.c<id-id>`, as 크게보기 reads it) and the roster: read once a
@@ -1352,7 +1357,7 @@ let away = false, awayTimer: ReturnType<typeof setInterval> | undefined;
  * Where full screen goes back to: the picture's own scene, big (it was opened there, the line before it under the
  * hidden box), else the picture shown again over the line read, which folds.
  */
-let fullFrom: 'open' | 'show' = 'show';
+let fullFrom: 'open' | 'show' | 'fold' = 'show';
 async function inspectCg(): Promise<boolean> {
   const scene = scenes[lastCgAt], shot = Reflect.get(globalThis, '__OMNI_INSPECT_SHOT__');
   if (scene?.cg?.kind !== 'baked' || typeof shot !== 'function') return false;
@@ -1393,7 +1398,8 @@ async function comeBack(): Promise<void> {
 
 const state = (cast: CastEntry[], extra: Partial<StageState> = {}): StageState => ({
   cgView: cgView === 'none' ? undefined : cgView, cgSize: viewerPrefs().cgSize, bare, cast, narration: false, bg, bgPrev, cg: cgView === 'none' ? '' : lastCg, revealed: revealedAt === at,
-  zoomAt: cgView === 'fold' && cgThumb ? { left: cgThumb.left - rect.left, top: cgThumb.top + cgThumb.height - rect.top } : undefined, chips: shownCast(),
+  zoomAt: cgView === 'fold' && cgThumb ? { left: cgThumb.left - rect.left, top: cgThumb.top + cgThumb.height - rect.top } : undefined,
+  bigAt: inPlace() && cgThumb ? { left: cgThumb.left + cgThumb.width - rect.left, top: cgThumb.top - rect.top } : undefined, chips: shownCast(),
   rate: ttsData().settings.rate, rates: ratesOpen, tags: tagsOpen, counts: tagsOpen && countsOpen ? countRange || '…' : undefined, pink: pinkCount() > 0, pinkBusy: pinkRun, back: viewerPrefs().backTile ? { x: viewerPrefs().backX, y: viewerPrefs().backY } : undefined,
   log: logOpen, logSel: logOpen ? logSel : -1, bgNote: bgNote(), textScale: TEXT_SCALE[viewerPrefs().textSize], bgBlur: viewerPrefs().bgBlur, motion: { breathe: viewerPrefs().breathe, bounce: viewerPrefs().bounce }, strip: stripOpen, msgs: msgsOpen, sound: soundOpen, sfxNote: sfxNote ? { text: sfxNote, on: sfxNoteOn } : undefined, auto: viewerPrefs().auto, voice: viewerPrefs().voice, narrVoice: ttsData().settings.narration !== false,
   bgm: omniSound.player.bgmPlaying, sfx: effectsOn(), cgFill, cgPending: lastCg === PENDING, endCg: cgView === 'open' && scenes[at]?.kind === 'cg' && atEnd(), cgNav: cgView === 'full' ? { prev: cgNeighbour(-1) >= 0, next: cgNeighbour(1) >= 0 } : undefined,
@@ -1549,6 +1555,8 @@ async function render(force = false): Promise<void> {
     // The reply ends on this picture: the cue to write the next message comes with it. Its calls go out together.
     await Promise.all([elementsAtEnd(end), writeStage(state(lastCast, { cg, cgView: cgView === 'none' ? undefined : cgView })), endCue ? box.setInnerHTML(boxHtml({ speaker: '', text: '', narration: true, end: true }).html) : null]);
     void measureCgControls().catch(error => dbg('viewer.cg', { message: String(error) }, 'warn'));
+    // Coming in at 4 it is where it stays: its corner (크게보기) read once it has flown in (vn-photo, .5s).
+    if (inPlace() && !again) { cgThumb = null; setTimeout(() => void measureCgThumb().catch(() => {}), 600); }
     playCues(scene, cameTo(scene));
     elementsAfter();
     behind(mine, later);
@@ -1636,6 +1644,8 @@ function fitBox(scene: ViewerScene | undefined): number {
   return height > g.least + 1 ? height : 0;
 }
 /** The box as it stands now: its measured sides, its top from its height. */
+/** The point is on the line's box as it now stands (shown: not in 전체화면). */
+function underBox(p: HostPoint): boolean { const now = boxNow(); return !bare && !!now && inside(p, now); }
 function boxNow(): { left: number; top: number; width: number; height: number } | null {
   if (!boxRect) return null;
   const height = boxFit || (boxGeometry()?.least ?? boxRect.height);
@@ -2014,6 +2024,8 @@ async function act(name: string): Promise<void> {
   // The + on it (a mouse over it) and the square up top (a tap, no hover needed) are the same four steps.
   else if (name === 'zoom' || name === 'picsize') { await saveViewerPrefs({ cgSize: (viewerPrefs().cgSize % 4 + 1) as CgSize }); cgThumb = null; await restyle(); await measureCgThumb(); }
   else if (name === 'hidebox') await setBare(!bare);
+  // 크게보기 from the folded picture's corner: Omni's own, as 전체화면 on the big one opens it; back to where it was.
+  else if (name === 'bigview') { fullFrom = cgView === 'open' ? 'open' : 'fold'; if (!await inspectCg()) { cgView = 'full'; await restyle(); await measureCgControls(); } }
   else if (name === 'cgroll' || name === 'cgtags') await shotAction(name === 'cgroll' ? 'reroll' : 'base');
   else if (CHIP_ACTS.includes(name)) await castChip(CHIP_ACTS.indexOf(name));
   else if (name === 'cgprev' || name === 'cgnext') await cgStep(name === 'cgnext' ? 1 : -1);
@@ -2104,8 +2116,10 @@ function liveHit(p: HostPoint): { act: string; r: DOMRect } | undefined {
   const editing = elementsEditing();
   // A CG's bar and full-screen sheet keep the rectangles they had when last shown: hidden, they take no tap
   // (the sheet's ▶ and 닫기 lay over the menu's ◀ and took its taps). The bar is up while the picture is big.
-  return controls.find(c => inside(p, c.r) && (cgView !== 'full' || DOCK.has(c.act)) && !(DOCK.has(c.act) && cgView !== 'full') && !(CG_BAR.has(c.act) && cgView !== 'show' && cgView !== 'open') && !(c.act === 'msgs' && msgsOpen) && !(c.act === 'newest' && !msgsOpen)
-    && !((c.act === 'strip' || c.act === 'elems') && (stripOpen || editing)) && !(c.act === 'eledit' && !elementsShown()) && !(c.act === 'zoom' && (cgView !== 'fold' || !lastCg || !cgThumb)) && !(c.act === 'picsize' && (cgView !== 'fold' || !lastCg))
+  return controls.find(c => inside(p, c.r) && (cgView !== 'full' || DOCK.has(c.act)) && !(DOCK.has(c.act) && cgView !== 'full') && !(CG_BAR.has(c.act) && ((cgView !== 'show' && cgView !== 'open') || inPlace())) && !(c.act === 'msgs' && msgsOpen) && !(c.act === 'newest' && !msgsOpen)
+    && !((c.act === 'strip' || c.act === 'elems') && (stripOpen || editing)) && !(c.act === 'eledit' && !elementsShown()) && !(c.act === 'zoom' && (cgView !== 'fold' || !lastCg || !cgThumb)) && !(c.act === 'picsize' && (cgView !== 'fold' || !lastCg)) && !(c.act === 'bigview' && (!inPlace() || !lastCg || !cgThumb))
+    // At 4 the − lies under the line's box (look.ts): a tap on the box there is the box's.
+    && !(c.act === 'zoom' && viewerPrefs().cgSize === 4 && underBox(p))
     // 태그's row out: its buttons, over its tab; none of it while 편집 is open (on a phone ✎ 편집 steps out over the tab).
     // 전체 생성 only while it shows (it keeps the rectangle it had then).
     && !(TAG_BAR.has(c.act) && (!tagsOpen || editing)) && !(c.act === 'tags' && (tagsOpen || editing)) && !(c.act === 'pink' && !pinkShown)
@@ -2144,11 +2158,15 @@ function onClick(p: HostPoint): void {
   // The click a drag of the 이전 tile ended with: no step back.
   if (hit?.act === 'back' && backTileBlocked()) return;
   const report = (what: string) => (error: unknown) => dbg(what, { message: String(error) }, 'warn');
-  // 전체화면: the arrows and 전체화면 work; any other tap (not the end of a swipe, which stepped) brings the box back.
+  // 전체화면 stays until 전체화면 is pressed again: the arrows work, and any other tap (not the end of a swipe, which
+  // stepped) steps on at once. The line is hidden, so there are no letters to complete first: that tap would seem dead.
   if (bare) {
     const kept = controls.find(c => BARE_ACTS.has(c.act) && inside(p, c.r));
-    if (kept) void act(kept.act).catch(report('viewer.tap'));
-    else if (Date.now() >= swipeUntil) void setBare(false).catch(report('viewer.bare'));
+    if (kept) { void act(kept.act).catch(report('viewer.tap')); return; }
+    if (Date.now() < swipeUntil) return;
+    const now = Date.now();
+    tapRun = now - lastTapAt < 350 ? tapRun + 1 : 1; lastTapAt = now;
+    queueStep(1, tapRun >= 3);
     return;
   }
   // 소리 lies over what is under it: a tap on it is its own, a tap off it puts it away and is only that, unless it
@@ -2350,8 +2368,8 @@ function queueLogMove(delta: number, report: (error: unknown) => void): void {
 function onKey(event: { key?: unknown; repeat?: unknown }): void {
   if (!open || away || !keysOn) return;
   const key = String(event?.key || ''), held = event?.repeat === true, report = (error: unknown) => dbg('viewer.key', { message: String(error) }, 'warn');
-  // 전체화면: the story's steps go on bare; any other key (Escape, ↑ for 기록) brings the box back first.
-  if (bare && !['ArrowLeft', 'ArrowRight', 'ArrowDown', 'Enter'].includes(key)) { if (!held) void setBare(false).catch(report); return; }
+  // 전체화면: the story's steps go on bare; Escape leaves it (as a full screen does), other keys (↑ for 기록) wait.
+  if (bare && !['ArrowLeft', 'ArrowRight', 'ArrowDown', 'Enter'].includes(key)) { if (!held && key === 'Escape') void setBare(false).catch(report); return; }
   if (logOpen) {
     if (key === 'ArrowUp' || key === 'ArrowDown') queueLogMove(key === 'ArrowUp' ? -1 : 1, report);
     else if (held) return;
@@ -2393,6 +2411,8 @@ function onDown(p: HostPoint): void {
   if (backShown && backTileDown(p, controls.find(c => c.act === 'back')?.r ?? null)) return;
   // 소리 open: a press is only ever its bars' (no swipe, no line completed under it).
   if (soundOpen) { soundDown(p); return; }
+  // 전체화면: a press is only ever a swipe's start (stickers and the line are hidden; the tap steps, onClick).
+  if (bare) { swipeFrom = { x: p.clientX, y: p.clientY }; return; }
   if (elementsDown(p, !!liveHit(p)) || logOpen || stripOpen || msgsOpen) return;
   // (A picture up front hides the box, or leaves only the end cue there: no line to select, the swipe is the stage's.)
   const lineBox = boxNow();
@@ -2534,7 +2554,7 @@ export async function openViewer(from: ViewerFrom = 'resume'): Promise<void> {
         await putPageBack();
       },
       // No hole is cut through what is over the stage: 작동's popup waits while a panel, the picture big or 크게보기 is up.
-      hideLive: () => away || (cgView !== 'none' && cgView !== 'fold') || logOpen || msgsOpen || stripOpen || tagsOpen || ratesOpen || soundOpen,
+      hideLive: () => away || bare || (cgView !== 'none' && !inPlace()) || logOpen || msgsOpen || stripOpen || tagsOpen || ratesOpen || soundOpen,
       say: (text, ms) => sayShot(text, ms) });
     backTileAttach({ doc: () => doc, root: () => root, frame: () => rect, restyle, remeasure: () => remeasure('back') });
     stripOpen = false; stripItems = []; msgsOpen = false; msgsRect = null; msgRows = [];

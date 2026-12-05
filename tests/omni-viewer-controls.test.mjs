@@ -319,14 +319,14 @@ test('옴니 뷰어 on a 360 px phone: the bottom row fits 배속 beside the res
     const frame = await box('');
     assert.equal(Math.round(frame.width), 360);
     const row = await page.evaluate(() => [...document.querySelectorAll('[x-omni-vn] [data-vn-menu] button')].filter(b => getComputedStyle(b).display !== 'none').map(b => b.getBoundingClientRect().toJSON()));
-    // 최신 is beside 메시지's foot now, not in this row.
-    assert.equal(row.length, 9);
+    // 최신 is beside 메시지's foot now, not in this row; 전체화면 is after 배속.
+    assert.equal(row.length, 10);
     for (const [i, r] of row.entries()) {
       assert.ok(r.left >= frame.x - 0.5 && r.right <= frame.x + frame.width + 0.5, `menu button ${i} inside the frame: ${JSON.stringify(r)}`);
       if (i) assert.ok(r.left >= row[i - 1].right - 0.5, `menu buttons ${i - 1} and ${i} side by side`);
     }
-    // Room to spare between 배속 and |◀ (its auto margin): a row out of room squeezes its buttons over their words instead.
-    assert.ok(row[5].left - row[4].right > 0.5, `room left in the row: ${Math.round(row[5].left - row[4].right)} px`);
+    // Room to spare between 전체화면 and |◀ (its auto margin): a row out of room squeezes its buttons over their words instead.
+    assert.ok(row[6].left - row[5].right > 0.5, `room left in the row: ${Math.round(row[6].left - row[5].right)} px`);
     // Busy and with pink slots at once, the widest the top bar gets.
     await page.evaluate(() => { document.querySelector('[x-omni-vn] [data-vn-busy]').style.display = 'block'; });
     assert.notEqual(await style('[data-vn-act="pink"]', 'display'), 'none');

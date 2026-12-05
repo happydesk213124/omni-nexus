@@ -57,6 +57,11 @@ export const STATIC_CSS = `
    with a mouse it shows only while the pointer is over the picture, or over itself. Two rules: a browser that cannot
    read :has() drops the whole rule it is in, and over itself the + still shows there. */
 [x-omni-vn] [data-vn-act="zoom"]{display:none;position:absolute;z-index:5;width:26px;height:26px;min-width:0;padding:0;translate:4px calc(-100% - 4px);font-size:17px;line-height:1;color:var(--gold);background:rgba(10,9,17,.78);border:1px solid var(--line)}
+/* 크게보기 at the folded picture's top-right corner: two corners drawn (an expand mark), no word. */
+[x-omni-vn] [data-vn-act="bigview"]{display:none;position:absolute;z-index:5;width:26px;height:26px;min-width:0;padding:0;translate:calc(-100% - 4px) 4px;color:var(--gold);background:rgba(10,9,17,.78);border:1px solid var(--line)}
+[x-omni-vn] [data-vn-act="bigview"]::before,[x-omni-vn] [data-vn-act="bigview"]::after{content:"";position:absolute;width:6px;height:6px;border:0 solid currentColor}
+[x-omni-vn] [data-vn-act="bigview"]::before{top:6px;right:6px;border-top-width:2px;border-right-width:2px}[x-omni-vn] [data-vn-act="bigview"]::after{bottom:6px;left:6px;border-bottom-width:2px;border-left-width:2px}
+@media (hover:hover){[x-omni-vn] [data-vn-act="bigview"]{opacity:0;transition:opacity .15s}[x-omni-vn] [data-vn-act="bigview"]:hover{opacity:1}[x-omni-vn] [data-vn-cg]:has([x-vn-cg]:hover)~[data-vn-act="bigview"]{opacity:1}}
 @media (hover:hover){[x-omni-vn] [data-vn-act="zoom"]{opacity:0;transition:opacity .15s}[x-omni-vn] [data-vn-act="zoom"]:hover{opacity:1}[x-omni-vn] [data-vn-cg]:has([x-vn-cg]:hover)~[data-vn-act="zoom"]{opacity:1}}
 [x-omni-vn] img[x-vn-cg]{display:none;position:absolute;left:50%;top:calc(50% - 40px);width:auto!important;height:auto!important;max-width:94%!important;max-height:calc(100% - 190px)!important;object-fit:contain;translate:-50% -50%;rotate:-.8deg;margin:0!important;border:3px solid #f3efe6!important;border-radius:4px!important;box-shadow:0 18px 50px rgba(0,0,0,.6);animation:vn-photo .5s cubic-bezier(.2,.8,.25,1)}
 [x-omni-vn] [data-vn-hud]{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:6px;padding:10px 10px 18px;background:linear-gradient(rgba(5,5,10,.7),transparent);z-index:4}
@@ -107,7 +112,7 @@ export const STATIC_CSS = `
 [x-omni-vn] [data-vn-act="bgm"]{width:64px}
 [x-omni-vn] [data-vn-act="hidebox"]{margin-right:auto}
 /* A narrow phone: 전체 alone, or the row with 1.75× ran past the arrows. */
-@media (max-width:420px){[x-omni-vn] [data-vn-act="hidebox"] span{display:none}}
+@media (max-width:460px){[x-omni-vn] [data-vn-act="hidebox"] span{display:none}}
 /* 배속: the voice's speeds (TTS 설정's list, as the floating TTS viewer's 1× opens them), over the menu while open. */
 [x-omni-vn] [data-vn-rates]{display:none;position:absolute;left:50%;bottom:58px;translate:-50% 0;z-index:6;width:max-content;max-width:calc(100% - 24px);flex-wrap:wrap;justify-content:center;gap:4px;padding:8px;border-radius:12px;background:rgba(10,9,17,.95);border:1px solid var(--line);box-shadow:0 8px 26px rgba(0,0,0,.5)}
 [x-omni-vn] [data-vn-rates] button{height:30px;min-width:46px;padding:0 9px;font-size:12px}
@@ -306,7 +311,7 @@ const COUNT_BAR = `<span data-vn-range></span>${countButton(COUNT_STEPS[0])}<spa
 const CHIPS = Array.from({ length: CAST_CHIPS }, (_, i) => `<button data-vn-act="cgc${i + 1}" type="button"></button>`).join('');
 // VOICE and AUTO sit up top: the bottom row keeps 기록 · 나레이션 · BGM · 효과음 and the arrows, big enough for a finger on a phone.
 // 최신 is beside 메시지's foot (it was next to 기록, and a finger meant for 기록 took it); VOICE opens 소리's panel under it.
-export const FRAME = `<div data-vn-bg></div><div data-vn-cast></div><div data-vn-cg></div><button data-vn-act="zoom" type="button" aria-label="접힌 삽화 크기"></button><button data-vn-act="back" type="button" aria-label="이전"><b>◀</b><span>이전</span></button><div data-vn-stickers></div><div data-vn-pop><b data-vn-spin></b><i data-vn-popx>닫기</i></div><div data-vn-groupbar><div data-vn-gb="select"><b>☑️</b><span>선택</span></div><div data-vn-gb="group"><b>🔗</b><span>그룹화</span></div><div data-vn-gb="split"><b>✂️</b><span>분리</span></div><div data-vn-gb="absent"><b>🙈</b><span>없는것 숨김</span></div></div>
+export const FRAME = `<div data-vn-bg></div><div data-vn-cast></div><div data-vn-cg></div><button data-vn-act="zoom" type="button" aria-label="접힌 삽화 크기"></button><button data-vn-act="bigview" type="button" aria-label="크게보기" title="크게보기"></button><button data-vn-act="back" type="button" aria-label="이전"><b>◀</b><span>이전</span></button><div data-vn-stickers></div><div data-vn-pop><b data-vn-spin></b><i data-vn-popx>닫기</i></div><div data-vn-groupbar><div data-vn-gb="select"><b>☑️</b><span>선택</span></div><div data-vn-gb="group"><b>🔗</b><span>그룹화</span></div><div data-vn-gb="split"><b>✂️</b><span>분리</span></div><div data-vn-gb="absent"><b>🙈</b><span>없는것 숨김</span></div></div>
 <div data-vn-hud><div data-vn-clock></div><div data-vn-busy></div><button data-vn-act="pink" type="button" title="이 답장의 분홍 칸 전체 생성" aria-label="이 답장의 분홍 칸 전체 생성">전체 생성</button><button data-vn-act="picsize" type="button" aria-label="삽화 크기" title="삽화 크기"></button><button data-vn-act="eledit" type="button">요소 편집</button><button data-vn-act="set" type="button" aria-label="뷰어 설정">⚙</button><button data-vn-act="cast" type="button" aria-label="이 답장의 TTS 캐릭터 설정">👨‍👩‍👧‍👦</button><button data-vn-act="voice" type="button">VOICE</button><button data-vn-act="auto" type="button">AUTO</button><button data-vn-act="close" type="button" aria-label="닫기">✕</button></div><div data-vn-sound></div>
 <div data-vn-box></div><div data-vn-log></div>
 <button data-vn-act="msgs" type="button">메시지</button><div data-vn-msgwrap><div data-vn-msgs></div><button data-vn-act="newest" type="button" aria-label="최신 답장으로">최신 ▸</button></div>
@@ -357,6 +362,8 @@ export interface StageState {
   bare?: boolean;
   /** The folded picture's bottom-left corner in the frame, px, where its + stands: absent until the picture is measured. */
   zoomAt?: { left: number; top: number };
+  /** Its top-right corner, px, where 크게보기 stands: absent until the picture is measured. */
+  bigAt?: { left: number; top: number };
   /** The cast of the picture on show, c1 first ('' a name unknown): chips over its bar while it is big. */
   chips?: string[];
   /** Full screen fills the frame (cover) rather than fitting in it. */
@@ -421,7 +428,7 @@ const BREATH = [[4.6, 0], [5.2, -1.7], [4.2, -3.1]] as const;
  * that moves it has its shadow and what lies under it worked out again. A smooth breath asked that of every frame.
  */
 function breathing(s: StageState): string {
-  if (!s.motion?.breathe || (s.cg && s.cgView !== 'fold')) return '';
+  if (!s.motion?.breathe || (s.cg && s.cgView !== 'fold' && !(s.cgView === 'open' && s.cgSize === 4))) return '';
   const lit = s.narration ? s.cast.slice(0, 3) : s.cast.slice(0, 3).filter(p => p.speaking);
   return lit.map((p, i) => `[x-omni-vn] [x-vn-p="${p.key}"] [x-vn-sp] img{animation:vn-breathe ${BREATH[i]![0]}s steps(14,end) ${BREATH[i]![1]}s infinite}`).join('');
 }
@@ -447,8 +454,12 @@ const FOLD_SQUARE = ['6px', '9px', '12px', '16px'];
  * picture's, so the corner is known only from the picture as measured, and until then the + is not shown.
  */
 const foldZoom = (size: number | undefined, at: StageState['zoomAt']): string => !at ? ''
-  : `[x-omni-vn] [data-vn-act="zoom"]{display:inline-flex;left:${Math.round(at.left)}px;top:${Math.round(at.top)}px}`
+  // At 4 the picture's foot is under the line's box, and so is its − (z-index 3: the box comes after it, at 3 too).
+  : `[x-omni-vn] [data-vn-act="zoom"]{display:inline-flex;left:${Math.round(at.left)}px;top:${Math.round(at.top)}px${size === 4 ? ';z-index:3' : ''}}`
   + `[x-omni-vn] [data-vn-act="zoom"]::after{content:"${size === 4 ? '−' : '+'}"}`;
+/** 크게보기 at the folded picture's top-right corner, once the picture is measured (as the + is). */
+const bigMark = (at: StageState['bigAt']): string => !at ? ''
+  : `[x-omni-vn] [data-vn-act="bigview"]{display:inline-flex;left:${Math.round(at.left)}px;top:${Math.round(at.top)}px}`;
 /** The chips shown over a big picture's bar: c1·하쿠키 (a long name cut short), or c1 alone for a name unknown. */
 const chipLabel = (name: string): string => { const chars = [...name.replace(/[\u0000-\u001f]/g, '').trim()]; return chars.length > 12 ? `${chars.slice(0, 11).join('')}…` : chars.join(''); };
 const castChips = (chips: readonly string[] | undefined): string => (chips ?? []).slice(0, CAST_CHIPS).map((name, i) =>
@@ -467,6 +478,8 @@ export function ovalBox(stage: Box, index: number, count: number): Box {
 }
 /** The one style text a scene sets: who stands where, who is lit, which picture, which background. */
 export function stageCss(s: StageState): string {
+  // At 4 a picture coming in flies in where it then stays (big in the middle), not big over a dimmed stage first.
+  const arriving = s.cgView === 'open' && s.cgSize === 4, inPlace = s.cgView === 'fold' || arriving;
   const spots = SPOTS[Math.min(3, s.cast.length)] ?? [];
   // The spring's name turns (a/b) when the person's face or place changes: the same name again plays nothing.
   const spring = (p: { bounce?: 'a' | 'b' }) => s.motion?.bounce && p.bounce ? `;animation:vn-jelly-${p.bounce} .62s cubic-bezier(.28,1.5,.55,1) both` : '';
@@ -475,14 +488,14 @@ export function stageCss(s: StageState): string {
     const z = `z-index:${3 - Math.min(2, p.front ?? (p.speaking ? 0 : 2))}`;
     // A CG on show dims the stage; folded at the top it does not. Dimmed, nobody takes a z-index: the picture
     // has none and is over the people only by coming after them, and a person given one stood over the picture.
-    const lit = s.cg && s.cgView !== 'fold' ? 'filter:brightness(.28) blur(2px)' : p.speaking ? `filter:none;transform:scale(1.035);${z}` : s.narration ? `filter:brightness(.62) saturate(.85);${z}` : `filter:brightness(.4) saturate(.6) blur(1.2px);transform:scale(.96);${z}`;
+    const lit = s.cg && !inPlace ? 'filter:brightness(.28) blur(2px)' : p.speaking ? `filter:none;transform:scale(1.035);${z}` : s.narration ? `filter:brightness(.62) saturate(.85);${z}` : `filter:brightness(.4) saturate(.6) blur(1.2px);transform:scale(.96);${z}`;
     return `[x-omni-vn] [x-vn-p="${p.key}"]{display:block;left:${spots[i]}%;${lit}}`
       + (p.face ? `[x-omni-vn] [x-vn-p="${p.key}"] [x-vn-sp="${p.face}"]{opacity:1${spring(p)}}[x-omni-vn] [x-vn-p="${p.key}"] [data-vn-sil]{opacity:0}` : spring(p) ? `[x-omni-vn] [x-vn-p="${p.key}"] [data-vn-sil]{${spring(p).slice(1)}}` : '')
       + (!p.face && p.label ? `[x-omni-vn] [x-vn-p="${p.key}"] [data-vn-sil]::after{content:"${p.label.replace(/["\\]/g, '').replace(/\n/g, '\\A ')}"}` : '');
   });
   const dim = (act: string, on: boolean | undefined) => on ? '' : `[x-omni-vn] [data-vn-act="${act}"]{opacity:.3}`;
   // Big (coming in, or shown again): its bar, and its cast over the bar.
-  const big = !!s.cg && (s.cgView === 'show' || s.cgView === 'open'), chipped = big && !!s.chips?.length;
+  const big = !!s.cg && !inPlace && (s.cgView === 'show' || s.cgView === 'open'), chipped = big && !!s.chips?.length;
   return [
     ...rules,
     // As specific as the rule that hides every background (`div[x-vn-bg]`), and after it: without the element
@@ -494,12 +507,16 @@ export function stageCss(s: StageState): string {
     // Folded, the picture is a thumb above the people (their z-index is at most 3): a head in front of it hid it.
     // Every place is !important, here and below: the picture is the chat's <img> cloned with its inline style, and a
     // picture drawn in a spinner's slot carries inset:0 and object-fit there (it put the big one's middle on the frame's corner).
-    s.cg && s.cgView === 'fold' ? `[x-omni-vn] :is(img,div)[x-vn-cg="${s.cg}"]{display:block;${foldPlace(s.cgSize)};rotate:0deg;border-width:2px!important;animation:none}`
+    // Coming in at 4: placed as it will stay, flying in by its own photo animation (vn-photo ends where the place has
+    // it); the box steps back as it does for any picture on its own scene.
+    s.cg && arriving ? `[x-omni-vn] :is(img,div)[x-vn-cg="${s.cg}"]{display:block;${foldPlace(4)};rotate:0deg;border-width:2px!important}[x-omni-vn] img[x-vn-cg="${s.cg}"]{height:auto!important}${bigMark(s.bigAt)}`
+      + (s.endCg ? '[x-omni-vn] [data-vn-box]{background:transparent;border-color:transparent;box-shadow:none}[x-omni-vn] [data-vn-box]::before{display:none}' : '[x-omni-vn] [data-vn-box]{opacity:0}')
+    : s.cg && s.cgView === 'fold' ? `[x-omni-vn] :is(img,div)[x-vn-cg="${s.cg}"]{display:block;${foldPlace(s.cgSize)};rotate:0deg;border-width:2px!important;animation:none}`
       + `[x-omni-vn] [data-vn-act="picsize"]{display:inline-flex;--vn-sq:${FOLD_SQUARE[(s.cgSize ?? 1) - 1] ?? FOLD_SQUARE[0]}}`
       // A picture's box is the picture: both sides auto under both limits keeps its own shape (a replaced element's
       // limits are met keeping its ratio). With the height set, a wide one held to the width limit stood in a box
       // as tall as ever, blank above and below it. The frame of one still being drawn has no shape but its own.
-      + `[x-omni-vn] img[x-vn-cg="${s.cg}"]{height:auto!important}${foldZoom(s.cgSize, s.zoomAt)}`
+      + `[x-omni-vn] img[x-vn-cg="${s.cg}"]{height:auto!important}${foldZoom(s.cgSize, s.zoomAt)}${bigMark(s.bigAt)}`
       // With a mouse the folded picture takes the pointer, so its + shows while it is over it (a tap is still read by
       // where it is). Not on a phone: a press held on a picture that takes the pointer brings up its save sheet.
       + `@media (hover:hover){[x-omni-vn] :is(img,div)[x-vn-cg="${s.cg}"]{pointer-events:auto;-webkit-user-drag:none}}`
@@ -531,9 +548,9 @@ export function stageCss(s: StageState): string {
     s.bgm ? '[x-omni-vn] [data-vn-menu] [data-vn-act="bgm"]{color:var(--gold)}[x-omni-vn] [data-vn-act="bgm"]::after{content:"❚❚"}' : '',
     // A narrow phone's row has no room for the × (the list it opens says what the figure is).
     s.rate !== undefined ? `[x-omni-vn] [data-vn-act="rate"]::after{content:"${Number(s.rate)}×"}@media (max-width:380px){[x-omni-vn] [data-vn-act="rate"]::after{content:"${Number(s.rate)}"}}` : '',
-    // 전체화면: only the stage (its people, picture and stickers) and the bottom row's arrows, with 전체화면 lit to come back.
-    // Hidden, not removed: everything keeps its place, and a tap is read by the viewer (any tap off the arrows comes back).
-    s.bare ? '[x-omni-vn] > :not([data-vn-bg],[data-vn-cast],[data-vn-cg],[data-vn-stickers],[data-vn-menu]){visibility:hidden!important;pointer-events:none!important}'
+    // 전체화면: only the stage (its people and picture) and the bottom row's arrows, with 전체화면 lit to come back.
+    // Hidden, not removed: everything keeps its place, and a tap anywhere still steps the story on (the viewer reads it).
+    s.bare ? '[x-omni-vn] > :not([data-vn-bg],[data-vn-cast],[data-vn-cg],[data-vn-menu]){visibility:hidden!important;pointer-events:none!important}'
       + '[x-omni-vn] [data-vn-menu] > :not([data-vn-act="first"],[data-vn-act="prev"],[data-vn-act="next"],[data-vn-act="last"],[data-vn-act="hidebox"]){visibility:hidden}'
       + '[x-omni-vn] [data-vn-menu] [data-vn-act="hidebox"]{color:var(--gold)}' : '',
     s.rates ? '[x-omni-vn] [data-vn-rates]{display:flex}[x-omni-vn] [data-vn-menu] [data-vn-act="rate"]{color:var(--gold)}' : '',
