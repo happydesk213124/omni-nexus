@@ -4,7 +4,7 @@
 //   vite.config.ts        PLUGIN_VERSION, a changelog card above the last one, the header help line
 //   src/core/constants.ts the fallback version
 //   package.json, package-lock.json
-// Each place is found by the current version and must be there exactly once (twice in the lock file): a needle
+// Each place is found by the current version and must be there exactly once: a needle
 // that drifted stops the release with nothing written, instead of a half-bumped tree.
 //
 // notes.json:
@@ -60,8 +60,12 @@ const plan = [
   ]],
   ['src/core/constants.ts', [[`__PLUGIN_VERSION__ : '${current}';`, `__PLUGIN_VERSION__ : '${version}';`, 1]]],
   ['package.json', [[`"version": "${current}"`, `"version": "${version}"`, 1]]],
-  // The lock names the package twice at its top (the root and packages[""]); a dependency at the same version would be a third.
-  ['package-lock.json', [[`"version": "${current}"`, `"version": "${version}"`, 2]]],
+  // The lock names the package twice at its top (the root and packages[""]), each found by the name above it: a
+  // dependency may sit at the same version (@types/trusted-types was at 2.0.7 when this one was).
+  ['package-lock.json', [
+    [`"name": "omni-nexus",\n  "version": "${current}"`, `"name": "omni-nexus",\n  "version": "${version}"`, 1],
+    [`"name": "omni-nexus",\n      "version": "${current}"`, `"name": "omni-nexus",\n      "version": "${version}"`, 1],
+  ]],
 ];
 
 const out = [];
