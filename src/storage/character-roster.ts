@@ -5,7 +5,7 @@ import { sessionIdHash, unifiedSessionIdForCharacter } from '../core/util/text';
 import { serializeSessionStorage } from './chat-session-store';
 import { COSTUME_FIELDS } from '../domain/character/costume';
 import { characterDirectory, directoryWarm } from './character-directory';
-import { botFrom, botReadEpoch, forgetBots, heldBot, heldStretch, keepBot, openBotFor, seenBot } from './current-bot';
+import { botFrom, botReadEpoch, forgetBots, heldBot, heldStretch, keepBot, openBotFor, openBotLore, seenBot } from './current-bot';
 import { deepcopy } from '../core/util/object';
 import { readModulesDb } from './host-database';
 import { loadFolderData } from './folder-data';
@@ -266,6 +266,24 @@ export async function writeCharacterLoreText(scope: string, comment: string, con
   });
 }
 
+/**
+ * The roster of the bot read last, from Risu's lorebook of the open bot (no chat, no asset row: the bot whole is every
+ * chat of it). Only while that bot is still open (openBotLore) and its one roster entry names it: an entry is stamped
+ * with its bot at every write, so one copied from another bot and never written since names that one, and goes the
+ * old way. Null whenever it cannot be sure: no such call, another bot open, no entry or two, a broken one (whose
+ * error the old way gives as ever).
+ */
+async function rosterFromOpenLore(known:{index:number; id:string}):Promise<CharacterRecord[]|null> {
+  const lore=await openBotLore(known).catch(()=>null);
+  const entries=(lore || []).filter(v=>object(v)?.comment===CHARACTER_ROSTER_LORE);
+  if(entries.length!==1) return null;
+  let owner='';
+  try { owner=String(object(JSON.parse(String(object(entries[0])?.content ?? '')))?.characterId ?? ''); } catch { return null; }
+  if(owner!==known.id) return null;
+  const t={index:known.index,id:known.id,scope:unifiedSessionIdForCharacter(known.id)};
+  try { return withBuffered(t,await rosterRows(t,()=>entryData({chaId:known.id,globalLore:entries},t).data.roster as unknown[])); }
+  catch { return null; }
+}
 export async function readCharacterRoster(scope:string):Promise<CharacterRecord[]> {
   if(scope==='__global__') return sharedRoster();
   // A bot read before, whose whole roster is in plugin storage: read from there and the bot not at all. Its read is
@@ -276,6 +294,9 @@ export async function readCharacterRoster(scope:string):Promise<CharacterRecord[
     const t={index:known.index,id:known.id,scope:unifiedSessionIdForCharacter(known.id)};
     return withBuffered(t,await rosterRows(t,()=>[]));
   }
+  // The roster in the bot's lorebook (로어북): the bot's lorebook alone is read, not the bot.
+  const fromLore=known ? await rosterFromOpenLore(known) : null;
+  if(fromLore) return fromLore;
   // The open bot (or one a job holds): no directory of every bot, no second copy of it.
   const bot=await openBotFor(scope);
   if(bot) {

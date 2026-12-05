@@ -173,3 +173,38 @@ test('a person saved again as they were (a new stamp and nothing else) writes no
   assert.equal(writes,1,'a real change still writes, stamp and all');
   assert.equal((await api.readCharacterRoster('bot-a'))[0].updated_at,400);
 });
+
+// Risu's lorebook of the open bot (its own, the open chat's, the modules'): no chat's messages, no asset row.
+const withLore = () => { reads.lore = 0; globalThis.risuai.getCurrentLorebookEntries = async () => { reads.lore++; const c = chars[open]; return structuredClone([...(c.globalLore || []), ...(c.chats[0].localLore || [])]); }; };
+
+test('로어북: the open bot read once to know it; after that its roster is read off its lorebook alone, not the bot', async () => {
+  await api.mutateCharacterRoster('bot-a', () => [alice]);
+  withLore(); zero(); reads.lore = 0;
+  assert.deepEqual(names(await api.readCharacterRoster(scope('bot-a', 'one'))), ['Alice']);
+  assert.ok(reads.getCharacterFromIndex <= 1, 'at most one read of the bot, to know it');
+  const first = reads.getCharacterFromIndex;
+  for (const s of [scope('bot-a', 'one'), scope('bot-a', 'two'), 'bot-a']) assert.deepEqual(names(await api.readCharacterRoster(s)), ['Alice']);
+  assert.equal(reads.getCharacterFromIndex, first, 'the bot not read again');
+  assert.ok(reads.lore >= 3, 'its lorebook instead');
+  assert.equal(reads.getDatabase, 0);
+  // An edit is read back off the lorebook.
+  await api.mutateCharacterRoster('bot-a', rows => [...rows, bob]);
+  assert.deepEqual(names(await api.readCharacterRoster('bot-a')), ['Alice', 'Bob']);
+});
+
+test('로어북: another bot opened since, or an entry copied from another bot, goes the old way', async () => {
+  await api.mutateCharacterRoster('bot-a', () => [alice]);
+  await api.mutateCharacterRoster('bot-b', () => [bob]);
+  withLore();
+  await api.readCharacterRoster('bot-a');
+  // bot-b opened: bot-a's roster is not taken from bot-b's lorebook.
+  open = 1; zero();
+  assert.deepEqual(names(await api.readCharacterRoster('bot-a')), ['Alice'], 'bot-a\'s own people, not the open bot\'s');
+  // bot-b known, then its entry swapped for one copied from bot-a (stamped with bot-a): read from the bot, as before.
+  await api.readCharacterRoster('bot-b');
+  const entryA = chars[0].globalLore.find(e => e.comment === 'omni.nexus.data.global');
+  chars[1].globalLore = [structuredClone(entryA)];
+  zero();
+  await api.readCharacterRoster('bot-b');
+  assert.ok(reads.getCharacterFromIndex >= 1, 'a copy stamped with another bot: the bot is read');
+});

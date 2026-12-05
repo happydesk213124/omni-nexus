@@ -108,6 +108,20 @@ export function seenBot(scope: string): { index: number; id: string } | null {
   return scope && seen?.aliases.has(scope) ? { index: seen.index, id: seen.id } : null;
 }
 
+/**
+ * The open bot's lorebook alone (with the open chat's and the modules', as Risu gives them: no chat's messages, no
+ * asset row), while the open bot is still at the index `bot` was read at: a small call each side of it says no other
+ * bot was opened meanwhile. Null when this Risu cannot, or another bot is open.
+ */
+export async function openBotLore(bot: { index: number }): Promise<unknown[] | null> {
+  const host = risuHost();
+  if (typeof host?.getCurrentLorebookEntries !== 'function' || typeof host.getCurrentCharacterIndex !== 'function') return null;
+  if (Number(await host.getCurrentCharacterIndex()) !== bot.index) return null;
+  const entries = await host.getCurrentLorebookEntries();
+  if (!Array.isArray(entries) || Number(await host.getCurrentCharacterIndex()) !== bot.index) return null;
+  return entries;
+}
+
 /** A bot a job holds, by any of its scopes; null when none is held for it. */
 export function heldBot(scope: string): Bot | null {
   if (!scope) return null;
