@@ -16,6 +16,7 @@ import { ttsData, saveTtsData, ttsCandidateVoices, ttsEngineVoices } from '../st
 import { bindVoice, boundVoiceKey, ownVoiceEngine, ownVoices } from '../domain/tts/engine-voice';
 import { ttsCharacterSources, voicePickSources, type TtsChatContext, type TtsSourceOptions } from './tts-context';
 import { loadSoundData } from '../storage/sound-store';
+import { botSoundNow } from '../storage/bot-sound';
 import { soundEmbedSettings } from '../providers/sound/embed';
 import type { EmbeddingSettings } from '../providers/embedding/client';
 
@@ -46,7 +47,9 @@ export function voicePickOptions(picking: readonly TtsCharacter[], about?: Reado
   const uses = new Map<string, number>();
   for (const c of characters) if (key(c)) uses.set(key(c), (uses.get(key(c)) ?? 0) + 1);
   const current = new Map(picking.filter(c => key(c)).map(c => [c.id, key(c)]));
-  return { taken, uses, current, ...(about?.size ? { about } : {}), ...(engine === 'gemini' ? { pitch: true } : {}), ...(geminiEmbeds() || engine === 'elevenlabs' ? { words: true } : {}) };
+  // A bot's people carry its JEV words (이 채팅 노트 › 소리); the shared (전역) ones are no one bot's.
+  const bot = picking.map(c => c.scope).find(scope => scope.startsWith('bot:'))?.slice(4) || '', note = bot ? botSoundNow(bot).jevNote.trim() : '';
+  return { taken, uses, current, ...(note ? { note } : {}), ...(about?.size ? { about } : {}), ...(engine === 'gemini' ? { pitch: true } : {}), ...(geminiEmbeds() || engine === 'elevenlabs' ? { words: true } : {}) };
 }
 /**
  * A few lines about each character from the lorebook, for the embedding engine, which otherwise knows a character by

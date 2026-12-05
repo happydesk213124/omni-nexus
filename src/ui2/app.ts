@@ -20,6 +20,7 @@ import { importBody, loadImport, makeFromText, runImport, toggleImport } from '.
 import { chooseFile, exportAct, exportBody, fileAct, fileBody, openExport, runExport, runFile } from './chars-file';
 import { loadChatNote, loadNotePresets, NOTE_PRESET_FIELD, noteHasBefore, noteMainOptions, notePickOptions, notePresetAct, notePresetsBody, noteStyles, onChatNote } from './chatnote';
 import { onPlayState } from './play-state';
+import { forgetNoteSound, loadNoteSound, NOTE_SOUND_FIND, NOTE_SOUND_JEV, noteSoundAct, noteSoundBody, saveNoteSoundJev } from './note-sound';
 import { forgetNoteOutfits, loadNoteOutfits, NOTE_FIND_FIELD, noteOutfitsAct, noteOutfitsBody, noteOutfitsChange, noteOutfitsStale, notePeopleFrom } from './note-outfits';
 import { clearLog, clearScroll, logBody, logText, newsBody, probeBody, probeText, runProbe, scrollBody, scrollText } from './news';
 import { assetModules, assetsAct, assetsBelow, assetsCanCheck, assetsGoBack, assetsHasOptions, assetsOpen, assetsSearch, closeAssets, loadAssets, openAssets } from './assets';
@@ -165,7 +166,9 @@ const HOOKS = {
     // 이 채팅 노트 › 인물: read when that tab comes up; forgotten once the note is not open, so another chat is read afresh.
     if (sheet?.key === 'note' && sheet.tab === 1) void loadNoteOutfits(() => { if (host?.isConnected) api?.redraw(); });
     // Its search box too: the next opening fills it with that reply's names, not what was typed last time.
-    if (!stack?.some(under => under.key === 'note')) { forgetNoteOutfits(); V[NOTE_FIND_FIELD] = ''; }
+    // 이 채팅 노트 › 소리: the music list and the bot's choices, read when that tab comes up.
+    if (sheet?.key === 'note' && sheet.tab === 3) void loadNoteSound(() => { if (host?.isConnected) api?.redraw(); });
+    if (!stack?.some(under => under.key === 'note')) { forgetNoteOutfits(); V[NOTE_FIND_FIELD] = ''; forgetNoteSound(); V[NOTE_SOUND_FIND] = ''; }
     if (sheet?.key === 'note') {
       if (R.noteChatStyle) R.noteChatStyle.o = noteStyles('chat');
       if (R.noteBotStyle) R.noteBotStyle.o = noteStyles('bot');
@@ -250,6 +253,8 @@ const HOOKS = {
       void write('card.stream_lines_enabled', false).then(() => api?.redraw());
       api?.toast('「답장 쓰는 중에 미리 그리기」를 껐어요 · 태그를 두 번 만들지 않게요');
     }
+    // 이 채팅 노트 › 소리 › JEV에게 전할 말: saved when the box is left.
+    if (id === NOTE_SOUND_JEV) { void saveNoteSoundJev(String(value ?? '')).then(() => api?.toast('저장했어요'), error => api?.toast(String((error as Error)?.message || error).slice(0, 140))); return; }
     // 이 채팅 노트 › 인물: the bar's 의상 and 옷 상태 for the person picked.
     if (api && noteOutfitsChange(id, value, api.toast)) return;
     const row = id === 'theme' ? THEME : live(api?.R[id]);
@@ -314,6 +319,18 @@ const HOOKS = {
         },
       };
       if (noteOutfitsAct(name, kit)) return true;
+    }
+    if (sheet?.key === 'note' && api && name.startsWith('노트 소리')) {
+      const ui = api;
+      // A tick in 곡 고르기 keeps the list where it was (drawn again, it would start from the top).
+      const root = el.getRootNode() as ParentNode, kept = el.closest('.tilescroll')?.scrollTop ?? 0;
+      void noteSoundAct(name).then(said => {
+        if (said) ui.toast(said);
+        ui.redraw();
+        const list = root.querySelector('.tilepop .tilescroll');
+        if (list && kept) list.scrollTop = kept;
+      }, error => ui.toast(String((error as Error)?.message || error).slice(0, 140)));
+      return true;
     }
     if (sheet?.key === 'note' && api && /^노트 (프리셋|메인) · |^노트 프리셋 저장/.test(name)) {
       const ui = api;
@@ -503,6 +520,7 @@ const HOOKS = {
     if (sheet.key === 'scrollLog') return scrollBody();
     if (sheet.key === 'tagProbe') return probeBody();
     if (sheet.key === 'note' && sheet.tab === 1) return noteOutfitsBody(api.V);
+    if (sheet.key === 'note' && sheet.tab === 3) return noteSoundBody(api.V);
     const list = listNow();
     if (sheet.key === 'item' && list?.move) return moveBody(list, api.V[NEW_FOLDER], sheet.arg === '+');
     // A list with no folders: the place sheets, or the one thing an item's ⋯ can do.

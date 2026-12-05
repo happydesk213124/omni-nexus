@@ -20,6 +20,8 @@ let asked = 0;
 export function onChatNote(redraw: () => void): void { changed = redraw; }
 /** Whether a chat is open (이 채팅) and whether its bot is known (이 캐릭터): a tab with neither cannot be written. */
 export const noteReady = (): { chat: boolean; bot: boolean } => ({ chat: !!target.session_id, bot: !!target.character_id });
+/** The bot the open note is for ('' with none): 소리 saves its choices under it. */
+export const noteBotId = (): string => target.character_id;
 const ask = (): Ask => { const request = actions()?.request as Ask | undefined; if (!request) throw new Error('창이 아직 준비되지 않았어요'); return request; };
 const sure = (reply: unknown): Reply => { const row = (reply || {}) as Reply; if (row.ok === false) throw new Error(row.error?.message || '저장하지 못했어요'); return row; };
 

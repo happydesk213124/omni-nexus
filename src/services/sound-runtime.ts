@@ -3,7 +3,7 @@ import { uuid } from '../core/util/text';
 import { dbg } from '../core/debug';
 import { SoundPlayer } from '../providers/sound/player';
 import { AUDIO_EXTENSIONS, sfxHintOf, sfxMarksProblem, sniffAudioMime } from '../domain/sound/audio';
-import { BGM_DRAW, bgmPool, drawBgm, drawBgmByScene, drawBgmFromPool, exactSfx, glossarySfx, guessSfx, tagScore } from '../domain/sound/match';
+import { BGM_DRAW, bgmForBot, bgmPool, drawBgm, drawBgmByScene, drawBgmFromPool, exactSfx, glossarySfx, guessSfx, tagScore } from '../domain/sound/match';
 import { suggestSfx } from '../domain/sound/find';
 import { embedPickSfx, embedRank, embedScores, soundEmbedSettings } from '../providers/sound/embed';
 import { sampleSfxEnglish } from '../config/sound-samples';
@@ -19,6 +19,7 @@ import { sfxPartSeconds, sfxParts } from '../domain/sound/combo';
 import { bgmSceneText } from '../domain/sound/scene';
 import { audioOf, downloadAudio, effectClip, forgetAudio, planClip, prefetchAudio, rememberAudio } from './sound-clips';
 import { bgmDeviceCache } from '../storage/bgm-cache';
+import { botSoundNow, loadBotSound } from '../storage/bot-sound';
 import { youtubeVideoId, youtubeWatchUrl } from '../domain/sound/youtube';
 import { ttsFetch, ttsJson } from '../providers/tts/http';
 import type { SfxTerm } from '../core/sound-types';
@@ -89,13 +90,13 @@ export class OmniSoundRuntime {
   async toggleBgm(): Promise<void> {
     if (this.player.bgmPlaying) { this.player.pauseBgm(); return; }
     if (await this.player.resumeBgm()) return;
-    const item = soundData().bgm.find(row => row.key === this.lastBgm) || soundData().bgm[0];
+    const item = soundData().bgm.find(row => row.key === this.lastBgm) || this.botBgm()[0];
     if (!item) throw new Error('등록된 BGM이 없습니다. BGM·효과음 설정에서 추가해 주세요.');
     await this.play(item);
   }
   init(): Promise<void> {
     return this.started ||= (async () => {
-      await loadSoundData();
+      await Promise.all([loadSoundData(), loadBotSound()]);
       this.sync();
       subscribeSound(() => { this.sync(); omniTts.refreshModule(); });
       // TTS speech lowers the music. An effect is one of the voices: the next one to
@@ -301,11 +302,13 @@ export class OmniSoundRuntime {
     await this.play(item);
     return item;
   }
+  /** The music this chat's bot plays from (이 채팅 노트 › 소리 › 쓸 곡): the whole list unless it chose some. */
+  private botBgm(): SoundItem[] { return bgmForBot(soundData().bgm, botSoundNow(omniTts.botId)); }
   private sceneCache = new Map<string, string>();
   /** The track a reply's own text picks (JEV or the LLM); one request per reply text. */
   /** fresh: ⚡ asks again; automatic picks reuse the answer for the same reply. */
   private async bgmForText(reply: string, tags: readonly string[] = [], fresh = false): Promise<SoundItem> {
-    const s = soundData().settings, tts = ttsData().settings, items = soundData().bgm;
+    const s = soundData().settings, tts = ttsData().settings, items = this.botBgm();
     if (!items.length) throw new Error('등록된 BGM이 없습니다. BGM·효과음 설정에서 추가해 주세요.');
     const scene = bgmSceneText(reply);
     if (!scene) throw new Error('곡을 고를 메시지가 없습니다.');
@@ -361,7 +364,7 @@ export class OmniSoundRuntime {
    * is drawn among the nearest. With no embedding, no scene, or a failed request, it is drawn from the pool.
    */
   private async bgmForTags(tags: readonly string[], scene: string, current: string): Promise<string> {
-    const s = soundData().settings, items = soundData().bgm, playing = items.find(item => item.key === current);
+    const s = soundData().settings, items = this.botBgm(), playing = items.find(item => item.key === current);
     const pool = bgmPool(tags, items);
     if (!pool.rows.length) return current;
     if (playing && tagScore(tags, playing) >= pool.best) return current;

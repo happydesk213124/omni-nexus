@@ -144,6 +144,8 @@ export class OmniTtsRuntime {
       throw moduleFailed;
     }
   }
+  /** The bot of the chat last read here ('' before one): music is picked by it without reading the bot again. */
+  get botId(): string { try { return String((JSON.parse(this.scope || '[]') as unknown[])[0] || ''); } catch { return ''; } }
   setContext(context: TtsChatContext): void {
     if (this.scope === context.scope) return;
     this.scope = context.scope; this.viewport++; this.stop(); this.sequence = []; this.messageSequence = []; this.readingSequence = []; this.sequenceIndex = -1; this.queue.cancelPending();

@@ -479,6 +479,23 @@ button.thumb { border: 0; padding: 0; cursor: zoom-in; }
 .popbtn b { min-width: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--f-s); }
 .popbtn .chev { color: var(--mute); font-size: 12px; }
 .tilepop .card.lines { margin: 0; }
+/* 이 채팅 노트 › 소리: folder tiles (a tap takes a folder in or out, ✓ on the ones in) and the tracks taken, as chips */
+.ftiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 6px; width: 100%; }
+.ftile { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 9px 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); color: var(--text); text-align: left; cursor: pointer; transition: border-color .15s, background .15s; }
+.ftile .ic { flex: none; color: var(--mute); }
+.ftile > span { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.ftile b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; }
+.ftile small { color: var(--mute); font-size: 11.5px; }
+.ftile .tick { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--line); display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 800; color: var(--accent-ink, #1a1a1a); }
+.ftile[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.ftile[aria-pressed="true"] .ic { color: var(--accent-text); }
+.ftile[aria-pressed="true"] .tick { border-color: var(--accent); background: var(--accent); }
+.tchips { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+.tchip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; height: 32px; padding: 0 3px 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font-size: 13px; }
+.tchip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tchip > button { flex: none; width: 26px; height: 26px; border-radius: 50%; color: var(--mute); font-size: 16px; line-height: 1; }
+.tchip > button:hover { color: var(--text); background: var(--ghost); }
+button.tchip.add { gap: 4px; padding: 0 13px 0 10px; border-style: dashed; color: var(--accent-text); font-weight: 600; cursor: pointer; }
 .row.col .popbtn { width: 100%; justify-content: space-between; }
 .row.col .popbtn b { max-width: none; }
 /* 표정's 옷장: the costume worn, how many there are, and the tiles as the costume card's closet */
@@ -2991,6 +3008,41 @@ SHEETS['menu:목소리'].sections[0].rows.splice(-1, 0,
 /* 이 채팅 노트 › 인물: 이 채팅에서 각자 입은 옷과 옷 상태(위 · 아래 각각 입음 · 풀어짐 · 벗음, 찢어짐). 사람을 누르면 그 사람만 보이고 거기서 고른다.
    1.x 세션 작가의 노트의 옷 상태 목록이 이것이다. 채팅 조작판의 인물 카드와 같은 값이다 */
 SHEETS.note.tabs.splice(1, 0, { name: '인물', html: () => `<p class="hint" style="margin:0 4px 10px">이 채팅에서 각자 입은 옷과 옷 상태예요. 누르면 바꿔요.</p><section><div class="card">${[['린', '교복 · 입음'], ['서준', '기본 · 위 풀어짐']].map(([who, now]) => `<div class="row tap" data-act="노트 인물 · ${who}"><i class="thumb"></i><div class="name"><span>${who}</span><span class="say on">${now}</span></div><div class="ctl"><span>고르기</span></div></div>`).join('')}</div></section>` });
+/* 이 채팅 노트 › 소리: this bot's own sound, in every chat with it. 쓸 곡 is the whole music list or only the folders
+   (tiles: a tap takes one in or out) and tracks (chips; + 곡 더하기 brings the list up over the sheet) picked; under it,
+   how many tracks that leaves. Then words of its own for JEV, added after 소리's when a voice is picked for one of its
+   people. The plugin draws the real one (src/ui2/note-sound.ts) with these same parts; here it is an example. */
+function noteSoundHtml(m) {
+  const e = esc, folderTile = f => `<button class="ftile" data-act="노트 소리 폴더 · ${e(f.name)}" aria-pressed="${f.on}">${ic('folder', 18)}<span><b>${e(f.name)}</b><small>${f.count}곡</small></span><i class="tick">${f.on ? '✓' : ''}</i></button>`;
+  const chip = t => `<span class="tchip"><span>${e(t.name)}</span><button data-act="노트 소리 곡 · ${e(t.key)}" aria-label="${e(t.name)} 빼기">×</button></span>`;
+  const head = `<p class="hint" style="margin:0 4px 10px">이 캐릭터(봇)와의 모든 채팅에 적용돼요. 봇 파일이나 로어북이 아니라 플러그인 저장소에 따로 둬요.</p>`;
+  if (!m.bot) return head + '<p class="hint">봇과의 채팅을 연 뒤에 쓸 수 있어요.</p>';
+  const seg = `<div class="seg"><button data-act="노트 소리 · 전체" aria-pressed="${!m.only}">전체 목록</button><button data-act="노트 소리 · 고른 것만" aria-pressed="${m.only}">고른 것만</button></div>`;
+  const chosen = m.folders.filter(f => f.on).length + m.tracks.length;
+  const sum = !m.total ? ['warn', '음악 목록이 비어 있어요. 음악에서 곡을 먼저 더해 주세요.']
+    : !m.only ? ['', `음악 목록의 ${m.total}곡 모두에서 장면에 맞게 골라요.`]
+      : !chosen ? ['warn', '아직 고른 게 없어서 전체 목록에서 골라요. 폴더나 곡을 골라 주세요.']
+        : ['ok', `폴더 ${m.folders.filter(f => f.on).length}개 + 곡 ${m.tracks.length}개 · ${m.count}곡 중에서 골라요`];
+  const picks = m.only && m.total ? `<div class="row col"><div class="name"><span>폴더</span><span class="say on">누르면 그 폴더의 곡이 다 들어가요. 다시 누르면 빠져요.</span></div>`
+      + `<div class="ctl">${m.folders.length ? `<div class="ftiles">${m.folders.map(folderTile).join('')}</div>` : '<p class="under">음악 목록에 폴더가 없어요. 아래에서 곡을 하나씩 골라 주세요.</p>'}</div></div>`
+    + `<div class="row col"><div class="name"><span>곡</span><span class="say on">폴더 밖의 곡을 하나씩 더해요.</span></div><div class="ctl"><div class="tchips">${m.tracks.map(chip).join('')}<button class="tchip add" data-act="노트 소리 곡 더하기">${ic('plus', 14)}곡 더하기</button></div></div></div>` : '';
+  const music = `<section><h2>배경 음악</h2><div class="card"><div class="row col"><div class="name"><span>쓸 곡</span></div><div class="ctl">${seg}</div><p class="under ${sum[0]}">${e(sum[1])}</p></div>${picks}</div></section>`;
+  const jev = `<section><h2>목소리 고르기</h2><div class="card"><div class="row col"><div class="name"><span>JEV에게 전할 말</span><em>이 캐릭터만</em>`
+    + `<span class="say on">이 봇의 인물에게 JEV가 목소리를 고를 때, 소리 › 새 인물의 목소리 › JEV에게 전할 말 뒤에 붙여 보내요.</span></div>`
+    + `<div class="ctl"><textarea class="field" rows="3" data-in="noteSoundJev" placeholder="예: 1980년대 홍콩 느와르예요. 남자는 낮고 거친 목소리, 아이들은 밝은 목소리로 골라 주세요.">${e(m.jevNote)}</textarea></div>`
+    + (m.jevOn ? '' : '<p class="under warn">지금은 목소리를 JEV로 고르지 않아서 이 말은 쓰이지 않아요. 소리 › 새 인물의 목소리 › 고르는 방법에서 바꿀 수 있어요.</p>')
+    + (m.jevAll ? `<p class="under">전체 설정의 말 「${e(m.jevAll)}」 뒤에 붙어요.</p>` : '') + '</div></div></section>';
+  // 곡 더하기: the music list over the sheet, a tick on each track taken; a track already in a folder taken says so.
+  const pop = !m.picking ? '' : `<div class="tileshade" data-act="노트 소리 곡 닫기"></div><div class="tilepop"><header><b>곡 고르기</b><button class="btn sm" data-act="노트 소리 곡 닫기">닫기</button></header>`
+    + `<label class="find box" style="margin:0 0 10px">${ic('search', 18)}<input placeholder="곡 이름 · 태그 · 폴더" data-in="find:noteSound" value="${e(m.find)}"><button class="wipe" data-wipe aria-label="찾기 비우기">×</button></label>`
+    + `<div class="tilescroll"><div class="card lines">${m.all.length ? m.all.map(t => `<button class="hit pick${t.on ? ' cur' : ''}" aria-pressed="${t.on}" data-act="노트 소리 곡 · ${e(t.key)}"><i class="tick">${t.on ? '✓' : ''}</i><span>${e(t.name)}<em>${e([t.folder || '폴더 없음', t.inFolder ? '고른 폴더에 들어 있어요' : ''].filter(Boolean).join(' · '))}</em></span></button>`).join('') : '<p class="hint" style="margin:12px 14px">맞는 곡이 없어요.</p>'}</div></div></div>`;
+  return head + music + jev + pop;
+}
+SHEETS.note.tabs.push({ name: '소리', html: () => noteSoundHtml(HOOKS.noteSound?.() ?? {
+  bot: 'demo', only: true, total: 42, count: 17, picking: false, find: '', jevNote: '', jevOn: true, jevAll: '',
+  folders: [{ name: '잔잔', count: 12, on: true }, { name: '전투', count: 9, on: false }, { name: '일상', count: 15, on: false }, { name: '공포', count: 6, on: false }],
+  tracks: [{ key: 'k1', name: 'Rainy Cafe' }, { key: 'k2', name: '밤의 골목' }], all: [],
+}) });
 
 /* 장소마다 머리 아래 칩 한 줄: 옆 장소로, 그리고 이 장소의 설정이 있는 곳(다른 장소의 한 묶음)으로 바로.
    효과음 ↔ 효과음 낱말처럼 서로 오가게, 목록 장소에는 그 설정 칩(효과음 설정 = 소리 › 효과음)을 둔다. 스크롤하면 같이 올라간다 */

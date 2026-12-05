@@ -1,6 +1,16 @@
 import type { SfxTerm, SoundItem } from '../../core/sound-types';
 import { BGM_MOOD_TAGS, normalizeSoundTag } from './tags';
 
+/**
+ * The music a bot plays from (이 채팅 노트 › 소리 › 쓸 곡): with 고른 것만, the tracks in its folders (and their own
+ * folders) and the tracks it named; else, or when that leaves nothing, the whole list.
+ */
+export function bgmForBot(items: readonly SoundItem[], choice: { bgmOnly: boolean; folders: readonly string[]; tracks: readonly string[] }): SoundItem[] {
+  if (!choice.bgmOnly || (!choice.folders.length && !choice.tracks.length)) return [...items];
+  const named = new Set(choice.tracks);
+  const kept = items.filter(item => named.has(item.key) || choice.folders.some(folder => item.folder === folder || item.folder.startsWith(`${folder}/`)));
+  return kept.length ? kept : [...items];
+}
 /** Shared vocabulary tags between what a reply asks for and what an item carries. */
 export function tagScore(wanted: readonly string[], item: Pick<SoundItem, 'tags' | 'name'>): number {
   const have = new Set([...item.tags, item.name].map(normalizeSoundTag).filter(Boolean));
