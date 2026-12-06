@@ -674,9 +674,9 @@ button.tchip.add { gap: 4px; padding: 0 13px 0 10px; border-style: dashed; color
 .libbar .barrow { order: 4; flex: 0 0 auto; padding: 0 4px 0 6px; font-style: normal; font-size: var(--f-s); color: var(--mute); }
 .libbar .btn.low { order: 4; padding: 0 7px; }
 /* 활성화: 스위치 하나. 켜져 있으면 점에 불이 들어오고, 꺼지면 점도 글자도 회색 */
-.btn.sw::before { content: ''; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 24%, transparent); }
-.btn.sw[aria-pressed="false"] { color: var(--mute); }
-.btn.sw[aria-pressed="false"]::before { background: transparent; box-shadow: inset 0 0 0 2px var(--mute); }
+.btn.onoff::before { content: ''; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 24%, transparent); }
+.btn.onoff[aria-pressed="false"] { color: var(--mute); }
+.btn.onoff[aria-pressed="false"]::before { background: transparent; box-shadow: inset 0 0 0 2px var(--mute); }
 /* a scope switch takes its own line so the search box keeps its width */
 .bar { flex-wrap: wrap; }
 .bar .seg { order: 3; flex: 1 0 100%; }
@@ -862,7 +862,10 @@ h2 .h2note { margin-left: 6px; font-style: normal; font-weight: 400; color: var(
 .item .pic .blurb { position: absolute; left: 8px; right: 8px; top: 9px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; font-style: normal; font-size: 11.5px; font-weight: 500; line-height: 1.45; text-align: left; color: color-mix(in srgb, var(--text) 78%, transparent); word-break: keep-all; overflow-wrap: anywhere; }
 .item:has(.corner) .pic .blurb, .item:has(.tag) .pic .blurb { top: 30px; -webkit-line-clamp: 4; }
 /* 선택 모드's 전체 (tick all / untick all) sits at the end of the bar's first line, where a picked item's ⋯ is */
-.libbar b:has(+ [data-all]) { flex: 1 0 calc(100% - 84px); }
+.libbar b:has(~ [data-all]) { flex: 1 0 calc(100% - 84px); }
+/* 선택 모드's 활성화 is on that first line too, beside 전체: the count gives it room */
+.libbar b:has(+ .onoff.up) { flex-basis: calc(100% - 176px); }
+.libbar .btn.onoff.up { order: 1; flex: 0 0 auto; height: 28px; }
 .libbar .btn[data-all] { min-width: 64px; }
 /* (선택 모드's tick is at the tile's top right: the words stop short of it) */
 .item:has(.check) .pic .blurb { right: 34px; }
@@ -3602,10 +3605,10 @@ function libHtml(lib) {
   const cans = all.filter(([name, , , id]) => tickable(lib, name, id)).map(([name, , , id]) => id ?? name);
   // 활성화: lit while what it is about is on (the one picked, a folder's own, or everything ticked), grey while off; none where there is no such switch.
   const onNow = !multi && !chosen ? undefined : HOOKS.real ? HOOKS.onState?.(key, multi ? null : picked) : lib.onoff ? true : undefined;
-  const sw = onNow === undefined ? '' : `<button class="btn sm sw" data-act="${esc(multi ? '고른 것' : picked)} · 활성화" aria-pressed="${!!onNow}">활성화</button>`;
+  const sw = onNow === undefined ? '' : `<button class="btn sm onoff${multi ? ' up' : ''}" data-act="${esc(multi ? '고른 것' : picked)} · 활성화" aria-pressed="${!!onNow}">활성화</button>`;
   const allOn = !!multi && cans.length > 0 && cans.every(id => multi.has(id));
   const bar = multi
-    ? `<div class="libbar"><b>${multi.size}개 선택</b><button class="btn sm${allOn ? ' pri' : ''}" data-all="${key}" aria-label="${allOn ? '전체 해제' : '전체 선택'}" aria-pressed="${allOn}">${allOn ? '✓ 전체' : '전체'}</button><button class="btn sm" data-act="폴더로 옮기기">폴더로</button><button class="btn sm" data-act="고른 것 내보내기">내보내기</button>${sw}<button class="btn sm bad" data-act="고른 것 삭제">삭제</button><button class="btn sm pri" data-multi="${key}">취소</button>${barActs(HOOKS.multiActs?.(lib.menuKey) || [], lib, '')}</div>`
+    ? `<div class="libbar"><b>${multi.size}개 선택</b>${sw}<button class="btn sm${allOn ? ' pri' : ''}" data-all="${key}" aria-label="${allOn ? '전체 해제' : '전체 선택'}" aria-pressed="${allOn}">${allOn ? '✓ 전체' : '전체'}</button><button class="btn sm" data-act="폴더로 옮기기">폴더로</button><button class="btn sm" data-act="고른 것 내보내기">내보내기</button><button class="btn sm bad" data-act="고른 것 삭제">삭제</button><button class="btn sm pri" data-multi="${key}">취소</button>${barActs(HOOKS.multiActs?.(lib.menuKey) || [], lib, '')}</div>`
     : chosen
       ? `<div class="libbar"><b>${esc(chosen[0])}</b>${barActs(acts, lib, picked, sw)}${lib.zoom && !/^(folder|more):/.test(String(picked)) ? `<button class="btn sm" data-act="${esc(picked)} · 크게 보기" aria-label="크게 보기">${ic('zoom', 16)}</button>` : ''}${lib.bare || lib.noMore ? '' : `<button class="btn sm" data-open="item" data-arg="${esc(picked)}" aria-label="더 보기">${ic('dots', 16)}</button>`}</div>`
       : '';
