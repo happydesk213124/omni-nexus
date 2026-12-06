@@ -103,13 +103,15 @@ export function loreBody(): string {
     const mark = row.kind === 'charinfo' ? '<i class="mark info">봇 설명</i>' : tab === 1 && inSet.has(row.id) ? '<i class="mark">캐릭터 로어</i>' : '';
     return `<button class="loretile${on ? ' on' : ''}" data-act="로어 타일 · ${esc(row.key)}" aria-pressed="${on}"><i class="check">${on ? '✓' : ''}</i><b>${esc(row.title)}</b>${row.keys ? `<span>${esc(row.keys)}</span>` : ''}${row.preview ? `<em>${esc(row.preview)}</em>` : ''}${mark}</button>`;
   }).join('');
-  const none = !all.length ? '<p class="hint">이 봇의 로어북에 항목이 없어요.</p>' : tab === 0 && !mine ? '<p class="hint">아직 캐릭터 로어가 없어요. 「스캔」을 누르거나 「전체」에서 골라 넣어 주세요.</p>' : '';
-  return `${about}${tabs}${state}${head}<div class="grid picks lore">${tiles}</div>${none}`;
+  const none = !all.length ? '<p class="hint">이 봇의 로어북에 항목이 없어요.</p>' : tab === 0 && !mine ? '<p class="hint">아직 캐릭터 로어가 없어요. 「스캔」을 누르거나 「+ 항목 넣기」로 골라 넣어 주세요.</p>' : '';
+  const add = tab === 0 && all.length ? '<button class="loretile add" data-act="로어 넣으러 가기"><b>+ 항목 넣기</b><em>「전체」에서 골라 캐릭터 로어에 넣어요</em></button>' : '';
+  return `${about}${tabs}${state}${head}<div class="grid picks lore">${add}${tiles}</div>${none}`;
 }
 /** The sheet's foot: what 관리 does with the entries ticked (in, unless they all are already), and 가져오기. */
 export function loreFoot(): [string, string?][] {
   const lore = tickedLore();
-  return [[lore.length && lore.every(row => inSet.has(row.id)) ? '캐릭터 로어에서 빼기' : '캐릭터 로어에 넣기'], ['고른 것 가져오기', 'pri']];
+  // 캐릭터 로어 shows only what is in: there it takes out. 전체 puts in, unless all the ones ticked are in already.
+  return [[tab === 0 || (lore.length && lore.every(row => inSet.has(row.id))) ? '캐릭터 로어에서 빼기' : '캐릭터 로어에 넣기'], ['고른 것 가져오기', 'pri']];
 }
 
 /** A tap in the sheet that only changes what is ticked or shown. `shift`: every tile from the one tapped last to this one. */
@@ -128,6 +130,7 @@ export function loreTap(name: string, shift: boolean): boolean {
     for (const key of [...ticked]) if (!here.has(key)) ticked.delete(key);
     return true;
   }
+  if (name === '로어 넣으러 가기') { tab = 1; last = ''; ticked.clear(); said = '넣을 항목을 고른 뒤 아래 「캐릭터 로어에 넣기」를 눌러 주세요'; return true; }
   if (name === '로어 전체 선택') {
     const keys = shown(tab).map(row => row.key);
     if (keys.every(key => ticked.has(key))) for (const key of keys) ticked.delete(key); else for (const key of keys) ticked.add(key);
@@ -155,6 +158,8 @@ export async function keepLore(put: boolean): Promise<string> {
     const id = bot, reply = sure<Reply>(await ask()('/v1/characters/lorefilter', { character_id: id, selected: [...next] }, 15000));
     if (id === bot) inSet = new Set((Array.isArray(reply.selected) ? reply.selected : [...next]).map(String));
     tried.add(id); said = '';
+    // Put in: done with those, and shown where they went. Taken out of 전체: the ticks go, the tab stays.
+    if (put) { ticked.clear(); tab = 0; last = ''; } else if (tab === 1) ticked.clear();
     if (tab === 0) { const here = new Set(shown(0).map(row => row.key)); for (const key of [...ticked]) if (!here.has(key)) ticked.delete(key); }
     return put ? `캐릭터 로어에 ${lore.length}개 넣었어요` : `캐릭터 로어에서 ${lore.length}개 뺐어요`;
   } finally { busy = false; }
