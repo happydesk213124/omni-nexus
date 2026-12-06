@@ -286,7 +286,8 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
   let sliding:{id:Level;rect:DOMRect}|undefined,want:{id:Level;fraction:number}|undefined,writing=false;
   const pump=()=>{
     if(writing||!want)return;
-    const {id,fraction}=want;want=undefined;writing=true;
+    // A whole percent: where the finger stopped is a fraction like 0.42731, and the settings showed all of it.
+    const id=want.id,fraction=Math.round(want.fraction*100)/100;want=undefined;writing=true;
     const write=id==='bgm-volume'?updateSoundSettings({bgmVolume:fraction}):id==='bgm-duck'?updateSoundSettings({duck:fraction}):updateTtsSettings({volume:fraction});
     void Promise.resolve(write).catch(error=>omniTts.report(error)).finally(()=>{writing=false;pump();});
   };
@@ -313,7 +314,7 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
   events.push({type:'pointerup',id:await doc.addEventListener('pointerup',()=>{sliding=undefined;})});
   events.push({type:'pointercancel',id:await doc.addEventListener('pointercancel',()=>{sliding=undefined;})});
   events.push({type:'keydown',id:await doc.addEventListener('keydown',(e:{key:string})=>act(async()=>{
-    const volume=actions.get('volume');if(allowed()&&volume&&['ArrowLeft','ArrowRight'].includes(e.key)&&await volume.node.matches(':focus'))await updateTtsSettings({volume:ttsData().settings.volume+(e.key==='ArrowRight'?.05:-.05)});
+    const volume=actions.get('volume');if(allowed()&&volume&&['ArrowLeft','ArrowRight'].includes(e.key)&&await volume.node.matches(':focus'))await updateTtsSettings({volume:Math.round((ttsData().settings.volume+(e.key==='ArrowRight'?.05:-.05))*100)/100});
   }))});
   drag=await bindTtsDrag(doc,own,()=>alone&&!docked()&&allowed()&&ttsData().settings.enabled&&ttsData().settings.viewer,paint,()=>!ttsData().settings.minimized&&bgmOpen()?BGM_H:0);
   const apply=()=>{if(!allowed()&&drag?.busy)void drag.cancel();render();};

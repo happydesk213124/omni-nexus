@@ -282,6 +282,8 @@ export function shown(row: ShellRow): unknown {
   const saved = read(row.key);
   if (row.k === 'sw') return (saved == null ? !!row.v : !!saved) !== !!row.invert;
   if (row.as === 'bool') return String(saved == null ? row.v : !!saved);
+  // A percent is shown whole: a level set by dragging a bar elsewhere (the viewers') was saved with its decimals.
+  if (row.k === 'pct') return Math.round(Number(saved ?? (Number(row.v ?? 0) / (row.scale || 1))) * (row.scale || 1));
   if (row.k === 'num' || row.k === 'pct') return Math.round(Number(saved ?? (Number(row.v ?? 0) / (row.scale || 1))) * (row.scale || 1) * 1000) / 1000;
   return String(saved ?? row.v ?? '');
 }

@@ -100,7 +100,7 @@ async function omniFooterAction(kind,key) {
   if(t._nxHostInspectOpen)return;
   if(kind==='stop') {await optimisticStopJobs();return;}
   if(kind==='char'){await omniOpenPeople(key);return;}
-  if(kind==='preset'){await openSettingsTab('style_presets');return;}
+  if(kind==='preset'){await omniOpenStyles();return;}
   const target=omniFooterTargets.get(Number(key));if(!target)return;
   if(kind==='note') {
     try {
@@ -158,6 +158,13 @@ async function omniOpenPeople(keyOrTarget) {
   await openSettingsTab('characters');
   if(target)void omniSearchMessageCharacters(target);
 }
+// 📚 (스타일) on a message's row, the deck and 옴니 뷰어's 태그 tab: the 2.0 window at its 스타일 place. Asked of the 1.x
+// tab alone it stayed on the home: the window reads where to go from the tab bar it parks, which has no style tab.
+async function omniOpenStyles() {
+  const ui2=globalThis.__OMNI_UI2_OPEN__;
+  if(typeof ui2==='function'&&await ui2({place:'styles'}))return;
+  await openSettingsTab('style_presets');
+}
 // 👨‍👩‍👧‍👦 opens the roster at once; then its search is filled with who this message
 // names (the lookup the session note's 옷 상태 uses), comma-separated. Never over what
 // the reader is already typing there.
@@ -185,7 +192,7 @@ async function omniMessageAction(kind,target,scope) {
     scope ||= await Z({useOverride:false});
     if(scope.characterId!==target.characterId || scope.chatId!==target.chatId)throw new Error('대화가 바뀌었습니다. 다시 눌러 주세요.');
     if(kind==='char') {await omniOpenPeople(target);return;}
-    if(kind==='preset') {await openSettingsTab('style_presets');return;}
+    if(kind==='preset') {await omniOpenStyles();return;}
     const row=(scope.chat?.message || scope.chat?.messages || [])[target.index];
     if(!row || (target.hostId && omniMessageId(row)!==target.hostId))throw new Error('메시지가 바뀌었습니다. 다시 눌러 주세요.');
     const text=String(row.data ?? row.saying ?? '');
@@ -218,7 +225,7 @@ globalThis.__OMNI_MESSAGE_ACTION__ = async (kind, index) => {
     const rows = scope.chat?.message || scope.chat?.messages || [], at = Number(index);
     const row = Number.isInteger(at) && at >= 0 ? rows[at] : null;
     // The roster and the presets open with no reply too: only the roster's search wants one.
-    if (kind === 'preset') { await openSettingsTab('style_presets'); return true; }
+    if (kind === 'preset') { await omniOpenStyles(); return true; }
     if (kind === 'char' && !row) { await omniOpenPeople(null); return true; }
     // The 세션 작가의 노트 is the chat's: with no reply yet (a first chat) it opens for the chat, its 캐릭터 list empty.
     if (kind === 'note' && (!row || (row.role !== 'char' && !(row.role === 'user' && t.backendSettings?.card?.userchat)))) {

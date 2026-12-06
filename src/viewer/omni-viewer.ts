@@ -1888,7 +1888,9 @@ async function soundTap(p: HostPoint): Promise<void> {
     await restyle();
   }
 }
-async function setLevel(key: SoundLevel, level: number): Promise<void> {
+async function setLevel(key: SoundLevel, dragged: number): Promise<void> {
+  // A whole percent, as the settings window shows it (a drag stops at a fraction like 0.42731).
+  const level = Math.round(dragged * 100) / 100;
   if (key === 'voice') await updateTtsSettings({ volume: level });
   else if (key === 'narr') await updateTtsSettings({ narrationVolume: level });
   else if (!soundReady()) return;
