@@ -41,11 +41,15 @@ const list = (text: string): string[] => text.split(/[,，、\n]/).map(word => w
 /** Fish takes an id or a fish.audio link; the other engines take the id as it is. */
 const idOf = (input: string): string => (ttsEngine() === 'fish' ? fishVoiceId(input) : input.trim());
 
+/** The scope that shows the folders (the shell's `SHEETS.voices.lib.scope`: 전체 · 여 · 남 · 기본 목소리 · 폴더별). */
+const BY_FOLDER = 4;
 function items(query: Query): Item[] {
   if (!ready()) return [];
   // 기본 목소리 (the fourth tab): the woman's, the man's and the narration's slot, each opening its own sheet.
   if (query.scope === 3) return slotTiles();
-  const scoped = voices().filter(voice => query.scope === 0 || voice.gender === (query.scope === 1 ? 'female' : 'male'));
+  // A folder is only ever open in 폴더별: left for another tab, a voice made there would land in a folder not on show.
+  if (query.scope !== BY_FOLDER) inside = '';
+  const scoped = voices().filter(voice => query.scope === 0 || query.scope === BY_FOLDER || voice.gender === (query.scope === 1 ? 'female' : 'male'));
   // A voice has no picture and often a long name (「Call Center Agent 4 · 49-year-old Customer Service Agent from …」)
   // that the tile's foot cut off. The foot holds what comes before the first ' · '; the rest of the name, what the
   // voice was designed from and its tags are the words in the tile, as a song's feel is in its tile.
@@ -54,7 +58,9 @@ function items(query: Query): Item[] {
     const words = [cut > 0 ? voice.name.slice(cut + 3) : '', voice.caption || '', voice.tags.join(', ')].filter(Boolean).join(' · ');
     return [short, [GENDER[voice.gender] || '', ...voice.tags.slice(0, 2)].filter(Boolean).join(' · '), voice.error ? '!오류' : slotBadge(voice.key), voice.key, '', '', words || voice.name];
   };
-  if (query.find.trim()) return scoped.filter(voice => matchesVoiceSearch(voice, query.find)).map(tile);
+  // 전체 and 성별 are every voice at once; only 폴더별 (the fifth scope, under the 전체 tab) shows the folders as tiles and
+  // one folder at a time, as the music and effect lists have it. A search looks through every folder.
+  if (query.find.trim() || query.scope !== BY_FOLDER) return scoped.filter(voice => !query.find.trim() || matchesVoiceSearch(voice, query.find)).map(tile);
   const folders = ttsData().folders;
   if (inside) return [['‹ 전체', inside, '', FOLDER], ...scoped.filter(voice => voice.folder === inside).map(tile)];
   return [...folders.map((name): Item => [`📁 ${name}`, `${scoped.filter(voice => voice.folder === name).length}개`, '', FOLDER + name]), ...scoped.filter(voice => !voice.folder || !folders.includes(voice.folder)).map(tile)];

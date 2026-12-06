@@ -674,6 +674,12 @@ button.tchip.add { gap: 4px; padding: 0 13px 0 10px; border-style: dashed; color
 /* a scope switch takes its own line so the search box keeps its width */
 .bar { flex-wrap: wrap; }
 .bar .seg { order: 3; flex: 1 0 100%; }
+/* A tab that holds several views (전체 · 폴더별, 성별: 여 · 남) says the one on show and ▾; pressed again while it is the
+   tab on, its views drop down under the tabs, and one chosen takes them back up. Every list's tabs are these. */
+.seg .chev { margin-left: 5px; font-size: 11px; opacity: .75; }
+.bar .segdrop { order: 4; flex: 1 0 100%; display: flex; gap: 4px; padding: 3px; margin-top: -4px; border-radius: var(--r-ctl); background: var(--panel-2); animation: drop .16s ease-out; }
+.segdrop button { flex: 1; min-height: 34px; padding: 0 12px; border-radius: 9px; color: var(--mute); white-space: nowrap; }
+.segdrop button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); font-weight: 600; }
 /* a row the plugin has not wired yet (src/ui2): drawn, and plainly not live */
 .row.locked { opacity: .42; pointer-events: none; }
 .row.locked .name > span:first-child::after { content: " · 준비 중"; font-size: 11px; color: var(--mute); }
@@ -1009,7 +1015,7 @@ AREAS.chars = { name: '캐릭터',
   ] };
 
 AREAS.gallery = { name: '갤러리',
-  lib: { find: '캐릭터 · 채팅', add: '고르기', sheet: '', menuKey: '갤러리', scope: ['최신', '오래된', '★만'], items: [
+  lib: { find: '캐릭터 · 채팅', add: '고르기', sheet: '', menuKey: '갤러리', scope: ['최신', '오래된', '★만'], tabs: [{ name: '순서', of: [0, 1] }, { of: [2] }], items: [
     ['린 · 교실', '오늘', '', '#4b3a94', '#1b2340'], ['린 · 옥상', '오늘', '', '#6b3a62', '#231a38'], ['만화 · 3컷', '어제', '', '#27506b', '#182038'],
     ['유저 · 카페', '어제', '', '#2f5a4a', '#16202c'], ['한진우', '3일 전', '', '#5a4a2f', '#201c18'], ['린 · 비', '3일 전', '', '#3d4250', '#15171d'] ] },
   sections: [] };
@@ -2058,10 +2064,11 @@ SHEETS.nai.sections[1].adv = [
     { id: 'dfvModel', n: '목소리 모델', k: 'sel', v: '', o: [['', '전체 설정대로'], ['s3-pro', 's3-pro'], ['s3-pro-free', 's3-pro-free'], ['s2.1-pro', 's2.1-pro'], ['s2-pro', 's2-pro'], ['s1', 's1'], ['drama-3', 'drama-3']], when: ['dfvFish', ['1']], say: 'Fish Audio로 읽을 때 쓰는 모델이에요.' },
   ] }] };
   // The voice list's fourth tab: the three slots as tiles.
-  SHEETS.voices.lib.scope = ['전체', '여', '남', '기본 목소리'];
+  SHEETS.voices.lib.scope = ['전체', '여', '남', '기본 목소리', '폴더별'];
   SHEETS.voices.lib.noAdd = [3];
-  // Shown 전체 · 기본 목소리 · 여 · 남 (the slots beside 전체); the numbers stay, so a tab's place in code does not move.
-  SHEETS.voices.lib.scopeOrder = [0, 3, 1, 2];
+  // Three tabs: 전체 (전체 · 폴더별), 기본 목소리 (the slots beside 전체), 성별 (여 · 남). The numbers stay, so a tab's place
+  // in code does not move.
+  SHEETS.voices.lib.tabs = [{ of: [0, 4] }, { of: [3] }, { name: '성별', of: [1, 2] }];
   SHEETS.conn.sections = [{ t: '연결', rows: [
     { id: 'sfxKey', n: 'ElevenLabs 키', k: 'key', v: 0, slots: ['sfxgen'], old: 'ElevenLabs API Key · 효과음·BGM 생성' },
     { id: 'jevSite', n: '서비스', k: 'sel', v: 'openrouter', o: [['openrouter', 'OpenRouter'], ['typesafe', 'TypeSafe 공식'], ['custom', '직접 적기']], slots: ['jev'], old: '연결 사이트' },
@@ -3046,8 +3053,10 @@ const SAY = {
 
 /* 2.0 다듬기 · 2 */
 /* 음악 · 효과음: 전체는 모든 곡을 한 번에(폴더 없이), 폴더는 폴더별로, 유튜브(효과음은 주소)는 그 종류 전부. 타일의 ▶로 바로 듣는다 */
-SHEETS.bgm.lib.scope = ['전체', '폴더', '유튜브'];
-SHEETS.sfx.lib.scope = ['전체', '폴더', '주소'];
+SHEETS.bgm.lib.scope = ['전체', '폴더별', '유튜브'];
+SHEETS.sfx.lib.scope = ['전체', '폴더별', '주소'];
+// 전체 holds 전체 and 폴더별, as every list with folders has it (the voices' too).
+for (const lib of [SHEETS.bgm.lib, SHEETS.sfx.lib]) lib.tabs = [{ of: [0, 1] }, { of: [2] }];
 for (const lib of [SHEETS.bgm.lib, SHEETS.sfx.lib, SHEETS.voices.lib]) lib.play = true;
 /* 끌어서 옮기기: 타일을 꾹 눌러(마우스는 그냥) 끌면 폴더 위에서는 그 폴더로, 다른 타일 위에서는 그 자리로 간다 */
 for (const lib of [AREAS.styles.lib, AREAS.chars.lib, SHEETS.bgm.lib, SHEETS.sfx.lib]) lib.drag = true;
@@ -3516,6 +3525,24 @@ function sectionHtml(sec) {
 const SEL = HOOKS.real ? {} : { 스타일: '프리셋 1' }, MULTI = {}, SCOPE = {};
 /* 선택 모드: the tile ticked last in each list (Shift + a tap ticks from it), and the tiles on show that can be ticked */
 const LAST = {};
+/* A list's tabs. Each is one scope, or several under one tab (lib.tabs: [{ name?, of: [scope, …] }]): 전체 holds 전체 and
+   폴더별, 성별 holds 여 and 남 (named, so it reads 「성별: 여」). The tab shows the view it last had; pressed while it is
+   the tab on, its views drop down under the tabs (TABOPEN) and one chosen takes them back up. The scope numbers are
+   the list's own and do not move. */
+const TABMEM = {}, TABOPEN = {};
+function tabsHtml(lib, key, scope) {
+  const tabs = lib.tabs || (lib.scopeOrder || lib.scope.map((_, at) => at)).map(at => ({ of: [at] }));
+  const mem = TABMEM[key] ||= {}, open = !!TABOPEN[key];
+  let views = '';
+  const seg = tabs.map((tab, at) => {
+    const on = tab.of.includes(scope), many = tab.of.length > 1;
+    if (on) mem[at] = scope;
+    const shown = on ? scope : mem[at] ?? tab.of[0], label = `${tab.name ? `${tab.name}: ` : ''}${lib.scope[shown]}`;
+    if (on && many && open) views = `<div class="segdrop">${tab.of.map(view => `<button aria-pressed="${view === scope}" data-scope="${key}" data-val="${view}">${esc(lib.scope[view])}</button>`).join('')}</div>`;
+    return `<button aria-pressed="${on}" data-scope="${key}" data-val="${shown}"${many ? ` data-group="${at}" aria-expanded="${on && open}"` : ''}>${esc(label)}${many ? `<span class="chev">${on && open ? '▴' : '▾'}</span>` : ''}</button>`;
+  }).join('');
+  return `<div class="seg">${seg}</div>${views}`;
+}
 const canPick = key => [...document.querySelectorAll('[data-pick][data-can]')].filter(tile => tile.dataset.pick === key).map(tile => tile.dataset.arg);
 const LIB_ACTS = {
   스타일: [['수정', 'open'], ['참고컷 생성'], ['2순위로'], ['복제'], ['삭제', 'bad']],
@@ -3565,7 +3592,7 @@ function libHtml(lib) {
   if (lib.bare) return `<div class="grid" style="margin-top:12px">${tiles}</div>${bar}`;
   const drag = lib.drag && !multi ? ' drag' : '';
   return `<div class="bar"><label class="find">${ic('search', 18)}<input placeholder="${lib.find}" data-in="find:${key}" value="${esc(find)}"><button class="wipe" data-wipe aria-label="찾기 비우기">×</button></label>`
-    + (lib.scope ? `<div class="seg">${(lib.scopeOrder || lib.scope.map((_, at) => at)).map(at => `<button aria-pressed="${at === scope}" data-scope="${key}" data-val="${at}">${lib.scope[at]}</button>`).join('')}</div>` : '')
+    + (lib.scope ? tabsHtml(lib, key, scope) : '')
     + `<button class="btn${multi ? ' pri' : ''}" data-multi="${key}">선택 모드</button><button class="btn" data-open="menu:${lib.menuKey}" data-arg="${lib.menuKey}" aria-label="더 보기">${ic('dots', 18)}</button></div>`
     // noAdd: tabs where nothing is made (목소리 › 기본 목소리 holds the three slots only).
     + `<div class="grid${drag}" data-lib="${key}" data-drop="lib:${key}">${lib.add && !(lib.noAdd || []).includes(scope) && HOOKS.canAdd?.(key, scope) !== false ? `<button class="item add" data-open="${lib.sheet}" data-arg="${lib.add}"><span class="pic">${ic('plus', 26)}</span><b>${lib.add}</b></button>` : ''}${tiles}</div>${bar}`;
@@ -3925,7 +3952,13 @@ document.addEventListener('click', event => {
   if ((el = hit('[data-multi]'))) { const key = el.dataset.multi; MULTI[key] = MULTI[key] ? null : new Set(); delete SEL[key]; delete LAST[key]; redraw(); return; }
   // 선택 모드 › 전체: everything on show ticked, or all of it unticked when it already is.
   if ((el = hit('[data-all]'))) { const key = el.dataset.all, ids = canPick(key), set = MULTI[key]; if (!set) return; if (ids.length && ids.every(id => set.has(id))) ids.forEach(id => set.delete(id)); else ids.forEach(id => set.add(id)); redraw(); return; }
-  if ((el = hit('[data-scope]'))) { SCOPE[el.dataset.scope] = Number(el.dataset.val); redraw(); return; }
+  if ((el = hit('[data-scope]'))) {
+    const key = el.dataset.scope;
+    // A tab of several views pressed while it is the one on: its views come down (again: back up). Anything else is a view chosen.
+    if (el.dataset.group !== undefined && el.getAttribute('aria-pressed') === 'true') TABOPEN[key] = !TABOPEN[key];
+    else { SCOPE[key] = Number(el.dataset.val); TABOPEN[key] = false; }
+    redraw(); return;
+  }
   if ((el = hit('[data-play]'))) { if (HOOKS.act?.(`${el.dataset.play} · 듣기`, el, sheet) !== true) toast('▶ 껍데기라 소리는 없어요'); return; }
   if ((el = hit('[data-pick]'))) {
     const key = el.dataset.pick, name = el.dataset.arg;
