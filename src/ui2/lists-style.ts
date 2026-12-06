@@ -16,6 +16,8 @@ import { actions, addStore, read, writeMany } from './store';
 const FOLDER = 'folder:';
 let inside = '';
 let editing = '';
+/** Styles whose 참고컷 is being drawn: pressed again meanwhile, it is not asked for twice. */
+const drawing = new Set<string>();
 
 const presets = (): StylePreset[] => (Array.isArray(read('card.presets')) ? read('card.presets') as StylePreset[] : []);
 const byId = (id: string): StylePreset | undefined => presets().find(preset => String(preset.id) === id);
@@ -291,6 +293,19 @@ export const STYLE_LIST: Provider = {
     // The style's own picture (Vibe 그림 on NAI4.5, 그림체 그림 on NAI5: one stored picture) taken out.
     if (name === 'Vibe 그림 지우기' || name === '그림체 그림 지우기') {
       void actions()?.request?.('/v1/nai/vibe/clear', { preset_id: editing }, 60000).then(async () => { await actions()?.reload?.(); tools.toast('그림을 뺐어요'); tools.redraw(); }, fail);
+      return true;
+    }
+    // 예시 그림 › 생성: the list bar's 참고컷 생성, for the style that is open (its picture row had only 고르기).
+    if (name === '예시 그림 생성') {
+      const id = editing;
+      if (drawing.has(id)) { tools.toast('참고컷을 그리는 중이에요', true); return true; }
+      drawing.add(id); tools.toast('참고컷을 그리는 중…', true);
+      void Promise.resolve(actions()?.request?.('/v1/presets/look/generate', { preset_id: id }, 180000)).then(async () => { await actions()?.reload?.(); tools.toast('참고컷을 그렸어요'); tools.redraw(); }, fail).finally(() => drawing.delete(id));
+      return true;
+    }
+    // 예시 그림 › 빼기: the 참고컷 taken out (the button was drawn and did nothing).
+    if (name === '예시 그림 지우기') {
+      void Promise.resolve(actions()?.request?.('/v1/presets/look/clear', { preset_id: editing }, 60000)).then(async () => { await actions()?.reload?.(); tools.toast('그림을 뺐어요'); tools.redraw(); }, fail);
       return true;
     }
     // The two pictures of a style: 고르기 on the 예시 그림 row puts a 참고컷 in, on the Vibe 그림 (그림체 그림) row the style's own picture.
