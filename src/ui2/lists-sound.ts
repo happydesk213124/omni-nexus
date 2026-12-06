@@ -5,7 +5,7 @@ import { setWordsFor, wordsFor } from '../sound-ui/glossary';
 import { sampleSoundData } from '../config/sound-samples';
 import { uuid } from '../core/util/text';
 import { normalizeSoundData, saveSoundData, soundData, soundReady } from '../storage/sound-store';
-import type { Item, ListTools, Provider, Query } from './lists';
+import { deleteAsk, placed, type Item, type ListTools, type Provider, type Query } from './lists';
 import { addStore, read } from './store';
 import { playStateOf, trackPlay } from './play-state';
 
@@ -34,7 +34,7 @@ function items(kind: SoundKind, query: Query): Item[] {
   // that kind, folders or not).
   const scoped = list(kind).filter(item => query.scope < 2 || item.source === (kind === 'bgm' ? 'youtube' : 'url'));
   // A sound has no picture: its tile shows what it sounds like (its note, else its tags) where a letter would be.
-  const tile = (item: SoundItem): Item => [item.name, query.scope === 1 || !item.folder ? sub(item) : `${item.folder} · ${sub(item)}`, '', item.key, '', '', item.note || item.tags.join(', ')];
+  const tile = (item: SoundItem): Item => [item.name, query.scope === 1 || !item.folder ? sub(item) : `${item.folder} · ${sub(item)}`, item.off ? '!꺼짐' : '', item.key, '', '', item.note || item.tags.join(', ')];
   // Searching looks through every folder at once, and only 폴더 shows one folder at a time, with the folders as tiles at the top.
   if (words || query.scope !== 1) return scoped.filter(item => !words || `${item.name} ${item.tags.join(' ')} ${item.note || ''} ${item.folder || ''}`.toLowerCase().includes(words)).map(tile);
   const here = inside[kind];
@@ -112,6 +112,15 @@ async function add(): Promise<SoundItem> {
   return made;
 }
 
+/** The folders go; a sound that was in one is in none (the top of 폴더별). */
+async function dropFolders(kind: SoundKind, names: readonly string[]): Promise<void> {
+  const gone = new Set(names), data = soundData();
+  data.folders[kind] = data.folders[kind].filter(name => !gone.has(name));
+  for (const item of list(kind)) if (gone.has(item.folder)) item.folder = '';
+  if (gone.has(inside[kind])) inside[kind] = '';
+  await saveSoundData();
+}
+
 async function play(item: SoundItem): Promise<void> {
   // A second tap on the music that is playing stops it.
   if (item.kind === 'bgm' && omniSound.player.bgmKey === item.key) { omniSound.player.stopBgm(); return; }
@@ -136,9 +145,14 @@ function provider(kind: SoundKind): Provider {
         return true;
       }
       if (name === '고른 것 삭제') {
-        const keys = new Set(tools.chosen());
-        if (!keys.size) { tools.toast('고른 것이 없어요'); return true; }
-        tools.confirm(`고른 ${keys.size}개 지우기`, async () => { await omniSound.remove(kind, keys); tools.clear(); tools.toast('지웠어요'); tools.redraw(); });
+        const keys = new Set(tools.ticked()), boxes = tools.tickedFolders();
+        if (!keys.size && !boxes.length) { tools.toast('고른 것이 없어요'); return true; }
+        tools.confirm(deleteAsk(kind === 'bgm' ? '음악' : '효과음', keys.size, boxes.length), async () => {
+          if (keys.has(omniSound.player.bgmKey)) omniSound.player.stopBgm();
+          if (keys.size) await omniSound.remove(kind, keys);
+          if (boxes.length) await dropFolders(kind, boxes);
+          tools.clear(); tools.toast('지웠어요'); tools.redraw();
+        });
         return true;
       }
       if (name === '고른 것 내보내기') {
@@ -192,6 +206,12 @@ function provider(kind: SoundKind): Provider {
     foot: () => (draft ? [['넣기', 'pri']] : [['▶ 듣기', 'pri'], ['삭제', 'bad']]),
     folders: () => soundData().folders[kind].map((name): [string, string] => [name, name]),
     move: async (ids, folder) => { const keys = new Set(ids); for (const item of list(kind)) if (keys.has(item.key)) item.folder = folder; await saveSoundData(); },
+    // The list's own order is the order the sounds are kept in: the ones dragged take the place of the one they are set down on.
+    reorder: async (ids, onto) => { const all = list(kind), next = placed(all, item => item.key, ids, onto); if (!next) return; all.splice(0, all.length, ...next); await saveSoundData(); },
+    within: folder => list(kind).filter(item => item.folder === folder).map(item => item.key),
+    dropFolders: folders => dropFolders(kind, folders),
+    isOn: id => { const item = list(kind).find(row => row.key === id); return item ? !item.off : undefined; },
+    setOn: async (ids, on) => { const keys = new Set(ids); for (const item of list(kind)) if (keys.has(item.key)) { if (on) delete item.off; else item.off = true; } await saveSoundData(); },
     addFolder: async name => { const title = name.trim().slice(0, 80); if (!title) throw new Error('폴더 이름을 적어 주세요'); if (!soundData().folders[kind].includes(title)) soundData().folders[kind].push(title); await saveSoundData(); return title; },
   };
 }

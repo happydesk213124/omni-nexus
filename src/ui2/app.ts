@@ -88,11 +88,22 @@ let opened: Sheet | null = null;
 /** Sheets already told what they are for. A sheet that comes back on top when the one over it closes (a confirm, a key sheet) is not opening again. */
 const prepared = new WeakSet<Sheet>();
 
+/** A folder's tile (and a folder ticked in 선택 모드) is `folder:<id>`. */
+const BOX = 'folder:';
+/** What a bar's 활성화 is about: the one picked (a folder: everything in it), or with nothing picked everything 선택 모드 has ticked. */
+function switched(ui: Api, key: string, picked: string | null): string[] {
+  const list = LISTS[key];
+  if (picked === null) return tools(ui, key).chosen();
+  return picked.startsWith(BOX) ? list?.within?.(picked.slice(BOX.length)) || [] : [picked];
+}
 function tools(ui: Api, key: string): ListTools {
   return {
     toast: ui.toast, redraw: ui.redraw, save: saveFile, file: pickFile,
     confirm: (question, run) => confirm(question, run, ui),
-    chosen: () => [...(ui.MULTI[key] || [])],
+    // A folder ticked stands for what is in it (내보내기, 폴더로, 활성화, a character's 목소리 line); 삭제 alone tells the two apart.
+    chosen: () => [...new Set([...(ui.MULTI[key] || [])].flatMap(id => (id.startsWith(BOX) ? LISTS[key]?.within?.(id.slice(BOX.length)) || [] : [id])))],
+    ticked: () => [...(ui.MULTI[key] || [])].filter(id => !id.startsWith(BOX)),
+    tickedFolders: () => [...(ui.MULTI[key] || [])].filter(id => id.startsWith(BOX) && id.length > BOX.length).map(id => id.slice(BOX.length)),
     clear: () => { ui.MULTI[key] = null; },
     close: () => ui.closeLayer('sheet'),
     typed: field => ui.V[field],
@@ -496,6 +507,15 @@ const HOOKS = {
       if (name.startsWith('폴더로:')) { void moved(name.slice(4)).catch(fail); return true; }
       if (name === '새 폴더로' && list.addFolder) { void list.addFolder(String(ui.V[NEW_FOLDER] || '')).then(folder => { ui.V[NEW_FOLDER] = ''; return moved(folder); }).catch(fail); return true; }
     }
+    // 활성화 (the bar's switch): on while everything it is about is on; a press turns it all off, or all on.
+    const sw = list?.isOn && list.setOn && !sheet ? /^(.+) · 활성화$/.exec(name) : null;
+    if (sw && list) {
+      const ids = switched(ui, LIST_OF[area]!, sw[1] === '고른 것' ? null : sw[1]!).filter(id => list.isOn!(id) !== undefined);
+      if (!ids.length) { ui.toast(sw[1] === '고른 것' ? '고른 것이 없어요' : '켜고 끌 것이 없어요'); return true; }
+      const on = !ids.every(id => list.isOn!(id));
+      void list.setOn!(ids, on).then(() => { ui.toast(`${ids.length > 1 ? `${ids.length}개를 ` : ''}${on ? '켰어요' : '껐어요'}`); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 140)));
+      return true;
+    }
     if (list && !sheet && list.act(name, tools(ui, LIST_OF[area]!))) return true;
     if (!sheet && area === 'manage') {
       // The row a button sits on says what it is about: two rows have a 처음으로.
@@ -629,6 +649,14 @@ const HOOKS = {
   // or 임베딩, the 목소리 tab to pick one from the list, or theirs taken off.
   acts: (name: string | undefined, own: BarAct[] | undefined, lib?: { sheet?: string }, picked?: string): BarAct[] | undefined => (name === '캐릭터' && String(picked || '').startsWith('folder:') ? [['수정', 'open', 'charFolder'], ['들어가기'], ['복제'], ['삭제', 'bad']] : name === '캐릭터' ? [['수정', 'open'], ['참고컷 생성'], ['복제'], [listIsGlobal() ? '이 채팅으로' : '전역으로'], ['폴더로'], ['삭제', 'bad'], ...(read('tts:enabled') === true ? [...VOICE_ROW, ['목록', 'open', 'char', 2] as BarAct, ['비우기'] as BarAct] : [])] : lib?.sheet === 'faceEdit' ? [['그리기'], ['편집'], ['지우기']] : own),
   // 선택 모드: the same line, for everyone ticked.
+  // 활성화: true (on) · false (off) for the bar's switch, undefined where the list or the one picked has none. Nothing
+  // ticked yet in 선택 모드 shows it on, so the bar does not change shape with the first tick.
+  onState: (key: string, picked: string | null): boolean | undefined => {
+    const list = LISTS[key];
+    if (!api || !list?.isOn || !list.setOn) return undefined;
+    const known = switched(api, key, picked).map(id => list.isOn!(id)).filter(on => on !== undefined);
+    return known.length ? known.every(Boolean) : picked === null ? true : undefined;
+  },
   multiActs: (name: string | undefined): BarAct[] => (name === '캐릭터' && read('tts:enabled') === true ? [...VOICE_ROW, ['비우기']] : []),
   quota: () => quotaNow(() => api?.redraw()),
   status,
@@ -648,17 +676,22 @@ const HOOKS = {
   top(id: string): string { area = id; return ''; },
   below: (sheet: Sheet): string | undefined => (sheet.key === 'tell' ? tellBelow(String(api?.V.tellText ?? read('ui:tellText') ?? '')) : sheet.key === 'assets' ? assetsBelow(String(api?.V['find:assets'] || '')) : sheet.key === 'char' && sheet.tab === 2 ? voicePicksBody() : sheet.key === 'note' && sheet.tab === 0 ? notePresetsBody(api?.V[NOTE_PRESET_FIELD], 'chat') : sheet.key === 'note' && sheet.tab === 2 ? notePresetsBody(api?.V[NOTE_PRESET_FIELD], 'bot') : undefined),
   /** A tile set down on a folder goes in it (on ‹ 전체, out of its folder); on another tile it takes its place where the list has an order of its own. */
-  drop(key: string, id: string, onto: string): boolean {
+  // `ids`: a ticked tile dragged in 선택 모드 takes every ticked tile along (the folders among them stay where they are).
+  drop(key: string, id: string, onto: string, ids?: string[]): boolean {
     const list = LISTS[key];
     if (!list || !api) return false;
     const ui = api, fail = (error: unknown): void => ui.toast(String((error as Error)?.message || error).slice(0, 140));
-    if (id.startsWith('folder:')) { ui.toast('폴더는 옮기지 않아요'); return true; }
-    if (onto.startsWith('folder:') && list.move) {
-      const folder = onto.slice('folder:'.length);
-      void list.move([id], folder).then(() => { ui.toast(folder ? '폴더에 넣었어요' : '폴더 밖으로 뺐어요'); ui.redraw(); }, fail);
+    const all = (ids?.length ? ids : [id]).filter(one => !one.startsWith(BOX) && !one.startsWith('more:'));
+    if (!all.length) { ui.toast('폴더는 옮기지 않아요'); return true; }
+    const many = all.length > 1 ? `${all.length}개를 ` : '';
+    if (onto.startsWith(BOX) && list.move) {
+      const folder = onto.slice(BOX.length);
+      // What went into a folder is no longer on show: its ticks go with it.
+      void list.move(all, folder).then(() => { for (const one of all) ui.MULTI[key]?.delete(one); ui.toast(folder ? `${many}폴더에 넣었어요` : `${many}폴더 밖으로 뺐어요`); ui.redraw(); }, fail);
       return true;
     }
-    if (list.reorder) { void list.reorder(id, onto).then(() => ui.redraw(), fail); return true; }
+    if (onto.startsWith(BOX) || onto.startsWith('more:')) return true;
+    if (list.reorder) { void list.reorder(all, onto).then(() => ui.redraw(), fail); return true; }
     ui.toast(list.move ? '폴더 위에 놓으면 그 폴더에 들어가요' : '이 목록은 순서를 바꾸지 않아요');
     return true;
   },

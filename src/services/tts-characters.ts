@@ -32,7 +32,7 @@ const geminiEmbeds = (): boolean => ttsData().settings.engine === 'gemini' && tt
 const voiceSelector = () => geminiEmbeds() ? 'embedding' as const : ttsData().settings.selector;
 /** What the embedding chooses among: the whole Gemini list (it reads no prompt, so none is cut for length). */
 // `bot`: the bot the people being given a voice are of (its own voice folders, 이 채팅 노트 › 소리).
-const pickableVoices = (selector: string, bot = ''): TtsVoice[] => selector === 'embedding' && ttsData().settings.engine === 'gemini' ? ttsData().geminiVoices : ttsCandidateVoices(bot);
+const pickableVoices = (selector: string, bot = ''): TtsVoice[] => selector === 'embedding' && ttsData().settings.engine === 'gemini' ? ttsData().geminiVoices.filter(voice => !voice.off) : ttsCandidateVoices(bot);
 /** The bot whose voice folders a pick in this chat goes by: the cards' own, else the chat's. */
 async function pickBot(context: TtsChatContext, cards: readonly TtsCharacter[]): Promise<string> {
   await loadBotSound().catch(() => {});

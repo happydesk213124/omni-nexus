@@ -18,7 +18,7 @@ import { saveTtsData, ttsData, ttsEngine, ttsEngineVoices, updateTtsSettings } f
 import { audition } from '../tts-ui/common';
 import { omniTts } from '../services/tts-runtime';
 import { playStateOf, trackPlay } from './play-state';
-import type { Item, ListTools, Provider, Query } from './lists';
+import { deleteAsk, placed, type Item, type ListTools, type Provider, type Query } from './lists';
 import { addStore } from './store';
 
 /**
@@ -56,7 +56,7 @@ function items(query: Query): Item[] {
   const tile = (voice: TtsVoice): Item => {
     const cut = voice.name.indexOf(' · '), short = cut > 0 ? voice.name.slice(0, cut) : voice.name;
     const words = [cut > 0 ? voice.name.slice(cut + 3) : '', voice.caption || '', voice.tags.join(', ')].filter(Boolean).join(' · ');
-    return [short, [GENDER[voice.gender] || '', ...voice.tags.slice(0, 2)].filter(Boolean).join(' · '), voice.error ? '!오류' : slotBadge(voice.key), voice.key, '', '', words || voice.name];
+    return [short, [GENDER[voice.gender] || '', ...voice.tags.slice(0, 2)].filter(Boolean).join(' · '), voice.error ? '!오류' : voice.off ? '!꺼짐' : slotBadge(voice.key), voice.key, '', '', words || voice.name];
   };
   // 전체 and 성별 are every voice at once; only 폴더별 (the fifth scope, under the 전체 tab) shows the folders as tiles and
   // one folder at a time, as the music and effect lists have it. A search looks through every folder.
@@ -118,6 +118,15 @@ async function remove(keys: ReadonlySet<string>): Promise<void> {
   all.splice(0, all.length, ...left);
   // A character that named a deleted voice by its id keeps that id; only the narrator's choice is cleared.
   if (keys.has(data.settings.narrationVoice)) data.settings.narrationVoice = '';
+  await saveTtsData();
+}
+
+/** The folders go; a voice that was in one is in none (the top of 폴더별). */
+async function dropFolders(names: readonly string[]): Promise<void> {
+  const gone = new Set(names), data = ttsData();
+  data.folders.splice(0, data.folders.length, ...data.folders.filter(name => !gone.has(name)));
+  for (const voice of voices()) if (gone.has(voice.folder)) voice.folder = '';
+  if (gone.has(inside)) inside = '';
   await saveTtsData();
 }
 
@@ -297,12 +306,17 @@ export const VOICE_LIST: Provider = {
       tools.confirm(`「${voice.name}」 목소리 지우기`, async () => { await remove(new Set([voice.key])); tools.toast('지웠어요'); tools.redraw(); });
       return true;
     }
-    const keys = new Set(tools.chosen());
     if (name === '고른 것 삭제') {
-      if (!keys.size) { tools.toast('고른 것이 없어요'); return true; }
-      tools.confirm(`고른 목소리 ${keys.size}개 지우기`, async () => { await remove(keys); tools.clear(); tools.toast('지웠어요'); tools.redraw(); });
+      const gone = new Set(tools.ticked()), boxes = tools.tickedFolders();
+      if (!gone.size && !boxes.length) { tools.toast('고른 것이 없어요'); return true; }
+      tools.confirm(deleteAsk('목소리', gone.size, boxes.length), async () => {
+        if (gone.size) await remove(gone);
+        if (boxes.length) await dropFolders(boxes);
+        tools.clear(); tools.toast('지웠어요'); tools.redraw();
+      });
       return true;
     }
+    const keys = new Set(tools.chosen());
     if (name === '고른 것 내보내기') { tools.save(JSON.stringify({ voices: voices().filter(row => keys.has(row.key)) }, null, 2), 'omnitts-voices.json'); return true; }
     // 서버 · 계정에서 불러오기: the voices the engine's own server or account holds come into the list.
     if (name === '서버 · 계정에서 불러오기') {
@@ -419,6 +433,13 @@ export const VOICE_LIST: Provider = {
   title: () => (draft ? '새 목소리' : byKey(editing)?.name || '목소리'),
   folders: () => ttsData().folders.map((name): [string, string] => [name, name]),
   move: async (ids, folder) => { const keys = new Set(ids); for (const voice of voices()) if (keys.has(voice.key)) voice.folder = folder; await saveTtsData(); },
+  // The list's own order is the order the voices are kept in: the ones dragged take the place of the one they are set down on.
+  reorder: async (ids, onto) => { const all = voices(), next = placed(all, voice => voice.key, ids, onto); if (!next) return; all.splice(0, all.length, ...next); await saveTtsData(); },
+  within: folder => voices().filter(voice => voice.folder === folder).map(voice => voice.key),
+  dropFolders,
+  // A slot's tile (기본 목소리) is no voice: it has no switch.
+  isOn: id => { const voice = byKey(id); return voice ? !voice.off : undefined; },
+  setOn: async (ids, on) => { const keys = new Set(ids); for (const voice of voices()) if (keys.has(voice.key)) { if (on) delete voice.off; else voice.off = true; } await saveTtsData(); },
   addFolder: async name => { const title = name.trim().slice(0, 80); if (!title) throw new Error('폴더 이름을 적어 주세요'); if (!ttsData().folders.includes(title)) ttsData().folders.push(title); await saveTtsData(); return title; },
   foot: () => (draft ? (voiceDesigns() ? [['▶ 듣기'], ['설명으로 만들기'], ['넣기', 'pri']] : [['▶ 듣기'], ['넣기', 'pri']]) : [['▶ 듣기', 'pri'], ...(voiceFish() ? [['나레이션으로'] as [string]] : []), ['삭제', 'bad']]),
 };

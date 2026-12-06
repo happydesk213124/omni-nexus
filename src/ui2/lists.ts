@@ -13,8 +13,12 @@ export interface ListTools {
   redraw: () => void;
   /** Asks in the shell's small sheet; `run` only after a yes. */
   confirm: (question: string, run: () => Promise<void>) => void;
-  /** The ids ticked while 선택 모드 is on. */
+  /** What 선택 모드 has ticked, as items: the ones ticked and everything in the folders ticked (each once). */
   chosen: () => string[];
+  /** The items ticked themselves: what 삭제 removes (a ticked folder's own are not among them). */
+  ticked: () => string[];
+  /** The folders ticked (their ids, without `folder:`). */
+  tickedFolders: () => string[];
   /** Ends 선택 모드 and forgets what was picked. */
   clear: () => void;
   /** Closes the sheet on top. */
@@ -49,12 +53,37 @@ export interface Provider {
   move?: (ids: string[], folder: string) => Promise<void>;
   /** Makes a folder and resolves with its id. */
   addFolder?: (name: string) => Promise<string>;
-  /** A tile dragged onto another takes its place: a list whose order is its own (스타일). */
-  reorder?: (id: string, onto: string) => Promise<void>;
+  /** The tiles dragged onto another take its place, together and in the order they had: a list whose order is its own. */
+  reorder?: (ids: string[], onto: string) => Promise<void>;
+  /** The ids of the items in a folder: a list whose folders 선택 모드 can tick has this and `dropFolders`. */
+  within?: (folder: string) => string[];
+  /** Removes the folders themselves. What was in them is not removed: it comes out. */
+  dropFolders?: (folders: string[]) => Promise<void>;
+  /** 활성화: whether an item is in use (undefined for a tile with no such switch). A list with the switch has `setOn` too. */
+  isOn?: (id: string) => boolean | undefined;
+  setOn?: (ids: string[], on: boolean) => Promise<void>;
   /** What a tile's ▶ shows: a spinner while it loads, ■ while it plays (play-state.ts). */
   playState?: (id: string) => '' | 'loading' | 'playing';
 }
 
+/**
+ * `all` with the rows named `ids` taken out and put back together where `onto` is: after it when they came from
+ * before it, before it otherwise (a tile dragged takes the place of the one it is set down on). null when nothing moves.
+ */
+export function placed<T>(all: readonly T[], idOf: (row: T) => string, ids: readonly string[], onto: string): T[] | null {
+  const moving = new Set(ids), to = all.findIndex(row => idOf(row) === onto), first = all.findIndex(row => moving.has(idOf(row)));
+  if (to < 0 || first < 0 || moving.has(onto)) return null;
+  const taken = all.filter(row => moving.has(idOf(row))), rest = all.filter(row => !moving.has(idOf(row)));
+  const at = rest.findIndex(row => idOf(row) === onto) + (first < to ? 1 : 0);
+  return [...rest.slice(0, at), ...taken, ...rest.slice(at)];
+}
+/** What 선택 모드's 삭제 asks: the items ticked are removed; a folder ticked is removed and what is in it comes out. */
+export function deleteAsk(what: string, items: number, folders: number, unit = '개'): string {
+  const out = '안의 것은 지우지 않고 밖으로 나와요';
+  if (!folders) return `고른 ${what} ${items}${unit} 지우기`;
+  if (!items) return `폴더 ${folders}개 지우기 (${out})`;
+  return `고른 ${what} ${items}${unit}와 폴더 ${folders}개 지우기 (폴더 ${out})`;
+}
 /** Where the name of a folder being made is typed (kept by the shell like any field). */
 export const NEW_FOLDER = 'ui-new-folder';
 const esc = (text: unknown): string => String(text ?? '').replace(/[&<>"]/g, mark => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[mark]!));

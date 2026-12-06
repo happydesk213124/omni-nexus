@@ -137,6 +137,10 @@ function leastUsed(all: TtsVoice[], keyOf: (c: TtsCharacter) => string | undefin
   return all.map((voice, i) => ({ voice, i, used: uses.get(voice.key) ?? 0 })).sort((a, b) => a.used - b.used || a.i - b.i).slice(0, GEMINI_CANDIDATES).map(row => row.voice);
 }
 export function ttsCandidateVoices(bot = ''): TtsVoice[] {
+  // A voice switched off in its list (활성화) is no candidate, whatever the engine and the folders.
+  return candidateVoices(bot).filter(voice => !voice.off);
+}
+function candidateVoices(bot: string): TtsVoice[] {
   if (ttsData().settings.engine === 'irodori') return ttsData().irodoriVoices;
   // ElevenLabs: the account's voices, a few dozen to a few hundred; the same cut as Gemini's when it is long.
   if (ttsData().settings.engine === 'elevenlabs') return leastUsed(ttsData().elevenVoices, c => c.elevenKey);

@@ -5,7 +5,7 @@ import { getPresetLookPreviewUrl, getPresetVibePreviewUrl } from '../services/co
 import { savePresetFolders } from '../services/folders';
 import { peekFolderData } from '../storage/folder-data';
 import type { AssetJob } from './assets';
-import type { Item, ListTools, Provider, Query } from './lists';
+import { deleteAsk, placed, type Item, type ListTools, type Provider, type Query } from './lists';
 import { actions, addStore, read, writeMany } from './store';
 
 /**
@@ -259,12 +259,17 @@ export const STYLE_LIST: Provider = {
       }).catch(fail);
       return true;
     }
-    const ids = tools.chosen();
     if (name === '고른 것 삭제') {
-      if (!ids.length) { tools.toast('고른 것이 없어요'); return true; }
-      tools.confirm(`고른 스타일 ${ids.length}개 지우기`, async () => { await remove(ids); tools.clear(); tools.toast('지웠어요'); tools.redraw(); });
+      const gone = tools.ticked(), boxes = tools.tickedFolders();
+      if (!gone.length && !boxes.length) { tools.toast('고른 것이 없어요'); return true; }
+      tools.confirm(deleteAsk('스타일', gone.length, boxes.length), async () => {
+        if (gone.length) await remove(gone);
+        if (boxes.length) await STYLE_LIST.dropFolders!(boxes);
+        tools.clear(); tools.toast('지웠어요'); tools.redraw();
+      });
       return true;
     }
+    const ids = tools.chosen();
     if (name === '고른 것 내보내기') {
       const chosen = new Set(ids);
       const rows = presets().filter(preset => chosen.has(String(preset.id))).map(preset => ({ id: String(preset.id || ''), name: String(preset.name || ''), positive: String(preset.positive || ''), negative: String(preset.negative || '') }));
@@ -306,13 +311,12 @@ export const STYLE_LIST: Provider = {
   title: () => byId(editing)?.name || '스타일',
   folders: () => folders().map((folder): [string, string] => [folder.id, folder.name]),
   // The presets' own order is the order (1.x's tile drag): the one dragged takes the place of the one it is set down on.
-  reorder: async (id, onto) => {
-    const all = presets(), from = all.findIndex(preset => String(preset.id) === id), to = all.findIndex(preset => String(preset.id) === onto);
-    if (from < 0 || to < 0 || from === to) return;
-    const next = [...all], [moved] = next.splice(from, 1);
-    next.splice(to, 0, moved!);
-    await save(next);
+  reorder: async (ids, onto) => {
+    const next = placed(presets(), preset => String(preset.id), ids, onto);
+    if (next) await save(next);
   },
+  within: folder => { const here = new Set(presets().map(preset => String(preset.id))); return (folders().find(row => row.id === folder)?.members || []).map(String).filter(id => here.has(id)); },
+  dropFolders: async gone => { if (gone.includes(inside)) inside = ''; await savePresetFolders(folders().filter(row => !gone.includes(row.id))); },
   // A style sits in one folder at most: moving takes it out of the others first.
   move: async (ids, folder) => { const moved = new Set(ids); await savePresetFolders(folders().map(row => ({ ...row, members: [...row.members.filter(id => !moved.has(id)), ...(row.id === folder ? ids : [])] }))); },
   addFolder: async name => {

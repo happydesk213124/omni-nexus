@@ -46,6 +46,7 @@ function item(raw: unknown, kind: SoundKind): SoundItem | null {
   return {
     key, kind, name, tags: soundTags(Array.isArray(r.tags) ? r.tags.map(String) : []), folder: text(r.folder, 80), source,
     ...(text(r.note, 300).trim() ? { note: text(r.note, 300).trim() } : {}),
+    ...(r.off === true ? { off: true as const } : {}),
     ...(source === 'url' ? { url } : source === 'youtube' ? { url, ...(fallbackUrl ? { fallbackUrl } : {}) } : { assetName: text(r.assetName), assetPath: text(r.assetPath) }),
     ...(text(r.mime, 40) ? { mime: text(r.mime, 40) } : {}), ...(Number.isFinite(Number(r.bytes)) ? { bytes: Number(r.bytes) } : {}),
   };

@@ -13,7 +13,7 @@ import { characterDirectory } from '../storage/character-directory';
 import type { AssetJob } from './assets';
 import { dropWith, giveVoices, goesWith, pickVoices } from './chars-voice';
 import { spriteKept, spritePicture } from './sprite-pictures';
-import type { Item, ListTools, Provider, Query } from './lists';
+import { deleteAsk, type Item, type ListTools, type Provider, type Query } from './lists';
 import { actions, addStore } from './store';
 
 /**
@@ -407,6 +407,11 @@ addStore('cfd', {
     await saveFolders(scope, dirs[scope].map(row => (row.id === folder.id ? next : row)));
   },
 });
+/** The folders go; who was in them comes out (nobody is removed). */
+async function dropFolders(scope: Scope, gone: readonly string[]): Promise<void> {
+  if (gone.includes(inside[scope])) inside[scope] = '';
+  await saveFolders(scope, dirs[scope].filter(row => !gone.includes(row.id)));
+}
 /** A folder's buttons under the list (it is picked with one tap and opened with a second). */
 function folderAct(id: string, what: string, tools: ListTools): boolean {
   const scope = scopeNow, folder = dirs[scope].find(row => row.id === id);
@@ -710,9 +715,15 @@ export const CHAR_LIST: Provider = {
       return true;
     }
     if (name === '고른 것 삭제') {
-      if (!ids.length) { tools.toast('고른 캐릭터가 없어요'); return true; }
+      // The people ticked go; a folder ticked goes and its people come out (as the folder's own 삭제).
+      const gone = tools.ticked(), boxes = tools.tickedFolders();
+      if (!gone.length && !boxes.length) { tools.toast('고른 캐릭터가 없어요'); return true; }
       const scope = scopeNow;
-      tools.confirm(`고른 ${ids.length}명 지우기${alongWith(scope, ids)}`, async () => { await remove(scope, ids); tools.clear(); tools.toast('지웠어요'); tools.redraw(); });
+      tools.confirm(`${deleteAsk('캐릭터', gone.length, boxes.length, '명')}${gone.length ? alongWith(scope, gone) : ''}`, async () => {
+        if (gone.length) await remove(scope, gone);
+        if (boxes.length) await dropFolders(scope, boxes);
+        tools.clear(); tools.toast('지웠어요'); tools.redraw();
+      });
       return true;
     }
     return false;
@@ -842,6 +853,17 @@ export const CHAR_LIST: Provider = {
   move: async (ids, folder) => {
     const moved = new Set(ids), scope = scopeNow;
     dirs[scope] = await saveCharacterFolders(scopeId(scope), botOf(scope), dirs[scope].map(row => ({ ...row, members: [...row.members.filter(id => !moved.has(id)), ...(row.id === folder ? ids : [])] })));
+  },
+  within: folder => { const here = new Set(rows[scopeNow].map(row => String(row.id))); return (dirs[scopeNow].find(row => row.id === folder)?.members || []).map(String).filter(id => here.has(id)); },
+  dropFolders: gone => dropFolders(scopeNow, gone),
+  // 활성화: the character's own switch (one turned off is left out of every picture and prompt, as 1.x's 꺼짐).
+  isOn: id => { const row = rows[scopeNow].find(one => String(one.id) === id); return row ? (row as { disabled?: boolean }).disabled !== true : undefined; },
+  setOn: async (ids, on) => {
+    const scope = scopeNow, picked = rows[scope].filter(row => ids.includes(String(row.id)));
+    await bridge.__OMNI_FLUSH_CHARACTERS__?.();
+    for (const row of picked) await upsertCharacter(scopeId(scope), { ...row, disabled: !on });
+    await bridge.__OMNI_REFRESH_CHARACTER_SCOPE__?.(scopeId(scope)).catch(() => { /* the 1.x tab reads the roster when it is next opened */ });
+    await loadCharacters(true);
   },
   addFolder: async name => {
     const title = name.trim().slice(0, 80), scope = scopeNow;

@@ -8,7 +8,7 @@ export function irodoriPresetRows(raw: unknown): TtsVoice[] {
     if (!row || typeof row.key !== 'string' || !row.key || typeof row.name !== 'string' || typeof row.fishId !== 'string') return [];
     const gender: TtsVoice['gender'] = row.gender === 'female' || row.gender === 'male' ? row.gender : 'unknown';
     const tags = Array.isArray(row.tags) ? row.tags.filter((tag): tag is string => typeof tag === 'string').slice(0, 40) : [];
-    return [{ key: row.key, name: row.name.slice(0, 200), fishId: row.fishId.slice(0, 200), tags, gender, folder: '', ...(typeof row.caption === 'string' && row.caption ? { caption: row.caption.slice(0, 2000) } : {}) }];
+    return [{ key: row.key, name: row.name.slice(0, 200), fishId: row.fishId.slice(0, 200), tags, gender, folder: '', ...(typeof row.caption === 'string' && row.caption ? { caption: row.caption.slice(0, 2000) } : {}), ...(row.off === true ? { off: true as const } : {}) }];
   }).slice(0, 2000);
 }
 /**

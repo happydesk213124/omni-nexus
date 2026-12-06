@@ -16,6 +16,8 @@ export interface TtsVoice {
   /** Language codes the voice speaks (Fish metadata, else guessed from its title). */
   languages?: string[];
   error?: { count: number; lastAt: number; status: number };
+  /** 활성화 꺼짐: never given to a character by JEV, the 글 모델, the embedding or a recovery. One who has it keeps it. */
+  off?: true;
 }
 export interface TtsCharacter {
   id: string;

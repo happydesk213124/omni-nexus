@@ -444,6 +444,8 @@ button.thumb { border: 0; padding: 0; cursor: zoom-in; }
 .item.lifted { opacity: .35; }
 .item.dropto .pic { outline: 3px dashed var(--accent); outline-offset: -3px; }
 .item.ghost { position: fixed; z-index: 99; pointer-events: none; opacity: .9; transform: scale(1.04); filter: drop-shadow(0 10px 18px rgba(0, 0, 0, .4)); }
+/* 선택 모드에서 체크한 타일을 끌면 체크한 것이 다 따라온다: 몇 개인지 */
+.item.ghost[data-count]::after { content: attr(data-count); position: absolute; top: 6px; left: 6px; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 12px; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 700; }
 .row.col .pickrow .field { flex: 1; width: auto; min-width: 0; }
 /* a line under a control: what the chosen value means, or what a key's check said */
 .under { margin: 0; font-size: var(--f-s); line-height: 1.45; color: var(--mute); }
@@ -671,6 +673,10 @@ button.tchip.add { gap: 4px; padding: 0 13px 0 10px; border-style: dashed; color
 .libbar .barbreak { order: 3; flex: 1 0 100%; height: 0; margin: 1px 0; border-top: 1px solid var(--line); }
 .libbar .barrow { order: 4; flex: 0 0 auto; padding: 0 4px 0 6px; font-style: normal; font-size: var(--f-s); color: var(--mute); }
 .libbar .btn.low { order: 4; padding: 0 7px; }
+/* 활성화: 스위치 하나. 켜져 있으면 점에 불이 들어오고, 꺼지면 점도 글자도 회색 */
+.btn.sw::before { content: ''; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 24%, transparent); }
+.btn.sw[aria-pressed="false"] { color: var(--mute); }
+.btn.sw[aria-pressed="false"]::before { background: transparent; box-shadow: inset 0 0 0 2px var(--mute); }
 /* a scope switch takes its own line so the search box keeps its width */
 .bar { flex-wrap: wrap; }
 .bar .seg { order: 3; flex: 1 0 100%; }
@@ -3059,7 +3065,11 @@ SHEETS.sfx.lib.scope = ['전체', '폴더별', '주소'];
 for (const lib of [SHEETS.bgm.lib, SHEETS.sfx.lib]) lib.tabs = [{ of: [0, 1] }, { of: [2] }];
 for (const lib of [SHEETS.bgm.lib, SHEETS.sfx.lib, SHEETS.voices.lib]) lib.play = true;
 /* 끌어서 옮기기: 타일을 꾹 눌러(마우스는 그냥) 끌면 폴더 위에서는 그 폴더로, 다른 타일 위에서는 그 자리로 간다 */
-for (const lib of [AREAS.styles.lib, AREAS.chars.lib, SHEETS.bgm.lib, SHEETS.sfx.lib]) lib.drag = true;
+for (const lib of [AREAS.styles.lib, AREAS.chars.lib, SHEETS.bgm.lib, SHEETS.sfx.lib, SHEETS.voices.lib]) lib.drag = true;
+/* 선택 모드: 폴더도 체크된다 (내보내기 · 폴더로 · 활성화는 그 안의 것까지, 삭제는 폴더만 지우고 안의 것은 밖으로). 체크한 타일을 끌면 체크한 것이 다 간다 */
+for (const lib of [AREAS.styles.lib, AREAS.chars.lib, SHEETS.bgm.lib, SHEETS.sfx.lib, SHEETS.voices.lib]) lib.boxes = true;
+/* 활성화: 고른 것(폴더면 그 안 전부, 선택 모드면 체크한 것 전부)을 켜고 끄는 스위치 하나. 꺼 둔 것은 타일에 「꺼짐」 */
+for (const lib of [AREAS.chars.lib, SHEETS.bgm.lib, SHEETS.sfx.lib, SHEETS.voices.lib, SHEETS.words.lib]) lib.onoff = true;
 /* 캐릭터: 고른 캐릭터의 동작은 아래 줄에 전부 있다(수정 · 복제 · 전역으로 · 폴더로 · 삭제). 따로 ⋯가 없다 */
 AREAS.chars.lib.noMore = true;
 /* 캐릭터 시트 · 옷 › 입는 것: 줄 이름 옆에 「그대로 두기」, 그 아래 줄 전체가 태그 칸 */
@@ -3544,6 +3554,11 @@ function tabsHtml(lib, key, scope) {
   return `<div class="seg">${seg}</div>${views}`;
 }
 const canPick = key => [...document.querySelectorAll('[data-pick][data-can]')].filter(tile => tile.dataset.pick === key).map(tile => tile.dataset.arg);
+/* what 선택 모드 can tick: not the way back out of a folder or the 「더」 tile, and a folder only where the list acts on folders (lib.boxes) */
+const tickable = (lib, name, id) => {
+  const at = String(id ?? ''), box = at.startsWith('folder:') || /^📁/.test(String(name));
+  return !at.startsWith('more:') && !/^‹/.test(String(name)) && (!box || (!!lib.boxes && /^folder:./.test(at)));
+};
 const LIB_ACTS = {
   스타일: [['수정', 'open'], ['참고컷 생성'], ['2순위로'], ['복제'], ['삭제', 'bad']],
   캐릭터: [['수정', 'open'], ['참고컷 생성'], ['복제'], ['전역으로'], ['폴더로'], ['삭제', 'bad']],
@@ -3555,15 +3570,18 @@ const playBtn = (key, arg) => { const st = HOOKS.playState?.(key, arg) || ''; re
 /* the bar's actions: [label, how, sheetKey, tab]. how 'open' opens a sheet (at a tab), 'bad' is a delete, and 'row'
    starts a second line named by its label (목소리, while TTS is on): the acts after it sit on that line. With no
    one picked (선택 모드) an act is `고른 것 · label`, for everyone ticked. */
-function barActs(acts, lib, picked) {
-  let low = false;
-  return acts.map(([label, how, sheetKey, tab]) => {
-    if (how === 'row') { low = true; return `<i class="barbreak"></i><i class="barrow">${esc(label)}</i>`; }
+function barActs(acts, lib, picked, sw = '') {
+  let low = false, put = !sw;
+  const html = acts.map(([label, how, sheetKey, tab]) => {
+    // sw (활성화) goes at the end of the first line, before its delete.
+    const lead = !put && (how === 'row' || how === 'bad') ? (put = true, sw) : '';
+    if (how === 'row') { low = true; return `${lead}<i class="barbreak"></i><i class="barrow">${esc(label)}</i>`; }
     const cls = `btn sm${how === 'bad' ? ' bad' : ''}${how === 'open' && !low ? ' pri' : ''}${low ? ' low' : ''}`;
-    return how === 'open'
+    return lead + (how === 'open'
       ? `<button class="${cls}" data-open="${sheetKey || lib.sheet}" data-arg="${esc(picked)}"${tab === undefined ? '' : ` data-at="${tab}"`}>${label}</button>`
-      : `<button class="${cls}" data-act="${esc(picked || '고른 것')} · ${esc(label)}">${label}</button>`;
+      : `<button class="${cls}" data-act="${esc(picked || '고른 것')} · ${esc(label)}">${label}</button>`);
   }).join('');
+  return put ? html : html + sw;
 }
 function libHtml(lib) {
   const key = lib.menuKey || `${lib.sheet}-list`, multi = MULTI[key], picked = SEL[key];
@@ -3574,23 +3592,25 @@ function libHtml(lib) {
   const tiles = all.map(([name, sub, tag, id, img, corner, blurb]) => {
     const arg = id ?? name, on = multi ? multi.has(arg) : picked === arg;
     const playable = lib.play && !multi && !String(id ?? '').startsWith('folder:') && !/^(📁|‹)/.test(String(name));
-    // what 선택 모드 can tick: not a folder, the way back out of one, or the 「더」 tile
-    const can = !/^(folder:|more:)/.test(String(id ?? '')) && !/^(📁|‹)/.test(String(name));
+    const can = tickable(lib, name, id);
     return `<button class="item${on ? ' on' : ''}" data-pick="${key}"${can ? ' data-can="1"' : ''} data-open="${lib.sheet}" data-arg="${esc(arg)}"><span class="pic"${img ? ` style="background-image:url('${esc(img)}')"` : ''}>${playable ? playBtn(key, arg) : ''}${corner && !multi ? `<i class="corner" data-kind="${esc(corner)}">${esc(corner)}</i>` : ''}${lib.zoom && img && can && !multi ? `<i class="zoom peek" role="button" data-zoom="${esc(arg)} · 크게 보기" aria-label="크게 보기">⤢</i>` : ''}${multi ? `<i class="check">${on ? '✓' : ''}</i>` : ''}${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}" data-kind="${esc(tag)}">${esc(tag.replace('!', ''))}</i>` : ''}${img ? '' : blurb ? `<em class="blurb">${esc(blurb)}</em>` : esc([...String(name)][0] || '')}</span><b>${esc(name)}</b><span>${esc(sub ?? '')}</span></button>`;
   }).join('');
   // The plugin may give the one picked its own buttons (a folder's), and an `open` its own sheet (the third item).
   const acts = HOOKS.acts?.(lib.menuKey, LIB_ACTS[lib.menuKey], lib, picked) || LIB_ACTS[lib.menuKey] || [['수정', 'open']];
   const chosen = all.find(([name, , , id]) => (id ?? name) === picked);
   // 선택 모드: 전체 ticks everything on show, and unticks it when it all is (a toggle). Shift + a tap ticks from the last one to this.
-  const cans = all.filter(([name, , , id]) => !/^(folder:|more:)/.test(String(id ?? '')) && !/^(📁|‹)/.test(String(name))).map(([name, , , id]) => id ?? name);
+  const cans = all.filter(([name, , , id]) => tickable(lib, name, id)).map(([name, , , id]) => id ?? name);
+  // 활성화: lit while what it is about is on (the one picked, a folder's own, or everything ticked), grey while off; none where there is no such switch.
+  const onNow = !multi && !chosen ? undefined : HOOKS.real ? HOOKS.onState?.(key, multi ? null : picked) : lib.onoff ? true : undefined;
+  const sw = onNow === undefined ? '' : `<button class="btn sm sw" data-act="${esc(multi ? '고른 것' : picked)} · 활성화" aria-pressed="${!!onNow}">활성화</button>`;
   const allOn = !!multi && cans.length > 0 && cans.every(id => multi.has(id));
   const bar = multi
-    ? `<div class="libbar"><b>${multi.size}개 선택</b><button class="btn sm${allOn ? ' pri' : ''}" data-all="${key}" aria-label="${allOn ? '전체 해제' : '전체 선택'}" aria-pressed="${allOn}">${allOn ? '✓ 전체' : '전체'}</button><button class="btn sm" data-act="폴더로 옮기기">폴더로</button><button class="btn sm" data-act="고른 것 내보내기">내보내기</button><button class="btn sm bad" data-act="고른 것 삭제">삭제</button><button class="btn sm pri" data-multi="${key}">취소</button>${barActs(HOOKS.multiActs?.(lib.menuKey) || [], lib, '')}</div>`
+    ? `<div class="libbar"><b>${multi.size}개 선택</b><button class="btn sm${allOn ? ' pri' : ''}" data-all="${key}" aria-label="${allOn ? '전체 해제' : '전체 선택'}" aria-pressed="${allOn}">${allOn ? '✓ 전체' : '전체'}</button><button class="btn sm" data-act="폴더로 옮기기">폴더로</button><button class="btn sm" data-act="고른 것 내보내기">내보내기</button>${sw}<button class="btn sm bad" data-act="고른 것 삭제">삭제</button><button class="btn sm pri" data-multi="${key}">취소</button>${barActs(HOOKS.multiActs?.(lib.menuKey) || [], lib, '')}</div>`
     : chosen
-      ? `<div class="libbar"><b>${esc(chosen[0])}</b>${barActs(acts, lib, picked)}${lib.zoom && !/^(folder|more):/.test(String(picked)) ? `<button class="btn sm" data-act="${esc(picked)} · 크게 보기" aria-label="크게 보기">${ic('zoom', 16)}</button>` : ''}${lib.bare || lib.noMore ? '' : `<button class="btn sm" data-open="item" data-arg="${esc(picked)}" aria-label="더 보기">${ic('dots', 16)}</button>`}</div>`
+      ? `<div class="libbar"><b>${esc(chosen[0])}</b>${barActs(acts, lib, picked, sw)}${lib.zoom && !/^(folder|more):/.test(String(picked)) ? `<button class="btn sm" data-act="${esc(picked)} · 크게 보기" aria-label="크게 보기">${ic('zoom', 16)}</button>` : ''}${lib.bare || lib.noMore ? '' : `<button class="btn sm" data-open="item" data-arg="${esc(picked)}" aria-label="더 보기">${ic('dots', 16)}</button>`}</div>`
       : '';
   if (lib.bare) return `<div class="grid" style="margin-top:12px">${tiles}</div>${bar}`;
-  const drag = lib.drag && !multi ? ' drag' : '';
+  const drag = lib.drag ? ' drag' : '';
   return `<div class="bar"><label class="find">${ic('search', 18)}<input placeholder="${lib.find}" data-in="find:${key}" value="${esc(find)}"><button class="wipe" data-wipe aria-label="찾기 비우기">×</button></label>`
     + (lib.scope ? tabsHtml(lib, key, scope) : '')
     + `<button class="btn${multi ? ' pri' : ''}" data-multi="${key}">선택 모드</button><button class="btn" data-open="menu:${lib.menuKey}" data-arg="${lib.menuKey}" aria-label="더 보기">${ic('dots', 18)}</button></div>`
@@ -3962,7 +3982,9 @@ document.addEventListener('click', event => {
   if ((el = hit('[data-play]'))) { if (HOOKS.act?.(`${el.dataset.play} · 듣기`, el, sheet) !== true) toast('▶ 껍데기라 소리는 없어요'); return; }
   if ((el = hit('[data-pick]'))) {
     const key = el.dataset.pick, name = el.dataset.arg;
-    if (HOOKS.pick?.(key, name) === true) { redraw(); return; }
+    // 선택 모드: a folder that can be ticked is ticked, not entered (‹ 전체 still leads out of one).
+    const box = !!MULTI[key] && !!el.dataset.can && /^folder:./.test(name);
+    if (!box && HOOKS.pick?.(key, name) === true) { redraw(); return; }
     if (MULTI[key]) {
       // Shift + a tap: everything from the one ticked last to this one, in the order shown.
       const ids = canPick(key), from = ids.indexOf(LAST[key]), to = ids.indexOf(name);
@@ -4070,6 +4092,12 @@ const tilesOf = grid => [...grid.querySelectorAll('.item[data-pick]')].map(el =>
 function lift() {
   const box = held.tile.getBoundingClientRect(), ghost = held.tile.cloneNode(true);
   ghost.classList.add('ghost'); ghost.style.width = box.width + 'px'; ghost.style.left = box.left + 'px'; ghost.style.top = box.top + 'px';
+  // 선택 모드: a ticked tile dragged takes everything ticked with it (held.ids); one not ticked goes alone.
+  const ticked = MULTI[held.grid.dataset.lib];
+  held.ids = ticked && ticked.size > 1 && ticked.has(held.tile.dataset.arg) ? [...ticked] : null;
+  held.along = held.ids ? [...held.grid.querySelectorAll('.item[data-pick]')].filter(el => el !== held.tile && ticked.has(el.dataset.arg)) : [];
+  if (held.ids) ghost.dataset.count = held.ids.length;
+  for (const el of held.along) el.classList.add('lifted');
   held.tile.classList.add('lifted'); document.body.appendChild(ghost);
   held.on = true; held.ghost = ghost; held.dx = held.x - box.left; held.dy = held.y - box.top; held.tiles = tilesOf(held.grid); held.top = $('#main').scrollTop;
   try { navigator.vibrate?.(15); } catch { /* no vibration here */ }
@@ -4077,11 +4105,11 @@ function lift() {
 function drop(cancel) {
   clearTimeout(held.timer);
   if (held.on) {
-    held.ghost.remove(); held.tile.classList.remove('lifted');
+    held.ghost.remove(); held.tile.classList.remove('lifted'); for (const el of held.along) el.classList.remove('lifted');
     const to = held.tiles.find(one => one.el.classList.contains('dropto'));
     to?.el.classList.remove('dropto');
     skipClick = true;
-    if (!cancel && to && to.el !== held.tile && HOOKS.drop?.(held.grid.dataset.lib, held.tile.dataset.arg, to.el.dataset.arg) !== true) toast('껍데기라 옮기지는 않아요');
+    if (!cancel && to && to.el !== held.tile && !held.along.includes(to.el) && HOOKS.drop?.(held.grid.dataset.lib, held.tile.dataset.arg, to.el.dataset.arg, held.ids) !== true) toast('껍데기라 옮기지는 않아요');
   }
   held = null;
 }
@@ -4099,7 +4127,7 @@ document.addEventListener('pointermove', event => {
   const main = $('#main'), edge = main.getBoundingClientRect();
   if (!held.grid.closest('#sheet')) { if (event.clientY < edge.top + 70) main.scrollTop -= 14; else if (event.clientY > edge.bottom - 50) main.scrollTop += 14; }
   const moved = main.scrollTop - held.top, x = event.clientX, y = event.clientY + (held.grid.closest('#sheet') ? 0 : moved);
-  for (const one of held.tiles) one.el.classList.toggle('dropto', one.el !== held.tile && x >= one.box.left && x <= one.box.right && y >= one.box.top && y <= one.box.bottom);
+  for (const one of held.tiles) one.el.classList.toggle('dropto', one.el !== held.tile && !held.along.includes(one.el) && x >= one.box.left && x <= one.box.right && y >= one.box.top && y <= one.box.bottom);
 });
 document.addEventListener('touchmove', event => { if (held?.on) event.preventDefault(); }, { passive: false });
 document.addEventListener('pointerup', () => { if (held) drop(false); });

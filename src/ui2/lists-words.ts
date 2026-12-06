@@ -76,6 +76,9 @@ addStore('mrk', {
 
 export const WORD_LIST: Provider = {
   items,
+  // 활성화: a bundle's own 쓰기, from the list. A word not known yet is no bundle and has no switch.
+  isOn: id => byId(id)?.enabled,
+  setOn: async (ids, on) => { for (const id of ids) { const row = byId(id); if (row) row.enabled = on; } await saveSoundData(); },
   open(id) {
     if (byId(id)) { editing = id; draft = null; return; }
     // A word not known yet starts a bundle with that word in it; 새 묶음 starts an empty one.

@@ -47,7 +47,7 @@ export class TtsVoiceRecovery {
         const promise = Promise.resolve().then(async (): Promise<Replacement | undefined> => {
           if (!valid()) return;
           // The bot's own voice folders first (이 채팅 노트 › 소리 › 쓸 목소리); none of them left to give, the whole list.
-          const usable = (list: readonly TtsVoice[]) => list.filter(voice => fishVoiceId(voice.fishId) && fishVoiceId(voice.fishId) !== fishVoiceId(failedId)).map(voice => ({ ...voice, tags: [...voice.tags] }));
+          const usable = (list: readonly TtsVoice[]) => list.filter(voice => !voice.off && fishVoiceId(voice.fishId) && fishVoiceId(voice.fishId) !== fishVoiceId(failedId)).map(voice => ({ ...voice, tags: [...voice.tags] }));
           await loadBotSound().catch(() => {});
           const own = usable(ttsBotVoices(ttsBotOf([character])) || []), candidates = own.length ? own : usable(ttsData().voices);
           if (!candidates.length) throw new Error('400 오류가 난 음성을 대신할 후보가 없습니다.');

@@ -13,6 +13,8 @@ export interface SoundItem {
   folder: string;
   /** 상황: when this sound is heard (a kiss, a door in the wind), read by the embedding with the name and tags. */
   note?: string;
+  /** 활성화 꺼짐: left out of every pick made for a reply (its music, an effect word). Its own ▶ still plays it. */
+  off?: true;
   /**
    * 'url': fetched from a direct audio link. 'asset': stored in the kind's Risu module.
    * 'youtube': a YouTube video (BGM only), played by YouTube's own player, nothing downloaded.

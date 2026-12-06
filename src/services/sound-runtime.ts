@@ -306,7 +306,9 @@ export class OmniSoundRuntime {
     return item;
   }
   /** The music this chat's bot plays from (이 채팅 노트 › 소리 › 쓸 곡): the whole list unless it chose some. */
-  private botBgm(): SoundItem[] { return bgmForBot(soundData().bgm, botSoundNow(omniTts.botId)); }
+  private botBgm(): SoundItem[] { return bgmForBot(soundData().bgm.filter(item => !item.off), botSoundNow(omniTts.botId)); }
+  /** The effects a word may be given: one switched off in its list (활성화) is never picked, only played by its own ▶. */
+  private sfxInUse(): SoundItem[] { return soundData().sfx.filter(item => !item.off); }
   private sceneCache = new Map<string, string>();
   /** The track a reply's own text picks (JEV or the LLM); one request per reply text. */
   /** fresh: ⚡ asks again; automatic picks reuse the answer for the same reply. */
@@ -414,7 +416,7 @@ export class OmniSoundRuntime {
   // asked again on every play.
   private unmatched = { list: '', words: new Set<string>(), picks: new Map<string, string>() };
   private memo(): { words: Set<string>; picks: Map<string, string> } {
-    const s = soundData().settings, list = JSON.stringify([s.sfxAutoCreate && !!s.elevenKey.trim(), s.sfxMatcher, s.embed, !!ttsData().settings.jev.key.trim(), soundData().sfx.map(item => item.key)]);
+    const s = soundData().settings, list = JSON.stringify([s.sfxAutoCreate && !!s.elevenKey.trim(), s.sfxMatcher, s.embed, !!ttsData().settings.jev.key.trim(), this.sfxInUse().map(item => item.key)]);
     if (this.unmatched.list !== list) this.unmatched = { list, words: new Set(), picks: new Map() };
     return this.unmatched;
   }
@@ -438,10 +440,10 @@ export class OmniSoundRuntime {
   }
   /** What a word plays with nothing asked: the glossary, or this session's earlier pick. */
   private known(word: string, context = ''): SoundItem | null {
-    const data = soundData(), found = glossarySfx(word, this.glossary(context), data.sfx);
+    const items = this.sfxInUse(), found = glossarySfx(word, this.glossary(context), items);
     if (found) return found;
     const key = this.memo().picks.get(this.pickKey(word, context));
-    return key ? data.sfx.find(item => item.key === key) ?? null : null;
+    return key ? items.find(item => item.key === key) ?? null : null;
   }
   private prepared = new Set<string>();
   /**
@@ -451,7 +453,7 @@ export class OmniSoundRuntime {
    * reading never waits for either.
    */
   async prepareEffects(words: ReadonlyArray<{ text: string; context: string }>): Promise<void> {
-    if (!soundReady() || !soundData().settings.sfxEnabled || !soundData().sfx.length) return;
+    if (!soundReady() || !soundData().settings.sfxEnabled || !this.sfxInUse().length) return;
     // The same word with another description is another sound.
     const once = (word: { text: string; context: string }) => `${word.text}\n${sfxHintOf(word.context).hint}`;
     const fresh = words.filter(word => word.text && !this.prepared.has(once(word)));
@@ -461,7 +463,7 @@ export class OmniSoundRuntime {
     const data = soundData(), ask = new Map<string, { word: string; context: string }>();
     for (const word of fresh) {
       // 「임베딩만」 and 「JEV만」 ask for every word: an effect's own tag is a hint there, not the answer.
-      if (!this.byStory(word.context) && exactSfx(word.text, data.glossary, data.sfx)) continue;
+      if (!this.byStory(word.context) && exactSfx(word.text, data.glossary, this.sfxInUse())) continue;
       const parts = sfxParts(word.text);
       // Each word goes with its own story (all of them once went with the first word's).
       for (const part of parts.length > 1 ? parts : [word.text]) { const id = this.pickKey(part, word.context); if (!this.known(part, word.context) && !this.noMatch().has(normalizeSoundTag(part)) && !ask.has(id)) ask.set(id, { word: part, context: word.context }); }
@@ -479,7 +481,7 @@ export class OmniSoundRuntime {
    * or the LLM on purpose and registers only what they pick.
    */
   private async resolveSfx(words: readonly string[], contexts: string | readonly string[], anyEngine = false): Promise<Array<SoundItem | null>> {
-    const s = soundData().settings, tts = ttsData().settings, items = soundData().sfx, m = s.sfxMatcher, jev = !!tts.jev.key.trim();
+    const s = soundData().settings, tts = ttsData().settings, items = this.sfxInUse(), m = s.sfxMatcher, jev = !!tts.jev.key.trim();
     const storyOf = (i: number) => (typeof contexts === 'string' ? contexts : contexts[i] ?? '').slice(0, SFX_CONTEXT_MAX);
     const engine = m === 'jev' || m === 'llm' ? m : anyEngine ? (jev ? 'jev' : 'llm') : (m === 'auto' || m === 'jev-only') && jev ? 'jev' : null;
     const embed = !anyEngine && (m === 'auto' || m === 'embedding' || m === 'embedding-only') ? soundEmbedSettings(s, tts) : null;
@@ -536,7 +538,7 @@ export class OmniSoundRuntime {
    */
   async learnUnknown(): Promise<{ learned: number; left: number }> {
     const data = soundData();
-    if (!data.sfx.length) throw new Error('등록된 효과음이 없습니다. 효과음 목록에서 먼저 추가해 주세요.');
+    if (!this.sfxInUse().length) throw new Error('등록된 효과음이 없습니다. 효과음 목록에서 먼저 추가해 주세요.');
     const words = data.unknownTerms.slice(0, 40);
     let learned = 0; this.notice = '';
     for (let i = 0; i < words.length; i += 8) learned += (await this.resolveSfx(words.slice(i, i + 8), '', true)).filter(Boolean).length;
@@ -570,7 +572,7 @@ export class OmniSoundRuntime {
     const s = soundData().settings, embed = soundEmbedSettings(s, ttsData().settings);
     if (!embed) throw new Error('임베딩이 설정되지 않았습니다. 아래 임베딩 칸을 먼저 채워 주세요.');
     if (!word.trim()) throw new Error('효과음 단어를 적어 주세요.');
-    const [rows = []] = await embedPickSfx([{ word: word.trim(), context: story.trim().slice(0, SFX_CONTEXT_MAX) }], soundData().sfx, item => this.describeSfx(item), embed, (w, item) => this.ownTag(w, item), 5);
+    const [rows = []] = await embedPickSfx([{ word: word.trim(), context: story.trim().slice(0, SFX_CONTEXT_MAX) }], this.sfxInUse(), item => this.describeSfx(item), embed, (w, item) => this.ownTag(w, item), 5);
     return rows.map(row => ({ name: row.item.name, folder: row.item.folder, score: Math.round(row.score * 1000) / 1000 }));
   }
   /**
@@ -594,7 +596,7 @@ export class OmniSoundRuntime {
    * on its own, so the glossary keeps one word → one effect.
    */
   private async sfxPlan(word: string, context: string): Promise<Array<{ item: SoundItem; seconds?: number }>> {
-    const data = soundData(), parts = sfxParts(word), exact = exactSfx(word, this.glossary(context), data.sfx);
+    const data = soundData(), parts = sfxParts(word), exact = exactSfx(word, this.glossary(context), this.sfxInUse());
     // 「임베딩만」: a word that is an effect's own name stays whole, but the embedding still says which effect it is.
     if (parts.length <= 1 || exact) { const item = (!this.byStory(context) && exact) || await this.sfxFor(word, context); return item ? [{ item }] : []; }
     const found: Array<SoundItem | null> = parts.map(part => this.known(part, context));
