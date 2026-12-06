@@ -99,7 +99,8 @@ async function omniFooterHit(doc,x,y) {
 async function omniFooterAction(kind,key) {
   if(t._nxHostInspectOpen)return;
   if(kind==='stop') {await optimisticStopJobs();return;}
-  if(kind==='char'||kind==='preset'){await openSettingsTab(kind==='char'?'characters':'style_presets');if(kind==='char')void omniSearchMessageCharacters(key);return;}
+  if(kind==='char'){await omniOpenPeople(key);return;}
+  if(kind==='preset'){await openSettingsTab('style_presets');return;}
   const target=omniFooterTargets.get(Number(key));if(!target)return;
   if(kind==='note') {
     try {
@@ -146,6 +147,17 @@ async function omniMessagePeople(target) {
   return [...new Set((matched?.characters||[]).map(c=>String(c?.name||'').trim()).filter(Boolean))];
 }
 globalThis.__OMNI_MESSAGE_PEOPLE__=omniMessagePeople;
+// 👨‍👩‍👧‍👦 on a message's row and in 옴니 뷰어's 태그 tab: 이 채팅 노트's 인물 tab over the chat, its search who that reply
+// names, as the floating viewer's 인물 opens it (it opened the whole settings window on the roster, whose search the
+// 2.0 window never filled). The roster is for a host without the 2.0 window. No reply (null): the newest one's people.
+async function omniOpenPeople(keyOrTarget) {
+  const target=keyOrTarget==null?null:typeof keyOrTarget==='object'?keyOrTarget:omniFooterTargets.get(Number(keyOrTarget));
+  const ui2=globalThis.__OMNI_UI2_OPEN__;
+  const reply=target&&Number.isInteger(target.index)?{characterId:target.characterId,chatId:target.chatId,index:target.index,text:target.text||''}:null;
+  if(typeof ui2==='function'&&await ui2({place:'notes',sheet:'note',tab:1,people:()=>omniMessagePeople(reply)}))return;
+  await openSettingsTab('characters');
+  if(target)void omniSearchMessageCharacters(target);
+}
 // 👨‍👩‍👧‍👦 opens the roster at once; then its search is filled with who this message
 // names (the lookup the session note's 옷 상태 uses), comma-separated. Never over what
 // the reader is already typing there.
@@ -172,7 +184,8 @@ async function omniSearchMessageCharacters(keyOrTarget) {
 async function omniMessageAction(kind,target,scope) {
     scope ||= await Z({useOverride:false});
     if(scope.characterId!==target.characterId || scope.chatId!==target.chatId)throw new Error('대화가 바뀌었습니다. 다시 눌러 주세요.');
-    if(kind==='char'||kind==='preset') {await openSettingsTab(kind==='char'?'characters':'style_presets');if(kind==='char')void omniSearchMessageCharacters(target);return;}
+    if(kind==='char') {await omniOpenPeople(target);return;}
+    if(kind==='preset') {await openSettingsTab('style_presets');return;}
     const row=(scope.chat?.message || scope.chat?.messages || [])[target.index];
     if(!row || (target.hostId && omniMessageId(row)!==target.hostId))throw new Error('메시지가 바뀌었습니다. 다시 눌러 주세요.');
     const text=String(row.data ?? row.saying ?? '');
@@ -205,7 +218,8 @@ globalThis.__OMNI_MESSAGE_ACTION__ = async (kind, index) => {
     const rows = scope.chat?.message || scope.chat?.messages || [], at = Number(index);
     const row = Number.isInteger(at) && at >= 0 ? rows[at] : null;
     // The roster and the presets open with no reply too: only the roster's search wants one.
-    if (kind === 'preset' || (kind === 'char' && !row)) { await openSettingsTab(kind === 'char' ? 'characters' : 'style_presets'); return true; }
+    if (kind === 'preset') { await openSettingsTab('style_presets'); return true; }
+    if (kind === 'char' && !row) { await omniOpenPeople(null); return true; }
     // The 세션 작가의 노트 is the chat's: with no reply yet (a first chat) it opens for the chat, its 캐릭터 list empty.
     if (kind === 'note' && (!row || (row.role !== 'char' && !(row.role === 'user' && t.backendSettings?.card?.userchat)))) {
       await openOmniNote({sessionId:scope.sessionId,characterId:scope.characterId,chatId:scope.chatId}); return true;

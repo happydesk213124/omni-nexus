@@ -15,7 +15,7 @@ function hook({ rows = [{ role: 'user', chatId: 'u0', data: '보여 줘.' }, { r
   const calls = [], t = { backendSettings: { card: {} } };
   const scope = { sessionId: 'sess', characterId: 'bot', chatId: 'chat', charIndex: 0, chatIndex: 0, chat: { message: rows } };
   const Z = async () => scope;
-  const run = new Function('t', 'Z', 'y', 'optimisticStopJobs', 'openSettingsTab', 'Be', 'omniMessageId', 'omniMessageToken', 'omniMessageCardIds', 'omniMessageAction', 'openOmniNote', `return ${body}`)(
+  const run = new Function('t', 'Z', 'y', 'optimisticStopJobs', 'openSettingsTab', 'Be', 'omniMessageId', 'omniMessageToken', 'omniMessageCardIds', 'omniMessageAction', 'openOmniNote', 'omniOpenPeople', `return ${body}`)(
     t, Z, () => {},
     async () => { calls.push(['stop']); },
     async tab => { calls.push(['tab', tab]); },
@@ -24,7 +24,8 @@ function hook({ rows = [{ role: 'user', chatId: 'u0', data: '보여 줘.' }, { r
     (index, text) => `${index}:${text.length}`,
     text => [...String(text).matchAll(/\[\[@inray::([^:\]]+)::/g)].map(m => m[1]),
     async (kind, target) => { if (fail) throw new Error(fail); calls.push([kind, target.index, target.hostId, target.token]); },
-    async msg => { calls.push(['chat note', msg]); });
+    async msg => { calls.push(['chat note', msg]); },
+    async target => { calls.push(['people', target]); });
   return { run, calls };
 }
 
@@ -33,8 +34,8 @@ test('a stop and 생성 장수 need no reply; 프리셋 and 캐릭터 open with 
   assert.equal(await run('stop', -1), true);
   assert.equal(await run('counts', -1), true);
   assert.equal(await run('preset', 1), true);
-  assert.equal(await run('char', -1), true, 'still streaming: the roster, with no search');
-  assert.deepEqual(calls, [['stop'], ['tab', 'gen_options'], ['tab', 'style_presets'], ['tab', 'characters']]);
+  assert.equal(await run('char', -1), true, 'still streaming: 이 채팅 노트 on 인물, the people of the newest reply');
+  assert.deepEqual(calls, [['stop'], ['tab', 'gen_options'], ['tab', 'style_presets'], ['people', null]]);
 });
 
 test('⚛️ queues a tag job on that very reply; one already running is said, not queued twice', async () => {

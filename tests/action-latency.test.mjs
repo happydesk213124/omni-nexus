@@ -32,9 +32,33 @@ test('character and preset settings open without DOM or message reads',async()=>
   const runtime=readFileSync(new URL('../tools/vendor-patches/message-runtime.js',import.meta.url),'utf8');
   const a=runtime.indexOf('async function omniFooterAction'),b=runtime.indexOf('async function omniToggleCounts',a);
   const tabs=[];
-  const run=new Function('t','openSettingsTab',runtime.slice(a,b)+';return omniFooterAction;')({},async tab=>tabs.push(tab));
+  const run=new Function('t','openSettingsTab','omniFooterTargets',runtime.slice(a,b)+';return omniFooterAction;')({},async tab=>tabs.push(tab),new Map());
   await run('char',-1);await run('preset',-1);
   assert.deepEqual(tabs,['characters','style_presets']);
+});
+
+test('👨‍👩‍👧‍👦 with the 2.0 window: 이 채팅 노트 on its 인물 tab, its search who that reply names; the roster is not opened', async () => {
+  const runtime=readFileSync(new URL('../tools/vendor-patches/message-runtime.js',import.meta.url),'utf8');
+  const a=runtime.indexOf('async function omniFooterAction'),b=runtime.indexOf('async function omniToggleCounts',a);
+  const tabs=[],asked=[],specs=[];
+  const targets=new Map([[3,{characterId:'c',chatId:'chat',index:1}]]);
+  const scope={characterId:'c',chatId:'chat',sessionId:'s',chat:{message:[{data:'x'},{data:'지은이 웃었다.'}]}};
+  const run=new Function('t','openSettingsTab','omniFooterTargets','Z','K','ye',runtime.slice(a,b)+';return omniFooterAction;')(
+    {},async tab=>tabs.push(tab),targets,async()=>scope,async(path,init)=>{asked.push(init.body.message);return {characters:[{name:'송지은'}]};},()=>'h');
+  let taken=true;
+  globalThis.__OMNI_UI2_OPEN__=async spec=>{specs.push(spec);return taken;};
+  try {
+    await run('char',3);
+    assert.deepEqual(specs.map(s=>[s.place,s.sheet,s.tab]),[['notes','note',1]]);
+    assert.deepEqual(tabs,[],'the settings window is not opened on the roster');
+    assert.deepEqual(asked,[],'who the reply names is asked by the sheet, once it is up');
+    assert.deepEqual(await specs[0].people(),['송지은']);
+    assert.deepEqual(asked,['지은이 웃었다.']);
+    // The 1.x window in use (the 2.0 one says no): the roster, as before.
+    taken=false;
+    await run('char',3);
+    assert.deepEqual(tabs,['characters']);
+  } finally { delete globalThis.__OMNI_UI2_OPEN__; }
 });
 
 test('reroll hit query is restricted and completed result merges without gallery reload',()=>{
