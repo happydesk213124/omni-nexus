@@ -328,7 +328,7 @@ async function save(scope: Scope, raw: Record<string, unknown>): Promise<void> {
   await bridge.__OMNI_REFRESH_CHARACTER_SCOPE__?.(scopeId(scope)).catch(() => { /* the 1.x tab reads the roster when it is next opened */ });
   await loadCharacters(true);
 }
-const VOICE_HOW: Record<string, 'jev' | 'llm' | 'embedding' | 'clear'> = { JEV: 'jev', '글 모델': 'llm', 임베딩: 'embedding', 비우기: 'clear' };
+const VOICE_HOW: Record<string, 'set' | 'clear'> = { 자동: 'set', 비우기: 'clear' };
 /** The voice cards and faces that go with these people (chars-voice goesWith): the rest of their roster and the shared one are who is left. */
 function theirs(scope: Scope, ids: readonly string[]): ReturnType<typeof goesWith> {
   const gone = rows[scope].filter(row => ids.includes(String(row.id)));
@@ -366,15 +366,17 @@ export async function editPerson(id: string, global: boolean): Promise<boolean> 
 /** That person taken out of their roster (a shared one leaves every chat). */
 export async function removePerson(id: string, global: boolean): Promise<void> { await remove(global ? 'global' : 'session', [id]); }
 /** A move, never a copy: the whole saved row goes over (its pictures and its place in shots with it), then leaves where it was. */
-async function move(id: string, from: Scope, to: Scope): Promise<void> {
-  const row = rows[from].find(one => String(one.id) === id);
-  if (!row || from === to) return;
+async function move(id: string, from: Scope, to: Scope): Promise<void> { await moveAll([id], from, to); }
+/** Several at once (tiles dragged onto a tab): the lists are read again once, after the last of them. Resolves with how many went. */
+async function moveAll(ids: readonly string[], from: Scope, to: Scope): Promise<number> {
+  const going = rows[from].filter(one => ids.includes(String(one.id)));
+  if (!going.length || from === to) return 0;
   if (!scopeId(to)) throw new Error('봇과의 채팅을 연 뒤에 옮길 수 있어요');
   await bridge.__OMNI_FLUSH_CHARACTERS__?.();
-  await upsertCharacter(scopeId(to), row);
-  await deleteCharacter(scopeId(from), id);
+  for (const row of going) { await upsertCharacter(scopeId(to), row); await deleteCharacter(scopeId(from), String(row.id)); }
   for (const scope of [from, to]) await bridge.__OMNI_REFRESH_CHARACTER_SCOPE__?.(scopeId(scope)).catch(() => {});
   await loadCharacters(true);
+  return going.length;
 }
 
 /**
@@ -685,20 +687,16 @@ export const CHAR_LIST: Provider = {
     const box = /^folder:(.+) · (들어가기|복제|삭제)$/.exec(name);
     if (box) return folderAct(box[1]!, box[2]!, tools);
     // The bar under the list: what the sheet's foot does, for the character picked (it is the one edited from here on).
-    const one = /^(.+) · (참고컷 생성|복제|전역으로|이 채팅으로|삭제)$/.exec(name);
+    const one = /^(.+) · (참고컷 생성|복제|삭제)$/.exec(name);
     const row = one && rows[scopeNow].find(record => String(record.id) === one[1]);
     if (one && row) {
       editing = { scope: scopeNow, id: one[1]! };
       openOn(row, scopeNow);
-      if (one[2] === '이 채팅으로') {
-        void move(one[1]!, 'global', 'session').then(() => { editing = { scope: 'session', id: one[1]! }; tools.toast('이 채팅 캐릭터로 옮겼어요'); tools.redraw(); }, error => tools.toast(String((error as Error)?.message || error).slice(0, 160)));
-        return true;
-      }
-      return CHAR_LIST.sheetAct!(one[2] === '전역으로' ? '전역으로 보내기' : one[2]!, tools);
+      return CHAR_LIST.sheetAct!(one[2]!, tools);
     }
     const ids = tools.chosen();
     // The bar's 목소리 line (while TTS is on): for the one picked, or for everyone ticked in 선택 모드.
-    const voice = /^(.+) · (JEV|글 모델|임베딩|비우기)$/.exec(name);
+    const voice = /^(.+) · (자동|비우기)$/.exec(name);
     if (voice) {
       const who = rows[scopeNow].filter(row => (voice[1] === '고른 것' ? ids.includes(String(row.id)) : String(row.id) === voice[1]));
       if (!who.length) { tools.toast('캐릭터를 먼저 골라 주세요'); return true; }
@@ -858,6 +856,13 @@ export const CHAR_LIST: Provider = {
   within: folder => { const here = new Set(rows[scopeNow].map(row => String(row.id))); return (dirs[scopeNow].find(row => row.id === folder)?.members || []).map(String).filter(id => here.has(id)); },
   dropFolders: gone => dropFolders(scopeNow, gone),
   // 활성화: the character's own switch (one turned off is left out of every picture and prompt, as 1.x's 꺼짐).
+  // A tile set down on a tab: 전역 캐릭터 takes one from a chat's list, 이 채팅 takes one back from the shared ones (a move, never a copy).
+  tabTakes: scope => (scope === 1 ? scopeNow !== 'global' : scope === 0 ? scopeNow === 'global' && chatOpen() : false),
+  toTab: async (ids, scope) => {
+    const to: Scope = scope === 1 ? 'global' : 'session', count = await moveAll(ids, scopeNow, to);
+    if (!count) return '옮길 캐릭터가 없어요';
+    return `${count > 1 ? `${count}명을 ` : ''}${to === 'global' ? '전역 캐릭터로 보냈어요' : '이 채팅 캐릭터로 옮겼어요'}`;
+  },
   isOn: id => { const row = rows[scopeNow].find(one => String(one.id) === id); return row ? (row as { disabled?: boolean }).disabled !== true : undefined; },
   setOn: async (ids, on) => {
     const scope = scopeNow, picked = rows[scope].filter(row => ids.includes(String(row.id)));

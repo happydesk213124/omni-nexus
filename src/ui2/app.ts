@@ -44,7 +44,7 @@ import { onSaveError, read, watchStores, write } from './store';
 
 /** An action of the bar under a list: its label, how it acts ('open' a sheet, 'bad' a delete, 'row' a new line named by the label), the sheet and its tab. */
 type BarAct = [string, string?, string?, number?];
-const VOICE_ROW: BarAct[] = [['목소리', 'row'], ['JEV'], ['글 모델'], ['임베딩']];
+const VOICE_ROW: BarAct[] = [['목소리', 'row'], ['자동']];
 
 /**
  * The 2.0 settings window is docs/ui-2.0-shell.html itself: its sheet, its markup and its scripts run here in a
@@ -645,9 +645,10 @@ const HOOKS = {
   // 캐릭터: no new character where there is no roster yet (이 채팅 with no chat open, 다른 채팅 before a bot is picked).
   canAdd: (key: string, scope: number): boolean => !(key === '캐릭터' && ((scope === 0 && !chatOpen()) || (scope === 2 && !otherPicked()))),
   // A list shows only the buttons that work: 캐릭터's 참고컷 and 목소리 buttons come with those tabs.
-  // While TTS is on a character picked has a second line, 목소리 (1.x's buttons on a TTS card): a voice by JEV, the 글 모델
-  // or 임베딩, the 목소리 tab to pick one from the list, or theirs taken off.
-  acts: (name: string | undefined, own: BarAct[] | undefined, lib?: { sheet?: string }, picked?: string): BarAct[] | undefined => (name === '캐릭터' && String(picked || '').startsWith('folder:') ? [['수정', 'open', 'charFolder'], ['들어가기'], ['복제'], ['삭제', 'bad']] : name === '캐릭터' ? [['수정', 'open'], ['참고컷 생성'], ['복제'], [listIsGlobal() ? '이 채팅으로' : '전역으로'], ['폴더로'], ['삭제', 'bad'], ...(read('tts:enabled') === true ? [...VOICE_ROW, ['목록', 'open', 'char', 2] as BarAct, ['비우기'] as BarAct] : [])] : lib?.sheet === 'faceEdit' ? [['그리기'], ['편집'], ['지우기']] : own),
+  // While TTS is on a character picked has a second line, 목소리: 자동 (a voice picked the way 소리 설정 says: JEV, the
+  // 글 모델 or 임베딩), the 목소리 tab to pick one from the list, or theirs taken off. A folder and 전역 캐릭터 ↔ 이 채팅
+  // have no button: the tile is dragged onto the folder, or onto the tab (dropTab).
+  acts: (name: string | undefined, own: BarAct[] | undefined, lib?: { sheet?: string }, picked?: string): BarAct[] | undefined => (name === '캐릭터' && String(picked || '').startsWith('folder:') ? [['수정', 'open', 'charFolder'], ['들어가기'], ['복제'], ['삭제', 'bad']] : name === '캐릭터' ? [['수정', 'open'], ['참고컷 생성'], ['복제'], ['삭제', 'bad'], ...(read('tts:enabled') === true ? [...VOICE_ROW, ['목록', 'open', 'char', 2] as BarAct, ['비우기'] as BarAct] : [])] : lib?.sheet === 'faceEdit' ? [['그리기'], ['편집'], ['지우기']] : own),
   // 선택 모드: the same line, for everyone ticked.
   // 활성화: true (on) · false (off) for the bar's switch, undefined where the list or the one picked has none. Nothing
   // ticked yet in 선택 모드 shows it on, so the bar does not change shape with the first tick.
@@ -693,6 +694,17 @@ const HOOKS = {
     if (onto.startsWith(BOX) || onto.startsWith('more:')) return true;
     if (list.reorder) { void list.reorder(all, onto).then(() => ui.redraw(), fail); return true; }
     ui.toast(list.move ? '폴더 위에 놓으면 그 폴더에 들어가요' : '이 목록은 순서를 바꾸지 않아요');
+    return true;
+  },
+  /** A tile set down on a tab goes to that tab's list (캐릭터: 전역 캐릭터 ↔ 이 채팅), where the list says the tab takes it. */
+  tabTakes: (key: string, scope: number): boolean => LISTS[key]?.tabTakes?.(scope) === true,
+  dropTab(key: string, id: string, scope: number, ids?: string[]): boolean {
+    const list = LISTS[key];
+    if (!api || !list?.toTab || list.tabTakes?.(scope) !== true) return false;
+    const ui = api, all = (ids?.length ? ids : [id]).filter(one => !one.startsWith(BOX) && !one.startsWith('more:'));
+    if (!all.length) { ui.toast('폴더는 옮기지 않아요'); return true; }
+    // What went to the other list is no longer on show: its ticks go with it.
+    void list.toTab(all, scope).then(said => { for (const one of all) ui.MULTI[key]?.delete(one); ui.toast(said); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 140)));
     return true;
   },
   tail: (id: string): string | undefined => (id === 'setup' ? setupTail(api?.R || {}) : undefined),

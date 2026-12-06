@@ -53,6 +53,10 @@ export interface Provider {
   move?: (ids: string[], folder: string) => Promise<void>;
   /** Makes a folder and resolves with its id. */
   addFolder?: (name: string) => Promise<string>;
+  /** Whether a tile of the list on show may be set down on that tab (캐릭터: 전역 캐릭터 from a chat's, 이 채팅 from the shared ones). */
+  tabTakes?: (scope: number) => boolean;
+  /** Takes the items to that tab's list, and resolves with what to say. */
+  toTab?: (ids: string[], scope: number) => Promise<string>;
   /** The tiles dragged onto another take its place, together and in the order they had: a list whose order is its own. */
   reorder?: (ids: string[], onto: string) => Promise<void>;
   /** The ids of the items in a folder: a list whose folders 선택 모드 can tick has this and `dropFolders`. */

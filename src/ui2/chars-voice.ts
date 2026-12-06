@@ -252,8 +252,10 @@ export async function giveVoices(records: CharacterRecord[], bot: string): Promi
  * that way for each character, in place of the one they have, in one request for all of them; `clear` takes theirs
  * off (the default voice reads them). One with no card gets one first. Several at once pass over a card set to 고정.
  */
-export async function pickVoices(records: readonly CharacterRecord[], bot: string, how: Way | 'clear'): Promise<string> {
+export async function pickVoices(records: readonly CharacterRecord[], bot: string, asked: Way | 'clear' | 'set'): Promise<string> {
   if (!ready()) throw new Error('소리 설정을 아직 읽지 못했어요');
+  // 'set' (the bar's 자동): the way 소리 설정 says a voice is picked (JEV, the 글 모델 or 임베딩).
+  const how = asked === 'set' ? ttsData().settings.selector : asked;
   if (how === 'clear') {
     const cleared = records.flatMap(record => { const card = cardOf(record, bot); if (!card) return []; bindVoice(card, null, ttsEngine()); return [record.name]; });
     if (cleared.length) await saveTtsData();
