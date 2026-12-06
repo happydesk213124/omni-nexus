@@ -308,7 +308,8 @@ function items(query: Query): Item[] {
     return shown.length ? shown.map((bot): Item => [bot.name, '채팅', '', BOT + bot.id, avatarOf(bot)]) : [[bots.length ? '맞는 봇이 없어요' : '다른 봇이 없어요', '', '', NOTHING]];
   }
   const list = rows[scopeNow], folders = dirs[scopeNow];
-  const back: Item[] = scopeNow === 'other' && other ? [['‹ 채팅 목록', other.name, '', BOTS, avatarOf(other)]] : [];
+  // The way back to the bots is an arrow alone, as every list's ‹ tile: with the bot's picture on it, it read as the bot.
+  const back: Item[] = scopeNow === 'other' && other ? [['‹ 채팅 목록', other.name, '', BOTS]] : [];
   const tile = (row: CharacterRecord): Item => {
     const count = costumesOf(row).length;
     return [row.name, [GENDER[String(row.gender || '')] || '', count > 1 ? `코스튬 ${count}벌` : ''].filter(Boolean).join(' · '), (row as { disabled?: boolean }).disabled ? '!꺼짐' : '', String(row.id), pictureOf(row, !holdTiles || String(row.id) === editing.id)];
