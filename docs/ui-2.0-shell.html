@@ -871,8 +871,9 @@ h2 .h2note { margin-left: 6px; font-style: normal; font-weight: 400; color: var(
 .libbar b:has(+ .onoff.up) { flex-basis: calc(100% - 152px); }
 .libbar b:has(+ .onoff.up):has(~ [data-all]) { flex-basis: calc(100% - 176px); }
 .libbar .btn.onoff.up { order: 1; flex: 0 0 auto; height: 28px; }
-/* (캐릭터 has no ⋯: there it stands beside 수정, at 수정's height) */
-.libbar:not(:has(> .btn[aria-label])) .btn.onoff.up { height: 32px; }
+/* 캐릭터 (editup): 수정 is on the name line too, between 활성화 and ⋯ */
+.libbar.editup .btn.pri { order: 1; flex: 0 0 auto; height: 28px; }
+.libbar.editup b, .libbar.editup b:has(+ .onoff.up) { flex-basis: calc(100% - 176px); }
 .libbar .btn[data-all] { min-width: 64px; }
 /* (선택 모드's tick is at the tile's top right: the words stop short of it) */
 .item:has(.check) .pic .blurb { right: 34px; }
@@ -3080,9 +3081,9 @@ for (const lib of [AREAS.styles.lib, AREAS.chars.lib, SHEETS.bgm.lib, SHEETS.sfx
 for (const lib of [AREAS.styles.lib, AREAS.chars.lib, SHEETS.bgm.lib, SHEETS.sfx.lib, SHEETS.voices.lib]) lib.boxes = true;
 /* 활성화: 고른 것(폴더면 그 안 전부, 선택 모드면 체크한 것 전부)을 켜고 끄는 스위치 하나. 꺼 둔 것은 타일에 「꺼짐」 */
 for (const lib of [AREAS.chars.lib, SHEETS.bgm.lib, SHEETS.sfx.lib, SHEETS.voices.lib, SHEETS.words.lib]) lib.onoff = true;
-/* 캐릭터: 고른 캐릭터의 동작은 아래 줄에 전부 있다(수정 · 참고컷 생성 · 복제 · 삭제). 따로 ⋯가 없다.
-   폴더에 넣고 빼기, 전역 캐릭터 ↔ 이 채팅은 버튼이 아니라 끌어서: 폴더 타일 위에, 탭 위에 놓는다 (tabdrop) */
-AREAS.chars.lib.noMore = true;
+/* 캐릭터: 이름 줄에 활성화 · 수정 · ⋯ (editUp), 그 아래에 참고컷 생성 · 복제 · 삭제.
+   폴더에 넣고 빼기, 전역 캐릭터 ↔ 이 채팅은 ⋯가 여는 「옮기기」에서 고르거나, 끌어서 폴더 타일 위 · 탭 위에 놓는다 (tabdrop) */
+AREAS.chars.lib.editUp = true;
 AREAS.chars.lib.tabdrop = true;
 /* 캐릭터 시트 · 옷 › 입는 것: 줄 이름 옆에 「그대로 두기」, 그 아래 줄 전체가 태그 칸 */
 {
@@ -3617,7 +3618,7 @@ function libHtml(lib) {
   const bar = multi
     ? `<div class="libbar"><b>${multi.size}개 선택</b>${sw}<button class="btn sm${allOn ? ' pri' : ''}" data-all="${key}" aria-label="${allOn ? '전체 해제' : '전체 선택'}" aria-pressed="${allOn}">${allOn ? '✓ 전체' : '전체'}</button><button class="btn sm" data-act="폴더로 옮기기">폴더로</button><button class="btn sm" data-act="고른 것 내보내기">내보내기</button><button class="btn sm bad" data-act="고른 것 삭제">삭제</button><button class="btn sm pri" data-multi="${key}">취소</button>${barActs(HOOKS.multiActs?.(lib.menuKey) || [], lib, '')}</div>`
     : chosen
-      ? `<div class="libbar"><b>${esc(chosen[0])}</b>${sw}${barActs(acts, lib, picked)}${lib.zoom && !/^(folder|more):/.test(String(picked)) ? `<button class="btn sm" data-act="${esc(picked)} · 크게 보기" aria-label="크게 보기">${ic('zoom', 16)}</button>` : ''}${lib.bare || lib.noMore ? '' : `<button class="btn sm" data-open="item" data-arg="${esc(picked)}" aria-label="더 보기">${ic('dots', 16)}</button>`}</div>`
+      ? `<div class="libbar${lib.editUp ? ' editup' : ''}"><b>${esc(chosen[0])}</b>${sw}${barActs(acts, lib, picked)}${lib.zoom && !/^(folder|more):/.test(String(picked)) ? `<button class="btn sm" data-act="${esc(picked)} · 크게 보기" aria-label="크게 보기">${ic('zoom', 16)}</button>` : ''}${lib.bare || lib.noMore || /^folder:/.test(String(picked)) ? '' : `<button class="btn sm" data-open="item" data-arg="${esc(picked)}" aria-label="더 보기">${ic('dots', 16)}</button>`}</div>`
       : '';
   if (lib.bare) return `<div class="grid" style="margin-top:12px">${tiles}</div>${bar}`;
   const drag = lib.drag ? ' drag' : '';

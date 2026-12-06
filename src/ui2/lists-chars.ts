@@ -857,7 +857,8 @@ export const CHAR_LIST: Provider = {
   dropFolders: gone => dropFolders(scopeNow, gone),
   // 활성화: the character's own switch (one turned off is left out of every picture and prompt, as 1.x's 꺼짐).
   // A tile set down on a tab: 전역 캐릭터 takes one from a chat's list, 이 채팅 takes one back from the shared ones (a move, never a copy).
-  tabTakes: scope => (scope === 1 ? scopeNow !== 'global' : scope === 0 ? scopeNow === 'global' && chatOpen() : false),
+  sendTo: () => (scopeNow !== 'global' ? [[1, '전역 캐릭터로']] : chatOpen() ? [[0, '이 채팅으로']] : []),
+  tabTakes: scope => CHAR_LIST.sendTo!().some(([tab]) => tab === scope),
   toTab: async (ids, scope) => {
     const to: Scope = scope === 1 ? 'global' : 'session', count = await moveAll(ids, scopeNow, to);
     if (!count) return '옮길 캐릭터가 없어요';

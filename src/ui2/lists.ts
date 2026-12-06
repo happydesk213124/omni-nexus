@@ -53,6 +53,8 @@ export interface Provider {
   move?: (ids: string[], folder: string) => Promise<void>;
   /** Makes a folder and resolves with its id. */
   addFolder?: (name: string) => Promise<string>;
+  /** The other lists the items on show can be sent to, as [tab, what the row says] (캐릭터: 전역 캐릭터로 · 이 채팅으로): the first rows of the ⋯ sheet. */
+  sendTo?: () => [number, string][];
   /** Whether a tile of the list on show may be set down on that tab (캐릭터: 전역 캐릭터 from a chat's, 이 채팅 from the shared ones). */
   tabTakes?: (scope: number) => boolean;
   /** Takes the items to that tab's list, and resolves with what to say. */
@@ -97,7 +99,10 @@ export function moveBody(provider: Provider, typed: unknown, onlyNew = false): s
   // 새 폴더 from the ⋯ menu: nothing is being moved, so only the name is asked.
   if (onlyNew) return `<section><h2>새 폴더</h2><div class="card"><div class="row col"><div class="name"><span>이름</span></div><div class="ctl"><input class="field" data-in="${NEW_FOLDER}" placeholder="폴더 이름" value="${esc(typed)}"><button class="btn sm pri" data-act="새 폴더 만들기">만들기</button></div></div></div></section>`;
   const rows: [string, string][] = [['', '폴더 밖으로'], ...(provider.folders?.() || [])];
-  return `<section><h2>옮길 곳</h2><div class="card">${rows.map(([id, name]) => `<div class="row tap" data-act="폴더로:${esc(id)}"><div class="name"><span>${esc(name)}</span></div></div>`).join('')}</div></section>`
+  // A list that has another list to send to (캐릭터) names it first; the folders come under it.
+  const lists = provider.toTab ? provider.sendTo?.() || [] : [];
+  return (lists.length ? `<section><h2>다른 목록</h2><div class="card">${lists.map(([tab, name]) => `<div class="row tap" data-act="탭으로:${tab}"><div class="name"><span>${esc(name)}</span></div></div>`).join('')}</div></section>` : '')
+    + `<section><h2>${lists.length ? '폴더' : '옮길 곳'}</h2><div class="card">${rows.map(([id, name]) => `<div class="row tap" data-act="폴더로:${esc(id)}"><div class="name"><span>${esc(name)}</span></div></div>`).join('')}</div></section>`
     + (provider.addFolder ? `<section><h2>새 폴더</h2><div class="card"><div class="row col"><div class="name"><span>이름</span></div><div class="ctl"><input class="field" data-in="${NEW_FOLDER}" placeholder="폴더 이름" value="${esc(typed)}"><button class="btn sm pri" data-act="새 폴더로">만들어 옮기기</button></div></div></div></section>` : '');
 }
 

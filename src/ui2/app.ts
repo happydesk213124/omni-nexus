@@ -505,6 +505,9 @@ const HOOKS = {
       const moved = async (folder: string): Promise<void> => { await list.move!(ids, folder); kit.clear(); kit.close(); ui.toast(`${ids.length}개 옮겼어요`); ui.redraw(); };
       const fail = (error: unknown): void => ui.toast(String((error as Error)?.message || error).slice(0, 140));
       if (name.startsWith('폴더로:')) { void moved(name.slice(4)).catch(fail); return true; }
+      // The sheet's first rows: to the other list (캐릭터: 전역 캐릭터로 · 이 채팅으로), as a tile set down on that tab.
+      const tab = /^탭으로:(\d+)$/.exec(name);
+      if (tab && list.toTab) { void list.toTab(ids, Number(tab[1])).then(said => { kit.clear(); kit.close(); ui.toast(said); ui.redraw(); }, fail); return true; }
       if (name === '새 폴더로' && list.addFolder) { void list.addFolder(String(ui.V[NEW_FOLDER] || '')).then(folder => { ui.V[NEW_FOLDER] = ''; return moved(folder); }).catch(fail); return true; }
     }
     // 활성화 (the bar's switch): on while everything it is about is on; a press turns it all off, or all on.
@@ -603,7 +606,7 @@ const HOOKS = {
     if (sheet.key === 'faceEdit') return faceEditTitle();
     if (sheet.key === 'charFolder') return folderTitle();
     if (sheet.key !== 'item' || !listNow()) return listOf(sheet)?.title?.();
-    if (listNow()!.move) return sheet.arg === '+' ? '새 폴더' : '폴더로 옮기기';
+    if (listNow()!.move) return sheet.arg === '+' ? '새 폴더' : listNow()!.sendTo?.().length ? '옮기기' : '폴더로 옮기기';
     return sheet.arg === 'bg+' ? '새 배경' : sheet.arg === 'bg-samples' ? '샘플 장소' : '더 보기';
   },
   foot: (sheet: Sheet): [string, string?][] | undefined => (sheet.key === 'work' ? workFoot() : sheet.key === 'faceEdit' && faceEditOpen() ? faceEditFoot() : listOf(sheet)?.foot?.()),
@@ -647,7 +650,7 @@ const HOOKS = {
   // A list shows only the buttons that work: 캐릭터's 참고컷 and 목소리 buttons come with those tabs.
   // While TTS is on a character picked has a second line, 목소리: 자동 (a voice picked the way 소리 설정 says: JEV, the
   // 글 모델 or 임베딩), the 목소리 tab to pick one from the list, or theirs taken off. A folder and 전역 캐릭터 ↔ 이 채팅
-  // have no button: the tile is dragged onto the folder, or onto the tab (dropTab).
+  // have no button of their own: the bar's ⋯ opens 옮기기, or the tile is dragged onto the folder or the tab (dropTab).
   acts: (name: string | undefined, own: BarAct[] | undefined, lib?: { sheet?: string }, picked?: string): BarAct[] | undefined => (name === '캐릭터' && String(picked || '').startsWith('folder:') ? [['수정', 'open', 'charFolder'], ['들어가기'], ['복제'], ['삭제', 'bad']] : name === '캐릭터' ? [['수정', 'open'], ['참고컷 생성'], ['복제'], ['삭제', 'bad'], ...(read('tts:enabled') === true ? [...VOICE_ROW, ['목록', 'open', 'char', 2] as BarAct, ['비우기'] as BarAct] : [])] : lib?.sheet === 'faceEdit' ? [['그리기'], ['편집'], ['지우기']] : own),
   // 선택 모드: the same line, for everyone ticked.
   // 활성화: true (on) · false (off) for the bar's switch, undefined where the list or the one picked has none. Nothing
