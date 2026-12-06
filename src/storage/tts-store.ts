@@ -3,7 +3,8 @@ import type { TtsCharacter, TtsData, TtsSettings, TtsVoice } from '../core/tts-t
 import { ownVoiceEngine, ownVoices } from '../domain/tts/engine-voice';
 import { irodoriPresetRows } from '../domain/tts/irodori-presets';
 import { ttsDefaults, TTS_DEFAULT_EXCLUDES } from '../config/tts-defaults';
-import { parseVoiceImport } from '../domain/tts/library';
+import { parseVoiceImport, voicesInFolders } from '../domain/tts/library';
+import { botSoundNow } from './bot-sound';
 import { ensureTtsRoleCards } from '../domain/tts/identity';
 import { psGet, psSet } from './device-store';
 import { presetVoiceRows, upgradedPresetTags } from '../domain/tts/voice-words';
@@ -31,6 +32,8 @@ export function normalizeTtsSettings(raw: Partial<TtsSettings>): TtsSettings {
   if (typeof result.excludeText !== 'string') result.excludeText = '';
   result.omitRegex = typeof result.omitRegex === 'string' ? result.omitRegex.slice(0, 4000) : '';
   if (typeof result.jevNote !== 'string') result.jevNote = '';
+  // A save from before the note starts with its first line; one emptied since stays empty.
+  result.cueNote = typeof raw.cueNote === 'string' ? raw.cueNote.slice(0, 2000) : defaults.cueNote;
   // 화자 이름 숨기기 once hid the emoji before the name as well: a save from then keeps its screen as it was.
   if (typeof raw.hideEmoji !== 'boolean') result.hideEmoji = result.hideName;
   // An empty list is intentional; only older saves inherit the bracket setting.
@@ -133,7 +136,7 @@ function leastUsed(all: TtsVoice[], keyOf: (c: TtsCharacter) => string | undefin
   for (const c of ttsData().characters) { const key = keyOf(c); if (key) uses.set(key, (uses.get(key) ?? 0) + 1); }
   return all.map((voice, i) => ({ voice, i, used: uses.get(voice.key) ?? 0 })).sort((a, b) => a.used - b.used || a.i - b.i).slice(0, GEMINI_CANDIDATES).map(row => row.voice);
 }
-export function ttsCandidateVoices(): TtsVoice[] {
+export function ttsCandidateVoices(bot = ''): TtsVoice[] {
   if (ttsData().settings.engine === 'irodori') return ttsData().irodoriVoices;
   // ElevenLabs: the account's voices, a few dozen to a few hundred; the same cut as Gemini's when it is long.
   if (ttsData().settings.engine === 'elevenlabs') return leastUsed(ttsData().elevenVoices, c => c.elevenKey);
@@ -143,9 +146,22 @@ export function ttsCandidateVoices(): TtsVoice[] {
   // hundred in all (the whole list in one prompt is more than it reads well).
   if (ttsData().settings.engine === 'gemini') return leastUsed(ttsData().geminiVoices, c => c.geminiKey);
   const { voices, settings } = ttsData(), folder = settings.characterFolder;
+  // The bot's own folders (이 채팅 노트 › 소리 › 쓸 목소리) come before the settings' one: it chose them for its people.
+  const own = ttsBotVoices(bot);
+  if (own) return own;
   const pool = folder === '*' ? voices : voices.filter(v => v.folder === folder);
   return pool.length ? pool : voices;
 }
+/**
+ * The voice-list voices in a bot's own folders, or null when it chose none (or the engine's voices are not the
+ * voice list's: only that list has folders). Read from what bot-sound holds: loadBotSound() comes first.
+ */
+export function ttsBotVoices(bot: string): TtsVoice[] | null {
+  if (!bot || ttsEngine() !== 'fish') return null;
+  return voicesInFolders(ttsData().voices, botSoundNow(bot));
+}
+/** The bot some cards belong to (`bot:<id>`), '' when they are all shared ones. */
+export const ttsBotOf = (cards: ReadonlyArray<{ scope: string }>): string => cards.map(card => card.scope).find(scope => scope.startsWith('bot:'))?.slice(4) || '';
 /**
  * Gemini's presets as saved; none saved (an older save, or every one removed), the prebuilt ones: Gemini speaks with
  * them whatever a list holds.

@@ -11,7 +11,8 @@ import { fishVoiceId } from '../domain/tts/library';
 import { selectTtsVoices } from '../providers/tts/selection';
 import { currentTtsContext } from '../services/tts-context';
 import { blankTtsCharacter, deleteTtsCharacters, voiceAbout, voiceEmbedding, voicePickOptions } from '../services/tts-characters';
-import { saveTtsData, ttsCandidateVoices, ttsData, ttsEngine, ttsEngineVoices } from '../storage/tts-store';
+import { saveTtsData, ttsBotOf, ttsCandidateVoices, ttsData, ttsEngine, ttsEngineVoices } from '../storage/tts-store';
+import { loadBotSound } from '../storage/bot-sound';
 import { audition } from '../tts-ui/common';
 import { costumeOptions, currentCharacter, openBot } from './lists-chars';
 import { addStore } from './store';
@@ -180,7 +181,9 @@ type Way = TtsSettings['selector'];
 async function rank(card: TtsCharacter, way: Way): Promise<TtsVoice[]> {
   const settings = ttsData().settings;
   const about = way === 'embedding' ? await voiceAbout(await currentTtsContext().catch(() => null), [card]) : undefined;
-  return (await selectTtsVoices([card], ttsCandidateVoices(), settings, way, undefined, way === 'embedding' ? await voiceEmbedding() : null, voicePickOptions([card], about))).get(card.id) || [];
+  // The card's bot's own voice folders (이 채팅 노트 › 소리 › 쓸 목소리), when it chose some.
+  await loadBotSound().catch(() => {});
+  return (await selectTtsVoices([card], ttsCandidateVoices(ttsBotOf([card])), settings, way, undefined, way === 'embedding' ? await voiceEmbedding() : null, voicePickOptions([card], about))).get(card.id) || [];
 }
 /** A voice given to a card, bound for the engine in use. An empty 분위기 and an unknown gender are taken from the voice, as the 1.x button fills them. */
 function give(card: TtsCharacter, voice: TtsVoice): void {
@@ -266,7 +269,8 @@ export async function pickVoices(records: readonly CharacterRecord[], bot: strin
   const cards = pairs.map(([, card]) => card), given: string[] = [], failed: string[] = [];
   if (cards.length) {
     const about = how === 'embedding' ? await voiceAbout(await currentTtsContext().catch(() => null), cards) : undefined;
-    const found = await selectTtsVoices(cards, ttsCandidateVoices(), ttsData().settings, how, undefined, how === 'embedding' ? await voiceEmbedding() : null, voicePickOptions(cards, about));
+    await loadBotSound().catch(() => {});
+    const found = await selectTtsVoices(cards, ttsCandidateVoices(ttsBotOf(cards) || bot), ttsData().settings, how, undefined, how === 'embedding' ? await voiceEmbedding() : null, voicePickOptions(cards, about));
     for (const [record, card] of pairs) { const voice = found.get(card.id)?.[0]; if (voice) { give(card, voice); given.push(`${record.name} → ${voice.name}`); } else failed.push(record.name); }
     await saveTtsData();
   }

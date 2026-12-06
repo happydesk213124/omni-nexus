@@ -23,6 +23,15 @@ export function matchesVoiceSearch(voice: TtsVoice, query: string): boolean {
   const groups = query.normalize('NFKC').toLowerCase().split('|').map(g => g.split('&').map(s => s.trim()).filter(Boolean)).filter(g => g.length);
   return !groups.length || groups.some(group => group.every(term => text.includes(term)));
 }
+/**
+ * The voices a bot's people are given (이 채팅 노트 › 소리 › 쓸 목소리): with 고른 것만, those in its folders (and their
+ * own folders). null when it chose none, or when its folders hold no voice: the list as the settings have it then.
+ */
+export function voicesInFolders<T extends { folder: string }>(voices: readonly T[], choice: { voiceOnly: boolean; voiceFolders: readonly string[] }): T[] | null {
+  if (!choice.voiceOnly || !choice.voiceFolders.length) return null;
+  const kept = voices.filter(voice => choice.voiceFolders.some(folder => voice.folder === folder || (voice.folder || '').startsWith(`${folder}/`)));
+  return kept.length ? kept : null;
+}
 export function compareVoiceErrors(a: TtsVoice, b: TtsVoice): number {
   return (b.error?.count || 0) - (a.error?.count || 0) || (b.error?.lastAt || 0) - (a.error?.lastAt || 0);
 }

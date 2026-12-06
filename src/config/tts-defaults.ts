@@ -6,7 +6,12 @@ import type { LlmSettings } from '../core/types';
 // so it no longer stops the line. Saves that have it keep it until it is removed by hand.
 export const TTS_DEFAULT_EXCLUDES = ['┣', '::', 'DD_', '✨Upcoming'] as const;
 /** Read as the words inside: Fish takes [..] (s2) and (..) (s1) as delivery tags. */
-export const TTS_DEFAULT_OMITS = ['[', ']', '(', ')'] as const;
+/**
+ * TTS 작가의 노트 as it starts: a scream tagged [shouting] came out shrill enough to hurt. The user's own from then
+ * on (emptied, the tags are as the palette offers them).
+ */
+export const TTS_DEFAULT_CUE_NOTE = 'Never tag shouting, screaming or yelling: even a scream or an angry line is voiced at normal volume, never shrill.';
+export const TTS_DEFAULT_OMITS =['[', ']', '(', ')'] as const;
 export const TTS_RATES = [.5, .75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5];
 export function ttsLlmDefaults(): LlmSettings {
   return { source: 'aux', provider: 'openai', endpoint: '', model: '', api_key: '',
@@ -15,7 +20,7 @@ export function ttsLlmDefaults(): LlmSettings {
 }
 export function ttsDefaults(): TtsSettings {
   return {
-    enabled: false, narration: true, narrationVoice: '', autoAssign: true, assignWithChat: true, cueEmoji: false, inlineTags: true, selector: 'embedding', jevNote: '',
+    enabled: false, narration: true, narrationVoice: '', autoAssign: true, assignWithChat: true, cueEmoji: false, inlineTags: true, selector: 'embedding', jevNote: '', cueNote: TTS_DEFAULT_CUE_NOTE,
     clickPlay: true, hoverPlay: false, autoReply: false, continuous: true,
     illustration: false, hideName: false, hideTone: false, hideEmoji: false, passageLine: true, excludeText: TTS_DEFAULT_EXCLUDES.join(', '), excludeSeed: 1, stripBrackets: true, skipSymbolOnly: true, omitCharacters: TTS_DEFAULT_OMITS.join(', '), omitSeed: 1, omitParenText: false, omitRegex: '', controlGutter: false, tone: '', skipChars: 1,
     toast: true, viewer: true, minimized: false, viewerAnchor: null, panel: '', characterFilter: 'all', characterFolder: '*',

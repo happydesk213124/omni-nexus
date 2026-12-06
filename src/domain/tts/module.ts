@@ -6,6 +6,8 @@ import { voiceTagMode, voiceTagSource, type VoiceTagLanguage } from './voice-tag
 import { BASE_EXPRESSIONS } from '../emotion/emotions';
 
 export const OMNI_TTS_MODULE = 'omni-tts';
+/** TTS 작가의 노트 goes with every reply: a page of it would be paid for each time. */
+export const CUE_NOTE_MAX = 2000;
 // Sent with every reply: each line keeps a rule a reply once broke, in as few words as it takes.
 const CUE_RULES = `Dialogue, one cue per line: Name (delivery): "Dialogue". Thoughts: Name (delivery): 'Thought'. Both quotes on the same line.
 Name: the speaker's established full name; never invent a name, identity or gender. In first person too, the narrator's own lines take their real name, never I/나/저: I said hi -> Harin (happy): "Hi." Their actions stay plain prose.
@@ -57,11 +59,14 @@ const IRODORI_CUE_EMOJI = cueEmoji('👩🥺 Harin: "Hi."').replace('starts with
  * `engine` 'irodori': the cue has no delivery word, and the line carries Irodori's voice emoji instead.
  * `tags` (대사 중간 감정 태그, Fish and Gemini): the voice in the line as tags in that language (true: English), the
  * parentheses the face.
+ * `note` (TTS 작가의 노트): the user's own lines, the last of the rules (what comes last is what a model keeps to).
  */
-export const ttsCuePrompt = (emoji = false, engine: TtsSettings['engine'] = 'fish', tags: boolean | VoiceTagLanguage = false): string => {
+export const ttsCuePrompt = (emoji = false, engine: TtsSettings['engine'] = 'fish', tags: boolean | VoiceTagLanguage = false, note = ''): string => {
   const language: VoiceTagLanguage | null = tags === true ? 'en' : tags || null;
   const [rules, first] = engine === 'irodori' ? [IRODORI_CUE_RULES, IRODORI_CUE_EMOJI] : language ? [tagCueRules(language), TAG_CUE_EMOJI] : [CUE_RULES, CUE_EMOJI];
-  return `@@depth 0\n<OmniTTS>\n${rules}${emoji ? `\n${first}` : ''}\n</OmniTTS>`;
+  // The block's own tag in a note would end the rules early.
+  const own = note.replace(/<\/?OmniTTS>/gi, '').trim().slice(0, CUE_NOTE_MAX);
+  return `@@depth 0\n<OmniTTS>\n${rules}${emoji ? `\n${first}` : ''}${own ? `\n${own}` : ''}\n</OmniTTS>`;
 };
 export const TTS_CUE_PROMPT = ttsCuePrompt();
 
@@ -152,7 +157,7 @@ export const TTS_MODULE_CSS = [
   '@media (prefers-reduced-motion:reduce){[data-omnitts-play][x-omnitts-state]{animation:none!important}[data-omnitts-play][x-omnitts-state]::before{animation-duration:2s!important}}',
 ].join('');
 
-export function ttsModule(settings: Pick<TtsSettings, 'hideName' | 'hideTone' | 'narration' | 'illustration' | 'passageLine'> & Partial<Pick<TtsSettings, 'excludeText' | 'skipChars' | 'skipSymbolOnly' | 'controlGutter' | 'cueEmoji' | 'hideEmoji' | 'engine' | 'inlineTags' | 'translation'>>, sfxMarks: TtsSfxMarks = []) {
+export function ttsModule(settings: Pick<TtsSettings, 'hideName' | 'hideTone' | 'narration' | 'illustration' | 'passageLine'> & Partial<Pick<TtsSettings, 'excludeText' | 'skipChars' | 'skipSymbolOnly' | 'controlGutter' | 'cueEmoji' | 'hideEmoji' | 'engine' | 'inlineTags' | 'translation' | 'cueNote'>>, sfxMarks: TtsSfxMarks = []) {
   const excluded = exclusion(settings.excludeText || '');
   const head = `${GUARDED}|(^|\\n)${PROSE_START}${NO_BGM_CUE}${effectOnly(sfxMarks)}${settings.skipSymbolOnly === false ? '' : HAS_WORD}${excluded}`;
   const imageCss = `[data-omnitts-image]{display:${settings.illustration ? 'flex' : 'none'};align-items:center;gap:6px;max-width:100%;overflow-x:auto}[data-omnitts-image] [data-omnitts-cast]{display:flex;gap:6px}[data-inlay-inline-shot]:has(>[data-omnitts-image]){display:flex!important;flex-direction:column}[data-omnitts-image]{order:10;justify-content:flex-start;margin-top:8px;min-height:40px}[data-omnitts-image] [data-omnitts-play]{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-width:36px;height:36px;padding:0 4px;margin-left:0;border:1px solid #5ad49b88;border-radius:8px;background:#137448;color:#e3fff0;cursor:pointer}[data-omnitts-image] [data-omnitts-play]:hover{background:#219c63;border-color:#9effcc}`;
@@ -181,7 +186,7 @@ export function ttsModule(settings: Pick<TtsSettings, 'hideName' | 'hideTone' | 
     id: OMNI_TTS_MODULE, namespace: OMNI_TTS_MODULE, name: '⚛️ omni tts',
     description: '이름·영문 억양 규칙과 채팅 재생 버튼. 음성 처리는 Omni Nexus 플러그인이 담당합니다.',
     hideIcon: false, lowLevelAccess: false, assets: [], backgroundEmbedding: `<style>${TTS_MODULE_CSS}${settings.controlGutter ? TTS_GUTTER_CSS : ''}${imageCss}</style>`,
-    lorebook: [{ key: '', secondkey: '', comment: 'omnitts-cues', content: ttsCuePrompt(!!settings.cueEmoji, settings.engine, tags ?? false), mode: 'normal', insertorder: 999, alwaysActive: true, selective: false, useRegex: false, bookVersion: 2 }],
+    lorebook: [{ key: '', secondkey: '', comment: 'omnitts-cues', content: ttsCuePrompt(!!settings.cueEmoji, settings.engine, tags ?? false, String(settings.cueNote || '')), mode: 'normal', insertorder: 999, alwaysActive: true, selective: false, useRegex: false, bookVersion: 2 }],
     trigger: [],
     regex: [
       { comment: 'omnitts-image-controls', type: 'editdisplay', ableFlag: true, flag: 'g<order -10110>',

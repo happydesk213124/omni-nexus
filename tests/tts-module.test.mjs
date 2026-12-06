@@ -12,7 +12,8 @@ const status = JSON.parse(readFileSync('tests/fixtures/tts-dd-status.json','utf8
 // 옴니 삽화 텍스트 읽기 is off unless switched on: these read the module with its illustration control on.
 const hidden = {...api.ttsDefaults(),hideName:true,hideTone:true,illustration:true};
 const module = api.ttsModule(hidden);
-const visible = {...api.ttsDefaults(),hideName:false,hideTone:false,illustration:true};
+// cueNote: TTS 작가의 노트 is the user's own line after the rules (tts-note-and-folders); emptied, these are the rules alone.
+const visible = {...api.ttsDefaults(),hideName:false,hideTone:false,illustration:true,cueNote:''};
 const plain = api.ttsModule(visible);
 
 function cbs(text, toggles) {

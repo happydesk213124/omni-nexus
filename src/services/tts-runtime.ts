@@ -130,7 +130,7 @@ export class OmniTtsRuntime {
     this.emit();
     if (!s.enabled && !this.moduleSignature) return;
     const marks = this.sound?.marks?.() ?? [];
-    const moduleKey = JSON.stringify([s.enabled, s.hideName, s.hideTone, s.controlGutter, s.illustration, s.passageLine, s.excludeText, s.skipChars, s.skipSymbolOnly, s.cueEmoji, s.hideEmoji, s.engine, s.inlineTags, voiceTagMode(s), marks]);
+    const moduleKey = JSON.stringify([s.enabled, s.hideName, s.hideTone, s.controlGutter, s.illustration, s.passageLine, s.excludeText, s.skipChars, s.skipSymbolOnly, s.cueEmoji, s.hideEmoji, s.engine, s.inlineTags, voiceTagMode(s), s.cueNote, marks]);
     // The module not written (Risu still asking for permission, its first write refused) no longer keeps the cache from
     // being set up: the voices worked only after a restart. It is tried again a little later, a few times.
     let moduleFailed: unknown = null;

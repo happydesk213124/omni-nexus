@@ -1,12 +1,12 @@
 import { loadSoundData, soundData, soundReady } from '../storage/sound-store';
 import { botSoundNow, loadBotSound, saveBotSound } from '../storage/bot-sound';
 import { bgmForBot } from '../domain/sound/match';
-import { ttsData } from '../storage/tts-store';
+import { loadTtsData, ttsData, ttsEngine } from '../storage/tts-store';
 import { noteBotId } from './chatnote';
 
 /**
- * 이 채팅 노트 › 소리: the bot's own music (the whole list, or only the folders and tracks it took) and its own words
- * for JEV. Drawn with the shell's parts (`noteSoundHtml` there is the same screen, as an example). Saved in plugin
+ * 이 채팅 노트 › 소리: the bot's own music (the whole list, or only the folders and tracks it took), the voice folders
+ * its people are given voices from, and its own words for JEV. Drawn with the shell's parts (`noteSoundHtml` there is the same screen, as an example). Saved in plugin
  * storage (storage/bot-sound.ts) as each thing is tapped or typed.
  */
 export const NOTE_SOUND_FIND = 'find:noteSound';
@@ -27,7 +27,7 @@ const FOLDER = 'M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0
 let reading: Promise<void> | undefined;
 export function loadNoteSound(redraw: () => void): Promise<void> {
   if (ready) return Promise.resolve();
-  return reading ??= Promise.all([loadSoundData(), loadBotSound()]).catch(() => {}).then(() => { ready = true; reading = undefined; redraw(); });
+  return reading ??= Promise.all([loadSoundData(), loadBotSound(), loadTtsData().catch(() => {})]).catch(() => {}).then(() => { ready = true; reading = undefined; redraw(); });
 }
 /** The note closed: the track list over the tab is down next time. */
 export function forgetNoteSound(): void { picking = false; }
@@ -36,6 +36,40 @@ export function forgetNoteSound(): void { picking = false; }
 function folders(taken: readonly string[]): Array<{ name: string; count: number; on: boolean }> {
   const data = soundData(), names = [...new Set([...data.folders.bgm, ...data.bgm.map(item => item.folder)].map(name => name.trim()).filter(Boolean))];
   return names.map(name => ({ name, count: data.bgm.filter(item => inFolder(name, item.folder)).length, on: taken.includes(name) }));
+}
+
+/** The voice list's folders: the ones made and the ones its voices are in, each with how many voices it holds. */
+function voiceFolders(taken: readonly string[]): Array<{ name: string; count: number; on: boolean }> {
+  const data = ttsData(), names = [...new Set([...data.folders, ...data.voices.map(voice => voice.folder || '')].map(name => name.trim()).filter(Boolean))];
+  return names.map(name => ({ name, count: data.voices.filter(voice => inFolder(name, voice.folder || '')).length, on: taken.includes(name) }));
+}
+/**
+ * 쓸 목소리: the voice folders this bot's people are given voices from. Only the voice list has folders (the other
+ * engines' voices are their own lists), and a voice already given stays: said under the row, not found out later.
+ */
+function voiceRows(now: { voiceOnly: boolean; voiceFolders: readonly string[] }): string {
+  let total = 0, list: Array<{ name: string; count: number; on: boolean }> = [], fish = true;
+  try { total = ttsData().voices.length; list = voiceFolders(now.voiceFolders); fish = ttsEngine() === 'fish'; } catch { /* TTS not read yet: drawn again once it is */ }
+  const on = list.filter(folder => folder.on), count = voicesHeld(on.map(folder => folder.name));
+  const [tone, line] = !fish ? ['warn', '지금 쓰는 목소리 엔진의 목소리에는 폴더가 없어서 여기서 고른 것은 쓰이지 않아요.']
+    : !total ? ['warn', '목소리 목록이 비어 있어요. 목소리에서 먼저 더해 주세요.']
+      : !now.voiceOnly ? ['', `목소리 목록의 ${total}개 모두에서 골라요.`]
+        : !on.length ? ['warn', '아직 고른 폴더가 없어서 전체 목록에서 골라요. 폴더를 골라 주세요.']
+          : !count ? ['warn', '고른 폴더에 목소리가 없어서 전체 목록에서 골라요.']
+            : ['ok', `폴더 ${on.length}개 · 목소리 ${count}개 중에서 골라요`];
+  const seg = `<div class="seg"><button data-act="노트 소리 목소리 · 전체" aria-pressed="${!now.voiceOnly}">전체 목록</button><button data-act="노트 소리 목소리 · 고른 것만" aria-pressed="${now.voiceOnly}">고른 것만</button></div>`;
+  const tile = (folder: { name: string; count: number; on: boolean }): string => `<button class="ftile" data-act="노트 소리 목소리 폴더 · ${esc(folder.name)}" aria-pressed="${folder.on}">${svg(FOLDER, 18)}<span><b>${esc(folder.name)}</b><small>${folder.count}개</small></span><i class="tick">${folder.on ? '✓' : ''}</i></button>`;
+  const picks = now.voiceOnly && total
+    ? '<div class="row col"><div class="name"><span>폴더</span><span class="say on">누르면 그 폴더의 목소리 중에서 골라요. 다시 누르면 빠져요.</span></div>'
+      + `<div class="ctl">${list.length ? `<div class="ftiles">${list.map(tile).join('')}</div>` : '<p class="under">목소리 목록에 폴더가 없어요. 목소리에서 폴더를 먼저 만들어 주세요.</p>'}</div></div>`
+    : '';
+  return '<div class="row col"><div class="name"><span>쓸 목소리</span><em>이 캐릭터만</em>'
+    + '<span class="say on">이 봇의 인물에게 목소리를 새로 정할 때 여기서 골라요. 이미 정한 목소리는 그대로예요.</span></div>'
+    + `<div class="ctl">${seg}</div><p class="under ${tone}">${esc(line)}</p></div>${picks}`;
+}
+/** How many voices the folders hold between them (one in two of them counted once). */
+function voicesHeld(names: readonly string[]): number {
+  try { return ttsData().voices.filter(voice => names.some(name => inFolder(name, voice.folder || ''))).length; } catch { return 0; }
 }
 
 export function noteSoundBody(V: Record<string, unknown>): string {
@@ -63,7 +97,7 @@ export function noteSoundBody(V: Record<string, unknown>): string {
   try { const tts = ttsData().settings; jevOn = tts.selector === 'jev'; jevAll = gist(tts.jevNote || ''); } catch { /* TTS not read yet: no warning */ }
   // As saved: a redraw while it is being typed in keeps what is typed (the shell puts the focused box back as it was).
   const typed = now.jevNote;
-  const jev = `<section><h2>목소리 고르기</h2><div class="card"><div class="row col"><div class="name"><span>JEV에게 전할 말</span><em>이 캐릭터만</em>`
+  const jev = `<section><h2>목소리 고르기</h2><div class="card">${voiceRows(now)}<div class="row col"><div class="name"><span>JEV에게 전할 말</span><em>이 캐릭터만</em>`
     + '<span class="say on">이 봇의 인물에게 JEV가 목소리를 고를 때, 소리 › 새 인물의 목소리 › JEV에게 전할 말 뒤에 붙여 보내요.</span></div>'
     + `<div class="ctl"><textarea class="field" rows="3" data-in="${NOTE_SOUND_JEV}" placeholder="예: 1980년대 홍콩 느와르예요. 남자는 낮고 거친 목소리, 아이들은 밝은 목소리로 골라 주세요.">${esc(typed)}</textarea></div>`
     + (jevOn ? '' : '<p class="under warn">지금은 목소리를 JEV로 고르지 않아서 이 말은 쓰이지 않아요. 소리 › 새 인물의 목소리 › 고르는 방법에서 바꿀 수 있어요.</p>')
@@ -92,6 +126,10 @@ export async function noteSoundAct(name: string): Promise<string | false> {
   const bot = noteBotId();
   if (!bot) throw new Error('봇과의 채팅을 연 뒤에 쓸 수 있어요');
   const now = botSoundNow(bot);
+  if (name === '노트 소리 목소리 · 전체') { await saveBotSound(bot, { voiceOnly: false }); return ''; }
+  if (name === '노트 소리 목소리 · 고른 것만') { await saveBotSound(bot, { voiceOnly: true }); return ''; }
+  const voiceFolder = /^노트 소리 목소리 폴더 · (.+)$/.exec(name);
+  if (voiceFolder) { const list = now.voiceFolders; await saveBotSound(bot, { voiceOnly: true, voiceFolders: list.includes(voiceFolder[1]!) ? list.filter(item => item !== voiceFolder[1]) : [...list, voiceFolder[1]!] }); return ''; }
   if (name === '노트 소리 · 전체') { await saveBotSound(bot, { bgmOnly: false }); return ''; }
   if (name === '노트 소리 · 고른 것만') { await saveBotSound(bot, { bgmOnly: true }); return ''; }
   const flip = (list: readonly string[], one: string): string[] => (list.includes(one) ? list.filter(item => item !== one) : [...list, one]);

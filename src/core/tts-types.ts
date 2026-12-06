@@ -115,6 +115,8 @@ export interface TtsSettings {
   excludeText: string;
   /** JEV 작가의 노트: the user's own guidance, sent with every voice JEV picks. */
   jevNote: string;
+  /** TTS 작가의 노트: the user's own lines for the model that writes the reply, the last lines of the cue rules (<OmniTTS>). */
+  cueNote: string;
   /** 1 once the default status-panel terms were merged into excludeText. */
   excludeSeed: number;
   /** Legacy preference, used only when migrating to omitCharacters. */

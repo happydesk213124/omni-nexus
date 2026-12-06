@@ -1,7 +1,8 @@
-import type { TtsCharacter, TtsSettings } from '../core/tts-types';
+import type { TtsCharacter, TtsSettings, TtsVoice } from '../core/tts-types';
 import { fishVoiceId } from '../domain/tts/library';
 import { selectTtsVoices } from '../providers/tts/selection';
-import { saveTtsData, ttsData } from '../storage/tts-store';
+import { saveTtsData, ttsBotOf, ttsBotVoices, ttsData } from '../storage/tts-store';
+import { loadBotSound } from '../storage/bot-sound';
 import { voiceEmbedding, voicePickOptions } from './tts-characters';
 
 /** Audio arrived for this Fish ID, so its recorded failures (402, 400…) are history. */
@@ -45,7 +46,10 @@ export class TtsVoiceRecovery {
         // reader joining an already running background recommendation.
         const promise = Promise.resolve().then(async (): Promise<Replacement | undefined> => {
           if (!valid()) return;
-          const candidates = ttsData().voices.filter(voice => fishVoiceId(voice.fishId) && fishVoiceId(voice.fishId) !== fishVoiceId(failedId)).map(voice => ({ ...voice, tags: [...voice.tags] }));
+          // The bot's own voice folders first (이 채팅 노트 › 소리 › 쓸 목소리); none of them left to give, the whole list.
+          const usable = (list: readonly TtsVoice[]) => list.filter(voice => fishVoiceId(voice.fishId) && fishVoiceId(voice.fishId) !== fishVoiceId(failedId)).map(voice => ({ ...voice, tags: [...voice.tags] }));
+          await loadBotSound().catch(() => {});
+          const own = usable(ttsBotVoices(ttsBotOf([character])) || []), candidates = own.length ? own : usable(ttsData().voices);
           if (!candidates.length) throw new Error('400 오류가 난 음성을 대신할 후보가 없습니다.');
           // The same engine 음성 선택 모델 names for a first pick: a JEV or embedding user has
           // not asked for the helper LLM and may not have one, so a rejected voice must not call it.

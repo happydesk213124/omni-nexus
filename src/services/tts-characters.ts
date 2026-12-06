@@ -12,11 +12,11 @@ import { parseTtsMessage } from '../domain/tts/segment';
 import { costumeCue } from '../domain/tts/costume-cue';
 import { costumesOf, refreshCostumeNames } from './costume-names';
 import { callLlm } from '../providers/llm/client';
-import { ttsData, saveTtsData, ttsCandidateVoices, ttsEngineVoices } from '../storage/tts-store';
+import { ttsData, saveTtsData, ttsBotOf, ttsCandidateVoices, ttsEngineVoices } from '../storage/tts-store';
 import { bindVoice, boundVoiceKey, ownVoiceEngine, ownVoices } from '../domain/tts/engine-voice';
 import { ttsCharacterSources, voicePickSources, type TtsChatContext, type TtsSourceOptions } from './tts-context';
 import { loadSoundData } from '../storage/sound-store';
-import { botSoundNow } from '../storage/bot-sound';
+import { botSoundNow, loadBotSound } from '../storage/bot-sound';
 import { soundEmbedSettings } from '../providers/sound/embed';
 import type { EmbeddingSettings } from '../providers/embedding/client';
 
@@ -31,7 +31,13 @@ export async function voiceEmbedding(): Promise<EmbeddingSettings | null> {
 const geminiEmbeds = (): boolean => ttsData().settings.engine === 'gemini' && ttsData().settings.gemini.assign === 'embedding';
 const voiceSelector = () => geminiEmbeds() ? 'embedding' as const : ttsData().settings.selector;
 /** What the embedding chooses among: the whole Gemini list (it reads no prompt, so none is cut for length). */
-const pickableVoices = (selector: string): TtsVoice[] => selector === 'embedding' && ttsData().settings.engine === 'gemini' ? ttsData().geminiVoices : ttsCandidateVoices();
+// `bot`: the bot the people being given a voice are of (its own voice folders, 이 채팅 노트 › 소리).
+const pickableVoices = (selector: string, bot = ''): TtsVoice[] => selector === 'embedding' && ttsData().settings.engine === 'gemini' ? ttsData().geminiVoices : ttsCandidateVoices(bot);
+/** The bot whose voice folders a pick in this chat goes by: the cards' own, else the chat's. */
+async function pickBot(context: TtsChatContext, cards: readonly TtsCharacter[]): Promise<string> {
+  await loadBotSound().catch(() => {});
+  return ttsBotOf(cards) || ttsBotOf([{ scope: context.rosterScope }]) || String(context.characterId || '');
+}
 
 /**
  * What a voice pick should know of the rest of the cast: the voices the bot's other characters (and the shared
@@ -257,7 +263,7 @@ async function assignSpeakers(context: TtsChatContext, names: string[], messageI
       const embed = engine === 'embedding' ? await voiceEmbedding() : null;
       // (Lore is read for the embedding alone: with none set the pick is by the tags' words.)
       const about = embed ? await voiceAbout(context, drafts) : undefined;
-      const selected = drafts.length ? await selectTtsVoices(drafts, pickableVoices(engine), ttsData().settings, engine, sources, embed, voicePickOptions(drafts, about)) : new Map<string, TtsVoice[]>();
+      const selected = drafts.length ? await selectTtsVoices(drafts, pickableVoices(engine, await pickBot(context, drafts)), ttsData().settings, engine, sources, embed, voicePickOptions(drafts, about)) : new Map<string, TtsVoice[]>();
       for (const proposal of proposals) { const voice = selected.get(proposal.draft.id)?.[0]; if (!voice) continue; bindVoice(proposal.draft, voice, data.settings.engine); adoptVoiceTags(proposal.draft, voice); }
     }
     if (!ttsData().settings.enabled) return;
@@ -266,5 +272,5 @@ async function assignSpeakers(context: TtsChatContext, names: string[], messageI
   const empty=[...new Map(names.flatMap(name=>{const c=resolveTtsSpeaker(name,ttsData().characters,context.rosterScope);return c&&!c.fixed&&!voiced(c,true)&&suited(c)?[[c.id,c] as const]:[];})).values()];
   // One known but still voiceless keeps what it holds: its emoji fill only an unknown gender and empty tags.
   for (const c of empty) { const hint = [c.name, ...c.triggers].map(n => hints.get(ttsNameKey(n))).find(Boolean); if (hint) applyCueHint(c, hint, false); }
-  if(empty.length){const snapshots=empty.map(c=>JSON.stringify(c));const selector=voiceSelector();const embed=selector==='embedding'?await voiceEmbedding():null;const selected=await selectTtsVoices(empty,pickableVoices(selector),ttsData().settings,selector,await voicePickSources(selector,context,empty.flatMap(c=>[c.name,...c.triggers]),messageIds),embed,voicePickOptions(empty,embed?await voiceAbout(context,empty):undefined));if(!ttsData().settings.enabled)return;for(let i=0;i<empty.length;i++){const c=ttsData().characters.find(row=>row.id===empty[i].id);if(!c||JSON.stringify(c)!==snapshots[i])continue;const voice=selected.get(c.id)![0];bindVoice(c,voice,data.settings.engine);adoptVoiceTags(c,voice);}await saveTtsData();}
+  if(empty.length){const snapshots=empty.map(c=>JSON.stringify(c));const selector=voiceSelector();const embed=selector==='embedding'?await voiceEmbedding():null;const selected=await selectTtsVoices(empty,pickableVoices(selector,await pickBot(context,empty)),ttsData().settings,selector,await voicePickSources(selector,context,empty.flatMap(c=>[c.name,...c.triggers]),messageIds),embed,voicePickOptions(empty,embed?await voiceAbout(context,empty):undefined));if(!ttsData().settings.enabled)return;for(let i=0;i<empty.length;i++){const c=ttsData().characters.find(row=>row.id===empty[i].id);if(!c||JSON.stringify(c)!==snapshots[i])continue;const voice=selected.get(c.id)![0];bindVoice(c,voice,data.settings.engine);adoptVoiceTags(c,voice);}await saveTtsData();}
 }

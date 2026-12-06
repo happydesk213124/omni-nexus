@@ -1152,6 +1152,8 @@ AREAS.sound = { name: '소리', sections: [
     { n: '생각은 울리게', k: 'sel', v: '0', o: [['0', '안 함'], ['1', '약하게'], ['2', '중간'], ['3', '강하게']], old: '생각 에코' },
     { n: '크기 고르게', note: 'Fish', k: 'sw', v: true, old: '목소리 크기 자동 조절' },
     { n: '말 중간 감정', k: 'sw', v: true, old: '대사 중간 감정 태그' },
+    { n: '메인 모델에게 전할 말', k: 'area', v: 'Never tag shouting, screaming or yelling: even a scream or an angry line is voiced at normal volume, never shrill.', old: 'TTS 작가의 노트',
+      say: '답장을 쓰는 모델에게 보내는 목소리 규칙 맨 끝에 붙어요. 영어로 적으면 더 잘 따라요. 답장마다 같이 보내니 짧게 적고, 비우면 안 보내요.' },
     { n: '기본 억양', note: 'Fish', k: 'text', v: '', old: '기본 억양' },
     { n: '고를 수 있는 빠르기', k: 'text', v: '0.8, 1, 1.2, 1.5', old: '커스텀 배속 목록' },
   ] },
@@ -2598,6 +2600,7 @@ const BIND = [
   ["sound/목소리/생각은 울리게", "tts:thoughtEcho", { v: 'off', o: [['off', '안 함'], ['light', '약하게'], ['medium', '중간'], ['strong', '강하게']] }],
   ["sound/목소리/크기 고르게", "tts:normalize", { v: true }],
   ["sound/목소리/말 중간 감정", "tts:inlineTags", { v: true }],
+  ["sound/목소리/메인 모델에게 전할 말", "tts:cueNote", { v: 'Never tag shouting, screaming or yelling: even a scream or an angry line is voiced at normal volume, never shrill.' }],
   ["sound/목소리/기본 억양", "tts:tone", { v: '' }],
   ["sound/목소리/고를 수 있는 빠르기", "tts:rates", { v: '0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5', special: 'rates' }],
   ["sound/읽지 않을 것/짧은 줄", "tts:skipChars", { v: 1, min: 0, max: 200 }],
@@ -3072,8 +3075,8 @@ SHEETS['menu:목소리'].sections[0].rows.splice(-1, 0,
 SHEETS.note.tabs.splice(1, 0, { name: '인물', html: () => `<p class="hint" style="margin:0 4px 10px">이 채팅에서 각자 입은 옷과 옷 상태예요. 누르면 바꿔요.</p><section><div class="card">${[['린', '교복 · 입음'], ['서준', '기본 · 위 풀어짐']].map(([who, now]) => `<div class="row tap" data-act="노트 인물 · ${who}"><i class="thumb"></i><div class="name"><span>${who}</span><span class="say on">${now}</span></div><div class="ctl"><span>고르기</span></div></div>`).join('')}</div></section>` });
 /* 이 채팅 노트 › 소리: this bot's own sound, in every chat with it. 쓸 곡 is the whole music list or only the folders
    (tiles: a tap takes one in or out) and tracks (chips; + 곡 더하기 brings the list up over the sheet) picked; under it,
-   how many tracks that leaves. Then words of its own for JEV, added after 소리's when a voice is picked for one of its
-   people. The plugin draws the real one (src/ui2/note-sound.ts) with these same parts; here it is an example. */
+   how many tracks that leaves. Then 쓸 목소리, the voice-list folders its people are given voices from (tiles, the same
+   way), and words of its own for JEV, added after 소리's when a voice is picked for one of its people. The plugin draws the real one (src/ui2/note-sound.ts) with these same parts; here it is an example. */
 function noteSoundHtml(m) {
   const e = esc, folderTile = f => `<button class="ftile" data-act="노트 소리 폴더 · ${e(f.name)}" aria-pressed="${f.on}">${ic('folder', 18)}<span><b>${e(f.name)}</b><small>${f.count}곡</small></span><i class="tick">${f.on ? '✓' : ''}</i></button>`;
   const chip = t => `<span class="tchip"><span>${e(t.name)}</span><button data-act="노트 소리 곡 · ${e(t.key)}" aria-label="${e(t.name)} 빼기">×</button></span>`;
@@ -3089,7 +3092,18 @@ function noteSoundHtml(m) {
       + `<div class="ctl">${m.folders.length ? `<div class="ftiles">${m.folders.map(folderTile).join('')}</div>` : '<p class="under">음악 목록에 폴더가 없어요. 아래에서 곡을 하나씩 골라 주세요.</p>'}</div></div>`
     + `<div class="row col"><div class="name"><span>곡</span><span class="say on">폴더 밖의 곡을 하나씩 더해요.</span></div><div class="ctl"><div class="tchips">${m.tracks.map(chip).join('')}<button class="tchip add" data-act="노트 소리 곡 더하기">${ic('plus', 14)}곡 더하기</button></div></div></div>` : '';
   const music = `<section><h2>배경 음악</h2><div class="card"><div class="row col"><div class="name"><span>쓸 곡</span></div><div class="ctl">${seg}</div><p class="under ${sum[0]}">${e(sum[1])}</p></div>${picks}</div></section>`;
-  const jev = `<section><h2>목소리 고르기</h2><div class="card"><div class="row col"><div class="name"><span>JEV에게 전할 말</span><em>이 캐릭터만</em>`
+  const v = m.voice || { only: false, total: 0, count: 0, folders: [], fish: true }, vOn = v.folders.filter(f => f.on).length;
+  const vSum = !v.fish ? ['warn', '지금 쓰는 목소리 엔진의 목소리에는 폴더가 없어서 여기서 고른 것은 쓰이지 않아요.']
+    : !v.total ? ['warn', '목소리 목록이 비어 있어요. 목소리에서 먼저 더해 주세요.']
+      : !v.only ? ['', `목소리 목록의 ${v.total}개 모두에서 골라요.`]
+        : !vOn ? ['warn', '아직 고른 폴더가 없어서 전체 목록에서 골라요. 폴더를 골라 주세요.']
+          : !v.count ? ['warn', '고른 폴더에 목소리가 없어서 전체 목록에서 골라요.']
+            : ['ok', `폴더 ${vOn}개 · 목소리 ${v.count}개 중에서 골라요`];
+  const vTile = f => `<button class="ftile" data-act="노트 소리 목소리 폴더 · ${e(f.name)}" aria-pressed="${f.on}">${ic('folder', 18)}<span><b>${e(f.name)}</b><small>${f.count}개</small></span><i class="tick">${f.on ? '✓' : ''}</i></button>`;
+  const voice = `<div class="row col"><div class="name"><span>쓸 목소리</span><em>이 캐릭터만</em><span class="say on">이 봇의 인물에게 목소리를 새로 정할 때 여기서 골라요. 이미 정한 목소리는 그대로예요.</span></div>`
+    + `<div class="ctl"><div class="seg"><button data-act="노트 소리 목소리 · 전체" aria-pressed="${!v.only}">전체 목록</button><button data-act="노트 소리 목소리 · 고른 것만" aria-pressed="${v.only}">고른 것만</button></div></div><p class="under ${vSum[0]}">${e(vSum[1])}</p></div>`
+    + (v.only && v.total ? `<div class="row col"><div class="name"><span>폴더</span><span class="say on">누르면 그 폴더의 목소리 중에서 골라요. 다시 누르면 빠져요.</span></div><div class="ctl">${v.folders.length ? `<div class="ftiles">${v.folders.map(vTile).join('')}</div>` : '<p class="under">목소리 목록에 폴더가 없어요. 목소리에서 폴더를 먼저 만들어 주세요.</p>'}</div></div>` : '');
+  const jev = `<section><h2>목소리 고르기</h2><div class="card">${voice}<div class="row col"><div class="name"><span>JEV에게 전할 말</span><em>이 캐릭터만</em>`
     + `<span class="say on">이 봇의 인물에게 JEV가 목소리를 고를 때, 소리 › 새 인물의 목소리 › JEV에게 전할 말 뒤에 붙여 보내요.</span></div>`
     + `<div class="ctl"><textarea class="field" rows="3" data-in="noteSoundJev" placeholder="예: 1980년대 홍콩 느와르예요. 남자는 낮고 거친 목소리, 아이들은 밝은 목소리로 골라 주세요.">${e(m.jevNote)}</textarea></div>`
     + (m.jevOn ? '' : '<p class="under warn">지금은 목소리를 JEV로 고르지 않아서 이 말은 쓰이지 않아요. 소리 › 새 인물의 목소리 › 고르는 방법에서 바꿀 수 있어요.</p>')
@@ -3104,6 +3118,7 @@ SHEETS.note.tabs.push({ name: '소리', html: () => noteSoundHtml(HOOKS.noteSoun
   bot: 'demo', only: true, total: 42, count: 17, picking: false, find: '', jevNote: '', jevOn: true, jevAll: '',
   folders: [{ name: '잔잔', count: 12, on: true }, { name: '전투', count: 9, on: false }, { name: '일상', count: 15, on: false }, { name: '공포', count: 6, on: false }],
   tracks: [{ key: 'k1', name: 'Rainy Cafe' }, { key: 'k2', name: '밤의 골목' }], all: [],
+  voice: { only: true, total: 42, count: 14, fish: true, folders: [{ name: '여자 · 10대', count: 14, on: true }, { name: '남자 · 20대', count: 11, on: false }, { name: '어른', count: 17, on: false }] },
 }) });
 
 /* 장소마다 머리 아래 칩 한 줄: 옆 장소로, 그리고 이 장소의 설정이 있는 곳(다른 장소의 한 묶음)으로 바로.
