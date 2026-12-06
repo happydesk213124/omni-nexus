@@ -1,7 +1,9 @@
 import type { CharacterRecord } from '../core/types';
+import { base64ToAb } from '../core/util/bytes';
 import { bundleHas, pictureHashes, readBundle, type Bundle, type BundleParts } from '../domain/character/bundle';
 import { countBundle, readIntoRoster, writeBundle, type BundleCount } from '../services/character-bundle';
 import { currentEmotionBot } from '../services/emotion-assets';
+import { pickHead } from './lists';
 import { listIsGlobal, listRecords, loadCharacters, recordPicture } from './lists-chars';
 import { actions } from './store';
 
@@ -50,8 +52,7 @@ export function exportBody(): string {
     return `<div class="row"><div class="name"><span>${label}</span><em>${n === undefined ? '세는 중…' : n ? `${n}${unit}` : '없음'}</em></div><div class="ctl"><button class="sw" role="switch" aria-checked="${parts[key]}" data-act="담기 · ${key}"></button></div></div>`;
   }).join('');
   const all = picked.size === people.length;
-  return `<p class="hint">${listIsGlobal() ? '전역' : '이 채팅'} 캐릭터를 파일 하나로 내보내요 · ${picked.size}/${people.length}명 고름</p>`
-    + `<div class="headacts"><button class="btn sm" data-act="${all ? '전부 빼기' : '전부 고르기'}">${all ? '전부 빼기' : '전부 고르기'}</button></div>`
+  return pickHead(`${listIsGlobal() ? '전역' : '이 채팅'} 캐릭터를 파일 하나로 내보내요 · ${picked.size}/${people.length}명 고름`, all, all ? '전부 빼기' : '전부 고르기')
     + `<div class="grid picks tiles">${tiles}</div>`
     + `<p class="hint">같이 담을 것${bot.id ? '' : ' · 감정 그림은 봇과의 채팅을 열어야 담겨요'}</p><div class="card">${switches}</div>`;
 }
@@ -117,7 +118,8 @@ function shotOf(row: CharacterRecord): string {
   if (shots.has(key)) return shots.get(key)!;
   const hash = [String((Array.isArray(row.costumes) ? row.costumes[0]?.image_hash : '') || ''), String(row.ref_hash || ''), ...pictureHashes(row)].find(one => one && file?.pictures?.[one]);
   let url = '';
-  if (hash) { try { url = URL.createObjectURL(new Blob([Uint8Array.from(atob(file!.pictures![hash]!), char => char.charCodeAt(0))])); } catch { url = ''; } }
+  // (A plain loop: Uint8Array.from over a string calls back once a byte, many times slower, for every tile of the sheet.)
+  if (hash) { try { const data = base64ToAb(file!.pictures![hash]!); url = data ? URL.createObjectURL(new Blob([data])) : ''; } catch { url = ''; } }
   shots.set(key, url);
   return url;
 }
@@ -133,8 +135,7 @@ export function fileBody(): string {
   const switches = offered.map(([key, label, unit]) => `<div class="row"><div class="name"><span>${label}</span><em>${has(key)}${unit}</em></div><div class="ctl"><button class="sw" role="switch" aria-checked="${take[key]}" data-act="가져오기 · ${key}"></button></div></div>`).join('');
   const all = bring.size === file.characters.length;
   const head = [fileName, file.from ? `${file.from}에서` : '', file.exported_at ? file.exported_at.slice(0, 10) : '', file.version < 2 ? '캐릭터만 든 파일' : ''].filter(Boolean).join(' · ');
-  return `<p class="hint">${esc(head)} · ${bring.size}/${file.characters.length}명 고름</p>`
-    + `<div class="headacts"><button class="btn sm" data-act="${all ? '전부 빼기' : '전부 고르기'}">${all ? '전부 빼기' : '전부 고르기'}</button></div>`
+  return pickHead(`${esc(head)} · ${bring.size}/${file.characters.length}명 고름`, all, all ? '전부 빼기' : '전부 고르기')
     + `<div class="grid picks tiles">${tiles}</div>`
     + `<div class="card"><div class="row col"><div class="name"><span>어디로</span><em>같은 캐릭터는 파일 것으로 바뀌어요</em></div><div class="ctl"><div class="seg">${[['session', '이 채팅'], ['global', '전역']].map(([value, label]) => `<button data-act="어디로 · ${value}" aria-pressed="${where === value}">${label}</button>`).join('')}</div></div></div>${switches}</div>`;
 }
@@ -147,13 +148,23 @@ export function fileAct(name: string): boolean {
   if (name === '어디로 · session' || name === '어디로 · global') { where = name.endsWith('global') ? 'global' : 'session'; redraw(); return true; }
   return false;
 }
-export async function runFile(): Promise<string> {
+/** Reading a file in is under way: a second press of the button starts no second one. */
+let running = false;
+export const fileRunning = (): boolean => running;
+/** `say`: what is being done, as it goes (kept on show until the next one). */
+export async function runFile(say: (text: string) => void = () => {}): Promise<string> {
   if (!file) throw new Error('파일을 먼저 골라 주세요');
   if (!bring.size) throw new Error('불러올 캐릭터를 골라 주세요');
+  if (running) throw new Error('불러오는 중이에요');
+  running = true;
+  try { return await readIn(file, say); } finally { running = false; }
+}
+async function readIn(file: Bundle, say: (text: string) => void): Promise<string> {
   const target = { session_id: '', ...actions()?.characterTarget?.() };
   if (where === 'session' && !target.session_id) throw new Error('봇과의 채팅을 연 뒤에 불러올 수 있어요');
   const open = await currentEmotionBot().catch(() => null);
-  const done = await readIntoRoster(file, bring, take, { scope: where, sessionId: target.session_id, bot: open });
+  const done = await readIntoRoster(file, bring, take, { scope: where, sessionId: target.session_id, bot: open, say });
+  say('목록을 다시 읽는 중…');
   await loadCharacters(true);
   const said = [`${done.people}명을 불러왔어요`, done.voices ? `목소리 카드 ${done.voices}장` : '', done.faces ? `감정 그림 ${done.faces}장` : '', done.pictures ? `그림 ${done.pictures}장` : '',
     take.faces && file.faces?.length && !open ? '감정 그림은 봇과의 채팅을 열어야 들어가요' : '', done.failed.length ? `못 한 것: ${done.failed.slice(0, 2).join(', ')}` : ''];

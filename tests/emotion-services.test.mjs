@@ -691,6 +691,43 @@ test('a character file carries the voice card, the faces and the pictures, and b
   } finally { delete globalThis.__OMNI_REPLY_STREAMING__; }
 });
 
+test('a file of many people is read in with one write of each part, and says how far it is', async () => {
+  const png = (seed) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...Array.from({ length: 120 }, (_, i) => (i * seed) & 255)]);
+  const f = await fixture();
+  globalThis.__OMNI_REPLY_STREAMING__ = () => false;
+  try {
+    const scope = unifiedSessionIdForCharacter('bot'), people = [];
+    for (let i = 1; i <= 6; i++) {
+      const ref = await f.api.putCharRefAsset(png(10 + i));
+      const row = await f.api.upsertCharacter(scope, { name: `사람${i}`, gender: 'girl', appearance: 'girl', ref_hash: ref.hash });
+      await f.api.replaceSprite(f.api.rosterFaceCard(row, 'bot:bot'), 'happy', f.bot, png(30 + i));
+      people.push(row);
+    }
+    const { json } = await f.api.writeBundle(people, 'session', { id: 'bot', name: 'Bot' }, { voices: true, faces: true, pictures: true });
+
+    // Another device. What it writes while the file is read in is counted: the modules (the pictures) and the bot (the roster).
+    const g = await fixture();
+    const wrote = { modules: 0, bot: 0 }, setDb = risuai.setDatabase, setChar = risuai.setCharacterToIndex;
+    risuai.setDatabase = async (...args) => { wrote.modules += 1; return setDb.apply(risuai, args); };
+    risuai.setCharacterToIndex = async (...args) => { wrote.bot += 1; return setChar.apply(risuai, args); };
+    const said = [];
+    const done = await g.api.readIntoRoster(g.api.readBundle(json, 'session'), new Set(people.map(row => row.id)), { voices: true, faces: true, pictures: true }, { scope: 'session', sessionId: scope, bot: g.bot, say: text => said.push(text) });
+    assert.deepEqual([done.people, done.faces, done.pictures, done.failed], [6, 6, 6, []]);
+    // Six people: the modules written twice (made ready for pictures, then all six put in) and the bot once (all six rows).
+    // One at a time it was a write of the modules for every picture and a write of the bot for every person.
+    assert.deepEqual(wrote, { modules: 2, bot: 1 });
+    const back = await g.api.listCharacters(scope);
+    for (const row of people) {
+      const here = back.find(one => one.id === row.id);
+      assert.equal(here?.name, row.name);
+      assert.equal(here.ref_hash, row.ref_hash, 'the picture is kept as it was, under the hash it had: not encoded again');
+      assert.ok((await g.api.getCharRefAssetBytes(here.ref_hash))?.byteLength);
+      assert.equal((await g.api.findSprite(g.api.rosterFaceCard(here, 'bot:bot'), 'happy', g.bot))?.source, 'omni');
+    }
+    for (const step of ['그림 저장 중 · 6/6', '캐릭터 6명 저장 중…', '감정 그림 저장 중 · 6/6']) assert.ok(said.includes(step), step);
+  } finally { delete globalThis.__OMNI_REPLY_STREAMING__; }
+});
+
 test('findSpriteKnown: a face known without the bot read (Omni\'s own, the bot\'s pictures as listed); undefined while they must be listed', async () => {
   const f = await fixture([['미선_sad', 'assets/sad.png', 'png']]);
   f.api.forgetEmotionPool();

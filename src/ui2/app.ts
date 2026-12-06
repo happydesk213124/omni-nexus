@@ -17,7 +17,7 @@ import { psGet, psSet } from '../storage/device-store';
 import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
 import { applyProposals, askFor, askScope, proposalsBody, propose, toggleProposal } from './ask';
 import { importBody, loadImport, makeFromText, runImport, toggleImport } from './chars-make';
-import { chooseFile, exportAct, exportBody, fileAct, fileBody, openExport, runExport, runFile } from './chars-file';
+import { chooseFile, exportAct, exportBody, fileAct, fileBody, fileRunning, openExport, runExport, runFile } from './chars-file';
 import { loadChatNote, loadNotePresets, NOTE_PRESET_FIELD, noteHasBefore, noteMainOptions, notePickOptions, notePresetAct, notePresetsBody, noteStyles, onChatNote } from './chatnote';
 import { onPlayState } from './play-state';
 import { forgetTell, loadTellPresets, tellAct, tellBelow, tellPresetChips } from './tell';
@@ -26,7 +26,7 @@ import { forgetNoteOutfits, loadNoteOutfits, NOTE_FIND_FIELD, noteOutfitsAct, no
 import { clearLog, clearScroll, logBody, logText, newsBody, probeBody, probeText, runProbe, scrollBody, scrollText } from './news';
 import { assetModules, assetsAct, assetsBelow, assetsCanCheck, assetsGoBack, assetsHasOptions, assetsOpen, assetsSearch, closeAssets, loadAssets, openAssets } from './assets';
 import { closeFaceEdit, FACE_ASSETS, faceEditAct, faceEditBody, faceEditFoot, faceEditImage, faceEditOpen, faceEditTitle, openFaceEdit } from './face-edit';
-import { adoptPicked, botsAct, botsBody, loadBots } from './chars-bots';
+import { adoptPicked, adoptRunning, botsAct, botsBody, loadBots } from './chars-bots';
 import { cleanPicked, loadOrphans, orphansBody, orphansPicked, pickedLines, toggleOrphan, toggleOrphanGroup } from './orphans';
 import { askRosterMove } from './roster-move';
 import { askWork, workAct, workBody, workFoot } from './work';
@@ -412,8 +412,10 @@ const HOOKS = {
     if (sheet?.key === 'charBots') {
       if (botsAct(name)) { ui.redraw(); return true; }
       if (name === '고른 캐릭터 가져오기') {
-        ui.toast('가져오는 중…');
-        void adoptPicked(listIsGlobal()).then(said => { ui.closeLayer('sheet'); ui.toast(said); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 160)));
+        // Said at the foot of the window as it goes, and kept there until the next (as a file read in).
+        if (adoptRunning()) { ui.toast('가져오는 중이에요', true); return true; }
+        ui.toast('가져오는 중…', true);
+        void adoptPicked(listIsGlobal(), text => ui.toast(text, true)).then(said => { ui.closeLayer('sheet'); ui.toast(said); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 160)));
         return true;
       }
     }
@@ -469,8 +471,10 @@ const HOOKS = {
     if (sheet?.key === 'charFile') {
       if (fileAct(name)) return true;
       if (name === '고른 캐릭터 불러오기') {
-        ui.toast('불러오는 중…');
-        void runFile().then(said => { ui.closeLayer('sheet'); ui.toast(said); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 160)));
+        // Each step is said at the foot of the window as it goes, and stays there until the next (a big file takes a while).
+        if (fileRunning()) { ui.toast('불러오는 중이에요', true); return true; }
+        ui.toast('불러오는 중…', true);
+        void runFile(text => ui.toast(text, true)).then(said => { ui.closeLayer('sheet'); ui.toast(said); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 160)));
         return true;
       }
     }

@@ -350,6 +350,28 @@ export async function matchTriggeredCharactersPayload(
 
 // ── writes ─────────────────────────────────────────────────────────────────
 
+/**
+ * Several people saved in one write of the roster (a character file read in). One at a time reads the roster and
+ * writes it for each: a bot's roster is in its lorebook, so that was the whole bot written once a person.
+ * In the order given: who was saved, or null for a row that is no character.
+ */
+export async function upsertCharacters(scope: string, raws: readonly unknown[], opts: UpsertOptions = {}): Promise<Array<CharacterRecord | null>> {
+  const scopeKey = cleanText(scope, 200) || GLOBAL_SCOPE;
+  let saved: Array<CharacterRecord | null> = raws.map(() => null);
+  if (!raws.some(raw => normalizeCharacterRecord(raw))) return saved;
+  await mutateCharacterRoster(scopeKey, rows => {
+    let now = rows;
+    saved = raws.map(raw => {
+      const next = normalizeCharacterRecord(raw) ? prepareCharacterUpsert(scopeKey, raw, characterRosterView(now, scopeKey), Date.now() / 1000, opts) : null;
+      if (!next) return null;
+      now = [...now.filter(row => !next.replacedIds.has(row.id)), next.saved];
+      return next.saved;
+    });
+    return now;
+  });
+  return saved;
+}
+
 export async function upsertCharacter(scope: string, raw: unknown, opts: UpsertOptions & { buffer?: boolean } = {}): Promise<CharacterRecord | null> {
   if (!normalizeCharacterRecord(raw)) return null;
   const scopeKey = cleanText(scope, 200) || GLOBAL_SCOPE;

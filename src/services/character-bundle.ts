@@ -12,9 +12,9 @@ import { rosterFaceCard, rosterOwner } from '../domain/emotion/face-owner';
 import { ttsNameKey } from '../domain/tts/identity';
 import { loadEmotionData } from '../storage/emotion-store';
 import { loadTtsData, saveTtsData } from '../storage/tts-store';
-import { getCharRefAssetBytes, putCharRefAsset } from './char-ref-module';
-import { listCharacters, upsertCharacter } from './characters';
-import { replaceSprite, type EmotionBot } from './emotion-assets';
+import { charRefHashesHere, getCharRefAssetBytes, putCharRefAssets } from './char-ref-module';
+import { listCharacters, upsertCharacters } from './characters';
+import { replaceSprites, type EmotionBot } from './emotion-assets';
 
 /**
  * 캐릭터 ⋯ › 파일로 (domain/character/bundle.ts): the people picked written to one file with their voice cards, the
@@ -76,45 +76,67 @@ export async function writeBundle(records: readonly CharacterRecord[], scope: 's
   return { json: JSON.stringify(doc), count: { voices: voices.length, faces: faces.length, pictures: Object.keys(pictures).length }, missing };
 }
 
-export interface BundleTarget { scope: 'session' | 'global'; sessionId: string; bot: EmotionBot | null }
+/** `say`: told what is being done as it goes (a long file takes a while), for whoever shows it. */
+export interface BundleTarget { scope: 'session' | 'global'; sessionId: string; bot: EmotionBot | null; say?: (text: string) => void }
 export interface BundleResult { people: number; voices: number; faces: number; pictures: number; failed: string[] }
 /**
  * The people picked from a file, into this chat or 전역, each with what was asked of theirs. A person whose id is
  * here already is written over (as a list file always did); one without an id gets one. Their pictures first, so
  * each row names the hash its picture has here; then the rows, their voice cards, and their faces (only with a bot
  * open: they are its assets). One part failing stops none of the others: what failed is named.
+ * Each part is written once for everyone: the pictures in one write of their module, the people in one write of the
+ * roster, the faces in one write of what was made. A file of many people took a write of each for every one of them.
  */
 export async function readIntoRoster(bundle: Bundle, picked: ReadonlySet<string>, parts: BundleParts, target: BundleTarget): Promise<BundleResult> {
   const result: BundleResult = { people: 0, voices: 0, faces: 0, pictures: 0, failed: [] };
   const fail = (what: string, error: unknown): void => { result.failed.push(`${what}: ${String((error as Error)?.message || error).slice(0, 80)}`); };
   const people = bundle.characters.filter(row => picked.has(String(row.id || row.name)));
+  const say = target.say ?? ((): void => {});
   const hashes = new Map<string, string>();
-  if (parts.pictures) for (const hash of new Set(people.flatMap(pictureHashes))) {
-    const data = bundle.pictures?.[hash];
-    if (!data) continue;
-    try {
+  if (parts.pictures) {
+    const wanted = [...new Set(people.flatMap(pictureHashes))].filter(hash => bundle.pictures?.[hash]);
+    // Which are here already is asked once (asked of each, a picture not here read the module's list again every time).
+    const known = wanted.length ? await charRefHashesHere().catch(() => new Set<string>()) : new Set<string>();
+    const fresh: string[] = [];
+    for (const hash of wanted) {
       // Already here (this device, or brought in before): the same hash, nothing stored twice.
-      if ((await getCharRefAssetBytes(hash).catch(() => null))?.byteLength) { result.pictures++; continue; }
-      const stored = await putCharRefAsset(base64ToBytes(data));
-      hashes.set(hash, stored.hash); result.pictures++;
-    } catch (error) { fail('그림', error); }
+      if (known.has(hash) && (await getCharRefAssetBytes(hash).catch(() => null))?.byteLength) result.pictures++;
+      else fresh.push(hash);
+    }
+    if (fresh.length) {
+      say(`그림 저장 중 · 0/${fresh.length}`);
+      try {
+        const stored = await putCharRefAssets(fresh.map(hash => ({ bytes: base64ToBytes(bundle.pictures![hash]!), hash })), done => say(`그림 저장 중 · ${done}/${fresh.length}`));
+        stored.forEach((one, at) => {
+          if (one instanceof Error) { fail('그림', one); return; }
+          if (one.hash !== fresh[at]) hashes.set(fresh[at]!, one.hash);
+          result.pictures++;
+        });
+      } catch (error) { fail('그림', error); }
+    }
   }
   const scopeId = target.scope === 'global' ? GLOBAL_SCOPE : target.sessionId;
   if (!scopeId) throw new Error('봇과의 채팅을 연 뒤에 불러올 수 있어요');
   const ids = new Map<string, string>();
   // The same person here (by id, else by name) is written over, not doubled: a bot loaded again gives its people new ids.
   const there = await listCharacters(scopeId).catch(() => [] as CharacterRecord[]);
-  for (const row of people) {
+  say(`캐릭터 ${people.length}명 저장 중…`);
+  // A picture stored again here under another hash is named by that one; one not brought keeps its hash (this
+  // device may have it: a file read back where it was written).
+  const rows = people.map(row => {
     const same = there.find(person => row.id && person.id === row.id) ?? there.find(person => person.name === row.name);
-    const id = String(same?.id || row.id || '') || `new_${uuid()}`;
-    // A picture stored again here under another hash is named by that one; one not brought keeps its hash (this
-    // device may have it: a file read back where it was written).
-    const named = withHashes(row, hashes);
-    try { await upsertCharacter(scopeId, { ...named, id }); ids.set(String(row.id || row.name), id); result.people++; }
-    catch (error) { fail(row.name, error); }
-  }
+    return { ...withHashes(row, hashes), id: String(same?.id || row.id || '') || `new_${uuid()}` };
+  });
+  try {
+    const saved = await upsertCharacters(scopeId, rows);
+    people.forEach((row, at) => {
+      if (saved[at]) { ids.set(String(row.id || row.name), rows[at]!.id); result.people++; }
+      else fail(row.name, '저장하지 못했어요');
+    });
+  } catch (error) { fail('캐릭터', error); }
   const cards = new Map<string, TtsCharacter>();
   if (parts.voices && bundle.voices?.length) {
+    say('목소리 카드 저장 중…');
     try {
       const data = await loadTtsData();
       for (const { character, card } of bundle.voices) {
@@ -130,14 +152,20 @@ export async function readIntoRoster(bundle: Bundle, picked: ReadonlySet<string>
     } catch (error) { fail('목소리 카드', error); }
   }
   if (parts.faces && bundle.faces?.length && target.bot) {
-    for (const face of bundle.faces) {
+    const bot = target.bot, theirs = bundle.faces.flatMap(face => {
       const id = ids.get(face.character);
-      if (!id) continue;
+      if (!id) return [];
       const row = people.find(person => String(person.id || person.name) === face.character)!;
       // Whose they are here: their voice card when it came along, else their own (face-owner.ts).
-      const owner = cards.get(face.character) ?? rosterFaceCard({ ...row, id }, target.scope === 'global' ? 'global' : `bot:${target.bot.id}`);
-      try { await replaceSprite(owner, face.face, target.bot, base64ToBytes(face.data), face.costume ?? 0); result.faces++; }
-      catch (error) { fail(`${row.name} · ${face.face}`, error); }
+      const card = cards.get(face.character) ?? rosterFaceCard({ ...row, id }, target.scope === 'global' ? 'global' : `bot:${bot.id}`);
+      return [{ row, face, card }];
+    });
+    if (theirs.length) {
+      say(`감정 그림 저장 중 · 0/${theirs.length}`);
+      try {
+        const put = await replaceSprites(theirs.map(({ face, card }) => ({ card, face: face.face, bytes: base64ToBytes(face.data), costume: face.costume ?? 0 })), bot, done => say(`감정 그림 저장 중 · ${done}/${theirs.length}`));
+        put.forEach((one, at) => { if (one instanceof Error) fail(`${theirs[at]!.row.name} · ${theirs[at]!.face.face}`, one); else result.faces++; });
+      } catch (error) { fail('감정 그림', error); }
     }
   }
   return result;

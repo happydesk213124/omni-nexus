@@ -390,6 +390,13 @@ h2:first-child { margin-top: 12px; }
 .hit.pick .tick { flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 6px; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 800; border: 2px solid var(--mute); color: var(--accent-ink); }
 .hit.pick.cur .tick { background: var(--accent); border-color: var(--accent); }
 .orphhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 4px 0; }
+/* a pick sheet's head (파일로 내보내기 · 불러오기, 다른 봇에서 가져오기): what is picked and how many, and 전체 선택 at its
+   right: ○ until every one is ticked, ✓ and lit then */
+.pickhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 4px 0; }
+.pickhead .hint { margin: 0; min-width: 0; }
+.pickhead .btn { flex: none; }
+/* a hint that says something is being read: a turning ring before the words */
+.hint.busy::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -2px; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; animation: playspin .75s linear infinite; }
 .orphhead b { font-size: var(--f-m); }
 .orphgroup { margin-top: 14px; }
 .orphtitle { display: flex; width: 100%; justify-content: space-between; align-items: center; padding: 0 4px 6px; font-size: var(--f-s); color: var(--mute); font-weight: 700; }
@@ -3922,7 +3929,8 @@ function demoHtml(d) {
   return state + (d.tags ? tags(d.tags) : '') + `<div class="cap"><span class="a">${d.off || ''}</span><span class="b">${d.on || ''}</span></div>` + tiles;
 }
 setInterval(() => document.querySelectorAll('.demo:not(.still)').forEach(demo => { const on = demo.classList.toggle('on'); $('.sw', demo)?.setAttribute('aria-checked', on); }), 1700);
-function toast(text) { const el = $('#toast'); el.textContent = text; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1400); }
+/* `stay`: a step of something long (a file being read in). It is kept on show until the next toast takes its place. */
+function toast(text, stay) { const el = $('#toast'); el.textContent = text; el.classList.add('on'); clearTimeout(toast.t); if (!stay) toast.t = setTimeout(() => el.classList.remove('on'), 1400); }
 
 document.addEventListener('click', event => {
   if (skipClick) { skipClick = false; return; }

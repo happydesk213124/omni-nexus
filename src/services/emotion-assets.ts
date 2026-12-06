@@ -402,6 +402,31 @@ export async function replaceSprite(c: TtsCharacter, face: string, bot: EmotionB
   notify();
   return { face, name, path, source: 'omni', ...(costume ? { costume } : {}) };
 }
+/**
+ * Several faces put in at once (a character file read in). Each picture is saved as replaceSprite saves it; what was
+ * made is written once at the end, not once a face. In the order given: the sprite, or the Error that face met.
+ */
+export async function replaceSprites(list: ReadonlyArray<{ card: TtsCharacter; face: string; bytes: Uint8Array; costume?: number }>, bot: EmotionBot, each?: (done: number) => void): Promise<Array<EmotionSprite | Error>> {
+  const host = risuHost(), out: Array<EmotionSprite | Error> = [];
+  if (!host?.saveAsset) throw new Error('Risu 에셋 저장을 쓸 수 없습니다.');
+  const data = emotionData();
+  let made = false;
+  for (const { card, face, bytes, costume = 0 } of list) {
+    try {
+      if (!bytes.byteLength) throw new Error('그림이 비어 있습니다.');
+      const path = normalizeAssetPath(cleanText(await host.saveAsset(bytes.slice()), 800));
+      if (!path) throw new Error('감정 에셋 파일을 저장하지 못했습니다.');
+      const name = emotionAssetName(card.name, face, sniffImageMime(bytes) === 'image/webp' ? 'webp' : 'png', costume);
+      data.made = [...data.made.filter(m => !(m.bot === bot.id && m.person === card.id && m.face === face && (m.costume ?? 0) === costume)), { bot: bot.id, person: card.id, face, name, path, registered: false, at: Date.now(), ...(costume ? { costume } : {}) }];
+      failures.delete(spriteJobKey(bot.id, card.id, face, costume));
+      made = true;
+      out.push({ face, name, path, source: 'omni', ...(costume ? { costume } : {}) });
+    } catch (error) { out.push(error instanceof Error ? error : new Error(String(error))); }
+    each?.(out.length);
+  }
+  if (made) { await saveEmotionData(); registerWhenIdle(); notify(); }
+  return out;
+}
 async function remember(owner: string, person: string, face: string, name: string, path: string, costume = 0, from = ''): Promise<void> {
   const data = emotionData();
   data.made = [...data.made.filter(m => !(m.bot === owner && m.person === person && m.face === face && (m.costume ?? 0) === costume)), { bot: owner, person, face, name, path, registered: false, at: Date.now(), ...(costume ? { costume } : {}), ...(from ? { from } : {}) }];

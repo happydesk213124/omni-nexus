@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  charRefHashesHere,
   clearAllCharRefModuleAssets,
   getCharRefAssetBytes,
   putCharRefAsset,
+  putCharRefAssets,
   refreshCharRefAssetIndex,
   resetCharRefModuleState,
   setKnownCharRefCount,
@@ -93,6 +95,32 @@ test('char ref module refuses to clear a list it could not read', async () => {
   } finally {
     resetCharRefModuleState();
   }
+});
+
+// A character file read in: its pictures go in with one read and one write of the modules, however many there are
+// (one at a time read and wrote every module for each picture).
+test('several pictures are put in with one write of the module', async () => {
+  const host = createHost();
+  globalThis.risuai = host;
+  const first = await putCharRefAsset(webpBytes);
+  let reads = 0;
+  const read = host.getDatabase;
+  host.getDatabase = async () => { reads += 1; return read(); };
+  host.setDatabaseCalls.length = 0;
+  const savedBefore = host.saveAssetCalls, steps = [];
+  const third = Uint8Array.from([...webpBytes.slice(0, -1), 0x02]);
+  const out = await putCharRefAssets([{ bytes: webpBytes, hash: first.hash }, { bytes: secondWebpBytes }, { bytes: third }, { bytes: new Uint8Array(0) }, { bytes: third }], done => steps.push(done));
+
+  assert.equal(host.setDatabaseCalls.length, 1, 'one write for all of them');
+  assert.equal(reads, 1, 'and one read');
+  assert.equal(host.saveAssetCalls - savedBefore, 2, 'the one already here is not saved again, nor the same bytes twice in one run');
+  assert.deepEqual([out[0].hash, out[0].path], [first.hash, first.path]);
+  assert.ok(out[3] instanceof Error, 'an empty picture is an Error in its place, and stops none of the others');
+  assert.deepEqual([out[4].hash, out[4].path], [out[2].hash, out[2].path]);
+  assert.deepEqual(steps, [1, 2, 3, 4, 5], 'told after each');
+  assert.equal(host.db.modules[0].assets.length, 3);
+  assert.deepEqual([...await charRefHashesHere()].sort(), [out[0].hash, out[1].hash, out[2].hash].sort());
+  assert.deepEqual(new Uint8Array(await getCharRefAssetBytes(out[2].hash)), third);
 });
 
 test('char ref module records the exact Risu v3 returned path', async () => {

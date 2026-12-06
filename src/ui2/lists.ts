@@ -9,7 +9,8 @@ export type Item = [name: string, sub: string, tag: string, id: string, img?: st
 export interface Query { key: string; find: string; scope: number }
 
 export interface ListTools {
-  toast: (text: string) => void;
+  /** `stay`: kept on show until the next one (a step of something long). */
+  toast: (text: string, stay?: boolean) => void;
   redraw: () => void;
   /** Asks in the shell's small sheet; `run` only after a yes. */
   confirm: (question: string, run: () => Promise<void>) => void;
@@ -95,6 +96,12 @@ export const NEW_FOLDER = 'ui-new-folder';
 const esc = (text: unknown): string => String(text ?? '').replace(/[&<>"]/g, mark => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[mark]!));
 
 /** The sheet that moves items: every folder as a row to tap, and a place to make one. */
+/**
+ * A pick sheet's head: what is picked and how many (markup, already escaped), with 전체 선택 at its right. ○ until
+ * every one is ticked, ✓ then; a press ticks them all, or unticks them all when they all are (`act`: what it sends).
+ */
+export const pickHead = (hint: string, all: boolean, act: string): string => `<div class="pickhead"><p class="hint">${hint}</p><button class="btn sm${all ? ' pri' : ''}" data-act="${esc(act)}" aria-pressed="${all}">${all ? '✓' : '○'} 전체 선택</button></div>`;
+
 export function moveBody(provider: Provider, typed: unknown, onlyNew = false): string {
   // 새 폴더 from the ⋯ menu: nothing is being moved, so only the name is asked.
   if (onlyNew) return `<section><h2>새 폴더</h2><div class="card"><div class="row col"><div class="name"><span>이름</span></div><div class="ctl"><input class="field" data-in="${NEW_FOLDER}" placeholder="폴더 이름" value="${esc(typed)}"><button class="btn sm pri" data-act="새 폴더 만들기">만들기</button></div></div></div></section>`;

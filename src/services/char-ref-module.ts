@@ -286,14 +286,32 @@ async function readAssetBytes(path: string): Promise<ArrayBuffer | null> {
   }
 }
 
-export async function putCharRefAsset(
-  bytes: BytesLike,
-  opts?: { quality?: number; maxWidth?: number },
-): Promise<{ hash: string; bytes: ArrayBuffer; path: string }> {
+type StoredRef = { hash: string; bytes: ArrayBuffer; path: string };
+type ReadyRef = { hash: string; stored: ArrayBuffer };
+
+/**
+ * A picture as the store keeps it, and the hash it is named by. One that carries the hash it was kept under (a
+ * character file's) and still has it is a stored picture already: it goes in as it is. Encoding it again would give
+ * it other bytes and another name, and cost a decode and an encode for every picture of the file.
+ */
+async function readyCharRef(bytes: BytesLike, opts?: { quality?: number; maxWidth?: number; hash?: string }): Promise<ReadyRef> {
+  const named = sanitizeHash(opts?.hash);
+  if (named) {
+    const kept = u8ToArrayBuffer(asU8(bytes));
+    if (kept.byteLength >= MIN_IMAGE_BYTES && sanitizeHash(await sha256Hex(kept)) === named) return { hash: named, stored: kept };
+  }
   const stored = await encodeCharRefWebp(bytes, opts?.quality, opts?.maxWidth);
   if (stored.byteLength < MIN_IMAGE_BYTES) throw new Error('참고 이미지가 비어 있습니다');
   const hash = sanitizeHash(await sha256Hex(stored));
   if (!hash) throw new Error('참고 이미지 해시를 만들지 못했습니다');
+  return { hash, stored };
+}
+
+/**
+ * The pictures put in the module: the database is read once and written once, however many there are (one picture
+ * at a time read and wrote every module for each). A picture that fails is an Error in its place; the rest go in.
+ */
+async function storeCharRefs(list: ReadonlyArray<ReadyRef | Error>, each?: (done: number) => void): Promise<Array<StoredRef | Error>> {
   if (!hostHas('getDatabase') || !hostHas('setDatabase')) {
     throw new Error('모듈을 쓰려면 getDatabase / setDatabase가 필요합니다');
   }
@@ -309,72 +327,109 @@ export async function putCharRefAsset(
   if (!unloaded) rebuildIndex(idx >= 0 ? parseCharRefModuleAssets(modules[idx]!.assets) : []);
   const enabled = asUnknownArray(db.enabledModules).map((id) => cleanText(id, 200)).filter(Boolean);
   const moduleEnabled = enabled.includes(CHAR_REF_MODULE_ID) || enabled.includes(CHAR_REF_MODULE_NS);
-  const existing = assetIndex.get(hash) || '';
-  if (existing) {
-    const check = await readAssetBytes(existing);
-    if (check && check.byteLength >= MIN_IMAGE_BYTES) {
-      if (!moduleEnabled) {
-        enabled.push(CHAR_REF_MODULE_ID);
-        await writeHostDatabase({ modules: modules as never, enabledModules: enabled as string[] });
+  // The module's list as it will be written: the module itself is touched only at the one write below.
+  const assets = idx >= 0 ? parseCharRefModuleAssets(modules[idx]!.assets) : [], was = assets.slice();
+  const out: Array<StoredRef | Error> = [];
+  let added = false, here = false;
+  for (const item of list) {
+    try {
+      if (item instanceof Error) throw item;
+      const { hash, stored } = item;
+      const existing = assetIndex.get(hash) || '';
+      const check = existing ? await readAssetBytes(existing) : null;
+      if (check && check.byteLength >= MIN_IMAGE_BYTES) { here = true; out.push({ hash, bytes: stored, path: existing }); continue; }
+      const ext = storeExtFromBytes(stored);
+      const name = charRefAssetName(hash, ext);
+      const payload = copyBytes(stored);
+      const path = normalizeAssetPath(cleanText(await host.saveAsset!(payload), 800));
+      if (!path) throw new Error('모듈 에셋 저장에 실패했습니다');
+      const readBack = await readAssetBytes(path);
+      if (!readBack || readBack.byteLength < MIN_IMAGE_BYTES) {
+        throw new Error('저장한 참고 이미지를 다시 읽지 못했습니다');
       }
-      return { hash, bytes: stored, path: existing };
+      const sameHashIndex = assets.findIndex((row) => hashFromCharRefAssetName(row[0]) === hash);
+      if (sameHashIndex >= 0) {
+        assets[sameHashIndex] = [name, path, name];
+      } else {
+        assets.push([name, path, name]);
+      }
+      // Known from here on (a later picture of this run with the same bytes is not saved twice). With an unloaded
+      // list this is all there is: the bytes are saved and read back, so the path is handed to the roster and this
+      // session resolves it from memory. Committing would trade every existing reference image for these.
+      assetIndex.set(hash, path);
+      if (unloaded) dbg('char_ref.module.assets.unloaded', { hash: hash.slice(0, 12), known: knownCharRefCount(), background: true }, 'warn');
+      else dbg('char_ref.module.put', { hash: hash.slice(0, 12), bytes: stored.byteLength, ext, path });
+      added = true;
+      out.push({ hash, bytes: stored, path });
+    } catch (error) {
+      out.push(error instanceof Error ? error : new Error(String(error)));
+    } finally { each?.(out.length); }
+  }
+  if (added && !unloaded) {
+    if (idx < 0) {
+      modules.push({
+        id: CHAR_REF_MODULE_ID,
+        name: CHAR_REF_MODULE_NAME,
+        description: '캐릭터 참고이미지. Inlay가 관리합니다.',
+        namespace: CHAR_REF_MODULE_NS,
+        hideIcon: false,
+        lorebook: [],
+        assets: [],
+      });
+      idx = modules.length - 1;
     }
-  }
-
-  const ext = storeExtFromBytes(stored);
-  const name = charRefAssetName(hash, ext);
-  const payload = copyBytes(stored);
-  const path = normalizeAssetPath(cleanText(await host.saveAsset!(payload), 800));
-  if (!path) throw new Error('모듈 에셋 저장에 실패했습니다');
-  const readBack = await readAssetBytes(path);
-  if (!readBack || readBack.byteLength < MIN_IMAGE_BYTES) {
-    throw new Error('저장한 참고 이미지를 다시 읽지 못했습니다');
-  }
-
-  if (idx < 0) {
-    modules.push({
+    modules[idx] = {
+      ...modules[idx],
       id: CHAR_REF_MODULE_ID,
       name: CHAR_REF_MODULE_NAME,
-      description: '캐릭터 참고이미지. Inlay가 관리합니다.',
       namespace: CHAR_REF_MODULE_NS,
       hideIcon: false,
-      lorebook: [],
-      assets: [],
-    });
-    idx = modules.length - 1;
-  }
-  const assets = parseCharRefModuleAssets(modules[idx]!.assets);
-  const sameHashIndex = assets.findIndex((row) => hashFromCharRefAssetName(row[0]) === hash);
-  if (sameHashIndex >= 0) {
-    assets[sameHashIndex] = [name, path, name];
-  } else {
-    assets.push([name, path, name]);
-  }
-  modules[idx] = {
-    ...modules[idx],
-    id: CHAR_REF_MODULE_ID,
-    name: CHAR_REF_MODULE_NAME,
-    namespace: CHAR_REF_MODULE_NS,
-    hideIcon: false,
-    lorebook: Array.isArray(modules[idx]?.lorebook) ? modules[idx]!.lorebook : [],
-    assets,
-  };
-  if (!moduleEnabled) {
+      lorebook: Array.isArray(modules[idx]?.lorebook) ? modules[idx]!.lorebook : [],
+      assets,
+    };
+    if (!moduleEnabled) enabled.push(CHAR_REF_MODULE_ID);
+    // Not written: the index says what the module holds, not what this run meant it to.
+    try { await writeHostDatabase({ modules: modules as never, enabledModules: enabled as string[] }); }
+    catch (error) { rebuildIndex(was); throw error; }
+    rebuildIndex(assets);
+  } else if (here && !moduleEnabled) {
+    // Nothing new to write, but a picture already here is asked for while its module is switched off: on again.
     enabled.push(CHAR_REF_MODULE_ID);
+    await writeHostDatabase({ modules: modules as never, enabledModules: enabled as string[] });
   }
-  if (unloaded) {
-    // The bytes are saved and read back, so hand the path to the roster and let
-    // this session resolve it from memory. Committing would trade every existing
-    // reference image for this one.
-    assetIndex.set(hash, path);
-    dbg('char_ref.module.assets.unloaded', { hash: hash.slice(0, 12), known: knownCharRefCount(), background: true }, 'warn');
-    return { hash, bytes: stored, path };
-  }
-  await writeHostDatabase({ modules: modules as never, enabledModules: enabled as string[] });
-  rebuildIndex(assets);
-  dbg('char_ref.module.put', { hash: hash.slice(0, 12), bytes: stored.byteLength, ext, path });
-  return { hash, bytes: stored, path };
+  return out;
   });
+}
+
+export async function putCharRefAsset(
+  bytes: BytesLike,
+  opts?: { quality?: number; maxWidth?: number },
+): Promise<{ hash: string; bytes: ArrayBuffer; path: string }> {
+  const [done] = await storeCharRefs([await readyCharRef(bytes, opts)]);
+  if (!done || done instanceof Error) throw done ?? new Error('모듈 에셋 저장에 실패했습니다');
+  return done;
+}
+
+/**
+ * Several pictures at once (a character file read in), each with the hash it was kept under where it came from.
+ * In the order given: what was stored, or the Error that picture met. `each` is told how many are done.
+ */
+export async function putCharRefAssets(
+  list: ReadonlyArray<{ bytes: BytesLike; hash?: string }>,
+  each?: (done: number) => void,
+): Promise<Array<{ hash: string; bytes: ArrayBuffer; path: string } | Error>> {
+  const ready: Array<ReadyRef | Error> = [];
+  for (const item of list) {
+    try { ready.push(await readyCharRef(item.bytes, { hash: item.hash })); }
+    catch (error) { ready.push(error instanceof Error ? error : new Error(String(error))); }
+  }
+  return storeCharRefs(ready, each);
+}
+
+/** The hashes of the pictures the module holds, read once: who asks about many of them asks this, not each in turn. */
+export async function charRefHashesHere(): Promise<ReadonlySet<string>> {
+  await refreshCharRefAssetIndex().catch(() => assetIndex);
+  return new Set(assetIndex.keys());
 }
 
 export async function getCharRefAssetBytes(hash: unknown): Promise<ArrayBuffer | null> {
