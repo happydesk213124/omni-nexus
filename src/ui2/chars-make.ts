@@ -7,8 +7,8 @@ import { listIsGlobal, loadCharacters } from './lists-chars';
  * 캐릭터 ⋯: two ways the 그림 태그 · 에셋 model fills the roster, as sheets of the shell.
  *  - 모델에게 만들게 하기: a description goes to `/v1/characters/create-from-description`, which writes looks for the
  *    people in it and adds them (1.x's 「LLM 추가」).
- *  - 로어북에서 가져오기 · 페르소나에서 가져오기: the entries of this bot's lorebook picked for drawing, or the reader's
- *    personas (tiles with their pictures), are listed (`/v1/characters/import-picker`); the ones chosen go to
+ *  - 페르소나에서 가져오기: the reader's personas (tiles with their pictures) are listed
+ *    (`/v1/characters/import-picker`); the ones chosen go to
  *    `/v1/characters/import-fill`, which reads each and adds a character for it (1.x's 「불러오기」).
  * Both spend a model call, so neither starts by itself: each has its own button.
  */
@@ -34,7 +34,7 @@ export async function makeFromText(text: string, global: boolean): Promise<strin
   return reply.names?.length ? `${reply.names.join(', ')} 추가했어요` : reply.message || '추가했어요';
 }
 
-let picks: Pick[] = [], loaded = false, failed = '', mode: ImportKind = 'lore';
+let picks: Pick[] = [], loaded = false, failed = '', mode: ImportKind = 'persona';
 const chosen = new Set<string>();
 const keyOf = (pick: Pick): string => `${pick.kind}:${pick.id}`;
 // The personas' own pictures (Risu's persona icons) as object URLs once read, by picture path; and by persona id.
@@ -42,11 +42,12 @@ const faces = new Map<string, string>(), faceOf = new Map<string, string>();
 let redraw: () => void = () => {};
 
 /**
- * 로어북에서 가져오기 (`lore`: this bot's lorebook entries picked for drawing) and 페르소나에서 가져오기 (`persona`: the
- * reader's Risu personas, as tiles with their pictures): two sheets, each read when it opens.
+ * 페르소나에서 가져오기: the reader's Risu personas, as tiles with their pictures, read when the sheet opens. (The
+ * bot's lorebook has its own sheet: chars-lore.ts.)
  */
-export type ImportKind = 'lore' | 'persona';
-export async function loadImport(changed: () => void, kind: ImportKind = 'lore'): Promise<void> {
+export type ImportKind = 'persona';
+export async function loadImport(changed: () => void): Promise<void> {
+  const kind: ImportKind = 'persona';
   loaded = false; failed = ''; picks = []; chosen.clear(); mode = kind; redraw = changed;
   changed();
   const target = where(), t = encodeURIComponent;
@@ -54,11 +55,11 @@ export async function loadImport(changed: () => void, kind: ImportKind = 'lore')
     const reply = (await ask()(`/v1/characters/import-picker?kind=${asked}&character_id=${t(target.character_id)}`).catch(() => null)) as { items?: Array<Record<string, unknown>> } | null;
     return (reply?.items || []).map(row => ({ kind: String(row.kind || asked), id: String(row.id || ''), name: String(row.name || ''), preview: String(row.preview || ''), badge: String(row.badge || '') })).filter(row => row.id);
   };
-  try { picks = kind === 'persona' ? await list('persona') : target.character_id ? await list('session') : []; }
+  try { picks = await list('persona'); }
   catch (error) { failed = String((error as Error)?.message || error); }
   loaded = true;
   changed();
-  if (kind === 'persona') void readFaces(picks);
+  void readFaces(picks);
 }
 /** Each persona's picture, one after another behind the tiles; one already read is not read again. */
 async function readFaces(list: Pick[]): Promise<void> {
@@ -88,9 +89,7 @@ export function importBody(): string {
     }).join('');
     return `<p class="hint">고른 페르소나를 글 모델이 읽어 ${where}로 만들어요 · ${chosen.size}명 고름</p><div class="grid picks tiles persona">${tiles}</div>`;
   }
-  if (!picks.length) return '<p class="hint">가져올 로어북 항목이 없어요. 봇의 로어북 항목은 그림 › 무엇을 참고할까에서 고른 것만 나와요.</p>';
-  const rows = picks.map(pick => `<button class="hit${chosen.has(keyOf(pick)) ? ' cur' : ''}" data-act="가져올 것 · ${esc(keyOf(pick))}">${esc(pick.name)}${pick.preview ? `<em>${esc(pick.preview.slice(0, 60))}</em>` : ''}</button>`).join('');
-  return `<p class="hint">고른 항목을 글 모델이 읽어 ${where}로 만들어요 · ${chosen.size}개 고름</p><div class="card lines">${rows}</div>`;
+  return '';
 }
 /** A tap on a row of the sheet: picked, or no longer. */
 export function toggleImport(key: string): boolean {

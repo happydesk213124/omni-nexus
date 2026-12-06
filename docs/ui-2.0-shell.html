@@ -395,6 +395,22 @@ h2:first-child { margin-top: 12px; }
 .pickhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 4px 0; }
 .pickhead .hint { margin: 0; min-width: 0; }
 .pickhead .btn { flex: none; }
+.pickhead .pair { display: flex; gap: 6px; flex: none; }
+.pickhead .btn[disabled] { opacity: .45; pointer-events: none; }
+/* 로어북 관리 및 가져오기: a lorebook entry has no picture, so its tile is its words (title, keys, how it begins) */
+.lorehelp { line-height: 1.55; }
+.lorehelp b { color: var(--text); font-weight: 600; }
+.loretabs { margin: 10px 0 0; }
+.grid.picks.lore { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.loretile { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; min-height: 108px; padding: 10px 12px; border-radius: 14px; background: var(--panel-2); color: var(--text); text-align: left; }
+.loretile.on { outline: 2px solid var(--accent); outline-offset: -2px; }
+.loretile b { max-width: 100%; padding-right: 26px; font-size: var(--f-s); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.loretile span { max-width: 100%; font-size: 11.5px; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.loretile em { font-style: normal; font-size: 12px; line-height: 1.4; color: var(--mute); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.loretile .check { position: absolute; top: 8px; right: 8px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 800; background: var(--bg); border: 2px solid var(--mute); color: var(--accent-ink); }
+.loretile.on .check { background: var(--accent); border-color: var(--accent); }
+.loretile .mark { margin-top: auto; height: 18px; padding: 0 7px; border-radius: 999px; font-style: normal; font-size: 10.5px; line-height: 18px; font-weight: 700; background: var(--ok); color: #05130c; }
+.loretile .mark.info { background: color-mix(in srgb, var(--text) 18%, transparent); color: var(--text); }
 /* a hint that says something is being read: a turning ring before the words */
 .hint.busy::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -2px; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; animation: playspin .75s linear infinite; }
 .orphhead b { font-size: var(--f-m); }
@@ -1548,7 +1564,7 @@ const menuOf = extra => ({ title: arg => `${arg} 더 보기`, sections: [{ t: '�
   { n: '내보내기 · 불러오기', k: 'nav', note: '백업으로', go: 'backup' },
 ] }] });
 SHEETS['menu:스타일'] = menuOf([['그림 파일에서 스타일 읽기', '이미지 프리셋 로드'], ['봇 · 모듈에서 가져오기', '에셋에서 · 모듈에서']]);
-SHEETS['menu:캐릭터'] = menuOf([['모델에게 만들게 하기', 'LLM한테 시키기'], ['다른 봇에서 가져오기', '다른 봇 ▾'], ['로어북에서 가져오기', '로어북 · 페르소나에서 가져오기'], ['페르소나에서 가져오기', '로어북 · 페르소나에서 가져오기']]);
+SHEETS['menu:캐릭터'] = menuOf([['모델에게 만들게 하기', 'LLM한테 시키기'], ['다른 봇에서 가져오기', '다른 봇 ▾'], ['로어북 관리 및 가져오기', '로어북 · 페르소나에서 가져오기 · 캐릭터 로어북 · 자동채우기'], ['페르소나에서 가져오기', '로어북 · 페르소나에서 가져오기']]);
 SHEETS['menu:갤러리'] = menuOf([['고른 그림 ZIP으로', '선택ZIP'], ['크게 보기', '보통 / 크게']]);
 SHEETS['menu:목소리'] = menuOf([['모델에게 정리 맡기기', 'LLM에게 시키기'], ['서버 · 계정에서 불러오기', '서버 목소리 가져오기 · 목록 불러오기'], ['빈 정보 채우기', '빈 정보 채우기']]);
 SHEETS['menu:음악'] = menuOf([['모델에게 정리 맡기기', 'LLM에게 시키기'], ['예제 불러오기', '예제 불러오기'], ['미리 받아 두기', '미리 받기']]);
@@ -2248,8 +2264,10 @@ SHEETS.charFolder = { title: arg => arg, sub: '바로 저장', sections: [
     { id: 'cfdAttire', n: '윗옷', k: 'text', v: '' }, { id: 'cfdBottoms', n: '아래옷', k: 'text', v: '' }, { id: 'cfdAccessories', n: '소품 · 무기', k: 'text', v: '' },
   ] },
 ] };
-/* 캐릭터 ⋯ › 로어북에서 가져오기: 고른 로어북 항목을 글 모델이 읽어 캐릭터로 만든다 */
-SHEETS.charImport = { title: () => '로어북에서 가져오기', html: () => `<p class="hint">고른 항목을 글 모델이 읽어 이 채팅 캐릭터로 만들어요 · 1개 고름</p><div class="card lines"><button class="hit cur">린<em>검은 단발, 교복</em></button><button class="hit">한진우<em>정장, 안경</em></button></div>`, foot: [['고른 것 가져오기', 'pri']] };
+/* 캐릭터 ⋯ › 로어북 관리 및 가져오기: 봇 로어북 항목을 타일로. 「캐릭터 로어」(인물 항목만 골라 둔 것: 스캔이 고르고, 손으로 넣고 뺀다)를
+   관리하고, 고른 항목을 글 모델이 읽어 캐릭터로 만든다. 여러 개를 고르고, Shift+클릭은 그 사이를 전부 고른다 */
+const loreTile = (title, keys, preview, on, mark) => `<button class="loretile${on ? ' on' : ''}" aria-pressed="${on}"><i class="check">${on ? '✓' : ''}</i><b>${title}</b>${keys ? `<span>${keys}</span>` : ''}<em>${preview}</em>${mark ? `<i class="mark${mark === '봇 설명' ? ' info' : ''}">${mark}</i>` : ''}</button>`;
+SHEETS.charImport = { title: () => '로어북 관리 및 가져오기', html: () => `<p class="hint lorehelp"><b>캐릭터 로어</b>는 이 봇의 로어북에서 인물을 적은 항목만 골라 둔 것이에요. 그림 태그를 쓸 때 로어북은 이 항목들만 읽어요 (하나도 없으면 전부 읽어요).<br><b>스캔</b>은 글 모델이 제목을 보고 인물 항목을 골라 줘요. 「전체」에서 직접 넣고 뺄 수도 있어요.<br><b>가져오기</b>는 고른 항목을 글 모델이 읽어 이 채팅 캐릭터로 만들어요.</p><div class="seg loretabs"><button aria-pressed="false">캐릭터 로어 2</button><button aria-pressed="true">전체 4</button></div><div class="pickhead"><p class="hint">1개 고름 · Shift+클릭: 사이 전부</p><span class="pair"><button class="btn sm">스캔</button><button class="btn sm" aria-pressed="false">○ 전체 선택</button></span></div><div class="grid picks lore">${loreTile('봇 설명', '', '이 봇의 설명글을 읽어 캐릭터로 만들어요', false, '봇 설명') + loreTile('린', '린, Rin', '검은 단발에 교복을 입은 2학년. 말수가 적고 …', true, '캐릭터 로어') + loreTile('한진우', '진우, 선생님', '정장에 안경을 쓴 담임 교사 …', false, '캐릭터 로어') + loreTile('학원 규칙', '교칙', '교내에서는 휴대전화를 …', false, '') + loreTile('세계관', '', '가상의 항구 도시 …', false, '')}</div>`, foot: [['캐릭터 로어에 넣기'], ['고른 것 가져오기', 'pri']] };
 /* 캐릭터 ⋯ › 페르소나에서 가져오기: Risu 페르소나를 사진 타일로, 여러 명 골라 글 모델이 캐릭터로 만든다 */
 SHEETS.personaImport = { title: () => '페르소나에서 가져오기', html: () => `<p class="hint">고른 페르소나를 글 모델이 읽어 이 채팅 캐릭터로 만들어요 · 1명 고름</p><div class="grid picks tiles persona">${[['나', '대학생, 자취', 1], ['유저', '', 0], ['기사', '은빛 갑옷', 0]].map(([name, note, on]) => `<button class="item${on ? ' on' : ''}" aria-pressed="${!!on}"><span class="pic word"><i class="check">${on ? '✓' : ''}</i>${name.slice(0, 1)}</span><b>${name}</b>${note ? `<span>${note}</span>` : ''}</button>`).join('')}</div>`, foot: [['고른 것 가져오기', 'pri']] };
 /* 캐릭터 ⋯ › 파일로 › 내보내기: 고른 캐릭터를 목소리 카드 · 감정 그림 · 그림과 같이 파일 하나로 */
@@ -2259,7 +2277,7 @@ SHEETS.charExport = { title: () => '캐릭터 내보내기', html: () => `<p cla
 SHEETS.charFile = { title: () => '캐릭터 불러오기', html: () => `<p class="hint">omni-characters-3명.json · 린 봇에서 · 2026-12-03 · 3/3명 고름</p><div class="headacts"><button class="btn sm">전부 빼기</button></div><div class="grid picks tiles">${fileTile('린', true, '있음 · 바뀜 · 목소리 · 감정 12', true) + fileTile('한진우', true, '감정 6') + fileTile('세나', true, '')}</div><div class="card"><div class="row col"><div class="name"><span>어디로</span><em>같은 캐릭터는 파일 것으로 바뀌어요</em></div><div class="ctl"><div class="seg"><button aria-pressed="true">이 채팅</button><button aria-pressed="false">전역</button></div></div></div>${fileSw('목소리 카드', '1장', true) + fileSw('감정 그림', '18장', true) + fileSw('대표 · 코스튬 그림', '5장', true)}</div>`, foot: [['고른 캐릭터 불러오기', 'pri']] };
 for (const row of SHEETS['menu:캐릭터'].sections[0].rows) {
   if (row.n === '모델에게 만들게 하기') row.open = 'charMake';
-  if (row.n === '로어북에서 가져오기') row.open = 'charImport';
+  if (row.n === '로어북 관리 및 가져오기') row.open = 'charImport';
   if (row.n === '페르소나에서 가져오기') row.open = 'personaImport';
 }
 /* 목록 ⋯ › 모델에게 정리 맡기기: 말로 시키면(폴더 나누기 · 이름 · 태그 · 붙여 넣은 목록에서 추가) 정리안을 받아 고른 것만 적용한다 */
@@ -4020,7 +4038,7 @@ document.addEventListener('click', event => {
     SEL[key] = name; redraw(); return;
   }
   if ((el = hit('[data-act]'))) {
-    if (HOOKS.act?.(el.dataset.act, el, sheet) === true) return;
+    if (HOOKS.act?.(el.dataset.act, el, sheet, event) === true) return;
     return el.classList.contains('bad') ? openSheet('ask', el.dataset.act) : toast(HOOKS.real ? `${el.dataset.act} · 아직 연결되지 않았어요` : `${el.dataset.act} · 껍데기라 동작은 없어요`);
   }
   // data-from: a shortcut that opens a sheet as its own row would (만화 · 내 시점's 노트 → that note's row in 작가의 노트).

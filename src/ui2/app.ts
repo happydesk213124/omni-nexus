@@ -17,6 +17,7 @@ import { psGet, psSet } from '../storage/device-store';
 import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
 import { applyProposals, askFor, askScope, proposalsBody, propose, toggleProposal } from './ask';
 import { importBody, loadImport, makeFromText, runImport, toggleImport } from './chars-make';
+import { importLore, keepLore, loreBody, loreBusy, loreFoot, loreHasSet, loreTap, openLore, prescanLore, scanLore } from './chars-lore';
 import { chooseFile, exportAct, exportBody, fileAct, fileBody, fileRunning, openExport, runExport, runFile } from './chars-file';
 import { loadChatNote, loadNotePresets, NOTE_PRESET_FIELD, noteHasBefore, noteMainOptions, notePickOptions, notePresetAct, notePresetsBody, noteStyles, onChatNote } from './chatnote';
 import { onPlayState } from './play-state';
@@ -139,7 +140,8 @@ const HOOKS = {
       // 업데이트 내역 seen: the version chip's dot goes (on this device).
       if (sheet.key === 'news' && markNewsSeen()) setTimeout(() => { if (host?.isConnected) api?.redraw(); }, 0);
       if (sheet.key === 'charExport') void openExport(() => { if (host?.isConnected) api?.redraw(); });
-      if (sheet.key === 'charImport' || sheet.key === 'personaImport') void loadImport(() => { if (host?.isConnected) api?.redraw(); }, sheet.key === 'personaImport' ? 'persona' : 'lore');
+      if (sheet.key === 'charImport') openLore(() => { if (host?.isConnected) api?.redraw(); });
+      if (sheet.key === 'personaImport') void loadImport(() => { if (host?.isConnected) api?.redraw(); });
       if (sheet.key === 'orphans') void loadOrphans(() => { if (host?.isConnected) api?.redraw(); });
       if (sheet.key === 'charBots') void loadBots(() => { if (host?.isConnected) api?.redraw(); });
       if (sheet.key === 'assets') {
@@ -285,7 +287,7 @@ const HOOKS = {
     if (row?.key) void save(row, value).then(() => api?.redraw());
   },
   locked: (row: ShellRow): boolean | 'gate' => (gated(row) ? 'gate' : locked(row)),
-  act(name: string, el: Element, sheet: Sheet | null): boolean {
+  act(name: string, el: Element, sheet: Sheet | null, event?: MouseEvent): boolean {
     if (name === '설정 닫기') { closeWindow(); return true; }
     // 이 채팅 노트 › 이 노트의 스타일 고르기 › 스타일 설정: the 스타일 place, where a style is made and edited. The note shown
     // on its own over the chat has no window behind it: the window is opened at that place.
@@ -478,7 +480,25 @@ const HOOKS = {
         return true;
       }
     }
-    if (sheet?.key === 'charImport' || sheet?.key === 'personaImport') {
+    // 로어북 관리 및 가져오기 (chars-lore.ts): tiles ticked (with Shift, all between), 스캔, 캐릭터 로어 in and out, 가져오기.
+    if (sheet?.key === 'charImport') {
+      const fail = (error: unknown): void => ui.toast(String((error as Error)?.message || error).slice(0, 160));
+      if (loreTap(name, !!event?.shiftKey)) { ui.redraw(); return true; }
+      if (name === '로어북 스캔') {
+        const run = async (): Promise<void> => { ui.toast('로어북을 스캔하는 중…', true); await scanLore().then(said => { ui.toast(said); ui.redraw(); }, fail); };
+        // What was put in by hand goes with a scan: asked first when there is any.
+        if (loreHasSet()) confirm('캐릭터 로어를 스캔 결과로 바꾸기', run, ui); else void run();
+        return true;
+      }
+      if (name === '캐릭터 로어에 넣기' || name === '캐릭터 로어에서 빼기') { void keepLore(name === '캐릭터 로어에 넣기').then(said => { ui.toast(said); ui.redraw(); }, fail); return true; }
+      if (name === '고른 것 가져오기') {
+        if (loreBusy()) { ui.toast('하는 중이에요', true); return true; }
+        ui.toast('캐릭터로 만드는 중…', true);
+        void importLore(listIsGlobal()).then(said => { ui.closeLayer('sheet'); ui.toast(said); ui.redraw(); }, fail);
+        return true;
+      }
+    }
+    if (sheet?.key === 'personaImport') {
       if (name.startsWith('가져올 것 · ')) { if (toggleImport(name.slice('가져올 것 · '.length))) ui.redraw(); return true; }
       if (name === '고른 것 가져오기') {
         ui.toast('캐릭터로 만드는 중…');
@@ -555,7 +575,8 @@ const HOOKS = {
     if (!api) return undefined;
     if (sheet.key === 'faceEdit' && faceEditOpen()) return faceEditBody();
     if (sheet.key === 'news') return newsBody();
-    if (sheet.key === 'charImport' || sheet.key === 'personaImport') return importBody();
+    if (sheet.key === 'charImport') return loreBody();
+    if (sheet.key === 'personaImport') return importBody();
     if (sheet.key === 'charExport') return exportBody();
     if (sheet.key === 'charFile') return fileBody();
     if (sheet.key === 'orphans') return orphansBody();
@@ -616,7 +637,7 @@ const HOOKS = {
     if (listNow()!.move) return sheet.arg === '+' ? '새 폴더' : listNow()!.sendTo?.().length ? '옮기기' : '폴더로 옮기기';
     return sheet.arg === 'bg+' ? '새 배경' : sheet.arg === 'bg-samples' ? '샘플 장소' : '더 보기';
   },
-  foot: (sheet: Sheet): [string, string?][] | undefined => (sheet.key === 'work' ? workFoot() : sheet.key === 'faceEdit' && faceEditOpen() ? faceEditFoot() : listOf(sheet)?.foot?.()),
+  foot: (sheet: Sheet): [string, string?][] | undefined => (sheet.key === 'work' ? workFoot() : sheet.key === 'charImport' ? loreFoot() : sheet.key === 'faceEdit' && faceEditOpen() ? faceEditFoot() : listOf(sheet)?.foot?.()),
   // 그림 › 모든 그림에 › 지금 보내는 것
   sent: (): SentLine[] => likenessSent(),
   /**
@@ -722,7 +743,8 @@ const HOOKS = {
     atHome = false;
     // A visit to 배경 reads its two lists again: the bot may have changed, and pictures may have been drawn since.
     if (id !== area && id === 'bgs') void loadPlaces();
-    if (id !== area && id === 'chars') void loadCharacters(true);
+    // 캐릭터 come to: the bot's lorebook is scanned for its people ahead of 로어북 관리 및 가져오기, once (chars-lore.ts).
+    if (id !== area && id === 'chars') { void loadCharacters(true); setTimeout(prescanLore, 800); }
     area = id;
     // 빠른 설정 starts from the settings as they are, every time it is come to.
     if (id === 'setup') {
