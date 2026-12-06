@@ -875,6 +875,9 @@ h2 .h2note { margin-left: 6px; font-style: normal; font-weight: 400; color: var(
 .libbar.editup .btn.pri { order: 1; flex: 0 0 auto; height: 28px; }
 .libbar.editup b, .libbar.editup b:has(+ .onoff.up) { flex-basis: calc(100% - 176px); }
 .libbar .btn[data-all] { min-width: 64px; }
+/* and ⋯ after 전체, where a picked item has it */
+.libbar.more b:has(~ [data-all]) { flex-basis: calc(100% - 126px); }
+.libbar.more b:has(+ .onoff.up):has(~ [data-all]) { flex-basis: calc(100% - 218px); }
 /* (선택 모드's tick is at the tile's top right: the words stop short of it) */
 .item:has(.check) .pic .blurb { right: 34px; }
 </style>
@@ -3615,8 +3618,10 @@ function libHtml(lib) {
   // It sits on the bar's first line, right of the name (the count, in 선택 모드): the lines under it are what is done to it.
   const sw = onNow === undefined ? '' : `<button class="btn sm onoff up" data-act="${esc(multi ? '고른 것' : picked)} · 활성화" aria-pressed="${!!onNow}">활성화</button>`;
   const allOn = !!multi && cans.length > 0 && cans.every(id => multi.has(id));
+  // 선택 모드 has the ⋯ a picked item has, at the same end of the first line: it opens the same sheet (옮기기), for everything ticked.
+  const dots = !(lib.bare || lib.noMore);
   const bar = multi
-    ? `<div class="libbar"><b>${multi.size}개 선택</b>${sw}<button class="btn sm${allOn ? ' pri' : ''}" data-all="${key}" aria-label="${allOn ? '전체 해제' : '전체 선택'}" aria-pressed="${allOn}">${allOn ? '✓ 전체' : '전체'}</button><button class="btn sm" data-act="폴더로 옮기기">폴더로</button><button class="btn sm" data-act="고른 것 내보내기">내보내기</button><button class="btn sm bad" data-act="고른 것 삭제">삭제</button><button class="btn sm pri" data-multi="${key}">취소</button>${barActs(HOOKS.multiActs?.(lib.menuKey) || [], lib, '')}</div>`
+    ? `<div class="libbar${dots ? ' more' : ''}"><b>${multi.size}개 선택</b>${sw}<button class="btn sm${allOn ? ' pri' : ''}" data-all="${key}" aria-label="${allOn ? '전체 해제' : '전체 선택'}" aria-pressed="${allOn}">${allOn ? '✓ 전체' : '전체'}</button>${dots ? `<button class="btn sm" data-act="폴더로 옮기기" aria-label="더 보기">${ic('dots', 16)}</button>` : `<button class="btn sm" data-act="폴더로 옮기기">폴더로</button>`}<button class="btn sm" data-act="고른 것 내보내기">내보내기</button><button class="btn sm bad" data-act="고른 것 삭제">삭제</button><button class="btn sm pri" data-multi="${key}">취소</button>${barActs(HOOKS.multiActs?.(lib.menuKey) || [], lib, '')}</div>`
     : chosen
       ? `<div class="libbar${lib.editUp ? ' editup' : ''}"><b>${esc(chosen[0])}</b>${sw}${barActs(acts, lib, picked)}${lib.zoom && !/^(folder|more):/.test(String(picked)) ? `<button class="btn sm" data-act="${esc(picked)} · 크게 보기" aria-label="크게 보기">${ic('zoom', 16)}</button>` : ''}${lib.bare || lib.noMore || /^folder:/.test(String(picked)) ? '' : `<button class="btn sm" data-open="item" data-arg="${esc(picked)}" aria-label="더 보기">${ic('dots', 16)}</button>`}</div>`
       : '';
