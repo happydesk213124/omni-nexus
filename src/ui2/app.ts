@@ -287,6 +287,9 @@ const HOOKS = {
   locked: (row: ShellRow): boolean | 'gate' => (gated(row) ? 'gate' : locked(row)),
   act(name: string, el: Element, sheet: Sheet | null): boolean {
     if (name === '설정 닫기') { closeWindow(); return true; }
+    // 이 채팅 노트 › 이 노트의 스타일 고르기 › 스타일 설정: the 스타일 place, where a style is made and edited. The note shown
+    // on its own over the chat has no window behind it: the window is opened at that place.
+    if (name === '스타일 설정' && sheet?.key === 'note') { if (settingsShown() && !alone) api?.go('styles'); else void openAt({ place: 'styles' }); return true; }
     // 표정 편집: 누끼, 허용 범위, a file, 저장 (back to the faces) and 취소.
     if (sheet?.key === 'faceEdit' && faceEditOpen() && api) {
       const ui = api;

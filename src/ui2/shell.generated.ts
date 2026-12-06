@@ -1511,7 +1511,8 @@ for (const sec of AREAS.manage.sections) if ((sec.rows || []).some(row => row.n 
   // note is called what it is, this chat's (this bot's) author's note.
   SHEETS.note.tabs.forEach((tab, at) => {
     const [sec] = tab.sections, style = sec.rows.find(row => row.n === '스타일');
-    Object.assign(style, { n: '이 노트의 스타일' });
+    // Its picker has a way to where styles are made and edited (popAct: a button beside 닫기).
+    Object.assign(style, { n: '이 노트의 스타일', popAct: '스타일 설정' });
     tab.sections = [{ t: '', rows: [style] }, { ...sec, t: at === 0 ? '이 채팅 작가의 노트' : '이 캐릭터 작가의 노트', rows: sec.rows.filter(row => row !== style) }];
   });
 }
@@ -2505,7 +2506,7 @@ function control(row) {
       const button = `<button class="tilebtn${row.closet ? ' closetbtn' : ''}" data-tilepop="${row.id}" aria-expanded="${open}">${face(...now)}<b>${esc(now[1])}</b>${row.closet ? `<small>옷장 · ${row.o.length}벌</small>` : ''}<span class="chev">${open ? '▴' : '▾'}</span></button>`;
       if (!open) return button;
       const tiles = row.o.map(([val, label, word]) => `<button class="item${String(v) === val ? ' on' : ''}" data-set="${row.id}" data-val="${esc(val)}" aria-pressed="${String(v) === val}">${face(val, label, word)}<b>${esc(label)}</b></button>`).join('');
-      return button + `<div class="tileshade" data-tilepop="${row.id}"></div><div class="tilepop"><header><b>${esc(row.closet ? `${row.closet} · 옷장` : `${row.n} 고르기`)}</b><button class="btn sm" data-tilepop="${row.id}">닫기</button></header><div class="tilescroll"><div class="grid picks tiles">${tiles}</div></div></div>`;
+      return button + `<div class="tileshade" data-tilepop="${row.id}"></div><div class="tilepop"><header><b>${esc(row.closet ? `${row.closet} · 옷장` : `${row.n} 고르기`)}</b>${row.popAct ? `<button class="btn sm" data-act="${esc(row.popAct)}">${esc(row.popAct)}</button>` : ''}<button class="btn sm" data-tilepop="${row.id}">닫기</button></header><div class="tilescroll"><div class="grid picks tiles">${tiles}</div></div></div>`;
     }
     // A choice among words (a note preset): one button saying what is chosen; pressed, the choices come up over the
     // sheet as a list with a scroll of its own, each with a line under it (the third item).
