@@ -863,9 +863,13 @@ h2 .h2note { margin-left: 6px; font-style: normal; font-weight: 400; color: var(
 .item:has(.corner) .pic .blurb, .item:has(.tag) .pic .blurb { top: 30px; -webkit-line-clamp: 4; }
 /* 선택 모드's 전체 (tick all / untick all) sits at the end of the bar's first line, where a picked item's ⋯ is */
 .libbar b:has(~ [data-all]) { flex: 1 0 calc(100% - 84px); }
-/* 선택 모드's 활성화 is on that first line too, beside 전체: the count gives it room */
-.libbar b:has(+ .onoff.up) { flex-basis: calc(100% - 176px); }
+/* 활성화 is on that first line too: the name gives it room (beside ⋯, or beside 수정 where there is no ⋯), and in
+   선택 모드 the count does, beside 전체 */
+.libbar b:has(+ .onoff.up) { flex-basis: calc(100% - 152px); }
+.libbar b:has(+ .onoff.up):has(~ [data-all]) { flex-basis: calc(100% - 176px); }
 .libbar .btn.onoff.up { order: 1; flex: 0 0 auto; height: 28px; }
+/* (캐릭터 has no ⋯: there it stands beside 수정, at 수정's height) */
+.libbar:not(:has(> .btn[aria-label])) .btn.onoff.up { height: 32px; }
 .libbar .btn[data-all] { min-width: 64px; }
 /* (선택 모드's tick is at the tile's top right: the words stop short of it) */
 .item:has(.check) .pic .blurb { right: 34px; }
@@ -3573,18 +3577,15 @@ const playBtn = (key, arg) => { const st = HOOKS.playState?.(key, arg) || ''; re
 /* the bar's actions: [label, how, sheetKey, tab]. how 'open' opens a sheet (at a tab), 'bad' is a delete, and 'row'
    starts a second line named by its label (목소리, while TTS is on): the acts after it sit on that line. With no
    one picked (선택 모드) an act is `고른 것 · label`, for everyone ticked. */
-function barActs(acts, lib, picked, sw = '') {
-  let low = false, put = !sw;
-  const html = acts.map(([label, how, sheetKey, tab]) => {
-    // sw (활성화) goes at the end of the first line, before its delete.
-    const lead = !put && (how === 'row' || how === 'bad') ? (put = true, sw) : '';
-    if (how === 'row') { low = true; return `${lead}<i class="barbreak"></i><i class="barrow">${esc(label)}</i>`; }
+function barActs(acts, lib, picked) {
+  let low = false;
+  return acts.map(([label, how, sheetKey, tab]) => {
+    if (how === 'row') { low = true; return `<i class="barbreak"></i><i class="barrow">${esc(label)}</i>`; }
     const cls = `btn sm${how === 'bad' ? ' bad' : ''}${how === 'open' && !low ? ' pri' : ''}${low ? ' low' : ''}`;
-    return lead + (how === 'open'
+    return how === 'open'
       ? `<button class="${cls}" data-open="${sheetKey || lib.sheet}" data-arg="${esc(picked)}"${tab === undefined ? '' : ` data-at="${tab}"`}>${label}</button>`
-      : `<button class="${cls}" data-act="${esc(picked || '고른 것')} · ${esc(label)}">${label}</button>`);
+      : `<button class="${cls}" data-act="${esc(picked || '고른 것')} · ${esc(label)}">${label}</button>`;
   }).join('');
-  return put ? html : html + sw;
 }
 function libHtml(lib) {
   const key = lib.menuKey || `${lib.sheet}-list`, multi = MULTI[key], picked = SEL[key];
@@ -3605,12 +3606,13 @@ function libHtml(lib) {
   const cans = all.filter(([name, , , id]) => tickable(lib, name, id)).map(([name, , , id]) => id ?? name);
   // 활성화: lit while what it is about is on (the one picked, a folder's own, or everything ticked), grey while off; none where there is no such switch.
   const onNow = !multi && !chosen ? undefined : HOOKS.real ? HOOKS.onState?.(key, multi ? null : picked) : lib.onoff ? true : undefined;
-  const sw = onNow === undefined ? '' : `<button class="btn sm onoff${multi ? ' up' : ''}" data-act="${esc(multi ? '고른 것' : picked)} · 활성화" aria-pressed="${!!onNow}">활성화</button>`;
+  // It sits on the bar's first line, right of the name (the count, in 선택 모드): the lines under it are what is done to it.
+  const sw = onNow === undefined ? '' : `<button class="btn sm onoff up" data-act="${esc(multi ? '고른 것' : picked)} · 활성화" aria-pressed="${!!onNow}">활성화</button>`;
   const allOn = !!multi && cans.length > 0 && cans.every(id => multi.has(id));
   const bar = multi
     ? `<div class="libbar"><b>${multi.size}개 선택</b>${sw}<button class="btn sm${allOn ? ' pri' : ''}" data-all="${key}" aria-label="${allOn ? '전체 해제' : '전체 선택'}" aria-pressed="${allOn}">${allOn ? '✓ 전체' : '전체'}</button><button class="btn sm" data-act="폴더로 옮기기">폴더로</button><button class="btn sm" data-act="고른 것 내보내기">내보내기</button><button class="btn sm bad" data-act="고른 것 삭제">삭제</button><button class="btn sm pri" data-multi="${key}">취소</button>${barActs(HOOKS.multiActs?.(lib.menuKey) || [], lib, '')}</div>`
     : chosen
-      ? `<div class="libbar"><b>${esc(chosen[0])}</b>${barActs(acts, lib, picked, sw)}${lib.zoom && !/^(folder|more):/.test(String(picked)) ? `<button class="btn sm" data-act="${esc(picked)} · 크게 보기" aria-label="크게 보기">${ic('zoom', 16)}</button>` : ''}${lib.bare || lib.noMore ? '' : `<button class="btn sm" data-open="item" data-arg="${esc(picked)}" aria-label="더 보기">${ic('dots', 16)}</button>`}</div>`
+      ? `<div class="libbar"><b>${esc(chosen[0])}</b>${sw}${barActs(acts, lib, picked)}${lib.zoom && !/^(folder|more):/.test(String(picked)) ? `<button class="btn sm" data-act="${esc(picked)} · 크게 보기" aria-label="크게 보기">${ic('zoom', 16)}</button>` : ''}${lib.bare || lib.noMore ? '' : `<button class="btn sm" data-open="item" data-arg="${esc(picked)}" aria-label="더 보기">${ic('dots', 16)}</button>`}</div>`
       : '';
   if (lib.bare) return `<div class="grid" style="margin-top:12px">${tiles}</div>${bar}`;
   const drag = lib.drag ? ' drag' : '';
