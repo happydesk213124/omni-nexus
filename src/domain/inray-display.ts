@@ -149,6 +149,20 @@ export function moduleRule<T extends { out: string; flag: string }>(rule: T): T 
   return { ...rule, ableFlag: true, flag: quietFlag(rule.flag), out: rule.out.replace(/<style>[\s\S]*?<\/style>/g, '') };
 }
 
+/**
+ * The number Risu itself gives each chat button a rule draws: 1, 2, 3… down the message, in a rule's output. Risu
+ * puts the output in and then reads the whole message for CBS once, left to right, its temporary variables new for
+ * that reading (scripts.ts `executeScript`, parser `tempVar`): the first button reads an empty count and writes 1
+ * (`calc` of `+1`), the next 2. A reply streaming in is drawn again with every chunk and the same line gets the same
+ * number each time, so the plugin can find a button, and mark the one playing, with no node of its own to hold.
+ * Where a host does not read the count, the attribute holds this text as written and nothing goes by it.
+ */
+export const BUTTON_NUMBER = 'data-omni-n';
+export const buttonNumber = (prefix: string, counter: string): string =>
+  ` ${BUTTON_NUMBER}="${prefix}{{settempvar::${counter}::{{calc::{{tempvar::${counter}}}+1}}}}{{tempvar::${counter}}}"`;
+/** Declarations that hold against a module's own rules, whatever their selectors weigh. */
+export const importantCss = (declarations: string): string => declarations.split(';').filter(Boolean).map(d => `${d}!important`).join(';');
+
 export const TOKEN_GUARD_COMMENT = 'omni-token-guard';
 export const TOKEN_UNGUARD_COMMENT = 'omni-token-unguard';
 export const TOKEN_GUARD_ORDER = { guard: 10200, unguard: -10005 } as const;

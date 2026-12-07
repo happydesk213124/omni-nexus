@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
+import { runRules } from './support/risu-rules.mjs';
 
 const built = await build({ stdin: { contents: `export * from './src/domain/sound/tags';export * from './src/domain/sound/match';export * from './src/domain/sound/audio';export * from './src/domain/sound/clip';export * from './src/domain/sound/scene';export * from './src/domain/sound/combo';export * from './src/domain/sound/find';export * from './src/domain/sound/module';export * from './src/config/sound-defaults';export {normalizeSoundData,loadSoundData,saveSoundData,soundData,resetSoundStore} from './src/storage/sound-store';export {SOUND_SAMPLES} from './src/config/sound-samples';export {parseCueLine,parseTtsMessage} from './src/domain/tts/segment';export {matchTtsAnchors} from './src/domain/tts/anchors';`, resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'neutral' });
 const api = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
@@ -221,6 +222,23 @@ test('⚡ BGM scene: the prose only, and a long reply keeps its start and its en
   const long = '시작 문단.\n' + '가'.repeat(9000) + '\n지금 장면.';
   const scene = api.bgmSceneText(long, 4000);
   assert.ok(scene.length <= 4003 && scene.startsWith('시작 문단.') && scene.endsWith('지금 장면.'), 'start and the current end both stay');
+});
+
+test('♪ and ▶ carry the number Risu counts for them; ▶ keeps its own as it steps out of the marks, each effect rule on its own count', () => {
+  const settings = api.soundDefaults();
+  const numbers = html => [...html.matchAll(/data-omni-(?:bgm|sfx)="1"[^>]*data-omni-n="([^"]*)"/g)].map(m => m[1]);
+  assert.deepEqual(numbers(runRules('[[bgm:calm, cafe, slow]]\n본문\n[[bgm:tense, chase, fast]]', api.soundModule('bgm', settings, []).regex)), ['b1', 'b2']);
+  const sfx = runRules('§쾅§ 문이 닫혔다.\n§덜컹§', api.soundModule('sfx', settings, []).regex);
+  assert.deepEqual(numbers(sfx), ['s0-1', 's0-2']);
+  assert.match(sfx, /^§쾅§<span data-omni-sfx-tail="1"><button[^>]*data-omni-n="s0-1"><\/button><\/span> 문이 닫혔다\.\n§덜컹§<span data-omni-sfx-tail/, '▶ after the closing mark, the very button');
+  assert.equal((sfx.match(/data-omni-sfx="1"/g) || []).length, 2, 'no button left inside the marks');
+  assert.deepEqual(numbers(runRules('§쾅§', api.soundModule('sfx', { ...settings, sfxFirst: false }, []).regex)), ['s0-1']);
+  const two = { ...settings, sfxRules: [...settings.sfxRules.filter(rule => rule.enabled).slice(0, 1), { id: 'd', name: 'd', open: '--', close: '-]', enabled: true }] };
+  const mixed = numbers(runRules('§쾅§\n--덜컹-]\n§쿵§', api.soundModule('sfx', two, []).regex));
+  assert.deepEqual(mixed, ['s0-1', 's1-1', 's0-2'], 'two rules never share a number');
+  assert.doesNotMatch(api.SOUND_MODULE_CSS.sfx + api.SOUND_MODULE_CSS.bgm, /animation|@keyframes/, 'nothing moves');
+  assert.equal(api.soundStateCss('x', 'bgm', 'playing'), '', '♪ has no playing state');
+  assert.match(api.soundStateCss('x', 'sfx', 'loading'), /^x\{background:#7132f5!important[^}]*\}x::before\{content:""!important/);
 });
 
 test('another module that restyles §쾅§ into its own box carries ▶ inside it, on the same line', () => {

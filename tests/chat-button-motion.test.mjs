@@ -17,10 +17,10 @@ const keyframes = (css, name) => {
   throw new Error(`${name} never closes`);
 };
 
-test('the button of the line being played moves by size alone: a shadow or a background repaints Risu\'s page every frame', () => {
-  for (const [css, name] of [[TTS_MODULE_CSS, 'omnitts-pulse'], [TTS_MODULE_CSS, 'omnitts-eq'], [SOUND_MODULE_CSS.sfx, 'omni-sfx-pulse'], [SOUND_MODULE_CSS.sfx, 'omni-sfx-eq']]) {
-    const rule = keyframes(css, name);
-    assert.match(rule, /\bscale:/, name);
-    assert.doesNotMatch(rule, /box-shadow|background|width|height/, name);
-  }
+test('no chat button moves: one that pulsed, with bars that danced, kept Risu\'s page repainting for as long as a line was read', () => {
+  for (const [css, name] of [[TTS_MODULE_CSS, 'tts'], [SOUND_MODULE_CSS.sfx, 'sfx'], [SOUND_MODULE_CSS.bgm, 'bgm']]) assert.doesNotMatch(css, /animation|transition/, name);
+  assert.doesNotMatch(SOUND_MODULE_CSS.sfx + SOUND_MODULE_CSS.bgm, /@keyframes/);
+  // The TTS window's waiting sign turns by these (host-viewer.ts); nothing in the chat uses them.
+  assert.match(keyframes(TTS_MODULE_CSS, 'omnitts-spin'), /rotate/);
+  assert.equal(TTS_MODULE_CSS.split('@keyframes').length, 2, 'that one alone');
 });

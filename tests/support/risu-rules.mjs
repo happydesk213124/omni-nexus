@@ -8,10 +8,26 @@
  * {{notequal}}, {{equal}}, {{and}}, {{or}}, {{not}}, {{#if}}). Anything else is left as written.
  */
 
+/**
+ * The count our buttons carry (src/domain/inray-display.ts `buttonNumber`), as Risu's parser reads it: one pass over
+ * the text from its start, the temporary variables new for the pass and kept from one call to the next
+ * (`let tempVar = {}`, `tempVar = mc.var`), a call's own calls closed first. `calc` gives a leading operator a zero
+ * (`+1` is 1), as `calcString` does. Only this shape is read; the passes below never see it.
+ */
+export function counted(text) {
+  const vars = {};
+  return text.replace(/\{\{settempvar::(\w+)::\{\{calc::\{\{tempvar::\1\}\}\+1\}\}\}\}\{\{tempvar::\1\}\}/g, (_, name) => {
+    const before = vars[name] ?? '', sum = Number(`${before === '' ? '0' : before}`) + 1;
+    vars[name] = String(sum);
+    return vars[name];
+  });
+}
+
 /** `{ index, role }`: the message's place in the chat (-1: none) and who wrote it. */
 export function cbs(text, { index = -1, role = 'null' } = {}) {
   const call = { chatindex: () => String(index), role: () => role, less: (a, b) => Number(a) < Number(b) ? '1' : '0', equal: (a, b) => a === b ? '1' : '0',
     notequal: (a, b) => a !== b ? '1' : '0', and: (a, b) => a === '1' && b === '1' ? '1' : '0', or: (a, b) => a === '1' || b === '1' ? '1' : '0', not: a => a === '1' ? '0' : '1' };
+  text = counted(text);
   const kept = [];
   for (let pass = 0; pass < 64; pass++) {
     // Innermost first, as Risu's parser closes them: a call with no call inside it.

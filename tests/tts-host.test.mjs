@@ -313,7 +313,7 @@ test('restricted SafeDOM host binds module buttons, honors five slots, stop inte
     assert.ok(await page.evaluate(()=>window.scrolled.includes('narration')),'⌖ also scrolls the chat to the line being read');
     assert.deepEqual(await page.evaluate(()=>[document.scrollingElement.scrollTop,document.scrollingElement.scrollLeft]),[0,0],'centering never leaves the whole page pushed');
     await page.waitForFunction(()=>window.narrationNode.getAttribute('x-omnitts-state')==='playing');
-    assert.equal(await page.evaluate(()=>getComputedStyle(window.narrationNode).animationName),'omnitts-pulse','the line being read visibly plays');
+    assert.deepEqual(await page.evaluate(()=>{const s=getComputedStyle(window.narrationNode);return [s.backgroundColor,s.animationName];}),['rgb(37, 99, 235)','none'],'the line being read is lit, and still');
     await page.locator('[data-tts-control="narration"]').click();
     await page.waitForFunction(()=>getComputedStyle(window.narrationNode).display==='none'&&window.omniTts.player.status==='idle');
     await page.waitForFunction(()=>window.narrationNode.getAttribute('x-omnitts-state')==='');

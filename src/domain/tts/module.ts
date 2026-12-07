@@ -1,6 +1,6 @@
 import type { TtsSettings } from '../../core/tts-types';
 import { ttsExcludeTerms } from './filter';
-import { quietFlag } from '../inray-display';
+import { buttonNumber, importantCss, quietFlag } from '../inray-display';
 import { IRODORI_EMOJI_SOURCE, irodoriEmojiList } from './irodori-emoji';
 import { voiceTagMode, voiceTagSource, type VoiceTagLanguage } from './voice-tags';
 import { BASE_EXPRESSIONS } from '../emotion/emotions';
@@ -129,7 +129,9 @@ function effectOnly(marks: TtsSfxMarks): string {
 }
 function anchor(kind: 'dialogue' | 'narration'): string {
   // The glyph is CSS-only, so the copied text and the host's line text stay prose.
-  return `<span data-omnitts-tail="1"><button type="button" data-omnitts-play="1" x-omnitts-play="1" data-omnitts-kind="${kind}" title="재생" aria-label="재생"></button></span>`;
+  // Numbered by Risu (inray-display.ts `buttonNumber`), each kind on its own count as each is one rule's pass: d1, d2… and
+  // n1, n2…. After the label: the bare-quote rule reads this markup up to its kind.
+  return `<span data-omnitts-tail="1"><button type="button" data-omnitts-play="1" x-omnitts-play="1" data-omnitts-kind="${kind}" title="재생" aria-label="재생"${buttonNumber(kind[0]!, `omni${kind[0]}`)}></button></span>`;
 }
 // A dialogue control up to its kind, as `anchor` writes it: what the bare-quote rule finds and adds its mark after.
 const BARE_ANCHOR = anchor('dialogue').slice(0, anchor('dialogue').indexOf(' title='));
@@ -152,6 +154,25 @@ export const TTS_QUOTE_OFF_CSS = '[data-omnitts-play][data-omnitts-bare]{display
  */
 export const TTS_GUTTER_CSS = ':is(p,div,li,blockquote,dd,td,th,h1,h2,h3,h4,h5,h6):has(> [data-omnitts-tail],> :is(span,em,strong,b,i,u,s,del,ins,mark,small,big,font,a,q,sub,sup,cite,abbr,dfn) > [data-omnitts-tail]){padding-inline-end:32px}';
 
+// What a control shows while its line is fetched, read or held: its colour, and a still sign in place of ▶. Nothing
+// moves: a control that pulsed, with bars that danced, kept Risu's page repainting for as long as a line was read, and
+// on a reply streaming in (drawn again with every chunk) started over each time.
+const LIVE = 'background:#7132f5;border-color:#d8c8ff;color:#fff', LIVE_NARRATION = 'background:#2563eb;border-color:#bfdbfe;color:#fff';
+/** Three dots (fetching) and two bars (held); a line being read keeps ▶ on the lit colour. */
+const STATE_SIGN = {
+  loading: 'width:12px;height:4px;margin:0;border:0;background:radial-gradient(circle,currentColor 1.5px,transparent 2px) 0 50%/4px 4px repeat-x',
+  paused: 'width:9px;height:10px;margin:0;border-width:0 3px;border-color:currentColor;border-style:solid',
+} as const;
+export type ControlState = 'loading' | 'playing' | 'paused';
+/**
+ * The same look for the control `selector` finds: the plugin writes it into one <style> outside the chat for the
+ * line being read, found by its number, so it holds while Risu draws the reply again.
+ */
+export function ttsStateCss(selector: string, state: ControlState): string {
+  return `${selector}{${importantCss(LIVE)}}${selector}:is([data-omnitts-kind="narration"],[data-omnitts-bare]){${importantCss(LIVE_NARRATION)}}`
+    + (state === 'playing' ? '' : `${selector}::before{${importantCss(STATE_SIGN[state])}}`);
+}
+
 export const TTS_MODULE_CSS = [
   // A zero-size inline anchor: wrapping, line height and spacing are exactly
   // what the message would have without TTS. The control floats beside it.
@@ -161,20 +182,14 @@ export const TTS_MODULE_CSS = [
   '[data-omnitts-tail]>[data-omnitts-play]:hover{background:#7132f5aa;border-color:#a483fb}[data-omnitts-tail]>[data-omnitts-play]:active{background:#7132f5}',
   // A quote nobody is named for (data-omnitts-bare) is narration's to the eye: it is switched off with it.
   '[data-omnitts-tail]>[data-omnitts-play]:is([data-omnitts-kind="narration"],[data-omnitts-bare]){background:#142b46d9;border-color:#60a5fa77;color:#93c5fd}[data-omnitts-tail]>[data-omnitts-play]:is([data-omnitts-kind="narration"],[data-omnitts-bare]):hover{background:#2563ebaa;border-color:#93c5fd}',
-  // The line being read keeps moving, so the button visibly reads as live.
-  '[data-omnitts-play][x-omnitts-state="loading"],[data-omnitts-play][x-omnitts-state="playing"],[data-omnitts-play][x-omnitts-state="paused"]{background:#7132f5;border-color:#d8c8ff;color:#fff}',
-  '[data-omnitts-play]:is([data-omnitts-kind="narration"],[data-omnitts-bare])[x-omnitts-state]:not([x-omnitts-state=""]){background:#2563eb;border-color:#bfdbfe;color:#fff}',
-  // Size only, never a shadow or a background: those repaint Risu's page every frame for as long as a line is read.
-  '[data-omnitts-play][x-omnitts-state="playing"]{animation:omnitts-pulse 1.3s ease-in-out infinite}',
-  // The button sits raised by half its height: from there it grows about its own middle.
-  '[data-omnitts-tail]>[data-omnitts-play][x-omnitts-state="playing"]{transform-origin:50% 0}',
-  '[data-omnitts-play][data-omnitts-kind][x-omnitts-state="loading"]::before{width:12px;height:12px;margin:0;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:omnitts-spin .8s linear infinite}',
-  '[data-omnitts-play][data-omnitts-kind][x-omnitts-state="playing"]::before{width:12px;height:12px;margin:0;border:0;background:linear-gradient(currentColor,currentColor) 0 100%/3px 40% no-repeat,linear-gradient(currentColor,currentColor) 4.5px 100%/3px 90% no-repeat,linear-gradient(currentColor,currentColor) 9px 100%/3px 60% no-repeat;transform-origin:50% 100%;animation:omnitts-eq .9s ease-in-out infinite}',
-  '[data-omnitts-play][data-omnitts-kind][x-omnitts-state="paused"]::before{width:9px;height:10px;margin:0;border-width:0 3px;border-color:currentColor;border-style:solid}',
+  // The line being read is lit (a control with no number is marked on its own node: an illustration's, or a host
+  // that does not count).
+  `[data-omnitts-play][x-omnitts-state="loading"],[data-omnitts-play][x-omnitts-state="playing"],[data-omnitts-play][x-omnitts-state="paused"]{${LIVE}}`,
+  `[data-omnitts-play]:is([data-omnitts-kind="narration"],[data-omnitts-bare])[x-omnitts-state]:not([x-omnitts-state=""]){${LIVE_NARRATION}}`,
+  `[data-omnitts-play][data-omnitts-kind][x-omnitts-state="loading"]::before{${STATE_SIGN.loading}}`,
+  `[data-omnitts-play][data-omnitts-kind][x-omnitts-state="paused"]::before{${STATE_SIGN.paused}}`,
+  // No chat control turns any more; the TTS window's own waiting sign (host-viewer.ts) still does, by this.
   '@keyframes omnitts-spin{to{transform:rotate(360deg)}}',
-  '@keyframes omnitts-pulse{0%,100%{scale:1}50%{scale:1.14}}',
-  '@keyframes omnitts-eq{0%,100%{scale:1 .7}33%{scale:1 1}66%{scale:1 .5}}',
-  '@media (prefers-reduced-motion:reduce){[data-omnitts-play][x-omnitts-state]{animation:none!important}[data-omnitts-play][x-omnitts-state]::before{animation-duration:2s!important}}',
 ].join('');
 
 export function ttsModule(settings: Pick<TtsSettings, 'hideName' | 'hideTone' | 'narration' | 'illustration' | 'passageLine'> & Partial<Pick<TtsSettings, 'excludeText' | 'skipChars' | 'skipSymbolOnly' | 'controlGutter' | 'cueEmoji' | 'defaultOnly' | 'hideEmoji' | 'engine' | 'inlineTags' | 'translation' | 'cueNote'>>, sfxMarks: TtsSfxMarks = []) {

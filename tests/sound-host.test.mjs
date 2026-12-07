@@ -118,7 +118,7 @@ test('chat ♪ / ▶ play their cue; the TTS list carries the cues and reading p
     await page.locator('[data-omni-sfx]').click();
     await page.waitForFunction(() => document.querySelector('[data-omni-sfx]').getAttribute('x-omnitts-state') === 'playing');
     assert.equal(await page.evaluate(() => window.omniTts.current?.segment.kind), 'sfx', 'the viewer bar follows the effect');
-    assert.notEqual(await page.evaluate(() => getComputedStyle(document.querySelector('[data-omni-sfx]'), '::before').content), '"▶"', 'the ▶ turns into the playing bars');
+    assert.deepEqual(await page.evaluate(() => { const node = document.querySelector('[data-omni-sfx]'); return [getComputedStyle(node, '::before').content, getComputedStyle(node).backgroundColor, getComputedStyle(node).animationName]; }), ['"▶"', 'rgb(113, 50, 245)', 'none'], 'the ▶ is lit while it plays, and still');
     assert.equal(await page.evaluate(() => window.log.includes('sfx')), false, 'not a second channel beside the voice');
     const clip = await page.evaluate(() => window.blobs.at(-1));
     assert.equal(clip.type, 'audio/wav', 'the voice player gets the processed clip');
@@ -126,11 +126,11 @@ test('chat ♪ / ▶ play their cue; the TTS list carries the cues and reading p
     assert.ok(seconds > .3 && seconds < .42, 'the silence on both sides is gone: ' + seconds.toFixed(3) + ' s of 2.3 s');
     await page.evaluate(() => window.omniTts.stop());
     await page.waitForFunction(() => !document.querySelector('[data-omni-sfx]').getAttribute('x-omnitts-state') && window.omniTts.player.status === 'idle');
-    // ♪ spins while its track is fetched, then goes back to plain: no playing equalizer for BGM.
+    // ♪ is lit, three still dots in its place, while its track is fetched, then goes back to plain: no playing state for BGM.
     await page.evaluate(() => { const real = window.omniSound.playBgmForTags.bind(window.omniSound); window.releaseBgm = null; window.omniSound.playBgmForTags = async tags => { await new Promise(r => { window.releaseBgm = r; }); return real(tags); }; window.realBgmTags = real; });
     await page.locator('[data-omni-bgm]').click();
     await page.waitForFunction(() => document.querySelector('[data-omni-bgm]').getAttribute('x-omnitts-state') === 'loading' && window.releaseBgm);
-    assert.match(await page.evaluate(() => getComputedStyle(document.querySelector('[data-omni-bgm]'), '::before').animationName), /omni-bgm-spin/, 'a spinner, not the ♪');
+    assert.deepEqual(await page.evaluate(() => { const s = getComputedStyle(document.querySelector('[data-omni-bgm]'), '::before'); return [s.content, s.animationName]; }), ['""', 'none'], 'the waiting sign, not the ♪, and nothing turns');
     await page.evaluate(() => window.releaseBgm());
     await page.waitForFunction(() => window.log.includes('bgm:cafe') && !document.querySelector('[data-omni-bgm]').getAttribute('x-omnitts-state'));
     assert.doesNotMatch(await page.evaluate(() => window.SOUND_MODULE_CSS.bgm), /eq|playing/, 'BGM has no playing equalizer');

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
-import { runRules } from './support/risu-rules.mjs';
+import { counted, runRules } from './support/risu-rules.mjs';
 
 const compiled = await build({stdin:{contents:"export * from './src/domain/tts/module';export * from './src/domain/tts/anchors';export * from './src/domain/tts/segment';export * from './src/domain/tts/filter';export * from './src/storage/tts-module';export * from './src/domain/message-controls';export * from './src/domain/inray-display';export * from './src/config/tts-defaults';export {normalizeTtsSettings} from './src/storage/tts-store';export * from './src/domain/tts/illustration';export {soundModule} from './src/domain/sound/module';export {soundDefaults} from './src/config/sound-defaults';",resolveDir:process.cwd()},bundle:true,write:false,format:'esm'});
 const api = await import('data:text/javascript;base64,' + Buffer.from(compiled.outputFiles[0].text).toString('base64'));
@@ -25,7 +25,8 @@ function cbs(text, toggles) {
   }
   return text;
 }
-function apply(text,rules,toggles={}) {
+// `count`: the buttons' numbers are counted as Risu counts them (support/risu-rules.mjs); off, a host that does not.
+function apply(text,rules,toggles={},count=true) {
   const ordered=rules.map(rule=>{
     let order=0;let flags=rule.ableFlag?rule.flag||'g':'g';
     flags=flags.replace(/<([^>]+)>/g,(_,body)=>{for(const part of body.split(','))if(part.trim().startsWith('order '))order=parseInt(part.trim().slice(6));return '';});
@@ -36,7 +37,8 @@ function apply(text,rules,toggles={}) {
     if(rule.flag?.includes('<cbs>'))pattern=cbs(pattern,toggles);
     if(!pattern)continue;
     const output=rule.out.replaceAll('$n','\n');
-    text=cbs(text.replace(new RegExp(pattern,rule.flags),output),toggles);
+    text=text.replace(new RegExp(pattern,rule.flags),output);
+    text=cbs(count?counted(text):text,toggles);
   }
   return text;
 }
@@ -48,6 +50,30 @@ const bound=(html,source,terms=[],skip=1)=>{const segments=api.parseTtsMessage(s
 const imageRules=[api.historyDisplayRegexScript(),api.framedAssetDisplayRegexScript(),api.inrayDisplayRegexScript(),api.spinnerDisplayRegexScript()].map((r,i)=>({...r,flag:`g<order ${-10010-i*10}>`}));
 // Where the row's two marks go in the bot's message at index 2, before every other rule (messageControlsRules).
 const controls=text=>runRules(text,api.messageControlsRules(true,false),{index:2,role:'char'});
+
+test('every control carries the number Risu counts for it, each kind on its own count, a line keeping its number as more of the reply arrives',()=>{
+  const reply='문이 열렸다.\n하린 (calm): "왔어?"\n그가 고개를 들었다.\n하린 (happy): "앉아."';
+  const html=runRules(reply,plain.regex,{index:3,role:'char'});
+  assert.deepEqual(kinds(html),['narration','dialogue','narration','dialogue']);
+  assert.deepEqual(api.ttsAnchorNumbers(html),['n1','d1','n2','d2']);
+  assert.equal(api.numberedAll(api.ttsAnchorNumbers(html)),true);
+  assert.doesNotMatch(html,/\{\{/,'nothing of the count is left as written');
+  // A reply streaming in: what is written so far has the numbers it will keep.
+  assert.deepEqual(api.ttsAnchorNumbers(runRules(reply.split('\n').slice(0,2).join('\n'),plain.regex,{index:3,role:'char'})),['n1','d1']);
+  // A block that gets no control (code) takes numbers of its own and gives them back unused: the lines stay apart.
+  const fenced=runRules('첫 줄이다.\n```\ncode\n```\n둘째 줄이다.\n"이름 없는 말."',plain.regex,{index:3,role:'char'});
+  assert.equal(api.ttsAnchorNumbers(fenced).length,3);assert.equal(api.numberedAll(api.ttsAnchorNumbers(fenced)),true);
+  assert.match(fenced,/data-omnitts-kind="dialogue" data-omnitts-bare="1"[^>]*data-omni-n="d\d+"/,'a quote nobody is named for keeps its mark and its number');
+  // A host that does not count leaves the count as written: no number is read from it, and nothing goes by one.
+  const raw=apply(reply,plain.regex,{},false);
+  assert.deepEqual(api.ttsAnchorNumbers(raw),['','','','']);assert.equal(api.numberedAll(api.ttsAnchorNumbers(raw)),false);
+  assert.equal(api.isButtonNumber('d12'),true);assert.equal(api.isButtonNumber('s0-3'),true);assert.equal(api.isButtonNumber('d{{settempvar::omnid::1}}'),false);
+  // The look the plugin writes for a button found by its number: lit, three dots while fetched, nothing moving.
+  const mark=api.ttsStateCss('.risu-chat[data-chat-index="3"] [data-omni-n="d1"]','loading');
+  assert.match(mark,/\[data-omni-n="d1"\]\{background:#7132f5!important/);assert.match(mark,/\[data-omni-n="d1"\]::before\{width:12px!important/);
+  assert.doesNotMatch(mark+api.ttsStateCss('x','playing')+api.ttsStateCss('x','paused'),/animation/);
+  assert.doesNotMatch(api.ttsStateCss('x','playing'),/::before/,'a line being read keeps its ▶');
+});
 
 test('module display name and first-person speech instructions preserve module identity',()=>{
   assert.equal(module.name,'⚛️ omni tts');assert.equal(module.id,'omni-tts');
@@ -392,10 +418,12 @@ test('controls never change wrapping and sit right after the last glyph; the pla
     const button=page.locator('[data-omnitts-play]').first();
     const idle=await button.evaluate(n=>getComputedStyle(n).animationName);
     await button.evaluate(n=>n.setAttribute('x-omnitts-state','playing'));
-    assert.equal(idle,'none');assert.equal(await button.evaluate(n=>getComputedStyle(n).animationName),'omnitts-pulse');
-    assert.equal(await button.evaluate(n=>getComputedStyle(n,'::before').animationName),'omnitts-eq','equalizer bars move while playing');
+    // The line being read is lit and still: no pulse, no dancing bars, no turning ring.
+    assert.equal(idle,'none');assert.equal(await button.evaluate(n=>getComputedStyle(n).animationName),'none');
+    assert.equal(await button.evaluate(n=>getComputedStyle(n,'::before').animationName),'none','nothing moves while playing');
+    assert.notEqual(await button.evaluate(n=>getComputedStyle(n).backgroundColor),await page.locator('[data-omnitts-play]').nth(1).evaluate(n=>getComputedStyle(n).backgroundColor),'lit apart from the others');
     await button.evaluate(n=>n.setAttribute('x-omnitts-state','loading'));
-    assert.equal(await button.evaluate(n=>getComputedStyle(n,'::before').animationName),'omnitts-spin');
+    assert.deepEqual(await button.evaluate(n=>{const s=getComputedStyle(n,'::before');return [s.animationName,s.width,s.height];}),['none','12px','4px'],'three still dots while it is fetched');
   }finally{await browser.close();}
 });
 

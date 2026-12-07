@@ -33,6 +33,26 @@ export function ttsAnchorTexts(html: string): TtsAnchorText[] {
   return result;
 }
 
+const NUMBER = /\bdata-omni-n="([dnb]\d{1,6}|s\d{1,3}-\d{1,6})"/;
+const SOUND = /<button\b[^>]*\bdata-omni-(bgm|sfx)="1"[^>]*>/gi;
+/**
+ * The number Risu's rule gave each control (inray-display.ts `buttonNumber`), in the order of `ttsAnchorTexts`; ''
+ * where it has none (an older module, a host that does not count: the text is then the count as written).
+ */
+export function ttsAnchorNumbers(html: string): string[] {
+  return [...html.matchAll(ANCHOR)].map(match => NUMBER.exec(match[0])?.[1] ?? '');
+}
+/** The ♪ and ▶ of a rendered message in DOM order, each with its number ('' where it has none). */
+export function soundAnchors(html: string): { kind: 'bgm' | 'sfx'; n: string }[] {
+  return [...html.matchAll(SOUND)].map(match => ({ kind: match[1]!.toLowerCase() as 'bgm' | 'sfx', n: NUMBER.exec(match[0])?.[1] ?? '' }));
+}
+/** A number as the rules write it, counted: never the count's own text, which a host that does not count leaves. */
+export function isButtonNumber(value: string): boolean { return /^(?:[dnb]\d{1,6}|s\d{1,3}-\d{1,6})$/.test(value); }
+/** Every button of the message has a number and no two share one: only then is a button found by its number. */
+export function numberedAll(numbers: readonly string[]): boolean {
+  return numbers.every(Boolean) && new Set(numbers).size === numbers.length;
+}
+
 // Only letters and digits are compared. Everything else differs between source and
 // display as bots' regexes redraw it: markdown emphasis, quote marks, spacing; ♡ drawn
 // as a picture or another emoji; … written as .. (… is ... after NFKC). A line that
