@@ -33,7 +33,8 @@ showFullscreen = async (f) => {
   const hideGen = t._inspectGen;
   const task = nxInspectPaint.then(async () => {
     // pictureRect: where the picture stood is no longer where one stands (a press on its side is told from it).
-    if(nxInspectShell){clearTimeout(nxInspectShell.historyTouchTimer);nxInspectShell.historyTouchTimer=null;nxInspectShell.historyHover=false;nxInspectShell.pictureRect=null;}
+    // message: the pictures of the message it was in are read again at the next opening (image-history-runtime.js).
+    if(nxInspectShell){clearTimeout(nxInspectShell.historyTouchTimer);nxInspectShell.historyTouchTimer=null;nxInspectShell.historyHover=false;nxInspectShell.pictureRect=null;nxInspectShell.message=null;nxInspectShell.messageReading=null;nxInspectShell.messageAhead='';}
     const latest = actionCard;
     const { root, fullscreen, actionMenu } = await nxEnsureInspectSurface();
     await fullscreen.setAttribute('x-inray-touch','0');

@@ -294,34 +294,68 @@ async function omniInspectHistoryTouch(event) {
   nxInspectPaint=paint.catch(()=>{});return paint;
 }
 // 크게보기, a press on the picture's left or right side and ← →: the pictures of the message this one is in, in the
-// order the message holds them, back and forth, and no further (the floating viewer's ‹ › go on into the next
-// message; here the reader opened one message's picture). The baked token [[@inray::cardId::asset]] is the record;
-// the DOM only holds what Risu has drawn so far.
-let omniInspectMessageCache = null, omniInspectRevealTurn = 0;
+// order they stand there, back and forth, and no further (the floating viewer's ‹ › go on into the next message; here
+// the reader opened one message's picture).
+// They are read off the message's own bubble, as Risu has drawn it, once when 크게보기 opens on one of them, and kept
+// until it closes. The chat is never read for it: a read of the chat is the whole character and every message across
+// the host's bridge (Z), and asked at each paint and each step it held Risu still: every button dead until Risu was
+// started again.
+const OMNI_INSPECT_SHOT = '[data-inlay-inline-shot]:not([data-inlay-inline-shot^="pending_"]),[x-inlay-inline-shot]:not([x-inlay-inline-shot^="pending_"])';
+let omniInspectRevealTimer = 0;
 function omniInspectOnTouch() { return !!omniTouchMedia?.matches; }
-async function omniInspectMessageRows() {
-  if (omniInspectMessageCache && Date.now() - omniInspectMessageCache.at < 4000) return omniInspectMessageCache.list;
-  const scope = typeof Z === 'function' ? await Z({useOverride:false}).catch(() => null) : null;
-  const rows = scope?.chat?.message || scope?.chat?.messages, list = [];
-  if (!Array.isArray(rows)) return list;
-  for (let index = 0; index < rows.length; index++) {
-    const text = String(rows[index]?.data ?? rows[index]?.saying ?? '');
-    if (!text.includes('[[@inray::')) continue;
-    const shots = [], seen = new Set();
-    for (const found of text.matchAll(/\[\[@inray::([^:\]]+)::([^\]]+)\]\]/g)) if (!seen.has(found[1])) { seen.add(found[1]); shots.push({id: found[1], asset: found[2]}); }
-    if (shots.length) list.push({index, shots});
-  }
-  omniInspectMessageCache = {at: Date.now(), list};
-  return list;
+// Another draw of a picture (its history) is the same place in the message.
+const omniInspectRoot = value => String(value || '').replace(/_[rs]\d+$/, '');
+function omniInspectMessageWhere(message, id) {
+  const pos = message ? message.shots.findIndex(shot => omniInspectRoot(shot.id) === omniInspectRoot(id)) : -1;
+  return pos >= 0 ? {row: message, pos} : null;
 }
-// The picture open may be another draw of the one in the message (its history): they are one place in it.
-function omniInspectMessageWhere(list, id) {
-  const root = value => String(value || '').replace(/_[rs]\d+$/, '');
-  for (const row of list || []) {
-    const pos = row.shots.findIndex(shot => root(shot.id) === root(id));
-    if (pos >= 0) return {row, pos};
+// The bubble that holds the picture, and the pictures in it: each one's tag off a shallow copy, never its HTML (a
+// picture's HTML is its pixels). null when the picture is not in a message on screen.
+async function omniInspectMessageRead(id) {
+  if (typeof omniOpeningTag !== 'function' || typeof omniDomScope !== 'function') return null;
+  const ids = [...new Set([String(id || ''), omniInspectRoot(id)])].filter(one => /^[\w-]+$/.test(one));
+  const doc = ids.length ? t.hostDoc || await ue() : null;
+  if (!doc) return null;
+  const refs = omniDomScope();
+  try {
+    const mine = ids.map(one => '[data-inlay-inline-shot="' + one + '"],[x-inlay-inline-shot="' + one + '"]').join(',');
+    // One ask where the host's selectors know :has; else up from the picture, a tag at a time.
+    let bubble = null;
+    try { bubble = refs.own(await doc.querySelector('.risu-chat:has(' + mine + ')')); } catch {}
+    if (!bubble) {
+      let node = refs.own(await doc.querySelector(mine));
+      for (let depth = 0; node && depth < 12; depth++) {
+        if (/\sclass=["'][^"']*\brisu-chat\b/.test(await omniOpeningTag(node))) { bubble = node; break; }
+        node = typeof node.getParent === 'function' ? refs.own(await node.getParent()) : null;
+      }
+    }
+    if (!bubble) return null;
+    const nodes = await refs.all(await bubble.querySelectorAll(OMNI_INSPECT_SHOT));
+    const [head, tags] = await Promise.all([omniOpeningTag(bubble), Promise.all(nodes.map(omniOpeningTag))]);
+    const shots = [], seen = new Set();
+    for (const tag of tags) {
+      const one = nxFloatHtmlAttr(tag, 'x-inlay-inline-shot') || nxFloatHtmlAttr(tag, 'data-inlay-inline-shot');
+      if (!one || one.startsWith('pending_') || seen.has(omniInspectRoot(one))) continue;
+      seen.add(omniInspectRoot(one));
+      shots.push({id: one, asset: nxFloatHtmlAttr(tag, 'x-inray-asset') || nxFloatHtmlAttr(tag, 'data-inray-asset')});
+    }
+    const index = Number(nxFloatHtmlAttr(head, 'data-chat-index'));
+    return {index: Number.isInteger(index) ? index : -1, shots};
+  } finally { await refs.close(); }
+}
+// The message of the picture on show: what is kept when it holds the picture, else one read (the paints of one
+// opening share it). A picture in no message on screen is a message of its own: nothing to step to, and not asked again.
+function omniInspectMessage(shell, id) {
+  if (omniInspectMessageWhere(shell.message, id)) return Promise.resolve(shell.message);
+  const root = omniInspectRoot(id);
+  if (shell.messageReading?.root !== root) {
+    const reading = shell.messageReading = {root, task: omniInspectMessageRead(id).catch(() => null).then(read => {
+      const message = omniInspectMessageWhere(read, id) ? read : {index: -1, shots: [{id: String(id), asset: ''}]};
+      if (shell.messageReading === reading) { shell.messageReading = null; shell.message = message; }
+      return message;
+    })};
   }
-  return null;
+  return shell.messageReading.task;
 }
 // The picture's address: itself when it is at hand, else a promise of it (it is being read).
 function omniInspectMessageSrc(id) {
@@ -358,50 +392,56 @@ async function omniInspectMessageCount(shell, here) {
   await Promise.all([shell.messageCount.setTextContent(text), shell.messageCount.setStyle('display', text ? 'block' : 'none')]);
 }
 async function omniInspectMessagePaint(shell, id, live) {
-  const here = omniInspectMessageWhere(await omniInspectMessageRows().catch(() => []), id);
+  const here = omniInspectMessageWhere(await omniInspectMessage(shell, id), id);
   if (!live() || !shell.messageCount) return;
   await omniInspectMessageCount(shell, here);
-  // The ones beside it are read ahead: a step to one shows at once, with no ring.
-  if (here) for (const near of [here.row.shots[here.pos + 1], here.row.shots[here.pos - 1]]) if (near) void Promise.resolve(omniInspectMessageSrc(near.id)).catch(() => {});
+  // The ones beside it are read ahead, once for each picture shown: a step to one shows at once, with no ring.
+  if (!here || shell.messageAhead === id) return;
+  shell.messageAhead = id;
+  for (const near of [here.row.shots[here.pos + 1], here.row.shots[here.pos - 1]]) if (near) void Promise.resolve(omniInspectMessageSrc(near.id)).catch(() => {});
 }
-// Answered as the press lands: the side lights, the count turns, the surface is pointed at the other picture (a ring
-// turns in its place when its address is still being read) and the chat goes to it, none of them waiting on another.
-// The message's pictures are known from the paint that showed this one, so nothing is asked of the host first.
+// Answered as the press lands: the side lights, the count turns and the surface is pointed at the other picture (a
+// ring turns in its place while its address is still being read), none of them waiting on another. The message's
+// pictures are known from the paint that showed this one, so nothing is asked of the host first.
 async function omniInspectMessageStep(dir, card) {
-  if (!card || actionCard !== card || !inspectOpen) return false;
-  const here = omniInspectMessageWhere(omniInspectMessageCache?.list, card.id) || omniInspectMessageWhere(await omniInspectMessageRows().catch(() => []), card.id);
+  const shell = nxInspectShell;
+  if (!shell || !card || actionCard !== card || !inspectOpen) return false;
+  const here = omniInspectMessageWhere(shell.message, card.id) || omniInspectMessageWhere(await omniInspectMessage(shell, card.id), card.id);
   const next = here?.row.shots[here.pos + dir];
   if (!next || actionCard !== card || !inspectOpen) return false;
-  const shell = nxInspectShell;
   omniInspectMessageFlash(dir);
-  if (shell?.messageCount) void omniInspectMessageCount(shell, {row: here.row, pos: here.pos + dir}).catch(() => {});
+  if (shell.messageCount) void omniInspectMessageCount(shell, {row: here.row, pos: here.pos + dir}).catch(() => {});
   const known = (t.gallery || []).find(row => String(row?.id || '') === next.id) || {id: next.id};
   // The surface is pointed at the other picture, not closed and opened: as a step through a picture's history is.
   void Promise.resolve(t._nxInspectOpener({...known, _nxHistorySrc: omniInspectMessageSrc(next.id)}, next.asset, null)).catch(error => y('warn', 'inspect.message', String(error)));
   // The opener holds off the press that opened it (its lift lands on the surface). A step is not an opening: the
   // next press, however soon, is another step.
   inspectGuardUntil = 0;
-  void omniInspectMessageReveal(here.row.index, next.id, here.pos + dir).catch(error => y('warn', 'inspect.message.reveal', String(error)));
+  omniInspectMessageReveal(here.row.index, next.id, here.pos + dir);
   return true;
 }
 // The chat goes to the picture stepped to, under 크게보기: closed, the reader is at the picture they were looking at.
-async function omniInspectMessageReveal(index, id, pos) {
-  if (typeof nxFloatChat !== 'function' || typeof omniDomScope !== 'function') return;
-  const turn = ++omniInspectRevealTurn, refs = omniDomScope();
+// Once the reader rests on a picture: stepped through quickly, a scroll for each one was Risu drawing messages for each.
+function omniInspectMessageReveal(index, id, pos) {
+  clearTimeout(omniInspectRevealTimer);
+  omniInspectRevealTimer = setTimeout(() => { void omniInspectMessageScroll(index, id, pos).catch(error => y('warn', 'inspect.message.reveal', String(error))); }, 220);
+}
+async function omniInspectMessageScroll(index, id, pos) {
+  if (typeof omniDomScope !== 'function') return;
+  const doc = t.hostDoc || await ue();
+  if (!doc) return;
+  const refs = omniDomScope();
   try {
-    const chat = await nxFloatChat(); if (!chat) return;
-    refs.own(chat.root); refs.own(chat.body);
-    const bubble = refs.own(await chat.root.querySelector('.risu-chat[data-chat-index="' + index + '"]'));
-    if (!bubble || turn !== omniInspectRevealTurn) return;
-    let shot = /^[\w-]+$/.test(String(id || '')) ? refs.own(await bubble.querySelector('[data-inlay-inline-shot="' + id + '"],[x-inlay-inline-shot="' + id + '"]')) : null;
-    // Another draw of it is on show there (its history was stepped): the pictures stand in the order of their tokens.
-    if (!shot) shot = (await refs.all(await bubble.querySelectorAll('[data-inlay-inline-shot],[x-inlay-inline-shot]')))[pos] || null;
-    if (turn !== omniInspectRevealTurn) return;
-    const before = await chat.root.getBoundingClientRect();
-    await (shot || bubble).scrollIntoView({block: 'center', inline: 'nearest'});
-    // Near the chat's end the browser may push the whole page instead; undo it (as the floating viewer's ‹ › do).
-    const after = await chat.root.getBoundingClientRect();
-    if (Math.abs(after.top - before.top) > 1 || Math.abs(after.left - before.left) > 1) await chat.doc.scrollIntoView?.({block: 'start', inline: 'start'});
+    let shot = /^[\w-]+$/.test(String(id || '')) ? refs.own(await doc.querySelector('[data-inlay-inline-shot="' + id + '"],[x-inlay-inline-shot="' + id + '"]')) : null;
+    // Drawn again since it was read (another draw of it on show): the message's picture in that place, or the message.
+    if (!shot && index >= 0) {
+      const bubble = refs.own(await doc.querySelector('.risu-chat[data-chat-index="' + index + '"]'));
+      if (bubble) shot = (await refs.all(await bubble.querySelectorAll(OMNI_INSPECT_SHOT)))[pos] || bubble;
+    }
+    if (!shot) return;
+    // In a chat too short to scroll that far the page itself moves: omniScrollInto puts it back (scroll-runtime.js).
+    if (typeof omniScrollInto === 'function') await omniScrollInto(shot, {block: 'center', inline: 'nearest'});
+    else await shot.scrollIntoView({block: 'center', inline: 'nearest'});
   } finally { await refs.close(); }
 }
 async function omniInspectHistoryAction(action, card) {

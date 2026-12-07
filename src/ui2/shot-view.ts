@@ -5,10 +5,13 @@
  *
  * It is one of the settings window's own screens: drawn inside its frame (the shell's shadow tree) in the shell's
  * tokens — the theme's ground and panels, the reader's tint — with a sheet's head (whose picture, which one of how
- * many, ✕) and a sheet's foot (즐겨찾기, 저장, 샷 태그 수정). Drawn on the page in colours of its own, it looked like
- * another program's window over the settings.
+ * many, ✕) and a sheet's foot (즐겨찾기, 저장, 샷 태그 수정, 닫기). Drawn on the page in colours of its own, it looked
+ * like another program's window over the settings.
  *
- * No arrow is drawn on the picture. Its sides take the press and light for a moment as they do; that is all they show.
+ * No arrow is drawn on the picture. Its left and right sides take the press, and so does the ground beside them out
+ * to the screen's edge; the picture's side lights for a moment as it is pressed, and that is all it shows. The ground
+ * closes nothing (it did, and a press that fell just beside the picture's side closed the view instead of stepping):
+ * 닫기, ✕ and Esc close.
  */
 export interface ShotView {
   /** The pictures in the order the list shows them, and the one to open on. */
@@ -36,11 +39,14 @@ const NAME = 'flex:1;min-width:0;font-size:var(--f-l,16px);font-weight:700;overf
 const COUNT = 'flex:none;font-style:normal;font-size:var(--f-s,12px);color:var(--mute,#a59d8d);font-variant-numeric:tabular-nums';
 const X = 'width:34px;height:34px;flex:none;border:0;padding:0;border-radius:50%;background:var(--panel,#1b1916);color:inherit;display:grid;place-items:center;cursor:pointer;transition:transform .1s';
 const FOOT = 'display:flex;gap:8px;justify-content:center;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line,#37322a)';
-const BTN = 'flex:1 1 0;min-width:0;max-width:200px;height:38px;padding:0 14px;border:0;border-radius:var(--r-ctl,12px);font:inherit;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;transition:transform .1s,background .15s,color .15s';
+// (Four in a row on a narrow phone: the words and the room beside them give a little there, so none is cut.)
+const BTN = 'flex:1 1 auto;min-width:0;max-width:200px;height:38px;padding:0 clamp(6px,2.4vw,14px);overflow:hidden;border:0;border-radius:var(--r-ctl,12px);font:inherit;font-size:clamp(12px,3.7vw,14px);white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;transition:transform .1s,background .15s,color .15s';
 const PLAIN = 'background:var(--panel-2,#27241e);color:var(--text,#f4f0e7);font-weight:400';
 const LIT = 'background:var(--accent,#e8b84f);color:var(--accent-ink,#201704);font-weight:600';
-// A side of the picture: nothing until it is pressed.
-const SIDE = 'position:absolute;display:none;border:0;padding:0;margin:0;opacity:0;transition:opacity .22s;cursor:pointer;-webkit-tap-highlight-color:transparent';
+// A side: the picture's edge and the ground beside it, out to the screen's edge. Nothing until it is pressed; then
+// the light in it (on the picture's edge) shows.
+const SIDE = 'position:absolute;top:0;bottom:0;display:none;border:0;padding:0;margin:0;background:none;opacity:0;transition:opacity .22s;cursor:pointer;-webkit-tap-highlight-color:transparent';
+const LIGHT = 'position:absolute;pointer-events:none';
 const GLOW = 'color-mix(in srgb,var(--text,#f4f0e7) 16%,transparent)';
 const CLOSE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block;pointer-events:none"><path d="M6 6l12 12 M18 6L6 18"/></svg>';
 
@@ -62,7 +68,9 @@ export function openShotView(view: ShotView): void {
   const stage = make('div', 'position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:4px 16px 14px;box-sizing:border-box');
   const img = make('img', 'max-width:100%;max-height:100%;object-fit:contain;border-radius:14px;transition:opacity .12s');
   img.alt = '크게 보기'; img.draggable = false;
-  const prev = make('button', `${SIDE};border-radius:14px 0 0 14px;background:linear-gradient(90deg,${GLOW},transparent)`), next = make('button', `${SIDE};border-radius:0 14px 14px 0;background:linear-gradient(270deg,${GLOW},transparent)`);
+  const prev = make('button', `${SIDE};left:0`), next = make('button', `${SIDE};right:0`);
+  const prevLight = make('i', `${LIGHT};border-radius:14px 0 0 14px;background:linear-gradient(90deg,${GLOW},transparent)`), nextLight = make('i', `${LIGHT};border-radius:0 14px 14px 0;background:linear-gradient(270deg,${GLOW},transparent)`);
+  prev.append(prevLight); next.append(nextLight);
   prev.type = next.type = 'button'; prev.setAttribute('aria-label', '이전 그림'); next.setAttribute('aria-label', '다음 그림');
   prev.dataset.step = '-1'; next.dataset.step = '1';
   // While a picture is read: a ring in the theme's tint where it will be (only when it takes a moment).
@@ -72,19 +80,20 @@ export function openShotView(view: ShotView): void {
   stage.append(img, prev, next, ring);
 
   const foot = make('footer', FOOT);
-  const star = make('button', `${BTN};${PLAIN}`), save = make('button', `${BTN};${PLAIN}`, '저장'), tags = make('button', `${BTN};${PLAIN}`, '샷 태그 수정');
-  for (const button of [star, save, tags]) button.type = 'button';
-  star.dataset.act = 'star'; save.dataset.act = 'save'; tags.dataset.act = 'tags';
-  foot.append(star, save, ...(view.tags ? [tags] : []));
+  const star = make('button', `${BTN};${PLAIN}`), save = make('button', `${BTN};${PLAIN}`, '저장'), tags = make('button', `${BTN};${PLAIN}`, '샷 태그 수정'), shutter = make('button', `${BTN};${PLAIN}`, '닫기');
+  for (const button of [star, save, tags, shutter]) button.type = 'button';
+  star.dataset.act = 'star'; save.dataset.act = 'save'; tags.dataset.act = 'tags'; shutter.dataset.act = 'close';
+  foot.append(star, save, ...(view.tags ? [tags] : []), shutter);
 
   const can = (by: number): boolean => at + by >= 0 && at + by < view.ids.length;
-  /** The sides lie on the picture's own left and right, wherever it stands in the stage. */
+  /** A side runs from the screen's edge in over the picture's own edge, wherever the picture stands; its light lies on the picture. */
   const fit = (): void => {
     const box = img.getBoundingClientRect(), base = stage.getBoundingClientRect();
     if (!box.width || !box.height) return;
     const band = Math.max(44, Math.min(120, box.width * .22));
-    for (const [side, left] of [[prev, box.left - base.left], [next, box.right - base.left - band]] as const) {
-      side.style.left = `${left}px`; side.style.top = `${box.top - base.top}px`; side.style.width = `${band}px`; side.style.height = `${box.height}px`;
+    prev.style.width = `${box.left - base.left + band}px`; next.style.width = `${base.right - box.right + band}px`;
+    for (const [side, light, left] of [[prev, prevLight, box.left - base.left], [next, nextLight, 0]] as const) {
+      light.style.left = `${left}px`; light.style.top = `${box.top - base.top}px`; light.style.width = `${band}px`; light.style.height = `${box.height}px`;
       side.style.display = can(Number(side.dataset.step)) ? 'block' : 'none';
     }
   };
@@ -130,7 +139,7 @@ export function openShotView(view: ShotView): void {
     else held.style.transform = 'scale(.96)';
   });
   for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) veil.addEventListener(type, letGo);
-  // A swipe across the picture steps (a finger moved mostly sideways, far enough); a tap on the ground around it closes.
+  // A swipe across the picture steps (a finger moved mostly sideways, far enough).
   let downX = 0, downY = 0, down = false, swiped = false;
   stage.addEventListener('pointerdown', event => { down = true; swiped = false; downX = event.clientX; downY = event.clientY; });
   stage.addEventListener('pointerup', event => {
@@ -147,7 +156,7 @@ export function openShotView(view: ShotView): void {
     const side = hit.closest<HTMLElement>('[data-step]');
     if (side) { step(Number(side.dataset.step)); return; }
     const act = hit.closest<HTMLElement>('[data-act]')?.dataset.act, id = view.ids[at]!;
-    if (act === 'close' || hit === stage) { closeShotView(); return; }
+    if (act === 'close') { closeShotView(); return; }
     if (act === 'star') { void Promise.resolve(view.star(id)).then(paint, paint); paint(); return; }
     if (act === 'save' && url) { view.save(id, url); return; }
     if (act === 'tags' && view.tags) view.tags(id, url);
