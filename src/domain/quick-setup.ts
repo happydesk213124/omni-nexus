@@ -36,6 +36,12 @@ export interface QuickAnswers {
   ttsAuto: boolean;
   /** TTS: narration is read too (else the spoken lines alone). */
   narration: boolean;
+  /**
+   * TTS: what voice someone new is read in. default: the 48 kinds of 기본 목소리, by the two emoji before the line, no
+   * model asked (tts defaultOnly); model: a model picks one from the whole list. An answer from before the question
+   * (none) leaves the setting as it is.
+   */
+  voicePick?: 'default' | 'model';
   /** How an effect word finds its sound: the glossary and then the models, the embedding with the scene alone, or free word matching. */
   sfxMatcher: 'auto' | 'embedding-only' | 'tag';
   /** NAI 버전: the style's 1순위 preset's own (안 씀), V5 or V4.5 for every shot, or the tagging model choosing per shot (card.nai5_only · nai4_only · nai5_first). */
@@ -46,7 +52,7 @@ export type QuickNaiVer = 'preset' | 'v5' | 'v4' | 'auto';
 export const quickNaiVerOf = (card: Record<string, unknown>): QuickNaiVer => (card.nai5_only === true ? 'v5' : card.nai4_only === true ? 'v4' : card.nai5_first === true ? 'auto' : 'preset');
 export interface QuickPlan {
   settings: { card: Record<string, unknown>; nai?: { api_key: string }; llm?: Record<string, unknown> };
-  tts: { enabled: boolean; selector: 'llm' | 'jev' | 'embedding'; autoReply?: boolean; narration?: boolean; fishKey?: string; jevKey?: string };
+  tts: { enabled: boolean; selector: 'llm' | 'jev' | 'embedding'; autoReply?: boolean; narration?: boolean; defaultOnly?: boolean; fishKey?: string; jevKey?: string };
   sound: { bgmEnabled: boolean; sfxEnabled: boolean; sfxMatcher?: QuickAnswers['sfxMatcher']; embedKey?: string };
   emotion: { enabled: boolean };
   viewer: { bgPick: 'auto' | 'jev' | 'embedding' };
@@ -85,8 +91,11 @@ const has = (a: QuickAnswers, feature: QuickFeature) => a.features.includes(feat
 export const quickDraws = (a: QuickAnswers): boolean => has(a, 'image');
 export const quickComics = (a: QuickAnswers): boolean => has(a, 'image') && has(a, 'comic');
 export const quickSounds = (a: QuickAnswers): boolean => has(a, 'tts') || has(a, 'bgm') || has(a, 'sfx');
-/** Something is picked for a scene on its own (a voice, a place, a track): only then does the picker matter. */
-export const quickPicks = (a: QuickAnswers): boolean => quickSounds(a) || has(a, 'viewer');
+/**
+ * Something is picked for a scene on its own (a voice, a place, a track): only then does the picker matter. Voices
+ * read from 기본 목소리 are picked by nobody.
+ */
+export const quickPicks = (a: QuickAnswers): boolean => (has(a, 'tts') && a.voicePick !== 'default') || has(a, 'bgm') || has(a, 'sfx') || has(a, 'viewer');
 
 /** The sheet's steps in order; one with nothing to ask (no pictures, no sound) is passed over. */
 export type QuickStep = 'features' | 'draw' | 'sound' | 'models' | 'keys' | 'review';
@@ -142,7 +151,7 @@ export function planQuickSetup(a: QuickAnswers, helper: { endpoint: string; mode
   const embeds = a.picker === 'embedding' || (has(a, 'sfx') && a.sfxMatcher === 'embedding-only');
   return {
     settings: { card, ...(a.naiKey.trim() ? { nai: { api_key: a.naiKey.trim() } } : {}), llm },
-    tts: { enabled: has(a, 'tts'), selector: picks, ...(has(a, 'tts') ? { autoReply: a.ttsAuto, narration: a.narration } : {}),
+    tts: { enabled: has(a, 'tts'), selector: picks, ...(has(a, 'tts') ? { autoReply: a.ttsAuto, narration: a.narration, ...(a.voicePick ? { defaultOnly: a.voicePick === 'default' } : {}) } : {}),
       ...(a.fishKey.trim() ? { fishKey: a.fishKey.trim() } : {}), ...(a.picker === 'jev' && router ? { jevKey: router } : {}) },
     // Embedding through OpenRouter takes JEV's key when it has none of its own: one key, both.
     sound: { bgmEnabled: has(a, 'bgm'), sfxEnabled: has(a, 'sfx'), ...(has(a, 'sfx') && !kept('sfxMatcher') ? { sfxMatcher: a.sfxMatcher } : {}), ...(embeds && router ? { embedKey: router } : {}) },

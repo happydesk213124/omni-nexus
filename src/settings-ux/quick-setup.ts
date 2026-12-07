@@ -73,6 +73,7 @@ async function currentAnswers(actions: Actions): Promise<{ answers: QuickAnswers
       quality: listing?.selected === QUALITY_PRESET_ID,
       ttsAuto: tts.settings.autoReply === true,
       narration: tts.settings.narration !== false,
+      voicePick: tts.settings.defaultOnly === true ? 'default' : 'model',
       sfxMatcher: matcher === 'embedding-only' || matcher === 'tag' ? matcher : 'auto',
       naiVer: quickNaiVerOf(card),
     },
@@ -111,7 +112,7 @@ async function apply(actions: Actions, a: QuickAnswers, opened: QuickAnswers): P
   await actions.save(plan.settings);
   const tts = (await loadTtsData()).settings, sound = (await loadSoundData()).settings;
   await updateTtsSettings({ enabled: plan.tts.enabled, selector: plan.tts.selector,
-    ...(plan.tts.autoReply === undefined ? {} : { autoReply: plan.tts.autoReply }), ...(plan.tts.narration === undefined ? {} : { narration: plan.tts.narration }),
+    ...(plan.tts.autoReply === undefined ? {} : { autoReply: plan.tts.autoReply }), ...(plan.tts.narration === undefined ? {} : { narration: plan.tts.narration }), ...(plan.tts.defaultOnly === undefined ? {} : { defaultOnly: plan.tts.defaultOnly }),
     ...(plan.tts.fishKey ? { fish: { ...tts.fish, key: plan.tts.fishKey } } : {}),
     ...(plan.tts.jevKey ? { jev: { ...tts.jev, ...JEV_OPENROUTER, key: plan.tts.jevKey } } : {}) });
   await updateSoundSettings({ bgmEnabled: plan.sound.bgmEnabled, sfxEnabled: plan.sound.sfxEnabled,

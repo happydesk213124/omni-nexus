@@ -68,6 +68,16 @@ test('sound is asked apart: BGM and effects each on their own, how TTS reads, ho
   assert.deepEqual(p.sound, { bgmEnabled: false, sfxEnabled: true, sfxMatcher: 'tag' });
   assert.deepEqual(plan({ features: ['bgm'] }).sound, { bgmEnabled: true, sfxEnabled: false }, 'effects off: their matcher is not touched');
   assert.equal('autoReply' in plan({ features: ['bgm'] }).tts, false, 'TTS off: how it reads is not touched');
+  // 목소리 고르는 방식: 기본 목소리 is tts defaultOnly; an answer from before the question writes nothing; TTS off touches nothing.
+  assert.equal(plan({ features: ['tts'], voicePick: 'default' }).tts.defaultOnly, true);
+  assert.equal(plan({ features: ['tts'], voicePick: 'model' }).tts.defaultOnly, false);
+  assert.equal('defaultOnly' in p.tts || 'defaultOnly' in plan({ features: ['bgm'], voicePick: 'default' }).tts, false);
+  // Read from 기본 목소리, no voice is picked by a model: alone, it asks for no picker and no OpenRouter key.
+  const alone = { ...base, features: ['tts'], picker: 'jev', voicePick: 'default' };
+  assert.equal(api.quickPicks(alone), false);
+  assert.equal(api.quickKeyNeeds(alone).find(row => row.key === 'routerKey').needed, false);
+  assert.equal(api.quickPicks({ ...alone, voicePick: 'model' }), true);
+  assert.equal(api.quickPicks({ ...alone, features: ['tts', 'bgm'] }), true, 'a track is still picked');
   // 임베딩만 needs the embedding: the OpenRouter key goes there even with the picker off.
   assert.equal(plan({ features: ['sfx'], sfxMatcher: 'embedding-only', routerKey: 'or-key' }).sound.embedKey, 'or-key');
 });

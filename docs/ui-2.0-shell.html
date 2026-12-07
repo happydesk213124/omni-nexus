@@ -2325,7 +2325,7 @@ const qsOn = id => [id, ['true']];
 AREAS.setup = { name: '빠른 설정', old: '⚡ 빠른 설정 (여섯 단계 창)', jump: false,
   /* 껍데기 혼자일 때 어느 물음이 나올지: 실제 창에서는 플러그인이 같은 이름으로 채운다 */
   flags: V => {
-    const f = on => (on ? '1' : '0'), draw = V.qsImage, picks = V.qsTts || V.qsBgm || V.qsSfx || V.qsViewer;
+    const f = on => (on ? '1' : '0'), draw = V.qsImage, picks = (V.qsTts && V.qsVoicePick !== 'default') || V.qsBgm || V.qsSfx || V.qsViewer;
     const nai = draw || V.qsViewer, router = V.qsHelper === 'custom' || (picks && V.qsPicker !== 'off') || (V.qsSfx && V.qsSfxMatcher === 'embedding-only');
     return { qsDraw: f(draw), qsBoth: f(V.qsImage && V.qsComic), qsPicks: f(picks), qsNeedNai: f(nai), qsNeedRouter: f(router), qsNeedFish: f(V.qsTts), qsNeedAny: f(nai || router || V.qsTts), qsPovOn: f(draw && V.qsPov) };
   },
@@ -2356,6 +2356,10 @@ AREAS.setup = { name: '빠른 설정', old: '⚡ 빠른 설정 (여섯 단계 �
   { t: '소리', rows: [
     { id: 'qsTtsAuto', n: '목소리로 읽는 때', k: 'seg', v: 'false', o: [['true', '새 답장이 오면 바로'], ['false', '▶를 누를 때만']], when: qsOn('qsTts') },
     { id: 'qsNarration', n: '읽는 것', k: 'seg', v: 'true', o: [['true', '대사 + 나레이션'], ['false', '대사만']], when: qsOn('qsTts') },
+    // 소리 › 새 인물의 목소리 › 기본 목소리만 쓰기와 같은 설정 (tts defaultOnly): ?는 두 방식의 좋은 점과 아쉬운 점.
+    { id: 'qsVoicePick', n: '목소리 고르는 방식', k: 'seg', v: 'model', o: [['default', '기본 목소리'], ['model', '모델이 고르기']], when: qsOn('qsTts'),
+      say: '아직 목소리를 정하지 않은 새 인물을 어떤 목소리로 읽을지예요. 캐릭터에 직접 정해 둔 목소리는 어느 쪽이든 그대로 써요.<br><br><b>기본 목소리</b><br>성별 · 나이 · 성격별 48칸에 목소리를 넣어 두고, 대사 앞 이모지 두 개(👩🥺)에 맞는 칸의 목소리로 읽어요.<br>좋은 점: 모델을 따로 부르지 않아서 기다림도 비용도 없어요. 새 인물도 첫 대사부터 읽고, 이름 없는 행인도 어울리는 목소리로 읽어요.<br>아쉬운 점: 같은 칸의 인물은 목소리가 같아요. 48칸을 먼저 채워야 하고, 대사 앞에 이모지가 붙어요.<br>칸 채우기는 소리 › 기본 목소리만 쓰기 › 프리셋으로 채우기, 이모지 숨기기는 소리 › 채팅에 보이는 모습 › 이모지예요.<br><br><b>모델이 고르기</b><br>새 인물이 나오면 모델이 그 인물의 설정을 읽고 목소리 목록 전체에서 하나를 골라요.<br>좋은 점: 인물마다 성격에 맞는 다른 목소리가 붙고, 한 번 고르면 계속 그 목소리예요.<br>아쉬운 점: 새 인물마다 모델을 한 번 불러서 첫 대사가 조금 늦고 조금 들어요. 이름 없는 인물은 여 기본 목소리로만 읽어요.',
+      unders: { default: '모델을 부르지 않고, 대사 앞 이모지에 맞는 48칸의 목소리로 바로 읽어요. 칸은 목소리 › 기본 목소리에서 채워요.', model: '새 인물이 나오면 모델이 목록에서 어울리는 목소리를 골라요. 고르는 방법은 아래 「알아서 고르기」에서 정해요.' } },
     { id: 'qsSfxMatcher', n: '효과음 고르는 법', k: 'seg', v: 'auto', o: [['auto', '자동'], ['embedding-only', '임베딩만'], ['tag', '글자만']], when: qsOn('qsSfx'), unders: { auto: '낱말 묶음 → JEV → 임베딩 → 글자 순서로, 있는 것만 써요.', 'embedding-only': '앞뒤 문단을 보고 장면에 맞는 소리를 골라요. OpenRouter 키가 필요해요.', tag: '의성어 글자가 같은 소리를 골라요. 요청도 키도 들지 않아요.' } },
     { id: 'qsBgmInfo', n: '배경 음악은 더 물어볼 것이 없어요. 예제 곡이 들어 있고, 장면이 바뀌면 곡도 바뀌어요.', k: 'info', when: qsOn('qsBgm') },
   ] },
@@ -2854,7 +2858,7 @@ const BIND = [
   // 빠른 설정: 고른 것은 창 안에만 있다가 적용을 누를 때 한꺼번에 저장된다 (src/ui2/setup.ts)
   ['#qsImage', 'qs:image', {}], ['#qsComic', 'qs:comic', {}], ['#qsPov', 'qs:pov', {}], ['#qsTts', 'qs:tts', {}], ['#qsBgm', 'qs:bgm', {}], ['#qsSfx', 'qs:sfx', {}], ['#qsViewer', 'qs:viewer', {}],
   ['#qsTagMode', 'qs:tagMode', {}], ['#qsImages', 'qs:images', {}], ['#qsComicShare', 'qs:comicShare', {}], ['#qsSpeech', 'qs:speech', { as: 'bool' }], ['#qsQuality', 'qs:quality', {}],
-  ['#qsTtsAuto', 'qs:ttsAuto', { as: 'bool' }], ['#qsNarration', 'qs:narration', { as: 'bool' }], ['#qsSfxMatcher', 'qs:sfxMatcher', {}],
+  ['#qsTtsAuto', 'qs:ttsAuto', { as: 'bool' }], ['#qsNarration', 'qs:narration', { as: 'bool' }], ['#qsVoicePick', 'qs:voicePick', {}], ['#qsSfxMatcher', 'qs:sfxMatcher', {}],
   ['#qsHelper', 'qs:helper', {}], ['#qsHelperModel', 'qs:helperModel', {}], ['#qsPicker', 'qs:picker', {}],
   ['#qsPovShare', 'qs:povShare', {}], ['#qsRoster', 'qs:roster', {}],
   ['#qsNaiKey', 'qs:naiKey', {}], ['#qsRouterKey', 'qs:routerKey', {}], ['#qsFishKey', 'qs:fishKey', {}],

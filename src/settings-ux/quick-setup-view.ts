@@ -186,6 +186,7 @@ export function reviewGroups(a: QuickAnswers, initial: QuickAnswers, helperDefau
   groups.push({ title: '그림', lines: draw });
   const sound = [line('TTS 음성', x => onOff(has(x, 'tts'))), line('BGM', x => onOff(has(x, 'bgm'))), line('효과음', x => onOff(has(x, 'sfx')))];
   if (has(a, 'tts')) sound.push(line('TTS 읽기', x => `${x.ttsAuto ? '새 답장이 오면 바로' : '▶를 누를 때만'} · ${x.narration ? '대사 + 나레이션' : '대사만'}`));
+  if (has(a, 'tts') && a.voicePick) sound.push(line('목소리 고르기', x => x.voicePick === 'default' ? '기본 목소리' : '모델이 고르기'));
   if (has(a, 'sfx')) sound.push(line('효과음 고르기', x => x.sfxMatcher === 'auto' ? '자동' : x.sfxMatcher === 'embedding-only' ? '임베딩만' : '글자만'));
   groups.push({ title: '소리', lines: sound });
   groups.push({ title: '화면', lines: [line('옴니 뷰어', x => onOff(has(x, 'viewer')))] });
