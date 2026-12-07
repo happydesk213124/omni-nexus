@@ -15,7 +15,8 @@ export function repairAsyncInspect(source) {
   if (start < 0 || end < start || createHash('sha256').update(source.slice(start, end)).digest('hex') !== '9d1945a09d41e8a92c0ad665604d6d1a746fec4a93938ac0b6d54a73df2557f8') {
     throw new Error('[inspect repair] frozen sheet drift');
   }
-  const runtime = readFileSync(new URL('./inspect-surface.js', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('./inspect-runtime.js', import.meta.url), 'utf8');
+  // inspect-pictures.js too: what reads the surface's state has to stand where that state is declared.
+  const runtime = ['inspect-surface.js', 'inspect-pictures.js', 'inspect-runtime.js'].map(name => readFileSync(new URL('./' + name, import.meta.url), 'utf8')).join('\n');
   let out = source.slice(0, start) + runtime + '\n    ' + source.slice(end);
   const state = '    const PRESS_MS = 420;';
   if (out.split(state).length !== 2) throw new Error('[inspect repair] sheet state drift');

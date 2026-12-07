@@ -5,6 +5,8 @@ import {build} from 'esbuild';
 import {chromium} from 'playwright';
 
 const runtime=readFileSync('tools/vendor-patches/image-history-runtime.js','utf8');
+// 크게보기's own part of it: declarators of the surface's function in the plugin (inspect.mjs), a const of their own here.
+const pictures='const '+readFileSync('tools/vendor-patches/inspect-pictures.js','utf8')+'picturesEnd=null;';
 const ui=await build({entryPoints:['src/domain/inray-display.ts'],bundle:true,write:false,format:'iife',globalName:'ImageUi'});
 const history=await build({entryPoints:['src/domain/gallery/history-overlay.ts'],bundle:true,write:false,format:'iife',globalName:'HistoryUi'});
 
@@ -98,7 +100,7 @@ test('mobile fullscreen count follows image taps and expires without pointer mov
       document.body.innerHTML=`<style>${HistoryUi.imageHistoryCss()}*{transition-duration:0s!important}</style><div x-inray-history-host="1" style="position:fixed;left:30px;top:30px;width:300px;height:400px"><img style="width:300px;height:400px" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E">${HistoryUi.imageHistoryControls(true,false)}</div>`;
     });
     await page.clock.install();await page.clock.pauseAt(new Date(Date.now()+1000));
-    await page.evaluate(runtime=>{
+    await page.evaluate(({runtime,pictures})=>{
       class Safe {
         constructor(node){this.node=node;}
         async querySelector(s){const n=this.node.querySelector(s);return n?new Safe(n):null;}
@@ -113,9 +115,9 @@ test('mobile fullscreen count follows image taps and expires without pointer mov
       const nxInspectShell={historyLayer:new Safe(document.querySelector('[data-inray-history-layer]')),historyChrome:[new Safe(dots)]};
       let inspectOpen=true,nxInspectPaint=Promise.resolve();
       const omniRelease=async()=>{},y=()=>{};
-      eval(runtime+`;window.fixture={touch:omniInspectHistoryTouch,taps:0};
+      eval(runtime+';'+pictures+`;window.fixture={touch:omniInspectHistoryTouch,taps:0};
         fullscreen.addEventListener('click',async event=>{if(await omniInspectHistoryTouch(event))fixture.taps++;});`);
-    },runtime);
+    },{runtime,pictures});
     const opacity=()=>page.locator('[data-inray-history-dots]').evaluate(n=>getComputedStyle(n).opacity);
     assert.equal(await opacity(),'0');
     await page.touchscreen.tap(180,200);

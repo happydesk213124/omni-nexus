@@ -11,6 +11,9 @@ showFullscreen = async (f) => {
     nxInspectImageHtml = "";
     return;
   }
+  // A step to another picture of the message (inspect-pictures.js): the one on show stays until the other is copied
+  // in, with no ring between. The step lifts _nxKeep when the copy is slow to come, and the ring turns then.
+  if (f._nxKeep && f._nxAssetLoading && !f._nxInspectError && (nxInspectMirroredImage || nxInspectImageHtml)) return;
   const src = typeof f?.image_url === "string" && /^(data:image\/|blob:|https?:\/\/)/.test(f.image_url)
     ? f.image_url : f._nxAssetLoading || f._nxInspectError ? "" : Ie(f);
   const html = src
@@ -33,9 +36,9 @@ showFullscreen = async (f) => {
   const hideGen = t._inspectGen;
   const task = nxInspectPaint.then(async () => {
     // pictureRect: where the picture stood is no longer where one stands (a press on its side is told from it).
-    // message: the pictures of the message it was in are read again at the next opening (image-history-runtime.js).
-    if(nxInspectShell){clearTimeout(nxInspectShell.historyTouchTimer);nxInspectShell.historyTouchTimer=null;nxInspectShell.historyHover=false;nxInspectShell.pictureRect=null;nxInspectShell.message=null;nxInspectShell.messageReading=null;nxInspectShell.messageAhead='';}
-    const latest = actionCard;
+    // message: the pictures of the message it was in are read again at the next opening (inspect-pictures.js).
+    const left = nxInspectShell?.messageLeft;
+    if(nxInspectShell){clearTimeout(nxInspectShell.historyTouchTimer);nxInspectShell.historyTouchTimer=null;nxInspectShell.historyHover=false;nxInspectShell.pictureRect=null;nxInspectShell.message=null;nxInspectShell.messageReading=null;nxInspectShell.messageLeft=null;}
     const { root, fullscreen, actionMenu } = await nxEnsureInspectSurface();
     await fullscreen.setAttribute('x-inray-touch','0');
     await root.setStyleAttribute("display:none");
@@ -46,11 +49,14 @@ showFullscreen = async (f) => {
     nxInspectMirroredImage = null;
     await nxDropInspectImage(previous);
     await actionMenu.setStyleAttribute("display:none");
-    actionCard = null; inspectZones = []; inspectSheetEl = null;
-    if (t._inspectGen !== hideGen && latest) actionCard = latest;
+    // A newer open that claimed the surface while this ran keeps its card and its buttons: its paint, queued behind
+    // this, shows it. (The card as it stood when this began was put back instead, and an open that came in the middle
+    // was then no longer the one on show: its paint stood aside, and 크게보기 was open with nothing on screen.)
     if (t._inspectGen === hideGen) {
+      actionCard = null; inspectZones = []; inspectSheetEl = null;
       t._nxHostInspectOpen = false;
       await nxFloatShow();
+      omniInspectMessageLeave(left);
     }
   });
   nxInspectPaint = task.catch(() => {});
@@ -164,7 +170,7 @@ showFullscreen = async (f) => {
     inspectZones = [...shell.zones, ...shell.charZones];
     // The favourites list is chat-image-actions.js's, which rides beside the history runtime.
     if (typeof omniFavoriteIds === 'function') void nxPaintInspectFav(shell, snapshot.id, live).catch(error => y('warn', 'inspect.favorite', String(error)));
-    if (typeof omniInspectHistoryPaint === 'function') void omniInspectHistoryPaint(snapshot, fullscreen, live).catch(error=>y('warn','inspect.history',String(error)));
+    void omniInspectHistoryPaint(snapshot, fullscreen, live).catch(error=>y('warn','inspect.history',String(error)));
     // Cast names load behind the open sheet: a spinner above 닫기, never a
     // full-width "불러오는 중" row. Only hard errors keep the status line.
     const spin = !!snapshot._nxCastLoading && !snapshot._nxCastError;
@@ -198,12 +204,15 @@ showFullscreen = async (f) => {
 }, showStickyInspect = async (f) => {
   if (!f || t.uiOpen) return;
   const gen = t._inspectGen = (t._inspectGen || 0) + 1;
+  // Pointed at another picture while open (a step), its own buttons go on taking a press: they act on the card on
+  // show, whichever it is. Only a fresh opening starts with none until it has painted.
+  const again = inspectOpen && !!nxInspectShell?.zones;
   actionCard = f; inspectOpen = true; pendingSheetHit = null;
   t._nxHostInspectOpen = true;
   // 크게보기 sits above the floating viewer, so the viewer stays drawn beneath it and only stops working. It is told
   // while the sheet paints, not before: the sheet covers it either way, and the open is not held up by it.
   const pausing = nxFloatPause().catch(() => {});
-  inspectGuardUntil = Date.now() + 400; inspectZones = []; inspectSheetEl = null;
+  inspectGuardUntil = Date.now() + 400; inspectZones = again ? [...nxInspectShell.zones] : []; inspectSheetEl = null;
   hidePressFill().catch(() => {});
   const painted = nxPaintInspect(f, gen, true);
   await pausing;

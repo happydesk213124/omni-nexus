@@ -21,7 +21,7 @@ async function setup(page) {
       window.risuSanitize=html=>DOMPurify.sanitize(html,{FORCE_BODY:true});
     });
     const ui=await build({entryPoints:['src/ui-contract/viewer-core.ts'],bundle:true,write:false,format:'iife',globalName:'HistoryUi'});
-    await page.setContent('<div x-inlay-inline-shot="shot_r2"><img width="832" height="1216" src="data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'832\' height=\'1216\'%3E%3C/svg%3E"></div>');
+    await page.setContent('<meta name="viewport" content="width=device-width,initial-scale=1"><div x-inlay-inline-shot="shot_r2"><img width="832" height="1216" src="data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'832\' height=\'1216\'%3E%3C/svg%3E"></div>');
     await page.addScriptTag({content:ui.outputFiles[0].text});
     await page.evaluate(({inspect,opener,history})=>{
       class Safe {
@@ -46,6 +46,13 @@ async function setup(page) {
         // Upstream Risu (#1610): on the element itself; the document wrapper binds to document.
         async addEventListener(kind,fn){(this.node===document.documentElement?document:this.node).addEventListener(kind,event=>{void fn({clientX:event.clientX,clientY:event.clientY,key:event.key});});}
       }
+      // Risu answers each call across its bridge, a while later: with hostLag set every call takes that long, and
+      // what a press starts is still in flight when the next press lands (as on a phone).
+      for(const name of Object.getOwnPropertyNames(Safe.prototype)) {
+        if(name==='constructor'||name==='addEventListener')continue;
+        const call=Safe.prototype[name];
+        Safe.prototype[name]=async function(...args){if(globalThis.hostLag)await new Promise(done=>setTimeout(done,globalThis.hostLag));return call.apply(this,args);};
+      }
       globalThis.__INLAY_VIEWER_CORE__=HistoryUi;
       const doc=new Safe(document.documentElement),body=new Safe(document.body),pins=[],actions=[],pixels=[],reads=[],errors=[];
       const src=id=>'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="832" height="1216"><title>${id}</title><rect width="100%" height="100%" fill="#725a91"/></svg>`);
@@ -57,23 +64,28 @@ async function setup(page) {
         if(path.endsWith('/history')){reads.push(path);return {ok:true,cards:['shot_r2','shot_r1','shot'].map(id=>({id,asset_name:`inxshot_${id}.webp`}))};}
         return {};
       };
-      const hitEl=async(el,x,y)=>{const r=el.node.getBoundingClientRect();return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;};
+      const hitEl=async(el,x,y)=>{const r=await el.getBoundingClientRect();return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;};
       // What a step within a message reads: the bubble's tags off the page. Z is the whole character and chat across
       // the host's bridge: asked for a picture's neighbours it held Risu still, so a call to it is counted.
       const Z=async()=>{fixture.chatReads++;return {};};
       const omniDomScope=()=>({own:v=>v,all:async raw=>raw,close:async()=>{}});
       const omniOpeningTag=async node=>{const html=await node.getOuterHTML();return html.slice(0,html.indexOf('>')+1);};
-      const deps={t,H,K,Z,omniDomScope,omniOpeningTag,e:doc,o:body,nxFloatHide:async()=>{},nxFloatPause:async()=>{},nxFloatShow:async()=>{},nxUnwrapSafeNodes:async n=>n,omniRelease:async()=>{},ue:async()=>doc,hitEl,
+      // The floating viewer's way to a picture in the chat (float-viewer-nav.js): where 크게보기 sends the chat as it closes.
+      const nxFloatReveal=async(index,id)=>{fixture.revealed.push(index+':'+id);return true;};
+      const deps={t,H,K,Z,omniDomScope,omniOpeningTag,nxFloatReveal,e:doc,o:body,nxFloatHide:async()=>{},nxFloatPause:async()=>{},nxFloatShow:async()=>{},nxUnwrapSafeNodes:async n=>n,omniRelease:async()=>{},ue:async()=>doc,hitEl,
         nxFloatHtmlAttr:(html,name)=>new RegExp('(?:^|\\s)'+name+'=["\']([^"\']*)["\']','i').exec(html)?.[1]||'',
         h:v=>String(v).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;'),w:v=>String(v),Ie:card=>card.image_url||'',hidePressFill:async()=>{},y:(...args)=>errors.push(args)};
       const setup=`let inspectOpen=false,actionCard=null,pendingSheetHit=null,inspectGuardUntil=0,inspectZones=[],inspectSheetEl=null;
         let nxInspectSurface=null,nxInspectSurfaceBuild=null,nxInspectShell=null,nxInspectBuild=null,nxInspectImageHtml='',nxInspectMirroredImage=null,nxInspectPaint=Promise.resolve();
         const nxInspectDroppedImages=new WeakSet();let nxPhysical=null,nxInspectOpeningPointer=null;
-        const runInspectAction=async(act,card)=>{actions.push([act,card?.id]);if(act==='close'){inspectOpen=false;++t._inspectGen;++t._inspectEpoch;t._nxHostInspectOpen=false;await nxHideInspectQueued();}};`;
-      const api=new Function(...Object.keys(deps),'actions',setup+history+'\nconst '+inspect+'end=null;\n'+opener+`;return {open:nxOpenAssetInspect,hover:omniInspectHistoryHover,state:()=>({id:actionCard?.id,open:inspectOpen}),wait:()=>t._inspectLoad,openingPress:()=>{nxPhysical={held:new Set()};nxInspectOpeningPointer=nxPhysical;},press:()=>{nxPhysical={held:new Set()};}};`)(...Object.values(deps),actions);
+        const runInspectAction=async(act,card)=>{actions.push([act,card?.id]);if(act==='close'){inspectOpen=false;++t._inspectGen;++t._inspectEpoch;await nxHideInspectQueued();}};`;
+      // As the plugin is built: the chat's image history stands outside, and 크게보기's state and code inside a function
+      // of their own. What stands outside cannot see that state: evaluated in one scope, as this was, a use of it from
+      // outside passed here and threw in Risu (tests/inspect-scope.test.mjs holds the built plugin to the same).
+      const api=new Function(...Object.keys(deps),'actions',history+'\nreturn (function(){'+setup+'\nconst '+inspect+'end=null;\n'+opener+`;return {open:nxOpenAssetInspect,hover:omniInspectHistoryHover,state:()=>({id:actionCard?.id,open:inspectOpen}),held:()=>!!t._nxHostInspectOpen,shown:()=>document.querySelector('[x-inray-history-host]')?.parentElement.style.display,wait:()=>t._inspectLoad,openingPress:()=>{nxPhysical={held:new Set()};nxInspectOpeningPointer=nxPhysical;},press:()=>{nxPhysical={held:new Set()};}};})();`)(...Object.values(deps),actions);
       // The shipped pointermove hook shares chat and fullscreen hover handling.
       document.addEventListener('pointermove',event=>{if(t._nxHostInspectOpen&&fixture.hoverEnabled)void api.hover({clientX:event.clientX,clientY:event.clientY});});
-      window.fixture={api,pins,actions,pixels,reads,errors,scrolled:[],chatReads:0,hoverEnabled:true};
+      window.fixture={api,pins,actions,pixels,reads,errors,scrolled:[],revealed:[],chatReads:0,hoverEnabled:true};
     },{inspect,opener,history});
 }
 
@@ -173,15 +185,9 @@ test('fullscreen steps through the pictures of its own message and no further: �
   try {
     const page=await browser.newPage({viewport:{width:1200,height:900}});
     await setup(page);
-    await page.evaluate(()=>{
-      // One message with three pictures as Risu draws them, and the next message's picture after them.
-      const picture=document.querySelector('[x-inlay-inline-shot] img').getAttribute('src'), screen=document.createElement('div');
-      screen.className='default-chat-screen';
-      const shot=id=>'<div x-inlay-inline-shot="'+id+'"><img width="83" height="121" src="'+picture+'"></div>';
-      screen.innerHTML='<div class="risu-chat" data-chat-index="1">'+['a','b','c'].map(shot).join('')+'</div><div class="risu-chat" data-chat-index="2">'+shot('d')+'</div>';
-      for(const node of screen.querySelectorAll('[x-inlay-inline-shot]'))node.setAttribute('data-inlay-inline-shot',node.getAttribute('x-inlay-inline-shot'));
-      document.body.appendChild(screen);
-    });
+    await chatMessage(page);
+    // A ring in the picture's place, counted: a step shows none (the picture on show stays until the other is copied in).
+    await page.evaluate(()=>{fixture.rings=0;new MutationObserver(()=>{if(document.querySelector('[x-inray-history-host] [role=status]'))fixture.rings++;}).observe(document.body,{childList:true,subtree:true});});
     // Each press is a physical press of its own, as the chat's pointerdown makes it (gesture-repairs.mjs): the surface
     // drops the click of the press that opened it, and a step, which points the surface anew, is not an opening.
     await page.evaluate(()=>document.addEventListener('pointerdown',()=>fixture.api.press(),true));
@@ -191,12 +197,15 @@ test('fullscreen steps through the pictures of its own message and no further: �
     await page.evaluate(()=>fixture.api.wait());
     await counted('2 / 3');
     assert.equal(await page.locator('[x-inray-history-host]').evaluate(n=>/[‹›◀▶]/.test(n.textContent)),false,'no arrow is drawn on the picture');
+    // (The opening itself may turn a ring while the first copy comes: counted from here.)
+    await page.evaluate(()=>{fixture.rings=0;});
 
     await page.keyboard.press('ArrowRight');
     await at('c');
     await counted('3 / 3');
-    // The chat goes to it once the reader rests there.
-    await page.waitForFunction(()=>fixture.scrolled.join()==='c');
+    // It is the chat's own picture, copied in (as at the opening, and as the floating viewer shows one): not a file
+    // read back from storage and drawn anew.
+    assert.equal(await page.locator('[x-inray-history-host] img').getAttribute('alt'),null);
     // The last of the message: → goes nowhere, not on to the next message's picture.
     await page.keyboard.press('ArrowRight');
     await page.waitForTimeout(250);
@@ -221,12 +230,9 @@ test('fullscreen steps through the pictures of its own message and no further: �
     await page.mouse.click(image.x+image.width-12,image.y+image.height/2);
     await at('b');
 
-    // Only its own message's pictures were read (the ones beside the one on show are read ahead), never the next
-    // message's; and the chat was scrolled to where the reader rested, not through every picture stepped past.
-    assert.deepEqual(await page.evaluate(()=>[...new Set(fixture.pixels)].sort()),['a','b','c']);
-    await page.waitForFunction(()=>fixture.scrolled.join()==='c,a,b');
-    // The message's pictures came off its bubble on the page: the chat was not read once, through any of it.
-    assert.equal(await page.evaluate(()=>fixture.chatReads),0);
+    // Nothing was read for any of it: no picture's file, and not the chat (the message's pictures came off its bubble
+    // on the page). No ring turned between two pictures, and under 크게보기 the chat stayed where it was.
+    assert.deepEqual(await page.evaluate(()=>({pixels:fixture.pixels,chat:fixture.chatReads,rings:fixture.rings,scrolled:fixture.scrolled,revealed:fixture.revealed})),{pixels:[],chat:0,rings:0,scrolled:[],revealed:[]});
     // After the steps its buttons still take a press (they went dead, and nothing closed it), on the picture stepped to.
     await page.evaluate(()=>fixture.api.wait());
     await page.getByRole('button',{name:'즐겨찾기',exact:true}).click();
@@ -234,5 +240,73 @@ test('fullscreen steps through the pictures of its own message and no further: �
     assert.deepEqual(await page.evaluate(()=>fixture.errors),[]);
     await page.getByRole('button',{name:'닫기',exact:true}).click();
     await page.waitForFunction(()=>!fixture.api.state().open);
+    // Closed, the chat goes to the picture the reader was last looking at: once, the floating viewer's way there.
+    await page.waitForFunction(()=>fixture.revealed.join()==='1:b');
+    // Opened and closed with no step, the chat is left where it is.
+    await page.evaluate(()=>fixture.api.open({id:'a'},'inxshot_a.webp'));
+    await page.evaluate(()=>fixture.api.wait());
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(()=>!fixture.api.state().open&&!fixture.api.held());
+    assert.deepEqual(await page.evaluate(()=>fixture.revealed),['1:b']);
+  } finally {await browser.close();}
+});
+
+// One message with three pictures as Risu draws them, and the next message's picture after them.
+async function chatMessage(page) {
+  await page.evaluate(()=>{
+    const picture=document.querySelector('[x-inlay-inline-shot] img').getAttribute('src'), screen=document.createElement('div');
+    screen.className='default-chat-screen';
+    const shot=id=>'<div x-inlay-inline-shot="'+id+'"><img width="83" height="121" src="'+picture+'"></div>';
+    screen.innerHTML='<div class="risu-chat" data-chat-index="1">'+['a','b','c'].map(shot).join('')+'</div><div class="risu-chat" data-chat-index="2">'+shot('d')+'</div>';
+    for(const node of screen.querySelectorAll('[x-inlay-inline-shot]'))node.setAttribute('data-inlay-inline-shot',node.getAttribute('x-inlay-inline-shot'));
+    document.body.appendChild(screen);
+  });
+}
+
+test('on a phone, the host answering late: a tap on the picture\'s side steps, and every button still takes a tap after it',async()=>{
+  const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
+  try {
+    const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+    await setup(page);
+    await chatMessage(page);
+    // The chat's pictures fit the phone's width, as Risu draws them (else the page is laid out as wide as a picture).
+    await page.addStyleTag({content:'body{margin:0}[x-inlay-inline-shot]>img{max-width:100%;height:auto}'});
+    const at=id=>page.waitForFunction(want=>fixture.api.state().id===want&&!!document.querySelector('[x-inray-history-host] img'),id,{timeout:5000});
+    const side=async dir=>{const image=await page.locator('[x-inray-history-host] img').boundingBox();await page.touchscreen.tap(dir<0?image.x+14:image.x+image.width-14,image.y+image.height/2);};
+    // No chat press is heard while it is open (the chat's listener stands aside): the surface's own press is all there is.
+    await page.evaluate(()=>{globalThis.hostLag=25;fixture.api.openingPress();return fixture.api.open({id:'b'},'inxshot_b.webp');});
+    await page.evaluate(()=>fixture.api.wait());
+    await at('b');
+    await side(1);
+    await at('c');
+    await page.getByRole('button',{name:'닫기',exact:true}).tap();
+    await page.waitForFunction(()=>!fixture.api.state().open&&!fixture.api.held(),null,{timeout:5000});
+    assert.deepEqual(await page.evaluate(()=>fixture.revealed),['1:c']);
+
+    // Two taps with no wait between, the first as soon as the picture is up (before it was measured or its message
+    // read); then a button at once, a step, and 닫기 at once.
+    await page.evaluate(()=>{fixture.api.openingPress();return fixture.api.open({id:'c'},'inxshot_c.webp');});
+    await page.waitForFunction(()=>!!document.querySelector('[x-inray-history-host] img'),null,{timeout:5000});
+    await side(-1);
+    await side(-1);
+    await at('a');
+    await page.getByRole('button',{name:'즐겨찾기',exact:true}).tap();
+    await page.waitForFunction(()=>fixture.actions.some(row=>row[0]==='fav'&&row[1]==='a'),null,{timeout:5000});
+    await side(1);
+    await page.getByRole('button',{name:'닫기',exact:true}).tap();
+    await page.waitForFunction(()=>!fixture.api.state().open&&!fixture.api.held(),null,{timeout:5000});
+
+    // A host too slow to hand the copy over in time: a ring turns in the picture's place, then the picture comes.
+    await page.evaluate(()=>{fixture.api.openingPress();return fixture.api.open({id:'a'},'inxshot_a.webp');});
+    await page.evaluate(()=>fixture.api.wait());
+    await at('a');
+    await page.waitForFunction(()=>[...document.querySelectorAll('[x-inray-history-host] div')].some(n=>n.textContent==='1 / 3'),null,{timeout:5000});
+    await page.evaluate(()=>{globalThis.hostLag=260;});
+    await side(1);
+    await page.waitForFunction(()=>!!document.querySelector('[x-inray-history-host] [role=status]'),null,{timeout:8000});
+    await page.evaluate(()=>{globalThis.hostLag=10;});
+    await at('b');
+    await page.waitForFunction(()=>!document.querySelector('[x-inray-history-host] [role=status]'),null,{timeout:8000});
+    assert.deepEqual(await page.evaluate(()=>fixture.errors),[]);
   } finally {await browser.close();}
 });

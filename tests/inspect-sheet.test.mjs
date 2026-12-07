@@ -42,7 +42,9 @@ function sheet() {
     fullscreen,actionMenu,k:{showContainer:async()=>{},hideContainer:async()=>{}},hidePressFill:async()=>{},Ie:()=> 'data:image/png;base64,CACHED',h:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),w:value=>String(value),
     e:{createElement:async tag=>{const node=new Element(tag);nodes.push(node);return node;}},
     hideActionMenu:async()=>{c.actionCard=null;c.inspectZones=[];c.inspectSheetEl=null;await actionMenu.setStyleAttribute('display:none');},
-    hideFullscreen:async()=>fullscreen.setStyleAttribute('display:none')};
+    hideFullscreen:async()=>fullscreen.setStyleAttribute('display:none'),
+    // The pictures' part stands beside the sheet in the plugin (inspect-pictures.js); its two calls are stood in here.
+    omniInspectHistoryPaint:async()=>{},omniInspectMessageLeave:()=>{}};
   c.nxEnsureInspectSurface=()=>({root,fullscreen,actionMenu,doc:c.e});
   const hStart=vendor.indexOf('  async function H(e, n, o = {}) {'),hEnd=vendor.indexOf('  async function rt(',hStart);
   runInNewContext(vendor.slice(hStart,hEnd)+'const '+runtime+'end = null; this.show=showStickyInspect;this.update=updateStickyInspect;',c);

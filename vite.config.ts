@@ -6531,8 +6531,9 @@ const VENDOR_INLINE_LONGPRESS_PATCH =
       };
       const nxOpenAssetInspect = async (card, assetName, sourceNode) => {
         const epoch = t._inspectEpoch = (Number(t._inspectEpoch) || 0) + 1;
-        // A step to another picture hands its address (image-history-runtime.js): the address itself when it is at
-        // hand, and the picture is there from the first paint with no ring between; else a promise of it.
+        // Another draw of the picture (its history, inspect-pictures.js) hands its address: the picture is there from
+        // the first paint. A step to another picture of the message hands none: the chat's own picture is copied in,
+        // as at any opening.
         const ready = typeof card?._nxHistorySrc === "string" ? card._nxHistorySrc : "";
         const view = Object.assign({}, card, {
           image_url: ready, characters: [], _nxImage: null,
