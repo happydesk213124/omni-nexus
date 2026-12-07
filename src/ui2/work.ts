@@ -24,6 +24,12 @@ export interface WorkSpec {
   run: (log: WorkLog) => Promise<string>;
   /** After the job, whatever came of it (a list read again). */
   then?: () => void;
+  /** The button already said what to do (and `undo` takes it back): the job starts with no question first. */
+  straight?: boolean;
+  /** A way back beside 닫기 once the job is done, offered while `ready` (the job changed something). */
+  undo?: { go: string; ready: () => boolean; run: () => Promise<string> };
+  /** Opened over a sheet the job belongs to: 닫기 goes back to that sheet, not out of every sheet. */
+  over?: boolean;
 }
 type State = 'ask' | 'run' | 'done';
 interface Job { spec: WorkSpec; state: State; at: number; total: number; now: string; log: Array<{ ok: boolean; text: string }>; end: string }
@@ -39,6 +45,7 @@ export function askWork(on: Ui, spec: WorkSpec): void {
   ui = on;
   job = { spec, state: 'ask', at: 0, total: 0, now: '', log: [], end: '' };
   on.openSheet('work', spec.title);
+  if (spec.straight) void start(job, on);
 }
 
 export function workBody(): string {
@@ -55,7 +62,7 @@ export function workBody(): string {
 export function workFoot(): [string, string?][] | undefined {
   if (!job) return undefined;
   if (job.state === 'ask') return [['취소'], [job.spec.go, job.spec.tone || 'pri']];
-  if (job.state === 'done') return [['닫기', 'pri']];
+  if (job.state === 'done') return job.spec.undo?.ready() ? [[job.spec.undo.go], ['닫기', 'pri']] : [['닫기', 'pri']];
   return [];
 }
 
@@ -63,7 +70,13 @@ export function workFoot(): [string, string?][] | undefined {
 export function workAct(name: string): boolean {
   if (!job || !ui) return false;
   if (name === '취소' && job.state === 'ask') { job = null; ui.closeLayer('back'); return true; }
-  if (name === '닫기') { ui.closeLayer('sheet'); return true; }
+  const close = (on: Ui, spec: WorkSpec): void => on.closeLayer(spec.over ? 'back' : 'sheet');
+  if (name === '닫기') { close(ui, job.spec); return true; }
+  if (job.state === 'done' && job.spec.undo && name === job.spec.undo.go && job.spec.undo.ready()) {
+    const on = ui, spec = job.spec;
+    void spec.undo!.run().then(said => { close(on, spec); on.toast(said); on.redraw(); }, error => on.toast(String((error as Error)?.message || error).slice(0, 140)));
+    return true;
+  }
   if (name === job.spec.go && job.state === 'ask') { void start(job, ui); return true; }
   return false;
 }

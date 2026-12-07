@@ -523,7 +523,7 @@ const HOOKS = {
     }
     // The row a button sits on says what it is about (two rows can both have a 비우기).
     const where = String((ui.R[el.closest<HTMLElement>('[data-id]')?.dataset.id || ''] as { n?: string } | undefined)?.n || '');
-    if (buttonAct(name, where, sheet ? sheet.key : atHome ? 'home' : area, { toast: ui.toast, redraw: ui.redraw, confirm: (question, run) => confirm(question, run, ui) })) return true;
+    if (buttonAct(name, where, sheet ? sheet.key : atHome ? 'home' : area, { toast: ui.toast, redraw: ui.redraw, confirm: (question, run) => confirm(question, run, ui), work: spec => askWork(ui, spec) })) return true;
     if (sheet?.key === 'char' && voiceAct(name, { toast: ui.toast, redraw: ui.redraw })) return true;
     // The 표정 tab's buttons, and the three under a picked face.
     if (sheet?.key === 'char' && sheet.tab === 3 && FACE_LIST.act(name, tools(ui, 'faceEdit-list'))) return true;

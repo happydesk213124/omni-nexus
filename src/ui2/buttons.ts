@@ -5,6 +5,7 @@ import { omniTts } from '../services/tts-runtime';
 import { confirmAudioActivation } from '../tts-ui/activation';
 import { pickFile } from './lists';
 import { actions, read, write } from './store';
+import type { WorkSpec } from './work';
 
 /**
  * The buttons of the settings places that are not lists: each does what its 1.x button did, through the same function.
@@ -16,6 +17,8 @@ export interface Kit {
   redraw: () => void;
   /** Asks in the shell's small sheet; `run` only after a yes. */
   confirm: (question: string, run: () => Promise<void>) => void;
+  /** Shows a job as it goes in the shell's small sheet (work.ts). */
+  work: (spec: WorkSpec) => void;
 }
 type Reply = { ok?: boolean; error?: { message?: string } };
 
@@ -100,11 +103,25 @@ export function act(name: string, where: string, place: string, kit: Kit): boole
       return true;
     }
     if (name === 'Omni용으로 바꾸기') {
-      void (async () => {
-        const made = await convertComfyWorkflowForOmni(String(read('nai.comfy_workflow_json') || ''));
-        await write('nai.comfy_workflow_json', made.text);
-        kit.toast(made.changes.length ? `바꿨어요 · ${made.changes.slice(0, 2).join(' · ')}` : '이미 Omni용이에요'); kit.redraw();
-      })().catch(fail);
+      const before = String(read('nai.comfy_workflow_json') || '');
+      if (!before.trim()) { kit.toast('먼저 ComfyUI에서 내보낸 API JSON을 넣어 주세요'); return true; }
+      // The model is always asked, which is a wait: the job is shown as it goes, each change a line, and can be taken back.
+      let wrote = false;
+      kit.work({
+        title: 'Omni용으로 바꾸기', question: '', lines: [], go: '', straight: true, over: true,
+        run: async log => {
+          await log.step(0, 2, '노드 연결을 따라가는 중…');
+          const made = await convertComfyWorkflowForOmni(before, () => log.step(1, 2, '모델에게 도움말과 워크플로를 보내서 묻는 중…'));
+          made.changes.forEach((change, at) => log.ok(at >= made.changes.length - made.fromModel ? `모델 · ${change}` : change));
+          if (made.left.length) log.bad(`찾지 못함: ${made.left.join(', ')} · 워크플로에 적힌 값을 그대로 써요`);
+          if (made.failed) log.bad(`모델에게 묻지 못했어요 · ${made.failed}`);
+          if (!made.changes.length) return made.failed ? '바꾼 곳이 없어요 · 모델에게는 묻지 못했어요' : '바꿀 곳이 없어요 · 이미 Omni용이에요';
+          await write('nai.comfy_workflow_json', made.text); wrote = true;
+          return `${made.changes.length}곳을 바꿨어요${made.failed ? ' · 모델에게는 묻지 못했어요' : made.fromModel ? ` · 모델이 ${made.fromModel}곳` : ' · 모델은 더 넣을 곳이 없다고 했어요'}`;
+        },
+        then: kit.redraw,
+        undo: { go: '되돌리기', ready: () => wrote, run: async () => { await write('nai.comfy_workflow_json', before); wrote = false; return '바꾸기 전으로 되돌렸어요'; } },
+      });
       return true;
     }
   }

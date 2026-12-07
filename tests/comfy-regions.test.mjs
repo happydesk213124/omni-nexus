@@ -243,3 +243,34 @@ test('convert: a prompt assembled by other nodes is left to the model, whose edi
   assert.deepEqual(done.missing, []);
   assert.deepEqual(applyConvertEdits(convertComfyWorkflow(wf), 'nonsense').missing, ['pos']);
 });
+
+test('convert: the model is given the guide and what is placed, and may add only markers that fit the input', () => {
+  const wf = plainExport();
+  wf[20] = { class_type: 'CLIPTextEncode', inputs: { text: 'girl on the left', clip: ['1', 1] }, _meta: { title: '캐릭터 1' } };
+  wf[21] = { class_type: 'LoadImage', inputs: { image: 'mask.png' } };
+  wf[22] = { class_type: 'LoadImage', inputs: { image: 'face.png' } };
+  wf[23] = { class_type: 'IPAdapter', inputs: { weight: 0.8, image: ['22', 0] } };
+  const out = convertComfyWorkflow(wf);
+  assert.deepEqual(out.missing, [], 'the links placed the prompts and the size');
+  const [system, user] = convertMessages(out.workflow, out.missing);
+  assert.ok(system.content.includes('# OmniNexus · ComfyUI 워크플로 도움말') && system.content.includes('[[char1_mask]]'), 'the guide goes with the workflow');
+  const asked = JSON.parse(user.content);
+  assert.deepEqual(asked.find, []);
+  assert.deepEqual(asked.placed.sort(), ['height', 'neg', 'pos', 'webp_lossless', 'webp_quality', 'width']);
+
+  const done = applyConvertEdits(out, { edits: [
+    ['20', 'text', 'char1'], ['21', 'image', '[[char1_mask]]'], ['22', 'image', 'char1_ref'], ['23', 'weight', 'char1_ref_weight'],
+    ['20', 'text', 'pos'],          // held already: a second one would take over another text
+    ['5', 'steps', 'steps'], ['5', 'cfg', 'cfg'], ['22', 'image', 'ref'],   // never the model's to place
+    ['1', 'ckpt_name', 'vibe'],     // a picture goes only where a file is loaded
+    ['23', 'weight', 'char2'],      // a text marker on a number
+    ['23', 'image', 'char2_ref'],   // a link
+  ] });
+  assert.deepEqual([done.workflow[20].inputs.text, done.workflow[21].inputs.image, done.workflow[22].inputs.image, done.workflow[23].inputs.weight], ['[[char1]]', '[[char1_mask]]', '[[char1_ref]]', '[[char1_ref_weight]]']);
+  assert.deepEqual([done.workflow[5].inputs.steps, done.workflow[5].inputs.cfg, done.workflow[1].inputs.ckpt_name, done.workflow[2].inputs.text], [20, 6, 'a.safetensors', '[[pos]]']);
+  assert.deepEqual(done.workflow[23].inputs.image, ['22', 0]);
+  assert.equal(done.changes.length - out.changes.length, 4);
+  // What it made is one Omni runs: an absent character leaves the text empty and the weight a number.
+  const run = buildComfyWorkflowFromTemplate(JSON.stringify(done.workflow), { ...buildComfyPlaceholderValues({ main: 'beach', neg: 'bad', captions: [], nai: {}, seed: 9 }), char1_mask: 'm.png', char1_ref: 'blank.png', char1_ref_weight: 0 });
+  assert.deepEqual([run[20].inputs.text, run[21].inputs.image, run[23].inputs.weight], ['', 'm.png', 0]);
+});
