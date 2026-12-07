@@ -1,5 +1,6 @@
 import { geminiPrebuiltVoices } from '../domain/tts/gemini-voices';
 import type { TtsCharacter, TtsData, TtsSettings, TtsVoice, VoiceSlot } from '../core/tts-types';
+import { TONE_ACCENTS } from '../domain/tts/accent';
 import { isVoiceSlot, seatNewVoices } from '../domain/tts/default-slots';
 import { ownVoiceEngine, ownVoices } from '../domain/tts/engine-voice';
 import { irodoriPresetRows } from '../domain/tts/irodori-presets';
@@ -46,6 +47,7 @@ export function normalizeTtsSettings(raw: Partial<TtsSettings>): TtsSettings {
     result.excludeSeed = 1;
   }
   if (typeof result.tone !== 'string') result.tone = '';
+  if (!TONE_ACCENTS.includes(result.toneAccent)) result.toneAccent = 'off';
   // Older saves read (작게) to Fish as a delivery tag. Add ( and ) once, and only them; a list
   // emptied on purpose stays empty, and removing them later sticks.
   if (raw.omitSeed !== 1) {

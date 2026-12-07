@@ -1196,6 +1196,12 @@ AREAS.sound = { name: '소리', sections: [
       { n: '크기', k: 'pct', v: 80, old: '재생 볼륨' },
       { n: '목소리 목록', k: 'nav', note: '42개', open: 'voices', old: 'TTS 설정 › 음성 목록 탭' },
     ] },
+    // 기본 억양 (domain/tts/accent.ts): 고른 말의 억양 지시(japanese tone)가 먼저, 추가할 억양에 적은 것이 그 뒤에 붙는다. 예전의 기본 억양 칸이 추가할 억양이다.
+    { n: '기본 억양', note: 'Fish', k: 'sel', v: 'off', o: [['off', '안 씀'], ['en', '영어'], ['ko', '한국어'], ['ja', '일본어'], ['auto', '자동 (번역된 언어 기준)']], old: '기본 억양',
+      say: '모든 목소리에 붙이는 억양이에요. 고른 말의 억양을 Fish에 영어 지시로 같이 보내요(일본어는 japanese tone). 자동은 대사가 번역되는 말을 따라가고, 번역하지 않는 대사에는 붙이지 않아요. 캐릭터에 억양을 따로 적어 둔 인물은 그 억양만 써요.',
+      unders: { off: '억양 지시를 붙이지 않아요. 아래 칸에 적은 것만 보내요.', en: '모든 대사에 english tone을 붙여요.', ko: '모든 대사에 korean tone을 붙여요.', ja: '모든 대사에 japanese tone을 붙여요.', auto: '번역된 말에 맞춰 붙여요. 일본어로 번역하면 japanese tone, 이탈리아어면 italian tone이에요.' } },
+    { n: '추가할 억양', k: 'text', v: '', ph: 'soft tone, slow · 쉼표로 나눠서', sub: true, wide: true,
+      say: '위에서 고른 억양 뒤에 덧붙여요. 영어로, 쉼표로 나눠 적어요. 위가 「안 씀」이면 여기 적은 것만 보내요. 한 줄에 지시는 넷까지라서, 대사의 감정이 먼저 들어가고 남는 자리에 붙어요.' },
   ], adv: [
     { n: '▶ 누르면 읽기', k: 'sw', v: true, old: '버튼 눌렀을 때 재생하기' },
     { n: '마우스를 올리면 읽기', k: 'sw', v: false, old: '마우스오버 시 바로 재생하기' },
@@ -1206,7 +1212,6 @@ AREAS.sound = { name: '소리', sections: [
     { n: '말 중간 감정', k: 'sw', v: true, old: '대사 중간 감정 태그' },
     { n: '메인 모델에게 전할 말', k: 'area', v: 'Never tag shouting, screaming or yelling: even a scream or an angry line is voiced at normal volume, never shrill.', old: 'TTS 작가의 노트',
       say: '답장을 쓰는 모델에게 보내는 목소리 규칙 맨 끝에 붙어요. 영어로 적으면 더 잘 따라요. 답장마다 같이 보내니 짧게 적고, 비우면 안 보내요.' },
-    { n: '기본 억양', note: 'Fish', k: 'text', v: '', old: '기본 억양' },
     { n: '고를 수 있는 빠르기', k: 'text', v: '0.8, 1, 1.2, 1.5', old: '커스텀 배속 목록' },
   ] },
   { t: '읽지 않을 것', rows: [
@@ -2669,7 +2674,7 @@ const BIND = [
   ["sound/목소리/크기 고르게", "tts:normalize", { v: true }],
   ["sound/목소리/말 중간 감정", "tts:inlineTags", { v: true }],
   ["sound/목소리/메인 모델에게 전할 말", "tts:cueNote", { v: 'Never tag shouting, screaming or yelling: even a scream or an angry line is voiced at normal volume, never shrill.' }],
-  ["sound/목소리/기본 억양", "tts:tone", { v: '' }],
+  ["sound/목소리/기본 억양", "tts:toneAccent", { v: 'off' }], ["sound/목소리/추가할 억양", "tts:tone", { v: '' }],
   ["sound/목소리/고를 수 있는 빠르기", "tts:rates", { v: '0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5', special: 'rates' }],
   ["sound/읽지 않을 것/짧은 줄", "tts:skipChars", { v: 1, min: 0, max: 200 }],
   ["sound/읽지 않을 것/기호만 있는 줄", "tts:skipSymbolOnly", { v: true }],
@@ -3045,7 +3050,6 @@ const SAY = {
   '생각은 울리게': '속마음 대사에 울림을 넣어요.',
   '크기 고르게': '소리마다 다른 크기를 맞춰요.',
   '말 중간 감정': '대사 중간의 [sad] 같은 표시를 살려요.',
-  '기본 억양': '모든 목소리에 덧붙는 말투예요.',
   '고를 수 있는 빠르기': '빠르기 목록에 나올 값이에요.',
   '짧은 줄': '이보다 짧으면 읽지 않아요.',
   '괄호 안': '괄호 안의 말은 빼고 읽어요.',

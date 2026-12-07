@@ -1,5 +1,6 @@
 import type { TtsCharacter, TtsSegment, TtsSettings } from '../core/tts-types';
 import { TtsQueue } from '../domain/tts/queue';
+import { accentCue, baseTone } from '../domain/tts/accent';
 import { isSoundSegment, speechTone, synthesisSignature } from '../domain/tts/segment';
 import { irodoriLine } from '../domain/tts/irodori-emoji';
 import { irodoriDefaultVoice } from '../providers/tts/irodori';
@@ -309,6 +310,10 @@ export class OmniTtsRuntime {
     // every line of theirs is the same voice and not only the one that carried the emoji.
     const cardless = kinds || settings.cueEmoji ? [...new Set(requests.filter(r => r.segment.speaker && !ttsSegmentRole(r.segment) && !ttsSegmentOwner(r.segment, ttsData().characters, context.rosterScope)).map(r => r.segment.speaker))] : [];
     const loose = cardless.length ? ttsSpeakerHints(context, cardless, marks) : new Map<string, ReturnType<typeof cueHint>>();
+    // What a line is translated into, and through what: asked here for 기본 억양's 자동, and below to translate.
+    const japaneseOnly = (engine: TtsSettings['engine']) => engine === 'irodori' || engine === 'voicevox';
+    const targetOf = (engine: TtsSettings['engine'], language: string, segment: TtsSegment) => japaneseOnly(engine) ? 'ja' : language || ttsTargetLanguage(segment, settings);
+    const providerOf = (engine: TtsSettings['engine'], language: string): TtsSettings['translation']['provider'] => settings.translation.provider === 'off' && (japaneseOnly(engine) || (language && language !== 'original')) ? 'google-free' : settings.translation.provider;
     const prepared = requests.flatMap(request => {
       // Narration, unnamed illustration lines and monologues use their role cards (the bot's own, or the global one).
       const character = ttsSegmentOwner(request.segment, ttsData().characters, context.rosterScope);
@@ -343,13 +348,16 @@ export class OmniTtsRuntime {
       const recoverable = !own && !request.fishId && !worn && character && request.segment.kind !== 'audition' && !role;
       // The speaker's own base delivery and model, else the settings' ones.
       const word = (value: unknown) => typeof value === 'string' ? value.trim() : '';
-      const base = word(request.tone) || word(character?.tone) || settings.tone, model = word(request.model) || word(character?.model) || word(slot?.model);
+      const model = word(request.model) || word(character?.model) || word(slot?.model), language = (character?.language || slot?.language || '').trim();
       const engine: TtsSettings['engine'] = own ? ownEngine : 'fish';
+      // 기본 억양: the accent chosen (자동: the language this line is translated into, none when it is read as written), then the cues typed.
+      const into = settings.toneAccent === 'auto' && request.segment.kind !== 'audition' && providerOf(engine, language) !== 'off' ? targetOf(engine, language, request.segment) : '';
+      const base = word(request.tone) || word(character?.tone) || baseTone(accentCue(settings.toneAccent, into === 'original' ? '' : into), settings.tone);
       const voiceSettings = model || engine !== settings.engine ? { ...settings, engine, fish: model ? { ...settings.fish, model } : settings.fish } : settings;
       // 대사 중간 감정 태그: the voice is in the line; the cue's parentheses chose only the face. The card's own base
       // delivery still goes along, as it is the character's and not the line's.
       const tags = voiceTagMode(voiceSettings);
-      return fishId ? [{ request, text: spokenText(request.segment.spoken ?? request.segment.text, settings, tags), signature: '', fishId, gain: request.gain ?? (character ? ttsCharacterGain(character) : 0), rate: character?.rate ?? slot?.rate, settings: voiceSettings, language: (character?.language || slot?.language || '').trim(), tone: [engine === 'gemini' && settings.gemini.persona ? geminiPersona(character ?? undefined, fishId) : '', speechTone(tags ? '' : request.segment.tone, base)].filter(Boolean).join('; '), character: recoverable ? JSON.parse(JSON.stringify(character)) as TtsCharacter : undefined }] : [];
+      return fishId ? [{ request, text: spokenText(request.segment.spoken ?? request.segment.text, settings, tags), signature: '', fishId, gain: request.gain ?? (character ? ttsCharacterGain(character) : 0), rate: character?.rate ?? slot?.rate, settings: voiceSettings, language, tone: [engine === 'gemini' && settings.gemini.persona ? geminiPersona(character ?? undefined, fishId) : '', speechTone(tags ? '' : request.segment.tone, base)].filter(Boolean).join('; '), character: recoverable ? JSON.parse(JSON.stringify(character)) as TtsCharacter : undefined }] : [];
     });
     if (!prepared.length) throw new Error(irodori ? `TTS 모델 설정에서 ${ownVoiceEngine(current) ? OWN_ENGINE_NAME[current] : 'Irodori'} 목소리를 먼저 골라 주세요.` : '캐릭터 또는 나레이션 음성을 먼저 지정해 주세요.');
     const missing: Prepared[] = [];
@@ -358,8 +366,8 @@ export class OmniTtsRuntime {
     // Irodori reads Japanese only: its lines, narration too, go out in Japanese whatever the language settings say,
     // through the key-free Google service when translation is off.
     // VOICEVOX reads Japanese only as well (without Irodori's voice emoji).
-    const japanese = (p: Prepared) => p.settings.engine === 'irodori' || p.settings.engine === 'voicevox';
-    const target = (p: Prepared) => japanese(p) ? 'ja' : p.language || ttsTargetLanguage(p.request.segment, settings);
+    const japanese = (p: Prepared) => japaneseOnly(p.settings.engine);
+    const target = (p: Prepared) => targetOf(p.settings.engine, p.language, p.request.segment);
     const provider = (p: Prepared): TtsSettings['translation']['provider'] => settings.translation.provider === 'off' && (japanese(p) || (p.language && p.language !== 'original')) ? 'google-free' : settings.translation.provider;
     const cacheKey = (p: Prepared) => JSON.stringify([provider(p), target(p), settings.translation.url, settings.translation.llm.source, settings.translation.llm.endpoint, settings.translation.llm.model, p.request.segment.speaker, p.request.segment.tone, p.text]);
     for (const p of prepared) {

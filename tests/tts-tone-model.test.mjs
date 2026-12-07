@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 
-const built=await build({stdin:{contents:`export * from './src/services/tts-runtime';export * from './src/services/tts-characters';export * from './src/storage/tts-store';export * from './src/domain/tts/segment';export * from './src/config/tts-defaults';`,resolveDir:process.cwd()},bundle:true,write:false,format:'esm'});
+const built=await build({stdin:{contents:`export * from './src/services/tts-runtime';export * from './src/services/tts-characters';export * from './src/storage/tts-store';export * from './src/domain/tts/segment';export * from './src/config/tts-defaults';export * from './src/domain/tts/accent';`,resolveDir:process.cwd()},bundle:true,write:false,format:'esm'});
 const api=await import('data:text/javascript;base64,'+Buffer.from(built.outputFiles[0].text).toString('base64'));
 const tick=()=>new Promise(r=>setImmediate(r));
 const voiceA='4e118bfbb83e401c84699c09b5f08257',voiceB='0123456789abcdef0123456789abcdef';
@@ -27,7 +27,7 @@ test('each character speaks with its own base delivery and model; the settings\'
   globalThis.risuai={pluginStorage:{getItem:async k=>saved.get(k),setItem:async(k,v)=>saved.set(k,v)},
     getLocalPluginStorage:async()=>({getItem:async k=>local.get(k),setItem:async(k,v)=>local.set(k,v),removeItem:async k=>local.delete(k),keys:async()=>[...local.keys()]}),
     getDatabase:async()=>({modules:[],enabledModules:[],personas:[]}),setDatabase:async()=>{},getCurrentLorebookEntries:async()=>[],
-    nativeFetch:async(url,options)=>{const body=JSON.parse(options.body);fish.push({url:String(url),model:options.headers.model??body.model,text:body.text??body.input,voice:body.reference_id??body.voice});return {ok:true,data:new Uint8Array(32)};}};
+    nativeFetch:async(url,options)=>{if(String(url).includes('translate.googleapis.com'))return {ok:true,data:JSON.stringify([[[`${new URL(url).searchParams.get('tl')}:${new URL(url).searchParams.get('q')}`]]])};const body=JSON.parse(options.body);fish.push({url:String(url),model:options.headers.model??body.model,text:body.text??body.input,voice:body.reference_id??body.voice});return {ok:true,data:new Uint8Array(32)};}};
   try{
     // 대사 중간 감정 태그 off first: the cue's parentheses are the line's delivery (on, at the end, they are not).
     const data=await api.loadTtsData();Object.assign(data.settings,{enabled:true,autoAssign:false,continuous:false,tone:'calm',inlineTags:false});data.settings.translation.provider='off';data.settings.fish.key='fake';data.settings.fish.model='s2.1-pro';
@@ -61,5 +61,32 @@ test('each character speaks with its own base delivery and model; the settings\'
     // which keep their brackets though 「생략할 문자들」 holds [ and ]; a bracket of Korean words is still read.
     data.settings.inlineTags=true;
     assert.equal((await say(line('하린','angry','[sad] 그만해 [sobbing] 제발 [속삭임]'))).text,'[husky][slow][sad] 그만해 [sobbing] 제발 속삭임');
+    // 기본 억양: the accent chosen first, then the cues typed (추가할 억양); a character's own delivery replaces both.
+    Object.assign(data.settings,{inlineTags:false,tone:'slow',toneAccent:'ja'});data.settings.fish.via='direct';
+    assert.equal((await say({...line('민수','happy','가자'),messageId:'accent-ja'})).text,'[happy][japanese tone][slow]가자');
+    assert.equal((await say({...line('하린','angry','싫어'),messageId:'accent-own'})).text,'[angry][husky][slow]싫어','the character\'s own delivery, whole');
+    // 자동: the language the line is translated into; a line read as written gets none.
+    data.settings.toneAccent='auto';
+    assert.equal((await say({...line('민수','happy','어서'),messageId:'accent-plain'})).text,'[happy][slow]어서','not translated: no accent');
+    data.characters[1].language='it';
+    assert.equal((await say({...line('민수','happy','이리 와'),messageId:'accent-it'})).text,'[happy][italian tone][slow]it:이리 와','a character translated into Italian');
+    data.characters[1].language='';data.settings.translation.provider='google-free';data.settings.translation.language='ja';
+    assert.equal((await say({...line('민수','','잘 가'),messageId:'accent-auto-ja'})).text,'[japanese tone][slow]ja:잘 가','the settings\' translation');
+    data.settings.translation.provider='off';
   }finally{delete globalThis.risuai;}
+});
+
+test('기본 억양: a language code is its English name and the cue is that name with tone; 자동 says nothing for a line read as written', () => {
+  assert.deepEqual(['ja','en','ko','jp','kr','zh-CN','pt_BR','it'].map(api.languageWord), ['japanese','english','korean','japanese','korean','chinese','portuguese','italian']);
+  assert.deepEqual(['', 'original', 'zz', '12', 'japanese'].map(api.languageWord), ['', '', '', '', ''], 'no language: no word');
+  assert.equal(api.languageWord('fi'), 'finnish', 'a code the table lacks: the host\'s own name for it');
+  assert.deepEqual(['off','en','ko','ja'].map(mode => api.accentCue(mode, 'it')), ['', 'english tone', 'korean tone', 'japanese tone'], 'a language chosen outright, whatever the line is translated into');
+  assert.deepEqual([api.accentCue('auto', 'ja'), api.accentCue('auto', 'it'), api.accentCue('auto', ''), api.accentCue(undefined, 'ja'), api.accentCue('nonsense', 'ja')], ['japanese tone', 'italian tone', '', '', '']);
+  assert.equal(api.baseTone('japanese tone', ' soft tone, slow '), 'japanese tone, soft tone, slow');
+  assert.equal(api.baseTone('', 'soft tone'), 'soft tone', '안 씀: the cues typed alone, as it always was');
+  assert.equal(api.baseTone('japanese tone', ''), 'japanese tone');
+  assert.equal(api.fishText('안녕', api.speechTone('angry', api.baseTone('japanese tone', 'soft tone, slow, low'))), '[angry][japanese tone][soft tone][slow]안녕', 'four cues in all: the line\'s own first');
+  assert.equal(api.ttsDefaults().toneAccent, 'off');
+  assert.equal(api.normalizeTtsSettings({ toneAccent: 'fr' }).toneAccent, 'off');
+  assert.equal(api.normalizeTtsSettings({ toneAccent: 'auto', tone: 'slow' }).toneAccent, 'auto');
 });

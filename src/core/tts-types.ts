@@ -140,8 +140,10 @@ export interface TtsSettings {
   omitRegex: string;
   /** 「재생 버튼 자리 여백」: blocks with a chat control keep a gutter so it never hangs outside. */
   controlGutter: boolean;
-  /** Base delivery for every voice, English Fish cues by comma; a character's own replaces it. */
+  /** Base delivery for every voice, English Fish cues by comma; a character's own replaces it. 추가할 억양: it follows `toneAccent`'s cue. */
   tone: string;
+  /** 기본 억양: the language every voice is told to sound of (domain/tts/accent.ts); auto: the one the line is translated into. */
+  toneAccent: 'off' | 'en' | 'ko' | 'ja' | 'auto';
   /** Skip lines that hold only digits and symbols ([00:10… 00:09…]). */
   skipSymbolOnly: boolean;
   skipChars: number;
