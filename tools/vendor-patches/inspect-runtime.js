@@ -32,7 +32,8 @@ showFullscreen = async (f) => {
   // runs, so restore that card after hiding or its live() check would fail.
   const hideGen = t._inspectGen;
   const task = nxInspectPaint.then(async () => {
-    if(nxInspectShell){clearTimeout(nxInspectShell.historyTouchTimer);nxInspectShell.historyTouchTimer=null;nxInspectShell.historyHover=false;}
+    // pictureRect: where the picture stood is no longer where one stands (a press on its side is told from it).
+    if(nxInspectShell){clearTimeout(nxInspectShell.historyTouchTimer);nxInspectShell.historyTouchTimer=null;nxInspectShell.historyHover=false;nxInspectShell.pictureRect=null;}
     const latest = actionCard;
     const { root, fullscreen, actionMenu } = await nxEnsureInspectSurface();
     await fullscreen.setAttribute('x-inray-touch','0');

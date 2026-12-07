@@ -42,6 +42,7 @@ async function setup(page) {
         async appendChild(n){this.node.appendChild(n.node);}
         async cloneNode(deep){return new Safe(this.node.cloneNode(deep));}
         async remove(){this.node.remove();}
+        async scrollIntoView(o){const shot=this.node.getAttribute('x-inlay-inline-shot');if(shot)fixture.scrolled.push(shot);this.node.scrollIntoView(o);}
         // Upstream Risu (#1610): on the element itself; the document wrapper binds to document.
         async addEventListener(kind,fn){(this.node===document.documentElement?document:this.node).addEventListener(kind,event=>{void fn({clientX:event.clientX,clientY:event.clientY,key:event.key});});}
       }
@@ -57,7 +58,11 @@ async function setup(page) {
         return {};
       };
       const hitEl=async(el,x,y)=>{const r=el.node.getBoundingClientRect();return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;};
-      const deps={t,H,K,e:doc,o:body,nxFloatHide:async()=>{},nxFloatPause:async()=>{},nxFloatShow:async()=>{},nxUnwrapSafeNodes:async n=>n,omniRelease:async()=>{},ue:async()=>doc,hitEl,
+      // The chat as saved (a test sets it), the chat screen and the DOM scope: what a step within a message reads.
+      const Z=async()=>({chat:window.fixtureChat});
+      const nxFloatChat=async()=>{const root=document.querySelector('.default-chat-screen');return root?{doc,root:new Safe(root),body}:null;};
+      const omniDomScope=()=>({own:v=>v,all:async raw=>raw,close:async()=>{}});
+      const deps={t,H,K,Z,nxFloatChat,omniDomScope,e:doc,o:body,nxFloatHide:async()=>{},nxFloatPause:async()=>{},nxFloatShow:async()=>{},nxUnwrapSafeNodes:async n=>n,omniRelease:async()=>{},ue:async()=>doc,hitEl,
         nxFloatHtmlAttr:(html,name)=>new RegExp('(?:^|\\s)'+name+'=["\']([^"\']*)["\']','i').exec(html)?.[1]||'',
         h:v=>String(v).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;'),w:v=>String(v),Ie:card=>card.image_url||'',hidePressFill:async()=>{},y:(...args)=>errors.push(args)};
       const setup=`let inspectOpen=false,actionCard=null,pendingSheetHit=null,inspectGuardUntil=0,inspectZones=[],inspectSheetEl=null;
@@ -67,7 +72,7 @@ async function setup(page) {
       const api=new Function(...Object.keys(deps),'actions',setup+history+'\nconst '+inspect+'end=null;\n'+opener+`;return {open:nxOpenAssetInspect,hover:omniInspectHistoryHover,state:()=>({id:actionCard?.id,open:inspectOpen}),wait:()=>t._inspectLoad,openingPress:()=>{nxPhysical={held:new Set()};nxInspectOpeningPointer=nxPhysical;}};`)(...Object.values(deps),actions);
       // The shipped pointermove hook shares chat and fullscreen hover handling.
       document.addEventListener('pointermove',event=>{if(t._nxHostInspectOpen&&fixture.hoverEnabled)void api.hover({clientX:event.clientX,clientY:event.clientY});});
-      window.fixture={api,pins,actions,pixels,reads,errors,hoverEnabled:true};
+      window.fixture={api,pins,actions,pixels,reads,errors,scrolled:[],hoverEnabled:true};
     },{inspect,opener,history});
 }
 
@@ -160,4 +165,66 @@ test('fullscreen backdrop closes on the next press even when the chat gesture li
       await page.close();
     }
   }finally{await browser.close();}
+});
+
+test('fullscreen steps through the pictures of its own message and no further: ← →, a press on the picture\'s side; nothing is drawn there, and the chat goes with it',async()=>{
+  const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
+  try {
+    const page=await browser.newPage({viewport:{width:1200,height:900}});
+    await setup(page);
+    await page.evaluate(()=>{
+      // One message with three pictures, and the next message's picture after them.
+      window.fixtureChat={message:[{data:'hi'},{data:'[[@inray::a::inxshot_a.webp]] and [[@inray::b::inxshot_b.webp]] and [[@inray::c::inxshot_c.webp]]'},{data:'[[@inray::d::inxshot_d.webp]]'}]};
+      const picture=document.querySelector('[x-inlay-inline-shot] img').getAttribute('src'), screen=document.createElement('div');
+      screen.className='default-chat-screen';
+      const shot=id=>'<div x-inlay-inline-shot="'+id+'"><img width="83" height="121" src="'+picture+'"></div>';
+      screen.innerHTML='<div class="risu-chat" data-chat-index="1">'+['a','b','c'].map(shot).join('')+'</div><div class="risu-chat" data-chat-index="2">'+shot('d')+'</div>';
+      for(const node of screen.querySelectorAll('[x-inlay-inline-shot]'))node.setAttribute('data-inlay-inline-shot',node.getAttribute('x-inlay-inline-shot'));
+      document.body.appendChild(screen);
+    });
+    const counted=text=>page.waitForFunction(want=>[...document.querySelectorAll('[x-inray-history-host] div')].some(n=>n.textContent===want),text);
+    const at=id=>page.waitForFunction(want=>fixture.api.state().id===want&&!!document.querySelector('[x-inray-history-host] img'),id);
+    await page.evaluate(()=>fixture.api.open({id:'b'},'inxshot_b.webp'));
+    await page.evaluate(()=>fixture.api.wait());
+    await counted('2 / 3');
+    assert.equal(await page.locator('[x-inray-history-host]').evaluate(n=>/[‹›◀▶]/.test(n.textContent)),false,'no arrow is drawn on the picture');
+
+    await page.keyboard.press('ArrowRight');
+    await at('c');
+    await counted('3 / 3');
+    // The last of the message: → goes nowhere, not on to the next message's picture.
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(250);
+    assert.equal(await page.evaluate(()=>fixture.api.state().id),'c');
+
+    // A press on the picture's left side: the one before. Twice with no wait between: two steps, neither dropped.
+    await page.evaluate(()=>fixture.api.wait());
+    const image=await page.locator('[x-inray-history-host] img').boundingBox();
+    await page.mouse.click(image.x+12,image.y+image.height/2);
+    await page.mouse.click(image.x+12,image.y+image.height/2);
+    await at('a');
+    await counted('1 / 3');
+    // The first: its left side is the picture's own again (it stays open, nothing steps).
+    await page.evaluate(()=>fixture.api.wait());
+    await page.mouse.click(image.x+12,image.y+image.height/2);
+    await page.waitForTimeout(250);
+    assert.deepEqual(await page.evaluate(()=>fixture.api.state()),{id:'a',open:true});
+    // The middle of the picture steps nowhere either.
+    await page.mouse.click(image.x+image.width/2,image.y+image.height/2);
+    await page.waitForTimeout(150);
+    assert.equal(await page.evaluate(()=>fixture.api.state().id),'a');
+    await page.mouse.click(image.x+image.width-12,image.y+image.height/2);
+    await at('b');
+
+    // Only its own message's pictures were read (the ones beside the one on show are read ahead), never the next
+    // message's; and the chat was scrolled to each picture gone to.
+    assert.deepEqual(await page.evaluate(()=>[...new Set(fixture.pixels)].sort()),['a','b','c']);
+    // (Two presses with no wait between: the chat goes to where the second one ended, not through the first's.)
+    await page.waitForFunction(()=>fixture.scrolled.at(-1)==='b');
+    assert.equal(await page.evaluate(()=>fixture.scrolled[0]),'c');
+    assert.equal(await page.evaluate(()=>fixture.scrolled.includes('a')&&!fixture.scrolled.includes('d')),true);
+    assert.deepEqual(await page.evaluate(()=>fixture.errors),[]);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(()=>!fixture.api.state().open);
+  } finally {await browser.close();}
 });

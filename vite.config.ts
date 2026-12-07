@@ -6531,9 +6531,12 @@ const VENDOR_INLINE_LONGPRESS_PATCH =
       };
       const nxOpenAssetInspect = async (card, assetName, sourceNode) => {
         const epoch = t._inspectEpoch = (Number(t._inspectEpoch) || 0) + 1;
+        // A step to another picture hands its address (image-history-runtime.js): the address itself when it is at
+        // hand, and the picture is there from the first paint with no ring between; else a promise of it.
+        const ready = typeof card?._nxHistorySrc === "string" ? card._nxHistorySrc : "";
         const view = Object.assign({}, card, {
-          image_url: "", characters: [], _nxImage: null,
-          _nxAssetLoading: true, _nxCastLoading: true, _nxInspectError: ""
+          image_url: ready, characters: [], _nxImage: null,
+          _nxAssetLoading: !ready, _nxCastLoading: true, _nxInspectError: ""
         });
         const painted = showStickyInspect(view);
         const current = () => epoch === t._inspectEpoch && !t.uiOpen;
@@ -6552,7 +6555,11 @@ const VENDOR_INLINE_LONGPRESS_PATCH =
         };
         const pixels = (async () => {
           if (card?._nxHistorySrc) {
-            view.image_url = card._nxHistorySrc; view._nxAssetLoading = false;
+            if (ready) return;
+            const src = await card._nxHistorySrc;
+            if (!current()) return;
+            if (!src) throw new Error("이미지를 읽지 못했습니다.");
+            view.image_url = src; view._nxAssetLoading = false;
             await paint(); return;
           }
           const image = await nxCloneInspectImage(card, typeof assetName === "string" ? assetName : "", sourceNode);

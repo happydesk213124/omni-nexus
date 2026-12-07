@@ -21,6 +21,16 @@ nxEnsureInspectSurface = async () => {
       const live = () => inspectOpen && !t.uiOpen && gen === t._inspectGen && card === actionCard;
       try {
         const x = event.clientX, y = event.clientY;
+        // The picture's left or right side: its message's picture before or after this one. Told from where the
+        // picture was last measured, before anything is asked of the host: the press is answered as it lands. With
+        // no picture that way (or one picture in the message) the press is the picture's own, as below.
+        // (The history runtime rides beside this file; without it there are no sides.)
+        const side = openingClick || typeof omniInspectMessageSide !== 'function' ? 0 : omniInspectMessageSide(x, y);
+        if (side && await omniInspectMessageStep(side, card)) {
+          // A finger has no hover: the counts show for a moment, as a tap on the picture shows them.
+          if (omniInspectOnTouch()) void omniInspectHistoryTouch(event).catch(() => {});
+          return;
+        }
         if (!await hitEl(root, x, y)) {
           // Shown, it covers the whole screen: a click outside it means it is "open" with nothing on
           // screen (its paint failed, or it was hidden), holding every chat button and the floating viewer.
@@ -31,13 +41,7 @@ nxEnsureInspectSurface = async () => {
         for (const zone of inspectZones) {
           if (await hitEl(zone.el, x, y)) {
             if (live() && (!openingClick || zone.act === "close")) {
-              if (zone.act.startsWith('msg-')) {
-                // A finger sees no arrow until it has tapped the picture: that tap shows them, the next one steps.
-                if (omniInspectOnTouch() && !nxInspectShell?.historyHover) continue;
-                await omniInspectMessageStep(zone.act === 'msg-prev' ? -1 : 1, card);
-                if (omniInspectOnTouch()) await omniInspectHistoryTouch(event);
-              }
-              else if (zone.act.startsWith('history-')) await omniInspectHistoryAction(zone.act.slice(8), card);
+              if (zone.act.startsWith('history-')) await omniInspectHistoryAction(zone.act.slice(8), card);
               else await runInspectAction(zone.act, card, zone.charI ?? -1);
             }
             return;
@@ -47,6 +51,9 @@ nxEnsureInspectSurface = async () => {
         if (nxInspectShell && await hitEl(nxInspectShell.sheet, x, y)) return;
         if (await omniInspectHistoryTouch(event)) return;
         if (nxInspectMirroredImage && await hitEl(nxInspectMirroredImage, x, y)) return;
+        // A picture stepped to is drawn from its address, not mirrored from the chat: a press on it is the picture's
+        // too (on its side with no picture that way, or in its middle), never the ground's that closes.
+        if (typeof omniInspectOnPicture === 'function' && omniInspectOnPicture(x, y)) return;
         if (live() && !openingClick) await runInspectAction("close", card, -1);
       } catch (error) { y("error", "shots.asset.inspect.action.fail", String(error?.message || error)); }
     });
