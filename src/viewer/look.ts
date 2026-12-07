@@ -569,7 +569,8 @@ export function stageCss(s: StageState): string {
 /** `costume`: the costume a line is in, by its name (none in the default one): after the name, the plate keeping the person's colour. */
 export function boxHtml(input: { speaker: string; text: string; narration: boolean; end?: boolean; pace?: number; costume?: string }): { html: string; revealMs: number; readMs: number } {
   const chars = [...input.text], pace = Math.max(0, input.pace ?? 1);
-  const shown = input.narration || !input.speaker ? chars : ['“', ...chars, '”'];
+  // A line nobody is named for keeps its quotes: only the name plate is empty.
+  const shown = input.narration ? chars : ['“', ...chars, '”'];
   const revealMs = Math.round(FADE_MS * pace), readMs = Math.round(Math.min(shown.length * 20, 1800) * pace);
   const name = input.narration || !input.speaker ? '' : esc(input.speaker) + (input.costume ? `<span data-vn-costume> · ${esc(input.costume)}</span>` : '');
   const tail = input.end ? `<div data-vn-end style="animation-delay:${revealMs}ms">메시지를 입력해 주세요 ▼</div>` : `<div data-vn-next style="animation-delay:${revealMs}ms"></div>`;

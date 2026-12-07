@@ -867,6 +867,8 @@ async function backToViewer(closeWindow: boolean): Promise<void> {
   bgFor = '';
   await refreshStage();
 }
+/** The stage as narration lights it: narration, and a line nobody is named for (nobody to light, so nobody is dimmed for it). */
+const unlit = (scene: ViewerScene | undefined): boolean => scene?.kind === 'narration' || (scene?.kind === 'line' && !scene.speaker);
 function resolveName(speaker: string): string {
   const person = context ? resolveTtsSpeaker(speaker, ttsData().characters, context.rosterScope) : null;
   return person?.name || speaker;
@@ -1684,7 +1686,7 @@ async function render(force = false): Promise<void> {
     if (end) { elementsAfter(); await elementsReady; }
     // A long line's box grows with it in the same style text (look.ts): never a call of its own.
     if (!same) boxFit = fitBox(scene);
-    const stage = state(cast, { narration: scene.kind === 'narration' });
+    const stage = state(cast, { narration: unlit(scene) });
     // The folded picture's rect, also when the same line comes back (from its picture, a key back and on).
     if (cgView === 'fold' && !cgThumb) setTimeout(() => void measureCgThumb().catch(() => {}), 450);
     if (same) {
@@ -1752,7 +1754,7 @@ function boxNow(): { left: number; top: number; width: number; height: number } 
 async function reveal(): Promise<void> {
   if (!dyn) return;
   revealedAt = at; revealUntil = 0;
-  await writeStage(state(lastCast, { narration: scenes[at]?.kind === 'narration' }));
+  await writeStage(state(lastCast, { narration: unlit(scenes[at]) }));
 }
 /**
  * 자동's step, due in `ms` (autoDue: when; 0, none pending): kept by name and time, so the same line drawn again (a
@@ -2365,7 +2367,7 @@ async function waitOn(work: () => Promise<void>): Promise<void> {
 }
 /** Only the stage's style text: buttons' state, panels. */
 async function restyle(): Promise<void> {
-  await writeStage(state(lastCast, { narration: scenes[at]?.kind === 'narration' }));
+  await writeStage(state(lastCast, { narration: unlit(scenes[at]) }));
   // 소리 shows the switches and levels as they now stand (whatever flipped them: its own taps, the bottom row, music).
   if (soundOpen) await syncSound();
 }
@@ -2401,7 +2403,7 @@ async function buildLog(): Promise<void> {
     if (row.sfx) return `<p data-sfx>🔊 ${esc(row.sfx.text)}</p>`;
     const i = row.at, s = scenes[i]!, n = `<i>#${i + 1}</i>`, now = i === at ? ' data-now' : '';
     if (s.kind === 'cg') return `<p data-cg${now}>${n}🖼 삽화 #${pictures.get(i)}</p>`;
-    return `<p${now}>${n}${s.kind === 'line' ? `<b>${esc(resolveName(s.speaker))}</b>` : ''}${esc(s.text)}</p>`;
+    return `<p${now}>${n}${s.kind === 'line' && s.speaker ? `<b>${esc(resolveName(s.speaker))}</b>` : ''}${esc(s.kind === 'line' && !s.speaker ? `“${s.text}”` : s.text)}</p>`;
   }).join('') || '<p>기록이 없습니다.</p>'));
 }
 /** An effect word picked in 기록: heard again (기록 stays open), unless 효과음 is off. */

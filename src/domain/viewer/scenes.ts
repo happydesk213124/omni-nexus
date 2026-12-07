@@ -93,7 +93,9 @@ export function buildScenes(raw: string, segments: readonly TtsSegment[], words:
       face = expressionOfTone(s.tone, words) ?? faces.get(s.speaker) ?? null;
       if (face) faces.set(s.speaker, face);
     }
-    out.push({ id: `l:${s.id}`, kind: line ? 'line' : 'narration', speaker: line ? s.speaker : '', face, text: voiceTags ? withoutVoiceTags(s.text, voiceTags) : s.text, start: s.start, end: s.end, segmentId: s.id, ...(line && s.costume ? { costume: s.costume } : {}) });
+    // `"대사"` with nobody named is a line too (quoted, voiced with narration off): no name, no face.
+    const said = line || (s.kind === 'dialogue' && !s.monologue);
+    out.push({ id: `l:${s.id}`, kind: said ? 'line' : 'narration', speaker: line ? s.speaker : '', face, text: voiceTags ? withoutVoiceTags(s.text, voiceTags) : s.text, start: s.start, end: s.end, segmentId: s.id, ...(line && s.costume ? { costume: s.costume } : {}) });
   }
   flushImages(Infinity);
   return out;

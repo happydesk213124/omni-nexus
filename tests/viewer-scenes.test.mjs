@@ -27,6 +27,13 @@ test('a reply becomes scenes in reading order: lines, narration and its images w
   for (const s of scenes.filter(s => s.kind !== 'cg')) assert.equal(reply.slice(s.start, s.end).includes(s.text.slice(0, 3)), true, 'offsets point at the source');
 });
 
+test('a quote with nobody named is a scene too: a line with no name, never dropped; a monologue stays narration', () => {
+  const text = '문이 열렸다.\n"안녕, 오랜만이야."\n\'바보 같다.\'\n하린 (shy): "어서 와."';
+  const scenes = api.buildScenes(text, api.parseTtsMessage(text));
+  assert.deepEqual(scenes.map(s => [s.kind, s.speaker, s.text, s.face]), [['narration', '', '문이 열렸다.', null], ['line', '', '안녕, 오랜만이야.', null], ['narration', '', '바보 같다.', null], ['line', '하린', '어서 와.', 'embarrassed']]);
+  assert.equal(scenes.every(s => !!s.segmentId), true, 'each with its voice');
+});
+
 test('the story clock is read from its own line; prose and dialogue are not clocks', () => {
   assert.equal(api.storyClock(reply), '3월 2일 · 오후 4시 · 카페');
   assert.equal(api.storyClock('📅 Day 3 | 08:10 | 교실\n본문'), 'Day 3 · 08:10 · 교실');

@@ -183,6 +183,21 @@ test('a whole line in single quotes without a speaker is a monologue; emphasis i
   assert.equal(api.parseCueLine("'a' and 'b'",'a'),null,'several quoted parts are not one thought');
 });
 
+test('a whole line in double quotes with nobody named is a line: no speaker, no role, so the woman\'s default voice',()=>{
+  for(const [line,text] of [['"안녕, 오랜만이야."','안녕, 오랜만이야.'],['“안녕.”','안녕.'],['「안녕.」','안녕.'],['『안녕.』','안녕.'],["\"그가 '안 돼'라고 했어.\"","그가 '안 돼'라고 했어."]]){
+    const parsed=api.parseCueLine(line,'a');
+    assert.deepEqual([parsed.kind,parsed.speaker,parsed.text,!!parsed.monologue],['dialogue','',text,false],line);
+    assert.equal(api.ttsSegmentRole(parsed),null,'no role card: not the narrator, not the monologue');
+    assert.equal(api.ttsSegmentOwner(parsed,[],'bot:a'),null,'and no card: the default voice by gender, a woman\'s when nobody is known');
+  }
+  // The rest is as it was: two quotes on a line, or a quote with prose after it, is no single line.
+  for(const line of ['"안녕." 그녀가 웃었다.','"안녕." 그녀가 웃었다. "오랜만이야."','"a" and "b"'])assert.equal(api.parseCueLine(line,'a'),null,line);
+  assert.equal(api.parseCueLine('그녀가 웃었다. "안녕, 오랜만이야."','a').kind,'narration');
+  assert.equal(api.parseCueLine("'바보 같다.'",'a').monologue,true,'single quotes are still the monologue card\'s');
+  assert.equal(api.parseCueLine('하린: "안녕."','a').speaker,'하린');
+  assert.deepEqual(api.parseTtsMessage('그녀가 웃었다.\n"안녕."\n하린: "그래."').map(s=>[s.kind,s.speaker,s.text]),[['narration','','그녀가 웃었다.'],['dialogue','','안녕.'],['dialogue','하린','그래.']]);
+});
+
 test('prose that ends in a quote is narration: the sentence before it is never a speaker',()=>{
   // The sentence was taken for a name, and a TTS character (an oval in 옴니 뷰어) was made of it.
   const thought="말을 마치자마자 얼굴이 화끈거려서 죽고 싶어졌다. '아, 바보 같다. 내 입으로 말하고도 너무 한심해…….'";
