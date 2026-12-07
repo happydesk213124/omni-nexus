@@ -24,6 +24,7 @@ import { onPlayState } from './play-state';
 import { forgetTell, loadTellPresets, tellAct, tellBelow, tellPresetChips } from './tell';
 import { forgetNoteSound, loadNoteSound, NOTE_SOUND_FIND, NOTE_SOUND_JEV, noteSoundAct, noteSoundBody, saveNoteSoundJev } from './note-sound';
 import { forgetNoteOutfits, loadNoteOutfits, NOTE_FIND_FIELD, noteOutfitsAct, noteOutfitsBody, noteOutfitsChange, noteOutfitsStale, notePeopleFrom } from './note-outfits';
+import { COMFY_HELP, comfyHelpBody } from './comfy-help';
 import { clearLog, clearScroll, logBody, logText, newsBody, probeBody, probeText, runProbe, scrollBody, scrollText } from './news';
 import { assetModules, assetsAct, assetsBelow, assetsCanCheck, assetsGoBack, assetsHasOptions, assetsOpen, assetsSearch, closeAssets, loadAssets, openAssets } from './assets';
 import { closeFaceEdit, FACE_ASSETS, faceEditAct, faceEditBody, faceEditFoot, faceEditImage, faceEditOpen, faceEditTitle, openFaceEdit } from './face-edit';
@@ -316,6 +317,10 @@ const HOOKS = {
     // 기록: what the sheet shows is copied as text, or the log is emptied.
     if (name === '기록 복사') { void navigator.clipboard?.writeText(logText()).then(() => api?.toast('기록을 복사했어요'), () => api?.toast('복사하지 못했어요')); return true; }
     if (name === '기록 비우기') { clearLog(); api?.redraw(); api?.toast('기록을 비웠어요'); return true; }
+    // ComfyUI › 워크플로 › 도움말: the sheet over this one (뒤로 comes back to the workflow).
+    if (name === '도움말' && sheet?.key === 'comfy') { api?.openSheet('comfyHelp', 'ComfyUI 도움말'); return true; }
+    // ComfyUI › 도움말: the text as Markdown, to paste to a model beside the workflow.
+    if (name === '도움말 복사' && sheet?.key === 'comfyHelp') { void navigator.clipboard?.writeText(COMFY_HELP).then(() => api?.toast('도움말을 복사했어요'), () => api?.toast('복사하지 못했어요 · 글을 길게 눌러 긁어 주세요')); return true; }
     // 스크롤 기록 · 태그 진단: what the sheet shows is copied as text; the scroll record is emptied; the last reply is looked at.
     if (name === '스크롤 기록 복사' || name === '진단 복사') {
       const text = name === '진단 복사' ? probeText() : scrollText();
@@ -587,6 +592,7 @@ const HOOKS = {
     if (!api) return undefined;
     if (sheet.key === 'faceEdit' && faceEditOpen()) return faceEditBody();
     if (sheet.key === 'news') return newsBody();
+    if (sheet.key === 'comfyHelp') return comfyHelpBody();
     if (sheet.key === 'charImport') return loreBody();
     if (sheet.key === 'personaImport') return importBody();
     if (sheet.key === 'charExport') return exportBody();

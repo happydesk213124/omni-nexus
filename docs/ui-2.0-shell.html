@@ -378,6 +378,13 @@ h2:first-child { margin-top: 12px; }
 .news .sub { margin: 6px 0 0; font-size: var(--f-s); color: var(--mute); }
 .news ul { margin: 10px 0 0; padding-left: 18px; line-height: 1.55; font-size: 13px; }
 .news li + li { margin-top: 4px; }
+/* 도움말: 긁어 갈 수 있는 글 (업데이트 내역과 같은 카드) */
+.news.help { user-select: text; -webkit-user-select: text; }
+.news.help > .hint { margin: 0 4px; line-height: 1.55; }
+.news.help .sub { line-height: 1.55; }
+.news ol { margin: 10px 0 0; padding-left: 20px; line-height: 1.55; font-size: 13px; }
+.news code { padding: 1px 5px; border-radius: 5px; background: var(--panel-2); font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.news pre { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* the log: as it is written, in a box that scrolls */
 .logbox { margin: 0; padding: 12px; border-radius: var(--r-card); background: var(--panel); font: 11px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-all; user-select: text; -webkit-user-select: text; }
 .hit { display: block; width: 100%; text-align: left; padding: 12px 14px; border-top: 1px solid var(--line); }
@@ -1484,7 +1491,7 @@ SHEETS.nai = { title: () => 'NovelAI', sub: '바로 저장', foot: [['연결 확
 SHEETS.comfy = { title: () => 'ComfyUI', sub: '바로 저장', foot: [['연결 확인', 'pri'], ['사용법']], sections: [
   { t: '연결', rows: [
     { n: '주소', k: 'text', v: '', ph: 'http://127.0.0.1:8188' },
-    { n: '워크플로', k: 'btn', o: [['파일에서 불러오기'], ['Omni용으로 바꾸기', 'pri']], old: 'JSON 파일 불러오기 · Omni용으로 변환' },
+    { n: '워크플로', k: 'btn', wide: true, headActs: [['도움말']], o: [['파일에서 불러오기'], ['Omni용으로 바꾸기', 'pri']], old: 'JSON 파일 불러오기 · Omni용으로 변환 · 사용법' },
     { n: '워크플로 내용', k: 'area', v: '' },
   ] },
 ] };
@@ -2496,8 +2503,11 @@ SHEETS.char.tabs[1].sections[0].rows.splice(-1, 0,
       say: 'NovelAI는 정밀 참고와 Vibe를 한 그림에 같이 받지 않아요. 정밀 참고가 하나라도 있으면 Vibe는 빠지고, NAI5에는 Vibe가 없어요.' },
   ] });
 }
-/* ComfyUI 시트의 사용법은 아직 글이 없다: 실제 창에서는 뺀다 */
+/* ComfyUI 시트의 사용법은 워크플로 줄 이름 옆의 「도움말」로 갔다: 글을 적는 곳 옆에서 연다 (버튼 줄에 세 개를 두면 폰에서
+   두 줄로 밀린다). 글은 플러그인이 넣고(src/ui2/comfy-help.ts), 「도움말 복사」는 그 글을 Markdown 그대로 건넨다 */
 SHEETS.comfy.foot = [['연결 확인', 'pri']];
+SHEETS.comfyHelp = { name: 'ComfyUI › 도움말', title: () => 'ComfyUI 도움말', foot: [['도움말 복사', 'pri']],
+  html: () => `<div class="news help"><p class="hint">워크플로 JSON 안의 <code>[[이름]]</code> 자리를 그 그림의 값으로 바꿔서 보내요.</p><div class="card"><b>프롬프트</b><ul><li><code>[[pos]]</code> 긍정 프롬프트</li><li><code>[[neg]]</code> 부정 프롬프트</li></ul></div><div class="card"><b>값이 없을 때 통째로 지우기</b><p class="sub">한 칸의 글 안에서 감싸요.</p><pre>[[#char2]]\n[[char2]]\n[[/char2]]</pre></div></div>` };
 /* 캐릭터 시트 · 목소리: 이 캐릭터의 목소리 카드(이름으로 찾는다)가 없으면 줄을 고칠 수 없고, 카드를 만드는 버튼이 맨 위에 온다 */
 {
   const [voice, own] = SHEETS.char.tabs[2].sections;
