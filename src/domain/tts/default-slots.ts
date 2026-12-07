@@ -99,6 +99,25 @@ function slotDistance(slot: KindSlot, voice: SlotCandidate): number | null {
   const has = manners(voice.tags), at = mood === 'plain' ? (has.length ? -1 : 0) : has.indexOf(mood);
   return at < 0 ? null : years * 2 + Math.min(at, 1);
 }
+/** The kind a voice is exactly, by its gender and what its tags say; a voice of no gender is of no kind. */
+export function voiceKind(voice: SlotCandidate): KindSlot | null {
+  return voice.gender === 'female' || voice.gender === 'male' ? `${voice.gender}.${slotAge(voice.tags)}.${slotMood(voice.tags)}` : null;
+}
+/**
+ * Sample voices that join a list after its kinds were filled take the kind each is: an empty one, or one a stand-in
+ * holds (`samples`: the sample voices already in the list; one of another kind sits there only because nothing nearer
+ * was to be had). A voice the reader brought is never a stand-in, and with no kind filled at all nobody is seated:
+ * 빈 칸 채우기 does that when asked.
+ */
+export function seatNewVoices(held: Partial<Record<VoiceSlot, string>>, added: readonly SlotCandidate[], samples: readonly SlotCandidate[]): Partial<Record<VoiceSlot, string>> {
+  if (!KIND_SLOTS.some(slot => held[slot])) return held;
+  const out = { ...held };
+  for (const voice of added) {
+    const slot = voiceKind(voice), now = slot ? out[slot] : undefined, holder = now ? samples.find(one => one.key === now) : undefined;
+    if (slot && (!now || (holder && voiceKind(holder) !== slot))) out[slot] = voice.key;
+  }
+  return out;
+}
 /**
  * 빈 칸 채우기: the empty kinds filled from a list of voices, each with the nearest one. `held`: what the slots hold
  * now; a kind that holds a voice is left as it is. The exact fits are placed first, then the nearer stand-ins, and a

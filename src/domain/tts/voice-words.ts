@@ -57,7 +57,8 @@ export const VOICE_VOCABULARY: readonly string[] = Object.freeze(WORDS.filter(([
  * The sample voice a Fish model is, by its id: its English name (「Shinobu Kocho (Demon Slayer)」, which a model
  * knows the voice of, where 「시노부 (귀멸의 칼날)」 is a guess), its tags as first shipped and as now shipped.
  */
-interface Preset { name: string; tag: string; id: string; en?: string; fine?: string }
+/** `seed`: the batch a sample voice came in after the first 176 (which carry none). */
+interface Preset { name: string; tag: string; id: string; en?: string; fine?: string; seed?: number }
 const PRESETS = new Map((presets as Preset[]).map(row => [row.id.toLowerCase(), row]));
 /** Whether a Fish voice is one of the sample voices the plugin comes with. */
 export const isPresetVoice = (fishId: string): boolean => PRESETS.has(String(fishId || '').toLowerCase());
@@ -77,7 +78,12 @@ export function upgradedPresetTags(voice: { fishId: string; tags: string[] }): s
   const same = first.length === now.length && first.every(t => now.includes(t));
   return same ? tagList(preset.fine) : voice.tags;
 }
-/** The sample voices as an import list, with the finer tags. */
-export function presetVoiceRows(): Array<{ name: string; tag: string; id: string }> {
-  return (presets as Preset[]).map(row => ({ name: row.name, tag: row.fine || row.tag, id: row.id }));
+/** The newest batch of sample voices: what a list that has them all is marked with (`presetSeed`). */
+export const PRESET_SEED = Math.max(0, ...(presets as Preset[]).map(row => row.seed ?? 0));
+/**
+ * The sample voices as an import list, with the finer tags. `since`: only those of a later batch than that, which is
+ * what a list made before them lacks.
+ */
+export function presetVoiceRows(since = -1): Array<{ name: string; tag: string; id: string }> {
+  return (presets as Preset[]).filter(row => (row.seed ?? 0) > since).map(row => ({ name: row.name, tag: row.fine || row.tag, id: row.id }));
 }

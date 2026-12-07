@@ -1,6 +1,6 @@
 import { geminiPrebuiltVoices } from '../domain/tts/gemini-voices';
 import type { TtsCharacter, TtsData, TtsSettings, TtsVoice, VoiceSlot } from '../core/tts-types';
-import { isVoiceSlot } from '../domain/tts/default-slots';
+import { isVoiceSlot, seatNewVoices } from '../domain/tts/default-slots';
 import { ownVoiceEngine, ownVoices } from '../domain/tts/engine-voice';
 import { irodoriPresetRows } from '../domain/tts/irodori-presets';
 import { ttsDefaults, TTS_DEFAULT_EXCLUDES } from '../config/tts-defaults';
@@ -8,7 +8,7 @@ import { parseVoiceImport, voicesInFolders } from '../domain/tts/library';
 import { botSoundNow } from './bot-sound';
 import { ensureTtsRoleCards } from '../domain/tts/identity';
 import { psGet, psSet } from './device-store';
-import { presetVoiceRows, upgradedPresetTags } from '../domain/tts/voice-words';
+import { isPresetVoice, presetVoiceRows, PRESET_SEED, upgradedPresetTags } from '../domain/tts/voice-words';
 import { ttsExcludeTerms } from '../domain/tts/filter';
 import { setTtsLineRules } from '../domain/tts/line-rules';
 import { readBotTtsCharacters, writeBotTtsCharacters, ttsBotScope, validTtsCharacter } from './tts-roster';
@@ -203,7 +203,16 @@ export function loadTtsData(): Promise<TtsData> {
         if (!error || Number.isInteger(error.count) && error.count > 0 && Number.isFinite(error.lastAt) && error.lastAt >= 0 && Number.isInteger(error.status) && error.status >= 400 && error.status <= 599) return voice;
         const clean = { ...voice }; delete clean.error; return clean;
       });
-      state = { version: 1, settings: normalizeTtsSettings(value.settings), voices, characters, folders: value.folders, irodoriVoices: irodoriPresetRows(value.irodoriVoices), geminiVoices: geminiPresetRows(value.geminiVoices), elevenVoices: listedPresetRows(value.elevenVoices), qwen3Voices: listedPresetRows(value.qwen3Voices), voicevoxVoices: listedPresetRows(value.voicevoxVoices) };
+      const settings = normalizeTtsSettings(value.settings);
+      // Sample voices that came after this list was made (the elders) join it once; one deleted since stays deleted.
+      const have = new Set(voices.map(voice => voice.fishId.toLowerCase())), later = presetVoiceRows(Number(value.settings.presetSeed) || 0).filter(row => !have.has(row.id.toLowerCase()));
+      if (later.length) {
+        const added = parseVoiceImport(later), held = settings.defaultVoices?.fish;
+        if (held) settings.defaultVoices = { ...settings.defaultVoices, fish: seatNewVoices(held, added, voices.filter(voice => isPresetVoice(voice.fishId))) };
+        voices.push(...added);
+      }
+      settings.presetSeed = PRESET_SEED;
+      state = { version: 1, settings, voices, characters, folders: value.folders, irodoriVoices: irodoriPresetRows(value.irodoriVoices), geminiVoices: geminiPresetRows(value.geminiVoices), elevenVoices: listedPresetRows(value.elevenVoices), qwen3Voices: listedPresetRows(value.qwen3Voices), voicevoxVoices: listedPresetRows(value.voicevoxVoices) };
     }
     state.characters = ensureTtsRoleCards(state.characters, 'global', state.voices, state.settings.narrationVoice, state.settings.translation.narrationLanguage);
     return state;

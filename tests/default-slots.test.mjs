@@ -68,10 +68,20 @@ test('빈 칸 채우기: each empty kind takes the nearest voice, a held one kee
   // A voice goes to one kind while another will do.
   const two = api.fillKindSlots([v('a', 'male', '청년', '쿨함'), v('b', 'male', '성인', '쿨함')]).filled;
   assert.deepEqual([two['male.young.cool'], two['male.middle.cool'], two['male.child.cool'], two['male.elder.cool']], ['a', 'b', 'a', 'b']);
-  // The sample voices the plugin comes with: all but the two timid elders have one near enough.
+  // The sample voices the plugin comes with: every kind has one near enough, and the old women their own.
   const samples = api.presetVoiceRows().map(row => { const tags = row.tag.split(',').map(tag => tag.trim()); return { key: row.id, gender: tags.includes('남성') ? 'male' : 'female', tags }; });
   assert.ok(samples.every(row => api.isPresetVoice(row.key.toUpperCase())) && !api.isPresetVoice('nobody'));
-  assert.deepEqual(api.fillKindSlots(samples).left, ['female.elder.timid', 'male.elder.timid']);
+  const all = api.fillKindSlots(samples), elder = id => api.voiceKind(samples.find(row => row.key === id));
+  assert.deepEqual(all.left, []);
+  for (const mood of ['plain', 'bright', 'timid', 'cool', 'sly', 'rough']) assert.equal(elder(all.filled[`female.elder.${mood}`]), `female.elder.${mood}`, mood);
+  assert.equal(elder(all.filled['male.elder.timid']), 'male.elder.timid');
+  // Sample voices that join a filled list later: the kind each is, where it is empty or a stand-in sits.
+  const old = v('old', 'female', '노인', '화난'), aunt = v('aunt', 'female', '중년', '화난'), own = v('own', 'female', '노인', '화난');
+  assert.deepEqual(api.seatNewVoices({ 'female.elder.rough': 'aunt', female: 'aunt' }, [old], [aunt]), { 'female.elder.rough': 'old', female: 'aunt' }, 'a stand-in gives way');
+  assert.equal(api.seatNewVoices({ 'female.elder.rough': 'mine' }, [old], [aunt])['female.elder.rough'], 'mine', "the reader's own voice stays");
+  assert.equal(api.seatNewVoices({ 'female.elder.rough': 'own' }, [old], [own])['female.elder.rough'], 'own', 'one of that very kind stays');
+  assert.equal(api.seatNewVoices({ 'male.young.cool': 'x' }, [old], [])['female.elder.rough'], 'old', 'an empty kind is taken');
+  assert.deepEqual(api.seatNewVoices({ female: 'aunt' }, [old], [aunt]), { female: 'aunt' }, 'no kind filled: nobody is seated');
 });
 
 test('a nameless extra: the emoji alone before the quote are a line, spoken whatever 나레이션 says', () => {

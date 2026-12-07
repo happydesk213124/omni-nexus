@@ -132,6 +132,8 @@ export interface TtsSettings {
   omitCharacters: string;
   /** 1 once ( and ) were added to an older omit list; later edits win. */
   omitSeed?: number;
+  /** The batch of sample voices this list has taken in (`PRESET_SEED`): a later batch joins it once. */
+  presetSeed?: number;
   /** Also leave out the words inside parentheses, not just the marks. */
   omitParenText: boolean;
   /** 빼고 읽을 정규식: one rule a line, `pattern` or `pattern => replacement`, applied to each line before it is parsed (domain/tts/line-rules.ts). */
