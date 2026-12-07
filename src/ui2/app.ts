@@ -8,7 +8,7 @@ import { moveBody, NEW_FOLDER, pickFile, saveFile, type ListTools, type Provider
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
 import { FACE_LIST, faceCostumePicture, faceCostumes, facesReady, loadFaces, onFaces } from './chars-faces';
 import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAct, voiceCostumes, voicePicksBody } from './chars-voice';
-import { CHAR_ASSETS, CHAR_LIST, charPicture, chatOpen, COSTUME_PICTURE_ASSETS, costumeOptions, costumePicture, costumeState, editPerson, findCharacter, folderTitle, holdCharacterTiles, listIsGlobal, loadCharacters, looksFromPicture, onCharacters, onRosterMove, openFolder, otherPicked, removePerson } from './lists-chars';
+import { CHAR_ASSETS, CHAR_LIST, charPicture, chatOpen, voiceOnlyOpen, COSTUME_PICTURE_ASSETS, costumeOptions, costumePicture, costumeState, editPerson, findCharacter, folderTitle, holdCharacterTiles, listIsGlobal, loadCharacters, looksFromPicture, onCharacters, onRosterMove, openFolder, otherPicked, removePerson } from './lists-chars';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
 import { onStyleLooks, STYLE_ASSETS, STYLE_LIST, styleFromPicture, styleLookById, stylePicture } from './lists-style';
 import { VOICE_LIST, voiceClones, voiceDesigns, voiceEngine, voiceHasCaption, voiceNew } from './lists-voice';
@@ -217,6 +217,9 @@ const HOOKS = {
     }
     if (sheet?.key === 'char') {
       V.charVoice = hasVoiceCard() ? '1' : '0';
+      // 목소리만: the sheet is the card's (이름 · 목소리); it opens on 이름, whichever tab the list asked for.
+      V.charOnly = voiceOnlyOpen() ? '1' : '0';
+      if (voiceOnlyOpen() && sheet.tab !== 0 && sheet.tab !== 2) sheet.tab = 0;
       V.faceReady = facesReady() ? '0' : '1';
       // 이 캐릭터만 › 이 캐릭터 닮게: what 설정대로 is now, and 세기 · 충실도 only while this character is drawn after a picture.
       const shared = String(read('card.char_ref_mode') || 'off'), own = String(V.chrRefUse ?? '');
@@ -672,14 +675,15 @@ const HOOKS = {
   thumb: (row: { n?: string }): string => (opened?.key === 'style' ? stylePicture(String(row.n || '')) : opened?.key === 'char' ? charPicture(String(row.n || '')) : drawPicture(String(row.n || ''))),
   // A tile row's picture: 이 채팅 노트's styles show their 참고컷.
   tile: (row: { id?: string; key?: string }, value: string): string => (row.id === 'noteChatStyle' || row.id === 'noteBotStyle' ? styleLookById(value) : row.key === 'chr:costume' ? costumePicture(Number(value)) : row.key === 'fce:costume' ? faceCostumePicture(value) : ''),
-  tabs: (): number[] | undefined => undefined,
+  // 목소리만 (chars-voiceonly.ts): a voice card with no roster person has 이름 and 목소리 alone.
+  tabs: (key: string): number[] | undefined => (key === 'char' && voiceOnlyOpen() ? [0, 2] : undefined),
   // 캐릭터: no new character where there is no roster yet (이 채팅 with no chat open, 다른 채팅 before a bot is picked).
   canAdd: (key: string, scope: number): boolean => !(key === '캐릭터' && ((scope === 0 && !chatOpen()) || (scope === 2 && !otherPicked()))),
   // A list shows only the buttons that work: 캐릭터's 참고컷 and 목소리 buttons come with those tabs.
   // While TTS is on a character picked has a second line, 목소리: 자동 (a voice picked the way 소리 설정 says: JEV, the
   // 글 모델 or 임베딩), the 목소리 tab to pick one from the list, or theirs taken off. A folder and 전역 캐릭터 ↔ 이 채팅
   // have no button of their own: the bar's ⋯ opens 옮기기, or the tile is dragged onto the folder or the tab (dropTab).
-  acts: (name: string | undefined, own: BarAct[] | undefined, lib?: { sheet?: string }, picked?: string): BarAct[] | undefined => (name === '캐릭터' && String(picked || '').startsWith('folder:') ? [['수정', 'open', 'charFolder'], ['들어가기'], ['복제'], ['삭제', 'bad']] : name === '캐릭터' ? [['수정', 'open'], ['참고컷 생성'], ['복제'], ['삭제', 'bad'], ...(read('tts:enabled') === true ? [...VOICE_ROW, ['목록', 'open', 'char', 2] as BarAct, ['비우기'] as BarAct] : [])] : lib?.sheet === 'faceEdit' ? [['그리기'], ['편집'], ['지우기']] : own),
+  acts: (name: string | undefined, own: BarAct[] | undefined, lib?: { sheet?: string }, picked?: string): BarAct[] | undefined => (name === '캐릭터' && String(picked || '').startsWith('folder:') ? [['수정', 'open', 'charFolder'], ['들어가기'], ['복제'], ['삭제', 'bad']] : name === '캐릭터' && String(picked || '').startsWith('voice:') ? [['수정', 'open'], ['캐릭터로 만들기'], ['삭제', 'bad'], ...(read('tts:enabled') === true ? [...VOICE_ROW, ['목록', 'open', 'char', 2] as BarAct, ['비우기'] as BarAct] : [])] : name === '캐릭터' ? [['수정', 'open'], ['참고컷 생성'], ['복제'], ['삭제', 'bad'], ...(read('tts:enabled') === true ? [...VOICE_ROW, ['목록', 'open', 'char', 2] as BarAct, ['비우기'] as BarAct] : [])] : lib?.sheet === 'faceEdit' ? [['그리기'], ['편집'], ['지우기']] : own),
   // 선택 모드: the same line, for everyone ticked.
   // 활성화: true (on) · false (off) for the bar's switch, undefined where the list or the one picked has none. Nothing
   // ticked yet in 선택 모드 shows it on, so the bar does not change shape with the first tick.

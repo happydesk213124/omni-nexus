@@ -15,6 +15,7 @@ import { saveTtsData, ttsBotOf, ttsCandidateVoices, ttsData, ttsEngine, ttsEngin
 import { loadBotSound } from '../storage/bot-sound';
 import { audition } from '../tts-ui/common';
 import { costumeOptions, currentCharacter, openBot } from './lists-chars';
+import { pinnedCard } from './chars-voiceonly';
 import { addStore } from './store';
 
 /**
@@ -32,7 +33,8 @@ export function voiceCard(): TtsCharacter | null {
 /** The voice card of a character of the roster: the one whose name or triggers match theirs, this bot's before a shared one. */
 function cardOf(record: CharacterRecord, bot: string): TtsCharacter | null {
   if (!ready()) return null;
-  return voiceCardOf(record, bot, ttsData().characters, ttsNameKey);
+  // 목소리만 (chars-voiceonly.ts): a row that is a card names it outright.
+  return pinnedCard(record) ?? voiceCardOf(record, bot, ttsData().characters, ttsNameKey);
 }
 export const hasVoiceCard = (): boolean => !!voiceCard();
 /**

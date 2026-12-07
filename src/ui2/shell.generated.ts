@@ -2342,11 +2342,21 @@ SHEETS.note.tabs.push({ name: '소리', html: () => noteSoundHtml(HOOKS.noteSoun
   SHEETS.char.start = 1;
   // 불러오기 on 이름 too: the lorebook, a file, an asset or a word to the model fills the name parts as well as the looks.
   const fetchRow = () => ({ n: '불러오기', k: 'chips', o: [['로어북', 'pri', '', '모델에게 맡기기'], ['내 파일', '', '', '그림에서 읽기'], ['에셋', '', 'assets'], ['말로', '', 'tell']] });
+  // 목소리만 (a voice card with nobody of its name in the roster: ui2/chars-voiceonly.ts) opens this sheet with 이름 and
+  // 목소리 alone, and of 이름 only the name and the other names are the card's: the rest of the tab is a roster person's.
+  // ('undefined': this page on its own, where nothing says whose sheet it is, shows a roster person's.)
+  const PERSON = ['charOnly', ['0', 'undefined']];
+  // The row itself (others hold it by reference), shown for a roster person only, beside whatever it already waits on.
+  const person = row => { row.when = row.when ? [...(Array.isArray(row.when[0]) ? row.when : [row.when]), PERSON] : PERSON; return row; };
   SHEETS.char.tabs[0] = { name: '이름', foot: [['복제'], ['삭제', 'bad']], sections: [
-    { t: '', bare: true, rows: [fetchRow()] },
-    { t: '이름', rows: [name, { n: '', k: 'group', cols: 2, kids: [surname, surnameEn] }, { n: '', k: 'group', cols: 2, kids: [given, givenEn] }, aliases] },
-    { t: '어디서 쓸까', rows: [scope] },
+    { t: '', bare: true, rows: [person(fetchRow())] },
+    { t: '이름', rows: [
+      { id: 'charOnlyHint', n: '목소리만 있어요 · 외형은 캐릭터로 만든 뒤에 적어요', k: 'info', when: ['charOnly', ['1']] },
+      name, person({ n: '', k: 'group', cols: 2, kids: [surname, surnameEn] }), person({ n: '', k: 'group', cols: 2, kids: [given, givenEn] }), aliases] },
+    { t: '어디서 쓸까', rows: [person(scope)] },
   ] };
+  // A card with no roster person has no costumes: 목소리's costume row is a roster person's too.
+  for (const sec of SHEETS.char.tabs[2].sections) for (const row of sec.rows || []) if (row.n === '옷마다 다른 목소리') person(row);
   // 불러오기 first, right under the tabs as on 이름, then the costume card.
   SHEETS.char.tabs[1] = { name: '외형', sections: [
     { t: '', bare: true, rows: [fetchRow()] },

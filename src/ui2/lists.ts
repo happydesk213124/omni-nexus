@@ -47,7 +47,8 @@ export interface Provider {
   /** A button of one item's ⋯ sheet, for a list whose items have no folders to move to. */
   itemAct?: (name: string, id: string, tools: ListTools) => boolean;
   title?: () => string;
-  foot?: () => [string, string?][];
+  /** The sheet's foot, in place of its tab's own; undefined leaves the tab's. */
+  foot?: () => [string, string?][] | undefined;
   /** The folders an item can be moved to, as [id, name]. A list with folders has all three. */
   folders?: () => [string, string][];
   /** Puts the items in the folder ('' takes them out of every folder). */

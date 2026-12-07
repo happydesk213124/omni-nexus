@@ -12,6 +12,7 @@ import { rosterStoreMode, setRosterStoreMode, type ConvertResult, type ConvertSt
 import { characterDirectory } from '../storage/character-directory';
 import type { AssetJob } from './assets';
 import { dropWith, giveVoices, goesWith, pickVoices } from './chars-voice';
+import { deleteVoiceOnly, editVoiceOnly, isVoiceOnly, personOf, voiceOnlyCard, voiceOnlyRows } from './chars-voiceonly';
 import { spriteKept, spritePicture } from './sprite-pictures';
 import { deleteAsk, type Item, type ListTools, type Provider, type Query } from './lists';
 import { actions, addStore } from './store';
@@ -122,7 +123,18 @@ const scopeId = (scope: Scope): string => (scope === 'global' ? GLOBAL : scope =
 /** The chat and bot a character's routes go with: 다른 채팅's bot for its people, else the chat that is open. */
 const sessionOf = (scope: Scope): string => (scope === 'other' ? scopeId('other') : target.session_id);
 const botOf = (scope: Scope): string => (scope === 'other' ? other?.id || '' : target.character_id);
-const current = (): CharacterRecord | undefined => rows[editing.scope].find(row => String(row.id) === editing.id);
+/**
+ * 목소리만 (chars-voiceonly.ts): the voice cards of a list's place that nobody in the rosters answers to, as rows. They
+ * are tiles of the list and open the sheet (이름 · 목소리 alone), and are never in `rows`: nothing here saves them to
+ * the roster but 「캐릭터로 만들기」.
+ */
+const cardScope = (scope: Scope): string => (scope === 'global' ? 'global' : botOf(scope) ? `bot:${botOf(scope)}` : '');
+const voiceOnly = (scope: Scope): CharacterRecord[] => (cardScope(scope) ? voiceOnlyRows(cardScope(scope), [...rows[scope], ...(scope === 'global' ? rows.session : rows.global)]) : []);
+/** Everyone a tile of the list may be: the roster's people, then the cards with no one. */
+const everyone = (scope: Scope): CharacterRecord[] => [...rows[scope], ...voiceOnly(scope)];
+const current = (): CharacterRecord | undefined => rows[editing.scope].find(row => String(row.id) === editing.id) ?? (isVoiceOnly(editing.id) ? voiceOnly(editing.scope).find(row => String(row.id) === editing.id) : undefined);
+/** Whether the sheet is editing a card with no roster row (its 외형 · 감정 · 참고 tabs are not shown). */
+export const voiceOnlyOpen = (): boolean => isVoiceOnly(editing.id) && !!current();
 const costumesOf = (record: CharacterRecord): Costume[] => (Array.isArray(record.costumes) && record.costumes.length ? record.costumes as unknown as Costume[] : [{ name: 'default' }]);
 
 /** Each person's costume in the open chat, by id, as its note keeps it. */
@@ -314,11 +326,14 @@ function items(query: Query): Item[] {
     const count = costumesOf(row).length;
     return [row.name, [GENDER[String(row.gender || '')] || '', count > 1 ? `코스튬 ${count}벌` : ''].filter(Boolean).join(' · '), (row as { disabled?: boolean }).disabled ? '!꺼짐' : '', String(row.id), pictureOf(row, !holdTiles || String(row.id) === editing.id)];
   };
-  if (words) return [...back, ...list.filter(row => [row.name, ...(row.aliases || []), row.original, row.appearance, row.attire].join(' ').toLowerCase().includes(words)).map(tile)];
+  // 목소리만: after the roster's own, outside every folder (a folder is the roster's).
+  const cardTile = (row: CharacterRecord): Item => [row.name, ['목소리만', GENDER[String(row.gender || '')] || ''].filter(Boolean).join(' · '), '', String(row.id), ''];
+  const cards = voiceOnly(scopeNow);
+  if (words) return [...back, ...list.filter(row => [row.name, ...(row.aliases || []), row.original, row.appearance, row.attire].join(' ').toLowerCase().includes(words)).map(tile), ...cards.filter(row => [row.name, ...(row.aliases || [])].join(' ').toLowerCase().includes(words)).map(cardTile)];
   const here = inside[scopeNow];
   if (here) { const folder = folders.find(row => row.id === here), members = new Set(folder?.members || []); return [['‹ 전체', folder?.name || '', '', FOLDER], ...list.filter(row => members.has(String(row.id))).map(tile)]; }
   const filed = new Set(folders.flatMap(folder => folder.members));
-  return [...back, ...folders.map((folder): Item => [`📁 ${folder.name}`, `${folder.members.filter(id => list.some(row => String(row.id) === id)).length}명${folder.memo ? ' · 메모' : ''}`, '', FOLDER + folder.id]), ...list.filter(row => !filed.has(String(row.id))).map(tile)];
+  return [...back, ...folders.map((folder): Item => [`📁 ${folder.name}`, `${folder.members.filter(id => list.some(row => String(row.id) === id)).length}명${folder.memo ? ' · 메모' : ''}`, '', FOLDER + folder.id]), ...list.filter(row => !filed.has(String(row.id))).map(tile), ...cards.map(cardTile)];
 }
 
 /** One character saved: whatever the frozen UI had typed goes first, and its copy of the roster is read again after. */
@@ -341,7 +356,11 @@ function alongWith(scope: Scope, ids: readonly string[]): string {
   const said = [cards.length ? '목소리 카드' : '', faces ? `옴니가 그린 표정 ${faces}장` : ''].filter(Boolean).join(' · ');
   return said ? ` (${said}도 같이 지워요)` : '';
 }
-async function remove(scope: Scope, ids: string[]): Promise<void> {
+async function remove(scope: Scope, all: string[]): Promise<void> {
+  // 목소리만: the card is all there is of them.
+  const ids = all.filter(id => !isVoiceOnly(id));
+  await deleteVoiceOnly(all.filter(isVoiceOnly));
+  if (!ids.length) { await loadCharacters(true); return; }
   const along = theirs(scope, ids);
   await bridge.__OMNI_FLUSH_CHARACTERS__?.();
   for (const id of ids) await deleteCharacter(scopeId(scope), id);
@@ -349,6 +368,18 @@ async function remove(scope: Scope, ids: string[]): Promise<void> {
   await dropWith(along, scope === 'other' ? '' : botOf(scope)).catch(() => { /* the people are gone; a card left is found again by name */ });
   await bridge.__OMNI_REFRESH_CHARACTER_SCOPE__?.(scopeId(scope)).catch(() => {});
   await loadCharacters(true);
+}
+/**
+ * 캐릭터로 만들기: the card's person joins the roster of the list the card is shown in, with its names and no looks yet.
+ * The card stays and is theirs from then on (found by name). Resolves with the new person's id.
+ */
+async function makePerson(scope: Scope, id: string): Promise<string> {
+  const card = voiceOnlyCard(id);
+  if (!card) throw new Error('목소리 카드를 찾지 못했어요');
+  if (!scopeId(scope)) throw new Error('봇과의 채팅을 연 뒤에 만들 수 있어요');
+  const made = `new_${uuid()}`;
+  await save(scope, { id: made, ...personOf(card) });
+  return made;
 }
 /**
  * A person of the open chat picked somewhere else (이 채팅 노트 › 인물): the 캐릭터 sheet opened next edits them, in the
@@ -468,6 +499,14 @@ addStore('chr', {
   set: async patch => {
     const record = current();
     if (!record) return;
+    // 목소리만: its name and other names are the card's; nothing else of this sheet is theirs to set.
+    if (isVoiceOnly(editing.id)) {
+      const scope = editing.scope, people = [...rows[scope], ...(scope === 'global' ? rows.session : rows.global)];
+      if (typeof patch.name === 'string') await editVoiceOnly(editing.id, { name: patch.name }, people);
+      else if (typeof patch.aliases === 'string') await editVoiceOnly(editing.id, { aliases: split(patch.aliases) }, people);
+      changed();
+      return;
+    }
     const base = { id: record.id, name: record.name };
     if (typeof patch.scope === 'string') { const to: Scope = patch.scope === 'global' ? 'global' : 'session'; await move(editing.id, editing.scope, to); editing = { scope: to, id: editing.id }; return; }
     if (typeof patch.name === 'string') { if (!patch.name.trim()) throw new Error('이름은 비울 수 없어요'); await save(editing.scope, { ...base, name: patch.name.trim() }); return; }
@@ -675,6 +714,8 @@ export const CHAR_LIST: Provider = {
   open(id) {
     const row = rows[scopeNow].find(one => String(one.id) === id);
     if (row) { editing = { scope: scopeNow, id }; openOn(row, scopeNow); return; }
+    // 목소리만: the sheet opens on the card (never the new character made below for an id nobody has).
+    if (isVoiceOnly(id)) { editing = { scope: scopeNow, id }; at = 0; return; }
     // 새 캐릭터: saved at once under a name nobody has, as the 1.x button does, and edited in place.
     const taken = new Set(rows[scopeNow].map(one => one.name));
     let name = 'New Character';
@@ -687,7 +728,16 @@ export const CHAR_LIST: Provider = {
     const box = /^folder:(.+) · (들어가기|복제|삭제)$/.exec(name);
     if (box) return folderAct(box[1]!, box[2]!, tools);
     // The bar under the list: what the sheet's foot does, for the character picked (it is the one edited from here on).
-    const one = /^(.+) · (참고컷 생성|복제|삭제)$/.exec(name);
+    const one = /^(.+) · (참고컷 생성|복제|삭제|캐릭터로 만들기)$/.exec(name);
+    // 목소리만: a card can be made a character or deleted; the rest is a roster person's.
+    if (one && isVoiceOnly(one[1]!)) {
+      const scope = scopeNow, id = one[1]!, card = voiceOnlyCard(id);
+      if (!card) return true;
+      if (one[2] === '삭제') tools.confirm(`「${card.name}」 목소리 카드 지우기`, async () => { await remove(scope, [id]); tools.toast('지웠어요'); tools.redraw(); });
+      else if (one[2] === '캐릭터로 만들기') void makePerson(scope, id).then(() => { tools.toast(`「${card.name}」를 캐릭터로 만들었어요 · 수정 › 외형에서 외형을 적어 주세요`); tools.redraw(); }, error => tools.toast(String((error as Error)?.message || error).slice(0, 160)));
+      else tools.toast('목소리만 있는 카드예요 · 「캐릭터로 만들기」 뒤에 쓸 수 있어요');
+      return true;
+    }
     const row = one && rows[scopeNow].find(record => String(record.id) === one[1]);
     if (one && row) {
       editing = { scope: scopeNow, id: one[1]! };
@@ -698,7 +748,7 @@ export const CHAR_LIST: Provider = {
     // The bar's 목소리 line (while TTS is on): for the one picked, or for everyone ticked in 선택 모드.
     const voice = /^(.+) · (자동|비우기)$/.exec(name);
     if (voice) {
-      const who = rows[scopeNow].filter(row => (voice[1] === '고른 것' ? ids.includes(String(row.id)) : String(row.id) === voice[1]));
+      const who = everyone(scopeNow).filter(row => (voice[1] === '고른 것' ? ids.includes(String(row.id)) : String(row.id) === voice[1]));
       if (!who.length) { tools.toast('캐릭터를 먼저 골라 주세요'); return true; }
       const how = VOICE_HOW[voice[2]!]!;
       if (how !== 'clear') tools.toast(who.length > 1 ? `${who.length}명에게 어울리는 목소리를 고르는 중…` : `「${who[0]!.name}」에게 어울리는 목소리를 고르는 중…`);
@@ -707,7 +757,7 @@ export const CHAR_LIST: Provider = {
     }
     // 고른 캐릭터에 목소리 붙이기 (the list's ⋯): the ones picked with 「선택 모드」 each get a voice card and a fitting voice.
     if (name === '고른 캐릭터에 목소리 붙이기') {
-      const picked = rows[scopeNow].filter(row => ids.includes(String(row.id)));
+      const picked = everyone(scopeNow).filter(row => ids.includes(String(row.id)));
       if (!picked.length) { tools.toast('「선택 모드」로 캐릭터를 먼저 골라 주세요'); return true; }
       tools.close(); tools.toast(`${picked.length}명에게 어울리는 목소리를 고르는 중…`);
       void giveVoices(picked, botOf(scopeNow)).then(said => { tools.toast(said.slice(0, 200)); tools.redraw(); }, error => tools.toast(String((error as Error)?.message || error).slice(0, 160)));
@@ -732,6 +782,13 @@ export const CHAR_LIST: Provider = {
     const record = current();
     if (!record) return false;
     const done = (said: string) => (): void => { tools.toast(said); tools.redraw(); };
+    // 목소리만: the sheet's two buttons. Made a character, the same sheet goes on with them (every tab now).
+    if (isVoiceOnly(editing.id)) {
+      const scope = editing.scope, id = editing.id;
+      if (name === '캐릭터로 만들기') { void makePerson(scope, id).then(made => { editing = { scope, id: made }; at = 0; done('캐릭터로 만들었어요 · 외형 탭에서 외형을 적어 주세요')(); }, fail); return true; }
+      if (name === '삭제') { tools.confirm(`「${record.name}」 목소리 카드 지우기`, async () => { await remove(scope, [id]); tools.close(); tools.toast('지웠어요'); tools.redraw(); }); return true; }
+      return false;
+    }
     if (name === '복제') {
       // A copy has its own id and none of the pictures: those are kept by the original's id.
       const { ref_hash: _ref, example_hash: _example, cast_id: _cast, ...rest } = structuredClone(record) as CharacterRecord & Record<string, unknown>;
@@ -847,10 +904,13 @@ export const CHAR_LIST: Provider = {
     return false;
   },
   title: () => current()?.name || '캐릭터',
+  // 목소리만: the sheet's foot on both its tabs (a roster person's sheet keeps each tab's own).
+  foot: () => (voiceOnlyOpen() ? [['캐릭터로 만들기', 'pri'], ['삭제', 'bad']] : undefined),
   folders: () => dirs[scopeNow].map((folder): [string, string] => [folder.id, folder.name]),
   // A character sits in one folder at most: moving takes it out of the others first.
   move: async (ids, folder) => {
-    const moved = new Set(ids), scope = scopeNow;
+    const moved = new Set(ids.filter(id => !isVoiceOnly(id))), scope = scopeNow;
+    ids = ids.filter(id => !isVoiceOnly(id));
     dirs[scope] = await saveCharacterFolders(scopeId(scope), botOf(scope), dirs[scope].map(row => ({ ...row, members: [...row.members.filter(id => !moved.has(id)), ...(row.id === folder ? ids : [])] })));
   },
   within: folder => { const here = new Set(rows[scopeNow].map(row => String(row.id))); return (dirs[scopeNow].find(row => row.id === folder)?.members || []).map(String).filter(id => here.has(id)); },
@@ -861,7 +921,7 @@ export const CHAR_LIST: Provider = {
   tabTakes: scope => CHAR_LIST.sendTo!().some(([tab]) => tab === scope),
   toTab: async (ids, scope) => {
     const to: Scope = scope === 1 ? 'global' : 'session', count = await moveAll(ids, scopeNow, to);
-    if (!count) return '옮길 캐릭터가 없어요';
+    if (!count) return ids.some(isVoiceOnly) ? '목소리만 있는 카드는 옮길 수 없어요 · 캐릭터로 만든 뒤에 옮겨 주세요' : '옮길 캐릭터가 없어요';
     return `${count > 1 ? `${count}명을 ` : ''}${to === 'global' ? '전역 캐릭터로 보냈어요' : '이 채팅 캐릭터로 옮겼어요'}`;
   },
   isOn: id => { const row = rows[scopeNow].find(one => String(one.id) === id); return row ? (row as { disabled?: boolean }).disabled !== true : undefined; },
