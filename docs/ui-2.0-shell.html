@@ -1192,6 +1192,10 @@ AREAS.sound = { name: '소리', sections: [
       { n: '새 답장이 오면 바로', k: 'sw', v: true, old: '새 답변 완료 후 자동 재생' },
       { n: '끝까지 이어 읽기', k: 'sw', v: true, old: '다음 구간 이어 읽기' },
       { n: '나레이션도', k: 'sw', v: true, old: '나레이션 읽기' },
+      // 이름 없는 큰따옴표 (domain/tts/identity.ts): 이름 없이 "대사"만 있는 줄을 나레이션과 같이 끌지, 언제나 읽을지
+      { n: '이름 없는 큰따옴표', k: 'seg', v: 'narration', o: [['narration', '나레이션처럼'], ['always', '항상 읽기']],
+        say: '이름을 적지 않고 큰따옴표만 있는 줄("대사")이에요. 여 기본 목소리로 읽고, 채팅의 ▶는 나레이션과 같은 색이에요.',
+        unders: { narration: '나레이션을 끄면 같이 꺼지고, 채팅의 ▶도 보이지 않아요.', always: '나레이션을 꺼도 읽어요.' } },
       { n: '빠르기', k: 'sel', v: '1', o: [['0.8', '0.8×'], ['1', '1×'], ['1.2', '1.2×'], ['1.5', '1.5×']], old: '음성 배속' },
       { n: '크기', k: 'pct', v: 80, old: '재생 볼륨' },
       { n: '목소리 목록', k: 'nav', note: '42개', open: 'voices', old: 'TTS 설정 › 음성 목록 탭' },
@@ -2664,6 +2668,7 @@ const BIND = [
   ["sound/목소리/목소리로 읽기>새 답장이 오면 바로", "tts:autoReply", { v: false }],
   ["sound/목소리/목소리로 읽기>끝까지 이어 읽기", "tts:continuous", { v: true }],
   ["sound/목소리/목소리로 읽기>나레이션도", "tts:narration", { v: true }],
+  ["sound/목소리/목소리로 읽기>이름 없는 큰따옴표", "tts:bareQuote", { v: 'narration' }],
   ["sound/목소리/목소리로 읽기>빠르기", "tts:rate", { v: '1', special: 'rate', o: [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5].map(rate => [String(rate), rate + '×']) }],
   ["sound/목소리/목소리로 읽기>크기", "tts:volume", { v: 95, scale: 100 }],
   ["sound/목소리/▶ 누르면 읽기", "tts:clickPlay", { v: true }],

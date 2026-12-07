@@ -10,20 +10,20 @@ import { soundData, soundReady, subscribeSound } from '../storage/sound-store';
 import { omniSound } from '../services/sound-runtime';
 import { ttsExcludeTerms } from '../domain/tts/filter';
 import { matchTtsAnchors, ttsAnchorTexts } from '../domain/tts/anchors';
-import { ttsWithNarration } from '../domain/tts/identity';
+import { quoteWithNarration, ttsWithNarration } from '../domain/tts/identity';
 import { settledWhileStreaming } from '../domain/tts/streaming';
 import { revealSegments } from '../domain/tts/base64-words';
 import { namedCostumes } from '../domain/tts/costume-cue';
 import { costumesOf, refreshCostumeNames } from '../services/costume-names';
 import { loadViewerPrefs, viewerPrefs } from '../storage/viewer-prefs';
-import { TTS_NARRATION_OFF_CSS } from '../domain/tts/module';
+import { TTS_NARRATION_OFF_CSS, TTS_QUOTE_OFF_CSS } from '../domain/tts/module';
 import { illustrationTtsRequests } from '../services/tts-illustration';
 import { focusTaps, noteFocusTap, onViewerUncovered, viewerCovering } from '../services/viewer-presence';
 import { safeArray, hitHost, hostAttributes, releaseHost, disconnectHost, type HostPoint } from './host-utils';
 import { withTtsAudio } from './activation';
 import { installTtsViewer } from './host-viewer';
 
-interface Binding { node: SafeElement; play:()=>Promise<void>; chips: {node:SafeElement;play:()=>Promise<void>}[]; message: number; messageId: string; line: string; source: string; illustration: boolean; narration: boolean; dead?: boolean; hidden?: boolean; styled?: boolean; state?: string; sound?: boolean; effect?: boolean }
+interface Binding { node: SafeElement; play:()=>Promise<void>; chips: {node:SafeElement;play:()=>Promise<void>}[]; message: number; messageId: string; line: string; source: string; illustration: boolean; narration: boolean; quote?: boolean; dead?: boolean; hidden?: boolean; styled?: boolean; state?: string; sound?: boolean; effect?: boolean }
 /** BGM markers and effect words become rows of their own while that sound is on. */
 function soundCues(): TtsSoundCues | undefined {
   if (!soundReady()) return undefined;
@@ -90,19 +90,22 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
   // a button Risu redraws for each streamed chunk is hidden from its first frame,
   // where hiding it per node let it flash first. A control with no line to read is
   // only known after a scan, so that one is still hidden on the node itself.
-  const hidden = (b: Binding) => !b.illustration && !b.sound && (!!b.dead || (b.narration && !ttsData().settings.narration));
-  let narrationRule: SafeElement | null = null;
+  // A quote nobody is named for (b.quote) goes with narration unless 이름 없는 큰따옴표 says 항상 읽기.
+  const hidden = (b: Binding) => !b.illustration && !b.sound && (!!b.dead || (!ttsData().settings.narration && (b.narration || (!!b.quote && quoteWithNarration(ttsData().settings)))));
+  let narrationRule: SafeElement | null = null, narrationCss = '';
   const syncNarrationRule = async (): Promise<void> => {
-    const off = !disposed && !ttsData().settings.narration;
-    if (off === !!narrationRule) return;
-    if (!off) {
-      const rule = narrationRule; narrationRule = null;
+    const s = ttsData().settings, css = disposed || s.narration ? '' : TTS_NARRATION_OFF_CSS + (quoteWithNarration(s) ? TTS_QUOTE_OFF_CSS : '');
+    if (css === narrationCss) return;
+    // The setting changed while narration is off: the same <style>, other words.
+    if (css && narrationRule) { await narrationRule.setTextContent(css); narrationCss = css; return; }
+    if (!css) {
+      const rule = narrationRule; narrationRule = null; narrationCss = '';
       try { await rule?.remove(); } catch { /* gone with the page */ }
       await releaseHost(rule); return;
     }
-    const rule = await doc.createElement('style'); await rule.setTextContent(TTS_NARRATION_OFF_CSS);
+    const rule = await doc.createElement('style'); await rule.setTextContent(css);
     const body = await doc.querySelector('body');
-    try { if (body) { await body.appendChild(rule); narrationRule = rule; } else await releaseHost(rule); }
+    try { if (body) { await body.appendChild(rule); narrationRule = rule; narrationCss = css; } else await releaseHost(rule); }
     finally { await releaseHost(body); }
   };
   const syncVisibility = (only?: Binding): Promise<void> => {
@@ -259,7 +262,7 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
           await Promise.all(nodes.map(async (node, j) => {
             const key = await bind(node, false), b = bindings.get(key)!, request = list[matches[j] ?? -1];
             live.add(key);
-            b.message = index; b.messageId = request?.messageId || ''; b.line = request?.segment.id || ''; b.source = request?.sourceKey || ''; b.narration = !!request && ttsWithNarration(request.segment);
+            b.message = index; b.messageId = request?.messageId || ''; b.line = request?.segment.id || ''; b.source = request?.sourceKey || ''; b.narration = !!request && ttsWithNarration(request.segment, false); b.quote = !!request && !b.narration && ttsWithNarration(request.segment);
             b.dead = !request;
             await syncVisibility(b);
             if (!request || b.hidden) return;
@@ -451,7 +454,7 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
       await sleep(250); await requestScan();
       const shown = anchored.get(index); if (shown?.length) list = shown;
       // Without continuous reading only one row plays: make it a spoken line, not a cue.
-      await requestPlay(list, list.findIndex(r=>(s.continuous||!isSoundSegment(r.segment))&&(s.narration || !ttsWithNarration(r.segment))));
+      await requestPlay(list, list.findIndex(r=>(s.continuous||!isSoundSegment(r.segment))&&(s.narration || !ttsWithNarration(r.segment, quoteWithNarration(s)))));
     } catch(error) { report(error); }
   };
   // One listener of Risu's for all of Omni (chat-output.ts): Risu does not wait on what is read here.

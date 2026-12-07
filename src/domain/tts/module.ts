@@ -84,7 +84,7 @@ export const TTS_CUE_PROMPT = ttsCuePrompt();
 // Other modules therefore see the reply exactly as written: no token, no moved
 // line break, no rewritten name. We only append a zero-width control to lines
 // that are still plain prose once every other module has finished.
-export const TTS_DISPLAY_ORDER = { guard: -10200, dialogue: -10210, narration: -10211, release: -10215, costume: -10219, hideTone: -10220, hideName: -10221, voiceEmoji: -10222, voiceTags: -10223, unguard: -10230 } as const;
+export const TTS_DISPLAY_ORDER = { guard: -10200, dialogue: -10210, narration: -10211, bare: -10212, release: -10215, costume: -10219, hideTone: -10220, hideName: -10221, voiceEmoji: -10222, voiceTags: -10223, unguard: -10230 } as const;
 const GUARD_OPEN = '\uf8f0', GUARD_CLOSE = '\uf8f1';
 // img: a bot's regex may draw a heart or an emoji as a picture inside the line.
 const TAGS = 'a|abbr|b|big|blockquote|br|center|cite|del|dfn|div|em|font|i|img|ins|label|li|mark|p|q|rp|rt|ruby|s|small|span|strike|strong|sub|sup|u';
@@ -131,6 +131,8 @@ function anchor(kind: 'dialogue' | 'narration'): string {
   // The glyph is CSS-only, so the copied text and the host's line text stay prose.
   return `<span data-omnitts-tail="1"><button type="button" data-omnitts-play="1" x-omnitts-play="1" data-omnitts-kind="${kind}" title="재생" aria-label="재생"></button></span>`;
 }
+// A dialogue control up to its kind, as `anchor` writes it: what the bare-quote rule finds and adds its mark after.
+const BARE_ANCHOR = anchor('dialogue').slice(0, anchor('dialogue').indexOf(' title='));
 function exclusion(text: string): string {
   const terms = ttsExcludeTerms(text).map(regexLiteral);
   return terms.length ? `(?![^\\n]*?(?:${terms.join('|')}))` : '';
@@ -138,6 +140,8 @@ function exclusion(text: string): string {
 
 /** Placed outside the chat by the plugin while narration is OFF; never part of the module. */
 export const TTS_NARRATION_OFF_CSS = '[data-omnitts-play][data-omnitts-kind="narration"]{display:none!important}';
+/** With it while 이름 없는 큰따옴표 goes with narration: the control of a quote nobody is named for (the bare-quote rule's mark). */
+export const TTS_QUOTE_OFF_CSS = '[data-omnitts-play][data-omnitts-bare]{display:none!important}';
 
 /**
  * 「재생 버튼 자리 여백」 (off by default): the anchor takes no room, so a line that
@@ -155,10 +159,11 @@ export const TTS_MODULE_CSS = [
   '[data-omnitts-tail]>[data-omnitts-play]{position:absolute;left:.3em;top:0;transform:translateY(-50%);z-index:1;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;min-width:0;min-height:0;margin:0;padding:0;border:1px solid #8262bb77;border-radius:50%;background:#22192fd9;color:#c6afff;font-size:0;line-height:0;cursor:pointer;box-shadow:none}',
   '[data-omnitts-play][data-omnitts-kind]::before{content:"";display:block;box-sizing:border-box;width:0;height:0;margin-left:2px;border-style:solid;border-width:5px 0 5px 8px;border-color:transparent transparent transparent currentColor}',
   '[data-omnitts-tail]>[data-omnitts-play]:hover{background:#7132f5aa;border-color:#a483fb}[data-omnitts-tail]>[data-omnitts-play]:active{background:#7132f5}',
-  '[data-omnitts-tail]>[data-omnitts-play][data-omnitts-kind="narration"]{background:#142b46d9;border-color:#60a5fa77;color:#93c5fd}[data-omnitts-tail]>[data-omnitts-play][data-omnitts-kind="narration"]:hover{background:#2563ebaa;border-color:#93c5fd}',
+  // A quote nobody is named for (data-omnitts-bare) is narration's to the eye: it is switched off with it.
+  '[data-omnitts-tail]>[data-omnitts-play]:is([data-omnitts-kind="narration"],[data-omnitts-bare]){background:#142b46d9;border-color:#60a5fa77;color:#93c5fd}[data-omnitts-tail]>[data-omnitts-play]:is([data-omnitts-kind="narration"],[data-omnitts-bare]):hover{background:#2563ebaa;border-color:#93c5fd}',
   // The line being read keeps moving, so the button visibly reads as live.
   '[data-omnitts-play][x-omnitts-state="loading"],[data-omnitts-play][x-omnitts-state="playing"],[data-omnitts-play][x-omnitts-state="paused"]{background:#7132f5;border-color:#d8c8ff;color:#fff}',
-  '[data-omnitts-play][data-omnitts-kind="narration"][x-omnitts-state]:not([x-omnitts-state=""]){background:#2563eb;border-color:#bfdbfe;color:#fff}',
+  '[data-omnitts-play]:is([data-omnitts-kind="narration"],[data-omnitts-bare])[x-omnitts-state]:not([x-omnitts-state=""]){background:#2563eb;border-color:#bfdbfe;color:#fff}',
   // Size only, never a shadow or a background: those repaint Risu's page every frame for as long as a line is read.
   '[data-omnitts-play][x-omnitts-state="playing"]{animation:omnitts-pulse 1.3s ease-in-out infinite}',
   // The button sits raised by half its height: from there it grows about its own middle.
@@ -225,6 +230,12 @@ export function ttsModule(settings: Pick<TtsSettings, 'hideName' | 'hideTone' | 
       { comment: 'omnitts-narration', type: 'editdisplay', ableFlag: true, flag: `gu<order ${TTS_DISPLAY_ORDER.narration}>`,
         in: `${head}(?=(?:[^\\n<>"“”‘’「」『』\\uF8F0\\uF8F1]|${TAG})*(?:\\n|$))([^\\n]*?(?:[^\\s<>:：]|${SOUND_TAIL}))${LINE_END}`,
         out: `$1$2$3${anchor('narration')}$4$5` },
+      // `"대사"` alone on its line, nobody named (segment.ts reads it so too): its control is marked, so it is drawn
+      // as narration's and, with narration off, gone from its first frame like narration's own (TTS_QUOTE_OFF_CSS).
+      // It stays a dialogue control: the line is matched and the voice tags hidden as for any other quote.
+      { comment: 'omnitts-bare-quote', type: 'editdisplay', ableFlag: true, flag: `gu<order ${TTS_DISPLAY_ORDER.bare}>`,
+        in: `((?:^|\\n)[ \\t*_]*(?:${OPEN}[ \\t*_]*)*["“「『](?:[^\\n"“”「」『』<>\\uF8F0\\uF8F1]|${TAG})*["”」』](?:${SOUND_TAIL})?${BARE_ANCHOR})`,
+        out: '$1 data-omnitts-bare="1"' },
       { comment: 'omnitts-release-guard', type: 'editdisplay', ableFlag: true, flag: `g<order ${TTS_DISPLAY_ORDER.release}>`,
         in: '\\uF8F1(?:<span data-omnitts-tail="1"><button [^<>]*></button></span>)+', out: GUARD_CLOSE },
       // `이름_2`'s number is the costume, for the viewer and the voice: never shown, whatever the name and tone show.

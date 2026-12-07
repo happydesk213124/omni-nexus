@@ -540,3 +540,21 @@ test("Irodori: a cue without a delivery is a line of its speaker's, emoji and al
   const html = apply(cue, api.ttsModule({ ...visible, engine: 'irodori', hideEmoji: true }).regex);
   assert.deepEqual(api.matchTtsAnchors(api.ttsAnchorTexts(html), [line]), [0]);
 });
+
+test('a quote nobody is named for: its control is marked, drawn as narration\'s and hidden with it; any other quote is not', () => {
+  const rules = api.ttsModule(visible).regex, html = text => apply(text, rules);
+  const bare = html => [...html.matchAll(/<button[^>]*data-omnitts-kind="(dialogue|narration)"[^>]*>/g)].map(m => [m[1], m[0].includes('data-omnitts-bare="1"')]);
+  assert.deepEqual(bare(html('"이름 없는 대사."')), [['dialogue', true]], 'alone on its line: still a dialogue control, marked');
+  assert.deepEqual(bare(html('그녀가 웃었다.\n“오랜만이야.”\n하린: "안녕."')), [['narration', false], ['dialogue', true], ['dialogue', false]]);
+  assert.deepEqual(bare(html('<span class="say">「어서 와.」</span>')), [['dialogue', true]], 'inside a tag whose attributes hold quotes');
+  assert.deepEqual(bare(html('"안녕." 그녀가 웃었다. "오랜만이야."')), [['dialogue', false]], 'two quotes and prose: not this');
+  assert.deepEqual(bare(html('하린 (soft tone): "안녕."\n👨😎 (calm): "다음 분."\n\'혼잣말이다.\'')), [['dialogue', false], ['dialogue', false], ['dialogue', false]], 'a named cue, a nameless extra\'s, a monologue');
+  // The mark is found by the line's own control: a named line before it gives none of its control away.
+  assert.deepEqual(bare(html('하린: "하나."\n"둘."')), [['dialogue', false], ['dialogue', true]]);
+  // Bound as before, the mark is no part of the line.
+  const line = api.parseCueLine('"이름 없는 대사."', '1');
+  assert.deepEqual(api.matchTtsAnchors(api.ttsAnchorTexts(html('"이름 없는 대사."')), [line]), [0]);
+  assert.match(api.TTS_MODULE_CSS, /:is\(\[data-omnitts-kind="narration"\],\[data-omnitts-bare\]\)\{background:#142b46d9/, 'narration\'s colours');
+  assert.equal(api.TTS_QUOTE_OFF_CSS, '[data-omnitts-play][data-omnitts-bare]{display:none!important}');
+  assert.equal(api.ttsModule({ ...visible, bareQuote: 'always' }).regex.find(rule => rule.comment === 'omnitts-bare-quote').in, rules.find(rule => rule.comment === 'omnitts-bare-quote').in, 'the setting changes no rule: the module is not rewritten');
+});

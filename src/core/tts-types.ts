@@ -97,6 +97,8 @@ export type VoiceSlot = VoiceSlotGender | `${VoiceSlotGender}.${VoiceSlotAge}.${
 export interface TtsSettings {
   enabled: boolean;
   narration: boolean;
+  /** 이름 없는 큰따옴표 (`"대사"` alone on its line): narration: switched off with 나레이션; always: read whatever it says. */
+  bareQuote: 'narration' | 'always';
   narrationVoice: string;
   autoAssign: boolean;
   /** Send the message being voiced along when a new speaker's voice is chosen. */

@@ -48,6 +48,7 @@ export function normalizeTtsSettings(raw: Partial<TtsSettings>): TtsSettings {
   }
   if (typeof result.tone !== 'string') result.tone = '';
   if (!TONE_ACCENTS.includes(result.toneAccent)) result.toneAccent = 'off';
+  if (result.bareQuote !== 'always') result.bareQuote = 'narration';
   // Older saves read (작게) to Fish as a delivery tag. Add ( and ) once, and only them; a list
   // emptied on purpose stays empty, and removing them later sticks.
   if (raw.omitSeed !== 1) {

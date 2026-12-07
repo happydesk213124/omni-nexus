@@ -189,6 +189,7 @@ test('a whole line in double quotes with nobody named is a line: no speaker, no 
     assert.deepEqual([parsed.kind,parsed.speaker,parsed.text,!!parsed.monologue],['dialogue','',text,false],line);
     assert.equal(api.ttsSegmentRole(parsed),null,'no role card: not the narrator, not the monologue');
     assert.equal(api.ttsWithNarration(parsed),true,'나레이션 off switches it off too');
+    assert.equal(api.ttsWithNarration(parsed,false),false,'이름 없는 큰따옴표 › 항상 읽기: it is not');
     assert.equal(api.ttsSegmentOwner(parsed,[],'bot:a'),null,'and no card: the default voice by gender, a woman\'s when nobody is known');
   }
   // The rest is as it was: two quotes on a line, or a quote with prose after it, is no single line.

@@ -13,7 +13,7 @@ import { ttsExcludeTerms } from '../domain/tts/filter';
 import type { TtsSegment } from '../core/tts-types';
 import { omniSound } from '../services/sound-runtime';
 import { soundData, soundReady, updateSoundSettings } from '../storage/sound-store';
-import { resolveTtsSpeaker, ttsWithNarration } from '../domain/tts/identity';
+import { quoteWithNarration, resolveTtsSpeaker, ttsWithNarration } from '../domain/tts/identity';
 import { settledWhileStreaming } from '../domain/tts/streaming';
 import { keptPlace } from '../domain/viewer/keep-place';
 import { buildScenes, clockLines, lastClock, replyGist, replyImages, storyClock, type ClockMark, type ViewerScene } from '../domain/viewer/scenes';
@@ -677,7 +677,7 @@ function nextReplyRequests(index: number, count: number): TtsRequest[] {
   for (const segment of viewerPrefs().revealBase64 ? revealSegments(lines) : lines) {
     if (out.length >= count) break;
     if (segment.kind !== 'dialogue' && segment.kind !== 'narration') continue;
-    if (ttsWithNarration(segment) && s.narration === false) continue;
+    if (ttsWithNarration(segment, quoteWithNarration(s)) && s.narration === false) continue;
     out.push({ context, messageId: id, sourceKey: cueLineKey(text.slice(segment.start, segment.end)), segment });
   }
   return out;
@@ -872,8 +872,11 @@ async function backToViewer(closeWindow: boolean): Promise<void> {
  * and voiced only while 나레이션 is on (ttsWithNarration, by the scene).
  */
 const unlit = (scene: ViewerScene | undefined): boolean => scene?.kind === 'narration' || (scene?.kind === 'line' && !scene.speaker);
-/** Voiced only while 나레이션 is on: those, but for a nameless extra's line (its emoji choose a voice of its own). */
-const withNarration = (scene: ViewerScene | undefined): boolean => unlit(scene) && !scene?.extra;
+/**
+ * Voiced only while 나레이션 is on: those, but for a nameless extra's line (its emoji choose a voice of its own), and
+ * for a quote nobody is named for while 이름 없는 큰따옴표 says 항상 읽기.
+ */
+const withNarration = (scene: ViewerScene | undefined): boolean => unlit(scene) && !scene?.extra && (scene?.kind === 'narration' || quoteWithNarration(ttsData().settings));
 function resolveName(speaker: string): string {
   const person = context ? resolveTtsSpeaker(speaker, ttsData().characters, context.rosterScope) : null;
   return person?.name || speaker;
