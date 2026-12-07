@@ -446,7 +446,8 @@ h2:first-child { margin-top: 12px; }
 .reader footer { display: flex; gap: 8px; align-items: center; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); }
 .reader footer .grow { flex: 1; }
 
-.toast { position: fixed; z-index: 40; left: 50%; bottom: 24px; translate: -50% 0; padding: 10px 16px; border-radius: 999px; background: var(--text); color: var(--bg); font-size: var(--f-s); opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap; }
+.toast { position: fixed; z-index: 40; left: 50%; bottom: 24px; translate: -50% 0; padding: 10px 16px; border-radius: 999px; background: var(--text); color: var(--bg); font-size: var(--f-s); opacity: 0; transition: opacity .2s; pointer-events: none; box-sizing: border-box; width: max-content; max-width: calc(100% - 32px); text-align: center; }
+/* A long toast wraps (which kinds 프리셋으로 채우기 left empty): on one line it ran off both sides of a phone. */
 .toast.on { opacity: 1; }
 .empty { padding: 40px 16px; text-align: center; color: var(--mute); }
 .pickrow { display: flex; gap: 8px; width: 100%; }
@@ -2101,7 +2102,11 @@ SHEETS.nai.sections[1].adv = [
   /* 기본 목소리만 쓰기 (domain/tts/default-slots.ts): 새 인물의 목소리를 모델이 고르지 않는다. 기본 목소리 탭에 성별 · 나이 · 성격 48칸이 생기고, 대사 앞 이모지 두 개가 가리키는 칸의 목소리로 읽는다 */
   AREAS.sound.sections.find(sec => sec.t === '새 인물의 목소리').rows.push({ n: '기본 목소리만 쓰기', k: 'sw', v: false,
     say: '새 인물의 목소리를 모델이 고르지 않아요. 목소리 › 기본 목소리 탭에 성별 · 나이 · 성격별 48칸이 생기고, 대사 앞 이모지 두 개에 맞는 칸의 목소리로 읽어요. 이름 없는 인물은 이모지만으로 말해요. JEV · 임베딩 · 글 모델을 부르지 않고, 위의 고르는 방법은 쓰이지 않아요. 비어 있는 칸은 여 · 남 기본 목소리로 읽어요.',
-    kids: [{ n: '48칸 채우기', k: 'nav', open: 'voices', arg: '기본 목소리', note: '목소리 › 기본 목소리' }] });
+    kids: [{ n: '48칸 고르기', k: 'nav', open: 'voices', arg: '기본 목소리', note: '목소리 › 기본 목소리' },
+      // 프리셋으로 채우기 (ui2/default-voices.ts): Fish only, the sample voices being Fish's.
+      { n: '빈 칸', k: 'btn', o: [['프리셋으로 채우기']], when: ['dfvFill', ['1', 'undefined']],
+        say: '비어 있는 칸마다 기본 Fish 프리셋에서 성별 · 나이 · 성격이 가장 가까운 목소리를 넣어요. 이미 고른 칸은 그대로 둬요. 가까운 프리셋이 없는 칸은 비워 두고 알려 줘요.' }] });
+  SHEETS['menu:목소리'].sections[0].rows.splice(-1, 0, { n: '기본 목소리 빈 칸 채우기', k: 'nav', open: '', when: ['dfvFill', ['1']], note: '프리셋에서 가까운 목소리로' });
   /* 기본 목소리 (목소리 목록의 기본 목소리 탭): 쓰는 엔진의 목록에서 고른다. 성별이 남자인 캐릭터는 남자 기본, 나머지는 여자 기본, 나레이션은 나레이션 카드 (ui2/default-voices.ts) */
   // No section of its own in 소리: the voice list's 기본 목소리 tab holds the three slots, and a tile opens this sheet.
   SHEETS.defVoice = { title: arg => arg, sub: '바로 저장', foot: [['▶ 듣기', 'pri'], ['비우기', 'bad']], sections: [{ t: '', rows: [

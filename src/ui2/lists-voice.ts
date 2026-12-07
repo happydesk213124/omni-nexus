@@ -6,7 +6,7 @@ import { designElevenVoice } from '../providers/tts/eleven';
 import { ttsBytes, ttsFetch } from '../providers/tts/http';
 import { designQwen3Voice, QWEN3_KEY_PREFIX, uploadQwen3Voice } from '../providers/tts/qwen3';
 import { loadLocalVoiceList } from '../services/local-voices';
-import { SLOT_ID, slotBadge, slotTiles, slotVoice, type Slot } from './default-voices';
+import { fillSlotsFromPresets, SLOT_ID, slotBadge, slotTiles, slotVoice, type Slot } from './default-voices';
 import { fetchFishVoice } from '../providers/tts/fish';
 import { designIrodoriVoice, irodoriNoRef, irodoriVoiceSlug, listIrodoriVoices, uploadIrodoriVoice } from '../providers/tts/irodori';
 import { loadElevenVoiceList } from '../services/eleven-voices';
@@ -351,6 +351,8 @@ export const VOICE_LIST: Provider = {
       });
       return true;
     }
+    // 기본 목소리 빈 칸 채우기 (the list's ⋯): the empty kinds take the nearest sample voice.
+    if (name === '기본 목소리 빈 칸 채우기') { tools.close(); void fillSlotsFromPresets().then(said => { tools.toast(said); tools.redraw(); }, fail); return true; }
     if (name === '캐릭터마다 새 목소리') { tools.close(); void voicePerCard(tools).catch(fail); return true; }
     // 빈 정보 채우기 (the list's ⋯): every Fish voice with no tags yet (or the ones picked) takes Fish's own record of it.
     if (name === '빈 정보 채우기') {

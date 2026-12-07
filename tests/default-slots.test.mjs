@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 
 // 기본 목소리 48칸 · 기본 목소리만 쓰기 (domain/tts/default-slots.ts): who reads a line no voice was chosen for.
-const built = await build({ stdin: { contents: "export * from './src/domain/tts/default-slots';export {cueEmojiWords,cueHint} from './src/domain/tts/cue-emoji';export {parseCueLine,parseTtsMessage} from './src/domain/tts/segment';export {ttsWithNarration} from './src/domain/tts/identity';export {ttsCuePrompt,ttsModule} from './src/domain/tts/module';export {normalizeTtsSettings} from './src/storage/tts-store';export {ttsDefaults} from './src/config/tts-defaults';export {buildScenes} from './src/domain/viewer/scenes';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent' });
+const built = await build({ stdin: { contents: "export * from './src/domain/tts/default-slots';export {cueEmojiWords,cueHint} from './src/domain/tts/cue-emoji';export {parseCueLine,parseTtsMessage} from './src/domain/tts/segment';export {ttsWithNarration} from './src/domain/tts/identity';export {ttsCuePrompt,ttsModule} from './src/domain/tts/module';export {normalizeTtsSettings} from './src/storage/tts-store';export {presetVoiceRows,isPresetVoice} from './src/domain/tts/voice-words';export {ttsDefaults} from './src/config/tts-defaults';export {buildScenes} from './src/domain/viewer/scenes';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent' });
 const api = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
 
 test('48 kinds beside the two defaults, each with a name of its own', () => {
@@ -45,6 +45,33 @@ test('each kind has two emoji that lead back to it (an empty tile shows them, th
   const prompt = api.ttsCuePrompt(false, 'fish', false, '', true);
   for (const mood of api.SLOT_MOODS) assert.ok(prompt.includes(`${api.SLOT_MOOD_EMOJI[mood]} ${mood}`), mood);
   assert.doesNotMatch(prompt, /a third/, 'no third emoji: a kind has no pitch to choose');
+});
+
+test('빈 칸 채우기: each empty kind takes the nearest voice, a held one keeps its own, and what nothing is near is left', () => {
+  const v = (key, gender, ...tags) => ({ key, gender, tags });
+  const list = [v('girl', 'female', '어린이', '명랑한'), v('shy', 'female', '청년', '차분함', '소심한'), v('cold', 'female', '성인', '냉철한'), v('calm', 'female', '청년', '차분함'), v('gruff', 'male', '중년', '거친 목소리')];
+  const { filled, left } = api.fillKindSlots(list, { 'female.young.cool': 'mine' });
+  assert.equal(filled['female.child.bright'], 'girl', 'an exact fit');
+  assert.equal(filled['female.young.timid'], 'shy', 'the manner is the first one that is not 보통');
+  assert.equal(filled['female.child.timid'], 'shy', 'none of that age: the age next to it, the same voice again when no other will do');
+  assert.equal(filled['female.young.plain'], 'calm', 'a plain kind takes a plain voice only');
+  assert.equal(filled['female.child.plain'], 'calm');
+  assert.equal(filled['female.young.cool'], undefined, 'a kind that holds a voice is left as it is');
+  assert.equal(filled['female.middle.cool'], 'cold');
+  assert.equal(filled['female.elder.cool'], 'cold', 'one age off is near enough');
+  assert.equal(filled['female.child.cool'], undefined, 'two ages off is not');
+  assert.equal(filled['male.elder.rough'], 'gruff');
+  assert.equal(filled['male.young.rough'], 'gruff');
+  assert.equal(filled['female.middle.rough'], undefined, "never the other gender's");
+  assert.ok(left.includes('female.child.cool') && left.includes('male.child.rough') && !left.includes('female.young.cool'));
+  assert.equal(Object.keys(filled).length + left.length, 47, 'every kind but the held one is filled or left');
+  // A voice goes to one kind while another will do.
+  const two = api.fillKindSlots([v('a', 'male', '청년', '쿨함'), v('b', 'male', '성인', '쿨함')]).filled;
+  assert.deepEqual([two['male.young.cool'], two['male.middle.cool'], two['male.child.cool'], two['male.elder.cool']], ['a', 'b', 'a', 'b']);
+  // The sample voices the plugin comes with: all but the two timid elders have one near enough.
+  const samples = api.presetVoiceRows().map(row => { const tags = row.tag.split(',').map(tag => tag.trim()); return { key: row.id, gender: tags.includes('남성') ? 'male' : 'female', tags }; });
+  assert.ok(samples.every(row => api.isPresetVoice(row.key.toUpperCase())) && !api.isPresetVoice('nobody'));
+  assert.deepEqual(api.fillKindSlots(samples).left, ['female.elder.timid', 'male.elder.timid']);
 });
 
 test('a nameless extra: the emoji alone before the quote are a line, spoken whatever 나레이션 says', () => {

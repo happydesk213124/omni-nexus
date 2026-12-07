@@ -59,6 +59,8 @@ export const VOICE_VOCABULARY: readonly string[] = Object.freeze(WORDS.filter(([
  */
 interface Preset { name: string; tag: string; id: string; en?: string; fine?: string }
 const PRESETS = new Map((presets as Preset[]).map(row => [row.id.toLowerCase(), row]));
+/** Whether a Fish voice is one of the sample voices the plugin comes with. */
+export const isPresetVoice = (fishId: string): boolean => PRESETS.has(String(fishId || '').toLowerCase());
 export function presetVoiceEnglishName(fishId: string): string { return PRESETS.get(String(fishId || '').toLowerCase())?.en || ''; }
 /** A voice's name as a model is told it: the sample's English name, or the name the reader gave it. */
 export function voiceNameForModel(voice: { name: string; fishId: string }): string { return presetVoiceEnglishName(voice.fishId) || voice.name; }

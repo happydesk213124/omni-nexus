@@ -37,7 +37,7 @@ import { runShell, shellCss, shellMarkup } from './shell.generated';
 import { act as backupAct, bundleOptions, loadBundles } from './backup';
 import { act as buttonAct, cacheNote, drawPicture } from './buttons';
 import { likenessSent, type SentLine } from './likeness';
-import { defaultVoiceEngine, showSlot, SLOT_ID, setSlot, slotEmptied, slotLabel, slotLanguages, slotOf, slotRates, slotScope, slotState, slotVoice } from './default-voices';
+import { canFillSlots, defaultVoiceEngine, fillSlotsFromPresets, showSlot, SLOT_ID, setSlot, slotEmptied, slotLabel, slotLanguages, slotOf, slotRates, slotScope, slotState, slotVoice } from './default-voices';
 import { ttsEngine } from '../storage/tts-store';
 import { audition } from '../tts-ui/common';
 import { act, body, confirm, done, seen, sheetBelow, slotNow, state, type Sheet, type Ui } from './sheets';
@@ -210,6 +210,8 @@ const HOOKS = {
     }
     // 기본 목소리: the engine its slots are for, over the section.
     V.dfvEngine = defaultVoiceEngine();
+    // 프리셋으로 채우기: only where it has something to do (Fish, with the 48 kinds on show).
+    V.dfvFill = canFillSlots() ? '1' : '0';
     // A slot's sheet: whose 빠르기 · 번역 · 모델 its rows are, and the model only while Fish speaks.
     if (sheet?.key === 'defVoice') {
       showSlot(slotOf(String(sheet.arg || '')));
@@ -555,6 +557,8 @@ const HOOKS = {
       return true;
     }
     if (list && !sheet && list.act(name, tools(ui, LIST_OF[area]!))) return true;
+    // 소리 › 기본 목소리만 쓰기 › 빈 칸: the empty kinds take the nearest sample voice.
+    if (!sheet && area === 'sound' && name === '프리셋으로 채우기') { void fillSlotsFromPresets().then(said => { ui.toast(said); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 140))); return true; }
     if (!sheet && area === 'manage') {
       // The row a button sits on says what it is about: two rows have a 처음으로.
       const where = String((ui.R[el.closest<HTMLElement>('[data-id]')?.dataset.id || ''] as { n?: string } | undefined)?.n || '');

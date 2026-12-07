@@ -1,5 +1,6 @@
 import type { TtsCharacter, TtsSettings, TtsVoice, VoiceSlot } from '../core/tts-types';
-import { KIND_SLOTS, slotEmoji, slotGender, slotName, type KindSlot } from '../domain/tts/default-slots';
+import { fillKindSlots, KIND_SLOTS, slotEmoji, slotGender, slotName, type KindSlot } from '../domain/tts/default-slots';
+import { isPresetVoice } from '../domain/tts/voice-words';
 import { bindVoice, boundVoiceKey, OWN_ENGINE_NAME, ownVoiceEngine } from '../domain/tts/engine-voice';
 import { saveTtsData, ttsData, ttsEngine, ttsEngineVoices, updateTtsSettings } from '../storage/tts-store';
 import type { Item } from './lists';
@@ -81,6 +82,27 @@ export function slotTiles(find = ''): Item[] {
     const blurb = voice ? [words, voice.name, kind ? '' : voice.tags.slice(0, 4).join(', ')].filter(Boolean).join(' · ') : words || '누르면 목록에서 골라요';
     return [[short, voice ? voice.name.split(' · ')[0]! : '정하지 않음', voice ? '' : '!비어 있음', `${SLOT_ID}${slot}`, '', '', blurb]];
   });
+}
+/** Whether 프리셋으로 채우기 has anything to do here: Fish speaks (the sample voices are Fish's) and the 48 kinds are on show. */
+export const canFillSlots = (): boolean => kindsOn() && ttsEngine() === 'fish';
+/**
+ * 프리셋으로 채우기: every empty kind takes the nearest of the sample voices still in the list (not switched off, not
+ * failing), as domain/tts/default-slots.ts places them. A kind that holds a voice keeps it. Says what it did, and
+ * which kinds no sample voice is near enough for (they stay empty: their gender's default reads them).
+ */
+export async function fillSlotsFromPresets(): Promise<string> {
+  if (!kindsOn()) return '「기본 목소리만 쓰기」를 켜면 48칸이 생겨요';
+  if (ttsEngine() !== 'fish') return 'Fish Audio 프리셋으로만 채울 수 있어요';
+  const data = ttsData(), held = { ...(data.settings.defaultVoices?.fish ?? {}) };
+  // A slot whose voice left the list is empty on screen, and is filled as one.
+  for (const slot of KIND_SLOTS) if (held[slot] && !data.voices.some(voice => voice.key === held[slot])) delete held[slot];
+  const samples = data.voices.filter(voice => voice.fishId && isPresetVoice(voice.fishId) && !voice.off && !voice.error && (voice.gender === 'female' || voice.gender === 'male'));
+  if (!samples.length) return '목록에 기본 프리셋 목소리가 없어요';
+  const { filled, left } = fillKindSlots(samples, held), count = Object.keys(filled).length;
+  if (count) await updateTtsSettings({ defaultVoices: { ...(data.settings.defaultVoices ?? {}), fish: { ...held, ...filled } } });
+  const names = left.map(slot => slotName(slot).replaceAll(' · ', ' '));
+  const rest = !left.length ? '' : ` · 가까운 프리셋이 없어 비워 둔 칸: ${names.slice(0, 4).join(', ')}${names.length > 4 ? ` 외 ${names.length - 4}칸` : ''}`;
+  return count ? `${count}칸을 채웠어요${rest}` : left.length ? `더 채울 칸이 없어요${rest}` : '빈 칸이 없어요';
 }
 /** The badge a voice's tile wears for the slots it fills (여 기본, 남 기본, 나레이션; a kind's: 여 · 청년 · 밝은). Past two: the first and how many more. */
 export function slotBadge(key: string): string {

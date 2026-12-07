@@ -76,3 +76,46 @@ export function voiceSlots(gender: unknown, tags: readonly string[] | undefined,
   const base: SlotGender = gender === 'male' ? 'male' : 'female';
   return kinds ? [`${base}.${slotAge(tags ?? [])}.${slotMood(tags ?? [])}`, base] : [base];
 }
+
+/** A voice of the list, as far as placing it in a kind goes. */
+export interface SlotCandidate { key: string; gender: string; tags: readonly string[] }
+/** The manners a voice's tags say, in the order they stand (none: a plain voice). */
+function manners(tags: readonly string[]): SlotMood[] {
+  const out: SlotMood[] = [];
+  for (const tag of tags) { const mood = MOOD_WORDS[tag]; if (mood && mood !== 'plain' && !out.includes(mood)) out.push(mood); }
+  return out;
+}
+/**
+ * How far a voice is from a kind, or null when it is no stand-in for it. The gender is the kind's own. The age may be
+ * one step off (a young voice for a child, a middle-aged one for an elder), never two. The manner must be the voice's:
+ * its first (0) or one it also has (1); a plain kind takes a plain voice only. The age weighs more than which of the
+ * voice's manners it is: a child with the manner second is nearer than a grown-up with it first.
+ */
+function slotDistance(slot: KindSlot, voice: SlotCandidate): number | null {
+  const [gender, age, mood] = slot.split('.') as [SlotGender, SlotAge, SlotMood];
+  if (voice.gender !== gender) return null;
+  const years = Math.abs(SLOT_AGES.indexOf(age) - SLOT_AGES.indexOf(slotAge(voice.tags)));
+  if (years > 1) return null;
+  const has = manners(voice.tags), at = mood === 'plain' ? (has.length ? -1 : 0) : has.indexOf(mood);
+  return at < 0 ? null : years * 2 + Math.min(at, 1);
+}
+/**
+ * 빈 칸 채우기: the empty kinds filled from a list of voices, each with the nearest one. `held`: what the slots hold
+ * now; a kind that holds a voice is left as it is. The exact fits are placed first, then the nearer stand-ins, and a
+ * voice goes to one kind only while another will do; when none is left unused, the nearest one is used again (the
+ * only middle-aged sly man is the sly old man too). `left`: the kinds no voice of the list is near enough for.
+ */
+export function fillKindSlots(voices: readonly SlotCandidate[], held: Partial<Record<VoiceSlot, string>> = {}): { filled: Partial<Record<KindSlot, string>>; left: KindSlot[] } {
+  const filled: Partial<Record<KindSlot, string>> = {}, used = new Set(Object.values(held).filter(Boolean));
+  const open = (): KindSlot[] => KIND_SLOTS.filter(slot => !held[slot] && !filled[slot]);
+  for (let step = 0; step <= 3; step++) for (const slot of open()) {
+    const voice = voices.find(one => !used.has(one.key) && slotDistance(slot, one) === step);
+    if (voice) { filled[slot] = voice.key; used.add(voice.key); }
+  }
+  for (const slot of open()) {
+    let best: SlotCandidate | undefined, least = Infinity;
+    for (const one of voices) { const far = slotDistance(slot, one); if (far !== null && far < least) { best = one; least = far; } }
+    if (best) filled[slot] = best.key;
+  }
+  return { filled, left: open() };
+}
