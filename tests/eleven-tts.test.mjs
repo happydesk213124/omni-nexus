@@ -191,10 +191,8 @@ test('the runtime: a card speaks with its ElevenLabs voice, anyone else with the
     assert.match((await say('민수 (happy): "그래, 가자!"')).url, new RegExp(`/text-to-speech/${OTHER}\\?`), "no gender: the woman's default");
     data.characters.find(c => c.name === '민수').gender = 'male';
     assert.match((await say('민수 (happy): "다시 가자!"')).url, new RegExp(`/text-to-speech/${VOICE}\\?`), "a man: the man's default");
-    // A quote with nobody named has no card at all: the woman's default, read with narration off as any line.
-    data.settings.narration = false;
+    // A quote with nobody named has no card at all: the woman's default.
     assert.match((await say('"이름 없는 대사야."')).url, new RegExp(`/text-to-speech/${OTHER}\\?`), "nobody named: the woman's default");
-    data.settings.narration = true;
     delete data.settings.defaultVoices;
     // A model that reads brackets aloud: the tags are out of what it is sent.
     data.settings.eleven.model = 'eleven_multilingual_v2';

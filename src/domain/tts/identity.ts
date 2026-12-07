@@ -21,6 +21,11 @@ export function resolveTtsRole(role: TtsRole, roster: readonly TtsCharacter[], s
   return card && followed ? { ...card, voiceKey: followed.voiceKey, fishId: followed.fishId, irodoriKey: followed.irodoriKey, elevenKey: followed.elevenKey, qwen3Key: followed.qwen3Key, voicevoxKey: followed.voicevoxKey, gain: followed.gain, autoGain: followed.autoGain } : card;
 }
 export const ttsSegmentRole = (s: Pick<TtsSegment, 'kind' | 'speaker' | 'monologue'>): TtsRole | null => s.kind === 'narration' || (s.kind === 'illustration' && !s.speaker) ? 'narrator' : s.monologue ? 'monologue' : null;
+/**
+ * Read only while 나레이션 is on: narration, and a quote nobody is named for (`"대사"` alone on its line), which is
+ * switched off with it. A monologue has its own card and is not this.
+ */
+export const ttsWithNarration = (s: Pick<TtsSegment, 'kind' | 'speaker' | 'monologue'>): boolean => s.kind === 'narration' || (s.kind === 'dialogue' && !s.speaker && !s.monologue);
 /** Who voices a line: its role card, else the named speaker's card. */
 export function ttsSegmentOwner(s: Pick<TtsSegment, 'kind' | 'speaker' | 'monologue'>, roster: TtsCharacter[], scope: string): TtsCharacter | null {
   const role = ttsSegmentRole(s);

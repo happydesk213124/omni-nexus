@@ -10,6 +10,7 @@ import { soundData, soundReady, subscribeSound } from '../storage/sound-store';
 import { omniSound } from '../services/sound-runtime';
 import { ttsExcludeTerms } from '../domain/tts/filter';
 import { matchTtsAnchors, ttsAnchorTexts } from '../domain/tts/anchors';
+import { ttsWithNarration } from '../domain/tts/identity';
 import { settledWhileStreaming } from '../domain/tts/streaming';
 import { revealSegments } from '../domain/tts/base64-words';
 import { namedCostumes } from '../domain/tts/costume-cue';
@@ -258,7 +259,7 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
           await Promise.all(nodes.map(async (node, j) => {
             const key = await bind(node, false), b = bindings.get(key)!, request = list[matches[j] ?? -1];
             live.add(key);
-            b.message = index; b.messageId = request?.messageId || ''; b.line = request?.segment.id || ''; b.source = request?.sourceKey || ''; b.narration = request?.segment.kind === 'narration';
+            b.message = index; b.messageId = request?.messageId || ''; b.line = request?.segment.id || ''; b.source = request?.sourceKey || ''; b.narration = !!request && ttsWithNarration(request.segment);
             b.dead = !request;
             await syncVisibility(b);
             if (!request || b.hidden) return;
@@ -450,7 +451,7 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
       await sleep(250); await requestScan();
       const shown = anchored.get(index); if (shown?.length) list = shown;
       // Without continuous reading only one row plays: make it a spoken line, not a cue.
-      await requestPlay(list, list.findIndex(r=>(s.continuous||!isSoundSegment(r.segment))&&(s.narration || r.segment.kind!=='narration')));
+      await requestPlay(list, list.findIndex(r=>(s.continuous||!isSoundSegment(r.segment))&&(s.narration || !ttsWithNarration(r.segment))));
     } catch(error) { report(error); }
   };
   // One listener of Risu's for all of Omni (chat-output.ts): Risu does not wait on what is read here.

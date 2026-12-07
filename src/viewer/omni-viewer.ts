@@ -13,7 +13,7 @@ import { ttsExcludeTerms } from '../domain/tts/filter';
 import type { TtsSegment } from '../core/tts-types';
 import { omniSound } from '../services/sound-runtime';
 import { soundData, soundReady, updateSoundSettings } from '../storage/sound-store';
-import { resolveTtsSpeaker } from '../domain/tts/identity';
+import { resolveTtsSpeaker, ttsWithNarration } from '../domain/tts/identity';
 import { settledWhileStreaming } from '../domain/tts/streaming';
 import { keptPlace } from '../domain/viewer/keep-place';
 import { buildScenes, clockLines, lastClock, replyGist, replyImages, storyClock, type ClockMark, type ViewerScene } from '../domain/viewer/scenes';
@@ -638,7 +638,7 @@ let parsedFor = '', parsed: TtsSegment[] = [];
 /** A scene's TTS request; null when it is not voiced (voice off, narration off, no segment). */
 function requestOf(scene: ViewerScene): TtsRequest | null {
   if (!viewerPrefs().voice || !context || !scene.segmentId || !ttsData().settings.enabled) return null;
-  if (scene.kind === 'narration' && ttsData().settings.narration === false) return null;
+  if (unlit(scene) && ttsData().settings.narration === false) return null;
   if (parsedFor !== source) { parsedFor = source; parsed = named(parseTtsMessage(source)); if (viewerPrefs().revealBase64) parsed = revealSegments(parsed); }
   const segment = parsed.find(s => s.id === scene.segmentId);
   return segment ? { context, messageId: messageId(), sourceKey: cueLineKey(source.slice(segment.start, segment.end)), segment } : null;
@@ -677,7 +677,7 @@ function nextReplyRequests(index: number, count: number): TtsRequest[] {
   for (const segment of viewerPrefs().revealBase64 ? revealSegments(lines) : lines) {
     if (out.length >= count) break;
     if (segment.kind !== 'dialogue' && segment.kind !== 'narration') continue;
-    if (segment.kind === 'narration' && s.narration === false) continue;
+    if (ttsWithNarration(segment) && s.narration === false) continue;
     out.push({ context, messageId: id, sourceKey: cueLineKey(text.slice(segment.start, segment.end)), segment });
   }
   return out;
@@ -867,7 +867,10 @@ async function backToViewer(closeWindow: boolean): Promise<void> {
   bgFor = '';
   await refreshStage();
 }
-/** The stage as narration lights it: narration, and a line nobody is named for (nobody to light, so nobody is dimmed for it). */
+/**
+ * Narration, and a line nobody is named for: the stage lit as for narration (nobody to light, so nobody is dimmed),
+ * and voiced only while 나레이션 is on (ttsWithNarration, by the scene).
+ */
 const unlit = (scene: ViewerScene | undefined): boolean => scene?.kind === 'narration' || (scene?.kind === 'line' && !scene.speaker);
 function resolveName(speaker: string): string {
   const person = context ? resolveTtsSpeaker(speaker, ttsData().characters, context.rosterScope) : null;
@@ -2082,12 +2085,12 @@ async function toggleNarration(): Promise<void> {
   // TTS 나레이션 itself: one style outside the chat, no module write (the TTS viewer's own switch).
   const on = ttsData().settings.narration === false;
   await updateTtsSettings({ narration: on });
-  if (!on && scenes[at]?.kind === 'narration') omniTts.stop();
+  if (!on && unlit(scenes[at])) omniTts.stop();
   parsedFor = '';
   if (on && !streaming && messageIndex >= 0) await load(messageIndex, true);
   await restyle();
   const scene = scenes[at];
-  if (on && scene?.kind === 'narration') voice(scene);
+  if (on && unlit(scene)) voice(scene);
 }
 async function toggleBgm(): Promise<void> {
   await toggleMusic().catch(error => dbg('viewer.bgm', { message: String(error) }, 'warn'));

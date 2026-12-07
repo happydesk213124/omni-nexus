@@ -13,7 +13,7 @@ import { ensureGeminiVoiceList, geminiPersona } from './gemini-voices';
 import { boundVoiceKey, OWN_ENGINE_NAME, ownVoiceEngine, ownVoices, type OwnVoiceEngine } from '../domain/tts/engine-voice';
 import { allowedTtsText, ttsExcludeTerms, ttsSpokenText, ttsWithoutParentheticals } from '../domain/tts/filter';
 import { spokenWithVoiceTags, voiceTagMode, type VoiceTagLanguage } from '../domain/tts/voice-tags';
-import { costumeVoiceOf, ttsCharacterGain, ttsSegmentOwner, ttsSegmentRole } from '../domain/tts/identity';
+import { costumeVoiceOf, ttsCharacterGain, ttsSegmentOwner, ttsSegmentRole, ttsWithNarration } from '../domain/tts/identity';
 import { TtsAudioCache } from '../storage/tts-cache';
 import { TtsTranslationCache } from '../storage/tts-translations';
 import { loadTtsData, ttsData, ttsVolumeOf, subscribeTts, updateTtsSettings } from '../storage/tts-store';
@@ -172,7 +172,7 @@ export class OmniTtsRuntime {
   private eligible(request: TtsRequest): boolean {
     if (isSoundSegment(request.segment)) return !!this.sound?.listed(request.segment);
     const s = ttsData().settings;
-    return (request.segment.kind !== 'narration' || s.narration) && allowedTtsText(request.segment.text, ttsExcludeTerms(s.excludeText), s.skipChars, s.skipSymbolOnly);
+    return (!ttsWithNarration(request.segment) || s.narration) && allowedTtsText(request.segment.text, ttsExcludeTerms(s.excludeText), s.skipChars, s.skipSymbolOnly);
   }
   async play(requests: TtsRequest[], index: number, reservation?: number): Promise<void> {
     await this.init();

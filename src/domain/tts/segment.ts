@@ -91,7 +91,7 @@ export function parseCueLine(line: string, id: string): TtsSegment | null {
   const whole=/^['‘]/.test(value)?quotedCue(value):null;
   if(whole&&!/['‘’]/.test(whole.replace(/(?<=\p{L})['’](?=\p{L})/gu,'')))return {id,speaker:'',tone:'',text:whole,kind:'dialogue',monologue:true,start:0,end:line.length};
   // `"대사"` with nobody named (the name left out): a line all the same, with no card and no role, so 기본 목소리's
-  // woman's voice speaks it, and it is read with narration off. One quote only: `"안녕." 그녀가 웃었다. "오랜만이야."` is not this.
+  // woman's voice speaks it; 나레이션 off switches it off too (ttsWithNarration). One quote only: `"안녕." 그녀가 웃었다. "오랜만이야."` is not this.
   const bare=/^["“「『]/.test(value)?quotedCue(value):null;
   if(bare&&!/["“”「」『』]/.test(bare))return {id,speaker:'',tone:'',text:bare,kind:'dialogue',start:0,end:line.length};
   // Prose that ends in one quote, nobody named before it (…싶어졌다. '아, 바보 같다.'): narration, quote and all. Words ending

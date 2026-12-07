@@ -13,7 +13,7 @@ import { watchChatScreen } from '../services/chat-screen-watch';
 import { focusSoundPanel, setSoundPage } from '../sound-ui/page';
 import { parseTtsMessage } from '../domain/tts/segment';
 import { voiceTagMode, withoutVoiceTags } from '../domain/tts/voice-tags';
-import { resolveTtsSpeaker } from '../domain/tts/identity';
+import { resolveTtsSpeaker, ttsWithNarration } from '../domain/tts/identity';
 import { deckCard, deckPainter, deckSlots, onDeck } from '../services/sound-deck';
 import { hideToast, showToast } from '../services/host-toasts';
 import { ttsNoticeCard } from '../domain/tts/notice-words';
@@ -104,7 +104,7 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
       const current=omniTts.current;
       let panel='';
       if(shownPanel==='audio')panel=`<div style="display:flex;gap:4px;flex-wrap:wrap">${s.rates.map((r,i)=>control(`rate-${i}`,`${r}×`,'배속',r===s.rate)).join('')}</div><div style="display:flex;gap:6px;align-items:center;margin-top:7px"><span>볼륨 ${Math.round(s.volume*100)}%</span><button data-tts-control="volume" aria-label="볼륨 조절" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(s.volume*100)}" style="flex:1;height:32px;touch-action:none;border:1px solid var(--nx-line,#ffffff30);background:linear-gradient(to right,var(--nx-accent,#7132f5) ${s.volume*100}%,var(--nx-panel2,#283043) 0);border-radius:6px"></button></div><div style="margin-top:7px;color:var(--nx-mute,#9aa3b5);font-size:11px">생성 ${q.active}/${s.concurrency} · 대기 ${q.waiting} · 캐시 ${omniTts.cache.count}개 · ${(omniTts.cache.bytes/1024/1024).toFixed(1)} MB</div>`;
-      if(s.panel==='list')panel=`<div data-tts-list-scroll="1" style="max-height:max(0px,min(240px,35dvh,calc(80vh - 170px)));overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y">${omniTts.list.map((r,i)=>s.narration||r.segment.kind!=='narration'?`<button data-tts-control="line-${i}" title="재생" aria-label="${esc(lineLabel(r.segment))} 재생" style="${LINE_STYLE}background:var(--nx-panel2,#11182780)">${lineHtml(r.segment)}</button>`:'').join('')}</div>`;
+      if(s.panel==='list')panel=`<div data-tts-list-scroll="1" style="max-height:max(0px,min(240px,35dvh,calc(80vh - 170px)));overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y">${omniTts.list.map((r,i)=>s.narration||!ttsWithNarration(r.segment)?`<button data-tts-control="line-${i}" title="재생" aria-label="${esc(lineLabel(r.segment))} 재생" style="${LINE_STYLE}background:var(--nx-panel2,#11182780)">${lineHtml(r.segment)}</button>`:'').join('')}</div>`;
       // The track list stands in for whichever panel is open; closing it brings that one back.
       if(picking)panel=bgmPicker();
       // Fixed rows in a fixed order: the line, the controls, then the seek bar.
