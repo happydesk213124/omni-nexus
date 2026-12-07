@@ -31,7 +31,13 @@ nxEnsureInspectSurface = async () => {
         for (const zone of inspectZones) {
           if (await hitEl(zone.el, x, y)) {
             if (live() && (!openingClick || zone.act === "close")) {
-              if (zone.act.startsWith('history-')) await omniInspectHistoryAction(zone.act.slice(8), card);
+              if (zone.act.startsWith('msg-')) {
+                // A finger sees no arrow until it has tapped the picture: that tap shows them, the next one steps.
+                if (omniInspectOnTouch() && !nxInspectShell?.historyHover) continue;
+                await omniInspectMessageStep(zone.act === 'msg-prev' ? -1 : 1, card);
+                if (omniInspectOnTouch()) await omniInspectHistoryTouch(event);
+              }
+              else if (zone.act.startsWith('history-')) await omniInspectHistoryAction(zone.act.slice(8), card);
               else await runInspectAction(zone.act, card, zone.charI ?? -1);
             }
             return;
@@ -48,7 +54,11 @@ nxEnsureInspectSurface = async () => {
     // listener to the element it was added to, so the document (e) has to hear them.
     await e.addEventListener("keydown", async event => {
       if (inspectOpen && !t.uiOpen && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
-        try { await omniInspectHistoryAction(event.key === 'ArrowLeft' ? 'prev' : 'next', actionCard); }
+        try { await omniInspectMessageStep(event.key === 'ArrowLeft' ? -1 : 1, actionCard); }
+        catch (error) { y('error','inspect.message',String(error)); }
+      }
+      if (inspectOpen && !t.uiOpen && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+        try { await omniInspectHistoryAction(event.key === 'ArrowUp' ? 'prev' : 'next', actionCard); }
         catch (error) { y('error','inspect.history',String(error)); }
       }
       if (event.key === "Escape" && inspectOpen && !t.uiOpen) {

@@ -578,13 +578,18 @@ export class OmniSoundRuntime {
   /**
    * Plays the effect for a word; an unknown word is kept for the glossary. `started` hears when it sounds, with when
    * it stops (it ends, or something cuts it: the next effect, a line spoken): 옴니 뷰어 shows the word meanwhile.
+   * `giveWay`: asked when a voice is speaking as the effect is ready; true, the effect is passed over and the voice
+   * goes on (옴니 뷰어: an effect that comes late to its own line does not cut that line).
    */
-  async playSfxWord(word: string, context = '', started?: (ended: Promise<void>) => void): Promise<boolean> {
+  async playSfxWord(word: string, context = '', started?: (ended: Promise<void>) => void, giveWay?: () => boolean): Promise<boolean> {
     if (!soundData().settings.sfxEnabled) return false;
     const plan = await this.sfxPlan(word, context);
     if (!plan.length) return false;
     const clip = await planClip(plan);
-    if (['playing', 'loading', 'paused'].includes(omniTts.player.status)) omniTts.stop();
+    if (['playing', 'loading', 'paused'].includes(omniTts.player.status)) {
+      if (giveWay?.()) return false;
+      omniTts.stop();
+    }
     const { ended } = await this.player.playSfx(clip.bytes, clip.mime);
     started?.(ended);
     return true;

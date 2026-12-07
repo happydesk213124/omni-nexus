@@ -92,11 +92,11 @@ test('shipped fullscreen hides navigation and pin, shows count on hover and high
     assert.ok(Math.abs(gap-8)<1,'fullscreen count sits close to the image top');
     await page.mouse.move(0,0);
     await page.waitForFunction(()=>getComputedStyle(document.querySelector('[data-inray-history-dots]')).opacity==='0');
-    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowUp');
     await page.waitForFunction(()=>fixture.api.state().id==='shot_r1');
     assert.equal(await page.evaluate(()=>fixture.api.state().open),true);
     await page.waitForFunction(()=>document.querySelector('[data-inray-history-dots] span')?.textContent==='2/3');
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowDown');
     await page.waitForFunction(()=>fixture.api.state().id==='shot_r2');
     const labels=await page.locator('button span[role=img]').allTextContents();
     // ⭐ (이미지 탐색's favourite) stands where 🔃 did: the whole message again is the chat row's.

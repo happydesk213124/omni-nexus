@@ -132,6 +132,14 @@ let streaming = false, logOpen = false, autoTimer: ReturnType<typeof setTimeout>
 /** Person key → their place on stage; `${person}|${path}` → the face sent into it; image id → cloned. */
 const people = new Map<string, SafeElement>(), faces = new Map<string, string>(), clones = new Set<string>();
 let bg = '', revealUntil = 0, epoch = 0, voiceKey = '', clickId = '';
+/**
+ * 효과음 먼저: a line's effect sounds first and its voice after it (both started together, the one ready later cut the
+ * other: a voice was heard and then stopped by its own line's effect). `voiceTurn` counts the lines voiced; the one
+ * waiting on its effect is `voiceHeld`, and `voiceSaid` is the turn whose voice has started.
+ */
+let voiceTurn = 0, voiceSaid = 0, voiceHeld = false;
+/** How long a voice waits for its line's effect to start sounding (an unknown word is being looked up): then it speaks. */
+const EFFECT_LEAD_MS = 1500;
 
 /**
  * Risu's page itself pushed up, the chat screen with it: a scroll into view in a chat too short to scroll that far
@@ -506,8 +514,9 @@ const cameTo = (scene: ViewerScene): boolean => sceneKey(scene) !== cuedScene;
  * effects sound once more (◀ to a line found it silent; 기록's jump forward played it). The music never plays twice:
  * back and forth, it would change each time.
  */
-function playCues(scene: ViewerScene, again = false): void {
+function playCues(scene: ViewerScene, again = false, giveWay?: () => boolean): Promise<void>[] {
   cuedScene = sceneKey(scene);
+  const sounding: Promise<void>[] = [];
   // An effect is this line's when no line before it reaches it (the slack below is for one written just before).
   const before = scenes[scenes.indexOf(scene) - 1]?.end ?? -Infinity;
   for (const cue of cues) {
@@ -524,17 +533,24 @@ function playCues(scene: ViewerScene, again = false): void {
     // Only an effect at this scene sounds: ones passed over by a jump are not replayed.
     // 효과음 off: passed over, never kept for later.
     // The scene is the effect's story here; the writer's description of the sound (sfxHintOf) goes with it.
-    else if (cue.kind === 'sfx' && cue.start >= scene.start - 400 && viewerPrefs().sfx) playEffect(cue.text, withSfxHint(scene.text, sfxHintOf(cue.context || '').hint));
+    else if (cue.kind === 'sfx' && cue.start >= scene.start - 400 && viewerPrefs().sfx) sounding.push(playEffect(cue.text, withSfxHint(scene.text, sfxHintOf(cue.context || '').hint), giveWay));
   }
+  return sounding;
 }
 /**
  * The effect word over the box's corner while its effect sounds (소리 › 글자 표시): it slides up as the effect starts
  * and down as it stops. Kept by which play showed it: the effect it cut stops just before it starts, and hid it then.
  */
 let sfxNote = '', sfxNoteOn = false, sfxNoteTurn = 0, sfxShownTurn = 0;
-function playEffect(word: string, context: string): void {
+/** Resolves when the effect is over (it ended or was cut), when none sounds, or when it has not started in time. */
+function playEffect(word: string, context: string, giveWay?: () => boolean): Promise<void> {
   const turn = ++sfxNoteTurn;
+  let over: () => void = () => {};
+  const done = new Promise<void>(resolve => { over = resolve; });
+  const late = setTimeout(over, EFFECT_LEAD_MS);
   void omniSound.playSfxWord(word, context, ended => {
+    clearTimeout(late);
+    void ended.then(over, over);
     if (!open) return;
     sfxShownTurn = turn;
     // 글자 표시 off, the word of the effect this one cut goes (its own end is no longer this one's to tell).
@@ -546,7 +562,8 @@ function playEffect(word: string, context: string): void {
       sfxNoteOn = false;
       if (open) void restyle().catch(() => {});
     }, 150));
-  }).catch(() => {});
+  }, giveWay).then(sounded => { if (!sounded) { clearTimeout(late); over(); } }, () => { clearTimeout(late); over(); });
+  return done;
 }
 const charIndexes = (): number[] => (context?.messages ?? []).flatMap((m, i) => m?.role === 'char' ? [i] : []);
 /** The reply before or after this one; false when there is none that way. */
@@ -683,14 +700,30 @@ function onVoiceChange(): void {
   void restyle().catch(() => {});
 }
 /** The line's voice, and the next lines' made meanwhile. 나레이션 off: narration is shown, never voiced (its voice is not even made). */
-function voice(scene: ViewerScene): void {
+function voice(scene: ViewerScene, effects: Promise<void>[] = [], turn = ++voiceTurn): void {
+  voiceHeld = false;
   const request = requestOf(scene);
   if (!request) return;
   voiceKey = `${request.messageId}:${request.segment.id}`;
   // Lines being readied ahead that have not started are let go (asked again below, once the reader rests on a line):
   // none of them is in front of this line's voice.
   omniTts.holdAhead(); askedFor = '';
-  void omniTts.play([request], 0).catch(error => dbg('viewer.voice', { message: String(error) }, 'warn'));
+  const speak = (): void => {
+    // Stepped on while it waited: the line it was for is not the one on show.
+    if (turn !== voiceTurn) return;
+    voiceHeld = false;
+    // 음성 (or 나레이션) switched off, the viewer closed, or the reader gone on to a picture, meanwhile.
+    const shown = scenes[at];
+    if (!open || !requestOf(scene) || (shown && sceneKey(shown) !== sceneKey(scene))) return;
+    voiceSaid = turn;
+    void omniTts.play([request], 0).catch(error => dbg('viewer.voice', { message: String(error) }, 'warn'));
+  };
+  if (!effects.length) speak();
+  else {
+    // The line before may still be speaking: it stops now, not when the effect is ready.
+    voiceHeld = true; omniTts.stop();
+    void Promise.all(effects).then(speak, speak);
+  }
   // The lines after it are made once the reader stays on one: stepped through, each step asked again for the window
   // moved on by a line, and what that set going (a voice made, kept in Risu's store) stood in the next step's way.
   clearTimeout(voicesAheadTimer);
@@ -1674,8 +1707,11 @@ async function render(force = false): Promise<void> {
     // The voice and the music start as it goes: whatever they ask of Risu queues behind it. The same line again with
     // only the end cue new (the reply saved at its end) keeps the voice it has: asked again under the saved reply's
     // message id, it started over from the top.
-    if (sig !== shownWas || force) voice(scene);
-    playCues(scene, cameTo(scene));
+    // 효과음 먼저: the line's effects are set off, and its voice waits for them. An effect that comes late to a line
+    // already being spoken (its word was looked up for too long, or the reply was still being written) gives way.
+    const speaks = sig !== shownWas || force, turn = speaks ? ++voiceTurn : voiceTurn;
+    const effects = playCues(scene, cameTo(scene), () => voiceSaid === turn);
+    if (speaks) voice(scene, effects, turn);
     await out;
     // A tap that came while the box went out: the line is complete now too.
     if (askReveal === draw && revealedAt !== at) await reveal();
@@ -1736,7 +1772,7 @@ function armAuto(mine: number, ms: number): void {
 /** 자동: wait for the voice to end (when it speaks), then move on. */
 async function autoNext(mine: number): Promise<void> {
   if (mine !== epoch || !viewerPrefs().auto) return;
-  if (['playing', 'loading'].includes(String(omniTts.player.status)) && voiceKey) { armAuto(mine, 500); return; }
+  if ((['playing', 'loading'].includes(String(omniTts.player.status)) && voiceKey) || voiceHeld) { armAuto(mine, 500); return; }
   cgDue = 0;
   await go(1);
 }

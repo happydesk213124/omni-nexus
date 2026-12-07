@@ -187,8 +187,15 @@ async function omniInspectHistoryPaint(card, fullscreen, live) {
       await layer.setStyleAttribute('position:absolute;inset:12px;pointer-events:none;');
       const buttons = await nxUnwrapSafeNodes(await layer.querySelectorAll('[data-inray-history],[x-inray-history]'));
       const dots = await layer.querySelector('[data-inray-history-dots]');
-      shell.historyChrome = [...buttons, dots].filter(Boolean);
-      shell.historyZones = await Promise.all(buttons.map(async el => ({ el, act:'history-' + await omniHistoryAttr(el,'inray-history'), charI:-1 })));
+      // ‹ ›: the picture before and after this one in the chat, in the order its messages hold them (a press on one
+      // steps, as ← → do: inspect-surface.js). Not buttons: a press here is told by where it fell, not by its target.
+      const side = 'position:absolute;top:0;bottom:0;width:18%;min-width:44px;max-width:72px;display:flex;align-items:center;justify-content:center;color:white;font:36px/1 sans-serif;opacity:0;transition:opacity .16s;pointer-events:none;';
+      const before = await H(nxInspectSurface.doc, 'div', {style: side + 'left:0;background:linear-gradient(90deg,rgba(0,0,0,.5),transparent)', text: '‹'});
+      const after = await H(nxInspectSurface.doc, 'div', {style: side + 'right:0;background:linear-gradient(270deg,rgba(0,0,0,.5),transparent)', text: '›'});
+      await layer.appendChild(before); await layer.appendChild(after);
+      shell.messageArrows = [before, after];
+      shell.historyChrome = [...buttons, dots, before, after].filter(Boolean);
+      shell.historyZones = [...await Promise.all(buttons.map(async el => ({ el, act:'history-' + await omniHistoryAttr(el,'inray-history'), charI:-1 }))), { el: before, act:'msg-prev', charI:-1 }, { el: after, act:'msg-next', charI:-1 }];
       shell.historyLayer = layer;
     })().finally(() => {shell.historyBuild = null;});
     await shell.historyBuild;
@@ -201,6 +208,11 @@ async function omniInspectHistoryPaint(card, fullscreen, live) {
   inspectZones = [...shell.zones, ...shell.charZones, ...shell.historyZones];
   const rows = await omniHistoryRows(card.id);
   if (live()) await omniHistoryPaint(shell.historyLayer, card.id, rows, true);
+  // An arrow with nothing that way is dim (the first and the last picture of the chat).
+  if (live() && shell.messageArrows) {
+    const ids = await omniInspectMessageIds().catch(() => []), here = omniInspectMessageAt(ids, card.id);
+    if (live()) for (const [arrow, can] of [[shell.messageArrows[0], here > 0], [shell.messageArrows[1], here >= 0 && here < ids.length - 1]]) await arrow.setStyle('color', can ? 'white' : 'rgba(255,255,255,.25)');
+  }
 }
 async function omniInspectHistoryLayout(shell, fullscreen) {
   const gen = t._inspectGen;
@@ -278,6 +290,39 @@ async function omniInspectHistoryTouch(event) {
     return true;
   });
   nxInspectPaint=paint.catch(()=>{});return paint;
+}
+// 크게보기 ‹ › and ← →: the pictures of the chat in the order its messages hold them — one message's, then the next
+// message's. The baked token [[@inray::cardId::asset]] is the record; the DOM only holds what Risu has drawn so far.
+let omniInspectMessageCache = null;
+function omniInspectOnTouch() { return !!omniTouchMedia?.matches; }
+async function omniInspectMessageIds() {
+  if (omniInspectMessageCache && Date.now() - omniInspectMessageCache.at < 4000) return omniInspectMessageCache.list;
+  const scope = typeof Z === 'function' ? await Z({useOverride:false}).catch(() => null) : null;
+  const rows = scope?.chat?.message || scope?.chat?.messages, list = [], seen = new Set();
+  if (!Array.isArray(rows)) return list;
+  for (const row of rows) {
+    const text = String(row?.data ?? row?.saying ?? '');
+    if (!text.includes('[[@inray::')) continue;
+    for (const found of text.matchAll(/\[\[@inray::([^:\]]+)::([^\]]+)\]\]/g)) if (!seen.has(found[1])) { seen.add(found[1]); list.push({id: found[1], asset: found[2]}); }
+  }
+  omniInspectMessageCache = {at: Date.now(), list};
+  return list;
+}
+// The picture open may be another draw of the one in the message (its history): they are one place in the chat.
+function omniInspectMessageAt(list, id) {
+  const root = value => String(value || '').replace(/_[rs]\d+$/, '');
+  return list.findIndex(row => root(row.id) === root(id));
+}
+async function omniInspectMessageStep(dir, card) {
+  if (!card || actionCard !== card || !inspectOpen) return false;
+  const list = await omniInspectMessageIds(), next = list[omniInspectMessageAt(list, card.id) + dir];
+  if (omniInspectMessageAt(list, card.id) < 0 || !next || actionCard !== card || !inspectOpen) return false;
+  const src = await globalThis.__INLAY_NATIVE__.ensureImageUrl(next.id);
+  if (!src || actionCard !== card || !inspectOpen) return false;
+  const known = (t.gallery || []).find(row => String(row?.id || '') === next.id) || {id: next.id};
+  // The surface is pointed at the other picture, not closed and opened: as a step through a picture's history is.
+  await t._nxInspectOpener({...known, _nxHistorySrc:src}, next.asset, null);
+  return true;
 }
 async function omniInspectHistoryAction(action, card) {
   if (!card || actionCard !== card || !inspectOpen) return;

@@ -7,6 +7,8 @@ import {
   sharedBackgroundPlaces, type EmotionBot,
 } from '../services/emotion-assets';
 import { ensureExplorerThumbUrl, resolveExplorerThumbUrl } from '../storage/explorer-thumbs';
+import { openTagStudio } from '../tag-studio/mount';
+import { closeShotView, openShotView } from './shot-view';
 import type { Item, ListTools, Provider, Query } from './lists';
 import { actions } from './store';
 
@@ -131,7 +133,7 @@ export const PLACE_LIST: Provider = {
 };
 
 // ── 갤러리 ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-interface Shot { id: string; folder_key: string; character_id: string; character_name: string; chat_name: string; asset_name: string; asset_order: number; character_order: number }
+interface Shot { id: string; session_id?: string; folder_key: string; character_id: string; character_name: string; chat_name: string; asset_name: string; asset_order: number; character_order: number }
 interface Folder { key: string; character_id: string; character_name: string; chat_name: string; count: number }
 let shots: Shot[] = [], folders: Folder[] = [];
 let stars = new Set<string>();
@@ -143,6 +145,8 @@ let at = '';
 let shown = 60;
 const STEP = 60;
 const FOLDER = 'folder:', MORE = 'more:';
+/** The pictures of the list as it is drawn, in its order (all of them, not only the tiles drawn so far): what 크게 보기 steps through. */
+let listed: string[] = [];
 
 /** Lists the gallery again. The listing walks every bot's assets, so it is asked for on a visit, not on every draw. */
 export async function loadGallery(force = false): Promise<void> {
@@ -173,6 +177,7 @@ function shotItems(query: Query): Item[] {
   const order = (rows: Shot[]): Shot[] => [...rows].sort((a, b) => a.character_order - b.character_order || (query.scope === 1 ? a.asset_order - b.asset_order : b.asset_order - a.asset_order));
   const pick = (rows: Shot[]): Item[] => {
     const kept = order(query.scope === 2 ? rows.filter(shot => stars.has(shot.id)) : rows);
+    listed = kept.map(shot => shot.id);
     // The last tile is taken by itself when the list is scrolled near it (the shell's autoMore): no press needed.
     return [...kept.slice(0, shown).map(tile), ...(kept.length > shown ? [[`${kept.length - shown}장 더`, '불러오는 중…', '', MORE] as Item] : [])];
   };
@@ -193,6 +198,8 @@ function download(url: string, name: string): void {
   link.href = url; link.download = name; document.body.append(link); link.click(); link.remove();
 }
 
+const fileName = (shot: Shot): string => `${shot.character_name || 'inlay'}_${shot.asset_name || shot.id}`.replace(/[<>:"/\\|?*]/g, '_').replace(/(\.webp|\.png)?$/i, match => match || '.webp');
+
 export const SHOT_LIST: Provider = {
   items: shotItems,
   pick(id) {
@@ -205,8 +212,23 @@ export const SHOT_LIST: Provider = {
     const cut = name.lastIndexOf(' · ');
     const id = cut > 0 ? name.slice(0, cut) : '', what = cut > 0 ? name.slice(cut + 3) : name;
     const shot = shots.find(row => row.id === id);
-    if (shot && what === '크게 보기') { void ensureExplorerThumbUrl(id).then(url => openImagePeek(url, null, { closeBelow: true }), fail(tools)); return true; }
-    if (shot && what === '저장') { void ensureExplorerThumbUrl(id).then(url => download(url, `${shot.character_name || 'inlay'}_${shot.asset_name || id}`.replace(/[<>:"/\\|?*]/g, '_').replace(/(\.webp|\.png)?$/i, match => match || '.webp')), fail(tools)); return true; }
+    if (shot && what === '크게 보기') {
+      // The list as drawn is what ◀ ▶ step through; a picture not in it (the list moved on) is shown alone.
+      const ids = listed.includes(id) ? listed : [id], row = (one: string): Shot | undefined => shots.find(item => item.id === one);
+      openShotView({
+        ids, at: ids.indexOf(id),
+        picture: one => ensureExplorerThumbUrl(one),
+        label: one => [row(one)?.character_name, row(one)?.chat_name].filter(Boolean).join(' · '),
+        starred: one => stars.has(one),
+        // The whole list is sent, as 1.x sends it.
+        star: async one => { if (stars.has(one)) stars.delete(one); else stars.add(one); tools.redraw(); await actions()?.request?.('/v1/gallery/favorites', { ids: [...stars] }); },
+        save: (one, url) => { const item = row(one); if (item) download(url, fileName(item)); },
+        // 샷 태그 수정: the picture's own tag window (what 크게보기's 🔮 opens in a chat), over the settings window.
+        tags: (one, url) => { const item = row(one); if (!item) return; closeShotView(); void openTagStudio({ id: one, session_id: item.session_id || '', character_id: item.character_id, image_url: url }).catch(fail(tools)); },
+      });
+      return true;
+    }
+    if (shot && what === '저장') { void ensureExplorerThumbUrl(id).then(url => download(url, fileName(shot)), fail(tools)); return true; }
     if (shot && what === '즐겨찾기') {
       // The whole list is sent, as 1.x sends it.
       if (stars.has(id)) stars.delete(id); else stars.add(id);
