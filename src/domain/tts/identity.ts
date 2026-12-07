@@ -23,9 +23,10 @@ export function resolveTtsRole(role: TtsRole, roster: readonly TtsCharacter[], s
 export const ttsSegmentRole = (s: Pick<TtsSegment, 'kind' | 'speaker' | 'monologue'>): TtsRole | null => s.kind === 'narration' || (s.kind === 'illustration' && !s.speaker) ? 'narrator' : s.monologue ? 'monologue' : null;
 /**
  * Read only while 나레이션 is on: narration, and a quote nobody is named for (`"대사"` alone on its line), which is
- * switched off with it. A monologue has its own card and is not this.
+ * switched off with it. A monologue has its own card and is not this; nor is a nameless extra's cue (`👩🥺: "대사"`),
+ * whose emoji say who speaks.
  */
-export const ttsWithNarration = (s: Pick<TtsSegment, 'kind' | 'speaker' | 'monologue'>): boolean => s.kind === 'narration' || (s.kind === 'dialogue' && !s.speaker && !s.monologue);
+export const ttsWithNarration = (s: Pick<TtsSegment, 'kind' | 'speaker' | 'monologue' | 'marks'>): boolean => s.kind === 'narration' || (s.kind === 'dialogue' && !s.speaker && !s.monologue && !s.marks);
 /** Who voices a line: its role card, else the named speaker's card. */
 export function ttsSegmentOwner(s: Pick<TtsSegment, 'kind' | 'speaker' | 'monologue'>, roster: TtsCharacter[], scope: string): TtsCharacter | null {
   const role = ttsSegmentRole(s);

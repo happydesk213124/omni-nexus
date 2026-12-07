@@ -13,7 +13,10 @@ import { ensureGeminiVoiceList, geminiPersona } from './gemini-voices';
 import { boundVoiceKey, OWN_ENGINE_NAME, ownVoiceEngine, ownVoices, type OwnVoiceEngine } from '../domain/tts/engine-voice';
 import { allowedTtsText, ttsExcludeTerms, ttsSpokenText, ttsWithoutParentheticals } from '../domain/tts/filter';
 import { spokenWithVoiceTags, voiceTagMode, type VoiceTagLanguage } from '../domain/tts/voice-tags';
-import { costumeVoiceOf, ttsCharacterGain, ttsSegmentOwner, ttsSegmentRole, ttsWithNarration } from '../domain/tts/identity';
+import { costumeVoiceOf, ttsCharacterGain, ttsNameKey, ttsSegmentOwner, ttsSegmentRole, ttsWithNarration } from '../domain/tts/identity';
+import { cueHint } from '../domain/tts/cue-emoji';
+import { voiceSlots } from '../domain/tts/default-slots';
+import type { VoiceSlot } from '../core/tts-types';
 import { TtsAudioCache } from '../storage/tts-cache';
 import { TtsTranslationCache } from '../storage/tts-translations';
 import { loadTtsData, ttsData, ttsVolumeOf, subscribeTts, updateTtsSettings } from '../storage/tts-store';
@@ -22,7 +25,7 @@ import { speechReady, synthesizeSpeech } from '../providers/tts/speech';
 import { TtsHttpError } from '../providers/tts/http';
 import { TtsPlayer } from '../providers/tts/player';
 import { translateTts } from '../providers/tts/translation';
-import { ensureTtsSpeakers } from './tts-characters';
+import { ensureTtsSpeakers, ttsSpeakerHints } from './tts-characters';
 import type { TtsChatContext } from './tts-context';
 import { clearTtsVoiceError, recordTtsVoiceError, TtsVoiceRecovery } from './tts-recovery';
 
@@ -130,7 +133,7 @@ export class OmniTtsRuntime {
     this.emit();
     if (!s.enabled && !this.moduleSignature) return;
     const marks = this.sound?.marks?.() ?? [];
-    const moduleKey = JSON.stringify([s.enabled, s.hideName, s.hideTone, s.controlGutter, s.illustration, s.passageLine, s.excludeText, s.skipChars, s.skipSymbolOnly, s.cueEmoji, s.hideEmoji, s.engine, s.inlineTags, voiceTagMode(s), s.cueNote, marks]);
+    const moduleKey = JSON.stringify([s.enabled, s.hideName, s.hideTone, s.controlGutter, s.illustration, s.passageLine, s.excludeText, s.skipChars, s.skipSymbolOnly, s.cueEmoji, s.defaultOnly, s.hideEmoji, s.engine, s.inlineTags, voiceTagMode(s), s.cueNote, marks]);
     // The module not written (Risu still asking for permission, its first write refused) no longer keeps the cache from
     // being set up: the voices worked only after a restart. It is tried again a little later, a few times.
     let moduleFailed: unknown = null;
@@ -300,6 +303,12 @@ export class OmniTtsRuntime {
     await (irodori ? chosen.catch(error => this.report(error)) : chosen);
     if (!valid()) return [];
     const settings = JSON.parse(JSON.stringify(ttsData().settings)) as TtsSettings;
+    // 기본 목소리만 쓰기: the default is the voice of the speaker's kind (48 of them), before their gender's.
+    const kinds = settings.defaultOnly === true;
+    // Someone named with no card (알아서 정해 주기 off): their first cue's emoji, from this reply or the ones before, so
+    // every line of theirs is the same voice and not only the one that carried the emoji.
+    const cardless = kinds || settings.cueEmoji ? [...new Set(requests.filter(r => r.segment.speaker && !ttsSegmentRole(r.segment) && !ttsSegmentOwner(r.segment, ttsData().characters, context.rosterScope)).map(r => r.segment.speaker))] : [];
+    const loose = cardless.length ? ttsSpeakerHints(context, cardless, marks) : new Map<string, ReturnType<typeof cueHint>>();
     const prepared = requests.flatMap(request => {
       // Narration, unnamed illustration lines and monologues use their role cards (the bot's own, or the global one).
       const character = ttsSegmentOwner(request.segment, ttsData().characters, context.rosterScope);
@@ -315,15 +324,21 @@ export class OmniTtsRuntime {
       const presetKey = character ? boundVoiceKey(character, ownEngine) : '';
       const preset = own && !request.fishId && presetKey ? presetsOf(ownEngine).find(v => v.key === presetKey) : undefined;
       // 기본 목소리: a card with no voice of its own speaks with the default of its gender (a man's, else a woman's), then the engine's own.
-      const byGender = (engine: TtsSettings['engine']): string => {
-        const key = settings.defaultVoices?.[engine]?.[character?.gender === 'male' ? 'male' : 'female'];
-        return key ? ((engine === 'fish' ? ttsData().voices : presetsOf(engine as OwnVoiceEngine)).find(v => v.key === key)?.fishId || '') : '';
+      // With no card, the emoji say who it is: a nameless extra's own (`👩🥺: "대사"`), a named one's first cue's.
+      const hint = character || role ? null : request.segment.speaker ? loose.get(ttsNameKey(request.segment.speaker)) ?? cueHint(request.segment.marks) : cueHint(request.segment.marks);
+      const tries = voiceSlots(character?.gender ?? hint?.gender, character?.tags ?? hint?.tags, kinds && !role);
+      const bySlot = (engine: TtsSettings['engine']): [string, VoiceSlot | undefined] => {
+        const list = engine === 'fish' ? ttsData().voices : presetsOf(engine as OwnVoiceEngine);
+        for (const slot of tries) { const key = settings.defaultVoices?.[engine]?.[slot], id = key ? list.find(v => v.key === key)?.fishId || '' : ''; if (id) return [id, slot]; }
+        return ['', undefined];
       };
+      const byGender = (engine: TtsSettings['engine']): string => bySlot(engine)[0];
       const fallback = byGender(ownEngine) || (ownEngine === 'gemini' ? geminiDefaultVoice(settings) : ownEngine === 'elevenlabs' ? elevenDefaultVoice(settings) : ownEngine === 'qwen3' ? qwen3DefaultVoice(settings) : ownEngine === 'voicevox' ? voicevoxDefaultVoice(settings) : irodoriDefaultVoice(settings));
       const mine = own ? (request.fishId || preset?.fishId || '').trim() : request.fishId || worn || character?.fishId || voice?.fishId || '';
       const fishId = mine || (own ? fallback : byGender('fish'));
-      // A line read by the woman's or the man's default voice reads as that slot says, where the card said nothing.
-      const slot = !mine && !role && fishId && fishId === byGender(own ? ownEngine : 'fish') ? settings.defaultVoiceStyle?.[character?.gender === 'male' ? 'male' : 'female'] : undefined;
+      // A line read by a default voice reads as that slot says, where the card said nothing.
+      const [slotVoice, slotUsed] = bySlot(own ? ownEngine : 'fish');
+      const slot = !mine && !role && fishId && slotUsed && fishId === slotVoice ? settings.defaultVoiceStyle?.[slotUsed] : undefined;
       // A costume's voice that fails is not replaced by another for the whole card.
       const recoverable = !own && !request.fishId && !worn && character && request.segment.kind !== 'audition' && !role;
       // The speaker's own base delivery and model, else the settings' ones.

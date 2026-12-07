@@ -193,6 +193,28 @@ test('the runtime: a card speaks with its ElevenLabs voice, anyone else with the
     assert.match((await say('민수 (happy): "다시 가자!"')).url, new RegExp(`/text-to-speech/${VOICE}\\?`), "a man: the man's default");
     // A quote with nobody named has no card at all: the woman's default.
     assert.match((await say('"이름 없는 대사야."')).url, new RegExp(`/text-to-speech/${OTHER}\\?`), "nobody named: the woman's default");
+    // A nameless extra (the emoji alone): the default of the gender they say.
+    assert.match((await say('👨😎 (calm): "다음 분."')).url, new RegExp(`/text-to-speech/${VOICE}\\?`), "a man's emoji: the man's default");
+    // 기본 목소리만 쓰기: the voice of the speaker's kind; a kind left empty, their gender's default.
+    data.settings.defaultOnly = true;
+    data.settings.defaultVoices.elevenlabs['male.young.cool'] = `eleven:${OTHER}`;
+    data.settings.defaultVoices.elevenlabs['female.young.cool'] = `eleven:${VOICE}`;
+    assert.match((await say('👨😎 (calm): "다음 분이요."')).url, new RegExp(`/text-to-speech/${OTHER}\\?`), "a nameless extra: his kind's voice");
+    assert.match((await say('👩😎 (calm): "이쪽이에요."')).url, new RegExp(`/text-to-speech/${VOICE}\\?`), "hers");
+    assert.match((await say('👴😎 (calm): "다음이다."')).url, new RegExp(`/text-to-speech/${VOICE}\\?`), "a kind with no voice: the man's default");
+    // Someone named, with no card (알아서 정해 주기 off): the emoji on the line.
+    assert.match((await say('👨😎 철수 (calm): "가자고."')).url, new RegExp(`/text-to-speech/${OTHER}\\?`), 'named, no card: by the emoji');
+    assert.equal(data.characters.some(c => c.name === '철수'), false, 'no card is made while 알아서 정해 주기 is off');
+    // With it on, a new name becomes a card holding what the emoji said and no voice, and no model is asked: the later
+    // lines, which carry no emoji, find the same kind by the card.
+    data.settings.autoAssign = true;
+    const calls = () => asked.filter(a => !a.url.includes('text-to-speech') && !a.url.includes('/v2/voices')).length, before = calls();
+    assert.match((await say('👨😎 영호 (calm): "여기다."')).url, new RegExp(`/text-to-speech/${OTHER}\\?`), "a new name: his kind's voice");
+    const made = api.ttsData().characters.find(c => c.name === '영호');
+    assert.deepEqual([made?.gender, made?.tags, made?.elevenKey ?? ''], ['male', ['청년', '쿨함', '자신감 있는'], ''], 'the card: what the emoji said, no voice');
+    assert.match((await say('영호 (calm): "또 보자고."')).url, new RegExp(`/text-to-speech/${OTHER}\\?`), 'a later line with no emoji: the same voice');
+    assert.equal(calls(), before, 'nothing but the speech itself was asked for');
+    data.settings.autoAssign = false; data.settings.defaultOnly = false;
     delete data.settings.defaultVoices;
     // A model that reads brackets aloud: the tags are out of what it is sent.
     data.settings.eleven.model = 'eleven_multilingual_v2';

@@ -100,6 +100,9 @@ function graphemes(marks: string): string[] {
 /** Without skin tone or variation selector: 👩🏻 is 👩. */
 const bare = (emoji: string): string => [...emoji].filter(ch => ch !== VS16 && !MODIFIER.test(ch)).join('');
 
+/** Whether one of the emoji is a person (👩 👴 …): what tells a nameless extra's cue (`👩🥺: "대사"`) from a status line (`📱: "…"`). */
+export const hasCuePerson = (marks: string): boolean => graphemes(marks).some(emoji => !!PEOPLE[bare(emoji).split(ZWJ)[0]!]);
+
 export function cueHint(marks: string | undefined): CueHint | null {
   if (!marks) return null;
   let gender: CueHint['gender'], age: readonly string[] = [];

@@ -1,4 +1,5 @@
-import type { TtsCharacter, TtsSettings, TtsVoice } from '../core/tts-types';
+import type { TtsCharacter, TtsSettings, TtsVoice, VoiceSlot } from '../core/tts-types';
+import { KIND_SLOTS, slotEmoji, slotGender, slotName, type KindSlot } from '../domain/tts/default-slots';
 import { bindVoice, boundVoiceKey, OWN_ENGINE_NAME, ownVoiceEngine } from '../domain/tts/engine-voice';
 import { saveTtsData, ttsData, ttsEngine, ttsEngineVoices, updateTtsSettings } from '../storage/tts-store';
 import type { Item } from './lists';
@@ -9,16 +10,30 @@ import { addStore } from './store';
  * card's gender picks one; a card of no gender, the woman's), and the narration (the global narrator card's voice under
  * this engine; with Fish, the 나레이션 voice as well). Each engine keeps its own: switching the engine and back finds
  * them as they were left. Chosen the way a character's voice is: a slot's sheet, then a tap on a voice in the list.
+ *
+ * 기본 목소리만 쓰기 (domain/tts/default-slots.ts): 48 more, one per kind of person (gender, age, manner), shown only
+ * while it is on. A speaker with no voice of their own then reads with their kind's; an empty kind, their gender's.
  */
 type Engine = TtsSettings['engine'];
-export type Slot = 'female' | 'male' | 'narration';
-export const SLOTS: ReadonlyArray<readonly [Slot, string]> = [['female', '여자 기본 목소리'], ['male', '남자 기본 목소리'], ['narration', '나레이션']];
+export type Slot = VoiceSlot | 'narration';
+const BASE: ReadonlyArray<readonly [Slot, string]> = [['female', '여자 기본 목소리'], ['male', '남자 기본 목소리'], ['narration', '나레이션']];
+/** Every slot with the words its sheet is titled with (a kind's: 여 · 청년 · 밝은). */
+const EVERY: ReadonlyArray<readonly [Slot, string]> = [...BASE, ...KIND_SLOTS.map((slot): readonly [Slot, string] => [slot, slotName(slot)])];
+const kindsOn = (): boolean => ready() && ttsData().settings.defaultOnly === true;
+/** The slots on show: the three, and the 48 kinds while 기본 목소리만 쓰기 is on. */
+export const shownSlots = (): ReadonlyArray<readonly [Slot, string]> => (kindsOn() ? EVERY : BASE);
 export const SLOT_ID = 'slot:';
 const ready = (): boolean => { try { ttsData(); return true; } catch { return false; } };
 const narrator = (): TtsCharacter | undefined => ttsData().characters.find(card => card.role === 'narrator' && card.scope === 'global');
 
 /** A slot by the words a sheet or a row names it with. */
-export const slotOf = (label: string): Slot | undefined => SLOTS.find(([, name]) => name === label)?.[0];
+export const slotOf = (label: string): Slot | undefined => EVERY.find(([, name]) => name === label)?.[0];
+/** The words a slot's sheet is titled with, by the slot's id (a tile's). */
+export const slotLabel = (slot: string): string | undefined => EVERY.find(([one]) => one === slot)?.[1];
+/** The tab of the voice list a slot is filled from: 여, 남, or 전체 for the narration. */
+export const slotScope = (slot: Slot | undefined): number => (!slot || slot === 'narration' ? 0 : slotGender(slot) === 'female' ? 1 : 2);
+/** What reads in an emptied slot's place. */
+export const slotEmptied = (slot: Slot): string => (slot === 'narration' || slot === 'female' || slot === 'male' ? '엔진의 기본 목소리로 읽어요' : `${slotName(slotGender(slot))} 목소리로 읽어요`);
 /** The voice key a slot holds now ('' for none). */
 export function slotKey(slot: Slot): string {
   if (!ready()) return '';
@@ -48,25 +63,37 @@ export async function setSlot(slot: Slot, key: string): Promise<void> {
   await saveTtsData();
 }
 
-/** The 기본 목소리 tab of the voice list: one tile per slot, the voice it holds as its words. */
-export function slotTiles(): Item[] {
-  return SLOTS.map(([slot, name]): Item => {
-    const voice = slotVoice(slot);
-    return [name.replace(' 목소리', ''), voice ? voice.name.split(' · ')[0]! : '정하지 않음', voice ? '' : '!비어 있음', `${SLOT_ID}${slot}`, '', '', voice ? [voice.name, voice.tags.slice(0, 4).join(', ')].filter(Boolean).join(' · ') : '누르면 목록에서 골라요'];
+/**
+ * The 기본 목소리 tab of the voice list: one tile per slot, the voice it holds as its words. `find`: the search box,
+ * through the slot's name and its voice's (노인: the twelve kinds of that age).
+ */
+export function slotTiles(find = ''): Item[] {
+  const needle = find.trim().toLowerCase();
+  return shownSlots().flatMap(([slot, name]): Item[] => {
+    const voice = slotVoice(slot), kind = slot !== 'narration' && slot !== 'female' && slot !== 'male';
+    // A kind's name without its spaces (여·어린애·보통): spaced, a tile's foot cut the manner off, the one word that
+    // tells two tiles apart. A search may be typed either way, or as plain words (여 노인).
+    const short = kind ? name.replaceAll(' · ', '·') : name.replace(' 목소리', '');
+    if (needle && ![name, short, name.replaceAll(' · ', ' '), voice?.name ?? ''].some(text => text.toLowerCase().includes(needle))) return [];
+    // A kind's words in the tile, whole (they wrap there; on a phone the foot cuts even the short name), after the two
+    // emoji that lead to it: forty-eight tiles saying 「누르면 골라요」 said nothing.
+    const words = kind ? `${slotEmoji(slot as KindSlot)} ${name}` : '';
+    const blurb = voice ? [words, voice.name, kind ? '' : voice.tags.slice(0, 4).join(', ')].filter(Boolean).join(' · ') : words || '누르면 목록에서 골라요';
+    return [[short, voice ? voice.name.split(' · ')[0]! : '정하지 않음', voice ? '' : '!비어 있음', `${SLOT_ID}${slot}`, '', '', blurb]];
   });
 }
-/** The badge a voice's tile wears for the slots it fills (여 기본, 남 기본, 나레이션). */
+/** The badge a voice's tile wears for the slots it fills (여 기본, 남 기본, 나레이션; a kind's: 여 · 청년 · 밝은). Past two: the first and how many more. */
 export function slotBadge(key: string): string {
   if (!ready()) return '';
-  const names: Record<Slot, string> = { female: '여 기본', male: '남 기본', narration: '나레이션' };
-  return SLOTS.filter(([slot]) => slotKey(slot) === key).map(([slot]) => names[slot]).join(' · ');
+  const names = shownSlots().filter(([slot]) => slotKey(slot) === key).map(([slot]) => (slot === 'narration' ? '나레이션' : slotName(slot).replaceAll(' · ', ' ')));
+  return names.length > 2 ? `${names[0]} 외 ${names.length - 1}` : names.join(' · ');
 }
 /** The engine the slots are for, said in the section's title. */
 export const defaultVoiceEngine = (): string => (ready() ? (ownVoiceEngine(ttsEngine()) ? OWN_ENGINE_NAME[ttsEngine() as Exclude<Engine, 'fish'>] : 'Fish Audio') : '');
 
 /**
  * A slot's sheet also says how its voice reads: 빠르기, 번역 and (Fish) 목소리 모델, as a character's 이 캐릭터만 does.
- * The woman's and the man's are kept in the settings (any engine); the narration's are the global narrator card's own,
+ * The woman's, the man's and each kind's are kept in the settings (any engine); the narration's are the global narrator card's own,
  * which is where 1.x kept them. Rows read and write `dfv:<field>` for the slot whose sheet is open.
  */
 let openSlot: Slot | undefined;

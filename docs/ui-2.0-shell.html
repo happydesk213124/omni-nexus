@@ -2098,6 +2098,10 @@ SHEETS.nai.sections[1].adv = [
   /* 소리 › 읽지 않을 것 › 고급: 다른 모듈이 글에 남기는 표시(음량모듈의 SD(18): …)를 줄을 나누기 전에 뺀다 (domain/tts/line-rules.ts) */
   AREAS.sound.sections.find(sec => sec.t === '읽지 않을 것').adv.push({ n: '빼고 읽을 정규식', k: 'area', v: '', ph: '한 줄에 하나 · 패턴, 또는 패턴 => 바꿀 말',
     say: '다른 모듈이 글에 남기는 표시를 읽기 전에 빼요. 한 줄에 하나씩 정규식을 적어요. 「패턴」이면 맞는 곳을 지우고, 「패턴 => 바꿀 말」이면 바꿔요($1도 돼요). 소리 · 번역 · 채팅의 ▶ · 옴니 뷰어 자막에 다 적용돼요. 틀린 줄은 건너뛰어요.' });
+  /* 기본 목소리만 쓰기 (domain/tts/default-slots.ts): 새 인물의 목소리를 모델이 고르지 않는다. 기본 목소리 탭에 성별 · 나이 · 성격 48칸이 생기고, 대사 앞 이모지 두 개가 가리키는 칸의 목소리로 읽는다 */
+  AREAS.sound.sections.find(sec => sec.t === '새 인물의 목소리').rows.push({ n: '기본 목소리만 쓰기', k: 'sw', v: false,
+    say: '새 인물의 목소리를 모델이 고르지 않아요. 목소리 › 기본 목소리 탭에 성별 · 나이 · 성격별 48칸이 생기고, 대사 앞 이모지 두 개에 맞는 칸의 목소리로 읽어요. 이름 없는 인물은 이모지만으로 말해요. JEV · 임베딩 · 글 모델을 부르지 않고, 위의 고르는 방법은 쓰이지 않아요. 비어 있는 칸은 여 · 남 기본 목소리로 읽어요.',
+    kids: [{ n: '48칸 채우기', k: 'nav', open: 'voices', arg: '기본 목소리', note: '목소리 › 기본 목소리' }] });
   /* 기본 목소리 (목소리 목록의 기본 목소리 탭): 쓰는 엔진의 목록에서 고른다. 성별이 남자인 캐릭터는 남자 기본, 나머지는 여자 기본, 나레이션은 나레이션 카드 (ui2/default-voices.ts) */
   // No section of its own in 소리: the voice list's 기본 목소리 tab holds the three slots, and a tile opens this sheet.
   SHEETS.defVoice = { title: arg => arg, sub: '바로 저장', foot: [['▶ 듣기', 'pri'], ['비우기', 'bad']], sections: [{ t: '', rows: [
@@ -2108,7 +2112,7 @@ SHEETS.nai.sections[1].adv = [
     { id: 'dfvLanguage', n: '번역', k: 'sel', v: '', o: [['', '전체 설정대로'], ['original', '안 함'], ['ja', '일본어'], ['en', '영어'], ['ko', '한국어']], say: '이 목소리로 읽는 대사를 이 말로 옮겨 읽어요. 캐릭터가 따로 정한 번역이 있으면 그걸 써요.' },
     { id: 'dfvModel', n: '목소리 모델', k: 'sel', v: '', o: [['', '전체 설정대로'], ['s3-pro', 's3-pro'], ['s3-pro-free', 's3-pro-free'], ['s2.1-pro', 's2.1-pro'], ['s2-pro', 's2-pro'], ['s1', 's1'], ['drama-3', 'drama-3']], when: ['dfvFish', ['1']], say: 'Fish Audio로 읽을 때 쓰는 모델이에요.' },
   ] }] };
-  // The voice list's fourth tab: the three slots as tiles.
+  // The voice list's fourth tab: the three slots as tiles (and the 48 kinds while 기본 목소리만 쓰기 is on).
   SHEETS.voices.lib.scope = ['전체', '여', '남', '기본 목소리', '폴더별'];
   SHEETS.voices.lib.noAdd = [3];
   // Three tabs: 전체 (전체 · 폴더별), 기본 목소리 (the slots beside 전체), 성별 (여 · 남). The numbers stay, so a tab's place
@@ -2669,6 +2673,7 @@ const BIND = [
   ["sound/새 인물의 목소리/고를 때 대화도 보여 주기", "tts:assignWithChat", { v: true }],
   ["sound/새 인물의 목소리/첫 대사 이모지로 고르기", "tts:cueEmoji", { v: false }],
   ["sound/새 인물의 목소리/JEV에게 전할 말", "tts:jevNote", { v: '' }],
+  ["sound/새 인물의 목소리/기본 목소리만 쓰기", "tts:defaultOnly", { v: false }],
   ["sound/번역해서 듣기/번역", "tts:translation.provider", { v: 'google-free', special: 'trProvider', on: ['llm', 'google-free', 'google', 'deepl'], o: [['off', '안 함'], ['llm', '글 모델 (LLM)'], ['google-free', 'Google · 무료'], ['google', 'Google Cloud'], ['deepl', 'DeepL']] }],
   ["sound/번역해서 듣기/번역>어느 말로", "tts:translation.language", { v: 'ja', special: 'trLang' }],
   ["sound/번역해서 듣기/번역>어느 말로>언어 코드", "tts:translation.language", { v: '' }],
@@ -3041,6 +3046,7 @@ const SAY = {
   '고르는 방법': '목록에서 어울리는 것을 누가 고를지예요.',
   '고를 때 대화도 보여 주기': '대화를 보여 주면 더 어울리게 골라요.',
   '첫 대사 이모지로 고르기': '모델이 나이·성별을 이모지로 알려 줘요.',
+  '기본 목소리만 쓰기': '모델 없이, 이모지에 맞는 48칸의 목소리로 읽어요.',
   '번역': '다른 나라 말로 바꿔서 읽어요.',
   '목소리가 나올 때': '목소리에 묻히지 않게 음악을 줄여요.',
   '곡이 바뀔 때 겹치기': '앞 곡과 뒷 곡이 겹치는 시간이에요.',

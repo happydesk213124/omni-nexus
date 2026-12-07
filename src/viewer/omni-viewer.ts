@@ -638,7 +638,7 @@ let parsedFor = '', parsed: TtsSegment[] = [];
 /** A scene's TTS request; null when it is not voiced (voice off, narration off, no segment). */
 function requestOf(scene: ViewerScene): TtsRequest | null {
   if (!viewerPrefs().voice || !context || !scene.segmentId || !ttsData().settings.enabled) return null;
-  if (unlit(scene) && ttsData().settings.narration === false) return null;
+  if (withNarration(scene) && ttsData().settings.narration === false) return null;
   if (parsedFor !== source) { parsedFor = source; parsed = named(parseTtsMessage(source)); if (viewerPrefs().revealBase64) parsed = revealSegments(parsed); }
   const segment = parsed.find(s => s.id === scene.segmentId);
   return segment ? { context, messageId: messageId(), sourceKey: cueLineKey(source.slice(segment.start, segment.end)), segment } : null;
@@ -872,6 +872,8 @@ async function backToViewer(closeWindow: boolean): Promise<void> {
  * and voiced only while 나레이션 is on (ttsWithNarration, by the scene).
  */
 const unlit = (scene: ViewerScene | undefined): boolean => scene?.kind === 'narration' || (scene?.kind === 'line' && !scene.speaker);
+/** Voiced only while 나레이션 is on: those, but for a nameless extra's line (its emoji choose a voice of its own). */
+const withNarration = (scene: ViewerScene | undefined): boolean => unlit(scene) && !scene?.extra;
 function resolveName(speaker: string): string {
   const person = context ? resolveTtsSpeaker(speaker, ttsData().characters, context.rosterScope) : null;
   return person?.name || speaker;
@@ -2085,12 +2087,12 @@ async function toggleNarration(): Promise<void> {
   // TTS 나레이션 itself: one style outside the chat, no module write (the TTS viewer's own switch).
   const on = ttsData().settings.narration === false;
   await updateTtsSettings({ narration: on });
-  if (!on && unlit(scenes[at])) omniTts.stop();
+  if (!on && withNarration(scenes[at])) omniTts.stop();
   parsedFor = '';
   if (on && !streaming && messageIndex >= 0) await load(messageIndex, true);
   await restyle();
   const scene = scenes[at];
-  if (on && unlit(scene)) voice(scene);
+  if (on && withNarration(scene)) voice(scene);
 }
 async function toggleBgm(): Promise<void> {
   await toggleMusic().catch(error => dbg('viewer.bgm', { message: String(error) }, 'warn'));

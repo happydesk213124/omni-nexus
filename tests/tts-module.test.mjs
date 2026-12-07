@@ -205,6 +205,18 @@ test('name, tone and the emoji before the name hide each on their own, and the l
   assert.equal(shown({hideTone:true},cue),'👩🥺 하린: "안녕."');
   assert.equal(shown({hideName:true,hideTone:true,hideEmoji:true},cue),'"안녕."');
   assert.equal(shown({hideName:true,hideEmoji:true},cue),'(soft tone) "안녕."','as 화자 이름 숨기기 alone once showed it');
+  // A nameless extra's cue (the emoji alone): never read as a name; each part hides by its own switch.
+  const extra='👨😎 (calm): "다음 분."',bare='👵😊: "어서 오렴."';
+  assert.equal(shown({},extra),extra);
+  assert.equal(shown({hideName:true},extra),extra,'no name to hide: the emoji are not one');
+  assert.equal(shown({hideTone:true},extra),'👨😎: "다음 분."');
+  assert.equal(shown({hideEmoji:true},extra),'(calm) "다음 분."');
+  assert.equal(shown({hideTone:true,hideEmoji:true},extra),'"다음 분."');
+  assert.equal(shown({hideEmoji:true},bare),'"어서 오렴."');
+  assert.equal(shown({hideName:true,hideTone:true},bare),bare);
+  assert.equal(shown({hideName:true},'???: "누구냐."'),'"누구냐."','a name of marks is still a name');
+  const extraHtml=apply(extra,api.ttsModule({...visible,hideEmoji:true,hideTone:true}).regex);
+  assert.deepEqual(kinds(extraHtml),['dialogue']);assert.deepEqual(bound(extraHtml,extra).map(s=>[s?.text,s?.marks]),[['다음 분.','👨😎']]);
   const html=apply(cue,api.ttsModule({...visible,hideEmoji:true}).regex);
   assert.deepEqual(kinds(html),['dialogue']);assert.deepEqual(bound(html,cue).map(s=>s?.text),['안녕.']);
   // Saves from before the switch: 화자 이름 숨기기 hid the emoji too, and still does until it is set apart.

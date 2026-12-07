@@ -31,6 +31,8 @@ export interface ViewerScene {
   segmentId?: string;
   /** The costume its cue names (`이름_2`); absent, the default one. */
   costume?: number;
+  /** A nameless extra's line (`👩🥺: "대사"`): nobody named, but voiced whatever 나레이션 says (its emoji choose the voice). */
+  extra?: true;
   cg?: ViewerCg;
 }
 
@@ -95,7 +97,7 @@ export function buildScenes(raw: string, segments: readonly TtsSegment[], words:
     }
     // `"대사"` with nobody named is a line too (quoted; voiced while 나레이션 is on): no name, no face.
     const said = line || (s.kind === 'dialogue' && !s.monologue);
-    out.push({ id: `l:${s.id}`, kind: said ? 'line' : 'narration', speaker: line ? s.speaker : '', face, text: voiceTags ? withoutVoiceTags(s.text, voiceTags) : s.text, start: s.start, end: s.end, segmentId: s.id, ...(line && s.costume ? { costume: s.costume } : {}) });
+    out.push({ id: `l:${s.id}`, kind: said ? 'line' : 'narration', speaker: line ? s.speaker : '', face, text: voiceTags ? withoutVoiceTags(s.text, voiceTags) : s.text, start: s.start, end: s.end, segmentId: s.id, ...(line && s.costume ? { costume: s.costume } : {}), ...(said && !line && s.marks ? { extra: true as const } : {}) });
   }
   flushImages(Infinity);
   return out;

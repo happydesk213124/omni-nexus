@@ -6,6 +6,7 @@ import { BGM_CUE_SCENE_MAX, bgmMarkers } from '../sound/tags';
 import { sfxHits, withSfxHint, withoutSfx } from '../sound/audio';
 import { INLINE_CAST_MASK_SOURCE, INLINE_SHOT_MASK_SOURCE, INLINE_WAIT_BLOCK_SOURCE, PLACE_MARKER_SOURCE } from '../prompt/inline-shot-pattern';
 import { NUDE_COSTUME } from '../emotion/emotions';
+import { hasCuePerson } from './cue-emoji';
 
 /** Sound cues to list with the spoken lines: BGM markers and the effect rules in use. */
 /** storySpan: paragraphs with words each side of an effect's line in its story (1 to 3; absent, 1). */
@@ -64,7 +65,11 @@ export function cueHeader(value:string): {speaker:string;tone:string;costume?:nu
   // name, a sentence (말을 마치자마자 … 싶어졌다. '아, 바보 같다.') was a speaker, and a TTS character was made of it.
   else if(!colon)return null;
   const speaker=prefix.replace(/^[\s*\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D]+/u,'').replace(/\*+$/,'').trim();
-  if(!speaker||speaker.length>80||!/[\p{L}\p{N}]/u.test(speaker)||/[<>:："“”(){}\[\]|#!`~]/.test(speaker))return null;
+  // `\uD83D\uDC69\uD83E\uDD7A: "\uB300\uC0AC"`: nobody named, the two emoji alone (a nameless extra; the cue prompt's form under \uAE30\uBCF8 \uBAA9\uC18C\uB9AC\uB9CC \uC4F0\uAE30).
+  // A line all the same, spoken by the default voice the emoji say. Only with a person among them: `\uD83D\uDCF1: "\u2026"` is a
+  // status line, held back as before.
+  if(!speaker){const only=LEAD_EMOJI.exec(prefix)?.[0].replace(/[\s*]/g,'');return only&&hasCuePerson(only)?{speaker:'',tone,marks:only}:null;}
+  if(speaker.length>80||!/[\p{L}\p{N}]/u.test(speaker)||/[<>:："“”(){}\[\]|#!`~]/.test(speaker))return null;
   // `이름_2`: the costume the speaker wears, by its number in their illustration character's list (`_0`, the default, as none).
   // `이름_nude` (감정 에셋's 기본 nude): naked, kept under its own number; whoever may not be drawn so stays dressed (the viewer).
   // 첫 대사 이모지 (cue-emoji.ts): what stood before the name is kept with the line.

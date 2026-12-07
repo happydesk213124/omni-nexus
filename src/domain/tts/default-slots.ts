@@ -1,0 +1,78 @@
+/**
+ * 기본 목소리 48칸: beside the woman's and the man's default, one voice per kind of person, a kind being a gender (2),
+ * an age (4) and a manner (6). With 「기본 목소리만 쓰기」 on, a speaker with no voice of their own reads with the voice
+ * of their kind, found from what is already known of them (a card's gender and tags, or the emoji a line opened with):
+ * no model is asked. An empty kind falls back to its gender's default.
+ *
+ * The words here are the ones 첫 대사 이모지 gives (cue-emoji.ts) and the voice library's ages. Every word that table
+ * can give is placed below, the plain ones too: a word left out would read as 보통 without anyone having decided so
+ * (tests/default-slots).
+ */
+import type { VoiceSlot, VoiceSlotAge as SlotAge, VoiceSlotGender as SlotGender, VoiceSlotMood as SlotMood } from '../../core/tts-types';
+
+export type { VoiceSlot, SlotAge, SlotGender, SlotMood };
+export const SLOT_GENDERS: readonly SlotGender[] = ['female', 'male'];
+export const SLOT_AGES: readonly SlotAge[] = ['child', 'young', 'middle', 'elder'];
+export const SLOT_MOODS: readonly SlotMood[] = ['plain', 'bright', 'timid', 'cool', 'sly', 'rough'];
+/** A kind's slot. (The narration is no slot here: it is the narrator card's voice.) */
+export type KindSlot = `${SlotGender}.${SlotAge}.${SlotMood}`;
+
+export const SLOT_GENDER_NAME: Record<SlotGender, string> = { female: '여', male: '남' };
+export const SLOT_AGE_NAME: Record<SlotAge, string> = { child: '어린애', young: '청년', middle: '중년', elder: '노인' };
+export const SLOT_MOOD_NAME: Record<SlotMood, string> = { plain: '보통', bright: '밝은', timid: '소심', cool: '쿨', sly: '영악', rough: '거친' };
+
+export const KIND_SLOTS: readonly KindSlot[] = SLOT_GENDERS.flatMap(gender => SLOT_AGES.flatMap(age => SLOT_MOODS.map((mood): KindSlot => `${gender}.${age}.${mood}`)));
+const ALL = new Set<string>([...SLOT_GENDERS, ...KIND_SLOTS]);
+export const isVoiceSlot = (key: unknown): key is VoiceSlot => typeof key === 'string' && ALL.has(key);
+export const slotGender = (slot: VoiceSlot): SlotGender => (slot.startsWith('male') ? 'male' : 'female');
+/** 여 · 청년 · 밝은 (a gender's default: 여 기본). */
+export function slotName(slot: VoiceSlot): string {
+  const [gender, age, mood] = slot.split('.') as [SlotGender, SlotAge | undefined, SlotMood | undefined];
+  return age && mood ? `${SLOT_GENDER_NAME[gender]} · ${SLOT_AGE_NAME[age]} · ${SLOT_MOOD_NAME[mood]}` : `${SLOT_GENDER_NAME[gender]} 기본`;
+}
+
+/**
+ * The two emoji that lead to a kind: the age-gender ones the cue prompt names, and one manner emoji each (the six the
+ * prompt gives under 기본 목소리만 쓰기). Shown on an empty kind's tile, and read back to the same kind (tests/default-slots).
+ */
+const AGE_EMOJI: Record<SlotGender, Record<SlotAge, string>> = {
+  female: { child: '👧', young: '👩', middle: '👩\u200d🦰', elder: '👵' },
+  male: { child: '👦', young: '👨', middle: '👨\u200d🦰', elder: '👴' },
+};
+export const SLOT_MOOD_EMOJI: Record<SlotMood, string> = { plain: '🙂', bright: '😄', timid: '🥺', cool: '😎', sly: '😏', rough: '😠' };
+export function slotEmoji(slot: KindSlot): string {
+  const [gender, age, mood] = slot.split('.') as [SlotGender, SlotAge, SlotMood];
+  return AGE_EMOJI[gender][age] + SLOT_MOOD_EMOJI[mood];
+}
+
+const AGE_WORDS: Record<string, SlotAge> = { 어린이: 'child', '10대': 'young', 청년: 'young', 성인: 'middle', 중년: 'middle', 성숙한: 'middle', 노인: 'elder' };
+const MOOD_WORDS: Record<string, SlotMood> = {};
+const place = (mood: SlotMood, words: string): void => { for (const word of words.split(',')) MOOD_WORDS[word.trim()] = mood; };
+// 보통: warm, calm or simply how a voice sounds (its pitch, its pace), none of which is a manner of its own.
+place('plain', '친근한, 차분함, 따뜻한, 부드러운, 편안한, 감정 표현이 풍부한, 친밀한, 순진한, 순수한, 지적인, 전문가, 우아한, 고풍스러운, 상냥한, 다정한, 드라마틱, 몽환적인, 신비로운, 존댓말, 높음, 맑은, 낮음, 깊은, 달콤한, 소프트, 빠른 말투, 또박또박, 느릿느릿, 느림, 나른한, 피곤한, 영웅적인');
+place('bright', '밝은, 명랑한, 활기찬, 텐션 높은, 신난, 아이돌, 열정적인, 수다스러운, 애교, 귀여운, 엉뚱한, 허당, 당당한');
+place('timid', '소심한, 수줍은, 겁먹은, 울먹이는, 슬픈, 찡찡대는, 우울한');
+place('cool', '쿨함, 무덤덤한, 단조로운, 냉철한, 차가운, 과묵한, 무뚝뚝한, 도도한, 귀찮은, 기계적인, 어두운, 자신감 있는, 진지한, 권위 있는, 위엄 있는, 오만한');
+place('sly', '장난기 있는, 능글맞은, 여유로운, 요염한, 섹시한, 얀데레');
+place('rough', '거친 목소리, 툴툴대는, 츤데레, 화난, 광기, 허스키, 악당');
+
+/** Whether a tag word has a place here: an age, or a manner (보통 included). */
+export const slotWordKnown = (word: string): boolean => word in AGE_WORDS || word in MOOD_WORDS;
+/** The age the tags say (the first that says one); nobody's age said: 청년. */
+export function slotAge(tags: readonly string[]): SlotAge {
+  for (const tag of tags) { const age = AGE_WORDS[tag]; if (age) return age; }
+  return 'young';
+}
+/** The manner: the first tag that says one other than 보통. A tag that says none (an emoji kept as it is) is passed by. */
+export function slotMood(tags: readonly string[]): SlotMood {
+  for (const tag of tags) { const mood = MOOD_WORDS[tag]; if (mood && mood !== 'plain') return mood; }
+  return 'plain';
+}
+/**
+ * The slots to try for someone, in order. `kinds` (기본 목소리만 쓰기): their kind first, then their gender's default;
+ * without it the gender's default alone, as it always was. A gender that is not a man's is a woman's.
+ */
+export function voiceSlots(gender: unknown, tags: readonly string[] | undefined, kinds: boolean): VoiceSlot[] {
+  const base: SlotGender = gender === 'male' ? 'male' : 'female';
+  return kinds ? [`${base}.${slotAge(tags ?? [])}.${slotMood(tags ?? [])}`, base] : [base];
+}

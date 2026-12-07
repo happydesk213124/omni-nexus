@@ -37,7 +37,7 @@ import { runShell, shellCss, shellMarkup } from './shell.generated';
 import { act as backupAct, bundleOptions, loadBundles } from './backup';
 import { act as buttonAct, cacheNote, drawPicture } from './buttons';
 import { likenessSent, type SentLine } from './likeness';
-import { defaultVoiceEngine, showSlot, SLOT_ID, SLOTS, setSlot, slotLanguages, slotOf, slotRates, slotState, slotVoice } from './default-voices';
+import { defaultVoiceEngine, showSlot, SLOT_ID, setSlot, slotEmptied, slotLabel, slotLanguages, slotOf, slotRates, slotScope, slotState, slotVoice } from './default-voices';
 import { ttsEngine } from '../storage/tts-store';
 import { audition } from '../tts-ui/common';
 import { act, body, confirm, done, seen, sheetBelow, slotNow, state, type Sheet, type Ui } from './sheets';
@@ -134,7 +134,9 @@ const HOOKS = {
     if (sheet && !prepared.has(sheet)) {
       prepared.add(sheet); listOf(sheet)?.open?.(String(sheet.arg || ''));
       // The voice list opened to fill a 기본 목소리 slot opens on that slot's gender (the narration's, on 전체).
-      if (sheet.key === 'voices' && stack?.at(-2)?.key === 'defVoice' && api) { const slot = slotOf(String(stack.at(-2)?.arg || '')); api.SCOPE['목소리'] = slot === 'female' ? 1 : slot === 'male' ? 2 : 0; }
+      if (sheet.key === 'voices' && stack?.at(-2)?.key === 'defVoice' && api) api.SCOPE['목소리'] = slotScope(slotOf(String(stack.at(-2)?.arg || '')));
+      // A row that names the 기본 목소리 tab (소리's, the engine sheet's) opens the list on it.
+      else if (sheet.key === 'voices' && sheet.arg === '기본 목소리' && api) api.SCOPE['목소리'] = 3;
       if (sheet.key === 'note') { void loadChatNote(); void loadNotePresets(); }
       if (sheet.key === 'charFolder') openFolder(String(sheet.arg || ''));
       // 업데이트 내역 seen: the version chip's dot goes (on this device).
@@ -211,6 +213,9 @@ const HOOKS = {
     // A slot's sheet: whose 빠르기 · 번역 · 모델 its rows are, and the model only while Fish speaks.
     if (sheet?.key === 'defVoice') {
       showSlot(slotOf(String(sheet.arg || '')));
+      // The list under it (the 목소리 screen, or its sheet) is on 기본 목소리 again: picking a voice moved the list to
+      // 여 · 남, and going back would land there, a tab away from the next slot to fill.
+      if (api) api.SCOPE['목소리'] = 3;
       if (R.dfvRate) R.dfvRate.o = slotRates();
       if (R.dfvLanguage) R.dfvLanguage.o = slotLanguages();
       V.dfvFish = ttsEngine() === 'fish' ? '1' : '0';
@@ -336,7 +341,7 @@ const HOOKS = {
       const slot = slotOf(String(sheet.arg || '')), ui = api;
       if (!slot) return false;
       if (name === '▶ 듣기') { const voice = slotVoice(slot); if (!voice) { ui.toast('아직 고른 목소리가 없어요'); return true; } void audition(voice.fishId, 0, { engine: ttsEngine() }).catch(error => ui.toast(String((error as Error)?.message || error).slice(0, 140))); return true; }
-      if (name === '비우기') { void setSlot(slot, '').then(() => { ui.toast('비웠어요 · 엔진의 기본 목소리로 읽어요'); ui.redraw(); }); return true; }
+      if (name === '비우기') { void setSlot(slot, '').then(() => { ui.toast(`비웠어요 · ${slotEmptied(slot)}`); ui.redraw(); }); return true; }
     }
     // 인물: a person opens in the 캐릭터 sheet over the note (back comes to it), or is taken out of their roster.
     if (sheet?.key === 'note' && api) {
@@ -617,7 +622,7 @@ const HOOKS = {
     // Picking for a slot: the slots themselves are no voice to pick.
     if (key === '목소리' && id.startsWith(SLOT_ID) && opened?.key === 'voices' && sheetBelow()?.key === 'defVoice') { api?.toast('여 · 남 · 전체 탭에서 목소리를 골라요'); return true; }
     // 목소리 › 기본 목소리: a slot's tile opens its sheet, as a character's 목소리 tab.
-    if (key === '목소리' && id.startsWith(SLOT_ID) && api) { const slot = SLOTS.find(([one]) => one === id.slice(SLOT_ID.length)); if (slot) api.openSheet('defVoice', slot[1]); return true; }
+    if (key === '목소리' && id.startsWith(SLOT_ID) && api) { const label = slotLabel(id.slice(SLOT_ID.length)); if (label) api.openSheet('defVoice', label); return true; }
     // The voice list opened from a slot's sheet: a tap fills the slot and goes back.
     if (key === '목소리' && opened?.key === 'voices' && sheetBelow()?.key === 'defVoice' && !id.startsWith(SLOT_ID)) {
       const slot = slotOf(String(sheetBelow()?.arg || ''));

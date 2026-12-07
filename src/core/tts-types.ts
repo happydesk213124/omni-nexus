@@ -89,6 +89,11 @@ export interface TtsSegment {
   start: number;
   end: number;
 }
+/** 기본 목소리's slots (domain/tts/default-slots.ts): a gender's default, or one of the 48 kinds (gender, age, manner). */
+export type VoiceSlotGender = 'female' | 'male';
+export type VoiceSlotAge = 'child' | 'young' | 'middle' | 'elder';
+export type VoiceSlotMood = 'plain' | 'bright' | 'timid' | 'cool' | 'sly' | 'rough';
+export type VoiceSlot = VoiceSlotGender | `${VoiceSlotGender}.${VoiceSlotAge}.${VoiceSlotMood}`;
 export interface TtsSettings {
   enabled: boolean;
   narration: boolean;
@@ -177,13 +182,20 @@ export interface TtsSettings {
    * 기본 목소리, per engine: the voice (its key in that engine's list) a card with none of its own speaks with, by the
    * card's gender (a man's; everyone else, a woman's). Unset, the engine's own default voice above.
    */
-  defaultVoices?: Partial<Record<'fish' | 'irodori' | 'gemini' | 'elevenlabs' | 'qwen3' | 'voicevox', { female?: string; male?: string }>>;
+  defaultVoices?: Partial<Record<'fish' | 'irodori' | 'gemini' | 'elevenlabs' | 'qwen3' | 'voicevox', Partial<Record<VoiceSlot, string>>>>;
   /**
-   * How the woman's and the man's default voice read, whatever the engine: 빠르기, 번역 (a language, or 'original'
+   * 기본 목소리만 쓰기: beside the woman's and the man's default there is one voice per kind of person (48: gender, age,
+   * manner; domain/tts/default-slots.ts), and a speaker with no voice of their own reads with their kind's. Nobody's
+   * voice is chosen by a model: no JEV, no embedding, no LLM, no voice designed. The cue prompt asks for the two emoji
+   * (as 첫 대사 이모지 does) and lets a nameless extra speak with the emoji alone.
+   */
+  defaultOnly?: boolean;
+  /**
+   * How a default voice (the woman's, the man's, a kind's) reads, whatever the engine: 빠르기, 번역 (a language, or 'original'
    * for none) and the Fish model. Used only for a line spoken with that default voice, and only where the card left
    * the same thing empty. (The narration's are on the global narrator card, as 1.x keeps them.)
    */
-  defaultVoiceStyle?: Partial<Record<'female' | 'male', { rate?: number; language?: string; model?: string }>>;
+  defaultVoiceStyle?: Partial<Record<VoiceSlot, { rate?: number; language?: string; model?: string }>>;
   /**
    * Irodori-TTS-Server: self-hosted, the OpenAI speech API, Japanese only. `voice` is the server's voice every line
    * speaks with. The server makes one line at a time unless it is set up for more, hence its own `concurrency`.

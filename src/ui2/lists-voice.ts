@@ -45,8 +45,9 @@ const idOf = (input: string): string => (ttsEngine() === 'fish' ? fishVoiceId(in
 const BY_FOLDER = 4;
 function items(query: Query): Item[] {
   if (!ready()) return [];
-  // 기본 목소리 (the fourth tab): the woman's, the man's and the narration's slot, each opening its own sheet.
-  if (query.scope === 3) return slotTiles();
+  // 기본 목소리 (the fourth tab): the woman's, the man's and the narration's slot (and the 48 kinds while 기본 목소리만
+  // 쓰기 is on), each opening its own sheet.
+  if (query.scope === 3) return slotTiles(query.find);
   // A folder is only ever open in 폴더별: left for another tab, a voice made there would land in a folder not on show.
   if (query.scope !== BY_FOLDER) inside = '';
   const scoped = voices().filter(voice => query.scope === 0 || query.scope === BY_FOLDER || voice.gender === (query.scope === 1 ? 'female' : 'male'));

@@ -1,5 +1,6 @@
 import { geminiPrebuiltVoices } from '../domain/tts/gemini-voices';
-import type { TtsCharacter, TtsData, TtsSettings, TtsVoice } from '../core/tts-types';
+import type { TtsCharacter, TtsData, TtsSettings, TtsVoice, VoiceSlot } from '../core/tts-types';
+import { isVoiceSlot } from '../domain/tts/default-slots';
 import { ownVoiceEngine, ownVoices } from '../domain/tts/engine-voice';
 import { irodoriPresetRows } from '../domain/tts/irodori-presets';
 import { ttsDefaults, TTS_DEFAULT_EXCLUDES } from '../config/tts-defaults';
@@ -90,17 +91,19 @@ export function normalizeTtsSettings(raw: Partial<TtsSettings>): TtsSettings {
   if (typeof result.voicevox.url !== 'string') result.voicevox.url = defaults.voicevox.url;
   if (typeof result.voicevox.voice !== 'string') result.voicevox.voice = '';
   result.voicevox.concurrency = Math.floor(clamp(result.voicevox.concurrency, 1, 5, 1));
-  // 기본 목소리: per engine, a woman's and a man's voice key; anything else is left out.
+  // 기본 목소리: per engine, a voice key for the woman's and the man's default and for each of the 48 kinds; anything else is left out.
   { const raw = result.defaultVoices && typeof result.defaultVoices === 'object' ? result.defaultVoices as Record<string, unknown> : {}, kept: NonNullable<TtsSettings['defaultVoices']> = {};
     for (const engine of ENGINES) { const row = raw[engine] && typeof raw[engine] === 'object' ? raw[engine] as Record<string, unknown> : null; if (!row) continue;
-      const pick = { ...(typeof row.female === 'string' && row.female ? { female: row.female.slice(0, 200) } : {}), ...(typeof row.male === 'string' && row.male ? { male: row.male.slice(0, 200) } : {}) };
+      const pick: Partial<Record<VoiceSlot, string>> = {};
+      for (const [slot, key] of Object.entries(row)) if (isVoiceSlot(slot) && typeof key === 'string' && key) pick[slot] = key.slice(0, 200);
       if (Object.keys(pick).length) kept[engine as keyof typeof kept] = pick; }
     if (Object.keys(kept).length) result.defaultVoices = kept; else delete result.defaultVoices; }
   { const raw = result.defaultVoiceStyle && typeof result.defaultVoiceStyle === 'object' ? result.defaultVoiceStyle as Record<string, unknown> : {}, kept: NonNullable<TtsSettings['defaultVoiceStyle']> = {};
-    for (const slot of ['female', 'male'] as const) { const row = raw[slot] && typeof raw[slot] === 'object' ? raw[slot] as Record<string, unknown> : null; if (!row) continue;
+    for (const slot of Object.keys(raw).filter(isVoiceSlot)) { const row = raw[slot] && typeof raw[slot] === 'object' ? raw[slot] as Record<string, unknown> : null; if (!row) continue;
       const rate = Number(row.rate), style = { ...(row.rate !== undefined && row.rate !== '' && Number.isFinite(rate) && rate > 0 ? { rate: clamp(rate, 0.25, 4, 1) } : {}), ...(typeof row.language === 'string' && row.language.trim() ? { language: row.language.trim().slice(0, 40) } : {}), ...(typeof row.model === 'string' && row.model.trim() ? { model: row.model.trim().slice(0, 80) } : {}) };
       if (Object.keys(style).length) kept[slot] = style; }
     if (Object.keys(kept).length) result.defaultVoiceStyle = kept; else delete result.defaultVoiceStyle; }
+  result.defaultOnly = result.defaultOnly === true;
   result.eleven = { ...defaults.eleven, ...result.eleven };
   for (const field of ['key', 'model', 'voice'] as const) if (typeof result.eleven[field] !== 'string') result.eleven[field] = defaults.eleven[field];
   if (!result.eleven.model.trim()) result.eleven.model = defaults.eleven.model;

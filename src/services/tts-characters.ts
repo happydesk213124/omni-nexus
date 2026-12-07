@@ -147,6 +147,8 @@ const failed = new Map<string, number>();
 export function ensureTtsSpeakers(context: TtsChatContext, names: string[], current: () => boolean, messageIds: string[] = [], marks: ReadonlyMap<string, string> = new Map()): Promise<void> {
   if (!ttsData().settings.autoAssign || !names.length || !current()) return Promise.resolve();
   const data = ttsData();
+  // 기본 목소리만 쓰기: nobody's voice is chosen, so no model is asked (no JEV, no embedding, no LLM, no voice designed).
+  if (data.settings.defaultOnly) return noteSpeakers(context, names, marks);
   // A voice is designed on Google's own routes only: through OpenRouter a new person takes one from the list as with 고르는 모델.
   if (data.settings.engine === 'gemini' && data.settings.gemini.assign === 'design' && data.settings.gemini.via !== 'openrouter') return ensureOwnVoices(context, names, current, messageIds, marks);
   return ensureListedVoices(context, names, current, messageIds, marks);
@@ -163,7 +165,7 @@ async function ensureOwnVoices(context: TtsChatContext, names: string[], current
   const known = (name: string) => resolveTtsSpeaker(name, ttsData().characters, context.rosterScope);
   const unknown = [...new Set(names)].filter(name => !known(name));
   if (unknown.length) await ensureListedVoices(context, unknown, current, messageIds, marks).catch(error => dbg('tts.gemini', { message: String((error as Error)?.message || error) }, 'warn'));
-  const fresh = new Set(unknown.map(ttsNameKey)), hints = ttsData().settings.cueEmoji ? speakerHints(context, names, marks) : new Map<string, CueHint>(), listed: string[] = [];
+  const fresh = new Set(unknown.map(ttsNameKey)), hints = ttsData().settings.cueEmoji ? ttsSpeakerHints(context, names, marks) : new Map<string, CueHint>(), listed: string[] = [];
   for (const name of new Set(names)) {
     const c = known(name);
     if (!c || c.fixed || !current()) continue;
@@ -181,6 +183,43 @@ async function ensureOwnVoices(context: TtsChatContext, names: string[], current
     }
   }
   if (listed.length && current()) await ensureListedVoices(context, listed, current, messageIds, marks);
+}
+/**
+ * 기본 목소리만 쓰기: a new name becomes a card that holds what their emoji said (gender, age, manner) and no voice. That
+ * is all the runtime needs to find the voice of their kind, on this line and on the later ones that carry no emoji.
+ * A card already there and still voiceless has its unknown gender and empty tags filled the same way.
+ */
+const notedAt = new Map<string, number>();
+async function noteSpeakers(context: TtsChatContext, names: string[], marks: ReadonlyMap<string, string>): Promise<void> {
+  await refreshCostumeNames(context.characterId, context.rosterScope);
+  const data = ttsData(), worn = costumesOf(context.rosterScope, context.characterId);
+  const cardOf = (name: string) => resolveTtsSpeaker(name, data.characters, context.rosterScope);
+  // Only those something is still unknown of: a card that has its gender and tags is never looked up again. One whose
+  // emoji were not found is asked for again after a while, not on every line (the replies are parsed to find them).
+  const open = [...new Set(names.map(name => costumeCue(name, worn)?.speaker ?? name))].filter(name => {
+    const card = cardOf(name);
+    if (card) {
+      if (card.fixed || voiced(card) || (card.gender !== 'unknown' && card.tags.length)) return false;
+      const key = `${context.rosterScope}\n${card.id}`, fresh = marks.has(name) || (notedAt.get(key) ?? 0) < Date.now() - 30_000;
+      if (fresh) { notedAt.set(key, Date.now()); if (notedAt.size > 200) notedAt.delete(notedAt.keys().next().value!); }
+      return fresh;
+    }
+    // Ambiguous aliases require a surname, not another automatically created row.
+    return !data.characters.some(c => (c.scope === context.rosterScope || c.scope === 'global') && [c.name, ...c.triggers].some(n => ttsNameKey(n) === ttsNameKey(name)));
+  });
+  if (!open.length || !ttsData().settings.enabled) return;
+  const hints = ttsSpeakerHints(context, open, marks), made: TtsCharacterProposal[] = [];
+  let filled = false;
+  for (const name of open) {
+    const card = cardOf(name), hint = hints.get(ttsNameKey(name));
+    if (card) { if (hint && applyCueHint(card, hint, false)) filled = true; continue; }
+    if (made.some(p => ttsNameKey(p.draft.name) === ttsNameKey(name))) continue;
+    const draft = blankTtsCharacter(context.rosterScope, name);
+    if (hint) applyCueHint(draft, hint, true);
+    made.push({ draft });
+  }
+  if (made.length) await applyTtsCharacterProposals(made);
+  else if (filled) await saveTtsData();
 }
 function ensureListedVoices(context: TtsChatContext, names: string[], current: () => boolean, messageIds: string[] = [], marks: ReadonlyMap<string, string> = new Map()): Promise<void> {
   const data = ttsData();
@@ -209,7 +248,7 @@ function ensureListedVoices(context: TtsChatContext, names: string[], current: (
  * be a later one, which carries none). Only the replies holding an emoji are parsed.
  */
 const EMOJI = /\p{Extended_Pictographic}/u;
-function speakerHints(context: TtsChatContext, names: readonly string[], marks: ReadonlyMap<string, string>): Map<string, CueHint> {
+export function ttsSpeakerHints(context: TtsChatContext, names: readonly string[], marks: ReadonlyMap<string, string>): Map<string, CueHint> {
   const hints = new Map<string, CueHint>(), wanted = new Set(names.map(ttsNameKey));
   const take = (speaker: string, mark: string | undefined) => {
     const key = ttsNameKey(speaker), hint = wanted.has(key) && !hints.has(key) ? cueHint(mark) : null;
@@ -237,7 +276,7 @@ async function assignSpeakers(context: TtsChatContext, names: string[], messageI
     // Ambiguous aliases require a surname, not another automatically created row.
     return !data.characters.some(c => (c.scope === context.rosterScope || c.scope === 'global') && [c.name, ...c.triggers].some(n => ttsNameKey(n) === ttsNameKey(name)));
   }).sort();
-  const hints = data.settings.cueEmoji ? speakerHints(context, names, marks) : new Map<string, CueHint>();
+  const hints = data.settings.cueEmoji ? ttsSpeakerHints(context, names, marks) : new Map<string, CueHint>();
   if (unknown.length) {
     const engine=voiceSelector();
     // Names already came from the parser. JEV and the embedding pick the voice themselves (the emoji give the

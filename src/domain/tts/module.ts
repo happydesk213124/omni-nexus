@@ -4,6 +4,7 @@ import { quietFlag } from '../inray-display';
 import { IRODORI_EMOJI_SOURCE, irodoriEmojiList } from './irodori-emoji';
 import { voiceTagMode, voiceTagSource, type VoiceTagLanguage } from './voice-tags';
 import { BASE_EXPRESSIONS } from '../emotion/emotions';
+import { SLOT_MOOD_EMOJI, SLOT_MOODS } from './default-slots';
 
 export const OMNI_TTS_MODULE = 'omni-tts';
 /** TTS 작가의 노트 goes with every reply: a page of it would be paid for each time. */
@@ -22,6 +23,12 @@ Narration stays plain prose, in the reply's language. Never cue code, hidden rea
 // took a man's voice when the rule asked for gender alone.
 const cueEmoji = (example: string): string => `Each character's first cue in every reply starts with two emoji, age-gender then personality: ${example} Age-gender, gender by how the voice sounds: 👧👦 elementary school age or younger only; 👩👨 middle schooler to young adult, students included; 👩‍🦰👨‍🦰 30s-40s; 👵👴 elderly. Only if their voice stands out, a third for it: 🔔 high and clear, 🎻 low and deep, 🍯 sweet and soft, 🪨 low and rough, 🥁 fast and crisp. Later cues in that reply have none.`;
 const CUE_EMOJI = cueEmoji('👩🥺 Harin (soft tone): "Hi."');
+// 기본 목소리만 쓰기: someone with no name has no card to remember their voice by, so their emoji stand in for the name,
+// on every cue of theirs (the rule above gives a named character's only once a reply).
+// The manner is one of six there, each a kind's (default-slots.ts): the writer's own pick could land on any of them,
+// and a model given the six lands where it means to. No third emoji: a kind has no pitch of its own to choose.
+const cueKinds = (example: string): string => `Each character's first cue in every reply starts with two emoji, age-gender then manner: ${example} Age-gender, gender by how the voice sounds: 👧👦 elementary school age or younger only; 👩👨 middle schooler to young adult, students included; 👩‍🦰👨‍🦰 30s-40s; 👵👴 elderly. Manner, the closest of six: ${SLOT_MOODS.map(mood => `${SLOT_MOOD_EMOJI[mood]} ${mood}`).join(', ')}. Later cues in that reply have none.`;
+const cueExtra = (example: string): string => `Someone with no established name (a clerk, a passerby) takes no name, only their two emoji, on every cue of theirs: ${example}`;
 // Irodori takes no delivery word: the manner is written into the line itself, as the emoji it was trained on. The
 // list is the whole of it (a model cannot use what it is not shown), and the names are short on purpose.
 const IRODORI_CUE_RULES = `Dialogue, one cue per line: Name: "Dialogue". Thoughts: Name: 'Thought'. Both quotes on the same line.
@@ -60,10 +67,13 @@ const IRODORI_CUE_EMOJI = cueEmoji('👩🥺 Harin: "Hi."').replace('starts with
  * `tags` (대사 중간 감정 태그, Fish and Gemini): the voice in the line as tags in that language (true: English), the
  * parentheses the face.
  * `note` (TTS 작가의 노트): the user's own lines, the last of the rules (what comes last is what a model keeps to).
+ * `extras` (기본 목소리만 쓰기): the emoji are asked for whatever `emoji` says, and a nameless extra speaks with them alone.
  */
-export const ttsCuePrompt = (emoji = false, engine: TtsSettings['engine'] = 'fish', tags: boolean | VoiceTagLanguage = false, note = ''): string => {
+export const ttsCuePrompt = (emoji = false, engine: TtsSettings['engine'] = 'fish', tags: boolean | VoiceTagLanguage = false, note = '', extras = false): string => {
   const language: VoiceTagLanguage | null = tags === true ? 'en' : tags || null;
-  const [rules, first] = engine === 'irodori' ? [IRODORI_CUE_RULES, IRODORI_CUE_EMOJI] : language ? [tagCueRules(language), TAG_CUE_EMOJI] : [CUE_RULES, CUE_EMOJI];
+  const [rules, named, example, extra] = engine === 'irodori' ? [IRODORI_CUE_RULES, IRODORI_CUE_EMOJI, '👩🥺 Harin: "Hi."', cueExtra('👨😎: "Next."')] : language ? [tagCueRules(language), TAG_CUE_EMOJI, '👩🥺 Harin (shy): "Hi."', cueExtra('👨😎 (neutral): "Next."')] : [CUE_RULES, CUE_EMOJI, '👩🥺 Harin (soft tone): "Hi."', cueExtra('👨😎 (calm): "Next."')];
+  const first = extras ? `${cueKinds(example)}\n${extra}` : named;
+  emoji ||= extras;
   // The block's own tag in a note would end the rules early.
   const own = note.replace(/<\/?OmniTTS>/gi, '').trim().slice(0, CUE_NOTE_MAX);
   return `@@depth 0\n<OmniTTS>\n${rules}${emoji ? `\n${first}` : ''}${own ? `\n${own}` : ''}\n</OmniTTS>`;
@@ -98,6 +108,11 @@ const NO_BGM_CUE = '(?![^\\n]*\\[\\[[Bb][Gg][Mm]:)';
 const LINE_END = `((?:${CLOSE}[ \\t]*)*)([ \\t\\r]*)(?=\\n|$)`;
 const HEADER_PREFIX = `([ \\t]*(?:${OPEN}[ \\t]*)*)((?:[\\p{Extended_Pictographic}\\uFE0F\\u200D*][ \\t]*)*)`;
 const SPEAKER = '([^\\n<>:："“”‘’「」『』(){}\\[\\]|#!*]{1,80}?)\\**';
+const EMOJI_CHAR = '[\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\uFE0F\\u200D]';
+// A name is more than emoji: with nothing else before the colon or the delivery it is a nameless extra's cue, and its
+// last emoji must not be taken for a name (the prefix gives one back to find a speaker). `???:` is still a name.
+const NAMED = `(?!(?:${EMOJI_CHAR}|[ \\t])*[:：(])`;
+const EXTRA_PREFIX = `([ \\t]*(?:${OPEN}[ \\t]*)*)((?:${EMOJI_CHAR}[ \\t]*)*${EMOJI_CHAR})`;
 const BEFORE_ANCHORED_QUOTE = `[ \\t]*[:：][ \\t]*(?:\\r?\\n[ \\t]*)*(?=(?:${OPEN}[ \\t]*)*["“‘'「『][^\\n]*data-omnitts-kind=)`;
 
 function regexLiteral(value: string): string { return value.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&'); }
@@ -157,19 +172,26 @@ export const TTS_MODULE_CSS = [
   '@media (prefers-reduced-motion:reduce){[data-omnitts-play][x-omnitts-state]{animation:none!important}[data-omnitts-play][x-omnitts-state]::before{animation-duration:2s!important}}',
 ].join('');
 
-export function ttsModule(settings: Pick<TtsSettings, 'hideName' | 'hideTone' | 'narration' | 'illustration' | 'passageLine'> & Partial<Pick<TtsSettings, 'excludeText' | 'skipChars' | 'skipSymbolOnly' | 'controlGutter' | 'cueEmoji' | 'hideEmoji' | 'engine' | 'inlineTags' | 'translation' | 'cueNote'>>, sfxMarks: TtsSfxMarks = []) {
+export function ttsModule(settings: Pick<TtsSettings, 'hideName' | 'hideTone' | 'narration' | 'illustration' | 'passageLine'> & Partial<Pick<TtsSettings, 'excludeText' | 'skipChars' | 'skipSymbolOnly' | 'controlGutter' | 'cueEmoji' | 'defaultOnly' | 'hideEmoji' | 'engine' | 'inlineTags' | 'translation' | 'cueNote'>>, sfxMarks: TtsSfxMarks = []) {
   const excluded = exclusion(settings.excludeText || '');
   const head = `${GUARDED}|(^|\\n)${PROSE_START}${NO_BGM_CUE}${effectOnly(sfxMarks)}${settings.skipSymbolOnly === false ? '' : HAS_WORD}${excluded}`;
   const imageCss = `[data-omnitts-image]{display:${settings.illustration ? 'flex' : 'none'};align-items:center;gap:6px;max-width:100%;overflow-x:auto}[data-omnitts-image] [data-omnitts-cast]{display:flex;gap:6px}[data-inlay-inline-shot]:has(>[data-omnitts-image]){display:flex!important;flex-direction:column}[data-omnitts-image]{order:10;justify-content:flex-start;margin-top:8px;min-height:40px}[data-omnitts-image] [data-omnitts-play]{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-width:36px;height:36px;padding:0 4px;margin-left:0;border:1px solid #5ad49b88;border-radius:8px;background:#137448;color:#e3fff0;cursor:pointer}[data-omnitts-image] [data-omnitts-play]:hover{background:#219c63;border-color:#9effcc}`;
   const hide = (flags: string, order: number, tone: boolean, out: string) => ({
     comment: tone ? 'omnitts-hide-cue-tone' : 'omnitts-hide-cue-name', type: 'editdisplay', ableFlag: true, flag: `${flags}<order ${order}>`,
-    in: `(^|\\n)${HEADER_PREFIX}${SPEAKER}${tone ? '[ \\t]*\\(([A-Za-z][A-Za-z ,\\-]{0,99})\\)' : ''}${BEFORE_ANCHORED_QUOTE}`, out });
+    in: `(^|\\n)${HEADER_PREFIX}${NAMED}${SPEAKER}${tone ? '[ \\t]*\\(([A-Za-z][A-Za-z ,\\-]{0,99})\\)' : ''}${BEFORE_ANCHORED_QUOTE}`, out });
+  // A nameless extra's cue (`👨😎 (calm): "…"`, the emoji alone before the quote): $3 the emoji, $4 the tone.
+  const hideExtra = (order: number, tone: boolean, out: string) => ({
+    comment: tone ? 'omnitts-hide-extra-tone' : 'omnitts-hide-extra-emoji', type: 'editdisplay', ableFlag: true, flag: `gu<order ${order}>`,
+    in: `(^|\\n)${EXTRA_PREFIX}${tone ? '[ \\t]*\\(([A-Za-z][A-Za-z ,\\-]{0,99})\\)' : ''}${BEFORE_ANCHORED_QUOTE}`, out });
   // $3 is the emoji before the name, $4 the name, $5 the tone: each stays unless hidden.
   const { hideName: name, hideTone: tone } = settings, emoji = settings.hideEmoji ? '' : '$3';
   const tags = voiceTagMode({ inlineTags: settings.inlineTags === true, engine: settings.engine ?? 'fish', translation: settings.translation ?? { provider: 'off', language: '' } as TtsSettings['translation'] });
   const hideRules = [
     ...(name || tone || settings.hideEmoji ? [hide('gu', TTS_DISPLAY_ORDER.hideTone, true, `$1$2${emoji}${name ? '' : '$4'}${tone ? '' : name ? '($5)' : ' ($5)'}${name ? (tone ? '' : ' ') : ': '}`)] : []),
     ...(name || settings.hideEmoji ? [hide('gu', TTS_DISPLAY_ORDER.hideName, false, `$1$2${emoji}${name ? '' : '$4: '}`)] : []),
+    // The same for a nameless extra: the emoji go with 이모지 숨기기, the tone with 억양 숨기기; what is left keeps its colon.
+    ...(tone || settings.hideEmoji ? [hideExtra(TTS_DISPLAY_ORDER.hideTone, true, `$1$2${emoji}${tone ? (emoji ? ': ' : '') : emoji ? ' ($4): ' : '($4) '}`)] : []),
+    ...(settings.hideEmoji ? [hideExtra(TTS_DISPLAY_ORDER.hideName, false, '$1$2')] : []),
     // Irodori's voice emoji stand inside the quote: 이모지 숨기기 takes those off the screen too (they are still spoken
     // with; a control finds its line by letters and digits alone). Only after an opening quote, on a line that ends
     // in a dialogue control, so an emoji in narration or before the name is not this rule's.
@@ -186,7 +208,7 @@ export function ttsModule(settings: Pick<TtsSettings, 'hideName' | 'hideTone' | 
     id: OMNI_TTS_MODULE, namespace: OMNI_TTS_MODULE, name: '⚛️ omni tts',
     description: '이름·영문 억양 규칙과 채팅 재생 버튼. 음성 처리는 Omni Nexus 플러그인이 담당합니다.',
     hideIcon: false, lowLevelAccess: false, assets: [], backgroundEmbedding: `<style>${TTS_MODULE_CSS}${settings.controlGutter ? TTS_GUTTER_CSS : ''}${imageCss}</style>`,
-    lorebook: [{ key: '', secondkey: '', comment: 'omnitts-cues', content: ttsCuePrompt(!!settings.cueEmoji, settings.engine, tags ?? false, String(settings.cueNote || '')), mode: 'normal', insertorder: 999, alwaysActive: true, selective: false, useRegex: false, bookVersion: 2 }],
+    lorebook: [{ key: '', secondkey: '', comment: 'omnitts-cues', content: ttsCuePrompt(!!settings.cueEmoji, settings.engine, tags ?? false, String(settings.cueNote || ''), settings.defaultOnly === true), mode: 'normal', insertorder: 999, alwaysActive: true, selective: false, useRegex: false, bookVersion: 2 }],
     trigger: [],
     regex: [
       { comment: 'omnitts-image-controls', type: 'editdisplay', ableFlag: true, flag: 'g<order -10110>',
