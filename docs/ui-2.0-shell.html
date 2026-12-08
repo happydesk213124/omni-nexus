@@ -428,6 +428,26 @@ h2:first-child { margin-top: 12px; }
 .orphtitle span { font-weight: 600; color: var(--accent-text); }
 /* a job's sheet (work.ts): the question, then the bar and the lines as it goes */
 .workq { margin: 2px 4px 10px; font-size: var(--f-m); font-weight: 700; line-height: 1.45; }
+/* 캐릭터 ⋯ › 모델에게 맡기기 (chars-agent.ts): a talk. What was asked sits right, the model's words left, what it
+   looked up as small lines between, and its plan as a card of ticks with its two buttons. The box is in the footer. */
+.talk { display: flex; flex-direction: column; gap: 10px; padding-bottom: 4px; }
+.talk .hint { margin: 0 4px; line-height: 1.5; }
+.cmsg { max-width: 88%; padding: 9px 13px; font-size: var(--f-m); line-height: 1.5; overflow-wrap: anywhere; }
+.cmsg.me { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-radius: 16px 16px 4px 16px; }
+.cmsg.bot { align-self: flex-start; background: var(--panel-2); border-radius: 16px 16px 16px 4px; }
+.cmsg.bad { align-self: flex-start; color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); border-radius: 12px; }
+.cstep { margin: -4px 6px; font-size: var(--f-s); color: var(--mute); }
+.cplan .hint { margin: 0 4px 6px; }
+.cplan .hit.pick em { margin-top: 2px; line-height: 1.45; overflow-wrap: anywhere; }
+.cplan.shut .hit { cursor: default; opacity: .75; }
+.cplan .tbtns { display: flex; gap: 8px; margin-top: 8px; }
+.cplan .tbtns .btn { flex: 1; justify-content: center; }
+.cexamples { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.cexamples .btn { text-align: left; white-space: normal; height: auto; padding: 8px 12px; line-height: 1.4; }
+.cnew { display: flex; justify-content: center; margin-top: 2px; }
+.sheet footer.chatfoot { align-items: flex-end; }
+.sheet footer.chatfoot textarea.field { flex: 1 1 0; width: 0; min-width: 0; max-width: none; min-height: 44px; max-height: 132px; resize: none; field-sizing: content; }
+.sheet footer.chatfoot .btn { flex: none; }
 .worklines .hit { cursor: default; font-size: var(--f-s); color: var(--mute); padding: 10px 14px; }
 .workbar { height: 8px; margin: 0 4px; border-radius: 99px; background: var(--panel-2); overflow: hidden; }
 .workbar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .25s var(--ease); }
@@ -2312,6 +2332,14 @@ const fileTile = (name, on, sub, tag) => `<button class="item${on ? ' on' : ''}"
 SHEETS.charExport = { title: () => '캐릭터 내보내기', html: () => `<p class="hint">이 채팅 캐릭터를 파일 하나로 내보내요 · 2/3명 고름</p><div class="headacts"><button class="btn sm">전부 고르기</button></div><div class="grid picks tiles">${fileTile('린', true) + fileTile('한진우', true) + fileTile('세나', false)}</div><p class="hint">같이 담을 것</p><div class="card">${fileSw('목소리 카드', '2장', true) + fileSw('감정 그림', '18장', true) + fileSw('대표 · 코스튬 그림', '5장', true)}</div>`, foot: [['파일로 내보내기', 'pri']] };
 /* 캐릭터 ⋯ › 파일로 › 불러오기: 파일 속 캐릭터를 타일로, 고른 사람만 이 채팅이나 전역에 */
 SHEETS.charFile = { title: () => '캐릭터 불러오기', html: () => `<p class="hint">omni-characters-3명.json · 린 봇에서 · 2026-12-03 · 3/3명 고름</p><div class="headacts"><button class="btn sm">전부 빼기</button></div><div class="grid picks tiles">${fileTile('린', true, '있음 · 바뀜 · 목소리 · 감정 12', true) + fileTile('한진우', true, '감정 6') + fileTile('세나', true, '')}</div><div class="card"><div class="row col"><div class="name"><span>어디로</span><em>같은 캐릭터는 파일 것으로 바뀌어요</em></div><div class="ctl"><div class="seg"><button aria-pressed="true">이 채팅</button><button aria-pressed="false">전역</button></div></div></div>${fileSw('목소리 카드', '1장', true) + fileSw('감정 그림', '18장', true) + fileSw('대표 · 코스튬 그림', '5장', true)}</div>`, foot: [['고른 캐릭터 불러오기', 'pri']] };
+/* 캐릭터 ⋯ › 모델에게 맡기기: 말로 시키면 글 모델이 목록(이름표)만 먼저 보고, 필요한 캐릭터만 찾아 열어 본 뒤 바꿀 것을
+   내놓는다 (폴더 나누기 · 이름 · 별칭 · 외형 · 옷 · 지우기). 대화처럼 이어 가고, 내놓은 것은 골라서 적용하고 되돌릴 수 있다 */
+SHEETS.charAgent = { title: () => '모델에게 맡기기', chat: true,
+  // The box itself is drawn in the footer (footHtml), so it stays under the talk; this row only gives it a store to be kept in.
+  sections: [{ rows: [{ id: 'agentText', n: '시킬 말', k: 'area', v: '', when: ['agentBoxInBody', ['1']] }] }],
+  html: () => `<div class="talk"><div class="cmsg me">작품별로 폴더를 만들어서 나눠 넣어 줘</div><p class="cstep">글 모델을 1번 불렀어요</p><div class="cmsg bot">작품 이름을 보고 폴더 두 개로 나눴어요.</div><div class="cplan"><p class="hint">2 / 2개 적용 · 누르면 빼요</p><div class="card lines"><button class="hit pick cur" aria-pressed="true"><i class="tick">✓</i><span>새 폴더 「귀멸의 칼날」 · 2명 넣기<em>시노부, 미츠리</em></span></button><button class="hit pick cur" aria-pressed="true"><i class="tick">✓</i><span>린 고치기<em>별칭  + 린짱</em></span></button></div><div class="tbtns"><button class="btn pri">고른 것 적용</button><button class="btn">버리기</button></div></div></div>`,
+  footHtml: () => `<textarea class="field" rows="1" placeholder="예: 작품별로 폴더 나눠서 넣어 줘" data-in="agentText">${esc(V.agentText || '')}</textarea><button class="btn pri" data-act="${V.agentBusy === '1' ? '맡긴 일 멈추기' : '모델에게 보내기'}">${V.agentBusy === '1' ? '멈추기' : '보내기'}</button>`, footClass: 'chatfoot' };
+SHEETS['menu:캐릭터'].sections[0].rows.splice(SHEETS['menu:캐릭터'].sections[0].rows.findIndex(row => row.n === '모델에게 만들게 하기') + 1, 0, { n: '모델에게 맡기기', k: 'nav', open: 'charAgent' });
 for (const row of SHEETS['menu:캐릭터'].sections[0].rows) {
   if (row.n === '모델에게 만들게 하기') row.open = 'charMake';
   if (row.n === '로어북 관리 및 가져오기') row.open = 'charImport';
@@ -2881,7 +2909,7 @@ const BIND = [
   ['#noteBotStyle', 'nte:bot.preset', { v: '', special: 'pick' }], ['#noteBotBefore', 'nte:bot.prefix', {}], ['#noteBotAfter', 'nte:bot.suffix', {}],
   ['#rosterStore', 'rst:place', { v: 'lorebook' }],
   ['#markOpen', 'mrk:open', {}], ['#markClose', 'mrk:close', {}],
-  ['#charAsk', 'ui:charAsk', {}],
+  ['#charAsk', 'ui:charAsk', {}], ['#agentText', 'ui:agentText', {}],
   ['#askText', 'ui:askText', {}], ['#askSource', 'ui:askSource', {}],
   ['#tellText', 'ui:tellText', {}], ['#tellLore', 'ui:tellLore', { v: true }],
   ['#tvcCostumeAt', 'tvc:costumeAt', { v: '', gate: 'tvc', special: 'pick' }], ['#tvcCostumeFish', 'tvc:costumeFish', { gate: 'tvc' }],
@@ -4000,10 +4028,13 @@ function drawSheet() {
     + (def.top ? def.top() : '')
     + (tabs ? `<div class="tabs"><div class="seg">${tabs.map((t, at) => ((HOOKS.tabs?.(sheet.key) || tabs.map((_, i) => i)).includes(at) ? `<button data-tab="${at}" aria-pressed="${at === sheet.tab}">${t.name}</button>` : '')).join('')}</div></div>` : '')
     + `<div class="body">${own ?? `${tab.html ? tab.html() : ''}${(tab.sections || []).map(sectionHtml).join('')}${tab.lib ? libHtml(tab.lib) : ''}${HOOKS.below?.(sheet) ?? tab.below?.() ?? ''}`}</div>`
-    + (def.footHtml ? `<footer>${def.footHtml()}</footer>` : '')
+    + (def.footHtml ? `<footer${def.footClass ? ` class="${def.footClass}"` : ''}>${def.footHtml()}</footer>` : '')
     + ((HOOKS.foot?.(sheet) ?? tab.foot ?? def.foot) ? `<footer>${(HOOKS.foot?.(sheet) ?? tab.foot ?? def.foot).map(([label, tone]) => `<button class="btn ${tone || ''}" data-act="${label}">${label}</button>`).join('')}</footer>` : ''));
   fitBoxes();
+  // A talk (모델에게 맡기기) follows its newest line: when one is added the sheet is at its end.
+  if (def.chat) { const body = $('#sheet .body'), count = body.querySelectorAll('.talk > *').length; if (count !== chatSeen) { chatSeen = count; body.scrollTop = body.scrollHeight; } }
 }
+let chatSeen = 0;
 function closeLayer(which) {
   tilePop = '';
   if (which === 'back' && stack.length > 1) { stack.pop(); sheet = stack[stack.length - 1]; drawSheet(); return; }
@@ -4170,6 +4201,13 @@ document.addEventListener('change', event => { const el = event.target, id = el.
 document.addEventListener('keydown', event => {
   // A tag box is one line of tags that wraps: Enter saves it (as leaving it does) instead of breaking the line.
   if (event.key === 'Enter' && event.target?.dataset?.tags && !event.isComposing) { event.preventDefault(); event.target.blur(); return; }
+  // 모델에게 맡기기's box: Enter sends and Shift+Enter breaks the line; a Hangul syllable still being put together is not cut off.
+  if (event.key === 'Enter' && event.target?.dataset?.in === 'agentText') {
+    if (event.shiftKey || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault(); V.agentText = event.target.value; HOOKS.changed?.('agentText', V.agentText);
+    if (HOOKS.act?.(V.agentBusy === '1' ? '' : '모델에게 보내기', event.target, sheet) !== true && V.agentBusy !== '1') toast('보내기 · 껍데기라 동작은 없어요');
+    return;
+  }
   const id = event.target?.dataset?.in, act = id && R[id]?.act;
   if (event.key !== 'Enter' || !act) return;
   event.preventDefault(); V[id] = event.target.value; HOOKS.changed?.(id, V[id]);

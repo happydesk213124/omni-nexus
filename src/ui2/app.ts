@@ -16,6 +16,7 @@ import { effectOptions, WORD_LIST } from './lists-words';
 import { psGet, psSet } from '../storage/device-store';
 import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
 import { applyProposals, askFor, askScope, proposalsBody, propose, toggleProposal } from './ask';
+import { agentAct, agentBody, agentBusy, openAgent } from './chars-agent';
 import { importBody, loadImport, makeFromText, runImport, toggleImport } from './chars-make';
 import { importLore, keepLore, loreBody, loreBusy, loreFoot, loreHasSet, loreTap, openLore, prescanLore, scanLore } from './chars-lore';
 import { chooseFile, exportAct, exportBody, fileAct, fileBody, fileRunning, openExport, runExport, runFile } from './chars-file';
@@ -144,6 +145,7 @@ const HOOKS = {
       if (sheet.key === 'news' && markNewsSeen()) setTimeout(() => { if (host?.isConnected) api?.redraw(); }, 0);
       if (sheet.key === 'charExport') void openExport(() => { if (host?.isConnected) api?.redraw(); });
       if (sheet.key === 'charImport') openLore(() => { if (host?.isConnected) api?.redraw(); });
+      if (sheet.key === 'charAgent') openAgent();
       if (sheet.key === 'personaImport') void loadImport(() => { if (host?.isConnected) api?.redraw(); });
       if (sheet.key === 'orphans') void loadOrphans(() => { if (host?.isConnected) api?.redraw(); });
       if (sheet.key === 'charBots') void loadBots(() => { if (host?.isConnected) api?.redraw(); });
@@ -170,6 +172,7 @@ const HOOKS = {
     // What the voice cache holds now, beside its 비우기.
     for (const row of Object.values(R) as (ShellRow & { n?: string; note?: string })[]) if (row.k === 'btn' && row.id.startsWith('sound/') && (row.n === '목소리' || row.n === '음악')) row.note = cacheNote(row.n) ?? '';
     if (R.termSfx && sheet?.key === 'term') R.termSfx.o = effectOptions();
+    V.agentBusy = agentBusy() ? '1' : '0';
     if (sheet?.key === 'sort') { const about = askScope(); V.askHasSource = about.source ? '1' : '0'; if (R.askInfo) (R.askInfo as ShellRow & { n?: string }).n = about.scope; if (R.askText) R.askText.ph = about.example; }
     // 이 채팅 노트: the styles there are, for the chat (which may follow its bot) and for the bot.
     if (sheet?.key === 'assets') { V.astCheck = assetsCanCheck() ? '1' : '0'; V.astChar = assetsHasOptions() ? '1' : '0'; if (R.astModule) R.astModule.o = assetModules(); }
@@ -487,6 +490,13 @@ const HOOKS = {
       void propose(String(read('ui:askText') || ''), String(read('ui:askSource') || '')).then(count => { if (count) ui.openSheet('sortPick', '정리안'); else ui.toast('바꿀 것이 없다는 답이에요'); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 160)));
       return true;
     }
+    // 캐릭터 ⋯ › 모델에게 맡기기: the box's words go to the model; its plan is ticked and applied in the talk itself.
+    if (sheet?.key === 'charAgent' && agentAct(name, {
+      text: () => String(ui.V.agentText ?? read('ui:agentText') ?? ''),
+      // The box keeps what is typed in it across a redraw while it is in use, so it is emptied (or filled) itself too.
+      setText: async words => { ui.V.agentText = words; const box = host?.shadowRoot?.querySelector<HTMLTextAreaElement>('[data-in="agentText"]'); if (box) box.value = words; await write('ui:agentText', words); },
+      redraw: () => { if (host?.isConnected) ui.redraw(); }, toast: ui.toast,
+    })) return true;
     if (sheet?.key === 'sortPick') {
       if (name.startsWith('정리안 · ')) { if (toggleProposal(Number(name.slice('정리안 · '.length)))) ui.redraw(); return true; }
       if (name === '고른 것 적용') {
@@ -618,6 +628,7 @@ const HOOKS = {
     if (sheet.key === 'work') return workBody();
     if (sheet.key === 'charBots') return botsBody();
     if (sheet.key === 'sortPick') return proposalsBody();
+    if (sheet.key === 'charAgent') return agentBody();
     if (sheet.key === 'log') return logBody();
     if (sheet.key === 'scrollLog') return scrollBody();
     if (sheet.key === 'tagProbe') return probeBody();

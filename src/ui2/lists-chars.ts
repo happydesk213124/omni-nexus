@@ -124,6 +124,18 @@ const scopeId = (scope: Scope): string => (scope === 'global' ? GLOBAL : scope =
 const sessionOf = (scope: Scope): string => (scope === 'other' ? scopeId('other') : target.session_id);
 const botOf = (scope: Scope): string => (scope === 'other' ? other?.id || '' : target.character_id);
 /**
+ * The list on show as the services address it (모델에게 맡기기 works on it): its roster scope, the bot and chat its
+ * routes go with, and what it is called. No scope: no chat is open, or 다른 채팅 has no bot picked yet.
+ */
+export const listPlace = (): { scope: string; characterId: string; sessionId: string; label: string } => ({
+  scope: scopeId(scopeNow), characterId: botOf(scopeNow), sessionId: sessionOf(scopeNow),
+  label: scopeNow === 'global' ? '전역 캐릭터' : scopeNow === 'other' ? `${other?.name || '다른 봇'}의 캐릭터` : '이 채팅 캐릭터',
+});
+/** What is typed in an open sheet and not yet saved goes to the roster first: a change made behind it would be written over. */
+export async function flushCharacters(): Promise<void> { await bridge.__OMNI_FLUSH_CHARACTERS__?.(); }
+/** A roster was changed from outside the list: the 1.x side reads it again, and so does the list. */
+export async function rosterChanged(scope: string): Promise<void> { await bridge.__OMNI_REFRESH_CHARACTER_SCOPE__?.(scope).catch(() => {}); await loadCharacters(true); }
+/**
  * 목소리만 (chars-voiceonly.ts): the voice cards of a list's place that nobody in the rosters answers to, as rows. They
  * are tiles of the list and open the sheet (이름 · 목소리 alone), and are never in `rows`: nothing here saves them to
  * the roster but 「캐릭터로 만들기」.
