@@ -60,6 +60,11 @@ export function noteChatOutput(arg: { char?: unknown; characterIndex?: unknown }
 export function forgetOpenBot(): void { kept = null; }
 /** A chunk came a moment ago. */
 export function replyStreamingNow(): boolean { return streamAt > 0 && Date.now() - streamAt < STREAM_QUIET_MS; }
+/**
+ * Which reply is streaming and how far it is finished (its last line break): another value once a line of it ends,
+ * and with the next reply. Known from the chunks handed here, with nothing asked of the page.
+ */
+export function streamProgress(): string { return `${streamFrom}:${streamText.lastIndexOf('\n')}`; }
 
 async function openIndices(): Promise<[number, number]> {
   const host = risuHost();

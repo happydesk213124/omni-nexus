@@ -22,14 +22,15 @@ test('a tap on a button of the reply being written reads that message alone, and
     await page.evaluate(blockedSource => {
       window.hostScreenState = {}; window.__OMNI_TTS_HOST_BLOCKED__ = new Function('t', 'return ' + blockedSource)(window.hostScreenState);
       const saved = new Map([['omnisound.data', '{}']]), local = new Map(), hostUUID = crypto.randomUUID.bind(crypto);
-      window.outerReads = 0; window.attributeWrites = 0;
+      window.outerReads = 0; window.attributeWrites = 0; window.asks = 0;
       class Safe {
         constructor(node){this.node=node;this.listeners=new Map();}
+        ask(){if(this.node.nodeType===1&&this.node.matches('[data-omnitts-play]'))window.asks++;}
         async querySelector(s){const n=this.node.querySelector(s);return n?new Safe(n):null;}
         async querySelectorAll(s){return [...this.node.querySelectorAll(s)].map(n=>new Safe(n));}
         async getParent(){return this.node.parentElement?new Safe(this.node.parentElement):null;}
-        async matches(s){return this.node.nodeType===1&&this.node.matches(s);}
-        async getAttribute(k){if(!k.startsWith('x-'))throw Error('Forbidden attribute read '+k);return this.node.getAttribute(k);}
+        async matches(s){this.ask();return this.node.nodeType===1&&this.node.matches(s);}
+        async getAttribute(k){if(!k.startsWith('x-'))throw Error('Forbidden attribute read '+k);this.ask();return this.node.getAttribute(k);}
         async setAttribute(k,v){if(!k.startsWith('x-'))throw Error('Forbidden attribute write '+k);window.attributeWrites++;this.node.setAttribute(k,v);}
         async setTextContent(v){this.node.textContent=v;}
         async getOuterHTML(){window.outerReads++;return this.node.outerHTML;}
@@ -41,7 +42,7 @@ test('a tap on a button of the reply being written reads that message alone, and
         async scrollIntoView(o){this.node.scrollIntoView(o);}
         async clientHeight(){return this.node.clientHeight;}
         async clientWidth(){return this.node.clientWidth;}
-        async getBoundingClientRect(){return this.node.getBoundingClientRect().toJSON();}
+        async getBoundingClientRect(){this.ask();return this.node.getBoundingClientRect().toJSON();}
         async addEventListener(type,fn,options){if(!['click','pointerenter','pointerdown','pointermove','pointerup','pointercancel','mouseover','keydown','scroll'].includes(type))throw Error('Unsupported host event '+type);const id=hostUUID();const cb=e=>fn({clientX:e.clientX,clientY:e.clientY,button:e.button,buttons:e.buttons,key:e.key});this.listeners.set(id,[type,cb,options]);document.addEventListener(type,cb,options);return id;}
         async removeEventListener(type,id){const x=this.listeners.get(id);if(x){document.removeEventListener(type,x[1],x[2]);this.listeners.delete(id);}}
         async createElement(tag){if(!['div','button','style'].includes(tag))throw Error('Unsupported host element '+tag);return new Safe(document.createElement(tag));}
@@ -89,6 +90,20 @@ test('a tap on a button of the reply being written reads that message alone, and
     await page.waitForTimeout(1600);
     assert.equal(await page.evaluate(() => document.querySelectorAll('#live [x-omnitts-bound]').length), 0, 'no node of the reply being written is marked as held');
     assert.equal(await page.evaluate(() => document.querySelectorAll('#old [x-omnitts-bound]').length), 12, 'the settled replies keep theirs');
+
+    // A line of the reply comes to its end: the reply's markup is read, once, and no button is asked anything, the
+    // twelve settled messages' least of all (every scan, one a second, asked each of them three things).
+    let asked = await page.evaluate(() => window.asks), read = await reads();
+    await chunk('창가에 섰다.\n'); await page.waitForTimeout(900);
+    assert.equal(await page.evaluate(() => window.asks) - asked, 0, 'no button was asked whether it is held, folded or where it is');
+    assert.equal(await reads() - read, 1, 'the reply alone was read, not the thirteen messages');
+    // Chunks that end no line read nothing at all.
+    read = await reads();
+    for (const more of ['하', '나', '는 ', '잠', '깐 ']) { await chunk(more); await page.waitForTimeout(120); }
+    await page.waitForTimeout(700);
+    assert.equal(await reads() - read, 0, 'a chunk in the middle of a line asks for no scan');
+    assert.equal(await page.evaluate(() => window.asks) - asked, 0);
+    await chunk('멈췄다.\n'); await page.waitForTimeout(600);
 
     // Drawn again, and tapped at once: no scan has seen these nodes.
     await chunk('웃');
