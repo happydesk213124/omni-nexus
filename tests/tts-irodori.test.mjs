@@ -144,6 +144,8 @@ test('playing with Irodori: every line speaks with the settings\' voice, in Japa
     // A Fish voice auditioned in the library is asked of Fish.
     await runtime.play([{ ...line('안녕하세요, こんにちは', '', 'audition'), fishId: fishVoice }], 0);
     assert.equal(fish.length, 1); assert.equal(fish[0][1].reference_id, fishVoice); assert.equal(speech.length, 2);
+    // A sample tried holds the lines read ahead for 20 s (tts-core.test.mjs asserts the hold): here the wait is over.
+    runtime.queue.hold(false);
     // Read ahead one line at a time, as the server makes them, though TTS 동시 생성 says five; more only once its own number says so.
     const wait = async count => { for (let i = 0; i < 200 && speech.length < count; i++) await tick(); for (let i = 0; i < 20; i++) await tick(); };
     most = 0; await runtime.prefetch(['하나입니다.', '둘입니다.', '셋입니다.'].map(text => line(text, '하린'))); await wait(5);
