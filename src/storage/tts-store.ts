@@ -268,9 +268,10 @@ export const ttsVolumeOf = (s: Pick<TtsSettings, 'volume' | 'narrationVolume'>, 
  * failing), as domain/tts/default-slots.ts places them. `held`: what the kinds hold now; a slot whose voice left the
  * list is empty on screen, and is filled as one. null: the list has no sample voice.
  */
-export function fishKindFill(data: TtsData): { held: Partial<Record<VoiceSlot, string>>; filled: Partial<Record<KindSlot, string>>; left: KindSlot[] } | null {
+export function fishKindFill(data: TtsData, anew = false): { held: Partial<Record<VoiceSlot, string>>; filled: Partial<Record<KindSlot, string>>; left: KindSlot[] } | null {
   const held = { ...(data.settings.defaultVoices?.fish ?? {}) };
-  for (const slot of KIND_SLOTS) if (held[slot] && !data.voices.some(voice => voice.key === held[slot])) delete held[slot];
+  // anew (기본 목소리 › 프리셋): every kind is placed again, the ones picked by hand too.
+  for (const slot of KIND_SLOTS) if (anew || (held[slot] && !data.voices.some(voice => voice.key === held[slot]))) delete held[slot];
   const samples = data.voices.filter(voice => voice.fishId && isPresetVoice(voice.fishId) && !voice.off && !voice.error && (voice.gender === 'female' || voice.gender === 'male'));
   return samples.length ? { held, ...fillKindSlots(samples, held) } : null;
 }

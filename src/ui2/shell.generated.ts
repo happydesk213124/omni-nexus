@@ -1207,7 +1207,11 @@ SHEETS.nai.sections[1].adv = [
       // 목소리를 정한 캐릭터도 (tts defaultOverCard, default-slots.ts cardVoiceAside): 카드의 목소리 대신 그 캐릭터 칸의 목소리. 카드의 목소리는 지우지 않는다
       { n: '목소리를 정한 캐릭터도', k: 'sw', v: false,
         say: '켜면 캐릭터 탭에서 목소리를 정해 둔 캐릭터도 기본 목소리로 읽어요. 어느 칸인지는 캐릭터에 적힌 성별 · 태그로 고르고, 적힌 게 없으면 대사 앞 이모지를 봐요. 맞는 칸과 여 · 남 기본 목소리가 다 비어 있으면 캐릭터의 목소리로 읽어요. 나레이션 · 혼잣말은 그대로예요. 정해 둔 목소리는 안 지워져서, 끄면 다시 그 목소리로 읽어요.' }] });
-  SHEETS['menu:목소리'].sections[0].rows.splice(-1, 0, { n: '기본 목소리 빈 칸 채우기', k: 'nav', open: '', when: ['dfvFill', ['1']], note: '프리셋에서 가까운 목소리로' });
+  // 기본 목소리 (ui2/default-voices.ts): 프리셋 = 48칸을 기본 프리셋으로 되돌리기(먼저 묻는다), 내보내기 · 불러오기 = 칸마다의 목소리를 파일로.
+  // 넷째 값은 버튼이 하는 일의 이름: 같은 창의 「파일로」 줄도 내보내기 · 불러오기라서 글자만으로는 가릴 수 없다.
+  SHEETS['menu:목소리'].sections[0].rows.splice(-1, 0, { n: '기본 목소리', k: 'btn', o: [['프리셋', '', '', '기본 목소리 프리셋'], ['내보내기', '', '', '기본 목소리 내보내기'], ['불러오기', '', '', '기본 목소리 불러오기']], inline: true,
+    // inline: three short buttons fit beside the name on a phone too, as 파일로's two do under it.
+    say: '기본 목소리 칸(여 · 남 · 나레이션과 48칸)에 넣어 둔 목소리예요. 프리셋은 48칸을 기본 Fish 프리셋으로 되돌려요. 내보내기 · 불러오기는 칸마다의 목소리를 파일 하나로 옮겨요.' });
   /* 기본 목소리 (목소리 목록의 기본 목소리 탭): 쓰는 엔진의 목록에서 고른다. 성별이 남자인 캐릭터는 남자 기본, 나머지는 여자 기본, 나레이션은 나레이션 카드 (ui2/default-voices.ts) */
   // No section of its own in 소리: the voice list's 기본 목소리 tab holds the three slots, and a tile opens this sheet.
   SHEETS.defVoice = { title: arg => arg, sub: '바로 저장', foot: [['▶ 듣기', 'pri'], ['비우기', 'bad']], sections: [{ t: '', rows: [
@@ -2577,7 +2581,7 @@ function control(row) {
     case 'key': return `<span>${v ? `키 ${v}개` : '없음'}</span><button class="btn sm" data-open="keys" data-arg="${esc(row.n)}">${v ? '바꾸기' : '넣기'}</button>`;
     case 'area': return `<textarea class="field${row.tall ? ' tall' : ''}" placeholder="${esc(row.ph || '')}" data-in="${row.id}"${row.tall ? ' data-tags="1"' : ''}>${esc(v)}</textarea>`;
     case 'img': { const shot = HOOKS.thumb?.(row); return `${row.gen ? `<button class="btn sm" data-act="${esc(row.n)} ${esc(row.gen)}">${esc(row.gen)}</button>` : ''}${shot ? `<button class="thumb" data-act="${esc(row.n)} 크게 보기" aria-label="크게 보기" style="background-image:url('${esc(shot)}');background-size:cover;background-position:center"></button>` : '<i class="thumb"></i>'}<button class="btn sm" data-act="${esc(row.n)} 고르기">고르기</button>${shot ? `<button class="btn sm" data-act="${esc(row.n)} 지우기">빼기</button>` : ''}`; }
-    case 'btn': return row.o.map(([label, tone, open]) => `<button class="btn sm ${tone || ''}" ${open ? `data-open="${open}" data-arg="${esc(sheet?.arg || label)}"` : `data-act="${esc(label)}"`}>${label}</button>`).join('');
+    case 'btn': return row.o.map(([label, tone, open, act]) => `<button class="btn sm ${tone || ''}" ${open ? `data-open="${open}" data-arg="${esc(sheet?.arg || label)}"` : `data-act="${esc(act || label)}"`}>${label}</button>`).join('');
     case 'io': return `<button class="btn sm" data-act="${esc(row.n)} 내보내기">내보내기</button><button class="btn sm" data-act="${esc(row.n)} 불러오기">불러오기</button>`;
     case 'tint': return Object.entries(TINTS).map(([key, tint]) => `<button class="swatch" data-set="${row.id}" data-val="${key}" aria-pressed="${V[row.id] === key}" aria-label="${tint.name}" style="--c:${tint.d[0]}"></button>`).join('');
     case 'pick': return `<div class="pickrow"><select data-in="${row.id}">${row.o.map(([val, label]) => `<option value="${val}"${String(v) === val ? ' selected' : ''}>${label}</option>`).join('')}</select><button class="golink" data-open="${row.open}" data-arg="${esc(row.arg ?? row.n)}">고치기${ic('chev', 18)}</button></div>`;
@@ -2692,7 +2696,7 @@ function rowHtml(row) {
   const under = row.unders?.[String(v)] ?? row.under;
   // A switch keeps its place at the end of its line; its line under it goes the whole width below (not a column).
   const swUnder = row.k === 'sw' && !!under && !row.wide;
-  const wide = (!!under && !swUnder) || !!row.wide || row.k === 'area' || row.k === 'pick' || row.k === 'togs' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 14) || (row.k === 'btn' && row.o.length > 2);
+  const wide = (!!under && !swUnder) || !!row.wide || row.k === 'area' || row.k === 'pick' || row.k === 'togs' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 14) || (row.k === 'btn' && row.o.length > 2 && !row.inline);
   const tap = row.k !== 'nav' ? '' : row.go ? ` tap" data-go="${row.go}` : ` tap" data-open="${row.open || ''}" data-arg="${esc(row.arg ?? row.n)}`;
   const kidsOn = row.kids && (row.on ? row.on.includes(String(v)) : (v && v !== '0'));
   const info = INFO[row.info], demo = open && (info?.demoFor ? info.demoFor(String(V[row.id])) : info?.demo);

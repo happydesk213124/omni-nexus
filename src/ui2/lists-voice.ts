@@ -6,7 +6,7 @@ import { designElevenVoice } from '../providers/tts/eleven';
 import { ttsBytes, ttsFetch } from '../providers/tts/http';
 import { designQwen3Voice, QWEN3_KEY_PREFIX, uploadQwen3Voice } from '../providers/tts/qwen3';
 import { loadLocalVoiceList } from '../services/local-voices';
-import { fillSlotsFromPresets, SLOT_ID, slotBadge, slotTiles, slotVoice, type Slot } from './default-voices';
+import { fillSlotsFromPresets, resetSlotsToPresets, SLOT_ID, slotBadge, slotsFile, slotsFromFile, slotTiles, slotVoice, type Slot } from './default-voices';
 import { fetchFishVoice } from '../providers/tts/fish';
 import { designIrodoriVoice, irodoriNoRef, irodoriVoiceSlug, listIrodoriVoices, uploadIrodoriVoice } from '../providers/tts/irodori';
 import { loadElevenVoiceList } from '../services/eleven-voices';
@@ -363,6 +363,16 @@ export const VOICE_LIST: Provider = {
     }
     // 기본 목소리 빈 칸 채우기 (the list's ⋯): the empty kinds take the nearest sample voice.
     if (name === '기본 목소리 빈 칸 채우기') { tools.close(); void fillSlotsFromPresets().then(said => { tools.toast(said); tools.redraw(); }, fail); return true; }
+    // 목소리 ⋯ › 기본 목소리: 프리셋 (the 48 kinds back to the sample voices, asked first), 내보내기 · 불러오기 (the slots as a file).
+    if (name === '기본 목소리 프리셋') {
+      tools.confirm('정말 기본 프리셋으로 되돌릴까요? · 직접 고른 48칸도 바뀌어요', async () => { tools.toast(await resetSlotsToPresets()); tools.redraw(); });
+      return true;
+    }
+    if (name === '기본 목소리 내보내기') { tools.save(slotsFile(), 'omnitts-default-voices.json'); return true; }
+    if (name === '기본 목소리 불러오기') {
+      void tools.file('application/json,.json').then(async file => { if (!file) return; tools.toast(await slotsFromFile(await file.text())); tools.redraw(); }).catch(fail);
+      return true;
+    }
     if (name === '캐릭터마다 새 목소리') { tools.close(); void voicePerCard(tools).catch(fail); return true; }
     // 빈 정보 채우기 (the list's ⋯): every Fish voice with no tags yet (or the ones picked) takes Fish's own record of it.
     if (name === '빈 정보 채우기') {

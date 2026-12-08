@@ -130,6 +130,65 @@ export async function fillSlotsFromPresets(): Promise<string> {
   const rest = !left.length ? '' : ` · 가까운 프리셋이 없어 비워 둔 칸: ${names.slice(0, 4).join(', ')}${names.length > 4 ? ` 외 ${names.length - 4}칸` : ''}`;
   return count ? `${count}칸을 채웠어요${rest}` : left.length ? `더 채울 칸이 없어요${rest}` : '빈 칸이 없어요';
 }
+/**
+ * 목소리 ⋯ › 기본 목소리 › 프리셋: the 48 kinds back to the sample voices, each to the one nearest it. The kinds picked
+ * by hand are let go too (asked first, where the button is); the woman's, the man's and the narration's stay.
+ */
+export async function resetSlotsToPresets(): Promise<string> {
+  if (!kindsOn()) return '「기본 목소리만 쓰기」를 켜면 48칸이 생겨요';
+  if (ttsEngine() !== 'fish') return 'Fish Audio 프리셋으로만 되돌릴 수 있어요';
+  const data = ttsData(), fill = fishKindFill(data, true);
+  if (!fill) return '목록에 기본 프리셋 목소리가 없어요';
+  await updateTtsSettings({ defaultVoices: { ...(data.settings.defaultVoices ?? {}), fish: { ...fill.held, ...fill.filled } } });
+  const names = fill.left.map(slot => slotName(slot).replaceAll(' · ', ' '));
+  return `${Object.keys(fill.filled).length}칸을 기본 프리셋으로 되돌렸어요${names.length ? ` · 가까운 프리셋이 없어 비워 둔 칸: ${names.slice(0, 4).join(', ')}${names.length > 4 ? ` 외 ${names.length - 4}칸` : ''}` : ''}`;
+}
+/**
+ * 기본 목소리 › 내보내기: every slot's voice (the three and the 48 kinds) of the engine in use, with how each reads, as
+ * one file. A slot is kept by what its voice is (its id at the engine, its name and words), not by its place in this
+ * list, so the file fills the slots on another device too.
+ */
+const SLOTS_FILE = 'omnitts-default-voices';
+export function slotsFile(): string {
+  const slots: Record<string, { name: string; fishId: string; gender: string; tags: string[]; languages: string[] }> = {};
+  for (const [slot] of EVERY) { const voice = slotVoice(slot); if (voice) slots[slot] = { name: voice.name, fishId: voice.fishId, gender: voice.gender, tags: [...voice.tags], languages: [...(voice.languages ?? [])] }; }
+  return JSON.stringify({ kind: SLOTS_FILE, version: 1, engine: ttsEngine(), slots, style: ttsData().settings.defaultVoiceStyle ?? {} }, null, 2);
+}
+/**
+ * 기본 목소리 › 불러오기: the slots become what the file says (a kind the file leaves out is emptied; the narration
+ * only when the file has one). A Fish voice the list has not is put into it first. Says what came in.
+ */
+export async function slotsFromFile(text: string): Promise<string> {
+  let file: { kind?: unknown; engine?: unknown; slots?: unknown; style?: unknown };
+  try { file = JSON.parse(text) as typeof file; } catch { throw new Error('기본 목소리 파일이 아니에요'); }
+  if (!file || file.kind !== SLOTS_FILE || !file.slots || typeof file.slots !== 'object') throw new Error('기본 목소리 파일이 아니에요');
+  const engine: Engine = ttsEngine(), data = ttsData();
+  if (file.engine !== engine) throw new Error(`다른 엔진의 기본 목소리 파일이에요 · 지금은 ${defaultVoiceEngine()}로 읽고 있어요`);
+  const rows = file.slots as Record<string, { name?: unknown; fishId?: unknown; gender?: unknown; tags?: unknown; languages?: unknown }>;
+  const words = (value: unknown): string[] => (Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : []);
+  const picks: Partial<Record<Slot, string>> = {};
+  let added = 0, missed = 0;
+  for (const [slot] of EVERY) {
+    const row = rows[slot], id = typeof row?.fishId === 'string' ? row.fishId.trim() : '';
+    if (!id) continue;
+    let voice = ttsEngineVoices().find(one => one.fishId === id);
+    if (!voice && engine === 'fish') {
+      const gender = row!.gender === 'female' || row!.gender === 'male' ? row!.gender : 'unknown';
+      voice = { key: uuid(), name: typeof row!.name === 'string' && row!.name.trim() ? row!.name.trim() : `Fish ${id.slice(0, 8)}`, fishId: id, tags: words(row!.tags), gender, folder: '', languages: words(row!.languages) };
+      data.voices.push(voice); added++;
+    }
+    if (voice) picks[slot] = voice.key; else missed++;
+  }
+  if (!Object.keys(picks).length) throw new Error(missed ? '파일의 목소리가 지금 목록에 하나도 없어요' : '파일에 기본 목소리가 없어요');
+  if (added) await saveTtsData();
+  const mine: Partial<Record<VoiceSlot, string>> = {};
+  for (const [slot] of EVERY) if (slot !== 'narration' && picks[slot]) mine[slot] = picks[slot];
+  const patch: Partial<TtsSettings> = { defaultVoices: { ...(data.settings.defaultVoices ?? {}), [engine]: mine } };
+  if (file.style && typeof file.style === 'object') patch.defaultVoiceStyle = file.style as NonNullable<TtsSettings['defaultVoiceStyle']>;
+  await updateTtsSettings(patch);
+  if (picks.narration) await setSlot('narration', picks.narration);
+  return `기본 목소리 ${Object.keys(picks).length}칸을 불러왔어요${added ? ` · 목록에 없던 목소리 ${added}개를 넣었어요` : ''}${missed ? ` · 목록에 없어 건너뛴 칸 ${missed}칸` : ''}`;
+}
 /** How many of Fish's 48 kinds hold a voice: 기본 목소리만 쓰기, switched on the first time, fills them by itself and says how many. */
 export const kindsFilled = (): number => (ready() ? KIND_SLOTS.filter(slot => ttsData().settings.defaultVoices?.fish?.[slot]).length : 0);
 /** The badge a voice's tile wears for the slots it fills (여 기본, 남 기본, 나레이션; a kind's: 여 · 청년 · 밝은). Past two: the first and how many more. */

@@ -353,6 +353,8 @@ const HOOKS = {
       void chooseFile(() => { if (host?.isConnected) api?.redraw(); }).then(found => { if (found) { ui.closeLayer('sheet'); ui.openSheet('charFile', '불러오기'); } }, error => ui.toast(String((error as Error)?.message || error).slice(0, 160)));
       return true;
     }
+    // 목소리 ⋯ › 기본 목소리: 프리셋 · 내보내기 · 불러오기 (the slots, not the list: lists-voice.ts).
+    if (sheet?.key === 'menu:목소리' && api && name.startsWith('기본 목소리 ')) return VOICE_LIST.act(name, tools(api, '목소리')) === true;
     if (sheet?.key.startsWith('menu:') && api && (name === '내보내기' || name === '불러오기')) {
       const kinds: Record<string, string> = { 스타일: '스타일', 캐릭터: listIsGlobal() ? '캐릭터 · 전역' : '캐릭터 · 이 채팅', 목소리: '목소리 목록', 음악: '음악 목록', 효과음: '효과음 목록' };
       const kind = kinds[sheet.key.slice('menu:'.length)], ui = api;
