@@ -38,7 +38,8 @@ export interface VoicePickOptions {
   words?: boolean;
 }
 /** Model and embedding answers ask for this many, so a taken one can give way. */
-const ASKED = 5;
+/** How many candidates a character is given, best first: the list 모델로 고르기 shows (it was three: too few to pick from by ear). */
+const ASKED = 10;
 const EMOJI = /\p{Extended_Pictographic}/u;
 /** Tags as a model reads them: English. `noEmoji`: for the embedding, which makes nothing of 🫠. */
 const modelTags = (tags: readonly string[], noEmoji = false) => englishVoiceTags(noEmoji ? tags.filter(tag => !EMOJI.test(tag)) : tags);
@@ -57,12 +58,12 @@ function seededOrder<T>(rows: readonly T[], seed: string): T[] {
 /**
  * The order a character's candidates are given in: the model's best first, but a voice another character of the bot
  * (or one picked earlier in this same call) speaks with goes behind every free one, and the voice the character has now
- * behind those too when it is asked again. Three at most.
+ * behind those too when it is asked again. ASKED at most.
  */
 function arranged(list: readonly TtsVoice[], id: string, given: ReadonlySet<string>, options: VoicePickOptions): TtsVoice[] {
   const now = options.current?.get(id) || '';
   const cost = (voice: TtsVoice) => voice.key === now ? 2 : options.taken?.has(voice.key) || given.has(voice.key) ? 1 : 0;
-  return list.map((voice, i) => ({ voice, i, c: cost(voice) })).sort((a, b) => a.c - b.c || a.i - b.i).map(row => row.voice).slice(0, 3);
+  return list.map((voice, i) => ({ voice, i, c: cost(voice) })).sort((a, b) => a.c - b.c || a.i - b.i).map(row => row.voice).slice(0, ASKED);
 }
 /** Scores this close are one match to an embedding: the less used voice goes first among them. */
 const NEAR = 0.015;
