@@ -100,6 +100,11 @@ test('빈 칸 채우기: each empty kind takes the nearest voice, a held one kee
   assert.deepEqual(all.left, []);
   for (const mood of ['plain', 'bright', 'timid', 'cool', 'sly', 'rough']) assert.equal(elder(all.filled[`female.elder.${mood}`]), `female.elder.${mood}`, mood);
   assert.equal(elder(all.filled['male.elder.timid']), 'male.elder.timid');
+  // 기본 프리셋: all 51 slots, each a sample voice (lower case, as an id is compared), of the slot's own gender.
+  const table = api.PRESET_SLOTS, slots = [...api.KIND_SLOTS, 'female', 'male', 'narration'];
+  assert.deepEqual(Object.keys(table).sort(), [...slots].sort());
+  for (const slot of slots) assert.ok(api.isPresetVoice(table[slot]) && table[slot] === table[slot].toLowerCase(), slot);
+  for (const slot of slots.filter(slot => slot !== 'narration')) assert.equal(samples.find(row => row.key === table[slot]).gender, api.slotGender(slot), slot);
   // Sample voices that join a filled list later: the kind each is, where it is empty or a stand-in sits.
   const old = v('old', 'female', '노인', '화난'), aunt = v('aunt', 'female', '중년', '화난'), own = v('own', 'female', '노인', '화난');
   assert.deepEqual(api.seatNewVoices({ 'female.elder.rough': 'aunt', female: 'aunt' }, [old], [aunt]), { 'female.elder.rough': 'old', female: 'aunt' }, 'a stand-in gives way');

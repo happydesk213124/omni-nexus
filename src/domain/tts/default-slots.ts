@@ -9,6 +9,7 @@
  * (tests/default-slots).
  */
 import type { VoiceSlot, VoiceSlotAge as SlotAge, VoiceSlotGender as SlotGender, VoiceSlotMood as SlotMood } from '../../core/tts-types';
+import presetSlots from '../../config/tts-default-slots.json';
 
 export type { VoiceSlot, SlotAge, SlotGender, SlotMood };
 export const SLOT_GENDERS: readonly SlotGender[] = ['female', 'male'];
@@ -23,6 +24,12 @@ export const SLOT_MOOD_NAME: Record<SlotMood, string> = { plain: '보통', brigh
 
 export const KIND_SLOTS: readonly KindSlot[] = SLOT_GENDERS.flatMap(gender => SLOT_AGES.flatMap(age => SLOT_MOODS.map((mood): KindSlot => `${gender}.${age}.${mood}`)));
 const ALL = new Set<string>([...SLOT_GENDERS, ...KIND_SLOTS]);
+/**
+ * 기본 프리셋: the sample voice each slot comes with, by its id at Fish (the woman's, the man's and the narration's
+ * too). Picked by ear, slot by slot, so it is a table and not a rule: the nearest-voice fill below only stands in for a
+ * slot whose own voice has left the list. Every id is one of the sample voices (tests/default-slots).
+ */
+export const PRESET_SLOTS: Readonly<Partial<Record<VoiceSlot | 'narration', string>>> = presetSlots;
 export const isVoiceSlot = (key: unknown): key is VoiceSlot => typeof key === 'string' && ALL.has(key);
 export const slotGender = (slot: VoiceSlot): SlotGender => (slot.startsWith('male') ? 'male' : 'female');
 /** 여 · 청년 · 밝은 (a gender's default: 여 기본). */

@@ -5,7 +5,7 @@ import { build } from 'esbuild';
 
 // Sample voices added after a list was made (storage/tts-store.ts, loadTtsData): they join it once, and take the
 // kinds a stand-in was holding for them.
-const built = await build({ stdin: { contents: "export {loadTtsData,TTS_DATA_KEY,updateTtsSettings} from './src/storage/tts-store';export {KIND_SLOTS} from './src/domain/tts/default-slots';export {PRESET_SEED,presetVoiceRows} from './src/domain/tts/voice-words';export {ttsDefaults} from './src/config/tts-defaults';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent' });
+const built = await build({ stdin: { contents: "export {loadTtsData,TTS_DATA_KEY,updateTtsSettings} from './src/storage/tts-store';export {KIND_SLOTS,PRESET_SLOTS} from './src/domain/tts/default-slots';export {PRESET_SEED,presetVoiceRows} from './src/domain/tts/voice-words';export {ttsDefaults} from './src/config/tts-defaults';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent' });
 const presets = JSON.parse(fs.readFileSync('src/config/tts-presets.json', 'utf8'));
 let turn = 0;
 /** The store is one list per module: each load here is a fresh copy of it over what `saved` holds. */
@@ -30,7 +30,7 @@ test('a list from before the elders takes them once: not twice, and not back aft
   const { api, data } = await load(JSON.parse(JSON.stringify(old)));
   const later = api.presetVoiceRows(0);
   assert.deepEqual(data.voices.map(v => v.fishId), ['a'.repeat(32), ...later.map(p => p.id)], 'after what the list had');
-  assert.deepEqual(data.voices.at(-1).tags.slice(0, 3), ['남성', '노인', '소심한']);
+  assert.deepEqual(data.voices.find(v => v.fishId === 'efa13abdb19a42f99513b2a5c4fddf54').tags.slice(0, 3), ['남성', '노인', '소심한']);
   assert.equal(data.settings.presetSeed, api.PRESET_SEED);
   assert.equal(data.settings.defaultVoices?.fish, undefined, 'no kind filled: nothing is put in a kind');
   // Saved, one deleted, loaded again: the mark keeps it out.
@@ -65,6 +65,11 @@ test('기본 목소리만 쓰기, switched on the first time: the 48 fill themse
   const first = kinds().length;
   assert.ok(first >= 40, `switched on: the kinds are filled by themselves (${first} of 48)`);
   assert.ok(kinds().every(slot => data.voices.some(voice => voice.key === data.settings.defaultVoices.fish[slot])), 'each with a voice of the list');
+  // 기본 프리셋: each slot's own voice, not merely the nearest one; the woman's and the man's with them, the narration not.
+  const at = slot => data.voices.find(voice => voice.key === data.settings.defaultVoices.fish[slot])?.fishId;
+  assert.equal(first, 48);
+  for (const slot of [...api.KIND_SLOTS, 'female', 'male']) assert.equal(at(slot), api.PRESET_SLOTS[slot], slot);
+  assert.equal(data.settings.narrationVoice, '', 'the narration is not chosen by a switch about speakers');
   // Off and on again with one kind emptied by hand: it stays empty.
   const fish = { ...data.settings.defaultVoices.fish }, emptied = kinds()[0];
   delete fish[emptied];
@@ -73,6 +78,18 @@ test('기본 목소리만 쓰기, switched on the first time: the 48 fill themse
   await api.updateTtsSettings({ defaultOnly: true });
   assert.equal(kinds().length, first - 1);
   assert.equal(data.settings.defaultVoices.fish[emptied], undefined, 'an emptied kind is not filled behind the reader\'s back');
+});
+
+test('기본 프리셋 with voices gone: a default chosen by hand stays, and a kind whose voice left the list takes the nearest', async () => {
+  const { api, data } = await load();
+  const gone = api.PRESET_SLOTS['female.young.bright'], mine = data.voices.find(voice => voice.fishId === api.PRESET_SLOTS.narration).key;
+  data.voices = data.voices.filter(voice => voice.fishId !== gone);
+  data.settings.defaultVoices = { fish: { female: mine } };
+  await api.updateTtsSettings({ defaultOnly: true });
+  const fish = data.settings.defaultVoices.fish, held = data.voices.find(voice => voice.key === fish['female.young.bright']);
+  assert.equal(fish.female, mine, 'a default chosen by hand is not replaced');
+  assert.ok(held && held.fishId !== gone && held.gender === 'female', 'a stand-in of the same gender');
+  assert.equal(data.voices.find(voice => voice.key === fish['male.elder.rough']).fishId, api.PRESET_SLOTS['male.elder.rough']);
 });
 
 test('switched on with no sample voice in the list, or with settings brought in whole: nothing is filled', async () => {

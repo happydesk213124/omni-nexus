@@ -22,7 +22,7 @@ export function ttsDefaults(): TtsSettings {
   return {
     enabled: false, narration: true, narrationVoice: '', autoAssign: true, assignWithChat: true, cueEmoji: false, defaultOnly: false, defaultOverCard: false,inlineTags: true, selector: 'embedding', jevNote: '', cueNote: TTS_DEFAULT_CUE_NOTE,
     clickPlay: true, hoverPlay: false, autoReply: false, continuous: true,
-    illustration: false, hideName: false, hideTone: false, hideEmoji: false, passageLine: true, excludeText: TTS_DEFAULT_EXCLUDES.join(', '), excludeSeed: 1, presetSeed: 1, toneAccent: 'off', bareQuote: 'narration', stripBrackets: true, skipSymbolOnly: true, omitCharacters: TTS_DEFAULT_OMITS.join(', '), omitSeed: 1, omitParenText: false, omitRegex: '', controlGutter: false, tone: '', skipChars: 1,
+    illustration: false, hideName: false, hideTone: false, hideEmoji: false, passageLine: true, excludeText: TTS_DEFAULT_EXCLUDES.join(', '), excludeSeed: 1, presetSeed: 2, toneAccent: 'off', bareQuote: 'narration', stripBrackets: true, skipSymbolOnly: true, omitCharacters: TTS_DEFAULT_OMITS.join(', '), omitSeed: 1, omitParenText: false, omitRegex: '', controlGutter: false, tone: '', skipChars: 1,
     toast: true, viewer: true, minimized: false, viewerAnchor: null, panel: '', characterFilter: 'all', characterFolder: '*',
     rate: 1, rates: [...TTS_RATES], volume: .95, narrationVolume: null, thoughtEcho: 'off', normalize: true,
     prefetch: 50, concurrency: 5, background: 5, cacheMb: 10,

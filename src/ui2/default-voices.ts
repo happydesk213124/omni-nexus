@@ -131,17 +131,23 @@ export async function fillSlotsFromPresets(): Promise<string> {
   return count ? `${count}칸을 채웠어요${rest}` : left.length ? `더 채울 칸이 없어요${rest}` : '빈 칸이 없어요';
 }
 /**
- * 목소리 ⋯ › 기본 목소리 › 프리셋: the 48 kinds back to the sample voices, each to the one nearest it. The kinds picked
- * by hand are let go too (asked first, where the button is); the woman's, the man's and the narration's stay.
+ * 목소리 ⋯ › 기본 목소리 › 프리셋: every slot back to the 기본 프리셋 (domain/tts/default-slots.ts, PRESET_SLOTS): the 48
+ * kinds, and the woman's, the man's and the narration's with them, since the preset is one set of 51. The ones picked
+ * by hand are let go too (asked first, where the button is). A slot whose preset voice is gone from the list takes
+ * the nearest sample voice (a kind) or keeps what it holds (the three).
  */
 export async function resetSlotsToPresets(): Promise<string> {
   if (!kindsOn()) return '「기본 목소리만 쓰기」를 켜면 48칸이 생겨요';
   if (ttsEngine() !== 'fish') return 'Fish Audio 프리셋으로만 되돌릴 수 있어요';
   const data = ttsData(), fill = fishKindFill(data, true);
   if (!fill) return '목록에 기본 프리셋 목소리가 없어요';
-  await updateTtsSettings({ defaultVoices: { ...(data.settings.defaultVoices ?? {}), fish: { ...fill.held, ...fill.filled } } });
+  const fish = { ...fill.held, ...fill.filled };
+  if (fill.base.female) fish.female = fill.base.female;
+  if (fill.base.male) fish.male = fill.base.male;
+  await updateTtsSettings({ defaultVoices: { ...(data.settings.defaultVoices ?? {}), fish } });
+  if (fill.base.narration) await setSlot('narration', fill.base.narration);
   const names = fill.left.map(slot => slotName(slot).replaceAll(' · ', ' '));
-  return `${Object.keys(fill.filled).length}칸을 기본 프리셋으로 되돌렸어요${names.length ? ` · 가까운 프리셋이 없어 비워 둔 칸: ${names.slice(0, 4).join(', ')}${names.length > 4 ? ` 외 ${names.length - 4}칸` : ''}` : ''}`;
+  return `${Object.keys(fill.filled).length + Object.keys(fill.base).length}칸을 기본 프리셋으로 되돌렸어요${names.length ? ` · 가까운 프리셋이 없어 비워 둔 칸: ${names.slice(0, 4).join(', ')}${names.length > 4 ? ` 외 ${names.length - 4}칸` : ''}` : ''}`;
 }
 /**
  * 기본 목소리 › 내보내기: every slot's voice (the three and the 48 kinds) of the engine in use, with how each reads, as

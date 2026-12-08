@@ -365,7 +365,7 @@ export const VOICE_LIST: Provider = {
     if (name === '기본 목소리 빈 칸 채우기') { tools.close(); void fillSlotsFromPresets().then(said => { tools.toast(said); tools.redraw(); }, fail); return true; }
     // 목소리 ⋯ › 기본 목소리: 프리셋 (the 48 kinds back to the sample voices, asked first), 내보내기 · 불러오기 (the slots as a file).
     if (name === '기본 목소리 프리셋') {
-      tools.confirm('정말 기본 프리셋으로 되돌릴까요? · 직접 고른 48칸도 바뀌어요', async () => { tools.toast(await resetSlotsToPresets()); tools.redraw(); });
+      tools.confirm('정말 기본 프리셋으로 되돌리기 (여 · 남 · 나레이션까지, 직접 고른 칸도 모두 바뀌어요)', async () => { tools.toast(await resetSlotsToPresets()); tools.redraw(); });
       return true;
     }
     if (name === '기본 목소리 내보내기') { tools.save(slotsFile(), 'omnitts-default-voices.json'); return true; }
