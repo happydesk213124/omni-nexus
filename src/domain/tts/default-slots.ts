@@ -93,13 +93,16 @@ export function cardVoiceAside(settings: { defaultOnly?: boolean; defaultOverCar
 }
 /**
  * Whose kind a line is read as: a card says it (its gender and tags), and with no card the emoji do. A card passed by
- * (above) was given a voice and maybe nothing else, so what it does not say (no gender, no tag) the emoji say. What
- * it does say stays: a manner that followed each reply's emoji would change the character's voice reply by reply.
+ * (above) goes by the emoji alone, line by line, whatever the card says: 😠 on one line is the rough voice, 🥺 on the
+ * next the timid one (asked for: the switch means 「the emoji decide」). The card says only what the emoji leave
+ * unsaid: the gender when no person stands among them, the age the same way, and everything when the line and the
+ * ones before it carry no emoji at all (`hint` null). The manner is never the card's while there are emoji: 🙂 is 보통.
  */
 export function kindSource(card: { gender?: unknown; tags?: readonly string[] } | null | undefined, hint: { gender?: string; tags?: readonly string[] } | null | undefined, aside: boolean): { gender: unknown; tags: readonly string[] | undefined } {
   if (!card) return { gender: hint?.gender, tags: hint?.tags };
-  if (!aside) return { gender: card.gender, tags: card.tags };
-  return { gender: card.gender && card.gender !== 'unknown' ? card.gender : hint?.gender ?? card.gender, tags: card.tags?.length ? card.tags : hint?.tags ?? card.tags };
+  if (!aside || !hint) return { gender: card.gender, tags: card.tags };
+  const said = hint.tags ?? [], aged = said.some(tag => tag in AGE_WORDS);
+  return { gender: hint.gender ?? card.gender, tags: aged ? said : [...said, ...(card.tags ?? []).filter(tag => tag in AGE_WORDS)] };
 }
 
 /** A voice of the list, as far as placing it in a kind goes. */

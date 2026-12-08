@@ -15,7 +15,7 @@ import { boundVoiceKey, OWN_ENGINE_NAME, ownVoiceEngine, ownVoices, type OwnVoic
 import { allowedTtsText, ttsExcludeTerms, ttsSpokenText, ttsWithoutParentheticals } from '../domain/tts/filter';
 import { spokenWithVoiceTags, voiceTagMode, type VoiceTagLanguage } from '../domain/tts/voice-tags';
 import { costumeVoiceOf, ttsCharacterGain, ttsNameKey, quoteWithNarration, ttsSegmentOwner, ttsSegmentRole, ttsWithNarration } from '../domain/tts/identity';
-import { cueHint } from '../domain/tts/cue-emoji';
+import { cueHint, cueHintAt, type CueHint } from '../domain/tts/cue-emoji';
 import { cardVoiceAside, kindSource, voiceSlots } from '../domain/tts/default-slots';
 import type { VoiceSlot } from '../core/tts-types';
 import { TtsAudioCache } from '../storage/tts-cache';
@@ -91,6 +91,26 @@ export class OmniTtsRuntime {
   notice = '';
   stage = '';
   private tryingTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The emoji each speaker's last line went by, by chat and name (lineHint). null: looked for and none found. */
+  private said = new Map<string, CueHint | null>();
+  /**
+   * 목소리를 정한 캐릭터도: the emoji a line of a character with a card is read by. Its own; else the nearest line
+   * before it by the same speaker in the list it stands in (the lines are already cut and numbered: nothing is read
+   * again); else what that speaker's last line went by (`said`); else, once for each speaker, their newest emoji in
+   * the replies before. Without the note every line that carries no emoji would walk the replies again.
+   */
+  private lineHint(request: TtsRequest, batch: readonly TtsRequest[]): CueHint | null {
+    if (!request.segment.speaker) return cueHint(request.segment.marks);
+    const who = ttsNameKey(request.segment.speaker), key = JSON.stringify([request.context.scope, who]);
+    const keep = (hint: CueHint | null): CueHint | null => { this.said.delete(key); this.said.set(key, hint); if (this.said.size > 200) this.said.delete(this.said.keys().next().value!); return hint; };
+    for (const list of [batch, this.sequence, this.messageSequence, this.readingSequence]) {
+      const at = list.findIndex(r => r.messageId === request.messageId && r.segment.id === request.segment.id);
+      const hint = at < 0 ? null : cueHintAt(list.map(r => r.segment), at, ttsNameKey);
+      if (hint) return keep(hint);
+    }
+    if (this.said.has(key)) return this.said.get(key) ?? null;
+    return keep(ttsSpeakerHints(request.context, [request.segment.speaker], new Map()).get(who) ?? null);
+  }
   /**
    * A sample is being tried (목소리 목록의 ▶): the lines read ahead wait (TtsQueue.hold) until nobody has tried one for
    * a while. One sample is followed by the next, so the wait outlasts the sample itself.
@@ -326,9 +346,8 @@ export class OmniTtsRuntime {
     const kinds = settings.defaultOnly === true;
     // Someone named with no card (알아서 정해 주기 off): their first cue's emoji, from this reply or the ones before, so
     // every line of theirs is the same voice and not only the one that carried the emoji.
-    // 목소리를 정한 캐릭터도: a card passed by for its kind's voice that says no gender or has no tag is looked up the same way.
-    const over = kinds && settings.defaultOverCard === true;
-    const unsaid = (segment: TtsSegment): boolean => { const card = ttsSegmentOwner(segment, ttsData().characters, context.rosterScope); return !card || (over && (card.gender === 'unknown' || !card.tags.length)); };
+    // (A card passed by under 목소리를 정한 캐릭터도 goes by each line's own emoji instead: lineHint.)
+    const unsaid = (segment: TtsSegment): boolean => !ttsSegmentOwner(segment, ttsData().characters, context.rosterScope);
     const cardless = kinds || settings.cueEmoji ? [...new Set(requests.filter(r => r.segment.speaker && !ttsSegmentRole(r.segment) && unsaid(r.segment)).map(r => r.segment.speaker))] : [];
     const loose = cardless.length ? ttsSpeakerHints(context, cardless, marks) : new Map<string, ReturnType<typeof cueHint>>();
     // What a line is translated into, and through what: asked here for 기본 억양's 자동, and below to translate.
@@ -349,7 +368,8 @@ export class OmniTtsRuntime {
       const wish = cardVoiceAside(settings, { card: !!character, role: !!role, named: !!request.fishId, audition: request.segment.kind === 'audition' });
       // 기본 목소리: a card with no voice of its own speaks with the default of its gender (a man's, else a woman's), then the engine's own.
       // With no card, the emoji say who it is: a nameless extra's own (`👩🥺: "대사"`), a named one's first cue's.
-      const hint = role || (character && !wish) ? null : request.segment.speaker ? loose.get(ttsNameKey(request.segment.speaker)) ?? cueHint(request.segment.marks) : cueHint(request.segment.marks);
+      // A card passed by: the line's own emoji, else the ones that speaker last had.
+      const hint = role || (character && !wish) ? null : character ? this.lineHint(request, requests) : request.segment.speaker ? loose.get(ttsNameKey(request.segment.speaker)) ?? cueHint(request.segment.marks) : cueHint(request.segment.marks);
       const kind = kindSource(character, hint, wish);
       const tries = voiceSlots(kind.gender, kind.tags, kinds && !role);
       const bySlot = (engine: TtsSettings['engine']): [string, VoiceSlot | undefined] => {

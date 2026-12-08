@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 
 // 기본 목소리 48칸 · 기본 목소리만 쓰기 (domain/tts/default-slots.ts): who reads a line no voice was chosen for.
-const built = await build({ stdin: { contents: "export * from './src/domain/tts/default-slots';export {cueEmojiWords,cueHint} from './src/domain/tts/cue-emoji';export {parseCueLine,parseTtsMessage} from './src/domain/tts/segment';export {ttsWithNarration} from './src/domain/tts/identity';export {ttsCuePrompt,ttsModule} from './src/domain/tts/module';export {normalizeTtsSettings} from './src/storage/tts-store';export {presetVoiceRows,isPresetVoice} from './src/domain/tts/voice-words';export {ttsDefaults} from './src/config/tts-defaults';export {buildScenes} from './src/domain/viewer/scenes';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent' });
+const built = await build({ stdin: { contents: "export * from './src/domain/tts/default-slots';export {cueEmojiWords,cueHint,cueHintAt} from './src/domain/tts/cue-emoji';export {parseCueLine,parseTtsMessage} from './src/domain/tts/segment';export {ttsWithNarration} from './src/domain/tts/identity';export {ttsCuePrompt,ttsModule} from './src/domain/tts/module';export {normalizeTtsSettings} from './src/storage/tts-store';export {presetVoiceRows,isPresetVoice} from './src/domain/tts/voice-words';export {ttsDefaults} from './src/config/tts-defaults';export {buildScenes} from './src/domain/viewer/scenes';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent' });
 const api = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
 
 test('48 kinds beside the two defaults, each with a name of its own', () => {
@@ -40,7 +40,7 @@ test('the emoji choose the kind: gender, age, then the first manner that is not 
   assert.deepEqual(api.voiceSlots(undefined, undefined, false), ['female']);
 });
 
-test('목소리를 정한 캐릭터도: a named speaker\'s card is passed by, and what the card says of its kind stays', () => {
+test('목소리를 정한 캐릭터도: a named speaker\'s card is passed by, and the emoji decide the kind line by line', () => {
   const on = { defaultOnly: true, defaultOverCard: true }, line = { card: true, role: false, named: false, audition: false };
   assert.equal(api.cardVoiceAside(on, line), true);
   assert.equal(api.cardVoiceAside({ defaultOnly: true }, line), false, 'off: the card speaks, as it always did');
@@ -53,12 +53,20 @@ test('목소리를 정한 캐릭터도: a named speaker\'s card is passed by, an
   assert.equal(api.normalizeTtsSettings({ defaultOverCard: 'yes' }).defaultOverCard, false);
   assert.equal(api.ttsDefaults().defaultOverCard, false);
   const kind = (card, marks, aside) => { const from = api.kindSource(card, api.cueHint(marks), aside); return api.voiceSlots(from.gender, from.tags, true)[0]; };
-  // The card says its kind: each reply's emoji do not move the character from one voice to another.
-  assert.equal(kind({ gender: 'female', tags: ['청년', '밝은'] }, '👴😠', true), 'female.young.bright');
-  // A card given a voice and nothing else: the emoji say the rest.
+  // Passed by: the emoji decide, whatever the card says of its kind.
+  assert.equal(kind({ gender: 'female', tags: ['청년', '밝은'] }, '👴😠', true), 'male.elder.rough');
   assert.equal(kind({ gender: 'unknown', tags: [] }, '👴😠', true), 'male.elder.rough');
-  assert.equal(kind({ gender: 'male', tags: [] }, '👵😏', true), 'male.elder.sly');
-  assert.equal(kind({ gender: 'unknown', tags: ['중년'] }, '👦😄', true), 'male.middle.plain');
+  assert.equal(kind({ gender: 'male', tags: [] }, '👵😏', true), 'female.elder.sly');
+  assert.equal(kind({ gender: 'unknown', tags: ['중년'] }, '👦😄', true), 'male.child.bright');
+  // 🙂 is 보통: the card's manner does not come back while there are emoji.
+  assert.equal(kind({ gender: 'female', tags: ['청년', '쿨함'] }, '👩🙂', true), 'female.young.plain');
+  // What the emoji leave unsaid is the card's: no person among them, so its gender and its age; no emoji at all, all of it.
+  assert.equal(kind({ gender: 'male', tags: ['노인', '쿨함'] }, '🥺', true), 'male.elder.timid');
+  assert.equal(kind({ gender: 'male', tags: ['노인', '쿨함'] }, undefined, true), 'male.elder.cool');
+  // A line with no emoji goes by the nearest line before it by the same speaker; another speaker's are passed over.
+  const lines = [{ speaker: '하린', marks: '👩🥺' }, { speaker: '민수', marks: '👨😠' }, { speaker: '하린' }, { speaker: '하린', marks: '👩😠' }, { speaker: '민수' }, { speaker: '유나' }];
+  const at = index => api.cueHintAt(lines, index, name => name)?.tags.join();
+  assert.deepEqual([0, 2, 3, 4, 5].map(at), ['청년,소심한,부드러운', '청년,소심한,부드러운', '청년,거친 목소리,툴툴대는', '청년,거친 목소리,툴툴대는', undefined]);
   // Not passed by: the card alone, as before (no gender is a woman's).
   assert.equal(kind({ gender: 'unknown', tags: [] }, '👴😠', false), 'female.young.plain');
   // No card: the emoji.

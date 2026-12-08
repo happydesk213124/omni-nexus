@@ -221,7 +221,11 @@ test('the runtime: a card speaks with its ElevenLabs voice, anyone else with the
     const harin = api.ttsData().characters.find(c => c.name === '하린');
     assert.deepEqual([harin.gender, harin.tags, harin.elevenKey], ['female', ['청년', '쿨함', '자신감 있는'], `eleven:${OTHER}`], 'the card learns its kind and keeps its voice');
     assert.match((await say('하린 (calm): "다음 줄도."')).url, new RegExp(`/text-to-speech/${VOICE}\\?`), 'a later line with no emoji: the same voice');
-    assert.match((await say('👵😠 하린 (calm): "화났어."')).url, new RegExp(`/text-to-speech/${VOICE}\\?`), "another reply's emoji do not move her to another voice");
+    // The emoji decide line by line: another line's emoji are another kind's voice, and a line with none keeps the last.
+    data.settings.defaultVoices.elevenlabs['female.elder.rough'] = `eleven:${OTHER}`;
+    assert.match((await say('👵😠 하린 (calm): "화났어."')).url, new RegExp(`/text-to-speech/${OTHER}\\?`), "the emoji on the line, whatever her card says");
+    assert.match((await say('하린 (calm): "아직도."')).url, new RegExp(`/text-to-speech/${OTHER}\\?`), 'no emoji: the ones her last line had');
+    assert.match((await say('👩😎 하린 (calm): "됐어."')).url, new RegExp(`/text-to-speech/${VOICE}\\?`), 'and back');
     // No default voice to take its place (her kind's slot and the woman's both empty): the card's own reads on.
     const slots = data.settings.defaultVoices.elevenlabs, held = { female: slots.female, cool: slots['female.young.cool'] };
     delete slots.female; delete slots['female.young.cool'];

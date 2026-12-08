@@ -124,6 +124,21 @@ export function cueHint(marks: string | undefined): CueHint | null {
   if (!tags.length) return null;
   return { ...(gender ? { gender } : {}), tags: tags.slice(0, MOST_TAGS) };
 }
+/**
+ * What a line read by its own emoji goes by (목소리를 정한 캐릭터도): its own, else those of the nearest line before it
+ * by the same speaker. `lines` is the list the line stands in, in reading order: it is already cut into lines, so
+ * nothing of the chat is read again to find it.
+ */
+export function cueHintAt(lines: ReadonlyArray<{ speaker: string; marks?: string | undefined }>, index: number, nameKey: (name: string) => string): CueHint | null {
+  const own = lines[index];
+  if (!own) return null;
+  const who = nameKey(own.speaker);
+  for (let i = index; i >= 0; i--) {
+    const line = lines[i]!, hint = i === index || nameKey(line.speaker) === who ? cueHint(line.marks) : null;
+    if (hint) return hint;
+  }
+  return null;
+}
 
 /**
  * The hint written into a character. `fresh`, one being made now: it takes the hint's gender (the
