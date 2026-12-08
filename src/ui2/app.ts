@@ -11,7 +11,7 @@ import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAc
 import { CHAR_ASSETS, CHAR_LIST, charPicture, chatOpen, voiceOnlyOpen, COSTUME_PICTURE_ASSETS, costumeOptions, costumePicture, costumeState, editPerson, findCharacter, folderTitle, holdCharacterTiles, listIsGlobal, loadCharacters, looksFromPicture, onCharacters, onRosterMove, openFolder, otherPicked, removePerson } from './lists-chars';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
 import { onStyleLooks, STYLE_ASSETS, STYLE_LIST, styleFromPicture, styleLookById, stylePicture } from './lists-style';
-import { VOICE_LIST, voiceClones, voiceDesigns, voiceEngine, voiceHasCaption, voiceNew } from './lists-voice';
+import { VOICE_LIST, voiceClones, voiceDesigns, voiceEngine, voiceHasCaption, voiceNew, voicePage } from './lists-voice';
 import { effectOptions, WORD_LIST } from './lists-words';
 import { psGet, psSet } from '../storage/device-store';
 import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
@@ -184,7 +184,9 @@ const HOOKS = {
       // 녹음으로 복제: a new voice on a server of the user's own; what is said in it helps Qwen3-TTS alone.
       V.vocClone = voiceClones() ? '1' : '0';
       V.vocWords = voiceClones() && engine === 'qwen3' ? '1' : '0';
-      if (R.vocSource) Object.assign(R.vocSource, { n: source[0], ph: source[1] });
+      // A Fish voice has a page of its own (fish.audio/m/<id>): a link beside the box, once what is typed is a voice's id.
+      const page = voicePage();
+      if (R.vocSource) Object.assign(R.vocSource, { n: source[0], ph: source[1], link: page ? [page, 'Fish Audio에서 열기'] : null });
     }
     // 목소리 ⋯ shows the list tools of the engine in use.
     if (sheet?.key === 'menu:목소리') V.vocEngine = voiceEngine();

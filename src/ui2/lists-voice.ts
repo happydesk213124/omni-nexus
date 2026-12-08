@@ -17,7 +17,7 @@ import { currentTtsContext } from '../services/tts-context';
 import { saveTtsData, ttsData, ttsEngine, ttsEngineVoices, updateTtsSettings } from '../storage/tts-store';
 import { audition } from '../tts-ui/common';
 import { omniTts } from '../services/tts-runtime';
-import { playStateOf, trackPlay } from './play-state';
+import { dropPlays, playStateOf, trackPlay } from './play-state';
 import { deleteAsk, placed, type Item, type ListTools, type Provider, type Query } from './lists';
 import { addStore } from './store';
 
@@ -132,6 +132,8 @@ async function dropFolders(names: readonly string[]): Promise<void> {
 }
 
 export const voiceNew = (): boolean => !!draft;
+/** The Fish page of the voice on the sheet ('' for another engine's, or while what is typed is no voice's id). */
+export const voicePage = (): string => { const id = ready() && ttsEngine() === 'fish' ? fishVoiceId(draft ? draft.fishId : byKey(editing)?.fishId || '') : ''; return id ? `https://fish.audio/m/${id}/` : ''; };
 export const voiceFish = (): boolean => ttsEngine() === 'fish';
 /** The engine in use ('' before the sound settings are read). */
 export const voiceEngine = (): string => (ready() ? String(ttsEngine()) : '');
@@ -298,10 +300,18 @@ export const VOICE_LIST: Provider = {
     const slotted = cut > 0 && name.startsWith(SLOT_ID) && name.slice(cut + 3) === '듣기' ? slotVoice(name.slice(SLOT_ID.length, cut) as Slot) : undefined;
     if (cut > 0 && name.startsWith(SLOT_ID) && name.slice(cut + 3) === '듣기') {
       if (!slotted) { tools.toast('아직 고른 목소리가 없어요 · 눌러서 골라요'); return true; }
+      dropPlays('voice');
       void trackPlay(`voice:${name.slice(0, cut)}`, () => audition(slotted.fishId, 0, { engine: ttsEngine() }), () => omniTts.player.status === 'playing').catch(fail);
       return true;
     }
-    if (voice && name.slice(cut + 3) === '듣기') { void trackPlay(`voice:${voice.key}`, () => audition(voice.fishId, 0, { engine: ttsEngine() }), () => omniTts.player.status === 'playing').catch(fail); return true; }
+    if (voice && name.slice(cut + 3) === '듣기') {
+      // A ▶ that only turns says nothing of why: after a few seconds, what it waits for (the sound being made, or how
+      // many are ahead of it).
+      dropPlays('voice');
+      const slow = setTimeout(() => { if (playStateOf(`voice:${voice.key}`) === 'loading') tools.toast(omniTts.waitingFor); }, 4000);
+      void trackPlay(`voice:${voice.key}`, () => audition(voice.fishId, 0, { engine: ttsEngine() }), () => omniTts.player.status === 'playing').catch(fail).finally(() => clearTimeout(slow));
+      return true;
+    }
     // The bar under the list: what the voice's sheet foot does, for the voice picked.
     if (voice && name.slice(cut + 3) === '삭제') {
       tools.confirm(`「${voice.name}」 목소리 지우기`, async () => { await remove(new Set([voice.key])); tools.toast('지웠어요'); tools.redraw(); });

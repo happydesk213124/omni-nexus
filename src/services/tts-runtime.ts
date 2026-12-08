@@ -90,6 +90,22 @@ export class OmniTtsRuntime {
   private sound?: TtsSoundCuePlayer;
   notice = '';
   stage = '';
+  private tryingTimer: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * A sample is being tried (목소리 목록의 ▶): the lines read ahead wait (TtsQueue.hold) until nobody has tried one for
+   * a while. One sample is followed by the next, so the wait outlasts the sample itself.
+   */
+  private trying(): void {
+    this.queue.hold(true);
+    clearTimeout(this.tryingTimer);
+    this.tryingTimer = setTimeout(() => this.queue.hold(false), 20_000);
+    (this.tryingTimer as { unref?: () => void }).unref?.();
+  }
+  /** What a sample still turning waits for, in words (ui2/lists-voice.ts says it after a few seconds). */
+  get waitingFor(): string {
+    const { active, waiting } = this.queue.status;
+    return `${this.stage || '준비'} 중이에요 · 지금 만들고 있는 소리 ${active}개${waiting ? ` · 줄 서 있는 소리 ${waiting}개` : ''}`;
+  }
   get current(): TtsRequest | undefined { return this.sequence[this.sequenceIndex]; }
   get list(): readonly TtsRequest[] { return this.messageSequence.filter(request => this.eligible(request)); }
   subscribe(callback: () => void): () => void { this.listeners.add(callback); return () => this.listeners.delete(callback); }
@@ -193,8 +209,9 @@ export class OmniTtsRuntime {
     this.sequence = requests; this.sequenceIndex = index;
     if (request.segment.kind === 'dialogue' || request.segment.kind === 'narration') this.messageSequence = requests;
     this.standalone = request.segment.kind === 'audition';
+    if (this.standalone) this.trying();
     this.notice = '';
-    const valid = () => ticket === this.intent && request.context.scope === this.scope && ttsData().settings.enabled && this.eligible(request);
+    const valid =() => ticket === this.intent && request.context.scope === this.scope && ttsData().settings.enabled && this.eligible(request);
     // 생각 에코: a thought (`이름: '생각'`, a nameless `'혼잣말'`) rings; the same audio, laid over as it plays.
     this.player.echo(request.segment.thought || request.segment.monologue ? ttsData().settings.thoughtEcho : 'off');
     await this.player.play(key, async () => {

@@ -10,7 +10,8 @@ export function runShell(document, SHELL_HOOKS, SHELL_API) {
 
 /* ---------------------------------------------------------------- icons */
 const IC = {
-  home: 'M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z',
+  out: 'M14 4h6v6 M20 4l-9 9 M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
+  home:'M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z',
   draw: 'M4 5h16v14H4z M4 16l5-5 4 4 3-3 4 4 M8.5 9.5h.01',
   sound: 'M4 10v4h3l5 4V6L7 10z M16 9a4 4 0 0 1 0 6 M18.5 6.5a8 8 0 0 1 0 11',
   viewer: 'M3 5h18v14H3z M3 9h18 M6 7h.01 M9 7h.01',
@@ -2566,6 +2567,9 @@ function control(row) {
     case 'pct': return `${row.link ? `<button class="btn sm" data-open="${row.link.open}" data-arg="${esc(row.link.arg)}" data-from="${row.link.from}">${esc(row.link.label)}</button>` : ''}<input type="range" min="${row.min ?? 0}" max="${row.max ?? 100}" value="${v}" data-in="${row.id}"><output style="min-width:38px;text-align:right">${v}${row.unit ?? '%'}</output>`;
     case 'text': {
       const field = `<input class="field"${row.secret ? ' type="password" autocomplete="off" autocapitalize="off" spellcheck="false"' : ''} value="${esc(v)}" placeholder="${esc(row.ph || '')}" data-in="${row.id}">`;
+      // link ([주소, 이름]): where the thing typed lives on the web (a Fish voice's own page). A real link and no
+      // button, since the plugin may not open a tab by itself: a wheel click (or Ctrl + click) opens it in a new tab.
+      if (row.link) return `<div class="pickrow"><a class="btn sm" href="${esc(row.link[0])}" target="_blank" rel="noopener noreferrer" aria-label="${esc(row.link[1])}" title="${esc(row.link[1])} · 휠 클릭하면 새 탭으로 열려요" style="text-decoration:none;align-self:center">${ic('out', 16)}</a>${field}</div>`;
       return row.act ? `<div class="pickrow">${field}<button class="btn sm" data-act="${esc(row.act[1])}">${row.act[0]}</button></div>` : field;
     }
     case 'key': return `<span>${v ? `키 ${v}개` : '없음'}</span><button class="btn sm" data-open="keys" data-arg="${esc(row.n)}">${v ? '바꾸기' : '넣기'}</button>`;

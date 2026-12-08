@@ -8,6 +8,11 @@ let changed: () => void = () => {};
 
 export function onPlayState(redraw: () => void): void { changed = redraw; }
 export const playStateOf = (key: string): PlayState => busy.get(key) || '';
+/**
+ * One sound of a list at a time: a ▶ pressed takes over from the one before, whose mark must not go on turning as if
+ * it were still coming (four voices tried in a row showed four spinners, and only the last could ever be heard).
+ */
+export function dropPlays(list: string): void { for (const key of [...busy.keys()]) if (key.startsWith(`${list}:`)) busy.delete(key); }
 
 /**
  * `run` is heard as `key`: loading until `playingNow` says it plays (asked a few times a second), then playing, and

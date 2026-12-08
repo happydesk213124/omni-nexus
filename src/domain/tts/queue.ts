@@ -24,6 +24,13 @@ export class TtsQueue<T> {
     this.pump();
   }
   reserve(slots: number): void { this.reserved = Math.max(0, Math.floor(slots) || 0); this.pump(); }
+  /**
+   * While voices are being tried (목소리 목록의 ▶), no line read ahead starts: every turn that comes free is the
+   * sample's. With 기본 목소리만 쓰기 every line of the chat has a voice at once, so the lines read ahead took all the
+   * turns and a sample turned behind them with nothing heard. The ones already asked for still finish.
+   */
+  private held = false;
+  hold(on: boolean): void { if (this.held === on) return; this.held = on; this.pump(); }
   private get backgroundRoom(): number { return Math.min(this.backgroundLimit, Math.max(1, this.limit - this.reserved)); }
   request(key: string, run: () => Promise<T>, priority = 1): Promise<T> {
     const existing = this.jobs.get(key);
@@ -58,7 +65,7 @@ export class TtsQueue<T> {
   }
   private pump(): void {
     while (this.active < this.limit) {
-      const next = [...this.jobs.values()].filter(j => !j.started && (j.priority === 0 || this.backgroundActive < this.backgroundRoom)).sort((a, b) => a.priority - b.priority)[0];
+      const next = [...this.jobs.values()].filter(j => !j.started && (j.priority === 0 || (!this.held && this.backgroundActive < this.backgroundRoom))).sort((a, b) => a.priority - b.priority)[0];
       if (!next) break;
       next.started = true;
       const background = next.priority > 0;

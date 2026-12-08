@@ -41,6 +41,27 @@ test('a slot kept for the line being played (옴니 뷰어 open): lines made ahe
   await only;assert.deepEqual(began,['only'],'one slot is never held back from the lines ahead');
 });
 
+test('while voices are tried (hold) no line read ahead starts: the turns that come free go to the samples',async()=>{
+  const queue=new api.TtsQueue(),started=[],running=[];
+  const run=id=>()=>{started.push(id);const task=deferred();running.push(task);return task.promise;};
+  queue.configure(2,2);
+  const ahead=Array.from({length:4},(_,i)=>queue.request('a'+i,run(i),i+1));
+  await tick();assert.deepEqual(started,[0,1],'both turns read ahead');
+  queue.hold(true);
+  const first=queue.request('sample1',run('sample1'),0);
+  running[0].resolve('ok');await tick();
+  assert.deepEqual(started,[0,1,'sample1'],'the sample takes the turn that came free');
+  running[1].resolve('ok');await tick();
+  assert.deepEqual(started,[0,1,'sample1'],'and the other free turn is kept for the next sample, not a line read ahead');
+  const second=queue.request('sample2',run('sample2'),0);
+  await tick();assert.deepEqual(started,[0,1,'sample1','sample2'],'which starts at once');
+  queue.hold(false);await tick();
+  assert.deepEqual(started,[0,1,'sample1','sample2'],'both turns busy');
+  running[2].resolve('ok');running[3].resolve('ok');await tick();
+  assert.deepEqual(started,[0,1,'sample1','sample2',2,3],'the lines read ahead go on once nobody tries a voice');
+  for(const task of running)task.resolve('ok');await Promise.all([...ahead,first,second]);
+});
+
 test('same synthesis in different messages joins one job, including a priority upgrade',async()=>{
   const queue=new api.TtsQueue();queue.configure(1,1);
   const occupied=deferred();const blocker=queue.request('block',()=>occupied.promise);
