@@ -1212,6 +1212,8 @@ SHEETS.nai.sections[1].adv = [
   // No section of its own in 소리: the voice list's 기본 목소리 tab holds the three slots, and a tile opens this sheet.
   SHEETS.defVoice = { title: arg => arg, sub: '바로 저장', foot: [['▶ 듣기', 'pri'], ['비우기', 'bad']], sections: [{ t: '', rows: [
     { id: 'dfvPick', n: '목소리', k: 'nav', open: 'voices', say: '누르면 목소리 목록이 열려요. 카드를 누르면 그 목소리로 정해요. 엔진마다 따로 기억해요.' },
+    // Fish: the voice straight from its fish.audio link or id (ui2/default-voices.ts slotFromFish), and the link to its page.
+    { id: 'dfvSource', n: '가져올 곳', k: 'text', v: '', ph: 'Fish 목소리 ID나 fish.audio 링크', when: ['dfvFish', ['1']], say: 'fish.audio 링크나 목소리 ID를 붙여 넣으면 바로 이 칸의 목소리가 돼요. 목록에 없는 목소리면 목록에도 넣어요. 칸을 벗어나거나 Enter를 누르면 적용돼요.' },
   ] }, { t: '이 목소리로 읽을 때', rows: [
     // How the slot's voice reads (src/ui2/default-voices.ts): a character's own setting, where it has one, wins.
     { id: 'dfvRate', n: '빠르기', k: 'sel', v: '', o: [['', '전체 설정대로']], say: '이 목소리로 읽을 때의 빠르기예요. 캐릭터가 따로 정한 빠르기가 있으면 그걸 써요.' },
@@ -1960,7 +1962,7 @@ const BIND = [
   ['#askText', 'ui:askText', {}], ['#askSource', 'ui:askSource', {}],
   ['#tellText', 'ui:tellText', {}], ['#tellLore', 'ui:tellLore', { v: true }],
   ['#tvcCostumeAt', 'tvc:costumeAt', { v: '', gate: 'tvc', special: 'pick' }], ['#tvcCostumeFish', 'tvc:costumeFish', { gate: 'tvc' }],
-  ['#dfvRate', 'dfv:rate', { v: '', special: 'pick' }], ['#dfvLanguage', 'dfv:language', { v: '', special: 'pick' }], ['#dfvModel', 'dfv:model', { v: '' }],
+  ['#dfvRate', 'dfv:rate', { v: '', special: 'pick' }], ['#dfvLanguage', 'dfv:language', { v: '', special: 'pick' }], ['#dfvModel', 'dfv:model', { v: '' }], ['#dfvSource', 'dfv:source', { v: '' }],
   // 빠른 설정: 고른 것은 창 안에만 있다가 적용을 누를 때 한꺼번에 저장된다 (src/ui2/setup.ts)
   ['#qsImage', 'qs:image', {}], ['#qsComic', 'qs:comic', {}], ['#qsPov', 'qs:pov', {}], ['#qsTts', 'qs:tts', {}], ['#qsBgm', 'qs:bgm', {}], ['#qsSfx', 'qs:sfx', {}], ['#qsViewer', 'qs:viewer', {}],
   ['#qsTagMode', 'qs:tagMode', {}], ['#qsImages', 'qs:images', {}], ['#qsComicShare', 'qs:comicShare', {}], ['#qsSpeech', 'qs:speech', { as: 'bool' }], ['#qsQuality', 'qs:quality', {}],

@@ -24,6 +24,7 @@ export function download(value: unknown, name: string): void { const url = URL.c
 export async function readJson(file: File): Promise<unknown> { if (file.size > 5 * 1024 * 1024) throw new Error('JSON 파일은 5 MB 이하로 가져와 주세요.'); return JSON.parse(await file.text()); }
 export async function persist(): Promise<void> { omniTts.stop(); await saveTtsData(); document.dispatchEvent(new Event('omnitts-library')); }
 /** `voice.engine` 'irodori': the id is a voice on the user's Irodori server, heard in Japanese (all it reads). */
+// The sample is one short word: three languages in one line took three times as long to make, for a voice only being tried.
 export async function audition(fishId: string, gain = 0, voice: { tone?: string; model?: string; engine?: TtsEngine } = {}): Promise<void> {
   const irodori = voice.engine === 'irodori', own = !!voice.engine && ownVoiceEngine(voice.engine);
   // An engine of its own presets with no id: the default voice, which the runtime fills in.
@@ -32,7 +33,7 @@ export async function audition(fishId: string, gain = 0, voice: { tone?: string;
   await omniTts.player.unlock();
   if (!omniTts.player.ready) return;
   const context = await currentTtsContext().catch(()=>({scope:'audition',rosterScope:'global',characterId:'',chatId:'',sessionId:'',character:{},chat:{},messages:[]}));
-  await omniTts.play([{ context, messageId: 'audition', fishId, gain, ...voice, segment: { id: fishId || `${voice.engine}-default`, text: irodori || voice.engine === 'voicevox' ? 'こんにちは。この声でお話しします。' : '안녕하세요, こんにちは, Nice to meet you.', speaker: '', tone: '', kind: 'audition', start: 0, end: 0 } }], 0, reservation);
+  await omniTts.play([{ context, messageId: 'audition', fishId, gain, ...voice, segment: { id: fishId || `${voice.engine}-default`, text: irodori || voice.engine === 'voicevox' ? 'こんにちは。この声でお話しします。' : '안녕하세요.', speaker: '', tone: '', kind: 'audition', start: 0, end: 0 } }], 0, reservation);
   if (omniTts.player.status === 'error' || omniTts.player.status === 'blocked') throw new Error(omniTts.notice || '미리 듣기를 재생하지 못했습니다.');
 }
 /**

@@ -38,7 +38,7 @@ import { runShell, shellCss, shellMarkup } from './shell.generated';
 import { act as backupAct, bundleOptions, loadBundles } from './backup';
 import { act as buttonAct, cacheNote, drawPicture } from './buttons';
 import { likenessSent, type SentLine } from './likeness';
-import { canFillSlots, defaultVoiceEngine, fillSlotsFromPresets, kindsFilled, showSlot, SLOT_ID, setSlot, slotEmptied, slotLabel, slotLanguages, slotOf, slotRates, slotScope, slotState, slotVoice } from './default-voices';
+import { canFillSlots, defaultVoiceEngine, fillSlotsFromPresets, kindsFilled, showSlot, SLOT_ID, setSlot, slotEmptied, slotLabel, slotFromFish, slotLanguages, slotOf, slotPage, slotRates, slotScope, slotState, slotVoice } from './default-voices';
 import { ttsEngine } from '../storage/tts-store';
 import { audition } from '../tts-ui/common';
 import { act, body, confirm, done, seen, sheetBelow, slotNow, state, type Sheet, type Ui } from './sheets';
@@ -224,6 +224,9 @@ const HOOKS = {
       if (R.dfvRate) R.dfvRate.o = slotRates();
       if (R.dfvLanguage) R.dfvLanguage.o = slotLanguages();
       V.dfvFish = ttsEngine() === 'fish' ? '1' : '0';
+      // 가져올 곳: the id of the voice the slot holds, and the link to its page (Fish).
+      const held = slotOf(String(sheet.arg || '')), page = slotPage(held);
+      if (R.dfvSource) Object.assign(R.dfvSource, { link: page ? [page, 'Fish Audio에서 열기'] : null });
     }
     if (sheet?.key === 'char') {
       V.charVoice = hasVoiceCard() ? '1' : '0';
@@ -296,6 +299,12 @@ const HOOKS = {
     if (id === NOTE_SOUND_JEV) { void saveNoteSoundJev(String(value ?? '')).then(() => api?.toast('저장했어요'), error => api?.toast(String((error as Error)?.message || error).slice(0, 140))); return; }
     // 이 채팅 노트 › 인물: the bar's 의상 and 옷 상태 for the person picked.
     if (api && noteOutfitsChange(id, value, api.toast)) return;
+    // 기본 목소리 › 가져올 곳: a Fish link or id fills the slot (and the list, where the voice is new to it).
+    if (id === 'dfvSource') {
+      const slot = slotOf(String(opened?.arg || ''));
+      if (slot) void slotFromFish(slot, String(value ?? '')).then(said => { if (said) { api?.toast(said); api?.redraw(); } }, error => api?.toast(String((error as Error)?.message || error).slice(0, 140)));
+      return;
+    }
     const row = id === 'theme' ? THEME : live(api?.R[id]);
     if (!row?.key) return;
     // 기본 목소리만 쓰기, switched on the first time, fills its 48 by itself (storage/tts-store.ts updateTtsSettings):

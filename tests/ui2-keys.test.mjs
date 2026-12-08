@@ -44,7 +44,7 @@ const STORES = { '': made.card ? made : made.settings, tts: ttsDefaults(), snd: 
   // the voice card of the character being edited (src/ui2/chars-voice.ts), and the costume whose own voice is shown
   tvc: { tags: '', costumeVoice: false, costumeAt: '', costumeFish: '', gain: 'auto', rate: '', language: '', tone: '', fixed: 'auto', model: '', fishId: '', gender: 'unknown' },
   // how a 기본 목소리 slot's voice reads (src/ui2/default-voices.ts), for the slot whose sheet is open
-  dfv: { rate: '', language: '', model: '' },
+  dfv: { rate: '', language: '', model: '', source: '' },
   chr: Object.fromEntries(['name', 'gender', 'surname', 'given_name', 'surname_variants', 'given_name_variants', 'scope', 'aliases', 'original', 'costume', 'costumeName', 'note', 'costumeRef', 'refUse', 'refStrength', 'refFidelity', 'attire_locked', 'bottoms_locked', 'accessories_locked',
     'appearance', 'hair_color', 'hair_style', 'eye_color', 'height', 'age', 'penis_size', 'face', 'breast_size', 'upper_body', 'lower_body', 'hands', 'shoes', 'nude_upper', 'nude_lower', 'attire', 'bottoms', 'accessories'].map(key => [key, ''])) };
 // Settings a first run does not hold yet.

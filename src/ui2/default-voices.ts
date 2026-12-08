@@ -1,5 +1,8 @@
 import type { TtsCharacter, TtsSettings, TtsVoice, VoiceSlot } from '../core/tts-types';
+import { uuid } from '../core/util/text';
 import { KIND_SLOTS, slotEmoji, slotGender, slotName, type KindSlot } from '../domain/tts/default-slots';
+import { fishVoiceId } from '../domain/tts/library';
+import { fetchFishVoice } from '../providers/tts/fish';
 import { bindVoice, boundVoiceKey, OWN_ENGINE_NAME, ownVoiceEngine } from '../domain/tts/engine-voice';
 import { fishKindFill, saveTtsData, ttsData, ttsEngine, ttsEngineVoices, updateTtsSettings } from '../storage/tts-store';
 import type { Item } from './lists';
@@ -62,6 +65,33 @@ export async function setSlot(slot: Slot, key: string): Promise<void> {
   if (!ownVoiceEngine(engine)) await updateTtsSettings({ narrationVoice: voice?.key ?? '' });
   await saveTtsData();
 }
+
+/**
+ * A slot filled straight from Fish (its sheet's 가져올 곳): a fish.audio link or a voice id. A voice of the list with that
+ * id is taken; one the list has not is put into it first (named by Fish's own record of it, where that can be read),
+ * since a slot holds a voice of the list. Says what was done, '' when nothing changed.
+ */
+export async function slotFromFish(slot: Slot, input: string): Promise<string> {
+  if (!ready() || ttsEngine() !== 'fish' || !input.trim()) return '';
+  const id = fishVoiceId(input);
+  if (!id) throw new Error('Fish 목소리 ID나 fish.audio 링크를 적어 주세요');
+  if (slotVoice(slot)?.fishId === id) return '';
+  const data = ttsData();
+  const known = data.voices.find(one => one.fishId === id);
+  let voice: TtsVoice;
+  if (known) voice = known;
+  else {
+    const info = await fetchFishVoice(id, data.settings).catch(() => null);
+    const gender = info?.gender === 'female' || info?.gender === 'male' ? info.gender : slot === 'narration' ? 'unknown' : slotGender(slot);
+    voice = { key: uuid(), name: info?.name || `Fish ${id.slice(0, 8)}`, fishId: id, tags: info?.tags ?? [], gender, folder: '', languages: info?.languages ?? [] };
+    data.voices.push(voice);
+    await saveTtsData();
+  }
+  await setSlot(slot, voice.key);
+  return !known ? `「${voice.name}」 목록에 넣고 이 칸의 목소리로 정했어요` : `「${voice.name}」 이 칸의 목소리로 정했어요`;
+}
+/** The fish.audio page of the voice a slot holds ('' for none, or another engine's). */
+export const slotPage = (slot: Slot | undefined): string => { const id = slot && ready() && ttsEngine() === 'fish' ? fishVoiceId(slotVoice(slot)?.fishId || '') : ''; return id ? `https://fish.audio/m/${id}/` : ''; };
 
 /**
  * The 기본 목소리 tab of the voice list: one tile per slot, the voice it holds as its words. `find`: the search box,
@@ -129,7 +159,9 @@ addStore('dfv', {
   get: () => {
     if (!openSlot || !ready()) return undefined;
     const style = styleOf(openSlot);
-    return { rate: style.rate === undefined ? '' : String(style.rate), language: style.language || '', model: style.model || '' };
+    // source: the Fish id of the voice the slot holds (its sheet's 가져올 곳). Written by slotFromFish, not here: a new
+    // voice may have to be put in the list first, and what was done is said.
+    return { rate: style.rate === undefined ? '' : String(style.rate), language: style.language || '', model: style.model || '', source: ttsEngine() === 'fish' ? slotVoice(openSlot)?.fishId || '' : '' };
   },
   set: async patch => {
     const slot = openSlot;
