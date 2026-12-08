@@ -2955,6 +2955,27 @@ function applyTheme() {
   const [page, side] = PC_WIDTHS[V.pcWidth] || PC_WIDTHS.normal;
   root.style.setProperty('--wrap-w', page); root.style.setProperty('--sheet-w', side);
 }
+/* A place drawn anew loses the box somebody is typing in, and with the box goes the syllable the keyboard is still
+   putting together: 받침 never joined and every key stood alone (ㄴㅏㄹㅔ) in each list's search box. So that box stays
+   where it is, with the boxes it sits in, and only what stands beside them is drawn anew. */
+function paint(place, html) {
+  const on = document.activeElement, keep = on?.dataset?.in && on.tagName !== 'SELECT' && place.contains(on) ? on : null;
+  const next = keep && document.createElement('div');
+  if (next) next.innerHTML = html;
+  const twin = next && [...next.querySelectorAll('[data-in]')].find(el => el.dataset.in === keep.dataset.in && el.tagName === keep.tagName);
+  const up = (el, top) => { const line = []; for (let at = el; at && at !== top; at = at.parentNode) line.unshift(at); return line; };
+  const was = twin ? up(keep, place) : [], now = twin ? up(twin, next) : [];
+  if (!twin || was.length !== now.length || was.some((el, i) => el.tagName !== now[i].tagName)) { place.innerHTML = html; return; }
+  was.forEach((old, i) => {
+    const home = old.parentNode, made = now[i], from = made.parentNode;
+    while (home.firstChild !== old) home.firstChild.remove();
+    while (old.nextSibling) old.nextSibling.remove();
+    while (from.firstChild !== made) home.insertBefore(from.firstChild, old);
+    while (made.nextSibling) home.appendChild(made.nextSibling);
+    for (const a of [...old.attributes]) if (!made.hasAttribute(a.name)) old.removeAttribute(a.name);
+    for (const a of [...made.attributes]) if (old.getAttribute(a.name) !== a.value) old.setAttribute(a.name, a.value);
+  });
+}
 function draw() {
   HOOKS.sync?.({ V, R, sheet, stack });
   applyTheme();
@@ -2972,7 +2993,7 @@ function draw() {
   $('#top .back').style.display = view.kind === 'home' ? 'none' : '';
   $('#top h1').innerHTML = view.kind === 'home' ? logo(22) : title;
   $('#top [data-sw="showSay"]').setAttribute('aria-pressed', !!V.showSay);
-  $('#page').innerHTML = query ? searchHtml() : view.kind === 'home' ? homeHtml() : areaHtml(view.id);
+  paint($('#page'), query ? searchHtml() : view.kind === 'home' ? homeHtml() : areaHtml(view.id));
   fresh = '';
   if (view.id === 'chat') wake();
   fitHome();
@@ -3006,7 +3027,8 @@ function redraw() {
   draw(); if (sheet) { drawSheet(); const body = $('#sheet .body'); if (body) body.scrollTop = at; } fitBoxes(); $('#main').scrollTop = top; spy();
   if (typing) {
     const again = $(`${typing.inSheet ? '#sheet' : '#page'} [data-in="${CSS.escape(typing.id)}"]:not(select)`);
-    if (again) { again.value = typing.value; V[typing.id] = typing.value; again.focus(); try { again.setSelectionRange(typing.from, typing.to); } catch { /* a slider has no caret */ } }
+    // The same box (paint kept it) is left alone: writing its own words back into it would end the syllable all the same.
+    if (again) { V[typing.id] = typing.value; if (again !== on) { again.value = typing.value; again.focus(); try { again.setSelectionRange(typing.from, typing.to); } catch { /* a slider has no caret */ } } }
   }
 }
 /* a tap on the floating picture shows its buttons for a few seconds */
@@ -3046,12 +3068,12 @@ function drawSheet() {
   HOOKS.sync?.({ V, R, sheet, stack });
   const def = SHEETS[sheet.key], tabs = def.tabs, tab = tabs ? tabs[sheet.tab] : def, own = HOOKS.body?.(sheet);
   $('#sheet').classList.toggle('small', !!def.small);
-  $('#sheet').innerHTML = `<header>${stack.length > 1 ? `<button class="x" data-close="back" aria-label="뒤로">${ic('back', 18)}</button>` : ''}<b>${esc(HOOKS.title?.(sheet) ?? '') || (def.title ? def.title(sheet.arg) : esc(sheet.arg))}</b>${def.sub ? `<em>${def.sub}</em>` : ''}<button class="x" data-close="sheet" aria-label="닫기">${ic('x', 18)}</button></header>`
+  paint($('#sheet'), `<header>${stack.length > 1 ? `<button class="x" data-close="back" aria-label="뒤로">${ic('back', 18)}</button>` : ''}<b>${esc(HOOKS.title?.(sheet) ?? '') || (def.title ? def.title(sheet.arg) : esc(sheet.arg))}</b>${def.sub ? `<em>${def.sub}</em>` : ''}<button class="x" data-close="sheet" aria-label="닫기">${ic('x', 18)}</button></header>`
     + (def.top ? def.top() : '')
     + (tabs ? `<div class="tabs"><div class="seg">${tabs.map((t, at) => ((HOOKS.tabs?.(sheet.key) || tabs.map((_, i) => i)).includes(at) ? `<button data-tab="${at}" aria-pressed="${at === sheet.tab}">${t.name}</button>` : '')).join('')}</div></div>` : '')
     + `<div class="body">${own ?? `${tab.html ? tab.html() : ''}${(tab.sections || []).map(sectionHtml).join('')}${tab.lib ? libHtml(tab.lib) : ''}${HOOKS.below?.(sheet) ?? tab.below?.() ?? ''}`}</div>`
     + (def.footHtml ? `<footer>${def.footHtml()}</footer>` : '')
-    + ((HOOKS.foot?.(sheet) ?? tab.foot ?? def.foot) ? `<footer>${(HOOKS.foot?.(sheet) ?? tab.foot ?? def.foot).map(([label, tone]) => `<button class="btn ${tone || ''}" data-act="${label}">${label}</button>`).join('')}</footer>` : '');
+    + ((HOOKS.foot?.(sheet) ?? tab.foot ?? def.foot) ? `<footer>${(HOOKS.foot?.(sheet) ?? tab.foot ?? def.foot).map(([label, tone]) => `<button class="btn ${tone || ''}" data-act="${label}">${label}</button>`).join('')}</footer>` : ''));
   fitBoxes();
 }
 function closeLayer(which) {
