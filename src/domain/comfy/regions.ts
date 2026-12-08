@@ -111,11 +111,11 @@ export function comfyRegionValues(
 }
 
 /** Which image placeholders a workflow asks for, so only those are uploaded. */
-export function comfyImageHoles(workflowJson: unknown): { masks: Set<number>; refs: Set<number>; vibe: boolean } {
+export function comfyImageHoles(workflowJson: unknown): { masks: Set<number>; refs: Set<number>; vibe: boolean; ref: boolean } {
   const text = String(workflowJson || '');
   const masks = new Set<number>(), refs = new Set<number>();
   for (const m of text.matchAll(/\[\[\s*char([1-6])_(mask|ref)\s*\]\]/gi)) {
     (m[2]!.toLowerCase() === 'mask' ? masks : refs).add(Number(m[1]));
   }
-  return { masks, refs, vibe: /\[\[\s*vibe\s*\]\]/i.test(text) };
+  return { masks, refs, vibe: /\[\[\s*vibe\s*\]\]/i.test(text), ref: /\[\[\s*ref\s*\]\]/i.test(text) };
 }

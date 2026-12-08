@@ -94,16 +94,17 @@ function saveAsWebp(wf: ConvertWorkflow, changes: string[]): void {
  * What a model may place, and what the input must hold for it to be taken.
  *
  * Left out on purpose: `steps` and `cfg` (a workflow's own are what its model was tuned for, and Omni's are
- * NovelAI's), the WebP pair (the save node is swapped by rule), and `ref` (it is empty when no reference picture
- * is set, and a LoadImage with no file name stops the whole run; the per-character pictures get a blank file).
+ * NovelAI's) and the WebP pair (the save node is swapped by rule). Every picture gets a blank file when there is
+ * none (region-images.ts), `ref` too now, so a LoadImage given one always runs.
  */
 type MarkerKind = 'text' | 'number' | 'image';
 export const MODEL_MARKERS: Readonly<Record<string, MarkerKind>> = (() => {
-  const table: Record<string, MarkerKind> = { pos: 'text', neg: 'text', width: 'number', height: 'number', seed: 'number', vibe: 'image', vibe_weight: 'number', char_count: 'number' };
+  const table: Record<string, MarkerKind> = { pos: 'text', neg: 'text', width: 'number', height: 'number', seed: 'number', char_count: 'number',
+    vibe: 'image', vibe_strength: 'number', vibe_fidelity: 'number', vibe_weight: 'number', ref: 'image', ref_strength: 'number', ref_fidelity: 'number' };
   for (let n = 1; n <= 6; n += 1) {
     table[`char${n}`] = 'text';
     for (const part of ['mask', 'ref']) table[`char${n}_${part}`] = 'image';
-    for (const part of ['on', 'cx', 'cy', 'x', 'y', 'w', 'h', 'px', 'py', 'pw', 'ph', 'ref_weight']) table[`char${n}_${part}`] = 'number';
+    for (const part of ['on', 'cx', 'cy', 'x', 'y', 'w', 'h', 'px', 'py', 'pw', 'ph', 'ref_strength', 'ref_fidelity', 'ref_vibe', 'ref_weight']) table[`char${n}_${part}`] = 'number';
   }
   return table;
 })();
@@ -169,6 +170,7 @@ Markers you may place (char1 stands for char1 to char6):
 - on an input holding a literal string of prompt text: ${of('text')}. "pos" is the whole picture's description; where the workflow assembles the prompt from parts, the part that holds the main description. "char1"… only where the workflow has a prompt of its own for each character (regional prompting, an area or mask a character).
 - on an input holding a literal number: ${of('number')}.
 - on the image input of a node that loads an image file: ${of('image')}.
+Reference pictures: look for a node that loads an image file and feeds a node that copies from a picture (IPAdapter, InstantID, PuLID, Redux, a style model, a reference node). A picture a person is drawn after takes "char1_ref" (a second such loader "char2_ref"); one that carries art style or mood takes "vibe"; the guide's section 「참고 그림 자리를 넣을 만한 곳」 says which. Where that loader takes a marker, the literal weight or strength number of the node it feeds takes the picture's "_strength" (char1_ref_strength, vibe_strength, ref_strength): without it the blank picture sent when there is no reference would be mixed in at full weight. "_fidelity" only where that node has a second literal number for how closely to follow. Prefer "_strength" to the older "_weight". Never mark a loader of an img2img source, a ControlNet hint (pose, depth, lines) or a mask the workflow owns.
 "placed" lists the markers the workflow already holds: never give those again. "find" lists what must still be found. Beyond "find", add a marker only where the workflow clearly has a place for it: a missing marker costs nothing, a wrong one breaks the picture.
 Never choose an input shown as <from node N> or one that already holds a marker. Give each marker at most once. Leave steps, cfg, sampler, scheduler, model and save settings as they are.
 

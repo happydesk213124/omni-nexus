@@ -11,7 +11,7 @@ test('도움말 names every marker a workflow is given', () => {
   const missing = names.filter(name => !COMFY_HELP.includes(`[[${name}]]`));
   assert.deepEqual(missing, []);
   // The pictures are uploaded at send time (region-images.ts), outside that table.
-  for (const name of ['char1_mask', 'char1_ref', 'char1_ref_weight', 'vibe', 'vibe_weight']) assert.ok(COMFY_HELP.includes(`[[${name}]]`), name);
+  for (const name of ['char1_mask', 'char1_ref', 'char1_ref_strength', 'char1_ref_fidelity', 'char1_ref_vibe', 'char1_ref_weight', 'vibe', 'vibe_strength', 'vibe_fidelity', 'vibe_weight', 'ref', 'ref_strength', 'ref_fidelity']) assert.ok(COMFY_HELP.includes(`[[${name}]]`), name);
 });
 
 test('도움말 is drawn a card a heading, and an example keeps its own lines', () => {

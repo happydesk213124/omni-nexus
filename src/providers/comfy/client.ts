@@ -457,18 +457,16 @@ export async function generateViaComfy(
   const baseUrl = comfyBaseUrl(nai);
   const timeoutMs = backendTimeoutMs(nai);
   const seed = Number(nai.seed ?? 0) || Math.floor(Math.random() * 4294967295) || 1;
-  const wantsRef = /\[\[\s*ref\s*\]\]/i.test(String(nai.comfy_workflow_json || ''));
-  let refName = '';
-  if (wantsRef && refBytes && refBytes.byteLength > 0) {
-    refName = await comfyUploadImage(baseUrl, refBytes);
-  }
-  const values = buildComfyPlaceholderValues({ main, neg, captions, nai, seed, ref: refName, useCoords: opts.useCoords, webp: opts.webp });
+  // `refBytes`: the picture for [[ref]], when the caller holds it itself; else regionImages.all. It is uploaded with
+  // the others (region-images.ts), and stood in for by a blank file when there is none.
+  const pictures: ComfyRegionImages = { ...regionImages, all: regionImages.all ?? refBytes ?? null };
+  const values = buildComfyPlaceholderValues({ main, neg, captions, nai, seed, useCoords: opts.useCoords, webp: opts.webp });
   Object.assign(values, await comfyRegionImageValues(
     nai.comfy_workflow_json,
     captions || [],
     Number(values.width),
     Number(values.height),
-    regionImages,
+    pictures,
     (bytes, label) => comfyUploadImage(baseUrl, bytes, { label }),
   ));
   const wf = buildComfyWorkflowFromTemplate(nai.comfy_workflow_json, values);
@@ -476,7 +474,7 @@ export async function generateViaComfy(
     message: baseUrl,
     prompt_len: String(main || '').length,
     chars: (captions || []).length,
-    has_ref: Boolean(refName),
+    has_ref: Number(values.ref_strength) > 0,
     region_images: Object.keys(values).filter(k => /_(mask|ref)$|^vibe$/.test(k)).length,
     nodes: Object.keys(wf).length,
     focus: true,

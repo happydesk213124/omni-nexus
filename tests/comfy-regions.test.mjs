@@ -122,6 +122,32 @@ test('uploads: one mask per asked slot, a real reference when there is one, one 
   assert.equal(empty.w, 832); assert.equal(empty.at(100, 600), 0, 'a slot with no character covers nothing');
 });
 
+test('every picture has 세기 and 충실도 of its own; [[ref]] with no picture is the black stand-in, never an empty name', async () => {
+  const uploads = [];
+  const upload = async (bytes, label) => { uploads.push(label); return `${label}.png`; };
+  const pic = n => new Uint8Array(400).fill(n).buffer;
+  const wf = JSON.stringify({ 1: { inputs: { image: '[[char1_ref]]' } }, 2: { inputs: { image: '[[char2_ref]]' } }, 3: { inputs: { image: '[[ref]]' } }, 4: { inputs: { image: '[[vibe]]' } } });
+  const captions = [{ center_x: 0.3, center_y: 0.5 }, { center_x: 0.7, center_y: 0.5 }];
+  // The first of the cast has numbers of their own and is drawn after the mood alone; the second follows the settings.
+  const v = await comfyRegionImageValues(wf, captions, 832, 1216, { charRefs: [pic(1), pic(2)], charRefOptions: [{ strength: 2.5, fidelity: 0.4, vibe: true }, { vibe: false }],
+    refWeight: 0.8, refFidelity: 0.9, vibe: pic(3), vibeWeight: 0.4, vibeFidelity: 0.7, allStrength: 1.5, allFidelity: 0.5 }, upload);
+  assert.deepEqual([v.char1_ref_strength, v.char1_ref_fidelity, v.char1_ref_vibe, v.char1_ref_weight], [2.5, 0.4, 1, 1], 'their own, the older name stopped at 1');
+  assert.deepEqual([v.char2_ref_strength, v.char2_ref_fidelity, v.char2_ref_vibe, v.char2_ref_weight], [0.8, 0.9, 0, 0.8], 'the settings\'');
+  assert.deepEqual([v.char3_ref_strength, v.char3_ref_fidelity, v.char3_ref_vibe], [0, 0, 0], 'nobody there');
+  assert.deepEqual([v.vibe_strength, v.vibe_fidelity, v.vibe_weight], [0.4, 0.7, 0.4]);
+  // No picture for every image: a file all the same, and both its numbers 0.
+  assert.equal(v.ref, 'blank.png'); assert.deepEqual([v.ref_strength, v.ref_fidelity], [0, 0]);
+  assert.ok(!('ref_weight' in v), 'it never had the older name');
+  assert.deepEqual(uploads, ['char1-ref', 'char2-ref', 'vibe', 'blank']);
+  const sent = await comfyRegionImageValues(wf, captions, 832, 1216, { all: pic(4), allStrength: 9, allFidelity: 0.5 }, upload);
+  assert.equal(sent.ref, 'ref.png'); assert.deepEqual([sent.ref_strength, sent.ref_fidelity], [5, 0.5], '세기 stops at 5');
+  // The built workflow holds a file name where the hole was.
+  const run = buildComfyWorkflowFromTemplate(JSON.stringify({ 0: { inputs: { text: '[[pos]]' } }, 3: { inputs: { image: '[[ref]]', weight: '[[ref_strength]]' } } }),
+    { ...buildComfyPlaceholderValues({ main: 'a', neg: 'b', captions: [], nai: {}, seed: 1 }), ...v });
+  assert.deepEqual(run[3].inputs, { image: 'blank.png', weight: 0 });
+  assert.equal(comfyImageHoles(wf).ref, true); assert.equal(comfyImageHoles('{"a":"[[char1_ref]]"}').ref, false);
+});
+
 test('a workflow with no image holes uploads nothing', async () => {
   const uploads = [];
   const v = await comfyRegionImageValues('{"1":{"inputs":{"text":"[[pos]]"}}}', [{ center_x: 0.5 }], 832, 1216,

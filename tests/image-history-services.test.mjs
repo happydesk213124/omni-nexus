@@ -412,6 +412,8 @@ test('Comfy: each character gets its box, mask and reference picture from the ce
     4: { class_type: 'LoadImage', inputs: { image: '[[char2_ref]]' } },
     5: { class_type: 'IPAdapterAdvanced', inputs: { weight: '[[char2_ref_weight]]' } },
     6: { class_type: 'ConditioningSetArea', inputs: { strength: '[[char3_on]]' } },
+    7: { class_type: 'LoadImage', inputs: { image: '[[ref]]' } },
+    8: { class_type: 'IPAdapterAdvanced', inputs: { weight: '[[ref_strength]]', end_at: '[[char2_ref_fidelity]]', other: '[[char2_ref_strength]]' } },
   });
   f.api.setConfig(f.config);
   const uploads = [];
@@ -433,6 +435,9 @@ test('Comfy: each character gets its box, mask and reference picture from the ce
   assert.match(wf[3].inputs.image, /^inlay-char1-mask-\d+\.png$/);
   assert.match(wf[4].inputs.image, /^inlay-blank-\d+\.png$/, 'no stored reference: a black stand-in so LoadImage still validates');
   assert.equal(wf[5].inputs.weight, 0, 'and its weight is 0');
+  // No picture for every image is stored: [[ref]] went out as "" and LoadImage stopped the run.
+  assert.match(wf[7].inputs.image, /^inlay-blank-\d+\.png$/, 'the same stand-in for [[ref]]');
+  assert.deepEqual(wf[8].inputs, { weight: 0, end_at: 0, other: 0 }, '세기 and 충실도 are 0 with it');
   assert.deepEqual(uploads.map(u => u.name.replace(/-\d+\.png$/, '')), ['inlay-char1-mask', 'inlay-blank']);
   assert.equal(uploads[0].bytes.readUInt32BE(16), 832); assert.equal(uploads[0].bytes.readUInt32BE(20), 1216);
 });

@@ -630,8 +630,6 @@ export async function generateImage(
       cfg_rescale: plan.cfg?.cfg_rescale ?? nai.cfg_rescale,
       noise_schedule: plan.cfg?.scheduler ?? nai.noise_schedule,
     };
-    const wantsRef = /\[\[\s*ref\s*\]\]/i.test(String(nai.comfy_workflow_json || ''));
-    const refBytes = wantsRef ? await getReferenceImageBytes() : null;
     const comfyRecipe = (seed: number) => ({prompt:plan.main,negative_prompt:plan.neg,
       width:dims.width,height:dims.height,seed,steps:naiSized.steps,
       cfg_scale:Number(naiSized.cfg_scale),cfg_rescale:Number(naiSized.cfg_rescale || 0),
@@ -643,7 +641,8 @@ export async function generateImage(
       comfyPlan.neg,
       comfyPlan.captions as unknown as ShotCharacter[],
       { minor: plan.minor },
-      refBytes,
+      // Every picture the workflow asks for, the one for [[ref]] among them (comfy-images.ts).
+      null,
       await comfyRegionImageSources(nai, plan, active?.id),
       // ComfyUI writes this into the file it saves, so that file can be kept exactly as delivered (원본으로 저장).
       { useCoords: Boolean(plan.use_coords), webp: { quality: card.image_webp_quality, lossless: card.image_webp_lossless }, pngInfo: seed => ({ [COMFY_PNGINFO_KEY]: storedGenerationImageData({ version: 1, recipe: comfyRecipe(seed),
