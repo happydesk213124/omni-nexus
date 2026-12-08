@@ -621,6 +621,8 @@ export const COSTUME_PICTURE_ASSETS: AssetJob = {
   hint: '누르면 그 그림을 이 코스튬 그림으로 넣어요 (닮게 그리기에서 이 그림을 보내요)',
   pick: (_asset, blob) => costumePictureFrom(blob),
   search: () => CHAR_ASSETS.search?.() || '',
+  // Back to the character's sheet: it was open to be edited, and closing it too made the reader open it again.
+  back: true,
 };
 /**
  * 에셋에서 고르기 › 코스튬으로 추가: each picture becomes a costume of its own, named after the picture, its looks read
@@ -671,6 +673,8 @@ export const CHAR_ASSETS: AssetJob = {
   // As 1.x's dialog: the search starts with every name the character goes by, so their pictures come first.
   search: () => characterSearch(),
   many: (picked, note, progress) => costumesFromPictures(picked.map(({ asset, blob }) => new File([blob], asset.name, { type: blob.type || 'image/png' })), note, progress),
+  // Read, or made costumes of: the sheet it was opened from shows what came of it (the last costume added is the one on show).
+  back: true,
 };
 
 /** A person of the roster by a name they go by (this chat's before the shared ones): a button outside the window opens their sheet. */
