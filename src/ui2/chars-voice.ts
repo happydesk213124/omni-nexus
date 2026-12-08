@@ -281,6 +281,38 @@ export async function pickVoices(records: readonly CharacterRecord[], bot: strin
   return [given.join(', '), held.length ? `${held.join(', ')}: 고정이라 그대로 둬요` : '', failed.length ? `${failed.join(', ')}: 찾지 못했어요` : ''].filter(Boolean).join(' · ') || '고를 캐릭터가 없어요';
 }
 
+/**
+ * 모델에게 맡기기 (chars-agent.ts): the voice each of these speaks with now, by character id, for the model's index.
+ * undefined while the sound side is not read: nothing is said of voices then.
+ */
+export function voiceNames(records: readonly CharacterRecord[], bot: string): Record<string, string> | undefined {
+  if (!ready()) return undefined;
+  const out: Record<string, string> = {};
+  for (const record of records) { const card = cardOf(record, bot), voice = card ? voiceOf(card) : undefined; if (voice) out[String(record.id)] = voice.name; }
+  return out;
+}
+/** How a voice is picked for someone, as 소리 설정 has it, in words. */
+export const voiceWayName = (): string => (ready() ? WAYS.find(([way]) => way === ttsData().settings.selector)?.[1] || '' : '');
+/**
+ * 모델에게 맡기기's voice step: voices for these people in one request (pickVoices), or taken off. `fill` passes by
+ * whoever has one. Returns what was done in words, and how to put the cards back as they were (되돌리기): a card made
+ * here goes, the others are as they were kept.
+ */
+export async function agentVoices(records: readonly CharacterRecord[], bot: string, how: 'fill' | 'repick' | 'clear'): Promise<{ said: string; undo: () => Promise<void> }> {
+  if (!ready()) throw new Error('소리 설정을 아직 읽지 못했어요');
+  const list = how === 'fill' ? records.filter(record => { const card = cardOf(record, bot); return !card || !voiceOf(card); }) : [...records];
+  const before = new Map(ttsData().characters.map(card => [card.id, structuredClone(card)]));
+  const back = (): void => {
+    const touched = new Set(list.flatMap(record => { const card = cardOf(record, bot); return card ? [card.id] : []; }));
+    const data = ttsData();
+    data.characters = data.characters.filter(card => !touched.has(card.id) || before.has(card.id)).map(card => (touched.has(card.id) ? before.get(card.id)! : card));
+  };
+  let said = '목소리가 없는 캐릭터가 없어요';
+  // The picker makes the empty cards before it asks: when the asking fails (no key, no answer) they must not stay.
+  if (list.length) try { said = await pickVoices(list, bot, how === 'clear' ? 'clear' : 'set'); } catch (error) { back(); throw error; }
+  return { said, undo: async () => { back(); await saveTtsData(); } };
+}
+
 /** A button of the 목소리 tab. */
 export function voiceAct(name: string, kit: VoiceKit): boolean {
   if (name === '목소리 카드 만들기') {

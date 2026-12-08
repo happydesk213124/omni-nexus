@@ -78,3 +78,19 @@ test('a change finds its people as the lists are when it is applied: one gone si
   assert.deepEqual([after.rows.length, after.folders.at(-1).name, after.folders.at(-1).members], [2, '새 폴더', []]);
   assert.deepEqual(plan.changes.at(-1).add, { name: '하루', description: 'short hair' });
 });
+
+test('voices: the model says who and which way, never which voice; the index says who has one', () => {
+  const now = state(), voices = { a: '시노부 (귀멸의 칼날)' };
+  assert.match(api.agentIndex(now, voices)[0], /\| voice: 시노부 \(귀멸의 칼날\)$/);
+  assert.match(api.agentIndex(now, voices)[1], /\| no voice$/);
+  assert.ok(!api.agentIndex(now)[1].includes('voice'), 'nothing is said of voices while the sound side is not read');
+  const plan = api.agentChanges([{ op: 'voice', n: 'all' }, { op: 'voice', n: [1, 2], how: 'clear' }, { op: 'voice', n: [1], how: 'fill' }, { op: 'voice', n: [1, 3], how: 'repick' }], now, id, voices);
+  assert.deepEqual(plan.changes.map(change => [change.title, change.voice]), [
+    ['목소리 붙이기 · 2명', { ids: ['b', 'c'], how: 'fill' }],
+    ['목소리 비우기 · 1명', { ids: ['a'], how: 'clear' }],
+    ['목소리 다시 고르기 · 2명', { ids: ['a', 'c'], how: 'repick' }],
+  ]);
+  assert.deepEqual(plan.notes, ['목소리가 없는 캐릭터가 없어요'], 'filling someone who has a voice is said, not planned');
+  assert.deepEqual(plan.changes[0].apply(now), now, 'the roster itself is not touched');
+  assert.ok(!api.agentSystem('').includes('시노부'), 'the voice library is never part of what the model is told');
+});

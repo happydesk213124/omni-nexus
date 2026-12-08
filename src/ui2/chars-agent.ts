@@ -1,6 +1,7 @@
 import type { AgentChange } from '../domain/character/roster-agent';
 import { applyRosterAgent, restoreRosterAgent, runRosterAgent, type AgentPlace, type AgentUndo } from '../services/roster-agent';
-import { flushCharacters, listPlace, rosterChanged } from './lists-chars';
+import { agentVoices, voiceNames, voiceWayName } from './chars-voice';
+import { flushCharacters, listPlace, listRecords, rosterChanged } from './lists-chars';
 
 /**
  * 캐릭터 ⋯ › 모델에게 맡기기: a conversation with the 그림 태그 · 에셋 model about the list on show (이 채팅, 전역 or
@@ -12,7 +13,7 @@ import { flushCharacters, listPlace, rosterChanged } from './lists-chars';
  * 줘"); what the model is told of it is a line per turn, not the records it read then.
  */
 type Line = { who: 'me' | 'bot' | 'step' | 'bad'; text: string };
-type Plan = { who: 'plan'; changes: AgentChange[]; off: Set<number>; state: 'open' | 'done' | 'dropped' | 'undone'; place: AgentPlace; before?: AgentUndo; count: number };
+type Plan = { who: 'plan'; changes: AgentChange[]; off: Set<number>; state: 'open' | 'done' | 'dropped' | 'undone'; place: AgentPlace; before?: AgentUndo; voiceUndo?: Array<() => Promise<void>>; count: number };
 type Entry = Line | Plan;
 
 let log: Entry[] = [], busy = '', stopping = false, where = '';
@@ -50,7 +51,9 @@ function planHtml(plan: Plan, at: number, last: boolean): string {
       ? `<button class="hit pick${picked ? ' cur' : ''}" data-act="맡긴 일 · 항목 · ${at} · ${i}" aria-pressed="${picked}"><i class="tick">${picked ? '✓' : ''}</i>${text}</button>`
       : `<div class="hit pick${picked && plan.state === 'done' ? ' cur' : ''}"><i class="tick">${picked && plan.state === 'done' ? '✓' : ''}</i>${text}</div>`;
   }).join('');
-  const head = open ? `${on} / ${plan.changes.length}개 적용 · 누르면 빼요` : plan.state === 'done' ? `${plan.count}개 적용했어요` : plan.state === 'undone' ? '적용했다가 되돌렸어요' : '적용하지 않았어요';
+  // A voice is not picked until the plan is applied (the picker costs a request): the plan says how it will be.
+  const way = open && plan.changes.some((change, i) => change.voice && change.voice.how !== 'clear' && !plan.off.has(i)) ? voiceWayName() : '';
+  const head = open ? `${on} / ${plan.changes.length}개 적용 · 누르면 빼요${way ? ` · 목소리는 적용할 때 ${way}로 골라요` : ''}` : plan.state === 'done' ? `${plan.count}개 적용했어요` : plan.state === 'undone' ? '적용했다가 되돌렸어요' : '적용하지 않았어요';
   const foot = open ? `<div class="tbtns"><button class="btn pri" data-act="맡긴 일 · 적용 · ${at}"${busy ? ' disabled' : ''}>고른 것 적용</button><button class="btn" data-act="맡긴 일 · 버리기 · ${at}"${busy ? ' disabled' : ''}>버리기</button></div>`
     : plan.state === 'done' && last && plan.before ? `<div class="tbtns"><button class="btn" data-act="맡긴 일 · 되돌리기 · ${at}"${busy ? ' disabled' : ''}>되돌리기</button></div>` : '';
   return `<div class="cplan${open ? '' : ' shut'}"><p class="hint">${head}</p><div class="card lines">${rows}</div>${foot}</div>`;
@@ -110,6 +113,7 @@ async function send(tools: AgentTools): Promise<void> {
     const run = await runRosterAgent(place, text, before, {
       step: step => { if (step.kind === 'ask') busy = step.text; else log.push({ who: 'step', text: step.text }); tools.redraw(); },
       stopped: () => stopping,
+      voices: rows => voiceNames(rows, place.characterId),
     });
     if (run.say) log.push({ who: 'bot', text: run.say });
     for (const note of run.notes) log.push({ who: 'step', text: note });
@@ -128,8 +132,19 @@ async function apply(plan: Plan, tools: AgentTools): Promise<void> {
   try {
     await flushCharacters();
     const done = await applyRosterAgent(plan.place, picked);
-    plan.before = done.undo; plan.count = picked.length; plan.state = 'done';
+    plan.before = done.undo; plan.count = picked.length; plan.state = 'done'; plan.voiceUndo = [];
     await rosterChanged(plan.place.scope);
+    // Voices last, over the roster as it now is: whoever the plan renamed is looked up by the new name.
+    for (const change of picked) {
+      if (!change.voice) continue;
+      busy = '어울리는 목소리를 고르는 중'; tools.redraw();
+      const ids = new Set(change.voice.ids);
+      try {
+        const voices = await agentVoices(listRecords().filter(record => ids.has(String(record.id))), plan.place.characterId, change.voice.how);
+        plan.voiceUndo.push(voices.undo);
+        log.push({ who: 'step', text: `목소리 · ${voices.said}` });
+      } catch (error) { log.push({ who: 'bad', text: `목소리를 붙이지 못했어요: ${say(error)}` }); }
+    }
     tools.toast(`${picked.length}개를 적용했어요`);
   } catch (error) { log.push({ who: 'bad', text: `적용하지 못했어요: ${say(error)}` }); }
   busy = '';
@@ -142,6 +157,7 @@ async function undo(plan: Plan, tools: AgentTools): Promise<void> {
   try {
     await flushCharacters();
     await restoreRosterAgent(plan.place, plan.before);
+    for (const back of [...(plan.voiceUndo || [])].reverse()) await back();
     plan.state = 'undone';
     await rosterChanged(plan.place.scope);
     tools.toast('되돌렸어요');

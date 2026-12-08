@@ -26,7 +26,15 @@ export const AGENT_REQUEST_LIMIT = 4000;
 
 export interface AgentState { rows: CharacterRecord[]; folders: LookFolder[] }
 /** One line of the plan. `detail`: what changes, a line each. `add`: a new person, made by character creation at apply. */
-export interface AgentChange { title: string; detail: string; apply: (state: AgentState) => AgentState; add?: RosterCommandAdd }
+export interface AgentChange { title: string; detail: string; apply: (state: AgentState) => AgentState; add?: RosterCommandAdd; voice?: AgentVoiceJob }
+/**
+ * TTS voices for some of the roster. The model only says who and which way: the voice is chosen at apply time by the
+ * application's own picker (임베딩 · JEV, as 소리 설정 says), so the voice library, a couple of hundred lines, is never
+ * sent to it. fill: those with no voice get one; repick: chosen again for all named; clear: taken off.
+ */
+export interface AgentVoiceJob { ids: string[]; how: 'fill' | 'repick' | 'clear' }
+/** The voice each character speaks with now, by character id (no entry: none). Given only when the sound side is read. */
+export type AgentVoices = Readonly<Record<string, string>>;
 export interface AgentReply { say: string; find: string[]; open: number[] | 'all'; ops: unknown[] }
 export interface AgentMessage { role: 'system' | 'user' | 'assistant'; content: string }
 
@@ -63,6 +71,7 @@ export function agentSystem(editRules: string, turns = AGENT_TURNS): string {
     '- {"op":"folder_delete","folder":"<name>"} the folder goes, its members stay.',
     '- {"op":"delete","n":[<n>...]} only when the user clearly asks to remove those characters.',
     '- {"op":"add","name":"<name>","description":"<looks and outfit in plain words>"} a new character; the application completes the looks.',
+    '- {"op":"voice","n":[<n>...]|"all","how":"fill"|"repick"|"clear"} TTS voices. fill gives a fitting voice to those who have none (the usual one), repick chooses again for everyone named, clear takes their voices off. The application picks each voice from its own library: you never see the voices and never choose one.',
     '',
     '## Rules',
     `- Spend as few turns as you can, ${turns} at most. The index alone is enough for folders, deleting, aliases and other name-level work. Open records only to change looks or outfits you have not seen.`,
@@ -75,7 +84,7 @@ export function agentSystem(editRules: string, turns = AGENT_TURNS): string {
 }
 
 /** The index: a line per character, numbered from 1. The numbers are how the model names anyone. */
-export function agentIndex(state: AgentState): string[] {
+export function agentIndex(state: AgentState, voices?: AgentVoices): string[] {
   return state.rows.map((row, at) => {
     const folder = folderOf(state.folders, String(row.id)), costumes = (row.costumes || []).map(one => cleanText(one?.name, 24)).filter(Boolean);
     // The roster keeps a character's own name among its aliases: said once is enough.
@@ -87,17 +96,18 @@ export function agentIndex(state: AgentState): string[] {
       folder ? `folder: ${folder.name}` : '',
       costumes.length > 1 ? `costumes: ${costumes.slice(0, 8).join(', ')}` : '',
       row.disabled ? 'disabled' : '',
+      voices ? (voices[String(row.id)] ? `voice: ${cleanText(voices[String(row.id)], 60)}` : 'no voice') : '',
     ].filter(Boolean).join(' | ');
   });
 }
-export function agentFirstMessage(args: { request: string; earlier: readonly string[]; label: string; state: AgentState; turns?: number }): string {
+export function agentFirstMessage(args: { request: string; earlier: readonly string[]; label: string; state: AgentState; voices?: AgentVoices; turns?: number }): string {
   return JSON.stringify({
     request: args.request,
     ...(args.earlier.length ? { earlier_in_this_conversation: args.earlier } : {}),
     roster: args.label,
     folders: args.state.folders.map(folder => ({ name: folder.name, ...(folder.memo ? { memo: folder.memo } : {}), members: folder.members.filter(id => args.state.rows.some(row => String(row.id) === id)).length })),
-    index_format: 'n | name | aka aliases | gender age | folder | costumes | disabled',
-    index: agentIndex(args.state),
+    index_format: `n | name | aka aliases | gender age | folder | costumes | disabled${args.voices ? ' | voice' : ''}`,
+    index: agentIndex(args.state, args.voices),
     turn: `1 of ${args.turns ?? AGENT_TURNS}`,
   });
 }
@@ -235,7 +245,7 @@ function editLines(row: CharacterRecord, deltas: Record<string, unknown>): strin
  * The model's ops as the plan's lines. `notes`: what could not be done and why, said to the reader beside the plan.
  * `newId`: a fresh folder id (the caller's clock).
  */
-export function agentChanges(ops: readonly unknown[], state: AgentState, newId: () => string): { changes: AgentChange[]; notes: string[] } {
+export function agentChanges(ops: readonly unknown[], state: AgentState, newId: () => string, voices?: AgentVoices): { changes: AgentChange[]; notes: string[] } {
   const changes: AgentChange[] = [], notes: string[] = [];
   const rowsOf = (value: unknown): CharacterRecord[] => (value === 'all' ? [...state.rows] : [...new Set(list(value).map(Number))].map(n => state.rows[n - 1]).filter((row): row is CharacterRecord => !!row));
   const names = (rows: readonly CharacterRecord[]): string => `${rows.slice(0, 6).map(nameOf).join(', ')}${rows.length > 6 ? ` 외 ${rows.length - 6}명` : ''}`;
@@ -292,6 +302,14 @@ export function agentChanges(ops: readonly unknown[], state: AgentState, newId: 
         const id = String(row.id);
         changes.push({ title: `${nameOf(row)} 지우기`, detail: '목록에서 지워요', apply: now => ({ rows: now.rows.filter(one => String(one.id) !== id), folders: now.folders.map(folder => ({ ...folder, members: folder.members.filter(member => member !== id) })) }) });
       }
+    } else if (kind === 'voice') {
+      const asked = cleanText(op.how, 20), how: AgentVoiceJob['how'] = asked === 'repick' || asked === 'clear' ? asked : 'fill';
+      // Who has a voice is known only when the sound side was read; unknown, the picker itself leaves those with one alone.
+      const has = (row: CharacterRecord): boolean => !!voices?.[String(row.id)];
+      const rows = rowsOf(op.n ?? 'all').filter(row => !voices || (how === 'fill' ? !has(row) : how === 'clear' ? has(row) : true));
+      if (!rows.length) { notes.push(how === 'clear' ? '비울 목소리가 없어요' : '목소리가 없는 캐릭터가 없어요'); continue; }
+      const title = how === 'fill' ? `목소리 붙이기 · ${rows.length}명` : how === 'repick' ? `목소리 다시 고르기 · ${rows.length}명` : `목소리 비우기 · ${rows.length}명`;
+      changes.push({ title, detail: names(rows), apply: now => now, voice: { ids: rows.map(row => String(row.id)), how } });
     } else if (kind === 'add') {
       const name = cleanText(op.name, 200), description = cleanText(op.description, 1000);
       if (name && !state.rows.some(row => nameOf(row) === name)) changes.push({ title: `새 캐릭터 「${name}」`, detail: description || '외형은 글 모델이 채워요', apply: now => now, add: { name, description } });

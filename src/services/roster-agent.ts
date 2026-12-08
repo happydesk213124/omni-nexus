@@ -5,7 +5,7 @@ import { commandBodySlotRules } from '../domain/character/body-llm';
 import { commandNamePartRules } from '../domain/character/name-llm';
 import {
   AGENT_REQUEST_LIMIT, AGENT_TURNS, agentChanges, agentFind, agentFirstMessage, agentOpen, agentSystem, agentToolMessage, parseAgentReply,
-  type AgentChange, type AgentMessage, type AgentState,
+  type AgentChange, type AgentMessage, type AgentState, type AgentVoices,
 } from '../domain/character/roster-agent';
 import type { LookFolder } from '../domain/character/folders';
 import { rosterAddsInstruction } from '../domain/character/roster-command';
@@ -31,11 +31,12 @@ export interface AgentRun { say: string; changes: AgentChange[]; notes: string[]
 
 const state = async (place: AgentPlace): Promise<AgentState> => ({ rows: await listCharacters(place.scope), folders: await characterFolders(place.scope, place.characterId) });
 
-export async function runRosterAgent(place: AgentPlace, request: string, earlier: readonly string[], on: { step: (step: AgentStep) => void; stopped: () => boolean }): Promise<AgentRun> {
+/** `voices`: who speaks with which TTS voice now (ui2/chars-voice.ts knows), so the model can tell who has none. */
+export async function runRosterAgent(place: AgentPlace, request: string, earlier: readonly string[], on: { step: (step: AgentStep) => void; stopped: () => boolean; voices?: (rows: readonly CharacterRecord[]) => AgentVoices | undefined }): Promise<AgentRun> {
   const text = cleanText(request, AGENT_REQUEST_LIMIT);
   if (!text) throw new Error('무엇을 할지 적어 주세요.');
   if (!place.scope) throw new Error('캐릭터 목록을 먼저 골라 주세요.');
-  const now = await state(place);
+  const now = await state(place), voices = on.voices?.(now.rows);
   const rules = [stripCbs(await getPrompt('command_char_edit')), commandBodySlotRules(), commandNamePartRules()].filter(Boolean).join('\n\n');
   const notes = [
     authorNoteSystemContent("Global Author's Note", await getPrompt('global_author_note')),
@@ -44,7 +45,7 @@ export async function runRosterAgent(place: AgentPlace, request: string, earlier
   const messages: AgentMessage[] = [
     { role: 'system', content: agentSystem(rules) },
     ...notes.map(content => ({ role: 'system' as const, content })),
-    { role: 'user', content: agentFirstMessage({ request: text, earlier, label: place.label, state: now }) },
+    { role: 'user', content: agentFirstMessage({ request: text, earlier, label: place.label, state: now, voices }) },
   ];
   const ops: unknown[] = [];
   let say = '', calls = 0, stopped = false;
@@ -64,7 +65,7 @@ export async function runRosterAgent(place: AgentPlace, request: string, earlier
     if (records.length) on.step({ kind: 'open', text: `${records.length}명 정보 열어 봄${left.length ? ` · ${left.length}명은 다음에` : ''}` });
     messages.push({ role: 'assistant', content: raw }, { role: 'user', content: agentToolMessage({ found, records, left, turn: turn + 1 }) });
   }
-  const plan = agentChanges(ops, now, () => `folder_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`);
+  const plan = agentChanges(ops, now, () => `folder_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, voices);
   return { say, changes: plan.changes, notes: plan.notes, calls, stopped };
 }
 
