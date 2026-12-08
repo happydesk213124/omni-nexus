@@ -218,7 +218,8 @@ export class OmniTtsRuntime {
       const prepared = await this.prepare([request], valid);
       if (!valid() || !prepared[0]) throw new Error('재생 요청이 변경되었습니다.');
       this.player.configure(prepared[0].rate ?? ttsData().settings.rate, ttsVolumeOf(ttsData().settings, request.segment.kind), prepared[0].gain);
-      return this.audio(prepared[0], 0, valid);
+      // A sample (목소리 목록의 ▶) goes to the very front of the line, before a line being played (TtsQueue.request).
+      return this.audio(prepared[0], request.segment.kind === 'audition' ? -1 : 0, valid);
     });
   }
   /** Audio already in hand (a designed Irodori voice, heard before it is kept), through the same player and ■. */

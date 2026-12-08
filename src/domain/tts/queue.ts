@@ -32,6 +32,12 @@ export class TtsQueue<T> {
   private held = false;
   hold(on: boolean): void { if (this.held === on) return; this.held = on; this.pump(); }
   private get backgroundRoom(): number { return Math.min(this.backgroundLimit, Math.max(1, this.limit - this.reserved)); }
+  /**
+   * priority: above 0 a line read ahead (the lower, the sooner), 0 the line being played, below 0 a voice sample
+   * (목소리 목록의 ▶). A sample goes before everything that waits, the line being played too; samples among
+   * themselves keep the order they were pressed in, and one pressed after another does not take the earlier one out
+   * of the line (cancelWaitingPlayback lets go of played lines only).
+   */
   request(key: string, run: () => Promise<T>, priority = 1): Promise<T> {
     const existing = this.jobs.get(key);
     if (existing) { if (priority > 0) existing.backgroundPriority = Math.min(priority, existing.backgroundPriority ?? priority); existing.priority = Math.min(priority, existing.priority); this.pump(); return existing.promise; }
@@ -65,7 +71,7 @@ export class TtsQueue<T> {
   }
   private pump(): void {
     while (this.active < this.limit) {
-      const next = [...this.jobs.values()].filter(j => !j.started && (j.priority === 0 || (!this.held && this.backgroundActive < this.backgroundRoom))).sort((a, b) => a.priority - b.priority)[0];
+      const next = [...this.jobs.values()].filter(j => !j.started && (j.priority <= 0 || (!this.held && this.backgroundActive < this.backgroundRoom))).sort((a, b) => a.priority - b.priority)[0];
       if (!next) break;
       next.started = true;
       const background = next.priority > 0;

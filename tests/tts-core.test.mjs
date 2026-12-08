@@ -62,6 +62,28 @@ test('while voices are tried (hold) no line read ahead starts: the turns that co
   for(const task of running)task.resolve('ok');await Promise.all([...ahead,first,second]);
 });
 
+test('a voice sample goes to the front of the line, before a line being played; samples keep the order they were pressed in',async()=>{
+  const queue=new api.TtsQueue(),started=[],running=[];
+  const run=id=>()=>{started.push(id);const task=deferred();running.push(task);return task.promise;};
+  queue.configure(1,1);
+  const busy=queue.request('busy',run('busy'),1);
+  const ahead=queue.request('ahead',run('ahead'),2).catch(error=>error.message);
+  const played=queue.request('played',run('played'),0).catch(error=>error.message);
+  const first=queue.request('sample1',run('sample1'),-1);
+  const second=queue.request('sample2',run('sample2'),-1);
+  await tick();assert.deepEqual(started,['busy'],'what was already asked for is not taken back');
+  // A sample pressed after another (the runtime stops what plays) lets go of the played line, never of a sample.
+  queue.cancelWaitingPlayback();
+  assert.match(await played,/다른 재생 요청/);
+  running[0].resolve('ok');await tick();
+  assert.deepEqual(started,['busy','sample1'],'the first sample pressed, before everything else that waited');
+  running[1].resolve('ok');await tick();
+  assert.deepEqual(started,['busy','sample1','sample2'],'then the second, in the order pressed');
+  running[2].resolve('ok');await tick();
+  assert.deepEqual(started,['busy','sample1','sample2','ahead'],'the line read ahead comes last');
+  running[3].resolve('ok');await Promise.all([busy,first,second]);await ahead;
+});
+
 test('same synthesis in different messages joins one job, including a priority upgrade',async()=>{
   const queue=new api.TtsQueue();queue.configure(1,1);
   const occupied=deferred();const blocker=queue.request('block',()=>occupied.promise);
