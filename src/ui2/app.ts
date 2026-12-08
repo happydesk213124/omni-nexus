@@ -38,7 +38,7 @@ import { runShell, shellCss, shellMarkup } from './shell.generated';
 import { act as backupAct, bundleOptions, loadBundles } from './backup';
 import { act as buttonAct, cacheNote, drawPicture } from './buttons';
 import { likenessSent, type SentLine } from './likeness';
-import { canFillSlots, defaultVoiceEngine, fillSlotsFromPresets, showSlot, SLOT_ID, setSlot, slotEmptied, slotLabel, slotLanguages, slotOf, slotRates, slotScope, slotState, slotVoice } from './default-voices';
+import { canFillSlots, defaultVoiceEngine, fillSlotsFromPresets, kindsFilled, showSlot, SLOT_ID, setSlot, slotEmptied, slotLabel, slotLanguages, slotOf, slotRates, slotScope, slotState, slotVoice } from './default-voices';
 import { ttsEngine } from '../storage/tts-store';
 import { audition } from '../tts-ui/common';
 import { act, body, confirm, done, seen, sheetBelow, slotNow, state, type Sheet, type Ui } from './sheets';
@@ -295,7 +295,11 @@ const HOOKS = {
     // 이 채팅 노트 › 인물: the bar's 의상 and 옷 상태 for the person picked.
     if (api && noteOutfitsChange(id, value, api.toast)) return;
     const row = id === 'theme' ? THEME : live(api?.R[id]);
-    if (row?.key) void save(row, value).then(() => api?.redraw());
+    if (!row?.key) return;
+    // 기본 목소리만 쓰기, switched on the first time, fills its 48 by itself (storage/tts-store.ts updateTtsSettings):
+    // said where they are on show (Fish), as 프리셋으로 채우기 says what it did.
+    const kinds = row.key === 'tts:defaultOnly' && value && ttsEngine() === 'fish' ? kindsFilled() : -1;
+    void save(row, value).then(() => { const filled = kinds < 0 ? 0 : kindsFilled() - kinds; if (filled > 0) api?.toast(`48칸 중 ${filled}칸을 프리셋 목소리로 채웠어요`); api?.redraw(); });
   },
   locked: (row: ShellRow): boolean | 'gate' => (gated(row) ? 'gate' : locked(row)),
   act(name: string, el: Element, sheet: Sheet | null, event?: MouseEvent): boolean {

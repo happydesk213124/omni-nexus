@@ -1,8 +1,7 @@
 import type { TtsCharacter, TtsSettings, TtsVoice, VoiceSlot } from '../core/tts-types';
-import { fillKindSlots, KIND_SLOTS, slotEmoji, slotGender, slotName, type KindSlot } from '../domain/tts/default-slots';
-import { isPresetVoice } from '../domain/tts/voice-words';
+import { KIND_SLOTS, slotEmoji, slotGender, slotName, type KindSlot } from '../domain/tts/default-slots';
 import { bindVoice, boundVoiceKey, OWN_ENGINE_NAME, ownVoiceEngine } from '../domain/tts/engine-voice';
-import { saveTtsData, ttsData, ttsEngine, ttsEngineVoices, updateTtsSettings } from '../storage/tts-store';
+import { fishKindFill, saveTtsData, ttsData, ttsEngine, ttsEngineVoices, updateTtsSettings } from '../storage/tts-store';
 import type { Item } from './lists';
 import { addStore } from './store';
 
@@ -93,17 +92,16 @@ export const canFillSlots = (): boolean => kindsOn() && ttsEngine() === 'fish';
 export async function fillSlotsFromPresets(): Promise<string> {
   if (!kindsOn()) return '「기본 목소리만 쓰기」를 켜면 48칸이 생겨요';
   if (ttsEngine() !== 'fish') return 'Fish Audio 프리셋으로만 채울 수 있어요';
-  const data = ttsData(), held = { ...(data.settings.defaultVoices?.fish ?? {}) };
-  // A slot whose voice left the list is empty on screen, and is filled as one.
-  for (const slot of KIND_SLOTS) if (held[slot] && !data.voices.some(voice => voice.key === held[slot])) delete held[slot];
-  const samples = data.voices.filter(voice => voice.fishId && isPresetVoice(voice.fishId) && !voice.off && !voice.error && (voice.gender === 'female' || voice.gender === 'male'));
-  if (!samples.length) return '목록에 기본 프리셋 목소리가 없어요';
-  const { filled, left } = fillKindSlots(samples, held), count = Object.keys(filled).length;
+  const data = ttsData(), fill = fishKindFill(data);
+  if (!fill) return '목록에 기본 프리셋 목소리가 없어요';
+  const { held, filled, left } = fill, count = Object.keys(filled).length;
   if (count) await updateTtsSettings({ defaultVoices: { ...(data.settings.defaultVoices ?? {}), fish: { ...held, ...filled } } });
   const names = left.map(slot => slotName(slot).replaceAll(' · ', ' '));
   const rest = !left.length ? '' : ` · 가까운 프리셋이 없어 비워 둔 칸: ${names.slice(0, 4).join(', ')}${names.length > 4 ? ` 외 ${names.length - 4}칸` : ''}`;
   return count ? `${count}칸을 채웠어요${rest}` : left.length ? `더 채울 칸이 없어요${rest}` : '빈 칸이 없어요';
 }
+/** How many of Fish's 48 kinds hold a voice: 기본 목소리만 쓰기, switched on the first time, fills them by itself and says how many. */
+export const kindsFilled = (): number => (ready() ? KIND_SLOTS.filter(slot => ttsData().settings.defaultVoices?.fish?.[slot]).length : 0);
 /** The badge a voice's tile wears for the slots it fills (여 기본, 남 기본, 나레이션; a kind's: 여 · 청년 · 밝은). Past two: the first and how many more. */
 export function slotBadge(key: string): string {
   if (!ready()) return '';

@@ -1,7 +1,7 @@
 import { geminiPrebuiltVoices } from '../domain/tts/gemini-voices';
 import type { TtsCharacter, TtsData, TtsSettings, TtsVoice, VoiceSlot } from '../core/tts-types';
 import { TONE_ACCENTS } from '../domain/tts/accent';
-import { isVoiceSlot, seatNewVoices } from '../domain/tts/default-slots';
+import { fillKindSlots, isVoiceSlot, KIND_SLOTS, seatNewVoices, type KindSlot } from '../domain/tts/default-slots';
 import { ownVoiceEngine, ownVoices } from '../domain/tts/engine-voice';
 import { irodoriPresetRows } from '../domain/tts/irodori-presets';
 import { ttsDefaults, TTS_DEFAULT_EXCLUDES } from '../config/tts-defaults';
@@ -263,7 +263,26 @@ export function saveTtsData(): Promise<void> {
 }
 /** How loud a line of this kind plays: narration at its own level once set, everything else (and it until then) at the voice's. */
 export const ttsVolumeOf = (s: Pick<TtsSettings, 'volume' | 'narrationVolume'>, kind?: string): number => kind === 'narration' && s.narrationVolume !== null ? s.narrationVolume : s.volume;
+/**
+ * 빈 칸 채우기's work: Fish's empty kinds, each with the nearest sample voice still in the list (not switched off, not
+ * failing), as domain/tts/default-slots.ts places them. `held`: what the kinds hold now; a slot whose voice left the
+ * list is empty on screen, and is filled as one. null: the list has no sample voice.
+ */
+export function fishKindFill(data: TtsData): { held: Partial<Record<VoiceSlot, string>>; filled: Partial<Record<KindSlot, string>>; left: KindSlot[] } | null {
+  const held = { ...(data.settings.defaultVoices?.fish ?? {}) };
+  for (const slot of KIND_SLOTS) if (held[slot] && !data.voices.some(voice => voice.key === held[slot])) delete held[slot];
+  const samples = data.voices.filter(voice => voice.fishId && isPresetVoice(voice.fishId) && !voice.off && !voice.error && (voice.gender === 'female' || voice.gender === 'male'));
+  return samples.length ? { held, ...fillKindSlots(samples, held) } : null;
+}
 export function updateTtsSettings(patch: Partial<TtsSettings>): Promise<void> {
-  ttsData().settings = normalizeTtsSettings({ ...ttsData().settings, ...patch });
+  const data = ttsData(), was = data.settings.defaultOnly === true;
+  data.settings = normalizeTtsSettings({ ...data.settings, ...patch });
+  // 기본 목소리만 쓰기 switched on with no kind filled (the first time: the 48 are not on show before): they fill
+  // themselves, as 빈 칸 › 프리셋으로 채우기 would. Later the kinds are the reader's: one emptied stays empty. Settings
+  // brought in whole (a backup, a transfer) carry their own kinds, and are kept as they are.
+  if (!was && data.settings.defaultOnly && !('defaultVoices' in patch)) {
+    const fill = fishKindFill(data);
+    if (fill && !KIND_SLOTS.some(slot => fill.held[slot]) && Object.keys(fill.filled).length) data.settings.defaultVoices = { ...data.settings.defaultVoices, fish: { ...fill.held, ...fill.filled } };
+  }
   return saveTtsData();
 }
