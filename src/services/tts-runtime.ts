@@ -16,7 +16,7 @@ import { allowedTtsText, ttsExcludeTerms, ttsSpokenText, ttsWithoutParenthetical
 import { spokenWithVoiceTags, voiceTagMode, type VoiceTagLanguage } from '../domain/tts/voice-tags';
 import { costumeVoiceOf, ttsCharacterGain, ttsNameKey, quoteWithNarration, ttsSegmentOwner, ttsSegmentRole, ttsWithNarration } from '../domain/tts/identity';
 import { cueHint } from '../domain/tts/cue-emoji';
-import { voiceSlots } from '../domain/tts/default-slots';
+import { cardVoiceAside, kindSource, voiceSlots } from '../domain/tts/default-slots';
 import type { VoiceSlot } from '../core/tts-types';
 import { TtsAudioCache } from '../storage/tts-cache';
 import { TtsTranslationCache } from '../storage/tts-translations';
@@ -308,7 +308,10 @@ export class OmniTtsRuntime {
     const kinds = settings.defaultOnly === true;
     // Someone named with no card (알아서 정해 주기 off): their first cue's emoji, from this reply or the ones before, so
     // every line of theirs is the same voice and not only the one that carried the emoji.
-    const cardless = kinds || settings.cueEmoji ? [...new Set(requests.filter(r => r.segment.speaker && !ttsSegmentRole(r.segment) && !ttsSegmentOwner(r.segment, ttsData().characters, context.rosterScope)).map(r => r.segment.speaker))] : [];
+    // 목소리를 정한 캐릭터도: a card passed by for its kind's voice that says no gender or has no tag is looked up the same way.
+    const over = kinds && settings.defaultOverCard === true;
+    const unsaid = (segment: TtsSegment): boolean => { const card = ttsSegmentOwner(segment, ttsData().characters, context.rosterScope); return !card || (over && (card.gender === 'unknown' || !card.tags.length)); };
+    const cardless = kinds || settings.cueEmoji ? [...new Set(requests.filter(r => r.segment.speaker && !ttsSegmentRole(r.segment) && unsaid(r.segment)).map(r => r.segment.speaker))] : [];
     const loose = cardless.length ? ttsSpeakerHints(context, cardless, marks) : new Map<string, ReturnType<typeof cueHint>>();
     // What a line is translated into, and through what: asked here for 기본 억양's 자동, and below to translate.
     const japaneseOnly = (engine: TtsSettings['engine']) => engine === 'irodori' || engine === 'voicevox';
@@ -320,32 +323,38 @@ export class OmniTtsRuntime {
       const role = ttsSegmentRole(request.segment);
       const voiceKey = role === 'narrator' ? character?.voiceKey || settings.narrationVoice : character?.voiceKey;
       const voice = ttsData().voices.find(v => v.key === voiceKey);
-      // 코스튬에 따라 음성 변경: a line naming a costume given its own voice speaks with it; every other, with the card's.
-      const worn = costumeVoiceOf(character, request.segment);
       // A voice named outright (a Fish voice auditioned in the library) is Fish's whatever engine is chosen, unless
       // the request says whose it is. Otherwise Irodori speaks with the card's preset, else the settings' default voice.
       const own = request.engine ? ownVoiceEngine(request.engine) : irodori && !request.fishId;
       const ownEngine: OwnVoiceEngine = request.engine && ownVoiceEngine(request.engine) ? request.engine : ownVoiceEngine(current) ? current : 'irodori';
-      const presetKey = character ? boundVoiceKey(character, ownEngine) : '';
-      const preset = own && !request.fishId && presetKey ? presetsOf(ownEngine).find(v => v.key === presetKey) : undefined;
+      // 목소리를 정한 캐릭터도: this line would pass its card's voice by, where a default voice is there to read it (below).
+      const wish = cardVoiceAside(settings, { card: !!character, role: !!role, named: !!request.fishId, audition: request.segment.kind === 'audition' });
       // 기본 목소리: a card with no voice of its own speaks with the default of its gender (a man's, else a woman's), then the engine's own.
       // With no card, the emoji say who it is: a nameless extra's own (`👩🥺: "대사"`), a named one's first cue's.
-      const hint = character || role ? null : request.segment.speaker ? loose.get(ttsNameKey(request.segment.speaker)) ?? cueHint(request.segment.marks) : cueHint(request.segment.marks);
-      const tries = voiceSlots(character?.gender ?? hint?.gender, character?.tags ?? hint?.tags, kinds && !role);
+      const hint = role || (character && !wish) ? null : request.segment.speaker ? loose.get(ttsNameKey(request.segment.speaker)) ?? cueHint(request.segment.marks) : cueHint(request.segment.marks);
+      const kind = kindSource(character, hint, wish);
+      const tries = voiceSlots(kind.gender, kind.tags, kinds && !role);
       const bySlot = (engine: TtsSettings['engine']): [string, VoiceSlot | undefined] => {
         const list = engine === 'fish' ? ttsData().voices : presetsOf(engine as OwnVoiceEngine);
         for (const slot of tries) { const key = settings.defaultVoices?.[engine]?.[slot], id = key ? list.find(v => v.key === key)?.fishId || '' : ''; if (id) return [id, slot]; }
         return ['', undefined];
       };
       const byGender = (engine: TtsSettings['engine']): string => bySlot(engine)[0];
-      const fallback = byGender(ownEngine) || (ownEngine === 'gemini' ? geminiDefaultVoice(settings) : ownEngine === 'elevenlabs' ? elevenDefaultVoice(settings) : ownEngine === 'qwen3' ? qwen3DefaultVoice(settings) : ownEngine === 'voicevox' ? voicevoxDefaultVoice(settings) : irodoriDefaultVoice(settings));
-      const mine = own ? (request.fishId || preset?.fishId || '').trim() : request.fishId || worn || character?.fishId || voice?.fishId || '';
-      const fishId = mine || (own ? fallback : byGender('fish'));
       // A line read by a default voice reads as that slot says, where the card said nothing.
       const [slotVoice, slotUsed] = bySlot(own ? ownEngine : 'fish');
+      // With no default voice to take its place (the kind's slot and the gender's both empty), the card's own voice
+      // reads on: the switch never leaves a character who has a voice silent.
+      const aside = wish && !!slotVoice;
+      // 코스튬에 따라 음성 변경: a line naming a costume given its own voice speaks with it; every other, with the card's.
+      const worn = aside ? '' : costumeVoiceOf(character, request.segment);
+      const presetKey = character && !aside ? boundVoiceKey(character, ownEngine) : '';
+      const preset = own && !request.fishId && presetKey ? presetsOf(ownEngine).find(v => v.key === presetKey) : undefined;
+      const fallback = byGender(ownEngine) || (ownEngine === 'gemini' ? geminiDefaultVoice(settings) : ownEngine === 'elevenlabs' ? elevenDefaultVoice(settings) : ownEngine === 'qwen3' ? qwen3DefaultVoice(settings) : ownEngine === 'voicevox' ? voicevoxDefaultVoice(settings) : irodoriDefaultVoice(settings));
+      const mine = own ? (request.fishId || preset?.fishId || '').trim() : request.fishId || worn || (aside ? '' : character?.fishId || voice?.fishId) || '';
+      const fishId = mine || (own ? fallback : byGender('fish'));
       const slot = !mine && !role && fishId && slotUsed && fishId === slotVoice ? settings.defaultVoiceStyle?.[slotUsed] : undefined;
-      // A costume's voice that fails is not replaced by another for the whole card.
-      const recoverable = !own && !request.fishId && !worn && character && request.segment.kind !== 'audition' && !role;
+      // A costume's voice that fails is not replaced by another for the whole card; nor is a default voice read in the card's place.
+      const recoverable = !own && !request.fishId && !worn && !aside && character && request.segment.kind !== 'audition' && !role;
       // The speaker's own base delivery and model, else the settings' ones.
       const word = (value: unknown) => typeof value === 'string' ? value.trim() : '';
       const model = word(request.model) || word(character?.model) || word(slot?.model), language = (character?.language || slot?.language || '').trim();
@@ -357,7 +366,7 @@ export class OmniTtsRuntime {
       // 대사 중간 감정 태그: the voice is in the line; the cue's parentheses chose only the face. The card's own base
       // delivery still goes along, as it is the character's and not the line's.
       const tags = voiceTagMode(voiceSettings);
-      return fishId ? [{ request, text: spokenText(request.segment.spoken ?? request.segment.text, settings, tags), signature: '', fishId, gain: request.gain ?? (character ? ttsCharacterGain(character) : 0), rate: character?.rate ?? slot?.rate, settings: voiceSettings, language, tone: [engine === 'gemini' && settings.gemini.persona ? geminiPersona(character ?? undefined, fishId) : '', speechTone(tags ? '' : request.segment.tone, base)].filter(Boolean).join('; '), character: recoverable ? JSON.parse(JSON.stringify(character)) as TtsCharacter : undefined }] : [];
+      return fishId ? [{ request, text: spokenText(request.segment.spoken ?? request.segment.text, settings, tags), signature: '', fishId, gain: request.gain ?? (character && !aside ? ttsCharacterGain(character) : 0), rate: character?.rate ?? slot?.rate, settings: voiceSettings, language, tone: [engine === 'gemini' && settings.gemini.persona ? geminiPersona(character ?? undefined, fishId) : '', speechTone(tags ? '' : request.segment.tone, base)].filter(Boolean).join('; '), character: recoverable ? JSON.parse(JSON.stringify(character)) as TtsCharacter : undefined }] : [];
     });
     if (!prepared.length) throw new Error(irodori ? `TTS 모델 설정에서 ${ownVoiceEngine(current) ? OWN_ENGINE_NAME[current] : 'Irodori'} 목소리를 먼저 골라 주세요.` : '캐릭터 또는 나레이션 음성을 먼저 지정해 주세요.');
     const missing: Prepared[] = [];

@@ -76,6 +76,24 @@ export function voiceSlots(gender: unknown, tags: readonly string[] | undefined,
   const base: SlotGender = gender === 'male' ? 'male' : 'female';
   return kinds ? [`${base}.${slotAge(tags ?? [])}.${slotMood(tags ?? [])}`, base] : [base];
 }
+/**
+ * 기본 목소리만 쓰기 › 목소리를 정한 캐릭터도: whether a line passes by the voice its card holds, for the voice of the
+ * card's kind. A named speaker's line only: the narrator and a monologue keep their cards' voices, a voice named
+ * outright (`named`: one tried from the list) is that voice, and an audition is said by what is being tried.
+ */
+export function cardVoiceAside(settings: { defaultOnly?: boolean; defaultOverCard?: boolean }, line: { card: boolean; role: boolean; named: boolean; audition: boolean }): boolean {
+  return settings.defaultOnly === true && settings.defaultOverCard === true && line.card && !line.role && !line.named && !line.audition;
+}
+/**
+ * Whose kind a line is read as: a card says it (its gender and tags), and with no card the emoji do. A card passed by
+ * (above) was given a voice and maybe nothing else, so what it does not say (no gender, no tag) the emoji say. What
+ * it does say stays: a manner that followed each reply's emoji would change the character's voice reply by reply.
+ */
+export function kindSource(card: { gender?: unknown; tags?: readonly string[] } | null | undefined, hint: { gender?: string; tags?: readonly string[] } | null | undefined, aside: boolean): { gender: unknown; tags: readonly string[] | undefined } {
+  if (!card) return { gender: hint?.gender, tags: hint?.tags };
+  if (!aside) return { gender: card.gender, tags: card.tags };
+  return { gender: card.gender && card.gender !== 'unknown' ? card.gender : hint?.gender ?? card.gender, tags: card.tags?.length ? card.tags : hint?.tags ?? card.tags };
+}
 
 /** A voice of the list, as far as placing it in a kind goes. */
 export interface SlotCandidate { key: string; gender: string; tags: readonly string[] }

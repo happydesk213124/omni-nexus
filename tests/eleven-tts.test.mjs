@@ -214,6 +214,21 @@ test('the runtime: a card speaks with its ElevenLabs voice, anyone else with the
     assert.deepEqual([made?.gender, made?.tags, made?.elevenKey ?? ''], ['male', ['청년', '쿨함', '자신감 있는'], ''], 'the card: what the emoji said, no voice');
     assert.match((await say('영호 (calm): "또 보자고."')).url, new RegExp(`/text-to-speech/${OTHER}\\?`), 'a later line with no emoji: the same voice');
     assert.equal(calls(), before, 'nothing but the speech itself was asked for');
+    // 목소리를 정한 캐릭터도: 하린's card holds a voice, and under 기본 목소리만 쓰기 alone she still speaks with it.
+    assert.match((await say('👩😎 하린 (calm): "나야."')).url, new RegExp(`/text-to-speech/${OTHER}\\?`), "the card's own voice, whatever the emoji say");
+    data.settings.defaultOverCard = true;
+    assert.match((await say('👩😎 하린 (calm): "이젠 나도야."')).url, new RegExp(`/text-to-speech/${VOICE}\\?`), "the card's voice is passed by for her kind's");
+    const harin = api.ttsData().characters.find(c => c.name === '하린');
+    assert.deepEqual([harin.gender, harin.tags, harin.elevenKey], ['female', ['청년', '쿨함', '자신감 있는'], `eleven:${OTHER}`], 'the card learns its kind and keeps its voice');
+    assert.match((await say('하린 (calm): "다음 줄도."')).url, new RegExp(`/text-to-speech/${VOICE}\\?`), 'a later line with no emoji: the same voice');
+    assert.match((await say('👵😠 하린 (calm): "화났어."')).url, new RegExp(`/text-to-speech/${VOICE}\\?`), "another reply's emoji do not move her to another voice");
+    // No default voice to take its place (her kind's slot and the woman's both empty): the card's own reads on.
+    const slots = data.settings.defaultVoices.elevenlabs, held = { female: slots.female, cool: slots['female.young.cool'] };
+    delete slots.female; delete slots['female.young.cool'];
+    assert.match((await say('하린 (calm): "빈 칸이야."')).url, new RegExp(`/text-to-speech/${OTHER}\\?`), 'nothing to read her with: her own voice');
+    slots.female = held.female; slots['female.young.cool'] = held.cool;
+    data.settings.defaultOverCard = false;
+    assert.match((await say('하린 (calm): "다시 내 목소리."')).url, new RegExp(`/text-to-speech/${OTHER}\\?`), 'off again: the card speaks');
     data.settings.autoAssign = false; data.settings.defaultOnly = false;
     delete data.settings.defaultVoices;
     // A model that reads brackets aloud: the tags are out of what it is sent.

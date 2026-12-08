@@ -40,6 +40,31 @@ test('the emoji choose the kind: gender, age, then the first manner that is not 
   assert.deepEqual(api.voiceSlots(undefined, undefined, false), ['female']);
 });
 
+test('목소리를 정한 캐릭터도: a named speaker\'s card is passed by, and what the card says of its kind stays', () => {
+  const on = { defaultOnly: true, defaultOverCard: true }, line = { card: true, role: false, named: false, audition: false };
+  assert.equal(api.cardVoiceAside(on, line), true);
+  assert.equal(api.cardVoiceAside({ defaultOnly: true }, line), false, 'off: the card speaks, as it always did');
+  assert.equal(api.cardVoiceAside({ defaultOverCard: true }, line), false, 'a switch under 기본 목소리만 쓰기: nothing without it');
+  assert.equal(api.cardVoiceAside(on, { ...line, card: false }), false);
+  assert.equal(api.cardVoiceAside(on, { ...line, role: true }), false, 'the narrator and a monologue keep their cards');
+  assert.equal(api.cardVoiceAside(on, { ...line, named: true }), false, 'a voice named outright is that voice');
+  assert.equal(api.cardVoiceAside(on, { ...line, audition: true }), false);
+  assert.equal(api.normalizeTtsSettings({ defaultOverCard: true }).defaultOverCard, true);
+  assert.equal(api.normalizeTtsSettings({ defaultOverCard: 'yes' }).defaultOverCard, false);
+  assert.equal(api.ttsDefaults().defaultOverCard, false);
+  const kind = (card, marks, aside) => { const from = api.kindSource(card, api.cueHint(marks), aside); return api.voiceSlots(from.gender, from.tags, true)[0]; };
+  // The card says its kind: each reply's emoji do not move the character from one voice to another.
+  assert.equal(kind({ gender: 'female', tags: ['청년', '밝은'] }, '👴😠', true), 'female.young.bright');
+  // A card given a voice and nothing else: the emoji say the rest.
+  assert.equal(kind({ gender: 'unknown', tags: [] }, '👴😠', true), 'male.elder.rough');
+  assert.equal(kind({ gender: 'male', tags: [] }, '👵😏', true), 'male.elder.sly');
+  assert.equal(kind({ gender: 'unknown', tags: ['중년'] }, '👦😄', true), 'male.middle.plain');
+  // Not passed by: the card alone, as before (no gender is a woman's).
+  assert.equal(kind({ gender: 'unknown', tags: [] }, '👴😠', false), 'female.young.plain');
+  // No card: the emoji.
+  assert.equal(kind(null, '👴😠', false), 'male.elder.rough');
+});
+
 test('each kind has two emoji that lead back to it (an empty tile shows them, the prompt names the six manners)', () => {
   for (const slot of api.KIND_SLOTS) { const hint = api.cueHint(api.slotEmoji(slot)); assert.equal(api.voiceSlots(hint?.gender, hint?.tags, true)[0], slot, slot); }
   const prompt = api.ttsCuePrompt(false, 'fish', false, '', true);

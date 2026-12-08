@@ -2121,7 +2121,10 @@ SHEETS.nai.sections[1].adv = [
     kids: [{ n: '48칸 고르기', k: 'nav', open: 'voices', arg: '기본 목소리', note: '목소리 › 기본 목소리' },
       // 프리셋으로 채우기 (ui2/default-voices.ts): Fish only, the sample voices being Fish's.
       { n: '빈 칸', k: 'btn', o: [['프리셋으로 채우기']], when: ['dfvFill', ['1', 'undefined']],
-        say: '비어 있는 칸마다 기본 Fish 프리셋에서 성별 · 나이 · 성격이 가장 가까운 목소리를 넣어요. 이미 고른 칸은 그대로 둬요. 가까운 프리셋이 없는 칸은 비워 두고 알려 줘요.' }] });
+        say: '비어 있는 칸마다 기본 Fish 프리셋에서 성별 · 나이 · 성격이 가장 가까운 목소리를 넣어요. 이미 고른 칸은 그대로 둬요. 가까운 프리셋이 없는 칸은 비워 두고 알려 줘요.' },
+      // 목소리를 정한 캐릭터도 (tts defaultOverCard, default-slots.ts cardVoiceAside): 카드의 목소리 대신 그 캐릭터 칸의 목소리. 카드의 목소리는 지우지 않는다
+      { n: '목소리를 정한 캐릭터도', k: 'sw', v: false,
+        say: '켜면 캐릭터 탭에서 목소리를 정해 둔 캐릭터도 기본 목소리로 읽어요. 어느 칸인지는 캐릭터에 적힌 성별 · 태그로 고르고, 적힌 게 없으면 대사 앞 이모지를 봐요. 맞는 칸과 여 · 남 기본 목소리가 다 비어 있으면 캐릭터의 목소리로 읽어요. 나레이션 · 혼잣말은 그대로예요. 정해 둔 목소리는 안 지워져서, 끄면 다시 그 목소리로 읽어요.' }] });
   SHEETS['menu:목소리'].sections[0].rows.splice(-1, 0, { n: '기본 목소리 빈 칸 채우기', k: 'nav', open: '', when: ['dfvFill', ['1']], note: '프리셋에서 가까운 목소리로' });
   /* 기본 목소리 (목소리 목록의 기본 목소리 탭): 쓰는 엔진의 목록에서 고른다. 성별이 남자인 캐릭터는 남자 기본, 나머지는 여자 기본, 나레이션은 나레이션 카드 (ui2/default-voices.ts) */
   // No section of its own in 소리: the voice list's 기본 목소리 tab holds the three slots, and a tile opens this sheet.
@@ -2703,6 +2706,7 @@ const BIND = [
   ["sound/새 인물의 목소리/첫 대사 이모지로 고르기", "tts:cueEmoji", { v: false }],
   ["sound/새 인물의 목소리/JEV에게 전할 말", "tts:jevNote", { v: '' }],
   ["sound/새 인물의 목소리/기본 목소리만 쓰기", "tts:defaultOnly", { v: false }],
+  ["sound/새 인물의 목소리/기본 목소리만 쓰기>목소리를 정한 캐릭터도", "tts:defaultOverCard", { v: false }],
   ["sound/번역해서 듣기/번역", "tts:translation.provider", { v: 'google-free', special: 'trProvider', on: ['llm', 'google-free', 'google', 'deepl'], o: [['off', '안 함'], ['llm', '글 모델 (LLM)'], ['google-free', 'Google · 무료'], ['google', 'Google Cloud'], ['deepl', 'DeepL']] }],
   ["sound/번역해서 듣기/번역>어느 말로", "tts:translation.language", { v: 'ja', special: 'trLang' }],
   ["sound/번역해서 듣기/번역>어느 말로>언어 코드", "tts:translation.language", { v: '' }],

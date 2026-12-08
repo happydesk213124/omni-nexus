@@ -197,6 +197,11 @@ export interface TtsSettings {
    */
   defaultOnly?: boolean;
   /**
+   * 기본 목소리만 쓰기 › 목소리를 정한 캐릭터도: a character whose card holds a voice is read with the voice of their
+   * kind all the same (domain/tts/default-slots.ts cardVoiceAside). The card keeps its voice: off again, it speaks.
+   */
+  defaultOverCard?: boolean;
+  /**
    * How a default voice (the woman's, the man's, a kind's) reads, whatever the engine: 빠르기, 번역 (a language, or 'original'
    * for none) and the Fish model. Used only for a line spoken with that default voice, and only where the card left
    * the same thing empty. (The narration's are on the global narrator card, as 1.x keeps them.)

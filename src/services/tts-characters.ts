@@ -199,7 +199,8 @@ async function noteSpeakers(context: TtsChatContext, names: string[], marks: Rea
   const open = [...new Set(names.map(name => costumeCue(name, worn)?.speaker ?? name))].filter(name => {
     const card = cardOf(name);
     if (card) {
-      if (card.fixed || voiced(card) || (card.gender !== 'unknown' && card.tags.length)) return false;
+      // 목소리를 정한 캐릭터도: a card with a voice is read by its kind too, so what it leaves unsaid is filled as well.
+      if (card.fixed || (voiced(card) && !data.settings.defaultOverCard) || (card.gender !== 'unknown' && card.tags.length)) return false;
       const key = `${context.rosterScope}\n${card.id}`, fresh = marks.has(name) || (notedAt.get(key) ?? 0) < Date.now() - 30_000;
       if (fresh) { notedAt.set(key, Date.now()); if (notedAt.size > 200) notedAt.delete(notedAt.keys().next().value!); }
       return fresh;

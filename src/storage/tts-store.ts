@@ -106,7 +106,7 @@ export function normalizeTtsSettings(raw: Partial<TtsSettings>): TtsSettings {
       const rate = Number(row.rate), style = { ...(row.rate !== undefined && row.rate !== '' && Number.isFinite(rate) && rate > 0 ? { rate: clamp(rate, 0.25, 4, 1) } : {}), ...(typeof row.language === 'string' && row.language.trim() ? { language: row.language.trim().slice(0, 40) } : {}), ...(typeof row.model === 'string' && row.model.trim() ? { model: row.model.trim().slice(0, 80) } : {}) };
       if (Object.keys(style).length) kept[slot] = style; }
     if (Object.keys(kept).length) result.defaultVoiceStyle = kept; else delete result.defaultVoiceStyle; }
-  result.defaultOnly = result.defaultOnly === true;
+  result.defaultOnly = result.defaultOnly === true; result.defaultOverCard = result.defaultOverCard === true;
   result.eleven = { ...defaults.eleven, ...result.eleven };
   for (const field of ['key', 'model', 'voice'] as const) if (typeof result.eleven[field] !== 'string') result.eleven[field] = defaults.eleven[field];
   if (!result.eleven.model.trim()) result.eleven.model = defaults.eleven.model;
