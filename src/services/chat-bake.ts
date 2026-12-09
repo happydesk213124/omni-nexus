@@ -8,6 +8,7 @@ import { measureWrite } from '../core/write-metrics';
  */
 import { pendingNotesForChat, serializeSessionStorage } from '../storage/chat-session-store';
 import { flushShotAssets } from '../storage/shot-character';
+import { noteChatWritten } from '../storage/current-bot';
 import { characterDirectory, directoryWarm } from '../storage/character-directory';
 import { risuHost } from '../core/host';
 import { toInt } from '../core/util/text';
@@ -91,11 +92,14 @@ async function writeChat(
   charIndex: number,
   chatIndex: number,
   chat: Record<string, unknown>,
-  opts: { refreshAssets?: boolean; messageIndex: number; previousBody: string; scrollSlot?: { waitId: string; cardId: string } },
+  opts: { refreshAssets?: boolean; messageIndex: number; previousBody: string; scrollSlot?: { waitId: string; cardId: string }; flush?: boolean },
 ): Promise<void> {
   // The tokens this write bakes name shots that must be registered first: the
   // waiting ones go out now, in one character write. Only this bot's registration can fail this bake.
-  await flushShotAssets(charIndex);
+  // `flush: false`: a write that bakes no token (a job's spinners put up or taken down). It wrote the bot there and
+  // then, for the people the job had just registered, and again at the bake: two whole-bot writes, and the bot the
+  // job held was let go by the first. What waits goes out with the bake, or when the job ends.
+  if (opts.flush !== false) await flushShotAssets(charIndex);
   const work = async () => {
     // Character asset registration refreshes host lookup without toggling modules.
     await serializeSessionStorage(async () => {
@@ -113,6 +117,9 @@ async function writeChat(
       const note = pendingNotesForChat(fresh, charIndex);
       if (note) fresh.localLore = note.localLore;
       await measureWrite('chat','image-tokens',()=>host.setChatToIndex!(charIndex, chatIndex, fresh));
+      // A bot a job holds was read before this write: its copy of the chat is this one now (its note with it), or a
+      // later block of the reply would read the note as it was and write an earlier block's outfits away.
+      noteChatWritten(charIndex, chatIndex, fresh);
       note?.done();
     });
   };
@@ -399,7 +406,7 @@ export async function writeJobSpinners(opts: ReturnType<typeof jobChatTarget> & 
   for(const [line,tokens] of [...groups].sort((a,b)=>b[0]-a[0])) next=opts.analysisLines
     ? insertAtAnalysisLine(next,line,side,tokens.join('')) : insertSnippetAtStrippedLine(next,line,side,tokens.join(''));
   setMessageBody(msg,next);
-  await writeChat(loaded.host,opts.charIndex,opts.chatIndex,loaded.chat,{messageIndex:opts.messageIndex,previousBody});
+  await writeChat(loaded.host,opts.charIndex,opts.chatIndex,loaded.chat,{messageIndex:opts.messageIndex,previousBody,flush:false});
   opts.onMessage?.({messageId:String(msg.chatId || msg.id || ''),chatId:String((loaded.chat as {id?:unknown;chatId?:unknown}).id || (loaded.chat as {chatId?:unknown}).chatId || '')});
   return true;
 }
@@ -447,7 +454,7 @@ export async function clearJobSpinners(opts:ReturnType<typeof jobChatTarget> & {
   const previousBody=messageBody(msg),next=removeJobSpinners(previousBody,opts.jobId);
   if(next===previousBody)return;
   setMessageBody(msg,next);
-  await writeChat(loaded.host,opts.charIndex,opts.chatIndex,loaded.chat,{messageIndex:opts.messageIndex,previousBody});
+  await writeChat(loaded.host,opts.charIndex,opts.chatIndex,loaded.chat,{messageIndex:opts.messageIndex,previousBody,flush:false});
 }
 
 

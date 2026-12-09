@@ -154,8 +154,10 @@ export function inlineCastBlock(raw: unknown, opts: { live?: boolean } = {}): { 
 }
 /** A cast block's people (`{"new_characters":[…]}`, or the bare array); only named rows. Null when it is not JSON. */
 export function inlineCastCharacters(body: unknown): NonNullable<TaggerResult['new_characters']> | null {
-  let parsed: unknown;
-  try { parsed = parseJsonLoose(String(body ?? '').trim()); } catch { return null; }
+  // Already an object (the runtime sent the block's list itself): as it is. It was turned into text first, which no
+  // JSON reads back, and the block was refused.
+  let parsed: unknown = body;
+  if (!shotObject(body) && !Array.isArray(body)) try { parsed = parseJsonLoose(String(body ?? '').trim()); } catch { return null; }
   const list = Array.isArray(parsed) ? parsed : shotObject(parsed) && Array.isArray(parsed.new_characters) ? parsed.new_characters : null;
   if (!list) return null;
   return list.filter((row): row is Record<string, unknown> => shotObject(row) && typeof row.name === 'string' && !!row.name.trim()) as NonNullable<TaggerResult['new_characters']>;

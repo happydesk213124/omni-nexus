@@ -166,6 +166,20 @@ export async function holdBot<T>(bot: Bot | null, job: () => Promise<T>): Promis
   finally { if (--slot.jobs <= 0 && held.get(bot.id) === slot) held.delete(bot.id); }
 }
 
+/**
+ * A chat was written by its index, by a writer that keeps the bots held (a bake: letting them go would read the
+ * whole bot again after every picture). A bot held or kept takes the chat as it was written, so what is read off it
+ * afterwards (the chat's note, its messages) is not the chat as it stood before the write. No read is made for it.
+ */
+export function noteChatWritten(index: number, chatIndex: number, chat: unknown): void {
+  const next = object(chat);
+  if (!next) return;
+  for (const bot of [...kept.values(), ...[...held.values()].map(slot => slot.bot)]) {
+    if (bot.index !== index || !Array.isArray(bot.char.chats)) continue;
+    const old = object(bot.char.chats[chatIndex]);
+    if (old && String(old.id || old.chatId || '') === String(next.id || next.chatId || '')) bot.char.chats[chatIndex] = next;
+  }
+}
 /** A character or chat was written: what was read before it is not used again. */
 export function forgetBots(): void {
   held.clear();

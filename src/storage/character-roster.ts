@@ -69,8 +69,8 @@ async function writeStore(botId: string, kept: StoredRoster | null, next: { rows
   return true;
 }
 const byId = (rows: readonly CharacterRecord[]): string => JSON.stringify([...rows].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-async function targets(fresh = false): Promise<Array<Target & {aliases:string[]}>> {
-  return (await characterDirectory({ fresh }) || []).flatMap(char=> {
+async function targets(fresh = false, roster = false): Promise<Array<Target & {aliases:string[]; name:string; lore:unknown[]|null}>> {
+  return (await characterDirectory({ fresh, roster }) || []).flatMap(char=> {
     const id=char.chaId || char.id;
     if(!id) return [];
     const scope=unifiedSessionIdForCharacter(id);
@@ -78,7 +78,7 @@ async function targets(fresh = false): Promise<Array<Target & {aliases:string[]}
       const cid=chat.id || chat.chatId;
       return cid?[`risu_${sessionIdHash(`${id}|${cid}`)}`]:[];
     })];
-    return [{index:char.index,id,scope,aliases}];
+    return [{index:char.index,id,scope,aliases,name:char.name,lore:char.rosterLore}];
   });
 }
 /** Reads may use the shared directory; a miss in a reused one reads again. Writes ask for `fresh`. */
@@ -320,7 +320,13 @@ export async function rosterOwnerScopesForSession(sessionId:string):Promise<stri
   }
   return out;
 }
-export async function allCharacterRosters(onReadError?: (scope: string, error: unknown) => void):Promise<CharacterRecord[]> {
+/**
+ * `listed`: each bot's people as the list of bots showed them (its roster entry comes with the list), where it showed
+ * a lorebook at all. For a look that only gathers (the cast ids in use): it read every bot there is whole, one after
+ * another, thirty bots thirty reads after the list itself, for the first new person after each start. The list is
+ * read anew for it: one a moment old would miss an id just written.
+ */
+export async function allCharacterRosters(onReadError?: (scope: string, error: unknown) => void, listed = false):Promise<CharacterRecord[]> {
   // Partial results are opt-in for cast lookup. Storage/export callers still
   // fail closed rather than mistaking an unreadable roster for an empty one.
   const rows:CharacterRecord[]=[];
@@ -332,7 +338,12 @@ export async function allCharacterRosters(onReadError?: (scope: string, error: u
     }
   };
   await collect('__global__', async () => ({ roster: await sharedRoster() }));
-  for(const t of await targets()) await collect(t.scope, () => read(t));
+  for(const t of await targets(listed, listed)) {
+    const lore = listed ? t.lore : null;
+    await collect(t.scope, lore
+      ? async () => ({ roster: withBuffered(t, await rosterRows(t, () => entryData({ chaId: t.id, name: t.name, globalLore: lore }, t).data.roster as unknown[])) })
+      : () => read(t));
+  }
   return rows;
 }
 

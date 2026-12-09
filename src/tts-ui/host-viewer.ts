@@ -97,7 +97,7 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
       const picking=bgmPicking&&(dock?card==='music':bgmOpen()&&!min);
       // 캐시 작업 lives under 배속·볼륨 now: a panel left open on it opens there.
       const shownPanel=s.panel==='cache'?'audio':s.panel;
-      const next=JSON.stringify([dock,card,(dock?card==='music':bgmOpen()&&!min)?bgmState():null,picking?soundData().bgm.map(item=>[item.key,item.name,item.folder]):null,min,s.panel,s.narration,s.continuous,s.rate,s.volume,s.rates,omniTts.list.map(r=>[r.messageId,r.segment.id,r.segment.text]),shownPanel==='audio'?[q,omniTts.cache.count,omniTts.cache.bytes]:null]); if(next===signature){await paintState();return;} signature=next;stateSignature='';currentLine=-1;
+      const next=JSON.stringify([dock,card,(dock?card==='music':bgmOpen()&&!min)?bgmState():null,picking?soundData().bgm.map(item=>[item.key,item.name,item.folder]):null,min,s.panel,s.narration,s.continuous,s.rate,s.volume,s.rates,s.panel==='list'?omniTts.list.map(r=>[r.messageId,r.segment.id,r.segment.text]):null,shownPanel==='audio'?[q,omniTts.cache.count,omniTts.cache.bytes]:null]); if(next===signature){await paintState();return;} signature=next;stateSignature='';currentLine=-1;
       for(const action of actions.values())await releaseHost(action.node);actions.clear();
       await releaseHost(listViewport); listViewport = undefined;
       const header=`<div data-tts-header="1" style="display:flex;gap:3px;align-items:center;${dock?'':'cursor:grab;'}touch-action:none;user-select:none;padding:${min?'0':'4px'}">${min?'':`<span data-tts-state="1" style="width:16px;text-align:center">${stateIcon(state)}</span>${control('narration',dock?'나레이션':'▤','나레이션 읽기',s.narration)}${control('audio',`${s.rate}×`,'배속·볼륨',shownPanel==='audio'&&!picking)}${dock?'':control('people','👨‍👩‍👧‍👦','이 메시지의 TTS 캐릭터')}${control('list',dock?glyph(LIST_ICON):'☷','현재 메시지 음성 목록',s.panel==='list'&&!picking)}<span style="flex:1;display:flex;justify-content:center">${dock?'':control('bgm','♪','BGM',bgmOpen())}</span>${control('settings',dock?glyph(SETTINGS_ICON):'⚙','TTS 설정')}`}${dock?'':control('minimize',min?'+':'−',min?'펼치기':'최소화')}</div>`;
@@ -144,8 +144,10 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
       await bind('regenerate',()=>withTtsAudio(()=>omniTts.regenerate()));
       await bind('stop',()=>omniTts.stop());await bind('previous',()=>withTtsAudio(()=>omniTts.next(-1)));await bind('next',()=>withTtsAudio(()=>omniTts.next(1)));
       await bind('play',()=>{if(omniTts.player.status==='playing')return omniTts.pause();if(omniTts.player.status==='paused'&&omniTts.player.ready)return omniTts.player.resume();return withTtsAudio(()=>omniTts.replay());});
-      for(let i=0;i<s.rates.length;i++)await bind(`rate-${i}`,()=>updateTtsSettings({rate:s.rates[i]}));
-      for(let i=0;i<omniTts.list.length;i++)await bind(`line-${i}`,()=>{const list=[...omniTts.list],reservation=omniTts.reservePlayback();return withTtsAudio(()=>omniTts.play(list,i,reservation),reservation);});
+      // Only what is drawn is looked for: with the list folded every line of the chat was asked for (and found
+      // nowhere), and the list being in the signature drew the whole window again at each line a reply finished.
+      if(shownPanel==='audio')for(let i=0;i<s.rates.length;i++)await bind(`rate-${i}`,()=>updateTtsSettings({rate:s.rates[i]}));
+      if(s.panel==='list')for(let i=0;i<omniTts.list.length;i++)await bind(`line-${i}`,()=>{const list=[...omniTts.list],reservation=omniTts.reservePlayback();return withTtsAudio(()=>omniTts.play(list,i,reservation),reservation);});
       await bind('volume',()=>{});await bind('seek',()=>{});
       await paintState();
     } finally {painting=false;if(again){again=false;void paint();}}

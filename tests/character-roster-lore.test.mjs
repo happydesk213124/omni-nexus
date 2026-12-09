@@ -61,7 +61,9 @@ test('existing cast IDs never read other bots; new IDs and viewer lookup survive
  assert.equal((await api.readCharacterRoster('bot-a')).find(r=>r.id==='bob').cast_id,issued.bob);
  assert.deepEqual(await api.resolveCastNames(['abcd',issued.bob]),{abcd:'Alice',[issued.bob]:'Bob'});
  assert.equal((await api.resolveCastCharacters(['abcd'])).characters[0].id,'alice');
- assert.ok(otherReads>0);assert.equal(JSON.stringify(chars[1]),before);
+ // The ids in use are gathered off the list of bots (each bot's roster entry comes with it): no other bot is read
+ // whole for them, where every bot there is was. The bad one's entry is passed over, and left as it is.
+ assert.equal(otherReads,0);assert.equal(JSON.stringify(chars[1]),before);
 });
 
 test('new cast IDs still avoid healthy-bot collisions and duplicate requests reuse the issued ID',async()=>{

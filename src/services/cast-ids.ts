@@ -22,10 +22,11 @@ import { underageRules } from '../domain/character/underage';
 
 type RosterReadError = (scope: string, error: unknown) => void;
 function readCastRosters(onReadError?: RosterReadError) {
+  // Gathered only (the ids in use): off the list of bots, no bot read whole for it.
   return allCharacterRosters((scope, error) => {
     dbg('cast.roster.read.fail', { scope, message: String((error as Error)?.message || error), background: true }, 'warn');
     onReadError?.(scope, error);
-  });
+  }, true);
 }
 function readViewerCastRosters(onReadError?: RosterReadError) {
   return viewerCharacterRosters((scope, error) => {

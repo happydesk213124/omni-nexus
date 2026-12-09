@@ -33,6 +33,8 @@ export function setTtsLineRules(text: string): void {
   held = text;
   rules = parseLineRules(text);
 }
+/** The rules in force, as written: what a result kept of the line parser was made under (segment.ts). */
+export const ttsLineRulesText = (): string => held;
 /** A line with the rules applied. A rule never makes two lines of one: a line break it puts in becomes a space. */
 export function applyTtsLineRules(line: string, list: readonly LineRule[] = rules): string {
   if (!list.length || !line) return line;

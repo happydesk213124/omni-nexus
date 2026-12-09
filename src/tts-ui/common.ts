@@ -32,7 +32,7 @@ export async function audition(fishId: string, gain = 0, voice: { tone?: string;
   const reservation = omniTts.reservePlayback();
   await omniTts.player.unlock();
   if (!omniTts.player.ready) return;
-  const context = await currentTtsContext().catch(()=>({scope:'audition',rosterScope:'global',characterId:'',chatId:'',sessionId:'',character:{},chat:{},messages:[]}));
+  const context = await currentTtsContext({ chatOnly: true }).catch(()=>({scope:'audition',rosterScope:'global',characterId:'',chatId:'',sessionId:'',character:{},chat:{},messages:[]}));
   await omniTts.play([{ context, messageId: 'audition', fishId, gain, ...voice, segment: { id: fishId || `${voice.engine}-default`, text: irodori || voice.engine === 'voicevox' ? 'こんにちは。この声でお話しします。' : '안녕하세요.', speaker: '', tone: '', kind: 'audition', start: 0, end: 0 } }], 0, reservation);
   if (omniTts.player.status === 'error' || omniTts.player.status === 'blocked') throw new Error(omniTts.notice || '미리 듣기를 재생하지 못했습니다.');
 }

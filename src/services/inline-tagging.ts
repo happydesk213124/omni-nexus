@@ -372,7 +372,14 @@ export async function installInlineTags(opts: { ready?: () => Promise<unknown> }
   if (installed) return;
   installed = true;
   if (opts.ready) settingsReady = opts.ready;
-  Reflect.set(globalThis, '__OMNI_INLINE_TAGS__', { scope: (scope: InlineScope) => { void refreshInlineTagState(scope); }, status: inlineTagStatus, cues: lastCueAudit, requestScope });
+  // The frozen UI names the open chat here each time it looks it up again: about once a second while a reply is
+  // written (every scroll of the chat following it asks). Each call rebuilt the whole chat state: the bot read whole
+  // three times over, one after another, and the calls queued behind each other for as long as the reply took.
+  // Nothing reads that state before the next request, which builds it itself (beforeRequest). So only a chat not
+  // named before is looked at here.
+  let hinted = '';
+  const hint = (scope: InlineScope): void => { const key = scopeKey(scope); if (key === hinted) return; hinted = key; void refreshInlineTagState(scope); };
+  Reflect.set(globalThis, '__OMNI_INLINE_TAGS__', { scope: hint, status: inlineTagStatus, cues: lastCueAudit, requestScope });
   const host = risuHost();
   if (typeof host?.addRisuReplacer !== 'function') { status.registered = 'no'; dbg('inline-tags.replacer', { message: 'unavailable on this Risu' }, 'warn'); return; }
   // Risu asks for the 'replacer' permission here; a refusal registers nothing and

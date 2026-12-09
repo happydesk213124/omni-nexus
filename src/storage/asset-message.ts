@@ -39,11 +39,12 @@ async function* chatTargets(hint: Row): AsyncGenerator<{chat:Row;location:Row}> 
   for (const entry of await characterDirectory() || []) {
     const ci=entry.index, cid=entry.chaId || entry.id;
     if (hint.character_id && hint.character_id!==cid) continue;
-    const char=obj(await host?.getCharacterFromIndex?.(ci));
-    const chats=Array.isArray(char.chats)?char.chats:[];
+    // The list of bots names each bot's chats and the one open: the bot is not read whole to learn them (it was, bot
+    // after bot until the chat was found, when only a session id was given).
+    const char={name:entry.name,chatPage:entry.chatPage},chats=entry.chats;
     const sid=hint.chat_id ? '' : String(hint.session_id || '');
-    for(let ti=0;ti<chats.length;ti++) {
-      const entryChat=obj(chats[ti]),tid=String(entryChat.id || '');
+    for(const entryChat of chats) {
+      const ti=entryChat.index,tid=String(entryChat.id || '');
       if(hint.chat_id && hint.chat_id!==tid) continue;
       if(sid && sid!==tid && sid!=='risu_'+sessionIdHash(cid+'|'+tid) && sid!==unifiedSessionIdForCharacter(cid)) continue;
       // Unified callers refer to the currently open chat, never arbitrarily chat zero.

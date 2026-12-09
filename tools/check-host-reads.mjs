@@ -144,14 +144,49 @@ async function job(n) {
   if (state?.state !== 'done') throw new Error(`job ended ${state?.state}: ${state?.error || ''}`);
   return tally(counts);
 }
-let warm, steady;
+let warm, steady, cast, hints;
 try {
   // The first job of a chat registers the people it meets; the second is every job after.
   warm = await job(1);
   steady = await job(2);
+  // A reply's cast block (streaming tags): three people registered while the reply is written, no job running.
+  counts = {};
+  const registered = await post('/v1/inline-tags/cast', { character_id: 'bot_real', chat_id: 'chat_real', session_id: sessionId, stream_id: 'stream_reads', host_message_id: 'm2',
+    new_characters: [{ name: '민수', gender: 'male', appearance: 'black hair' }, { name: '유나', gender: 'female', appearance: 'short hair' }, { name: '도윤', gender: 'male', appearance: 'glasses' }] });
+  if (registered?.ok === false || (registered?.registered || []).length !== 3) throw new Error('cast block not registered: ' + JSON.stringify(registered).slice(0, 300));
+  await new Promise(r => setTimeout(r, 300));
+  cast = tally(counts);
+  // The frozen UI names the open chat to the streaming tags about once a second while a reply is written.
+  await N.fetch('/v1/settings', { method: 'PUT', body: { card: { power: true, image_max: 1, image_min: 1, character_max: 4, execute: 'auto', stream_inline_tags: true } } });
+  await new Promise(r => setTimeout(r, 300));
+  const hint = globalThis.__OMNI_INLINE_TAGS__?.scope;
+  if (typeof hint !== 'function') throw new Error('the streaming tags took no scope hook');
+  const scope = { sessionId, characterId: 'bot_real', chatId: 'chat_real' };
+  hint(scope);
+  // The cast block's people go out once the reply is seen to have ended (a write of the bot, a moment later), and the
+  // setting just changed writes a module: both are over before the count starts.
+  await new Promise(r => setTimeout(r, 3000));
+  counts = {};
+  for (let i = 0; i < 5; i++) { hint(scope); await new Promise(r => setTimeout(r, 120)); }
+  await new Promise(r => setTimeout(r, 400));
+  hints = tally(counts);
 } finally { console.log = log; console.info = log; console.warn = log; }
 show('the first image job of a chat', warm);
 show('an image job after it', steady);
+show('a cast block of three people', cast);
+show('the open chat named five more times while a reply is written', hints);
+// The first job met someone new: an id nobody uses is found off the list of bots, not by reading each bot whole (it
+// read all thirty, one after another), and the people it registers go out with the bake, in the bot's one write.
+assert.ok(warm.bots <= 4, `the first image job read the whole bot ${warm.bots} times`);
+// The list of bots, once: it carries each bot's roster entry.
+assert.ok(warm.everyBot <= 1, `the first image job listed every bot ${warm.everyBot} times`);
+assert.ok(warm.botWrites <= 1, `the first image job wrote the bot ${warm.botWrites} times`);
+// Held as a job holds it: it was three whole reads of the bot and one of every module for each person.
+assert.ok(cast.bots <= 3, `a cast block read the whole bot ${cast.bots} times`);
+assert.ok(cast.everyModule <= 2, `a cast block read every module ${cast.everyModule} times`);
+assert.equal(cast.everyBot, 0, 'a cast block in the open bot never lists every bot');
+// The same chat named again builds nothing: each time it was the bot whole, three times over.
+assert.equal(hints.bots + hints.chats + hints.everyBot + hints.everyModule, 0, 'the chat named again reads nothing');
 // One read of the bot, and one before and one after its single write (a write reads the bot itself, to write it whole).
 assert.ok(steady.bots <= 4, `an image job read the whole bot ${steady.bots} times`);
 assert.equal(steady.everyBot, 0, 'an image job in the open bot never lists every bot');

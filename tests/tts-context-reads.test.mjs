@@ -6,7 +6,7 @@ import { build } from 'esbuild';
  * The chat's watchers read the context every time the chat screen changes. Only the open chat can have changed for
  * them, and a copy of the whole bot (every chat, every message) over Risu's bridge each time was what they paid.
  */
-const bundle = await build({ stdin: { contents: `export { currentTtsContext, noteStreamText, streamEnded } from './src/services/tts-context';`, resolveDir: process.cwd(), loader: 'ts' },
+const bundle = await build({ stdin: { contents: `export { currentTtsContext, noteChatChanged, noteStreamText, streamEnded } from './src/services/tts-context';`, resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'error' });
 const api = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 
@@ -102,4 +102,33 @@ test('while a reply streams, a read of the chat alone stands for the chat\'s wat
   api.noteStreamText('쓰는 중이다');
   assert.equal((await api.currentTtsContext()).messages.at(-1).data, '쓰는 중이다', 'the whole read stands from there, for both');
   assert.equal(reads.whole, before.whole + 1);
+});
+
+test('a reader told of every change (the chat\u2019s ▶ controls): the chat is read once, until a change is told or another chat is open', async () => {
+  const settled = { chatOnly: true, settled: true };
+  await api.currentTtsContext(chatOnly);
+  await api.currentTtsContext(settled);
+  assert.deepEqual(reads, { whole: 1, chat: 1 }, 'the first read of the chat alone');
+  // A scroll come to rest, a tap on ▶: nothing was told, nothing is read.
+  for (let i = 0; i < 4; i++) assert.equal((await api.currentTtsContext(settled)).messages.length, 1);
+  assert.deepEqual(reads, { whole: 1, chat: 1 }, 'no change told: the read kept answers');
+  // Someone who is not told of changes never gets the kept read.
+  await api.currentTtsContext(chatOnly);
+  assert.equal(reads.chat, 2, 'a reader with no watcher reads the chat itself');
+  // The screen was redrawn (a reply, an edit): told, so the next read is of Risu.
+  bots[0].chats[0].message.push(message('새 답장'));
+  api.noteChatChanged();
+  assert.deepEqual((await api.currentTtsContext(settled)).messages.map(m => m.data), ['첫', '새 답장']);
+  assert.equal(reads.chat, 3);
+  await api.currentTtsContext(settled);
+  assert.equal(reads.chat, 3, 'kept again');
+  // A chunk of a reply is a change of its own, and so is the reply's end.
+  api.noteStreamText('쓰는 중');
+  api.streamEnded();
+  await api.currentTtsContext(settled);
+  assert.equal(reads.chat, 4, 'after a reply: read again');
+  // Another chat of the bot opened, with nothing told: the kept read is not that chat's.
+  bots[0].chatPage = 1;
+  assert.equal((await api.currentTtsContext(settled)).chatId, 'two');
+  assert.equal(reads.chat, 5);
 });

@@ -1,7 +1,7 @@
 import type { TtsSegment, TtsSettings } from '../../core/tts-types';
 import type { SfxRule } from '../../core/sound-types';
 import { allowedTtsText } from './filter';
-import { applyTtsLineRules } from './line-rules';
+import { applyTtsLineRules, ttsLineRulesText } from './line-rules';
 import { BGM_CUE_SCENE_MAX, bgmMarkers } from '../sound/tags';
 import { sfxHits, withSfxHint, withoutSfx } from '../sound/audio';
 import { INLINE_CAST_MASK_SOURCE, INLINE_SHOT_MASK_SOURCE, INLINE_WAIT_BLOCK_SOURCE, PLACE_MARKER_SOURCE } from '../prompt/inline-shot-pattern';
@@ -118,10 +118,31 @@ const BLOCK_TAG = /^<(?:div|details|summary|table|thead|tbody|tfoot|tr|td|th|sec
 function oneLineTag(line: string): boolean {
   return VOID_TAG.test(line) || /^<[a-z][\w-]*\b[^>]*\/>$/i.test(line) || /^<!--.*-->$/.test(line) || /^<([a-z][\w-]*)\b[^>]*>.*<\/\1\s*>$/i.test(line);
 }
+// Built once: it was compiled again for every message of every scan.
+const MASKED = new RegExp(`${INLINE_WAIT_BLOCK_SOURCE}|${INLINE_CAST_MASK_SOURCE}|${INLINE_SHOT_MASK_SOURCE}|${PLACE_MARKER_SOURCE}`, 'gi');
+/**
+ * The messages cut last, by their text and everything else the cut depends on. A scan of the chat cuts every message
+ * on screen, a tap on ▶ its message, a look for a speaker's emoji up to forty replies, and all of them cut the same
+ * settled replies over and over: only the reply being written is new text. Each caller gets rows of its own (some
+ * write a speaker or a costume into theirs).
+ */
+const CUTS = 80, cuts = new Map<string, TtsSegment[]>();
+const ownRows = (list: readonly TtsSegment[]): TtsSegment[] => list.map(segment => (segment.tags ? { ...segment, tags: [...segment.tags] } : { ...segment }));
 export function parseTtsMessage(text: string, excludeTerms: readonly string[] = [], skipChars = 1, requireLetter = true, sound?: TtsSoundCues): TtsSegment[] {
+  const key = `${JSON.stringify([excludeTerms, skipChars, requireLetter, sound ? [sound.bgm, sound.storySpan, sound.sfxRules] : 0, ttsLineRulesText()])}|${text}`;
+  const hit = cuts.get(key);
+  // Read again goes to the back: the ones dropped are the ones longest unread.
+  if (hit) { cuts.delete(key); cuts.set(key, hit); return ownRows(hit); }
+  const made = cutTtsMessage(text, excludeTerms, skipChars, requireLetter, sound);
+  cuts.set(key, made);
+  if (cuts.size > CUTS) cuts.delete(cuts.keys().next().value!);
+  return ownRows(made);
+}
+function cutTtsMessage(text: string, excludeTerms: readonly string[], skipChars: number, requireLetter: boolean, sound?: TtsSoundCues): TtsSegment[] {
   // Streaming-tag blocks are image slots (a cast block a registration), never read; nor is a place mark.
   // Blanked in place, so every offset still points at the source.
-  const raw = text.replace(new RegExp(`${INLINE_WAIT_BLOCK_SOURCE}|${INLINE_CAST_MASK_SOURCE}|${INLINE_SHOT_MASK_SOURCE}|${PLACE_MARKER_SOURCE}`, 'gi'), block => block.replace(/[^\n]/g, ' ')).split('\n');
+  MASKED.lastIndex = 0;
+  const raw = text.replace(MASKED, block => block.replace(/[^\n]/g, ' ')).split('\n');
   // 빼고 읽을 정규식 first, so what is read, what the chat's ▶ is matched by and the captions all lack those marks. Each
   // offset (and so a line's source key) still counts the line as it was: `size` is its length before the rules.
   const lines = raw.map(line => applyTtsLineRules(line)), size = (at: number): number => raw[at]!.length;

@@ -36,15 +36,27 @@ let held: { context: TtsChatContext; charIndex: number; chatIndex: number; whole
  */
 const BOT_KEPT_MS = 300_000;
 let kept: { host: unknown; charIndex: number; at: number; chats: Set<string>; character: Record<string, unknown> } | null = null;
+/**
+ * The open chat as last read, for a reader that is told of every change to it (`settled`: the chat's ▶ controls,
+ * tts-ui/host-chat.ts, which watch the chat screen). A read of the chat is every message of it copied over Risu's
+ * bridge, and a scroll come to rest, a tap on ▶ and a reply's end each made one though nothing in the chat had
+ * changed since the last. It stands until a change is told (noteChatChanged: the screen redrawn, a chunk, a reply
+ * saved), another chat is open, or a while has passed (a change nobody could tell of is late by that much at worst).
+ */
+const SETTLED_MS = 60_000;
+let settled: { host: unknown; context: TtsChatContext; charIndex: number; chatIndex: number; at: number } | null = null, chatSeq = 0;
+/** The open chat changed, or may have: the next read is of Risu, not the one kept. */
+export function noteChatChanged(): void { chatSeq++; settled = null; }
 /** A chunk of the reply streaming in (the frozen UI's output script hands each one here). */
 export function noteStreamText(text: string): void {
+  noteChatChanged();
   const now = Date.now();
   // A chunk after a pause (or after the end) starts another reply: a read held from the last one is not this one's.
   if (now - streamAt > STREAM_NEW_MS) { streamFrom = now; held = null; }
   streamText = String(text ?? ''); streamAt = now;
 }
 /** The reply ended (Risu's output event): what is read next is the saved chat. */
-export function streamEnded(): void { streamAt = 0; held = null; }
+export function streamEnded(): void { streamAt = 0; held = null; noteChatChanged(); }
 /**
  * Risu's output event (services/chat-output.ts): the reply is saved, and the bot it carries, whole, is the one that
  * wrote it: who the open bot is is known from it with no read of its own.
@@ -57,7 +69,7 @@ export function noteChatOutput(arg: { char?: unknown; characterIndex?: unknown }
     character: { chaId: character.chaId, id: character.id, name: character.name, desc: character.desc } };
 }
 /** For tests: who the open bot is is forgotten. */
-export function forgetOpenBot(): void { kept = null; }
+export function forgetOpenBot(): void { kept = null; noteChatChanged(); }
 /** A chunk came a moment ago. */
 export function replyStreamingNow(): boolean { return streamAt > 0 && Date.now() - streamAt < STREAM_QUIET_MS; }
 /**
@@ -107,26 +119,34 @@ async function wholeBotRead(): Promise<TtsChatContext> {
   return context;
 }
 /** The open chat alone, under the bot as last read; null when that read does not answer for it. */
-async function openChatRead(): Promise<TtsChatContext | null> {
+async function openChatRead(): Promise<{ context: TtsChatContext; charIndex: number; chatIndex: number } | null> {
   const host = risuHost(), bot = kept;
   if (!bot || bot.host !== host || Date.now() - bot.at > BOT_KEPT_MS || typeof host?.getChatFromIndex !== 'function') return null;
   const [charIndex, chatIndex] = await openIndices();
   if (charIndex !== bot.charIndex || !Number.isInteger(chatIndex) || chatIndex < 0) return null;
   const chat = objectValue(await host.getChatFromIndex(charIndex, chatIndex));
-  return bot.chats.has(String(chat.id || chat.chatId || '')) ? contextOf(bot.character, chat) : null;
+  return bot.chats.has(String(chat.id || chat.chatId || '')) ? { context: await contextOf(bot.character, chat), charIndex, chatIndex } : null;
 }
 /**
  * The chat open in Risu. `chatOnly`: for those who read its messages and need to know only who the bot is; its
  * `character` then holds no more than that, its name and its description.
  */
 // `bot`: the bot itself is wanted, as without `chatOnly` (a whole read).
-export async function currentTtsContext(options: { chatOnly?: boolean; bot?: boolean } = {}): Promise<TtsChatContext> {
+// `settled` (with `chatOnly`): the caller tells of every change to the chat (noteChatChanged), so the last read
+// answers while none was told.
+export async function currentTtsContext(options: { chatOnly?: boolean; bot?: boolean; settled?: boolean } = {}): Promise<TtsChatContext> {
   const chatOnly = options.chatOnly === true;
+  if (chatOnly && options.settled === true && settled && settled.host === risuHost() && Date.now() - settled.at < SETTLED_MS && !replyStreamingNow()) {
+    const read = settled, [charIndex, chatIndex] = await openIndices().catch((): [number, number] => [NaN, NaN]);
+    if (read === settled && charIndex === read.charIndex && chatIndex === read.chatIndex) return read.context;
+  }
   const reused = await heldWhileStreaming(chatOnly).catch(() => null);
   if (reused) return reused;
-  const startedAt = Date.now(), from = streamFrom;
-  const light = chatOnly ? await openChatRead().catch(() => null) : null;
+  const startedAt = Date.now(), from = streamFrom, seq = chatSeq;
+  const found = chatOnly ? await openChatRead().catch(() => null) : null, light = found?.context ?? null;
   const context = light ?? await wholeBotRead();
+  // Kept for the next `settled` reader, unless a change was told while it was read or a reply is being written.
+  if (found && seq === chatSeq && !replyStreamingNow() && context.chat.isStreaming !== true) settled = { host: risuHost(), context, charIndex: found.charIndex, chatIndex: found.chatIndex, at: Date.now() };
   // Read after this reply's first chunk (its message is in the chat by then) while Risu still streams it: held.
   if (replyStreamingNow() && from === streamFrom && startedAt >= streamFrom && context.chat.isStreaming === true && context.messages.at(-1)?.role === 'char') {
     const [charIndex, chatIndex] = await openIndices().catch((): [number, number] => [NaN, NaN]);

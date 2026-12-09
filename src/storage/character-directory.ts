@@ -39,15 +39,22 @@ export interface DirectoryCharacter {
   index: number; chaId: string; id: string; name: string; image: unknown; chatPage: unknown; chats: DirectoryChat[];
   /** Asset tuples only (names and paths): the gallery lists shots from these. */
   additionalAssets: unknown;
+  /**
+   * The bot's own roster entry (`omni.nexus.data.global`, character-roster.ts) as the list showed it: the entries of
+   * that name in its lorebook (none: an empty list), or null when the list shows no lorebook for the bot or the
+   * caller did not ask (`roster`: a listing that never asks looks at no lorebook). Lets a look through every bot's
+   * people (the cast ids in use) read the list alone and not each bot whole after it.
+   */
+  rosterLore: unknown[] | null;
 }
 const REUSE_MS = 2000;
 const SLOW_MS = 100;
 const object = (v: unknown): Row | null => v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Row : null;
-let inFlight: { host: unknown; lore: boolean; rows: Promise<DirectoryCharacter[] | null> } | null = null;
+let inFlight: { host: unknown; lore: boolean; roster: boolean; rows: Promise<DirectoryCharacter[] | null> } | null = null;
 // Tied to the host object: a reloaded plugin (or a swapped test host) starts over.
-let done: { host: unknown; at: number; lore: boolean; rows: DirectoryCharacter[] } | null = null;
+let done: { host: unknown; at: number; lore: boolean; roster: boolean; rows: DirectoryCharacter[] } | null = null;
 
-function project(list: unknown[], lore: boolean): DirectoryCharacter[] {
+function project(list: unknown[], lore: boolean, roster: boolean): DirectoryCharacter[] {
   return list.map((value, index) => {
     const c = object(value) || {};
     const chats = (Array.isArray(c.chats) ? c.chats : []).map((raw, at) => {
@@ -55,30 +62,33 @@ function project(list: unknown[], lore: boolean): DirectoryCharacter[] {
       return { index: at, id: String(chat.id ?? ''), chatId: String(chat.chatId ?? ''), name: String(chat.name ?? ''), modules: chat.modules, omniLore: lore ? omniLoreOf(chat) : null,
         ownData: lore && omniLoreOf(chat) ? (chat.localLore as unknown[]).filter(entry => object(entry)?.comment === 'omni.nexus.data') : null };
     });
-    return { index, chaId: String(c.chaId ?? ''), id: String(c.id ?? ''), name: String(c.name ?? ''), image: c.image, chatPage: c.chatPage, chats, additionalAssets: c.additionalAssets };
+    return { index, chaId: String(c.chaId ?? ''), id: String(c.id ?? ''), name: String(c.name ?? ''), image: c.image, chatPage: c.chatPage, chats, additionalAssets: c.additionalAssets,
+      rosterLore: roster && Array.isArray(c.globalLore) ? c.globalLore.filter(entry => object(entry)?.comment === 'omni.nexus.data.global') : null };
   });
 }
 
 /** Null when the host cannot list characters (no getDatabase, or permission refused). */
-export async function characterDirectory(opts: { fresh?: boolean; lore?: boolean } = {}): Promise<DirectoryCharacter[] | null> {
-  const host = risuHost(), lore = opts.lore === true;
+export async function characterDirectory(opts: { fresh?: boolean; lore?: boolean; roster?: boolean } = {}): Promise<DirectoryCharacter[] | null> {
+  const host = risuHost(), lore = opts.lore === true, roster = opts.roster === true;
   // A read that did not look at the lorebooks answers one that needs them only with "cannot say" (the reader then
   // reads those chats itself): never a second list of every bot for it.
-  if (!opts.fresh && done && done.host === host && Date.now() - done.at < REUSE_MS) return done.rows;
-  if (inFlight && inFlight.host === host) return inFlight.rows;
+  // Each bot's roster entry is another matter: its reader has nothing else to read it by but every bot whole, so a
+  // list made without it does not answer for it.
+  if (!opts.fresh && done && done.host === host && Date.now() - done.at < REUSE_MS && (!roster || done.roster)) return done.rows;
+  if (inFlight && inFlight.host === host && (!roster || inFlight.roster)) return inFlight.rows;
   if (typeof host?.getDatabase !== 'function') return null;
   const at = Date.now();
   const read = (async () => {
     const db = await host.getDatabase!(['characters']);
     if (!Array.isArray(db?.characters)) return null;
-    const rows = project(db.characters as unknown[], lore);
+    const rows = project(db.characters as unknown[], lore, roster);
     // Logged only when slow: a fast host (PocketRisu) would flood the job's short event log.
     const ms = Date.now() - at;
     if (ms >= SLOW_MS) dbg('host.characters', { ms, count: rows.length, chats: rows.reduce((n, r) => n + r.chats.length, 0) }, 'warn');
-    done = { host, at: Date.now(), lore, rows };
+    done = { host, at: Date.now(), lore, roster, rows };
     return rows;
   })();
-  inFlight = { host, lore, rows: read };
+  inFlight = { host, lore, roster, rows: read };
   try { return await read; }
   finally { if (inFlight?.rows === read) inFlight = null; }
 }

@@ -16,6 +16,7 @@ import {
 } from '../domain/lore/lorefilter.ts';
 import { callLlm } from './llm-call.ts';
 import { idbGet } from '../storage/stores.ts';
+import { openBotLore, openBotSeen } from '../storage/current-bot.ts';
 import { readCharacterEntryKey, writeCharacterEntryKey } from '../storage/character-roster.ts';
 import { getPrompt } from './settings.ts';
 import { getConfig } from './context.ts';
@@ -87,6 +88,14 @@ export async function fetchHostLorebookEntries(): Promise<LoreEntry[]> {
 
 /** Settings navigation selects a bot without changing Risu's live chat. */
 export async function fetchCharacterLorebookEntries(characterId: string): Promise<LoreEntry[]> {
+  // The bot open in Risu (a person a reply named, with no looks yet, described while the reply is written): its
+  // lorebook as Risu gives it for the open chat, the same entries, with no list of every bot and every module read
+  // for it, once per such person. Another bot (the settings' picker), or nothing known of the open one: the list.
+  const open = await openBotSeen().catch(() => null);
+  if (open && open.id === characterId) {
+    const lore = await openBotLore(open).catch(() => null);
+    if (lore) return lore as LoreEntry[];
+  }
   const db = await risuHost()?.getDatabase?.(['characters', 'modules', 'enabledModules']);
   const characters = Array.isArray(db?.characters) ? db.characters as Record<string, unknown>[] : [];
   const character = characters.find(c => String(c.chaId || c.id || '') === characterId);

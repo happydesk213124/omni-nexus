@@ -1,7 +1,7 @@
 import { risuHost } from '../core/host';
 import type { TtsCharacter } from '../core/tts-types';
 import { serializeSessionStorage } from './chat-session-store';
-import { forgetBots, heldBot } from './current-bot';
+import { forgetBots, heldBot, openBotLore } from './current-bot';
 import { characterDirectory, directoryWarm } from './character-directory';
 
 /**
@@ -78,7 +78,11 @@ export function writeBotTtsCharacters(characterId: string, rows: readonly TtsCha
       content: JSON.stringify({ version: 1, characterId, characters: next }) };
     if (at < 0) entries.push(value); else entries[at] = value;
     await host.setCharacterToIndex(found.index, { ...found.char, globalLore: entries });forgetBots();
-    const saved = await readBotTtsCharacters(characterId);
+    // Read back to see it took. The open bot's lorebook alone says so (no chat's messages, no asset row come with
+    // it); the whole bot was read a second time for this, on every new speaker given a card. Another bot's, or a
+    // Risu that cannot give the lorebook alone: the bot, as before.
+    const lore = await openBotLore(found).catch(() => null);
+    const saved = lore ? entry({ name: found.char.name, globalLore: lore.filter(value => object(value)?.comment === TTS_ROSTER_LORE) }).rows.map(row => ({ ...row, scope })) : await readBotTtsCharacters(characterId);
     if (JSON.stringify(saved) !== JSON.stringify(next)) throw new Error('TTS 캐릭터 로어북 저장 확인에 실패했습니다.');
   });
 }

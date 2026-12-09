@@ -5,6 +5,7 @@ import { inlineCastCharacters, inlineCastCostumes, inlineCastPlace } from '../do
 import type { TaggerResult } from '../core/types';
 import { rememberReplyPlace } from '../storage/viewer-places';
 import { flushShotAssets } from '../storage/shot-character';
+import { holdBotScope } from '../storage/current-bot';
 import { mergeRosterFromTagged } from './characters';
 import { recordStreamBlock, rosterWritten } from './stream-continuity';
 import { refreshCostumeNames } from './costume-names';
@@ -36,6 +37,9 @@ export async function registerInlineCast(body: Record<string, unknown>): Promise
     inline_tagged: { new_characters: people, ...(costumes.length ? { new_costumes: costumes } : {}), scenes: place ? [{ place, shots: [{ location: place }] }] : [] } as unknown as TaggerResult,
   };
   recordStreamBlock(request);
+  // The bot is held as a job holds it (jobs.ts): each person registered read it whole three times over and every
+  // module once, with nothing to answer them from, in the middle of a reply being written.
+  const release = holdBotScope(sessionId);
   try {
     if (people.length || costumes.length) {
       await mergeRosterFromTagged({
@@ -50,6 +54,7 @@ export async function registerInlineCast(body: Record<string, unknown>): Promise
       if (costumes.length) void refreshCostumeNames(characterId, ttsBotScope(characterId), true);
     }
   } finally {
+    release();
     rosterWritten(request);
   }
   if (place) await rememberReplyPlace(characterId, chatId, hostMessageId, place).catch(error => dbg('inline-cast.place', { message: String(error) }, 'warn'));
