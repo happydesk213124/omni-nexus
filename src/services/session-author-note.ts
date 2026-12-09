@@ -88,8 +88,17 @@ export async function getSessionAuthorNote(
  * costume is the default by its place ([0]) rather than by its name.
  */
 export async function sessionAuthorNoteLlmContent(sessionId: unknown, outfits: { roster?: readonly CharacterRecord[]; listed?: readonly CharacterRecord[] } = {}): Promise<string> {
+  const { notes, worn } = await sessionAuthorNoteParts(sessionId, outfits);
+  return [notes, worn].filter(Boolean).join('\n\n');
+}
+/**
+ * The same in its two parts: `notes`, what the user wrote for the bot and for this chat (theirs to change, and so the
+ * same from one reply to the next), and `worn`, what its people wear now (the chat's, changing as it goes). A request
+ * that is read cheaply where it begins as the last one did keeps them apart: the first among what stays.
+ */
+export async function sessionAuthorNoteParts(sessionId: unknown, outfits: { roster?: readonly CharacterRecord[]; listed?: readonly CharacterRecord[] } = {}): Promise<{ notes: string; worn: string }> {
   const id = cleanText(sessionId, 200);
-  if (!id) return '';
+  if (!id) return { notes: '', worn: '' };
   try {
     const note = await getSessionAuthorNote(id);
     const rec = note as unknown as Record<string, unknown>;
@@ -103,9 +112,9 @@ export async function sessionAuthorNoteLlmContent(sessionId: unknown, outfits: {
       { skip: new Set((outfits.listed ?? []).map(row => cleanText(row.id, 200)).filter(Boolean)), isDefault });
     // The bot's note goes first: the session's own, after it, wins where they disagree.
     const bot = await characterNoteLlmContent(await characterIdForNoteSession(id).catch(() => ''));
-    return [bot, sys, ref].filter(Boolean).join('\n\n');
+    return { notes: [bot, sys].filter(Boolean).join('\n\n'), worn: ref };
   } catch {
-    return '';
+    return { notes: '', worn: '' };
   }
 }
 

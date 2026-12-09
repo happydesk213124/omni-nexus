@@ -102,7 +102,7 @@ import { parseWearState } from '../domain/character/wear-state';
 import { shotKeepsComicSlots } from '../domain/comic/page';
 import { fillComicPagesForShots } from './comic';
 import { buildComicGenerationForShot, buildGenerationForShot, buildImageLocation, cardMetaFromLocation, generateImage, isComicShot, keepsOriginalPng, comfyOriginal, previewsWebp, omitsImageData, readImageLocation } from './generation';
-import { buildCharacterLooksMessages, buildTaggerMessages, collectGenerationAssets, flattenShots } from './tagger';
+import { buildCharacterLooksMessages, buildTaggerMessages, collectGenerationAssets, flattenShots, taggerTextIndex } from './tagger';
 import { TAGGER_REFERENCE_LIMIT } from '../domain/tagging/limits';
 import {
   applyLorefilter,
@@ -1045,13 +1045,16 @@ async function runJob(jobId: string): Promise<void> {
       const card = getConfig().card;
       const pre = preprocessPrompt(await getPrompt('preprocess'), lineLimits?.min ?? card.image_min, lineLimits?.max ?? card.image_max,!!lineLimits);
       if (pre) {
-        const preMessages = [{ role: 'system', content: pre }, messages[messages.length - 1]];
+        // The message to tag: last, but for a batch of lines, where what changes with the batch follows it (tagger.ts).
+        const textAt = taggerTextIndex(messages), where = textAt >= 0 && textAt < messages.length - 1 ? 'above' : 'below';
+        const preMessages = [{ role: 'system', content: pre }, messages[textAt < 0 ? messages.length - 1 : textAt]!];
         const summary = await requestMainTagger(preMessages);
         if (summary === null) return;
         if (await cancelJobIfStale(jobId, 'superseded during preprocess')) return;
+        // Before the last turn either way: the message itself, or (a batch) the line naming the batch's lines.
         messages.splice(messages.length - 1, 0, {
-          role: 'system',
-          content: `## Preprocess reference\nThis draft may contain mistakes. Verify it against the original message below. Keep the original L line numbers; follow the tagging rules and author's notes when they conflict with this draft.\n${summary}`,
+          role: where === 'above' ? 'user' : 'system', // after the reply (a batch): a user turn, as all that follows it there (tagger.ts)
+          content: `## Preprocess reference\nThis draft may contain mistakes. Verify it against the original message ${where}. Keep the original L line numbers; follow the tagging rules and author's notes when they conflict with this draft.\n${summary}`,
         });
       }
     }

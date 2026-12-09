@@ -718,8 +718,16 @@ test('sibling line batches generate ahead without chat writes and preserve both 
   await f.wait(second.job_id,j=>j.progress.phase==='waiting_output');
   assert.equal((await f.chat()).message[0].data,text,'neither spinner nor image touches a streaming reply');
   const prompt=f.host.llmRequests.at(-1).messages;
-  assert.match(prompt.at(-1).content,/L1\|Narrative line 1/);
-  assert.match(prompt.at(-1).content,/L20\|Narrative line 20/);
+  // A batch: the reply so far, then what changes with the batch, its own lines named last (so the next batch begins
+  // as this one did, up to the reply's last line: a model that reads cheaply what it read before, reads it so).
+  const reply=prompt.findLast(m=>m.role==='user' && /L1\|Narrative line 1/.test(m.content));
+  assert.match(reply.content,/L20\|Narrative line 20/);
+  assert.match(prompt.at(-1).content,/^STREAM LINE BATCH: choose shots ONLY from L11 through L20/);
+  assert.ok(prompt.indexOf(reply)<prompt.findIndex(m=>m.content.includes('prev_location:')),'the place before follows the reply');
+  const earlier=f.host.llmRequests.at(-2).messages,at=earlier.findIndex(m=>/L1\|Narrative line 1/.test(m.content));
+  assert.equal(at,prompt.indexOf(reply),'the batch before had the reply at the same turn');
+  assert.deepEqual(earlier.slice(0,at),prompt.slice(0,at),'and every turn before it to the letter');
+  assert.ok(reply.content.startsWith(earlier[at].content),'this batch\'s reply begins as the last batch\'s whole reply');
   assert.match(prompt.map(m=>m.content).join('\n'),/L11.*L20/);
   assert.equal((await f.api.createJob(batch(11,20))).busy,true,'duplicate ranges cannot be paid twice');
   assert.equal((await f.api.createJob({...batch(21,25),stream_id:'other-stream'})).busy,true);

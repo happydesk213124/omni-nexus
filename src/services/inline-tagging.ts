@@ -20,7 +20,7 @@ import { holdBot, readOpenBot, type Bot } from '../storage/current-bot';
 import { fetchHostLorebookEntries } from './lorefilter';
 import { getPrompt } from './settings';
 import { chatMainTaggerNote, chatNoteSessionId, getSessionAuthorNote, rememberRecentCast, rosterWithSessionOutfits, sessionAuthorNoteLlmContent, sessionDrawnCast, sessionRecentCast } from './session-author-note';
-import { collectAssetTagsForTagger, taggerRules, type TaggerArgs } from './tagger';
+import { collectAssetTagsForTagger, povReplyLine, taggerRules, type TaggerArgs } from './tagger';
 import { folderListForLlm, rosterWithFolderLooks } from './folders';
 import { streamingFolderNote } from '../domain/character/create';
 
@@ -349,8 +349,11 @@ async function beforeRequest(messages: OpenAIChat[], mode: string): Promise<Open
     // the user may have switched chats. A slow host sends the rules without the state.
     const budget = new Promise<false>(r => setTimeout(() => r(false), STATE_BUDGET_MS));
     const live = await Promise.race([refreshInlineTagState(null).then(() => true), budget]);
-    const fresh = live && lastScope && state.key === scopeKey(lastScope);
-    const rules = await inlineTagRules(fresh ? state.main : null), stateText = live && lastScope && state.key === scopeKey(lastScope) ? state.text : '';
+    // The chat's own pick of the main note is the one last read for this chat, in time or not: with a slow host the
+    // rules were written with 프롬프트's note for that one request, another text at the head of the request, and
+    // the whole chat after it was read anew (and again at the next request, back to the chat's note).
+    const known = lastScope && state.key === scopeKey(lastScope);
+    const rules = await inlineTagRules(known ? state.main : null), stateText = live && lastScope && state.key === scopeKey(lastScope) ? state.text : '';
     // Who the user just named, and who the last replies named, decide which assets are read.
     let assetText = '';
     if (live && lastScope && inlineAssetMetaOn()) {
@@ -358,7 +361,9 @@ async function beforeRequest(messages: OpenAIChat[], mode: string): Promise<Open
       const text = [lastUserText(messages), ...(Array.isArray(scope.recent) ? scope.recent.map(String) : [])].join('\n').slice(0, 16000);
       assetText = await Promise.race([refreshAssetMeta(scope, text), budget.then(() => assetMeta.get(characterId) || '')]);
     }
-    const placed = placeInlineTagPrompts(messages, rules, [stateText, assetText].filter(Boolean).join('\n\n'));
+    // 내 시점 at a share: which reply it is given to is said here, at the end, by the dice; the rules above say the
+    // same thing every time (tagger.ts's povReplyLine). With the chat not read in time too: the line needs no chat.
+    const placed = placeInlineTagPrompts(messages, rules, [stateText, assetText, povReplyLine(getConfig().card)].filter(Boolean).join('\n\n'));
     noteRequest(placed === messages ? 'already present' : `inserted · rules ${rules.length} chars, chat state ${stateText.length} chars${assetText ? `, asset looks ${assetText.length} chars` : ''}${live ? '' : ' (chat not read in time)'}`);
     return placed;
   } catch (error) {

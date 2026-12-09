@@ -13,7 +13,7 @@ const bundled = await build({stdin:{contents:`
  export {openDb} from './src/storage/stores';
  export {seedPrompts,setPrompt} from './src/services/settings';
  export {upsertCharacter,listCharacters} from './src/services/characters';
- export {buildTaggerMessages,assetTriggerPoolForRequest} from './src/services/tagger';
+ export {buildTaggerMessages,assetTriggerPoolForRequest,povReplyLine,taggerTextIndex} from './src/services/tagger';
  export {routeFetch} from './src/api/router';
  export {callLlm} from './src/services/llm-call';
  `,resolveDir:process.cwd(),loader:'ts'},bundle:true,write:false,format:'esm',platform:'node',define:{__PLUGIN_ID__:'"omni-nexus"'},plugins:process.env.BREAK_CREATE_BATCH_GUARD?[{
@@ -214,4 +214,63 @@ test('saving a character folds costumes that say the same thing, keeping other f
  const row=(await api.listCharacters('char_parity')).find(r=>r.id==='lag');
  assert.deepEqual(row.costumes.map(x=>x.name),['default','hostage','Lag_default','붉은래그_default']);
  assert.equal(row.active_costume,1,'the worn 래그_hostage became hostage');
+});
+
+test('a tagging request begins as the last one did for as long as it can: settings, bot and persona first; what a reply or a batch brings after',async()=>{
+ const {api,config}=await runtime();
+ config.card={...config.card,char_info:true,user_info:true,pov_mode:true,pov_ratio:50};api.setConfig(config);
+ await api.upsertCharacter('char_parity',{id:'seen',name:'SEEN_ONE',aliases:['SEEN_ONE'],gender:'girl',appearance:'SEEN_LOOK'});
+ const base={session_id:'char_parity',character_id:'char_parity',character_description:'BOT_DESCRIPTION',persona_description:'ME_DESCRIPTION'};
+ const random=Math.random;
+ const ask=async(extra,roll)=>{Math.random=()=>roll;try{return await api.buildTaggerMessages({...base,...extra});}finally{Math.random=random;}};
+ const fixed=messages=>messages.findLastIndex(m=>m.content.includes('BOT_DESCRIPTION') || m.content.includes('ME_DESCRIPTION'))+1;
+ // Two replies, one given 내 시점 by the dice and one not: the same text up to and with the persona.
+ const yes=await ask({assistant_text:'SEEN_ONE이 문을 열었다.'},0.1),no=await ask({assistant_text:'비가 왔다.'},0.9);
+ const head=fixed(yes);
+ assert.ok(head>=2,'rules, then the bot (and the persona, where the host has one)');
+ assert.deepEqual(no.slice(0,head),yes.slice(0,head),'to the letter, whatever the reply and the dice');
+ assert.ok(yes.slice(0,head).every(m=>m.role==='system'));
+ assert.match(yes[0].content,/## POV/);
+ assert.match(yes[0].content,/POV share: the POV rules above are for a reply marked `pov_this_reply: yes`/);
+ assert.doesNotMatch(yes[0].content,/prev_location: /,'the place before is no longer at the rules\' end');
+ const tail=messages=>messages.slice(head).map(m=>m.content).join('\n');
+ assert.match(tail(yes),/prev_location: \(none\)\npov_this_reply: yes/);
+ assert.match(tail(no),/prev_location: \(none\)\npov_this_reply: no/);
+ assert.match(tail(yes),/SEEN_LOOK/,'who is in the message comes after the part that stays');
+ assert.equal(api.taggerTextIndex(yes),yes.length-1,'a whole message is still the last turn');
+ // Every reply's, or off: nothing to say, and no line about a share in the rules.
+ config.card={...config.card,pov_ratio:100};api.setConfig(config);
+ const always=await ask({assistant_text:'비가 왔다.'},0.9);
+ assert.match(always[0].content,/## POV/);
+ assert.doesNotMatch(always.map(m=>m.content).join('\n'),/pov_this_reply|POV share:/);
+ assert.equal(api.povReplyLine({pov_mode:false,pov_ratio:50}),'');
+ assert.equal(api.povReplyLine({pov_mode:true,pov_ratio:0}),'');
+ assert.equal(api.povReplyLine({pov_mode:true,pov_ratio:25},()=>0.2),'pov_this_reply: yes');
+ assert.equal(api.povReplyLine({pov_mode:true,pov_ratio:25},()=>0.3),'pov_this_reply: no');
+ // A batch of a reply's lines: the reply so far, then everything of the batch; the next batch begins as this one whole.
+ config.card={...config.card,pov_ratio:50};api.setConfig(config);
+ const lines=['첫 줄.','SEEN_ONE이 웃었다.','셋째 줄.','넷째 줄.'];
+ const first=await ask({assistant_text:lines.slice(0,2).join('\n'),stream_line_start:1,stream_line_end:2},0.1);
+ const second=await ask({assistant_text:lines.join('\n'),stream_line_start:3,stream_line_end:4},0.9);
+ const at=api.taggerTextIndex(first);
+ assert.equal(at,head,'the reply follows the part that stays at once');
+ assert.equal(api.taggerTextIndex(second),at);
+ assert.deepEqual(second.slice(0,at),first.slice(0,at));
+ assert.ok(second[at].content.startsWith(first[at].content),'the lines before are the last batch\'s, to the letter');
+ assert.match(first.at(-1).content,/^STREAM LINE BATCH: choose shots ONLY from L1 through L2/);
+ assert.match(second.at(-1).content,/^STREAM LINE BATCH: choose shots ONLY from L3 through L4/);
+ assert.ok(first.slice(at+1).some(m=>m.content.includes('SEEN_LOOK')),'who is in it: after the reply');
+ assert.ok(first.slice(at+1).some(m=>m.role==='user' && m.content.startsWith('# Reference: Chat state') && m.content.includes('prev_location: ')));
+});
+
+test('what the user wrote for this chat stays among what does not change; only what is worn now follows the references',async()=>{
+ const {api,config}=await runtime();
+ config.card={...config.card,char_info:true};api.setConfig(config);
+ const ask=text=>api.buildTaggerMessages({session_id:'char_parity',character_id:'char_parity',character_description:'BOT_DESCRIPTION',assistant_text:text});
+ const messages=await ask('비가 왔다.');
+ const bot=messages.findIndex(m=>m.content.includes('BOT_DESCRIPTION')),state=messages.findIndex(m=>m.content.startsWith('# Reference: Chat state'));
+ assert.ok(bot>0 && state>bot,'the chat\'s state comes after the bot');
+ assert.equal(messages[state].role,'user','a user turn: a provider that gathers system turns at the head leaves it where it is');
+ assert.ok(messages.slice(0,bot+1).every(m=>m.role==='system'));
+ assert.equal(messages.at(-1).role,'user');
 });

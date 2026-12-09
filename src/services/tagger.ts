@@ -9,7 +9,7 @@ import { comicNaturalInstruction } from '../domain/comic/natural';
 import { comicPackForMainTagger } from '../domain/comic/main-pack';
 import { comicCloseupCharacterInstruction } from '../domain/comic/caption';
 import { frameHowTo, povHowTo, upgradeComicPrompt } from '../domain/character/frame-rules';
-import { povThisReply } from '../domain/character/pov-share';
+import { normalizePovRatio, povThisReply } from '../domain/character/pov-share';
 import { bodyFieldsOf } from '../domain/character/body-fields';
 import { upgradeWearRule } from '../domain/character/wear-state';
 /**
@@ -58,7 +58,7 @@ import { effectiveComicLlmBatch, normalizeComicGenRatio } from '../domain/comic/
 import { hostHas, risuHost } from '../core/host';
 import { mergeTaggerCharUserFields, pickSelectedPersona } from '../domain/tagging/char-user-info';
 import { authorNoteSystemContent } from '../domain/tagging/session-note';
-import { chatMainTaggerNote, chatNoteSessionId, getSessionAuthorNote, rosterWithSessionOutfits, sessionAuthorNoteLlmContent } from './session-author-note';
+import { chatMainTaggerNote, chatNoteSessionId, getSessionAuthorNote, rosterWithSessionOutfits, sessionAuthorNoteLlmContent, sessionAuthorNoteParts } from './session-author-note';
 import { formatPrevLocationLine } from '../domain/tagging/location';
 import { normalizeComicAspect } from '../domain/comic/aspect';
 import { numberMessageLinesForTagger, normalizeShotLines } from '../domain/tagging/shot-line';
@@ -341,16 +341,19 @@ async function pushAuthorNoteTurns(
   messages: LlmMessage[],
   sessionId: unknown,
   lane?: { label: string; text: unknown },
+  session: 'all' | 'notes' = 'all',
 ): Promise<void> {
   // Shared and lane author notes stay here so the main tagger and looks
   // pre-pass receive them in every mode.
+  // `session: 'notes'`: what the user wrote for the bot and this chat only. What the chat's people wear now changes as
+  // it goes, and the caller places it itself, after what stays.
   const globalNote = authorNoteSystemContent("Global Author's Note", await getPrompt('global_author_note'));
   if (globalNote) messages.push({ role: 'system', content: globalNote });
   if (lane) {
     const laneNote = authorNoteSystemContent(lane.label, lane.text);
     if (laneNote) messages.push({ role: 'system', content: laneNote });
   }
-  const sessMsg = await sessionAuthorNoteLlmContent(sessionId);
+  const sessMsg = session === 'notes' ? (await sessionAuthorNoteParts(sessionId)).notes : await sessionAuthorNoteLlmContent(sessionId);
   if (sessMsg) messages.push({ role: 'system', content: sessMsg });
 }
 
@@ -578,7 +581,11 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
   const withMain = comicGenOn(card) && effectiveComicLlmBatch(card) === 'with_main';
   // A cut's framing is said by `frame`: the shipped lines about cut kinds are replaced where they still stand (frame-rules.ts).
   const comicPack = withMain ? upgradeComicPrompt(comicPackForMainTagger(stripCbs(await getPrompt('comic')))).trim() : '';
-  const povNow = cardFlagOn(card.pov_mode, false) && povThisReply({ pov_mode: true, pov_ratio: card.pov_ratio });
+  // 내 시점 at a share between: its rules are in every reply's, and the reply it is given to is named by one line far
+  // below them (`povReplyLine`). They were in the rules of those replies only, so the rules, which lead the request,
+  // were another text from one reply to the next by the dice, and nothing after them was a text already read.
+  const povShare = cardFlagOn(card.pov_mode, false) ? normalizePovRatio(card.pov_ratio) : 0;
+  const povNow = povShare > 0;
   const povNote = povNow ? stripCbs(cleanText(card.pov_author_note, 8000)) : '';
   return [
     `${tagger}\n\n${fmt}`.trim(),
@@ -592,9 +599,9 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
     cardFlagOn(card.nai_use_coords, true) ? naiCoordsHowTo() : '',
     cardFlagOn(card.nai5_speech, false) ? naiSpeechHowTo() : '',
     cardFlagOn(card.frame_tags, true) ? frameHowTo() : '',
-    // 내 시점's share is of replies, decided here, before anything is written (pov-share.ts says why never after).
-    // Its note goes with it, only into a reply drawn with POV (as 만화 노트 only with comics).
+    // 내 시점's share is of replies, decided before anything is written (pov-share.ts says why never after).
     povNow ? povHowTo() : '',
+    povNow && povShare < 100 ? POV_SHARE_RULE : '',
     povNow && povNote ? `# Priority: POV author's note\n${povNote}\nFollow this note for the shots drawn from the user's eyes; if it conflicts with earlier POV rules, this note wins.` : '',
     cardFlagOn(card.genitals_when_visible, false) ? genitalsHowTo() : '',
     comicGenOn(card) ? comicKindHowTo(card.comic_gen_ratio, card.comic_aspect, withMain, inline) : '',
@@ -622,24 +629,19 @@ export async function buildTaggerMessages(
   const imageMax = lineLimits?.max ?? Math.max(imageMin, Number(card.image_max ?? 3) || 3);
 
   const withMain = comicGenOn(card) && effectiveComicLlmBatch(card) === 'with_main';
-  const messages: LlmMessage[] = [{
-    role: 'system',
-    content: [
-      await taggerRules(card, { imageMin, imageMax, assetHow: includeAssetHow }),
-      formatPrevLocationLine(
-        sessionId
-          ? await getSessionAuthorNote(sessionId, request).then((r) => (r as { location?: unknown }).location).catch(() => '')
-          : '',
-      ),
-    ].filter(Boolean).join('\n\n'),
-  }];
+  // The order is by how seldom a part changes, for a model that reads cheaply only what begins as its last request
+  // did (Gemini and the like, with no cache to name): the rules and notes (the settings'), then the bot and the
+  // persona, and only then what a reply or a batch of its lines brings. Where the place before and the chat's own
+  // note stood (second, and fourth), nothing after the rules was ever a text read before, the bot's whole
+  // description with it.
+  const messages: LlmMessage[] = [{ role: 'system', content: await taggerRules(card, { imageMin, imageMax, assetHow: includeAssetHow }) }];
 
   // The main note: this chat's own pick of its presets (or its bot's), else the note as 프롬프트 has it.
   const noteSession = chatNoteSessionId(sessionId, request);
   await pushAuthorNoteTurns(messages, noteSession, {
     label: "Author's Note",
     text: await chatMainTaggerNote(noteSession) ?? await getPrompt('author_note'),
-  });
+  }, 'notes');
 
   if (withMain) {
     const comicNote = cleanText(card.comic_author_note, 8000);
@@ -682,14 +684,16 @@ export async function buildTaggerMessages(
   const outfitSessionId = chatNoteSessionId(sessionId, request);
   if (outfitSessionId) rosterEarly = rosterWithSessionOutfits(rosterEarly, await getSessionAuthorNote(outfitSessionId));
   const referenceText = assistant.slice(0, TAGGER_REFERENCE_LIMIT);
-  pushReferenceUser(messages, 'Lorebook', collectLorePayload(request, card, referenceText, rosterEarly));
-  pushReferenceUser(messages, 'Characters in this message', appearancePayload(card, assistant, sessionId, rosterEarly));
+  // What this message brings: who is in it, the lore it calls, the assets.
+  const refs: LlmMessage[] = [];
+  pushReferenceUser(refs, 'Lorebook', collectLorePayload(request, card, referenceText, rosterEarly));
+  pushReferenceUser(refs, 'Characters in this message', appearancePayload(card, assistant, sessionId, rosterEarly));
 
   if (!opts.skipAssetInject && assetMode !== 'off') {
     const { collected, images } = await collectGenerationAssets(request, { roster: rosterEarly, referenceText });
-    if (collected?.block) pushReferenceUser(messages, 'NovelAI asset tags', collected.block);
+    if (collected?.block) pushReferenceUser(refs, 'NovelAI asset tags', collected.block);
     if (assetMode === 'inline') {
-      messages.push(...await characterImageInput(images, card.image_analysis_separate === true, {
+      refs.push(...await characterImageInput(images, card.image_analysis_separate === true, {
         continueOnAnalysisFailure: true, signal: opts.signal,
       }));
     }
@@ -711,10 +715,43 @@ export async function buildTaggerMessages(
   if (assistant) chunks.push(numberMessageLinesForTagger(assistant));
   const userContent = chunks.length ? chunks.join('\n\n') : numberMessageLinesForTagger(assistant);
   if (!userContent) throw new Error('태깅할 메시지 텍스트가 없습니다.');
+  // The chat as it stands now: what its people wear, the place before, whether 내 시점 is this reply's. A `user` turn,
+  // as the references are: a provider that gathers every `system` turn at the head of the request (our own Anthropic
+  // form does, and others) would carry it back up there, before the bot and the reply.
+  pushReferenceUser(refs, 'Chat state', [
+    (await sessionAuthorNoteParts(noteSession)).worn,
+    formatPrevLocationLine(sessionId
+      ? await getSessionAuthorNote(sessionId, request).then((r) => (r as { location?: unknown }).location).catch(() => '')
+      : ''),
+    povReplyLine(card),
+  ].filter(Boolean).join('\n'));
+  const text: LlmMessage = { role: 'user', content: userContent };
+  taggerTexts.add(text);
   const range=streamLineRange(request);
-  if(range) messages.push({role:'system',content:`STREAM LINE BATCH: choose shots ONLY from L${range.start} through L${range.end}, inclusive. Keep the global L numbers exactly; never restart at L1. Earlier lines are context only and have already been requested. Do not select or illustrate them again. Produce ${imageMin} to ${imageMax} shots in this new range only; these limits override any general image count in other instructions.${imageMin===0 ? ' If this range has no worthwhile visual moment, return a valid JSON object with scenes: [] instead of inventing a shot. Zero shots is a successful skip.' : ''}`});
-  messages.push({ role: 'user', content: userContent });
+  // A batch of a reply's lines: the reply so far first (the lines before are the last batch's, to the letter, and so
+  // read already), and everything that changes with the batch after it, the batch's own lines named last. It all
+  // stood before the reply, so no batch began as the one before it past the rules.
+  if (!range) { messages.push(...refs, text); return messages; }
+  messages.push(text, ...refs);
+  messages.push({role:'user',content:`STREAM LINE BATCH: choose shots ONLY from L${range.start} through L${range.end}, inclusive. Keep the global L numbers exactly; never restart at L1. Earlier lines are context only and have already been requested. Do not select or illustrate them again. Produce ${imageMin} to ${imageMax} shots in this new range only; these limits override any general image count in other instructions.${imageMin===0 ? ' If this range has no worthwhile visual moment, return a valid JSON object with scenes: [] instead of inventing a shot. Zero shots is a successful skip.' : ''}`});
   return messages;
+}
+
+const taggerTexts = new WeakSet<LlmMessage>();
+/** Where the message to tag is in a request `buildTaggerMessages` built (it is last, but for a batch of lines); -1 when not found. */
+export function taggerTextIndex(messages: readonly LlmMessage[]): number { return messages.findIndex(row => taggerTexts.has(row)); }
+
+/** Said once in the rules when 내 시점 is a share of replies: which reply it is, `povReplyLine` says. */
+const POV_SHARE_RULE = 'POV share: the POV rules above are for a reply marked `pov_this_reply: yes` (a line of its own, after these rules). With `pov_this_reply: no`, or with no such line, no shot is through anyone\'s eyes: write no pov in any frame or camera, and draw everyone in full.';
+/**
+ * The line that gives or withholds 내 시점 for one reply, by the share's chance: '' when it is off or every reply's
+ * (nothing to say). Rolled where the request is built, once for it, before anything is written.
+ */
+export function povReplyLine(card: { pov_mode?: unknown; pov_ratio?: unknown }, roll?: () => number): string {
+  if (!cardFlagOn(card.pov_mode, false)) return '';
+  const share = normalizePovRatio(card.pov_ratio);
+  if (share <= 0 || share >= 100) return '';
+  return `pov_this_reply: ${povThisReply({ pov_mode: true, pov_ratio: share }, roll) ? 'yes' : 'no'}`;
 }
 
 /** Flattens the tagger's `scenes[].shots[]` reply into a flat shot list. */
