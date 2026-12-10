@@ -420,8 +420,16 @@ test('Comfy: each character gets its box, mask and reference picture from the ce
   const inner = risuai.nativeFetch;
   risuai.nativeFetch = async (url, options) => {
     if (String(url) === 'http://test-comfy:8188/upload/image') {
-      const file = options.body.get('image');
-      uploads.push({ name: file.name, bytes: Buffer.from(await file.arrayBuffer()) });
+      // Bytes, never a FormData: Risu's nativeFetch refuses one ("Invalid body type"), and no picture went up.
+      assert.ok(options.body instanceof Uint8Array, 'the form is sent as bytes');
+      const boundary = /^multipart\/form-data; boundary=(.+)$/.exec(options.headers?.['Content-Type'] || '')?.[1];
+      assert.ok(boundary, 'with the boundary named in Content-Type');
+      // The same form a browser would send: read back as one.
+      const form = await new Response(options.body, { headers: { 'Content-Type': options.headers['Content-Type'] } }).formData();
+      const file = form.get('image');
+      assert.equal(form.get('overwrite'), 'true');
+      assert.equal(form.get('type'), 'input');
+      uploads.push({ name: file.name, type: file.type, bytes: Buffer.from(await file.arrayBuffer()) });
       return new Response(JSON.stringify({ name: file.name, subfolder: '' }));
     }
     return inner(url, options);

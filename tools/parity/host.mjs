@@ -249,6 +249,11 @@ export function installHost({ promptsDir, seed = 0x5eed }) {
 
   const nativeFetch = async (url, options = {}) => {
     const u = String(url);
+    // As Risu's own nativeFetch: a body is text or bytes, and anything else (a FormData, a Blob, an object) is
+    // refused with these words. This host took them all, so ComfyUI's picture upload, a FormData from its first
+    // version, passed every test and failed on every real Risu.
+    const sent = options.body;
+    if (sent != null && typeof sent !== 'string' && !(sent instanceof Uint8Array) && !(sent instanceof ArrayBuffer)) throw new Error('Invalid body type');
     const readBody = () => {
       try {
         return typeof options.body === 'string' ? JSON.parse(options.body) : (options.body ?? {});

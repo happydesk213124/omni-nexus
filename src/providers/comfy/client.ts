@@ -371,13 +371,18 @@ export async function comfyUploadImage(
   // `overwrite` is on, so the label is what keeps them from replacing each other.
   const label = cleanText(opts.label || 'ref', 40).replace(/[^\w-]/g, '') || 'ref';
   const filename = `inlay-${label}-${Date.now()}.${ext}`;
-  const form = new FormData();
-  form.append('image', new Blob([new Uint8Array(bytes)], { type: sniffImageMime(bytes) || 'image/png' }), filename);
-  form.append('overwrite', 'true');
-  form.append('type', 'input');
+  // The form is built as bytes: Risu's nativeFetch takes a body of text or bytes and refuses anything else
+  // ("Invalid body type"), a FormData among them. It was a FormData here from the first version, so on Risu no
+  // picture ever went up: every workflow with a [[charN_ref]], [[ref]], [[vibe]] or mask hole failed at this call.
+  const boundary = `----omni${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`, encode = new TextEncoder();
+  const field = (name: string, value: string): string => `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
+  const head = encode.encode(`--${boundary}\r\nContent-Disposition: form-data; name="image"; filename="${filename}"\r\nContent-Type: ${sniffImageMime(bytes) || 'image/png'}\r\n\r\n`);
+  const tail = encode.encode(`\r\n${field('overwrite', 'true')}${field('type', 'input')}--${boundary}--\r\n`);
+  const body = new Uint8Array(head.length + bytes.byteLength + tail.length);
+  body.set(head, 0); body.set(new Uint8Array(bytes), head.length); body.set(tail, head.length + bytes.byteLength);
   const { status, data } = await fetchJsonCompat<{ name?: string; subfolder?: string }>(
     `${trimBaseUrl(baseUrl)}/upload/image`,
-    { method: 'POST', body: form, signal: opts.signal },
+    { method: 'POST', headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` }, body, signal: opts.signal },
   );
   const name = cleanText(data?.name, 300);
   if (status >= 400 || !name) {
