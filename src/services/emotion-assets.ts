@@ -101,9 +101,12 @@ export function forgetEmotionPool(): void { pool = undefined; }
  */
 export function spriteNow(c: TtsCharacter, face: string, bot: EmotionBot, costume = 0, known = false): EmotionSprite | null | undefined {
   const data = emotionData(), worn = costume ? { costume } : {};
+  // Whose faces these are is worked out once, not for every face ever made (thousands, on a bot played long): the
+  // stage asks this for everyone on it, four ways each, at every line.
+  const linked = linkedOwner(bot.id, c.id);
   for (let i = data.made.length - 1; i >= 0; i--) {
     const m = data.made[i]!;
-    if (m.bot === bot.id && owns(c, bot, m.person) && m.face === face && (m.costume ?? 0) === costume) return { face, name: m.name, path: m.path, source: 'omni', ...worn };
+    if (m.face === face && m.bot === bot.id && (m.person === c.id || (!!linked && m.person === linked)) && (m.costume ?? 0) === costume) return { face, name: m.name, path: m.path, source: 'omni', ...worn };
   }
   // A nude face is only ever Omni's own: a bot's picture so named is not looked for (nobody checked who it shows).
   if (!data.settings.useExisting || costume === NUDE_COSTUME) return null;

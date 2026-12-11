@@ -478,7 +478,8 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
     if (timer) { if (!streamOnly) timerStreamOnly = false; return; }
     if (viewerCovering()) { behind = true; return; }
     timerStreamOnly = streamOnly;
-    timer=setTimeout(()=>{timer=undefined;const only=timerStreamOnly;if(dragging() || scrollHeld()){schedule(250,only);return;}void requestScan(only);},delay);
+    // 옴니 뷰어 opened while this one waited: it is the scan that runs when the viewer closes.
+    timer=setTimeout(()=>{timer=undefined;const only=timerStreamOnly;if(viewerCovering()){behind=true;return;}if(dragging() || scrollHeld()){schedule(250,only);return;}void requestScan(only);},delay);
   };
   // Like the illustration viewer: watch only the chat screen, and never ask the
   // host about each record. The old whole-page watcher made 2-3 bridge calls per

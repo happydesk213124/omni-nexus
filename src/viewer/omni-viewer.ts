@@ -34,8 +34,8 @@ import { closeSoundWindow, focusSoundPanel, setSoundPage, soundWindowOpen, takeS
 import { withTtsAudio } from '../tts-ui/activation';
 import { chatNoteSessionId, getSessionAuthorNote } from '../services/session-author-note';
 import { replyPlace } from '../storage/viewer-places';
-import { botFrom, holdBot } from '../storage/current-bot';
-import { currentTtsContext, type TtsChatContext } from '../services/tts-context';
+import { botFrom, botReadEpoch, heldBot, holdBot } from '../storage/current-bot';
+import { currentTtsContext, replyStreamingNow, type TtsChatContext } from '../services/tts-context';
 import { getConfig } from '../services/context';
 import { addChatOutputListener } from '../services/chat-output';
 import { omniTts, type TtsRequest } from '../services/tts-runtime';
@@ -213,17 +213,66 @@ async function measureCgControls(): Promise<void> {
 
 
 /**
+ * The bot read whole (every chat it has, every asset row: the dearest call the viewer makes), with how many writes
+ * of a bot there had been when its read began: one read before a write is not built on after it.
+ */
+const readAt = new WeakMap<TtsChatContext, number>();
+async function wholeContext(): Promise<TtsChatContext> {
+  const epoch = botReadEpoch(), ctx = await currentTtsContext({ bot: true });
+  readAt.set(ctx, epoch);
+  return ctx;
+}
+/**
+ * The viewer's bot as it read it, still good to read the chat under: no bot or chat was written since (a face made, a
+ * picture baked, a roster saved: forgetBots), and not long ago (what the reader changed in Risu itself reaches the
+ * stage late by this much at worst, as it reaches the voices: tts-context.ts).
+ */
+const BOT_KEPT_MS = 300_000;
+let botEpoch = -1, botAt = 0, savedNow = false;
+const botKept = (): boolean => !!bot && Array.isArray(bot.character.chats) && botEpoch === botReadEpoch() && Date.now() - botAt < BOT_KEPT_MS;
+/**
+ * The open chat alone, under the bot as the viewer read it. While the viewer is open the chat is read again and again
+ * (a reader's message come, a reply's end, each picture baked into it), and each of those was the whole bot over
+ * Risu's bridge again, every other chat of it too, though only the open chat had changed. Null when that bot does
+ * not answer for the chat now open (another bot, a chat it did not have): then the bot is read. Where no chat-only
+ * read was to be had (this Risu cannot, or who the bot is was forgotten) the bot came whole, and that read is it.
+ */
+async function openChatUnder(kept: EmotionBot): Promise<TtsChatContext | null> {
+  // Risu just said the reply is saved: whoever of ours read the chat since (the chat's ▶ controls are told too) read
+  // the saved one, and that read answers here (tts-context.ts `settled`), not one more copy of every message.
+  const saved = savedNow; savedNow = false;
+  const epoch = botReadEpoch(), ctx = await currentTtsContext({ chatOnly: true, settled: saved });
+  if (Array.isArray(ctx.character.chats)) { readAt.set(ctx, epoch); return ctx; }
+  const chats = kept.character.chats as unknown[];
+  const place = chats.findIndex(chat => { const row = chat as { id?: unknown; chatId?: unknown } | null; return String(row?.id || row?.chatId || '') === ctx.chatId; });
+  if (ctx.characterId !== kept.id || place < 0 || bot !== kept || !botKept()) return null;
+  // Whoever reads this chat off the viewer's bot meanwhile (its note, its rosters) reads it as it is now.
+  chats[place] = ctx.chat;
+  return { ...ctx, character: kept.character };
+}
+/**
  * The chat, read: its context, and the bot (the character just read is the bot's, so only
  * its place in Risu's list is asked: a second read of it, every chat it has, was the
- * dearest call the viewer made).
+ * dearest call the viewer made). `fresh`: the bot itself read again (the viewer opening).
  */
-async function readChat(ctx?: TtsChatContext): Promise<void> {
-  context = ctx ?? await currentTtsContext({ bot: true });
-  shownText.clear(); clockCache.clear();
+async function readChat(ctx?: TtsChatContext, fresh = false): Promise<void> {
+  const kept = !ctx && !fresh && bot && botKept() ? bot : null;
+  const got = kept ? await openChatUnder(kept).catch(() => null) : null, light = got && !readAt.has(got) ? got : null;
+  context = ctx ?? got ?? await wholeContext();
+  shownText.clear(); chatReads++;
   const index = Number(await Promise.resolve(risuHost()?.getCurrentCharacterIndex?.()).catch(() => NaN));
+  // Still that bot at that place in Risu's list: it stands, and its age with it.
+  if (light && kept && bot === kept && index === kept.index) {
+    await withViewerBot(() => refreshCostumeNames(kept.id, light.rosterScope));
+    await syncFold();
+    return;
+  }
+  // Another bot was opened while the chat was read: that one is read.
+  if (light) context = await wholeContext();
   // A context may know the bot by name only (tts-context.ts): the viewer's bot is the character itself.
   const whole = Array.isArray(context.character.chats);
   bot = whole && Number.isInteger(index) && index >= 0 && context.characterId ? { id: context.characterId, index, character: context.character } : await currentEmotionBot().catch(() => null);
+  botEpoch = whole ? readAt.get(context) ?? -1 : -1; botAt = Date.now();
   // The bot just read stands for every read of it while the costume names are worked out (the rosters they read).
   const read = bot, rosterScope = context.rosterScope;
   if (read) await withViewerBot(() => refreshCostumeNames(read.id, rosterScope));
@@ -293,7 +342,12 @@ function makeForReply(): void {
  * earlier reply left. Written only when it changes, after the line.
  */
 let clockMarks: ClockMark[] = [], carriedClock = '', clockShown = '', clockWanted = '';
-const clockCache = new Map<number, { size: number; clock: string }>();
+// Kept while the viewer runs, over the chat read again: each read gave new strings for the same replies, and every
+// one of them (forty back) had its clock worked out anew. Within one read a reply is itself; after another it is
+// known again by its text (its length and a hash of all of it: an edit that changes one digit of a clock line
+// changes the hash).
+const clockCache = new Map<number, { read: number; size: number; hash: string; clock: string }>();
+let chatReads = 0;
 function clockAt(scene: ViewerScene | undefined): string {
   if (!clockMarks.length) return carriedClock;
   let clock = clockMarks[0]!.text;
@@ -309,7 +363,11 @@ function clockBefore(index: number): string {
     looked++;
     const raw = String(message.data ?? '');
     let seen = clockCache.get(i);
-    if (!seen || seen.size !== raw.length) { seen = { size: raw.length, clock: lastClock(raw) }; clockCache.set(i, seen); }
+    if (!seen || seen.read !== chatReads) {
+      const hash = compactHash(raw);
+      seen = seen && seen.size === raw.length && seen.hash === hash ? { ...seen, read: chatReads } : { read: chatReads, size: raw.length, hash, clock: lastClock(raw) };
+      clockCache.set(i, seen);
+    }
     if (seen.clock) return seen.clock;
   }
   return '';
@@ -615,7 +673,7 @@ function flushMarks(): void {
 }
 /** The reply and scene to open at: where the reader left this chat, or the first reply since. */
 async function resume(): Promise<void> {
-  const [ctx, all] = await Promise.all([currentTtsContext({ bot: true }), streaming ? null : readMarks()]), mark = all?.[chatKey(ctx)];
+  const [ctx, all] = await Promise.all([wholeContext(), streaming ? null : readMarks()]), mark = all?.[chatKey(ctx)];
   context = ctx;
   void syncFold().catch(() => {});
   const list = charIndexes(), newest = list[list.length - 1];
@@ -2594,7 +2652,7 @@ function endStream(guessed = false): void {
   pausedHead = guessed && streaming ? streamHead : '';
   if (!open || !streaming) return;
   clearTimeout(tickTimer); tickTimer = undefined;
-  streaming = false;
+  streaming = false; savedNow = !guessed;
   // AUTO waiting at the newest line (its step taken, nowhere to go): the saved reply's lines after it (the last one,
   // unfinished while it streamed) are gone on to.
   const autoWaiting = viewerPrefs().auto && autoSpent() && at >= scenes.length - 1;
@@ -2615,7 +2673,7 @@ async function showError(error: unknown): Promise<void> {
 /** Opened at a chat message: its reply from the top (a message of the reader's: the reply after it, else the one before). */
 async function openAt(index: number): Promise<void> {
   // The marks too: where the reader goes from here is noted as from anywhere.
-  await Promise.all([readChat(), readMarks()]);
+  await Promise.all([readChat(undefined, true), readMarks()]);
   const target = replyAt((context?.messages ?? []).map(m => m?.role), index);
   await load(target >= 0 ? target : undefined);
 }
@@ -2691,7 +2749,7 @@ export async function openViewer(from: ViewerFrom = 'resume'): Promise<void> {
     await measure().catch(error => dbg('viewer.measure', { message: String(error) }, 'warn'));
     // A message come or gone that no stream told of (a bot's Lua writing the reader's message on a panel's button):
     // the chat read again, and the reply's 요소 put up anew.
-    void chatWatchStart({ doc: () => doc, known: () => context?.messages.length ?? 0, idle: () => !open || away || streaming || !context,
+    void chatWatchStart({ doc: () => doc, known: () => context?.messages.length ?? 0, idle: () => !open || away || streaming || !context || replyStreamingNow() || Reflect.get(globalThis, '__OMNI_REPLY_STREAMING__')?.() === true,
       changed: async () => { await readChat(); elementsDue = true; await render(); } }).catch(error => dbg('viewer.watch', { message: String(error) }, 'warn'));
     clearInterval(positionTimer);
     // Never while the reader is tapping or a scene is going out: a tap's one call would queue behind these.
@@ -2752,7 +2810,11 @@ async function ahead(): Promise<void> {
   const settings = (await loadEmotionData()).settings;
   if (!settings.enabled || !settings.autoGenerate) return;
   await loadTtsData();
-  const ctx = await currentTtsContext({ chatOnly: true }), who = await currentEmotionBot();
+  const ctx = await currentTtsContext({ chatOnly: true });
+  // The bot as the viewer holds it, else as the reply that just ended still does (current-bot.ts): read only when
+  // neither has it. It is every chat of the bot, and this runs after every reply.
+  const held = bot && bot.id === ctx.characterId && botKept() ? bot : null, lent = held ? null : heldBot(ctx.characterId);
+  const who = held ?? (lent ? { id: lent.id, index: lent.index, character: lent.char } : await currentEmotionBot());
   if (!who) return;
   const index = ctx.messages.map(m => m?.role).lastIndexOf('char');
   if (index < 0) return;
