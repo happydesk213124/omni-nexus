@@ -1,5 +1,6 @@
 import { risuHost } from '../core/host';
-import { bytesToBase64Async, base64ToBytes } from '../core/util/bytes';
+import { bytesToDataUrlAsync, base64ToBytes } from '../core/util/bytes';
+import { calm } from '../core/util/quiet';
 import { compactHash } from '../domain/tts/segment';
 
 /**
@@ -20,6 +21,12 @@ class BgmDeviceCache {
   private ready?: Promise<void>;
   private tail: Promise<unknown> = Promise.resolve();
   private budget = 200 * 1024 * 1024;
+  /**
+   * Songs fetched and not written yet. Writing one is megabytes turned to text and sent across to Risu, which stalled
+   * the screen at the very moment a reply ended (the song it picked had just come): it waits for a calm moment, and
+   * the song is played from here meanwhile, never fetched or written a second time.
+   */
+  private waiting = new Map<string, { bytes: ArrayBuffer; mime: string; done: Promise<void> }>();
   get bytes(): number { return Object.values(this.index).reduce((sum, row) => sum + row.bytes, 0); }
   get count(): number { return Object.keys(this.index).length; }
   private init(): Promise<void> {
@@ -33,9 +40,11 @@ class BgmDeviceCache {
   }
   private serial<T>(task: () => Promise<T>): Promise<T> { const result = this.tail.catch(() => {}).then(task); this.tail = result; return result; }
   /** Known without reading the store: the index is enough. */
-  async has(url: string): Promise<boolean> { if (!this.budget) return false; await this.init().catch(() => {}); return this.index[compactHash(url)]?.url === url; }
+  async has(url: string): Promise<boolean> { if (!this.budget) return false; if (this.waiting.has(url)) return true; await this.init().catch(() => {}); return this.index[compactHash(url)]?.url === url; }
   async get(url: string): Promise<{ bytes: ArrayBuffer; mime: string } | null> {
     if (!this.budget) return null;
+    const held = this.waiting.get(url);
+    if (held) return { bytes: held.bytes, mime: held.mime };
     await this.init();
     const key = compactHash(url), meta = this.index[key];
     if (!meta || meta.url !== url) return null;
@@ -45,10 +54,22 @@ class BgmDeviceCache {
     void this.serial(() => this.api!.setItem(INDEX, this.index)).catch(() => {});
     return { bytes: base64ToBytes(row.base64).slice().buffer as ArrayBuffer, mime: row.mime || meta.mime };
   }
-  async put(url: string, bytes: ArrayBuffer, mime: string): Promise<void> {
-    if (!this.budget || bytes.byteLength > this.budget) return;
+  put(url: string, bytes: ArrayBuffer, mime: string): Promise<void> {
+    if (!this.budget || bytes.byteLength > this.budget) return Promise.resolve();
+    const held = this.waiting.get(url);
+    if (held) return held.done;
+    const done = this.write(url, bytes, mime).finally(() => { this.waiting.delete(url); });
+    this.waiting.set(url, { bytes, mime, done });
+    return done;
+  }
+  private async write(url: string, bytes: ArrayBuffer, mime: string): Promise<void> {
     await this.init();
-    const base64 = await bytesToBase64Async(bytes);
+    await calm();
+    // The limit may have changed while it waited.
+    if (!this.budget || bytes.byteLength > this.budget) return;
+    // Encoded by the browser where it can (one step off the script's heap; the loop of our own took half a second of
+    // the thread for a song). The text is the same either way.
+    const data = await bytesToDataUrlAsync(bytes, mime), base64 = data.slice(data.indexOf(',') + 1);
     await this.serial(async () => {
       const key = compactHash(url);
       await this.api!.setItem(PREFIX + key, { url, mime, base64 });

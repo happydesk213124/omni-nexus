@@ -5,6 +5,7 @@ import { soundData } from '../storage/sound-store';
 import { readSoundAsset } from '../storage/sound-module';
 import { bgmDeviceCache } from '../storage/bgm-cache';
 import { dbg } from '../core/debug';
+import { calm } from '../core/util/quiet';
 import { joinSfxClips } from '../domain/sound/combo';
 import { decodeAudio } from '../providers/sound/decode';
 import { encodeSfxWav, sfxWindow } from '../domain/sound/clip';
@@ -31,12 +32,23 @@ export function forgetAudio(key: string): void {
   for (const clip of [...clips.keys()]) if (clip.includes(quoted)) clips.delete(clip);
 }
 
-export async function downloadAudio(url: string): Promise<{ bytes: ArrayBuffer; mime: string }> {
-  if (!/^https:\/\//i.test(url)) throw new Error('https:// 로 시작하는 오디오 파일 주소를 넣어 주세요.');
-  const bytes = await ttsBytes(await ttsFetch(url, { method: 'GET' }));
-  const mime = sniffAudioMime(bytes);
-  if (!mime) throw new Error('오디오 파일이 아닙니다. 페이지 주소가 아니라 파일 자체를 가리키는 주소인지 확인해 주세요.');
-  return { bytes, mime };
+/**
+ * A link being fetched is fetched once. At a reply's end the song it picked was asked for twice at the same moment
+ * (to be played, and to be fetched ahead for the cue now on screen), and came twice: megabytes, each time.
+ */
+const fetching = new Map<string, Promise<{ bytes: ArrayBuffer; mime: string }>>();
+export function downloadAudio(url: string): Promise<{ bytes: ArrayBuffer; mime: string }> {
+  const going = fetching.get(url);
+  if (going) return going;
+  const run = (async () => {
+    if (!/^https:\/\//i.test(url)) throw new Error('https:// 로 시작하는 오디오 파일 주소를 넣어 주세요.');
+    const bytes = await ttsBytes(await ttsFetch(url, { method: 'GET' }));
+    const mime = sniffAudioMime(bytes);
+    if (!mime) throw new Error('오디오 파일이 아닙니다. 페이지 주소가 아니라 파일 자체를 가리키는 주소인지 확인해 주세요.');
+    return { bytes, mime };
+  })().finally(() => { fetching.delete(url); });
+  fetching.set(url, run);
+  return run;
 }
 export async function audioOf(item: SoundItem): Promise<{ bytes: ArrayBuffer; mime: string }> {
   const hit = cache.get(item.key);
@@ -57,7 +69,11 @@ export async function audioOf(item: SoundItem): Promise<{ bytes: ArrayBuffer; mi
 }
 /** Fetches a BGM link ahead into the device store, without filling memory. true when it was fetched now. */
 export async function prefetchAudio(item: SoundItem): Promise<boolean> {
-  if (item.kind !== 'bgm' || item.source !== 'url' || !item.url || cache.has(item.key) || await bgmDeviceCache.has(item.url)) return false;
+  const kept = async (): Promise<boolean> => cache.has(item.key) || fetching.has(item.url || '') || await bgmDeviceCache.has(item.url || '');
+  if (item.kind !== 'bgm' || item.source !== 'url' || !item.url || await kept()) return false;
+  // Ahead means it can wait: not while a reply is being written (by then the song may have come to be played).
+  await calm();
+  if (await kept()) return false;
   const row = await downloadAudio(item.url);
   await bgmDeviceCache.put(item.url, row.bytes, row.mime);
   return true;
