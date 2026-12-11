@@ -93,7 +93,7 @@ import { ensureCastIds } from './cast-ids';
 import { applyLocationContinuityToShots } from '../domain/tagging/location';
 import { holdChatNote, releaseChatNote } from '../storage/chat-session-store';
 import { holdShotAssets, releaseShotAssets } from '../storage/shot-character';
-import { holdBotScope } from '../storage/current-bot';
+import { holdBotScope, holdReplyBot, lingerReplyBot, replyBotBusy } from '../storage/current-bot';
 import { rememberReplyPlace } from '../storage/viewer-places';
 import { effectivePresetIdFor } from './preset-bindings';
 import { cardWithPreset } from '../domain/style-presets/binding';
@@ -775,6 +775,10 @@ async function runJob(jobId: string): Promise<void> {
   holdShotAssets();
   // And the bot it reads is read once per write, not once per question (current-bot).
   const releaseBot = [holdBotScope(sessionId), holdBotScope(noteSessionId)];
+  // A picture of a reply still being written: the reply holds the bot to its end, so its next picture and the work
+  // its end starts read it no more (current-bot's holdReplyBot). Any other job only says the reply's work goes on.
+  const replyBot = cleanText(request.character_id || '', 200);
+  if (request.defer_attachment) holdReplyBot(replyBot); else replyBotBusy(replyBot);
   // Freezes of Risu's page are looked for while a job is at work (core/debug), not all session long.
   const releaseStalls = holdStallMonitor();
   const jobSpan = dbgSpan('job.run');
@@ -1959,6 +1963,8 @@ async function runJob(jobId: string): Promise<void> {
       // Its bakes are done: what they did not carry is written now, unless another job holds the chat.
       releaseShotAssets();
       releaseChatNote(noteSessionId);
+      // What the job's end starts (its cards bound, its note saved) still reads the bot the reply holds.
+      if (request.defer_attachment) lingerReplyBot(replyBot); else replyBotBusy(replyBot);
       for (const release of releaseBot) release();
       releaseStalls();
     }

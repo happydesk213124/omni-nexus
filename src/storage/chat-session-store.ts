@@ -4,7 +4,7 @@ import { CARD_PACK_KEY, SESSION_AUTHOR_NOTE_KEY, SESSION_LORE_NAME, STORE_KEY, R
 import { cleanText, sessionIdHash, unifiedSessionIdForCharacter } from '../core/util/text';
 import type { KvApi } from './device-store';
 import { characterDirectory, directoryWarm, forgetCharacterDirectory } from './character-directory';
-import { forgetBots, openBotFor } from './current-bot';
+import { forgetBots, heldBot, openBotFor } from './current-bot';
 
 // The name of a chat's own data entry (core/constants); re-exported for the modules that import it from here.
 export { SESSION_LORE_NAME };
@@ -529,6 +529,17 @@ export async function writeChatNote(sid:string,note:unknown):Promise<unknown> {
 }
 function writeNote(sid:string,note:unknown):Promise<unknown> {
   return serializeSessionStorage(async()=> {
+    // A note that says nothing new is no write, and needs no read to learn that when the chat is in hand: a bot a
+    // job or a reply holds carries it as it was last written (every write of ours renews or drops that copy). A
+    // reply's end saved its note with the pictures and then came here with the same note: the whole bot and the
+    // chat were read to find nothing to do.
+    const held=heldBot(sid), heldAt=held?.chats.get(sid);
+    const own=held && heldAt!==undefined ? object((held.char.chats as unknown[])[heldAt]) : null;
+    if(own) {
+      let before:RecordValue|null=null;
+      try { before=object(notePayload(own)) ?? {}; } catch { before=null; }
+      if(before) { const merged={ ...before, ...object(note) }; if(JSON.stringify(before)===JSON.stringify(merged)) return merged; }
+    }
     // The open bot names its own chat (no list of every bot); a write still has the bot and the chat vouched for.
     let target=await targetOf(sid,true);
     if(!target)throw new Error('Chat required for author note');

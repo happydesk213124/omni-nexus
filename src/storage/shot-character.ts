@@ -5,7 +5,7 @@ import { sessionIdHash, unifiedSessionIdForCharacter } from '../core/util/text';
 import type { BytesLike } from '../core/util/bytes';
 import { serializeSessionStorage } from './chat-session-store';
 import { characterDirectory, directoryWarm } from './character-directory';
-import { forgetBots, heldBot, openBotFor } from './current-bot';
+import { botFrom, botReadEpoch, forgetBots, heldBot, keepBot, openBotFor } from './current-bot';
 import { storeShotBytes, readShotAssetBytes, type ShotAssetRow } from './shot-module';
 import { isShotAssetName, idFromShotAssetName, sessionFromShotAssetName } from '../domain/gallery/shot-assets';
 import { psGet, psRemove, psSet } from './device-store';
@@ -101,7 +101,11 @@ async function writeCharacter(target: Target, rows: readonly PendingShot[]): Pro
     }
     const roster = bufferedRosterLore(char, target.id);
     if(adds.length || roster) await measureWrite('character','asset-register',()=>host.setCharacterToIndex!(index,{...char,additionalAssets:[...assets,...adds],...(roster ? { globalLore: roster.globalLore } : {})} as never));forgetBots();
+    const epoch=botReadEpoch();
     const verified=await read(target);
+    // The bot as Risu has it after the write, read to check it: whoever holds this bot reads it from here on (the
+    // work a reply's end starts read it whole three times more, right after this).
+    keepBot(botFrom(verified.char,verified.index),epoch);
     for (const row of rows) if(!verified.assets.some(v=>Array.isArray(v)&&v[0]===row.name&&v[1]===row.path)) throw new Error('Image asset registration failed');
     if (roster) {
       if (!roster.check(verified.char)) throw new Error('Character roster save verification failed');

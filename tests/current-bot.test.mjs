@@ -16,7 +16,7 @@ beforeEach(()=>{
     getChatFromIndex:async(i,j)=>{reads.getChatFromIndex++;return structuredClone(chars[i].chats[j]);},
     setCharacterToIndex:async(i,c)=>{chars[i]=structuredClone(c);},
     setChatToIndex:async(i,j,c)=>{chars[i].chats[j]=structuredClone(c);}};
-  api.forgetBots();
+  api.forgetBots();api.releaseReplyBots();
 });
 const scope=(bot,chat)=>'risu_'+api.sessionIdHash(bot+'|'+chat);
 const alice={id:'alice',name:'Alice',appearance:'blue eyes',attire:'shirt',costumes:[{name:'default',attire:'shirt'}]};
@@ -216,4 +216,65 @@ test('openBotSeen: who is open from the bot read last, with no read of it; null 
   assert.equal(reads.getCharacterFromIndex, 0, 'the bot not read');
   open = 1;
   assert.equal(await api.openBotSeen(), null, 'another bot open now');
+});
+
+// ── a reply's hold: from the request that asks for it to the end of what its end starts ──
+const askReply=async()=>{const epoch=api.botReadEpoch(),bot=await api.readOpenBot();api.holdReplyBot(bot.id);api.keepBot(bot,epoch);return bot;};
+
+test('a reply holds the bot read for its request: its later reads read nothing, a write of ours is seen, and it lets go',async()=>{
+  await api.mutateCharacterRoster('bot-a',()=>[alice]);
+  zero();
+  await askReply();
+  for(const s of [scope('bot-a','one'),scope('bot-a','two'),'bot-a'])assert.deepEqual(names(await api.readCharacterRoster(s)),['Alice']);
+  assert.deepEqual(await api.readChatNote(scope('bot-a','one')),{text:'bot-a one'});
+  assert.deepEqual(reads,{getDatabase:0,getCharacterFromIndex:1,getChatFromIndex:0},'the one read for the request answers them all');
+  // A write of ours drops the copy: nobody reads the roster as it was before it.
+  await api.mutateCharacterRoster('bot-a',rows=>[...rows,bob]);
+  zero();
+  for(const s of ['bot-a',scope('bot-a','two')])assert.deepEqual(names(await api.readCharacterRoster(s)),['Alice','Bob']);
+  assert.ok(reads.getCharacterFromIndex<=1,`after the write the bot is read once at most, and that copy is the reply's (${reads.getCharacterFromIndex})`);
+  // Another bot is never answered from it.
+  assert.equal(api.heldBot('bot-b'),null);
+  // The reply over: the next question asks Risu again.
+  api.releaseReplyBots();zero();
+  await api.readCharacterRoster('bot-a');
+  assert.equal(reads.getCharacterFromIndex,1,'nothing is kept once the reply let go');
+});
+
+test('a reply\'s hold ends: nothing while no reply holds, a little while after its end, and again for each picture that ends later',async()=>{
+  api.replyBotEnding('bot-a');api.replyBotBusy('bot-a');
+  await api.readOpenBot();
+  assert.equal(api.heldBot('bot-a'),null,'ending or busy with no reply asked holds nothing');
+  await askReply();
+  assert.ok(api.heldBot('bot-a'));
+  api.replyBotEnding('bot-a');api.replyBotBusy('bot-a');
+  assert.ok(api.heldBot('bot-a'),'still held for what the end starts');
+  api.releaseReplyBots();
+  assert.equal(api.heldBot('bot-a'),null);
+  // A picture that ends after the reply let go holds the bot again for its own last work: the read after it is kept.
+  api.lingerReplyBot('bot-a');
+  await api.readCharacterRoster('bot-a');zero();
+  await api.readCharacterRoster(scope('bot-a','one'));
+  assert.equal(reads.getCharacterFromIndex,0);
+  api.releaseReplyBots();
+});
+
+test('a note saved again as it is reads and writes nothing while the reply holds its chat; a changed one is built on the chat as Risu has it',async()=>{
+  const sid=scope('bot-a','one');
+  await askReply();
+  let writes=0;const set=globalThis.risuai.setChatToIndex;globalThis.risuai.setChatToIndex=async(...args)=>{writes++;return set(...args);};
+  zero();
+  assert.deepEqual(await api.writeChatNote(sid,{text:'bot-a one'}),{text:'bot-a one'});
+  assert.deepEqual([reads.getDatabase,reads.getCharacterFromIndex,reads.getChatFromIndex,writes],[0,0,0,0],'the same note: no read of the bot or the chat, no write');
+  // The reply was saved meanwhile (Risu's own write, behind the copy the reply holds): the note is written into the
+  // chat as it stands now, and the reply is still there.
+  chars[0].chats[0].message=[{role:'char',data:'the reply'}];
+  await api.writeChatNote(sid,{text:'changed'});
+  assert.equal(writes,1);
+  assert.deepEqual(chars[0].chats[0].message,[{role:'char',data:'the reply'}],'Risu\'s message is not written away');
+  assert.deepEqual(await api.readChatNote(sid),{text:'changed'});
+  // With no reply holding the chat it goes as before: read, compared, not written.
+  api.releaseReplyBots();zero();writes=0;
+  await api.writeChatNote(sid,{text:'changed'});
+  assert.equal(writes,0);assert.ok(reads.getChatFromIndex>0,'unheld: the chat is read to compare');
 });

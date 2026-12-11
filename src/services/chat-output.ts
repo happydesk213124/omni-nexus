@@ -1,6 +1,7 @@
 import { dbg } from '../core/debug';
 import { risuHost } from '../core/host';
 import { noteChatOutput } from './tts-context';
+import { replyBotEnding } from '../storage/current-bot';
 
 /**
  * One listener for Risu's chat output, shared by everyone here who wants to hear that a reply was saved.
@@ -23,6 +24,8 @@ const report = (error: unknown): void => { dbg('chat-output.listener', { message
 function deliver(arg: ChatOutputListenerArg): void {
   // Before anyone reads the chat again: the reply is saved, and the bot Risu just handed over is the open one.
   try { noteChatOutput(arg); } catch (error) { report(error); }
+  // The reply's hold of its bot has only the reply's last work left to serve.
+  try { const char = arg?.char as { chaId?: unknown; id?: unknown } | null | undefined; replyBotEnding(String(char?.chaId || char?.id || '')); } catch (error) { report(error); }
   const told = [...listeners].map(fn => { try { return Promise.resolve(fn(arg)).catch(report); } catch (error) { report(error); return Promise.resolve(); } });
   delivered = Promise.all(told);
 }

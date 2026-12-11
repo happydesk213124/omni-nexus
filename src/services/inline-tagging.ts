@@ -16,7 +16,7 @@ import { auditCues, lastCueAudit } from './cue-audit';
 import { loadTaggerRoster } from './characters';
 import { getConfig } from './context';
 import { loadEmotionData } from '../storage/emotion-store';
-import { holdBot, readOpenBot, type Bot } from '../storage/current-bot';
+import { botReadEpoch, holdBot, holdReplyBot, keepBot, readOpenBot, type Bot } from '../storage/current-bot';
 import { fetchHostLorebookEntries } from './lorefilter';
 import { getPrompt } from './settings';
 import { chatMainTaggerNote, chatNoteSessionId, getSessionAuthorNote, rememberRecentCast, rosterWithSessionOutfits, sessionAuthorNoteLlmContent, sessionDrawnCast, sessionRecentCast } from './session-author-note';
@@ -239,9 +239,13 @@ function requestScope(): RequestScope | null {
 export function refreshInlineTagState(scope: InlineScope | null = lastScope): Promise<void> {
   if (!inlineTagsOn()) return Promise.resolve();
   const task = (refreshing ?? Promise.resolve()).catch(() => {}).then(async () => {
+    const epoch = botReadEpoch();
     const live = scope ? null : await liveScope().catch(error => { dbg('inline-tags.chat', { message: String(error) }, 'warn'); return null; });
     const target = scope ?? live?.scope;
     if (!target) return;
+    // A reply is about to be asked of this bot: the copy just read is the reply's, to its end (current-bot's
+    // holdReplyBot). Its first picture read the whole bot again, and its end five times more.
+    if (live) { holdReplyBot(live.bot.id); keepBot(live.bot, epoch); }
     lastScope = target;
     const key = scopeKey(target);
     // The bot just read, held while the state is built: its rosters and this chat's note are read off it, with no

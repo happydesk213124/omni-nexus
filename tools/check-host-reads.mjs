@@ -48,6 +48,10 @@ async function fillChats(loaded) {
 // The real host has these; the parity mock leaves them out.
 host.getCurrentChatIndex = async () => 0;
 host.getCharacter = async () => host.getCharacterFromIndex(0);
+// What Risu calls around a reply: before it asks the chat model, and once the reply is saved.
+const replacers = {}, outputListeners = [];
+host.addRisuReplacer = async (type, fn) => { replacers[type] = fn; };
+host.addRisuChatListener = async (type, fn) => { if (type === 'output') outputListeners.push(fn); };
 
 let counts = {};
 const label = (key, args) => key === 'getDatabase' ? `getDatabase(${Array.isArray(args[0]) ? args[0].join(',') : 'all'})` : key === 'setDatabase' ? `setDatabase(${Object.keys(args[0] || {}).join(',')})` : key;
@@ -75,6 +79,8 @@ async function boot() {
   console.log = quiet; console.info = quiet; console.warn = quiet;
   try {
     counts = {};
+    // A page loaded anew has none of the last one's hooks.
+    delete globalThis.__OMNI_CHAT_OUTPUT__; outputListeners.length = 0;
     vm.runInThisContext(code, { filename: 'omni.js' });
     const N = globalThis.__INLAY_NATIVE__;
     await N.ready();
@@ -144,7 +150,7 @@ async function job(n) {
   if (state?.state !== 'done') throw new Error(`job ended ${state?.state}: ${state?.error || ''}`);
   return tally(counts);
 }
-let warm, steady, cast, hints;
+let warm, steady, cast, hints, streamed;
 try {
   // The first job of a chat registers the people it meets; the second is every job after.
   warm = await job(1);
@@ -170,11 +176,52 @@ try {
   for (let i = 0; i < 5; i++) { hint(scope); await new Promise(r => setTimeout(r, 120)); }
   await new Promise(r => setTimeout(r, 400));
   hints = tally(counts);
+  // ── a reply with streaming tags, whole: asked for, three pictures while it is written, its end ──
+  // The second such reply is every reply after: the first also registers whoever it meets.
+  globalThis.__OMNI_CHAT_OUTPUT__?.add?.(() => {});
+  if (typeof replacers.beforeRequest !== 'function' || !outputListeners.length) throw new Error('the plugin took no request hook or no reply-end hook');
+  const lines = ['하린은 창가에 기대어 서서 천천히 숨을 내쉬었다.', '하린 (soft tone): "오늘은 조금 늦었네."', '그녀는 앞치마를 고쳐 매고 웃었다.'];
+  const block = n => `[[inx${n}]]{"place":"cafe, indoors","aspect":"portrait","characters":[{"name":"하린","action":"smiling"}]}[[/inx${n}]]`;
+  const streamedReply = lines.map((line, i) => `${line}\n${block(i + 1)}`).join('\n');
+  const tagged = line => ({ new_characters: [], scenes: [{ place: 'cafe, indoors', shots: [{ aspect: 'portrait', characters: [{ name: '하린', action: 'smiling' }], line, paragraph: 0 }] }] });
+  const until = async (id, test) => { let state; for (let i = 0; i < 600; i++) { state = await get(`/v1/jobs/${id}`); if (test(state)) return state; if (['error', 'cancelled'].includes(String(state?.state))) break; await new Promise(r => setTimeout(r, 25)); } throw new Error(`streaming job ended ${state?.state}: ${state?.error || state?.progress?.message || ''}`); };
+  for (const turn of [1, 2]) {
+    const mid = 'stream_m' + turn;
+    const asked = await host.getChatFromIndex(0, 0); asked.message.push({ role: 'user', data: '그래서?', chatId: 'stream_u' + turn }); asked.isStreaming = false; await host.setChatToIndex(0, 0, asked);
+    await new Promise(r => setTimeout(r, 300));
+    counts = {};
+    await replacers.beforeRequest([{ role: 'system', content: 'You are 하린.' }, { role: 'user', content: '그래서?' }], 'model');
+    // The reply begins: Risu puts its message in the chat (not the plugin's doing, so not counted).
+    const before = { ...counts };
+    const writing = await host.getChatFromIndex(0, 0); writing.message.push({ role: 'char', data: streamedReply, chatId: mid, saying: 'bot_real' }); writing.isStreaming = true;
+    const index = writing.message.length - 1;
+    await host.setChatToIndex(0, 0, writing); counts = before;
+    const stream = { session_id: sessionId, character_id: 'bot_real', character_name: '하린', chat_id: 'chat_real', chat_name: '첫 채팅', unified_session_id: unified, source_session_ids: [sessionId], char_index: 0, chat_index: 0,
+      message_index: index, message_role: 'char', recent_messages: [], lorebook: [], lore_trigger_keys: [], character_description: '', persona_description: '', stream_id: 'stream_reply_' + turn, defer_attachment: true, host_message_id: mid };
+    const ids = [];
+    for (let i = 0; i < 3; i++) {
+      const created = await post('/v1/jobs/create', { ...stream, assistant_text: lines.slice(0, i + 1).join('\n'), content_hash: `stream_${turn}_${i}`, stream_line_start: i + 1, stream_line_end: i + 1, inline_block: i + 1, inline_tagged: tagged(i + 1) });
+      if (!created?.job_id) throw new Error('streaming block not accepted: ' + JSON.stringify(created).slice(0, 300));
+      ids.push(created.job_id);
+      await until(created.job_id, s => s?.progress?.phase === 'waiting_output');
+    }
+    // Risu saves the reply and says so, handing over the bot and the chat; then the pictures go into the message.
+    const mid2 = { ...counts }; const saved = await host.getChatFromIndex(0, 0); saved.isStreaming = false; await host.setChatToIndex(0, 0, saved);
+    const bot = await host.getCharacterFromIndex(0); counts = mid2;
+    for (const fn of outputListeners) await fn({ char: bot, chat: bot.chats[0], characterIndex: 0, chatIndex: 0, messageIndex: index });
+    const committed = await post('/v1/jobs/commit-output', { ...stream, job_id: ids[0], job_ids: ids, assistant_text: streamedReply, content_hash: 'stream_final_' + turn });
+    if (committed?.ok === false) throw new Error('the reply was not committed: ' + JSON.stringify(committed.error));
+    for (const id of ids) await until(id, s => s?.state === 'done');
+    await new Promise(r => setTimeout(r, 2500));
+    streamed = tally(counts);
+    if (!String((await host.getChatFromIndex(0, 0)).message[index].data).includes('@inray::')) throw new Error('the reply holds no picture: nothing was measured');
+  }
 } finally { console.log = log; console.info = log; console.warn = log; }
 show('the first image job of a chat', warm);
 show('an image job after it', steady);
 show('a cast block of three people', cast);
 show('the open chat named five more times while a reply is written', hints);
+show('a reply with streaming tags, from its request to its three pictures in the message', streamed);
 // The first job met someone new: an id nobody uses is found off the list of bots, not by reading each bot whole (it
 // read all thirty, one after another), and the people it registers go out with the bake, in the bot's one write.
 assert.ok(warm.bots <= 4, `the first image job read the whole bot ${warm.bots} times`);
@@ -195,5 +242,15 @@ assert.equal(steady.everyBot, 0, 'an image job in the open bot never lists every
 assert.ok(steady.everyModule <= 1, `an image job read every module ${steady.everyModule} times`);
 assert.ok(steady.botWrites <= 1, 'the bot is written once, at the bake: a person saved again as they were is no write');
 assert.ok(steady.chatWrites <= 2);
+// One reply, all of it: the bot once to tell the chat model who is registered (that copy is the reply's, to its end),
+// and once each side of its single write (a write reads the bot itself, and checks it after). It was seven: the
+// reply's first picture read it again, and its end five times.
+assert.ok(streamed.bots <= 3, `a reply with streaming tags read the whole bot ${streamed.bots} times`);
+assert.equal(streamed.everyBot, 0, 'a reply with streaming tags never lists every bot');
+assert.ok(streamed.botWrites <= 1, `a reply with streaming tags wrote the bot ${streamed.botWrites} times`);
+// The chat: to find the reply, to place its pictures (read, and read again right before the one write), and the
+// last look once every picture is in.
+assert.ok(streamed.chats <= 4, `a reply with streaming tags read the chat ${streamed.chats} times`);
+assert.ok(streamed.chatWrites <= 1, `a reply with streaming tags wrote the chat ${streamed.chatWrites} times`);
 console.log('[reads] ok');
 process.exit(0);

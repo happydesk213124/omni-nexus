@@ -6,6 +6,7 @@ import { stripBakeTokens } from '../domain/chat-bake';
 import { getConfig, jobRunMeta, jobLlmControllers } from './context';
 import { StreamLineAttachments } from './stream-line-attachments';
 import { jobChatTarget } from './chat-bake';
+import { replyBotBusy } from '../storage/current-bot';
 
 type Pending = {
   request: JobRequest;
@@ -115,6 +116,7 @@ export async function commitStreamOutput(input: Record<string, unknown>): Promis
   if (group.some(r=>r.cancelled)) return { ok: false, error: { code: 'cancelled', message: '취소된 선행 작업입니다.' } };
   if (row.committing) return row.committing;
   if (row.committed) return { ok: true, committed: true, job_id: id, job_ids: ids };
+  replyBotBusy(String(request.character_id || ''));
   row.committing = (async () => {
     // Streaming tags: the block is the slot, so the reply text is never compared,
     // and the message is found by its id (Risu keeps it for the whole reply).

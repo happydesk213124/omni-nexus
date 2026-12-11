@@ -5,10 +5,11 @@ import { sessionIdHash, unifiedSessionIdForCharacter } from '../core/util/text';
  * The bot open in Risu now, for reads that would otherwise look it up in the directory of every bot
  * (`getDatabase(['characters'])`: on upstream Risu every message of every chat) and then read it again.
  *
- * Nothing is kept on a timer. One read serves whoever asks while it is under way. A job that read the bot (a chat
- * request building its tag state) holds it while the job runs, so the job's later reads of the same bot read
+ * Nothing is kept for its own sake. One read serves whoever asks while it is under way. A job that read the bot (a
+ * chat request building its tag state) holds it while the job runs, so the job's later reads of the same bot read
  * nothing; it is let go when the job ends, and at once by any write of a character or a chat (`forgetBots`), so
- * nothing read before a write is used after it.
+ * nothing read before a write is used after it. A reply holds it the same way from its request to its end
+ * (`holdReplyBot`).
  *
  * Reads only. Writes keep finding their bot in the directory, which also refuses two bots with one id.
  */
@@ -80,6 +81,44 @@ export function holdBotScope(scope: string): () => void {
     for (const [id, bot] of kept) if (!wanted(bot)) kept.delete(id);
   };
 }
+
+/**
+ * A reply holds its bot from the request that asks for it to the end of the work its end starts.
+ *
+ * A job held its bot only while it ran. Around one reply that was the bot read whole again and again: once to tell
+ * the chat model who is registered, once more by the reply's first picture, and five times as the reply ended (each
+ * step of that work came after a write, or after the last job had let go). On a bot of several long chats each of
+ * those is tens of megabytes across the bridge.
+ *
+ * Held by the bot's id. It lasts until the reply is seen to end (`replyBotEnding`), then for as long as the work
+ * that follows keeps saying it is at it (`replyBotBusy`), and a little longer. A reply never seen to end (stopped,
+ * a host with no output event) lets go on its own. A write still drops what was read before it (`forgetBots`), and
+ * a write never uses a held bot.
+ */
+const REPLY_CAP_MS = 180_000, REPLY_LINGER_MS = 6_000;
+const replies = new Map<string, { release: () => void; timer: ReturnType<typeof setTimeout>; ending: boolean }>();
+function armReply(scope: string, ending: boolean): void {
+  const row = replies.get(scope);
+  if (row) clearTimeout(row.timer);
+  const release = row?.release ?? holdBotScope(scope);
+  const timer = setTimeout(() => { if (replies.get(scope)?.timer === timer) { replies.delete(scope); release(); } }, ending ? REPLY_LINGER_MS : REPLY_CAP_MS);
+  // Never what keeps a page or a test alive.
+  (timer as { unref?: () => void }).unref?.();
+  replies.set(scope, { release, timer, ending });
+}
+/** A reply was asked of this bot, or a picture of the reply being written began. */
+export function holdReplyBot(botId: string): void { if (botId) armReply(botId, false); }
+/** The reply was saved: what its end starts has a little while. Nothing for a bot no reply holds. */
+export function replyBotEnding(botId: string): void { if (botId && replies.has(botId)) armReply(botId, true); }
+/** Work of a reply is under way (a picture placed, a job over): one that has ended waits a little longer. */
+export function replyBotBusy(botId: string): void { const row = botId ? replies.get(botId) : null; if (row) armReply(botId, row.ending); }
+/**
+ * A picture of a reply is over, the reply's last work with it: the bot is held a little longer for what that end
+ * starts, whether or not the reply still held it (its pictures can take longer to draw than the reply to end).
+ */
+export function lingerReplyBot(botId: string): void { if (botId) armReply(botId, true); }
+/** For tests, and a plugin unloading: every reply lets go now. */
+export function releaseReplyBots(): void { for (const [scope, row] of replies) { clearTimeout(row.timer); replies.delete(scope); row.release(); } }
 
 /** The open bot: one read for everyone asking while it is under way. Null when the host cannot say. */
 export function readOpenBot(): Promise<Bot | null> {
