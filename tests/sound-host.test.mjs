@@ -45,7 +45,7 @@ test('chat ♪ / ▶ play their cue; the TTS list carries the cues and reading p
       // As the modules render it: a ♪ line, two spoken lines, and an effect line between them.
       const reply = '[[bgm:calm,cafe,slow]]\n하린 (calm): "문 열어."\n§쾅§\n하린 (happy): "왔다!"';
       window.messages = [{ role: 'char', chatId: 'm0', data: reply }]; window.firstReply = reply;
-      const tts = kind => `<span data-omnitts-tail="1"><button type="button" data-omnitts-play="1" data-omnitts-kind="${kind}"></button></span>`;
+      const tts = kind => `<button data-omnitts-kind="${kind}"></button>`;
       document.body.innerHTML = '<div class="default-chat-screen"><div class="risu-chat" data-chat-index="0">'
         + '<p><span data-omni-bgm-tail="1"><button type="button" data-omni-bgm="1"></button></span></p>'
         + `<p>하린 (calm): “문 열어.”${tts('dialogue')}</p><p>§쾅§<span data-omni-sfx-tail="1"><button type="button" data-omni-sfx="1"></button></span>${tts('narration')}</p><p>하린 (happy): “왔다!”${tts('dialogue')}</p></div></div>`;

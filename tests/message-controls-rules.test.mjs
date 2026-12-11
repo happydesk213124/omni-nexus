@@ -106,3 +106,11 @@ test('a long reply with no heading costs the rules a few scans, not a search tha
   for (let i = 0; i < 5; i++) runRules(text, rules, { index: 1, role: 'char' });
   assert.ok(performance.now() - before < 3000, `took ${Math.round(performance.now() - before)} ms`);
 });
+
+// Two rows stand in every message and Risu sanitises each attribute of each button twice on every redraw.
+test('a row\'s buttons carry what they are found and named by, and nothing else', () => {
+  const row = api.messageControlsDisplayScript(false).out.replace(/<style>[\s\S]*?<\/style>/, '');
+  const attributes = [...row.matchAll(/<(\w+)((?:\s[\w-]+(?:="[^"]*")?)*)>/g)].map(m => `${m[1]}:${[...m[2].matchAll(/\s([\w-]+)/g)].map(a => a[1]).join(',')}`);
+  assert.deepEqual(attributes, ['div:data-omni-footer,data-omni-edge', 'button:data-omni-action,title', 'button:data-omni-action,title', 'button:data-omni-action,title', 'label:data-omni-more,title', 'input:type',
+    'button:data-omni-action,data-omni-extra,title', 'button:data-omni-action,data-omni-extra,title', 'button:data-omni-action,data-omni-extra,title', 'button:data-omni-action,data-omni-extra,title']);
+});

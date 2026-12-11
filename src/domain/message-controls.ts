@@ -25,10 +25,12 @@ export function messageControlsCss(folded = false): string {
 export function messageControlsDisplayScript(folded = false) {
   // The shell's row: 태그 생성 · 전부 리롤 · 중지 by name, then ⋯ for the rest (the browser's own checkbox, like the fold:
   // it opens at once and asks the plugin nothing).
-  const button = (kind: string, extra = false): string => { const row = MESSAGE_CONTROL_KINDS.find(([name]) => name === kind)!; return `<button type="button" data-omni-action="${kind}"${extra ? ' data-omni-extra' : ''} title="${row[2]}" aria-label="${row[2]}">${MESSAGE_CONTROL_NAMES[kind]}</button>`; };
-  const buttons = ['tag', 'regen', 'stop'].map(kind => button(kind)).join('') + '<label data-omni-more title="더 보기" aria-label="더 보기"><input type="checkbox">⋯</label>' + ['char', 'preset', 'note', 'counts'].map(kind => button(kind, true)).join('');
+  // No type and no aria-label: two rows stand in every message, and Risu sanitises each attribute of each button
+  // twice whenever it draws the message again (title names a button as well; the chat is no form to submit).
+  const button = (kind: string, extra = false): string => { const row = MESSAGE_CONTROL_KINDS.find(([name]) => name === kind)!; return `<button data-omni-action="${kind}"${extra ? ' data-omni-extra' : ''} title="${row[2]}">${MESSAGE_CONTROL_NAMES[kind]}</button>`; };
+  const buttons = ['tag', 'regen', 'stop'].map(kind => button(kind)).join('') + '<label data-omni-more title="더 보기"><input type="checkbox">⋯</label>' + ['char', 'preset', 'note', 'counts'].map(kind => button(kind, true)).join('');
   const css = messageControlsCss(folded);
-  const fold = folded ? '<label data-omni-fold title="바로가기 펼치기" aria-label="바로가기 펼치기"><input type="checkbox">❁</label>' : '';
+  const fold = folded ? '<label data-omni-fold title="바로가기 펼치기"><input type="checkbox">❁</label>' : '';
   return { comment: 'omni-message-controls-display', type: 'editdisplay', ableFlag: true, flag: 'g<order -10090>',
     in: `${MARK_OPEN}([0-9]{1,7})(top|bottom)${MARK_CLOSE}`,
     out: `<style>${css}</style><div data-omni-footer="$1" data-omni-edge="$2"${folded ? ' data-omni-folded' : ''}>${fold}${buttons}</div>` };

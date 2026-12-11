@@ -25,7 +25,7 @@ test('a tap on a button of the reply being written reads that message alone, and
       window.outerReads = 0; window.attributeWrites = 0; window.asks = 0;
       class Safe {
         constructor(node){this.node=node;this.listeners=new Map();}
-        ask(){if(this.node.nodeType===1&&this.node.matches('[data-omnitts-play]'))window.asks++;}
+        ask(){if(this.node.nodeType===1&&this.node.matches('[data-omnitts-kind]'))window.asks++;}
         async querySelector(s){const n=this.node.querySelector(s);return n?new Safe(n):null;}
         async querySelectorAll(s){return [...this.node.querySelectorAll(s)].map(n=>new Safe(n));}
         async getParent(){return this.node.parentElement?new Safe(this.node.parentElement):null;}
@@ -52,7 +52,7 @@ test('a tap on a button of the reply being written reads that message alone, and
       window.chat = { id: 'chat', isStreaming: true, message: [...Array.from({ length: 24 }, (_, i) => ({ role: i % 2 ? 'char' : 'user', chatId: 'old' + i, data: '옛 이야기 ' + i + ' 줄이다.' })), { role: 'char', chatId: 'm0', data: '' }] };
       window.last = () => window.chat.message[window.chat.message.length - 1];
       // As the module's rules draw a control, the number Risu counts in it: each kind on its own count.
-      const tail = (kind, n) => `<span data-omnitts-tail="1"><button type="button" data-omnitts-play="1" data-omnitts-kind="${kind}" title="재생" aria-label="재생" data-omni-n="${kind[0]}${n}"></button></span>`;
+      const tail = (kind, n) => `<button data-omnitts-kind="${kind}" title="재생" data-omni-n="${kind[0]}${n}"></button>`;
       const draw = (text, extra = '') => { const count = { dialogue: 0, narration: 0 }; return text.split('\n').filter(Boolean).map(line => { const kind = line.includes('"') ? 'dialogue' : 'narration'; return '<p>' + DOMPurify.sanitize(line) + tail(kind, ++count[kind]) + '</p>'; }).join('') + (extra ? '<p>' + extra + tail('narration', ++count.narration) + '</p>' : ''); };
       // What the module draws for the reply as it stands: a control after every line, the unfinished one too. `panel`:
       // a line another module drew, which no line of the reply answers for.

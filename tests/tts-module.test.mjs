@@ -42,7 +42,7 @@ function apply(text,rules,toggles={},count=true) {
   }
   return text;
 }
-const ANCHOR=/<span data-omnitts-tail="1"><button[^>]*data-omnitts-kind="(dialogue|narration)"[^>]*><\/button><\/span>/g;
+const ANCHOR=/<button data-omnitts-kind="(dialogue|narration)"[^>]*><\/button>/g;
 const strip=html=>html.replace(ANCHOR,'');
 const kinds=html=>[...html.matchAll(ANCHOR)].map(m=>m[1]);
 // What the host binds: anchors paired with source segments.
@@ -120,7 +120,7 @@ test('external display modules produce identical prose and HTML with the module 
     assert.doesNotMatch(actual,/[]/,'guards never leak');
   }
   const html=apply('👨 Sora: “반가워요.”',[...external,...plain.regex],{toggle_ban_CSS:0,toggle_cuevisible:1});
-  assert.match(html,/<div class="regex-quote-block">"반가워요\."<span data-omnitts-tail="1">/,'the control sits inside an external quote box, after its last glyph');
+  assert.match(html,/<div class="regex-quote-block">"반가워요\."<button data-omnitts-kind="dialogue"/,'the control sits inside an external quote box, after its last glyph');
   assert.deepEqual(bound(html,'👨 Sora: “반가워요.”').map(s=>s?.speaker),['Sora']);
 });
 
@@ -213,7 +213,7 @@ test('changed active module refreshes cached display code without touching other
     assert.equal(display.includes('하린'),false,'name hiding affects already-rendered text after the automatic refresh');
     assert.ok(reloads>=3);assert.deepEqual(db.modules[0],other);assert.equal(db.characters[0].chats[0].message[0].data,source);
     writes.length=0;await api.ensureTtsModule(changed);assert.equal(writes.length,0,'unchanged settings do not reload the module');
-    await api.ensureTtsModule({...changed,excludeText:'안녕'});assert.doesNotMatch(display,/data-omnitts-play=/,'exclusion updates existing chat buttons');
+    await api.ensureTtsModule({...changed,excludeText:'안녕'});assert.doesNotMatch(display,/data-omnitts-kind=/,'exclusion updates existing chat buttons');
     await api.ensureTtsModule({...changed,enabled:false});assert.deepEqual(db.enabledModules,['other']);
     writes.length=0;await api.ensureTtsModule(changed);assert.equal(writes.length,1,'power ON is a single activation');
     assert.deepEqual(db.enabledModules,['other','omni-tts']);
@@ -391,12 +391,12 @@ test('controls never change wrapping and sit right after the last glyph; the pla
       const lines=async (html,gutters)=>{
         await page.setContent(plain.backgroundEmbedding+`<style>.regex-quote-block{border:1px solid #888;padding:6px}</style><main style="width:${width}px;font:20px/1.5 sans-serif">${html}</main>`);
         return page.locator('main').evaluate((n,gutters)=>{
-          const kids=el=>[...el.children].filter(c=>!c.matches('[data-omnitts-tail]'));
+          const kids=el=>[...el.children].filter(c=>!c.matches('[data-omnitts-kind]'));
           const pathOf=el=>{const path=[];for(let e=el;e!==n;e=e.parentElement)path.unshift(kids(e.parentElement).indexOf(e));return path;};
           const at=path=>path.reduce((el,i)=>kids(el)[i],n);
           // The page without TTS gets the same gutter on the same blocks; the page with TTS reports where it has one.
           if(gutters)for(const path of gutters)at(path).style.paddingInlineEnd='32px';
-          const found=gutters?null:[...n.querySelectorAll('*')].filter(el=>!el.closest('[data-omnitts-tail]')&&getComputedStyle(el).paddingInlineEnd==='32px').map(pathOf);
+          const found=gutters?null:[...n.querySelectorAll('*')].filter(el=>!el.closest('[data-omnitts-kind]')&&getComputedStyle(el).paddingInlineEnd==='32px').map(pathOf);
           const walker=document.createTreeWalker(n,NodeFilter.SHOW_TEXT),rows=[];let t;while(t=walker.nextNode()){const range=document.createRange();for(let i=0;i<t.length;i++){range.setStart(t,i);range.setEnd(t,i+1);const r=range.getBoundingClientRect();if(r.width)rows.push([t.data[i],Math.round(r.left),Math.round(r.top)]);}}
           return {layout:{rows,height:n.getBoundingClientRect().height},found};
         },gutters);
@@ -405,23 +405,23 @@ test('controls never change wrapping and sit right after the last glyph; the pla
       assert.deepEqual(after.found,[],'「재생 버튼 자리 여백」 off (the default): no gutter, every glyph exactly where it is without TTS');
       assert.deepEqual(after.layout,before.layout,'every glyph sits where it would without TTS, given the same gutter: the gutter is the only change: '+width);
       await lines(withTts);
-      const buttons=page.locator('[data-omnitts-play]');
+      const buttons=page.locator('[data-omnitts-kind]');
       assert.equal(await buttons.count(),2);
       for(let i=0;i<2;i++){
         const rect=await buttons.nth(i).boundingBox();
         assert.ok(rect.width>=24&&rect.height>=24,'usable click target');
-        const glyph=await buttons.nth(i).evaluate(b=>{const tail=b.parentElement,range=document.createRange();let node=tail.previousSibling;while(node&&!(node.nodeType===3&&node.data.trim()))node=node.lastChild||node.previousSibling;range.setStart(node,node.data.length-1);range.setEnd(node,node.data.length);return range.getBoundingClientRect().toJSON();});
+        const glyph=await buttons.nth(i).evaluate(b=>{const range=document.createRange();let node=b.previousSibling;while(node&&!(node.nodeType===3&&node.data.trim()))node=node.lastChild||node.previousSibling;range.setStart(node,node.data.length-1);range.setEnd(node,node.data.length);return range.getBoundingClientRect().toJSON();});
         assert.ok(rect.x>=glyph.right-1&&rect.x<=glyph.right+12,'control starts right after the last glyph');
         assert.ok(rect.y<glyph.bottom&&rect.y+rect.height>glyph.top,'control shares the last text line');
       }
     }
-    const button=page.locator('[data-omnitts-play]').first();
+    const button=page.locator('[data-omnitts-kind]').first();
     const idle=await button.evaluate(n=>getComputedStyle(n).animationName);
     await button.evaluate(n=>n.setAttribute('x-omnitts-state','playing'));
     // The line being read is lit and still: no pulse, no dancing bars, no turning ring.
     assert.equal(idle,'none');assert.equal(await button.evaluate(n=>getComputedStyle(n).animationName),'none');
     assert.equal(await button.evaluate(n=>getComputedStyle(n,'::before').animationName),'none','nothing moves while playing');
-    assert.notEqual(await button.evaluate(n=>getComputedStyle(n).backgroundColor),await page.locator('[data-omnitts-play]').nth(1).evaluate(n=>getComputedStyle(n).backgroundColor),'lit apart from the others');
+    assert.notEqual(await button.evaluate(n=>getComputedStyle(n).backgroundColor),await page.locator('[data-omnitts-kind]').nth(1).evaluate(n=>getComputedStyle(n).backgroundColor),'lit apart from the others');
     await button.evaluate(n=>n.setAttribute('x-omnitts-state','loading'));
     assert.deepEqual(await button.evaluate(n=>{const s=getComputedStyle(n,'::before');return [s.animationName,s.width,s.height];}),['none','12px','4px'],'three still dots while it is fetched');
   }finally{await browser.close();}
@@ -583,6 +583,15 @@ test('a quote nobody is named for: its control is marked, drawn as narration\'s 
   const line = api.parseCueLine('"이름 없는 대사."', '1');
   assert.deepEqual(api.matchTtsAnchors(api.ttsAnchorTexts(html('"이름 없는 대사."')), [line]), [0]);
   assert.match(api.TTS_MODULE_CSS, /:is\(\[data-omnitts-kind="narration"\],\[data-omnitts-bare\]\)\{background:#142b46d9/, 'narration\'s colours');
-  assert.equal(api.TTS_QUOTE_OFF_CSS, '[data-omnitts-play][data-omnitts-bare]{display:none!important}');
+  assert.equal(api.TTS_QUOTE_OFF_CSS, '[data-omnitts-kind][data-omnitts-bare]{display:none!important}');
   assert.equal(api.ttsModule({ ...visible, bareQuote: 'always' }).regex.find(rule => rule.comment === 'omnitts-bare-quote').in, rules.find(rule => rule.comment === 'omnitts-bare-quote').in, 'the setting changes no rule: the module is not rewritten');
+});
+
+// Risu draws a streaming reply again with every chunk and sanitises it twice each time, hooks run for every element
+// and every attribute. A control stands at the end of every line: in a slowed browser, a 6000-character reply's
+// redraw was 59 ms with a control of two elements and nine attributes, 39 ms with this one.
+test('a line\'s control is one element with three attributes, four on a quote nobody is named for', () => {
+  const tags = text => (runRules(text, plain.regex, { index: 3, role: 'char' }).match(/<[a-z][^>]*>/g) ?? []).map(tag => `${/^<(\w+)/.exec(tag)[1]}:${[...tag.matchAll(/\s([\w-]+)(?:="[^"]*")?/g)].map(m => m[1]).join(',')}`);
+  assert.deepEqual(tags('하린은 창가에 섰다.\n\n하린 (soft tone): "늦었네."'), ['button:data-omnitts-kind,title,data-omni-n', 'button:data-omnitts-kind,title,data-omni-n']);
+  assert.deepEqual(tags('"이름 없는 대사."'), ['button:data-omnitts-kind,data-omnitts-bare,title,data-omni-n']);
 });

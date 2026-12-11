@@ -48,7 +48,7 @@ test('a reply streaming into a long chat reads the bot once, not on every chunk;
       window.calls = [];
       window.chat = { id: 'chat', isStreaming: true, message: [...Array.from({ length: 300 }, (_, i) => ({ role: i % 2 ? 'char' : 'user', chatId: 'old' + i, data: '옛 메시지 ' + i })), { role: 'char', chatId: 'm0', data: '' }] };
       window.last = () => window.chat.message[window.chat.message.length - 1];
-      const tail = '<span data-omnitts-tail="1"><button type="button" data-omnitts-play="1" data-omnitts-kind="dialogue" title="재생" aria-label="재생"></button></span>';
+      const tail = '<button data-omnitts-kind="dialogue" title="재생"></button>';
       // What the module draws for the reply as it stands: a control after every line, the unfinished one too.
       window.write = text => {
         window.last().data = text;

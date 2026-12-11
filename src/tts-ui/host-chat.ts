@@ -534,7 +534,7 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
    */
   const focusedRow=async():Promise<Row|null|undefined>=>{
     for(let pass=0;pass<2;pass++){
-      const node=await doc.querySelector('[data-omnitts-play]:focus,[x-omnitts-play]:focus,[data-omni-bgm]:focus,[data-omni-sfx]:focus');
+      const node=await doc.querySelector('[data-omnitts-kind]:focus,[data-omnitts-play]:focus,[x-omnitts-play]:focus,[data-omni-bgm]:focus,[data-omni-sfx]:focus');
       if(!node)return undefined;
       noteFocusTap();
       // One read of the button's own tag: the scan's mark on it, and the number Risu's rule gave it.
@@ -639,7 +639,7 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
     // and the tap fell through without a sound or a word. One question finds whether such a button is on screen; only
     // then is the chat scanned and the point asked again.
     if(!streaming){
-      const unseen=await doc.querySelector('[data-omnitts-play]:not([x-omnitts-bound]),[x-omnitts-play]:not([x-omnitts-bound])');
+      const unseen=await doc.querySelector('[data-omnitts-kind]:not([x-omnitts-bound]),[data-omnitts-play]:not([x-omnitts-bound]),[x-omnitts-play]:not([x-omnitts-bound])');
       if(!unseen)return undefined;
       await releaseHost(unseen);
     }

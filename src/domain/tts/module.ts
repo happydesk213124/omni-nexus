@@ -131,7 +131,11 @@ function anchor(kind: 'dialogue' | 'narration'): string {
   // The glyph is CSS-only, so the copied text and the host's line text stay prose.
   // Numbered by Risu (inray-display.ts `buttonNumber`), each kind on its own count as each is one rule's pass: d1, d2… and
   // n1, n2…. After the label: the bare-quote rule reads this markup up to its kind.
-  return `<span data-omnitts-tail="1"><button type="button" data-omnitts-play="1" x-omnitts-play="1" data-omnitts-kind="${kind}" title="재생" aria-label="재생"${buttonNumber(kind[0]!, `omni${kind[0]}`)}></button></span>`;
+  // One element, three attributes. Risu sanitises a reply twice each time it draws it again (every chunk of a
+  // streaming one), hooks called for every element and every attribute, and this stands at the end of every line:
+  // the span it used to sit in and its type, x-omnitts-play (the sanitiser dropped it anyway), data-omnitts-play
+  // and aria-label were two thirds of what a redraw of a long reply cost (title names it as well as shows on hover).
+  return `<button data-omnitts-kind="${kind}" title="재생"${buttonNumber(kind[0]!, `omni${kind[0]}`)}></button>`;
 }
 // A dialogue control up to its kind, as `anchor` writes it: what the bare-quote rule finds and adds its mark after.
 const BARE_ANCHOR = anchor('dialogue').slice(0, anchor('dialogue').indexOf(' title='));
@@ -141,9 +145,9 @@ function exclusion(text: string): string {
 }
 
 /** Placed outside the chat by the plugin while narration is OFF; never part of the module. */
-export const TTS_NARRATION_OFF_CSS = '[data-omnitts-play][data-omnitts-kind="narration"]{display:none!important}';
+export const TTS_NARRATION_OFF_CSS = '[data-omnitts-kind="narration"]{display:none!important}';
 /** With it while 이름 없는 큰따옴표 goes with narration: the control of a quote nobody is named for (the bare-quote rule's mark). */
-export const TTS_QUOTE_OFF_CSS = '[data-omnitts-play][data-omnitts-bare]{display:none!important}';
+export const TTS_QUOTE_OFF_CSS = '[data-omnitts-kind][data-omnitts-bare]{display:none!important}';
 
 /**
  * 「재생 버튼 자리 여백」 (off by default): the anchor takes no room, so a line that
@@ -152,7 +156,7 @@ export const TTS_QUOTE_OFF_CSS = '[data-omnitts-play][data-omnitts-bare]{display
  * or at the end of an inline tag) keeps a gutter a hair wider than the control
  * (.3em gap + 26px); other blocks are untouched.
  */
-export const TTS_GUTTER_CSS = ':is(p,div,li,blockquote,dd,td,th,h1,h2,h3,h4,h5,h6):has(> [data-omnitts-tail],> :is(span,em,strong,b,i,u,s,del,ins,mark,small,big,font,a,q,sub,sup,cite,abbr,dfn) > [data-omnitts-tail]){padding-inline-end:32px}';
+export const TTS_GUTTER_CSS = ':is(p,div,li,blockquote,dd,td,th,h1,h2,h3,h4,h5,h6):has(> [data-omnitts-kind],> :is(span,em,strong,b,i,u,s,del,ins,mark,small,big,font,a,q,sub,sup,cite,abbr,dfn) > [data-omnitts-kind]){padding-inline-end:32px}';
 
 // What a control shows while its line is fetched, read or held: its colour, and a still sign in place of ▶. Nothing
 // moves: a control that pulsed, with bars that danced, kept Risu's page repainting for as long as a line was read, and
@@ -173,21 +177,26 @@ export function ttsStateCss(selector: string, state: ControlState): string {
     + (state === 'playing' ? '' : `${selector}::before{${importantCss(STATE_SIGN[state])}}`);
 }
 
+/** A line's control in the chat, and any control (an illustration's too). */
+const LINE = 'button[data-omnitts-kind][data-omnitts-kind]', ANY = ':is([data-omnitts-play],[data-omnitts-kind])';
 export const TTS_MODULE_CSS = [
-  // A zero-size inline anchor: wrapping, line height and spacing are exactly
-  // what the message would have without TTS. The control floats beside it.
-  '[data-omnitts-tail]{display:inline-block;position:relative;width:0;height:0;margin:0;padding:0;border:0;vertical-align:middle;line-height:0;white-space:nowrap;overflow:visible}',
-  '[data-omnitts-tail]>[data-omnitts-play]{position:absolute;left:.3em;top:0;transform:translateY(-50%);z-index:1;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;min-width:0;min-height:0;margin:0;padding:0;border:1px solid #8262bb77;border-radius:50%;background:#22192fd9;color:#c6afff;font-size:0;line-height:0;cursor:pointer;box-shadow:none}',
-  '[data-omnitts-play][data-omnitts-kind]::before{content:"";display:block;box-sizing:border-box;width:0;height:0;margin-left:2px;border-style:solid;border-width:5px 0 5px 8px;border-color:transparent transparent transparent currentColor}',
-  '[data-omnitts-tail]>[data-omnitts-play]:hover{background:#7132f5aa;border-color:#a483fb}[data-omnitts-tail]>[data-omnitts-play]:active{background:#7132f5}',
+  // The control takes no room: its margins take back its own 26px each way, so wrapping, line height and spacing are
+  // exactly what the message would have without TTS, and it stands beside the line's last glyph, centred on the line.
+  // (It used to hang in a zero-size span of its own: one more element at the end of every line for Risu to
+  // sanitise and build on every redraw.) `button` and the doubled attribute: no lighter than the two attributes
+  // the old selector weighed, so a bot's own button styles lose to it as before.
+  `${LINE}{position:relative;z-index:1;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;width:26px;height:26px;min-width:0;min-height:0;margin:-13px -26px -13px 0;padding:0;border:1px solid #8262bb77;border-radius:50%;background:#22192fd9;color:#c6afff;font-size:0;line-height:0;white-space:nowrap;cursor:pointer;box-shadow:none}`,
+  '[data-omnitts-kind]::before{content:"";display:block;box-sizing:border-box;width:0;height:0;margin-left:2px;border-style:solid;border-width:5px 0 5px 8px;border-color:transparent transparent transparent currentColor}',
+  `${LINE}:hover{background:#7132f5aa;border-color:#a483fb}${LINE}:active{background:#7132f5}`,
   // A quote nobody is named for (data-omnitts-bare) is narration's to the eye: it is switched off with it.
-  '[data-omnitts-tail]>[data-omnitts-play]:is([data-omnitts-kind="narration"],[data-omnitts-bare]){background:#142b46d9;border-color:#60a5fa77;color:#93c5fd}[data-omnitts-tail]>[data-omnitts-play]:is([data-omnitts-kind="narration"],[data-omnitts-bare]):hover{background:#2563ebaa;border-color:#93c5fd}',
+  `${LINE}:is([data-omnitts-kind="narration"],[data-omnitts-bare]){background:#142b46d9;border-color:#60a5fa77;color:#93c5fd}${LINE}:is([data-omnitts-kind="narration"],[data-omnitts-bare]):hover{background:#2563ebaa;border-color:#93c5fd}`,
   // The line being read is lit (a control with no number is marked on its own node: an illustration's, or a host
   // that does not count).
-  `[data-omnitts-play][x-omnitts-state="loading"],[data-omnitts-play][x-omnitts-state="playing"],[data-omnitts-play][x-omnitts-state="paused"]{${LIVE}}`,
-  `[data-omnitts-play]:is([data-omnitts-kind="narration"],[data-omnitts-bare])[x-omnitts-state]:not([x-omnitts-state=""]){${LIVE_NARRATION}}`,
-  `[data-omnitts-play][data-omnitts-kind][x-omnitts-state="loading"]::before{${STATE_SIGN.loading}}`,
-  `[data-omnitts-play][data-omnitts-kind][x-omnitts-state="paused"]::before{${STATE_SIGN.paused}}`,
+  // (`ANY`: a line's control, or an illustration's, which keeps data-omnitts-play.)
+  `${ANY}[x-omnitts-state="loading"],${ANY}[x-omnitts-state="playing"],${ANY}[x-omnitts-state="paused"]{${LIVE}}`,
+  `${LINE}:is([data-omnitts-kind="narration"],[data-omnitts-bare])[x-omnitts-state]:not([x-omnitts-state=""]){${LIVE_NARRATION}}`,
+  `${LINE}[x-omnitts-state="loading"]::before{${STATE_SIGN.loading}}`,
+  `${LINE}[x-omnitts-state="paused"]::before{${STATE_SIGN.paused}}`,
   // No chat control turns any more; the TTS window's own waiting sign (host-viewer.ts) still does, by this.
   '@keyframes omnitts-spin{to{transform:rotate(360deg)}}',
 ].join('');
@@ -252,7 +261,7 @@ export function ttsModule(settings: Pick<TtsSettings, 'hideName' | 'hideTone' | 
         in: `((?:^|\\n)[ \\t*_]*(?:${OPEN}[ \\t*_]*)*["“「『](?:[^\\n"“”「」『』<>\\uF8F0\\uF8F1]|${TAG})*["”」』](?:${SOUND_TAIL})?${BARE_ANCHOR})`,
         out: '$1 data-omnitts-bare="1"' },
       { comment: 'omnitts-release-guard', type: 'editdisplay', ableFlag: true, flag: `g<order ${TTS_DISPLAY_ORDER.release}>`,
-        in: '\\uF8F1(?:<span data-omnitts-tail="1"><button [^<>]*></button></span>)+', out: GUARD_CLOSE },
+        in: '\\uF8F1(?:<button data-omnitts-kind=[^<>]*></button>)+', out: GUARD_CLOSE },
       // `이름_2`'s number is the costume, for the viewer and the voice: never shown, whatever the name and tone show.
       // `이름_nude` (감정 에셋's 기본 nude) is one too.
       { comment: 'omnitts-hide-cue-costume', type: 'editdisplay', ableFlag: true, flag: `gu<order ${TTS_DISPLAY_ORDER.costume}>`,

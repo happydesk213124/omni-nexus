@@ -57,7 +57,7 @@ test('restricted SafeDOM host binds module buttons, honors five slots, stop inte
     assert.equal(await page.evaluate(()=>window.omniTts.notice),'','temporarily unavailable chat IDs are normal startup state');
     assert.equal(await page.locator('[x-omni-toasts] [data-omni-toast="tts"]').isVisible(),false,'no toast is shown before a real synthesis request');
     // Module output: no ids, only a zero-width control after each rendered line.
-    const tail=kind=>`<span data-omnitts-tail="1"><button type="button" data-omnitts-play="1" data-omnitts-kind="${kind}" title="재생" aria-label="재생"></button></span>`;
+    const tail=kind=>`<button data-omnitts-kind="${kind}" title="재생"></button>`;
     await page.evaluate(([dialogue,narration])=>{const style=document.createElement('style');style.textContent=window.TTS_MODULE_CSS;document.head.append(style);document.querySelector('.default-chat-screen').innerHTML=DOMPurify.sanitize(window.messages.map((m,i)=>`<div class="risu-chat" data-chat-index="${i}" data-chat-id="${m.chatId}"><div class="regex-quote-block" style="height:50px">“${m.data.match(/"(.*)"/)[1]}”${dialogue}</div>${i===2?`<div>[상태] 체력 99${narration}</div>`:''}</div>`).join(''));},[tail('dialogue'),tail('narration')]);
     await page.waitForFunction(()=>window.requests.length===5,undefined,{timeout:12000});
     await page.waitForFunction(()=>document.querySelector('[data-chat-index="2"] [data-omnitts-kind="narration"]').style.display==='none');
@@ -279,7 +279,7 @@ test('restricted SafeDOM host binds module buttons, honors five slots, stop inte
       await window.updateTtsSettings({prefetch:0,narration:false,narrationVoice:window.ttsData().voices[0].key});
       const m={role:'char',chatId:'narration',data:'햇빛이 도서관을 비추었다.'};window.messages.push(m);
       const parent=document.createElement('div');parent.innerHTML=DOMPurify.sanitize(`<div class="risu-chat" data-chat-index="8"><p><em>햇빛이</em> 도서관을 비추었다.${tail}</p></div>`);
-      document.querySelector('.default-chat-screen').append(parent);window.narrationNode=parent.querySelector('[data-omnitts-play]');
+      document.querySelector('.default-chat-screen').append(parent);window.narrationNode=parent.querySelector('[data-omnitts-kind]');
     },tail('narration'));
     const narrationButton=page.locator('[data-chat-index="8"] [data-omnitts-kind="narration"]');
     const shown=()=>window.narrationNode.getAttribute('x-omnitts-bound')&&getComputedStyle(window.narrationNode).display!=='none';
@@ -292,7 +292,7 @@ test('restricted SafeDOM host binds module buttons, honors five slots, stop inte
     assert.equal(await page.evaluate(tail=>{
       // A streamed chunk redraws the line: the new button must be hidden before any scan can run.
       const p=document.createElement('p');p.innerHTML=DOMPurify.sanitize(`다음 줄.${tail}`);document.querySelector('[data-chat-index="8"]').append(p);
-      const display=getComputedStyle(p.querySelector('[data-omnitts-play]')).display;p.remove();return display;
+      const display=getComputedStyle(p.querySelector('[data-omnitts-kind]')).display;p.remove();return display;
     },tail('narration')),'none','a redrawn narration button never flashes');
     await page.evaluate(()=>window.updateTtsSettings({narration:true}));
     await page.waitForFunction(shown);
@@ -329,8 +329,8 @@ test('restricted SafeDOM host binds module buttons, honors five slots, stop inte
       parent.innerHTML=DOMPurify.sanitize(`<div class="risu-chat" data-chat-index="${window.messages.length-1}"><p>${lines[0]}${tail}</p><details><summary>접힘</summary><p>${lines[1]}${tail}</p><p>${lines[2]}${tail}</p></details><p>${lines[3]}${tail}</p></div>`);
       document.querySelector('.default-chat-screen').append(parent);
     },tail('narration'));
-    const folded=page.locator('[data-chat-index="9"] [data-omnitts-play]');
-    await page.waitForFunction(()=>[...document.querySelectorAll('[data-chat-index="9"] [data-omnitts-play]')].every(n=>n.getAttribute('x-omnitts-bound')));
+    const folded=page.locator('[data-chat-index="9"] [data-omnitts-kind]');
+    await page.waitForFunction(()=>[...document.querySelectorAll('[data-chat-index="9"] [data-omnitts-kind]')].every(n=>n.getAttribute('x-omnitts-bound')));
     await folded.first().click();
     await page.waitForFunction(()=>window.omniTts.current?.segment.text==='펼쳐진 첫 줄입니다.');
     assert.deepEqual(await page.evaluate(()=>window.omniTts.list.map(r=>r.segment.text)),['펼쳐진 첫 줄입니다.','펼쳐진 넷째 줄입니다.'],'folded lines stay out of the list and continuous reading');

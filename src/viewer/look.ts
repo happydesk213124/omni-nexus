@@ -188,13 +188,13 @@ export const STATIC_CSS = `
 [x-omni-vn] [data-vn-pop][x-vn-pop="copy"]{width:auto;height:auto;max-width:calc(100% - 24px);max-height:80%;overflow:auto;overscroll-behavior:contain;padding:10px;background:rgba(10,9,17,.95);pointer-events:auto;touch-action:pan-y}
 [x-omni-vn] [data-vn-pop][x-vn-pop="copy"] *{pointer-events:none}
 [x-omni-vn] [data-vn-pop] [x-vn-pop-note]{margin-top:8px;font-size:11px;line-height:1.5;color:#a59cb6}
-[x-omni-vn] [data-vn-pop] [data-omnitts-tail],[x-omni-vn] [data-vn-pop] [data-omnitts-play]{display:none!important}
+[x-omni-vn] [data-vn-pop] :is([data-omnitts-tail],[data-omnitts-kind],[data-omnitts-play]){display:none!important}
 [x-omni-vn] [data-vn-edit] [data-vn-wait]::before{content:"";display:inline-block;width:10px;height:10px;margin-right:7px;vertical-align:-1px;border-radius:50%;border:2px solid rgba(227,194,122,.25);border-top-color:var(--gold);animation:vn-spin .8s linear infinite}
 /* 편집's tabs: the reply, the bot's next message, the one after; one row, equal shares (a tap is told by its x). */
 [x-omni-vn] [data-vn-tabs]{display:flex;gap:4px;margin:8px 0 6px}
 [x-omni-vn] [data-vn-tabs] i{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;text-align:center;font-style:normal;font-size:10.5px;line-height:1.25;padding:5px 2px;border-radius:8px;cursor:pointer;color:#e9e3d3;border:1px solid rgba(255,255,255,.2);word-break:keep-all;overflow:hidden}
 [x-omni-vn] [data-vn-tabs] i[data-on]{color:#1a1408;background:var(--gold);border-color:var(--gold)}
-[x-omni-vn] [x-vn-st] [data-omnitts-tail],[x-omni-vn] [x-vn-st] [data-omnitts-play]{display:none!important}
+[x-omni-vn] [x-vn-st] :is([data-omnitts-tail],[data-omnitts-kind],[data-omnitts-play]){display:none!important}
 /* 요소 편집 in the top bar, left of ⚙ (the reader's place for it): there while 요소 is on or 편집 open, lit while open. */
 [x-omni-vn] [data-vn-act="eledit"]{display:none;flex:none;white-space:nowrap;font-size:12px}
 /* The folded picture's size, left of 요소 편집 while it is folded: a square as big as the step it is at (stageCss). */

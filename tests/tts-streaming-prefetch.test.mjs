@@ -47,7 +47,7 @@ test('a streaming reply is voiced ahead only up to its last finished line; OpenR
       }
       window.calls = [];
       window.chat = { id: 'chat', isStreaming: true, message: [{ role: 'char', chatId: 'm0', data: '' }] };
-      const tail = '<span data-omnitts-tail="1"><button type="button" data-omnitts-play="1" data-omnitts-kind="dialogue" title="재생" aria-label="재생"></button></span>';
+      const tail = '<button data-omnitts-kind="dialogue" title="재생"></button>';
       // What the module draws for the reply as it stands: a control after every line, the unfinished one too.
       window.write = text => {
         window.chat.message[0].data = text;

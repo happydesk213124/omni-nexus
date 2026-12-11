@@ -4,7 +4,7 @@ import { build } from 'esbuild';
 import { chromium } from 'playwright';
 
 /**
- * The chat control is a zero-width anchor, so a line that fills the message
+ * The chat control takes no room (its margins take its width back), so a line that fills the message
  * would hang it outside. The block keeps a gutter for it: at every length of
  * a paragraph, in every way a line can end, the control stays inside.
  */
@@ -19,7 +19,7 @@ test('a play control never hangs outside its message, however full its last line
     assert.ok(!ttsModule(ttsDefaults()).backgroundEmbedding.includes(TTS_GUTTER_CSS), 'off: no gutter, layout exactly as without TTS');
     assert.ok(ttsModule({ ...ttsDefaults(), controlGutter: true }).backgroundEmbedding.includes(TTS_GUTTER_CSS));
     await page.setContent(`<style>${TTS_MODULE_CSS}${TTS_GUTTER_CSS} body{margin:0;font:16px/1.6 sans-serif} #box{width:300px;padding:0;margin:20px;overflow:visible}</style><div id="box"></div>`);
-    const tail = '<span data-omnitts-tail="1"><button type="button" data-omnitts-play="1" data-omnitts-kind="narration"></button></span>';
+    const tail = '<button data-omnitts-kind="narration"></button>';
     const bad = await page.evaluate(tail => {
       const box = document.getElementById('box'), text = n => '가'.repeat(n), out = [];
       const shapes = {
@@ -31,7 +31,7 @@ test('a play control never hangs outside its message, however full its last line
       for (const [shape, make] of Object.entries(shapes)) for (let n = 1; n <= 80; n++) {
         box.innerHTML = make(n);
         const edge = box.getBoundingClientRect().right;
-        for (const button of box.querySelectorAll('[data-omnitts-play]')) { const over = button.getBoundingClientRect().right - edge; if (over > 0.5) out.push(`${shape}@${n}:+${Math.round(over)}px`); }
+        for (const button of box.querySelectorAll('[data-omnitts-kind]')) { const over = button.getBoundingClientRect().right - edge; if (over > 0.5) out.push(`${shape}@${n}:+${Math.round(over)}px`); }
       }
       return out;
     }, tail);
