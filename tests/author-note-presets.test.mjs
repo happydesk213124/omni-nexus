@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs';
 
 // 메인 태거 작가의 노트 presets: examples ship read-only, saved rows round-trip, examples never get stored.
 const bundle = await build({
-  stdin: { contents: `export {listAuthorNotePresets,saveAuthorNotePresets} from './src/services/author-note-presets';
-export {normalizeAuthorNotePresets,authorNotePresetExamples} from './src/domain/tagging/author-note-presets';
+  stdin: { contents: `export {listAuthorNotePresets,saveAuthorNotePresets,refreshPickedExampleNote} from './src/services/author-note-presets';
+export {normalizeAuthorNotePresets,authorNotePresetExamples,noteWordingKey,isFormerQualityNote} from './src/domain/tagging/author-note-presets';
 export {setPrompt,getPrompt} from './src/services/settings';
 export {exportSettingsFile,importSettingsFile,importPromptsFile} from './src/services/settings-transfer';
 export {promptText} from './src/config/prompts';`, resolveDir: process.cwd(), loader: 'ts' },
@@ -57,6 +57,45 @@ test('an older save (before 직접 입력) moves 「내 기존 노트」 into �
   const listed = await api.listAuthorNotePresets();
   assert.equal(listed.custom, 'the note before the update');
   assert.equal(listed.selected, 'example-cinematic', 'the note on screen is still the example it is');
+  kv.clear();
+});
+
+// Picking an example copies its text into the note, so rewording 퀄리티 향상 never reached a note picked before.
+test('퀄리티 향상 reworded: a note still in its older wording, letter for letter, takes the new one; anything else is left alone', async () => {
+  // The ten points as shipped from 2026-12-02 (a checkout may give the file CRLF: the note is the same note).
+  const former = readFileSync('tests/fixtures/quality-note-2026-12-02.txt', 'utf8');
+  const fresh = api.authorNotePresetExamples().find(row => row.id === 'example-quality').text;
+  assert.equal(api.noteWordingKey(former), '2622:a8yw88');
+  assert.equal(api.isFormerQualityNote(former), true);
+  assert.equal(api.isFormerQualityNote(fresh), false, 'the wording of now is not an older one');
+  const start = async (note, picker) => { kv.clear(); await api.setPrompt('author_note', note); if (picker) await api.saveAuthorNotePresets(picker); };
+
+  // Picked, untouched: rewritten, 직접 입력 as it was, the pick as it was; a second start changes nothing.
+  await start(former, { custom: 'my own rules', selected: 'example-quality' });
+  assert.equal(await api.refreshPickedExampleNote(), true);
+  assert.equal(await api.getPrompt('author_note'), fresh);
+  const after = await api.listAuthorNotePresets();
+  assert.deepEqual([after.custom, after.selected], ['my own rules', 'example-quality']);
+  assert.equal(await api.refreshPickedExampleNote(), false);
+
+  // One letter changed: the user's own writing now.
+  await start(former.replace('Korean', 'korean'), { custom: '', selected: 'example-quality' });
+  assert.equal(await api.refreshPickedExampleNote(), false);
+  assert.match(await api.getPrompt('author_note'), /^1 Speech text: korean/);
+
+  // The same words under another pick (직접 입력, another example): not ours to rewrite.
+  for (const selected of ['custom', 'example-cinematic']) {
+    await start(former, { custom: former, selected });
+    assert.equal(await api.refreshPickedExampleNote(), false, selected);
+    assert.equal(api.isFormerQualityNote(await api.getPrompt('author_note')), true);
+    assert.equal((await api.listAuthorNotePresets()).custom.trim(), former.replace(/\r\n/g, '\n').trim(), '직접 입력 is never touched');
+  }
+
+  // A save from before the picker (no pick recorded): rewritten, and the picker then reads the note as that example.
+  await start(former, null);
+  assert.equal(await api.refreshPickedExampleNote(), true);
+  const first = await api.listAuthorNotePresets();
+  assert.deepEqual([first.selected, first.custom], ['example-quality', '']);
   kv.clear();
 });
 

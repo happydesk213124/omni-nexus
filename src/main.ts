@@ -25,6 +25,7 @@ import { installChatOutputHub } from './services/chat-output';
 import { restorePendingShotAssets } from './storage/shot-character';
 import { installOmniViewer } from './viewer/omni-viewer';
 import { installQuickSetup } from './settings-ux/quick-setup';
+import { refreshPickedExampleNote } from './services/author-note-presets';
 
 // First of all: Risu's data permission, before any write could be the one its question fails (core/host.ts).
 void askDataPermission().catch(() => {});
@@ -41,6 +42,8 @@ installDeckCards();
 installNoteShortcut();
 void installOmniViewer().catch(error => dbg('viewer.boot', { message: String(error) }, 'warn'));
 void installQuickSetup({ ready }).catch(error => dbg('quick-setup.boot', { message: String(error) }, 'warn'));
+// A note still in an older wording of the 퀄리티 향상 example it was picked from takes the wording of now (author-note-presets).
+void ready().then(() => refreshPickedExampleNote()).then(done => { if (done) dbg('author-note.refreshed', { message: 'quality' }); }).catch(error => dbg('author-note.refresh', { message: String(error) }, 'warn'));
 // Shots saved but not registered when the app last closed (shot-character).
 void restorePendingShotAssets().catch(error => dbg('shot.pending.restore', { message: String(error) }, 'warn'));
 dbg('boot.loaded', { message: VERSION });

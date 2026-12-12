@@ -1,9 +1,9 @@
 import { AUTHOR_NOTE_PRESETS_KEY } from '../core/constants';
 import type { ApiResult } from '../core/types';
 import { promptText } from '../config/prompts';
-import { AUTHOR_NOTE_PRESET_TEXT_LIMIT, authorNotePresetExamples, normalizeAuthorNotePresets, type AuthorNotePreset } from '../domain/tagging/author-note-presets';
+import { AUTHOR_NOTE_PRESET_TEXT_LIMIT, authorNotePresetExamples, isFormerQualityNote, normalizeAuthorNotePresets, QUALITY_EXAMPLE_ID, type AuthorNotePreset } from '../domain/tagging/author-note-presets';
 import { psGet, psSet } from '../storage/device-store';
-import { getPrompt } from './settings';
+import { getPrompt, setPrompt } from './settings';
 
 const same = (a: string, b: string) => a.replace(/\r\n/g, '\n').trim() === b.replace(/\r\n/g, '\n').trim();
 const clipText = (value: unknown) => String(value ?? '').replace(/\r\n/g, '\n').slice(0, AUTHOR_NOTE_PRESET_TEXT_LIMIT);
@@ -72,6 +72,23 @@ export async function authorNotePresetText(id: string): Promise<string | null> {
   if (key === CUSTOM_NOTE_ID) return stored.custom;
   const row = [...stored.items, ...examples()].find(one => one.id === key);
   return row ? row.text : null;
+}
+
+/**
+ * 퀄리티 향상 was reworded: a note still holding one of its older wordings, letter for letter, takes the wording of
+ * now. Only with that example picked, or with no pick recorded yet (a save from before the picker, whose note is then
+ * read as that example). 직접 입력 is never touched, nor a note with another pick. Says whether the note was rewritten.
+ */
+export async function refreshPickedExampleNote(): Promise<boolean> {
+  if (!isFormerQualityNote(await getPrompt('author_note'))) return false;
+  const raw = await psGet(AUTHOR_NOTE_PRESETS_KEY);
+  const rec = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : null;
+  const picked = rec && typeof rec.custom === 'string' ? clipId(rec.selected) || CUSTOM_NOTE_ID : '';
+  if (picked && picked !== QUALITY_EXAMPLE_ID) return false;
+  const fresh = authorNotePresetExamples().find(row => row.id === QUALITY_EXAMPLE_ID)?.text;
+  if (!fresh) return false;
+  await setPrompt('author_note', fresh);
+  return true;
 }
 
 /** What a settings file carries: the saved presets, 직접 입력 and the pick (examples ship with the plugin). */

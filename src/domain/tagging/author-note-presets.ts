@@ -116,3 +116,20 @@ Give the place shots of its own when the text describes it or the scene moves.
 export function authorNotePresetExamples(): AuthorNotePreset[] {
   return EXAMPLES.map(([id, name, text]) => ({ id: `example-${id}`, name, text, builtin: true }));
 }
+
+/** A wording as a short key, its length and an FNV-1a of it: an older shipped wording is known by this without being carried. */
+export function noteWordingKey(text: unknown): string {
+  const note = String(text ?? '').replace(/\r\n/g, '\n').trim();
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < note.length; i++) { hash ^= note.charCodeAt(i); hash = Math.imul(hash, 0x01000193); }
+  return `${note.length}:${(hash >>> 0).toString(36)}`;
+}
+/**
+ * Every wording 퀄리티 향상 shipped with before 2026-12-13 (five, from its first to the ten points). Picking an example
+ * copies its text into the note, so a reworded example never reached a note picked earlier. A note that is one of these
+ * letter for letter is that copy, untouched: it takes the wording of now (services/author-note-presets.ts). A note
+ * edited by one letter is the user's own writing, matches none and is left alone.
+ */
+const QUALITY_FORMER: ReadonlySet<string> = new Set(['1484:196ijq1', '1625:kv40mt', '1717:1ccoaxs', '1843:139mwo7', '2622:a8yw88']);
+export const QUALITY_EXAMPLE_ID = 'example-quality';
+export const isFormerQualityNote = (text: unknown): boolean => QUALITY_FORMER.has(noteWordingKey(text));
