@@ -861,6 +861,8 @@ function v5NaturalHowTo(lang: 'en' | 'ja', complexity: boolean): string {
     `V5 shots${complexity ? ' (complexity dynamic or omitted)' : ''}: main \`natural\` = POSITIONS ONLY, who is where (left/right/front/behind, lying, standing, above); no acts, gaze or hands. Gaze, pose, hands, face and solo acts go in characters[].action as one comma string (no gaze/pose/left_hand keys); contact follows the source/target/mutual rules.`,
     "Never Korean or romanized display names in tags. Name others as one fused chunk, hair color + girl/boy + original tag with NO comma: right `looking at red hair girl's makima`, `facing black hair boy's monkey d. luffy`, `sitting on black hair boy's monkey d. luffy's hips`; wrong `looking at makima, red hair`, `facing him`, `on his hips`.",
     'Never him/her/his for other people. OC with no original: `brown hair girl` or `black hair 150cm boy`.',
+    // A hair colour beside someone drawn from the neck down draws the head back in (their own caption already goes without it).
+    'Someone whose head is cut off (head out of frame) is named by age band + gender alone: `sitting on adult man\'s hips`.',
     langLine,
     `V4 shots${complexity ? ' (complexity=simple)' : ''}: follow the Natural base mode message; English Danbooru-adjacent phrases.`,
   ].join('\n');
@@ -898,7 +900,7 @@ function naturalBaseSystemMessage(mode: NaturalBaseMode): string {
   if (mode === 'detailed') {
     return [
       'Natural base mode DETAILED. Every shot MUST include `natural`: a compact English phrase for the NovelAI base caption only (NOT Danbooru comma tags, NOT characters[].action).',
-      'Framing/vantage when useful (side view, close-up, viewed through, reflected in…), then each visible person left to right (or front to back): hair color + age band + gender, expression, clothing, pose/action as separate details.',
+      'Framing/vantage when useful (side view, close-up, viewed through, reflected in…), then each visible person left to right (or front to back): hair color + age band + gender (age band + gender alone when their head is cut off), expression, clothing, pose/action as separate details.',
       'Multi-person: NEVER names; use position (left girl, right boy) or hair. Shared action and lighting briefly.',
       'Telegraphic, objective. Example: `side view upper body, left red hair adult woman tense smile in coat pulling right blue hair teen boy startled arms pinned, warm cafe light`. ~12–28 words, English only.',
     ].join(' ');
@@ -906,7 +908,7 @@ function naturalBaseSystemMessage(mode: NaturalBaseMode): string {
   if (mode === 'supplement') {
     return [
       'Natural base mode SUPPLEMENT. Every shot MUST include `natural`: telegraphic English sentences for what tags cannot express (composition, framing, actions, atmosphere, lighting), for the NovelAI base caption only (NOT Danbooru comma tags, NOT characters[].action).',
-      'Multi-person: NEVER names; identify by position (left girl, bottom boy) or appearance. Give each person expression and clothing as distinct details, plus hair and pose unless obvious.',
+      'Multi-person: NEVER names; identify by position (left girl, bottom boy) or appearance. Give each person expression and clothing as distinct details, plus hair (only with their head in the picture) and pose unless obvious.',
       'Unusual framing welcome (viewed through, reflected in shards of a broken mirror, behind…). Minimal and objective, no interpretation.',
       'Example: `Side view, upper body. Left: adult woman with red hair, tense smile, coat, pulling. Right: teen boy with blue hair, startled face, arms pinned. Warm cafe lighting.` ~2–5 short sentences, English only.',
     ].join(' ');
@@ -914,6 +916,6 @@ function naturalBaseSystemMessage(mode: NaturalBaseMode): string {
   // short (default)
   return [
     'Natural base mode SHORT. Every shot MUST include `natural`: a short English natural-language phrase for NovelAI base caption only (NOT Danbooru comma tags, NOT characters[].action).',
-    'Include hair color + age band + gender for each visible person, plus the shared action. Example: `red hair adult woman forced hug blue hair boy`. Keep ~6–20 words, English only.',
+    'Include hair color + age band + gender for each visible person (age band + gender alone when their head is cut off), plus the shared action. Example: `red hair adult woman forced hug blue hair boy`. Keep ~6–20 words, English only.',
   ].join(' ');
 }

@@ -38,25 +38,35 @@ export function normalizeAuthorNotePresets(raw: unknown): AuthorNotePreset[] {
 // does. Names stay Korean; they are UI labels. POV is not here: it has a note of its own (프롬프트 › 내 시점 (pov) 노트),
 // read only on the replies drawn through the user's eyes.
 type Example = [id: string, name: string, text: string];
-const EXAMPLES: Example[] = [
-  // The user's quality pass, word for word as they gave it (2026-12-02: ten points, 9 posture and 10 ongoing
-  // penetration added); English by request, it rides along on every tagging call.
-  ['quality', '퀄리티 향상', `1 Speech text: Korean, ≤6 chars, fits context.
-2 Continuity: keep pose, sex position, location (e.g. bed) and wear_state across shots; no random stand/sit jumps, no clothes coming back.
-3 Main prompt (natural language): describe layout, poses, hand positions, actions and camera like a hand-made render. Camera view (upper body, dutch angle, from above...) goes in BOTH main and character prompts; vary angles, pick the exact one needed (high/low). Face focus -> close-up. Aroused or ecstatic faces: use heart eyes often, written as "heart-shaped pupils" + a detailed expression.
+// The user's quality pass (2026-12-13: their own wording made shorter, no instruction dropped; 11 names a person
+// whose head is cut off without their hair). English by request, it rides along on every tagging call.
+const QUALITY = `Goal: intensely arousing images with striking composition and mood.
+1 Speech: Korean, ≤6 chars, fits context.
+2 Continuity: pose, sex position, location (e.g. bed) and wear_state carry across shots; no random stand/sit jumps, no clothes coming back.
+3 Main prompt (natural language): layout, poses, hand positions, actions, camera, like a hand-made render. Camera view (upper body, dutch angle, from above...) in BOTH main and character prompts; vary angles, pick the exact one (high/low). Face focus -> close-up. Aroused/ecstatic faces: often heart eyes, as "heart-shaped pupils" + a detailed expression.
 4 Character tags:
-- appearance: always hair_color + hair_style (infer if unknown, e.g. blue clothes -> blue hair); never expressions.
-- expression/gaze/pose -> action (e.g. "looking at brown hair boy").
-- mostly upper body -> add 2::upper body:: to action.
-- seen from behind -> add 2::back head::, "2::back view::" to action.
+- appearance: always hair_color + hair_style (unknown: infer, blue clothes -> blue hair); never expressions.
+- expression/gaze/pose -> action ("looking at brown hair boy").
+- bottoms fully out of the picture -> 2::upper body:: in action; bottoms may show -> "upper body shot" instead.
+- seen from behind -> 2::back head::, 2::back view:: in action.
 - register every new character/animal/creature/monster; original = Danbooru "character (series)".
-5 Contact: source = performer; target = receiver, with the EXACT same English verb (no passive/names, never "being sucked"); mutual = both at once. Expression/gaze/posture stay in action; no unmentioned acts.
-6 NSFW: position + NSFW tags in mutual; carry positions over from prior shots; insertion -> "deep penetration"; facing -> "face to face"; when an x-ray view would make the shot hotter, add 2::x-ray:: to the receiving chara's action (judge per shot, not always).
-7 Structure: spread "line" (L12, L15...) evenly, no bias; precise location ("on bed") so no one stands by accident; keep character coords far apart (real hitboxes), too close merges tags into malformed bodies.
-8 Apply "motion blur" to dynamic scenes.
-Goal: intensely arousing images with striking composition and mood.
-9 - Posture: every character's action must include one body-posture tag (standing, sitting, kneeling, squatting, all fours, or lying with on back / on stomach / on side), even in close-up, portrait or face-only shots where the body is out of frame. "Omit out-of-frame details" never applies to posture. Keep the previous shot's posture unless the message changes it.
-10 - Ongoing penetration: once penetration starts it continues in every later shot until the message says it ends (pulls out, finishes, separates). While it continues, BOTH participants' action must include "deep penetration, 2::sex::", even when the shot is about another act (kissing, breast sucking, groping) or is a close-up. The source/target/mutual key stays with that other act; penetration goes in action as plain tags, never dropped for lack of a key.`],
+5 Contact: source = performer, target = receiver, the EXACT same English verb (no passive, no names, never "being sucked"); mutual = both at once. Expression/gaze/posture stay in action; no unmentioned acts.
+6 NSFW: position + NSFW tags in mutual; carry positions over from prior shots; insertion -> "deep penetration"; facing -> "face to face"; when x-ray would make the shot hotter, 2::x-ray:: in the receiver's action (judge per shot, not always).
+7 Structure: spread "line" (L12, L15...) evenly, no bias; exact location ("on bed") so no one stands by accident; character coords far apart (real hitboxes): too close merges tags into malformed bodies.
+8 Dynamic scenes: "motion blur".
+9 Posture: every character's action has one posture tag (standing, sitting, kneeling, squatting, all fours, or lying + on back / on stomach / on side), even in close-up, portrait or face-only shots with the body out of frame; "omit out-of-frame details" never applies to posture. Keep the previous shot's posture unless the message changes it.
+10 Ongoing penetration: once started, it continues in every later shot until the message ends it (pulls out, finishes, separates). Meanwhile BOTH participants' action has "deep penetration, 2::sex::", even in a close-up or a shot about another act (kissing, breast sucking, groping). The source/target/mutual key stays with that other act; penetration is plain tags in action, never dropped for lack of a key.
+11 Head cut off (head out of frame): natural and other people's actions name that person by age + gender only ("adult man", "adult woman").`;
+// The user's junction / cross-section rules (2026-12-13), made shorter the same way. A pick of its own: they cost
+// tokens on every tagging call and are not for every chat.
+const QUALITY_SECTION = `12 Junction / cross-section: in sex with vaginal or anal penetration, creampie, or tongue inserted into vagina or anus, add a dedicated junction or cross-section panel when it fits the sequence.
+- These panels: extreme close-up on the junction point; insertion clearly shown (shaft gripped by labia/anus, or tongue tip entering); side view or slight low angle preferred; simple or blurred background.
+- Internal shots: cutaway or cross-section showing the penis or semen inside the vagina or anus. Creampie (vaginal or anal): semen coats the inner walls and the penis surface. Vaginal creampie: semen may be near the cervix, never only on the uterus with clean vaginal walls; naturally spread.
+- Oral/fellatio: a mouth-and-throat cutaway or cross-section is allowed when it fits; never a vaginal or anal cross-section in an oral panel.
+- Other panels: the normal framing rules above.`;
+const EXAMPLES: Example[] = [
+  ['quality', '퀄리티 향상', QUALITY],
+  ['quality-section', '퀄리티 향상 + 단면도', `${QUALITY}\n${QUALITY_SECTION}`],
   ['cinematic', '영화 같은 연출', `[Cinematic]
 Cut the reply's shots like a film: no two neighbouring shots share a framing or an angle.
 - Opening or a new place: wide shot or full body from a readable angle (from above, from side); location names the place, the time and the light.

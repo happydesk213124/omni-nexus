@@ -19,9 +19,9 @@ const kv = new Map();
 globalThis.__INLAY_NATIVE_PROMPTS__ = { author_note: readFileSync('prompts/author_note.txt', 'utf8') };
 globalThis.risuai = { pluginStorage: { getItem: async k => kv.get(k), setItem: async (k, v) => kv.set(k, v), removeItem: async k => kv.delete(k) } };
 
-test('examples: 퀄리티 향상 and the six for 2.0; none about POV (it has a note of its own)', () => {
+test('examples: 퀄리티 향상, the same with 단면도, and the six for 2.0; none about POV (it has a note of its own)', () => {
   const examples = api.authorNotePresetExamples();
-  assert.deepEqual(examples.map(row => row.id), ['example-quality', 'example-cinematic', 'example-emotion', 'example-romance', 'example-action', 'example-daily', 'example-scenery']);
+  assert.deepEqual(examples.map(row => row.id), ['example-quality', 'example-quality-section', 'example-cinematic', 'example-emotion', 'example-romance', 'example-action', 'example-daily', 'example-scenery']);
   assert.ok(examples.every(row => row.builtin && row.id.startsWith('example-') && row.text.length > 100));
   // POV lives in 내 시점 노트: no example tells the tagger where the viewpoint person goes.
   assert.doesNotMatch(examples.map(row => row.text).join('\n'), /viewpoint person|pov hands|pov crotch/);

@@ -1,6 +1,6 @@
 import { dbg } from '../core/debug';
 import { sleep } from '../core/util/async';
-import { estimateTokens, JEV_OPENROUTER, planQuickSetup, QUALITY_PRESET_ID, quickComicShareOf, quickImagesOf, quickNaiVerOf, quickPovShareOf, quickStepSkipped, type QuickAnswers, type QuickFeature, type QuickKey, type QuickPlan, type QuickStep } from '../domain/quick-setup';
+import { estimateTokens, JEV_OPENROUTER, planQuickSetup, QUALITY_PRESET_IDS, quickComicShareOf, quickImagesOf, quickNaiVerOf, quickPovShareOf, quickQualityOf, quickStepSkipped, type QuickAnswers, type QuickFeature, type QuickKey, type QuickPlan, type QuickStep } from '../domain/quick-setup';
 import { authorNotePresetExamples } from '../domain/tagging/author-note-presets';
 import { comicGenOn } from '../domain/comic/kind';
 import { soundDefaults } from '../config/sound-defaults';
@@ -34,7 +34,10 @@ interface NoteListing { selected?: string; custom?: string; items?: Array<{ id: 
 const notes = (actions: Actions): Promise<NoteListing | null> => actions.request('/v1/author-note-presets').then(value => value && typeof value === 'object' ? value as NoteListing : null, () => null);
 const loose = (value: unknown): Loose => value && typeof value === 'object' ? value as Loose : {};
 const settingsActions = (): Actions | undefined => Reflect.get(globalThis, '__OMNI_SETTINGS_ACTIONS__') as Actions | undefined;
-const QUALITY_TEXT = authorNotePresetExamples().find(row => row.id === QUALITY_PRESET_ID)?.text || '';
+const shipped = (id: string): string => authorNotePresetExamples().find(row => row.id === id)?.text || '';
+/** The two notes 빠른 설정 can pick, as shipped: what is written when the listing cannot be read, and what the token count is of. */
+const QUALITY_TEXTS = { quality: shipped(QUALITY_PRESET_IDS.quality), section: shipped(QUALITY_PRESET_IDS.section) };
+const qualityTokens = () => ({ quality: estimateTokens(QUALITY_TEXTS.quality), section: estimateTokens(QUALITY_TEXTS.section) });
 const helperDefaults = () => ({ endpoint: defaultEndpointForProvider('openrouter'), model: llmModelPlaceholder('openrouter') });
 const KEY_IDS: readonly QuickKey[] = ['naiKey', 'routerKey', 'fishKey'];
 
@@ -70,7 +73,7 @@ async function currentAnswers(actions: Actions): Promise<{ answers: QuickAnswers
       // Off, a share picked before (between never and always) still says how often it was; otherwise turning it on
       // starts at 가끔, not every reply (the settings fill a missing share in as 100, 1.x's "on").
       povShare: card.pov_mode === true || (Number(card.pov_ratio) > 0 && Number(card.pov_ratio) < 100) ? quickPovShareOf(card.pov_ratio) : 25,
-      quality: listing?.selected === QUALITY_PRESET_ID,
+      quality: quickQualityOf(listing?.selected),
       ttsAuto: tts.settings.autoReply === true,
       narration: tts.settings.narration !== false,
       voicePick: tts.settings.defaultOnly === true ? 'default' : 'model',
@@ -121,13 +124,15 @@ async function apply(actions: Actions, a: QuickAnswers, opened: QuickAnswers): P
     ...(plan.sound.embedKey ? { embed: { ...sound.embed, provider: 'openrouter', model: sound.embed.provider === 'openrouter' ? sound.embed.model : soundDefaults().embed.model, key: plan.sound.embedKey } } : {}) });
   await updateEmotionSettings({ enabled: plan.emotion.enabled });
   await saveViewerPrefs({ bgPick: plan.viewer.bgPick });
-  // 퀄리티 향상 is the tagger's author's note preset: on, its text is the note; off, 직접 입력 comes back as it was.
+  // 퀄리티 향상 (with or without 단면도) is the tagger's author's note preset: picked, its text is the note; 선택 안 함
+  // after one of the two, 직접 입력 comes back as it was. Any other note (직접 입력, another preset) is left alone.
   const listing = await notes(actions);
-  if (plan.quality) {
-    await actions.request('/v1/prompts/author_note', { text: listing?.items?.find(row => row.id === QUALITY_PRESET_ID)?.text || QUALITY_TEXT });
-    await actions.request('/v1/author-note-presets', { selected: QUALITY_PRESET_ID });
-  } else if (listing?.selected === QUALITY_PRESET_ID) {
-    await actions.request('/v1/prompts/author_note', { text: String(listing.custom || '') });
+  if (plan.quality !== 'off') {
+    const id = QUALITY_PRESET_IDS[plan.quality];
+    await actions.request('/v1/prompts/author_note', { text: listing?.items?.find(row => row.id === id)?.text || QUALITY_TEXTS[plan.quality] });
+    await actions.request('/v1/author-note-presets', { selected: id });
+  } else if (quickQualityOf(listing?.selected) !== 'off') {
+    await actions.request('/v1/prompts/author_note', { text: String(listing?.custom || '') });
     await actions.request('/v1/author-note-presets', { selected: 'custom' });
   }
   await psSet(QUICK_SETUP_KEY, { at: Date.now() });
@@ -136,7 +141,7 @@ async function apply(actions: Actions, a: QuickAnswers, opened: QuickAnswers): P
 }
 
 /** What the 2.0 window's 빠른 설정 place is made of (src/ui2/setup.ts): the same reading, check and save as the sheet below. */
-export { apply as applyQuickSetup, checkKey as checkQuickKey, currentAnswers as quickAnswersNow, failure as quickFailure, helperDefaults as quickHelperDefaults, settingsActions as quickActions, QUALITY_TEXT as QUICK_QUALITY_TEXT };
+export { apply as applyQuickSetup, checkKey as checkQuickKey, currentAnswers as quickAnswersNow, failure as quickFailure, helperDefaults as quickHelperDefaults, settingsActions as quickActions, qualityTokens as quickQualityTokens };
 
 /** The 2.0 window shows 빠른 설정 as one of its places: it says how to go there, and the sheet below is then not built. */
 let place: (() => void) | undefined;
@@ -161,7 +166,7 @@ export async function openQuickSetup(): Promise<void> {
   const idle = (): QuickCheck => ({ state: 'idle', text: '' });
   const checks: Record<QuickKey, QuickCheck> = { naiKey: idle(), routerKey: idle(), fishKey: idle() };
   const shown: Record<QuickKey, boolean> = { naiKey: false, routerKey: false, fishKey: false };
-  const view = (): QuickView => ({ step, answers, initial: opened, saved, checks, shown, qualityTokens: estimateTokens(QUALITY_TEXT), helperDefault: helperDefaults().model });
+  const view = (): QuickView => ({ step, answers, initial: opened, saved, checks, shown, qualityTokens: qualityTokens(), helperDefault: helperDefaults().model });
   const body = () => card.querySelector<HTMLElement>('.nx-qs-body');
 
   /** Draws the window again. The window itself never changes size; the same step keeps its scroll, a new one starts at the top. */

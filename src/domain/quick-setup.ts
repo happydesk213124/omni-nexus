@@ -30,8 +30,8 @@ export interface QuickAnswers {
   pov: boolean;
   /** With 내 시점 on: the share of replies given it (card.pov_ratio, domain/character/pov-share.ts). */
   povShare: 25 | 50 | 75 | 100;
-  /** The 퀄리티 향상 author's note for the main tagger. */
-  quality: boolean;
+  /** The main tagger's author's note: none of ours (선택 안 함), 퀄리티 향상, or the same with the junction / cross-section rules. */
+  quality: QuickQuality;
   /** TTS: a new reply is read at once (else only when ▶ is pressed). */
   ttsAuto: boolean;
   /** TTS: narration is read too (else the spoken lines alone). */
@@ -48,6 +48,7 @@ export interface QuickAnswers {
   naiVer?: QuickNaiVer;
 }
 export type QuickNaiVer = 'preset' | 'v5' | 'v4' | 'auto';
+export type QuickQuality = 'off' | 'quality' | 'section';
 /** The answer the two saved switches read as: 항상 V5만 wins over the per-scene choice, as routing.ts has it. */
 export const quickNaiVerOf = (card: Record<string, unknown>): QuickNaiVer => (card.nai5_only === true ? 'v5' : card.nai4_only === true ? 'v4' : card.nai5_first === true ? 'auto' : 'preset');
 export interface QuickPlan {
@@ -56,13 +57,19 @@ export interface QuickPlan {
   sound: { bgmEnabled: boolean; sfxEnabled: boolean; sfxMatcher?: QuickAnswers['sfxMatcher']; embedKey?: string };
   emotion: { enabled: boolean };
   viewer: { bgPick: 'auto' | 'jev' | 'embedding' };
-  quality: boolean;
+  quality: QuickQuality;
 }
 
 /** JEV through OpenRouter, as the TTS model settings fill it in. */
 export const JEV_OPENROUTER = { url: 'https://openrouter.ai/api/alpha/decisions', model: 'typesafe/jev-1.13', format: 'openrouter' } as const;
 /** The 퀄리티 향상 example's id among the author's note presets. */
 export const QUALITY_PRESET_ID = 'example-quality';
+/** The author's note preset each answer picks: 퀄리티 향상, and the same with the junction / cross-section rules. */
+export const QUALITY_PRESET_IDS: Record<Exclude<QuickQuality, 'off'>, string> = { quality: QUALITY_PRESET_ID, section: 'example-quality-section' };
+/** The answer a picked preset reads as: anything but the two (직접 입력, another example, a saved preset) is 선택 안 함. */
+export const quickQualityOf = (selected: unknown): QuickQuality => (selected === QUALITY_PRESET_IDS.section ? 'section' : selected === QUALITY_PRESET_IDS.quality ? 'quality' : 'off');
+/** A saved answer as one of the three (an older caller's true / false reads as 퀄리티 향상 / 선택 안 함). */
+export const quickQuality = (value: unknown): QuickQuality => (value === 'section' ? 'section' : value === 'quality' || value === true ? 'quality' : 'off');
 
 export const QUICK_IMAGES: Record<QuickAnswers['images'], readonly [number, number]> = { 1: [1, 1], 2: [1, 2], 3: [2, 3], 4: [3, 4] };
 /** The images-per-reply answer a saved minimum and maximum read as. */
@@ -157,7 +164,7 @@ export function planQuickSetup(a: QuickAnswers, helper: { endpoint: string; mode
     sound: { bgmEnabled: has(a, 'bgm'), sfxEnabled: has(a, 'sfx'), ...(has(a, 'sfx') && !kept('sfxMatcher') ? { sfxMatcher: a.sfxMatcher } : {}), ...(embeds && router ? { embedKey: router } : {}) },
     emotion: { enabled: has(a, 'viewer') },
     viewer: { bgPick: a.picker === 'off' ? 'auto' : a.picker },
-    quality: a.quality,
+    quality: quickQuality(a.quality),
   };
 }
 

@@ -1,5 +1,5 @@
-import { estimateTokens, quickComics, quickDraws, quickKeyNeeds, quickPicks, type QuickAnswers, type QuickFeature, type QuickKey } from '../domain/quick-setup';
-import { applyQuickSetup, checkQuickKey, quickActions, quickAnswersNow, quickFailure, quickHelperDefaults, QUICK_QUALITY_TEXT } from '../settings-ux/quick-setup';
+import { quickComics, quickDraws, quickKeyNeeds, quickPicks, type QuickAnswers, type QuickFeature, type QuickKey } from '../domain/quick-setup';
+import { applyQuickSetup, checkQuickKey, quickActions, quickAnswersNow, quickFailure, quickHelperDefaults, quickQualityTokens } from '../settings-ux/quick-setup';
 import { keyCardState, missingKeys, QUICK_PRESETS, reviewGroups, type QuickCheck, type QuickView } from '../settings-ux/quick-setup-view';
 import { rosterStoreMode, type RosterStoreMode } from '../services/roster-store';
 import type { ShellRow } from './binds';
@@ -23,9 +23,9 @@ const KEY_ROWS: Record<QuickKey, [row: string, name: string, paste: string]> = {
   fishKey: ['qsFishKey', 'Fish Audio', '32자리 키 붙여 넣기'],
 };
 const CHOICES: Partial<Record<keyof QuickAnswers, readonly string[]>> = {
-  tagMode: ['stream', 'tagger'], sfxMatcher: ['auto', 'embedding-only', 'tag'], helper: ['aux', 'main', 'custom'], picker: ['jev', 'embedding', 'off'], voicePick: ['default', 'model'], naiVer: ['preset', 'v5', 'v4', 'auto'],
+  tagMode: ['stream', 'tagger'], sfxMatcher: ['auto', 'embedding-only', 'tag'], helper: ['aux', 'main', 'custom'], picker: ['jev', 'embedding', 'off'], voicePick: ['default', 'model'], naiVer: ['preset', 'v5', 'v4', 'auto'], quality: ['off', 'quality', 'section'],
 };
-const FLAGS: readonly (keyof QuickAnswers)[] = ['speech', 'pov', 'quality', 'ttsAuto', 'narration'];
+const FLAGS: readonly (keyof QuickAnswers)[] = ['speech', 'pov', 'ttsAuto', 'narration'];
 const esc = (text: unknown): string => String(text ?? '').replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char] || char));
 const idle = (): QuickCheck => ({ state: 'idle', text: '' });
 
@@ -51,7 +51,7 @@ export async function loadSetup(changed: () => void): Promise<void> {
 
 const view = (): QuickView | null => (now && opened ? {
   step: 'review', answers: now.answers, initial: opened, saved: now.saved, checks, shown: { naiKey: false, routerKey: false, fishKey: false },
-  qualityTokens: estimateTokens(QUICK_QUALITY_TEXT), helperDefault: quickHelperDefaults().model,
+  qualityTokens: quickQualityTokens(), helperDefault: quickHelperDefaults().model,
 } : null);
 
 addStore('qs', {
@@ -116,7 +116,9 @@ export function setupRows(R: Record<string, ShellRow>): void {
   }
   const model = R.qsHelperModel as Row | undefined, quality = R.qsQuality as Row | undefined;
   if (model) model.ph = `${v.helperDefault} · 비우면 이 모델`;
-  if (quality) quality.note = `태그를 만들 때마다 약 ${v.qualityTokens.toLocaleString('ko-KR')} 토큰을 더 써요`;
+  // The count is of the note picked: 선택 안 함 adds nothing of ours.
+  const picked = v.answers.quality === 'section' || v.answers.quality === 'quality' ? v.qualityTokens[v.answers.quality] : 0;
+  if (quality) quality.note = picked ? `태그를 만들 때마다 약 ${picked.toLocaleString('ko-KR')} 토큰을 더 써요` : '토큰을 더 쓰지 않아요';
 }
 
 /** 한 번에 고르기: the switches are set as that button names them; the other answers stay. */

@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 
-const built = await build({ stdin: { contents: "export * from './src/domain/quick-setup';export {authorNotePresetExamples} from './src/domain/tagging/author-note-presets';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node' });
+const built = await build({ stdin: { contents: "export * from './src/domain/quick-setup';export {authorNotePresetExamples} from './src/domain/tagging/author-note-presets';export {paneBody,reviewGroups} from './src/settings-ux/quick-setup-view';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node' });
 const api = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
 
 const helper = { endpoint: 'https://openrouter.ai/api/v1/chat/completions', model: 'openai/gpt-4o-mini' };
-const base = { features: ['image'], naiKey: '', fishKey: '', routerKey: '', tagMode: 'stream', helper: 'aux', helperModel: '', picker: 'off', images: 3, comicShare: 50, speech: true, quality: false, ttsAuto: false, narration: true, sfxMatcher: 'auto' };
+const base = { features: ['image'], naiKey: '', fishKey: '', routerKey: '', tagMode: 'stream', helper: 'aux', helperModel: '', picker: 'off', images: 3, comicShare: 50, speech: true, quality: 'off', ttsAuto: false, narration: true, sfxMatcher: 'auto' };
 const plan = (extra, opened) => api.planQuickSetup({ ...base, ...extra }, helper, opened);
 
 test('⚡ 빠른 설정: illustrations by streaming tags, two to three a reply, the helper model as Risu has it', () => {
@@ -118,16 +118,44 @@ test('one OpenRouter key: the helper model, JEV or embedding; keys typed are wri
 test('퀄리티 향상: its text, and about how many tokens it adds', () => {
   const quality = api.authorNotePresetExamples().find(row => row.id === api.QUALITY_PRESET_ID);
   assert.ok(quality, 'the example is there to pick');
-  assert.match(quality.text, /2::back head::, "2::back view::"/);
-  assert.match(quality.text, /8 Apply "motion blur" to dynamic scenes\./);
-  // Ten points (2026-12-02): 9 keeps a posture in every action, 10 keeps an ongoing penetration in every later shot.
-  assert.match(quality.text, /9 - Posture: every character's action must include one body-posture tag/);
-  assert.match(quality.text, /never dropped for lack of a key\.$/);
+  assert.match(quality.text, /2::back head::, 2::back view::/);
+  assert.match(quality.text, /^8 Dynamic scenes: "motion blur"\.$/m);
+  // Eleven points (2026-12-13, the user's wording made shorter): 9 keeps a posture in every action, 10 an ongoing
+  // penetration in every later shot, 11 names someone whose head is cut off without their hair.
+  assert.match(quality.text, /^9 Posture: every character's action has one posture tag/m);
+  assert.match(quality.text, /never dropped for lack of a key\.$/m);
+  assert.match(quality.text, /^11 Head cut off \(head out of frame\): .*age \+ gender only \("adult man", "adult woman"\)\.$/m);
+  // `upper body` holds the bottoms back, `upper body shot` sends them (frame.ts): the note says which is which.
+  assert.match(quality.text, /bottoms fully out of the picture -> 2::upper body:: in action; bottoms may show -> "upper body shot" instead\./);
+  assert.doesNotMatch(quality.text, /cross-section/, 'the junction rules are the other pick');
   const tokens = api.estimateTokens(quality.text);
   assert.ok(tokens > 400 && tokens < 1200, String(tokens));
   assert.equal(api.estimateTokens('abcd'.repeat(10)), 10);
   assert.equal(api.estimateTokens('가나다'), 3);
-  assert.equal(plan({ quality: true }).quality, true);
+});
+
+test('퀄리티 향상 프롬프트 is one of three: 선택 안 함, 퀄리티 향상, 퀄리티 향상 + 단면도', () => {
+  const examples = api.authorNotePresetExamples();
+  const quality = examples.find(row => row.id === api.QUALITY_PRESET_IDS.quality), section = examples.find(row => row.id === api.QUALITY_PRESET_IDS.section);
+  assert.equal(api.QUALITY_PRESET_IDS.quality, api.QUALITY_PRESET_ID);
+  assert.equal(section?.name, '퀄리티 향상 + 단면도');
+  // The second is the first with the junction / cross-section rules after it, word for word.
+  assert.ok(section.text.startsWith(`${quality.text}\n12 Junction / cross-section:`));
+  assert.match(section.text, /never a vaginal or anal cross-section in an oral panel\./);
+  assert.ok(api.estimateTokens(section.text) > api.estimateTokens(quality.text) + 100);
+  // The answer the picked preset reads as: anything else (직접 입력, another example, a saved preset) is 선택 안 함.
+  assert.deepEqual(['example-quality', 'example-quality-section', 'custom', 'example-cinematic', 'mine', undefined].map(api.quickQualityOf), ['quality', 'section', 'off', 'off', 'off', 'off']);
+  assert.deepEqual(['off', 'quality', 'section'].map(quality => plan({ quality }).quality), ['off', 'quality', 'section']);
+  // An answer from before the choice (a switch): on was 퀄리티 향상.
+  assert.deepEqual([true, false, undefined].map(quality => plan({ quality }).quality), ['quality', 'off', 'off']);
+  // The sheet asks it as three buttons, the picked one pressed, each note with its own token count; the review says which.
+  const view = quality => ({ step: 'draw', answers: { ...base, quality }, initial: { ...base }, saved: {}, checks: {}, shown: {}, qualityTokens: { quality: 700, section: 900 }, helperDefault: '' });
+  const buttons = html => [...html.matchAll(/data-qs-choice="quality" data-value="([^"]+)" aria-pressed="(true|false)"/g)].map(hit => [hit[1], hit[2]]);
+  assert.deepEqual(buttons(api.paneBody(view('section'))), [['off', 'false'], ['quality', 'false'], ['section', 'true']]);
+  assert.deepEqual(buttons(api.paneBody(view('off'))), [['off', 'true'], ['quality', 'false'], ['section', 'false']]);
+  assert.match(api.paneBody(view('off')), /약 700 토큰 더 씀[\s\S]*약 900 토큰 더 씀/);
+  const line = quality => api.reviewGroups({ ...base, quality }, base, '')[0].lines.find(row => row.label === '퀄리티 향상');
+  assert.deepEqual(['off', 'quality', 'section'].map(quality => [line(quality).value, line(quality).changed]), [['선택 안 함', false], ['퀄리티 향상', true], ['퀄리티 향상 + 단면도', true]]);
 });
 
 test('내 시점 비율: 가끔 · 반반 · 자주 · 전부 is the share of replies; one left as it opened keeps a finer saved share', () => {

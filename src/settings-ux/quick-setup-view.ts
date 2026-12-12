@@ -1,4 +1,4 @@
-import { QUICK_STEPS, quickComics, quickDraws, quickKeyLooksRight, quickKeyNeeds, quickPicks, quickStepSkipped, type QuickAnswers, type QuickFeature, type QuickKey, type QuickNaiVer, type QuickStep } from '../domain/quick-setup';
+import { QUICK_STEPS, quickComics, quickDraws, quickKeyLooksRight, quickKeyNeeds, quickPicks, quickStepSkipped, type QuickAnswers, type QuickFeature, type QuickKey, type QuickNaiVer, type QuickQuality, type QuickStep } from '../domain/quick-setup';
 
 /**
  * ⚡ 빠른 설정's look: one window over the settings, the same size from the first step to the last (it once grew and
@@ -28,7 +28,8 @@ export interface QuickView {
   checks: Record<QuickKey, QuickCheck>;
   /** Keys shown as typed (👁). */
   shown: Record<QuickKey, boolean>;
-  qualityTokens: number;
+  /** About how many tokens each of the two notes adds to a tagging call. */
+  qualityTokens: { quality: number; section: number };
   /** The helper model used when 직접's model field is left empty. */
   helperDefault: string;
 }
@@ -87,9 +88,10 @@ function drawPane(v: QuickView): string {
     comic ? ask('comicShare', '그림 중 만화는 얼마나', a.comicShare, [[25, '가끔', '4장 중 1장쯤'], [50, '반반', '대표 장면은 삽화'], [75, '자주', '4장 중 3장쯤'], [100, '전부 만화', '삽화 없이']], '', 4) : '',
     comic ? ask('speech', '만화 말풍선', a.speech, [[true, '대사 넣기', '말풍선에 짧은 대사'], [false, '무대사', '표정과 행동만']], '', 2) : '',
     ask('quality', '퀄리티 향상 프롬프트', a.quality, [
-      [true, '켜기', `구도·연속성·인물 태그 규칙 · 성인 묘사 규칙 포함 · 태그 만들 때마다 약 ${v.qualityTokens.toLocaleString('ko-KR')} 토큰 더 씀`],
-      [false, '끄기', '기본 프롬프트만'],
-    ], '', 2),
+      ['off', '선택 안 함', '지금 작가의 노트 그대로'],
+      ['quality', '퀄리티 향상', `구도·연속성·인물 태그 규칙 · 성인 묘사 규칙 포함 · 태그 만들 때마다 약 ${v.qualityTokens.quality.toLocaleString('ko-KR')} 토큰 더 씀`],
+      ['section', '퀄리티 향상 + 단면도', `위 규칙에 삽입 장면의 접합부·단면도 컷 규칙까지 · 약 ${v.qualityTokens.section.toLocaleString('ko-KR')} 토큰 더 씀`],
+    ], '', 3),
   ].filter(Boolean).join('');
 }
 
@@ -167,6 +169,7 @@ export function missingKeys(v: Pick<QuickView, 'answers' | 'saved'>): string[] {
 
 // ── review ──
 const IMAGES_TEXT: Record<QuickAnswers['images'], string> = { 1: '1장', 2: '1~2장', 3: '2~3장', 4: '3~4장' };
+const QUALITY_TEXT: Record<QuickQuality, string> = { off: '선택 안 함', quality: '퀄리티 향상', section: '퀄리티 향상 + 단면도' };
 const NAI_VER_TEXT: Record<QuickNaiVer, string> = { preset: '안 씀', v5: 'V5 항상', v4: 'V4.5 항상', auto: 'LLM이 알아서' };
 interface ReviewLine { label: string; value: string; changed: boolean }
 /** What will be set, in groups; a line whose answer differs from the one the sheet opened with is `changed`. */
@@ -182,7 +185,7 @@ export function reviewGroups(a: QuickAnswers, initial: QuickAnswers, helperDefau
     ...(quickComics(a) ? [line('만화 비율', x => `${x.comicShare}%`), line('말풍선', x => x.speech ? '대사 넣기' : '무대사')] : []),
     line('내 시점 (POV)', x => onOff(x.pov)),
     ...(a.pov ? [line('내 시점 비율', x => (x.pov ? `${x.povShare}%` : '끔'))] : []),
-    line('퀄리티 향상', x => onOff(x.quality)));
+    line('퀄리티 향상', x => QUALITY_TEXT[x.quality] || QUALITY_TEXT.off));
   groups.push({ title: '그림', lines: draw });
   const sound = [line('TTS 음성', x => onOff(has(x, 'tts'))), line('BGM', x => onOff(has(x, 'bgm'))), line('효과음', x => onOff(has(x, 'sfx')))];
   if (has(a, 'tts')) sound.push(line('TTS 읽기', x => `${x.ttsAuto ? '새 답장이 오면 바로' : '▶를 누를 때만'} · ${x.narration ? '대사 + 나레이션' : '대사만'}`));
