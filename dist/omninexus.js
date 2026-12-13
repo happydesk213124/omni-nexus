@@ -26273,9 +26273,24 @@ async function nxFloatDropNav() {
     return nxInspectSurface;
   })();
   try { return await nxInspectSurfaceBuild; } finally { nxInspectSurfaceBuild = null; }
-}, nxCloneInspectImage = async (card, assetName, sourceNode) => {
+},
+// How long a picture the chat has not drawn yet is waited for before 크게보기 says it is not there.
+NX_INSPECT_IMAGE_WAIT_MS = 3000,
+nxCloneInspectImage = async (card, assetName, sourceNode) => {
   let image = null;
   const borrowed = [];
+  // The opening this copy is for (the opener counts them, vite.config.ts): another one, or 닫기, ends the wait below.
+  const epoch = t._inspectEpoch, wanted = () => epoch === t._inspectEpoch && inspectOpen && !t.uiOpen;
+  const quote = value => String(value).replace(/[^a-zA-Z0-9_.-]/g, char => "\\" + char.codePointAt(0).toString(16) + " ");
+  const shots = card?.id ? ['[data-inlay-inline-shot="' + quote(card.id) + '"]', '[x-inlay-inline-shot="' + quote(card.id) + '"]'] : [];
+  // The picture by its name on the page, wherever it stands: one ask.
+  const named = async () => {
+    const selectors = shots.map(shot => shot + ' img[src]');
+    if (assetName) selectors.push('[data-inray-asset="' + quote(assetName) + '"] img[src]');
+    const img = selectors.length ? await e.querySelector(selectors.join(",")) : null;
+    if (img) borrowed.push(img);
+    return img;
+  };
   const find = async node => {
     if (!node?.querySelector) return null;
     const img = await node.querySelector("img[src]");
@@ -26298,17 +26313,22 @@ async function nxFloatDropNav() {
       borrowed.push(parent);
       image = await find(parent);
     }
-    if (!image) {
-      const quote = value => String(value).replace(/[^a-zA-Z0-9_.-]/g, char => "\\" + char.codePointAt(0).toString(16) + " ");
-      const selectors = [];
-      if (card?.id) {
-        const id = quote(card.id);
-        selectors.push('[data-inlay-inline-shot="' + id + '"] img[src]', '[x-inlay-inline-shot="' + id + '"] img[src]');
+    if (!image) image = await named();
+    // Not there at the first look: Risu fills a picture in a moment after its message comes into view, and a step
+    // (inspect-pictures.js) has only just scrolled the chat to it. It is looked for again, a few times a second for
+    // a few seconds, while this opening is still the one wanted, before it is said not to be there. No watcher is
+    // left on the chat for it: these few asks, and only while the reader waits on this one picture.
+    // For a step (_nxKeep), and at any opening whose picture's place is on the page with no picture in it yet; a
+    // picture with no place on the page is not coming, and is said so at once.
+    if (!image && shots.length) {
+      let coming = !!card?._nxKeep;
+      if (!coming) {
+        const place = await e.querySelector(shots.join(","));
+        if (place) { borrowed.push(place); coming = true; }
       }
-      if (assetName) selectors.push('[data-inray-asset="' + quote(assetName) + '"] img[src]');
-      if (selectors.length) {
-        image = await e.querySelector(selectors.join(","));
-        if (image) borrowed.push(image);
+      for (const until = Date.now() + NX_INSPECT_IMAGE_WAIT_MS; coming && !image && wanted() && Date.now() < until;) {
+        await new Promise(done => setTimeout(done, 150));
+        if (wanted()) image = await named();
       }
     }
     if (!image) throw new Error("화면에서 이미지를 찾지 못했습니다.");
