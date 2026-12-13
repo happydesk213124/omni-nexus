@@ -3,7 +3,7 @@ import { cleanOrphans, orphanReport, type OrphanItem } from '../services/roster-
 import type { WorkLog } from './work';
 
 /**
- * 관리 › 안 쓰는 캐릭터 기억 (and 캐릭터 ⋯ › 안 쓰는 기억 정리): what is kept for nobody (services/roster-store.ts
+ * 관리 › 저장하는 곳 › 안 쓰는 기억 정리 (and 캐릭터 ⋯'s, 관리 › 지우기's): what is kept for nobody (services/roster-store.ts
  * `orphanReport`): what plugin storage
  * keeps for nobody: the people and the folders of a bot that is gone, and rows an older version kept aside when it
  * wrote a roster back into its bot. A lorebook is never touched (a bot's own copy stays its own). Everything found
@@ -18,10 +18,12 @@ const WHAT: Record<OrphanItem['kind'], (count: number) => string> = {
   bot: count => `없어진 봇의 캐릭터 ${count}명`,
   folders: count => `없어진 봇의 폴더 ${count}개`,
   old: count => `예전에 따로 둔 옛 목록 ${count}명`,
+  voices: count => `없어진 봇의 목소리 배정 ${count}명`,
+  shots: count => `없어진 봇의 채팅 그림 목록 ${count}장`,
 };
 /** The groups, in the order shown: a gone bot's things together, then what moving the store left behind. */
 const GROUPS: ReadonlyArray<{ id: string; title: string; kinds: ReadonlyArray<OrphanItem['kind'] | 'made'> }> = [
-  { id: 'gone', title: '없어진 봇', kinds: ['bot', 'folders'] },
+  { id: 'gone', title: '없어진 봇', kinds: ['bot', 'folders', 'voices', 'shots'] },
   { id: 'old', title: '예전 버전이 따로 둔 목록', kinds: ['old'] },
   { id: 'made', title: '그린 그림의 기록', kinds: ['made'] },
 ];
@@ -52,6 +54,8 @@ export async function loadOrphans(changed: () => void): Promise<void> {
 /** A gone bot is named by its people, not its id: 「린 · 미선 외 2명」. */
 function whoOf(item: OrphanItem): string {
   const names = item.people || [];
+  // A list of pictures has no names: what clearing it leaves is said instead.
+  if (item.kind === 'shots') return '목록만 지워요 · 그림은 Risu의 인레이 관리에서 지워요';
   if (!names.length) return item.kind === 'old' ? item.name : '이름 없음';
   const shown = names.slice(0, 3).join(' · '), more = names.length - 3;
   return `${item.kind === 'old' ? `${item.name} · ` : ''}${shown}${more > 0 ? ` 외 ${more}${item.kind === 'folders' ? '개' : '명'}` : ''}`;
@@ -76,7 +80,7 @@ export function orphansBody(): string {
     return `<div class="orphgroup"><button class="orphtitle" data-act="안 쓰는 기억 묶음 · ${group.id}">${esc(group.title)} · ${keys.length}<span>${full ? '전부 빼기' : '전부 고르기'}</span></button><div class="card lines">${rows.join('')}</div></div>`;
   }).join('');
   const full = all.every(one => picked.has(one.key));
-  return `<p class="hint">플러그인 저장소에서 주인이 없어진 것만 보여요. 봇 로어북은 건드리지 않아요. 전부 골라 두었으니 남길 것만 눌러서 빼요.</p>`
+  return `<p class="hint">플러그인 저장소에서 주인이 없어진 것만 보여요. 봇과 그림 파일은 건드리지 않아요. 전부 골라 두었으니 남길 것만 눌러서 빼요.</p>`
     + `<div class="orphhead"><b>${all.length}개 중 ${picked.size}개 지움</b><button class="btn sm" data-act="안 쓰는 기억 묶음 · 전부">${full ? '전부 빼기' : '전부 고르기'}</button></div>${groups}`;
 }
 /** A line, a group (`묶음 · <group>`) or all of them (`묶음 · 전부`): a group or all, fully ticked, is emptied; else filled. */

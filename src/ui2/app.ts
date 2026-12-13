@@ -32,6 +32,7 @@ import { closeFaceEdit, FACE_ASSETS, faceEditAct, faceEditBody, faceEditFoot, fa
 import { adoptPicked, adoptRunning, botsAct, botsBody, loadBots } from './chars-bots';
 import { cleanPicked, loadOrphans, orphansBody, orphansPicked, pickedLines, toggleOrphan, toggleOrphanGroup } from './orphans';
 import { askRosterMove } from './roster-move';
+import { askSpriteMove, placeFlags, watchPlaces } from './store-place';
 import { askWork, workAct, workBody, workFoot } from './work';
 import { applySetup, checkSetupKey, loadSetup, resetSetup, setupFlags, setupKeyOf, setupPreset, setupReady, setupRows, setupTail } from './setup';
 import { loadNotes, presetOptions } from './notes';
@@ -277,7 +278,7 @@ const HOOKS = {
       V[row.id] = shown(whole);
     }
     // 빠른 설정: which questions show, and what each key's row says now.
-    Object.assign(V, setupFlags());
+    Object.assign(V, setupFlags(), placeFlags());
     setupRows(R);
     setupSeen = false;
     if (kept.tipDone) V.tipDone = true;
@@ -430,7 +431,9 @@ const HOOKS = {
         void applySetup().then(done => {
           if (!done) return;
           // The roster place is asked and moved in front of the reader; the page stays until that is done.
-          if (done.move) { askRosterMove(ui, done.move); return; }
+          // 표정 · 배경 after it, once that sheet is closed: one question at a time.
+          if (done.move) { askRosterMove(ui, done.move, undefined, done.sprites ? () => askSpriteMove(ui, done.sprites!) : undefined); return; }
+          if (done.sprites) { askSpriteMove(ui, done.sprites); return; }
           ui.toast(done.count ? `적용했어요 · ${done.count}개 바꿈` : '바뀐 것이 없어요'); ui.go('home');
         },
           error => { ui.redraw(); ui.toast(`적용하지 못했어요 · ${String((error as Error)?.message || error)}`); });
@@ -465,7 +468,7 @@ const HOOKS = {
       if (name === '고른 것 지우기') {
         if (!orphansPicked()) { ui.toast('지울 것을 골라 주세요'); return true; }
         askWork(ui, {
-          title: `${orphansPicked()}개 지우기`, question: '플러그인 저장소에서 아래 것을 지워요. 봇 로어북과 그림 파일은 그대로예요. 지운 것은 되돌릴 수 없어요.',
+          title: `${orphansPicked()}개 지우기`, question: '플러그인 저장소에서 아래 것을 지워요. 봇과 그림 파일은 그대로예요. 지운 것은 되돌릴 수 없어요.',
           lines: pickedLines(), go: '지우기', tone: 'bad', run: cleanPicked,
           then: () => { void loadOrphans(() => api?.redraw()); },
         });
@@ -595,7 +598,7 @@ const HOOKS = {
       // The row a button sits on says what it is about: two rows have a 처음으로.
       const where = String((ui.R[el.closest<HTMLElement>('[data-id]')?.dataset.id || ''] as { n?: string } | undefined)?.n || '');
       // What is kept for nobody (rosters, folders, picture records): a sheet to tick, the ticked ones deleted after a yes.
-      if (where === '안 쓰는 캐릭터 기억') { ui.openSheet('orphans', '안 쓰는 캐릭터 기억'); return true; }
+      if (where === '안 쓰는 기억') { ui.openSheet('orphans', '안 쓰는 기억'); return true; }
       if (backupAct(name, where, { toast: ui.toast, redraw: ui.redraw, go: ui.go, confirm: (question, run) => confirm(question, run, ui) })) return true;
     }
     return act(name, sheet, ui);
@@ -915,6 +918,7 @@ function build(): HTMLElement {
   onCharacters(() => { if (host?.isConnected) api?.redraw(); });
   // 저장하는 곳 tapped in 캐릭터 ⋯: asked, then moved in the work sheet.
   onRosterMove(place => { if (api) askRosterMove(api, place); });
+  watchPlaces(() => api);
   onChatNote(() => { if (host?.isConnected) api?.redraw(); });
   onFaces(() => { if (host?.isConnected) api?.redraw(); }, target => { openFaceEdit(target, () => { if (host?.isConnected) api?.redraw(); }); api?.openSheet('faceEdit', target.label); });
   onStyleLooks(() => { if (host?.isConnected) api?.redraw(); });

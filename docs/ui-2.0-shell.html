@@ -504,7 +504,7 @@ button.thumb { border: 0; padding: 0; cursor: zoom-in; }
 .item.ghost[data-count]::after { content: attr(data-count); position: absolute; top: 6px; left: 6px; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 12px; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 700; }
 .row.col .pickrow .field { flex: 1; width: auto; min-width: 0; }
 /* a line under a control: what the chosen value means, or what a key's check said */
-.under { margin: 0; font-size: var(--f-s); line-height: 1.45; color: var(--mute); }
+.under { margin: 0; font-size: var(--f-s); line-height: 1.45; color: var(--mute); white-space: pre-line; }
 .under.ok { color: var(--ok); }
 .under.bad { color: var(--bad); }
 .under.warn { color: var(--warn); }
@@ -1181,7 +1181,7 @@ AREAS.backup = { name: '백업', sections: [
   { t: '지우기', rows: [
     { n: '창 자리', k: 'btn', o: [['처음으로']] },
     { n: '참고 그림', k: 'btn', o: [['모두 지우기', 'bad']], old: '레퍼런스 이미지 초기화' },
-    { n: '안 쓰는 캐릭터 기억', k: 'btn', o: [['정리']], old: '고아 메모리 정리' },
+    { n: '안 쓰는 기억', k: 'btn', o: [['정리']], old: '고아 메모리 정리' },
     { n: '모든 설정', k: 'btn', o: [['처음으로', 'bad']], old: '전체 초기화' },
   ] },
 ] };
@@ -1777,7 +1777,7 @@ winRow.kids.push({ n: '그림 창', k: 'sel', v: 'off', o: [['off', '창 하나 
 AREAS.chars.lib.items.push(['나레이션', '역할 · 목소리만', ''], ['혼잣말', '역할 · 목소리만', '']);
 SHEETS['menu:캐릭터'].sections[0].rows.splice(3, 0, { n: '고른 캐릭터에 목소리 붙이기', k: 'nav', open: '', old: 'JEV 음성 배정' });
 SHEETS.conn.sections[0].adv.push({ n: '요청 형식', note: 'JEV', k: 'sel', v: 'd', o: [['d', 'OpenRouter Decisions'], ['s', 'TypeSafe System One']], old: 'API 형식' });
-AREAS.backup.sections[3].rows.find(row => row.n === '안 쓰는 캐릭터 기억').old = '고아 메모리 정리 · 고아 메모 정리';
+AREAS.backup.sections[3].rows.find(row => row.n === '안 쓰는 기억').old = '고아 메모리 정리 · 고아 메모 정리';
 SHEETS.readerMore = { name: '옴니 뷰어 › 더 보기', title: () => '옴니 뷰어 더 보기', sections: [{ t: '이 답장', rows: [
   { n: '지난 대사', k: 'nav', open: '', old: '기록' },
   { n: '다른 답장으로', k: 'nav', open: '', old: '메시지 패널' },
@@ -1951,13 +1951,47 @@ delete AREAS.more;
 /* 관리 = 화면 + 색 + 백업 + 문제 해결 + 업데이트 */
 AREAS.backup.sections[0].t = '백업 · 전부';
 AREAS.backup.sections[1].t = '백업 · 골라서';
+/* 저장하는 곳: 무엇을 어디에 둘지. 봇 전체 · 모듈 전체를 다시 쓰는 일을 줄이는 선택이다. 관리와 빠른 설정이 같은 글을 쓴다.
+   인레이 저장소는 플러그인에게 열린 Risu에서만 된다 (PocketRisu 1.19부터): 안 되는 곳에서는 그 줄이 말해 준다 (stoCan) */
+const INLAY_NEEDS = ' 인레이 저장소는 플러그인에게 열어 준 Risu에서만 돼요 (지금은 PocketRisu 1.19부터). 안 되는 Risu에서는 골라도 봇 에셋에 저장해요.';
+const STORE_LEAD = '그림 한 장, 인물 한 명을 저장할 때마다 봇 전체(모든 채팅 포함)를 다시 쓰면 채팅이 길수록 느려져요. 따로 두는 곳을 고르면 그 일이 없어져요. 인레이 저장소는 플러그인에게 열어 준 Risu에서만 돼요 (지금은 PocketRisu 1.19부터).';
+const STORE_ROWS = {
+  roster: { n: '캐릭터 정보 · 목소리 배정', k: 'seg', v: 'lorebook', wide: true, o: [['lorebook', '봇 로어북'], ['plugin', '플러그인 저장소']],
+    say: 'Omni가 봇마다 기억하는 캐릭터 목록(이름 · 외형 · 코스튬), 전역 캐릭터, 캐릭터마다 정해 둔 목소리를 어디에 둘지예요. 플러그인 저장소로 바꾸면 로어북은 그대로 두고 복사하고, 봇 로어북으로 되돌리면 플러그인 저장소 것을 로어북에 쓰고 지워요.',
+    unders: {
+      lorebook: '좋은 점: 봇 안에 있어서 봇 파일만 내보내거나 넘겨도 같이 가요.\n아쉬운 점: 새 인물이 나오거나 목소리가 정해질 때마다 봇 전체(모든 채팅 포함)를 다시 저장해요. 봇을 열 때마다 로어북을 통째로 읽어서 캐릭터가 많으면 느려져요.',
+      plugin: '좋은 점: 봇을 다시 쓰지 않고 그 봇 것 한 칸만 저장해서 빨라요. 봇 로어북이 깨끗하고, 전역 캐릭터도 Omni 모듈 대신 여기에 둬요. Risu 저장 파일(백업)과는 같이 옮겨져요.\n아쉬운 점: 봇 파일만 내보내면 따라가지 않아요. 그럴 땐 캐릭터 ⋯ › 파일로 › 내보내기로 옮겨요.',
+    } },
+  picture: { n: '채팅 그림', k: 'seg', v: 'asset', wide: true, o: [['asset', '봇 에셋'], ['inlay', '인레이 저장소']],
+    say: '답장에 넣는 그림을 어디에 둘지예요. 바꾼 뒤에 그리는 그림부터 그곳에 저장해요. 전에 그린 그림은 옮기지 않고, 있던 자리에서 그대로 보여요.' + INLAY_NEEDS,
+    unders: {
+      asset: '좋은 점: 그린 그대로 저장하고, 봇을 내보내면 그림도 같이 가요.\n아쉬운 점: 그림 한 장마다 봇 전체(모든 채팅 포함)를 다시 저장해서, 채팅이 길수록 느려져요.',
+      inlay: '좋은 점: 그림만 따로 저장해서 봇을 다시 쓰지 않아요. 채팅이 길어도 빨라요.\n아쉬운 점: Risu가 그림을 WebP로 다시 저장해요 (약 100만 화소를 넘으면 크기도 줄여요). 봇을 내보낼 때 그림이 따라가지 않아요. 플러그인에서는 지울 수 없어서, 지운 그림의 파일은 Risu의 인레이 관리에서 지워요.',
+    } },
+  sprite: { n: '표정 · 배경 그림', k: 'seg', v: 'asset', wide: true, o: [['asset', '봇 에셋'], ['inlay', '인레이 저장소']],
+    say: '옴니 뷰어에 쓰는 표정 그림과 배경 그림을 어디에 둘지예요. 이미 만든 그림은 옮길 수 있어요: 인레이 저장소로는 복사하고(봇은 그대로), 봇 에셋으로 되돌릴 때는 파일로 저장해 봇에 다시 올려요.' + INLAY_NEEDS,
+    unders: {
+      asset: '좋은 점: 그린 그대로 저장하고, 봇 에셋 목록에 보여서 봇을 내보내면 같이 가요.\n아쉬운 점: 표정이나 배경을 새로 만들 때마다 봇 전체를 다시 저장해요 (어느 봇에서나 쓰는 배경은 Omni 모듈 전체).',
+      inlay: '좋은 점: 봇도 모듈도 다시 쓰지 않아요.\n아쉬운 점: Risu가 WebP로 다시 저장해서 화질이 조금 달라질 수 있어요. 어느 채팅에도 적혀 있지 않아서 Risu의 인레이 관리에서는 안 쓰는 그림으로 보여요 (거기서 지우면 다음에 쓸 때 다시 그려요). 봇을 내보낼 때 따라가지 않아요.',
+    } },
+};
+const NO_INLAY = '이 Risu에는 플러그인이 쓸 수 있는 인레이 저장소가 없어요 (지금은 PocketRisu 1.19부터 있어요). 여기서는 봇 에셋에 저장해요.';
 AREAS.manage = { name: '관리', old: '화면 · 색 · 백업 · 문제 해결 · 업데이트', sections: [
   { t: '보기', rows: [
     { id: 'theme', n: '밝기', k: 'seg', v: 'sys', o: [['sys', '시스템 따라'], ['light', '밝게'], ['dark', '어둡게']], old: '새 기능' },
     { id: 'tint', n: '색', k: 'tint', v: 'gold', old: '새 기능' },
     { id: 'pcWidth', n: 'PC에서 폭', k: 'seg', v: 'normal', o: [['normal', '보통'], ['wide', '넓게'], ['wider', '더 넓게'], ['full', '꽉 차게']], wide: true, old: '새 기능' },
   ] },
-  ...AREAS.screen.sections, ...AREAS.backup.sections, ...AREAS.debug.sections, ...AREAS.news.sections,
+  ...AREAS.screen.sections,
+  { t: '저장하는 곳', rows: [
+    { id: 'stoLead', n: STORE_LEAD, k: 'info', old: '새 기능' },
+    { id: 'stoRoster', ...STORE_ROWS.roster, say: STORE_ROWS.roster.say + ' 바꾸면 한 번 물어본 뒤 옮기는 과정을 보여 줘요.', old: '대시보드 › 캐릭터 목록 저장 위치' },
+    { id: 'stoPicture', ...STORE_ROWS.picture, old: '새 기능' },
+    { id: 'stoSprite', ...STORE_ROWS.sprite, say: STORE_ROWS.sprite.say + ' 바꾸면 한 번 물어본 뒤 옮기는 과정을 보여 줘요.', old: '새 기능' },
+    { id: 'stoNoInlay', n: NO_INLAY, k: 'info', when: ['stoCan', ['0']] },
+    { id: 'stoClean', n: '안 쓰는 기억 정리', k: 'nav', note: '정리', open: 'orphans', old: '고아 메모리 정리', say: '플러그인 저장소에서 주인이 없어진 것(없어진 봇의 캐릭터 · 폴더 · 목소리 배정 · 채팅 그림 목록, 없어진 인물의 그림 기록)만 골라서 지워요. 봇과 그림 파일은 건드리지 않아요.' },
+  ] },
+  ...AREAS.backup.sections, ...AREAS.debug.sections, ...AREAS.news.sections,
 ] };
 for (const id of ['screen', 'backup', 'debug', 'news', 'look']) delete AREAS[id];
 const regoal = rows => (rows || []).forEach(row => { if (row.go === 'backup') row.go = 'manage'; regoal(row.kids); });
@@ -2364,7 +2398,7 @@ for (const key of ['menu:목소리', 'menu:음악', 'menu:효과음', 'menu:낱�
   for (const row of main.adv) row.soon = true;
 }
 /* 관리 › 안 쓰는 캐릭터 기억: 없어진 봇의 캐릭터 · 폴더, 옮기고 남은 옛 사본을 보여 주고 고른 것만 지운다 */
-SHEETS.orphans = { title: () => '안 쓰는 캐릭터 기억', html: () => `<p class="hint">플러그인 저장소에서 주인이 없어진 것만 보여요. 봇 로어북은 건드리지 않아요. 전부 골라 두었으니 남길 것만 눌러서 빼요.</p><div class="orphhead"><b>4개 중 3개 지움</b><button class="btn sm">전부 빼기</button></div><div class="orphgroup"><button class="orphtitle">없어진 봇 · 2<span>전부 빼기</span></button><div class="card lines"><button class="hit pick cur" aria-pressed="true"><i class="tick">✓</i><span>없어진 봇의 캐릭터 4명<em>린 · 미선 · 한진우 외 1명</em></span></button><button class="hit pick cur" aria-pressed="true"><i class="tick">✓</i><span>없어진 봇의 폴더 2개<em>조연 · 엑스트라</em></span></button></div></div><div class="orphgroup"><button class="orphtitle">예전 버전이 따로 둔 목록 · 1<span>전부 빼기</span></button><div class="card lines"><button class="hit pick" aria-pressed="false"><i class="tick"></i><span>예전에 따로 둔 옛 목록 3명<em>린의 봇 · 린 · 미선 · 수아</em></span></button></div></div><div class="orphgroup"><button class="orphtitle">그린 그림의 기록 · 1<span>전부 빼기</span></button><div class="card lines"><button class="hit pick cur" aria-pressed="true"><i class="tick">✓</i><span>그린 그림의 기록 31개<em>없어진 봇 2개 · 없어진 인물 3명 (그림 파일은 그대로)</em></span></button></div></div>`, foot: [['고른 것 지우기', 'bad']] };
+SHEETS.orphans = { title: () => '안 쓰는 기억', html: () => `<p class="hint">플러그인 저장소에서 주인이 없어진 것만 보여요. 봇과 그림 파일은 건드리지 않아요. 전부 골라 두었으니 남길 것만 눌러서 빼요.</p><div class="orphhead"><b>6개 중 5개 지움</b><button class="btn sm">전부 빼기</button></div><div class="orphgroup"><button class="orphtitle">없어진 봇 · 4<span>전부 빼기</span></button><div class="card lines"><button class="hit pick cur" aria-pressed="true"><i class="tick">✓</i><span>없어진 봇의 캐릭터 4명<em>린 · 미선 · 한진우 외 1명</em></span></button><button class="hit pick cur" aria-pressed="true"><i class="tick">✓</i><span>없어진 봇의 폴더 2개<em>조연 · 엑스트라</em></span></button><button class="hit pick cur" aria-pressed="true"><i class="tick">✓</i><span>없어진 봇의 목소리 배정 3명<em>린 · 미선 · 한진우</em></span></button><button class="hit pick cur" aria-pressed="true"><i class="tick">✓</i><span>없어진 봇의 채팅 그림 목록 42장<em>목록만 지워요 · 그림은 Risu의 인레이 관리에서 지워요</em></span></button></div></div><div class="orphgroup"><button class="orphtitle">예전 버전이 따로 둔 목록 · 1<span>전부 빼기</span></button><div class="card lines"><button class="hit pick" aria-pressed="false"><i class="tick"></i><span>예전에 따로 둔 옛 목록 3명<em>린의 봇 · 린 · 미선 · 수아</em></span></button></div></div><div class="orphgroup"><button class="orphtitle">그린 그림의 기록 · 1<span>전부 빼기</span></button><div class="card lines"><button class="hit pick cur" aria-pressed="true"><i class="tick">✓</i><span>그린 그림의 기록 31개<em>없어진 봇 2개 · 없어진 인물 3명 (그림 파일은 그대로)</em></span></button></div></div>`, foot: [['고른 것 지우기', 'bad']] };
 /* 여러 곳을 한꺼번에 바꾸는 일(저장하는 곳 옮기기, 안 쓰는 기억 지우기): 먼저 무엇이 되고 무엇이 그대로인지 묻고, 네를 누르면
    막대 · 지금 하는 것 · 하나씩 끝난 줄을 보여 주고, 끝나면 결과를 말한다 (src/ui2/work.ts). 껍데기 혼자일 때는 진행 중 모습 */
 SHEETS.work = { small: true, title: arg => arg || '플러그인 저장소로 옮기기', html: () => `<p class="workq">복사하는 중 · 하루</p><div class="workbar" role="progressbar"><i style="width:40%"></i></div><p class="hint">6 / 15</p><div class="card lines worklog"><div class="hit"><b>✓</b>린의 봇</div><div class="hit bad"><b>✕</b>미선의 봇 · 로어북을 읽지 못했어요</div><div class="hit"><b>✓</b>한진우의 봇</div></div>`, foot: [] };
@@ -2424,8 +2458,12 @@ AREAS.setup = { name: '빠른 설정', old: '⚡ 빠른 설정 (여섯 단계 �
     { id: 'qsHelperModel', n: '모델 이름', k: 'text', v: '', ph: 'google/gemini-2.5-flash · 비우면 이 모델', when: ['qsHelper', ['custom']] },
     { id: 'qsPicker', n: '알아서 고르기', k: 'seg', v: 'off', o: [['jev', 'JEV'], ['embedding', '임베딩'], ['off', '안 씀']], when: ['qsPicks', ['1']], say: '새 캐릭터의 목소리, 옴니 뷰어의 배경, 장면에 맞는 곡을 고르는 방법이에요.', unders: { jev: '가장 잘 골라요. 고를 때마다 조금 들고, OpenRouter 키가 필요해요.', embedding: '빠르고 거의 들지 않아요. OpenRouter 키가 필요해요.', off: '보조 모델과 이름 · 태그 글자로 짐작해요. 키가 들지 않아요.' } },
   ] },
-  { t: '캐릭터 목록', rows: [
-    { id: 'qsRoster', n: '저장하는 곳', k: 'seg', v: 'lorebook', o: [['lorebook', '봇 로어북'], ['plugin', '플러그인 저장소']], say: 'Omni가 봇마다 기억하는 캐릭터 목록(이름 · 외형 · 코스튬)과 전역 캐릭터를 어디에 둘지예요. 플러그인으로 바꾸면 로어북은 그대로 두고 복사하고, 봇 로어북으로 되돌리면 플러그인 저장소 것을 로어북에 쓰고 지워요. 적용하면 한 번 더 물어본 뒤 옮기는 과정을 보여 줘요.', unders: { lorebook: '좋은 점: 목록이 봇 안에 있어서 봇 파일만 내보내거나 넘겨도 같이 가요. 아쉬운 점: 봇을 열 때마다 로어북을 통째로 읽어서 캐릭터가 많으면 느려지고, 봇 로어북에 Omni 줄이 늘어요.', plugin: '좋은 점: 더 빨리 읽고 봇 로어북이 깨끗해요. 전역 캐릭터도 Omni 모듈 대신 여기에 둬요. Risu 저장 파일(백업)과는 같이 옮겨져요. 아쉬운 점: 봇 파일만 내보내면 목록이 따라가지 않아요. 그럴 땐 캐릭터 ⋯ › 파일로 › 내보내기로 옮겨요.' } },
+  { t: '저장하는 곳', rows: [
+    { id: 'qsStoLead', n: STORE_LEAD, k: 'info' },
+    { id: 'qsRoster', ...STORE_ROWS.roster, say: STORE_ROWS.roster.say + ' 적용하면 한 번 더 물어본 뒤 옮기는 과정을 보여 줘요.' },
+    { id: 'qsPicStore', ...STORE_ROWS.picture },
+    { id: 'qsSpriteStore', ...STORE_ROWS.sprite, say: STORE_ROWS.sprite.say + ' 적용하면 한 번 더 물어본 뒤 옮기는 과정을 보여 줘요.' },
+    { id: 'qsNoInlay', n: NO_INLAY, k: 'info', when: ['stoCan', ['0']] },
   ] },
   { t: 'API 키', rows: [
     { id: 'qsNaiKey', n: 'NovelAI', note: '필요', k: 'text', v: '', secret: true, wide: true, ph: 'pst-… 붙여 넣기', act: ['확인', 'NovelAI 키 확인'], under: '발급: novelai.net › 설정 › Account › Get Persistent API Token', when: ['qsNeedNai', ['1']] },
@@ -2910,6 +2948,7 @@ const BIND = [
   ['#noteChatStyle', 'nte:chat.preset', { v: '', special: 'pick' }], ['#noteChatBefore', 'nte:chat.prefix', {}], ['#noteChatAfter', 'nte:chat.suffix', {}], ['#noteChatPlace', 'nte:chat.location', {}],
   ['#noteBotStyle', 'nte:bot.preset', { v: '', special: 'pick' }], ['#noteBotBefore', 'nte:bot.prefix', {}], ['#noteBotAfter', 'nte:bot.suffix', {}],
   ['#rosterStore', 'rst:place', { v: 'lorebook' }],
+  ['#stoRoster', 'rst:place', { v: 'lorebook' }], ['#stoPicture', 'sto:picture', { v: 'asset' }], ['#stoSprite', 'sto:sprite', { v: 'asset' }],
   ['#markOpen', 'mrk:open', {}], ['#markClose', 'mrk:close', {}],
   ['#charAsk', 'ui:charAsk', {}], ['#agentText', 'ui:agentText', {}],
   ['#askText', 'ui:askText', {}], ['#askSource', 'ui:askSource', {}],
@@ -2921,7 +2960,7 @@ const BIND = [
   ['#qsTagMode', 'qs:tagMode', {}], ['#qsImages', 'qs:images', {}], ['#qsComicShare', 'qs:comicShare', {}], ['#qsSpeech', 'qs:speech', { as: 'bool' }], ['#qsQuality', 'qs:quality', {}],
   ['#qsTtsAuto', 'qs:ttsAuto', { as: 'bool' }], ['#qsNarration', 'qs:narration', { as: 'bool' }], ['#qsVoicePick', 'qs:voicePick', {}], ['#qsSfxMatcher', 'qs:sfxMatcher', {}],
   ['#qsHelper', 'qs:helper', {}], ['#qsHelperModel', 'qs:helperModel', {}], ['#qsPicker', 'qs:picker', {}],
-  ['#qsPovShare', 'qs:povShare', {}], ['#qsRoster', 'qs:roster', {}],
+  ['#qsPovShare', 'qs:povShare', {}], ['#qsRoster', 'qs:roster', {}], ['#qsPicStore', 'qs:pictureStore', {}], ['#qsSpriteStore', 'qs:spriteStore', {}],
   ['#qsNaiKey', 'qs:naiKey', {}], ['#qsRouterKey', 'qs:routerKey', {}], ['#qsFishKey', 'qs:fishKey', {}],
   // Risu의 그림을 고르는 시트: 어디서 · 어느 모듈 · 쓸 수 있는 그림만 (창 안에서만, src/ui2/assets.ts)
   ['#astFrom', 'ast:from', {}], ['#astModule', 'ast:module', { v: '', special: 'pick' }], ['#astOnly', 'ast:only', {}], ['#astMany', 'ast:many', {}], ['#astAdv', 'ast:adv', {}], ['#astNote', 'ast:note', {}],
@@ -3092,7 +3131,7 @@ const SAY = {
   '글 모델': '목소리 고르기, 번역, 맡기기에 써요.',
   'API 키도 같이 내보내기': '남에게 줄 파일이면 꺼 두세요.',
   '지금 묶음': '설정 전체를 이름 붙여 바꿔 끼워요.',
-  '안 쓰는 캐릭터 기억': '지워진 채팅의 캐릭터 기록이에요.',
+  '안 쓰는 기억': '플러그인 저장소에 남은, 주인이 없어진 기록이에요 (없어진 봇의 캐릭터 · 폴더 · 목소리 배정 · 채팅 그림 목록, 없어진 인물의 그림 기록).',
   '태그가 깨지면 다시 요청': '모델 답이 잘못되면 한 번 더 물어요.',
   '역바': '모델이 거절할 때 쓰는 요청 방식이에요.',
   '태칼': '태그 글자 사이에 %를 넣어 받아요.',

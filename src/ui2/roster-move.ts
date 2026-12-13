@@ -11,7 +11,7 @@ import { askWork } from './work';
 const SAY: Record<RosterStoreMode, { title: string; question: string; lines: string[]; go: string }> = {
   plugin: {
     title: '플러그인 저장소로 옮기기',
-    question: '봇마다 있는 캐릭터 목록과 전역 캐릭터를 플러그인 저장소에 복사해요.',
+    question: '봇마다 있는 캐릭터 목록 · 목소리 배정과 전역 캐릭터를 플러그인 저장소에 복사해요.',
     lines: [
       '봇 로어북과 Omni 모듈의 목록은 그대로 남아요. 지우지 않아요.',
       '이제부터는 플러그인 저장소 것을 읽고 고쳐요. 더 빨리 읽어요.',
@@ -21,7 +21,7 @@ const SAY: Record<RosterStoreMode, { title: string; question: string; lines: str
   },
   lorebook: {
     title: '봇 로어북으로 되돌리기',
-    question: '플러그인 저장소의 캐릭터 목록을 봇마다 로어북에 다시 쓰고, 플러그인 저장소 것은 지워요.',
+    question: '플러그인 저장소의 캐릭터 목록 · 목소리 배정을 봇마다 로어북에 다시 쓰고, 플러그인 저장소 것은 지워요.',
     lines: [
       '봇 로어북에 남아 있던 예전 목록은 플러그인 저장소 것으로 바뀌어요.',
       '전역 캐릭터는 Omni 모듈 로어북으로 돌아가요.',
@@ -42,7 +42,7 @@ const WHY: Array<[RegExp, string]> = [
 ];
 const why = (error: string): string => WHY.find(([test]) => test.test(error))?.[1] ?? error.slice(0, 80);
 
-export function askRosterMove(ui: Ui, place: RosterStoreMode, then?: () => void): void {
+export function askRosterMove(ui: Ui, place: RosterStoreMode, then?: () => void, after?: () => void): void {
   const say = SAY[place];
   askWork(ui, {
     ...say,
@@ -55,5 +55,6 @@ export function askRosterMove(ui: Ui, place: RosterStoreMode, then?: () => void)
       return result.failed.length ? `${result.bots}곳은 ${where} · ${result.failed.length}곳은 못 했어요` : `${result.bots}곳 모두 ${where}`;
     },
     then: () => { ui.redraw(); then?.(); },
+    after,
   });
 }

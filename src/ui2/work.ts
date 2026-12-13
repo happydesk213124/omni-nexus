@@ -30,6 +30,8 @@ export interface WorkSpec {
   undo?: { go: string; ready: () => boolean; run: () => Promise<string> };
   /** Opened over a sheet the job belongs to: 닫기 goes back to that sheet, not out of every sheet. */
   over?: boolean;
+  /** Once the sheet is closed (닫기, or 취소 before it began): what was waiting behind this job is asked next. */
+  after?: () => void;
 }
 type State = 'ask' | 'run' | 'done';
 interface Job { spec: WorkSpec; state: State; at: number; total: number; now: string; log: Array<{ ok: boolean; text: string }>; end: string }
@@ -69,9 +71,11 @@ export function workFoot(): [string, string?][] | undefined {
 /** A button of the sheet: 취소, the yes, 닫기. */
 export function workAct(name: string): boolean {
   if (!job || !ui) return false;
-  if (name === '취소' && job.state === 'ask') { job = null; ui.closeLayer('back'); return true; }
+  // `after` once the sheet is gone: it may open the next one, which must not be closed with this.
+  const next = (spec: WorkSpec): void => { if (spec.after) setTimeout(spec.after, 0); };
+  if (name === '취소' && job.state === 'ask') { const spec = job.spec; job = null; ui.closeLayer('back'); next(spec); return true; }
   const close = (on: Ui, spec: WorkSpec): void => on.closeLayer(spec.over ? 'back' : 'sheet');
-  if (name === '닫기') { close(ui, job.spec); return true; }
+  if (name === '닫기') { const spec = job.spec; close(ui, spec); next(spec); return true; }
   if (job.state === 'done' && job.spec.undo && name === job.spec.undo.go && job.spec.undo.ready()) {
     const on = ui, spec = job.spec;
     void spec.undo!.run().then(said => { close(on, spec); on.toast(said); on.redraw(); }, error => on.toast(String((error as Error)?.message || error).slice(0, 140)));

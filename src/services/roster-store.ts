@@ -4,7 +4,8 @@ import { characterDirectory } from '../storage/character-directory';
 import { convertSharedRoster, mutateCharacterRoster, rosterBots } from '../storage/character-roster';
 import { loadFolderData, saveFolderData } from '../storage/folder-data';
 import { saveStoredRoster, storedRoster, storedRosterBots } from '../storage/roster-store';
-import { moveBotTtsCharacters, ttsRosterBotsToMove } from '../storage/tts-roster';
+import { forgetStoredTts, moveBotTtsCharacters, storedTtsBots, storedTtsCharacters, ttsRosterBotsToMove } from '../storage/tts-roster';
+import { forgetInlayShots, inlayShotBots, inlayShotCount } from '../storage/shot-inlay';
 
 /**
  * 대시보드 › 캐릭터 목록 저장 위치: a bot's people in its own lorebook entry, or in plugin storage (storage/roster-store).
@@ -75,10 +76,11 @@ export async function setRosterStoreMode(mode: RosterStoreMode, onStep: ConvertS
  * 고아 메모리 정리: what plugin storage keeps for nobody. `bot`: people kept for a bot that is gone. `folders`: the
  * folders and tile order of one. `old`: rows an older version kept aside when it wrote them back into the bot. A
  * lorebook is never touched here: the rows a move to plugin storage left in a bot (or in the module) are the bot's own
- * copy, and stay.
+ * copy, and stay. `voices`: a gone bot's TTS characters (목소리 배정). `shots`: a gone bot's list of the chat pictures
+ * kept in Risu's inlay storage; the pictures themselves are Risu's to delete (a plugin cannot).
  */
 /** `people`: who it holds (the names of a gone bot's people, its folders' names), so the reader knows what it is without a bot to name. */
-export interface OrphanItem { kind: 'bot' | 'folders' | 'old'; botId: string; name: string; count: number; people?: string[] }
+export interface OrphanItem { kind: 'bot' | 'folders' | 'old' | 'voices' | 'shots'; botId: string; name: string; count: number; people?: string[] }
 const namesOf = (rows: readonly unknown[]): string[] => rows.map(row => String((row as { name?: unknown })?.name || '').trim()).filter(Boolean);
 export async function orphanReport(): Promise<{ items: OrphanItem[]; listed: boolean }> {
   const directory = await characterDirectory({ fresh: true });
@@ -100,6 +102,14 @@ export async function orphanReport(): Promise<{ items: OrphanItem[]; listed: boo
     const data = await loadFolderData();
     for (const botId of new Set([...Object.keys(data.characters), ...Object.keys(data.order || {})])) {
       if (botId !== GLOBAL_SCOPE && !bots.has(botId)) items.push({ kind: 'folders', botId, name: botId, count: (data.characters[botId] || []).length, people: namesOf(data.characters[botId] || []) });
+    }
+    for (const botId of await storedTtsBots()) {
+      if (bots.has(botId)) continue;
+      const rows = await storedTtsCharacters(botId) || [];
+      items.push({ kind: 'voices', botId, name: botId, count: rows.length, people: namesOf(rows) });
+    }
+    for (const botId of await inlayShotBots()) {
+      if (!bots.has(botId)) items.push({ kind: 'shots', botId, name: botId, count: await inlayShotCount(botId) });
     }
   }
   return { items, listed };
@@ -131,6 +141,11 @@ async function cleanOne(item: Pick<OrphanItem, 'kind' | 'botId'>, listed: boolea
     delete data.characters[item.botId];
     if (data.order) { delete data.order[item.botId]; if (!Object.keys(data.order).length) delete data.order; }
     await saveFolderData();
+    return true;
+  }
+  if (item.kind === 'voices' || item.kind === 'shots') {
+    if (!listed || here.has(item.botId)) return false;
+    if (item.kind === 'voices') await forgetStoredTts(item.botId); else await forgetInlayShots(item.botId);
     return true;
   }
   if (item.kind !== 'old') return false;
