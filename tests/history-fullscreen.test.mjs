@@ -70,8 +70,9 @@ async function setup(page) {
       const Z=async()=>{fixture.chatReads++;return {};};
       const omniDomScope=()=>({own:v=>v,all:async raw=>raw,close:async()=>{}});
       const omniOpeningTag=async node=>{const html=await node.getOuterHTML();return html.slice(0,html.indexOf('>')+1);};
-      // The floating viewer's way to a picture in the chat (float-viewer-nav.js): where 크게보기 sends the chat as it closes.
-      const nxFloatReveal=async(index,id)=>{fixture.revealed.push(index+':'+id);return true;};
+      // The floating viewer's way to a picture in the chat (float-viewer-nav.js): where 크게보기 sends the chat at each
+      // step, before the picture is shown, and once more as it closes. revealLag: a chat slow to get there.
+      const nxFloatReveal=async(index,id)=>{fixture.order.push('scroll:'+id);if(fixture.revealLag)await new Promise(done=>setTimeout(done,fixture.revealLag));fixture.revealed.push(index+':'+id);return true;};
       const deps={t,H,K,Z,omniDomScope,omniOpeningTag,nxFloatReveal,e:doc,o:body,nxFloatHide:async()=>{},nxFloatPause:async()=>{},nxFloatShow:async()=>{},nxUnwrapSafeNodes:async n=>n,omniRelease:async()=>{},ue:async()=>doc,hitEl,
         nxFloatHtmlAttr:(html,name)=>new RegExp('(?:^|\\s)'+name+'=["\']([^"\']*)["\']','i').exec(html)?.[1]||'',
         h:v=>String(v).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;'),w:v=>String(v),Ie:card=>card.image_url||'',hidePressFill:async()=>{},y:(...args)=>errors.push(args)};
@@ -85,7 +86,7 @@ async function setup(page) {
       const api=new Function(...Object.keys(deps),'actions',history+'\nreturn (function(){'+setup+'\nconst '+inspect+'end=null;\n'+opener+`;return {open:nxOpenAssetInspect,hover:omniInspectHistoryHover,state:()=>({id:actionCard?.id,open:inspectOpen}),held:()=>!!t._nxHostInspectOpen,shown:()=>document.querySelector('[x-inray-history-host]')?.parentElement.style.display,wait:()=>t._inspectLoad,openingPress:()=>{nxPhysical={held:new Set()};nxInspectOpeningPointer=nxPhysical;},press:()=>{nxPhysical={held:new Set()};}};})();`)(...Object.values(deps),actions);
       // The shipped pointermove hook shares chat and fullscreen hover handling.
       document.addEventListener('pointermove',event=>{if(t._nxHostInspectOpen&&fixture.hoverEnabled)void api.hover({clientX:event.clientX,clientY:event.clientY});});
-      window.fixture={api,pins,actions,pixels,reads,errors,scrolled:[],revealed:[],chatReads:0,hoverEnabled:true};
+      window.fixture={api,pins,actions,pixels,reads,errors,scrolled:[],revealed:[],order:[],revealLag:0,chatReads:0,hoverEnabled:true};
     },{inspect,opener,history});
 }
 
@@ -116,7 +117,10 @@ test('shipped fullscreen hides navigation and pin, shows count on hover and high
     await page.waitForFunction(()=>document.querySelector('[data-inray-history-dots] span')?.textContent==='2/3');
     await page.keyboard.press('ArrowDown');
     await page.waitForFunction(()=>fixture.api.state().id==='shot_r2');
-    const labels=await page.locator('button span[role=img]').allTextContents();
+    const labels=await page.locator('button span[data-inray-inspect-action]').allTextContents();
+    // ‹ › of the message's pictures are in the bar, not on the picture.
+    assert.equal(await page.getByRole('button',{name:'이전 그림',exact:true}).count(),1);
+    assert.equal(await page.getByRole('button',{name:'다음 그림',exact:true}).count(),1);
     // ⭐ (이미지 탐색's favourite) stands where 🔃 did: the whole message again is the chat row's.
     assert.deepEqual(labels,['태그 생성','즐겨찾기','리롤','샷 태그','원본','닫기']);
     assert.equal(await page.evaluate(()=>fixture.reads.length),1,'fullscreen navigation caches metadata and loads only the chosen pixels');
@@ -180,74 +184,107 @@ test('fullscreen backdrop closes on the next press even when the chat gesture li
   }finally{await browser.close();}
 });
 
-test('fullscreen steps through the pictures of its own message and no further: ← →, a press on the picture\'s side; nothing is drawn there, and the chat goes with it',async()=>{
+test('fullscreen steps through the pictures of its own message and no further: ‹ › in the bar, ← →; no part of the picture is a button; a step scrolls the chat to the picture, then shows it',async()=>{
   const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
   try {
     const page=await browser.newPage({viewport:{width:1200,height:900}});
     await setup(page);
     await chatMessage(page);
     // A ring in the picture's place, counted: a step shows none (the picture on show stays until the other is copied in).
-    await page.evaluate(()=>{fixture.rings=0;new MutationObserver(()=>{if(document.querySelector('[x-inray-history-host] [role=status]'))fixture.rings++;}).observe(document.body,{childList:true,subtree:true});});
+    // And which picture is on show, in the order they came (beside the scrolls: fixture.order).
+    await page.evaluate(()=>{fixture.rings=0;let last='';new MutationObserver(()=>{
+      if(document.querySelector('[x-inray-history-host] [role=status]'))fixture.rings++;
+      const pic=document.querySelector('[x-inray-history-host] img')?.getAttribute('data-pic')||'';
+      if(pic&&pic!==last){last=pic;fixture.order.push('picture:'+pic);}
+    }).observe(document.body,{childList:true,subtree:true});});
     // Each press is a physical press of its own, as the chat's pointerdown makes it (gesture-repairs.mjs): the surface
     // drops the click of the press that opened it, and a step, which points the surface anew, is not an opening.
     await page.evaluate(()=>document.addEventListener('pointerdown',()=>fixture.api.press(),true));
     const counted=text=>page.waitForFunction(want=>[...document.querySelectorAll('[x-inray-history-host] div')].some(n=>n.textContent===want),text);
-    const at=id=>page.waitForFunction(want=>fixture.api.state().id===want&&!!document.querySelector('[x-inray-history-host] img'),id);
+    const at=id=>page.waitForFunction(want=>fixture.api.state().id===want&&document.querySelector('[x-inray-history-host] img')?.getAttribute('data-pic')===want,id);
+    const prev=page.getByRole('button',{name:'이전 그림',exact:true}), next=page.getByRole('button',{name:'다음 그림',exact:true});
+    const faint=(button,want)=>button.evaluate((node,want)=>new Promise(done=>{const ask=()=>(getComputedStyle(node).opacity==='1')!==want?done(true):setTimeout(ask,20);ask();}),want);
     await page.evaluate(()=>fixture.api.open({id:'b'},'inxshot_b.webp'));
     await page.evaluate(()=>fixture.api.wait());
     await counted('2 / 3');
     assert.equal(await page.locator('[x-inray-history-host]').evaluate(n=>/[‹›◀▶]/.test(n.textContent)),false,'no arrow is drawn on the picture');
+    // ‹ › stand at the two ends of the bar, over the first and the last button of the row below, and take a finger.
+    const [left,right,first,last]=await Promise.all([prev,next,page.getByRole('button',{name:'태그 생성',exact:true}),page.getByRole('button',{name:'닫기',exact:true})].map(one=>one.boundingBox()));
+    assert.ok(Math.abs(left.x-first.x)<10 && Math.abs(right.x+right.width-(last.x+last.width))<10,'at the ends: '+JSON.stringify([left,right,first,last]));
+    assert.ok(left.y+left.height<=first.y+1 && right.y+right.height<=last.y+1 && Math.abs(left.y-right.y)<1,'in the row above the buttons');
+    assert.ok(left.width>=44 && left.height>=44 && right.width>=44 && right.height>=44,'large enough for a finger');
+    // The middle one of three: a picture either way, both full.
+    await faint(prev,false); await faint(next,false);
     // (The opening itself may turn a ring while the first copy comes: counted from here.)
-    await page.evaluate(()=>{fixture.rings=0;});
+    await page.evaluate(()=>{fixture.rings=0;fixture.order=[];});
 
     await page.keyboard.press('ArrowRight');
     await at('c');
     await counted('3 / 3');
+    // The chat was taken to the picture first, and the picture shown then.
+    assert.deepEqual(await page.evaluate(()=>fixture.order),['scroll:c','picture:c']);
     // It is the chat's own picture, copied in (as at the opening, and as the floating viewer shows one): not a file
     // read back from storage and drawn anew.
     assert.equal(await page.locator('[x-inray-history-host] img').getAttribute('alt'),null);
-    // The last of the message: → goes nowhere, not on to the next message's picture.
+    // The last of the message: › is faint, and neither it nor → goes on to the next message's picture.
+    await faint(next,true); await faint(prev,false);
     await page.keyboard.press('ArrowRight');
+    await next.click();
     await page.waitForTimeout(250);
     assert.equal(await page.evaluate(()=>fixture.api.state().id),'c');
 
-    // A press on the picture's left side: the one before. Twice with no wait between: two steps, neither dropped.
+    // ‹ twice with no wait between: two steps, neither dropped.
     await page.evaluate(()=>fixture.api.wait());
-    const image=await page.locator('[x-inray-history-host] img').boundingBox();
-    await page.mouse.click(image.x+12,image.y+image.height/2);
-    await page.mouse.click(image.x+12,image.y+image.height/2);
+    await prev.click();
+    await prev.click();
     await at('a');
     await counted('1 / 3');
-    // The first: its left side is the picture's own again (it stays open, nothing steps).
+    await faint(prev,true); await faint(next,false);
+    const order=await page.evaluate(()=>fixture.order);
+    assert.ok(order.indexOf('scroll:a')>=0 && order.indexOf('scroll:a')<order.indexOf('picture:a'),'the chat first, then the picture: '+order);
+    // The picture's sides are the picture's own: a press there steps nowhere and closes nothing.
     await page.evaluate(()=>fixture.api.wait());
-    await page.mouse.click(image.x+12,image.y+image.height/2);
-    await page.waitForTimeout(250);
-    assert.deepEqual(await page.evaluate(()=>fixture.api.state()),{id:'a',open:true});
-    // The middle of the picture steps nowhere either.
-    await page.mouse.click(image.x+image.width/2,image.y+image.height/2);
-    await page.waitForTimeout(150);
-    assert.equal(await page.evaluate(()=>fixture.api.state().id),'a');
-    await page.mouse.click(image.x+image.width-12,image.y+image.height/2);
+    const image=await page.locator('[x-inray-history-host] img').boundingBox();
+    for(const x of [image.x+12,image.x+image.width-12,image.x+image.width/2]) {
+      await page.mouse.click(x,image.y+image.height/2);
+      await page.waitForTimeout(200);
+      assert.deepEqual(await page.evaluate(()=>fixture.api.state()),{id:'a',open:true});
+    }
+    await next.click();
     await at('b');
 
     // Nothing was read for any of it: no picture's file, and not the chat (the message's pictures came off its bubble
-    // on the page). No ring turned between two pictures, and under 크게보기 the chat stayed where it was.
-    assert.deepEqual(await page.evaluate(()=>({pixels:fixture.pixels,chat:fixture.chatReads,rings:fixture.rings,scrolled:fixture.scrolled,revealed:fixture.revealed})),{pixels:[],chat:0,rings:0,scrolled:[],revealed:[]});
+    // on the page). No ring turned between two pictures.
+    assert.deepEqual(await page.evaluate(()=>({pixels:fixture.pixels,chat:fixture.chatReads,rings:fixture.rings,last:fixture.revealed.at(-1)})),{pixels:[],chat:0,rings:0,last:'1:b'});
+
+    // A chat slow to get there: a ring turns in the picture's place meanwhile, and the picture comes after the scroll.
+    await page.evaluate(()=>{fixture.revealLag=900;fixture.order=[];});
+    await prev.click();
+    await page.waitForFunction(()=>!!document.querySelector('[x-inray-history-host] [role=status]'));
+    assert.deepEqual(await page.evaluate(()=>[fixture.order,fixture.revealed.at(-1)]),[['scroll:a'],'1:b'],'still on its way through the chat');
+    await at('a');
+    assert.deepEqual(await page.evaluate(()=>fixture.order),['scroll:a','picture:a']);
+    await page.evaluate(()=>{fixture.revealLag=0;});
+    await next.click();
+    await at('b');
+
     // After the steps its buttons still take a press (they went dead, and nothing closed it), on the picture stepped to.
     await page.evaluate(()=>fixture.api.wait());
     await page.getByRole('button',{name:'즐겨찾기',exact:true}).click();
     await page.waitForFunction(()=>fixture.actions.some(row=>row[0]==='fav'&&row[1]==='b'));
     assert.deepEqual(await page.evaluate(()=>fixture.errors),[]);
     await page.getByRole('button',{name:'닫기',exact:true}).click();
-    await page.waitForFunction(()=>!fixture.api.state().open);
-    // Closed, the chat goes to the picture the reader was last looking at: once, the floating viewer's way there.
-    await page.waitForFunction(()=>fixture.revealed.join()==='1:b');
+    await page.waitForFunction(()=>!fixture.api.state().open&&!fixture.api.held());
+    // Closed, the chat is at the picture the reader was last looking at.
+    assert.equal(await page.evaluate(()=>fixture.revealed.at(-1)),'1:b');
     // Opened and closed with no step, the chat is left where it is.
+    const before=await page.evaluate(()=>fixture.revealed.length);
     await page.evaluate(()=>fixture.api.open({id:'a'},'inxshot_a.webp'));
     await page.evaluate(()=>fixture.api.wait());
     await page.keyboard.press('Escape');
     await page.waitForFunction(()=>!fixture.api.state().open&&!fixture.api.held());
-    assert.deepEqual(await page.evaluate(()=>fixture.revealed),['1:b']);
+    await page.waitForTimeout(150);
+    assert.equal(await page.evaluate(()=>fixture.revealed.length),before);
   } finally {await browser.close();}
 });
 
@@ -256,14 +293,15 @@ async function chatMessage(page) {
   await page.evaluate(()=>{
     const picture=document.querySelector('[x-inlay-inline-shot] img').getAttribute('src'), screen=document.createElement('div');
     screen.className='default-chat-screen';
-    const shot=id=>'<div x-inlay-inline-shot="'+id+'"><img width="83" height="121" src="'+picture+'"></div>';
+    // data-pic: which of them a copy on show in 크게보기 is (the copy keeps the chat picture's own attributes).
+    const shot=id=>'<div x-inlay-inline-shot="'+id+'"><img data-pic="'+id+'" width="83" height="121" src="'+picture+'"></div>';
     screen.innerHTML='<div class="risu-chat" data-chat-index="1">'+['a','b','c'].map(shot).join('')+'</div><div class="risu-chat" data-chat-index="2">'+shot('d')+'</div>';
     for(const node of screen.querySelectorAll('[x-inlay-inline-shot]'))node.setAttribute('data-inlay-inline-shot',node.getAttribute('x-inlay-inline-shot'));
     document.body.appendChild(screen);
   });
 }
 
-test('on a phone, the host answering late: a tap on the picture\'s side steps, and every button still takes a tap after it',async()=>{
+test('on a phone, the host answering late: a tap on ‹ › steps, and every button still takes a tap after it',async()=>{
   const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
   try {
     const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
@@ -272,7 +310,7 @@ test('on a phone, the host answering late: a tap on the picture\'s side steps, a
     // The chat's pictures fit the phone's width, as Risu draws them (else the page is laid out as wide as a picture).
     await page.addStyleTag({content:'body{margin:0}[x-inlay-inline-shot]>img{max-width:100%;height:auto}'});
     const at=id=>page.waitForFunction(want=>fixture.api.state().id===want&&!!document.querySelector('[x-inray-history-host] img'),id,{timeout:5000});
-    const side=async dir=>{const image=await page.locator('[x-inray-history-host] img').boundingBox();await page.touchscreen.tap(dir<0?image.x+14:image.x+image.width-14,image.y+image.height/2);};
+    const side=dir=>page.getByRole('button',{name:dir<0?'이전 그림':'다음 그림',exact:true}).tap();
     // No chat press is heard while it is open (the chat's listener stands aside): the surface's own press is all there is.
     await page.evaluate(()=>{globalThis.hostLag=25;fixture.api.openingPress();return fixture.api.open({id:'b'},'inxshot_b.webp');});
     await page.evaluate(()=>fixture.api.wait());
@@ -281,7 +319,8 @@ test('on a phone, the host answering late: a tap on the picture\'s side steps, a
     await at('c');
     await page.getByRole('button',{name:'닫기',exact:true}).tap();
     await page.waitForFunction(()=>!fixture.api.state().open&&!fixture.api.held(),null,{timeout:5000});
-    assert.deepEqual(await page.evaluate(()=>fixture.revealed),['1:c']);
+    // The chat went to the picture at the step, and is there as it closes.
+    assert.deepEqual(await page.evaluate(()=>[...new Set(fixture.revealed)]),['1:c']);
 
     // Two taps with no wait between, the first as soon as the picture is up (before it was measured or its message
     // read); then a button at once, a step, and 닫기 at once.

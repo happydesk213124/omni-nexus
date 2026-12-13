@@ -1,5 +1,5 @@
 // 크게보기's pictures: which draw of the picture this is (its history, counted at its head), and the other pictures of
-// its message (a press on its left or right side, ← →).
+// its message (‹ › at the two ends of the bar, ← →).
 // Spliced into the function that holds 크게보기's state, beside the surface's own code (inspect.mjs): actionCard,
 // inspectOpen, nxInspectShell and the rest are that function's locals and are seen from nowhere else. This once rode
 // with the chat's image history, outside that function, where every use of the state threw as it ran: the count never
@@ -16,15 +16,10 @@ omniInspectHistoryPaint = async (card, fullscreen, live) => {
       await layer.setInnerHTML(omniHistoryCore().imageHistoryControls(true,false));
       await layer.setStyleAttribute('position:absolute;inset:12px;pointer-events:none;');
       const dots = await layer.querySelector('[data-inray-history-dots]');
-      // The side pressed lights for a moment and that is all (omniInspectMessageFlash). The light is the surface's own
-      // child, not this layer's: the layer goes with the picture each time one is painted, and a light on it went out
-      // as it was lit.
-      const flash = await H(nxInspectSurface.doc, 'div', {style: 'display:none'});
-      await nxInspectSurface.root.appendChild(flash);
       // Which of its message's pictures this is (2 / 3): at the picture's foot, shown when the count at its head is.
       const count = await H(nxInspectSurface.doc, 'div', {style: 'position:absolute;left:50%;bottom:8px;transform:translateX(-50%);padding:6px 9px;border-radius:16px;background:rgba(0,0,0,.38);color:white;font:11px/1 sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;opacity:0;transition:opacity .16s;display:none'});
       await layer.appendChild(count);
-      shell.messageFlash = flash; shell.messageCount = count; shell.messageCountText = '';
+      shell.messageCount = count; shell.messageCountText = '';
       shell.historyChrome = [dots, count].filter(Boolean);
       shell.historyLayer = layer;
     })().finally(() => {shell.historyBuild = null;});
@@ -49,7 +44,7 @@ omniInspectHistoryPaint = async (card, fullscreen, live) => {
     const style = `position:absolute;left:${rect.left-parent.left}px;top:${rect.top-parent.top}px;width:${rect.width}px;height:${rect.height}px;pointer-events:none;`;
     // (The layer may not be built yet: a press can ask where the picture is before the first paint has made it.)
     if (shell.historyLayer && style !== shell.historyGeometry) { await shell.historyLayer.setStyleAttribute(style); shell.historyGeometry = style; }
-    // Where the picture is, kept: a press on its side is told from this with nothing asked of the host first.
+    // Where the picture is, kept: a press on it is told from this with nothing asked of the host first.
     shell.pictureRect = {left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width};
     return rect;
   } finally { await omniRelease(image); }
@@ -73,7 +68,7 @@ omniInspectHistoryPaint = async (card, fullscreen, live) => {
   try {
     let action = null;
     if (await hitEl(shell.sheet,event.clientX,event.clientY)) {
-      for (const zone of shell.zones) if (await hitEl(zone.el,event.clientX,event.clientY)) { action = zone.el; break; }
+      for (const zone of [...shell.zones, ...(shell.navZones || [])]) if (await hitEl(zone.el,event.clientX,event.clientY)) { action = zone.el; break; }
     }
     if (!inspectOpen || gen !== t._inspectGen) return;
     if (action !== shell.hoverAction) {
@@ -91,8 +86,9 @@ omniInspectHistoryPaint = async (card, fullscreen, live) => {
     shell.historyHoverBusy = false;
     if (shell.historyPointer) void omniInspectHistoryHover(shell.historyPointer);
   }
-}, omniInspectHistoryTouch = async (event) => {
-  if(!omniTouchMedia?.matches || !nxInspectShell?.historyLayer)return false;
+}, omniInspectHistoryTouch = async (event, always) => {
+  // always: a press on the bar's ‹ › shows the counts for a moment too, mouse or finger (the pointer is not on the picture then).
+  if((!always && !omniTouchMedia?.matches) || !nxInspectShell?.historyLayer)return false;
   const shell=nxInspectShell,gen=t._inspectGen;
   const rect=await omniInspectHistoryLayout(shell,nxInspectSurface.fullscreen);
   if(!inspectOpen || gen!==t._inspectGen || !rect || event.clientX<rect.left || event.clientX>rect.right || event.clientY<rect.top || event.clientY>rect.bottom)return false;
@@ -116,7 +112,7 @@ omniInspectHistoryPaint = async (card, fullscreen, live) => {
   });
   nxInspectPaint=paint.catch(()=>{});return paint;
 },
-// A press on the picture's left or right side, and ← →: the pictures of the message this one is in, in the order they
+// ‹ › in the bar, and ← →: the pictures of the message this one is in, in the order they
 // stand there, back and forth, and no further (the floating viewer's ‹ › go on into the next message; here the reader
 // opened one message's picture).
 // A step shows the other picture the way 크게보기 opened on this one, and the way the floating viewer shows a chat
@@ -179,28 +175,11 @@ omniInspectMessage = (shell, id) => {
   }
   return shell.messageReading.task;
 },
-// Whether a press fell on the picture. Sync: from the picture's last measure, nothing asked of the host.
+// Whether a press fell on the picture (it is the picture's own then, and closes nothing). Sync: from the picture's
+// last measure, nothing asked of the host.
 omniInspectOnPicture = (x, y) => {
   const rect = nxInspectShell?.pictureRect;
   return !!rect && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
-},
-// -1 or 1 for a press on the picture's left or right side, 0 anywhere else.
-omniInspectMessageSide = (x, y) => {
-  const rect = nxInspectShell?.pictureRect;
-  if (!omniInspectOnPicture(x, y)) return 0;
-  const band = Math.max(44, Math.min(120, rect.width * .22));
-  return x <= rect.left + band ? -1 : x >= rect.right - band ? 1 : 0;
-},
-// The side pressed lights at once and fades: the only thing a press shows there (no arrow is drawn on the picture).
-omniInspectMessageFlash = (dir) => {
-  const shell = nxInspectShell, rect = shell?.pictureRect, flash = shell?.messageFlash;
-  if (!rect || !flash) return;
-  const band = Math.max(44, Math.min(120, rect.width * .22)), turn = shell.messageFlashTurn = (shell.messageFlashTurn || 0) + 1;
-  const place = 'position:fixed;top:' + rect.top + 'px;height:' + (rect.bottom - rect.top) + 'px;width:' + band + 'px;left:' + (dir < 0 ? rect.left : rect.right - band) + 'px;pointer-events:none;background:linear-gradient(' + (dir < 0 ? 90 : 270) + 'deg,rgba(255,255,255,.18),transparent);';
-  void flash.setStyleAttribute(place + 'opacity:1;transition:none')
-    .then(() => new Promise(done => setTimeout(done, 130)))
-    .then(() => turn === shell.messageFlashTurn ? flash.setStyleAttribute(place + 'opacity:0;transition:opacity .22s') : null)
-    .catch(() => {});
 },
 omniInspectMessageCount = async (shell, here) => {
   const total = here ? here.row.shots.length : 0, text = total > 1 ? (here.pos + 1) + ' / ' + total : '';
@@ -210,52 +189,95 @@ omniInspectMessageCount = async (shell, here) => {
 },
 omniInspectMessagePaint = async (shell, id, live) => {
   const here = omniInspectMessageWhere(await omniInspectMessage(shell, id), id);
-  if (live() && shell.messageCount) await omniInspectMessageCount(shell, here);
+  if (!live()) return;
+  if (shell.messageCount) await omniInspectMessageCount(shell, here);
+  // Not while a step is on its way: the press has already shown where it is going.
+  if (!shell.messageStep) await omniInspectNavPaint(shell, here);
 },
-// A press on the surface, asked whether it is a step: true when it stepped. false when it is not one, and whatever
-// goes wrong in the asking: the press then goes on to the buttons (an error here once left 닫기 itself dead).
-omniInspectMessagePress = async (px, py) => {
-  try {
-    const shell = nxInspectShell;
-    // A press that lands before the picture was first measured (just opened, the host slow to answer) has it
-    // measured now: told from no measure, a press on its side was the picture's own and stepped nowhere.
-    if (shell && !shell.pictureRect) await omniInspectHistoryLayout(shell, nxInspectSurface.fullscreen);
-    const side = omniInspectMessageSide(px, py);
-    return !!side && await omniInspectMessageStep(side);
-  } catch (error) { y('error', 'inspect.message', String(error?.message || error)); return false; }
+// ‹ › in the bar: full where there is a picture that way, faint where there is none (the first, the last, a message
+// of one picture). They keep their place either way: the bar does not move under the finger.
+omniInspectNavPaint = async (shell, here) => {
+  const total = here ? here.row.shots.length : 0, can = [!!here && here.pos > 0, !!here && here.pos < total - 1], key = can.join();
+  if (key === shell.navShown || !shell.navZones) return;
+  shell.navShown = key;
+  await Promise.all(shell.navZones.map((zone, i) => zone.el.setStyle('opacity', can[i] ? '1' : '.28')));
 },
-// Answered as the press lands: the side lights, the count turns and the surface is pointed at the other picture, none
-// of them waiting on another. The message's pictures are known from the paint that showed this one, so nothing is
-// asked of the host first.
+// The card a step, or several, has since put in a card's place while 크게보기 stayed open; the card itself when none
+// has. (The surface's click handler asks: a press that landed before a step is the same 크게보기's after it.)
+omniInspectStepped = (card) => {
+  const stepped = nxInspectShell?.stepped;
+  for (let hops = 0; card && stepped?.has(card) && hops < 64; hops++) card = stepped.get(card);
+  return card;
+},
+// A press on ‹ or ›: the button lights for a moment (a finger has no hover), and the step is taken.
+omniInspectNavPress = (zone) => {
+  const shell = nxInspectShell, turn = zone.turn = (zone.turn || 0) + 1;
+  void zone.el.setStyle('background', 'var(--nx-panel2,rgba(65,55,90,.85))')
+    .then(() => new Promise(done => setTimeout(done, 140)))
+    .then(() => turn === zone.turn && shell?.hoverAction !== zone.el ? zone.el.setStyle('background', 'transparent') : null)
+    .catch(() => {});
+  // Which picture of the message it is now (2 / 3) shows for a moment at the picture's foot.
+  const rect = shell?.pictureRect;
+  if (rect) void omniInspectHistoryTouch({clientX: (rect.left + rect.right) / 2, clientY: (rect.top + rect.bottom) / 2}, true).catch(() => {});
+  return omniInspectMessageStep(zone.dir);
+},
+// A step, in this order: the press is answered (the count turns, ‹ › show what is left that way), the chat is
+// scrolled to the other picture, and then the picture is shown. The chat first: the picture shown is the chat's own
+// <img>, copied in, and the reader who closes 크게보기 is already at the picture they were looking at (the chat once
+// went there only as 크게보기 closed).
+// One step at a time goes through the chat: a press that lands while another is still on its way steps on from
+// where that one was going, and the one overtaken is neither scrolled to nor shown.
 omniInspectMessageStep = async (dir) => {
   const shell = nxInspectShell;
   if (!shell || !actionCard || !inspectOpen) return false;
   // Just opened, the message may not be read yet: the press waits for that one read.
   if (!omniInspectMessageWhere(shell.message, actionCard.id)) await omniInspectMessage(shell, actionCard.id);
-  // From the picture on show now: a press that came while another was waiting steps on from where that one went.
   const card = actionCard;
   if (!card || !inspectOpen) return false;
-  const here = omniInspectMessageWhere(shell.message, card.id);
+  const going = shell.messageStep;
+  const here = omniInspectMessageWhere(shell.message, going && omniInspectMessageWhere(shell.message, going.id) ? going.id : card.id);
   const next = here?.row.shots[here.pos + dir];
   if (!next) return false;
-  omniInspectMessageFlash(dir);
-  if (shell.messageCount) void omniInspectMessageCount(shell, {row: here.row, pos: here.pos + dir}).catch(() => {});
-  const known = (t.gallery || []).find(row => String(row?.id || '') === next.id) || {};
-  // The surface is pointed at the other picture, not closed and opened. _nxKeep: the one on show stays until the
-  // other is copied in, with no ring between (showFullscreen).
-  void Promise.resolve(t._nxInspectOpener({...known, id: next.id, _nxKeep: true}, next.asset, null)).catch(error => y('warn', 'inspect.message', String(error)));
+  const at = {row: here.row, pos: here.pos + dir}, step = shell.messageStep = {id: next.id, view: null};
+  if (shell.messageCount) void omniInspectMessageCount(shell, at).catch(() => {});
+  void omniInspectNavPaint(shell, at).catch(() => {});
   // The opener holds off the press that opened it (its lift lands on the surface). A step is not an opening: the
   // next press, however soon, is another step.
   inspectGuardUntil = 0;
-  // A copy takes a few calls. When the host is slow to answer them, a ring turns in the picture's place meanwhile.
-  const view = actionCard;
+  // Slow to come (the host late with the scroll, or with the copy): a ring turns in the picture's place meanwhile.
   setTimeout(() => {
-    if (actionCard !== view || !inspectOpen || !view._nxKeep || !view._nxAssetLoading || view._nxImage || view._nxInspectError) return;
+    if (nxInspectShell !== shell || !inspectOpen) return;
+    const view = step.view;
+    if (!view) {
+      // Still on its way through the chat.
+      if (shell.messageStep === step) nxInspectPaint = nxInspectPaint.then(() => shell.messageStep === step && inspectOpen ? showFullscreen({_nxAssetLoading: true}) : null).catch(() => {});
+      return;
+    }
+    if (actionCard !== view || !view._nxKeep || !view._nxAssetLoading || view._nxImage || view._nxInspectError) return;
     view._nxKeep = false;
     void Promise.resolve(updateStickyInspect(view)).catch(() => {});
   }, 400);
-  // Where the chat goes when 크게보기 closes (omniInspectMessageLeave).
+  // Where the chat goes when 크게보기 closes (omniInspectMessageLeave): there already, unless this step was overtaken.
   shell.messageLeft = {index: here.row.index, id: next.id};
+  const mine = () => shell.messageStep === step && nxInspectShell === shell && inspectOpen;
+  shell.messageStepWork = Promise.resolve(shell.messageStepWork).then(async () => {
+    if (!mine()) return;
+    if (typeof nxFloatReveal === 'function') {
+      try { await nxFloatReveal(here.row.index, next.id); }
+      catch (error) { y('warn', 'inspect.message.reveal', String(error?.message || error)); }
+    }
+    if (!mine()) return;
+    const known = (t.gallery || []).find(row => String(row?.id || '') === next.id) || {};
+    // The surface is pointed at the other picture, not closed and opened. _nxKeep: what is on show stays until the
+    // other is copied in (showFullscreen).
+    const before = actionCard;
+    void Promise.resolve(t._nxInspectOpener({...known, id: next.id, _nxKeep: true}, next.asset, null)).catch(error => y('warn', 'inspect.message', String(error)));
+    inspectGuardUntil = 0;
+    step.view = actionCard;
+    // What stood there before is this one now, to a press that landed on it (omniInspectStepped).
+    if (before && actionCard && before !== actionCard) (shell.stepped ||= new WeakMap()).set(before, actionCard);
+    shell.messageStep = null;
+  }).catch(error => { if (shell.messageStep === step) shell.messageStep = null; y('warn', 'inspect.message', String(error?.message || error)); });
   return true;
 },
 // The chat goes to the picture the reader stepped to, once, as 크게보기 closes: closed, they are at the picture they

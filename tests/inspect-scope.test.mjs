@@ -13,7 +13,7 @@ import ts from 'typescript';
 // (nxInspectAllowed is the chat gesture's own question, whether a press may open 크게보기: not the surface's.)
 const OURS = /^(actionCard|inspectOpen|inspectGuardUntil|inspectZones|inspectSheetEl|pendingSheetHit|showFullscreen|showStickyInspect|updateStickyInspect|runInspectAction|nxPaintInspect\w*|nxHideInspectQueued|nxEnsureInspect\w+|nxInspect(?!Allowed$)\w+|omniInspect\w+|OMNI_INSPECT\w+)$/;
 const MUST = ['actionCard', 'inspectOpen', 'inspectZones', 'nxInspectShell', 'nxInspectSurface', 'nxInspectPaint', 'showStickyInspect', 'nxHideInspectQueued',
-  'omniInspectHistoryPaint', 'omniInspectHistoryHover', 'omniInspectHistoryTouch', 'omniInspectHistoryAction', 'omniInspectMessageSide', 'omniInspectMessageStep', 'omniInspectOnPicture'];
+  'omniInspectHistoryPaint', 'omniInspectHistoryHover', 'omniInspectHistoryTouch', 'omniInspectHistoryAction', 'omniInspectNavPress', 'omniInspectMessageStep', 'omniInspectOnPicture'];
 
 const isScope = node => ts.isFunctionLike(node) || ts.isSourceFile(node);
 const scopeOf = node => { let at = node.parent; while (at && !isScope(at)) at = at.parent; return at; };

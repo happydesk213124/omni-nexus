@@ -18,28 +18,33 @@ nxEnsureInspectSurface = async () => {
       if (!inspectOpen || t.uiOpen || !Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
       const gen = t._inspectGen, card = actionCard;
       const openingClick = Date.now() < inspectGuardUntil;
-      const live = () => inspectOpen && !t.uiOpen && gen === t._inspectGen && card === actionCard;
+      // Still the 크게보기 this press landed on. A step to another picture of the message (inspect-pictures.js) points
+      // the surface at a new card while it stays open, a moment after its press (the chat is scrolled first): a press
+      // on its way to a button meanwhile is still that button's, for the picture now on show. (Told by the card alone,
+      // such a press was dropped, 닫기's too.)
+      const live = () => inspectOpen && !t.uiOpen && (card === actionCard ? gen === t._inspectGen : !!card && omniInspectStepped(card) === actionCard);
       try {
         const x = event.clientX, y = event.clientY;
-        // The picture's left or right side: its message's picture before or after this one. Told from where the
-        // picture was last measured, before anything is asked of the host: the press is answered as it lands. With
-        // no picture that way (or one picture in the message) the press is the picture's own, as below.
-        // (omniInspectMessagePress keeps its own errors: whatever goes wrong in it, the press goes on to the buttons.)
-        if (!openingClick && await omniInspectMessagePress(x, y)) {
-          // A finger has no hover: the counts show for a moment, as a tap on the picture shows them.
-          if (omniTouchMedia?.matches) void omniInspectHistoryTouch(event).catch(() => {});
+        // ‹ › at the two ends of the bar (inspect-runtime.js): the message's picture before or after this one. No part
+        // of the picture itself is a button. Heard here and nowhere else (the chat's own press path does not know these
+        // two), so a tap is one step, never two. Asked along with the surface itself: one answer's wait for all three.
+        const nav = nxInspectShell?.navZones || [];
+        const [onRoot, ...onNav] = await Promise.all([hitEl(root, x, y), ...nav.map(zone => hitEl(zone.el, x, y))]);
+        if (onNav.includes(true)) {
+          // (What goes wrong in it is said by the catch below: `y` here is the press's own height.)
+          if (inspectOpen && !t.uiOpen && !openingClick) await omniInspectNavPress(nav[onNav.indexOf(true)]);
           return;
         }
-        if (!await hitEl(root, x, y)) {
+        if (!onRoot) {
           // Shown, it covers the whole screen: a click outside it means it is "open" with nothing on
           // screen (its paint failed, or it was hidden), holding every chat button and the floating viewer.
-          if (live() && Date.now() > inspectGuardUntil + 2600) await runInspectAction("close", card, -1);
+          if (live() && Date.now() > inspectGuardUntil + 2600) await runInspectAction("close", actionCard, -1);
           return;
         }
         if (!live()) return;
         for (const zone of inspectZones) {
           if (await hitEl(zone.el, x, y)) {
-            if (live() && (!openingClick || zone.act === "close")) await runInspectAction(zone.act, card, zone.charI ?? -1);
+            if (live() && (!openingClick || zone.act === "close")) await runInspectAction(zone.act, actionCard, zone.charI ?? -1);
             return;
           }
           if (!live()) return;
@@ -51,7 +56,7 @@ nxEnsureInspectSurface = async () => {
         // Between two pictures of a step the copy on show is not yet the mirrored one: a press where the picture
         // stands is the picture's too, never the ground's that closes.
         if (omniInspectOnPicture(x, y)) return;
-        if (live() && !openingClick) await runInspectAction("close", card, -1);
+        if (live() && !openingClick) await runInspectAction("close", actionCard, -1);
       } catch (error) { y("error", "shots.asset.inspect.action.fail", String(error?.message || error)); }
     });
     // Keys go to the focused element, never to this layer: upstream Risu (#1610) binds a

@@ -35,10 +35,10 @@ showFullscreen = async (f) => {
   // runs, so restore that card after hiding or its live() check would fail.
   const hideGen = t._inspectGen;
   const task = nxInspectPaint.then(async () => {
-    // pictureRect: where the picture stood is no longer where one stands (a press on its side is told from it).
+    // pictureRect: where the picture stood is no longer where one stands (a press on it is told from it).
     // message: the pictures of the message it was in are read again at the next opening (inspect-pictures.js).
     const left = nxInspectShell?.messageLeft;
-    if(nxInspectShell){clearTimeout(nxInspectShell.historyTouchTimer);nxInspectShell.historyTouchTimer=null;nxInspectShell.historyHover=false;nxInspectShell.pictureRect=null;nxInspectShell.message=null;nxInspectShell.messageReading=null;nxInspectShell.messageLeft=null;}
+    if(nxInspectShell){clearTimeout(nxInspectShell.historyTouchTimer);nxInspectShell.historyTouchTimer=null;nxInspectShell.historyHover=false;nxInspectShell.pictureRect=null;nxInspectShell.message=null;nxInspectShell.messageReading=null;nxInspectShell.messageLeft=null;nxInspectShell.messageStep=null;}
     const { root, fullscreen, actionMenu } = await nxEnsureInspectSurface();
     await fullscreen.setAttribute('x-inray-touch','0');
     await root.setStyleAttribute("display:none");
@@ -80,7 +80,8 @@ showFullscreen = async (f) => {
     const [sheet, chipRow, castRow, actRow, closeRow, status] = await Promise.all([
       // The deck's panel (float-viewer-style.js nxFloatTheme): the reader's theme and tint, with what this sheet always had as the fallback.
       H(e, "div", { style: (typeof nxFloatTheme === 'function' ? nxFloatTheme() : '') + "position:relative;width:min(440px,100%);box-sizing:border-box;flex-shrink:0;background:var(--nx-panel,rgba(18,22,32,.9));color:var(--nx-text,#fff);border:1px solid var(--nx-line,rgba(255,255,255,.14));border-radius:18px;padding:10px 6px 4px;display:grid;gap:8px;pointer-events:auto;" }),
-      H(e, "div", { style: rowStyle + "height:72px;min-height:72px;" }), H(e, "div", { style: rowStyle + "width:100%;height:72px;min-height:72px;overflow:auto;align-content:flex-start;" }),
+      // The cast's chips between ‹ and ›: the two stand over the first and the last button of the row below.
+      H(e, "div", { style: "display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:4px;align-items:start;pointer-events:auto;height:72px;min-height:72px;" }), H(e, "div", { style: rowStyle + "width:100%;height:72px;min-height:72px;overflow:auto;align-content:flex-start;" }),
       H(e, "div", { style: "display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;" }), H(e, "div", { style: "position:relative;display:flex;min-width:0;" }),
       H(e, "div", { style: "position:absolute;inset:10px 10px auto;pointer-events:none;color:var(--nx-mute,#cbd5e1);text-align:center;font:12px Segoe UI,sans-serif;" })
     ]);
@@ -112,13 +113,25 @@ showFullscreen = async (f) => {
     await Promise.all(buttons.map((button, i) => button.setInnerHTML(`<span data-inray-inspect-action="1" role="img" aria-label="${names[i]}" style="display:grid;justify-items:center;gap:3px;pointer-events:none">${icon(paths[i])}<span>${short[i]}</span></span>`)));
     // Keep action identity beside its node for coordinate hit testing.
     await Promise.all(buttons.map((button, i) => specs[i][0].appendChild(button)));
+    // ‹ ›: the picture before and after this one in its message (inspect-pictures.js omniInspectMessageStep). On the
+    // chips' line (a chip is 32px tall, these 44: lifted by the difference's half). Faint until there is a picture
+    // that way (omniInspectNavPaint).
+    const navStyle = "width:44px;height:44px;margin-top:-6px;box-sizing:border-box;border:0;border-radius:10px;padding:0;display:grid;place-items:center;touch-action:manipulation;pointer-events:auto;transition:background .15s,opacity .15s;background:transparent;color:var(--nx-text,#e8eef8);opacity:.28";
+    const navs = await Promise.all([['이전 그림', 'M15 5l-7 7 7 7'], ['다음 그림', 'M9 5l7 7-7 7']].map(async ([name, d]) => {
+      const button = await H(e, "button", { style: navStyle });
+      await button.setInnerHTML(`<span data-inray-inspect-nav="1" role="img" aria-label="${name}" style="display:block;pointer-events:none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;pointer-events:none"><path d="${d}"/></svg></span>`);
+      return button;
+    }));
+    await chipRow.appendChild(navs[0]);
     await chipRow.appendChild(castRow);
+    await chipRow.appendChild(navs[1]);
     // Close keeps its loading indicator beside the generation actions.
     await actRow.appendChild(closeRow);
     await Promise.all([chipRow, status, actRow].map(row => sheet.appendChild(row)));
     await actionMenu.appendChild(sheet);
     nxInspectShell = { sheet, castRow, status, chipStyle, charKey: "", statusText: "", charZones: [], favBtn: buttons[1], actStyle, favShown: "",
       spinner, spinShow, spinHide, spinOn: false,
+      navZones: navs.map((el, i) => ({ el, dir: i ? 1 : -1 })), navShown: "false,false",
       zones: buttons.map((el, i) => ({ el, act: specs[i][2], charI: -1 })) };
     return nxInspectShell;
   })();
