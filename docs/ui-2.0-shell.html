@@ -116,6 +116,16 @@ main { overflow: auto; overscroll-behavior: contain; scroll-behavior: smooth; sc
 .chip.plain::before { display: none; }
 /* the version on the home, at the right end of the status row: quiet, a dot of the reader's tint at its corner while
    its notes are unread (every other dot on the home is the tint; a ring of the panel keeps it off the tinted card) */
+/* Risu 권한: 버전 왼쪽 칩. 평소엔 조용하고, 안 된 권한이 있으면 점이 켜진다 */
+.permchip { margin-left: auto; color: var(--mute); cursor: pointer; }
+.permchip.warn { color: var(--text); }
+.permchip + .verchip { margin-left: 0; }
+/* Risu 권한 시트: 권한마다 한 줄 — 이름 · 무엇에 쓰는지, 오른쪽에 됨 / 안 됨 */
+.hit.permrow { display: flex; gap: 12px; align-items: flex-start; cursor: default; }
+.hit.permrow > span { flex: 1; min-width: 0; }
+.hit.permrow > b { flex: none; font-size: var(--f-s); color: var(--ok); white-space: nowrap; }
+.hit.permrow.bad > b { color: var(--bad); }
+.hit.permrow.wait > b, .hit.permrow.none > b { color: var(--mute); font-weight: 400; }
 .verchip { position: relative; margin-left: auto; color: var(--mute); font-variant-numeric: tabular-nums; cursor: pointer; }
 .verchip.fresh { color: var(--text); }
 .verchip.fresh::after { content: ""; position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--panel); }
@@ -2408,6 +2418,9 @@ for (const key of ['menu:목소리', 'menu:음악', 'menu:효과음', 'menu:낱�
 }
 /* 관리 › 안 쓰는 캐릭터 기억: 없어진 봇의 캐릭터 · 폴더, 옮기고 남은 옛 사본을 보여 주고 고른 것만 지운다 */
 SHEETS.orphans = { title: () => '안 쓰는 기억', html: () => `<p class="hint">플러그인 저장소에서 주인이 없어진 것만 보여요. 봇과 그림 파일은 건드리지 않아요. 전부 골라 두었으니 남길 것만 눌러서 빼요.</p><div class="orphhead"><b>6개 중 5개 지움</b><button class="btn sm">전부 빼기</button></div><div class="orphgroup"><button class="orphtitle">없어진 봇 · 4<span>전부 빼기</span></button><div class="card lines"><button class="hit pick cur" aria-pressed="true"><i class="tick">✓</i><span>없어진 봇의 캐릭터 4명<em>린 · 미선 · 한진우 외 1명</em></span></button><button class="hit pick cur" aria-pressed="true"><i class="tick">✓</i><span>없어진 봇의 폴더 2개<em>조연 · 엑스트라</em></span></button><button class="hit pick cur" aria-pressed="true"><i class="tick">✓</i><span>없어진 봇의 목소리 배정 3명<em>린 · 미선 · 한진우</em></span></button><button class="hit pick cur" aria-pressed="true"><i class="tick">✓</i><span>없어진 봇의 채팅 그림 목록 42장<em>목록만 지워요 · 그림은 Risu의 인레이 관리에서 지워요</em></span></button></div></div><div class="orphgroup"><button class="orphtitle">예전 버전이 따로 둔 목록 · 1<span>전부 빼기</span></button><div class="card lines"><button class="hit pick" aria-pressed="false"><i class="tick"></i><span>예전에 따로 둔 옛 목록 3명<em>린의 봇 · 린 · 미선 · 수아</em></span></button></div></div><div class="orphgroup"><button class="orphtitle">그린 그림의 기록 · 1<span>전부 빼기</span></button><div class="card lines"><button class="hit pick cur" aria-pressed="true"><i class="tick">✓</i><span>그린 그림의 기록 31개<em>없어진 봇 2개 · 없어진 인물 3명 (그림 파일은 그대로)</em></span></button></div></div>`, foot: [['고른 것 지우기', 'bad']] };
+/* 홈 › Risu 권한 (버전 옆 칩): Risu가 플러그인에 주는 권한 다섯 가지를 처음 켤 때 한꺼번에 묻고, 여기서 하나씩 다시 물어
+   무엇이 되고 안 되는지 보여 준다. 거절한 것은 Risu가 기억하므로 Risu의 플러그인 창에서 재설정하라고 말한다 (src/ui2/perms.ts) */
+SHEETS.perms = { title: () => 'Risu 권한', html: () => `<p class="workq">안 된 권한이 1개 있어요</p><p class="hint">인레이 저장소. 「다시 검사」를 눌러도 허락 창이 안 뜨면 Risu가 거절을 기억하고 있는 거예요. 그때는 <b>Risu 설정 › 플러그인</b>에서 Omni Nexus의 권한을 재설정한 뒤, 새로 뜨는 허락 창에서 허용해 주세요.</p><div class="card lines"><div class="hit permrow"><span>Risu 데이터 읽기<em>봇 · 채팅 · 모듈을 읽어요</em></span><b>✓ 허용됨</b></div><div class="hit permrow"><span>Risu 데이터 쓰기<em>그림을 채팅에 넣고, 모듈 · 캐릭터 정보를 저장해요</em></span><b>✓ 허용됨</b></div><div class="hit permrow"><span>화면에 붙이기<em>채팅 화면에 버튼 · 뷰어 · 설정 창을 띄워요</em></span><b>✓ 허용됨</b></div><div class="hit permrow wait"><span>요청 · 답장 살펴보기<em>답장에 그림 태그를 같이 쓰게 하고, 답장이 오는 것을 알아채요</em></span><b>묻는 중…</b></div><div class="hit permrow bad"><span>인레이 저장소<em>그림을 Risu의 인레이 저장소에 넣고 읽어요 · 지금은 인레이 저장소를 골라도 그림이 봇 에셋으로 저장돼요</em></span><b>✕ 안 됨</b></div></div>`, foot: [['다시 검사', 'pri']] };
 /* 여러 곳을 한꺼번에 바꾸는 일(저장하는 곳 옮기기, 안 쓰는 기억 지우기): 먼저 무엇이 되고 무엇이 그대로인지 묻고, 네를 누르면
    막대 · 지금 하는 것 · 하나씩 끝난 줄을 보여 주고, 끝나면 결과를 말한다 (src/ui2/work.ts). 껍데기 혼자일 때는 진행 중 모습 */
 SHEETS.work = { small: true, title: arg => arg || '플러그인 저장소로 옮기기', html: () => `<p class="workq">복사하는 중 · 하루</p><div class="workbar" role="progressbar"><i style="width:40%"></i></div><p class="hint">6 / 15</p><div class="card lines worklog"><div class="hit"><b>✓</b>린의 봇</div><div class="hit bad"><b>✕</b>미선의 봇 · 로어북을 읽지 못했어요</div><div class="hit"><b>✓</b>한진우의 봇</div></div>`, foot: [] };
@@ -3818,7 +3831,7 @@ function homeHtml() {
   const on = V.power;
   return `<div class="wrap homewrap"><div class="status"><div class="line">${logo(30)}<b>${on ? '켜져 있어요' : '꺼져 있어요'}</b>${sw('power', on)}</div>`
     // Beside them the version: a dot on it until its 업데이트 내역 was opened once (the plugin keeps that per device).
-    + `<div class="chips">${(HOOKS.status?.() || STATUS).map(([tone, label, area]) => `<button class="chip ${tone}" data-go="${area}">${label}</button>`).join('')}${(ver => `<button class="chip plain verchip${ver.fresh ? ' fresh' : ''}" data-open="news" aria-label="업데이트 내역${ver.fresh ? ' · 새 소식' : ''}">v${esc(ver.text)}</button>`)(HOOKS.version?.() || { text: '2.0.0', fresh: true })}</div>`
+    + `<div class="chips">${(HOOKS.status?.() || STATUS).map(([tone, label, area]) => `<button class="chip ${tone}" data-go="${area}">${label}</button>`).join('')}${(perm => `<button class="chip ${perm.bad ? 'warn' : 'plain'} permchip" data-open="perms" aria-label="Risu 권한${perm.bad ? ' · 안 된 권한 있음' : ''}">Risu 권한</button>`)(HOOKS.perms?.() || { bad: false })}${(ver => `<button class="chip plain verchip${ver.fresh ? ' fresh' : ''}" data-open="news" aria-label="업데이트 내역${ver.fresh ? ' · 새 소식' : ''}">v${esc(ver.text)}</button>`)(HOOKS.version?.() || { text: '2.0.0', fresh: true })}</div>`
     + quotaBar()
     // Beside 빠른 설정: what is on, each a chip to switch it off or on without going to its place.
     + `<div class="chips quickrow"><button class="btn sm pri" data-go="setup">${ic('bolt', 16)}빠른 설정</button><span class="qtogs">${(HOOKS.quickToggles?.() || QUICK_TOGGLES).map(([id, label, on]) => `<button class="qtog${on ? ' on' : ''}" data-qtog="${id}" aria-pressed="${!!on}">${label}</button>`).join('')}</span></div></div>`

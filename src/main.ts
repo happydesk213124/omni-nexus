@@ -11,7 +11,7 @@
 
 import { VERSION } from './core/constants';
 import { dbg } from './core/debug';
-import { askDataPermission } from './core/host';
+import { askDataPermission, askHostPermissions } from './core/host';
 import { installNativeBridge, ready } from './bridge/native';
 import { installUiContractGlobals } from './bridge/ui-globals';
 import { installSettingsUx } from './settings-ux/mount';
@@ -29,6 +29,8 @@ import { refreshPickedExampleNote } from './services/author-note-presets';
 
 // First of all: Risu's data permission, before any write could be the one its question fails (core/host.ts).
 void askDataPermission().catch(() => {});
+// Then the rest of them, one after another, so none is asked in the middle of a reply (core/host.ts HOST_PERMISSIONS).
+void askHostPermissions().catch(() => {});
 installUiContractGlobals();
 // Before the frozen UI boots: its chat output listener goes through the same one as ours (chat-output.ts).
 installChatOutputHub();

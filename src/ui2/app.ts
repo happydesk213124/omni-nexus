@@ -31,6 +31,7 @@ import { assetModules, assetsAct, assetsBelow, assetsCanCheck, assetsGoBack, ass
 import { closeFaceEdit, FACE_ASSETS, faceEditAct, faceEditBody, faceEditFoot, faceEditImage, faceEditOpen, faceEditTitle, openFaceEdit } from './face-edit';
 import { adoptPicked, adoptRunning, botsAct, botsBody, loadBots } from './chars-bots';
 import { cleanPicked, loadOrphans, orphansBody, orphansPicked, pickedLines, toggleOrphan, toggleOrphanGroup } from './orphans';
+import { loadPerms, permsBody, permsChip } from './perms';
 import { askRosterMove } from './roster-move';
 import { askSpriteMove, placeFlags, watchPlaces } from './store-place';
 import { askWork, workAct, workBody, workFoot } from './work';
@@ -149,6 +150,8 @@ const HOOKS = {
       if (sheet.key === 'charAgent') openAgent();
       if (sheet.key === 'personaImport') void loadImport(() => { if (host?.isConnected) api?.redraw(); });
       if (sheet.key === 'orphans') void loadOrphans(() => { if (host?.isConnected) api?.redraw(); });
+      // Risu 권한: every permission is asked again as the sheet opens, its lines filling in as Risu answers.
+      if (sheet.key === 'perms') loadPerms(() => { if (host?.isConnected) api?.redraw(); });
       if (sheet.key === 'charBots') void loadBots(() => { if (host?.isConnected) api?.redraw(); });
       if (sheet.key === 'assets') {
         // From a character: the costume card's ✎ › 에셋 puts the picture in as the costume's own; 불러오기 › 에셋 reads its looks.
@@ -461,6 +464,7 @@ const HOOKS = {
     }
     // A job's sheet (work.ts): 취소, the yes, 닫기.
     if (sheet?.key === 'work' && workAct(name)) return true;
+    if (sheet?.key === 'perms' && name === '다시 검사') { loadPerms(() => { if (host?.isConnected) api?.redraw(); }); return true; }
     // 안 쓰는 캐릭터 기억: everything found starts ticked; what is left ticked is deleted after a yes.
     if (sheet?.key === 'orphans') {
       if (name.startsWith('안 쓰는 기억 · ')) { if (toggleOrphan(name.slice('안 쓰는 기억 · '.length))) ui.redraw(); return true; }
@@ -628,6 +632,7 @@ const HOOKS = {
     if (sheet.key === 'charExport') return exportBody();
     if (sheet.key === 'charFile') return fileBody();
     if (sheet.key === 'orphans') return orphansBody();
+    if (sheet.key === 'perms') return permsBody();
     if (sheet.key === 'work') return workBody();
     if (sheet.key === 'charBots') return botsBody();
     if (sheet.key === 'sortPick') return proposalsBody();
@@ -744,6 +749,8 @@ const HOOKS = {
   status,
   // The version chip beside them, its dot on until 업데이트 내역 was opened on this device.
   version: versionChip,
+  // Risu 권한 beside it: marked while Risu refuses one of the permissions the plugin works by.
+  perms: permsChip,
   // The switches beside 빠른 설정 (삽화 · TTS · BGM · 효과음); a failed switch says why.
   quickToggles,
   // A tile's ▶ while it loads or plays (the list knows).
