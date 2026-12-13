@@ -32,6 +32,11 @@ export interface WorkSpec {
   over?: boolean;
   /** Once the sheet is closed (닫기, or 취소 before it began): what was waiting behind this job is asked next. */
   after?: () => void;
+  /**
+   * A second yes beside the first, for the change without the long part of it (the place changed, nothing moved):
+   * done at once with the sheet closed, and its answer said in a toast.
+   */
+  skip?: { go: string; run: () => Promise<string> };
 }
 type State = 'ask' | 'run' | 'done';
 interface Job { spec: WorkSpec; state: State; at: number; total: number; now: string; log: Array<{ ok: boolean; text: string }>; end: string }
@@ -63,7 +68,7 @@ export function workBody(): string {
 }
 export function workFoot(): [string, string?][] | undefined {
   if (!job) return undefined;
-  if (job.state === 'ask') return [['취소'], [job.spec.go, job.spec.tone || 'pri']];
+  if (job.state === 'ask') return [['취소'], ...(job.spec.skip ? [[job.spec.skip.go] as [string]] : []), [job.spec.go, job.spec.tone || 'pri']];
   if (job.state === 'done') return job.spec.undo?.ready() ? [[job.spec.undo.go], ['닫기', 'pri']] : [['닫기', 'pri']];
   return [];
 }
@@ -79,6 +84,13 @@ export function workAct(name: string): boolean {
   if (job.state === 'done' && job.spec.undo && name === job.spec.undo.go && job.spec.undo.ready()) {
     const on = ui, spec = job.spec;
     void spec.undo!.run().then(said => { close(on, spec); on.toast(said); on.redraw(); }, error => on.toast(String((error as Error)?.message || error).slice(0, 140)));
+    return true;
+  }
+  if (job.state === 'ask' && job.spec.skip && name === job.spec.skip.go) {
+    const on = ui, spec = job.spec;
+    job = null; on.closeLayer('back');
+    void spec.skip!.run().then(said => { on.toast(said); try { spec.then?.(); } catch { /* read again on the next visit */ } next(spec); },
+      error => { on.toast(String((error as Error)?.message || error).slice(0, 140)); next(spec); });
     return true;
   }
   if (name === job.spec.go && job.state === 'ask') { void start(job, ui); return true; }

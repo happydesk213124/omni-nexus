@@ -44,6 +44,7 @@ const SAY: Record<FilePlace, (count: number) => { title: string; question: strin
       '봇 에셋에 있던 파일과 목록은 그대로 남아요. 지우지 않고, 봇도 다시 쓰지 않아요.',
       '이제부터 만드는 그림은 인레이 저장소에만 저장해요.',
       'Risu가 그림을 WebP로 다시 저장해서 화질이 조금 달라질 수 있어요.',
+      '「옮기지 않기」: 만들어 둔 그림은 봇 에셋에 둔 채 그대로 쓰고, 새로 만드는 그림만 인레이 저장소에 저장해요.',
     ],
     go: '복사하고 바꾸기',
   }),
@@ -54,6 +55,7 @@ const SAY: Record<FilePlace, (count: number) => { title: string; question: strin
       '봇에 올리는 일은 답장이 오는 중이 아닐 때, 봇마다 한 번씩 해요.',
       '인레이 저장소에 있던 그림은 플러그인이 지울 수 없어서 그대로 남아요. Risu의 인레이 관리에서 지울 수 있어요.',
       '읽지 못한 그림은 있던 자리에 두고 알려 줘요.',
+      '「옮기지 않기」: 인레이 저장소의 그림은 거기 둔 채 그대로 쓰고, 새로 만드는 그림만 봇 에셋에 저장해요.',
     ],
     go: '되돌리기',
   }),
@@ -79,9 +81,23 @@ export function askSpriteMove(ui: Ui, next: FilePlace, then?: () => void): void 
     }
     askWork(ui, {
       ...SAY[next](count),
+      // Only the place: what was made is used from where it is, and what is made next goes to the new place.
+      skip: {
+        go: '옮기지 않기',
+        run: async () => {
+          await setSpriteStoreMode(next, {}, { move: false });
+          return next === 'inlay' ? '이제부터 인레이 저장소에 저장해요 · 만들어 둔 그림은 그대로 써요' : '이제부터 봇 에셋에 저장해요 · 인레이 저장소의 그림은 그대로 써요';
+        },
+      },
       run: async log => {
+        // Several go at once: the bar is drawn a few times a second, not once a picture.
+        let drawn = 0;
         const result = await setSpriteStoreMode(next, {
-          before: (at, total, name) => log.step(at, total, `${next === 'inlay' ? '복사하는 중' : '되돌리는 중'} · ${name}`),
+          before: (at, total, name) => {
+            if (Date.now() - drawn < 120) return;
+            drawn = Date.now();
+            return log.step(at, total, `${next === 'inlay' ? '복사하는 중' : '되돌리는 중'} · ${name}`);
+          },
           after: (name, error) => { if (error) log.bad(`${name} · ${error.slice(0, 80)}`); },
         });
         const where = next === 'inlay' ? '인레이 저장소로 복사했어요' : '봇 에셋으로 되돌렸어요';

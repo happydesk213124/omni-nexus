@@ -707,22 +707,29 @@ async function registerNow(): Promise<void> {
  * on. The file and its row on the bot are left as they were (nothing is deleted; the bot is not written). Back to
  * files: each is read from the inlay storage and saved as a file, and goes on its bot's asset list with the others
  * waiting (one write a bot). A picture that cannot be read or kept stays where it is and is said so.
+ *
+ * `move: false`: only the choice changes. What was made stays where it is and is read from there as before (a
+ * record says where its picture is); what is made from then on goes to the place chosen.
+ * Several pictures go at once (MOVE_AT_ONCE): each is a read and a save that wait on Risu, not on this thread.
  */
+const MOVE_AT_ONCE = 6;
 export type SpriteStoreMode = 'asset' | 'inlay';
 export async function spriteStoreMode(): Promise<SpriteStoreMode> { return (await loadFolderData()).spriteStore === 'inlay' ? 'inlay' : 'asset'; }
 const movable = (m: EmotionMade, mode: SpriteStoreMode): boolean => isInlayPath(m.path) !== (mode === 'inlay');
 /** How many pictures are not where `mode` keeps them. */
 export async function spritesToMove(mode: SpriteStoreMode): Promise<number> { return (await loadEmotionData()).made.filter(m => movable(m, mode)).length; }
 export interface SpriteMoveStep { before?: (at: number, total: number, name: string) => void | Promise<void>; after?: (name: string, error: string | null) => void | Promise<void> }
-export async function setSpriteStoreMode(mode: SpriteStoreMode, onStep: SpriteMoveStep = {}): Promise<{ moved: number; failed: Array<{ name: string; message: string }> }> {
+export async function setSpriteStoreMode(mode: SpriteStoreMode, onStep: SpriteMoveStep = {}, opts: { move?: boolean } = {}): Promise<{ moved: number; failed: Array<{ name: string; message: string }> }> {
   if (mode === 'inlay' && !inlayStoreAvailable()) throw new Error('이 Risu에는 플러그인이 쓸 수 있는 인레이 저장소가 없습니다.');
   const folders = await loadFolderData();
   if (mode === 'inlay') folders.spriteStore = 'inlay'; else delete folders.spriteStore;
   await saveFolderData();
   const result = { moved: 0, failed: [] as Array<{ name: string; message: string }> };
+  if (opts.move === false) return result;
   const data = await loadEmotionData(), todo = data.made.filter(m => movable(m, mode));
   const host = risuHost();
-  for (const [i, m] of todo.entries()) {
+  let taken = 0, finished = 0;
+  const one = async (i: number, m: EmotionMade): Promise<void> => {
     await onStep.before?.(i, todo.length, m.name);
     try {
       const raw = await readPicture(m.path).catch(() => null);
@@ -733,7 +740,7 @@ export async function setSpriteStoreMode(mode: SpriteStoreMode, onStep: SpriteMo
       else if (host?.saveAsset) path = normalizeAssetPath(cleanText(await host.saveAsset(bytes.slice()), 800));
       if (!path) throw new Error(mode === 'inlay' ? '인레이 저장소가 받지 않았어요' : '파일로 저장하지 못했어요');
       // Replaced or deleted meanwhile (a face drawn again as this ran): the copy just made is nobody's.
-      if (!data.made.includes(m)) continue;
+      if (!data.made.includes(m)) return;
       m.path = path;
       // A file anew: it waits for its bot's list like one just drawn. An inlay: its old row on the bot is as it was.
       if (mode === 'asset') m.registered = false;
@@ -745,9 +752,16 @@ export async function setSpriteStoreMode(mode: SpriteStoreMode, onStep: SpriteMo
       result.failed.push({ name: m.name, message });
       await onStep.after?.(m.name, message);
     }
-    // Saved as it goes: a move stopped half-way has lost nothing, and goes on from there the next time.
-    if (i % 20 === 19) await saveEmotionData();
-  }
+  };
+  const worker = async (): Promise<void> => {
+    while (taken < todo.length) {
+      const i = taken++;
+      await one(i, todo[i]!);
+      // Saved as it goes: a move stopped half-way has lost nothing, and goes on from there the next time.
+      if (++finished % 20 === 0) await saveEmotionData();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(MOVE_AT_ONCE, todo.length) }, worker));
   await saveEmotionData();
   forgetEmotionPool();
   if (mode === 'asset' && result.moved) registerWhenIdle();

@@ -118,3 +118,47 @@ test('a Risu with no inlay storage: the choice cannot be made, and one made else
   await f.api.registerMadeSprites();
   assert.deepEqual(await f.listed(), [sprite.name]);
 });
+
+test('옮기지 않기: only the place changes; what was made is used from where it is, and the next one goes to the new place', async () => {
+  const f = await fixture();
+  const sad = await f.api.replaceSprite(f.person, 'sad', f.bot, picture(8));
+  await f.api.registerMadeSprites();
+  f.calls.botWrites = 0;
+  assert.deepEqual(await f.api.setSpriteStoreMode('inlay', {}, { move: false }), { moved: 0, failed: [] });
+  assert.equal(await f.api.spriteStoreMode(), 'inlay');
+  assert.equal(f.calls.create, 0, 'nothing was copied');
+  assert.equal(f.made('sad').path, sad.path, 'the record is as it was');
+  assert.deepEqual(await f.bytesOf('sad'), [...picture(8)], 'and its picture is read from the file');
+  assert.equal((await f.api.findSprite(f.person, 'sad', f.bot)).path, sad.path);
+  const happy = await f.api.replaceSprite(f.person, 'happy', f.bot, picture(9));
+  assert.ok(happy.path.startsWith('inlay:'), 'the next one is kept by Risu');
+  await f.api.registerMadeSprites();
+  assert.equal(f.calls.botWrites, 0);
+  // The other way: the inlay one stays, the next is a file.
+  assert.deepEqual(await f.api.setSpriteStoreMode('asset', {}, { move: false }), { moved: 0, failed: [] });
+  assert.ok(f.made('happy').path.startsWith('inlay:'));
+  assert.deepEqual(await f.bytesOf('happy'), [...picture(9)]);
+  const angry = await f.api.replaceSprite(f.person, 'angry', f.bot, picture(10));
+  assert.ok(!angry.path.startsWith('inlay:'));
+});
+
+test('옮기기: several pictures go at once, never more than six, and every one arrives', async () => {
+  const f = await fixture();
+  const faces = Array.from({ length: 15 }, (_, i) => 'face' + i);
+  for (const [i, face] of faces.entries()) await f.api.replaceSprite(f.person, face, f.bot, picture(20 + i));
+  let running = 0, most = 0;
+  const create = risuai.createInlay;
+  risuai.createInlay = async (data, options) => {
+    most = Math.max(most, ++running);
+    await new Promise(resolve => setTimeout(resolve, 15));
+    try { return await create(data, options); } finally { running--; }
+  };
+  const result = await f.api.setSpriteStoreMode('inlay');
+  assert.deepEqual(result, { moved: 15, failed: [] });
+  assert.ok(most > 1 && most <= 6, 'at once: ' + most);
+  for (const [i, face] of faces.entries()) {
+    assert.ok(f.made(face).path.startsWith('inlay:'), face);
+    assert.deepEqual(await f.bytesOf(face), [...picture(20 + i)], face + ' is its own picture');
+  }
+  assert.equal(new Set(faces.map(face => f.made(face).path)).size, 15, 'each has its own inlay');
+});
