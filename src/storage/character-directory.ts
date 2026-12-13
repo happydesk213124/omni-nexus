@@ -46,6 +46,8 @@ export interface DirectoryCharacter {
    * people (the cast ids in use) read the list alone and not each bot whole after it.
    */
   rosterLore: unknown[] | null;
+  /** Whether the bot's lorebook holds its TTS characters (`omni.nexus.tts`, tts-roster.ts), on the same terms as `rosterLore`. */
+  ttsLore: boolean | null;
 }
 const REUSE_MS = 2000;
 const SLOW_MS = 100;
@@ -63,7 +65,8 @@ function project(list: unknown[], lore: boolean, roster: boolean): DirectoryChar
         ownData: lore && omniLoreOf(chat) ? (chat.localLore as unknown[]).filter(entry => object(entry)?.comment === 'omni.nexus.data') : null };
     });
     return { index, chaId: String(c.chaId ?? ''), id: String(c.id ?? ''), name: String(c.name ?? ''), image: c.image, chatPage: c.chatPage, chats, additionalAssets: c.additionalAssets,
-      rosterLore: roster && Array.isArray(c.globalLore) ? c.globalLore.filter(entry => object(entry)?.comment === 'omni.nexus.data.global') : null };
+      rosterLore: roster && Array.isArray(c.globalLore) ? c.globalLore.filter(entry => object(entry)?.comment === 'omni.nexus.data.global') : null,
+      ttsLore: roster && Array.isArray(c.globalLore) ? c.globalLore.some(entry => object(entry)?.comment === 'omni.nexus.tts') : null };
   });
 }
 

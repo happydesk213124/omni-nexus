@@ -4,6 +4,7 @@ import { characterDirectory } from '../storage/character-directory';
 import { convertSharedRoster, mutateCharacterRoster, rosterBots } from '../storage/character-roster';
 import { loadFolderData, saveFolderData } from '../storage/folder-data';
 import { saveStoredRoster, storedRoster, storedRosterBots } from '../storage/roster-store';
+import { moveBotTtsCharacters, ttsRosterBotsToMove } from '../storage/tts-roster';
 
 /**
  * 대시보드 › 캐릭터 목록 저장 위치: a bot's people in its own lorebook entry, or in plugin storage (storage/roster-store).
@@ -12,7 +13,7 @@ import { saveStoredRoster, storedRoster, storedRosterBots } from '../storage/ros
  * plugin storage. A bot that could not be converted loses nobody: its rows are read from where they are.
  * A bot converted to plugin storage is read from there alone from then on (its lorebook entry is not opened). The
  * shared roster (전역 캐릭터, in the display module's lorebook) goes along: kept in plugin storage too, the module is
- * not read for it.
+ * not read for it. So do each bot's TTS characters (목소리 배정, storage/tts-roster): the same choice, the same move.
  */
 export type RosterStoreMode = 'lorebook' | 'plugin';
 export async function rosterStoreMode(): Promise<RosterStoreMode> { return (await loadFolderData()).rosterStore === 'plugin' ? 'plugin' : 'lorebook'; }
@@ -28,10 +29,12 @@ export async function setRosterStoreMode(mode: RosterStoreMode, onStep: ConvertS
   const stored = new Set(await storedRosterBots());
   // To plugin storage: every bot (one with nobody is passed over). Back into the bots: only those with rows kept there.
   const todo = (await rosterBots()).filter(bot => mode === 'plugin' || stored.has(bot.id));
+  const voices = await ttsRosterBotsToMove().catch(() => [] as string[]);
+  const total = todo.length + voices.length + 1;
   const result: ConvertResult = { bots: 0, failed: [] };
   for (const [i, bot] of todo.entries()) {
     const name = names.get(bot.id) || bot.id;
-    await onStep.before?.(i, todo.length + 1, name);
+    await onStep.before?.(i, total, name);
     try {
       // Written as it is read: each row goes to where the choice now puts it. Back in the bot, what leaves plugin storage is deleted there.
       await mutateCharacterRoster(bot.scope, rows => rows);
@@ -44,8 +47,20 @@ export async function setRosterStoreMode(mode: RosterStoreMode, onStep: ConvertS
       await onStep.after?.(name, message);
     }
   }
+  // Each bot's TTS characters (목소리 배정): a bot with none is passed over without a line.
+  for (const [i, botId] of voices.entries()) {
+    const name = `${names.get(botId) || botId} · 목소리 배정`;
+    await onStep.before?.(todo.length + i, total, name);
+    try { if (await moveBotTtsCharacters(botId)) { result.bots++; await onStep.after?.(name, null); } }
+    catch (error) {
+      const message = String((error as Error)?.message || error);
+      dbg('roster-store.convert', { message: `${name}: ${message}` }, 'warn');
+      result.failed.push({ name, message });
+      await onStep.after?.(name, message);
+    }
+  }
   // The shared roster last, as one more: its module entry, or plugin storage.
-  await onStep.before?.(todo.length, todo.length + 1, '전역 캐릭터');
+  await onStep.before?.(total - 1, total, '전역 캐릭터');
   try { await convertSharedRoster(); result.bots++; await onStep.after?.('전역 캐릭터', null); }
   catch (error) {
     const message = String((error as Error)?.message || error);
