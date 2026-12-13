@@ -504,7 +504,7 @@ button.thumb { border: 0; padding: 0; cursor: zoom-in; }
 .item.ghost[data-count]::after { content: attr(data-count); position: absolute; top: 6px; left: 6px; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 12px; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 700; }
 .row.col .pickrow .field { flex: 1; width: auto; min-width: 0; }
 /* a line under a control: what the chosen value means, or what a key's check said */
-.under { margin: 0; font-size: var(--f-s); line-height: 1.45; color: var(--mute); white-space: pre-line; }
+.under { margin: 0; font-size: var(--f-s); line-height: 1.45; color: var(--mute); }
 .under.ok { color: var(--ok); }
 .under.bad { color: var(--bad); }
 .under.warn { color: var(--warn); }
@@ -1952,9 +1952,10 @@ delete AREAS.more;
 AREAS.backup.sections[0].t = '백업 · 전부';
 AREAS.backup.sections[1].t = '백업 · 골라서';
 /* 저장하는 곳: 무엇을 어디에 둘지. 봇 전체 · 모듈 전체를 다시 쓰는 일을 줄이는 선택이다. 관리와 빠른 설정이 같은 글을 쓴다.
+   줄에는 이름과 선택만 보인다. 왜 고르는지, 값마다 좋은 점 · 아쉬운 점은 전부 ? 안(이름을 누르면 나오는 설명)에 있다 (storeRow).
    인레이 저장소는 플러그인에게 열린 Risu에서만 된다 (PocketRisu 1.19부터): 안 되는 곳에서는 그 줄이 말해 준다 (stoCan) */
 const INLAY_NEEDS = ' 인레이 저장소는 플러그인에게 열어 준 Risu에서만 돼요 (지금은 PocketRisu 1.19부터). 안 되는 Risu에서는 골라도 봇 에셋에 저장해요.';
-const STORE_LEAD = '그림 한 장, 인물 한 명을 저장할 때마다 봇 전체(모든 채팅 포함)를 다시 쓰면 채팅이 길수록 느려져요. 따로 두는 곳을 고르면 그 일이 없어져요. 인레이 저장소는 플러그인에게 열어 준 Risu에서만 돼요 (지금은 PocketRisu 1.19부터).';
+const STORE_LEAD = '그림 한 장, 인물 한 명을 저장할 때마다 봇 전체(모든 채팅 포함)를 다시 쓰면 채팅이 길수록 느려져요. 따로 두는 곳을 고르면 그 일이 없어져요.';
 const STORE_ROWS = {
   roster: { n: '캐릭터 정보 · 목소리 배정', k: 'seg', v: 'lorebook', wide: true, o: [['lorebook', '봇 로어북'], ['plugin', '플러그인 저장소']],
     say: 'Omni가 봇마다 기억하는 캐릭터 목록(이름 · 외형 · 코스튬), 전역 캐릭터, 캐릭터마다 정해 둔 목소리를 어디에 둘지예요. 플러그인 저장소로 바꾸면 로어북은 그대로 두고 복사하고, 봇 로어북으로 되돌리면 플러그인 저장소 것을 로어북에 쓰고 지워요.',
@@ -1975,6 +1976,12 @@ const STORE_ROWS = {
       inlay: '좋은 점: 봇도 모듈도 다시 쓰지 않아요.\n아쉬운 점: Risu가 WebP로 다시 저장해서 화질이 조금 달라질 수 있어요. 어느 채팅에도 적혀 있지 않아서 Risu의 인레이 관리에서는 안 쓰는 그림으로 보여요 (거기서 지우면 다음에 쓸 때 다시 그려요). 봇을 내보낼 때 따라가지 않아요.',
     } },
 };
+/* A row of 저장하는 곳: its explanation holds everything (why, what it is, then each choice with its good and bad side) */
+const storeRow = (id, row, tail = '', more = {}) => {
+  const { unders, ...rest } = row;
+  const choices = row.o.map(([value, name]) => `<br><br><b>${name}</b><br>${unders[value].replace('\n', '<br>')}`).join('');
+  return { id, ...rest, say: `${STORE_LEAD}<br><br>${row.say}${tail}${choices}`, ...more };
+};
 const NO_INLAY = '이 Risu에는 플러그인이 쓸 수 있는 인레이 저장소가 없어요 (지금은 PocketRisu 1.19부터 있어요). 여기서는 봇 에셋에 저장해요.';
 AREAS.manage = { name: '관리', old: '화면 · 색 · 백업 · 문제 해결 · 업데이트', sections: [
   { t: '보기', rows: [
@@ -1984,10 +1991,9 @@ AREAS.manage = { name: '관리', old: '화면 · 색 · 백업 · 문제 해결 
   ] },
   ...AREAS.screen.sections,
   { t: '저장하는 곳', rows: [
-    { id: 'stoLead', n: STORE_LEAD, k: 'info', old: '새 기능' },
-    { id: 'stoRoster', ...STORE_ROWS.roster, say: STORE_ROWS.roster.say + ' 바꾸면 한 번 물어본 뒤 옮기는 과정을 보여 줘요.', old: '대시보드 › 캐릭터 목록 저장 위치' },
-    { id: 'stoPicture', ...STORE_ROWS.picture, old: '새 기능' },
-    { id: 'stoSprite', ...STORE_ROWS.sprite, say: STORE_ROWS.sprite.say + ' 바꾸면 한 번 물어본 뒤 옮기는 과정을 보여 줘요.', old: '새 기능' },
+    storeRow('stoRoster', STORE_ROWS.roster, ' 바꾸면 한 번 물어본 뒤 옮기는 과정을 보여 줘요.', { old: '대시보드 › 캐릭터 목록 저장 위치' }),
+    storeRow('stoPicture', STORE_ROWS.picture, '', { old: '새 기능' }),
+    storeRow('stoSprite', STORE_ROWS.sprite, ' 바꾸면 한 번 물어본 뒤 옮기는 과정을 보여 줘요.', { old: '새 기능' }),
     { id: 'stoNoInlay', n: NO_INLAY, k: 'info', when: ['stoCan', ['0']] },
     { id: 'stoClean', n: '안 쓰는 기억 정리', k: 'nav', note: '정리', open: 'orphans', old: '고아 메모리 정리', say: '플러그인 저장소에서 주인이 없어진 것(없어진 봇의 캐릭터 · 폴더 · 목소리 배정 · 채팅 그림 목록, 없어진 인물의 그림 기록)만 골라서 지워요. 봇과 그림 파일은 건드리지 않아요.' },
   ] },
@@ -2459,10 +2465,9 @@ AREAS.setup = { name: '빠른 설정', old: '⚡ 빠른 설정 (여섯 단계 �
     { id: 'qsPicker', n: '알아서 고르기', k: 'seg', v: 'off', o: [['jev', 'JEV'], ['embedding', '임베딩'], ['off', '안 씀']], when: ['qsPicks', ['1']], say: '새 캐릭터의 목소리, 옴니 뷰어의 배경, 장면에 맞는 곡을 고르는 방법이에요.', unders: { jev: '가장 잘 골라요. 고를 때마다 조금 들고, OpenRouter 키가 필요해요.', embedding: '빠르고 거의 들지 않아요. OpenRouter 키가 필요해요.', off: '보조 모델과 이름 · 태그 글자로 짐작해요. 키가 들지 않아요.' } },
   ] },
   { t: '저장하는 곳', rows: [
-    { id: 'qsStoLead', n: STORE_LEAD, k: 'info' },
-    { id: 'qsRoster', ...STORE_ROWS.roster, say: STORE_ROWS.roster.say + ' 적용하면 한 번 더 물어본 뒤 옮기는 과정을 보여 줘요.' },
-    { id: 'qsPicStore', ...STORE_ROWS.picture },
-    { id: 'qsSpriteStore', ...STORE_ROWS.sprite, say: STORE_ROWS.sprite.say + ' 적용하면 한 번 더 물어본 뒤 옮기는 과정을 보여 줘요.' },
+    storeRow('qsRoster', STORE_ROWS.roster, ' 적용하면 한 번 더 물어본 뒤 옮기는 과정을 보여 줘요.'),
+    storeRow('qsPicStore', STORE_ROWS.picture),
+    storeRow('qsSpriteStore', STORE_ROWS.sprite, ' 적용하면 한 번 더 물어본 뒤 옮기는 과정을 보여 줘요.'),
     { id: 'qsNoInlay', n: NO_INLAY, k: 'info', when: ['stoCan', ['0']] },
   ] },
   { t: 'API 키', rows: [
