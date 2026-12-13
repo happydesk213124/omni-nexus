@@ -68,6 +68,10 @@ test('퀄리티 향상 reworded: a note still in its older wording, letter for l
   assert.equal(api.noteWordingKey(former), '2622:a8yw88');
   assert.equal(api.isFormerQualityNote(former), true);
   assert.equal(api.isFormerQualityNote(fresh), false, 'the wording of now is not an older one');
+  // The eleven points as shipped on 2026-12-13, before 11 put the tag in the person's own action.
+  const ownAction = 'their own action has "head out of frame"; ';
+  assert.ok(fresh.includes(`11 Head cut off (head out of frame): ${ownAction}natural`));
+  assert.equal(api.isFormerQualityNote(fresh.replace(ownAction, '')), true);
   const start = async (note, picker) => { kv.clear(); await api.setPrompt('author_note', note); if (picker) await api.saveAuthorNotePresets(picker); };
 
   // Picked, untouched: rewritten, 직접 입력 as it was, the pick as it was; a second start changes nothing.

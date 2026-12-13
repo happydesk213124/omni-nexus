@@ -39,7 +39,8 @@ export function normalizeAuthorNotePresets(raw: unknown): AuthorNotePreset[] {
 // read only on the replies drawn through the user's eyes.
 type Example = [id: string, name: string, text: string];
 // The user's quality pass (2026-12-13: their own wording made shorter, no instruction dropped; 11 names a person
-// whose head is cut off without their hair). English by request, it rides along on every tagging call.
+// whose head is cut off without their hair, and has that person's own action say `head out of frame`: the tagger wrote
+// it in camera alone, so their own caption went without it). English by request, it rides along on every tagging call.
 const QUALITY = `Goal: intensely arousing images with striking composition and mood.
 1 Speech: Korean, ≤6 chars, fits context.
 2 Continuity: pose, sex position, location (e.g. bed) and wear_state carry across shots; no random stand/sit jumps, no clothes coming back.
@@ -56,7 +57,7 @@ const QUALITY = `Goal: intensely arousing images with striking composition and m
 8 Dynamic scenes: "motion blur".
 9 Posture: every character's action has one posture tag (standing, sitting, kneeling, squatting, all fours, or lying + on back / on stomach / on side), even in close-up, portrait or face-only shots with the body out of frame; "omit out-of-frame details" never applies to posture. Keep the previous shot's posture unless the message changes it.
 10 Ongoing penetration: once started, it continues in every later shot until the message ends it (pulls out, finishes, separates). Meanwhile BOTH participants' action has "deep penetration, 2::sex::", even in a close-up or a shot about another act (kissing, breast sucking, groping). The source/target/mutual key stays with that other act; penetration is plain tags in action, never dropped for lack of a key.
-11 Head cut off (head out of frame): natural and other people's actions name that person by age + gender only ("adult man", "adult woman").`;
+11 Head cut off (head out of frame): their own action has "head out of frame"; natural and other people's actions name that person by age + gender only ("adult man", "adult woman").`;
 // The user's junction / cross-section rules (2026-12-13), made shorter the same way. A pick of its own: they cost
 // tokens on every tagging call and are not for every chat.
 const QUALITY_SECTION = `12 Junction / cross-section: in sex with vaginal or anal penetration, creampie, or tongue inserted into vagina or anus, add a dedicated junction or cross-section panel when it fits the sequence.
@@ -125,11 +126,12 @@ export function noteWordingKey(text: unknown): string {
   return `${note.length}:${(hash >>> 0).toString(36)}`;
 }
 /**
- * Every wording 퀄리티 향상 shipped with before 2026-12-13 (five, from its first to the ten points). Picking an example
+ * Every wording 퀄리티 향상 shipped with before this one (six: five from its first to the ten points, and the eleven
+ * points of 2026-12-13 before 11 put `head out of frame` in the person's own action). Picking an example
  * copies its text into the note, so a reworded example never reached a note picked earlier. A note that is one of these
  * letter for letter is that copy, untouched: it takes the wording of now (services/author-note-presets.ts). A note
  * edited by one letter is the user's own writing, matches none and is left alone.
  */
-const QUALITY_FORMER: ReadonlySet<string> = new Set(['1484:196ijq1', '1625:kv40mt', '1717:1ccoaxs', '1843:139mwo7', '2622:a8yw88']);
+const QUALITY_FORMER: ReadonlySet<string> = new Set(['1484:196ijq1', '1625:kv40mt', '1717:1ccoaxs', '1843:139mwo7', '2622:a8yw88', '2651:a8j4yj']);
 export const QUALITY_EXAMPLE_ID = 'example-quality';
 export const isFormerQualityNote = (text: unknown): boolean => QUALITY_FORMER.has(noteWordingKey(text));
