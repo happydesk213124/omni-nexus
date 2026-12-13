@@ -32,6 +32,7 @@ import { loadFolderData } from './folder-data';
 
 type CreateInlay = (data: Uint8Array | string, options?: { name?: string }) => Promise<string | null>;
 type ReadInlay = (id: string) => Promise<unknown>;
+const LATE = Symbol('late');
 
 /** Whether this Risu lets a plugin keep pictures in its inlay storage (PocketRisu 1.19 on). */
 export function inlayStoreAvailable(): boolean {
@@ -48,15 +49,38 @@ export async function spriteStoreIsInlay(): Promise<boolean> {
 }
 
 /**
+ * How long a reply's picture waits for Risu to keep it. Risu asks the user for its inlay permission inside this very
+ * call (again after every plugin update: the answer is kept by the plugin's code), and the call has no end until
+ * they answer: asked in the middle of a reply, behind the chat, the picture never came and neither did the next
+ * (a 태그 생성 pressed then waited at the same place). Past this the picture is a file, as it would be had Risu said no.
+ */
+export const inlaySaveLimit = { ms: 10_000 };
+/** A save Risu has still not answered, past its limit: until it does, nothing more is handed over to wait behind it. */
+let unanswered: Promise<unknown> | null = null;
+
+/**
  * Hands Risu an image to keep; its id, or '' when Risu refused (the user said no to the inlay permission) or could
  * not read the bytes. A copy goes over: Risu takes the buffer it is given, and the caller still holds the picture.
+ * `limitMs`: '' too when Risu has not answered by then, or is still on an earlier save that ran past its own limit
+ * (a picture of a reply; a move of many faces waits for each as long as it takes).
  */
-export async function createInlay(bytes: BytesLike, name: string): Promise<string> {
+export async function createInlay(bytes: BytesLike, name: string, limitMs = 0): Promise<string> {
   const create = risuHost()?.createInlay as CreateInlay | undefined;
   if (typeof create !== 'function') return '';
+  if (limitMs > 0 && unanswered) return '';
   try {
     const copy = new Uint8Array(u8ToArrayBuffer(asU8(bytes)));
-    return sanitizeInlayId(await create.call(risuHost(), copy, { name: cleanText(name, 200) }));
+    const task = Promise.resolve(create.call(risuHost(), copy, { name: cleanText(name, 200) }));
+    if (!(limitMs > 0)) return sanitizeInlayId(await task);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<typeof LATE>(resolve => { timer = setTimeout(() => resolve(LATE), limitMs); });
+    const got = await Promise.race([task, late]).finally(() => clearTimeout(timer));
+    if (got !== LATE) return sanitizeInlayId(got);
+    unanswered = task;
+    // Whatever it answers in the end (an id nobody names is one more picture in Risu's own inlay list), the way is open again.
+    void task.then(() => {}, () => {}).finally(() => { if (unanswered === task) unanswered = null; });
+    dbg('shot.inlay.create.slow', { message: `Risu가 ${Math.round(limitMs / 1000)}초 안에 인레이 저장을 끝내지 않아 봇 에셋으로 저장해요 (허락 창이 떠 있는지 확인)`, background: true }, 'warn');
+    return '';
   } catch (error) {
     dbg('shot.inlay.create.fail', { message: cleanText((error as Error)?.message ?? error, 220), background: true }, 'warn');
     return '';
@@ -147,10 +171,11 @@ export async function putInlayShot(
 ): Promise<{ path: string; name: string } | null> {
   if (!botId || !await pictureStoreIsInlay()) return null;
   const session = sanitizeSessionId(sessionId);
-  const inlay = await createInlay(bytes, shotAssetName(shotId, 'webp', session, castIds));
+  const inlay = await createInlay(bytes, shotAssetName(shotId, 'webp', session, castIds), inlaySaveLimit.ms);
   if (!inlay) return null;
-  // Read back once, as a file is: only then may the caller drop its own copy of the bytes.
-  if (!holdsPicture(await readInlay(inlay))) { dbg('shot.inlay.readback.fail', { id: shotId, inlay }, 'warn'); return null; }
+  // Not read back: Risu answers with an id only once the picture is in its storage (it throws when it could not
+  // decode or keep it, and that is the '' above). Reading it back brought the whole picture over again as a data URL,
+  // for every picture of every reply. A face or a background moved here is still read back (putInlayPicture).
   const name = shotAssetName(shotId, 'webp', session, castIds, inlay), want = sanitizeShotId(shotId);
   if (!name) return null;
   // A shot saved again takes its old row's place (the inlay it had stays in Risu's storage, named by nothing).
@@ -176,5 +201,5 @@ export function inlayPathOfName(name: unknown): string {
   return inlayAssetPath(inlayIdOfShotAssetName(name));
 }
 
-/** For tests: forget what was read. */
-export function resetShotInlayCache(): void { shots.reset(); }
+/** For tests: forget what was read, and a save still waited for. */
+export function resetShotInlayCache(): void { shots.reset(); unanswered = null; }

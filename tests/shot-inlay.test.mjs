@@ -11,7 +11,7 @@ import {
 import { bakeTokenForCard, INLAY_REFS_VAR, inlayRefsOf, withInlayRefs } from '../.test-build/chat-bake.mjs';
 import {
   findInspectAsset, flushImagePersist, flushPersist, idbDelete, idbPut, imageAssetRef, imagePng, inlayShotRows,
-  resetFolderDataCache, resetShotInlayCache, resetStores,
+  inlaySaveLimit, resetFolderDataCache, resetShotInlayCache, resetStores,
 } from '../.test-build/shot-inlay.mjs';
 
 const UUID = '3f2a1b4c-0d9e-4a7b-8c6d-112233445566';
@@ -140,6 +140,7 @@ test('인레이 저장소: a picture is kept by Risu and listed in plugin storag
   await flushImagePersist(); await flushPersist();
 
   assert.equal(host.createInlayCalls, 1);
+  assert.equal(host.readInlayCalls, 0, 'the picture is not brought back over to be looked at: an id is Risu saying it is kept');
   assert.equal(host.saveAssetCalls, 0);
   assert.equal(host.botWrites, 0);
   assert.deepEqual(host.db.characters[0].additionalAssets, []);
@@ -198,6 +199,38 @@ test('a Risu that cannot keep inlays, or refuses, gets the file it always got', 
     assert.match((await imageAssetRef('card-1')).path, /^assets\//, inlay);
     delete globalThis.risuai;
   }
+});
+
+// Risu asks for its inlay permission inside the save itself (again after every plugin update), and the save has no
+// end until the user answers: a reply's pictures never came, nor did a 태그 생성 pressed after it.
+test('인레이 저장소: a save Risu does not answer in time becomes a file, and nothing waits behind it until Risu answers', async () => {
+  reset();
+  const kv = createKv(CHOSEN), host = installHost({ kv });
+  const limit = inlaySaveLimit.ms, keep = host.createInlay;
+  inlaySaveLimit.ms = 30;
+  try {
+    let answer = () => {};
+    host.createInlay = () => { host.createInlayCalls += 1; return new Promise(resolve => { answer = () => resolve(null); }); };
+    await idbPut('images', { id: 'card-1', png: png.slice().buffer, location });
+    await flushImagePersist(); await flushPersist();
+    assert.equal(host.createInlayCalls, 1);
+    assert.equal(host.saveAssetCalls, 1, 'a file, once the limit has passed');
+    assert.match((await imageAssetRef('card-1')).path, /^assets\//);
+    assert.deepEqual(await inlayShotRows('bot'), []);
+    // The next picture is not handed over to wait behind the same question.
+    await idbPut('images', { id: 'card-2', png: png.slice().buffer, location });
+    await flushImagePersist(); await flushPersist();
+    assert.equal(host.createInlayCalls, 1);
+    assert.equal(host.saveAssetCalls, 2);
+    // Answered: the next one goes to the inlay storage again.
+    host.createInlay = keep;
+    answer();
+    await new Promise(resolve => setTimeout(resolve, 5));
+    await idbPut('images', { id: 'card-3', png: png.slice().buffer, location });
+    await flushImagePersist(); await flushPersist();
+    assert.equal(host.createInlayCalls, 2);
+    assert.match((await imageAssetRef('card-3')).path, /^inlay:/);
+  } finally { inlaySaveLimit.ms = limit; }
 });
 
 test('봇 에셋 (the choice not made): nothing is asked of the inlay storage', async () => {
