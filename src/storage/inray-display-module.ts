@@ -193,8 +193,9 @@ async function updateInrayDisplayModule(folded = false, scalePct: unknown = 100,
       modules[idx]={...modules[idx],regex:waitRegex};changed=true;
     }
     // Waiting blocks keep their JSON in the message: drawn pink, and stripped from requests.
-    // And the rule that hands an inlay picture to Risu: after the three that draw a picture (displayOrders).
-    for (const script of [...waitBlockDisplayScripts(scalePct), waitBlockRequestScript(), ...tokenGuardScripts(), inlayImageDisplayScript()].map(moduleRule)) {
+    // And the rule that hands an inlay picture to Risu: after the three that draw a picture (displayOrders). It is
+    // compared with its order on, as it is kept: without it the module read as changed, and was written, every time.
+    for (const script of [...waitBlockDisplayScripts(scalePct), waitBlockRequestScript(), ...tokenGuardScripts(), afterExternalRules(inlayImageDisplayScript())].map(moduleRule)) {
       const rows = [...(modules[idx]!.regex || [])], at = rows.findIndex(row => scriptComment(row) === script.comment);
       if (at < 0 || JSON.stringify(rows[at]) !== JSON.stringify(script)) {
         if (at < 0) rows.push(script); else rows[at] = script;
