@@ -1,5 +1,6 @@
 import { testEmbedding } from '../providers/embedding/client';
 import { versionNow } from './news';
+import { tagRulesState } from './tag-rules';
 import { effectMarks } from './lists-words';
 import { soundEmbedSettings } from '../providers/sound/embed';
 import { soundData } from '../storage/sound-store';
@@ -211,6 +212,7 @@ const STATES: Record<string, (row: ShellRow) => string | [string, string]> = {
   // The character sheet's 목소리 row: the voice the character speaks with under the engine in use.
   목소리: () => voiceName(),
   '업데이트 내역': () => versionNow(),
+  '조건 태그': () => tagRulesState(),
   '효과음 표시 모양': () => { const marks = effectMarks(); return `${marks.open}쾅${marks.close}`; },
 };
 export function state(row: ShellRow & { n?: string; note?: string }): string | [string, string] {

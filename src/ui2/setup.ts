@@ -4,7 +4,8 @@ import { keyCardState, missingKeys, QUICK_PRESETS, reviewGroups, type QuickCheck
 import { rosterStoreMode, type RosterStoreMode } from '../services/roster-store';
 import type { ShellRow } from './binds';
 import { addStore } from './store';
-import { inlayReady, picturePlace, setPicturePlace, spritePlace, type FilePlace } from './store-place';
+import { inlayReady, notePlace, picturePlace, setPicturePlace, spritePlace, type FilePlace } from './store-place';
+import type { NoteStoreMode } from '../services/note-store';
 
 /**
  * 빠른 설정 as a place of the window. The answers start from the settings as they are (the same reading, plan and
@@ -34,6 +35,7 @@ const idle = (): QuickCheck => ({ state: 'idle', text: '' });
 let now: Loaded | null = null, opened: QuickAnswers | null = null, busy = false, ticket = 0;
 let roster: RosterStoreMode = 'lorebook', rosterOpened: RosterStoreMode = 'lorebook';
 let picture: FilePlace = 'asset', pictureOpened: FilePlace = 'asset', sprite: FilePlace = 'asset', spriteOpened: FilePlace = 'asset';
+let note: NoteStoreMode = 'lorebook', noteOpened: NoteStoreMode = 'lorebook';
 let tell: () => void = () => { /* nobody is looking yet */ };
 const checks: Record<QuickKey, QuickCheck> = { naiKey: idle(), routerKey: idle(), fishKey: idle() };
 
@@ -48,7 +50,7 @@ export async function loadSetup(changed: () => void): Promise<void> {
   if (mine !== ticket) return;
   roster = rosterOpened = place;
   // The roster's mode read the folder data these two are kept in.
-  picture = pictureOpened = picturePlace(); sprite = spriteOpened = spritePlace();
+  picture = pictureOpened = picturePlace(); sprite = spriteOpened = spritePlace(); note = noteOpened = notePlace();
   now = loaded; opened = { ...loaded.answers, features: [...loaded.answers.features] };
   for (const key of KEYS) checks[key] = idle();
   changed();
@@ -63,7 +65,7 @@ addStore('qs', {
   get: () => {
     const a = now?.answers;
     if (!a) return undefined;
-    return { ...Object.fromEntries(FEATURES.map(feature => [feature, a.features.includes(feature)])), ...a, features: undefined, roster, pictureStore: picture, spriteStore: sprite };
+    return { ...Object.fromEntries(FEATURES.map(feature => [feature, a.features.includes(feature)])), ...a, features: undefined, roster, pictureStore: picture, spriteStore: sprite, noteStore: note };
   },
   // Nothing is saved here: the answer is kept until 적용.
   set: async patch => {
@@ -82,6 +84,7 @@ addStore('qs', {
       } else if (key === 'images') { const count = Number(value); if ([1, 2, 3, 4].includes(count)) a.images = count as QuickAnswers['images']; }
       else if (key === 'povShare') { const share = Number(value); if ([25, 50, 75, 100].includes(share)) a.povShare = share as QuickAnswers['povShare']; }
       else if (key === 'roster') roster = value === 'plugin' ? 'plugin' : 'lorebook';
+      else if (key === 'noteStore') note = value === 'plugin' ? 'plugin' : 'lorebook';
       // 인레이 저장소 only where this Risu has one: refused and said, the answer stays.
       else if (key === 'pictureStore') { if (value !== 'inlay') picture = 'asset'; else if (inlayReady(true)) picture = 'inlay'; }
       else if (key === 'spriteStore') { if (value !== 'inlay') sprite = 'asset'; else if (inlayReady(true)) sprite = 'inlay'; }
@@ -170,7 +173,8 @@ function changes(v: QuickView, R: Record<string, ShellRow> = {}): Array<{ label:
     return { label: row.n || line.label, value: picked || line.value };
   }).concat(roster !== rosterOpened ? [{ label: '캐릭터 정보 · 목소리 배정 저장하는 곳', value: roster === 'plugin' ? '플러그인 저장소' : '봇 로어북' }] : [])
     .concat(picture !== pictureOpened ? [{ label: '채팅 그림 저장하는 곳', value: picture === 'inlay' ? '인레이 저장소' : '봇 에셋' }] : [])
-    .concat(sprite !== spriteOpened ? [{ label: '표정 · 배경 그림 저장하는 곳', value: sprite === 'inlay' ? '인레이 저장소' : '봇 에셋' }] : []);
+    .concat(sprite !== spriteOpened ? [{ label: '표정 · 배경 그림 저장하는 곳', value: sprite === 'inlay' ? '인레이 저장소' : '봇 에셋' }] : [])
+    .concat(note !== noteOpened ? [{ label: '이 채팅 노트 · 캐릭터 노트 저장하는 곳', value: note === 'plugin' ? '플러그인 저장소' : '로어북' }] : []);
 }
 
 /** The end of the page: what would change, the keys still missing, and the bar with 적용. */
@@ -188,25 +192,25 @@ export function setupTail(R: Record<string, ShellRow>): string {
 export function resetSetup(): void {
   if (!now || !opened) return;
   now.answers = { ...opened, features: [...opened.features] };
-  roster = rosterOpened; picture = pictureOpened; sprite = spriteOpened;
+  roster = rosterOpened; picture = pictureOpened; sprite = spriteOpened; note = noteOpened;
   for (const key of KEYS) checks[key] = idle();
 }
 
 /**
  * 적용: writes the plan, then reads the settings again. Says how many lines changed (null when nothing could be done),
  * and the roster place asked for when it differs: that move is not made here but asked and shown (roster-move.ts).
- * The same for 표정 · 배경 (`sprites`); 채팅 그림 has nothing to move and is written here.
+ * The same for 표정 · 배경 (`sprites`) and 노트 (`notes`); 채팅 그림 has nothing to move and is written here.
  */
-export async function applySetup(): Promise<{ count: number; move: RosterStoreMode | null; sprites: FilePlace | null } | null> {
+export async function applySetup(): Promise<{ count: number; move: RosterStoreMode | null; sprites: FilePlace | null; notes: NoteStoreMode | null } | null> {
   const actions = quickActions(), v = view();
   if (!actions || !now || !opened || !v || busy) return null;
   const count = changes(v).length, move = roster !== rosterOpened ? roster : null, sprites = sprite !== spriteOpened ? sprite : null;
-  const pictures = picture !== pictureOpened ? picture : null;
+  const pictures = picture !== pictureOpened ? picture : null, notes = note !== noteOpened ? note : null;
   busy = true; tell();
   try {
     await applyQuickSetup(actions, now.answers, opened);
     if (pictures) await setPicturePlace(pictures);
   } finally { busy = false; }
   await loadSetup(tell);
-  return { count, move, sprites };
+  return { count, move, sprites, notes };
 }

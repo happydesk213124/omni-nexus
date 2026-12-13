@@ -364,7 +364,8 @@ export function fetchOriginalCard(cardId: string, body: Record<string, unknown> 
     }
     const seed = Number(replay.scene.seed);
     if (!Number.isInteger(seed) || seed <= 0) return { ok: false, error: { code: 'no_seed', message: '이미지 메타데이터에 시드가 없어 같은 그림을 받을 수 없습니다.' } };
-    const generated = await generateFromNaiReplay(t2iRequestFromScene(replay.scene, seed), replay.cast);
+    // The same picture again, as a PNG: its lines as they were sent then, whatever 조건 태그 says now.
+    const generated = await generateFromNaiReplay(t2iRequestFromScene(replay.scene, seed), replay.cast, { asSaved: true });
     const dims = upscaleDimensions(generated.bytes);
     const saved = await commitStudioRevision(cardId, { ...body, revision_id: '', recipe: generated.recipe, seed: generated.seed, ...dims,
       image_data_url: await bytesToDataUrlAsync(generated.bytes, 'image/png'), keep_png: true }) as Record<string, unknown>;

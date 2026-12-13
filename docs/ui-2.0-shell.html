@@ -1907,6 +1907,9 @@ Object.assign(IC, {
 });
 const fixed = AREAS.styles.sections.splice(0, 1)[0];
 fixed.t = '항상 붙일 태그';
+/* 조건 태그: 어떤 태그가 들어가면 따라 들어가고, 없으면 빠지는 태그. 규칙 목록은 시트에서 고친다 (src/ui2/tag-rules.ts) */
+fixed.adv = [{ id: 'tagRules', n: '조건 태그', k: 'nav', note: '규칙', open: 'tagRules', old: '새 기능',
+  say: '어떤 태그가 그림에 들어가면 다른 태그를 같이 넣고, 없으면 빼는 규칙이에요. 예: *penis, *nipples 가 있으면 nsfw, oiled skin 을 같이 넣기. 메인 프롬프트와 캐릭터 프롬프트를 통틀어 찾고, 넣는 태그는 메인 프롬프트 끝에 붙여요. 처음에는 노출 태그가 있으면 nsfw 를 넣는 규칙 하나가 들어 있어요.' }];
 AREAS.draw.sections.splice(AREAS.draw.sections.findIndex(sec => sec.t === '그림에 적을 것') + 1, 0, fixed);
 SHEETS['menu:캐릭터'].sections.push(...AREAS.chars.sections.splice(0));
 SHEETS['menu:캐릭터'].name = '캐릭터 › ⋯';
@@ -1976,6 +1979,12 @@ const STORE_ROWS = {
       lorebook: '좋은 점: 봇 안에 있어서 봇 파일만 내보내거나 넘겨도 같이 가요.\n아쉬운 점: 새 인물이 나오거나 목소리가 정해질 때마다 봇 전체(모든 채팅 포함)를 다시 저장해요. 봇을 열 때마다 로어북을 통째로 읽어서 캐릭터가 많으면 느려져요.',
       plugin: '좋은 점: 봇을 다시 쓰지 않고 그 봇 것 한 칸만 저장해서 빨라요. 봇 로어북이 깨끗하고, 전역 캐릭터도 Omni 모듈 대신 여기에 둬요. Risu 저장 파일(백업)과는 같이 옮겨져요.\n아쉬운 점: 봇 파일만 내보내면 따라가지 않아요. 그럴 땐 캐릭터 ⋯ › 파일로 › 내보내기로 옮겨요.',
     } },
+  note: { n: '이 채팅 노트 · 캐릭터 노트', k: 'seg', v: 'lorebook', wide: true, o: [['lorebook', '로어북'], ['plugin', '플러그인 저장소']],
+    say: '이 채팅 노트(지금 장소, 입고 있는 옷처럼 Omni가 채팅마다 적어 두는 것도 여기 들어 있어요)와 이 캐릭터 노트를 어디에 둘지예요. 플러그인 저장소로 바꾸면 로어북은 그대로 두고 복사하고, 로어북으로 되돌리면 플러그인 저장소 것을 로어북에 쓰고 지워요.',
+    unders: {
+      lorebook: '좋은 점: 채팅과 봇 안에 있어서 내보내면 같이 가요.\n아쉬운 점: 채팅 노트가 바뀔 때마다 그 채팅을 통째로 다시 저장해요 (채팅이 길수록 무거워요). 캐릭터 노트를 고치면 봇 전체를 다시 저장해요.',
+      plugin: '좋은 점: 채팅도 봇도 다시 쓰지 않고 그 봇 것 한 칸만 저장해서 빨라요. 로어북이 깨끗해요. Risu 저장 파일(백업)과는 같이 옮겨져요.\n아쉬운 점: 봇이나 채팅만 내보내면 노트가 따라가지 않아요. 채팅을 지워도 노트는 남아서, 안 쓰는 기억 정리에서 지워요.',
+    } },
   picture: { n: '채팅 그림', k: 'seg', v: 'asset', wide: true, o: [['asset', '봇 에셋'], ['inlay', '인레이 저장소']],
     say: '답장에 넣는 그림을 어디에 둘지예요. 바꾼 뒤에 그리는 그림부터 그곳에 저장해요. 전에 그린 그림은 옮기지 않고, 있던 자리에서 그대로 보여요.' + INLAY_NEEDS,
     unders: {
@@ -2005,10 +2014,11 @@ AREAS.manage = { name: '관리', old: '화면 · 색 · 백업 · 문제 해결 
   ...AREAS.screen.sections,
   { t: '저장하는 곳', rows: [
     storeRow('stoRoster', STORE_ROWS.roster, ' 바꾸면 한 번 물어본 뒤 옮기는 과정을 보여 줘요.', { old: '대시보드 › 캐릭터 목록 저장 위치' }),
+    storeRow('stoNote', STORE_ROWS.note, ' 바꾸면 복사할지 한 번 물어본 뒤 옮기는 과정을 보여 줘요.', { old: '새 기능' }),
     storeRow('stoPicture', STORE_ROWS.picture, '', { old: '새 기능' }),
     storeRow('stoSprite', STORE_ROWS.sprite, ' 바꾸면 한 번 물어본 뒤 옮기는 과정을 보여 줘요.', { old: '새 기능' }),
     { id: 'stoNoInlay', n: NO_INLAY, k: 'info', when: ['stoCan', ['0']] },
-    { id: 'stoClean', n: '안 쓰는 기억 정리', k: 'nav', note: '정리', open: 'orphans', old: '고아 메모리 정리', say: '플러그인 저장소에서 주인이 없어진 것(없어진 봇의 캐릭터 · 폴더 · 목소리 배정 · 채팅 그림 목록, 없어진 인물의 그림 기록)만 골라서 지워요. 봇과 그림 파일은 건드리지 않아요.' },
+    { id: 'stoClean', n: '안 쓰는 기억 정리', k: 'nav', note: '정리', open: 'orphans', old: '고아 메모리 정리', say: '플러그인 저장소에서 주인이 없어진 것(없어진 봇의 캐릭터 · 폴더 · 목소리 배정 · 노트 · 채팅 그림 목록, 지운 채팅의 노트, 없어진 인물의 그림 기록)만 골라서 지워요. 봇과 그림 파일은 건드리지 않아요.' },
   ] },
   ...AREAS.backup.sections, ...AREAS.debug.sections, ...AREAS.news.sections,
 ] };
@@ -2482,6 +2492,7 @@ AREAS.setup = { name: '빠른 설정', old: '⚡ 빠른 설정 (여섯 단계 �
   ] },
   { t: '저장하는 곳', rows: [
     storeRow('qsRoster', STORE_ROWS.roster, ' 적용하면 한 번 더 물어본 뒤 옮기는 과정을 보여 줘요.'),
+    storeRow('qsNoteStore', STORE_ROWS.note, ' 적용하면 복사할지 한 번 더 물어본 뒤 옮기는 과정을 보여 줘요.'),
     storeRow('qsPicStore', STORE_ROWS.picture),
     storeRow('qsSpriteStore', STORE_ROWS.sprite, ' 적용하면 한 번 더 물어본 뒤 옮기는 과정을 보여 줘요.'),
     { id: 'qsNoInlay', n: NO_INLAY, k: 'info', when: ['stoCan', ['0']] },
@@ -2526,6 +2537,7 @@ for (const tab of SHEETS.voice.tabs || [SHEETS.voice]) for (const sec of tab.sec
   { id: 'vocCloneWords', n: '녹음에서 하는 말', k: 'area', v: '', ph: '녹음에서 실제로 하는 말을 적으면 훨씬 닮게 읽어요', when: ['vocWords', ['1']] });
 /* 관리 › 문제 해결: 스크롤 기록(답장이 오는 동안 화면이 왜 움직였는지)과 태그 진단(마지막 답장에 어떤 로어북 · 에셋이 걸렸는지)도 시트로 연다 */
 SHEETS.scrollLog = { title: () => '스크롤 기록', html: () => `<pre class="logbox">12:04:19 hold  y=1820 reason=stream\n12:04:18 user  wheel up 120</pre>`, foot: [['스크롤 기록 복사'], ['스크롤 기록 비우기', 'bad']] };
+SHEETS.tagRules = { title: () => '조건 태그', sub: '바로 저장', html: () => `<p class="hint">그림을 보내기 직전에, 메인 프롬프트와 캐릭터 프롬프트를 통틀어 태그를 찾아요. 찾는 태그가 하나라도 있으면 「같이 넣을 태그」를 메인 프롬프트 끝에 붙이고, 하나도 없으면 「없으면 뺄 태그」를 빼요.</p><p class="hint"><b>penis</b>는 딱 그 태그만, <b>*penis</b>는 그 낱말이 든 태그 전부(huge penis, veiny penis …)를 뜻해요. 쉼표로 여러 개를 적어요.</p><section><h2>규칙 1</h2><div class="card"><div class="row col"><div class="name"><span>이 태그가 있으면</span></div><div class="ctl"><textarea class="field" rows="2" placeholder="*penis, *nipples">*penis, *nipples, *pussy, *vagina, *anus, *testicles, *clitoris, nude, completely nude, sex</textarea></div><p class="under">찾을 태그</p></div><div class="row col"><div class="name"><span>같이 넣을 태그</span></div><div class="ctl"><textarea class="field" rows="2" placeholder="nsfw, oiled skin">nsfw</textarea></div><p class="under">위 태그가 있을 때 붙여요</p></div><div class="row col"><div class="name"><span>없으면 뺄 태그</span></div><div class="ctl"><textarea class="field" rows="2" placeholder="nsfw"></textarea></div><p class="under">위 태그가 하나도 없을 때 빼요 · 비워 두면 아무것도 안 빼요</p></div><div class="row"><div class="name"><span>이 규칙 쓰기</span></div><div class="ctl"><button class="btn sm bad">지우기</button><button class="sw" role="switch" aria-checked="true"></button></div></div></div></section>`, foot: [['기본 규칙 넣기'], ['규칙 추가', 'pri']] };
 SHEETS.tagProbe = { title: () => '태그 진단', html: () => `<p class="hint">마지막 답장을 그림 태그로 바꿀 때 어떤 로어북 항목과 에셋이 쓰이는지 보여 줘요.</p><pre class="logbox">{\n  "lore_entries_fired": ["린", "교실"],\n  "asset_match_triggers": ["rin_uniform"]\n}</pre>`, foot: [['진단 복사'], ['마지막 답장으로 진단', 'pri']] };
 for (const sec of AREAS.manage.sections) if ((sec.rows || []).some(row => row.n === '기록')) sec.rows.push({ n: '스크롤 기록', k: 'nav', open: 'scrollLog', old: '디버그 › 스크롤' }, { n: '태그 진단', k: 'nav', open: 'tagProbe', old: '디버그 › 태깅 · 선택 DOM → 로어/에셋 체크' });
 /* 이 채팅 노트: 이 채팅 탭은 이 채팅의 노트(앞 · 뒤 · 지금 장소)와 이 채팅이 쓸 스타일, 이 캐릭터 탭은 그 봇의 노트와 스타일.
@@ -2969,7 +2981,7 @@ const BIND = [
   ['#noteChatStyle', 'nte:chat.preset', { v: '', special: 'pick' }], ['#noteChatBefore', 'nte:chat.prefix', {}], ['#noteChatAfter', 'nte:chat.suffix', {}], ['#noteChatPlace', 'nte:chat.location', {}],
   ['#noteBotStyle', 'nte:bot.preset', { v: '', special: 'pick' }], ['#noteBotBefore', 'nte:bot.prefix', {}], ['#noteBotAfter', 'nte:bot.suffix', {}],
   ['#rosterStore', 'rst:place', { v: 'lorebook' }],
-  ['#stoRoster', 'rst:place', { v: 'lorebook' }], ['#stoPicture', 'sto:picture', { v: 'asset' }], ['#stoSprite', 'sto:sprite', { v: 'asset' }],
+  ['#stoRoster', 'rst:place', { v: 'lorebook' }], ['#stoPicture', 'sto:picture', { v: 'asset' }], ['#stoSprite', 'sto:sprite', { v: 'asset' }], ['#stoNote', 'sto:note', { v: 'lorebook' }],
   ['#markOpen', 'mrk:open', {}], ['#markClose', 'mrk:close', {}],
   ['#charAsk', 'ui:charAsk', {}], ['#agentText', 'ui:agentText', {}],
   ['#askText', 'ui:askText', {}], ['#askSource', 'ui:askSource', {}],
@@ -2981,7 +2993,7 @@ const BIND = [
   ['#qsTagMode', 'qs:tagMode', {}], ['#qsImages', 'qs:images', {}], ['#qsComicShare', 'qs:comicShare', {}], ['#qsSpeech', 'qs:speech', { as: 'bool' }], ['#qsQuality', 'qs:quality', {}],
   ['#qsTtsAuto', 'qs:ttsAuto', { as: 'bool' }], ['#qsNarration', 'qs:narration', { as: 'bool' }], ['#qsVoicePick', 'qs:voicePick', {}], ['#qsSfxMatcher', 'qs:sfxMatcher', {}],
   ['#qsHelper', 'qs:helper', {}], ['#qsHelperModel', 'qs:helperModel', {}], ['#qsPicker', 'qs:picker', {}],
-  ['#qsPovShare', 'qs:povShare', {}], ['#qsRoster', 'qs:roster', {}], ['#qsPicStore', 'qs:pictureStore', {}], ['#qsSpriteStore', 'qs:spriteStore', {}],
+  ['#qsPovShare', 'qs:povShare', {}], ['#qsRoster', 'qs:roster', {}], ['#qsPicStore', 'qs:pictureStore', {}], ['#qsSpriteStore', 'qs:spriteStore', {}], ['#qsNoteStore', 'qs:noteStore', {}],
   ['#qsNaiKey', 'qs:naiKey', {}], ['#qsRouterKey', 'qs:routerKey', {}], ['#qsFishKey', 'qs:fishKey', {}],
   // Risu의 그림을 고르는 시트: 어디서 · 어느 모듈 · 쓸 수 있는 그림만 (창 안에서만, src/ui2/assets.ts)
   ['#astFrom', 'ast:from', {}], ['#astModule', 'ast:module', { v: '', special: 'pick' }], ['#astOnly', 'ast:only', {}], ['#astMany', 'ast:many', {}], ['#astAdv', 'ast:adv', {}], ['#astNote', 'ast:note', {}],
@@ -3152,7 +3164,7 @@ const SAY = {
   '글 모델': '목소리 고르기, 번역, 맡기기에 써요.',
   'API 키도 같이 내보내기': '남에게 줄 파일이면 꺼 두세요.',
   '지금 묶음': '설정 전체를 이름 붙여 바꿔 끼워요.',
-  '안 쓰는 기억': '플러그인 저장소에 남은, 주인이 없어진 기록이에요 (없어진 봇의 캐릭터 · 폴더 · 목소리 배정 · 채팅 그림 목록, 없어진 인물의 그림 기록).',
+  '안 쓰는 기억': '플러그인 저장소에 남은, 주인이 없어진 기록이에요 (없어진 봇의 캐릭터 · 폴더 · 목소리 배정 · 노트 · 채팅 그림 목록, 지운 채팅의 노트, 없어진 인물의 그림 기록).',
   '태그가 깨지면 다시 요청': '모델 답이 잘못되면 한 번 더 물어요.',
   '역바': '모델이 거절할 때 쓰는 요청 방식이에요.',
   '태칼': '태그 글자 사이에 %를 넣어 받아요.',

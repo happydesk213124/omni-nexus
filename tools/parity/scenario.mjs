@@ -157,6 +157,22 @@ export async function runScenario(N, handles) {
       exported:exported.floating_tag_bar===true && exported.inline_msg_fan_folded===true,
       restored:restored.floating_tag_bar===false && restored.inline_msg_fan_folded===false};
   });
+  // 조건 태그: the nsfw rule to begin with; a saved list is kept as given (tidied), exported, and an emptied one
+  // stays empty instead of growing the first rule back.
+  await rec('settings.tag_rules', async () => {
+    const initial=(await get('/v1/settings')).settings.card.tag_rules;
+    await post('/v1/settings',{card:{tag_rules:[{id:'mine',when:' *penis ,  *nipples ',add:'nsfw, oiled skin',drop:'nsfw',junk:1},null,{when:'a',off:true}]}});
+    const saved=(await get('/v1/settings')).settings.card.tag_rules;
+    const exported=JSON.parse((await get('/v1/settings/export')).json).card.tag_rules;
+    await post('/v1/settings',{card:{tag_rules:[]}});
+    const emptied=(await get('/v1/settings')).settings.card.tag_rules;
+    await post('/v1/settings',{card:{tag_rules:initial}});
+    const restored=(await get('/v1/settings')).settings.card.tag_rules;
+    const want=JSON.stringify([{id:'mine',when:'*penis , *nipples',add:'nsfw, oiled skin',drop:'nsfw'},{id:'rule3',when:'a',add:'',drop:'',off:true}]);
+    return {defaults:Array.isArray(initial) && initial.length===1 && initial[0].id==='nsfw' && initial[0].add==='nsfw' && initial[0].drop==='',
+      saved:JSON.stringify(saved)===want, exported:JSON.stringify(exported)===want,
+      emptied:Array.isArray(emptied) && emptied.length===0, restored:JSON.stringify(restored)===JSON.stringify(initial)};
+  });
   await rec('cards.upscale_missing', () => post('/v1/cards/not-existing/upscale', {}));
   await rec('cards.original_missing', () => post('/v1/cards/not-existing/original', {}));
   // 2.0 only: 설정 검색 → LLM한테 물어보기 refuses an empty question before calling any LLM.

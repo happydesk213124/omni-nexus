@@ -3,6 +3,7 @@ import { shareableJson } from './export';
 import { withoutLegacyPercentPrompt } from '../domain/prompt/message-body';
 import { streamLineImageLimits } from '../domain/prompt/stream-lines';
 import { normalizePovRatio } from '../domain/character/pov-share';
+import { normalizeTagRules } from '../domain/tagging/tag-rules';
 /**
  * Settings, the prompt store, and the health payload.
  *
@@ -561,6 +562,8 @@ export async function updateSettings(patch: Record<string, unknown>): Promise<Ap
     if ('fixed_prompt_suffix' in card) {
       merged.fixed_prompt_suffix = String(card.fixed_prompt_suffix ?? '').trim().slice(0, 8000);
     }
+    // The list is replaced whole, as it is kept (a rule taken out must not come back through a merge).
+    if ('tag_rules' in card) merged.tag_rules = normalizeTagRules(card.tag_rules);
     merged.inline_chat_images = true;
     merged.persist_chat_images = true;
     merged.llm_anchor_percent = false;

@@ -29,14 +29,14 @@ const STORES = { '': made.card ? made : made.settings, tts: ttsDefaults(), snd: 
   // the marks a sound word is written between (src/ui2/lists-words.ts)
   mrk: { open: '§', close: '§' },
   // 빠른 설정's answers, kept in the window until 적용 (src/ui2/setup.ts)
-  qs: { image: false, comic: false, tts: false, bgm: false, sfx: false, viewer: false, tagMode: 'stream', images: 3, naiVer: 'preset', comicShare: 50, speech: true, pov: false, povShare: 25, roster: 'lorebook', pictureStore: 'asset', spriteStore: 'asset', quality: 'off', ttsAuto: false, narration: true, voicePick: 'model',
+  qs: { image: false, comic: false, tts: false, bgm: false, sfx: false, viewer: false, tagMode: 'stream', images: 3, naiVer: 'preset', comicShare: 50, speech: true, pov: false, povShare: 25, roster: 'lorebook', pictureStore: 'asset', spriteStore: 'asset', noteStore: 'lorebook', quality: 'off', ttsAuto: false, narration: true, voicePick: 'model',
     sfxMatcher: 'auto', helper: 'aux', helperModel: '', picker: 'off', naiKey: '', routerKey: '', fishKey: '' },
   // the sheet that picks a Risu picture: where from, which module, usable ones only, several as costumes, words for the reading (src/ui2/assets.ts)
   ast: { from: 'character', module: '', only: false, many: false, adv: false, note: '' },
   // where the character rosters are kept (src/ui2/lists-chars.ts)
   rst: { place: 'lorebook' },
   // where the chat's pictures and the faces and backgrounds are kept (src/ui2/store-place.ts)
-  sto: { picture: 'asset', sprite: 'asset' },
+  sto: { picture: 'asset', sprite: 'asset', note: 'lorebook' },
   // 이 채팅 노트: the open chat's note and its bot's (src/ui2/chatnote.ts)
   nte: { chat: { prefix: '', suffix: '', location: '', preset: '', preset_id: '', main_note: '' }, bot: { prefix: '', suffix: '', preset: '', preset_id: '', main_note: '' } },
   // a character folder being edited (src/ui2/lists-chars.ts: name, memo, where its people are kept, 폴더 공통 태그)

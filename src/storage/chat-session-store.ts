@@ -5,6 +5,7 @@ import { cleanText, sessionIdHash, unifiedSessionIdForCharacter } from '../core/
 import type { KvApi } from './device-store';
 import { characterDirectory, directoryWarm, forgetCharacterDirectory } from './character-directory';
 import { forgetBots, heldBot, openBotFor } from './current-bot';
+import { noteStoreIsPlugin, noteStoreIsPluginNow, saveStoredChatNote, storedChatNote, storedNoteBots } from './note-store';
 
 // The name of a chat's own data entry (core/constants); re-exported for the modules that import it from here.
 export { SESSION_LORE_NAME };
@@ -440,7 +441,9 @@ export function queueChatNote(sid: string, patch: RecordValue): Promise<void> {
   row.timer = setTimeout(() => void flushChatNote(sid, true), NOTE_SAFETY_MS);
   // Bakes find the note by chat: the open bot names its own chats, and only another bot's is looked up in the list.
   if (!row.target) void targetOf(sid).then(target => { if (target && pendingNotes.get(sid) === row) row.target = target; }).catch(() => {});
-  return row.holds ? Promise.resolve() : flushChatNote(sid);
+  if (!row.holds) return flushChatNote(sid);
+  // Kept in plugin storage (저장하는 곳 › 노트) a change is one small key and no chat write: it waits for no bake.
+  return noteStoreIsPlugin().then(plugin => plugin ? flushChatNote(sid, true) : undefined, () => undefined);
 }
 /** Writes what waits for this chat; `force` also while a job still holds it. */
 export async function flushChatNote(sid: string, force = false): Promise<void> {
@@ -468,6 +471,8 @@ export async function flushChatNote(sid: string, force = false): Promise<void> {
  * applied, and `done` to call once that write succeeded. Null when nothing waits.
  */
 export function pendingNotesForChat(chat: RecordValue, character: number): { localLore: unknown[]; done: () => void } | null {
+  // The note is plugin storage's: a bake carries none into the chat.
+  if (noteStoreIsPluginNow()) return null;
   const chatId = cleanText(chat.id || chat.chatId, 200);
   const rows = [...pendingNotes].filter(([, row]) => row.target && row.target.character === character && row.target.chatId === chatId && Object.keys(row.patch).length);
   if (rows.length !== 1) return null;
@@ -499,17 +504,32 @@ export async function characterIdForNoteSession(sid:string):Promise<string> {
   if(open?.chats.has(sid)) return open.id;
   return (await targetOf(sid))?.characterId || '';
 }
+/**
+ * The note plugin storage keeps for this chat (저장하는 곳 › 노트, storage/note-store), with the bot it is kept
+ * under; null when it keeps none. With nothing kept there for any bot, the chat's bot is not even looked up.
+ */
+async function keptNote(sid:string):Promise<{ botId:string; note:RecordValue }|null> {
+  if(!sid || !(await storedNoteBots()).length) return null;
+  const botId=await characterIdForNoteSession(sid);
+  const note=botId ? await storedChatNote(botId,sid) : null;
+  return note ? { botId, note } : null;
+}
+/** The note in the chat's own lorebook entry; null when the chat has none (or is not found). */
+async function loreNote(sid:string):Promise<unknown> {
+  // The open bot's chat comes with the bot as read: no directory of every bot, no second copy, no chat read.
+  const open=await openBotFor(sid), at=open?.chats.get(sid);
+  const own=open && at!==undefined ? object((open.char.chats as unknown[])[at]) : null;
+  if(own) return notePayload(own);
+  const target=await targetOf(sid);
+  return target ? notePayload(await readChat(target)) : null;
+}
 export async function readChatNote(sid:string):Promise<unknown> {
   return serializeSessionStorage(async()=> {
     const waiting=pendingNotes.get(sid)?.patch;
     const hasWaiting=!!waiting && Object.keys(waiting).length>0;
-    // The open bot's chat comes with the bot as read: no directory of every bot, no second copy, no chat read.
-    const open=await openBotFor(sid), at=open?.chats.get(sid);
-    const own=open && at!==undefined ? object((open.char.chats as unknown[])[at]) : null;
-    if(own) { const stored=notePayload(own); return hasWaiting ? { ...(object(stored) ?? {}), ...waiting } : stored; }
-    const target=await targetOf(sid);
-    if(!target) return hasWaiting ? { ...waiting } : null;
-    const stored=notePayload(await readChat(target));
+    // Plugin storage's first, whatever the choice: what it keeps is never older than the chat's entry.
+    const stored=(await keptNote(sid))?.note ?? await loreNote(sid);
+    if(stored==null) return hasWaiting ? { ...waiting } : null;
     return hasWaiting ? { ...(object(stored) ?? {}), ...waiting } : stored;
   });
 }
@@ -527,15 +547,57 @@ export async function writeChatNote(sid:string,note:unknown):Promise<unknown> {
   if(waiting)for(const key of Object.keys(object(note) ?? {}))delete waiting.patch[key];
   return writeNote(sid,note);
 }
+/**
+ * 저장하는 곳 › 노트 changed: this chat's note written where the choice now puts it. To plugin storage it is a copy
+ * (the chat's entry stays as it is, and a note already kept there is not written over: it is the newer one). Back,
+ * it is written into the chat and taken out of plugin storage. False when there was nothing to move.
+ */
+export function moveChatNote(sid:string):Promise<boolean> {
+  return serializeSessionStorage(async()=> {
+    const kept=await keptNote(sid);
+    if(await noteStoreIsPlugin()) {
+      if(kept) return false;
+      const botId=await characterIdForNoteSession(sid), note=object(await loreNote(sid));
+      if(!botId || !note) return false;
+      await saveStoredChatNote(botId,sid,note);
+      return true;
+    }
+    if(!kept) return false;
+    await writeLoreNote(sid,{},kept);
+    return true;
+  });
+}
+/** The chats whose own lorebook entry may hold a note (the list of bots says it does, or cannot say), for the move of 저장하는 곳 › 노트. */
+export async function noteChats():Promise<Array<{ sid:string; botId:string }>> {
+  return (await targets(true)).filter(t=>t.lore===null || t.lore.includes('omni.nexus.note')).map(t=>({ sid:t.sid, botId:t.characterId }));
+}
 function writeNote(sid:string,note:unknown):Promise<unknown> {
   return serializeSessionStorage(async()=> {
+    const kept=await keptNote(sid);
+    if(await noteStoreIsPlugin()) {
+      const botId=kept?.botId || await characterIdForNoteSession(sid);
+      if(!botId) throw new Error('Chat required for author note');
+      // Until it is first written here, the note is what the chat's own entry holds (one that cannot be read holds nothing).
+      let previous:RecordValue|null=kept?.note ?? null;
+      if(!previous) try { previous=object(await loreNote(sid)); } catch { previous=null; }
+      const merged={ ...(previous ?? {}), ...object(note) };
+      if(previous && JSON.stringify(previous)===JSON.stringify(merged)) return merged;
+      await saveStoredChatNote(botId,sid,merged);
+      return merged;
+    }
+    return writeLoreNote(sid,note,kept);
+  });
+}
+/** Into the chat's own lorebook entry. `kept`: plugin storage's copy, which is the note to change and is taken away once the chat holds it. */
+async function writeLoreNote(sid:string,note:unknown,kept:{ botId:string; note:RecordValue }|null):Promise<unknown> {
+  {
     // A note that says nothing new is no write, and needs no read to learn that when the chat is in hand: a bot a
     // job or a reply holds carries it as it was last written (every write of ours renews or drops that copy). A
     // reply's end saved its note with the pictures and then came here with the same note: the whole bot and the
     // chat were read to find nothing to do.
     const held=heldBot(sid), heldAt=held?.chats.get(sid);
     const own=held && heldAt!==undefined ? object((held.char.chats as unknown[])[heldAt]) : null;
-    if(own) {
+    if(own && !kept) {
       let before:RecordValue|null=null;
       try { before=object(notePayload(own)) ?? {}; } catch { before=null; }
       if(before) { const merged={ ...before, ...object(note) }; if(JSON.stringify(before)===JSON.stringify(merged)) return merged; }
@@ -551,14 +613,17 @@ function writeNote(sid:string,note:unknown):Promise<unknown> {
       if(!listed) throw error;
       target=listed; chat=await readChat(target);
     }
-    const previous = object(notePayload(chat)) ?? {};
+    const inChat = object(notePayload(chat)) ?? {}, previous = kept?.note ?? inChat;
     // Merge under the same queue as the fresh chat read; omitted fields must
     // never replay a stale location or erase a concurrent note edit.
     note = { ...previous, ...object(note) };
-    if (JSON.stringify(previous) === JSON.stringify(note)) return note;
-    chatEpoch++;
-    await risuHost()!.setChatToIndex!(target.character,target.chat,{...chat,localLore:noteLore(chat,note)});forgetBots();
-    if(JSON.stringify(notePayload(await readChatOnly(target)))!==JSON.stringify(note))throw new Error('Author note verification failed');
+    if (JSON.stringify(inChat) !== JSON.stringify(note)) {
+      chatEpoch++;
+      await risuHost()!.setChatToIndex!(target.character,target.chat,{...chat,localLore:noteLore(chat,note)});forgetBots();
+      if(JSON.stringify(notePayload(await readChatOnly(target)))!==JSON.stringify(note))throw new Error('Author note verification failed');
+    }
+    // The chat holds it now: plugin storage's copy would only be an older one from here on.
+    if (kept) await saveStoredChatNote(kept.botId,sid,null);
     return note;
-  });
+  }
 }

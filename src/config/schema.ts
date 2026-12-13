@@ -21,6 +21,7 @@ import { normalizeCharacterWeight } from '../domain/prompt/character-weight';
 import { normalizeLocationWeight } from '../domain/prompt/location-weight';
 import { speechBubbleWeight } from '../domain/nai/speech';
 import { isReferenceNone, normalizeReferenceType, REFERENCE_NONE } from '../domain/nai/reference';
+import { normalizeTagRules, TAG_RULES_DEFAULT } from '../domain/tagging/tag-rules';
 
 /** NovelAI base natural-language mode (replaces the old boolean toggle). */
 export type NaturalBaseMode = 'off' | 'short' | 'detailed' | 'supplement';
@@ -472,6 +473,8 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
     card.comic_cfg_rescale = optNum(card.comic_cfg_rescale);
     card.comic_sampler = optionalNaiSampler(card.comic_sampler) || '';
   }
+  // 조건 태그: settings saved before it existed get the rule a fresh install has; a list emptied by hand stays empty.
+  card.tag_rules = Array.isArray(card.tag_rules) ? normalizeTagRules(card.tag_rules) : TAG_RULES_DEFAULT.map(rule => ({ ...rule }));
   if (!Array.isArray(card.command_presets)) card.command_presets = [];
   else {
     const out: Array<{ id: string; name: string; cmd: string; cmd_post?: string }> = [];

@@ -1,0 +1,96 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+import { installHost } from '../tools/parity/host.mjs';
+
+// 그림 › 조건 태그 (card.tag_rules): tags that go in with other tags, and come out without them.
+const built = await build({ stdin: { contents: `
+  export * from './src/domain/tagging/tag-rules';
+  export { migrateSettings } from './src/config/schema';
+  export { DEFAULT_CONFIG } from './src/config/defaults';
+  export { generateImage, generateFromNaiReplay } from './src/services/generation';
+  export { getConfig, setConfig } from './src/services/context';
+`, resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'error', define: { __PLUGIN_ID__: '"omni-nexus"', __PLUGIN_VERSION__: '"t"' } });
+const api = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
+const NSFW = [{ id: 'nsfw', when: '*penis, *nipples', add: 'nsfw, oiled skin', drop: 'nsfw' }];
+
+test('a tag looked for, anywhere in the picture, brings the others into the main prompt once', () => {
+  // In a character's caption: the whole picture is one thing to a rule.
+  const hit = api.applyTagRules(NSFW, '1girl, bedroom', ['girl, huge penis', 'boy']);
+  assert.deepEqual(hit, { main: '1girl, bedroom, nsfw, oiled skin', captions: ['girl, huge penis', 'boy'], changed: true });
+  // Run again on its own result (a picture drawn again from its saved prompt): nothing more.
+  assert.equal(api.applyTagRules(NSFW, hit.main, hit.captions).changed, false);
+  // What is there already is not added twice, emphasis or not; only what is missing goes in.
+  assert.equal(api.applyTagRules(NSFW, '2::nsfw::, nipples', []).main, '2::nsfw::, nipples, oiled skin');
+  assert.equal(api.applyTagRules(NSFW, '{{nipples}}, NSFW, oiled_skin', []).changed, false);
+  // `*penis` is the word in any tag; another word that only holds its letters is not it.
+  assert.equal(api.applyTagRules(NSFW, 'penises', []).changed, false);
+  // `penis` with no star is that tag alone.
+  assert.equal(api.applyTagRules([{ id: 'a', when: 'penis', add: 'nsfw', drop: '' }], 'huge penis', []).changed, false);
+  assert.equal(api.applyTagRules([{ id: 'a', when: 'penis', add: 'nsfw', drop: '' }], '1.2::penis::', []).main, '1.2::penis::, nsfw');
+});
+
+test('with none of them there, what the rule drops comes out of every line; with nothing to drop the lines are untouched', () => {
+  const none = api.applyTagRules(NSFW, 'nsfw, 1girl, 1.3::nsfw, smile::', ['girl, {nsfw}, dress']);
+  assert.deepEqual(none, { main: '1girl, 1.3::smile::', captions: ['girl, dress'], changed: true });
+  // Not a comma, not a space of a line a rule has nothing to do in is changed.
+  const plain = '1girl,  smile ,dress';
+  assert.deepEqual(api.applyTagRules(NSFW, plain, ['a ,b']), { main: plain, captions: ['a ,b'], changed: false });
+  // An empty drop takes nothing out; a rule switched off, or with nothing to look for, does nothing.
+  assert.equal(api.applyTagRules([{ id: 'a', when: '*penis', add: 'nsfw', drop: '' }], 'nsfw, 1girl', []).changed, false);
+  assert.equal(api.applyTagRules([{ ...NSFW[0], off: true }], 'nipples', []).changed, false);
+  assert.equal(api.applyTagRules([{ id: 'a', when: '', add: 'nsfw', drop: '1girl' }], '1girl', []).changed, false);
+  // Rules in order: a later one sees what an earlier one put in.
+  const chain = [{ id: 'a', when: 'nipples', add: 'nsfw', drop: '' }, { id: 'b', when: 'nsfw', add: 'uncensored', drop: '' }];
+  assert.equal(api.applyTagRules(chain, 'nipples', []).main, 'nipples, nsfw, uncensored');
+});
+
+test('saved rules: a fresh install and settings from before have the nsfw rule; an emptied list stays empty', () => {
+  const fresh = api.migrateSettings(structuredClone(api.DEFAULT_CONFIG));
+  assert.deepEqual(fresh.card.tag_rules.map(rule => [rule.id, rule.add]), [['nsfw', 'nsfw']]);
+  assert.equal(api.applyTagRules(fresh.card.tag_rules, '1girl, nipples', []).main, '1girl, nipples, nsfw');
+  assert.equal(api.applyTagRules(fresh.card.tag_rules, '1girl, dress', []).changed, false, 'nothing is dropped by the rule a fresh install has');
+  const emptied = structuredClone(api.DEFAULT_CONFIG); emptied.card.tag_rules = [];
+  assert.deepEqual(api.migrateSettings(emptied).card.tag_rules, []);
+  const messy = api.normalizeTagRules([{ id: 'x y!', when: ' a ,  b ', add: 7, drop: null, off: true }, null, 'no', { when: 'c' }, { id: 'xy', when: 'd' }]);
+  assert.deepEqual(messy, [{ id: 'xy', when: 'a , b', add: '7', drop: '', off: true }, { id: 'rule4', when: 'c', add: '', drop: '' }, { id: 'xy_', when: 'd', add: '', drop: '' }]);
+  assert.equal(api.tagRuleSummary(NSFW[0]), '*penis, *nipples → 있으면 + nsfw, oiled skin · 없으면 − nsfw');
+});
+
+test('a picture on its way out carries the rules; someone under 18 in it still loses every exposure tag, the added ones too', async () => {
+  installHost({ promptsDir: 'prompts' });
+  const config = api.migrateSettings(structuredClone(api.DEFAULT_CONFIG));
+  Object.assign(config.nai, { backend: 'nai', api_key: 'k', model: 'nai-diffusion-4-5-full' });
+  config.card.tag_rules = [{ id: 'nsfw', when: '*nipples', add: 'nsfw, oiled skin', drop: 'nsfw' }];
+  api.setConfig(config);
+  const sent = [];
+  const realFetch = globalThis.fetch, native = risuai.nativeFetch;
+  const answer = async (_url, init) => { sent.push(JSON.parse(typeof init?.body === 'string' ? init.body : new TextDecoder().decode(init.body))); throw new Error('stop here'); };
+  risuai.nativeFetch = answer; globalThis.fetch = answer;
+  const plan = (main, captions, minor) => ({ main, neg: 'bad', captions: captions.map(prompt => ({ prompt, uc: '', center_x: 0.5, center_y: 0.5 })), minor, token: 'k', model: 'nai-diffusion-4-5-full', seed: 7 });
+  const lines = () => { const body = sent.at(-1), v4 = body.parameters.v4_prompt?.caption; return [body.input, ...(v4?.char_captions || []).map(row => row.char_caption)]; };
+  try {
+    await api.generateImage(plan('1girl, bedroom', ['girl, nipples'], false)).catch(() => {});
+    assert.match(lines()[0], /bedroom, nsfw, oiled skin/, 'the rule\'s tags are in the request');
+    assert.ok(lines().slice(1).some(line => /girl, nipples/.test(line)), 'and the caption is among the lines read here');
+    await api.generateImage(plan('1girl, nsfw, bedroom', ['girl, dress'], false)).catch(() => {});
+    assert.doesNotMatch(lines().join(' | '), /nsfw/, 'with nothing bared, the nsfw the model wrote is dropped');
+    // Someone under 18: the gate takes out nipples and with it everything the rule added that bares.
+    await api.generateImage(plan('1girl, bedroom', ['girl, nipples'], true)).catch(() => {});
+    assert.doesNotMatch(lines().join(' | '), /nsfw|nipples/);
+    // The gate also reads the lines themselves; a rule that drops the word it reads by does not blind it.
+    config.card.tag_rules = [{ id: 'x', when: 'never there', add: '', drop: 'loli' }];
+    api.setConfig(config);
+    await api.generateImage(plan('1girl, loli, nipples, nude', [], false)).catch(() => {});
+    assert.doesNotMatch(lines().join(' | '), /nipples|nude/, 'still guarded, though the rule took the word out');
+    // PNG 원본 받아오기: the saved lines as they were, whatever the rules say now.
+    config.card.tag_rules = [{ id: 'nsfw', when: '*nipples', add: 'nsfw', drop: '' }];
+    api.setConfig(config);
+    const saved = { prompt: '1girl, nipples', negative_prompt: 'bad', width: 832, height: 1216, seed: 9, steps: 28, cfg_scale: 5, cfg_rescale: 0, sampler: 'k_euler_ancestral', scheduler: 'karras', model: 'nai-diffusion-4-5-full', characters: [] };
+    await api.generateFromNaiReplay(saved, [], { asSaved: true }).catch(() => {});
+    assert.equal(lines()[0], '1girl, nipples');
+    await api.generateFromNaiReplay(saved, []).catch(() => {});
+    assert.equal(lines()[0], '1girl, nipples, nsfw', 'a picture drawn again goes by the rules as they are now');
+  } finally { globalThis.fetch = realFetch; risuai.nativeFetch = native; }
+  assert.ok(sent.length >= 6, `every request was seen: ${sent.length}`);
+});

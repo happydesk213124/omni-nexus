@@ -1,6 +1,7 @@
 import { setSpriteStoreMode, spritesToMove, type SpriteStoreMode } from '../services/emotion-assets';
 import { loadFolderData, peekFolderData, saveFolderData } from '../storage/folder-data';
 import { inlayStoreAvailable } from '../storage/shot-inlay';
+import { notesToMove, setNoteStoreMode, type NoteStoreMode } from '../services/note-store';
 import type { Ui } from './sheets';
 import { addStore } from './store';
 import { askWork } from './work';
@@ -21,6 +22,8 @@ const NO_INLAY = '이 Risu에는 플러그인이 쓸 수 있는 인레이 저장
 const place = (value: unknown): FilePlace => (value === 'inlay' ? 'inlay' : 'asset');
 export const picturePlace = (): FilePlace => place(peekFolderData()?.pictureStore);
 export const spritePlace = (): FilePlace => place(peekFolderData()?.spriteStore);
+/** 노트 (이 채팅 노트 · 캐릭터 노트): the lorebooks, or plugin storage. */
+export const notePlace = (): NoteStoreMode => (peekFolderData()?.noteStore === 'plugin' ? 'plugin' : 'lorebook');
 /** Whether 인레이 저장소 may be chosen here; with `say`, the reader is told when it may not. */
 export function inlayReady(say = false): boolean {
   const ready = inlayStoreAvailable();
@@ -73,14 +76,15 @@ export function watchPlaces(window: () => Ui | null): void {
 }
 
 /** 표정 · 배경 to another place: asked first, then each picture moved in front of the reader. With none to move, only the choice changes. */
-export function askSpriteMove(ui: Ui, next: FilePlace, then?: () => void): void {
-  if (next === spritePlace()) { then?.(); return; }
-  if (next === 'inlay' && !inlayStoreAvailable()) { ui.toast(NO_INLAY); then?.(); return; }
+export function askSpriteMove(ui: Ui, next: FilePlace, then?: () => void, after?: () => void): void {
+  // `after`: what waits behind this question (the next place to ask about), once this one is out of the way.
+  if (next === spritePlace()) { then?.(); after?.(); return; }
+  if (next === 'inlay' && !inlayStoreAvailable()) { ui.toast(NO_INLAY); then?.(); after?.(); return; }
   void spritesToMove(next).then(async count => {
     if (!count) {
       await setSpriteStoreMode(next);
       ui.toast(next === 'inlay' ? '이제부터 인레이 저장소에 저장해요 · 옮길 그림은 없어요' : '이제부터 봇 에셋에 저장해요 · 옮길 그림은 없어요');
-      ui.redraw(); then?.();
+      ui.redraw(); then?.(); after?.();
       return;
     }
     askWork(ui, {
@@ -109,12 +113,80 @@ export function askSpriteMove(ui: Ui, next: FilePlace, then?: () => void): void 
         return result.failed.length ? `${result.moved}장은 ${where} · ${result.failed.length}장은 못 했어요` : `${result.moved}장 모두 ${where}`;
       },
       then: () => { ui.redraw(); then?.(); },
+      after,
     });
-  }, error => { ui.toast(String((error as Error)?.message || error).slice(0, 140)); then?.(); });
+  }, error => { ui.toast(String((error as Error)?.message || error).slice(0, 140)); then?.(); after?.(); });
+}
+
+const NOTE_SAY: Record<NoteStoreMode, (count: number) => { title: string; question: string; lines: string[]; go: string }> = {
+  plugin: count => ({
+    title: '노트를 플러그인 저장소로',
+    question: `로어북에 있는 이 채팅 노트 · 캐릭터 노트 ${count}개를 플러그인 저장소에 복사할까요?`,
+    lines: [
+      '채팅과 봇의 로어북에 있던 노트는 그대로 남아요. 지우지 않고, 채팅도 봇도 다시 쓰지 않아요.',
+      '이제부터는 플러그인 저장소 것을 읽고 고쳐요. 노트가 바뀌어도 채팅을 다시 쓰지 않아요.',
+      '봇이나 채팅만 내보내면 노트가 따라가지 않아요.',
+      '「복사하지 않기」: 노트는 로어북에 둔 채 그대로 읽고, 고치는 노트만 그때 플러그인 저장소에 저장해요.',
+    ],
+    go: '복사하고 바꾸기',
+  }),
+  lorebook: count => ({
+    title: '노트를 로어북으로 되돌리기',
+    question: `플러그인 저장소의 노트 ${count}개를 채팅과 봇의 로어북에 다시 쓰고, 플러그인 저장소 것은 지울까요?`,
+    lines: [
+      '채팅 노트는 채팅마다, 캐릭터 노트는 봇마다 한 번씩 다시 써요.',
+      '로어북에 남아 있던 예전 노트는 플러그인 저장소 것으로 바뀌어요.',
+      '쓰지 못한 노트는 플러그인 저장소 것을 지우지 않고 남겨요 (없어진 봇 · 지운 채팅의 노트는 안 쓰는 기억 정리에서 지워요).',
+      '「옮기지 않기」: 플러그인 저장소의 노트는 거기 둔 채 그대로 읽고, 고치는 노트만 그때 로어북으로 옮겨요.',
+    ],
+    go: '되돌리기',
+  }),
+};
+const NOTE_WHY: Array<[RegExp, string]> = [
+  [/Chat required|Risu character required/, '봇이나 채팅을 찾지 못했어요'],
+  [/moved/, '읽는 사이에 봇이 바뀌었어요. 다시 해 보세요'],
+  [/writing unavailable/, '이 Risu에서는 로어북에 쓸 수 없어요'],
+  [/verification failed/, '쓴 뒤 다시 읽어 보니 달라서 멈췄어요'],
+  [/Invalid|Duplicate/, '로어북의 노트가 망가져 있어서 건드리지 않았어요'],
+];
+const noteWhy = (error: string): string => NOTE_WHY.find(([test]) => test.test(error))?.[1] ?? error.slice(0, 80);
+const NOTE_NOW: Record<NoteStoreMode, string> = { plugin: '이제부터 노트는 플러그인 저장소에 저장해요', lorebook: '이제부터 노트는 로어북에 저장해요' };
+
+/** 노트 to another place: asked first (copy them, or only change the place), then each bot's notes moved in front of the reader. With none to move, only the choice changes. */
+export function askNoteMove(ui: Ui, next: NoteStoreMode, then?: () => void, after?: () => void): void {
+  if (next === notePlace()) { then?.(); after?.(); return; }
+  void notesToMove(next).then(async count => {
+    if (!count) {
+      await setNoteStoreMode(next, {}, { move: false });
+      ui.toast(`${NOTE_NOW[next]} · 옮길 노트는 없어요`);
+      ui.redraw(); then?.(); after?.();
+      return;
+    }
+    askWork(ui, {
+      ...NOTE_SAY[next](count),
+      skip: {
+        go: next === 'plugin' ? '복사하지 않기' : '옮기지 않기',
+        run: async () => {
+          await setNoteStoreMode(next, {}, { move: false });
+          return `${NOTE_NOW[next]} · 있던 노트는 그대로 읽어요`;
+        },
+      },
+      run: async log => {
+        const result = await setNoteStoreMode(next, {
+          before: (at, total, name) => log.step(at, total, `${next === 'plugin' ? '복사하는 중' : '되돌리는 중'} · ${name}`),
+          after: (name, error) => { if (error) log.bad(`${name} · ${noteWhy(error)}`); else log.ok(name); },
+        });
+        const where = next === 'plugin' ? '플러그인 저장소로 복사했어요' : '로어북으로 되돌렸어요';
+        return result.failed.length ? `노트 ${result.bots}개는 ${where} · 봇 ${result.failed.length}개는 다 못 했어요` : `노트 ${result.bots}개 모두 ${where}`;
+      },
+      then: () => { ui.redraw(); then?.(); },
+      after,
+    });
+  }, error => { ui.toast(String((error as Error)?.message || error).slice(0, 140)); then?.(); after?.(); });
 }
 
 addStore('sto', {
-  get: () => ({ picture: picturePlace(), sprite: spritePlace() }),
+  get: () => ({ picture: picturePlace(), sprite: spritePlace(), note: notePlace() }),
   set: async patch => {
     if ('picture' in patch) {
       const next = place(patch.picture);
@@ -128,6 +200,11 @@ addStore('sto', {
       const next = place(patch.sprite);
       const ui = shell();
       if (next !== spritePlace() && ui) askSpriteMove(ui, next);
+    }
+    if ('note' in patch) {
+      const next: NoteStoreMode = patch.note === 'plugin' ? 'plugin' : 'lorebook';
+      const ui = shell();
+      if (next !== notePlace() && ui) askNoteMove(ui, next);
     }
   },
 });

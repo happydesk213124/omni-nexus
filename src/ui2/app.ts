@@ -32,8 +32,9 @@ import { closeFaceEdit, FACE_ASSETS, faceEditAct, faceEditBody, faceEditFoot, fa
 import { adoptPicked, adoptRunning, botsAct, botsBody, loadBots } from './chars-bots';
 import { cleanPicked, loadOrphans, orphansBody, orphansPicked, pickedLines, toggleOrphan, toggleOrphanGroup } from './orphans';
 import { loadPerms, permsBody, permsChip } from './perms';
+import { tagRulesAct, tagRulesBody, tagRulesChange } from './tag-rules';
 import { askRosterMove } from './roster-move';
-import { askSpriteMove, placeFlags, watchPlaces } from './store-place';
+import { askNoteMove, askSpriteMove, placeFlags, watchPlaces } from './store-place';
 import { askWork, workAct, workBody, workFoot } from './work';
 import { applySetup, checkSetupKey, loadSetup, resetSetup, setupFlags, setupKeyOf, setupPreset, setupReady, setupRows, setupTail } from './setup';
 import { loadNotes, presetOptions } from './notes';
@@ -302,6 +303,8 @@ const HOOKS = {
       void write('card.stream_lines_enabled', false).then(() => api?.redraw());
       api?.toast('「답장 쓰는 중에 미리 그리기」를 껐어요 · 태그를 두 번 만들지 않게요');
     }
+    // 조건 태그: a rule's box, saved when it is left.
+    if (tagRulesChange(id, value, text => api?.toast(text))) return;
     // 이 채팅 노트 › 소리 › JEV에게 전할 말: saved when the box is left.
     if (id === NOTE_SOUND_JEV) { void saveNoteSoundJev(String(value ?? '')).then(() => api?.toast('저장했어요'), error => api?.toast(String((error as Error)?.message || error).slice(0, 140))); return; }
     // 이 채팅 노트 › 인물: the bar's 의상 and 옷 상태 for the person picked.
@@ -435,8 +438,11 @@ const HOOKS = {
           if (!done) return;
           // The roster place is asked and moved in front of the reader; the page stays until that is done.
           // 표정 · 배경 after it, once that sheet is closed: one question at a time.
-          if (done.move) { askRosterMove(ui, done.move, undefined, done.sprites ? () => askSpriteMove(ui, done.sprites!) : undefined); return; }
-          if (done.sprites) { askSpriteMove(ui, done.sprites); return; }
+          // 노트 last, the same way.
+          const notes = done.notes ? () => askNoteMove(ui, done.notes!) : undefined;
+          const sprites = done.sprites ? () => askSpriteMove(ui, done.sprites!, undefined, notes) : notes;
+          if (done.move) { askRosterMove(ui, done.move, undefined, sprites); return; }
+          if (sprites) { sprites(); return; }
           ui.toast(done.count ? `적용했어요 · ${done.count}개 바꿈` : '바뀐 것이 없어요'); ui.go('home');
         },
           error => { ui.redraw(); ui.toast(`적용하지 못했어요 · ${String((error as Error)?.message || error)}`); });
@@ -464,6 +470,11 @@ const HOOKS = {
     }
     // A job's sheet (work.ts): 취소, the yes, 닫기.
     if (sheet?.key === 'work' && workAct(name)) return true;
+    // 조건 태그: a new rule, the first one back, a rule switched or taken out.
+    if (sheet?.key === 'tagRules') {
+      const done = tagRulesAct(name);
+      if (done) { void done.then(said => { if (said) ui.toast(said); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 140))); return true; }
+    }
     if (sheet?.key === 'perms' && name === '다시 검사') { loadPerms(() => { if (host?.isConnected) api?.redraw(); }); return true; }
     // 안 쓰는 캐릭터 기억: everything found starts ticked; what is left ticked is deleted after a yes.
     if (sheet?.key === 'orphans') {
@@ -633,6 +644,7 @@ const HOOKS = {
     if (sheet.key === 'charFile') return fileBody();
     if (sheet.key === 'orphans') return orphansBody();
     if (sheet.key === 'perms') return permsBody();
+    if (sheet.key === 'tagRules') return tagRulesBody();
     if (sheet.key === 'work') return workBody();
     if (sheet.key === 'charBots') return botsBody();
     if (sheet.key === 'sortPick') return proposalsBody();

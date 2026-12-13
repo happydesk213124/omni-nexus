@@ -6,6 +6,8 @@ import { loadFolderData, saveFolderData } from '../storage/folder-data';
 import { saveStoredRoster, storedRoster, storedRosterBots } from '../storage/roster-store';
 import { forgetStoredTts, moveBotTtsCharacters, storedTtsBots, storedTtsCharacters, ttsRosterBotsToMove } from '../storage/tts-roster';
 import { forgetInlayShots, inlayShotBots, inlayShotCount } from '../storage/shot-inlay';
+import { forgetStoredNotes, saveStoredChatNote, storedNoteBots, storedNotes } from '../storage/note-store';
+import { cleanText, sessionIdHash } from '../core/util/text';
 
 /**
  * 대시보드 › 캐릭터 목록 저장 위치: a bot's people in its own lorebook entry, or in plugin storage (storage/roster-store).
@@ -77,10 +79,23 @@ export async function setRosterStoreMode(mode: RosterStoreMode, onStep: ConvertS
  * folders and tile order of one. `old`: rows an older version kept aside when it wrote them back into the bot. A
  * lorebook is never touched here: the rows a move to plugin storage left in a bot (or in the module) are the bot's own
  * copy, and stay. `voices`: a gone bot's TTS characters (목소리 배정). `shots`: a gone bot's list of the chat pictures
- * kept in Risu's inlay storage; the pictures themselves are Risu's to delete (a plugin cannot).
+ * kept in Risu's inlay storage; the pictures themselves are Risu's to delete (a plugin cannot). `notes`: a gone bot's
+ * notes (its own and its chats', 저장하는 곳 › 노트). `chatNotes`: the notes of chats that are gone from a bot that is
+ * still here.
  */
 /** `people`: who it holds (the names of a gone bot's people, its folders' names), so the reader knows what it is without a bot to name. */
-export interface OrphanItem { kind: 'bot' | 'folders' | 'old' | 'voices' | 'shots'; botId: string; name: string; count: number; people?: string[] }
+export interface OrphanItem { kind: 'bot' | 'folders' | 'old' | 'voices' | 'shots' | 'notes' | 'chatNotes'; botId: string; name: string; count: number; people?: string[] }
+/** The session ids of a bot's chats as the list of bots shows them: what its chats' notes are kept under (chat-session-store). Null when the list shows no chat to go by. */
+function chatIdsOf(row: { chaId: string; id: string; chats: ReadonlyArray<{ id: string; chatId: string }> }): Set<string> | null {
+  const botId = cleanText(row.chaId || row.id, 200);
+  const ids = row.chats.map(chat => cleanText(chat.id || chat.chatId, 200)).filter(Boolean);
+  return botId && ids.length ? new Set(ids.map(chatId => `risu_${sessionIdHash(`${botId}|${chatId}`)}`)) : null;
+}
+/** The notes kept for chats this bot no longer has. */
+async function goneChatNotes(botId: string, here: Set<string> | null): Promise<string[]> {
+  if (!here) return [];
+  return Object.keys((await storedNotes(botId))?.chats || {}).filter(sid => !here.has(sid));
+}
 const namesOf = (rows: readonly unknown[]): string[] => rows.map(row => String((row as { name?: unknown })?.name || '').trim()).filter(Boolean);
 export async function orphanReport(): Promise<{ items: OrphanItem[]; listed: boolean }> {
   const directory = await characterDirectory({ fresh: true });
@@ -111,6 +126,16 @@ export async function orphanReport(): Promise<{ items: OrphanItem[]; listed: boo
     for (const botId of await inlayShotBots()) {
       if (!bots.has(botId)) items.push({ kind: 'shots', botId, name: botId, count: await inlayShotCount(botId) });
     }
+    for (const botId of await storedNoteBots()) {
+      const bot = bots.get(botId);
+      if (!bot) {
+        const kept = await storedNotes(botId);
+        if (kept) items.push({ kind: 'notes', botId, name: botId, count: Object.keys(kept.chats || {}).length + (kept.bot !== undefined ? 1 : 0) });
+        continue;
+      }
+      const gone = await goneChatNotes(botId, chatIdsOf(bot));
+      if (gone.length) items.push({ kind: 'chatNotes', botId, name: bot.name || botId, count: gone.length });
+    }
   }
   return { items, listed };
 }
@@ -123,11 +148,17 @@ export async function cleanOrphans(picked: readonly Pick<OrphanItem, 'kind' | 'b
   const listed = !!directory?.length, here = new Set((directory || []).map(row => row.chaId || row.id));
   let done = 0;
   for (const item of picked) {
-    const cleared = await cleanOne(item, listed, here);
+    // A chat's note goes only while the list still shows the bot without that chat.
+    const cleared = item.kind === 'chatNotes' ? await cleanChatNotes(item.botId, (directory || []).find(row => (row.chaId || row.id) === item.botId)) : await cleanOne(item, listed, here);
     if (cleared) done++;
     await onEach?.(item, cleared);
   }
   return done;
+}
+async function cleanChatNotes(botId: string, bot: Parameters<typeof chatIdsOf>[0] | undefined): Promise<boolean> {
+  const gone = bot ? await goneChatNotes(botId, chatIdsOf(bot)) : [];
+  for (const sid of gone) await saveStoredChatNote(botId, sid, null);
+  return gone.length > 0;
 }
 async function cleanOne(item: Pick<OrphanItem, 'kind' | 'botId'>, listed: boolean, here: ReadonlySet<string>): Promise<boolean> {
   if (item.kind === 'bot') {
@@ -143,9 +174,9 @@ async function cleanOne(item: Pick<OrphanItem, 'kind' | 'botId'>, listed: boolea
     await saveFolderData();
     return true;
   }
-  if (item.kind === 'voices' || item.kind === 'shots') {
+  if (item.kind === 'voices' || item.kind === 'shots' || item.kind === 'notes') {
     if (!listed || here.has(item.botId)) return false;
-    if (item.kind === 'voices') await forgetStoredTts(item.botId); else await forgetInlayShots(item.botId);
+    if (item.kind === 'voices') await forgetStoredTts(item.botId); else if (item.kind === 'shots') await forgetInlayShots(item.botId); else await forgetStoredNotes(item.botId);
     return true;
   }
   if (item.kind !== 'old') return false;

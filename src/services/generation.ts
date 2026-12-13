@@ -34,7 +34,8 @@ import {
   parseFocusIndexes,
 } from '../domain/character/focus';
 import { dedupeShotCharacters, resolveCharacter } from '../domain/character/roster';
-import { underageRules, withoutExposureTags } from '../domain/character/underage';
+import { linesSayUnderage, underageRules, withoutExposureTags } from '../domain/character/underage';
+import { applyTagRules } from '../domain/tagging/tag-rules';
 import { castHasMinor } from './cast-ids';
 import { isViewpoint, viewpointMainTags } from '../domain/character/pov-hands';
 import { decideFrame, resolveView } from '../domain/character/frame';
@@ -189,6 +190,8 @@ export type ImageRequest = Pick<GenerationPlan, 'main' | 'neg' | 'captions' | 'm
   use_coords?: boolean;
   cfg?: GenerationPlan['cfg'];
   replay?: T2iRequest;
+  /** The picture as it was drawn before (PNG 원본 받아오기): its saved lines are sent as they are, 조건 태그 left out. */
+  asSaved?: boolean;
 };
 
 export interface GeneratedImage {
@@ -592,12 +595,34 @@ export function isComicShot(shot: TaggedShot | null | undefined): boolean {
   return normalizeShotKind(shot?.kind) === 'comic';
 }
 
+/**
+ * 그림 › 조건 태그 (card.tag_rules, domain/tagging/tag-rules.ts) on the lines about to be sent: every picture of the
+ * chat comes through here (a reply's, a comic page, one drawn again), with the main prompt and every caption in hand.
+ * Here, and so before the providers' final gate (underage.ts guardPicture): whatever a rule adds is still taken out
+ * there for a picture with someone under 18 in it. A rule can also take out the very word that gate reads one by
+ * (`drop: loli`), so what the lines said before the rules stands: `minor` only ever turns on here.
+ */
+function withTagRules(plan: ImageRequest): ImageRequest {
+  const rules = getConfig().card?.tag_rules;
+  if (plan.asSaved || !rules?.length) return plan;
+  const before = [plan.main, ...plan.captions.map(caption => caption.prompt)];
+  const ruled = applyTagRules(rules, plan.main, before.slice(1));
+  if (!ruled.changed) return plan;
+  const captions = plan.captions.map((caption, i) => ({ ...caption, prompt: ruled.captions[i] ?? caption.prompt }));
+  return {
+    ...plan, main: ruled.main, captions, minor: plan.minor || linesSayUnderage(before),
+    // A replay sends its own lines over the plan's (they are the same ones): the rules go on those too.
+    ...(plan.replay ? { replay: { ...plan.replay, prompt: ruled.main, characters: (plan.replay.characters || []).map((row, i) => (i < captions.length ? { ...row, prompt: captions[i]!.prompt } : row)) } } : {}),
+  };
+}
+
 /** Runs one generation on the configured backend and returns the bytes and seed. */
 export async function generateImage(
-  plan: ImageRequest,
+  request: ImageRequest,
   shotAspect?: unknown,
   opts?: { useShotAspect?: boolean },
 ): Promise<GeneratedImage> {
+  const plan = withTagRules(request);
   const nai: NaiSettings = getConfig().nai;
   const dims = plan.width && plan.height
     ? { width: clampNaiDim(plan.width, 832), height: clampNaiDim(plan.height, 1216), aspect: 'settings' as const }
@@ -940,7 +965,7 @@ export function omitsImageData(): boolean {
 }
 
 /** Replay image prompts/settings, with only the seed and current reference inputs changed. */
-export async function generateFromNaiReplay(req: T2iRequest, cast: Array<{id?:string;scope?:string;name?:string}> = []): Promise<GeneratedImage> {
+export async function generateFromNaiReplay(req: T2iRequest, cast: Array<{id?:string;scope?:string;name?:string}> = [], opts: { asSaved?: boolean } = {}): Promise<GeneratedImage> {
   if (!cleanText(req.model)) throw new Error('이미지 메타에 모델이 없습니다.');
   return generateImage({
     main:req.prompt, neg:req.negative_prompt,
@@ -948,6 +973,7 @@ export async function generateFromNaiReplay(req: T2iRequest, cast: Array<{id?:st
     width:req.width, height:req.height, seed:req.seed, model:req.model, use_coords:req.use_coords,
     cfg:{steps:req.steps,cfg_scale:req.cfg_scale,cfg_rescale:req.cfg_rescale,sampler:req.sampler,scheduler:req.scheduler},
     replay:req,
+    ...(opts.asSaved ? { asSaved: true } : {}),
     // A picture drawn again from its saved prompt: who is in it is read from its cast, as they are now. (A cast that
     // cannot be read: the gate still goes by what the lines say.)
     minor: await castHasMinor(cast),

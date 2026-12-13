@@ -48,6 +48,8 @@ export interface DirectoryCharacter {
   rosterLore: unknown[] | null;
   /** Whether the bot's lorebook holds its TTS characters (`omni.nexus.tts`, tts-roster.ts), on the same terms as `rosterLore`. */
   ttsLore: boolean | null;
+  /** The bot's own note (`omni.nexus.note.character`, services/character-note.ts) as its lorebook entry holds it ('' with none), on the same terms as `rosterLore`. */
+  noteLore: string | null;
 }
 const REUSE_MS = 2000;
 const SLOW_MS = 100;
@@ -66,7 +68,8 @@ function project(list: unknown[], lore: boolean, roster: boolean): DirectoryChar
     });
     return { index, chaId: String(c.chaId ?? ''), id: String(c.id ?? ''), name: String(c.name ?? ''), image: c.image, chatPage: c.chatPage, chats, additionalAssets: c.additionalAssets,
       rosterLore: roster && Array.isArray(c.globalLore) ? c.globalLore.filter(entry => object(entry)?.comment === 'omni.nexus.data.global') : null,
-      ttsLore: roster && Array.isArray(c.globalLore) ? c.globalLore.some(entry => object(entry)?.comment === 'omni.nexus.tts') : null };
+      ttsLore: roster && Array.isArray(c.globalLore) ? c.globalLore.some(entry => object(entry)?.comment === 'omni.nexus.tts') : null,
+      noteLore: roster && Array.isArray(c.globalLore) ? String(object(c.globalLore.find(entry => object(entry)?.comment === 'omni.nexus.note.character'))?.content ?? '') : null };
   });
 }
 

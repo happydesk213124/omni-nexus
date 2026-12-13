@@ -20,10 +20,13 @@ const WHAT: Record<OrphanItem['kind'], (count: number) => string> = {
   old: count => `예전에 따로 둔 옛 목록 ${count}명`,
   voices: count => `없어진 봇의 목소리 배정 ${count}명`,
   shots: count => `없어진 봇의 채팅 그림 목록 ${count}장`,
+  notes: count => `없어진 봇의 노트 ${count}개`,
+  chatNotes: count => `지운 채팅의 노트 ${count}개`,
 };
 /** The groups, in the order shown: a gone bot's things together, then what moving the store left behind. */
 const GROUPS: ReadonlyArray<{ id: string; title: string; kinds: ReadonlyArray<OrphanItem['kind'] | 'made'> }> = [
-  { id: 'gone', title: '없어진 봇', kinds: ['bot', 'folders', 'voices', 'shots'] },
+  { id: 'gone', title: '없어진 봇', kinds: ['bot', 'folders', 'voices', 'shots', 'notes'] },
+  { id: 'chats', title: '지운 채팅', kinds: ['chatNotes'] },
   { id: 'old', title: '예전 버전이 따로 둔 목록', kinds: ['old'] },
   { id: 'made', title: '그린 그림의 기록', kinds: ['made'] },
 ];
@@ -56,6 +59,9 @@ function whoOf(item: OrphanItem): string {
   const names = item.people || [];
   // A list of pictures has no names: what clearing it leaves is said instead.
   if (item.kind === 'shots') return '목록만 지워요 · 그림은 Risu의 인레이 관리에서 지워요';
+  // Notes have no people either: whose they were is said.
+  if (item.kind === 'notes') return '이 캐릭터 노트 · 이 채팅 노트';
+  if (item.kind === 'chatNotes') return `${item.name} · 이 채팅 노트`;
   if (!names.length) return item.kind === 'old' ? item.name : '이름 없음';
   const shown = names.slice(0, 3).join(' · '), more = names.length - 3;
   return `${item.kind === 'old' ? `${item.name} · ` : ''}${shown}${more > 0 ? ` 외 ${more}${item.kind === 'folders' ? '개' : '명'}` : ''}`;
