@@ -7,7 +7,7 @@
  * no one colour.
  */
 import type { TtsCharacter } from '../core/tts-types';
-import { risuHost } from '../core/host';
+import { readPicture as readStoredPicture } from '../storage/shot-inlay';
 import { CUTOUT_TOLERANCE, type CutoutColor } from '../domain/emotion/cutout';
 import { parseRisuAssetRows, type RisuNamedAsset } from '../domain/nai-meta/risu-asset-list';
 import { replaceSprite, type EmotionBot } from '../services/emotion-assets';
@@ -37,7 +37,7 @@ export function spriteRows(character: Record<string, unknown> | undefined): Risu
 }
 
 async function readPicture(path: string): Promise<Uint8Array | null> {
-  const raw = await risuHost()?.readImage?.(path).catch(() => null);
+  const raw = await readStoredPicture(path).catch(() => null);
   const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
   return bytes?.byteLength ? bytes : null;
 }

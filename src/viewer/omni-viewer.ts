@@ -1,6 +1,7 @@
 import type { TtsCharacter } from '../core/tts-types';
 import { dbg } from '../core/debug';
 import { risuHost } from '../core/host';
+import { readPicture } from '../storage/shot-inlay';
 import { DEFAULT_EXPRESSION, NUDE_COSTUME } from '../domain/emotion/emotions';
 import { rosterIdOf } from '../domain/emotion/face-owner';
 import { compactHash, cueLineKey, isSoundSegment, parseTtsMessage } from '../domain/tts/segment';
@@ -447,7 +448,7 @@ function sendBackground(made: EmotionSprite, who: EmotionBot): Promise<string> {
     // Made for the screen already (the viewer opened before): its file is not read again for nothing.
     let src = screenImageKept(made.path);
     if (!src) {
-      const raw = await risuHost()?.readImage?.(made.path).catch(() => null);
+      const raw = await readPicture(made.path).catch(() => null);
       const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
       if (!bytes?.byteLength) { dbg('viewer.background', { message: `${made.path}: unreadable, drawn again` }, 'warn'); void forgetMade(made.shared ? SHARED_BOT : who.id, PLACE_PERSON, made.face).catch(() => {}); return ''; }
       src = await screenImage(made.path, bytes, BACKGROUND_BOX);
@@ -1065,7 +1066,7 @@ function sendFace(m: Member, place: SafeElement, sprite: EmotionSprite, still: (
     // Made for the screen already (the viewer opened before, with this line around it): its file is not read again.
     let src = screenImageKept(sprite.path, viewerPrefs().outline);
     if (!src) {
-      const raw = await risuHost()?.readImage?.(sprite.path).catch(() => null);
+      const raw = await readPicture(sprite.path).catch(() => null);
       const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
       if (!bytes?.byteLength) { if (sprite.source === 'omni' && bot && m.person) void forgetMade(bot.id, m.person.id, sprite.face, sprite.costume ?? 0).catch(() => {}); return; }
       await yieldTurn();
@@ -1338,7 +1339,7 @@ async function cloneImage(scene: ViewerScene, layer: SafeElement | null, attr: '
 const fromFile = new Map<string, Promise<string>>();
 async function pictureFromFile(card: string, id: string, layer: SafeElement): Promise<string> {
   const run = opened, ref = await imageAssetRef(card).catch(() => null);
-  const raw = ref?.path ? await risuHost()?.readImage?.(ref.path).catch(() => null) : null;
+  const raw = ref?.path ? await readPicture(ref.path).catch(() => null) : null;
   const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
   if (!ref || !bytes?.byteLength || !doc || run !== opened) return '';
   const src = await screenImage(ref.path, bytes, PICTURE_BOX), holder = await doc.createElement('div');

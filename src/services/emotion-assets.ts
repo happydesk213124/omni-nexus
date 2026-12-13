@@ -32,6 +32,8 @@ import { modelForRequest, type T2iRequest } from '../providers/nai/payload';
 import { emotionData, loadEmotionData, noteSeenFaces, saveEmotionData, type EmotionMade } from '../storage/emotion-store';
 import { readOpenBot } from '../storage/current-bot';
 import { putCharacterAssetRows, removeCharacterAssetRows, shotsHeld } from '../storage/shot-character';
+import { inlayStoreAvailable, isInlayPath, putInlayPicture, readPicture } from '../storage/shot-inlay';
+import { loadFolderData, saveFolderData } from '../storage/folder-data';
 import { drawingPresetId } from './preset-bindings';
 import { PLACE_SAMPLES } from '../config/place-samples';
 import { putSharedBackgrounds, removeSharedBackgrounds, sharedBackgroundRows } from './char-ref-module';
@@ -135,7 +137,7 @@ function cutBotPicture(c: TtsCharacter, face: string, bot: EmotionBot, costume: 
     while (replyStreaming() || stepping(5000)) await sleep(1500);
     const now = await loadEmotionData();
     if (now.checked.includes(path) || !now.settings.autoCutout) return;
-    const raw = await risuHost()?.readImage?.(path).catch(() => null);
+    const raw = await readPicture(path).catch(() => null);
     const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
     const out = bytes?.byteLength ? await cutoutBytes(bytes) : null;
     now.checked = [...now.checked.filter(p => p !== path), path].slice(-1000);
@@ -383,23 +385,35 @@ async function drawAndSave(input: { /** 최종 관문에 넘길 값 (underage.ts
     if (out && isWebpBytes(new Uint8Array(out))) bytes = new Uint8Array(out);
   }
   if (input.finish) bytes = new Uint8Array(await input.finish(bytes, family));
+  return { bytes, path: await savePicture(bytes, 'omni') };
+}
+/**
+ * Where a picture Omni made is kept (관리 › 저장하는 곳 › 표정 · 배경): Risu's inlay storage, which needs no row on any
+ * bot, or a file of Risu's, which a bot's asset list (or the 참고이미지 module) must then name. Kept as a file wherever
+ * the inlay storage is not to be had or did not take it.
+ */
+async function savePicture(bytes: Uint8Array, name: string): Promise<string> {
+  const kept = await putInlayPicture(bytes, name);
+  if (kept) return kept;
   const host = risuHost();
   if (!host?.saveAsset) throw new Error('Risu 에셋 저장을 쓸 수 없습니다.');
   const path = normalizeAssetPath(cleanText(await host.saveAsset(bytes.slice()), 800));
   if (!path) throw new Error('감정 에셋 파일을 저장하지 못했습니다.');
-  return { bytes, path };
+  return path;
 }
+/**
+ * The names of these records that a bot's asset list may hold: a file's (listed, or about to be), and an inlay's that
+ * was a file once (옮기기 leaves its row on the bot). An inlay's own is on no bot, and no bot is read to take it off.
+ */
+const namesOnBot = (rows: readonly EmotionMade[]): string[] => [...new Set(rows.filter(m => m.registered || !isInlayPath(m.path)).map(m => m.name))];
 /**
  * A face put in by hand (편집: a bot asset, a file, or the picture with its background taken): saved as Omni's own under
  * the name a drawn one has (`omni_이름_감정.png`), in its place. The bot's own picture it came from stays as it was.
  */
 export async function replaceSprite(c: TtsCharacter, face: string, bot: EmotionBot, bytes: Uint8Array, costume = 0, from = ''): Promise<EmotionSprite> {
   if (!bytes.byteLength) throw new Error('그림이 비어 있습니다.');
-  const host = risuHost();
-  if (!host?.saveAsset) throw new Error('Risu 에셋 저장을 쓸 수 없습니다.');
-  const path = normalizeAssetPath(cleanText(await host.saveAsset(bytes.slice()), 800));
-  if (!path) throw new Error('감정 에셋 파일을 저장하지 못했습니다.');
   const name = emotionAssetName(c.name, face, sniffImageMime(bytes) === 'image/webp' ? 'webp' : 'png', costume);
+  const path = await savePicture(bytes, name);
   await remember(bot.id, c.id, face, name, path, costume, from);
   failures.delete(spriteJobKey(bot.id, c.id, face, costume));
   notify();
@@ -410,16 +424,15 @@ export async function replaceSprite(c: TtsCharacter, face: string, bot: EmotionB
  * made is written once at the end, not once a face. In the order given: the sprite, or the Error that face met.
  */
 export async function replaceSprites(list: ReadonlyArray<{ card: TtsCharacter; face: string; bytes: Uint8Array; costume?: number }>, bot: EmotionBot, each?: (done: number) => void): Promise<Array<EmotionSprite | Error>> {
-  const host = risuHost(), out: Array<EmotionSprite | Error> = [];
-  if (!host?.saveAsset) throw new Error('Risu 에셋 저장을 쓸 수 없습니다.');
+  const out: Array<EmotionSprite | Error> = [];
+  if (!risuHost()?.saveAsset && !inlayStoreAvailable()) throw new Error('Risu 에셋 저장을 쓸 수 없습니다.');
   const data = emotionData();
   let made = false;
   for (const { card, face, bytes, costume = 0 } of list) {
     try {
       if (!bytes.byteLength) throw new Error('그림이 비어 있습니다.');
-      const path = normalizeAssetPath(cleanText(await host.saveAsset(bytes.slice()), 800));
-      if (!path) throw new Error('감정 에셋 파일을 저장하지 못했습니다.');
       const name = emotionAssetName(card.name, face, sniffImageMime(bytes) === 'image/webp' ? 'webp' : 'png', costume);
+      const path = await savePicture(bytes, name);
       data.made = [...data.made.filter(m => !(m.bot === bot.id && m.person === card.id && m.face === face && (m.costume ?? 0) === costume)), { bot: bot.id, person: card.id, face, name, path, registered: false, at: Date.now(), ...(costume ? { costume } : {}) }];
       failures.delete(spriteJobKey(bot.id, card.id, face, costume));
       made = true;
@@ -450,7 +463,7 @@ export async function recutSprites(c: TtsCharacter, bot: EmotionBot, costume: nu
     const mine = (await loadEmotionData()).made.find(m => m.bot === bot.id && owns(c, bot, m.person) && m.face === face && (m.costume ?? 0) === costume && m.path === row.path);
     const source = mine?.from || row.path;
     if (color === 'none' && !mine?.from) { if (row.source === 'omni') count.lost++; else count.same++; continue; }
-    const raw = await risuHost()?.readImage?.(source).catch(() => null);
+    const raw = await readPicture(source).catch(() => null);
     const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
     if (!bytes?.byteLength) { count.lost++; continue; }
     if (color === 'none') { await replaceSprite(c, face, bot, bytes, costume); count.done++; continue; }
@@ -665,7 +678,8 @@ function inTurn<T>(work: () => Promise<T>): Promise<T> {
 /** Sprites saved but not yet in their bot's asset list: one write per bot. */
 export function registerMadeSprites(): Promise<void> { return inTurn(registerNow); }
 async function registerNow(): Promise<void> {
-  const data = await loadEmotionData(), waiting = data.made.filter(m => !m.registered);
+  // An inlay is kept by Risu under its own id: it goes on no bot and into no module.
+  const data = await loadEmotionData(), waiting = data.made.filter(m => !m.registered && !isInlayPath(m.path));
   if (!waiting.length) return;
   const host = risuHost();
   const byBot = new Map<string, EmotionMade[]>();
@@ -685,6 +699,60 @@ async function registerNow(): Promise<void> {
   // The list of the bot's own pictures is not read again for this: what went on the bot is Omni's own, found by its
   // record before that list is looked at (spriteNow, findBackground), and reading it is every module read whole.
   await saveEmotionData();
+}
+/**
+ * 관리 › 저장하는 곳 › 표정 · 배경: where Omni's faces and backgrounds are kept, and the move between the two.
+ *
+ * To the inlay storage: each picture is read from its file and handed to Risu, and its record points there from then
+ * on. The file and its row on the bot are left as they were (nothing is deleted; the bot is not written). Back to
+ * files: each is read from the inlay storage and saved as a file, and goes on its bot's asset list with the others
+ * waiting (one write a bot). A picture that cannot be read or kept stays where it is and is said so.
+ */
+export type SpriteStoreMode = 'asset' | 'inlay';
+export async function spriteStoreMode(): Promise<SpriteStoreMode> { return (await loadFolderData()).spriteStore === 'inlay' ? 'inlay' : 'asset'; }
+const movable = (m: EmotionMade, mode: SpriteStoreMode): boolean => isInlayPath(m.path) !== (mode === 'inlay');
+/** How many pictures are not where `mode` keeps them. */
+export async function spritesToMove(mode: SpriteStoreMode): Promise<number> { return (await loadEmotionData()).made.filter(m => movable(m, mode)).length; }
+export interface SpriteMoveStep { before?: (at: number, total: number, name: string) => void | Promise<void>; after?: (name: string, error: string | null) => void | Promise<void> }
+export async function setSpriteStoreMode(mode: SpriteStoreMode, onStep: SpriteMoveStep = {}): Promise<{ moved: number; failed: Array<{ name: string; message: string }> }> {
+  if (mode === 'inlay' && !inlayStoreAvailable()) throw new Error('이 Risu에는 플러그인이 쓸 수 있는 인레이 저장소가 없습니다.');
+  const folders = await loadFolderData();
+  if (mode === 'inlay') folders.spriteStore = 'inlay'; else delete folders.spriteStore;
+  await saveFolderData();
+  const result = { moved: 0, failed: [] as Array<{ name: string; message: string }> };
+  const data = await loadEmotionData(), todo = data.made.filter(m => movable(m, mode));
+  const host = risuHost();
+  for (const [i, m] of todo.entries()) {
+    await onStep.before?.(i, todo.length, m.name);
+    try {
+      const raw = await readPicture(m.path).catch(() => null);
+      const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
+      if (!bytes?.byteLength) throw new Error('그림을 읽지 못했어요');
+      let path = '';
+      if (mode === 'inlay') path = await putInlayPicture(bytes, m.name, true);
+      else if (host?.saveAsset) path = normalizeAssetPath(cleanText(await host.saveAsset(bytes.slice()), 800));
+      if (!path) throw new Error(mode === 'inlay' ? '인레이 저장소가 받지 않았어요' : '파일로 저장하지 못했어요');
+      // Replaced or deleted meanwhile (a face drawn again as this ran): the copy just made is nobody's.
+      if (!data.made.includes(m)) continue;
+      m.path = path;
+      // A file anew: it waits for its bot's list like one just drawn. An inlay: its old row on the bot is as it was.
+      if (mode === 'asset') m.registered = false;
+      result.moved++;
+      await onStep.after?.(m.name, null);
+    } catch (error) {
+      const message = String((error as Error)?.message || error);
+      dbg('emotion.store.move', { message: `${m.name}: ${message}` }, 'warn');
+      result.failed.push({ name: m.name, message });
+      await onStep.after?.(m.name, message);
+    }
+    // Saved as it goes: a move stopped half-way has lost nothing, and goes on from there the next time.
+    if (i % 20 === 19) await saveEmotionData();
+  }
+  await saveEmotionData();
+  forgetEmotionPool();
+  if (mode === 'asset' && result.moved) registerWhenIdle();
+  notify();
+  return result;
 }
 /**
  * 고아 메모 정리: the records of pictures whose bot is gone from Risu, or whose person is gone: a voice card from TTS
@@ -755,7 +823,7 @@ export async function deleteSprite(c: TtsCharacter, face: string, bot: EmotionBo
     const data = await loadEmotionData();
     const gone = data.made.filter(m => m.bot === bot.id && owns(c, bot, m.person) && m.face === face && (m.costume ?? 0) === costume);
     if (!gone.length) return false;
-    await removeCharacterAssetRows({ id: bot.id, index: bot.index }, [...new Set(gone.map(m => m.name))]);
+    await removeCharacterAssetRows({ id: bot.id, index: bot.index }, namesOnBot(gone));
     data.made = data.made.filter(m => !gone.includes(m));
     failures.delete(key);
     forgetEmotionPool();
@@ -779,7 +847,7 @@ export async function deleteFacesOf(owners: readonly string[], bot: Pick<Emotion
     for (const owner of owners) delete data.seen[owner];
     for (const key of [...failures.keys()]) if (theirs.some(head => key.startsWith(head))) failures.delete(key);
     if (gone.length) {
-      await removeCharacterAssetRows({ id: bot.id, index: bot.index }, [...new Set(gone.map(m => m.name))]);
+      await removeCharacterAssetRows({ id: bot.id, index: bot.index }, namesOnBot(gone));
       data.made = data.made.filter(m => !gone.includes(m));
       forgetEmotionPool();
     }
@@ -792,7 +860,7 @@ async function clearNow(bot: EmotionBot, theirs: string, place: string): Promise
   const data = await loadEmotionData(), gone = madeFaces(data, bot.id);
   if (!gone.length) return 0;
   // Every name, listed or not yet (one being put on the bot as this runs): a name not on it is passed over.
-  await removeCharacterAssetRows({ id: bot.id, index: bot.index }, [...new Set(gone.map(m => m.name))]);
+  await removeCharacterAssetRows({ id: bot.id, index: bot.index }, namesOnBot(gone));
   data.made = data.made.filter(m => !(m.bot === bot.id && m.person !== PLACE_PERSON));
   for (const key of [...failures.keys()]) if (key.startsWith(theirs) && !key.startsWith(place)) failures.delete(key);
   forgetEmotionPool();

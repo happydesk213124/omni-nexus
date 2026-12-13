@@ -1,5 +1,5 @@
 import { GLOBAL_SCOPE } from '../core/constants';
-import { risuHost } from '../core/host';
+import { readPicture } from '../storage/shot-inlay';
 import type { CharacterRecord } from '../core/types';
 import type { TtsCharacter } from '../core/tts-types';
 import { base64ToBytes, bytesToBase64 } from '../core/util/bytes';
@@ -43,7 +43,7 @@ export async function countBundle(records: readonly CharacterRecord[], botId: st
 }
 
 const readBytes = async (path: string): Promise<Uint8Array | null> => {
-  const raw = await Promise.resolve(risuHost()?.readImage?.(path)).catch(() => null);
+  const raw = await Promise.resolve(readPicture(path)).catch(() => null);
   const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
   return bytes?.byteLength ? bytes : null;
 };

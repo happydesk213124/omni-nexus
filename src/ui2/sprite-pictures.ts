@@ -1,5 +1,5 @@
 import type { CharacterRecord } from '../core/types';
-import { risuHost } from '../core/host';
+import { readPicture } from '../storage/shot-inlay';
 import { currentEmotionBot, findSprite, findSpriteKnown, subscribeSprites, type EmotionBot } from '../services/emotion-assets';
 import { openBotSeen } from '../storage/current-bot';
 import { faceCardFor } from './chars-voice';
@@ -56,7 +56,7 @@ export function spritePicture(who: Who, costume: number, changed: () => void, ot
       if (hit?.path) { row = hit; break; }
     }
     if (!row?.path) return '';
-    const raw = await Promise.resolve(risuHost()?.readImage?.(row.path)).catch(() => null);
+    const raw = await Promise.resolve(readPicture(row.path)).catch(() => null);
     const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
     return bytes?.byteLength ? URL.createObjectURL(new Blob([bytes.slice()])) : '';
   })().then(url => { urls.set(key, url); if (url) changed(); }, () => { urls.set(key, ''); }).finally(() => { asking.delete(key); if (!asking.size) whole = null; });

@@ -1,4 +1,5 @@
 import { risuHost } from '../core/host';
+import { readPicture } from '../storage/shot-inlay';
 import { rankedReferenceAssets } from '../domain/nai-meta/reference-search';
 import { parseRisuAssetRows, type RisuNamedAsset } from '../domain/nai-meta/risu-asset-list';
 import { imageBlob } from '../settings-ux/asset-dialog';
@@ -45,7 +46,7 @@ let paint: (key: string, url: string) => void = () => { /* no window yet */ };
 const thumbs = new Map<string, string>(), asked = new Set<string>(), verdicts = new Map<string, boolean>();
 let queue: RisuNamedAsset[] = [], active = 0, scanning = false;
 
-const read = async (asset: RisuNamedAsset): Promise<Blob | null> => imageBlob(await risuHost()?.readImage?.(asset.key));
+const read = async (asset: RisuNamedAsset): Promise<Blob | null> => imageBlob(await readPicture(asset.key));
 function forget(): void {
   for (const url of thumbs.values()) URL.revokeObjectURL(url);
   thumbs.clear(); asked.clear(); queue = []; showing = PAGE;

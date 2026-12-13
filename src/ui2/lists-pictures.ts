@@ -1,6 +1,6 @@
 import { openImagePeek } from '../char-command/peek';
 import { PLACE_SAMPLES } from '../config/place-samples';
-import { risuHost } from '../core/host';
+import { readPicture } from '../storage/shot-inlay';
 import { placeKey } from '../domain/viewer/place';
 import {
   backgroundPlaces, currentEmotionBot, deleteBackground, findBackground, findSharedBackground, makeBackground, redrawBackground,
@@ -56,7 +56,7 @@ function placePicture(place: string, isShared: boolean): string {
   reading.add(key);
   void (async () => {
     const sprite = isShared ? await findSharedBackground(place) : bot ? await findBackground(place, bot) : null;
-    const raw = sprite ? await risuHost()?.readImage?.(sprite.path) : null;
+    const raw = sprite ? await readPicture(sprite.path) : null;
     const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
     files.set(key, bytes?.byteLength ? URL.createObjectURL(new Blob([bytes.slice()])) : '');
     if (files.size > 80) { const [first, old] = files.entries().next().value!; files.delete(first); if (old) URL.revokeObjectURL(old); }

@@ -1,4 +1,4 @@
-import { risuHost } from '../core/host';
+import { readPicture } from '../storage/shot-inlay';
 import { BASE_EXPRESSIONS, NUDE_COSTUME, baseExpression } from '../domain/emotion/emotions';
 import {
   currentEmotionBot, deleteSprite, findSprite, makeSprite, owns, recutSprites, spriteCostumes, spriteJobKey, spriteJobPlace, spriteJobs, subscribeSprites,
@@ -76,7 +76,7 @@ function picture(path: string): string {
   if (kept !== undefined) return kept;
   if (!asking.has(path)) {
     asking.add(path);
-    void Promise.resolve(risuHost()?.readImage?.(path)).then(raw => {
+    void Promise.resolve(readPicture(path)).then(raw => {
       const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
       files.set(path, bytes?.byteLength ? URL.createObjectURL(new Blob([bytes.slice()])) : '');
       if (files.size > 80) { const [first, old] = files.entries().next().value!; files.delete(first); if (old) URL.revokeObjectURL(old); }

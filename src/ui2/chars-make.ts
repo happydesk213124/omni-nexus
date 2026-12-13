@@ -1,4 +1,4 @@
-import { risuHost } from '../core/host';
+import { readPicture } from '../storage/shot-inlay';
 import { personaPictures } from '../services/char-import';
 import { actions } from './store';
 import { listIsGlobal, loadCharacters } from './lists-chars';
@@ -68,7 +68,7 @@ async function readFaces(list: Pick[]): Promise<void> {
     const path = paths.get(pick.id);
     if (!path) continue;
     if (!faces.has(path)) {
-      const raw = await Promise.resolve(risuHost()?.readImage?.(path)).catch(() => null);
+      const raw = await Promise.resolve(readPicture(path)).catch(() => null);
       const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
       faces.set(path, bytes?.byteLength ? URL.createObjectURL(new Blob([bytes.slice()])) : '');
     }

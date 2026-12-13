@@ -14,11 +14,12 @@
  */
 import { dbg } from '../core/debug';
 import { hostHas, risuHost } from '../core/host';
-import { asU8, u8ToArrayBuffer, type BytesLike } from '../core/util/bytes';
+import { asU8, dataUrlToArrayBuffer, u8ToArrayBuffer, type BytesLike } from '../core/util/bytes';
 import { cleanText } from '../core/util/text';
 import {
   idFromShotAssetName,
   inlayAssetPath,
+  inlayIdOfAssetPath,
   inlayIdOfShotAssetName,
   isShotAssetName,
   sanitizeInlayId,
@@ -78,6 +79,34 @@ function holdsPicture(inlay: unknown): boolean {
   const data = (inlay as { data?: unknown } | null)?.data;
   if (typeof data === 'string') return data.length > 64;
   return (typeof Blob !== 'undefined' && data instanceof Blob && data.size > 32) || data instanceof ArrayBuffer || ArrayBuffer.isView(data);
+}
+
+/** Whether a record's path names an inlay (`inlay:<id>`) and not a file of Risu's. */
+export const isInlayPath = (path: unknown): boolean => !!inlayIdOfAssetPath(path);
+/**
+ * A picture read by the path its record holds. A file's: what Risu's `readImage` answers, as it answers it (every
+ * reader narrows that already). An inlay's: its bytes. A face, a background and a chat picture are read by this one
+ * call wherever they are kept.
+ */
+export async function readPicture(path: unknown): Promise<unknown> {
+  const inlay = inlayIdOfAssetPath(path);
+  if (!inlay) return risuHost()?.readImage?.(String(path ?? ''));
+  const data = (await readInlay(inlay) as { data?: unknown } | null)?.data;
+  if (typeof data === 'string') { const buf = dataUrlToArrayBuffer(data); return buf ? new Uint8Array(buf) : null; }
+  if (typeof Blob !== 'undefined' && data instanceof Blob) return new Uint8Array(await data.arrayBuffer());
+  if (data instanceof ArrayBuffer) return new Uint8Array(data);
+  return data instanceof Uint8Array ? data : null;
+}
+/**
+ * A face or a background handed to Risu's inlay storage: its path (`inlay:<id>`), or '' when it was not kept (the
+ * choice is a file, this Risu cannot, or Risu refused). `always`: whatever the choice says (옮기기 asks for it).
+ */
+export async function putInlayPicture(bytes: BytesLike, name: string, always = false): Promise<string> {
+  if (!(always ? inlayStoreAvailable() : await spriteStoreIsInlay())) return '';
+  const inlay = await createInlay(bytes, name);
+  if (!inlay) return '';
+  if (!holdsPicture(await readInlay(inlay))) { dbg('shot.inlay.readback.fail', { name: cleanText(name, 120), inlay }, 'warn'); return ''; }
+  return inlayAssetPath(inlay);
 }
 
 /** A bot's inlay pictures, oldest first: `[name, inlay id]`. The name says the shot, its chat and its cast. */

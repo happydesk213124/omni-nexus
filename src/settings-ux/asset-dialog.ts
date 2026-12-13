@@ -1,4 +1,5 @@
 import { risuHost } from '../core/host';
+import { readPicture } from '../storage/shot-inlay';
 import { parseRisuAssetRows, type RisuNamedAsset } from '../domain/nai-meta/risu-asset-list';
 import { rankedReferenceAssets } from '../domain/nai-meta/reference-search';
 import { MODULE_ASSET_RETRIES, moduleAssetManifest, moduleAssetsMissing, refillModuleAssets } from '../storage/module-assets';
@@ -106,7 +107,7 @@ export async function openAssetDialog(opts: AssetDialogOptions): Promise<void> {
     status: text => { status.textContent = text; },
     close: () => dialog.close(),
     closed: () => closed,
-    read: async asset => imageBlob(await host?.readImage?.(asset.key)),
+    read: async asset => imageBlob(await readPicture(asset.key)),
     matched: () => rankedReferenceAssets(assets, terms()),
     render: () => render(),
     generation: () => generation,

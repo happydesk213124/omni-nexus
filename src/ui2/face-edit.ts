@@ -1,5 +1,5 @@
 import type { TtsCharacter } from '../core/tts-types';
-import { risuHost } from '../core/host';
+import { readPicture } from '../storage/shot-inlay';
 import { CUTOUT_TOLERANCE, type CutoutColor } from '../domain/emotion/cutout';
 import { cutoutNote, spriteRows, spriteSearch } from '../emotion-ui/sprite-editor';
 import { replaceSprite, type EmotionBot } from '../services/emotion-assets';
@@ -61,7 +61,7 @@ export function openFaceEdit(next: FaceEditTarget, redraw: () => void): void {
   closeFaceEdit();
   target = next; tell = redraw;
   const mine = ++turn;
-  if (next.path) void Promise.resolve(risuHost()?.readImage?.(next.path)).then(raw => {
+  if (next.path) void Promise.resolve(readPicture(next.path)).then(raw => {
     const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
     if (mine === turn && target === next && !base && bytes?.byteLength) { base = bytes; shown = bytes; paint(); }
   }, () => { /* no picture yet: the sheet says so */ });
