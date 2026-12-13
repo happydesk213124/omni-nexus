@@ -56,6 +56,10 @@ export function chatDisplayCss(scalePct: unknown = 100): string {
     `.inray-shot[data-inlay-inline-shot] img{display:block;${chatImageSizeStyle(scalePct)};margin:0 auto;object-fit:contain;border-radius:10px}`,
     '.inray-clip{position:relative;display:block;width:100%;max-width:100%;overflow:hidden;border-radius:10px;transition:max-height .42s cubic-bezier(.4,0,.2,1)}',
     '.inray-clip img{min-height:0}',
+    // A picture Risu draws from its inlay storage (inlayImageDisplayScript): its own <img>, which fills the plane as
+    // ours does. Risu's placeholder stands in the same plane while the picture is fetched.
+    '.inray-shot[data-inlay-inline-shot] .inray-clip .inray-image-plane>img:not(.inray-shot-img){width:100%;height:auto;max-width:100%;max-height:none}',
+    '.inray-image-plane>.risu-inlay-placeholder{position:absolute;inset:0;min-height:0!important;border-radius:10px}',
     '.inray-clip:has(img[width=""]){width:100%!important;max-width:100%!important;max-height:none!important;aspect-ratio:auto!important}',
     '.inray-shot[data-inlay-inline-shot] .inray-clip img[width]:not([width=""]){width:100%;height:auto;max-width:100%;max-height:none}',
     '.inray-fold-cb{position:absolute;width:0;height:0;opacity:0;pointer-events:none}',
@@ -97,6 +101,22 @@ export function inrayDisplayOut(folded = false, scalePct: unknown = 100): string
 }
 
 export const INRAY_DISPLAY_OUT = inrayDisplayOut(false);
+
+/**
+ * A picture kept in Risu's inlay storage (storage/shot-inlay). The rules above draw every picture the same way,
+ * with `{{raw::<name>}}` for its file; a name that carries an inlay id (`.i<id>.`) has no file a bot lists, so
+ * this rule, after them, swaps that one <img> for `{{inlay::<id>}}`, which Risu draws from its own storage. The
+ * frame, the buttons and the token in the chat stay as they are.
+ */
+export const INLAY_DISPLAY_COMMENT = 'omni-inlay-image-display';
+export function inlayImageDisplayScript() {
+  return {
+    comment: INLAY_DISPLAY_COMMENT,
+    in: '<img class="inray-shot-img"[^<>]{0,400}? src="\\{\\{raw::inxshot_[^"<>{}]{1,2048}?\\.i([a-zA-Z0-9-]{1,80})(?:_[rs][0-9]{1,9})?\\.[a-z0-9]{1,8}\\}\\}" alt="">',
+    out: '{{inlay::$1}}',
+    type: 'editdisplay' as const, ableFlag: true, flag: 'g',
+  };
+}
 
 export function inrayDisplayRegexScript(folded = false, scalePct: unknown = 100): {
   comment: string;

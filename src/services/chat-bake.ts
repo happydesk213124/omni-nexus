@@ -19,6 +19,7 @@ import { applyBakeTokensToBody, insertSnippetAtStrippedLine, chatBodyLineCount, 
 import { getConfig } from './context';
 import { messageBaked } from './bake-events';
 import type { BakeDimensions } from '../domain/chat-bake';
+import { withInlayRefs } from '../domain/chat-bake';
 import type { TaggerResult } from '../core/types';
 import { imageAssetRef, imageMeta, imagePng, idbGet } from '../storage/stores';
 import { ensureInrayDisplayModule } from '../storage/inray-display-module';
@@ -113,6 +114,9 @@ async function writeChat(
       setMessageBody(target, messageBody(chatMessageList(chat)[opts.messageIndex]));
       if (Array.isArray(fresh.message)) fresh.message = messages;
       else fresh.messages = messages;
+      // The inlay pictures this chat's tokens name, said in a chat variable the way Risu reads them (withInlayRefs).
+      const vars = withInlayRefs(fresh.scriptstate, messages.map(messageBody));
+      if (vars) fresh.scriptstate = vars;
       // The session note's waiting changes ride this write: one chat write, one redraw.
       const note = pendingNotesForChat(fresh, charIndex);
       if (note) fresh.localLore = note.localLore;

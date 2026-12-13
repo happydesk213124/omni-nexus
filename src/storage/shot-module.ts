@@ -18,6 +18,7 @@ import {
   asShotAssetRows,
   bounceEnabledModuleIds,
   idFromShotAssetName,
+  inlayIdOfAssetPath,
   isShotAssetName,
   normalizeAssetPath,
   parseShotModuleAssets,
@@ -26,6 +27,7 @@ import {
   sessionFromShotAssetName,
   shotAssetName,
 } from '../domain/gallery/shot-assets';
+import { readInlay } from './shot-inlay';
 
 type ModuleRow = {
   id?: string;
@@ -196,9 +198,12 @@ function coerceImageBytes(data: unknown): ArrayBuffer | null {
 
 export async function readShotAssetBytes(path: string): Promise<ArrayBuffer | null> {
   const host = hostOrNull();
-  if (!host || typeof host.readImage !== 'function' || !path) return null;
+  // `inlay:<id>`: the picture is in Risu's inlay storage (shot-inlay). It comes back as a record holding a data URL,
+  // which is one of the shapes read below.
+  const inlay = inlayIdOfAssetPath(path);
+  if (!host || !path || (!inlay && typeof host.readImage !== 'function')) return null;
   try {
-    const data = await host.readImage(path);
+    const data = inlay ? (await readInlay(inlay) as { data?: unknown } | null)?.data : await host.readImage!(path);
     if (typeof Blob !== 'undefined' && data instanceof Blob) {
       const buf = await data.arrayBuffer();
       return buf.byteLength >= MIN_IMAGE_BYTES ? buf : null;

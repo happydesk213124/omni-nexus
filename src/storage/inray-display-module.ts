@@ -23,6 +23,7 @@ import {
   waitBlockDisplayScripts,
   waitBlockRequestScript,
   tokenGuardScripts,
+  inlayImageDisplayScript,
   chatDisplayCss,
   moduleRule,
   quietFlag,
@@ -62,7 +63,7 @@ function scriptComment(row: unknown): string {
   return cleanText((row as { comment?: unknown }).comment, 80);
 }
 
-const displayOrders: Record<string, number> = { 'omni-image-history-display': -10010, 'omni-framed-asset-display': -10020, 'inray-shot-display': -10030, 'omni-spinner-display': -10040, 'omni-wait-display': -10045 };
+const displayOrders: Record<string, number> = { 'omni-image-history-display': -10010, 'omni-framed-asset-display': -10020, 'inray-shot-display': -10030, 'omni-inlay-image-display': -10035, 'omni-spinner-display': -10040, 'omni-wait-display': -10045 };
 const orderFlag = (order: number): string => quietFlag(`g<order ${order}>`);
 function afterExternalRules<T extends {comment: string; flag: string}>(script: T): T {
   return { ...script, flag: orderFlag(displayOrders[script.comment]!) };
@@ -94,7 +95,7 @@ export function ensureInrayDisplayModule(folded = false, scalePct: unknown = 100
 function displayMark(folded: boolean, scalePct: unknown, controls: MessageControls): string {
   return moduleMark([
     [inrayDisplayRegexScript(folded, scalePct), requestMarkerStripScript(), spinnerDisplayRegexScript(scalePct), waitDisplayRegexScript(scalePct),
-      ...waitBlockDisplayScripts(scalePct), waitBlockRequestScript(), ...tokenGuardScripts(), framedAssetDisplayRegexScript(folded, scalePct),
+      ...waitBlockDisplayScripts(scalePct), waitBlockRequestScript(), ...tokenGuardScripts(), inlayImageDisplayScript(), framedAssetDisplayRegexScript(folded, scalePct),
       historyDisplayRegexScript(folded, scalePct), messageControlsDisplayScript(controls.folded === true)].map(moduleRule),
     messageControlsRules(controls.enabled, controls.userchat), displayOrders, displayModuleCss(scalePct, controls.folded === true),
   ]);
@@ -192,7 +193,8 @@ async function updateInrayDisplayModule(folded = false, scalePct: unknown = 100,
       modules[idx]={...modules[idx],regex:waitRegex};changed=true;
     }
     // Waiting blocks keep their JSON in the message: drawn pink, and stripped from requests.
-    for (const script of [...waitBlockDisplayScripts(scalePct), waitBlockRequestScript(), ...tokenGuardScripts()].map(moduleRule)) {
+    // And the rule that hands an inlay picture to Risu: after the three that draw a picture (displayOrders).
+    for (const script of [...waitBlockDisplayScripts(scalePct), waitBlockRequestScript(), ...tokenGuardScripts(), inlayImageDisplayScript()].map(moduleRule)) {
       const rows = [...(modules[idx]!.regex || [])], at = rows.findIndex(row => scriptComment(row) === script.comment);
       if (at < 0 || JSON.stringify(rows[at]) !== JSON.stringify(script)) {
         if (at < 0) rows.push(script); else rows[at] = script;

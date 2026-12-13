@@ -23,8 +23,11 @@ export type LookFolder = ItemFolder & Partial<Record<FolderLookField, string>> &
  * `rosterStore`: 대시보드 › 캐릭터 목록 저장 위치. 'plugin': every bot's people are written to plugin storage; absent,
  * into the bot's own lorebook entry as before (a folder may still send its own there).
  * `hideGlobalFolder`: the 전역 로스터 folder that stands first in a chat's 캐릭터 grid is put away (the scope switch stays).
+ * `pictureStore`: 관리 › 저장하는 곳 › 채팅 그림. 'inlay': a picture drawn from now on goes to Risu's inlay storage, listed
+ * in plugin storage (storage/shot-inlay); absent, a file the bot's asset list names, as before.
+ * `spriteStore`: the same choice for 감정 에셋 and 배경 (services/emotion-assets).
  */
-export interface FolderData { version: 1; characters: Record<string, LookFolder[]>; presets: ItemFolder[]; order?: Record<string, string[]>; hideGlobalFolder?: true; rosterStore?: 'plugin' }
+export interface FolderData { version: 1; characters: Record<string, LookFolder[]>; presets: ItemFolder[]; order?: Record<string, string[]>; hideGlobalFolder?: true; rosterStore?: 'plugin'; pictureStore?: 'inlay'; spriteStore?: 'inlay' }
 
 const text = (value: unknown, max: number): string => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 const FOLDER_MAX = 200, MEMBER_MAX = 2000;
@@ -56,7 +59,8 @@ export function normalizeFolderData(raw: unknown): FolderData {
   const order: Record<string, string[]> = {};
   for (const [scope, list] of Object.entries(orders)) { const ids = normalizeOrder(list); if (scope && ids.length) order[scope] = ids; }
   // No order saved: no key, so a save without one is as it was.
-  return { version: 1, characters, presets: normalizeFolderList(data.presets, false), ...(Object.keys(order).length ? { order } : {}), ...(data.hideGlobalFolder === true ? { hideGlobalFolder: true as const } : {}), ...(data.rosterStore === 'plugin' ? { rosterStore: 'plugin' as const } : {}) };
+  return { version: 1, characters, presets: normalizeFolderList(data.presets, false), ...(Object.keys(order).length ? { order } : {}), ...(data.hideGlobalFolder === true ? { hideGlobalFolder: true as const } : {}), ...(data.rosterStore === 'plugin' ? { rosterStore: 'plugin' as const } : {}),
+    ...(data.pictureStore === 'inlay' ? { pictureStore: 'inlay' as const } : {}), ...(data.spriteStore === 'inlay' ? { spriteStore: 'inlay' as const } : {}) };
 }
 
 export function normalizeOrder(raw: unknown): string[] {

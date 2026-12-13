@@ -46,12 +46,30 @@ export function isShotAssetName(name: unknown): boolean {
  * older `[id, s<session>, ext]` names keep parsing unchanged.
  */
 const SESSION_MARK = 's';
+/**
+ * `.i<id>`: the picture is in Risu's inlay storage under this id (storage/shot-inlay), not a file a bot's asset list
+ * names. The name is how a chat's token finds it: the display rule reads the id out of the name and hands Risu
+ * `{{inlay::<id>}}`. After the cast and before the revision, so every older name keeps parsing as it did.
+ */
+const INLAY_MARK = 'i';
+/** An inlay id as Risu makes them (a UUID): letters, digits and hyphens. '' for anything else: it could not ride in a name. */
+export function sanitizeInlayId(id: unknown): string {
+  const s = String(id ?? '');
+  return /^[a-zA-Z0-9-]{1,80}$/.test(s) ? s : '';
+}
+/** Where a picture is, as the image index and the listings carry it: a file path, or `inlay:<id>`. */
+export const INLAY_ASSET_PATH = 'inlay:';
+export const inlayAssetPath = (id: unknown): string => { const safe = sanitizeInlayId(id); return safe ? INLAY_ASSET_PATH + safe : ''; };
+export function inlayIdOfAssetPath(path: unknown): string {
+  const s = String(path ?? '');
+  return s.startsWith(INLAY_ASSET_PATH) ? sanitizeInlayId(s.slice(INLAY_ASSET_PATH.length)) : '';
+}
 
 export function sanitizeSessionId(id: unknown): string {
   return String(id || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
 }
 
-export function shotAssetName(id: unknown, ext = 'webp', sessionId?: unknown, castIds?: readonly unknown[]): string {
+export function shotAssetName(id: unknown, ext = 'webp', sessionId?: unknown, castIds?: readonly unknown[], inlayId?: unknown): string {
   const safe = sanitizeShotId(id);
   if (!safe) return '';
   const e = String(ext || 'webp').toLowerCase().replace(/[^a-z0-9]/g, '') || 'webp';
@@ -59,15 +77,17 @@ export function shotAssetName(id: unknown, ext = 'webp', sessionId?: unknown, ca
   const room = sid ? `.${SESSION_MARK}${sid}` : '';
   const cast = formatCastSegment(castIds ?? []);
   const castSeg = cast ? `.${cast}` : '';
+  const inlay = sanitizeInlayId(inlayId);
+  const inlaySeg = inlay ? `.${INLAY_MARK}${inlay}` : '';
   const revision = safe.match(/_([rs]\d+)$/)?.[0] || '';
   const base = revision ? safe.slice(0, -revision.length) : safe;
-  return `${SHOT_ASSET_PREFIX}${base}${room}${castSeg}${revision}.${e}`;
+  return `${SHOT_ASSET_PREFIX}${base}${room}${castSeg}${inlaySeg}${revision}.${e}`;
 }
 
 /** The `.s<session>`, `.c<cast>` and `.<ext>` segments of a name; ''/[] when absent. */
-function shotNameParts(name: unknown): { id: string; session: string; cast: string[] } {
+function shotNameParts(name: unknown): { id: string; session: string; cast: string[]; inlay: string } {
   const n = cleanText(name, 400);
-  if (!n.toLowerCase().startsWith(SHOT_ASSET_PREFIX)) return { id: '', session: '', cast: [] };
+  if (!n.toLowerCase().startsWith(SHOT_ASSET_PREFIX)) return { id: '', session: '', cast: [], inlay: '' };
   const revision = n.match(/_([rs]\d+)(?=\.[a-z0-9]+$)/i)?.[0] || '';
   const parts = (revision ? n.replace(/_[rs]\d+(?=\.[a-z0-9]+$)/i, '') : n).slice(SHOT_ASSET_PREFIX.length).split('.');
   const id = sanitizeShotId(parts[0]) + revision;
@@ -75,12 +95,19 @@ function shotNameParts(name: unknown): { id: string; session: string; cast: stri
   // [id, s<session>, c<cast>, ext] with the cast segment.
   let session = '';
   let cast: string[] = [];
+  let inlay = '';
   for (const mid of parts.slice(1, -1)) {
-    const seg = cleanText(mid, 80);
+    const seg = cleanText(mid, 100);
     if (!session && seg.startsWith(SESSION_MARK)) session = sanitizeSessionId(seg.slice(SESSION_MARK.length));
+    else if (!inlay && seg.startsWith(INLAY_MARK) && sanitizeInlayId(seg.slice(INLAY_MARK.length))) inlay = seg.slice(INLAY_MARK.length);
     else if (!cast.length) cast = parseCastSegment(seg);
   }
-  return { id, session, cast };
+  return { id, session, cast, inlay };
+}
+
+/** The inlay id a name carries; '' for a picture that is a file. */
+export function inlayIdOfShotAssetName(name: unknown): string {
+  return shotNameParts(name).inlay;
 }
 
 export function idFromShotAssetName(name: unknown): string {

@@ -4,7 +4,7 @@ import { analysisBody } from './prompt/message-body';
  * Display (center / hover fullscreen) is a Risu editdisplay module, not this
  * string. Strip before hashing, tagging, or placing the next shot.
  */
-import { isShotAssetName, sanitizeShotId } from './gallery/shot-assets.ts';
+import { inlayIdOfShotAssetName, isShotAssetName, sanitizeShotId } from './gallery/shot-assets.ts';
 import { cleanText } from '../core/util/text.ts';
 import { imageHistoryRoot } from './gallery/image-history';
 import { inlineShotBlocks, waitingBlock } from './prompt/inline-shots';
@@ -309,4 +309,38 @@ export function attachBakeToSpinner(text: string, jobId: string, shot: number, t
     if(existing && existing.split('::').slice(0,3).join('::')===token.split('::').slice(0,3).join('::')) return match;
     return match.slice(0,end)+token;
   });
+}
+
+/**
+ * The chat variable that names this chat's inlay pictures the way Risu itself would (`{{inlay::<id>}}`).
+ *
+ * Our token names a picture kept in Risu's inlay storage by its asset name, which Risu does not read. Risu's inlay
+ * gallery counts a picture no chat names as an orphan the user may clear in one tap, and a chat's script variables
+ * are one of the places it counts (with every message and swipe). So the ids our tokens name ride in one variable
+ * of the chat, written with the message itself: nothing in the text changes, and the pictures read as in use.
+ */
+export const INLAY_REFS_VAR = '$onx_inlay_refs';
+/** The ids of the inlay pictures these messages' tokens name, as that variable holds them; '' when there are none. */
+export function inlayRefsOf(bodies: Iterable<unknown>): string {
+  const ids = new Set<string>();
+  for (const body of bodies) {
+    if (typeof body !== 'string' || !body.includes('[[@inray::')) continue;
+    for (const token of body.match(INRAY_TOKEN_RE) || []) {
+      const id = inlayIdOfShotAssetName(token.slice(2, -2).split('::')[2]);
+      if (id) ids.add(id);
+    }
+  }
+  return [...ids].map(id => `{{inlay::${id}}}`).join('');
+}
+/**
+ * A chat's script variables with that variable as its messages now have it: null when they are right already (or
+ * the chat names no inlay picture and never did), so a write that changes nothing adds nothing.
+ */
+export function withInlayRefs(scriptstate: unknown, bodies: Iterable<unknown>): Record<string, unknown> | null {
+  const state = scriptstate && typeof scriptstate === 'object' && !Array.isArray(scriptstate) ? scriptstate as Record<string, unknown> : {};
+  const refs = inlayRefsOf(bodies), had = typeof state[INLAY_REFS_VAR] === 'string' ? state[INLAY_REFS_VAR] as string : '';
+  if (refs === had) return null;
+  const next = { ...state };
+  if (refs) next[INLAY_REFS_VAR] = refs; else delete next[INLAY_REFS_VAR];
+  return next;
 }

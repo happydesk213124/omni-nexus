@@ -7,6 +7,7 @@ import { serializeSessionStorage } from './chat-session-store';
 import { characterDirectory, directoryWarm } from './character-directory';
 import { botFrom, botReadEpoch, forgetBots, heldBot, keepBot, openBotFor } from './current-bot';
 import { storeShotBytes, readShotAssetBytes, type ShotAssetRow } from './shot-module';
+import { dropInlayShot, inlayShotRows, putInlayShot } from './shot-inlay';
 import { isShotAssetName, idFromShotAssetName, sessionFromShotAssetName } from '../domain/gallery/shot-assets';
 import { psGet, psRemove, psSet } from './device-store';
 import { bufferedRosterLore, bufferedRosterTargets, forgetBufferedRoster } from './character-roster';
@@ -200,6 +201,10 @@ function pendingAssetsFor(characterId: string): unknown[] {
 }
 export async function putShotAsset(id:string,bytes:BytesLike,sessionId='',owner?:Target,castIds?:readonly unknown[]) {
   const target=owner || await resolveShotOwner({session_id:sessionId});
+  // 저장하는 곳 › 채팅 그림 › 인레이 저장소 (shot-inlay): Risu keeps the picture by its own id and the list is plugin
+  // storage's, so the bot is not written at all. Not chosen, not there in this Risu, or refused: a file, as before.
+  const inlay=await putInlayShot(target.id,id,bytes,sessionId,castIds);
+  if(inlay){invalidateShotListing(target.id);return inlay;}
   const saved=await storeShotBytes(id,bytes,sessionId,castIds);
  if(!saved) throw new Error('Image asset file save failed');
  if (shotHolds > 0) {
@@ -262,7 +267,8 @@ async function scanShotAssets(rows:Awaited<ReturnType<typeof directory>>):Promis
   const characterId=String(char.chaId || char.id || '');
   // A shot waiting for its registration is listed as if it were registered.
   const registered = Array.isArray(char.additionalAssets) ? char.additionalAssets : [];
-  const assets = [...registered, ...pendingAssetsFor(characterId).filter(v => !registered.some(r => Array.isArray(r) && r[0] === (v as unknown[])[0]))];
+  // And the pictures kept as inlays (shot-inlay): the bot's list never named them, plugin storage's does.
+  const assets = [...registered, ...[...pendingAssetsFor(characterId), ...await inlayShotRows(characterId)].filter(v => !registered.some(r => Array.isArray(r) && r[0] === (v as unknown[])[0]))];
   const chats=Array.isArray(char.chats)?char.chats:[];
   const chatSessions=new Map(chats.map((c,index)=>['risu_'+sessionIdHash(characterId+'|'+String(obj(c).id || '')),index]));
   for(const [assetOrder, v] of assets.entries()) {
@@ -288,6 +294,8 @@ export async function dropShotAsset(id:string):Promise<boolean> {
   if (entry.rows.length !== before) { changed = true; invalidateShotListing(entry.target.id); }
  }
  if (changed) await rememberPendingShots().catch(() => {});
+ // An inlay picture: off plugin storage's list (no bot is written for it).
+ for (const botId of await dropInlayShot(id)) { invalidateShotListing(botId); changed = true; }
  for(const row of await directory()) await serializeSessionStorage(async()=>{
   const target={id:String(row.char.chaId || row.char.id),index:row.index};
   if(!Array.isArray(row.char.additionalAssets) || !row.char.additionalAssets.some(v=>Array.isArray(v)&&isShotAssetName(v[0])&&idFromShotAssetName(String(v[0]))===id)) return;
