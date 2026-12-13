@@ -28,7 +28,11 @@ export function inlayReady(say = false): boolean {
   return ready;
 }
 /** What the rows of both places show by: the line that says this Risu has no inlay storage. */
-export const placeFlags = (): Record<string, string> => ({ stoCan: inlayStoreAvailable() ? '1' : '0' });
+export const placeFlags = (): Record<string, string> => ({
+  stoCan: inlayStoreAvailable() ? '1' : '0',
+  // 그림 › 화질 · 저장: the rows Risu's own encode makes idle say so while the chat's pictures go to its inlays.
+  stoPic: inlayStoreAvailable() && picturePlace() === 'inlay' ? 'inlay' : 'asset',
+});
 
 export async function setPicturePlace(next: FilePlace): Promise<void> {
   const data = await loadFolderData();

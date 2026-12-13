@@ -20,6 +20,7 @@ import { readGenerationImageData, storedGenerationImageData, writeGenerationImag
 import { workPool } from '../core/util/work-pool';
 import { dropBlobUrl, getBlobUrl, idbGet, idbPut, pinBlobUrls, retainBlobUrls, setBlobUrl } from './stores';
 import { notifyImageUrl, subscribeImageUrl as subscribeUrl, type ImageUrlListener } from './image-url-subs';
+import { pictureStoreIsInlay } from './shot-inlay';
 
 /**
  * Encodes in flight, by id.
@@ -142,7 +143,12 @@ export async function publishImage(
   // A ComfyUI original has no recipe of its own. Where ComfyUI already wrote the very data
   // wanted, the file stays byte for byte; otherwise the data goes in as one more chunk, the
   // pixels untouched. A format that takes no chunk (JPEG) is encoded as usual instead.
-  let original = options.original === true;
+  // 저장하는 곳 › 채팅 그림 › 인레이 저장소: Risu encodes whatever it is handed (WebP 0.85, or a PNG by its own
+  // switch), so a WebP made here first would be the picture made lossy twice. It is handed the file as delivered,
+  // whatever 저장 형식 says: NAI's stealth alpha goes through Risu's encode as it does through ours. This session's
+  // preview is the light WebP, as with 박제는 PNG 원본.
+  const toInlay = await pictureStoreIsInlay().catch(() => false);
+  let original = options.original === true || toInlay;
   if (original && options.ensureData && options.recipe !== undefined) try {
     const held = readGenerationImageData(png);
     const wanted = storedGenerationImageData({ version: 1, recipe: options.recipe, characters: (options.characters || []).map(c => ({ ...c })), generatedAt: held?.generatedAt ?? options.generatedAt ?? null });
@@ -166,7 +172,7 @@ export async function publishImage(
   // per picture on its way into the chat. The preview is a WebP at the quality
   // setting instead, never stored; this session's viewers keep showing it.
   let previewBytes = bytes, previewMime = mime;
-  if (original && options.webpPreview) try {
+  if (original && (options.webpPreview || toInlay)) try {
     const webp = await encodePublishedImage(() => encodeGenerationWebp(png, { qualityPercent: options.qualityPercent, withoutData: true }));
     // A failed encode hands back the PNG; then the PNG is the preview, as before.
     if (webp && sniffImageMime(webp) === 'image/webp') {

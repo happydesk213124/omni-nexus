@@ -977,6 +977,9 @@ const ic = (n, s = 20) => `<svg class="ic" width="${s}" height="${s}" viewBox="0
           kids (rows shown while the row is on; `on` lists the values that count as on) */
 const yes = [['1', '켜기'], ['0', '끄기']];
 const AREAS = {};
+/* 관리 › 저장하는 곳 › 채팅 그림이 인레이 저장소인 동안 (stoPic): Risu가 받은 그림을 스스로 WebP로 줄이므로
+   우리 쪽 저장 형식 · 그림 정보 · 남길 때 PNG는 쉬고, 그 줄이 그렇게 말한다 */
+const IN_INLAY = ['stoPic', ['inlay'], '인레이 저장소는 자동으로 WebP 압축해서 안 써요'];
 AREAS.draw = { name: '그림', sections: [
   { t: '언제 그릴까', rows: [
     { n: '답장이 오면 자동으로', k: 'sw', v: true, old: '응답 후 자동 생성', kids: [
@@ -1059,12 +1062,12 @@ AREAS.draw = { name: '그림', sections: [
   ] },
   { t: '화질 · 저장', rows: [
     { n: '두 배로 키우기', note: 'Anlas 사용', k: 'sw', v: false, old: 'Anlas 소모해서 업스케일 하기' },
-    { n: '저장 형식', k: 'seg', v: 'webp', o: [['webp', 'WebP'], ['png', 'PNG 원본']], old: '원본으로 저장', on: ['webp'], kids: [
+    { n: '저장 형식', k: 'seg', v: 'webp', o: [['webp', 'WebP'], ['png', 'PNG 원본']], old: '원본으로 저장', on: ['webp'], underIf: IN_INLAY, kids: [
       { n: '화질', k: 'pct', v: 90, min: 50, old: '이미지 WebP 품질 (%)' } ] },
   ], adv: [
     { n: '🆙 버튼이 하는 일', k: 'sel', v: 'p', o: [['p', 'PNG 원본 받기'], ['u', 'Anlas로 키우기'], ['b', '둘 다']], old: '🆙 버튼 방식' },
-    { n: '그림 정보 같이 저장', k: 'sw', v: true, old: 'WebP 메타데이터 쓰기' },
-    { n: '채팅에 남길 땐 PNG', k: 'sw', v: false, old: '박제는 PNG 원본' },
+    { n: '그림 정보 같이 저장', k: 'sw', v: true, old: 'WebP 메타데이터 쓰기', underIf: IN_INLAY },
+    { n: '채팅에 남길 땐 PNG', k: 'sw', v: false, old: '박제는 PNG 원본', underIf: IN_INLAY },
     { n: '무손실 WebP', note: 'ComfyUI', k: 'sw', v: false, old: 'WebP 무손실' },
   ] },
 ] };
@@ -3685,7 +3688,8 @@ function rowHtml(row) {
   if (row.k === 'sent') return sentHtml(row);
   if (row.k === 'group') return groupHtml(row);
   const v = V[row.id], say = sayOf(row), open = EXP.has(row.id);
-  const under = row.unders?.[String(v)] ?? row.under;
+  // underIf [flag, values, text]: said in place of the row's own line while that flag holds (a setting another one makes idle).
+  const under = (row.underIf && row.underIf[1].includes(String(V[row.underIf[0]])) ? row.underIf[2] : null) ?? row.unders?.[String(v)] ?? row.under;
   // A switch keeps its place at the end of its line; its line under it goes the whole width below (not a column).
   const swUnder = row.k === 'sw' && !!under && !row.wide;
   const wide = (!!under && !swUnder) || !!row.wide || row.k === 'area' || row.k === 'pick' || row.k === 'togs' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 14) || (row.k === 'btn' && row.o.length > 2 && !row.inline);

@@ -8,7 +8,12 @@ const bundle = await build({ entryPoints: ['src/storage/image-urls.ts'], bundle:
   plugins: [{ name: 'publication-io', setup(b) {
     b.onResolve({ filter: /\/stores$/ }, () => ({ path: 'stores', namespace: 'probe' }));
     b.onResolve({ filter: /\/encode-generation$/ }, () => ({ path: 'codec', namespace: 'probe' }));
-    b.onLoad({ filter: /.*/, namespace: 'probe' }, ({ path }) => ({ contents: path === 'codec' ? `
+    // 저장하는 곳 › 채팅 그림: the answer alone, without Risu or plugin storage behind it.
+    b.onResolve({ filter: /\/shot-inlay$/ }, () => ({ path: 'place', namespace: 'probe' }));
+    b.onLoad({ filter: /.*/, namespace: 'probe' }, ({ path }) => ({ contents: path === 'place' ? `
+      const state=globalThis.__imagePublishProbe;
+      export const pictureStoreIsInlay=async()=>state.inlay===true;
+    ` : path === 'codec' ? `
       const state=globalThis.__imagePublishProbe;
       export async function encodeGenerationWebp(bytes,options){state.encodes++;state.events.push('encode');state.options=options;await state.encodeGate;return state.fallback?bytes:state.webp;}
     ` : `
@@ -124,4 +129,22 @@ test('박제는 PNG 원본 without a painter still hands back the WebP; a failed
   const raw = await failed.api.publishImage('raw', png, {}, { original: true, webpPreview: true, onPreview: async () => {} });
   assert.match(raw, /^data:image\/png;base64,/);
   assert.equal(failed.state.saved[0].png, png);
+});
+
+test('인레이 저장소: Risu is handed the picture as delivered, whatever 저장 형식 says, and the preview is a light WebP', async () => {
+  const { api, state } = await fixture({ inlay: true });
+  let preview;
+  const result = await api.publishImage('to-inlay', png, {}, { qualityPercent: 90, recipe: { prompt: 'p' }, onPreview: async url => { preview = url; } });
+  assert.equal(state.saved[0].png, png, 'not encoded here first: Risu encodes it once');
+  assert.equal(state.saved[0].mime, 'image/png');
+  assert.equal(state.encodes, 1, 'only the preview is encoded');
+  assert.equal(state.options.withoutData, true);
+  assert.match(preview, /^data:image\/webp;base64,/);
+  assert.equal(result, preview);
+
+  // Chosen back (or a Risu without inlays): a WebP is what is stored, as before.
+  const file = await fixture({ inlay: false });
+  await file.api.publishImage('to-file', png, {}, { qualityPercent: 90 });
+  assert.equal(file.state.saved[0].png, file.state.webp);
+  assert.equal(file.state.saved[0].mime, 'image/webp');
 });
