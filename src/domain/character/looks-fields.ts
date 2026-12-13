@@ -21,6 +21,21 @@ export function normalizePenisSize(raw: unknown): PenisSize | '' {
   return '';
 }
 
+/** 성기 칸 holds a size or typed tags (직접 입력): as long as any other look slot. It was 40, which cut a third tag off. */
+export const PENIS_SLOT_MAX = 400;
+/**
+ * What the 성기 칸 sends where a penis shows. One of the four sizes: that size (it says `penis` itself). Typed tags
+ * (직접 입력: `veiny penis, foreskin`): `penis` and then those tags. They add to the plain tag and do not stand in
+ * for it (the user's call, 2026-12-14); before, anything but a size was dropped and a plain `penis` went alone.
+ * Nothing saved, or a costume's `[base]` left unresolved: ''.
+ */
+export function penisTags(raw: unknown): string {
+  const size = normalizePenisSize(raw);
+  if (size) return size;
+  const typed = splitTagTokens(cleanText(raw, PENIS_SLOT_MAX)).filter(tag => tag !== '[base]' && tag.toLowerCase().replace(/_/g, ' ').trim() !== 'penis');
+  return typed.length ? joinTags('penis', ...typed) : '';
+}
+
 /** Integer years. Non-finite / out of 1–120 → null. */
 export function parseAgeYears(raw: unknown): number | null {
   if (raw == null || raw === '') return null;

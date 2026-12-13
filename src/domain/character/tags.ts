@@ -30,6 +30,7 @@ import { addsToBase, ensureCostumes, expandBaseTokens, resolveCostumeWear } from
   normalizeEyeColorSlot,
   normalizeHairColorSlot,
   normalizePenisSize,
+  penisTags,
 } from './looks-fields.ts';
 import {
   resolveWearState,
@@ -761,7 +762,11 @@ function composeCaption(
 ): string {
   // 성기 태그는 보일 때만: none from the wear state or the saved looks, only the tagger's own word for this shot.
   const seenOnly = options.genitals_when_visible === true;
-  const savedPenis = normalizePenisSize(stored?.penis_size);
+  // 성기 칸 · 직접 입력 (looks-fields.ts `penisTags`): the typed tags go with `penis`. Never for someone drawn as under
+  // 18, nor beside one: only a size is read there, as it always was, and the guard takes it out with the rest (a typed
+  // word the guard's list does not know would otherwise stay in the line).
+  const typedPenis = options.beside_minor === true || characterIsUnderage(stored, shot, underageRules(options)) ? normalizePenisSize : penisTags;
+  const savedPenis = typedPenis(stored?.penis_size);
   // What of them the picture shows (frame.ts `resolveView`), decided once and here: the `frame` the tagger wrote, or
   // the framing tags among their own tags (`upper body`, `from behind`). A caller that knows more (the shot's camera,
   // a comic cut's kind) passes the answer in as `frame`. null: all of them shows, and every line below gives what it
@@ -806,7 +811,7 @@ function composeCaption(
   const weapon = flagOn(shot?.weapon);
   const gender = resolveCharacterGender(shot, stored);
   // 가슴 · 자지 칸 are anyone's: what an undress state bares follows the slots, and only without them the gender (wearBody).
-  const penis = normalizePenisSize(stored?.penis_size);
+  const penis = typedPenis(stored?.penis_size);
   const breastSize = normalizeBreastSize(stored?.breast_size);
   const body = wearBody(gender, !!penis, !!breastSize);
   // A part shown only in spots (세부 부위) bares only what is on them: an armpit close-up no nipples, a thigh close-up

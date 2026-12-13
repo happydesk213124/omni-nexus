@@ -11,7 +11,7 @@ import type { ShotCharacter } from '../../core/types.ts';
 import { cleanText, compactText, hashCode, joinTags, normalizeAlias, parseAliasList } from '../../core/util/text.ts';
 import type { CharacterInput, MigratedCharacter } from './identity.ts';
 import { mergeCharacterView, migrateCharacter, resolveCharacterIdentity, normalizeGender, characterMatchesIdentity } from './identity.ts';
-import { normalizeEyeColorSlot, normalizeHairColorSlot } from './looks-fields.ts';
+import { normalizeEyeColorSlot, normalizeHairColorSlot, PENIS_SLOT_MAX } from './looks-fields.ts';
 import { BODY_LOOK_FIELDS, bodyFieldsOf } from './body-fields.ts';
 
 /** Injected helpers for `mergeSessionAndGlobalRoster`; every one has a no-op default. */
@@ -240,7 +240,7 @@ export function normalizeCharacterRecord(
     eye_color: normalizeEyeColorSlot(rec.eye_color || '', 120),
     height: cleanText(rec.height || '', 80),
     age: rec.age,
-    penis_size: cleanText(rec.penis_size || '', 40),
+    penis_size: cleanText(rec.penis_size || '', PENIS_SLOT_MAX),
     ...bodyFieldsOf(rec),
   });
 }

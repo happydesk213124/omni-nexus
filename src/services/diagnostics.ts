@@ -20,6 +20,7 @@ import type { ApiResult } from '../core/types';
 import { asU8, isPngBytes } from '../core/util/bytes';
 import { deepMerge } from '../core/util/object';
 import { cleanText } from '../core/util/text';
+import { PENIS_SLOT_MAX } from '../domain/character/looks-fields';
 import {
   extractNaiMetadata,
   naiMetaHasPrompt,
@@ -267,7 +268,7 @@ export async function evaluateAutotag(bytes: ArrayBuffer, threshold: number): Pr
   const hairStyle = cleanText(parsed.hair_style || '', 400);
   const eyeColor = cleanText(parsed.eye_color || '', 120);
   const height = cleanText(parsed.height || '', 80);
-  const penisSize = cleanText(parsed.penis_size || '', 40);
+  const penisSize = cleanText(parsed.penis_size || '', PENIS_SLOT_MAX);
   if (hairColor) result.hair_color = hairColor;
   if (hairStyle) result.hair_style = hairStyle;
   if (eyeColor) result.eye_color = eyeColor;

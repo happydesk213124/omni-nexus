@@ -13,7 +13,7 @@ import { frameOf, lookSpot, wornInFrame, wornLess, wornPart, type Frame, type Fr
 import { resolveWearState, wearOf } from './wear-state.ts';
 import { actsInView, withoutPostures } from './act-tags.ts';
 import { normalizeGender, type CharacterInput } from './identity.ts';
-import { normalizePenisSize } from './looks-fields.ts';
+import { normalizePenisSize, penisTags } from './looks-fields.ts';
 import { povParts } from './pov.ts';
 import { characterIsUnderage } from './tags.ts';
 import { underageRules, withoutExposureTags } from './underage.ts';
@@ -120,7 +120,9 @@ export function viewpointMainTags(
   if (acts.some(tag => HAS_PENIS.test(tag))) parts.add('lower');
   parts.delete('hair'); parts.delete('face');
   const view: Frame = { names: [], parts, back: false, pov: true };
-  const size = normalizePenisSize(stored?.penis_size) || 'penis';
+  // 성기 칸 · 직접 입력: the typed tags go with `penis` (looks-fields.ts `penisTags`); for someone drawn as under 18 only
+  // a size is read, which the guard below takes out.
+  const size = (characterIsUnderage(stored, char, underageRules(options)) ? normalizePenisSize(stored?.penis_size) : penisTags(stored?.penis_size)) || 'penis';
   const own = splitTagTokens(withoutPostures(actsInView(acts.join(', '), view))).map(tag => tag.toLowerCase() === 'penis' ? size : tag);
   // Between the legs only when the shot says it is in the picture: the older list names it, or their action does.
   const shown = old?.has('penis') === true || own.some(tag => HAS_PENIS.test(tag));

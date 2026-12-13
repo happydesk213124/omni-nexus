@@ -44,7 +44,7 @@ import {
 } from '../domain/character/costume';
 import { sanitizeHash } from '../domain/character/char-ref-store';
 import { sanitizeCastId } from '../domain/gallery/cast-ids.ts';
-import { normalizeEyeColorSlot, normalizeHairColorSlot } from '../domain/character/looks-fields';
+import { normalizeEyeColorSlot, normalizeHairColorSlot, PENIS_SLOT_MAX } from '../domain/character/looks-fields';
 import { bodyFieldsOf } from '../domain/character/body-fields';
 import { settleBodyLooks } from '../domain/character/body-llm';
 import { restoreAssetTagWeights } from '../domain/nai-meta/prompt-tags.ts';
@@ -170,7 +170,7 @@ function characterRosterView(stored: CharacterRecord[], scope: string): Characte
     const hairStyle = cleanText(row.hair_style || '', 400);
     const eyeColor = normalizeEyeColorSlot(row.eye_color || '', 120);
     const height = cleanText(row.height || '', 80);
-    const penisSize = cleanText(row.penis_size || '', 40);
+    const penisSize = cleanText(row.penis_size || '', PENIS_SLOT_MAX);
     if (hairColor) rec.hair_color = hairColor;
     if (hairStyle) rec.hair_style = hairStyle;
     if (eyeColor) rec.eye_color = eyeColor;

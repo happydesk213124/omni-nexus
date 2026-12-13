@@ -11,6 +11,7 @@
  */
 import { cleanText, joinTags } from '../../core/util/text.ts';
 import type { ShotCharacter } from '../../core/types.ts';
+import { penisTags } from './looks-fields.ts';
 
 export const WEAR_STATES = [
   'clothed',
@@ -165,7 +166,7 @@ export function wearTagsForWearState(
   if (!(shows.upper || shows.lower) || state === 'clothed') return base;
   // `futanari` beside the size: a penis tag alone on a girl draws a second person to own it.
   const between = genitals && shows.genitals !== false;
-  const penis = between && body.penis ? joinTags(body.futanari ? 'futanari' : '', cleanText(penisSize, 40) || 'penis') : '';
+  const penis = between && body.penis ? joinTags(body.futanari ? 'futanari' : '', penisTags(penisSize) || 'penis') : '';
   const pussy = between && body.vulva ? 'pussy' : '';
   const anus = genitals && shows.anus === true ? 'anus' : '';
   const nipples = shows.nipples !== false;

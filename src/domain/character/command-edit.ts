@@ -8,6 +8,7 @@ import { applyTagDelta, type TagDelta } from '../prompt/command-rewrite.ts';
 import { COSTUME_FIELDS, ensureCostumes, normalizeCostume, resolveCostumeIndex } from './costume.ts';
 import { normalizeGender } from './identity.ts';
 import { BODY_LOOK_FIELDS, cleanBodyField, normalizeBreastSize } from './body-fields.ts';
+import { PENIS_SLOT_MAX } from './looks-fields.ts';
 
 function isDelta(value: unknown): value is TagDelta {
   return !!value && typeof value === 'object' && !Array.isArray(value)
@@ -82,7 +83,7 @@ export function applyCharacterCommandDeltas(
     if (Number.isFinite(n)) base.age = Math.round(n);
   }
   if ('penis_size' in delta && typeof delta.penis_size === 'string') {
-    base.penis_size = cleanText(delta.penis_size, 40);
+    base.penis_size = cleanText(delta.penis_size, PENIS_SLOT_MAX);
   }
   // One of six sizes, or "" to clear it; a word that is neither changes nothing.
   if ('breast_size' in delta && typeof delta.breast_size === 'string' && (!delta.breast_size.trim() || normalizeBreastSize(delta.breast_size))) {
@@ -214,7 +215,7 @@ export function formatCommandDeltaLog(parsed: unknown): string {
   lines.push(...formatDeltaLines('키', delta.height));
   if (delta.age != null && delta.age !== '') lines.push(`나이  → ${cleanText(delta.age, 20)}`);
   if (typeof delta.penis_size === 'string' && delta.penis_size) {
-    lines.push(`penis  → ${cleanText(delta.penis_size, 40)}`);
+    lines.push(`penis  → ${cleanText(delta.penis_size, PENIS_SLOT_MAX)}`);
   }
   if (typeof delta.breast_size === 'string') lines.push(`가슴  → ${normalizeBreastSize(delta.breast_size) || '지정 안 함'}`);
   lines.push(...formatDeltaLines('얼굴 특징', delta.face));
@@ -272,7 +273,7 @@ export function characterCommandSnapshot(rec: Partial<CharacterRecord> | null | 
     eye_color: cleanText(rec?.eye_color, 120),
     height: cleanText(rec?.height, 80),
     age: rec?.age ?? '',
-    penis_size: cleanText(rec?.penis_size, 40),
+    penis_size: cleanText(rec?.penis_size, PENIS_SLOT_MAX),
     // 부위별 칸: every one, filled or not, so the model sees which slots there are.
     ...Object.fromEntries(BODY_LOOK_FIELDS.map(key => [key, cleanBodyField(key, rec?.[key])])),
     attire: cleanText(rec?.attire, 4000),

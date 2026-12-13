@@ -116,6 +116,38 @@ test('the chest and penis slots are anyone\'s: what an undress state bares follo
   }
 });
 
+// 성기 칸 · 직접 입력: anything but one of the four sizes was dropped, and a plain `penis` went alone.
+test('성기 칸 typed tags go with penis wherever a penis shows; a size alone goes as before; never for someone under 18', () => {
+  const typed = 'large penis, veiny penis, foreskin, uncensored';
+  const junho = { ...man, penis_size: typed };
+  const list = text => tags(text).map(tag => tag.toLowerCase());
+  const nude = list(caption(junho, { wear_state: 'nude' }));
+  for (const tag of ['penis', 'large penis', 'veiny penis', 'foreskin', 'uncensored']) assert.ok(nude.includes(tag), `${tag}: ${nude.join(', ')}`);
+  assert.equal(nude.filter(tag => tag === 'penis').length, 1);
+  assert.ok(hasNone(caption(junho), 'penis', 'foreskin', 'uncensored'), 'dressed, nothing of it');
+  assert.ok(hasNone(caption(junho, { wear_state: 'nude', frame: 'chest' }), 'penis', 'foreskin'), 'out of frame, nothing of it');
+  // Typed with the plain tag in it: said once.
+  assert.equal(list(caption({ ...man, penis_size: 'penis, foreskin' }, { wear_state: 'nude' })).filter(tag => tag === 'penis').length, 1);
+  // 성기 태그는 보일 때만: the tagger's own `penis` takes them along, and nothing goes without it.
+  const seen = { genitals_when_visible: true };
+  assert.ok(hasNone(caption(junho, { wear_state: 'nude' }, seen), 'penis', 'foreskin'));
+  const acted = list(caption(junho, { wear_state: 'nude', action: 'standing, penis' }, seen));
+  for (const tag of ['penis', 'veiny penis', 'foreskin']) assert.ok(acted.includes(tag), `${tag}: ${acted.join(', ')}`);
+  // A girl with typed tags is futanari like one with a size.
+  assert.ok(has(caption({ ...woman, penis_size: typed }, { wear_state: 'bottomless' }), 'futanari', 'veiny penis'));
+  // The viewpoint person's (pov-hands).
+  const viewer = list(api.viewpointMainTags(junho, { name: '준', frame: 'lower, pov', action: 'penis' }, {}));
+  for (const tag of ['penis', 'veiny penis', 'foreskin']) assert.ok(viewer.includes(tag), `${tag}: ${viewer.join(', ')}`);
+  // Saved whole: three tags were cut at 40 letters.
+  assert.equal(api.normalizeCharacterRecord({ ...junho }).penis_size, typed);
+  // Under 18, or beside someone who is: a typed word the guard's list does not know never reaches the line.
+  for (const [who, options] of [[{ ...junho, age: '15' }, seen], [junho, { ...seen, beside_minor: true }], [{ ...junho, age: '15' }, {}]]) {
+    const line = caption(who, { wear_state: 'nude', action: 'standing, penis' }, options);
+    assert.ok(hasNone(line, 'penis', 'foreskin', 'uncensored', 'veiny'), line);
+  }
+  assert.ok(hasNone(api.viewpointMainTags({ ...junho, age: '15' }, { name: '준', frame: 'lower, pov', action: 'penis' }, {}), 'penis', 'foreskin', 'uncensored'));
+});
+
 test('a costume overrides a slot like any look: [base] takes the default one\'s', () => {
   const dressed = { ...woman, costumes: [{ name: 'default', attire: 'white shirt' }, { name: 'gown', attire: 'evening gown', hands: 'white gloves', shoes: '[base], anklet', face: '[base]' }], active_costume: 0 };
   const gown = caption(dressed, { costume: 'gown' });
