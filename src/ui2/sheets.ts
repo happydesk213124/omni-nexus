@@ -9,7 +9,7 @@ import { testTtsConnection, type TtsConnection } from '../tts-ui/connection-test
 import { EMOTION_EXCLUDE_DEFAULT } from '../domain/emotion/emotions';
 import { family, forSlot, type ShellRow } from './binds';
 import { voiceName } from './chars-voice';
-import { deletePreset, presetDeletable, resetAllPrompts, resetPrompt, savePreset } from './notes';
+import { canRestorePrompts, deletePreset, presetDeletable, resetAllPrompts, resetPrompt, savePreset } from './notes';
 import { actions, read, write, writeMany } from './store';
 
 /**
@@ -98,10 +98,18 @@ let asking: (() => Promise<void>) | null = null;
 export function act(name: string, sheet: Sheet | null, ui: Ui): boolean {
   asking = null;
   const then = (work: Promise<unknown>, said: string): void => { void work.then(() => { ui.toast(said); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 120))); };
-  // 프롬프트 전부 › 기본값으로, on the place itself: every prompt but the three author's notes.
   if (!sheet) {
-    if (name === '기본값으로') asking = async () => { await resetAllPrompts(ui.redraw); ui.toast('프롬프트를 기본값으로 돌렸어요'); };
-    return false;
+    if (name !== '초기값으로 되돌리기') return false;
+    if (!canRestorePrompts()) return true;
+    ui.openSheet('restorePrompts', name);
+    asking = async () => {
+      try {
+        await resetAllPrompts();
+        ui.toast('수정한 내용을 초기값으로 되돌렸어요');
+      } catch { ui.toast('일부 내용을 되돌리지 못했어요. 다시 시도해 주세요.'); }
+      finally { ui.redraw(); }
+    };
+    return true;
   }
   if (sheet.key === 'noteEdit') {
     if (name === '프리셋으로 저장') { void savePreset().then(said => { ui.toast(said); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error))); return true; }

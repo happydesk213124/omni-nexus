@@ -1,3 +1,5 @@
+import { promptText } from '../config/prompts';
+import { PROMPT_KEYS, RETIRED_PROMPT_KEYS } from '../core/constants';
 import type { AuthorNotePreset } from '../domain/tagging/author-note-presets';
 import { actions, addStore, write } from './store';
 
@@ -13,6 +15,9 @@ const PRESETS = '/v1/author-note-presets';
 const CUSTOM = 'custom';
 interface Listing { ok?: boolean; items?: AuthorNotePreset[]; custom?: string; selected?: string }
 
+// Cache the decoded defaults once, outside the shell's frequent redraws.
+const defaults = new Map<string, string>();
+let restoring = false;
 let prompts: Record<string, string> | undefined;
 let rows: AuthorNotePreset[] = [];
 let custom = '';
@@ -50,6 +55,11 @@ function take(listing: Listing): void {
 export async function loadNotes(changed: () => void): Promise<void> {
   try {
     const [texts, listing] = await Promise.all([ask<{ prompts?: { key: string; text: string }[] }>('/v1/prompts'), ask<Listing>(PRESETS)]);
+    if (!defaults.size) {
+      for (const key of PROMPT_KEYS) {
+        if (!key.endsWith('author_note') && !RETIRED_PROMPT_KEYS.has(key)) defaults.set(key, promptText(key));
+      }
+    }
     prompts = Object.fromEntries((texts.prompts || []).map(row => [row.key, row.text]));
     take(listing);
     changed();
@@ -110,8 +120,28 @@ export async function resetPrompt(key: string): Promise<void> {
   if (prompts) prompts[key] = String(fresh.text ?? reply.text ?? '');
 }
 
-/** Every prompt back to its shipped text; the three author's notes are kept, as the 1.x reset keeps them. */
-export async function resetAllPrompts(changed: () => void): Promise<void> {
-  await ask('/v1/prompts/reset-defaults', { keep_author_note: true });
-  await loadNotes(changed);
+const differs = (text: string | undefined, shipped: string): boolean =>
+  text !== undefined && text.replace(/\r\n/g, '\n') !== shipped.replace(/\r\n/g, '\n');
+
+function changedExample(): AuthorNotePreset | undefined {
+  return rows.find(row => row.builtin && row.id === selected && differs(prompts?.author_note, row.text));
+}
+
+export function canRestorePrompts(): boolean {
+  if (!prompts || restoring) return false;
+  for (const [key, text] of defaults) if (differs(prompts[key], text)) return true;
+  return !!changedExample();
+}
+
+export async function resetAllPrompts(): Promise<void> {
+  if (!canRestorePrompts()) return;
+  restoring = true;
+  try {
+    for (const [key, text] of defaults) {
+      if (differs(prompts?.[key], text)) await resetPrompt(key);
+    }
+    // The selected example has its own original, distinct from the shipped author_note.
+    const example = changedExample();
+    if (example && !await write('prm:author_note', example.text)) throw new Error('예제를 되돌리지 못했어요');
+  } finally { restoring = false; }
 }

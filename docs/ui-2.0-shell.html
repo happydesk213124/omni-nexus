@@ -251,6 +251,7 @@ input[type="range"] { width: 120px; accent-color: var(--accent); }
 .btn { height: 38px; padding: 0 14px; border-radius: var(--r-ctl); background: var(--panel-2); color: var(--text); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
 .btn.pri { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .btn.bad { color: var(--bad); }
+.btn.bad:disabled { color: var(--mute); opacity: .65; cursor: default; }
 .btn.sm { height: 32px; padding: 0 10px; font-size: var(--f-s); }
 .thumb { width: 44px; height: 44px; border-radius: 10px; background: linear-gradient(135deg, var(--pic-1), var(--pic-2)); flex: none; }
 
@@ -1221,7 +1222,7 @@ AREAS.more = { name: '고급', sections: [
     { n: '모두에게 전할 지시문', k: 'nav', open: 'prompt', old: '전역 작가의 노트' },
     { n: '캐릭터 공통 태그', k: 'nav', open: 'prompt', old: '공통 캐릭터 프롬프트' },
   ], adv: ['tagger', 'format', 'prefill', 'prefill_user', 'jailbreak', '전처리', 'preset_1', 'lore_inject', 'char_inject', 'appearance_inject', 'command_reroll', 'command_char_edit', 'lorefilter_scan', 'comic']
-      .map(name => ({ n: name, k: 'nav', open: 'prompt' })).concat([{ n: '프롬프트 전부', k: 'btn', o: [['기본값으로', 'bad']], old: '프롬프트 › 기본값' }]) },
+      .map(name => ({ n: name, k: 'nav', open: 'prompt' })).concat([{ n: '프롬프트 · 기본 예제', k: 'btn', restorePrompts: true, o: [['초기값으로 되돌리기', 'bad']], old: '프롬프트 › 기본값' }]) },
   { t: '문제 해결', rows: [
     { n: '기록 창 띄우기', k: 'sw', v: false, old: '디버그 패널' },
     { n: 'NovelAI 남은 한도', k: 'nav', note: 'Opus · 9,820', open: '', old: '디버그 › 할당량' },
@@ -2259,10 +2260,6 @@ SHEETS.nai.sections[1].adv = [
 }
 /* 프롬프트 시트: 연 줄이 가리키는 글 하나를 고친다. '묶음'은 메인 태거 노트의 프리셋이었으므로 여기서는 뺀다 */
 SHEETS.prompt.sections[0].rows = SHEETS.prompt.sections[0].rows.filter(row => row.n !== '묶음');
-{
-  const all = AREAS.notes.sections.find(sec => sec.t === '프롬프트').adv.find(row => row.n === '프롬프트 전부');
-  all.o = [['기본값으로', 'bad']];
-}
 /* 설정 묶음: 새로 · 복제는 이름이 있어야 한다. 이름 칸을 목록 바로 아래에 둔다 */
 {
   const rows = AREAS.manage.sections.find(sec => sec.t === '설정 묶음').rows;
@@ -3611,7 +3608,7 @@ function control(row) {
     case 'key': return `<span>${v ? `키 ${v}개` : '없음'}</span><button class="btn sm" data-open="keys" data-arg="${esc(row.n)}">${v ? '바꾸기' : '넣기'}</button>`;
     case 'area': return `<textarea class="field${row.tall ? ' tall' : ''}" placeholder="${esc(row.ph || '')}" data-in="${row.id}"${row.tall ? ' data-tags="1"' : ''}>${esc(v)}</textarea>`;
     case 'img': { const shot = HOOKS.thumb?.(row); return `${row.gen ? `<button class="btn sm" data-act="${esc(row.n)} ${esc(row.gen)}">${esc(row.gen)}</button>` : ''}${shot ? `<button class="thumb" data-act="${esc(row.n)} 크게 보기" aria-label="크게 보기" style="background-image:url('${esc(shot)}');background-size:cover;background-position:center"></button>` : '<i class="thumb"></i>'}<button class="btn sm" data-act="${esc(row.n)} 고르기">고르기</button>${shot ? `<button class="btn sm" data-act="${esc(row.n)} 지우기">빼기</button>` : ''}`; }
-    case 'btn': return row.o.map(([label, tone, open, act]) => `<button class="btn sm ${tone || ''}" ${open ? `data-open="${open}" data-arg="${esc(sheet?.arg || label)}"` : `data-act="${esc(act || label)}"`}>${label}</button>`).join('');
+    case 'btn': return row.o.map(([label, tone, open, act]) => `<button class="btn sm ${tone || ''}" ${row.restorePrompts && !HOOKS.canRestorePrompts?.() ? 'disabled' : ''} ${open ? `data-open="${open}" data-arg="${esc(sheet?.arg || label)}"` : `data-act="${esc(act || label)}"`}>${label}</button>`).join('');
     case 'io': return `<button class="btn sm" data-act="${esc(row.n)} 내보내기">내보내기</button><button class="btn sm" data-act="${esc(row.n)} 불러오기">불러오기</button>`;
     case 'tint': return Object.entries(TINTS).map(([key, tint]) => `<button class="swatch" data-set="${row.id}" data-val="${key}" aria-pressed="${V[row.id] === key}" aria-label="${tint.name}" style="--c:${tint.d[0]}"></button>`).join('');
     case 'pick': return `<div class="pickrow"><select data-in="${row.id}">${row.o.map(([val, label]) => `<option value="${val}"${String(v) === val ? ' selected' : ''}>${label}</option>`).join('')}</select><button class="golink" data-open="${row.open}" data-arg="${esc(row.arg ?? row.n)}">고치기${ic('chev', 18)}</button></div>`;
@@ -4404,6 +4401,11 @@ function planHtml() {
     + `<h2>세어 보면</h2>${list([[`설정 줄 ${all.length}개`], [`예전 이름이 적힌 줄 ${all.filter(([row]) => row.old).length}개`], [`한 문장 설명이 달린 줄 ${all.filter(([row]) => sayOf(row)).length}개`]])}`;
 }
 SHEETS.plan = { title: () => '계획', html: planHtml };
+SHEETS.restorePrompts = {
+  small: true, title: () => '초기값으로 되돌릴까요?',
+  html: () => `<p class="hint" style="margin:0 4px 12px">수정한 프롬프트와 현재 선택한 기본 예제를 이 버전의 원문으로 되돌려요. 프리셋으로 따로 저장하지 않은 수정 내용은 사라져요.</p><p class="hint" style="margin:0 4px 12px">직접 입력한 노트와 내 프리셋은 그대로 남아요.</p>`,
+  footHtml: () => `<button class="btn" data-close="back">취소</button><button class="btn pri" data-done="되돌렸어요">되돌리기</button>`,
+};
 SHEETS.ask = { small: true, title: arg => `${arg}?`, html: () => `<p class="hint" style="margin:0 4px 12px">되돌릴 수 없어요.</p>`, footHtml: () => `<button class="btn" data-close="back">취소</button><button class="btn pri" data-done="했어요">네, 할게요</button>` };
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => draw());
 

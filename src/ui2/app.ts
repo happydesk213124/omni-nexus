@@ -37,7 +37,7 @@ import { askRosterMove } from './roster-move';
 import { askNoteMove, askSpriteMove, placeFlags, watchPlaces } from './store-place';
 import { askWork, workAct, workBody, workFoot } from './work';
 import { applySetup, checkSetupKey, loadSetup, resetSetup, setupFlags, setupKeyOf, setupPreset, setupReady, setupRows, setupTail } from './setup';
-import { loadNotes, presetOptions } from './notes';
+import { canRestorePrompts, loadNotes, presetOptions } from './notes';
 import { runShell, shellCss, shellMarkup } from './shell.generated';
 import { act as backupAct, bundleOptions, loadBundles } from './backup';
 import { act as buttonAct, cacheNote, drawPicture } from './buttons';
@@ -127,6 +127,7 @@ let otherShown = false;
 const listItems = (lib: { menuKey?: string; sheet?: string }, query: { key: string; find: string; scope: number }) => (lib.menuKey ? LISTS[lib.menuKey] : lib.sheet === 'faceEdit' && opened?.key === 'char' ? FACE_LIST : undefined)?.items(query);
 const HOOKS = {
   real: true,
+  canRestorePrompts,
   /** The last sheet closed: the note shown on its own goes with it, and a window opened for a sheet alone (sheetClosed). */
   closed(): void { sheetClosed(); },
   sync({ V, R, sheet, stack }: { V: Record<string, unknown>; R: Record<string, ShellRow>; sheet?: Sheet | null; stack?: Sheet[] }): void {

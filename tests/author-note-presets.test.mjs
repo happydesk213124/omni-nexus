@@ -7,7 +7,8 @@ import { readFileSync } from 'node:fs';
 const bundle = await build({
   stdin: { contents: `export {listAuthorNotePresets,saveAuthorNotePresets,refreshPickedExampleNote} from './src/services/author-note-presets';
 export {normalizeAuthorNotePresets,authorNotePresetExamples,noteWordingKey,isFormerQualityNote} from './src/domain/tagging/author-note-presets';
-export {setPrompt,getPrompt} from './src/services/settings';
+export * as notes from './src/ui2/notes';
+export {setPrompt,getPrompt,listPrompts,resetPrompt} from './src/services/settings';
 export {exportSettingsFile,importSettingsFile,importPromptsFile} from './src/services/settings-transfer';
 export {promptText} from './src/config/prompts';`, resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, write: false, format: 'esm', platform: 'node', loader: { '.txt': 'text' },
@@ -184,4 +185,47 @@ test('the prompts tab import puts an imported author note into 직접 입력', a
   await api.importPromptsFile({ prompts: { tagger: 'x' } });
   assert.equal((await api.listAuthorNotePresets()).custom, 'imported note', 'a file without the note leaves 직접 입력 alone');
   resetNotes();
+});
+
+test('restore targets edited prompts and the active edited example, keeping saved and personal writing', async () => {
+  kv.clear();
+  const { notes } = api;
+  const original = api.authorNotePresetExamples()[0];
+  const user = { id:'mine', name:'My preset', text:'my own version' };
+  const load = () => notes.loadNotes(() => {});
+  const resets = [];
+  globalThis.__OMNI_SETTINGS_ACTIONS__ = { request: async (path, body) => {
+    if (path === '/v1/prompts') return { prompts: await api.listPrompts() };
+    if (path === '/v1/author-note-presets') return api.listAuthorNotePresets();
+    const [, key, reset] = path.match(/^\/v1\/prompts\/([^/]+)(\/reset)?$/);
+    if (reset) { resets.push(key); return api.resetPrompt(key); }
+    return body ? api.setPrompt(key, body.text) : {text: await api.getPrompt(key)};
+  }};
+  try {
+    await api.resetPrompt('tagger');
+    await api.saveAuthorNotePresets({items:[user], selected:original.id, custom:'my draft'});
+    await api.setPrompt('author_note', original.text);
+    await api.setPrompt('global_author_note', 'keep this');
+    await load();
+    assert.equal(notes.canRestorePrompts(), false);
+    await notes.noteTyped('edited example');
+    assert.equal(notes.canRestorePrompts(), true);
+    await notes.resetAllPrompts();
+    assert.equal(await api.getPrompt('author_note'), original.text);
+    assert.equal(notes.canRestorePrompts(), false);
+    await api.saveAuthorNotePresets({selected:user.id});
+    await api.setPrompt('author_note', user.text);
+    await load();
+    assert.equal(notes.canRestorePrompts(), false);
+    await api.setPrompt('tagger', 'my edits');
+    await load();
+    assert.equal(notes.canRestorePrompts(), true);
+    await notes.resetAllPrompts();
+    assert.deepEqual(resets, ['tagger']);
+    assert.equal(await api.getPrompt('tagger'), api.promptText('tagger'));
+    assert.equal(await api.getPrompt('global_author_note'), 'keep this');
+    assert.equal(await api.getPrompt('author_note'), user.text);
+    assert.equal((await api.listAuthorNotePresets()).custom, 'my draft');
+    assert.equal(notes.canRestorePrompts(), false);
+  } finally { delete globalThis.__OMNI_SETTINGS_ACTIONS__; }
 });
