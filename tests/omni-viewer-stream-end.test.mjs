@@ -129,7 +129,7 @@ test('옴니 뷰어 over a restricted SafeDOM, Risu\'s page pushed up under it: 
   const browser = await chromium.launch({ headless: true, ...(process.platform === 'win32' ? { channel: 'msedge' } : {}) });
   try {
     const { page, errors } = await viewerPage(browser);
-    await page.waitForTimeout(2200);
+    await page.waitForFunction(() => Math.round(document.querySelector('[x-omni-vn]').getBoundingClientRect().top) === 0, null, { timeout: 2200 });
     const frameTop = () => page.evaluate(() => Math.round(document.querySelector('[x-omni-vn]').getBoundingClientRect().top));
     assert.equal(await frameTop(), 0);
     // As a scroll into view in a chat too short to scroll does it: the whole page, the chat screen with it.
@@ -277,7 +277,6 @@ test('옴니 뷰어 over a restricted SafeDOM, a reply that ends while its last 
     await page.waitForFunction(() => window.voiced.length === 1 && window.picked.length === 1);
     // Saved, the reply's lines stand elsewhere than they streamed (a line before them): its cue's id is another.
     await page.evaluate(t => { window.bot.chats[0].message[2].data = t; window.renderChat(); }, '\n\n' + part.trim());
-    await page.waitForTimeout(5600);
     await page.waitForFunction(() => document.querySelector('[x-omni-vn] [data-vn-end]'));
     await page.waitForTimeout(600);
     assert.deepEqual(await page.evaluate(() => window.voiced), ['하나야.'], "the line's voice is not asked again at the reply's end");

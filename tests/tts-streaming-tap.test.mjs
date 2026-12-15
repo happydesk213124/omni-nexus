@@ -139,7 +139,11 @@ test('a tap on a button of the reply being written reads that message alone, and
 
     // A control with no line to read (a panel another module drew) is hidden by rule: gone on the node drawn next too.
     await page.evaluate(() => { window.panel = 'HP 10 / MP 3'; });
-    await chunk('봤다.\n'); await page.waitForTimeout(1600);
+    await chunk('봤다.\n');
+    await page.waitForFunction(() => {
+      const node = [...document.querySelectorAll('#live [data-omnitts-kind="narration"]')].at(-1);
+      return node && getComputedStyle(node).display === 'none';
+    }, null, { timeout: 1600 });
     const panel = () => page.evaluate(() => { const node = [...document.querySelectorAll('#live [data-omnitts-kind="narration"]')].at(-1); return [getComputedStyle(node).display, node.style.display]; });
     assert.deepEqual(await panel(), ['none', ''], 'hidden, and not on the node');
     await chunk('미야: "넷째 줄"\n');

@@ -69,9 +69,19 @@ build them.
 
 1. Find the owning module via REPOMAP §4 ("Where do I go to change…?").
 2. Change it. Keep the layering in REPOMAP §4 — imports point downward only.
-3. `npm run test:related` while working (only what the change can reach); `npm test` once before committing.
+3. Choose verification by the scope of the change. A local commit by itself does not require another full test run.
+
+   | Change | Check |
+   | --- | --- |
+   | Copy or button appearance only | `npm run build` |
+   | One feature, including a button's behavior | `npm run test:feature -- frame comic` with the actual test file names |
+   | Several features | `npm run test:related` (includes typecheck). Supply the changed paths explicitly when the worktree contains unrelated work. |
+   | Large structural change or official release | `npm test` once on the final state, uncached, including slow tests |
+
+   Use `npm run test:fast` for quick feedback and `npm run test:slow` for the complementary browser and long-running files. Development runs reuse recent passes. Use `--fresh` after environment changes or to investigate a failure. Report cached results separately. If a check fails for a previously verified unrelated reason, record the failure and exit code once and skip retries. Investigate new or possibly related failures. Never treat a failed suite as a pass.
+
 4. If parity reports a diff, resolve it before moving on.
-5. Bump a version with `npm run release -- <version> <notes.json>` (`tools/release.mjs`): it writes `PLUGIN_VERSION`, the changelog card, the `HEAD_HELP` line, the fallback in `src/core/constants.ts` and both package files in one go, and stops with nothing written when a needle drifted. Do not hand-edit those places one by one. Then `npm run build` and **commit locally**, leaving `dist/omninexus.js` out of the commit. Do not push unless asked.
+5. For plugin changes, bump a version with `npm run release -- <version> <notes.json>` (`tools/release.mjs`): it writes `PLUGIN_VERSION`, the changelog card, the `HEAD_HELP` line, the fallback in `src/core/constants.ts` and both package files in one go, and stops with nothing written when a needle drifted. Do not hand-edit those places one by one. Then `npm run build` and **commit locally**, leaving `dist/omninexus.js` out of the commit. Do not push unless asked.
 6. When they ask to put it on **main**, also fast-forward and push **nightly** to the same commit. Do not leave `origin/nightly` behind.
 7. `dist/omninexus.js` is pushed by the user, never by an agent. They run OmniPush (`tools/push-gui/build.cmd` builds `OmniPush.exe`, which is gitignored). It applies their own find/replace list to the built file, then commits and pushes that one file after GitHub confirms the push account. Your pushes carry everything else.
 

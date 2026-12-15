@@ -243,15 +243,27 @@ npm run parity      # old vs new behavioural diff  ← the important one
 npm run reads       # host reads at a start and per image job must not grow (tools/check-host-reads.mjs)
 ```
 
-`npm test` runs all seven and the settings checks (`tools/test-all.mjs`): what waits on
-nothing runs beside what does, and the tests named `SafeDOM`, which time real taps,
-run alone at the end (only the files that have one). About 4 minutes; one after another (`npm run test:serial`)
-they took 5½. Test files run through `tools/run-tests.mjs`: slowest first (local
-times in `.test-times.json`, a fallback in `tools/test-times.json`), one browser per
-file (`tools/shared-browser.mjs`), and a file that never ends is named and stopped. While working, `npm run test:related` runs only what the change can
-reach (the type check, the tests that import a changed module or anything importing
-it, their unit bundles): seconds to a minute or two. Run `npm test` once before a
-commit.
+Use the smallest check covering the change (AGENTS.md, Workflow). For text or
+button appearance, use `npm run build`. For a feature, use exact test names or paths,
+for example `npm run test:feature -- frame comic`. Tests that read the shipped
+bundle need a current build. For multiple features, `npm run test:related` checks
+types and follows imports and test bundles. Pass changed paths after `--` to exclude
+unrelated work. When a dynamic dependency is outside the import graph, name the
+affected feature tests explicitly.
+
+`npm run test:fast` and `npm run test:slow` partition the test files. Browser
+files, SafeDOM files and files with a committed time of at least 10 seconds
+in `tools/test-times.json` go in slow. Use `-- --list` to preview either selection.
+The development commands reuse successful test results for up to one hour in
+`.test-passes.json`. Each key includes the test file, project inputs, local prompts,
+dependency manifests and runtime. Changes to shared inputs invalidate the cache
+conservatively. Use `--fresh` after browser or machine changes.
+
+`npm test` runs all checks uncached for major structural changes and releases.
+The runner starts slow files first and runs SafeDOM timing checks in a separate
+stage. Compatible Playwright files share one browser per stage with isolated
+contexts. `node tools/run-tests.mjs --own-browsers tests/example.test.mjs` restores
+independent launches for diagnosis.
 
 The three bundle-level checks cover different failure modes, which is why all
 three exist: `audit` reads the built file as **text**, `smoke` **executes** it,

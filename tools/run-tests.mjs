@@ -12,7 +12,7 @@
  *   node tools/run-tests.mjs --only=SafeDOM --concurrency=3     the tests named SafeDOM
  *   node tools/run-tests.mjs tests/a.test.mjs tests/b.test.mjs  these files
  *
- * Each file's tests share one browser (tools/shared-browser.mjs: a launch is seconds, and most tests made their
+ * Compatible files share a browser (tools/shared-browser.mjs: a launch is seconds, and most tests made their
  * own); --own-browsers gives each test its own again.
  *
  * --only=NAME also leaves out every file that does not contain NAME. Each file is a process of its own, and most
@@ -46,12 +46,21 @@ const took = {}, began = new Map(), open = new Set();
 let failed = false, ran = 0, heard = Date.now();
 const timeout = Number(flags.timeout) || 120_000;
 const stop = new AbortController();
+// Playwright connections have isolated contexts. Keep the launch scoped to this
+// run, and leave nonstandard options and --own-browsers on the original path.
+let server;
+if (!('own-browsers' in flags) && files.filter(f => readFileSync(f, 'utf8').includes('playwright')).length > 1) {
+  const { chromium } = await import('playwright');
+  server = await chromium.launchServer({ host: '127.0.0.1', headless: true, ...(process.platform === 'win32' ? {channel:'msedge'} : {}) });
+  process.env.OMNI_TEST_BROWSER = server.wsEndpoint();
+  console.log('[run-tests] one shared Chromium launch for ' + stage);
+}
 const stream = run({
   files: files.map(file => resolve(file)),
   concurrency: Number(flags.concurrency) || 4,
   timeout,
   signal: stop.signal,
-  // One browser per file instead of one per test (tools/shared-browser.mjs).
+  // tools/shared-browser.mjs connects each test process to the shared browser.
   ...(flags['own-browsers'] === undefined ? { execArgv: ['--import', pathToFileURL(resolve('tools/shared-browser.mjs')).href] } : {}),
   ...(only ? { testNamePatterns: [only] } : {}),
   ...(skip ? { testSkipPatterns: [skip] } : {}),
@@ -82,6 +91,7 @@ watch.unref();
 stream.compose(spec).pipe(process.stdout);
 stream.on('end', () => {
   clearInterval(watch);
+  if (server) void server.close().catch(error => { console.error(error); process.exitCode = 1; });
   const all = read(LOCAL);
   all[stage] = { ...(all[stage] || {}), ...took };
   // A file that is gone takes its time with it.
@@ -89,8 +99,8 @@ stream.on('end', () => {
   try { writeFileSync(LOCAL, JSON.stringify(all, null, 1) + '\n'); } catch { /* a read-only checkout still tests */ }
   const slowest = Object.entries(took).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, s]) => `${name.replace('.test.mjs', '')} ${s}s`).join(', ');
   console.log(`[run-tests] ${stage}: ${Object.keys(took).length} file(s); slowest ${slowest || 'none'}`);
-  // A whole stage in which nothing ran is a mistake, not a pass. (Files named by hand may hold no test of this stage.)
-  const empty = !ran && !named.length;
+  // An explicit feature must run a test. A filtered stage may have only tests of the opposite kind.
+  const empty = !ran && (!named.length || (!only && !skip));
   if (!failed && empty) console.error(`[run-tests] ${stage}: no test ran`);
   process.exitCode = failed || empty ? 1 : 0;
 });

@@ -1,5 +1,5 @@
 /**
- * One browser per test file, loaded ahead of the file by tools/run-tests.mjs (`--import`).
+ * One browser connection per test file, loaded ahead of the file by tools/run-tests.mjs (`--import`).
  *
  * Most browser tests launch their own browser and close it. A launch is most of a second on an idle PC and several
  * with six files running: a file of eighteen such tests spent half its time launching (35 s alone, 17 s with this).
@@ -26,7 +26,13 @@ try { uses = !!file && readFileSync(file, 'utf8').includes('playwright'); } catc
 
 if (uses) {
   const { chromium } = await import('playwright');
-  const launch = chromium.launch.bind(chromium);
+  const localLaunch = chromium.launch.bind(chromium);
+  const endpoint = process.env.OMNI_TEST_BROWSER;
+  const launch = options => {
+    const standard = options.headless === true && options.channel === (process.platform === 'win32' ? 'msedge' : undefined)
+      && Object.keys(options).every(k => k === 'headless' || k === 'channel');
+    return endpoint && standard ? chromium.connect(endpoint) : localLaunch(options);
+  };
   /** Per set of launch options: the browser (starting or up), how many callers hold it, and its closing timer. */
   const shared = new Map();
   const letGo = slot => {

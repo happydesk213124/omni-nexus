@@ -60,7 +60,7 @@ test('YouTube BGM: the seed is cloned into the player, its window found among ot
       window.tube = new window.YoutubeTube(); window.tube.startWaitMs = 800;
     });
     // Someone else's player has loaded before ours exists.
-    await page.waitForTimeout(800);
+    await page.frameLocator('iframe[src*="OTHERVIDEO1"]').locator('body').waitFor({ state: 'attached' });
     // Made ahead with nothing to play: never seen (it would show YouTube's sample video), hidden or not.
     await page.evaluate(() => window.tube.ensure());
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[x-omni-yt-tv]')).opacity), '0', 'made ahead, nothing on: out of sight');
