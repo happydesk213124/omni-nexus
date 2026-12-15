@@ -17,7 +17,6 @@ import { normalizeInlineChatTextSide } from '../domain/inline-chat.ts';
 import { streamLineImageLimits } from '../domain/prompt/stream-lines';
 import { normalizeInlineMsgActions } from '../domain/inline-msg-actions.ts';
 import { normalizeImagePressInspect, normalizeToastAnchor } from '../domain/toast-press.ts';
-import { normalizeCharacterWeight } from '../domain/prompt/character-weight';
 import { normalizeLocationWeight } from '../domain/prompt/location-weight';
 import { speechBubbleWeight } from '../domain/nai/speech';
 import { isReferenceNone, normalizeReferenceType, REFERENCE_NONE } from '../domain/nai/reference';
@@ -187,6 +186,12 @@ export function stripEphemeralPreviewUrls(settings: unknown): void {
     delete nai.vibe_preview_url;
     delete nai.reference_preview_url;
   }
+}
+
+// Older installs, backups and live updates from an older settings window can all carry these keys.
+export function dropRetiredComicWeight(card: Record<string, unknown>): void {
+  delete card.comic_closeup_character_half;
+  delete card.comic_closeup_character_weight;
 }
 
 /** Bring any stored settings blob up to the current schema (clone in, clone out). */
@@ -439,8 +444,7 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
     : flagOn(card.nai_use_coords, true);
   card.comic_gen = comicGenOn(card) ? 'on' : 'off';
   card.comic_natural_supplement = flagOn(card.comic_natural_supplement, false);
-  card.comic_closeup_character_half = flagOn(card.comic_closeup_character_half, false);
-  card.comic_closeup_character_weight = normalizeCharacterWeight(card.comic_closeup_character_weight);
+  dropRetiredComicWeight(card);
   card.comic_author_note = String(card.comic_author_note ?? '').trim().slice(0, 8000);
   // 내 시점 노트: sent only in a reply drawn with POV (tagger.ts), as 만화 노트 only with comics.
   card.pov_author_note = String(card.pov_author_note ?? '').trim().slice(0, 8000);

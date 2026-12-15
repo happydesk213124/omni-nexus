@@ -125,8 +125,7 @@ test('퀄리티 향상: its text, and about how many tokens it adds', () => {
   assert.match(quality.text, /^9 Posture: every character's action has one posture tag/m);
   assert.match(quality.text, /never dropped for lack of a key\.$/m);
   assert.match(quality.text, /^11 Head cut off \(head out of frame\): .*age \+ gender only \("adult man", "adult woman"\)\.$/m);
-  // `upper body` holds the bottoms back, `upper body shot` sends them (frame.ts): the note says which is which.
-  assert.match(quality.text, /bottoms fully out of the picture -> 2::upper body:: in action; bottoms may show -> "upper body shot" instead\./);
+  assert.match(quality.text, /"only upper" for a strict waist crop, "upper" if bottoms may show/);
   assert.doesNotMatch(quality.text, /cross-section/, 'the junction rules are the other pick');
   const tokens = api.estimateTokens(quality.text);
   assert.ok(tokens > 400 && tokens < 1200, String(tokens));

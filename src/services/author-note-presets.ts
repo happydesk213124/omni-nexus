@@ -1,7 +1,7 @@
 import { AUTHOR_NOTE_PRESETS_KEY } from '../core/constants';
 import type { ApiResult } from '../core/types';
 import { promptText } from '../config/prompts';
-import { AUTHOR_NOTE_PRESET_TEXT_LIMIT, authorNotePresetExamples, isFormerQualityNote, normalizeAuthorNotePresets, QUALITY_EXAMPLE_ID, type AuthorNotePreset } from '../domain/tagging/author-note-presets';
+import { AUTHOR_NOTE_PRESET_TEXT_LIMIT, authorNotePresetExamples, formerQualityPick, normalizeAuthorNotePresets, type AuthorNotePreset } from '../domain/tagging/author-note-presets';
 import { psGet, psSet } from '../storage/device-store';
 import { getPrompt, setPrompt } from './settings';
 
@@ -80,12 +80,13 @@ export async function authorNotePresetText(id: string): Promise<string | null> {
  * read as that example). 직접 입력 is never touched, nor a note with another pick. Says whether the note was rewritten.
  */
 export async function refreshPickedExampleNote(): Promise<boolean> {
-  if (!isFormerQualityNote(await getPrompt('author_note'))) return false;
+  const previous = formerQualityPick(await getPrompt('author_note'));
+  if (!previous) return false;
   const raw = await psGet(AUTHOR_NOTE_PRESETS_KEY);
   const rec = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : null;
   const picked = rec && typeof rec.custom === 'string' ? clipId(rec.selected) || CUSTOM_NOTE_ID : '';
-  if (picked && picked !== QUALITY_EXAMPLE_ID) return false;
-  const fresh = authorNotePresetExamples().find(row => row.id === QUALITY_EXAMPLE_ID)?.text;
+  if (picked && picked !== previous) return false;
+  const fresh = authorNotePresetExamples().find(row => row.id === previous)?.text;
   if (!fresh) return false;
   await setPrompt('author_note', fresh);
   return true;

@@ -467,16 +467,6 @@ export function stripPersonCountTags(tags: unknown): string {
 }
 
 /** Per-character captions may only say `girl`/`boy`, never a count. */
-/**
- * True when one of these tags is `upper body`, however it is written: any weight or brackets, `upper_body`,
- * `upperbody` (what the comic prompt says), `upper-body`, `upper body shot`. Only the exact tag `upper body` was
- * taken once, and every other spelling sent the skirt along.
- */
-export function tagsFrameUpperBody(...values: unknown[]): boolean {
-  return splitTagTokens(joinTags(...values)).some(tag => /^upper[\s_-]*body(?:[\s_-]*(?:shot|view|portrait|framing))?$/.test(tag.toLowerCase()
-    .replace(/^-?\d+(?:\.\d+)?::|::$/g, '').replace(/[(){}[\]]/g, '').replace(/:-?\d+(?:\.\d+)?$/, '').trim()));
-}
-
 export function normalizeCharacterCaptionTags(tags: unknown): string {
   const kept: string[] = [];
   const seen = new Set<string>();
@@ -830,7 +820,7 @@ function composeCaption(
   };
   const wornAttire = dressed(dress ? wornInFrame(attire, 'upper', dress) : attire, 'upper');
   const wornBottoms = dressed(dress ? wornInFrame(bottoms, 'lower', dress) : bottoms, 'lower');
-  // (`upper body` and a portrait keep the top and the bottoms: only the feet are out of what they send.)
+  // Upper keeps the outfit but not lower-body features.
   const wear = wearTagsForWearState(joinTags(wornAttire, wornBottoms), wearState, gender, penis, !seenOnly, shows, body);
   const explicitGender = normalizeGender(shot?.gender ?? stored?.gender ?? stored?.sex);
   const build = frameShowsBuild(frame);

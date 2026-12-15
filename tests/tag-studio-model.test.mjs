@@ -111,10 +111,10 @@ describe('image-derived half mode and clothing state', () => {
     hydrateFromNai({ state, nai: { characters: [{ id: stored.id, prompt: 'girl, black hair, blue eyes, smile' }] },
       settings: { card: { comic_closeup_character_weight: 0 } }, rosterPayload: { characters: [stored] }, card: {} });
     const char = Object.values(state.chars)[0];
-    assert.equal(char.appearanceWeight, 0);
+    assert.equal(char.appearanceWeight, 0.5);
     assert.equal(char.halfWeight, false);
     char.halfWeight = true;
-    assert.ok(assembleOverrides(state, [stored]).characters[0].prompt.startsWith('0::'));
+    assert.ok(assembleOverrides(state, [stored]).characters[0].prompt.startsWith('0.5::'));
   });
 
   it('does not replace the image clothing when its roster costume has since changed', () => {

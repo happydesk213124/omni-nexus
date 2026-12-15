@@ -18,7 +18,7 @@ export const FRAME_PARTS: readonly FramePart[] = ['hair', 'face', 'upper', 'hand
 /** A spot on a part, for a close-up tighter than the part: the eyes of a face, the anus of the hips. */
 export type FrameSpot = 'eyes' | 'mouth' | 'armpits' | 'belly' | 'genitals' | 'anus' | 'ass' | 'thighs';
 export const SPOT_PART: Record<FrameSpot, FramePart> = { eyes: 'face', mouth: 'face', armpits: 'upper', belly: 'upper', genitals: 'lower', anus: 'lower', ass: 'lower', thighs: 'lower' };
-export type FrameName = 'full' | 'cowboy' | 'upper' | 'chest' | 'body' | 'face' | 'portrait' | 'faceFocus' | 'upperShot' | 'hair' | 'lower' | 'feet' | 'hands' | FrameSpot;
+export type FrameName = 'full' | 'cowboy' | 'upper' | 'onlyUpper' | 'chest' | 'body' | 'face' | 'portrait' | 'faceFocus' | 'upperShot' | 'hair' | 'lower' | 'feet' | 'hands' | FrameSpot;
 const isSpot = (name: FrameName): name is FrameSpot => Object.hasOwn(SPOT_PART, name);
 
 /** What each framing shows. `chest` is the torso alone: no hair colour, no hands (the user's own rule). */
@@ -27,7 +27,7 @@ export const FRAME_SHOWS: Record<FrameName, readonly FramePart[]> = {
   // A cowboy shot ends at the thighs: everything but the feet.
   cowboy: ['hair', 'face', 'upper', 'hands', 'lower'],
   upper: ['hair', 'face', 'upper', 'hands'],
-  // `upper body shot` shows what `upper body` does; it differs only in what it sends (FRAME_DRESSES).
+  onlyUpper: ['hair', 'face', 'upper', 'hands'],
   upperShot: ['hair', 'face', 'upper', 'hands'],
   chest: ['upper'],
   // Neck down: everything but the head (head out of frame), where `lower` was written for a body with its torso in it.
@@ -45,24 +45,18 @@ export const FRAME_SHOWS: Record<FrameName, readonly FramePart[]> = {
 };
 
 /**
- * What of a person a framing sends, where that is wider than what it shows: their clothes (FRAME_DRESSES), and their
- * saved looks and posture (FRAME_BODIES). A portrait still has the neck and shoulders in it, and an `upper body shot`
- * often the thighs (sitting, a hand in the lap): with the top or the stockings held back, the model drew them bare or
- * in clothes of its own, and a picture in a series came out in another outfit. So these send what a cowboy shot
- * sends: everything but the feet (the user's call). That spelling only: a plain `upper body` (and the tagger's `upper`, a
- * comic upperbody cut) still holds back everything below the waist. A face (`face focus`, `headshot`, `face close up`,
- * the tagger's `frame: face`, a comic close-up that names nothing) is tighter: it sends the top with the head, the
- * shoulders being in it still, and of the body nothing more (the user's call, after head-only faces kept coming out
- * with bare shoulders). The tighter spots of a face (`eyes`, `mouth`) still send only what is on them.
- * What the framing shows is unchanged: the framing tags, the acts and what an undress state bares follow FRAME_SHOWS.
+ * Upper keeps the outfit in case the hem shows, without adding legs to the picture.
+ * Only upper crops at the waist. Explicit legacy portrait/upper shot fields retain their saved behavior.
+ * A face includes the shoulders, so send the top without the torso's physical features.
  */
-const FRAME_DRESSES: Partial<Record<FrameName, readonly FramePart[]>> = { upperShot: FRAME_SHOWS.cowboy, portrait: FRAME_SHOWS.cowboy, faceFocus: ['hair', 'face', 'upper'], face: ['hair', 'face', 'upper'] };
+const FRAME_DRESSES: Partial<Record<FrameName, readonly FramePart[]>> = { upper: FRAME_SHOWS.cowboy, upperShot: FRAME_SHOWS.cowboy, portrait: FRAME_SHOWS.cowboy, faceFocus: ['hair', 'face', 'upper'], face: ['hair', 'face', 'upper'] };
 const FRAME_BODIES: Partial<Record<FrameName, readonly FramePart[]>> = { upperShot: FRAME_SHOWS.cowboy, portrait: FRAME_SHOWS.cowboy };
 
 // The words a model reaches for instead of ours.
 const NAME_WORDS: Record<string, FrameName> = {
   full: 'full', 'full body': 'full', fullbody: 'full', whole: 'full', 'whole body': 'full', all: 'full', wide: 'full', 'wide shot': 'full',
   cowboy: 'cowboy', 'cowboy shot': 'cowboy', 'thighs up': 'cowboy', 'knees up': 'cowboy',
+  'only upper': 'onlyUpper', 'only upper body': 'onlyUpper',
   upper: 'upper', 'upper body': 'upper', upperbody: 'upper', bust: 'upper', 'waist up': 'upper', 'upper body shot': 'upperShot', 'upperbody shot': 'upperShot',
   chest: 'chest', breasts: 'chest', breast: 'chest', torso: 'chest', 'chest only': 'chest', 'breast focus': 'chest',
   body: 'body', 'neck down': 'body', neckdown: 'body', 'below neck': 'body', 'below the neck': 'body', headless: 'body', 'no head': 'body', 'head out of frame': 'body',
@@ -204,11 +198,7 @@ const tagWord = (tag: string): string => tag.toLowerCase().replace(/^-?\d+(?:\.\
 const TAG_FRAMES: ReadonlyArray<[RegExp, FrameName]> = [
   [/^(?:full body|fullbody|wide shot|very wide shot)$/, 'full'],
   [/^cowboy shot$/, 'cowboy'],
-  [/^upper ?body shot$/, 'upperShot'],
-  [/^upper ?body(?: (?:view|portrait|framing))?$/, 'upper'],
   [/^lower ?body(?: (?:shot|view))?$/, 'lower'],
-  [/^portrait$/, 'portrait'],
-  [/^face focus$/, 'faceFocus'],
   [/^(?:headshot|face close up)$/, 'face'],
   [/^(?:eye focus|eyes focus)$/, 'eyes'],
   [/^(?:mouth focus|lip focus|lips focus|tongue focus)$/, 'mouth'],
@@ -253,7 +243,7 @@ export function frameFromTags(...values: unknown[]): FrameDecision {
  * them; a comic cut of the kind upperbody; the framing tags among their own tags; the shot's camera, when they are
  * the only one in it. None of them: null, all of them shows.
  *
- * This reading is always on. 구도에 맞는 태그만 only decides whether the tagger is asked to write `frame`.
+ * The generation caller controls whether to resolve a view.
  */
 export function resolveView(
   char: { frame?: unknown; pose?: unknown; action?: unknown; gaze?: unknown; left_hand?: unknown; right_hand?: unknown } | null | undefined,
@@ -261,7 +251,7 @@ export function resolveView(
 ): Frame | null {
   const own = decideFrame(char?.frame);
   if (own.decided) return own.frame;
-  if (ctx.upperCut) return frameOf('upper');
+  if (ctx.upperCut) return frameOf('only upper');
   const said = frameFromTags(char?.pose, char?.action, char?.gaze, char?.left_hand, char?.right_hand);
   if (said.decided) return said.frame;
   if (ctx.alone) { const camera = frameFromTags(ctx.camera); if (camera.decided) return camera.frame; }
@@ -308,9 +298,9 @@ const SPOT_FOCUS: Record<FrameSpot, string> = { eyes: 'eye focus', mouth: 'mouth
 
 /**
  * The Danbooru tags that draw a view: what a tagger used to write itself (`close-up`, `upperbody`) for a comic cut,
- * and no longer needs to. A cowboy shot and a full body say nothing here: they are what a cut is without one.
+ * and no longer needs to. A full body needs no extra tag.
  */
-export function framingTags(frame: Frame | null): string {
+export function framingTags(frame: Frame | null, caption = ''): string {
   if (!frame) return '';
   const tags: string[] = [];
   const whole = (part: FramePart): boolean => showsWhole(frame, part);
@@ -319,17 +309,19 @@ export function framingTags(frame: Frame | null): string {
   // Neck down: the whole body less its head (not the viewpoint person's, whose head is never drawn anyway).
   if (whole('upper') && whole('lower') && !torso && !frame.pov) tags.push('head out of frame');
   else if (whole('lower') && torso) tags.push(whole('feet') ? '' : 'cowboy shot');
-  else if (torso) tags.push('upper body');
+  else if (torso) tags.push(frame.names.includes('onlyUpper') ? '2::upper body of frame::' : 'upper body');
   else if (whole('lower')) tags.push('lower body');
-  else if (whole('upper')) tags.push('close-up', 'breast focus');
+  else if (whole('upper')) tags.push('close-up', 'chest focus');
   // A spot is closed in on, whatever is joined to it (`mouth, hair`): a portrait would bring the eyes back.
   else if (spots.length) tags.push('close-up');
-  else if (whole('face') || whole('hair')) tags.push('close-up', 'portrait');
+  else if (whole('face')) tags.push('close-up', 'face focus');
+  else if (whole('hair')) tags.push('close-up', 'hair focus');
   else if (whole('feet')) tags.push('close-up', 'foot focus');
   else if (whole('hands')) tags.push('close-up', 'hand focus');
   tags.push(...spots.map(spot => SPOT_FOCUS[spot]));
   if (frame.back) tags.push('from behind');
-  return tags.filter(Boolean).join(', ');
+  const existing = new Set(splitTagTokens(caption).map(tagWord));
+  return tags.filter(tag => tag && !existing.has(tagWord(tag))).join(', ');
 }
 
 /** POV switched off: `pov` in a frame a model wrote anyway is not said (the framing beside it stands). */

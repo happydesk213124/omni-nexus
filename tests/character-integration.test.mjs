@@ -130,9 +130,13 @@ test('compact scene rules retain required contracts and conditionally include fe
   for(const term of ['new_characters','hair_style','eye_color','source','target','mutual','wear_state','indoor','outdoor','paragraph','line','aspect']) assert.ok(plain.includes(term),term);
   assert.match(plain,/NOT line|NOT shot order/);
   assert.doesNotMatch(plain,/## Costumes \(enabled\)|## Speech|center_x|comic_page/);
-  config.card={...config.card,costume:true,nai_use_coords:true,nai5_speech:true,comic_gen:true,comic_llm_batch:'with_main'};
+  config.card={...config.card,costume:true,nai_use_coords:true,nai5_speech:true,comic_gen:true,frame_tags:false,comic_llm_batch:'with_main'};
   api.setConfig(config);
   const enabled=await textOf();
+  assert.equal(enabled.split('## Frame (').length, 2);
+  assert.match(enabled, /only upper/);
+  assert.match(enabled, /normal, background, object or cross_section/);
+  assert.doesNotMatch(enabled, /- closeup:|- upperbody:|Close-up character tags ON|background: base = "2::no humans/);
   for(const term of ['## Costumes (enabled)','new_costumes','[base]','center_x','speech_lang','comic_page','cut_kind']) assert.ok(enabled.includes(term),term);
   assert.doesNotMatch(readFileSync('prompts/format.txt','utf8'), /y_percent/);
   const core=['tagger','format','appearance_inject','character_common'].map(key=>readFileSync(`prompts/${key}.txt`,'utf8'));

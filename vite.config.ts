@@ -49,7 +49,7 @@ const PROMPTS_DIR = resolve(configRoot, 'prompts');
 const PLUGIN_ID = 'omni-nexus';
 const VENDOR_PLUGIN_ID_NEEDLE = 'var Zt = "inlay-nexus-native"';
 const VENDOR_PLUGIN_ID_PATCH = `var Zt = "${PLUGIN_ID}"`;
-const PLUGIN_VERSION = '2.1.2';
+const PLUGIN_VERSION = '2.1.3';
 
 /** The version string the frozen UI bundle hardcodes for its footer. */
 const VENDOR_VERSION_NEEDLE = 'He = "1.3.0"';
@@ -414,8 +414,6 @@ const VENDOR_NATURAL_BASE_CT_PATCH =
       auto_aspect: document.getElementById("nx-auto-aspect") ? ee("nx-auto-aspect") : !!e.auto_aspect,
       comic_gen: document.getElementById("nx-comic-gen") ? (N("nx-comic-gen") === "on" ? "on" : "off") : (e.comic_gen === "on" || e.comic_gen === !0 ? "on" : "off"),
       comic_natural_supplement: document.getElementById("nx-comic-natural-supplement") ? ee("nx-comic-natural-supplement") : e.comic_natural_supplement === !0,
-      comic_closeup_character_half: document.getElementById("nx-comic-character-half") ? ee("nx-comic-character-half") : e.comic_closeup_character_half === !0,
-      comic_closeup_character_weight: document.getElementById("nx-comic-character-weight") ? (() => { const r = N("nx-comic-character-weight"), n = r == null || String(r).trim() === "" ? 0.5 : Number(r); return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0.5; })() : (e.comic_closeup_character_weight ?? 0.5),
       comic_llm_batch: document.getElementById("nx-comic-llm-batch") ? (N("nx-comic-llm-batch") === "per_shot" ? "per_shot" : N("nx-comic-llm-batch") === "with_main" ? "with_main" : "once") : (e.comic_llm_batch === "per_shot" ? "per_shot" : e.comic_llm_batch === "with_main" ? "with_main" : "once"),
       comic_schedule: document.getElementById("nx-comic-schedule") ? (N("nx-comic-schedule") === "wait_taggers" ? "wait_taggers" : "overlap") : (e.comic_schedule === "wait_taggers" ? "wait_taggers" : "overlap"),
       comic_max_pages: e.comic_max_pages ?? 2,
@@ -1002,6 +1000,16 @@ const VENDOR_CURATION_PANEL_PATCH =
         <div class="card">
           <strong>Omni Nexus 업데이트 내역</strong>
           <div class="muted" style="margin-top:8px">정식 출시 안내와 주요 기능을 먼저 확인하세요. 이전 개발 버전 기록은 아래에서 펼칠 수 있습니다.</div>
+        </div>
+        <div class="card" style="margin-top:14px">
+          <strong>2.1.3 · 삽화와 만화 구도 · 사물 컷</strong>
+          <div class="muted" style="margin-top:8px">2026.12.15 · 인물마다 보이는 범위에 맞춰 구도와 옷을 정하고, 만화에서 사물만 따로 보여 줄 수 있어요.</div>
+          <ul style="margin:10px 0 0;padding-left:18px;line-height:1.55;color:#c9d4e6;font-size:13px">
+            <li><strong>상반신</strong>: upper는 하의와 스타킹을 유지하고 하체 외형과 신발은 뺍니다. 허리 아래가 보이지 않을 때는 only upper를 씁니다.</li>
+            <li><strong>구도</strong>: 만화를 켜면 화면에 보이는 것만 규칙도 적용됩니다. 얼굴과 머리카락, 가슴을 각각 face focus, hair focus, chest focus로 구분합니다.</li>
+            <li><strong>사물 컷</strong>: 물건만 나오는 컷은 object, 배경만 나오는 컷은 background로 인물을 제외합니다.</li>
+            <li><strong>클로즈업</strong>: 만화의 자동 캐릭터 태그 약화 옵션을 없앴습니다. 태그 스튜디오에서 직접 조절한 강조는 유지됩니다.</li>
+          </ul>
         </div>
         <div class="card" style="margin-top:14px">
           <strong>2.1.2 · 노트 저장 위치 · 조건 태그 · 크게보기 ‹ ›</strong>
@@ -4131,9 +4139,6 @@ const VENDOR_CARD_TAB_SPLIT_CLOSE_PATCH = `            <input id="nx-preset-file
               </select>
             </label>
             <label class="toggle-row"><input type="checkbox" id="nx-comic-natural-supplement" \${i.comic_natural_supplement === !0 ? "checked" : ""}><span>자연어 보충 설명</span></label>
-            <label class="toggle-row"><input type="checkbox" id="nx-comic-character-half" \${i.comic_closeup_character_half === !0 ? "checked" : ""}><span>close-up 캐릭터 태그 약화</span></label>
-            <textarea id="nx-comic-character-weight" rows="1" inputmode="decimal" aria-label="close-up 외형 가중치">\${h(i.comic_closeup_character_weight ?? 0.5)}</textarea>
-            <div class="muted">선행 외형의 강조를 제거하고 입력한 가중치(0~1)로 감쌉니다. 코스튬·옷 상태·후행의 강조는 유지합니다. 기본 끄기.</div>
             <label data-nx-help-id="nx-comic-schedule"><span>생성 순서</span>
               <select id="nx-comic-schedule">
                 <option value="overlap" \${comicSched === "overlap" ? "selected" : ""}>겹쳐 생성</option>
@@ -16051,7 +16056,7 @@ const VENDOR_HEAD_HELP_DEFAULT_NEEDLE =
 const VENDOR_HEAD_HELP_DEFAULT_PATCH =
   `  const HEAD_HELP_DEFAULT = {
     title: "${PLUGIN_VERSION}",
-    body: "2.1.2 · 노트 저장 위치 · 조건 태그 · 크게보기 ‹ › · 2.1.1 · Risu 권한 · 인레이 저장 · 성기 칸 · 2.1.0 · 저장하는 곳 · 인레이 저장소 · 2.0.25 · 더 가볍게 · 퀄리티 향상 둘로 · 2.0.24 · ComfyUI 참고 그림 올리기 오류 고침 · 2.0.23 · 캐시가 잘 걸리게: 안 바뀌는 글을 앞에 · 2.0.22 · 더 가볍게: 답장이 써지는 동안 · 그림 · 채팅 ▶ · 2.0.21 · 목소리를 정한 캐릭터도: 대사 앞 이모지로, 줄마다 · 2.0.20 · 말로 시키는 캐릭터 정리 · 귀로 고른 기본 목소리 · 2.0.19 · 답장 쓰는 중에도 바로 재생 · 기본 목소리 더 쉽게 · 2.0.18 · ComfyUI 도움말 · 이름 없는 큰따옴표 · 2.0.17 · 기본 목소리 48칸 · 기본 억양 고르기 · 2.0.16 · 크게 보기에서 그림 넘기기 · 이름 없는 대사 읽기 · 2.0.15 · 로어북 관리 및 가져오기 · 캐릭터 불러오기 빠르게 · 스타일 바로가기 · 2.0.14 · 목록 활성화 스위치 · 끌어 옮기기 · 탭 묶기 · TTS 작가의 노트 · 2.0.13 · 옴니 뷰어 렉 줄이기 · 표정 그리기 순번 · 캐릭터 바 목소리 줄 · 2.0.12 · 캐릭터 수정 빨라짐 · 닫으면 설정창도 닫힘 · 2.0.11 · 캐릭터 목록 · 노트 인물 탭 빨라짐 · 2.0.10 · 말로 고치기 팝업 · 목소리 성별 · 뷰어 전체화면 · 2.0.9 · 노트 소리 탭 · 성 · 이름 칸 · Fish s3 · 2.0.8 · NAI 버전 한 줄 · 표정 배경 한 번에 · 표정 테두리 · 2.0.7 · 외형 탭 새 배치 · 빠른 설정 삽화 스위치 · 2.0.6 · 얼굴 구도 상의 · frame 목 아래 · 코스튬 빈칸 · 2.0.5 · 작가의 노트 스타일 저장 · 구도별 옷 바로잡음 · 2.0.4 · 구도별 옷 · 자세 태그 · 표정 편집 별칭 · 2.0.3 · 캐릭터 파일 내보내기·불러오기 · 목소리 카드 없이 표정 · 페르소나 타일 · 안 쓰는 기억 정리 · PC 폭 · 2.0.2 · 그림 창 · 기본 목소리 빠르기 · 참고 그림 고침 · 2.0.1 · 목소리 엔진 둘 더 · 표정 편집 · 다른 채팅 · POV 스위치 · 2.0.0 · 2.0.0 · 새 설정창과 Omni 창 · 1.6.9 · 캐릭터 목록 저장 위치(로어북 · 플러그인 저장소) · 고아 메모리 정리 · 전역 로스터 폴더 · 타일 Shift·Ctrl+클릭 · Gemini·ElevenLabs 목소리 다중선택 · 스트리밍 태그 블록 괄호([[ ]] · ⟦ ⟧ · %% · $$ · @@) · 1.6.8 · 스타일 프리셋도 캐릭터처럼 끌기(보라색 줄이 그림 위에) · 꾹 눌러 메뉴 0.25초 단축 · Character assets unavailable 오류 수정 · 1.6.7 · 📁 폴더(삽화 캐릭터·스타일 프리셋, 끌어서 옮기기·순서 바꾸기) · 폴더 공통 태그·폴더 메모 · ElevenLabs TTS(네 번째 음성 엔진) · 대사 중간 감정 태그 · 생각 에코 · 텍스트 대사도 같이 강조하기 · 1.6.6 · ⭐ 즐겨찾기(채팅 그림·크게보기) · ✕ 채팅에서 그림 빼기 · 이미지 탐색 타일 수정 · 뷰어 다시 열어도 삽화·BGM 유지 · 1.6.5 · Gemini TTS(세 번째 음성 엔진) · 효과음 설명 붙이기·JEV 후보 255개 · 감정 에셋 자동 누끼·편집 · 새 채팅에 예전 캐릭터가 나오던 문제 수정 · 1.6.0 · Irodori TTS(내 PC 음성 엔진)·목소리 프리셋 · ComfyUI MOSS 레이아웃과 받은 그대로 저장 · 1.5.3 · 1.5.3 · 음성 선택이 임베딩이면 새 화자도 LLM 없이 이모지·로어북으로 목소리 · 1.5.2 · 첫 채팅에서도 🟪·옴니 뷰어의 ✒️로 세션 작가의 노트 · 1.5.1 · 감정 에셋 nude는 삽화와 같은 노출 태그 + nsfw · 빼기 기본값 줄임, 기본값으로 버튼 · 첫 채팅에서도 세션 작가의 노트 · 1.5.0 · 쓰고 싶은 것만 켜세요(삽화만·TTS만·소리만 가능) · ⚡ 빠른 설정 새로 · BGM·효과음·목소리 고르기 개선 · 속도·배터리 · 1.4.16 · BGM이 같은 곡만 돌지 않게: 태그가 겹치는 곡 최대 10곡 중에서 큐 뒤 400자(임베딩)와 곡의 「상황」으로 고르고, 임베딩이 없으면 그중 무작위 · 예제 187곡에 상황 추가 · 1.4.15 · ⚡ 빠른 설정 새로 만듦: 창 크기 고정·단계 목록·BGM/효과음 따로·이미지 수와 만화 비율 더 잘게·API 키는 필요한 것만, 👁와 확인 버튼 · 1.4.14 · 효과음 「임베딩만」·앞뒤 문단과 상황으로 고르기·예제 효과음에 의성어·상황, 18개 추가·ElevenLabs 묶음 만들기·같은 봇 캐릭터끼리 목소리 안 겹침·태그는 영어로, 기본 음성은 영어 이름과 함께 · 1.4.13 · 속도·배터리 최적화: 시작할 때 채팅을 읽지 않음·그림 생성 중 봇 읽기 26→3번·스타일을 페이지에 한 번만·바로가기툴 Lua 트리거를 정규식으로·TTS/BGM 꺼지면 채팅 감시 안 함 · 1.4.12 · LLM이 등록된 코스튬을 못 바꿈([base], 태그로 그 그림만 추가)·전역 캐릭터는 현재 페르소나만(UserInfo 아래 토글)·전역 캐릭터를 현재 챗으로 이동(여러 명 가능)·TTS에 JEV 작가의 노트·첫 대사 이모지에서 학생은 어린이로 안 잡힘·감정 에셋 태그 빼기 칸과 무기/기타 빼기 스위치 · 1.4.11 · 스트리밍에서 이 채팅에 안 나온 전역 캐릭터는 명단에서 제외(깡통봇 엑스트라 방지)·POV 시점 인물은 LLM이 고른 것만(옷 상태 태그 없음, completely만 nude)·생성 옵션에 Effort(모델 설정과 같은 값)·프리셋 참고컷 태그 변경"
+    body: "2.1.3 · 삽화와 만화 구도 · 사물 컷 · 2.1.2 · 노트 저장 위치 · 조건 태그 · 크게보기 ‹ › · 2.1.1 · Risu 권한 · 인레이 저장 · 성기 칸 · 2.1.0 · 저장하는 곳 · 인레이 저장소 · 2.0.25 · 더 가볍게 · 퀄리티 향상 둘로 · 2.0.24 · ComfyUI 참고 그림 올리기 오류 고침 · 2.0.23 · 캐시가 잘 걸리게: 안 바뀌는 글을 앞에 · 2.0.22 · 더 가볍게: 답장이 써지는 동안 · 그림 · 채팅 ▶ · 2.0.21 · 목소리를 정한 캐릭터도: 대사 앞 이모지로, 줄마다 · 2.0.20 · 말로 시키는 캐릭터 정리 · 귀로 고른 기본 목소리 · 2.0.19 · 답장 쓰는 중에도 바로 재생 · 기본 목소리 더 쉽게 · 2.0.18 · ComfyUI 도움말 · 이름 없는 큰따옴표 · 2.0.17 · 기본 목소리 48칸 · 기본 억양 고르기 · 2.0.16 · 크게 보기에서 그림 넘기기 · 이름 없는 대사 읽기 · 2.0.15 · 로어북 관리 및 가져오기 · 캐릭터 불러오기 빠르게 · 스타일 바로가기 · 2.0.14 · 목록 활성화 스위치 · 끌어 옮기기 · 탭 묶기 · TTS 작가의 노트 · 2.0.13 · 옴니 뷰어 렉 줄이기 · 표정 그리기 순번 · 캐릭터 바 목소리 줄 · 2.0.12 · 캐릭터 수정 빨라짐 · 닫으면 설정창도 닫힘 · 2.0.11 · 캐릭터 목록 · 노트 인물 탭 빨라짐 · 2.0.10 · 말로 고치기 팝업 · 목소리 성별 · 뷰어 전체화면 · 2.0.9 · 노트 소리 탭 · 성 · 이름 칸 · Fish s3 · 2.0.8 · NAI 버전 한 줄 · 표정 배경 한 번에 · 표정 테두리 · 2.0.7 · 외형 탭 새 배치 · 빠른 설정 삽화 스위치 · 2.0.6 · 얼굴 구도 상의 · frame 목 아래 · 코스튬 빈칸 · 2.0.5 · 작가의 노트 스타일 저장 · 구도별 옷 바로잡음 · 2.0.4 · 구도별 옷 · 자세 태그 · 표정 편집 별칭 · 2.0.3 · 캐릭터 파일 내보내기·불러오기 · 목소리 카드 없이 표정 · 페르소나 타일 · 안 쓰는 기억 정리 · PC 폭 · 2.0.2 · 그림 창 · 기본 목소리 빠르기 · 참고 그림 고침 · 2.0.1 · 목소리 엔진 둘 더 · 표정 편집 · 다른 채팅 · POV 스위치 · 2.0.0 · 2.0.0 · 새 설정창과 Omni 창 · 1.6.9 · 캐릭터 목록 저장 위치(로어북 · 플러그인 저장소) · 고아 메모리 정리 · 전역 로스터 폴더 · 타일 Shift·Ctrl+클릭 · Gemini·ElevenLabs 목소리 다중선택 · 스트리밍 태그 블록 괄호([[ ]] · ⟦ ⟧ · %% · $$ · @@) · 1.6.8 · 스타일 프리셋도 캐릭터처럼 끌기(보라색 줄이 그림 위에) · 꾹 눌러 메뉴 0.25초 단축 · Character assets unavailable 오류 수정 · 1.6.7 · 📁 폴더(삽화 캐릭터·스타일 프리셋, 끌어서 옮기기·순서 바꾸기) · 폴더 공통 태그·폴더 메모 · ElevenLabs TTS(네 번째 음성 엔진) · 대사 중간 감정 태그 · 생각 에코 · 텍스트 대사도 같이 강조하기 · 1.6.6 · ⭐ 즐겨찾기(채팅 그림·크게보기) · ✕ 채팅에서 그림 빼기 · 이미지 탐색 타일 수정 · 뷰어 다시 열어도 삽화·BGM 유지 · 1.6.5 · Gemini TTS(세 번째 음성 엔진) · 효과음 설명 붙이기·JEV 후보 255개 · 감정 에셋 자동 누끼·편집 · 새 채팅에 예전 캐릭터가 나오던 문제 수정 · 1.6.0 · Irodori TTS(내 PC 음성 엔진)·목소리 프리셋 · ComfyUI MOSS 레이아웃과 받은 그대로 저장 · 1.5.3 · 1.5.3 · 음성 선택이 임베딩이면 새 화자도 LLM 없이 이모지·로어북으로 목소리 · 1.5.2 · 첫 채팅에서도 🟪·옴니 뷰어의 ✒️로 세션 작가의 노트 · 1.5.1 · 감정 에셋 nude는 삽화와 같은 노출 태그 + nsfw · 빼기 기본값 줄임, 기본값으로 버튼 · 첫 채팅에서도 세션 작가의 노트 · 1.5.0 · 쓰고 싶은 것만 켜세요(삽화만·TTS만·소리만 가능) · ⚡ 빠른 설정 새로 · BGM·효과음·목소리 고르기 개선 · 속도·배터리 · 1.4.16 · BGM이 같은 곡만 돌지 않게: 태그가 겹치는 곡 최대 10곡 중에서 큐 뒤 400자(임베딩)와 곡의 「상황」으로 고르고, 임베딩이 없으면 그중 무작위 · 예제 187곡에 상황 추가 · 1.4.15 · ⚡ 빠른 설정 새로 만듦: 창 크기 고정·단계 목록·BGM/효과음 따로·이미지 수와 만화 비율 더 잘게·API 키는 필요한 것만, 👁와 확인 버튼 · 1.4.14 · 효과음 「임베딩만」·앞뒤 문단과 상황으로 고르기·예제 효과음에 의성어·상황, 18개 추가·ElevenLabs 묶음 만들기·같은 봇 캐릭터끼리 목소리 안 겹침·태그는 영어로, 기본 음성은 영어 이름과 함께 · 1.4.13 · 속도·배터리 최적화: 시작할 때 채팅을 읽지 않음·그림 생성 중 봇 읽기 26→3번·스타일을 페이지에 한 번만·바로가기툴 Lua 트리거를 정규식으로·TTS/BGM 꺼지면 채팅 감시 안 함 · 1.4.12 · LLM이 등록된 코스튬을 못 바꿈([base], 태그로 그 그림만 추가)·전역 캐릭터는 현재 페르소나만(UserInfo 아래 토글)·전역 캐릭터를 현재 챗으로 이동(여러 명 가능)·TTS에 JEV 작가의 노트·첫 대사 이모지에서 학생은 어린이로 안 잡힘·감정 에셋 태그 빼기 칸과 무기/기타 빼기 스위치 · 1.4.11 · 스트리밍에서 이 채팅에 안 나온 전역 캐릭터는 명단에서 제외(깡통봇 엑스트라 방지)·POV 시점 인물은 LLM이 고른 것만(옷 상태 태그 없음, completely만 nude)·생성 옵션에 Effort(모델 설정과 같은 값)·프리셋 참고컷 태그 변경"
   };`;
 
 /** Message select gesture: options + help + save + reader. */

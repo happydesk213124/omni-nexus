@@ -65,27 +65,21 @@ test('a close-up cut is dressed as its person is, in what it shows of them; a cr
   // (Someone under 18: tests/underage-guard.test.mjs, every path in one place.)
 });
 
-test('upper body among their tags is the upper framing: every spelling, and nothing below the waist; upper body shot holds back only the feet', () => {
+test('composition words do not remove stored clothing without a frame', () => {
   const who = { name: 'A', gender: 'girl', appearance: 'girl, pale skin, thick thighs', hair_color: 'silver hair', eye_color: 'red eyes', attire: 'white shirt, boots, black gloves', bottoms: 'black skirt, pantyhose',
     shoes: 'sneakers', lower_body: 'fox tail', upper_body: 'wings', hands: 'red nails' };
-  for (const said of ['upper body', '2::upper body::', '{upper body}', 'upper_body', 'upperbody', 'upper-body', 'Upper Body']) {
+  for (const said of ['upper body', '2::upper body::', '{upper body}', 'upper_body', 'upperbody', 'upper-body', 'Upper Body',
+    'upper body shot', 'upperbody shot', 'upperbodyshot', 'Upper_Body_Shot', 'portrait', 'face focus']) {
     const text = api.composeCharacterCaptionTags(who, { action: `${said}, smile` });
-    assert.ok(has(text, 'white shirt', 'black gloves', 'red nails', 'wings', 'silver hair', 'red eyes', 'pale skin', 'smile'), `${said}: ${text}`);
-    assert.ok(hasNone(text, 'black skirt', 'pantyhose', 'boots', 'sneakers', 'fox tail', 'thick thighs'), `${said}: ${text}`);
-  }
-  // upper body shot: the thighs are often in it (sitting, a hand in the lap), so the skirt and the pantyhose go, as in a cowboy shot.
-  for (const said of ['upper body shot', 'upperbody shot', 'Upper_Body_Shot']) {
-    const text = api.composeCharacterCaptionTags(who, { action: `${said}, smile` });
-    assert.ok(has(text, 'white shirt', 'black gloves', 'red nails', 'wings', 'silver hair', 'red eyes', 'pale skin', 'smile', 'black skirt', 'pantyhose', 'fox tail', 'thick thighs'), `${said}: ${text}`);
-    assert.ok(hasNone(text, 'boots', 'sneakers'), `${said}: ${text}`);
+    assert.ok(has(text, 'white shirt', 'black gloves', 'red nails', 'wings', 'silver hair', 'red eyes', 'pale skin', 'smile', 'black skirt', 'pantyhose', 'fox tail', 'thick thighs', 'boots', 'sneakers'), text);
   }
   // Not that tag: everything goes.
   for (const said of ['smile', 'upper teeth', 'body blush', 'upper body focus on hands']) {
     assert.ok(has(api.composeCharacterCaptionTags(who, { action: said }), 'black skirt', 'sneakers', 'fox tail'), said);
   }
   // Below the waist an undress state says nothing either.
-  assert.ok(hasNone(api.composeCharacterCaptionTags(who, { action: 'upper body', wear_state: 'nude' }), 'pussy'));
-  assert.ok(has(api.composeCharacterCaptionTags(who, { action: 'upper body', wear_state: 'nude' }), 'nipples'));
+  assert.ok(hasNone(api.composeCharacterCaptionTags(who, { frame: 'only upper', action: 'upper body', wear_state: 'nude' }), 'pussy'));
+  assert.ok(has(api.composeCharacterCaptionTags(who, { frame: 'only upper', action: 'upper body', wear_state: 'nude' }), 'nipples'));
   // A frame the tagger wrote is the one that counts.
   assert.ok(has(api.composeCharacterCaptionTags(who, { action: 'upper body', frame: 'lower' }), 'black skirt', 'fox tail'));
 });

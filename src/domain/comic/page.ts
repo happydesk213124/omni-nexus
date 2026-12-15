@@ -27,9 +27,9 @@ export function takeComicGenerationSlots<T>(slots: readonly T[] | null | undefin
   return (Array.isArray(slots) ? slots.slice() : []).slice(0, COMIC_SLOT_MAX);
 }
 
-export type ComicCutKind = 'normal' | 'background' | 'closeup' | 'cross_section' | 'upperbody';
+export type ComicCutKind = 'normal' | 'background' | 'object' | 'closeup' | 'cross_section' | 'upperbody';
 
-const CUT_KINDS: readonly ComicCutKind[] = ['normal', 'background', 'closeup', 'cross_section', 'upperbody'];
+const CUT_KINDS: readonly ComicCutKind[] = ['normal', 'background', 'object', 'closeup', 'cross_section', 'upperbody'];
 
 export function normalizeComicCutKind(value: unknown): ComicCutKind {
   const text = cleanText(value, 40).toLowerCase().replace(/[\s-]+/g, '_');
@@ -44,6 +44,7 @@ export function normalizeComicCutKind(value: unknown): ComicCutKind {
 const CUT_LABELS: Record<ComicCutKind, string> = {
   normal: 'scene',
   background: 'scenery',
+  object: 'object',
   closeup: 'close-up scene',
   cross_section: 'cross-section scene',
   upperbody: 'upperbody scene',
@@ -146,8 +147,8 @@ function readCut(raw: unknown): ComicCut | null {
     .replace(/\b2::\s*(upper(?:_|\s+)?body)\s*::/gi, '$1');
   const charsRaw = Array.isArray(row.characters) ? row.characters : Array.isArray(row.slots) ? row.slots : [];
   const characters: ComicCutCharacter[] = [];
-  // Background cuts never hold people — drop strays so the caption list stays clean.
-  if (cut_kind !== 'background') {
+  // Background and object cuts never hold people — drop strays so the caption list stays clean.
+  if (cut_kind !== 'background' && cut_kind !== 'object') {
     for (const c of charsRaw) {
       const ch = readCutCharacter(c);
       if (ch) characters.push(ch);

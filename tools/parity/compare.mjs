@@ -504,12 +504,6 @@ function expectedAssetChange(a,b,at) {
   // Neutral place weighting adds a saved default without changing old prompts;
   // settings.location_weight asserts decimal persistence and export explicitly.
   if (/\.value\.(?:settings|json)\.card\.location_tag_weight$/.test(at)) return a === undefined && b === 1;
-  // Closeup half captions are opt-in; the scenario asserts persistence/export,
-  // all three tagger modes, wardrobe continuity and reopened image metadata.
-  if (/\.value\.(?:settings|json)\.card\.comic_closeup_character_half$/.test(at)) return a === undefined && b === false;
-  // Numeric closeup weight defaults to 0.5; the closeup scenario verifies zero,
-  // decimal generation, settings persistence/export and the reopened recipe.
-  if (/\.value\.(?:settings|json)\.card\.comic_closeup_character_weight$/.test(at)) return a === undefined && b === 0.5;
   // New overlay preference; its scenario asserts on/off persistence and export.
   // Keep every addition visible and reject values other than the restored default.
   if (/\.value\.(?:settings|json)\.card\.studio_coords_visible$/.test(at)) return a === undefined && b === true;

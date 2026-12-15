@@ -48,7 +48,7 @@ const QUALITY = `Goal: intensely arousing images with striking composition and m
 4 Character tags:
 - appearance: always hair_color + hair_style (unknown: infer, blue clothes -> blue hair); never expressions.
 - expression/gaze/pose -> action ("looking at brown hair boy").
-- bottoms fully out of the picture -> 2::upper body:: in action; bottoms may show -> "upper body shot" instead.
+- With frames on, use "only upper" for a strict waist crop, "upper" if bottoms may show.
 - seen from behind -> 2::back head::, 2::back view:: in action.
 - register every new character/animal/creature/monster; original = Danbooru "character (series)".
 5 Contact: source = performer, target = receiver, the EXACT same English verb (no passive, no names, never "being sucked"); mutual = both at once. Expression/gaze/posture stay in action; no unmentioned acts.
@@ -126,12 +126,19 @@ export function noteWordingKey(text: unknown): string {
   return `${note.length}:${(hash >>> 0).toString(36)}`;
 }
 /**
- * Every wording 퀄리티 향상 shipped with before this one (six: five from its first to the ten points, and the eleven
- * points of 2026-12-13 before 11 put `head out of frame` in the person's own action). Picking an example
+ * Every wording 퀄리티 향상 shipped with before this one. Picking an example
  * copies its text into the note, so a reworded example never reached a note picked earlier. A note that is one of these
  * letter for letter is that copy, untouched: it takes the wording of now (services/author-note-presets.ts). A note
  * edited by one letter is the user's own writing, matches none and is left alone.
  */
-const QUALITY_FORMER: ReadonlySet<string> = new Set(['1484:196ijq1', '1625:kv40mt', '1717:1ccoaxs', '1843:139mwo7', '2622:a8yw88', '2651:a8j4yj']);
+const QUALITY_FORMER: ReadonlySet<string> = new Set(['2693:1kbg58c', '1484:196ijq1', '1625:kv40mt', '1717:1ccoaxs', '1843:139mwo7', '2622:a8yw88', '2651:a8j4yj']);
 export const QUALITY_EXAMPLE_ID = 'example-quality';
 export const isFormerQualityNote = (text: unknown): boolean => QUALITY_FORMER.has(noteWordingKey(text));
+
+/** Only refresh the combined preset when both its old main text and unchanged section match. */
+export function formerQualityPick(text: string): string {
+  const note = text.replace(/\r\n/g, '\n').trim();
+  if (isFormerQualityNote(note)) return QUALITY_EXAMPLE_ID;
+  const suffix = '\n' + QUALITY_SECTION;
+  return note.endsWith(suffix) && isFormerQualityNote(note.slice(0, -suffix.length)) ? 'example-quality-section' : '';
+}

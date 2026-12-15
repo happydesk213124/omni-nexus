@@ -86,7 +86,7 @@ Reference images: registration ≠ attachment; V4.5 only. No guaranteed identica
 설정 프리셋: general settings + four notes. 저장 needs the overwrite confirmation; select/import/duplicate ≠ 적용. 적용 keeps API connections and styles; other system prompts reset to default (export via 프롬프트 → 보내기 first). Not a full backup.
 
 [COMICS]
-만화 생성 on, nonzero 만화 생성 비율 (a limit, not a guarantee; 100 ≠ all comics); 만화 LLM 메시지 1회/샷마다/메인태거에 한번에; 겹쳐 생성/태거 전부 완료 후; 최대 페이지; aspect; steps etc.; 작가의 프롬프트; 자연어 보충 설명; close-up 캐릭터 태그 약화.
+만화 생성 on, nonzero 만화 생성 비율 (a limit, not a guarantee; 100 ≠ all comics); 만화 LLM 메시지 1회/샷마다/메인태거에 한번에; 겹쳐 생성/태거 전부 완료 후; 최대 페이지; aspect; steps etc.; 작가의 프롬프트; 자연어 보충 설명.
 Structure pages → cuts (1–6) → characters (≤6 entries per page). cut_kind: normal, background, closeup, cross_section, upperbody. Dialogue goes in a character's text, not base.
 
 [SHOT EDITING — 샷 태그 수정]

@@ -71,8 +71,16 @@ test('퀄리티 향상 reworded: a note still in its older wording, letter for l
   // The eleven points as shipped on 2026-12-13, before 11 put the tag in the person's own action.
   const ownAction = 'their own action has "head out of frame"; ';
   assert.ok(fresh.includes(`11 Head cut off (head out of frame): ${ownAction}natural`));
-  assert.equal(api.isFormerQualityNote(fresh.replace(ownAction, '')), true);
+  const previous = fresh.replace('With frames on, use "only upper" for a strict waist crop, "upper" if bottoms may show.',
+    'bottoms fully out of the picture -> 2::upper body:: in action; bottoms may show -> "upper body shot" instead.');
+  assert.equal(api.isFormerQualityNote(previous), true);
+  assert.equal(api.isFormerQualityNote(previous.replace(ownAction, '')), true);
   const start = async (note, picker) => { kv.clear(); await api.setPrompt('author_note', note); if (picker) await api.saveAuthorNotePresets(picker); };
+
+  const section = api.authorNotePresetExamples().find(row => row.id === 'example-quality-section');
+  await start(section.text.replace(fresh, previous), { custom: '', selected: section.id });
+  assert.equal(await api.refreshPickedExampleNote(), true);
+  assert.equal(await api.getPrompt('author_note'), section.text);
 
   // Picked, untouched: rewritten, 직접 입력 as it was, the pick as it was; a second start changes nothing.
   await start(former, { custom: 'my own rules', selected: 'example-quality' });

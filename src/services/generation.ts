@@ -38,7 +38,8 @@ import { linesSayUnderage, underageRules, withoutExposureTags } from '../domain/
 import { applyTagRules } from '../domain/tagging/tag-rules';
 import { castHasMinor } from './cast-ids';
 import { isViewpoint, viewpointMainTags } from '../domain/character/pov-hands';
-import { decideFrame, resolveView } from '../domain/character/frame';
+import { comicGenOn } from '../domain/comic/kind';
+import { decideFrame, resolveView, framingTags, withoutBodySpots } from '../domain/character/frame';
 import { frameShowsTorso, sceneActsInView } from '../domain/character/act-tags';
 import {
   characterIsUnderage,
@@ -296,7 +297,8 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   // reference goes for them (a person the tagger made the viewpoint is why only the others looked like themselves).
   if (viewers.length) dbg('nai.char_ref.viewpoint', { message: `시점 인물(POV): ${viewers.map(char => cleanText(char.name, 40) || '?').join(', ')} · 보이는 손 · 입 · 다리 · 발만 그려서 캡션 · 참고 그림 없음` });
   // What of each person the picture shows (frame.ts): the shot's camera speaks for someone who is alone in it.
-  const views = chars.map(char => resolveView(char, { camera: shot.camera, alone: chars.length === 1 }));
+  const useFrames = card.frame_tags !== false || comicGenOn(card);
+  const views = chars.map(char => !useFrames ? null : resolveView(char, { camera: shot.camera, alone: chars.length === 1 }));
   const n = Math.max(1, chars.length);
   const personMode = normalizePersonTagMode(card.person_tag_mode, card.auto_person_tags);
   // Only source of person-count tags: cast count (or solo), optionally wrapped N::…::
@@ -385,7 +387,10 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
     const char = chars[idx];
     const name = cleanText(char.name, 200);
     const stored = name ? resolveCharacter(name, roster) : null;
-    const prompt = joinTags(composeCharacterCaptionTags(stored, { ...char, frame: views[idx] ?? 'full' }, { ...card, beside_minor: minor }));
+    const view = views[idx] ?? null;
+    const looks = composeCharacterCaptionTags(stored, { ...char, frame: view ?? 'full' }, { ...card, beside_minor: minor });
+    const framing = decideFrame(char.frame).decided ? framingTags(minor ? withoutBodySpots(view) : view, looks) : '';
+    const prompt = joinTags(looks, minor ? withoutExposureTags(framing) : framing);
     const uc = cleanText(char.negative);
     const taggedX = readNaiCoord(char.center_x);
     const taggedY = readNaiCoord(char.center_y);
@@ -528,7 +533,10 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
   const naiaModel = modelToNaia(route.model || nai.model || 'nai-diffusion-5-full');
   if (nai.apply_quality_tags !== false) main += QUALITY_TAGS[naiaModel] || '';
   // A page of the viewpoint person's hands alone has a person in it.
-  main = appendNoHumansWhenNoCast(main, slots.length + viewers.length, card.no_humans_when_no_char);
+  // Scenery and object cuts already exclude cast. Never turn their absence into a page-wide instruction.
+  if (!cutLines.length || cutLines.some(cut => cut.cut_kind !== 'background' && cut.cut_kind !== 'object')) {
+    main = appendNoHumansWhenNoCast(main, slots.length + viewers.length, card.no_humans_when_no_char);
+  }
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 미성년으로 그려지는 캐릭터가 나오는 만화 페이지의 장면 태그 (underage.ts).
   // ╚══════════════════════════════════════════════════════════════════════════╝

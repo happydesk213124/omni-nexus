@@ -25,7 +25,7 @@ import { normalizeTagRules } from '../domain/tagging/tag-rules';
 import { acknowledgePromptDefault, hasPromptDefaultRevision } from './prompt-revisions';
 import { DEFAULT_CONFIG, RESET_FACTORY_CONFIG } from '../config/defaults';
 import { promptText } from '../config/prompts';
-import { applySettingsResetKeeps, exportSettings, importSettings, normalizeAutoReplyCharLimit, normalizeAutoReplyCharLimitEnabled, splitSettingsDocPrompts } from '../config/schema';
+import { applySettingsResetKeeps, dropRetiredComicWeight, exportSettings, importSettings, normalizeAutoReplyCharLimit, normalizeAutoReplyCharLimitEnabled, splitSettingsDocPrompts } from '../config/schema';
 import { PROMPT_KEYS, PROMPT_PACK, RETIRED_PROMPT_KEYS, VERSION } from '../core/constants';
 import { getEventCount, getFocusStage, getLastError, getLastStage } from '../core/debug';
 import type { ApiResult, StylePreset } from '../core/types';
@@ -550,6 +550,7 @@ export async function updateSettings(patch: Record<string, unknown>): Promise<Ap
   if (Object.keys(card).length) {
     // Replace arrays (presets) outright — deepMerge already does, but be explicit.
     const merged = deepMerge(cfg.card, card);
+    dropRetiredComicWeight(merged);
     if (Array.isArray(card.presets)) merged.presets = card.presets as StylePreset[];
     if ('active_preset_id' in card) merged.active_preset_id = card.active_preset_id as string;
     if ('custom_pos' in card) merged.custom_pos = card.custom_pos as string;

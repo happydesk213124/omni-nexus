@@ -7,7 +7,7 @@ import { GLOBAL_SCOPE } from '../core/constants.ts';
 import { cleanText, joinTags, splitTagTokens } from '../core/util/text.ts';
 import { peelMain, peelStudioCharFields, peelSpeechTail, splitStudioCostume, splitLookAndCostume } from './peel.ts';
 import { resolveCostumeWear } from '../domain/character/costume.ts';
-import { weightCharacterPrompt, stripCharacterEmphasis, readCharacterWeightGroup, normalizeCharacterWeight } from '../domain/prompt/character-weight';
+import { weightCharacterPrompt, stripCharacterEmphasis, readCharacterWeightGroup } from '../domain/prompt/character-weight';
 import { WEAR_STATES, parseWearState, wearTagsForWearState, wrapWearCatalogTags, type WearState } from '../domain/character/wear-state';
 
 export const CHAR_SLOTS: Array<[number, number]> = [
@@ -511,7 +511,7 @@ export function hydrateFromNai(args: {
       auto: false,
       lock: false,
       halfWeight: peeledChar.halfWeight,
-      appearanceWeight: peeledChar.appearanceWeight ?? normalizeCharacterWeight(cardCfg.comic_closeup_character_weight),
+      appearanceWeight: peeledChar.appearanceWeight ?? 0.5,
       wearState: studioCaptionWearState(caption, ch.wear_state ?? asRecord(ch.raw).wear_state),
       slim: { ...ch, prompt: undefined },
     };

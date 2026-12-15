@@ -7,7 +7,6 @@ import { TAGGER_LORE_CONTENT_LIMIT, TAGGER_LORE_LIMIT, TAGGER_MESSAGE_LIMIT, TAG
 import { scenePromptWithoutLegacyLooks } from '../domain/character/prompt-template';
 import { comicNaturalInstruction } from '../domain/comic/natural';
 import { comicPackForMainTagger } from '../domain/comic/main-pack';
-import { comicCloseupCharacterInstruction } from '../domain/comic/caption';
 import { frameHowTo, povHowTo, upgradeComicPrompt } from '../domain/character/frame-rules';
 import { normalizePovRatio, povThisReply } from '../domain/character/pov-share';
 import { bodyFieldsOf } from '../domain/character/body-fields';
@@ -598,7 +597,7 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
       : '',
     cardFlagOn(card.nai_use_coords, true) ? naiCoordsHowTo() : '',
     cardFlagOn(card.nai5_speech, false) ? naiSpeechHowTo() : '',
-    cardFlagOn(card.frame_tags, true) ? frameHowTo() : '',
+    comicGenOn(card) || cardFlagOn(card.frame_tags, true) ? frameHowTo() : '',
     // 내 시점's share is of replies, decided before anything is written (pov-share.ts says why never after).
     povNow ? povHowTo() : '',
     povNow && povShare < 100 ? POV_SHARE_RULE : '',
@@ -607,7 +606,6 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
     comicGenOn(card) ? comicKindHowTo(card.comic_gen_ratio, card.comic_aspect, withMain, inline) : '',
     comicPack,
     withMain ? comicNaturalInstruction(card.comic_natural_supplement === true) : '',
-    withMain ? comicCloseupCharacterInstruction(card.comic_closeup_character_half === true, card.comic_closeup_character_weight) : '',
     assetHow,
     placement,
   ].filter(Boolean).join('\n\n');

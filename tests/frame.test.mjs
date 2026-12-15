@@ -13,7 +13,7 @@ const built = await build({ stdin: { contents: `
   export { composeComicSlotCaption } from './src/domain/comic/caption.ts';
   export { parseComicPages } from './src/domain/comic/page.ts';
   export { migrateSettings } from './src/config/schema.ts';
-  export { buildGenerationForShot } from './src/services/generation.ts';
+  export { buildGenerationForShot, buildComicGenerationForShot } from './src/services/generation.ts';
   export { getConfig, setConfig } from './src/services/context.ts';
   export { taggerRules } from './src/services/tagger.ts';
   export { actNeeds } from './src/domain/character/act-tags.ts';
@@ -100,7 +100,12 @@ test('a framing sends the saved looks of what it shows, and nothing of the rest'
   // A portrait and an upper body shot send what a cowboy shot sends: everything but the feet.
   const upper = shot('upper');
   assert.ok(has(upper, 'silver hair', 'red eyes', 'large breasts', 'white shirt', 'gloves', 'glasses', 'hat', 'smile'), upper);
-  assert.ok(hasNone(upper, 'skirt', 'pantyhose', 'boots', 'thighs', 'tail'), upper);
+  assert.ok(has(upper, 'black skirt', 'pantyhose') && hasNone(upper, 'boots', 'thighs', 'tail'), upper);
+  const tight = shot('only upper');
+  assert.ok(has(tight, 'white shirt', 'red eyes', 'gloves') && hasNone(tight, 'skirt', 'pantyhose', 'boots', 'thighs', 'tail'), tight);
+  assert.equal(api.framingTags(api.frameOf('only upper')), '2::upper body of frame::');
+  assert.equal(api.framingTags(api.frameOf('upper')), 'upper body');
+  assert.equal(api.framingTags(api.frameOf('hair')), 'close-up, hair focus');
   for (const wide of ['portrait', 'upper body shot']) {
     const text = shot(wide);
     assert.ok(has(text, 'silver hair', 'red eyes', 'large breasts', 'white shirt', 'gloves', 'glasses', 'hat', 'smile', 'black skirt', 'pantyhose', 'thick thighs', 'fox tail', 'arms crossed'), `${wide}: ${text}`);
@@ -199,6 +204,20 @@ test('the viewpoint person\'s hands, legs and feet are each one tag, with what i
   assert.ok(hasNone(api.viewpointMainTags(man, { name: '준', frame: 'crotch, pov' }), 'legs', 'jeans'));
 });
 
+test('an item or a landscape alone has neither a character caption nor an automatic no humans tag', async () => {
+  const initial = api.getConfig();
+  try {
+    api.setConfig({ ...initial, card: { ...initial.card, comic_gen: 'on', no_humans_when_no_char: true } });
+    for (const [cut_kind, base] of [['object', 'paper talisman, red ink'], ['background', 'empty street']]) {
+      const [page] = api.parseComicPages({pages: [{cuts: [{cut_kind, base, characters: [{name: '하린'}]}]}]});
+      const plan = await api.buildComicGenerationForShot({shot: {kind: 'comic', comic_page: page, characters: page.slots}, roster: [woman]});
+      assert.equal(plan.meta.characters.length, 0);
+      assert.ok(plan.main.includes(base), plan.main);
+      assert.doesNotMatch(plan.main, /no humans|silver hair/);
+    }
+  } finally { api.setConfig(initial); }
+});
+
 test('a plan: the viewpoint person has no caption and no place in the count; the camera frames someone alone; the scene follows', async () => {
   const initial = api.getConfig();
   const shot = () => ({ kind: 'illustration', location: 'bedroom', camera: 'pov', characters: [
@@ -208,6 +227,19 @@ test('a plan: the viewpoint person has no caption and no place in the count; the
   const roster = [woman, man];
   const card = extra => ({ ...initial.card, pov_mode: true, person_tag_mode: 'gender', person_tag_solo: false, ...extra });
   try {
+    api.setConfig({ ...initial, card: card({}) });
+    for (const [frame_tags, comic_gen, active] of [[true, 'off', true], [false, 'on', true], [false, 'off', false]]) {
+      api.setConfig({ ...initial, card: card({ frame_tags, comic_gen }) });
+      for (const [frame, tag] of [['upper', 'upper body'], ['only upper', '2::upper body of frame::'], ['hair', 'hair focus'], ['face', 'face focus'], ['chest', 'chest focus']]) {
+        const char = { name: '하린', frame, action: 'standing' };
+        const plan = await api.buildGenerationForShot({ shot: {kind: 'illustration', characters: [char]}, roster });
+        const prompt = plan.meta.characters[0].prompt;
+        assert.equal(tags(prompt).includes(tag), active, prompt);
+        assert.equal(has(prompt, 'black skirt'), !active || frame === 'upper', prompt);
+        assert.equal(has(prompt, 'thick thighs'), !active, prompt);
+        if (active) assert.ok(tags(api.composeComicSlotCaption(woman, {...char, cut_kind: 'normal'})).includes(tag), tag);
+      }
+    }
     api.setConfig({ ...initial, card: card({}) });
     const on = await api.buildGenerationForShot({ shot: shot(), roster });
     assert.equal(on.meta.characters.length, 1);
@@ -266,13 +298,13 @@ test('what shows is decided once, by the first that says: the frame, their own f
   const parts = frame => frame ? [...frame.parts].sort().join(' ') : 'all';
   assert.equal(parts(api.resolveView({ frame: 'chest', action: 'upper body' })), 'upper', 'the frame first');
   assert.equal(parts(api.resolveView({ frame: 'full', action: 'upper body' })), 'all', 'full, said outright, is an answer');
-  assert.equal(parts(api.resolveView({ action: 'upper body, smile' }, { camera: 'full body', alone: true })), 'face hair hands upper', 'then their own tags');
+  assert.equal(parts(api.resolveView({ action: 'upper body, smile' }, { camera: 'full body', alone: true })), 'all', 'upper body in action does not narrow the frame');
   assert.equal(parts(api.resolveView({ action: 'smile' }, { camera: 'close-up, breast focus', alone: true })), 'upper', 'then the camera, for someone alone');
   assert.equal(parts(api.resolveView({ action: 'smile' }, { camera: 'close-up, breast focus', alone: false })), 'all');
   assert.equal(parts(api.resolveView({ action: 'smile' }, { upperCut: true })), 'face hair hands upper', 'a comic cut of the kind upperbody');
   assert.equal(parts(api.resolveView({ action: 'smile' })), 'all');
-  for (const [said, shown] of [['cowboy shot', 'face hair hands lower upper'], ['lower body', 'feet lower'], ['portrait', 'face hair'], ['foot focus', 'feet'], ['hand focus', 'hands'],
-    ['from behind', 'feet hair hands lower upper'], ['from behind, looking back', 'all'], ['head out of frame', 'feet hands lower upper'], ['upper body, from behind', 'hair hands upper'], ['full body', 'all'], ['close-up', 'all']]) {
+  for (const [said, shown] of [['cowboy shot', 'face hair hands lower upper'], ['lower body', 'feet lower'], ['portrait', 'all'], ['foot focus', 'feet'], ['hand focus', 'hands'],
+    ['from behind', 'feet hair hands lower upper'], ['from behind, looking back', 'all'], ['head out of frame', 'feet hands lower upper'], ['upper body, from behind', 'feet hair hands lower upper'], ['full body', 'all'], ['close-up', 'all']]) {
     const got = api.frameFromTags(said);
     assert.equal(parts(got.frame), shown, said);
   }
@@ -288,16 +320,16 @@ test('a comic cut character carries a frame; a close-up with one keeps what it c
   const framed = api.composeComicSlotCaption(woman, page.slots[0], on);
   assert.ok(has(framed, 'large breasts', 'white shirt', 'close-up'), framed);
   assert.ok(hasNone(framed, 'silver hair', 'red eyes', 'skirt'), framed);
-  assert.ok(has(framed, 'breast focus'), 'the framing itself is added: the model no longer writes it');
+  assert.ok(has(framed, 'chest focus'), 'the framing itself is added: the model no longer writes it');
   // Someone in that cut with no frame of their own: the cut's line says what it closes in on (a chest), and they are
   // seen the same way. Such a cut used to send none of their looks or clothes.
   assert.equal(page.slots[1].cut_base, '2::close-up::, woman, chest');
   const other = api.composeComicSlotCaption(man, page.slots[1], on);
-  assert.ok(has(other, 'blue shirt', 'breast focus'), other);
+  assert.ok(has(other, 'blue shirt', 'chest focus'), other);
   assert.ok(hasNone(other, 'black hair'), other);
   // A close-up that names no body at all is of a face, and a face sends its top.
   const plain = api.composeComicSlotCaption(man, { name: '준', action: 'close-up', cut_kind: 'closeup' }, on);
-  assert.ok(has(plain, 'black hair', 'portrait'), plain);
+  assert.ok(has(plain, 'black hair', 'face focus'), plain);
   assert.ok(has(plain, 'blue shirt'), plain);
   // The cut's own line is asked before their action: `sex` and a posture ride in every action, for continuity.
   const eyes = api.closeupView('2::close-up::, woman, eyes, teary', 'deep penetration, lying');
@@ -307,11 +339,13 @@ test('a comic cut character carries a frame; a close-up with one keeps what it c
   // A normal cut with a frame is filtered too.
   const normal = api.composeComicSlotCaption(woman, { ...page.slots[0], cut_kind: 'normal', frame: 'upper, back' }, on);
   assert.ok(has(normal, 'silver hair', 'white shirt'), normal);
-  assert.ok(hasNone(normal, 'red eyes', 'skirt'), normal);
+  assert.ok(has(normal, 'black skirt') && hasNone(normal, 'red eyes', 'thighs', 'tail'), normal);
 });
 
 test('the rules reach the tagger only when switched on, and the settings start off', async () => {
   const initial = api.getConfig();
+  const migrated = api.migrateSettings({card: {comic_closeup_character_half: true, comic_closeup_character_weight: 0.1}}).card;
+  assert.equal('comic_closeup_character_half' in migrated || 'comic_closeup_character_weight' in migrated, false);
   assert.equal(api.migrateSettings({}).card.frame_tags, true);
   assert.equal(api.migrateSettings({ card: { frame_tags: false } }).card.frame_tags, false);
   assert.equal(api.migrateSettings({}).card.pov_hands_only, false);
@@ -324,10 +358,10 @@ test('the rules reach the tagger only when switched on, and the settings start o
   const shipped = '- normal: base = place.\n- closeup: base = "2::close-up::, woman|man, <body part>, <state>". Character action includes bare close-up plus details; omit clothes/hair/costume/wear_state.\n- upperbody: base = "upperbody, <place/camera>"; normal characters with bare upperbody in action, upper-body clothing/details only, never bottoms/legs/shoes.\n- name; action = pose/expression and bare cut-kind tag when required, never weighted or clothing/state tags.\n- costume = stored name or current outfit Danbooru tags. Retain now_wearing unless prose changes clothes.';
   const now = api.upgradeComicPrompt(shipped);
   assert.equal(now.includes('- closeup:'), false); assert.equal(now.includes('- upperbody:'), false);
-  assert.ok(now.includes('- frame = how much of them this cut shows')); assert.ok(now.includes('only on change'));
+  assert.ok(now.includes('use the shared frame rules')); assert.ok(now.includes('only on change'));
   assert.equal(api.upgradeComicPrompt(now), now, 'once');
   const mine = '- my own cut rules';
-  assert.ok(api.upgradeComicPrompt(mine).startsWith(mine)); assert.ok(api.upgradeComicPrompt(mine).includes('- frame = '), 'a rewritten prompt keeps its lines and learns the field');
+  assert.ok(api.upgradeComicPrompt(mine).startsWith(mine)); assert.ok(api.upgradeComicPrompt(mine).includes('shared frame rules'), 'a rewritten prompt keeps its lines and learns the field');
   assert.equal(api.upgradeComicPrompt(''), '');
 });
 
@@ -368,7 +402,7 @@ test('a close-up of the eyes or the mouth sends that spot of the face and nothin
   assert.ok(has(both, 'silver hair', 'long hair', 'fangs') && hasNone(both, 'red eyes', 'glasses', 'looking at viewer'), both);
   assert.equal(api.framingTags(api.frameOf('eyes')), 'close-up, eye focus');
   assert.equal(api.framingTags(api.frameOf('mouth, hair')), 'close-up, mouth focus', 'no portrait: it would bring the eyes back');
-  assert.equal(api.framingTags(api.frameOf('face')), 'close-up, portrait');
+  assert.equal(api.framingTags(api.frameOf('face')), 'close-up, face focus');
 });
 
 test('a close-up of a spot below the neck: its own looks, the clothes of its part, and only what is bared there', () => {
@@ -402,7 +436,7 @@ test('a close-up of a spot below the neck: its own looks, the clothes of its par
 test('the tagger and the comic model are told of the spots', () => {
   for (const name of ['eyes', 'mouth', 'armpits', 'belly', 'crotch', 'anus', 'ass', 'thighs']) {
     assert.ok(api.frameHowTo().includes(name), name);
-    assert.ok(api.upgradeComicPrompt('- name; action = pose/expression and bare cut-kind tag when required, never weighted or clothing/state tags.').includes(name), name);
+    assert.ok(!api.upgradeComicPrompt('x').includes(name), 'no duplicate vocabulary');
   }
   assert.match(api.upgradeComicPrompt('x'), /Vary the frames across a page/);
 });
@@ -425,9 +459,9 @@ test('body is neck down: everything but the head, and the tagger is told lower i
   const old = '- frame = how much of them this cut shows: cowboy, upper, chest, face, lower, feet or hands; a tight close-up names the spot: eyes, mouth, hair, armpits, belly, crotch, anus, ass, thighs. Two may be joined ("mouth, hair"); add back when seen from behind. Omit when the whole body shows. A close-up is a frame, not a cut kind.\n'
     + '- Vary the frames across a page: one wide cut that shows where everyone is and what they do, then closer ones: a face for the reaction, a tight close-up on the spot the action is about. Never give every cut the same frame.';
   const now = api.upgradeComicPrompt(`- name; action = pose/expression.\n${old}`);
-  assert.ok(now.includes('body (neck down, head cut off)'), now);
-  assert.equal(now.split('- frame = ').length, 2, 'one frame line');
+  assert.ok(now.includes('shared frame rules'), now);
+  assert.equal(now.split('- frame = ').length, 1, 'no obsolete frame line');
   assert.equal(now.split('Vary the frames').length, 2, 'one variety line');
   assert.equal(api.upgradeComicPrompt(now), now, 'once');
-  assert.ok(api.upgradeComicPrompt('x').includes('body (neck down, head cut off)'));
+  assert.ok(api.frameHowTo().includes('body: neck down'));
 });

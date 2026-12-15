@@ -108,10 +108,7 @@ export async function runScenario(N, handles) {
   // ── boot ────────────────────────────────────────────────────────────────
   await rec('ready', () => N.ready());
   const supportsComicNatural = typeof (await get('/v1/settings'))?.settings?.card?.comic_natural_supplement === 'boolean';
-  const halfDefault = (await get('/v1/settings'))?.settings?.card?.comic_closeup_character_half;
-  const supportsComicHalf = typeof halfDefault === 'boolean';
-  if (supportsComicHalf && halfDefault !== false) throw new Error('closeup half must default off');
-  if (supportsComicHalf && (await get('/v1/settings')).settings.card.comic_closeup_character_weight !== 0.5) throw new Error('closeup weight must default to 0.5');
+  const supportsFrames = 'frame_tags' in (await get('/v1/settings')).settings.card;
   await rec('settings.character_fields', async () => {
     const initial = (await get('/v1/settings'))?.settings?.card || {};
     await post('/v1/settings', { card: { character_height:false, character_age:false } });
@@ -1833,15 +1830,16 @@ export async function runScenario(N, handles) {
     return { persistence: true, batches: ['once', 'per_shot', 'with_main'] };
   });
 
-  await rec('comic.closeup_character_half', async () => {
+  await rec('comic.retired_closeup_weight', async () => {
     for (const batch of ['once', 'per_shot', 'with_main']) for (const enabled of [true, false]) {
       const weight = {once:0, per_shot:0.3, with_main:0.7}[batch];
       await put('/v1/settings', { card: { comic_gen: 'on', comic_llm_batch: batch, comic_gen_ratio: 100, comic_closeup_character_half: enabled, comic_closeup_character_weight: weight } });
-      if ((await get('/v1/settings')).settings.card.comic_closeup_character_half !== enabled) throw new Error('closeup half setting did not persist');
-      const exported = JSON.parse((await get('/v1/settings/export')).json || '{}');
-      if (exported.card.comic_closeup_character_half !== enabled) throw new Error('closeup half setting did not export');
-      if (exported.card.comic_closeup_character_weight !== weight || (await get('/v1/settings')).settings.card.comic_closeup_character_weight !== weight) throw new Error('closeup weight did not persist/export');
-      if (!supportsComicHalf) continue;
+      if (!supportsFrames) continue;
+      const saved = (await get('/v1/settings')).settings.card;
+      const exported = JSON.parse((await get('/v1/settings/export')).json).card;
+      for (const card of [saved, exported]) {
+        if ('comic_closeup_character_half' in card || 'comic_closeup_character_weight' in card) throw new Error('retired comic weight survived migration');
+      }
       const cuts = COMIC_CUTS.map((cut, i) => ({ ...cut, characters: cut.characters.map(ch =>
         i === 0 && ch.name === '테아' ? { ...ch, wear_state: 'topless' } : ch) }));
       const page = { shot_index: 0, aspect: 'portrait', coords: 'ai_choice', cuts };
@@ -1855,20 +1853,13 @@ export async function runScenario(N, handles) {
       const body = sent.at(-1).body;
       const captions = body.parameters.v4_prompt.caption.char_captions.map(c => c.char_caption);
       const closeup = captions.find(c => c.includes('teary eyes'));
-      if (!closeup || closeup.startsWith(`${weight}::`) !== enabled) throw new Error(`closeup half wire mismatch: ${batch}/${enabled}`);
+      if (!closeup || closeup.startsWith(`${weight}::`)) throw new Error(`closeup half wire mismatch: ${batch}/${enabled}`);
       // 테아 is topless from the first cut, and this cut closes in on her eyes. A close-up is a view like any other
       // now, and one of the eyes shows the eyes: the application says so itself (`eye focus`; 1.x sent the action
       // alone). Nothing else of her is in view, so neither her hair, her top nor the word for its being off is said:
-      // a tag for what a cut does not show is drawn into it all the same. Who she is still rides, weighted down with
-      // the option on.
+      // a tag for what a cut does not show is drawn into it all the same. The retired setting must not change the original weights.
       if (!closeup.includes('girl') || !closeup.includes('eye focus')) throw new Error(`closeup lost the eyes it closes in on: ${batch}/${enabled}: ${closeup}`);
       if (/black hair|coat|topless/.test(closeup)) throw new Error(`an eye close-up spoke of what it does not show: ${batch}/${enabled}: ${closeup}`);
-      if (enabled) {
-        const group=/^[\d.]+::([^]*?)::/.exec(closeup);
-        if (!group || /coat|topless|teary eyes/.test(group[1]) || !closeup.slice(group[0].length).includes('teary eyes')) {
-          throw new Error('closeup half must apply to appearance only: '+JSON.stringify({batch,closeup}));
-        }
-      }
       if (captions.find(c => c.includes('silhouette'))?.includes('brown hair')) throw new Error('cross-section roster leaked');
       const card = result.result.cards.at(-1);
       const reopened = await get(`/v1/cards/${card.id}/nai-prompt`);

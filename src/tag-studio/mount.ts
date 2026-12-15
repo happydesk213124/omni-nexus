@@ -1954,7 +1954,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
       y: slot[1],
       auto: true,
       lock: false,
-      appearanceWeight: normalizeCharacterWeight(cardSettings.comic_closeup_character_weight),
+      appearanceWeight: 0.5,
       wearState: studioCaptionWearState('', r?.wear_state),
       slim: {},
     };
