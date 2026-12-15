@@ -66,8 +66,14 @@ test('TTS hidden-iframe drag matches image-viewer response latency behavior and 
   const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
   try{
     const page=await browser.newPage();await smooth(page,runtime);await page.close();
-    const serial=runtime.replace('writes.size >= 16','writes.size >= 1');assert.notEqual(serial,runtime);
-    const broken=await browser.newPage();await assert.rejects(()=>smooth(broken,serial),/Timeout 1500ms exceeded/);await broken.close();
+    // esbuild suffixes colliding names (writes3 etc.). Change only the drag queue's limit.
+    const limit=/(\bwrites\d*\.size\s*>=\s*)16(?=\s*\|\|\s*!dirty\d*\b)/g;
+    assert.equal(runtime.match(limit)?.length,1,'expected exactly one drag write limit');
+    const serial=runtime.replace(limit,(_,prefix)=>prefix+'1');
+    const broken=await browser.newPage();
+    await assert.rejects(()=>smooth(broken,serial),/Timeout 1500ms exceeded/);
+    assert.equal(await broken.evaluate(()=>fixture.writes.length),1,'serial movement stalls at the first unacknowledged write');
+    await broken.close();
     const stalled=await browser.newPage();await setup(stalled);
     await stalled.evaluate(()=>{for(let i=1;i<=100;i++)fixture.send({type:'move',x:15+i*5,y:15+i*3});fixture.send({type:'end',x:515,y:315});});
     await stalled.waitForFunction(()=>fixture.writes.length===16);

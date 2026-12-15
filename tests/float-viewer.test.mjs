@@ -10,8 +10,12 @@ const streamHelpers=streamSource.slice(streamSource.indexOf('async function omni
   +scrollSource.slice(scrollSource.indexOf('let omniShallowTags=true;'),scrollSource.indexOf('const OMNI_SLOT_ID'));
 const parts = ['style', 'picture', '', 'render', 'input', 'position', 'drag', 'nav'];
 let runtime = parts.map(part => readFileSync(new URL(`../tools/vendor-patches/float-viewer${part ? '-'+part : ''}.js`,import.meta.url),'utf8')).join('\n');
-if(process.env.BREAK_FLOAT_INSPECT) runtime=runtime.replace('t.uiOpen || t._nxHostInspectOpen ||','t.uiOpen ||');
+// Reintroduce hiding during a refresh beneath fullscreen to exercise the position check.
+if(process.env.BREAK_FLOAT_INSPECT) runtime=runtime.replace('function nxFloatAway() {','function nxFloatAway() { if (t._nxHostInspectOpen) return true;');
 const inspectRuntime=readFileSync(new URL('../tools/vendor-patches/inspect-runtime.js',import.meta.url),'utf8');
+const pictures=readFileSync(new URL('../tools/vendor-patches/inspect-pictures.js',import.meta.url),'utf8');
+const leave=pictures.match(/^omniInspectMessageLeave = [\s\S]*?^\},/m);
+assert.ok(leave, 'the fullscreen close handler must be present in inspect-pictures');
 const inspectShow=inspectRuntime.slice(inspectRuntime.indexOf('showStickyInspect = async')).trim().replace(/,$/,'');
 const inspectHide=inspectRuntime.slice(inspectRuntime.indexOf('nxHideInspectQueued ='),inspectRuntime.indexOf(', nxEnsureInspectSheet ='));
 const inspectHarness=`
@@ -20,6 +24,7 @@ const inspectHarness=`
  const surface={setAttribute:async()=>{},setStyleAttribute:async()=>{},setInnerHTML:async()=>{}};
  const nxEnsureInspectSurface=async()=>({root:surface,fullscreen:surface,actionMenu:surface});
  const nxDropInspectImage=async()=>{},hidePressFill=async()=>{},nxPaintInspect=async()=>{};
+ const ${leave[0].slice(0,-1)};
  const ${inspectShow}; const ${inspectHide};
 `;
 const messageRuntime=readFileSync(new URL('../tools/vendor-patches/message-runtime.js',import.meta.url),'utf8');
