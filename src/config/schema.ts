@@ -23,7 +23,7 @@ import { isReferenceNone, normalizeReferenceType, REFERENCE_NONE } from '../doma
 import { normalizeTagRules, TAG_RULES_DEFAULT } from '../domain/tagging/tag-rules';
 
 /** NovelAI base natural-language mode (replaces the old boolean toggle). */
-export type NaturalBaseMode = 'off' | 'short' | 'detailed' | 'supplement';
+export type NaturalBaseMode = 'off' | 'short' | 'detailed';
 
 export type { FocusCharacterMode, FocusPromptMode, ReverseBarMode };
 
@@ -87,7 +87,7 @@ export function normalizeReverseBarMode(value: unknown): ReverseBarMode {
   return 'off';
 }
 
-const NATURAL_BASE_MODES = new Set<NaturalBaseMode>(['off', 'short', 'detailed', 'supplement']);
+const NATURAL_BASE_MODES = new Set<NaturalBaseMode>(['off', 'short', 'detailed']);
 const ASSET_NAI_TAGS_MODES = new Set<AssetNaiTagsMode>(['off', 'inline', 'prepass']);
 
 /** Clamp card.person_tag_weight to 0–5 (missing/NaN → 3). */
@@ -144,7 +144,7 @@ export function normalizeNaturalBaseMode(value: unknown): NaturalBaseMode {
   if (value === false || value === 'false' || value === 'off' || value === 'none') return 'off';
   if (value === true || value === 'true' || value === 'on') return 'short';
   if (value === 'detailed' || value === 'detail') return 'detailed';
-  if (value === 'supplement' || value === 'supp') return 'supplement';
+  if (value === 'supplement' || value === 'supp') return 'detailed';
   if (typeof value === 'string' && NATURAL_BASE_MODES.has(value as NaturalBaseMode)) {
     return value as NaturalBaseMode;
   }
@@ -260,7 +260,7 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
     || card.llm_tag_cal === 1
     || card.llm_tag_cal === '1'
     || card.llm_tag_cal === 'on';
-  // natural_base: legacy boolean → "off" | "short" | "detailed" | "supplement"
+  // natural_base: legacy boolean → "off" | "short" | "detailed"
   card.natural_base = normalizeNaturalBaseMode(card.natural_base);
   // person_tag_solo: one-character shots use `solo` instead of 1girl/1boy
   card.person_tag_solo =
@@ -413,6 +413,7 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
     if (raw == null || raw === '') return fallback;
     return raw === true || raw === 'true' || raw === 1 || raw === '1' || raw === 'on';
   };
+  card.look_key = flagOn(card.look_key, false);
   card.nai5_first = flagOn(card.nai5_first, false);
   card.nai5_only = flagOn(card.nai5_only, false);
   card.nai4_only = flagOn(card.nai4_only, false);

@@ -69,9 +69,13 @@ test('퀄리티 향상 reworded: a note still in its older wording, letter for l
   assert.equal(api.isFormerQualityNote(former), true);
   assert.equal(api.isFormerQualityNote(fresh), false, 'the wording of now is not an older one');
   // The eleven points as shipped on 2026-12-13, before 11 put the tag in the person's own action.
+  const last = readFileSync('tests/fixtures/quality-note-2.1.3.txt', 'utf8').trim();
+  assert.ok(api.isFormerQualityNote(last));
+  assert.match(fresh, /looking at another/);
+  assert.doesNotMatch(fresh, /looking at brown hair/);
   const ownAction = 'their own action has "head out of frame"; ';
-  assert.ok(fresh.includes(`11 Head cut off (head out of frame): ${ownAction}natural`));
-  const previous = fresh.replace('With frames on, use "only upper" for a strict waist crop, "upper" if bottoms may show.',
+  assert.match(fresh, /their own action has "head out of frame"/);
+  const previous = last.replace('With frames on, use "only upper" for a strict waist crop, "upper" if bottoms may show.',
     'bottoms fully out of the picture -> 2::upper body:: in action; bottoms may show -> "upper body shot" instead.');
   assert.equal(api.isFormerQualityNote(previous), true);
   assert.equal(api.isFormerQualityNote(previous.replace(ownAction, '')), true);

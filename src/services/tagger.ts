@@ -4,7 +4,7 @@ import { readModulesDb } from '../storage/host-database';
 import { analysisBody } from '../domain/prompt/message-body';
 import { streamLineRange, streamLineImageLimits } from '../domain/prompt/stream-lines';
 import { TAGGER_LORE_CONTENT_LIMIT, TAGGER_LORE_LIMIT, TAGGER_MESSAGE_LIMIT, TAGGER_REFERENCE_LIMIT } from '../domain/tagging/limits';
-import { scenePromptWithoutLegacyLooks } from '../domain/character/prompt-template';
+import { gazeRule, scenePromptWithoutLegacyLooks } from '../domain/character/prompt-template';
 import { comicNaturalInstruction } from '../domain/comic/natural';
 import { comicPackForMainTagger } from '../domain/comic/main-pack';
 import { frameHowTo, povHowTo, upgradeComicPrompt } from '../domain/character/frame-rules';
@@ -556,12 +556,14 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
   // simple · dynamic only when the model picks the version with it (LLM이 알아서); else nothing reads it.
   const complexity = asksShotComplexity(card), asked = (text: string) => complexity ? text : withoutShotComplexity(text);
   const tagger = asked(upgradeWearRule(scenePromptWithoutLegacyLooks(stripCbs(await getPrompt('tagger'))), 'tagger'));
-  const fmt = asked(stripCbs(await getPrompt('format')));
+  const naturalMode = normalizeNaturalBaseMode(card.natural_base);
+  let fmt = asked(stripCbs(await getPrompt('format')));
+  if (card.look_key === true) fmt = fmt.replace('"name":"","action":""', '"name":"","action":"","look":""');
+  if (naturalMode === 'off') fmt = fmt.replace('"natural":"",', '');
   const loreHow = inline ? '' : stripCbs(await getPrompt('lore_inject')).trim();
   const appearanceHow = inline ? '' : stripCbs(await getPrompt('appearance_inject')).trim();
   const withCostumes = card.costume === true;
   const assetHow = opts.assetHow ? 'Use supplied asset tags as references for new_characters.' : '';
-  const naturalMode = normalizeNaturalBaseMode(card.natural_base);
   const charMax = characterMaxLimit(card);
   const placement = [
     inline ? '' : 'LINE: `line` is the matching message L#; image goes immediately before it. `paragraph` is 0-based shot order, NOT line. Example: third shot matching L7 uses paragraph:2,line:7; never assign line=1,2,3 by shot order.',
@@ -569,6 +571,7 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
       ? `SHOT COUNT: produce exactly ${imageMax} shot(s) in scenes[].shots (across all scenes).`
       : `SHOT COUNT: produce between ${imageMin} and ${imageMax} shots in scenes[].shots (across all scenes). Prefer the count that fits the message; never fewer than ${imageMin} or more than ${imageMax}.`,
     naturalBaseSystemMessage(naturalMode),
+    gazeRule(card.look_key === true),
     `CHARACTER CAP: at most ${charMax} characters per shot (char1..char${charMax}). If more are visible, keep the ${charMax} most important; fold extras into situation/place.`,
     focusCharacterSystemMessage(
       normalizeFocusCharacterMode(card.focus_character),
@@ -850,20 +853,8 @@ function focusCharacterSystemMessage(
 }
 
 function v5NaturalHowTo(lang: 'en' | 'ja', complexity: boolean): string {
-  const langLine = lang === 'ja'
-    ? 'Write V5 `natural` and characters[].action (gaze/pose/hands/face) in Japanese natural language.'
-    : 'Write V5 `natural` and characters[].action (gaze/pose/hands/face) in English natural language.';
-  // The complexity field itself is defined in the tagger prompt's shot list; only what V5 changes is said here.
-  return [
-    '## V5 natural (per shot)',
-    `V5 shots${complexity ? ' (complexity dynamic or omitted)' : ''}: main \`natural\` = POSITIONS ONLY, who is where (left/right/front/behind, lying, standing, above); no acts, gaze or hands. Gaze, pose, hands, face and solo acts go in characters[].action as one comma string (no gaze/pose/left_hand keys); contact follows the source/target/mutual rules.`,
-    "Never Korean or romanized display names in tags. Name others as one fused chunk, hair color + girl/boy + original tag with NO comma: right `looking at red hair girl's makima`, `facing black hair boy's monkey d. luffy`, `sitting on black hair boy's monkey d. luffy's hips`; wrong `looking at makima, red hair`, `facing him`, `on his hips`.",
-    'Never him/her/his for other people. OC with no original: `brown hair girl` or `black hair 150cm boy`.',
-    // A hair colour beside someone drawn from the neck down draws the head back in (their own caption already goes without it).
-    'Someone whose head is cut off (head out of frame) is named by age band + gender alone: `sitting on adult man\'s hips`.',
-    langLine,
-    `V4 shots${complexity ? ' (complexity=simple)' : ''}: follow the Natural base mode message; English Danbooru-adjacent phrases.`,
-  ].join('\n');
+  const language = lang === 'ja' ? 'Japanese' : 'English';
+  return `V5 shots${complexity ? ' (dynamic or omitted)' : ''}: use ${language} for characters[].action and for natural when enabled. V4 uses English.`;
 }
 
 function naiCoordsHowTo(): string {
@@ -893,27 +884,13 @@ function naiSpeechHowTo(): string {
 
 function naturalBaseSystemMessage(mode: NaturalBaseMode): string {
   if (mode === 'off') {
-    return 'Natural base mode OFF. Omit the `natural` field (or leave it empty). Do not invent natural-language base phrases.';
+    return 'Natural base mode OFF. Omit shot-level `natural`.';
   }
-  if (mode === 'detailed') {
-    return [
-      'Natural base mode DETAILED. Every shot MUST include `natural`: a compact English phrase for the NovelAI base caption only (NOT Danbooru comma tags, NOT characters[].action).',
-      'Framing/vantage when useful (side view, close-up, viewed through, reflected in…), then each visible person left to right (or front to back): hair color + age band + gender (age band + gender alone when their head is cut off), expression, clothing, pose/action as separate details.',
-      'Multi-person: NEVER names; use position (left girl, right boy) or hair. Shared action and lighting briefly.',
-      'Telegraphic, objective. Example: `side view upper body, left red hair adult woman tense smile in coat pulling right blue hair teen boy startled arms pinned, warm cafe light`. ~12–28 words, English only.',
-    ].join(' ');
-  }
-  if (mode === 'supplement') {
-    return [
-      'Natural base mode SUPPLEMENT. Every shot MUST include `natural`: telegraphic English sentences for what tags cannot express (composition, framing, actions, atmosphere, lighting), for the NovelAI base caption only (NOT Danbooru comma tags, NOT characters[].action).',
-      'Multi-person: NEVER names; identify by position (left girl, bottom boy) or appearance. Give each person expression and clothing as distinct details, plus hair (only with their head in the picture) and pose unless obvious.',
-      'Unusual framing welcome (viewed through, reflected in shards of a broken mirror, behind…). Minimal and objective, no interpretation.',
-      'Example: `Side view, upper body. Left: adult woman with red hair, tense smile, coat, pulling. Right: teen boy with blue hair, startled face, arms pinned. Warm cafe lighting.` ~2–5 short sentences, English only.',
-    ].join(' ');
-  }
-  // short (default)
   return [
-    'Natural base mode SHORT. Every shot MUST include `natural`: a short English natural-language phrase for NovelAI base caption only (NOT Danbooru comma tags, NOT characters[].action).',
-    'Include hair color + age band + gender for each visible person (age band + gender alone when their head is cut off), plus the shared action. Example: `red hair adult woman forced hug blue hair boy`. Keep ~6–20 words, English only.',
+    'Shot natural: describe only the visible composition of this frame, using spatial references (left, center, foreground). Match each crop. Use English unless V5 specifies Japanese.',
+    'Scene tags go in place, individual pose and expression in characters[].action, contact in source/target/mutual.',
+    mode === 'short'
+      ? 'SHORT: one sentence (6–20 words) on framing and placement. Example: A close side view with the desk in the foreground.'
+      : 'DETAILED: 2–5 short sentences on focus, relative placement, perspective, depth, light and atmosphere. Example: The desk fills the foreground at a low angle. Afternoon light falls across its edge. The windows blur in the distance.',
   ].join(' ');
 }

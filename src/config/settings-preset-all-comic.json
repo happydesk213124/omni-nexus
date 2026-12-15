@@ -77,7 +77,8 @@
       "toast_anchor": "tc",
       "image_press_inspect": "two",
       "llm_anchor_percent": false,
-      "natural_base": "supplement",
+      "look_key": false,
+      "natural_base": "detailed",
       "inline_previews": false,
       "inline_thumb_pct": 100,
       "scale_semantics_version": 2,
@@ -134,7 +135,7 @@
     }
   },
   "prompts": {
-    "author_note": "@@ 필수지침사안!!!!!!\n모든이미지 만화로 생성 제발 kind: comic 으로 생성, 캐릭터 는 최대 6명이지만 2명위주로 생성. 쓰리섬, 포섬일경우엔 3명 4명으로,, 섹스 시에는 mutual 에 섹스하는 인물끼리 거기에 sex , 태그와 어떤 포지션 섹스인지 넣기., line은 주어진 텍스트 L12, L15 이런것을 보고 당신이 어느 위치에 들어갔으면 하는지 넣는것입니다 넣을때 삽화들이 한쪽에 치우쳐저서 생성하지 않도록 적절히 배분.. 캐릭터가 누굴 보는지도 action에 적어주셈.  근데 머리색으로 적어야함 ex) looking at brown hair boy, \"hair_color\": \"string\",\n \"hair_style\": \"string\", 넣을만 한거 없어도/ 원작 캐릭터나 , 캐릭터 옷 적을때 어떤색상인지 적기 추론못하겟으면 상상 해서라도 적기(blue shirts, blue pants,_) 이렇게, 헤어나 이런것도 마찬가지.  적어도 머리색, 머리스타일은 무조건 작성, 뉴캐릭터에 등장인물, 캐릭터, 강아지, 동물, 몬스터, 크리쳐도 등록\noriginal키에는 그 작품명 쓰는게 아니라 캐릭터 (작품명) 싸는거임 단브루 태그형식으로 shiro (no game no life) 이런식으로\n\n자세는 이전샷이랑 이어지게 지금 일어섰다 앉았다 이러거든, 자세 태그들 상호작용태그들 이전샷이랑 이어지는거면 이어지게. 그니깐 갑자기 보셈 mutual : hug 중인데 이거 그대로 이어지는 장면인데 없애버리면 갑자기 스탠딩 이미지로 바뀌잖슴. 몰입방해되니깐 좀 알아서해줘. 섹스자세가 바뀌거나 그러는것도 , 그리고 서로 마주보고 있으면 main 태깅이든 캐릭터 mutual 태그든 face to face,  이런거 넣어주고 그리고 모든 컷 만화 컷도 마찬가지 모든샷 컷 마찬가지로 카메라 뷰는 View Angle, Dutch angle, From above, From behind, From below, From side, High up, Multiple views, Sideways, Straight-on, Upside-down.. 등등 이런거 써줌 중복가능.",
+    "author_note": "@@ 필수지침사안!!!!!!\n모든이미지 만화로 생성 제발 kind: comic 으로 생성, 캐릭터 는 최대 6명이지만 2명위주로 생성. 쓰리섬, 포섬일경우엔 3명 4명으로,, 섹스 시에는 mutual 에 섹스하는 인물끼리 거기에 sex , 태그와 어떤 포지션 섹스인지 넣기., line은 주어진 텍스트 L12, L15 이런것을 보고 당신이 어느 위치에 들어갔으면 하는지 넣는것입니다 넣을때 삽화들이 한쪽에 치우쳐저서 생성하지 않도록 적절히 배분.. \"hair_color\": \"string\",\n \"hair_style\": \"string\", 넣을만 한거 없어도/ 원작 캐릭터나 , 캐릭터 옷 적을때 어떤색상인지 적기 추론못하겟으면 상상 해서라도 적기(blue shirts, blue pants,_) 이렇게, 헤어나 이런것도 마찬가지.  적어도 머리색, 머리스타일은 무조건 작성, 뉴캐릭터에 등장인물, 캐릭터, 강아지, 동물, 몬스터, 크리쳐도 등록\noriginal키에는 그 작품명 쓰는게 아니라 캐릭터 (작품명) 싸는거임 단브루 태그형식으로 shiro (no game no life) 이런식으로\n\n자세는 이전샷이랑 이어지게 지금 일어섰다 앉았다 이러거든, 자세 태그들 상호작용태그들 이전샷이랑 이어지는거면 이어지게. 그니깐 갑자기 보셈 mutual : hug 중인데 이거 그대로 이어지는 장면인데 없애버리면 갑자기 스탠딩 이미지로 바뀌잖슴. 몰입방해되니깐 좀 알아서해줘. 섹스자세가 바뀌거나 그러는것도 , 그리고 서로 마주보고 있으면 main 태깅이든 캐릭터 mutual 태그든 face to face,  이런거 넣어주고 그리고 모든 컷 만화 컷도 마찬가지 모든샷 컷 마찬가지로 카메라 뷰는 View Angle, Dutch angle, From above, From behind, From below, From side, High up, Multiple views, Sideways, Straight-on, Upside-down.. 등등 이런거 써줌 중복가능.",
     "asset_author_note": "",
     "global_author_note": ""
   }

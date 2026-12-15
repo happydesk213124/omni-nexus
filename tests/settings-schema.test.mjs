@@ -146,10 +146,12 @@ test("focus_prompt migrates to default|strong|always|manual", () => {
 });
 
 test("natural_base migrates boolean and aliases to mode enum", () => {
+  assert.equal(migrateSettings({ card: {} }).card.look_key, false);
+  assert.equal(migrateSettings({ card: { look_key: true } }).card.look_key, true);
   assert.equal(migrateSettings({ card: { natural_base: true } }).card.natural_base, "short");
   assert.equal(migrateSettings({ card: { natural_base: false } }).card.natural_base, "off");
   assert.equal(migrateSettings({ card: { natural_base: "detailed" } }).card.natural_base, "detailed");
-  assert.equal(migrateSettings({ card: { natural_base: "supplement" } }).card.natural_base, "supplement");
+  assert.equal(migrateSettings({ card: { natural_base: "supplement" } }).card.natural_base, "detailed");
   assert.equal(migrateSettings({ card: {} }).card.natural_base, "short");
 });
 

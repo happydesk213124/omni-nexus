@@ -561,6 +561,8 @@ function expectedAssetChange(a,b,at) {
   // starts, that it persists and that it turns back. Only absent → that default passes.
   if (/\.value\.(?:settings|json)\.card\.frame_tags$/.test(at)) return a === undefined && b === true;
   if (/\.value\.(?:settings|json)\.card\.pov_hands_only$/.test(at)) return a === undefined && b === false;
+  // Legacy has no gaze field. frame_contract verifies this opt-in persists in both directions.
+  if (/\.value\.(?:settings|json)\.card\.look_key$/.test(at)) return a === undefined && b === false;
   // 성기 태그는 보일 때만 is opt-in; the scenario asserts it starts off, persists and turns back off. Only absent → off passes.
   if (/\.value\.(?:settings|json)\.card\.genitals_when_visible$/.test(at)) return a === undefined && b === false;
   // 나이 제한 was removed in 1.4.13. The scenario writes its old fields once to assert they are not stored; 1.x keeps any
@@ -804,7 +806,7 @@ const NEW_ONLY_STEPS = new Map([
   ['settings.nai4_only_contract', v => v?.defaultOff === true && v.persists === true ? null : 'V4.5 항상 setting contract broken'],
   ['settings.genitals_when_visible_contract', v => v?.defaultOff === true && v.persists === true ? null : 'genitals-when-visible setting contract broken'],
   // 화면에 보이는 것만 starts on, POV 손만 off; both persist and turn back.
-  ['settings.frame_contract', v => v?.frameOn === true && v.handsOff === true && v.persists === true ? null : 'frame (on by default) / POV hands-only (off) setting contract broken'],
+  ['settings.frame_contract', v => v?.frameOn === true && v.handsOff === true && v.lookOff === true && v.persists === true ? null : 'frame (on by default) / POV hands-only and look (off) setting contract broken'],
   // 나이 제한 was removed: the settings carry none of it and a write of it is not stored (scenario.mjs).
   ['settings.underage_contract', v => v?.setting === false ? null : 'age-limit setting must stay removed'],
   ['settings.persona_only_contract', v => v?.defaultOff === true && v.persists === true ? null : 'persona-only setting contract broken'],

@@ -11,7 +11,7 @@ const built = await build({ stdin: { contents: `
   export * from './src/domain/character/pov-hands.ts';
   export { composeCharacterCaptionTags } from './src/domain/character/tags.ts';
   export { composeComicSlotCaption } from './src/domain/comic/caption.ts';
-  export { parseComicPages } from './src/domain/comic/page.ts';
+  export { parseComicPages, comicSlotToCharacter } from './src/domain/comic/page.ts';
   export { migrateSettings } from './src/config/schema.ts';
   export { buildGenerationForShot, buildComicGenerationForShot } from './src/services/generation.ts';
   export { getConfig, setConfig } from './src/services/context.ts';
@@ -464,4 +464,47 @@ test('body is neck down: everything but the head, and the tagger is told lower i
   assert.equal(now.split('Vary the frames').length, 2, 'one variety line');
   assert.equal(api.upgradeComicPrompt(now), now, 'once');
   assert.ok(api.frameHowTo().includes('body: neck down'));
+});
+
+test('look resolves within the visible cast of each shot and panel, only when enabled', async () => {
+  const initial = api.getConfig(), roster = [woman, man];
+  const pair = [{name:'준', action:'standing, looking at another', look:'하린', source:'grab'},
+    {name:'하린', look:'준', frame:'upper', target:'grab'}];
+  const shot = {kind:'illustration', natural:'A narrow band of light.', characters:pair};
+  try {
+    const setup = look_key => api.setConfig({...initial, card:{...initial.card, frame_tags:true, look_key, natural_base:'off'}});
+    setup(false);
+    const off = await api.buildGenerationForShot({shot, roster});
+    assert.match(off.meta.characters[0].prompt, /looking at another/);
+    assert.doesNotMatch(off.main, /narrow band/);
+    setup(true);
+    const on = await api.buildGenerationForShot({shot, roster});
+    assert.match(on.meta.characters[0].prompt, /looking at silver hair girl/);
+    assert.match(on.meta.characters[0].prompt, /source#grab/);
+    assert.doesNotMatch(on.meta.characters[0].prompt, /another|하린/);
+    assert.match(on.meta.characters[1].prompt, /looking at black hair boy/);
+    const [page] = api.parseComicPages({pages:[{cuts:['body','upper'].map(frame => ({
+      cut_kind:'normal', base:'street', characters:[pair[0], {...pair[1], frame}]
+    }))}]});
+    const comic = await api.buildComicGenerationForShot({shot:{kind:'comic', comic_page:page, characters:page.slots.map(api.comicSlotToCharacter)}, roster});
+    const prompts = comic.meta.characters.map(row => row.prompt);
+    assert.match(prompts[0], /looking at girl/);
+    assert.doesNotMatch(prompts[0], /silver hair/);
+    assert.doesNotMatch(prompts[1], /looking at/);
+    assert.match(prompts[2], /looking at silver hair girl/);
+    assert.equal(pair[0].action, 'standing, looking at another');
+  } finally { api.setConfig(initial); }
+});
+
+test('scene descriptions and gaze instructions follow the selected modes', async () => {
+  for (const look_key of [false,true]) {
+    const rules = await api.taggerRules({...api.getConfig().card, natural_base:'detailed', look_key}, {imageMin:1,imageMax:1, inline:look_key});
+    assert.match(rules, /visible composition/);
+    assert.doesNotMatch(rules, /looking at red hair|hair color \+ age band/);
+    if (look_key) assert.match(rules, /"look":/);
+    else {
+      assert.doesNotMatch(rules, /"look":/);
+      assert.match(rules, /looking at another/);
+    }
+  }
 });

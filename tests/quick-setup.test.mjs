@@ -121,10 +121,12 @@ test('퀄리티 향상: its text, and about how many tokens it adds', () => {
   assert.match(quality.text, /2::back head::, 2::back view::/);
   assert.match(quality.text, /^8 Dynamic scenes: "motion blur"\.$/m);
   // Eleven points (2026-12-13, the user's wording made shorter): 9 keeps a posture in every action, 10 an ongoing
-  // penetration in every later shot, 11 names someone whose head is cut off without their hair.
+  // penetration in every later shot, 11 keeps the crop in the character action.
   assert.match(quality.text, /^9 Posture: every character's action has one posture tag/m);
   assert.match(quality.text, /never dropped for lack of a key\.$/m);
-  assert.match(quality.text, /^11 Head cut off \(head out of frame\): .*age \+ gender only \("adult man", "adult woman"\)\.$/m);
+  assert.match(quality.text, /^11 Head cut off \(head out of frame\): their own action has "head out of frame"\.$/m);
+  assert.match(quality.text, /simple action tags like "looking at another" or "looking at girl"/);
+  assert.doesNotMatch(quality.text, /looking at brown hair|natural and other people's actions/);
   assert.match(quality.text, /"only upper" for a strict waist crop, "upper" if bottoms may show/);
   assert.doesNotMatch(quality.text, /cross-section/, 'the junction rules are the other pick');
   const tokens = api.estimateTokens(quality.text);

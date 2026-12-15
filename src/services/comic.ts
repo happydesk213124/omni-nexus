@@ -1,3 +1,4 @@
+import { gazeRule } from '../domain/character/prompt-template';
 /**
  * Second LLM: comic pages for shots the first tagger marked kind=comic.
  */
@@ -60,7 +61,7 @@ async function callComicLlm(user: string, extraNote: string, sessionId: unknown,
   const note = cleanText(extraNote, 8000);
   const sessMsg = await sessionAuthorNoteLlmContent(sessionId);
   const messages = [
-    { role: 'system' as const, content: `${sys}\n\n${comicNaturalInstruction(getConfig().card.comic_natural_supplement === true)}\n${frameHowTo()}${getConfig().card.pov_mode === true ? `\n${comicPovHowTo()}` : ''}` },
+    { role: 'system' as const, content: `${sys}\n\n${comicNaturalInstruction(getConfig().card.comic_natural_supplement === true)}\n${frameHowTo()}\n${gazeRule(getConfig().card.look_key === true)}${getConfig().card.pov_mode === true ? `\n${comicPovHowTo()}` : ''}` },
     ...(globalNote ? [{ role: 'system' as const, content: globalNote }] : []),
     ...(note
       ? [{

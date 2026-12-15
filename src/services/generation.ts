@@ -37,6 +37,7 @@ import { dedupeShotCharacters, resolveCharacter } from '../domain/character/rost
 import { linesSayUnderage, underageRules, withoutExposureTags } from '../domain/character/underage';
 import { applyTagRules } from '../domain/tagging/tag-rules';
 import { castHasMinor } from './cast-ids';
+import { withGaze } from '../domain/character/gaze';
 import { isViewpoint, viewpointMainTags } from '../domain/character/pov-hands';
 import { comicGenOn } from '../domain/comic/kind';
 import { decideFrame, resolveView, framingTags, withoutBodySpots } from '../domain/character/frame';
@@ -331,15 +332,8 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
     setup = sceneActsInView(joinTags(shot.camera, situation, shot.place, shot.action), views);
   }
   const naturalMode = normalizeNaturalBaseMode(card.natural_base);
-  const naturalCap = route.useV5Natural
-    ? 600
-    : naturalMode === 'supplement' ? 600 : naturalMode === 'detailed' ? 480 : 400;
-  // V5 shots always take `natural` (positions). V4 follows the left-hand mode.
-  const natural = route.useV5Natural
-    ? cleanText(shot.natural || shot.natural_base || shot.nl || '', naturalCap)
-    : naturalMode === 'off'
-      ? ''
-      : cleanText(shot.natural || shot.natural_base || shot.nl || '', naturalCap);
+  const naturalCap = route.useV5Natural || naturalMode === 'detailed' ? 600 : 400;
+  const natural = naturalMode === 'off' ? '' : cleanText(shot.natural || shot.natural_base || shot.nl || '', naturalCap);
   let fixedPos = cleanText(shot.curation_fixed_positive, 800);
   let fixedNeg = '';
   // Cut foreign person-count tags from body, then prepend our ONE wrapped block.
@@ -388,7 +382,8 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
     const name = cleanText(char.name, 200);
     const stored = name ? resolveCharacter(name, roster) : null;
     const view = views[idx] ?? null;
-    const looks = composeCharacterCaptionTags(stored, { ...char, frame: view ?? 'full' }, { ...card, beside_minor: minor });
+    const actor = card.look_key ? withGaze(char, cast, viewers, storedOf, who => views[chars.indexOf(who)] ?? null) : char;
+    const looks = composeCharacterCaptionTags(stored, { ...actor, frame: view ?? 'full' }, { ...card, beside_minor: minor });
     const framing = decideFrame(char.frame).decided ? framingTags(minor ? withoutBodySpots(view) : view, looks) : '';
     const prompt = joinTags(looks, minor ? withoutExposureTags(framing) : framing);
     const uc = cleanText(char.negative);
@@ -472,6 +467,8 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
   // count; their hands go into that cut's own line of the layout below.
   const povOn = cardFlagOn(card.pov_mode, false);
   const viewers = povOn ? everyone.filter(isViewpoint) : [];
+  // Comic slots are flattened in cut order. A repeated name may have a different crop in each cut.
+  const cutOf = card.look_key ? page.cuts?.flatMap(cut => cut.characters.map(() => cut)) : undefined;
   const slots = viewers.length ? everyone.filter(char => !viewers.includes(char)) : everyone;
   const storedOf = (char: ShotCharacter) => cleanText(char.name, 200) ? resolveCharacter(cleanText(char.name, 200), roster) : null;
   const n = Math.max(1, slots.length);
@@ -562,7 +559,11 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
     const char = slots[idx]!;
     const name = cleanText(char.name, 200);
     const stored = name ? resolveCharacter(name, roster) : null;
-    const prompt = joinTags(composeComicSlotCaption(stored, char, { ...card, beside_minor: minor })) || 'girl';
+    const cut = cutOf?.[everyone.indexOf(char)];
+    const actor = cut && char.look
+      ? withGaze(char, everyone.filter((_, i) => cutOf?.[i] === cut), viewers, storedOf)
+      : char;
+    const prompt = joinTags(composeComicSlotCaption(stored, actor, { ...card, beside_minor: minor })) || 'girl';
     const uc = cleanText(char.negative);
     const taggedX = readNaiCoord(char.center_x);
     const taggedY = readNaiCoord(char.center_y);

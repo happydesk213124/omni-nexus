@@ -92,6 +92,7 @@ export interface CardSettings {
    * generation uses 832×1216 / 1024×1024 / 1216×832 instead of nai.width/height.
    */
   auto_aspect: boolean;
+  look_key?: boolean;
   character_height?: boolean;
   character_age?: boolean;
   /** NAI5 대사삽입: weight on the bubble (and huge text); 1 = plain. */
@@ -607,6 +608,7 @@ export interface ShotCharacter {
   eye_expression?: string;
   mouth_expression?: string;
   emotion?: string;
+  look?: string;
   gaze?: string;
   pose?: string;
   left_hand?: string;

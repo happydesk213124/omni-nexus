@@ -38,26 +38,24 @@ export function normalizeAuthorNotePresets(raw: unknown): AuthorNotePreset[] {
 // does. Names stay Korean; they are UI labels. POV is not here: it has a note of its own (프롬프트 › 내 시점 (pov) 노트),
 // read only on the replies drawn through the user's eyes.
 type Example = [id: string, name: string, text: string];
-// The user's quality pass (2026-12-13: their own wording made shorter, no instruction dropped; 11 names a person
-// whose head is cut off without their hair, and has that person's own action say `head out of frame`: the tagger wrote
-// it in camera alone, so their own caption went without it). English by request, it rides along on every tagging call.
+// The quality note follows the active shot and gaze settings.
 const QUALITY = `Goal: intensely arousing images with striking composition and mood.
 1 Speech: Korean, ≤6 chars, fits context.
 2 Continuity: pose, sex position, location (e.g. bed) and wear_state carry across shots; no random stand/sit jumps, no clothes coming back.
-3 Main prompt (natural language): layout, poses, hand positions, actions, camera, like a hand-made render. Camera view (upper body, dutch angle, from above...) in BOTH main and character prompts; vary angles, pick the exact one (high/low). Face focus -> close-up. Aroused/ecstatic faces: often heart eyes, as "heart-shaped pupils" + a detailed expression.
+3 Main prompt: when natural is enabled, frame the visible composition, spacing and light. Vary camera angles in camera, use close-up for face focus. Aroused/ecstatic faces: often heart eyes, as "heart-shaped pupils" + a detailed expression.
 4 Character tags:
 - appearance: always hair_color + hair_style (unknown: infer, blue clothes -> blue hair); never expressions.
-- expression/gaze/pose -> action ("looking at brown hair boy").
+- expression/pose -> action. For gaze follow the active rule: with a separate field use the exact name there, otherwise use simple action tags like "looking at another" or "looking at girl".
 - With frames on, use "only upper" for a strict waist crop, "upper" if bottoms may show.
 - seen from behind -> 2::back head::, 2::back view:: in action.
 - register every new character/animal/creature/monster; original = Danbooru "character (series)".
-5 Contact: source = performer, target = receiver, the EXACT same English verb (no passive, no names, never "being sucked"); mutual = both at once. Expression/gaze/posture stay in action; no unmentioned acts.
+5 Contact: source = performer, target = receiver, the EXACT same English verb (no passive, no names, never "being sucked"); mutual = both at once. Expression/posture stay in action; no unmentioned acts.
 6 NSFW: position + NSFW tags in mutual; carry positions over from prior shots; insertion -> "deep penetration"; facing -> "face to face"; when x-ray would make the shot hotter, 2::x-ray:: in the receiver's action (judge per shot, not always).
 7 Structure: spread "line" (L12, L15...) evenly, no bias; exact location ("on bed") so no one stands by accident; character coords far apart (real hitboxes): too close merges tags into malformed bodies.
 8 Dynamic scenes: "motion blur".
 9 Posture: every character's action has one posture tag (standing, sitting, kneeling, squatting, all fours, or lying + on back / on stomach / on side), even in close-up, portrait or face-only shots with the body out of frame; "omit out-of-frame details" never applies to posture. Keep the previous shot's posture unless the message changes it.
 10 Ongoing penetration: once started, it continues in every later shot until the message ends it (pulls out, finishes, separates). Meanwhile BOTH participants' action has "deep penetration, 2::sex::", even in a close-up or a shot about another act (kissing, breast sucking, groping). The source/target/mutual key stays with that other act; penetration is plain tags in action, never dropped for lack of a key.
-11 Head cut off (head out of frame): their own action has "head out of frame"; natural and other people's actions name that person by age + gender only ("adult man", "adult woman").`;
+11 Head cut off (head out of frame): their own action has "head out of frame".`;
 // The user's junction / cross-section rules (2026-12-13), made shorter the same way. A pick of its own: they cost
 // tokens on every tagging call and are not for every chat.
 const QUALITY_SECTION = `12 Junction / cross-section: in sex with vaginal or anal penetration, creampie, or tongue inserted into vagina or anus, add a dedicated junction or cross-section panel when it fits the sequence.
@@ -81,7 +79,7 @@ Cut the reply's shots like a film: no two neighbouring shots share a framing or 
 Pick the reaction moments: the face after a line lands, not only the one who speaks.
 - camera: close-up, portrait or upper body; one or two people; with frames on, frame face or upper.
 - action names the feeling exactly: light blush, tearing up, trembling lips, furrowed brow, wide eyes, smirk, gentle smile, pout, biting lip.
-- Every person's action has a gaze: looking at viewer, looking at another, looking away, looking down, averting eyes.
+- For visible eyes use the active gaze rule. Direction examples: looking at viewer, looking away, looking down.
 - A telling gesture when the text has one: hand on own chest, covering mouth, clenched fist, fidgeting, hugging own arms.
 - Light that carries the mood: soft lighting, backlighting, light catching the tears.
 - No feeling or line the text does not have.`],
@@ -131,7 +129,7 @@ export function noteWordingKey(text: unknown): string {
  * letter for letter is that copy, untouched: it takes the wording of now (services/author-note-presets.ts). A note
  * edited by one letter is the user's own writing, matches none and is left alone.
  */
-const QUALITY_FORMER: ReadonlySet<string> = new Set(['2693:1kbg58c', '1484:196ijq1', '1625:kv40mt', '1717:1ccoaxs', '1843:139mwo7', '2622:a8yw88', '2651:a8j4yj']);
+const QUALITY_FORMER: ReadonlySet<string> = new Set(['2670:10hz2hw', '2693:1kbg58c', '1484:196ijq1', '1625:kv40mt', '1717:1ccoaxs', '1843:139mwo7', '2622:a8yw88', '2651:a8j4yj']);
 export const QUALITY_EXAMPLE_ID = 'example-quality';
 export const isFormerQualityNote = (text: unknown): boolean => QUALITY_FORMER.has(noteWordingKey(text));
 

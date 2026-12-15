@@ -284,14 +284,14 @@ export async function runScenario(N, handles) {
     const initial = (await get('/v1/settings')).settings.card;
     if (!('frame_tags' in initial)) return {unsupported:true};
     // 화면에 보이는 것만 starts on (and turns off and back); POV 손만 starts off.
-    for (const [key, start] of [['frame_tags', true], ['pov_hands_only', false]]) {
+    for (const [key, start] of [['frame_tags', true], ['pov_hands_only', false], ['look_key', false]]) {
       if (initial[key] !== start) throw new Error(`${key} must start ${start ? 'on' : 'off'}`);
       const flip = (await put('/v1/settings', {card:{[key]:!start}})).settings.card;
       if (flip[key] !== !start) throw new Error(`${key} must persist`);
       const back = (await put('/v1/settings', {card:{[key]:start}})).settings.card;
       if (back[key] !== start) throw new Error(`${key} must turn back`);
     }
-    return {frameOn:true,handsOff:true,persists:true};
+    return {frameOn:true,handsOff:true,lookOff:true,persists:true};
   });
   await rec('settings.genitals_when_visible_contract', async () => {
     const initial = (await get('/v1/settings')).settings.card;

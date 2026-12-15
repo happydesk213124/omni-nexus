@@ -867,6 +867,12 @@ section.bare { margin-top: 12px; }
 .row.group { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); align-items: end; gap: 8px; padding: 10px 14px 12px; }
 .row.group .gcell { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .row.group .gcell > span { font-size: var(--f-s); color: var(--text); }
+.row.group[data-id="drawDetails"] { padding-block: 10px; gap: 0; }
+.row.group[data-id="drawDetails"] .gcell { flex-direction: row; align-items: center; justify-content: space-between; gap: 3px; }
+.row.group[data-id="drawDetails"] .gcell + .gcell { margin-left: 8px; padding-left: 8px; border-left: 1px solid var(--line); }
+@media (max-width: 400px) {
+  .row.group[data-id="drawDetails"] .gcell { flex-direction: column; }
+}
 .row.group .field, .row.group select { width: 100%; max-width: none; }
 .advrows > .row.group:first-child { border-top: 1px solid var(--line); }
 /* 외형's tag fields: one box each the width of the card, its name small in the top left corner and the tags under it,
@@ -1022,10 +1028,11 @@ AREAS.draw = { name: '그림', sections: [
     { n: '로어북 추가 태그', k: 'sel', v: 'c', o: [['c', '캐릭터 것만'], ['a', '전부'], ['n', '안 넣기']], old: 'lb-xnai.lb.extra' },
   ] },
   { t: '그림에 적을 것', rows: [
-    { n: '문장 설명', k: 'seg', v: 'short', o: [['off', '안 넣기'], ['short', '짧게'], ['detailed', '자세히'], ['sup', '태그 보완']], info: 'natural', old: '자연어 base' },
+    { n: '문장 설명', k: 'seg', v: 'short', o: [['off', '안 넣기'], ['short', '짧게'], ['detailed', '자세히']], info: 'natural', old: '자연어 base' },
     { n: '옷', k: 'sw', v: true, old: '코스튬' },
-    { n: '키', k: 'sw', v: true, old: '캐릭터 키 넣기' },
+    { n: '키(신장)', k: 'sw', v: true, old: '캐릭터 키 넣기' },
     { n: '나이', k: 'sw', v: true, old: '캐릭터 나이 넣기' },
+    { n: '누굴 보는지', k: 'sw', v: false, say: '켜면 인물마다 look에 상대 이름을 받아 같은 컷에 보이는 머리색과 성별로 시선 태그를 만들어요. 끄면 action에 looking at another처럼 짧게 적어요.' },
     { n: '화면에 보이는 것만', k: 'sw', v: true, info: 'frame', old: '구도에 맞는 태그만' },
     { n: '인물 자리 정하기', k: 'sw', v: true, info: 'coords', old: 'NAI 위치 좌표' },
     { n: '그림 비율 알아서', k: 'sw', v: true, old: '자동 비율 조절' },
@@ -1390,7 +1397,7 @@ Object.assign(INFO, {
   who: { say: '어느 쪽이든 그림은 글 사이에 들어가요. 다른 건 언제 그리느냐예요. 메인 모델은 글이 나오는 동안 태그가 나오는 대로 그리고, 보조 모델은 답장이 끝난 뒤 들어갈 줄을 골라 그려요.', demo: { kind: 'chat', offLabel: '보조 모델 · 답장이 끝나면', onLabel: '메인 모델 · 글이 나오면서' } },
   fill: { say: '처음 나온 인물은 외형부터 만들고 그려요.', demo: { tags: ['1girl', 'rin', '+black hair', '+amber eyes', '+school uniform'], off: '이름만 있어서 아무나 그려져요', on: '나머지 그림은 먼저 나와요' } },
   rosterAll: { say: '저장해 둔 사람을 전부 모델에게 알려 줘요.', demo: { tags: ['린', '유저', '+한진우', '+선생님', '+선배'], off: '이 채팅에 나온 사람만', on: '알려 준 사람이 이야기에 끼어들 수 있어요' } },
-  natural: { say: '장면을 영어 문장으로 적어 장면 태그 앞에 넣어요.', demo: { offLabel: '안 넣기', onLabel: '짧게', tags: ['1girl', 'classroom', 'smile', '+She leans on the desk.'] } },
+  natural: { say: '화면에 보이는 구도와 배치를 문장으로 적어 장면 태그 앞에 넣어요.', demo: { offLabel: '안 넣기', onLabel: '짧게', tags: ['1girl', 'classroom', 'smile', '+Warm light fills the foreground.'] } },
   frame: { say: '화면 밖에 있는 건 적지 않아요. 만화를 켜면 이 설정도 함께 적용돼요.', demo: { kind: 'frame', box: [34, 4, 52, 46], tags: ['black hair', 'smile', '-skirt', '-boots'] } },
   coords: { say: '누가 어느 쪽에 설지 정해 줘요.', demo: { off: '모델이 알아서 놓아요', on: '왼쪽 · 오른쪽 자리를 지켜요' } },
   ref: { say: '캐릭터에 저장한 그림을 닮게 그려요.', demo: { offLabel: 'Vibe', onLabel: 'Image', off: '분위기와 그림체를 닮게', on: '생김새를 닮게' } },
@@ -2091,9 +2098,8 @@ AREAS.draw.sections.find(sec => sec.t === '화질 · 저장').rows.unshift({ id:
    tagger.ts naturalBaseSystemMessage) and where it goes: after the style, before the scene's tags (generation.ts). */
 {
   const NATURAL = {
-    short: ['짧게', '*black hair teen girl leaning on desk smiling', '사람마다 머리색 · 나이 · 성별과 하는 일을 짧게 (6~20단어)'],
-    detailed: ['자세히', '*cowboy shot, black hair teen girl gentle smile in school uniform leaning on desk, afternoon classroom light', '구도, 사람마다 표정 · 옷 · 자세까지 한 줄로 (12~28단어)'],
-    supplement: ['태그 보완', '*Cowboy shot. Teen girl with black hair, gentle smile, school uniform, leaning on a desk. Warm afternoon light through classroom windows.', '태그로 못 하는 구도 · 동작 · 분위기 · 빛을 짧은 문장 2~5개로'],
+    short: ['짧게', '*A close side view with the desk in the foreground.', '구도와 배치를 한 문장으로 (6~20단어)'],
+    detailed: ['자세히', '*The desk fills the foreground at a low angle. Afternoon light falls across its edge. The windows blur in the distance.', '구도와 배치에 거리감, 빛, 분위기까지 담아 2~5문장으로'],
   };
   Object.defineProperty(INFO.natural, 'demo', { get() {
     const row = Object.values(R).find(one => one?.info === 'natural');
@@ -2701,10 +2707,11 @@ const BIND = [
   ['draw/무엇을 참고할까/전역 캐릭터는 지금 페르소나만', 'card.user_info_persona_only', { v: false }],
   ['draw/무엇을 참고할까/한 번 잡힌 외형 이어 쓰기', 'card.char_appearance', { v: true }],
   ['draw/무엇을 참고할까/로어북 추가 태그', 'card.lore_extra', { v: 'full', o: [['tags', '캐릭터 것만'], ['full', '전부'], ['off', '안 넣기']] }],
-  ['draw/그림에 적을 것/문장 설명', 'card.natural_base', { v: 'supplement', o: [['off', '안 넣기'], ['short', '짧게'], ['detailed', '자세히'], ['supplement', '태그 보완']] }],
+  ['draw/그림에 적을 것/문장 설명', 'card.natural_base', { v: 'detailed' }],
   ['draw/그림에 적을 것/옷', 'card.costume', { v: true }],
-  ['draw/그림에 적을 것/키', 'card.character_height', { v: true }],
+  ['draw/그림에 적을 것/키(신장)', 'card.character_height', { v: true }],
   ['draw/그림에 적을 것/나이', 'card.character_age', { v: true }],
+  ['draw/그림에 적을 것/누굴 보는지', 'card.look_key', { v: false }],
   ['draw/그림에 적을 것/화면에 보이는 것만', 'card.frame_tags', { v: true }],
   ['draw/그림에 적을 것/인물 자리 정하기', 'card.nai_use_coords', { v: true }],
   ['draw/그림에 적을 것/그림 비율 알아서', 'card.auto_aspect', { v: true }],
@@ -3060,6 +3067,9 @@ const BIND = [
    따로 쥐던 두 설정을 한 줄이 쥔다. `parts`가 그 둘이다. */
 {
   const sec = AREAS.draw.sections.find(one => one.t === '그림에 적을 것');
+  const start = sec.rows.findIndex(row => row.key === 'card.costume');
+  const kids = sec.rows.slice(start, start + 3);
+  sec.rows.splice(start, 3, { id: 'drawDetails', n: '', k: 'group', kids });
   const at = sec.rows.findIndex(row => row.n === '그림 비율 알아서'), auto = sec.rows[at], shape = auto.kids[0];
   sec.rows.splice(at, 1, { id: 'drawAspect', n: '그림 비율', k: 'seg', v: 'auto', o: [['auto', '알아서'], ['l', '가로'], ['p', '세로'], ['s', '정사각']], old: '자동 비율 조절', parts: { auto, shape }, key: 'card.auto_aspect', special: 'aspect' });
 }
