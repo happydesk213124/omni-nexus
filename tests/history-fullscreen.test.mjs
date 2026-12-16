@@ -268,6 +268,19 @@ test('fullscreen steps through the pictures of its own message and no further: �
     await next.click();
     await at('b');
 
+    // A picture the chat has not drawn yet when the scroll gets there (Risu fills one in a moment after its message
+    // comes into view): it is waited for, a ring meanwhile. It was looked for once, and said not to be there.
+    await page.evaluate(()=>{
+      const place=document.querySelector('.risu-chat [x-inlay-inline-shot="c"]'), img=place.querySelector('img');
+      img.remove(); setTimeout(()=>place.appendChild(img),1000);
+    });
+    await next.click();
+    await page.waitForFunction(()=>document.querySelector('[x-inray-history-host] [role=status]')?.getAttribute('aria-label')==='이미지 불러오는 중');
+    await at('c');
+    assert.equal(await page.locator('[x-inray-history-host] [role=status]').count(),0,'the picture, and no words that it was not found');
+    await prev.click();
+    await at('b');
+
     // After the steps its buttons still take a press (they went dead, and nothing closed it), on the picture stepped to.
     await page.evaluate(()=>fixture.api.wait());
     await page.getByRole('button',{name:'즐겨찾기',exact:true}).click();
