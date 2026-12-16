@@ -41,6 +41,20 @@ const hajin={name:'하진',aliases:['하진','Hajin'],given_name:'하진',given_
 const minji={name:'민지',aliases:['민지','Minji'],given_name:'민지',given_name_variants:['민지','Minji'],gender:'female',appearance:'girl',hair_color:'blue hair',hair_style:'long hair',eye_color:'blue eyes',attire:'gray hoodie',bottoms:'jeans'};
 const body={session_id:'char_parity',character_id:'char_parity',scope:'char_parity',instruction:'하진: 중년 여성, 갈색 머리·갈색 눈, 사이드테일, 흰 셔츠, 검은 바지.\n\n민지: 파란 머리와 파란 눈, 긴 생머리, 회색 후드와 청바지.'};
 
+for (const scope of ['__global__', 'owner']) test('edited aliases stay deleted after reloading '+scope, async()=>{
+ const {api}=await runtime();
+ await globalThis.risuai.setCharacterToIndex(0,{chaId:'owner',name:'Owner',chats:[{id:'chat',message:[]}]});
+ const base={id:'alias-check',name:'Alpha'};
+ const names=async()=> (await api.listCharacters(scope)).find(row=>row.id===base.id).aliases;
+ await api.upsertCharacter(scope,{...base,aliases:['Ace']});
+ await api.upsertCharacter(scope,{...base,aliases:['Bee']});
+ assert.deepEqual(await names(),['Alpha','Ace','Bee']);
+ await api.upsertCharacter(scope,{...base,aliases:['Ace']},{replaceAliases:true});
+ assert.deepEqual(await names(),['Alpha','Ace']);
+ await api.upsertCharacter(scope,{...base,aliases:[]},{replaceAliases:true});
+ assert.deepEqual(await names(),['Alpha']);
+});
+
 test('actual tagging request carries 50,000 characters; lore/assets search stops at 30,000',async()=>{
  const {api,host}=await runtime();
  const story='x'.repeat(25_000)+'EARLY_LORE'+'y'.repeat(10_000)+'LATE_LORE'+'z'.repeat(14_950)+'STORY_END';

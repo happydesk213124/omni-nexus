@@ -349,9 +349,9 @@ function items(query: Query): Item[] {
 }
 
 /** One character saved: whatever the frozen UI had typed goes first, and its copy of the roster is read again after. */
-async function save(scope: Scope, raw: Record<string, unknown>): Promise<void> {
+async function save(scope: Scope, raw: Record<string, unknown>, options?: { replaceAliases: boolean }): Promise<void> {
   await bridge.__OMNI_FLUSH_CHARACTERS__?.();
-  await upsertCharacter(scopeId(scope), raw);
+  await upsertCharacter(scopeId(scope), raw, options);
   await bridge.__OMNI_REFRESH_CHARACTER_SCOPE__?.(scopeId(scope)).catch(() => { /* the 1.x tab reads the roster when it is next opened */ });
   await loadCharacters(true);
 }
@@ -523,7 +523,10 @@ addStore('chr', {
     if (typeof patch.scope === 'string') { const to: Scope = patch.scope === 'global' ? 'global' : 'session'; await move(editing.id, editing.scope, to); editing = { scope: to, id: editing.id }; return; }
     if (typeof patch.name === 'string') { if (!patch.name.trim()) throw new Error('이름은 비울 수 없어요'); await save(editing.scope, { ...base, name: patch.name.trim() }); return; }
     if (typeof patch.gender === 'string') { await save(editing.scope, { ...base, gender: ['girl', 'boy', 'other'].includes(patch.gender) ? patch.gender : '' }); return; }
-    if (typeof patch.aliases === 'string') { await save(editing.scope, { ...base, aliases: split(patch.aliases) }); return; }
+    if (typeof patch.aliases === 'string') {
+      await save(editing.scope, { ...base, aliases: split(patch.aliases) }, { replaceAliases: true });
+      return;
+    }
     for (const key of ['surname', 'given_name'] as const) if (typeof patch[key] === 'string') { await save(editing.scope, { ...base, [key]: patch[key].trim() }); return; }
     for (const key of ['surname_variants', 'given_name_variants'] as const) if (typeof patch[key] === 'string') { await save(editing.scope, { ...base, [key]: split(patch[key]) }); return; }
     if (typeof patch.original === 'string') { await save(editing.scope, { ...base, original: patch.original }); return; }

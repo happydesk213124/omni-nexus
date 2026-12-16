@@ -12,6 +12,8 @@ import { normalizeEyeColorSlot, normalizeHairColorSlot, PENIS_SLOT_MAX } from '.
 import { BODY_LOOK_FIELDS, bodyFieldsOf } from './body-fields';
 
 export interface UpsertOptions {
+  /** Only the alias editor supplies a complete replacement. Automatic updates contribute extra names. */
+  replaceAliases?: boolean;
   /** Whole-list groups retain transitive donors without changing visible names. */
   absorbed?: CharacterInput[];
 }
@@ -40,6 +42,7 @@ export function prepareCharacterUpsert(
   );
   let rec = normalizeCharacterRecord(raw);
   if (!rec) return null;
+  const editedAliases = opts.replaceAliases && hasOwn(raw, 'aliases') ? rec.aliases : undefined;
   // Empty name fields stay empty even when legacy normalization can infer a
   // given name from an uppercase display name.
   const incomingNames = mergedGivenNames([raw as CharacterInput]);
@@ -153,7 +156,7 @@ export function prepareCharacterUpsert(
     scope: scopeKey,
     id: rec.id,
     name: rec.name,
-    aliases: rec.aliases,
+    aliases: editedAliases ?? rec.aliases,
     surname: rec.surname || '',
     given_name: rec.given_name || '',
     surname_variants: rec.surname_variants || [],
