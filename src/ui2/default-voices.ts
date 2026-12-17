@@ -113,6 +113,7 @@ export function slotTiles(find = ''): Item[] {
   });
 }
 /** Whether 프리셋으로 채우기 has anything to do here: Fish speaks (the sample voices are Fish's) and the 48 kinds are on show. */
+export const canMakeSlots = (): boolean => kindsOn() && ['irodori', 'qwen3'].includes(ttsEngine());
 export const canFillSlots = (): boolean => kindsOn() && ttsEngine() === 'fish';
 /**
  * 프리셋으로 채우기: every empty kind takes the nearest of the sample voices still in the list (not switched off, not

@@ -1,4 +1,5 @@
 import type { TtsVoice } from '../core/tts-types';
+import { isKindSlot, makeSlotVoices } from '../services/slot-voices';
 import { uuid } from '../core/util/text';
 import { fishVoiceId, matchesVoiceSearch } from '../domain/tts/library';
 import { callLlm } from '../providers/llm/client';
@@ -151,6 +152,15 @@ export const voiceHasCaption = (): boolean => ready() && DESIGNS.has(ttsEngine()
  * made, so what was made stays if it stops halfway. Pressed again while it runs, it stops after the voice being made.
  */
 let starting = false, stopStarters = false;
+export function startSlotVoices(tools: Pick<ListTools, 'toast' | 'redraw'>, slot?: Slot): void {
+  if (slot && !isKindSlot(slot)) return;
+  if (!ttsData().settings.defaultOnly) { tools.toast('소리에서 「기본 목소리만 쓰기」를 먼저 켜 주세요'); return; }
+  if (starting) { stopStarters = true; tools.toast('지금 만드는 목소리까지 만들고 멈춰요'); return; }
+  starting = true; stopStarters = false;
+  void makeSlotVoices(tools, () => stopStarters, slot)
+    .catch(error => tools.toast(String(error?.message || error).slice(0, 180)))
+    .finally(() => { starting = false; });
+}
 async function makeStarters(tools: ListTools): Promise<void> {
   if (starting) { stopStarters = true; tools.toast('지금 만드는 목소리까지 만들고 멈춰요'); return; }
   // Qwen3-TTS: the same set, designed by its 1.7B VoiceDesign (whatever model reads the lines) and kept as clones.
@@ -336,6 +346,7 @@ export const VOICE_LIST: Provider = {
       return true;
     }
     // The engines' own list tools (목소리 ⋯), each shown only for the engine in use.
+    if (name === '기본 목소리 48종 만들기') { tools.close(); startSlotVoices(tools); return true; }
     if (name === '기본 세트 만들기') { tools.close(); void makeStarters(tools).catch(fail); return true; }
     if (name === '녹음 파일로 목소리 만들기') {
       void tools.file('audio/*,.wav,.mp3,.ogg,.m4a,.flac,.webm').then(async file => {

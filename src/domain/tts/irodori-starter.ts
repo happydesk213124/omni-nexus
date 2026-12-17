@@ -5,10 +5,7 @@ import type { TtsVoice } from '../../core/tts-types';
  * until there are presets of each gender. Each row is designed from its description, kept on the server under `id`
  * and listed as a preset with the gender and tags the assignment engines choose by.
  *
- * Twenty, not the full grid: gender x age x personality is 48 and up, minutes of GPU for voices mostly never used.
- * Most speakers are 청년 (a high-schooler too, as the first-cue emoji have it), so the personalities are spread
- * there, and a child, a middle-aged and an elderly voice stand one each. Tags are words of the voice vocabulary
- * (voice-words.ts), so they reach the engines in English like any other voice's.
+ * Keep the original 33 server IDs stable for owners of the smaller set.
  */
 export interface IrodoriStarter { id: string; name: string; gender: TtsVoice['gender']; tags: readonly string[]; caption: string }
 const row = (id: string, name: string, gender: TtsVoice['gender'], tags: string, caption: string): IrodoriStarter =>

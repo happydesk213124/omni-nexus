@@ -1254,8 +1254,10 @@ SHEETS.nai.sections[1].adv = [
     say: '다른 모듈이 글에 남기는 표시를 읽기 전에 빼요. 한 줄에 하나씩 정규식을 적어요. 「패턴」이면 맞는 곳을 지우고, 「패턴 => 바꿀 말」이면 바꿔요($1도 돼요). 소리 · 번역 · 채팅의 ▶ · 옴니 뷰어 자막에 다 적용돼요. 틀린 줄은 건너뛰어요.' });
   /* 기본 목소리만 쓰기 (domain/tts/default-slots.ts): 새 인물의 목소리를 모델이 고르지 않는다. 기본 목소리 탭에 성별 · 나이 · 성격 48칸이 생기고, 대사 앞 이모지 두 개가 가리키는 칸의 목소리로 읽는다 */
   AREAS.sound.sections.find(sec => sec.t === '새 인물의 목소리').rows.push({ n: '기본 목소리만 쓰기', k: 'sw', v: false,
-    say: '새 인물의 목소리를 모델이 고르지 않아요. 목소리 › 기본 목소리 탭에 성별 · 나이 · 성격별 48칸이 생기고, 대사 앞 이모지 두 개에 맞는 칸의 목소리로 읽어요. 이름 없는 인물은 이모지만으로 말해요. JEV · 임베딩 · 글 모델을 부르지 않고, 위의 고르는 방법은 쓰이지 않아요. 처음 켜면 48칸을 기본 Fish 프리셋으로 알아서 채워요. 비어 있는 칸은 여 · 남 기본 목소리로 읽어요.',
+    say: '새 인물의 목소리를 모델이 고르지 않아요. 목소리 › 기본 목소리 탭에 성별 · 나이 · 성격별 48칸이 생기고, 대사 앞 이모지 두 개에 맞는 칸의 목소리로 읽어요. 이름 없는 인물은 이모지만으로 말해요. JEV · 임베딩 · 글 모델을 부르지 않고, 위의 고르는 방법은 쓰이지 않아요. Fish는 처음 켜면 프리셋으로 채워요. Irodori와 Qwen3-TTS는 아래 버튼으로 만들 수 있어요. 비어 있는 칸은 여 · 남 기본 목소리로 읽어요.',
     kids: [{ n: '48칸 고르기', k: 'nav', open: 'voices', arg: '기본 목소리', note: '목소리 › 기본 목소리' },
+      { n: '빈 칸 채우기', k: 'btn', o: [['기본 목소리 48종 만들기']], when: ['dfvMake', ['1']],
+        say: '성별 · 나이 · 성격이 맞는 기존 기본 세트를 먼저 쓰고 부족한 목소리를 서버에서 만들어요. 직접 고른 칸은 유지해요. 한 칸씩 저장하며, 다시 누르면 현재 목소리까지 만들고 멈춰요. 나중에 이어서 만들 수 있어요. Irodori V5는 일반판에서 만든 뒤 같은 목소리 폴더를 쓰는 고속판에서도 재생할 수 있어요.' },
       // 프리셋으로 채우기 (ui2/default-voices.ts): Fish only, the sample voices being Fish's.
       { n: '빈 칸', k: 'btn', o: [['프리셋으로 채우기']], when: ['dfvFill', ['1', 'undefined']],
         say: '비어 있는 칸마다 기본 Fish 프리셋에서 성별 · 나이 · 성격이 가장 가까운 목소리를 넣어요. 이미 고른 칸은 그대로 둬요. 가까운 프리셋이 없는 칸은 비워 두고 알려 줘요.' },
@@ -1270,6 +1272,7 @@ SHEETS.nai.sections[1].adv = [
   /* 기본 목소리 (목소리 목록의 기본 목소리 탭): 쓰는 엔진의 목록에서 고른다. 성별이 남자인 캐릭터는 남자 기본, 나머지는 여자 기본, 나레이션은 나레이션 카드 (ui2/default-voices.ts) */
   // No section of its own in 소리: the voice list's 기본 목소리 tab holds the three slots, and a tile opens this sheet.
   SHEETS.defVoice = { title: arg => arg, sub: '바로 저장', foot: [['▶ 듣기', 'pri'], ['비우기', 'bad']], sections: [{ t: '', rows: [
+    { n: '리롤', k: 'btn', o: [['이 칸만 새로 만들기']], when: ['dfvRoll', ['1']], say: '새 목소리를 만들어 이 칸에만 적용해요. 이전 목소리는 목록에 남아요.' },
     { id: 'dfvPick', n: '목소리', k: 'nav', open: 'voices', say: '누르면 목소리 목록이 열려요. 카드를 누르면 그 목소리로 정해요. 엔진마다 따로 기억해요.' },
     // Fish: the voice straight from its fish.audio link or id (ui2/default-voices.ts slotFromFish), and the link to its page.
     { id: 'dfvSource', n: '가져올 곳', k: 'text', v: '', ph: 'Fish 목소리 ID나 fish.audio 링크', when: ['dfvFish', ['1']], say: 'fish.audio 링크나 목소리 ID를 붙여 넣으면 바로 이 칸의 목소리가 돼요. 목록에 없는 목소리면 목록에도 넣어요. 칸을 벗어나거나 Enter를 누르면 적용돼요.' },
@@ -2329,6 +2332,7 @@ AREAS.gallery.lib.add = '';
 for (const sec of AREAS.manage?.sections || []) for (const row of sec.rows || []) if (row.k === 'btn') for (const button of row.o) if (button[0] === '새로') button[0] = '새 묶음';
 /* 목소리 ⋯: 엔진마다의 목록 손질. 쓰는 엔진의 것만 보인다 (vocEngine). Irodori: 기본 세트 20개를 서버에서 만들기, 녹음 파일로 목소리 만들기. Gemini: 기본 목록(300개)으로 맞추기, 불러온 목록 지우기, 캐릭터마다 새 목소리 */
 SHEETS['menu:목소리'].sections[0].rows.splice(-1, 0,
+  { n: '기본 목소리 48종 만들기', k: 'nav', open: '', when: ['vocEngine', ['irodori', 'qwen3']], note: '빈 칸만 · 다시 누르면 중지' },
   { n: '기본 세트 만들기', k: 'nav', open: '', when: ['vocEngine', ['irodori', 'qwen3']], note: '성별 · 나이 · 성격별 33개' },
   { n: '녹음 파일로 목소리 만들기', k: 'nav', open: '', when: ['vocEngine', ['irodori']], note: 'Irodori' },
   { n: '기본 목록으로 맞추기', k: 'nav', open: '', when: ['vocEngine', ['gemini']], note: 'Gemini' },

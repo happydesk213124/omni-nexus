@@ -11,7 +11,7 @@ import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAc
 import { CHAR_ASSETS, CHAR_LIST, charPicture, chatOpen, voiceOnlyOpen, COSTUME_PICTURE_ASSETS, costumeOptions, costumePicture, costumeState, editPerson, findCharacter, folderTitle, holdCharacterTiles, listIsGlobal, loadCharacters, looksFromPicture, onCharacters, onRosterMove, openFolder, otherPicked, removePerson } from './lists-chars';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
 import { onStyleLooks, STYLE_ASSETS, STYLE_LIST, styleFromPicture, styleLookById, stylePicture } from './lists-style';
-import { VOICE_LIST, voiceClones, voiceDesigns, voiceEngine, voiceHasCaption, voiceNew, voicePage } from './lists-voice';
+import { startSlotVoices, VOICE_LIST, voiceClones, voiceDesigns, voiceEngine, voiceHasCaption, voiceNew, voicePage } from './lists-voice';
 import { effectOptions, WORD_LIST } from './lists-words';
 import { psGet, psSet } from '../storage/device-store';
 import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
@@ -42,7 +42,8 @@ import { runShell, shellCss, shellMarkup } from './shell.generated';
 import { act as backupAct, bundleOptions, loadBundles } from './backup';
 import { act as buttonAct, cacheNote, drawPicture } from './buttons';
 import { likenessSent, type SentLine } from './likeness';
-import { canFillSlots, defaultVoiceEngine, fillSlotsFromPresets, kindsFilled, showSlot, SLOT_ID, setSlot, slotEmptied, slotLabel, slotFromFish, slotLanguages, slotOf, slotPage, slotRates, slotScope, slotState, slotVoice, type Slot } from './default-voices';
+import { isKindSlot } from '../services/slot-voices';
+import { canMakeSlots, canFillSlots, defaultVoiceEngine, fillSlotsFromPresets, kindsFilled, showSlot, SLOT_ID, setSlot, slotEmptied, slotLabel, slotFromFish, slotLanguages, slotOf, slotPage, slotRates, slotScope, slotState, slotVoice, type Slot } from './default-voices';
 import { ttsEngine } from '../storage/tts-store';
 import { audition } from '../tts-ui/common';
 import { act, body, confirm, done, seen, sheetBelow, slotNow, state, type Sheet, type Ui } from './sheets';
@@ -223,10 +224,13 @@ const HOOKS = {
     // 기본 목소리: the engine its slots are for, over the section.
     V.dfvEngine = defaultVoiceEngine();
     // 프리셋으로 채우기: only where it has something to do (Fish, with the 48 kinds on show).
+    V.dfvMake = canMakeSlots() ? '1' : '0';
     V.dfvFill = canFillSlots() ? '1' : '0';
     // A slot's sheet: whose 빠르기 · 번역 · 모델 its rows are, and the model only while Fish speaks.
     if (sheet?.key === 'defVoice') {
-      showSlot(slotOf(String(sheet.arg || '')));
+      const selected = slotOf(String(sheet.arg || ''));
+      V.dfvRoll = canMakeSlots() && isKindSlot(selected) ? '1' : '0';
+      showSlot(selected);
       // The list under it (the 목소리 screen, or its sheet) is on 기본 목소리 again: picking a voice moved the list to
       // 여 · 남, and going back would land there, a tab away from the next slot to fill.
       if (api) api.SCOPE['목소리'] = 3;
@@ -380,6 +384,7 @@ const HOOKS = {
     if (sheet?.key === 'defVoice' && api) {
       const slot = slotOf(String(sheet.arg || '')), ui = api;
       if (!slot) return false;
+      if (name === '이 칸만 새로 만들기') { startSlotVoices(ui, slot); return true; }
       if (name === '▶ 듣기') { const voice = slotVoice(slot); if (!voice) { ui.toast('아직 고른 목소리가 없어요'); return true; } void audition(voice.fishId, 0, { engine: ttsEngine() }).catch(error => ui.toast(String((error as Error)?.message || error).slice(0, 140))); return true; }
       if (name === '비우기') { void setSlot(slot, '').then(() => { ui.toast(`비웠어요 · ${slotEmptied(slot)}`); ui.redraw(); }); return true; }
     }
@@ -614,6 +619,7 @@ const HOOKS = {
     }
     if (list && !sheet && list.act(name, tools(ui, LIST_OF[area]!))) return true;
     // 소리 › 기본 목소리만 쓰기 › 빈 칸: the empty kinds take the nearest sample voice.
+    if (!sheet && area === 'sound' && name === '기본 목소리 48종 만들기') { startSlotVoices(ui); return true; }
     if (!sheet && area === 'sound' && name === '프리셋으로 채우기') { void fillSlotsFromPresets().then(said => { ui.toast(said); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 140))); return true; }
     if (!sheet && area === 'manage') {
       // The row a button sits on says what it is about: two rows have a 처음으로.

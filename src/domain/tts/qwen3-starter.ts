@@ -13,6 +13,8 @@ const AGE: Record<string, string> = {
   middle: 'A middle-aged {who} around fifty,', elder: 'An elderly {who} around seventy,',
 };
 const MANNER: Record<string, string> = {
+  plain: 'speaks naturally with a relaxed tone, clear diction and an even rhythm',
+  timid: 'soft-spoken and shy, with a delicate voice and hesitant pauses',
   bright: 'bright, cheerful and full of energy; speaks lively and clearly',
   calm: 'calm and intelligent; speaks politely and clearly at an even pace',
   haughty: 'proud and strong-willed; speaks in a sharp, haughty, cutting tone',

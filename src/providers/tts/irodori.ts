@@ -95,7 +95,7 @@ export function irodoriVoiceSlug(name: string, now = Date.now()): string {
  * An id the server already holds is refused there (409) and replaced with PUT, which in turn refuses a new one (404):
  * a voice made again under its own name takes the old one's place.
  */
-export async function uploadIrodoriVoice(audio: ArrayBuffer, fileName: string, voiceId: string, settings: Irodori): Promise<string> {
+export async function uploadIrodoriVoice(audio: ArrayBuffer, fileName: string, voiceId: string, settings: Irodori, mode: 'upsert' | 'create' = 'upsert'): Promise<string> {
   const base = irodoriBase(settings.irodori.url), id = irodoriVoiceSlug(voiceId);
   if (!base) throw new Error('TTS 모델 설정에 Irodori 서버 주소를 입력해 주세요.');
   // The server reads up to two minutes of reference; a recording that long is far under this.
@@ -110,8 +110,8 @@ export async function uploadIrodoriVoice(audio: ArrayBuffer, fileName: string, v
   // The server refuses POST for an id it holds (409) and PUT for one it does not (404). Risu's nativeFetch can hand
   // back that refusal with no status, which reads as an unreachable server, so the list decides first; the 409 retry
   // stays for a host that does pass the status, or a list that could not be read.
-  const held = await listIrodoriVoices(settings).then(ids => ids.includes(id), () => false);
-  const sent = held ? await send('PUT') : await send('POST').catch(error => { if (error instanceof TtsHttpError && error.status === 409) return send('PUT'); throw error; });
+  const held = mode === 'upsert' && await listIrodoriVoices(settings).then(ids => ids.includes(id), () => false);
+  const sent = held ? await send('PUT') : await send('POST').catch(error => { if (mode === 'upsert' && error instanceof TtsHttpError && error.status === 409) return send('PUT'); throw error; });
   // Registered, with an answer that is no JSON or names no id: the id asked for is the one it has.
   const answer: unknown = await ttsJson(sent).catch(() => null);
   return irodoriVoiceIds([answer])[0] || irodoriVoiceIds([objectValue(answer).voice])[0] || id;
