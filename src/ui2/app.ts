@@ -882,7 +882,7 @@ async function openAt(spec: Wanted): Promise<boolean> {
   // 이 채팅 노트's 인물 search: who the reply it was opened from names (none given: the newest reply's).
   if (spec.sheet === 'note') notePeopleFrom(typeof spec.people === 'function' ? spec.people : null);
   // 이 채팅 노트 with the settings window shut: the sheet on its own over the chat, at once.
-  if (spec.sheet === 'note' && !settingsShown() && await openAlone(spec.tab ?? 0)) return true;
+  if (spec.sheet === 'note' && !settingsShown() && await openAlone(spec)) return true;
   const openTab = Reflect.get(globalThis, '__OMNI_OPEN_SETTINGS__');
   if (typeof openTab !== 'function') return false;
   // The window opened for this sheet alone (it was shut): closing the sheet shuts it again (sheetClosed).
@@ -910,8 +910,16 @@ function arrive(): void {
   sheetFromOutside = false;
   ui.go(spec.place);
   // A sheet of the place (이 채팅 노트 from the ✒️ under a reply, the side menu or the deck).
-  if (spec.sheet) { ui.openSheet(spec.sheet, spec.sheet === 'note' ? '이 채팅 노트' : spec.sheet, spec.tab ?? 0); sheetFromOutside = !!spec.outside; return; }
+  if (spec.sheet) {
+    ui.openSheet(spec.sheet, spec.sheet === 'note' ? '이 채팅 노트' : spec.sheet, spec.tab ?? 0);
+    sheetFromOutside = !!spec.outside;
+  }
+  openPerson(ui, spec, visit);
+}
+
+function openPerson(ui: Api, spec: Wanted, visit: number): void {
   if (!spec.person) return;
+  const fromNote = spec.sheet === 'note';
   const root = host?.shadowRoot;
   const busy = document.createElement('div');
   if (spec.face && root) {
@@ -925,15 +933,20 @@ function arrive(): void {
   void findCharacter(spec.person, spec.personId).then(async found => {
     if (visit !== arrival || !host?.isConnected) return;
     if (!found) {
-      ui.V['find:캐릭터'] = spec.person;
+      if (!fromNote) ui.V['find:캐릭터'] = spec.person;
       if (spec.face) ui.toast('등록된 인물을 찾지 못해 이름으로 검색했어요');
       return;
     }
-    ui.SCOPE['캐릭터'] = found.global ? 1 : 0;
-    ui.redraw();
+    if (fromNote) {
+      if (!await editPerson(found.id, found.global) || visit !== arrival || opened?.key !== 'note' || !host?.isConnected) return;
+      noteOutfitsStale();
+    } else {
+      ui.SCOPE['캐릭터'] = found.global ? 1 : 0;
+      ui.redraw();
+    }
     if (spec.face) ui.SEL['faceEdit-list'] = spec.face;
     incomingCostume = spec.costume;
-    try { ui.openSheet('char', found.id, spec.tab); }
+    try { ui.openSheet('char', found.id, spec.face ? 3 : spec.tab); }
     finally { incomingCostume = undefined; }
     sheetFromOutside = !!spec.outside;
     if (spec.face) await faceLoading;
@@ -975,7 +988,7 @@ Reflect.set(globalThis, '__OMNI_UI2_OPEN__', openAt);
  */
 let alone = false;
 const settingsShown = (): boolean => { const read = Reflect.get(globalThis, '__OMNI_TTS_SETTINGS_OPEN__'); return typeof read === 'function' && !!read(); };
-async function openAlone(tab: number): Promise<boolean> {
+async function openAlone(spec: Wanted): Promise<boolean> {
   const risu = risuHost();
   if (typeof risu?.showContainer !== 'function') return false;
   const made = host ?? build();
@@ -987,7 +1000,8 @@ async function openAlone(tab: number): Promise<boolean> {
   api.go('notes');
   alone = true;
   made.classList.add('alone');
-  api.openSheet('note', '이 채팅 노트', tab);
+  api.openSheet('note', '이 채팅 노트', spec.tab ?? 0);
+  openPerson(api, spec, ++arrival);
   try { await risu.showContainer('fullscreen'); } catch (error) { endAlone(); throw error; }
   return true;
 }

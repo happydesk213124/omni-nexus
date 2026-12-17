@@ -46,15 +46,14 @@ export function createEmotionPopup(doc: SafeDocument, report: (error: unknown) =
     void window?.then(w => w.cover(covered())).catch(report);
   };
   const stops = [subscribeEmotion(check), onFolderDataChange(check), onViewerCoverChange(check), onHostScreenChange(check)];
-  const act = (what: 'sheet' | 'note' | 'close' | 'make') => {
+  const act = (what: 'sheet' | 'close' | 'make') => {
     if (what === 'close') return reset();
     if (!enabled() || covered()) return;
     if (what === 'make') return make?.();
     const open = Reflect.get(globalThis, '__OMNI_UI2_OPEN__');
     const { name: speaker, personId, face, costume } = portrait;
-    const target = what === 'note'
-      ? { place: 'notes', sheet: 'note', tab: 1, people: async () => [speaker] }
-      : { place: 'chars', person: speaker, personId, face, costume, tab: 3 };
+    const target = { place: 'notes', sheet: 'note', tab: 1, people: async () => [speaker],
+      person: speaker, personId, face, costume };
     if (typeof open === 'function') void Promise.resolve(open(target)).catch(report);
   };
   async function show(request: TtsRequest) {

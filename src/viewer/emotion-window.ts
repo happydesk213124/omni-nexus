@@ -9,7 +9,7 @@ export interface Portrait {
   name: string; face: string; gender?: TtsCharacterGender; src?: string;
   action: '외형 생성' | '감정 생성' | '리롤' | ''; message?: string;
 }
-type Action = 'make' | 'note' | 'sheet' | 'close';
+type Action = 'make' | 'sheet' | 'close';
 const escape = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const clamp = (n: number, hi: number) => Math.max(0, Math.min(n, hi));
 const heightOf = (width: number) => Math.round(width * 1.22);
@@ -34,8 +34,7 @@ export function portraitHtml(p: Portrait, mini: boolean, full: boolean): string 
   return pic + '<div data-portrait-controls style="position:absolute;inset:0;opacity:var(--portrait-controls,1);transition:opacity .25s;pointer-events:none">' + (full ? '' : `<i style="${grip};top:8px;left:8px;transform:rotate(180deg)"></i><i style="${grip};bottom:8px;right:8px"></i>`)
     + `<div style="${dark}position:absolute;right:4px;top:4px;display:flex;font:20px/34px sans-serif;text-align:center">
       ${full ? '' : '<span style="width:34px">⌄</span>'}<span style="width:34px">${full ? '↙' : '⛶'}</span><span style="width:34px">×</span></div>
-      <div style="${dark}position:absolute;left:6px;bottom:60px;width:min(74px,32%);text-align:center;font:600 12px/26px sans-serif">노트 ›</div>
-      <div style="${dark}position:absolute;left:6px;bottom:8px;width:min(74px,32%);box-sizing:border-box;padding:6px;border-radius:10px;text-align:center;font:600 12px/18px sans-serif;overflow:hidden;white-space:nowrap;text-overflow:ellipsis"><span style="display:block;overflow:hidden;text-overflow:ellipsis">${escape(p.name)} ›</span><span style="display:block;overflow:hidden;text-overflow:ellipsis;color:#f2c370">${escape(p.face)} ›</span></div>`
+      <div data-portrait-character style="${dark}position:absolute;left:6px;bottom:8px;width:min(74px,32%);box-sizing:border-box;padding:6px;border-radius:10px;text-align:center;font:600 12px/18px sans-serif;overflow:hidden;white-space:nowrap;text-overflow:ellipsis"><span style="display:block;overflow:hidden;text-overflow:ellipsis">${escape(p.name)}</span><span style="display:block;overflow:hidden;text-overflow:ellipsis;color:#f2c370">${escape(p.face)} ›</span></div>`
     + (p.message ? `<div style="${dark}position:absolute;left:8%;width:84%;top:46%;padding:6px;box-sizing:border-box;text-align:center;font:13px/18px sans-serif">${escape(p.message)}</div>` : '')
     + (p.action ? `<div style="position:absolute;left:50%;bottom:6px;transform:translateX(-50%);color:white;text-shadow:0 1px 3px black;text-align:center;font:600 12px/18px sans-serif;white-space:nowrap"><div style="margin:auto;border-radius:50%;width:39px;font:24px/39px sans-serif;text-shadow:none;${roll ? 'background:#18161de0;color:#ffd16e' : 'background:#5add9b;color:#10291d'}">${roll ? '↻' : p.action === '외형 생성' ? '＋' : '✦'}</div>${p.action}</div>` : '') + '</div>';
 }
@@ -116,8 +115,8 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
       else if (y<42 && right<38) mode='close';
       else if (y<42 && right<72) mode='full';
       else if (!full && y<42 && right<106) mode='mini';
+      else if (bottom>=8 && bottom<56 && x>=6 && x<6+Math.min(74,b.width*.32)) mode='sheet';
       else if (current?.action && bottom<70 && Math.abs(x-b.width/2)<32) mode='make';
-      else if (bottom<86 && x<6+Math.min(74,b.width*.32)) mode=bottom>58?'note':'sheet';
     }
     return mode;
   };
@@ -163,7 +162,7 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
     hover(e);
     if (moved && !full && ['art','reveal','nw','se'].includes(mode)) remember();
     if (moved || mode==='reveal' || !inside(e.clientX,e.clientY)) { reveal(); return; }
-    if (mode==='make'||mode==='note'||mode==='sheet'||mode==='close') { reveal(); action(mode); return; }
+    if (mode==='make'||mode==='sheet'||mode==='close') { reveal(); action(mode); return; }
     if (mini) { mini=false; normal.left=clamp(normal.left,area.width-normal.width);normal.top=clamp(normal.top,area.height-normal.height); }
     else if (mode==='mini') mini=true;
     else if (mode==='full'||full) full=!full;

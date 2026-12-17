@@ -460,15 +460,17 @@ test('restricted SafeDOM host binds module buttons, honors five slots, stop inte
     await page.mouse.down();await page.mouse.move(rect.x+rect.width-50,rect.y+rect.height-60);await page.mouse.up();
     await page.waitForFunction(w=>document.querySelector('[x-omni-emotion] > div').offsetWidth<w,rect.width);
     const small=await portrait.boundingBox();
-    await page.mouse.click(small.x+28,small.y+small.height-72);
-    await page.waitForFunction(()=>window.openedSheet?.sheet==='note');
-    assert.deepEqual(await page.evaluate(async()=>[window.openedSheet.tab,await window.openedSheet.people()]),[1,['하린']]);
-    await page.mouse.click(small.x+28,small.y+small.height-44);
-    await page.waitForFunction(()=>window.openedSheet?.tab===3);
-    assert.deepEqual(await page.evaluate(()=>[window.openedSheet.person,window.openedSheet.face,window.openedSheet.costume]),['하린','happy',0]);
-    await page.evaluate(()=>{window.openedSheet=null;});
-    await page.mouse.click(small.x+28,small.y+small.height-26);
-    await page.waitForFunction(()=>window.openedSheet?.tab===3);
+    assert.equal(await portrait.locator('[data-portrait-character]').count(),1);
+    assert.doesNotMatch(await portrait.textContent(),/노트 ›/);
+    for (const offset of [44,26]) {
+      await page.evaluate(()=>{window.openedSheet=null;});
+      await page.mouse.click(small.x+28,small.y+small.height-offset);
+      await page.waitForFunction(()=>window.openedSheet?.sheet==='note');
+      assert.deepEqual(await page.evaluate(async()=>{
+        const s=window.openedSheet;
+        return [s.place,s.tab,await s.people(),s.person,s.face,s.costume];
+      }),['notes',1,['하린'],'하린','happy',0]);
+    }
     await page.mouse.move(small.x+110,small.y+120);
     await page.mouse.down();await page.mouse.move(small.x+40,small.y+70);await page.mouse.up();
     const placed=await portrait.boundingBox();
