@@ -22,6 +22,18 @@ with tempfile.TemporaryDirectory() as folder:
     else:
         from qwen3_tts_server import app
     client = TestClient(app)
+    if engine == "irodori" and not os.getenv("IRODORI_CORS_ORIGINS"):
+        for route in ("fish-clone", "speech", "voices"):
+            for origin in ("http://localhost:6001", "http://127.0.0.1:8123", "https://localhost.example.org"):
+                response = client.options("/v1/audio/" + route, headers={
+                    "Origin": origin, "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": "content-type,authorization",
+                })
+                if origin.endswith(".org"):
+                    assert "access-control-allow-origin" not in response.headers
+                else:
+                    assert response.status_code == 200, response.text
+                    assert response.headers["access-control-allow-origin"] == origin
     path = "/v1/audio/fish-clone"
     fish_id = "a" * 32
     name = "omni-fish-" + fish_id

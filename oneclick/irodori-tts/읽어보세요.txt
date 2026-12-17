@@ -46,6 +46,9 @@ Fish Audio 목록으로 읽기
 - 기존 v4 서버를 쓰려면 설정을 ‘기존 (v4)’로 두세요. 기존 서버의 파일을 자동으로 옮기지 않습니다.
 
 설치와 문제 해결
+- 같은 PC에서 localhost 또는 127.0.0.1로 연 리스는 포트와 관계없이 연결됩니다.
+  OPTIONS 405가 뜨면 최신 omni_irodori.py를 BAT 옆에 넣고 서버를 껐다 켜세요.
+  IRODORI_CORS_ORIGINS를 직접 설정했다면 그 목록이 우선합니다.
 - NVIDIA GPU가 감지되면 CUDA 12.8용 환경을, 아니면 CPU용 환경을 준비합니다.
   CPU는 느릴 수 있습니다. GPU 오류가 나면 드라이버를 확인하거나 이 폴더의 명령 프롬프트에서
   start-irodori-v5.bat -Backend cpu 로 실행하세요. 고속판도 같은 옵션을 지원합니다.
