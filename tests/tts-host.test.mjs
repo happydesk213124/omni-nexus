@@ -426,6 +426,28 @@ test('restricted SafeDOM host binds module buttons, honors five slots, stop inte
     assert.match(await portrait.textContent(),/외형 생성/);
     assert.equal(await page.evaluate(()=>window.requests.length),countBefore);
     const rect=await portrait.boundingBox();
+    const background=value=>page.waitForFunction(v=>getComputedStyle(document.querySelector('[x-omni-emotion] > div')).backgroundColor===v,value,{timeout:1500});
+    await background('rgba(0, 0, 0, 0.35)');
+    const controls=portrait.locator('[data-portrait-controls]');
+    const opacity=value=>page.waitForFunction(v=>{
+      const el=document.querySelector('[data-portrait-controls]');
+      return el && getComputedStyle(el).opacity===v;
+    },value,{timeout:5000});
+    await opacity('0');
+    await background('rgba(0, 0, 0, 0)');
+    assert.equal(await portrait.locator('[data-omni-sil]').isVisible(),true);
+    const previousControls=await controls.elementHandle();
+    await page.locator('[data-chat-index="1"] [data-omnitts-kind="dialogue"]').click();
+    await page.waitForFunction(el=>!el.isConnected,previousControls);
+    assert.equal(await controls.evaluate(el=>getComputedStyle(el).opacity),'0');
+    // A touch where the hidden close button sits just reveals the controls.
+    await page.evaluate(({x,y,width})=>{
+      for (const type of ['pointerdown','pointerup']) document.dispatchEvent(new PointerEvent(type,{clientX:x+width-15,clientY:y+15,pointerType:'touch'}));
+    },rect);
+    await opacity('1');
+    await opacity('0');
+    await page.mouse.move(rect.x+90,rect.y+100);
+    await opacity('1');
     await page.mouse.move(rect.x+rect.width-10,rect.y+rect.height-10);
     await page.mouse.down();await page.mouse.move(rect.x+rect.width-50,rect.y+rect.height-60);await page.mouse.up();
     await page.waitForFunction(w=>document.querySelector('[x-omni-emotion] > div').offsetWidth<w,rect.width);

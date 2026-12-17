@@ -26,16 +26,16 @@ export function resizePortrait(from: Box, area: Box, nw: boolean, dx: number, dy
 
 const grip = 'position:absolute;width:24px;height:24px;background:repeating-linear-gradient(135deg,transparent 0 4px,#fff 4px 6px);clip-path:polygon(100% 0,100% 100%,0 100%);filter:drop-shadow(0 1px 2px #000)';
 const dark = 'background:#17161bdd;color:white;border-radius:18px;';
-export function portraitHtml(p: Portrait, mini: boolean, bare: boolean, full: boolean): string {
+export function portraitHtml(p: Portrait, mini: boolean, full: boolean): string {
   const pic = p.src ? '<img alt="" draggable="false" style="width:100%;height:100%;object-fit:' + (mini ? 'cover;object-position:top' : 'contain') + '" src="' + escape(p.src) + '">' : silhouette(p.gender);
-  if (mini || bare) return pic;
+  if (mini) return pic;
   const roll = p.action === '리롤';
-  return pic + (full ? '' : `<i style="${grip};top:8px;left:8px;transform:rotate(180deg)"></i><i style="${grip};bottom:8px;right:8px"></i>`)
+  return pic + '<div data-portrait-controls style="position:absolute;inset:0;opacity:var(--portrait-controls,1);transition:opacity .25s;pointer-events:none">' + (full ? '' : `<i style="${grip};top:8px;left:8px;transform:rotate(180deg)"></i><i style="${grip};bottom:8px;right:8px"></i>`)
     + `<div style="${dark}position:absolute;right:4px;top:4px;display:flex;font:20px/34px sans-serif;text-align:center">
       ${full ? '' : '<span style="width:34px">⌄</span>'}<span style="width:34px">${full ? '↙' : '⛶'}</span><span style="width:34px">×</span></div>
       <div style="${dark}position:absolute;left:6px;bottom:8px;width:min(74px,32%);box-sizing:border-box;padding:6px;border-radius:10px;text-align:center;font:600 12px/18px sans-serif;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${escape(p.name)} ›<br><span style="color:#f2c370">${escape(p.face)}</span></div>`
     + (p.message ? `<div style="${dark}position:absolute;left:8%;width:84%;top:46%;padding:6px;box-sizing:border-box;text-align:center;font:13px/18px sans-serif">${escape(p.message)}</div>` : '')
-    + (p.action ? `<div style="position:absolute;left:50%;bottom:6px;transform:translateX(-50%);color:white;text-shadow:0 1px 3px black;text-align:center;font:600 12px/18px sans-serif;white-space:nowrap"><div style="margin:auto;border-radius:50%;width:39px;font:24px/39px sans-serif;text-shadow:none;${roll ? 'background:#18161de0;color:#ffd16e' : 'background:#5add9b;color:#10291d'}">${roll ? '↻' : p.action === '외형 생성' ? '＋' : '✦'}</div>${p.action}</div>` : '');
+    + (p.action ? `<div style="position:absolute;left:50%;bottom:6px;transform:translateX(-50%);color:white;text-shadow:0 1px 3px black;text-align:center;font:600 12px/18px sans-serif;white-space:nowrap"><div style="margin:auto;border-radius:50%;width:39px;font:24px/39px sans-serif;text-shadow:none;${roll ? 'background:#18161de0;color:#ffd16e' : 'background:#5add9b;color:#10291d'}">${roll ? '↻' : p.action === '외형 생성' ? '＋' : '✦'}</div>${p.action}</div>` : '') + '</div>';
 }
 
 // The host forwards coordinates, not event targets. Keep hit areas in the same CSS pixels as the markup.
@@ -68,7 +68,7 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
       let css = '';
       while (!dead) {
         const b = box();
-        const next = `position:absolute;pointer-events:auto;touch-action:none;user-select:none;overflow:hidden;cursor:grab;left:${b.left}px;top:${b.top}px;width:${b.width}px;height:${b.height}px;border-radius:${mini?'50%':full?'0':'16px'};background:${bare?'transparent':full?'#111016f7':'radial-gradient(#655c70,#2b2933)'};filter:drop-shadow(0 4px 9px #0005)`;
+        const next = `position:absolute;pointer-events:auto;touch-action:none;user-select:none;overflow:hidden;cursor:grab;left:${b.left}px;top:${b.top}px;width:${b.width}px;height:${b.height}px;border-radius:${mini?'50%':full?'0':'16px'};background-color:${bare?'transparent':'rgba(0,0,0,.35)'};--portrait-controls:${bare?0:1};transition:background-color .25s;filter:drop-shadow(0 4px 9px #0005)`;
         if (next === css) break;
         css = next;
         await node.setStyleAttribute(css);
@@ -76,12 +76,26 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
     } finally { scheduled = false; }
   };
   const paint = async () => {
-    if (current && !dead) await Promise.all([position(),node.setInnerHTML(portraitHtml(current,mini,bare,full))]);
+    if (current && !dead) await Promise.all([position(),node.setInnerHTML(portraitHtml(current,mini,full))]);
+  };
+  // Keep the picture mounted through the fade. Only interaction restarts the clock.
+  let idle: ReturnType<typeof setTimeout> | undefined;
+  const reveal = () => {
+    clearTimeout(idle);
+    if (bare) {
+      bare = false;
+      void position().catch(()=>{});
+    }
+    if (!mini && !drag && !dead) idle = setTimeout(() => {
+      if (dead || drag || mini) return;
+      bare = true;
+      void position().catch(()=>{});
+    }, 3000);
   };
   const down = (e: HostPoint) => {
     if (viewerCovering() || omniWindowUp() || !inside(e.clientX,e.clientY)) return;
     const b = box(), x = e.clientX-b.left, y = e.clientY-b.top, right=b.width-x, bottom=b.height-y;
-    let mode = 'art';
+    let mode = bare ? 'reveal' : 'art';
     if (!mini && !bare) {
       if (!full && x<42 && y<42) mode='nw';
       else if (!full && right<42 && bottom<42) mode='se';
@@ -92,15 +106,19 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
       else if (bottom<60 && x<82) mode='sheet';
     }
     drag={from:{...b},x:e.clientX,y:e.clientY,mode,moved:false};
+    reveal();
   };
   const move = (e: HostPoint) => {
-    if (!drag) return;
+    if (!drag) {
+      if (!mini && inside(e.clientX,e.clientY) && !viewerCovering() && !omniWindowUp()) reveal();
+      return;
+    }
     const {from,x,y,mode}=drag, dx=e.clientX-x, dy=e.clientY-y;
     if (!drag.moved && Math.hypot(dx,dy)<5) return;
     drag.moved=true;
     if (full) return;
     if (mode==='nw'||mode==='se') normal=resizePortrait(from,area,mode==='nw',dx,dy);
-    else if (mode==='art') {
+    else if (mode==='art'||mode==='reveal') {
       normal.left=clamp(from.left+dx,area.width-from.width)+from.width-normal.width;
       normal.top=clamp(from.top+dy,area.height-from.height)+from.height-normal.height;
     }
@@ -111,21 +129,23 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
     move(e);
     const {mode,moved}=drag;
     drag=undefined;
-    if (moved || dead || !inside(e.clientX,e.clientY)) return;
-    if (mode==='make'||mode==='sheet'||mode==='close') { action(mode); return; }
+    if (dead) return;
+    if (moved || mode==='reveal' || !inside(e.clientX,e.clientY)) { reveal(); return; }
+    if (mode==='make'||mode==='sheet'||mode==='close') { reveal(); action(mode); return; }
     if (mini) { mini=false; normal.left=clamp(normal.left,area.width-normal.width);normal.top=clamp(normal.top,area.height-normal.height); }
     else if (mode==='mini') mini=true;
     else if (mode==='full'||full) full=!full;
-    else if (mode==='art') bare=!bare;
+    else { reveal(); return; }
+    reveal();
     void paint().catch(()=>{});
   };
   const dispose = async () => {
-    dead=true;uncover();
+    dead=true;clearTimeout(idle);uncover();
     await Promise.all(events.splice(0).map(([type,id])=>quiet(doc.removeEventListener(type,id))));
     await quiet(root.remove());await release(node);await release(root);
   };
   try {
-    for (const [type,fn] of Object.entries({pointerdown:down,pointermove:move,pointerup:up,pointercancel:()=>{drag=undefined;}}))
+    for (const [type,fn] of Object.entries({pointerdown:down,pointermove:move,pointerup:up,pointercancel:()=>{if (drag) { drag=undefined; reveal(); }}}))
       events.push([type,await doc.addEventListener(type,fn)]);
   } catch (error) { await dispose(); throw error; }
   return { dispose, inside, async show(p: Portrait) {
@@ -137,6 +157,7 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
       normal.height = heightOf(normal.width);
     }
     if (!mini) {normal.left=clamp(normal.left,area.width-normal.width);normal.top=clamp(normal.top,area.height-normal.height);}
+    if (!current) reveal();
     current=p;await paint();
   }};
 }
