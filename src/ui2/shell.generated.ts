@@ -385,7 +385,7 @@ AREAS.sound = { name: '소리', sections: [
   ] },
 ] };
 
-AREAS.viewer = { name: '옴니 뷰어', sections: [
+AREAS.viewer = { name: '옴니 뷰어 · 감정 에셋', sections: [
   { t: '켜기', rows: [
     { n: '옴니 뷰어', k: 'sw', v: true, info: 'viewer', old: '빠른 설정 › 옴니 뷰어' },
     { n: '채팅 버튼으로 열기', k: 'sel', v: 'b', o: [['0', '없음'], ['l', '보던 곳'], ['c', '화면 가운데'], ['b', '둘 다']], old: '바로가기 버튼 · 📽️ 보던 곳 / 🎯 화면 중앙' },
@@ -399,8 +399,9 @@ AREAS.viewer = { name: '옴니 뷰어', sections: [
     { n: '장면으로 띄우지 않을 말', k: 'area', v: '', ph: '상태창, OOC, 시스템', old: '장면으로 띄우지 않을 단어' },
     { n: 'risu64로 숨긴 글 풀어 읽기', k: 'sw', v: false, old: 'risu64 난독(base64) 풀어 읽기 · TTS도 같이' },
   ] },
-  { t: '캐릭터 표정', rows: [
-    { n: '표정 그림 쓰기', k: 'sw', v: true, old: '감정 에셋 사용', kids: [
+  { t: '감정 에셋', rows: [
+    { id: 'emoPopup', n: '감정 에셋 팝업', k: 'sw', v: false, say: '채팅에서 대사 옆 ▶를 누르거나 목소리가 재생되면 표정이 바뀌어요. 관리 › 저장하는 곳에서 두 그림 항목은 인레이, 캐릭터와 노트는 플러그인 저장소로 설정해 주세요.' },
+    { n: '감정 에셋 사용', k: 'sw', v: true, old: '감정 에셋 사용', kids: [
       { n: '없는 표정은 그려서 채우기', k: 'sw', v: true, old: '없는 그림 자동 생성' },
       { n: '봇에 든 그림 쓰기', k: 'sw', v: true, old: '봇에 있는 기존 에셋 쓰기' },
       { n: '배경 지우기', k: 'sw', v: true, old: '자동 누끼 · 흰/검은 배경 지움' },
@@ -410,15 +411,15 @@ AREAS.viewer = { name: '옴니 뷰어', sections: [
       { n: '통통 튀기', k: 'sw', v: true, old: '통통 튀기' },
       { n: '말한 뒤 남는 줄', k: 'sel', v: '2', o: [['1', '1줄'], ['2', '2줄'], ['3', '3줄'], ['5', '5줄'], ['e', '답장 끝까지']], old: '말한 뒤 남는 줄' },
     ] },
-    { n: '표정 그림 만들기', k: 'nav', note: '캐릭터에서', go: 'chars', old: '이 봇의 캐릭터 N명 › 감정 에셋' },
-    { n: '표정 그리는 법', k: 'nav', note: 'V5 · 투명', open: 'faceDraw', old: '그리기 · 태그로만' },
+    { n: '감정 에셋 만들기', k: 'nav', note: '캐릭터에서', go: 'chars', old: '이 봇의 캐릭터 N명 › 감정 에셋' },
+    { n: '감정 에셋 생성 설정', k: 'nav', note: 'V5 · 투명', open: 'faceDraw', old: '그리기 · 태그로만' },
   ], adv: [
     { n: '옷마다 따로', k: 'sw', v: false, old: '코스튬별 에셋 · 이름_번호' },
     { n: '기본 nude', k: 'sw', v: false, old: '기본 nude · 이름_nude' },
     { n: '천박모드', k: 'sw', v: false, old: '천박모드 · 모든 표정 nude' },
     { n: '무기 · 소품 태그 빼기', k: 'sw', v: true, old: '무기/기타 태그 빼기' },
     { n: '표정 낱말', k: 'nav', note: '15개', open: 'faceWords', old: '감정 표 · 표정 태그' },
-    { n: '이 봇 표정 그림', k: 'btn', o: [['비우기', 'bad']], old: '이 봇 감정 에셋 비우기' },
+    { n: '이 봇 감정 에셋', k: 'btn', o: [['비우기', 'bad']], old: '이 봇 감정 에셋 비우기' },
   ] },
   { t: '배경', rows: [
     { n: '장소 배경', k: 'sw', v: true, old: '장소 배경', kids: [
@@ -537,7 +538,7 @@ SHEETS.char = { sub: '바로 저장', foot: [['복제'], ['전역으로 보내�
   { name: '표정', sections: [
     { t: '표정 그림', rows: [
       { n: '어느 옷', k: 'seg', v: 'd', o: [['d', '기본'], ['1', '교복'], ['n', 'nude']], old: '감정 에셋 › 코스튬 줄' },
-      { n: '', k: 'btn', o: [['대사에 나온 표정 만들기', 'pri'], ['기본 표정 전부'], ['다시 만들기']], old: '본 감정 모두 만들기 · 기본 표정 전부 만들기 · 만든 것 다시 만들기' },
+      { n: '', k: 'btn', o: [['대사에 나온 감정 에셋 만들기', 'pri'], ['기본 표정 전부'], ['다시 만들기']], old: '본 감정 모두 만들기 · 기본 표정 전부 만들기 · 만든 것 다시 만들기' },
       { n: '', k: 'btn', fill: true, o: [['자동'], ['흰색'], ['검은색'], ['원본']], old: '배경 지우기 · 감정 에셋 › 편집 › 누끼 (한 장씩)' },
     ] },
   ], lib: { bare: true, sheet: 'faceEdit', items: ['기본', '기쁨', '웃음', '슬픔', '울음', '화남', '놀람', '부끄러움'].map((name, at) => face(name, at < 5 ? '있음' : '없음')) } },
@@ -618,7 +619,7 @@ SHEETS.prompt = { sub: '바로 저장', foot: [['기본값으로', 'bad']], sect
     { n: '글', k: 'area', v: '' },
   ] },
 ] };
-SHEETS.faceDraw = { title: () => '표정 그리는 법', sub: '바로 저장', foot: [['기본값으로', 'bad']], sections: [
+SHEETS.faceDraw = { title: () => '감정 에셋 생성 설정', sub: '바로 저장', foot: [['기본값으로', 'bad']], sections: [
   { t: '그리기', rows: [
     { n: '모델', k: 'seg', v: '5', o: [['5', 'V5'], ['4', 'V4.5']] },
     { n: '배경', k: 'seg', v: 't', o: [['t', '투명'], ['w', '흰색']], old: '투명 배경 (V5)' },
@@ -697,7 +698,7 @@ SHEETS.winSound = { sections: [{ t: '크기', rows: [
 SHEETS.winCast = { lib: { bare: true, sheet: 'char', items: [['린', '교복 · 목소리 있음', '', '#7a3a5c', '#231a38'], ['유저', '사복', '', '#2f5a6b', '#16202c'], ['한진우', '눌러서 만들기', '!외형 없음', '#3d4250', '#15171d']] } };
 
 /* names the search shows for rows that live inside a sheet */
-for (const [key, name] of Object.entries({ style: '스타일 편집', char: '캐릭터 편집', faceEdit: '표정 편집', nai: '연결 › NovelAI', comfy: '연결 › ComfyUI', llm: '연결 › 글 모델', tts: '연결 › 목소리', conn: '연결', prompt: '프롬프트', faceDraw: '표정 그리는 법', voice: '목소리 편집', clip: '소리 편집', acts: '채팅 › 더 보기', note: '이 채팅 메모' })) SHEETS[key].name = name;
+for (const [key, name] of Object.entries({ style: '스타일 편집', char: '캐릭터 편집', faceEdit: '표정 편집', nai: '연결 › NovelAI', comfy: '연결 › ComfyUI', llm: '연결 › 글 모델', tts: '연결 › 목소리', conn: '연결', prompt: '프롬프트', faceDraw: '감정 에셋 생성 설정', voice: '목소리 편집', clip: '소리 편집', acts: '채팅 › 더 보기', note: '이 채팅 메모' })) SHEETS[key].name = name;
 
 const HOME = [];
 const STATUS = [['', '그림 · NovelAI V5', 'link'], ['', '글 · Risu 보조', 'link'], ['warn', '소리 · 키 필요', 'link']];
@@ -1043,7 +1044,7 @@ const STORE_ROWS = {
       asset: '좋은 점: 그린 그대로 저장하고, 봇을 내보내면 그림도 같이 가요.\n아쉬운 점: 그림 한 장마다 봇 전체(모든 채팅 포함)를 다시 저장해서, 채팅이 길수록 느려져요.',
       inlay: '좋은 점: 그림만 따로 저장해서 봇을 다시 쓰지 않아요. 채팅이 길어도 빨라요.\n아쉬운 점: Risu가 그림을 WebP로 다시 저장해요 (약 100만 화소를 넘으면 크기도 줄여요). 봇을 내보낼 때 그림이 따라가지 않아요. 플러그인에서는 지울 수 없어서, 지운 그림의 파일은 Risu의 인레이 관리에서 지워요.',
     } },
-  sprite: { n: '표정 · 배경 그림', k: 'seg', v: 'asset', wide: true, o: [['asset', '봇 에셋'], ['inlay', '인레이 저장소']],
+  sprite: { n: '감정 에셋 · 배경 그림', k: 'seg', v: 'asset', wide: true, o: [['asset', '봇 에셋'], ['inlay', '인레이 저장소']],
     say: '옴니 뷰어에 쓰는 표정 그림과 배경 그림을 어디에 둘지예요. 이미 만든 그림은 옮길 수 있어요: 인레이 저장소로는 복사하고(봇은 그대로), 봇 에셋으로 되돌릴 때는 파일로 저장해 봇에 다시 올려요.' + INLAY_NEEDS,
     unders: {
       asset: '좋은 점: 그린 그대로 저장하고, 봇 에셋 목록에 보여서 봇을 내보내면 같이 가요.\n아쉬운 점: 표정이나 배경을 새로 만들 때마다 봇 전체를 다시 저장해요 (어느 봇에서나 쓰는 배경은 Omni 모듈 전체).',
@@ -1909,18 +1910,19 @@ const BIND = [
   ["viewer/글/◀ 이전 버튼", "view:backTile", { v: false }],
   ["viewer/글/장면으로 띄우지 않을 말", "view:skipWords", { v: '', ph: '예: 상태창, OOC, 시스템' }],
   ["viewer/글/risu64로 숨긴 글 풀어 읽기", "view:revealBase64", { v: false }],
-  ["viewer/캐릭터 표정/표정 그림 쓰기", "emo:enabled", { v: true }],
-  ["viewer/캐릭터 표정/표정 그림 쓰기>없는 표정은 그려서 채우기", "emo:autoGenerate", { v: true }],
-  ["viewer/캐릭터 표정/표정 그림 쓰기>봇에 든 그림 쓰기", "emo:useExisting", { v: true }],
-  ["viewer/캐릭터 표정/표정 그림 쓰기>배경 지우기", "emo:autoCutout", { v: true }],
-  ["viewer/캐릭터 표정/표정 그림 쓰기>테두리", "view:outline", { none: true }],
-  ["viewer/캐릭터 표정/표정 그림 쓰기>숨쉬기", "view:breathe", { v: true }],
-  ["viewer/캐릭터 표정/표정 그림 쓰기>통통 튀기", "view:bounce", { v: true }],
-  ["viewer/캐릭터 표정/표정 그림 쓰기>말한 뒤 남는 줄", "view:stageReach", { v: '3', as: 'num', o: [['1', '1줄'], ['2', '2줄'], ['3', '3줄'], ['4', '4줄'], ['5', '5줄'], ['0', '답장 끝까지']] }],
-  ["viewer/캐릭터 표정/옷마다 따로", "emo:costumes", { v: false, gate: 'costumes' }],
-  ["viewer/캐릭터 표정/기본 nude", "emo:nude", { v: false, gate: 'nude' }],
-  ["viewer/캐릭터 표정/천박모드", "emo:nudeAll", { v: false, gate: 'faces' }],
-  ["viewer/캐릭터 표정/무기 · 소품 태그 빼기", "emo:dropAccessories", { v: false, gate: 'faces' }],
+  ["#emoPopup", "sto:popup", { v: false }],
+  ["viewer/감정 에셋/감정 에셋 사용", "emo:enabled", { v: true }],
+  ["viewer/감정 에셋/감정 에셋 사용>없는 표정은 그려서 채우기", "emo:autoGenerate", { v: true }],
+  ["viewer/감정 에셋/감정 에셋 사용>봇에 든 그림 쓰기", "emo:useExisting", { v: true }],
+  ["viewer/감정 에셋/감정 에셋 사용>배경 지우기", "emo:autoCutout", { v: true }],
+  ["viewer/감정 에셋/감정 에셋 사용>테두리", "view:outline", { none: true }],
+  ["viewer/감정 에셋/감정 에셋 사용>숨쉬기", "view:breathe", { v: true }],
+  ["viewer/감정 에셋/감정 에셋 사용>통통 튀기", "view:bounce", { v: true }],
+  ["viewer/감정 에셋/감정 에셋 사용>말한 뒤 남는 줄", "view:stageReach", { v: '3', as: 'num', o: [['1', '1줄'], ['2', '2줄'], ['3', '3줄'], ['4', '4줄'], ['5', '5줄'], ['0', '답장 끝까지']] }],
+  ["viewer/감정 에셋/옷마다 따로", "emo:costumes", { v: false, gate: 'costumes' }],
+  ["viewer/감정 에셋/기본 nude", "emo:nude", { v: false, gate: 'nude' }],
+  ["viewer/감정 에셋/천박모드", "emo:nudeAll", { v: false, gate: 'faces' }],
+  ["viewer/감정 에셋/무기 · 소품 태그 빼기", "emo:dropAccessories", { v: false, gate: 'faces' }],
   ["viewer/배경/장소 배경", "emo:placeBackgrounds", { v: true }],
   ["viewer/배경/장소 배경>흐리게", "view:bgBlur", { v: '3', as: 'num', o: [['0', '선명하게'], ['1', '아주 약하게'], ['2', '약하게'], ['3', '보통'], ['5', '강하게'], ['8', '아주 강하게'], ['12', '가장 강하게']] }],
   ["viewer/배경/장소 배경>장소가 안 적힌 답장", "view:bgPick", { v: 'auto', o: [['auto', '알아서'], ['jev', 'JEV'], ['embedding', '뜻 비교 (임베딩)'], ['off', '고르지 않음']] }],
@@ -2267,14 +2269,14 @@ const SAY = {
   '◀ 이전 버튼': '한 줄 앞으로 가는 버튼이에요.',
   '장면으로 띄우지 않을 말': '이 말이 든 줄은 넘어가요.',
   'risu64로 숨긴 글 풀어 읽기': '숨겨 둔 글을 풀어서 보여 줘요.',
-  '표정 그림 쓰기': '말하는 사람의 표정 그림을 띄워요.',
+  '감정 에셋 사용': '말하는 사람의 표정 그림을 띄워요.',
   '없는 표정은 그려서 채우기': '없는 표정이 나오면 그때 그려요.',
   '봇에 든 그림 쓰기': '봇에 이미 있는 표정 그림을 먼저 써요.',
   '배경 지우기': '표정 그림의 흰·검은 배경을 지워요.',
   '말한 뒤 남는 줄': '말이 끝난 뒤 얼마나 서 있을지예요.',
   '옷마다 따로': '옷이 바뀌면 표정 그림도 바꿔요.',
   '표정 낱말': '표정마다 쓸 태그예요.',
-  '표정 그리는 법': '없는 표정을 그릴 때의 모델 · 배경 · 크기, 앞뒤에 붙이거나 뺄 태그예요.',
+  '감정 에셋 생성 설정': '없는 표정을 그릴 때의 모델 · 배경 · 크기, 앞뒤에 붙이거나 뺄 태그예요.',
   '기본 nude': '캐릭터마다 nude 표정 그림을 따로 둬요. 기본 코스튬에서 옷 · 소품을 뺀 모습이고, 답장에서 그 캐릭터가 다 벗고 있을 때 그 그림으로 바뀌어요. 그림 태그를 답장에 같이 생성할 때만 돼요.',
   '천박모드': '어떤 코스튬을 입고 있어도 모든 표정을 nude 그림으로 보여요.',
   '장소 배경': '장소에 맞는 배경을 띄워요.',
@@ -2394,7 +2396,7 @@ SHEETS.note.tabs.push({ name: '소리', html: () => noteSoundHtml(HOOKS.noteSoun
   Object.assign(AREAS.sfx, { links: [set('sound', '효과음', '효과음 설정'), 'words', 'bgm'] });
   Object.assign(AREAS.words, { links: ['sfx', set('sound', '효과음', '효과음 설정')] });
   Object.assign(AREAS.chars, { links: [set('draw', '닮게 그리기', '닮게 그리기 설정'), 'voices', 'styles', 'bgs'] });
-  Object.assign(AREAS.bgs, { links: [set('viewer', '배경', '배경 설정'), 'chars', set('viewer', '캐릭터 표정', '표정 설정')] });
+  Object.assign(AREAS.bgs, { links: [set('viewer', '배경', '배경 설정'), 'chars', set('viewer', '감정 에셋', '감정 에셋 설정')] });
   Object.assign(AREAS.styles, { links: [set('draw', '그림에 적을 것', '그림 설정'), 'chars', 'gallery'] });
   Object.assign(AREAS.gallery, { links: [set('draw', '화질 · 저장', '저장 설정'), 'styles'] });
   Object.assign(AREAS.notes, { links: ['draw', 'styles', 'chars'] });
@@ -2490,7 +2492,7 @@ SHEETS.note.tabs.push({ name: '소리', html: () => noteSoundHtml(HOOKS.noteSoun
     ...['상체', '하체', '손', '발', '벗었을 때만 · 상체', '벗었을 때만 · 하체'].map(by), all,
     ...wear.rows.filter(row => row.k === 'text' || row.k === 'area')]) row.box = true;
   SHEETS.char.tabs[3].name = '감정';
-  SHEETS.char.tabs[3].sections[0].t = '감정 그림';
+  SHEETS.char.tabs[3].sections[0].t = '감정 에셋';
   SHEETS.char.tabs[4].name = '참고';
   // 옷 is 코스튬 everywhere on the sheet.
   for (const tab of SHEETS.char.tabs) for (const sec of tab.sections || []) for (const row of [...(sec.rows || []), ...(sec.adv || [])]) {

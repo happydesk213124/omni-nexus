@@ -33,7 +33,11 @@ test('full screen without Omni: the sheet shows, an end with nothing beyond it i
 });
 
 test('a person with no picture is an oval with their name; the face and how its picture goes ride under it', () => {
-  assert.match(api.personHtml('오미선'), /<div data-vn-sil style="--c:[^"]+"><b>오미선<\/b><\/div>/);
+  for (const [gender, shape] of [['male','male'],['female','female'],[undefined,'neutral']]) {
+    const html = api.personHtml('오미선',gender);
+    assert.ok(html.includes('data-omni-sil="' + shape + '"'));
+    assert.match(html, /<b>오미선<\/b><\/div>/);
+  }
   const css = stage({ cast: [{ key: 'tA', face: '', speaking: true, label: '(happy)\n그리는 중…' }, { key: 'tB', face: 'sp1', speaking: false, label: '(sad)' }] });
   assert.match(css, /\[x-vn-p="tA"\] \[data-vn-sil\]::after\{content:"\(happy\)\\A 그리는 중…"\}/, 'two lines, by CSS: no call of its own');
   assert.doesNotMatch(css, /\[x-vn-p="tB"\] \[data-vn-sil\]::after/, 'with a picture there is no oval to label');

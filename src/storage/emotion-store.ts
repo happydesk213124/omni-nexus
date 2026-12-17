@@ -10,6 +10,7 @@ export type EmotionFamily = 'v5' | 'v4';
 export interface EmotionSettings {
   /** Sprites are looked up and shown (the viewer); off, nothing is read or made. */
   enabled: boolean;
+  popup: boolean;
   /** Images already in the bot (its assets, emotion images, enabled modules) come first. */
   useExisting: boolean;
   /** A face the viewer needs and nobody has is made in the background. */
@@ -71,7 +72,7 @@ export interface EmotionData { settings: EmotionSettings; seen: Record<string, s
 /** What every background began with before it was a setting: nobody in it, and a wide place. */
 export const BG_PREFIX_DEFAULT = '2::no humans::, scenery, wide shot, detailed background';
 export const emotionDefaults = (): EmotionSettings => ({
-  enabled: true, useExisting: true, autoGenerate: true, placeBackgrounds: true, bgPreset: 'bot', bgPrefix: BG_PREFIX_DEFAULT, family: 'v5', effort: 'follow', width: 832, height: 1216,
+  enabled: true, popup: false, useExisting: true, autoGenerate: true, placeBackgrounds: true, bgPreset: 'bot', bgPrefix: BG_PREFIX_DEFAULT, family: 'v5', effort: 'follow', width: 832, height: 1216,
   prefix: '', suffix: '', excludeTags: EMOTION_EXCLUDE_DEFAULT, dropAccessories: false, pose: '', transparent: true, autoCutout: true, costumes: false, nude: false, nudeAll: false, faceTags: {}, words: {},
 });
 
@@ -98,7 +99,7 @@ export function normalizeEmotionSettings(raw: unknown): EmotionSettings {
     .map(([k, value]) => [k.normalize('NFKC').toLowerCase().trim().slice(0, 40), text(value, 400).trim()] as const)
     .filter(([k, value]) => k && value && keep(k, value)).slice(0, 200));
   return {
-    enabled: r.enabled !== false, useExisting: r.useExisting !== false, autoGenerate: r.autoGenerate !== false, placeBackgrounds: r.placeBackgrounds !== false,
+    enabled: r.enabled !== false, popup: r.popup === true, useExisting: r.useExisting !== false, autoGenerate: r.autoGenerate !== false, placeBackgrounds: r.placeBackgrounds !== false,
     bgPreset: r.bgPreset === 'none' ? 'none' : 'bot', bgPrefix: typeof r.bgPrefix === 'string' ? text(r.bgPrefix, 2000) : d.bgPrefix,
     family: r.family === 'v4' ? 'v4' : 'v5', effort: r.effort === 'high' || r.effort === 'medium' ? r.effort : 'follow', width: size(r.width, d.width), height: size(r.height, d.height),
     prefix: text(r.prefix, 2000), suffix: text(r.suffix, 2000), excludeTags: typeof r.excludeTags === 'string' ? text(r.excludeTags, 2000) : d.excludeTags, dropAccessories: r.dropAccessories === true, pose: text(r.pose, 600), transparent: r.transparent !== false, autoCutout: r.autoCutout !== false, costumes: r.costumes === true,

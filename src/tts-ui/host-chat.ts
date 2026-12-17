@@ -1,3 +1,7 @@
+import { popupEnabled } from '../services/emotion-popup-settings';
+import { loadEmotionData, subscribeEmotion } from '../storage/emotion-store';
+import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
+import { createEmotionPopup } from './emotion-popup';
 import { risuHost } from '../core/host';
 import { uuid } from '../core/util/text';
 import { sleep } from '../core/util/async';
@@ -20,12 +24,13 @@ import { TTS_NARRATION_OFF_CSS, TTS_QUOTE_OFF_CSS, ttsStateCss, type ControlStat
 import { soundStateCss } from '../domain/sound/module';
 import { BUTTON_NUMBER } from '../domain/inray-display';
 import { illustrationTtsRequests } from '../services/tts-illustration';
-import { focusTaps, noteFocusTap, onViewerUncovered, viewerCovering } from '../services/viewer-presence';
+import { chatCovered, focusTaps, noteFocusTap, onViewerUncovered, viewerCovering } from '../services/viewer-presence';
 import { safeArray, hitHost, hostAttributes, releaseHost, disconnectHost, type HostPoint } from './host-utils';
 import { withTtsAudio } from './activation';
 import { installTtsViewer } from './host-viewer';
 
-interface Binding { node: SafeElement; play:()=>Promise<void>; chips: {node:SafeElement;play:()=>Promise<void>}[]; message: number; messageId: string; line: string; source: string; illustration: boolean; narration: boolean; quote?: boolean; dead?: boolean; hidden?: boolean; styled?: boolean; state?: string; sound?: boolean; effect?: boolean; n?: string }
+const dialogueOn = () => ttsData().settings.enabled || popupEnabled();
+interface Binding { node: SafeElement; play:(previewOnly?:boolean)=>Promise<void>; chips: {node:SafeElement;play:()=>Promise<void>}[]; message: number; messageId: string; line: string; source: string; illustration: boolean; narration: boolean; quote?: boolean; dead?: boolean; hidden?: boolean; styled?: boolean; state?: string; sound?: boolean; effect?: boolean; n?: string }
 /**
  * Where a button is on the page with no node held for it: its message, and the number Risu's rule gave it
  * (inray-display.ts `buttonNumber`). A reply streaming in is drawn again with every chunk, each button a new node,
@@ -33,7 +38,7 @@ interface Binding { node: SafeElement; play:()=>Promise<void>; chips: {node:Safe
  */
 interface Place { message: number; n: string }
 /** What a tap plays; `illustration`: played whatever 「눌러서 재생」 says (a picture's lines, ♪ and ▶). */
-interface Row { key: string; play: () => Promise<void>; illustration: boolean }
+interface Row { key: string; play: (previewOnly?:boolean) => Promise<void>; illustration: boolean }
 const placeKey = (messageId: string, line: string) => `${messageId}\t${line}`;
 const placeSelector = (place: Place) => `.risu-chat[data-chat-index="${place.message}"] [${BUTTON_NUMBER}="${place.n}"]`;
 const chatIndexOf = (html: string) => Number(/\bdata-chat-index="(-?\d+)"/.exec(html.slice(0, html.indexOf('>') + 1))?.[1] ?? NaN);
@@ -79,16 +84,19 @@ export async function installTtsHost(): Promise<void> {
   const host = risuHost(); if (!host?.getRootDocument || !host.createMutationObserver) return;
   // What is switched on is in the two stores: read before anything is asked of the page.
   await omniTts.init(); await omniSound.init().catch(error => console.warn('OmniSound', error));
+  if ((await loadEmotionData().catch(() => null))?.settings.popup) await loadFolderData();
   installed = true;
   let mounted: (() => Promise<void>) | null = null, unloaded = false, tail: Promise<void> = Promise.resolve();
   const sync = (): Promise<void> => tail = tail.catch(() => {}).then(async () => {
-    const wanted = !unloaded && (ttsData().settings.enabled || soundOn());
+    if (!unloaded) omniTts.setPopupLines(popupEnabled());
+    const wanted = !unloaded && (dialogueOn() || soundOn());
     if (wanted === !!mounted) return;
     if (mounted) { const dispose = mounted; mounted = null; await dispose(); return; }
     mounted = await mountTtsHost(host);
   });
   const failed = (error: unknown) => console.warn('OmniTTS host', error);
-  const stops = [subscribeTts(() => { void sync().catch(failed); }), subscribeSound(() => { void sync().catch(failed); })];
+  const changed = () => { void sync().catch(failed); };
+  const stops = [subscribeTts(changed), subscribeSound(changed), subscribeEmotion(changed), onFolderDataChange(changed)];
   await sync();
   if (host.onUnload) await host.onUnload(async () => { unloaded = true; installed = false; for (const stop of stops) stop(); await sync().catch(failed); });
 }
@@ -195,7 +203,7 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
   };
   const bootstrap=()=>{if(bootAttempts<8)schedule(Math.min(5000,400*2**bootAttempts++));};
   // BGM·효과음 buttons work with TTS switched off, so the chat is watched while either is on.
-  const active=()=>ttsData().settings.enabled||soundOn();
+  const active=()=>dialogueOn()||soundOn();
   const allowed=()=>{const blocked=Reflect.get(globalThis,'__OMNI_TTS_HOST_BLOCKED__');return !disposed&&active()&&!(typeof blocked==='function'&&blocked());};
   const report = (error: unknown) => { omniTts.report(error); const text = String((error as Error)?.message || error || ''); if (text) flash(text); };
   // User-started playback reports its own failure; background work stays quiet.
@@ -242,14 +250,16 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
     b.play = () => playSound(request, message, n ? litPlace({ message, n }) : async on => { await b.node.setAttribute('x-omnitts-state', on ? 'loading' : ''); });
     return key;
   };
+  const popup = createEmotionPopup(doc, report);
   const bind = async (node: SafeElement, illustration: boolean): Promise<string> => {
     let key = await node.getAttribute('x-omnitts-bound');
     if (key && bindings.has(key)) { await releaseHost(node); return key; }
     key = uuid(); await node.setAttribute('x-omnitts-bound',key);
     const b: Binding = {node,play:async()=>{},chips:[],message:-1,messageId:'',line:'',source:'',illustration,narration:false};
-    b.play = async () => {
-      if (!ttsData().settings.enabled) return;
-      const reservation = omniTts.reservePlayback();
+    b.play = async (previewOnly) => {
+      const audio = ttsData().settings.enabled && !previewOnly;
+      if (!audio && (b.illustration || !popupEnabled())) return;
+      const reservation = audio ? omniTts.reservePlayback() : 0;
       const current = await openChat();
       if (b.illustration) {
         if (!ttsData().settings.illustration) return;
@@ -271,7 +281,8 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
         const visible = full.filter(r => shown.has(`${r.segment.id}\t${r.sourceKey}`));
         const list = findLine(visible,b.source,b.line) >= 0 ? visible : full, index = findLine(list,b.source,b.line);
         if (index < 0) throw new Error('이 줄의 원문을 찾지 못했습니다. 메시지가 바뀌었다면 잠시 후 다시 눌러 주세요.');
-        await requestPlay(list,index,reservation);
+        popup.show(list[index]!);
+        if (audio) await requestPlay(list,index,reservation);
       }
     };
     bindings.set(key,b);
@@ -295,8 +306,8 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
       if (disposed || !active()) return;
       scannedProgress = streamProgress();
       // A remounted chat screen (another bot or chat) gets its own watcher.
-      const context = await openChat().catch(()=>null); if(!context){bootstrap();return;} omniTts.setContext(context);
-      if (context.scope !== lastScope) { lastScope = context.scope; lastPrefetch = ''; }
+      const context = await openChat().catch(()=>null); if(!context){popup.reset();bootstrap();return;} omniTts.setContext(context);
+      if (context.scope !== lastScope) { if (lastScope) popup.reset(); lastScope = context.scope; lastPrefetch = ''; }
       const live = new Set<string>(), nearby: {distance:number;request:TtsRequest}[] = [];
       const perMessage = new Map<number,TtsRequest[]>();
       // The reply being written: only its finished lines may be voiced ahead.
@@ -315,7 +326,7 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
       // `markup`: the message is read first, and its buttons are asked only when they cannot be told by number.
       const readChat = async (chat: SafeElement, markup = false): Promise<void> => {
         try {
-          const voiced = ttsData().settings.enabled, sounding = soundOn();
+          const voiced = dialogueOn(), sounding = soundOn();
           // One read per message: the rendered line text identifies each control,
           // so the module never has to stamp ids into another module's input.
           let html = markup ? await chat.getOuterHTML() : '';
@@ -432,7 +443,7 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
           // A freshly installed display module may not have re-rendered Risu's
           // existing messages yet. The viewer can still read the original reply.
           const chat=await doc.querySelector('.default-chat-screen');
-          try{if(chat&&await chat.clientHeight()>0){let index=context.messages.length-1;while(index>=0&&context.messages[index].role!=='char')index--;readingList=requests(context,index);}}finally{await releaseHost(chat);}
+          try{if(!chat)popup.reset();if(chat&&await chat.clientHeight()>0){let index=context.messages.length-1;while(index>=0&&context.messages[index].role!=='char')index--;readingList=requests(context,index);}}finally{await releaseHost(chat);}
           bootstrap();
         }else bootAttempts=8;
         if (ttsData().settings.enabled) omniTts.reading(readingList);
@@ -453,7 +464,7 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
         : nearby.filter(row=>!unsettled.has(row.request)).slice(0,ahead).map(row=>row.request);
       const fingerprint=JSON.stringify([context.scope,selected.map(r=>[r.messageId,r.segment.id,r.segment.text])]);
       // 옴니 뷰어 open over the chat voices what is read there; asking here would cancel that for lines hidden behind it.
-      if (viewerCovering()) lastPrefetch='';
+      if (!ttsData().settings.enabled || viewerCovering()) lastPrefetch='';
       else if (fingerprint !== lastPrefetch) { lastPrefetch=fingerprint; void omniTts.prefetch(selected); }
     } catch (error) { if (ttsData().settings.enabled) console.warn('OmniTTS chat scan',error); }
   };
@@ -521,13 +532,13 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
     if(!allowed()||underViewer(e))return;
     const viewer=await doc.querySelector('[x-omnitts-viewer]');
     try{if(viewer&&await hitHost(viewer,e))return;}finally{await releaseHost(viewer);}
-    const rows=[...bindings.entries()].filter(([,b])=>!hidden(b)&&!b.dead&&(!hover||!b.sound)&&(b.sound||ttsData().settings.enabled)).flatMap(([key,b])=>[
+    const rows=[...bindings.entries()].filter(([,b])=>!hidden(b)&&!b.dead&&(!hover||!b.sound)&&(b.sound||dialogueOn())).flatMap(([key,b])=>[
       ...(!hover||!b.illustration?[{key,node:b.node,play:b.play,illustration:b.illustration||!!b.sound}]:[]),
       ...(!hover?b.chips.map((c,i)=>({key:key+':'+i,node:c.node,play:c.play,illustration:true})):[])
     ]);
     const hits=await Promise.all(rows.map(r=>hitHost(r.node,e)));return rows[hits.indexOf(true)];
   };
-  const rowOf=(key:string)=>{const b=bindings.get(key);if(!b||hidden(b)||b.dead||!(b.sound||ttsData().settings.enabled))return null;return {key,node:b.node,play:b.play,illustration:b.illustration||!!b.sound};};
+  const rowOf=(key:string)=>{const b=bindings.get(key);if(!b||hidden(b)||b.dead||!(b.sound||dialogueOn()))return null;return {key,node:b.node,play:b.play,illustration:b.illustration||!!b.sound};};
   /**
    * The button the browser gave the tap to (viewer-presence.ts, focusTaps): undefined when none of ours is focused,
    * null when one is but plays nothing. A reply streaming in is drawn again with every chunk, its buttons new
@@ -580,13 +591,14 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
       return {key,illustration:true,play:()=>playSound(request,index,litPlace(place))};
     }
     const at=lineNumbers.indexOf(n);if(at<0)return undefined;
-    if(!ttsData().settings.enabled)return null;
+    if(!dialogueOn())return null;
     const matches=matchTtsAnchors(ttsAnchorTexts(html),list.map(r=>r.segment)),shown=new Set<TtsRequest>();
     matches.forEach((found,j)=>{const request=list[found];if(!request)return;shown.add(request);places.set(placeKey(request.messageId,request.segment.id),{message:index,n:lineNumbers[j]!});});
     const request=list[matches[at]??-1];
     if(!request||lineOff(request))return null;
-    return {key,illustration:false,play:async()=>{
-      if(!ttsData().settings.enabled)return;
+    return {key,illustration:false,play:async(previewOnly?:boolean)=>{
+      popup.show(request);
+      if(previewOnly||!ttsData().settings.enabled)return;
       // Among the lines on screen, as a bound control plays: the last scan's when it knew this line (it knows what is
       // folded), else the ones this read found a control for.
       const name=(r:TtsRequest)=>`${r.segment.id}\t${r.sourceKey}`,scanned=new Set((anchored.get(index)||[]).map(name));
@@ -649,21 +661,21 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
     return findHit(e,false);
   };
   await listen('click',e=>{
-    if(viewerCovering())return;
+    if(viewerCovering()||chatCovered(e.clientX,e.clientY))return;
     // Every tap asked for a whole chat scan (for a <details> it might have folded), a tap on the floating viewer
     // too, right as the viewer asked Risu for its own work; the watcher hears a fold itself now.
     const epoch=++inputEpoch;
-    void tapped(e).then(row=>{if(epoch===inputEpoch&&row&&(row.illustration||ttsData().settings.clickPlay))return row.play();}).catch(report);
+    void tapped(e).then(row=>{if(epoch===inputEpoch&&row&&(row.illustration||ttsData().settings.clickPlay||popupEnabled()))return row.play(!row.illustration&&!ttsData().settings.clickPlay);}).catch(report);
   });
   // Risu sends every mouseover on its page across the bridge to whoever listens for one: heard only while hover
   // play is switched on.
   const onHover=(e:HostPoint)=>{
-    if(!ttsData().settings.hoverPlay||viewerCovering())return;const epoch=++inputEpoch;
+    if(!ttsData().settings.enabled||!ttsData().settings.hoverPlay||viewerCovering()||chatCovered(e.clientX,e.clientY))return;const epoch=++inputEpoch;
     void findHit(e,true).then(row=>{if(epoch!==inputEpoch)return;if(!row){hovered='';return;}if(hovered!==row.key){hovered=row.key;return row.play();}}).catch(report);
   };
   let hoverId='',hoverTail:Promise<void>=Promise.resolve();
   const syncHover=():Promise<void>=>hoverTail=hoverTail.catch(()=>{}).then(async()=>{
-    const wanted=!disposed&&ttsData().settings.hoverPlay===true;
+    const wanted=!disposed&&ttsData().settings.enabled&&ttsData().settings.hoverPlay===true;
     if(wanted&&!hoverId)hoverId=await doc.addEventListener('mouseover',onHover);
     else if(!wanted&&hoverId){const id=hoverId;hoverId='';await doc.removeEventListener('mouseover',id);}
   });
@@ -691,7 +703,12 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
     lastPrefetch='';bootAttempts=0;schedule();
   });
   const unsubscribeSound=subscribeSound(()=>{bootAttempts=0;schedule();});
-  const unsubscribeState=omniTts.subscribe(()=>{void syncState().catch(error=>console.warn('OmniTTS playing state',error));});
+  let spoken: TtsRequest | undefined;
+  const unsubscribeState=omniTts.subscribe(()=>{
+    const playing = omniTts.player.status === 'playing' ? omniTts.current : undefined;
+    if (playing && spoken !== playing) popup.show(playing);
+    spoken = playing;
+    void syncState().catch(error=>console.warn('OmniTTS playing state',error));});
   // The viewer closed: the chat as it is now, and the line playing marked.
   const unsubscribeUncovered=onViewerUncovered(()=>{lastPrefetch='';if(behind){behind=false;schedule(0);}void syncState().catch(error=>console.warn('OmniTTS playing state',error));});
   const seen = new Map<string,string>();
@@ -742,7 +759,7 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
   };
   await syncVisibility().catch(error=>console.warn('OmniTTS button visibility',error));
   const viewer=await installTtsViewer(doc,revealInChat);flash=viewer.flash;await requestScan();
-  return async()=>{disposed=true;await syncNarrationRule().catch(()=>{});await dropMark().catch(()=>{});await syncHover().catch(()=>{});inputEpoch++;clearTimeout(timer);unsubscribe();unsubscribeSound();unsubscribeState();unsubscribeUncovered();omniTts.stop();for(const watcher of watchers.splice(0))await disconnectHost(watcher);for(const e of events)await doc.removeEventListener(e.type,e.id,e.options);await removeChatOutputListener(output);for(const b of bindings.values()){await releaseHost(b.node);for(const c of b.chips)await releaseHost(c.node);}bindings.clear();await viewer.dispose();
+  return async()=>{disposed=true;popup.dispose();await syncNarrationRule().catch(()=>{});await dropMark().catch(()=>{});await syncHover().catch(()=>{});inputEpoch++;clearTimeout(timer);unsubscribe();unsubscribeSound();unsubscribeState();unsubscribeUncovered();omniTts.stop();for(const watcher of watchers.splice(0))await disconnectHost(watcher);for(const e of events)await doc.removeEventListener(e.type,e.id,e.options);await removeChatOutputListener(output);for(const b of bindings.values()){await releaseHost(b.node);for(const c of b.chips)await releaseHost(c.node);}bindings.clear();await viewer.dispose();
     // The screens it watched are marked so: unmarked, the next time it is put up watches them again.
     for(const screen of await safeArray(await doc.querySelectorAll(`[x-omnitts-watched="${watchMark}"]`))){await screen.setAttribute('x-omnitts-watched','0').catch(()=>{});await releaseHost(screen);}
     await releaseHost(doc);};

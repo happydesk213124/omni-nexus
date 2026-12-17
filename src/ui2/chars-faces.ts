@@ -158,7 +158,7 @@ export const FACE_LIST: Provider = {
       tools.confirm(`「${baseExpression(face)?.label || face}」 표정 그림 지우기`, async () => { await deleteSprite(person, face, here, costume); found.clear(); tools.toast('지웠어요'); tools.redraw(); });
       return true;
     }
-    if (name === '대사에 나온 표정 만들기' || name === '기본 표정 전부') {
+    if (name === '대사에 나온 감정 에셋 만들기' || name === '기본 표정 전부') {
       const want = missing(name === '기본 표정 전부' ? BASE_EXPRESSIONS.map(row => row.key) : emotionReady() ? emotionData().seen[person.id] || [] : []);
       if (!want.length) { tools.toast('만들 표정이 없어요'); return true; }
       tools.confirm(`표정 ${want.length}장 그리기 (그림 ${want.length}장을 그려요)`, () => make(want, tools));

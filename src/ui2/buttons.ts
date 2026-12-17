@@ -85,7 +85,7 @@ export function act(name: string, where: string, place: string, kit: Kit): boole
     if (where === '음악' && name === '비우기') { kit.confirm('이 기기에 받아 둔 음악 비우기 (들을 때 다시 받아요)', async () => { await omniSound.clearBgmCache(); kit.toast('비웠어요'); kit.redraw(); }); return true; }
   }
 
-  if (place === 'viewer' && where === '이 봇 표정 그림' && name === '비우기') {
+  if (place === 'viewer' && where === '이 봇 감정 에셋' && name === '비우기') {
     void (async () => {
       const bot = await currentEmotionBot();
       if (!bot) { kit.toast('봇과의 채팅을 연 상태에서 쓸 수 있어요'); return; }

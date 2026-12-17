@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 
 test('restricted SafeDOM host binds module buttons, honors five slots, stop interlock and cross-message cache',async()=>{
-  const built=await build({stdin:{contents:`import {installTtsHost} from './src/tts-ui/host-chat';import {ttsWindowAlone} from './src/tts-ui/host-viewer';ttsWindowAlone(true);import {cueLineKey} from './src/domain/tts/segment';import {TTS_MODULE_CSS} from './src/domain/tts/module';import {omniTts} from './src/services/tts-runtime';import {loadTtsData,ttsData,updateTtsSettings} from './src/storage/tts-store';import {omniSound} from './src/services/sound-runtime';import {soundData,updateSoundSettings} from './src/storage/sound-store';import {soundPage,soundFocus} from './src/sound-ui/page';import {soundDeck} from './src/services/sound-deck';Object.assign(window,{soundDeck,soundPage,soundFocus,cueLineKey,TTS_MODULE_CSS,installTtsHost,omniTts,loadTtsData,ttsData,updateTtsSettings,omniSound,soundData,updateSoundSettings});`,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'});
+  const built=await build({stdin:{contents:`import {installTtsHost} from './src/tts-ui/host-chat';import {ttsWindowAlone} from './src/tts-ui/host-viewer';ttsWindowAlone(true);import {cueLineKey} from './src/domain/tts/segment';import {TTS_MODULE_CSS} from './src/domain/tts/module';import {omniTts} from './src/services/tts-runtime';import {loadTtsData,ttsData,updateTtsSettings} from './src/storage/tts-store';import {omniSound} from './src/services/sound-runtime';import {soundData,updateSoundSettings} from './src/storage/sound-store';import {soundPage,soundFocus} from './src/sound-ui/page';import {soundDeck} from './src/services/sound-deck';import {updateEmotionSettings} from './src/storage/emotion-store';import {popupStorageHint,popupEnabled} from './src/services/emotion-popup-settings';import {loadFolderData} from './src/storage/folder-data';Object.assign(window,{updateEmotionSettings,popupStorageHint,popupEnabled,loadFolderData,soundDeck,soundPage,soundFocus,cueLineKey,TTS_MODULE_CSS,installTtsHost,omniTts,loadTtsData,ttsData,updateTtsSettings,omniSound,soundData,updateSoundSettings});`,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'});
   const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
   try {
     const page=await browser.newPage(),errors=[];page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(e.message));
@@ -15,7 +15,7 @@ test('restricted SafeDOM host binds module buttons, honors five slots, stop inte
     await page.evaluate(([blockedSource,goneSource])=>{
       window.hostScreenState={};window.__OMNI_TTS_HOST_BLOCKED__=new Function('t','return '+blockedSource)(window.hostScreenState);window.__OMNI_HOST_GONE__=new Function('t','return '+goneSource)(window.hostScreenState);
       // An existing save with empty sound lists, not a first run (which starts with the examples).
-      const saved=new Map([['omnisound.data','{}']]),local=new Map(),hostUUID=crypto.randomUUID.bind(crypto);window.moduleWrites=0;window.requests=[];window.pending=[];window.played=[];window.apiEvents=[];let active=0;window.peak=0;
+      const saved=new Map([['omnisound.data','{}']]),local=new Map(),hostUUID=crypto.randomUUID.bind(crypto);window.moduleWrites=0;window.requests=[];window.pending=[];window.played=[];window.apiEvents=[];window.liveListeners=new Set();let active=0;window.peak=0;
       class Safe {
         constructor(node){this.node=node;this.listeners=new Map();}
         async querySelector(s){const n=this.node.querySelector(s);return n?new Safe(n):null;}
@@ -35,8 +35,8 @@ test('restricted SafeDOM host binds module buttons, honors five slots, stop inte
         async clientHeight(){return this.node.clientHeight;}
         async clientWidth(){return this.node.clientWidth;}
         async getBoundingClientRect(){return this.node.getBoundingClientRect().toJSON();}
-        async addEventListener(type,fn,options){if(!['click','pointerenter','pointerdown','pointermove','pointerup','pointercancel','mouseover','keydown','scroll'].includes(type))throw Error('Unsupported host event '+type);const id=hostUUID();const cb=e=>fn({clientX:e.clientX,clientY:e.clientY,button:e.button,buttons:e.buttons,key:e.key});this.listeners.set(id,[type,cb,options]);document.addEventListener(type,cb,options);window.apiEvents.push(type);return id;}
-        async removeEventListener(type,id){const x=this.listeners.get(id);if(x){document.removeEventListener(type,x[1],x[2]);this.listeners.delete(id);}}
+        async addEventListener(type,fn,options){if(!['click','pointerenter','pointerdown','pointermove','pointerup','pointercancel','mouseover','keydown','scroll'].includes(type))throw Error('Unsupported host event '+type);const id=hostUUID();const cb=e=>fn({clientX:e.clientX,clientY:e.clientY,button:e.button,buttons:e.buttons,key:e.key});this.listeners.set(id,[type,cb,options]);document.addEventListener(type,cb,options);window.apiEvents.push(type);window.liveListeners.add(id);return id;}
+        async removeEventListener(type,id){const x=this.listeners.get(id);if(x){document.removeEventListener(type,x[1],x[2]);this.listeners.delete(id);window.liveListeners.delete(id);}}
         async createElement(tag){if(!['div','button','style'].includes(tag))throw Error('Unsupported host element '+tag);return new Safe(document.createElement(tag));}
       }
       const messages=Array.from({length:7},(_,i)=>({role:'char',chatId:'m'+i,data:`하린 (happy): "대사 ${i}."`}));messages.push({...messages[0],chatId:'duplicate'});
@@ -99,6 +99,13 @@ test('restricted SafeDOM host binds module buttons, honors five slots, stop inte
     assert.ok(await page.evaluate(()=>window.apiEvents.length)<15,'listeners must not grow with dialogue count or viewer repaint');
     // The line's own delivery ([happy]) reaches Fish: 대사 중간 감정 태그 is switched off above for this.
     assert.equal(await page.evaluate(()=>window.requests.every(r=>r.text.startsWith('[happy]')&&r.reference_id&&r.prosody.speed===1)),true);
+    // Enable a separate draggable surface after measuring the base viewer. No chat tap here.
+    const listenersBefore=await page.evaluate(()=>window.liveListeners.size);
+    await page.evaluate(async()=>{
+      Object.assign(window.risuai,{createInlay:async()=>{},readInlay:async()=>{},getCurrentCharacterIndex:async()=>0,getCharacterFromIndex:window.risuai.getCharacter});
+      Object.assign(await window.loadFolderData(),{rosterStore:'plugin',noteStore:'plugin',pictureStore:'inlay',spriteStore:'inlay'});
+      await window.updateEmotionSettings({popup:true,autoGenerate:false});
+    });
     const independent = await page.evaluate(async()=>{
       const runtime=window.omniTts, normal=runtime.current, old=runtime.reservePlayback();
       await runtime.play([normal],0,runtime.reservePlayback());
@@ -107,6 +114,10 @@ test('restricted SafeDOM host binds module buttons, honors five slots, stop inte
       await runtime.play([{...normal,messageId:'illustration',segment:{...normal.segment,kind:'illustration'}}],0);
       return {latest,normal:normal.messageId,list:runtime.list.map(r=>r.segment.kind),current:runtime.current.segment.kind};
     });
+    await page.locator('[x-omni-emotion] [data-omni-sil="female"]').waitFor();
+    await page.evaluate(()=>window.updateEmotionSettings({popup:false}));
+    await page.locator('[x-omni-emotion]').waitFor({state:'detached'});
+    assert.equal(await page.evaluate(()=>window.liveListeners.size),listenersBefore,'closing the portrait removes every extra pointer listener');
     assert.equal(independent.latest,independent.normal,'late metadata lookup cannot replace a newer click');
     assert.equal(independent.current,'illustration');assert.ok(independent.list.every(k=>k!=='illustration'),'illustration stays out of the message playlist');
     assert.equal(await page.evaluate(()=>window.requests.length),before);
@@ -397,6 +408,33 @@ test('restricted SafeDOM host binds module buttons, honors five slots, stop inte
     await page.evaluate(()=>{window.soundDeck.dock(null);document.querySelector('#deck-card').remove();document.querySelector('#deck-mini').remove();});
     await page.waitForFunction(()=>document.querySelector('[x-omnitts-viewer]').style.display!=='none'&&!!document.querySelector('[x-omnitts-viewer] [data-tts-control="minimize"]'));
     await page.evaluate(()=>window.updateSoundSettings({bgmEnabled:window.bgmWas}));
+    // A dialogue can be used for a portrait with voice playback completely off.
+    const missing=await page.evaluate(async()=>{
+      const data=await window.loadFolderData();
+      const hints=['rosterStore','noteStore','pictureStore','spriteStore'].map(k=>window.popupStorageHint({...data,[k]:undefined}));
+      await window.updateEmotionSettings({popup:true,autoGenerate:false});
+      await window.updateTtsSettings({enabled:false});
+      window.__OMNI_UI2_OPEN__=args=>{window.openedSheet=args;};
+      return [window.popupEnabled(),...hints];
+    });
+    assert.equal(missing[0],true);
+    for (const [i,label] of ['캐릭터·목소리','노트','채팅 그림','감정·배경 그림'].entries()) assert.ok(missing[i+1].includes(label));
+    const countBefore=await page.evaluate(()=>window.requests.length);
+    await page.locator('[data-chat-index="0"] [data-omnitts-kind="dialogue"]').click();
+    const portrait=page.locator('[x-omni-emotion] > div');
+    await portrait.locator('[data-omni-sil="female"]').waitFor();
+    assert.match(await portrait.textContent(),/외형 생성/);
+    assert.equal(await page.evaluate(()=>window.requests.length),countBefore);
+    const rect=await portrait.boundingBox();
+    await page.mouse.move(rect.x+rect.width-10,rect.y+rect.height-10);
+    await page.mouse.down();await page.mouse.move(rect.x+rect.width-50,rect.y+rect.height-60);await page.mouse.up();
+    await page.waitForFunction(w=>document.querySelector('[x-omni-emotion] > div').offsetWidth<w,rect.width);
+    const small=await portrait.boundingBox();
+    await page.mouse.click(small.x+28,small.y+small.height-26);
+    await page.waitForFunction(()=>window.openedSheet?.tab===3);
+    assert.equal(await page.evaluate(()=>window.openedSheet.person),'하린');
+    await page.evaluate(()=>window.updateEmotionSettings({popup:false}));
+    await portrait.waitFor({state:'detached'});
     await page.evaluate(()=>{document.querySelector('.default-chat-screen').remove();});
     await page.waitForFunction(()=>document.querySelector('[x-omnitts-viewer]').style.display==='none');
     await page.evaluate(()=>window.updateTtsSettings({enabled:false}));await page.waitForFunction(()=>document.querySelector('[x-omnitts-viewer]').style.display==='none',undefined,{timeout:12000});

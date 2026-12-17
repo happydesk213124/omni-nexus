@@ -1,3 +1,5 @@
+import { popupStorageHint, popupEnabled } from '../services/emotion-popup-settings';
+import { emotionData, updateEmotionSettings } from '../storage/emotion-store';
 import { setSpriteStoreMode, spritesToMove, type SpriteStoreMode } from '../services/emotion-assets';
 import { loadFolderData, peekFolderData, saveFolderData } from '../storage/folder-data';
 import { inlayStoreAvailable } from '../storage/shot-inlay';
@@ -186,8 +188,14 @@ export function askNoteMove(ui: Ui, next: NoteStoreMode, then?: () => void, afte
 }
 
 addStore('sto', {
-  get: () => ({ picture: picturePlace(), sprite: spritePlace(), note: notePlace() }),
+  get: () => ({ popup: popupEnabled(), picture: picturePlace(), sprite: spritePlace(), note: notePlace() }),
   set: async patch => {
+    if ('popup' in patch) {
+      const on = patch.popup === true;
+      const hint = on && (popupStorageHint(await loadFolderData()) || (!emotionData().settings.enabled && '감정 에셋 사용을 먼저 켜 주세요.'));
+      if (hint) { shell()?.toast(hint); return; }
+      await updateEmotionSettings({ popup: on });
+    }
     if ('picture' in patch) {
       const next = place(patch.picture);
       if (next === 'inlay' && !inlayReady(true)) return;

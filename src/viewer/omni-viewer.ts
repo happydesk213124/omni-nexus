@@ -3,12 +3,12 @@ import { dbg } from '../core/debug';
 import { risuHost } from '../core/host';
 import { readPicture } from '../storage/shot-inlay';
 import { DEFAULT_EXPRESSION, NUDE_COSTUME } from '../domain/emotion/emotions';
-import { rosterIdOf } from '../domain/emotion/face-owner';
+import { speakerCostume } from '../services/speaker-costume';
 import { compactHash, cueLineKey, isSoundSegment, parseTtsMessage } from '../domain/tts/segment';
 import { sfxHintOf, withSfxHint } from '../domain/sound/audio';
 import { revealSegments } from '../domain/tts/base64-words';
 import { namedCostumes } from '../domain/tts/costume-cue';
-import { costumeNamesRead, costumesOf, nudeAllowedFor, refreshCostumeNames, rosterSpeaker } from '../services/costume-names';
+import { costumeNamesRead, costumesOf, refreshCostumeNames, rosterSpeaker } from '../services/costume-names';
 import { ttsComparable } from '../domain/tts/anchors';
 import { ttsExcludeTerms } from '../domain/tts/filter';
 import type { TtsSegment } from '../core/tts-types';
@@ -22,7 +22,8 @@ import { stageAt, type StageLine } from '../domain/viewer/cast';
 import { boxLeast, fitBoxHeight, type BoxGeometry } from '../domain/viewer/fit';
 import { placeAt, placeMarkers, streamingPlace } from '../domain/viewer/place';
 import { pickPlace, placeEngine } from '../services/place-backgrounds';
-import { makeSpeakerLooks } from '../services/speaker-looks';
+import { spriteLooks } from '../services/emotion-assets';
+import { makeSpeakerLooks, makeUnlistedSpeaker } from '../services/speaker-looks';
 import { onMessageBaked } from '../services/bake-events';
 import { resolveCastNames } from '../services/cast-ids';
 import { castFromShotAssetName } from '../domain/gallery/shot-assets';
@@ -821,9 +822,7 @@ const costumeOf = (costume: number | undefined): number => costume && costume !=
  * so no other costume's face is drawn). Only for whoever may be shown so (nudeAllowedFor): anyone else, as costumeOf.
  */
 function dressOf(person: TtsCharacter | null, costume: number | undefined): number {
-  const settings = emotionData().settings;
-  if ((settings.nudeAll || (settings.nude && costume === NUDE_COSTUME)) && person && bot && nudeAllowedFor(bot.id, person.id)) return NUDE_COSTUME;
-  return costumeOf(costume);
+  return speakerCostume(person, bot?.id, costume);
 }
 /** The costume a line is in, by its name for the name plate (`멜론 · melony_form`): '' in the default one, as the stage. */
 function costumeName(scene: ViewerScene): string {
@@ -943,8 +942,9 @@ function resolveName(speaker: string): string {
 
 /** Under the name in a person's oval: the face, then whether its picture is being drawn, or why it could not be. */
 function ovalLabel(m: Member): string {
-  const making = m.person ? looksMaking.get(m.person.id) : undefined;
+  const making = looksMaking.get(m.person?.id ?? m.key);
   if (making) return `(${m.face})\n${making.state === 'running' ? '외형 만드는 중…' : `외형 못 만듦 · 눌러서 다시\n${making.message.slice(0, 22)}`}`;
+  if (!m.person && offersLooks(m)) return '(' + m.face + ')\n외형 없음 · 눌러서 만들기';
   const status = m.person && bot && emotionData().settings.enabled ? spriteStatus(bot.id, m.person.id, m.face, m.costume) : { state: '', message: '' };
   return `(${m.face})${status.state === 'running' ? '\n그리는 중…' : status.state === 'failed' ? offersLooks(m) ? '\n외형 없음 · 눌러서 만들기' : `\n못 그림 · ${status.message.slice(0, 22)}` : ''}`;
 }
@@ -955,17 +955,18 @@ function ovalLabel(m: Member): string {
 const looksMaking = new Map<string, { state: 'running' | 'failed'; message: string }>();
 /** A default-costume face that could not be drawn for want of looks (or making them failed): its oval makes them. */
 function offersLooks(m: Member): boolean {
-  // A person with no voice card has an illustration character already (a stand-in is one): its looks are filled there.
-  if (!m.person || !bot || m.costume || rosterIdOf(m.person.id) || !emotionData().settings.enabled) return false;
+  if (!bot || !emotionData().settings.enabled) return false;
+  if (!m.person) return looksMaking.get(m.key)?.state !== 'running';
   const making = looksMaking.get(m.person.id);
-  return making ? making.state === 'failed' : !!spriteStatus(bot.id, m.person.id, m.face, m.costume).noLooks;
+  if (spriteStatus(bot.id, m.person.id, m.face, m.costume).state === 'running') return false;
+  return making ? making.state === 'failed' : (!emotionData().settings.autoGenerate || !!spriteStatus(bot.id, m.person.id, m.face, m.costume).noLooks);
 }
 /** What this reply shows of them, for the character LLM: their lines, and the narration right before each. */
-function seenOf(person: TtsCharacter): { said: string[]; story: string[] } {
+function seenOf(person: Pick<TtsCharacter, 'id' | 'name'>): { said: string[]; story: string[] } {
   const said: string[] = [], story: string[] = [];
   scenes.forEach((scene, i) => {
     if (scene.kind !== 'line' || !scene.speaker || !context) return;
-    if (resolveTtsSpeaker(scene.speaker, ttsData().characters, context.rosterScope)?.id !== person.id) return;
+    if (scene.speaker !== person.name && resolveTtsSpeaker(scene.speaker, ttsData().characters, context.rosterScope)?.id !== person.id) return;
     said.push(scene.text);
     const before = scenes[i - 1];
     if (before?.kind === 'narration' && !story.includes(before.text)) story.push(before.text);
@@ -974,16 +975,18 @@ function seenOf(person: TtsCharacter): { said: string[]; story: string[] } {
 }
 /** Their illustration character made, then the face on stage drawn at once (no waiting out the failures before). */
 async function makeLooksFor(m: Member): Promise<void> {
-  const person = m.person, who = bot;
-  if (!person || !who || looksMaking.get(person.id)?.state === 'running') return;
-  looksMaking.set(person.id, { state: 'running', message: '' });
+  const who = bot, key = m.person?.id ?? m.key;
+  if (!who || !context || looksMaking.get(key)?.state === 'running') return;
+  looksMaking.set(key, { state: 'running', message: '' });
   void refreshStage().catch(() => {});
   try {
-    await makeSpeakerLooks(person, who, { ...seenOf(person), sessionId: context?.sessionId });
-    looksMaking.delete(person.id);
+    const seen = { ...seenOf(m.person ?? { name: m.name, id: key }), sessionId: context.sessionId };
+    const person = m.person ?? await makeUnlistedSpeaker(m.name, who, context.rosterScope, seen);
+    if (m.person && !await spriteLooks(person, who)) await makeSpeakerLooks(person, who, seen);
+    looksMaking.delete(key);
     void makeSprite(person, m.face, who, true, m.costume).catch(() => {});
   } catch (error) {
-    looksMaking.set(person.id, { state: 'failed', message: String((error as Error)?.message || error) });
+    looksMaking.set(key, { state: 'failed', message: String((error as Error)?.message || error) });
     throw error;
   } finally {
     if (open) void refreshStage().catch(() => {});
@@ -1000,7 +1003,7 @@ function placeFor(m: Member): Promise<SafeElement | null> {
   const d = doc, layer = castLayer, run = opened;
   job = (async () => {
     const el = await d.createElement('div');
-    await Promise.all([el.setAttribute('x-vn-p', m.key), el.setInnerHTML(personHtml(m.name)), layer.appendChild(el)]);
+    await Promise.all([el.setAttribute('x-vn-p', m.key), el.setInnerHTML(personHtml(m.name, m.person?.gender)), layer.appendChild(el)]);
     // Closed and opened again meanwhile: that stage is gone.
     if (run !== opened) { await release(el); return null; }
     people.set(m.key, el);

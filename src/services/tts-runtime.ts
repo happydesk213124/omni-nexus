@@ -133,6 +133,12 @@ export class OmniTtsRuntime {
   report(error: unknown): void { this.notice = String((error as Error)?.message || error); this.emit(); }
   setSoundCues(player: TtsSoundCuePlayer): void { this.sound = player; this.emit(); this.refreshModule(); }
   /** The sound settings changed: the chat rules follow the effect marks. */
+  private popupLines = false;
+  setPopupLines(on: boolean): void {
+    if (on === this.popupLines) return;
+    this.popupLines = on;
+    this.refreshModule();
+  }
   refreshModule(): void { if (this.started) void this.synchronize().catch(error => this.report(error)); }
   async init(): Promise<void> {
     return this.started ||= (async () => {
@@ -168,14 +174,15 @@ export class OmniTtsRuntime {
     if (!s.enabled) { this.stop(); this.queue.cancelPending(); }
     if (this.current && !this.eligible(this.current) && ['playing', 'loading', 'paused'].includes(this.player.status)) this.stop();
     this.emit();
-    if (!s.enabled && !this.moduleSignature) return;
+    const silent = !s.enabled && this.popupLines;
+    if (!s.enabled && !silent && !this.moduleSignature) return;
     const marks = this.sound?.marks?.() ?? [];
-    const moduleKey = JSON.stringify([s.enabled, s.hideName, s.hideTone, s.controlGutter, s.illustration, s.passageLine, s.excludeText, s.skipChars, s.skipSymbolOnly, s.cueEmoji, s.defaultOnly, s.hideEmoji, s.engine, s.inlineTags, voiceTagMode(s), s.cueNote, marks]);
+    const moduleKey = JSON.stringify([silent, s.enabled, s.hideName, s.hideTone, s.controlGutter, s.illustration, s.passageLine, s.excludeText, s.skipChars, s.skipSymbolOnly, s.cueEmoji, s.defaultOnly, s.hideEmoji, s.engine, s.inlineTags, voiceTagMode(s), s.cueNote, marks]);
     // The module not written (Risu still asking for permission, its first write refused) no longer keeps the cache from
     // being set up: the voices worked only after a restart. It is tried again a little later, a few times.
     let moduleFailed: unknown = null;
     if (moduleKey !== this.moduleSignature) {
-      try { await ensureTtsModule(s, marks); this.moduleSignature = moduleKey; this.moduleRetries = 0; }
+      try { await ensureTtsModule(s, marks, silent); this.moduleSignature = moduleKey; this.moduleRetries = 0; }
       catch (error) { moduleFailed = error; }
     }
     if (s.enabled && this.cacheBudget !== s.cacheMb) { await this.cache.configure(s.cacheMb); this.cacheBudget = s.cacheMb; }

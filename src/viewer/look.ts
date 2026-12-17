@@ -1,3 +1,4 @@
+import { silhouette } from '../domain/emotion/silhouette';
 /**
  * 옴니 뷰어's look: the frame, its static style, and the two things a scene
  * rewrites (one style text, one box). Pure strings, so a scene costs Risu two
@@ -31,8 +32,8 @@ export const STATIC_CSS = `
 [x-omni-vn] [data-vn-cast]{position:absolute;inset:0;pointer-events:none}
 [x-omni-vn] [x-vn-p]{display:none;position:absolute;bottom:0;height:90%;aspect-ratio:13/19;max-width:82%;translate:-50% 0;transform-origin:50% 100%;
   transition:left .45s cubic-bezier(.2,.8,.25,1),filter .3s ease,transform .3s ease,opacity .3s ease;animation:vn-enter .55s cubic-bezier(.2,.8,.25,1)}
-[x-omni-vn] [x-vn-p] [data-vn-sil]{position:absolute;left:16%;right:16%;top:30%;aspect-ratio:1/1.15;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:10%;text-align:center;transition:opacity .3s;
-  background:radial-gradient(circle at 50% 36%,color-mix(in srgb,var(--c) 30%,#1b1828) 0%,rgba(16,14,26,.93) 74%);border:2px solid color-mix(in srgb,var(--c) 75%,transparent);box-shadow:0 0 30px -8px var(--c),inset 0 0 26px -12px var(--c)}
+[x-omni-vn] [x-vn-p] [data-vn-sil]{position:absolute;left:16%;right:16%;top:30%;aspect-ratio:1/1.15;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:10%;text-align:center;transition:opacity .3s;filter:drop-shadow(0 0 8px #ffffff35)}
+[x-omni-vn] [data-vn-sil] b,[x-omni-vn] [data-vn-sil]::after{position:relative;text-shadow:0 1px 4px black}
 [x-omni-vn] [x-vn-p] [data-vn-sil] b{font:700 clamp(13px,3.8vw,19px)/1.25 ${SERIF};color:#fff;letter-spacing:.02em;word-break:keep-all;overflow-wrap:anywhere}
 [x-omni-vn] [x-vn-p] [data-vn-sil]::after{content:"";white-space:pre;font-size:clamp(11px,3vw,14px);line-height:1.4;color:#eadfca}
 [x-omni-vn] [x-vn-sp]{position:absolute;inset:0;opacity:0;transition:opacity .28s ease;transform-origin:50% 100%}
@@ -323,7 +324,7 @@ export const FRAME = `<div data-vn-bg></div><div data-vn-cast></div><div data-vn
 <div data-vn-menu><button data-vn-act="log" type="button">기록</button><button data-vn-act="narr" type="button">나레이션</button><button data-vn-act="bgm" type="button">BGM</button><button data-vn-act="sfx" type="button">효과음</button><button data-vn-act="rate" type="button" aria-label="음성 배속"></button><button data-vn-act="hidebox" type="button" aria-label="전체화면 (글 상자 숨기기)">전체<span>화면</span></button><button data-vn-act="first" type="button" aria-label="이 답장의 처음">◀</button><button data-vn-act="prev" type="button" aria-label="이전">◀</button><button data-vn-act="next" type="button" aria-label="다음">▶</button><button data-vn-act="last" type="button" aria-label="이 답장의 끝">▶</button></div><div data-vn-rates></div>`;
 
 /** A person's place on stage: an oval with their name until their picture comes. */
-export const personHtml = (name: string): string => `<div data-vn-sil style="--c:${accentOf(name)}"><b>${esc(name)}</b></div>`;
+export const personHtml = (name: string, gender?: Parameters<typeof silhouette>[0]): string => `<div data-vn-sil style="--c:${accentOf(name)}">${silhouette(gender)}<b>${esc(name)}</b></div>`;
 
 export interface StageState {
   /**
@@ -333,7 +334,7 @@ export interface StageState {
    * name for this person (it turns when they come in, change face or step forward); front,
    * who stands before whom where they overlap (0 spoke last).
    */
-  cast: Array<{ key: string; face: string; speaking: boolean; label?: string; bounce?: 'a' | 'b'; front?: number }>;
+  cast: Array<{ key: string; face: string; speaking: boolean; makeLooks?: boolean; label?: string; bounce?: 'a' | 'b'; front?: number }>;
   narration: boolean;
   bg: string;
   /** The background just left, kept under the new one while that fades in (no dark gap between them). */
@@ -491,6 +492,7 @@ export function stageCss(s: StageState): string {
     const lit = s.cg && !inPlace ? 'filter:brightness(.28) blur(2px)' : p.speaking ? `filter:none;transform:scale(1.035);${z}` : s.narration ? `filter:brightness(.62) saturate(.85);${z}` : `filter:brightness(.4) saturate(.6) blur(1.2px);transform:scale(.96);${z}`;
     return `[x-omni-vn] [x-vn-p="${p.key}"]{display:block;left:${spots[i]}%;${lit}}`
       + (p.face ? `[x-omni-vn] [x-vn-p="${p.key}"] [x-vn-sp="${p.face}"]{opacity:1${spring(p)}}[x-omni-vn] [x-vn-p="${p.key}"] [data-vn-sil]{opacity:0}` : spring(p) ? `[x-omni-vn] [x-vn-p="${p.key}"] [data-vn-sil]{${spring(p).slice(1)}}` : '')
+      + (!p.face && p.makeLooks ? `[x-omni-vn] [x-vn-p="${p.key}"] [data-vn-sil] b::before{content:"＋";display:block;margin:0 auto 4px;width:29px;border-radius:50%;background:#5add9b;color:#11291c;font:700 21px/29px sans-serif;text-shadow:none}` : '')
       + (!p.face && p.label ? `[x-omni-vn] [x-vn-p="${p.key}"] [data-vn-sil]::after{content:"${p.label.replace(/["\\]/g, '').replace(/\n/g, '\\A ')}"}` : '');
   });
   const dim = (act: string, on: boolean | undefined) => on ? '' : `[x-omni-vn] [data-vn-act="${act}"]{opacity:.3}`;

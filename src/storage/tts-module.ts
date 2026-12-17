@@ -4,11 +4,17 @@ import type { TtsSettings } from '../core/tts-types';
 import { moduleCurrent, moduleMark, noteModuleMark, serializeModuleWrite } from './module-write';
 import { sleep } from '../core/util/async';
 
-export async function ensureTtsModule(settings: TtsSettings, sfxMarks: TtsSfxMarks = []): Promise<void> {
+export async function ensureTtsModule(settings: TtsSettings, sfxMarks: TtsSfxMarks = [], silent = false): Promise<void> {
   return serializeModuleWrite(async () => {
     const host = risuHost();
     if (!host?.getDatabase || !host.setDatabase) throw new Error('Risu 모듈 저장 API를 사용할 수 없습니다.');
+    // With only the emotion window enabled, install dialogue controls without voice prompts or audio.
+    if (silent) settings = { ...settings, enabled: true, illustration: false, hideName: false, hideTone: false, hideEmoji: false };
     const module = ttsModule(settings, sfxMarks);
+    if (silent) {
+      module.lorebook = [];
+      module.regex = module.regex.filter(rule => !['omnitts-image-controls', 'omnitts-narration'].includes(rule.comment));
+    }
     // Already as it would be written, and switched as wanted: no read of every module (module-write).
     const mark = moduleMark(module);
     if (await moduleCurrent(OMNI_TTS_MODULE, mark, !!settings.enabled)) return;
