@@ -27,7 +27,7 @@ export function ttsDefaults(): TtsSettings {
     rate: 1, rates: [...TTS_RATES], volume: .95, narrationVolume: null, thoughtEcho: 'off', normalize: true,
     prefetch: 50, concurrency: 5, background: 5, cacheMb: 10,
     fish: { url: 'https://api.fish.audio/v1/tts', key: '', model: 's2.1-pro', via: 'fish', routerKey: '' },
-    engine: 'fish', irodori: { url: 'http://127.0.0.1:8088', key: '', model: 'irodori-tts', voice: '', format: 'mp3', concurrency: 1 },
+    engine: 'fish', irodori: { version: 'v4', url: 'http://127.0.0.1:8088', key: '', model: 'irodori-tts', voice: '', format: 'mp3', concurrency: 1 },
     gemini: { via: 'studio', key: '', serviceAccountJson: '', location: 'global', model: 'gemini-3.8-flash-tts', voice: '', concurrency: 3, persona: true, assign: 'design', listed: false },
     // v4 is what ElevenLabs recommends now; two at once is the Free plan's limit (a line over it waits there anyway).
     eleven: { key: '', model: 'eleven_v4', voice: '', concurrency: 2, listed: false },

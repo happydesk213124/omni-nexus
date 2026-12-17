@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 
-const built = await build({ stdin: { contents: `export * from './src/services/tts-runtime';export * from './src/services/tts-characters';export * from './src/storage/tts-store';export * from './src/domain/tts/segment';export * from './src/providers/tts/irodori';export * from './src/providers/tts/speech';export * from './src/providers/tts/http';export * from './src/providers/tts/fish';export {audioMime} from './src/providers/tts/player';export * from './src/tts-ui/settings-transfer';export * from './src/domain/tts/irodori-emoji';export * from './src/domain/tts/irodori-starter';export * from './src/domain/tts/irodori-voice-draft';export * from './src/domain/tts/irodori-presets';export * from './src/services/irodori-voice-writer';export { englishVoiceWord } from './src/domain/tts/voice-words';export * from './src/config/tts-defaults';`, resolveDir: process.cwd() }, bundle: true, write: false, format: 'esm' });
+const built = await build({ stdin: { contents: `export {ttsModule} from './src/domain/tts/module';export {translateTts} from './src/providers/tts/translation';export {voiceTagMode,spokenWithVoiceTags} from './src/domain/tts/voice-tags';export * from './src/services/tts-runtime';export * from './src/services/tts-characters';export * from './src/storage/tts-store';export * from './src/domain/tts/segment';export * from './src/providers/tts/irodori';export * from './src/providers/tts/speech';export * from './src/providers/tts/http';export * from './src/providers/tts/fish';export {audioMime} from './src/providers/tts/player';export * from './src/tts-ui/settings-transfer';export * from './src/domain/tts/irodori-emoji';export * from './src/domain/tts/irodori-starter';export * from './src/domain/tts/irodori-voice-draft';export * from './src/domain/tts/irodori-presets';export * from './src/services/irodori-voice-writer';export { englishVoiceWord } from './src/domain/tts/voice-words';export * from './src/config/tts-defaults';`, resolveDir: process.cwd() }, bundle: true, write: false, format: 'esm' });
 const api = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text + '\n//# sourceURL=tts-irodori-check.mjs').toString('base64'));
 const fishVoice = '4e118bfbb83e401c84699c09b5f08257';
 const irodori = (over = {}) => ({ irodori: { ...api.ttsDefaults().irodori, voice: 'sample', ...over } });
@@ -65,7 +65,7 @@ test('the server\'s voices are read from whatever shape it answers in', async ()
 test('settings: Fish stays the engine of every existing save; Irodori\'s block is filled in and kept within bounds', () => {
   const old = api.normalizeTtsSettings({ fish: { key: 'k' } });
   assert.equal(old.engine, 'fish');
-  assert.deepEqual(old.irodori, { url: 'http://127.0.0.1:8088', key: '', model: 'irodori-tts', voice: '', format: 'mp3', concurrency: 1 });
+  assert.deepEqual(old.irodori, { version:'v4', url: 'http://127.0.0.1:8088', key: '', model: 'irodori-tts', voice: '', format: 'mp3', concurrency: 1 });
   const odd = api.normalizeTtsSettings({ engine: 'other', irodori: { voice: 7, format: 'flac', concurrency: 99 } });
   assert.deepEqual([odd.engine, odd.irodori.voice, odd.irodori.format, odd.irodori.concurrency], ['fish', '', 'mp3', 5]);
   const mine = api.normalizeTtsSettings({ engine: 'irodori', irodori: { voice: 'alice', format: 'wav', concurrency: 2 } });
@@ -435,4 +435,47 @@ test("presets from a file: those not here are added with their keys; one already
   assert.deepEqual(fresh, [{ key: 'c', name: 'Ken', fishId: 'ken', tags: ['낮음'], gender: 'male', folder: '', caption: '低い声' }]);
   assert.deepEqual(api.newIrodoriPresets(mine, file.irodoriVoices), fresh, 'a bare list too');
   for (const other of [null, 'x', {}, { voices: [{ key: 'k', name: 'Fish voice', fishId: 'f' }] }]) assert.deepEqual(api.newIrodoriPresets(mine, other), []);
+});
+
+test('Irodori v5 keeps English directions in Japanese, isolates v4 caches and designs on the standard server only', async () => {
+  const old = api.normalizeTtsSettings({engine:'irodori',irodori:{voice:'alice'}});
+  assert.equal(old.irodori.version,'v4');
+  const settings = api.normalizeTtsSettings({...old,irodori:{...old.irodori,version:'v5'},
+    translation:{...old.translation,provider:'google-free',language:'ja'}});
+  assert.equal(api.voiceTagMode(settings),'en');
+  assert.equal(api.voiceTagMode(old),null);
+  const prompt=api.ttsModule(settings).lorebook[0].content;
+  assert.match(prompt,/short English words/);
+  assert.doesNotMatch(prompt,/Voice emoji go/);
+  assert.match(api.ttsModule(old).lorebook[0].content,/Voice emoji go/);
+  assert.doesNotMatch(api.ttsModule({...settings,inlineTags:false}).lorebook[0].content,/Voice emoji go|Voice tags:/);
+  assert.equal(api.irodoriV5Line('あ🤭！'),'あ[chuckle]！');
+  assert.notEqual(api.synthesisSignature('はい','','alice',old),api.synthesisSignature('はい','','alice',settings));
+  assert.notEqual(api.synthesisSignature('はい','soft','alice',settings),api.synthesisSignature('はい','sad','alice',settings));
+  const calls=[];
+  let fast=false;
+  globalThis.risuai={nativeFetch:async(url,options)=>{
+    if (url.endsWith('/health')) return {ok:true,data:{model:{hf_checkpoint:'Aratako/Irodori-TTS-v5-Small'+(fast?'-MF':'')}}};
+    if (url.includes('translate.googleapis.com')) {
+      const input=new URL(url).searchParams.get('q');
+      assert.ok(!input.includes('soft laugh'));
+      return {ok:true,data:[[[input.replace('안녕','こんにちは')]]]};
+    }
+    calls.push(JSON.parse(options.body));
+    return {ok:true,data:new Uint8Array(64)};
+  }};
+  try {
+    const [line]=await api.translateTts([{text:'안녕[soft laugh]'}],settings);
+    assert.equal(line,'こんにちは[soft laugh]');
+    await api.synthesizeSpeech(api.spokenWithVoiceTags(line,settings.omitCharacters),'gentle','alice',settings);
+    assert.deepEqual(calls[0],{input:line,voice:'alice',model:'irodori-tts',response_format:'mp3',irodori:{style_caption:'gentle'}});
+    await api.designIrodoriVoice('低い声',settings);
+    assert.deepEqual(calls[1].irodori,{voice_caption:'低い声'});
+    assert.equal(calls[1].voice,'none');
+    fast=true;
+    await assert.rejects(api.designIrodoriVoice('低い声',settings),/고속판.*기본판/);
+    assert.equal(calls.length,2);
+    await api.synthesizeSpeech('はい','','alice',settings);
+    assert.equal(calls[2].voice,'alice');
+  } finally { delete globalThis.risuai; }
 });

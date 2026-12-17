@@ -36,6 +36,14 @@ const SEQUENCE = /\p{Extended_Pictographic}(?:️|\p{Emoji_Modifier}|‍\p{Exten
 export function irodoriEmojiIn(text: string): string[] {
   return [...text.matchAll(SEQUENCE)].flatMap(match => { const known = KNOWN.get(bare(match[0])); return known ? [known] : []; });
 }
+export function irodoriV5Line(text: string): string {
+  // Earlier chats can still contain v4 emoji. Convert known directions into English v5 tags.
+  return text.replace(SEQUENCE, found => {
+    const row = IRODORI_EMOJI.find(item => item.emoji === KNOWN.get(bare(found)));
+    return row ? '[' + row.label.split('/')[0] + ']' : '';
+  }).trim();
+}
+
 /**
  * What Irodori is sent: its own emoji in the form it knows, every other one taken out (a ❤️ or 👩 it was never
  * trained on is read as noise or not at all).

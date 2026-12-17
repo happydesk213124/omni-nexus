@@ -31,13 +31,14 @@ function headers(settings: Irodori, json = false): Record<string, string> {
   return { ...(key ? { Authorization: `Bearer ${key}` } : {}), ...(json ? { 'Content-Type': 'application/json' } : {}) };
 }
 /** `voice`: a server voice id; left empty, the settings' own. */
-export async function synthesizeIrodori(text: string, voice: string, settings: Irodori): Promise<ArrayBuffer> {
+export async function synthesizeIrodori(text: string, voice: string, settings: Irodori, style = ''): Promise<ArrayBuffer> {
   const base = irodoriBase(settings.irodori.url), id = voice.trim() || irodoriDefaultVoice(settings);
   if (!base) throw new Error('TTS 모델 설정에 Irodori 서버 주소를 입력해 주세요.');
   if (!text.trim() || text.length > 8000) throw new Error('재생 구간은 1~8000자여야 합니다.');
   const response = await ttsFetch(`${base}/v1/audio/speech`, {
     method: 'POST', headers: headers(settings, true),
-    body: JSON.stringify({ model: settings.irodori.model.trim() || 'irodori-tts', input: text, voice: id, response_format: settings.irodori.format }),
+    body: JSON.stringify({ model: settings.irodori.model.trim() || 'irodori-tts', input: text, voice: id, response_format: settings.irodori.format,
+      ...(settings.irodori.version === 'v5' && style.trim() ? { irodori: { style_caption: style.trim() } } : {}) }),
   }, 'irodori');
   const audio = await ttsBytes(response);
   // A wav of a long line is far larger than Fish's mp3, still well under this.
@@ -66,9 +67,18 @@ export async function designIrodoriVoice(caption: string, settings: Irodori, tex
   const base = irodoriBase(settings.irodori.url), words = caption.trim();
   if (!base) throw new Error('TTS 모델 설정에 Irodori 서버 주소를 입력해 주세요.');
   if (!words || words.length > 2000) throw new Error('목소리 설명은 1~2000자여야 합니다.');
+  // MeanFlow accepts saved reference voices, but cannot design a speaker from a caption.
+  if (settings.irodori.version === 'v5') {
+    const health = await ttsFetch(base + '/health', { method: 'GET', headers: headers(settings) }, 'irodori')
+      .then(ttsJson).catch(() => null);
+    const checkpoint = objectValue(objectValue(health).model).hf_checkpoint;
+    if (typeof checkpoint === 'string' && /v5-Small-MF(?:\/|$)/i.test(checkpoint)) {
+      throw new Error('고속판에서는 설명으로 목소리를 만들 수 없어요. 기본판(start-irodori-v5.bat)에서 만든 뒤 고속판에서 사용하세요.');
+    }
+  }
   const response = await ttsFetch(`${base}/v1/audio/speech`, {
     method: 'POST', headers: headers(settings, true),
-    body: JSON.stringify({ model: settings.irodori.model.trim() || 'irodori-tts', input: text, voice: 'none', response_format: 'wav', irodori: { caption: words } }),
+    body: JSON.stringify({ model: settings.irodori.model.trim() || 'irodori-tts', input: text, voice: 'none', response_format: 'wav', irodori: settings.irodori.version === 'v5' ? { voice_caption: words } : { caption: words } }),
   }, 'irodori');
   const audio = await ttsBytes(response);
   if (audio.byteLength < 16 || audio.byteLength > 60 * 1024 * 1024) throw new Error('Irodori 음성 응답의 크기가 올바르지 않습니다.');

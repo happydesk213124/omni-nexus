@@ -27,5 +27,5 @@ export function synthesizeSpeech(text: string, tone: string, voice: string, sett
   // delivery at all (its style is the voice chosen), and reads the Japanese the line was translated into.
   if (settings.engine === 'qwen3') return synthesizeQwen3(withoutVoiceTags(text, 'ja'), tone, voice, settings);
   if (settings.engine === 'voicevox') return synthesizeVoicevox(withoutVoiceTags(text, 'ja'), voice, settings);
-  return settings.engine === 'irodori' ? synthesizeIrodori(text, voice, settings) : settings.engine === 'gemini' ? synthesizeGemini(gemini(text, settings), tone, voice, settings) : synthesizeFish(text, tone, voice, settings);
+  return settings.engine === 'irodori' ? synthesizeIrodori(text, voice, settings, tone) : settings.engine === 'gemini' ? synthesizeGemini(gemini(text, settings), tone, voice, settings) : synthesizeFish(text, tone, voice, settings);
 }

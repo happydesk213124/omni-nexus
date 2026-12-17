@@ -2,7 +2,7 @@ import type { TtsCharacter, TtsSegment, TtsSettings } from '../core/tts-types';
 import { TtsQueue } from '../domain/tts/queue';
 import { accentCue, baseTone } from '../domain/tts/accent';
 import { isSoundSegment, speechTone, synthesisSignature } from '../domain/tts/segment';
-import { irodoriLine } from '../domain/tts/irodori-emoji';
+import { irodoriLine, irodoriV5Line } from '../domain/tts/irodori-emoji';
 import { irodoriDefaultVoice } from '../providers/tts/irodori';
 import { qwen3DefaultVoice } from '../providers/tts/qwen3';
 import { voicevoxDefaultVoice } from '../providers/tts/voicevox';
@@ -13,7 +13,7 @@ import { ensureLocalVoiceList } from './local-voices';
 import { ensureGeminiVoiceList, geminiPersona } from './gemini-voices';
 import { boundVoiceKey, OWN_ENGINE_NAME, ownVoiceEngine, ownVoices, type OwnVoiceEngine } from '../domain/tts/engine-voice';
 import { allowedTtsText, ttsExcludeTerms, ttsSpokenText, ttsWithoutParentheticals } from '../domain/tts/filter';
-import { spokenWithVoiceTags, voiceTagMode, type VoiceTagLanguage } from '../domain/tts/voice-tags';
+import { isIrodoriV5, spokenWithVoiceTags, voiceTagMode, type VoiceTagLanguage } from '../domain/tts/voice-tags';
 import { costumeVoiceOf, ttsCharacterGain, ttsNameKey, quoteWithNarration, ttsSegmentOwner, ttsSegmentRole, ttsWithNarration } from '../domain/tts/identity';
 import { cueHint, cueHintAt, type CueHint } from '../domain/tts/cue-emoji';
 import { cardVoiceAside, kindSource, voiceSlots } from '../domain/tts/default-slots';
@@ -177,7 +177,7 @@ export class OmniTtsRuntime {
     const silent = !s.enabled && this.popupLines;
     if (!s.enabled && !silent && !this.moduleSignature) return;
     const marks = this.sound?.marks?.() ?? [];
-    const moduleKey = JSON.stringify([silent, s.enabled, s.hideName, s.hideTone, s.controlGutter, s.illustration, s.passageLine, s.excludeText, s.skipChars, s.skipSymbolOnly, s.cueEmoji, s.defaultOnly, s.hideEmoji, s.engine, s.inlineTags, voiceTagMode(s), s.cueNote, marks]);
+    const moduleKey = JSON.stringify([silent, s.enabled, s.hideName, s.hideTone, s.controlGutter, s.illustration, s.passageLine, s.excludeText, s.skipChars, s.skipSymbolOnly, s.cueEmoji, s.defaultOnly, s.hideEmoji, s.engine, s.irodori.version, s.inlineTags, voiceTagMode(s), s.cueNote, marks]);
     // The module not written (Risu still asking for permission, its first write refused) no longer keeps the cache from
     // being set up: the voices worked only after a restart. It is tried again a little later, a few times.
     let moduleFailed: unknown = null;
@@ -423,7 +423,7 @@ export class OmniTtsRuntime {
     const japanese = (p: Prepared) => japaneseOnly(p.settings.engine);
     const target = (p: Prepared) => targetOf(p.settings.engine, p.language, p.request.segment);
     const provider = (p: Prepared): TtsSettings['translation']['provider'] => settings.translation.provider === 'off' && (japanese(p) || (p.language && p.language !== 'original')) ? 'google-free' : settings.translation.provider;
-    const cacheKey = (p: Prepared) => JSON.stringify([provider(p), target(p), settings.translation.url, settings.translation.llm.source, settings.translation.llm.endpoint, settings.translation.llm.model, p.request.segment.speaker, p.request.segment.tone, p.text]);
+    const cacheKey = (p: Prepared) => JSON.stringify([provider(p), target(p), settings.translation.url, settings.translation.llm.source, settings.translation.llm.endpoint, settings.translation.llm.model, p.request.segment.speaker, p.request.segment.tone, p.text, ...(isIrodoriV5(p.settings) ? ['irodori-v5'] : [])]);
     for (const p of prepared) {
       if (p.request.segment.kind === 'audition' || provider(p) === 'off' || target(p) === 'original') continue;
       const text = this.translations.get(cacheKey(p));
@@ -448,7 +448,10 @@ export class OmniTtsRuntime {
       p.text = spokenText(p.text, settings, voiceTagMode(p.settings));
       // Irodori: its voice emoji in the form it knows, through the translation too; every other emoji out; a line
       // still written for Fish gives its delivery as the nearest emoji. An audition is said as it is.
-      if (p.settings.engine === 'irodori' && p.request.segment.kind !== 'audition') p.text = irodoriLine(p.request.segment.spoken ?? p.request.segment.text, p.text, p.request.segment.tone);
+      if (p.settings.engine === 'irodori' && p.request.segment.kind !== 'audition') {
+        p.text = isIrodoriV5(p.settings) ? irodoriV5Line(p.text)
+          : irodoriLine(p.request.segment.spoken ?? p.request.segment.text, p.text, p.request.segment.tone);
+      }
       p.signature = synthesisSignature(p.text, p.tone, p.fishId, p.settings);
     }
     return prepared;

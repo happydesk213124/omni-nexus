@@ -18,17 +18,22 @@ export const voiceTagSource = (language: VoiceTagLanguage = 'en'): string => lan
 const pattern = (language: VoiceTagLanguage, flags = 'gu') => new RegExp(voiceTagSource(language), flags);
 
 /**
- * Fish, Gemini and ElevenLabs take the tags; Irodori has its own voice emoji instead; Qwen3-TTS and VOICEVOX would
+ * Fish, Gemini and ElevenLabs take the tags; Irodori v4 uses voice emoji; Qwen3-TTS and VOICEVOX would
  * read a bracket aloud (Qwen3-TTS takes the delivery as an instruction beside the line, VOICEVOX none).
  */
-export const voiceTagsOn = (settings: Pick<TtsSettings, 'inlineTags' | 'engine'>): boolean => settings.inlineTags !== false && settings.engine !== 'irodori' && settings.engine !== 'qwen3' && settings.engine !== 'voicevox';
+type TagSettings = Pick<TtsSettings, 'inlineTags' | 'engine'> & Partial<Pick<TtsSettings, 'irodori'>>;
+export const isIrodoriV5 = (settings: Pick<TagSettings, 'engine' | 'irodori'>): boolean =>
+  settings.engine === 'irodori' && settings.irodori?.version === 'v5';
+export const voiceTagsOn = (settings: TagSettings): boolean => settings.inlineTags !== false
+  && (settings.engine !== 'irodori' || isIrodoriV5(settings)) && settings.engine !== 'qwen3' && settings.engine !== 'voicevox';
 const JAPANESE = /^(?:ja|jp|jpn|japanese|日本語|일본어)$/i;
 export const japaneseTarget = (language: string): boolean => JAPANESE.test(language.trim());
 /** The language the tags are written in: the TTS translation's target when that is Japanese. */
 export const voiceTagLanguage = (settings: Pick<TtsSettings, 'translation'>): VoiceTagLanguage =>
   settings.translation.provider !== 'off' && japaneseTarget(settings.translation.language) ? 'ja' : 'en';
-/** The tag language in use, or null with the switch off (or on Irodori). */
-export const voiceTagMode = (settings: Pick<TtsSettings, 'inlineTags' | 'engine' | 'translation'>): VoiceTagLanguage | null => voiceTagsOn(settings) ? voiceTagLanguage(settings) : null;
+/** Irodori v5 uses English tags even when the spoken text is Japanese. */
+export const voiceTagMode = (settings: TagSettings & Pick<TtsSettings, 'translation'>): VoiceTagLanguage | null =>
+  !voiceTagsOn(settings) ? null : isIrodoriV5(settings) ? 'en' : voiceTagLanguage(settings);
 
 /** The line as shown or translated without its tags. */
 export function withoutVoiceTags(text: string, language: VoiceTagLanguage = 'en'): string {

@@ -211,7 +211,7 @@ export interface TtsSettings {
    * Irodori-TTS-Server: self-hosted, the OpenAI speech API, Japanese only. `voice` is the server's voice every line
    * speaks with. The server makes one line at a time unless it is set up for more, hence its own `concurrency`.
    */
-  irodori: { url: string; key: string; model: string; voice: string; format: 'mp3' | 'wav'; concurrency: number };
+  irodori: { version: 'v4' | 'v5'; url: string; key: string; model: string; voice: string; format: 'mp3' | 'wav'; concurrency: number };
   /**
    * Gemini TTS: by an AI Studio key (`via` 'studio') or a Vertex AI service account's JSON key (`serviceAccountJson`, in
    * `location`). `voice` is the voice a card with no preset speaks with (a prebuilt name, or a `voice_…` id).

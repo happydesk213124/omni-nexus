@@ -28,8 +28,8 @@ export function compactHash(value: string): string {
 }
 export function synthesisSignature(text: string, tone: string, fishId: string, settings: TtsSettings): string {
   // Message id, character spelling, local volume and playback speed don't affect bytes.
-  // Irodori takes no delivery tags, so the tone is no part of what it makes.
-  if (settings.engine === 'irodori') return JSON.stringify([1, 'irodori', settings.irodori.url.trim(), settings.irodori.model, fishId, text, settings.irodori.format]);
+  // Only v5 sends a style caption. Keep v4 cache keys unchanged.
+  if (settings.engine === 'irodori') return JSON.stringify([1, 'irodori', settings.irodori.url.trim(), settings.irodori.model, fishId, text, settings.irodori.format, ...(settings.irodori.version === 'v5' ? ['v5', tone] : [])]);
   if (settings.engine === 'gemini') return JSON.stringify([1, 'gemini', settings.gemini.via, settings.gemini.model.trim(), fishId, tone, text]);
   // ElevenLabs: the model, the voice, the delivery (cues in front on a model that takes tags) and the words.
   // Qwen3-TTS: the server, the model (1.7B acts on the delivery, 0.6B does not), the voice, the delivery and the words.
