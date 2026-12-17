@@ -341,7 +341,19 @@ function items(query: Query): Item[] {
   // 목소리만: after the roster's own, outside every folder (a folder is the roster's).
   const cardTile = (row: CharacterRecord): Item => [row.name, ['목소리만', GENDER[String(row.gender || '')] || ''].filter(Boolean).join(' · '), '', String(row.id), ''];
   const cards = voiceOnly(scopeNow);
-  if (words) return [...back, ...list.filter(row => [row.name, ...(row.aliases || []), row.original, row.appearance, row.attire].join(' ').toLowerCase().includes(words)).map(tile), ...cards.filter(row => [row.name, ...(row.aliases || [])].join(' ').toLowerCase().includes(words)).map(cardTile)];
+  if (words) {
+    const compact = words.replace(/\s+/g, '');
+    const matches = (row: CharacterRecord): boolean => {
+      const surnames = [row.surname, ...(row.surname_variants || [])].filter(Boolean);
+      const given = [row.given_name, ...(row.given_name_variants || [])].filter(Boolean);
+      const names = [row.name, ...(row.aliases || []), ...surnames, ...given];
+      const match = (name: string) => name.toLowerCase().replace(/\s+/g, '').includes(compact);
+      return names.some(name => name && match(name))
+        || surnames.some(last => given.some(first => match(`${last}${first}`) || match(`${first}${last}`)))
+        || [row.original, row.appearance, row.attire].join(' ').toLowerCase().includes(words);
+    };
+    return [...back, ...list.filter(matches).map(tile), ...cards.filter(matches).map(cardTile)];
+  }
   const here = inside[scopeNow];
   if (here) { const folder = folders.find(row => row.id === here), members = new Set(folder?.members || []); return [['‹ 전체', folder?.name || '', '', FOLDER], ...list.filter(row => members.has(String(row.id))).map(tile)]; }
   const filed = new Set(folders.flatMap(folder => folder.members));

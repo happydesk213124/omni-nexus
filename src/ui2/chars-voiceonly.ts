@@ -27,7 +27,7 @@ function cards(): TtsCharacter[] {
   try { const data = ttsData(); return data.settings.enabled ? data.characters : []; } catch { return []; }
 }
 /** The card as the row the list and the sheet read: its name, its other names, its gender, and which card it is. */
-const rowOf = (card: TtsCharacter): CharacterRecord => ({ id: VOICE_ONLY + card.id, name: card.name, aliases: [...(card.triggers || [])], gender: SEX[card.gender] || '', voice_card: card.id }) as unknown as CharacterRecord;
+const rowOf = (card: TtsCharacter): CharacterRecord => ({ id: VOICE_ONLY + card.id, ...personOf(card), voice_card: card.id }) as unknown as CharacterRecord;
 
 /** The cards of `scope` ('global', or `bot:<id>`) that nobody among `people` answers to, as rows. */
 export function voiceOnlyRows(scope: string, people: readonly CharacterRecord[]): CharacterRecord[] {

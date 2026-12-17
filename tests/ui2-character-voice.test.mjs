@@ -7,7 +7,7 @@ import { installHost } from '../tools/parity/host.mjs';
 
 // Exercise the actual tile dispatch, including the sheet directly below the voice library.
 const source = readFileSync('src/ui2/app.ts','utf8') + `
-export { CHAR_LIST } from './lists-chars';
+export { CHAR_LIST, loadCharacters } from './lists-chars';
 export { voiceName } from './chars-voice';
 export { slotTiles, slotVoice, slotPage, slotFromFish, slotsFile, slotsFromFile, setSlot } from './default-voices';
 export { write } from './store';
@@ -109,4 +109,24 @@ for (const engine of ['irodori', 'qwen3']) test(engine + ' keeps edits private t
       assert.equal(editor.slotVoice('male').key,shared.key);
     } finally { risuai.nativeFetch = old; }
   }
+});
+
+test('character search includes Korean and English name parts, aliases and voice-only cards', async t => {
+  await api.loadTtsData();
+  const key = '__OMNI_SETTINGS_ACTIONS__', old = globalThis[key];
+  const data = api.ttsData(), previous = data.characters, enabled = data.settings.enabled;
+  data.settings.enabled = true;
+  t.after(() => { globalThis[key] = old; data.characters = previous; data.settings.enabled = enabled; });
+  const row = { id: 'bom', name: '보민이', surname: '한', surname_variants: ['Han'], given_name: '보민이',
+    given_name_variants: ['Bomin', '보민'], aliases: ['봄봄'], appearance: 'green eyes' };
+  globalThis[key] = { request: async () => ({ characters: [row], global: [row] }) };
+  data.characters = [{ id: 'vo', name: '지수', scope: 'global', givenAliases: ['Jisu'], gender: 'female', triggers: [] }];
+  await api.loadCharacters(true);
+  const search = (find, scope) => api.CHAR_LIST.items({ scope, find }).map(tile => tile[0]);
+  for (const scope of [0, 1]) {
+    for (const query of ['bomin', ' BoMi ', '한', 'HAN', '한보민', 'Bomin Han', 'Han Bomin', '봄봄', 'green eyes'])
+      assert.deepEqual(search(query, scope), ['보민이'], query);
+    assert.deepEqual(search('unrelated', scope), []);
+  }
+  assert.deepEqual(search('jisu', 1), ['지수']);
 });
