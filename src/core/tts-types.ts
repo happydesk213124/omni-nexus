@@ -196,6 +196,7 @@ export interface TtsSettings {
    * (as 첫 대사 이모지 does) and lets a nameless extra speak with the emoji alone.
    */
   defaultOnly?: boolean;
+  fishImportAsked?: Partial<Record<'irodori' | 'qwen3', boolean>>;
   /**
    * 기본 목소리만 쓰기 › 목소리를 정한 캐릭터도: a character whose card holds a voice is read with the voice of their
    * kind all the same (domain/tts/default-slots.ts cardVoiceAside). The card keeps its voice: off again, it speaks.

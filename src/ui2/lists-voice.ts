@@ -58,7 +58,7 @@ function items(query: Query): Item[] {
   const tile = (voice: TtsVoice): Item => {
     const cut = voice.name.indexOf(' · '), short = cut > 0 ? voice.name.slice(0, cut) : voice.name;
     const words = [cut > 0 ? voice.name.slice(cut + 3) : '', voice.caption || '', voice.tags.join(', ')].filter(Boolean).join(' · ');
-    return [short, [GENDER[voice.gender] || '', ...voice.tags.slice(0, 2)].filter(Boolean).join(' · '), voice.error ? '!오류' : voice.off ? '!꺼짐' : slotBadge(voice.key), voice.key, '', '', words || voice.name];
+    return [short, [GENDER[voice.gender] || '', ...voice.tags.slice(0, 2)].filter(Boolean).join(' · '), voice.error ? '!오류' : voice.off ? '!꺼짐' : slotBadge(voice.key) || (voice.key.startsWith('fish-ref:') ? 'Fish' : ''), voice.key, '', '', words || voice.name];
   };
   // 전체 and 성별 are every voice at once; only 폴더별 (the fifth scope, under the 전체 tab) shows the folders as tiles and
   // one folder at a time, as the music and effect lists have it. A search looks through every folder.

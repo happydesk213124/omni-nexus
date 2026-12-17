@@ -94,7 +94,7 @@ export function deleteAsk(what: string, items: number, folders: number, unit = '
 }
 /** Where the name of a folder being made is typed (kept by the shell like any field). */
 export const NEW_FOLDER = 'ui-new-folder';
-const esc = (text: unknown): string => String(text ?? '').replace(/[&<>"]/g, mark => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[mark]!));
+export const esc = (text: unknown): string => String(text ?? '').replace(/[&<>"]/g, mark => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[mark]!));
 
 /** The sheet that moves items: every folder as a row to tap, and a place to make one. */
 /**

@@ -44,6 +44,7 @@ import { act as buttonAct, cacheNote, drawPicture } from './buttons';
 import { likenessSent, type SentLine } from './likeness';
 import { isKindSlot } from '../services/slot-voices';
 import { canMakeSlots, canFillSlots, defaultVoiceEngine, fillSlotsFromPresets, kindsFilled, showSlot, SLOT_ID, setSlot, slotEmptied, slotLabel, slotFromFish, slotLanguages, slotOf, slotPage, slotRates, slotScope, slotState, slotVoice, type Slot } from './default-voices';
+import { fishImportAct, fishImportBody, offerFishImport, prepareFishImport } from './fish-import';
 import { ttsEngine } from '../storage/tts-store';
 import { audition } from '../tts-ui/common';
 import { act, body, confirm, done, seen, sheetBelow, slotNow, state, type Sheet, type Ui } from './sheets';
@@ -139,6 +140,7 @@ const HOOKS = {
     seen(sheet, stack);
     opened = sheet ?? null;
     if (sheet && !prepared.has(sheet)) {
+      if (sheet.key === 'fishImport') prepareFishImport();
       prepared.add(sheet); listOf(sheet)?.open?.(String(sheet.arg || ''));
       // The voice list opened to fill a 기본 목소리 slot opens on that slot's gender (the narration's, on 전체).
       if (sheet.key === 'voices' && stack?.at(-2)?.key === 'defVoice' && api) api.SCOPE['목소리'] = slotScope(slotOf(String(stack.at(-2)?.arg || '')));
@@ -329,6 +331,7 @@ const HOOKS = {
   },
   locked: (row: ShellRow): boolean | 'gate' => (gated(row) ? 'gate' : locked(row)),
   act(name: string, el: Element, sheet: Sheet | null, event?: MouseEvent): boolean {
+    if (api && (sheet?.key === 'fishImport' || sheet?.key === 'fishWelcome')) return fishImportAct(api, name);
     if (name === '설정 닫기') { closeWindow(); return true; }
     // 이 채팅 노트 › 이 노트의 스타일 고르기 › 스타일 설정: the 스타일 place, where a style is made and edited. The note shown
     // on its own over the chat has no window behind it: the window is opened at that place.
@@ -659,6 +662,7 @@ const HOOKS = {
     if (sheet.key === 'tagRules') return tagRulesBody();
     if (sheet.key === 'work') return workBody();
     if (sheet.key === 'charBots') return botsBody();
+    if (sheet.key === 'fishImport') return fishImportBody();
     if (sheet.key === 'sortPick') return proposalsBody();
     if (sheet.key === 'charAgent') return agentBody();
     if (sheet.key === 'log') return logBody();
@@ -833,6 +837,9 @@ const HOOKS = {
   page(id: string): string | null {
     atHome = false;
     // A visit to 배경 reads its two lists again: the bot may have changed, and pictures may have been drawn since.
+    if (id === 'voices' && !opened && voiceEngine()) queueMicrotask(() => {
+      if (api && area === 'voices' && !opened && !atHome && host?.isConnected) offerFishImport(api);
+    });
     if (id !== area && id === 'bgs') void loadPlaces();
     // 캐릭터 come to: the bot's lorebook is scanned for its people ahead of 로어북 관리 및 가져오기, once (chars-lore.ts).
     if (id !== area && id === 'chars') { void loadCharacters(true); setTimeout(prescanLore, 800); }

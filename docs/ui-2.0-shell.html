@@ -2424,6 +2424,8 @@ SHEETS.sort = { title: () => '모델에게 정리 맡기기', sections: [{ t: '�
   { id: 'askText', n: '요청', k: 'area', v: '', ph: '예: 분위기별로 폴더를 나누고 이름을 짧게' },
   { id: 'askSource', n: '붙여 넣을 자료', k: 'area', v: '', ph: '사이트에서 복사한 목록을 붙이면 그 안의 것을 더해요 (선택)', when: ['askHasSource', ['1']] },
 ] }], foot: [['정리안 받기', 'pri']] };
+SHEETS.fishWelcome = { small: true, title: () => 'Fish Audio 목록을 불러올까요?', html: () => '<p class="hint">아직 목소리가 없어요. 플러그인에 저장된 Fish 목록에서 제외할 목소리를 고를 수 있어요. 나중에 목소리 더 보기에서도 불러올 수 있어요.</p>', foot: [['나중에'], ['목록 보기', 'pri']] };
+SHEETS.fishImport = { title: () => 'Fish Audio 목록 불러오기', html: () => '', foot: [['취소'], ['목록 불러오기', 'pri']] };
 SHEETS.sortPick = { title: () => '정리안', html: () => `<p class="hint">2 / 3개 적용 · 누르면 빼요</p><div class="card lines"><button class="hit cur">차분한 소녀 03 → 소녀 · 차분</button><button class="hit cur">비 오는 밤 → 폴더 「잔잔」</button><button class="hit">새 폴더 「활기」</button></div>`, foot: [['고른 것 적용', 'pri']] };
 for (const key of ['menu:목소리', 'menu:음악', 'menu:효과음', 'menu:낱말']) for (const row of SHEETS[key]?.sections?.[0]?.rows || []) if (row.n === '모델에게 정리 맡기기') row.open = 'sort';
 /* 말로 고치기 (캐릭터 시트): 시킬 말을 적으면 글 모델이 고칠 것을 내놓고, 확인한 뒤에 고친다. 자주 쓰는 말 · 덧붙일 말 · 기록은 아직 없다 (실제 창에서 뺀다) */
@@ -3289,6 +3291,9 @@ for (const sec of AREAS.manage?.sections || []) for (const row of sec.rows || []
 AREAS.gallery.lib.add = '';
 for (const sec of AREAS.manage?.sections || []) for (const row of sec.rows || []) if (row.k === 'btn') for (const button of row.o) if (button[0] === '새로') button[0] = '새 묶음';
 /* 목소리 ⋯: 엔진마다의 목록 손질. 쓰는 엔진의 것만 보인다 (vocEngine). Irodori: 기본 세트 20개를 서버에서 만들기, 녹음 파일로 목소리 만들기. Gemini: 기본 목록(300개)으로 맞추기, 불러온 목록 지우기, 캐릭터마다 새 목소리 */
+const voiceMenuRows = SHEETS['menu:목소리'].sections[0].rows;
+voiceMenuRows.splice(voiceMenuRows.findIndex(row => row.n === '서버 · 계정에서 불러오기') + 1, 0,
+  { n: 'Fish Audio 목록 불러오기', k: 'nav', open: 'fishImport', when: ['vocEngine', ['irodori', 'qwen3']] });
 SHEETS['menu:목소리'].sections[0].rows.splice(-1, 0,
   { n: '기본 목소리 48종 만들기', k: 'nav', open: '', when: ['vocEngine', ['irodori', 'qwen3']], note: '빈 칸만 · 다시 누르면 중지' },
   { n: '기본 세트 만들기', k: 'nav', open: '', when: ['vocEngine', ['irodori', 'qwen3']], note: '성별 · 나이 · 성격별 33개' },

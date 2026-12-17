@@ -22,6 +22,7 @@ import { TtsAudioCache } from '../storage/tts-cache';
 import { TtsTranslationCache } from '../storage/tts-translations';
 import { loadTtsData, ttsData, ttsVolumeOf, subscribeTts, updateTtsSettings } from '../storage/tts-store';
 import { ensureTtsModule } from '../storage/tts-module';
+import { resolveFishClone } from './fish-clones';
 import { speechReady, synthesizeSpeech } from '../providers/tts/speech';
 import { TtsHttpError } from '../providers/tts/http';
 import { TtsPlayer } from '../providers/tts/player';
@@ -467,7 +468,7 @@ export class OmniTtsRuntime {
       if (!ttsData().settings.enabled) throw new Error('TTS가 꺼져 있습니다.');
       this.stage = canRecover ? '음성 생성' : '대체 음성 생성'; this.emit();
       let bytes: ArrayBuffer;
-      try { bytes = await synthesizeSpeech(p.text, p.tone, p.fishId, p.settings); }
+      try { bytes = await synthesizeSpeech(p.text, p.tone, await resolveFishClone(p.settings, p.fishId), p.settings); }
       catch (error) {
         this.failedAudio.set(p.signature, Date.now());
         if (this.failedAudio.size > 100) this.failedAudio.delete(this.failedAudio.keys().next().value!);

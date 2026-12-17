@@ -18,9 +18,12 @@ export async function loadLocalVoiceList(engine: Local): Promise<number> {
   const listed: TtsVoice[] = engine === 'qwen3' ? await listQwen3Voices(settings) : await listVoicevoxVoices(settings);
   const held = data[LIST[engine]] ?? [], have = new Map(held.map(v => [v.fishId, v])), offered = new Set(listed.map(v => v.fishId));
   const bound = new Set(data.characters.map(c => c[KEY[engine]]).filter(Boolean)), fallback = settings[engine].voice.trim();
-  const gone = held.filter(v => !offered.has(v.fishId) && (bound.has(v.key) || v.fishId === fallback));
+  // Fish aliases can share one server id. Keep each local row, including those not yet spoken.
+  const linked = held.filter(v => v.key.startsWith('fish-ref:'));
+  const gone = held.filter(v => !v.key.startsWith('fish-ref:') && !offered.has(v.fishId) && (bound.has(v.key) || v.fishId === fallback));
   const fresh = listed.filter(v => !have.has(v.fishId)).length;
-  data[LIST[engine]] = [...listed.map(v => have.get(v.fishId) ?? v), ...gone].slice(0, 1000);
+  const native = listed.map(v => have.get(v.fishId) ?? v).filter(v => !v.key.startsWith('fish-ref:'));
+  data[LIST[engine]] = [...native, ...gone, ...linked].slice(0, engine === 'qwen3' ? 2000 : 1000);
   // VOICEVOX has no voice of its own: with none chosen, the first one read speaks a line with no voice.
   if (engine === 'voicevox' && !settings.voicevox.voice.trim() && data.voicevoxVoices[0]) await updateTtsSettings({ voicevox: { ...settings.voicevox, voice: data.voicevoxVoices[0].fishId } });
   await saveTtsData();
@@ -35,7 +38,7 @@ const asked = new Set<Local>();
 export function ensureLocalVoiceList(engine: Local): Promise<void> {
   const data = ttsData(), settings = data.settings;
   const ready = engine === 'qwen3' ? qwen3Ready(settings) : voicevoxReady(settings);
-  if (settings.engine !== engine || asked.has(engine) || !ready || (data[LIST[engine]] ?? []).length) return Promise.resolve();
+  if (settings.engine !== engine || asked.has(engine) || !ready || (data[LIST[engine]] ?? []).some(v => !v.key.startsWith('fish-ref:'))) return Promise.resolve();
   asked.add(engine);
   return loadLocalVoiceList(engine).then(count => { dbg('tts.local', { message: `${engine} 목소리 ${count}개를 불러왔습니다.` }); },
     error => { dbg('tts.local', { message: `${engine} 목소리 목록: ${String((error as Error)?.message || error)}` }, 'warn'); });
