@@ -777,7 +777,7 @@ export function flattenShots(tagged: unknown, messageText?: unknown): TaggedShot
   // L numbers refer only to the analysis body.
   const repaired = normalizeShotLines(shots, messageText ?? '');
   applyComicKindGuard(repaired, comicGenOn(getConfig().card));
-  if (effectiveComicLlmBatch(getConfig().card) === 'with_main') attachInlineComicPages(repaired);
+  attachInlineComicPages(repaired);
   return repaired;
 }
 

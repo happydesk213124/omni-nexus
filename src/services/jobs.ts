@@ -74,6 +74,7 @@ import {
 } from '../domain/nai/routing';
 import { callLlm } from './llm-call';
 import { resolveLlmRole } from '../domain/llm/roles';
+import { inlineShotTagged, parseShotResult } from '../domain/prompt/inline-shots';
 import { repairInlineShot } from './inline-repair';
 import { comicGenOn, clampComicByRatio } from '../domain/comic/kind';
 import { applyComicAspect } from '../domain/comic/aspect';
@@ -641,7 +642,10 @@ export async function createJob(request: IncomingRequest): Promise<ApiResult> {
   const range=streamLineRange(payload);
   if (payload.stream_line_start!=null || payload.stream_line_end!=null) {
     // A tapped waiting slot is one line too, but placed at once rather than deferred.
-    if(!range || (!payload.defer_attachment && !payload.inline_wait) || analysisBody(payload.assistant_text).split('\n').filter(Boolean).length!==range.end)
+    const lineCount = analysisBody(payload.assistant_text).split('\n').filter(Boolean).length;
+    // A reply containing only a shot has a slot but no prose to count.
+    const blockOnly = !lineCount && payload.inline_tagged && (Number.isInteger(payload.inline_block) || payload.inline_wait);
+    if(!range || (!payload.defer_attachment && !payload.inline_wait) || (blockOnly ? 1 : lineCount)!==range.end)
       return {ok:false,error:{code:'bad_request',message:'선행 생성 줄 범위가 올바르지 않습니다.'}};
   }
   if (payload.defer_attachment) payload.force = false;
@@ -752,7 +756,11 @@ async function runJob(jobId: string): Promise<void> {
   // 꾹 누르기 runs one slot after another and writes them all at its end (inline-waits).
   const deferWait = !!inlineWait && request.inline_wait_defer === true;
   let inline = oneSlot && request.inline_tagged && typeof request.inline_tagged === 'object' ? request.inline_tagged : null;
-  const inlineRaw = oneSlot && !inline && typeof request.inline_raw === 'string' ? request.inline_raw.slice(0, 4000) : '';
+  const inlineRaw = oneSlot && !inline && typeof request.inline_raw === 'string' ? request.inline_raw.slice(0, 12000) : '';
+  if (inlineRaw) {
+    inline = inlineShotTagged(inlineRaw, lineRange?.end || 1);
+    if (inline && inlineBlock !== null) recordStreamBlock(request, inline);
+  }
   // The block's JSON as the chat model wrote it, for its waiting block when no image comes;
   // without it (an older client), the shot itself, written back as JSON.
   const blockBody = (shot: TaggerResult | null): string => typeof request.inline_body === 'string' && request.inline_body.trim() ? request.inline_body.slice(0, 12000)
@@ -884,7 +892,7 @@ async function runJob(jobId: string): Promise<void> {
     const storedBody = deferred ? null : await readStoredMessageBody(request.char_index, request.chat_index, request.message_index);
     request.assistant_text = analysisBody(stripBakeTokens(storedBody ?? request.assistant_text));
     if (await cancelJobIfStale(jobId, 'superseded before tagging')) return;
-    if (inlineRaw) {
+    if (inlineRaw && !inline) {
       // The model's own block, broken: one short request fixes its syntax; the scene stays the writer's.
       await setJob(jobId, 'tagging', { phase: 'tagging', progress: 0, message: '스트리밍 태그 블록 고치는 중…', shot_count: 0, shot_done: 0, debug_stage: 'job.inline_repair' });
       const lines = String(request.assistant_text || '').split('\n').filter(Boolean);
@@ -1069,7 +1077,7 @@ async function runJob(jobId: string): Promise<void> {
     if (await cancelJobIfStale(jobId, 'superseded after tagging')) return;
     let taggedRaw = taggedRaw0;
     const readMainTagger = (raw: string): { tagged: TaggerResult; shots: TaggedShot[] } => {
-      const tagged = parseJsonLoose(raw) as TaggerResult;
+      const tagged = parseShotResult(raw);
       const shots = flattenShots(tagged, request.assistant_text);
       const range=streamLineRange(request);
       if(range && shots.some(shot=>Number(shot.line)<range.start || Number(shot.line)>range.end))

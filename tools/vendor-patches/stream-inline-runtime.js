@@ -70,13 +70,14 @@ function omniScanInlineRun(run, final=false) {
   if(!final && !run.identity){omniAskInlineTarget(run);return run;}
   for(const block of fresh) {
     // L numbers count prose only. A block before any prose waits for its line.
-    const line=SK.inlineShotLine(run.text,block);
-    if(line<1 && !final)continue;
-    run.inlineSeen.add(block.n);
-    const text=SK.analysisBody(run.text.slice(0,block.start));
-    if(!text)continue;
+    const before=SK.inlineShotLine(run.text,block);
+    const line=Math.max(1,before);
+    const text=before ? SK.analysisBody(run.text.slice(0,block.start)) : SK.analysisBody(run.text).split('\n').find(Boolean) || '';
     // A broken block keeps its slot: the job asks to fix its JSON, kept here as written.
+    if(!text && !final)continue;
     const tagged=SK.inlineShotTagged(block.body,line);
+    if(!text && !tagged)continue;
+    run.inlineSeen.add(block.n);
     const batch={start:line,end:line,text,task:null,payload:null,jobId:'',inline:{n:block.n,tagged,raw:tagged?'':String(block.body||'').slice(0,4000),body:String(block.body||'').slice(0,12000)},parked};
     run.batches.push(batch);run.fired=true;
     if(!parked)batch.task=omniStartKeywordJob(run,text,batch).catch(error=>{y('error','stream.inline.start',String(error));return null;});

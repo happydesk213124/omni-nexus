@@ -4,7 +4,7 @@ import { gazeRule } from '../domain/character/prompt-template';
  */
 import type { CharacterRecord, TaggedShot } from '../core/types.ts';
 import { cleanText } from '../core/util/text.ts';
-import { parseJsonLoose } from '../core/util/object.ts';
+import { parseShotJson } from '../domain/prompt/shot-json';
 import { resolveLlmRole } from '../domain/llm/roles.ts';
 import { resolveCharacter } from '../domain/character/roster.ts';
 import {
@@ -73,7 +73,7 @@ async function callComicLlm(user: string, extraNote: string, sessionId: unknown,
     { role: 'user' as const, content: user },
   ];
   const raw = await callLlm(resolveLlmRole(getConfig(), 'comic'), messages, { signal });
-  return parseComicPages(parseJsonLoose(raw));
+  return parseComicPages(parseShotJson(raw));
 }
 
 export async function fillComicPagesForShots(args: {
@@ -90,7 +90,7 @@ export async function fillComicPagesForShots(args: {
   const card = getConfig().card || {};
   const note = cleanText(card.comic_author_note, 8000);
   const batch = effectiveComicLlmBatch(card);
-  const already = batch === 'with_main' ? attachInlineComicPages(shots) : new Set<number>();
+  const already = attachInlineComicPages(shots);
   const comicIdx: number[] = [];
   for (let i = 0; i < shots.length; i += 1) {
     if (String(shots[i]?.kind || '').toLowerCase() !== 'comic') continue;

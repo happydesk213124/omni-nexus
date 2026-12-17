@@ -245,7 +245,7 @@ test('streaming tags: a shot drafted in the thoughts never starts a job, while s
 });
 test('streaming tags with 이미지 바로 생성 off: nothing starts while streaming; completion parks every block in one call',async()=>{
   const f=fixture({stream_inline_tags:true,stream_inline_autogen:false});
-  const reply=['First narrative line, long enough to depict.',shot(1),'Second line of the scene.','[[inx2]]{"place":"bro[[/inx2]]','Last line.'].join('\n');
+  const reply=['First narrative line, long enough to depict.',shot(1),'Second line of the scene.','[[inx2]]unreadable[[/inx2]]','Last line.'].join('\n');
   for(let n=1;n<=reply.length;n+=40){f.onScriptOutput(reply.slice(0,n));await f.fire();}
   assert.equal(f.calls.length,0,'no job, no target read while the reply streams');
   f.msg.data=reply;f.scope.chat.isStreaming=false;
@@ -256,9 +256,18 @@ test('streaming tags with 이미지 바로 생성 off: nothing starts while stre
   assert.equal(JSON.stringify(body.blocks.map(b=>[b.n,b.line,!!b.tagged])),'[[1,1,true],[2,2,false]]','a broken block parks too; its tap asks the tagger');
   f.omniCommitStreamReply(f.arg(),f.msg,reply);await tick();assert.equal(f.calls.length,1,'one park per reply');
 });
+test('a leading illustration uses the first prose line without a tagger',async()=>{
+  const f=fixture({stream_inline_tags:true,auto_gen_on_reply:true});
+  const text='[[inx1]]{"place":"room"[[/inx1]]\nFirst line of the story.';
+  f.msg.data=text;f.scope.chat.isStreaming=false;
+  f.omniCommitStreamReply(f.arg(),f.msg,text);await tick();
+  const create=f.calls.find(c=>c.path.endsWith('/create')).body;
+  assert.equal(create.inline_tagged.scenes[0].place,'room');
+  assert.equal(create.stream_line_end,1);
+});
 test('streaming tags: a broken block keeps its slot and asks the tagger; a reply with no block yields to auto-generation',async()=>{
   const f=fixture({stream_inline_tags:true,auto_gen_on_reply:true});
-  const text='Opening line of prose here.\n[[inx1]]{"place":"room"[[/inx1]]\nMore prose.';
+  const text='Opening line of prose here.\n[[inx1]]unreadable[[/inx1]]\nMore prose.';
   f.msg.data=text;f.scope.chat.isStreaming=false;
   assert.equal(f.omniCommitStreamReply(f.arg(),f.msg,text),true);await tick();
   const create=f.calls.find(c=>c.path.endsWith('/create')).body;

@@ -158,8 +158,8 @@ function readCut(raw: unknown): ComicCut | null {
       if (ch) characters.push(ch);
     }
   }
-  if (!base && !characters.length) return null;
   const natural = cleanText(row.natural, 2000);
+  if (!base && !natural && !characters.length) return null;
   return { cut_kind, base, ...(natural ? { natural } : {}), characters };
 }
 
@@ -184,8 +184,8 @@ export function parseComicPages(raw: unknown): ComicPage[] {
     ? raw
     : Array.isArray(root.pages)
       ? root.pages
-      : root.page
-        ? [root.page]
+      : root.page || root.cuts
+        ? [root.page ?? root]
         : [];
   const pages: ComicPage[] = [];
   for (const item of list) {

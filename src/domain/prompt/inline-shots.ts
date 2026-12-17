@@ -1,3 +1,4 @@
+import { parseShotJson } from './shot-json';
 import type { TaggerResult } from '../../core/types';
 import { parseJsonLoose } from '../../core/util/object';
 import { analysisBody } from './message-body';
@@ -63,40 +64,43 @@ export function inlineShotLine(raw: unknown, block: Pick<InlineShotBlock, 'start
 
 const shotObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 
-/**
- * One block as a tagger result with exactly one shot. The model may write the
- * compact form (shot fields with `place` and `new_characters` beside them) or
- * the tagger's own `{scenes:[{place,shots:[…]}]}` shape.
- */
-/**
- * Something to draw: people, or a description beyond the framing. A block like
- * {"aspect":"portrait"} or {"x":1} parses, but would send an empty prompt; it is
- * treated as broken so it gets repaired or a pink slot instead of a junk image.
- */
-const FRAMING = new Set(['aspect', 'camera', 'kind', 'shot_index', 'width', 'height']);
-function drawable(shot: Record<string, unknown>): boolean {
-  if (Array.isArray(shot.characters)) return true;
-  return Object.entries(shot).some(([key, value]) => !FRAMING.has(key) &&
-    (typeof value === 'string' ? !!value.trim() : Array.isArray(value) ? value.length > 0 : false));
+const rows = (value: unknown) => (Array.isArray(value) ? value : [value]).filter(shotObject);
+
+function normalizeShot(shot: Record<string, unknown>) {
+  const page = shot.comic_page ?? (Array.isArray(shot.cuts) ? { cuts: shot.cuts } : undefined);
+  return {
+    ...shot,
+    ...(page ? { kind: shot.kind || 'comic', comic_page: page } : {}),
+    ...(shot.characters != null ? { characters: rows(shot.characters) } : {}),
+  };
 }
 
+/** A tagger can omit either wrapper or send a single object in place of a list. */
+export function parseShotResult(body: unknown): TaggerResult {
+  const parsed = parseShotJson(body);
+  const root = Array.isArray(parsed) ? (parsed.some(row => shotObject(row) && 'shots' in row) ? { scenes: parsed } : { shots: parsed }) : parsed;
+  if (!shotObject(root)) throw new Error('태거 JSON 객체가 없습니다.');
+  const { new_characters, new_costumes, scenes, ...compact } = root;
+  const groups = scenes == null ? [compact] : rows(scenes);
+  return {
+    ...(scenes != null ? root : {}),
+    new_characters: rows(new_characters),
+    ...(new_costumes != null ? { new_costumes: rows(new_costumes) } : {}),
+    scenes: groups.map(group => {
+      const { place, shots, ...single } = group;
+      const list = shots == null ? [single] : rows(shots);
+      return { place: String(place ?? list[0]?.place ?? root.place ?? ''), shots: list.map(normalizeShot) };
+    }),
+  } as TaggerResult;
+}
+
+/** The block position owns one slot, even if the model returned only framing fields. */
 export function inlineShotTagged(body: unknown, line: number): TaggerResult | null {
-  let parsed: unknown;
-  try { parsed = parseJsonLoose(String(body ?? '').trim()); } catch { return null; }
-  if (!shotObject(parsed)) return null;
-  const extras = (row: Record<string, unknown>) => ({
-    new_characters: Array.isArray(row.new_characters) ? row.new_characters as TaggerResult['new_characters'] : [],
-    ...(Array.isArray(row.new_costumes) ? { new_costumes: row.new_costumes as TaggerResult['new_costumes'] } : {}),
-  });
-  if (Array.isArray(parsed.scenes)) {
-    const scene = (parsed.scenes as unknown[]).find(row => shotObject(row) && Array.isArray(row.shots) && row.shots.some(shotObject)) as Record<string, unknown> | undefined;
-    const shot = (scene?.shots as unknown[] | undefined)?.find(shotObject);
-    if (!scene || !shot || !drawable(shot)) return null;
-    return { ...extras(parsed), scenes: [{ place: String(scene.place ?? ''), shots: [{ ...shot, line, paragraph: 0 }] }] } as TaggerResult;
-  }
-  const { place, new_characters: _n, new_costumes: _c, scenes: _s, line: _l, paragraph: _p, ...shot } = parsed;
-  if (!Object.keys(shot).length || !drawable(shot)) return null;
-  return { ...extras(parsed), scenes: [{ place: String(place ?? ''), shots: [{ ...shot, line, paragraph: 0 }] }] } as TaggerResult;
+  let tagged: TaggerResult;
+  try { tagged = parseShotResult(body); } catch { return null; }
+  const scene = tagged.scenes?.find(row => row.shots?.length) ?? tagged.scenes?.[0];
+  const shot = scene?.shots?.[0];
+  return { ...tagged, scenes: [{ place: scene?.place ?? '', shots: [{ ...shot, line, paragraph: 0 }] }] } as TaggerResult;
 }
 
 /** The block's own line, with the line break that held it, becomes `replacement`. */

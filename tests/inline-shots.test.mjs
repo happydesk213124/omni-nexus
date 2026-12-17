@@ -47,14 +47,27 @@ test('both block shapes become one tagged shot at its line', () => {
   assert.equal(one.new_characters[0].name, '민수', 'a new person is registered from the block that first shows them');
   const two = api.inlineShotTagged(second.body, 3);
   assert.equal(two.scenes[0].shots[0].line, 3); assert.equal(two.scenes[0].shots[0].aspect, 'landscape'); assert.deepEqual(two.new_characters, []);
-  assert.equal(api.inlineShotTagged('{"place":"x"', 1), null, 'broken JSON: the caller falls back to the tagger for this slot');
-  assert.equal(api.inlineShotTagged('{"place":"only place"}', 1), null, 'a block with no shot fields is not a shot');
-  // Parses, but would draw an empty prompt: broken, so it is fixed or waits pink.
-  assert.equal(api.inlineShotTagged('{"aspect":"portrait","camera":"from side"}', 1), null, 'framing alone is nothing to draw');
-  assert.equal(api.inlineShotTagged('{"x":1,"y":""}', 1), null);
-  assert.equal(api.inlineShotTagged('{"scenes":[{"place":"p","shots":[{"aspect":"square"}]}]}', 1), null);
+  for (const data of [{}, {place:'room'}, {aspect:'portrait', camera:'from side'}, {x:1}, {unknown:'x'}, {characters:[]}]) {
+    const scene = api.inlineShotTagged(JSON.stringify(data), 1).scenes[0];
+    const {place='', ...shot} = data;
+    assert.equal(scene.place, place);
+    assert.deepEqual(scene.shots, [{...shot,line:1,paragraph:0}]);
+  }
+  assert.equal(api.inlineShotTagged('{"scenes":[{"place":"p","shots":[{"aspect":"square"}]}]}', 1).scenes[0].shots[0].aspect, 'square');
+  assert.equal(api.inlineShotTagged('not json', 1), null);
+  assert.equal(api.inlineShotTagged('{"place":"x"', 1).scenes[0].place, 'x');
+  const comic = api.inlineShotTagged("{kind:'comic' comic_page:{cuts:[{base:'park',characters:[{name:'A'},]},]}", 4);
+  assert.equal(comic.scenes[0].shots[0].comic_page.cuts[0].characters[0].name, 'A');
   assert.ok(api.inlineShotTagged('{"place":"p","aspect":"portrait","characters":[]}', 1), 'an empty cast is a scenery shot');
   assert.ok(api.inlineShotTagged('{"composition":"flowers"}', 1));
+});
+
+test('main tagger accepts a compact illustration or a single scene and shot', () => {
+  const scene = api.parseShotResult("{place:'park', characters:{name:'A'},}").scenes[0];
+  assert.equal(scene.place,'park');
+  assert.equal(scene.shots[0].characters[0].name,'A');
+  const comic = api.parseShotResult('{"scenes":{"shots":{"comic_page":{"cuts":[{"base":"sky"}]}}}}');
+  assert.equal(comic.scenes[0].shots[0].kind,'comic');
 });
 
 test('the block itself becomes the slot; stripping keeps the prose as written', () => {

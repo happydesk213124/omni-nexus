@@ -260,7 +260,7 @@ test('someone block 1 registers is known by name in block 2, even when block 1 r
   // The repair answers late, as a real model does: block 2 is long underway by then.
   const fetchFirst=risuai.nativeFetch;
   risuai.nativeFetch=async(url,options)=>{if(String(url).includes('completions'))await new Promise(r=>setTimeout(r,300));return fetchFirst(url,options);};
-  const one=await f.api.createJob({...f.request,assistant_text:first,stream_line_start:1,stream_line_end:1,inline_block:1,inline_raw:'{"place":"office, indoor","characters":[{"name":"세라"'});
+  const one=await f.api.createJob({...f.request,assistant_text:first,stream_line_start:1,stream_line_end:1,inline_block:1,inline_raw:'unreadable'});
   const two=await f.api.createJob({...f.request,assistant_text:first,stream_line_start:1,stream_line_end:1,inline_block:2,
     inline_tagged:{new_characters:[],scenes:[{place:'office, indoor',shots:[{aspect:'portrait',characters:[{name:'세라',action:'sitting'}],line:1,paragraph:0}]}]}});
   for(const id of [one.job_id,two.job_id])await f.wait(id,j=>j.progress.phase==='waiting_output');
@@ -538,7 +538,7 @@ test('⚛️ omni 스트리밍태그 draws blocks as slots, never hides the stor
 test('이미지 바로 생성 off: blocks stay as written and are the pink slots; a double-tapped one draws there, a failed one waits again; never while streaming or already drawing',async()=>{
   const f=await fixture();Object.assign(f.api.getConfig().card,{stream_inline_tags:true,stream_inline_autogen:false,llm_json_retry:false});
   const first='First narrative paragraph long enough for generating images.';
-  const shot='{"place":"garden","aspect":"landscape","characters":[]}',broken='{"place":"bro';
+  const shot='{"place":"garden","aspect":"landscape","characters":[]}',broken='unreadable';
   const reply=`${first}\n[[inx1]]${shot}[[/inx1]]\nSecond dialogue in the scene.\n[[inx2]]${broken}[[/inx2]]\nLast line.`;
   await risuai.setCharacterToIndex(0,{chaId:'c',name:'C',chats:[{id:'chat',message:[{role:'char',chatId:'m',data:reply}]}]});
   const target={character_id:'c',chat_id:'chat',char_index:0,chat_index:0,host_message_id:'m',message_index:0};
@@ -618,11 +618,29 @@ test('an older stored waiting slot ([[@inraywait]]) still generates from its sav
   assert.equal(f.host.llmRequests.length,0);assert.equal(await f.api.getInlineWait('wold1'),undefined);
 });
 
+test('an inline comic with no prose or top-level cast uses its existing cuts without LLM calls',async()=>{
+  const f=await fixture();
+  Object.assign(f.api.getConfig().card,{comic_gen:'on',comic_gen_ratio:100,comic_llm_batch:'per_shot',stream_fill_looks:false});
+  const page={shot_index:4,cuts:[{base:'garden',characters:[{name:'A'}]},{base:'sky',cut_kind:'background'}]};
+  const raw=JSON.stringify({kind:'comic',place:'garden',comic_page:page});
+  const reply='@@inx4@@'+raw+'@@/inx4@@';
+  await risuai.setCharacterToIndex(0,{chaId:'c',name:'C',chats:[{id:'chat',isStreaming:true,message:[{role:'char',chatId:'m',data:reply}]}]});
+  const job=await f.api.createJob({...f.request,assistant_text:'',stream_line_start:1,stream_line_end:1,inline_block:4,
+    inline_tagged:{scenes:[{place:'garden',shots:[{kind:'comic',comic_page:page,line:1}]}]},inline_body:raw});
+  assert.equal(job.accepted,true);
+  await f.wait(job.job_id,j=>j.progress.phase==='waiting_output');
+  assert.equal(f.host.llmRequests.length,0);
+  assert.equal(f.host.naiRequests.filter(r=>r.kind==='generate').length,1);
+  await f.commit(job.job_id);
+  await f.wait(job.job_id,j=>j.state==='done');
+  assert.match((await f.chat()).message[0].data,/\[\[@inray::/);
+});
+
 test('a broken block is fixed from its own JSON with the shape; one that ends without an image stays in place as its block with its JSON',{timeout:15000},async()=>{
   // (외형 없는 인물은 보조 모델로 채우고 생성 off: A and C have no looks, and this test counts the repair's own requests.)
   const f=await fixture();Object.assign(f.api.getConfig().card,{stream_inline_tags:true,llm_json_retry:false,stream_fill_looks:false});
   const lines=['First narrative paragraph long enough for generating images.','Second dialogue in the scene.','Third line of the reply here.'];
-  const brokenA='{"place":"garden","aspect":"portrait","characters":[{"name":"A","action":"waving"}',brokenC='{"place":"roof" "characters":[{"name":"C"}]}';
+  const brokenA='{"place":"garden","aspect":"portrait","characters":[{"name":"A","action":"waving"}',brokenC='unreadable';
   const good='{"place":"hall","aspect":"portrait","characters":[]}';
   const reply=`${lines[0]}\n[[inx1]]${brokenA}[[/inx1]]\n${lines[1]}\n[[inx2]]${good}[[/inx2]]\n${lines[2]}\n[[inx3]]${brokenC}[[/inx3]]\nLast line.`;
   await risuai.setCharacterToIndex(0,{chaId:'c',name:'C',chats:[{id:'chat',isStreaming:true,message:[{role:'char',chatId:'m',data:reply}]}]});
@@ -631,13 +649,15 @@ test('a broken block is fixed from its own JSON with the shape; one that ends wi
   f.host.setLlmReply('{"place":"garden","aspect":"portrait","characters":[{"name":"A","action":"waving"}]}');
   const a=await job(1,{inline_raw:brokenA,inline_body:brokenA});
   await f.wait(a.job_id,j=>j.progress.phase==='waiting_output');
-  assert.equal(f.host.llmRequests.length,1,'one short request, no tagger');
-  assert.match(asked(0),/broken_block/);assert.match(asked(0),/"characters":\[\{"name":"하린"/,'the model is shown the shape we want');
-  assert.doesNotMatch(asked(0),/ONLY from L/,'the scene is never re-tagged from the reply');
+  assert.equal(f.host.llmRequests.length,0,'missing brackets are fixed without a repair request or tagger');
   assert.equal(f.host.naiRequests.filter(r=>r.kind==='generate').length,1,'the fixed shot is drawn');
   f.host.setLlmReply('still not json');
   const c=await job(3,{inline_raw:brokenC,inline_body:brokenC});
   await f.wait(c.job_id,j=>j.progress.phase==='waiting_output');
+  assert.equal(f.host.llmRequests.length,1);
+  assert.match(asked(0),/broken_block/);
+  assert.match(asked(0),/"characters":\[\{"name":"하린"/);
+  assert.doesNotMatch(asked(0),/ONLY from L/);
   assert.equal(f.host.naiRequests.filter(r=>r.kind==='generate').length,1,'an unfixable block spends nothing');
   const nativeFetch=risuai.nativeFetch;
   risuai.nativeFetch=async(url,opts)=>String(url).includes('generate-image')?new Response('down',{status:500}):nativeFetch(url,opts);
@@ -679,10 +699,24 @@ test('zero-shot line batches wait for output without NAI, spinners, errors or JS
   assert.equal((await f.chat()).message[0].data,previous);
 });
 
+test('compact illustrations without scenes draw once without JSON retry',async()=>{
+  for(const raw of ['{}','{"unknown":"x"}','{"characters":[]}',"{place:'garden',}"]) {
+    const f=await fixture();
+    Object.assign(f.api.getConfig().card,{stream_lines_image_min:0,stream_lines_image_max:1,llm_json_retry:true});
+    f.host.setLlmReply(raw);
+    const created=await f.api.createJob({...f.request,stream_line_start:1,stream_line_end:2});
+    await f.wait(created.job_id,j=>j.progress.phase==='waiting_output');
+    assert.equal(f.host.llmRequests.length,1);
+    assert.equal(f.host.naiRequests.filter(r=>r.kind==='generate').length,1);
+    assert.equal((await f.commit(created.job_id)).ok,true);
+    await assertRuntimeReleased(f,created.job_id);
+  }
+});
+
 test('zero-shot allowance does not accept malformed JSON or change normal generation',async()=>{
-  for(const mode of ['missing-scenes','positive-min','normal']) {
+  for(const mode of ['unreadable','positive-min','normal']) {
     const f=await fixture();Object.assign(f.api.getConfig().card,{stream_lines_image_min:mode==='positive-min'?1:0,stream_lines_image_max:1,llm_json_retry:false});
-    f.host.setLlmReply(JSON.stringify(mode==='missing-scenes'?{}:{scenes:[]}));
+    f.host.setLlmReply(mode==='unreadable'?'not json':JSON.stringify({scenes:[]}));
     const created=await f.api.createJob({...f.request,...(mode==='normal'?{}:{stream_line_start:1,stream_line_end:2})});
     const failed=await f.wait(created.job_id,j=>j.state==='error');assert.ok(failed.error);
     assert.equal(f.host.naiRequests.filter(r=>r.kind==='generate').length,0);await assertRuntimeReleased(f,created.job_id);

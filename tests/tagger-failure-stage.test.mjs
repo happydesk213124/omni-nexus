@@ -1,3 +1,4 @@
+import { parseShotResult } from '../.test-build/inline-shots.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -43,7 +44,7 @@ test('main parse failures keep the failing response details with and without the
     let retries = 0;
     await assert.rejects(run(body, {
       taggedRaw: 'first bad reply', inline: null, request: {}, jobId: 'j', messages: [], llmOptions: {},
-      parseJsonLoose, TAGGER_JSON_RETRY_FAIL_MESSAGE, flattenShots: () => [],
+      parseShotResult, TAGGER_JSON_RETRY_FAIL_MESSAGE, flattenShots: () => [],
       getConfig: () => ({ card: { llm_json_retry: retry } }), dbg: () => {},
       setJob: async () => {}, cancelJobIfStale: async () => false, resolveLlmRole: () => ({}),
       callLlm: async () => { retries++; return 'second bad reply'; },

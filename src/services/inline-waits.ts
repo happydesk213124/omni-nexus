@@ -74,8 +74,8 @@ export async function generateInlineWait(body: Record<string, unknown>): Promise
   const lines = analysisBody(stored).split('\n').filter(Boolean);
   const before = analysisBody(stored.slice(0, block ? block.start : stored.indexOf(`[[@inraywait::${id}::`))).split('\n').filter(Boolean).length;
   const line = Math.max(1, Math.min(lines.length, before || wait?.line || 1));
-  if (!lines.length) return fail('bad_request', '이 메시지에는 그릴 본문이 없습니다.');
   const tagged = block ? inlineShotTagged(block.body, line) : wait?.tagged ?? null;
+  if (!lines.length && !tagged) return fail('bad_request', '이 메시지에는 그릴 본문이 없습니다.');
   const raw = block ? (tagged ? '' : block.body.slice(0, 4000)) : wait?.raw || '';
   // Outfits the message's earlier blocks still state (a baked one is no longer JSON):
   // a slot tapped later follows its own reply, not wherever the chat is now.

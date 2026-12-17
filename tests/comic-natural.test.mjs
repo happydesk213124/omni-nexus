@@ -3,6 +3,12 @@ import assert from 'node:assert/strict';
 import { parseComicPages, synthesizeLayout } from '../.test-build/comic-page.mjs';
 import { comicNaturalInstruction } from '../.test-build/comic-natural.mjs';
 
+test('a natural-only cut keeps its panel position', () => {
+  const [page] = parseComicPages({pages:[{cuts:[{natural:'Rain falls.'},{base:'road'}]}]});
+  assert.equal(page.cuts.length,2);
+  assert.match(synthesizeLayout(page.cuts,true), /Rain falls/);
+});
+
 test('cut descriptions survive parsing and follow their own tags only when enabled', () => {
   const [page] = parseComicPages({ pages: [{ cuts: [
     { cut_kind: 'normal', base: 'cafe, side view, warm light', natural: 'The woman on the left reaches across the table.', characters: [] },
