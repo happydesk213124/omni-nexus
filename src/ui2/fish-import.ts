@@ -1,6 +1,6 @@
 import type { TtsVoice } from '../core/tts-types';
 import { fishImports, importFishVoices } from '../services/fish-clones';
-import { saveTtsData, ttsData, ttsEngine, ttsEngineVoices } from '../storage/tts-store';
+import { saveTtsData, ttsData, ttsEngine, visibleEngineVoices } from '../storage/tts-store';
 import { esc } from './lists';
 import type { Ui } from './sheets';
 
@@ -11,7 +11,7 @@ export function offerFishImport(ui: Ui): void {
   const engine = ttsEngine();
   if (engine !== 'irodori' && engine !== 'qwen3') return;
   const settings = ttsData().settings;
-  if (settings.fishImportAsked?.[engine] || ttsEngineVoices().length || !fishImports(engine).length) return;
+  if (settings.fishImportAsked?.[engine] || visibleEngineVoices().length || !fishImports(engine).length) return;
   settings.fishImportAsked = { ...settings.fishImportAsked, [engine]: true };
   ui.openSheet('fishWelcome', '');
   void saveTtsData().catch(error => ui.toast(String(error)));

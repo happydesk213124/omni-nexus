@@ -1,4 +1,5 @@
 import type { TtsVoice } from '../core/tts-types';
+import { isStockQwenVoice, visibleQwenVoices } from '../domain/tts/qwen3-presets';
 import { cloneFishId } from './fish-clones';
 import { dbg } from '../core/debug';
 import { listQwen3Voices, qwen3Ready } from '../providers/tts/qwen3';
@@ -14,15 +15,26 @@ type Local = 'qwen3' | 'voicevox';
 const LIST: Record<Local, 'qwen3Voices' | 'voicevoxVoices'> = { qwen3: 'qwen3Voices', voicevox: 'voicevoxVoices' };
 const KEY: Record<Local, 'qwen3Key' | 'voicevoxKey'> = { qwen3: 'qwen3Key', voicevox: 'voicevoxKey' };
 
-export async function loadLocalVoiceList(engine: Local): Promise<number> {
+export async function loadLocalVoiceList(engine: Local, automatic = false): Promise<number> {
   const data = ttsData(), settings = data.settings;
   const listed: TtsVoice[] = engine === 'qwen3' ? await listQwen3Voices(settings) : await listVoicevoxVoices(settings);
   const held = data[LIST[engine]] ?? [], have = new Map(held.map(v => [v.fishId, v])), offered = new Set(listed.map(v => v.fishId));
+  // Background discovery only adds clones. A partial server list must not break saved assignments.
+  if (engine === 'qwen3' && automatic) {
+    const keys = new Set(held.map(v => v.key));
+    const added = listed.filter(v => !isStockQwenVoice(v) && !have.has(v.fishId) && !keys.has(v.key)).slice(0, Math.max(0, 2000 - held.length));
+    if (added.length) { held.push(...added); await saveTtsData(); }
+    return added.length;
+  }
   const bound = new Set(data.characters.map(c => c[KEY[engine]]).filter(Boolean)), fallback = settings[engine].voice.trim();
   // Fish aliases can share one server id. Keep each local row, including those not yet spoken.
   const linked = held.filter(v => cloneFishId(v.fishId));
   const gone = held.filter(v => !cloneFishId(v.fishId) && !offered.has(v.fishId) && (bound.has(v.key) || v.fishId === fallback));
-  const fresh = listed.filter(v => !have.has(v.fishId)).length;
+  const fresh = listed.filter(v => {
+    const old = have.get(v.fishId);
+    return !old || (engine === 'qwen3' && !data.settings.qwenPresetsShown && isStockQwenVoice(old));
+  }).length;
+  if (engine === 'qwen3') data.settings.qwenPresetsShown = true;
   const native = listed.filter(v => !have.has(v.fishId) || !cloneFishId(v.fishId)).map(v => have.get(v.fishId) ?? v);
   // A preset converted to a Fish clone retains its key for cards; the server may still list the old preset.
   const linkedKeys = new Set(linked.map(v => v.key));
@@ -42,8 +54,8 @@ const asked = new Set<Local>();
 export function ensureLocalVoiceList(engine: Local): Promise<void> {
   const data = ttsData(), settings = data.settings;
   const ready = engine === 'qwen3' ? qwen3Ready(settings) : voicevoxReady(settings);
-  if (settings.engine !== engine || asked.has(engine) || !ready || (data[LIST[engine]] ?? []).some(v => !cloneFishId(v.fishId))) return Promise.resolve();
+  if (settings.engine !== engine || asked.has(engine) || !ready || (engine === 'qwen3' ? visibleQwenVoices(data) : data.voicevoxVoices).some(v => !cloneFishId(v.fishId))) return Promise.resolve();
   asked.add(engine);
-  return loadLocalVoiceList(engine).then(count => { dbg('tts.local', { message: `${engine} 목소리 ${count}개를 불러왔습니다.` }); },
+  return loadLocalVoiceList(engine, true).then(count => { dbg('tts.local', { message: `${engine} 목소리 ${count}개를 불러왔습니다.` }); },
     error => { dbg('tts.local', { message: `${engine} 목소리 목록: ${String((error as Error)?.message || error)}` }, 'warn'); });
 }

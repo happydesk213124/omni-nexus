@@ -16,7 +16,7 @@ import { missingIrodoriStarters } from '../domain/tts/irodori-starter';
 import { missingQwen3Starters } from '../domain/tts/qwen3-starter';
 import { cardsWithoutOwnVoice, clearLoadedGeminiVoices, designVoice, designVoiceFor, loadDefaultGeminiVoiceList, loadGeminiVoiceList } from '../services/gemini-voices';
 import { currentTtsContext } from '../services/tts-context';
-import { saveTtsData, ttsData, ttsEngine, ttsEngineVoices, updateTtsSettings } from '../storage/tts-store';
+import { saveTtsData, ttsData, ttsEngine, ttsEngineVoices, visibleEngineVoices, updateTtsSettings } from '../storage/tts-store';
 import { audition } from '../tts-ui/common';
 import { omniTts } from '../services/tts-runtime';
 import { dropPlays, playStateOf, trackPlay } from './play-state';
@@ -52,7 +52,7 @@ function items(query: Query): Item[] {
   if (query.scope === 3) return slotTiles(query.find);
   // A folder is only ever open in 폴더별: left for another tab, a voice made there would land in a folder not on show.
   if (query.scope !== BY_FOLDER) inside = '';
-  const scoped = voices().filter(voice => query.scope === 0 || query.scope === BY_FOLDER || voice.gender === (query.scope === 1 ? 'female' : 'male'));
+  const scoped = visibleEngineVoices().filter(voice => query.scope === 0 || query.scope === BY_FOLDER || voice.gender === (query.scope === 1 ? 'female' : 'male'));
   // A voice has no picture and often a long name (「Call Center Agent 4 · 49-year-old Customer Service Agent from …」)
   // that the tile's foot cut off. The foot holds what comes before the first ' · '; the rest of the name, what the
   // voice was designed from and its tags are the words in the tile, as a song's feel is in its tile.
@@ -595,7 +595,7 @@ export const VOICE_LIST: Provider = {
   move: async (ids, folder) => { const keys = new Set(ids); for (const voice of voices()) if (keys.has(voice.key)) voice.folder = folder; await saveTtsData(); },
   // The list's own order is the order the voices are kept in: the ones dragged take the place of the one they are set down on.
   reorder: async (ids, onto) => { const all = voices(), next = placed(all, voice => voice.key, ids, onto); if (!next) return; all.splice(0, all.length, ...next); await saveTtsData(); },
-  within: folder => voices().filter(voice => voice.folder === folder).map(voice => voice.key),
+  within: folder => visibleEngineVoices().filter(voice => voice.folder === folder).map(voice => voice.key),
   dropFolders,
   // A slot's tile (기본 목소리) is no voice: it has no switch.
   isOn: id => { const voice = byKey(id); return voice ? !voice.off : undefined; },

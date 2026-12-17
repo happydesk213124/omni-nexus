@@ -5,6 +5,7 @@ import { build } from 'esbuild';
 const built = await build({ stdin: { contents: `
   export * from './src/services/fish-clones';
   export * from './src/services/local-voices';
+  export { QWEN3_PRESETS, qwen3ListedVoice } from './src/providers/tts/qwen3';
   export * from './src/storage/tts-store';
   export * from './src/ui2/fish-import';
 `, resolveDir: process.cwd() }, bundle: true, write: false, format: 'esm' });
@@ -73,4 +74,48 @@ for (const engine of ['irodori', 'qwen3']) test(engine + ' imports only unchecke
   assert.equal(await fresh.resolveFishClone(reloaded.settings, a.fishId), a.fishId);
   assert.equal(calls.length, 1);
   assert.ok(calls[0].endsWith('/fish-clone'));
+});
+
+for (const mode of ['new', 'legacy', 'custom']) test('Qwen3 Fish welcome and manual presets: ' + mode, async t => {
+  const saved = new Map(), opens = [];
+  const api = await import(source + '#presets-' + mode);
+  const rows = api.QWEN3_PRESETS.map(({ id }) => ({ id }));
+  const ui = { openSheet: name => opens.push(name), toast() {} };
+  t.after(() => { delete globalThis.risuai; });
+  globalThis.risuai = {
+    pluginStorage: { getItem: async k => saved.get(k), setItem: async (k, v) => saved.set(k, v) },
+    nativeFetch: async () => ({ ok: true, data: { voices: rows } }),
+  };
+  const data = await api.loadTtsData();
+  data.settings.engine = 'qwen3';
+  if (mode !== 'new') {
+    data.qwen3Voices = rows.map(api.qwen3ListedVoice);
+    data.settings.defaultVoices = { qwen3: { female: 'qwen3:Sohee' } };
+  }
+  if (mode === 'custom') {
+    data.qwen3Voices[0].name = 'Mine';
+    data.qwen3Voices.push(api.qwen3ListedVoice({ id: 'my-clone' }));
+  }
+  await api.ensureLocalVoiceList('qwen3');
+  if (mode === 'new') assert.equal(data.qwen3Voices.length, 0);
+  api.offerFishImport(ui);
+  api.offerFishImport(ui);
+  if (mode === 'custom') {
+    assert.deepEqual(opens, []);
+    assert.deepEqual(api.visibleEngineVoices().map(v => v.name), ['Mine', 'my-clone']);
+    return;
+  }
+  assert.deepEqual(opens, ['fishWelcome']);
+  assert.equal(api.ttsCandidateVoices().length, 0);
+  await api.saveTtsData();
+  const next = await import(source + '#restore-' + mode);
+  const loaded = await next.loadTtsData();
+  next.offerFishImport(ui);
+  assert.equal(opens.length, 1);
+  assert.equal(next.visibleEngineVoices().length, 0);
+  if (mode === 'legacy') assert.ok(next.ttsEngineVoices().some(v => v.key === loaded.settings.defaultVoices.qwen3.female));
+  assert.equal(await next.loadLocalVoiceList('qwen3'), 9);
+  const again = await import(source + '#manual-' + mode);
+  await again.loadTtsData();
+  assert.equal(again.visibleEngineVoices().length, 9);
 });

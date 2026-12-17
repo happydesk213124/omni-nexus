@@ -1,3 +1,5 @@
+import { PRESET, QWEN3_KEY_PREFIX } from '../../domain/tts/qwen3-presets';
+export { QWEN3_KEY_PREFIX, QWEN3_PRESETS } from '../../domain/tts/qwen3-presets';
 import type { TtsSettings, TtsVoice } from '../../core/tts-types';
 import { base64ToBytes } from '../../core/util/bytes';
 import { objectValue, ttsBytes, ttsFetch, ttsJson } from './http';
@@ -10,21 +12,6 @@ import { objectValue, ttsBytes, ttsFetch, ttsJson } from './http';
  * instruction and designs voices; 0.6B is lighter and does neither.
  */
 type Qwen3 = Pick<TtsSettings, 'qwen3'>;
-
-/** The nine speakers every CustomVoice model has, with the language each speaks natively and how they sound. */
-export const QWEN3_PRESETS: ReadonlyArray<{ id: string; gender: TtsVoice['gender']; language: string; tags: string[] }> = [
-  { id: 'Sohee', gender: 'female', language: 'ko', tags: ['korean', 'young', 'warm'] },
-  { id: 'Ono_Anna', gender: 'female', language: 'ja', tags: ['japanese', 'young', 'bright'] },
-  { id: 'Vivian', gender: 'female', language: 'zh', tags: ['chinese', 'young', 'clear'] },
-  { id: 'Serena', gender: 'female', language: 'zh', tags: ['chinese', 'gentle', 'soft'] },
-  { id: 'Ryan', gender: 'male', language: 'en', tags: ['english', 'young', 'energetic'] },
-  { id: 'Aiden', gender: 'male', language: 'en', tags: ['english', 'calm', 'clear'] },
-  { id: 'Dylan', gender: 'male', language: 'zh', tags: ['chinese', 'young'] },
-  { id: 'Eric', gender: 'male', language: 'zh', tags: ['chinese', 'lively'] },
-  { id: 'Uncle_Fu', gender: 'male', language: 'zh', tags: ['chinese', 'old', 'deep'] },
-];
-const PRESET = new Map(QWEN3_PRESETS.map(row => [row.id, row]));
-export const QWEN3_KEY_PREFIX = 'qwen3:';
 
 /** The server's root, however the address was typed (bare, with /v1, or a full route). */
 export function qwen3Base(url: string): string {

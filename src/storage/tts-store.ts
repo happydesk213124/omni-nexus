@@ -1,3 +1,4 @@
+import { visibleQwenVoices } from '../domain/tts/qwen3-presets';
 import { geminiPrebuiltVoices } from '../domain/tts/gemini-voices';
 import type { TtsCharacter, TtsData, TtsSettings, TtsVoice, VoiceSlot } from '../core/tts-types';
 import { TONE_ACCENTS } from '../domain/tts/accent';
@@ -130,6 +131,9 @@ export function normalizeTtsSettings(raw: Partial<TtsSettings>): TtsSettings {
 /** The engine in use; Fish until the data is read (the settings markup is built before the mount reads it). */
 export function ttsEngine(): TtsSettings['engine'] { const engine = state?.settings.engine; return engine && ENGINES.has(engine) ? engine : 'fish'; }
 /** The voice presets of the engine in use: Fish's library, or Irodori's own. */
+export function visibleEngineVoices(): TtsVoice[] {
+  return ttsEngine() === 'qwen3' ? visibleQwenVoices(ttsData()) : ttsEngineVoices();
+}
 export function ttsEngineVoices(): TtsVoice[] { const data = ttsData(); return ownVoiceEngine(data.settings.engine) ? ownVoices(data, data.settings.engine) : data.voices; }
 /**
  * Voices the assignment engines may pick from: the folder chosen in the character tab (all voices if it is empty);
@@ -151,7 +155,7 @@ function candidateVoices(bot: string): TtsVoice[] {
   if (ttsData().settings.engine === 'irodori') return ttsData().irodoriVoices;
   // ElevenLabs: the account's voices, a few dozen to a few hundred; the same cut as Gemini's when it is long.
   if (ttsData().settings.engine === 'elevenlabs') return leastUsed(ttsData().elevenVoices, c => c.elevenKey);
-  if (ttsData().settings.engine === 'qwen3') return ttsData().qwen3Voices;
+  if (ttsData().settings.engine === 'qwen3') return visibleQwenVoices(ttsData());
   if (ttsData().settings.engine === 'voicevox') return leastUsed(ttsData().voicevoxVoices, c => c.voicevoxKey);
   // Gemini's list can be hundreds long: a model is asked among the designed ones, then the least used, a couple of
   // hundred in all (the whole list in one prompt is more than it reads well).
