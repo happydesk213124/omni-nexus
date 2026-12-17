@@ -22,8 +22,13 @@ const qwen = (over = {}) => ({ ...api.ttsDefaults(), engine: 'qwen3', qwen3: { .
 const vv = (over = {}) => ({ ...api.ttsDefaults(), engine: 'voicevox', voicevox: { ...api.ttsDefaults().voicevox, ...over } });
 
 test('settings: the packs\' own addresses by default; an older save filled in; the address out of a shared file', () => {
-  assert.deepEqual(api.ttsDefaults().qwen3, { url: 'http://127.0.0.1:8089', model: '1.7b', voice: 'Sohee', concurrency: 1 });
+  assert.deepEqual(api.ttsDefaults().qwen3, { url: 'http://127.0.0.1:8089', model: '1.7b', voice: '', concurrency: 1 });
   assert.deepEqual(api.ttsDefaults().voicevox, { url: 'http://127.0.0.1:50021', voice: '', concurrency: 1 });
+  const migrated = api.normalizeTtsSettings({ qwen3: { voice: 'Sohee' } });
+  assert.equal(migrated.qwen3.voice, '');
+  migrated.qwen3.voice = 'Sohee';
+  assert.equal(api.normalizeTtsSettings(migrated).qwen3.voice, 'Sohee');
+  assert.equal(api.normalizeTtsSettings({ qwen3: { voice: 'my-clone' } }).qwen3.voice, 'my-clone');
   const old = api.normalizeTtsSettings({ engine: 'voicevox' });
   assert.equal(old.engine, 'voicevox'); assert.deepEqual(old.qwen3, api.ttsDefaults().qwen3);
   assert.equal(api.normalizeTtsSettings({ qwen3: { model: '7b' } }).qwen3.model, '1.7b', 'only the two sizes there are');
@@ -49,9 +54,11 @@ test('Qwen3-TTS: the speech route of this PC (http), the model, the voice, the d
   assert.equal(calls[0].url, 'http://127.0.0.1:8089/v1/audio/speech');
   assert.deepEqual(calls[0].body, { model: '1.7b', input: '괜찮아', voice: 'Sohee', instructions: 'soft tone', response_format: 'wav' }, 'the tag out of the words, the delivery as the instruction');
   calls = host(() => ({ bytes: wav }));
-  await api.synthesizeSpeech('안녕', 'soft tone', '', qwen({ model: '0.6b', url: 'http://192.168.0.10:8089/v1/audio/speech' }));
+  await assert.rejects(api.synthesizeSpeech('안녕', '', ' ', qwen({ model: '0.6b' })), /목소리/);
+  assert.equal(calls.length, 0);
+  await api.synthesizeSpeech('안녕', 'soft tone', '', qwen({ model: '0.6b', voice: 'my-clone', url: 'http://192.168.0.10:8089/v1/audio/speech' }));
   assert.equal(calls[0].url, 'http://192.168.0.10:8089/v1/audio/speech', 'however the address was typed');
-  assert.deepEqual(calls[0].body, { model: '0.6b', input: '안녕', voice: 'Sohee', response_format: 'wav' }, '0.6B takes no instruction; no voice named: the default one');
+  assert.deepEqual(calls[0].body, { model: '0.6b', input: '안녕', voice: 'my-clone', response_format: 'wav' }, '0.6B uses the configured clone without instructions');
   assert.notEqual(api.synthesisSignature('안녕', 'sad', 'Sohee', qwen()), api.synthesisSignature('안녕', 'happy', 'Sohee', qwen()));
   assert.equal(api.synthesisSignature('안녕', 'sad', 'Sohee', qwen({ model: '0.6b' })), api.synthesisSignature('안녕', 'happy', 'Sohee', qwen({ model: '0.6b' })), '0.6B makes the same audio whatever the delivery');
 });

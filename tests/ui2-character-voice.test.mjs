@@ -8,6 +8,7 @@ import { installHost } from '../tools/parity/host.mjs';
 // Exercise the actual tile dispatch, including the sheet directly below the voice library.
 const source = readFileSync('src/ui2/app.ts','utf8') + `
 export { CHAR_LIST, loadCharacters } from './lists-chars';
+export { testTtsConnection } from '../tts-ui/connection-tests';
 export { voiceName } from './chars-voice';
 export { slotTiles, slotVoice, slotPage, slotFromFish, slotsFile, slotsFromFile, setSlot } from './default-voices';
 export { write } from './store';
@@ -129,4 +130,16 @@ test('character search includes Korean and English name parts, aliases and voice
     assert.deepEqual(search('unrelated', scope), []);
   }
   assert.deepEqual(search('jisu', 1), ['지수']);
+});
+
+test('Qwen3 connection check does not trigger a speech model download', async t => {
+  await api.loadTtsData();
+  const original = risuai.nativeFetch, calls = [];
+  t.after(() => { risuai.nativeFetch = original; });
+  risuai.nativeFetch = async (url, init) => {
+    calls.push([init.method, new URL(url).pathname]);
+    return { ok: true, data: { voices: [] } };
+  };
+  await api.testTtsConnection('qwen3');
+  assert.deepEqual(calls, [['GET', '/v1/audio/voices']]);
 });

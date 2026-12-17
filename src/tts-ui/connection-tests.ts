@@ -6,7 +6,7 @@ import { synthesizeFish } from '../providers/tts/fish';
 import { synthesizeIrodori } from '../providers/tts/irodori';
 import { geminiDefaultVoice, synthesizeGemini } from '../providers/tts/gemini';
 import { elevenDefaultVoice, elevenModel, synthesizeEleven } from '../providers/tts/eleven';
-import { qwen3DefaultVoice, synthesizeQwen3 } from '../providers/tts/qwen3';
+import { listQwen3Voices } from '../providers/tts/qwen3';
 import { listVoicevoxVoices, synthesizeVoicevox, voicevoxDefaultVoice } from '../providers/tts/voicevox';
 import { selectTtsVoices } from '../providers/tts/selection';
 import { translateTts } from '../providers/tts/translation';
@@ -39,9 +39,9 @@ export async function testTtsConnection(kind: TtsConnection): Promise<string> {
     return `연결 성공 · 음성 ${(bytes.byteLength/1024).toFixed(1)} KB (${elevenModel(settings)} · ${voice})`;
   }
   if(kind==='qwen3'){
-    const voice=qwen3DefaultVoice(settings);
-    const bytes=await omniTts.queue.request('connection-qwen3',()=>synthesizeQwen3('안녕하세요. 연결 테스트입니다.','',voice,settings),0);
-    return `연결 성공 · 음성 ${(bytes.byteLength/1024).toFixed(1)} KB (${settings.qwen3.model.toUpperCase()} · ${voice})`;
+    // Probing speech would download a separate CustomVoice model for clone-only users.
+    await listQwen3Voices(settings);
+    return '연결 성공 · Qwen3 서버에서 목소리 목록을 확인했어요.';
   }
   if(kind==='voicevox'){
     // The default voice, else the first one read in (the engine is asked for its list when none is).

@@ -138,7 +138,7 @@ def voices():
 
 class Speech(BaseModel):
     input: str
-    voice: str = "Sohee"
+    voice: str
     model: str | None = None
     instructions: str | None = None
     language: str | None = None
@@ -150,7 +150,9 @@ def speech(req: Speech):
     text = req.input.strip()
     if not text or len(text) > 4000:
         raise HTTPException(400, "input must be 1-4000 characters")
-    size, lang, voice = size_of(req.model), language_of(req.language, text), (req.voice or "").strip() or "Sohee"
+    size, lang, voice = size_of(req.model), language_of(req.language, text), req.voice.strip()
+    if not voice:
+        raise HTTPException(422, "voice is required")
     instruct = (req.instructions or "").strip()[:500]
     with _lock:
         if voice in PRESETS:

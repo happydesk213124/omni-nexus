@@ -17,7 +17,7 @@ type Qwen3 = Pick<TtsSettings, 'qwen3'>;
 export function qwen3Base(url: string): string {
   return String(url || '').trim().replace(/\/+$/, '').replace(/\/v1(\/audio(\/(speech|voices(\/design)?))?)?$/i, '');
 }
-export const qwen3DefaultVoice = (s: Qwen3): string => s.qwen3.voice.trim() || 'Sohee';
+export const qwen3DefaultVoice = (s: Qwen3): string => s.qwen3.voice.trim();
 export const qwen3Ready = (s: Qwen3): boolean => !!qwen3Base(s.qwen3.url);
 /** Whether the model in use takes instructions and designs voices (1.7B). */
 export const qwen3Acts = (s: Qwen3): boolean => s.qwen3.model !== '0.6b';
@@ -31,9 +31,11 @@ const JSON_HEADERS = { 'Content-Type': 'application/json' };
 /** One line to audio (wav). `tone`: the line's delivery, sent as the instruction (1.7B presets act on it). */
 export async function synthesizeQwen3(text: string, tone: string, voice: string, s: Qwen3): Promise<ArrayBuffer> {
   if (!text.trim() || text.length > 4000) throw new Error('재생 구간은 1~4000자여야 합니다.');
+  const selected = voice.trim() || qwen3DefaultVoice(s);
+  if (!selected) throw new Error('Qwen3에서 사용할 목소리를 먼저 골라 주세요.');
   const response = await ttsFetch(`${base(s)}/v1/audio/speech`, {
     method: 'POST', headers: JSON_HEADERS,
-    body: JSON.stringify({ model: s.qwen3.model, input: text, voice: voice.trim() || qwen3DefaultVoice(s), ...(tone.trim() && qwen3Acts(s) ? { instructions: tone.trim().slice(0, 300) } : {}), response_format: 'wav' }),
+    body: JSON.stringify({ model: s.qwen3.model, input: text, voice: selected, ...(tone.trim() && qwen3Acts(s) ? { instructions: tone.trim().slice(0, 300) } : {}), response_format: 'wav' }),
   }, 'qwen3');
   const audio = await ttsBytes(response);
   if (audio.byteLength <= 44 || audio.byteLength > 60 * 1024 * 1024) throw new Error('Qwen3-TTS 음성 응답의 크기가 올바르지 않습니다.');

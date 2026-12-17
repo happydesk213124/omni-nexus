@@ -1229,7 +1229,7 @@ SHEETS.nai.sections[1].adv = [
     { id: 'qwUrl', n: '서버 주소', k: 'text', v: 'http://127.0.0.1:8089', ph: 'http://127.0.0.1:8089', when: E('qwen3'), say: 'start-qwen3-tts.bat을 켠 PC의 주소예요. 같은 PC면 그대로 두면 돼요.' },
     { id: 'qwModel', n: '모델', k: 'seg', v: '1.7b', o: [['1.7b', '1.7B'], ['0.6b', '0.6B']], when: E('qwen3'),
       unders: { '1.7b': '대사마다 말투 · 감정을 지시할 수 있고, 설명으로 목소리를 만들어요. 그래픽카드 메모리 6GB 이상.', '0.6b': '가볍고 빨라요. 기본 목소리와 복제 목소리로만 읽어요 (감정 지시 · 목소리 만들기 없음).' } },
-    { id: 'qwVoice', n: '기본 목소리', k: 'text', v: 'Sohee', ph: 'Sohee', when: E('qwen3'), say: '목소리를 정하지 않은 대사를 읽는 목소리예요. Sohee는 한국어, Ono_Anna는 일본어 기본 목소리예요.' },
+    { id: 'qwVoice', n: '기본 목소리', k: 'text', v: '', ph: '목소리 ID', when: E('qwen3'), say: '지정한 목소리가 없는 대사는 건너뛰어요.' },
     { id: 'vvUrl', n: '엔진 주소', k: 'text', v: 'http://127.0.0.1:50021', ph: 'http://127.0.0.1:50021', when: E('voicevox'), say: 'start-voicevox.bat을 켠 PC의 주소예요. 일본어만 읽어서 대사를 일본어로 옮겨 보내요.' },
     { id: 'vvVoice', n: '기본 목소리', k: 'text', v: '', ph: '스타일 번호 (비우면 목록의 첫 목소리)', when: E('voicevox') },
     { id: 'vvTerms', n: '캐릭터마다 이용 약관이 있어요', k: 'info', when: E('voicevox'), say: '공개할 때는 「VOICEVOX:캐릭터 이름」을 적어야 하고, R-18 이용을 막은 캐릭터도 있어요 (雨晴はう, 春歌ナナ 등). 쓰기 전에 캐릭터별 규약을 확인하세요.' },

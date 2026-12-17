@@ -89,6 +89,9 @@ export function normalizeTtsSettings(raw: Partial<TtsSettings>): TtsSettings {
   result.qwen3 = { ...defaults.qwen3, ...result.qwen3 };
   if (typeof result.qwen3.url !== 'string') result.qwen3.url = defaults.qwen3.url;
   if (typeof result.qwen3.voice !== 'string') result.qwen3.voice = defaults.qwen3.voice;
+  // Older saves always carried Sohee, even when no fallback was selected. Leave slot and card bindings intact.
+  if (!raw.qwenVoiceMigrated && result.qwen3.voice.trim() === 'Sohee') result.qwen3.voice = '';
+  result.qwenVoiceMigrated = true;
   result.qwen3.model = String(result.qwen3.model) === '0.6b' ? '0.6b' : '1.7b';
   result.qwen3.concurrency = Math.floor(clamp(result.qwen3.concurrency, 1, 5, 1));
   result.voicevox = { ...defaults.voicevox, ...result.voicevox };

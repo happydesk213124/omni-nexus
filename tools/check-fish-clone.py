@@ -22,6 +22,11 @@ with tempfile.TemporaryDirectory() as folder:
     else:
         from qwen3_tts_server import app
     client = TestClient(app)
+    if engine == "qwen3":
+        with patch("qwen3_tts_server.model_for") as load:
+            for fields in ({}, {"voice": "  "}):
+                assert client.post("/v1/audio/speech", json={"input": "test", **fields}).status_code == 422
+            load.assert_not_called()
     if engine == "irodori" and not os.getenv("IRODORI_CORS_ORIGINS"):
         for route in ("fish-clone", "speech", "voices"):
             for origin in ("http://localhost:6001", "http://127.0.0.1:8123", "https://risu.example.ts.net:6002",

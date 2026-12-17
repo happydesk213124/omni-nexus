@@ -20,7 +20,7 @@ export function ttsLlmDefaults(): LlmSettings {
 }
 export function ttsDefaults(): TtsSettings {
   return {
-    enabled: false, narration: true, narrationVoice: '', autoAssign: true, assignWithChat: true, cueEmoji: false, defaultOnly: false, qwenPresetsShown: false, fishImportAsked: {}, defaultVoiceDetails: {}, defaultOverCard: false,inlineTags: true, selector: 'embedding', jevNote: '', cueNote: TTS_DEFAULT_CUE_NOTE,
+    enabled: false, narration: true, narrationVoice: '', autoAssign: true, assignWithChat: true, cueEmoji: false, defaultOnly: false, qwenVoiceMigrated: true, qwenPresetsShown: false, fishImportAsked: {}, defaultVoiceDetails: {}, defaultOverCard: false,inlineTags: true, selector: 'embedding', jevNote: '', cueNote: TTS_DEFAULT_CUE_NOTE,
     clickPlay: true, hoverPlay: false, autoReply: false, continuous: true,
     illustration: false, hideName: false, hideTone: false, hideEmoji: false, passageLine: true, excludeText: TTS_DEFAULT_EXCLUDES.join(', '), excludeSeed: 1, presetSeed: 2, toneAccent: 'off', bareQuote: 'narration', stripBrackets: true, skipSymbolOnly: true, omitCharacters: TTS_DEFAULT_OMITS.join(', '), omitSeed: 1, omitParenText: false, omitRegex: '', controlGutter: false, tone: '', skipChars: 1,
     toast: true, viewer: true, minimized: false, viewerAnchor: null, panel: '', characterFilter: 'all', characterFolder: '*',
@@ -32,7 +32,7 @@ export function ttsDefaults(): TtsSettings {
     // v4 is what ElevenLabs recommends now; two at once is the Free plan's limit (a line over it waits there anyway).
     eleven: { key: '', model: 'eleven_v4', voice: '', concurrency: 2, listed: false },
     // The one-click packs' own addresses (oneclick/qwen3-tts, oneclick/voicevox). One line at a time: a local GPU is one.
-    qwen3: { url: 'http://127.0.0.1:8089', model: '1.7b', voice: 'Sohee', concurrency: 1 },
+    qwen3: { url: 'http://127.0.0.1:8089', model: '1.7b', voice: '', concurrency: 1 },
     voicevox: { url: 'http://127.0.0.1:50021', voice: '', concurrency: 1 },
     llm: ttsLlmDefaults(),
     translation: { provider: 'google-free', language: 'ja', narrationLanguage: 'original', url: '', key: '', googleKey: '', deeplKey: '', llm: ttsLlmDefaults() },

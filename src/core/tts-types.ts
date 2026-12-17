@@ -196,6 +196,7 @@ export interface TtsSettings {
    * (as 첫 대사 이모지 does) and lets a nameless extra speak with the emoji alone.
    */
   defaultOnly?: boolean;
+  qwenVoiceMigrated?: boolean;
   qwenPresetsShown?: boolean;
   fishImportAsked?: Partial<Record<'irodori' | 'qwen3', boolean>>;
   /**
