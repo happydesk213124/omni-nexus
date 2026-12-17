@@ -33,6 +33,12 @@ export const STATIC_CSS = `
 [x-omni-vn] [x-vn-p]{display:none;position:absolute;bottom:0;height:90%;aspect-ratio:13/19;max-width:82%;translate:-50% 0;transform-origin:50% 100%;
   transition:left .45s cubic-bezier(.2,.8,.25,1),filter .3s ease,transform .3s ease,opacity .3s ease;animation:vn-enter .55s cubic-bezier(.2,.8,.25,1)}
 [x-omni-vn] [x-vn-p] [data-vn-sil]{position:absolute;left:16%;right:16%;top:30%;aspect-ratio:1/1.15;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:10%;text-align:center;transition:opacity .3s;filter:drop-shadow(0 0 8px #ffffff35)}
+/* Extend the silhouette below its original hem without moving the head, label or tap target. */
+@media (orientation:portrait){
+  [x-omni-vn] [data-omni-sil]::after{content:"";position:absolute;top:calc(100% - 1px);bottom:-12.5%;left:0;right:0;background:#000}
+  [x-omni-vn] [data-omni-sil="female"]::after{left:10%;right:10%}
+  [x-omni-vn] [data-omni-sil="neutral"]::after{left:6%;right:6%}
+}
 [x-omni-vn] [data-vn-sil] b,[x-omni-vn] [data-vn-sil]::after{position:relative;text-shadow:0 1px 4px black}
 [x-omni-vn] [x-vn-p] [data-vn-sil] b{font:700 clamp(13px,3.8vw,19px)/1.25 ${SERIF};color:#fff;letter-spacing:.02em;word-break:keep-all;overflow-wrap:anywhere}
 [x-omni-vn] [x-vn-p] [data-vn-sil]::after{content:"";white-space:pre;font-size:clamp(11px,3vw,14px);line-height:1.4;color:#eadfca}
