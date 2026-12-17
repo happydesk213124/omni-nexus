@@ -185,8 +185,9 @@ export function frameOf(value: unknown): Frame | null {
     else if (POV_WORDS.has(w)) pov = true;
     else if (NAME_WORDS[w] && !names.includes(NAME_WORDS[w]!)) names.push(NAME_WORDS[w]!);
   }
-  // `pov` alone: the viewpoint person with nothing else said shows their hands.
-  if (!names.length && pov) names.push('hands');
+  // Seeing someone's back is an external view. A bare POV has no visible body parts.
+  if (back) pov = false;
+  if (!names.length && pov) return frameWith([], { pov });
   if (!names.length && !back) return null;
   if (!names.length) names.push('full');
   if (names.length === 1 && names[0] === 'full' && !back && !pov) return null;

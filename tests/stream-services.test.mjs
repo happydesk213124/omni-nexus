@@ -111,6 +111,30 @@ test('streaming blocks of one reply carry wear_state and location on: a block th
   assert.equal((await note()).location,'bedroom, indoor','and its last stated place, whichever block finished last');
 });
 
+test('comic POV decision and repeated cut tags reach the image request', async()=>{
+  for(const allowed of [true,false]){
+    const f=await fixture();
+    Object.assign(f.api.getConfig().card,{stream_inline_tags:true,comic_gen:'on',comic_gen_ratio:100,pov_mode:true,pov_ratio:50,stream_fill_looks:false});
+    const cuts=Array.from({length:allowed?6:2},()=>({base:'room, pov, warm light',characters:[
+      {name:'Viewer',frame:'hands, pov'},{name:'Friend',frame:'upper',action:'waving'}
+    ]}));
+    const comic={kind:'comic',comic_page:{cuts},line:1};
+    const story='A friend waves from across the room.';
+    const reply=story+'\n[[inx1]]'+JSON.stringify(comic)+'[[/inx1]]';
+    await risuai.setCharacterToIndex(0,{chaId:'c',name:'C',chats:[{id:'chat',isStreaming:true,message:[{role:'char',chatId:'m',data:reply}]}]});
+    const job=await f.api.createJob({...f.request,assistant_text:story,stream_line_start:1,stream_line_end:1,inline_block:1,
+      inline_pov_allowed:allowed,inline_tagged:{scenes:[{shots:[comic]}]}});
+    await f.wait(job.job_id,j=>j.progress.phase==='waiting_output');
+    await f.commit(job.job_id);
+    await f.wait(job.job_id,j=>j.state==='done');
+    const request=f.host.naiRequests.find(r=>r.kind==='generate').body;
+    assert.equal(request.parameters.v4_prompt.caption.char_captions.length,allowed?6:4);
+    assert.equal(request.input.match(/warm light/g)?.length,cuts.length);
+    if(allowed)assert.equal(request.input.match(/pov hands/g)?.length,6);
+    else assert.doesNotMatch(request.input,/\bpov\b/i);
+  }
+});
+
 test('comic blocks carry the last stated cut outfit forward without changing earlier cuts',async()=>{
   const f=await fixture();
   Object.assign(f.api.getConfig().card,{stream_inline_tags:true,comic_gen:'on',comic_gen_ratio:100,stream_fill_looks:false});

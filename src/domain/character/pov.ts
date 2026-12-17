@@ -1,3 +1,5 @@
+import { dropFramePov, frameOf } from './frame';
+import { splitTagTokens } from '../../core/util/text';
 import { wearOf, type WearState } from './wear-state.ts';
 
 /** What of the viewpoint person a pov shot may show. The tagger names them; nothing else of theirs is sent. */
@@ -14,6 +16,36 @@ export function povParts(value: unknown): Set<PovPart> | null {
   const tokens = words.map(word => String(word).trim().toLowerCase()).filter(Boolean);
   if (!tokens.length) return null;
   return new Set(PARTS.filter(part => tokens.includes(part)));
+}
+
+type ViewActor = { frame?: unknown; pov?: unknown; action?: string };
+
+export function isViewpoint(char: ViewActor | null | undefined): boolean {
+  if (!char) return false;
+  const frame = frameOf(char.frame);
+  return !frame?.back && (frame?.pov === true || povParts(char.pov) !== null);
+}
+
+export function overShoulder(camera: unknown): boolean {
+  return /\bover[-_ ](?:the[-_ ])?shoulder\b/i.test(String(camera ?? ''));
+}
+
+export function withoutPovTags(tags: unknown): string {
+  return splitTagTokens(tags).filter(t => !/^(?:[\d.]+::)?(?:pov\b|first[-_ ]person\b)/i.test(t.trim())).join(', ');
+}
+
+/** The first marked person owns this camera. Other people retain their own framing. */
+export function oneViewpoint<T extends ViewActor>(cast: T[], enabled: boolean): T[] {
+  let taken = !enabled;
+  return cast.map(char => {
+    if (!isViewpoint(char)) return char;
+    if (!taken) { taken = true; return char; }
+    const other = { ...char };
+    dropPov([other]);
+    dropFramePov([other]);
+    if (other.action) other.action = withoutPovTags(other.action);
+    return other;
+  });
 }
 
 /** POV switched off: a `pov` a model sent anyway must change nothing. */

@@ -11,7 +11,7 @@ const built = await build({ stdin: { contents: `
   export * from './src/domain/character/pov-hands.ts';
   export { composeCharacterCaptionTags } from './src/domain/character/tags.ts';
   export { composeComicSlotCaption } from './src/domain/comic/caption.ts';
-  export { parseComicPages, comicSlotToCharacter } from './src/domain/comic/page.ts';
+  export { parseComicPages, comicSlotToCharacter, attachInlineComicPages } from './src/domain/comic/page.ts';
   export { migrateSettings } from './src/config/schema.ts';
   export { buildGenerationForShot, buildComicGenerationForShot } from './src/services/generation.ts';
   export { getConfig, setConfig } from './src/services/context.ts';
@@ -56,7 +56,7 @@ test('a frame is read: its name, what it shows, back and pov; what says nothing 
   assert.equal(parts('from behind'), 'feet hair hands lower upper');
   assert.equal(parts('hands, pov'), 'hands');
   assert.equal(parts('upper, pov'), 'hands upper', 'the viewpoint person has no head in the picture');
-  assert.equal(parts('pov'), 'hands', 'pov alone: their hands');
+  assert.equal(parts('pov'), '', 'pov alone: no visible body');
   assert.equal(api.frameOf('lower, pov').pov, true);
   // Height and age are of a whole person.
   assert.equal(api.frameShowsBuild(null), true);
@@ -232,6 +232,57 @@ test('an item or a landscape alone has neither a character caption nor an automa
       assert.doesNotMatch(plan.main, /no humans|silver hair/);
     }
   } finally { api.setConfig(initial); }
+});
+
+test('comic POV uses each cut once, carries outfits, and leaves all six caption slots for visible people', async () => {
+  const initial = api.getConfig(), roster = [woman,man];
+  const build = async (rows, extra={}) => {
+    api.setConfig({...initial,card:{...initial.card,pov_mode:true,look_key:true,...extra}});
+    const shot={kind:'comic',comic_page:{cuts:rows.map(characters=>({base:'office, side light, side light',characters}))}};
+    api.attachInlineComicPages([shot]);
+    return api.buildComicGenerationForShot({shot,roster});
+  };
+  try {
+    const six = await build(Array.from({length:6},(_,i)=>[
+      {name:man.name,frame:'hands, pov'}, {name:woman.name,frame:'face',action:'smile',look:man.name}
+    ]));
+    assert.equal(six.captions.length,6);
+    assert.equal(six.main.match(/pov wristwatch boy hands/g)?.length,6);
+    assert.equal(six.main.match(/side light/g)?.length,6);
+    for(const c of six.captions) assert.match(c.prompt,/looking at viewer/);
+    const carried = await build([[{name:man.name,frame:'pov',wear_state:'bottomless'}],[{name:man.name,frame:'lower, pov'}]]);
+    assert.doesNotMatch(carried.main,/hands|jeans/);
+    assert.match(carried.main,/pov boy legs/);
+    const two = await build([[{name:man.name,frame:'pov'}, {name:woman.name,frame:'hands, pov'}]]);
+    assert.equal(two.captions.length,1);
+    assert.doesNotMatch(two.main,/pov [^,]*hands/);
+    const off = await build([[{name:man.name,frame:'pov'}]],{pov_ratio:0});
+    assert.equal(off.captions.length,1);
+    assert.ok(!tags(off.main).includes('pov'));
+  } finally {api.setConfig(initial);}
+});
+
+test('illustration allows a viewer beside a one-person cap and respects the reply decision',async()=>{
+  const initial=api.getConfig();
+  try {
+    api.setConfig({...initial,card:{...initial.card,pov_mode:true,pov_ratio:50,character_max:1}});
+    const shot={camera:'pov, side view',characters:[{name:man.name,frame:'hands, pov'},{name:woman.name,frame:'face'}]};
+    const build=(povAllowed,camera=shot.camera)=>api.buildGenerationForShot({shot:{...shot,camera},roster:[man,woman],povAllowed});
+    const yes=await build(true);
+    assert.equal(yes.captions.length,1);
+    assert.match(yes.captions[0].prompt,/silver hair/);
+    assert.match(yes.main,/pov wristwatch boy hands/);
+    for(const no of [await build(false),await build(true,'over-the-shoulder shot, pov')]){
+      assert.doesNotMatch(no.main,/\bpov\b/i);
+      assert.equal(no.captions.length,1);
+    }
+  } finally {api.setConfig(initial);}
+});
+
+test('pure viewpoint and over-the-shoulder are distinct',()=>{
+  assert.equal(api.viewpointMainTags(man,{frame:'pov'}),'pov');
+  assert.equal(api.viewpointMainTags(man,{pov:'none'}),'pov');
+  assert.equal(api.isViewpoint({frame:'upper, back, pov'}),false);
 });
 
 test('a plan: the viewpoint person has no caption and no place in the count; the camera frames someone alone; the scene follows', async () => {

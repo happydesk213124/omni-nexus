@@ -160,11 +160,15 @@ async function omniStartKeywordJob(run, text, batch) {
   const target = await run.target;
   if (!target || run.cancelled || t.unloading || !(await ve()).enabled || t.backendSettings?.card?.power === false) return null;
   const {scope,index,id,role} = target, card = t.backendSettings.card, char = scope.character || {};
+  // Short replies may finish before target capture. Reuse the decision made for this chat's request.
+  const sent=batch?.inline ? globalThis.__OMNI_INLINE_TAGS__?.requestScope?.() : null;
+  const povAllowed=scope.povAllowed ?? (sent?.characterId===scope.characterId && sent?.chatId===scope.chatId ? sent?.povAllowed : undefined);
   // A block the model wrote needs no tagger, so no lorebook read either.
   const lore = card.lorebook && !batch?.inline?.tagged ? await la() : [];
   if (run.cancelled) return null;
   const result = await K('/v1/jobs/create',{method:'POST',body:{
     stream_id:run.streamId, defer_attachment:true, session_id:scope.sessionId,
+    ...(batch?.inline && povAllowed===false ? {inline_pov_allowed:false} : {}),
     character_id:scope.characterId, character_name:scope.characterName || char.name || '',
     chat_id:scope.chatId, chat_name:scope.chatName || '', char_index:scope.charIndex, chat_index:scope.chatIndex,
     host_message_id:id, message_index:index, message_role:role, content_hash:ye(text), assistant_text:text,

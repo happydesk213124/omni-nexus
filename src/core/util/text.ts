@@ -67,6 +67,8 @@ export function joinTags(...parts: unknown[]): string {
       const key = t.toLowerCase();
       // LLMs emit these as "no value"; they are never real tags.
       if (key === 'null' || key === 'none') continue;
+      // Comic layout headings start independent tag lists, including when a later pass rejoins the prompt.
+      if (key.startsWith('cut ') && /^cut \d+ is (?:scene|scenery|object|(?:close-up|upperbody|cross-section) scene)\b/.test(key)) seen.clear();
       if (seen.has(key)) continue;
       seen.add(key);
       items.push(t);

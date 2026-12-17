@@ -12,6 +12,7 @@ import { parseWearState, type WearState } from '../character/wear-state.ts';
 import { readNaiCoord } from '../nai/coords.ts';
 import { normalizeComicPageCoords } from './coords.ts';
 import { resolveShotAspect } from '../nai-meta/aspect.ts';
+import { isViewpoint, oneViewpoint, overShoulder } from '../character/pov';
 import { normalizeShotKind } from './kind.ts';
 
 /** NAI V5 caption ceiling. Comic pages ignore `card.character_max`. */
@@ -102,7 +103,7 @@ export interface ComicPage {
   cuts: ComicCut[];
   /** Synthesised from cut bases (`cut 1 is scene. …`) — the main prompt's panel order. */
   layout: string;
-  /** Cut characters flattened in cut order (max 6). */
+  /** Cut order, at most six captions plus one optional viewer per cut. */
   slots: ComicSlot[];
 }
 
@@ -200,12 +201,19 @@ export function parseComicPages(raw: unknown): ComicPage[] {
     }
     if (!cuts.length) continue;
     const slots: ComicSlot[] = [];
+    let remaining = COMIC_SLOT_MAX;
     for (const cut of cuts) {
+      // Keep the cut and the flattened cast in lockstep. A viewer uses no caption.
+      cut.characters = oneViewpoint(cut.characters, !overShoulder(cut.base))
+        .filter(ch => {
+          if (isViewpoint(ch)) return true;
+          if (!remaining) return false;
+          remaining--;
+          return true;
+        });
       for (const ch of cut.characters) {
-        if (slots.length >= COMIC_SLOT_MAX) break;
         slots.push({ ...ch, cut_kind: cut.cut_kind, ...(cut.base ? { cut_base: cut.base } : {}) });
       }
-      if (slots.length >= COMIC_SLOT_MAX) break;
     }
     const idx = Math.floor(Number(row.shot_index ?? row.shot ?? row.index));
     pages.push({

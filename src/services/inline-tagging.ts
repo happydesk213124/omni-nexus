@@ -224,6 +224,7 @@ const scopeKey = (scope: InlineScope) => JSON.stringify([cleanText(scope.session
  * only that chat, not the whole bot again (stream-keyword-runtime's omniCaptureKeywordTarget). Half an hour at most.
  */
 interface RequestScope {
+  povAllowed?: boolean;
   sessionId: string; characterId: string; chatId: string; charIndex: number; chatIndex: number; characterName: string; chatName: string;
   character: { name: string; description: string; personality: string };
 }
@@ -367,7 +368,9 @@ async function beforeRequest(messages: OpenAIChat[], mode: string): Promise<Open
     }
     // 내 시점 at a share: which reply it is given to is said here, at the end, by the dice; the rules above say the
     // same thing every time (tagger.ts's povReplyLine). With the chat not read in time too: the line needs no chat.
-    const placed = placeInlineTagPrompts(messages, rules, [stateText, assetText, povReplyLine(getConfig().card)].filter(Boolean).join('\n\n'));
+    const povLine = povReplyLine(getConfig().card);
+    if (live && requested) requested.scope.povAllowed = povLine !== 'pov_this_reply: no';
+    const placed = placeInlineTagPrompts(messages, rules, [stateText, assetText, povLine].filter(Boolean).join('\n\n'));
     noteRequest(placed === messages ? 'already present' : `inserted · rules ${rules.length} chars, chat state ${stateText.length} chars${assetText ? `, asset looks ${assetText.length} chars` : ''}${live ? '' : ' (chat not read in time)'}`);
     return placed;
   } catch (error) {

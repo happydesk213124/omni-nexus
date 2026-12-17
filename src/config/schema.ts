@@ -9,6 +9,8 @@ import { normalizeLlmRolesSettings } from '../domain/llm/roles.ts';
 import { normalizeGuardrailPreset } from '../domain/llm/guardrail-preset';
 import { naiStepsForFamily, normalizeNaiSampler, optionalNaiSampler } from '../domain/nai/samplers.ts';
 import { normalizeComicCoordsMode } from '../domain/comic/coords.ts';
+import { noteWordingKey } from '../domain/tagging/author-note-presets';
+import defaultSettings from './default-settings.json';
 import { normalizePovRatio } from '../domain/character/pov-share.ts';
 import { comicGenOn } from '../domain/comic/kind.ts';
 import { normalizeComicAspect } from '../domain/comic/aspect.ts';
@@ -449,6 +451,8 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
   card.comic_author_note = String(card.comic_author_note ?? '').trim().slice(0, 8000);
   // 내 시점 노트: sent only in a reply drawn with POV (tagger.ts), as 만화 노트 only with comics.
   card.pov_author_note = String(card.pov_author_note ?? '').trim().slice(0, 8000);
+  // Only the original hands-only note conflicts with the shared POV rules. Keep user edits and blanks.
+  if (noteWordingKey(card.pov_author_note) === '1380:11pqldr') card.pov_author_note = defaultSettings.card.pov_author_note;
   card.comic_llm_batch = normalizeComicLlmBatch(card.comic_llm_batch);
   card.comic_schedule = normalizeComicSchedule(card.comic_schedule);
   card.comic_max_pages = normalizeComicMaxPages(card.comic_max_pages);

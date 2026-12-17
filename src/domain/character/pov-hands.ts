@@ -18,11 +18,7 @@ import { povParts } from './pov.ts';
 import { characterIsUnderage } from './tags.ts';
 import { underageRules, withoutExposureTags } from './underage.ts';
 
-/** The person a shot is seen through: named by a frame that ends in `pov`, or by the older `pov` list. */
-export function isViewpoint(char: Pick<ShotCharacter, 'pov' | 'frame'> | null | undefined): boolean {
-  if (!char) return false;
-  return frameOf(char.frame)?.pov === true || povParts(char.pov) !== null;
-}
+export { isViewpoint } from './pov';
 
 const PREFIX = /^(?:source|target|mutual)#\s*/i;
 const HAS_PENIS = /\bpenis\b/i;
@@ -116,6 +112,7 @@ export function viewpointMainTags(
   // What of them the shot shows: their frame (`hands, pov`, `lower, pov`), or the older list (hands, and the hips when
   // it names what is there). Their own tags are read against it as anyone's are: no face, no posture.
   const said = frameOf(char.frame), old = povParts(char.pov);
+  if ((said?.pov && !said.parts.size && !said.names.length) || (!said && old?.size === 0)) return 'pov';
   const parts = new Set<FramePart>(said ? said.parts : ['hands', ...(old?.has('penis') || old?.has('bottoms') ? ['lower' as const] : [])]);
   if (acts.some(tag => HAS_PENIS.test(tag))) parts.add('lower');
   parts.delete('hair'); parts.delete('face');

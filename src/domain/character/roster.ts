@@ -1,3 +1,4 @@
+import { isViewpoint } from './pov';
 /**
  * Roster operations: trigger aliases, name → character resolution, cast dedupe
  * and the session/global merge used for tagging and generation.
@@ -55,6 +56,7 @@ export function dedupeShotCharacters(
   chars: ShotCharacter[] | null | undefined,
   roster: CharacterInput[] | null | undefined,
   charMax: unknown = 6,
+  allowViewer = false,
 ): ShotCharacter[] {
   const limit = Math.max(1, Math.min(6, Number(charMax) || 6));
   const out: Array<ShotCharacter & { _dedupeKey: string }> = [];
@@ -71,6 +73,7 @@ export function dedupeShotCharacters(
     if (!dst.wear_state && src.wear_state) dst.wear_state = src.wear_state;
     return dst;
   };
+  let viewerIncluded = false;
   for (const raw of chars || []) {
     if (!raw || typeof raw !== 'object') continue;
     const name = cleanText(raw.name, 200);
@@ -85,7 +88,8 @@ export function dedupeShotCharacters(
       mergeFields(out[idx], raw);
       continue;
     }
-    if (out.length >= limit) continue;
+    if (allowViewer && !viewerIncluded && isViewpoint(raw)) viewerIncluded = true;
+    else if (out.length >= limit + Number(viewerIncluded)) continue;
     seen.add(key);
     out.push({
       ...raw,

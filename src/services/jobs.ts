@@ -103,7 +103,7 @@ import { parseWearState } from '../domain/character/wear-state';
 import { shotKeepsComicSlots } from '../domain/comic/page';
 import { fillComicPagesForShots } from './comic';
 import { buildComicGenerationForShot, buildGenerationForShot, buildImageLocation, cardMetaFromLocation, generateImage, isComicShot, keepsOriginalPng, comfyOriginal, previewsWebp, omitsImageData, readImageLocation } from './generation';
-import { buildCharacterLooksMessages, buildTaggerMessages, collectGenerationAssets, flattenShots, taggerTextIndex } from './tagger';
+import { buildCharacterLooksMessages, buildTaggerMessages, collectGenerationAssets, flattenShots, povReplyLine, taggerTextIndex } from './tagger';
 import { TAGGER_REFERENCE_LIMIT } from '../domain/tagging/limits';
 import {
   applyLorefilter,
@@ -1051,7 +1051,9 @@ async function runJob(jobId: string): Promise<void> {
       debug_stage: 'job.tagging',
     });
 
-    const messages = inline ? [] : await buildTaggerMessages(request, { skipAssetInject, ...llmOptions, ...(lineLimits ? {lineImageLimits:lineLimits} : {}) });
+    const povLine = inline ? '' : povReplyLine(getConfig().card);
+    const povAllowed = inline ? request.inline_pov_allowed !== false : povLine !== 'pov_this_reply: no';
+    const messages = inline ? [] : await buildTaggerMessages(request, { povLine, skipAssetInject, ...llmOptions, ...(lineLimits ? {lineImageLimits:lineLimits} : {}) });
     dbg('job.tagger.messages', { msgs: messages.length, skip_asset_inject: skipAssetInject, inline: !!inline });
     if (!inline && getConfig().card?.preprocessing) {
       const card = getConfig().card;
@@ -1187,7 +1189,7 @@ async function runJob(jobId: string): Promise<void> {
     const charMax = characterMaxLimit(card);
     for (const shot of shots) {
       if (shotKeepsComicSlots(shot)) continue;
-      shot.characters = dedupeShotCharacters(shot.characters || [], roster, charMax);
+      shot.characters = dedupeShotCharacters(shot.characters || [], roster, charMax, povAllowed && cardFlagOn(card.pov_mode, false));
       if (!cardFlagOn(card.pov_mode, false)) { dropPov(shot.characters); dropFramePov(shot.characters); }
     }    // Session-remembered outfits (id-keyed, from prior generations in this
     // chat). Roster first, then the note, then the clothed default inside
@@ -1305,7 +1307,7 @@ async function runJob(jobId: string): Promise<void> {
         });
         if (await cancelJobIfStale(jobId, 'superseded during comic layout')) return;
         const assigned = await fillComicPagesForShots({
-          shots, wearPreview,
+          shots, wearPreview, povAllowed,
           roster,
           assistantText: request.assistant_text,
           sessionId,
@@ -1450,8 +1452,8 @@ async function runJob(jobId: string): Promise<void> {
       const shot = shots[idx];
       if (isComicShot(shot) && !shot.comic_page) return;
       const built = isComicShot(shot)
-        ? await buildComicGenerationForShot({ shot, roster, sessionId, presetId })
-        : await buildGenerationForShot({ shot, roster, sessionId, presetId });
+        ? await buildComicGenerationForShot({ shot, roster, sessionId, presetId, povAllowed })
+        : await buildGenerationForShot({ shot, roster, sessionId, presetId, povAllowed });
       let { main, neg, captions, meta, route, use_coords, cfg } = built;
       const cardId = uuid();
       const now = Date.now() / 1000;

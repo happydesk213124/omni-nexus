@@ -123,6 +123,7 @@ export async function hydrateTaggerCharUser(request: TaggerArgs): Promise<void> 
 export interface BuildTaggerOptions {
   signal?: AbortSignal;
   lineImageLimits?: {min:number;max:number};
+  povLine?: string;
   /**
    * When true, do not inject the NovelAI asset tag soup.
    * Used after a successful character-looks pre-pass already consumed assets
@@ -724,7 +725,7 @@ export async function buildTaggerMessages(
     formatPrevLocationLine(sessionId
       ? await getSessionAuthorNote(sessionId, request).then((r) => (r as { location?: unknown }).location).catch(() => '')
       : ''),
-    povReplyLine(card),
+    opts.povLine ?? povReplyLine(card),
   ].filter(Boolean).join('\n'));
   const text: LlmMessage = { role: 'user', content: userContent };
   taggerTexts.add(text);
@@ -743,7 +744,7 @@ const taggerTexts = new WeakSet<LlmMessage>();
 export function taggerTextIndex(messages: readonly LlmMessage[]): number { return messages.findIndex(row => taggerTexts.has(row)); }
 
 /** Said once in the rules when 내 시점 is a share of replies: which reply it is, `povReplyLine` says. */
-const POV_SHARE_RULE = 'POV share: the POV rules above are for a reply marked `pov_this_reply: yes` (a line of its own, after these rules). With `pov_this_reply: no`, or with no such line, no shot is through anyone\'s eyes: write no pov in any frame or camera, and draw everyone in full.';
+const POV_SHARE_RULE = 'POV share: the POV rules above are for a reply marked `pov_this_reply: yes` (a line of its own, after these rules). With `pov_this_reply: no`, or with no such line, no shot is through anyone\'s eyes: write no pov in any frame or camera, and use ordinary framing for everyone.';
 /**
  * The line that gives or withholds 내 시점 for one reply, by the share's chance: '' when it is off or every reply's
  * (nothing to say). Rolled where the request is built, once for it, before anything is written.
@@ -769,7 +770,7 @@ export function flattenShots(tagged: unknown, messageText?: unknown): TaggedShot
         ...shot,
         place,
         aspect: resolveShotAspect(shot.aspect),
-        characters: dedupeShotCharacters(shot.characters || [], [], charMax).slice(0, charMax),
+        characters: dedupeShotCharacters(shot.characters || [], [], charMax, cardFlagOn(getConfig().card.pov_mode, false)),
       };
       shots.push(item);
     }
@@ -809,7 +810,7 @@ function comicKindHowTo(ratioPct: unknown, comicAspect?: unknown, withMain = fal
     inline ? '' : 'A comic shot\'s `line` is its start (image above that line, as for an illustration) and `comic_line_end` the last prose line its page covers; the next illustration picks a line after it. Never infer a range from neighboring shots\' lines.',
     inline ? '' : 'Ignore `<img>`, `┣ observation/insight/foreshadow ┫`, `<RP-Guide>`, `<AOS>`, HTML comments and Upcoming lines: they are not scenes.',
     withMain
-      ? 'Comic shot characters[].name follows CHARACTER CAP. Its page goes in THAT shot\'s comic_page (not root pages/koma/layout/slots), by the Comic layout rules (locked aspect, location, coords, cuts); cuts ignore CHARACTER CAP but keep the page-wide maximum of 6.'
+      ? 'Comic shot characters[].name follows CHARACTER CAP. Its page goes in THAT shot\'s comic_page (not root pages/koma/layout/slots), by the Comic layout rules (locked aspect, location, coords, cuts); cuts ignore CHARACTER CAP but keep the page-wide maximum of 6 visible captions, excluding the POV viewer.'
       : 'Comic shots still list `characters[].name` for who appears; no panel layout here.',
     aspectLock,
   ].filter(Boolean).join(' ');

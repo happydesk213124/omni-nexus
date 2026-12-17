@@ -727,6 +727,7 @@ export interface JobRequest {
   inline_tagged?: TaggerResult;
   /** That block's N, so the slot replaces the block itself. */
   inline_block?: number;
+  inline_pov_allowed?: boolean;
   /** A tapped slot: the outfits its message's earlier blocks state, in block order (stream-continuity). */
   inline_prior?: Array<Array<{ name: string; wear?: string; costume?: unknown }>>;
   /** A tapped slot: the last location its message's earlier blocks state. */

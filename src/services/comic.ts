@@ -22,6 +22,7 @@ import { authorNoteSystemContent } from '../domain/tagging/session-note.ts';
 import { getSessionAuthorNote, rosterWithSessionOutfits, sessionAuthorNoteLlmContent } from './session-author-note.ts';
 import { getPrompt } from './settings.ts';
 import { comicNaturalInstruction } from '../domain/comic/natural.ts';
+import { normalizePovRatio } from '../domain/character/pov-share';
 import { comicPovHowTo, frameHowTo, upgradeComicPrompt } from '../domain/character/frame-rules';
 import { ensureCostumes } from '../domain/character/costume';
 import { upgradeWearRule } from '../domain/character/wear-state';
@@ -55,13 +56,17 @@ function rosterBlock(
   return blocks.join('\n\n');
 }
 
-async function callComicLlm(user: string, extraNote: string, sessionId: unknown, signal?: AbortSignal): Promise<ComicPage[]> {
+async function callComicLlm(user: string, extraNote: string, sessionId: unknown, povAllowed: boolean, signal?: AbortSignal): Promise<ComicPage[]> {
   const sys = upgradeWearRule(upgradeComicPrompt((await getPrompt('comic')).trim()), 'comic');
   const globalNote = authorNoteSystemContent("Global Author's Note", await getPrompt('global_author_note'));
   const note = cleanText(extraNote, 8000);
+  const card = getConfig().card;
+  const pov = povAllowed && card.pov_mode === true && normalizePovRatio(card.pov_ratio) > 0;
+  const povNote = pov ? cleanText(card.pov_author_note, 8000) : '';
   const sessMsg = await sessionAuthorNoteLlmContent(sessionId);
   const messages = [
-    { role: 'system' as const, content: `${sys}\n\n${comicNaturalInstruction(getConfig().card.comic_natural_supplement === true)}\n${frameHowTo()}\n${gazeRule(getConfig().card.look_key === true)}${getConfig().card.pov_mode === true ? `\n${comicPovHowTo()}` : ''}` },
+    { role: 'system' as const, content: `${sys}\n\n${comicNaturalInstruction(getConfig().card.comic_natural_supplement === true)}\n${frameHowTo()}\n${gazeRule(getConfig().card.look_key === true)}${pov ? `\n${comicPovHowTo()}` : ''}` },
+    ...(povNote ? [{ role: 'system' as const, content: "# Priority: POV author's note\n" + povNote }] : []),
     ...(globalNote ? [{ role: 'system' as const, content: globalNote }] : []),
     ...(note
       ? [{
@@ -79,6 +84,7 @@ async function callComicLlm(user: string, extraNote: string, sessionId: unknown,
 export async function fillComicPagesForShots(args: {
   shots: TaggedShot[];
   wearPreview?: TaggedShot[];
+  povAllowed?: boolean;
   roster: CharacterRecord[];
   assistantText: unknown;
   sessionId?: unknown;
@@ -121,7 +127,7 @@ export async function fillComicPagesForShots(args: {
   if (batch === 'per_shot') {
     for (const i of comicIdx) {
       try {
-        const got = await callComicLlm(packOne(i), note, sessionId, args.signal);
+        const got = await callComicLlm(packOne(i), note, sessionId, args.povAllowed !== false, args.signal);
         if (got[0]) got[0]!.shot_index = i;
         pages.push(...got);
       } catch (error) {
@@ -135,6 +141,7 @@ export async function fillComicPagesForShots(args: {
       `Produce one page per comic shot below, in order.\n\n${body}`,
       note,
       sessionId,
+      args.povAllowed !== false,
       args.signal,
     );
   }
