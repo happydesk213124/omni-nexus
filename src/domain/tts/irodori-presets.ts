@@ -9,8 +9,8 @@ export function irodoriPresetRows(raw: unknown): TtsVoice[] {
     const gender: TtsVoice['gender'] = row.gender === 'female' || row.gender === 'male' ? row.gender : 'unknown';
     const tags = Array.isArray(row.tags) ? row.tags.filter((tag): tag is string => typeof tag === 'string').slice(0, 40) : [];
     return [{ key: row.key, name: row.name.slice(0, 200), fishId: row.fishId.slice(0, 200), tags, gender,
-      folder: row.key.startsWith('fish-ref:') && typeof row.folder === 'string' ? row.folder : '',
-      ...(row.key.startsWith('fish-ref:') && Array.isArray(row.languages) ? { languages: row.languages.filter(v => typeof v === 'string').slice(0, 8) } : {}),
+      folder: row.fishId.startsWith('omni-fish-') && typeof row.folder === 'string' ? row.folder : '',
+      ...(row.fishId.startsWith('omni-fish-') && Array.isArray(row.languages) ? { languages: row.languages.filter(v => typeof v === 'string').slice(0, 8) } : {}),
       ...(typeof row.caption === 'string' && row.caption ? { caption: row.caption.slice(0, 2000) } : {}), ...(row.off === true ? { off: true as const } : {}) }];
   }).slice(0, 2000);
 }

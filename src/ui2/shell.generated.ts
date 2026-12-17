@@ -1589,6 +1589,30 @@ for (const tab of SHEETS.voice.tabs || [SHEETS.voice]) for (const sec of tab.sec
     say: '한 사람이 또렷하게 말하는 녹음 5~30초(mp3 · wav)를 주면 내 서버의 voices 폴더에 저장하고 그 목소리로 읽어요. Risu에는 저장하지 않아요.' },
   { id: 'vocCloneUrl', n: '녹음 주소', k: 'text', v: '', ph: 'https://…/voice.mp3 (주소에서 받기)', when: ['vocClone', ['1']] },
   { id: 'vocCloneWords', n: '녹음에서 하는 말', k: 'area', v: '', ph: '녹음에서 실제로 하는 말을 적으면 훨씬 닮게 읽어요', when: ['vocWords', ['1']] });
+// The slot uses the same controls with its own row IDs and a separate working copy.
+{
+  const editor = SHEETS.voice.sections[0], slot = SHEETS.defVoice.sections[0];
+  const source = editor.rows.find(row => row.id === 'vocSource');
+  source.when = ['vocDirect', ['1', 'undefined']];
+  editor.rows.splice(editor.rows.indexOf(source), 0,
+    { id: 'vocKind', n: '목소리 종류', k: 'seg', v: 'direct', o: [['fish','Fish Audio'], ['direct','직접 등록'], ['design','설명으로 생성']], when: ['vocLocal',['1']] },
+    { id: 'vocFishInput', n: 'Fish Audio', k: 'text', v: '', ph: 'fish.audio 링크 또는 ID', when: ['vocLinked',['1']],
+      say: '첫 재생 때 서버가 공개 샘플을 받아요. 복제해도 되는 목소리만 사용하세요.' },
+    { n: '원본 정보', k: 'btn', o: [['정보 채우기']], when: ['vocLinked',['1']] },
+    { n: '링크 변경', k: 'btn', o: [['이 목소리로 교체','pri']], when: ['vocReplace',['1']], say: '이 목소리를 쓰는 모든 캐릭터와 기본 목소리에 반영돼요.' });
+  editor.adv.unshift({ id:'vocInternal', n:'내부 목소리 ID', k:'voiceId', when:['vocInternalOn',['1']] });
+  for (const row of editor.rows) {
+    if (!['이름','성별','느낌','목소리 종류','Fish Audio','원본 정보','가져올 곳','어떤 목소리','녹음으로 복제','녹음 주소','녹음에서 하는 말'].includes(row.n)) continue;
+    const copy = { ...row, id: row.id ? 'slot' + row.id : 'slot' + row.n, when: [['slotEditor',['1']], ...(row.when ? [row.when] : [])] };
+    if (row.n === '이름') copy.say = '이 칸에서 수정한 이름과 정보는 전체 목록이나 다른 칸에 영향을 주지 않아요.';
+    if (row.n === '가져올 곳') copy.when = [['vocLocal',['1']], ['vocDirect',['1']]];
+    if (row.n === '원본 정보') { copy.n = '링크 변경'; copy.o = [['정보 채우기'], ['이 칸에 적용','pri']]; }
+    slot.rows.push(copy);
+    if (row.n === '가져올 곳') slot.rows.push({ n:'직접 등록', k:'btn', o:[['서버 ID 적용']], when: copy.when });
+  }
+  slot.rows.push({ n:'새 목소리', k:'btn', o:[['설명으로 만들기','pri']], when:[['vocLocal',['1']],['vocDesign',['1']]] });
+  slot.adv = editor.adv.map(row => ({...row, id: 'slot' + (row.id || 'Languages'), when: [['slotEditor',['1']], ...(row.when ? [row.when] : [])]}));
+}
 /* 관리 › 문제 해결: 스크롤 기록(답장이 오는 동안 화면이 왜 움직였는지)과 태그 진단(마지막 답장에 어떤 로어북 · 에셋이 걸렸는지)도 시트로 연다 */
 SHEETS.scrollLog = { title: () => '스크롤 기록', html: () => `<pre class="logbox">12:04:19 hold  y=1820 reason=stream\n12:04:18 user  wheel up 120</pre>`, foot: [['스크롤 기록 복사'], ['스크롤 기록 비우기', 'bad']] };
 SHEETS.tagRules = { title: () => '조건 태그', sub: '바로 저장', html: () => `<p class="hint">그림을 보내기 직전에, 메인 프롬프트와 캐릭터 프롬프트를 통틀어 태그를 찾아요. 찾는 태그가 하나라도 있으면 「같이 넣을 태그」를 메인 프롬프트 끝에 붙이고, 하나도 없으면 「없으면 뺄 태그」를 빼요.</p><p class="hint"><b>penis</b>는 딱 그 태그만, <b>*penis</b>는 그 낱말이 든 태그 전부(huge penis, veiny penis …)를 뜻해요. 쉼표로 여러 개를 적어요.</p><section><h2>규칙 1</h2><div class="card"><div class="row col"><div class="name"><span>이 태그가 있으면</span></div><div class="ctl"><textarea class="field" rows="2" placeholder="*penis, *nipples">*penis, *nipples, *pussy, *vagina, *anus, *testicles, *clitoris, nude, completely nude, sex</textarea></div><p class="under">찾을 태그</p></div><div class="row col"><div class="name"><span>같이 넣을 태그</span></div><div class="ctl"><textarea class="field" rows="2" placeholder="nsfw, oiled skin">nsfw</textarea></div><p class="under">위 태그가 있을 때 붙여요</p></div><div class="row col"><div class="name"><span>없으면 뺄 태그</span></div><div class="ctl"><textarea class="field" rows="2" placeholder="nsfw"></textarea></div><p class="under">위 태그가 하나도 없을 때 빼요 · 비워 두면 아무것도 안 빼요</p></div><div class="row"><div class="name"><span>이 규칙 쓰기</span></div><div class="ctl"><button class="btn sm bad">지우기</button><button class="sw" role="switch" aria-checked="true"></button></div></div></div></section>`, foot: [['기본 규칙 넣기'], ['규칙 추가', 'pri']] };
@@ -2061,6 +2085,8 @@ const BIND = [
   // 목소리 편집 시트
   ['@voice/목소리/이름', 'voc:name', {}], ['@voice/목소리/성별', 'voc:gender', { v: 'unknown' }], ['@voice/목소리/느낌', 'voc:tags', {}],
   ['#vocCaption', 'voc:caption', {}],
+  ['#vocKind', 'voc:mode', {}], ['#vocFishInput', 'voc:fishInput', {}],
+  ...Object.entries({이름:'name',성별:'gender',느낌:'tags',vocKind:'mode',vocFishInput:'fishInput',vocSource:'fishId',vocCaption:'caption',vocCloneUrl:'cloneUrl',vocCloneWords:'cloneWords',Languages:'languages'}).map(([id,key]) => ['#slot' + id, 'voc:' + key, {}]),
   ['@voice/목소리/가져올 곳', 'voc:fishId', {}], ['@voice/목소리/쓰는 말', 'voc:languages', {}],
   // 낱말 묶음 시트
   ['@term/묶음/쓰기', 'trm:enabled', {}], ['@term/묶음/낱말', 'trm:words', {}], ['#termSfx', 'trm:sfx', { special: 'termSfx' }],
@@ -2662,6 +2688,7 @@ function control(row) {
       if (row.link) return `<div class="pickrow"><a class="btn sm" href="${esc(row.link[0])}" target="_blank" rel="noopener noreferrer" aria-label="${esc(row.link[1])}" title="${esc(row.link[1])} · 휠 클릭하면 새 탭으로 열려요" style="text-decoration:none;align-self:center">${ic('out', 16)}</a>${field}</div>`;
       return row.act ? `<div class="pickrow">${field}<button class="btn sm" data-act="${esc(row.act[1])}">${row.act[0]}</button></div>` : field;
     }
+    case 'voiceId': return `<span style="overflow-wrap:anywhere;user-select:text">${esc(v || '')}</span>`;
     case 'key': return `<span>${v ? `키 ${v}개` : '없음'}</span><button class="btn sm" data-open="keys" data-arg="${esc(row.n)}">${v ? '바꾸기' : '넣기'}</button>`;
     case 'area': return `<textarea class="field${row.tall ? ' tall' : ''}" placeholder="${esc(row.ph || '')}" data-in="${row.id}"${row.tall ? ' data-tags="1"' : ''}>${esc(v)}</textarea>`;
     case 'img': { const shot = HOOKS.thumb?.(row); return `${row.gen ? `<button class="btn sm" data-act="${esc(row.n)} ${esc(row.gen)}">${esc(row.gen)}</button>` : ''}${shot ? `<button class="thumb" data-act="${esc(row.n)} 크게 보기" aria-label="크게 보기" style="background-image:url('${esc(shot)}');background-size:cover;background-position:center"></button>` : '<i class="thumb"></i>'}<button class="btn sm" data-act="${esc(row.n)} 고르기">고르기</button>${shot ? `<button class="btn sm" data-act="${esc(row.n)} 지우기">빼기</button>` : ''}`; }

@@ -9,7 +9,10 @@ import { installHost } from '../tools/parity/host.mjs';
 const source = readFileSync('src/ui2/app.ts','utf8') + `
 export { CHAR_LIST } from './lists-chars';
 export { voiceName } from './chars-voice';
-export { slotTiles } from './default-voices';
+export { slotTiles, slotVoice, slotPage, slotFromFish, slotsFile, slotsFromFile, setSlot } from './default-voices';
+export { write } from './store';
+export { prepareVoice, sourceAction, VOICE_LIST, voicePage } from './lists-voice';
+export { loadLocalVoiceList } from '../services/local-voices';
 export { loadTtsData, ttsData, TTS_DATA_KEY } from '../storage/tts-store';
 export function tap(parent, id, ui) {
   api = ui;
@@ -59,4 +62,51 @@ test('a default tile assigns its voice to this character only, while the library
   assert.equal(api.voiceName(),'Kore');
   assert.equal(card.geminiKey,'Kore');
   assert.equal(card.voiceKey,'b');
+});
+
+for (const engine of ['irodori', 'qwen3']) test(engine + ' keeps edits private to a slot and replaces a shared Fish source without unlinking cards', async () => {
+  installHost({promptsDir:'prompts'});
+  const boot = () => new Function(built.outputFiles[0].text + '\nreturn VoiceTest;')();
+  const editor = boot(), data = await editor.loadTtsData();
+  const a = 'a'.repeat(32), b = 'b'.repeat(32), c = 'c'.repeat(32);
+  const list = engine + 'Voices', cardKey = engine + 'Key';
+  const shared = { key: 'original', fishId: 'omni-fish-' + a, name: '한솔', gender:'female', tags:['청년'], folder:'' };
+  data[list] = [shared];
+  data.voices = [a,b,c].map((fishId,i) => ({ ...shared, key: 'source-' + i, fishId, name: 'voice' + i }));
+  Object.assign(data.settings, { engine, defaultVoices:{[engine]:{ female:shared.key, male:shared.key }} });
+  editor.prepareVoice({}, 'female');
+  assert.equal(editor.slotPage('female'), 'https://fish.audio/m/' + a + '/');
+  await editor.write('voc:name','다른 이름');
+  await editor.write('voc:tags','밝은, 어린이');
+  await editor.write('voc:gender','male');
+  assert.equal(editor.slotVoice('female').name,'다른 이름');
+  assert.equal(editor.slotVoice('male').name,'한솔');
+  assert.deepEqual(shared.tags,['청년']);
+  assert.equal(shared.gender,'female');
+  const reload = boot();
+  await reload.loadTtsData();
+  assert.deepEqual(reload.slotVoice('female').tags,['밝은','어린이']);
+  const backup = editor.slotsFile();
+  await editor.slotFromFish('female','https://fish.audio/m/' + b + '/');
+  assert.equal(editor.slotVoice('female').name,'voice1');
+  assert.equal(editor.slotVoice('male').fishId,'omni-fish-' + a);
+  await editor.slotsFromFile(backup);
+  assert.equal(editor.slotVoice('female').name,'다른 이름');
+  assert.equal(shared.name,'한솔');
+  data.characters[0][cardKey] = shared.key;
+  editor.VOICE_LIST.open(shared.key);
+  editor.prepareVoice({});
+  await editor.write('voc:fishInput',c);
+  await new Promise((resolve,reject) => editor.sourceAction('이 목소리로 교체',{toast:msg=>msg.includes('저장') ? resolve() : reject(Error(msg)),redraw(){}}));
+  assert.equal(shared.fishId,'omni-fish-' + c);
+  assert.equal(data.characters[0][cardKey],shared.key);
+  assert.equal(editor.voicePage(),'https://fish.audio/m/' + c + '/');
+  if (engine === 'qwen3') {
+    const old = risuai.nativeFetch;
+    try {
+      risuai.nativeFetch = async () => ({ok:true,data:{voices:[]}});
+      await editor.loadLocalVoiceList(engine);
+      assert.equal(editor.slotVoice('male').key,shared.key);
+    } finally { risuai.nativeFetch = old; }
+  }
 });

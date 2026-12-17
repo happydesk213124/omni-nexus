@@ -11,7 +11,7 @@ import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAc
 import { CHAR_ASSETS, CHAR_LIST, charPicture, chatOpen, voiceOnlyOpen, COSTUME_PICTURE_ASSETS, costumeOptions, costumePicture, costumeState, editPerson, findCharacter, folderTitle, holdCharacterTiles, listIsGlobal, loadCharacters, looksFromPicture, onCharacters, onRosterMove, openFolder, otherPicked, removePerson } from './lists-chars';
 import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
 import { onStyleLooks, STYLE_ASSETS, STYLE_LIST, styleFromPicture, styleLookById, stylePicture } from './lists-style';
-import { startSlotVoices, VOICE_LIST, voiceClones, voiceDesigns, voiceEngine, voiceHasCaption, voiceNew, voicePage } from './lists-voice';
+import { prepareVoice, sourceAction, voiceMode, internalVoiceId, startSlotVoices, VOICE_LIST, voiceClones, voiceDesigns, voiceEngine, voiceHasCaption, voiceNew, voicePage } from './lists-voice';
 import { effectOptions, WORD_LIST } from './lists-words';
 import { psGet, psSet } from '../storage/device-store';
 import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
@@ -188,17 +188,32 @@ const HOOKS = {
     else if (assetsOpen() && !stack?.some(under => under.key === 'assets')) closeAssets();
     // 표정 편집 lets its picture go once it is not open (closed, saved or let go), so the next face starts clean.
     if (faceEditOpen() && !stack?.some(under => under.key === 'faceEdit')) closeFaceEdit();
-    if (sheet?.key === 'voice') {
+    if (sheet?.key === 'voice' || sheet?.key === 'defVoice') {
+      const slot = sheet.key === 'defVoice' ? slotOf(String(sheet.arg || '')) : undefined;
+      prepareVoice(sheet, slot);
+      const mode = voiceMode();
+      V.vocLocal = mode ? '1' : '0';
+      V.slotEditor = mode || ttsEngine() === 'fish' ? '1' : '0';
+      V.vocLinked = mode === 'fish' ? '1' : '0';
+      V.vocDirect = !mode || mode === 'direct' ? '1' : '0';
+      V.vocReplace = mode === 'fish' && !voiceNew() ? '1' : '0';
+      V.vocInternal = V.slotvocInternal = internalVoiceId();
+      V.vocInternalOn = mode && mode !== 'direct' && internalVoiceId() ? '1' : '0';
       // The sheet follows the engine in use: what a voice is found by, its description (Irodori · Gemini keep one), Fish's 정보 채우기.
       const engine = voiceEngine(), source = VOICE_SOURCE[engine] || VOICE_SOURCE.fish!;
-      V.vocDesign = voiceDesigns() || (voiceHasCaption() && !voiceNew()) ? '1' : '0';
+      V.vocDesign = (mode ? mode === 'design' && voiceDesigns() : voiceDesigns() || (voiceHasCaption() && !voiceNew())) ? '1' : '0';
+      for (const id of ['vocKind', 'slotvocKind']) {
+        const row = R[id];
+        if (row) row.o = [['fish','Fish Audio'], ['direct','직접 등록'], ...(voiceDesigns() ? [['design','설명으로 생성'] as [string,string]] : [])];
+      }
       V.vocFish = engine === 'fish' ? '1' : '0';
       // 녹음으로 복제: a new voice on a server of the user's own; what is said in it helps Qwen3-TTS alone.
-      V.vocClone = voiceClones() ? '1' : '0';
-      V.vocWords = voiceClones() && engine === 'qwen3' ? '1' : '0';
+      V.vocClone = mode === 'direct' && voiceClones() ? '1' : '0';
+      V.vocWords = mode === 'direct' && voiceClones() && engine === 'qwen3' ? '1' : '0';
       // A Fish voice has a page of its own (fish.audio/m/<id>): a link beside the box, once what is typed is a voice's id.
       const page = voicePage();
-      if (R.vocSource) Object.assign(R.vocSource, { n: source[0], ph: source[1], link: page ? [page, 'Fish Audio에서 열기'] : null });
+      for (const id of ['vocFishInput','slotvocFishInput']) if (R[id]) Object.assign(R[id], { link: page ? [page, 'Fish Audio에서 열기'] : null });
+      for (const id of ['vocSource','slotvocSource']) if (R[id]) Object.assign(R[id], { n: source[0], ph: source[1], link: page ? [page, 'Fish Audio에서 열기'] : null });
     }
     // 목소리 ⋯ shows the list tools of the engine in use.
     if (sheet?.key === 'menu:목소리') V.vocEngine = voiceEngine();
@@ -331,6 +346,7 @@ const HOOKS = {
   },
   locked: (row: ShellRow): boolean | 'gate' => (gated(row) ? 'gate' : locked(row)),
   act(name: string, el: Element, sheet: Sheet | null, event?: MouseEvent): boolean {
+    if (api && (sheet?.key === 'defVoice' || sheet?.key === 'voice') && sourceAction(name, tools(api, '목소리'))) return true;
     if (api && (sheet?.key === 'fishImport' || sheet?.key === 'fishWelcome')) return fishImportAct(api, name);
     if (name === '설정 닫기') { closeWindow(); return true; }
     // 이 채팅 노트 › 이 노트의 스타일 고르기 › 스타일 설정: the 스타일 place, where a style is made and edited. The note shown

@@ -1,4 +1,5 @@
 import type { TtsVoice } from '../core/tts-types';
+import { cloneFishId, localId } from '../services/fish-clones';
 import { isKindSlot, makeSlotVoices } from '../services/slot-voices';
 import { uuid } from '../core/util/text';
 import { fishVoiceId, matchesVoiceSearch } from '../domain/tts/library';
@@ -7,7 +8,7 @@ import { designElevenVoice } from '../providers/tts/eleven';
 import { ttsBytes, ttsFetch } from '../providers/tts/http';
 import { designQwen3Voice, QWEN3_KEY_PREFIX, uploadQwen3Voice } from '../providers/tts/qwen3';
 import { loadLocalVoiceList } from '../services/local-voices';
-import { fillSlotsFromPresets, resetSlotsToPresets, SLOT_ID, slotBadge, slotsFile, slotsFromFile, slotTiles, slotVoice, type Slot } from './default-voices';
+import { fillSlotsFromPresets, resetSlotsToPresets, SLOT_ID, slotBadge, slotsFile, slotsFromFile, slotTiles, slotVoice, saveSlotDetails, setSlot, slotKey, slotFromFish, type Slot } from './default-voices';
 import { fetchFishVoice } from '../providers/tts/fish';
 import { designIrodoriVoice, irodoriNoRef, irodoriVoiceSlug, listIrodoriVoices, uploadIrodoriVoice } from '../providers/tts/irodori';
 import { loadElevenVoiceList } from '../services/eleven-voices';
@@ -58,7 +59,7 @@ function items(query: Query): Item[] {
   const tile = (voice: TtsVoice): Item => {
     const cut = voice.name.indexOf(' · '), short = cut > 0 ? voice.name.slice(0, cut) : voice.name;
     const words = [cut > 0 ? voice.name.slice(cut + 3) : '', voice.caption || '', voice.tags.join(', ')].filter(Boolean).join(' · ');
-    return [short, [GENDER[voice.gender] || '', ...voice.tags.slice(0, 2)].filter(Boolean).join(' · '), voice.error ? '!오류' : voice.off ? '!꺼짐' : slotBadge(voice.key) || (voice.key.startsWith('fish-ref:') ? 'Fish' : ''), voice.key, '', '', words || voice.name];
+    return [short, [GENDER[voice.gender] || '', ...voice.tags.slice(0, 2)].filter(Boolean).join(' · '), voice.error ? '!오류' : voice.off ? '!꺼짐' : slotBadge(voice.key) || (cloneFishId(voice.fishId) ? 'Fish' : ''), voice.key, '', '', words || voice.name];
   };
   // 전체 and 성별 are every voice at once; only 폴더별 (the fifth scope, under the 전체 tab) shows the folders as tiles and
   // one folder at a time, as the music and effect lists have it. A search looks through every folder.
@@ -68,30 +69,64 @@ function items(query: Query): Item[] {
   return [...folders.map((name): Item => [`📁 ${name}`, `${scoped.filter(voice => voice.folder === name).length}개`, '', FOLDER + name]), ...scoped.filter(voice => !voice.folder || !folders.includes(voice.folder)).map(tile)];
 }
 
+let sheetRef: object | undefined;
+let scoped: Slot | undefined;
+let mode = 'direct', fishInput = '';
+let recording = { cloneUrl: '', cloneWords: '' };
+const local = () => ['irodori', 'qwen3'].includes(voiceEngine());
+const blank = (): Draft => ({ name: '', gender: 'unknown', tags: '', fishId: '', languages: '', caption: '', cloneUrl: '', cloneWords: '' });
+function fields(v: TtsVoice): Draft {
+  return { ...blank(), name: v.name, gender: v.gender, tags: v.tags.join(', '), fishId: v.fishId, languages: (v.languages || []).join(', '), caption: v.caption || '' };
+}
+export function prepareVoice(sheet: object, slot?: Slot): void {
+  if (sheet === sheetRef && scoped === slot && (!slot || editing === slotKey(slot))) return;
+  sheetRef = sheet;
+  recording = { cloneUrl: '', cloneWords: '' };
+  scoped = slot;
+  if (slot) {
+    const v = slotVoice(slot);
+    editing = v?.key ?? '';
+    draft = v ? fields(v) : blank();
+  }
+  const current = draft ?? byKey(editing);
+  fishInput = cloneFishId(current?.fishId || '');
+  mode = fishInput || (slot && !current?.fishId) ? 'fish' : current?.caption && (ttsEngine() !== 'qwen3' || ttsData().settings.qwen3.model !== '0.6b') ? 'design' : 'direct';
+}
+export function voiceMode(): string { return local() ? mode : ''; }
+export function internalVoiceId(): string { return (draft ?? byKey(editing))?.fishId || ''; }
+
 addStore('voc', {
   get: () => {
-    if (draft) return { ...draft };
+    const source = { mode, fishInput };
+    if (draft) return { ...draft, ...source };
     const voice = byKey(editing);
-    return voice ? { name: voice.name, gender: voice.gender, tags: voice.tags.join(', '), fishId: voice.fishId, languages: (voice.languages || []).join(', '), caption: voice.caption || '' } : undefined;
+    return voice ? { ...fields(voice), ...recording, ...source } : undefined;
   },
   set: async patch => {
-    if (draft) { Object.assign(draft, patch); return; }
-    const voice = byKey(editing);
+    if (typeof patch.mode === 'string') { mode = patch.mode; return; }
+    if (typeof patch.fishInput === 'string') { fishInput = patch.fishInput.trim(); return; }
+    if (draft) {
+      Object.assign(draft, patch);
+      if (!scoped || !editing) return;
+    }
+    if (!draft && (typeof patch.cloneUrl === 'string' || typeof patch.cloneWords === 'string')) { Object.assign(recording, patch); return; }
+    const voice = scoped ? slotVoice(scoped) : byKey(editing);
     if (!voice) return;
+    if (!scoped && typeof patch.fishId === 'string' && local() && /^https?:/i.test(patch.fishId)) throw new Error('Fish 링크는 목소리 종류에서 Fish Audio를 선택한 뒤 넣어 주세요.');
     if (typeof patch.name === 'string' && patch.name.trim()) voice.name = patch.name.trim();
     if (typeof patch.gender === 'string') voice.gender = patch.gender === 'female' || patch.gender === 'male' ? patch.gender : 'unknown';
     if (typeof patch.tags === 'string') voice.tags = list(patch.tags);
     if (typeof patch.languages === 'string') voice.languages = list(patch.languages).map(code => code.toLowerCase());
     // The words the voice was designed from (Irodori · Gemini): shown on its sheet, so what is changed there is kept.
     if (typeof patch.caption === 'string') { const caption = patch.caption.trim(); if (caption) voice.caption = caption; else delete voice.caption; }
-    if (typeof patch.fishId === 'string') {
+    if (!scoped && typeof patch.fishId === 'string') {
       const id = idOf(patch.fishId);
       if (!id) throw new Error('올바른 ID나 링크를 적어 주세요');
       // Another voice now: what failed for the old one says nothing about this one.
       if (idOf(voice.fishId) !== id) delete voice.error;
       voice.fishId = id;
     }
-    await saveTtsData();
+    if (scoped) await saveSlotDetails(scoped, voice); else await saveTtsData();
   },
 });
 
@@ -134,14 +169,14 @@ async function dropFolders(names: readonly string[]): Promise<void> {
 
 export const voiceNew = (): boolean => !!draft;
 /** The Fish page of the voice on the sheet ('' for another engine's, or while what is typed is no voice's id). */
-export const voicePage = (): string => { const id = ready() && ttsEngine() === 'fish' ? fishVoiceId(draft ? draft.fishId : byKey(editing)?.fishId || '') : ''; return id ? `https://fish.audio/m/${id}/` : ''; };
+export const voicePage = (): string => { const id = voiceMode() === 'fish' ? fishVoiceId(fishInput) : voiceEngine() === 'fish' ? fishVoiceId(internalVoiceId()) : ''; return id ? `https://fish.audio/m/${id}/` : ''; };
 export const voiceFish = (): boolean => ttsEngine() === 'fish';
 /** The engine in use ('' before the sound settings are read). */
 export const voiceEngine = (): string => (ready() ? String(ttsEngine()) : '');
 /** A new voice can be made from a description: the engines that design one (the sheet shows 어떤 목소리 then). */
-export const voiceDesigns = (): boolean => !!draft && DESIGNS.has(ttsEngine()) && (ttsEngine() !== 'qwen3' || ttsData().settings.qwen3.model !== '0.6b');
+export const voiceDesigns = (): boolean => (!!draft || local()) && DESIGNS.has(ttsEngine()) && (ttsEngine() !== 'qwen3' || ttsData().settings.qwen3.model !== '0.6b');
 /** 녹음으로 복제: the engines that keep a recording on the user's own server as a voice (a new voice's sheet shows it). */
-export const voiceClones = (): boolean => !!draft && (ttsEngine() === 'qwen3' || ttsEngine() === 'irodori');
+export const voiceClones = local;
 /** The engines that make a voice from a description (Gemini at Google, Irodori on its server, ElevenLabs's Voice Design). */
 const DESIGNS = new Set<string>(['gemini', 'irodori', 'elevenlabs', 'qwen3']);
 /** Whether the engine in use keeps a voice's description (shown on its sheet). */
@@ -241,15 +276,11 @@ async function cloneFrom(audio: ArrayBuffer, fileName: string, from: Draft): Pro
   if (ttsEngine() === 'qwen3') {
     const id = await uploadQwen3Voice({ qwen3: ttsData().settings.qwen3 }, name, audio, from.cloneWords);
     const made: TtsVoice = { key: `${QWEN3_KEY_PREFIX}${id}`, name, fishId: id, tags: list(from.tags).length ? list(from.tags) : ['clone'], gender, folder: inside };
-    ttsData().qwen3Voices.push(made);
-    await saveTtsData();
     return made;
   }
   const settings = { irodori: ttsData().settings.irodori }, slug = irodoriVoiceSlug(name), held = await listIrodoriVoices(settings).catch(() => [] as string[]);
-  const id = await uploadIrodoriVoice(audio, fileName || 'voice.wav', held.includes(slug) ? `${slug.slice(0, 50)}-${Date.now().toString(36).slice(-5)}` : slug, settings);
+  const id = await uploadIrodoriVoice(audio, fileName || 'voice.wav', held.includes(slug) ? `${slug.slice(0, 50)}-${Date.now().toString(36).slice(-5)}` : slug, settings, 'create');
   const made: TtsVoice = { key: uuid(), name, fishId: id, tags: list(from.tags), gender, folder: inside };
-  ttsData().irodoriVoices.push(made);
-  await saveTtsData();
   return made;
 }
 /** A recording at an address (https), read through Risu so the page's own rules do not stop it. */
@@ -272,8 +303,6 @@ async function designFrom(name: string, caption: string, from: Draft): Promise<T
   if (ttsEngine() === 'qwen3') {
     const { id } = await designQwen3Voice({ qwen3: ttsData().settings.qwen3 }, name, caption);
     const made: TtsVoice = { key: `${QWEN3_KEY_PREFIX}${id}`, name, fishId: id, tags: list(from.tags), gender: gender || 'unknown', folder: inside, caption };
-    ttsData().qwen3Voices.push(made);
-    await saveTtsData();
     return made;
   }
   // ElevenLabs makes it as a voice of the account (Voice Design) and it is listed here as the account's others are.
@@ -286,11 +315,92 @@ async function designFrom(name: string, caption: string, from: Draft): Promise<T
   }
   // Irodori speaks a sample in the described voice; the sample is kept on its server as the voice's reference.
   const settings = { irodori: ttsData().settings.irodori };
-  const id = await uploadIrodoriVoice(await designIrodoriVoice(caption, settings), 'design.wav', irodoriVoiceSlug(name), settings);
+  const id = await uploadIrodoriVoice(await designIrodoriVoice(caption, settings), 'design.wav', irodoriVoiceSlug(name).slice(0, 48) + '-' + uuid().slice(0, 8), settings, 'create');
   const made: TtsVoice = { key: uuid(), name, fishId: id, tags: list(from.tags), gender: gender || 'unknown', folder: inside, caption };
-  ttsData().irodoriVoices.push(made);
-  await saveTtsData();
   return made;
+}
+
+async function useFish(tools: ListTools, infoOnly: boolean): Promise<void> {
+  const id = fishVoiceId(fishInput), engine = ttsEngine(), sheet = sheetRef, originalDraft = draft;
+  if (!id) throw new Error('Fish Audio 링크나 ID를 입력해 주세요.');
+  if (scoped && infoOnly && cloneFishId(slotVoice(scoped)?.fishId || '') !== id) throw new Error('새 링크는 「이 칸에 적용」을 눌러 주세요. 정보도 함께 가져와요.');
+  if (scoped && !infoOnly) {
+    const said = await slotFromFish(scoped, id);
+    tools.toast(said || '이미 이 칸에서 쓰고 있어요'); tools.redraw(); return;
+  }
+  const known = ttsData().voices.find(v => v.fishId === id);
+  const info = known ?? await fetchFishVoice(id, ttsData().settings).catch(() => null);
+  if (sheet !== sheetRef || originalDraft !== draft || engine !== ttsEngine() || mode !== 'fish' || fishVoiceId(fishInput) !== id) return;
+  if (!info && infoOnly) throw new Error('Fish에서 정보를 불러오지 못했어요.');
+  const props = { name: info?.name || 'Fish ' + id.slice(0, 8), tags: [...(info?.tags || [])], gender: info?.gender ?? 'unknown', languages: [...(info?.languages || [])] };
+  if (draft && infoOnly) {
+    Object.assign(draft, props, { tags: props.tags.join(', '), languages: props.languages.join(', ') });
+    const current = scoped && slotVoice(scoped);
+    if (scoped && current) await saveSlotDetails(scoped, { ...current, ...props });
+  } else if (draft) {
+    const made: TtsVoice = { ...props, key: uuid(), fishId: localId(id), folder: inside };
+    if (draft.name.trim()) made.name = draft.name.trim();
+    if (draft.gender === 'female' || draft.gender === 'male') made.gender = draft.gender;
+    if (draft.tags.trim()) made.tags = list(draft.tags);
+    if (draft.languages.trim()) made.languages = list(draft.languages);
+    voices().push(made);
+    draft = null; editing = made.key;
+    await saveTtsData(); if (sheet === sheetRef) tools.close();
+  } else {
+    const voice = byKey(editing);
+    if (!voice) return;
+    if (infoOnly && cloneFishId(voice.fishId) !== id) throw new Error('새 링크는 「이 목소리로 교체」로 적용해 주세요.');
+    Object.assign(voice, props, { fishId: localId(id) });
+    delete voice.caption; delete voice.error;
+    await saveTtsData();
+  }
+  tools.toast(infoOnly ? '정보를 채웠어요' : 'Fish 목소리를 저장했어요'); tools.redraw();
+}
+
+export function sourceAction(name: string, tools: ListTools): boolean {
+  const fail = (error: unknown) => tools.toast(String((error as Error)?.message || error).slice(0, 160));
+  if (mode === 'fish' && local() && ['정보 채우기', '이 목소리로 교체', '이 칸에 적용', '넣기'].includes(name)) {
+    void useFish(tools, name === '정보 채우기').catch(fail);
+    return true;
+  }
+  if (scoped && draft && name === '서버 ID 적용') {
+    const id = draft.fishId.trim();
+    if (!id || /^https?:/i.test(id)) { tools.toast('서버 목소리 ID를 적어 주세요. Fish 링크는 Fish Audio에서 넣어요.'); return true; }
+    let voice = voices().find(v => v.fishId === id);
+    if (!voice) {
+      voice = { key: uuid(), fishId: id, name: id, tags: [], gender: 'unknown', folder: '' };
+      voices().push(voice);
+    }
+    void setSlot(scoped, voice.key).then(() => tools.redraw(), fail);
+    return true;
+  }
+  if (scoped && draft && ['내 파일에서 고르기', '주소에서 받기', '설명으로 만들기', '일본어로', '영어로'].includes(name)) {
+    return VOICE_LIST.sheetAct?.(name, tools) === true;
+  }
+  return false;
+}
+
+// Capture the destination before opening a file picker or waiting for a server.
+function creationTarget(tools: ListTools) {
+  const engine = ttsEngine(), slot = scoped, old = editing, sheet = sheetRef;
+  const original = !draft && local() ? byKey(editing) : undefined;
+  const from = draft || (original && { ...fields(original), ...recording });
+  if (!from) return;
+  const finish = async (made: TtsVoice): Promise<void> => {
+    if (engine === 'irodori' || engine === 'qwen3') {
+      const list = engine === 'irodori' ? ttsData().irodoriVoices : ttsData().qwen3Voices;
+      if (original && list.includes(original) && original.fishId === from.fishId) {
+        original.fishId = made.fishId;
+        original.caption = made.caption;
+        delete original.error;
+      } else list.push(made);
+      if (slot && engine === ttsEngine() && slotKey(slot) === old) await setSlot(slot, made.key);
+      else await saveTtsData();
+    }
+    if (!slot && sheetRef === sheet && !original) { draft = null; editing = made.key; tools.close(); }
+    tools.toast(`「${made.name}」 목소리를 만들었어요`); tools.redraw();
+  };
+  return { from, finish, engine };
 }
 
 export const VOICE_LIST: Provider = {
@@ -299,7 +409,8 @@ export const VOICE_LIST: Provider = {
   pick(id) { if (!id.startsWith(FOLDER)) return false; inside = id.slice(FOLDER.length); return true; },
   open(id) {
     editing = byKey(id) ? id : '';
-    draft = editing ? null : { name: '', gender: 'unknown', tags: '', fishId: '', languages: '', caption: '', cloneUrl: '', cloneWords: '' };
+    scoped = undefined; sheetRef = undefined;
+    draft = editing ? null : blank();
   },
   act(name, tools: ListTools) {
     const fail = (error: unknown): void => tools.toast(String((error as Error)?.message || error).slice(0, 140));
@@ -411,17 +522,28 @@ export const VOICE_LIST: Provider = {
       const voice = draft ? null : byKey(editing), from = (draft ? draft.caption : voice?.caption || '').trim();
       if (!from) { tools.toast('어떤 목소리에 설명을 먼저 적어 주세요'); return true; }
       tools.toast(`${name} 옮기는 중…`);
+      const original = draft, slot = scoped;
       void translateCaption(from, name === '일본어로' ? 'Japanese' : 'English').then(async text => {
-        if (draft) draft.caption = text;
+        if (original !== draft || slot !== scoped) return;
+        if (draft) {
+          draft.caption = text;
+          const selected = slot && slotVoice(slot);
+          if (slot && selected && selected.key === editing) await saveSlotDetails(slot, { ...selected, caption: text });
+        }
         else if (voice) { voice.caption = text; await saveTtsData(); }
         tools.toast(`${name} 옮겼어요`); tools.redraw();
       }, fail);
       return true;
     }
     // 녹음으로 복제 · 내 파일에서 / 주소에서: the recording goes to the server, the new voice is listed and opened.
-    if (draft && (name === '내 파일에서 고르기' || name === '주소에서 받기')) {
-      const from = draft;
-      const take = (audio: ArrayBuffer, fileName: string): Promise<void> => cloneFrom(audio, fileName, from).then(made => { draft = null; editing = made.key; tools.close(); tools.toast(`「${made.name}」 목소리를 복제했어요 · 서버 voices 폴더에 저장됨`); tools.redraw(); });
+    if (name === '내 파일에서 고르기' || name === '주소에서 받기') {
+      const destination = creationTarget(tools);
+      if (!destination) return false;
+      const { from, finish, engine } = destination;
+      const take = async (audio: ArrayBuffer, fileName: string): Promise<void> => {
+        if (engine !== ttsEngine()) throw new Error('엔진이 변경되어 복제를 취소했어요.');
+        await finish(await cloneFrom(audio, fileName, from));
+      };
       if (name === '내 파일에서 고르기') void tools.file('audio/*,.mp3,.wav,.flac,.m4a,.ogg').then(async file => { if (!file) return; tools.toast('녹음을 서버에 올리는 중…'); await take(await file.arrayBuffer(), file.name); }).catch(fail);
       else { tools.toast('녹음을 받는 중…'); void recordingAt(from.cloneUrl).then(audio => take(audio, from.cloneUrl.split(/[?#]/)[0]!.split('/').pop() || 'voice.mp3')).catch(fail); }
       return true;
@@ -432,14 +554,18 @@ export const VOICE_LIST: Provider = {
       return true;
     }
     // 설명으로 만들기: the engine makes a new voice from the words (Gemini at Google, Irodori on its server).
-    if (name === '설명으로 만들기' && draft) {
-      const title = draft.name.trim(), caption = draft.caption.trim();
+    if (name === '설명으로 만들기') {
+      const destination = creationTarget(tools);
+      if (!destination) return false;
+      const { from, finish } = destination;
+      const title = from.name.trim(), caption = from.caption.trim();
       if (!title || !caption) { tools.toast('이름과 어떤 목소리인지 적어 주세요'); return true; }
       tools.toast('목소리를 만드는 중…');
-      void designFrom(title, caption, draft).then(made => { draft = null; editing = made.key; tools.close(); tools.toast(`「${made.name}」 만들었어요`); tools.redraw(); }, fail);
+      void designFrom(title, caption, from).then(finish).catch(fail);
       return true;
     }
     if (name === '넣기' && draft) {
+      if (local() && /^https?:/i.test(draft.fishId)) { tools.toast('목소리 종류에서 Fish Audio를 골라 링크를 넣어 주세요'); return true; }
       const id = idOf(draft.fishId), title = draft.name.trim();
       if (!id || !title) { tools.toast('이름과 가져올 곳을 적어 주세요'); return true; }
       const made: TtsVoice = { key: uuid(), name: title, fishId: id, tags: list(draft.tags), gender: draft.gender === 'female' || draft.gender === 'male' ? draft.gender : 'unknown', folder: inside, languages: list(draft.languages).map(code => code.toLowerCase()) };
@@ -475,5 +601,5 @@ export const VOICE_LIST: Provider = {
   isOn: id => { const voice = byKey(id); return voice ? !voice.off : undefined; },
   setOn: async (ids, on) => { const keys = new Set(ids); for (const voice of voices()) if (keys.has(voice.key)) { if (on) delete voice.off; else voice.off = true; } await saveTtsData(); },
   addFolder: async name => { const title = name.trim().slice(0, 80); if (!title) throw new Error('폴더 이름을 적어 주세요'); if (!ttsData().folders.includes(title)) ttsData().folders.push(title); await saveTtsData(); return title; },
-  foot: () => (draft ? (voiceDesigns() ? [['▶ 듣기'], ['설명으로 만들기'], ['넣기', 'pri']] : [['▶ 듣기'], ['넣기', 'pri']]) : [['▶ 듣기', 'pri'], ...(voiceFish() ? [['나레이션으로'] as [string]] : []), ['삭제', 'bad']]),
+  foot: () => (draft ? (voiceMode() === 'fish' ? [['넣기', 'pri']] : voiceDesigns() && (!local() || mode === 'design') ? [['▶ 듣기'], ['설명으로 만들기'], ['넣기', 'pri']] : [['▶ 듣기'], ['넣기', 'pri']]) : [['▶ 듣기', 'pri'], ...(voiceMode() === 'design' && voiceDesigns() ? [['설명으로 만들기'] as [string]] : []), ...(voiceFish() ? [['나레이션으로'] as [string]] : []), ['삭제', 'bad']]),
 };

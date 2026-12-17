@@ -207,6 +207,7 @@ export interface TtsSettings {
    * for none) and the Fish model. Used only for a line spoken with that default voice, and only where the card left
    * the same thing empty. (The narration's are on the global narrator card, as 1.x keeps them.)
    */
+  defaultVoiceDetails?: Partial<Record<TtsSettings['engine'], Partial<Record<VoiceSlot | 'narration', Pick<TtsVoice, 'key' | 'name' | 'gender' | 'tags' | 'languages' | 'caption'>>>>>;
   defaultVoiceStyle?: Partial<Record<VoiceSlot, { rate?: number; language?: string; model?: string }>>;
   /**
    * Irodori-TTS-Server: self-hosted, the OpenAI speech API, Japanese only. `voice` is the server's voice every line

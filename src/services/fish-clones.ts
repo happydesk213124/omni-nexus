@@ -7,7 +7,8 @@ import { listQwen3Voices, qwen3Base } from '../providers/tts/qwen3';
 import { fishKindFill, saveTtsData, ttsData } from '../storage/tts-store';
 
 type Local = 'irodori' | 'qwen3';
-const localId = (id: string) => 'omni-fish-' + id;
+export const cloneFishId = (input: string): string => /^omni-fish-([0-9a-f]{32})$/i.exec(input)?.[1]?.toLowerCase() || '';
+export const localId = (id: string) => 'omni-fish-' + id;
 const linkKey = (v: TtsVoice) => 'fish-ref:' + fishVoiceId(v.fishId) + ':' + v.key;
 const library = (engine: Local) => engine === 'irodori' ? ttsData().irodoriVoices : ttsData().qwen3Voices;
 
@@ -66,8 +67,8 @@ const registrations = new Map<string, Promise<string>>();
 export async function resolveFishClone(settings: TtsSettings, voice: string): Promise<string> {
   const engine = settings.engine;
   if (engine !== 'irodori' && engine !== 'qwen3') return voice;
-  const id = /^omni-fish-([0-9a-f]{32})$/.exec(voice)?.[1];
-  if (!id || !library(engine).some(v => v.key.startsWith('fish-ref:' + id + ':') && v.fishId === voice)) return voice;
+  const id = cloneFishId(voice);
+  if (!id || !library(engine).some(v => v.fishId === voice)) return voice;
   const key = JSON.stringify([engine, settings[engine].url, voice]);
   let pending = registrations.get(key);
   if (!pending) {

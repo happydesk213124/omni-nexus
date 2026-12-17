@@ -2,6 +2,7 @@ import type { TtsCharacter, TtsSettings, TtsVoice, VoiceSlot } from '../core/tts
 import { uuid } from '../core/util/text';
 import { KIND_SLOTS, slotEmoji, slotGender, slotName, type KindSlot } from '../domain/tts/default-slots';
 import { fishVoiceId } from '../domain/tts/library';
+import { cloneFishId, localId } from '../services/fish-clones';
 import { fetchFishVoice } from '../providers/tts/fish';
 import { bindVoice, boundVoiceKey, OWN_ENGINE_NAME, ownVoiceEngine } from '../domain/tts/engine-voice';
 import { fishKindFill, saveTtsData, ttsData, ttsEngine, ttsEngineVoices, updateTtsSettings } from '../storage/tts-store';
@@ -45,13 +46,28 @@ export function slotKey(slot: Slot): string {
   const card = narrator();
   return ownVoiceEngine(engine) ? (card ? boundVoiceKey(card, engine) : '') : (card?.voiceKey || ttsData().settings.narrationVoice || '');
 }
-export const slotVoice = (slot: Slot): TtsVoice | undefined => { const key = slotKey(slot); return key ? ttsEngineVoices().find(voice => voice.key === key) : undefined; };
+export function slotVoice(slot: Slot): TtsVoice | undefined {
+  const key = slotKey(slot);
+  if (!key) return;
+  const original = ttsEngineVoices().find(voice => voice.key === key);
+  const overlay = ttsData().settings.defaultVoiceDetails?.[ttsEngine()]?.[slot];
+  return original ? { ...original, ...(overlay?.key === key ? overlay : {}), fishId: original.fishId } : undefined;
+}
+
+export async function saveSlotDetails(slot: Slot, voice: TtsVoice): Promise<void> {
+  if (slotKey(slot) !== voice.key) return;
+  const { key, name, gender, tags, languages, caption } = voice;
+  const all = ttsData().settings.defaultVoiceDetails, engine = ttsEngine();
+  await updateTtsSettings({ defaultVoiceDetails: { ...all, [engine]: { ...all?.[engine], [slot]: { key, name, gender, tags, languages, caption } } } });
+}
 /** What a slot's row shows at its end: the voice's name, or that none is chosen. */
 export const slotState = (slot: Slot): string | [string, string] => slotVoice(slot)?.name.split(' · ')[0] ?? ['off', '정하지 않음'];
 
 /** Gives a slot a voice (a key of the engine's list); '' takes it away. */
 export async function setSlot(slot: Slot, key: string): Promise<void> {
   const engine: Engine = ttsEngine(), data = ttsData();
+  const details = data.settings.defaultVoiceDetails?.[engine];
+  if (details && slotKey(slot) !== key) delete details[slot];
   if (slot !== 'narration') {
     const all = { ...(data.settings.defaultVoices ?? {}) }, mine = { ...(all[engine] ?? {}) };
     if (key) mine[slot] = key; else delete mine[slot];
@@ -71,27 +87,34 @@ export async function setSlot(slot: Slot, key: string): Promise<void> {
  * id is taken; one the list has not is put into it first (named by Fish's own record of it, where that can be read),
  * since a slot holds a voice of the list. Says what was done, '' when nothing changed.
  */
+let sourceRequest = 0;
 export async function slotFromFish(slot: Slot, input: string): Promise<string> {
-  if (!ready() || ttsEngine() !== 'fish' || !input.trim()) return '';
+  if (!ready() || !['fish','irodori','qwen3'].includes(ttsEngine()) || !input.trim()) return '';
   const id = fishVoiceId(input);
   if (!id) throw new Error('Fish 목소리 ID나 fish.audio 링크를 적어 주세요');
-  if (slotVoice(slot)?.fishId === id) return '';
-  const data = ttsData();
-  const known = data.voices.find(one => one.fishId === id);
+  const data = ttsData(), engine = ttsEngine(), before = slotKey(slot);
+  const request = ++sourceRequest;
+  const target = engine === 'fish' ? id : localId(id);
+  if (slotVoice(slot)?.fishId === target) return '';
+  const known = ttsEngineVoices().find(one => one.fishId === target);
   let voice: TtsVoice;
   if (known) voice = known;
   else {
-    const info = await fetchFishVoice(id, data.settings).catch(() => null);
+    const info = data.voices.find(v => v.fishId === id) ?? await fetchFishVoice(id, data.settings).catch(() => null);
+    if (request !== sourceRequest || engine !== ttsEngine() || slotKey(slot) !== before) return '';
     const gender = info?.gender === 'female' || info?.gender === 'male' ? info.gender : slot === 'narration' ? 'unknown' : slotGender(slot);
-    voice = { key: uuid(), name: info?.name || `Fish ${id.slice(0, 8)}`, fishId: id, tags: info?.tags ?? [], gender, folder: '', languages: info?.languages ?? [] };
-    data.voices.push(voice);
-    await saveTtsData();
+    voice = { key: uuid(), name: info?.name || `Fish ${id.slice(0, 8)}`, fishId: target, tags: [...(info?.tags ?? [])], gender, folder: '', languages: [...(info?.languages ?? [])] };
+    ttsEngineVoices().push(voice);
   }
   await setSlot(slot, voice.key);
   return !known ? `「${voice.name}」 목록에 넣고 이 칸의 목소리로 정했어요` : `「${voice.name}」 이 칸의 목소리로 정했어요`;
 }
 /** The fish.audio page of the voice a slot holds ('' for none, or another engine's). */
-export const slotPage = (slot: Slot | undefined): string => { const id = slot && ready() && ttsEngine() === 'fish' ? fishVoiceId(slotVoice(slot)?.fishId || '') : ''; return id ? `https://fish.audio/m/${id}/` : ''; };
+const sourceId = (slot: Slot): string => {
+  const id = slotVoice(slot)?.fishId || '';
+  return ttsEngine() === 'fish' ? fishVoiceId(id) : cloneFishId(id);
+};
+export const slotPage = (slot: Slot | undefined): string => { const id = slot && ready() ? sourceId(slot) : ''; return id ? `https://fish.audio/m/${id}/` : ''; };
 
 /**
  * The 기본 목소리 tab of the voice list: one tile per slot, the voice it holds as its words. `find`: the search box,
@@ -174,17 +197,23 @@ export async function slotsFromFile(text: string): Promise<string> {
   const rows = file.slots as Record<string, { name?: unknown; fishId?: unknown; gender?: unknown; tags?: unknown; languages?: unknown }>;
   const words = (value: unknown): string[] => (Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : []);
   const picks: Partial<Record<Slot, string>> = {};
+  const details: NonNullable<TtsSettings['defaultVoiceDetails']>[Engine] = {};
   let added = 0, missed = 0;
   for (const [slot] of EVERY) {
     const row = rows[slot], id = typeof row?.fishId === 'string' ? row.fishId.trim() : '';
     if (!id) continue;
     let voice = ttsEngineVoices().find(one => one.fishId === id);
-    if (!voice && engine === 'fish') {
+    if (!voice && (engine === 'fish' || ((engine === 'irodori' || engine === 'qwen3') && cloneFishId(id)))) {
       const gender = row!.gender === 'female' || row!.gender === 'male' ? row!.gender : 'unknown';
       voice = { key: uuid(), name: typeof row!.name === 'string' && row!.name.trim() ? row!.name.trim() : `Fish ${id.slice(0, 8)}`, fishId: id, tags: words(row!.tags), gender, folder: '', languages: words(row!.languages) };
-      data.voices.push(voice); added++;
+      ttsEngineVoices().push(voice); added++;
     }
-    if (voice) picks[slot] = voice.key; else missed++;
+    if (!voice) { missed++; continue; }
+    picks[slot] = voice.key;
+    if (typeof row?.name === 'string' && Array.isArray(row.tags)) {
+      details[slot] = { key: voice.key, name: row.name, tags: words(row.tags), languages: words(row.languages),
+        gender: row.gender === 'female' || row.gender === 'male' ? row.gender : 'unknown' };
+    }
   }
   if (!Object.keys(picks).length) throw new Error(missed ? '파일의 목소리가 지금 목록에 하나도 없어요' : '파일에 기본 목소리가 없어요');
   if (added) await saveTtsData();
@@ -192,8 +221,9 @@ export async function slotsFromFile(text: string): Promise<string> {
   for (const [slot] of EVERY) if (slot !== 'narration' && picks[slot]) mine[slot] = picks[slot];
   const patch: Partial<TtsSettings> = { defaultVoices: { ...(data.settings.defaultVoices ?? {}), [engine]: mine } };
   if (file.style && typeof file.style === 'object') patch.defaultVoiceStyle = file.style as NonNullable<TtsSettings['defaultVoiceStyle']>;
-  await updateTtsSettings(patch);
   if (picks.narration) await setSlot('narration', picks.narration);
+  patch.defaultVoiceDetails = { ...data.settings.defaultVoiceDetails, [engine]: details };
+  await updateTtsSettings(patch);
   return `기본 목소리 ${Object.keys(picks).length}칸을 불러왔어요${added ? ` · 목록에 없던 목소리 ${added}개를 넣었어요` : ''}${missed ? ` · 목록에 없어 건너뛴 칸 ${missed}칸` : ''}`;
 }
 /** How many of Fish's 48 kinds hold a voice: 기본 목소리만 쓰기, switched on the first time, fills them by itself and says how many. */
@@ -227,7 +257,7 @@ addStore('dfv', {
     const style = styleOf(openSlot);
     // source: the Fish id of the voice the slot holds (its sheet's 가져올 곳). Written by slotFromFish, not here: a new
     // voice may have to be put in the list first, and what was done is said.
-    return { rate: style.rate === undefined ? '' : String(style.rate), language: style.language || '', model: style.model || '', source: ttsEngine() === 'fish' ? slotVoice(openSlot)?.fishId || '' : '' };
+    return { rate: style.rate === undefined ? '' : String(style.rate), language: style.language || '', model: style.model || '', source: sourceId(openSlot) };
   },
   set: async patch => {
     const slot = openSlot;
