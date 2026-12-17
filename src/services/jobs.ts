@@ -1230,8 +1230,6 @@ async function runJob(jobId: string): Promise<void> {
         ?? (rec?.id ? noteWearById.get(String(rec.id)) : undefined)
         ?? noteWearByName.get(String(name || '').toLowerCase());
     };
-    applyWearContinuityToShots(shots, wearPrev);
-
     applyCreatedCostumesToShots(
       shots,
       createdCostumeWearByName(collectCostumePairs({
@@ -1249,6 +1247,12 @@ async function runJob(jobId: string): Promise<void> {
       const { costumes, active_costume } = ensureCostumes(rec);
       return costumes[active_costume]?.name ?? active_costume;
     });
+    // Layout needs a wardrobe preview. Keep omitted states on the real comic cast unset
+    // until earlier panels have had a chance to change them.
+    const wearPreview = shots.map(shot => isComicShot(shot)
+      ? { ...shot, characters: shot.characters?.map(ch => ({ ...ch })) }
+      : shot);
+    applyWearContinuityToShots(wearPreview, wearPrev);
     let sessionLocation = '';
     try {
       sessionLocation = cleanText((await getSessionAuthorNote(noteSessionId) as { location?: unknown }).location, 800);
@@ -1301,7 +1305,7 @@ async function runJob(jobId: string): Promise<void> {
         });
         if (await cancelJobIfStale(jobId, 'superseded during comic layout')) return;
         const assigned = await fillComicPagesForShots({
-          shots,
+          shots, wearPreview,
           roster,
           assistantText: request.assistant_text,
           sessionId,

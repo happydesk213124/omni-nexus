@@ -14,7 +14,7 @@ import {
 } from '../domain/comic/costume.ts';
 import { comicProseBlockForLlm } from '../domain/comic/llm-prose.ts';
 import { effectiveComicLlmBatch } from '../domain/comic/params.ts';
-import { assignComicPagesToShots, attachInlineComicPages, parseComicPages, type ComicPage } from '../domain/comic/page.ts';
+import { assignComicPagesToShots, attachInlineComicPages, shotKeepsComicSlots, parseComicPages, type ComicPage } from '../domain/comic/page.ts';
 import { resolveShotAspect } from '../domain/nai-meta/aspect.ts';
 import { callLlm } from './llm-call.ts';
 import { getConfig } from './context.ts';
@@ -78,6 +78,7 @@ async function callComicLlm(user: string, extraNote: string, sessionId: unknown,
 
 export async function fillComicPagesForShots(args: {
   shots: TaggedShot[];
+  wearPreview?: TaggedShot[];
   roster: CharacterRecord[];
   assistantText: unknown;
   sessionId?: unknown;
@@ -90,11 +91,12 @@ export async function fillComicPagesForShots(args: {
   const card = getConfig().card || {};
   const note = cleanText(card.comic_author_note, 8000);
   const batch = effectiveComicLlmBatch(card);
-  const already = attachInlineComicPages(shots);
+  // flattenShots already attached inline pages. Reattaching would seed the first cut from the last cut.
+  const already = args.wearPreview ? new Set<number>() : attachInlineComicPages(shots);
   const comicIdx: number[] = [];
   for (let i = 0; i < shots.length; i += 1) {
     if (String(shots[i]?.kind || '').toLowerCase() !== 'comic') continue;
-    if (already.has(i)) continue;
+    if (already.has(i) || shotKeepsComicSlots(shots[i])) { already.add(i); continue; }
     comicIdx.push(i);
   }
   if (!comicIdx.length) return already;
@@ -110,7 +112,7 @@ export async function fillComicPagesForShots(args: {
       `aspect: ${resolveShotAspect(shot.aspect)} (locked by the first tagger — copy this, do not change it)`,
       `cast: ${names.join(', ') || '(none)'}`,
       `prev_location: ${cleanText(shot.location, 800) || '(none)'}`,
-      rosterBlock(names, roster, shot.characters || []),
+      rosterBlock(names, roster, (args.wearPreview?.[i] ?? shot).characters || []),
       `## prose\n${prose || '(empty)'}`,
     ].join('\n');
   };
@@ -136,7 +138,7 @@ export async function fillComicPagesForShots(args: {
       args.signal,
     );
   }
-  const assigned = assignComicPagesToShots(shots, pages);
+  const assigned = assignComicPagesToShots(shots, pages, comicIdx);
   for (const i of already) assigned.add(i);
   return assigned;
 }

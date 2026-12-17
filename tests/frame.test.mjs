@@ -83,6 +83,22 @@ test('no frame, or full: the caption is what it always was', () => {
   }
 });
 
+test('upper carries lower clothing state without lower features, only upper and face stay cropped', () => {
+  for (const who of [woman, man]) {
+    for (const [wear_state, effect] of [['bottomless','bottomless'], ['bottom_half','clothes pull']]) {
+      const upper = caption(who, { frame: 'upper', wear_state });
+      assert.ok(has(upper, effect), upper);
+      assert.ok(hasNone(upper, 'thighs', 'tail', 'penis', 'pussy', 'anus'), upper);
+      assert.equal(has(upper, who === woman ? 'skirt' : 'jeans'), wear_state === 'bottom_half');
+      for (const frame of ['only upper', 'face']) {
+        const cropped = caption(who, { frame, wear_state });
+        assert.ok(hasNone(cropped, effect, 'skirt', 'jeans', 'nsfw'), cropped);
+      }
+    }
+  }
+  assert.ok(hasNone(caption(woman, {frame:'face',wear_state:'topless'}),'topless','nipples'));
+});
+
 test('a framing sends the saved looks of what it shows, and nothing of the rest', () => {
   const shot = frame => caption(woman, { action: 'arms crossed', expression: 'smile', frame });
   const chest = shot('chest');

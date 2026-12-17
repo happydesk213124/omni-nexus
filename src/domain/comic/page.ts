@@ -290,8 +290,7 @@ function comicShotIndexes(shots: readonly TaggedShot[]): number[] {
 }
 
 /** Match page.shot_index to a comic shot; leftover pages fill remaining comics in order. */
-export function assignComicPagesToShots(shots: TaggedShot[], pages: readonly ComicPage[]): Set<number> {
-  const comicIdx = comicShotIndexes(shots);
+export function assignComicPagesToShots(shots: TaggedShot[], pages: readonly ComicPage[], comicIdx = comicShotIndexes(shots)): Set<number> {
   const assigned = new Set<number>();
   const usedPages = new Set<number>();
 

@@ -111,6 +111,50 @@ test('streaming blocks of one reply carry wear_state and location on: a block th
   assert.equal((await note()).location,'bedroom, indoor','and its last stated place, whichever block finished last');
 });
 
+test('comic blocks carry the last stated cut outfit forward without changing earlier cuts',async()=>{
+  const f=await fixture();
+  Object.assign(f.api.getConfig().card,{stream_inline_tags:true,comic_gen:'on',comic_gen_ratio:100,stream_fill_looks:false});
+  const story='First narrative paragraph long enough for generating images.';
+  const page=(...people)=>({kind:'comic',comic_page:{cuts:people.map(person=>({base:'office',characters:[{name:'Sera',frame:'full',...person}]}))}});
+  const pages=[page({}, {wear_state:'bottom_half'}, {frame:'face',wear_state:'bottomless'}),page({frame:'upper'},{}),page({wear_state:'clothed'}),page({})];
+  const reply=[story,...pages.map((p,i)=>'[[inx'+(i+1)+']]'+JSON.stringify(p)+'[[/inx'+(i+1)+']]')].join('\n');
+  await risuai.setCharacterToIndex(0,{chaId:'c',name:'C',chats:[{id:'chat',isStreaming:true,message:[{role:'char',chatId:'m',data:reply}]}]});
+  await f.api.upsertCharacter('c',{name:'Sera',gender:'girl',appearance:'red hair, thick thighs',attire:'white shirt',bottoms:'black skirt'});
+  const ids=[], captions=[];
+  for(const [i,p] of pages.entries()){
+    const {job_id}=await f.api.createJob({...f.request,assistant_text:story,stream_line_start:1,stream_line_end:1,inline_block:i+1,inline_tagged:{scenes:[{shots:[{...p,line:1}]}]}});
+    ids.push(job_id);
+    await f.wait(job_id,j=>j.progress.phase==='waiting_output');
+    captions.push(f.host.naiRequests.filter(r=>r.kind==='generate').at(-1).body.parameters.v4_prompt.caption.char_captions.map(c=>c.char_caption));
+  }
+  await f.commit(ids[0],{job_ids:ids});
+  for(const id of ids)await f.wait(id,j=>j.state==='done');
+  assert.match(captions[1][1],/bottomless/);
+  assert.match(captions[1][0],/bottomless/);
+  assert.doesNotMatch(captions[1][0],/thighs|pussy|skirt/);
+  assert.match(captions[0][0],/black skirt/);
+  assert.match(captions[0][1],/clothes pull/);
+  assert.doesNotMatch(captions[0][2],/bottomless|skirt/);
+  assert.match(captions[3][0],/black skirt/);
+  assert.doesNotMatch(captions[3][0],/bottomless/);
+});
+
+test('separately planned comic pages inherit cut changes over provisional cast defaults',async()=>{
+  const f=await fixture();
+  Object.assign(f.api.getConfig().card,{comic_gen:'on',comic_gen_ratio:100,comic_llm_batch:'once',stream_lines_image_max:2});
+  await f.api.upsertCharacter('c',{name:'Sera',gender:'girl',appearance:'red hair',bottoms:'black skirt'});
+  const shots=[1,2].map(line=>({line,kind:'comic',characters:[{name:'Sera'}]}));
+  const pages=[{wear_state:'bottom_half'},{}].map((change,shot_index)=>({shot_index,cuts:[{base:'office',characters:[{name:'Sera',...change}]}]}));
+  f.host.setLlmReply(JSON.stringify({scenes:[{shots}],pages}));
+  const job=await f.api.createJob({...f.request,stream_line_start:1,stream_line_end:2});
+  await f.wait(job.job_id,j=>j.progress.phase==='waiting_output');
+  const prompts=f.host.naiRequests.filter(r=>r.kind==='generate').map(r=>r.body.parameters.v4_prompt.caption.char_captions[0].char_caption);
+  await f.commit(job.job_id);
+  await f.wait(job.job_id,j=>j.state==='done');
+  assert.equal(prompts.length,2);
+  for(const prompt of prompts)assert.match(prompt,/clothes pull/);
+});
+
 test('the session note rides the bake write: no chat write of its own once a reply is done',{timeout:15000},async()=>{
   const f=await fixture();Object.assign(f.api.getConfig().card,{stream_inline_tags:true,image_min:3,image_max:3});
   const first='First narrative paragraph long enough for generating images.';

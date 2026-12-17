@@ -806,7 +806,8 @@ function composeCaption(
   const body = wearBody(gender, !!penis, !!breastSize);
   // A part shown only in spots (세부 부위) bares only what is on them: an armpit close-up no nipples, a thigh close-up
   // nothing between the legs, an anus close-up the anus and not the rest.
-  const shows = { upper: !frame || frame.parts.has('upper'), lower: !frame || frame.parts.has('lower'),
+  // Upper carries the bottom garment's state. Anatomy still uses the actual visible spots.
+  const shows = { upper: !frame || frame.parts.has('upper'), lower: !frame || frame.parts.has('lower') || frame.names.includes('upper'),
     nipples: showsWhole(frame, 'upper'), genitals: showsSpot(frame, 'genitals'), anus: frame?.only?.get('lower')?.has('anus') === true };
   const inView = (part: FramePart): boolean => !frame || frame.parts.has(part);
   // Worn things are placed by what they are, not only by their slot: gloves in 상의 go with the hands, boots with the feet.

@@ -2,6 +2,7 @@ import type { JobRequest, TaggerResult } from '../core/types';
 import { cleanText } from '../core/util/text';
 import { parseWearState, type WearState } from '../domain/character/wear-state';
 import { costumePickReadable } from '../domain/character/costume';
+import { comicSlotToCharacter, readComicPageFromShot } from '../domain/comic/page';
 import { cleanLocationTags } from '../domain/tagging/location';
 
 /**
@@ -31,7 +32,10 @@ function replyKey(request: Partial<JobRequest>): string {
 /** The outfit each character of a shot states outright; left-out fields stay out. */
 export function statedOutfits(tagged: TaggerResult | null | undefined): StreamOutfit[] {
   const shot = tagged?.scenes?.[0]?.shots?.[0];
-  const chars = Array.isArray(shot?.characters) ? shot!.characters : [];
+  const cast = Array.isArray(shot?.characters) ? shot.characters : [];
+  // Apply the page cast first, then each explicit change in panel order. An omitted state never resets it.
+  const page = readComicPageFromShot(shot);
+  const chars = page ? [...cast, ...page.slots.map(comicSlotToCharacter)] : cast;
   const out: StreamOutfit[] = [];
   for (const ch of chars) {
     const name = cleanText(ch?.name, 200);
