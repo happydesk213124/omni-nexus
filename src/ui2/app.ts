@@ -42,7 +42,7 @@ import { runShell, shellCss, shellMarkup } from './shell.generated';
 import { act as backupAct, bundleOptions, loadBundles } from './backup';
 import { act as buttonAct, cacheNote, drawPicture } from './buttons';
 import { likenessSent, type SentLine } from './likeness';
-import { canFillSlots, defaultVoiceEngine, fillSlotsFromPresets, kindsFilled, showSlot, SLOT_ID, setSlot, slotEmptied, slotLabel, slotFromFish, slotLanguages, slotOf, slotPage, slotRates, slotScope, slotState, slotVoice } from './default-voices';
+import { canFillSlots, defaultVoiceEngine, fillSlotsFromPresets, kindsFilled, showSlot, SLOT_ID, setSlot, slotEmptied, slotLabel, slotFromFish, slotLanguages, slotOf, slotPage, slotRates, slotScope, slotState, slotVoice, type Slot } from './default-voices';
 import { ttsEngine } from '../storage/tts-store';
 import { audition } from '../tts-ui/common';
 import { act, body, confirm, done, seen, sheetBelow, slotNow, state, type Sheet, type Ui } from './sheets';
@@ -683,6 +683,21 @@ const HOOKS = {
     // A picture tapped again once it is the one picked (갤러리, 배경) opens it large, as its bar's 크게 보기 does: these
     // lists have no sheet to open, and the shell said 「아직 연결되지 않았어요」.
     if (api && (key === '갤러리' || key === '배경') && api.SEL[key] === id && !/^(folder|more):/.test(id) && LISTS[key]?.act(`${id} · 크게 보기`, tools(api, key))) return true;
+    // In a character picker, take the current voice from a default slot before the library can open its editor.
+    if (key === '목소리' && opened?.key === 'voices' && sheetBelow()?.key === 'char') {
+      const picker = opened;
+      const voiceKey = id.startsWith(SLOT_ID) ? slotVoice(id.slice(SLOT_ID.length) as Slot)?.key : id;
+      if (!voiceKey) { api?.toast('이 칸은 비어 있어요. 다른 목소리를 골라 주세요.'); return true; }
+      void chooseVoice(voiceKey).then(done => {
+        if (opened !== picker) return;
+        if (!done) { api?.toast('캐릭터 카드나 목소리를 찾지 못했어요'); return; }
+        api?.closeLayer('back');
+        const overridden = read('tts:defaultOnly') && read('tts:defaultOverCard');
+        api?.toast(overridden ? '저장했어요. 재생에는 「목소리를 정한 캐릭터도」 설정이 우선해요.' : '목소리를 정했어요');
+        api?.redraw();
+      }).catch(() => api?.toast('목소리를 저장하지 못했어요'));
+      return true;
+    }
     // Picking for a slot: the slots themselves are no voice to pick.
     if (key === '목소리' && id.startsWith(SLOT_ID) && opened?.key === 'voices' && sheetBelow()?.key === 'defVoice') { api?.toast('여 · 남 · 전체 탭에서 목소리를 골라요'); return true; }
     // 목소리 › 기본 목소리: a slot's tile opens its sheet, as a character's 목소리 tab.
@@ -691,11 +706,6 @@ const HOOKS = {
     if (key === '목소리' && opened?.key === 'voices' && sheetBelow()?.key === 'defVoice' && !id.startsWith(SLOT_ID)) {
       const slot = slotOf(String(sheetBelow()?.arg || ''));
       if (slot) void setSlot(slot, id).then(() => { api?.closeLayer('back'); api?.toast('기본 목소리를 정했어요'); api?.redraw(); });
-      return true;
-    }
-    // The voice list opened from a character's sheet: a tap gives that voice to the character and goes back.
-    if (key === '목소리' && opened?.key === 'voices' && sheetBelow()?.key === 'char') {
-      void chooseVoice(id).then(done => { if (done) { api?.closeLayer('back'); api?.toast('목소리를 정했어요'); api?.redraw(); } });
       return true;
     }
     return false;
