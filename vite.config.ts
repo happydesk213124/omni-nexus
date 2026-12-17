@@ -1006,6 +1006,7 @@ const VENDOR_CURATION_PANEL_PATCH =
           <ul style="margin:10px 0 0;padding-left:18px;line-height:1.55;color:#c9d4e6;font-size:13px">
             <li><strong>옷 상태</strong>: upper 구도에 하의 상태를 반영하고 하체 외형은 제외해요. 만화에서 다음 페이지로 넘어가도 이전 옷 상태가 이어져요.</li>
             <li><strong>내 시점</strong>: 삽화와 만화의 시점 규칙을 통일하고, 시점 인물이 다른 등장인물의 자리를 차지하지 않도록 했어요.</li>
+            <li><strong>만화와 내 시점 비율</strong>을 보고 AI가 어울리는 장면을 골라요. 만화 컷에도 내 시점을 쓸 수 있어요. 플러그인이 따로 추첨하거나 비율에 맞춰 결과를 바꾸지 않아 실제 비율은 설정과 다를 수 있어요.</li>
             <li><strong>만화 태거와 작가의 노트</strong>: 컷별 구도와 인물 배치, 대사 처리 지침을 정리했어요. 만화 비율이 0%면 만화용 지침을 생략해요.</li>
             <li><strong>예제</strong>: 퀄리티 향상 예제 2종과 모든 이미지 만화 생성 예제를 갱신했어요. 직접 수정한 문구는 유지해요.</li>
           </ul>
