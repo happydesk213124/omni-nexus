@@ -3,6 +3,7 @@
  * keep artist:* (with emphasis), quality / illustration / collaboration / bad anatomy
  * tokens (with emphasis), drop everything else. Negative is kept separately as-is.
  */
+import { optionalNaiSampler } from '../nai/samplers.ts';
 import { stripPersonCountTags } from '../character/tags.ts';
 import { joinTags } from '../../core/util/text.ts';
 import { negativeFromNaiMetadata } from './from-metadata.ts';
@@ -45,6 +46,9 @@ export function filterStylePresetPositive(prompt: unknown): string {
 export interface StylePresetFromMeta {
   positive: string;
   negative: string;
+  steps: number | null;
+  sampler: string | null;
+  scheduler: string | null;
   cfg_scale: number | null;
   cfg_rescale: number | null;
 }
@@ -67,7 +71,7 @@ function parseMaybeJson(value: unknown): unknown {
 }
 
 function numOrNull(value: unknown): number | null {
-  if (value == null || value === '') return null;
+  if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
 }
@@ -79,20 +83,13 @@ export function styleFieldsFromNaiMetadata(
   positivePrompt: string,
   opts?: { filterTags?: boolean },
 ): StylePresetFromMeta {
-  let root = parseMaybeJson(meta);
-  const rootObj = asRecord(root);
-  let comment = rootObj ? parseMaybeJson(rootObj.Comment ?? rootObj.comment) : null;
-  const commentObj = asRecord(comment) || rootObj;
-
+  const root = asRecord(parseMaybeJson(meta));
+  const comment = asRecord(parseMaybeJson(root?.Comment ?? root?.comment));
+  // A partial recipe must not inherit the replay parser's default steps or sampler.
+  const data = { ...root, ...asRecord(root?.parameters), ...comment };
   const neg = negativeFromNaiMetadata(meta);
-
-  // NovelAI Comment uses `scale` for Prompt Guidance; also accept cfg_scale.
-  const cfg_scale = numOrNull(
-    commentObj?.scale ?? commentObj?.cfg_scale ?? commentObj?.cfgScale ?? rootObj?.scale,
-  );
-  const cfg_rescale = numOrNull(
-    commentObj?.cfg_rescale ?? commentObj?.cfgRescale ?? rootObj?.cfg_rescale,
-  );
+  const steps = numOrNull(data.steps);
+  const schedule = String(data.noise_schedule ?? data.noiseSchedule ?? data.scheduler ?? '').trim();
 
   const filterTags = opts?.filterTags !== false;
   // Off still strips 1girl/1boy/solo so the card person-tag injector keeps working.
@@ -102,7 +99,10 @@ export function styleFieldsFromNaiMetadata(
   return {
     positive,
     negative: neg,
-    cfg_scale,
-    cfg_rescale,
+    steps: steps != null && Number.isInteger(steps) && steps > 0 ? steps : null,
+    sampler: optionalNaiSampler(data.sampler),
+    scheduler: ['native', 'karras', 'exponential', 'polyexponential'].includes(schedule) ? schedule : null,
+    cfg_scale: numOrNull(data.scale ?? data.cfg_scale ?? data.cfgScale),
+    cfg_rescale: numOrNull(data.cfg_rescale ?? data.cfgRescale),
   };
 }

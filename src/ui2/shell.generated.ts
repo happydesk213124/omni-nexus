@@ -2634,6 +2634,7 @@ function prepSections(sections, path) {
 }
 for (const [id, area] of Object.entries(AREAS)) prepSections(area.sections, id);
 for (const [id, def] of Object.entries(SHEETS)) (def.tabs || [def]).forEach((tab, at) => prepSections(tab.sections, `${id}:${at}`));
+OPEN.add(SHEETS.style.sections[0].key);
 const needOf = row => row.need ?? NEED[row.n] ?? '';
 const sayOf = row => row.say ?? SAY[row.n] ?? INFO[row.info]?.sayFor?.(String(V[row.id])) ?? INFO[row.info]?.say ?? '';
 /* A choice with 직접 입력 (`free`): typed when 직접 입력 was just picked, or the value is none of the choices. */

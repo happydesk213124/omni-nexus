@@ -176,10 +176,13 @@ const base64 = async (file: Blob): Promise<string> => {
  */
 export async function styleFromPicture(file: File, name: string): Promise<string> {
   const image_b64 = await base64(file);
-  const read = await actions()?.request?.('/v1/presets/from-image', { image_b64 }, 60000) as { ok?: boolean; error?: { message?: string }; positive?: string; negative?: string; cfg_scale?: number; cfg_rescale?: number; model_family?: string } | undefined;
+  const read = await actions()?.request?.('/v1/presets/from-image', { image_b64 }, 60000) as { ok?: boolean; error?: { message?: string }; model_family?: string } & Partial<StylePreset> | undefined;
   if (!read || read.ok === false) throw new Error(read?.error?.message || '그림에서 스타일을 읽지 못했어요');
   const title = name.trim().slice(0, 40) || `새 스타일 ${presets().length + 1}`;
   const made: StylePreset = { id: `preset_${Date.now()}`, name: title, positive: read.positive || '', negative: read.negative || '', model_family: read.model_family === 'v5' ? 'v5' : 'v4',
+    ...(read.steps != null ? { steps: read.steps } : {}),
+    ...(read.sampler ? { sampler: read.sampler } : {}),
+    ...(read.scheduler ? { scheduler: read.scheduler } : {}),
     ...(read.cfg_scale != null ? { cfg_scale: read.cfg_scale } : {}), ...(read.cfg_rescale != null ? { cfg_rescale: read.cfg_rescale } : {}) };
   await save([...presets(), made]);
   // The picture itself as the style's 참고컷: a style without one is still a style.

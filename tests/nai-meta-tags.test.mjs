@@ -673,3 +673,14 @@ test('matchFoundLooksToRoster ignores a found file that matches nobody', () => {
     [],
   );
 });
+
+test('style imports only the available generation settings, preserving zero rescale', () => {
+  const read = meta => styleFieldsFromNaiMetadata(meta, 'best quality');
+  const got = read({ Comment: JSON.stringify({ steps: '24', sampler: 'k_euler', noise_schedule: 'native', scale: 4, cfg_rescale: 0 }) });
+  assert.deepEqual([got.steps, got.sampler, got.scheduler, got.cfg_scale, got.cfg_rescale], [24, 'k_euler', 'native', 4, 0]);
+  const partial = read({ comment: { noiseSchedule: 'exponential', steps: 0, sampler: 'unknown' } });
+  assert.equal(partial.scheduler, 'exponential');
+  for (const key of ['steps', 'sampler', 'cfg_scale', 'cfg_rescale']) assert.equal(partial[key], null);
+  assert.equal(read({}).scheduler, null);
+  assert.equal(read({ scheduler: 'karras' }).scheduler, 'karras');
+});

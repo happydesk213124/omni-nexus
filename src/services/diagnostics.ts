@@ -305,10 +305,7 @@ export async function evaluatePresetFromImage(
   });
   return {
     ok: true,
-    positive: fields.positive,
-    negative: fields.negative,
-    cfg_scale: fields.cfg_scale,
-    cfg_rescale: fields.cfg_rescale,
+    ...fields,
     name: '이미지 프리셋',
     model_family,
   };
