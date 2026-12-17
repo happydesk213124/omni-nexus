@@ -20,8 +20,13 @@ test('beside the main tagger the comic prompt says each shared rule once; the se
   assert.doesNotMatch(main, /Ignore <img>|never passive voice|ending in exactly one indoor\/outdoor|Return raw JSON with pages/);
   assert.match(main, /source\/target\/mutual: as for shot characters/);
   assert.match(main, /wear_state: as for shot characters, earlier cuts counted/);
+  assert.match(shipped, /"pages":\[/);
+  assert.doesNotMatch(main, /"pages":\[|2::no humans::|- closeup:|- upperbody:|^shot_index matches/m);
+  assert.match(main, /"frame":"upper, back"/);
+  assert.match(main, /"action":"sitting,/);
+  assert.match(main, /relative facing/);
   // What only the comic prompt says stays.
-  for (const kept of [/cut_kind/, /2::no humans::/, /Never emit Nkoma/, /bubble = speech\/thought\/narration/, /center_x\/center_y/, /"pages":\[/]) assert.match(main, kept);
+  for (const kept of [/cut_kind/, /normal, background, object or cross_section/, /Never emit Nkoma/, /bubble = speech\/thought\/narration/, /center_x\/center_y/, /"comic_page":\{/]) assert.match(main, kept);
 });
 
 test('a line the user rewrote goes as written, and CRLF text is read the same', () => {

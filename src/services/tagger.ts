@@ -581,7 +581,7 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
     ),
     'ASPECT (every shot, comic too): portrait 832×1216 tall/standing; square 1024×1024 face/equal crop; landscape 1216×832 wide groups/scenery. Comic layout copies it; unknown means portrait.',
   ].filter(Boolean).join('\n');
-  const withMain = comicGenOn(card) && effectiveComicLlmBatch(card) === 'with_main';
+  const withMain = comicGenOn(card) && normalizeComicGenRatio(card.comic_gen_ratio) > 0 && effectiveComicLlmBatch(card) === 'with_main';
   // A cut's framing is said by `frame`: the shipped lines about cut kinds are replaced where they still stand (frame-rules.ts).
   const comicPack = withMain ? upgradeComicPrompt(comicPackForMainTagger(stripCbs(await getPrompt('comic')))).trim() : '';
   // 내 시점 at a share between: its rules are in every reply's, and the reply it is given to is named by one line far
@@ -630,7 +630,7 @@ export async function buildTaggerMessages(
   const imageMin = lineLimits?.min ?? Math.max(1, Number(card.image_min ?? 1) || 1);
   const imageMax = lineLimits?.max ?? Math.max(imageMin, Number(card.image_max ?? 3) || 3);
 
-  const withMain = comicGenOn(card) && effectiveComicLlmBatch(card) === 'with_main';
+  const withMain = comicGenOn(card) && normalizeComicGenRatio(card.comic_gen_ratio) > 0 && effectiveComicLlmBatch(card) === 'with_main';
   // The order is by how seldom a part changes, for a model that reads cheaply only what begins as its last request
   // did (Gemini and the like, with no cache to name): the rules and notes (the settings'), then the bot and the
   // persona, and only then what a reply or a batch of its lines brings. Where the place before and the chat's own
@@ -798,15 +798,14 @@ function comicKindHowTo(ratioPct: unknown, comicAspect?: unknown, withMain = fal
           ? 'Every comic shot MUST set `aspect` to exactly `square` (1024×1024). Illustration shots still pick aspect from the scene.'
           : '';
   // 100% is every shot, as 0% is none: "at most" alone, beside the two-panel rule, left most shots illustrations.
+  if (!share) return 'Comic ratio is 0%. Every shot MUST be `illustration`. Do not emit `kind: comic`.';
   const all = share >= 100;
   return [
     'KIND: every shot MUST set `kind` to `illustration` or `comic`.',
     all
       ? 'Comic ratio is 100%. Every shot MUST be `comic`: even a single still moment is drawn as a comic page. Do not emit `kind: illustration`.'
       : 'Use `comic` only when the moment needs two or more sequential panels (dialogue + continuous action); a single still scene is `illustration`.',
-    share === 0
-      ? 'Comic ratio is 0%. Every shot MUST be `illustration`. Do not emit `kind: comic`.'
-      : all ? '' : `About ${share}% of the shots in this message may be comic (at most); extra comic-worthy beats become illustration.`,
+    all ? '' : `About ${share}% of the shots in this message may be comic (at most); extra comic-worthy beats become illustration.`,
     inline ? '' : 'A comic shot\'s `line` is its start (image above that line, as for an illustration) and `comic_line_end` the last prose line its page covers; the next illustration picks a line after it. Never infer a range from neighboring shots\' lines.',
     inline ? '' : 'Ignore `<img>`, `┣ observation/insight/foreshadow ┫`, `<RP-Guide>`, `<AOS>`, HTML comments and Upcoming lines: they are not scenes.',
     withMain

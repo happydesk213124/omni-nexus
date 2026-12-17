@@ -1,3 +1,5 @@
+import { noteWordingKey } from '../tagging/author-note-presets';
+
 /**
  * The comic prompt as the main tagger gets it (만화 페이지 메인 태거와 함께). The same prompt also drives the separate
  * comic call, which needs every line; beside the main tagger's rules some of it is said twice, on every request. A line
@@ -17,16 +19,24 @@ export const COMIC_MAIN_REPLACEMENTS: ReadonlyArray<readonly [string, string]> =
   // The shot characters' contact and wear_state rules, word for word in meaning.
   ['- Contact verbs: doer source, receiver target with the SAME active verb, never passive voice. Shared acts use mutual on both entries. At most one of these keys per entry; omit without contact; keep contact out of action.',
     '- source/target/mutual: as for shot characters.'],
-  ['- wear_state = clothed/torn/topless/bottomless/nude/completely; only on change from previous state or earlier entries for that person.',
+  ['- wear_state = clothed/torn/top_half/bottom_half/half/topless/bottomless/completely (half = clothes on but opened or pulled aside; completely = naked; no nude; "topless, bottom_half" when the halves differ); only on change from previous state or earlier entries for that person.',
     '- wear_state: as for shot characters, earlier cuts counted.'],
+  ['Copy each supplied shot_index exactly. Keep the supplied page order.', ''],
   // The comic kind rules carry the same list for the separate tagger; written into the reply it means nothing.
   ['Ignore <img>, observation/insight/foreshadow blocks, <RP-Guide>, <AOS>, HTML comments and Upcoming lines.', ''],
 ];
 
 const REPLACE = new Map(COMIC_MAIN_REPLACEMENTS.map(([from, to]) => [norm(from), to]));
+// A custom pack may still contain the previous unedited wear rule.
+REPLACE.set('- wear_state = clothed/torn/topless/bottomless/nude/completely; only on change from previous state or earlier entries for that person.',
+  '- wear_state: as for shot characters, earlier cuts counted.');
 
 export function comicPackForMainTagger(text: string): string {
   return text.split(/\r?\n/).flatMap(line => {
+    // Only unwrap the bundled example. User examples may describe another schema.
+    if (line.trimStart().startsWith('{"pages":[') && noteWordingKey(line) === '546:w0rx2y') {
+      return ['{"comic_page":' + line.trim().slice('{"pages":['.length, -2) + '}'];
+    }
     const to = REPLACE.get(norm(line));
     return to === undefined ? [line] : to ? [to] : [];
   }).join('\n');

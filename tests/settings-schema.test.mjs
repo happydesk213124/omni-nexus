@@ -304,7 +304,10 @@ test("comic tab defaults off and migrates enums", () => {
   assert.equal(empty.card.comic_max_pages, 2);
   assert.equal(empty.card.comic_gen_ratio, 50);
   assert.equal(empty.card.comic_coords, "llm");
-  assert.equal(empty.card.comic_author_note, "");
+  assert.match(empty.card.comic_author_note, /reading order/);
+  for (const note of ["", "my comic note"]) {
+    assert.equal(migrateSettings({card:{comic_author_note:note}}).card.comic_author_note,note);
+  }
   assert.equal(empty.card.comic_steps, "");
   assert.equal(empty.card.comic_sampler, "");
   assert.equal(empty.card.comic_prompt_prefix, "");

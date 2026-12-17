@@ -6,7 +6,7 @@ import { characterTriggers } from '../domain/character/roster';
 import { ensureCostumes } from '../domain/character/costume';
 import { characterHasAppearance, formatWearStateForPrompt } from '../domain/character/tags';
 import { comicGenOn } from '../domain/comic/kind';
-import { effectiveComicLlmBatch } from '../domain/comic/params';
+import { effectiveComicLlmBatch, normalizeComicGenRatio } from '../domain/comic/params';
 import { inlineBracket, inlineTag, INLINE_BRACKETS, type InlineBracket } from '../domain/prompt/inline-shot-pattern';
 import { formatPrevLocationLine } from '../domain/tagging/location';
 import { castInTexts, orderCast } from '../domain/tagging/recent-cast';
@@ -95,7 +95,7 @@ export const NUDE_CUE_RULE = '- In a spoken cue line, a character completely nak
 export async function inlineTagRules(mainNote: string | null = null): Promise<string> {
   const card = getConfig().card;
   const { min, max } = imageRange();
-  const withMain = comicGenOn(card) && effectiveComicLlmBatch(card) === 'with_main';
+  const withMain = comicGenOn(card) && normalizeComicGenRatio(card.comic_gen_ratio) > 0 && effectiveComicLlmBatch(card) === 'with_main';
   const comicNote = withMain ? cleanText(card.comic_author_note, 8000) : '';
   // Only with costumes on is the list (and its numbers) in the prompt to name one by.
   const emotion = (await loadEmotionData().catch(() => null))?.settings;

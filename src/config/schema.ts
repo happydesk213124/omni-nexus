@@ -10,6 +10,7 @@ import { normalizeGuardrailPreset } from '../domain/llm/guardrail-preset';
 import { naiStepsForFamily, normalizeNaiSampler, optionalNaiSampler } from '../domain/nai/samplers.ts';
 import { normalizeComicCoordsMode } from '../domain/comic/coords.ts';
 import { noteWordingKey } from '../domain/tagging/author-note-presets';
+import allComic from './settings-preset-all-comic.json';
 import defaultSettings from './default-settings.json';
 import { normalizePovRatio } from '../domain/character/pov-share.ts';
 import { comicGenOn } from '../domain/comic/kind.ts';
@@ -448,7 +449,8 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
   card.comic_gen = comicGenOn(card) ? 'on' : 'off';
   card.comic_natural_supplement = flagOn(card.comic_natural_supplement, false);
   dropRetiredComicWeight(card);
-  card.comic_author_note = String(card.comic_author_note ?? '').trim().slice(0, 8000);
+  card.comic_author_note = String(card.comic_author_note ?? defaultSettings.card.comic_author_note).trim().slice(0, 8000);
+  if (noteWordingKey(card.comic_author_note) === '4234:8quvgf') card.comic_author_note = allComic.settings.card.comic_author_note;
   // 내 시점 노트: sent only in a reply drawn with POV (tagger.ts), as 만화 노트 only with comics.
   card.pov_author_note = String(card.pov_author_note ?? '').trim().slice(0, 8000);
   // Only the original hands-only note conflicts with the shared POV rules. Keep user edits and blanks.

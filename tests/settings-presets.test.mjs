@@ -35,6 +35,8 @@ test('examples contain supplied all-comic, ten alternatives and POV without inhe
   assert.equal(rows.length,12);assert.equal(new Set(rows.map(row=>row.id)).size,12);
   const supplied=rows.find(row=>row.id==='example-all-comic');
   assert.equal(supplied.settings.card.comic_gen_ratio,100);assert.equal(supplied.settings.card.comic_natural_supplement,true);
+  assert.match(supplied.settings.card.comic_author_note,/cuts\[\]/);
+  assert.doesNotMatch(supplied.settings.card.comic_author_note,/(\x60layout\x60|## slots|Inlay Nexus)/);
   assert.ok(supplied.prompts.author_note.length>100);assert.ok(supplied.settings.card.comic_author_note.length>100);
   assert.match(rows.find(row=>row.id==='example-pov').prompts.author_note,/pov/);
   for (const row of rows) {

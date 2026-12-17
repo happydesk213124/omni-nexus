@@ -3,6 +3,7 @@ import { shareableJson } from './export';
 import { withoutLegacyPercentPrompt } from '../domain/prompt/message-body';
 import { streamLineImageLimits } from '../domain/prompt/stream-lines';
 import { normalizePovRatio } from '../domain/character/pov-share';
+import { noteWordingKey } from '../domain/tagging/author-note-presets';
 import { normalizeTagRules } from '../domain/tagging/tag-rules';
 /**
  * Settings, the prompt store, and the health payload.
@@ -58,6 +59,19 @@ export async function seedPrompts(): Promise<void> {
   const now = Date.now() / 1000;
   for (const key of PROMPT_KEYS) {
     const existing = await idbGet('meta', `prompt:${key}`);
+    // Only refresh the former stock comic pack or its fallback.
+    if (key === 'comic' && existing?.text && ['2784:18cikbh', '366:1hmgoc5'].includes(noteWordingKey(existing.text))) {
+      const config = getConfig();
+      const text = promptText(key);
+      if (text !== existing.text) {
+        if (config.card.comic_author_note === '') {
+          setConfig({ ...config, card: { ...config.card, comic_author_note: DEFAULT_CONFIG.card.comic_author_note } });
+          await saveConfig({ flush: true });
+        }
+        await idbPut('meta', { ...existing, text, updated_at: now });
+        await acknowledgePromptDefault(key);
+      }
+    }
     if (existing?.text && ['format', 'tagger'].includes(key)) {
       const text = withoutLegacyPercentPrompt(String(existing.text));
       if (text !== existing.text) await idbPut('meta', {...existing, text, updated_at: now});

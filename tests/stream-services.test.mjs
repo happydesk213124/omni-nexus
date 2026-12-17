@@ -1470,7 +1470,9 @@ test("감정 에셋's 기본 nude: the streaming rules ask for 이름_nude only 
 test('comic ratio 100%: the tagger is told every shot is a comic, as at 0% every shot is an illustration', async () => {
   const f = await fixture(); const card = f.api.getConfig().card;
   Object.assign(card, { stream_inline_tags: true, comic_gen: 'on', comic_gen_ratio: 100 });
+  card.comic_author_note='specific panel priority';
   const all = await f.api.inlineTagRules();
+  assert.equal(all.split('specific panel priority').length,2);
   assert.match(all, /Comic ratio is 100%\. Every shot MUST be `comic`/);
   assert.doesNotMatch(all, /Use `comic` only when the moment needs two or more sequential panels/, 'no two-panel rule to talk most shots back into illustrations');
   card.comic_gen_ratio = 50;
@@ -1484,6 +1486,7 @@ test('comic ratio 100%: the tagger is told every shot is a comic, as at 0% every
   assert.match(separate, /`comic_line_end` the last prose line its page covers/, 'the reply tagger still gets them');
   assert.match(separate, /Ignore `<img>`/);
   card.comic_gen_ratio = 0;
+  assert.doesNotMatch(await f.api.inlineTagRules(), /specific panel priority|Comic natural supplement|# Comic layout/);
   assert.match(await f.api.inlineTagRules(), /Comic ratio is 0%\. Every shot MUST be `illustration`/);
 });
 
