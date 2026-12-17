@@ -49,6 +49,11 @@ Fish Audio 목록으로 읽기
 - 같은 PC에서 localhost 또는 127.0.0.1로 연 리스는 포트와 관계없이 연결됩니다.
   OPTIONS 405가 뜨면 최신 omni_irodori.py를 BAT 옆에 넣고 서버를 껐다 켜세요.
   IRODORI_CORS_ORIGINS를 직접 설정했다면 그 목록이 우선합니다.
+- Tailscale 등 다른 주소에서 리스를 열면 Win+R에서 %LOCALAPPDATA%\OmniNexus\IrodoriV5 를 여세요.
+  risu-origins.txt 파일을 만들고 리스 주소창에 표시된 주소를 한 줄에 하나씩 저장하세요.
+  예시  https://my-risu.example.ts.net:6002
+  본인이 신뢰하는 리스 주소만 추가하세요. Irodori 서버 주소나 API 키는 넣지 마세요.
+  서버를 다시 시작하면 적용됩니다. 브라우저가 로컬 네트워크 접근을 물으면 허용하세요.
 - NVIDIA GPU가 감지되면 CUDA 12.8용 환경을, 아니면 CPU용 환경을 준비합니다.
   CPU는 느릴 수 있습니다. GPU 오류가 나면 드라이버를 확인하거나 이 폴더의 명령 프롬프트에서
   start-irodori-v5.bat -Backend cpu 로 실행하세요. 고속판도 같은 옵션을 지원합니다.
