@@ -24,7 +24,7 @@ import { TTS_NARRATION_OFF_CSS, TTS_QUOTE_OFF_CSS, ttsStateCss, type ControlStat
 import { soundStateCss } from '../domain/sound/module';
 import { BUTTON_NUMBER } from '../domain/inray-display';
 import { illustrationTtsRequests } from '../services/tts-illustration';
-import { chatCovered, focusTaps, noteFocusTap, onViewerUncovered, viewerCovering } from '../services/viewer-presence';
+import { onHostScreenChange, omniWindowUp, chatCovered, focusTaps, noteFocusTap, onViewerUncovered, viewerCovering } from '../services/viewer-presence';
 import { safeArray, hitHost, hostAttributes, releaseHost, disconnectHost, type HostPoint } from './host-utils';
 import { withTtsAudio } from './activation';
 import { installTtsViewer } from './host-viewer';
@@ -306,7 +306,7 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
       if (disposed || !active()) return;
       scannedProgress = streamProgress();
       // A remounted chat screen (another bot or chat) gets its own watcher.
-      const context = await openChat().catch(()=>null); if(!context){popup.reset();bootstrap();return;} omniTts.setContext(context);
+      const context = await openChat().catch(()=>null); if(!context){popup.chatVisible(false);bootstrap();return;} omniTts.setContext(context);
       if (context.scope !== lastScope) { if (lastScope) popup.reset(); lastScope = context.scope; lastPrefetch = ''; }
       const live = new Set<string>(), nearby: {distance:number;request:TtsRequest}[] = [];
       const perMessage = new Map<number,TtsRequest[]>();
@@ -443,9 +443,9 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
           // A freshly installed display module may not have re-rendered Risu's
           // existing messages yet. The viewer can still read the original reply.
           const chat=await doc.querySelector('.default-chat-screen');
-          try{if(!chat)popup.reset();if(chat&&await chat.clientHeight()>0){let index=context.messages.length-1;while(index>=0&&context.messages[index].role!=='char')index--;readingList=requests(context,index);}}finally{await releaseHost(chat);}
+          try{popup.chatVisible(!!chat);if(chat&&await chat.clientHeight()>0){let index=context.messages.length-1;while(index>=0&&context.messages[index].role!=='char')index--;readingList=requests(context,index);}}finally{await releaseHost(chat);}
           bootstrap();
-        }else bootAttempts=8;
+        }else { popup.chatVisible(true); bootAttempts=8; }
         if (ttsData().settings.enabled) omniTts.reading(readingList);
         scannedScope = context.scope;
       }
@@ -710,6 +710,9 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
     spoken = playing;
     void syncState().catch(error=>console.warn('OmniTTS playing state',error));});
   // The viewer closed: the chat as it is now, and the line playing marked.
+  const unsubscribeScreen = onHostScreenChange(() => {
+    if (popupEnabled() && !omniWindowUp()) { bootAttempts=0; schedule(0); }
+  });
   const unsubscribeUncovered=onViewerUncovered(()=>{lastPrefetch='';if(behind){behind=false;schedule(0);}void syncState().catch(error=>console.warn('OmniTTS playing state',error));});
   const seen = new Map<string,string>();
   const output: (arg:ChatOutputListenerArg)=>Promise<void> = async arg=>{
@@ -759,7 +762,7 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
   };
   await syncVisibility().catch(error=>console.warn('OmniTTS button visibility',error));
   const viewer=await installTtsViewer(doc,revealInChat);flash=viewer.flash;await requestScan();
-  return async()=>{disposed=true;popup.dispose();await syncNarrationRule().catch(()=>{});await dropMark().catch(()=>{});await syncHover().catch(()=>{});inputEpoch++;clearTimeout(timer);unsubscribe();unsubscribeSound();unsubscribeState();unsubscribeUncovered();omniTts.stop();for(const watcher of watchers.splice(0))await disconnectHost(watcher);for(const e of events)await doc.removeEventListener(e.type,e.id,e.options);await removeChatOutputListener(output);for(const b of bindings.values()){await releaseHost(b.node);for(const c of b.chips)await releaseHost(c.node);}bindings.clear();await viewer.dispose();
+  return async()=>{disposed=true;popup.dispose();await syncNarrationRule().catch(()=>{});await dropMark().catch(()=>{});await syncHover().catch(()=>{});inputEpoch++;clearTimeout(timer);unsubscribe();unsubscribeSound();unsubscribeState();unsubscribeScreen();unsubscribeUncovered();omniTts.stop();for(const watcher of watchers.splice(0))await disconnectHost(watcher);for(const e of events)await doc.removeEventListener(e.type,e.id,e.options);await removeChatOutputListener(output);for(const b of bindings.values()){await releaseHost(b.node);for(const c of b.chips)await releaseHost(c.node);}bindings.clear();await viewer.dispose();
     // The screens it watched are marked so: unmarked, the next time it is put up watches them again.
     for(const screen of await safeArray(await doc.querySelectorAll(`[x-omnitts-watched="${watchMark}"]`))){await screen.setAttribute('x-omnitts-watched','0').catch(()=>{});await releaseHost(screen);}
     await releaseHost(doc);};

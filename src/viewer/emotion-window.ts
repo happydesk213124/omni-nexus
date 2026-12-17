@@ -1,3 +1,4 @@
+import { loadPortraitPlace, savePortraitPlace } from '../storage/portrait-place';
 import { silhouette } from '../domain/emotion/silhouette';
 import type { TtsCharacterGender } from '../core/tts-types';
 import { addChatCover, viewerCovering, omniWindowUp } from '../services/viewer-presence';
@@ -44,20 +45,32 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
   if (!body) throw new Error('채팅 화면을 찾지 못했어요.');
   const root = await doc.createElement('div'), node = await doc.createElement('div');
   await root.setAttribute('x-omni-emotion', '1');
-  await root.setStyleAttribute('position:fixed;inset:0;z-index:44;pointer-events:none;overflow:hidden');
+  const rootStyle = 'position:fixed;inset:0;z-index:44;pointer-events:none;overflow:hidden';
+  await root.setStyleAttribute(rootStyle);
   await root.appendChild(node);
   await body.appendChild(root);
   await release(body);
   let area = await root.getBoundingClientRect();
-  const width = Math.floor(Math.min(320, area.width * .65, area.height * .55));
-  let normal = { left: area.width - width - 12, top: Math.max(0,area.height-heightOf(width)-96), width, height:heightOf(width) };
+  const saved = await loadPortraitPlace().catch(() => undefined);
+  const width = Math.floor(saved ? Math.min(saved.width, area.width, area.height/1.22) : Math.min(320, area.width * .65, area.height * .55));
+  const height = heightOf(width);
+  // Fractions of the available travel keep a corner anchored across screen sizes.
+  let normal = { width, height,
+    left: saved ? Math.round(saved.x * (area.width-width)) : Math.max(0,area.width-width-12),
+    top: saved ? Math.round(saved.y * (area.height-height)) : Math.max(0,area.height-height-96) };
+  const remember = () => savePortraitPlace({
+    x: clamp(normal.left / Math.max(1,area.width-normal.width),1),
+    y: clamp(normal.top / Math.max(1,area.height-normal.height),1),
+    width: normal.width,
+  });
+  let covered = false;
   let mini = false, full = false, bare = false, current: Portrait | undefined, dead = false;
   let drag: { from: Box; x: number; y: number; mode: string; moved: boolean } | undefined;
   const events: [string,string][] = [];
   const box = () => full ? area : mini ? { left:normal.left+normal.width-64, top:normal.top+normal.height-64, width:64, height:64 } : normal;
   const inside = (x:number,y:number) => {
     const b = box();
-    return !dead && !!current && x>=b.left && y>=b.top && x<b.left+b.width && y<b.top+b.height;
+    return !dead && !covered && !!current && x>=b.left && y>=b.top && x<b.left+b.width && y<b.top+b.height;
   };
   const uncover = addChatCover(inside);
   let scheduled = false;
@@ -130,6 +143,7 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
     const {mode,moved}=drag;
     drag=undefined;
     if (dead) return;
+    if (moved && !full && ['art','reveal','nw','se'].includes(mode)) remember();
     if (moved || mode==='reveal' || !inside(e.clientX,e.clientY)) { reveal(); return; }
     if (mode==='make'||mode==='sheet'||mode==='close') { reveal(); action(mode); return; }
     if (mini) { mini=false; normal.left=clamp(normal.left,area.width-normal.width);normal.top=clamp(normal.top,area.height-normal.height); }
@@ -148,7 +162,7 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
     for (const [type,fn] of Object.entries({pointerdown:down,pointermove:move,pointerup:up,pointercancel:()=>{if (drag) { drag=undefined; reveal(); }}}))
       events.push([type,await doc.addEventListener(type,fn)]);
   } catch (error) { await dispose(); throw error; }
-  return { dispose, inside, async show(p: Portrait) {
+  const fit = async () => {
     const next = await root.getBoundingClientRect();
     if (dead) return;
     area=next;
@@ -157,6 +171,16 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
       normal.height = heightOf(normal.width);
     }
     if (!mini) {normal.left=clamp(normal.left,area.width-normal.width);normal.top=clamp(normal.top,area.height-normal.height);}
+  };
+  return { dispose, inside, async cover(on: boolean) {
+    if (dead || covered === on) return;
+    covered = on;
+    if (on) drag = undefined;
+    else { await fit(); await position(); }
+    if (!dead) await root.setStyleAttribute(rootStyle + (covered ? ';visibility:hidden' : ''));
+  }, async show(p: Portrait) {
+    await fit();
+    if (dead) return;
     if (!current) reveal();
     current=p;await paint();
   }};

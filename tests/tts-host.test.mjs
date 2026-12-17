@@ -455,6 +455,30 @@ test('restricted SafeDOM host binds module buttons, honors five slots, stop inte
     await page.mouse.click(small.x+28,small.y+small.height-26);
     await page.waitForFunction(()=>window.openedSheet?.tab===3);
     assert.equal(await page.evaluate(()=>window.openedSheet.person),'하린');
+    await page.mouse.move(small.x+110,small.y+120);
+    await page.mouse.down();await page.mouse.move(small.x+40,small.y+70);await page.mouse.up();
+    const placed=await portrait.boundingBox();
+    assert.equal(placed.x,small.x-70);
+    const original=await portrait.elementHandle();
+    for (const flag of ['uiOpen','_nxHostInspectOpen','_viewerHiddenForModal','_viewerHiddenForRisuSettings']) {
+      const cover=on=>page.evaluate(([flag,on])=>{
+        window.hostScreenState[flag]=on;
+        window.__OMNI_HOST_SCREEN_CHANGED__();
+      },[flag,on]);
+      await cover(true);
+      await portrait.waitFor({state:'hidden'});
+      assert.ok(await original.evaluate(el=>el.isConnected),'a temporary screen must retain the portrait');
+      await cover(false);
+      await portrait.waitFor({state:'visible'});
+      assert.deepEqual(await portrait.boundingBox(),placed);
+      assert.match(await portrait.textContent(),/하린/);
+    }
+    await page.evaluate(()=>window.updateEmotionSettings({popup:false}));
+    await portrait.waitFor({state:'detached'});
+    await page.evaluate(()=>window.updateEmotionSettings({popup:true}));
+    await page.locator('[data-chat-index="0"] [data-omnitts-kind="dialogue"]').click();
+    await portrait.waitFor({state:'visible'});
+    assert.deepEqual(await portrait.boundingBox(),placed,'reopening restores the moved and resized portrait');
     await page.evaluate(()=>window.updateEmotionSettings({popup:false}));
     await portrait.waitFor({state:'detached'});
     await page.evaluate(()=>{document.querySelector('.default-chat-screen').remove();});

@@ -30,24 +30,30 @@ export function createEmotionPopup(doc: SafeDocument, report: (error: unknown) =
   let epoch = 0, key = '', name = '', message = '', disposed = false;
   let make: (() => void) | undefined;
   const faces = new Map<string, string>();
-  const enabled = () => !disposed && popupEnabled() && !viewerCovering() && !omniWindowUp();
+  let away = false;
+  const covered = () => away || viewerCovering() || omniWindowUp();
+  const enabled = () => !disposed && popupEnabled();
   function reset() {
     epoch++; key = message = name = ''; bot = null; make = undefined; faces.clear();
     void window?.then(w => w.dispose()).catch(report);
     window = undefined;
   }
-  const check = () => { if (!enabled() && key) reset(); };
+  const check = () => {
+    if (!key) return;
+    if (!enabled()) return reset();
+    void window?.then(w => w.cover(covered())).catch(report);
+  };
   const stops = [subscribeEmotion(check), onFolderDataChange(check), onViewerCoverChange(check), onHostScreenChange(check)];
   const act = (what: 'sheet' | 'close' | 'make') => {
     if (what === 'close') return reset();
-    if (!enabled()) return;
+    if (!enabled() || covered()) return;
     if (what === 'make') return make?.();
     const open = Reflect.get(globalThis, '__OMNI_UI2_OPEN__');
     if (typeof open === 'function') void Promise.resolve(open({ place: 'chars', person: name, tab: 3 })).catch(report);
   };
   async function show(request: TtsRequest) {
     const { segment, context, messageId } = request;
-    if (segment.kind !== 'dialogue' || !segment.speaker || !enabled()) return;
+    if (segment.kind !== 'dialogue' || !segment.speaker || !enabled() || viewerCovering()) return;
     const next = JSON.stringify([context.scope, messageId, segment.id, segment.speaker, segment.tone, segment.costume, segment.text]);
     if (next === key) return;
     key = next; make = undefined;
@@ -70,6 +76,7 @@ export function createEmotionPopup(doc: SafeDocument, report: (error: unknown) =
     const paint = async () => {
       if (!active()) return;
       const target = await (window ??= mountPortrait(doc, act));
+      if (active()) await target.cover(covered());
       if (active()) { name = p.name; await target.show({ ...p }); }
     };
     const generate = async (manual: boolean) => {
@@ -116,6 +123,11 @@ export function createEmotionPopup(doc: SafeDocument, report: (error: unknown) =
     show(r: TtsRequest) {
       const job = show(r), started = epoch;
       void job.catch(error => { if (epoch === started) { reset(); report(error); } });
+    },
+    chatVisible(visible: boolean) {
+      if (away === !visible) return;
+      away = !visible;
+      check();
     },
     reset,
     dispose() { disposed = true; stops.forEach(stop => stop()); reset(); },
