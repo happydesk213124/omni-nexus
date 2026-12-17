@@ -28,6 +28,7 @@ import gc
 import io
 import os
 import re
+import sys
 import threading
 from pathlib import Path
 
@@ -59,6 +60,7 @@ LANGS = {"ko": "Korean", "ja": "Japanese", "en": "English", "zh": "Chinese", "de
          "ru": "Russian", "pt": "Portuguese", "es": "Spanish", "it": "Italian"}
 DEVICE = "cuda:0" if torch.cuda.is_available() else "cpu"
 DTYPE = torch.bfloat16 if DEVICE != "cpu" else torch.float32
+INT8 = os.environ.get("QWEN_INT8") == "1"
 DEFAULT_SIZE = os.environ.get("QWEN_MODEL", "1.7b").lower()
 
 _lock = threading.Lock()
@@ -97,7 +99,20 @@ def model_for(kind: str, size: str):
     if DEVICE != "cpu":
         torch.cuda.empty_cache()
     print(f"[qwen3-tts] loading {key} on {DEVICE} (the first time it is downloaded)", flush=True)
-    model = Qwen3TTSModel.from_pretrained(key, device_map=DEVICE, dtype=DTYPE)
+    if INT8:
+        from torchao.quantization import Int8WeightOnlyConfig, quantize_
+        # Quantize before moving to CUDA to avoid a full-size GPU allocation at startup.
+        model = Qwen3TTSModel.from_pretrained(key, device_map="cpu", dtype=torch.bfloat16)
+        quantize_(model.model.talker.model.layers, Int8WeightOnlyConfig())
+        model.model.to(DEVICE)
+        model.device = torch.device(DEVICE)
+        # The speech tokenizer is a separate wrapper, not a registered submodule.
+        tokenizer = model.model.speech_tokenizer
+        tokenizer.model.to(DEVICE)
+        tokenizer.device = model.device
+        print("[qwen3-tts] INT8 talker layers + BF16", flush=True)
+    else:
+        model = Qwen3TTSModel.from_pretrained(key, device_map=DEVICE, dtype=DTYPE)
     _loaded["model"], _loaded["id"] = model, key
     return model
 
@@ -240,6 +255,13 @@ def delete(vid: str):
 
 
 if __name__ == "__main__":
+    if "--download-base" in sys.argv:
+        from huggingface_hub import snapshot_download
+        for size in ("0.6b", "1.7b"):
+            print(snapshot_download(MODELS[("base", size)], allow_patterns=["*.json", "*.txt", "*.safetensors"]))
+        sys.exit(0)
+    if INT8 and (DEVICE == "cpu" or not torch.cuda.is_bf16_supported(including_emulation=False)):
+        sys.exit("INT8 + BF16 requires a BF16-capable NVIDIA GPU. Use start-qwen3-tts.bat instead.")
     host = os.environ.get("HOST", "127.0.0.1")
     port = int(os.environ.get("PORT", "8089"))
     print(f"[qwen3-tts] http://{host}:{port}  voices: {VOICES_DIR}  device: {DEVICE}  default model: {DEFAULT_SIZE}", flush=True)

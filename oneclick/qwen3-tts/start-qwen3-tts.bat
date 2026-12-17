@@ -78,6 +78,19 @@ if errorlevel 1 goto fail
 
 rem ---------- 실행 ----------
 :run
+if not "%QWEN_INT8%"=="1" goto launch
+title Qwen3-TTS INT8 + BF16
+set "AO_DIR=%ROOT%\int8\torchao-0.17.0"
+if exist "%AO_DIR%\torchao\__init__.py" goto ao_ready
+"%UV%" pip install --only-binary :all: --python "%VENV%\Scripts\python.exe" --target "%AO_DIR%" --no-deps torchao==0.17.0
+if errorlevel 1 goto fail
+:ao_ready
+set "PYTHONPATH=%AO_DIR%;%PYTHONPATH%"
+if /i not "%~1"=="-DownloadOnly" goto launch
+"%VENV%\Scripts\python.exe" -B "%~dp0qwen3_tts_server.py" --download-base
+exit /b %errorlevel%
+
+:launch
 echo.
 echo ==================================================================
 echo  Qwen3-TTS 서버를 켭니다.  주소: http://%HOST%:%PORT%

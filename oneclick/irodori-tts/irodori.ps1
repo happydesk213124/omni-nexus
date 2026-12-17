@@ -1,6 +1,7 @@
 param(
-    [Parameter(Mandatory)][ValidateSet('standard','fast')][string]$Mode,
+    [Parameter(Mandatory)][ValidateSet('standard','fast','int8')][string]$Mode,
     [ValidateSet('auto','cpu','cu128')][string]$Backend = 'auto',
+    [switch]$DownloadOnly,
     [switch]$Check
 )
 $ErrorActionPreference = 'Stop'
@@ -31,9 +32,16 @@ if ($Backend -eq 'auto') {
         if ($LASTEXITCODE -eq 0 -and $gpu) { $Backend = 'cu128' }
     }
 }
+if ($Mode -eq 'int8') {
+    if ($Backend -ne 'cu128') { throw 'INT8 + BF16 requires an NVIDIA GPU supporting BF16. Use the standard launcher for CPU.' }
+    $env:IRODORI_HF_CHECKPOINT = 'Aratako/Irodori-TTS-v5-Small-Quantized/int8-weight-only'
+    $env:IRODORI_MODEL_PRECISION = 'bf16'
+    $env:IRODORI_CODEC_PRECISION = 'bf16'
+    $env:IRODORI_EMPTY_CACHE_INTERVAL = '1'
+}
 Write-Host "Irodori TTS: $env:IRODORI_HF_CHECKPOINT ($Backend)"
 if (-not [Environment]::Is64BitOperatingSystem) { throw 'Windows x64 is required.' }
-if (!$Check -and [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port -contains 8088) {
+if (!$Check -and !$DownloadOnly -and [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port -contains 8088) {
     throw 'Port 8088 is busy. Stop the current Irodori server before switching models.'
 }
 function Install-Archive([string]$Name, [string]$Url, [string]$Hash) {
@@ -79,6 +87,10 @@ if ($Check) { $sync += '--dry-run' }
 uv.exe @sync
 if ($LASTEXITCODE) { throw 'Installation failed. Check your network, disk space and uv version.' }
 if ($Check) { exit 0 }
+if ($DownloadOnly) {
+    & "$server\.venv\Scripts\python.exe" -B -c "import os; from irodori_tts.checkpoint import download_hf_checkpoint; print(download_hf_checkpoint(os.environ['IRODORI_HF_CHECKPOINT']))"
+    exit $LASTEXITCODE
+}
 Write-Host 'Loading model. Wait for startup to finish before connecting to http://127.0.0.1:8088'
 Write-Host "Shared voices: $env:IRODORI_VOICES_DIR"
 & "$server\.venv\Scripts\python.exe" -B "$PSScriptRoot\omni_irodori.py" --host 127.0.0.1 --port 8088

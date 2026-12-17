@@ -7,9 +7,20 @@ start-qwen3-tts.bat 을 더블클릭하면 됩니다.
 Qwen3-TTS 는 한국어 · 일본어 · 영어 등 10개 언어를 읽는 Alibaba Qwen 의 TTS 입니다 (Apache-2.0).
 한국어도 그대로 읽어서 번역이 필요 없습니다.
 
+저메모리판 (INT8 + BF16)
+------------------------
+start-qwen3-tts-int8.bat 을 실행하세요. BF16을 지원하는 NVIDIA GPU가 필요합니다.
+같은 폴더의 기본 BAT와 서버 파일을 함께 사용합니다. 두 서버는 포트가 같으므로 하나만 켜세요.
+처음 한 번 torchao 0.17.0을 별도로 설치합니다. 원본 모델은 그대로 두고 모델을 불러올 때
+CPU에서 음성 생성기 주요 층의 가중치를 INT8로 변환합니다. 나머지 연산은 기존처럼 BF16을 사용합니다.
+처음 불러올 때 시간이 더 걸리고 시스템 메모리도 필요합니다. 속도 향상보다 VRAM 절약을 위한 실험 기능입니다.
+옴니의 0.6B/1.7B 선택과 Fish 목소리 설정은 그대로 쓰세요. 품질이나 호환성 문제가 있으면 기본 BAT로 돌아가세요.
+Fish 복제용 Base 두 크기만 미리 받으려면 명령 프롬프트에서 start-qwen3-tts-int8.bat -DownloadOnly 를 실행하세요.
+torchao 공식 안내 https://github.com/pytorch/ao (BSD-3-Clause)
+
 기존 설치 업데이트
 ------------------
-서버를 Ctrl+C로 종료하고 사용하던 폴더의 start-qwen3-tts.bat, qwen3_tts_server.py,
+서버를 Ctrl+C로 종료하고 사용하던 폴더의 BAT 두 개, qwen3_tts_server.py,
 fish_clone.py를 최신 파일로 교체한 다음 BAT를 다시 실행하세요. 예전 BAT만 실행해도
 새 파일이 다운로드되는 것은 아닙니다. HOST, PORT를 바꿨다면 새 BAT에도 반영하세요.
 Win+R에서 %LOCALAPPDATA%\Qwen3TTS 를 열 수 있습니다. venv와 huggingface 폴더,

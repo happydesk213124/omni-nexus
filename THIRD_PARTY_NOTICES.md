@@ -22,17 +22,20 @@
 
 참조 음성은 사용 권한이 있는 녹음만 사용하세요. 모델 라이선스가 타인의 녹음이나 목소리를 사용할 권한까지 부여하지는 않습니다.
 
+[Qwen3 저메모리판](oneclick/qwen3-tts/start-qwen3-tts-int8.bat)은 [torchao 0.17.0](https://pypi.org/project/torchao/0.17.0/)을 별도로 설치해 로컬에서 가중치를 변환합니다. [BSD-3-Clause](https://github.com/pytorch/ao/blob/v0.17.0/LICENSE) 조건이 적용됩니다.
+
 ## Irodori-TTS v5
 
-[기본판](oneclick/irodori-tts/start-irodori-v5.bat)과 [고속판](oneclick/irodori-tts/start-irodori-v5-fast.bat)은 [공통 설치 스크립트](oneclick/irodori-tts/irodori.ps1)로 공식 서버를 준비합니다. 각 모델과 코덱은 서버에서 따로 내려받습니다.
+[기본판](oneclick/irodori-tts/start-irodori-v5.bat), [고속판](oneclick/irodori-tts/start-irodori-v5-fast.bat), [저메모리판](oneclick/irodori-tts/start-irodori-v5-int8.bat)은 [공통 설치 스크립트](oneclick/irodori-tts/irodori.ps1)로 공식 서버를 준비합니다. 각 모델과 코덱은 서버에서 따로 내려받습니다.
 
 | 구성 요소 | 공식 출처 | 라이선스 |
 | --- | --- | --- |
 | 서버 및 음성 합성 코드 | [Irodori-TTS-Server](https://github.com/Aratako/Irodori-TTS-Server/tree/274f55f8db3b127b902387a76999efd7006f9f0d) · [Irodori-TTS](https://github.com/Aratako/Irodori-TTS) | MIT |
 | 기본판 및 고속판 모델 | [v5-Small](https://huggingface.co/Aratako/Irodori-TTS-v5-Small) · [v5-Small-MF](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-MF) | MIT 및 각 모델 카드의 윤리적 이용 제한 |
+| 저메모리판 모델 | [v5-Small-Quantized](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-Quantized) (int8-weight-only) | MIT 및 모델 카드의 윤리적 이용 제한 |
 | 음성 코덱 모델 | [Semantic-DACVAE-Japanese-32dim](https://huggingface.co/Aratako/Semantic-DACVAE-Japanese-32dim) | MIT |
 
-두 모델 모두 본인의 명시적 동의가 없는 실존 인물의 음성 복제와 사칭을 금지합니다. 기만이나 허위 정보 유포를 목적으로 합성 음성을 만들어서도 안 됩니다. 설명만으로 생성한 음성도 우연히 실제 인물과 유사할 수 있습니다. 생성물을 이용하기 전에 해당 모델 카드의 이용 제한과 사용자 책임에 관한 안내를 확인하세요.
+세 모델 모두 본인의 명시적 동의가 없는 실존 인물의 음성 복제와 사칭을 금지합니다. 기만이나 허위 정보 유포를 목적으로 합성 음성을 만들어서도 안 됩니다. 설명만으로 생성한 음성도 우연히 실제 인물과 유사할 수 있습니다. 생성물을 이용하기 전에 해당 모델 카드의 이용 제한과 사용자 책임에 관한 안내를 확인하세요.
 
 설치 스크립트는 필요한 경우 [Git for Windows의 MinGit](https://gitforwindows.org/)과 [imageio-ffmpeg Windows 패키지](https://pypi.org/project/imageio-ffmpeg/0.8.2/)의 FFmpeg 실행 파일을 받습니다. Git은 GPL v2이며 MinGit에 포함된 도구에는 각각의 라이선스가 적용됩니다. [FFmpeg 이용 조건](https://ffmpeg.org/legal.html)은 빌드에 따라 다릅니다. 이 스크립트가 내려받는 Windows 실행 파일은 GPL 빌드입니다. 기존 FFmpeg를 사용하는 경우 해당 실행 파일의 `ffmpeg -L` 출력을 확인하세요.
 
