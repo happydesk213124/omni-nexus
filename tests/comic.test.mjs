@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  applyComicKindGuard,
   comicLineRange,
   comicGenOn,
   normalizeShotKind,
@@ -53,23 +52,6 @@ test("comicLineRange clamps and never uses a neighbor", () => {
   assert.deepEqual(comicLineRange(12, 7, 20), [12, 12]);
   assert.deepEqual(comicLineRange(1, 99, 10), [1, 10]);
   assert.deepEqual(comicLineRange(null, null, 8), [1, 1]);
-});
-
-test("only endpoints override comic choices, including a single inline image", () => {
-  const shots = [{kind:'comic',comic_line_end:4},{kind:'comic'},{kind:'illustration'}];
-  for (const share of [1,25,50,99]) {
-    assert.deepEqual(applyComicKindGuard(structuredClone(shots),true,share),shots);
-    assert.equal(applyComicKindGuard([{kind:'comic'}],true,share)[0].kind,'comic');
-  }
-  assert.deepEqual(applyComicKindGuard(structuredClone(shots),true,0),shots.map(()=>({kind:'illustration'})));
-  assert.deepEqual(applyComicKindGuard(structuredClone(shots),true,100).map(s=>s.kind),['comic','comic','comic']);
-});
-
-test("applyComicKindGuard drops kind when tab is off", () => {
-  const shots = [{ kind: "comic", comic_line_end: 9, line: 3 }];
-  applyComicKindGuard(shots, false);
-  assert.equal(shots[0].kind, undefined);
-  assert.equal(shots[0].comic_line_end, undefined);
 });
 
 test("pickNextReadyShot takes the smallest ready index", () => {

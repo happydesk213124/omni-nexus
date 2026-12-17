@@ -13,7 +13,7 @@ const bundled = await build({stdin:{contents:`
  export {openDb} from './src/storage/stores';
  export {seedPrompts,setPrompt} from './src/services/settings';
  export {upsertCharacter,listCharacters} from './src/services/characters';
- export {buildTaggerMessages,assetTriggerPoolForRequest,taggerTextIndex} from './src/services/tagger';
+ export {buildTaggerMessages,assetTriggerPoolForRequest,flattenShots,taggerTextIndex} from './src/services/tagger';
  export {routeFetch} from './src/api/router';
  export {callLlm} from './src/services/llm-call';
  `,resolveDir:process.cwd(),loader:'ts'},bundle:true,write:false,format:'esm',platform:'node',define:{__PLUGIN_ID__:'"omni-nexus"'},plugins:process.env.BREAK_CREATE_BATCH_GUARD?[{
@@ -86,6 +86,18 @@ test('pussy·penis는 보일 때만: off changes no prompt; on, the tagger is to
  assert.match(on,/## pussy \/ penis only when seen/);
  assert.match(on,/characters\[\]\.action only when it can be seen in this shot/);
  assert.match(on,/bodies overlap/);assert.match(on,/x-ray/);
+});
+
+test('comic share never rewrites the tagged images, including off and 100%',async()=>{
+ const {api,config}=await runtime();
+ for(const share of [0,1,25,50,99,100]){
+   config.card={...config.card,comic_gen:share?'on':'off',comic_gen_ratio:share};api.setConfig(config);
+   const shots=[{kind:'comic',line:1,comic_line_end:2},{kind:'illustration',line:3}];
+   const out=api.flattenShots({scenes:[{shots}]},'one\ntwo\nthree');
+   assert.deepEqual(out.map(s=>s.kind),['comic','illustration']);
+   assert.equal(out[0].comic_line_end,2);
+   assert.equal(api.flattenShots({scenes:[{shots:[shots[0]]}]})[0].kind,'comic');
+ }
 });
 
 test('POV off changes no prompt; on, a reference person is read apart from those in the message, and the switch survives saves',async()=>{

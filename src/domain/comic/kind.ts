@@ -3,7 +3,6 @@
  * to invent a range — only `line` + `comic_line_end`.
  */
 import { cleanText } from '../../core/util/text.ts';
-import { normalizeComicGenRatio } from './params.ts';
 
 export type ShotKind = 'illustration' | 'comic';
 
@@ -34,25 +33,4 @@ export function comicLineRange(
   if (!Number.isFinite(end) || end < 1) end = start;
   end = Math.min(max, Math.max(start, end));
   return [start, end];
-}
-
-// Intermediate shares are composition targets. Only the endpoints override the tagger.
-export function applyComicKindGuard<T extends { kind?: unknown; comic_line_end?: unknown }>(
-  shots: T[],
-  enabled: boolean,
-  ratio?: unknown,
-): T[] {
-  const share = normalizeComicGenRatio(ratio);
-  if (enabled) {
-    for (const shot of shots) {
-      shot.kind = share === 100 ? 'comic' : share === 0 ? 'illustration' : normalizeShotKind(shot.kind);
-      if (shot.kind !== 'comic') delete shot.comic_line_end;
-    }
-    return shots;
-  }
-  for (const shot of shots) {
-    delete shot.kind;
-    delete shot.comic_line_end;
-  }
-  return shots;
 }

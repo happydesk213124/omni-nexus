@@ -111,11 +111,11 @@ test('streaming blocks of one reply carry wear_state and location on: a block th
   assert.equal((await note()).location,'bedroom, indoor','and its last stated place, whichever block finished last');
 });
 
-test('comic POV scene target and repeated cut tags reach the image request', async()=>{
-  for(const allowed of [true,false]){
+test('inline comic POV tags reach the image request even when the model ignores the targets', async()=>{
+  for(const share of [100,0]){
     const f=await fixture();
-    Object.assign(f.api.getConfig().card,{stream_inline_tags:true,comic_gen:'on',comic_gen_ratio:100,pov_mode:true,pov_ratio:allowed?50:0,stream_fill_looks:false});
-    const cuts=Array.from({length:allowed?6:2},()=>({base:'room, pov, warm light',characters:[
+    Object.assign(f.api.getConfig().card,{stream_inline_tags:true,comic_gen:share?'on':'off',comic_gen_ratio:share,pov_mode:share>0,pov_ratio:share,stream_fill_looks:false});
+    const cuts=Array.from({length:share?6:2},()=>({base:'room, pov, warm light',characters:[
       {name:'Viewer',frame:'hands, pov'},{name:'Friend',frame:'upper',action:'waving'}
     ]}));
     const comic={kind:'comic',comic_page:{cuts},line:1};
@@ -128,10 +128,9 @@ test('comic POV scene target and repeated cut tags reach the image request', asy
     await f.commit(job.job_id);
     await f.wait(job.job_id,j=>j.state==='done');
     const request=f.host.naiRequests.find(r=>r.kind==='generate').body;
-    assert.equal(request.parameters.v4_prompt.caption.char_captions.length,allowed?6:4);
+    assert.equal(request.parameters.v4_prompt.caption.char_captions.length,cuts.length);
     assert.equal(request.input.match(/warm light/g)?.length,cuts.length);
-    if(allowed)assert.equal(request.input.match(/pov hands/g)?.length,6);
-    else assert.doesNotMatch(request.input,/\bpov\b/i);
+    assert.equal(request.input.match(/pov hands/g)?.length,cuts.length);
   }
 });
 

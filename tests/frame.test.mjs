@@ -245,7 +245,7 @@ test('comic POV uses each cut once, carries outfits, and leaves all six caption 
   try {
     const mixed=[[{name:man.name,frame:'pov'}],[{name:woman.name,frame:'face'}]];
     assert.equal((await build(mixed,{pov_ratio:25})).main.match(/\bpov\b/g)?.length,1);
-    assert.equal((await build(mixed,{pov_ratio:100})).main.match(/\bpov\b/g)?.length,2);
+    assert.equal((await build(mixed,{pov_ratio:100})).main.match(/\bpov\b/g)?.length,1);
     const six = await build(Array.from({length:6},(_,i)=>[
       {name:man.name,frame:'hands, pov'}, {name:woman.name,frame:'face',action:'smile',look:man.name}
     ]));
@@ -260,8 +260,8 @@ test('comic POV uses each cut once, carries outfits, and leaves all six caption 
     assert.equal(two.captions.length,1);
     assert.doesNotMatch(two.main,/pov [^,]*hands/);
     const off = await build([[{name:man.name,frame:'pov'}]],{pov_ratio:0});
-    assert.equal(off.captions.length,1);
-    assert.ok(!tags(off.main).includes('pov'));
+    assert.equal(off.captions.length,0);
+    assert.match(off.main, /cut 1 is scene\. office, side light, pov\./);
   } finally {api.setConfig(initial);}
 });
 
@@ -277,12 +277,14 @@ test('illustration allows a viewer beside a one-person cap and respects scene ta
     const ordinary={shot:{camera:'side view',characters:[{name:woman.name}]},roster:[woman]};
     assert.doesNotMatch((await api.buildGenerationForShot(ordinary)).main,/\bpov\b/i);
     api.getConfig().card.pov_ratio=100;
-    assert.match((await api.buildGenerationForShot(ordinary)).main,/\bpov\b/i);
+    assert.doesNotMatch((await api.buildGenerationForShot(ordinary)).main,/\bpov\b/i);
     const yes=await build(50);
     assert.equal(yes.captions.length,1);
     assert.match(yes.captions[0].prompt,/silver hair/);
     assert.match(yes.main,/pov wristwatch boy hands/);
-    for(const no of [await build(0),await build(50,'over-the-shoulder shot, pov')]){
+    assert.equal((await build(0)).main,yes.main);
+    for(const ratio of [0,50,100]){
+      const no=await build(ratio,'over-the-shoulder shot, pov');
       assert.doesNotMatch(no.main,/\bpov\b/i);
       assert.equal(no.captions.length,1);
     }
@@ -350,7 +352,7 @@ test('a plan: the viewpoint person has no caption and no place in the count; the
     const two = await api.buildGenerationForShot({ shot: { kind: 'illustration', camera: 'close-up, breast focus', characters: [{ name: '하린', action: 'smile' }, { name: '준', frame: 'face', action: 'smile, standing' }] }, roster });
     assert.ok(has(two.meta.characters[0].prompt, 'silver hair', 'black skirt', 'smile'));
     assert.ok(has(two.meta.characters[1].prompt, 'black hair', 'smile')); assert.ok(has(two.meta.characters[1].prompt, 'blue shirt')); assert.ok(hasNone(two.meta.characters[1].prompt, 'jeans')); assert.ok(has(two.meta.characters[1].prompt, 'standing'));
-    // POV itself off: a pov a model wrote anyway names nobody.
+    // With no viewpoint in the output, both people stay visible.
     api.setConfig({ ...initial, card: card({ pov_mode: false }) });
     assert.equal((await api.buildGenerationForShot({ shot: { ...shot(), characters: shot().characters.map(c => ({ ...c, frame: undefined })) }, roster })).meta.characters.length, 2);
   } finally { api.setConfig(initial); }

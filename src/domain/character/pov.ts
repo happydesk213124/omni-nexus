@@ -34,12 +34,6 @@ export function withoutPovTags(tags: unknown): string {
   return splitTagTokens(tags).filter(t => !/^(?:[\d.]+::)?(?:pov\b|first[-_ ]person\b)/i.test(t.trim())).join(', ');
 }
 
-// If the tagger missed a mandatory first-person camera, never guess which character to hide.
-export function firstPersonCamera(tags: string, viewerTags: string): string {
-  const camera = splitTagTokens(tags).filter(tag => !overShoulder(tag)).join(', ');
-  return viewerTags || /\b(?:pov|first[-_ ]person)\b/i.test(camera) ? camera : ['pov', camera].filter(Boolean).join(', ');
-}
-
 /** The first marked person owns this camera. Other people retain their own framing. */
 export function oneViewpoint<T extends ViewActor>(cast: T[], enabled: boolean): T[] {
   let taken = !enabled;
@@ -54,7 +48,7 @@ export function oneViewpoint<T extends ViewActor>(cast: T[], enabled: boolean): 
   });
 }
 
-/** POV switched off: a `pov` a model sent anyway must change nothing. */
+/** Clear a redundant viewer marking on a second character. */
 export function dropPov(characters: Array<{ pov?: unknown }> | null | undefined): void {
   for (const character of characters || []) delete character.pov;
 }

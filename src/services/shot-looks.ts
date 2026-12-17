@@ -22,13 +22,13 @@ type Made = Awaited<ReturnType<typeof describeCharacters>>['chars'];
  * (Looks a block wrote for someone itself are already in the roster by now: mergeRosterFromTagged.) Each name once.
  * The viewpoint person of a pov shot is never drawn as a person, and is not asked for.
  */
-export function peopleWithoutLooks(chars: readonly ShotCharacter[], roster: readonly CharacterRecord[], povOn: boolean): ShotCharacter[] {
+export function peopleWithoutLooks(chars: readonly ShotCharacter[], roster: readonly CharacterRecord[]): ShotCharacter[] {
   const seen = new Set<string>();
   return chars.filter(char => {
     const name = cleanText(char.name, 200), key = name.toLowerCase();
     if (!name || seen.has(key)) return false;
     seen.add(key);
-    if (povOn && isViewpoint(char)) return false;
+    if (isViewpoint(char)) return false;
     const row = resolveCharacter(name, roster as CharacterRecord[]);
     return !row || !characterHasAppearance(row);
   });

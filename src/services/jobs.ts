@@ -76,15 +76,13 @@ import { callLlm } from './llm-call';
 import { resolveLlmRole } from '../domain/llm/roles';
 import { inlineShotTagged, parseShotResult } from '../domain/prompt/inline-shots';
 import { repairInlineShot } from './inline-repair';
-import { activePovShare } from '../domain/character/pov-share';
 import { applyComicAspect } from '../domain/comic/aspect';
 import { normalizeComicSchedule } from '../domain/comic/params';
 import { pickNextReadyShot } from '../domain/comic/schedule';
 import { characterHasAppearance, characterMaxLimit, applyWearContinuityToShots, applyCostumeContinuityToShots, applyCreatedCostumesToShots, collectCostumePairs, createdCostumeWearByName, ensureCostumes } from '../domain/character/tags';
 import { slimCardCharacters } from '../domain/gallery/slim-cast';
 import { stripStoredCardMeta } from '../domain/gallery/strip-stored-meta';
-import { dropPov } from '../domain/character/pov';
-import { dropFramePov } from '../domain/character/frame';import { dedupeShotCharacters, resolveCharacter } from '../domain/character/roster';
+import { dedupeShotCharacters, resolveCharacter } from '../domain/character/roster';
 import { makeMissingLooks, peopleWithoutLooks } from './shot-looks';
 import { publishImage, resolveImageUrl } from '../storage/image-urls';
 import { idbGet, idbPut, rememberSessionAlias } from '../storage/stores';
@@ -1148,7 +1146,6 @@ async function runJob(jobId: string): Promise<void> {
     }
     shots = applyComicAspect(shots, card.comic_aspect);
 
-    const povOn = activePovShare(card) > 0;
     const allChars = shots.flatMap((shot) => shot.characters || []);
     // A streaming block reads the roster after the reply's earlier blocks wrote theirs:
     // someone block 1 registered is then known by name in block 2, even when both close at once.
@@ -1169,7 +1166,7 @@ async function runJob(jobId: string): Promise<void> {
     // whose looks it did not write is made by the character LLM first, as the Omni viewer's 외형 없음 · 눌러서 만들기 makes
     // one. Only this block waits for it: the reply's other blocks are jobs of their own and go on to be drawn.
     if (inlineBlock !== null && card.stream_fill_looks !== false) {
-      const lookless = peopleWithoutLooks(allChars, roster, povOn);
+      const lookless = peopleWithoutLooks(allChars, roster);
       if (lookless.length) {
         await setJob(jobId, 'tagging', { phase: 'tagging', progress: 0, message: `외형 만드는 중… ${lookless.map(char => cleanText(char.name, 40)).join(', ')}`, shot_count: shots.length, shot_done: 0, debug_stage: 'job.fill_looks' });
         const made = await makeMissingLooks({ characterId, sessionId: noteSessionId, people: lookless, story: request.assistant_text });
@@ -1187,8 +1184,7 @@ async function runJob(jobId: string): Promise<void> {
     const charMax = characterMaxLimit(card);
     for (const shot of shots) {
       if (shotKeepsComicSlots(shot)) continue;
-      shot.characters = dedupeShotCharacters(shot.characters || [], roster, charMax, povOn);
-      if (!povOn) { dropPov(shot.characters); dropFramePov(shot.characters); }
+      shot.characters = dedupeShotCharacters(shot.characters || [], roster, charMax, true);
     }    // Session-remembered outfits (id-keyed, from prior generations in this
     // chat). Roster first, then the note, then the clothed default inside
     // applyWearContinuityToShots.

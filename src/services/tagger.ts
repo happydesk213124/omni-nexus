@@ -50,7 +50,7 @@ import {
 } from '../domain/lore/assemble';
 import { isCharacterImageExtraLore } from '../domain/lore/extra';
 import type { LlmContentPart, LlmMessage } from '../providers/llm/transform';
-import { applyComicKindGuard, comicGenOn } from '../domain/comic/kind';
+import { normalizeShotKind, comicGenOn } from '../domain/comic/kind';
 import { attachInlineComicPages } from '../domain/comic/page';
 import { resolveShotAspect } from '../domain/nai-meta/aspect';
 import { effectiveComicLlmBatch, normalizeComicGenRatio } from '../domain/comic/params';
@@ -753,14 +753,15 @@ export function flattenShots(tagged: unknown, messageText?: unknown): TaggedShot
         ...shot,
         place,
         aspect: resolveShotAspect(shot.aspect),
-        characters: dedupeShotCharacters(shot.characters || [], [], charMax, activePovShare(card) > 0),
+        characters: dedupeShotCharacters(shot.characters || [], [], charMax, true),
       };
+      if (item.kind != null) item.kind = normalizeShotKind(item.kind);
+      if (item.kind !== 'comic') delete item.comic_line_end;
       shots.push(item);
     }
   }
   // L numbers refer only to the analysis body.
   const repaired = normalizeShotLines(shots, messageText ?? '');
-  applyComicKindGuard(repaired, comicGenOn(card), card.comic_gen_ratio);
   attachInlineComicPages(repaired);
   return repaired;
 }

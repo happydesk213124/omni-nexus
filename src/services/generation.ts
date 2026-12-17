@@ -38,8 +38,7 @@ import { linesSayUnderage, underageRules, withoutExposureTags } from '../domain/
 import { applyTagRules } from '../domain/tagging/tag-rules';
 import { castHasMinor } from './cast-ids';
 import { withGaze } from '../domain/character/gaze';
-import { firstPersonCamera, oneViewpoint, overShoulder, withoutPovTags } from '../domain/character/pov';
-import { activePovShare } from '../domain/character/pov-share';
+import { oneViewpoint, overShoulder, withoutPovTags } from '../domain/character/pov';
 import { isViewpoint, viewpointMainTags } from '../domain/character/pov-hands';
 import { comicGenOn } from '../domain/comic/kind';
 import { decideFrame, resolveView, framingTags, withoutBodySpots } from '../domain/character/frame';
@@ -289,8 +288,7 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   const card = cardWithPreset(getConfig().card, args.presetId);
   const nai = getConfig().nai;
   const charMax = characterMaxLimit(card);
-  const share = activePovShare(card);
-  const povOn = share > 0 && (share === 100 || !overShoulder(shot.camera));
+  const povOn = !overShoulder(shot.camera);
   const cast = oneViewpoint(dedupeShotCharacters(shot.characters || [], roster, charMax, povOn), povOn);
   // The viewpoint person of a pov shot is no character of the picture (pov-hands.ts): no caption, no place in the
   // count; their hands go into the main prompt below.
@@ -336,7 +334,6 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
     setup = sceneActsInView(joinTags(shot.camera, situation, shot.place, shot.action), views);
   }
   if (!lockedSetup && !povOn) setup = withoutPovTags(setup);
-  if (!lockedSetup && share === 100) setup = firstPersonCamera(setup, viewerTags);
   const naturalMode = normalizeNaturalBaseMode(card.natural_base);
   const naturalCap = route.useV5Natural || naturalMode === 'detailed' ? 600 : 400;
   const natural = naturalMode === 'off' ? '' : cleanText(shot.natural || shot.natural_base || shot.nl || '', naturalCap);
@@ -468,22 +465,20 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
   const card = cardWithPreset(getConfig().card, args.presetId);
   const nai = getConfig().nai;
   const page = (shot.comic_page || {}) as Partial<ComicPage>;
-  const share = activePovShare(card);
-  const povOn = share > 0;
   const raw = Array.isArray(shot.characters) ? shot.characters : [];
   // State and costume inheritance live on shot.characters, not on the original cut JSON.
   let offset = 0;
   const originalCuts = page.cuts || [];
   const cuts = originalCuts.map(cut => {
     const end = offset + cut.characters.length;
-    const characters = oneViewpoint(raw.slice(offset, end), povOn && (share === 100 || !overShoulder(cut.base)));
+    const characters = oneViewpoint(raw.slice(offset, end), !overShoulder(cut.base));
     offset = end;
     return { ...cut, characters };
   });
-  const everyone = cuts.flatMap(cut => cut.characters).concat(oneViewpoint(raw.slice(offset), povOn));
+  const everyone = cuts.flatMap(cut => cut.characters).concat(oneViewpoint(raw.slice(offset), true));
   // The viewpoint person of a pov cut is no character of the page (pov-hands.ts): no caption slot, no place in the
   // count; their hands go into that cut's own line of the layout below.
-  const viewers = povOn ? everyone.filter(isViewpoint) : [];
+  const viewers = everyone.filter(isViewpoint);
   // Comic slots are flattened in cut order. A repeated name may have a different crop in each cut.
   const cutOf = card.look_key ? cuts.flatMap(cut => cut.characters.map(() => cut)) : undefined;
   const slots = takeComicGenerationSlots(everyone.filter(char => !viewers.includes(char)));
@@ -522,8 +517,7 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
       : views.every(view => view && !view.parts.has('lower')) ? 'upper body' : '';
     const viewer = cut.characters.find(char => viewers.includes(char));
     const pov = viewer ? viewpointMainTags(storedOf(viewer), viewer, card) : '';
-    const base = share === 100 ? firstPersonCamera(cut.base, pov)
-      : povOn && !overShoulder(cut.base) ? cut.base : withoutPovTags(cut.base);
+    const base = overShoulder(cut.base) ? withoutPovTags(cut.base) : cut.base;
     return { ...originalCuts[index]!, base: joinTags(framing, base, pov) };
   });
   const layout = stripComicStyleWords(cutLines.length
