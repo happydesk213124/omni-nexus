@@ -13,7 +13,7 @@ const bundled = await build({stdin:{contents:`
  export {openDb} from './src/storage/stores';
  export {seedPrompts,setPrompt} from './src/services/settings';
  export {upsertCharacter,listCharacters} from './src/services/characters';
- export {buildTaggerMessages,assetTriggerPoolForRequest,povReplyLine,taggerTextIndex} from './src/services/tagger';
+ export {buildTaggerMessages,assetTriggerPoolForRequest,taggerTextIndex} from './src/services/tagger';
  export {routeFetch} from './src/api/router';
  export {callLlm} from './src/services/llm-call';
  `,resolveDir:process.cwd(),loader:'ts'},bundle:true,write:false,format:'esm',platform:'node',define:{__PLUGIN_ID__:'"omni-nexus"'},plugins:process.env.BREAK_CREATE_BATCH_GUARD?[{
@@ -238,29 +238,28 @@ test('a tagging request begins as the last one did for as long as it can: settin
  const random=Math.random;
  const ask=async(extra,roll)=>{Math.random=()=>roll;try{return await api.buildTaggerMessages({...base,...extra});}finally{Math.random=random;}};
  const fixed=messages=>messages.findLastIndex(m=>m.content.includes('BOT_DESCRIPTION') || m.content.includes('ME_DESCRIPTION'))+1;
- // Two replies, one given 내 시점 by the dice and one not: the same text up to and with the persona.
  const yes=await ask({assistant_text:'SEEN_ONE이 문을 열었다.'},0.1),no=await ask({assistant_text:'비가 왔다.'},0.9);
  const head=fixed(yes);
  assert.ok(head>=2,'rules, then the bot (and the persona, where the host has one)');
  assert.deepEqual(no.slice(0,head),yes.slice(0,head),'to the letter, whatever the reply and the dice');
  assert.ok(yes.slice(0,head).every(m=>m.role==='system'));
  assert.match(yes[0].content,/## POV/);
- assert.match(yes[0].content,/POV share: the POV rules above are for a reply marked `pov_this_reply: yes`/);
+ assert.match(yes[0].content,/POV: ~50% of scenes/);
  assert.doesNotMatch(yes[0].content,/prev_location: /,'the place before is no longer at the rules\' end');
  const tail=messages=>messages.slice(head).map(m=>m.content).join('\n');
- assert.match(tail(yes),/prev_location: \(none\)\npov_this_reply: yes/);
- assert.match(tail(no),/prev_location: \(none\)\npov_this_reply: no/);
+ for(const reply of [yes,no]){
+   assert.match(tail(reply),/prev_location: \(none\)/);
+   assert.doesNotMatch(reply.map(m=>m.content).join('\n'),/pov_this_reply/);
+ }
  assert.match(tail(yes),/SEEN_LOOK/,'who is in the message comes after the part that stays');
  assert.equal(api.taggerTextIndex(yes),yes.length-1,'a whole message is still the last turn');
- // Every reply's, or off: nothing to say, and no line about a share in the rules.
  config.card={...config.card,pov_ratio:100};api.setConfig(config);
  const always=await ask({assistant_text:'비가 왔다.'},0.9);
  assert.match(always[0].content,/## POV/);
  assert.doesNotMatch(always.map(m=>m.content).join('\n'),/pov_this_reply|POV share:/);
- assert.equal(api.povReplyLine({pov_mode:false,pov_ratio:50}),'');
- assert.equal(api.povReplyLine({pov_mode:true,pov_ratio:0}),'');
- assert.equal(api.povReplyLine({pov_mode:true,pov_ratio:25},()=>0.2),'pov_this_reply: yes');
- assert.equal(api.povReplyLine({pov_mode:true,pov_ratio:25},()=>0.3),'pov_this_reply: no');
+ assert.match(always[0].content,/every shot and comic cut/);
+ config.card.pov_ratio=0;api.setConfig(config);
+ assert.doesNotMatch((await ask({assistant_text:'비가 왔다.'},0.1))[0].content,/## POV|POV: ~/);
  // A batch of a reply's lines: the reply so far, then everything of the batch; the next batch begins as this one whole.
  config.card={...config.card,pov_ratio:50};api.setConfig(config);
  const lines=['첫 줄.','SEEN_ONE이 웃었다.','셋째 줄.','넷째 줄.'];

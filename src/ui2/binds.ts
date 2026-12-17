@@ -108,7 +108,7 @@ const READ: Record<Special, (row: ShellRow) => unknown> = {
   personTag: () => (read('card.auto_person_tags') === false ? 'off' : String(read('card.person_tag_mode') || 'gender')),
   // One slider for two 1.x controls: off is 0, and any share switches it on.
   comicShare: () => (read('card.comic_gen') === 'off' || read('card.comic_gen') === false ? 0 : Number(read('card.comic_gen_ratio') ?? 50)),
-  // 내 시점: off is 0; on, its share of a reply's pictures (card.pov_ratio, domain/character/pov-share.ts).
+  // 내 시점: off is 0; on, its share of scenes including comic cuts (card.pov_ratio, domain/character/pov-share.ts).
   povShare: () => (read('card.pov_mode') === true ? Number(read('card.pov_ratio') ?? 100) : 0),
   family,
   size: row => {

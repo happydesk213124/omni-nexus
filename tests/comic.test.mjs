@@ -3,9 +3,6 @@ import assert from "node:assert/strict";
 
 import {
   applyComicKindGuard,
-  clampComicByRatio,
-  clampComicPages,
-  comicCapFromRatio,
   comicLineRange,
   comicGenOn,
   normalizeShotKind,
@@ -58,42 +55,14 @@ test("comicLineRange clamps and never uses a neighbor", () => {
   assert.deepEqual(comicLineRange(null, null, 8), [1, 1]);
 });
 
-test("clampComicPages keeps first N comics and turns extras into illustration", () => {
-  const shots = [
-    { kind: "illustration" },
-    { kind: "comic" },
-    { kind: "comic" },
-    { kind: "illustration" },
-    { kind: "comic", comic_line_end: 9 },
-  ];
-  const out = clampComicPages(shots, 2);
-  assert.equal(out.filter((s) => s.kind === "comic").length, 2);
-  assert.equal(out.length, 5);
-  assert.equal(out[out.length - 1].kind, "illustration");
-  assert.equal(out[out.length - 1].comic_line_end, undefined);
-});
-
-test("clampComicByRatio uses percent of the shot list", () => {
-  assert.equal(comicCapFromRatio(4, 50), 2);
-  assert.equal(comicCapFromRatio(1, 0), 0);
-  const shots = [
-    { kind: "comic" },
-    { kind: "comic" },
-    { kind: "comic" },
-    { kind: "illustration" },
-  ];
-  const out = clampComicByRatio(shots, 50);
-  assert.equal(out.filter((s) => s.kind === "comic").length, 2);
-  assert.equal(out.length, 4);
-});
-
-test("a share that is not a whole number of shots is a chance for the last one, so it holds over many replies", () => {
-  assert.equal(comicCapFromRatio(1, 25, () => 0.1), 1, "one picture at 25%: a comic a quarter of the time");
-  assert.equal(comicCapFromRatio(1, 25, () => 0.4), 0);
-  assert.equal(comicCapFromRatio(1, 50, () => 0.6), 0, "50% is no longer every time");
-  assert.equal(comicCapFromRatio(3, 50, () => 0.4), 2);
-  assert.equal(comicCapFromRatio(3, 50, () => 0.6), 1);
-  assert.equal(comicCapFromRatio(2, 100, () => 0.99), 2);
+test("only endpoints override comic choices, including a single inline image", () => {
+  const shots = [{kind:'comic',comic_line_end:4},{kind:'comic'},{kind:'illustration'}];
+  for (const share of [1,25,50,99]) {
+    assert.deepEqual(applyComicKindGuard(structuredClone(shots),true,share),shots);
+    assert.equal(applyComicKindGuard([{kind:'comic'}],true,share)[0].kind,'comic');
+  }
+  assert.deepEqual(applyComicKindGuard(structuredClone(shots),true,0),shots.map(()=>({kind:'illustration'})));
+  assert.deepEqual(applyComicKindGuard(structuredClone(shots),true,100).map(s=>s.kind),['comic','comic','comic']);
 });
 
 test("applyComicKindGuard drops kind when tab is off", () => {

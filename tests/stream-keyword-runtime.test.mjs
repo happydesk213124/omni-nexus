@@ -256,13 +256,13 @@ test('streaming tags with 이미지 바로 생성 off: nothing starts while stre
   assert.equal(JSON.stringify(body.blocks.map(b=>[b.n,b.line,!!b.tagged])),'[[1,1,true],[2,2,false]]','a broken block parks too; its tap asks the tagger');
   f.omniCommitStreamReply(f.arg(),f.msg,reply);await tick();assert.equal(f.calls.length,1,'one park per reply');
 });
-test('a short inline reply reuses its chat POV decision without borrowing another chat decision',async()=>{
+test('inline requests ignore obsolete per-chat POV decisions',async()=>{
   for(const chatId of ['room','other']){
     const f=fixture({stream_inline_tags:true});
     f.context.__OMNI_INLINE_TAGS__={requestScope:()=>({characterId:'c',chatId,povAllowed:false})};
     f.msg.data=f.prose+'\n'+shot(1);f.scope.chat.isStreaming=false;
     f.omniCommitStreamReply(f.arg(),f.msg,f.msg.data);await tick();
-    assert.equal(f.calls.find(c=>c.path.endsWith('/create')).body.inline_pov_allowed,chatId==='room'?false:undefined);
+    assert.equal(f.calls.find(c=>c.path.endsWith('/create')).body.inline_pov_allowed,undefined);
   }
 });
 test('a leading illustration uses the first prose line without a tagger',async()=>{

@@ -111,10 +111,10 @@ test('streaming blocks of one reply carry wear_state and location on: a block th
   assert.equal((await note()).location,'bedroom, indoor','and its last stated place, whichever block finished last');
 });
 
-test('comic POV decision and repeated cut tags reach the image request', async()=>{
+test('comic POV scene target and repeated cut tags reach the image request', async()=>{
   for(const allowed of [true,false]){
     const f=await fixture();
-    Object.assign(f.api.getConfig().card,{stream_inline_tags:true,comic_gen:'on',comic_gen_ratio:100,pov_mode:true,pov_ratio:50,stream_fill_looks:false});
+    Object.assign(f.api.getConfig().card,{stream_inline_tags:true,comic_gen:'on',comic_gen_ratio:100,pov_mode:true,pov_ratio:allowed?50:0,stream_fill_looks:false});
     const cuts=Array.from({length:allowed?6:2},()=>({base:'room, pov, warm light',characters:[
       {name:'Viewer',frame:'hands, pov'},{name:'Friend',frame:'upper',action:'waving'}
     ]}));
@@ -123,7 +123,7 @@ test('comic POV decision and repeated cut tags reach the image request', async()
     const reply=story+'\n[[inx1]]'+JSON.stringify(comic)+'[[/inx1]]';
     await risuai.setCharacterToIndex(0,{chaId:'c',name:'C',chats:[{id:'chat',isStreaming:true,message:[{role:'char',chatId:'m',data:reply}]}]});
     const job=await f.api.createJob({...f.request,assistant_text:story,stream_line_start:1,stream_line_end:1,inline_block:1,
-      inline_pov_allowed:allowed,inline_tagged:{scenes:[{shots:[comic]}]}});
+      inline_tagged:{scenes:[{shots:[comic]}]}});
     await f.wait(job.job_id,j=>j.progress.phase==='waiting_output');
     await f.commit(job.job_id);
     await f.wait(job.job_id,j=>j.state==='done');
@@ -1475,10 +1475,12 @@ test('comic ratio 100%: the tagger is told every shot is a comic, as at 0% every
   assert.equal(all.split('specific panel priority').length,2);
   assert.match(all, /Comic ratio is 100%\. Every shot MUST be `comic`/);
   assert.doesNotMatch(all, /Use `comic` only when the moment needs two or more sequential panels/, 'no two-panel rule to talk most shots back into illustrations');
-  card.comic_gen_ratio = 50;
+  Object.assign(card,{comic_gen_ratio:50,pov_mode:true,pov_ratio:75});
   const half = await f.api.inlineTagRules();
-  assert.match(half, /About 50% of the shots in this message may be comic/);
-  assert.match(half, /Use `comic` only when the moment needs two or more sequential panels/);
+  assert.match(half, /Comic: ~50% of images/);
+  assert.match(half, /POV: ~75% of scenes/);
+  assert.match(half, /Comic and POV can overlap/);
+  assert.doesNotMatch(half, /pov_this_reply|extra comic-worthy|Use .comic. only when/);
   // Written into the reply, a block's place is the image's: the line range and the list of non-scenes were for
   // reading a finished message, and every chat request paid for them.
   assert.doesNotMatch(half, /comic_line_end|Ignore `<img>`/, 'inline: no line range, no list of blocks that are not scenes');

@@ -76,7 +76,7 @@ import { callLlm } from './llm-call';
 import { resolveLlmRole } from '../domain/llm/roles';
 import { inlineShotTagged, parseShotResult } from '../domain/prompt/inline-shots';
 import { repairInlineShot } from './inline-repair';
-import { comicGenOn, clampComicByRatio } from '../domain/comic/kind';
+import { activePovShare } from '../domain/character/pov-share';
 import { applyComicAspect } from '../domain/comic/aspect';
 import { normalizeComicSchedule } from '../domain/comic/params';
 import { pickNextReadyShot } from '../domain/comic/schedule';
@@ -103,7 +103,7 @@ import { parseWearState } from '../domain/character/wear-state';
 import { shotKeepsComicSlots } from '../domain/comic/page';
 import { fillComicPagesForShots } from './comic';
 import { buildComicGenerationForShot, buildGenerationForShot, buildImageLocation, cardMetaFromLocation, generateImage, isComicShot, keepsOriginalPng, comfyOriginal, previewsWebp, omitsImageData, readImageLocation } from './generation';
-import { buildCharacterLooksMessages, buildTaggerMessages, collectGenerationAssets, flattenShots, povReplyLine, taggerTextIndex } from './tagger';
+import { buildCharacterLooksMessages, buildTaggerMessages, collectGenerationAssets, flattenShots, taggerTextIndex } from './tagger';
 import { TAGGER_REFERENCE_LIMIT } from '../domain/tagging/limits';
 import {
   applyLorefilter,
@@ -1051,9 +1051,7 @@ async function runJob(jobId: string): Promise<void> {
       debug_stage: 'job.tagging',
     });
 
-    const povLine = inline ? '' : povReplyLine(getConfig().card);
-    const povAllowed = inline ? request.inline_pov_allowed !== false : povLine !== 'pov_this_reply: no';
-    const messages = inline ? [] : await buildTaggerMessages(request, { povLine, skipAssetInject, ...llmOptions, ...(lineLimits ? {lineImageLimits:lineLimits} : {}) });
+    const messages = inline ? [] : await buildTaggerMessages(request, { skipAssetInject, ...llmOptions, ...(lineLimits ? {lineImageLimits:lineLimits} : {}) });
     dbg('job.tagger.messages', { msgs: messages.length, skip_asset_inject: skipAssetInject, inline: !!inline });
     if (!inline && getConfig().card?.preprocessing) {
       const card = getConfig().card;
@@ -1148,9 +1146,9 @@ async function runJob(jobId: string): Promise<void> {
       await setJob(jobId,'done',{...result,message_index:request.message_index ?? -1});
       jobSpan.end({message:'line batch skipped',cards:0});return;
     }
-    if (comicGenOn(card)) shots = clampComicByRatio(shots, card.comic_gen_ratio);
     shots = applyComicAspect(shots, card.comic_aspect);
 
+    const povOn = activePovShare(card) > 0;
     const allChars = shots.flatMap((shot) => shot.characters || []);
     // A streaming block reads the roster after the reply's earlier blocks wrote theirs:
     // someone block 1 registered is then known by name in block 2, even when both close at once.
@@ -1171,7 +1169,7 @@ async function runJob(jobId: string): Promise<void> {
     // whose looks it did not write is made by the character LLM first, as the Omni viewer's 외형 없음 · 눌러서 만들기 makes
     // one. Only this block waits for it: the reply's other blocks are jobs of their own and go on to be drawn.
     if (inlineBlock !== null && card.stream_fill_looks !== false) {
-      const lookless = peopleWithoutLooks(allChars, roster, cardFlagOn(card.pov_mode, false));
+      const lookless = peopleWithoutLooks(allChars, roster, povOn);
       if (lookless.length) {
         await setJob(jobId, 'tagging', { phase: 'tagging', progress: 0, message: `외형 만드는 중… ${lookless.map(char => cleanText(char.name, 40)).join(', ')}`, shot_count: shots.length, shot_done: 0, debug_stage: 'job.fill_looks' });
         const made = await makeMissingLooks({ characterId, sessionId: noteSessionId, people: lookless, story: request.assistant_text });
@@ -1189,8 +1187,8 @@ async function runJob(jobId: string): Promise<void> {
     const charMax = characterMaxLimit(card);
     for (const shot of shots) {
       if (shotKeepsComicSlots(shot)) continue;
-      shot.characters = dedupeShotCharacters(shot.characters || [], roster, charMax, povAllowed && cardFlagOn(card.pov_mode, false));
-      if (!cardFlagOn(card.pov_mode, false)) { dropPov(shot.characters); dropFramePov(shot.characters); }
+      shot.characters = dedupeShotCharacters(shot.characters || [], roster, charMax, povOn);
+      if (!povOn) { dropPov(shot.characters); dropFramePov(shot.characters); }
     }    // Session-remembered outfits (id-keyed, from prior generations in this
     // chat). Roster first, then the note, then the clothed default inside
     // applyWearContinuityToShots.
@@ -1307,7 +1305,7 @@ async function runJob(jobId: string): Promise<void> {
         });
         if (await cancelJobIfStale(jobId, 'superseded during comic layout')) return;
         const assigned = await fillComicPagesForShots({
-          shots, wearPreview, povAllowed,
+          shots, wearPreview,
           roster,
           assistantText: request.assistant_text,
           sessionId,
@@ -1452,8 +1450,8 @@ async function runJob(jobId: string): Promise<void> {
       const shot = shots[idx];
       if (isComicShot(shot) && !shot.comic_page) return;
       const built = isComicShot(shot)
-        ? await buildComicGenerationForShot({ shot, roster, sessionId, presetId, povAllowed })
-        : await buildGenerationForShot({ shot, roster, sessionId, presetId, povAllowed });
+        ? await buildComicGenerationForShot({ shot, roster, sessionId, presetId })
+        : await buildGenerationForShot({ shot, roster, sessionId, presetId });
       let { main, neg, captions, meta, route, use_coords, cfg } = built;
       const cardId = uuid();
       const now = Date.now() / 1000;

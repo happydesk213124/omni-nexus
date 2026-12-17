@@ -20,7 +20,7 @@ import { botReadEpoch, holdBot, holdReplyBot, keepBot, readOpenBot, type Bot } f
 import { fetchHostLorebookEntries } from './lorefilter';
 import { getPrompt } from './settings';
 import { chatMainTaggerNote, chatNoteSessionId, getSessionAuthorNote, rememberRecentCast, rosterWithSessionOutfits, sessionAuthorNoteLlmContent, sessionDrawnCast, sessionRecentCast } from './session-author-note';
-import { collectAssetTagsForTagger, povReplyLine, taggerRules, type TaggerArgs } from './tagger';
+import { collectAssetTagsForTagger, taggerRules, type TaggerArgs } from './tagger';
 import { folderListForLlm, rosterWithFolderLooks } from './folders';
 import { streamingFolderNote } from '../domain/character/create';
 
@@ -224,7 +224,6 @@ const scopeKey = (scope: InlineScope) => JSON.stringify([cleanText(scope.session
  * only that chat, not the whole bot again (stream-keyword-runtime's omniCaptureKeywordTarget). Half an hour at most.
  */
 interface RequestScope {
-  povAllowed?: boolean;
   sessionId: string; characterId: string; chatId: string; charIndex: number; chatIndex: number; characterName: string; chatName: string;
   character: { name: string; description: string; personality: string };
 }
@@ -366,11 +365,7 @@ async function beforeRequest(messages: OpenAIChat[], mode: string): Promise<Open
       const text = [lastUserText(messages), ...(Array.isArray(scope.recent) ? scope.recent.map(String) : [])].join('\n').slice(0, 16000);
       assetText = await Promise.race([refreshAssetMeta(scope, text), budget.then(() => assetMeta.get(characterId) || '')]);
     }
-    // 내 시점 at a share: which reply it is given to is said here, at the end, by the dice; the rules above say the
-    // same thing every time (tagger.ts's povReplyLine). With the chat not read in time too: the line needs no chat.
-    const povLine = povReplyLine(getConfig().card);
-    if (live && requested) requested.scope.povAllowed = povLine !== 'pov_this_reply: no';
-    const placed = placeInlineTagPrompts(messages, rules, [stateText, assetText, povLine].filter(Boolean).join('\n\n'));
+    const placed = placeInlineTagPrompts(messages, rules, [stateText, assetText].filter(Boolean).join('\n\n'));
     noteRequest(placed === messages ? 'already present' : `inserted · rules ${rules.length} chars, chat state ${stateText.length} chars${assetText ? `, asset looks ${assetText.length} chars` : ''}${live ? '' : ' (chat not read in time)'}`);
     return placed;
   } catch (error) {

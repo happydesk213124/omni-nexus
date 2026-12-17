@@ -288,7 +288,7 @@ async function press(act: string): Promise<void> {
     const share = Number(act.slice(6));
     if (!save) { say('아직 준비되지 않았어요.'); return; }
     await save({ card: share > 0 ? { comic_gen: 'on', comic_gen_ratio: share } : { comic_gen: 'off' } });
-    say(share > 0 ? `그림 중 만화 ${share}%` : '만화는 그리지 않아요');
+    say(share >= 100 ? '모든 그림을 만화로 그려요' : share > 0 ? `전체 그림 중 약 ${share}%를 만화로 그려요` : '만화는 그리지 않아요');
     return;
   }
   if (act.startsWith('pov:')) {
@@ -296,7 +296,7 @@ async function press(act: string): Promise<void> {
     if (!save) { say('아직 준비되지 않았어요.'); return; }
     // As 2.0's 내 시점 saves it: POV on with its share, or off (the share kept for next time).
     await save({ card: share > 0 ? { pov_mode: true, pov_ratio: share } : { pov_mode: false } });
-    say(share >= 100 ? '답장마다 내 시점(POV)을 써요' : share > 0 ? `답장 ${share}%에서 내 시점(POV)을 써요` : '내 시점(POV)은 쓰지 않아요');
+    say(share >= 100 ? '모든 장면을 내 시점으로 그려요' : share > 0 ? `전체 장면 중 약 ${share}%를 내 시점으로 그려요` : '내 시점(POV)은 쓰지 않아요');
     return;
   }
   // 옷 · 옷 상태: for this chat, saved at once; the card is read again so it says what is kept.

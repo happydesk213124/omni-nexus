@@ -36,52 +36,16 @@ export function comicLineRange(
   return [start, end];
 }
 
-/**
- * A share of a few shots is rarely a whole number: the part left over is a chance, so over many replies the share
- * holds. Rounded instead, one picture a reply at 25% was never a comic, and at 50% always one.
- */
-export function comicCapFromRatio(shotCount: number, ratioPct: unknown, roll: () => number = Math.random): number {
-  const n = Math.max(0, Math.floor(Number(shotCount) || 0));
-  const pct = normalizeComicGenRatio(ratioPct);
-  if (!n || !pct) return 0;
-  const exact = (n * pct) / 100, whole = Math.floor(exact);
-  return Math.max(0, Math.min(n, whole + (roll() < exact - whole ? 1 : 0)));
-}
-
-/** Extra comic shots become illustration so image_max still fills. */
-export function clampComicPages<T extends { kind?: unknown; comic_line_end?: unknown }>(
-  shots: readonly T[],
-  maxPages: unknown,
-): T[] {
-  let max = Math.floor(Number(maxPages));
-  if (!Number.isFinite(max) || max < 0) max = 0;
-  let kept = 0;
-  return shots.map((shot) => {
-    if (normalizeShotKind(shot.kind) !== 'comic') return shot;
-    if (kept < max) {
-      kept += 1;
-      return shot;
-    }
-    const next = { ...shot, kind: 'illustration' as const };
-    delete next.comic_line_end;
-    return next;
-  });
-}
-
-export function clampComicByRatio<T extends { kind?: unknown; comic_line_end?: unknown }>(
-  shots: readonly T[],
-  ratioPct: unknown,
-): T[] {
-  return clampComicPages(shots, comicCapFromRatio(shots.length, ratioPct));
-}
-
+// Intermediate shares are composition targets. Only the endpoints override the tagger.
 export function applyComicKindGuard<T extends { kind?: unknown; comic_line_end?: unknown }>(
   shots: T[],
   enabled: boolean,
+  ratio?: unknown,
 ): T[] {
+  const share = normalizeComicGenRatio(ratio);
   if (enabled) {
     for (const shot of shots) {
-      shot.kind = normalizeShotKind(shot.kind);
+      shot.kind = share === 100 ? 'comic' : share === 0 ? 'illustration' : normalizeShotKind(shot.kind);
       if (shot.kind !== 'comic') delete shot.comic_line_end;
     }
     return shots;

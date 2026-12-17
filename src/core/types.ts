@@ -124,7 +124,7 @@ export interface CardSettings {
   char_appearance: boolean;
   /** POV: the tagger may mark a shot's viewpoint person. Off, nothing about tagging changes. */
   pov_mode: boolean;
-  /** 내 시점's share of a reply's pictures with POV on (0–100, 100 the tagger's own choice as in 1.x): domain/character/pov-share.ts. */
+  /** Target share of scenes drawn in first person, including comic cuts. */
   pov_ratio?: number;
   /**
    * 구도에 맞는 태그만: the tagger is asked to name each person's framing (`characters[].frame`). Reading a framing is
@@ -251,7 +251,7 @@ export interface CardSettings {
   comic_schedule?: 'overlap' | 'wait_taggers';
   /** Legacy page cap. Kept so old saves are not orphaned. */
   comic_max_pages?: number;
-  /** 0–100: share of this message's shots that may be comic. */
+  /** 0–100: target share of images drawn as comics. */
   comic_gen_ratio?: number;
   /** Tab: AI choice / LLM per page / always position. */
   comic_coords?: 'ai_choice' | 'llm' | 'position';
@@ -727,7 +727,6 @@ export interface JobRequest {
   inline_tagged?: TaggerResult;
   /** That block's N, so the slot replaces the block itself. */
   inline_block?: number;
-  inline_pov_allowed?: boolean;
   /** A tapped slot: the outfits its message's earlier blocks state, in block order (stream-continuity). */
   inline_prior?: Array<Array<{ name: string; wear?: string; costume?: unknown }>>;
   /** A tapped slot: the last location its message's earlier blocks state. */

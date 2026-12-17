@@ -8,7 +8,7 @@ import { gazeRule, scenePromptWithoutLegacyLooks } from '../domain/character/pro
 import { comicNaturalInstruction } from '../domain/comic/natural';
 import { comicPackForMainTagger } from '../domain/comic/main-pack';
 import { frameHowTo, povHowTo, upgradeComicPrompt } from '../domain/character/frame-rules';
-import { normalizePovRatio, povThisReply } from '../domain/character/pov-share';
+import { activePovShare, povShareRule } from '../domain/character/pov-share';
 import { bodyFieldsOf } from '../domain/character/body-fields';
 import { upgradeWearRule } from '../domain/character/wear-state';
 /**
@@ -123,7 +123,6 @@ export async function hydrateTaggerCharUser(request: TaggerArgs): Promise<void> 
 export interface BuildTaggerOptions {
   signal?: AbortSignal;
   lineImageLimits?: {min:number;max:number};
-  povLine?: string;
   /**
    * When true, do not inject the NovelAI asset tag soup.
    * Used after a successful character-looks pre-pass already consumed assets
@@ -498,7 +497,7 @@ function appearancePayload(
       .map((char) => `- ${char.name} (aliases: ${characterTriggers(char).slice(0, 8).join(', ')}) → empty appearance; full looks required in new_characters`)
       .join('\n')
     : '(none)';
-  const povReference = cardFlagOn(card.pov_mode, false)
+  const povReference = activePovShare(card) > 0
     ? filled.filter((c) => c.pov_reference === true && !matchedFilled.includes(c))
     : [];
   const persona = filled.filter((c) => c.persona_active === true && !matchedFilled.includes(c) && !povReference.includes(c));
@@ -584,10 +583,7 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
   const withMain = comicGenOn(card) && normalizeComicGenRatio(card.comic_gen_ratio) > 0 && effectiveComicLlmBatch(card) === 'with_main';
   // A cut's framing is said by `frame`: the shipped lines about cut kinds are replaced where they still stand (frame-rules.ts).
   const comicPack = withMain ? upgradeComicPrompt(comicPackForMainTagger(stripCbs(await getPrompt('comic')))).trim() : '';
-  // 내 시점 at a share between: its rules are in every reply's, and the reply it is given to is named by one line far
-  // below them (`povReplyLine`). They were in the rules of those replies only, so the rules, which lead the request,
-  // were another text from one reply to the next by the dice, and nothing after them was a text already read.
-  const povShare = cardFlagOn(card.pov_mode, false) ? normalizePovRatio(card.pov_ratio) : 0;
+  const povShare = activePovShare(card);
   const povNow = povShare > 0;
   const povNote = povNow ? stripCbs(cleanText(card.pov_author_note, 8000)) : '';
   return [
@@ -602,9 +598,9 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
     cardFlagOn(card.nai_use_coords, true) ? naiCoordsHowTo() : '',
     cardFlagOn(card.nai5_speech, false) ? naiSpeechHowTo() : '',
     comicGenOn(card) || cardFlagOn(card.frame_tags, true) ? frameHowTo() : '',
-    // 내 시점's share is of replies, decided before anything is written (pov-share.ts says why never after).
     povNow ? povHowTo() : '',
-    povNow && povShare < 100 ? POV_SHARE_RULE : '',
+    povShareRule(povShare),
+    povNow && comicGenOn(card) && normalizeComicGenRatio(card.comic_gen_ratio) > 0 ? 'Comic and POV can overlap.' : '',
     povNow && povNote ? `# Priority: POV author's note\n${povNote}\nFollow this note for the shots drawn from the user's eyes; if it conflicts with earlier POV rules, this note wins.` : '',
     cardFlagOn(card.genitals_when_visible, false) ? genitalsHowTo() : '',
     comicGenOn(card) ? comicKindHowTo(card.comic_gen_ratio, card.comic_aspect, withMain, inline) : '',
@@ -725,7 +721,6 @@ export async function buildTaggerMessages(
     formatPrevLocationLine(sessionId
       ? await getSessionAuthorNote(sessionId, request).then((r) => (r as { location?: unknown }).location).catch(() => '')
       : ''),
-    opts.povLine ?? povReplyLine(card),
   ].filter(Boolean).join('\n'));
   const text: LlmMessage = { role: 'user', content: userContent };
   taggerTexts.add(text);
@@ -743,22 +738,10 @@ const taggerTexts = new WeakSet<LlmMessage>();
 /** Where the message to tag is in a request `buildTaggerMessages` built (it is last, but for a batch of lines); -1 when not found. */
 export function taggerTextIndex(messages: readonly LlmMessage[]): number { return messages.findIndex(row => taggerTexts.has(row)); }
 
-/** Said once in the rules when 내 시점 is a share of replies: which reply it is, `povReplyLine` says. */
-const POV_SHARE_RULE = 'POV share: the POV rules above are for a reply marked `pov_this_reply: yes` (a line of its own, after these rules). With `pov_this_reply: no`, or with no such line, no shot is through anyone\'s eyes: write no pov in any frame or camera, and use ordinary framing for everyone.';
-/**
- * The line that gives or withholds 내 시점 for one reply, by the share's chance: '' when it is off or every reply's
- * (nothing to say). Rolled where the request is built, once for it, before anything is written.
- */
-export function povReplyLine(card: { pov_mode?: unknown; pov_ratio?: unknown }, roll?: () => number): string {
-  if (!cardFlagOn(card.pov_mode, false)) return '';
-  const share = normalizePovRatio(card.pov_ratio);
-  if (share <= 0 || share >= 100) return '';
-  return `pov_this_reply: ${povThisReply({ pov_mode: true, pov_ratio: share }, roll) ? 'yes' : 'no'}`;
-}
-
 /** Flattens the tagger's `scenes[].shots[]` reply into a flat shot list. */
 export function flattenShots(tagged: unknown, messageText?: unknown): TaggedShot[] {
-  const charMax = characterMaxLimit(getConfig().card);
+  const card = getConfig().card;
+  const charMax = characterMaxLimit(card);
   const result = tagged as TaggerResult;
   const shots: TaggedShot[] = [];
   for (const scene of result.scenes || []) {
@@ -770,14 +753,14 @@ export function flattenShots(tagged: unknown, messageText?: unknown): TaggedShot
         ...shot,
         place,
         aspect: resolveShotAspect(shot.aspect),
-        characters: dedupeShotCharacters(shot.characters || [], [], charMax, cardFlagOn(getConfig().card.pov_mode, false)),
+        characters: dedupeShotCharacters(shot.characters || [], [], charMax, activePovShare(card) > 0),
       };
       shots.push(item);
     }
   }
   // L numbers refer only to the analysis body.
   const repaired = normalizeShotLines(shots, messageText ?? '');
-  applyComicKindGuard(repaired, comicGenOn(getConfig().card));
+  applyComicKindGuard(repaired, comicGenOn(card), card.comic_gen_ratio);
   attachInlineComicPages(repaired);
   return repaired;
 }
@@ -804,8 +787,7 @@ function comicKindHowTo(ratioPct: unknown, comicAspect?: unknown, withMain = fal
     'KIND: every shot MUST set `kind` to `illustration` or `comic`.',
     all
       ? 'Comic ratio is 100%. Every shot MUST be `comic`: even a single still moment is drawn as a comic page. Do not emit `kind: illustration`.'
-      : 'Use `comic` only when the moment needs two or more sequential panels (dialogue + continuous action); a single still scene is `illustration`.',
-    all ? '' : `About ${share}% of the shots in this message may be comic (at most); extra comic-worthy beats become illustration.`,
+      : `Comic: ~${share}% of images. Choose suitable moments.`,
     inline ? '' : 'A comic shot\'s `line` is its start (image above that line, as for an illustration) and `comic_line_end` the last prose line its page covers; the next illustration picks a line after it. Never infer a range from neighboring shots\' lines.',
     inline ? '' : 'Ignore `<img>`, `┣ observation/insight/foreshadow ┫`, `<RP-Guide>`, `<AOS>`, HTML comments and Upcoming lines: they are not scenes.',
     withMain

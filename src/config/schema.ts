@@ -451,7 +451,7 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
   dropRetiredComicWeight(card);
   card.comic_author_note = String(card.comic_author_note ?? defaultSettings.card.comic_author_note).trim().slice(0, 8000);
   if (noteWordingKey(card.comic_author_note) === '4234:8quvgf') card.comic_author_note = allComic.settings.card.comic_author_note;
-  // 내 시점 노트: sent only in a reply drawn with POV (tagger.ts), as 만화 노트 only with comics.
+  // The POV note accompanies the scene target whenever its share is positive.
   card.pov_author_note = String(card.pov_author_note ?? '').trim().slice(0, 8000);
   // Only the original hands-only note conflicts with the shared POV rules. Keep user edits and blanks.
   if (noteWordingKey(card.pov_author_note) === '1380:11pqldr') card.pov_author_note = defaultSettings.card.pov_author_note;

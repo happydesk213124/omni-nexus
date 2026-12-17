@@ -28,7 +28,7 @@ export interface QuickAnswers {
   speech: boolean;
   /** 내 시점 (POV): shots through the user's eyes, their hands in frame (card.pov_mode). Asked only when something draws. */
   pov: boolean;
-  /** With 내 시점 on: the share of replies given it (card.pov_ratio, domain/character/pov-share.ts). */
+  /** With 내 시점 on: the target share of scenes (card.pov_ratio, domain/character/pov-share.ts). */
   povShare: 25 | 50 | 75 | 100;
   /** The main tagger's author's note: none of ours (선택 안 함), 퀄리티 향상, or the same with the junction / cross-section rules. */
   quality: QuickQuality;
@@ -139,7 +139,7 @@ export function planQuickSetup(a: QuickAnswers, helper: { endpoint: string; mode
   const kept = (key: 'images' | 'comicShare' | 'sfxMatcher' | 'povShare' | 'naiVer') => !!opened && opened[key] === a[key];
   const card: Record<string, unknown> = { power: draws };
   if (draws) {
-    // At 100% (전부) comics are every image, and the tagger is told so (any share below leaves some illustrations).
+    // At 100% (전부) comics are every image, and the tagger is told so.
     const share = kept('comicShare') ? null : a.comicShare;
     Object.assign(card, kept('images') ? {} : { image_min: min, image_max: max },
       a.tagMode === 'stream' ? { stream_inline_tags: true, stream_inline_autogen: true } : { stream_inline_tags: false, auto_gen_on_reply: true },

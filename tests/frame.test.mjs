@@ -243,6 +243,9 @@ test('comic POV uses each cut once, carries outfits, and leaves all six caption 
     return api.buildComicGenerationForShot({shot,roster});
   };
   try {
+    const mixed=[[{name:man.name,frame:'pov'}],[{name:woman.name,frame:'face'}]];
+    assert.equal((await build(mixed,{pov_ratio:25})).main.match(/\bpov\b/g)?.length,1);
+    assert.equal((await build(mixed,{pov_ratio:100})).main.match(/\bpov\b/g)?.length,2);
     const six = await build(Array.from({length:6},(_,i)=>[
       {name:man.name,frame:'hands, pov'}, {name:woman.name,frame:'face',action:'smile',look:man.name}
     ]));
@@ -262,17 +265,24 @@ test('comic POV uses each cut once, carries outfits, and leaves all six caption 
   } finally {api.setConfig(initial);}
 });
 
-test('illustration allows a viewer beside a one-person cap and respects the reply decision',async()=>{
+test('illustration allows a viewer beside a one-person cap and respects scene targets',async()=>{
   const initial=api.getConfig();
   try {
     api.setConfig({...initial,card:{...initial.card,pov_mode:true,pov_ratio:50,character_max:1}});
     const shot={camera:'pov, side view',characters:[{name:man.name,frame:'hands, pov'},{name:woman.name,frame:'face'}]};
-    const build=(povAllowed,camera=shot.camera)=>api.buildGenerationForShot({shot:{...shot,camera},roster:[man,woman],povAllowed});
-    const yes=await build(true);
+    const build=(ratio,camera=shot.camera)=>{
+      api.getConfig().card.pov_ratio=ratio;
+      return api.buildGenerationForShot({shot:{...shot,camera},roster:[man,woman]});
+    };
+    const ordinary={shot:{camera:'side view',characters:[{name:woman.name}]},roster:[woman]};
+    assert.doesNotMatch((await api.buildGenerationForShot(ordinary)).main,/\bpov\b/i);
+    api.getConfig().card.pov_ratio=100;
+    assert.match((await api.buildGenerationForShot(ordinary)).main,/\bpov\b/i);
+    const yes=await build(50);
     assert.equal(yes.captions.length,1);
     assert.match(yes.captions[0].prompt,/silver hair/);
     assert.match(yes.main,/pov wristwatch boy hands/);
-    for(const no of [await build(false),await build(true,'over-the-shoulder shot, pov')]){
+    for(const no of [await build(0),await build(50,'over-the-shoulder shot, pov')]){
       assert.doesNotMatch(no.main,/\bpov\b/i);
       assert.equal(no.captions.length,1);
     }
