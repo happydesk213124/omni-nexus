@@ -1,5 +1,5 @@
 param(
-    [Parameter(Mandatory)][ValidateSet('standard','fast','int8')][string]$Mode,
+    [Parameter(Mandatory)][ValidateSet('standard','fast','int8','fast-int8')][string]$Mode,
     [ValidateSet('auto','cpu','cu128')][string]$Backend = 'auto',
     [switch]$DownloadOnly,
     [switch]$Check
@@ -14,7 +14,7 @@ $root = Join-Path $env:LOCALAPPDATA 'OmniNexus\IrodoriV5'
 $server = Join-Path $root "server-$($revision.Substring(0,8))"
 $env:IRODORI_VOICES_DIR = Join-Path $root 'voices'
 $env:IRODORI_HF_CHECKPOINT = 'Aratako/Irodori-TTS-v5-Small'
-if ($Mode -eq 'fast') { $env:IRODORI_HF_CHECKPOINT += '-MF' }
+if ($Mode -in 'fast','fast-int8') { $env:IRODORI_HF_CHECKPOINT += '-MF' }
 # Let each checkpoint choose its own sampler and step count.
 $env:IRODORI_DEFAULT_NUM_STEPS = $null
 $env:IRODORI_CHECKPOINT = $null
@@ -32,9 +32,14 @@ if ($Backend -eq 'auto') {
         if ($LASTEXITCODE -eq 0 -and $gpu) { $Backend = 'cu128' }
     }
 }
-if ($Mode -eq 'int8') {
+if ($Mode -in 'int8','fast-int8') {
     if ($Backend -ne 'cu128') { throw 'INT8 + BF16 requires an NVIDIA GPU supporting BF16. Use the standard launcher for CPU.' }
-    $env:IRODORI_HF_CHECKPOINT = 'Aratako/Irodori-TTS-v5-Small-Quantized/int8-weight-only'
+    if ($Mode -eq 'int8') {
+        $env:IRODORI_HF_CHECKPOINT = 'Aratako/Irodori-TTS-v5-Small-Quantized/int8-weight-only'
+    } else {
+        if (!(Test-Path -LiteralPath "$PSScriptRoot\fast_int8.py")) { throw 'Missing fast_int8.py. Extract the complete launcher folder.' }
+        $env:IRODORI_CHECKPOINT = Join-Path $env:HF_HOME 'fast-int8-v1\model.safetensors'
+    }
     $env:IRODORI_MODEL_PRECISION = 'bf16'
     $env:IRODORI_CODEC_PRECISION = 'bf16'
     $env:IRODORI_EMPTY_CACHE_INTERVAL = '1'
@@ -87,7 +92,12 @@ if ($Check) { $sync += '--dry-run' }
 uv.exe @sync
 if ($LASTEXITCODE) { throw 'Installation failed. Check your network, disk space and uv version.' }
 if ($Check) { exit 0 }
-if ($DownloadOnly) {
+if ($Mode -eq 'fast-int8') {
+    Write-Host "Fast INT8 + BF16: $env:IRODORI_CHECKPOINT"
+    & "$server\.venv\Scripts\python.exe" -B "$PSScriptRoot\fast_int8.py"
+    if ($LASTEXITCODE) { throw 'Fast INT8 conversion failed.' }
+    if ($DownloadOnly) { exit 0 }
+} elseif ($DownloadOnly) {
     & "$server\.venv\Scripts\python.exe" -B -c "import os; from irodori_tts.checkpoint import download_hf_checkpoint; print(download_hf_checkpoint(os.environ['IRODORI_HF_CHECKPOINT']))"
     exit $LASTEXITCODE
 }

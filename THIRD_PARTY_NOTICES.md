@@ -26,7 +26,7 @@
 
 ## Irodori-TTS v5
 
-[기본판](oneclick/irodori-tts/start-irodori-v5.bat), [고속판](oneclick/irodori-tts/start-irodori-v5-fast.bat), [저메모리판](oneclick/irodori-tts/start-irodori-v5-int8.bat)은 [공통 설치 스크립트](oneclick/irodori-tts/irodori.ps1)로 공식 서버를 준비합니다. 각 모델과 코덱은 서버에서 따로 내려받습니다.
+[기본판](oneclick/irodori-tts/start-irodori-v5.bat), [고속판](oneclick/irodori-tts/start-irodori-v5-fast.bat), [저메모리판](oneclick/irodori-tts/start-irodori-v5-int8.bat), [고속 저메모리판](oneclick/irodori-tts/start-irodori-v5-fast-int8.bat)은 [공통 설치 스크립트](oneclick/irodori-tts/irodori.ps1)로 공식 서버를 준비합니다. 고속 저메모리판은 공식 고속판 모델을 사용자 PC에서 INT8로 변환합니다. 변환한 가중치는 배포 파일에 포함되지 않습니다.
 
 | 구성 요소 | 공식 출처 | 라이선스 |
 | --- | --- | --- |
