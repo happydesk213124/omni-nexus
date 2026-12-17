@@ -41,7 +41,8 @@ import { loadTtsData, ttsData } from '../storage/tts-store';
 import { collectAssetNaiTags, listSearchableAssets } from './asset-tags';
 import { characterPreviewTags } from './character-preview';
 import { ensureCostumes, resolveCostumeFields } from '../domain/character/costume';
-import { wearTagsForWearState } from '../domain/character/wear-state';
+import { penisTags } from '../domain/character/looks-fields';
+import { wearBody, wearTagsForWearState } from '../domain/character/wear-state';
 import { listCharacters } from './characters';
 import { rosterWithFolderLooks } from './folders';
 import { getConfig } from './context';
@@ -240,7 +241,9 @@ export async function spriteCostumes(c: TtsCharacter, bot: EmotionBot): Promise<
 export function nudeWear(person: Partial<CharacterRecord>): string {
   const base = ensureCostumes(person).costumes[0]!, look = resolveCostumeFields(base, base);
   const gender = person.gender === 'girl' ? 'f' : person.gender === 'boy' ? 'm' : null;
-  return joinTags(wearTagsForWearState('', 'completely', gender, look.penis_size), nudeAnatomyTagsFromAccessories(base.accessories), 'nsfw');
+  const body = wearBody(gender, !!penisTags(look.penis_size), false);
+  const wear = wearTagsForWearState('', 'completely', gender, look.penis_size, true, undefined, body);
+  return joinTags(wear, body.penis ? 'penis' : '', nudeAnatomyTagsFromAccessories(base.accessories), 'nsfw');
 }
 async function spriteParts(c: TtsCharacter, bot: EmotionBot, costume = 0): Promise<{ looks: string; wear: string; minor: boolean }> {
   const person = await rosterPerson(c, bot);

@@ -113,7 +113,8 @@ export function excludeTags(tags: unknown, rules: unknown): string {
   // Letters of any language around the word make it another word; \b knows only ASCII.
   const word = words.length ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.join('|')})(?![\\p{L}\\p{N}])`, 'iu') : null;
   const sweep = (text: string): string => splitTagTokens(text).flatMap(tag => {
-    const group = /^(-?\d+(?:\.\d+)?::)([\s\S]*)(::)$/.exec(tag) || /^([{[(]+)([\s\S]*?)([}\])]+)$/.exec(tag);
+    // Keep spacing next to the weight delimiters when filtering the inner tags.
+    const group = /^(-?\d+(?:\.\d+)?::\s*)([\s\S]*?)(\s*::)$/.exec(tag) || /^([{[(]+)([\s\S]*?)([}\])]+)$/.exec(tag);
     if (group) {
       const kept = sweep(group[2]!);
       return kept ? [group[1] + kept + group[3]] : [];

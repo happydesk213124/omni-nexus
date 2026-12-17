@@ -75,9 +75,9 @@ export const faceEditTitle = (): string => (target ? `${target.label} · 표정 
 
 export function faceEditBody(): string {
   if (!target) return '<section><div class="card"><div class="row"><div class="name"><span>편집할 표정이 없어요</span></div></div></div></section>';
-  const pic = url ? `<img src="${esc(url)}" alt="${esc(target.label)}">` : `<span class="empty">아직 그림이 없어요<br><small>아래에서 가져오거나 그림을 끌어다 놓아요</small></span>`;
+  const pic = url ? `<button type="button" data-act="표정 크게 보기" aria-label="표정 크게 보기"><img src="${esc(url)}" alt="${esc(target.label)}" draggable="false"></button>` : `<span class="empty">아직 그림이 없어요<br><small>아래에서 가져오거나 그림을 끌어다 놓아요</small></span>`;
   const segs = CUTS.map(([val, label]) => `<button data-act="누끼 · ${val}" aria-pressed="${mode === val}"${base ? '' : ' disabled'}>${label}</button>`).join('');
-  return `<section class="ffix"><div class="ffpic" data-drop="faceEdit" data-paste="faceEdit" tabindex="0">${pic}</div>`
+  return `<section class="ffix"><div class="ffpic" data-drop="faceEdit" data-paste="faceEdit"${url ? '' : ' tabindex="0"'}>${pic}</div>`
     + `<p class="ffnote" role="status">${esc(note || (changed ? '저장하면 이 그림으로 바뀌어요.' : `${target.label} · ${target.face}`))}</p></section>`
     + `<section><h2>그림 가져오기</h2><div class="card"><div class="row"><div class="name"><span>어디서</span><span class="say">붙여 넣거나 끌어다 놓아도 돼요.</span></div>`
     + `<div class="ctl"><button class="btn sm" data-open="assets" data-arg="표정 그림">에셋에서</button><button class="btn sm" data-act="표정 · 내 파일에서">내 파일에서</button></div></div></div></section>`

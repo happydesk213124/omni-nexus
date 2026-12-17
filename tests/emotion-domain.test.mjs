@@ -58,6 +58,8 @@ test("a nude face is named apart (omni_nude_이름_face) and is never taken for 
 
 test('excludeTags: a bare rule is that tag, a star any tag with that word, through emphasis', () => {
   const sweep = api.excludeTags;
+  assert.equal(sweep('0.5::artist:meme50 ::, watermark', 'watermark'), '0.5::artist:meme50 ::');
+  assert.equal(sweep('0.5:: artist:meme50, watermark ::', 'watermark'), '0.5:: artist:meme50 ::');
   assert.equal(sweep('penis, huge penis', 'penis'), 'huge penis', 'bare: the whole tag only');
   assert.equal(sweep('penis, huge penis, penises', '*penis'), 'penises', 'star: the word, not a longer one');
   assert.equal(sweep('sex, anal sex, sexy', '*sex'), 'sexy');

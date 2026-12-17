@@ -24,5 +24,23 @@ test('image peek releases keyboard listeners on mouse close, replacement, and Es
       return {mouse,replacement,escape,programmatic:listeners.size,overlays:document.querySelectorAll('[data-nx-peek]').length};
     });
     assert.deepEqual(counts,{mouse:0,replacement:1,escape:0,programmatic:0,overlays:0});
+    await page.setViewportSize({width:390,height:780});
+    await page.evaluate(() => Peek.openImagePeek('data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1800"/>'), null, {zoom:true}));
+    const img = page.locator('[data-nx-peek] img');
+    await img.evaluate(el => el.decode());
+    const fit = await img.boundingBox();
+    assert.ok(fit.y >= 0 && fit.y + fit.height <= 780);
+    await img.click();
+    const large = await img.boundingBox();
+    assert.ok(large.width > fit.width);
+    await page.mouse.move(195,390);
+    await page.mouse.down();
+    await page.mouse.move(240,480,{steps:4});
+    await page.mouse.up();
+    assert.ok((await img.boundingBox()).y > large.y);
+    await page.mouse.click(195,390);
+    assert.deepEqual(await img.boundingBox(), fit);
+    await page.keyboard.press('Escape');
+    assert.equal(await img.count(), 0);
   } finally {await browser.close();}
 });

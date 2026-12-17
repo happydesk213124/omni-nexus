@@ -332,6 +332,11 @@ const HOOKS = {
     // 표정 편집: 누끼, 허용 범위, a file, 저장 (back to the faces) and 취소.
     if (sheet?.key === 'faceEdit' && faceEditOpen() && api) {
       const ui = api;
+      if (name === '표정 크게 보기') {
+        const url = el.querySelector('img')?.src;
+        if (url) openImagePeek(url, null, { zoom: true });
+        return true;
+      }
       void faceEditAct(name, pickFile).then(reply => {
         if (!reply) { ui.toast(`${name} · 아직 연결되지 않았어요`); return; }
         if (reply.done) ui.closeLayer('back');

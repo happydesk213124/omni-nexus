@@ -484,10 +484,11 @@ test('감정 에셋 and a bot\'s background draw with the session\'s preset, els
   const f = await fixture();
   await f.api.upsertCharacter(unifiedSessionIdForCharacter('bot'), { name: '오미선', aliases: ['미선', 'Misun'], gender: 'girl', appearance: 'girl, black hair, short hair, blue eyes' });
   const config = f.api.getConfig();
-  config.card = { ...config.card, active_preset_id: 'p-omni', presets: [{ id: 'p-omni', name: 'Omni', positive: 'omnistyle' }, { id: 'p-bot', name: 'Bot', positive: 'botstyle' }, { id: 'p-session', name: 'Session', positive: 'sessionstyle' }] };
+  config.card = { ...config.card, active_preset_id: 'p-omni', presets: [{ id: 'p-omni', name: 'Omni', positive: 'omnistyle, 0.5::artist:meme50 ::' }, { id: 'p-bot', name: 'Bot', positive: 'botstyle' }, { id: 'p-session', name: 'Session', positive: 'sessionstyle' }] };
   f.api.setConfig(config);
   const drawn = () => JSON.stringify(f.host.naiRequests.at(-1).body);
   await f.api.makeSprite(f.person, 'sad', f.bot, true);
+  assert.match(drawn(), /0\.5::artist:meme50 ::/);
   assert.match(drawn(), /omnistyle/, 'no binding: Omni\'s');
   assert.equal((await f.api.savePresetBindings({ character_id: 'bot', character: 'p-bot' })).ok, true);
   await f.api.makeSprite(f.person, 'happy', f.bot, true);
@@ -501,6 +502,7 @@ test('감정 에셋 and a bot\'s background draw with the session\'s preset, els
   await f.api.makeBackground('library, indoors', f.bot, true);
   assert.match(drawn(), /sessionstyle/, 'the bot\'s own background too');
   await f.api.makeBackground('cafe, indoors, window, daytime', null, true);
+  assert.match(drawn(), /0\.5::artist:meme50 ::/);
   assert.match(drawn(), /omnistyle/, 'one every bot shares: Omni\'s');
 });
 
@@ -569,8 +571,11 @@ test('기본 nude: an adult\'s nude face is the default looks undressed, plus co
     // A girl's nude wear is a shot's `completely` (nipples, pussy) and nsfw, after the sweep; her looks' 1.2::penis:: is still swept.
     assert.match(input, /2::completely nude::, nipples, pussy, nsfw/);
     assert.doesNotMatch(input, /penis/);
-    assert.equal(f.api.nudeWear({ gender: 'boy', costumes: [{ name: 'default', penis_size: 'huge penis', accessories: 'sword, 1.2::erection::' }] }), '2.5::completely nude::, huge penis, nsfw',
+    assert.equal(f.api.nudeWear({ gender: 'boy', costumes: [{ name: 'default', penis_size: 'huge penis', accessories: 'sword, 1.2::erection::' }] }), '2.5::completely nude::, huge penis, penis, nsfw',
       'a man: his 자지 크기; a sword in 무기/기타 stays out');
+    const typed = f.api.nudeWear({ gender: 'other', age: '24', costumes: [{ name: 'default', penis_size: 'veiny penis, foreskin' }] });
+    assert.match(typed, /penis, veiny penis, foreskin, nsfw/);
+    assert.equal(typed.split(', ').filter(tag => tag === 'penis').length, 1);
     assert.equal(f.api.nudeWear({ gender: 'boy', costumes: [{ name: 'default' }] }), '2.5::completely nude::, penis, nsfw');
     assert.equal(f.api.nudeWear({ gender: 'girl', costumes: [{ name: 'default', accessories: 'pierced nipples, katana' }] }), '2::completely nude::, nipples, pussy, pierced nipples, nsfw');
     assert.doesNotMatch(input, /school uniform|skirt|katana|bikini/, 'no clothes, no 무기/기타');
