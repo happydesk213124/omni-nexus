@@ -18,30 +18,25 @@ sys.path.insert(0, str(root / (engine + "-tts")))
 with tempfile.TemporaryDirectory() as folder:
     os.environ.update(IRODORI_VOICES_DIR=folder, QWEN_VOICES_DIR=folder, HF_HUB_OFFLINE="1", IRODORI_PRELOAD="false")
     if engine == "irodori":
-        os.environ["LOCALAPPDATA"] = folder
-        config = Path(folder, "OmniNexus", "IrodoriV5", "risu-origins.txt")
-        config.parent.mkdir(parents=True)
-        config.write_text("https://risu.example.ts.net:6002/\n", encoding="utf-8-sig")
         from omni_irodori import app
     else:
         from qwen3_tts_server import app
     client = TestClient(app)
     if engine == "irodori" and not os.getenv("IRODORI_CORS_ORIGINS"):
         for route in ("fish-clone", "speech", "voices"):
-            allowed = ("http://localhost:6001", "http://127.0.0.1:8123", "https://risu.example.ts.net:6002")
-            for origin in (*allowed, "https://localhost.example.org", "https://risu.example.ts.net:6003", "null"):
+            for origin in ("http://localhost:6001", "http://127.0.0.1:8123", "https://risu.example.ts.net:6002",
+                           "https://unlisted.example.org", "null"):
                 response = client.options("/v1/audio/" + route, headers={
                     "Origin": origin, "Access-Control-Request-Method": "POST",
                     "Access-Control-Request-Headers": "content-type,authorization",
                     "Access-Control-Request-Private-Network": "true",
                 })
-                if origin not in allowed:
-                    assert response.status_code == 400
-                    assert "access-control-allow-origin" not in response.headers
-                else:
-                    assert response.status_code == 200, response.text
-                    assert response.headers["access-control-allow-origin"] == origin
-                    assert response.headers["access-control-allow-private-network"] == "true"
+                assert response.status_code == 200, response.text
+                assert response.headers["access-control-allow-origin"] == "*"
+                assert response.headers["access-control-allow-private-network"] == "true"
+                assert "access-control-allow-credentials" not in response.headers
+        response = client.get("/v1/audio/voices", headers={"Origin": "https://unlisted.example.org"})
+        assert response.headers["access-control-allow-origin"] == "*"
     path = "/v1/audio/fish-clone"
     fish_id = "a" * 32
     name = "omni-fish-" + fish_id
