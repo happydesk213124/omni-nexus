@@ -75,7 +75,7 @@ test('퀄리티 향상 reworded: a note still in its older wording, letter for l
   assert.match(fresh, /looking at another/);
   assert.doesNotMatch(fresh, /looking at brown hair/);
   const ownAction = 'their own action has "head out of frame"; ';
-  assert.match(fresh, /their own action has "head out of frame"/);
+  assert.match(fresh, /own action: "head out of frame"/);
   const previous = last.replace('With frames on, use "only upper" for a strict waist crop, "upper" if bottoms may show.',
     'bottoms fully out of the picture -> 2::upper body:: in action; bottoms may show -> "upper body shot" instead.');
   assert.equal(api.isFormerQualityNote(previous), true);
@@ -83,6 +83,16 @@ test('퀄리티 향상 reworded: a note still in its older wording, letter for l
   const start = async (note, picker) => { kv.clear(); await api.setPrompt('author_note', note); if (picker) await api.saveAuthorNotePresets(picker); };
 
   const section = api.authorNotePresetExamples().find(row => row.id === 'example-quality-section');
+  const shipped = readFileSync('tests/fixtures/quality-note-2.1.6-section.txt','utf8').replace(/\r\n/g,'\n').trim();
+  await start(shipped.split('\n12 ')[0], { custom:'', selected:'example-quality' });
+  assert.equal(await api.refreshPickedExampleNote(),true);
+  assert.equal(await api.getPrompt('author_note'),fresh);
+  await start(shipped, { custom:'', selected:section.id });
+  assert.equal(await api.refreshPickedExampleNote(),true);
+  assert.equal(await api.getPrompt('author_note'),section.text);
+  await start(shipped+' edited', { custom:'', selected:section.id });
+  assert.equal(await api.refreshPickedExampleNote(),false);
+  assert.equal(await api.getPrompt('author_note'),shipped+' edited');
   await start(section.text.replace(fresh, previous), { custom: '', selected: section.id });
   assert.equal(await api.refreshPickedExampleNote(), true);
   assert.equal(await api.getPrompt('author_note'), section.text);

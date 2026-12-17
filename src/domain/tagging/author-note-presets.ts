@@ -39,30 +39,27 @@ export function normalizeAuthorNotePresets(raw: unknown): AuthorNotePreset[] {
 // read only on the replies drawn through the user's eyes.
 type Example = [id: string, name: string, text: string];
 // The quality note follows the active shot and gaze settings.
-const QUALITY = `Goal: intensely arousing images with striking composition and mood.
-1 Speech: Korean, ≤6 chars, fits context.
-2 Continuity: pose, sex position, location (e.g. bed) and wear_state carry across shots; no random stand/sit jumps, no clothes coming back.
-3 Main prompt: when natural is enabled, frame the visible composition, spacing and light. Vary camera angles in camera, use close-up for face focus. Aroused/ecstatic faces: often heart eyes, as "heart-shaped pupils" + a detailed expression.
+const QUALITY = `1 Goal: striking composition and mood.
+2 Continuity: persist pose, position, location (e.g. bed), wear_state across shots; no random stand/sit jumps or restored clothes.
+3 Main prompt: if natural enabled, describe visible composition, spacing, light. Vary angles in camera; close-up for face focus. Heart eyes: "heart-shaped pupils" + detailed expression.
 4 Character tags:
-- appearance: always hair_color + hair_style (unknown: infer, blue clothes -> blue hair); never expressions.
-- expression/pose -> action. For gaze follow the active rule: with a separate field use the exact name there, otherwise use simple action tags like "looking at another" or "looking at girl".
-- With frames on, use "only upper" for a strict waist crop, "upper" if bottoms may show.
-- seen from behind -> 2::back head::, 2::back view:: in action.
-- register every new character/animal/creature/monster; original = Danbooru "character (series)".
-5 Contact: source = performer, target = receiver, the EXACT same English verb (no passive, no names, never "being sucked"); mutual = both at once. Expression/posture stay in action; no unmentioned acts.
-6 NSFW: position + NSFW tags in mutual; carry positions over from prior shots; insertion -> "deep penetration"; facing -> "face to face"; when x-ray would make the shot hotter, 2::x-ray:: in the receiver's action (judge per shot, not always).
-7 Structure: spread "line" (L12, L15...) evenly, no bias; exact location ("on bed") so no one stands by accident; character coords far apart (real hitboxes): too close merges tags into malformed bodies.
-8 Dynamic scenes: "motion blur".
-9 Posture: every character's action has one posture tag (standing, sitting, kneeling, squatting, all fours, or lying + on back / on stomach / on side), even in close-up, portrait or face-only shots with the body out of frame; "omit out-of-frame details" never applies to posture. Keep the previous shot's posture unless the message changes it.
-10 Ongoing penetration: once started, it continues in every later shot until the message ends it (pulls out, finishes, separates). Meanwhile BOTH participants' action has "deep penetration, 2::sex::", even in a close-up or a shot about another act (kissing, breast sucking, groping). The source/target/mutual key stays with that other act; penetration is plain tags in action, never dropped for lack of a key.
-11 Head cut off (head out of frame): their own action has "head out of frame".`;
-// The user's junction / cross-section rules (2026-12-13), made shorter the same way. A pick of its own: they cost
-// tokens on every tagging call and are not for every chat.
-const QUALITY_SECTION = `12 Junction / cross-section: in sex with vaginal or anal penetration, creampie, or tongue inserted into vagina or anus, add a dedicated junction or cross-section panel when it fits the sequence.
-- These panels: extreme close-up on the junction point; insertion clearly shown (shaft gripped by labia/anus, or tongue tip entering); side view or slight low angle preferred; simple or blurred background.
-- Internal shots: cutaway or cross-section showing the penis or semen inside the vagina or anus. Creampie (vaginal or anal): semen coats the inner walls and the penis surface. Vaginal creampie: semen may be near the cervix, never only on the uterus with clean vaginal walls; naturally spread.
-- Oral/fellatio: a mouth-and-throat cutaway or cross-section is allowed when it fits; never a vaginal or anal cross-section in an oral panel.
-- Other panels: the normal framing rules above.`;
+- appearance: always hair_color + hair_style; infer unknowns (blue clothes → blue hair); never expressions.
+- Expression/pose → action. Gaze: exact name in separate field if enabled; else "looking at another" or "looking at girl".
+- Frames on: "only upper" = strict waist crop; "upper" = bottoms may show.
+- Often frame others over the protagonist's shoulder. Rear view → action: 2::back head::, 2::back view::.
+- Register every new character/animal/creature/monster; original = Danbooru "character (series)".
+5 Contact: source=performer, target=receiver; EXACT same English verb, no passive/names. mutual=both simultaneously. Expression/posture → action; no unmentioned acts.
+6 NSFW: position + NSFW tags in mutual; carry positions from prior shots. insertion → "deep penetration"; facing → "face to face". If x-ray hotter, 2::x-ray:: in receiver's action (judge per shot, not always).
+7 Structure: spread "line" (L12, L15...) evenly, no bias. Exact location ("on bed") to prevent accidental standing. Space character coords by real hitboxes; avoid tag merging/malformed bodies.
+8 Dynamic scenes → "motion blur".
+9 Posture: each character's action requires one posture tag: standing, sitting, kneeling, squatting, all fours, or lying + on back/on stomach/on side. Required even off-frame, close-up, portrait or face-only; overrides out-of-frame omission. Persist unless message changes it.
+10 Ongoing penetration: once started, continues every later shot until message ends it (pulls out, finishes, separates). BOTH actions have "deep penetration, 2::sex::", even in close-up or other-act shot (kissing, breast sucking, groping). source/target/mutual key stays with other act; penetration plain tags in action, never dropped for lack of key.
+11 Head off-frame → own action: "head out of frame".`;
+const QUALITY_SECTION = `12 Junction/cross-section: for sex with vaginal/anal penetration, creampie, or tongue in vagina/anus, add dedicated junction or cross-section panel when fits sequence.
+- These panels: extreme close-up on junction; insertion clear (shaft gripped by labia/anus, or tongue tip entering); side or slight low angle preferred; simple/blurred background.
+- Internal: cutaway/cross-section showing penis or semen inside vagina/anus. Creampie (vaginal/anal): semen coats inner walls + penis surface. Vaginal creampie: semen near cervix ok, never only on uterus with clean vaginal walls; naturally spread.
+- Oral/fellatio: mouth-and-throat cutaway/cross-section allowed if fits; never vaginal/anal cross-section in oral panel.
+- Other panels: normal framing rules.`;
 const EXAMPLES: Example[] = [
   ['quality', '퀄리티 향상', QUALITY],
   ['quality-section', '퀄리티 향상 + 단면도', `${QUALITY}\n${QUALITY_SECTION}`],
@@ -129,7 +126,7 @@ export function noteWordingKey(text: unknown): string {
  * letter for letter is that copy, untouched: it takes the wording of now (services/author-note-presets.ts). A note
  * edited by one letter is the user's own writing, matches none and is left alone.
  */
-const QUALITY_FORMER: ReadonlySet<string> = new Set(['2670:10hz2hw', '2693:1kbg58c', '1484:196ijq1', '1625:kv40mt', '1717:1ccoaxs', '1843:139mwo7', '2622:a8yw88', '2651:a8j4yj']);
+const QUALITY_FORMER: ReadonlySet<string> = new Set(['2670:10hz2hw', '2693:1kbg58c', '1484:196ijq1', '1625:kv40mt', '1717:1ccoaxs', '1843:139mwo7', '2622:a8yw88', '2651:a8j4yj', '2574:j8rzf4']);
 export const QUALITY_EXAMPLE_ID = 'example-quality';
 export const isFormerQualityNote = (text: unknown): boolean => QUALITY_FORMER.has(noteWordingKey(text));
 
@@ -137,6 +134,8 @@ export const isFormerQualityNote = (text: unknown): boolean => QUALITY_FORMER.ha
 export function formerQualityPick(text: string): string {
   const note = text.replace(/\r\n/g, '\n').trim();
   if (isFormerQualityNote(note)) return QUALITY_EXAMPLE_ID;
-  const suffix = '\n' + QUALITY_SECTION;
-  return note.endsWith(suffix) && isFormerQualityNote(note.slice(0, -suffix.length)) ? 'example-quality-section' : '';
+  const split = note.indexOf('\n12 ');
+  if (split < 0 || !isFormerQualityNote(note.slice(0, split))) return '';
+  const section = note.slice(split + 1);
+  return section === QUALITY_SECTION || noteWordingKey(section) === '883:1mf1kgy' ? 'example-quality-section' : '';
 }

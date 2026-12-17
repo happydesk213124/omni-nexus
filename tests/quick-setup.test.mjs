@@ -118,16 +118,17 @@ test('one OpenRouter key: the helper model, JEV or embedding; keys typed are wri
 test('퀄리티 향상: its text, and about how many tokens it adds', () => {
   const quality = api.authorNotePresetExamples().find(row => row.id === api.QUALITY_PRESET_ID);
   assert.ok(quality, 'the example is there to pick');
-  assert.match(quality.text, /2::back head::, 2::back view::/);
-  assert.match(quality.text, /^8 Dynamic scenes: "motion blur"\.$/m);
+  assert.match(quality.text, /^1 Goal: striking composition and mood\./);
+  assert.match(quality.text, /Often frame others over the protagonist's shoulder\. Rear view → action: 2::back head::, 2::back view::/);
+  assert.match(quality.text, /^8 Dynamic scenes → "motion blur"\.$/m);
   // Eleven points (2026-12-13, the user's wording made shorter): 9 keeps a posture in every action, 10 an ongoing
   // penetration in every later shot, 11 keeps the crop in the character action.
-  assert.match(quality.text, /^9 Posture: every character's action has one posture tag/m);
-  assert.match(quality.text, /never dropped for lack of a key\.$/m);
-  assert.match(quality.text, /^11 Head cut off \(head out of frame\): their own action has "head out of frame"\.$/m);
-  assert.match(quality.text, /simple action tags like "looking at another" or "looking at girl"/);
+  assert.match(quality.text, /^9 Posture: each character's action requires one posture tag/m);
+  assert.match(quality.text, /never dropped for lack of key\.$/m);
+  assert.match(quality.text, /^11 Head off-frame → own action: "head out of frame"\.$/m);
+  assert.match(quality.text, /else "looking at another" or "looking at girl"/);
   assert.doesNotMatch(quality.text, /looking at brown hair|natural and other people's actions/);
-  assert.match(quality.text, /"only upper" for a strict waist crop, "upper" if bottoms may show/);
+  assert.match(quality.text, /"only upper" = strict waist crop; "upper" = bottoms may show/);
   assert.doesNotMatch(quality.text, /cross-section/, 'the junction rules are the other pick');
   const tokens = api.estimateTokens(quality.text);
   assert.ok(tokens > 400 && tokens < 1200, String(tokens));
@@ -141,8 +142,8 @@ test('퀄리티 향상 프롬프트 is one of three: 선택 안 함, 퀄리티 �
   assert.equal(api.QUALITY_PRESET_IDS.quality, api.QUALITY_PRESET_ID);
   assert.equal(section?.name, '퀄리티 향상 + 단면도');
   // The second is the first with the junction / cross-section rules after it, word for word.
-  assert.ok(section.text.startsWith(`${quality.text}\n12 Junction / cross-section:`));
-  assert.match(section.text, /never a vaginal or anal cross-section in an oral panel\./);
+  assert.ok(section.text.startsWith(`${quality.text}\n12 Junction/cross-section:`));
+  assert.match(section.text, /never vaginal\/anal cross-section in oral panel\./);
   assert.ok(api.estimateTokens(section.text) > api.estimateTokens(quality.text) + 100);
   // The answer the picked preset reads as: anything else (직접 입력, another example, a saved preset) is 선택 안 함.
   assert.deepEqual(['example-quality', 'example-quality-section', 'custom', 'example-cinematic', 'mine', undefined].map(api.quickQualityOf), ['quality', 'section', 'off', 'off', 'off', 'off']);
