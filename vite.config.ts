@@ -1001,11 +1001,14 @@ const VENDOR_CURATION_PANEL_PATCH =
           <div class="muted" style="margin-top:8px">정식 출시 안내와 주요 기능을 먼저 확인하세요. 이전 개발 버전 기록은 아래에서 펼칠 수 있습니다.</div>
         </div>
         <div class="card" style="margin-top:14px">
-          <strong>2.2.0 · 삽화·만화 생성 개선과 Irodori v5 지원</strong>
-          <div class="muted" style="margin-top:8px">2026.12.17 · 2.1에서 2.2까지 달라진 그림과 음성 기능 세 가지를 소개해요.</div>
+          <strong>2.2.0 · 삽화·만화 개선, 로컬 TTS와 감정 에셋 팝업</strong>
+          <div class="muted" style="margin-top:8px">2026.12.18 · Irodori와 Qwen3-TTS에서 Fish Audio 목소리 목록을 쓸 수 있어요.</div>
           <ul style="margin:10px 0 0;padding-left:18px;line-height:1.55;color:#c9d4e6;font-size:13px">
             <li><strong>삽화와 만화</strong>: 그림에 보이는 범위에 맞춰 구도를 잡고 만화 컷 사이에 자세와 옷 상태가 자연스럽게 이어지도록 기본 지침을 다듬었어요. 프롬프트 탭에서 ‘초기값으로 되돌리기’가 활성화돼 있으면 수정한 문구를 따로 저장한 뒤 초기화하는 걸 추천해요.</li>
             <li><strong>Irodori v5</strong>: 목소리 연결에서 모델 버전을 v5로 선택하면 영어 감정 태그를 쓸 수 있어요. 기본판에서 만든 목소리는 고속판에서도 사용할 수 있어요. 기존 설정은 v4로 유지돼요.</li>
+            <li><strong>Fish Audio 목록 불러오기</strong> — Irodori나 Qwen3-TTS의 목소리 목록이 비어 있으면 처음에 한 번 안내해요. 목소리 더 보기에서도 불러올 수 있어요. 제외할 목소리에 체크하면 나머지만 추가돼요. 첫 미리듣기나 대사 재생 때 내 서버가 Fish에서 샘플을 받아 등록해요.</li>
+            <li><strong>기본 목소리 48종</strong> — 두 엔진에서 빈칸을 채우거나 한 칸씩 다시 만들 수 있어요. 기본 목소리 칸에서 Fish 링크나 설명을 바꿔도 전체 목록의 원본은 유지돼요.</li>
+            <li><strong>Qwen3 기본 화자 9명</strong> — 자동 추가를 껐어요. 기존 캐릭터에 연결한 목소리는 유지돼요. 목록에 다시 표시하려면 목소리 더 보기에서 ‘서버 · 계정에서 불러오기’를 누르세요.</li>
             <li><strong>감정 에셋 팝업</strong>: 뷰어·감정에서 팝업을 켜면 옴니 뷰어를 열지 않아도 리스 채팅에서 대사 옆 ▶를 누르거나 음성을 재생할 때 말하는 인물과 표정이 바뀌어요.</li>
           </ul>
         </div>
