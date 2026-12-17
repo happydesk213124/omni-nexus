@@ -3106,7 +3106,7 @@ function draw() {
   const title = view.kind === 'area' ? AREAS[view.id].name : 'Omni Nexus';
   const here = id => `aria-current="${view.id === id ? 'page' : 'false'}"`;
   $('#rail').innerHTML = `<div class="brand">${logo(24)}Omni Nexus</div><button data-go="home" aria-current="${view.kind === 'home' ? 'page' : 'false'}">${ic('home')}홈</button><button data-go="setup" ${here('setup')}>${ic('bolt')}빠른 설정</button>`
-    + HOME.map(group => `<small>${group.t}</small>${group.tiles.map(([id]) => `<button data-go="${id}" ${here(id)}>${ic(id)}${AREAS[id].name}</button>`).join('')}`).join('')
+    + HOME.map(group => `<small>${group.t}</small>${group.tiles.map(([id]) => `<button data-go="${id}" ${here(id)}>${ic(id)}${AREAS[id].tileName ?? AREAS[id].name}</button>`).join('')}`).join('')
     + `<span class="grow"></span>`;
   if (!$('#top').dataset.made) {
     $('#top').dataset.made = '1';
