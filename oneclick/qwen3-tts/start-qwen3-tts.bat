@@ -4,6 +4,12 @@ setlocal
 title Qwen3-TTS 서버
 cd /d "%~dp0"
 
+if not exist "%~dp0fish_clone.py" (
+  echo fish_clone.py 파일을 BAT와 같은 폴더에 넣어 주세요.
+  pause
+  exit /b 1
+)
+
 rem ============================== 설정 ==============================
 rem 다른 기기(폰 등)에서 접속하려면 HOST 를 0.0.0.0 으로 바꾸세요.
 set "HOST=127.0.0.1"
@@ -80,7 +86,7 @@ echo  모델은 처음 쓸 때 내려받아서 첫 음성은 오래 걸립니다
 echo  끄려면 이 창에서 Ctrl+C 를 누르거나 창을 닫으세요.
 echo ==================================================================
 echo.
-"%VENV%\Scripts\python.exe" "%~dp0qwen3_tts_server.py"
+"%VENV%\Scripts\python.exe" -B "%~dp0qwen3_tts_server.py"
 echo.
 echo 서버가 꺼졌습니다.
 pause

@@ -19,14 +19,14 @@ for (const engine of ['irodori', 'qwen3']) test(engine + ' imports only unchecke
     pluginStorage: { getItem: async k => saved.get(k), setItem: async (k, v) => saved.set(k, v) },
     nativeFetch: async (url, options) => {
       calls.push(url);
-      if (url.startsWith('https://api.fish.audio/model/')) return { ok: true, data: { samples: [{ text: '안녕하세요', audio: bad ? 'https://other.example/audio' : 'https://platform.r2.fish.audio/task/demo.mp3' }] } };
-      if (url.endsWith('.mp3')) return { ok: true, data: new Uint8Array(4096).fill(8) };
-      assert.ok(url.endsWith('/voices'));
-      if (options.method === 'GET') return { ok: true, data: { voices: [...remote].map(id => ({ id })) } };
+      if (url.endsWith('/voices')) return { ok: true, data: { voices: [...remote].map(id => ({ id })) } };
+      assert.equal(url, 'http://127.0.0.1:' + (engine === 'irodori' ? 8088 : 8089) + '/v1/audio/fish-clone');
       assert.equal(options.method, 'POST');
-      const id = engine === 'qwen3' ? JSON.parse(options.body).name : new TextDecoder().decode(options.body).split('name="voice_id"\r\n\r\n')[1].split('\r\n')[0];
-      if (engine === 'qwen3') assert.equal(JSON.parse(options.body).ref_text, '안녕하세요');
-      assert.ok(!remote.has(id));
+      const body = JSON.parse(options.body);
+      assert.deepEqual(Object.keys(body), ['fish_id']);
+      assert.match(body.fish_id, /^[0-9a-f]{32}$/);
+      if (bad) return { ok: false, status: 422, data: { detail: '공개 샘플 없음' } };
+      const id = 'omni-fish-' + body.fish_id;
       remote.add(id);
       return { ok: true, data: { id } };
     },
@@ -55,7 +55,7 @@ for (const engine of ['irodori', 'qwen3']) test(engine + ' imports only unchecke
   if (engine === 'qwen3') await api.loadLocalVoiceList(engine);
   assert.equal(api.ttsEngineVoices().length, 3);
   assert.deepEqual(await Promise.all([1,2,3].map(() => api.resolveFishClone(settings, a.fishId))), Array(3).fill(a.fishId));
-  assert.equal(calls.filter(u => u.endsWith('.mp3')).length, 1);
+  assert.equal(calls.filter(u => u.endsWith('/fish-clone')).length, 1);
   assert.equal(remote.size, 1);
   bad = true;
   await assert.rejects(api.resolveFishClone(settings, c.fishId), /샘플/);
@@ -72,5 +72,5 @@ for (const engine of ['irodori', 'qwen3']) test(engine + ' imports only unchecke
   calls.length = 0;
   assert.equal(await fresh.resolveFishClone(reloaded.settings, a.fishId), a.fishId);
   assert.equal(calls.length, 1);
-  assert.ok(calls[0].endsWith('/voices'));
+  assert.ok(calls[0].endsWith('/fish-clone'));
 });

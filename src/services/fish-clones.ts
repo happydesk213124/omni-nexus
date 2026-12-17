@@ -1,9 +1,9 @@
 import type { TtsSettings, TtsVoice, VoiceSlot } from '../core/tts-types';
 import { KIND_SLOTS, SLOT_GENDERS } from '../domain/tts/default-slots';
 import { fishVoiceId } from '../domain/tts/library';
-import { objectValue, ttsBytes, ttsFetch, ttsJson } from '../providers/tts/http';
-import { listIrodoriVoices, uploadIrodoriVoice } from '../providers/tts/irodori';
-import { listQwen3Voices, uploadQwen3Voice } from '../providers/tts/qwen3';
+import { objectValue, ttsFetch, ttsJson, TtsHttpError } from '../providers/tts/http';
+import { irodoriBase, listIrodoriVoices } from '../providers/tts/irodori';
+import { listQwen3Voices, qwen3Base } from '../providers/tts/qwen3';
 import { fishKindFill, saveTtsData, ttsData } from '../storage/tts-store';
 
 type Local = 'irodori' | 'qwen3';
@@ -41,16 +41,24 @@ export async function importFishVoices(engine: Local, selected: readonly TtsVoic
 }
 
 async function register(engine: Local, settings: TtsSettings, id: string, name: string): Promise<string> {
-  const held = engine === 'irodori' ? await listIrodoriVoices(settings) : (await listQwen3Voices(settings)).map(v => v.fishId);
-  if (held.includes(name)) return name;
-  const model = objectValue(await ttsJson(await ttsFetch('https://api.fish.audio/model/' + id, { method: 'GET' })));
-  const samples = Array.isArray(model.samples) ? model.samples.map(objectValue) : [];
-  const sample = samples.find(s => typeof s.audio === 'string' && /^https:\/\/(?:[a-z0-9-]+\.)*fish\.audio\//i.test(s.audio));
-  if (!sample) throw new Error('Fish Audio 공개 샘플이 없어요. 다른 목소리를 골라 주세요.');
-  const audio = await ttsBytes(await ttsFetch(String(sample.audio), { method: 'GET' }));
-  if (audio.byteLength < 1000 || audio.byteLength > 40 * 1024 * 1024) throw new Error('Fish Audio 샘플 크기를 확인해 주세요.');
-  return engine === 'irodori' ? uploadIrodoriVoice(audio, 'sample.mp3', name, settings, 'create')
-    : uploadQwen3Voice(settings, name, audio, typeof sample.text === 'string' ? sample.text : '');
+  const base = engine === 'irodori' ? irodoriBase(settings.irodori.url) : qwen3Base(settings.qwen3.url);
+  const key = engine === 'irodori' ? settings.irodori.key.trim() : '';
+  try {
+    const response = await ttsFetch(`${base}/v1/audio/fish-clone`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
+      body: JSON.stringify({ fish_id: id }),
+    }, engine);
+    if (objectValue(await ttsJson(response)).id !== name) throw new Error('Fish 목소리 등록 응답의 ID가 다릅니다.');
+    return name;
+  } catch (error) {
+    if (error instanceof TtsHttpError && (error.status === 404 || error.status === 405)) {
+      // An older server can still play voices registered before the upgrade.
+      const held = engine === 'irodori' ? await listIrodoriVoices(settings) : (await listQwen3Voices(settings)).map(v => v.fishId);
+      if (held.includes(name)) return name;
+      throw new Error('Fish 등록 기능이 없는 서버예요. 최신 원클릭 폴더의 파일을 모두 교체하고 BAT를 다시 실행해 주세요.');
+    }
+    throw error;
+  }
 }
 
 // Concurrent lines share the registration. Failed attempts can be retried, and a new server is checked separately.

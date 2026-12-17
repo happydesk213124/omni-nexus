@@ -15,7 +15,7 @@ const IRODORI_HINTS: Record<number, string> = {
   400: ' · Irodori 서버가 요청을 거절했습니다. 목소리 ID와 모델 이름을 확인해 주세요',
   401: ' · Irodori 서버의 API 키(IRODORI_API_KEY)와 같은 값을 넣어 주세요',
   404: ' · Irodori 서버에 그 목소리가 없거나 주소가 다릅니다. 서버 주소와 목소리 ID를 확인해 주세요',
-  500: ' · Irodori 서버 안에서 오류가 났습니다. mp3는 서버에 FFmpeg가 있어야 합니다(없으면 출력 형식을 wav로)',
+  500: ' · Irodori 요청 처리 중 오류가 발생했습니다.',
   503: ' · Irodori 서버가 앞선 생성을 기다리다 시간을 넘겼습니다. 잠시 뒤 다시 시도해 주세요',
 };
 /** Gemini TTS: the Gemini API (an AI Studio key) or Vertex AI. */
@@ -116,7 +116,7 @@ export async function ttsFetch(url: string, options: RequestInit = {}, service: 
     // translation must explicitly use GET or Risu rejects the missing body.
     const request:RequestInit & {requestTimeoutMs:number}={method:'GET',...options,signal:controller.signal,requestTimeoutMs:90_000};
     const response: TtsResponse = await host.nativeFetch(url, request);
-    if (response.ok === false || (response.status != null && response.status >= 400)) throw new TtsHttpError(response.status, service, service === 'gemini' || service === 'elevenlabs' || service === 'qwen3' || service === 'voicevox' ? await refusalDetail(response) : '');
+    if (response.ok === false || (response.status != null && response.status >= 400)) throw new TtsHttpError(response.status, service, service !== 'fish' ? await refusalDetail(response) : '');
     return { ok:response.ok, status:response.status, data:response.data, headers:response.headers,
       json:response.json ? () => response.json!() : undefined, arrayBuffer:response.arrayBuffer ? () => response.arrayBuffer!() : undefined, finish };
   } catch(error) {

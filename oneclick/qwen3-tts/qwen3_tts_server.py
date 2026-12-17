@@ -41,6 +41,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 from qwen_tts import Qwen3TTSModel
+from fish_clone import install
 
 VOICES_DIR = Path(os.environ.get("QWEN_VOICES_DIR", "voices")).resolve()
 VOICES_DIR.mkdir(parents=True, exist_ok=True)
@@ -177,6 +178,9 @@ class Upload(BaseModel):
     name: str
     audio_b64: str
     ref_text: str | None = None
+
+
+install(app, VOICES_DIR, lambda name: name in voice_files(), transcript=True)
 
 
 @app.post("/v1/audio/voices")

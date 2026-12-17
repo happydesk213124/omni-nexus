@@ -4,6 +4,9 @@ param(
     [switch]$Check
 )
 $ErrorActionPreference = 'Stop'
+foreach ($file in 'omni_irodori.py', 'fish_clone.py') {
+    if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $file))) { throw "Missing $file. Extract the complete launcher folder." }
+}
 $ProgressPreference = 'SilentlyContinue'
 $revision = '274f55f8db3b127b902387a76999efd7006f9f0d'
 $root = Join-Path $env:LOCALAPPDATA 'OmniNexus\IrodoriV5'
@@ -78,5 +81,5 @@ if ($LASTEXITCODE) { throw 'Installation failed. Check your network, disk space 
 if ($Check) { exit 0 }
 Write-Host 'Loading model. Wait for startup to finish before connecting to http://127.0.0.1:8088'
 Write-Host "Shared voices: $env:IRODORI_VOICES_DIR"
-& "$server\.venv\Scripts\python.exe" -m irodori_openai_tts --host 127.0.0.1 --port 8088
+& "$server\.venv\Scripts\python.exe" -B "$PSScriptRoot\omni_irodori.py" --host 127.0.0.1 --port 8088
 exit $LASTEXITCODE
