@@ -11,7 +11,7 @@ const stubs = {
   'sprite-pictures': `export const spritePicture = () => '';`,
 };
 const built = await build({
-  stdin: { contents: "export * from './src/ui2/note-outfits';", resolveDir: process.cwd(), loader: 'ts' },
+  stdin: { contents: "export * from './src/ui2/note-outfits'; export { readOutfits } from './src/image-ui/chat-outfits.ts';", resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, write: false, format: 'esm', platform: 'node',
   plugins: [{ name: 'stubs', setup(b) {
     b.onResolve({ filter: /(chat-outfits|char-ref-module|sprite-pictures)$/ }, args => ({ path: args.path.split('/').pop(), namespace: 'stub' }));
@@ -64,4 +64,27 @@ test('인물: a reply naming nobody shows everyone, pictures and all', async () 
   await flush();
   assert.deepEqual(calls.filter(call => call.startsWith('picture')).sort(), ['picture h4', 'picture h5']);
   note.forgetNoteOutfits();
+});
+
+test('인물 searches roster spellings, aliases and either full name order', async t => {
+  globalThis.__OMNI_SETTINGS_ACTIONS__ = {
+    characterTarget: () => ({ session_id: 's' }),
+    request: async path => path.startsWith('/v1/characters?') ? {
+      characters: [{ id: 'bom', name: '보민이', surname: '한', surname_variants: ['Han'],
+        given_name: '보민이', given_name_variants: ['Bomin', '보민'], aliases: ['봄봄'] }],
+      global: [{ id: 'kim', name: '기준', given_name_variants: ['Gijun'] }],
+    } : {},
+  };
+  t.after(() => { delete globalThis.__OMNI_SETTINGS_ACTIONS__; });
+  globalThis.__noteStub.readOutfits = note.readOutfits;
+  note.notePeopleFrom(async () => []);
+  note.forgetNoteOutfits();
+  await note.loadNoteOutfits(() => {});
+  await flush();
+  const search = q => note.noteOutfitsBody({ [note.NOTE_FIND_FIELD]: q });
+  for (const q of ['Bomin', 'bOmI', '한보민', 'Han Bomin', 'Bomin Han', '기타, 봄봄']) {
+    assert.ok(search(q).includes('data-act="노트 인물 · bom"'), q);
+  }
+  assert.ok(search('gijun').includes('data-act="노트 인물 · kim"'));
+  assert.ok(!search('gijun').includes('data-act="노트 인물 · bom"'));
 });

@@ -7,7 +7,7 @@ import { installHost } from '../tools/parity/host.mjs';
 
 // Exercise the actual tile dispatch, including the sheet directly below the voice library.
 const source = readFileSync('src/ui2/app.ts','utf8') + `
-export { CHAR_LIST, loadCharacters } from './lists-chars';
+export { CHAR_LIST, loadCharacters, findCharacter } from './lists-chars';
 export { testTtsConnection } from '../tts-ui/connection-tests';
 export { voiceName } from './chars-voice';
 export { slotTiles, slotVoice, slotPage, slotFromFish, slotsFile, slotsFromFile, setSlot } from './default-voices';
@@ -123,6 +123,9 @@ test('character search includes Korean and English name parts, aliases and voice
   globalThis[key] = { request: async () => ({ characters: [row], global: [row] }) };
   data.characters = [{ id: 'vo', name: '지수', scope: 'global', givenAliases: ['Jisu'], gender: 'female', triggers: [] }];
   await api.loadCharacters(true);
+  assert.deepEqual(await api.findCharacter('Bomin Han'), { global: false, id: 'bom' });
+  assert.deepEqual(await api.findCharacter('different voice name', 'bom'), { global: false, id: 'bom' });
+  assert.equal(await api.findCharacter('Bomi'), null);
   const search = (find, scope) => api.CHAR_LIST.items({ scope, find }).map(tile => tile[0]);
   for (const scope of [0, 1]) {
     for (const query of ['bomin', ' BoMi ', '한', 'HAN', '한보민', 'Bomin Han', 'Han Bomin', '봄봄', 'green eyes'])

@@ -20,7 +20,7 @@ import { addStore } from './store';
  */
 let bot: EmotionBot | null = null;
 let costumes: Array<{ index: number; name: string; note: string }> = [{ index: 0, name: 'default', note: '' }];
-let worn = 0;
+let worn = 0, faceRead = 0;
 let forWho = '';
 let redrawNow: () => void = () => {};
 let editor: (target: FaceEditTarget) => void = () => {};
@@ -39,12 +39,14 @@ export function onFaces(redraw: () => void, edit: (target: FaceEditTarget) => vo
 }
 
 /** Reads who the open bot is and which costumes this character's pictures can be for. Called when the tab is shown. */
-export async function loadFaces(): Promise<void> {
-  const person = faceCard();
-  try {
-    bot = await currentEmotionBot();
-    costumes = person && bot ? await spriteCostumes(person, bot) : [{ index: 0, name: 'default', note: '' }];
-  } catch { costumes = [{ index: 0, name: 'default', note: '' }]; }
+export async function loadFaces(costume?: number): Promise<void> {
+  const mine = ++faceRead, person = faceCard();
+  if (costume !== undefined) worn = costume;
+  const current = await currentEmotionBot().catch(() => null);
+  const options = person && current ? await spriteCostumes(person, current).catch(() => null) : null;
+  if (mine !== faceRead || person?.id !== faceCard()?.id) return;
+  bot = current;
+  costumes = options ?? [{ index: 0, name: 'default', note: '' }];
   if (!costumes.some(costume => costume.index === worn)) worn = costumes[0]?.index ?? 0;
   if (forWho !== (person?.id || '')) { forWho = person?.id || ''; found.clear(); }
   changed();

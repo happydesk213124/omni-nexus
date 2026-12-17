@@ -88,6 +88,8 @@ let atHome = true;
 let sources: [string, string, string?][] | undefined;
 /** The character sheet whose 표정 tab was last read for (who the bot is, which costumes), so it is read once per visit. */
 let facesFor: Sheet | null = null;
+let incomingCostume: number | undefined;
+let faceLoading: Promise<void> | undefined;
 /** What the window itself remembers on this device (not a setting of the plugin): the hint was closed. */
 const UI2_KEY = 'onx_ui2';
 const kept: { tipDone?: boolean } = {};
@@ -271,7 +273,7 @@ const HOOKS = {
       if (R.chrRefUse) R.chrRefUse.o = [['', `설정대로 · ${sharedName}`], ['image', '정밀 참고'], ['vibe', 'Vibe'], ['off', '안 씀']];
       if (R.chrRefStrength) R.chrRefStrength.ph = `비우면 설정대로 (${String(read('card.char_ref_strength') ?? 0.6)})`;
       if (R.chrRefFidelity) R.chrRefFidelity.ph = `비우면 설정대로 (${String(read('card.char_ref_fidelity') ?? 1)})`;
-      if (sheet.tab === 3 && facesFor !== sheet) { facesFor = sheet; void loadFaces(); }
+      if (sheet.tab === 3 && facesFor !== sheet) { facesFor = sheet; faceLoading = loadFaces(incomingCostume); }
       if (sheet.tab !== 3) facesFor = null;
       // 외형: 가슴 or 성기 beside 키 · 나이 by who they are in this costume; past the default costume 성별 left empty is
       // the character's, 「기본과 같게」 (an empty tag field is nothing: '[base]' is what follows the default).
@@ -874,7 +876,7 @@ const HOOKS = {
  * A button outside the window (the 옴니 뷰어's 설정, a speaker's name) asks for one of its places, or a person's sheet
  * there on one of its tabs. The window opens, or is already open, and goes there. False when the 1.x window is in use.
  */
-interface Wanted { place: string; person?: string; tab?: number; sheet?: string; people?: () => Promise<string[]>; outside?: boolean }
+interface Wanted { place: string; person?: string; personId?: string; face?: string; costume?: number; tab?: number; sheet?: string; people?: () => Promise<string[]>; outside?: boolean }
 let wanted: Wanted | null = null;
 async function openAt(spec: Wanted): Promise<boolean> {
   // 이 채팅 노트's 인물 search: who the reply it was opened from names (none given: the newest reply's).
@@ -903,21 +905,50 @@ function arrive(): void {
   wanted = null;
   if (!spec || !ui) return;
   // A person to open: the list behind the sheet reads no picture meanwhile (see holdCharacterTiles).
+  const visit = ++arrival;
   personComing = !!spec.person;
   sheetFromOutside = false;
   ui.go(spec.place);
   // A sheet of the place (이 채팅 노트 from the ✒️ under a reply, the side menu or the deck).
   if (spec.sheet) { ui.openSheet(spec.sheet, spec.sheet === 'note' ? '이 채팅 노트' : spec.sheet, spec.tab ?? 0); sheetFromOutside = !!spec.outside; return; }
-  if (spec.person) void findCharacter(spec.person).then(found => {
-    // Someone the roster does not have yet: the list, looked through for that name.
-    if (!found) { personComing = false; ui.V['find:캐릭터'] = spec.person; ui.redraw(); return; }
+  if (!spec.person) return;
+  const root = host?.shadowRoot;
+  const busy = document.createElement('div');
+  if (spec.face && root) {
+    busy.setAttribute('role', 'status');
+    busy.style.cssText = 'position:absolute;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;gap:10px;background:#121118db;color:white;font-size:14px';
+    const ring = document.createElement('i');
+    ring.style.cssText = 'width:20px;height:20px;border:2px solid #ffffff40;border-top-color:white;border-radius:50%;animation:playspin .8s linear infinite';
+    busy.append(ring, `${spec.person} 감정 불러오는 중…`);
+    root.append(busy);
+  }
+  void findCharacter(spec.person, spec.personId).then(async found => {
+    if (visit !== arrival || !host?.isConnected) return;
+    if (!found) {
+      ui.V['find:캐릭터'] = spec.person;
+      if (spec.face) ui.toast('등록된 인물을 찾지 못해 이름으로 검색했어요');
+      return;
+    }
     ui.SCOPE['캐릭터'] = found.global ? 1 : 0;
     ui.redraw();
-    // (no tab named: the sheet's own first, 외형)
-    ui.openSheet('char', found.id, spec.tab);
+    if (spec.face) ui.SEL['faceEdit-list'] = spec.face;
+    incomingCostume = spec.costume;
+    try { ui.openSheet('char', found.id, spec.tab); }
+    finally { incomingCostume = undefined; }
     sheetFromOutside = !!spec.outside;
-  }).finally(() => { if (personComing) { personComing = false; if (host?.isConnected) ui.redraw(); } });
+    if (spec.face) await faceLoading;
+  }).catch(() => ui.toast('캐릭터를 열지 못했어요')).finally(() => {
+    busy.remove();
+    if (visit !== arrival) return;
+    personComing = false;
+    if (!host?.isConnected) return;
+    ui.redraw();
+    if (spec.face && opened?.key === 'char' && opened.tab === 3) {
+      root?.querySelector('.item.on[data-pick="faceEdit-list"]')?.scrollIntoView({ block: 'nearest' });
+    }
+  });
 }
+let arrival = 0;
 /** A person is being looked up to open in their sheet (the viewers' 수정): the list behind it holds its pictures. */
 let personComing = false;
 /**
@@ -985,7 +1016,19 @@ function build(): HTMLElement {
   watchPlaces(() => api);
   onChatNote(() => { if (host?.isConnected) api?.redraw(); });
   onFaces(() => { if (host?.isConnected) api?.redraw(); }, target => { openFaceEdit(target, () => { if (host?.isConnected) api?.redraw(); }); api?.openSheet('faceEdit', target.label); });
-  onStyleLooks(() => { if (host?.isConnected) api?.redraw(); });
+  onStyleLooks(() => {
+    if (!host?.isConnected) return;
+    if (opened?.key !== 'note') { api?.redraw(); return; }
+    // Keep the picker, its scroll position and the focused tile mounted while previews arrive.
+    root.querySelectorAll<HTMLElement>('[data-note-style]').forEach(pic => {
+      if (pic.style.backgroundImage) return;
+      const url = styleLookById(pic.dataset.noteStyle || '');
+      if (!url) return;
+      pic.style.backgroundImage = `url(${JSON.stringify(url)})`;
+      pic.textContent = '';
+      pic.classList.remove('word');
+    });
+  });
   onPlayState(() => { if (host?.isConnected) api?.redraw(); });
   void psGet(UI2_KEY).then(saved => { if (saved && typeof saved === 'object' && (saved as { tipDone?: unknown }).tipDone === true) { kept.tipDone = true; if (host?.isConnected) api?.redraw(); } }).catch(() => { /* the hint shows: the default */ });
   onSaveError(error => api?.toast(`저장하지 못했어요 · ${String((error as Error)?.message || error)}`));

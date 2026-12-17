@@ -1,3 +1,4 @@
+import type { CharacterNames } from '../domain/character/name-search';
 import type { CharacterRecord } from '../core/types';
 import { costumeKey, ensureCostumes } from '../domain/character/costume';
 import { nudeForbidden } from '../domain/character/tags';
@@ -18,8 +19,8 @@ interface Note { ok?: boolean; error?: { message?: string }; wear?: unknown; cos
 interface Roster { characters?: CharacterRecord[]; global?: CharacterRecord[] }
 
 export interface OutfitCostume { name: string; note: string; picture: string }
-export interface OutfitPerson {
-  id: string; name: string; scope: string; global: boolean;
+export interface OutfitPerson extends CharacterNames {
+  id: string; scope: string; global: boolean;
   costumes: OutfitCostume[]; costume: string; wear: WearState; clothedOnly: boolean; picture: string;
 }
 
@@ -69,7 +70,10 @@ export async function readOutfits(): Promise<{ sid: string; people: OutfitPerson
       const clothedOnly = nudeForbidden(row);
       const wear = parseWearState(held.wear[id]?.wear) || 'clothed';
       const index = Math.max(0, costumes.findIndex(look => look.name === costume));
-      people.push({ id, name: String(row.name), scope: String((row as { scope?: unknown }).scope || ''), global, costumes, costume, clothedOnly,
+      people.push({ id, name: String(row.name), aliases: row.aliases,
+        surname: row.surname, surname_variants: row.surname_variants,
+        given_name: row.given_name, given_name_variants: row.given_name_variants,
+        scope: String((row as { scope?: unknown }).scope || ''), global, costumes, costume, clothedOnly,
         wear: clothedOnly && wear !== 'clothed' && wear !== 'torn' ? 'clothed' : wear, picture: costumes[index]?.picture || costumes[0]?.picture || '' });
     }
   }

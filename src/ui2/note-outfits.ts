@@ -1,3 +1,4 @@
+import { characterNameSearch } from '../domain/character/name-search';
 import { getCharRefAssetBytes } from '../services/char-ref-module';
 import { readOutfits, setOutfit, wearLabel, type OutfitPerson } from '../image-ui/chat-outfits';
 import { WEAR_STATES, wearFrom, wearOf, type Wear, type WearState } from '../domain/character/wear-state';
@@ -82,11 +83,6 @@ export async function loadNoteOutfits(redraw: () => void, again = false): Promis
 /** The sheet closed: read afresh next time (another chat may be open then). */
 export function forgetNoteOutfits(): void { stale = false; loaded = false; chosen = ''; pickingCostume = false; seeded = false; found = null; asking = false; }
 
-const matches = (one: OutfitPerson, words: string): boolean => {
-  const wanted = words.split(/[,，、]/).map(word => word.trim().toLowerCase()).filter(Boolean);
-  return !wanted.length || wanted.some(word => one.name.toLowerCase().includes(word));
-};
-
 /** The tab, with the window's fields (the box's words are kept there, as a list's 찾기 is). */
 export function noteOutfitsBody(field: Record<string, unknown>): string {
   if (stale && !loading) { stale = false; void loadNoteOutfits(changed, true); }
@@ -97,7 +93,8 @@ export function noteOutfitsBody(field: Record<string, unknown>): string {
   // Filled once, and never over what was typed meanwhile; nobody named leaves it empty (everyone shows).
   if (found !== null && !seeded) { seeded = true; if (!String(field[NOTE_FIND_FIELD] ?? '').trim()) field[NOTE_FIND_FIELD] = found.join(', '); }
   const words = String(field[NOTE_FIND_FIELD] ?? '');
-  const shown = people.filter(one => matches(one, words) || one.id === chosen);
+  const searches = words.split(/[,，、]/).map(word => word.trim()).filter(Boolean).map(word => characterNameSearch(word));
+  const shown = people.filter(one => !searches.length || one.id === chosen || searches.some(match => match(one)));
   // No picture is read while the names are still being found and nothing is typed: everyone shows until then, and their
   // pictures (shared people's too) would be asked of Risu ahead of the names, for tiles the names then hide. The names
   // in, only the people they leave are read (everyone, when the reply names nobody).

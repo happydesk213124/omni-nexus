@@ -3617,7 +3617,7 @@ function control(row) {
     // scroll of their own (a tap chooses and closes). Laid out in the page they pushed everything under them away.
     // A tile with no picture shows its third item (a word) or else its first letter.
     case 'tiles': {
-      const face = (val, label, word) => { const shot = HOOKS.tile?.(row, val) || ''; return `<span class="pic${word && !shot ? ' word' : ''}"${shot ? ` style="background-image:url('${esc(shot)}')"` : ''}>${shot ? '' : esc(word || String(label).slice(0, 1))}</span>`; };
+      const face = (val, label, word) => { const shot = HOOKS.tile?.(row, val) || ''; return `<span${row.id === 'noteChatStyle' || row.id === 'noteBotStyle' ? ` data-note-style="${esc(val)}"` : ''} class="pic${word && !shot ? ' word' : ''}"${shot ? ` style="background-image:url('${esc(shot)}')"` : ''}>${shot ? '' : esc(word || String(label).slice(0, 1))}</span>`; };
       const now = row.o.find(([val]) => String(v) === val) || row.o[0], open = tilePop === row.id;
       // A closet (표정's costumes): the button says how many there are, and the tiles pop up as 옷장.
       const button = `<button class="tilebtn${row.closet ? ' closetbtn' : ''}" data-tilepop="${row.id}" aria-expanded="${open}">${face(...now)}<b>${esc(now[1])}</b>${row.closet ? `<small>옷장 · ${row.o.length}벌</small>` : ''}<span class="chev">${open ? '▴' : '▾'}</span></button>`;

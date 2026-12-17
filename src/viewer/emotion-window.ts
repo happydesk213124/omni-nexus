@@ -34,6 +34,7 @@ export function portraitHtml(p: Portrait, mini: boolean, full: boolean): string 
   return pic + '<div data-portrait-controls style="position:absolute;inset:0;opacity:var(--portrait-controls,1);transition:opacity .25s;pointer-events:none">' + (full ? '' : `<i style="${grip};top:8px;left:8px;transform:rotate(180deg)"></i><i style="${grip};bottom:8px;right:8px"></i>`)
     + `<div style="${dark}position:absolute;right:4px;top:4px;display:flex;font:20px/34px sans-serif;text-align:center">
       ${full ? '' : '<span style="width:34px">⌄</span>'}<span style="width:34px">${full ? '↙' : '⛶'}</span><span style="width:34px">×</span></div>
+      <div style="${dark}position:absolute;left:6px;bottom:60px;width:min(74px,32%);text-align:center;font:600 12px/26px sans-serif">노트 ›</div>
       <div style="${dark}position:absolute;left:6px;bottom:8px;width:min(74px,32%);box-sizing:border-box;padding:6px;border-radius:10px;text-align:center;font:600 12px/18px sans-serif;overflow:hidden;white-space:nowrap;text-overflow:ellipsis"><span style="display:block;overflow:hidden;text-overflow:ellipsis">${escape(p.name)} ›</span><span style="display:block;overflow:hidden;text-overflow:ellipsis;color:#f2c370">${escape(p.face)} ›</span></div>`
     + (p.message ? `<div style="${dark}position:absolute;left:8%;width:84%;top:46%;padding:6px;box-sizing:border-box;text-align:center;font:13px/18px sans-serif">${escape(p.message)}</div>` : '')
     + (p.action ? `<div style="position:absolute;left:50%;bottom:6px;transform:translateX(-50%);color:white;text-shadow:0 1px 3px black;text-align:center;font:600 12px/18px sans-serif;white-space:nowrap"><div style="margin:auto;border-radius:50%;width:39px;font:24px/39px sans-serif;text-shadow:none;${roll ? 'background:#18161de0;color:#ffd16e' : 'background:#5add9b;color:#10291d'}">${roll ? '↻' : p.action === '외형 생성' ? '＋' : '✦'}</div>${p.action}</div>` : '') + '</div>';
@@ -73,6 +74,7 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
     return !dead && !covered && !!current && x>=b.left && y>=b.top && x<b.left+b.width && y<b.top+b.height;
   };
   const uncover = addChatCover(inside);
+  let cursor = 'grab';
   let scheduled = false;
   const position = async () => {
     if (scheduled || dead) return;
@@ -81,7 +83,7 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
       let css = '';
       while (!dead) {
         const b = box();
-        const next = `position:absolute;pointer-events:auto;touch-action:none;user-select:none;overflow:hidden;cursor:grab;left:${b.left}px;top:${b.top}px;width:${b.width}px;height:${b.height}px;border-radius:${mini?'50%':full?'0':'16px'};background-color:${bare?'transparent':'rgba(0,0,0,.35)'};--portrait-controls:${bare?0:1};transition:background-color .25s;filter:drop-shadow(0 4px 9px #0005)`;
+        const next = `position:absolute;pointer-events:auto;touch-action:none;user-select:none;overflow:hidden;cursor:${cursor};left:${b.left}px;top:${b.top}px;width:${b.width}px;height:${b.height}px;border-radius:${mini?'50%':full?'0':'16px'};background-color:${bare?'transparent':'rgba(0,0,0,.35)'};--portrait-controls:${bare?0:1};transition:background-color .25s;filter:drop-shadow(0 4px 9px #0005)`;
         if (next === css) break;
         css = next;
         await node.setStyleAttribute(css);
@@ -105,8 +107,7 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
       void position().catch(()=>{});
     }, 3000);
   };
-  const down = (e: HostPoint) => {
-    if (viewerCovering() || omniWindowUp() || !inside(e.clientX,e.clientY)) return;
+  const hit = (e: HostPoint) => {
     const b = box(), x = e.clientX-b.left, y = e.clientY-b.top, right=b.width-x, bottom=b.height-y;
     let mode = bare ? 'reveal' : 'art';
     if (!mini && !bare) {
@@ -115,21 +116,37 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
       else if (y<42 && right<38) mode='close';
       else if (y<42 && right<72) mode='full';
       else if (!full && y<42 && right<106) mode='mini';
-      else if (bottom<70 && Math.abs(x-b.width/2)<32) mode='make';
-      else if (bottom<60 && x<6+Math.min(74,b.width*.32)) mode=bottom>32?'note':'sheet';
+      else if (current?.action && bottom<70 && Math.abs(x-b.width/2)<32) mode='make';
+      else if (bottom<86 && x<6+Math.min(74,b.width*.32)) mode=bottom>58?'note':'sheet';
     }
-    drag={from:{...b},x:e.clientX,y:e.clientY,mode,moved:false};
+    return mode;
+  };
+  const hover = (e: HostPoint) => {
+    const mode = hit(e);
+    const next = mode === 'nw' || mode === 'se' ? 'nwse-resize'
+      : mode === 'art' && !full && !mini ? 'grab' : 'pointer';
+    if (cursor === next) return;
+    cursor = next;
+    void position().catch(()=>{});
+  };
+  const down = (e: HostPoint) => {
+    if (viewerCovering() || omniWindowUp() || !inside(e.clientX,e.clientY)) return;
+    drag={from:{...box()},x:e.clientX,y:e.clientY,mode:hit(e),moved:false};
     reveal();
   };
   const move = (e: HostPoint) => {
     if (!drag) {
-      if (!mini && inside(e.clientX,e.clientY) && !viewerCovering() && !omniWindowUp()) reveal();
+      if (inside(e.clientX,e.clientY) && !viewerCovering() && !omniWindowUp()) {
+        if (!mini) reveal();
+        hover(e);
+      }
       return;
     }
     const {from,x,y,mode}=drag, dx=e.clientX-x, dy=e.clientY-y;
     if (!drag.moved && Math.hypot(dx,dy)<5) return;
     drag.moved=true;
     if (full) return;
+    if (mode==='art'||mode==='reveal') cursor='grabbing';
     if (mode==='nw'||mode==='se') normal=resizePortrait(from,area,mode==='nw',dx,dy);
     else if (mode==='art'||mode==='reveal') {
       normal.left=clamp(from.left+dx,area.width-from.width)+from.width-normal.width;
@@ -143,6 +160,7 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
     const {mode,moved}=drag;
     drag=undefined;
     if (dead) return;
+    hover(e);
     if (moved && !full && ['art','reveal','nw','se'].includes(mode)) remember();
     if (moved || mode==='reveal' || !inside(e.clientX,e.clientY)) { reveal(); return; }
     if (mode==='make'||mode==='note'||mode==='sheet'||mode==='close') { reveal(); action(mode); return; }
@@ -151,6 +169,7 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
     else if (mode==='full'||full) full=!full;
     else { reveal(); return; }
     reveal();
+    hover(e);
     void paint().catch(()=>{});
   };
   const dispose = async () => {

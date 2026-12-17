@@ -2,7 +2,8 @@ import type { TtsRequest } from '../services/tts-runtime';
 import { popupEnabled } from '../services/emotion-popup-settings';
 import { currentEmotionBot, findSprite, makeSprite, spriteLooks, type EmotionBot } from '../services/emotion-assets';
 import { makeSpeakerLooks, makeUnlistedSpeaker } from '../services/speaker-looks';
-import { refreshCostumeNames, rosterSpeaker } from '../services/costume-names';
+import { rosterIdOf } from '../domain/emotion/face-owner';
+import { refreshCostumeNames, rosterOwnerOf, rosterSpeaker } from '../services/costume-names';
 import { speakerCostume } from '../services/speaker-costume';
 import { resolveTtsSpeaker } from '../domain/tts/identity';
 import { baseExpression, DEFAULT_EXPRESSION, expressionOfTone } from '../domain/emotion/emotions';
@@ -27,14 +28,15 @@ async function portraitSource(path: string): Promise<string> {
 
 export function createEmotionPopup(doc: SafeDocument, report: (error: unknown) => void) {
   let window: ReturnType<typeof mountPortrait> | undefined, bot: EmotionBot | null = null;
-  let epoch = 0, key = '', name = '', message = '', disposed = false;
+  let portrait = { name: '', personId: '', face: '', costume: 0 };
+  let epoch = 0, key = '', message = '', disposed = false;
   let make: (() => void) | undefined;
   const faces = new Map<string, string>();
   let away = false;
   const covered = () => away || viewerCovering() || omniWindowUp();
   const enabled = () => !disposed && popupEnabled();
   function reset() {
-    epoch++; key = message = name = ''; bot = null; make = undefined; faces.clear();
+    epoch++; key = message = portrait.name = ''; bot = null; make = undefined; faces.clear();
     void window?.then(w => w.dispose()).catch(report);
     window = undefined;
   }
@@ -49,10 +51,10 @@ export function createEmotionPopup(doc: SafeDocument, report: (error: unknown) =
     if (!enabled() || covered()) return;
     if (what === 'make') return make?.();
     const open = Reflect.get(globalThis, '__OMNI_UI2_OPEN__');
-    const speaker = name;
+    const { name: speaker, personId, face, costume } = portrait;
     const target = what === 'note'
       ? { place: 'notes', sheet: 'note', tab: 1, people: async () => [speaker] }
-      : { place: 'chars', person: speaker, tab: 3 };
+      : { place: 'chars', person: speaker, personId, face, costume, tab: 3 };
     if (typeof open === 'function') void Promise.resolve(open(target)).catch(report);
   };
   async function show(request: TtsRequest) {
@@ -81,7 +83,11 @@ export function createEmotionPopup(doc: SafeDocument, report: (error: unknown) =
       if (!active()) return;
       const target = await (window ??= mountPortrait(doc, act));
       if (active()) await target.cover(covered());
-      if (active()) { name = p.name; await target.show({ ...p }); }
+      if (active()) {
+        const owner = person && (rosterOwnerOf(who.id, person.id) || person.id);
+        portrait = { name: p.name, personId: rosterIdOf(owner || ''), face, costume };
+        await target.show({ ...p });
+      }
     };
     const generate = async (manual: boolean) => {
       if (!active() || !p.action) return;

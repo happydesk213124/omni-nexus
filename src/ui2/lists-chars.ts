@@ -1,3 +1,4 @@
+import { characterNameSearch } from '../domain/character/name-search';
 import type { CharacterRecord } from '../core/types';
 import { risuHost } from '../core/host';
 import { unifiedSessionIdForCharacter, uuid } from '../core/util/text';
@@ -342,16 +343,9 @@ function items(query: Query): Item[] {
   const cardTile = (row: CharacterRecord): Item => [row.name, ['목소리만', GENDER[String(row.gender || '')] || ''].filter(Boolean).join(' · '), '', String(row.id), ''];
   const cards = voiceOnly(scopeNow);
   if (words) {
-    const compact = words.replace(/\s+/g, '');
-    const matches = (row: CharacterRecord): boolean => {
-      const surnames = [row.surname, ...(row.surname_variants || [])].filter(Boolean);
-      const given = [row.given_name, ...(row.given_name_variants || [])].filter(Boolean);
-      const names = [row.name, ...(row.aliases || []), ...surnames, ...given];
-      const match = (name: string) => name.toLowerCase().replace(/\s+/g, '').includes(compact);
-      return names.some(name => name && match(name))
-        || surnames.some(last => given.some(first => match(`${last}${first}`) || match(`${first}${last}`)))
-        || [row.original, row.appearance, row.attire].join(' ').toLowerCase().includes(words);
-    };
+    const byName = characterNameSearch(words);
+    const matches = (row: CharacterRecord): boolean => byName(row)
+      || [row.original, row.appearance, row.attire].join(' ').toLowerCase().includes(words);
     return [...back, ...list.filter(matches).map(tile), ...cards.filter(matches).map(cardTile)];
   }
   const here = inside[scopeNow];
@@ -705,12 +699,16 @@ export const CHAR_ASSETS: AssetJob = {
 };
 
 /** A person of the roster by a name they go by (this chat's before the shared ones): a button outside the window opens their sheet. */
-export async function findCharacter(name: string): Promise<{ global: boolean; id: string } | null> {
+export async function findCharacter(name: string, personId = ''): Promise<{ global: boolean; id: string } | null> {
   const wanted = name.trim().toLowerCase();
   if (!wanted) return null;
+  const matches = characterNameSearch(wanted, true);
   const look = (): { global: boolean; id: string } | null => {
     for (const scope of ['session', 'global'] as Scope[]) {
-      const row = rows[scope].find(one => [one.name, one.given_name, ...(one.aliases || [])].some(called => String(called || '').trim().toLowerCase() === wanted));
+      const row = personId ? rows[scope].find(one => String(one.id) === personId)
+        : rows[scope].find(one => one.name.trim().toLowerCase() === wanted)
+          ?? rows[scope].find(one => [one.given_name, ...(one.aliases || [])].some(alias => alias?.trim().toLowerCase() === wanted))
+          ?? rows[scope].find(matches);
       if (row) return { global: scope === 'global', id: String(row.id) };
     }
     return null;
