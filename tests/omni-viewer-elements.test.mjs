@@ -88,6 +88,18 @@ async function openViewerPage({ messages, html, touch = false } = { messages: ME
   return { browser, page, errors, open, press, chip, tapChip, shownMessages };
 }
 
+// The list exists before its slide starts. Scrolling a chip into view then scrolls the
+// overflow-hidden viewer horizontally, moving even unrelated controls off screen.
+async function waitForEditor(page, open) {
+  await page.waitForFunction(open => {
+    const viewer = document.querySelector('[x-omni-vn]');
+    const box = viewer?.querySelector('[data-vn-edit]')?.getBoundingClientRect();
+    if (!box?.width) return false;
+    const edge = viewer.getBoundingClientRect().right;
+    return open ? Math.abs(box.right - edge) < 1 : box.left >= edge;
+  }, open);
+}
+
 test('요소: a sticker over the people and under the box, the 요소 button kept, the chat folded to its newest six, a message come in followed at once', async () => {
   const { browser, page, errors, open, press, tapChip, shownMessages } = await openViewerPage();
   try {
@@ -110,11 +122,11 @@ test('요소: a sticker over the people and under the box, the 요소 button kep
     await page.waitForFunction(() => getComputedStyle(document.querySelector('[x-omni-vn] [data-vn-act="eledit"]')).display !== 'none');
     await press('eledit');
     await page.waitForFunction(() => document.querySelectorAll('[x-omni-vn] [data-vn-edit] [data-vn-el]').length > 0);
-    await page.waitForTimeout(400);
+    await waitForEditor(page, true);
     await tapChip('status', '스티커');
     await page.waitForFunction(() => { const st = document.querySelector('[x-omni-vn] [x-vn-st]'); return !!st && getComputedStyle(st).display === 'block'; });
     // 편집's own 닫기, by its title, folds it as 요소 편집 in the top bar does.
-    await page.waitForTimeout(400);
+    await waitForEditor(page, true);
     const edx = await page.locator('[x-omni-vn] [data-vn-edit] [data-vn-edx]').boundingBox();
     assert.equal(await page.locator('[x-omni-vn] [data-vn-edit] [data-vn-edx]').textContent(), '닫기');
     await page.mouse.click(edx.x + edx.width / 2, edx.y + edx.height / 2);
@@ -124,7 +136,14 @@ test('요소: a sticker over the people and under the box, the 요소 button kep
     // on the stage and not to be dragged).
     await page.evaluate(() => { window.slowCreate = 120; });
     // 최신 is beside 메시지's foot: two presses at once, before the first has read the reply in (the list goes with it).
-    await press('msgs'); await page.waitForTimeout(450);
+    await waitForEditor(page, false);
+    await press('msgs');
+    await page.waitForFunction(() => {
+      const root = document.querySelector('[x-omni-vn]');
+      const newest = root.querySelector('[data-vn-act="newest"]').getBoundingClientRect();
+      const list = root.querySelector('[data-vn-msgwrap]').getBoundingClientRect();
+      return newest.width > 0 && Math.abs(list.left - root.getBoundingClientRect().left) < 1;
+    });
     const newest = await page.locator('[x-omni-vn] [data-vn-act="newest"]').boundingBox();
     await page.evaluate(({ x, y }) => { for (let i = 0; i < 2; i++) document.dispatchEvent(new MouseEvent('click', { clientX: x, clientY: y, bubbles: true })); }, { x: newest.x + newest.width / 2, y: newest.y + newest.height / 2 });
     await page.waitForTimeout(2500);
@@ -177,7 +196,7 @@ test('요소: 다음 메시지 1 brings the status message\'s panel to the reply
     await press('eledit');
     // The tabs in the chat's order: the reply, the reader's message after it, the bot's next two.
     await page.waitForFunction(() => [...document.querySelectorAll('[x-omni-vn] [data-vn-edit] [data-vn-tabs] i')].map(i => i.textContent).join('|') === '이 답장|다음 유저 메시지|다음 메시지 1|다음 메시지 2');
-    await page.waitForTimeout(400);
+    await waitForEditor(page, true);
     // 이 답장 has the reply's own status panel; 다음 메시지 1 the board of the message after it.
     assert.equal(await chip('status', '스티커').count(), 1);
     const tabAt = async i => { const b = await page.locator('[x-omni-vn] [data-vn-tabs] i').nth(i).boundingBox(); await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); };
@@ -193,7 +212,7 @@ test('요소: 다음 메시지 1 brings the status message\'s panel to the reply
     const saved = await page.evaluate(async () => { const raw = await window.risuai.pluginStorage.getItem('omniviewer.elements'); const all = typeof raw === 'string' ? JSON.parse(raw) : raw || {}; return Object.values(all.bot || {}); });
     assert.deepEqual(saved.map(r => [r.role, r.from, r.fold]), [['sticker', 1, true]], 'kept as the next message\'s, with its bar');
     await press('eledit');
-    await page.waitForTimeout(400);
+    await waitForEditor(page, false);
     // A tap on the bar folds it, and the story stays where it was; another opens it.
     const text = () => page.evaluate(() => document.querySelector('[x-omni-vn] [data-vn-text]')?.textContent || '');
     const before = await text(), bodyShown = () => page.evaluate(() => getComputedStyle(document.querySelector('[x-omni-vn] [x-vn-st] [x-vn-st-body]')).display !== 'none');
