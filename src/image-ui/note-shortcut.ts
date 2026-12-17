@@ -13,6 +13,6 @@ export function installNoteShortcut(): void {
     const go = Reflect.get(globalThis, '__OMNI_UI2_OPEN__');
     if (typeof go === 'function') void (go as (spec: { place: string; sheet?: string }) => Promise<boolean>)({ place: 'notes', sheet: 'note' });
   };
-  void Promise.resolve(host.registerButton({ name: '🏵️ 이 채팅 노트', icon: '<span style="font-size:16px">✒️</span>', iconType: 'html', location: 'chat', id: 'omni-chat-note-side' }, open))
+  void Promise.resolve(host.registerButton({ name: '✒️ 이 채팅 노트', icon: '<span style="font-size:16px">🏵️</span>', iconType: 'html', location: 'chat', id: 'omni-chat-note-side' }, open))
     .catch(error => dbg('note.shortcut', { message: String(error) }, 'warn'));
 }

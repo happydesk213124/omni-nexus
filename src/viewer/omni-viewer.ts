@@ -2215,9 +2215,9 @@ async function act(name: string): Promise<void> {
   else if (name === 'voice') await toggleSound();
   // Its settings live on a page of the settings window (감정 에셋 › 옴니 뷰어), see toSettings.
   else if (name === 'set') { if (!(await toWindow({ place: 'viewer' }))) await toSettings('asset', { panel: '', search: '' }); }
+  else if (name === 'cast' && typeof Reflect.get(globalThis, '__OMNI_MESSAGE_ACTION__') === 'function') await messageAction('char');
   else if (name === 'cast') {
-    // This reply's people in TTS 캐릭터, searched ("하린, 세라"), as the chat's 👨‍👩‍👧‍👦 opens the
-    // illustration roster on a message's; a reply of one person opens their sheet.
+    // Legacy hosts without the message bridge can still open the voice list.
     const people = replyPeople();
     if (people.length === 1) await toSheetOf(people[0]!);
     else if (!(await toWindow({ place: 'chars' }))) await toSettings('people', { panel: 'tts-characters', search: people.join(', ') });

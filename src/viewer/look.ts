@@ -306,7 +306,18 @@ export const STATIC_CSS = `
 /** A picture's cast chips (c1 …), as many as NovelAI draws people in one picture. */
 export const CAST_CHIPS = 6;
 // 태그's row: the message controls' own kinds, each `m` + its kind (mtag, mregen …).
-const TAG_BAR = MESSAGE_CONTROL_KINDS.map(([kind, icon, label]) => `<button data-vn-act="m${kind}" type="button" title="${label}" aria-label="${label}">${icon}</button>`).join('');
+const controlPaths = {
+  tag: 'M3 4h9l9 9-8 8-10-10z M8 8a1 1 0 1 0 0 .1',
+  regen: 'M20 10a8 8 0 0 0-14-4L3 9m0-5v5h5 M4 14a8 8 0 0 0 14 4l3-3m0 5v-5h-5',
+  char: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 20a8 8 0 0 1 16 0',
+  stop: 'M7 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z',
+  preset: 'M12 3 2 8l10 5 10-5z M2 12l10 5 10-5 M2 16l10 5 10-5',
+  note: 'M12 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7 M17 3l4 4-9 9-5 1 1-5z M15 5l4 4',
+  counts: 'M10 4 6 20 M18 4l-4 16 M4 9h17 M3 15h17',
+};
+const controlIcon = (kind: keyof typeof controlPaths, size = 19) =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none;vertical-align:middle"><path d="${controlPaths[kind]}"/></svg>`;
+const TAG_BAR = MESSAGE_CONTROL_KINDS.map(([kind, , label]) => `<button data-vn-act="m${kind}" type="button" title="${label}" aria-label="${label}">${controlIcon(kind)}</button>`).join('');
 // Its 🔢 row: each step `c` + its name without the dash (cmindown …). − n + ~ − m +: each number between its own −
 // and + (− + n~m − + did not say which pair moved which). The range as one text stays, hidden, for what reads it.
 export const COUNT_STEPS = [['cmindown', '−', '최소 줄이기'], ['cminup', '+', '최소 늘리기'], ['cmaxdown', '−', '최대 줄이기'], ['cmaxup', '+', '최대 늘리기']] as const;
@@ -317,7 +328,7 @@ const CHIPS = Array.from({ length: CAST_CHIPS }, (_, i) => `<button data-vn-act=
 // VOICE and AUTO sit up top: the bottom row keeps 기록 · 나레이션 · BGM · 효과음 and the arrows, big enough for a finger on a phone.
 // 최신 is beside 메시지's foot (it was next to 기록, and a finger meant for 기록 took it); VOICE opens 소리's panel under it.
 export const FRAME = `<div data-vn-bg></div><div data-vn-cast></div><div data-vn-cg></div><button data-vn-act="zoom" type="button" aria-label="접힌 삽화 크기"></button><button data-vn-act="bigview" type="button" aria-label="크게보기" title="크게보기"></button><button data-vn-act="back" type="button" aria-label="이전"><b>◀</b><span>이전</span></button><div data-vn-stickers></div><div data-vn-pop><b data-vn-spin></b><i data-vn-popx>닫기</i></div><div data-vn-groupbar><div data-vn-gb="select"><b>☑️</b><span>선택</span></div><div data-vn-gb="group"><b>🔗</b><span>그룹화</span></div><div data-vn-gb="split"><b>✂️</b><span>분리</span></div><div data-vn-gb="absent"><b>🙈</b><span>없는것 숨김</span></div></div>
-<div data-vn-hud><div data-vn-clock></div><div data-vn-busy></div><button data-vn-act="pink" type="button" title="이 답장의 분홍 칸 전체 생성" aria-label="이 답장의 분홍 칸 전체 생성">전체 생성</button><button data-vn-act="picsize" type="button" aria-label="삽화 크기" title="삽화 크기"></button><button data-vn-act="eledit" type="button">요소 편집</button><button data-vn-act="set" type="button" aria-label="뷰어 설정">⚙</button><button data-vn-act="cast" type="button" aria-label="이 답장의 TTS 캐릭터 설정">👨‍👩‍👧‍👦</button><button data-vn-act="voice" type="button">VOICE</button><button data-vn-act="auto" type="button">AUTO</button><button data-vn-act="close" type="button" aria-label="닫기">✕</button></div><div data-vn-sound></div>
+<div data-vn-hud><div data-vn-clock></div><div data-vn-busy></div><button data-vn-act="pink" type="button" title="이 답장의 분홍 칸 전체 생성" aria-label="이 답장의 분홍 칸 전체 생성">전체 생성</button><button data-vn-act="picsize" type="button" aria-label="삽화 크기" title="삽화 크기"></button><button data-vn-act="eledit" type="button">요소 편집</button><button data-vn-act="set" type="button" aria-label="뷰어 설정">⚙</button><button data-vn-act="cast" type="button" aria-label="이 채팅 노트 인물" title="이 답장의 인물">${controlIcon('char', 16)}</button><button data-vn-act="voice" type="button">VOICE</button><button data-vn-act="auto" type="button">AUTO</button><button data-vn-act="close" type="button" aria-label="닫기">✕</button></div><div data-vn-sound></div>
 <div data-vn-box></div><div data-vn-log></div>
 <button data-vn-act="msgs" type="button">메시지</button><div data-vn-msgwrap><div data-vn-msgs></div><button data-vn-act="newest" type="button" aria-label="최신 답장으로">최신 ▸</button></div>
 <button data-vn-act="tags" type="button">태그</button><div data-vn-tagbar>${TAG_BAR}<div data-vn-counts>${COUNT_BAR}</div></div>

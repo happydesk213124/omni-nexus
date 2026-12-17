@@ -8133,6 +8133,9 @@ const VENDOR_SETTINGS_PAINT_RETRY_PATCH = `    try {
  * roundtrip each and ran in series — the first hops of every settings open.
  * They are independent style writes; fire them together.
  */
+const VENDOR_HOST_BLOCK_NEEDLE = '    t._hostChromeBlocked = !!e;';
+// Floating viewer restoration runs before this last settings gate clears.
+const VENDOR_HOST_BLOCK_PATCH = VENDOR_HOST_BLOCK_NEEDLE + '\n    nxNotifyTtsVisibility();';
 const VENDOR_BLOCK_HOST_HIDE_PARALLEL_NEEDLE = `        for (const ui of [t.galleryUi?.root, t.overlayUi?.root, t.debugUi?.root, t.galleryUi?.panel, t.overlayUi?.layer, t.overlayUi?.pinned, t.overlayUi?.preview]) {
           if (ui && typeof ui.setStyleAttribute == "function") await ui.setStyleAttribute(hide);
         }`;
@@ -10501,7 +10504,7 @@ const VENDOR_RISU_NAV_FN_PATCH =
     if (enabled) {
       if (!t.hamburgerButtonRegistered) {
         const registered = await D("registerButton", () => k.registerButton({
-          name: "🏵️Omni Nexus",
+          name: "Omni Nexus",
           icon: "🏵️",
           iconType: "html",
           location: "hamburger",
@@ -10511,7 +10514,7 @@ const VENDOR_RISU_NAV_FN_PATCH =
       }
       if (!t.chatMenuButtonRegistered) {
         const registered = await D("registerButton", () => k.registerButton({
-          name: "🏵️Omni Nexus",
+          name: "Omni Nexus",
           icon: "🏵️",
           iconType: "html",
           location: "chat",
@@ -10536,7 +10539,7 @@ const VENDOR_RISU_NAV_FN_PATCH =
 const VENDOR_RISU_NAV_BOOT_NEEDLE =
   `typeof k.registerSetting == "function" && await D("registerSetting", () => k.registerSetting("Inlay Nexus", At, "🖼️", "html", "inlay-nexus-settings"), null), await syncQuickSettingsButton((t.backendSettings?.card || {}).show_risu_settings_button !== !1), await Rt();`;
 const VENDOR_RISU_NAV_BOOT_PATCH =
-  `typeof k.registerSetting == "function" && await D("registerSetting", () => k.registerSetting("🏵️Omni Nexus", At, '<span aria-hidden="true" style="display:inline-grid;width:100%;height:100%;min-width:30px;min-height:30px;place-items:center;border-radius:10px;background:#2a2112;color:#e8b84f">🏵️</span>', "html", "omni-nexus-settings"), null), await syncQuickSettingsButton((t.backendSettings?.card || {}).show_risu_settings_button !== !1), await syncRisuNavButtons(!0), await Rt(), typeof nxBindLiveSettings == "function" && nxBindLiveSettings();`;
+  `typeof k.registerSetting == "function" && await D("registerSetting", () => k.registerSetting("Omni Nexus", At, '<span aria-hidden="true" style="display:inline-grid;width:100%;height:100%;min-width:30px;min-height:30px;place-items:center;border-radius:10px;background:#2a2112;color:#e8b84f">🏵️</span>', "html", "omni-nexus-settings"), null), await syncQuickSettingsButton((t.backendSettings?.card || {}).show_risu_settings_button !== !1), await syncRisuNavButtons(!0), await Rt(), typeof nxBindLiveSettings == "function" && nxBindLiveSettings();`;
 
 /** Full save: tab-agnostic chars/prompts + llm_roles; silent mode for close. */
 const VENDOR_XA_FULL_NEEDLE =
@@ -18072,6 +18075,7 @@ const loadVendorUi = (): string => {
     [VENDOR_SETTINGS_OPEN_STICKY_NEEDLE, 'settings open sticky hide'],
     [VENDOR_SETTINGS_AT_HIDE_PANEL_NEEDLE, 'settings At hide panel + rehide'],
     [VENDOR_SETTINGS_PAINT_RETRY_NEEDLE, 'settings At paint retry then hideContainer'],
+    [VENDOR_HOST_BLOCK_NEEDLE, 'notify chat controls when settings release the host'],
     [VENDOR_BLOCK_HOST_HIDE_PARALLEL_NEEDLE, 'blockHostChrome hide roots in parallel'],
     [VENDOR_HIDE_INSPECT_BIND_NEEDLE, 'hideInspect bind on t'],
     [VENDOR_SHOW_INSPECT_ABORT_NEEDLE, 'showStickyInspect abort start'],
@@ -18469,6 +18473,7 @@ const loadVendorUi = (): string => {
     .replace(VENDOR_SETTINGS_OPEN_STICKY_NEEDLE, VENDOR_SETTINGS_OPEN_STICKY_PATCH)
     .replace(VENDOR_SETTINGS_AT_HIDE_PANEL_NEEDLE, VENDOR_SETTINGS_AT_HIDE_PANEL_PATCH)
     .replace(VENDOR_SETTINGS_PAINT_RETRY_NEEDLE, VENDOR_SETTINGS_PAINT_RETRY_PATCH)
+    .replace(VENDOR_HOST_BLOCK_NEEDLE, VENDOR_HOST_BLOCK_PATCH)
     .replace(VENDOR_BLOCK_HOST_HIDE_PARALLEL_NEEDLE, VENDOR_BLOCK_HOST_HIDE_PARALLEL_PATCH)
     .replace(VENDOR_HIDE_INSPECT_BIND_NEEDLE, VENDOR_HIDE_INSPECT_BIND_PATCH)
     .replace(VENDOR_SHOW_INSPECT_ABORT_NEEDLE, VENDOR_SHOW_INSPECT_ABORT_PATCH)

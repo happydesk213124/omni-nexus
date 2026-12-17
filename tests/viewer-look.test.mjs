@@ -159,7 +159,7 @@ test('waiting: the spinner by the clock turns while the reader waits, and 메시
   assert.doesNotMatch(stage({}), /data-vn-busy/);
   assert.match(stage({ msgs: true, msgsLoading: 'before' }), /\[data-vn-msg\]\[data-more="before"\]::after\{content:"";[^}]*animation:vn-spin/);
   assert.doesNotMatch(stage({ msgs: false, msgsLoading: 'before' }), /data-more/, 'closed, nothing turns');
-  assert.match(api.FRAME, /<button data-vn-act="set"[^>]*>⚙<\/button><button data-vn-act="cast" type="button" aria-label="이 답장의 TTS 캐릭터 설정">👨‍👩‍👧‍👦<\/button>/, 'the people button sits by the settings');
+  assert.match(api.FRAME, /<button data-vn-act="set"[^>]*>⚙<\/button><button data-vn-act="cast" type="button" aria-label="이 채팅 노트 인물"[^>]*><svg[^>]*stroke="#fff"/, 'the people button sits by the settings');
 });
 
 test("the picture's bar: 🎲 리롤 and 🔮 샷 태그 beside 전체화면, dimmed while they cannot run; the voice's spinner rides in every box", () => {

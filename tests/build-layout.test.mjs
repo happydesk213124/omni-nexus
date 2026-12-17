@@ -2132,7 +2132,8 @@ test('risu hamburger and chat menus open Inlay settings', () => {
   assert.match(vite, /location: "chat"/);
   assert.match(vite, /omni-nexus-hamburger/);
   assert.match(vite, /omni-nexus-chat-menu/);
-  assert.match(vite, /🏵️Omni Nexus/);
+  assert.match(vite, /k\.registerSetting\("Omni Nexus", At,/);
+  assert.equal(vite.match(/name: "Omni Nexus",\s*icon: "🏵️"/g)?.length, 2);
   assert.match(vite, /icon: "🏵️"/);
   assert.match(vite, /syncRisuNavButtons\(!0\)/);
 });

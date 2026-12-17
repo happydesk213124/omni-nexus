@@ -156,7 +156,10 @@ test('옴니 뷰어 · 태그 under 메시지 slides out the message\'s own cont
     const out = async () => (await box('[data-vn-tagbar]')).x >= -1;
     assert.equal(await out(), false, 'tucked away at first');
     await tagsOut();
-    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[x-omni-vn] [data-vn-tagbar] > button')].map(b => b.textContent)), ['⚛️', '🔃', '👨‍👩‍👧‍👦', '🟥', '📚', '✒️', '🔢']);
+    const controls = page.locator('[x-omni-vn] [data-vn-tagbar] > button');
+    assert.deepEqual(await controls.evaluateAll(buttons => buttons.map(b => b.getAttribute('aria-label'))),
+      ['태그 생성','전체 이미지 리롤','캐릭터','중지','프리셋','작가 노트','생성 장수']);
+    assert.equal(await controls.locator('svg[stroke="#fff"] path').count(), 7);
     assert.equal(await style('[data-vn-counts]', 'display'), 'none', 'its 🔢 line only once 🔢 is pressed');
     assert.equal(await style('[data-vn-act="tags"]', 'opacity'), '0', 'its tab lies under it');
     await tap('[data-vn-tagbar] [data-vn-act="mtag"]');
@@ -176,6 +179,9 @@ test('옴니 뷰어 · 태그 under 메시지 slides out the message\'s own cont
     await tap('[data-vn-tagbar] [data-vn-act="mstop"]');
     await page.waitForFunction(() => window.messageCalls.length === 2);
     assert.deepEqual((await page.evaluate(() => window.messageCalls))[1], ['stop', 3]);
+    await tap('[data-vn-act="cast"]');
+    await page.waitForFunction(() => window.messageCalls.length === 3);
+    assert.deepEqual((await page.evaluate(() => window.messageCalls))[2], ['char', 3]);
     // The reply has a pink slot and is not streaming: 전체 생성 is in the top bar, and makes it as a held press would.
     // (Risu still says the chat streams here, so the run stops there and says why.)
     assert.notEqual(await style('[data-vn-act="pink"]', 'display'), 'none');

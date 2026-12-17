@@ -452,6 +452,9 @@ test('restricted SafeDOM host binds module buttons, honors five slots, stop inte
     await page.mouse.down();await page.mouse.move(rect.x+rect.width-50,rect.y+rect.height-60);await page.mouse.up();
     await page.waitForFunction(w=>document.querySelector('[x-omni-emotion] > div').offsetWidth<w,rect.width);
     const small=await portrait.boundingBox();
+    await page.mouse.click(small.x+28,small.y+small.height-44);
+    await page.waitForFunction(()=>window.openedSheet?.sheet==='note');
+    assert.deepEqual(await page.evaluate(async()=>[window.openedSheet.tab,await window.openedSheet.people()]),[1,['하린']]);
     await page.mouse.click(small.x+28,small.y+small.height-26);
     await page.waitForFunction(()=>window.openedSheet?.tab===3);
     assert.equal(await page.evaluate(()=>window.openedSheet.person),'하린');
