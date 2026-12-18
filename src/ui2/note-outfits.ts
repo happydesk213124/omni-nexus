@@ -81,12 +81,12 @@ export async function loadNoteOutfits(redraw: () => void, again = false): Promis
   finally { loading = false; loaded = true; redraw(); }
 }
 /** The sheet closed: read afresh next time (another chat may be open then). */
-export function forgetNoteOutfits(): void { stale = false; loaded = false; chosen = ''; pickingCostume = false; seeded = false; found = null; asking = false; }
+export function forgetNoteOutfits(): void { stale = false; loaded = false; chosen = ''; pickingCostume = innerSelected = switchVisible = sliding = false; seeded = false; found = null; asking = false; }
 
 /** The tab, with the window's fields (the box's words are kept there, as a list's 찾기 is). */
 export function noteOutfitsBody(field: Record<string, unknown>): string {
   if (stale && !loading) { stale = false; void loadNoteOutfits(changed, true); }
-  if (!loaded || loading) return '<p class="hint">이 채팅의 인물을 읽는 중…</p>';
+  if (!loaded) return '<p class="hint">이 채팅의 인물을 읽는 중…</p>';
   if (failed) return `<p class="hint">읽지 못했어요 · ${esc(failed)}</p>`;
   if (!people.length) return '<p class="hint">이 채팅에 등록된 캐릭터가 없어요. 캐릭터에서 넣으면 여기서 옷을 골라요.</p>';
   askNames();
@@ -113,6 +113,8 @@ export function noteOutfitsBody(field: Record<string, unknown>): string {
   }).join('');
   const none = shown.length ? '' : `<p class="hint" style="margin:6px 4px">「${esc(words)}」에 맞는 인물이 없어요 · ×를 누르면 모두 보여요</p>`;
   const one = people.find(person => person.id === chosen);
+  switchVisible = field.underwearEnabled === true && !!one?.inner;
+  if (!switchVisible) innerSelected = false;
   // A column the sheet's height at least: a short list leaves the bar at the foot, not under the last row mid-sheet.
   return `<div style="min-height:100%;display:flex;flex-direction:column"><p class="hint" style="margin:0 4px 10px">이 채팅에서 각자 입은 옷과 옷 상태예요. 누르면 아래에서 바꾸고, 한 번 더 누르면 캐릭터를 수정해요.</p>${box}${none}${rows ? `<div class="grid notegrid">${rows}</div>` : ''}${one ? barHtml(one) : ''}</div>`;
 }
@@ -122,6 +124,7 @@ export const NOTE_COSTUME_FIELD = 'noteCostume', NOTE_WEAR_FIELD = 'noteWear';
 
 /** The costume tiles are up over the bar (its picture was tapped). */
 let pickingCostume = false;
+let innerSelected = false, switchVisible = false, sliding = false;
 const CHIPS: [WearHalf, string][] = [['on', '입음'], ['half', '풀어짐'], ['off', '벗음'], ['torn', '찢어짐']];
 
 /**
@@ -133,12 +136,14 @@ const CHIPS: [WearHalf, string][] = [['on', '입음'], ['half', '풀어짐'], ['
 function barHtml(one: OutfitPerson): string {
   const index = Math.max(0, one.costumes.findIndex(look => look.name === one.costume));
   const face = lookOf(one, index);
-  const now = wearOf(one.wear);
+  const inner = innerSelected ? one.inner : undefined;
+  const now = inner?.worn ?? wearOf(one.wear);
   // Someone kept clothed is offered only their clothes on, whole or torn (wearChoices).
   const chips = one.clothedOnly ? CHIPS.filter(([chip]) => chip === 'on' || chip === 'torn') : CHIPS;
   const half = (label: string, part: 'top' | 'bottom'): string => `<div class="nbhalf"><b>${label}</b><div class="nbchips">${chips.map(([chip, name]) => {
-    const on = now[part] === chip;
-    return `<button class="${on ? 'on' : ''}" data-act="노트 ${label} · ${chip}" aria-pressed="${on}">${name}</button>`;
+    const disabled = inner && !inner.registered[part];
+    const on = !disabled && now[part] === chip;
+    return `<button class="${on ? 'on' : ''}" data-act="노트 ${label} · ${chip}" aria-pressed="${on}"${disabled ? ' disabled title="등록된 속옷이 없어요"' : ''}>${name}</button>`;
   }).join('')}</div></div>`;
   // The tiles scroll inside a box of their own: the grid itself as the scroller squeezed its rows and the tiles lay
   // over each other.
@@ -149,7 +154,12 @@ function barHtml(one: OutfitPerson): string {
     }).join('')}</div></div></div>`
     : '';
   // 수정 · 삭제 over the chips, as a character picked in the list has them.
-  const acts = `<div class="nbacts"><b>${esc(one.name)}${one.global ? ' · 전역' : ''}</b><button class="btn sm pri" data-act="노트 인물 수정">수정</button><button class="btn sm bad" data-act="노트 인물 삭제">삭제</button></div>`;
+  const toggle = switchVisible ? `<div class="nblayer${innerSelected ? ' inner' : ''}${sliding ? ' slide' : ''}" role="group" aria-label="옷 상태 선택">
+    <button data-act="노트 전환 옷" aria-pressed="${!innerSelected}">옷</button>
+    <button data-act="노트 전환 속옷" aria-pressed="${innerSelected}">속옷</button>
+  </div>` : '';
+  sliding = false;
+  const acts = `<div class="nbacts"><b>${esc(one.name)}${one.global ? ' · 전역' : ''}</b>${toggle}<button class="btn sm pri" data-act="노트 인물 수정">수정</button><button class="btn sm bad" data-act="노트 인물 삭제">삭제</button></div>`;
   return `<div class="libbar notebar">${costumes}${acts}`
     + `<button class="nbpick" data-act="노트 옷 고르기" aria-label="옷 고르기" aria-expanded="${pickingCostume}"${face ? ` style="background-image:url('${esc(face)}')"` : ''}><em>${pickingCostume ? '▾' : '▴'}</em><span>${esc(costumeName(one.costume, index))}</span></button>`
     + `<div class="nbhalves">${half('위', 'top')}${half('아래', 'bottom')}</div></div>`;
@@ -175,7 +185,7 @@ export function noteOutfitsChange(id: string, value: unknown, toast: (text: stri
   if (!WEAR_STATES.includes(state) || state === one.wear) return true;
   const before = { ...one };
   one.wear = state;
-  void setOutfit(before, { wear: wearOf(state) }).then(() => { toast(`${one.name} · ${wearLabel(state)}`); return loadNoteOutfits(changed, true); }, fail);
+  void setOutfit(before, { wear: wearOf(state) }).then(() => toast(`${one.name} · ${wearLabel(state)}`), fail);
   return true;
 }
 
@@ -191,9 +201,18 @@ export function noteOutfitsAct(name: string, kit: NoteKit): boolean {
   if (name.startsWith('노트 인물 · ')) {
     const id = name.slice('노트 인물 · '.length), one = people.find(person => person.id === id);
     if (chosen === id && one) { kit.edit(one.id, one.global); return true; }
-    chosen = id; pickingCostume = false; changed(); return true;
+    chosen = id; pickingCostume = innerSelected = sliding = false; changed(); return true;
   }
   const picked = people.find(person => person.id === chosen);
+  if (name === '노트 전환 옷' || name === '노트 전환 속옷') {
+    const next = name === '노트 전환 속옷';
+    if (switchVisible && picked?.inner && next !== innerSelected) {
+      innerSelected = next;
+      sliding = true;
+      changed();
+    }
+    return true;
+  }
   if (name === '노트 인물 수정') { if (picked) kit.edit(picked.id, picked.global); return true; }
   if (name === '노트 인물 삭제') { if (picked) kit.remove(picked.id, picked.global, picked.name); return true; }
   if (name === '노트 옷 고르기') { pickingCostume = !pickingCostume; changed(); return true; }
@@ -205,6 +224,17 @@ export function noteOutfitsAct(name: string, kit: NoteKit): boolean {
   const one = people.find(person => person.id === chosen);
   if (chip && one) {
     const now = wearOf(one.wear), part = chip[1] === '위' ? 'top' : 'bottom', value = chip[2] as WearHalf;
+    if (innerSelected) {
+      if (!switchVisible || !one.inner?.registered[part] || one.inner.worn[part] === value) return true;
+      const before = one.inner.worn;
+      one.inner.worn = { ...before, [part]: value };
+      void setOutfit(one, { underwear: one.inner.worn }).catch(error => {
+        toast(String(error?.message || error).slice(0, 140));
+        void loadNoteOutfits(changed, true);
+      });
+      changed();
+      return true;
+    }
     const next = wearFrom({ ...now, [part]: value });
     noteOutfitsChange(NOTE_WEAR_FIELD, next, toast);
     changed();

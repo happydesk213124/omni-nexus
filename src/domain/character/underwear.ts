@@ -5,7 +5,7 @@ import { parseWearState, TORN_BOTTOM, TORN_TOP, wearFrom, wearOf, type Wear, typ
 type Person = Partial<CharacterRecord> | null | undefined;
 
 // In a stated list, missing pieces are off. An omitted field instead inherits both halves.
-function readPieces(value: unknown): Wear | undefined {
+export function readUnderwear(value: unknown): Wear | undefined {
   const text = cleanText(value, 80).toLowerCase();
   const result: Wear = { top: 'off', bottom: 'off' };
   if (text === 'none') return result;
@@ -19,15 +19,15 @@ function readPieces(value: unknown): Wear | undefined {
   return result;
 }
 
-function describe({ top, bottom }: Wear): string {
+export function describeUnderwear({ top, bottom }: Wear): string {
   const part = (name: string, state: WearHalf) => state === 'off' ? '' : state === 'on' ? name : name + '_' + state;
   if (top === bottom) return part('both', top) || 'none';
   return [part('top', top), part('bottom', bottom)].filter(Boolean).join(',');
 }
 
 export function parseUnderwear(value: unknown): string | undefined {
-  const pieces = readPieces(value);
-  return pieces && describe(pieces);
+  const pieces = readUnderwear(value);
+  return pieces && describeUnderwear(pieces);
 }
 
 export function hasUnderwear(person: Person): boolean {
@@ -36,8 +36,8 @@ export function hasUnderwear(person: Person): boolean {
 
 // A crop or an outer garment hides a layer without changing what they still wear.
 function retained(person: Person, stated: unknown, previous: unknown, before: WearState, now: WearState): Wear {
-  const explicit = readPieces(stated);
-  const prior = readPieces(previous);
+  const explicit = readUnderwear(stated);
+  const prior = readUnderwear(previous);
   const keep = (part: keyof Wear): WearHalf => {
     if (!person?.[part === 'top' ? 'underwear_top' : 'underwear_bottom']) return 'off';
     if (explicit) return explicit[part];
@@ -103,9 +103,9 @@ export function layerFilter(person: Person, options: unknown, visible: ReturnTyp
 
 export function underwearLabel(person: Person, enabled: boolean | undefined): string {
   if (!enabled || !person || !hasUnderwear(person)) return '';
-  const registered = describe({ top: person.underwear_top ? 'on' : 'off', bottom: person.underwear_bottom ? 'on' : 'off' });
+  const registered = describeUnderwear({ top: person.underwear_top ? 'on' : 'off', bottom: person.underwear_bottom ? 'on' : 'off' });
   const wear = parseWearState(person.wear_state) || 'clothed';
-  const worn = describe(retained(person, person.underwear, undefined, wear, wear));
+  const worn = describeUnderwear(retained(person, person.underwear, undefined, wear, wear));
   return 'UW:' + registered + (registered === worn ? '' : '/' + worn);
 }
 
@@ -118,5 +118,5 @@ export function advanceLayer(person: Person, prior: { wear?: unknown; underwear?
   wear: unknown, underwear: unknown) {
   const before = parseWearState(prior?.wear ?? person?.wear_state) || 'clothed';
   const now = parseWearState(wear) || before;
-  return { wear: now, underwear: describe(retained(person, underwear, prior?.underwear ?? person?.underwear, before, now)) };
+  return { wear: now, underwear: describeUnderwear(retained(person, underwear, prior?.underwear ?? person?.underwear, before, now)) };
 }

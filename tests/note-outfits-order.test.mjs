@@ -117,3 +117,48 @@ test('위 and 아래 keep separate tear selections when saved and reopened', asy
   assert.match(html,/data-act="노트 위 · on" aria-pressed="true"/);
   assert.match(html,/data-act="노트 아래 · torn" aria-pressed="true"/);
 });
+
+test('옷/속옷 switches in place and edits only registered pieces of the selected person', async t => {
+  let wear = { b:{name:'Bob',wear:'bottom_half',underwear:'bottom_torn'} };
+  const characters = [
+    {id:'a',name:'Alice',age:'24',underwear_top:'red bra',underwear_bottom:'white panties'},
+    {id:'b',name:'Bob',age:'30',underwear_bottom:'shorts'}, {id:'c',name:'C',age:'26'},
+  ];
+  globalThis.__OMNI_SETTINGS_ACTIONS__ = {
+    characterTarget: () => ({ session_id:'s' }),
+    request: async (path, body) => {
+      if (path.startsWith('/v1/characters?')) return {characters};
+      if (body) wear = body.wear;
+      return {wear};
+    },
+  };
+  t.after(() => { delete globalThis.__OMNI_SETTINGS_ACTIONS__; delete globalThis.__noteStub.save; });
+  globalThis.__noteStub.readOutfits = note.readOutfits;
+  globalThis.__noteStub.save = note.setOutfit;
+  note.forgetNoteOutfits();
+  note.notePeopleFrom(async () => []);
+  await note.loadNoteOutfits(() => {});
+  const tap = name => note.noteOutfitsAct('노트 ' + name, {toast() {}});
+  const render = () => note.noteOutfitsBody({underwearEnabled:true});
+  tap('인물 · a');
+  assert.doesNotMatch(note.noteOutfitsBody({}), /노트 전환/);
+  assert.match(render(), /노트 전환 속옷/);
+  tap('전환 속옷');
+  tap('위 · torn'); await flush();
+  tap('아래 · half'); await flush();
+  assert.equal(wear.a.underwear,'top_torn,bottom_half');
+  assert.equal(wear.a.wear,'clothed');
+  tap('전환 옷');
+  tap('위 · off'); await flush();
+  assert.equal(wear.a.wear,'topless');
+  assert.equal(wear.a.underwear,'top_torn,bottom_half');
+  assert.equal(wear.b.underwear,'bottom_torn');
+  tap('전환 속옷');
+  assert.match(render(),/노트 위 · torn" aria-pressed="true"/);
+  tap('인물 · b'); render(); tap('전환 속옷');
+  assert.match(render(), /노트 위 · on"[^>]*disabled/);
+  tap('위 · half'); await flush();
+  assert.equal(wear.b.underwear,'bottom_torn');
+  tap('인물 · c');
+  assert.doesNotMatch(render(), /노트 전환/);
+});

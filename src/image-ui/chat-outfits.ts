@@ -1,3 +1,4 @@
+import { describeUnderwear, hasUnderwear, readUnderwear } from '../domain/character/underwear';
 import type { CharacterNames } from '../domain/character/name-search';
 import type { CharacterRecord } from '../core/types';
 import { costumeKey, ensureCostumes } from '../domain/character/costume';
@@ -21,6 +22,7 @@ interface Roster { characters?: CharacterRecord[]; global?: CharacterRecord[] }
 export interface OutfitCostume { name: string; note: string; picture: string }
 export interface OutfitPerson extends CharacterNames {
   id: string; scope: string; global: boolean;
+  inner?: { registered: Record<keyof Wear, boolean>; worn: Wear };
   costumes: OutfitCostume[]; costume: string; wear: WearState; clothedOnly: boolean; picture: string;
 }
 
@@ -35,7 +37,7 @@ export function openChat(): { session_id: string; character_id: string } {
   return { session_id: String(target?.session_id || ''), character_id: String(target?.character_id || '') };
 }
 
-let held = { sid: '', wear: {} as Record<string, { name: string; wear: string }>, costumes: {} as Record<string, { name: string; scope: string; costume: string }> };
+let held = { sid: '', wear: {} as Record<string, { name: string; wear: string; underwear?: string }>, costumes: {} as Record<string, { name: string; scope: string; costume: string }> };
 
 const pictureOf = (row: CharacterRecord, index: number): string => {
   const extra = row as CharacterRecord & { ref_hash?: string; example_hash?: string };
@@ -54,7 +56,7 @@ export async function readOutfits(): Promise<{ sid: string; people: OutfitPerson
   ]);
   held = {
     sid,
-    wear: Object.fromEntries(parseSessionWear(note.wear).map(entry => [entry.id, { name: entry.name, wear: entry.wear }])),
+    wear: Object.fromEntries(parseSessionWear(note.wear).map(entry => [entry.id, { name: entry.name, wear: entry.wear, ...(entry.underwear ? { underwear: entry.underwear } : {}) }])),
     costumes: Object.fromEntries(parseSessionCostumes(note.costumes).map(entry => [entry.id, { name: entry.name, scope: entry.scope, costume: entry.costume }])),
   };
   const seen = new Set<string>(), people: OutfitPerson[] = [];
@@ -70,7 +72,13 @@ export async function readOutfits(): Promise<{ sid: string; people: OutfitPerson
       const clothedOnly = nudeForbidden(row);
       const wear = parseWearState(held.wear[id]?.wear) || 'clothed';
       const index = Math.max(0, costumes.findIndex(look => look.name === costume));
-      people.push({ id, name: String(row.name), aliases: row.aliases,
+      const registered = { top: !!row.underwear_top, bottom: !!row.underwear_bottom };
+      const saved = readUnderwear(held.wear[id]?.underwear);
+      const inner: OutfitPerson['inner'] = !clothedOnly && hasUnderwear(row) ? { registered, worn: {
+        top: registered.top ? saved?.top ?? 'on' : 'off',
+        bottom: registered.bottom ? saved?.bottom ?? 'on' : 'off',
+      } } : undefined;
+      people.push({ inner, id, name: String(row.name), aliases: row.aliases,
         surname: row.surname, surname_variants: row.surname_variants,
         given_name: row.given_name, given_name_variants: row.given_name_variants,
         scope: String((row as { scope?: unknown }).scope || ''), global, costumes, costume, clothedOnly,
@@ -84,7 +92,7 @@ export async function readOutfits(): Promise<{ sid: string; people: OutfitPerson
 export const wearChoices = (person: OutfitPerson): { half: boolean; off: boolean } => (person.clothedOnly ? { half: false, off: false } : { half: true, off: true });
 
 /** A person's costume or state of dress for the open chat. The whole of each map goes, as the note keeps them. */
-export async function setOutfit(person: OutfitPerson, change: { costume?: string; wear?: Partial<Wear> }): Promise<void> {
+export async function setOutfit(person: OutfitPerson, change: { costume?: string; wear?: Partial<Wear>; underwear?: Wear }): Promise<void> {
   const { session_id: sid } = openChat();
   if (!sid || sid !== held.sid) throw new Error('채팅이 바뀌었어요 · 다시 열어 주세요');
   const body: Record<string, unknown> = { session_id: sid };
@@ -93,11 +101,20 @@ export async function setOutfit(person: OutfitPerson, change: { costume?: string
     held.costumes = { ...held.costumes, [person.id]: { name: person.name, scope: person.scope, costume: change.costume } };
     body.costumes = held.costumes;
   }
-  if (change.wear) {
+  if (change.underwear) {
+    if (!person.inner || person.clothedOnly) return;
+    const { registered } = person.inner;
+    const underwear = describeUnderwear({
+      top: registered.top ? change.underwear.top : 'off',
+      bottom: registered.bottom ? change.underwear.bottom : 'off',
+    });
+    held.wear = { ...held.wear, [person.id]: { name: person.name, wear: person.wear, underwear } };
+    body.wear = held.wear;
+  } else if (change.wear) {
     const next = wearFrom({ ...wearOf(person.wear), ...change.wear });
     // Kept clothed: nothing but clothed or torn is ever written for them.
     const state: WearState = person.clothedOnly && !isDressed(next) ? 'clothed' : next;
-    held.wear = { ...held.wear, [person.id]: { name: person.name, wear: state } };
+    held.wear = { ...held.wear, [person.id]: { ...held.wear[person.id], name: person.name, wear: state } };
     body.wear = held.wear;
   }
   const reply = (await ask()('/v1/session-author-note', body)) as Note | undefined;
