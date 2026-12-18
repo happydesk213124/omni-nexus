@@ -51,3 +51,18 @@ test('invalid imports fail instead of becoming an empty settings reset', () => {
     assert.throws(()=>normalizeSettingsPreset(raw,defaults));
   }
 });
+
+test('comic, partial and imported presets leave automatic and manual model settings alone', () => {
+  const current = structuredClone(defaults);
+  const saved = { llm_guardrail_preset:'auto', llm_reverse_bar:'off', llm_tag_cal:false };
+  Object.assign(current.card, saved);
+  const comic = settingsPresetExamples().find(row => row.id === 'example-all-comic');
+  const imported = normalizeSettingsPreset({name:'legacy',card:{
+    image_min:2, llm_guardrail_preset:'gemini', llm_reverse_bar:'memo', llm_tag_cal:true
+  }},defaults);
+  for (const preset of [comic, imported, normalizeSettingsPreset({name:'partial',card:{image_min:2}},defaults)]) {
+    const {card} = applyPresetSettings(current,defaults,preset);
+    for (const [key,value] of Object.entries(saved)) assert.equal(card[key],value,key);
+    assert.equal(card.image_min,preset.settings.card.image_min);
+  }
+});

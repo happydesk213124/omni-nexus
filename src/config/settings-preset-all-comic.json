@@ -16,8 +16,6 @@
       "asset_nai_tags": "inline",
       "auto_aspect": true,
       "llm_json_retry": true,
-      "llm_reverse_bar": "memo",
-      "llm_tag_cal": true,
       "char_info": true,
       "user_info": true,
       "char_appearance": true,

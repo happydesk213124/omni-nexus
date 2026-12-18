@@ -1243,7 +1243,7 @@ AREAS.backup = { name: '백업', sections: [
 AREAS.more = { name: '고급', sections: [
   { t: '모델 다루기', rows: [
     { n: '태그가 깨지면 다시 요청', k: 'sw', v: true, old: '태거 오류 시 재시도' },
-    { n: '역바 · 태칼 자동', k: 'sel', v: 'off', o: [['off', '직접 정함'], ['auto', '모델 보고 자동'], ['g', 'Gemini'], ['d', 'DeepSeek'], ['z', 'GLM']], info: 'guard', old: '역바태칼 프리셋', on: ['off'], kids: [
+    { n: '역바 · 태칼 자동', k: 'sel', v: 'off', o: [['off', '직접 정함'], ['auto', '모델 보고 자동'], ['g', 'Gemini'], ['d', 'DeepSeek'], ['z', 'GLM']], info: 'guard', note: '잘 안 되면 Risu64 설치를 추천해요', old: '역바태칼 프리셋', on: ['off'], kids: [
       { n: '역바', k: 'seg', v: 'off', o: [['off', '안 함'], ['memo', '비망록'], ['auth', '권위']], old: '역바', on: ['memo', 'auth'], kids: [
         { n: '전할 말', k: 'area', v: '', ph: '이번 장면은 밤, 비 오는 거리', old: '비망록 내용' }, { n: '중심 인물', k: 'text', v: '', old: '포커스 캐릭터' } ] },
       { n: '태칼', k: 'sw', v: false, old: '태칼' } ] },
