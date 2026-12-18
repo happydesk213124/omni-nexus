@@ -119,7 +119,7 @@ test('퀄리티 향상: its text, and about how many tokens it adds', () => {
   const quality = api.authorNotePresetExamples().find(row => row.id === api.QUALITY_PRESET_ID);
   assert.ok(quality, 'the example is there to pick');
   assert.match(quality.text, /^1 Goal: striking composition and mood\./);
-  assert.match(quality.text, /Often frame others over the protagonist's shoulder\. Rear view → action: 2::back head::, 2::back view::/);
+  assert.ok(quality.text.includes("- Non-POV protagonist watching others → prefer over-the-shoulder. Frontal face-to-face → nearer character's action: 2::back head::, 2::back view::."));
   assert.match(quality.text, /^8 Dynamic scenes → "motion blur"\.$/m);
   // Eleven points (2026-12-13, the user's wording made shorter): 9 keeps a posture in every action, 10 an ongoing
   // penetration in every later shot, 11 keeps the crop in the character action.

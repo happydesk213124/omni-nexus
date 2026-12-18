@@ -83,6 +83,16 @@ test('퀄리티 향상 reworded: a note still in its older wording, letter for l
   const start = async (note, picker) => { kv.clear(); await api.setPrompt('author_note', note); if (picker) await api.saveAuthorNotePresets(picker); };
 
   const section = api.authorNotePresetExamples().find(row => row.id === 'example-quality-section');
+  for (const preset of [{ id: 'example-quality', text: fresh }, section]) {
+    const prior = preset.text.replace(/^- Non-POV protagonist .*$/m, "- Often frame others over the protagonist's shoulder. Rear view → action: 2::back head::, 2::back view::.");
+    assert.notEqual(prior, preset.text);
+    await start(prior, { custom: '', selected: preset.id });
+    assert.equal(await api.refreshPickedExampleNote(), true);
+    assert.equal(await api.getPrompt('author_note'), preset.text);
+    await start(prior + ' edited', { custom: '', selected: preset.id });
+    assert.equal(await api.refreshPickedExampleNote(), false);
+    assert.equal(await api.getPrompt('author_note'), prior + ' edited');
+  }
   const shipped = readFileSync('tests/fixtures/quality-note-2.1.6-section.txt','utf8').replace(/\r\n/g,'\n').trim();
   await start(shipped.split('\n12 ')[0], { custom:'', selected:'example-quality' });
   assert.equal(await api.refreshPickedExampleNote(),true);
