@@ -3,6 +3,7 @@ import { risuHost } from '../core/host';
 import { quickSetupPlace } from '../settings-ux/quick-setup';
 import { forSlot, gated, locked, rateOptions, save, shown, type ShellRow } from './binds';
 import { closeWindow, park } from './embed';
+import { offerUpdateNotice } from './update-notice';
 import { forgetQuota, loadNewsSeen, markNewsSeen, quickToggle, quickToggles, quotaNow, status, sum, versionChip } from './home';
 import { moveBody, NEW_FOLDER, pickFile, saveFile, type ListTools, type Provider } from './lists';
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
@@ -348,6 +349,11 @@ const HOOKS = {
   },
   locked: (row: ShellRow): boolean | 'gate' => (gated(row) ? 'gate' : locked(row)),
   act(name: string, el: Element, sheet: Sheet | null, event?: MouseEvent): boolean {
+    if (sheet?.key === 'update221' && name === '조건 태그 보기' && api) {
+      api.go('draw');
+      api.openSheet('tagRules', '조건 태그');
+      return true;
+    }
     if (api && (sheet?.key === 'defVoice' || sheet?.key === 'voice') && sourceAction(name, tools(api, '목소리'))) return true;
     if (api && (sheet?.key === 'fishImport' || sheet?.key === 'fishWelcome')) return fishImportAct(api, name);
     if (name === '설정 닫기') { closeWindow(); return true; }
@@ -1099,7 +1105,13 @@ export function paintUi2(tab: string): void {
     void loadBundles(() => { if (host?.isConnected) api?.redraw(); });
     void loadFolderData().then(() => { if (host?.isConnected) api?.redraw(); });
     // Already at its place if it went up early (going there again would throw away a scroll begun meanwhile).
+    const homeVisit = !wanted && (tab === 'dashboard' || !TAB_PLACE[tab]);
     if (wanted) arrive(); else if (early && (tab === 'dashboard' || !TAB_PLACE[tab])) api?.redraw(); else api?.go((tab !== 'dashboard' && TAB_PLACE[tab]) || 'home');
+    if (homeVisit) void offerUpdateNotice(() => {
+      if (!api || !made.isConnected || !atHome || opened || alone || wanted) return false;
+      api.openSheet('update221', '2.2.1 업데이트');
+      return true;
+    });
     return;
   }
   if (wanted) arrive(); else api?.redraw();

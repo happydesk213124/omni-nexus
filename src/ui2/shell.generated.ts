@@ -3486,6 +3486,21 @@ function planHtml() {
     + `<h2>세어 보면</h2>${list([[`설정 줄 ${all.length}개`], [`예전 이름이 적힌 줄 ${all.filter(([row]) => row.old).length}개`], [`한 문장 설명이 달린 줄 ${all.filter(([row]) => sayOf(row)).length}개`]])}`;
 }
 SHEETS.plan = { title: () => '계획', html: planHtml };
+SHEETS.update221 = {
+  title: () => '2.2.1 업데이트',
+  html: () => `<div class="news help">
+    <div class="card"><b>삽화와 만화 프롬프트를 새로 썼어요</b>
+      <ol><li>프롬프트에서 <strong>초기값으로 되돌리기</strong>를 눌러 주세요. 버튼이 회색이면 다음 단계로 넘어가세요.</li>
+      <li><strong>메인 태거 노트</strong>에서 <strong>예제 · 퀄리티 향상</strong> 또는 <strong>예제 · 퀄리티 향상 + 단면도</strong>를 선택해 주세요.</li></ol>
+      <p class="sub">초기화하면 프리셋으로 저장하지 않은 프롬프트와 기본 예제의 수정 내용이 사라져요. 필요한 내용은 먼저 복사해 두세요.</p>
+    </div>
+    <div class="card"><b>그림에 조건 태그가 생겼어요</b>
+      <p class="sub">예를 들어 비가 오는 장면에만 젖은 바닥 태그를 붙일 수 있어요. 성별과 옷 상태에 따라 태그를 추가하거나 뺄 수도 있어요.</p>
+      <button class="btn sm" style="margin-top:10px" data-act="조건 태그 보기">조건 태그 보기</button>
+    </div>
+    <p class="hint">이 안내는 한 번만 표시돼요.</p></div>`,
+  footHtml: () => `<button class="btn" data-close="sheet">닫기</button><button class="btn pri" data-go="notes">프롬프트 열기</button>`,
+};
 SHEETS.restorePrompts = {
   small: true, title: () => '초기값으로 되돌릴까요?',
   html: () => `<p class="hint" style="margin:0 4px 12px">수정한 프롬프트와 현재 선택한 기본 예제를 이 버전의 원문으로 되돌려요. 프리셋으로 따로 저장하지 않은 수정 내용은 사라져요.</p><p class="hint" style="margin:0 4px 12px">직접 입력한 노트와 내 프리셋은 그대로 남아요.</p>`,
