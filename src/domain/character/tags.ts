@@ -822,11 +822,12 @@ function composeCaption(
   };
   const wornAttire = dressed(dress ? wornInFrame(attire, 'upper', dress) : attire, 'upper');
   const wornBottoms = dressed(dress ? wornInFrame(bottoms, 'lower', dress) : bottoms, 'lower');
-  // Upper keeps the outfit but not lower-body features.
+  // Face crops can show the collar. Keep only its state cue, without widening the body frame.
   const faceOnly = frame?.names.some(name => name === 'face' || name === 'faceFocus')
     && [...frame.parts].every(part => part === 'face' || part === 'hair');
+  const faceWear = { on: '', half: 'open clothes', torn: '2::torn top::', off: 'nude' };
   const wear = joinTags(wearTagsForWearState(joinTags(wornAttire, wornBottoms), wearState, gender, penis, !seenOnly, shows, body),
-    faceOnly && halves.top === 'off' ? 'nude' : '');
+    faceOnly ? faceWear[halves.top] : '');
   const explicitGender = normalizeGender(shot?.gender ?? stored?.gender ?? stored?.sex);
   const build = frameShowsBuild(frame);
   const heightCap = options.character_height === false || !build ? '' : formatHeightCaption(

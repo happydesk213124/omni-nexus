@@ -256,6 +256,32 @@ test('POV clothes and states stay on visible parts, while face-only uses a plain
   }
 });
 
+test('face crops keep the collar state without adding torso or lower-body tags', async () => {
+  const initial = api.getConfig();
+  try {
+    api.setConfig({...initial, card:{...initial.card, frame_tags:true}});
+    for (const [wear_state, hint] of [
+      ['top_half', 'open clothes'], ['half', 'open clothes'], ['top_half_bottom_torn', 'open clothes'],
+      ['top_torn', '2::torn top::'], ['torn', '2::torn top::'], ['top_torn_bottomless', '2::torn top::'],
+      ['bottom_torn', ''], ['bottom_half', ''], ['bottomless', ''],
+    ]) {
+      const characters = [{ name:woman.name, frame:'face', wear_state }];
+      const comic = {kind:'comic',comic_page:{cuts:[{base:'office',characters:structuredClone(characters)}]}};
+      api.attachInlineComicPages([comic]);
+      const roster = [woman];
+      for (const plan of [await api.buildGenerationForShot({shot:{characters},roster}), await api.buildComicGenerationForShot({shot:comic,roster})]) {
+        const text = plan.captions[0].prompt;
+        assert.ok(has(text,'face focus','white shirt','black jacket'), text);
+        assert.deepEqual(tags(text).filter(t => /torn|open clothes/.test(t)), hint ? [hint] : [], text);
+        assert.ok(hasNone(text,'skirt','thighs','breasts','nipples','pussy','nsfw','nude','bottomless','clothes pull','upper body'),text);
+      }
+    }
+    for (const frame of ['eyes','mouth','hair']) {
+      assert.ok(hasNone(caption(woman,{frame,wear_state:'top_torn'}),'torn','shirt'));
+    }
+  } finally { api.setConfig(initial); }
+});
+
 test('illustration and comic both bind POV clothing to the viewer and face state to the other adult', async () => {
   const initial = api.getConfig();
   try {
