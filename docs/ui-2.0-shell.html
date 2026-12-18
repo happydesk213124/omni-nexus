@@ -1055,6 +1055,7 @@ AREAS.draw = { name: '그림', sections: [
     { n: '키(신장)', k: 'sw', v: true, old: '캐릭터 키 넣기' },
     { n: '나이', k: 'sw', v: true, old: '캐릭터 나이 넣기' },
     { n: '누굴 보는지', k: 'sw', v: false, say: '켜면 인물마다 look에 상대 이름을 받아 같은 컷에 보이는 머리색과 성별로 시선 태그를 만들어요. 끄면 action에 looking at another처럼 짧게 적어요.' },
+    { id: 'underwearEnabled', n: '속옷 사용', k: 'sw', v: false, info: 'underwear' },
     { n: '화면에 보이는 것만', k: 'sw', v: true, info: 'frame', old: '구도에 맞는 태그만' },
     { n: '인물 자리 정하기', k: 'sw', v: true, info: 'coords', old: 'NAI 위치 좌표' },
     { n: '그림 비율 알아서', k: 'sw', v: true, old: '자동 비율 조절' },
@@ -1421,6 +1422,7 @@ Object.assign(INFO, {
   fill: { say: '처음 나온 인물은 외형부터 만들고 그려요.', demo: { tags: ['1girl', 'rin', '+black hair', '+amber eyes', '+school uniform'], off: '이름만 있어서 아무나 그려져요', on: '나머지 그림은 먼저 나와요' } },
   rosterAll: { say: '저장해 둔 사람을 전부 모델에게 알려 줘요.', demo: { tags: ['린', '유저', '+한진우', '+선생님', '+선배'], off: '이 채팅에 나온 사람만', on: '알려 준 사람이 이야기에 끼어들 수 있어요' } },
   natural: { say: '화면에 보이는 구도와 배치를 문장으로 적어 장면 태그 앞에 넣어요.', demo: { offLabel: '안 넣기', onLabel: '짧게', tags: ['1girl', 'classroom', 'smile', '+Warm light fills the foreground.'] } },
+  underwear: { say: '캐릭터 › 외형에서 속옷 상의·하의를 따로 적어요. 모든 코스튬에 공통으로 쓰고, 해당 부위의 겉옷을 벗었을 때만 보여요. 비워 둔 부위는 기존 방식으로 그려요. 꺼도 등록한 내용은 남아요.' },
   frame: { say: '화면 밖에 있는 건 적지 않아요. 만화를 켜면 이 설정도 함께 적용돼요.', demo: { kind: 'frame', box: [34, 4, 52, 46], tags: ['black hair', 'smile', '-skirt', '-boots'] } },
   coords: { say: '누가 어느 쪽에 설지 정해 줘요.', demo: { off: '모델이 알아서 놓아요', on: '왼쪽 · 오른쪽 자리를 지켜요' } },
   ref: { say: '캐릭터에 저장한 그림을 닮게 그려요.', demo: { offLabel: 'Vibe', onLabel: 'Image', off: '분위기와 그림체를 닮게', on: '생김새를 닮게' } },
@@ -2761,6 +2763,7 @@ const BIND = [
   ['draw/그림에 적을 것/키(신장)', 'card.character_height', { v: true }],
   ['draw/그림에 적을 것/나이', 'card.character_age', { v: true }],
   ['draw/그림에 적을 것/누굴 보는지', 'card.look_key', { v: false }],
+  ['draw/그림에 적을 것/속옷 사용', 'card.underwear_enabled', { v: false }],
   ['draw/그림에 적을 것/화면에 보이는 것만', 'card.frame_tags', { v: true }],
   ['draw/그림에 적을 것/인물 자리 정하기', 'card.nai_use_coords', { v: true }],
   ['draw/그림에 적을 것/그림 비율 알아서', 'card.auto_aspect', { v: true }],
@@ -3493,7 +3496,11 @@ SHEETS.note.tabs.push({ name: '소리', html: () => noteSoundHtml(HOOKS.noteSoun
       { n: '', k: 'group', cols: 4, kids: [by('머리 색'), by('머리 모양'), by('눈'), by('얼굴')] },
       { n: '', k: 'group', cols: 4, kids: [by('키'), by('나이'), breast, penis] },
       // 상의 · 하의 · 소품 right under them, three across (their 고정 switches ride on the boxes).
-      { n: '', k: 'group', cols: 3, kids: wear.rows.filter(row => !row.inPair) }, ...wear.rows.filter(row => row.inPair)],
+      { n: '', k: 'group', cols: 3, kids: wear.rows.filter(row => !row.inPair) }, ...wear.rows.filter(row => row.inPair),
+      { n: '', k: 'group', cols: 2, when: ['underwearEnabled', ['true']], kids: [
+        { n: '속옷 상의', k: 'area', key: 'chr:underwear_top', box: true, ph: '예: red bra' },
+        { n: '속옷 하의', k: 'area', key: 'chr:underwear_bottom', box: true, ph: '예: white panties' },
+      ] }],
     adv: [
       { n: '', k: 'group', cols: 2, kids: ['상체', '하체', '손', '발', '벗었을 때만 · 상체', '벗었을 때만 · 하체'].map(by) },
       ref,

@@ -1,3 +1,4 @@
+import { layers } from '../domain/character/underwear';
 import { insertCharacterPlaceholders } from '../domain/prompt/character-placeholders';
 /**
  * One shot → one image, plus the record of where that image belongs.
@@ -402,7 +403,7 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
     const cy = taggedY ?? 0.5;
     const wear = resolveWearState(actor, stored?.wear_state);
     captions.push({ prompt: prompt || 'girl', uc, center_x: cx, center_y: cy,
-      ruleContext: { wear, gender: resolveCharacterGender(actor, stored) } });
+      ruleContext: { wear: layers(stored, actor, wear, card).state, gender: resolveCharacterGender(actor, stored) } });
     charMeta.push({
       wear_state: wear,
       name: stored?.name || name,
@@ -593,7 +594,7 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
     const cy = taggedY ?? 0.5;
     const wear = resolveWearState(actor, stored?.wear_state);
     captions.push({ prompt, uc, center_x: cx, center_y: cy,
-      ruleContext: { wear, gender: resolveCharacterGender(actor, stored) } });
+      ruleContext: { wear: layers(stored, actor, wear, card).state, gender: resolveCharacterGender(actor, stored) } });
     charMeta.push({
       wear_state: wear,
       name: stored?.name || name,

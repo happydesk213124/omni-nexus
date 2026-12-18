@@ -507,6 +507,7 @@ addStore('chr', {
       costumeGender: String(look.gender || (index === 0 ? record.gender || '' : '')),
       refUse: characterRefUse(record.ref_use), refStrength: record.ref_strength ? String(record.ref_strength) : '',
       refFidelity: (record as { ref_fidelity?: number }).ref_fidelity ? String((record as { ref_fidelity?: number }).ref_fidelity) : '',
+      underwear_top: record.underwear_top || '', underwear_bottom: record.underwear_bottom || '',
       ...Object.fromEntries(LOCKS.map(key => [key, record[key] !== false])),
       // The default costume's looks are the character's own fields; a costume made before a field existed has no key for it.
       // Shown as stored: past the default '[base]' is 「기본과 같게」 and an empty field is nothing (the reader's rule;
@@ -565,6 +566,9 @@ addStore('chr', {
       // (An empty one is sent, not left out: a save that leaves it out keeps what the costume had.)
       if (index === 0) { costumes[0]!.gender = ''; await save(editing.scope, { ...base, gender, costumes, active_costume: index }); return; }
       costumes[index]!.gender = gender;
+    }
+    for (const key of ['underwear_top', 'underwear_bottom'] as const) {
+      if (key in patch) more[key] = String(patch[key] ?? '').trim();
     }
     for (const key of COSTUME_FIELDS) {
       if (!(key in patch)) continue;

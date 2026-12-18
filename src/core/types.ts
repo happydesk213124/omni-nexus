@@ -130,6 +130,7 @@ export interface CardSettings {
    * 구도에 맞는 태그만: the tagger is asked to name each person's framing (`characters[].frame`). Reading a framing is
    * always on (the field, a person's own framing tags, the camera): off, only the asking is.
    */
+  underwear_enabled?: boolean;
   frame_tags: boolean;
   /**
    * No longer read: the viewpoint person is never a character of the picture (domain/character/pov-hands.ts), with
@@ -560,7 +561,10 @@ export interface CharacterRecord {
    * Last clothing state in this chat (domain/character/wear-state.ts): each half on, half off or off. A saved `nude` reads as `half`.
    * Tagger omits when unchanged; generation uses this until the next change.
    */
+  underwear_top?: string;
+  underwear_bottom?: string;
   wear_state?: string;
+  underwear?: string;
   scope?: Scope;
   schema_version?: number;
   /** SHA-256 hex of the module-stored image. Empty → no reference. */
@@ -636,6 +640,7 @@ export interface ShotCharacter {
    * roster `wear_state`. clothed | top_torn | bottom_torn | torn | top_half | bottom_half | half | topless | bottomless | completely, or two together.
    */
   wear_state?: string;
+  underwear?: string;
   /** @deprecated prefer wear_state; still read when wear_state is omitted. */
   nude?: boolean | string | number;
   /** The viewpoint person of a pov shot: what shows of them. */
@@ -727,7 +732,7 @@ export interface JobRequest {
   /** That block's N, so the slot replaces the block itself. */
   inline_block?: number;
   /** A tapped slot: the outfits its message's earlier blocks state, in block order (stream-continuity). */
-  inline_prior?: Array<Array<{ name: string; wear?: string; costume?: unknown }>>;
+  inline_prior?: Array<Array<{ name: string; wear?: string; underwear?: string; costume?: unknown }>>;
   /** A tapped slot: the last location its message's earlier blocks state. */
   inline_prior_location?: string;
   /** A streaming-tag block whose JSON did not parse, as the model wrote it: fixed before anything else. */

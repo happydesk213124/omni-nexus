@@ -1,3 +1,4 @@
+import { advanceLayer, hasUnderwear } from '../domain/character/underwear';
 import { upscaleImage } from './image-upscale';
 import { imageDimensions } from '../domain/nai/image-output';
 import { bytesToDataUrlAsync, sniffImageMime } from '../core/util/bytes';
@@ -1211,10 +1212,15 @@ async function runJob(jobId: string): Promise<void> {
       const rec = resolveCharacter(name, roster);
       return rec?.id ? 'id:' + rec.id : 'name:' + String(name || '').toLowerCase();
     };
+    const previousLayers = new Map<string, ReturnType<typeof advanceLayer>>();
     const priorWear = new Map<string, string>(), priorCostume = new Map<string, unknown>();
     for (const list of inlineBlock !== null ? streamOutfitsBefore(request) : outfitsFromRequest(request.inline_prior)) {
       for (const row of list) {
         const key = priorKey(row.name);
+        if (card.underwear_enabled) {
+          const person = resolveCharacter(row.name, roster);
+          if (hasUnderwear(person)) previousLayers.set(key, advanceLayer(person, previousLayers.get(key), row.wear, row.underwear));
+        }
         if (row.wear) priorWear.set(key, row.wear);
         if (row.costume !== undefined) priorCostume.set(key, row.costume);
       }
@@ -1248,7 +1254,21 @@ async function runJob(jobId: string): Promise<void> {
     const wearPreview = shots.map((shot, i) => pendingPage >= 0 && i >= pendingPage
       ? { ...shot, characters: shot.characters?.map(ch => ({ ...ch })) }
       : shot);
-    applyWearContinuityToShots(wearPreview, wearPrev);
+    const inheritOutfits = (list: TaggedShot[]) => {
+      applyWearContinuityToShots(list, wearPrev);
+      if (!card.underwear_enabled) return;
+      const running = new Map(previousLayers);
+      for (const shot of list) for (const ch of shot.characters || []) {
+        const name = cleanText(ch?.name, 200);
+        const person = name && resolveCharacter(name, roster);
+        if (!person || !hasUnderwear(person)) continue;
+        const key = priorKey(name);
+        const next = advanceLayer(person, running.get(key), ch.wear_state, ch.underwear);
+        ch.underwear = next.underwear;
+        running.set(key, next);
+      }
+    };
+    inheritOutfits(wearPreview);
     let sessionLocation = '';
     try {
       sessionLocation = cleanText((await getSessionAuthorNote(noteSessionId) as { location?: unknown }).location, 800);
@@ -1284,7 +1304,8 @@ async function runJob(jobId: string): Promise<void> {
       const shot = shots[i]!;
       if (isComicShot(shot)) continue;
       // Overlap independent illustrations with layout. A missing state may depend on its final cut.
-      if (pendingPage >= 0 && i > pendingPage && shot.characters?.some(ch => !parseWearState(ch?.wear_state))) {
+      if (pendingPage >= 0 && i > pendingPage && shot.characters?.some(ch => !parseWearState(ch?.wear_state) ||
+        (card.underwear_enabled && !ch.underwear && hasUnderwear(resolveCharacter(cleanText(ch.name, 200), roster))))) {
         waitingForWear.push(i);
       } else ready.add(i);
     }
@@ -1324,7 +1345,7 @@ async function runJob(jobId: string): Promise<void> {
       } finally {
         // Even a failed layout must release illustrations with the best available state.
         if (pendingPage >= 0) {
-          applyWearContinuityToShots(shots, wearPrev);
+          inheritOutfits(shots);
           for (const i of waitingForWear) ready.add(i);
         }
         comicFinished = true;

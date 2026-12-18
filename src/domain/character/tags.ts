@@ -1,3 +1,4 @@
+import { layerFilter, layers } from './underwear';
 /**
  * Tag classification: body vs clothes+jewelry vs weapons/props, plus person-count
  * tags for a shot's cast.
@@ -736,13 +737,14 @@ function composeCaption(
     gender?: unknown;
     nude?: unknown;
     wear_state?: unknown;
+    underwear?: unknown;
     negative?: unknown;
     /** The viewpoint person of a pov shot: what shows of them (pov.ts). */
     pov?: unknown;
     /** 구도: how much of them the shot shows (frame.ts). */
     frame?: unknown;
   } | null | undefined,
-  options: { character_height?: unknown; character_age?: unknown; genitals_when_visible?: unknown; beside_minor?: unknown } = {},
+  options: { underwear_enabled?: boolean; character_height?: unknown; character_age?: unknown; genitals_when_visible?: unknown; beside_minor?: unknown } = {},
 ): string {
   // 성기 태그는 보일 때만: none from the wear state or the saved looks, only the tagger's own word for this shot.
   const seenOnly = options.genitals_when_visible === true;
@@ -791,7 +793,10 @@ function composeCaption(
   const attire = shotWear(stored?.attire_locked, shot?.attire, catalogAttire);
   const bottoms = shotWear(stored?.bottoms_locked, shot?.bottoms, catalogBottoms);
   const props = expandBaseTokens(shot?.accessories, '');
-  const wearState = resolveWearState(shot, stored?.wear_state);
+  const outer = resolveWearState(shot, stored?.wear_state);
+  const inner = layers(stored, shot, outer, options);
+  const wearState = inner.state;
+  const filterLayers = layerFilter(stored, options, inner);
   const gender = resolveCharacterGender(shot, stored);
   // 가슴 · 자지 칸 are anyone's: what an undress state bares follows the slots, and only without them the gender (wearBody).
   const penis = typedPenis(stored?.penis_size);
@@ -808,10 +813,10 @@ function composeCaption(
   // answers it differently in every cut. What sits elsewhere stays: a hat with the top off, boots with the bottoms off.
   // At the edge of an upper crop, keep the state cue without drawing displaced or torn bottoms.
   const halves = wearOf(wearState);
-  const hideBottoms = halves.bottom === 'off' ||
+  const hideBottoms = wearOf(outer).bottom === 'off' ||
     (halves.bottom !== 'on' && frame?.names.includes('upper') && !frame.parts.has('lower'));
   const dressed = (tags: string, slot: 'upper' | 'lower'): string => {
-    const lessTop = halves.top === 'off' ? wornLess(tags, slot, 'upper') : tags;
+    const lessTop = wearOf(outer).top === 'off' ? wornLess(tags, slot, 'upper') : tags;
     return hideBottoms ? wornLess(lessTop, slot, 'lower') : lessTop;
   };
   const wornAttire = dressed(dress ? wornInFrame(attire, 'upper', dress) : attire, 'upper');
@@ -820,7 +825,8 @@ function composeCaption(
   const faceOnly = frame?.names.some(name => name === 'face' || name === 'faceFocus')
     && [...frame.parts].every(part => part === 'face' || part === 'hair');
   const faceWear = { on: '', half: halfTopTags(gender === 'f'), torn: TORN_TOP, off: 'nude' };
-  const wear = joinTags(wearTagsForWearState(joinTags(wornAttire, wornBottoms), wearState, gender, penis, !seenOnly, shows, body),
+  const wear = joinTags(wearTagsForWearState(joinTags(filterLayers(wornAttire), filterLayers(wornBottoms),
+    showsWhole(frame, 'upper') ? inner.top : '', showsSpot(frame, 'genitals') || showsSpot(frame, 'ass') ? inner.bottom : ''), wearState, gender, penis, !seenOnly, shows, body),
     faceOnly ? faceWear[halves.top] : '');
   const explicitGender = normalizeGender(shot?.gender ?? stored?.gender ?? stored?.sex);
   const build = frameShowsBuild(frame);
@@ -846,14 +852,14 @@ function composeCaption(
   const interaction = applyInteractionKeys(shot);
   // The tagger's own tags, by the same view (act-tags.ts): where the eyes look needs a face, an act between the legs the
   // hips; a posture always goes. A contact verb is held back only for the hips: it is said by both people of a pair.
-  const bodySlots = joinTags(
+  const bodySlots = filterLayers(joinTags(
     showsSpot(frame, 'eyes') ? shot?.gaze : '', shot?.pose, shot?.left_hand, shot?.right_hand,
     actsInView(crop(inFrame(interaction.action)), frame),
-  );
+  ));
   const contactTags = actsInView(interaction.tags, frame, ['lower']);
   const sexTags = actsInView(shot?.sex, frame);
   const savedOnly = (tags: string): string => seenOnly ? withoutGenitals(tags) : tags;
-  const selectedProps = crop(savedOnly(props));
+  const selectedProps = filterLayers(crop(savedOnly(props)));
   const nudeAcc = wearStateNeedsAnatomyAccessories(wearState)
     ? lookInFrame(savedOnly(nudeAnatomyTagsFromAccessories(catalogAcc)), frame)
     : '';
@@ -879,7 +885,7 @@ function composeCaption(
   const slot = (key: BodyLookField, on = true, view = looks): string => on ? slotInFrame(savedOnly(cleanText(stored?.[key], 400)), BODY_FIELD_PART[key], view) : '';
   const bodyLooks = joinTags(
     slot('face'), showsWhole(looks, 'upper') ? breastSize : '', slot('upper_body'), slot('lower_body'),
-    slot('hands', wearState !== 'completely'), slot('shoes', wearState !== 'completely'),
+    slot('hands', outer !== 'completely'), slot('shoes', outer !== 'completely'),
     slot('nude_upper', isUndressed(halves.top), frame), slot('nude_lower', isUndressed(halves.bottom), frame),
   );
   const shotAppearance = framed(syncGenderIntoAppearance(visibleAppearance(shot?.appearance), explicitGender));

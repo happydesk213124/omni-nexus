@@ -1,3 +1,4 @@
+import { underwearPrompt } from '../domain/character/underwear';
 import { gazeRule, SHOT_PROPS_RULE } from '../domain/character/prompt-template';
 /**
  * Second LLM: comic pages for shots the first tagger marked kind=comic.
@@ -29,9 +30,10 @@ import { upgradeWearRule } from '../domain/character/wear-state';
 function rosterBlock(
   names: string[],
   roster: CharacterRecord[],
-  shotChars: Array<{ name?: unknown; costume?: unknown; wear_state?: unknown }> = [],
+  shotChars: Array<{ name?: unknown; costume?: unknown; wear_state?: unknown; underwear?: string }> = [],
 ): string {
   const blocks: string[] = [];
+  const people: Partial<CharacterRecord>[] = [];
   const seen = new Set<string>();
   for (const raw of names) {
     const name = cleanText(raw, 200);
@@ -39,6 +41,7 @@ function rosterBlock(
     seen.add(name.toLowerCase());
     const rec = resolveCharacter(name, roster);
     const shot = shotChars.find((c) => cleanText(c?.name, 200).toLowerCase() === name.toLowerCase());
+    if (rec) people.push({ ...rec, name, underwear: shot?.underwear ?? rec.underwear });
     const wear = resolveComicSlotCostume(rec || {}, shot?.costume);
     const now = formatComicNowWearingBlock({
       costumeName: wear.name,
@@ -51,6 +54,8 @@ function rosterBlock(
     });
     blocks.push(`## ${name}${cleanText(rec?.gender, 20) ? ` (${cleanText(rec?.gender, 20)})` : ''}\n${now}\ncostumes: ${choices.join(', ')}`);
   }
+  const rule = underwearPrompt(people, getConfig().card.underwear_enabled);
+  if (rule) blocks.push(rule);
   return blocks.join('\n\n');
 }
 

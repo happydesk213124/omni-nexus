@@ -168,6 +168,8 @@ export function prepareCharacterUpsert(
     schema_version: 2,
     appearance,
     attire: rec.attire,
+    ...(cleanText(rec.underwear_top, 400) ? { underwear_top: cleanText(rec.underwear_top, 400) } : {}),
+    ...(cleanText(rec.underwear_bottom, 400) ? { underwear_bottom: cleanText(rec.underwear_bottom, 400) } : {}),
     bottoms: rec.bottoms || '',
     accessories: rec.accessories || '',
     costumes: rec.costumes || [],

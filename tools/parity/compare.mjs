@@ -563,8 +563,8 @@ function expectedAssetChange(a,b,at) {
   // starts, that it persists and that it turns back. Only absent → that default passes.
   if (/\.value\.(?:settings|json)\.card\.frame_tags$/.test(at)) return a === undefined && b === true;
   if (/\.value\.(?:settings|json)\.card\.pov_hands_only$/.test(at)) return a === undefined && b === false;
-  // Legacy has no gaze field. frame_contract verifies this opt-in persists in both directions.
-  if (/\.value\.(?:settings|json)\.card\.look_key$/.test(at)) return a === undefined && b === false;
+  // Legacy has neither gaze nor underwear fields. frame_contract verifies both opt-ins persist in both directions.
+  if (/\.value\.(?:settings|json)\.card\.(?:look_key|underwear_enabled)$/.test(at)) return a === undefined && b === false;
   // 성기 태그는 보일 때만 is opt-in; the scenario asserts it starts off, persists and turns back off. Only absent → off passes.
   if (/\.value\.(?:settings|json)\.card\.genitals_when_visible$/.test(at)) return a === undefined && b === false;
   // 나이 제한 was removed in 1.4.13. The scenario writes its old fields once to assert they are not stored; 1.x keeps any

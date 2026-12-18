@@ -1,3 +1,4 @@
+import { parseUnderwear } from '../character/underwear';
 /**
  * Comic LLM JSON → pages attached onto tagged comic shots (order fallback).
  *
@@ -61,6 +62,7 @@ export interface ComicCutCharacter {
   mutual: string;
   costume: string;
   wear_state?: WearState;
+  underwear?: string;
   bubble: string;
   text: string;
   center_x: number | null;
@@ -86,6 +88,7 @@ export interface ComicSlot {
   mutual: string;
   costume: string;
   wear_state?: WearState;
+  underwear?: string;
   bubble: string;
   text: string;
   center_x: number | null;
@@ -139,6 +142,7 @@ function readCutCharacter(raw: unknown): ComicCutCharacter | null {
     target: cleanText(row.target, 400),
     mutual: cleanText(row.mutual, 400),
     costume,
+    ...(parseUnderwear(row.underwear) ? { underwear: parseUnderwear(row.underwear) } : {}),
     ...(wear_state ? { wear_state } : {}),
     bubble,
     text,
@@ -245,6 +249,7 @@ export function comicSlotToCharacter(slot: ComicSlot): ShotCharacter {
     target: slot.target || undefined,
     mutual: slot.mutual || undefined,
     costume: slot.costume,
+    ...(slot.underwear ? { underwear: slot.underwear } : {}),
     ...(slot.wear_state ? { wear_state: slot.wear_state } : {}),
     speech,
     speech_lang: speech ? 'korean' : '',
@@ -275,13 +280,17 @@ function slotsWithInheritedWear(
   slots: readonly ComicSlot[],
 ): ComicSlot[] {
   const running = seedWearByName(prevChars);
+  const first = new Map<string, string>();
   const costumes = new Map<string, string>();
   for (const ch of prevChars || []) {
     const name = cleanText(ch.name, 200).toLowerCase(), costume = cleanText(ch.costume, 4000);
     if (name && costume) costumes.set(name, costume);
+    if (name && ch.underwear) first.set(name, ch.underwear);
   }
   return slots.map((slot) => {
     const key = cleanText(slot.name, 200).toLowerCase();
+    if (!slot.underwear && first.has(key)) slot = { ...slot, underwear: first.get(key) };
+    first.delete(key);
     const costume = cleanText(slot.costume, 4000) || costumes.get(key) || '';
     if (key && costume) costumes.set(key, costume);
     const parsed = parseWearState(slot.wear_state);

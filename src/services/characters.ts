@@ -159,6 +159,8 @@ function characterRosterView(stored: CharacterRecord[], scope: string): Characte
       attire,
       bottoms,
       accessories,
+      ...(row.underwear_top ? { underwear_top: row.underwear_top } : {}),
+      ...(row.underwear_bottom ? { underwear_bottom: row.underwear_bottom } : {}),
       costumes: ensured.costumes,
       active_costume: ensured.active_costume,
       gender,
@@ -350,6 +352,12 @@ export async function matchTriggeredCharactersPayload(
 
 // ── writes ─────────────────────────────────────────────────────────────────
 
+function editableFields(raw: unknown): unknown {
+  if (getConfig().card.underwear_enabled || !raw || typeof raw !== 'object') return raw;
+  const { underwear_top, underwear_bottom, ...rest } = raw as CharacterRecord;
+  return rest;
+}
+
 /**
  * Several people saved in one write of the roster (a character file read in). One at a time reads the roster and
  * writes it for each: a bot's roster is in its lorebook, so that was the whole bot written once a person.
@@ -362,7 +370,7 @@ export async function upsertCharacters(scope: string, raws: readonly unknown[], 
   await mutateCharacterRoster(scopeKey, rows => {
     let now = rows;
     saved = raws.map(raw => {
-      const next = normalizeCharacterRecord(raw) ? prepareCharacterUpsert(scopeKey, raw, characterRosterView(now, scopeKey), Date.now() / 1000, opts) : null;
+      const next = normalizeCharacterRecord(raw) ? prepareCharacterUpsert(scopeKey, editableFields(raw), characterRosterView(now, scopeKey), Date.now() / 1000, opts) : null;
       if (!next) return null;
       now = [...now.filter(row => !next.replacedIds.has(row.id)), next.saved];
       return next.saved;
@@ -377,7 +385,7 @@ export async function upsertCharacter(scope: string, raw: unknown, opts: UpsertO
   const scopeKey = cleanText(scope, 200) || GLOBAL_SCOPE;
   let saved: CharacterRecord | null = null;
   await mutateCharacterRoster(scopeKey, rows => {
-    const next = prepareCharacterUpsert(scopeKey, raw, characterRosterView(rows, scopeKey), Date.now() / 1000, opts);
+    const next = prepareCharacterUpsert(scopeKey, editableFields(raw), characterRosterView(rows, scopeKey), Date.now() / 1000, opts);
     saved = next?.saved || null;
     return next ? [...rows.filter(row => !next.replacedIds.has(row.id)), next.saved] : rows;
   }, { buffer: opts.buffer });

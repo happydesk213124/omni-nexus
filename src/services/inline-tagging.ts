@@ -1,3 +1,4 @@
+import { underwearPrompt } from '../domain/character/underwear';
 import type { CharacterRecord } from '../core/types';
 import { dbg } from '../core/debug';
 import { risuHost } from '../core/host';
@@ -189,6 +190,7 @@ export async function inlineTagState(scope: InlineScope): Promise<string> {
   return [
     INLINE_STATE_MARK,
     people.length ? `Registered characters, most recently in the story first (reuse these exact names in "characters"; never repeat a saved one in new_characters; pick a listed costume instead of registering the same look again).${everyone ? ' The list is everyone saved, not who is present: bring one in only when the story itself does.' : ''} Unless a line says otherwise: ${withCostumes ? 'costume default[0], ' : ''}wear_state=clothed.\n${people.join('\n')}` : '',
+    underwearPrompt(listed, getConfig().card.underwear_enabled),
     folders.length ? streamingFolderNote(folders) : '',
     location,
     sessionNote,

@@ -37,6 +37,7 @@
     "pov_mode": false,
     "pov_ratio": 100,
     "frame_tags": true,
+    "underwear_enabled": false,
     "pov_hands_only": false,
     "genitals_when_visible": false,
 

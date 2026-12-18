@@ -1,3 +1,4 @@
+import { parseUnderwear } from '../domain/character/underwear';
 import type { JobRequest, TaggerResult } from '../core/types';
 import { cleanText } from '../core/util/text';
 import { parseWearState, type WearState } from '../domain/character/wear-state';
@@ -16,7 +17,7 @@ import { cleanLocationTags } from '../domain/tagging/location';
  * whole-chat write mid-reply can put back an older text). Blocks are recorded when
  * their jobs are created and read by block number, never in the order images finish.
  */
-export interface StreamOutfit { name: string; wear?: WearState; costume?: unknown }
+export interface StreamOutfit { name: string; wear?: WearState; underwear?: string; costume?: unknown }
 /** A block's roster write: later blocks read the roster only once it is done. */
 type Gate = { creates: boolean; done: Promise<void>; open: () => void };
 type Reply = { blocks: Map<number, StreamOutfit[]>; places: Map<number, string>; gates: Map<number, Gate>; saved: string };
@@ -43,8 +44,9 @@ export function statedOutfits(tagged: TaggerResult | null | undefined): StreamOu
     // Legacy `nude` 0–3 counts as stated, exactly as resolveWearState reads it.
     const legacy = ch && Object.prototype.hasOwnProperty.call(ch, 'nude') && ch.nude != null && ch.nude !== '';
     const wear = parseWearState(ch.wear_state) || (legacy ? parseWearState(ch.nude) || 'clothed' : null);
+    const underwear = parseUnderwear(ch.underwear);
     const costume = costumePickReadable(ch.costume) ? ch.costume : undefined;
-    if (wear || costume !== undefined) out.push({ name, ...(wear ? { wear } : {}), ...(costume !== undefined ? { costume } : {}) });
+    if (wear || underwear || costume !== undefined) out.push({ name, ...(underwear ? { underwear } : {}), ...(wear ? { wear } : {}), ...(costume !== undefined ? { costume } : {}) });
   }
   return out;
 }
@@ -109,8 +111,9 @@ export function outfitsFromRequest(raw: unknown): StreamOutfit[][] {
   return raw.slice(0, 50).map(list => (Array.isArray(list) ? list : []).flatMap((row: unknown) => {
     const r = row && typeof row === 'object' ? row as Record<string, unknown> : null;
     const name = cleanText(r?.name, 200), wear = parseWearState(r?.wear);
+    const underwear = parseUnderwear(r?.underwear);
     const costume = costumePickReadable(r?.costume) ? r!.costume : undefined;
-    return name && (wear || costume !== undefined) ? [{ name, ...(wear ? { wear } : {}), ...(costume !== undefined ? { costume } : {}) }] : [];
+    return name && (wear || underwear || costume !== undefined) ? [{ name, ...(underwear ? { underwear } : {}), ...(wear ? { wear } : {}), ...(costume !== undefined ? { costume } : {}) }] : [];
   }));
 }
 

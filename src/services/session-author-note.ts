@@ -1,3 +1,5 @@
+import { advanceLayer, hasUnderwear } from '../domain/character/underwear';
+import { getConfig } from './context';
 import { characterIdForNoteSession, queueChatNote, readChatNote, writeChatNote } from '../storage/chat-session-store';
 import { characterNoteLlmContent, readCharacterMainNote } from './character-note';
 import { authorNotePresetText } from './author-note-presets';
@@ -148,7 +150,7 @@ async function setSessionAuthorNoteUnlocked(
   }
   if (rec.wear != null) {
     const entries = parseSessionWear(rec.wear);
-    patch.wear = Object.fromEntries(entries.map((e) => [e.id, { name: e.name, wear: e.wear }]));
+    patch.wear = Object.fromEntries(entries.map((e) => [e.id, { name: e.name, wear: e.wear, ...(e.underwear ? { underwear: e.underwear } : {}) }]));
   }
   if (rec.costumes != null) patch.costumes = Object.fromEntries(parseSessionCostumes(rec.costumes).map(e => [e.id, { name: e.name, scope: e.scope, costume: e.costume }]));
   if (rec.prefix == null && rec.suffix == null && rec.text != null) {
@@ -267,7 +269,7 @@ export function rosterWithSessionOutfits(roster: CharacterRecord[], note: unknow
   return roster.map(row => {
     const wear = parsed.wear.find(e => e.id === row.id);
     const pick = parsed.costumes?.find(e => e.id === row.id && (!e.scope || e.scope === row.scope));
-    return { ...row, ...(wear ? { wear_state: wear.wear } : {}),
+    return { ...row, ...(wear ? { wear_state: wear.wear } : {}), ...(wear?.underwear ? { underwear: wear.underwear } : {}),
       ...(pick ? { active_costume: resolveCostumeWear(row, pick.costume).index } : {}) };
   });
 }
@@ -283,17 +285,20 @@ export function persistSessionOutfits(id: string, shots: Array<{characters?: unk
   return updateNote(async () => {
     if (sessionOutfitRevision(id) !== revision) return;
     const old = parseSessionAuthorNote(await readChatNote(id));
-    const wear = Object.fromEntries(old.wear.map(e => [e.id, { name: e.name, wear: e.wear }]));
+    const wear = Object.fromEntries(old.wear.map(e => [e.id, { name: e.name, wear: e.wear, ...(e.underwear ? { underwear: e.underwear } : {}) }]));
     const costumes = Object.fromEntries((old.costumes || []).map(e => [e.id, { name: e.name, scope: e.scope, costume: e.costume }]));
     for (const shot of shots) {
       const page = shot.comic_page as { slots?: unknown } | undefined;
       const chars = page && Array.isArray(page.slots) ? page.slots : Array.isArray(shot.characters) ? shot.characters : [];
-      for (const ch of chars) {
+      for (const [index, ch] of chars.entries()) {
         if (!ch || typeof ch !== 'object') continue;
         const row = resolveCharacter(cleanText(ch.name, 200), roster);
         if (!row) continue;
         const state = parseWearState(ch.wear_state);
-        if (state) wear[row.id] = { name: row.name, wear: state };
+        if (getConfig().card.underwear_enabled && hasUnderwear(row)) {
+          const baked = Array.isArray(shot.characters) ? shot.characters[index] : undefined;
+          wear[row.id] = { name: row.name, ...advanceLayer(row, wear[row.id], baked?.wear_state ?? state, baked?.underwear ?? ch.underwear) };
+        } else if (state) wear[row.id] = { name: row.name, wear: state };
         const { costumes: catalog, active_costume } = ensureCostumes(row);
         const picked = resolveCostumeWear(row, ch.costume, active_costume);
         if (catalog[picked.index]) costumes[row.id] = { name: row.name, scope: row.scope || '', costume: catalog[picked.index]!.name };

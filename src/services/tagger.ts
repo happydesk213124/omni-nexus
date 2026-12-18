@@ -1,3 +1,4 @@
+import { underwearPrompt } from '../domain/character/underwear';
 import { folderListForLlm } from './folders';
 import { characterFolderNote } from '../domain/character/create';
 import { readModulesDb } from '../storage/host-database';
@@ -511,6 +512,7 @@ function appearancePayload(
   return [
     `## Characters in this message (unless a line says otherwise: ${withCostumes ? 'active_costume [0], ' : ''}wear_state=clothed)`,
     detectedBlock,
+    ...[underwearPrompt([...matched, ...povReference, ...persona], card.underwear_enabled === true)].filter(Boolean),
     '',
     '## Incomplete in this message (empty appearance)',
     incompleteBlock,

@@ -8,6 +8,7 @@ import { runInNewContext } from 'node:vm';
 // of what is in frame are sent. POV 손만: the viewpoint person is no character of the picture.
 const built = await build({ stdin: { contents: `
   export * from './src/domain/character/frame.ts';
+  export { advanceLayer, underwearPrompt } from './src/domain/character/underwear.ts';
   export * from './src/domain/character/frame-rules.ts';
   export * from './src/domain/character/pov-hands.ts';
   export { composeCharacterCaptionTags } from './src/domain/character/tags.ts';
@@ -771,4 +772,38 @@ test('POV prompts keep an invisible viewer in the local cast even at a one-perso
     assert.match(comic,/viewer stays in characters/);
     assert.doesNotMatch(await api.taggerRules({...card,pov_ratio:0},options),/exactly one viewer|viewer does not count toward this cap/);
   } finally { delete ctx.__INLAY_NATIVE_PROMPTS__; }
+});
+
+test('registered underwear replaces removed garments across illustrations, comics and POV only when enabled', () => {
+  const person = { ...woman, underwear_top: 'red bra', underwear_bottom: 'white panties' };
+  const on = { underwear_enabled: true };
+  const shot = { wear_state: 'bottomless', frame: 'full' };
+  for (const render of [caption, api.composeComicSlotCaption, api.viewpointMainTags]) {
+    const actor = render === api.viewpointMainTags ? { ...shot, frame: 'lower, pov' } : shot;
+    const text = render(person, actor, on);
+    assert.match(text, /white panties/);
+    assert.doesNotMatch(text, /bottomless|black skirt|red bra|pussy/);
+    assert.doesNotMatch(render(person, { ...actor, wear_state: 'clothed', underwear: 'both', action: 'red bra', accessories: '2::white panties::' }, on), /white panties|red bra/);
+    assert.match(render(person, { ...actor, underwear: 'top' }, on), /bottomless/);
+    assert.equal(render(person, actor, {}), render(woman, actor, on));
+  }
+  assert.doesNotMatch(caption(person, { ...shot, frame: 'face' }, on), /white panties/);
+  const both = caption(person, { wear_state: 'completely' }, on);
+  assert.match(both, /red bra/);
+  assert.match(both, /white panties/);
+  assert.doesNotMatch(both, /nude|bottomless|topless|nipples|pussy|white shirt|black skirt/);
+});
+
+test('underwear instructions stay private until registered and dressing restores only the changed half', () => {
+  const person = { ...woman, underwear_top:'red bra', underwear_bottom:'white panties' };
+  assert.equal(api.underwearPrompt([person], false), '');
+  assert.equal(api.underwearPrompt([woman], true), '');
+  const bare = api.advanceLayer(person, undefined, 'completely', 'none');
+  const pants = api.advanceLayer(person, bare, 'topless', undefined);
+  assert.equal(pants.underwear, 'bottom');
+  const next = api.advanceLayer(person, pants, 'completely', undefined);
+  assert.equal(next.underwear, 'bottom');
+  assert.match(api.underwearPrompt([{...person, underwear:next.underwear}], true), /currently worn=bottom/);
+  assert.equal(api.advanceLayer(person, bare, 'clothed', 'none').underwear, 'none');
+  assert.equal(api.advanceLayer(person, bare, 'clothed', undefined).underwear, 'both');
 });

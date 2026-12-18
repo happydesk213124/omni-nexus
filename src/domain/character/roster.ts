@@ -70,6 +70,7 @@ export function dedupeShotCharacters(
       if (!cur) dst[field] = add;
       else if (!cur.toLowerCase().includes(add.toLowerCase())) dst[field] = joinTags(cur, add);
     }
+    if (!dst.underwear && src.underwear) dst.underwear = src.underwear;
     if (!dst.wear_state && src.wear_state) dst.wear_state = src.wear_state;
     return dst;
   };

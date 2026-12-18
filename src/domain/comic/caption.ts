@@ -1,3 +1,4 @@
+import { layers } from '../character/underwear';
 import { resolveCostumeWear } from '../character/costume';
 /**
  * Comic char caption: roster looks + resolved costume (not action) + pose + bubble.
@@ -34,7 +35,7 @@ export function comicSpeechCaption(bubble: unknown, text: unknown, style: Speech
 export function composeComicSlotCaption(
   stored: Partial<CharacterRecord> | null | undefined,
   slot: ShotCharacter & { bubble?: unknown },
-  options: { character_height?: unknown; character_age?: unknown; beside_minor?: unknown; speech_bubble_weight?: unknown; speech_huge_text?: unknown; speech_text_weight?: unknown; } = {},
+  options: { underwear_enabled?: boolean; character_height?: unknown; character_age?: unknown; beside_minor?: unknown; speech_bubble_weight?: unknown; speech_huge_text?: unknown; speech_text_weight?: unknown; } = {},
 ): string {
   // What of them the cut shows is decided as for any shot character (frame.ts `resolveView`): their `frame`, a cut of
   // the kind upperbody, or the framing tags in their action. A close-up cut that says none of these (a reply in the
@@ -55,7 +56,7 @@ export function composeComicSlotCaption(
       target: slot.target,
       mutual: slot.mutual,
       sex: slot.sex,
-    }), INSIDE_STATE[resolveWearState(slot, stored?.wear_state)]);
+    }), INSIDE_STATE[layers(stored, slot, resolveWearState(slot, stored?.wear_state), options).state]);
     // ╔══════════════════════════════════════════════════════════════════════════╗
     // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 외형만 빠질 뿐 누군지는 그대로다. 미성년으로 그려지는 캐릭터는 단면 컷에서도 노출 태그를 뺀다 (underage.ts).
     // ╚══════════════════════════════════════════════════════════════════════════╝
@@ -92,6 +93,7 @@ export function composeComicSlotCaption(
     appearance: slot.appearance,
     sex: slot.sex,
     wear_state: slot.wear_state,
+    underwear: slot.underwear,
     nude: slot.nude,
     frame: decided ? view ?? 'full' : undefined,
   }, options);

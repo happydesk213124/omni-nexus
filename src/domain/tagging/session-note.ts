@@ -1,3 +1,4 @@
+import { parseUnderwear } from '../character/underwear';
 import { cleanText } from '../../core/util/text.ts';
 import { parseWearState, type WearState } from '../character/wear-state.ts';
 import { costumeKey } from '../character/costume.ts';
@@ -34,6 +35,7 @@ export interface SessionWearEntry {
   id: string;
   name: string;
   wear: WearState;
+  underwear?: string;
 }
 
 /**
@@ -53,7 +55,8 @@ export function parseSessionWear(raw: unknown): SessionWearEntry[] {
     const wear = parseWearState(rec ? rec.wear ?? rec.wear_state ?? rec.state : value);
     if (!wear) continue;
     const name = cleanText(rec?.name, 200);
-    out.push({ id, name: name || id, wear });
+    const underwear = parseUnderwear(rec?.underwear);
+    out.push({ id, name: name || id, wear, ...(underwear ? { underwear } : {}) });
   }
   return out;
 }

@@ -1648,3 +1648,38 @@ test('외형 없는 인물은 보조 모델로 채우고 생성: off, or when no
   assert.equal(other.captions().length,2);for(const caption of other.captions())assert.doesNotMatch(caption,/pink hair/);
 });
 
+
+test('underwear opt-in, comic changes, illustration inheritance and session state', async () => {
+  const f = await fixture();
+  const card = f.api.getConfig().card;
+  const saved = { gender:'girl', age:'25', appearance:'red hair', bottoms:'black skirt', underwear_bottom:'white panties' };
+  const off = await f.api.upsertCharacter('c', { ...saved, name:'Mina' });
+  assert.ok(!off.underwear_bottom);
+  Object.assign(card, { underwear_enabled:true, comic_gen:'on', comic_gen_ratio:50, comic_llm_batch:'once',
+    comic_schedule:'overlap', image_min:2, image_max:2, stream_lines_image_max:2 });
+  const person = await f.api.upsertCharacter('c', { ...saved, name:'Sera' });
+  assert.equal(person.underwear_bottom, 'white panties');
+  assert.equal((await f.api.listCharacters('c')).find(row => row.id === person.id).underwear_bottom, 'white panties');
+  const cast = [{name:'Sera', wear_state:'bottomless'}, {name:'Mina', wear_state:'bottomless'}];
+  const shots = [{line:1, kind:'comic', characters:cast},
+    {line:2, kind:'illustration', characters:cast}];
+  const page = {shot_index:1, cuts:[{base:'top', characters:cast},
+    {base:'bottom', characters:[{name:'Sera', underwear:'none'}]}]};
+  f.host.setLlmReply(JSON.stringify({scenes:[{shots}], pages:[page]}));
+  const job = await f.api.createJob(f.request);
+  await f.wait(job.job_id, j => j.progress.phase === 'waiting_output');
+  const captions = f.host.naiRequests.filter(r => r.kind === 'generate')
+    .map(r => r.body.parameters.v4_prompt.caption.char_captions.map(c => c.char_caption));
+  await f.commit(job.job_id);
+  await f.wait(job.job_id, j => j.state === 'done');
+  const comic = captions.find(c => c.length === 3);
+  assert.match(comic[0], /white panties/);
+  assert.match(comic[1], /bottomless/);
+  assert.match(comic[2], /bottomless/);
+  assert.match(captions.find(c => c.length === 2)[0], /bottomless/);
+  const asked = JSON.stringify(f.host.llmRequests.map(r => r.messages));
+  assert.match(asked, /Sera . bottom=white panties/);
+  assert.doesNotMatch(asked, /Mina . bottom=/);
+  const note = JSON.parse((await f.chat()).localLore.find(e=>e.comment==='omni.nexus.note').content).note;
+  assert.equal(note.wear[person.id].underwear, 'none');
+});
