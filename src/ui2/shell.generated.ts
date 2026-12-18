@@ -1574,7 +1574,13 @@ SHEETS.assets = { title: () => '에셋에서 고르기', sections: [{ t: '', row
     { id: 'astNote', n: '읽을 때 시킬 말', k: 'area', v: '', ph: '예: 옷만 읽어 줘, 머리색은 로어북대로, 소품은 빼 줘' },
   ] },
 ] }], below: () => `<label class="find box"><input placeholder="에셋 이름 · 쉼표로 여러 낱말" data-in="find:assets" value=""><button class="wipe" data-wipe aria-label="찾기 비우기">×</button></label><p class="hint">6개 · 누르면 그 그림을 써요</p><div class="grid picks"><button class="item"><span class="pic"></span><b>교복 전신</b></button><button class="item"><span class="pic"></span><b>수영복</b></button><button class="item"><span class="pic"></span><b>겨울 코트</b></button><button class="item"><span class="pic"></span><b>파자마</b></button><button class="item"><span class="pic"></span><b>정장</b></button><button class="item"><span class="pic"></span><b>메이드복</b></button></div>` };
-for (const row of SHEETS['menu:스타일'].sections[0].rows) if (row.n === '봇 · 모듈에서 가져오기') row.open = 'assets';
+const styleMenuRows = SHEETS['menu:스타일'].sections[0].rows;
+const styleImageAt = styleMenuRows.findIndex(row => row.n === '그림 파일에서 스타일 읽기');
+styleMenuRows.splice(styleImageAt + 1, 0, {
+  n: '그림 가져올 때 태그 필터링', k: 'sw', key: 'card.preset_from_image_filter', v: true,
+  say: '켜면 artist:가 붙은 작가 태그와 품질·연도 태그 등을 가져와요. 끄면 인원수 태그를 제외한 메인 프롬프트를 가져와요. 파일 선택, 끌어놓기, 봇·모듈의 그림에 모두 적용돼요. 네거티브와 생성 설정은 그대로 가져와요.',
+});
+for (const row of styleMenuRows) if (row.n === '봇 · 모듈에서 가져오기') row.open = 'assets';
 SHEETS.char.tabs[0].sections[1].rows.find(row => row.k === 'btn').o.splice(1, 0, ['에셋에서 읽기', '', 'assets']);
 /* 캐릭터 ⋯ › 다른 봇에서 가져오기: 봇을 고르고, 그 봇에 등록된 캐릭터 가운데 고른 것을 지금 목록으로 베껴 온다 */
 SHEETS.charBots = { title: () => '다른 봇에서 가져오기', html: () => `<div class="card lines"><button class="hit">‹ 학원물 봇<em>다른 봇 고르기</em></button></div><p class="hint">가져올 캐릭터를 골라요 · 1명 고름</p><div class="card lines"><button class="hit cur">린<em>female · 검은 단발, 교복</em></button><button class="hit">한진우<em>male · 정장, 안경</em></button></div>`, foot: [['고른 캐릭터 가져오기', 'pri']] };

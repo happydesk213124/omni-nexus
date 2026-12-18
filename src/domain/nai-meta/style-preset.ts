@@ -11,6 +11,9 @@ import { expandTokenPlains, splitNaiPromptTokens } from './prompt-tags.ts';
 
 /** Exact plains kept for style presets (lowercase). */
 const KEEP_STYLE_PLAINS = new Set([
+  'masterpiece',
+  'newest',
+  'hyper detail',
   'best quality',
   'amazing quality',
   'very aesthetic',
@@ -21,20 +24,20 @@ const KEEP_STYLE_PLAINS = new Set([
   'bad anatomy',
 ]);
 
-function tokenKeepable(token: string): boolean {
-  if (/artist\s*:/i.test(token)) return true;
-  for (const { plain } of expandTokenPlains(token)) {
-    if (KEEP_STYLE_PLAINS.has(plain.toLowerCase())) return true;
-  }
-  return false;
+function styleParts(token: string): string[] {
+  const parts = expandTokenPlains(token);
+  const kept = parts.filter(({ plain }) =>
+    /^artist\s*:/i.test(plain) || /^year\s+\d{4}$/i.test(plain) || KEEP_STYLE_PLAINS.has(plain.toLowerCase()));
+  // Keep intact groups verbatim, including deliberate spaces before the closing weight.
+  if (kept.length && kept.length === parts.length) return [token];
+  return kept.map(part => part.restore);
 }
 
 /** Filter main/prompt tags down to artist + quality-style tokens, preserving emphasis. */
 export function filterStylePresetPositive(prompt: unknown): string {
   const kept: string[] = [];
   const seen = new Set<string>();
-  for (const token of splitNaiPromptTokens(prompt)) {
-    if (!tokenKeepable(token)) continue;
+  for (const token of splitNaiPromptTokens(prompt).flatMap(styleParts)) {
     const key = token.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);

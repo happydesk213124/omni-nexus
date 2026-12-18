@@ -684,3 +684,9 @@ test('style imports only the available generation settings, preserving zero resc
   assert.equal(read({}).scheduler, null);
   assert.equal(read({ scheduler: 'karras' }).scheduler, 'karras');
 });
+
+test('style filter keeps years and quality without importing scenes in the same group', () => {
+  const result = filterStylePresetPositive('0.5::artist:test, classroom::, 1.2::masterpiece, 1girl::, newest, year 2025, year 2026, hyper detail, blue hair, 0.7::artist:sample ::');
+  for (const tag of ['0.5::artist:test::','1.2::masterpiece::','newest','year 2025','year 2026','hyper detail','0.7::artist:sample ::']) assert.ok(result.includes(tag), result);
+  assert.doesNotMatch(result, /classroom|1girl|blue hair/);
+});
