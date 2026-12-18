@@ -311,7 +311,7 @@ export function framingTags(frame: Frame | null, caption = ''): string {
   if (whole('upper') && whole('lower') && !torso && !frame.pov) tags.push('torso', 'waist', 'hips', 'legs');
   else if (whole('lower') && torso) tags.push(whole('feet') ? '' : 'cowboy shot');
   else if (torso) tags.push(frame.names.includes('onlyUpper') ? '2::upper body of frame::' : 'upper body');
-  else if (whole('lower')) tags.push('lower body');
+  else if (whole('lower')) tags.push('lower body', '1.5::lower focus::');
   else if (whole('upper')) tags.push('close-up', '2::chest focus::');
   // A spot is closed in on, whatever is joined to it (`mouth, hair`): a portrait would bring the eyes back.
   else if (spots.length) tags.push('close-up');

@@ -377,6 +377,15 @@ test('pure viewpoint and over-the-shoulder are distinct',()=>{
   assert.equal(api.isViewpoint({frame:'upper, back, pov'}),false);
 });
 
+test('lower focus accompanies lower body in illustrations and comics', async () => {
+  const char = { name:woman.name, frame:'lower' };
+  const plan = await api.buildGenerationForShot({shot:{kind:'illustration',characters:[char]},roster:[woman]});
+  for (const text of [plan.captions[0].prompt, api.composeComicSlotCaption(woman, char)]) {
+    assert.ok(text.includes('lower body, 1.5::lower focus::'), text);
+  }
+  for (const frame of ['feet','thighs','body','cowboy']) assert.doesNotMatch(api.framingTags(api.frameOf(frame)), /lower focus/);
+});
+
 test('a plan: the viewpoint person has no caption and no place in the count; the camera frames someone alone; the scene follows', async () => {
   const initial = api.getConfig();
   const shot = () => ({ kind: 'illustration', location: 'bedroom', camera: 'pov', characters: [
