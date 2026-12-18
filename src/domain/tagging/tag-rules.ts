@@ -21,9 +21,9 @@ export interface TagRule {
 }
 
 const TEXT_MAX = 600;
-export const TAG_RULES_VERSION = 4;
-// Leave room for all six defaults alongside a full pre-update list.
-export const RULES_MAX = 26;
+export const TAG_RULES_VERSION = 5;
+// Leave room for all seven defaults alongside a full pre-update list.
+export const RULES_MAX = 27;
 const text = (value: unknown): string => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, TEXT_MAX);
 
 // Keep factory and restored rules in the same serialized form.
@@ -37,8 +37,10 @@ export const TAG_RULES_DEFAULT: readonly TagRule[] = normalizeTagRules([
     when: 'partially bottomless', add: 'bottomless', drop: '' },
   { id: 'bodyCrop', title: '목 아래 전신', scope: 'character', all: true,
     when: 'torso, waist, hips, legs', add: 'out of frame, 3::head out of frame, no head::', drop: '' },
-  { id: 'torsoCrop', title: '가슴 · 배 확대', scope: 'character',
-    when: 'chest focus, midriff focus', add: 'out of frame', drop: '' },
+  { id: 'torsoCrop', title: '가슴 확대', scope: 'character',
+    when: 'chest focus', add: 'out of frame', drop: '' },
+  { id: 'bellyCrop', title: '배 확대', scope: 'character',
+    when: 'midriff focus', add: '2::out of frame::', drop: '' },
 ] satisfies TagRule[]);
 
 /** Saved rules as they are kept: a rule that names nothing to look for is kept too (it is being typed). */
@@ -72,6 +74,16 @@ export function migrateTagRules(raw: unknown, version: unknown): TagRule[] {
   if (!Array.isArray(raw)) return defaults();
   const list = normalizeTagRules(raw);
   if (Number(version) >= TAG_RULES_VERSION) return list;
+  // Version 4 already filled missing defaults. Split the unchanged pair in place only.
+  const shared = list.findIndex(rule => rule.id === 'torsoCrop' && rule.title === '가슴 · 배 확대'
+    && ruleSignature(rule) === ruleSignature({id:'torsoCrop', when:'chest focus, midriff focus',
+      add:'out of frame', drop:'', scope:'character'}));
+  if (shared >= 0 && !list.some(rule => rule.id === 'bellyCrop') && list.length < RULES_MAX) {
+    const disabled = list[shared]!.off;
+    const crops = TAG_RULES_DEFAULT.filter(rule => rule.id === 'torsoCrop' || rule.id === 'bellyCrop');
+    list.splice(shared, 1, ...crops.map(rule => disabled ? { ...rule, off:true } : { ...rule }));
+  }
+  if (Number(version) >= 4) return list;
   const legacy = { id: 'maleBulge', when: '*bulge, *partially bottomless', add: '', drop: '',
     scope: 'character', gender: 'm', all: true, title: '남성 하의 반탈의', remove: '*bulge' };
   const upgraded = Number(version) >= 2 ? list : list.map(rule => JSON.stringify(rule) === JSON.stringify(legacy) ? { ...TAG_RULES_DEFAULT[1]! } : rule);
@@ -125,7 +137,7 @@ export function applyTagRules(rules: readonly TagRule[] | null | undefined, main
       const add = hit ? rule.add : rule.otherwise;
       if (!add) return;
       const missing = splitTagTokens(add).filter(tag => exactly(tag) && !contains(exactly(tag))
-        && (!tag.includes(',') || !group.some(i => splitTagTokens(lines[i]).includes(tag))));
+        && !group.some(i => splitTagTokens(lines[i]).includes(tag)));
       if (!missing.length) return;
       const target = group[0]!;
       const base = lines[target]!.replace(/[,\s]+$/, '');

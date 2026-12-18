@@ -51,7 +51,7 @@ test('saved rules: a fresh install and settings from before have the nsfw rule; 
   const fresh = api.migrateSettings(structuredClone(api.DEFAULT_CONFIG));
   assert.deepEqual(fresh.card.tag_rules.map(rule => [rule.id, rule.add]), [
     ['nsfw', 'nsfw'], ['maleBulge', ''], ['halfBottom','bottomless'], ['halfBottomMain','bottomless'],
-    ['bodyCrop','out of frame, 3::head out of frame, no head::'], ['torsoCrop','out of frame']
+    ['bodyCrop','out of frame, 3::head out of frame, no head::'], ['torsoCrop','out of frame'], ['bellyCrop','2::out of frame::']
   ]);
   assert.equal(api.applyTagRules(fresh.card.tag_rules, '1girl, nipples', []).main, '1girl, nipples, nsfw');
   assert.equal(api.applyTagRules(fresh.card.tag_rules, '1girl, dress', []).changed, false, 'nothing is dropped by the rule a fresh install has');
@@ -175,7 +175,7 @@ test('crop rules stay per character and preserve the weighted group on repeat', 
   const out = api.applyTagRules(api.TAG_RULES_DEFAULT, main, [body, chest, belly, 'face focus', 'torso']);
   assert.equal(out.main, main+', bottomless');
   assert.deepEqual(out.captions, [body+', out of frame, 3::head out of frame, no head::',
-    chest+', out of frame', belly+', out of frame', 'face focus', 'torso']);
+    chest+', out of frame', belly+', 2::out of frame::', 'face focus', 'torso']);
   assert.equal(api.applyTagRules(api.TAG_RULES_DEFAULT, out.main, out.captions).changed, false);
 });
 
@@ -206,4 +206,18 @@ test('a collapsed rule can be deleted beside its switch and stays deleted after 
     await api.tagRulesAct('기본 규칙 넣기');
     assert.equal(config.card.tag_rules.filter(r=>r.id==='maleBulge').length,1);
   } finally { globalThis.__OMNI_SETTINGS_ACTIONS__ = prev; }
+});
+
+test('upgrade splits only the stock chest and belly rule, keeping the switch and later deletions', () => {
+  const old = {id:'torsoCrop',title:'가슴 · 배 확대',scope:'character',when:'chest focus, midriff focus',add:'out of frame',drop:''};
+  const migrate = (tag_rules, tag_rules_version=4) => api.migrateSettings({card:{tag_rules,tag_rules_version}}).card;
+  const split = migrate([old]);
+  assert.deepEqual(split.tag_rules.map(r=>[r.when,r.add]),[['chest focus','out of frame'],['midriff focus','2::out of frame::']]);
+  assert.deepEqual(migrate([{...old,off:true}]).tag_rules.map(r=>r.off),[true,true]);
+  assert.deepEqual(migrate([]).tag_rules,[]);
+  const custom = {...old,add:'my crop'};
+  assert.deepEqual(migrate([custom]).tag_rules,[custom]);
+  assert.deepEqual(migrate([old],3).tag_rules.filter(r=>r.when.includes('midriff')), [split.tag_rules[1]]);
+  split.tag_rules.pop();
+  assert.deepEqual(api.migrateSettings({card:split}).card.tag_rules,split.tag_rules);
 });
