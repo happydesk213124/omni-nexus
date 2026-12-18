@@ -14,15 +14,15 @@ import { speechCaptionTag, speechStyleFromCard, type SpeechStyle } from '../nai/
 import { normalizeComicCutKind } from './page.ts';
 import { resolveComicSlotCostume } from './costume.ts';
 import { closeupView, decideFrame, frameFromTags, framingTags, resolveView, withoutBodySpots } from '../character/frame.ts';
-import { resolveWearState, type WearState } from '../character/wear-state';
+import { HALF_BOTTOM_TAGS, HALF_TOP_TAGS, resolveWearState, type WearState } from '../character/wear-state';
 
 /** A cross-section cut's word for the undress state its person is in. Dressed says nothing. */
 const INSIDE_STATE: Record<WearState, string> = { clothed: '', torn: 'torn clothes',
   top_torn: 'torn top', bottom_torn: 'torn bottoms',
-  top_torn_bottom_half: 'torn top, clothes pull', top_half_bottom_torn: 'open clothes, torn bottoms',
+  top_torn_bottom_half: joinTags('torn top', HALF_BOTTOM_TAGS), top_half_bottom_torn: joinTags(HALF_TOP_TAGS, 'torn bottoms'),
   top_torn_bottomless: 'torn top, bottomless', topless_bottom_torn: 'topless, torn bottoms',
-  top_half: 'open clothes', bottom_half: 'clothes pull', half: 'open clothes, clothes pull',
-  topless: 'topless', bottomless: 'bottomless', topless_bottom_half: 'topless, clothes pull', top_half_bottomless: 'open clothes, bottomless', completely: 'completely nude' };
+  top_half: HALF_TOP_TAGS, bottom_half: HALF_BOTTOM_TAGS, half: joinTags(HALF_TOP_TAGS, HALF_BOTTOM_TAGS),
+  topless: 'topless', bottomless: 'bottomless', topless_bottom_half: joinTags('topless', HALF_BOTTOM_TAGS), top_half_bottomless: joinTags(HALF_TOP_TAGS, 'bottomless'), completely: 'completely nude' };
 
 export function comicSpeechCaption(bubble: unknown, text: unknown, style: SpeechStyle = {}): string {
   const kind = cleanText(bubble, 40).toLowerCase();

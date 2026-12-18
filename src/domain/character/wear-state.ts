@@ -13,6 +13,9 @@ import { cleanText, joinTags } from '../../core/util/text.ts';
 import type { ShotCharacter } from '../../core/types.ts';
 import { penisTags } from './looks-fields.ts';
 
+export const HALF_TOP_TAGS = 'open clothes, partially topless';
+export const HALF_BOTTOM_TAGS = 'clothes pull, partially bottomless';
+
 export type WearHalf = 'on' | 'half' | 'off' | 'torn';
 export interface Wear { top: WearHalf; bottom: WearHalf }
 
@@ -172,11 +175,11 @@ export function wearTagsForWearState(
   const top = !shows.upper || wear.top === 'on' ? ''
     : wear.top === 'torn' ? joinTags('2::torn top::', chest('nipples'))
     : wear.top === 'off' ? joinTags('2::topless::', nipples ? 'nipples' : '')
-      : joinTags('open clothes', chest('2::nipples::'), chest('2::breasts out::'));
+      : joinTags(HALF_TOP_TAGS, chest('2::nipples::'), chest('2::breasts out::'));
   const bottom = !shows.lower || wear.bottom === 'on' ? ''
     : wear.bottom === 'torn' ? joinTags('2::torn bottoms::', pussy)
     : wear.bottom === 'off' ? joinTags('2::bottomless::', pussy, penis, anus)
-      : joinTags('clothes pull', pussy ? '2::pussy::' : '', penis, anus);
+      : joinTags(HALF_BOTTOM_TAGS, pussy ? '2::pussy::' : '', penis, anus);
   const exposed = (wear.top === 'half' && shows.upper) || (wear.bottom === 'half' && shows.lower);
   return joinTags(base, exposed ? '2::nsfw::' : '', top, bottom);
 }

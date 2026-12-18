@@ -240,7 +240,7 @@ test('POV clothes and states stay on visible parts, while face-only uses a plain
   assert.ok(has(upper, 'pov blue shirt boy torso', 'pov jeans boy waist', 'pov wristwatch boy hands'), upper);
   assert.ok(hasNone(upper, 'legs', 'feet', 'hair'));
   assert.ok(hasNone(pov('only upper, pov', 'bottomless'), 'jeans', 'bottomless', 'legs', 'waist'));
-  assert.ok(has(pov('body, pov', 'half'), 'pov blue shirt open clothes boy torso', 'pov jeans clothes pull boy legs'));
+  assert.ok(has(pov('body, pov', 'half'), 'pov blue shirt open clothes partially topless boy torso', 'pov jeans clothes pull partially bottomless boy legs'));
   assert.ok(has(pov('thighs, pov', 'bottomless'), 'pov bottomless boy thighs'));
   assert.ok(hasNone(pov('hands, pov', 'completely'), 'wristwatch', 'nude'));
   assert.equal(pov('pov', 'completely'), 'pov');
@@ -272,6 +272,7 @@ test('face crops keep the collar state without adding torso or lower-body tags',
       for (const plan of [await api.buildGenerationForShot({shot:{characters},roster}), await api.buildComicGenerationForShot({shot:comic,roster})]) {
         const text = plan.captions[0].prompt;
         assert.ok(has(text,'face focus','white shirt','black jacket'), text);
+        assert.equal(tags(text).includes('partially topless'), hint === 'open clothes', text);
         assert.deepEqual(tags(text).filter(t => /torn|open clothes/.test(t)), hint ? [hint] : [], text);
         assert.ok(hasNone(text,'skirt','thighs','breasts','nipples','pussy','nsfw','nude','bottomless','clothes pull','upper body'),text);
       }

@@ -129,5 +129,22 @@ test('torn tags follow the garment in illustrations, comic panels and POV', () =
   }
   const pov = api.viewpointMainTags(woman, {name:woman.name,frame:'body, pov',wear_state:'top_torn_bottom_half'});
   assert.match(pov,/pov [^,]*torn clothes girl torso/);
-  assert.match(pov,/pov black skirt pantyhose clothes pull girl legs/);
+  assert.match(pov,/pov black skirt pantyhose clothes pull partially bottomless girl legs/);
+});
+
+test('half-worn clothes add a matching partial tag only for the visible garment', () => {
+  const top = ['open clothes', 'partially topless'], bottom = ['clothes pull', 'partially bottomless'];
+  for (const compose of [api.composeCharacterCaptionTags, api.composeComicSlotCaption]) {
+    for (const [wear_state, frame, expected] of [
+      ['top_half','full',top], ['bottom_half','full',bottom], ['half','full',[...top,...bottom]],
+      ['half','only upper',top], ['half','lower',bottom], ['half','hands',[]],
+      ['top_half_bottom_torn','full',top], ['top_torn_bottom_half','full',bottom],
+      ['completely','full',[]], ['torn','full',[]],
+    ]) {
+      const text = compose(woman, {name:woman.name, wear_state, frame});
+      assert.deepEqual(tags(text).filter(tag => [...top,...bottom].includes(tag)), expected, text);
+    }
+  }
+  const cut = api.composeComicSlotCaption(woman, {name:woman.name,cut_kind:'cross_section',wear_state:'half'});
+  assert.ok([...top,...bottom].every(tag => tags(cut).includes(tag)), cut);
 });
