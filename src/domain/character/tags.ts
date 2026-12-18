@@ -822,7 +822,10 @@ function composeCaption(
   const wornAttire = dressed(dress ? wornInFrame(attire, 'upper', dress) : attire, 'upper');
   const wornBottoms = dressed(dress ? wornInFrame(bottoms, 'lower', dress) : bottoms, 'lower');
   // Upper keeps the outfit but not lower-body features.
-  const wear = wearTagsForWearState(joinTags(wornAttire, wornBottoms), wearState, gender, penis, !seenOnly, shows, body);
+  const faceOnly = frame?.names.some(name => name === 'face' || name === 'faceFocus')
+    && [...frame.parts].every(part => part === 'face' || part === 'hair');
+  const wear = joinTags(wearTagsForWearState(joinTags(wornAttire, wornBottoms), wearState, gender, penis, !seenOnly, shows, body),
+    faceOnly && halves.top === 'off' ? 'nude' : '');
   const explicitGender = normalizeGender(shot?.gender ?? stored?.gender ?? stored?.sex);
   const build = frameShowsBuild(frame);
   const heightCap = options.character_height === false || !build ? '' : formatHeightCaption(

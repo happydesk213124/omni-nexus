@@ -31,7 +31,7 @@ export function frameHowTo(): string {
 export function povHowTo(): string {
   return [
     '## POV (per shot or comic cut)',
-    'First person: mark exactly one viewpoint person in characters[]. Use frame "pov" if none of their body shows. Name only visible parts: "hands, pov", "lower, pov", "feet, pov", "thighs, pov", "mouth, pov"; combine as needed. Put pov in camera or cut base.',
+    'First person: mark exactly one viewpoint person in characters[]. Use frame "pov" if none of their body shows. Name only visible parts: "hands, pov", "upper, pov" (waist visible), "only upper, pov" (no bottoms), "body, pov" (neck down), "lower, pov", "feet, pov", "thighs, pov", "mouth, pov"; combine as needed. Put pov in camera or cut base.',
     'For that person only: action describes visible movement, omit posture, looks, gaze and dialogue. In natural call them the viewer. Others look at viewer only for eye contact. Over-the-shoulder is third person: use "upper, back" for the foreground person instead of pov.',
   ].join('\n');
 }

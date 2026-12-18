@@ -295,10 +295,13 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   const viewers = povOn ? cast.filter(isViewpoint) : [];
   const chars = viewers.length ? cast.filter(char => !viewers.includes(char)) : cast;
   const storedOf = (char: ShotCharacter) => cleanText(char.name, 200) ? resolveCharacter(cleanText(char.name, 200), roster) : null;
-  const viewerTags = joinTags(...viewers.map(char => viewpointMainTags(storedOf(char), char, card)));
+  // 최종 관문에 넘길 값 (underage.ts guardPicture): someone drawn as under 18 is in this picture, the viewpoint person
+  // included. Everyone who shares it is composed dressed as well (`beside_minor`): the gate strips every line of it.
+  const minor = [...chars, ...viewers].some(char => characterIsUnderage(storedOf(char), char, underageRules(card)));
+  const viewerTags = joinTags(...viewers.map(char => viewpointMainTags(storedOf(char), char, card, minor)));
   // Said in 기록 beside the picture's 참고 그림 line: the viewpoint person is drawn as hands, so no caption and no
   // reference goes for them (a person the tagger made the viewpoint is why only the others looked like themselves).
-  if (viewers.length) dbg('nai.char_ref.viewpoint', { message: `시점 인물(POV): ${viewers.map(char => cleanText(char.name, 40) || '?').join(', ')} · 보이는 손 · 입 · 다리 · 발만 그려서 캡션 · 참고 그림 없음` });
+  if (viewers.length) dbg('nai.char_ref.viewpoint', { message: `시점 인물(POV): ${viewers.map(char => cleanText(char.name, 40) || '?').join(', ')} · 보이는 부위만 그려서 캡션 · 참고 그림 없음` });
   // What of each person the picture shows (frame.ts): the shot's camera speaks for someone who is alone in it.
   const useFrames = card.frame_tags !== false || comicGenOn(card);
   const views = chars.map(char => !useFrames ? null : resolveView(char, { camera: shot.camera, alone: chars.length === 1 }));
@@ -375,9 +378,6 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   const ucPreset = 'none';
   const neg = joinTags(styleNeg, fixedNeg, (UC_PRESETS[naiaModel] || {})[ucPreset] || '');
 
-  // 최종 관문에 넘길 값 (underage.ts guardPicture): someone drawn as under 18 is in this picture, the viewpoint person
-  // included. Everyone who shares it is composed dressed as well (`beside_minor`): the gate strips every line of it.
-  const minor = [...chars, ...viewers].some(char => characterIsUnderage(storedOf(char), char, underageRules(card)));
   const captions: NaiCaption[] = [];
   const charMeta: GenerationCharacter[] = [];
   for (let idx = 0; idx < chars.length; idx++) {
@@ -483,6 +483,8 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
   const cutOf = card.look_key ? cuts.flatMap(cut => cut.characters.map(() => cut)) : undefined;
   const slots = takeComicGenerationSlots(everyone.filter(char => !viewers.includes(char)));
   const storedOf = (char: ShotCharacter) => cleanText(char.name, 200) ? resolveCharacter(cleanText(char.name, 200), roster) : null;
+  // 최종 관문에 넘길 값 (underage.ts guardPicture): someone drawn as under 18 is on this page, a viewpoint person included.
+  const minor = [...slots, ...viewers].some(char => characterIsUnderage(storedOf(char), char, underageRules(card)));
   const n = Math.max(1, slots.length);
   // Count identities once across panels, while preserving every caption slot.
   const cast = dedupeShotCharacters(slots, roster, 6);
@@ -516,7 +518,7 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
     const framing = !framedByField || said ? '' : views.every(view => view && !frameShowsTorso(view)) ? '2::close-up::'
       : views.every(view => view && !view.parts.has('lower')) ? 'upper body' : '';
     const viewer = cut.characters.find(char => viewers.includes(char));
-    const pov = viewer ? viewpointMainTags(storedOf(viewer), viewer, card) : '';
+    const pov = viewer ? viewpointMainTags(storedOf(viewer), viewer, card, minor) : '';
     const base = overShoulder(cut.base) ? withoutPovTags(cut.base) : cut.base;
     return { ...originalCuts[index]!, base: joinTags(framing, base, pov) };
   });
@@ -566,8 +568,6 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
 
   const captions: NaiCaption[] = [];
   const charMeta: GenerationCharacter[] = [];
-  // 최종 관문에 넘길 값 (underage.ts guardPicture): someone drawn as under 18 is on this page, a viewpoint person included.
-  const minor = [...slots, ...viewers].some(char => characterIsUnderage(storedOf(char), char, underageRules(card)));
   const taggedPairs: Array<CoordPair | null> = [];
   for (let idx = 0; idx < slots.length; idx++) {
     const char = slots[idx]!;
