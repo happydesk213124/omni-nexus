@@ -75,6 +75,17 @@ test('a picture on its way out carries the rules; someone under 18 in it still l
     assert.ok(lines().slice(1).some(line => /girl, nipples/.test(line)), 'and the caption is among the lines read here');
     await api.generateImage(plan('1girl, nsfw, bedroom', ['girl, dress'], false)).catch(() => {});
     assert.doesNotMatch(lines().join(' | '), /nsfw/, 'with nothing bared, the nsfw the model wrote is dropped');
+    config.card.tag_rules = api.TAG_RULES_DEFAULT;
+    api.setConfig(config);
+    const request = plan('room', ['boy, bulge, smile','boy, bulge, sitting'], false);
+    request.captions[0].ruleContext = {wear:'bottom_half',gender:'m'};
+    request.captions[1].ruleContext = {wear:'clothed',gender:'m'};
+    await api.generateImage(request).catch(() => {});
+    assert.match(lines()[1], /boy, smile/);
+    assert.match(lines()[2], /boy, bulge, sitting/);
+    assert.doesNotMatch(JSON.stringify(sent.at(-1)), /ruleContext|bottom_half/);
+    config.card.tag_rules = [{ id: 'nsfw', when: '*nipples', add: 'nsfw, oiled skin', drop: 'nsfw' }];
+    api.setConfig(config);
     // Someone under 18: the gate takes out nipples and with it everything the rule added that bares.
     await api.generateImage(plan('1girl, bedroom', ['girl, nipples'], true)).catch(() => {});
     assert.doesNotMatch(lines().join(' | '), /nsfw|nipples/);
@@ -97,7 +108,9 @@ test('a picture on its way out carries the rules; someone under 18 in it still l
 
 test('default rule removes bulge only from the male caption with both tags', () => {
   const prompts = ['boy, 2::large bulge, shirt::, 1.5::partially bottomless::', 'girl, bulge, partially bottomless', 'boy, bulge', 'boy, partially bottomless', 'bulge, partially bottomless'];
-  const out = api.applyTagRules(api.TAG_RULES_DEFAULT, '1boy, bulge', prompts);
+  const out = api.applyTagRules(api.TAG_RULES_DEFAULT, '1boy, bulge', prompts, [
+    {wear:'bottom_half'}, {wear:'half'}, {wear:'clothed'}, {wear:'bottom_half'}, {wear:'bottom_half'}
+  ]);
   assert.equal(out.main, '1boy, bulge');
   assert.deepEqual(out.captions, ['boy, 2::shirt::, 1.5::partially bottomless::', ...prompts.slice(1)]);
 });
@@ -108,4 +121,24 @@ test('AND checks each target independently and supports both actions on either o
   assert.deepEqual(api.applyTagRules(rules,'old',lines), {main:'old',captions:['red, blue, both','red, missing','blue, missing'],changed:true});
   assert.deepEqual(api.applyTagRules([{...rule,scope:'main'}], 'stale',lines), {main:'missing',captions:lines,changed:true});
   assert.deepEqual(api.applyTagRules([{...rule,scope:'global'}], 'old',lines), {main:'both',captions:['red, blue','red, stale','blue, stale'],changed:true});
+});
+
+test('wear filters follow the shot, not the visible tags, including combinations and hidden parts', () => {
+  const lines = ['bulge', 'boy, bulge, partially bottomless', 'boy, bulge', 'boy, bulge', 'boy, bulge', 'boy, bulge'];
+  const states = [{gender:'m',wear:'top_torn_bottom_half'}, {wear:'clothed'}, {wear:'half'}, {wear:'bottom_torn'}, {wear:'completely'}];
+  const defaults = api.TAG_RULES_DEFAULT;
+  assert.deepEqual(api.applyTagRules(defaults,'',lines,states).captions, ['',lines[1],'boy',lines[3],lines[4],lines[5]]);
+  const rules = api.normalizeTagRules([{...defaults[1],wear:['bottom_torn','completely'],drop:'boy'}]);
+  assert.deepEqual(api.applyTagRules(rules,'',lines,states).captions, [...lines.slice(0,3),'boy','boy',lines[5]]);
+});
+test('only untouched legacy defaults upgrade once, preserving edits and intentional removals', () => {
+  const nsfw = api.TAG_RULES_DEFAULT[0];
+  const old = {id:'maleBulge',title:'남성 하의 반탈의',scope:'character',gender:'m',all:true,when:'*bulge, *partially bottomless',remove:'*bulge',add:'',drop:''};
+  const migrate = tag_rules => api.migrateSettings({card:{tag_rules}}).card;
+  const upgraded = migrate([nsfw]);
+  assert.deepEqual(upgraded.tag_rules,api.TAG_RULES_DEFAULT);
+  assert.deepEqual(migrate([nsfw,old]).tag_rules,api.TAG_RULES_DEFAULT);
+  assert.equal(migrate([{...old,off:true}]).tag_rules[0].off,true);
+  upgraded.tag_rules.pop();
+  assert.deepEqual(api.migrateSettings({card:upgraded}).card.tag_rules,[nsfw]);
 });

@@ -37,6 +37,7 @@ import {
 import { characterMaxLimit, stripPersonCountTags } from '../domain/character/tags';
 import { collectStylePositives } from '../domain/prompt/reroll-setup';
 import { modelToNaia } from '../providers/nai/payload';
+import { parseWearState } from '../domain/character/wear-state';
 import { slimCardCharacters } from '../domain/gallery/slim-cast';
 import { castFromShotAssetName } from '../domain/gallery/shot-assets';
 import { stripStoredCardMeta } from '../domain/gallery/strip-stored-meta';
@@ -250,6 +251,15 @@ export async function updateCardTags(cardId: string, body: Record<string, unknow
   return { ok: true, card };
 }
 
+// Studio rows carry the edited state in slim. Preserve indexes even for unnamed or empty slots.
+function replayRuleContexts(rows: unknown) {
+  if (!Array.isArray(rows)) return [];
+  return rows.map(row => {
+    const slot = row?.slim ?? row;
+    return { wear: parseWearState(slot?.wear_state ?? slot?.raw?.wear_state ?? slot?.nude ?? slot?.raw?.nude) ?? undefined };
+  });
+}
+
 function applyScenePromptOverrides(scene: NaiScene, ov: Record<string, unknown> | null): void {
   applyNaiSceneOverrides(scene, ov);
 }
@@ -405,7 +415,8 @@ async function generateStudioRevision(cardId: string, body: Record<string, unkno
   const ovSeed = 'seed' in body ? Number(body.seed) : NaN;
   const seedOverride = Number.isFinite(ovSeed) && ovSeed > 0 ? Math.floor(ovSeed) : undefined;
   const { bytes, seed, recipe } = await generateFromNaiReplay(
-    t2iRequestFromScene(scene, seedOverride || randomNaiSeed()),
+    t2iRequestFromScene(scene, seedOverride || randomNaiSeed()), [],
+    { contexts: replayRuleContexts(body.characters ?? parseJsonOr(row.characters_json || '[]', [])) },
   );
   const image_data_url = await bytesToDataUrlAsync(bytes, 'image/png');
   const saved = await commitStudioRevision(id, { ...body, image_data_url, seed, recipe, history_only: true }) as Record<string, unknown>;
@@ -757,6 +768,7 @@ async function createRerollRevision(
   const { bytes, seed, recipe } = await generateFromNaiReplay(
     replayRequest,
     replayCast,
+    { contexts: replayRuleContexts(ovHasCharPrompts ? ovChars : Array.isArray(stored) && stored.length ? stored : fromMeta) },
   );
   const slimCast = slimCardCharacters(parseJsonOr(row.characters_json || '[]', []));
   const charList = slimCast;

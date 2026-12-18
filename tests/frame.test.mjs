@@ -277,6 +277,8 @@ test('face crops keep the collar state without adding torso or lower-body tags',
       const roster = [woman];
       for (const plan of [await api.buildGenerationForShot({shot:{characters},roster}), await api.buildComicGenerationForShot({shot:comic,roster})]) {
         const text = plan.captions[0].prompt;
+        assert.equal(plan.captions[0].ruleContext.gender, 'f');
+        assert.equal(plan.captions[0].ruleContext.wear, wear_state);
         assert.ok(has(text,'face focus','white shirt','black jacket'), text);
         assert.equal(tags(text).includes('2::breasts out::'), hint === '1.5::partially topless::', text);
         assert.deepEqual(tags(text).filter(t => /torn|partially/.test(t)), hint ? [hint] : [], text);

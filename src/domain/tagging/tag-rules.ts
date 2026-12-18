@@ -1,12 +1,23 @@
 import { splitTagTokens } from '../../core/util/text';
 import { excludeTags } from '../emotion/emotions';
 import { classifyGenderFromTags } from '../character/tags';
+import { wearOf, type WearState } from '../character/wear-state';
+
+export const WEAR_FILTERS = ['clothed','top_half','bottom_half','top_torn','bottom_torn','topless','bottomless','completely'] as const;
+export type WearFilter = typeof WEAR_FILTERS[number];
+export interface RuleContext { gender?: 'm' | 'f' | null; wear?: WearState }
+
+function matchesWear(state: WearState, filter: WearFilter): boolean {
+  if (filter === 'clothed' || filter === 'completely') return state === filter;
+  const half = filter.startsWith('top') ? 'top' : 'bottom';
+  return wearOf(state)[half] === wearOf(filter)[half];
+}
 
 // Missing options retain the original whole-picture, any-match behavior.
 export interface TagRule {
   id: string; when: string; add: string; drop: string; off?: boolean;
   title?: string; scope?: 'main' | 'character'; gender?: 'm' | 'f'; all?: boolean;
-  remove?: string; otherwise?: string;
+  remove?: string; otherwise?: string; wear?: WearFilter[];
 }
 
 const TEXT_MAX = 600, RULES_MAX = 20;
@@ -15,8 +26,8 @@ const text = (value: unknown): string => String(value ?? '').replace(/\s+/g, ' '
 // Keep factory and restored rules in the same serialized form.
 export const TAG_RULES_DEFAULT: readonly TagRule[] = normalizeTagRules([
   { id: 'nsfw', when: '*penis, *nipples, *pussy, *vagina, *anus, *testicles, *clitoris, nude, completely nude, sex', add: 'nsfw', drop: '' },
-  { id: 'maleBulge', title: '남성 하의 반탈의', scope: 'character', gender: 'm', all: true,
-    when: '*bulge, *partially bottomless', remove: '*bulge', add: '', drop: '' },
+  { id: 'maleBulge', title: '남성 하의 반탈의', scope: 'character', gender: 'm', wear: ['bottom_half'],
+    when: '*bulge', remove: '*bulge', add: '', drop: '' },
 ] satisfies TagRule[]);
 
 /** Saved rules as they are kept: a rule that names nothing to look for is kept too (it is being typed). */
@@ -32,12 +43,29 @@ export function normalizeTagRules(raw: unknown): TagRule[] {
     const rule: TagRule = { id, when: text(row.when), add: text(row.add), drop: text(row.drop) };
     if (row.scope === 'character' || row.scope === 'main') rule.scope = row.scope;
     if (rule.scope === 'character' && (row.gender === 'm' || row.gender === 'f')) rule.gender = row.gender;
+    if (rule.scope === 'character' && Array.isArray(row.wear)) {
+      const selected = row.wear;
+      const wear = WEAR_FILTERS.filter(key => selected.includes(key));
+      if (wear.length) rule.wear = wear;
+    }
     if (row.off === true) rule.off = true;
     if (row.all === true) rule.all = true;
     for (const key of ['title', 'remove', 'otherwise'] as const) if (text(row[key])) rule[key] = text(row[key]);
     out.push(rule);
   }
   return out;
+}
+
+export function migrateTagRules(raw: unknown, version: unknown): TagRule[] {
+  const defaults = () => TAG_RULES_DEFAULT.map(rule => ({ ...rule }));
+  if (!Array.isArray(raw)) return defaults();
+  const list = normalizeTagRules(raw);
+  if (Number(version) >= 2) return list;
+  // Upgrade only the original factory list or the exact previous built-in rule.
+  if (list.length === 1 && JSON.stringify(list[0]) === JSON.stringify(TAG_RULES_DEFAULT[0])) return defaults();
+  const legacy = { id: 'maleBulge', when: '*bulge, *partially bottomless', add: '', drop: '',
+    scope: 'character', gender: 'm', all: true, title: '남성 하의 반탈의', remove: '*bulge' };
+  return list.map(rule => JSON.stringify(rule) === JSON.stringify(legacy) ? { ...TAG_RULES_DEFAULT[1]! } : rule);
 }
 
 // A rule no tag can match: swept by it, a line comes back as it would with nothing taken out.
@@ -51,7 +79,7 @@ const exactly = (tag: string): string => tag.replace(/^[*\s]+/, '').replace(/,/g
 
 export interface RuledPrompt { main: string; captions: string[]; changed: boolean }
 /** The lines of one picture with every rule applied, in order (a later rule sees what an earlier one did). */
-export function applyTagRules(rules: readonly TagRule[] | null | undefined, main: unknown, captions: readonly unknown[] = []): RuledPrompt {
+export function applyTagRules(rules: readonly TagRule[] | null | undefined, main: unknown, captions: readonly unknown[] = [], contexts: readonly RuleContext[] = []): RuledPrompt {
   const before = [String(main ?? ''), ...captions.map(line => String(line ?? ''))];
   const lines = before.slice();
   const indices = lines.map((_, i) => i);
@@ -74,7 +102,11 @@ export function applyTagRules(rules: readonly TagRule[] | null | undefined, main
     };
     if (rule.scope === 'character') {
       for (let i = 1; i < lines.length; i++) {
-        if (!rule.gender || classifyGenderFromTags(before[i]) === rule.gender) apply([i]);
+        const context = contexts[i - 1];
+        const wear = context?.wear;
+        if (rule.wear?.length && (!wear || !rule.wear.some(filter => matchesWear(wear, filter)))) continue;
+        if (rule.gender && (context?.gender ?? classifyGenderFromTags(before[i])) !== rule.gender) continue;
+        apply([i]);
       }
     } else apply(rule.scope === 'main' ? [0] : indices);
   }

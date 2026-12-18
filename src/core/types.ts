@@ -214,6 +214,7 @@ export interface CardSettings {
   /** Shot-studio LLM command presets (name + instruction + trailing note). */
   command_presets: CommandPreset[];
   /** 그림 › 조건 태그: tags that go in with other tags, or come out without them (domain/tagging/tag-rules.ts). */
+  tag_rules_version: number;
   tag_rules: import('../domain/tagging/tag-rules').TagRule[];
   /** When true, simple→V4 and dynamic→V5. Off → selected model for every shot. */
   nai5_first: boolean;

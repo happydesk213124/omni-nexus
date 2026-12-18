@@ -35,7 +35,7 @@ import {
 } from '../domain/character/focus';
 import { dedupeShotCharacters, resolveCharacter } from '../domain/character/roster';
 import { linesSayUnderage, underageRules, withoutExposureTags } from '../domain/character/underage';
-import { applyTagRules } from '../domain/tagging/tag-rules';
+import { applyTagRules, type RuleContext } from '../domain/tagging/tag-rules';
 import { castHasMinor } from './cast-ids';
 import { withGaze } from '../domain/character/gaze';
 import { oneViewpoint, overShoulder, withoutPovTags } from '../domain/character/pov';
@@ -47,6 +47,8 @@ import {
   characterIsUnderage,
   characterMaxLimit,
   composeCharacterCaptionTags,
+  resolveCharacterGender,
+  resolveWearState,
   emphasizePersonTags,
   normalizePersonTagMode,
   personCountTagsForShot,
@@ -120,6 +122,7 @@ function clampNaiDim(value: unknown, fallback: number): number {
  * in `GenerationMeta.characters`.
  */
 export interface NaiCaption {
+  ruleContext?: RuleContext;
   prompt: string;
   uc: string;
   center_x: number;
@@ -128,6 +131,7 @@ export interface NaiCaption {
 
 /** A caption plus the bookkeeping the card row and the reroll path need. */
 export interface GenerationCharacter extends NaiCaption {
+  wear_state?: string;
   name: string;
   /** Roster id when resolved — used for per-character NAI reference images. */
   id?: string;
@@ -396,8 +400,11 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
     // these invented values into the use_coords decision.
     const cx = taggedX ?? (n === 1 ? 0.5 : Math.round((0.1 + (0.8 * idx) / Math.max(1, n - 1)) * 10) / 10);
     const cy = taggedY ?? 0.5;
-    captions.push({ prompt: prompt || 'girl', uc, center_x: cx, center_y: cy });
+    const wear = resolveWearState(actor, stored?.wear_state);
+    captions.push({ prompt: prompt || 'girl', uc, center_x: cx, center_y: cy,
+      ruleContext: { wear, gender: resolveCharacterGender(actor, stored) } });
     charMeta.push({
+      wear_state: wear,
       name: stored?.name || name,
       id: cleanText(stored?.id || '', 80) || undefined,
       scope: charRefScopeForStored(stored, args.sessionId || ''),
@@ -584,8 +591,11 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
     taggedPairs.push(taggedX != null && taggedY != null ? { x: taggedX, y: taggedY } : null);
     const cx = taggedX ?? (n === 1 ? 0.5 : Math.round((0.1 + (0.8 * idx) / Math.max(1, n - 1)) * 10) / 10);
     const cy = taggedY ?? 0.5;
-    captions.push({ prompt, uc, center_x: cx, center_y: cy });
+    const wear = resolveWearState(actor, stored?.wear_state);
+    captions.push({ prompt, uc, center_x: cx, center_y: cy,
+      ruleContext: { wear, gender: resolveCharacterGender(actor, stored) } });
     charMeta.push({
+      wear_state: wear,
       name: stored?.name || name,
       id: cleanText(stored?.id || '', 80) || undefined,
       scope: charRefScopeForStored(stored, args.sessionId || ''),
@@ -629,7 +639,7 @@ function withTagRules(plan: ImageRequest): ImageRequest {
   const rules = getConfig().card?.tag_rules;
   if (plan.asSaved || !rules?.length) return plan;
   const before = [plan.main, ...plan.captions.map(caption => caption.prompt)];
-  const ruled = applyTagRules(rules, plan.main, before.slice(1));
+  const ruled = applyTagRules(rules, plan.main, before.slice(1), plan.captions.map(c => c.ruleContext ?? {}));
   if (!ruled.changed) return plan;
   const captions = plan.captions.map((caption, i) => ({ ...caption, prompt: ruled.captions[i] ?? caption.prompt }));
   return {
@@ -645,7 +655,9 @@ export async function generateImage(
   shotAspect?: unknown,
   opts?: { useShotAspect?: boolean },
 ): Promise<GeneratedImage> {
-  const plan = withTagRules(request);
+  const ruled = withTagRules(request);
+  // Rule metadata belongs to the shot, never to a provider or its replay payload.
+  const plan = { ...ruled, captions: ruled.captions.map(({ ruleContext, ...caption }) => caption) };
   const nai: NaiSettings = getConfig().nai;
   const dims = plan.width && plan.height
     ? { width: clampNaiDim(plan.width, 832), height: clampNaiDim(plan.height, 1216), aspect: 'settings' as const }
@@ -988,11 +1000,11 @@ export function omitsImageData(): boolean {
 }
 
 /** Replay image prompts/settings, with only the seed and current reference inputs changed. */
-export async function generateFromNaiReplay(req: T2iRequest, cast: Array<{id?:string;scope?:string;name?:string}> = [], opts: { asSaved?: boolean } = {}): Promise<GeneratedImage> {
+export async function generateFromNaiReplay(req: T2iRequest, cast: Array<{id?:string;scope?:string;name?:string}> = [], opts: { asSaved?: boolean; contexts?: RuleContext[] } = {}): Promise<GeneratedImage> {
   if (!cleanText(req.model)) throw new Error('이미지 메타에 모델이 없습니다.');
   return generateImage({
     main:req.prompt, neg:req.negative_prompt,
-    captions:(req.characters || []).map(c=>({prompt:c.prompt || '',uc:c.uc || '',center_x:Number(c.center_x ?? 0.5),center_y:Number(c.center_y ?? 0.5)})), characters:cast,
+    captions:(req.characters || []).map((c,i)=>({ruleContext:opts.contexts?.[i],prompt:c.prompt || '',uc:c.uc || '',center_x:Number(c.center_x ?? 0.5),center_y:Number(c.center_y ?? 0.5)})), characters:cast,
     width:req.width, height:req.height, seed:req.seed, model:req.model, use_coords:req.use_coords,
     cfg:{steps:req.steps,cfg_scale:req.cfg_scale,cfg_rescale:req.cfg_rescale,sampler:req.sampler,scheduler:req.scheduler},
     replay:req,

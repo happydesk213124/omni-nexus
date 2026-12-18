@@ -209,8 +209,16 @@ h2 { margin: 22px 4px 8px; font-size: var(--f-s); font-weight: 600; color: var(-
 .rule-head span, .rule-head small { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .rule-head small { color:var(--mute); font-size:var(--f-s); margin-top:3px; }
 .rule-edit { display:grid; gap:10px; padding:12px; border-top:1px solid var(--line); }
-.rule-edit label { display:grid; gap:4px; min-width:0; flex:1; color:var(--mute); font-size:var(--f-s); }
+.rule-edit label, .rule-wear { display:grid; gap:4px; min-width:0; flex:1; color:var(--mute); font-size:var(--f-s); }
 .rule-edit select, .rule-edit .field { width:100%; min-width:0; max-width:none; font-size:var(--f-m,14px); padding:6px; }
+.rule-wear { flex:1.35; }
+.rule-wear .field { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.rule-choices { display:grid; gap:5px; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.rule-choices .btn.sm { padding:0 2px; }
+@container (max-width:409px) {
+  .rule-options:has(.rule-wear) { display:grid; grid-template-columns:1fr 1fr; }
+  .rule-options:has(.rule-wear) label:last-child { grid-area:1/2; }
+}
 .rule-edit textarea.field { min-height:48px; }
 .rule-effects { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
 @container (max-width:409px) { .rule-effects { grid-template-columns:repeat(2,minmax(0,1fr)); } }
@@ -1931,7 +1939,7 @@ const fixed = AREAS.styles.sections.splice(0, 1)[0];
 fixed.t = '항상 붙일 태그';
 /* 조건 태그: 어떤 태그가 들어가면 따라 들어가고, 없으면 빠지는 태그. 규칙 목록은 시트에서 고친다 (src/ui2/tag-rules.ts) */
 fixed.rows.push({ id: 'tagRules', n: '조건 태그', k: 'nav', note: '규칙', open: 'tagRules', old: '새 기능',
-  say: '그림 생성 직전에 위에서부터 규칙을 적용해요. 전체는 모든 태그를 검사하고 메인에 추가하며 모든 줄에서 제거해요. 캐릭터별은 각 인물 안에서만 검사하고 바꿔요. 성별은 인물 태그를 기준으로 해요. 가져오기는 중복을 건너뛰고 기존 목록에 추가해요.' });
+  say: '그림 생성 직전에 위에서부터 규칙을 적용해요. 전체는 모든 태그를 검사하고 메인에 추가하며 모든 줄에서 제거해요. 캐릭터별은 각 인물 안에서만 검사하고 바꿔요. 성별과 옷 상태는 해당 컷의 인물 정보를 기준으로 해요. 옷 상태를 여러 개 고르면 하나만 맞아도 적용해요. 가져오기는 중복을 건너뛰고 기존 목록에 추가해요.' });
 AREAS.draw.sections.splice(AREAS.draw.sections.findIndex(sec => sec.t === '그림에 적을 것') + 1, 0, fixed);
 SHEETS['menu:캐릭터'].sections.push(...AREAS.chars.sections.splice(0));
 SHEETS['menu:캐릭터'].name = '캐릭터 › ⋯';

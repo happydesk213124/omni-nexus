@@ -1,4 +1,4 @@
-import { normalizeTagRules, TAG_RULES_DEFAULT, tagRuleSummary, type TagRule } from '../domain/tagging/tag-rules';
+import { WEAR_FILTERS, type WearFilter, normalizeTagRules, TAG_RULES_DEFAULT, tagRuleSummary, type TagRule } from '../domain/tagging/tag-rules';
 import { read, write } from './store';
 import { esc, pickFile, saveFile } from './lists';
 
@@ -7,6 +7,25 @@ async function save(next: TagRule[]): Promise<void> {
   if (!await write('card.tag_rules', normalizeTagRules(next))) throw new Error('규칙을 저장하지 못했어요');
 }
 let expanded = '';
+let choosingWear = false;
+const wearNames: Record<WearFilter,string> = {
+  clothed:'착의', top_half:'상의 반탈의', bottom_half:'하의 반탈의', top_torn:'상의 찢어짐', bottom_torn:'하의 찢어짐',
+  topless:'상의 탈의', bottomless:'하의 탈의', completely:'완전 탈의',
+};
+
+function wearPicker(rule: TagRule): string {
+  const selected = rule.wear ?? [];
+  const summary = selected.length ? wearNames[selected[0]!] + (selected.length > 1 ? ` 외 ${selected.length-1}` : '') : '전체';
+  return `<div class="rule-wear">옷 상태<button class="field" title="${selected.map(key => wearNames[key]).join(', ') || '전체'}" aria-expanded="${choosingWear}" data-act="조건 옷 선택">${summary}</button></div>`;
+}
+
+function wearChoices(rule: TagRule): string {
+  if (!choosingWear || rule.scope !== 'character') return '';
+  const option = (key: WearFilter | 'any', name: string, active: boolean) =>
+    `<button class="btn sm${active ? ' pri' : ''}" aria-pressed="${active}" data-act="조건 옷 · ${key}">${name}</button>`;
+  return `<div class="rule-choices">${option('any','전체',!rule.wear?.length)}${WEAR_FILTERS.map(key => option(key,wearNames[key],!!rule.wear?.includes(key))).join('')}</div>
+    <small class="hint">고른 상태 중 하나만 맞아도 적용해요. 옷 상태를 다시 누르면 접혀요.</small>`;
+}
 
 export function tagRulesState(): string | [string, string] {
   const on = rules().filter(rule => !rule.off && rule.when).length;
@@ -23,9 +42,10 @@ function editor(rule: TagRule): string {
   return `<div class="rule-edit">
     <div class="rule-options">
       ${pick('scope','적용 대상',{'':'전체',main:'메인',character:'캐릭터별'})}
-      ${rule.scope === 'character' ? pick('gender','성별',{'':'전체',m:'남성',f:'여성'}) : ''}
+      ${rule.scope === 'character' ? pick('gender','성별',{'':'전체',m:'남성',f:'여성'}) + wearPicker(rule) : ''}
       ${pick('all','조건',{'':'하나라도',true:'모두'})}
     </div>
+    ${wearChoices(rule)}
     ${box('when','찾을 태그')}
     <div class="rule-effects">${box('add','있으면 추가')}${box('remove','있으면 제거')}${box('otherwise','없으면 추가')}${box('drop','없으면 제거')}</div>
     <div class="rule-options"><input class="field" aria-label="규칙 이름" placeholder="규칙 이름 (선택)" maxlength="60" data-in="${key}title" value="${esc(rule.title)}">
@@ -54,6 +74,7 @@ export function tagRulesChange(id: string, value: unknown, failed: (text: string
   if (!hit) return false;
   const list = rules(), rule = list.find(row => row.id === hit[1]);
   if (!rule) return true;
+  if (hit[2] === 'scope') choosingWear = false;
   Object.assign(rule, { [hit[2]!]: hit[2] === 'all' ? value === 'true' : String(value ?? '') });
   void save(list).catch(error => failed(String(error.message)));
   return true;
@@ -72,6 +93,7 @@ async function importRules(): Promise<string> {
   try { raw = JSON.parse(await file.text()); } catch { return 'JSON 파일을 읽지 못했어요'; }
   if (!Array.isArray(raw) || raw.length > 20 || raw.some(row => !row || typeof row.when !== 'string'
     || ['when','add','remove','otherwise','drop','title'].some(k => k in row && (typeof row[k] !== 'string' || row[k].length > 600))
+    || ('wear' in row && (row.scope !== 'character' || !Array.isArray(row.wear) || row.wear.some((key: WearFilter) => !WEAR_FILTERS.includes(key))))
     || ![undefined,'character','main'].includes(row.scope) || ![undefined,'m','f'].includes(row.gender)
     || ['off','all'].some(k => k in row && typeof row[k] !== 'boolean'))) return '조건 태그 규칙 파일을 확인해 주세요';
   const list = rules(), seen = new Set(list.map(signature));
@@ -94,8 +116,27 @@ export function tagRulesAct(name: string): Promise<string> | null {
     return Promise.resolve('');
   }
   if (name === '조건 태그 가져오기') return importRules();
+  if (name === '조건 옷 선택') {
+    choosingWear = !choosingWear;
+    return Promise.resolve('');
+  }
+  if (name.startsWith('조건 옷 · ')) {
+    const rule = list.find(row => row.id === expanded);
+    if (rule?.scope !== 'character') return Promise.resolve('');
+    const key = name.slice('조건 옷 · '.length);
+    const selected = new Set(rule.wear);
+    if (key === 'any') selected.clear();
+    else {
+      const filter = WEAR_FILTERS.find(item => item === key);
+      if (!filter) return Promise.resolve('');
+      if (selected.has(filter)) selected.delete(filter); else selected.add(filter);
+    }
+    rule.wear = [...selected];
+    return save(list).then(() => '');
+  }
   const toggle = /^조건 태그 펼치기 · (.+)$/.exec(name);
   if (toggle) {
+    choosingWear = false;
     expanded = expanded === toggle[1] ? '' : toggle[1]!;
     return Promise.resolve('');
   }
@@ -103,6 +144,7 @@ export function tagRulesAct(name: string): Promise<string> | null {
     if (list.length >= 20) return Promise.resolve('규칙은 20개까지 만들 수 있어요');
     let n = list.length + 1;
     while (list.some(rule => rule.id === `rule${n}`)) n++;
+    choosingWear = false;
     expanded = `rule${n}`;
     return save([...list, { id: `rule${n}`, when: '', add: '', drop: '' }]).then(() => '규칙을 추가했어요 · 찾을 태그를 적어 주세요');
   }

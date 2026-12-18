@@ -166,7 +166,7 @@ export async function runScenario(N, handles) {
     await post('/v1/settings',{card:{tag_rules:initial}});
     const restored=(await get('/v1/settings')).settings.card.tag_rules;
     const want=JSON.stringify([{id:'mine',when:'*penis , *nipples',add:'nsfw, oiled skin',drop:'nsfw'},{id:'rule3',when:'a',add:'',drop:'',off:true}]);
-    return {defaults:Array.isArray(initial) && initial.length===2 && initial[1].id==='maleBulge' && initial[1].scope==='character' && initial[1].gender==='m' && initial[1].all===true && initial[1].remove==='*bulge' && initial[0].id==='nsfw' && initial[0].add==='nsfw' && initial[0].drop==='',
+    return {defaults:Array.isArray(initial) && initial.length===2 && initial[1].id==='maleBulge' && initial[1].scope==='character' && initial[1].gender==='m' && initial[1].when==='*bulge' && JSON.stringify(initial[1].wear)==='["bottom_half"]' && initial[1].remove==='*bulge' && initial[0].id==='nsfw' && initial[0].add==='nsfw' && initial[0].drop==='',
       saved:JSON.stringify(saved)===want, exported:JSON.stringify(exported)===want,
       emptied:Array.isArray(emptied) && emptied.length===0, restored:JSON.stringify(restored)===JSON.stringify(initial)};
   });
