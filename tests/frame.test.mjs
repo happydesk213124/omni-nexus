@@ -597,7 +597,7 @@ test('a close-up of a spot below the neck: its own looks, the clothes of its par
   assert.ok(has(thighs, 'lying'), 'a posture always goes');
   // 성기 태그는 보일 때만: the state adds none of them, the anus included.
   assert.ok(hasNone(api.composeCharacterCaptionTags(spotted, { frame: 'anus', wear_state: 'bottomless' }, { genitals_when_visible: true }), 'anus', 'pussy'));
-  for (const [said, tags] of [['armpits', 'close-up, armpit focus'], ['belly', 'close-up, 2::midriff focus::, 2::midriff::, waist, hips'], ['crotch', 'close-up, crotch focus'], ['anus', 'close-up, anus focus'], ['ass', 'close-up, ass focus'], ['thighs', 'close-up, thigh focus'], ['ass, back', 'close-up, ass focus, from behind']]) {
+  for (const [said, tags] of [['armpits', 'close-up, armpit focus'], ['belly', 'close-up, 2::midriff focus::, 2::midriff::, waist, hips'], ['crotch', 'close-up, 2::crotch focus::'], ['anus', 'close-up, anus focus'], ['ass', 'close-up, ass focus'], ['thighs', 'close-up, thigh focus'], ['ass, back', 'close-up, ass focus, from behind']]) {
     assert.equal(api.framingTags(api.frameOf(said)), tags, said);
   }
   // Hair that is not on a head goes with where it grows.

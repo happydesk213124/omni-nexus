@@ -295,7 +295,7 @@ export function closeupView(base: unknown, action?: unknown): Frame {
 }
 
 // The tag that closes in on a spot.
-const SPOT_FOCUS: Record<FrameSpot, string> = { eyes: 'eye focus', mouth: 'mouth focus', armpits: 'armpit focus', belly: '2::midriff focus::', genitals: 'crotch focus', anus: 'anus focus', ass: 'ass focus', thighs: 'thigh focus' };
+const SPOT_FOCUS: Record<FrameSpot, string> = { eyes: 'eye focus', mouth: 'mouth focus', armpits: 'armpit focus', belly: '2::midriff focus::', genitals: '2::crotch focus::', anus: 'anus focus', ass: 'ass focus', thighs: 'thigh focus' };
 
 /**
  * The Danbooru tags that draw a view: what a tagger used to write itself (`close-up`, `upperbody`) for a comic cut,

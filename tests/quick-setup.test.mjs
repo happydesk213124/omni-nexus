@@ -128,7 +128,8 @@ test('퀄리티 향상: its text, and about how many tokens it adds', () => {
   assert.match(quality.text, /^11 Describe only visible body regions\. Define crop boundaries by the first and last visible body parts\.$/m);
   assert.match(quality.text, /else "looking at another" or "looking at girl"/);
   assert.doesNotMatch(quality.text, /looking at brown hair|natural and other people's actions/);
-  assert.match(quality.text, /"only upper" = strict waist crop; "upper" = bottoms may show/);
+  assert.match(quality.text, /"upper" = head to waist[.] "only upper" = tight upper-body crop above the waist/);
+  assert.doesNotMatch(quality.text, /bottoms may show/);
   assert.doesNotMatch(quality.text, /cross-section/, 'the junction rules are the other pick');
   const tokens = api.estimateTokens(quality.text);
   assert.ok(tokens > 400 && tokens < 1200, String(tokens));
