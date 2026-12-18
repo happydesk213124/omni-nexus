@@ -1,4 +1,4 @@
-import { layerFilter, layers } from './underwear';
+import { layerFilter, layers, outerCue } from './underwear';
 /**
  * Tag classification: body vs clothes+jewelry vs weapons/props, plus person-count
  * tags for a shot's cast.
@@ -814,7 +814,7 @@ function composeCaption(
   // At the edge of an upper crop, keep the state cue without drawing displaced or torn bottoms.
   const halves = wearOf(wearState);
   const hideBottoms = wearOf(outer).bottom === 'off' ||
-    (halves.bottom !== 'on' && frame?.names.includes('upper') && !frame.parts.has('lower'));
+    (wearOf(outer).bottom !== 'on' && frame?.names.includes('upper') && !frame.parts.has('lower'));
   const dressed = (tags: string, slot: 'upper' | 'lower'): string => {
     const lessTop = wearOf(outer).top === 'off' ? wornLess(tags, slot, 'upper') : tags;
     return hideBottoms ? wornLess(lessTop, slot, 'lower') : lessTop;
@@ -827,6 +827,8 @@ function composeCaption(
   const faceWear = { on: '', half: halfTopTags(gender === 'f'), torn: TORN_TOP, off: 'nude' };
   const wear = joinTags(wearTagsForWearState(joinTags(filterLayers(wornAttire), filterLayers(wornBottoms),
     showsWhole(frame, 'upper') ? inner.top : '', showsSpot(frame, 'genitals') || showsSpot(frame, 'ass') ? inner.bottom : ''), wearState, gender, penis, !seenOnly, shows, body),
+    inner.top && (shows.upper || faceOnly) ? outerCue(outer, 'top') : '',
+    inner.bottom && shows.lower ? outerCue(outer, 'bottom') : '',
     faceOnly ? faceWear[halves.top] : '');
   const explicitGender = normalizeGender(shot?.gender ?? stored?.gender ?? stored?.sex);
   const build = frameShowsBuild(frame);
@@ -856,12 +858,12 @@ function composeCaption(
     showsSpot(frame, 'eyes') ? shot?.gaze : '', shot?.pose, shot?.left_hand, shot?.right_hand,
     actsInView(crop(inFrame(interaction.action)), frame),
   ));
-  const contactTags = actsInView(interaction.tags, frame, ['lower']);
-  const sexTags = actsInView(shot?.sex, frame);
+  const contactTags = filterLayers(actsInView(interaction.tags, frame, ['lower']));
+  const sexTags = filterLayers(actsInView(shot?.sex, frame));
   const savedOnly = (tags: string): string => seenOnly ? withoutGenitals(tags) : tags;
   const selectedProps = filterLayers(crop(savedOnly(props)));
   const nudeAcc = wearStateNeedsAnatomyAccessories(wearState)
-    ? lookInFrame(savedOnly(nudeAnatomyTagsFromAccessories(catalogAcc)), frame)
+    ? lookInFrame(filterLayers(savedOnly(nudeAnatomyTagsFromAccessories(catalogAcc))), frame)
     : '';
   // Misfiled anatomy tags must follow the same exposure rule as penis_size.
   // Keep the saved appearance intact so editing/importing never loses tags.

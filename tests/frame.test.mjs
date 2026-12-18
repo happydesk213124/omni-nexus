@@ -8,7 +8,7 @@ import { runInNewContext } from 'node:vm';
 // of what is in frame are sent. POV 손만: the viewpoint person is no character of the picture.
 const built = await build({ stdin: { contents: `
   export * from './src/domain/character/frame.ts';
-  export { advanceLayer, underwearPrompt, underwearLabel } from './src/domain/character/underwear.ts';
+  export { advanceLayer, underwearPrompt, underwearLabel, parseUnderwear } from './src/domain/character/underwear.ts';
   export * from './src/domain/character/frame-rules.ts';
   export * from './src/domain/character/pov-hands.ts';
   export { composeCharacterCaptionTags } from './src/domain/character/tags.ts';
@@ -814,4 +814,49 @@ test('underwear instructions stay private until registered and dressing restores
   assert.doesNotMatch(rule, /red bra|white panties|하린/);
   assert.equal(api.advanceLayer(person, bare, 'clothed', 'none').underwear, 'none');
   assert.equal(api.advanceLayer(person, bare, 'clothed', undefined).underwear, 'both');
+});
+
+test('all 16 underwear states round-trip independently of visibility and dressing', () => {
+  const person = { ...woman, underwear_top:'red bra', underwear_bottom:'white panties' };
+  const states = ['none','top','bottom','both','top_half','bottom_half','both_half',
+    'top_torn','bottom_torn','both_torn','top,bottom_half','top,bottom_torn',
+    'top_half,bottom','top_torn,bottom','top_half,bottom_torn','top_torn,bottom_half'];
+  for (const value of states) {
+    const prior = api.advanceLayer(person, undefined, 'completely', value);
+    assert.equal(prior.underwear, value);
+    assert.equal(api.advanceLayer(person, prior, 'completely').underwear, value);
+    assert.equal(api.advanceLayer(person, prior, 'clothed').underwear, 'both');
+  }
+  assert.equal(api.parseUnderwear('bottom_half, top_torn'), 'top_torn,bottom_half');
+  assert.equal(api.parseUnderwear('top_half,bottom_half'), 'both_half');
+  const prior = { wear:'completely', underwear:'top_torn,bottom_half' };
+  assert.equal(api.advanceLayer(person, prior, 'bottomless').underwear, 'top,bottom_half');
+  assert.equal(api.advanceLayer(person, prior, 'completely', 'wrong').underwear, prior.underwear);
+  assert.equal(api.advanceLayer({...person,underwear_top:''}, prior, 'completely', 'both_torn').underwear, 'bottom_torn');
+});
+
+test('layered clothing respects visible outer pieces, coverage and crops across all renderers', () => {
+  const person = { ...woman, underwear_top:'red bra', underwear_bottom:'white panties' };
+  for (const render of [caption, api.composeComicSlotCaption, api.viewpointMainTags]) {
+    const frame = render === api.viewpointMainTags ? 'body, pov' : 'body';
+    const draw = (wear_state, underwear) => render(person, {frame, wear_state, underwear}, {underwear_enabled:true});
+    for (const state of ['half','torn']) {
+      const covered = draw(state, 'both');
+      for (const tag of ['red bra','white panties','white shirt','black skirt']) assert.ok(covered.includes(tag), covered);
+      assert.doesNotMatch(covered, /topless|bottomless|nipples|breasts out|pussy|nude/);
+      if (state === 'torn') assert.match(covered,/torn top/);
+    }
+    assert.doesNotMatch(draw('clothed','both_torn'), /torn|red bra|white panties/);
+    const stray = render(person, {frame, wear_state:'clothed', underwear:'both_torn',
+      action:'torn underwear, 1.5::partially bottomless::, breasts out'}, {underwear_enabled:true});
+    assert.doesNotMatch(stray, /underwear|bottomless|breasts out/);
+    const mixed = draw('completely','top_torn, bottom_half');
+    assert.match(mixed,/torn top/);
+    assert.match(mixed,/torn underwear/);
+    assert.match(mixed,/partially bottomless/);
+    assert.doesNotMatch(mixed,/white shirt|black skirt/);
+    assert.match(draw('bottomless','both_torn'), /torn bottom/);
+    assert.doesNotMatch(draw('half','both'), /torn underwear/);
+    assert.doesNotMatch(draw('bottomless','both_torn'), /red bra|torn top/);
+  }
 });

@@ -1,17 +1,33 @@
 import type { CharacterRecord } from '../../core/types';
 import { cleanText, splitTagTokens } from '../../core/util/text';
-import { parseWearState, wearFrom, wearOf, type WearState } from './wear-state';
+import { parseWearState, TORN_BOTTOM, TORN_TOP, wearFrom, wearOf, type Wear, type WearHalf, type WearState } from './wear-state';
 
 type Person = Partial<CharacterRecord> | null | undefined;
-type State = 'top' | 'bottom' | 'both' | 'none';
 
-export function parseUnderwear(value: unknown): State | undefined {
-  const state = cleanText(value, 20).toLowerCase();
-  return state === 'top' || state === 'bottom' || state === 'both' || state === 'none' ? state : undefined;
+// In a stated list, missing pieces are off. An omitted field instead inherits both halves.
+function readPieces(value: unknown): Wear | undefined {
+  const text = cleanText(value, 80).toLowerCase();
+  const result: Wear = { top: 'off', bottom: 'off' };
+  if (text === 'none') return result;
+  for (const item of text.split(',')) {
+    const match = /^(top|bottom|both)(?:_(half|torn))?$/.exec(item.trim());
+    if (!match) return undefined;
+    const state = match[2] === 'half' || match[2] === 'torn' ? match[2] : 'on';
+    if (match[1] !== 'bottom') result.top = state;
+    if (match[1] !== 'top') result.bottom = state;
+  }
+  return result;
 }
 
-function pieces(top: boolean, bottom: boolean): State {
-  return top ? bottom ? 'both' : 'top' : bottom ? 'bottom' : 'none';
+function describe({ top, bottom }: Wear): string {
+  const part = (name: string, state: WearHalf) => state === 'off' ? '' : state === 'on' ? name : name + '_' + state;
+  if (top === bottom) return part('both', top) || 'none';
+  return [part('top', top), part('bottom', bottom)].filter(Boolean).join(',');
+}
+
+export function parseUnderwear(value: unknown): string | undefined {
+  const pieces = readPieces(value);
+  return pieces && describe(pieces);
 }
 
 export function hasUnderwear(person: Person): boolean {
@@ -19,15 +35,24 @@ export function hasUnderwear(person: Person): boolean {
 }
 
 // A crop or an outer garment hides a layer without changing what they still wear.
-function retained(person: Person, stated: unknown, previous: unknown, before: WearState, now: WearState): State {
-  const explicit = parseUnderwear(stated);
-  const prior = parseUnderwear(previous) ?? 'both';
-  const on = (part: 'top' | 'bottom') => {
-    if (!person?.[part === 'top' ? 'underwear_top' : 'underwear_bottom']) return false;
-    if (explicit) return explicit === 'both' || explicit === part;
-    return prior === 'both' || prior === part || (wearOf(before)[part] !== 'on' && wearOf(now)[part] === 'on');
+function retained(person: Person, stated: unknown, previous: unknown, before: WearState, now: WearState): Wear {
+  const explicit = readPieces(stated);
+  const prior = readPieces(previous);
+  const keep = (part: keyof Wear): WearHalf => {
+    if (!person?.[part === 'top' ? 'underwear_top' : 'underwear_bottom']) return 'off';
+    if (explicit) return explicit[part];
+    if (wearOf(before)[part] !== 'on' && wearOf(now)[part] === 'on') return 'on';
+    return prior?.[part] ?? 'on';
   };
-  return pieces(on('top'), on('bottom'));
+  return { top: keep('top'), bottom: keep('bottom') };
+}
+
+// A displaced outer garment over underwear must not trigger the automatic bottomless rule.
+export function outerCue(outer: WearState, part: keyof Wear): string {
+  const state = wearOf(outer)[part];
+  if (state === 'torn') return part === 'top' ? TORN_TOP : TORN_BOTTOM;
+  if (state === 'half') return part === 'top' ? 'partially removed top' : 'partially removed bottoms';
+  return '';
 }
 
 export function layers(person: Person, shot: { underwear?: unknown } | null | undefined, state: WearState, options: unknown) {
@@ -36,9 +61,14 @@ export function layers(person: Person, shot: { underwear?: unknown } | null | un
   }
   const kept = retained(person, shot?.underwear, person?.underwear, parseWearState(person?.wear_state) || 'clothed', state);
   const outer = wearOf(state);
-  const top = outer.top === 'off' && (kept === 'both' || kept === 'top') ? person?.underwear_top || '' : '';
-  const bottom = outer.bottom === 'off' && (kept === 'both' || kept === 'bottom') ? person?.underwear_bottom || '' : '';
-  return { state: wearFrom({ top: top ? 'on' : outer.top, bottom: bottom ? 'on' : outer.bottom }), top, bottom };
+  const top = outer.top !== 'on' && kept.top !== 'off' ? person?.underwear_top || '' : '';
+  const bottom = outer.bottom !== 'on' && kept.bottom !== 'off' ? person?.underwear_bottom || '' : '';
+  const visible = { top: top ? kept.top : outer.top, bottom: bottom ? kept.bottom : outer.bottom };
+  return {
+    state: wearFrom(visible),
+    top: top && kept.top === 'torn' ? top + ', torn underwear' : top,
+    bottom: bottom && kept.bottom === 'torn' ? bottom + ', torn underwear' : bottom,
+  };
 }
 
 // Ignore pieces repeated as action/prop tags. Only the renderer knows which layer is visible.
@@ -46,6 +76,9 @@ export function layerFilter(person: Person, options: unknown, visible: ReturnTyp
   if (!(options as { underwear_enabled?: boolean } | null)?.underwear_enabled || !hasUnderwear(person)) {
     return (text: string) => text;
   }
+  const halves = wearOf(visible.state);
+  const coveredTop = person?.underwear_top && halves.top === 'on';
+  const coveredBottom = person?.underwear_bottom && halves.bottom === 'on';
   const plain = (tag: string) => tag.toLowerCase().replace(/_/g, ' ').trim();
   const registered = new Set([...splitTagTokens(person?.underwear_top), ...splitTagTokens(person?.underwear_bottom)].map(plain));
   function filter(text: string): string {
@@ -56,12 +89,12 @@ export function layerFilter(person: Person, options: unknown, visible: ReturnTyp
         return kept ? [group[1] + kept + '::'] : [];
       }
       const word = plain(tag);
-      if (registered.has(word)) return [];
+      if (registered.has(word) || /\bunderwear$/.test(word)) return [];
       if (person?.underwear_top && /\bbras?$/.test(word)) return [];
       if (person?.underwear_bottom && /\b(panties|briefs|boxers|underpants|thong)$/.test(word)) return [];
-      if ((visible.top || visible.bottom) && /^(completely )?nude$/.test(word)) return [];
-      if (visible.top && /^(topless|breasts out|nipples)$/.test(word)) return [];
-      if (visible.bottom && /^(bottomless|pussy|(?:.* )?penis)$/.test(word)) return [];
+      if ((coveredTop || coveredBottom || visible.top || visible.bottom) && /^(completely )?nude$/.test(word)) return [];
+      if (coveredTop && /\b(topless|breasts out|nipples?)$/.test(word)) return [];
+      if (coveredBottom && /\b(bottomless|pussy|penis)$/.test(word)) return [];
       return [tag];
     }).join(', ');
   }
@@ -70,20 +103,20 @@ export function layerFilter(person: Person, options: unknown, visible: ReturnTyp
 
 export function underwearLabel(person: Person, enabled: boolean | undefined): string {
   if (!enabled || !person || !hasUnderwear(person)) return '';
-  const registered = pieces(!!person.underwear_top, !!person.underwear_bottom);
+  const registered = describe({ top: person.underwear_top ? 'on' : 'off', bottom: person.underwear_bottom ? 'on' : 'off' });
   const wear = parseWearState(person.wear_state) || 'clothed';
-  const worn = retained(person, person.underwear, undefined, wear, wear);
+  const worn = describe(retained(person, person.underwear, undefined, wear, wear));
   return 'UW:' + registered + (registered === worn ? '' : '/' + worn);
 }
 
 export function underwearPrompt(people: Person[], enabled: boolean | undefined): string {
   if (!enabled || !people.some(hasUnderwear)) return '';
-  return 'UW:registered[/worn] (default all worn). wear_state=outer clothes. UW only: characters[].underwear=top/bottom/both/none, including hidden. Omit if unchanged. Removing outerwear keeps UW. Naked: completely + none. Restore UW when dressing unless specified.';
+  return 'UW:registered[/worn] (default all worn). wear_state=outer clothes. UW only: characters[].underwear=top/bottom/both/none, including hidden. Add _half (partly removed) or _torn to top/bottom/both. Mix: top_torn,bottom_half. Unlisted pieces are off. Omit if unchanged. Removing outerwear keeps UW. Naked: completely + none. Restore UW when dressing unless specified.';
 }
 
 export function advanceLayer(person: Person, prior: { wear?: unknown; underwear?: unknown } | undefined,
   wear: unknown, underwear: unknown) {
   const before = parseWearState(prior?.wear ?? person?.wear_state) || 'clothed';
   const now = parseWearState(wear) || before;
-  return { wear: now, underwear: retained(person, underwear, prior?.underwear ?? person?.underwear, before, now) };
+  return { wear: now, underwear: describe(retained(person, underwear, prior?.underwear ?? person?.underwear, before, now)) };
 }

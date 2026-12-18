@@ -444,7 +444,7 @@ Object.assign(INFO, {
   fill: { say: '처음 나온 인물은 외형부터 만들고 그려요.', demo: { tags: ['1girl', 'rin', '+black hair', '+amber eyes', '+school uniform'], off: '이름만 있어서 아무나 그려져요', on: '나머지 그림은 먼저 나와요' } },
   rosterAll: { say: '저장해 둔 사람을 전부 모델에게 알려 줘요.', demo: { tags: ['린', '유저', '+한진우', '+선생님', '+선배'], off: '이 채팅에 나온 사람만', on: '알려 준 사람이 이야기에 끼어들 수 있어요' } },
   natural: { say: '화면에 보이는 구도와 배치를 문장으로 적어 장면 태그 앞에 넣어요.', demo: { offLabel: '안 넣기', onLabel: '짧게', tags: ['1girl', 'classroom', 'smile', '+Warm light fills the foreground.'] } },
-  underwear: { say: '캐릭터 › 외형에서 속옷 상의·하의를 따로 적어요. 모든 코스튬에 공통으로 쓰고, 해당 부위의 겉옷을 벗었을 때만 보여요. 비워 둔 부위는 기존 방식으로 그려요. 꺼도 등록한 내용은 남아요.' },
+  underwear: { say: '캐릭터 › 외형에서 속옷 상의·하의를 따로 적어요. 모든 코스튬에 공통으로 쓰고, 해당 부위의 겉옷을 벗거나 반쯤 내렸을 때, 또는 겉옷이 찢어졌을 때 보여요. 속옷도 반쯤 벗거나 찢어진 상태가 이어져요. 비워 둔 부위는 기존 방식으로 그려요. 꺼도 등록한 내용은 남아요.' },
   frame: { say: '화면 밖에 있는 건 적지 않아요. 만화를 켜면 이 설정도 함께 적용돼요.', demo: { kind: 'frame', box: [34, 4, 52, 46], tags: ['black hair', 'smile', '-skirt', '-boots'] } },
   coords: { say: '누가 어느 쪽에 설지 정해 줘요.', demo: { off: '모델이 알아서 놓아요', on: '왼쪽 · 오른쪽 자리를 지켜요' } },
   ref: { say: '캐릭터에 저장한 그림을 닮게 그려요.', demo: { offLabel: 'Vibe', onLabel: 'Image', off: '분위기와 그림체를 닮게', on: '생김새를 닮게' } },

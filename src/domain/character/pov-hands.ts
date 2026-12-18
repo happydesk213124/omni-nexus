@@ -1,4 +1,4 @@
-import { layerFilter, layers } from './underwear';
+import { layerFilter, layers, outerCue } from './underwear';
 /**
  * The viewpoint person of a pov shot is no character of the picture. Sent as one (`boy`, at the bottom edge), the
  * model draws a body for them however little of their looks goes along: NovelAI draws what it is given. So they get
@@ -59,14 +59,17 @@ function bodyTags(stored: CharacterInput | null | undefined, char: ShotCharacter
   const garment = (part: 'upper' | 'lower', label: string, extra: string[] = []): string => {
     const upper = part === 'upper', half = upper ? halves.top : halves.bottom;
     const layer = upper ? inner.top : inner.bottom;
-    if (layer && label === 'waist') return '';
-    if (layer && frame?.only?.has(part)) return partTag(keep(extra), who, label);
-    const items = layer ? splitTagTokens(layer) : half === 'off' ? [state === 'completely' ? 'nude' : upper ? 'topless' : 'bottomless'] : on(part);
+    const side = upper ? 'top' : 'bottom';
+    const outerTag = layer ? outerCue(outer, side) : '';
+    if (layer && label === 'waist') return outerTag;
+    if (layer && frame?.only?.has(part) && label !== 'hips') return partTag(keep(extra), who, label);
+    const items = layer ? [...(wearOf(outer)[side] === 'off' ? [] : on(part)), ...splitTagTokens(layer)]
+      : half === 'off' ? [state === 'completely' ? 'nude' : upper ? 'topless' : 'bottomless'] : on(part);
     const cue = half === 'torn' ? (upper ? TORN_TOP : TORN_BOTTOM) : half === 'half' ? (upper ? halfTopTags(who === 'girl') : HALF_BOTTOM_TAGS) : '';
     const cueOnly = label === 'waist' && frame?.names.includes('upper') && (half === 'half' || half === 'torn');
     const kept = cueOnly ? [] : keep([...items, ...extra]);
     if (label === 'waist' && !kept.length && !cue) return '';
-    return joinTags(partTag(kept, who, label), cue);
+    return joinTags(partTag(kept, who, label), outerTag, cue);
   };
   const slot = (key: 'lower_body' | 'shoes'): string[] => splitTagTokens(cleanText(stored?.[key], 400));
   const result: string[] = [];
@@ -83,7 +86,7 @@ function bodyTags(stored: CharacterInput | null | undefined, char: ShotCharacter
     result.push(garment('lower', 'waist'));
   }
   if (inner.bottom && (spots?.has('genitals') || spots?.has('ass'))) {
-    result.push(partTag(keep(splitTagTokens(inner.bottom)), who, 'waist'));
+    result.push(garment('lower', 'hips'));
   }
   if (frame.parts.has('feet')) result.push(partTag(keep([...on('feet'), ...(outer === 'completely' ? [] : slot('shoes'))]), who, 'feet'));
   return result;
