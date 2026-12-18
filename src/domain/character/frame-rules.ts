@@ -14,13 +14,13 @@ export function frameHowTo(): string {
     '- cowboy: head to thighs, feet cut off.',
     '- upper: upper body, bottoms may peek in. only upper: strictly above the waist, no bottoms visible.',
     '- face: head and shoulders only (a face close-up, a portrait).',
-    '- body: neck down, the head cut off (head out of frame): torso, arms and legs.',
-    '- chest: chest and belly only, no head, no hips.',
-    '- lower: hips and legs only, nothing above the navel. If any of their chest or belly is in the picture it is not lower: body (head cut off) or cowboy (head in).',
+    '- body: shoulders to feet, emphasizing torso, waist and legs.',
+    '- chest: shoulders to waist, chest in focus. belly: below chest to hips, midriff in focus.',
+    '- lower: hips and legs only. For a wider crop use body (shoulders to feet) or cowboy (head to thighs).',
     '- feet, hands: only those.',
     'A tight close-up names the spot instead: eyes, mouth, hair, armpits, belly, crotch, anus, ass, thighs. Two may be joined ("chest, hands"; "mouth, hair"). Add back when they are seen from behind and their face does not show ("upper, back").',
     'The app adds framing tags, visible looks and clothes (face keeps the top, upper also keeps bottoms), an expression only with the face in, an act between the legs only with the hips in; a posture always goes. So name the frame the picture really has, and widen it when more must be seen (breast sucking during sex that should still show the sex: "cowboy" or "body", not "chest"). Unsure: leave it out, and everything is sent.',
-    'Keep camera angle and perspective. Do not repeat frame tags in action.',
+    'Keep camera angle and perspective. Describe visible regions and crop boundaries in natural. Use frame for framing, action for visible acts and posture.',
   ].join('\n');
 }
 
@@ -31,7 +31,7 @@ export function frameHowTo(): string {
 export function povHowTo(): string {
   return [
     '## POV (per shot or comic cut)',
-    'First person: mark exactly one viewpoint person in characters[]. Use frame "pov" if none of their body shows. Name only visible parts: "hands, pov", "upper, pov" (waist visible), "only upper, pov" (no bottoms), "body, pov" (neck down), "lower, pov", "feet, pov", "thighs, pov", "mouth, pov"; combine as needed. Put pov in camera or cut base.',
+    'First person: mark exactly one viewpoint person in characters[]. Use frame "pov" if none of their body shows. Name only visible parts: "hands, pov", "upper, pov" (waist visible), "only upper, pov" (no bottoms), "body, pov" (shoulders to feet), "lower, pov", "feet, pov", "thighs, pov", "mouth, pov"; combine as needed. Put pov in camera or cut base.',
     'For that person only: action describes visible movement, omit posture, looks, gaze and dialogue. In natural call them the viewer. Others look at viewer only for eye contact. Over-the-shoulder is third person: use "upper, back" for the foreground person instead of pov.',
   ].join('\n');
 }

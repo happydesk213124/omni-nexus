@@ -54,7 +54,7 @@ const QUALITY = `1 Goal: striking composition and mood.
 8 Dynamic scenes → "motion blur".
 9 Posture: each character's action requires one posture tag: standing, sitting, kneeling, squatting, all fours, or lying + on back/on stomach/on side. Required even off-frame, close-up, portrait or face-only; overrides out-of-frame omission. Persist unless message changes it.
 10 Ongoing penetration: once started, continues every later shot until message ends it (pulls out, finishes, separates). BOTH actions have "deep penetration, 2::sex::", even in close-up or other-act shot (kissing, breast sucking, groping). source/target/mutual key stays with other act; penetration plain tags in action, never dropped for lack of key.
-11 Head off-frame → own action: "head out of frame".`;
+11 Describe only visible body regions. Define crop boundaries by the first and last visible body parts.`;
 const QUALITY_SECTION = `12 Junction/cross-section: for sex with vaginal/anal penetration, creampie, or tongue in vagina/anus, add dedicated junction or cross-section panel when fits sequence.
 - These panels: extreme close-up on junction; insertion clear (shaft gripped by labia/anus, or tongue tip entering); side or slight low angle preferred; simple/blurred background.
 - Internal: cutaway/cross-section showing penis or semen inside vagina/anus. Creampie (vaginal/anal): semen coats inner walls + penis surface. Vaginal creampie: semen near cervix ok, never only on uterus with clean vaginal walls; naturally spread.
@@ -126,7 +126,7 @@ export function noteWordingKey(text: unknown): string {
  * letter for letter is that copy, untouched: it takes the wording of now (services/author-note-presets.ts). A note
  * edited by one letter is the user's own writing, matches none and is left alone.
  */
-const QUALITY_FORMER: ReadonlySet<string> = new Set(['2670:10hz2hw', '2693:1kbg58c', '1484:196ijq1', '1625:kv40mt', '1717:1ccoaxs', '1843:139mwo7', '2622:a8yw88', '2651:a8j4yj', '2574:j8rzf4', '2169:1f917eq']);
+const QUALITY_FORMER: ReadonlySet<string> = new Set(['2670:10hz2hw', '2693:1kbg58c', '1484:196ijq1', '1625:kv40mt', '1717:1ccoaxs', '1843:139mwo7', '2622:a8yw88', '2651:a8j4yj', '2574:j8rzf4', '2169:1f917eq', '2211:1m95l3h']);
 export const QUALITY_EXAMPLE_ID = 'example-quality';
 export const isFormerQualityNote = (text: unknown): boolean => QUALITY_FORMER.has(noteWordingKey(text));
 

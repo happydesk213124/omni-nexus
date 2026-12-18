@@ -75,7 +75,8 @@ test('퀄리티 향상 reworded: a note still in its older wording, letter for l
   assert.match(fresh, /looking at another/);
   assert.doesNotMatch(fresh, /looking at brown hair/);
   const ownAction = 'their own action has "head out of frame"; ';
-  assert.match(fresh, /own action: "head out of frame"/);
+  assert.match(fresh, /^11 Describe only visible body regions/m);
+  assert.doesNotMatch(fresh, /head out of frame/);
   const previous = last.replace('With frames on, use "only upper" for a strict waist crop, "upper" if bottoms may show.',
     'bottoms fully out of the picture -> 2::upper body:: in action; bottoms may show -> "upper body shot" instead.');
   assert.equal(api.isFormerQualityNote(previous), true);
@@ -84,7 +85,11 @@ test('퀄리티 향상 reworded: a note still in its older wording, letter for l
 
   const section = api.authorNotePresetExamples().find(row => row.id === 'example-quality-section');
   for (const preset of [{ id: 'example-quality', text: fresh }, section]) {
-    const prior = preset.text.replace(/^- Non-POV protagonist .*$/m, "- Often frame others over the protagonist's shoulder. Rear view → action: 2::back head::, 2::back view::.");
+    const previousCrop = preset.text.replace(/^11 .*$/m, '11 Head off-frame → own action: "head out of frame".');
+    await start(previousCrop, { custom: '', selected: preset.id });
+    assert.equal(await api.refreshPickedExampleNote(), true);
+    assert.equal(await api.getPrompt('author_note'), preset.text);
+    const prior = previousCrop.replace(/^- Non-POV protagonist .*$/m, "- Often frame others over the protagonist's shoulder. Rear view → action: 2::back head::, 2::back view::.");
     assert.notEqual(prior, preset.text);
     await start(prior, { custom: '', selected: preset.id });
     assert.equal(await api.refreshPickedExampleNote(), true);

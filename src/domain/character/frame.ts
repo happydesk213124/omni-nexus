@@ -66,7 +66,7 @@ const NAME_WORDS: Record<string, FrameName> = {
   eyes: 'eyes', eye: 'eyes', 'eyes only': 'eyes', 'eye focus': 'eyes',
   mouth: 'mouth', lips: 'mouth', tongue: 'mouth', 'mouth only': 'mouth', 'mouth focus': 'mouth',
   armpits: 'armpits', armpit: 'armpits', 'armpit focus': 'armpits',
-  belly: 'belly', navel: 'belly', stomach: 'belly', midriff: 'belly', abs: 'belly', 'navel focus': 'belly',
+  belly: 'belly', navel: 'belly', stomach: 'belly', midriff: 'belly', abs: 'belly', 'navel focus': 'belly', 'midriff focus': 'belly',
   genitals: 'genitals', crotch: 'genitals', pussy: 'genitals', penis: 'genitals', vagina: 'genitals', groin: 'genitals', 'between legs': 'genitals', 'crotch focus': 'genitals',
   anus: 'anus', asshole: 'anus', 'anus focus': 'anus',
   ass: 'ass', butt: 'ass', buttocks: 'ass', 'ass focus': 'ass',
@@ -205,7 +205,7 @@ const TAG_FRAMES: ReadonlyArray<[RegExp, FrameName]> = [
   [/^(?:mouth focus|lip focus|lips focus|tongue focus)$/, 'mouth'],
   [/^(?:breast focus|chest focus|back focus|pectoral focus)$/, 'chest'],
   [/^armpit focus$/, 'armpits'],
-  [/^(?:navel focus|belly focus|stomach focus)$/, 'belly'],
+  [/^(?:navel focus|midriff focus|belly focus|stomach focus)$/, 'belly'],
   [/^hip focus$/, 'lower'],
   [/^(?:crotch focus|pussy focus|penis focus|crotch|between legs)$/, 'genitals'],
   [/^anus focus$/, 'anus'],
@@ -295,7 +295,7 @@ export function closeupView(base: unknown, action?: unknown): Frame {
 }
 
 // The tag that closes in on a spot.
-const SPOT_FOCUS: Record<FrameSpot, string> = { eyes: 'eye focus', mouth: 'mouth focus', armpits: 'armpit focus', belly: 'navel focus', genitals: 'crotch focus', anus: 'anus focus', ass: 'ass focus', thighs: 'thigh focus' };
+const SPOT_FOCUS: Record<FrameSpot, string> = { eyes: 'eye focus', mouth: 'mouth focus', armpits: 'armpit focus', belly: '2::midriff focus::', genitals: 'crotch focus', anus: 'anus focus', ass: 'ass focus', thighs: 'thigh focus' };
 
 /**
  * The Danbooru tags that draw a view: what a tagger used to write itself (`close-up`, `upperbody`) for a comic cut,
@@ -308,11 +308,11 @@ export function framingTags(frame: Frame | null, caption = ''): string {
   const spots = [...(frame.only?.values() || [])].flatMap(set => [...set]);
   const torso = whole('upper') && (frame.parts.has('face') || frame.parts.has('hair'));
   // Neck down: the whole body less its head (not the viewpoint person's, whose head is never drawn anyway).
-  if (whole('upper') && whole('lower') && !torso && !frame.pov) tags.push('head out of frame');
+  if (whole('upper') && whole('lower') && !torso && !frame.pov) tags.push('torso', 'waist', 'hips', 'legs');
   else if (whole('lower') && torso) tags.push(whole('feet') ? '' : 'cowboy shot');
   else if (torso) tags.push(frame.names.includes('onlyUpper') ? '2::upper body of frame::' : 'upper body');
   else if (whole('lower')) tags.push('lower body');
-  else if (whole('upper')) tags.push('close-up', 'chest focus');
+  else if (whole('upper')) tags.push('close-up', '2::chest focus::');
   // A spot is closed in on, whatever is joined to it (`mouth, hair`): a portrait would bring the eyes back.
   else if (spots.length) tags.push('close-up');
   else if (whole('face')) tags.push('close-up', 'face focus');
@@ -320,6 +320,7 @@ export function framingTags(frame: Frame | null, caption = ''): string {
   else if (whole('feet')) tags.push('close-up', 'foot focus');
   else if (whole('hands')) tags.push('close-up', 'hand focus');
   tags.push(...spots.map(spot => SPOT_FOCUS[spot]));
+  if (spots.includes('belly')) tags.push('2::midriff::', 'waist', 'hips');
   if (frame.back) tags.push('from behind');
   const existing = new Set(splitTagTokens(caption).map(tagWord));
   return tags.filter(tag => tag && !existing.has(tagWord(tag))).join(', ');
@@ -361,6 +362,7 @@ const plainLook = (tag: unknown): string => cleanText(tag, 200).toLowerCase()
 export function wornPart(tag: unknown, slot: 'upper' | 'lower'): FramePart {
   const text = plainLook(tag);
   if (!text) return slot;
+  if (/\bon (?:the |her |his |their )?head$/.test(text)) return 'hair';
   if (/^hair (ornament|ribbon|bow|flower|band|tie|bobbles|bell|stick|tubes?)\b/.test(text) || /\bhair ornament$/.test(text)) return 'hair';
   if (/\b(animal|cat|fox|dog|wolf|rabbit|bunny|elf|pointy|horse|cow|bear|mouse|tiger) ears$/.test(text)) return 'hair';
   const last = text.split(' ').pop()!;
@@ -380,6 +382,14 @@ function keepTokens(tags: unknown, keep: (tag: string) => boolean): string {
     const kept = keepTokens(group[2], keep);
     return kept ? [`${group[1]}::${kept}::`] : [];
   }).join(', ');
+}
+
+// Older actions may still name the crop. Read it for framing, then omit it from the rendered caption.
+export function torsoCropTags(tags: string): string {
+  return keepTokens(tags, tag => {
+    const part = wornPart(tag, 'upper');
+    return part !== 'hair' && part !== 'face' && tagWord(tag) !== 'head out of frame';
+  });
 }
 
 /** The worn tags of `slot` (상의 or 하의) that this framing shows. No frame: all of them, as written. */

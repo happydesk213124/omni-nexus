@@ -125,7 +125,7 @@ test('퀄리티 향상: its text, and about how many tokens it adds', () => {
   // penetration in every later shot, 11 keeps the crop in the character action.
   assert.match(quality.text, /^9 Posture: each character's action requires one posture tag/m);
   assert.match(quality.text, /never dropped for lack of key\.$/m);
-  assert.match(quality.text, /^11 Head off-frame → own action: "head out of frame"\.$/m);
+  assert.match(quality.text, /^11 Describe only visible body regions\. Define crop boundaries by the first and last visible body parts\.$/m);
   assert.match(quality.text, /else "looking at another" or "looking at girl"/);
   assert.doesNotMatch(quality.text, /looking at brown hair|natural and other people's actions/);
   assert.match(quality.text, /"only upper" = strict waist crop; "upper" = bottoms may show/);

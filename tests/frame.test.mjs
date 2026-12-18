@@ -104,7 +104,7 @@ test('a framing sends the saved looks of what it shows, and nothing of the rest'
   const shot = frame => caption(woman, { action: 'arms crossed', expression: 'smile', frame });
   const chest = shot('chest');
   assert.ok(has(chest, 'girl', 'pale skin', 'slender', 'large breasts', 'white shirt', 'black jacket', 'necklace', 'arms crossed'), chest);
-  assert.ok(hasNone(chest, 'silver hair', 'ponytail', 'red eyes', 'freckles', 'smile', 'thighs', 'tail', 'skirt', 'pantyhose', 'boots', 'gloves', 'glasses', 'hat'), chest);
+  assert.ok(hasNone(chest, 'silver hair', 'red eyes', 'freckles', 'smile', 'thighs', 'tail', 'skirt', 'pantyhose', 'boots', 'gloves', 'glasses', 'hat'), chest);
   assert.ok(has(chest, '24yo', '165cm'), 'height and age go with a body');
   // A face sends the top too (its shoulders show: without it they were drawn bare), and of the body nothing more:
   // the tagger's face as face focus does.
@@ -389,7 +389,7 @@ test('a plan: the viewpoint person has no caption and no place in the count; the
     api.setConfig({ ...initial, card: card({}) });
     for (const [frame_tags, comic_gen, active] of [[true, 'off', true], [false, 'on', true], [false, 'off', false]]) {
       api.setConfig({ ...initial, card: card({ frame_tags, comic_gen }) });
-      for (const [frame, tag] of [['upper', 'upper body'], ['only upper', '2::upper body of frame::'], ['hair', 'hair focus'], ['face', 'face focus'], ['chest', 'chest focus']]) {
+      for (const [frame, tag] of [['upper', 'upper body'], ['only upper', '2::upper body of frame::'], ['hair', 'hair focus'], ['face', 'face focus'], ['chest', '2::chest focus::']]) {
         const char = { name: '하린', frame, action: 'standing' };
         const plan = await api.buildGenerationForShot({ shot: {kind: 'illustration', characters: [char]}, roster });
         const prompt = plan.meta.characters[0].prompt;
@@ -585,7 +585,7 @@ test('a close-up of a spot below the neck: its own looks, the clothes of its par
   assert.ok(has(thighs, 'lying'), 'a posture always goes');
   // 성기 태그는 보일 때만: the state adds none of them, the anus included.
   assert.ok(hasNone(api.composeCharacterCaptionTags(spotted, { frame: 'anus', wear_state: 'bottomless' }, { genitals_when_visible: true }), 'anus', 'pussy'));
-  for (const [said, tags] of [['armpits', 'close-up, armpit focus'], ['belly', 'close-up, navel focus'], ['crotch', 'close-up, crotch focus'], ['anus', 'close-up, anus focus'], ['ass', 'close-up, ass focus'], ['thighs', 'close-up, thigh focus'], ['ass, back', 'close-up, ass focus, from behind']]) {
+  for (const [said, tags] of [['armpits', 'close-up, armpit focus'], ['belly', 'close-up, 2::midriff focus::, 2::midriff::, waist, hips'], ['crotch', 'close-up, crotch focus'], ['anus', 'close-up, anus focus'], ['ass', 'close-up, ass focus'], ['thighs', 'close-up, thigh focus'], ['ass, back', 'close-up, ass focus, from behind']]) {
     assert.equal(api.framingTags(api.frameOf(said)), tags, said);
   }
   // Hair that is not on a head goes with where it grows.
@@ -604,15 +604,15 @@ test('body is neck down: everything but the head, and the tagger is told lower i
   const parts = value => [...api.frameOf(value).parts].sort().join(' ');
   assert.equal(parts('body'), 'feet hands lower upper');
   for (const said of ['neck down', 'Head out of frame', 'headless', 'below the neck']) assert.equal(api.frameOf(said).names.join(), 'body', said);
-  // Its clothes top to toe and the body's looks; no hair, eyes or face, no expression; a posture still goes.
+  // Its clothes top to toe and the body's looks; no hair color, eyes or face, no expression; a posture still goes.
   const body = caption(woman, { frame: 'body', action: 'standing, smile, blush, arms crossed' });
   assert.ok(has(body, 'white shirt', 'black jacket', 'black skirt', 'pantyhose', 'brown boots', 'black gloves', 'large breasts', 'thick thighs', 'standing', 'arms crossed'), body);
-  assert.ok(hasNone(body, 'silver hair', 'ponytail', 'red eyes', 'freckles', 'glasses', 'hat', 'smile', 'blush'), body);
-  assert.equal(api.framingTags(api.frameOf('body')), 'head out of frame');
+  assert.ok(hasNone(body, 'silver hair', 'red eyes', 'freckles', 'glasses', 'hat', 'smile', 'blush'), body);
+  assert.equal(api.framingTags(api.frameOf('body')), 'torso, waist, hips, legs');
   // The viewpoint person's body is not a headless one: their head is never drawn anyway.
   assert.equal(api.framingTags(api.frameOf('full, pov')).includes('head out of frame'), false);
   // The rule names body, and says when lower is not the frame.
-  for (const said of ['body: neck down', 'nothing above the navel', 'a posture always goes']) assert.ok(api.frameHowTo().includes(said), said);
+  for (const said of ['body: shoulders to feet', 'lower: hips and legs only', 'a posture always goes']) assert.ok(api.frameHowTo().includes(said), said);
   assert.equal(api.frameHowTo().includes('a posture only with a body'), false, 'the old posture rule is gone');
   // A comic prompt carrying the frame line as shipped before gets the new one in its place, once.
   const old = '- frame = how much of them this cut shows: cowboy, upper, chest, face, lower, feet or hands; a tight close-up names the spot: eyes, mouth, hair, armpits, belly, crotch, anus, ass, thighs. Two may be joined ("mouth, hair"); add back when seen from behind. Omit when the whole body shows. A close-up is a frame, not a cut kind.\n'
@@ -622,7 +622,7 @@ test('body is neck down: everything but the head, and the tagger is told lower i
   assert.equal(now.split('- frame = ').length, 1, 'no obsolete frame line');
   assert.equal(now.split('Vary the frames').length, 2, 'one variety line');
   assert.equal(api.upgradeComicPrompt(now), now, 'once');
-  assert.ok(api.frameHowTo().includes('body: neck down'));
+  assert.ok(api.frameHowTo().includes('body: shoulders to feet'));
 });
 
 test('look resolves within the visible cast of each shot and panel, only when enabled', async () => {
@@ -679,4 +679,26 @@ test('only ask the LLM for counts when automatic person tags are off, including 
       }
     }
   } finally { delete ctx.__INLAY_NATIVE_PROMPTS__; }
+});
+
+test('torso crops keep one weak hairstyle and visible props in both illustration and comic captions', async () => {
+  const initial = api.getConfig();
+  try {
+    api.setConfig({...initial,card:{...initial.card,frame_tags:true}});
+    const roster = [{...woman, hair_style:'silver hair, 1.2::short hair, bob cut::', attire:'shirt, goggles on head, necklace', accessories:'hair ribbon, whistle around neck'}];
+    for (const [frame, cue] of [['body','torso, waist, hips, legs'], ['chest','close-up, 2::chest focus::'], ['belly','close-up, 2::midriff focus::, 2::midriff::, waist, hips']]) {
+      const characters = [{name:woman.name,frame,action:'standing, gasping, head out of frame'}];
+      const comic = {kind:'comic',comic_page:{cuts:[{base:'office',characters:structuredClone(characters)}]}};
+      api.attachInlineComicPages([comic]);
+      for (const plan of [await api.buildGenerationForShot({shot:{characters},roster}), await api.buildComicGenerationForShot({shot:comic,roster})]) {
+        const text = plan.captions[0].prompt;
+        assert.ok(text.includes(cue),text);
+        assert.ok(text.includes('0.5::short hair, bob cut,::'),text);
+        assert.match(text,/necklace/);
+        assert.doesNotMatch(text,/silver hair|goggles|hair ribbon|gasping|head out of frame|red eyes/);
+      }
+    }
+    assert.doesNotMatch(caption(woman,{frame:'lower'}),/ponytail|long hair/);
+    assert.doesNotMatch(api.frameHowTo(),/head out of frame/);
+  } finally { api.setConfig(initial); }
 });

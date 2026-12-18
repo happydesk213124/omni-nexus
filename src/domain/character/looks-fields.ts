@@ -1,3 +1,4 @@
+import { stripCharacterEmphasis } from '../prompt/character-weight';
 /**
  * Roster look slots that used to live only inside `appearance`.
  * Caption still joins them into one NAI line; storage keeps them separate.
@@ -108,6 +109,12 @@ function isColorPhrase(text: string): boolean {
   const words = cleanText(text, 80).toLowerCase().replace(/[_-]+/g, ' ').split(/\s+/).filter(Boolean);
   if (!words.length || words.length > 3) return false;
   return words.every((w) => COLOR_MOD.has(w) || COLOR_WORDS.has(w));
+}
+
+export function croppedHairStyle(raw: unknown): string {
+  const style = splitTagTokens(stripCharacterEmphasis(cleanLookSlot(raw))).filter(tag =>
+    !isColorPhrase(tag.replace(/[_-]/g, ' ').replace(/\s+hair$/i, '')));
+  return style.length ? `0.5::${style.join(', ')},::` : '';
 }
 
 function expandColorTokens(raw: unknown, kind: 'hair' | 'eyes', max: number): string {

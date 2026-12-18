@@ -6,7 +6,7 @@
  * identity, so "holding umbrella" never lands in attire and earrings stay with
  * clothes (not the weapons tab).
  */
-import { dressView, faceTagsInFrame, frameShowsBuild, lookInFrame, resolveView, showsSpot, showsWhole, slotInFrame, withoutBodySpots, wornInFrame, wornLess, type FramePart } from './frame.ts';
+import { dressView, faceTagsInFrame, frameShowsBuild, lookInFrame, resolveView, showsSpot, showsWhole, slotInFrame, torsoCropTags, withoutBodySpots, wornInFrame, wornLess, type FramePart } from './frame.ts';
 import { actsInView } from './act-tags.ts';
 import { BODY_FIELD_PART, normalizeBreastSize, withoutBreastSizeTags, type BodyLookField } from './body-fields.ts';
 
@@ -24,6 +24,7 @@ import { applyInteractionKeys } from '../nai/action-tags.ts';
 import { resolveCharacter } from './roster.ts';
 import { addsToBase, ensureCostumes, expandBaseTokens, resolveCostumeWear } from './costume.ts';import {
   cleanLookSlot,
+  croppedHairStyle,
   formatAgeCaption,
   formatHeightCaption,
   lookSlotMissingFromAppearance,
@@ -473,7 +474,7 @@ export function stripPersonCountTags(tags: unknown): string {
 export function normalizeCharacterCaptionTags(tags: unknown): string {
   const kept: string[] = [];
   const seen = new Set<string>();
-  for (const token of cleanText(tags).split(',')) {
+  for (const token of splitTagTokens(tags)) {
     let t = token.trim();
     if (!t) continue;
     if (PERSON_COUNT_TAG_RE.test(t)) {
@@ -837,7 +838,11 @@ function composeCaption(
     explicitGender,
   );
   const ageCap = options.character_age === false || !build ? '' : formatAgeCaption(shot?.age ?? stored?.age);
-  const hairStyle = inView('hair') ? cleanLookSlot(stored?.hair_style, 400) : '';
+  const cropped = frame && !frame.pov && !inView('hair') && !inView('face')
+    && (showsWhole(frame, 'upper') || frame.only?.get('upper')?.has('belly'));
+  const crop = (tags: string) => cropped ? torsoCropTags(tags) : tags;
+  const hairStyle = inView('hair') ? cleanLookSlot(stored?.hair_style, 400)
+    : cropped ? croppedHairStyle(crop(cleanLookSlot(stored?.hair_style))) : '';
   // An expression is on a face: with the face out of frame it would draw one in.
   const faceTags = inView('face') ? joinTags(
     showsSpot(frame, 'eyes') ? shot?.eye_expression : '',
@@ -853,12 +858,12 @@ function composeCaption(
   // hips; a posture always goes. A contact verb is held back only for the hips: it is said by both people of a pair.
   const bodySlots = joinTags(
     showsSpot(frame, 'eyes') ? shot?.gaze : '', shot?.pose, shot?.left_hand, shot?.right_hand,
-    actsInView(inFrame(interaction.action), frame),
+    actsInView(crop(inFrame(interaction.action)), frame),
   );
   const contactTags = actsInView(interaction.tags, frame, ['lower']);
   const sexTags = actsInView(shot?.sex, frame);
   const savedOnly = (tags: string): string => seenOnly ? withoutGenitals(tags) : tags;
-  const weapons = weapon ? savedOnly(wrapWearCatalogTags(accessories, wearState)) : '';
+  const weapons = weapon ? crop(savedOnly(wrapWearCatalogTags(accessories, wearState))) : '';
   const nudeAcc = wearStateNeedsAnatomyAccessories(wearState)
     ? lookInFrame(savedOnly(nudeAnatomyTagsFromAccessories(accessories)), frame)
     : '';
@@ -874,7 +879,7 @@ function composeCaption(
     return kept ? [`${group[1]}::${kept}::`] : [];
   }).join(', ');
   // The 외형 slot holds a whole body in one line: of it, what sits on a part out of frame stays behind (frame.ts).
-  const framed = (tags: string): string => looks ? lookInFrame(tags, looks) : tags;
+  const framed = (tags: string): string => looks ? lookInFrame(crop(tags), looks) : tags;
   // The size slot is the one that says it: `large breasts` left in 외형 beside a `small breasts` slot draws neither.
   const sized = (tags: string): string => breastSize ? withoutBreastSizeTags(tags) : tags;
   const storedAppearance = framed(sized(syncGenderIntoAppearance(visibleAppearance(stored?.appearance), explicitGender)));
