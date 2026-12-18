@@ -9,6 +9,12 @@ import {
   applySettingsResetKeeps,
 } from "../.test-build/settings-schema.mjs";
 
+test('correct only the original dynamic view suffix, preserving custom and empty values', () => {
+  const suffix = fixed_prompt_suffix => migrateSettings({card: {fixed_prompt_suffix}}).card.fixed_prompt_suffix;
+  assert.equal(suffix('dutch angle, dyanmic veiw,'), 'dutch angle, dynamic view,');
+  for (const custom of ['', 'dutch angle, dyanmic veiw, action scene']) assert.equal(suffix(custom), custom);
+});
+
 test('studio coordinate visibility preserves explicit off through migration and export/import', () => {
   assert.equal(migrateSettings({ card: {} }).card.studio_coords_visible, true);
   for (const [value, expected] of [[false, false], ['false', false], [0, false], [true, true], ['on', true]]) {

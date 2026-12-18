@@ -285,7 +285,7 @@
     "char_ref_fidelity": 1,
     "char_ref_image_type": "character&style",
     "fixed_prompt_prefix": "",
-    "fixed_prompt_suffix": "dutch angle, dyanmic veiw,",
+    "fixed_prompt_suffix": "dutch angle, dynamic view,",
     "viewer_minimize_mode": "buttons",
     "picture_window": "off",
     "unified_chat_priority": false,

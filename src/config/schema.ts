@@ -410,6 +410,7 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
   }
   // Always-on fixed prompt wrappers (empty = unused). Cap keeps settings JSON lean.
   card.fixed_prompt_prefix = String(card.fixed_prompt_prefix ?? '').trim().slice(0, 8000);
+  if (card.fixed_prompt_suffix === 'dutch angle, dyanmic veiw,') card.fixed_prompt_suffix = 'dutch angle, dynamic view,';
   card.fixed_prompt_suffix = String(card.fixed_prompt_suffix ?? '').trim().slice(0, 8000);
   card.secondary_preset_id = String(card.secondary_preset_id ?? '').trim().slice(0, 120);
   const flagOn = (raw: unknown, fallback: boolean): boolean => {
