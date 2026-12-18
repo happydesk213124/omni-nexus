@@ -86,7 +86,12 @@ test('퀄리티 향상 reworded: a note still in its older wording, letter for l
   const section = api.authorNotePresetExamples().find(row => row.id === 'example-quality-section');
   for (const preset of [{ id: 'example-quality', text: fresh }, section]) {
     assert.match(preset.text, /"upper" = head to waist.*"only upper" = tight upper-body crop above the waist/);
-    const previousUpper = preset.text.replace(/^- Frames on: .*$/m, '- Frames on: "only upper" = strict waist crop; "upper" = bottoms may show.');
+    assert.match(preset.text, /frame covers everything visible/);
+    const lastUpper = preset.text.replace(/^- Frames on: .*$/m, '- Frames on: "upper" = head to waist. "only upper" = tight upper-body crop above the waist.');
+    await start(lastUpper, { custom: '', selected: preset.id });
+    assert.equal(await api.refreshPickedExampleNote(), true);
+    assert.equal(await api.getPrompt('author_note'), preset.text);
+    const previousUpper = lastUpper.replace(/^- Frames on: .*$/m, '- Frames on: "only upper" = strict waist crop; "upper" = bottoms may show.');
     await start(previousUpper, { custom: '', selected: preset.id });
     assert.equal(await api.refreshPickedExampleNote(), true);
     assert.equal(await api.getPrompt('author_note'), preset.text);

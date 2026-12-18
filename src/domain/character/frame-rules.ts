@@ -9,19 +9,16 @@
 export function frameHowTo(): string {
   return [
     '## Frame (per character, per shot or comic cut)',
-    '`frame`: which part of that person is inside the picture. Look at where the picture cuts them and pick the one value that covers everything of them that shows:',
-    '- full: head to feet (the default: leave the key out).',
-    '- cowboy: head to thighs, feet cut off.',
-    '- upper: standard upper-body shot, head to waist.',
-    '- only upper: tight upper-body crop above the waist.',
-    '- face: head and shoulders only (a face close-up, a portrait).',
-    '- body: shoulders to feet, emphasizing torso, waist and legs.',
-    '- chest: shoulders to waist, chest in focus. belly: below chest to hips, midriff in focus.',
-    '- lower: hips and legs only. For a wider crop use body (shoulders to feet) or cowboy (head to thighs).',
-    '- feet, hands: only those.',
-    'A tight close-up names the spot instead: eyes, mouth, hair, armpits, belly, crotch, anus, ass, thighs. Two may be joined ("chest, hands"; "mouth, hair"). Add back when they are seen from behind and their face does not show ("upper, back").',
-    'The app adds framing tags, visible looks and clothes (face keeps the top), an expression only with the face in, an act between the legs only with the hips in; a posture always goes. So name the frame the picture really has, and widen it when more must be seen (breast sucking during sex that should still show the sex: "cowboy" or "body", not "chest"). Unsure: leave it out, and everything is sent.',
-    'Keep camera angle and perspective. Describe visible regions and crop boundaries in natural. Use frame for framing, action for visible acts and posture.',
+    'Choose the camera first. For each person, set frame by the first and last visible body parts. Include everything visible, regardless of the action or point of interest.',
+    '- full: head to feet (default, omit frame). cowboy: head to thighs, feet outside.',
+    '- upper: head to waist. only upper: tight upper-body crop above the waist, head included.',
+    '- face: head and shoulders only.',
+    '- body: shoulders to feet only when the entire head is outside the picture and both torso and legs show. A visible head from behind still counts as a head.',
+    '- chest: shoulders to waist only, entire head and hips outside. belly: below chest to hips only.',
+    '- lower: hips and legs only, torso outside. feet: feet alone. hands: hands alone.',
+    'Use a detail frame only when the crop isolates it: eyes, mouth, hair, armpits, belly, crotch, anus, ass, thighs. Combine separate visible parts ("chest, hands"; "mouth, hair"). Add back for a rear view ("upper, back").',
+    'Example: head to waist while holding a cup → "upper". Only fingers around the cup → "hands". If unsure, omit frame.',
+    'Match natural to the visible boundaries. Put visible acts in action. For ordinary characters a posture always goes in action.',
   ].join('\n');
 }
 
@@ -34,7 +31,7 @@ export function povHowTo(): string {
     '## POV (per shot or comic cut)',
     'For first person put "pov" in camera (comic: cut base) AND include exactly one viewer in that shot or cut’s characters[], even when invisible. Use their exact roster name.',
     'Example (A sees B): {"characters":[{"name":"B","frame":"cowboy"},{"name":"A","frame":"pov"}]}. Replace A and B with actual names.',
-    'Viewer frame: "pov" if unseen. If visible, specify the parts: "hands, pov", "upper, pov" (waist visible), "only upper, pov" (above the waist), "body, pov" (shoulders to feet), "lower, pov", "feet, pov", "thighs, pov", "mouth, pov"; combine as needed.',
+    'Viewer frame: "pov" if unseen. Otherwise list only parts actually inside the shot: "hands, pov", "upper, pov" (waist visible), "only upper, pov" (above the waist), "body, pov" (torso and legs visible together), "lower, pov", "feet, pov", "thighs, pov", "mouth, pov"; combine as needed.',
     'For the viewer only: action describes visible movement, omit posture, looks, gaze and dialogue. In natural call them the viewer. Others look at viewer only for eye contact. Over-the-shoulder is third person: use "upper, back" for the foreground person instead of pov.',
   ].join('\n');
 }
