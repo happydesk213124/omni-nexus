@@ -6,7 +6,7 @@ let pendingOrShown = false;
 
 // Mark the displayed sheet once, covering X, backdrop, Back and either shortcut.
 export async function offerUpdateNotice(openAtHome: () => boolean): Promise<void> {
-  if (VERSION !== '2.2.1' || pendingOrShown) return;
+  if (!['2.2.1', '2.2.2'].includes(VERSION) || pendingOrShown) return;
   pendingOrShown = true;
   try {
     if (await psGet(KEY)) return;
