@@ -178,6 +178,31 @@ test('separately planned comic pages inherit cut changes over provisional cast d
   for(const prompt of prompts)assert.match(prompt,/1\.5::partially bottomless::/);
 });
 
+for (const schedule of ['wait_taggers', 'overlap']) {
+  test(`illustration inherits final comic cut unless explicitly redressed (${schedule})`, async () => {
+    const f = await fixture();
+    Object.assign(f.api.getConfig().card, {comic_gen:'on', comic_gen_ratio:50, comic_llm_batch:'once',
+      comic_schedule:schedule, image_min:2, image_max:2, stream_lines_image_max:2});
+    const cast = ['Sera','Mina'].map(name => ({name}));
+    for (const person of cast) await f.api.upsertCharacter('c', {...person, gender:'girl', age:'25', attire:'white shirt'});
+    const shots = [{line:1, kind:'comic', characters:cast},
+      {line:2, kind:'illustration', characters:[cast[0], {...cast[1], wear_state:'clothed'}]}];
+    const page = {shot_index:1, cuts:[{base:'top', characters:cast},
+      {base:'bottom', characters:cast.map(person => ({...person, wear_state:'top_torn'}))}]};
+    f.host.setLlmReply(JSON.stringify({scenes:[{shots}], pages:[page]}));
+    const job = await f.api.createJob({...f.request, ...(schedule === 'wait_taggers' ? {stream_line_start:1,stream_line_end:2} : {})});
+    await f.wait(job.job_id, j => j.progress.phase === 'waiting_output');
+    const captions = f.host.naiRequests.filter(r => r.kind === 'generate')
+      .map(r => r.body.parameters.v4_prompt.caption.char_captions.map(c => c.char_caption));
+    await f.commit(job.job_id);
+    await f.wait(job.job_id, j => j.state === 'done');
+    assert.equal(captions.length, 2);
+    const illustration = captions.find(c => c.length === 2);
+    assert.match(illustration[0], /2::torn top::/);
+    assert.doesNotMatch(illustration[1], /torn top/);
+  });
+}
+
 test('the session note rides the bake write: no chat write of its own once a reply is done',{timeout:15000},async()=>{
   const f=await fixture();Object.assign(f.api.getConfig().card,{stream_inline_tags:true,image_min:3,image_max:3});
   const first='First narrative paragraph long enough for generating images.';

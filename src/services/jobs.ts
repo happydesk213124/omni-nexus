@@ -1243,9 +1243,9 @@ async function runJob(jobId: string): Promise<void> {
       const { costumes, active_costume } = ensureCostumes(rec);
       return costumes[active_costume]?.name ?? active_costume;
     });
-    // Layout needs a wardrobe preview. Keep omitted states on the real comic cast unset
-    // until earlier panels have had a chance to change them.
-    const wearPreview = shots.map(shot => isComicShot(shot)
+    // A provisional outfit must not become an explicit change on a later illustration.
+    const pendingPage = shots.findIndex(shot => isComicShot(shot) && !shotKeepsComicSlots(shot));
+    const wearPreview = shots.map((shot, i) => pendingPage >= 0 && i >= pendingPage
       ? { ...shot, characters: shot.characters?.map(ch => ({ ...ch })) }
       : shot);
     applyWearContinuityToShots(wearPreview, wearPrev);
@@ -1279,8 +1279,14 @@ async function runJob(jobId: string): Promise<void> {
     const done = new Set<number>();
     const inflight = new Set<number>();
     const order = shots.map((_, i) => i);
+    const waitingForWear: number[] = [];
     for (let i = 0; i < shots.length; i += 1) {
-      if (!isComicShot(shots[i])) ready.add(i);
+      const shot = shots[i]!;
+      if (isComicShot(shot)) continue;
+      // Overlap independent illustrations with layout. A missing state may depend on its final cut.
+      if (pendingPage >= 0 && i > pendingPage && shot.characters?.some(ch => !parseWearState(ch?.wear_state))) {
+        waitingForWear.push(i);
+      } else ready.add(i);
     }
     let comicFinished = !shots.some((s) => isComicShot(s));
     let releaseComic: () => void = () => {};
@@ -1308,8 +1314,6 @@ async function runJob(jobId: string): Promise<void> {
           chatSessionId: noteSessionId,
           signal: llmController.signal,
         });
-        applyWearContinuityToShots(shots, wearPrev);
-
         sessionLocation = applyLocationContinuityToShots(shots, sessionLocation);
         if ((!deferred || deferred.committed) && await savesSessionState()) await persistSessionLocation(noteSessionId, locationToSave());
         for (const idx of assigned) ready.add(idx);
@@ -1318,6 +1322,11 @@ async function runJob(jobId: string): Promise<void> {
         if (llmController.signal.aborted) return;
         dbg('job.comic.fail', { message: String((err as Error)?.message || err) }, 'warn');
       } finally {
+        // Even a failed layout must release illustrations with the best available state.
+        if (pendingPage >= 0) {
+          applyWearContinuityToShots(shots, wearPrev);
+          for (const i of waitingForWear) ready.add(i);
+        }
         comicFinished = true;
         releaseComic();
       }

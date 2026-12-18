@@ -724,13 +724,15 @@ test('selected props survive both shot paths and never spill into the next cut',
   assert.match(api.viewpointMainTags(roster[0],{name:woman.name,frame:'hands, pov',accessories:'phone'}),/phone/);
 });
 
-test('both tagging paths ask for visible props instead of a weapon flag', async () => {
+test('both tagging paths explain visible props and clothing changes', async () => {
   ctx.__INLAY_NATIVE_PROMPTS__ = Object.fromEntries(['tagger','format','appearance_inject'].map(k=>[k,readFileSync('prompts/'+k+'.txt','utf8')]));
   try {
     for (const inline of [false,true]) {
       const rules = await api.taggerRules({...api.getConfig().card,costume:true},{imageMin:1,imageMax:1,inline});
       assert.doesNotMatch(rules,/weapon:|wear_state, weapon|wear\/weapon|attire\/bottoms\/accessories/);
       assert.match(rules,/accessories:.*visible props/);
+      assert.match(rules,/FIRST shot or cut.*Otherwise omit wear_state/);
+      assert.match(rules,/shirt rips.*"top_torn, bottom_half".*fully dressed again.*"clothed"/);
     }
   } finally { delete ctx.__INLAY_NATIVE_PROMPTS__; }
 });

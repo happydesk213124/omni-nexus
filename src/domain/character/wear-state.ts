@@ -209,8 +209,13 @@ export function wearStateNeedsAnatomyAccessories(state: WearState): boolean {
  * line word for word has it replaced, and one a user rewrote gets this after it (`upgradeWearRule`).
  */
 const WEAR_CHOICES = 'clothed; top_half/bottom_half/half (opened or pulled aside); top_torn/bottom_torn/torn (ripped); topless/bottomless/completely (off). Each trio means top/bottom/both. Combine different states, e.g. "top_torn, bottom_half". Keep clothing tags. Use completely for naked, never nude.';
-export const WEAR_RULE_TAGGER = '- wear_state: only on change from reference or earlier shots. ' + WEAR_CHOICES;
-export const WEAR_RULE_COMIC = '- wear_state: only on change from previous state or earlier cuts. ' + WEAR_CHOICES;
+const PREVIOUS_TAGGER = '- wear_state: only on change from reference or earlier shots. ' + WEAR_CHOICES;
+export const PREVIOUS_COMIC_WEAR_RULE = '- wear_state: only on change from previous state or earlier cuts. ' + WEAR_CHOICES;
+const WEAR_STEPS = ' Write the full resulting state on that character in the FIRST shot or cut where clothes change, even in close-up. Otherwise omit wear_state and carry it across shots, cuts and pages. '
+  + 'Top / bottom / both: opened or pulled aside = top_half / bottom_half / half; ripped = top_torn / bottom_torn / torn; removed = topless / bottomless / completely. '
+  + 'Example: shirt rips → "top_torn"; then skirt pulled aside → "top_torn, bottom_half"; fully dressed again → "clothed". Keep clothing tags. Use completely for naked, never nude.';
+export const WEAR_RULE_TAGGER = '- wear_state: only on change. Start from the reference for each character.' + WEAR_STEPS;
+export const WEAR_RULE_COMIC = '- wear_state: only on change. Start from the incoming state for each character.' + WEAR_STEPS;
 const PRIOR_TAGGER = '- wear_state: emit only when it changes from the reference or earlier shots. Each half of the body is dressed, half off (clothes still on but opened or pulled aside so the body shows) or off: clothed, top_half, bottom_half, half (both halves half off), topless (top off), bottomless (bottom off), completely (everything off, naked). Halves that differ are written together: "topless, bottom_half". torn is torn clothes. There is no nude: naked is completely, exposed with clothes on is half / top_half / bottom_half. Keep attire tags: generation appends state.';
 const PRIOR_COMIC = '- wear_state = clothed/torn/top_half/bottom_half/half/topless/bottomless/completely (half = clothes on but opened or pulled aside; completely = naked; no nude; "topless, bottom_half" when the halves differ); only on change from previous state or earlier entries for that person.';
 const OLD_RULE_TAGGER = '- wear_state: emit only when it changes from the reference or earlier shots: clothed, torn, topless, bottomless, nude, completely. topless exposes nipples; bottomless exposes penis/pussy by gender; nude is partial undress/draping or exposed nipples/genitals; completely is fully undressed with nothing worn. Keep attire tags: generation appends state. Legacy nude 0–3 applies only without wear_state.';
@@ -220,6 +225,8 @@ const OLD_RULE_COMIC = '- wear_state = clothed/torn/topless/bottomless/nude/comp
 export function upgradeWearRule(prompt: unknown, kind: 'tagger' | 'comic'): string {
   const text = String(prompt ?? '');
   const [old, rule] = kind === 'tagger' ? [OLD_RULE_TAGGER, WEAR_RULE_TAGGER] : [OLD_RULE_COMIC, WEAR_RULE_COMIC];
+  const previous = kind === 'tagger' ? PREVIOUS_TAGGER : PREVIOUS_COMIC_WEAR_RULE;
+  if (text.includes(previous)) return text.replace(previous, () => rule);
   const prior = kind === 'tagger' ? PRIOR_TAGGER : PRIOR_COMIC;
   if (text.includes(prior)) return text.replace(prior, () => rule);
   if (text.includes(old)) return text.replace(old, () => rule);
