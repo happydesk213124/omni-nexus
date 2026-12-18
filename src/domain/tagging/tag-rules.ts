@@ -21,7 +21,7 @@ export interface TagRule {
 }
 
 const TEXT_MAX = 600;
-export const TAG_RULES_VERSION = 5;
+export const TAG_RULES_VERSION = 6;
 // Leave room for all seven defaults alongside a full pre-update list.
 export const RULES_MAX = 27;
 const text = (value: unknown): string => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, TEXT_MAX);
@@ -36,7 +36,7 @@ export const TAG_RULES_DEFAULT: readonly TagRule[] = normalizeTagRules([
   { id: 'halfBottomMain', title: '하의 반탈의 · 메인', scope: 'main',
     when: 'partially bottomless', add: 'bottomless', drop: '' },
   { id: 'bodyCrop', title: '목 아래 전신', scope: 'character', all: true,
-    when: 'torso, waist, hips, legs', add: 'out of frame, 3::head out of frame, no head::', drop: '' },
+    when: 'torso, waist, hips, legs', add: '3::out of frame::, 3::head out of frame, no head::', drop: '' },
   { id: 'torsoCrop', title: '가슴 확대', scope: 'character',
     when: 'chest focus', add: 'out of frame', drop: '' },
   { id: 'bellyCrop', title: '배 확대', scope: 'character',
@@ -74,6 +74,13 @@ export function migrateTagRules(raw: unknown, version: unknown): TagRule[] {
   if (!Array.isArray(raw)) return defaults();
   const list = normalizeTagRules(raw);
   if (Number(version) >= TAG_RULES_VERSION) return list;
+  const body = list.find(rule => rule.id === 'bodyCrop');
+  if (body) {
+    const current = TAG_RULES_DEFAULT.find(rule => rule.id === 'bodyCrop')!;
+    const previous = { ...current, add: 'out of frame, 3::head out of frame, no head::' };
+    if (body.title === current.title && ruleSignature(body) === ruleSignature(previous)) body.add = current.add;
+  }
+  if (Number(version) >= 5) return list;
   // Version 4 already filled missing defaults. Split the unchanged pair in place only.
   const shared = list.findIndex(rule => rule.id === 'torsoCrop' && rule.title === '가슴 · 배 확대'
     && ruleSignature(rule) === ruleSignature({id:'torsoCrop', when:'chest focus, midriff focus',

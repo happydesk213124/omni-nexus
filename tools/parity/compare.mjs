@@ -529,7 +529,7 @@ function expectedAssetChange(a,b,at) {
   // tests/tag-rules asserts what the rules do to a request. No scenario picture holds a tag that rule looks for,
   // so every prompt in this run is still compared as it was.
   // Marks the one-time upgrade so deleting a built-in rule stays effective after restart.
-  if (/\.value\.(?:settings|json)\.card\.tag_rules_version$/.test(at)) return a === undefined && b === 5;
+  if (/\.value\.(?:settings|json)\.card\.tag_rules_version$/.test(at)) return a === undefined && b === 6;
   if (/\.value\.(?:settings|json)\.card\.tag_rules$/.test(at)) return a === undefined && Array.isArray(b) && b.length === 7 && b.map(rule => rule?.id).join(',') === 'nsfw,maleBulge,halfBottom,halfBottomMain,bodyCrop,torsoCrop,bellyCrop';
   // WebP 무손실 is new and opt-in: a ComfyUI marker ([[webp_lossless]]) 1.x had no setting for. settings.image_output
   // asserts it starts off, saves and exports; tests/comfy-regions asserts it reaches the workflow as a boolean.

@@ -51,7 +51,7 @@ test('saved rules: a fresh install and settings from before have the nsfw rule; 
   const fresh = api.migrateSettings(structuredClone(api.DEFAULT_CONFIG));
   assert.deepEqual(fresh.card.tag_rules.map(rule => [rule.id, rule.add]), [
     ['nsfw', 'nsfw'], ['maleBulge', ''], ['halfBottom','bottomless'], ['halfBottomMain','bottomless'],
-    ['bodyCrop','out of frame, 3::head out of frame, no head::'], ['torsoCrop','out of frame'], ['bellyCrop','2::out of frame::']
+    ['bodyCrop','3::out of frame::, 3::head out of frame, no head::'], ['torsoCrop','out of frame'], ['bellyCrop','2::out of frame::']
   ]);
   assert.equal(api.applyTagRules(fresh.card.tag_rules, '1girl, nipples', []).main, '1girl, nipples, nsfw');
   assert.equal(api.applyTagRules(fresh.card.tag_rules, '1girl, dress', []).changed, false, 'nothing is dropped by the rule a fresh install has');
@@ -174,7 +174,7 @@ test('crop rules stay per character and preserve the weighted group on repeat', 
   const main = 'pov jeans boy legs, 1.5::partially bottomless::';
   const out = api.applyTagRules(api.TAG_RULES_DEFAULT, main, [body, chest, belly, 'face focus', 'torso']);
   assert.equal(out.main, main+', bottomless');
-  assert.deepEqual(out.captions, [body+', out of frame, 3::head out of frame, no head::',
+  assert.deepEqual(out.captions, [body+', 3::out of frame::, 3::head out of frame, no head::',
     chest+', out of frame', belly+', 2::out of frame::', 'face focus', 'torso']);
   assert.equal(api.applyTagRules(api.TAG_RULES_DEFAULT, out.main, out.captions).changed, false);
 });
@@ -220,4 +220,17 @@ test('upgrade splits only the stock chest and belly rule, keeping the switch and
   assert.deepEqual(migrate([old],3).tag_rules.filter(r=>r.when.includes('midriff')), [split.tag_rules[1]]);
   split.tag_rules.pop();
   assert.deepEqual(api.migrateSettings({card:split}).card.tag_rules,split.tag_rules);
+});
+
+test('body crop upgrade weights both groups once and respects edited, disabled and deleted rules', () => {
+  const current = api.TAG_RULES_DEFAULT.find(r=>r.id==='bodyCrop');
+  const old = {...current,add:'out of frame, 3::head out of frame, no head::'};
+  for (const version of [4,5]) {
+    const upgrade = rules => api.migrateTagRules(rules,version);
+    assert.deepEqual(upgrade([old]),[current]);
+    assert.deepEqual(upgrade([{...old,off:true}]),[{...current,off:true}]);
+    const edited = {...old,add:'my crop'};
+    assert.deepEqual(upgrade([edited]),[edited]);
+    assert.deepEqual(upgrade([]),[]);
+  }
 });

@@ -169,7 +169,7 @@ export async function runScenario(N, handles) {
     return {defaults:Array.isArray(initial) && initial.length===7 &&
       initial[2].scope==='character' && initial[2].wear?.[0]==='bottom_half' && initial[3].scope==='main' &&
       initial.slice(2,4).every(rule => rule.when==='partially bottomless' && rule.add==='bottomless') &&
-      initial[4].all && initial[4].when==='torso, waist, hips, legs' && initial[4].add==='out of frame, 3::head out of frame, no head::' &&
+      initial[4].all && initial[4].when==='torso, waist, hips, legs' && initial[4].add==='3::out of frame::, 3::head out of frame, no head::' &&
       initial[5].when==='chest focus' && initial[5].add==='out of frame' &&
       initial[6].when==='midriff focus' && initial[6].add==='2::out of frame::' &&
       initial[1].id==='maleBulge' && initial[1].scope==='character' && initial[1].gender==='m' && initial[1].when==='*bulge' && JSON.stringify(initial[1].wear)==='["bottom_half"]' && initial[1].remove==='*bulge' && initial[0].id==='nsfw' && initial[0].add==='nsfw' && initial[0].drop==='',
