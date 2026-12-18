@@ -68,19 +68,17 @@ export function layerFilter(person: Person, options: unknown, visible: ReturnTyp
   return filter;
 }
 
+export function underwearLabel(person: Person, enabled: boolean | undefined): string {
+  if (!enabled || !person || !hasUnderwear(person)) return '';
+  const registered = pieces(!!person.underwear_top, !!person.underwear_bottom);
+  const wear = parseWearState(person.wear_state) || 'clothed';
+  const worn = retained(person, person.underwear, undefined, wear, wear);
+  return 'UW:' + registered + (registered === worn ? '' : '/' + worn);
+}
+
 export function underwearPrompt(people: Person[], enabled: boolean | undefined): string {
-  if (!enabled) return '';
-  const lines = new Set<string>();
-  for (const person of people) {
-    if (!person || !hasUnderwear(person)) continue;
-    const wear = parseWearState(person.wear_state) || 'clothed';
-    const worn = retained(person, person.underwear, undefined, wear, wear);
-    lines.add([person.name, person.underwear_top && 'top=' + person.underwear_top, person.underwear_bottom && 'bottom=' + person.underwear_bottom, 'currently worn=' + worn].filter(Boolean).join(' | '));
-  }
-  return lines.size ? [
-    'Only for these people: wear_state describes OUTER clothing. Set characters[].underwear (also per cut or POV) to all pieces still worn, even hidden: top/bottom/both/none. Omit to keep. Removing pants alone keeps underwear. Fully naked: wear_state=completely, underwear=none. When dressing, put matching underwear back first unless stated otherwise. The renderer adds visible pieces automatically. Describe only visible layers.',
-    ...lines,
-  ].join('\n') : '';
+  if (!enabled || !people.some(hasUnderwear)) return '';
+  return 'UW:registered[/worn] (default all worn). wear_state=outer clothes. UW only: characters[].underwear=top/bottom/both/none, including hidden. Omit if unchanged. Removing outerwear keeps UW. Naked: completely + none. Restore UW when dressing unless specified.';
 }
 
 export function advanceLayer(person: Person, prior: { wear?: unknown; underwear?: unknown } | undefined,

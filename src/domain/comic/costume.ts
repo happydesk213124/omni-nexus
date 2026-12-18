@@ -4,7 +4,7 @@
  */
 import type { CharacterRecord } from '../../core/types.ts';
 import { cleanText } from '../../core/util/text.ts';
-import { ensureCostumes, resolveCostumeIndex, resolveCostumeFields } from '../character/costume.ts';
+import { propLabel, ensureCostumes, resolveCostumeIndex, resolveCostumeFields } from '../character/costume.ts';
 import { formatWearStateForPrompt } from '../character/wear-state.ts';
 
 export type ComicCostumeMode = 'named' | 'raw' | 'fallback';
@@ -55,12 +55,12 @@ export function formatComicNowWearingBlock(opts: {
 } = {}): string {
   const costume = cleanText(opts.costumeName, 200) || 'default';
   const wear = formatWearStateForPrompt(opts.wearState);
-  const acc = cleanText(opts.accessories, 400);
+  const acc = propLabel(opts.accessories);
   return [
     `now_wearing: ${costume}`,
     `wear_state: ${wear}`,
-    ...(acc ? [`available props: ${acc}`] : []),
-  ].join('\n');
+    acc,
+  ].filter(Boolean).join(' | ');
 }
 
 /** Full catalog for the comic LLM (reference only — not pasted into NAI). */

@@ -573,7 +573,7 @@ test('the chat model gets this chat\'s people, most recently named first, with t
   assert.notEqual(order[2],'예원','예원, three replies back, is not read');
   assert.equal(order.length,20,'twenty at most');
   assert.ok(!order.includes(names.at(-1)),'the rest wait their turn');
-  assert.match(state,/- 하나 — looks saved \| costumes: default\[0\][^;]*; swim\[1\] 수영복 props: towel, bag\n/,'costume names, notes and equipment choices');
+  assert.match(state,/- 하나 — looks saved \| costumes: default\[0\][^;]*; swim\[1\] 수영복 props:towel,bag\n/,'costume names, notes and equipment choices');
   // The default worn, clothed, goes without saying: the heading says it once, a line only when it is otherwise.
   assert.match(state,/Unless a line says otherwise: costume default\[0\], wear_state=clothed\.\n/);
   assert.match(state,/\n- 민아 — looks saved\n/,'one costume, the default, clothed: the name alone');
@@ -590,12 +590,16 @@ test('the chat model gets this chat\'s people, most recently named first, with t
   assert.deepEqual(kept.slice(0,4).map(id=>roster.find(c=>c.id===id)?.name),['채원','민지','하나','민아'],'saved in this chat\'s note once a reply is done');
   assert.equal(f.api.inlineTagStatus().last.startsWith('inserted'),true);
   // This chat's outfits: whoever a line above dresses is not said again, the rest only when not clothed in the default.
-  const wear={[hana.id]:{name:'하나',wear:'nude'}};
+  f.api.getConfig().card.underwear_enabled = true;
+  await f.api.upsertCharacter('c',{id:hana.id,name:'하나',underwear_top:'red bra',underwear_bottom:'white panties'});
+  const wear={[hana.id]:{name:'하나',wear:'nude',underwear:'top'}};
   for(const c of roster.filter(c=>!order.includes(c.name)))wear[c.id]={name:c.name,wear:'topless'};
   await f.api.setSessionAuthorNote(sid,{wear,costumes:{[hana.id]:{name:'하나',scope:'',costume:'swim'}}});
   ({state}=await say('하나가 웃었다.','민아가 손을 흔들었다.'));
   const [lines,outfits='']=state.split("# Reference: this chat's outfits (people not in the list above)\n");
-  assert.match(lines,/\n- 하나 — looks saved \| costumes: [^\n]*swim\[1\] 수영복 props: towel, bag \| wearing swim\[1\] \| wear_state=half\n/,'her line says what she wears now (a saved nude is half off, both halves)');
+  assert.match(lines,/\n- 하나 — looks saved \| costumes: [^\n]*swim\[1\] 수영복 props:towel,bag \| UW:both\/top \| wearing swim\[1\] \| wear_state=half\n/,'her line says what she wears now (a saved nude is half off, both halves)');
+  assert.doesNotMatch(state,/white panties|red bra/);
+  assert.equal(state.match(/UW:registered/g)?.length,1);
   assert.doesNotMatch(outfits,/- 하나:/,'said once, on her line');
   const listed=[...lines.matchAll(/^- (\S+)/gm)].map(m=>m[1]),rest=roster.filter(c=>wear[c.id]&&!listed.includes(c.name));
   assert.ok(rest.length>0,'some beyond the twenty listed');
@@ -1660,6 +1664,10 @@ test('underwear opt-in, comic changes, illustration inheritance and session stat
   const person = await f.api.upsertCharacter('c', { ...saved, name:'Sera' });
   assert.equal(person.underwear_bottom, 'white panties');
   assert.equal((await f.api.listCharacters('c')).find(row => row.id === person.id).underwear_bottom, 'white panties');
+  const main = (await f.api.buildTaggerMessages({...f.request, assistant_text:'Sera and Mina walked home.'}))
+    .map(m => m.content).join('\n');
+  assert.match(main, /Sera.*UW:bottom/);
+  assert.doesNotMatch(main, /white panties|Mina.*UW:/);
   const cast = [{name:'Sera', wear_state:'bottomless'}, {name:'Mina', wear_state:'bottomless'}];
   const shots = [{line:1, kind:'comic', characters:cast},
     {line:2, kind:'illustration', characters:cast}];
@@ -1677,9 +1685,9 @@ test('underwear opt-in, comic changes, illustration inheritance and session stat
   assert.match(comic[1], /bottomless/);
   assert.match(comic[2], /bottomless/);
   assert.match(captions.find(c => c.length === 2)[0], /bottomless/);
-  const asked = JSON.stringify(f.host.llmRequests.map(r => r.messages));
-  assert.match(asked, /Sera . bottom=white panties/);
-  assert.doesNotMatch(asked, /Mina . bottom=/);
+  const asked = f.host.llmRequests.flatMap(r => r.messages.map(m => m.content)).join('\n');
+  assert.match(asked, /Sera.*UW:bottom/);
+  assert.doesNotMatch(asked, /white panties|Mina.*UW:/);
   const note = JSON.parse((await f.chat()).localLore.find(e=>e.comment==='omni.nexus.note').content).note;
   assert.equal(note.wear[person.id].underwear, 'none');
 });

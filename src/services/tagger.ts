@@ -1,4 +1,4 @@
-import { underwearPrompt } from '../domain/character/underwear';
+import { underwearLabel, underwearPrompt } from '../domain/character/underwear';
 import { folderListForLlm } from './folders';
 import { characterFolderNote } from '../domain/character/create';
 import { readModulesDb } from '../storage/host-database';
@@ -39,7 +39,7 @@ import type { FocusCharacterMode, FocusPromptMode } from '../core/types';
 import { activeRoster, characterTriggers, dedupeShotCharacters, matchCharactersInText } from '../domain/character/roster';
 import { characterHasAppearance, characterMaxLimit, formatWearStateForPrompt, normalizePersonTagMode } from '../domain/character/tags';
 import { normalizeEyeColorSlot, normalizeHairColorSlot } from '../domain/character/looks-fields';
-import { ensureCostumes, formatCostumeCatalog } from '../domain/character/costume';
+import { propLabel, ensureCostumes, formatCostumeCatalog } from '../domain/character/costume';
 import {
   assembleLorebookForTagger,
   collectTriggeredLoreKeys,
@@ -227,7 +227,7 @@ export async function collectGenerationAssets(request: TaggerArgs, given: { rost
 
 function formatAppearanceInjectLine(
   c: Partial<CharacterRecord>,
-  opts: { withCostumes?: boolean } = {},
+  opts: { withCostumes?: boolean; uw?: boolean } = {},
 ): string {
   const name = cleanText(c.name, 200);
   const appearance = cleanText(c.appearance || '', 200);
@@ -257,10 +257,12 @@ function formatAppearanceInjectLine(
     if (current && active_costume > 0) parts.push(`active_costume=${current}[${active_costume}]`);
   } else {
     const attire = cleanText(c.attire || costumes[active_costume]?.attire || costumes[0]?.attire || '', 160);
-    const accessories = cleanText(c.accessories || costumes[active_costume]?.accessories || costumes[0]?.accessories || '', 400);
+    const accessories = propLabel(c.accessories || costumes[active_costume]?.accessories || costumes[0]?.accessories);
     if (attire) parts.push(`attire=${attire}`);
-    if (accessories) parts.push(`accessories=${accessories}`);
+    if (accessories) parts.push(accessories);
   }
+  const label = underwearLabel(c, opts.uw);
+  if (label) parts.push(label);
   // The default worn, clothed, goes without saying (the heading says so).
   const wear = formatWearStateForPrompt(c.wear_state);
   if (wear !== 'clothed') parts.push(`wear_state=${wear}`);
@@ -490,12 +492,13 @@ function appearancePayload(
     || card.costume === 1
     || card.costume === '1'
     || card.costume === 'on';
+  const uw = card.underwear_enabled === true;
   const detectedBlock = matchedFilled.length
-    ? matchedFilled.map((c) => formatAppearanceInjectLine(c, { withCostumes })).filter(Boolean).join('\n')
+    ? matchedFilled.map((c) => formatAppearanceInjectLine(c, { withCostumes, uw })).filter(Boolean).join('\n')
     : '(none)';
   const incompleteBlock = matchedIncomplete.length
     ? matchedIncomplete
-      .map((char) => `- ${char.name} (aliases: ${characterTriggers(char).slice(0, 8).join(', ')}) → empty appearance; full looks required in new_characters`)
+      .map((char) => `- ${[char.name, underwearLabel(char, uw)].filter(Boolean).join(' | ')} (aliases: ${characterTriggers(char).slice(0, 8).join(', ')}) → empty appearance; full looks required in new_characters`)
       .join('\n')
     : '(none)';
   const povReference = activePovShare(card) > 0
@@ -512,7 +515,7 @@ function appearancePayload(
   return [
     `## Characters in this message (unless a line says otherwise: ${withCostumes ? 'active_costume [0], ' : ''}wear_state=clothed)`,
     detectedBlock,
-    ...[underwearPrompt([...matched, ...povReference, ...persona], card.underwear_enabled === true)].filter(Boolean),
+    ...[underwearPrompt([...matched, ...povReference, ...persona], uw)].filter(Boolean),
     '',
     '## Incomplete in this message (empty appearance)',
     incompleteBlock,
@@ -521,14 +524,14 @@ function appearancePayload(
       '',
       '## Viewpoint reference (NOT in this message unless the text puts them there)',
       'Read only to know the body of a viewpoint person (see POV). Never add them to a shot for being listed here.',
-      povReference.map((c) => formatAppearanceInjectLine(c)).filter(Boolean).join('\n'),
+      povReference.map((c) => formatAppearanceInjectLine(c, { uw })).filter(Boolean).join('\n'),
     ] : []),
     // A persona often goes unnamed (you, I), so a name match alone would miss them; apart for the same reason as above.
     ...(persona.length ? [
       '',
       '## The user persona (not named in this message; the text may call them you or I)',
       'Add them to a shot only where the text has them in the frame.',
-      persona.map((c) => formatAppearanceInjectLine(c, { withCostumes })).filter(Boolean).join('\n'),
+      persona.map((c) => formatAppearanceInjectLine(c, { withCostumes, uw })).filter(Boolean).join('\n'),
     ] : []),
   ].join('\n');
 }

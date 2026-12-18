@@ -438,6 +438,11 @@ export function applyCostumeContinuityToShots<T extends ShotCostumeLike>(
   return last;
 }
 
+export function propLabel(value: unknown): string {
+  const tags = cleanText(value, 400).replace(/,\s+/g, ',');
+  return tags && tags !== '[base]' ? 'props:' + tags : '';
+}
+
 /** Compact catalog line for LLM inject: `default[0] casual school uniform; swimsuit[1] bikini`. */
 export function formatCostumeCatalog(costumes: CharacterCostume[] | null | undefined): string {
   const { costumes: list } = ensureCostumes({ costumes: costumes || [] });
@@ -445,7 +450,8 @@ export function formatCostumeCatalog(costumes: CharacterCostume[] | null | undef
     .map((c, i) => {
       const note = cleanText(c.note, 60);
       // The tagger picks a costume by what is worn: the body slots would only lengthen every request.
-      const clothes = COSTUME_FIELDS.filter(k => !(BODY_LOOK_FIELDS as readonly string[]).includes(k)).map(k => c[k] && c[k] !== '[base]' ? `${k}:${cleanText(c[k], k === 'accessories' ? 400 : 80)}` : '').filter(Boolean).join(' / ');
+      const clothes = COSTUME_FIELDS.filter(k => !(BODY_LOOK_FIELDS as readonly string[]).includes(k))
+        .map(k => k === 'accessories' ? propLabel(c[k]) : c[k] && c[k] !== '[base]' ? `${k}:${cleanText(c[k], 80)}` : '').filter(Boolean).join(' / ');
       return [ `${c.name}[${i}]`, note, clothes].filter(Boolean).join(' ');
     })
     .join('; ');

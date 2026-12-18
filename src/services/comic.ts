@@ -1,4 +1,4 @@
-import { underwearPrompt } from '../domain/character/underwear';
+import { underwearLabel, underwearPrompt } from '../domain/character/underwear';
 import { gazeRule, SHOT_PROPS_RULE } from '../domain/character/prompt-template';
 /**
  * Second LLM: comic pages for shots the first tagger marked kind=comic.
@@ -24,7 +24,7 @@ import { getPrompt } from './settings.ts';
 import { comicNaturalInstruction } from '../domain/comic/natural.ts';
 import { activePovShare, povShareRule } from '../domain/character/pov-share';
 import { comicPovHowTo, frameHowTo, upgradeComicPrompt } from '../domain/character/frame-rules';
-import { ensureCostumes } from '../domain/character/costume';
+import { propLabel, ensureCostumes } from '../domain/character/costume';
 import { upgradeWearRule } from '../domain/character/wear-state';
 
 function rosterBlock(
@@ -33,6 +33,7 @@ function rosterBlock(
   shotChars: Array<{ name?: unknown; costume?: unknown; wear_state?: unknown; underwear?: string }> = [],
 ): string {
   const blocks: string[] = [];
+  const uw = getConfig().card.underwear_enabled;
   const people: Partial<CharacterRecord>[] = [];
   const seen = new Set<string>();
   for (const raw of names) {
@@ -41,7 +42,8 @@ function rosterBlock(
     seen.add(name.toLowerCase());
     const rec = resolveCharacter(name, roster);
     const shot = shotChars.find((c) => cleanText(c?.name, 200).toLowerCase() === name.toLowerCase());
-    if (rec) people.push({ ...rec, name, underwear: shot?.underwear ?? rec.underwear });
+    const person = rec && { ...rec, underwear: shot?.underwear ?? rec.underwear };
+    if (person) people.push(person);
     const wear = resolveComicSlotCostume(rec || {}, shot?.costume);
     const now = formatComicNowWearingBlock({
       costumeName: wear.name,
@@ -49,12 +51,12 @@ function rosterBlock(
       accessories: wear.accessories,
     });
     const choices = ensureCostumes(rec || {}).costumes.map(c => {
-      const props = c.name !== wear.name && cleanText(c.accessories, 400);
-      return props ? `${c.name} (props: ${props})` : c.name;
+      const props = c.name !== wear.name && propLabel(c.accessories);
+      return props ? `${c.name} (${props})` : c.name;
     });
-    blocks.push(`## ${name}${cleanText(rec?.gender, 20) ? ` (${cleanText(rec?.gender, 20)})` : ''}\n${now}\ncostumes: ${choices.join(', ')}`);
+    blocks.push(`## ${name}${cleanText(rec?.gender, 20) ? ` (${cleanText(rec?.gender, 20)})` : ''} | ${[now, underwearLabel(person, uw)].filter(Boolean).join(' | ')}\ncostumes: ${choices.join(', ')}`);
   }
-  const rule = underwearPrompt(people, getConfig().card.underwear_enabled);
+  const rule = underwearPrompt(people, uw);
   if (rule) blocks.push(rule);
   return blocks.join('\n\n');
 }

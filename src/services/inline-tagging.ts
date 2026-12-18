@@ -1,10 +1,10 @@
-import { underwearPrompt } from '../domain/character/underwear';
+import { underwearLabel, underwearPrompt } from '../domain/character/underwear';
 import type { CharacterRecord } from '../core/types';
 import { dbg } from '../core/debug';
 import { risuHost } from '../core/host';
 import { cleanText, sessionIdHash, stripCbs, writeSessionId } from '../core/util/text';
 import { characterTriggers } from '../domain/character/roster';
-import { ensureCostumes } from '../domain/character/costume';
+import { propLabel, ensureCostumes } from '../domain/character/costume';
 import { characterHasAppearance, formatWearStateForPrompt } from '../domain/character/tags';
 import { comicGenOn } from '../domain/comic/kind';
 import { effectiveComicLlmBatch, normalizeComicGenRatio } from '../domain/comic/params';
@@ -133,20 +133,17 @@ function withoutAbsentCast(roster: CharacterRecord[], story: string[], note: unk
   });
 }
 
-function rosterLine(char: CharacterRecord, withCostumes: boolean): string {
+function rosterLine(char: CharacterRecord, withCostumes: boolean, uw: boolean): string {
   const aliases = characterTriggers(char).filter(name => name !== char.name).slice(0, 6);
   const head = `- ${cleanText(char.name, 120)}${aliases.length ? ` (also: ${aliases.join(', ')})` : ''}`;
-  if (!characterHasAppearance(char)) return `${head} — looks missing: give full looks in new_characters`;
+  const label = underwearLabel(char, uw);
+  if (!characterHasAppearance(char)) return [`${head} — looks missing: give full looks in new_characters`, label].filter(Boolean).join(' | ');
   const { costumes, active_costume } = ensureCostumes(char);
   const worn = costumes[active_costume], wear = formatWearStateForPrompt(char.wear_state);
   // Show only the equipment choices alongside each outfit, not the full looks.
-  const props = (value: unknown) => {
-    const tags = cleanText(value, 400);
-    return tags && tags !== '[base]' ? `props: ${tags}` : '';
-  };
   const catalog = withCostumes && costumes.length > 1 ? costumes.map((c, i) =>
-    [`${c.name}[${i}]`, cleanText(c.note, 60), props(c.accessories)].filter(Boolean).join(' ')).join('; ') : '';
-  return [`${head} — ${char.persona_active ? "the user's persona, looks saved" : 'looks saved'}`, catalog ? `costumes: ${catalog}` : props(worn?.accessories || char.accessories),
+    [`${c.name}[${i}]`, cleanText(c.note, 60), propLabel(c.accessories)].filter(Boolean).join(' ')).join('; ') : '';
+  return [`${head} — ${char.persona_active ? "the user's persona, looks saved" : 'looks saved'}`, catalog ? `costumes: ${catalog}` : propLabel(worn?.accessories || char.accessories), label,
     withCostumes && worn && active_costume > 0 ? `wearing ${worn.name}[${active_costume}]` : '', wear !== 'clothed' ? `wear_state=${wear}` : ''].filter(Boolean).join(' | ');
 }
 
@@ -180,7 +177,8 @@ export async function inlineTagState(scope: InlineScope): Promise<string> {
   // The user is in every chat, however long since anyone named them.
   roster = [...roster.filter(char => char.persona_active), ...roster.filter(char => !char.persona_active)];
   const withCostumes = getConfig().card?.costume === true;
-  const listed = roster.slice(0, ROSTER_LIMIT), people = listed.map(char => rosterLine(char, withCostumes));
+  const uw = getConfig().card.underwear_enabled === true;
+  const listed = roster.slice(0, ROSTER_LIMIT), people = listed.map(char => rosterLine(char, withCostumes, uw));
   const location = formatPrevLocationLine((note as { location?: unknown } | null)?.location ?? '');
   // This chat's outfits leave out whoever a line above already dresses (a line of missing looks dresses nobody).
   const sessionNote = noteId ? await sessionAuthorNoteLlmContent(noteId, { roster, listed: listed.filter(char => characterHasAppearance(char)) }) : '';
@@ -190,7 +188,7 @@ export async function inlineTagState(scope: InlineScope): Promise<string> {
   return [
     INLINE_STATE_MARK,
     people.length ? `Registered characters, most recently in the story first (reuse these exact names in "characters"; never repeat a saved one in new_characters; pick a listed costume instead of registering the same look again).${everyone ? ' The list is everyone saved, not who is present: bring one in only when the story itself does.' : ''} Unless a line says otherwise: ${withCostumes ? 'costume default[0], ' : ''}wear_state=clothed.\n${people.join('\n')}` : '',
-    underwearPrompt(listed, getConfig().card.underwear_enabled),
+    underwearPrompt(listed, uw),
     folders.length ? streamingFolderNote(folders) : '',
     location,
     sessionNote,

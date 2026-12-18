@@ -8,7 +8,7 @@ import { runInNewContext } from 'node:vm';
 // of what is in frame are sent. POV 손만: the viewpoint person is no character of the picture.
 const built = await build({ stdin: { contents: `
   export * from './src/domain/character/frame.ts';
-  export { advanceLayer, underwearPrompt } from './src/domain/character/underwear.ts';
+  export { advanceLayer, underwearPrompt, underwearLabel } from './src/domain/character/underwear.ts';
   export * from './src/domain/character/frame-rules.ts';
   export * from './src/domain/character/pov-hands.ts';
   export { composeCharacterCaptionTags } from './src/domain/character/tags.ts';
@@ -803,7 +803,15 @@ test('underwear instructions stay private until registered and dressing restores
   assert.equal(pants.underwear, 'bottom');
   const next = api.advanceLayer(person, pants, 'completely', undefined);
   assert.equal(next.underwear, 'bottom');
-  assert.match(api.underwearPrompt([{...person, underwear:next.underwear}], true), /currently worn=bottom/);
+  assert.equal(api.underwearLabel(person, false), '');
+  assert.equal(api.underwearLabel(woman, true), '');
+  assert.equal(api.underwearLabel(person, true), 'UW:both');
+  assert.equal(api.underwearLabel({...person, underwear:next.underwear}, true), 'UW:both/bottom');
+  assert.equal(api.underwearLabel({...person, underwear_top:'', underwear:'none'}, true), 'UW:bottom/none');
+  assert.equal(api.underwearLabel({...person, underwear_bottom:''}, true), 'UW:top');
+  const rule = api.underwearPrompt([person], true);
+  assert.match(rule, /characters\[\]\.underwear/);
+  assert.doesNotMatch(rule, /red bra|white panties|하린/);
   assert.equal(api.advanceLayer(person, bare, 'clothed', 'none').underwear, 'none');
   assert.equal(api.advanceLayer(person, bare, 'clothed', undefined).underwear, 'both');
 });
