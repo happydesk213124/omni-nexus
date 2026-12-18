@@ -40,7 +40,7 @@ export function normalizeAuthorNotePresets(raw: unknown): AuthorNotePreset[] {
 type Example = [id: string, name: string, text: string];
 // The quality note follows the active shot and gaze settings.
 const QUALITY = `1 Goal: striking composition and mood.
-2 Continuity: persist pose, position, location (e.g. bed), wear_state across shots; no random stand/sit jumps or restored clothes.
+2 Continuity: keep pose, position, location and clothing within a scene. After time skips or scene changes, infer each from context.
 3 Main prompt: if natural enabled, describe visible composition, spacing, light. Vary angles in camera; close-up for face focus. Heart eyes: "heart-shaped pupils" + detailed expression.
 4 Character tags:
 - appearance: always hair_color + hair_style; infer unknowns (blue clothes → blue hair); never expressions.
@@ -126,7 +126,7 @@ export function noteWordingKey(text: unknown): string {
  * letter for letter is that copy, untouched: it takes the wording of now (services/author-note-presets.ts). A note
  * edited by one letter is the user's own writing, matches none and is left alone.
  */
-const QUALITY_FORMER: ReadonlySet<string> = new Set(['2670:10hz2hw', '2693:1kbg58c', '1484:196ijq1', '1625:kv40mt', '1717:1ccoaxs', '1843:139mwo7', '2622:a8yw88', '2651:a8j4yj', '2574:j8rzf4', '2169:1f917eq', '2211:1m95l3h', '2262:y2f8d2', '2279:nfqk94']);
+const QUALITY_FORMER: ReadonlySet<string> = new Set(['2670:10hz2hw', '2693:1kbg58c', '1484:196ijq1', '1625:kv40mt', '1717:1ccoaxs', '1843:139mwo7', '2622:a8yw88', '2651:a8j4yj', '2574:j8rzf4', '2169:1f917eq', '2211:1m95l3h', '2262:y2f8d2', '2279:nfqk94', '2328:19jvmrr']);
 export const QUALITY_EXAMPLE_ID = 'example-quality';
 export const isFormerQualityNote = (text: unknown): boolean => QUALITY_FORMER.has(noteWordingKey(text));
 

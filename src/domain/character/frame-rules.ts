@@ -63,7 +63,8 @@ const COMIC_FRAME_LINE_PREVIOUS = '- frame = how much of them this cut shows: co
   + '- Vary the frames across a page: one wide cut that shows where everyone is and what they do, then closer ones: a face for the reaction, a tight close-up on the spot the action is about. Never give every cut the same frame.';
 
 const COMIC_FRAME_LINE_BASE = '- cut_kind: normal, background, object or cross_section. For an object alone, use object with item and framing in base, characters = []. Use normal if hands are visible. For each person in normal cuts, use the shared frame rules. Vary the frames across a page.';
-const COMIC_CONTINUITY = ' Move the camera while keeping posture, relative facing, contact, left/right positions and clothing across cuts and pages until the story changes them.';
+const PRIOR_CONTINUITY = ' Move the camera while keeping posture, relative facing, contact, left/right positions and clothing across cuts and pages until the story changes them.';
+const COMIC_CONTINUITY = ' Within a scene, vary the camera while keeping posture, relative facing, contact, left/right positions and clothing consistent.';
 
 /**
  * The comic prompt with a cut's framing said by `frame`. Each shipped line is replaced only while it still stands word
@@ -76,6 +77,7 @@ export function upgradeComicPrompt(prompt: unknown): string {
   for (const [from, to] of COMIC_LINES) if (text.includes(from)) text = text.replace(from, () => to);
   const COMIC_FRAME_LINE = COMIC_FRAME_LINE_BASE + COMIC_CONTINUITY;
   if (text.includes(COMIC_FRAME_LINE)) return text;
+  if (text.includes(COMIC_FRAME_LINE_BASE + PRIOR_CONTINUITY)) return text.replace(COMIC_FRAME_LINE_BASE + PRIOR_CONTINUITY, COMIC_FRAME_LINE);
   if (text.includes(COMIC_FRAME_LINE_BASE)) return text.replace(COMIC_FRAME_LINE_BASE, COMIC_FRAME_LINE);
   for (const previous of [COMIC_FRAME_LINE_PREVIOUS, COMIC_FRAME_LINE_BEFORE]) {
     const line = previous.split('\n')[0]!;

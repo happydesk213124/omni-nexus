@@ -109,6 +109,7 @@ test('each half can tear independently and every combination survives storage', 
   assert.equal(api.parseWearState(1), 'torn');
   for (const kind of ['tagger', 'comic']) {
     const rule = api.upgradeWearRule('custom', kind);
+    assert.match(rule, /Same scene: inherit.*New scene\/time skip: infer appropriate attire.*"clothed" when naturally redressed/);
     assert.match(rule, /top_torn/);
     assert.match(rule, /bottom_torn/);
     assert.equal(api.upgradeWearRule(rule, kind), rule);
