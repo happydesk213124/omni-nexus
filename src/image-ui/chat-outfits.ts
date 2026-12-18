@@ -2,7 +2,7 @@ import type { CharacterNames } from '../domain/character/name-search';
 import type { CharacterRecord } from '../core/types';
 import { costumeKey, ensureCostumes } from '../domain/character/costume';
 import { nudeForbidden } from '../domain/character/tags';
-import { parseWearState, wearFrom, wearOf, type Wear, type WearState } from '../domain/character/wear-state';
+import { isDressed, parseWearState, wearFrom, wearOf, type Wear, type WearState } from '../domain/character/wear-state';
 import { parseSessionCostumes, parseSessionWear } from '../domain/tagging/session-note';
 
 /**
@@ -74,7 +74,7 @@ export async function readOutfits(): Promise<{ sid: string; people: OutfitPerson
         surname: row.surname, surname_variants: row.surname_variants,
         given_name: row.given_name, given_name_variants: row.given_name_variants,
         scope: String((row as { scope?: unknown }).scope || ''), global, costumes, costume, clothedOnly,
-        wear: clothedOnly && wear !== 'clothed' && wear !== 'torn' ? 'clothed' : wear, picture: costumes[index]?.picture || costumes[0]?.picture || '' });
+        wear: clothedOnly && !isDressed(wear) ? 'clothed' : wear, picture: costumes[index]?.picture || costumes[0]?.picture || '' });
     }
   }
   return { sid, people };
@@ -96,7 +96,7 @@ export async function setOutfit(person: OutfitPerson, change: { costume?: string
   if (change.wear) {
     const next = wearFrom({ ...wearOf(person.wear), ...change.wear });
     // Kept clothed: nothing but clothed or torn is ever written for them.
-    const state: WearState = person.clothedOnly && next !== 'clothed' && next !== 'torn' ? 'clothed' : next;
+    const state: WearState = person.clothedOnly && !isDressed(next) ? 'clothed' : next;
     held.wear = { ...held.wear, [person.id]: { name: person.name, wear: state } };
     body.wear = held.wear;
   }
@@ -106,10 +106,10 @@ export async function setOutfit(person: OutfitPerson, change: { costume?: string
 
 /** Korean for a state, short: what the chips and the line under a name say. */
 export function wearLabel(state: WearState): string {
-  const { top, bottom, torn } = wearOf(state);
-  if (torn) return '찢어짐';
+  const { top, bottom } = wearOf(state);
+  if (state === 'torn') return '위아래 찢어짐';
   if (top === 'on' && bottom === 'on') return '입음';
   if (top === 'off' && bottom === 'off') return '다 벗음';
-  const half = (side: string, part: string): string => (part === 'half' ? `${side} 풀어짐` : part === 'off' ? `${side} 벗음` : '');
+  const half = (side: string, part: string): string => (part === 'torn' ? `${side} 찢어짐` : part === 'half' ? `${side} 풀어짐` : part === 'off' ? `${side} 벗음` : '');
   return [half('위', top), half('아래', bottom)].filter(Boolean).join(' · ');
 }

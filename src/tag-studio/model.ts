@@ -8,7 +8,7 @@ import { cleanText, joinTags, splitTagTokens } from '../core/util/text.ts';
 import { peelMain, peelStudioCharFields, peelSpeechTail, splitStudioCostume, splitLookAndCostume } from './peel.ts';
 import { resolveCostumeWear } from '../domain/character/costume.ts';
 import { weightCharacterPrompt, stripCharacterEmphasis, readCharacterWeightGroup } from '../domain/prompt/character-weight';
-import { WEAR_STATES, parseWearState, wearTagsForWearState, wrapWearCatalogTags, type WearState } from '../domain/character/wear-state';
+import { WEAR_STATES, isDressed, wearFrom, parseWearState, wearTagsForWearState, wrapWearCatalogTags, type WearState } from '../domain/character/wear-state';
 
 export const CHAR_SLOTS: Array<[number, number]> = [
   [0.3, 0.5], [0.7, 0.5], [0.5, 0.28], [0.22, 0.78], [0.78, 0.78], [0.5, 0.55],
@@ -236,6 +236,12 @@ export function studioCaptionWearState(caption: unknown, saved?: unknown): WearS
   if (explicit) return explicit;
   const tags = new Set(splitTagTokens(stripCharacterEmphasis(caption)).map(tag => tag.toLowerCase()));
   if (tags.has('completely nude')) return 'completely';
+  if (tags.has('torn top') || tags.has('torn bottoms')) {
+    return wearFrom({
+      top: tags.has('torn top') ? 'torn' : tags.has('topless') ? 'off' : tags.has('open clothes') ? 'half' : 'on',
+      bottom: tags.has('torn bottoms') ? 'torn' : tags.has('bottomless') ? 'off' : tags.has('clothes pull') ? 'half' : 'on',
+    });
+  }
   if (tags.has('topless')) return 'topless';
   if (tags.has('bottomless')) return 'bottomless';
   // A caption from before the states were halves: `nude` there was undressed with the clothes on.
@@ -247,7 +253,7 @@ export function studioCaptionWearState(caption: unknown, saved?: unknown): WearS
 export function applyStudioWearState(c: StudioChar, stored: CharacterInput | null | undefined, value: unknown): void {
   // Someone the guard keeps clothed (unknown, or under 18 in any costume: nudeForbidden) is never undressed here either.
   const asked = parseWearState(value) || 'clothed';
-  const next: WearState = nudeForbidden(stored) && asked !== 'torn' ? 'clothed' : asked;
+  const next: WearState = nudeForbidden(stored) && !isDressed(asked) ? 'clothed' : asked;
   const normalized = normalizeGender(stored?.gender || stored?.sex);
   const gender = normalized === 'girl' ? 'f' : normalized === 'boy' ? 'm' : null;
   // (`nude`: the state tag of captions made before the states were halves.)

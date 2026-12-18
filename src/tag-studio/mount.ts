@@ -895,10 +895,12 @@ export async function openTagStudio(card: unknown): Promise<void> {
          </label>`),
       sec('costume',
         `<span class="name">코스튬</span><select class="t" data-c="wearState" data-tab="${esc(tabId)}" aria-label="옷 상태">${opts([
-          ['clothed', '입음'], ['torn', '찢어짐'],
+          ['clothed', '입음'], ['top_torn', '위 찢어짐'], ['bottom_torn', '아래 찢어짐'], ['torn', '위아래 찢어짐'],
           // Only someone the guard lets undress is offered more (nudeForbidden; applyStudioWearState holds to it too).
           ...(nudeForbidden(stored) ? [] : [
             ['top_half', '위 풀어짐'], ['bottom_half', '아래 풀어짐'], ['half', '위아래 풀어짐'],
+            ['top_torn_bottom_half', '위 찢어짐 · 아래 풀어짐'], ['top_half_bottom_torn', '위 풀어짐 · 아래 찢어짐'],
+            ['top_torn_bottomless', '위 찢어짐 · 아래 벗음'], ['topless_bottom_torn', '위 벗음 · 아래 찢어짐'],
             ['topless', '위 벗음'], ['bottomless', '아래 벗음'],
             ['topless_bottom_half', '위 벗음 · 아래 풀어짐'], ['top_half_bottomless', '위 풀어짐 · 아래 벗음'], ['completely', '다 벗음'],
           ] as Array<[string, string]>),

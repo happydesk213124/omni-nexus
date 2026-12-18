@@ -26,14 +26,14 @@ runInNewContext(built.outputFiles[0].text, ctx);
 const api = ctx.Subject;
 
 // Everything the guard takes out, as it would show in a line.
-const EXPOSED = /nude|naked|topless|bottomless|nsfw|pussy|penis|futanari|nipple|breasts out|anus|pubic hair|\bsex\b|penetration|vaginal|open clothes|clothes pull|(?:breast|ass|butt|crotch|anus|pussy|penis|thigh|leg|hip|armpit|navel|pectoral) focus/i;
+const EXPOSED = /torn (?:top|bottoms|clothes)|nude|naked|topless|bottomless|nsfw|pussy|penis|futanari|nipple|breasts out|anus|pubic hair|\bsex\b|penetration|vaginal|open clothes|clothes pull|(?:breast|ass|butt|crotch|anus|pussy|penis|thigh|leg|hip|armpit|navel|pectoral) focus/i;
 const woman = { name: '하린', gender: 'girl', age: '24', appearance: 'girl, pale skin, silver hair, red eyes, pubic hair, thick thighs', breast_size: 'large breasts',
   penis_size: 'huge penis', nude_upper: 'nipple piercing, stomach tattoo', nude_lower: 'pussy, thigh tattoo', attire: 'white shirt, necklace', bottoms: 'black skirt, pantyhose' };
 const man = { name: '준', gender: 'boy', age: '30', appearance: 'boy, tan skin, black hair', attire: 'blue shirt, wristwatch', bottoms: 'jeans', penis_size: 'huge penis', hands: 'black gloves' };
 // Every way of being written as under 18: an age, a look, the age of the costume worn.
 const MINORS = [['age', { ...woman, age: '15' }], ['look', { ...woman, age: '', appearance: `${woman.appearance}, loli` }],
   ['costume', { ...woman, costumes: [{ name: 'default', age: '12', attire: 'white shirt, necklace', bottoms: 'black skirt, pantyhose' }], active_costume: 0 }]];
-const STATES = ['clothed', 'torn', 'top_half', 'bottom_half', 'half', 'topless', 'bottomless', 'nude', 'completely'];
+const STATES = ['clothed', 'torn', 'top_torn', 'bottom_torn', 'top_torn_bottomless', 'topless_bottom_torn', 'top_torn_bottom_half', 'top_half_bottom_torn', 'top_half', 'bottom_half', 'half', 'topless', 'bottomless', 'nude', 'completely'];
 const FRAMES = ['', 'chest', 'lower', 'upper, back', 'hands, pov', 'crotch', 'anus', 'ass', 'thighs', 'armpits', 'belly'];
 const ASK = { action: 'standing, nipples, pussy, penis, deep penetration', sex: 'vaginal' };
 

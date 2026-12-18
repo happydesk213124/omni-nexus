@@ -33,6 +33,7 @@ import { addsToBase, ensureCostumes, expandBaseTokens, resolveCostumeWear } from
   penisTags,
 } from './looks-fields.ts';
 import {
+  isUndressed,
   resolveWearState,
   wearBody,
   wearOf,
@@ -860,7 +861,7 @@ function composeCaption(
     : '';
   // Misfiled anatomy tags must follow the same exposure rule as penis_size.
   // Keep the saved appearance intact so editing/importing never loses tags.
-  const exposed = !seenOnly && halves.bottom !== 'on';
+  const exposed = !seenOnly && isUndressed(halves.bottom);
   const hiddenLook = seenOnly ? /penis|pussy/i : /penis/i;
   const visibleAppearance = (value: unknown): string => splitTagTokens(value).flatMap(tag => {
     if (exposed || !hiddenLook.test(tag)) return [tag];
@@ -881,7 +882,7 @@ function composeCaption(
   const bodyLooks = joinTags(
     slot('face'), showsWhole(looks, 'upper') ? breastSize : '', slot('upper_body'), slot('lower_body'),
     slot('hands', wearState !== 'completely'), slot('shoes', wearState !== 'completely'),
-    slot('nude_upper', halves.top !== 'on', frame), slot('nude_lower', halves.bottom !== 'on', frame),
+    slot('nude_upper', isUndressed(halves.top), frame), slot('nude_lower', isUndressed(halves.bottom), frame),
   );
   const shotAppearance = framed(syncGenderIntoAppearance(visibleAppearance(shot?.appearance), explicitGender));
   const captionAppearance = hasLooks ? storedAppearance : shotAppearance;

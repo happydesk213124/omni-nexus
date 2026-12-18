@@ -132,6 +132,18 @@ describe('image-derived half mode and clothing state', () => {
     assert.doesNotMatch(prompt, /red dress|white shirt|skirt/);
   });
 
+  it('keeps tears on the selected half when changing the other half', () => {
+    const { state, char } = load('girl, black hair, white shirt, skirt, smile', 'clothed');
+    const prompt = () => assembleOverrides(state, [stored]).characters[0].prompt;
+    applyStudioWearState(char, stored, 'top_torn_bottomless');
+    assert.match(prompt(), /torn top/);
+    assert.match(prompt(), /bottomless/);
+    applyStudioWearState(char, stored, 'bottom_torn');
+    assert.match(prompt(), /torn bottoms/);
+    assert.match(prompt(), /skirt/);
+    assert.doesNotMatch(prompt(), /bottomless|torn top/);
+  });
+
   it('opening a completely nude image and toggling weight never dresses it', () => {
     const { state, char } = load('0.5::girl, black hair, blue eyes, completely nude, nipples, pussy, smile::', 'completely');
     assert.equal(char.wearState, 'completely');

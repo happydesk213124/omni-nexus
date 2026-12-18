@@ -58,7 +58,7 @@ function bodyTags(stored: CharacterInput | null | undefined, char: ShotCharacter
     if (half === 'off') return [state === 'completely' ? 'nude' : upper ? 'topless' : 'bottomless'];
     const items = on(part);
     if (half === 'half') items.push(upper ? 'open clothes' : 'clothes pull');
-    if (halves.torn) items.push('torn clothes');
+    if (half === 'torn') items.push('torn clothes');
     return items;
   };
   const slot = (key: 'lower_body' | 'shoes'): string[] => splitTagTokens(cleanText(stored?.[key], 400));

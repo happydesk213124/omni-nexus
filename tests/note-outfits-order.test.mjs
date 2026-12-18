@@ -6,12 +6,12 @@ import { build } from 'esbuild';
 const calls = [];
 globalThis.__noteStub = { calls, people: [], readOutfits: null };
 const stubs = {
-  'chat-outfits': `export const readOutfits = () => globalThis.__noteStub.readOutfits(); export const setOutfit = async () => {}; export const wearLabel = () => '';`,
+  'chat-outfits': `export const readOutfits = () => globalThis.__noteStub.readOutfits(); export const setOutfit = (...args) => globalThis.__noteStub.save(...args); export const wearLabel = () => '';`,
   'char-ref-module': `export const getCharRefAssetBytes = async hash => { globalThis.__noteStub.calls.push('picture ' + hash); return null; };`,
   'sprite-pictures': `export const spritePicture = () => '';`,
 };
 const built = await build({
-  stdin: { contents: "export * from './src/ui2/note-outfits'; export { readOutfits } from './src/image-ui/chat-outfits.ts';", resolveDir: process.cwd(), loader: 'ts' },
+  stdin: { contents: "export * from './src/ui2/note-outfits'; export { readOutfits, setOutfit } from './src/image-ui/chat-outfits.ts';", resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, write: false, format: 'esm', platform: 'node',
   plugins: [{ name: 'stubs', setup(b) {
     b.onResolve({ filter: /(chat-outfits|char-ref-module|sprite-pictures)$/ }, args => ({ path: args.path.split('/').pop(), namespace: 'stub' }));
@@ -87,4 +87,33 @@ test('인물 searches roster spellings, aliases and either full name order', asy
   }
   assert.ok(search('gijun').includes('data-act="노트 인물 · kim"'));
   assert.ok(!search('gijun').includes('data-act="노트 인물 · bom"'));
+});
+
+test('위 and 아래 keep separate tear selections when saved and reopened', async t => {
+  let wear = {};
+  globalThis.__OMNI_SETTINGS_ACTIONS__ = {
+    characterTarget: () => ({ session_id: 's' }),
+    request: async (path, body) => {
+      if (path.startsWith('/v1/characters?')) return {characters:[{id:'a', name:'Alice',age:'24'}]};
+      if (body) wear = body.wear;
+      return {wear};
+    },
+  };
+  t.after(() => { delete globalThis.__OMNI_SETTINGS_ACTIONS__; delete globalThis.__noteStub.save; });
+  globalThis.__noteStub.readOutfits = note.readOutfits;
+  globalThis.__noteStub.save = note.setOutfit;
+  note.forgetNoteOutfits();
+  note.notePeopleFrom(async () => []);
+  await note.loadNoteOutfits(() => {});
+  const tap = name => note.noteOutfitsAct(name, {toast() {}});
+  tap('노트 인물 · a');
+  for (const [button, expected] of [['위 · torn','top_torn'], ['아래 · half','top_torn_bottom_half'], ['아래 · torn','torn'], ['위 · on','bottom_torn']]) {
+    tap('노트 ' + button);
+    await flush();
+    assert.equal(wear.a.wear, expected);
+    assert.equal((await note.readOutfits()).people[0].wear, expected);
+  }
+  const html = note.noteOutfitsBody({});
+  assert.match(html,/data-act="노트 위 · on" aria-pressed="true"/);
+  assert.match(html,/data-act="노트 아래 · torn" aria-pressed="true"/);
 });

@@ -1,7 +1,7 @@
 import { characterNameSearch } from '../domain/character/name-search';
 import { getCharRefAssetBytes } from '../services/char-ref-module';
 import { readOutfits, setOutfit, wearLabel, type OutfitPerson } from '../image-ui/chat-outfits';
-import { WEAR_STATES, wearFrom, wearOf, type Wear, type WearState } from '../domain/character/wear-state';
+import { WEAR_STATES, wearFrom, wearOf, type WearHalf, type WearState } from '../domain/character/wear-state';
 import { spritePicture } from './sprite-pictures';
 
 /**
@@ -122,8 +122,7 @@ export const NOTE_COSTUME_FIELD = 'noteCostume', NOTE_WEAR_FIELD = 'noteWear';
 
 /** The costume tiles are up over the bar (its picture was tapped). */
 let pickingCostume = false;
-type Chip = 'on' | 'half' | 'off' | 'torn';
-const CHIPS: [Chip, string][] = [['on', '입음'], ['half', '풀어짐'], ['off', '벗음'], ['torn', '찢어짐']];
+const CHIPS: [WearHalf, string][] = [['on', '입음'], ['half', '풀어짐'], ['off', '벗음'], ['torn', '찢어짐']];
 
 /**
  * The person picked, in a bar at the foot of the list (the 2.0 lists' selection bar: what 수정 · 삭제 sit in for a
@@ -138,7 +137,7 @@ function barHtml(one: OutfitPerson): string {
   // Someone kept clothed is offered only their clothes on, whole or torn (wearChoices).
   const chips = one.clothedOnly ? CHIPS.filter(([chip]) => chip === 'on' || chip === 'torn') : CHIPS;
   const half = (label: string, part: 'top' | 'bottom'): string => `<div class="nbhalf"><b>${label}</b><div class="nbchips">${chips.map(([chip, name]) => {
-    const on = chip === 'torn' ? now.torn : !now.torn && now[part] === chip;
+    const on = now[part] === chip;
     return `<button class="${on ? 'on' : ''}" data-act="노트 ${label} · ${chip}" aria-pressed="${on}">${name}</button>`;
   }).join('')}</div></div>`;
   // The tiles scroll inside a box of their own: the grid itself as the scroller squeezed its rows and the tiles lay
@@ -201,13 +200,12 @@ export function noteOutfitsAct(name: string, kit: NoteKit): boolean {
   if (name === '노트 옷 닫기') { pickingCostume = false; changed(); return true; }
   // A costume tile: worn at once, and the tiles go.
   if (name.startsWith('노트 옷 · ')) { pickingCostume = false; noteOutfitsChange(NOTE_COSTUME_FIELD, name.slice('노트 옷 · '.length), toast); changed(); return true; }
-  // A chip of 위 or 아래: that half as chosen (the other as it is); 찢어짐 is the clothes on, torn, both halves.
+  // A chip of 위 or 아래: that half as chosen (the other as it is).
   const chip = /^노트 (위|아래) · (on|half|off|torn)$/.exec(name);
   const one = people.find(person => person.id === chosen);
   if (chip && one) {
-    const now = wearOf(one.wear), part = chip[1] === '위' ? 'top' : 'bottom', value = chip[2] as Chip;
-    const next = value === 'torn' ? (now.torn ? wearFrom({ top: 'on', bottom: 'on', torn: false }) : 'torn')
-      : wearFrom({ top: now.torn ? 'on' : now.top, bottom: now.torn ? 'on' : now.bottom, [part]: value, torn: false } as Wear);
+    const now = wearOf(one.wear), part = chip[1] === '위' ? 'top' : 'bottom', value = chip[2] as WearHalf;
+    const next = wearFrom({ ...now, [part]: value });
     noteOutfitsChange(NOTE_WEAR_FIELD, next, toast);
     changed();
     return true;

@@ -221,12 +221,10 @@ function personBody(one: OutfitPerson): string {
     return `<div style="flex:0 0 76px">${tile(`look:${index}`, pictureBy(look.picture, 'person'), costumeName(look.name, index), look.name === one.costume, true)}</div>`;
   }).join('');
   const side = (label: string, part: 'top' | 'bottom'): string => {
-    const options: [WearHalf, string][] = [['on', '입음'], ...(half.half ? [['half', '풀어짐'] as [WearHalf, string]] : []), ...(half.off ? [['off', '벗음'] as [WearHalf, string]] : [])];
-    return `<div style="display:flex;align-items:center;gap:4px;margin-top:4px"><span style="flex:0 0 34px;font-size:11px;color:var(--nx-mute)">${label}</span>${options.map(([value, name]) => { acts.push(`half:${part}:${value}`); return chip(`half:${part}:${value}`, name, now[part] === value && !(value === 'on' && now.torn), true); }).join('')}</div>`;
+    const options: [WearHalf, string][] = [['on', '입음'], ...(half.half ? [['half', '풀어짐'] as [WearHalf, string]] : []), ...(half.off ? [['off', '벗음'] as [WearHalf, string]] : []), ['torn', '찢어짐']];
+    return `<div style="display:flex;align-items:center;gap:4px;margin-top:4px"><span style="flex:0 0 34px;font-size:11px;color:var(--nx-mute)">${label}</span>${options.map(([value, name]) => { acts.push(`half:${part}:${value}`); return chip(`half:${part}:${value}`, name, now[part] === value, true); }).join('')}</div>`;
   };
-  acts.push('torn');
-  const dress = side('위', 'top') + side('아래', 'bottom')
-    + `<div style="display:flex;align-items:center;gap:4px;margin-top:4px"><span style="flex:0 0 34px"></span>${chip('torn', '찢어짐', now.torn, true)}</div>`;
+  const dress = side('위', 'top') + side('아래', 'bottom');
   acts.push('char');
   return head
     + `<div style="${LABEL}">옷 · 이 채팅에서</div><div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;overscroll-behavior:contain">${looks}</div>`
@@ -312,14 +310,9 @@ async function press(act: string): Promise<void> {
   }
   if (act.startsWith('half:')) {
     const [, part, value] = act.split(':') as [string, 'top' | 'bottom', WearHalf];
-    await setOutfit(one, { wear: { [part]: value, torn: false } });
+    await setOutfit(one, { wear: { [part]: value } });
     await readCast(true);
     return;
-  }
-  if (act === 'torn') {
-    const now = wearOf(one.wear);
-    await setOutfit(one, { wear: now.torn ? { torn: false } : { top: 'on', bottom: 'on', torn: true } });
-    await readCast(true);
   }
 }
 

@@ -6,6 +6,8 @@ import { build } from 'esbuild';
 // comic answered it differently in every cut), and a close-up cut is dressed as its person is, in what it shows of them.
 const bundle = await build({ stdin: { contents: `
   export { composeCharacterCaptionTags } from './src/domain/character/tags';
+  export { WEAR_STATES, parseWearState, wearOf, wearFrom, upgradeWearRule } from './src/domain/character/wear-state';
+  export { viewpointMainTags } from './src/domain/character/pov-hands';
   export { wornLess } from './src/domain/character/frame';
   export { composeComicSlotCaption } from './src/domain/comic/caption';
 `, resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'error' });
@@ -93,4 +95,39 @@ test('a comic cut of the kind upperbody shows nobody below the waist, whatever t
     assert.ok(hasNone(text, 'black skirt', 'boots', 'sneakers', 'fox tail', 'thick thighs'), `${action}: ${text}`);
   }
   assert.ok(has(api.composeComicSlotCaption(who, slot('normal', 'smile'), {}), 'black skirt', 'sneakers', 'fox tail'), 'a normal cut is whole');
+});
+
+test('each half can tear independently and every combination survives storage', () => {
+  const choices = ['on', 'half', 'off', 'torn'];
+  for (const top of choices) for (const bottom of choices) {
+    const state = api.wearFrom({top, bottom});
+    assert.deepEqual(api.wearOf(api.parseWearState(state)), {top, bottom});
+  }
+  assert.equal(api.parseWearState('top_torn, bottom_half'), 'top_torn_bottom_half');
+  assert.equal(api.parseWearState('bottom_torn, topless'), 'topless_bottom_torn');
+  assert.equal(api.parseWearState('top_torn, bottom_torn'), 'torn');
+  assert.equal(api.parseWearState(1), 'torn');
+  for (const kind of ['tagger', 'comic']) {
+    const rule = api.upgradeWearRule('custom', kind);
+    assert.match(rule, /top_torn/);
+    assert.match(rule, /bottom_torn/);
+    assert.equal(api.upgradeWearRule(rule, kind), rule);
+  }
+});
+
+test('torn tags follow the garment in illustrations, comic panels and POV', () => {
+  for (const compose of [api.composeCharacterCaptionTags, api.composeComicSlotCaption]) {
+    const at = (wear_state, frame) => compose(woman, {name:woman.name, wear_state, frame});
+    const upper = at('top_torn', 'full'), lower = at('bottom_torn', 'full');
+    assert.ok(has(upper, 'torn top', 'white shirt', 'black skirt') && hasNone(upper, 'torn bottoms', 'pussy', 'torn clothes'), upper);
+    assert.ok(has(lower, 'torn bottoms', 'white shirt', 'black skirt') && hasNone(lower, 'torn top', 'nipples', 'torn clothes'), lower);
+    assert.ok(hasNone(at('bottom_torn', 'only upper'), 'torn', 'skirt'));
+    assert.ok(hasNone(at('top_torn', 'lower'), 'torn', 'shirt'));
+    assert.ok(has(at('top_torn_bottom_half', 'full'), 'torn top', 'clothes pull'));
+    assert.ok(has(at('topless_bottom_torn', 'full'), 'topless', 'torn bottoms'));
+    assert.ok(hasNone(at('top_torn_bottomless', 'full'), 'skirt'));
+  }
+  const pov = api.viewpointMainTags(woman, {name:woman.name,frame:'body, pov',wear_state:'top_torn_bottom_half'});
+  assert.match(pov,/pov [^,]*torn clothes girl torso/);
+  assert.match(pov,/pov black skirt pantyhose clothes pull girl legs/);
 });

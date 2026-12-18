@@ -17,7 +17,11 @@ import { closeupView, decideFrame, frameFromTags, framingTags, resolveView, with
 import { resolveWearState, type WearState } from '../character/wear-state';
 
 /** A cross-section cut's word for the undress state its person is in. Dressed says nothing. */
-const INSIDE_STATE: Record<WearState, string> = { clothed: '', torn: 'torn clothes', top_half: 'open clothes', bottom_half: 'clothes pull', half: 'open clothes, clothes pull',
+const INSIDE_STATE: Record<WearState, string> = { clothed: '', torn: 'torn clothes',
+  top_torn: 'torn top', bottom_torn: 'torn bottoms',
+  top_torn_bottom_half: 'torn top, clothes pull', top_half_bottom_torn: 'open clothes, torn bottoms',
+  top_torn_bottomless: 'torn top, bottomless', topless_bottom_torn: 'topless, torn bottoms',
+  top_half: 'open clothes', bottom_half: 'clothes pull', half: 'open clothes, clothes pull',
   topless: 'topless', bottomless: 'bottomless', topless_bottom_half: 'topless, clothes pull', top_half_bottomless: 'open clothes, bottomless', completely: 'completely nude' };
 
 export function comicSpeechCaption(bubble: unknown, text: unknown, style: SpeechStyle = {}): string {

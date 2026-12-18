@@ -309,7 +309,7 @@ test('wear list shows roster names with selects, scrollable, clothed by default'
   assert.equal(css(h.wearBox)['grid-template-columns'], 'repeat(2,minmax(0,1fr))');
   for (const name of ['Aria', 'Merk']) {
     const sel = wearSelect(h, name);
-    assert.deepEqual(sel.children.map(opt => opt.value), ['clothed', 'torn', 'topless', 'bottomless', 'nude', 'completely']);
+    assert.deepEqual(sel.children.map(opt => opt.value), ['clothed', 'top_torn', 'bottom_torn', 'torn', 'top_half', 'bottom_half', 'half', 'topless', 'bottomless', 'top_torn_bottom_half', 'top_half_bottom_torn', 'top_torn_bottomless', 'topless_bottom_torn', 'topless_bottom_half', 'top_half_bottomless', 'nude', 'completely']);
     assert.equal(sel.value, 'clothed');
   }
 });

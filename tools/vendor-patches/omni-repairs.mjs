@@ -402,7 +402,7 @@ export function repairOmniUi(source) {
     const content=document.createElement("div");content.style.cssText="flex:0 1 auto;min-height:0;overflow-y:auto;padding:20px;overscroll-behavior:contain";panel.append(content);
     const footer=document.createElement("div");footer.style.cssText="flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:12px 20px;border-top:1px solid #394358;background:#101620";
     const fields={},saved={};let pending=Promise.resolve();let timer;let closing=false;
-    const WEAR_STATES=["clothed","torn","topless","bottomless","nude","completely"];
+    const WEAR_STATES=["clothed","top_torn","bottom_torn","torn","top_half","bottom_half","half","topless","bottomless","top_torn_bottom_half","top_half_bottom_torn","top_torn_bottomless","topless_bottom_torn","topless_bottom_half","top_half_bottomless","nude","completely"];
     const wearEdit={map:{},baseline:""},costumeEdit={map:Object.fromEntries((value.costumes||[]).map(c=>[c.id,{name:c.name,scope:c.scope,costume:c.costume}])),baseline:""};
     const costumeSnapshot=()=>JSON.stringify(Object.keys(costumeEdit.map).sort().map(k=>[k,costumeEdit.map[k]]));costumeEdit.baseline=costumeSnapshot();
     const wearSnapshot=()=>JSON.stringify(Object.keys(wearEdit.map).sort().map(k=>[k,wearEdit.map[k]]));

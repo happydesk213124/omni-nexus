@@ -632,7 +632,7 @@ export interface ShotCharacter {
   costume?: string | number;
   /**
    * Clothing state for this shot. Omit when unchanged from the previous shot /
-   * roster `wear_state`. clothed | torn | top_half | bottom_half | half | topless | bottomless | completely, or two together.
+   * roster `wear_state`. clothed | top_torn | bottom_torn | torn | top_half | bottom_half | half | topless | bottomless | completely, or two together.
    */
   wear_state?: string;
   /** @deprecated prefer wear_state; still read when wear_state is omitted. */
