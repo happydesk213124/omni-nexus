@@ -154,10 +154,9 @@ function barHtml(one: OutfitPerson): string {
     }).join('')}</div></div></div>`
     : '';
   // 수정 · 삭제 over the chips, as a character picked in the list has them.
-  const toggle = switchVisible ? `<div class="nblayer${innerSelected ? ' inner' : ''}${sliding ? ' slide' : ''}" role="group" aria-label="옷 상태 선택">
-    <button data-act="노트 전환 옷" aria-pressed="${!innerSelected}">옷</button>
-    <button data-act="노트 전환 속옷" aria-pressed="${innerSelected}">속옷</button>
-  </div>` : '';
+  const toggle = switchVisible ? `<button type="button" class="nblayer${innerSelected ? ' inner' : ''}${sliding ? ' slide' : ''}" data-act="노트 전환" role="switch" aria-label="속옷 상태 편집" aria-checked="${innerSelected}">
+    <span>옷</span><span>속옷</span>
+  </button>` : '';
   sliding = false;
   const acts = `<div class="nbacts"><b>${esc(one.name)}${one.global ? ' · 전역' : ''}</b>${toggle}<button class="btn sm pri" data-act="노트 인물 수정">수정</button><button class="btn sm bad" data-act="노트 인물 삭제">삭제</button></div>`;
   return `<div class="libbar notebar">${costumes}${acts}`
@@ -204,10 +203,9 @@ export function noteOutfitsAct(name: string, kit: NoteKit): boolean {
     chosen = id; pickingCostume = innerSelected = sliding = false; changed(); return true;
   }
   const picked = people.find(person => person.id === chosen);
-  if (name === '노트 전환 옷' || name === '노트 전환 속옷') {
-    const next = name === '노트 전환 속옷';
-    if (switchVisible && picked?.inner && next !== innerSelected) {
-      innerSelected = next;
+  if (name === '노트 전환') {
+    if (switchVisible && picked?.inner) {
+      innerSelected = !innerSelected;
       sliding = true;
       changed();
     }

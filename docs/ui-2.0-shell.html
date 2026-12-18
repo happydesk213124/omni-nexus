@@ -647,8 +647,8 @@ button.tchip.add { gap: 4px; padding: 0 13px 0 10px; border-style: dashed; color
 .notebar .nblayer { --offset: 0%; position: relative; flex: 0 0 clamp(90px, 24%, 128px); display: flex; padding: 3px; border-radius: 11px; background: var(--panel-2); }
 .notebar .nblayer.inner { --offset: 100%; }
 .notebar .nblayer::before { content: ''; position: absolute; inset: 3px auto 3px 3px; width: calc(50% - 3px); border-radius: 8px; background: var(--accent); transform: translateX(var(--offset)); }
-.notebar .nblayer button { position: relative; flex: 1; min-width: 0; padding: 0; height: 26px; color: var(--mute); background: transparent; font-size: var(--f-s); font-weight: 600; white-space: nowrap; }
-.notebar .nblayer button[aria-pressed=true] { color: var(--accent-ink); }
+.notebar .nblayer span { position: relative; pointer-events: none; display: grid; place-items: center; flex: 1; min-width: 0; padding: 0; height: 26px; color: var(--mute); background: transparent; font-size: var(--f-s); font-weight: 600; white-space: nowrap; }
+.notebar .nblayer:not(.inner) span:first-child, .notebar .nblayer.inner span:last-child { color: var(--accent-ink); }
 .notebar .nbacts .nblayer ~ .btn { min-width: clamp(42px, 14%, 72px); padding-inline: 8px; }
 .notebar .nbchips button:disabled { opacity: .35; cursor: not-allowed; }
 @media (prefers-reduced-motion: no-preference) {
