@@ -401,7 +401,7 @@ test("nude levels keep attire and append gendered anatomy tags", () => {
   const tornM = composeCharacterCaptionTags(male, { nude: "torn" });
   assert.match(tornM, /white shirt, black trousers, earrings, necklace/);
   assert.equal(tornM.includes("0.8::"), false);
-  assert.match(tornM, /2::torn clothes::/);
+  assert.match(tornM, /2::torn top::.*2::torn bottom::/);
   assert.equal(tornM.includes("penis"), false);
   assert.equal(tornM.includes("nipples"), false);
 
@@ -427,7 +427,7 @@ test("nude levels keep attire and append gendered anatomy tags", () => {
   const tornF = composeCharacterCaptionTags(female, { nude: "torn" });
   assert.match(tornF, /dress, earrings/);
   assert.equal(tornF.includes("0.8::"), false);
-  assert.match(tornF, /2::torn clothes::/);
+  assert.match(tornF, /2::torn top::.*2::torn bottom::/);
   // A woman's torn clothes show nipples and pussy as plain tags, never nude's 2:: emphasis.
   const tornTags = tornF.split(/,\s*/);
   assert.ok(tornTags.includes("nipples") && tornTags.includes("pussy"), tornF);

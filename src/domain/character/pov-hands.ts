@@ -10,7 +10,7 @@ import { cleanText, joinTags, splitTagTokens } from '../../core/util/text.ts';
 import type { ShotCharacter } from '../../core/types.ts';
 import { expandBaseTokens, resolveCostumeWear } from './costume.ts';
 import { dressView, frameOf, lookSpot, wornInFrame, type Frame, type FramePart } from './frame.ts';
-import { HALF_BOTTOM_TAGS, HALF_TOP_TAGS, resolveWearState, wearOf, type WearState } from './wear-state.ts';
+import { HALF_BOTTOM_TAGS, halfTopTags, TORN_TOP, TORN_BOTTOM, resolveWearState, wearOf, type WearState } from './wear-state.ts';
 import { actsInView, withoutPostures } from './act-tags.ts';
 import { normalizeGender, type CharacterInput } from './identity.ts';
 import { normalizePenisSize, penisTags } from './looks-fields.ts';
@@ -53,13 +53,14 @@ function bodyTags(stored: CharacterInput | null | undefined, char: ShotCharacter
     const view: Frame = { names: [], parts: new Set([part]), back: false, pov: true };
     return splitTagTokens(joinTags(wornInFrame(bottoms, 'lower', view), wornInFrame(top, 'upper', view)));
   };
-  const clothing = (part: 'upper' | 'lower'): string[] => {
+  // partTag strips weights from garment names. Keep the weighted cue beside the visible part.
+  const garment = (part: 'upper' | 'lower', label: string, extra: string[] = []): string => {
     const upper = part === 'upper', half = upper ? halves.top : halves.bottom;
-    if (half === 'off') return [state === 'completely' ? 'nude' : upper ? 'topless' : 'bottomless'];
-    const items = on(part);
-    if (half === 'half') items.push(...splitTagTokens(upper ? HALF_TOP_TAGS : HALF_BOTTOM_TAGS));
-    if (half === 'torn') items.push('torn clothes');
-    return items;
+    const items = half === 'off' ? [state === 'completely' ? 'nude' : upper ? 'topless' : 'bottomless'] : on(part);
+    const cue = half === 'torn' ? (upper ? TORN_TOP : TORN_BOTTOM) : half === 'half' ? (upper ? halfTopTags(who === 'girl') : HALF_BOTTOM_TAGS) : '';
+    const kept = keep([...items, ...extra]);
+    if (label === 'waist' && !kept.length && !cue) return '';
+    return joinTags(partTag(kept, who, label), cue);
   };
   const slot = (key: 'lower_body' | 'shoes'): string[] => splitTagTokens(cleanText(stored?.[key], 400));
   const result: string[] = [];
@@ -68,13 +69,12 @@ function bodyTags(stored: CharacterInput | null | undefined, char: ShotCharacter
     result.push(partTag(keep([...details, ...on('hands')]), who, 'hands'));
   }
   if (!frame) return result;
-  if (frame.parts.has('upper')) result.push(partTag(keep(clothing('upper')), who, 'torso'));
+  if (frame.parts.has('upper')) result.push(garment('upper', 'torso'));
   const spots = frame.only?.get('lower');
   if (frame.parts.has('lower') && (!spots || spots.has('thighs'))) {
-    result.push(partTag(keep([...clothing('lower'), ...slot('lower_body')]), who, spots ? 'thighs' : 'legs'));
+    result.push(garment('lower', spots ? 'thighs' : 'legs', slot('lower_body')));
   } else if (frame.parts.has('upper') && !frame.parts.has('lower') && dressView(frame, 'wear')?.parts.has('lower')) {
-    const waist = keep(clothing('lower'));
-    if (waist.length) result.push(partTag(waist, who, 'waist'));
+    result.push(garment('lower', 'waist'));
   }
   if (frame.parts.has('feet')) result.push(partTag(keep([...on('feet'), ...(state === 'completely' ? [] : slot('shoes'))]), who, 'feet'));
   return result;

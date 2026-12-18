@@ -33,7 +33,8 @@ import { addsToBase, ensureCostumes, expandBaseTokens, resolveCostumeWear } from
   penisTags,
 } from './looks-fields.ts';
 import {
-  HALF_TOP_TAGS,
+  halfTopTags,
+  TORN_TOP,
   isUndressed,
   resolveWearState,
   wearBody,
@@ -826,7 +827,7 @@ function composeCaption(
   // Face crops can show the collar. Keep only its state cue, without widening the body frame.
   const faceOnly = frame?.names.some(name => name === 'face' || name === 'faceFocus')
     && [...frame.parts].every(part => part === 'face' || part === 'hair');
-  const faceWear = { on: '', half: HALF_TOP_TAGS, torn: '2::torn top::', off: 'nude' };
+  const faceWear = { on: '', half: halfTopTags(gender === 'f'), torn: TORN_TOP, off: 'nude' };
   const wear = joinTags(wearTagsForWearState(joinTags(wornAttire, wornBottoms), wearState, gender, penis, !seenOnly, shows, body),
     faceOnly ? faceWear[halves.top] : '');
   const explicitGender = normalizeGender(shot?.gender ?? stored?.gender ?? stored?.sex);

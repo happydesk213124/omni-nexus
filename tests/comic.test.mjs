@@ -526,11 +526,11 @@ test('retired closeup option preserves the selected costume and every clothing s
     const caption = composeComicSlotCaption(stored, slot, { comic_closeup_character_half: true });
     assert.equal(caption, composeComicSlotCaption(stored, slot, {}));
     assert.match(caption, /smile.*korean text:안녕, 친구$/);
-    assert.doesNotMatch(caption, /coat|jeans|skirt|pussy|bottomless|clothes pull/, 'nothing below the waist is in view');
+    assert.doesNotMatch(caption, /coat|jeans|skirt|pussy|bottomless|clothes pull|torn bottom/, 'nothing below the waist is in view');
     // The top is sent unless it is off; a bared top says so, and a top half off says how it is worn.
     if (wear_state === 'completely' || wear_state === 'topless') assert.doesNotMatch(caption, /white shirt/);
     else assert.match(caption, /2::white shirt::/);
-    const said = { completely: /completely nude/, topless: /topless/, top_half: /open clothes/, half: /open clothes/, torn: /torn clothes/ }[wear_state];
+    const said = { completely: /completely nude/, topless: /topless/, top_half: /1\.5::partially topless::/, half: /1\.5::partially topless::/, torn: /2::torn top::/ }[wear_state];
     if (said) assert.match(caption, said); else assert.doesNotMatch(caption, /nude|topless|open clothes|torn|nipples|nsfw/);
     // Without the option: the same tags, unweighted.
     const off = composeComicSlotCaption(stored, slot, { comic_closeup_character_half: false });
@@ -538,9 +538,10 @@ test('retired closeup option preserves the selected costume and every clothing s
     assert.match(off, /^girl, 2::black hair::, 1\.7::blue eyes::/);
     assert.equal(/white shirt/.test(off), /white shirt/.test(caption));
     // A cross-section cut is a view inside a body: no looks and no clothes, and one plain word for the state its person is in.
-    const word = { clothed: '', torn: 'torn clothes', top_half: 'open clothes', bottom_half: 'clothes pull', half: 'open clothes', topless: 'topless', bottomless: 'bottomless', completely: 'completely nude' }[wear_state];
+    const word = { clothed: '', torn: '2::torn top::', top_half: '1.5::partially topless::', bottom_half: '1.5::partially bottomless::', half: '1.5::partially topless::', topless: 'topless', bottomless: 'bottomless', completely: 'completely nude' }[wear_state];
     const cross = composeComicSlotCaption(stored, { ...slot, cut_kind: 'cross_section' }, { comic_closeup_character_half: true });
     assert.doesNotMatch(cross, /black hair|white shirt|skirt|0\.5::|nipples|pussy|nsfw/);
+    if (wear_state === 'torn') assert.match(cross, /2::torn top::, 2::torn bottom::/);
     if (word) assert.ok(cross.split(',').map(tag => tag.trim()).includes(word), `${wear_state}: ${cross}`);
     else assert.doesNotMatch(cross, /nude|topless|bottomless|torn/);
   }

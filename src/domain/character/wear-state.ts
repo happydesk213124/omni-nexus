@@ -13,8 +13,11 @@ import { cleanText, joinTags } from '../../core/util/text.ts';
 import type { ShotCharacter } from '../../core/types.ts';
 import { penisTags } from './looks-fields.ts';
 
-export const HALF_TOP_TAGS = 'open clothes, partially topless';
-export const HALF_BOTTOM_TAGS = 'clothes pull, partially bottomless';
+export const HALF_TOP_TAGS = '1.5::partially topless::';
+export const HALF_BOTTOM_TAGS = '1.5::partially bottomless::';
+export const TORN_TOP = '2::torn top::';
+export const TORN_BOTTOM = '2::torn bottom::';
+export const halfTopTags = (female: boolean): string => female ? `${HALF_TOP_TAGS}, 2::breasts out::` : HALF_TOP_TAGS;
 
 export type WearHalf = 'on' | 'half' | 'off' | 'torn';
 export interface Wear { top: WearHalf; bottom: WearHalf }
@@ -132,9 +135,9 @@ export function wrapWearCatalogTags(text: unknown, state: WearState): string {
  * The clothes, then what the state says of each half the picture shows.
  *
  * - off: `2::topless::` / `2::bottomless::` and what is bared there; both off is `completely nude` alone.
- * - half off: the clothes stay, with `open clothes` (top) or `clothes pull` (bottom) so they are drawn opened or
+ * - half off: the clothes stay, with a weighted partial tag for each visible half so they are drawn opened or
  *   pulled aside and not gone, and what shows through. Any half half off also carries `2::nsfw::`.
- * - torn: `2::torn clothes::`, and what shows through the tears.
+ * - torn: `2::torn top:: / 2::torn bottom::`, and what shows through the tears.
  */
 export function wearTagsForWearState(
   attire: unknown,
@@ -167,17 +170,16 @@ export function wearTagsForWearState(
   const anus = genitals && shows.anus === true ? 'anus' : '';
   const nipples = shows.nipples !== false;
   const chest = (tag: string): string => body.breasts && nipples ? tag : '';
-  if (state === 'torn') return joinTags(base, '2::torn clothes::', shows.upper ? chest('nipples') : '', shows.lower ? pussy : '');
   if (state === 'completely') {
     const full = gender === 'm' ? '2.5::completely nude::' : '2::completely nude::';
     return joinTags(base, full, shows.upper ? chest('nipples') : '', shows.lower ? pussy : '', shows.lower ? penis : '', shows.lower ? anus : '');
   }
   const top = !shows.upper || wear.top === 'on' ? ''
-    : wear.top === 'torn' ? joinTags('2::torn top::', chest('nipples'))
+    : wear.top === 'torn' ? joinTags(TORN_TOP, chest('nipples'))
     : wear.top === 'off' ? joinTags('2::topless::', nipples ? 'nipples' : '')
-      : joinTags(HALF_TOP_TAGS, chest('2::nipples::'), chest('2::breasts out::'));
+      : joinTags(halfTopTags(gender === 'f' && nipples), chest('2::nipples::'));
   const bottom = !shows.lower || wear.bottom === 'on' ? ''
-    : wear.bottom === 'torn' ? joinTags('2::torn bottoms::', pussy)
+    : wear.bottom === 'torn' ? joinTags(TORN_BOTTOM, pussy)
     : wear.bottom === 'off' ? joinTags('2::bottomless::', pussy, penis, anus)
       : joinTags(HALF_BOTTOM_TAGS, pussy ? '2::pussy::' : '', penis, anus);
   const exposed = (wear.top === 'half' && shows.upper) || (wear.bottom === 'half' && shows.lower);

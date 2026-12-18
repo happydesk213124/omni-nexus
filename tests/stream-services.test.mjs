@@ -156,7 +156,7 @@ test('comic blocks carry the last stated cut outfit forward without changing ear
   assert.match(captions[1][0],/bottomless/);
   assert.doesNotMatch(captions[1][0],/thighs|pussy|skirt/);
   assert.match(captions[0][0],/black skirt/);
-  assert.match(captions[0][1],/clothes pull/);
+  assert.match(captions[0][1],/1\.5::partially bottomless::/);
   assert.doesNotMatch(captions[0][2],/bottomless|skirt/);
   assert.match(captions[3][0],/black skirt/);
   assert.doesNotMatch(captions[3][0],/bottomless/);
@@ -175,7 +175,7 @@ test('separately planned comic pages inherit cut changes over provisional cast d
   await f.commit(job.job_id);
   await f.wait(job.job_id,j=>j.state==='done');
   assert.equal(prompts.length,2);
-  for(const prompt of prompts)assert.match(prompt,/clothes pull/);
+  for(const prompt of prompts)assert.match(prompt,/1\.5::partially bottomless::/);
 });
 
 test('the session note rides the bake write: no chat write of its own once a reply is done',{timeout:15000},async()=>{

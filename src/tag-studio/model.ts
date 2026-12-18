@@ -236,17 +236,19 @@ export function studioCaptionWearState(caption: unknown, saved?: unknown): WearS
   if (explicit) return explicit;
   const tags = new Set(splitTagTokens(stripCharacterEmphasis(caption)).map(tag => tag.toLowerCase()));
   if (tags.has('completely nude')) return 'completely';
-  if (tags.has('torn top') || tags.has('torn bottoms')) {
+  const bottomTorn = tags.has('torn bottom') || tags.has('torn bottoms');
+  if (tags.has('torn clothes') || tags.has('torn top') || bottomTorn || tags.has('partially topless') || tags.has('partially bottomless')) {
+    const torn = tags.has('torn clothes') ? 'torn' : 'on';
     return wearFrom({
-      top: tags.has('torn top') ? 'torn' : tags.has('topless') ? 'off' : tags.has('open clothes') ? 'half' : 'on',
-      bottom: tags.has('torn bottoms') ? 'torn' : tags.has('bottomless') ? 'off' : tags.has('clothes pull') ? 'half' : 'on',
+      top: tags.has('torn top') ? 'torn' : tags.has('topless') ? 'off' : tags.has('partially topless') || tags.has('open clothes') ? 'half' : torn,
+      bottom: bottomTorn ? 'torn' : tags.has('bottomless') ? 'off' : tags.has('partially bottomless') || tags.has('clothes pull') ? 'half' : torn,
     });
   }
   if (tags.has('topless')) return 'topless';
   if (tags.has('bottomless')) return 'bottomless';
   // A caption from before the states were halves: `nude` there was undressed with the clothes on.
   if (tags.has('nude') || (tags.has('nsfw') && [...tags].some(tag => /^(?:nipples|pussy|(?:\w+ )?penis)$/.test(tag)))) return 'half';
-  return tags.has('torn clothes') ? 'torn' : 'clothed';
+  return 'clothed';
 }
 
 /** Only an explicit wardrobe selection rebuilds wear tags; opening/toggling never does. */
@@ -257,7 +259,7 @@ export function applyStudioWearState(c: StudioChar, stored: CharacterInput | nul
   const normalized = normalizeGender(stored?.gender || stored?.sex);
   const gender = normalized === 'girl' ? 'f' : normalized === 'boy' ? 'm' : null;
   // (`nude`: the state tag of captions made before the states were halves.)
-  const generated = new Set(['clothed', 'torn', 'completely', 'nude', ...splitTagTokens(stripCharacterEmphasis(
+  const generated = new Set(['clothed', 'torn', 'completely', 'nude', 'open clothes', 'clothes pull', 'torn clothes', 'torn bottoms', ...splitTagTokens(stripCharacterEmphasis(
     WEAR_STATES.filter(state => state !== 'clothed').map(state => wearTagsForWearState('', state, gender, stored?.penis_size)).join(', '),
   )).map(tag => tag.toLowerCase())]);
   const removeState = (text: string): string => splitTagTokens(text).flatMap(tag => {

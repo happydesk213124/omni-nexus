@@ -92,8 +92,8 @@ test('the chest and penis slots are anyone\'s: what an undress state bares follo
   const busty = { ...man, breast_size: 'large breasts' };
   assert.ok(has(caption(busty), 'large breasts'));
   assert.ok(has(caption(busty, { wear_state: 'topless' }), 'topless', 'nipples', 'large breasts'));
-  assert.ok(has(caption(busty, { wear_state: 'nude' }), 'nipples', 'breasts out', 'huge penis'));
-  assert.ok(hasNone(caption(busty, { wear_state: 'nude' }), 'pussy', 'futanari'));
+  assert.ok(has(caption(busty, { wear_state: 'nude' }), 'nipples', 'partially topless', 'huge penis'));
+  assert.ok(hasNone(caption(busty, { wear_state: 'nude' }), 'pussy', 'futanari', 'breasts out'));
   // A girl with a penis size: futanari, and no vulva unless she says so herself.
   const futa = { ...woman, penis_size: 'huge penis' };
   const bottomless = caption(futa, { wear_state: 'bottomless' });

@@ -48,8 +48,8 @@ test('a close-up cut is dressed as its person is, in what it shows of them; a cr
     assert.ok(has(at(state), 'white shirt', 'black jacket'), `${state}: the top is on: ${at(state)}`);
     assert.ok(hasNone(at(state), 'black skirt', 'nude', 'topless', 'bottomless', 'clothes pull', 'nipples', 'pussy', 'nsfw'), `${state}: ${at(state)}`);
   }
-  assert.ok(has(at('top_half'), 'white shirt', 'open clothes', 'nipples'), at('top_half'));
-  assert.ok(has(at('half'), 'white shirt', 'open clothes'), at('half'));
+  assert.ok(has(at('top_half'), 'white shirt', 'partially topless', 'nipples'), at('top_half'));
+  assert.ok(has(at('half'), 'white shirt', 'partially topless'), at('half'));
   for (const state of ['topless', 'completely']) {
     assert.ok(hasNone(at(state), 'white shirt', 'black jacket', 'black skirt', 'pussy'), `${state}: ${at(state)}`);
     assert.ok(has(at(state), 'nipples'), `${state}: ${at(state)}`);
@@ -59,11 +59,11 @@ test('a close-up cut is dressed as its person is, in what it shows of them; a cr
   assert.ok(has(at('topless', crotch), 'black skirt') && hasNone(at('topless', crotch), 'white shirt', 'topless', 'nipples', 'pussy'), at('topless', crotch));
   assert.ok(has(at('bottomless', crotch), 'bottomless', 'pussy') && hasNone(at('bottomless', crotch), 'black skirt', 'white shirt'), at('bottomless', crotch));
   // Nothing written on the cut: the state saved for them.
-  assert.ok(has(api.composeComicSlotCaption({ ...woman, wear_state: 'nude' }, slot(''), {}), 'white shirt', 'open clothes'), 'a saved nude: half off');
+  assert.ok(has(api.composeComicSlotCaption({ ...woman, wear_state: 'nude' }, slot(''), {}), 'white shirt', 'partially topless'), 'a saved nude: half off');
   // A cross-section cut is a view inside a body: no clothes, and one plain word for the state.
   const inside = state => api.composeComicSlotCaption(woman, { ...slot(state), cut_kind: 'cross_section', action: 'cross-section, womb' }, {});
   assert.ok(has(inside('completely'), 'completely nude') && hasNone(inside('completely'), 'white shirt', 'pale skin', 'nipples', 'pussy'), inside('completely'));
-  assert.ok(hasNone(inside('clothed'), 'nude', 'topless', 'torn clothes'));
+  assert.ok(hasNone(inside('clothed'), 'nude', 'topless', '2::torn bottom::'));
   // (Someone under 18: tests/underage-guard.test.mjs, every path in one place.)
 });
 
@@ -119,21 +119,22 @@ test('torn tags follow the garment in illustrations, comic panels and POV', () =
   for (const compose of [api.composeCharacterCaptionTags, api.composeComicSlotCaption]) {
     const at = (wear_state, frame) => compose(woman, {name:woman.name, wear_state, frame});
     const upper = at('top_torn', 'full'), lower = at('bottom_torn', 'full');
-    assert.ok(has(upper, 'torn top', 'white shirt', 'black skirt') && hasNone(upper, 'torn bottoms', 'pussy', 'torn clothes'), upper);
-    assert.ok(has(lower, 'torn bottoms', 'white shirt', 'black skirt') && hasNone(lower, 'torn top', 'nipples', 'torn clothes'), lower);
+    assert.ok(has(upper, '2::torn top::', 'white shirt', 'black skirt') && hasNone(upper, 'torn bottom', 'pussy', 'torn clothes'), upper);
+    assert.ok(has(lower, '2::torn bottom::', 'white shirt', 'black skirt') && hasNone(lower, 'torn top', 'nipples', 'torn clothes'), lower);
     assert.ok(hasNone(at('bottom_torn', 'only upper'), 'torn', 'skirt'));
     assert.ok(hasNone(at('top_torn', 'lower'), 'torn', 'shirt'));
-    assert.ok(has(at('top_torn_bottom_half', 'full'), 'torn top', 'clothes pull'));
-    assert.ok(has(at('topless_bottom_torn', 'full'), 'topless', 'torn bottoms'));
+    assert.ok(has(at('top_torn_bottom_half', 'full'), '2::torn top::', 'partially bottomless'));
+    assert.ok(has(at('topless_bottom_torn', 'full'), 'topless', '2::torn bottom::'));
     assert.ok(hasNone(at('top_torn_bottomless', 'full'), 'skirt'));
   }
   const pov = api.viewpointMainTags(woman, {name:woman.name,frame:'body, pov',wear_state:'top_torn_bottom_half'});
-  assert.match(pov,/pov [^,]*torn clothes girl torso/);
-  assert.match(pov,/pov black skirt pantyhose clothes pull partially bottomless girl legs/);
+  assert.ok(tags(pov).includes('2::torn top::'));
+  assert.ok(tags(pov).includes('1.5::partially bottomless::'));
+  assert.match(pov,/pov black skirt pantyhose girl legs/);
 });
 
 test('half-worn clothes add a matching partial tag only for the visible garment', () => {
-  const top = ['open clothes', 'partially topless'], bottom = ['clothes pull', 'partially bottomless'];
+  const top = ['1.5::partially topless::'], bottom = ['1.5::partially bottomless::'];
   for (const compose of [api.composeCharacterCaptionTags, api.composeComicSlotCaption]) {
     for (const [wear_state, frame, expected] of [
       ['top_half','full',top], ['bottom_half','full',bottom], ['half','full',[...top,...bottom]],
@@ -142,7 +143,8 @@ test('half-worn clothes add a matching partial tag only for the visible garment'
       ['completely','full',[]], ['torn','full',[]],
     ]) {
       const text = compose(woman, {name:woman.name, wear_state, frame});
-      assert.deepEqual(tags(text).filter(tag => [...top,...bottom].includes(tag)), expected, text);
+      assert.doesNotMatch(text, /open clothes|clothes pull|torn clothes|torn bottoms/);
+      assert.deepEqual(tags(text).filter(tag => tag.includes('partially')), expected, text);
     }
   }
   const cut = api.composeComicSlotCaption(woman, {name:woman.name,cut_kind:'cross_section',wear_state:'half'});

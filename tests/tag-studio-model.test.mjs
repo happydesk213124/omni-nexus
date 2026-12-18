@@ -136,10 +136,12 @@ describe('image-derived half mode and clothing state', () => {
     const { state, char } = load('girl, black hair, white shirt, skirt, smile', 'clothed');
     const prompt = () => assembleOverrides(state, [stored]).characters[0].prompt;
     applyStudioWearState(char, stored, 'top_torn_bottomless');
-    assert.match(prompt(), /torn top/);
+    assert.match(prompt(), /2::torn top::/);
+    assert.equal(char.wearState, 'top_torn_bottomless');
     assert.match(prompt(), /bottomless/);
     applyStudioWearState(char, stored, 'bottom_torn');
-    assert.match(prompt(), /torn bottoms/);
+    assert.match(prompt(), /2::torn bottom::/);
+    assert.equal(char.wearState, 'bottom_torn');
     assert.match(prompt(), /skirt/);
     assert.doesNotMatch(prompt(), /bottomless|torn top/);
   });

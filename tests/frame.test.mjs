@@ -85,7 +85,7 @@ test('no frame, or full: the caption is what it always was', () => {
 
 test('upper carries lower clothing state without lower features, only upper and face stay cropped', () => {
   for (const who of [woman, man]) {
-    for (const [wear_state, effect] of [['bottomless','bottomless'], ['bottom_half','clothes pull']]) {
+    for (const [wear_state, effect] of [['bottomless','bottomless'], ['bottom_half','partially bottomless']]) {
       const upper = caption(who, { frame: 'upper', wear_state });
       assert.ok(has(upper, effect), upper);
       assert.ok(hasNone(upper, 'thighs', 'tail', 'penis', 'pussy', 'anus'), upper);
@@ -158,7 +158,8 @@ test('an undress state says only what the frame shows of it', () => {
   assert.ok(hasNone(nude('chest'), 'pussy'));
   assert.ok(has(nude('lower'), 'nsfw', 'pussy'));
   assert.ok(hasNone(nude('lower'), 'nipples', 'breasts out'));
-  for (const frame of ['face', 'hands', 'feet']) assert.ok(hasNone(nude(frame), 'nsfw', 'nipples', 'pussy', 'breasts out', 'nude'), frame);
+  for (const frame of ['hands', 'feet']) assert.ok(hasNone(nude(frame), 'nsfw', 'nipples', 'pussy', 'breasts out', 'nude'), frame);
+  assert.ok(hasNone(nude('face'), 'nsfw', 'nipples', 'pussy', 'nude'));
   assert.ok(hasNone(caption(woman, { wear_state: 'topless', frame: 'lower' }), 'topless', 'nipples'));
   assert.ok(has(caption(woman, { wear_state: 'topless', frame: 'upper' }), 'topless', 'nipples'));
   assert.ok(hasNone(caption(woman, { wear_state: 'bottomless', frame: 'chest' }), 'bottomless', 'pussy'));
@@ -240,7 +241,12 @@ test('POV clothes and states stay on visible parts, while face-only uses a plain
   assert.ok(has(upper, 'pov blue shirt boy torso', 'pov jeans boy waist', 'pov wristwatch boy hands'), upper);
   assert.ok(hasNone(upper, 'legs', 'feet', 'hair'));
   assert.ok(hasNone(pov('only upper, pov', 'bottomless'), 'jeans', 'bottomless', 'legs', 'waist'));
-  assert.ok(has(pov('body, pov', 'half'), 'pov blue shirt open clothes partially topless boy torso', 'pov jeans clothes pull partially bottomless boy legs'));
+  const partial = pov('body, pov', 'half');
+  assert.ok(has(partial, 'pov blue shirt boy torso', 'pov jeans boy legs'), partial);
+  assert.ok(tags(partial).includes('1.5::partially topless::') && tags(partial).includes('1.5::partially bottomless::'), partial);
+  assert.doesNotMatch(partial, /breasts out|open clothes|clothes pull/);
+  assert.ok(tags(api.viewpointMainTags(woman, {frame:'only upper, pov', wear_state:'half'})).includes('2::breasts out::'));
+  assert.doesNotMatch(pov('only upper, pov','half'), /bottomless/);
   assert.ok(has(pov('thighs, pov', 'bottomless'), 'pov bottomless boy thighs'));
   assert.ok(hasNone(pov('hands, pov', 'completely'), 'wristwatch', 'nude'));
   assert.equal(pov('pov', 'completely'), 'pov');
@@ -261,7 +267,7 @@ test('face crops keep the collar state without adding torso or lower-body tags',
   try {
     api.setConfig({...initial, card:{...initial.card, frame_tags:true}});
     for (const [wear_state, hint] of [
-      ['top_half', 'open clothes'], ['half', 'open clothes'], ['top_half_bottom_torn', 'open clothes'],
+      ['top_half', '1.5::partially topless::'], ['half', '1.5::partially topless::'], ['top_half_bottom_torn', '1.5::partially topless::'],
       ['top_torn', '2::torn top::'], ['torn', '2::torn top::'], ['top_torn_bottomless', '2::torn top::'],
       ['bottom_torn', ''], ['bottom_half', ''], ['bottomless', ''],
     ]) {
@@ -272,11 +278,14 @@ test('face crops keep the collar state without adding torso or lower-body tags',
       for (const plan of [await api.buildGenerationForShot({shot:{characters},roster}), await api.buildComicGenerationForShot({shot:comic,roster})]) {
         const text = plan.captions[0].prompt;
         assert.ok(has(text,'face focus','white shirt','black jacket'), text);
-        assert.equal(tags(text).includes('partially topless'), hint === 'open clothes', text);
-        assert.deepEqual(tags(text).filter(t => /torn|open clothes/.test(t)), hint ? [hint] : [], text);
-        assert.ok(hasNone(text,'skirt','thighs','breasts','nipples','pussy','nsfw','nude','bottomless','clothes pull','upper body'),text);
+        assert.equal(tags(text).includes('2::breasts out::'), hint === '1.5::partially topless::', text);
+        assert.deepEqual(tags(text).filter(t => /torn|partially/.test(t)), hint ? [hint] : [], text);
+        assert.ok(hasNone(text,'skirt','thighs','large breasts','nipples','pussy','nsfw','nude','bottomless','clothes pull','upper body'),text);
       }
     }
+    const male = caption(man, {frame:'face', wear_state:'top_half'});
+    assert.ok(tags(male).includes('1.5::partially topless::'));
+    assert.doesNotMatch(male, /breasts out|open clothes/);
     for (const frame of ['eyes','mouth','hair']) {
       assert.ok(hasNone(caption(woman,{frame,wear_state:'top_torn'}),'torn','shirt'));
     }
