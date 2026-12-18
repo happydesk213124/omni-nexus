@@ -6,6 +6,7 @@ import { installHost } from '../tools/parity/host.mjs';
 // 그림 › 조건 태그 (card.tag_rules): tags that go in with other tags, and come out without them.
 const built = await build({ stdin: { contents: `
   export * from './src/domain/tagging/tag-rules';
+  export { speechCaptionTag } from './src/domain/nai/speech';
   export { migrateSettings } from './src/config/schema';
   export { DEFAULT_CONFIG } from './src/config/defaults';
   export { generateImage, generateFromNaiReplay } from './src/services/generation';
@@ -87,6 +88,10 @@ test('a picture on its way out carries the rules; someone under 18 in it still l
     assert.match(lines()[1], /boy, smile/);
     assert.match(lines()[2], /boy, bulge, sitting/);
     assert.doesNotMatch(JSON.stringify(sent.at(-1)), /ruleContext|bottom_half/);
+    const spoken = plan('room', ['girl, 1.5::partially bottomless::, speech bubble, korean text:잠깐, 기다려!'], false);
+    spoken.captions[0].ruleContext = {wear:'bottom_half'};
+    await api.generateImage(spoken).catch(() => {});
+    assert.equal(lines()[1], 'girl, 1.5::partially bottomless::, bottomless, speech bubble, korean text:잠깐, 기다려!');
     config.card.tag_rules = [{ id: 'nsfw', when: '*nipples', add: 'nsfw, oiled skin', drop: 'nsfw' }];
     api.setConfig(config);
     // Someone under 18: the gate takes out nipples and with it everything the rule added that bares.
@@ -163,4 +168,17 @@ test('crop rules stay per character and preserve the weighted group on repeat', 
   assert.deepEqual(out.captions, [body+', out of frame, 3::head out of frame, no head::',
     chest+', out of frame', belly+', out of frame', 'face focus', 'torso']);
   assert.equal(api.applyTagRules(api.TAG_RULES_DEFAULT, out.main, out.captions).changed, false);
+});
+
+test('rules only read and edit tags before dialogue, including weighted comic bubbles', () => {
+  const rules = [{id:'edit',scope:'character',when:'coat',remove:'coat',add:'jacket',drop:''},
+    {id:'ignore',when:'rain',add:'wet',drop:''}];
+  for (const [shape, lang, style] of [['speech bubble','ko',{}],['thought bubble','ja',{weight:1.5,huge:true}],
+    ['narration box','en',{weight:2,text:true,huge:true}]]) {
+    const speech = api.speechCaptionTag('Wait, rain, coat,  go!',lang,style,shape);
+    const result = api.applyTagRules(rules,'room',['coat, '+speech,speech,'speech bubble, coat']);
+    assert.equal(result.main,'room');
+    assert.deepEqual(result.captions,['jacket, '+speech,speech,'speech bubble, jacket']);
+    assert.equal(api.applyTagRules(rules,result.main,result.captions).changed,false);
+  }
 });

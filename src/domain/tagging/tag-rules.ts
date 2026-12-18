@@ -89,11 +89,19 @@ function has(line: string, patterns: string): boolean {
 /** A tag to add, as the pattern that is that tag and no other. */
 const exactly = (tag: string): string => tag.replace(/^[*\s]+/, '').replace(/,/g, ' ');
 
+// speechCaptionTag can weight the bubble alone or the entire line. Commas after
+// the language marker belong to dialogue, including in saved captions on reroll.
+const dialogueStart = /(?:^|,\s*)(?:\d+(?:\.\d+)?::)?(?:(?:speech\s*bubble|thought bubble|narration box)(?:::)?(?:,\s*|\s+)(?:(?:\d+(?:\.\d+)?::)?huge text(?:::)?,\s*)?)?(?:korean|english|japanese) text:/i;
+
 export interface RuledPrompt { main: string; captions: string[]; changed: boolean }
 /** The lines of one picture with every rule applied, in order (a later rule sees what an earlier one did). */
 export function applyTagRules(rules: readonly TagRule[] | null | undefined, main: unknown, captions: readonly unknown[] = [], contexts: readonly RuleContext[] = []): RuledPrompt {
   const before = [String(main ?? ''), ...captions.map(line => String(line ?? ''))];
-  const lines = before.slice();
+  const tags = before.map(line => {
+    const start = line.search(dialogueStart);
+    return start < 0 ? line : line.slice(0, start);
+  });
+  const lines = tags.slice();
   const indices = lines.map((_, i) => i);
   for (const rule of rules || []) {
     if (rule.off || !rule.when.trim()) continue;
@@ -118,12 +126,18 @@ export function applyTagRules(rules: readonly TagRule[] | null | undefined, main
         const context = contexts[i - 1];
         const wear = context?.wear;
         if (rule.wear?.length && (!wear || !rule.wear.some(filter => matchesWear(wear, filter)))) continue;
-        if (rule.gender && (context?.gender ?? classifyGenderFromTags(before[i])) !== rule.gender) continue;
+        if (rule.gender && (context?.gender ?? classifyGenderFromTags(tags[i])) !== rule.gender) continue;
         apply([i]);
       }
     } else apply(rule.scope === 'main' ? [0] : indices);
   }
-  return { main: lines[0]!, captions: lines.slice(1), changed: lines.some((line, i) => line !== before[i]) };
+  const result = lines.map((line, i) => {
+    const original = before[i]!, prefix = tags[i]!;
+    if (line === prefix) return original;
+    const speech = original.slice(prefix.length).replace(/^,\s*/, '');
+    return line && speech ? line + ', ' + speech : line || speech;
+  });
+  return { main: result[0]!, captions: result.slice(1), changed: result.some((line, i) => line !== before[i]) };
 }
 
 /** A rule in a line, for the list of them: 「*penis, *nipples → nsfw」. */
