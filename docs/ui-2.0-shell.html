@@ -203,6 +203,17 @@ h2 { margin: 22px 4px 8px; font-size: var(--f-s); font-weight: 600; color: var(-
 .sheet .body > section:last-of-type > .card > .row.col:last-child:has(> .ctl > textarea.field) > .name { flex: none; }
 .sheet .body > section:last-of-type > .card > .row.col:last-child > .ctl:has(> textarea.field) { flex: 1 0 auto; display: flex; flex-direction: column; }
 .sheet .body > section:last-of-type > .card > .row.col:last-child > .ctl > textarea.field { flex: 1 0 auto; min-height: 160px; }
+.rule-card { container-type: inline-size; flex:none; margin-top:8px; }
+.rule-tools, .rule-options { display:flex; align-items:center; gap:8px; justify-content:flex-end; }
+.rule-head { flex:1; min-width:0; text-align:left; color:var(--text); }
+.rule-head span, .rule-head small { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.rule-head small { color:var(--mute); font-size:var(--f-s); margin-top:3px; }
+.rule-edit { display:grid; gap:10px; padding:12px; border-top:1px solid var(--line); }
+.rule-edit label { display:grid; gap:4px; min-width:0; flex:1; color:var(--mute); font-size:var(--f-s); }
+.rule-edit select, .rule-edit .field { width:100%; min-width:0; max-width:none; font-size:var(--f-m,14px); padding:6px; }
+.rule-edit textarea.field { min-height:48px; }
+.rule-effects { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+@container (max-width:409px) { .rule-effects { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 .fresh { animation: drop .22s var(--ease); }
 @keyframes drop { from { opacity: 0; transform: translateY(-6px); } }
 .adv { display: flex; width: 100%; align-items: center; justify-content: center; gap: 6px; height: 44px; border-top: 1px solid var(--line); color: var(--mute); font-size: var(--f-s); }
@@ -1919,8 +1930,8 @@ Object.assign(IC, {
 const fixed = AREAS.styles.sections.splice(0, 1)[0];
 fixed.t = '항상 붙일 태그';
 /* 조건 태그: 어떤 태그가 들어가면 따라 들어가고, 없으면 빠지는 태그. 규칙 목록은 시트에서 고친다 (src/ui2/tag-rules.ts) */
-fixed.adv = [{ id: 'tagRules', n: '조건 태그', k: 'nav', note: '규칙', open: 'tagRules', old: '새 기능',
-  say: '어떤 태그가 그림에 들어가면 다른 태그를 같이 넣고, 없으면 빼는 규칙이에요. 예: *penis, *nipples 가 있으면 nsfw, oiled skin 을 같이 넣기. 메인 프롬프트와 캐릭터 프롬프트를 통틀어 찾고, 넣는 태그는 메인 프롬프트 끝에 붙여요. 처음에는 노출 태그가 있으면 nsfw 를 넣는 규칙 하나가 들어 있어요.' }];
+fixed.rows.push({ id: 'tagRules', n: '조건 태그', k: 'nav', note: '규칙', open: 'tagRules', old: '새 기능',
+  say: '그림 생성 직전에 위에서부터 규칙을 적용해요. 전체는 모든 태그를 검사하고 메인에 추가하며 모든 줄에서 제거해요. 캐릭터별은 각 인물 안에서만 검사하고 바꿔요. 성별은 인물 태그를 기준으로 해요. 가져오기는 중복을 건너뛰고 기존 목록에 추가해요.' });
 AREAS.draw.sections.splice(AREAS.draw.sections.findIndex(sec => sec.t === '그림에 적을 것') + 1, 0, fixed);
 SHEETS['menu:캐릭터'].sections.push(...AREAS.chars.sections.splice(0));
 SHEETS['menu:캐릭터'].name = '캐릭터 › ⋯';
@@ -2573,7 +2584,7 @@ for (const tab of SHEETS.voice.tabs || [SHEETS.voice]) for (const sec of tab.sec
 }
 /* 관리 › 문제 해결: 스크롤 기록(답장이 오는 동안 화면이 왜 움직였는지)과 태그 진단(마지막 답장에 어떤 로어북 · 에셋이 걸렸는지)도 시트로 연다 */
 SHEETS.scrollLog = { title: () => '스크롤 기록', html: () => `<pre class="logbox">12:04:19 hold  y=1820 reason=stream\n12:04:18 user  wheel up 120</pre>`, foot: [['스크롤 기록 복사'], ['스크롤 기록 비우기', 'bad']] };
-SHEETS.tagRules = { title: () => '조건 태그', sub: '바로 저장', html: () => `<p class="hint">그림을 보내기 직전에, 메인 프롬프트와 캐릭터 프롬프트를 통틀어 태그를 찾아요. 찾는 태그가 하나라도 있으면 「같이 넣을 태그」를 메인 프롬프트 끝에 붙이고, 하나도 없으면 「없으면 뺄 태그」를 빼요.</p><p class="hint"><b>penis</b>는 딱 그 태그만, <b>*penis</b>는 그 낱말이 든 태그 전부(huge penis, veiny penis …)를 뜻해요. 쉼표로 여러 개를 적어요.</p><section><h2>규칙 1</h2><div class="card"><div class="row col"><div class="name"><span>이 태그가 있으면</span></div><div class="ctl"><textarea class="field" rows="2" placeholder="*penis, *nipples">*penis, *nipples, *pussy, *vagina, *anus, *testicles, *clitoris, nude, completely nude, sex</textarea></div><p class="under">찾을 태그</p></div><div class="row col"><div class="name"><span>같이 넣을 태그</span></div><div class="ctl"><textarea class="field" rows="2" placeholder="nsfw, oiled skin">nsfw</textarea></div><p class="under">위 태그가 있을 때 붙여요</p></div><div class="row col"><div class="name"><span>없으면 뺄 태그</span></div><div class="ctl"><textarea class="field" rows="2" placeholder="nsfw"></textarea></div><p class="under">위 태그가 하나도 없을 때 빼요 · 비워 두면 아무것도 안 빼요</p></div><div class="row"><div class="name"><span>이 규칙 쓰기</span></div><div class="ctl"><button class="btn sm bad">지우기</button><button class="sw" role="switch" aria-checked="true"></button></div></div></div></section>`, foot: [['기본 규칙 넣기'], ['규칙 추가', 'pri']] };
+SHEETS.tagRules = { title: () => '조건 태그', sub: '바로 저장', html: () => '<p class="hint">규칙을 펼쳐 찾을 태그와 추가·제거할 태그를 설정해요.</p>', foot: [['기본 규칙 넣기'], ['규칙 추가', 'pri']] };
 SHEETS.tagProbe = { title: () => '태그 진단', html: () => `<p class="hint">마지막 답장을 그림 태그로 바꿀 때 어떤 로어북 항목과 에셋이 쓰이는지 보여 줘요.</p><pre class="logbox">{\n  "lore_entries_fired": ["린", "교실"],\n  "asset_match_triggers": ["rin_uniform"]\n}</pre>`, foot: [['진단 복사'], ['마지막 답장으로 진단', 'pri']] };
 for (const sec of AREAS.manage.sections) if ((sec.rows || []).some(row => row.n === '기록')) sec.rows.push({ n: '스크롤 기록', k: 'nav', open: 'scrollLog', old: '디버그 › 스크롤' }, { n: '태그 진단', k: 'nav', open: 'tagProbe', old: '디버그 › 태깅 · 선택 DOM → 로어/에셋 체크' });
 /* 이 채팅 노트: 이 채팅 탭은 이 채팅의 노트(앞 · 뒤 · 지금 장소)와 이 채팅이 쓸 스타일, 이 캐릭터 탭은 그 봇의 노트와 스타일.

@@ -47,7 +47,7 @@ test('with none of them there, what the rule drops comes out of every line; with
 
 test('saved rules: a fresh install and settings from before have the nsfw rule; an emptied list stays empty', () => {
   const fresh = api.migrateSettings(structuredClone(api.DEFAULT_CONFIG));
-  assert.deepEqual(fresh.card.tag_rules.map(rule => [rule.id, rule.add]), [['nsfw', 'nsfw']]);
+  assert.deepEqual(fresh.card.tag_rules.map(rule => [rule.id, rule.add]), [['nsfw', 'nsfw'], ['maleBulge', '']]);
   assert.equal(api.applyTagRules(fresh.card.tag_rules, '1girl, nipples', []).main, '1girl, nipples, nsfw');
   assert.equal(api.applyTagRules(fresh.card.tag_rules, '1girl, dress', []).changed, false, 'nothing is dropped by the rule a fresh install has');
   const emptied = structuredClone(api.DEFAULT_CONFIG); emptied.card.tag_rules = [];
@@ -93,4 +93,19 @@ test('a picture on its way out carries the rules; someone under 18 in it still l
     assert.equal(lines()[0], '1girl, nipples, nsfw', 'a picture drawn again goes by the rules as they are now');
   } finally { globalThis.fetch = realFetch; risuai.nativeFetch = native; }
   assert.ok(sent.length >= 6, `every request was seen: ${sent.length}`);
+});
+
+test('default rule removes bulge only from the male caption with both tags', () => {
+  const prompts = ['boy, 2::large bulge, shirt::, 1.5::partially bottomless::', 'girl, bulge, partially bottomless', 'boy, bulge', 'boy, partially bottomless', 'bulge, partially bottomless'];
+  const out = api.applyTagRules(api.TAG_RULES_DEFAULT, '1boy, bulge', prompts);
+  assert.equal(out.main, '1boy, bulge');
+  assert.deepEqual(out.captions, ['boy, 2::shirt::, 1.5::partially bottomless::', ...prompts.slice(1)]);
+});
+test('AND checks each target independently and supports both actions on either outcome', () => {
+  const rule = {id:'custom', scope:'character', all:true, when:'red, blue', add:'both', remove:'old', otherwise:'missing', drop:'stale'};
+  const lines = ['red, old, blue','red, stale','blue, stale'];
+  const rules = api.normalizeTagRules([rule]);
+  assert.deepEqual(api.applyTagRules(rules,'old',lines), {main:'old',captions:['red, blue, both','red, missing','blue, missing'],changed:true});
+  assert.deepEqual(api.applyTagRules([{...rule,scope:'main'}], 'stale',lines), {main:'missing',captions:lines,changed:true});
+  assert.deepEqual(api.applyTagRules([{...rule,scope:'global'}], 'old',lines), {main:'both',captions:['red, blue','red, stale','blue, stale'],changed:true});
 });

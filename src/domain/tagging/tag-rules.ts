@@ -1,30 +1,23 @@
 import { splitTagTokens } from '../../core/util/text';
 import { excludeTags } from '../emotion/emotions';
+import { classifyGenderFromTags } from '../character/tags';
 
-/**
- * 그림 › 조건 태그 (card.tag_rules): tags that follow other tags. A rule names the tags to look for (`when`), what
- * goes in with them (`add`), and what comes out when none of them is there (`drop`):
- *
- *   when `*penis, *nipples`   add `nsfw, oiled skin`   drop `nsfw`
- *
- * A picture with a penis or nipples in it gets nsfw and oiled skin; one with neither loses an nsfw the model wrote.
- * `when` and `drop` are read as 감정 에셋's 빼는 태그 are (emotions.ts `excludeTags`): `penis` is that tag and no
- * other, `*penis` every tag with that word in it; emphasis does not hide a tag.
- *
- * The whole picture is one thing to a rule: the main prompt and every character's caption are looked through
- * together. What is added goes to the end of the main prompt, and only what is not there already (so a rule run
- * twice, as on a picture drawn again from its saved prompt, changes nothing more). What is dropped is dropped from
- * every line.
- */
-export interface TagRule { id: string; when: string; add: string; drop: string; off?: boolean }
+// Missing options retain the original whole-picture, any-match behavior.
+export interface TagRule {
+  id: string; when: string; add: string; drop: string; off?: boolean;
+  title?: string; scope?: 'main' | 'character'; gender?: 'm' | 'f'; all?: boolean;
+  remove?: string; otherwise?: string;
+}
 
 const TEXT_MAX = 600, RULES_MAX = 20;
 const text = (value: unknown): string => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, TEXT_MAX);
 
-/** The rule a fresh install has: a picture that bares something is told so. */
-export const TAG_RULES_DEFAULT: readonly TagRule[] = [
+// Keep factory and restored rules in the same serialized form.
+export const TAG_RULES_DEFAULT: readonly TagRule[] = normalizeTagRules([
   { id: 'nsfw', when: '*penis, *nipples, *pussy, *vagina, *anus, *testicles, *clitoris, nude, completely nude, sex', add: 'nsfw', drop: '' },
-];
+  { id: 'maleBulge', title: '남성 하의 반탈의', scope: 'character', gender: 'm', all: true,
+    when: '*bulge, *partially bottomless', remove: '*bulge', add: '', drop: '' },
+] satisfies TagRule[]);
 
 /** Saved rules as they are kept: a rule that names nothing to look for is kept too (it is being typed). */
 export function normalizeTagRules(raw: unknown): TagRule[] {
@@ -36,7 +29,13 @@ export function normalizeTagRules(raw: unknown): TagRule[] {
     let id = text(row.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || `rule${index + 1}`;
     while (seen.has(id)) id += '_';
     seen.add(id);
-    out.push({ id, when: text(row.when), add: text(row.add), drop: text(row.drop), ...(row.off === true ? { off: true as const } : {}) });
+    const rule: TagRule = { id, when: text(row.when), add: text(row.add), drop: text(row.drop) };
+    if (row.scope === 'character' || row.scope === 'main') rule.scope = row.scope;
+    if (rule.scope === 'character' && (row.gender === 'm' || row.gender === 'f')) rule.gender = row.gender;
+    if (row.off === true) rule.off = true;
+    if (row.all === true) rule.all = true;
+    for (const key of ['title', 'remove', 'otherwise'] as const) if (text(row[key])) rule[key] = text(row[key]);
+    out.push(rule);
   }
   return out;
 }
@@ -53,25 +52,37 @@ const exactly = (tag: string): string => tag.replace(/^[*\s]+/, '').replace(/,/g
 export interface RuledPrompt { main: string; captions: string[]; changed: boolean }
 /** The lines of one picture with every rule applied, in order (a later rule sees what an earlier one did). */
 export function applyTagRules(rules: readonly TagRule[] | null | undefined, main: unknown, captions: readonly unknown[] = []): RuledPrompt {
-  let lines = [String(main ?? ''), ...captions.map(line => String(line ?? ''))], changed = false;
+  const before = [String(main ?? ''), ...captions.map(line => String(line ?? ''))];
+  const lines = before.slice();
+  const indices = lines.map((_, i) => i);
   for (const rule of rules || []) {
     if (rule.off || !rule.when.trim()) continue;
-    if (lines.some(line => has(line, rule.when))) {
-      const missing = splitTagTokens(rule.add).filter(tag => exactly(tag) && !lines.some(line => has(line, exactly(tag))));
-      if (!missing.length) continue;
-      const base = lines[0]!.replace(/[,\s]+$/, '');
-      lines = [base ? `${base}, ${missing.join(', ')}` : missing.join(', '), ...lines.slice(1)];
-      changed = true;
-    } else if (rule.drop.trim() && lines.some(line => has(line, rule.drop))) {
-      lines = lines.map(line => (has(line, rule.drop) ? excludeTags(line, rule.drop) : line));
-      changed = true;
-    }
+    const patterns = rule.when.split(',').map(p => p.trim()).filter(p => p && p !== '*');
+    if (!patterns.length) continue;
+    const apply = (group: number[]) => {
+      const contains = (pattern: string) => group.some(i => has(lines[i]!, pattern));
+      const hit = rule.all ? patterns.every(contains) : contains(rule.when);
+      const remove = hit ? rule.remove : rule.drop;
+      if (remove) for (const i of group) if (has(lines[i]!, remove)) lines[i] = excludeTags(lines[i], remove);
+      const add = hit ? rule.add : rule.otherwise;
+      if (!add) return;
+      const missing = splitTagTokens(add).filter(tag => exactly(tag) && !contains(exactly(tag)));
+      if (!missing.length) return;
+      const target = group[0]!;
+      const base = lines[target]!.replace(/[,\s]+$/, '');
+      lines[target] = base ? `${base}, ${missing.join(', ')}` : missing.join(', ');
+    };
+    if (rule.scope === 'character') {
+      for (let i = 1; i < lines.length; i++) {
+        if (!rule.gender || classifyGenderFromTags(before[i]) === rule.gender) apply([i]);
+      }
+    } else apply(rule.scope === 'main' ? [0] : indices);
   }
-  return { main: lines[0]!, captions: lines.slice(1), changed };
+  return { main: lines[0]!, captions: lines.slice(1), changed: lines.some((line, i) => line !== before[i]) };
 }
 
 /** A rule in a line, for the list of them: 「*penis, *nipples → nsfw」. */
 export function tagRuleSummary(rule: TagRule): string {
-  const parts = [rule.add && `있으면 + ${rule.add}`, rule.drop && `없으면 − ${rule.drop}`].filter(Boolean);
+  const parts = [rule.add && `있으면 + ${rule.add}`, rule.remove && `있으면 − ${rule.remove}`, rule.otherwise && `없으면 + ${rule.otherwise}`, rule.drop && `없으면 − ${rule.drop}`].filter(Boolean);
   return `${rule.when || '찾을 태그 없음'}${parts.length ? ` → ${parts.join(' · ')}` : ''}`;
 }

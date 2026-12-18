@@ -524,11 +524,11 @@ function expectedAssetChange(a,b,at) {
   // 플로팅 태그 and 바로가기툴 접어두기 are new and opt-in (1.x had neither); settings.chat_tools asserts
   // that they start off, save, export and switch back off.
   if (/\.value\.(?:settings|json)\.card\.(?:floating_tag_bar|inline_msg_fan_folded)$/.test(at)) return a === undefined && b === false;
-  // 조건 태그 is new (1.x had no such list): it starts with the one rule that adds nsfw to a picture that bares
+  // 조건 태그 is new (1.x had no such list): it starts with two rules, including one adding nsfw to a picture that bares
   // something. settings.tag_rules asserts the default, the save, the export and that an emptied list stays empty;
   // tests/tag-rules asserts what the rules do to a request. No scenario picture holds a tag that rule looks for,
   // so every prompt in this run is still compared as it was.
-  if (/\.value\.(?:settings|json)\.card\.tag_rules$/.test(at)) return a === undefined && Array.isArray(b) && b.length === 1 && b[0]?.id === 'nsfw';
+  if (/\.value\.(?:settings|json)\.card\.tag_rules$/.test(at)) return a === undefined && Array.isArray(b) && b.length === 2 && b[0]?.id === 'nsfw' && b[1]?.id === 'maleBulge';
   // WebP 무손실 is new and opt-in: a ComfyUI marker ([[webp_lossless]]) 1.x had no setting for. settings.image_output
   // asserts it starts off, saves and exports; tests/comfy-regions asserts it reaches the workflow as a boolean.
   if (/\.value\.(?:settings|json)\.card\.image_webp_lossless$/.test(at)) return a === undefined && b === false;
@@ -763,7 +763,7 @@ const NEW_ONLY_STEPS = new Map([
   ['costume_image.roundtrip', v => v?.put && v.stored && v.kept && v.cleared && v.nobody ? null : 'A costume picture must be stored on its costume, survive a save that never names it (with the reference rows), clear, and refuse an unknown character: ' + JSON.stringify(v)],
   ['settings.image_output', v => v?.defaults && v.saved && v.exported ? null : 'Image quality/upscale/원본 저장 persistence failed'],
   ['settings.chat_tools', v => v?.defaults && v.saved && v.exported && v.restored ? null : '플로팅 태그 / 바로가기툴 접어두기 must be off by default, save, export and switch back off: ' + JSON.stringify(v)],
-  ['settings.tag_rules', v => v?.defaults && v.saved && v.exported && v.emptied && v.restored ? null : '조건 태그 must start with the nsfw rule, save tidied, export, stay empty once emptied and go back: ' + JSON.stringify(v)],
+  ['settings.tag_rules', v => v?.defaults && v.saved && v.exported && v.emptied && v.restored ? null : '조건 태그 must start with the nsfw and maleBulge rules, save tidied, export, stay empty once emptied and go back: ' + JSON.stringify(v)],
   ['cards.upscale_missing', v => v?.ok === false && v.error?.code === 'not_found' ? null : 'Upscale must reject missing cards before charging'],
   ['preset_bindings.roundtrip', v => v?.defaults && v.bad === 'bad_request' && v.omni === 'omni' && v.cleared ? null : 'Preset bindings must follow Omni by default, refuse an unknown preset and clear: ' + JSON.stringify(v)],
   ['character_note.missing', v => v?.ok === false && v.error?.code === 'bad_request' ? null : 'A bot note needs its bot'],

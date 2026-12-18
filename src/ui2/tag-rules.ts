@@ -1,63 +1,115 @@
-import { normalizeTagRules, TAG_RULES_DEFAULT, type TagRule } from '../domain/tagging/tag-rules';
+import { normalizeTagRules, TAG_RULES_DEFAULT, tagRuleSummary, type TagRule } from '../domain/tagging/tag-rules';
 import { read, write } from './store';
+import { esc, pickFile, saveFile } from './lists';
 
-/**
- * 그림 › 항상 붙일 태그 › 고급 › 조건 태그: the rules of card.tag_rules (domain/tagging/tag-rules.ts), a card each.
- * Three boxes a rule: the tags to look for, what goes in with them, what comes out without them. A box is saved when
- * it is left (the sheet is not drawn again for it: the next box keeps its cursor); a switch, a new rule and a rule
- * taken out are saved at once.
- */
-const esc = (text: unknown): string => String(text ?? '').replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char] || char));
 const rules = (): TagRule[] => normalizeTagRules(read('card.tag_rules'));
-const save = (next: TagRule[]): Promise<boolean> => write('card.tag_rules', normalizeTagRules(next));
-const FIELDS = ['when', 'add', 'drop'] as const;
-type Field = typeof FIELDS[number];
+async function save(next: TagRule[]): Promise<void> {
+  if (!await write('card.tag_rules', normalizeTagRules(next))) throw new Error('규칙을 저장하지 못했어요');
+}
+let expanded = '';
 
-/** The row's end: how many rules are in use. */
 export function tagRulesState(): string | [string, string] {
   const on = rules().filter(rule => !rule.off && rule.when).length;
   return on ? `${on}개 씀` : ['off', '안 씀'];
 }
 
-const box = (rule: TagRule, field: Field, name: string, hint: string, ph: string): string =>
-  `<div class="row col"><div class="name"><span>${name}</span></div><div class="ctl"><textarea class="field" rows="2" placeholder="${esc(ph)}" data-in="tagRule:${esc(rule.id)}:${field}" spellcheck="false" autocapitalize="off">${esc(rule[field])}</textarea></div><p class="under">${hint}</p></div>`;
+function editor(rule: TagRule): string {
+  const key = `tagRule:${esc(rule.id)}:`;
+  const box = (field: 'when' | 'add' | 'remove' | 'otherwise' | 'drop', name: string) =>
+    `<label>${name}<textarea class="field" rows="2" data-in="${key}${field}" maxlength="600" spellcheck="false" autocapitalize="off">${esc(rule[field])}</textarea></label>`;
+  const pick = (field: 'scope' | 'gender' | 'all', name: string, options: Record<string, string>) =>
+    `<label>${name}<select data-in="${key}${field}">${Object.entries(options).map(([value,label]) =>
+      `<option value="${value}"${String(rule[field] ?? '') === value ? ' selected' : ''}>${label}</option>`).join('')}</select></label>`;
+  return `<div class="rule-edit">
+    <div class="rule-options">
+      ${pick('scope','적용 대상',{'':'전체',main:'메인',character:'캐릭터별'})}
+      ${rule.scope === 'character' ? pick('gender','성별',{'':'전체',m:'남성',f:'여성'}) : ''}
+      ${pick('all','조건',{'':'하나라도',true:'모두'})}
+    </div>
+    ${box('when','찾을 태그')}
+    <div class="rule-effects">${box('add','있으면 추가')}${box('remove','있으면 제거')}${box('otherwise','없으면 추가')}${box('drop','없으면 제거')}</div>
+    <div class="rule-options"><input class="field" aria-label="규칙 이름" placeholder="규칙 이름 (선택)" maxlength="60" data-in="${key}title" value="${esc(rule.title)}">
+    <button class="btn sm bad" data-act="조건 태그 지우기 · ${esc(rule.id)}">지우기</button></div>
+  </div>`;
+}
 
 export function tagRulesBody(): string {
   const list = rules();
-  const lead = '<p class="hint">그림을 보내기 직전에, 메인 프롬프트와 캐릭터 프롬프트를 통틀어 태그를 찾아요. 찾는 태그가 하나라도 있으면 「같이 넣을 태그」를 메인 프롬프트 끝에 붙이고, 하나도 없으면 「없으면 뺄 태그」를 빼요.</p>'
-    + '<p class="hint"><b>penis</b>는 딱 그 태그만, <b>*penis</b>는 그 낱말이 든 태그 전부(huge penis, veiny penis …)를 뜻해요. 쉼표로 여러 개를 적어요.</p>';
-  if (!list.length) return `${lead}<p class="hint">규칙이 없어요. 아래 「규칙 추가」로 만들어요.</p>`;
-  return lead + list.map((rule, at) => `<section><h2>규칙 ${at + 1}${rule.off ? ' · 꺼짐' : ''}</h2><div class="card">`
-    + box(rule, 'when', '이 태그가 있으면', '찾을 태그', '*penis, *nipples')
-    + box(rule, 'add', '같이 넣을 태그', '위 태그가 있을 때 붙여요', 'nsfw, oiled skin')
-    + box(rule, 'drop', '없으면 뺄 태그', '위 태그가 하나도 없을 때 빼요 · 비워 두면 아무것도 안 빼요', 'nsfw')
-    + `<div class="row"><div class="name"><span>이 규칙 쓰기</span></div><div class="ctl"><button class="btn sm bad" data-act="조건 태그 지우기 · ${esc(rule.id)}">지우기</button><button class="sw" role="switch" aria-checked="${!rule.off}" aria-label="규칙 ${at + 1} 쓰기" data-act="조건 태그 켜기 · ${esc(rule.id)}"></button></div></div>`
-    + '</div></section>').join('');
+  return `<div class="rule-tools"><button class="btn sm" data-act="조건 태그 내보내기">내보내기</button><button class="btn sm" data-act="조건 태그 가져오기">가져오기</button></div>
+    <p class="hint">쉼표로 구분해요. *를 앞에 붙이면 해당 단어가 든 태그도 찾아요. ‘모두’는 하나라도 빠지면 ‘없으면’을 적용해요.</p>` +
+    (list.length ? list.map((rule, at) => {
+      const open = expanded === rule.id;
+      const title = rule.title || (rule.id === 'nsfw' ? '노출 시 NSFW 추가' : rule.when || `규칙 ${at+1}`);
+      return `<div class="card rule-card"><div class="row">
+        <button class="rule-head" data-act="조건 태그 펼치기 · ${esc(rule.id)}" aria-expanded="${open}">
+          <span>${open ? '▾' : '▸'} ${esc(title)}</span><small>${esc(tagRuleSummary(rule))}</small>
+        </button>
+        <button class="sw" role="switch" aria-checked="${!rule.off}" aria-label="규칙 ${at+1} 쓰기" data-act="조건 태그 켜기 · ${esc(rule.id)}"></button>
+      </div>${open ? editor(rule) : ''}</div>`;
+    }).join('') : '<p class="hint">규칙 추가를 눌러 첫 규칙을 만들어 보세요.</p>');
 }
 
-/** A box of a rule was left: saved, without drawing the sheet again. False when the id is not one of ours. */
 export function tagRulesChange(id: string, value: unknown, failed: (text: string) => void): boolean {
-  const hit = /^tagRule:([^:]+):(when|add|drop)$/.exec(id);
+  const hit = /^tagRule:([^:]+):(title|when|add|remove|otherwise|drop|scope|gender|all)$/.exec(id);
   if (!hit) return false;
   const list = rules(), rule = list.find(row => row.id === hit[1]);
   if (!rule) return true;
-  rule[hit[2] as Field] = String(value ?? '');
-  void save(list).catch(error => failed(String((error as Error)?.message || error).slice(0, 140)));
+  Object.assign(rule, { [hit[2]!]: hit[2] === 'all' ? value === 'true' : String(value ?? '') });
+  void save(list).catch(error => failed(String(error.message)));
   return true;
 }
 
-/** A button of the sheet. The sentence to say (a toast) once saved; null when the button is not one of ours. */
+function signature(rule: TagRule): string {
+  const { id, title, off, ...content } = rule;
+  return JSON.stringify(content);
+}
+
+async function importRules(): Promise<string> {
+  const file = await pickFile('.json,application/json');
+  if (!file) return '';
+  if (file.size > 512 * 1024) return '파일이 너무 커요';
+  let raw: unknown;
+  try { raw = JSON.parse(await file.text()); } catch { return 'JSON 파일을 읽지 못했어요'; }
+  if (!Array.isArray(raw) || raw.length > 20 || raw.some(row => !row || typeof row.when !== 'string'
+    || ['when','add','remove','otherwise','drop','title'].some(k => k in row && (typeof row[k] !== 'string' || row[k].length > 600))
+    || ![undefined,'character','main'].includes(row.scope) || ![undefined,'m','f'].includes(row.gender)
+    || ['off','all'].some(k => k in row && typeof row[k] !== 'boolean'))) return '조건 태그 규칙 파일을 확인해 주세요';
+  const list = rules(), seen = new Set(list.map(signature));
+  const additions = normalizeTagRules(raw).filter(rule => {
+    const key = signature(rule);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  if (!additions.length) return '새로 가져올 규칙이 없어요';
+  if (list.length + additions.length > 20) return '기존 규칙과 합쳐 20개까지 가져올 수 있어요';
+  await save([...list, ...additions]);
+  return `규칙 ${additions.length}개를 추가했어요`;
+}
+
 export function tagRulesAct(name: string): Promise<string> | null {
   const list = rules();
+  if (name === '조건 태그 내보내기') {
+    saveFile(JSON.stringify(list, null, 2), 'omni-tag-rules.json');
+    return Promise.resolve('');
+  }
+  if (name === '조건 태그 가져오기') return importRules();
+  const toggle = /^조건 태그 펼치기 · (.+)$/.exec(name);
+  if (toggle) {
+    expanded = expanded === toggle[1] ? '' : toggle[1]!;
+    return Promise.resolve('');
+  }
   if (name === '규칙 추가') {
     if (list.length >= 20) return Promise.resolve('규칙은 20개까지 만들 수 있어요');
     let n = list.length + 1;
     while (list.some(rule => rule.id === `rule${n}`)) n++;
+    expanded = `rule${n}`;
     return save([...list, { id: `rule${n}`, when: '', add: '', drop: '' }]).then(() => '규칙을 추가했어요 · 찾을 태그를 적어 주세요');
   }
   if (name === '기본 규칙 넣기') {
     const missing = TAG_RULES_DEFAULT.filter(rule => !list.some(row => row.id === rule.id));
     if (!missing.length) return Promise.resolve('기본 규칙이 이미 있어요');
+    if (missing.length + list.length > 20) return Promise.resolve('규칙은 20개까지 만들 수 있어요');
     return save([...missing.map(rule => ({ ...rule })), ...list]).then(() => '기본 규칙을 넣었어요');
   }
   const off = /^조건 태그 켜기 · (.+)$/.exec(name), gone = /^조건 태그 지우기 · (.+)$/.exec(name);
