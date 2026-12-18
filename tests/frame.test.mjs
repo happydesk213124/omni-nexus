@@ -681,7 +681,7 @@ test('only ask the LLM for counts when automatic person tags are off, including 
   } finally { delete ctx.__INLAY_NATIVE_PROMPTS__; }
 });
 
-test('torso crops keep one weak hairstyle and visible props in both illustration and comic captions', async () => {
+test('torso crops omit hairstyles and keep visible props in both illustration and comic captions', async () => {
   const initial = api.getConfig();
   try {
     api.setConfig({...initial,card:{...initial.card,frame_tags:true}});
@@ -693,7 +693,7 @@ test('torso crops keep one weak hairstyle and visible props in both illustration
       for (const plan of [await api.buildGenerationForShot({shot:{characters},roster}), await api.buildComicGenerationForShot({shot:comic,roster})]) {
         const text = plan.captions[0].prompt;
         assert.ok(text.includes(cue),text);
-        assert.ok(text.includes('0.5::short hair, bob cut,::'),text);
+        assert.doesNotMatch(text,/short hair|bob cut/);
         assert.match(text,/necklace/);
         assert.doesNotMatch(text,/silver hair|goggles|hair ribbon|gasping|head out of frame|red eyes/);
       }

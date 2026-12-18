@@ -24,7 +24,6 @@ import { applyInteractionKeys } from '../nai/action-tags.ts';
 import { resolveCharacter } from './roster.ts';
 import { addsToBase, ensureCostumes, expandBaseTokens, resolveCostumeWear } from './costume.ts';import {
   cleanLookSlot,
-  croppedHairStyle,
   formatAgeCaption,
   formatHeightCaption,
   lookSlotMissingFromAppearance,
@@ -831,8 +830,7 @@ function composeCaption(
   const cropped = frame && !frame.pov && !inView('hair') && !inView('face')
     && (showsWhole(frame, 'upper') || frame.only?.get('upper')?.has('belly'));
   const crop = (tags: string) => cropped ? torsoCropTags(tags) : tags;
-  const hairStyle = inView('hair') ? cleanLookSlot(stored?.hair_style, 400)
-    : cropped ? croppedHairStyle(crop(cleanLookSlot(stored?.hair_style))) : '';
+  const hairStyle = inView('hair') ? cleanLookSlot(stored?.hair_style, 400) : '';
   // An expression is on a face: with the face out of frame it would draw one in.
   const faceTags = inView('face') ? joinTags(
     showsSpot(frame, 'eyes') ? shot?.eye_expression : '',

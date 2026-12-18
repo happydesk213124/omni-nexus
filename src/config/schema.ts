@@ -487,7 +487,7 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
   }
   // 조건 태그: settings saved before it existed get the rule a fresh install has; a list emptied by hand stays empty.
   card.tag_rules = migrateTagRules(card.tag_rules, card.tag_rules_version);
-  card.tag_rules_version = 2;
+  card.tag_rules_version = 3;
   if (!Array.isArray(card.command_presets)) card.command_presets = [];
   else {
     const out: Array<{ id: string; name: string; cmd: string; cmd_post?: string }> = [];

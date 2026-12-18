@@ -47,7 +47,10 @@ test('with none of them there, what the rule drops comes out of every line; with
 
 test('saved rules: a fresh install and settings from before have the nsfw rule; an emptied list stays empty', () => {
   const fresh = api.migrateSettings(structuredClone(api.DEFAULT_CONFIG));
-  assert.deepEqual(fresh.card.tag_rules.map(rule => [rule.id, rule.add]), [['nsfw', 'nsfw'], ['maleBulge', '']]);
+  assert.deepEqual(fresh.card.tag_rules.map(rule => [rule.id, rule.add]), [
+    ['nsfw', 'nsfw'], ['maleBulge', ''], ['halfBottom','bottomless'], ['halfBottomMain','bottomless'],
+    ['bodyCrop','out of frame, 3::head out of frame, no head::'], ['torsoCrop','out of frame']
+  ]);
   assert.equal(api.applyTagRules(fresh.card.tag_rules, '1girl, nipples', []).main, '1girl, nipples, nsfw');
   assert.equal(api.applyTagRules(fresh.card.tag_rules, '1girl, dress', []).changed, false, 'nothing is dropped by the rule a fresh install has');
   const emptied = structuredClone(api.DEFAULT_CONFIG); emptied.card.tag_rules = [];
@@ -112,7 +115,8 @@ test('default rule removes bulge only from the male caption with both tags', () 
     {wear:'bottom_half'}, {wear:'half'}, {wear:'clothed'}, {wear:'bottom_half'}, {wear:'bottom_half'}
   ]);
   assert.equal(out.main, '1boy, bulge');
-  assert.deepEqual(out.captions, ['boy, 2::shirt::, 1.5::partially bottomless::', ...prompts.slice(1)]);
+  assert.deepEqual(out.captions, ['boy, 2::shirt::, 1.5::partially bottomless::, bottomless',
+    prompts[1]+', bottomless', prompts[2], prompts[3]+', bottomless', prompts[4]+', bottomless']);
 });
 test('AND checks each target independently and supports both actions on either outcome', () => {
   const rule = {id:'custom', scope:'character', all:true, when:'red, blue', add:'both', remove:'old', otherwise:'missing', drop:'stale'};
@@ -139,6 +143,24 @@ test('only untouched legacy defaults upgrade once, preserving edits and intentio
   assert.deepEqual(upgraded.tag_rules,api.TAG_RULES_DEFAULT);
   assert.deepEqual(migrate([nsfw,old]).tag_rules,api.TAG_RULES_DEFAULT);
   assert.equal(migrate([{...old,off:true}]).tag_rules[0].off,true);
+  const previous = api.TAG_RULES_DEFAULT.slice(0,2);
+  assert.deepEqual(api.migrateSettings({card:{tag_rules:previous,tag_rules_version:2}}).card.tag_rules,api.TAG_RULES_DEFAULT);
+  const edited = [{...previous[0],off:true}, previous[1]];
+  assert.deepEqual(api.migrateSettings({card:{tag_rules:edited,tag_rules_version:2}}).card.tag_rules,edited);
+  upgraded.tag_rules.splice(2);
+  assert.deepEqual(api.migrateSettings({card:upgraded}).card.tag_rules,previous);
   upgraded.tag_rules.pop();
   assert.deepEqual(api.migrateSettings({card:upgraded}).card.tag_rules,[nsfw]);
+});
+
+test('crop rules stay per character and preserve the weighted group on repeat', () => {
+  const body = 'torso, waist, hips, legs';
+  const chest = 'close-up, 2::chest focus::';
+  const belly = 'close-up, 2::midriff focus::, 2::midriff::, waist, hips';
+  const main = 'pov jeans boy legs, 1.5::partially bottomless::';
+  const out = api.applyTagRules(api.TAG_RULES_DEFAULT, main, [body, chest, belly, 'face focus', 'torso']);
+  assert.equal(out.main, main+', bottomless');
+  assert.deepEqual(out.captions, [body+', out of frame, 3::head out of frame, no head::',
+    chest+', out of frame', belly+', out of frame', 'face focus', 'torso']);
+  assert.equal(api.applyTagRules(api.TAG_RULES_DEFAULT, out.main, out.captions).changed, false);
 });

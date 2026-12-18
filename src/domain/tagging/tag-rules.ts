@@ -28,6 +28,14 @@ export const TAG_RULES_DEFAULT: readonly TagRule[] = normalizeTagRules([
   { id: 'nsfw', when: '*penis, *nipples, *pussy, *vagina, *anus, *testicles, *clitoris, nude, completely nude, sex', add: 'nsfw', drop: '' },
   { id: 'maleBulge', title: '남성 하의 반탈의', scope: 'character', gender: 'm', wear: ['bottom_half'],
     when: '*bulge', remove: '*bulge', add: '', drop: '' },
+  { id: 'halfBottom', title: '하의 반탈의', scope: 'character', wear: ['bottom_half'],
+    when: 'partially bottomless', add: 'bottomless', drop: '' },
+  { id: 'halfBottomMain', title: '하의 반탈의 · 메인', scope: 'main',
+    when: 'partially bottomless', add: 'bottomless', drop: '' },
+  { id: 'bodyCrop', title: '목 아래 전신', scope: 'character', all: true,
+    when: 'torso, waist, hips, legs', add: 'out of frame, 3::head out of frame, no head::', drop: '' },
+  { id: 'torsoCrop', title: '가슴 · 배 확대', scope: 'character',
+    when: 'chest focus, midriff focus', add: 'out of frame', drop: '' },
 ] satisfies TagRule[]);
 
 /** Saved rules as they are kept: a rule that names nothing to look for is kept too (it is being typed). */
@@ -60,12 +68,16 @@ export function migrateTagRules(raw: unknown, version: unknown): TagRule[] {
   const defaults = () => TAG_RULES_DEFAULT.map(rule => ({ ...rule }));
   if (!Array.isArray(raw)) return defaults();
   const list = normalizeTagRules(raw);
+  if (Number(version) >= 3) return list;
+  const previous = TAG_RULES_DEFAULT.slice(0, 2);
+  if (JSON.stringify(list) === JSON.stringify(previous)) return defaults();
   if (Number(version) >= 2) return list;
   // Upgrade only the original factory list or the exact previous built-in rule.
   if (list.length === 1 && JSON.stringify(list[0]) === JSON.stringify(TAG_RULES_DEFAULT[0])) return defaults();
   const legacy = { id: 'maleBulge', when: '*bulge, *partially bottomless', add: '', drop: '',
     scope: 'character', gender: 'm', all: true, title: '남성 하의 반탈의', remove: '*bulge' };
-  return list.map(rule => JSON.stringify(rule) === JSON.stringify(legacy) ? { ...TAG_RULES_DEFAULT[1]! } : rule);
+  const upgraded = list.map(rule => JSON.stringify(rule) === JSON.stringify(legacy) ? { ...TAG_RULES_DEFAULT[1]! } : rule);
+  return JSON.stringify(upgraded) === JSON.stringify(previous) ? defaults() : upgraded;
 }
 
 // A rule no tag can match: swept by it, a line comes back as it would with nothing taken out.
@@ -94,7 +106,8 @@ export function applyTagRules(rules: readonly TagRule[] | null | undefined, main
       if (remove) for (const i of group) if (has(lines[i]!, remove)) lines[i] = excludeTags(lines[i], remove);
       const add = hit ? rule.add : rule.otherwise;
       if (!add) return;
-      const missing = splitTagTokens(add).filter(tag => exactly(tag) && !contains(exactly(tag)));
+      const missing = splitTagTokens(add).filter(tag => exactly(tag) && !contains(exactly(tag))
+        && (!tag.includes(',') || !group.some(i => splitTagTokens(lines[i]).includes(tag))));
       if (!missing.length) return;
       const target = group[0]!;
       const base = lines[target]!.replace(/[,\s]+$/, '');
