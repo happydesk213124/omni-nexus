@@ -20,7 +20,10 @@ export interface TagRule {
   remove?: string; otherwise?: string; wear?: WearFilter[];
 }
 
-const TEXT_MAX = 600, RULES_MAX = 20;
+const TEXT_MAX = 600;
+export const TAG_RULES_VERSION = 4;
+// Leave room for all six defaults alongside a full pre-update list.
+export const RULES_MAX = 26;
 const text = (value: unknown): string => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, TEXT_MAX);
 
 // Keep factory and restored rules in the same serialized form.
@@ -68,16 +71,23 @@ export function migrateTagRules(raw: unknown, version: unknown): TagRule[] {
   const defaults = () => TAG_RULES_DEFAULT.map(rule => ({ ...rule }));
   if (!Array.isArray(raw)) return defaults();
   const list = normalizeTagRules(raw);
-  if (Number(version) >= 3) return list;
-  const previous = TAG_RULES_DEFAULT.slice(0, 2);
-  if (JSON.stringify(list) === JSON.stringify(previous)) return defaults();
-  if (Number(version) >= 2) return list;
-  // Upgrade only the original factory list or the exact previous built-in rule.
-  if (list.length === 1 && JSON.stringify(list[0]) === JSON.stringify(TAG_RULES_DEFAULT[0])) return defaults();
+  if (Number(version) >= TAG_RULES_VERSION) return list;
   const legacy = { id: 'maleBulge', when: '*bulge, *partially bottomless', add: '', drop: '',
     scope: 'character', gender: 'm', all: true, title: '남성 하의 반탈의', remove: '*bulge' };
-  const upgraded = list.map(rule => JSON.stringify(rule) === JSON.stringify(legacy) ? { ...TAG_RULES_DEFAULT[1]! } : rule);
-  return JSON.stringify(upgraded) === JSON.stringify(previous) ? defaults() : upgraded;
+  const upgraded = Number(version) >= 2 ? list : list.map(rule => JSON.stringify(rule) === JSON.stringify(legacy) ? { ...TAG_RULES_DEFAULT[1]! } : rule);
+  return [...upgraded, ...missingDefaultRules(upgraded)].slice(0, RULES_MAX);
+}
+
+export function ruleSignature(rule: TagRule): string {
+  const { id, title, off, ...content } = rule;
+  return JSON.stringify(content);
+}
+
+export function missingDefaultRules(list: TagRule[]): TagRule[] {
+  const signatures = new Set(list.map(ruleSignature));
+  return TAG_RULES_DEFAULT.filter(rule =>
+    !list.some(row => row.id === rule.id) && !signatures.has(ruleSignature(rule))
+  ).map(rule => ({ ...rule }));
 }
 
 // A rule no tag can match: swept by it, a line comes back as it would with nothing taken out.

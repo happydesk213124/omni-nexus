@@ -6,6 +6,7 @@ import { installHost } from '../tools/parity/host.mjs';
 // 그림 › 조건 태그 (card.tag_rules): tags that go in with other tags, and come out without them.
 const built = await build({ stdin: { contents: `
   export * from './src/domain/tagging/tag-rules';
+  export { tagRulesBody, tagRulesAct } from './src/ui2/tag-rules';
   export { speechCaptionTag } from './src/domain/nai/speech';
   export { migrateSettings } from './src/config/schema';
   export { DEFAULT_CONFIG } from './src/config/defaults';
@@ -140,7 +141,7 @@ test('wear filters follow the shot, not the visible tags, including combinations
   const rules = api.normalizeTagRules([{...defaults[1],wear:['bottom_torn','completely'],drop:'boy'}]);
   assert.deepEqual(api.applyTagRules(rules,'',lines,states).captions, [...lines.slice(0,3),'boy','boy',lines[5]]);
 });
-test('only untouched legacy defaults upgrade once, preserving edits and intentional removals', () => {
+test('updates fill missing defaults once alongside edited rules and preserve later deletions', () => {
   const nsfw = api.TAG_RULES_DEFAULT[0];
   const old = {id:'maleBulge',title:'남성 하의 반탈의',scope:'character',gender:'m',all:true,when:'*bulge, *partially bottomless',remove:'*bulge',add:'',drop:''};
   const migrate = tag_rules => api.migrateSettings({card:{tag_rules}}).card;
@@ -151,7 +152,15 @@ test('only untouched legacy defaults upgrade once, preserving edits and intentio
   const previous = api.TAG_RULES_DEFAULT.slice(0,2);
   assert.deepEqual(api.migrateSettings({card:{tag_rules:previous,tag_rules_version:2}}).card.tag_rules,api.TAG_RULES_DEFAULT);
   const edited = [{...previous[0],off:true}, previous[1]];
-  assert.deepEqual(api.migrateSettings({card:{tag_rules:edited,tag_rules_version:2}}).card.tag_rules,edited);
+  assert.deepEqual(api.migrateSettings({card:{tag_rules:edited,tag_rules_version:2}}).card.tag_rules,[...edited,...api.TAG_RULES_DEFAULT.slice(2)]);
+  const renamed = {...nsfw,id:'mine',title:'my copy',off:true};
+  assert.deepEqual(api.migrateSettings({card:{tag_rules:[renamed],tag_rules_version:3}}).card.tag_rules,
+    [renamed,...api.TAG_RULES_DEFAULT.slice(1)]);
+  const custom = Array.from({length:20},(_,i)=>({id:'mine'+i,when:'custom'+i,add:'extra',drop:''}));
+  const full = api.migrateSettings({card:{tag_rules:custom,tag_rules_version:3}});
+  assert.deepEqual(full.card.tag_rules,[...custom,...api.TAG_RULES_DEFAULT]);
+  assert.deepEqual(api.migrateSettings(full).card.tag_rules,full.card.tag_rules);
+  assert.deepEqual(api.migrateSettings({card:{tag_rules:[],tag_rules_version:3}}).card.tag_rules,api.TAG_RULES_DEFAULT);
   upgraded.tag_rules.splice(2);
   assert.deepEqual(api.migrateSettings({card:upgraded}).card.tag_rules,previous);
   upgraded.tag_rules.pop();
@@ -181,4 +190,20 @@ test('rules only read and edit tags before dialogue, including weighted comic bu
     assert.deepEqual(result.captions,['jacket, '+speech,speech,'speech bubble, jacket']);
     assert.equal(api.applyTagRules(rules,result.main,result.captions).changed,false);
   }
+});
+
+test('a collapsed rule can be deleted beside its switch and stays deleted after reload', async () => {
+  const config = structuredClone(api.DEFAULT_CONFIG);
+  const prev = globalThis.__OMNI_SETTINGS_ACTIONS__;
+  globalThis.__OMNI_SETTINGS_ACTIONS__ = {config:()=>config,save:async patch=>Object.assign(config.card,patch.card)};
+  try {
+    const html = api.tagRulesBody();
+    const action = html.match(/data-act="(조건 태그 지우기 · maleBulge)">삭제<\/button>\s*<button class="sw"/);
+    assert.ok(action);
+    await api.tagRulesAct(action[1]);
+    assert.doesNotMatch(api.tagRulesBody(),/maleBulge/);
+    assert.deepEqual(api.migrateSettings(config).card.tag_rules,api.TAG_RULES_DEFAULT.filter(r=>r.id!=='maleBulge'));
+    await api.tagRulesAct('기본 규칙 넣기');
+    assert.equal(config.card.tag_rules.filter(r=>r.id==='maleBulge').length,1);
+  } finally { globalThis.__OMNI_SETTINGS_ACTIONS__ = prev; }
 });

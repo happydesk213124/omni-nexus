@@ -1,4 +1,4 @@
-import { WEAR_FILTERS, type WearFilter, normalizeTagRules, TAG_RULES_DEFAULT, tagRuleSummary, type TagRule } from '../domain/tagging/tag-rules';
+import { WEAR_FILTERS, type WearFilter, normalizeTagRules, missingDefaultRules, RULES_MAX, ruleSignature, tagRuleSummary, type TagRule } from '../domain/tagging/tag-rules';
 import { read, write } from './store';
 import { esc, pickFile, saveFile } from './lists';
 
@@ -48,8 +48,7 @@ function editor(rule: TagRule): string {
     ${wearChoices(rule)}
     ${box('when','찾을 태그')}
     <div class="rule-effects">${box('add','있으면 추가')}${box('remove','있으면 제거')}${box('otherwise','없으면 추가')}${box('drop','없으면 제거')}</div>
-    <div class="rule-options"><input class="field" aria-label="규칙 이름" placeholder="규칙 이름 (선택)" maxlength="60" data-in="${key}title" value="${esc(rule.title)}">
-    <button class="btn sm bad" data-act="조건 태그 지우기 · ${esc(rule.id)}">지우기</button></div>
+    <div class="rule-options"><input class="field" aria-label="규칙 이름" placeholder="규칙 이름 (선택)" maxlength="60" data-in="${key}title" value="${esc(rule.title)}"></div>
   </div>`;
 }
 
@@ -64,6 +63,7 @@ export function tagRulesBody(): string {
         <button class="rule-head" data-act="조건 태그 펼치기 · ${esc(rule.id)}" aria-expanded="${open}">
           <span>${open ? '▾' : '▸'} ${esc(title)}</span><small>${esc(tagRuleSummary(rule))}</small>
         </button>
+        <button class="btn sm bad" aria-label="${esc(title)} 규칙 삭제" data-act="조건 태그 지우기 · ${esc(rule.id)}">삭제</button>
         <button class="sw" role="switch" aria-checked="${!rule.off}" aria-label="규칙 ${at+1} 쓰기" data-act="조건 태그 켜기 · ${esc(rule.id)}"></button>
       </div>${open ? editor(rule) : ''}</div>`;
     }).join('') : '<p class="hint">규칙 추가를 눌러 첫 규칙을 만들어 보세요.</p>');
@@ -80,31 +80,26 @@ export function tagRulesChange(id: string, value: unknown, failed: (text: string
   return true;
 }
 
-function signature(rule: TagRule): string {
-  const { id, title, off, ...content } = rule;
-  return JSON.stringify(content);
-}
-
 async function importRules(): Promise<string> {
   const file = await pickFile('.json,application/json');
   if (!file) return '';
   if (file.size > 512 * 1024) return '파일이 너무 커요';
   let raw: unknown;
   try { raw = JSON.parse(await file.text()); } catch { return 'JSON 파일을 읽지 못했어요'; }
-  if (!Array.isArray(raw) || raw.length > 20 || raw.some(row => !row || typeof row.when !== 'string'
+  if (!Array.isArray(raw) || raw.length > RULES_MAX || raw.some(row => !row || typeof row.when !== 'string'
     || ['when','add','remove','otherwise','drop','title'].some(k => k in row && (typeof row[k] !== 'string' || row[k].length > 600))
     || ('wear' in row && (row.scope !== 'character' || !Array.isArray(row.wear) || row.wear.some((key: WearFilter) => !WEAR_FILTERS.includes(key))))
     || ![undefined,'character','main'].includes(row.scope) || ![undefined,'m','f'].includes(row.gender)
     || ['off','all'].some(k => k in row && typeof row[k] !== 'boolean'))) return '조건 태그 규칙 파일을 확인해 주세요';
-  const list = rules(), seen = new Set(list.map(signature));
+  const list = rules(), seen = new Set(list.map(ruleSignature));
   const additions = normalizeTagRules(raw).filter(rule => {
-    const key = signature(rule);
+    const key = ruleSignature(rule);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
   if (!additions.length) return '새로 가져올 규칙이 없어요';
-  if (list.length + additions.length > 20) return '기존 규칙과 합쳐 20개까지 가져올 수 있어요';
+  if (list.length + additions.length > RULES_MAX) return `기존 규칙과 합쳐 ${RULES_MAX}개까지 가져올 수 있어요`;
   await save([...list, ...additions]);
   return `규칙 ${additions.length}개를 추가했어요`;
 }
@@ -141,7 +136,7 @@ export function tagRulesAct(name: string): Promise<string> | null {
     return Promise.resolve('');
   }
   if (name === '규칙 추가') {
-    if (list.length >= 20) return Promise.resolve('규칙은 20개까지 만들 수 있어요');
+    if (list.length >= RULES_MAX) return Promise.resolve(`규칙은 ${RULES_MAX}개까지 만들 수 있어요`);
     let n = list.length + 1;
     while (list.some(rule => rule.id === `rule${n}`)) n++;
     choosingWear = false;
@@ -149,10 +144,10 @@ export function tagRulesAct(name: string): Promise<string> | null {
     return save([...list, { id: `rule${n}`, when: '', add: '', drop: '' }]).then(() => '규칙을 추가했어요 · 찾을 태그를 적어 주세요');
   }
   if (name === '기본 규칙 넣기') {
-    const missing = TAG_RULES_DEFAULT.filter(rule => !list.some(row => row.id === rule.id));
+    const missing = missingDefaultRules(list);
     if (!missing.length) return Promise.resolve('기본 규칙이 이미 있어요');
-    if (missing.length + list.length > 20) return Promise.resolve('규칙은 20개까지 만들 수 있어요');
-    return save([...missing.map(rule => ({ ...rule })), ...list]).then(() => '기본 규칙을 넣었어요');
+    if (missing.length + list.length > RULES_MAX) return Promise.resolve(`규칙은 ${RULES_MAX}개까지 만들 수 있어요`);
+    return save([...list, ...missing]).then(() => '기본 규칙을 넣었어요');
   }
   const off = /^조건 태그 켜기 · (.+)$/.exec(name), gone = /^조건 태그 지우기 · (.+)$/.exec(name);
   if (off) {
@@ -161,6 +156,9 @@ export function tagRulesAct(name: string): Promise<string> | null {
     if (rule.off) delete rule.off; else rule.off = true;
     return save(list).then(() => (rule.off ? '규칙을 껐어요' : '규칙을 켰어요'));
   }
-  if (gone) return save(list.filter(row => row.id !== gone[1])).then(() => '규칙을 지웠어요');
+  if (gone) return save(list.filter(row => row.id !== gone[1])).then(() => {
+    if (expanded === gone[1]) { expanded = ''; choosingWear = false; }
+    return '규칙을 지웠어요';
+  });
   return null;
 }
