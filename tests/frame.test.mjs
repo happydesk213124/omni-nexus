@@ -512,6 +512,9 @@ test('the rules reach the tagger only when switched on, and the settings start o
   assert.equal(api.migrateSettings({ card: { pov_hands_only: 'yes' } }).card.pov_hands_only, false);
   for (const text of [api.frameHowTo(), api.povHowTo(), api.comicPovHowTo()]) assert.ok(text.length > 40);
   for (const name of ['full', 'cowboy', 'upper', 'chest', 'face', 'lower', 'feet', 'hands', 'back']) assert.ok(api.frameHowTo().includes(name), name);
+  assert.match(api.frameHowTo(), /upper: standard upper-body shot, head to waist/);
+  assert.match(api.frameHowTo(), /only upper: tight upper-body crop above the waist/);
+  assert.doesNotMatch(api.frameHowTo(), /bottoms may|upper also keeps bottoms/);
   assert.ok(api.povHowTo().includes('"hands, pov"'));
   // The comic prompt: the cut kinds that were framings give way to `frame`, where the shipped lines still stand.
   const shipped = '- normal: base = place.\n- closeup: base = "2::close-up::, woman|man, <body part>, <state>". Character action includes bare close-up plus details; omit clothes/hair/costume/wear_state.\n- upperbody: base = "upperbody, <place/camera>"; normal characters with bare upperbody in action, upper-body clothing/details only, never bottoms/legs/shoes.\n- name; action = pose/expression and bare cut-kind tag when required, never weighted or clothing/state tags.\n- costume = stored name or current outfit Danbooru tags. Retain now_wearing unless prose changes clothes.';
