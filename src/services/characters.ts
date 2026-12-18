@@ -654,7 +654,8 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
     const key = normalizeAlias(row.name);
     if (key && characterHasAppearance(row)) covered.add(key);
   }
-  const shotLookFallbacks = new Map<string, { appearance: string; attire: string; bottoms: string; accessories: string }>();
+  // Per-shot props never seed or extend the saved equipment list.
+  const shotLookFallbacks = new Map<string, { appearance: string; attire: string; bottoms: string }>();
   const namePartsFrom = (rec: NamePartSource, existing: NamePartSource = null): NameParts => ({
     surname: cleanText(rec?.surname || existing?.surname || '', 200),
     given_name: cleanText(rec?.given_name || existing?.given_name || '', 200),
@@ -694,22 +695,20 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
     const shotApp = joinTags(char.label, char.age, char.appearance, char.body);
     const shotAttire = cleanText(char.attire || '');
     const shotBottoms = cleanText((char as { bottoms?: unknown }).bottoms || '');
-    const shotAcc = cleanText(char.accessories || '');
     if (covered.has(key)) {
-      if (shotApp || shotAttire || shotBottoms || shotAcc) {
+      if (shotApp || shotAttire || shotBottoms) {
         const previous = shotLookFallbacks.get(key);
         shotLookFallbacks.set(key, {
           appearance: joinTags(previous?.appearance, shotApp),
           attire: joinTags(previous?.attire, shotAttire),
           bottoms: joinTags(previous?.bottoms, shotBottoms),
-          accessories: joinTags(previous?.accessories, shotAcc),
         });
       }
       continue;
     }
     const existing = resolveCharacter(name, pool);
     if (existing && characterHasAppearance(existing)) continue;
-    if (!shotApp && !shotAttire && !shotBottoms && !shotAcc) continue;
+    if (!shotApp && !shotAttire && !shotBottoms) continue;
     newList.push({
       name,
       aliases: parseAliasList(char.aliases) || [name],
@@ -717,7 +716,6 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
       appearance: shotApp,
       attire: shotAttire,
       bottoms: shotBottoms,
-      accessories: shotAcc,
       ...namePartsFrom(char, null),
     });
     covered.add(key);
@@ -883,8 +881,7 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
       const appearance = joinTags(char.label, char.age, char.appearance || '', char.body || '');
       const attire = cleanText(char.attire || '');
       const bottoms = cleanText((char as { bottoms?: unknown }).bottoms || '');
-      const accessories = cleanText(char.accessories || '');
-      if (!appearance && !attire && !bottoms && !accessories) continue;
+      if (!appearance && !attire && !bottoms) continue;
       await upsertCharacter(writeSessionId, {
         name,
         aliases: parseAliasList(char.aliases) || [name],
@@ -896,7 +893,6 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
         ...(appearance ? { appearance } : {}),
         ...(attire ? { attire } : {}),
         ...(bottoms ? { bottoms } : {}),
-        ...(accessories ? { accessories } : {}),
       }, writeOpts);
     }
     roster = await readRoster();

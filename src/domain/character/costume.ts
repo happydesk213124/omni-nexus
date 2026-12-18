@@ -359,13 +359,12 @@ export function collectCostumePairs(input: {
         pushCostumeRows(buckets, row.name, row.costume);
         continue;
       }
-      if (costumePickReadable(row.costume) && COSTUME_FIELDS.some(k => row[k] != null)) {
+      // A shot's accessories are temporary selections, even when it introduces a new costume.
+      const fields = COSTUME_FIELDS.filter(k => k !== 'accessories' && row[k] != null);
+      if (costumePickReadable(row.costume) && fields.length) {
         pushCostumeRows(buckets, row.name, {
-          ...Object.fromEntries(COSTUME_FIELDS.filter(k => row[k] != null).map(k => [k, row[k]])),
-        name: row.costume,
-          attire: row.attire,
-          bottoms: row.bottoms,
-          accessories: row.accessories,
+          ...Object.fromEntries(fields.map(k => [k, row[k]])),
+          name: row.costume,
         });
       }
     }
@@ -446,7 +445,7 @@ export function formatCostumeCatalog(costumes: CharacterCostume[] | null | undef
     .map((c, i) => {
       const note = cleanText(c.note, 60);
       // The tagger picks a costume by what is worn: the body slots would only lengthen every request.
-      const clothes = COSTUME_FIELDS.filter(k => !(BODY_LOOK_FIELDS as readonly string[]).includes(k)).map(k => c[k] && c[k] !== '[base]' ? `${k}:${cleanText(c[k], 80)}` : '').filter(Boolean).join(' / ');
+      const clothes = COSTUME_FIELDS.filter(k => !(BODY_LOOK_FIELDS as readonly string[]).includes(k)).map(k => c[k] && c[k] !== '[base]' ? `${k}:${cleanText(c[k], k === 'accessories' ? 400 : 80)}` : '').filter(Boolean).join(' / ');
       return [ `${c.name}[${i}]`, note, clothes].filter(Boolean).join(' ');
     })
     .join('; ');

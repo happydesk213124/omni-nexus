@@ -54,6 +54,7 @@ const CUT_LABELS: Record<ComicCutKind, string> = {
 export interface ComicCutCharacter {
   name: string;
   action: string;
+  accessories?: string;
   look?: string;
   source: string;
   target: string;
@@ -78,6 +79,7 @@ export interface ComicCut {
 export interface ComicSlot {
   name: string;
   action: string;
+  accessories?: string;
   look?: string;
   source: string;
   target: string;
@@ -125,11 +127,13 @@ function readCutCharacter(raw: unknown): ComicCutCharacter | null {
   const wear_state = parseWearState(row.wear_state ?? row.nude) || undefined;
   const bubble = cleanText(row.bubble ?? row.balloon, 40).toLowerCase() || 'speech';
   const text = cleanText(row.text ?? row.speech ?? row.dialogue, 400);
+  const accessories = cleanText(row.accessories, 4000);
   const look = cleanText(row.look, 200);
   const frame = cleanText(row.frame, 60);
   return {
     name,
     action,
+    ...(accessories ? { accessories } : {}),
     ...(look ? { look } : {}),
     source: cleanText(row.source, 400),
     target: cleanText(row.target, 400),
@@ -235,6 +239,7 @@ export function comicSlotToCharacter(slot: ComicSlot): ShotCharacter {
   return {
     name: slot.name,
     action: slot.action,
+    ...(slot.accessories ? { accessories: slot.accessories } : {}),
     ...(slot.look ? { look: slot.look } : {}),
     source: slot.source || undefined,
     target: slot.target || undefined,

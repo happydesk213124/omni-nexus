@@ -129,7 +129,7 @@ const SHOT_POST_KEYS = [
   'right_hand',
   'sex',
   'wear_state',
-  'weapon',
+  'accessories',
 ] as const;
 
 export function joinSlimShotPost(slot: Record<string, unknown> | null | undefined): string {

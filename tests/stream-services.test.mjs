@@ -532,7 +532,7 @@ test('the chat model gets this chat\'s people, most recently named first, with t
   const names=['하나','민아','민지','채원','예원','해린',...Array.from({length:20},(_,i)=>'단역'+String.fromCharCode(0xAC00+i*28))];
   for(const name of names)await f.api.upsertCharacter('c',{name,appearance:'1girl, blue hair',attire:'school uniform'});
   const hana=(await f.api.loadTaggerRoster({sessionId:sid,unifiedSessionId:sid,characterId:'c'})).find(c=>c.name==='하나');
-  await f.api.upsertCharacter('c',{id:hana.id,name:'하나',costumes:[...hana.costumes,{name:'swim',note:'수영복',attire:'swimsuit'}]});
+  await f.api.upsertCharacter('c',{id:hana.id,name:'하나',costumes:[...hana.costumes,{name:'swim',note:'수영복',attire:'swimsuit',accessories:'towel, bag'}]});
   const say=async(...replies)=>{
     const message=replies.flatMap((data,i)=>[{role:'user',chatId:'u'+i,data:'계속'},{role:'char',chatId:'r'+i,data}]);
     const character=await risuai.getCharacterFromIndex(0);await risuai.setCharacterToIndex(0,{...character,chats:[{...character.chats[0],message}]});
@@ -548,7 +548,7 @@ test('the chat model gets this chat\'s people, most recently named first, with t
   assert.notEqual(order[2],'예원','예원, three replies back, is not read');
   assert.equal(order.length,20,'twenty at most');
   assert.ok(!order.includes(names.at(-1)),'the rest wait their turn');
-  assert.match(state,/- 하나 — looks saved \| costumes: default\[0\][^;]*; swim\[1\] 수영복\n/,'each person: costumes by name and note');
+  assert.match(state,/- 하나 — looks saved \| costumes: default\[0\][^;]*; swim\[1\] 수영복 props: towel, bag\n/,'costume names, notes and equipment choices');
   // The default worn, clothed, goes without saying: the heading says it once, a line only when it is otherwise.
   assert.match(state,/Unless a line says otherwise: costume default\[0\], wear_state=clothed\.\n/);
   assert.match(state,/\n- 민아 — looks saved\n/,'one costume, the default, clothed: the name alone');
@@ -570,7 +570,7 @@ test('the chat model gets this chat\'s people, most recently named first, with t
   await f.api.setSessionAuthorNote(sid,{wear,costumes:{[hana.id]:{name:'하나',scope:'',costume:'swim'}}});
   ({state}=await say('하나가 웃었다.','민아가 손을 흔들었다.'));
   const [lines,outfits='']=state.split("# Reference: this chat's outfits (people not in the list above)\n");
-  assert.match(lines,/\n- 하나 — looks saved \| costumes: [^\n]*swim\[1\] 수영복 \| wearing swim\[1\] \| wear_state=half\n/,'her line says what she wears now (a saved nude is half off, both halves)');
+  assert.match(lines,/\n- 하나 — looks saved \| costumes: [^\n]*swim\[1\] 수영복 props: towel, bag \| wearing swim\[1\] \| wear_state=half\n/,'her line says what she wears now (a saved nude is half off, both halves)');
   assert.doesNotMatch(outfits,/- 하나:/,'said once, on her line');
   const listed=[...lines.matchAll(/^- (\S+)/gm)].map(m=>m[1]),rest=roster.filter(c=>wear[c.id]&&!listed.includes(c.name));
   assert.ok(rest.length>0,'some beyond the twenty listed');

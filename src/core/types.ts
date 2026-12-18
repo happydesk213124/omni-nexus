@@ -638,8 +638,6 @@ export interface ShotCharacter {
   wear_state?: string;
   /** @deprecated prefer wear_state; still read when wear_state is omitted. */
   nude?: boolean | string | number;
-  /** When on: include accessories (weapons/props) in the caption. */
-  weapon?: boolean | string | number;
   /** The viewpoint person of a pov shot: what shows of them. */
   pov?: unknown;
   /** 구도: how much of them the shot shows (`chest`, `upper, back`, `hands, pov`; domain/character/frame.ts). */

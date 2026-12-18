@@ -4,7 +4,7 @@ import { readModulesDb } from '../storage/host-database';
 import { analysisBody } from '../domain/prompt/message-body';
 import { streamLineRange, streamLineImageLimits } from '../domain/prompt/stream-lines';
 import { TAGGER_LORE_CONTENT_LIMIT, TAGGER_LORE_LIMIT, TAGGER_MESSAGE_LIMIT, TAGGER_REFERENCE_LIMIT } from '../domain/tagging/limits';
-import { gazeRule, scenePromptWithoutLegacyLooks } from '../domain/character/prompt-template';
+import { gazeRule, scenePromptWithoutLegacyLooks, SHOT_PROPS_RULE } from '../domain/character/prompt-template';
 import { comicNaturalInstruction } from '../domain/comic/natural';
 import { comicPackForMainTagger } from '../domain/comic/main-pack';
 import { frameHowTo, povHowTo, upgradeComicPrompt } from '../domain/character/frame-rules';
@@ -256,7 +256,7 @@ function formatAppearanceInjectLine(
     if (current && active_costume > 0) parts.push(`active_costume=${current}[${active_costume}]`);
   } else {
     const attire = cleanText(c.attire || costumes[active_costume]?.attire || costumes[0]?.attire || '', 160);
-    const accessories = cleanText(c.accessories || costumes[active_costume]?.accessories || costumes[0]?.accessories || '', 120);
+    const accessories = cleanText(c.accessories || costumes[active_costume]?.accessories || costumes[0]?.accessories || '', 400);
     if (attire) parts.push(`attire=${attire}`);
     if (accessories) parts.push(`accessories=${accessories}`);
   }
@@ -541,7 +541,7 @@ function costumeHowTo(): string {
     'New outfit/transformation: new_costumes=[{name:"exact character name",costumes:[{name:"bare variant id",note:"what the outfit is, not when/where",...lookFields}]}], worn via characters[].costume. Never name a set default0/maid1/name[index].',
     'Index 0 (default) is the base look: never register a base/default/normal/usual look again, nor a set whose note matches a catalog one (wear that by name). Only a genuinely different outfit or form is new.',
     'lookFields: the shared look fields; unchanged ones use [base]. Identity/name/aliases/original/gender stay common; never overwrite default.',
-    'A shot\'s attire/bottoms/accessories never change a saved costume: for that shot alone write "[base], tag", never bare tags.',
+    'A shot\'s attire/bottoms never change a saved costume: for that shot alone write "[base], tag", never bare tags.',
   ].join('\n');
 }
 
@@ -560,11 +560,12 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
     tagger = tagger.replace(/^(- situation: )person count\/solo, /gm, '$1');
   }
   const naturalMode = normalizeNaturalBaseMode(card.natural_base);
-  let fmt = asked(stripCbs(await getPrompt('format')));
+  let fmt = asked(stripCbs(await getPrompt('format'))).replace('accessories, wear_state, weapon, negative', 'accessories, wear_state, negative');
   if (card.look_key === true) fmt = fmt.replace('"name":"","action":""', '"name":"","action":"","look":""');
   if (naturalMode === 'off') fmt = fmt.replace('"natural":"",', '');
   const loreHow = inline ? '' : stripCbs(await getPrompt('lore_inject')).trim();
-  const appearanceHow = inline ? '' : stripCbs(await getPrompt('appearance_inject')).trim();
+  const appearanceHow = inline ? '' : stripCbs(await getPrompt('appearance_inject')).trim()
+    .replace('With wear/weapon locks on (default), shot attire/accessories overrides are ignored.', 'With wear locks on (default), shot attire overrides are ignored.');
   const withCostumes = card.costume === true;
   const assetHow = opts.assetHow ? 'Use supplied asset tags as references for new_characters.' : '';
   const charMax = characterMaxLimit(card);
@@ -575,6 +576,7 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
       : `SHOT COUNT: produce between ${imageMin} and ${imageMax} shots in scenes[].shots (across all scenes). Prefer the count that fits the message; never fewer than ${imageMin} or more than ${imageMax}.`,
     naturalBaseSystemMessage(naturalMode),
     gazeRule(card.look_key === true),
+    SHOT_PROPS_RULE,
     `CHARACTER CAP: at most ${charMax} characters per shot (char1..char${charMax}). If more are visible, keep the ${charMax} most important; fold extras into situation/place.`,
     focusCharacterSystemMessage(
       normalizeFocusCharacterMode(card.focus_character),

@@ -59,7 +59,7 @@ export function formatComicNowWearingBlock(opts: {
   return [
     `now_wearing: ${costume}`,
     `wear_state: ${wear}`,
-    `accessories: ${acc ? `on (${acc})` : 'off'}`,
+    ...(acc ? [`available props: ${acc}`] : []),
   ].join('\n');
 }
 

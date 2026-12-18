@@ -88,6 +88,7 @@ export function composeComicSlotCaption(
     target: slot.target,
     mutual: slot.mutual,
     costume: '_comic',
+    accessories: slot.accessories,
     appearance: slot.appearance,
     sex: slot.sex,
     wear_state: slot.wear_state,

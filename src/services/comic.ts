@@ -1,4 +1,4 @@
-import { gazeRule } from '../domain/character/prompt-template';
+import { gazeRule, SHOT_PROPS_RULE } from '../domain/character/prompt-template';
 /**
  * Second LLM: comic pages for shots the first tagger marked kind=comic.
  */
@@ -8,7 +8,6 @@ import { parseShotJson } from '../domain/prompt/shot-json';
 import { resolveLlmRole } from '../domain/llm/roles.ts';
 import { resolveCharacter } from '../domain/character/roster.ts';
 import {
-  formatComicCostumeCatalog,
   formatComicNowWearingBlock,
   resolveComicSlotCostume,
 } from '../domain/comic/costume.ts';
@@ -40,18 +39,17 @@ function rosterBlock(
     seen.add(name.toLowerCase());
     const rec = resolveCharacter(name, roster);
     const shot = shotChars.find((c) => cleanText(c?.name, 200).toLowerCase() === name.toLowerCase());
-    const looks = cleanText(rec?.appearance || rec?.original || '', 800);
-    const catalog = formatComicCostumeCatalog(rec || {});
     const wear = resolveComicSlotCostume(rec || {}, shot?.costume);
     const now = formatComicNowWearingBlock({
       costumeName: wear.name,
       wearState: shot?.wear_state ?? rec?.wear_state,
       accessories: wear.accessories,
     });
-    // No looks, and of the costumes their names alone: the model lays cuts out and names what is worn, and writes no
-    // look or clothes tag (the application adds those by frame). The looks were up to 800 characters a person.
-    void looks; void catalog;
-    blocks.push(`## ${name}${cleanText(rec?.gender, 20) ? ` (${cleanText(rec?.gender, 20)})` : ''}\n${now}\ncostumes: ${ensureCostumes(rec || {}).costumes.map(c => c.name).join(', ')}`);
+    const choices = ensureCostumes(rec || {}).costumes.map(c => {
+      const props = c.name !== wear.name && cleanText(c.accessories, 400);
+      return props ? `${c.name} (props: ${props})` : c.name;
+    });
+    blocks.push(`## ${name}${cleanText(rec?.gender, 20) ? ` (${cleanText(rec?.gender, 20)})` : ''}\n${now}\ncostumes: ${choices.join(', ')}`);
   }
   return blocks.join('\n\n');
 }
@@ -65,7 +63,7 @@ async function callComicLlm(user: string, extraNote: string, sessionId: unknown,
   const povNote = pov ? cleanText(card.pov_author_note, 8000) : '';
   const sessMsg = await sessionAuthorNoteLlmContent(sessionId);
   const messages = [
-    { role: 'system' as const, content: `${sys}\n\n${comicNaturalInstruction(getConfig().card.comic_natural_supplement === true)}\n${frameHowTo()}\n${gazeRule(getConfig().card.look_key === true)}${pov ? `\n${comicPovHowTo()}\n${povShareRule(pov)}` : ''}` },
+    { role: 'system' as const, content: `${sys}\n\n${comicNaturalInstruction(getConfig().card.comic_natural_supplement === true)}\n${frameHowTo()}\n${SHOT_PROPS_RULE}\n${gazeRule(getConfig().card.look_key === true)}${pov ? `\n${comicPovHowTo()}\n${povShareRule(pov)}` : ''}` },
     ...(povNote ? [{ role: 'system' as const, content: "# Priority: POV author's note\n" + povNote }] : []),
     ...(globalNote ? [{ role: 'system' as const, content: globalNote }] : []),
     ...(note

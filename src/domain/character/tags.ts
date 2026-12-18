@@ -43,7 +43,6 @@ import {
   wearStateFromNudeLevel,
   wearStateNeedsAnatomyAccessories,
   wearTagsForWearState,
-  wrapWearCatalogTags,
 } from './wear-state.ts';
 
 export { normalizeGender } from './identity.ts';
@@ -261,7 +260,7 @@ export function isNudeAnatomyAccessoryTag(tag: unknown): boolean {
 
 /**
  * Accessories tokens that contain penis/nipples/pussy — used when nude so they
- * still enter the caption even if weapon=off (swords/bags stay gated).
+ * remain independent of the props selected for this shot.
  */
 export function nudeAnatomyTagsFromAccessories(accessories: unknown): string {
   const out: string[] = [];
@@ -661,15 +660,8 @@ export function wearLocked(value: unknown): boolean {
 /**
  * Character caption for one shot.
  *
- * Base: appearance + attire (clothes+jewelry). Weapons only when weapon=on.
- * wear_state (or legacy nude 0–3): keep attire/accessories as-is, wrap them
- * at 0.5 when nude (drop them when completely), then append clothing state + anatomy.
- * Omit on the shot to inherit roster / prior shot.
- * Accessories tokens containing penis/nipples/pussy also join while not clothed/torn,
- * even when weapon=off (other props stay gated by weapon).
- *
- * Wear source: `shot.costume` → previous pick → roster `active_costume`.
- * Freeform shot attire/accessories still apply only when the matching lock is off.
+ * Clothing follows the costume and wear state. Props are selected per shot,
+ * independently of catalog locks and legacy anatomy stored alongside equipment.
  */
 // ╔══════════════════════════════════════════════════════════════════════════╗
 // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 미성년으로 그려지는 캐릭터의 노출 막기 (underage.ts).
@@ -745,7 +737,6 @@ function composeCaption(
     gender?: unknown;
     nude?: unknown;
     wear_state?: unknown;
-    weapon?: unknown;
     negative?: unknown;
     /** The viewpoint person of a pov shot: what shows of them (pov.ts). */
     pov?: unknown;
@@ -800,9 +791,8 @@ function composeCaption(
     : (expandBaseTokens(value, catalog) || catalog);
   const attire = shotWear(stored?.attire_locked, shot?.attire, catalogAttire);
   const bottoms = shotWear(stored?.bottoms_locked, shot?.bottoms, catalogBottoms);
-  const accessories = shotWear(stored?.accessories_locked, shot?.accessories, catalogAcc);
+  const props = expandBaseTokens(shot?.accessories, '');
   const wearState = resolveWearState(shot, stored?.wear_state);
-  const weapon = flagOn(shot?.weapon);
   const gender = resolveCharacterGender(shot, stored);
   // 가슴 · 자지 칸 are anyone's: what an undress state bares follows the slots, and only without them the gender (wearBody).
   const penis = typedPenis(stored?.penis_size);
@@ -863,9 +853,9 @@ function composeCaption(
   const contactTags = actsInView(interaction.tags, frame, ['lower']);
   const sexTags = actsInView(shot?.sex, frame);
   const savedOnly = (tags: string): string => seenOnly ? withoutGenitals(tags) : tags;
-  const weapons = weapon ? crop(savedOnly(wrapWearCatalogTags(accessories, wearState))) : '';
+  const selectedProps = crop(savedOnly(props));
   const nudeAcc = wearStateNeedsAnatomyAccessories(wearState)
-    ? lookInFrame(savedOnly(nudeAnatomyTagsFromAccessories(accessories)), frame)
+    ? lookInFrame(savedOnly(nudeAnatomyTagsFromAccessories(catalogAcc)), frame)
     : '';
   // Misfiled anatomy tags must follow the same exposure rule as penis_size.
   // Keep the saved appearance intact so editing/importing never loses tags.
@@ -919,7 +909,7 @@ function composeCaption(
         heightCap,
         ageCap,
         wear,
-        weapons,
+        selectedProps,
         nudeAcc,
         faceTags,
         bodySlots,
@@ -941,7 +931,7 @@ function composeCaption(
       heightCap,
       shot?.body,
       wear,
-      weapons,
+      selectedProps,
       nudeAcc,
       faceTags,
       bodySlots,

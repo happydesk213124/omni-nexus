@@ -144,8 +144,8 @@ test('a framing sends the saved looks of what it shows, and nothing of the rest'
   const fullBack = shot('full, back');
   assert.ok(has(fullBack, 'silver hair', 'black skirt', 'brown boots', 'thick thighs'), fullBack);
   assert.ok(hasNone(fullBack, 'red eyes', 'freckles', 'smile'), fullBack);
-  // A weapon follows its own switch, whatever the frame.
-  assert.ok(has(caption(woman, { frame: 'face', weapon: 'on' }), 'katana'));
+  // Only props selected for the shot are sent.
+  assert.ok(has(caption(woman, { frame: 'face', accessories: 'katana' }), 'katana'));
   assert.ok(hasNone(caption(woman, { frame: 'full, back' }), 'katana'));
   // A character tag is their whole look: only with the head in frame.
   const miku = { ...woman, original: 'hatsune miku' };
@@ -701,4 +701,36 @@ test('torso crops keep one weak hairstyle and visible props in both illustration
     assert.doesNotMatch(caption(woman,{frame:'lower'}),/ponytail|long hair/);
     assert.doesNotMatch(api.frameHowTo(),/head out of frame/);
   } finally { api.setConfig(initial); }
+});
+
+test('selected props survive both shot paths and never spill into the next cut', async () => {
+  const roster = [{...woman,accessories:'phone, umbrella, bag',accessories_locked:true}];
+  const characters = [{name:woman.name,action:'standing',accessories:'phone'}];
+  const simple = await api.buildGenerationForShot({shot:{characters},roster});
+  const shot = {kind:'comic',comic_page:{cuts:[
+    {base:'top',characters}, {base:'middle',characters:[{name:woman.name, accessories:'umbrella'}]},
+    {base:'bottom',characters:[{name:woman.name}]}
+  ]}};
+  api.attachInlineComicPages([shot]);
+  const comic = await api.buildComicGenerationForShot({shot,roster});
+  for (const text of [simple.captions[0].prompt,comic.captions[0].prompt]) {
+    assert.match(text,/phone/);
+    assert.doesNotMatch(text,/umbrella|bag/);
+  }
+  assert.match(comic.captions[1].prompt,/umbrella/);
+  assert.doesNotMatch(comic.captions[1].prompt,/phone|bag/);
+  assert.doesNotMatch(comic.captions[2].prompt,/phone|umbrella|bag/);
+  assert.equal(roster[0].accessories,'phone, umbrella, bag');
+  assert.match(api.viewpointMainTags(roster[0],{name:woman.name,frame:'hands, pov',accessories:'phone'}),/phone/);
+});
+
+test('both tagging paths ask for visible props instead of a weapon flag', async () => {
+  ctx.__INLAY_NATIVE_PROMPTS__ = Object.fromEntries(['tagger','format','appearance_inject'].map(k=>[k,readFileSync('prompts/'+k+'.txt','utf8')]));
+  try {
+    for (const inline of [false,true]) {
+      const rules = await api.taggerRules({...api.getConfig().card,costume:true},{imageMin:1,imageMax:1,inline});
+      assert.doesNotMatch(rules,/weapon:|wear_state, weapon|wear\/weapon|attire\/bottoms\/accessories/);
+      assert.match(rules,/accessories:.*visible props/);
+    }
+  } finally { delete ctx.__INLAY_NATIVE_PROMPTS__; }
 });

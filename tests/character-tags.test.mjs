@@ -335,48 +335,17 @@ test("attire_locked false accepts shot attire for caption", () => {
   assert.equal(prompt.includes("white shirt"), false);
 });
 
-test("weapon=on appends accessories", () => {
-  const stored = {
-    name: "Han",
-    appearance: "black hair, boy",
-    attire: "white shirt, earrings",
-    accessories: "katana",
-  };
-  const prompt = composeCharacterCaptionTags(stored, { weapon: "on" });
-  assert.match(prompt, /white shirt/);
-  assert.match(prompt, /earrings/);
-  assert.match(prompt, /katana/);
-});
-
-test("accessories_locked ignores shot accessories when weapon on", () => {
-  const stored = {
-    name: "Han",
-    appearance: "black hair, boy",
-    attire: "white shirt",
-    accessories: "katana",
-  };
-  const prompt = composeCharacterCaptionTags(stored, {
-    weapon: "on",
-    accessories: "rifle",
-  });
-  assert.match(prompt, /katana/);
-  assert.equal(prompt.includes("rifle"), false);
-});
-
-test("accessories_locked false accepts shot accessories when weapon on", () => {
-  const stored = {
-    name: "Han",
-    appearance: "black hair, boy",
-    attire: "white shirt",
-    accessories: "katana",
-    accessories_locked: false,
-  };
-  const prompt = composeCharacterCaptionTags(stored, {
-    weapon: "on",
-    accessories: "rifle",
-  });
-  assert.match(prompt, /rifle/);
-  assert.equal(prompt.includes("katana"), false);
+test("shots select individual props without expanding or mutating the costume catalog", () => {
+  for (const accessories_locked of [true, false]) {
+    const stored = { name: "Han", appearance: "black hair, boy", attire: "white shirt", accessories: "katana, phone, bag", accessories_locked };
+    const selected = composeCharacterCaptionTags(stored, { accessories: "phone" });
+    assert.match(selected, /white shirt.*phone/);
+    assert.doesNotMatch(selected, /katana|bag/);
+    for (const shot of [{}, {weapon:"on"}, {accessories:"[base]"}]) {
+      assert.doesNotMatch(composeCharacterCaptionTags(stored, shot), /katana|phone|bag|base/);
+    }
+    assert.equal(stored.accessories, "katana, phone, bag");
+  }
 });
 
 test("wrapWearCatalogTags leaves clothes unweighted except completely", () => {
@@ -468,7 +437,7 @@ test("completely nude drops clothes and weapons", () => {
     attire: "coat, earrings",
     accessories: "rifle",
   };
-  const prompt = composeCharacterCaptionTags(stored, { nude: "completely", weapon: 1 });
+  const prompt = composeCharacterCaptionTags(stored, { nude: "completely" });
   assert.match(prompt, /2\.5::completely nude::/);
   assert.match(prompt, /penis/);
   assert.equal(prompt.includes("coat"), false);
@@ -476,21 +445,21 @@ test("completely nude drops clothes and weapons", () => {
   assert.equal(prompt.includes("rifle"), false);
 });
 
-test("nude+weapon keeps clothes and weapons unweighted with nsfw", () => {
+test("partial undress keeps clothing and selected props unweighted", () => {
   const stored = {
     name: "Han",
     appearance: "black hair, boy",
     attire: "coat, earrings",
     accessories: "rifle",
   };
-  const prompt = composeCharacterCaptionTags(stored, { wear_state: "nude", weapon: 1 });
+  const prompt = composeCharacterCaptionTags(stored, { wear_state: "nude", accessories: "rifle" });
   assert.match(prompt, /coat, earrings/);
   assert.match(prompt, /rifle/);
   assert.equal(prompt.includes("0.5::"), false);
   assert.match(prompt, /2::nsfw::/);
 });
 
-test("nude pulls penis/nipples/pussy accessory tags even when weapon off", () => {
+test("legacy anatomy in equipment stays independent of prop selection", () => {
   const male = {
     name: "Han",
     appearance: "black hair, boy",
@@ -531,7 +500,6 @@ test("shot attire overrides base for caption only when unlocked", () => {
   };
   const prompt = composeCharacterCaptionTags(stored, {
     attire: "school uniform, necktie, earrings",
-    weapon: "on",
     accessories: "bag",
     action: "walking",
   });
@@ -646,12 +614,12 @@ test('POV: the viewpoint person is not captioned; a `pov` on someone changes not
 
 test("a locked costume takes additions from a shot, never a replacement", () => {
   const stored = { name: "Han", appearance: "black hair, boy", attire: "white shirt", bottoms: "trousers", accessories: "sword" };
-  const added = composeCharacterCaptionTags(stored, { attire: "[base], ribbon", weapon: "on" });
+  const added = composeCharacterCaptionTags(stored, { attire: "[base], ribbon" });
   assert.match(added, /white shirt, ribbon/);
   assert.match(added, /trousers/, "the fields it left alone stay");
   assert.equal(added.includes("[base]"), false);
-  const replaced = composeCharacterCaptionTags(stored, { attire: "bikini", bottoms: "shorts", accessories: "gun", weapon: "on" });
-  assert.doesNotMatch(replaced, /bikini|shorts|gun/);
-  assert.match(replaced, /white shirt.*trousers.*sword/);
+  const replaced = composeCharacterCaptionTags(stored, { attire: "bikini", bottoms: "shorts", accessories: "gun" });
+  assert.doesNotMatch(replaced, /bikini|shorts|sword/);
+  assert.match(replaced, /white shirt.*trousers.*gun/);
   assert.match(composeCharacterCaptionTags({ ...stored, attire_locked: false }, { attire: "bikini" }), /bikini/, "unlocked, it may replace");
 });

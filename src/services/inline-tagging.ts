@@ -138,11 +138,14 @@ function rosterLine(char: CharacterRecord, withCostumes: boolean): string {
   if (!characterHasAppearance(char)) return `${head} — looks missing: give full looks in new_characters`;
   const { costumes, active_costume } = ensureCostumes(char);
   const worn = costumes[active_costume], wear = formatWearStateForPrompt(char.wear_state);
-  // Names and notes only: the generator fills in the saved looks, the model only has to pick one. A list of one (the
-  // default) has nothing to pick from, and the default worn, clothed, goes without saying (the heading says so): every
-  // line said it, in every request.
-  const catalog = withCostumes && costumes.length > 1 ? costumes.map((c, i) => [`${c.name}[${i}]`, cleanText(c.note, 60)].filter(Boolean).join(' ')).join('; ') : '';
-  return [`${head} — ${char.persona_active ? "the user's persona, looks saved" : 'looks saved'}`, catalog ? `costumes: ${catalog}` : '',
+  // Show only the equipment choices alongside each outfit, not the full looks.
+  const props = (value: unknown) => {
+    const tags = cleanText(value, 400);
+    return tags && tags !== '[base]' ? `props: ${tags}` : '';
+  };
+  const catalog = withCostumes && costumes.length > 1 ? costumes.map((c, i) =>
+    [`${c.name}[${i}]`, cleanText(c.note, 60), props(c.accessories)].filter(Boolean).join(' ')).join('; ') : '';
+  return [`${head} — ${char.persona_active ? "the user's persona, looks saved" : 'looks saved'}`, catalog ? `costumes: ${catalog}` : props(worn?.accessories || char.accessories),
     withCostumes && worn && active_costume > 0 ? `wearing ${worn.name}[${active_costume}]` : '', wear !== 'clothed' ? `wear_state=${wear}` : ''].filter(Boolean).join(' | ');
 }
 

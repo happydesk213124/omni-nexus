@@ -110,11 +110,11 @@ test("formatComicNowWearingBlock tells the LLM the live costume and accessory on
   });
   assert.match(on, /now_wearing: maid/);
   assert.match(on, /wear_state: clothed/);
-  assert.match(on, /accessories: on \(hair ribbon, holster\)/);
+  assert.match(on, /available props: hair ribbon, holster/);
   const off = formatComicNowWearingBlock({ wearState: "nude" });
   assert.match(off, /now_wearing: default/);
   assert.match(off, /wear_state: half/, "a saved nude is both halves half off");
-  assert.match(off, /accessories: off/);
+  assert.doesNotMatch(off, /accessories|available props/);
 });
 
 test("normalizeComicLlmBatch accepts with_main", () => {

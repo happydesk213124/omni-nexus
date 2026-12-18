@@ -134,7 +134,7 @@ export function viewpointMainTags(
   // Between the legs only when the shot says it is in the picture: the older list names it, or their action does.
   const shown = old?.has('penis') === true || own.some(tag => HAS_PENIS.test(tag));
   const tags = joinTags('pov', ...bodyTags(stored, char, worn, said, parts.has('hands'), who, state, keep),
-    ...mouthOf(stored, char, worn, said, who, keep), ...own, shown && !own.some(tag => HAS_PENIS.test(tag)) ? size : '');
+    ...mouthOf(stored, char, worn, said, who, keep), ...own, ...keep(splitTagTokens(expandBaseTokens(char.accessories, ''))), shown && !own.some(tag => HAS_PENIS.test(tag)) ? size : '');
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 미성년으로 그려지는 시점 인물은 메인 프롬프트에서도 노출 태그를 뺀다 (underage.ts).
   // ╚══════════════════════════════════════════════════════════════════════════╝

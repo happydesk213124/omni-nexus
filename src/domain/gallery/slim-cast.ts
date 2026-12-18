@@ -9,7 +9,7 @@ const SHOT_KEYS = [
   'speech_lang',
   'costume',
   'wear_state',
-  'weapon',
+  'accessories',
   'pov',
   'frame',
   'center_x',

@@ -47,7 +47,7 @@ test('clothes written on a shot leave the saved costume as it is, however the sh
 
 test('a costume nobody has is still registered from a shot, the first shot saying what it is', async () => {
   await merge({}, [
-    { name: 'Hana', costume: 'bikini', attire: 'white bikini', bottoms: 'bikini bottom' },
+    { name: 'Hana', costume: 'bikini', attire: 'white bikini', bottoms: 'bikini bottom', accessories: 'phone' },
     { name: 'Hana', costume: 'bikini', attire: 'torn bikini' },
   ]);
   assert.deepEqual(await saved('bikini'), ['white bikini', 'bikini bottom', '']);
