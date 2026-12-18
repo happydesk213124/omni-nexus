@@ -36,7 +36,7 @@ import { filterTaggerContextMessages, stripBakeTokens } from '../domain/chat-bak
 import { normalizeAssetNaiTagsMode, normalizeFocusCharacterMode, normalizeFocusPromptMode, normalizeNaturalBaseMode, type NaturalBaseMode } from '../config/schema';
 import type { FocusCharacterMode, FocusPromptMode } from '../core/types';
 import { activeRoster, characterTriggers, dedupeShotCharacters, matchCharactersInText } from '../domain/character/roster';
-import { characterHasAppearance, characterMaxLimit, formatWearStateForPrompt } from '../domain/character/tags';
+import { characterHasAppearance, characterMaxLimit, formatWearStateForPrompt, normalizePersonTagMode } from '../domain/character/tags';
 import { normalizeEyeColorSlot, normalizeHairColorSlot } from '../domain/character/looks-fields';
 import { ensureCostumes, formatCostumeCatalog } from '../domain/character/costume';
 import {
@@ -555,7 +555,10 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
   const { imageMin, imageMax, inline = false } = opts;
   // simple · dynamic only when the model picks the version with it (LLM이 알아서); else nothing reads it.
   const complexity = asksShotComplexity(card), asked = (text: string) => complexity ? text : withoutShotComplexity(text);
-  const tagger = asked(upgradeWearRule(scenePromptWithoutLegacyLooks(stripCbs(await getPrompt('tagger'))), 'tagger'));
+  let tagger = asked(upgradeWearRule(scenePromptWithoutLegacyLooks(stripCbs(await getPrompt('tagger'))), 'tagger'));
+  if (normalizePersonTagMode(card.person_tag_mode, card.auto_person_tags) !== 'off') {
+    tagger = tagger.replace(/^(- situation: )person count\/solo, /gm, '$1');
+  }
   const naturalMode = normalizeNaturalBaseMode(card.natural_base);
   let fmt = asked(stripCbs(await getPrompt('format')));
   if (card.look_key === true) fmt = fmt.replace('"name":"","action":""', '"name":"","action":"","look":""');

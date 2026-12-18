@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { runInNewContext } from 'node:vm';
 
@@ -665,4 +666,17 @@ test('scene descriptions and gaze instructions follow the selected modes', async
       assert.match(rules, /looking at another/);
     }
   }
+});
+
+test('only ask the LLM for counts when automatic person tags are off, including inline replies', async () => {
+  ctx.__INLAY_NATIVE_PROMPTS__ = { tagger: readFileSync('prompts/tagger.txt', 'utf8') };
+  try {
+    for (const inline of [false, true]) {
+      for (const mode of ['gender', 'people', 'girls', 'off']) {
+        const rules = await api.taggerRules({...api.getConfig().card, person_tag_mode:mode, auto_person_tags:mode !== 'off'}, {imageMin:1,imageMax:1,inline});
+        assert.equal(rules.includes('person count/solo'), mode === 'off');
+        assert.ok(rules.includes('explicit nsfw, shared activity.'));
+      }
+    }
+  } finally { delete ctx.__INLAY_NATIVE_PROMPTS__; }
 });
