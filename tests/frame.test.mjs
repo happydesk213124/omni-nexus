@@ -736,3 +736,23 @@ test('both tagging paths explain visible props and clothing changes', async () =
     }
   } finally { delete ctx.__INLAY_NATIVE_PROMPTS__; }
 });
+
+test('POV prompts keep an invisible viewer in the local cast even at a one-person cap', async () => {
+  ctx.__INLAY_NATIVE_PROMPTS__ = Object.fromEntries(['tagger','format','appearance_inject','comic'].map(k=>[k,readFileSync('prompts/'+k+'.txt','utf8')]));
+  try {
+    const card = {...api.getConfig().card, character_max:1, pov_mode:true, pov_ratio:50,
+      comic_gen:'on', comic_gen_ratio:50, comic_llm_batch:'with_main'};
+    const options = {imageMin:1,imageMax:1};
+    for (const inline of [false,true]) {
+      const rules = await api.taggerRules(card,{...options,inline});
+      assert.match(rules,/viewer does not count toward this cap/);
+      assert.match(rules,/exactly one viewer.*characters.*even when invisible/);
+      assert.doesNotMatch(rules,/exclude the POV viewer/);
+      assert.match(rules,/"frame":"pov"/);
+    }
+    assert.match(api.comicPovHowTo(),/cut.*characters/);
+    const comic = api.upgradeComicPrompt(ctx.__INLAY_NATIVE_PROMPTS__.comic);
+    assert.match(comic,/viewer stays in characters/);
+    assert.doesNotMatch(await api.taggerRules({...card,pov_ratio:0},options),/exactly one viewer|viewer does not count toward this cap/);
+  } finally { delete ctx.__INLAY_NATIVE_PROMPTS__; }
+});

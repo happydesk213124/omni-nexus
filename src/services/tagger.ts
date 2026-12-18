@@ -569,6 +569,8 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
   const withCostumes = card.costume === true;
   const assetHow = opts.assetHow ? 'Use supplied asset tags as references for new_characters.' : '';
   const charMax = characterMaxLimit(card);
+  const povShare = activePovShare(card);
+  const povNow = povShare > 0;
   const placement = [
     inline ? '' : 'LINE: `line` is the matching message L#; image goes immediately before it. `paragraph` is 0-based shot order, NOT line. Example: third shot matching L7 uses paragraph:2,line:7; never assign line=1,2,3 by shot order.',
     inline ? '' : imageMin === imageMax
@@ -577,7 +579,8 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
     naturalBaseSystemMessage(naturalMode),
     gazeRule(card.look_key === true),
     SHOT_PROPS_RULE,
-    `CHARACTER CAP: at most ${charMax} characters per shot (char1..char${charMax}). If more are visible, keep the ${charMax} most important; fold extras into situation/place.`,
+    `CHARACTER CAP: at most ${charMax} characters per shot (char1..char${charMax}). If more are visible, keep the ${charMax} most important; fold extras into situation/place.` +
+      (povNow ? ' The POV viewer does not count toward this cap. Keep their entry in characters[].' : ''),
     focusCharacterSystemMessage(
       normalizeFocusCharacterMode(card.focus_character),
       charMax,
@@ -588,8 +591,6 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
   const withMain = comicGenOn(card) && normalizeComicGenRatio(card.comic_gen_ratio) > 0 && effectiveComicLlmBatch(card) === 'with_main';
   // A cut's framing is said by `frame`: the shipped lines about cut kinds are replaced where they still stand (frame-rules.ts).
   const comicPack = withMain ? upgradeComicPrompt(comicPackForMainTagger(stripCbs(await getPrompt('comic')))).trim() : '';
-  const povShare = activePovShare(card);
-  const povNow = povShare > 0;
   const povNote = povNow ? stripCbs(cleanText(card.pov_author_note, 8000)) : '';
   return [
     `${tagger}\n\n${fmt}`.trim(),
@@ -797,7 +798,7 @@ function comicKindHowTo(ratioPct: unknown, comicAspect?: unknown, withMain = fal
     inline ? '' : 'A comic shot\'s `line` is its start (image above that line, as for an illustration) and `comic_line_end` the last prose line its page covers; the next illustration picks a line after it. Never infer a range from neighboring shots\' lines.',
     inline ? '' : 'Ignore `<img>`, `┣ observation/insight/foreshadow ┫`, `<RP-Guide>`, `<AOS>`, HTML comments and Upcoming lines: they are not scenes.',
     withMain
-      ? 'Comic shot characters[].name follows CHARACTER CAP. Its page goes in THAT shot\'s comic_page (not root pages/koma/layout/slots), by the Comic layout rules (locked aspect, location, coords, cuts); cuts ignore CHARACTER CAP but keep the page-wide maximum of 6 visible captions, excluding the POV viewer.'
+      ? 'Comic shot characters[].name follows CHARACTER CAP. Its page goes in THAT shot\'s comic_page (not root pages/koma/layout/slots), by the Comic layout rules (locked aspect, location, coords, cuts); cuts ignore CHARACTER CAP but keep the page-wide maximum of 6 visible captions. A POV viewer uses no caption slot.'
       : 'Comic shots still list `characters[].name` for who appears; no panel layout here.',
     aspectLock,
   ].filter(Boolean).join(' ');

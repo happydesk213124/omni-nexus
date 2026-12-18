@@ -31,8 +31,10 @@ export function frameHowTo(): string {
 export function povHowTo(): string {
   return [
     '## POV (per shot or comic cut)',
-    'First person: mark exactly one viewpoint person in characters[]. Use frame "pov" if none of their body shows. Name only visible parts: "hands, pov", "upper, pov" (waist visible), "only upper, pov" (no bottoms), "body, pov" (shoulders to feet), "lower, pov", "feet, pov", "thighs, pov", "mouth, pov"; combine as needed. Put pov in camera or cut base.',
-    'For that person only: action describes visible movement, omit posture, looks, gaze and dialogue. In natural call them the viewer. Others look at viewer only for eye contact. Over-the-shoulder is third person: use "upper, back" for the foreground person instead of pov.',
+    'For first person put "pov" in camera (comic: cut base) AND include exactly one viewer in that shot or cut’s characters[], even when invisible. Use their exact roster name.',
+    'Example (A sees B): {"characters":[{"name":"B","frame":"cowboy"},{"name":"A","frame":"pov"}]}. Replace A and B with actual names.',
+    'Viewer frame: "pov" if unseen. If visible, specify the parts: "hands, pov", "upper, pov" (waist visible), "only upper, pov" (no bottoms), "body, pov" (shoulders to feet), "lower, pov", "feet, pov", "thighs, pov", "mouth, pov"; combine as needed.',
+    'For the viewer only: action describes visible movement, omit posture, looks, gaze and dialogue. In natural call them the viewer. Others look at viewer only for eye contact. Over-the-shoulder is third person: use "upper, back" for the foreground person instead of pov.',
   ].join('\n');
 }
 
@@ -46,6 +48,7 @@ export function comicPovHowTo(): string {
 // `frame`, and a close-up is one of its values.
 const COMIC_LINES: ReadonlyArray<[string, string]> = [
   ['Maximum 6 character entries per page across all cuts; a person repeated in two cuts counts twice.', 'Maximum 6 visible character captions per page across cuts. Count repeats, exclude the POV viewer.'],
+  ['Count repeats, exclude the POV viewer.', 'Count repeats. The POV viewer stays in characters[] but uses no caption slot.'],
   ['- background: base = "2::no humans::, <place>"; characters = [].', '- background: base = place; characters = [].'],
   ['- closeup: base = "2::close-up::, woman|man, <body part>, <state>". Character action includes bare close-up plus details; omit clothes/hair/costume/wear_state.\n', ''],
   ['- cross_section: base = "2::cross-section::, <inside>" (e.g. womb, fetus); like closeup with bare cross-section.', '- cross_section: base = "2::cross-section::, <inside>" (e.g. womb, fetus).'],
