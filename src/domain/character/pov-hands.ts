@@ -58,7 +58,8 @@ function bodyTags(stored: CharacterInput | null | undefined, char: ShotCharacter
     const upper = part === 'upper', half = upper ? halves.top : halves.bottom;
     const items = half === 'off' ? [state === 'completely' ? 'nude' : upper ? 'topless' : 'bottomless'] : on(part);
     const cue = half === 'torn' ? (upper ? TORN_TOP : TORN_BOTTOM) : half === 'half' ? (upper ? halfTopTags(who === 'girl') : HALF_BOTTOM_TAGS) : '';
-    const kept = keep([...items, ...extra]);
+    const cueOnly = label === 'waist' && frame?.names.includes('upper') && (half === 'half' || half === 'torn');
+    const kept = cueOnly ? [] : keep([...items, ...extra]);
     if (label === 'waist' && !kept.length && !cue) return '';
     return joinTags(partTag(kept, who, label), cue);
   };

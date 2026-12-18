@@ -90,7 +90,7 @@ test('upper carries lower clothing state without lower features, only upper and 
       const upper = caption(who, { frame: 'upper', wear_state });
       assert.ok(has(upper, effect), upper);
       assert.ok(hasNone(upper, 'thighs', 'tail', 'penis', 'pussy', 'anus'), upper);
-      assert.equal(has(upper, who === woman ? 'skirt' : 'jeans'), wear_state === 'bottom_half');
+      assert.ok(hasNone(upper, 'skirt', 'jeans', 'pantyhose'), upper);
       for (const frame of ['only upper', 'face']) {
         const cropped = caption(who, { frame, wear_state });
         assert.ok(hasNone(cropped, effect, 'skirt', 'jeans', 'nsfw'), cropped);

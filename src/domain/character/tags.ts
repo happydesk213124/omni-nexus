@@ -806,11 +806,13 @@ function composeCaption(
   // Worn things are placed by what they are, not only by their slot: gloves in 상의 go with the hands, boots with the feet.
   // A bared half wears nothing of its own: `white shirt, 2::topless::` asks for a shirt on and off at once, and a comic
   // answers it differently in every cut. What sits elsewhere stays: a hat with the top off, boots with the bottoms off.
-  // A half that is half off keeps its clothes (they are drawn opened or pulled aside); with both off there are none.
+  // At the edge of an upper crop, keep the state cue without drawing displaced or torn bottoms.
   const halves = wearOf(wearState);
+  const hideBottoms = halves.bottom === 'off' ||
+    (halves.bottom !== 'on' && frame?.names.includes('upper') && !frame.parts.has('lower'));
   const dressed = (tags: string, slot: 'upper' | 'lower'): string => {
     const lessTop = halves.top === 'off' ? wornLess(tags, slot, 'upper') : tags;
-    return halves.bottom === 'off' ? wornLess(lessTop, slot, 'lower') : lessTop;
+    return hideBottoms ? wornLess(lessTop, slot, 'lower') : lessTop;
   };
   const wornAttire = dressed(dress ? wornInFrame(attire, 'upper', dress) : attire, 'upper');
   const wornBottoms = dressed(dress ? wornInFrame(bottoms, 'lower', dress) : bottoms, 'lower');

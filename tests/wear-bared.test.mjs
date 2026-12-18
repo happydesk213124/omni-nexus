@@ -150,3 +150,19 @@ test('half-worn clothes add a matching partial tag only for the visible garment'
   const cut = api.composeComicSlotCaption(woman, {name:woman.name,cut_kind:'cross_section',wear_state:'half'});
   assert.ok([...top,...bottom].every(tag => tags(cut).includes(tag)), cut);
 });
+
+test('upper keeps the waist state but only names intact bottoms in illustration, comic and POV', () => {
+  for (const compose of [api.composeCharacterCaptionTags, api.composeComicSlotCaption, api.viewpointMainTags]) {
+    const at = (frame, wear_state) => compose(woman, {name:woman.name, wear_state,
+      frame:compose === api.viewpointMainTags ? frame+', pov' : frame});
+    assert.ok(has(at('upper','top_half'), 'black skirt','pantyhose'));
+    for (const [state, cue] of [['bottom_half','1.5::partially bottomless::'], ['bottom_torn','2::torn bottom::'],
+      ['top_half_bottom_torn','2::torn bottom::'], ['top_torn_bottom_half','1.5::partially bottomless::']]) {
+      const upper = at('upper',state);
+      assert.ok(has(upper,'white shirt') && tags(upper).includes(cue), upper);
+      assert.ok(hasNone(upper,'skirt','pantyhose'),upper);
+      assert.ok(has(at('cowboy',state),'skirt','pantyhose'));
+      assert.ok(!tags(at('only upper',state)).includes(cue));
+    }
+  }
+});
