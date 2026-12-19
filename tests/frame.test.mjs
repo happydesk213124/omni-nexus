@@ -748,7 +748,7 @@ test('both tagging paths explain visible props and clothing changes', async () =
       const rules = await api.taggerRules({...api.getConfig().card,costume:true},{imageMin:1,imageMax:1,inline});
       assert.doesNotMatch(rules,/weapon:|wear_state, weapon|wear\/weapon|attire\/bottoms\/accessories/);
       assert.match(rules,/accessories:.*visible props/);
-      assert.match(rules,/Same scene: inherit.*New scene\/time skip: infer appropriate attire.*"clothed" when naturally redressed/);
+      assert.match(rules,/Same scene: inherit.*New scene\/time skip:.*"clothed".*first appearance.*even if redressing is unstated.*unless current context indicates otherwise/);
       assert.match(rules,/FIRST shot or cut.*Otherwise omit wear_state/);
       assert.match(rules,/shirt rips.*"top_torn, bottom_half".*fully dressed again.*"clothed"/);
     }

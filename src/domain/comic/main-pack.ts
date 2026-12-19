@@ -1,4 +1,4 @@
-import { LAST_COMIC_WEAR_RULE, PREVIOUS_COMIC_WEAR_RULE, WEAR_RULE_COMIC } from '../character/wear-state';
+import { LAST_COMIC_WEAR_RULE, PREVIOUS_COMIC_WEAR_RULE, WEAR_RULE_224, WEAR_RULE_COMIC } from '../character/wear-state';
 import { noteWordingKey } from '../tagging/author-note-presets';
 
 /**
@@ -29,6 +29,7 @@ export const COMIC_MAIN_REPLACEMENTS: ReadonlyArray<readonly [string, string]> =
 
 const REPLACE = new Map(COMIC_MAIN_REPLACEMENTS.map(([from, to]) => [norm(from), to]));
 REPLACE.set(PREVIOUS_COMIC_WEAR_RULE, '- wear_state: as for shot characters, earlier cuts counted.');
+REPLACE.set(WEAR_RULE_224, '- wear_state: as for shot characters, earlier cuts counted.');
 REPLACE.set(LAST_COMIC_WEAR_RULE, '- wear_state: as for shot characters, earlier cuts counted.');
 REPLACE.set('- wear_state = clothed/torn/top_half/bottom_half/half/topless/bottomless/completely (half = clothes on but opened or pulled aside; completely = naked; no nude; "topless, bottom_half" when the halves differ); only on change from previous state or earlier entries for that person.', '- wear_state: as for shot characters, earlier cuts counted.');
 // A custom pack may still contain the previous unedited wear rule.

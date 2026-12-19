@@ -109,9 +109,12 @@ test('each half can tear independently and every combination survives storage', 
   assert.equal(api.parseWearState(1), 'torn');
   for (const kind of ['tagger', 'comic']) {
     const rule = api.upgradeWearRule('custom', kind);
-    assert.match(rule, /Same scene: inherit.*New scene\/time skip: infer appropriate attire.*"clothed" when naturally redressed/);
+    assert.match(rule, /Same scene: inherit.*New scene\/time skip:.*"clothed".*first appearance.*even if redressing is unstated.*unless current context indicates otherwise/);
     assert.match(rule, /top_torn/);
     assert.match(rule, /bottom_torn/);
+    const previous = rule.replace(/Same scene: .*?Top \/ bottom/, 'Same scene: inherit the previous state. New scene/time skip: infer appropriate attire; set "clothed" when naturally redressed. Write the full state in the FIRST shot or cut showing a change, even in close-up. Otherwise omit wear_state. Top / bottom');
+    assert.notEqual(previous, rule);
+    assert.equal(api.upgradeWearRule(previous, kind), rule);
     assert.equal(api.upgradeWearRule(rule, kind), rule);
   }
 });

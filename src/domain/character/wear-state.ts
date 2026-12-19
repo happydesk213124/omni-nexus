@@ -215,7 +215,8 @@ const WEAR_DETAILS = 'Top / bottom / both: opened or pulled aside = top_half / b
 const LAST_STEPS = ' Write the full resulting state on that character in the FIRST shot or cut where clothes change, even in close-up. Otherwise omit wear_state and carry it across shots, cuts and pages. ' + WEAR_DETAILS;
 const LAST_TAGGER = '- wear_state: only on change. Start from the reference for each character.' + LAST_STEPS;
 export const LAST_COMIC_WEAR_RULE = '- wear_state: only on change. Start from the incoming state for each character.' + LAST_STEPS;
-const WEAR_STEPS = 'Same scene: inherit the previous state. New scene/time skip: infer appropriate attire; set "clothed" when naturally redressed. Write the full state in the FIRST shot or cut showing a change, even in close-up. Otherwise omit wear_state. ' + WEAR_DETAILS;
+export const WEAR_RULE_224 = '- wear_state: Same scene: inherit the previous state. New scene/time skip: infer appropriate attire; set "clothed" when naturally redressed. Write the full state in the FIRST shot or cut showing a change, even in close-up. Otherwise omit wear_state. ' + WEAR_DETAILS;
+const WEAR_STEPS = 'Same scene: inherit unless changed. New scene/time skip: explicitly set wear_state="clothed" for each character at first appearance, even if redressing is unstated, unless current context indicates otherwise. Write the full state in the FIRST shot or cut of the new scene or any clothing change, even in close-up. Otherwise omit wear_state. ' + WEAR_DETAILS;
 export const WEAR_RULE_TAGGER = '- wear_state: ' + WEAR_STEPS;
 export const WEAR_RULE_COMIC = WEAR_RULE_TAGGER;
 const PRIOR_TAGGER = '- wear_state: emit only when it changes from the reference or earlier shots. Each half of the body is dressed, half off (clothes still on but opened or pulled aside so the body shows) or off: clothed, top_half, bottom_half, half (both halves half off), topless (top off), bottomless (bottom off), completely (everything off, naked). Halves that differ are written together: "topless, bottom_half". torn is torn clothes. There is no nude: naked is completely, exposed with clothes on is half / top_half / bottom_half. Keep attire tags: generation appends state.';
@@ -227,6 +228,7 @@ const OLD_RULE_COMIC = '- wear_state = clothed/torn/topless/bottomless/nude/comp
 export function upgradeWearRule(prompt: unknown, kind: 'tagger' | 'comic'): string {
   const text = String(prompt ?? '');
   const [old, rule] = kind === 'tagger' ? [OLD_RULE_TAGGER, WEAR_RULE_TAGGER] : [OLD_RULE_COMIC, WEAR_RULE_COMIC];
+  if (text.includes(WEAR_RULE_224)) return text.replace(WEAR_RULE_224, () => rule);
   const last = kind === 'tagger' ? LAST_TAGGER : LAST_COMIC_WEAR_RULE;
   if (text.includes(last)) return text.replace(last, () => rule);
   const previous = kind === 'tagger' ? PREVIOUS_TAGGER : PREVIOUS_COMIC_WEAR_RULE;
