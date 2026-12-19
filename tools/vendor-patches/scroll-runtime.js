@@ -29,14 +29,18 @@ const omniOnScreen=(r,sr)=>r.height>0&&r.bottom>sr.top&&r.top<sr.bottom;
 // 옴니 뷰어 over the chat: nobody reads the chat then, and behind the viewer only its newest messages are laid out,
 // so a place put back there only pushed the whole page (see omniScrollInto). The holds rest while it covers.
 const omniViewerCovers=()=>globalThis.__OMNI_VIEWER_COVERING__?.()===!0;
-// In a chat too short to scroll that far, a scroll into view moves the page itself, and Risu's page cannot be
-// scrolled back by hand. A page that sat still is put back at once, as the TTS reader does.
+// SafeElement forwards scrollIntoView options. Without container support the browser
+// silently scrolls every ancestor, including RisuPost's clipped outer shell.
+let omniNearestSupported;
+function omniCanScrollChat() {
+  if(omniNearestSupported===undefined) {
+    omniNearestSupported=false;
+    if(typeof document!=='undefined')document.createElement('div').scrollIntoView?.({get container(){omniNearestSupported=true;return 'nearest';}});
+  }
+  return omniNearestSupported;
+}
 async function omniScrollInto(node,options){
-  const doc=t.hostDoc || await ue(),before=typeof doc?.getBoundingClientRect==='function'?await doc.getBoundingClientRect().catch(()=>null):null;
-  await node.scrollIntoView(options);
-  if(!before||Math.abs(before.top)>1||Math.abs(before.left)>1)return;
-  const after=await doc.getBoundingClientRect().catch(()=>null);
-  if(after&&(Math.abs(after.top)>1||Math.abs(after.left)>1))await doc.scrollIntoView({block:'start',inline:'start'});
+  if(nxScrollHoldOn() && omniCanScrollChat())await node.scrollIntoView({...options,container:'nearest'});
 }
 async function omniReadAnchor() {
   const doc=t.hostDoc || await ue();if(!doc)return null;
@@ -228,7 +232,7 @@ async function omniHoldAnchor(anchor,work,options={}) {
     const result=await work();
     let stable=0,settled=false,lastDirty=-1,lastHeight=-1,held=null;
     const end=performance.now()+2000;
-    while(epoch===omniScrollEpoch&&!t.unloading&&performance.now()<end) {
+    while(nxScrollHoldOn()&&epoch===omniScrollEpoch&&!t.unloading&&performance.now()<end) {
       // The node found last time is measured directly. Once Risu draws the message
       // again it is detached and measures zero, and only then is it looked up anew.
       let found=held && await omniMeasure(anchor,held,screen,true);
@@ -274,7 +278,7 @@ async function omniHoldAnchor(anchor,work,options={}) {
   }
 }
 async function omniWithScrollWrite(work,options={}) {
-  if(!nxScrollHoldOn() || t.uiOpen || omniViewerCovers())return work();
+  if(!nxScrollHoldOn() || t.uiOpen || omniViewerCovers() || !omniCanScrollChat())return work();
   return omniScrollQueue(async()=>{
     const anchor=await omniReadSlotAnchor(options.slot) || await omniReadAnchor();
     return anchor?omniHoldAnchor(anchor,work,options):work();
@@ -295,7 +299,7 @@ const OMNI_STREAM_MARK_MS=200, OMNI_STREAM_SCROLL_STALE_MS=15000, OMNI_STREAM_MA
 // A finger moved within this long is still placing the view (a drag after the cancel
 // sends no pointer events, then a fling runs on).
 const OMNI_STREAM_HAND_MS=800;
-function omniStreamScrollOn() {return t.backendSettings?.card?.stream_scroll_hold===!0;}
+function omniStreamScrollOn() {return nxScrollHoldOn() && t.backendSettings?.card?.stream_scroll_hold===!0 && omniCanScrollChat();}
 // What the streaming scroll hold saw and decided, newest first, for 디버그 > 스크롤.
 // A phone cannot be watched from here: this is how its runs are read. Plain text in
 // memory, at most 150 lines; it is painted only while that pane is in the page.
@@ -451,6 +455,7 @@ async function omniStreamMark(run) {
 // The timer stays set until the mark is read: on a slow phone new ones piled up.
 function omniStreamMoved(run) {
   if(run.closed)return;
+  if(!omniStreamScrollOn()){void omniStreamScrollStop(run);return;}
   run.dirty=true;
   if(run.timer)return;
   run.timer=setTimeout(async()=>{
@@ -471,7 +476,7 @@ function omniStreamPick(run) {return run.marks.filter(row=>row.chunk<run.chunks 
 // 0.15 s): Risu may redraw the reply just after. Three moves at most (a phone once spent
 // two seconds moving 31 times).
 async function omniStreamPut(run,place,watchMs=0) {
-  run.screenRect ||= await run.screen.getBoundingClientRect();
+  run.screenRect = await run.screen.getBoundingClientRect();
   const sr=run.screenRect,until=performance.now()+watchMs,swaps=run.swaps;
   let off=0,moves=0,fresh=true,filledBy=performance.now()+3000,para=null,basis='';
   try {
@@ -483,6 +488,7 @@ async function omniStreamPut(run,place,watchMs=0) {
       await omniStreamWait(120);
       reply=await omniStreamReply(run,!reply);
     }
+    if(!omniStreamScrollOn() || run.closed)return '포기: 추적 종료';
     if(!reply)return '포기: 답변 메시지를 못 찾음';
     let target=reply,want=place.top;
     if(place.para && !place.bottom) {
@@ -568,7 +574,7 @@ async function omniStreamAfterSwap(run) {
 const OMNI_STREAM_AFTER_MS=6000;
 let omniStreamAfterRun=null;
 function omniStreamAfter(run) {
-  if(!run.placed){void omniStreamScrollStop(run);return;}
+  if(!run.placed || !omniStreamScrollOn()){void omniStreamScrollStop(run);return;}
   run.after=true;
   if(omniStreamScroll===run)omniStreamScroll=null;
   omniStreamAfterRun=run;
@@ -586,7 +592,12 @@ async function omniStreamScrollStop(run) {
 function omniStreamScrollTrack() {
   let run=omniStreamScroll;
   if(run && Date.now()-run.chunkAt>OMNI_STREAM_SCROLL_STALE_MS){omniScrollTrace(run,'15초 동안 조각 없음 → 이 추적 끝');void omniStreamScrollStop(run);run=null;}
-  if(!omniStreamScrollOn() || t.uiOpen || omniViewerCovers())return run?.ready;
+  if(!omniStreamScrollOn()) {
+    if(omniStreamAfterRun)void omniStreamScrollStop(omniStreamAfterRun);
+    if(run)return omniStreamScrollStop(run);
+    return;
+  }
+  if(t.uiOpen || omniViewerCovers())return run?.ready;
   if(!run) {
     // A new reply: the last one's watch after its end would restore into this one.
     if(omniStreamAfterRun)void omniStreamScrollStop(omniStreamAfterRun);
@@ -617,6 +628,7 @@ function omniStreamScrollTrack() {
 }
 function omniStreamScrollEnd() {
   const run=omniStreamScroll;if(!run)return Promise.resolve();
+  if(!omniStreamScrollOn())return omniStreamScrollStop(run);
   if(!run.ready){omniScrollTrace(run,'끝 알림: 조각이 하나뿐(스트리밍 아님) → 아무것도 안 함');return omniStreamScrollStop(run);}
   return omniScrollQueue(async()=>{
     await run.ready;await run.marking;

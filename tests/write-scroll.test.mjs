@@ -1,8 +1,10 @@
 import test from 'node:test';
+import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('../tools/vendor-patches/scroll-runtime.js',import.meta.url),'utf8');
-const load=(t,hold,scope,k)=>new Function('t','nxScrollHoldOn','nxScrollContext','nxUnwrapSafeNodes','k','y',source+';return {hold:omniWithScrollWrite,track:omniStreamScrollTrack,end:omniStreamScrollEnd};')(t,hold,scope,async a=>a,k,()=>{});
+const browserDoc={createElement:()=>({scrollIntoView:options=>options.container})};
+const load=(t,hold,scope,k,doc=browserDoc)=>new Function('document','t','nxScrollHoldOn','nxScrollContext','nxUnwrapSafeNodes','k','y',source+';return {hold:omniWithScrollWrite,track:omniStreamScrollTrack,end:omniStreamScrollEnd};')(doc,t,hold,scope,async a=>a,k,()=>{});
 // Risu's SafeElement accepts only these and throws for anything else (apiV3/v3.svelte.ts).
 const RISU_EVENTS=new Set(['click','dblclick','contextmenu','mousedown','mouseup','mousemove','mouseover','mouseleave','pointercancel','pointerdown',
  'pointerenter','pointerleave','pointermove','pointerout','pointerover','pointerup','scroll','scrollend','keydown','keyup','keypress']);
@@ -113,16 +115,16 @@ test('a picture across the top of the screen is the anchor, read by its opening 
  assert.equal(f.shot.margin,-30,'the picture, not the paragraph under it, was scrolled to');
 });
 
-test('a hold in a chat too short to scroll that far: the page it pushed instead is put back at once',async()=>{
+test('a short chat never passes leftover scroll to the page',async()=>{
  const f=screenFixture();
- // The paragraph cannot come back inside the chat: the browser moves Risu's page by what was left over.
+ // Without nearest containment the browser would move Risu's page by what was left over.
  let page=0;const pageMoves=[];
- for(const p of f.paragraphs){const scroll=p.scrollIntoView;p.scrollIntoView=async o=>{await scroll(o);page=-150;};}
+ for(const p of f.paragraphs){const scroll=p.scrollIntoView;p.scrollIntoView=async o=>{await scroll(o);if(o.container!=='nearest')page=-150;};}
  f.doc.getBoundingClientRect=async()=>({top:page,left:0});
  f.doc.scrollIntoView=async o=>{pageMoves.push(o);page=0;};
  const {hold}=load({hostDoc:f.doc},()=>true,async()=>'a',f.k);
  await hold(async()=>f.move(300),{requireMutation:true});
- assert.deepEqual(pageMoves[0],{block:'start',inline:'start'},'the page goes back where it sits');
+ assert.deepEqual(pageMoves,[],'never move the outer page, even to compensate');
  assert.equal(page,0);
 });
 
@@ -196,10 +198,10 @@ function streamFixture() {
  older.querySelector=async sel=>sel==='.chattext'?olderBody:null;
  const screen={getBoundingClientRect:async()=>({top:0,bottom:800,height:800}),querySelectorAll:async()=>{markReads++;return [reply,older];},
   querySelector:async sel=>sel==='.risu-chat'||sel==='.risu-chat[data-chat-index="7"]'?reply:sel==='.risu-chat[data-chat-index="6"]'?older:null,...listening(handlers)};
- const t={hostDoc:{querySelector:async()=>screen},backendSettings:{card:{stream_scroll_hold:true}}};
+ const t={hostDoc:{querySelector:async()=>screen},backendSettings:{card:{scroll_hold:true,stream_scroll_hold:true}}};
  const observers=new Set();mutated=()=>{for(const cb of [...observers])cb([]);};
  const k={createMutationObserver:async cb=>{const o={observe:async()=>{observers.add(cb);},disconnect:async()=>{observers.delete(cb);}};return o;}};
- const api=load(t,()=>false,async()=>'chat',k);
+ const api=load(t,()=>t.backendSettings.card.scroll_hold,async()=>'chat',k);
  return {t,api,handlers,screen,reply,
   // The reader's scroll: a finger down, the view moving, the finger up.
   scrollTo:v=>{fire('pointerdown');view=v;fire('scroll');fire('pointerup');},
@@ -289,6 +291,9 @@ test('streaming scroll hold: a reply output once (not streamed), or the setting 
  const once=streamFixture();
  once.chunk();await once.api.end();
  assert.equal(once.reads,0);
+ const disabled=streamFixture();disabled.t.backendSettings.card.scroll_hold=false;
+ await start(disabled);disabled.redraw(0);await disabled.api.end();
+ assert.equal(disabled.reads,0);assert.equal(disabled.handlers.size,0);
  const off=streamFixture();off.t.backendSettings.card.stream_scroll_hold=false;
  await start(off);off.redraw(0);await off.api.end();
  assert.equal(off.reads,0);assert.equal(off.handlers.size,0);
@@ -529,4 +534,48 @@ test('streaming scroll hold: the trace says what it marked, restored, and why it
 // before the write it guarded, and no picture was baked.
 test('every listener the scroll code adds is one Risu forwards',()=>{
  assert.deepEqual(refused,[]);
+});
+
+test('unsupported containment skips scroll correction but still writes the image',async()=>{
+ const f=screenFixture();
+ const legacy={createElement:()=>({scrollIntoView:()=>{}})};
+ const {hold}=load({hostDoc:f.doc},()=>true,async()=>'a',f.k,legacy);
+ let writes=0;
+ await hold(async()=>{writes++;f.move(300);});
+ assert.equal(writes,1);
+ assert.equal(f.reads.lookups,0);
+});
+
+test('switching off the parent during a reply stops tracking without clearing the child choice',async()=>{
+ const f=streamFixture();await start(f);
+ assert.ok(f.handlers.size>0);
+ f.t.backendSettings.card.scroll_hold=false;
+ await f.api.track();await f.api.end();
+ assert.equal(f.handlers.size,0);
+ assert.equal(f.t.backendSettings.card.stream_scroll_hold,true);
+});
+
+test('RisuPost layout: chat scrolls inside a 48px header without shifting the shell or sidebar', async () => {
+ const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
+ try {
+  const page=await browser.newPage();
+  await page.setContent(`<style>body{margin:0}#shell{height:360px;overflow:hidden}
+   header{height:48px}main{display:flex}aside{width:140px}
+   .default-chat-screen{height:312px;overflow:auto;flex:1;display:flex;flex-direction:column-reverse}
+   article{flex:none;height:940px}p{margin:400px 0 0;height:40px}footer{height:48px}</style>
+   <div id="shell"><header></header><main><aside></aside><div class="default-chat-screen"><article><p>anchor</p></article></div></main><footer></footer></div>`);
+  const result=await page.evaluate(async code=>{
+   const shell=document.querySelector('#shell'),node=document.querySelector('p'),screen=document.querySelector('main div');
+   const opts={behavior:'instant',block:'start',inline:'nearest'};
+   node.scrollIntoView(opts);
+   const baseline=shell.scrollTop;
+   shell.scrollTop=0;screen.scrollTop=0;
+   const into=new Function('nxScrollHoldOn','t',code+';return omniScrollInto;')(()=>true,{hostDoc:{getBoundingClientRect:async()=>document.documentElement.getBoundingClientRect()}});
+   await into(node,opts);
+   return {baseline,shift:shell.scrollTop,offset:node.getBoundingClientRect().top-screen.getBoundingClientRect().top};
+  },source);
+  assert.equal(result.baseline,48);
+  assert.equal(result.shift,0);
+  assert.equal(result.offset,0);
+ } finally {await browser.close();}
 });
