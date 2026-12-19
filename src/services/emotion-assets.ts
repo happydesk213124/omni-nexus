@@ -8,7 +8,7 @@ import { encodeWebpQuality } from '../core/util/image';
 import { cleanText, joinTags, unifiedSessionIdForCharacter } from '../core/util/text';
 import { rosterIdOf, rosterOwner } from '../domain/emotion/face-owner';
 import { rosterOwnerOf } from './costume-names';
-import { assetMatchesExpression, emotionAssetName, emotionPrompt, excludeTags, expressionOfTone, NUDE_COSTUME } from '../domain/emotion/emotions';
+import { assetMatchesExpression, emotionAssetName, emotionInlayName, emotionPrompt, excludeTags, expressionOfTone, NUDE_COSTUME } from '../domain/emotion/emotions';
 import { nudeAnatomyTagsFromAccessories, nudeForbidden } from '../domain/character/tags';
 import { underageRules } from '../domain/character/underage';
 import { normalizeAssetPath } from '../domain/gallery/shot-assets';
@@ -32,7 +32,7 @@ import { modelForRequest, type T2iRequest } from '../providers/nai/payload';
 import { emotionData, loadEmotionData, noteSeenFaces, saveEmotionData, type EmotionMade } from '../storage/emotion-store';
 import { readOpenBot } from '../storage/current-bot';
 import { putCharacterAssetRows, removeCharacterAssetRows, shotsHeld } from '../storage/shot-character';
-import { inlayStoreAvailable, isInlayPath, putInlayPicture, readPicture } from '../storage/shot-inlay';
+import { inlayStoreAvailable, isInlayPath, putInlayPicture, readPicture, spriteStoreIsInlay } from '../storage/shot-inlay';
 import { loadFolderData, saveFolderData } from '../storage/folder-data';
 import { drawingPresetId } from './preset-bindings';
 import { PLACE_SAMPLES } from '../config/place-samples';
@@ -97,6 +97,19 @@ function poolNow(bot: EmotionBot): RisuNamedAsset[] | undefined {
 const botImages = (bot: EmotionBot): Promise<RisuNamedAsset[]> => { const now = poolNow(bot); return now ? Promise.resolve(now) : readPool(bot); };
 export function forgetEmotionPool(): void { pool = undefined; }
 
+// Insertions and removals replace the array. Path/registration edits keep the same row.
+const faceIndexes = new WeakMap<EmotionMade[], { count: number; positions: Map<string, number> }>();
+function indexedFace(rows: EmotionMade[], bot: string, id: string, linked: string, face: string, costume: number) {
+  let index = faceIndexes.get(rows);
+  if (!index || index.count !== rows.length) {
+    const positions = new Map<string, number>();
+    rows.forEach((m, i) => positions.set(JSON.stringify([m.bot, m.person, m.face, m.costume ?? 0]), i));
+    faceIndexes.set(rows, index = { count: rows.length, positions });
+  }
+  const pos = (person: string) => index.positions.get(JSON.stringify([bot, person, face, costume])) ?? -1;
+  return rows[Math.max(pos(id), linked ? pos(linked) : -1)];
+}
+
 /**
  * This person's image for this face (in this costume, 0 the default one), as known now, with
  * no wait: Omni's own (newest) first, then the bot's when allowed. undefined while the bot's
@@ -107,10 +120,8 @@ export function spriteNow(c: TtsCharacter, face: string, bot: EmotionBot, costum
   // Whose faces these are is worked out once, not for every face ever made (thousands, on a bot played long): the
   // stage asks this for everyone on it, four ways each, at every line.
   const linked = linkedOwner(bot.id, c.id);
-  for (let i = data.made.length - 1; i >= 0; i--) {
-    const m = data.made[i]!;
-    if (m.face === face && m.bot === bot.id && (m.person === c.id || (!!linked && m.person === linked)) && (m.costume ?? 0) === costume) return { face, name: m.name, path: m.path, source: 'omni', ...worn };
-  }
+  const m = indexedFace(data.made, bot.id, c.id, linked || '', face, costume);
+  if (m) return { face, name: m.name, path: m.path, source: 'omni', ...worn };
   // A nude face is only ever Omni's own: a bot's picture so named is not looked for (nobody checked who it shows).
   if (!data.settings.useExisting || costume === NUDE_COSTUME) return null;
   // `known`: the list as read, while fresh, and never read again from here (that bot may carry no character).
@@ -245,7 +256,7 @@ export function nudeWear(person: Partial<CharacterRecord>): string {
   const wear = wearTagsForWearState('', 'completely', gender, look.penis_size, true, undefined, body);
   return joinTags(wear, body.penis ? 'penis' : '', nudeAnatomyTagsFromAccessories(base.accessories), 'nsfw');
 }
-async function spriteParts(c: TtsCharacter, bot: EmotionBot, costume = 0): Promise<{ looks: string; wear: string; minor: boolean }> {
+async function spriteParts(c: TtsCharacter, bot: EmotionBot, costume = 0): Promise<{ looks: string; wear: string; minor: boolean; costumeName?: string }> {
   const person = await rosterPerson(c, bot);
   // 최종 관문에 넘길 값 (underage.ts guardPicture): this person is drawn as under 18 in some costume they have. Someone with
   // no illustration character says nothing here: the gate still goes by what the lines say.
@@ -267,7 +278,7 @@ async function spriteParts(c: TtsCharacter, bot: EmotionBot, costume = 0): Promi
   }
   if (costume) {
     if (!person || !ensureCostumes(person).costumes[costume]) throw new Error(`${c.name}에게 ${costume}번 코스튬이 없습니다. 삽화 캐릭터 탭에서 코스튬을 확인해 주세요.`);
-    return { looks: characterPreviewTags(person, costume, opts), wear: '', minor };
+    return { looks: characterPreviewTags(person, costume, opts), wear: '', minor, costumeName: ensureCostumes(person).costumes[costume]!.name };
   }
   // The default costume, whichever the roster has on now: a face is the same person on every line.
   const roster = person ? characterPreviewTags(person, 'default', opts) : '';
@@ -359,10 +370,10 @@ function openChatId(bot: EmotionBot): string {
 }
 /**
  * One NovelAI image with the preset the bot draws with (drawingPresetId: the session's, else the bot's, else Omni's;
- * a picture every bot shares, Omni's), saved as a Risu asset. Waits for NovelAI to be free first (one generation at a
+ * a picture every bot shares, Omni's). Waits for NovelAI to be free first (one generation at a
  * time per account: an illustration job running alongside would make one of them fail).
  */
-async function drawAndSave(input: { /** 최종 관문에 넘길 값 (underage.ts guardPicture). */ minor: boolean; prompt: (presetPositive: string, family: 'v5' | 'v4') => string; negative?: string; width: number; height: number; family?: 'v5' | 'v4'; effort?: 'high' | 'medium'; webp?: number; bot: EmotionBot | null; noPreset?: boolean; finish?: (bytes: Uint8Array, family: 'v5' | 'v4') => Promise<Uint8Array> }): Promise<{ bytes: Uint8Array; path: string }> {
+async function drawPicture(input: { /** 최종 관문에 넘길 값 (underage.ts guardPicture). */ minor: boolean; prompt: (presetPositive: string, family: 'v5' | 'v4') => string; negative?: string; width: number; height: number; family?: 'v5' | 'v4'; effort?: 'high' | 'medium'; webp?: number; bot: EmotionBot | null; noPreset?: boolean; finish?: (bytes: Uint8Array, family: 'v5' | 'v4') => Promise<Uint8Array> }): Promise<Uint8Array> {
   const settings = (await loadEmotionData()).settings, config = getConfig();
   const nai = input.effort ? { ...config.nai, effort_v5: input.effort } : config.nai;
   if (imageBackendKind(nai) === 'comfy') throw new Error('감정 에셋은 NovelAI로만 만듭니다.');
@@ -388,7 +399,7 @@ async function drawAndSave(input: { /** 최종 관문에 넘길 값 (underage.ts
     if (out && isWebpBytes(new Uint8Array(out))) bytes = new Uint8Array(out);
   }
   if (input.finish) bytes = new Uint8Array(await input.finish(bytes, family));
-  return { bytes, path: await savePicture(bytes, 'omni') };
+  return bytes;
 }
 /**
  * Where a picture Omni made is kept (관리 › 저장하는 곳 › 표정 · 배경): Risu's inlay storage, which needs no row on any
@@ -404,6 +415,17 @@ async function savePicture(bytes: Uint8Array, name: string): Promise<string> {
   if (!path) throw new Error('감정 에셋 파일을 저장하지 못했습니다.');
   return path;
 }
+async function saveFace(bytes: Uint8Array, c: TtsCharacter, face: string, bot: EmotionBot, costume: number, label?: string) {
+  const ext = sniffImageMime(bytes) === 'image/webp' ? 'webp' : 'png';
+  const name = emotionAssetName(c.name, face, ext, costume);
+  if (costume && costume !== NUDE_COSTUME && !label && await spriteStoreIsInlay()) {
+    const owner = await rosterPerson(c, bot).catch(() => null);
+    if (owner) label = ensureCostumes(owner).costumes[costume]?.name;
+  }
+  const outfit = costume === NUDE_COSTUME ? 'nude' : costume ? label || `c${costume}` : 'default';
+  return { name, path: await savePicture(bytes, emotionInlayName(c.name, outfit, face, c.id, bot.id, ext)) };
+}
+
 /**
  * The names of these records that a bot's asset list may hold: a file's (listed, or about to be), and an inlay's that
  * was a file once (옮기기 leaves its row on the bot). An inlay's own is on no bot, and no bot is read to take it off.
@@ -415,8 +437,7 @@ const namesOnBot = (rows: readonly EmotionMade[]): string[] => [...new Set(rows.
  */
 export async function replaceSprite(c: TtsCharacter, face: string, bot: EmotionBot, bytes: Uint8Array, costume = 0, from = ''): Promise<EmotionSprite> {
   if (!bytes.byteLength) throw new Error('그림이 비어 있습니다.');
-  const name = emotionAssetName(c.name, face, sniffImageMime(bytes) === 'image/webp' ? 'webp' : 'png', costume);
-  const path = await savePicture(bytes, name);
+  const { name, path } = await saveFace(bytes, c, face, bot, costume);
   await remember(bot.id, c.id, face, name, path, costume, from);
   failures.delete(spriteJobKey(bot.id, c.id, face, costume));
   notify();
@@ -434,8 +455,7 @@ export async function replaceSprites(list: ReadonlyArray<{ card: TtsCharacter; f
   for (const { card, face, bytes, costume = 0 } of list) {
     try {
       if (!bytes.byteLength) throw new Error('그림이 비어 있습니다.');
-      const name = emotionAssetName(card.name, face, sniffImageMime(bytes) === 'image/webp' ? 'webp' : 'png', costume);
-      const path = await savePicture(bytes, name);
+      const { name, path } = await saveFace(bytes, card, face, bot, costume);
       data.made = [...data.made.filter(m => !(m.bot === bot.id && m.person === card.id && m.face === face && (m.costume ?? 0) === costume)), { bot: bot.id, person: card.id, face, name, path, registered: false, at: Date.now(), ...(costume ? { costume } : {}) }];
       failures.delete(spriteJobKey(bot.id, card.id, face, costume));
       made = true;
@@ -480,7 +500,7 @@ async function drawSprite(c: TtsCharacter, face: string, bot: EmotionBot, costum
   const parts = await spriteParts(c, bot, costume);
   const looks = excludeTags(parts.looks, settings.excludeTags);
   if (!looks) throw new NoLooksError(`${c.name}의 외형 태그가 없습니다. 삽화 캐릭터 탭에서 외형을 채우면 만들 수 있습니다.`);
-  const { bytes, path } = await drawAndSave({
+  const bytes = await drawPicture({
     minor: parts.minor, bot, width: settings.width, height: settings.height, effort: settings.effort === 'follow' ? undefined : settings.effort,
     // 선행 · 후행 are the user's own words: only what comes from elsewhere is swept. The wear goes on after the sweep.
     prompt: (style, family) => emotionPrompt({ looks: joinTags(excludeTags(style, settings.excludeTags), looks, parts.wear), face, faceTags: settings.faceTags[face],
@@ -489,7 +509,7 @@ async function drawSprite(c: TtsCharacter, face: string, bot: EmotionBot, costum
     // it is saved as it comes, never read.
     finish: async (drawn, family) => family === 'v5' && settings.transparent || !settings.autoCutout ? drawn : (await cutoutBytes(drawn)).bytes,
   });
-  const name = emotionAssetName(c.name, face, sniffImageMime(bytes) === 'image/webp' ? 'webp' : 'png', costume);
+  const { name, path } = await saveFace(bytes, c, face, bot, costume, parts.costumeName);
   await remember(bot.id, c.id, face, name, path, costume);
   dbg('emotion.sprite', { message: `${c.name}${costume ? ` · ${costume}번 코스튬` : ''} · ${face}`, path });
   return { face, name, path, source: 'omni', ...(costume ? { costume } : {}) };
@@ -563,9 +583,10 @@ export function makeBackground(place: string, bot: EmotionBot | null, force = fa
     // Wide (the stage is), WebP at 50: blurred behind the cast, the detail is never seen.
     // A background every bot shares draws with Omni's preset; a bot's own, with the bot's (its session's); 프리셋 없이, with neither.
     // A place: nobody is in it.
-    const { bytes, path } = await drawAndSave({ minor: false, bot: shared ? null : bot, width: 1216, height: 832, family: v5 ? 'v5' : undefined, effort: 'medium', webp: 0.5, negative: '1girl, 1boy, people, person, character, crowd, text',
+    const bytes = await drawPicture({ minor: false, bot: shared ? null : bot, width: 1216, height: 832, family: v5 ? 'v5' : undefined, effort: 'medium', webp: 0.5, negative: '1girl, 1boy, people, person, character, crowd, text',
       noPreset: settings.bgPreset === 'none', prompt: style => joinTags(style, settings.bgPrefix, k) });
     const name = backgroundName(k, sniffImageMime(bytes) === 'image/webp' ? 'webp' : 'png');
+    const path = await savePicture(bytes, name);
     await remember(owner, PLACE_PERSON, k, name, path);
     dbg('emotion.background', { message: `${shared ? '(shared) ' : ''}${k}`, path });
     return { face: k, name, path, source: 'omni' as const, shared };
@@ -739,7 +760,12 @@ export async function setSpriteStoreMode(mode: SpriteStoreMode, onStep: SpriteMo
       const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
       if (!bytes?.byteLength) throw new Error('그림을 읽지 못했어요');
       let path = '';
-      if (mode === 'inlay') path = await putInlayPicture(bytes, m.name, true);
+      if (mode === 'inlay') {
+        const outfit = m.costume === NUDE_COSTUME ? 'nude' : m.costume ? `c${m.costume}` : 'default';
+        const person = m.name.replace(/^omni_(?:c\d+_|nude_)?/, '').split('_' + m.face + '.')[0] || m.person;
+        const name = m.person === PLACE_PERSON ? m.name : emotionInlayName(person, outfit, m.face, m.person, m.bot, sniffImageMime(bytes) === 'image/webp' ? 'webp' : 'png');
+        path = await putInlayPicture(bytes, name, true);
+      }
       else if (host?.saveAsset) path = normalizeAssetPath(cleanText(await host.saveAsset(bytes.slice()), 800));
       if (!path) throw new Error(mode === 'inlay' ? '인레이 저장소가 받지 않았어요' : '파일로 저장하지 못했어요');
       // Replaced or deleted meanwhile (a face drawn again as this ran): the copy just made is nobody's.

@@ -1,3 +1,5 @@
+import { characterDirectory } from '../storage/character-directory';
+import { showBotAvatars } from './bot-avatars';
 import { openImagePeek } from '../char-command/peek';
 import { PLACE_SAMPLES } from '../config/place-samples';
 import { readPicture } from '../storage/shot-inlay';
@@ -137,6 +139,7 @@ interface Shot { id: string; session_id?: string; folder_key: string; character_
 interface Folder { key: string; character_id: string; character_name: string; chat_name: string; count: number }
 let shots: Shot[] = [], folders: Folder[] = [];
 let stars = new Set<string>();
+let galleryAvatars = new Map<string, string>();
 let listedAt = 0;
 let listing = false;
 /** Where the reader is: '' the people, `c:<character>` that person's chats, `f:<folder key>` one chat's pictures, `*` everything. */
@@ -153,7 +156,8 @@ export async function loadGallery(force = false): Promise<void> {
   if (listing || (!force && Date.now() - listedAt < 30000)) return;
   listing = true;
   try {
-    const [list, favs] = await Promise.all([actions()?.request?.('/v1/gallery/explore?limit=0', undefined, 120000), actions()?.request?.('/v1/gallery/favorites')]);
+    const [directory, list, favs] = await Promise.all([characterDirectory().catch(() => null), actions()?.request?.('/v1/gallery/explore?limit=0', undefined, 120000), actions()?.request?.('/v1/gallery/favorites')]);
+    galleryAvatars = new Map((directory || []).map(row => [FOLDER + 'c:' + (row.chaId || row.id), typeof row.image === 'string' ? row.image : '']));
     shots = ((list as { items?: Shot[] } | undefined)?.items || []);
     folders = ((list as { folders?: Folder[] } | undefined)?.folders || []);
     stars = new Set(((favs as { ids?: string[] } | undefined)?.ids || []).map(String));
@@ -190,6 +194,7 @@ function shotItems(query: Query): Item[] {
   }
   const people = new Map<string, { name: string; count: number }>();
   for (const row of folders) { const who = personOf(row), now = people.get(who) || { name: row.character_name, count: 0 }; now.count += row.count; people.set(who, now); }
+  showBotAvatars(galleryAvatars);
   return [[`📁 전체`, `${shots.length}장`, '', `${FOLDER}*`], ...[...people].map(([who, row]): Item => [`📁 ${row.name}`, `${row.count}장`, '', `${FOLDER}c:${who}`])];
 }
 

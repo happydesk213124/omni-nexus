@@ -59,6 +59,7 @@ import { blobUrlCache, explorerThumbCache } from './blob-url-cache';
 import {
   dropShotAsset,
   listShotAssets,
+  listedShotAsset,
   invalidateShotListing,
   putShotAsset,
   resolveShotOwner,
@@ -238,14 +239,6 @@ const MONO_STORES = STORE_NAMES.filter((name) => name !== 'cards' && name !== 'i
 const roomIndex = new Map<string, RoomIndexRow>();
 const loadedRooms = new Set<string>();
 const dirtyRooms = new Set<string>();
-
-/**
- * Which room a card id belongs to, for ids we have not loaded yet.
- *
- * Built from the gallery module's asset names, which carry the room since 2.5.23.
- * That is the only inventory readable without opening a pack.
- */
-let cardRoomHint: Map<string, string> | null = null;
 
 /**
  * The room for one id, from whichever of the two rows names a session.
@@ -1077,19 +1070,15 @@ export async function ensureCard(id: unknown, home = ''): Promise<void> {
     await discoverAssetCards(home);
     return;
   }
-  await discoverAssetCards();
-  if (memStores.cards.has(k) || memStores.images.has(k)) return;
-  if (!cardRoomHint) {
-    cardRoomHint = new Map();
-    for (const row of await listShotAssets()) {
-      if (row.session) cardRoomHint.set(row.id, row.session);
-    }
-  }
-  const sid = cardRoomHint.get(k) || '';
+  // A previous gallery listing already knows the owning chat. Load its pack
+  // before resorting to scanning all bots for an old, unlisted card.
+  const sid = listedShotAsset(k)?.session;
   if (sid) {
     await ensureRoom(sid);
     if (memStores.cards.has(k) || memStores.images.has(k)) return;
   }
+  await discoverAssetCards();
+  if (memStores.cards.has(k) || memStores.images.has(k)) return;
   await ensureAllRooms();
 }
 
@@ -1928,7 +1917,7 @@ export function resetStores(): void {
   loadedRooms.clear();
   legacyMonolithLoaded = false;
   dirtyRooms.clear();
-  cardRoomHint = null;
+
   assetOnlyIds.clear();
   shotPersists.clear();
   blobUrlCache.clear();

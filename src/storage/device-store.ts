@@ -39,6 +39,13 @@ function saveFileApi(): UsableKvApi | null {
   return isUsable(api) ? api : null;
 }
 
+// A lorebook-only host has no plugin index. If the API exists, propagate
+// I/O failures instead of caching an empty index and orphaning saved bots.
+export async function readBotIndex(key: string): Promise<unknown> {
+  if (!saveFileApi() && typeof risuHost()?.getLocalPluginStorage !== 'function') return null;
+  return (await getDeviceStore()).api.getItem(key);
+}
+
 /** Explicit migration only; never called while opening normal save storage. */
 export async function importLegacyDeviceRows(): Promise<void> {
   const save=saveFileApi(), host=risuHost();
@@ -107,7 +114,8 @@ export async function saveFileGet(key: string): Promise<unknown> {
 export async function saveFileSet(key: string, value: unknown): Promise<boolean> {
   const api = saveFileApi();
   if (!api) return false;
-  const approx = approxBytes(value);
+  // Only logging needs the size. Skip a second serialization of structured settings.
+  const approx = typeof value === 'string' ? value.length : 0;
   try {
     await measureWrite('settings', key === 'onx_native_settings' ? 'config' : 'store', () => Promise.resolve(api.setItem(key, value)));
     if (approx > 8_000) dbg('storage.savefile.set', { message: key, bytes: approx, background: true });
@@ -197,22 +205,14 @@ export async function psGet(key: string, legacyKey?: string): Promise<unknown> {
   return readSessionStorage(key, legacy, api);
 }
 
-function approxBytes(value: unknown): number {
-  if (typeof value === 'string') return value.length;
-  try {
-    return JSON.stringify(value).length;
-  } catch {
-    return 0;
-  }
-}
-
 export async function psSet(key: string, value: unknown): Promise<boolean> {
   const { kind, api } = await getDeviceStore();
   if (isSessionStorageKey(key)) {
     await writeSessionStorage(key, value, api);
     return true;
   }
-  const approx = approxBytes(value);
+  // Only logging needs the size. Skip a second serialization of structured settings.
+  const approx = typeof value === 'string' ? value.length : 0;
   const large = approx > 50_000;
   const span = large ? dbgSpan('storage.set.large') : null;
   try {

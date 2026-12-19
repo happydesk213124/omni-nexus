@@ -1,6 +1,6 @@
 import { characterNameSearch } from '../domain/character/name-search';
 import type { CharacterRecord } from '../core/types';
-import { risuHost } from '../core/host';
+import { showBotAvatars } from './bot-avatars';
 import { unifiedSessionIdForCharacter, uuid } from '../core/util/text';
 import { characterRefUse, COSTUME_FIELDS, UNDERWEAR_FIELDS, costumeKey, costumeRefUse } from '../domain/character/costume';
 import { normalizeGender } from '../domain/character/identity';
@@ -218,20 +218,6 @@ async function loadBots(): Promise<void> {
   botsReading = false;
   changed();
 }
-/** A bot's picture (its Risu avatar), read once. */
-const avatars = new Map<string, string>();
-function avatarOf(bot: OtherBot): string {
-  if (!bot.image) return '';
-  const kept = avatars.get(bot.image);
-  if (kept !== undefined) return kept;
-  avatars.set(bot.image, '');
-  void Promise.resolve(risuHost()?.readImage?.(bot.image)).then(raw => {
-    const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
-    if (bytes?.byteLength) { avatars.set(bot.image, URL.createObjectURL(new Blob([bytes.slice()]))); changed(); }
-  }, () => { /* the tile shows its letter */ });
-  return '';
-}
-
 /**
  * 저장하는 곳 (the list's ⋯): every bot's people in its own lorebook entry, or in plugin storage (전역 캐릭터 along). A
  * tap only asks (roster-move.ts, through `onRosterMove`): the choice stays as it is until the move is said yes to and done.
@@ -331,7 +317,8 @@ function items(query: Query): Item[] {
   if (scopeNow === 'other' && !other) {
     if (!bots) { void loadBots(); return [['봇을 찾는 중…', '', '', NOTHING]]; }
     const shown = bots.filter(bot => !words || bot.name.toLowerCase().includes(words));
-    return shown.length ? shown.map((bot): Item => [bot.name, '채팅', '', BOT + bot.id, avatarOf(bot)]) : [[bots.length ? '맞는 봇이 없어요' : '다른 봇이 없어요', '', '', NOTHING]];
+    showBotAvatars(new Map(shown.map(bot => [BOT + bot.id, bot.image])));
+    return shown.length ? shown.map((bot): Item => [bot.name, '채팅', '', BOT + bot.id]) : [[bots.length ? '맞는 봇이 없어요' : '다른 봇이 없어요', '', '', NOTHING]];
   }
   const list = rows[scopeNow], folders = dirs[scopeNow];
   // The way back to the bots is an arrow alone, as every list's ‹ tile: with the bot's picture on it, it read as the bot.

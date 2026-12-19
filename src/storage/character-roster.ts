@@ -9,7 +9,7 @@ import { botFrom, botReadEpoch, forgetBots, heldBot, heldStretch, keepBot, openB
 import { deepcopy } from '../core/util/object';
 import { readModulesDb } from './host-database';
 import { loadFolderData } from './folder-data';
-import { saveStoredRoster, storedRoster, type StoredRoster } from './roster-store';
+import { saveStoredRoster, storedRoster, wholeRoster, type StoredRoster } from './roster-store';
 
 export const CHARACTER_ROSTER_LORE = 'omni.nexus.data.global';
 type Row = Record<string, unknown>;
@@ -53,7 +53,7 @@ async function storeHome(botId: string): Promise<{ all: boolean; ids: Set<string
  * kept whole in plugin storage. Else plugin storage's rows, then the entry's for everyone else (never one deleted there). Copies.
  */
 async function rosterRows(t: Pick<Target, 'id' | 'scope'>, lore: () => unknown[] | Promise<unknown[]>): Promise<CharacterRecord[]> {
-  const kept = await storedRoster(t.id);
+  const kept = await storedRoster(t.id, false);
   if (kept?.whole) return deepcopy(kept.rows.map(value => ({ ...clean(value), scope: t.scope })));
   const own = (await lore()).map(value => object(value) || {});
   if (!kept) return deepcopy(own.map(value => ({ ...clean(value), scope: t.scope })));
@@ -290,7 +290,7 @@ export async function readCharacterRoster(scope:string):Promise<CharacterRecord[
   // every chat of it and every asset row, only to learn whose roster this is (opening the note or the 캐릭터 tab read
   // it each time). The rows are the same either way: a whole roster is never read from the bot (rosterRows).
   const known=heldBot(scope) ? null : seenBot(scope);
-  if(known && (await storedRoster(known.id))?.whole) {
+  if(known && await wholeRoster(known.id)) {
     const t={index:known.index,id:known.id,scope:unifiedSessionIdForCharacter(known.id)};
     return withBuffered(t,await rosterRows(t,()=>[]));
   }

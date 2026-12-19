@@ -131,3 +131,5 @@ export async function moveBotTtsCharacters(characterId: string): Promise<boolean
   await writeBotTtsCharacters(characterId, rows || []);
   return true;
 }
+
+export const optimizeVoiceAssignments = () => kept.optimize();

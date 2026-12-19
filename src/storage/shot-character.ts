@@ -1,6 +1,6 @@
 import { measureWrite } from '../core/write-metrics';
 /** Character-owned gallery assets; never toggle module activation to publish pixels. */
-import { risuHost } from '../core/host';
+import { hostHas, risuHost } from '../core/host';
 import { sessionIdHash, unifiedSessionIdForCharacter } from '../core/util/text';
 import type { BytesLike } from '../core/util/bytes';
 import { serializeSessionStorage } from './chat-session-store';
@@ -268,7 +268,11 @@ async function scanShotAssets(rows:Awaited<ReturnType<typeof directory>>):Promis
   // A shot waiting for its registration is listed as if it were registered.
   const registered = Array.isArray(char.additionalAssets) ? char.additionalAssets : [];
   // And the pictures kept as inlays (shot-inlay): the bot's list never named them, plugin storage's does.
-  const assets = [...registered, ...[...pendingAssetsFor(characterId), ...await inlayShotRows(characterId)].filter(v => !registered.some(r => Array.isArray(r) && r[0] === (v as unknown[])[0]))];
+  const names = new Set(registered.filter(Array.isArray).map(r => r[0]));
+  // The gallery can show only readable images. Management still needs the
+  // inlay index even on hosts that cannot open the images themselves.
+  const inlays = hostHas('readInlay') ? await inlayShotRows(characterId) : [];
+  const assets = [...registered, ...[...pendingAssetsFor(characterId), ...inlays].filter(v => !names.has((v as unknown[])[0]))];
   const chats=Array.isArray(char.chats)?char.chats:[];
   const chatSessions=new Map(chats.map((c,index)=>['risu_'+sessionIdHash(characterId+'|'+String(obj(c).id || '')),index]));
   for(const [assetOrder, v] of assets.entries()) {

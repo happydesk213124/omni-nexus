@@ -1,4 +1,5 @@
-import { psGet, psRemove, psSet } from './device-store';
+import { botParts } from './compact-store';
+import { readBotIndex, psRemove, psSet } from './device-store';
 
 /**
  * A bot's people kept in plugin storage instead of in the bot (대시보드 › 캐릭터 목록 저장 위치, or a folder's own
@@ -15,6 +16,8 @@ export interface StoredRoster { rows: Row[]; gone: string[]; old?: Row[]; whole?
 export const ROSTER_STORE_INDEX = 'onx_roster_store';
 export const rosterStoreKey = (botId: string): string => `onx_roster_store_${botId}`;
 
+const records = botParts(rosterStoreKey);
+export const optimizeRosters = async () => records.optimize(await bots());
 const object = (v: unknown): Row | null => v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Row : null;
 let index: string[] | null = null;
 const held = new Map<string, StoredRoster | null>();
@@ -22,7 +25,7 @@ let writes: Promise<unknown> = Promise.resolve();
 
 async function bots(): Promise<string[]> {
   if (index) return index;
-  const raw = object(await psGet(ROSTER_STORE_INDEX));
+  const raw = object(await readBotIndex(ROSTER_STORE_INDEX));
   return index = [...new Set((Array.isArray(raw?.bots) ? raw.bots : []).map(String).filter(Boolean))];
 }
 /** The bots with rows kept here. */
@@ -37,10 +40,15 @@ function normalize(raw: unknown): StoredRoster | null {
   return { rows, gone, ...(old.length ? { old } : {}), ...(data.whole === true ? { whole: true as const } : {}) };
 }
 /** What is kept for a bot; null when nothing is. A copy: the caller may change it and hand it back. */
-export async function storedRoster(botId: string): Promise<StoredRoster | null> {
+async function cachedRoster(botId: string): Promise<StoredRoster | null> {
   if (!botId || !(await bots()).includes(botId)) return null;
-  if (!held.has(botId)) held.set(botId, normalize(await psGet(rosterStoreKey(botId))));
-  const kept = held.get(botId);
+  if (!held.has(botId)) held.set(botId, normalize(await records.get(botId).load()));
+  return held.get(botId) ?? null;
+}
+export const wholeRoster = async (botId: string) => (await cachedRoster(botId))?.whole === true;
+export async function storedRoster(botId: string, includeOld = true): Promise<StoredRoster | null> {
+  const kept = await cachedRoster(botId);
+  if (kept && !includeOld) return structuredClone({ ...kept, old: undefined });
   return kept ? structuredClone(kept) : null;
 }
 /** Replaces what is kept for a bot; null (or nothing left to keep) takes its key away. One write after another. */
@@ -48,7 +56,7 @@ export function saveStoredRoster(botId: string, next: StoredRoster | null): Prom
   const done = writes.then(async () => {
     const list = await bots(), keep = next && (next.rows.length || next.gone.length || next.old?.length || next.whole) ? structuredClone(next) : null;
     if (keep) {
-      await psSet(rosterStoreKey(botId), { version: 1, ...keep });
+      await records.get(botId).save({ version: 1, ...keep });
       held.set(botId, keep);
       if (!list.includes(botId)) { index = [...list, botId]; await psSet(ROSTER_STORE_INDEX, { version: 1, bots: index }); }
     } else {
@@ -57,7 +65,7 @@ export function saveStoredRoster(botId: string, next: StoredRoster | null): Prom
         // The list first: a key left behind is only unread, a listed bot with no key reads as nothing kept.
         index = list.filter(id => id !== botId);
         if (index.length) await psSet(ROSTER_STORE_INDEX, { version: 1, bots: index }); else await psRemove(ROSTER_STORE_INDEX);
-        await psRemove(rosterStoreKey(botId));
+        await records.get(botId).remove();
       }
     }
   });
@@ -65,4 +73,4 @@ export function saveStoredRoster(botId: string, next: StoredRoster | null): Prom
   return done;
 }
 /** For tests: forget what was read. */
-export function resetRosterStoreCache(): void { index = null; held.clear(); }
+export function resetRosterStoreCache(): void { records.reset(); index = null; held.clear(); }

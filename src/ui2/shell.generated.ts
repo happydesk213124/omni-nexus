@@ -1073,6 +1073,7 @@ AREAS.manage = { name: '관리', old: '화면 · 색 · 백업 · 문제 해결 
     storeRow('stoPicture', STORE_ROWS.picture, '', { old: '새 기능' }),
     storeRow('stoSprite', STORE_ROWS.sprite, ' 바꾸면 한 번 물어본 뒤 옮기는 과정을 보여 줘요.', { old: '새 기능' }),
     { id: 'stoNoInlay', n: NO_INLAY, k: 'info', when: ['stoCan', ['0']] },
+    { id: 'stoOptimize', n: '', k: 'btn', o: [['저장 데이터 최적화']], say: '기존 기록을 압축하고 나눠 저장해요. 그림 원본과 봇은 그대로예요.' },
     { id: 'stoClean', n: '안 쓰는 기억 정리', k: 'nav', note: '정리', open: 'orphans', old: '고아 메모리 정리', say: '플러그인 저장소에서 주인이 없어진 것(없어진 봇의 캐릭터 · 폴더 · 목소리 배정 · 노트 · 채팅 그림 목록, 지운 채팅의 노트, 없어진 인물의 그림 기록)만 골라서 지워요. 봇과 그림 파일은 건드리지 않아요.' },
   ] },
   ...AREAS.backup.sections, ...AREAS.debug.sections, ...AREAS.news.sections,

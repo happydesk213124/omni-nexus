@@ -9,13 +9,15 @@ import { ttsDefaults, TTS_DEFAULT_EXCLUDES } from '../config/tts-defaults';
 import { parseVoiceImport, voicesInFolders } from '../domain/tts/library';
 import { botSoundNow } from './bot-sound';
 import { ensureTtsRoleCards } from '../domain/tts/identity';
-import { psGet, psSet } from './device-store';
+import { compactStore } from './compact-store';
 import { isPresetVoice, presetVoiceRows, PRESET_SEED, upgradedPresetTags } from '../domain/tts/voice-words';
 import { ttsExcludeTerms } from '../domain/tts/filter';
 import { setTtsLineRules } from '../domain/tts/line-rules';
 import { readBotTtsCharacters, writeBotTtsCharacters, ttsBotScope, validTtsCharacter } from './tts-roster';
 
 export const TTS_DATA_KEY = 'omnitts.data';
+const storage = compactStore(TTS_DATA_KEY, 'tts');
+export const optimizeTtsStore = () => saveTail.then(storage.optimize);
 let state: TtsData | undefined;
 let loading: Promise<TtsData> | undefined;
 let saveTail: Promise<void> = Promise.resolve();
@@ -196,7 +198,7 @@ export function loadTtsData(): Promise<TtsData> {
   if (state) return Promise.resolve(state);
   if (loading) return loading;
   loading = (async () => {
-    const raw: unknown = await psGet(TTS_DATA_KEY);
+    const raw: unknown = await storage.load();
     if (raw == null || raw === '') {
       state = { version: 1, settings: ttsDefaults(), voices: parseVoiceImport(presetVoiceRows()), folders: [], characters: [], irodoriVoices: [], geminiVoices: geminiPrebuiltVoices(), elevenVoices: [], qwen3Voices: [], voicevoxVoices: [] };
     } else {
@@ -253,8 +255,9 @@ export function ensureBotTtsCharacters(characterId: string): Promise<void> {
   return task;
 }
 export function saveTtsData(): Promise<void> {
-  const snapshot = JSON.parse(JSON.stringify(ttsData())) as TtsData;
-  snapshot.characters = snapshot.characters.filter(c => !(String(c.scope).startsWith('bot:') && loadedBots.has(String(c.scope).slice(4))));
+  const data = ttsData();
+  const characters = data.characters.filter(c => !(String(c.scope).startsWith('bot:') && loadedBots.has(String(c.scope).slice(4))));
+  const persist = storage.snapshot({ ...data, characters });
   for (const subscriber of subscribers) subscriber();
   const result = saveTail.catch(() => {}).then(async () => {
     // Lorebooks first: a bot's legacy rows leave plugin storage only after its
@@ -264,7 +267,7 @@ export function saveTtsData(): Promise<void> {
       if (json === written) continue;
       await writeBotTtsCharacters(id, rows); loadedBots.set(id, json);
     }
-    if (!await psSet(TTS_DATA_KEY, snapshot)) throw new Error('TTS 설정 저장에 실패했습니다.');
+    await persist();
   });
   saveTail = result;
   return result;

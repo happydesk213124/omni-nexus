@@ -1,3 +1,4 @@
+import { unifiedSessionIdForCharacter } from '../.test-build/text-util.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installHost } from '../tools/parity/host.mjs';
@@ -48,7 +49,9 @@ test('인레이 저장소: a face is kept by Risu and its record alone says wher
   const sprite = await f.api.replaceSprite(f.person, 'sad', f.bot, picture(2));
   assert.match(sprite.path, /^inlay:0000000/);
   assert.equal(f.calls.save, 0, 'no file');
-  assert.equal(f.inlays.values().next().value.name, sprite.name, 'named in Risu\'s inlay list as the face is');
+  assert.equal(sprite.name, 'omni_오미선_sad.png');
+  assert.equal(f.inlays.values().next().value.name, 'omni_오미선_default_sad__char-t-misun__bot-bot.png');
+  f.inlays.values().next().value.name = 'omni.png'; // Legacy entries still resolve by ID.
   await f.api.registerMadeSprites();
   assert.equal(f.calls.botWrites, 0, 'nothing to put on the bot');
   assert.deepEqual(await f.listed(), []);
@@ -68,6 +71,7 @@ test('옮기기: every face goes to the inlay storage with the bot untouched, an
   f.calls.botWrites = 0;
   const steps = [];
   const there = await f.api.setSpriteStoreMode('inlay', { before: (at, total, name) => { steps.push([at, total, name]); } });
+  assert.equal(f.inlays.values().next().value.name, 'omni_오미선_default_sad__char-t-misun__bot-bot.png');
   assert.deepEqual(there, { moved: 2, failed: [] });
   assert.deepEqual(steps, [[0, 2, sad.name], [1, 2, happy.name]]);
   assert.ok(f.made('sad').path.startsWith('inlay:') && f.made('happy').path.startsWith('inlay:'));
@@ -161,4 +165,36 @@ test('옮기기: several pictures go at once, never more than six, and every one
     assert.deepEqual(await f.bytesOf(face), [...picture(20 + i)], face + ' is its own picture');
   }
   assert.equal(new Set(faces.map(face => f.made(face).path)).size, 15, 'each has its own inlay');
+});
+
+test('generated and imported faces identify the costume and both owners in Risu', async () => {
+  const f = await fixture();
+  await f.api.setSpriteStoreMode('inlay');
+  const config = f.api.getConfig();
+  config.nai = { ...config.nai, api_key: 'test', model: 'nai-diffusion-4-5-full' };
+  f.api.setConfig(config);
+  f.api.emotionData().settings.family = 'v4';
+  await f.api.upsertCharacter(unifiedSessionIdForCharacter('bot'), { name: '오미선', gender: 'girl', appearance: 'black hair',
+    costumes: [{ name: 'default', attire: 'shirt' }, { name: '교복', attire: 'school uniform' }] });
+  await f.api.makeSprite(f.person, 'sad', f.bot, true, 1);
+  await f.api.replaceSprites([{ card: f.person, face: 'happy', costume: 1, bytes: picture(5) }], f.bot);
+  assert.deepEqual([...f.inlays.values()].map(x => x.name), [
+    'omni_오미선_교복_sad__char-t-misun__bot-bot.png',
+    'omni_오미선_교복_happy__char-t-misun__bot-bot.png',
+  ]);
+});
+
+test('concurrent picture requests share one inlay read and release it after completion', async () => {
+  const f = await fixture();
+  await f.api.setSpriteStoreMode('inlay');
+  const { path } = await f.api.replaceSprite(f.person, 'sad', f.bot, picture(9));
+  let reads = 0;
+  const read = risuai.readInlay;
+  risuai.readInlay = id => { reads++; return read(id); };
+  const [a, b] = await Promise.all([f.api.readPicture(path), f.api.readPicture(path)]);
+  assert.equal(reads, 1);
+  assert.deepEqual(a, b);
+  assert.notEqual(a.buffer, b.buffer);
+  await f.api.readPicture(path);
+  assert.equal(reads, 2);
 });

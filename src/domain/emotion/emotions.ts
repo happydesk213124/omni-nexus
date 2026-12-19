@@ -7,7 +7,7 @@
  * expressions: a character needs about a dozen images, not one per adjective.
  * Words that are delivery, not mood (whispering, slow), map to nothing.
  */
-import { splitTagTokens } from '../../core/util/text';
+import { sessionIdHash, splitTagTokens } from '../../core/util/text';
 
 export interface BaseExpression { key: string; label: string; tags: string; words: readonly string[] }
 
@@ -137,6 +137,17 @@ export function emotionAssetName(person: string, face: string, ext = 'png', cost
   // its mark stands before the name, for beside the face a phrase (`c2 happy`) reads as that face, the name left bare.
   const worn = costume === NUDE_COSTUME ? 'nude_' : costume > 0 ? `c${costume}_` : '';
   return `omni_${worn}${name}_${face}.${ext.replace(/[^a-z0-9]/gi, '') || 'png'}`;
+}
+
+// Risu's display name is independent of the legacy asset name used for bot registration.
+export function emotionInlayName(person: string, outfit: string, face: string, id: string, bot: string, ext: string): string {
+  const safe = (s: string) => s.trim().replace(/[\\/:*?"<>|\s\u0000-\u001f]+/g, '_');
+  const clip = (s: string, n: number) => s.slice(0, n).replace(/[\uD800-\uDBFF]$/, '');
+  const owner = (s: string, n: number) => safe(s).length <= n ? safe(s) : clip(safe(s), n - 18) + '-' + sessionIdHash(s).slice(0, 16);
+  // Reserve space for both IDs before shortening long labels at the host's 200-character limit.
+  const tail = `__char-${owner(id, 76)}__bot-${owner(bot, 76)}.${ext}`;
+  const width = Math.floor((193 - tail.length) / 3);
+  return 'omni_' + [person, outfit, face].map(s => clip(safe(s), width)).join('_') + tail;
 }
 
 // ── prompt ─────────────────────────────────────────────────────────────────

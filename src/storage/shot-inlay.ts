@@ -112,7 +112,19 @@ export const isInlayPath = (path: unknown): boolean => !!inlayIdOfAssetPath(path
  * reader narrows that already). An inlay's: its bytes. A face, a background and a chat picture are read by this one
  * call wherever they are kept.
  */
+const reading = new Map<string, Promise<unknown>>();
 export async function readPicture(path: unknown): Promise<unknown> {
+  const key = String(path ?? '');
+  const pending = reading.get(key);
+  if (pending) {
+    const raw = await pending;
+    return raw instanceof Uint8Array || raw instanceof ArrayBuffer ? raw.slice() : raw;
+  }
+  const task = readOnce(path);
+  reading.set(key, task);
+  try { return await task; } finally { reading.delete(key); }
+}
+async function readOnce(path: unknown): Promise<unknown> {
   const inlay = inlayIdOfAssetPath(path);
   if (!inlay) return risuHost()?.readImage?.(String(path ?? ''));
   const data = (await readInlay(inlay) as { data?: unknown } | null)?.data;
@@ -149,11 +161,32 @@ function normalizeRows(raw: unknown): ShotRows | null {
 }
 const shots = botStore<ShotRows>('onx_inlay_shots', normalizeRows);
 
+export const optimizeShotLists = () => shots.optimize();
 /** The bots with pictures listed here. */
 export const inlayShotBots = (): Promise<string[]> => shots.bots();
+// Old exports can carry the same shot in several bots. Keep every owner, and
+// only inspect unindexed lists on the first deletion after startup.
+const owners = new Map<string, Set<string>>();
+const indexedBots = new Map<string, Set<string>>();
+function indexShots(bot: string, rows: ShotRows): void {
+  for (const id of indexedBots.get(bot) ?? []) {
+    const bots = owners.get(id);
+    bots?.delete(bot);
+    if (!bots?.size) owners.delete(id);
+  }
+  const ids = new Set(rows.map(row => idFromShotAssetName(row[0])));
+  indexedBots.set(bot, ids);
+  for (const id of ids) {
+    let bots = owners.get(id);
+    if (!bots) owners.set(id, bots = new Set());
+    bots.add(bot);
+  }
+}
 /** A bot's pictures as an asset list would give them: `[name, path, ext]`, oldest first. */
 export async function inlayShotRows(botId: string): Promise<Array<[string, string, string]>> {
-  return (await shots.get(botId) || []).map(([name, inlay]) => [name, inlayAssetPath(inlay), name.split('.').pop() || 'webp']);
+  const rows = await shots.get(botId) || [];
+  if (!indexedBots.has(botId)) indexShots(botId, rows);
+  return rows.map(([name, inlay]) => [name, inlayAssetPath(inlay), name.split('.').pop() || 'webp']);
 }
 /** How many pictures a bot has listed here. */
 export async function inlayShotCount(botId: string): Promise<number> { return (await shots.get(botId) || []).length; }
@@ -180,21 +213,27 @@ export async function putInlayShot(
   if (!name) return null;
   // A shot saved again takes its old row's place (the inlay it had stays in Risu's storage, named by nothing).
   await shots.update(botId, kept => [...(kept || []).filter(row => idFromShotAssetName(row[0]) !== want), [name, inlay]]);
+  indexedBots.get(botId)?.add(want);
+  if (!owners.has(want)) owners.set(want, new Set());
+  owners.get(want)!.add(botId);
   return { path: inlayAssetPath(inlay), name };
 }
 
 /** Takes a shot off every bot's list. The bots it was on. Risu's inlay itself stays: a plugin cannot delete one. */
 export async function dropInlayShot(shotId: string): Promise<string[]> {
   const want = sanitizeShotId(shotId), changed: string[] = [];
-  for (const botId of await shots.bots()) {
-    if (!(await shots.get(botId) || []).some(row => idFromShotAssetName(row[0]) === want)) continue;
+  for (const bot of await shots.bots()) if (!indexedBots.has(bot)) indexShots(bot, await shots.get(bot) || []);
+  for (const botId of [...owners.get(want) ?? []]) {
     await shots.update(botId, kept => (kept || []).filter(row => idFromShotAssetName(row[0]) !== want));
+    owners.get(want)?.delete(botId);
+    indexedBots.get(botId)?.delete(want);
     changed.push(botId);
   }
+  if (!owners.get(want)?.size) owners.delete(want);
   return changed;
 }
 /** A bot's whole list dropped (안 쓰는 기억 정리: a bot that is gone). */
-export async function forgetInlayShots(botId: string): Promise<void> { await shots.update(botId, () => null); }
+export async function forgetInlayShots(botId: string): Promise<void> { await shots.update(botId, () => null); indexShots(botId, []); indexedBots.delete(botId); }
 
 /** The path of the inlay a name carries; '' for a file's name. A list that was lost still finds its picture by name. */
 export function inlayPathOfName(name: unknown): string {
@@ -202,4 +241,4 @@ export function inlayPathOfName(name: unknown): string {
 }
 
 /** For tests: forget what was read, and a save still waited for. */
-export function resetShotInlayCache(): void { shots.reset(); unanswered = null; }
+export function resetShotInlayCache(): void { shots.reset(); indexedBots.clear(); owners.clear(); unanswered = null; }

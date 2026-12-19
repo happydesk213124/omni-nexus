@@ -126,7 +126,7 @@ export class TtsAudioCache {
   }
   private async trim(): Promise<void> {
     let used = this.bytes;
-    for (const [key, meta] of Object.entries(this.index).sort((a, b) => a[1].used - b[1].used)) {
+    if (used > this.budget) for (const [key, meta] of Object.entries(this.index).sort((a, b) => a[1].used - b[1].used)) {
       if (used <= this.budget) break;
       await this.api!.removeItem(PREFIX + key);
       used -= meta.bytes; delete this.index[key];

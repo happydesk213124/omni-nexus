@@ -1,11 +1,13 @@
 import { baseExpression, EMOTION_EXCLUDE_DEFAULT, NUDE_COSTUME } from '../domain/emotion/emotions';
-import { psGet, psSet } from './device-store';
+import { compactStore } from './compact-store';
 
 /**
  * TTS · 감정 에셋: settings, the faces each TTS character has shown, and the
  * sprites Omni made. The images themselves are the bot's character assets.
  */
 export const EMOTION_DATA_KEY = 'omniemotion.data';
+const storage = compactStore(EMOTION_DATA_KEY, 'faces');
+export const optimizeEmotionStore = () => saveTail.then(storage.optimize);
 export type EmotionFamily = 'v5' | 'v4';
 export interface EmotionSettings {
   /** Sprites are looked up and shown (the viewer); off, nothing is read or made. */
@@ -117,21 +119,18 @@ export function normalizeEmotionData(raw: unknown): EmotionData {
     registered: m.registered === true, at: Number(m.at) || 0,
     ...(Number.isInteger(m.costume) && Number(m.costume) > 0 && (Number(m.costume) < 100 || m.costume === NUDE_COSTUME) ? { costume: Number(m.costume) } : {}),
     ...(text(m.from, 800) ? { from: text(m.from, 800) } : {}),
-  })).filter(m => m.bot && m.name && m.path).slice(-2000);
+  })).filter(m => m.bot && m.name && m.path);
   const checked = [...new Set((Array.isArray(r.checked) ? r.checked : []).map(p => text(p, 800)).filter(Boolean))].slice(-1000);
   return { settings: normalizeEmotionSettings(r.settings), seen, made, checked };
 }
 
 export function loadEmotionData(): Promise<EmotionData> {
   if (state) return Promise.resolve(state);
-  loading ??= (async () => { state = normalizeEmotionData(await psGet(EMOTION_DATA_KEY)); return state; })().finally(() => { loading = undefined; });
+  loading ??= (async () => { state = normalizeEmotionData(await storage.load()); return state; })().finally(() => { loading = undefined; });
   return loading;
 }
 export function saveEmotionData(): Promise<void> {
-  const snapshot = JSON.parse(JSON.stringify(emotionData())) as EmotionData;
-  const result = saveTail.catch(() => {}).then(async () => {
-    if (!await psSet(EMOTION_DATA_KEY, snapshot)) throw new Error('감정 에셋 설정 저장에 실패했습니다.');
-  });
+  const result = saveTail.catch(() => {}).then(storage.snapshot(emotionData()));
   saveTail = result;
   for (const callback of subscribers) callback();
   return result;
@@ -151,4 +150,4 @@ export function noteSeenFaces(ttsCharacterId: string, faces: readonly string[]):
   data.seen[id] = [...known].slice(-60);
   return true;
 }
-export function resetEmotionStore(): void { state = undefined; loading = undefined; saveTail = Promise.resolve(); }
+export function resetEmotionStore(): void { storage.reset(); state = undefined; loading = undefined; saveTail = Promise.resolve(); }

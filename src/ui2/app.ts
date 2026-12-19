@@ -36,6 +36,8 @@ import { loadPerms, permsBody, permsChip } from './perms';
 import { tagRulesAct, tagRulesBody, tagRulesChange } from './tag-rules';
 import { askRosterMove } from './roster-move';
 import { askNoteMove, askSpriteMove, placeFlags, watchPlaces } from './store-place';
+import { avatarRoot } from './bot-avatars';
+import { optimization } from './storage-optimization';
 import { askWork, workAct, workBody, workFoot } from './work';
 import { applySetup, checkSetupKey, loadSetup, resetSetup, setupFlags, setupKeyOf, setupPreset, setupReady, setupRows, setupTail } from './setup';
 import { canRestorePrompts, loadNotes, presetOptions } from './notes';
@@ -356,6 +358,7 @@ const HOOKS = {
     }
     if (api && (sheet?.key === 'defVoice' || sheet?.key === 'voice') && sourceAction(name, tools(api, '목소리'))) return true;
     if (api && (sheet?.key === 'fishImport' || sheet?.key === 'fishWelcome')) return fishImportAct(api, name);
+    if (name === '저장 데이터 최적화' && api) { askWork(api, optimization); return true; }
     if (name === '설정 닫기') { closeWindow(); return true; }
     // 이 채팅 노트 › 이 노트의 스타일 고르기 › 스타일 설정: the 스타일 place, where a style is made and edited. The note shown
     // on its own over the chat has no window behind it: the window is opened at that place.
@@ -1025,6 +1028,7 @@ function build(): HTMLElement {
   const made = document.createElement('div');
   made.id = 'nx-ui2';
   const root = made.attachShadow({ mode: 'open' });
+  avatarRoot(root);
   // .alone: only the sheet, over the chat (see openAlone).
   root.innerHTML = `<style>${shellCss}.u2body { height: 100%; } :host(.alone) { background: transparent; } :host(.alone) .app { display: none; } :host(.early) { position: fixed; inset: 0; z-index: 2147483000; display: block; }</style><div class="u2body">${shellMarkup}</div>`;
   watchStores(() => { if (host?.isConnected) api?.redraw(); });
