@@ -37,3 +37,19 @@ test('2.2.2 shows the missed notice once on reaching home', async () => {
   await (await load('2.2.2')).offerUpdateNotice(open);
   assert.equal(times,1);
 });
+
+for (const seen of [false, true]) test('2.2.4 offers one notice, previous notice seen: ' + seen, async () => {
+  installHost({promptsDir:'prompts'});
+  if (seen) await (await load('2.2.2')).offerUpdateNotice(() => true);
+  const {offerUpdateNotice} = await load('2.2.4');
+  const shown = [];
+  const open = combined => { shown.push(combined); return true; };
+  await offerUpdateNotice(() => false);
+  assert.equal(await risuai.pluginStorage.getItem('omni.notice.2.2.4'), null);
+  await Promise.all([offerUpdateNotice(open), offerUpdateNotice(open)]);
+  await (await load('2.2.4')).offerUpdateNotice(open);
+  await (await load('2.2.2')).offerUpdateNotice(open);
+  assert.deepEqual(shown, [!seen]);
+  assert.equal(await risuai.pluginStorage.getItem('omni.notice.2.2.4'), true);
+  assert.equal(await risuai.pluginStorage.getItem('omni.notice.2.2.1'), true);
+});

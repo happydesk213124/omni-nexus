@@ -351,7 +351,7 @@ const HOOKS = {
   },
   locked: (row: ShellRow): boolean | 'gate' => (gated(row) ? 'gate' : locked(row)),
   act(name: string, el: Element, sheet: Sheet | null, event?: MouseEvent): boolean {
-    if (sheet?.key === 'update221' && name === '조건 태그 보기' && api) {
+    if (sheet?.key === 'update224All' && name === '조건 태그 보기' && api) {
       api.go('draw');
       api.openSheet('tagRules', '조건 태그');
       return true;
@@ -1113,9 +1113,9 @@ export function paintUi2(tab: string): void {
     // Already at its place if it went up early (going there again would throw away a scroll begun meanwhile).
     const homeVisit = !wanted && (tab === 'dashboard' || !TAB_PLACE[tab]);
     if (wanted) arrive(); else if (early && (tab === 'dashboard' || !TAB_PLACE[tab])) api?.redraw(); else api?.go((tab !== 'dashboard' && TAB_PLACE[tab]) || 'home');
-    if (homeVisit) void offerUpdateNotice(() => {
+    if (homeVisit) void offerUpdateNotice(includePrompts => {
       if (!api || !made.isConnected || !atHome || opened || alone || wanted) return false;
-      api.openSheet('update221', '2.2.1 업데이트');
+      api.openSheet(includePrompts ? 'update224All' : 'update224', '2.2.4 업데이트');
       return true;
     });
     return;
