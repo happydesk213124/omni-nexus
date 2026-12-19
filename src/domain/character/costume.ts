@@ -14,6 +14,9 @@ import { normalizeGender } from './identity.ts';
 export type CostumeInput = Partial<CharacterCostume> & Record<string, unknown>;
 export const COSTUME_LOOK_FIELDS = ['appearance', 'hair_color', 'hair_style', 'eye_color', 'height', 'age', 'penis_size', ...BODY_LOOK_FIELDS] as const;
 export const COSTUME_FIELDS = [...COSTUME_LOOK_FIELDS, 'attire', 'bottoms', 'accessories'] as const;
+// Optional overrides stay out of the public costume catalog and legacy form fields.
+export const UNDERWEAR_FIELDS = ['underwear_top', 'underwear_bottom'] as const;
+export const WARDROBE_FIELDS = [...COSTUME_FIELDS, ...UNDERWEAR_FIELDS] as const;
 export type CostumeField = typeof COSTUME_FIELDS[number];
 export function resolveCostumeFields(costume: CharacterCostume, base: Partial<CharacterRecord> | CharacterCostume): Record<CostumeField, string> {
   return Object.fromEntries(COSTUME_FIELDS.map(key => {
@@ -66,6 +69,7 @@ export function normalizeCostume(raw: unknown, index = 0): CharacterCostume | nu
   name = name.replace(/\s+/g, '').replace(/[^a-zA-Z0-9_\uac00-\ud7a3-]+/g, '') || (index === 0 ? 'default' : `costume${index}`);
   const note = cleanText(row.note ?? row.description ?? row.desc ?? '', 200);
   const result: CharacterCostume = { name, note, attire, bottoms, accessories };
+  for (const key of UNDERWEAR_FIELDS) if (row[key] != null) result[key] = cleanText(row[key], 400);
   for (const key of COSTUME_LOOK_FIELDS) {
     if (row[key] != null) result[key] = cleanText(row[key], 4000);
     else if (index > 0 || name !== 'default') result[key] = '[base]';
@@ -165,7 +169,7 @@ function costumeWearKey(row: CharacterCostume): string {
   const norm = (value: string) =>
     splitTagTokens(value).map((t) => t.toLowerCase()).sort().join('\0');
   // Two costumes alike in every tag but not in gender (before and after a transformation) are two costumes.
-  return [...COSTUME_FIELDS.map(key => norm(row[key] || '')), row.gender || ''].join('\n');
+  return [...WARDROBE_FIELDS.map(key => norm(row[key] || '')), row.gender || ''].join('\n');
 }
 
 export function matchingCostumeIndex(list: CharacterCostume[], candidate: CharacterCostume): number {
@@ -277,14 +281,21 @@ export function resolveCostumeWear(
   stored: Partial<CharacterRecord> | null | undefined,
   pick: unknown,
   previousPick: unknown = undefined,
-): Record<CostumeField, string> & { index: number; name: string; gender?: string } {
+): Record<CostumeField, string> & Pick<CharacterCostume, typeof UNDERWEAR_FIELDS[number]> & { index: number; name: string; gender?: string } {
   const { costumes, active_costume } = ensureCostumes(stored || {});
   let index = resolveCostumeIndex(costumes, pick);
   if (index < 0) index = resolveCostumeIndex(costumes, previousPick);
   if (index < 0) index = active_costume;
   if (index < 0 || index >= costumes.length) index = 0;
   const c = costumes[index]!;
+  const inner: Pick<CharacterCostume, typeof UNDERWEAR_FIELDS[number]> = {};
+  for (const key of UNDERWEAR_FIELDS) {
+    const base = costumes[0]![key] ?? stored?.[key];
+    const value = c[key] ?? base;
+    if (value != null) inner[key] = expandBaseTokens(value, base);
+  }
   return {
+    ...inner,
     ...resolveCostumeFields(c, costumes[0]!),
     index,
     name: c.name,
@@ -487,7 +498,7 @@ export function mergeCostumeLists(
       if (opts.protectDefault && hit === 0) {
         continue;
       }
-      for (const key of COSTUME_FIELDS) {
+      for (const key of WARDROBE_FIELDS) {
         const written = next[key], saved = out[hit]![key];
         if (!written || written === '[base]') continue;
         // A saved `[base]` still inherits from the default, so what is written stays as it is and resolves against that.

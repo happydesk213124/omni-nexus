@@ -653,7 +653,13 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
   const pool = scanLinkedChatsForRosterMerge(getConfig()?.card?.unified_chat_priority, sourceSessionIds)
     ? await listMergedSessionCharacters([writeSessionId, ...sourceSessionIds])
     : roster;
-  const newList = [...(tagged.new_characters || [])];
+  const uw = getConfig().card.underwear_enabled;
+  const newList = (tagged.new_characters || []).map(row => {
+    if (uw || !row) return row;
+    const clean = editableFields(row) as typeof row;
+    if (Array.isArray(row.costumes)) clean.costumes = row.costumes.map(c => editableFields(c) as typeof c);
+    return clean;
+  });
   const savedCostumeOwners = new Set<string>();
   // Saved people a streaming reply wrote as new (keepSavedLooks): their new_costumes are of the same making.
   const keptAsSaved = new Set<string>();
@@ -851,7 +857,8 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
       const existing = resolveCharacter(pair.name, roster);
       if (!existing) continue;
       const list = ensureCostumes(existing).costumes;
-      const incoming = onlyUnsaved ? unsavedCostumes(list, pair.costumes) : pair.costumes;
+      const outfits = uw ? pair.costumes : pair.costumes.map(c => editableFields(c) as typeof c);
+      const incoming = onlyUnsaved ? unsavedCostumes(list, outfits) : outfits;
       if (!incoming.length) continue;
       const writeScope = existing.scope === GLOBAL_SCOPE ? GLOBAL_SCOPE : (existing.scope || writeSessionId);
       const protectDefault = characterHasAppearance(existing);

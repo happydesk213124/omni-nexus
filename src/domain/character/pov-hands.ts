@@ -127,8 +127,9 @@ export function viewpointMainTags(
   const minor = besideMinor || characterIsUnderage(stored, char, underageRules(options));
   const keep = (items: string[]): string[] => minor ? splitTagTokens(withoutExposureTags(items.join(', '))) : items;
   const state = minor ? 'clothed' : resolveWearState(char, stored?.wear_state);
-  const inner = layers(stored, char, state, options);
-  const filterLayers = layerFilter(stored, options, inner);
+  const dressed = { ...stored, ...worn };
+  const inner = layers(dressed, char, state, options);
+  const filterLayers = layerFilter(dressed, options, inner);
   const acts = splitTagTokens(filterLayers(joinTags(char.pose, char.left_hand, char.right_hand, char.action, char.source, char.target, char.mutual)))
     .map(tag => tag.replace(PREFIX, '').trim()).filter(Boolean)
     // `pov hands` the tagger wrote is said by the hands' own tag.

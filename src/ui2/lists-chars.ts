@@ -2,7 +2,7 @@ import { characterNameSearch } from '../domain/character/name-search';
 import type { CharacterRecord } from '../core/types';
 import { risuHost } from '../core/host';
 import { unifiedSessionIdForCharacter, uuid } from '../core/util/text';
-import { characterRefUse, COSTUME_FIELDS, costumeKey, costumeRefUse } from '../domain/character/costume';
+import { characterRefUse, COSTUME_FIELDS, UNDERWEAR_FIELDS, costumeKey, costumeRefUse } from '../domain/character/costume';
 import { normalizeGender } from '../domain/character/identity';
 import { FOLDER_LOOK_FIELDS, type LookFolder } from '../domain/character/folders';
 import { parseSessionCostumes } from '../domain/tagging/session-note';
@@ -508,7 +508,7 @@ addStore('chr', {
       costumeGender: String(look.gender || (index === 0 ? record.gender || '' : '')),
       refUse: characterRefUse(record.ref_use), refStrength: record.ref_strength ? String(record.ref_strength) : '',
       refFidelity: (record as { ref_fidelity?: number }).ref_fidelity ? String((record as { ref_fidelity?: number }).ref_fidelity) : '',
-      underwear_top: record.underwear_top || '', underwear_bottom: record.underwear_bottom || '',
+      ...Object.fromEntries(UNDERWEAR_FIELDS.map(key => [key, String(look[key] ?? record[key] ?? '')])),
       ...Object.fromEntries(LOCKS.map(key => [key, record[key] !== false])),
       // The default costume's looks are the character's own fields; a costume made before a field existed has no key for it.
       // Shown as stored: past the default '[base]' is 「기본과 같게」 and an empty field is nothing (the reader's rule;
@@ -568,10 +568,7 @@ addStore('chr', {
       if (index === 0) { costumes[0]!.gender = ''; await save(editing.scope, { ...base, gender, costumes, active_costume: index }); return; }
       costumes[index]!.gender = gender;
     }
-    for (const key of ['underwear_top', 'underwear_bottom'] as const) {
-      if (key in patch) more[key] = String(patch[key] ?? '').trim();
-    }
-    for (const key of COSTUME_FIELDS) {
+    for (const key of [...COSTUME_FIELDS, ...UNDERWEAR_FIELDS]) {
       if (!(key in patch)) continue;
       // Saved as typed: an emptied field is nothing, in any costume ('[base]' is written by the reader to follow the default).
       const text = String(patch[key] ?? '').trim();

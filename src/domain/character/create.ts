@@ -52,7 +52,8 @@ export function characterCreateMessages(input: {
     surname_variants: row.surname_variants, given_name_variants: row.given_name_variants,
     appearance: row.appearance, hair_color: row.hair_color, hair_style: row.hair_style,
     eye_color: row.eye_color, height: row.height, age: row.age,
-    attire: row.attire, bottoms: row.bottoms, accessories: row.accessories, costumes: row.costumes,
+    attire: row.attire, bottoms: row.bottoms, accessories: row.accessories,
+    costumes: row.costumes?.map(({underwear_top, underwear_bottom, ...look}) => look),
   }));
   messages.push({ role: 'user', content: '# Reference: current character roster\n' + JSON.stringify(roster) });
   if (input.lore.length) {

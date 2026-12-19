@@ -3,7 +3,7 @@ import { risuHost, writeHostDatabase } from '../core/host';
 import type { CharacterRecord } from '../core/types';
 import { sessionIdHash, unifiedSessionIdForCharacter } from '../core/util/text';
 import { serializeSessionStorage } from './chat-session-store';
-import { COSTUME_FIELDS } from '../domain/character/costume';
+import { WARDROBE_FIELDS } from '../domain/character/costume';
 import { characterDirectory, directoryWarm } from './character-directory';
 import { botFrom, botReadEpoch, forgetBots, heldBot, heldStretch, keepBot, openBotFor, openBotLore, seenBot } from './current-bot';
 import { deepcopy } from '../core/util/object';
@@ -21,7 +21,7 @@ function clean(row: Row): CharacterRecord {
   if (!out.id || typeof out.id !== 'string' || typeof out.name !== 'string') throw new Error('Invalid character roster record');
   if (Array.isArray(out.costumes)) out.costumes = out.costumes.map(value=> {
     const costume=object(value) || {};
-    return Object.fromEntries(Object.entries(costume).filter(([key])=>['name','note',...COSTUME_FIELDS,'attire_locked','bottoms_locked','accessories_locked','image_hash','ref_use','gender'].includes(key)));
+    return Object.fromEntries(Object.entries(costume).filter(([key])=>['name','note',...WARDROBE_FIELDS,'attire_locked','bottoms_locked','accessories_locked','image_hash','ref_use','gender'].includes(key)));
   });
   if (/data:image\/|data:application\//i.test(JSON.stringify(out))) throw new Error('Image bytes cannot be stored in character lore');
   return out as CharacterRecord;

@@ -1,7 +1,7 @@
 import type { CharacterCostume, CharacterRecord } from '../../core/types';
 import { cleanText, splitTagTokens } from '../../core/util/text';
 import type { CharacterInput } from './identity';
-import { COSTUME_FIELDS, ensureCostumes, normalizeCostume, resolveCostumeFields } from './costume';
+import { WARDROBE_FIELDS, ensureCostumes, normalizeCostume, resolveCostumeFields } from './costume';
 
 export function costumeOwnerName(row: CharacterInput): string {
   const name = cleanText(row.name, 160);
@@ -55,7 +55,7 @@ export function collapseSameCostumes(costumes: readonly CharacterCostume[], owne
   return { costumes: kept, active_costume: moved[active] ?? 0 };
 }
 
-const lookKey = (costume: CharacterCostume): string => [...COSTUME_FIELDS.map(field =>
+const lookKey = (costume: CharacterCostume): string => [...WARDROBE_FIELDS.map(field =>
   splitTagTokens(costume[field]).map(tag => tag.toLowerCase()).sort().join('\0'),
 ), costume.gender || ''].join('\n');
 

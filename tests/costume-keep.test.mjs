@@ -5,6 +5,8 @@ import { build } from 'esbuild';
 // The tagger never rewrites a saved costume by drawing in it. Clothes on a shot are that picture's.
 const bundle = await build({
   stdin: { contents: `export {replaceCharacters,listCharacters,mergeRosterFromTagged} from './src/services/characters';
+export {getConfig} from './src/services/context';
+export {characterPrompt} from './src/services/character-prompt';
 export {resolveCostumeWear} from './src/domain/character/costume';`, resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, write: false, format: 'esm', platform: 'node', loader: { '.txt': 'text' },
   define: { __PLUGIN_ID__: '"omni-nexus"', __PLUGIN_VERSION__: '"test"' },
@@ -69,4 +71,36 @@ test('new_costumes in the same reply wins over a shot wearing it', async () => {
     [{ name: 'Hana', costume: 'idol', bottoms: 'torn skirt' }],
   );
   assert.deepEqual(await saved('idol'), ['idol dress', 'frilled skirt', '']);
+});
+
+test('underwear registration instructions only accompany enabled character and costume creation', async () => {
+  const card = api.getConfig().card;
+  for (const enabled of [true, false]) {
+    card.underwear_enabled = enabled;
+    for (const shape of ['scene', 'batch', 'single']) {
+      const prompt = await api.characterPrompt(shape);
+      for (const field of ['underwear_top','underwear_bottom']) assert.equal(prompt.includes(field), enabled && shape !== 'single');
+      if (enabled && shape === 'scene') assert.match(prompt, /new_costumes/);
+    }
+  }
+});
+
+test('a new outfit keeps its own underwear and leaves the character default intact', async () => {
+  const card = api.getConfig().card;
+  card.underwear_enabled = true;
+  try {
+    await merge({new_characters:[{name:'Mina', appearance:'black hair', attire:'blouse', underwear_top:'white bra', underwear_bottom:'white briefs'}]});
+    await merge({new_costumes:[{name:'Mina',costumes:[{name:'work',attire:'shirt',underwear_top:'blue bra',underwear_bottom:'[base]'}]}]});
+    const mina = (await api.listCharacters('a')).find(c => c.name === 'Mina');
+    assert.equal(mina.underwear_top, 'white bra');
+    const work = {...mina,...api.resolveCostumeWear(mina,'work')};
+    assert.equal(work.underwear_top, 'blue bra');
+    assert.equal(work.underwear_bottom, 'white briefs');
+    assert.equal(work.attire, 'shirt');
+    card.underwear_enabled = false;
+    await merge({new_costumes:[{name:'Mina',costumes:[{name:'run',attire:'tank top',underwear_top:'sports bra'}]}]});
+    const next = (await api.listCharacters('a')).find(c => c.name === 'Mina');
+    assert.equal(next.costumes.find(c => c.name === 'work').underwear_top, 'blue bra');
+    assert.ok(!next.costumes.find(c => c.name === 'run').underwear_top);
+  } finally { card.underwear_enabled = false; }
 });

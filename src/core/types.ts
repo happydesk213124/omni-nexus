@@ -470,6 +470,8 @@ export type Scope = string;
 
 /** One wardrobe set: tops (`attire`) + bottoms + weapons/props. */
 export interface CharacterCostume {
+  underwear_top?: string;
+  underwear_bottom?: string;
   appearance?: string;
   hair_color?: string;
   hair_style?: string;
