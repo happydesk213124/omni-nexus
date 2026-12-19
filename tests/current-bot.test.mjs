@@ -10,7 +10,9 @@ const note=text=>({comment:'omni.nexus.note',key:'',alwaysActive:false,mode:'nor
 beforeEach(()=>{
   chars=['bot-a','bot-b'].map(chaId=>({chaId,name:chaId,globalLore:[],chats:[{id:'one',localLore:[note(chaId+' one')]},{id:'two',localLore:[]}]}));
   reads={getDatabase:0,getCharacterFromIndex:0,getChatFromIndex:0};open=0;readOf=[0,0];
-  globalThis.risuai={getCurrentCharacterIndex:async()=>open,getCurrentChatIndex:async()=>0,
+  globalThis.risuai={
+    pluginStorage: { getItem: async () => null, setItem: async () => {} },
+    getCurrentCharacterIndex:async()=>open,getCurrentChatIndex:async()=>0,
     getDatabase:async()=>{reads.getDatabase++;return {characters:structuredClone(chars)};},
     getCharacterFromIndex:async i=>{reads.getCharacterFromIndex++;readOf[i]++;return structuredClone(chars[i]);},
     getChatFromIndex:async(i,j)=>{reads.getChatFromIndex++;return structuredClone(chars[i].chats[j]);},

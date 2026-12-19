@@ -16,6 +16,7 @@ let bots;
 beforeEach(() => {
   bots = ['a','b'].map(chaId => ({ chaId, globalLore: [], chats: [] }));
   globalThis.risuai = {
+    pluginStorage: { getItem: async () => null, setItem: async () => {} },
     getDatabase: async () => ({ characters: structuredClone(bots) }),
     getCharacterFromIndex: async i => structuredClone(bots[i]),
     setCharacterToIndex: async (i, value) => { bots[i] = structuredClone(value); },

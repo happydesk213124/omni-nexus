@@ -74,7 +74,7 @@ let shell: () => Ui | null = () => null;
 /** The window these rows are in (once it is up): who is asked, and who is told. */
 export function watchPlaces(window: () => Ui | null): void {
   shell = window;
-  if (!peekFolderData()) void loadFolderData().then(() => window()?.redraw(), () => { /* the rows show their defaults */ });
+  if (!peekFolderData()) void loadFolderData().then(() => window()?.redraw(), () => { /* paintUi2 reports the failed read */ });
 }
 
 /** 표정 · 배경 to another place: asked first, then each picture moved in front of the reader. With none to move, only the choice changes. */

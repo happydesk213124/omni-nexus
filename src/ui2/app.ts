@@ -1103,7 +1103,9 @@ export function paintUi2(tab: string): void {
     void loadNotes(() => { if (host?.isConnected) api?.redraw(); });
     void loadNewsSeen().then(() => { if (host?.isConnected) api?.redraw(); });
     void loadBundles(() => { if (host?.isConnected) api?.redraw(); });
-    void loadFolderData().then(() => { if (host?.isConnected) api?.redraw(); });
+    void loadFolderData().then(() => { if (host?.isConnected) api?.redraw(); }, () => {
+      if (host?.isConnected) api?.toast('저장 위치를 읽지 못했어요. 설정을 다시 열어 주세요.');
+    });
     // Already at its place if it went up early (going there again would throw away a scroll begun meanwhile).
     const homeVisit = !wanted && (tab === 'dashboard' || !TAB_PLACE[tab]);
     if (wanted) arrive(); else if (early && (tab === 'dashboard' || !TAB_PLACE[tab])) api?.redraw(); else api?.go((tab !== 'dashboard' && TAB_PLACE[tab]) || 'home');

@@ -33,7 +33,7 @@ const esc = (text: unknown): string => String(text ?? '').replace(/[&<>"]/g, cha
 const idle = (): QuickCheck => ({ state: 'idle', text: '' });
 
 let now: Loaded | null = null, opened: QuickAnswers | null = null, busy = false, ticket = 0;
-let roster: RosterStoreMode = 'lorebook', rosterOpened: RosterStoreMode = 'lorebook';
+let roster: RosterStoreMode | null = null, rosterOpened: RosterStoreMode | null = null;
 let picture: FilePlace = 'asset', pictureOpened: FilePlace = 'asset', sprite: FilePlace = 'asset', spriteOpened: FilePlace = 'asset';
 let note: NoteStoreMode = 'lorebook', noteOpened: NoteStoreMode = 'lorebook';
 let tell: () => void = () => { /* nobody is looking yet */ };
@@ -46,7 +46,7 @@ export async function loadSetup(changed: () => void): Promise<void> {
   const mine = ++ticket, actions = quickActions();
   now = null; opened = null;
   if (!actions) return;
-  const [loaded, place] = await Promise.all([quickAnswersNow(actions), rosterStoreMode().catch(() => 'lorebook' as const)]);
+  const [loaded, place] = await Promise.all([quickAnswersNow(actions), rosterStoreMode().catch(() => null)]);
   if (mine !== ticket) return;
   roster = rosterOpened = place;
   // The roster's mode read the folder data these two are kept in.
@@ -65,7 +65,7 @@ addStore('qs', {
   get: () => {
     const a = now?.answers;
     if (!a) return undefined;
-    return { ...Object.fromEntries(FEATURES.map(feature => [feature, a.features.includes(feature)])), ...a, features: undefined, roster, pictureStore: picture, spriteStore: sprite, noteStore: note };
+    return { ...Object.fromEntries(FEATURES.map(feature => [feature, a.features.includes(feature)])), ...a, features: undefined, roster: roster ?? '', pictureStore: picture, spriteStore: sprite, noteStore: note };
   },
   // Nothing is saved here: the answer is kept until 적용.
   set: async patch => {
@@ -83,7 +83,7 @@ addStore('qs', {
         loose[key] = clean;
       } else if (key === 'images') { const count = Number(value); if ([1, 2, 3, 4].includes(count)) a.images = count as QuickAnswers['images']; }
       else if (key === 'povShare') { const share = Number(value); if ([25, 50, 75, 100].includes(share)) a.povShare = share as QuickAnswers['povShare']; }
-      else if (key === 'roster') roster = value === 'plugin' ? 'plugin' : 'lorebook';
+      else if (key === 'roster' && rosterOpened) roster = value === 'plugin' ? 'plugin' : 'lorebook';
       else if (key === 'noteStore') note = value === 'plugin' ? 'plugin' : 'lorebook';
       // 인레이 저장소 only where this Risu has one: refused and said, the answer stays.
       else if (key === 'pictureStore') { if (value !== 'inlay') picture = 'asset'; else if (inlayReady(true)) picture = 'inlay'; }

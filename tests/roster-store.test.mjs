@@ -6,9 +6,11 @@ import { installHost } from '../tools/parity/host.mjs';
 // 캐릭터 목록 저장 위치: a bot's people in its lorebook entry, or in plugin storage. Whatever is chosen, changed
 // half-way or failed, nobody may be lost or shown twice.
 let copy = 0;
-async function fixture() {
+async function fixture(withUi = false) {
   installHost({ promptsDir: 'prompts' });
   const built = await build({ stdin: { contents: [
+    withUi ? 'import "./src/ui2/lists-chars.ts"; export { read as readSetting } from "./src/ui2/store.ts";' : '',
+    'export { writeBotTtsCharacters } from "./src/storage/tts-roster.ts";',
     'export * from "./src/storage/character-roster.ts";',
     'export { loadFolderData, saveFolderData } from "./src/storage/folder-data.ts";',
     'export * from "./src/services/roster-store.ts";',
@@ -264,4 +266,46 @@ test('전역 캐릭터 go along: copied to plugin storage, read and written with
   assert.deepEqual(ids(await inModule()), ['me', 'rin', 'yuna']);
   assert.equal(await f.kept('__global__'), null, 'no plugin copy left behind');
   assert.deepEqual(await f.read('__global__'), [['me', 'boy'], ['rin', 'girl, twintails'], ['yuna', 'girl']]);
+});
+
+test('settings show the saved choice without opening the character tab', async () => {
+  const { api } = await fixture(true);
+  await risuai.pluginStorage.setItem('onx_folders', { version:1, rosterStore:'plugin' });
+  assert.equal(api.readSetting('rst:place'), '');
+  await api.loadFolderData();
+  assert.equal(api.readSetting('rst:place'), 'plugin');
+});
+
+test('failed location reads block character and voice writes until the saved location is available', async () => {
+  const f = await fixture();
+  const store = risuai.pluginStorage, get = store.getItem.bind(store);
+  await store.setItem('onx_folders', { version:1, rosterStore:'plugin' });
+  store.getItem = async key => {
+    if (key === 'onx_folders') throw new Error('unavailable');
+    return get(key);
+  };
+  await assert.rejects(f.edit('a','changed'), /unavailable/);
+  await assert.rejects(f.api.writeBotTtsCharacters('bot1', [{name:'A'}]), /unavailable/);
+  assert.deepEqual(f.botWrites, []);
+  store.getItem = get;
+  assert.equal(await f.api.rosterStoreMode(), 'plugin');
+  await f.edit('a','changed');
+  assert.deepEqual(f.botWrites, []);
+  assert.equal((await f.kept()).rows.find(row => row.id === 'a').appearance, 'changed');
+});
+
+test('a damaged storage choice cannot silently authorize a lorebook write', async () => {
+  const f = await fixture();
+  await risuai.pluginStorage.setItem('onx_folders', { version:1, rosterStore:'invalid' });
+  await assert.rejects(f.edit('a','changed'), /저장 위치/);
+  assert.deepEqual(f.botWrites, []);
+});
+
+test('no storage API is not an empty store and cannot authorize writes', async () => {
+  const f = await fixture();
+  delete risuai.pluginStorage;
+  delete risuai.getLocalPluginStorage;
+  await assert.rejects(f.edit('a','changed'), /pluginStorage/);
+  await assert.rejects(f.api.writeBotTtsCharacters('bot1', [{name:'A'}]), /pluginStorage/);
+  assert.deepEqual(f.botWrites, []);
 });

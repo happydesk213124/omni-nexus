@@ -9,6 +9,7 @@ import { parseSessionCostumes } from '../domain/tagging/session-note';
 import { getCharRefAssetBytes } from '../services/char-ref-module';
 import { deleteCharacter, upsertCharacter } from '../services/characters';
 import { characterFolders, saveCharacterFolders } from '../services/folders';
+import { peekFolderData } from '../storage/folder-data';
 import { rosterStoreMode, setRosterStoreMode, type ConvertResult, type ConvertStep, type RosterStoreMode } from '../services/roster-store';
 import { characterDirectory } from '../storage/character-directory';
 import type { AssetJob } from './assets';
@@ -194,7 +195,6 @@ async function readLists(): Promise<void> {
     [[dirs.session, dirs.global]] = await Promise.all([Promise.all([target.session_id ? characterFolders(target.session_id, target.character_id) : Promise.resolve([]), characterFolders(GLOBAL)]), readChatWorn()]);
   } catch { /* the list stays as it was */ }
   if (other) await loadOther(other);
-  rosterPlace = await rosterStoreMode().catch(() => rosterPlace);
   changed();
 }
 /** 다른 채팅: the picked bot's people and folders, read as 「다른 봇에서 가져오기」 reads them. */
@@ -236,20 +236,21 @@ function avatarOf(bot: OtherBot): string {
  * 저장하는 곳 (the list's ⋯): every bot's people in its own lorebook entry, or in plugin storage (전역 캐릭터 along). A
  * tap only asks (roster-move.ts, through `onRosterMove`): the choice stays as it is until the move is said yes to and done.
  */
-let rosterPlace: RosterStoreMode = 'lorebook';
 let askMove: ((place: RosterStoreMode) => void) | null = null;
 export function onRosterMove(ask: (place: RosterStoreMode) => void): void { askMove = ask; }
 addStore('rst', {
-  get: () => ({ place: rosterPlace }),
+  get: () => {
+    const data = peekFolderData();
+    return { place: data ? data.rosterStore ?? 'lorebook' : '' };
+  },
   set: async patch => {
     const place: RosterStoreMode = patch.place === 'plugin' ? 'plugin' : 'lorebook';
-    if (place !== rosterPlace) askMove?.(place);
+    if (place !== await rosterStoreMode()) askMove?.(place);
   },
 });
 /** The move itself, each bot said as it goes (services/roster-store.ts); the list read again after. */
 export async function moveRosters(place: RosterStoreMode, step: ConvertStep): Promise<ConvertResult> {
   const result = await setRosterStoreMode(place, step);
-  rosterPlace = place;
   await loadCharacters(true);
   return result;
 }

@@ -1,6 +1,6 @@
 import { FOLDERS_KEY } from '../core/constants';
 import { normalizeFolderData, type FolderData } from '../domain/character/folders';
-import { psGet, psSet } from './device-store';
+import { getDeviceStore, psSet } from './device-store';
 
 /**
  * 폴더 as they are kept (`onx_folders`, plugin storage): read once, then held, and written whole. Here rather than in
@@ -11,7 +11,28 @@ let cache: FolderData | null = null;
 let writes: Promise<unknown> = Promise.resolve();
 const listeners = new Set<() => void>();
 
-export async function loadFolderData(): Promise<FolderData> { return cache ??= normalizeFolderData(await psGet(FOLDERS_KEY)); }
+let pending: Promise<FolderData> | null = null;
+async function readFolders(): Promise<FolderData> {
+  // psGet treats a failed read like a missing key. Only a genuinely missing key may default to lorebook writes.
+  const { api } = await getDeviceStore();
+  const raw = await api.getItem(FOLDERS_KEY);
+  if (raw == null || raw === '') return normalizeFolderData(null);
+  if (typeof raw !== 'object' || Array.isArray(raw) ||
+      ('rosterStore' in raw && raw.rosterStore !== 'plugin' && raw.rosterStore !== 'lorebook')) {
+    throw new Error('저장 위치 정보를 읽을 수 없어요.');
+  }
+  return normalizeFolderData(raw);
+}
+
+export async function loadFolderData(): Promise<FolderData> {
+  if (cache) return cache;
+  if (pending) return pending;
+  pending = readFolders();
+  try {
+    cache = await pending;
+    return cache;
+  } finally { pending = null; }
+}
 /** What was read, if anything was: for code that may not wait (a running job's ordered stretch). */
 export function peekFolderData(): FolderData | null { return cache; }
 /** Writes what `loadFolderData` handed out, as the caller changed it. One write after another. */
