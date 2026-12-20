@@ -90,7 +90,9 @@ test('upper carries lower clothing state without lower features, only upper and 
     for (const [wear_state, effect] of [['bottomless','bottomless'], ['bottom_half','partially bottomless']]) {
       const upper = caption(who, { frame: 'upper', wear_state });
       assert.ok(has(upper, effect), upper);
-      assert.ok(hasNone(upper, 'thighs', 'tail', 'penis', 'pussy', 'anus'), upper);
+      assert.ok(hasNone(upper, 'thighs', 'tail', 'pussy', 'anus'), upper);
+      assert.deepEqual(tags(upper).filter(tag => tag.includes('penis')).sort(),
+        who === man && wear_state === 'bottom_half' ? ['huge penis', 'penis out of frame'] : [], upper);
       assert.ok(hasNone(upper, 'skirt', 'jeans', 'pantyhose'), upper);
       for (const frame of ['only upper', 'face']) {
         const cropped = caption(who, { frame, wear_state });
