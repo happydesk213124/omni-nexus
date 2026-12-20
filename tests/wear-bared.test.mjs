@@ -126,7 +126,7 @@ test('torn tags follow the garment in illustrations, comic panels and POV', () =
     assert.ok(has(upper, '2::torn top::', 'white shirt', 'black skirt') && hasNone(upper, 'torn bottom', 'pussy', 'torn clothes'), upper);
     assert.ok(has(lower, '2::torn bottom::', 'white shirt', 'black skirt') && hasNone(lower, 'torn top', 'nipples', 'torn clothes'), lower);
     assert.ok(hasNone(at('bottom_torn', 'only upper'), 'torn', 'skirt'));
-    assert.ok(hasNone(at('top_torn', 'lower'), 'torn', 'shirt'));
+    assert.ok(hasNone(at('top_torn', 'lower'), 'torn') && has(at('top_torn','lower'), 'white shirt'));
     assert.ok(has(at('top_torn_bottom_half', 'full'), '2::torn top::', 'partially bottomless'));
     assert.ok(has(at('topless_bottom_torn', 'full'), 'topless', '2::torn bottom::'));
     assert.ok(hasNone(at('top_torn_bottomless', 'full'), 'skirt'));
@@ -135,6 +135,19 @@ test('torn tags follow the garment in illustrations, comic panels and POV', () =
   assert.ok(tags(pov).includes('2::torn top::'));
   assert.ok(tags(pov).includes('1.5::partially bottomless::'));
   assert.match(pov,/pov black skirt pantyhose girl legs/);
+});
+
+test('lower keeps worn tops at their original weight without widening detail crops', () => {
+  for (const compose of [api.composeCharacterCaptionTags, api.composeComicSlotCaption]) {
+    const at = (frame, wear_state) => compose(woman, { name:woman.name, frame, wear_state });
+    for (const state of ['clothed','top_half','top_torn']) {
+      const lower = at('lower body', state);
+      assert.ok(tags(lower).includes('white shirt') && tags(lower).includes('black jacket'), lower);
+      assert.ok(hasNone(lower, 'hat', 'gloves', 'topless', 'torn top'), lower);
+    }
+    for (const state of ['topless','completely']) assert.ok(hasNone(at('lower',state),'shirt','jacket'));
+    for (const frame of ['thighs','hands','feet']) assert.ok(hasNone(at(frame,'clothed'),'shirt','jacket'));
+  }
 });
 
 test('half-worn clothes add a matching partial tag only for the visible garment', () => {

@@ -49,7 +49,12 @@ export const FRAME_SHOWS: Record<FrameName, readonly FramePart[]> = {
  * Only upper crops at the waist. Explicit legacy portrait/upper shot fields retain their saved behavior.
  * A face includes the shoulders, so send the top without the torso's physical features.
  */
-const FRAME_DRESSES: Partial<Record<FrameName, readonly FramePart[]>> = { upper: FRAME_SHOWS.cowboy, upperShot: FRAME_SHOWS.cowboy, portrait: FRAME_SHOWS.cowboy, faceFocus: ['hair', 'face', 'upper'], face: ['hair', 'face', 'upper'] };
+const FRAME_DRESSES: Partial<Record<FrameName, readonly FramePart[]>> = {
+  // A shirt hem can cross the waist crop without the torso itself being in view.
+  lower: ['upper', 'lower', 'feet'],
+  upper: FRAME_SHOWS.cowboy, upperShot: FRAME_SHOWS.cowboy, portrait: FRAME_SHOWS.cowboy,
+  faceFocus: ['hair', 'face', 'upper'], face: ['hair', 'face', 'upper'],
+};
 const FRAME_BODIES: Partial<Record<FrameName, readonly FramePart[]>> = { upperShot: FRAME_SHOWS.cowboy, portrait: FRAME_SHOWS.cowboy };
 
 // The words a model reaches for instead of ours.

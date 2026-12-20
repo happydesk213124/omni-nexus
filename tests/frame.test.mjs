@@ -131,7 +131,8 @@ test('a framing sends the saved looks of what it shows, and nothing of the rest'
   }
   const lower = shot('lower');
   assert.ok(has(lower, 'thick thighs', 'fox tail', 'black skirt', 'pantyhose', 'brown boots', 'pale skin'), lower);
-  assert.ok(hasNone(lower, 'silver hair', 'red eyes', 'large breasts', 'white shirt', 'gloves', 'smile', 'glasses'), lower);
+  assert.ok(tags(lower).includes('white shirt'), lower);
+  assert.ok(hasNone(lower, 'silver hair', 'red eyes', 'large breasts', 'gloves', 'smile', 'glasses'), lower);
   const feet = shot('feet');
   assert.ok(has(feet, 'brown boots', 'pale skin'), feet);
   assert.ok(hasNone(feet, 'skirt', 'pantyhose', 'silver hair', 'white shirt', '24yo', '165cm', 'thighs'), feet);
