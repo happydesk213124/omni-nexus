@@ -174,7 +174,8 @@ test('upper replaces bottomless cues without exposing saved tags or changing the
     const at = (frame, wear_state) => compose(man, {name:man.name, frame, wear_state});
     for (const state of ['bottom_half','bottomless','top_torn_bottom_half','top_half_bottomless']) {
       const text = at('upper',state);
-      assert.ok(tags(text).includes('2::face focus::'), text);
+      assert.ok(text.includes('3::upper body::, 4::face focus::'), text);
+      assert.equal(tags(text).filter(tag => tag.includes('upper body')).length, 1);
       assert.doesNotMatch(text, /penis|foreskin|bottomless|jeans/);
       assert.match(at('cowboy',state), /bottomless/);
       assert.match(at('cowboy',state), /foreskin/);
@@ -193,7 +194,7 @@ test('upper keeps the waist state but only names intact bottoms in illustration,
       ['top_half_bottom_torn','2::torn bottom::'], ['top_torn_bottom_half','1.5::partially bottomless::']]) {
       const upper = at('upper',state);
       const replace = compose !== api.viewpointMainTags && cue.includes('bottomless');
-      assert.ok(has(upper,'white shirt') && tags(upper).includes(replace ? '2::face focus::' : cue), upper);
+      assert.ok(has(upper,'white shirt') && tags(upper).includes(replace ? '4::face focus::' : cue), upper);
       if (replace) assert.doesNotMatch(upper, /bottomless/);
       assert.ok(hasNone(upper,'skirt','pantyhose'),upper);
       assert.ok(has(at('cowboy',state),'skirt','pantyhose'));

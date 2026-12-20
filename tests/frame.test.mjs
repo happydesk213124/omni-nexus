@@ -89,7 +89,8 @@ test('upper carries lower clothing state without lower features, only upper and 
   for (const who of [woman, man]) {
     for (const wear_state of ['bottomless', 'bottom_half']) {
       const upper = caption(who, { frame: 'upper', wear_state });
-      assert.ok(tags(upper).includes('2::face focus::'), upper);
+      assert.ok(upper.includes('3::upper body::, 4::face focus::'), upper);
+      assert.equal(api.framingTags(api.frameOf('upper'), upper), '');
       assert.ok(hasNone(upper, 'bottomless', 'thighs', 'tail', 'penis', 'pussy', 'anus'), upper);
       assert.ok(hasNone(upper, 'skirt', 'jeans', 'pantyhose'), upper);
       for (const frame of ['only upper', 'face']) {
