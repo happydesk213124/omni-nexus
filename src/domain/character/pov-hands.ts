@@ -32,17 +32,6 @@ const words = (tag: string): string[] => {
   return plain ? [plain] : [];
 };
 
-/**
- * One tag for a part of the viewpoint person: `pov wristwatch girl hands`, `pov black thighhighs girl legs`,
- * `pov boy feet`. Said apart (`pov hands, wristwatch`), what they wear is a tag of the whole picture, and NovelAI puts
- * it on whoever it sees: the person looking at them wears the watch. Bound into the part's own tag it stays on that
- * part, and the gender says whose hand it is even with nothing on it. No gender known: `pov hands` as before.
- */
-function partTag(items: string[], who: string, part: string): string {
-  const worn = [...new Set(items.flatMap(words))];
-  return !worn.length && !who && part === 'hands' ? 'pov hands' : ['pov', ...worn, who, part].filter(Boolean).join(' ');
-}
-
 // Combine isolated parts before adding POV. An independent POV cue can widen a tight crop.
 function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWear>,
   frame: Frame | null, hands: boolean, who: string, outer: WearState, inner: ReturnType<typeof layers>,
@@ -53,25 +42,20 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
   const torso = frame?.parts.has('upper'), legs = frame?.parts.has('lower') && !spots;
   const wide = torso || legs;
   const halves = wearOf(inner.state), clothes = wearOf(outer);
-  const legsOnly = /\blegs?\b/i.test(String(char.frame));
-  const limbCrop = !wide && (!frame || frame.names.every(name =>
-    name === 'hands' || name === 'feet' || (name === 'thighs' && legsOnly)));
+  const legsOnly = /\blegs?\b/i.test(String(char.frame).replace(/_/g, ' '));
   const build = splitTagTokens(worn.appearance).filter(t => /^(?:slender|slim|muscular|athletic|petite|lean|chubby|toned|skinny|plump|athletic build|delicate build)$/i.test(t));
   const details: string[] = [], result: string[] = [];
   const slot = (key: 'hands' | 'upper_body' | 'lower_body' | 'shoes') => splitTagTokens(cleanText(worn[key], 400));
-  function part(items: string[], label: string): void {
-    const kept = keep(items);
-    if (wide) { result.push(partTag(kept, who, label)); return; }
-    const mods = [...new Set(kept.flatMap(words))];
-    // "slim legs" already names the part.
-    const named = mods.some(t => t.toLowerCase().endsWith(' ' + label));
-    if (limbCrop) {
-      const description = mods.join(' ');
-      const link = label === 'hands' ? ' with ' : ' in ';
-      details.push(named ? description : description ? label + link + description : label);
-      return;
-    }
-    details.push(named ? mods.join(' ') : [...mods, mods.length ? who : '', label].filter(Boolean).join(' '));
+  const mouthOnly = frame?.names.length === 1 && frame.names[0] === 'mouth';
+  const owner = [...new Set(mouthOnly ? [] : build), who ? who + "'s" : ''].filter(Boolean).join(' ');
+  function part(items: string[], label: string, traits: string[] = [], state = ''): void {
+    const worn = [...new Set(keep(items).flatMap(words))].join(' ');
+    const mods = [...new Set(keep(traits).flatMap(words))];
+    const named = mods.some(t => t.toLowerCase() === label || t.toLowerCase().endsWith(' ' + label));
+    const body = [state, ...mods, named ? '' : label].filter(Boolean).join(' ');
+    const phrase = worn ? body + (label === 'hands' ? ' with ' : ' in ') + worn : body;
+    if (wide) result.push([owner, phrase, 'pov'].filter(Boolean).join(' '));
+    else details.push(phrase);
   }
   function on(p: FramePart): string[] {
     if (outer === 'completely') return [];
@@ -85,8 +69,9 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
     const upper = side === 'top', half = halves[side];
     const items = clothes[side] === 'off' ? [] : on(upper ? 'upper' : 'lower');
     if (inner[side]) items.push(...splitTagTokens(inner[side]));
-    else if (half === 'off' && wide) items.push(inner.state === 'completely' ? 'completely nude' : upper ? 'topless' : 'bottomless');
-    part([...items, ...extra], label);
+    const state = !inner[side] && half === 'off' && wide
+      ? inner.state === 'completely' ? 'completely nude' : upper ? 'topless' : 'bottomless' : '';
+    part(items, label, extra, state);
     if (inner[side]) result.push(outerCue(outer, side));
     if (half === 'torn') result.push(upper ? TORN_TOP : TORN_BOTTOM);
     if (half === 'half') result.push(upper ? halfTopTags(who === 'girl') : HALF_BOTTOM_TAGS);
@@ -97,10 +82,10 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
     part([...fingers, ...on('hands')], 'hands');
   }
   if (wide) {
-    const upper = [...build, ...slot('upper_body')];
+    const upper = slot('upper_body');
     const lower = slot('lower_body').filter(t => !HAS_PENIS.test(t));
     if (torso && legs && inner.state === 'completely') {
-      part(['completely nude', ...upper, ...lower], 'body');
+      part([], 'body', [...upper, ...lower], 'completely nude');
     } else {
       if (torso) garment('top', 'torso', upper);
       if (legs) garment('bottom', 'legs', lower);
@@ -113,7 +98,10 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
   }
   if (spots?.has('thighs')) {
     const traits = slot('lower_body').filter(t => /\b(?:legs?|knees?|calves|thighs?)\b/i.test(t));
-    part([...(clothes.bottom === 'off' ? [] : on('lower')), ...traits], legsOnly ? 'legs' : 'thighs');
+    const garments = clothes.bottom === 'off' ? [] : on('lower');
+    const condition = clothes.bottom === 'half' ? 'partially lowered' : clothes.bottom === 'torn' ? 'torn' : '';
+    if (condition && garments.length) garments.unshift(condition);
+    part(garments, legsOnly ? 'legs' : 'thighs', traits, clothes.bottom === 'off' ? 'bare' : '');
   }
   if (explicitPenis && !wide) details.push('penis');
   if (spots?.has('genitals') || spots?.has('ass')) {
@@ -126,13 +114,13 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
     const looks = splitTagTokens(joinTags(worn.face, worn.appearance, worn.attire, worn.accessories))
       .filter(tag => lookSpot(tag) === 'mouth' || /\blipstick\b/i.test(tag));
     const verbs = splitTagTokens(joinTags(char.pose, char.action, char.left_hand, char.right_hand, char.source, char.mutual, char.mouth_expression));
-    part(looks, 'lips');
+    part([], 'lips', looks);
     if (verbs.some(tag => TONGUE.test(tag))) part([], 'tongue');
   }
   if (details.length) {
     // One owner for the entire crop, even when several limbs share the same POV tag.
-    const owner = limbCrop ? [...new Set(build), who ? who + "'s" : ''] : [];
-    result.unshift(['only', ...owner, details.join(' and '), 'pov'].filter(Boolean).join(' '));
+    const isolated = details.length === 1 && details[0] === 'penis';
+    result.unshift(['only', isolated ? '' : owner, details.join(' and '), 'pov'].filter(Boolean).join(' '));
   }
   return result;
 }
@@ -171,17 +159,20 @@ export function viewpointMainTags(
   const said = frameOf(char.frame), old = povParts(char.pov);
   if ((said?.pov && !said.parts.size && !said.names.length) || (!said && old?.size === 0)) return 'pov';
   const parts = new Set<FramePart>(said ? said.parts : ['hands', ...(old?.has('penis') || old?.has('bottoms') ? ['lower' as const] : [])]);
-  if (acts.some(tag => HAS_PENIS.test(tag))) parts.add('lower');
+  const allowsGenitals = !said || (parts.has('lower') && (!said.only?.has('lower') || said.only.get('lower')?.has('genitals')));
+  if (!said && acts.some(tag => HAS_PENIS.test(tag))) parts.add('lower');
   parts.delete('hair'); parts.delete('face');
   const view: Frame = { names: [], parts, back: false, pov: true };
   // 성기 칸 · 직접 입력: the typed tags go with `penis` (looks-fields.ts `penisTags`); for someone drawn as under 18 only
   // a size is read, which the guard below takes out.
   const size = (minor ? normalizePenisSize(worn.penis_size) : penisTags(worn.penis_size)) || 'penis';
-  const own = splitTagTokens(withoutPostures(actsInView(acts.join(', '), view))).map(tag => tag.toLowerCase() === 'penis' ? size : tag);
+  const own = splitTagTokens(withoutPostures(actsInView(acts.join(', '), view)))
+    .filter(tag => allowsGenitals || !HAS_PENIS.test(tag))
+    .map(tag => tag.toLowerCase() === 'penis' ? size : tag);
   const covered = inner.details?.bottom && wearOf(inner.state).bottom === 'on';
   const explicit = !minor && !covered && said?.names.includes('genitals') === true
-    && /\bpenis\b/i.test(String(char.frame)) && (who === 'boy' || !!worn.penis_size);
-  const shown = explicit || old?.has('penis') === true || own.some(tag => HAS_PENIS.test(tag));
+    && /\bpenis\b/i.test(String(char.frame).replace(/_/g, ' ')) && (who === 'boy' || !!worn.penis_size);
+  const shown = explicit || (!said && old?.has('penis') === true) || own.some(tag => HAS_PENIS.test(tag));
   const visible = joinTags(...bodyTags(char, worn, said, parts.has('hands'), who, state, inner, keep, minor, filterLayers, explicit));
   const tags = joinTags(visible || 'pov', ...own, ...keep(splitTagTokens(filterLayers(expandBaseTokens(char.accessories, '')))),
     !minor && !covered && shown && (explicit || !own.some(tag => HAS_PENIS.test(tag))) ? size : '');

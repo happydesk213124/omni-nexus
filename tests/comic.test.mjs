@@ -180,9 +180,8 @@ test("parseComicPages reads cuts: koma=cuts.length, aliases, background strays d
   // Interaction keys survive the parse.
   assert.equal(pages[0].slots[0].source, "grab");
   assert.equal(pages[0].slots[1].target, "grab");
-  // Weighted kind tag in a character entry is unwrapped to the bare form.
-  assert.equal(pages[0].slots[2].action, "close-up, teary eyes");
-  assert.ok(!pages[0].slots[2].action.includes("2::"));
+  assert.equal(pages[0].slots[2].action, "2::close-up::, teary eyes");
+  assert.equal(pages[0].cuts[1].characters[0].action, pages[0].slots[2].action);
 });
 
 test("parseComicPages synthesises layout from cut bases", () => {

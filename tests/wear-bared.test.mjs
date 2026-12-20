@@ -134,7 +134,7 @@ test('torn tags follow the garment in illustrations, comic panels and POV', () =
   const pov = api.viewpointMainTags(woman, {name:woman.name,frame:'body, pov',wear_state:'top_torn_bottom_half'});
   assert.ok(tags(pov).includes('2::torn top::'));
   assert.ok(tags(pov).includes('1.5::partially bottomless::'));
-  assert.match(pov,/pov black skirt pantyhose girl legs/);
+  assert.match(pov,/girl's legs in black skirt pantyhose pov/);
 });
 
 test('lower keeps worn tops at their original weight without widening detail crops', () => {

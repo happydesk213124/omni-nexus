@@ -18,6 +18,9 @@ test('beside the main tagger the comic prompt says each shared rule once; the se
   const main = api.comicPackForMainTagger(shipped);
   assert.ok(main.length < shipped.length - 400, `only ${shipped.length - main.length} characters saved`);
   assert.doesNotMatch(main, /Ignore <img>|never passive voice|ending in exactly one indoor\/outdoor|Return raw JSON with pages/);
+  assert.match(main, /characters\[\] as in illustrations/);
+  assert.doesNotMatch(main, /Repeat the current posture|Cropping never changes/);
+  assert.match(shipped, /Repeat the current posture/);
   assert.match(main, /source\/target\/mutual: as for shot characters/);
   assert.match(main, /wear_state: as for shot characters, earlier cuts counted/);
   assert.match(shipped, /"pages":\[/);

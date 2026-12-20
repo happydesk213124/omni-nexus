@@ -1,3 +1,4 @@
+import { shotCharacters } from '../character/shot-input';
 import { parseShotJson } from './shot-json';
 import type { TaggerResult } from '../../core/types';
 import { parseJsonLoose } from '../../core/util/object';
@@ -71,7 +72,7 @@ function normalizeShot(shot: Record<string, unknown>) {
   return {
     ...shot,
     ...(page ? { kind: shot.kind || 'comic', comic_page: page } : {}),
-    ...(shot.characters != null ? { characters: rows(shot.characters) } : {}),
+    ...(shot.characters != null ? { characters: shotCharacters(shot.characters) } : {}),
   };
 }
 

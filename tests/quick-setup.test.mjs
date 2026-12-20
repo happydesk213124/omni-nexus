@@ -123,7 +123,7 @@ test('퀄리티 향상: its text, and about how many tokens it adds', () => {
   assert.match(quality.text, /^8 Dynamic scenes → "motion blur"\.$/m);
   // Eleven points (2026-12-13, the user's wording made shorter): 9 keeps a posture in every action, 10 an ongoing
   // penetration in every later shot, 11 keeps the crop in the character action.
-  assert.match(quality.text, /^9 Posture: each character's action requires one posture tag/m);
+  assert.match(quality.text, /^9 Posture: each non-viewer's action requires one posture tag/m);
   assert.match(quality.text, /never dropped for lack of key\.$/m);
   assert.match(quality.text, /^11 Describe only visible body regions\. Define crop boundaries by the first and last visible body parts\.$/m);
   assert.match(quality.text, /else "looking at another" or "looking at girl"/);

@@ -17,6 +17,10 @@ export const COMIC_MAIN_REPLACEMENTS: ReadonlyArray<readonly [string, string]> =
   // The location rule (only on a change, one indoor/outdoor tag) is the shot's.
   ['Each page has shot_index, aspect, coords, cuts; optional location only on a change from prev_location, ending in exactly one indoor/outdoor tag.',
     'Each page has shot_index, aspect, coords, cuts; optional location as for a shot.'],
+  ['Each cut has cut_kind, base (English comma tags for place, panel size/region, camera and light), characters.',
+    'Each cut is one shot: cut_kind, base (place, panel size/region, camera, light, situation), characters[] as in illustrations. Use bubble/text for dialogue.'],
+  ['- name: use the same name in every cut. action: posture, movement and expression for this person. Repeat the current posture even in a close-up. For a POV viewer use the POV rules.', ''],
+  ['- costume: stored name or outfit tags only on change. Cropping never changes an outfit.', ''],
   // The shot characters' contact and wear_state rules, word for word in meaning.
   ['- Contact verbs: doer source, receiver target with the SAME active verb, never passive voice. Shared acts use mutual on both entries. At most one of these keys per entry; omit without contact; keep contact out of action.',
     '- source/target/mutual: as for shot characters.'],

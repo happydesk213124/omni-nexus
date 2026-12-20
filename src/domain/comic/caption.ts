@@ -1,5 +1,5 @@
 import { layers } from '../character/underwear';
-import { resolveCostumeWear } from '../character/costume';
+import { framedCaption } from '../character/framed-caption';
 /**
  * Comic char caption: roster looks + resolved costume (not action) + pose + bubble.
  * Dialogue uses the same `korean text:문장` form as illustration speech — quoted
@@ -14,7 +14,7 @@ import { underageRules, withoutExposureTags } from '../character/underage.ts';
 import { speechCaptionTag, speechStyleFromCard, type SpeechStyle } from '../nai/speech.ts';
 import { normalizeComicCutKind } from './page.ts';
 import { resolveComicSlotCostume } from './costume.ts';
-import { closeupView, decideFrame, frameFromTags, framingTags, resolveView, withoutBodySpots } from '../character/frame.ts';
+import { closeupView, decideFrame, frameFromTags, resolveView } from '../character/frame.ts';
 import { HALF_BOTTOM_TAGS, HALF_TOP_TAGS, TORN_TOP, TORN_BOTTOM, resolveWearState, type WearState } from '../character/wear-state';
 
 /** A cross-section cut's word for the undress state its person is in. Dressed says nothing. */
@@ -35,7 +35,7 @@ export function comicSpeechCaption(bubble: unknown, text: unknown, style: Speech
 export function composeComicSlotCaption(
   stored: Partial<CharacterRecord> | null | undefined,
   slot: ShotCharacter & { bubble?: unknown },
-  options: { underwear_enabled?: boolean; character_height?: unknown; character_age?: unknown; beside_minor?: unknown; speech_bubble_weight?: unknown; speech_huge_text?: unknown; speech_text_weight?: unknown; } = {},
+  options: { alone?: boolean; underwear_enabled?: boolean; character_height?: unknown; character_age?: unknown; beside_minor?: unknown; speech_bubble_weight?: unknown; speech_huge_text?: unknown; speech_text_weight?: unknown; } = {},
 ): string {
   // What of them the cut shows is decided as for any shot character (frame.ts `resolveView`): their `frame`, a cut of
   // the kind upperbody, or the framing tags in their action. A close-up cut that says none of these (a reply in the
@@ -43,10 +43,11 @@ export function composeComicSlotCaption(
   // looks at all, and a chest close-up with no top was drawn bare.
   // Only a cross-section cut has nobody's looks to send: it is a view inside a body.
   const kind = normalizeComicCutKind((slot as { cut_kind?: unknown }).cut_kind);
-  const written = frameFromTags(slot.action).decided;
+  const written = frameFromTags(slot.pose, slot.action, slot.gaze, slot.left_hand, slot.right_hand).decided;
   const said = decideFrame((slot as { frame?: unknown }).frame).decided || kind === 'upperbody' || written;
   const decided = said || kind === 'closeup';
-  const view = said ? resolveView(slot, { upperCut: kind === 'upperbody' }) : kind === 'closeup' ? closeupView((slot as { cut_base?: unknown }).cut_base, slot.action) : null;
+  const view = !said && kind === 'closeup' ? closeupView(slot.cut_base, slot.action)
+    : resolveView(slot, { upperCut: kind === 'upperbody', camera: slot.cut_base, alone: kind === 'normal' && options.alone });
   if (!decided && kind === 'cross_section') {
     // The state they are in goes along, as one plain word: with nothing said the cut dressed someone the cut before
     // had undressed. No clothes and no anatomy: nothing of their outside is in view.
@@ -68,47 +69,12 @@ export function composeComicSlotCaption(
     if (!speech) return looks;
     return looks ? `${looks}, ${speech}` : speech;
   }
-  const wear = resolveComicSlotCostume(stored, slot.costume);
-  const fakeStored: Partial<CharacterRecord> = {
-    ...(stored || {}),
-    costumes: [{
-      ...resolveCostumeWear(stored, slot.costume),
-      name: '_comic',
-      note: '',
-      attire: wear.attire,
-      bottoms: wear.bottoms || '',
-      accessories: wear.accessories,
-    }],
-    active_costume: 0,
-    attire_locked: false,
-    accessories_locked: false,
-  };
-  const looks0 = composeCharacterCaptionTags(fakeStored, {
-    action: slot.action,
-    source: slot.source,
-    target: slot.target,
-    mutual: slot.mutual,
-    costume: '_comic',
-    accessories: slot.accessories,
-    appearance: slot.appearance,
-    sex: slot.sex,
-    wear_state: slot.wear_state,
-    underwear: slot.underwear,
-    nude: slot.nude,
-    frame: decided ? view ?? 'full' : undefined,
-  }, options);
-  // Preserve any existing emphasis on matching action tags.
-  // ╔══════════════════════════════════════════════════════════════════════════╗
-  // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 구도 태그는 가드 밖에서 붙는다. 미성년으로 그려지는 캐릭터에게는 몸을 겨누는 구도 태그(breast focus, ass focus, crotch focus …)를 붙이지 않는다 (underage.ts).
-  // ╚══════════════════════════════════════════════════════════════════════════╝
-  // (`beside_minor`: someone under 18 shares the page; everyone on it is treated the same, as the final gate does.)
-  const underage = options.beside_minor === true || characterIsUnderage(stored, slot, underageRules(options));
-  const framing = decided ? framingTags(underage ? withoutBodySpots(view) : view, looks0) : '';
-  const safeFraming = framing && underage ? withoutExposureTags(framing) : framing;
-  // ╔══════════════════════════════════════════════════════════════════════════╗
-  // ║ [여기까지] 위 코드는 절대 빼거나 약하게 바꾸지 말 것.
-  // ╚══════════════════════════════════════════════════════════════════════════╝
-  const looks = safeFraming ? joinTags(looks0, safeFraming) : looks0;
+  // Older comic replies may supply clothing tags in costume instead of a catalog pick.
+  const wear = slot.costume ? resolveComicSlotCostume(stored, slot.costume) : null;
+  const actor = wear?.mode === 'raw'
+    ? { ...slot, costume: '', attire: slot.attire || wear.attire, bottoms: slot.bottoms || '' }
+    : slot;
+  const looks = framedCaption(stored, actor, view, kind === 'normal' ? decideFrame(slot.frame).decided : decided, options);
   const speech = comicSpeechCaption(slot.bubble, slot.speech || slot.text, speechStyleFromCard(options));
   // Dialogue commas must survive; joinTags would split `korean text:안돼, 가지마`.
   const caption = speech ? (looks ? `${looks}, ${speech}` : speech) : looks;

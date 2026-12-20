@@ -162,9 +162,13 @@ const word = (value: unknown): string => cleanText(value, 60).toLowerCase().repl
 // Accept the compact wording some taggers copy from the finished POV prompt.
 function frameWords(value: unknown): string[] {
   const tokens = (Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,+/&;|]/) : []).map(word).filter(Boolean);
-  const parts = tokens.flatMap(t => t.endsWith(' pov') ? [t.slice(0, -4), 'pov'] : [t]);
+  const parts = tokens.flatMap(t => {
+    const prefix = /^(pov|first[ -]person|viewer|viewpoint) (.+)$/.exec(t);
+    if (prefix) return [prefix[1]!, prefix[2]!];
+    return t.endsWith(' pov') ? [t.slice(0, -4), 'pov'] : [t];
+  });
   if (!parts.some(t => POV_WORDS.has(t))) return parts;
-  return parts.flatMap(t => t.replace(/^only (?=hands?|feet|foot|legs?|thighs?|penis|crotch|mouth)\b/, '').split(' and '));
+  return parts.flatMap(t => t.replace(/^only (?=hands?|feet|foot|legs?|thighs?|penis|crotch|mouth|torso|chest|body|lower)\b/, '').split(' and '));
 }
 
 /**

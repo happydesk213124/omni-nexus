@@ -52,7 +52,7 @@ const QUALITY = `1 Goal: striking composition and mood.
 6 NSFW: position + NSFW tags in mutual; carry positions from prior shots. insertion → "deep penetration"; facing → "face to face". If x-ray hotter, 2::x-ray:: in receiver's action (judge per shot, not always).
 7 Structure: spread "line" (L12, L15...) evenly, no bias. Exact location ("on bed") to prevent accidental standing. Space character coords by real hitboxes; avoid tag merging/malformed bodies.
 8 Dynamic scenes → "motion blur".
-9 Posture: each character's action requires one posture tag: standing, sitting, kneeling, squatting, all fours, or lying + on back/on stomach/on side. Required even off-frame, close-up, portrait or face-only; overrides out-of-frame omission. Persist unless message changes it.
+9 Posture: each non-viewer's action requires one posture tag: standing, sitting, kneeling, squatting, all fours, or lying + on back/on stomach/on side. Required even off-frame, close-up, portrait or face-only; overrides out-of-frame omission. Persist unless message changes it.
 10 Ongoing penetration: once started, continues every later shot until message ends it (pulls out, finishes, separates). BOTH actions have "deep penetration, 2::sex::", even in close-up or other-act shot (kissing, breast sucking, groping). source/target/mutual key stays with other act; penetration plain tags in action, never dropped for lack of key.
 11 Describe only visible body regions. Define crop boundaries by the first and last visible body parts.`;
 const QUALITY_SECTION = `12 Junction/cross-section: for sex with vaginal/anal penetration, creampie, or tongue in vagina/anus, add dedicated junction or cross-section panel when fits sequence.
@@ -126,7 +126,7 @@ export function noteWordingKey(text: unknown): string {
  * letter for letter is that copy, untouched: it takes the wording of now (services/author-note-presets.ts). A note
  * edited by one letter is the user's own writing, matches none and is left alone.
  */
-const QUALITY_FORMER: ReadonlySet<string> = new Set(['2670:10hz2hw', '2693:1kbg58c', '1484:196ijq1', '1625:kv40mt', '1717:1ccoaxs', '1843:139mwo7', '2622:a8yw88', '2651:a8j4yj', '2574:j8rzf4', '2169:1f917eq', '2211:1m95l3h', '2262:y2f8d2', '2279:nfqk94', '2328:19jvmrr', '2330:ur1dyf', '2449:104xm06']);
+const QUALITY_FORMER: ReadonlySet<string> = new Set(['2670:10hz2hw', '2693:1kbg58c', '1484:196ijq1', '1625:kv40mt', '1717:1ccoaxs', '1843:139mwo7', '2622:a8yw88', '2651:a8j4yj', '2574:j8rzf4', '2169:1f917eq', '2211:1m95l3h', '2262:y2f8d2', '2279:nfqk94', '2328:19jvmrr', '2330:ur1dyf', '2449:104xm06', '2560:1pyt3z7']);
 export const QUALITY_EXAMPLE_ID = 'example-quality';
 export const isFormerQualityNote = (text: unknown): boolean => QUALITY_FORMER.has(noteWordingKey(text));
 

@@ -90,7 +90,15 @@ test('퀄리티 향상 reworded: a note still in its older wording, letter for l
     assert.match(preset.text, /Omit frame for head to feet/);
     assert.match(preset.text, /frame covers everything visible/);
     assert.match(preset.text, /^2 Continuity: keep pose, position, location and clothing within a scene\. New scene\/time skip:.*"clothed".*first appearance.*unless current context indicates otherwise\.$/m);
-    const previousFrame = preset.text.replace(/^- Frames on: .*$/m, '- Frames on: frame covers everything visible for each person. "upper" = head to waist. "only upper" = tight upper-body crop above the waist.');
+    assert.match(preset.text, /each non-viewer's action requires one posture tag/);
+    const previousPosture = preset.text.replace("each non-viewer's action", "each character's action");
+    await start(previousPosture, { custom: '', selected: preset.id });
+    assert.equal(await api.refreshPickedExampleNote(), true);
+    assert.equal(await api.getPrompt('author_note'), preset.text);
+    await start(previousPosture + ' edited', { custom: '', selected: preset.id });
+    assert.equal(await api.refreshPickedExampleNote(), false);
+    assert.equal(await api.getPrompt('author_note'), previousPosture + ' edited');
+    const previousFrame = previousPosture.replace(/^- Frames on: .*$/m, '- Frames on: frame covers everything visible for each person. "upper" = head to waist. "only upper" = tight upper-body crop above the waist.');
     await start(previousFrame, { custom: '', selected: preset.id });
     assert.equal(await api.refreshPickedExampleNote(), true);
     assert.equal(await api.getPrompt('author_note'), preset.text);

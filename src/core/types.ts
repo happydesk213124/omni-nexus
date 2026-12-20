@@ -606,7 +606,7 @@ export interface CharacterRecord {
 
 // ── cards / images ────────────────────────────────────────────────────────
 
-export interface ShotCharacter {
+export interface ShotCharacterFields {
   name: string;
   prompt?: string;
   uc?: string;
@@ -653,6 +653,10 @@ export interface ShotCharacter {
   speech?: string;
   speech_lang?: string;
   sex?: string;
+  [key: string]: unknown;
+}
+
+export interface ShotCharacter extends ShotCharacterFields {
   center_x?: number;
   center_y?: number;
   [key: string]: unknown;

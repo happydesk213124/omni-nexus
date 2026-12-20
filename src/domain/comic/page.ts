@@ -1,3 +1,4 @@
+import { shotCharacters } from '../character/shot-input';
 import { parseUnderwear } from '../character/underwear';
 /**
  * Comic LLM JSON → pages attached onto tagged comic shots (order fallback).
@@ -7,7 +8,7 @@ import { parseUnderwear } from '../character/underwear';
  * most 6 caption slots; `layout` is synthesised from the cut bases so the
  * main prompt still describes panel order.
  */
-import type { ShotCharacter, TaggedShot } from '../../core/types.ts';
+import type { ShotCharacterFields, ShotCharacter, TaggedShot } from '../../core/types.ts';
 import { cleanText } from '../../core/util/text.ts';
 import { parseWearState, type WearState } from '../character/wear-state.ts';
 import { readNaiCoord } from '../nai/coords.ts';
@@ -52,8 +53,7 @@ const CUT_LABELS: Record<ComicCutKind, string> = {
   upperbody: 'upperbody scene',
 };
 
-export interface ComicCutCharacter {
-  name: string;
+export interface ComicCutCharacter extends ShotCharacterFields {
   action: string;
   accessories?: string;
   look?: string;
@@ -78,21 +78,7 @@ export interface ComicCut {
   characters: ComicCutCharacter[];
 }
 
-export interface ComicSlot {
-  name: string;
-  action: string;
-  accessories?: string;
-  look?: string;
-  source: string;
-  target: string;
-  mutual: string;
-  costume: string;
-  wear_state?: WearState;
-  underwear?: string;
-  bubble: string;
-  text: string;
-  center_x: number | null;
-  center_y: number | null;
+export interface ComicSlot extends ComicCutCharacter {
   cut_kind: ComicCutKind;
   frame?: string;
   /** The cut's own base: what an older close-up cut closes in on is said there (`2::close-up::, woman, chest`). */
@@ -112,43 +98,24 @@ export interface ComicPage {
   slots: ComicSlot[];
 }
 
-/**
- * Character entries must carry bare kind tags (`close-up`, never
- * `2::close-up::`) so they do not stack with the base emphasis. Unwrap
- * violations to the bare form instead of rejecting the entry.
- */
-function unwrapEmphasisTags(text: string): string {
-  return cleanText(text, 800).replace(/-?\d+(?:\.\d+)?::(.+?)::/g, '$1');
-}
-
-function readCutCharacter(raw: unknown): ComicCutCharacter | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const row = raw as Record<string, unknown>;
-  const name = cleanText(row.name, 200);
-  const action = unwrapEmphasisTags(cleanText(row.action, 800));
-  const costume = cleanText(row.costume ?? row.outfit, 4000);
-  const wear_state = parseWearState(row.wear_state ?? row.nude) || undefined;
-  const bubble = cleanText(row.bubble ?? row.balloon, 40).toLowerCase() || 'speech';
-  const text = cleanText(row.text ?? row.speech ?? row.dialogue, 400);
-  const accessories = cleanText(row.accessories, 4000);
-  const look = cleanText(row.look, 200);
-  const frame = cleanText(row.frame, 60);
+function readCutCharacter(row: ShotCharacter): ComicCutCharacter {
+  const { frame, wear_state, underwear, ...actor } = row;
+  const state = parseWearState(wear_state ?? row.nude);
+  const inner = parseUnderwear(underwear);
   return {
-    name,
-    action,
-    ...(accessories ? { accessories } : {}),
-    ...(look ? { look } : {}),
+    ...actor,
+    action: cleanText(row.action, 800),
     source: cleanText(row.source, 400),
     target: cleanText(row.target, 400),
     mutual: cleanText(row.mutual, 400),
-    costume,
-    ...(parseUnderwear(row.underwear) ? { underwear: parseUnderwear(row.underwear) } : {}),
-    ...(wear_state ? { wear_state } : {}),
-    bubble,
-    text,
+    costume: cleanText(row.costume, 4000),
+    ...(state ? { wear_state: state } : {}),
+    ...(inner ? { underwear: inner } : {}),
+    bubble: cleanText(row.bubble ?? row.balloon, 40).toLowerCase() || 'speech',
+    text: cleanText(row.text ?? row.speech ?? row.dialogue, 400),
     center_x: readNaiCoord(row.center_x),
     center_y: readNaiCoord(row.center_y),
-    ...(frame ? { frame } : {}),
+    ...(frame ? { frame: cleanText(frame, 120) } : {}),
   };
 }
 
@@ -156,17 +123,10 @@ function readCut(raw: unknown): ComicCut | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const row = raw as Record<string, unknown>;
   const cut_kind = normalizeComicCutKind(row.cut_kind ?? row.kind ?? row.type);
-  const base = cleanText(row.base ?? row.place ?? row.scene, 2000)
+  const base = cleanText(row.base || [row.place ?? row.scene, row.camera, row.situation].filter(Boolean).join(', '), 2000)
     .replace(/\b2::\s*(upper(?:_|\s+)?body)\s*::/gi, '$1');
-  const charsRaw = Array.isArray(row.characters) ? row.characters : Array.isArray(row.slots) ? row.slots : [];
-  const characters: ComicCutCharacter[] = [];
-  // Background and object cuts never hold people — drop strays so the caption list stays clean.
-  if (cut_kind !== 'background' && cut_kind !== 'object') {
-    for (const c of charsRaw) {
-      const ch = readCutCharacter(c);
-      if (ch) characters.push(ch);
-    }
-  }
+  const characters = cut_kind === 'background' || cut_kind === 'object'
+    ? [] : shotCharacters(row.characters ?? row.slots).map(readCutCharacter);
   const natural = cleanText(row.natural, 2000);
   if (!base && !natural && !characters.length) return null;
   return { cut_kind, base, ...(natural ? { natural } : {}), characters };
@@ -239,28 +199,13 @@ export function parseComicPages(raw: unknown): ComicPage[] {
 }
 
 export function comicSlotToCharacter(slot: ComicSlot): ShotCharacter {
-  const speech = slot.text;
+  const { text, center_x, center_y, ...actor } = slot;
   return {
-    name: slot.name,
-    action: slot.action,
-    ...(slot.accessories ? { accessories: slot.accessories } : {}),
-    ...(slot.look ? { look: slot.look } : {}),
-    source: slot.source || undefined,
-    target: slot.target || undefined,
-    mutual: slot.mutual || undefined,
-    costume: slot.costume,
-    ...(slot.underwear ? { underwear: slot.underwear } : {}),
-    ...(slot.wear_state ? { wear_state: slot.wear_state } : {}),
-    speech,
-    speech_lang: speech ? 'korean' : '',
-    center_x: slot.center_x ?? undefined,
-    center_y: slot.center_y ?? undefined,
-    bubble: slot.bubble,
-    cut_kind: slot.cut_kind,
-    // Their framing rides along: this is the row a page's people are captioned from, and one that left `frame` behind
-    // captioned every cut as if nobody had written one.
-    ...(slot.frame ? { frame: slot.frame } : {}),
-    ...(slot.cut_base ? { cut_base: slot.cut_base } : {}),
+    ...actor,
+    speech: text,
+    speech_lang: slot.speech_lang || (text ? 'korean' : ''),
+    center_x: center_x ?? undefined,
+    center_y: center_y ?? undefined,
   };
 }
 
