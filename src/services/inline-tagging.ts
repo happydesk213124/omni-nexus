@@ -65,8 +65,8 @@ export function blockRules(min: number, max: number, castFirst = false, costumes
   return [
     INLINE_RULES_MARK,
     // Sent with every chat request: each rule in as few words as it takes.
-    'Write your reply as you normally would, and mark its illustrations for the Omni Nexus image generator:',
-    `- Each image is one block on its own line, right after the line it shows: ${tag('inx1')}{...}${tag('/inx1')}, numbered 1, 2, 3… per reply. Write ${count} blocks per reply, at its most visual moments.`,
+    'Write the story at its natural length and detail, independently of image count. Choose illustrations as appropriate for Omni Nexus:',
+    `- Write ${count} blocks per reply. Each image is one block on its own line, right after the line it shows: ${tag('inx1')}{...}${tag('/inx1')}, numbered 1, 2, 3… per reply.`,
     // Models drop the closing tag now and then; an unclosed block is no block and never drawn.
     `- Always close every block with its own closing tag, same number, right after its JSON's final }: ${tag('inx2')}{...}${tag('/inx2')}. A block without its ${tag('/inxN')} is discarded and never drawn.`,
     // Another module in this chat reads square brackets as its own: a model that falls back to them loses the slot.

@@ -580,7 +580,7 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
     inline ? '' : 'LINE: `line` is the matching message L#; image goes immediately before it. `paragraph` is 0-based shot order, NOT line. Example: third shot matching L7 uses paragraph:2,line:7; never assign line=1,2,3 by shot order.',
     inline ? '' : imageMin === imageMax
       ? `SHOT COUNT: produce exactly ${imageMax} shot(s) in scenes[].shots (across all scenes).`
-      : `SHOT COUNT: produce between ${imageMin} and ${imageMax} shots in scenes[].shots (across all scenes). Prefer the count that fits the message; never fewer than ${imageMin} or more than ${imageMax}.`,
+      : `SHOT COUNT: choose between ${imageMin} and ${imageMax} shots in scenes[].shots (across all scenes) as appropriate, independently of message length.`,
     naturalBaseSystemMessage(naturalMode),
     gazeRule(card.look_key === true),
     SHOT_PROPS_RULE,

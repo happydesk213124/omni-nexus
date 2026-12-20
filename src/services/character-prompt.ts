@@ -12,7 +12,7 @@ export async function characterPrompt(shape: 'single' | 'batch' | 'scene' = 'bat
       ? 'Return {"new_characters":[...]} only, including named costumes when applicable. No scenes.'
       : 'Return new or incomplete character records in new_characters alongside the requested scenes.';
   const underwear = shape !== 'single' && getConfig().card.underwear_enabled
-    ? `\n\nnew_characters[] and costumes[]${shape === 'scene' ? ' (incl. new_costumes[].costumes[])' : ''}: underwear_top (bra), underwear_bottom (panties/briefs). Infer when appropriate. attire/bottoms = outer clothes only. When visible by design, add "bra strap" to attire or "visible through clothes" to the matching attire/bottoms.`
+    ? `\n\nnew_characters[] and costumes[]${shape === 'scene' ? ' (incl. new_costumes[].costumes[])' : ''}: underwear_top (bra), underwear_bottom (panties/briefs). Infer when appropriate. attire/bottoms = outer clothes only. Whenever it would look natural with the outfit, feel free to add "bra strap" to attire, "visible through clothes" to the matching attire/bottoms, or both.`
     : '';
   // 부위별 칸 and 성 · 이름 · 표기: placed here, after the prompt, so a user's rewritten character rules get them too
   // (body-llm.ts, name-llm.ts).
