@@ -40,6 +40,7 @@ test('history tiles reload their own tags, delete from the right, and 불러오�
             return { ...base, ...prompts[id] };
           }
           if (path.endsWith('/history')) return { ok: true, cards: [{ id: 'img', seed: 1 }, { id: 'img_r1', seed: 2 }] };
+          if (path.endsWith('/studio-generate')) return { ok: true, image_data_url: url, seed: 42, card: { id: 'generated' } };
           if (path.endsWith('/history-delete')) return id === 'img'
             ? { ok: false, error: { code: 'in_chat', message: '채팅에 걸린 이미지는 지울 수 없습니다.' } } : { ok: true, deleted: 1 };
           if (path === '/v1/cards/nai-from-image') return { ...base, main_prompt: 'masterpiece, best style, park', characters: [
@@ -102,6 +103,34 @@ test('history tiles reload their own tags, delete from the right, and 불러오�
     await page.waitForFunction(() => document.querySelectorAll('#hgrid .hitem').length === 1);
     assert.equal(await page.locator('#hcount').innerText(), '1');
 
+    await page.locator('#charTabsBar .whotab').first().click();
+    await page.locator('[data-foldhit="po"]').click();
+    const boxState = () => page.locator('#panel').evaluate(panel => [
+      panel.querySelector('[data-c="tags"]')?.style.height, panel.scrollTop,
+      panel.querySelector('[data-sec="po"]')?.classList.contains('fold')
+    ]);
+    await page.locator('#panel').evaluate(panel => {
+      panel.querySelector('[data-c="tags"]').style.height = '950px';
+      panel.scrollTop = 105;
+    });
+    const resized = await boxState();
+    assert.deepEqual(resized, ['950px', 105, true]);
+    await page.locator('#tabsBar .whotab').click();
+    await page.locator('#charTabsBar .whotab').first().click();
+    assert.deepEqual(await boxState(), resized);
+    const loads = () => window.requests.filter(r => r.path.endsWith('/nai-prompt')).length;
+    const previous = await page.evaluate(loads);
+    await tiles.first().click();
+    await page.waitForFunction(n => window.requests.filter(r => r.path.endsWith('/nai-prompt')).length > n
+      && !document.querySelector('#hgrid .loading'), previous);
+    assert.match(await page.locator('#charTabsBar .on').innerText(), /하나/);
+    assert.deepEqual(await boxState(), resized);
+    const liveEditor = await page.locator('[data-c="tags"]').elementHandle();
+    await page.locator('#gen').click();
+    await page.waitForFunction(() => document.querySelector('#hcount').textContent === '2');
+    assert.ok(await liveEditor.evaluate(el => el.isConnected));
+    assert.deepEqual(await boxState(), resized);
+
     // 불러오기 beside 저장: a local file's metadata, with the file name, fills C1/C2 and the preset.
     const save = await page.locator('#save').boundingBox(), load = await page.locator('#load').boundingBox();
     assert.ok(Math.abs(load.y - save.y) < 2 && load.x > save.x, '불러오기 sits right after 저장');
@@ -111,6 +140,9 @@ test('history tiles reload their own tags, delete from the right, and 불러오�
     assert.equal(sent.file_name, 'inxshot_scene_c47c6-ae47.png', 'the file name goes along (its cast ids)');
     await page.waitForFunction(() => /C1 민아/.test(document.querySelector('#charTabsBar')?.textContent || ''));
     assert.match(await charTabs(), /C1 민아[\s\S]*C2 하나/, 'people saved under another scope still find their roster rows');
+    assert.match(await page.locator('#charTabsBar .on').innerText(), /C2 하나/);
+    assert.deepEqual(await boxState(), resized);
+    await page.locator('#tabsBar .whotab').click();
     assert.equal(await page.locator('[data-m="presetName"]').inputValue(), '프리셋P');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

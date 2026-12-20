@@ -5,6 +5,7 @@ import { resolveCharacter } from '../domain/character/roster.ts';
 import { nudeForbidden } from '../domain/character/tags';
 import type { CharacterInput } from '../domain/character/identity.ts';
 import { peelMain, peelStudioCharFields, splitStudioCostume } from './peel.ts';
+import { createPanelMemory, rememberSelection } from './panel-memory';
 import {
   CHAR_SLOTS,
   assemble,
@@ -267,6 +268,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
   document.body.append(root);
 
   const state = emptyState();
+  const replacePanel = createPanelMemory(state);
   state.cardId = cardId;
   state.sessionId = sessionId;
   state.characterId = characterId;
@@ -444,6 +446,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
   }
 
   function applyNaiPayload(nai: Record<string, unknown>): void {
+    const restoreSelection = rememberSelection(state);
     hydrateFromNai({
       state,
       nai,
@@ -451,6 +454,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
       rosterPayload,
       card: rec,
     });
+    restoreSelection();
     relabel();
     renderAll();
   }
@@ -961,9 +965,9 @@ export async function openTagStudio(card: unknown): Promise<void> {
 
   function renderPanel(): void {
     const t = state.tabs.find((x) => x.id === state.active) || state.tabs[0];
-    const hostEl = $('#panel');
+    const hostEl = $('#panel') as HTMLElement | null;
     if (!hostEl || !t) return;
-    hostEl.innerHTML = t.kind === 'main' ? panelMain() : t.kind === 'llm' ? panelLlm() : panelChar(t.id);
+    replacePanel(hostEl, t.kind === 'main' ? panelMain() : t.kind === 'llm' ? panelLlm() : panelChar(t.id));
   }
 
   function renderHistory(): void {
@@ -1700,6 +1704,15 @@ export async function openTagStudio(card: unknown): Promise<void> {
     }
   }
 
+  // New pixels and dimensions don't replace the prompt. Keep the live editor and its undo stack.
+  function renderImageResult(): void {
+    const settings = $('#panel [data-sec="gset"] > .c, #panel [data-sec="gs"] > .c');
+    if (settings) settings.innerHTML = genSettings();
+    renderDots();
+    renderPeek();
+    renderHistory();
+  }
+
   async function generate(opts: { quiet?: boolean } = {}): Promise<void> {
     if (state.busy) return;
     if (state.coordMode === 'ai' && !opts.quiet) {
@@ -1725,7 +1738,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
       state.history.unshift({ url, seed, id: cleanText(saved.id, 80) });
       state.historySel = 0;
       await showImage(url);
-      renderAll();
+      renderImageResult();
     } catch (err) {
       stopLoop();
       toast(String((err as Error).message || err));
@@ -1765,7 +1778,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
       state.history.unshift({ url, id, seed:Number(saved.seed) || 0 });
       state.historySel = 0;
       await showImage(url);
-      renderAll();
+      renderImageResult();
       toast('PNG 원본을 받았습니다 · 저장하면 채팅 이미지가 교체됩니다.');
       void refreshQuota();
     } catch (err) { toast(String((err as Error).message || err)); }
@@ -1795,7 +1808,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
       state.history.unshift({ url, id, seed:Number(saved.seed) || 0 });
       state.historySel = 0;
       await showImage(url);
-      renderAll();
+      renderImageResult();
       toast('업스케일 완료 · 저장하면 채팅 이미지가 교체됩니다.');
       void refreshQuota();
     } catch (err) { toast(String((err as Error).message || err)); }
@@ -2194,7 +2207,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
       const fold = t.closest('[data-foldhit]');
       if (fold instanceof HTMLElement && !t.closest('[data-foldhit] select, [data-foldhit] button, [data-foldhit] textarea')) {
         const id = fold.dataset.foldhit || '';
-        state.fold[id] = !state.fold[id];
+        state.fold[id] = !fold.parentElement?.classList.contains('fold');
         fold.parentElement?.classList.toggle('fold', !!state.fold[id]);
         void persistCard({ studio_folds: { ...state.fold } }).catch(() => {});
         return;
