@@ -34,6 +34,12 @@ export function withoutPovTags(tags: unknown): string {
   return splitTagTokens(tags).filter(t => !/^(?:[\d.]+::)?(?:pov\b|first[-_ ]person\b)/i.test(t.trim())).join(', ');
 }
 
+/** A visible viewer already carries the camera cue. Leave other camera tags and user style alone. */
+export function povCamera(text: string, viewer: string): string {
+  if (!viewer || viewer === 'pov') return text;
+  return splitTagTokens(text).filter(tag => !/^(?:[\d.]+::)?pov(?:::)?$/i.test(tag.trim())).join(', ');
+}
+
 /** The first marked person owns this camera. Other people retain their own framing. */
 export function oneViewpoint<T extends ViewActor>(cast: T[], enabled: boolean): T[] {
   let taken = !enabled;

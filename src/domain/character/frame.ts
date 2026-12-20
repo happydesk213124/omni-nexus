@@ -159,6 +159,14 @@ export function showsSpot(frame: Frame | null, spot: FrameSpot): boolean {
 
 const word = (value: unknown): string => cleanText(value, 60).toLowerCase().replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();
 
+// Accept the compact wording some taggers copy from the finished POV prompt.
+function frameWords(value: unknown): string[] {
+  const tokens = (Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,+/&;|]/) : []).map(word).filter(Boolean);
+  const parts = tokens.flatMap(t => t.endsWith(' pov') ? [t.slice(0, -4), 'pov'] : [t]);
+  if (!parts.some(t => POV_WORDS.has(t))) return parts;
+  return parts.flatMap(t => t.replace(/^only (?=hands?|feet|foot|legs?|thighs?|penis|crotch|mouth)\b/, '').split(' and '));
+}
+
 /**
  * An answer to "what of them shows". `decided` false: the source says nothing of it, and the next one is asked.
  * `frame` null with `decided` true: all of them shows, said outright (`full`), and nothing further is asked.
@@ -170,7 +178,7 @@ const isFrame = (value: unknown): value is Frame => !!value && typeof value === 
 /** A shot character's `frame` field as an answer. A frame already worked out (resolveView) is passed through. */
 export function decideFrame(value: unknown): FrameDecision {
   if (isFrame(value)) return { decided: true, frame: value };
-  const words = (Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,+/&;|]/) : []).map(word).filter(Boolean);
+  const words = frameWords(value);
   if (!words.some(w => BACK_WORDS.has(w) || POV_WORDS.has(w) || NAME_WORDS[w])) return UNDECIDED;
   return { decided: true, frame: frameOf(words) };
 }
@@ -181,7 +189,7 @@ export function decideFrame(value: unknown): FrameDecision {
  */
 export function frameOf(value: unknown): Frame | null {
   if (isFrame(value)) return value;
-  const words = (Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,+/&;|]/) : []).map(word).filter(Boolean);
+  const words = frameWords(value);
   if (!words.length) return null;
   const names: FrameName[] = [];
   let back = false, pov = false;
@@ -336,7 +344,9 @@ export function framingTags(frame: Frame | null, caption = ''): string {
 export function dropFramePov(characters: Array<{ frame?: unknown }> | null | undefined): void {
   for (const character of characters || []) {
     if (typeof character.frame !== 'string') continue;
-    character.frame = character.frame.split(/[,+/&;|]/).map(part => part.trim()).filter(part => part && !POV_WORDS.has(word(part))).join(', ');
+    if (frameOf(character.frame)?.pov || /\bpov\b/i.test(character.frame)) {
+      character.frame = frameWords(character.frame).filter(part => !POV_WORDS.has(part)).join(', ');
+    }
   }
 }
 

@@ -130,7 +130,7 @@ test('inline comic POV tags reach the image request even when the model ignores 
     const request=f.host.naiRequests.find(r=>r.kind==='generate').body;
     assert.equal(request.parameters.v4_prompt.caption.char_captions.length,cuts.length);
     assert.equal(request.input.match(/warm light/g)?.length,cuts.length);
-    assert.equal(request.input.match(/pov hands/g)?.length,cuts.length);
+    assert.equal(request.input.match(/only hands pov/g)?.length,cuts.length);
   }
 });
 
@@ -153,7 +153,7 @@ test('comic blocks carry the last stated cut outfit forward without changing ear
   await f.commit(ids[0],{job_ids:ids});
   for(const id of ids)await f.wait(id,j=>j.state==='done');
   assert.match(captions[1][1],/bottomless/);
-  assert.match(captions[1][0],/3::upper body::, 4::face focus::/);
+  assert.match(captions[1][0],/2::upper body::, 3::face focus::/);
   assert.doesNotMatch(captions[1][0],/bottomless|thighs|pussy|skirt/);
   assert.match(captions[0][0],/black skirt/);
   assert.match(captions[0][1],/1\.5::partially bottomless::/);

@@ -181,7 +181,7 @@ export function wearTagsForWearState(
   // Replace both cues before conditional rules can expand "partially bottomless" into "bottomless".
   const bottom = !shows.lower || wear.bottom === 'on' ? ''
     : wear.bottom === 'torn' ? joinTags(TORN_BOTTOM, pussy)
-    : shows.upperCrop ? '3::upper body::, 4::face focus::'
+    : shows.upperCrop ? '2::upper body::, 3::face focus::'
     : wear.bottom === 'off' ? joinTags('2::bottomless::', pussy, penis, anus)
       : joinTags(HALF_BOTTOM_TAGS, pussy ? '2::pussy::' : '', penis, anus);
   const exposed = (wear.top === 'half' && shows.upper) || (wear.bottom === 'half' && shows.lower);

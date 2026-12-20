@@ -10,7 +10,7 @@ import { garmentDetails, layerFilter, layers, outerCue } from './underwear';
 import { cleanText, joinTags, splitTagTokens } from '../../core/util/text.ts';
 import type { ShotCharacter } from '../../core/types.ts';
 import { expandBaseTokens, resolveCostumeWear } from './costume.ts';
-import { dressView, frameOf, lookSpot, wornInFrame, type Frame, type FramePart } from './frame.ts';
+import { frameOf, lookSpot, wornInFrame, type Frame, type FramePart } from './frame.ts';
 import { HALF_BOTTOM_TAGS, halfTopTags, TORN_TOP, TORN_BOTTOM, resolveWearState, wearOf, type WearState } from './wear-state.ts';
 import { actsInView, withoutPostures } from './act-tags.ts';
 import { normalizeGender, type CharacterInput } from './identity.ts';
@@ -43,74 +43,89 @@ function partTag(items: string[], who: string, part: string): string {
   return !worn.length && !who && part === 'hands' ? 'pov hands' : ['pov', ...worn, who, part].filter(Boolean).join(' ');
 }
 
-// A waist crop can include the waistband without asking the model to draw legs.
-function bodyTags(stored: CharacterInput | null | undefined, char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWear>,
+// Combine isolated parts before adding POV. An independent POV cue can widen a tight crop.
+function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWear>,
   frame: Frame | null, hands: boolean, who: string, outer: WearState, inner: ReturnType<typeof layers>,
-  keep: (items: string[]) => string[], minor: boolean, filterLayers: ReturnType<typeof layerFilter>): string[] {
-  const state = inner.state;
-  const halves = wearOf(state);
+  keep: (items: string[]) => string[], minor: boolean, filterLayers: ReturnType<typeof layerFilter>, explicitPenis: boolean): string[] {
   const top = expandBaseTokens(char.attire, worn.attire) || worn.attire;
   const bottoms = expandBaseTokens(char.bottoms, worn.bottoms) || worn.bottoms;
-  const on = (part: FramePart): string[] => {
+  const spots = frame?.only?.get('lower');
+  const torso = frame?.parts.has('upper'), legs = frame?.parts.has('lower') && !spots;
+  const wide = torso || legs;
+  const halves = wearOf(inner.state), clothes = wearOf(outer);
+  const details: string[] = [], result: string[] = [];
+  const slot = (key: 'hands' | 'upper_body' | 'lower_body' | 'shoes') => splitTagTokens(cleanText(worn[key], 400));
+  function part(items: string[], label: string): void {
+    const kept = keep(items);
+    if (wide) { result.push(partTag(kept, who, label)); return; }
+    const mods = [...new Set(kept.flatMap(words))];
+    // "slim legs" already names the part.
+    const named = mods.some(t => t.toLowerCase().endsWith(' ' + label));
+    details.push(named ? mods.join(' ') : [...mods, mods.length ? who : '', label].filter(Boolean).join(' '));
+  }
+  function on(p: FramePart): string[] {
     if (outer === 'completely') return [];
-    const view: Frame = { names: [], parts: new Set([part]), back: false, pov: true };
+    const view: Frame = { names: [], parts: new Set([p]), back: false, pov: true };
     const tags = joinTags(wornInFrame(bottoms, 'lower', view), wornInFrame(top, 'upper', view));
-    if (part !== 'upper' && part !== 'lower') return splitTagTokens(tags);
-    const visible = !minor && !!frame?.parts.has(part) && !frame.only?.has(part);
-    return splitTagTokens(garmentDetails(filterLayers(tags), part === 'upper' ? 'top' : 'bottom', inner, visible));
-  };
-  // partTag strips weights from garment names. Keep the weighted cue beside the visible part.
-  const garment = (part: 'upper' | 'lower', label: string, extra: string[] = []): string => {
-    const upper = part === 'upper', half = upper ? halves.top : halves.bottom;
-    const layer = upper ? inner.top : inner.bottom;
-    const side = upper ? 'top' : 'bottom';
-    const outerTag = layer ? outerCue(outer, side) : '';
-    if (layer && label === 'waist') return outerTag;
-    if (layer && frame?.only?.has(part) && label !== 'hips') return partTag(keep(extra), who, label);
-    const items = layer ? [...(wearOf(outer)[side] === 'off' ? [] : on(part)), ...splitTagTokens(layer)]
-      : half === 'off' ? [state === 'completely' ? 'nude' : upper ? 'topless' : 'bottomless'] : on(part);
-    const cue = half === 'torn' ? (upper ? TORN_TOP : TORN_BOTTOM) : half === 'half' ? (upper ? halfTopTags(who === 'girl') : HALF_BOTTOM_TAGS) : '';
-    const cueOnly = label === 'waist' && frame?.names.includes('upper') && (half === 'half' || half === 'torn');
-    const kept = cueOnly ? [] : keep([...items, ...extra]);
-    if (label === 'waist' && !kept.length && !cue) return '';
-    return joinTags(partTag(kept, who, label), outerTag, cue);
-  };
-  const slot = (key: 'lower_body' | 'shoes'): string[] => splitTagTokens(cleanText(stored?.[key], 400));
-  const result: string[] = [];
+    if (p !== 'upper' && p !== 'lower') return splitTagTokens(tags);
+    const visible = !minor && !!frame?.parts.has(p) && !frame.only?.has(p);
+    return splitTagTokens(garmentDetails(filterLayers(tags), p === 'upper' ? 'top' : 'bottom', inner, visible));
+  }
+  function garment(side: 'top' | 'bottom', label: string, extra: string[]): void {
+    const upper = side === 'top', half = halves[side];
+    const items = clothes[side] === 'off' ? [] : on(upper ? 'upper' : 'lower');
+    if (inner[side]) items.push(...splitTagTokens(inner[side]));
+    else if (half === 'off' && wide) items.push(inner.state === 'completely' ? 'completely nude' : upper ? 'topless' : 'bottomless');
+    part([...items, ...extra], label);
+    if (inner[side]) result.push(outerCue(outer, side));
+    if (half === 'torn') result.push(upper ? TORN_TOP : TORN_BOTTOM);
+    if (half === 'half') result.push(upper ? halfTopTags(who === 'girl') : HALF_BOTTOM_TAGS);
+  }
+
   if (hands) {
-    const details = outer === 'completely' ? [] : splitTagTokens(cleanText(worn.hands, 400));
-    result.push(partTag(keep([...details, ...on('hands')]), who, 'hands'));
+    const fingers = slot('hands').filter(t => outer !== 'completely' || /\b(?:fingers?|nails?|fingernails?|palms?|claws?)\b/i.test(t));
+    part([...fingers, ...on('hands')], 'hands');
   }
-  if (!frame) return result;
-  if (frame.parts.has('upper')) result.push(garment('upper', 'torso'));
-  const spots = frame.only?.get('lower');
-  if (frame.parts.has('lower') && (!spots || spots.has('thighs'))) {
-    result.push(garment('lower', spots ? 'thighs' : 'legs', slot('lower_body')));
-  } else if (frame.parts.has('upper') && !frame.parts.has('lower') && dressView(frame, 'wear')?.parts.has('lower')) {
-    result.push(garment('lower', 'waist'));
+  if (wide) {
+    const build = splitTagTokens(worn.appearance).filter(t => /^(?:slender|slim|muscular|athletic|petite|lean|chubby|toned|skinny|plump|athletic build|delicate build)$/i.test(t));
+    const upper = [...build, ...slot('upper_body')];
+    const lower = slot('lower_body').filter(t => !HAS_PENIS.test(t));
+    if (torso && legs && inner.state === 'completely') {
+      part(['completely nude', ...upper, ...lower], 'body');
+    } else {
+      if (torso) garment('top', 'torso', upper);
+      if (legs) garment('bottom', 'legs', lower);
+      // An intact waistband can show at the edge, but never ask for an off-screen undress state.
+      else if (frame?.names.includes('upper') && clothes.bottom === 'on') {
+        const waist = on('lower');
+        if (waist.length) part(waist, 'waist');
+      }
+    }
   }
-  if (inner.bottom && (spots?.has('genitals') || spots?.has('ass'))) {
-    result.push(garment('lower', 'hips'));
+  if (spots?.has('thighs')) {
+    const traits = slot('lower_body').filter(t => /\b(?:legs?|knees?|calves|thighs?)\b/i.test(t));
+    part([...(clothes.bottom === 'off' ? [] : on('lower')), ...traits], /\blegs?\b/i.test(String(char.frame)) ? 'legs' : 'thighs');
   }
-  if (frame.parts.has('feet')) result.push(partTag(keep([...on('feet'), ...(outer === 'completely' ? [] : slot('shoes'))]), who, 'feet'));
+  if (explicitPenis && !wide) details.push('penis');
+  if (spots?.has('genitals') || spots?.has('ass')) {
+    if (!explicitPenis || inner.bottom) garment('bottom', spots.has('ass') ? 'hips' : 'crotch', []);
+    else if (halves.bottom === 'half') result.push(HALF_BOTTOM_TAGS);
+    else if (halves.bottom === 'torn') result.push(TORN_BOTTOM);
+  }
+  if (frame?.parts.has('feet')) part([...on('feet'), ...(outer === 'completely' ? [] : slot('shoes'))], 'feet');
+  if (frame?.names.includes('mouth')) {
+    const looks = splitTagTokens(joinTags(worn.face, worn.appearance, worn.attire, worn.accessories))
+      .filter(tag => lookSpot(tag) === 'mouth' || /\blipstick\b/i.test(tag));
+    const verbs = splitTagTokens(joinTags(char.pose, char.action, char.left_hand, char.right_hand, char.source, char.mutual, char.mouth_expression));
+    part(looks, 'lips');
+    if (verbs.some(tag => TONGUE.test(tag))) part([], 'tongue');
+  }
+  if (details.length) result.unshift('only ' + details.join(' and ') + ' pov');
   return result;
 }
 
 // What the viewpoint person does with their tongue: their own verbs only (a `target` verb is done to them).
 const TONGUE = /\b(?:tongue|tongues|licking|licks?|french kiss(?:ing)?)\b/i;
-
-/**
- * Their lips, and their tongue when they use it, when the frame the tagger wrote shows their mouth (`mouth, pov`:
- * they kiss or lick someone): what of their looks sits on the mouth (red lips, fangs, lipstick) bound into the lips'
- * tag. Nothing else of their face goes: no eyes, no hair, no expression.
- */
-function mouthOf(stored: CharacterInput | null | undefined, char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWear>, said: Frame | null, who: string, keep: (items: string[]) => string[]): string[] {
-  if (!said?.names.includes('mouth')) return [];
-  const looks = splitTagTokens(joinTags(cleanText((stored as Record<string, unknown> | null | undefined)?.face, 400), cleanText(worn.appearance ?? stored?.appearance, 4000), cleanText(worn.attire, 4000), cleanText(worn.accessories, 4000)))
-    .filter(tag => lookSpot(tag) === 'mouth' || /\blipstick\b/i.test(tag));
-  const verbs = splitTagTokens(joinTags(char.pose, char.action, char.left_hand, char.right_hand, char.source, char.mutual, char.mouth_expression)).map(tag => tag.replace(PREFIX, ''));
-  return [partTag(keep(looks), who, 'lips'), verbs.some(tag => TONGUE.test(tag)) ? partTag([], who, 'tongue') : ''].filter(Boolean);
-}
 
 /**
  * What of the viewpoint person goes into the main prompt. Their own caption would carry `source#grab`; here it is
@@ -137,7 +152,7 @@ export function viewpointMainTags(
   const acts = splitTagTokens(filterLayers(joinTags(char.pose, char.left_hand, char.right_hand, char.action, char.source, char.target, char.mutual)))
     .map(tag => tag.replace(PREFIX, '').trim()).filter(Boolean)
     // `pov hands` the tagger wrote is said by the hands' own tag.
-    .filter(tag => !/^pov hands?$/i.test(tag));
+    .filter(tag => !/^pov(?: hands?)?$/i.test(tag));
   // What of them the shot shows: their frame (`hands, pov`, `lower, pov`), or the older list (hands, and the hips when
   // it names what is there). Their own tags are read against it as anyone's are: no face, no posture.
   const said = frameOf(char.frame), old = povParts(char.pov);
@@ -148,12 +163,15 @@ export function viewpointMainTags(
   const view: Frame = { names: [], parts, back: false, pov: true };
   // 성기 칸 · 직접 입력: the typed tags go with `penis` (looks-fields.ts `penisTags`); for someone drawn as under 18 only
   // a size is read, which the guard below takes out.
-  const size = (characterIsUnderage(stored, char, underageRules(options)) ? normalizePenisSize(stored?.penis_size) : penisTags(stored?.penis_size)) || 'penis';
+  const size = (minor ? normalizePenisSize(worn.penis_size) : penisTags(worn.penis_size)) || 'penis';
   const own = splitTagTokens(withoutPostures(actsInView(acts.join(', '), view))).map(tag => tag.toLowerCase() === 'penis' ? size : tag);
-  // Between the legs only when the shot says it is in the picture: the older list names it, or their action does.
-  const shown = old?.has('penis') === true || own.some(tag => HAS_PENIS.test(tag));
-  const tags = joinTags('pov', ...bodyTags(stored, char, worn, said, parts.has('hands'), who, state, inner, keep, minor, filterLayers),
-    ...mouthOf(stored, char, worn, said, who, keep), ...own, ...keep(splitTagTokens(filterLayers(expandBaseTokens(char.accessories, '')))), !inner.bottom && shown && !own.some(tag => HAS_PENIS.test(tag)) ? size : '');
+  const covered = inner.details?.bottom && wearOf(inner.state).bottom === 'on';
+  const explicit = !minor && !covered && said?.names.includes('genitals') === true
+    && /\bpenis\b/i.test(String(char.frame)) && (who === 'boy' || !!worn.penis_size);
+  const shown = explicit || old?.has('penis') === true || own.some(tag => HAS_PENIS.test(tag));
+  const visible = joinTags(...bodyTags(char, worn, said, parts.has('hands'), who, state, inner, keep, minor, filterLayers, explicit));
+  const tags = joinTags(visible || 'pov', ...own, ...keep(splitTagTokens(filterLayers(expandBaseTokens(char.accessories, '')))),
+    !minor && !covered && shown && (explicit || !own.some(tag => HAS_PENIS.test(tag))) ? size : '');
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 미성년으로 그려지는 시점 인물은 메인 프롬프트에서도 노출 태그를 뺀다 (underage.ts).
   // ╚══════════════════════════════════════════════════════════════════════════╝

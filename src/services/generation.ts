@@ -39,7 +39,7 @@ import { linesSayUnderage, underageRules, withoutExposureTags } from '../domain/
 import { applyTagRules, type RuleContext } from '../domain/tagging/tag-rules';
 import { castHasMinor } from './cast-ids';
 import { withGaze } from '../domain/character/gaze';
-import { oneViewpoint, overShoulder, withoutPovTags } from '../domain/character/pov';
+import { oneViewpoint, overShoulder, povCamera, withoutPovTags } from '../domain/character/pov';
 import { isViewpoint, viewpointMainTags } from '../domain/character/pov-hands';
 import { comicGenOn } from '../domain/comic/kind';
 import { decideFrame, resolveView, framingTags, withoutBodySpots } from '../domain/character/frame';
@@ -351,7 +351,7 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   // joinTags must not split N::1girl, 1boy:: (see splitTagTokens).
   const location = weightLocationTags(shot.location, card.location_tag_weight);
   // Not part of `setup`: a reroll is handed the saved setup back, and these are made again from the shot each time.
-  let body = joinTags(stylePos, location, natural, setup, viewerTags, fixedPos);
+  let body = joinTags(stylePos, location, natural, povCamera(setup, viewerTags), viewerTags, fixedPos);
   if (personMode !== 'off') {
     body = stripPersonCountTags(body);
     setup = stripPersonCountTags(setup);
@@ -528,7 +528,7 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
     const viewer = cut.characters.find(char => viewers.includes(char));
     const pov = viewer ? viewpointMainTags(storedOf(viewer), viewer, card, minor) : '';
     const base = overShoulder(cut.base) ? withoutPovTags(cut.base) : cut.base;
-    return { ...originalCuts[index]!, base: joinTags(framing, base, pov) };
+    return { ...originalCuts[index]!, base: joinTags(framing, povCamera(base, pov), pov) };
   });
   const layout = stripComicStyleWords(cutLines.length
     ? synthesizeLayout(cutLines, card.comic_natural_supplement === true)
