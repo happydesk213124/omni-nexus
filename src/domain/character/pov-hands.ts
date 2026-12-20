@@ -1,4 +1,4 @@
-import { layerFilter, layers, outerCue } from './underwear';
+import { garmentDetails, layerFilter, layers, outerCue } from './underwear';
 /**
  * The viewpoint person of a pov shot is no character of the picture. Sent as one (`boy`, at the bottom edge), the
  * model draws a body for them however little of their looks goes along: NovelAI draws what it is given. So they get
@@ -45,7 +45,7 @@ function partTag(items: string[], who: string, part: string): string {
 
 // A waist crop can include the waistband without asking the model to draw legs.
 function bodyTags(stored: CharacterInput | null | undefined, char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWear>,
-  frame: Frame | null, hands: boolean, who: string, outer: WearState, inner: ReturnType<typeof layers>, keep: (items: string[]) => string[]): string[] {
+  frame: Frame | null, hands: boolean, who: string, outer: WearState, inner: ReturnType<typeof layers>, keep: (items: string[]) => string[], minor: boolean): string[] {
   const state = inner.state;
   const halves = wearOf(state);
   const top = expandBaseTokens(char.attire, worn.attire) || worn.attire;
@@ -53,7 +53,10 @@ function bodyTags(stored: CharacterInput | null | undefined, char: ShotCharacter
   const on = (part: FramePart): string[] => {
     if (outer === 'completely') return [];
     const view: Frame = { names: [], parts: new Set([part]), back: false, pov: true };
-    return splitTagTokens(joinTags(wornInFrame(bottoms, 'lower', view), wornInFrame(top, 'upper', view)));
+    const tags = joinTags(wornInFrame(bottoms, 'lower', view), wornInFrame(top, 'upper', view));
+    if (part !== 'upper' && part !== 'lower') return splitTagTokens(tags);
+    const visible = !minor && !!frame?.parts.has(part) && !frame.only?.has(part);
+    return splitTagTokens(garmentDetails(tags, part === 'upper' ? 'top' : 'bottom', inner, visible));
   };
   // partTag strips weights from garment names. Keep the weighted cue beside the visible part.
   const garment = (part: 'upper' | 'lower', label: string, extra: string[] = []): string => {
@@ -148,7 +151,7 @@ export function viewpointMainTags(
   const own = splitTagTokens(withoutPostures(actsInView(acts.join(', '), view))).map(tag => tag.toLowerCase() === 'penis' ? size : tag);
   // Between the legs only when the shot says it is in the picture: the older list names it, or their action does.
   const shown = old?.has('penis') === true || own.some(tag => HAS_PENIS.test(tag));
-  const tags = joinTags('pov', ...bodyTags(stored, char, worn, said, parts.has('hands'), who, state, inner, keep),
+  const tags = joinTags('pov', ...bodyTags(stored, char, worn, said, parts.has('hands'), who, state, inner, keep, minor),
     ...mouthOf(stored, char, worn, said, who, keep), ...own, ...keep(splitTagTokens(filterLayers(expandBaseTokens(char.accessories, '')))), !inner.bottom && shown && !own.some(tag => HAS_PENIS.test(tag)) ? size : '');
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 미성년으로 그려지는 시점 인물은 메인 프롬프트에서도 노출 태그를 뺀다 (underage.ts).

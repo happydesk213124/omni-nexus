@@ -1,4 +1,4 @@
-import { layerFilter, layers, outerCue } from './underwear';
+import { garmentDetails, layerFilter, layers, outerCue } from './underwear';
 /**
  * Tag classification: body vs clothes+jewelry vs weapons/props, plus person-count
  * tags for a shot's cast.
@@ -751,7 +751,8 @@ function composeCaption(
   // 성기 칸 · 직접 입력 (looks-fields.ts `penisTags`): the typed tags go with `penis`. Never for someone drawn as under
   // 18, nor beside one: only a size is read there, as it always was, and the guard takes it out with the rest (a typed
   // word the guard's list does not know would otherwise stay in the line).
-  const typedPenis = options.beside_minor === true || characterIsUnderage(stored, shot, underageRules(options)) ? normalizePenisSize : penisTags;
+  const guarded = options.beside_minor === true || characterIsUnderage(stored, shot, underageRules(options));
+  const typedPenis = guarded ? normalizePenisSize : penisTags;
   const savedPenis = typedPenis(stored?.penis_size);
   // What of them the picture shows (frame.ts `resolveView`), decided once and here: the `frame` the tagger wrote, or
   // the framing tags among their own tags (`upper body`, `from behind`). A caller that knows more (the shot's camera,
@@ -824,7 +825,9 @@ function composeCaption(
   const faceOnly = frame?.names.some(name => name === 'face' || name === 'faceFocus')
     && [...frame.parts].every(part => part === 'face' || part === 'hair');
   const faceWear = { on: '', half: halfTopTags(gender === 'f'), torn: TORN_TOP, off: 'nude' };
-  const wear = joinTags(wearTagsForWearState(joinTags(filterLayers(wornAttire), filterLayers(wornBottoms),
+  const wear = joinTags(wearTagsForWearState(joinTags(
+    garmentDetails(filterLayers(wornAttire), 'top', inner, !guarded && showsWhole(frame, 'upper')),
+    garmentDetails(filterLayers(wornBottoms), 'bottom', inner, !guarded && (shows.genitals || showsSpot(frame, 'ass'))),
     showsWhole(frame, 'upper') ? inner.top : '', showsSpot(frame, 'genitals') || showsSpot(frame, 'ass') ? inner.bottom : ''), wearState, gender, penis, !seenOnly, shows, body),
     inner.top && (shows.upper || faceOnly) ? outerCue(outer, 'top') : '',
     inner.bottom && shows.lower ? outerCue(outer, 'bottom') : '',

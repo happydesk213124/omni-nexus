@@ -801,6 +801,40 @@ test('registered underwear replaces removed garments across illustrations, comic
   assert.doesNotMatch(both, /nude|bottomless|topless|nipples|pussy|white shirt|black skirt/);
 });
 
+test('design cues use only the worn layer on the visible side in illustrations, comics and POV', () => {
+  const person = { ...woman, attire:'blouse, bra strap, visible through clothes', bottoms:'skirt, visible through clothes',
+    underwear_top:'red lace bra', underwear_bottom:'blue briefs' };
+  const on = { underwear_enabled:true };
+  for (const render of [caption, api.composeComicSlotCaption, api.viewpointMainTags]) {
+    const at = (frame, underwear, options = on) => render(person, {
+      frame:frame + (render === api.viewpointMainTags ? ', pov' : ''), underwear, wear_state:'clothed'
+    }, options);
+    const top = at('upper','both');
+    assert.match(top, /red lace bra strap/);
+    assert.match(top, /visible through clothes/);
+    if (render !== api.viewpointMainTags) assert.ok(tags(top).includes('red lace bra'), top);
+    assert.doesNotMatch(top,/blue briefs/);
+    const bottom = at('lower','both');
+    assert.match(bottom,/blue briefs/);
+    assert.doesNotMatch(bottom,/bra strap|red lace bra/);
+    assert.doesNotMatch(at('upper','bottom'), /bra|visible through clothes/);
+    assert.doesNotMatch(at('lower','top'), /briefs|visible through clothes/);
+    assert.doesNotMatch(at('hands','both'), /bra|briefs|visible through clothes/);
+    assert.doesNotMatch(at('upper','both',{}), /red lace bra/);
+    const changed = render({...person, costumes:[
+      {name:'default', attire:person.attire, underwear_top:'red lace bra'},
+      {name:'summer', attire:'tank top, bra strap', underwear_top:'navy sports bra'}
+    ]}, {costume:'summer', frame:render === api.viewpointMainTags ? 'upper, pov' : 'upper'}, on);
+    assert.match(changed, /navy sports bra strap/);
+    assert.doesNotMatch(changed, /red lace bra/);
+    assert.match(at('lower','bottom_half'), /panties aside/);
+  }
+  const strap = caption({...person, attire:'blouse, bra_strap'}, {frame:'upper'}, on);
+  assert.ok(tags(strap).includes('red lace bra strap') && !tags(strap).includes('red lace bra'), strap);
+  assert.doesNotMatch(caption(person,{frame:'upper',wear_state:'topless'},on), /strap|visible through clothes/);
+  assert.doesNotMatch(caption(person,{frame:'upper'},{...on,beside_minor:true}),/strap|visible through clothes|red lace bra/);
+});
+
 test('underwear instructions stay private until registered and dressing restores only the changed half', () => {
   const person = { ...woman, underwear_top:'red bra', underwear_bottom:'white panties' };
   assert.equal(api.underwearPrompt([person], false), '');
@@ -861,6 +895,11 @@ test('layered clothing respects visible outer pieces, coverage and crops across 
     assert.match(mixed,/torn top/);
     assert.match(mixed,/torn underwear/);
     assert.match(mixed,/partially bottomless/);
+    assert.match(mixed,/panties aside/);
+    assert.match(draw('bottomless','both_half'), /panties aside/);
+    assert.doesNotMatch(draw('clothed','bottom_half'), /panties aside/);
+    assert.doesNotMatch(draw('bottom_half','both'), /panties aside/);
+    assert.doesNotMatch(draw('bottomless','both_torn'), /panties aside/);
     assert.doesNotMatch(mixed,/white shirt|black skirt/);
     assert.match(draw('bottomless','both_torn'), /torn bottom/);
     assert.doesNotMatch(draw('half','both'), /torn underwear/);

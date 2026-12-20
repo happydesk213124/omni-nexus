@@ -1,5 +1,5 @@
 import type { CharacterRecord } from '../../core/types';
-import { cleanText, splitTagTokens } from '../../core/util/text';
+import { cleanText, joinTags, splitTagTokens } from '../../core/util/text';
 import { parseWearState, TORN_BOTTOM, TORN_TOP, wearFrom, wearOf, type Wear, type WearHalf, type WearState } from './wear-state';
 
 type Person = Partial<CharacterRecord> | null | undefined;
@@ -66,9 +66,41 @@ export function layers(person: Person, shot: { underwear?: unknown } | null | un
   const visible = { top: top ? kept.top : outer.top, bottom: bottom ? kept.bottom : outer.bottom };
   return {
     state: wearFrom(visible),
+    details: {
+      top: kept.top === 'off' ? '' : person?.underwear_top,
+      bottom: kept.bottom === 'off' ? '' : person?.underwear_bottom,
+      bottomAside: kept.bottom === 'half',
+    },
     top: top && kept.top === 'torn' ? top + ', torn underwear' : top,
-    bottom: bottom && kept.bottom === 'torn' ? bottom + ', torn underwear' : bottom,
+    bottom: bottom ? joinTags(bottom, kept.bottom === 'torn' ? 'torn underwear' : kept.bottom === 'half' ? 'panties aside' : '') : '',
   };
+}
+
+// Resolve design cues after filtering the outer garment. A strap alone doesn't show the whole layer.
+export function garmentDetails(text: string, side: keyof Wear, inner: ReturnType<typeof layers>, inView: boolean): string {
+  if (!inner.details || !/strap|visible[ _]through[ _]clothes/i.test(text)) return text;
+  const piece = inner.details[side];
+  let through = false;
+  function expand(tags: string): string {
+    return splitTagTokens(tags).flatMap(tag => {
+      const group = /^(-?\d+(?:\.\d+)?::)([\s\S]*)::$/.exec(tag);
+      if (group) {
+        const kept = expand(group[2]);
+        return kept ? [group[1] + kept + '::'] : [];
+      }
+      const word = tag.toLowerCase().replace(/_/g, ' ');
+      const strap = side === 'top' ? /^bra straps?$/.test(word) : /^panty straps?$/.test(word);
+      const visible = /^(?:(?:bra|panties|underwear) )?visible through clothes$/.test(word);
+      if (!strap && !visible) return [tag];
+      if (!inView || !piece) return [];
+      if (visible) { through = true; return [tag]; }
+      const names = splitTagTokens(piece).map(t => t.replace(/^-?\d+(?:\.\d+)?::|::$/g, ''));
+      const name = names.find(t => /\b(bra|panties|briefs|boxers|thong)$/i.test(t)) || names[0];
+      return name ? [name.replace(/panties$/i, 'panty') + (word.endsWith('s') ? ' straps' : ' strap')] : [];
+    }).join(', ');
+  }
+  const outer = expand(text);
+  return through ? joinTags(outer, piece, side === 'bottom' && inner.details.bottomAside ? 'panties aside' : '') : outer;
 }
 
 // Ignore pieces repeated as action/prop tags. Only the renderer knows which layer is visible.
