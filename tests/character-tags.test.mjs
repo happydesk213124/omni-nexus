@@ -142,6 +142,7 @@ test("emphasizePersonTags wraps by weight", () => {
   assert.equal(normalizePersonTagWeight(-1), 0);
   assert.equal(normalizePersonTagWeight(9), 5);
   assert.equal(emphasizePersonTags("1girl, 1boy", 0), "1girl, 1boy");
+  assert.equal(emphasizePersonTags("1girl, 1boy", 1), "1girl, 1boy");
   assert.equal(emphasizePersonTags("1girl, 1boy", 3), "3::1girl, 1boy::");
   assert.equal(emphasizePersonTags("1girl, 1boy", 5), "5::1girl, 1boy::");
   assert.equal(emphasizePersonTags("1boy", 5), "5::1boy::");

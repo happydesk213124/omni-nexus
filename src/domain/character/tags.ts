@@ -500,12 +500,12 @@ export function normalizePersonTagWeight(value: unknown): number {
   return Math.max(0, Math.min(5, Math.round(n)));
 }
 
-/** Wrap person-count tags in NAI emphasis when weight ≥ 1. Weight 0 → plain. */
+/** Only weights above 1 need an emphasis wrapper. */
 export function emphasizePersonTags(tags: unknown, weight: unknown = 3): string {
   const text = cleanText(tags, 200);
   if (!text) return '';
   const w = normalizePersonTagWeight(weight);
-  if (w <= 0) return text;
+  if (w <= 1) return text;
   return `${w}::${text}::`;
 }
 

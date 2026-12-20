@@ -25,12 +25,12 @@ async function plan(names, settings = {}) {
 
 test('comic counts identities once without removing repeated panel captions or capping cast', async () => {
   const p = await plan(['Alice', 'Bob', '앨리스', 'Bob']);
-  assert.equal(p.meta.person, '1::1girl, 1boy::');
+  assert.equal(p.meta.person, '1girl, 1boy');
   assert.equal(p.meta.characters.length, 4);
 });
 
 test('comic respects solo, disabled count, people mode, and weight', async () => {
-  assert.equal((await plan(['Alice', '앨리스'], { person_tag_solo: true })).meta.person, '1::solo::');
+  assert.equal((await plan(['Alice', '앨리스'], { person_tag_solo: true })).meta.person, 'solo');
   assert.equal((await plan(['Alice', 'Bob'], { person_tag_mode: 'off' })).meta.person, '');
   assert.equal((await plan(['Alice', 'Bob', 'Alice'], { person_tag_mode: 'people', person_tag_weight: 2 })).meta.person, '2::2people::');
   assert.equal((await plan([])).meta.person, '');
