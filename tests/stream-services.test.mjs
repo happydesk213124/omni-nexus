@@ -1542,7 +1542,7 @@ test('a chat request reads its bot once: its rosters and this chat\'s note come 
 });
 
 test('전역 캐릭터는 현재 페르소나만, streaming: the persona heads the list though nobody names them, the other globals are gone even named',async()=>{
-  const f=await fixture();const card=f.api.getConfig().card;Object.assign(card,{stream_inline_tags:true,user_info_persona_only:true});
+  const f=await fixture();const card=f.api.getConfig().card;Object.assign(card,{stream_inline_tags:true,user_info_persona_only:true,pov_mode:true,pov_ratio:50});
   let replacer;risuai.addRisuReplacer=async(type,fn)=>{if(type==='beforeRequest')replacer=fn;};
   await f.api.installInlineTags();
   const looks={appearance:'1girl, blue hair',attire:'school uniform'},read=risuai.getDatabase;
@@ -1557,6 +1557,7 @@ test('전역 캐릭터는 현재 페르소나만, streaming: the persona heads t
     const sent=await replacer([{role:'system',content:'main'},{role:'user',content:'go'}],'model');
     const state=sent.find(m=>String(m.content).startsWith(f.api.INLINE_STATE_MARK))?.content ?? '';
     assert.deepEqual([...state.matchAll(/^- (\S+)/gm)].map(m=>m[1]),['소라','하나'],'an alias finds them; 유리 is named and still out');
+    assert.match(state,/characters\[0\].*\{"name":"소라","frame":"hands, pov"\}/);
     assert.match(state,/- 소라 \(also: 주인공\) — the user's persona, looks saved/);
   } finally {risuai.getDatabase=read;card.user_info_persona_only=false;}
 });

@@ -1,3 +1,4 @@
+import { activePovShare } from '../domain/character/pov-share';
 import { underwearLabel, underwearPrompt } from '../domain/character/underwear';
 import type { CharacterRecord } from '../core/types';
 import { dbg } from '../core/debug';
@@ -179,6 +180,10 @@ export async function inlineTagState(scope: InlineScope): Promise<string> {
   const withCostumes = getConfig().card?.costume === true;
   const uw = getConfig().card.underwear_enabled === true;
   const listed = roster.slice(0, ROSTER_LIMIT), people = listed.map(char => rosterLine(char, withCostumes, uw));
+  const personas = listed.filter(char => char.persona_active);
+  const viewerExample = activePovShare(getConfig().card) && personas.length === 1
+    ? `For the user's POV with hands visible, start characters[0] with ${JSON.stringify({ name: cleanText(personas[0]!.name, 120), frame: 'hands, pov' })}. Adapt frame to the scene.`
+    : '';
   const location = formatPrevLocationLine((note as { location?: unknown } | null)?.location ?? '');
   // This chat's outfits leave out whoever a line above already dresses (a line of missing looks dresses nobody).
   const sessionNote = noteId ? await sessionAuthorNoteLlmContent(noteId, { roster, listed: listed.filter(char => characterHasAppearance(char)) }) : '';
@@ -188,6 +193,7 @@ export async function inlineTagState(scope: InlineScope): Promise<string> {
   return [
     INLINE_STATE_MARK,
     people.length ? `Registered characters, most recently in the story first (reuse these exact names in "characters"; never repeat a saved one in new_characters; pick a listed costume instead of registering the same look again).${everyone ? ' The list is everyone saved, not who is present: bring one in only when the story itself does.' : ''} Unless a line says otherwise: ${withCostumes ? 'costume default[0], ' : ''}wear_state=clothed.\n${people.join('\n')}` : '',
+    viewerExample,
     underwearPrompt(listed, uw),
     folders.length ? streamingFolderNote(folders) : '',
     location,

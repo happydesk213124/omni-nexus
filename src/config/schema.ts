@@ -456,7 +456,7 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
   // The POV note accompanies the scene target whenever its share is positive.
   card.pov_author_note = String(card.pov_author_note ?? '').trim().slice(0, 8000);
   // Update only previous stock notes. Keep user edits and blanks.
-  if (['1380:11pqldr', '317:1jb5is6'].includes(noteWordingKey(card.pov_author_note))) card.pov_author_note = defaultSettings.card.pov_author_note;
+  if (['1380:11pqldr', '317:1jb5is6', '385:l75l0m'].includes(noteWordingKey(card.pov_author_note))) card.pov_author_note = defaultSettings.card.pov_author_note;
   card.comic_llm_batch = normalizeComicLlmBatch(card.comic_llm_batch);
   card.comic_schedule = normalizeComicSchedule(card.comic_schedule);
   card.comic_max_pages = normalizeComicMaxPages(card.comic_max_pages);

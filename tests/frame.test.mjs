@@ -857,6 +857,7 @@ test('POV prompts keep an invisible viewer in the local cast even at a one-perso
       const rules = await api.taggerRules(card,{...options,inline});
       assert.match(rules,/Illustrations: draw up to 1 person per image\. Story cast and dialogue are unrestricted/);
       assert.match(rules,/characters\[0\].*exact registered name/);
+      assert.match(rules,/Then compose camera.*base.*natural from these entries/);
       assert.match(rules,/"name":"A","frame":"pov"/);
       assert.match(rules,/- camera: angle, distance and framing\./);
       assert.doesNotMatch(rules,/viewer (?:does not count|uses no|stays in)|exclude the POV viewer|CHARACTER CAP|only with "pov"|framing\/viewpoint/);
@@ -880,6 +881,8 @@ test('POV prompts keep an invisible viewer in the local cast even at a one-perso
     const off = await api.taggerRules({...card,pov_ratio:0},options);
     assert.doesNotMatch(off,/## POV|"frame":"hands, pov"|POV viewer/);
     assert.match(off,/"frame":"upper, back"/);
+    const oldPov = "[POV]\nUse the first-person narrator's eyes, otherwise the user persona's. Keep that viewpoint until the story changes it. Frame the subject at the viewer's eye level and follow their gaze. In POV illustrations and normal POV cuts, always list the viewer in characters[0]. The scene determines which parts are visible. For contact, source is whoever acts and target whoever receives it.";
+    assert.match(api.migrateSettings({card:{pov_author_note:oldPov}}).card.pov_author_note,/Start each POV illustration/);
     assert.equal(api.migrateSettings({card:{pov_author_note:'custom'}}).card.pov_author_note,'custom');
     assert.match(api.getConfig().card.pov_author_note,/characters\[0\]/);
   } finally { delete ctx.__INLAY_NATIVE_PROMPTS__; }
