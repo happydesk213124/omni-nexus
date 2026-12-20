@@ -47,14 +47,19 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
   const details: string[] = [], result: string[] = [];
   const slot = (key: 'hands' | 'upper_body' | 'lower_body' | 'shoes') => splitTagTokens(cleanText(worn[key], 400));
   const possessive = who ? who + "'s" : '';
-  const owner = [...new Set(build), possessive].filter(Boolean).join(' ');
+  // A crop can emit several phrases. Attach build once to the first limb or torso, never to a preceding genital detail.
+  const physique = [...new Set(build)];
+  let buildPlaced = false;
   function part(items: string[], label: string, traits: string[] = [], state = ''): void {
     const worn = [...new Set(keep(items).flatMap(words))].join(' ');
     const mods = [...new Set(keep(traits).flatMap(words))];
     const named = mods.some(t => t.toLowerCase() === label || t.toLowerCase().endsWith(' ' + label));
-    const body = [state, ...mods, named ? '' : label].filter(Boolean).join(' ');
+    const useBuild = !buildPlaced && label !== 'crotch' && label !== 'hips' && label !== 'waist';
+    const descriptors = useBuild ? physique.filter(t => !mods.some(mod => mod === t || mod.startsWith(t + ' '))) : [];
+    if (useBuild) buildPlaced = true;
+    const body = [...descriptors, state, ...mods, named ? '' : label].filter(Boolean).join(' ');
     const phrase = worn ? body + (label === 'hands' ? ' with ' : ' in ') + worn : body;
-    if (wide) result.push([label === 'hands' ? possessive : owner, phrase, 'pov'].filter(Boolean).join(' '));
+    if (wide) result.push([possessive, phrase, 'pov'].filter(Boolean).join(' '));
     else details.push(phrase);
   }
   function on(p: FramePart): string[] {
@@ -79,7 +84,7 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
 
   if (hands) {
     const fingers = slot('hands').filter(t => outer !== 'completely' || /\b(?:fingers?|nails?|fingernails?|palms?|claws?)\b/i.test(t));
-    part([...fingers, ...on('hands')], 'hands', build);
+    part([...fingers, ...on('hands')], 'hands');
   }
   if (wide) {
     const upper = slot('upper_body');
@@ -116,7 +121,7 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
   if (details.length) {
     // One owner for the entire crop, even when several limbs share the same POV tag.
     const isolated = details.length === 1 && !!embedded;
-    const prefix = hands ? possessive : isolated ? '' : owner;
+    const prefix = isolated ? '' : buildPlaced ? possessive : [...physique, possessive].filter(Boolean).join(' ');
     result.unshift(['only', prefix, details.join(' and '), 'pov'].filter(Boolean).join(' '));
   }
   return { tags: result, embedded };
