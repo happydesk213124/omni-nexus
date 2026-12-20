@@ -946,6 +946,7 @@ test('POV prompts keep an invisible viewer in the local cast even at a one-perso
       assert.match(rules,/exact registered name/);
       assert.equal(rules.match(/characters\[0\]/g)?.length,1);
       assert.match(rules,/Then compose camera.*base.*natural from these entries/);
+      assert.match(rules,/Viewer behind someone.*2::back view::.*only if.*2::looking back::/);
       assert.match(rules,/"name":"A","frame":"pov"/);
       assert.match(rules,/- camera: angle, distance and framing\./);
       assert.doesNotMatch(rules,/viewer (?:does not count|uses no|stays in)|exclude the POV viewer|CHARACTER CAP|only with "pov"|framing\/viewpoint/);
@@ -963,6 +964,7 @@ test('POV prompts keep an invisible viewer in the local cast even at a one-perso
       assert.match(instructions, /"mouth, pov".*mouth#sucking candy/);
       assert.match(instructions, /"tongue, pov".*tongue#licking ice cream/);
       assert.match(instructions, /separate.*hand/i);
+      assert.match(instructions, /Viewer behind someone.*their frame.*their action/);
     }
     assert.doesNotMatch(api.comicPovHowTo(),/characters\[0\]|CRITICAL/);
     const mandatory = card.pov_author_note.split('\n').at(-1);
@@ -982,7 +984,7 @@ test('POV prompts keep an invisible viewer in the local cast even at a one-perso
     const gaze = await api.taggerRules({...card,look_key:true},options);
     assert.match(gaze,/"name":"B","frame":"cowboy".*"look":"A"/);
     const off = await api.taggerRules({...card,pov_ratio:0},options);
-    assert.doesNotMatch(off,/## POV|"frame":"hands, pov"|POV viewer/);
+    assert.doesNotMatch(off,/Viewer behind someone|## POV|"frame":"hands, pov"|POV viewer/);
     assert.match(off,/"frame":"upper, back"/);
     const oldPov = "[POV]\nUse the first-person narrator's eyes, otherwise the user persona's. Keep that viewpoint until the story changes it. Frame the subject at the viewer's eye level and follow their gaze. In POV illustrations and normal POV cuts, always list the viewer in characters[0]. The scene determines which parts are visible. For contact, source is whoever acts and target whoever receives it.";
     const recentPov = "[POV]\nUse the first-person narrator's eyes, otherwise the user persona's. Keep that viewpoint until the story changes it. Frame the subject at the viewer's eye level and follow their gaze. Start each POV illustration or normal POV cut with the viewer in characters[0], even when unseen. Set their frame from visible parts, then add the other actors. For contact, source is whoever acts and target whoever receives it.";
@@ -993,7 +995,7 @@ test('POV prompts keep an invisible viewer in the local cast even at a one-perso
       assert.match(upgraded,/first-person narrator/);
     }
     assert.doesNotMatch(off,/characters\[0\]|POV rendering requires/);
-    assert.doesNotMatch(await api.taggerRules({...card,pov_mode:false},options),/characters\[0\]|POV rendering requires/);
+    assert.doesNotMatch(await api.taggerRules({...card,pov_mode:false},options),/Viewer behind someone|characters\[0\]|POV rendering requires/);
     assert.equal(api.migrateSettings({card:{pov_author_note:'custom'}}).card.pov_author_note,'custom');
     assert.match(api.getConfig().card.pov_author_note,/characters\[0\]/);
   } finally { delete ctx.__INLAY_NATIVE_PROMPTS__; }
