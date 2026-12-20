@@ -528,6 +528,30 @@ test('the tagger\'s own tags are read against the view: an expression needs the 
   assert.equal(api.actNeeds('2::deep penetration::'), 'lower'); assert.equal(api.actNeeds('standing'), null, 'a posture always goes'); assert.equal(api.actNeeds('smile'), 'face'); assert.equal(api.actNeeds('holding cup'), null);
 });
 
+test('looking back keeps the rear angle and only the turning actor’s visible face in illustrations and comics', async () => {
+  const initial = api.getConfig();
+  try {
+    api.setConfig({...initial, card:{...initial.card, frame_tags:true}});
+    const roster = [woman, man];
+    const characters = [
+      {name:woman.name, frame:'cowboy, back', action:'looking back, looking at viewer, heart-shaped pupils, blush, open mouth'},
+      {name:man.name, frame:'cowboy, back', action:'standing, smile'},
+    ];
+    const comic = {kind:'comic',comic_page:{cuts:[{base:'office',characters:structuredClone(characters)}]}};
+    api.attachInlineComicPages([comic]);
+    for (const plan of [await api.buildGenerationForShot({shot:{camera:'from behind',characters},roster}),
+      await api.buildComicGenerationForShot({shot:comic,roster})]) {
+      const [turning, other] = plan.captions.map(c => c.prompt);
+      assert.ok(has(turning,'from behind','looking back','looking at viewer','heart-shaped pupils','blush','open mouth','red eyes'),turning);
+      assert.ok(has(other,'from behind') && hasNone(other,'blue eyes','smile'),other);
+    }
+    assert.ok(api.resolveView({frame:'upper, back',action:'2::looking_back::'}).parts.has('face'));
+    for (const frame of ['body, back','hands, back','lower, back','hands, pov']) {
+      assert.equal(api.resolveView({frame,action:'looking back'}).parts.has('face'),false,frame);
+    }
+  } finally { api.setConfig(initial); }
+});
+
 test('what shows is decided once, by the first that says: the frame, their own framing tags, then the camera', () => {
   const parts = frame => frame ? [...frame.parts].sort().join(' ') : 'all';
   assert.equal(parts(api.resolveView({ frame: 'chest', action: 'upper body' })), 'upper', 'the frame first');

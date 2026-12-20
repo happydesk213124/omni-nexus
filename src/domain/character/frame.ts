@@ -87,7 +87,7 @@ export interface Frame {
   names: FrameName[];
   /** What shows: the named framings joined, less the face from behind, less the head of the viewpoint person. */
   parts: Set<FramePart>;
-  /** Seen from behind: the face (eyes, face marks, glasses) is out of the picture, the hair is not. */
+  /** The body faces away. Looking back can still show the face. */
   back: boolean;
   /** The viewpoint person: nothing of their head shows, nor their height or age. */
   pov: boolean;
@@ -100,9 +100,9 @@ export interface Frame {
 }
 
 /** The frame these names make, less what is cut from it. */
-function frameWith(names: FrameName[], cut: { back?: boolean; pov?: boolean; noHead?: boolean; noFeet?: boolean } = {}): Frame {
+function frameWith(names: FrameName[], cut: { back?: boolean; lookingBack?: boolean; pov?: boolean; noHead?: boolean; noFeet?: boolean } = {}): Frame {
   const less = (set: Set<FramePart>): Set<FramePart> => {
-    if (cut.back || cut.pov) set.delete('face');
+    if ((cut.back && !cut.lookingBack) || cut.pov) set.delete('face');
     if (cut.pov) set.delete('hair');
     if (cut.noHead) { set.delete('hair'); set.delete('face'); }
     if (cut.noFeet) set.delete('feet');
@@ -231,6 +231,9 @@ const TAG_FRAMES: ReadonlyArray<[RegExp, FrameName]> = [
   [/^(?:foot focus|feet focus|feet only)$/, 'feet'],
   [/^(?:hand focus|hands only)$/, 'hands'],
 ];
+function frameCueWords(values: unknown[]): string[] {
+  return splitTagTokens(values.map(value => cleanText(value, 2000)).filter(Boolean).join(', ')).map(tagWord).filter(Boolean);
+}
 const TAG_BACK = /^(?:from behind|back view|facing away|rear view|view from behind)$/;
 
 /**
@@ -238,7 +241,7 @@ const TAG_BACK = /^(?:from behind|back view|facing away|rear view|view from behi
  * nothing: it closes in on something, and only a tag that names what (`breast focus`) decides.
  */
 export function frameFromTags(...values: unknown[]): FrameDecision {
-  const tags = splitTagTokens(values.map(value => cleanText(value, 2000)).filter(Boolean).join(', ')).map(tagWord).filter(Boolean);
+  const tags = frameCueWords(values);
   const names: FrameName[] = [];
   let back = false, noHead = false, noFeet = false;
   for (const tag of tags) {
@@ -268,11 +271,18 @@ export function resolveView(
   ctx: { upperCut?: boolean; camera?: unknown; alone?: boolean } = {},
 ): Frame | null {
   const own = decideFrame(char?.frame);
-  if (own.decided) return own.frame;
+  const cues = [char?.pose, char?.action, char?.gaze, char?.left_hand, char?.right_hand];
+  if (own.decided) {
+    // Keep the rear angle. Only the actor turning their head gets their face back within the original crop.
+    if (own.frame?.back && !isFrame(char?.frame) && frameCueWords(cues).includes('looking back')) {
+      return frameWith(own.frame.names, { back: true, lookingBack: true });
+    }
+    return own.frame;
+  }
   if (ctx.upperCut) return frameOf('only upper');
-  const said = frameFromTags(char?.pose, char?.action, char?.gaze, char?.left_hand, char?.right_hand);
+  const said = frameFromTags(...cues);
   if (said.decided) return said.frame;
-  if (ctx.alone) { const camera = frameFromTags(ctx.camera); if (camera.decided) return camera.frame; }
+  if (ctx.alone) { const camera = frameFromTags(ctx.camera, ...cues); if (camera.decided) return camera.frame; }
   return null;
 }
 
