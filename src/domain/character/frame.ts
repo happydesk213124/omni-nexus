@@ -320,6 +320,7 @@ export function framingTags(frame: Frame | null, caption = ''): string {
   else if (whole('upper')) tags.push('close-up', '2::chest focus::');
   // A spot is closed in on, whatever is joined to it (`mouth, hair`): a portrait would bring the eyes back.
   else if (spots.length) tags.push('close-up');
+  else if (whole('face') && frame.names.includes('face')) tags.push('2::face focus::');
   else if (whole('face')) tags.push('close-up', 'face focus');
   else if (whole('hair')) tags.push('close-up', 'hair focus');
   else if (whole('feet')) tags.push('close-up', 'foot focus');

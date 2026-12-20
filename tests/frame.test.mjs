@@ -283,7 +283,8 @@ test('face crops keep the collar state without adding torso or lower-body tags',
         const text = plan.captions[0].prompt;
         assert.equal(plan.captions[0].ruleContext.gender, 'f');
         assert.equal(plan.captions[0].ruleContext.wear, wear_state);
-        assert.ok(has(text,'face focus','white shirt','black jacket'), text);
+        assert.ok(has(text,'white shirt','black jacket'), text);
+        assert.deepEqual(tags(text).filter(t => /face focus|close-up/.test(t)), ['2::face focus::'], text);
         assert.equal(tags(text).includes('2::breasts out::'), hint === '1.5::partially topless::', text);
         assert.deepEqual(tags(text).filter(t => /torn|partially/.test(t)), hint ? [hint] : [], text);
         assert.ok(hasNone(text,'skirt','thighs','large breasts','nipples','pussy','nsfw','nude','bottomless','clothes pull','upper body'),text);
@@ -401,7 +402,7 @@ test('a plan: the viewpoint person has no caption and no place in the count; the
     api.setConfig({ ...initial, card: card({}) });
     for (const [frame_tags, comic_gen, active] of [[true, 'off', true], [false, 'on', true], [false, 'off', false]]) {
       api.setConfig({ ...initial, card: card({ frame_tags, comic_gen }) });
-      for (const [frame, tag] of [['upper', 'upper body'], ['only upper', '2::upper body of frame::'], ['hair', 'hair focus'], ['face', 'face focus'], ['chest', '2::chest focus::']]) {
+      for (const [frame, tag] of [['upper', 'upper body'], ['only upper', '2::upper body of frame::'], ['hair', 'hair focus'], ['face', '2::face focus::'], ['chest', '2::chest focus::']]) {
         const char = { name: '하린', frame, action: 'standing' };
         const plan = await api.buildGenerationForShot({ shot: {kind: 'illustration', characters: [char]}, roster });
         const prompt = plan.meta.characters[0].prompt;
@@ -583,7 +584,7 @@ test('a close-up of the eyes or the mouth sends that spot of the face and nothin
   assert.ok(has(both, 'silver hair', 'long hair', 'fangs') && hasNone(both, 'red eyes', 'glasses', 'looking at viewer'), both);
   assert.equal(api.framingTags(api.frameOf('eyes')), 'close-up, eye focus');
   assert.equal(api.framingTags(api.frameOf('mouth, hair')), 'close-up, mouth focus', 'no portrait: it would bring the eyes back');
-  assert.equal(api.framingTags(api.frameOf('face')), 'close-up, face focus');
+  assert.equal(api.framingTags(api.frameOf('face')), '2::face focus::');
 });
 
 test('a close-up of a spot below the neck: its own looks, the clothes of its part, and only what is bared there', () => {
