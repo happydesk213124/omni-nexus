@@ -595,7 +595,7 @@ export interface CharacterRecord {
   cast_id?: string;
   /** 비활성화: kept in the roster, left out of tagging (no injection, no merge writes). */
   disabled?: boolean;
-  /** POV 참고 외형: with POV on, the tagger reads these looks even when the text never names them. */
+  /** Legacy storage only. Preserve on round trips without affecting casting or prompts. */
   pov_reference?: boolean;
   /** Set on the copy tagging reads, never saved: this global character is the selected persona. */
   persona_active?: boolean;

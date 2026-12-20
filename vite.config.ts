@@ -8892,7 +8892,6 @@ const VENDOR_CHAR_TAB_GENDER_READ_PATCH =
         shoes: w(n.querySelector("[data-char-shoes]")?.value || "", 400),
         nude_upper: w(n.querySelector("[data-char-nude-upper]")?.value || "", 400),
         nude_lower: w(n.querySelector("[data-char-nude-lower]")?.value || "", 400),
-        ...(n.querySelector("[data-char-pov-reference]") ? { pov_reference: !!n.querySelector("[data-char-pov-reference]").checked } : {}),
         active_costume: (() => {
           const sel = n.querySelector("[data-char-costume]");
           if (!sel || sel.value === "__add__") return 0;
@@ -8988,7 +8987,7 @@ const VENDOR_CHAR_TAB_WEAR_HTML_PATCH =
 const VENDOR_CHAR_TAB_LOOKS_HTML_NEEDLE =
   `            <label class="wide"><span>외형 태그 (옷·악세사리 제외)</span><textarea data-char-appearance rows="3">\${h(r.appearance || "")}</textarea></label>`;
 const VENDOR_CHAR_TAB_LOOKS_HTML_PATCH =
-  `            <div class="wide"><div class="char-wear-head"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis">외형 태그 (옷·악세사리 제외)</span><label class="char-lock" style="flex-shrink:0" title="POV를 켰을 때, 본문에 이름이 없어도 이 외형을 LLM에게 참고로 보냅니다"><span>POV 참고</span><input data-char-pov-reference type="checkbox" \${r.pov_reference === true ? "checked" : ""}></label></div><textarea data-char-appearance rows="2">\${h(r.appearance || "")}</textarea></div>
+  `            <div class="wide"><div class="char-wear-head"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis">외형 태그 (옷·악세사리 제외)</span></div><textarea data-char-appearance rows="2">\${h(r.appearance || "")}</textarea></div>
             <div class="wide char-looks-row">
               <label><span>머리</span><input data-char-hair-color value="\${h(r.hair_color||"")}" placeholder="black hair"></label>
               <label><span>스타일</span><input data-char-hair-style value="\${h(r.hair_style||"")}" placeholder="short hair, bangs…"></label>

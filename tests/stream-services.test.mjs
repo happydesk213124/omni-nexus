@@ -546,7 +546,7 @@ test('the chat model hears only of this chat\'s people (the bot\'s own too), so 
   await f.api.setSessionAuthorNote(sid,{wear:{[(await f.api.listCharacters('__global__')).find(c=>c.name==='소라').id]:{name:'소라',wear:'topless'}}});
   assert.deepEqual(await listed(row('user','안녕')),['레이','소라','유리','하나'],'drawn in this chat, though no message here names them');
   await f.api.upsertCharacter('__global__',{...(await f.api.listCharacters('__global__')).find(c=>c.name==='미오'),pov_reference:true});
-  assert.deepEqual(await listed(row('user','안녕')),['레이','미오','소라','유리','하나'],'POV 참고 stays: the user put them here');
+  assert.deepEqual(await listed(row('user','안녕')),['레이','소라','유리','하나'],'a legacy POV reference alone does not put someone in the chat');
 });
 
 test('the chat model gets this chat\'s people, most recently named first, with their costumes; the order is kept in the note once a reply is done',async()=>{

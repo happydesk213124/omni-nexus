@@ -122,15 +122,14 @@ const texts = (value: unknown): string[] => Array.isArray(value) ? value.map(tex
  * Only this chat's people are listed: their name in the list is enough for the model to write them in, so a list of
  * everyone the bot ever met made every new chat the old story's cast again (and a global character, kept for any bot,
  * an extra in all of them). A person is this chat's once named in its last messages (the greeting too), drawn in it,
- * or in the order it remembers (named before its last messages); POV 참고 and the persona always are, the user's own
- * word that they belong. Someone saved the model brings back unlisted is written as new, and keeps the saved looks
+ * or in the order it remembers (named before its last messages); the active persona always belongs. Someone saved the model brings back unlisted is written as new, and keeps the saved looks
  * (mergeRosterFromTagged's keepSavedLooks): no second costume.
  */
 function withoutAbsentCast(roster: CharacterRecord[], story: string[], note: unknown, remembered: readonly string[]): CharacterRecord[] {
   const named = new Set([...castInTexts([story.join('\n')], roster), ...remembered]), drawn = sessionDrawnCast(note);
   return roster.filter(char => {
     const id = cleanText(char.id || char.name, 200);
-    return char.pov_reference === true || char.persona_active === true || named.has(id) || drawn.has(id);
+    return char.persona_active === true || named.has(id) || drawn.has(id);
   });
 }
 

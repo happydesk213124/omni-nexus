@@ -100,7 +100,7 @@ test('comic share never rewrites the tagged images, including off and 100%',asyn
  }
 });
 
-test('POV off changes no prompt; on, a reference person is read apart from those in the message, and the switch survives saves',async()=>{
+test('legacy POV reference survives saves but no longer injects an absent character',async()=>{
  const {api,config}=await runtime();
  await api.upsertCharacter('char_parity',{id:'me',name:'POV_SELF',aliases:['POV_SELF'],gender:'boy',appearance:'SELF_BODY_LOOK',pov_reference:true});
  await api.upsertCharacter('char_parity',{id:'other',name:'NOT_NAMED',aliases:['NOT_NAMED'],gender:'girl',appearance:'OTHER_BODY_LOOK'});
@@ -110,10 +110,11 @@ test('POV off changes no prompt; on, a reference person is read apart from those
  config.card={...config.card,pov_mode:true};api.setConfig(config);
  const on=await ask('나는 문을 열었다.');
  assert.match(on,/## POV/);
- assert.match(on,/Viewpoint reference[^]*POV_SELF ← appearance=[^\n]*SELF_BODY_LOOK/);
- assert.doesNotMatch(on,/OTHER_BODY_LOOK/,'only those switched on come without being named');
+ assert.doesNotMatch(on,/Viewpoint reference|POV_SELF|SELF_BODY_LOOK|Never add them to a shot/);
+ assert.doesNotMatch(on,/OTHER_BODY_LOOK/,'other absent characters stay out');
  const named=await ask('POV_SELF가 문을 열었다.');
- assert.doesNotMatch(named,/Viewpoint reference/,'named, they are already listed as present');
+ assert.doesNotMatch(named,/Viewpoint reference/);
+ assert.match(named,/POV_SELF ← appearance=[^\n]*SELF_BODY_LOOK/);
  await api.upsertCharacter('char_parity',{id:'me',name:'POV_SELF',aliases:['POV_SELF'],gender:'boy',appearance:'SELF_BODY_LOOK'});
  assert.equal((await api.listCharacters('char_parity')).find(c=>c.id==='me').pov_reference,true,'a save that does not send it keeps it');
  await api.upsertCharacter('char_parity',{id:'me',name:'POV_SELF',aliases:['POV_SELF'],gender:'boy',appearance:'SELF_BODY_LOOK',pov_reference:false});

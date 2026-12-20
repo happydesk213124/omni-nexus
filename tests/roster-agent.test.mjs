@@ -19,6 +19,16 @@ const state = () => ({
 const id = (() => { let n = 0; return () => `new${++n}`; })();
 const run = (ops, now = state()) => { const plan = api.agentChanges(ops, now, id); return { ...plan, after: plan.changes.reduce((s, change) => change.apply(s), now) }; };
 
+test('legacy POV reference stays private and cannot be edited by the roster agent', () => {
+  const now = state();
+  now.rows[0].pov_reference = true;
+  assert.doesNotMatch(api.agentSystem(''), /pov_reference/);
+  assert.equal('pov_reference' in api.agentRecord(now, 1), false);
+  const result = run([{op:'edit', n:1, deltas:{disabled:true, pov_reference:false}}], now);
+  assert.equal(result.after.rows[0].disabled, true);
+  assert.equal(result.after.rows[0].pov_reference, true);
+});
+
 test('the index is a line per character and carries no looks: name, other names, folder, costume names', () => {
   const lines = api.agentIndex(state());
   assert.deepEqual(lines, ['1 | 린 | aka Rin | girl 17yo | folder: 학생회 | costumes: default, swimsuit', '2 | 세나 | girl', '3 | 진우 | boy | disabled']);

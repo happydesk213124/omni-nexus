@@ -63,7 +63,7 @@ export function agentSystem(editRules: string, turns = AGENT_TURNS): string {
     '- A record leaves out what is empty. A costume field that is not shown is the same as in the default costume; attire, bottoms and accessories at the top belong to the active costume.',
     '',
     '## Writing (the plan: nothing is saved until the user approves it)',
-    '- {"op":"edit","n":<n>,"deltas":{...}} one character, in the delta format below. deltas may also carry "aliases":{"add":[...],"remove":[...]}, "disabled":true|false and "pov_reference":true|false.',
+    '- {"op":"edit","n":<n>,"deltas":{...}} one character, in the delta format below. deltas may also carry "aliases":{"add":[...],"remove":[...]} and "disabled":true|false.',
     '- {"op":"replace","n":[<n>...]|"all","from":"<tag text>","to":"<tag text, or empty to take it out>","in":"looks"|"outfit"|"all"} the same wording changed inside the tags of many characters. The application does it without you reading their records: prefer it whenever one replacement does the job.',
     '- {"op":"folder","name":"<folder>","memo":"<who belongs in it, optional>","members":[<n>...]} makes the folder when there is none of that name and moves the members in. A character sits in one folder.',
     '- {"op":"unfile","n":[<n>...]} takes them out of their folders.',
@@ -128,7 +128,7 @@ export function agentRecord(state: AgentState, n: number): Record<string, unknow
   // Locked is how a slot is unless it was unlocked: only an unlocked one is worth a word.
   for (const key of ['attire_locked', 'bottoms_locked', 'accessories_locked']) if (snapshot[key] === true) delete snapshot[key];
   const folder = folderOf(state.folders, String(row.id));
-  return { n, ...(lean(snapshot) as Record<string, unknown>), ...(row.aliases?.length ? { aliases: row.aliases } : {}), ...(folder ? { folder: folder.name } : {}), ...(row.disabled ? { disabled: true } : {}), ...(row.pov_reference ? { pov_reference: true } : {}) };
+  return { n, ...(lean(snapshot) as Record<string, unknown>), ...(row.aliases?.length ? { aliases: row.aliases } : {}), ...(folder ? { folder: folder.name } : {}), ...(row.disabled ? { disabled: true } : {}) };
 }
 /** The records asked for, as many as fit one answer; `left`: the numbers that did not, to be asked for again. */
 export function agentOpen(state: AgentState, asked: readonly number[] | 'all', limit = AGENT_OPEN_CHARS): { records: Array<Record<string, unknown>>; left: number[] } {
@@ -210,7 +210,7 @@ function swapRow(row: CharacterRecord, fields: readonly string[], from: string, 
   return { next, touched };
 }
 
-const EXTRA = ['aliases', 'disabled', 'pov_reference', 'id'] as const;
+const EXTRA = ['aliases', 'disabled', 'id'] as const;
 function aliasesAfter(now: readonly string[] | undefined, change: unknown): string[] | null {
   if (change == null) return null;
   const row = object(change), have = [...(now || [])];
@@ -227,7 +227,6 @@ function editRow(row: CharacterRecord, deltas: Record<string, unknown>): Charact
   const next = applyCharacterCommandDeltas(row, core), aliases = aliasesAfter(row.aliases, deltas.aliases);
   if (aliases) next.aliases = aliases;
   if (typeof deltas.disabled === 'boolean') next.disabled = deltas.disabled;
-  if (typeof deltas.pov_reference === 'boolean') next.pov_reference = deltas.pov_reference;
   return next;
 }
 function editLines(row: CharacterRecord, deltas: Record<string, unknown>): string[] {
@@ -237,7 +236,6 @@ function editLines(row: CharacterRecord, deltas: Record<string, unknown>): strin
   if (change) { const add = words(change.add), drop = words(change.remove); if (add.length) lines.push(`별칭  + ${add.join(', ')}`); if (drop.length) lines.push(`별칭  − ${drop.join(', ')}`); }
   else if (deltas.aliases != null) lines.push(`별칭  → ${words(deltas.aliases).join(', ') || '없음'}`);
   if (typeof deltas.disabled === 'boolean' && deltas.disabled !== (row.disabled === true)) lines.push(deltas.disabled ? '그림에서 빼 두기 (비활성화)' : '다시 쓰기 (비활성화 풀기)');
-  if (typeof deltas.pov_reference === 'boolean' && deltas.pov_reference !== (row.pov_reference === true)) lines.push(deltas.pov_reference ? 'POV 참고 외형 켜기' : 'POV 참고 외형 끄기');
   return lines;
 }
 

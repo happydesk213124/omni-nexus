@@ -501,10 +501,7 @@ function appearancePayload(
       .map((char) => `- ${[char.name, underwearLabel(char, uw)].filter(Boolean).join(' | ')} (aliases: ${characterTriggers(char).slice(0, 8).join(', ')}) → empty appearance; full looks required in new_characters`)
       .join('\n')
     : '(none)';
-  const povReference = activePovShare(card) > 0
-    ? filled.filter((c) => c.pov_reference === true && !matchedFilled.includes(c))
-    : [];
-  const persona = filled.filter((c) => c.persona_active === true && !matchedFilled.includes(c) && !povReference.includes(c));
+  const persona = filled.filter((c) => c.persona_active === true && !matchedFilled.includes(c));
   dbg('job.roster.split', {
     filled: filled.map((c) => c.name),
     incomplete: incomplete.map((c) => c.name),
@@ -515,17 +512,10 @@ function appearancePayload(
   return [
     `## Characters in this message (unless a line says otherwise: ${withCostumes ? 'active_costume [0], ' : ''}wear_state=clothed)`,
     detectedBlock,
-    ...[underwearPrompt([...matched, ...povReference, ...persona], uw)].filter(Boolean),
+    ...[underwearPrompt([...matched, ...persona], uw)].filter(Boolean),
     '',
     '## Incomplete in this message (empty appearance)',
     incompleteBlock,
-    // Apart from the list above: read among those who are here, one who is not would be drawn into the shot.
-    ...(povReference.length ? [
-      '',
-      '## Viewpoint reference (NOT in this message unless the text puts them there)',
-      'Read only to know the body of a viewpoint person (see POV). Never add them to a shot for being listed here.',
-      povReference.map((c) => formatAppearanceInjectLine(c, { uw })).filter(Boolean).join('\n'),
-    ] : []),
     // A persona often goes unnamed (you, I), so a name match alone would miss them; apart for the same reason as above.
     ...(persona.length ? [
       '',
