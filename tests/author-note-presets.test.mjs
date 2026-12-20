@@ -85,17 +85,26 @@ test('퀄리티 향상 reworded: a note still in its older wording, letter for l
 
   const section = api.authorNotePresetExamples().find(row => row.id === 'example-quality-section');
   for (const preset of [{ id: 'example-quality', text: fresh }, section]) {
-    assert.match(preset.text, /"upper" = head to waist.*"only upper" = tight upper-body crop above the waist/);
+    assert.match(preset.text, /"cowboy" = default.*head to thighs.*hips or genitals/);
+    assert.match(preset.text, /"upper" = head to waist, hips outside.*"only upper" = tight head-and-chest crop/);
+    assert.match(preset.text, /Omit frame for head to feet/);
     assert.match(preset.text, /frame covers everything visible/);
     assert.match(preset.text, /^2 Continuity: keep pose, position, location and clothing within a scene\. New scene\/time skip:.*"clothed".*first appearance.*unless current context indicates otherwise\.$/m);
-    const previous = preset.text.replace(/^2 Continuity: .*$/m, '2 Continuity: keep pose, position, location and clothing within a scene. After time skips or scene changes, infer each from context.');
+    const previousFrame = preset.text.replace(/^- Frames on: .*$/m, '- Frames on: frame covers everything visible for each person. "upper" = head to waist. "only upper" = tight upper-body crop above the waist.');
+    await start(previousFrame, { custom: '', selected: preset.id });
+    assert.equal(await api.refreshPickedExampleNote(), true);
+    assert.equal(await api.getPrompt('author_note'), preset.text);
+    await start(previousFrame + ' edited', { custom: '', selected: preset.id });
+    assert.equal(await api.refreshPickedExampleNote(), false);
+    assert.equal(await api.getPrompt('author_note'), previousFrame + ' edited');
+    const previous = previousFrame.replace(/^2 Continuity: .*$/m, '2 Continuity: keep pose, position, location and clothing within a scene. After time skips or scene changes, infer each from context.');
     await start(previous, { custom: '', selected: preset.id });
     assert.equal(await api.refreshPickedExampleNote(), true);
     assert.equal(await api.getPrompt('author_note'), preset.text);
     await start(previous + ' edited', { custom: '', selected: preset.id });
     assert.equal(await api.refreshPickedExampleNote(), false);
     assert.equal(await api.getPrompt('author_note'), previous + ' edited');
-    const oldContinuity = preset.text.replace(/^2 Continuity: .*$/m, '2 Continuity: persist pose, position, location (e.g. bed), wear_state across shots; no random stand/sit jumps or restored clothes.');
+    const oldContinuity = previousFrame.replace(/^2 Continuity: .*$/m, '2 Continuity: persist pose, position, location (e.g. bed), wear_state across shots; no random stand/sit jumps or restored clothes.');
     await start(oldContinuity, { custom: '', selected: preset.id });
     assert.equal(await api.refreshPickedExampleNote(), true);
     assert.equal(await api.getPrompt('author_note'), preset.text);

@@ -522,12 +522,15 @@ test('the rules reach the tagger only when switched on, and the settings start o
   assert.equal(api.migrateSettings({ card: { pov_hands_only: 'yes' } }).card.pov_hands_only, false);
   for (const text of [api.frameHowTo(), api.povHowTo(), api.comicPovHowTo()]) assert.ok(text.length > 40);
   for (const name of ['full', 'cowboy', 'upper', 'chest', 'face', 'lower', 'feet', 'hands', 'back']) assert.ok(api.frameHowTo().includes(name), name);
-  assert.match(api.frameHowTo(), /upper: head to waist/);
+  assert.match(api.frameHowTo(), /cowboy: default.*head to thighs.*hips or genitals/);
+  assert.match(api.frameHowTo(), /full: head to feet.*omit frame/);
+  assert.doesNotMatch(api.frameHowTo(), /If unsure, omit frame|full: .*default/);
+  assert.match(api.frameHowTo(), /upper: head to waist, hips outside/);
   assert.match(api.frameHowTo(), /body: shoulders to feet only when the entire head is outside/);
   assert.match(api.frameHowTo(), /hands: hands alone/);
   assert.match(api.frameHowTo(), /head to waist while holding a cup.*upper/);
   assert.doesNotMatch(api.frameHowTo(), /emphasizing|in focus|widen it/);
-  assert.match(api.frameHowTo(), /only upper: tight upper-body crop above the waist/);
+  assert.match(api.frameHowTo(), /only upper: tight head-and-chest crop/);
   assert.doesNotMatch(api.frameHowTo(), /bottoms may|upper also keeps bottoms/);
   assert.ok(api.povHowTo().includes('"hands, pov"'));
   // The comic prompt: the cut kinds that were framings give way to `frame`, where the shipped lines still stand.
