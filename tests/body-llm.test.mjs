@@ -102,3 +102,9 @@ test('eye colour and eye shape are not face marks: they stay where the 눈 slot 
   assert.deepEqual(list(settled.face), ['mole under eye', 'freckles']);
   assert.deepEqual(api.settleBodyLooks({ appearance: '1girl, long silver hair, violet eyes' }), { appearance: '1girl, long silver hair, violet eyes' });
 });
+
+test('legwear covering the feet stays in both fields on character and costume intake', () => {
+  const fields = { bottoms:'skirt, white kneehighs', shoes:'white kneehighs, boots' };
+  assert.deepEqual(api.settleBodyLooks(fields), fields);
+  for (const rules of [api.bodySlotRules(),api.commandBodySlotRules()]) assert.match(rules,/both fields/);
+});

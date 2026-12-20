@@ -7,7 +7,7 @@ import { garmentDetails, layerFilter, layers, outerCue } from './underwear';
  * identity, so "holding umbrella" never lands in attire and earrings stay with
  * clothes (not the weapons tab).
  */
-import { dressView, faceTagsInFrame, frameShowsBuild, lookInFrame, resolveView, showsSpot, showsWhole, slotInFrame, torsoCropTags, withoutBodySpots, wornInFrame, wornLess, type FramePart } from './frame.ts';
+import { dressView, faceTagsInFrame, frameShowsBuild, lookInFrame, resolveView, showsSpot, showsWhole, shoeKeys, slotInFrame, torsoCropTags, withoutBodySpots, wornInFrame, wornLess, type FramePart } from './frame.ts';
 import { actsInView } from './act-tags.ts';
 import { BODY_FIELD_PART, normalizeBreastSize, withoutBreastSizeTags, type BodyLookField } from './body-fields.ts';
 
@@ -814,13 +814,14 @@ function composeCaption(
   // answers it differently in every cut. What sits elsewhere stays: a hat with the top off, boots with the bottoms off.
   // At the edge of an upper crop, keep the state cue without drawing displaced or torn bottoms.
   const halves = wearOf(wearState);
+  const shoes = shoeKeys(stored?.shoes);
   const hideBottoms = wearOf(outer).bottom === 'off' || (wearOf(outer).bottom !== 'on' && upperCrop);
   const dressed = (tags: string, slot: 'upper' | 'lower'): string => {
     const lessTop = wearOf(outer).top === 'off' ? wornLess(tags, slot, 'upper') : tags;
-    return hideBottoms ? wornLess(lessTop, slot, 'lower') : lessTop;
+    return hideBottoms ? wornLess(lessTop, slot, 'lower', shoes) : lessTop;
   };
   const wornAttire = dressed(dress ? wornInFrame(attire, 'upper', dress) : attire, 'upper');
-  const wornBottoms = dressed(dress ? wornInFrame(bottoms, 'lower', dress) : bottoms, 'lower');
+  const wornBottoms = dressed(dress ? wornInFrame(bottoms, 'lower', dress, shoes) : bottoms, 'lower');
   // Face crops can show the collar. Keep only its state cue, without widening the body frame.
   const faceOnly = frame?.names.some(name => name === 'face' || name === 'faceFocus')
     && [...frame.parts].every(part => part === 'face' || part === 'hair');

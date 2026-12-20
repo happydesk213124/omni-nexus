@@ -8,9 +8,11 @@
  */
 import { cleanText, joinTags, splitTagTokens } from '../../core/util/text.ts';
 import { BODY_LOOK_FIELDS, BREAST_SIZES, isBreastSizeTag, normalizeBreastSize, plainTag } from './body-fields.ts';
-import { lookPart, wornPart } from './frame.ts';
+import { lookPart, shoeKeys, wornPart } from './frame.ts';
 
 const SIZES = BREAST_SIZES.join(', ');
+
+const LEGWEAR_RULE = 'bottoms: all hip and legwear. shoes: everything worn on the feet. For items covering both, use the identical tag in both fields (e.g. black pantyhose).';
 
 /** For whoever writes a whole character: placed after the shared character rules. */
 export function bodySlotRules(): string {
@@ -19,7 +21,8 @@ export function bodySlotRules(): string {
     '- face: marks on the face only (freckles, mole under eye, fangs, scar on cheek).',
     `- breast_size: exactly one of ${SIZES}, or "" when it cannot be told. Anyone may have one.`,
     '- upper_body: the body above the waist (wings, abs, arm tattoo). lower_body: the body below it (thick thighs, wide hips, tail).',
-    '- hands: what is worn on the hands (gloves, rings, bracelets, nail polish). shoes: footwear and socks. Neither goes in attire or bottoms.',
+    '- hands: what is worn on the hands (gloves, rings, bracelets, nail polish).',
+    LEGWEAR_RULE,
     '- nude_upper, nude_lower: what shows only with that half undressed (a tattoo under the shirt, a piercing).',
     'appearance now holds only gender, skin, build and species (girl, pale skin, slender, elf): never a tag that belongs to a slot above, to hair or to eyes. Unknown or absent slots are "".',
   ].join('\n');
@@ -33,7 +36,8 @@ export function commandBodySlotRules(): string {
   return [
     'Body slots: face, upper_body, lower_body, hands, shoes, nude_upper and nude_lower take the same add/remove delta shape, on the character and on a costume. They are in the snapshot beside the other fields.',
     `breast_size is replaced, never a delta: one of ${SIZES}, or "" to clear it.`,
-    'appearance holds only gender, skin, build and species. A face mark goes to face, a chest size to breast_size, anything else of the body above the waist to upper_body and below it to lower_body, gloves and rings to hands, footwear and socks to shoes, and what shows only undressed to nude_upper / nude_lower. When the instruction touches such a tag that sits in appearance, attire or bottoms, remove it there and add it to its slot.',
+    'appearance holds only gender, skin, build and species. A face mark goes to face, a chest size to breast_size, anything else of the body above the waist to upper_body and below it to lower_body, gloves and rings to hands, and what shows only undressed to nude_upper / nude_lower. When the instruction touches such a tag that sits in appearance, attire or bottoms, remove it there and add it to its slot.',
+    LEGWEAR_RULE,
   ].join('\n');
 }
 
@@ -67,11 +71,12 @@ export function settleBodyLooks<T extends Record<string, unknown>>(rec: T): T {
   }
   if (rec.appearance != null) out.appearance = stay.join(', ');
   if (size) out.breast_size = size;
+  const shoes = shoeKeys(rec.shoes);
   for (const [slot, field] of [['upper', 'attire'], ['lower', 'bottoms']] as const) {
     if (rec[field] == null) continue;
     const keep: string[] = [];
     for (const tag of splitTagTokens(rec[field])) {
-      const part = wornPart(tag, slot);
+      const part = wornPart(tag, slot, shoes);
       if (part === 'hands') add('hands', tag); else if (part === 'feet') add('shoes', tag); else keep.push(tag);
     }
     out[field] = keep.join(', ');

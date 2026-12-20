@@ -10,7 +10,7 @@ import { garmentDetails, layerFilter, layers, outerCue } from './underwear';
 import { cleanText, joinTags, splitTagTokens } from '../../core/util/text.ts';
 import type { ShotCharacter } from '../../core/types.ts';
 import { expandBaseTokens, resolveCostumeWear } from './costume.ts';
-import { frameOf, povShowsTrunk, wornInFrame, type Frame, type FramePart } from './frame.ts';
+import { frameOf, povShowsTrunk, shoeKeys, wornInFrame, type Frame, type FramePart } from './frame.ts';
 import { HALF_BOTTOM_TAGS, halfTopTags, TORN_TOP, TORN_BOTTOM, resolveWearState, wearOf, type WearState } from './wear-state.ts';
 import { actsInView, withoutPostures } from './act-tags.ts';
 import { normalizeGender, type CharacterInput } from './identity.ts';
@@ -49,9 +49,16 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
   const possessive = who ? who + "'s" : '';
   // A crop can emit several phrases. Attach build once to the first limb or torso, never to a preceding genital detail.
   const physique = [...new Set(build)];
+  const shoes = shoeKeys(worn.shoes);
+  const usedLegwear = new Set<string>();
   let buildPlaced = false;
   function part(items: string[], label: string, traits: string[] = [], state = ''): void {
-    const worn = [...new Set(keep(items).flatMap(words))].join(' ');
+    // POV embeds clothes inside phrases, so joinTags cannot see duplicates between legs and feet.
+    const clothing = [...new Set(keep(items).flatMap(words))];
+    if (label !== 'hands' && label !== 'torso' && label !== 'feet') {
+      for (const tag of clothing) usedLegwear.add(tag.toLowerCase());
+    }
+    const worn = clothing.filter(tag => label !== 'feet' || !usedLegwear.has(tag.toLowerCase())).join(' ');
     const mods = [...new Set(keep(traits).flatMap(words))];
     const named = mods.some(t => t.toLowerCase() === label || t.toLowerCase().endsWith(' ' + label));
     const useBuild = !buildPlaced && label !== 'crotch' && label !== 'hips' && label !== 'waist';
@@ -65,7 +72,7 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
   function on(p: FramePart): string[] {
     if (outer === 'completely') return [];
     const view: Frame = { names: [], parts: new Set([p]), back: false, pov: true };
-    const tags = joinTags(wornInFrame(bottoms, 'lower', view), wornInFrame(top, 'upper', view));
+    const tags = joinTags(wornInFrame(bottoms, 'lower', view, shoes), wornInFrame(top, 'upper', view));
     if (p !== 'upper' && p !== 'lower') return splitTagTokens(tags);
     const visible = !minor && !!frame?.parts.has(p) && !frame.only?.has(p);
     return splitTagTokens(garmentDetails(filterLayers(tags), p === 'upper' ? 'top' : 'bottom', inner, visible));

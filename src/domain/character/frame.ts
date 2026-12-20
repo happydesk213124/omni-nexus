@@ -398,9 +398,17 @@ const LOWER_WEAR = new Set(['skirt', 'miniskirt', 'pants', 'shorts', 'jeans', 't
 const plainLook = (tag: unknown): string => cleanText(tag, 200).toLowerCase()
   .replace(/^-?\d+(?:\.\d+)?::|::$/g, '').replace(/[(){}[\]]/g, '').replace(/:-?\d+(?:\.\d+)?$/, '').replace(/_/g, ' ').trim();
 
-export function wornPart(tag: unknown, slot: 'upper' | 'lower'): FramePart {
+export function shoeKeys(tags: unknown): ReadonlySet<string> {
+  const keys = new Set<string>();
+  keepTokens(tags, tag => { keys.add(plainLook(tag)); return false; });
+  return keys;
+}
+
+export function wornPart(tag: unknown, slot: 'upper' | 'lower', shoes?: ReadonlySet<string>): FramePart {
   const text = plainLook(tag);
   if (!text) return slot;
+  // An explicit second copy in shoes already covers the feet. Keep this copy with the legs.
+  if (slot === 'lower' && shoes?.has(text)) return 'lower';
   if (/\bon (?:the |her |his |their )?head$/.test(text)) return 'hair';
   if (/^hair (ornament|ribbon|bow|flower|band|tie|bobbles|bell|stick|tubes?)\b/.test(text) || /\bhair ornament$/.test(text)) return 'hair';
   if (/\b(animal|cat|fox|dog|wolf|rabbit|bunny|elf|pointy|horse|cow|bear|mouse|tiger) ears$/.test(text)) return 'hair';
@@ -432,11 +440,11 @@ export function torsoCropTags(tags: string): string {
 }
 
 /** The worn tags of `slot` (상의 or 하의) that this framing shows. No frame: all of them, as written. */
-export function wornInFrame(tags: unknown, slot: 'upper' | 'lower', frame: Frame | null): string {
+export function wornInFrame(tags: unknown, slot: 'upper' | 'lower', frame: Frame | null, shoes?: ReadonlySet<string>): string {
   const text = cleanText(tags, 4000);
   if (!frame || !text) return text;
   return keepTokens(text, tag => {
-    const part = wornPart(tag, slot);
+    const part = wornPart(tag, slot, shoes);
     if (!frame.parts.has(part)) return false;
     // Clothes follow the part, not the spot (one skirt covers all of the hips). Only a face is worn on in spots.
     const only = part === 'face' ? frame.only?.get('face') : undefined;
@@ -447,8 +455,8 @@ export function wornInFrame(tags: unknown, slot: 'upper' | 'lower', frame: Frame
 }
 
 /** The worn tags of `slot` less what sits on `bared`: the half of the body an undress state has uncovered. */
-export function wornLess(tags: unknown, slot: 'upper' | 'lower', bared: 'upper' | 'lower'): string {
-  return keepTokens(cleanText(tags, 4000), tag => wornPart(tag, slot) !== bared);
+export function wornLess(tags: unknown, slot: 'upper' | 'lower', bared: 'upper' | 'lower', shoes?: ReadonlySet<string>): string {
+  return keepTokens(cleanText(tags, 4000), tag => wornPart(tag, slot, shoes) !== bared);
 }
 
 /**

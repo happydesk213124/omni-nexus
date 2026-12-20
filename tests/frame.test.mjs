@@ -1198,3 +1198,26 @@ test('a lone actor inherits a panel camera just like an illustration; explicit f
     }
   } finally { api.setConfig(initial); }
 });
+
+test('shared legwear follows each visible part once per character in illustrations and comics', async () => {
+  const initial = api.getConfig();
+  try {
+    api.setConfig({...initial,card:{...initial.card,frame_tags:true,pov_mode:true}});
+    const roster = [{...woman,bottoms:'black skirt, black pantyhose, white kneehighs',shoes:'black pantyhose, white kneehighs, brown boots'},man];
+    for (const [crop,wear_state,skirt,shared,boots] of [
+      ['legs','clothed',1,1,0], ['feet','clothed',0,1,1], ['lower','clothed',1,1,1],
+      ['lower','bottomless',0,1,1], ['legs','bottomless',0,0,0], ['lower','completely',0,0,0],
+    ]) for (const pov of [false,true]) {
+      const frame = pov ? crop + ', pov' : crop;
+      const characters = [{name:woman.name,frame,wear_state},{name:man.name,frame:'face'}];
+      const comic = {kind:'comic',comic_page:{cuts:[{base:'office',characters:structuredClone(characters)}]}};
+      api.attachInlineComicPages([comic]);
+      for (const plan of [await api.buildGenerationForShot({shot:{characters},roster}),await api.buildComicGenerationForShot({shot:comic,roster})]) {
+        const text = pov ? plan.main : plan.captions[0].prompt;
+        for (const [word,n] of [['black skirt',skirt],['black pantyhose',shared],['white kneehighs',shared],['brown boots',boots]]) {
+          assert.equal(text.split(word).length-1,n,[frame,wear_state,word,text].join(' / '));
+        }
+      }
+    }
+  } finally { api.setConfig(initial); }
+});
