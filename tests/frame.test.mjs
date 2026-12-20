@@ -831,15 +831,33 @@ test('POV prompts keep an invisible viewer in the local cast even at a one-perso
     const options = {imageMin:1,imageMax:1};
     for (const inline of [false,true]) {
       const rules = await api.taggerRules(card,{...options,inline});
-      assert.match(rules,/viewer does not count toward this cap/);
-      assert.match(rules,/exactly one viewer.*characters.*even when invisible/);
-      assert.doesNotMatch(rules,/exclude the POV viewer/);
-      assert.match(rules,/"frame":"pov"/);
+      assert.match(rules,/Illustrations: draw up to 1 person per image\. Story cast and dialogue are unrestricted/);
+      assert.match(rules,/characters\[0\].*exact registered name/);
+      assert.match(rules,/"name":"A","frame":"pov"/);
+      assert.match(rules,/- camera: angle, distance and framing\./);
+      assert.doesNotMatch(rules,/viewer (?:does not count|uses no|stays in)|exclude the POV viewer|CHARACTER CAP|only with "pov"|framing\/viewpoint/);
+      assert.match(rules,/6 character slots.*page.*2 \+ 3.*1 left/);
+      assert.match(rules,/background, object and cross_section.*base.*characters.*\[\]/);
+      const example = rules.split('\n').find(l=>l.startsWith('{"comic_page":'));
+      const [cut] = JSON.parse(example).comic_page.cuts;
+      assert.equal(cut.characters[0].frame,'hands, pov');
+      assert.equal(cut.characters[1].name,'B');
+      assert.match(rules.slice(0,rules.indexOf('## POV')),/"characters":\[\{"name":"A","frame":"hands, pov".*"name":"B"/);
     }
     assert.match(api.comicPovHowTo(),/cut.*characters/);
-    const comic = api.upgradeComicPrompt(ctx.__INLAY_NATIVE_PROMPTS__.comic);
-    assert.match(comic,/viewer stays in characters/);
-    assert.doesNotMatch(await api.taggerRules({...card,pov_ratio:0},options),/exactly one viewer|viewer does not count toward this cap/);
+    const raw = ctx.__INLAY_NATIVE_PROMPTS__.comic;
+    const comic = api.upgradeComicPrompt(raw,true);
+    assert.match(comic,/"pages":.*"frame":"hands, pov"/);
+    assert.match(comic,/6 character slots.*page/);
+    assert.doesNotMatch(comic,/exclude the POV viewer|uses no caption/);
+    assert.match(api.upgradeComicPrompt(raw.replace('cafe','my cafe'),true),/my cafe/);
+    const gaze = await api.taggerRules({...card,look_key:true},options);
+    assert.match(gaze,/"name":"B","frame":"cowboy".*"look":"A"/);
+    const off = await api.taggerRules({...card,pov_ratio:0},options);
+    assert.doesNotMatch(off,/## POV|"frame":"hands, pov"|POV viewer/);
+    assert.match(off,/"frame":"upper, back"/);
+    assert.equal(api.migrateSettings({card:{pov_author_note:'custom'}}).card.pov_author_note,'custom');
+    assert.match(api.getConfig().card.pov_author_note,/characters\[0\]/);
   } finally { delete ctx.__INLAY_NATIVE_PROMPTS__; }
 });
 

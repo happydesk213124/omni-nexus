@@ -1,3 +1,5 @@
+import { noteWordingKey } from '../tagging/author-note-presets';
+
 /**
  * What the tagger is told about framing and the viewpoint person. Placed by code, never in a prompt file: a user who
  * rewrote their prompts still gets a rule the moment it applies to them.
@@ -30,11 +32,10 @@ export function frameHowTo(): string {
 export function povHowTo(): string {
   return [
     '## POV (per shot or comic cut)',
-    'For each POV shot or comic cut, FIRST put exactly one viewer in its own characters[] using their exact roster name, even when invisible. THEN append the visible actors.',
-    'Mark first person only with "pov" in characters[0].frame. List visible parts there. Use camera for angle and distance; comic cut base also carries setting and layout.',
-    'Example (A sees B): {"characters":[{"name":"A","frame":"pov"},{"name":"B","frame":"cowboy"}]}. Replace A and B with actual names.',
-    'Viewer frame: "pov" if unseen. Otherwise list only visible parts: "hands, pov", "feet, pov", "legs, pov", "torso, pov", "mouth, pov", "crotch, pov" (clothed or covered), "penis, pov" (visible). Combine as in "hands, penis, pov". Wider: "upper, pov" (to waist), "only upper, pov" (above waist), "body, pov" (torso and legs), "lower, pov" (hips and legs).',
-    'For the viewer only: action describes visible movement, omit posture, looks, gaze and dialogue. In natural call them the viewer. Others look at viewer only for eye contact. Over-the-shoulder is third person: use "upper, back" for the foreground person instead of pov.',
+    'For a POV illustration or normal comic cut, characters[0] is the viewer by exact registered name. List the other actors next. Replace example names A and B with actual names.',
+    'Even unseen, include {"name":"A","frame":"pov"}. When visible, specify the parts in frame.',
+    'Visible parts: "hands, pov", "feet, pov", "legs, pov", "torso, pov", "mouth, pov", "crotch, pov" (clothed or covered), "penis, pov" (visible). Combine as in "hands, penis, pov". Wider: "upper, pov" (to waist), "only upper, pov" (above waist), "body, pov" (torso and legs), "lower, pov" (hips and legs).',
+    'Viewer action: visible movement only. In natural call them the viewer. Others look at viewer only for eye contact. Over-the-shoulder is third person: use "upper, back" for the foreground person instead of pov.',
   ].join('\n');
 }
 
@@ -48,7 +49,11 @@ export function comicPovHowTo(): string {
 // `frame`, and a close-up is one of its values.
 const COMIC_LINES: ReadonlyArray<[string, string]> = [
   ['Maximum 6 character entries per page across all cuts; a person repeated in two cuts counts twice.', 'Maximum 6 visible character captions per page across cuts. Count repeats, exclude the POV viewer.'],
-  ['Count repeats, exclude the POV viewer.', 'Count repeats. The POV viewer stays in characters[] but uses no caption slot.'],
+  ['Maximum 6 visible character captions per page across cuts. Count repeats, exclude the POV viewer.',
+    'Share 6 character slots across the page. Count each drawn appearance again in each cut (2 + 3 means 1 left).'],
+  ['- background: scenery only, characters = []. For cross_section describe the internal view in base.\n', ''],
+  ['- name: use the same name in every cut. action: posture, movement and expression for this person. Repeat the current posture even in a close-up. For a POV viewer use the POV rules.',
+    '- name: same identity across cuts. action: posture, movement and expression for visible actors, even in close-ups.'],
   ['- background: base = "2::no humans::, <place>"; characters = [].', '- background: base = place; characters = [].'],
   ['- closeup: base = "2::close-up::, woman|man, <body part>, <state>". Character action includes bare close-up plus details; omit clothes/hair/costume/wear_state.\n', ''],
   ['- cross_section: base = "2::cross-section::, <inside>" (e.g. womb, fetus); like closeup with bare cross-section.', '- cross_section: base = "2::cross-section::, <inside>" (e.g. womb, fetus).'],
@@ -64,7 +69,8 @@ const COMIC_FRAME_LINE_BEFORE = '- frame = how much of them this cut shows: cowb
 const COMIC_FRAME_LINE_PREVIOUS = '- frame = how much of them this cut shows: cowboy (head to thighs), upper (head to waist), face (head and shoulders), body (neck down, head cut off), chest (chest and belly only), lower (hips and legs only, nothing above the navel: with the chest or belly in, use body or cowboy), feet or hands; a tight close-up names the spot: eyes, mouth, hair, armpits, belly, crotch, anus, ass, thighs. Two may be joined ("mouth, hair"); add back when seen from behind. Omit when the whole body shows. A close-up is a frame, not a cut kind.\n'
   + '- Vary the frames across a page: one wide cut that shows where everyone is and what they do, then closer ones: a face for the reaction, a tight close-up on the spot the action is about. Never give every cut the same frame.';
 
-const COMIC_FRAME_LINE_BASE = '- cut_kind: normal, background, object or cross_section. For an object alone, use object with item and framing in base, characters = []. Use normal if hands are visible. For each person in normal cuts, use the shared frame rules. Vary the frames across a page.';
+const PRIOR_FRAME_LINE = '- cut_kind: normal, background, object or cross_section. For an object alone, use object with item and framing in base, characters = []. Use normal if hands are visible. For each person in normal cuts, use the shared frame rules. Vary the frames across a page.';
+const COMIC_FRAME_LINE_BASE = '- cut_kind: normal for people (including hands); use the shared frame rules. For background, object and cross_section, describe scenery, the item or the internal view entirely in base with characters: []. Vary the frames across a page.';
 const PRIOR_CONTINUITY = ' Move the camera while keeping posture, relative facing, contact, left/right positions and clothing across cuts and pages until the story changes them.';
 const COMIC_CONTINUITY = ' Within a scene, vary the camera while keeping posture, relative facing, contact, left/right positions and clothing consistent.';
 
@@ -73,10 +79,17 @@ const COMIC_CONTINUITY = ' Within a scene, vary the camera while keeping posture
  * for word; a prompt whose action line a user rewrote keeps their lines and gets the frame line after them. The older
  * cut kinds are still read from a reply (comic/page.ts): a rewritten prompt goes on asking for them.
  */
-export function upgradeComicPrompt(prompt: unknown): string {
+export function upgradeComicPrompt(prompt: unknown, pov = false): string {
   let text = String(prompt ?? '').replace(/\r\n/g, '\n');
   if (!text.trim()) return text;
   for (const [from, to] of COMIC_LINES) if (text.includes(from)) text = text.replace(from, () => to);
+  text = text.replace(PRIOR_FRAME_LINE, COMIC_FRAME_LINE_BASE);
+  // The combined tagger wraps the same stock example in comic_page instead of pages.
+  if (pov) text = text.split('\n').map(line => {
+    if (!['546:w0rx2y', '549:12mge6r'].includes(noteWordingKey(line))) return line;
+    const page = '{"shot_index":0,"aspect":"portrait","coords":"position","cuts":[{"cut_kind":"normal","base":"cafe, top panel, eye level","characters":[{"name":"A","frame":"hands, pov","action":"offering cup"},{"name":"B","frame":"upper","action":"sitting, smiling","center_x":0.5,"center_y":0.3}]},{"cut_kind":"object","base":"bottom inset, steaming cup","characters":[]}]}';
+    return line.trimStart().startsWith('{"pages":') ? '{"pages":[' + page + ']}' : '{"comic_page":' + page + '}';
+  }).join('\n');
   const COMIC_FRAME_LINE = COMIC_FRAME_LINE_BASE + COMIC_CONTINUITY;
   if (text.includes(COMIC_FRAME_LINE)) return text;
   if (text.includes(COMIC_FRAME_LINE_BASE + PRIOR_CONTINUITY)) return text.replace(COMIC_FRAME_LINE_BASE + PRIOR_CONTINUITY, COMIC_FRAME_LINE);

@@ -62,11 +62,11 @@ function rosterBlock(
 }
 
 async function callComicLlm(user: string, extraNote: string, sessionId: unknown, signal?: AbortSignal): Promise<ComicPage[]> {
-  const sys = upgradeWearRule(upgradeComicPrompt((await getPrompt('comic')).trim()), 'comic');
   const globalNote = authorNoteSystemContent("Global Author's Note", await getPrompt('global_author_note'));
   const note = cleanText(extraNote, 8000);
   const card = getConfig().card;
   const pov = activePovShare(card);
+  const sys = upgradeWearRule(upgradeComicPrompt((await getPrompt('comic')).trim(), pov > 0), 'comic');
   const povNote = pov ? cleanText(card.pov_author_note, 8000) : '';
   const sessMsg = await sessionAuthorNoteLlmContent(sessionId);
   const messages = [

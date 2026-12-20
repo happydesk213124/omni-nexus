@@ -452,11 +452,11 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
   card.comic_natural_supplement = flagOn(card.comic_natural_supplement, false);
   dropRetiredComicWeight(card);
   card.comic_author_note = String(card.comic_author_note ?? defaultSettings.card.comic_author_note).trim().slice(0, 8000);
-  if (noteWordingKey(card.comic_author_note) === '4234:8quvgf') card.comic_author_note = allComic.settings.card.comic_author_note;
+  if (['4234:8quvgf', '825:ub1drk'].includes(noteWordingKey(card.comic_author_note))) card.comic_author_note = allComic.settings.card.comic_author_note;
   // The POV note accompanies the scene target whenever its share is positive.
   card.pov_author_note = String(card.pov_author_note ?? '').trim().slice(0, 8000);
-  // Only the original hands-only note conflicts with the shared POV rules. Keep user edits and blanks.
-  if (noteWordingKey(card.pov_author_note) === '1380:11pqldr') card.pov_author_note = defaultSettings.card.pov_author_note;
+  // Update only previous stock notes. Keep user edits and blanks.
+  if (['1380:11pqldr', '317:1jb5is6'].includes(noteWordingKey(card.pov_author_note))) card.pov_author_note = defaultSettings.card.pov_author_note;
   card.comic_llm_batch = normalizeComicLlmBatch(card.comic_llm_batch);
   card.comic_schedule = normalizeComicSchedule(card.comic_schedule);
   card.comic_max_pages = normalizeComicMaxPages(card.comic_max_pages);
