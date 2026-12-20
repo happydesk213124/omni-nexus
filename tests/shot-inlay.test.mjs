@@ -10,7 +10,7 @@ import {
 } from '../.test-build/inray-display.mjs';
 import { bakeTokenForCard, INLAY_REFS_VAR, inlayRefsOf, withInlayRefs } from '../.test-build/chat-bake.mjs';
 import {
-  findInspectAsset, flushImagePersist, flushPersist, idbDelete, idbPut, imageAssetRef, imagePng, inlayShotRows,
+  removeCardImageRows, galleryVolumes, restoreGallery, findInspectAsset, flushImagePersist, flushPersist, idbDelete, idbPut, imageAssetRef, imagePng, inlayShotRows,
   inlaySaveLimit, resetFolderDataCache, resetShotInlayCache, resetStores,
 } from '../.test-build/shot-inlay.mjs';
 
@@ -98,6 +98,7 @@ function installHost({ kv, inlay = 'yes' }) {
   const host = {
     botWrites: 0, saveAssetCalls: 0, createInlayCalls: 0, readInlayCalls: 0, inlays,
     db: { modules: [], enabledModules: [], characters: [{ chaId: 'bot', name: '봇', additionalAssets: [], chats: [{ id: 'chat-1', name: '첫 채팅' }] }] },
+    async getCurrentChatIndex() { return 0; },
     async getCurrentCharacterIndex() { return 0; },
     async getCharacterFromIndex(i) { return structuredClone(host.db.characters[i]); },
     async setCharacterToIndex(i, c) { host.botWrites += 1; host.db.characters[i] = structuredClone(c); },
@@ -185,6 +186,59 @@ test('인레이 저장소: deleting a picture takes it off the list without writ
   assert.equal(kv.map.has('onx_inlay_shots'), false);
   assert.equal(kv.map.has('onx_inlay_shots_bot'), false);
   assert.equal(host.botWrites, 0);
+});
+
+test('gallery selection removes multiple assets in one bot write and keeps unrelated files', async () => {
+  reset();
+  const host = installHost({ kv: createKv(), inlay: 'none' });
+  for (const id of ['a1', 'a2', 'a3']) await idbPut('images', { id, png:png.slice().buffer, location });
+  await flushImagePersist();
+  const before = host.botWrites;
+  reset();
+  assert.deepEqual(await removeCardImageRows(['a1','a2','a1']), ['a1','a2']);
+  assert.equal(host.botWrites, before + 1);
+  assert.deepEqual(host.db.characters[0].additionalAssets.map(v => idFromShotAssetName(v[0])), ['a3']);
+});
+
+test('gallery deletion reports a host that silently ignores an asset write', async () => {
+  reset();
+  const host = installHost({ kv: createKv(), inlay:'none' });
+  await idbPut('images', { id:'keep1', png:png.slice().buffer, location });
+  await flushImagePersist();
+  host.setCharacterToIndex = async () => {};
+  await assert.rejects(removeCardImageRows(['keep1']), /삭제를 확인/);
+  assert.ok(await imageAssetRef('keep1'));
+});
+
+test('gallery restores independent ZIP volumes, deletes in bulk without fetching inlay pixels and checks CRC', async () => {
+  reset();
+  const kv = createKv(CHOSEN), host = installHost({ kv });
+  const rows = [];
+  for (const id of ['img1','img2','img3']) {
+    const bytes = png.slice();
+    bytes.set([137,80,78,71,13,10,26,10]);
+    await idbPut('images', { id, png:bytes.buffer, location });
+    rows.push({id, asset_path:(await imageAssetRef(id)).path, ...location});
+  }
+  const parts = [];
+  for await (const part of galleryVolumes(rows, () => {}, png.length * 2)) parts.push(part);
+  assert.deepEqual(parts.map(p => p.count), [2,1]);
+  reset();
+  const reads = host.readInlayCalls;
+  const before = host.inlays.size;
+  let writes = 0;
+  const save = kv.setItem;
+  kv.setItem = async (key,value) => { if (key === 'onx_inlay_shots_bot') writes++; await save(key,value); };
+  assert.deepEqual(await removeCardImageRows(['img1','img2']), ['img1','img2']);
+  assert.equal(writes,1);
+  assert.equal(host.readInlayCalls,reads);
+  assert.equal(host.inlays.size,before);
+  assert.equal((await inlayShotRows('bot')).length,1);
+  const damaged = new Uint8Array(await parts[1].blob.arrayBuffer());
+  damaged[damaged.indexOf(137, 50)] ^= 1;
+  await assert.rejects(restoreGallery([new Blob([damaged])], () => {}), /손상/);
+  assert.equal(await restoreGallery(parts.map(p => p.blob), () => {}),3);
+  assert.equal((await inlayShotRows('bot')).length,4);
 });
 
 test('a Risu that cannot keep inlays, or refuses, gets the file it always got', async () => {

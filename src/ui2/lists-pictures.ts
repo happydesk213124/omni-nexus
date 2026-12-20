@@ -1,3 +1,7 @@
+import type { BackupShot } from '../services/gallery-backup';
+import { galleryBusy, galleryTransfer } from './gallery-transfer';
+import { inlayIdOfAssetPath } from '../domain/gallery/shot-assets';
+import { deleteCards } from '../services/gallery';
 import { characterDirectory } from '../storage/character-directory';
 import { showBotAvatars } from './bot-avatars';
 import { openImagePeek } from '../char-command/peek';
@@ -135,7 +139,7 @@ export const PLACE_LIST: Provider = {
 };
 
 // ── 갤러리 ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-interface Shot { id: string; session_id?: string; folder_key: string; character_id: string; character_name: string; chat_name: string; asset_name: string; asset_order: number; character_order: number }
+interface Shot extends BackupShot { session_id?: string; folder_key: string; character_id: string; character_name: string; chat_name: string; asset_name: string; asset_order: number; character_order: number }
 interface Folder { key: string; character_id: string; character_name: string; chat_name: string; count: number }
 let shots: Shot[] = [], folders: Folder[] = [];
 let stars = new Set<string>();
@@ -150,6 +154,10 @@ const STEP = 60;
 const FOLDER = 'folder:', MORE = 'more:';
 /** The pictures of the list as it is drawn, in its order (all of them, not only the tiles drawn so far): what 크게 보기 steps through. */
 let listed: string[] = [];
+const groups = new Map<string, string[]>();
+export function gallerySelection(id?: string): string[] {
+  return id === undefined ? listed : groups.get(id) ?? (id.startsWith(FOLDER) || id === MORE ? [] : [id]);
+}
 
 /** Lists the gallery again. The listing walks every bot's assets, so it is asked for on a visit, not on every draw. */
 export async function loadGallery(force = false): Promise<void> {
@@ -176,26 +184,38 @@ const personOf = (row: { character_id: string; character_name: string }): string
 function shotItems(query: Query): Item[] {
   void loadGallery();
   const words = query.find.trim().toLowerCase();
+  groups.clear();
+  const rows = shots.filter(shot => (query.scope !== 2 || stars.has(shot.id)) &&
+    (words ? `${shot.character_name} ${shot.chat_name}`.toLowerCase().includes(words)
+      : at.startsWith('f:') ? shot.folder_key === at.slice(2) : !at.startsWith('c:') || personOf(shot) === at.slice(2)));
+  listed = rows.map(shot => shot.id);
+  groups.set(FOLDER + '*', listed);
+  for (const row of rows) {
+    for (const key of [FOLDER + 'c:' + personOf(row), FOLDER + 'f:' + row.folder_key]) {
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key)!.push(row.id);
+    }
+  }
   const tile = (shot: Shot): Item => [shot.chat_name || '', shot.character_name || '', stars.has(shot.id) ? '★' : '', shot.id, shotPicture(shot.id)];
   // 최신 · 오래된 are the order pictures were added in, per bot (the listing has no dates); ★만 keeps the starred ones.
   const order = (rows: Shot[]): Shot[] => [...rows].sort((a, b) => a.character_order - b.character_order || (query.scope === 1 ? a.asset_order - b.asset_order : b.asset_order - a.asset_order));
   const pick = (rows: Shot[]): Item[] => {
-    const kept = order(query.scope === 2 ? rows.filter(shot => stars.has(shot.id)) : rows);
+    const kept = order(rows);
     listed = kept.map(shot => shot.id);
     // The last tile is taken by itself when the list is scrolled near it (the shell's autoMore): no press needed.
     return [...kept.slice(0, shown).map(tile), ...(kept.length > shown ? [[`${kept.length - shown}장 더`, '불러오는 중…', '', MORE] as Item] : [])];
   };
-  if (words) return pick(shots.filter(shot => `${shot.character_name} ${shot.chat_name}`.toLowerCase().includes(words)));
-  if (at === '*') return [['‹ 전체', '모든 그림', '', FOLDER], ...pick(shots)];
-  if (at.startsWith('f:')) { const key = at.slice(2), folder = folders.find(row => row.key === key); return [['‹ 뒤로', folder?.chat_name || '', '', `${FOLDER}c:${folder ? personOf(folder) : ''}`], ...pick(shots.filter(shot => shot.folder_key === key))]; }
+  if (words) return pick(rows);
+  if (at === '*') return [['‹ 전체', '모든 그림', '', FOLDER], ...pick(rows)];
+  if (at.startsWith('f:')) { const key = at.slice(2), folder = folders.find(row => row.key === key); return [['‹ 뒤로', folder?.chat_name || '', '', `${FOLDER}c:${folder ? personOf(folder) : ''}`], ...pick(rows)]; }
   if (at.startsWith('c:')) {
     const who = at.slice(2);
-    return [['‹ 전체', folders.find(row => personOf(row) === who)?.character_name || '', '', FOLDER], ...folders.filter(row => personOf(row) === who).map((row): Item => [`📁 ${row.chat_name}`, `${row.count}장`, '', `${FOLDER}f:${row.key}`])];
+    return [['‹ 전체', folders.find(row => personOf(row) === who)?.character_name || '', '', FOLDER], ...folders.filter(row => personOf(row) === who && groups.has(FOLDER + 'f:' + row.key)).map((row): Item => [`📁 ${row.chat_name}`, `${groups.get(FOLDER + 'f:' + row.key)!.length}장`, '', `${FOLDER}f:${row.key}`])];
   }
   const people = new Map<string, { name: string; count: number }>();
-  for (const row of folders) { const who = personOf(row), now = people.get(who) || { name: row.character_name, count: 0 }; now.count += row.count; people.set(who, now); }
+  for (const row of rows) { const who = personOf(row), now = people.get(who) || { name: row.character_name, count: 0 }; now.count++; people.set(who, now); }
   showBotAvatars(galleryAvatars);
-  return [[`📁 전체`, `${shots.length}장`, '', `${FOLDER}*`], ...[...people].map(([who, row]): Item => [`📁 ${row.name}`, `${row.count}장`, '', `${FOLDER}c:${who}`])];
+  return [[`📁 전체`, `${rows.length}장`, '', `${FOLDER}*`], ...[...people].map(([who, row]): Item => [`📁 ${row.name}`, `${row.count}장`, '', `${FOLDER}c:${who}`])];
 }
 
 function download(url: string, name: string): void {
@@ -204,6 +224,32 @@ function download(url: string, name: string): void {
 }
 
 const fileName = (shot: Shot): string => `${shot.character_name || 'inlay'}_${shot.asset_name || shot.id}`.replace(/[<>:"/\\|?*]/g, '_').replace(/(\.webp|\.png)?$/i, match => match || '.webp');
+
+let deleting = false;
+function removeShots(ids: string[], tools: ListTools) {
+  const wanted = new Set(ids);
+  const inlays = shots.filter(row => wanted.has(row.id) && inlayIdOfAssetPath(row.asset_path)).length;
+  const warning = inlays ? ` 인레이 ${inlays}장은 목록에서만 빠지고 리스 원본은 남아요.` : '';
+  tools.confirm(`${warning.trim()} 봇 에셋은 채팅에서도 안 보일 수 있어요. 선택한 ${ids.length}장을 지울까요`, async () => {
+    if (galleryBusy() || deleting) { tools.toast('진행 중인 작업이 끝나면 다시 시도해 주세요'); return; }
+    deleting = true;
+    tools.toast(`그림 ${ids.length}장 정리 중…`);
+    try {
+      const reply = await deleteCards(ids) as { ok: boolean; ids: string[] };
+      if (!reply.ok) throw new Error('그림 삭제에 실패했어요');
+      tools.clear();
+      if (reply.ids.some(id => stars.has(id))) {
+        for (const id of reply.ids) stars.delete(id);
+        await actions()?.request?.('/v1/gallery/favorites', { ids: [...stars] });
+      }
+      tools.toast(`갤러리에서 ${reply.ids.length}장 삭제 · ${ids.length - reply.ids.length}장 건너뜀`);
+    } finally {
+      deleting = false;
+      await loadGallery(true);
+      tools.redraw();
+    }
+  });
+}
 
 export const SHOT_LIST: Provider = {
   items: shotItems,
@@ -241,31 +287,29 @@ export const SHOT_LIST: Provider = {
       tools.redraw();
       return true;
     }
-    const ids = tools.chosen().filter(one => shots.some(row => row.id === one));
-    if (name === '고른 것 삭제') {
-      if (!ids.length) { tools.toast('고른 그림이 없어요'); return true; }
-      tools.confirm(`그림 ${ids.length}장 지우기`, async () => { await actions()?.request?.('/v1/gallery/delete', { card_ids: ids }, 120000); tools.clear(); tools.toast('지웠어요'); await loadGallery(true); });
+    if (name === '갤러리 ZIP 불러오기') {
+      tools.close();
+      if (deleting || galleryBusy()) tools.toast('갤러리 작업 중이에요');
+      else void galleryTransfer(tools).then(() => loadGallery(true));
       return true;
     }
-    if (name === '고른 것 내보내기' || name === '고른 그림 ZIP으로') {
-      if (!ids.length) { tools.toast('「선택 모드」로 그림을 먼저 골라 주세요'); return true; }
-      tools.toast('ZIP으로 묶는 중…');
-      void actions()?.request?.('/v1/gallery/export', { card_ids: ids }, 120000).then(reply => {
-        const zip = reply as { ok?: boolean; zip_base64?: string; filename?: string; error?: { message?: string } } | undefined;
-        if (!zip?.ok || !zip.zip_base64) throw new Error(zip?.error?.message || 'ZIP을 만들지 못했어요');
-        const bytes = Uint8Array.from(atob(zip.zip_base64), char => char.charCodeAt(0));
-        const url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }));
-        download(url, zip.filename || 'inlay-gallery.zip');
-        setTimeout(() => URL.revokeObjectURL(url), 2000);
-        tools.close(); tools.toast(`그림 ${ids.length}장을 내보냈어요`);
-      }).catch(fail(tools));
+    if (name === '고른 것 삭제' || name === '고른 것 내보내기' || name === '고른 그림 ZIP으로') {
+      if (deleting || galleryBusy()) { tools.toast('갤러리 작업 중이에요'); return true; }
+      const wanted = new Set(tools.chosen());
+      const rows = shots.filter(row => wanted.delete(row.id));
+      if (!rows.length) { tools.toast('「선택 모드」로 그림을 먼저 골라 주세요'); return true; }
+      if (name === '고른 것 삭제') removeShots(rows.map(row => row.id), tools);
+      else {
+        if (name === '고른 그림 ZIP으로') tools.close();
+        void galleryTransfer(tools, rows);
+      }
       return true;
     }
     return false;
   },
   itemAct(name, id, tools) {
     if (name !== '삭제') return false;
-    tools.confirm('이 그림 지우기', async () => { await actions()?.request?.('/v1/gallery/delete', { card_ids: [id] }, 120000); tools.close(); tools.toast('지웠어요'); await loadGallery(true); });
+    removeShots([id], tools);
     return true;
   },
 };

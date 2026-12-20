@@ -17,7 +17,7 @@ import type { ApiResult, CardRow } from '../core/types';
 import { asU8, base64ToBytes, bytesToBase64, u8ToArrayBuffer } from '../core/util/bytes';
 import { ASSISTANT_PREVIEW_LIMIT, cleanText, toInt, toOptionalFloat, unifiedSessionIdForCharacter, uuid, writeSessionId } from '../core/util/text';
 import { risuHost } from '../core/host';
-import { listShotAssets, resolveShotOwner } from '../storage/shot-character';
+import { listShotAssets, readShotAssetBytes, resolveShotOwner } from '../storage/shot-character';
 import { publishImage } from '../storage/image-urls';
 import {
   cardsForSession,
@@ -522,12 +522,15 @@ export async function exportGalleryZip(body: Record<string, unknown> = {}): Prom
   if (!items.length) return { ok: false, ...errorBody('no images to export', 'empty') };
   const numbered = assignGalleryExportFiles(items, { nest });
   const named: typeof numbered = [];
+  let total = 0;
   const imageFiles: ZipEntryInput[] = [];
   for (const item of numbered) {
     const id = String(item.id || '');
     if (!id) continue;
-    const raw = await getImageBytes(id);
-    if (!raw?.byteLength) continue;
+    const raw = item.asset_path ? await readShotAssetBytes(String(item.asset_path)) : await getImageBytes(id);
+    if (!raw?.byteLength) return { ok: false, ...errorBody('그림 원본을 읽을 수 없어요', 'missing_image') };
+    total += raw.byteLength;
+    if (total > 48 * 1024 * 1024 || imageFiles.length >= 1000) return { ok: false, ...errorBody('갤러리 선택 모드에서 분할 내보내기를 사용해 주세요', 'too_large') };
     const file = withGalleryExt(item.file || `images/${id}.webp`, galleryImageExt(raw));
     named.push({ ...item, file });
     imageFiles.push({ name: file, data: asU8(raw) });
@@ -552,6 +555,7 @@ export async function importGalleryZip(body: Record<string, unknown> = {}): Prom
   const preferNewIds = body.prefer_new_ids === undefined ? true : body.prefer_new_ids;
   const b64 = String(body.zip_base64 || '').replace(/^data:.*base64,/, '');
   if (!b64) return { ok: false, ...errorBody('zip_base64 required', 'bad_request') };
+  if (b64.length > 72 * 1024 * 1024) return { ok: false, ...errorBody('갤러리 ZIP 불러오기를 사용해 주세요', 'too_large') };
   let raw: Uint8Array;
   try {
     raw = base64ToBytes(b64);

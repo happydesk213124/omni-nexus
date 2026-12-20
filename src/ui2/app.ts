@@ -10,7 +10,7 @@ import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } f
 import { FACE_LIST, faceCostumePicture, faceCostumes, facesReady, loadFaces, onFaces } from './chars-faces';
 import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAct, voiceCostumes, voicePicksBody } from './chars-voice';
 import { CHAR_ASSETS, CHAR_LIST, charPicture, chatOpen, voiceOnlyOpen, COSTUME_PICTURE_ASSETS, costumeOptions, costumePicture, costumeState, editPerson, findCharacter, folderTitle, holdCharacterTiles, listIsGlobal, loadCharacters, looksFromPicture, onCharacters, onRosterMove, openFolder, otherPicked, removePerson } from './lists-chars';
-import { loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
+import { gallerySelection, loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
 import { onStyleLooks, STYLE_ASSETS, STYLE_LIST, styleFromPicture, styleLookById, stylePicture } from './lists-style';
 import { prepareVoice, sourceAction, voiceMode, internalVoiceId, startSlotVoices, VOICE_LIST, voiceClones, voiceDesigns, voiceEngine, voiceHasCaption, voiceNew, voicePage } from './lists-voice';
 import { effectOptions, WORD_LIST } from './lists-words';
@@ -711,6 +711,7 @@ const HOOKS = {
     }
     return listItems(lib, query);
   },
+  gallerySelection,
   pick(key: string, id: string): boolean {
     // A folder of 캐릭터 is picked with one tap (its buttons come up: 수정 · 들어가기 · 복제 · 삭제) and opened with a second.
     if (key === '캐릭터' && api && /^folder:./.test(id)) { if (api.SEL[key] !== id) return false; api.SEL[key] = undefined; }
@@ -719,7 +720,7 @@ const HOOKS = {
     if (LISTS[key]?.pick?.(id) === true) return true;
     // A picture tapped again once it is the one picked (갤러리, 배경) opens it large, as its bar's 크게 보기 does: these
     // lists have no sheet to open, and the shell said 「아직 연결되지 않았어요」.
-    if (api && (key === '갤러리' || key === '배경') && api.SEL[key] === id && !/^(folder|more):/.test(id) && LISTS[key]?.act(`${id} · 크게 보기`, tools(api, key))) return true;
+    if (api && ((key === '갤러리' && !api.MULTI[key]) || key === '배경') && api.SEL[key] === id && !/^(folder|more):/.test(id) && LISTS[key]?.act(`${id} · 크게 보기`, tools(api, key))) return true;
     // In a character picker, take the current voice from a default slot before the library can open its editor.
     if (key === '목소리' && opened?.key === 'voices' && sheetBelow()?.key === 'char') {
       const picker = opened;

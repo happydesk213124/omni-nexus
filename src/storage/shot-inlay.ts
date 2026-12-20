@@ -221,16 +221,27 @@ export async function putInlayShot(
 
 /** Takes a shot off every bot's list. The bots it was on. Risu's inlay itself stays: a plugin cannot delete one. */
 export async function dropInlayShot(shotId: string): Promise<string[]> {
-  const want = sanitizeShotId(shotId), changed: string[] = [];
+  return dropInlayShots(new Set([shotId]));
+}
+
+export async function dropInlayShots(ids: ReadonlySet<string>): Promise<string[]> {
+  const wanted = new Set([...ids].map(id => sanitizeShotId(id)));
+  const changed = new Map<string, Set<string>>();
   for (const bot of await shots.bots()) if (!indexedBots.has(bot)) indexShots(bot, await shots.get(bot) || []);
-  for (const botId of [...owners.get(want) ?? []]) {
-    await shots.update(botId, kept => (kept || []).filter(row => idFromShotAssetName(row[0]) !== want));
-    owners.get(want)?.delete(botId);
-    indexedBots.get(botId)?.delete(want);
-    changed.push(botId);
+  for (const id of wanted) for (const bot of owners.get(id) ?? []) {
+    if (!changed.has(bot)) changed.set(bot, new Set());
+    changed.get(bot)!.add(id);
   }
-  if (!owners.get(want)?.size) owners.delete(want);
-  return changed;
+  for (const [bot, removed] of changed) {
+    await shots.update(bot, kept => (kept || []).filter(row => !removed.has(idFromShotAssetName(row[0]))));
+    for (const id of removed) {
+      indexedBots.get(bot)?.delete(id);
+      const bots = owners.get(id);
+      bots?.delete(bot);
+      if (!bots?.size) owners.delete(id);
+    }
+  }
+  return [...changed.keys()];
 }
 /** A bot's whole list dropped (안 쓰는 기억 정리: a bot that is gone). */
 export async function forgetInlayShots(botId: string): Promise<void> { await shots.update(botId, () => null); indexShots(botId, []); indexedBots.delete(botId); }

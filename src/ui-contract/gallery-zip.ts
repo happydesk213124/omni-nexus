@@ -138,6 +138,11 @@ const ZIP_UTF8_FLAG = 0x0800;
 
 /** Build an uncompressed (store) ZIP from { name, data:Uint8Array } entries. */
 export function buildStoreZip(entries: ZipEntryInput[] = []): Uint8Array {
+  return concatBytes(storeZipParts(entries));
+}
+
+/** Blob downloads can use the original payloads without another archive-sized buffer. */
+export function storeZipParts(entries: ZipEntryInput[]): Uint8Array[] {
   const locals: Uint8Array[] = [];
   const centrals: Uint8Array[] = [];
   let offset = 0;
@@ -160,7 +165,6 @@ export function buildStoreZip(entries: ZipEntryInput[] = []): Uint8Array {
       u16(name.length),
       u16(0),
       name,
-      data,
     ]);
     const central = concatBytes([
       u32(0x02014b50),
@@ -182,9 +186,9 @@ export function buildStoreZip(entries: ZipEntryInput[] = []): Uint8Array {
       u32(offset),
       name,
     ]);
-    locals.push(local);
+    locals.push(local, data);
     centrals.push(central);
-    offset += local.length;
+    offset += local.length + data.length;
   }
   const centralDir = concatBytes(centrals);
   const end = concatBytes([
@@ -197,7 +201,7 @@ export function buildStoreZip(entries: ZipEntryInput[] = []): Uint8Array {
     u32(offset),
     u16(0),
   ]);
-  return concatBytes([...locals, centralDir, end]);
+  return [...locals, centralDir, end];
 }
 
 function readU16(u8: Uint8Array, off: number): number {
@@ -233,6 +237,44 @@ export function parseStoreZip(bytes: ByteSource): Map<string, Uint8Array> {
     i = dataEnd;
   }
   return files;
+}
+
+/** Read Omni's uncompressed gallery archives by range, including old single-file exports. */
+export async function galleryArchive(file: Blob) {
+  const bad = () => new Error('옴니 갤러리 ZIP이 아니거나 파일이 손상됐어요');
+  const files = new Map<string, () => Promise<Uint8Array>>();
+  const tail = new Uint8Array(await file.slice(-22).arrayBuffer());
+  if (tail.length !== 22 || readU32(tail, 0) !== 0x06054b50) throw bad();
+  const end = readU32(tail, 16);
+  if (end + readU32(tail, 12) + 22 !== file.size) throw bad();
+  let pos = 0;
+  while (pos < end) {
+    const header = new Uint8Array(await file.slice(pos, pos + 30).arrayBuffer());
+    if (header.length !== 30 || readU32(header, 0) !== 0x04034b50 || readU16(header, 8) !== 0) throw bad();
+    const n = readU16(header, 26), size = readU32(header, 18), crc = readU32(header, 14);
+    const start = pos + 30 + n + readU16(header, 28);
+    const name = new TextDecoder().decode(await file.slice(pos + 30, pos + 30 + n).arrayBuffer());
+    if (size > (name === 'manifest.json' ? 32 : 128) * 1024 ** 2 || files.has(name) || start + size > end)
+      throw bad();
+    files.set(name, async () => {
+      const bytes = new Uint8Array(await file.slice(start, start + size).arrayBuffer());
+      if (crc32(bytes) !== crc) throw bad();
+      return bytes;
+    });
+    pos = start + size;
+    if (files.size > readU16(tail, 10)) throw bad();
+  }
+  const manifest = files.get('manifest.json');
+  if (!manifest || files.size !== readU16(tail, 10)) throw bad();
+  const doc = JSON.parse(new TextDecoder().decode(await manifest())) as GalleryManifest;
+  if (doc?.format !== 'inlay-nexus-gallery' || !Array.isArray(doc.items) || !doc.items.length) throw bad();
+  files.delete('manifest.json');
+  return doc.items.map(item => {
+    const read = files.get(item?.file);
+    if (!read) throw bad();
+    files.delete(item.file);
+    return read;
+  });
 }
 
 /** Drop `:` `*` and the rest so a character name can be a ZIP folder. */

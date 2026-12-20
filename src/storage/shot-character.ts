@@ -7,7 +7,7 @@ import { serializeSessionStorage } from './chat-session-store';
 import { characterDirectory, directoryWarm } from './character-directory';
 import { botFrom, botReadEpoch, forgetBots, heldBot, keepBot, openBotFor } from './current-bot';
 import { storeShotBytes, readShotAssetBytes, type ShotAssetRow } from './shot-module';
-import { dropInlayShot, inlayShotRows, putInlayShot } from './shot-inlay';
+import { dropInlayShots, inlayShotRows, putInlayShot } from './shot-inlay';
 import { isShotAssetName, idFromShotAssetName, sessionFromShotAssetName } from '../domain/gallery/shot-assets';
 import { psGet, psRemove, psSet } from './device-store';
 import { bufferedRosterLore, bufferedRosterTargets, forgetBufferedRoster } from './character-roster';
@@ -291,21 +291,33 @@ async function scanShotAssets(rows:Awaited<ReturnType<typeof directory>>):Promis
  return out;
 }
 export async function dropShotAsset(id:string):Promise<boolean> {
+ return dropShotAssets(new Set([id]));
+}
+export async function dropShotAssets(ids:ReadonlySet<string>):Promise<boolean> {
+ if (!ids.size) return false;
  let changed=false;
  for (const entry of pendingShots.values()) {
   const before = entry.rows.length;
-  entry.rows = entry.rows.filter(row => idFromShotAssetName(row.name) !== id);
+  entry.rows = entry.rows.filter(row => !ids.has(idFromShotAssetName(row.name)));
   if (entry.rows.length !== before) { changed = true; invalidateShotListing(entry.target.id); }
  }
- if (changed) await rememberPendingShots().catch(() => {});
+ if (changed) await rememberPendingShots();
  // An inlay picture: off plugin storage's list (no bot is written for it).
- for (const botId of await dropInlayShot(id)) { invalidateShotListing(botId); changed = true; }
+ for (const botId of await dropInlayShots(ids)) { invalidateShotListing(botId); changed = true; }
  for(const row of await directory()) await serializeSessionStorage(async()=>{
   const target={id:String(row.char.chaId || row.char.id),index:row.index};
-  if(!Array.isArray(row.char.additionalAssets) || !row.char.additionalAssets.some(v=>Array.isArray(v)&&isShotAssetName(v[0])&&idFromShotAssetName(String(v[0]))===id)) return;
+  if(!Array.isArray(row.char.additionalAssets) || !row.char.additionalAssets.some(v=>Array.isArray(v)&&isShotAssetName(v[0])&&ids.has(idFromShotAssetName(String(v[0]))))) return;
   const {host,index,char,assets}=await read(target);
-  const kept=assets.filter(v=>!Array.isArray(v)||!isShotAssetName(v[0])||idFromShotAssetName(String(v[0]))!==id);
-  if(kept.length!==assets.length) {await host.setCharacterToIndex!(index,{...char,additionalAssets:kept} as never);forgetBots();invalidateShotListing(target.id);changed=true;}
+  const kept=assets.filter(v=>!Array.isArray(v)||!isShotAssetName(v[0])||!ids.has(idFromShotAssetName(String(v[0]))));
+  if (kept.length === assets.length) return;
+  await host.setCharacterToIndex!(index, {...char, additionalAssets:kept} as never);
+  forgetBots();
+  invalidateShotListing(target.id);
+  const verified = await read(target);
+  if (verified.assets.some(v => Array.isArray(v) && isShotAssetName(v[0]) && ids.has(idFromShotAssetName(String(v[0]))))) {
+    throw new Error('봇 에셋 삭제를 확인하지 못했어요. 갤러리를 다시 확인해 주세요.');
+  }
+  changed = true;
  });
  return changed;
 }

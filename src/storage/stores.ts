@@ -57,7 +57,7 @@ import { jobIdsToPrune, orphanJobIds, ORPHAN_JOB_ERROR, isActiveJobState } from 
 import { leftoverIdbGet, psGet, psRemove, psSet, resetDeviceStore } from './device-store';
 import { blobUrlCache, explorerThumbCache } from './blob-url-cache';
 import {
-  dropShotAsset,
+  dropShotAsset, dropShotAssets,
   listShotAssets,
   listedShotAsset,
   invalidateShotListing,
@@ -127,14 +127,14 @@ function indexCard(row: CardRow): void {
   refreshRoomEntry(sid);
 }
 
-function deindexCard(row: CardRow | undefined): void {
+function deindexCard(row: CardRow | undefined, refresh = true): void {
   if (!row) return;
   const sid = String(row.session_id ?? '');
   const set = sid ? cardsBySession.get(sid) : undefined;
   if (!set) return;
   set.delete(String(row.id));
   if (set.size === 0) cardsBySession.delete(sid);
-  refreshRoomEntry(sid || NO_ROOM);
+  if (refresh) refreshRoomEntry(sid || NO_ROOM);
 }
 
 /**
@@ -1414,41 +1414,47 @@ export async function idbDelete(store: StoreName, key: unknown): Promise<boolean
 }
 
 /**
- * Drop many card+image rows, persist each store once, then wipe disk bytes.
- * Per-id `idbDelete` was a persist + psRemove round-trip each time.
+ * Remove gallery references once per bot, then refresh each affected room once.
+ * A cold gallery needs only its listing. Risu owns the inlay bytes.
  */
 export async function removeCardImageRows(ids: readonly string[]): Promise<string[]> {
   await openDb();
   const deleted: string[] = [];
   const disk: string[] = [];
-  for (const raw of ids) {
-    const k = String(raw || '');
-    if (!k) continue;
-    await ensureCard(k);
-    markRoomDirtyFor(k);
+  const selected = new Set(ids.filter(Boolean));
+  if (!selected.size) return deleted;
+  for (const k of selected) if (shotPersists.has(k)) await shotPersists.get(k);
+  // Resolve cold rows before changing any index. An asset-only gallery may have no room packs.
+  const known = new Set<string>();
+  if ([...selected].some(k => !listedShotAsset(k) && !memStores.images.has(k))) await listShotAssets();
+  for (const k of selected) {
+    if (listedShotAsset(k)) known.add(k);
+    else if (!memStores.images.has(k) && !memStores.cards.has(k)) await loadLegacyMonolithIntoMemory();
+  }
+  await dropShotAssets(selected);
+  const rooms = new Set<string>();
+  for (const k of selected) {
     const card = memStores.cards.get(k);
+    const prev = memStores.images.get(k);
+    if (card || prev) rooms.add(roomOf(k));
     if (card) {
-      deindexCard(card);
+      deindexCard(card, false);
       memStores.cards.delete(k);
     }
-    const prev = memStores.images.get(k);
     if (prev) {
       if (prev.png) pngCacheBytes -= prev.png.byteLength;
       memStores.images.delete(k);
-      disk.push(k);
+      if (!prev.asset_path) disk.push(k);
     }
     dropBlobUrl(k);
     explorerThumbCache.drop(k);
-    if (card || prev) deleted.push(k);
+    assetOnlyIds.delete(k);
+    if (card || prev || known.has(k)) deleted.push(k);
   }
-  if (deleted.length) {
-    schedulePersist('cards');
-    schedulePersist('images');
+  for (const sid of rooms) markRoomDirty(sid);
+  for (let i = 0; i < disk.length; i += 4) {
+    await Promise.all(disk.slice(i, i + 4).map(k => psRemove(IMAGE_KEY(k))));
   }
-  await Promise.all(disk.map(async (k) => {
-    await dropShotAsset(k).catch(() => false);
-    await psRemove(IMAGE_KEY(k));
-  }));
   return deleted;
 }
 

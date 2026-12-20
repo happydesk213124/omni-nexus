@@ -113,7 +113,7 @@ const MODULES = {
   'shot-module': 'src/storage/shot-module.ts',
   stores: 'src/storage/stores.ts',
   // Pictures kept as inlays: the image store, the list in plugin storage and 저장하는 곳 in one copy (tests/shot-inlay.test.mjs).
-  'shot-inlay': ['src/storage/stores.ts', 'src/storage/shot-inlay.ts', 'src/storage/folder-data.ts', 'src/storage/inspect-assets.ts'],
+  'shot-inlay': ['src/services/gallery-backup.ts', 'src/storage/stores.ts', 'src/storage/shot-inlay.ts', 'src/storage/folder-data.ts', 'src/storage/inspect-assets.ts'],
   // One bundle per name means one *copy* of every module inside it, so a test
   // that mixes two bundles gets two independent copies of the in-memory stores
   // and cannot reset the one the code under test is using. An array here

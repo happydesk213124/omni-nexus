@@ -1143,7 +1143,7 @@ AREAS.chars = { name: '캐릭터',
   ] };
 
 AREAS.gallery = { name: '갤러리',
-  lib: { find: '캐릭터 · 채팅', add: '고르기', sheet: '', menuKey: '갤러리', scope: ['최신', '오래된', '★만'], tabs: [{ name: '순서', of: [0, 1] }, { of: [2] }], items: [
+  lib: { find: '캐릭터 · 채팅', add: '고르기', sheet: '', menuKey: '갤러리', boxes: true, scope: ['최신', '오래된', '★만'], tabs: [{ name: '순서', of: [0, 1] }, { of: [2] }], items: [
     ['린 · 교실', '오늘', '', '#4b3a94', '#1b2340'], ['린 · 옥상', '오늘', '', '#6b3a62', '#231a38'], ['만화 · 3컷', '어제', '', '#27506b', '#182038'],
     ['유저 · 카페', '어제', '', '#2f5a4a', '#16202c'], ['한진우', '3일 전', '', '#5a4a2f', '#201c18'], ['린 · 비', '3일 전', '', '#3d4250', '#15171d'] ] },
   sections: [] };
@@ -1214,7 +1214,7 @@ AREAS.link = { name: '연결', sections: [
 
 AREAS.backup = { name: '백업', sections: [
   { t: '전부', rows: [
-    { n: '모든 설정', k: 'io', old: '상단 EXPORT · IMPORT / 디버그 › 백업' },
+    { n: '모든 설정', k: 'io', note: '그림은 갤러리에서 따로 ZIP으로 저장해요', old: '상단 EXPORT · IMPORT / 디버그 › 백업' },
     { n: 'API 키도 같이 내보내기', k: 'sw', v: false, old: '모든 설정 내보내기 (키 포함 / 제외)' },
   ] },
   { t: '골라서', rows: [
@@ -1661,7 +1661,7 @@ const menuOf = extra => ({ title: arg => `${arg} 더 보기`, sections: [{ t: '�
 ] }] });
 SHEETS['menu:스타일'] = menuOf([['그림 파일에서 스타일 읽기', '이미지 프리셋 로드'], ['봇 · 모듈에서 가져오기', '에셋에서 · 모듈에서']]);
 SHEETS['menu:캐릭터'] = menuOf([['모델에게 만들게 하기', 'LLM한테 시키기'], ['다른 봇에서 가져오기', '다른 봇 ▾'], ['로어북 관리 및 가져오기', '로어북 · 페르소나에서 가져오기 · 캐릭터 로어북 · 자동채우기'], ['페르소나에서 가져오기', '로어북 · 페르소나에서 가져오기']]);
-SHEETS['menu:갤러리'] = menuOf([['고른 그림 ZIP으로', '선택ZIP'], ['크게 보기', '보통 / 크게']]);
+SHEETS['menu:갤러리'] = menuOf([['고른 그림 ZIP으로', '선택ZIP'], ['갤러리 ZIP 불러오기', '현재 봇에 복사'], ['크게 보기', '보통 / 크게']]);
 SHEETS['menu:목소리'] = menuOf([['모델에게 정리 맡기기', 'LLM에게 시키기'], ['서버 · 계정에서 불러오기', '서버 목소리 가져오기 · 목록 불러오기'], ['빈 정보 채우기', '빈 정보 채우기']]);
 SHEETS['menu:음악'] = menuOf([['모델에게 정리 맡기기', 'LLM에게 시키기'], ['예제 불러오기', '예제 불러오기'], ['미리 받아 두기', '미리 받기']]);
 SHEETS['menu:효과음'] = menuOf([['모델에게 정리 맡기기', 'LLM에게 시키기'], ['예제 불러오기', '예제 불러오기'], ['묶음으로 만들기', 'ElevenLabs 묶음 만들기']]);
@@ -3884,26 +3884,28 @@ function libHtml(lib) {
   /* an item is [name, sub, tag, id, img, corner] (corner: a chip at the top right, as a style's model): the mock ones have no id (their name stands in) and no picture */
   const all = HOOKS.items?.(lib, { key, find, scope }) || lib.items.filter(([name]) => !find || String(name).includes(find));
   // blurb (7th): words for a tile with no picture, where its letter would be (a song's feel)
+  const gallery = key === '갤러리' && HOOKS.gallerySelection;
   const tiles = all.map(([name, sub, tag, id, img, corner, blurb]) => {
-    const arg = id ?? name, on = multi ? multi.has(arg) : picked === arg;
+    const arg = id ?? name, group = multi && gallery && !/^‹/.test(name) ? gallery(arg) : null;
+    const on = multi ? group ? group.length && group.every(one => multi.has(one)) : !gallery && multi.has(arg) : picked === arg;
     const playable = lib.play && !multi && !String(id ?? '').startsWith('folder:') && !/^(📁|‹)/.test(String(name));
     const can = tickable(lib, name, id);
-    return `<button class="item${on ? ' on' : ''}" data-pick="${key}"${can ? ' data-can="1"' : ''} data-open="${lib.sheet}" data-arg="${esc(arg)}"><span class="pic"${img ? ` style="background-image:url('${esc(img)}')"` : ''}>${playable ? playBtn(key, arg) : ''}${corner && !multi ? `<i class="corner" data-kind="${esc(corner)}">${esc(corner)}</i>` : ''}${lib.zoom && img && can && !multi ? `<i class="zoom peek" role="button" data-zoom="${esc(arg)} · 크게 보기" aria-label="크게 보기">⤢</i>` : ''}${multi ? `<i class="check">${on ? '✓' : ''}</i>` : ''}${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}" data-kind="${esc(tag)}">${esc(tag.replace('!', ''))}</i>` : ''}${img ? '' : blurb ? `<em class="blurb">${esc(blurb)}</em>` : esc([...String(name)][0] || '')}</span><b>${esc(name)}</b><span>${esc(sub ?? '')}</span></button>`;
+    return `<button class="item${on ? ' on' : ''}" data-pick="${key}"${can ? ' data-can="1"' : ''} data-open="${lib.sheet}" data-arg="${esc(arg)}"><span class="pic"${img ? ` style="background-image:url('${esc(img)}')"` : ''}>${playable ? playBtn(key, arg) : ''}${corner && !multi ? `<i class="corner" data-kind="${esc(corner)}">${esc(corner)}</i>` : ''}${lib.zoom && img && can && !multi ? `<i class="zoom peek" role="button" data-zoom="${esc(arg)} · 크게 보기" aria-label="크게 보기">⤢</i>` : ''}${multi && can ? `<i class="check">${on ? '✓' : ''}</i>` : ''}${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}" data-kind="${esc(tag)}">${esc(tag.replace('!', ''))}</i>` : ''}${img ? '' : blurb ? `<em class="blurb">${esc(blurb)}</em>` : esc([...String(name)][0] || '')}</span><b>${esc(name)}</b><span>${esc(sub ?? '')}</span></button>`;
   }).join('');
   // The plugin may give the one picked its own buttons (a folder's), and an `open` its own sheet (the third item).
   const acts = HOOKS.acts?.(lib.menuKey, LIB_ACTS[lib.menuKey], lib, picked) || LIB_ACTS[lib.menuKey] || [['수정', 'open']];
   const chosen = all.find(([name, , , id]) => (id ?? name) === picked);
   // 선택 모드: 전체 ticks everything on show, and unticks it when it all is (a toggle). Shift + a tap ticks from the last one to this.
-  const cans = all.filter(([name, , , id]) => tickable(lib, name, id)).map(([name, , , id]) => id ?? name);
+  const cans = gallery ? gallery() : all.filter(([name, , , id]) => tickable(lib, name, id)).map(([name, , , id]) => id ?? name);
   // 활성화: lit while what it is about is on (the one picked, a folder's own, or everything ticked), grey while off; none where there is no such switch.
   const onNow = !multi && !chosen ? undefined : HOOKS.real ? HOOKS.onState?.(key, multi ? null : picked) : lib.onoff ? true : undefined;
   // It sits on the bar's first line, right of the name (the count, in 선택 모드): the lines under it are what is done to it.
   const sw = onNow === undefined ? '' : `<button class="btn sm onoff up" data-act="${esc(multi ? '고른 것' : picked)} · 활성화" aria-pressed="${!!onNow}">활성화</button>`;
   const allOn = !!multi && cans.length > 0 && cans.every(id => multi.has(id));
   // 선택 모드 has the ⋯ a picked item has, at the same end of the first line: it opens the same sheet (옮기기), for everything ticked.
-  const dots = !(lib.bare || lib.noMore);
+  const dots = !gallery && !(lib.bare || lib.noMore);
   const bar = multi
-    ? `<div class="libbar${dots ? ' more' : ''}"><b>${multi.size}개 선택</b>${sw}<button class="btn sm${allOn ? ' pri' : ''}" data-all="${key}" aria-label="${allOn ? '전체 해제' : '전체 선택'}" aria-pressed="${allOn}">${allOn ? '✓ 전체' : '전체'}</button>${dots ? `<button class="btn sm" data-act="폴더로 옮기기" aria-label="더 보기">${ic('dots', 16)}</button>` : `<button class="btn sm" data-act="폴더로 옮기기">폴더로</button>`}<button class="btn sm" data-act="고른 것 내보내기">내보내기</button><button class="btn sm bad" data-act="고른 것 삭제">삭제</button><button class="btn sm pri" data-multi="${key}">취소</button>${barActs(HOOKS.multiActs?.(lib.menuKey) || [], lib, '')}</div>`
+    ? `<div class="libbar${dots ? ' more' : ''}"><b>${multi.size}개 선택</b>${sw}<button class="btn sm${allOn ? ' pri' : ''}" data-all="${key}" aria-label="${allOn ? '전체 해제' : '전체 선택'}" aria-pressed="${allOn}">${gallery ? (allOn ? '전체 해제' : '전체 선택') : (allOn ? '✓ 전체' : '전체')}</button>${gallery ? '' : dots ? `<button class="btn sm" data-act="폴더로 옮기기" aria-label="더 보기">${ic('dots', 16)}</button>` : `<button class="btn sm" data-act="폴더로 옮기기">폴더로</button>`}<button class="btn sm" data-act="고른 것 내보내기">내보내기</button><button class="btn sm bad" data-act="고른 것 삭제">삭제</button><button class="btn sm pri" data-multi="${key}">취소</button>${barActs(HOOKS.multiActs?.(lib.menuKey) || [], lib, '')}</div>`
     : chosen
       ? `<div class="libbar${lib.editUp ? ' editup' : ''}"><b>${esc(chosen[0])}</b>${sw}${barActs(acts, lib, picked)}${lib.zoom && !/^(folder|more):/.test(String(picked)) ? `<button class="btn sm" data-act="${esc(picked)} · 크게 보기" aria-label="크게 보기">${ic('zoom', 16)}</button>` : ''}${lib.bare || lib.noMore || /^folder:/.test(String(picked)) ? '' : `<button class="btn sm" data-open="item" data-arg="${esc(picked)}" aria-label="더 보기">${ic('dots', 16)}</button>`}</div>`
       : '';
@@ -4295,7 +4297,7 @@ document.addEventListener('click', event => {
   }
   if ((el = hit('[data-multi]'))) { const key = el.dataset.multi; MULTI[key] = MULTI[key] ? null : new Set(); delete SEL[key]; delete LAST[key]; redraw(); return; }
   // 선택 모드 › 전체: everything on show ticked, or all of it unticked when it already is.
-  if ((el = hit('[data-all]'))) { const key = el.dataset.all, ids = canPick(key), set = MULTI[key]; if (!set) return; if (ids.length && ids.every(id => set.has(id))) ids.forEach(id => set.delete(id)); else ids.forEach(id => set.add(id)); redraw(); return; }
+  if ((el = hit('[data-all]'))) { const key = el.dataset.all, ids = key === '갤러리' && HOOKS.gallerySelection ? HOOKS.gallerySelection() : canPick(key), set = MULTI[key]; if (!set) return; if (ids.length && ids.every(id => set.has(id))) ids.forEach(id => set.delete(id)); else ids.forEach(id => set.add(id)); redraw(); return; }
   if ((el = hit('[data-scope]'))) {
     const key = el.dataset.scope;
     // A tab of several views pressed while it is the one on: its views come down (again: back up). Anything else is a view chosen.
@@ -4312,6 +4314,13 @@ document.addEventListener('click', event => {
     if (MULTI[key]) {
       // Shift + a tap: everything from the one ticked last to this one, in the order shown.
       const ids = canPick(key), from = ids.indexOf(LAST[key]), to = ids.indexOf(name);
+      if (key === '갤러리' && HOOKS.gallerySelection) {
+        const range = event.shiftKey && from >= 0 && to >= 0;
+        const group = range ? ids.slice(Math.min(from, to), Math.max(from, to) + 1).flatMap(id => HOOKS.gallerySelection(id)) : HOOKS.gallerySelection(name);
+        const remove = !range && group.every(id => MULTI[key].has(id));
+        for (const id of group) remove ? MULTI[key].delete(id) : MULTI[key].add(id);
+        LAST[key] = name; redraw(); return;
+      }
       if (event.shiftKey && from >= 0 && to >= 0) { for (const id of ids.slice(Math.min(from, to), Math.max(from, to) + 1)) MULTI[key].add(id); redraw(); return; }
       MULTI[key].has(name) ? MULTI[key].delete(name) : MULTI[key].add(name); LAST[key] = name; redraw(); return;
     }
