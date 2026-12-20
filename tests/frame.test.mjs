@@ -215,9 +215,9 @@ test('the viewpoint person\'s hands, legs and feet are each one tag, with what i
   assert.equal(api.frameOf('pov tongue').names[0], 'tongue');
   assert.equal(api.frameOf('tongue').names[0], 'mouth');
   assert.deepEqual(pov(kisser, { frame: 'tongue, pov' }), ['pov', '2::disembodied tongue::']);
-  assert.deepEqual(pov(kisser, { frame: 'mouth, pov', action: 'kiss' }), ['pov', 'kiss']);
-  assert.deepEqual(pov(kisser, { frame: 'mouth, pov', source: 'licking' }), ['pov', 'licking']);
-  assert.deepEqual(pov(kisser, { frame: 'mouth, pov', action: 'french kiss' }), ['pov', 'french kiss']);
+  assert.deepEqual(pov(kisser, { frame: 'mouth, pov', action: 'kiss' }), ['pov', 'kiss', '2::disembodied mouth::']);
+  assert.deepEqual(pov(kisser, { frame: 'mouth, pov', source: 'licking' }), ['pov', 'licking', '2::disembodied mouth::']);
+  assert.deepEqual(pov(kisser, { frame: 'mouth, pov', action: 'french kiss' }), ['pov', 'french kiss', '2::disembodied mouth::']);
   assert.ok(hasNone(api.viewpointMainTags(kisser, { frame: 'mouth, pov', target: 'licking' }), 'tongue','lips','lipstick'));
   assert.ok(hasNone(api.viewpointMainTags(kisser, { frame: 'hands, pov', action: 'licking' }), 'tongue','lips'));
   // Only a frame written shows the legs: hips added for an act, or a close-up of the crotch, are no legs.
@@ -244,6 +244,7 @@ test('only visible POV parts share one phrase in illustration and comic, without
   try {
     api.setConfig({...initial,card:{...initial.card,frame_tags:true,pov_mode:true}});
     for (const [frame, phrase, ...isolated] of [
+      ['mouth, pov','pov','mouth'], ['hands, mouth, pov','hands with long fingers pov','hands','mouth'],
       ['pov tongue','pov','tongue'], ['hands, tongue, pov','hands with long fingers pov','hands','tongue'],
       ['penis, tongue, pov','only huge penis pov','penis','tongue'],
       ['pov hands and penis and tongue','hands with long fingers and huge penis pov','hands','penis','tongue'],
@@ -1252,12 +1253,12 @@ test('POV mouth and tongue bind only the viewer’s oral action, keeping simulta
         }
       }
     }
-    assert.equal(api.viewpointMainTags(man,{frame:'mouth, pov',action:'biting apple'}),'pov, biting apple');
+    assert.equal(api.viewpointMainTags(man,{frame:'mouth, pov',action:'biting apple'}),'pov, biting apple, 2::disembodied mouth::');
     assert.equal(api.viewpointMainTags(man,{frame:'tongue, pov',action:'licking ice cream'}),'pov, licking ice cream, 2::disembodied tongue::');
     assert.equal(api.viewpointMainTags(man,{frame:'mouth, tongue, pov',action:'mouth#biting apple, tongue#licking candy'}),
       'pov, 2::biting apple with disembodied mouth::, 2::licking candy with disembodied tongue::');
     assert.doesNotMatch(api.viewpointMainTags(man,{frame:'mouth, pov',target:'biting apple'}),/with disembodied/);
     assert.doesNotMatch(api.viewpointMainTags(man,{frame:'hands, pov',action:'biting apple'}),/with disembodied/);
-    assert.doesNotMatch(api.viewpointMainTags(man,{frame:'torso, mouth, pov',action:'mouth#biting apple'}),/mouth#|with disembodied/);
+    assert.doesNotMatch(api.viewpointMainTags(man,{frame:'torso, mouth, pov',action:'mouth#biting apple'}),/mouth#|disembodied mouth/);
   } finally { api.setConfig(initial); }
 });

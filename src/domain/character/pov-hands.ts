@@ -209,6 +209,8 @@ export function viewpointMainTags(
   const details = detail ? [
     detail.parts.has('hands') ? '2::disembodied hands::' : '',
     explicit ? '2::disembodied penis::' : '',
+    detail.names.includes('mouth') && !own.some(tag => /\bwith disembodied mouth\b/i.test(tag))
+      ? '2::disembodied mouth::' : '',
     detail.names.includes('tongue') && !own.some(tag => /\bwith disembodied tongue\b/i.test(tag))
       ? '2::disembodied tongue::' : '',
   ] : [];
