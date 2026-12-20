@@ -958,7 +958,11 @@ test('POV prompts keep an invisible viewer in the local cast even at a one-perso
       assert.match(rules.slice(0,rules.indexOf('## POV')),/"characters":\[\{"name":"A","frame":"hands, pov".*"name":"B"/);
     }
     assert.match(api.comicPovHowTo(), /tongue: "tongue, pov".*viewer.*tongue/);
-    assert.doesNotMatch(api.comicPovHowTo(), /"mouth, pov"/);
+    for (const instructions of [api.povHowTo(), api.comicPovHowTo()]) {
+      assert.match(instructions, /"mouth, pov".*mouth#sucking candy/);
+      assert.match(instructions, /"tongue, pov".*tongue#licking ice cream/);
+      assert.match(instructions, /separate.*hand/i);
+    }
     assert.doesNotMatch(api.comicPovHowTo(),/characters\[0\]|CRITICAL/);
     const mandatory = card.pov_author_note.split('\n').at(-1);
     for (const custom of ['', 'custom', 'custom\n'+mandatory]) {
@@ -1219,5 +1223,41 @@ test('shared legwear follows each visible part once per character in illustratio
         }
       }
     }
+  } finally { api.setConfig(initial); }
+});
+
+test('POV mouth and tongue bind only the viewer’s oral action, keeping simultaneous hand actions', async () => {
+  const initial = api.getConfig();
+  try {
+    api.setConfig({...initial,card:{...initial.card,frame_tags:true,pov_mode:true}});
+    const roster = [man,woman];
+    for (const [frame, fields, part, phrase] of [
+      ['hands, mouth, pov',{action:'groping breasts with both hands, mouth#sucking nipple'},'mouth','sucking nipple'],
+      ['pov tongue and hands',{action:'tongue#licking ice cream, holding cone with both hands'},'tongue','licking ice cream'],
+      ['mouth, pov',{action:'mouth#biting apple'},'mouth','biting apple'],
+      ['tongue, pov',{action:'2::licking candy with disembodied tongue::'},'tongue','licking candy'],
+      ['mouth, pov',{action:'1.5::mouth#sucking candy::'},'mouth','sucking candy'],
+    ]) {
+      const characters = [{name:man.name,frame,...fields},{name:woman.name,frame:'face'}];
+      const comic = {kind:'comic',comic_page:{cuts:[{base:'cafe',characters:structuredClone(characters)}]}};
+      api.attachInlineComicPages([comic]);
+      for (const plan of [await api.buildGenerationForShot({shot:{characters},roster}),await api.buildComicGenerationForShot({shot:comic,roster})]) {
+        assert.doesNotMatch(plan.main, /(?:mouth|tongue)#/i);
+        assert.ok(plan.main.includes('2::'+phrase+' with disembodied '+part+'::'),plan.main);
+        assert.equal(plan.main.split('disembodied '+part).length,2,plan.main);
+        assert.equal(plan.main.split(phrase).length,2,plan.main);
+        if (frame.includes('hands')) {
+          assert.ok(plan.main.includes(fields.action.split(', ').find(s=>s.includes('both hands'))),plan.main);
+          assert.ok(plan.main.includes('2::disembodied hands::'),plan.main);
+        }
+      }
+    }
+    assert.equal(api.viewpointMainTags(man,{frame:'mouth, pov',action:'biting apple'}),'pov, biting apple');
+    assert.equal(api.viewpointMainTags(man,{frame:'tongue, pov',action:'licking ice cream'}),'pov, licking ice cream, 2::disembodied tongue::');
+    assert.equal(api.viewpointMainTags(man,{frame:'mouth, tongue, pov',action:'mouth#biting apple, tongue#licking candy'}),
+      'pov, 2::biting apple with disembodied mouth::, 2::licking candy with disembodied tongue::');
+    assert.doesNotMatch(api.viewpointMainTags(man,{frame:'mouth, pov',target:'biting apple'}),/with disembodied/);
+    assert.doesNotMatch(api.viewpointMainTags(man,{frame:'hands, pov',action:'biting apple'}),/with disembodied/);
+    assert.doesNotMatch(api.viewpointMainTags(man,{frame:'torso, mouth, pov',action:'mouth#biting apple'}),/mouth#|with disembodied/);
   } finally { api.setConfig(initial); }
 });

@@ -24,6 +24,29 @@ export { isViewpoint } from './pov';
 const PREFIX = /^(?:source|target|mutual)#\s*/i;
 const HAS_PENIS = /\bpenis\b/i;
 
+// Only the viewer's action carries these markers. Contact roles and hand actions stay independent.
+function viewpointAction(action: unknown, detail: Frame | null): string {
+  const raw = cleanText(action, 4000);
+  if (!/(?:mouth|tongue)#/i.test(raw)) return raw;
+  return splitTagTokens(raw).flatMap(tag => {
+    const group = /^(-?\d+(?:\.\d+)?)::([\s\S]*)::$/.exec(tag);
+    const content = group?.[2] ?? tag;
+    if (!/(?:mouth|tongue)#/i.test(content)) return tag;
+    return splitTagTokens(content).map(item => {
+      const mark = /^(mouth|tongue)#\s*/i.exec(item);
+      const phrase = item.slice(mark?.[0].length ?? 0).trim();
+      if (!phrase) return '';
+      const part = mark?.[1]?.toLowerCase();
+      if ((part === 'mouth' || part === 'tongue') && detail?.names.includes(part)) {
+        const text = phrase.replace(/^-?\d+(?:\.\d+)?::(.*)::$/, '$1').trim()
+          .replace(/\s+with disembodied (?:mouth|tongue)$/i, '');
+        return '2::' + text + ' with disembodied ' + part + '::';
+      }
+      return group ? group[1] + '::' + phrase + '::' : phrase;
+    });
+  }).filter(Boolean).join(', ');
+}
+
 /** A worn tag as words of a phrase: a weight, NovelAI's brackets and underscores off. */
 const words = (tag: string): string[] => {
   const group = /^-?\d+(?:\.\d+)?::([\s\S]*)::$/.exec(tag.trim());
@@ -156,13 +179,15 @@ export function viewpointMainTags(
   const dressed = { ...stored, ...worn };
   const inner = layers(dressed, char, state, options);
   const filterLayers = layerFilter(dressed, options, inner);
-  const acts = splitTagTokens(filterLayers(joinTags(char.pose, char.left_hand, char.right_hand, char.action, char.source, char.target, char.mutual)))
+  const said = frameOf(char.frame), old = povParts(char.pov);
+  const detail = said?.pov && !povShowsTrunk(char.frame) ? said : null;
+  const action = viewpointAction(char.action, detail);
+  const acts = splitTagTokens(filterLayers(joinTags(char.pose, char.left_hand, char.right_hand, action, char.source, char.target, char.mutual)))
     .map(tag => tag.replace(PREFIX, '').trim()).filter(Boolean)
     // `pov hands` the tagger wrote is said by the hands' own tag.
     .filter(tag => !/^pov(?: hands?)?$/i.test(tag));
   // What of them the shot shows: their frame (`hands, pov`, `lower, pov`), or the older list (hands, and the hips when
   // it names what is there). Their own tags are read against it as anyone's are: no face, no posture.
-  const said = frameOf(char.frame), old = povParts(char.pov);
   if ((said?.pov && !said.parts.size && !said.names.length) || (!said && old?.size === 0)) return 'pov';
   const parts = new Set<FramePart>(said ? said.parts : ['hands', ...(old?.has('penis') || old?.has('bottoms') ? ['lower' as const] : [])]);
   const allowsGenitals = !said || (parts.has('lower') && (!said.only?.has('lower') || said.only.get('lower')?.has('genitals')));
@@ -181,10 +206,11 @@ export function viewpointMainTags(
   const shown = explicit || (!said && old?.has('penis') === true) || own.some(tag => HAS_PENIS.test(tag));
   const body = bodyTags(char, worn, said, parts.has('hands'), who, state, inner, keep, minor, filterLayers, explicit ? size : '');
   const visible = joinTags(...body.tags);
-  const details = said?.pov && !povShowsTrunk(char.frame) ? [
-    said.parts.has('hands') ? '2::disembodied hands::' : '',
+  const details = detail ? [
+    detail.parts.has('hands') ? '2::disembodied hands::' : '',
     explicit ? '2::disembodied penis::' : '',
-    said.names.includes('tongue') ? '2::disembodied tongue::' : '',
+    detail.names.includes('tongue') && !own.some(tag => /\bwith disembodied tongue\b/i.test(tag))
+      ? '2::disembodied tongue::' : '',
   ] : [];
   const extra = joinTags(...own, ...keep(splitTagTokens(filterLayers(expandBaseTokens(char.accessories, '')))),
     !minor && !covered && shown && (explicit || !own.some(tag => HAS_PENIS.test(tag))) ? size : '');
