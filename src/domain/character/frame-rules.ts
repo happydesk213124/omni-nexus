@@ -32,11 +32,18 @@ export function frameHowTo(): string {
 export function povHowTo(): string {
   return [
     '## POV (per shot or comic cut)',
-    'For each POV illustration or normal POV cut, write characters[0] first with the viewer’s exact registered name and frame. The renderer needs this entry to identify the viewer and draw their visible body parts. Replace A and B with actual names.',
-    'Even when unseen: {"name":"A","frame":"pov"}.',
+    'Replace A and B with each character’s exact registered name.',
+    'Unseen viewer example: {"name":"A","frame":"pov"}.',
     'Visible parts: "hands, pov", "feet, pov", "legs, pov", "torso, pov", "mouth, pov", "crotch, pov" (clothed or covered), "penis, pov" (visible). Combine as in "hands, penis, pov". Wider: "upper, pov" (to waist), "only upper, pov" (above waist), "body, pov" (torso and legs), "lower, pov" (hips and legs).',
     'Viewer action: visible movement in place of posture. List the other actors next. Then compose camera (comic base) and natural from these entries. In natural call the first actor the viewer. Others look at viewer only for eye contact. Over-the-shoulder is third person: use "upper, back" for the foreground person instead of pov.',
   ].join('\n');
+}
+
+// Preserve custom notes in storage and keep the requirement last even after a user adds more text.
+const VIEWER_REQUIRED = 'CRITICAL: Every POV illustration and every normal POV comic cut MUST include the viewpoint character in its own characters[0], even when completely unseen. POV rendering requires this character entry.';
+export function povNoteMessage(note: string): string {
+  const body = note.replaceAll(VIEWER_REQUIRED, '').trim();
+  return ["# Priority: POV author's note", body, VIEWER_REQUIRED].filter(Boolean).join('\n');
 }
 
 export function comicPovHowTo(): string {

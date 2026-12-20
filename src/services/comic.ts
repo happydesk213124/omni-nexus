@@ -23,7 +23,7 @@ import { getSessionAuthorNote, rosterWithSessionOutfits, sessionAuthorNoteLlmCon
 import { getPrompt } from './settings.ts';
 import { comicNaturalInstruction } from '../domain/comic/natural.ts';
 import { activePovShare, povShareRule } from '../domain/character/pov-share';
-import { comicPovHowTo, frameHowTo, upgradeComicPrompt } from '../domain/character/frame-rules';
+import { comicPovHowTo, frameHowTo, povNoteMessage, upgradeComicPrompt } from '../domain/character/frame-rules';
 import { propLabel, ensureCostumes } from '../domain/character/costume';
 import { upgradeWearRule } from '../domain/character/wear-state';
 
@@ -71,7 +71,7 @@ async function callComicLlm(user: string, extraNote: string, sessionId: unknown,
   const sessMsg = await sessionAuthorNoteLlmContent(sessionId);
   const messages = [
     { role: 'system' as const, content: `${sys}\n\n${comicNaturalInstruction(getConfig().card.comic_natural_supplement === true)}\n${frameHowTo()}\n${SHOT_PROPS_RULE}\n${gazeRule(getConfig().card.look_key === true)}${pov ? `\n${comicPovHowTo()}\n${povShareRule(pov)}` : ''}` },
-    ...(povNote ? [{ role: 'system' as const, content: "# Priority: POV author's note\n" + povNote }] : []),
+    ...(pov ? [{ role: 'system' as const, content: povNoteMessage(povNote) }] : []),
     ...(globalNote ? [{ role: 'system' as const, content: globalNote }] : []),
     ...(note
       ? [{

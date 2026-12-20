@@ -8,7 +8,7 @@ import { TAGGER_LORE_CONTENT_LIMIT, TAGGER_LORE_LIMIT, TAGGER_MESSAGE_LIMIT, TAG
 import { gazeRule, scenePromptWithoutLegacyLooks, SHOT_PROPS_RULE } from '../domain/character/prompt-template';
 import { comicNaturalInstruction } from '../domain/comic/natural';
 import { comicPackForMainTagger } from '../domain/comic/main-pack';
-import { frameHowTo, povHowTo, upgradeComicPrompt } from '../domain/character/frame-rules';
+import { frameHowTo, povHowTo, povNoteMessage, upgradeComicPrompt } from '../domain/character/frame-rules';
 import { activePovShare, povShareRule } from '../domain/character/pov-share';
 import { bodyFieldsOf } from '../domain/character/body-fields';
 import { upgradeWearRule } from '../domain/character/wear-state';
@@ -609,7 +609,7 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
     povNow ? povHowTo() : '',
     povShareRule(povShare),
     povNow && comicGenOn(card) && normalizeComicGenRatio(card.comic_gen_ratio) > 0 ? 'Comic and POV can overlap.' : '',
-    povNow && povNote ? `# Priority: POV author's note\n${povNote}\nFollow this note for the shots drawn from the user's eyes; if it conflicts with earlier POV rules, this note wins.` : '',
+    povNow ? povNoteMessage(povNote) : '',
     cardFlagOn(card.genitals_when_visible, false) ? genitalsHowTo() : '',
     comicGenOn(card) ? comicKindHowTo(card.comic_gen_ratio, card.comic_aspect, withMain, inline) : '',
     comicPack,
