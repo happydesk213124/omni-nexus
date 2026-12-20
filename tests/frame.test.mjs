@@ -801,6 +801,31 @@ test('registered underwear replaces removed garments across illustrations, comic
   assert.doesNotMatch(both, /nude|bottomless|topless|nipples|pussy|white shirt|black skirt/);
 });
 
+test('underwear preserves explicit garment and action details in illustration, comic and POV', () => {
+  const person = {...woman, underwear_top:'red bra'};
+  for (const render of [caption, api.composeComicSlotCaption, api.viewpointMainTags]) {
+    const frame = render === api.viewpointMainTags ? 'upper, pov' : 'upper';
+    for (const wear_state of ['clothed','top_half']) {
+      for (const cue of ['covered nipples','1.5::covered_nipples::']) {
+        const text = render({...person, attire:'white shirt, '+cue+', covered areola, nipples, areola, 2::breasts out::'},
+          {frame, wear_state, underwear:'top', action:'areola slip, prominent nipples'}, {underwear_enabled:true}).replaceAll('_',' ');
+        assert.match(text, /covered nipples/);
+        assert.match(text, /covered areola/);
+        assert.match(text, /areola slip/);
+        assert.match(text, /prominent nipples/);
+        const rest = text.replace('covered nipples','').replace('covered areola','').replace('areola slip','').replace('prominent nipples','');
+        assert.match(rest, /nipples/);
+        assert.match(rest, /areola/);
+        assert.doesNotMatch(text, /breasts out/);
+      }
+    }
+    const draw = (wear_state, underwear) => render({...person, attire:'white shirt, covered nipples'},
+      {frame, wear_state, underwear}, {underwear_enabled:true});
+    assert.match(draw('top_half','top_half'), /covered nipples/);
+    assert.doesNotMatch(draw('topless','top'), /covered nipples/);
+  }
+});
+
 test('design cues use only the worn layer on the visible side in illustrations, comics and POV', () => {
   const person = { ...woman, attire:'blouse, bra strap, visible through clothes', bottoms:'skirt, visible through clothes',
     underwear_top:'red lace bra', underwear_bottom:'blue briefs' };

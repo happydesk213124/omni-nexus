@@ -125,7 +125,7 @@ export function layerFilter(person: Person, options: unknown, visible: ReturnTyp
       if (person?.underwear_top && /\bbras?$/.test(word)) return [];
       if (person?.underwear_bottom && /\b(panties|briefs|boxers|underpants|thong)$/.test(word)) return [];
       if ((coveredTop || coveredBottom || visible.top || visible.bottom) && /^(completely )?nude$/.test(word)) return [];
-      if (coveredTop && /\b(topless|breasts out|nipples?)$/.test(word)) return [];
+      if (coveredTop && /\b(topless|breasts out)$/.test(word)) return [];
       if (coveredBottom && /\b(bottomless|pussy|penis)$/.test(word)) return [];
       return [tag];
     }).join(', ');
