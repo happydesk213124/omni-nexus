@@ -35,7 +35,7 @@ const words = (tag: string): string[] => {
 // Combine isolated parts before adding POV. An independent POV cue can widen a tight crop.
 function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWear>,
   frame: Frame | null, hands: boolean, who: string, outer: WearState, inner: ReturnType<typeof layers>,
-  keep: (items: string[]) => string[], minor: boolean, filterLayers: ReturnType<typeof layerFilter>, explicitPenis: boolean): string[] {
+  keep: (items: string[]) => string[], minor: boolean, filterLayers: ReturnType<typeof layerFilter>, explicitPenis: string): { tags: string[]; embedded: string } {
   const top = expandBaseTokens(char.attire, worn.attire) || worn.attire;
   const bottoms = expandBaseTokens(char.bottoms, worn.bottoms) || worn.bottoms;
   const spots = frame?.only?.get('lower');
@@ -46,14 +46,15 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
   const build = splitTagTokens(worn.appearance).filter(t => /^(?:slender|slim|muscular|athletic|petite|lean|chubby|toned|skinny|plump|athletic build|delicate build)$/i.test(t));
   const details: string[] = [], result: string[] = [];
   const slot = (key: 'hands' | 'upper_body' | 'lower_body' | 'shoes') => splitTagTokens(cleanText(worn[key], 400));
-  const owner = [...new Set(build), who ? who + "'s" : ''].filter(Boolean).join(' ');
+  const possessive = who ? who + "'s" : '';
+  const owner = [...new Set(build), possessive].filter(Boolean).join(' ');
   function part(items: string[], label: string, traits: string[] = [], state = ''): void {
     const worn = [...new Set(keep(items).flatMap(words))].join(' ');
     const mods = [...new Set(keep(traits).flatMap(words))];
     const named = mods.some(t => t.toLowerCase() === label || t.toLowerCase().endsWith(' ' + label));
     const body = [state, ...mods, named ? '' : label].filter(Boolean).join(' ');
     const phrase = worn ? body + (label === 'hands' ? ' with ' : ' in ') + worn : body;
-    if (wide) result.push([owner, phrase, 'pov'].filter(Boolean).join(' '));
+    if (wide) result.push([label === 'hands' ? possessive : owner, phrase, 'pov'].filter(Boolean).join(' '));
     else details.push(phrase);
   }
   function on(p: FramePart): string[] {
@@ -78,7 +79,7 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
 
   if (hands) {
     const fingers = slot('hands').filter(t => outer !== 'completely' || /\b(?:fingers?|nails?|fingernails?|palms?|claws?)\b/i.test(t));
-    part([...fingers, ...on('hands')], 'hands');
+    part([...fingers, ...on('hands')], 'hands', build);
   }
   if (wide) {
     const upper = slot('upper_body');
@@ -102,7 +103,10 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
     if (condition && garments.length) garments.unshift(condition);
     part(garments, legsOnly ? 'legs' : 'thighs', traits, clothes.bottom === 'off' ? 'bare' : '');
   }
-  if (explicitPenis && !wide) details.push('penis');
+  // Embed one noun phrase. Extra custom tags and weighted groups keep their own boundaries.
+  const embedded = explicitPenis && !wide
+    ? splitTagTokens(explicitPenis).find(tag => /^[^:,]+ penis$/i.test(tag)) || 'penis' : '';
+  if (embedded) details.push(embedded);
   if (spots?.has('genitals') || spots?.has('ass')) {
     if (!explicitPenis || inner.bottom) garment('bottom', spots.has('ass') ? 'hips' : 'crotch', []);
     else if (halves.bottom === 'half') result.push(HALF_BOTTOM_TAGS);
@@ -111,10 +115,11 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
   if (frame?.parts.has('feet')) part([...on('feet'), ...(outer === 'completely' ? [] : slot('shoes'))], 'feet');
   if (details.length) {
     // One owner for the entire crop, even when several limbs share the same POV tag.
-    const isolated = details.length === 1 && details[0] === 'penis';
-    result.unshift(['only', isolated ? '' : owner, details.join(' and '), 'pov'].filter(Boolean).join(' '));
+    const isolated = details.length === 1 && !!embedded;
+    const prefix = hands ? possessive : isolated ? '' : owner;
+    result.unshift(['only', prefix, details.join(' and '), 'pov'].filter(Boolean).join(' '));
   }
-  return result;
+  return { tags: result, embedded };
 }
 
 /**
@@ -162,15 +167,18 @@ export function viewpointMainTags(
   const explicit = !minor && !covered && said?.names.includes('genitals') === true
     && /\bpenis\b/i.test(String(char.frame).replace(/_/g, ' ')) && (who === 'boy' || !!worn.penis_size);
   const shown = explicit || (!said && old?.has('penis') === true) || own.some(tag => HAS_PENIS.test(tag));
-  const visible = joinTags(...bodyTags(char, worn, said, parts.has('hands'), who, state, inner, keep, minor, filterLayers, explicit));
+  const body = bodyTags(char, worn, said, parts.has('hands'), who, state, inner, keep, minor, filterLayers, explicit ? size : '');
+  const visible = joinTags(...body.tags);
   const details = said?.pov && !povShowsTrunk(char.frame) ? [
     said.parts.has('hands') ? '2::disembodied hands::' : '',
     explicit ? '2::disembodied penis::' : '',
     said.names.includes('tongue') ? '2::disembodied tongue::' : '',
   ] : [];
-  const tags = joinTags(visible || 'pov', ...own, ...keep(splitTagTokens(filterLayers(expandBaseTokens(char.accessories, '')))),
-    !minor && !covered && shown && (explicit || !own.some(tag => HAS_PENIS.test(tag))) ? size : '',
-    ...details);
+  const extra = joinTags(...own, ...keep(splitTagTokens(filterLayers(expandBaseTokens(char.accessories, '')))),
+    !minor && !covered && shown && (explicit || !own.some(tag => HAS_PENIS.test(tag))) ? size : '');
+  const remaining = body.embedded ? splitTagTokens(extra).filter(tag =>
+    tag.toLowerCase() !== 'penis' && tag.toLowerCase() !== body.embedded.toLowerCase()) : [extra];
+  const tags = joinTags(visible || 'pov', ...remaining, ...details);
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 미성년으로 그려지는 시점 인물은 메인 프롬프트에서도 노출 태그를 뺀다 (underage.ts).
   // ╚══════════════════════════════════════════════════════════════════════════╝

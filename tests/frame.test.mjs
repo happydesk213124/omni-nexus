@@ -179,7 +179,7 @@ test('the viewpoint person: what of them goes into the main prompt, read against
   assert.equal(api.isViewpoint({ frame: 'upper' }), false);
   assert.equal(api.isViewpoint({}), false);
   const main = api.viewpointMainTags(man, { name: '준', frame: 'hands, pov', action: 'pov hands, source#headpat, smile, standing, looking down', source: 'grab' });
-  assert.equal(tags(main).join('|'), 'only muscular boy\'s hands with wristwatch pov|headpat|grab|2::disembodied hands::', 'their hands, bound to what is on them, and what the hands do: no face, no posture');
+  assert.equal(tags(main).join('|'), 'only boy\'s muscular hands with wristwatch pov|headpat|grab|2::disembodied hands::', 'their hands, bound to what is on them, and what the hands do: no face, no posture');
   assert.ok(hasNone(main, 'penis', 'blue shirt', 'black hair', 'tan skin', 'jeans', '#'), main);
   assert.ok(!tags(main).includes('boy'), 'no person of them: boy only says whose hands');
   // Between the legs only when the shot says it is in the picture, at the saved size.
@@ -189,22 +189,22 @@ test('the viewpoint person: what of them goes into the main prompt, read against
   assert.ok(hasNone(api.viewpointMainTags(man, { name: '준', frame: 'lower, pov' }), 'pov hands'), 'no hands in a frame without them');
   assert.equal(tags(api.viewpointMainTags(man, { name: '준', frame: 'hands, pov', action: 'penis' })).filter(tag => tag.includes('penis')).length, 0);
   // The older list names them too: their hands, and nothing of the clothes it lists (the main prompt is everyone's).
-  assert.equal(tags(api.viewpointMainTags(man, { name: '준', pov: 'attire, bottoms', action: 'pov hands' })).join('|'), 'only muscular boy\'s hands with wristwatch pov');
+  assert.equal(tags(api.viewpointMainTags(man, { name: '준', pov: 'attire, bottoms', action: 'pov hands' })).join('|'), 'only boy\'s muscular hands with wristwatch pov');
 });
 
 test('the viewpoint person\'s hands, legs and feet are each one tag, with what is worn there and whose they are', () => {
   const her = { ...woman, hands: 'red nails' };
   const pov = (who, shot) => tags(api.viewpointMainTags(who, { name: who.name, ...shot }));
   // Said apart, a watch is a tag of the whole picture and the other person wears it: bound into the hands' tag it is theirs.
-  assert.deepEqual(pov(her, { frame: 'hands, pov' }), ['only slender girl\'s hands with red nails black gloves pov', '2::disembodied hands::']);
+  assert.deepEqual(pov(her, { frame: 'hands, pov' }), ['only girl\'s slender hands with red nails black gloves pov', '2::disembodied hands::']);
   assert.deepEqual(pov({ name: '빈손', gender: 'boy' }, { frame: 'hands, pov' }), ["only boy's hands pov", '2::disembodied hands::'], 'known gender even with bare hands');
   assert.deepEqual(pov({ name: '모름' }, { frame: 'hands, pov' }), ['only hands pov', '2::disembodied hands::'], 'no gender known');
-  assert.deepEqual(pov(her, { frame: 'hands, pov', action: 'pov hands, headpat' }), ['only slender girl\'s hands with red nails black gloves pov', 'headpat', '2::disembodied hands::'], 'the tagger\'s own pov hands is said once');
+  assert.deepEqual(pov(her, { frame: 'hands, pov', action: 'pov hands, headpat' }), ['only girl\'s slender hands with red nails black gloves pov', 'headpat', '2::disembodied hands::'], 'the tagger\'s own pov hands is said once');
   // Someone at their feet: the feet and what is on them, nothing else of them.
   assert.deepEqual(pov(her, { frame: 'feet, pov' }), ['only slender girl\'s feet in brown boots pov']);
   assert.deepEqual(pov(her, { frame: 'lower, pov' }), ['slender girl\'s legs in black skirt pantyhose pov', 'slender girl\'s feet in brown boots pov']);
   assert.deepEqual(pov(her, { frame: 'thighs, pov' }), ['only slender girl\'s thighs in black skirt pantyhose pov']);
-  assert.deepEqual(pov(man, { frame: 'hands, feet, pov' }), ['only muscular boy\'s hands with wristwatch and feet in sneakers pov', '2::disembodied hands::']);
+  assert.deepEqual(pov(man, { frame: 'hands, feet, pov' }), ['only boy\'s muscular hands with wristwatch and feet in sneakers pov', '2::disembodied hands::']);
   // A costume of another gender is drawn as that gender; the shot's own bottoms win; a weight and underscores come off.
   assert.deepEqual(pov({ ...man, bottoms: '1.2::white_socks::, loafers' }, { frame: 'feet, pov' }), ['only muscular boy\'s feet in white socks loafers pov']);
   assert.deepEqual(pov(her, { frame: 'feet, pov', bottoms: 'sandals' }), ['only slender girl\'s feet in sandals pov']);
@@ -228,10 +228,11 @@ test('the viewpoint person\'s hands, legs and feet are each one tag, with what i
 test('isolated POV limbs carry the viewer build and gender without inventing missing traits', () => {
   const viewer = { gender:'boy', appearance:'slender, black hair, blue eyes' };
   for (const part of ['hands','legs','feet']) {
-    assert.equal(api.viewpointMainTags(viewer,{frame:part+', pov'}), "only slender boy's " + part + " pov" + (part === 'hands' ? ', 2::disembodied hands::' : ''));
+    assert.equal(api.viewpointMainTags(viewer,{frame:part+', pov'}), part === 'hands'
+      ? "only boy's slender hands pov, 2::disembodied hands::" : "only slender boy's " + part + " pov");
   }
   assert.equal(api.viewpointMainTags({appearance:'slender'},{frame:'hands, pov'}), 'only slender hands pov, 2::disembodied hands::');
-  assert.equal(api.viewpointMainTags(viewer,{frame:'hands, legs, feet, pov'}), "only slender boy's hands and legs and feet pov, 2::disembodied hands::");
+  assert.equal(api.viewpointMainTags(viewer,{frame:'hands, legs, feet, pov'}), "only boy's slender hands and legs and feet pov, 2::disembodied hands::");
 });
 
 test('only visible POV parts share one phrase in illustration and comic, without a separate camera POV', async () => {
@@ -241,13 +242,13 @@ test('only visible POV parts share one phrase in illustration and comic, without
     api.setConfig({...initial,card:{...initial.card,frame_tags:true,pov_mode:true}});
     for (const [frame, phrase, ...isolated] of [
       ['pov tongue','pov','tongue'], ['hands, tongue, pov','hands with long fingers pov','hands','tongue'],
-      ['penis, tongue, pov','only penis pov','penis','tongue'],
-      ['pov hands and penis and tongue','hands with long fingers and penis pov','hands','penis','tongue'],
+      ['penis, tongue, pov','only huge penis pov','penis','tongue'],
+      ['pov hands and penis and tongue','hands with long fingers and huge penis pov','hands','penis','tongue'],
       ['hands, legs, pov','hands with long fingers and bare slim legs pov','hands'],
-      ['crotch, penis, pov','only penis pov'],
-      ['only hands pov','only muscular boy\'s hands with long fingers pov','hands'],
-      ['hands, penis, pov','only muscular boy\'s hands with long fingers and penis pov','hands','penis'],
-      ['only penis, pov','only penis pov','penis'], ['legs, pov','only muscular boy\'s bare slim legs pov'],
+      ['crotch, penis, pov','only huge penis pov'],
+      ['only hands pov','only boy\'s muscular hands with long fingers pov','hands'],
+      ['hands, penis, pov','only boy\'s muscular hands with long fingers and huge penis pov','hands','penis'],
+      ['only penis, pov','only huge penis pov','penis'], ['legs, pov','only muscular boy\'s bare slim legs pov'],
       ['feet, pov','only muscular boy\'s feet pov'], ['pov','pov']
     ]) {
       const characters = [{name:viewer.name,frame,wear_state:'completely'}, {name:woman.name,frame:'face'}];
@@ -260,11 +261,18 @@ test('only visible POV parts share one phrase in illustration and comic, without
         assert.deepEqual(plan.main.match(/2::disembodied \w+::/g) || [],isolated.map(part => '2::disembodied '+part+'::'),plan.main);
         assert.equal(plan.main.match(/\bpov\b/gi)?.length,1,plan.main);
         assert.ok(plan.main.includes(phrase) && plan.main.includes('side light'), plan.main);
-        assert.equal(plan.main.includes('huge penis'),frame.includes('penis'),plan.main);
+        assert.equal((plan.main.match(/\bhuge penis\b/g) || []).length,frame.includes('penis') ? 1 : 0,plan.main);
         assert.doesNotMatch(plan.main,/jeans|nude|shirt|torso/);
       }
     }
   } finally { api.setConfig(initial); }
+});
+
+test('POV binds the build to hands and uses the saved size once even with action tags', () => {
+  const who = { ...man, attire:'', appearance:'slender', penis_size:'huge penis' };
+  const shot = {frame:'hands, penis, pov', action:'penis, huge penis'};
+  assert.equal(api.viewpointMainTags(who,shot), "only boy's slender hands and huge penis pov, 2::disembodied hands::, 2::disembodied penis::");
+  assert.equal(api.viewpointMainTags({...who,penis_size:'long penis, custom detail'},{frame:'penis, pov'}), 'only long penis pov, custom detail, 2::disembodied penis::');
 });
 
 test('a torso or pelvis in a POV crop suppresses all isolated-part emphasis', () => {
@@ -280,7 +288,7 @@ test('POV visibility respects clothing and the selected costume', () => {
   ]};
   const draw = (frame,wear_state,underwear) => api.viewpointMainTags(person,
     {frame,wear_state,underwear,costume:'work'}, {underwear_enabled:true});
-  assert.match(draw('penis, pov','bottomless','none'), /only penis pov, small penis/);
+  assert.match(draw('penis, pov','bottomless','none'), /only small penis pov/);
   assert.doesNotMatch(draw('penis, pov','bottomless','bottom'), /penis/);
   assert.doesNotMatch(draw('hands, penis, pov','bottomless','bottom'), /penis/);
   assert.match(draw('crotch, pov','bottomless','bottom'), /gray briefs/);
@@ -288,7 +296,7 @@ test('POV visibility respects clothing and the selected costume', () => {
   assert.match(draw('crotch, pov','bottom_torn','none'), /2::torn bottom::/);
   assert.match(draw('penis, pov','bottomless','bottom_half'), /panties aside/);
   assert.doesNotMatch(draw('penis, pov','clothed','bottom'), /penis/);
-  assert.equal(api.viewpointMainTags({...man,penis_size:'custom detail'}, {frame:'only penis pov'}), 'only penis pov, penis, custom detail, 2::disembodied penis::');
+  assert.equal(api.viewpointMainTags({...man,penis_size:'custom detail'}, {frame:'only penis pov'}), 'only penis pov, custom detail, 2::disembodied penis::');
   assert.doesNotMatch(api.viewpointMainTags({...man,age:'16'}, {frame:'only penis pov'}), /penis|nude/);
   assert.doesNotMatch(draw('upper, pov','bottom_half','none'), /bottomless|slacks|face focus/);
   assert.doesNotMatch(draw('hands, pov','completely','none'), /nude|penis|legs|slacks/);
@@ -312,7 +320,7 @@ test('an item or a landscape alone has neither a character caption nor an automa
 test('POV clothes and states stay on visible parts, while face-only uses a plain nude hint', () => {
   const pov = (frame, wear_state) => api.viewpointMainTags(man, { name: man.name, frame, wear_state });
   const upper = pov('upper, pov', 'clothed');
-  assert.ok(has(upper, 'muscular boy\'s torso in blue shirt pov', 'muscular boy\'s waist in jeans pov', 'muscular boy\'s hands with wristwatch pov'), upper);
+  assert.ok(has(upper, 'muscular boy\'s torso in blue shirt pov', 'muscular boy\'s waist in jeans pov', 'boy\'s muscular hands with wristwatch pov'), upper);
   assert.ok(hasNone(upper, 'legs', 'feet', 'hair'));
   assert.ok(hasNone(pov('only upper, pov', 'bottomless'), 'jeans', 'bottomless', 'legs', 'waist'));
   const partial = pov('body, pov', 'half');
@@ -404,7 +412,7 @@ test('comic POV uses each cut once, carries outfits, and leaves all six caption 
       {name:man.name,frame:'hands, pov'}, {name:woman.name,frame:'face',action:'smile',look:man.name}
     ]));
     assert.equal(six.captions.length,6);
-    assert.equal(six.main.match(/only muscular boy\'s hands with wristwatch pov/g)?.length,6);
+    assert.equal(six.main.match(/only boy\'s muscular hands with wristwatch pov/g)?.length,6);
     assert.equal(six.main.match(/side light/g)?.length,6);
     for(const c of six.captions) assert.match(c.prompt,/looking at viewer/);
     const carried = await build([[{name:man.name,frame:'pov',wear_state:'bottomless'}],[{name:man.name,frame:'lower, pov'}]]);
@@ -415,7 +423,7 @@ test('comic POV uses each cut once, carries outfits, and leaves all six caption 
       [{name:man.name,frame:'lower, pov',wear_state:'clothed'}]]);
     assert.equal(redressed.main.match(/muscular boy\'s bottomless legs pov/g)?.length,1);
     assert.equal(redressed.main.match(/muscular boy\'s legs in jeans pov/g)?.length,1);
-    assert.equal(redressed.main.match(/only muscular boy\'s hands with wristwatch pov/g)?.length,1);
+    assert.equal(redressed.main.match(/only boy\'s muscular hands with wristwatch pov/g)?.length,1);
     const two = await build([[{name:man.name,frame:'pov'}, {name:woman.name,frame:'hands, pov'}]]);
     assert.equal(two.captions.length,1);
     assert.doesNotMatch(two.main,/pov [^,]*hands/);
@@ -441,7 +449,7 @@ test('illustration allows a viewer beside a one-person cap and respects scene ta
     const yes=await build(50);
     assert.equal(yes.captions.length,1);
     assert.match(yes.captions[0].prompt,/silver hair/);
-    assert.match(yes.main,/only muscular boy\'s hands with wristwatch pov/);
+    assert.match(yes.main,/only boy\'s muscular hands with wristwatch pov/);
     assert.equal((await build(0)).main,yes.main);
     for(const ratio of [0,50,100]){
       const no=await build(ratio,'over-the-shoulder shot, pov');
@@ -493,7 +501,7 @@ test('a plan: the viewpoint person has no caption and no place in the count; the
     assert.equal(on.meta.characters.length, 1);
     assert.equal(on.meta.characters[0].name, '하린');
     assert.match(on.meta.person, /1girl/); assert.doesNotMatch(on.meta.person, /boy/);
-    assert.ok(tags(on.main).includes('only muscular boy\'s hands with wristwatch pov') && has(on.main, 'headpat'), on.main);
+    assert.ok(tags(on.main).includes('only boy\'s muscular hands with wristwatch pov') && has(on.main, 'headpat'), on.main);
     assert.ok(hasNone(on.main, '1boy', 'blue shirt', 'black hair'), on.main);
     assert.doesNotMatch(on.meta.characters[0].prompt, /wristwatch|tan skin/);
     // No switch for it: POV 손만 off or on, the same.
@@ -506,7 +514,7 @@ test('a plan: the viewpoint person has no caption and no place in the count; the
     const alone = await api.buildGenerationForShot({ shot: { ...shot(), characters: [shot().characters[1]] }, roster });
     assert.equal(alone.meta.characters.length, 0);
     assert.doesNotMatch(alone.main, /no humans/);
-    assert.ok(tags(alone.main).includes('only muscular boy\'s hands with wristwatch pov'), alone.main);
+    assert.ok(tags(alone.main).includes('only boy\'s muscular hands with wristwatch pov'), alone.main);
     // The older `pov` list names them too.
     const old = await api.buildGenerationForShot({ shot: { ...shot(), characters: [shot().characters[0], { name: '준', pov: 'none', action: 'pov hands' }] }, roster });
     assert.equal(old.meta.characters.length, 1);
@@ -1080,7 +1088,7 @@ test('prefix POV and suffix POV identify the same viewer and crop', () => {
   }
   assert.equal(api.isViewpoint({frame:'pov hands, back'}),false);
   assert.equal(api.viewpointMainTags(man,{frame:'pov_penis'}),api.viewpointMainTags(man,{frame:'penis, pov'}));
-  assert.equal(api.viewpointMainTags(man,{frame:'pov only hands'}),"only muscular boy's hands with wristwatch pov, 2::disembodied hands::");
+  assert.equal(api.viewpointMainTags(man,{frame:'pov only hands'}),"only boy's muscular hands with wristwatch pov, 2::disembodied hands::");
   for (const [wear_state, description] of [['bottom_half','legs in partially lowered jeans'],['bottom_torn','legs in torn jeans'],['bottomless','bare legs']]) {
     assert.equal(api.viewpointMainTags(man,{frame:'pov_legs',wear_state}),"only muscular boy's "+description+" pov");
   }
