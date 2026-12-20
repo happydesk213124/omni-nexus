@@ -73,6 +73,8 @@ export interface ComicCutCharacter extends ShotCharacterFields {
 
 export interface ComicCut {
   cut_kind: ComicCutKind;
+  /** Registered name for a cutaway detail, independent of the caption slots. */
+  refs?: string[];
   base: string;
   natural?: string;
   characters: ComicCutCharacter[];
@@ -125,11 +127,30 @@ function readCut(raw: unknown): ComicCut | null {
   const cut_kind = normalizeComicCutKind(row.cut_kind ?? row.kind ?? row.type);
   const base = cleanText(row.base || [row.place ?? row.scene, row.camera, row.situation].filter(Boolean).join(', '), 2000)
     .replace(/\b2::\s*(upper(?:_|\s+)?body)\s*::/gi, '$1');
+  const refs = new Set<string>();
+  const input = row.characters ?? row.slots;
+  let actors = Array.isArray(input) ? input : [input];
+  if (cut_kind === 'cross_section') {
+    // Keep references through re-parsing. Legacy actors with actions or dialogue still own a caption.
+    const add = (name: unknown) => {
+      const text = typeof name === 'string' ? cleanText(name, 200) : '';
+      if (text) refs.add(text);
+    };
+    add(row.ref);
+    if (Array.isArray(row.refs)) row.refs.forEach(add);
+    actors = actors.filter(actor => {
+      if (typeof actor === 'string') { add(actor); return false; }
+      if (!actor || typeof actor !== 'object' || !actor.name) return true;
+      if (Object.entries(actor).some(([key, value]) => key !== 'name' && value != null && value !== '')) return true;
+      add(actor.name);
+      return false;
+    });
+  }
   const characters = cut_kind === 'background' || cut_kind === 'object'
-    ? [] : shotCharacters(row.characters ?? row.slots).map(readCutCharacter);
+    ? [] : shotCharacters(actors).map(readCutCharacter);
   const natural = cleanText(row.natural, 2000);
   if (!base && !natural && !characters.length) return null;
-  return { cut_kind, base, ...(natural ? { natural } : {}), characters };
+  return { cut_kind, base, ...(refs.size ? { refs: [...refs] } : {}), ...(natural ? { natural } : {}), characters };
 }
 
 export function synthesizeLayout(cuts: readonly ComicCut[], withNatural = false): string {

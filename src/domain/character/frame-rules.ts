@@ -78,7 +78,8 @@ const COMIC_FRAME_LINE_PREVIOUS = '- frame = how much of them this cut shows: co
   + '- Vary the frames across a page: one wide cut that shows where everyone is and what they do, then closer ones: a face for the reaction, a tight close-up on the spot the action is about. Never give every cut the same frame.';
 
 const PRIOR_FRAME_LINE = '- cut_kind: normal, background, object or cross_section. For an object alone, use object with item and framing in base, characters = []. Use normal if hands are visible. For each person in normal cuts, use the shared frame rules. Vary the frames across a page.';
-const COMIC_FRAME_LINE_BASE = '- cut_kind: normal for people (including hands); use the shared frame rules. For background, object and cross_section, describe scenery, the item or the internal view entirely in base with characters: []. Vary the frames across a page.';
+const PREVIOUS_CUT_KINDS = '- cut_kind: normal for people (including hands); use the shared frame rules. For background, object and cross_section, describe scenery, the item or the internal view entirely in base with characters: []. Vary the frames across a page.';
+const COMIC_FRAME_LINE_BASE = '- cut_kind: normal, background, object or cross_section. For normal people cuts (including hands), use the shared frame rules. For background and object describe the scene or item in base with characters: []. Vary the frames across a page.';
 const PRIOR_CONTINUITY = ' Move the camera while keeping posture, relative facing, contact, left/right positions and clothing across cuts and pages until the story changes them.';
 const COMIC_CONTINUITY = ' Within a scene, vary the camera while keeping posture, relative facing, contact, left/right positions and clothing consistent.';
 
@@ -91,15 +92,18 @@ export function upgradeComicPrompt(prompt: unknown, pov = false): string {
   let text = String(prompt ?? '').replace(/\r\n/g, '\n');
   if (!text.trim()) return text;
   for (const [from, to] of COMIC_LINES) if (text.includes(from)) text = text.replace(from, () => to);
-  text = text.replace(PRIOR_FRAME_LINE, COMIC_FRAME_LINE_BASE);
+  text = text.replace(PRIOR_FRAME_LINE, COMIC_FRAME_LINE_BASE).replace(PREVIOUS_CUT_KINDS, COMIC_FRAME_LINE_BASE);
   // The combined tagger wraps the same stock example in comic_page instead of pages.
   if (pov) text = text.split('\n').map(line => {
     if (!['546:w0rx2y', '549:12mge6r'].includes(noteWordingKey(line))) return line;
     const page = '{"shot_index":0,"aspect":"portrait","coords":"position","cuts":[{"cut_kind":"normal","base":"cafe, top panel, eye level","characters":[{"name":"A","frame":"hands, pov","action":"offering cup"},{"name":"B","frame":"upper","action":"sitting, smiling","center_x":0.5,"center_y":0.3}]},{"cut_kind":"object","base":"bottom inset, steaming cup","characters":[]}]}';
     return line.trimStart().startsWith('{"pages":') ? '{"pages":[' + page + ']}' : '{"comic_page":' + page + '}';
   }).join('\n');
-  const COMIC_FRAME_LINE = COMIC_FRAME_LINE_BASE + COMIC_CONTINUITY;
+  const refRule = '- cross_section: Describe the internal view in base. If a penis should appear, you MUST include "characters":[{"name":"A"}] using its owner’s exact registered name. Without it, the penis may be omitted. This loads saved tags without a slot. Otherwise use "characters":[].';
+  const COMIC_FRAME_LINE = COMIC_FRAME_LINE_BASE + COMIC_CONTINUITY + '\n' + refRule;
   if (text.includes(COMIC_FRAME_LINE)) return text;
+  const previousFrame = COMIC_FRAME_LINE_BASE + COMIC_CONTINUITY;
+  if (text.includes(previousFrame)) return text.replace(previousFrame, COMIC_FRAME_LINE);
   if (text.includes(COMIC_FRAME_LINE_BASE + PRIOR_CONTINUITY)) return text.replace(COMIC_FRAME_LINE_BASE + PRIOR_CONTINUITY, COMIC_FRAME_LINE);
   if (text.includes(COMIC_FRAME_LINE_BASE)) return text.replace(COMIC_FRAME_LINE_BASE, COMIC_FRAME_LINE);
   for (const previous of [COMIC_FRAME_LINE_PREVIOUS, COMIC_FRAME_LINE_BEFORE]) {

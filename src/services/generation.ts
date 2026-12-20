@@ -25,6 +25,7 @@ import {
   cleanText,
   extractPreset,
   joinTags,
+  splitTagTokens,
   toInt,
   toOptionalFloat,
 } from '../core/util/text';
@@ -35,6 +36,8 @@ import {
   manualFocusIndexesByGender,
   parseFocusIndexes,
 } from '../domain/character/focus';
+import { resolveCostumeWear } from '../domain/character/costume';
+import { penisTags } from '../domain/character/looks-fields';
 import { dedupeShotCharacters, resolveCharacter } from '../domain/character/roster';
 import { linesSayUnderage, underageRules, withoutExposureTags } from '../domain/character/underage';
 import { applyTagRules, type RuleContext } from '../domain/tagging/tag-rules';
@@ -488,9 +491,32 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
   // Comic slots are flattened in cut order. A repeated name may have a different crop in each cut.
   const cutOf = new Map(cuts.flatMap(cut => cut.characters.map(char => [char, cut] as const)));
   const slots = takeComicGenerationSlots(everyone.filter(char => !viewers.includes(char)));
-  const storedOf = (char: ShotCharacter) => cleanText(char.name, 200) ? resolveCharacter(cleanText(char.name, 200), roster) : null;
+  const resolved = new Map<string, ReturnType<typeof resolveCharacter>>();
+  const byName = (name: string) => {
+    if (!resolved.has(name)) resolved.set(name, resolveCharacter(name, roster));
+    return resolved.get(name) ?? null;
+  };
+  const storedOf = (char: ShotCharacter) => byName(cleanText(char.name, 200));
+  // Resolve outside the cast: a reference follows the most recent outfit without taking a slot or changing counts.
+  const references = cuts.map((cut, index) => {
+    if (cut.cut_kind !== 'cross_section' || !cut.refs?.length) return [];
+    const preceding = cuts.slice(0, index + 1).flatMap(c => c.characters).reverse();
+    const matches = new Map<string, NonNullable<ReturnType<typeof byName>>>();
+    for (const name of cut.refs) {
+      const stored = byName(name);
+      if (stored) matches.set(stored.id || stored.name, stored);
+    }
+    return [...matches].map(([key, stored]) => {
+      const actor = preceding.find(char => {
+        const match = storedOf(char);
+        return match && (match.id || match.name) === key;
+      });
+      return { stored, actor };
+    });
+  });
+  const minorRef = references.some(group => group.some(ref => characterIsUnderage(ref.stored, ref.actor, underageRules(card))));
   // 최종 관문에 넘길 값 (underage.ts guardPicture): someone drawn as under 18 is on this page, a viewpoint person included.
-  const minor = [...slots, ...viewers].some(char => characterIsUnderage(storedOf(char), char, underageRules(card)));
+  const minor = minorRef || [...slots, ...viewers].some(char => characterIsUnderage(storedOf(char), char, underageRules(card)));
   const n = Math.max(1, slots.length);
   // Count identities once across panels, while preserving every caption slot.
   const cast = dedupeShotCharacters(slots, roster, 6);
@@ -527,7 +553,11 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
     const framing = !framedByField || said || wideViewer ? '' : views.every(view => view && !frameShowsTorso(view)) ? '2::close-up::'
       : views.every(view => view && !view.parts.has('lower')) ? 'upper body' : '';
     const pov = viewer ? viewpointMainTags(storedOf(viewer), viewer, card, minor) : '';
-    const base = overShoulder(cut.base) ? withoutPovTags(cut.base) : cut.base;
+    const candidates = minor ? [] : (references[index] ?? []).map(({ stored, actor }) =>
+      penisTags(resolveCostumeWear(stored, actor?.costume, stored.active_costume).penis_size)).filter(Boolean);
+    const detail = candidates.length === 1 ? candidates[0] : '';
+    let base = overShoulder(cut.base) ? withoutPovTags(cut.base) : cut.base;
+    if (detail) base = joinTags(...splitTagTokens(base).filter(tag => !/^penis$/i.test(tag)), detail);
     return { ...originalCuts[index]!, base: joinTags(framing, povCamera(base, pov), pov) };
   });
   const layout = stripComicStyleWords(cutLines.length
@@ -555,9 +585,10 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
   if (nai.apply_quality_tags !== false) main += QUALITY_TAGS[naiaModel] || '';
   // A page of the viewpoint person's hands alone has a person in it.
   // Scenery and object cuts already exclude cast. Never turn their absence into a page-wide instruction.
-  if (!cutLines.length || cutLines.some(cut => cut.cut_kind !== 'background' && cut.cut_kind !== 'object')) {
+  if (!references.some(group => group.length) && (!cutLines.length || cutLines.some(cut => cut.cut_kind !== 'background' && cut.cut_kind !== 'object'))) {
     main = appendNoHumansWhenNoCast(main, slots.length + viewers.length, card.no_humans_when_no_char);
   }
+  if (minorRef) main = withoutExposureTags(main);
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 미성년으로 그려지는 캐릭터가 나오는 만화 페이지의 장면 태그 (underage.ts).
   // ╚══════════════════════════════════════════════════════════════════════════╝

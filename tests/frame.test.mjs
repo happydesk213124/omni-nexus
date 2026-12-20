@@ -306,6 +306,63 @@ test('POV visibility respects clothing and the selected costume', () => {
   assert.equal(draw('body, pov','completely','none').match(/completely nude/g)?.length,1);
 });
 
+test('a cross-section ref contributes only its registered detail to that cut without a slot', async () => {
+  const initial = api.getConfig();
+  try {
+    api.setConfig({...initial,card:{...initial.card,comic_gen:'on',no_humans_when_no_char:true}});
+    const who = {...man, aliases:['Jun'], penis_size:'huge penis, custom detail'};
+    const section = {cut_kind:'cross_section',base:'inset, penis',ref:'Jun',characters:[]};
+    const build = async (cuts, roster=[who,woman]) => {
+      const shot = {kind:'comic',comic_page:{cuts}};
+      api.attachInlineComicPages([shot]);
+      return api.buildComicGenerationForShot({shot,roster});
+    };
+    const [page] = api.parseComicPages({pages:[{cuts:[section]}]});
+    assert.deepEqual([...page.cuts[0].refs],['Jun']);
+    assert.equal(page.slots.length,0);
+    for (const characters of [['Jun'], [{name:'Jun'}]]) {
+      const cut = {cut_kind:'cross_section', base:'inset', characters};
+      const [parsed] = api.parseComicPages({pages:[{cuts:[cut]}]});
+      assert.deepEqual([...parsed.cuts[0].refs],['Jun']);
+      assert.equal(parsed.slots.length,0);
+      const fromName = await build([cut]);
+      assert.equal(fromName.captions.length,0);
+      assert.match(fromName.meta.setup,/huge penis, custom detail/);
+    }
+    const [legacy] = api.parseComicPages({pages:[{cuts:[{cut_kind:'cross_section',base:'inset',characters:[{name:'Jun',action:'standing'}]}]}]});
+    assert.equal(legacy.slots.length,1);
+    assert.equal(legacy.cuts[0].refs,undefined);
+    const empty = await build([{cut_kind:'cross_section',base:'inset',characters:[]}]);
+    assert.doesNotMatch(empty.meta.setup,/penis|custom detail/);
+    const pair = {cut_kind:'cross_section',base:'inset',characters:[{name:woman.name},{name:'Jun'}]};
+    const two = await build([pair]);
+    assert.equal(two.captions.length,0);
+    assert.match(two.meta.setup,/huge penis, custom detail/);
+    const ambiguous = await build([pair],[who,{...woman,penis_size:'small penis'}]);
+    assert.doesNotMatch(ambiguous.meta.setup,/penis|custom detail/);
+    const only = await build([section]);
+    assert.equal(only.captions.length,0);
+    assert.equal(only.meta.characters.length,0);
+    assert.match(only.main,/inset, penis, huge penis, custom detail/);
+    assert.doesNotMatch(only.main,/Jun|준|black hair|muscular|blue shirt|no humans/);
+    const normal = {cut_kind:'normal',base:'office',characters:[{name:woman.name,frame:'face'}]};
+    const full = await build([{cut_kind:'cross_section',base:'inset',characters:[{name:'Jun'}]}, {...normal,characters:Array(6).fill(normal.characters[0])}]);
+    assert.equal(full.captions.length,6);
+    assert.equal(full.meta.setup.match(/custom detail/g)?.length,1);
+    assert.doesNotMatch(full.meta.setup.split('cut 2')[1],/huge penis|custom detail/);
+    for (const cut of [{...section,ref:'unknown'},{...section,ref:''},{...normal,ref:'Jun'},{...section,cut_kind:'object'}]) {
+      assert.doesNotMatch((await build([cut])).main,/custom detail|huge penis/);
+    }
+    const minor = await build([pair],[woman,{...who,age:'16'}]);
+    assert.equal(minor.minor,true);
+    assert.doesNotMatch(minor.main,/penis|custom detail/);
+    const changed = await build([{...normal,characters:[{name:man.name,costume:'work',frame:'face'}]},section],
+      [{...who,costumes:[{name:'default',penis_size:'huge penis'},{name:'work',penis_size:'small penis'}]}]);
+    assert.match(changed.meta.setup,/inset, small penis/);
+    assert.doesNotMatch(changed.meta.setup,/huge penis/);
+  } finally { api.setConfig(initial); }
+});
+
 test('an item or a landscape alone has neither a character caption nor an automatic no humans tag', async () => {
   const initial = api.getConfig();
   try {
@@ -892,7 +949,8 @@ test('POV prompts keep an invisible viewer in the local cast even at a one-perso
       assert.match(rules,/- camera: angle, distance and framing\./);
       assert.doesNotMatch(rules,/viewer (?:does not count|uses no|stays in)|exclude the POV viewer|CHARACTER CAP|only with "pov"|framing\/viewpoint/);
       assert.match(rules,/6 character slots.*page.*2 \+ 3.*1 left/);
-      assert.match(rules,/background, object and cross_section.*base.*characters.*\[\]/);
+      assert.match(rules,/cross_section.*MUST.*"characters":\[\{"name":.*exact registered name.*may be omitted.*slot.*Otherwise.*\[\]/);
+      assert.match(rules,/normal, background, object or cross_section.*people.*shared frame rules.*background.*object.*characters.*\[\]/);
       const example = rules.split('\n').find(l=>l.startsWith('{"comic_page":'));
       const [cut] = JSON.parse(example).comic_page.cuts;
       assert.equal(cut.characters[0].frame,'hands, pov');
@@ -911,6 +969,8 @@ test('POV prompts keep an invisible viewer in the local cast even at a one-perso
     const raw = ctx.__INLAY_NATIVE_PROMPTS__.comic;
     const comic = api.upgradeComicPrompt(raw,true);
     assert.match(comic,/"pages":.*"frame":"hands, pov"/);
+    assert.match(comic,/cross_section.*MUST.*"characters":\[\{"name":.*exact registered name.*may be omitted.*slot.*Otherwise.*\[\]/);
+    assert.equal(api.upgradeComicPrompt(comic,true),comic);
     assert.match(comic,/6 character slots.*page/);
     assert.doesNotMatch(comic,/exclude the POV viewer|uses no caption/);
     assert.match(api.upgradeComicPrompt(raw.replace('cafe','my cafe'),true),/my cafe/);
