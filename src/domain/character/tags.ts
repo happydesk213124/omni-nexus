@@ -804,8 +804,8 @@ function composeCaption(
   const body = wearBody(gender, !!penis, !!breastSize);
   // A part shown only in spots (세부 부위) bares only what is on them: an armpit close-up no nipples, a thigh close-up
   // nothing between the legs, an anus close-up the anus and not the rest.
-  // Upper carries the bottom garment's state. Anatomy still uses the actual visible spots.
-  const shows = { upper: !frame || frame.parts.has('upper'), lower: !frame || frame.parts.has('lower') || frame.names.includes('upper'),
+  const upperCrop = !!frame && frame.names.includes('upper') && !frame.parts.has('lower');
+  const shows = { upperCrop, upper: !frame || frame.parts.has('upper'), lower: !frame || frame.parts.has('lower') || upperCrop,
     nipples: showsWhole(frame, 'upper'), genitals: showsSpot(frame, 'genitals'), anus: frame?.only?.get('lower')?.has('anus') === true };
   const inView = (part: FramePart): boolean => !frame || frame.parts.has(part);
   // Worn things are placed by what they are, not only by their slot: gloves in 상의 go with the hands, boots with the feet.
@@ -813,10 +813,7 @@ function composeCaption(
   // answers it differently in every cut. What sits elsewhere stays: a hat with the top off, boots with the bottoms off.
   // At the edge of an upper crop, keep the state cue without drawing displaced or torn bottoms.
   const halves = wearOf(wearState);
-  const upperCrop = frame?.names.includes('upper') && !frame.parts.has('lower');
   const hideBottoms = wearOf(outer).bottom === 'off' || (wearOf(outer).bottom !== 'on' && upperCrop);
-  // Keep this crop cue separate from visibility so other lower-body features stay filtered.
-  const croppedMale = upperCrop && gender === 'm' && halves.bottom === 'half' && !seenOnly;
   const dressed = (tags: string, slot: 'upper' | 'lower'): string => {
     const lessTop = wearOf(outer).top === 'off' ? wornLess(tags, slot, 'upper') : tags;
     return hideBottoms ? wornLess(lessTop, slot, 'lower') : lessTop;
@@ -829,7 +826,6 @@ function composeCaption(
   const faceWear = { on: '', half: halfTopTags(gender === 'f'), torn: TORN_TOP, off: 'nude' };
   const wear = joinTags(wearTagsForWearState(joinTags(filterLayers(wornAttire), filterLayers(wornBottoms),
     showsWhole(frame, 'upper') ? inner.top : '', showsSpot(frame, 'genitals') || showsSpot(frame, 'ass') ? inner.bottom : ''), wearState, gender, penis, !seenOnly, shows, body),
-    croppedMale ? joinTags('penis out of frame', penis || 'penis') : '',
     inner.top && (shows.upper || faceOnly) ? outerCue(outer, 'top') : '',
     inner.bottom && shows.lower ? outerCue(outer, 'bottom') : '',
     faceOnly ? faceWear[halves.top] : '');

@@ -87,16 +87,14 @@ test('no frame, or full: the caption is what it always was', () => {
 
 test('upper carries lower clothing state without lower features, only upper and face stay cropped', () => {
   for (const who of [woman, man]) {
-    for (const [wear_state, effect] of [['bottomless','bottomless'], ['bottom_half','partially bottomless']]) {
+    for (const wear_state of ['bottomless', 'bottom_half']) {
       const upper = caption(who, { frame: 'upper', wear_state });
-      assert.ok(has(upper, effect), upper);
-      assert.ok(hasNone(upper, 'thighs', 'tail', 'pussy', 'anus'), upper);
-      assert.deepEqual(tags(upper).filter(tag => tag.includes('penis')).sort(),
-        who === man && wear_state === 'bottom_half' ? ['huge penis', 'penis out of frame'] : [], upper);
+      assert.ok(tags(upper).includes('2::face focus::'), upper);
+      assert.ok(hasNone(upper, 'bottomless', 'thighs', 'tail', 'penis', 'pussy', 'anus'), upper);
       assert.ok(hasNone(upper, 'skirt', 'jeans', 'pantyhose'), upper);
       for (const frame of ['only upper', 'face']) {
         const cropped = caption(who, { frame, wear_state });
-        assert.ok(hasNone(cropped, effect, 'skirt', 'jeans', 'nsfw'), cropped);
+        assert.ok(hasNone(cropped, 'bottomless', 'skirt', 'jeans', 'nsfw'), cropped);
       }
     }
   }

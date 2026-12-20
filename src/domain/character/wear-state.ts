@@ -153,7 +153,7 @@ export function wearTagsForWearState(
    * A half shown only in spots (세부 부위) says less: `nipples` false for an armpit or a belly, `genitals` false for
    * thighs or an ass, `anus` true for a close-up of it.
    */
-  shows: { upper: boolean; lower: boolean; nipples?: boolean; genitals?: boolean; anus?: boolean } = { upper: true, lower: true },
+  shows: { upper: boolean; lower: boolean; upperCrop?: boolean; nipples?: boolean; genitals?: boolean; anus?: boolean } = { upper: true, lower: true },
   /**
    * The body they have (wearBody). Left out, it is their gender's: a girl breasts and a vulva, a boy a penis. Given,
    * it is what their slots say: a boy with a chest size bares a chest, a girl with a penis size is futanari.
@@ -178,8 +178,10 @@ export function wearTagsForWearState(
     : wear.top === 'torn' ? joinTags(TORN_TOP, chest('nipples'))
     : wear.top === 'off' ? joinTags('2::topless::', nipples ? 'nipples' : '')
       : joinTags(halfTopTags(gender === 'f' && nipples), chest('2::nipples::'));
+  // Replace both cues before conditional rules can expand "partially bottomless" into "bottomless".
   const bottom = !shows.lower || wear.bottom === 'on' ? ''
     : wear.bottom === 'torn' ? joinTags(TORN_BOTTOM, pussy)
+    : shows.upperCrop ? '2::face focus::'
     : wear.bottom === 'off' ? joinTags('2::bottomless::', pussy, penis, anus)
       : joinTags(HALF_BOTTOM_TAGS, pussy ? '2::pussy::' : '', penis, anus);
   const exposed = (wear.top === 'half' && shows.upper) || (wear.bottom === 'half' && shows.lower);

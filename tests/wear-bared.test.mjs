@@ -155,20 +155,19 @@ test('half-worn clothes add a matching partial tag only for the visible garment'
   assert.ok([...top,...bottom].every(tag => tags(cut).includes(tag)), cut);
 });
 
-test('male upper crop pairs the half-off cue with the configured tags only', () => {
-  const man = {name:'Jun', gender:'male', age:'30', bottoms:'jeans'};
+test('upper replaces bottomless cues without exposing saved tags or changing the next crop', () => {
+  const man = {name:'Jun', gender:'male', age:'30', bottoms:'jeans', penis_size:'veiny penis, foreskin'};
   for (const compose of [api.composeCharacterCaptionTags, api.composeComicSlotCaption]) {
-    const at = (frame, wear_state, penis_size = '', options = {}) =>
-      compose({...man, penis_size}, {name:man.name, frame, wear_state}, options);
-    for (const [slot, expected] of [['', ['penis']], ['huge penis', ['huge penis']], ['veiny penis, foreskin', ['penis','veiny penis','foreskin']]]) {
-      const text = at('upper','bottom_half',slot);
-      assert.deepEqual(tags(text).filter(t => /penis|foreskin/.test(t)).sort(), [...expected,'penis out of frame'].sort(), text);
-      assert.ok(tags(text).includes('1.5::partially bottomless::') && !holds(text,'jeans'), text);
+    const at = (frame, wear_state) => compose(man, {name:man.name, frame, wear_state});
+    for (const state of ['bottom_half','bottomless','top_torn_bottom_half','top_half_bottomless']) {
+      const text = at('upper',state);
+      assert.ok(tags(text).includes('2::face focus::'), text);
+      assert.doesNotMatch(text, /penis|foreskin|bottomless|jeans/);
+      assert.match(at('cowboy',state), /bottomless/);
+      assert.match(at('cowboy',state), /foreskin/);
+      assert.doesNotMatch(at('only upper',state), /face focus/);
     }
-    assert.match(at('upper','top_torn_bottom_half'), /penis out of frame/);
-    for (const frame of ['only upper','face','cowboy','lower']) assert.doesNotMatch(at(frame,'bottom_half'), /penis out of frame/);
-    for (const state of ['clothed','top_half','bottom_torn','bottomless']) assert.doesNotMatch(at('upper',state), /penis/);
-    assert.doesNotMatch(at('upper','bottom_half','huge penis',{genitals_when_visible:true}), /penis/);
+    for (const state of ['clothed','top_half','bottom_torn','completely']) assert.doesNotMatch(at('upper',state), /face focus/);
   }
 });
 
@@ -180,7 +179,9 @@ test('upper keeps the waist state but only names intact bottoms in illustration,
     for (const [state, cue] of [['bottom_half','1.5::partially bottomless::'], ['bottom_torn','2::torn bottom::'],
       ['top_half_bottom_torn','2::torn bottom::'], ['top_torn_bottom_half','1.5::partially bottomless::']]) {
       const upper = at('upper',state);
-      assert.ok(has(upper,'white shirt') && tags(upper).includes(cue), upper);
+      const replace = compose !== api.viewpointMainTags && cue.includes('bottomless');
+      assert.ok(has(upper,'white shirt') && tags(upper).includes(replace ? '2::face focus::' : cue), upper);
+      if (replace) assert.doesNotMatch(upper, /bottomless/);
       assert.ok(hasNone(upper,'skirt','pantyhose'),upper);
       assert.ok(has(at('cowboy',state),'skirt','pantyhose'));
       assert.ok(!tags(at('only upper',state)).includes(cue));
