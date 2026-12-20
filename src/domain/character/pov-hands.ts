@@ -53,6 +53,10 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
   const torso = frame?.parts.has('upper'), legs = frame?.parts.has('lower') && !spots;
   const wide = torso || legs;
   const halves = wearOf(inner.state), clothes = wearOf(outer);
+  const legsOnly = /\blegs?\b/i.test(String(char.frame));
+  const limbCrop = !wide && (!frame || frame.names.every(name =>
+    name === 'hands' || name === 'feet' || (name === 'thighs' && legsOnly)));
+  const build = splitTagTokens(worn.appearance).filter(t => /^(?:slender|slim|muscular|athletic|petite|lean|chubby|toned|skinny|plump|athletic build|delicate build)$/i.test(t));
   const details: string[] = [], result: string[] = [];
   const slot = (key: 'hands' | 'upper_body' | 'lower_body' | 'shoes') => splitTagTokens(cleanText(worn[key], 400));
   function part(items: string[], label: string): void {
@@ -61,6 +65,12 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
     const mods = [...new Set(kept.flatMap(words))];
     // "slim legs" already names the part.
     const named = mods.some(t => t.toLowerCase().endsWith(' ' + label));
+    if (limbCrop) {
+      const description = mods.join(' ');
+      const link = label === 'hands' ? ' with ' : ' in ';
+      details.push(named ? description : description ? label + link + description : label);
+      return;
+    }
     details.push(named ? mods.join(' ') : [...mods, mods.length ? who : '', label].filter(Boolean).join(' '));
   }
   function on(p: FramePart): string[] {
@@ -87,7 +97,6 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
     part([...fingers, ...on('hands')], 'hands');
   }
   if (wide) {
-    const build = splitTagTokens(worn.appearance).filter(t => /^(?:slender|slim|muscular|athletic|petite|lean|chubby|toned|skinny|plump|athletic build|delicate build)$/i.test(t));
     const upper = [...build, ...slot('upper_body')];
     const lower = slot('lower_body').filter(t => !HAS_PENIS.test(t));
     if (torso && legs && inner.state === 'completely') {
@@ -104,7 +113,7 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
   }
   if (spots?.has('thighs')) {
     const traits = slot('lower_body').filter(t => /\b(?:legs?|knees?|calves|thighs?)\b/i.test(t));
-    part([...(clothes.bottom === 'off' ? [] : on('lower')), ...traits], /\blegs?\b/i.test(String(char.frame)) ? 'legs' : 'thighs');
+    part([...(clothes.bottom === 'off' ? [] : on('lower')), ...traits], legsOnly ? 'legs' : 'thighs');
   }
   if (explicitPenis && !wide) details.push('penis');
   if (spots?.has('genitals') || spots?.has('ass')) {
@@ -120,7 +129,11 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
     part(looks, 'lips');
     if (verbs.some(tag => TONGUE.test(tag))) part([], 'tongue');
   }
-  if (details.length) result.unshift('only ' + details.join(' and ') + ' pov');
+  if (details.length) {
+    // One owner for the entire crop, even when several limbs share the same POV tag.
+    const owner = limbCrop ? [...new Set(build), who ? who + "'s" : ''] : [];
+    result.unshift(['only', ...owner, details.join(' and '), 'pov'].filter(Boolean).join(' '));
+  }
   return result;
 }
 
