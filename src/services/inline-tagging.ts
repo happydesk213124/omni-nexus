@@ -181,7 +181,7 @@ export async function inlineTagState(scope: InlineScope): Promise<string> {
   const listed = roster.slice(0, ROSTER_LIMIT), people = listed.map(char => rosterLine(char, withCostumes, uw));
   const personas = listed.filter(char => char.persona_active);
   const viewerExample = activePovShare(getConfig().card) && personas.length === 1
-    ? `For the user's POV with hands visible, start characters[0] with ${JSON.stringify({ name: cleanText(personas[0]!.name, 120), frame: 'hands, pov' })}. Adapt frame to the scene.`
+    ? `User POV example (hands visible): ${JSON.stringify({ name: cleanText(personas[0]!.name, 120), frame: 'hands, pov' })}. Adapt frame to the scene.`
     : '';
   const location = formatPrevLocationLine((note as { location?: unknown } | null)?.location ?? '');
   // This chat's outfits leave out whoever a line above already dresses (a line of missing looks dresses nobody).

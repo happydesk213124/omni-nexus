@@ -90,8 +90,14 @@ test('퀄리티 향상 reworded: a note still in its older wording, letter for l
     assert.match(preset.text, /Omit frame for head to feet/);
     assert.match(preset.text, /frame covers everything visible/);
     assert.match(preset.text, /^2 Continuity: keep pose, position, location and clothing within a scene\. New scene\/time skip:.*"clothed".*first appearance.*unless current context indicates otherwise\.$/m);
-    assert.match(preset.text, /^9 Posture: In POV, put the viewer first in characters.*visible movement.*one posture tag/m);
-    const priorNote = preset.text.replace(/^9 Posture: .*$/m, "9 Posture: each non-viewer's action requires one posture tag: standing, sitting, kneeling, squatting, all fours, or lying + on back/on stomach/on side. Required even off-frame, close-up, portrait or face-only; overrides out-of-frame omission. Persist unless message changes it.");
+    assert.match(preset.text, /^9 Posture: Give each depicted character one posture tag/m);
+    assert.doesNotMatch(preset.text, /\bPOV\b|viewer first/i);
+    const recent = preset.text.replace('Third-person view: protagonist','Non-POV protagonist')
+      .replace('Give each depicted character one posture tag in action', 'In POV, put the viewer first in characters and use action for visible movement. For everyone else, give action one posture tag');
+    await start(recent, { custom: '', selected: preset.id });
+    assert.equal(await api.refreshPickedExampleNote(), true);
+    assert.equal(await api.getPrompt('author_note'), preset.text);
+    const priorNote = recent.replace(/^9 Posture: .*$/m, "9 Posture: each non-viewer's action requires one posture tag: standing, sitting, kneeling, squatting, all fours, or lying + on back/on stomach/on side. Required even off-frame, close-up, portrait or face-only; overrides out-of-frame omission. Persist unless message changes it.");
     await start(priorNote, { custom: '', selected: preset.id });
     assert.equal(await api.refreshPickedExampleNote(), true);
     assert.equal(await api.getPrompt('author_note'), preset.text);

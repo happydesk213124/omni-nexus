@@ -231,7 +231,7 @@
     "nai_use_coords": true,
     "comic_gen": "on",
     "comic_author_note": "Give each cut one clear beat in reading order. Let the key moment take the largest panel. Use a wider view to establish positions, then a closer action or reaction when useful. Keep the camera on one side of the action axis. A reverse angle changes the view, not who faces whom. Show a change of pose or clothing only when it happens in the story. Keep dialogue brief, in the original language and with its speaker.",
-    "pov_author_note": "[POV]\nUse the first-person narrator's eyes, otherwise the user persona's. Keep that viewpoint until the story changes it. Frame the subject at the viewer's eye level and follow their gaze. Start each POV illustration or normal POV cut with the viewer in characters[0], even when unseen. Set their frame from visible parts, then add the other actors. For contact, source is whoever acts and target whoever receives it.",
+    "pov_author_note": "[POV]\nUse the first-person narrator's eyes, otherwise the user persona's. Keep that viewpoint until the story changes it. Frame the subject at the viewer's eye level and follow their gaze. For contact, source is whoever acts and target whoever receives it.",
     "comic_natural_supplement": false,
     "comic_llm_batch": "with_main",
     "comic_schedule": "overlap",

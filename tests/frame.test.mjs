@@ -856,7 +856,8 @@ test('POV prompts keep an invisible viewer in the local cast even at a one-perso
     for (const inline of [false,true]) {
       const rules = await api.taggerRules(card,{...options,inline});
       assert.match(rules,/Illustrations: draw up to 1 person per image\. Story cast and dialogue are unrestricted/);
-      assert.match(rules,/characters\[0\].*exact registered name/);
+      assert.match(rules,/characters\[0\].*exact registered name.*renderer needs this entry.*visible body parts/i);
+      assert.equal(rules.match(/characters\[0\]/g)?.length,1);
       assert.match(rules,/Then compose camera.*base.*natural from these entries/);
       assert.match(rules,/"name":"A","frame":"pov"/);
       assert.match(rules,/- camera: angle, distance and framing\./);
@@ -882,9 +883,15 @@ test('POV prompts keep an invisible viewer in the local cast even at a one-perso
     assert.doesNotMatch(off,/## POV|"frame":"hands, pov"|POV viewer/);
     assert.match(off,/"frame":"upper, back"/);
     const oldPov = "[POV]\nUse the first-person narrator's eyes, otherwise the user persona's. Keep that viewpoint until the story changes it. Frame the subject at the viewer's eye level and follow their gaze. In POV illustrations and normal POV cuts, always list the viewer in characters[0]. The scene determines which parts are visible. For contact, source is whoever acts and target whoever receives it.";
-    assert.match(api.migrateSettings({card:{pov_author_note:oldPov}}).card.pov_author_note,/Start each POV illustration/);
+    const recentPov = "[POV]\nUse the first-person narrator's eyes, otherwise the user persona's. Keep that viewpoint until the story changes it. Frame the subject at the viewer's eye level and follow their gaze. Start each POV illustration or normal POV cut with the viewer in characters[0], even when unseen. Set their frame from visible parts, then add the other actors. For contact, source is whoever acts and target whoever receives it.";
+    for (const note of [oldPov,recentPov]) {
+      const upgraded = api.migrateSettings({card:{pov_author_note:note}}).card.pov_author_note;
+      assert.equal(upgraded,api.getConfig().card.pov_author_note);
+      assert.match(upgraded,/first-person narrator/);
+    }
+    assert.doesNotMatch(off,/renderer needs this entry/i);
     assert.equal(api.migrateSettings({card:{pov_author_note:'custom'}}).card.pov_author_note,'custom');
-    assert.match(api.getConfig().card.pov_author_note,/characters\[0\]/);
+    assert.doesNotMatch(api.getConfig().card.pov_author_note,/characters\[0\]/);
   } finally { delete ctx.__INLAY_NATIVE_PROMPTS__; }
 });
 
