@@ -30,8 +30,9 @@ export function frameHowTo(): string {
 export function povHowTo(): string {
   return [
     '## POV (per shot or comic cut)',
-    'For first person put "pov" in camera (comic: cut base) AND include exactly one viewer in that shot or cut’s characters[], even when invisible. Use their exact roster name.',
-    'Example (A sees B): {"characters":[{"name":"B","frame":"cowboy"},{"name":"A","frame":"pov"}]}. Replace A and B with actual names.',
+    'For each POV shot or comic cut, FIRST put exactly one viewer in its own characters[] using their exact roster name, even when invisible. THEN append the visible actors.',
+    'Put "pov" in camera (comic: cut base). Check that characters[0].frame also contains "pov" in that same shot or cut.',
+    'Example (A sees B): {"characters":[{"name":"A","frame":"pov"},{"name":"B","frame":"cowboy"}]}. Replace A and B with actual names.',
     'Viewer frame: "pov" if unseen. Otherwise list only visible parts: "hands, pov", "feet, pov", "legs, pov", "mouth, pov", "crotch, pov" (clothed or covered), "penis, pov" (visible). Combine as in "hands, penis, pov". Wider: "upper, pov" (to waist), "only upper, pov" (above waist), "body, pov" (torso and legs), "lower, pov" (hips and legs).',
     'For the viewer only: action describes visible movement, omit posture, looks, gaze and dialogue. In natural call them the viewer. Others look at viewer only for eye contact. Over-the-shoulder is third person: use "upper, back" for the foreground person instead of pov.',
   ].join('\n');
