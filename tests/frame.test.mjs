@@ -204,7 +204,7 @@ test('the viewpoint person\'s hands, legs and feet are each one tag, with what i
   assert.deepEqual(pov(her, { frame: 'feet, pov' }), ['only slender girl\'s feet in brown boots pov']);
   assert.deepEqual(pov(her, { frame: 'lower, pov' }), ['slender girl\'s legs in black skirt pantyhose pov', 'slender girl\'s feet in brown boots pov']);
   assert.deepEqual(pov(her, { frame: 'thighs, pov' }), ['only slender girl\'s thighs in black skirt pantyhose pov']);
-  assert.deepEqual(pov(man, { frame: 'hands, feet, pov' }), ['only muscular boy\'s hands with wristwatch and feet in sneakers pov']);
+  assert.deepEqual(pov(man, { frame: 'hands, feet, pov' }), ['only muscular boy\'s hands with wristwatch and feet in sneakers pov', '2::disembodied hands::']);
   // A costume of another gender is drawn as that gender; the shot's own bottoms win; a weight and underscores come off.
   assert.deepEqual(pov({ ...man, bottoms: '1.2::white_socks::, loafers' }, { frame: 'feet, pov' }), ['only muscular boy\'s feet in white socks loafers pov']);
   assert.deepEqual(pov(her, { frame: 'feet, pov', bottoms: 'sandals' }), ['only slender girl\'s feet in sandals pov']);
@@ -231,7 +231,7 @@ test('isolated POV limbs carry the viewer build and gender without inventing mis
     assert.equal(api.viewpointMainTags(viewer,{frame:part+', pov'}), "only slender boy's " + part + " pov" + (part === 'hands' ? ', 2::disembodied hands::' : ''));
   }
   assert.equal(api.viewpointMainTags({appearance:'slender'},{frame:'hands, pov'}), 'only slender hands pov, 2::disembodied hands::');
-  assert.equal(api.viewpointMainTags(viewer,{frame:'hands, legs, feet, pov'}), "only slender boy's hands and legs and feet pov");
+  assert.equal(api.viewpointMainTags(viewer,{frame:'hands, legs, feet, pov'}), "only slender boy's hands and legs and feet pov, 2::disembodied hands::");
 });
 
 test('only visible POV parts share one phrase in illustration and comic, without a separate camera POV', async () => {
@@ -239,10 +239,14 @@ test('only visible POV parts share one phrase in illustration and comic, without
   const viewer = { ...man, attire:'shirt', bottoms:'jeans', hands:'long fingers', lower_body:'slim legs' };
   try {
     api.setConfig({...initial,card:{...initial.card,frame_tags:true,pov_mode:true}});
-    for (const [frame, phrase, isolated] of [
-      ['pov tongue','pov','tongue'], ['hands, tongue, pov','hands with long fingers pov','tongue'],
+    for (const [frame, phrase, ...isolated] of [
+      ['pov tongue','pov','tongue'], ['hands, tongue, pov','hands with long fingers pov','hands','tongue'],
+      ['penis, tongue, pov','only penis pov','penis','tongue'],
+      ['pov hands and penis and tongue','hands with long fingers and penis pov','hands','penis','tongue'],
+      ['hands, legs, pov','hands with long fingers and bare slim legs pov','hands'],
+      ['crotch, penis, pov','only penis pov'],
       ['only hands pov','only muscular boy\'s hands with long fingers pov','hands'],
-      ['hands, penis, pov','only muscular boy\'s hands with long fingers and penis pov'],
+      ['hands, penis, pov','only muscular boy\'s hands with long fingers and penis pov','hands','penis'],
       ['only penis, pov','only penis pov','penis'], ['legs, pov','only muscular boy\'s bare slim legs pov'],
       ['feet, pov','only muscular boy\'s feet pov'], ['pov','pov']
     ]) {
@@ -253,7 +257,7 @@ test('only visible POV parts share one phrase in illustration and comic, without
       for (const plan of [await api.buildGenerationForShot({shot:{camera:'pov, side light',characters},roster}),
         await api.buildComicGenerationForShot({shot:comic,roster})]) {
         assert.equal(plan.captions.length,1);
-        assert.deepEqual(plan.main.match(/2::disembodied \w+::/g) || [],isolated ? ['2::disembodied '+isolated+'::'] : [],plan.main);
+        assert.deepEqual(plan.main.match(/2::disembodied \w+::/g) || [],isolated.map(part => '2::disembodied '+part+'::'),plan.main);
         assert.equal(plan.main.match(/\bpov\b/gi)?.length,1,plan.main);
         assert.ok(plan.main.includes(phrase) && plan.main.includes('side light'), plan.main);
         assert.equal(plan.main.includes('huge penis'),frame.includes('penis'),plan.main);
@@ -261,6 +265,13 @@ test('only visible POV parts share one phrase in illustration and comic, without
       }
     }
   } finally { api.setConfig(initial); }
+});
+
+test('a torso or pelvis in a POV crop suppresses all isolated-part emphasis', () => {
+  for (const crop of ['upper','only upper','torso','body','lower','crotch','groin','hips','ass','belly']) {
+    const text = api.viewpointMainTags(man,{frame:crop+', hands, penis, tongue, pov'});
+    assert.doesNotMatch(text,/disembodied/,crop);
+  }
 });
 
 test('POV visibility respects clothing and the selected costume', () => {
@@ -271,6 +282,7 @@ test('POV visibility respects clothing and the selected costume', () => {
     {frame,wear_state,underwear,costume:'work'}, {underwear_enabled:true});
   assert.match(draw('penis, pov','bottomless','none'), /only penis pov, small penis/);
   assert.doesNotMatch(draw('penis, pov','bottomless','bottom'), /penis/);
+  assert.doesNotMatch(draw('hands, penis, pov','bottomless','bottom'), /penis/);
   assert.match(draw('crotch, pov','bottomless','bottom'), /gray briefs/);
   assert.match(draw('crotch, pov','bottom_half','none'), /partially bottomless/);
   assert.match(draw('crotch, pov','bottom_torn','none'), /2::torn bottom::/);

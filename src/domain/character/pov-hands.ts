@@ -10,7 +10,7 @@ import { garmentDetails, layerFilter, layers, outerCue } from './underwear';
 import { cleanText, joinTags, splitTagTokens } from '../../core/util/text.ts';
 import type { ShotCharacter } from '../../core/types.ts';
 import { expandBaseTokens, resolveCostumeWear } from './costume.ts';
-import { frameOf, wornInFrame, type Frame, type FramePart } from './frame.ts';
+import { frameOf, povShowsTrunk, wornInFrame, type Frame, type FramePart } from './frame.ts';
 import { HALF_BOTTOM_TAGS, halfTopTags, TORN_TOP, TORN_BOTTOM, resolveWearState, wearOf, type WearState } from './wear-state.ts';
 import { actsInView, withoutPostures } from './act-tags.ts';
 import { normalizeGender, type CharacterInput } from './identity.ts';
@@ -163,13 +163,14 @@ export function viewpointMainTags(
     && /\bpenis\b/i.test(String(char.frame).replace(/_/g, ' ')) && (who === 'boy' || !!worn.penis_size);
   const shown = explicit || (!said && old?.has('penis') === true) || own.some(tag => HAS_PENIS.test(tag));
   const visible = joinTags(...bodyTags(char, worn, said, parts.has('hands'), who, state, inner, keep, minor, filterLayers, explicit));
-  const solo = said?.names.length === 1 ? said.names[0] : undefined;
-  const detail = said?.names.includes('tongue') ? 'tongue'
-    : solo === 'hands' ? 'hands'
-    : solo === 'genitals' && explicit ? 'penis' : '';
+  const details = said?.pov && !povShowsTrunk(char.frame) ? [
+    said.parts.has('hands') ? '2::disembodied hands::' : '',
+    explicit ? '2::disembodied penis::' : '',
+    said.names.includes('tongue') ? '2::disembodied tongue::' : '',
+  ] : [];
   const tags = joinTags(visible || 'pov', ...own, ...keep(splitTagTokens(filterLayers(expandBaseTokens(char.accessories, '')))),
     !minor && !covered && shown && (explicit || !own.some(tag => HAS_PENIS.test(tag))) ? size : '',
-    detail ? '2::disembodied ' + detail + '::' : '');
+    ...details);
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 미성년으로 그려지는 시점 인물은 메인 프롬프트에서도 노출 태그를 뺀다 (underage.ts).
   // ╚══════════════════════════════════════════════════════════════════════════╝

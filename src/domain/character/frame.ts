@@ -172,6 +172,15 @@ function frameWords(value: unknown): string[] {
   return parts.flatMap(t => t.replace(/^only (?=hands?|feet|foot|legs?|thighs?|penis|crotch|mouth|tongue|torso|chest|body|lower)\b/, '').split(' and '));
 }
 
+// Check before aliases collapse: "crotch, penis" and "penis" both resolve to the same genital spot.
+export function povShowsTrunk(value: unknown): boolean {
+  return frameWords(value).some(word => {
+    const name = NAME_WORDS[word];
+    if (!name || name === 'thighs' || word === 'penis') return false;
+    return FRAME_SHOWS[name].some(part => part === 'upper' || part === 'lower');
+  });
+}
+
 /**
  * An answer to "what of them shows". `decided` false: the source says nothing of it, and the next one is asked.
  * `frame` null with `decided` true: all of them shows, said outright (`full`), and nothing further is asked.
