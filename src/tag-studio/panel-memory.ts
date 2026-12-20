@@ -30,31 +30,23 @@ export function rememberSelection(state: StudioState): () => void {
 }
 
 // Keep only layout, never a previous picture's text or controls.
-export function createPanelMemory(state: StudioState) {
+export function createPanelMemory() {
   const positions = new Map<string, number>();
   const sizes = new Map<string, string>();
-  const folds = new Map<string, boolean>();
   let rendered = '';
   const field = (el: HTMLTextAreaElement) => el.dataset.c || el.dataset.m || el.dataset.l;
-  return (panel: HTMLElement, html: string) => {
+  return (panel: HTMLElement, kind: StudioState['tabs'][number]['kind'], html: string) => {
     if (rendered) {
       if (panel.clientHeight) positions.set(rendered, panel.scrollTop);
       for (const el of panel.querySelectorAll('textarea')) {
         if (field(el) && el.style.height) sizes.set(rendered + ':' + field(el), el.style.height);
       }
-      for (const sec of panel.querySelectorAll<HTMLElement>('[data-sec]')) {
-        folds.set(rendered + ':' + sec.dataset.sec, sec.classList.contains('fold'));
-      }
     }
-    rendered = characterKeys(state).get(state.active) ?? state.active;
+    rendered = kind;
     panel.innerHTML = html;
     for (const el of panel.querySelectorAll('textarea')) {
       const height = sizes.get(rendered + ':' + field(el));
       if (height) el.style.height = height;
-    }
-    for (const sec of panel.querySelectorAll<HTMLElement>('[data-sec]')) {
-      const folded = folds.get(rendered + ':' + sec.dataset.sec);
-      if (folded !== undefined && state.chars[state.active]) sec.classList.toggle('fold', folded);
     }
     panel.scrollTop = positions.get(rendered) ?? 0;
   };

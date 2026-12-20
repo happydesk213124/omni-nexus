@@ -142,6 +142,15 @@ test('history tiles reload their own tags, delete from the right, and 불러오�
     assert.match(await charTabs(), /C1 민아[\s\S]*C2 하나/, 'people saved under another scope still find their roster rows');
     assert.match(await page.locator('#charTabsBar .on').innerText(), /C2 하나/);
     assert.deepEqual(await boxState(), resized);
+    await page.locator('#charTabsBar .whotab').first().click();
+    assert.deepEqual(await boxState(), resized, 'all character tabs share the same layout');
+    await page.locator('[data-foldhit="po"]').click();
+    await page.locator('#panel').evaluate(panel => {
+      panel.querySelector('[data-c="tags"]').style.height = '810px';
+      panel.scrollTop = 50;
+    });
+    await page.locator('#charTabsBar .whotab').last().click();
+    assert.deepEqual(await boxState(), ['810px', 50, false]);
     await page.locator('#tabsBar .whotab').click();
     assert.equal(await page.locator('[data-m="presetName"]').inputValue(), '프리셋P');
     assert.deepEqual(errors, []);

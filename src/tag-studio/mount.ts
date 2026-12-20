@@ -268,7 +268,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
   document.body.append(root);
 
   const state = emptyState();
-  const replacePanel = createPanelMemory(state);
+  const replacePanel = createPanelMemory();
   state.cardId = cardId;
   state.sessionId = sessionId;
   state.characterId = characterId;
@@ -967,7 +967,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
     const t = state.tabs.find((x) => x.id === state.active) || state.tabs[0];
     const hostEl = $('#panel') as HTMLElement | null;
     if (!hostEl || !t) return;
-    replacePanel(hostEl, t.kind === 'main' ? panelMain() : t.kind === 'llm' ? panelLlm() : panelChar(t.id));
+    replacePanel(hostEl, t.kind, t.kind === 'main' ? panelMain() : t.kind === 'llm' ? panelLlm() : panelChar(t.id));
   }
 
   function renderHistory(): void {
