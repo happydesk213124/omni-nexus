@@ -18,7 +18,7 @@ export const FRAME_PARTS: readonly FramePart[] = ['hair', 'face', 'upper', 'hand
 /** A spot on a part, for a close-up tighter than the part: the eyes of a face, the anus of the hips. */
 export type FrameSpot = 'eyes' | 'mouth' | 'armpits' | 'belly' | 'genitals' | 'anus' | 'ass' | 'thighs';
 export const SPOT_PART: Record<FrameSpot, FramePart> = { eyes: 'face', mouth: 'face', armpits: 'upper', belly: 'upper', genitals: 'lower', anus: 'lower', ass: 'lower', thighs: 'lower' };
-export type FrameName = 'full' | 'cowboy' | 'upper' | 'onlyUpper' | 'chest' | 'body' | 'face' | 'portrait' | 'faceFocus' | 'upperShot' | 'hair' | 'lower' | 'feet' | 'hands' | FrameSpot;
+export type FrameName = 'full' | 'cowboy' | 'upper' | 'onlyUpper' | 'chest' | 'body' | 'face' | 'portrait' | 'faceFocus' | 'upperShot' | 'hair' | 'lower' | 'feet' | 'hands' | 'tongue' | FrameSpot;
 const isSpot = (name: FrameName): name is FrameSpot => Object.hasOwn(SPOT_PART, name);
 
 /** What each framing shows. `chest` is the torso alone: no hair colour, no hands (the user's own rule). */
@@ -39,6 +39,7 @@ export const FRAME_SHOWS: Record<FrameName, readonly FramePart[]> = {
   lower: ['lower', 'feet'],
   feet: ['feet'],
   hands: ['hands'],
+  tongue: [], // POV detail only. Third-person tongue close-ups still use mouth.
   // Hair alone is only ever joined to something (`mouth, hair`: a mouth close-up with the hair in it, the eyes not).
   hair: ['hair'],
   eyes: ['face'], mouth: ['face'], armpits: ['upper'], belly: ['upper'], genitals: ['lower'], anus: ['lower'], ass: ['lower'], thighs: ['lower'],
@@ -168,7 +169,7 @@ function frameWords(value: unknown): string[] {
     return t.endsWith(' pov') ? [t.slice(0, -4), 'pov'] : [t];
   });
   if (!parts.some(t => POV_WORDS.has(t))) return parts;
-  return parts.flatMap(t => t.replace(/^only (?=hands?|feet|foot|legs?|thighs?|penis|crotch|mouth|torso|chest|body|lower)\b/, '').split(' and '));
+  return parts.flatMap(t => t.replace(/^only (?=hands?|feet|foot|legs?|thighs?|penis|crotch|mouth|tongue|torso|chest|body|lower)\b/, '').split(' and '));
 }
 
 /**
@@ -196,14 +197,13 @@ export function frameOf(value: unknown): Frame | null {
   const words = frameWords(value);
   if (!words.length) return null;
   const names: FrameName[] = [];
-  let back = false, pov = false;
-  for (const w of words) {
-    if (BACK_WORDS.has(w)) back = true;
-    else if (POV_WORDS.has(w)) pov = true;
-    else if (NAME_WORDS[w] && !names.includes(NAME_WORDS[w]!)) names.push(NAME_WORDS[w]!);
-  }
   // Seeing someone's back is an external view. A bare POV has no visible body parts.
-  if (back) pov = false;
+  const back = words.some(w => BACK_WORDS.has(w));
+  const pov = !back && words.some(w => POV_WORDS.has(w));
+  for (const w of words) {
+    const name = pov && w === 'tongue' ? 'tongue' : NAME_WORDS[w];
+    if (name && !names.includes(name)) names.push(name);
+  }
   if (!names.length && pov) return frameWith([], { pov });
   if (!names.length && !back) return null;
   if (!names.length) names.push('full');

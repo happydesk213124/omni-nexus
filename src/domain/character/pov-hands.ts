@@ -10,7 +10,7 @@ import { garmentDetails, layerFilter, layers, outerCue } from './underwear';
 import { cleanText, joinTags, splitTagTokens } from '../../core/util/text.ts';
 import type { ShotCharacter } from '../../core/types.ts';
 import { expandBaseTokens, resolveCostumeWear } from './costume.ts';
-import { frameOf, lookSpot, wornInFrame, type Frame, type FramePart } from './frame.ts';
+import { frameOf, wornInFrame, type Frame, type FramePart } from './frame.ts';
 import { HALF_BOTTOM_TAGS, halfTopTags, TORN_TOP, TORN_BOTTOM, resolveWearState, wearOf, type WearState } from './wear-state.ts';
 import { actsInView, withoutPostures } from './act-tags.ts';
 import { normalizeGender, type CharacterInput } from './identity.ts';
@@ -46,8 +46,7 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
   const build = splitTagTokens(worn.appearance).filter(t => /^(?:slender|slim|muscular|athletic|petite|lean|chubby|toned|skinny|plump|athletic build|delicate build)$/i.test(t));
   const details: string[] = [], result: string[] = [];
   const slot = (key: 'hands' | 'upper_body' | 'lower_body' | 'shoes') => splitTagTokens(cleanText(worn[key], 400));
-  const mouthOnly = frame?.names.length === 1 && frame.names[0] === 'mouth';
-  const owner = [...new Set(mouthOnly ? [] : build), who ? who + "'s" : ''].filter(Boolean).join(' ');
+  const owner = [...new Set(build), who ? who + "'s" : ''].filter(Boolean).join(' ');
   function part(items: string[], label: string, traits: string[] = [], state = ''): void {
     const worn = [...new Set(keep(items).flatMap(words))].join(' ');
     const mods = [...new Set(keep(traits).flatMap(words))];
@@ -110,13 +109,6 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
     else if (halves.bottom === 'torn') result.push(TORN_BOTTOM);
   }
   if (frame?.parts.has('feet')) part([...on('feet'), ...(outer === 'completely' ? [] : slot('shoes'))], 'feet');
-  if (frame?.names.includes('mouth')) {
-    const looks = splitTagTokens(joinTags(worn.face, worn.appearance, worn.attire, worn.accessories))
-      .filter(tag => lookSpot(tag) === 'mouth' || /\blipstick\b/i.test(tag));
-    const verbs = splitTagTokens(joinTags(char.pose, char.action, char.left_hand, char.right_hand, char.source, char.mutual, char.mouth_expression));
-    part([], 'lips', looks);
-    if (verbs.some(tag => TONGUE.test(tag))) part([], 'tongue');
-  }
   if (details.length) {
     // One owner for the entire crop, even when several limbs share the same POV tag.
     const isolated = details.length === 1 && details[0] === 'penis';
@@ -124,9 +116,6 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
   }
   return result;
 }
-
-// What the viewpoint person does with their tongue: their own verbs only (a `target` verb is done to them).
-const TONGUE = /\b(?:tongue|tongues|licking|licks?|french kiss(?:ing)?)\b/i;
 
 /**
  * What of the viewpoint person goes into the main prompt. Their own caption would carry `source#grab`; here it is
@@ -174,8 +163,13 @@ export function viewpointMainTags(
     && /\bpenis\b/i.test(String(char.frame).replace(/_/g, ' ')) && (who === 'boy' || !!worn.penis_size);
   const shown = explicit || (!said && old?.has('penis') === true) || own.some(tag => HAS_PENIS.test(tag));
   const visible = joinTags(...bodyTags(char, worn, said, parts.has('hands'), who, state, inner, keep, minor, filterLayers, explicit));
+  const solo = said?.names.length === 1 ? said.names[0] : undefined;
+  const detail = said?.names.includes('tongue') ? 'tongue'
+    : solo === 'hands' ? 'hands'
+    : solo === 'genitals' && explicit ? 'penis' : '';
   const tags = joinTags(visible || 'pov', ...own, ...keep(splitTagTokens(filterLayers(expandBaseTokens(char.accessories, '')))),
-    !minor && !covered && shown && (explicit || !own.some(tag => HAS_PENIS.test(tag))) ? size : '');
+    !minor && !covered && shown && (explicit || !own.some(tag => HAS_PENIS.test(tag))) ? size : '',
+    detail ? '2::disembodied ' + detail + '::' : '');
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 미성년으로 그려지는 시점 인물은 메인 프롬프트에서도 노출 태그를 뺀다 (underage.ts).
   // ╚══════════════════════════════════════════════════════════════════════════╝
