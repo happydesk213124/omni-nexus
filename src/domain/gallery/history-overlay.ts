@@ -13,6 +13,7 @@ export function imageHistoryCss(): string {
     `${nav}[data-inray-history="prev"]{left:0}${nav}[data-inray-history="next"]{right:0;background:linear-gradient(270deg,rgba(0,0,0,.5),transparent)}` +
     `${nav}:hover{color:#ddd6ff}${nav}[x-inray-history-edge="1"]{color:rgba(255,255,255,.3);cursor:default}` +
     '[data-inray-history-dots]{position:absolute;top:8px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:5px;padding:6px 9px;border-radius:16px;background:rgba(0,0,0,.38);color:white;font:11px/1 sans-serif;white-space:nowrap;opacity:0;transition:opacity .16s}' +
+    '[data-inray-history-dots]:empty{display:none}' +
     '[data-inray-history-dots] i{display:block;width:6px;height:6px;border:1px solid rgba(255,255,255,.65);border-radius:50%;box-sizing:border-box}[data-inray-history-dots] i[data-inray-active="1"]{background:white;border-color:white}' +
     '[data-inray-history-dots] span{margin-left:3px;font-variant-numeric:tabular-nums}[data-inray-history-dots] small{font:inherit;color:#d5cfe3}' +
     `@media(hover:none){${host} ${chrome}{opacity:0!important;pointer-events:none}${host}[x-inray-touch="1"] ${chrome}{opacity:1!important}${host}[x-inray-touch="1"] ${nav}{pointer-events:auto}}@media(prefers-reduced-motion:reduce){${chrome}{transition:none}}`;

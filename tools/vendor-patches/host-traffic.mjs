@@ -92,13 +92,43 @@ export function repairHostTraffic(source) {
 `);
   if (out.includes('.elementFromPoint(')) throw Error('[host traffic] unsupported SafeDOM hit test');
 
-  replace('await fe(e, "pointermove", l)', 'await D("listen:pointermove", () => nxListenMove(e, l), null)');
+  // The host sends a callback for every move, even when the plugin immediately
+  // returns. Arm before the first async hit test, and release on the last finger.
+  replace('    const j = await fe(e, "pointermove", l), d = await fe(e, "pointerdown", p)',
+    `    const moveGate = nxInputGate(e, 'pointermove', l);
+    const syncMove = () => {
+      const held = !!nxPhysical?.held.size;
+      const pins = t.backendSettings?.card?.overlay_markers === true;
+      moveGate(held || (!omniTouchMedia?.matches && (!!t._nxHostInspectOpen || pins)));
+      // Scroll hold runs around writes. The chat gesture only needs the first
+      // scroll during a press. The expanded picture owns a separate subscriber.
+      scrollGate(held || pins);
+      endGate(pins);
+    };
+    const trackPress = handler => event => {
+      const result = handler(event);
+      syncMove();
+      return result;
+    };
+    t._nxSyncMove = syncMove;
+    syncMove();
+    const j = () => {
+      if (t._nxSyncMove === syncMove) t._nxSyncMove = null;
+      return moveGate(false);
+    }, d = await fe(e, "pointerdown", trackPress(p))`);
+  replace('upId = await fe(e, "pointerup", onPointerUp), cancelId = await fe(e, "pointercancel", onPointerCancel)',
+    'upId = await fe(e, "pointerup", trackPress(onPointerUp)), cancelId = await fe(e, "pointercancel", trackPress(onPointerCancel))');
+  replace('t._nxHostInspectOpen = true;', 't._nxHostInspectOpen = true; t._nxSyncMove?.();');
+  replace('t._nxHostInspectOpen = false;', 't._nxHostInspectOpen = false; t._nxSyncMove?.();');
+  replace('if(nxPhysical){nxPhysical.cancelled=true;nxPhysical.held.clear();}cancelMobilePress();',
+    'if(nxPhysical?.held.size){nxPhysical.cancelled=true;nxPhysical.held.clear();t._nxSyncMove?.();}cancelMobilePress();');
   replace('await de(e.doc, "pointermove", e.moveId)', 'await D("rmListen:pointermove", () => e.moveId?.(), null)');
 
   // The floating picture follows the same capture events as gesture cancellation.
   // Do not bind a third copy to the chat element underneath the document.
   replace('C = await fe(e, "scroll", u, !0), S = await fe(e, "scrollend", onScrollEnd, !0)',
-    'C = await D("listen:scroll", () => nxListenDocument(e, "scroll", u), null), S = await D("listen:scrollend", () => nxListenDocument(e, "scrollend", onScrollEnd), null)');
+    `scrollGate = nxInputGate(e, 'scroll', u), endGate = nxInputGate(e, 'scrollend', onScrollEnd),
+      C = () => scrollGate(false), S = () => endGate(false)`);
   replace('await de(e.doc, "scroll", e.scrollId), await de(e.doc, "scrollend", e.scrollEndId)',
     'await D("rmListen:scroll", () => e.scrollId?.(), null), await D("rmListen:scrollend", () => e.scrollEndId?.(), null)');
   replace('n.chatScrollId = await fe(e, "scroll", n.onStickyScroll, !0)',

@@ -1,6 +1,6 @@
 import { omniTts, type TtsRequest } from '../services/tts-runtime';
 import { ttsData, updateTtsSettings, subscribeTts } from '../storage/tts-store';
-import { openTtsSettings, hitHost, releaseHost, safeArray, type HostPoint } from './host-utils';
+import { hostMotion, openTtsSettings, hitHost, releaseHost, safeArray, type HostPoint } from './host-utils';
 import { bindTtsDrag } from './host-drag';
 import { esc } from './common';
 import { withTtsAudio } from './activation';
@@ -297,24 +297,29 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
   events.push({type:'click',id:await doc.addEventListener('click',(e:HostPoint)=>{
     const epoch=++clickEpoch;act(async()=>{const row=await hit(e);if(epoch===clickEpoch&&row&&!drag?.busy)await row[1].run();});
   })});
-  events.push({type:'pointerdown',id:await doc.addEventListener('pointerdown',(e:HostPoint)=>act(async()=>{
-    if(!allowed()||drag?.busy||!await hitHost(viewer,e))return;
-    const sliders=(['volume','seek','bgm-seek','bgm-volume','bgm-duck'] as const).flatMap(id=>{const a=actions.get(id);return a?[[id,a] as const]:[];});
-    const hits=await Promise.all(sliders.map(([,a])=>hitHost(a.node,e))),row=sliders[hits.indexOf(true)];if(!row)return;
-    const rect=await row[1].node.getBoundingClientRect(),fraction=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width));
-    if(row[0]==='bgm-volume'||row[0]==='bgm-duck'||row[0]==='volume'){
-      // A level follows the pointer until it is let go: a press only set it once, so dragging did nothing.
-      sliding={id:row[0],rect};
-      want={id:row[0],fraction};pump();
-    }
-    else if(row[0]==='bgm-seek'){omniSound.player.seekBgm(fraction*omniSound.player.bgmProgress.duration);await paintBgmTime();}else omniTts.player.seek(fraction*omniTts.player.progress.duration);
-  }))});
-  events.push({type:'pointermove',id:await doc.addEventListener('pointermove',(e:HostPoint)=>{
+  let slideEpoch=0;
+  const slideMotion=hostMotion(doc,e=>{
     if(!sliding)return;
     want={id:sliding.id,fraction:Math.max(0,Math.min(1,(e.clientX-sliding.rect.left)/sliding.rect.width))};pump();
+  });
+  const stopSlide=()=>{++slideEpoch;sliding=undefined;return slideMotion(false);};
+  events.push({type:'pointerdown',id:await doc.addEventListener('pointerdown',(e:HostPoint)=>{
+    const epoch=++slideEpoch;
+    act(async()=>{
+      if(!allowed()||drag?.busy||!await hitHost(viewer,e))return;
+      const sliders=(['volume','seek','bgm-seek','bgm-volume','bgm-duck'] as const).flatMap(id=>{const a=actions.get(id);return a?[[id,a] as const]:[];});
+      const hits=await Promise.all(sliders.map(([,a])=>hitHost(a.node,e))),row=sliders[hits.indexOf(true)];if(!row)return;
+      const rect=await row[1].node.getBoundingClientRect(),fraction=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width));
+      if(row[0]==='bgm-volume'||row[0]==='bgm-duck'||row[0]==='volume'){
+        // A level follows the pointer until it is let go: a press only set it once, so dragging did nothing.
+        if(epoch===slideEpoch && !disposed){sliding={id:row[0],rect};slideMotion(true);}
+        want={id:row[0],fraction};pump();
+      }
+      else if(row[0]==='bgm-seek'){omniSound.player.seekBgm(fraction*omniSound.player.bgmProgress.duration);await paintBgmTime();}else omniTts.player.seek(fraction*omniTts.player.progress.duration);
+    });
   })});
-  events.push({type:'pointerup',id:await doc.addEventListener('pointerup',()=>{sliding=undefined;})});
-  events.push({type:'pointercancel',id:await doc.addEventListener('pointercancel',()=>{sliding=undefined;})});
+  events.push({type:'pointerup',id:await doc.addEventListener('pointerup',stopSlide)});
+  events.push({type:'pointercancel',id:await doc.addEventListener('pointercancel',stopSlide)});
   events.push({type:'keydown',id:await doc.addEventListener('keydown',(e:{key:string})=>act(async()=>{
     const volume=actions.get('volume');if(allowed()&&volume&&['ArrowLeft','ArrowRight'].includes(e.key)&&await volume.node.matches(':focus'))await updateTtsSettings({volume:Math.round((ttsData().settings.volume+(e.key==='ArrowRight'?.05:-.05))*100)/100});
   }))});
@@ -363,5 +368,5 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
     notice=message.slice(0,240);noticeUntil=Date.now()+5000;clearTimeout(noticeTimer);
     noticeTimer=setTimeout(()=>{noticeUntil=0;render();},5100);render();
   };
-  return {flash,dispose:async()=>{disposed=true;deckPainter(false);unsubscribeDeck();unsubscribeScreenSound();for(const a of miniActions.values())await releaseHost(a.node);miniActions.clear();unsubscribeUncovered();unsubscribeScreenSetting();stopScreenWatch?.();stopScreenWatch=undefined;clearTimeout(noticeTimer);clickEpoch++;clearInterval(interval);clearInterval(bgmTick);unsubscribeRuntime();unsubscribeSettings();unsubscribeSound();omniSound.player.onChange=soundChange;await drag?.dispose();for(const e of events)await doc.removeEventListener(e.type,e.id);for(const a of actions.values())await releaseHost(a.node);actions.clear();await releaseHost(listViewport);if(Reflect.get(globalThis,'__OMNI_TTS_REFRESH_VISIBILITY__')===refreshSignal)Reflect.deleteProperty(globalThis,'__OMNI_TTS_REFRESH_VISIBILITY__');await own.remove();await releaseHost(own);await hideToast('tts');}};
+  return {flash,dispose:async()=>{disposed=true;await stopSlide();deckPainter(false);unsubscribeDeck();unsubscribeScreenSound();for(const a of miniActions.values())await releaseHost(a.node);miniActions.clear();unsubscribeUncovered();unsubscribeScreenSetting();stopScreenWatch?.();stopScreenWatch=undefined;clearTimeout(noticeTimer);clickEpoch++;clearInterval(interval);clearInterval(bgmTick);unsubscribeRuntime();unsubscribeSettings();unsubscribeSound();omniSound.player.onChange=soundChange;await drag?.dispose();for(const e of events)await doc.removeEventListener(e.type,e.id);for(const a of actions.values())await releaseHost(a.node);actions.clear();await releaseHost(listViewport);if(Reflect.get(globalThis,'__OMNI_TTS_REFRESH_VISIBILITY__')===refreshSignal)Reflect.deleteProperty(globalThis,'__OMNI_TTS_REFRESH_VISIBILITY__');await own.remove();await releaseHost(own);await hideToast('tts');}};
 }

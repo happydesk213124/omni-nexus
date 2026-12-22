@@ -33,7 +33,7 @@ async function setup(page,runtime=source) {
       const nxFloatApply=async()=>parent.postMessage({type:'commit',geo:nxFloatGeo},'*');
       const qt=async geo=>parent.postMessage({type:'save',geo},'*');
       const nxFloatDirty=false,nxFloatArmIdle=()=>{};
-      let nxFloatIdleTimer=0;
+      let nxFloatIdleTimer=0,nxFloatMoveListener=null;
     `;
     frame.contentWindow.Function(prefix+runtime+`
       window.addEventListener('message',event=>{

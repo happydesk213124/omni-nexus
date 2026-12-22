@@ -24,7 +24,6 @@ async function nxFloatWatchChat(h) {
 // Both surfaces use the host document. SafeDOM can return a different proxy for
 // the same document, so keep the original for removal and share the pending bind.
 const nxDocumentBindings = new Map();
-const nxListenMove = (doc,fn) => nxListenDocument(doc,'pointermove',fn);
 async function nxListenDocument(doc, kind, fn) {
   if (!nxDocumentBindings.has(kind)) {
     const handlers = new Set(), options = true;
@@ -52,11 +51,26 @@ async function nxListenDocument(doc, kind, fn) {
     await binding.doc.removeEventListener(kind, id, binding.options);
   };
 }
+// The press may end before SafeDOM returns its listener ID. Each stop owns
+// only its registration, including when a second press has already started.
+function nxInputGate(doc, kind, fn) {
+  let pending;
+  return on => {
+    if (on && !pending) {
+      const task = nxListenDocument(doc, kind, event => { if (pending === task) return fn(event); });
+      pending = task;
+      task.catch(error => {
+        if (pending === task) pending = null;
+        y('warn',kind+'.listen',String(error));
+      });
+    } else if (!on && pending) {
+      const task = pending;
+      pending = null;
+      return task.then(stop => stop()).catch(error => y('warn',kind+'.stop',String(error)));
+    }
+  };
+}
 async function nxFloatListen(node, kind, fn, options = {}) {
-  if (kind === 'pointermove') {
-    nxFloatInputs.push({stop: await nxListenMove(nxFloatDoc, fn)});
-    return;
-  }
   const id = await node.addEventListener(kind, fn, options);
   nxFloatInputs.push({node, kind, id, options});
 }
@@ -130,15 +144,22 @@ async function nxFloatBindInputs(h) {
     const found=handles[hits.indexOf(true)] || (outside ? [null, await onIcon() ? 'bubble-move' : await onCorner() ? 'resize' : 'move'] : undefined);
     if(found)await nxFloatMaybeDrag(e,found[1],pointer);
   }));
-  wait.push(nxFloatListen(h.body, 'pointermove', e => {
-    nxFloatMoveDrag(e);
-    if (nxFloatDrag || nxFloatTouchOnly()) return;
-    const pos = nxFloatEvPos(e);
-    if (!pos || t._nxHostInspectOpen || nxFloatBlocked() || nxFloatHidden) return;
-    const inside=nxFloatContains(nxFloatBounds,pos.x,pos.y) || nxFloatOnCard(pos.x,pos.y) || nxFloatOnPic(pos.x,pos.y);
-    // A fixed frame changes bounds on render/drag, not on mousemove.
-    if(inside!==nxFloatHovered){nxFloatHovered=inside;if(inside)nxFloatNudgeIdle();else nxFloatArmIdle();}
-  }, {capture:true}));
+  nxFloatMoveListener = nxInputGate(h.doc,'pointermove',nxFloatMoveDrag);
+  // Current Risu hosts target the element. On document-only hosts CSS still
+  // reveals the deck; entering the page elsewhere must not wake it.
+  if (!nxFloatTouchOnly()) for (const kind of ['pointerenter','pointerleave']) {
+    wait.push(nxFloatListen(nxFloatRoot,kind,e=>{
+      if (kind==='pointerleave') {
+        if (nxFloatHovered) { nxFloatHovered=false; nxFloatArmIdle(); }
+        return;
+      }
+      const pos=nxFloatEvPos(e);
+      if (!pos || t._nxHostInspectOpen || nxFloatBlocked() || nxFloatHidden) return;
+      if(nxFloatContains(nxFloatBounds,pos.x,pos.y) || nxFloatOnCard(pos.x,pos.y) || nxFloatOnPic(pos.x,pos.y)) {
+        nxFloatHovered=true; nxFloatNudgeIdle();
+      }
+    }).catch(error=>nxFloatLog('hover',String(error))));
+  }
   for (const kind of ['pointerup','pointercancel']) wait.push(nxFloatListen(h.body,kind,e=>{
     if(nxFloatPointer)nxFloatPointer.held=false;
     if(nxFloatTouchOnly()) {
@@ -153,7 +174,6 @@ async function nxFloatBindInputs(h) {
     void nxFloatEndDrag(false);
   },{capture:true}));
   await Promise.all(wait);
-  nxFloatMoveListener = true;
 }
 function nxFloatTracksPicture() {
   if (!nxFloatRoot || nxFloatHidden || nxFloatBlocked()) return false;
@@ -212,8 +232,9 @@ async function nxFloatUnbindInputs() {
     const refs=omniDomScope();
     try {for (const node of await refs.all(await nxFloatDoc.querySelectorAll('[x-nx-float-watch],[x-nx-float-shield]'))) await node.remove();}finally{await refs.close();}
   }
-  for (const {node, kind, id, options, stop} of nxFloatInputs.splice(0)) {
-    try { if (stop) await stop(); else await node.removeEventListener(kind, id, options); } catch {}
+  await nxFloatMoveListener?.(false);
+  for (const {node, kind, id, options} of nxFloatInputs.splice(0)) {
+    try { await node.removeEventListener(kind, id, options); } catch {}
   }
   await omniRelease(nxFloatChatRoot);
   nxFloatMoveListener = null; nxFloatChatRoot = null; nxFloatDoc = null;

@@ -1,4 +1,4 @@
-import { safeArray, releaseHost, type HostPoint } from './host-utils';
+import { hostMotion, safeArray, releaseHost, type HostPoint } from './host-utils';
 import { updateTtsSettings } from '../storage/tts-store';
 
 /** headerOffset: height of a bar shown above the header; the stored anchor is the header's top. */
@@ -35,8 +35,9 @@ export async function bindTtsDrag(doc:SafeDocument,viewer:SafeElement,allowed:()
     const work=viewer.setStyle('transform',`translate3d(${drag.left-drag.rect.left}px,${drag.top-drag.rect.top}px,0)`).catch(error=>console.warn('OmniTTS drag',error)).finally(()=>{writes.delete(work);move();});
     writes.add(work);
   };
+  const motion=hostMotion(doc,e=>{latest=e;if(drag&&held){dirty=true;move();}});
   const end=(cancel=false):Promise<void>=>ending||=(async()=>{
-    held=false;await starting;move();
+    held=false;const stopped=motion(false);await starting;await stopped;move();
     while(writes.size){await Promise.all([...writes]);move();}
     const finished=drag;drag=undefined;dirty=false;cover(false);
     if(finished?.moved){suppress=Date.now()+400;if(!cancel)await updateTtsSettings({viewerAnchor:{right:Math.max(8,finished.w-finished.left-finished.rect.width),top:finished.top+headerOffset()}});}
@@ -55,6 +56,8 @@ export async function bindTtsDrag(doc:SafeDocument,viewer:SafeElement,allowed:()
       // still press on a button remains an ordinary click.
       const r=await header.getBoundingClientRect(),slack=12;
       if(!(r.width>0&&e.clientX>=r.left-slack&&e.clientX<=r.right+slack&&e.clientY>=r.top-slack&&e.clientY<=r.bottom+slack))return;
+      if(!held)return;
+      motion(true);
       const rect=await viewer.getBoundingClientRect();
       if(!held||!allowed())return;
       // SafeDocument already wraps documentElement; html is not its descendant.
@@ -64,9 +67,6 @@ export async function bindTtsDrag(doc:SafeDocument,viewer:SafeElement,allowed:()
       cover(true);dirty=true;move();
       }finally{await releaseHost(header);}
     })().catch(error=>console.warn('OmniTTS drag',error)).finally(()=>{starting=undefined;});
-  });
-  await listen('pointermove',e=>{
-    latest=e;if(drag&&held){dirty=true;move();}
   });
   // Decide click suppression now: the click arrives before the drag finishes.
   await listen('pointerup',e=>{if(!held)return;latest=e;dirty=true;move();if(drag?.moved)suppress=Date.now()+400;void end();});

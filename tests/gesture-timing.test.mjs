@@ -10,6 +10,65 @@ const up=section('onPointerUp = async (f) => {','      if (t.uiOpen || t._hostCh
 const cancel=section('onPointerCancel = () => {','    }, m = async')+'}';
 const drain=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
 
+test('the press ring stays at the initial point and only a visible ring needs a host hide',async()=>{
+  const ring=section('    let nxRingVisible = false, nxRingToken = 0;', '    }, nxEnsureInspectSurface = async () => {')+'    };';
+  const run=async code=>{
+    const writes=[];
+    const {showPressFill,hidePressFill}=new Function('writes',`
+      const t={_nxPressFillAnim:true}, nxPhysical={held:new Set([1])}, PRESS_MS=550;
+      const pressFill={setStyleAttribute:async s=>writes.push(s),setInnerHTML:async()=>{}};
+      ${code}
+      return {showPressFill,hidePressFill};
+    `)(writes);
+    for(let i=0;i<100;i++)await hidePressFill();
+    await showPressFill(null,100,120);
+    for(let i=0;i<100;i++)await hidePressFill();
+    const pending=showPressFill(null,150,200);
+    await hidePressFill();
+    await pending;
+    return writes;
+  };
+  const writes=await run(ring);
+  assert.equal(writes.length,2);
+  assert.match(writes[0],/left:82px;top:102px/);
+  assert.match(writes[1],/display:none/);
+  assert.ok((await run(ring.replace('if (!nxRingVisible) return;',''))).length>200);
+});
+
+test('chat subscribes through a press only, sharing scroll with the expanded picture',async()=>{
+  const bindings=section('const nxDocumentBindings =','async function nxFloatListen');
+  const gates=section("scrollGate = nxInputGate(e, 'scroll', u)",'    let E = !1;');
+  const setup=section('    const moveGate = nxInputGate(e,','    }, d = await fe(e, "pointerdown", trackPress(p))')+'    };';
+  const active=new Map();
+  const doc={
+    async addEventListener(kind,fn){assert.ok(!active.has(kind));active.set(kind,fn);return kind;},
+    async removeEventListener(kind,id){assert.equal(kind,id);active.delete(kind);}
+  };
+  const api=new Function('e',`
+    const t={},omniTouchMedia={matches:false},nxPhysical={held:new Set()};
+    const l=()=>{},onScrollEnd=()=>{},u=()=>{nxPhysical.held.clear();t._nxSyncMove();};
+    ${bindings}
+    const ${gates}
+    ${setup}
+    return {down:trackPress(id=>nxPhysical.held.add(id)),up:trackPress(id=>nxPhysical.held.delete(id)),
+      inspect(on){t._nxHostInspectOpen=on;t._nxSyncMove();},
+      picture:()=>nxListenDocument(e,'scroll',()=>{})};
+  `)(doc);
+  assert.equal(active.size,0);
+  api.down(1);api.down(2);api.up(1);
+  assert.deepEqual([...active.keys()].sort(),['pointermove','scroll']);
+  api.up(2);await drain();
+  assert.equal(active.size,0);
+  const fold=await api.picture();
+  api.down(3);active.get('scroll')();await drain();
+  assert.deepEqual([...active.keys()],['scroll']);
+  await fold();
+  api.inspect(true);
+  assert.deepEqual([...active.keys()],['pointermove']);
+  api.inspect(false);await drain();
+  assert.equal(active.size,0);
+});
+
 function harness(armSource=arm){
   let now=0,id=0,release;
   const timers=new Map(),opened=[];

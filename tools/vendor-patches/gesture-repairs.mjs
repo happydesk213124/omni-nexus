@@ -28,7 +28,7 @@ export function repairGestures(source) {
     }, resolvePointerDown = async (f,physical) => {
       if(physical.cancelled || physical!==nxPhysical)return;`);
   once('    }, l = async (f) => {', `    }, l = async (f) => {
-      if(nxPhysical && typeof f.clientX==='number' && typeof f.clientY==='number') {
+      if(nxPhysical?.held.size && !nxPhysical.cancelled && typeof f.clientX==='number' && typeof f.clientY==='number') {
         const origin=nxPhysical.starts.get(f.pointerId??0)||nxPhysical;
         nxPhysical.movement=Math.max(nxPhysical.movement,Math.hypot(f.clientX-origin.x,f.clientY-origin.y));
         if(nxPhysical.movement>10){nxPhysical.cancelled=true;cancelMobilePress();}
@@ -48,6 +48,19 @@ export function repairGestures(source) {
 `+out.slice(b);
   once('      const onActive = () => {\n        if (t.uiOpen) return;', '      const onActive = () => {\n        if(nxPhysical){nxPhysical.cancelled=true;nxPhysical.held.clear();}cancelMobilePress();\n        if (t.uiOpen) return;');
   once('    const PRESS_MS = 420;', '    const PRESS_MS = 550;');
+  // A host style assignment is an RPC even if the style has not changed.
+  // A release can also land while the first animation style is still mounting.
+  once('    const hidePressFill = async () => {', `    let nxRingVisible = false, nxRingToken = 0;
+    const hidePressFill = async () => {
+      ++nxRingToken;
+      if (!nxRingVisible) return;
+      nxRingVisible = false;`);
+  once('      await ensurePressFillAnim();', `      if (!nxPhysical?.held.size || nxPhysical.cancelled) return;
+      const token = ++nxRingToken;
+      await ensurePressFillAnim();
+      if (token !== nxRingToken || !nxPhysical?.held.size || nxPhysical.cancelled) return;
+      nxRingVisible = true;`);
+  once('        await pressFill.setInnerHTML(', '        if (token !== nxRingToken) return;\n        await pressFill.setInnerHTML(');
   once('if (!F || F.timer || F.long || !nxInspectAllowed()) return;', 'if (!F || F.timer || F.long || physical.cancelled || !physical.held.size || physical!==nxPhysical || !nxInspectAllowed()) return;');
   once('if (mobilePress !== F || !nxInspectAllowed()) return;', 'if (mobilePress !== F || physical.cancelled || !physical.held.size || physical!==nxPhysical || !nxInspectAllowed()) return;');
   once('        }, PRESS_MS);', '        }, Math.max(0,PRESS_MS-(Date.now()-physical.at)));');
@@ -69,7 +82,7 @@ export function repairGestures(source) {
   const card='const card = (t.gallery || []).find((c) => String(c?.id || "") === String(cardId || ""));';
   if(out.split(card).length!==3)throw Error('[gestures] inline card drift');
   out=out.split(card).join(card.slice(0,-1)+' || (cardId && !cardId.startsWith("pending_") ? {id:cardId} : null);');
-  once('            if (await nxFireTap(card, node)) return;', '            if(physical.cancelled || physical!==nxPhysical)return;\n            if (await nxFireTap(card, node)) return;');
+  once('            if (await nxFireTap(card, node)) return;', '            if(physical.cancelled || physical!==nxPhysical)return;\n            void omniHistoryPressed(node,card.id).catch(error=>y("warn","image.history",String(error)));\n            if (await nxFireTap(card, node)) return;');
   once('              await nxOpenAssetInspect(card, fsAsset, node);', '              if(physical.cancelled || physical!==nxPhysical)return;\n              await nxOpenAssetInspect(card, fsAsset, node);');
   return out;
 }

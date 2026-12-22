@@ -1,5 +1,4 @@
 const omniHistoryCache = new Map();
-let omniHistoryHoverBusy = false, omniHistoryTimer = null, omniHistoryStart = null;
 const omniTouchMedia=globalThis.matchMedia?.('(hover: none)');
 let omniTouchImage = null, omniTouchWork = Promise.resolve();
 function omniHistoryTouch(event) {
@@ -83,41 +82,14 @@ async function omniHistoryPaint(wrap, id, rows, inline = false) {
   } } finally { for (const arrow of arrows) await omniRelease(arrow); }
   await wrap.setAttribute('x-inray-history-ready', '1');
 }
-let omniHistoryPending = false;
-async function omniHistoryHover() {
-  if (omniTouchMedia?.matches || t._nxHostInspectOpen || t.uiOpen || t.unloading) return;
-  // Query the final :hover even when the cursor stops during a slow host call.
-  // A slow sweep still reveals controls without polling every 150 ms.
-  const now = Date.now();
-  omniHistoryStart ??= now;
-  clearTimeout(omniHistoryTimer);
-  omniHistoryTimer = setTimeout(() => {
-    omniHistoryStart = null;
-    if (omniHistoryHoverBusy) { omniHistoryPending = true; return; }
-    void omniHistoryProbe().catch(error=>y("warn","image.history",String(error)));
-  }, Math.max(0, Math.min(100, 600 - (now - omniHistoryStart))));
-}
-async function omniHistoryProbe() {
-  if (t._nxHostInspectOpen || t.uiOpen || t.unloading) return;
-  omniHistoryHoverBusy = true;
-  let nodes = [];
-  try {
-    const doc = t.hostDoc || await ue(); if (!doc) return;
-    nodes = await nxUnwrapSafeNodes(await doc.querySelectorAll('[data-inray-bake]:hover:not([x-inray-history-ready]),[x-inray-bake]:hover:not([x-inray-history-ready])'));
-    for (const node of nodes || []) {
-    const id = await omniHistoryAttr(node,'inlay-inline-shot');
-    if (id) {
-      // The ⭐ lights when the picture is a favourite already (chat-image-actions.js rides beside this file).
-      if (typeof omniPaintFavoriteIn === 'function') await omniPaintFavoriteIn(node, id).catch(error => y('warn', 'image.favorite', String(error)));
-      const rows = await omniHistoryRows(id);
-      if (await omniHistoryAttr(node,'inlay-inline-shot') === id) await omniHistoryPaint(node, id, rows);
-    }
-    }
-  } finally {
-    for (const node of nodes || []) await omniRelease(node);
-    omniHistoryHoverBusy = false;
-    if (omniHistoryPending) { omniHistoryPending = false; await omniHistoryHover(); }
-  }
+// CSS shows chat controls. Fetch counts only for a picture the user pressed.
+// Do not block the tap/hold timer on a gallery lookup or paint a superseded ID.
+async function omniHistoryPressed(wrap,id) {
+  if (omniTouchMedia?.matches || !id || t.unloading || await wrap.getAttribute('x-inray-history-ready') === '1') return;
+  const rows = await omniHistoryRows(id);
+  if (t.unloading || await omniHistoryAttr(wrap,'inlay-inline-shot') !== id) return;
+  await omniHistoryPaint(wrap,id,rows);
+  if (typeof omniPaintFavoriteIn === 'function') await omniPaintFavoriteIn(wrap,id);
 }
 
 // :active can disappear before a SafeDOM query returns; coordinates own the hit.
@@ -184,6 +156,9 @@ async function omniHistoryHit(root, event, focused = false) {
               }
               await omniHistoryPaint(wrap, next.id, cards);
               if (typeof omniPaintFavoriteIn === 'function') await omniPaintFavoriteIn(wrap, next.id);
+            } else {
+              await omniHistoryPaint(wrap,current,cards);
+              if (typeof omniPaintFavoriteIn === 'function') await omniPaintFavoriteIn(wrap,current);
             }
           }
           return true;

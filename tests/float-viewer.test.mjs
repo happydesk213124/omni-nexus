@@ -47,7 +47,7 @@ async function tapMark(page) {
   await page.evaluate(()=>fixture.api.apply());
 }
 async function hoverAt(page, inside) {
-  await page.locator('body').dispatchEvent('pointermove',{clientX:inside?30:900,clientY:inside?30:650});
+  await page.mouse.move(inside?30:900,inside?30:650);
   await page.waitForFunction(want=>fixture.api.hovered()===want,inside);
 }
 
@@ -96,8 +96,9 @@ async function setup(page, width = 1000, cacheGallery = true, runtimeSource = ru
         const allowed=['click','dblclick','contextmenu','pointerdown','mouseup','pointermove','mouseover','mouseleave','pointercancel','pointerdown','pointerenter','pointerleave','pointermove','pointerout','pointerover','pointerup','scroll','scrollend','keydown','keyup','keypress'];
         if(!allowed.includes(kind))throw Error(`Event listener of type '${kind}' is not allowed for security reasons.`);
         const callback = e => fn({clientX:e.clientX,clientY:e.clientY,button:e.button,key:e.key});
-        const id = ++serial; listeners.set(id,{node:document,kind,callback,options});
-        document.addEventListener(kind,callback,options); return id;
+        const node = kind === 'pointerenter' || kind === 'pointerleave' ? this.n : document;
+        const id = ++serial; listeners.set(id,{node,kind,callback,options});
+        node.addEventListener(kind,callback,options); return id;
       }
       async removeEventListener(kind,id,options) {
         const record = listeners.get(id);
@@ -187,6 +188,7 @@ async function verifyNoIdleBridgeWork(page, runtimeSource=runtime) {
     for(let i=0;i<100;i++)document.body.dispatchEvent(new PointerEvent('pointermove',{clientX:900,clientY:650,bubbles:true}));
     await Promise.all(Array.from({length:30},()=>api.apply()));
   });
+  assert.equal(await page.evaluate(()=>[...fixture.listeners.values()].filter(l=>l.kind==='pointermove').length),0,'no idle pointermove subscription');
   const stats=await page.evaluate(()=>({...fixture.stats}));
   assert.equal(stats.floatRects,0,'mouse movement outside the fixed viewer does not read host geometry');
   assert.equal(stats.styleWrites,0,'unchanged maintenance performs no bridge style writes');
@@ -423,7 +425,7 @@ test('설정 opens a card right above the mini bar: it edits saved min/max, move
     await page.waitForFunction(()=>fixture.t.backendSettings.card.image_max===8);
     await page.clock.install();
     await page.clock.pauseAt(new Date(Date.now()+1000));
-    await page.locator('body').dispatchEvent('pointermove',{clientX:bounds.x+20,clientY:bounds.y+20});
+    await page.mouse.move(bounds.x+20,bounds.y+20);
     await page.waitForFunction(()=>fixture.api.hovered());
     await page.clock.runFor(2500);
     assert.equal(await page.evaluate(()=>fixture.api.state().idle),false,'hovering popup keeps controls visible');
@@ -634,7 +636,7 @@ test('touch-only floating controls reveal safely and hide after release; sticky-
   const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
   try {
     const page=await browser.newPage({hasTouch:true,isMobile:true});await verifyTouchIdle(page);await page.close();
-    const mutation=runtime.replace('nxFloatDrag || nxFloatTouchOnly()','nxFloatDrag');
+    const mutation=runtime.replace('if(nxFloatPointer)nxFloatPointer.held=false;\n    if(nxFloatTouchOnly()) {\n      nxFloatHovered=false;', 'if(nxFloatPointer)nxFloatPointer.held=false;\n    if(nxFloatTouchOnly()) {\n      nxFloatHovered=true;');
     assert.notEqual(mutation,runtime);
     const broken=await browser.newPage({hasTouch:true,isMobile:true});
     await assert.rejects(()=>verifyTouchIdle(broken,mutation),/stationary touch coordinates cannot keep hover alive/);

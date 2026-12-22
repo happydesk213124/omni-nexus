@@ -7,7 +7,7 @@ const runtime = name => readFileSync(new URL('../tools/vendor-patches/'+name+'.j
 
 test('chat and floating viewer share a single host callback through detach and rebind', async () => {
   const source = runtime('float-viewer-input');
-  const listen = runInNewContext(source.slice(source.indexOf('const nxDocumentBindings'),source.indexOf('async function nxFloatListen'))+';nxListenMove');
+  const listen = runInNewContext(source.slice(source.indexOf('const nxDocumentBindings'),source.indexOf('async function nxFloatListen'))+';nxListenDocument');
   let binds = 0, drops = 0, send;
   const doc = {
     async addEventListener(kind, fn, options) {
@@ -24,7 +24,7 @@ test('chat and floating viewer share a single host callback through detach and r
   };
   let chat = 0, viewer = 0;
   const [stopChat,stopViewer] = await Promise.all([
-    listen(doc,async () => { chat++; }),listen({...doc},() => { viewer++; })
+    listen(doc,'pointermove',async () => { chat++; }),listen({...doc},'pointermove',() => { viewer++; })
   ]);
   assert.equal(binds,1);
   for(let i=0;i<100;i++) send({clientX:i});
@@ -34,7 +34,7 @@ test('chat and floating viewer share a single host callback through detach and r
   await stopChat();
   await stopChat();
   assert.equal(drops,1);
-  const stop = await listen(doc, () => {});
+  const stop = await listen(doc,'pointermove', () => {});
   await stop();
   assert.deepEqual([binds,drops],[2,2]);
 });
@@ -63,28 +63,35 @@ test('folding removes picture tracking without interrupting scroll gesture cance
   assert.equal(callbacks.size,0);
 });
 
-test('moving across chat coalesces history probes and keeps the last hover during a slow read', async ctx => {
-  ctx.mock.timers.enable({apis:['setTimeout','Date'],now:1000});
-  let calls = 0, finish;
-  const doc = {querySelectorAll() { calls++; return new Promise(resolve => {finish=resolve;}); }};
-  const t = {hostDoc:doc};
-  const hover = runInNewContext(runtime('image-history-runtime')+';omniHistoryHover',{
-    t, Date, setTimeout, clearTimeout, nxUnwrapSafeNodes: nodes => nodes
+test('the movement subscription ends even if the host has not returned its listener ID yet',async()=>{
+  const source=runtime('float-viewer-input');
+  const gate=runInNewContext(source.slice(source.indexOf('const nxDocumentBindings'),source.indexOf('async function nxFloatListen'))+';nxInputGate');
+  let moves=0, finish, send, removed=0;
+  const doc={addEventListener(kind,fn){send=fn;return new Promise(resolve=>{finish=resolve;});},
+    async removeEventListener(kind,id){assert.equal(id,'move');removed++;}};
+  const toggle=gate(doc,'pointermove',()=>{moves++;});
+  toggle(true);
+  send({});
+  const off=toggle(false);
+  send({});
+  finish('move');
+  await off;
+  assert.equal(moves,1);
+  assert.equal(removed,1);
+});
+
+test('a delayed history read cannot paint over another picture',async()=>{
+  let id='a', calls=0, painted=0, finish;
+  const press=runInNewContext(runtime('image-history-runtime')+';omniHistoryPressed',{
+    t:{},K:()=>{calls++;return new Promise(resolve=>{finish=resolve;});}
   });
-  for(let i=0;i<50;i++) {await hover();ctx.mock.timers.tick(10);}
+  const node={getAttribute:async key=>key==='x-inlay-inline-shot'?id:null,querySelector(){painted++;}};
   assert.equal(calls,0);
-  ctx.mock.timers.tick(100);
+  const pending=press(node,id);
+  await new Promise(resolve=>setImmediate(resolve));
   assert.equal(calls,1);
-  await hover();
-  ctx.mock.timers.tick(150);
-  assert.equal(calls,1);
-  finish([]);
-  await new Promise(resolve => setImmediate(resolve));
-  ctx.mock.timers.tick(110);
-  assert.equal(calls,2);
-  finish([]);
-  t.uiOpen=true;
-  await hover();
-  ctx.mock.timers.tick(200);
-  assert.equal(calls,2);
+  id='b';
+  finish({cards:[{id:'a'}]});
+  await pending;
+  assert.equal(painted,0);
 });

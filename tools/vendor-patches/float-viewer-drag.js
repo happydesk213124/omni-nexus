@@ -117,6 +117,7 @@ async function nxFloatMaybeDrag(ev, kind, pointer=nxFloatPointer) {
     // A picture resize starts from the picture as drawn, on the side it hangs.
     const pv=kind==='pic-resize'?nxFloatPvPlace(nxFloatFrame(nxFloatState())):null;
     nxFloatDrag={kind,sx:pos.x,sy:pos.y,left:rect.left,top:rect.top,w:geo.w,h:geo.h,geo,visibleW:rect.width,visibleH:rect.height,moved:false,pos,pw:pv?.w,side:pv?.side};
+    nxFloatMoveListener?.(true);
     // From the grab on, the whole screen is the handle (the cover sits just
     // under the viewer), so outrunning the frame never drops onto the chat.
     void nxFloatCover(true);
@@ -125,6 +126,7 @@ async function nxFloatMaybeDrag(ev, kind, pointer=nxFloatPointer) {
   } finally {nxFloatDragStarting=false;}
 }
 async function nxFloatEndDrag(cancel=false) {
+  void nxFloatMoveListener?.(false);
   const d=nxFloatDrag; if(!d)return;
   if(d.ending)return d.ending;
   return d.ending=(async()=>{

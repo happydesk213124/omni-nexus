@@ -26,6 +26,8 @@ const NX_FLOAT_CSS = `
 [x-nx-float-head],[x-nx-float-nav="main"]{opacity:0!important;}
 [x-nx-float-head] button,[x-nx-float-nav="main"] button{pointer-events:none;}
 @media(hover:hover){
+  [x-nx-float]:hover{opacity:1!important;}
+  [x-nx-float]:hover :is([x-nx-float-foldgrid],[x-nx-float-foldgrip],[x-nx-float-resize]){opacity:1!important;pointer-events:auto!important;}
   [x-nx-float]:is(:hover,:focus-within) [x-nx-float-head],
   [x-nx-float]:is(:hover,:focus-within) [x-nx-float-nav="main"]{opacity:1!important;}
   [x-nx-float]:is(:hover,:focus-within) [x-nx-float-head] button,

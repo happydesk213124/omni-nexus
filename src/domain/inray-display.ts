@@ -69,7 +69,7 @@ export function chatDisplayCss(scalePct: unknown = 100): string {
     '.inray-shot[data-inlay-inline-shot]:hover .inray-bar,.inray-shot[data-inlay-inline-shot]:focus-within .inray-bar,.inray-fold-cb:checked~.inray-clip .inray-bar{opacity:1}',
     '.inray-fold,.inray-fs,.inray-refresh,.inray-fav,.inray-del{width:40px;height:40px;padding:0;border:1px solid rgba(255,255,255,.2);border-radius:10px;background:rgba(15,20,30,.65);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:20px;line-height:1;box-shadow:none}',
     '.inray-fold:hover,.inray-fs:hover,.inray-refresh:hover,.inray-fav:hover,.inray-del:hover{background:rgba(65,55,90,.85)}',
-    // ⭐ grey until the plugin has said it is a favourite (it reads the list on hover or tap).
+    // ⭐ grey until the plugin has said it is a favourite (it reads the list on press).
     '.inray-fav{filter:grayscale(1)}.inray-fav[x-inray-fav-on="1"]{filter:none;background:rgba(251,191,36,.28);border-color:rgba(251,191,36,.6)}',
     '.inray-del{position:absolute;left:8px;bottom:8px;z-index:3;width:auto;min-width:40px;padding:0 10px;font-size:18px;opacity:0;transition:opacity .15s}.inray-del::before{content:"✕"}',
     '.inray-del[x-inray-del-armed="1"]{background:#b91c1c;border-color:#fca5a5;font-size:13px;font-weight:700}.inray-del[x-inray-del-armed="1"]::before{content:"✕ 한 번 더 누르면 채팅에서 빠져요"}',

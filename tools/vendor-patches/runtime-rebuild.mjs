@@ -79,7 +79,7 @@ export function rebuildMessageRuntime(source) {
       auto_aspect: document.getElementById("nx-auto-aspect")`);
   // ⭐ and ✕ on a chat picture (chat-image-actions.js) before its history arrows: ✕ sits over the ‹ strip.
   once('          const rawAct = typeof e.querySelectorAll', '          if (await omniChatImageAction(e, f)) return;\n          if (await omniHistoryHit(e, f)) return;\n          const rawAct = typeof e.querySelectorAll');
-  once('    }, l = async (f) => {', '    }, l = async (f) => {\n      if(nxFloatDrag || nxFloatDragStarting || (!t._nxHostInspectOpen && !nxFloatHidden && nxFloatContains(nxFloatBounds,f?.clientX ?? f?.pageX,f?.clientY ?? f?.pageY)))return;\n      if (t._nxHostInspectOpen) void omniInspectHistoryHover(f).catch(error=>y("warn","inspect.history.hover",String(error)));\n      else void omniHistoryHover().catch(error=>y("warn","image.history",String(error)));');
+  once('    }, l = async (f) => {', '    }, l = async (f) => {\n      if(nxFloatDrag || nxFloatDragStarting || (!t._nxHostInspectOpen && !nxFloatHidden && nxFloatContains(nxFloatBounds,f?.clientX ?? f?.pageX,f?.clientY ?? f?.pageY)))return;\n      if (t._nxHostInspectOpen) void omniInspectHistoryHover(f).catch(error=>y("warn","inspect.history.hover",String(error)));');
   once('      t.backendSettings = n?.settings || t.backendSettings;', '      t.backendSettings = n?.settings || t.backendSettings; await omniApplyChatScale().catch(error=>y("warn","chat.scale",String(error)));');
   once('    t.settingsSavePending = mergeSettingsPatch(t.settingsSavePending, e),', `    if (e.card && "inline_chat_scale_pct" in e.card) {
       t.backendSettings ||= {}; t.backendSettings.card ||= {};

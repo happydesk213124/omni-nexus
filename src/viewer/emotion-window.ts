@@ -3,7 +3,7 @@ import { silhouette } from '../domain/emotion/silhouette';
 import type { TtsCharacterGender } from '../core/tts-types';
 import { addChatCover, viewerCovering, omniWindowUp } from '../services/viewer-presence';
 import { quiet, release } from './safe-dom';
-import type { HostPoint } from '../tts-ui/host-utils';
+import { hostMotion, type HostPoint } from '../tts-ui/host-utils';
 
 export interface Portrait {
   name: string; face: string; gender?: TtsCharacterGender; src?: string;
@@ -131,6 +131,7 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
   const down = (e: HostPoint) => {
     if (viewerCovering() || omniWindowUp() || !inside(e.clientX,e.clientY)) return;
     drag={from:{...box()},x:e.clientX,y:e.clientY,mode:hit(e),moved:false};
+    motion(true);
     reveal();
   };
   const move = (e: HostPoint) => {
@@ -138,7 +139,7 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
       if (inside(e.clientX,e.clientY) && !viewerCovering() && !omniWindowUp()) {
         if (!mini) reveal();
         hover(e);
-      }
+      } else void motion(false);
       return;
     }
     const {from,x,y,mode}=drag, dx=e.clientX-x, dy=e.clientY-y;
@@ -153,11 +154,18 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
     }
     void position().catch(()=>{});
   };
+  const motion = hostMotion(doc,move);
+  const enter = (e:HostPoint) => {
+    if (drag || !inside(e.clientX,e.clientY) || viewerCovering() || omniWindowUp()) return;
+    motion(true);
+    move(e);
+  };
   const up = (e:HostPoint) => {
     if (!drag) return;
     move(e);
     const {mode,moved}=drag;
     drag=undefined;
+    if (!inside(e.clientX,e.clientY) || globalThis.matchMedia?.('(hover: none)').matches) void motion(false);
     if (dead) return;
     hover(e);
     if (moved && !full && ['art','reveal','nw','se'].includes(mode)) remember();
@@ -171,13 +179,17 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
     hover(e);
     void paint().catch(()=>{});
   };
+  let hoverId: string | undefined;
   const dispose = async () => {
     dead=true;clearTimeout(idle);uncover();
+    await motion(false);
+    if (hoverId) await quiet(node.removeEventListener('mouseover',hoverId));
     await Promise.all(events.splice(0).map(([type,id])=>quiet(doc.removeEventListener(type,id))));
     await quiet(root.remove());await release(node);await release(root);
   };
   try {
-    for (const [type,fn] of Object.entries({pointerdown:down,pointermove:move,pointerup:up,pointercancel:()=>{if (drag) { drag=undefined; reveal(); }}}))
+    hoverId = await node.addEventListener('mouseover',enter);
+    for (const [type,fn] of Object.entries({pointerdown:down,pointerup:up,pointercancel:()=>{void motion(false);if (drag) { drag=undefined; reveal(); }}}))
       events.push([type,await doc.addEventListener(type,fn)]);
   } catch (error) { await dispose(); throw error; }
   const fit = async () => {
@@ -193,7 +205,7 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
   return { dispose, inside, async cover(on: boolean) {
     if (dead || covered === on) return;
     covered = on;
-    if (on) drag = undefined;
+    if (on) { drag = undefined; await motion(false); }
     else { await fit(); await position(); }
     if (!dead) await root.setStyleAttribute(rootStyle + (covered ? ';visibility:hidden' : ''));
   }, async show(p: Portrait) {
