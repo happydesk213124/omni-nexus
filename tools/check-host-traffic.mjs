@@ -58,24 +58,32 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 
 // --- nxScopeCheckSoon(): no whole-character read while the character is the same
 {
-  let index = 0, reads = 0;
+  let index = 0, chat = 0, reads = 0, mounts = 0;
   const t = { jobsInFlight: new Map(), lastScope: { charIndex: 0, sessionId: 'u0' } };
-  const check = new Function('t', 'k', 'Z', 'formatViewerJob', 'nxScrollDbg', grab('  function nxScopeCheckSoon() {') + '\nreturn nxScopeCheckSoon;')(
-    t, { getCurrentCharacterIndex: async () => index }, async () => { reads++; }, () => null, () => {});
+  const scope = { scope: { charIndex: 0, chatIndex: 0 }, at: 100 };
+  const k = { getCurrentCharacterIndex: async () => index, getCurrentChatIndex: async () => chat };
+  const check = new Function('t', 'k', 'Z', 'formatViewerJob', 'omniScope', 'nxFloatRoot', 'nxFloatBlocked', 'nxFloatEnsure',
+    grab('  function nxScopeCheckSoon() {') + '\nreturn nxScopeCheckSoon;')(
+    t, k, async () => { reads++; }, () => null, scope, {}, () => false, async () => { mounts++; });
   for (let i = 0; i < 5; i++) { t._scopeCheckAt = 0; check(); await tick(); }
   assert.equal(reads, 0, 'same character: the index answers, nothing else is read');
+  assert.deepEqual([scope.at, mounts], [100, 0], 'same room leaves the viewer alone');
+  chat = 1; t._scopeCheckAt = 0; check(); await tick();
+  assert.deepEqual([reads, scope.at, mounts], [0, 0, 1], 'a room change refreshes the viewer without copying the character');
+  scope.scope.chatIndex = chat;
   index = 1; t._scopeCheckAt = 0; check(); await tick();
   assert.equal(reads, 1, 'a different character index runs the full scope read');
+  assert.equal(mounts, 2, 'a character switch also refreshes the viewer');
 }
 
-// --- The idle check, every 24th tick: asks nxScopeCheckSoon, never copies the bot itself ---
+// --- Navigation events replace the old scope poll, even when the pin timer runs ---
 {
   let beat = null, asks = 0, reads = 0;
   const t = { overlayUi: {}, jobsInFlight: new Map() };
   new Function('t', 'Z', 'nxScopeCheckSoon', 'setInterval', 'formatViewerJob', 'Fe', 'Ce', grab('  function Gt() {') + '\nreturn Gt;')(
     t, async () => { reads++; }, () => { asks++; }, (fn) => { beat = fn; return 1; }, () => null, async () => {}, () => {})();
   for (let i = 0; i < 48; i++) beat();
-  assert.deepEqual({ asks, reads }, { asks: 2, reads: 0 }, 'two idle checks in 48 ticks, neither reading the bot itself');
+  assert.deepEqual({ asks, reads }, { asks: 0, reads: 0 }, '48 idle ticks must not ask the host for a scope or character');
 }
 
 // --- No blur behind windows that hide what is behind them anyway: every frame of a scroll paid for it ---
@@ -90,8 +98,9 @@ assert.doesNotMatch(dist, /backdrop-filter:blur\(1[48]px\)/, 'the gallery window
   // As the shipped two do: the flag first, then the subscription is synced.
   const hide = async () => { if (t._viewerHiddenForRisuSettings) return; hides.push(1); t._viewerHiddenForRisuSettings = true; sync(); };
   const restore = async () => { if (!t._viewerHiddenForRisuSettings) return; restores.push(1); t._viewerHiddenForRisuSettings = false; sync(); };
-  sync = new Function('t', 'hideFloatingViewerForRisuSettings', 'restoreFloatingViewerAfterRisuSettings', 'nxFloatBlocked', 'nxFloatEnsure',
-    grab('  function syncChatScreenWatch() {') + '\nreturn syncChatScreenWatch;')(t, hide, restore, () => !!t._hostChromeBlocked, async () => { ensures.push(1); });
+  let scopeChecks = 0;
+  sync = new Function('t', 'hideFloatingViewerForRisuSettings', 'restoreFloatingViewerAfterRisuSettings', 'nxFloatBlocked', 'nxFloatEnsure', 'nxScopeAfterInput',
+    grab('  function syncChatScreenWatch() {') + '\nreturn syncChatScreenWatch;')(t, hide, restore, () => !!t._hostChromeBlocked, async () => { ensures.push(1); }, () => { scopeChecks++; });
   const live = () => subs.filter(s => s.live);
   const screen = (present, width = 400, drawn = 0) => ({ present, left: 0, top: 0, width: present ? width : 0, height: present ? 800 : 0, drawn });
   sync(); sync();
@@ -99,8 +108,10 @@ assert.doesNotMatch(dist, /backdrop-filter:blur\(1[48]px\)/, 'the gallery window
   live()[0].fn(screen(true));
   assert.deepEqual([hides.length, restores.length, ensures.length], [0, 0, 0], 'first told the chat is up: nothing to do (the boot mounts the viewer)');
   live()[0].fn(screen(false));
+  assert.equal(scopeChecks, 1, 'hiding the chat must not request a new scope');
   assert.deepEqual([hides.length, t._chatScreenGone], [1, true], 'the chat screen gone (Risu settings drawn in its place): the viewer hides');
   live()[0].fn(screen(true));
+  assert.equal(scopeChecks, 2, 'returning to chat requests a scope check');
   assert.deepEqual([restores.length, ensures.length, t._chatScreenGone], [1, 0, false], 'the chat screen back: so is the viewer');
   // What the old poll's mount caught, told now: a turned phone, a chat screen drawn anew.
   live()[0].fn(screen(true, 800));
@@ -144,7 +155,9 @@ assert.doesNotMatch(dist, /backdrop-filter:blur\(1[48]px\)/, 'the gallery window
   const Ha = new Function('t', 'zt', 'fe', 'y', grab('  async function Ha(e) {') + '\nreturn Ha;')(t, async () => {}, async () => { listens++; return 1; }, () => {});
   await Ha({ getParent: async () => null });
   assert.equal(listens, 0, 'no ancestor scroll listeners without pins');
-  assert.ok(dist.includes('b = null, C = await fe(e, "scroll", u, !0)'), 'one document scroll listener for the overlay handler');
+  assert.equal(dist.split("b = null, scrollGate = nxInputGate(e, 'scroll', u)").length - 1, 1,
+    'one press-scoped document scroll subscription for the overlay');
+  assert.ok(!dist.includes('await fe(e, "scroll", u, !0)'), 'no second permanent scroll subscription');
 }
 
 console.log('Host traffic: unified session bookkeeping, failed reads, index-only scope checks, the chat screen watch for the floating viewer and retired pin listeners passed.');
