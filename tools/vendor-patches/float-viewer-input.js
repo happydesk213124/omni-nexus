@@ -21,7 +21,41 @@ async function nxFloatWatchChat(h) {
   await nxFloatObserver.observe(h.root, {childList:true});
   nxFloatDirty = true;
 }
+// Both surfaces use the host document. SafeDOM can return a different proxy for
+// the same document, so keep the original for removal and share the pending bind.
+let nxMoveBinding = null;
+async function nxListenMove(doc, fn) {
+  if (!nxMoveBinding) {
+    const handlers = new Set(), options = true;
+    const dispatch = event => {
+      for (const handler of handlers) {
+        try { handler(event)?.catch?.(error => y('warn','pointer.move',String(error))); }
+        catch (error) { y('warn','pointer.move',String(error)); }
+      }
+    };
+    nxMoveBinding = {doc, handlers, options, ready:doc.addEventListener('pointermove', dispatch, options)};
+  }
+  const binding = nxMoveBinding;
+  binding.handlers.add(fn);
+  let id;
+  try {
+    id = await binding.ready;
+    if (id == null) throw Error('pointermove registration failed');
+  } catch (error) {
+    if (nxMoveBinding === binding) nxMoveBinding = null;
+    throw error;
+  }
+  return async () => {
+    if (!binding.handlers.delete(fn) || binding.handlers.size) return;
+    if (nxMoveBinding === binding) nxMoveBinding = null;
+    await binding.doc.removeEventListener('pointermove', id, binding.options);
+  };
+}
 async function nxFloatListen(node, kind, fn, options = {}) {
+  if (kind === 'pointermove') {
+    nxFloatInputs.push({stop: await nxListenMove(nxFloatDoc, fn)});
+    return;
+  }
   const id = await node.addEventListener(kind, fn, options);
   nxFloatInputs.push({node, kind, id, options});
 }
@@ -143,8 +177,8 @@ async function nxFloatUnbindInputs() {
     const refs=omniDomScope();
     try {for (const node of await refs.all(await nxFloatDoc.querySelectorAll('[x-nx-float-watch],[x-nx-float-shield]'))) await node.remove();}finally{await refs.close();}
   }
-  for (const {node, kind, id, options} of nxFloatInputs.splice(0)) {
-    try { await node.removeEventListener(kind, id, options); } catch {}
+  for (const {node, kind, id, options, stop} of nxFloatInputs.splice(0)) {
+    try { if (stop) await stop(); else await node.removeEventListener(kind, id, options); } catch {}
   }
   await omniRelease(nxFloatChatRoot);
   nxFloatMoveListener = null; nxFloatChatRoot = null; nxFloatDoc = null;

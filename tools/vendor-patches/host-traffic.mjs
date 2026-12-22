@@ -61,5 +61,67 @@ export function repairHostTraffic(source) {
     '    const pinned = t.scopeOverride && t.scopeOverride.charIndex != null && t.scopeOverride.charIndex !== "live";\n' +
     '    if (pinned || !t.lastScope || t.pendingSessionId) {\n      Z().catch(() => {});\n      return;\n    }\n' +
     '    Promise.resolve(k.getCurrentCharacterIndex?.()).then((index) => Number(index) === Number(t.lastScope?.charIndex) ? null : Z()).catch(() => {});\n  }');
+  // SafeDocument proxies expose arbitrary names as functions even when the
+  // host has no implementation. Use the existing geometry fallback directly.
+  const section = (start, end) => {
+    const i = out.indexOf(start), j = out.indexOf(end, i + start.length);
+    if (i < 0 || j < 0 || out.indexOf(start, i + 1) >= 0) throw Error('[host traffic] missing or ambiguous ' + start);
+    return out.slice(i, j);
+  };
+  replace(section('  async function Oa(e, n, o, a) {', '  async function Ra(e, n, o) {'), '');
+  replace('    let r = await Oa(e, n, o, a);\n    return r === -2 ? !1 : (r < 0 && (r = await Ra(n, o, a)), r < 0 ?',
+    '    const r = await Ra(n, o, a);\n    return (r < 0 ?');
+  replace('      let r = await Oa(e, x, I, a);\n      if (r === -2) return;\n      r < 0 && (r = await Ra(x, I, a));',
+    '      const r = await Ra(x, I, a);');
+  replace('    if (!(pick >= 0)) pick = await Oa(doc, px, py, els);\n', '');
+  replace(section('    try {\n      let a = await e.elementFromPoint(n, o);', '    return !1;\n  }\n  function scrollTrackEnabled()'),
+    `    let ignored = [];
+    try {
+      ignored = await nxUnwrapSafeNodes(await e.querySelectorAll('[x-inlay-ignore="true"]'));
+      for (const node of ignored) if (await hitEl(node, n, o)) return !0;
+    } catch {
+    } finally {
+      for (const node of ignored || []) await omniRelease(node);
+    }
+`);
+  if (out.includes('.elementFromPoint(')) throw Error('[host traffic] unsupported SafeDOM hit test');
+
+  replace('await fe(e, "pointermove", l)', 'await D("listen:pointermove", () => nxListenMove(e, l), null)');
+  replace('await de(e.doc, "pointermove", e.moveId)', 'await D("rmListen:pointermove", () => e.moveId?.(), null)');
+
+  // A character switch needs two matching reads. Check after clicks even if
+  // the pointer stops there. Retain a low-rate fallback for keyboard switches.
+  replace('  function nxScopeCheckSoon() {',
+    `  let nxScopeClickTimer;
+  function nxScopeAfterClick() {
+    clearTimeout(nxScopeClickTimer);
+    nxScopeClickTimer = setTimeout(() => {
+      if (t.unloading) return;
+      nxScopeCheckSoon();
+      nxScopeClickTimer = setTimeout(() => {
+        if (!t.unloading && t.pendingSessionId) nxScopeCheckSoon();
+      }, 800);
+    }, Math.max(100, 710 - (Date.now() - (t._scopeCheckAt || 0))));
+  }
+  function nxScopeOnMove() {
+    if (t.pendingSessionId || !t._scopeCheckAt || Date.now() - t._scopeCheckAt >= 5000) nxScopeCheckSoon();
+  }
+  function nxScopeCheckSoon() {`);
+  replace('    }, onClick = async (f) => {\n      // 옴니 뷰어',
+    '    }, onClick = async (f) => {\n      nxScopeAfterClick();\n      // 옴니 뷰어');
+  replace('      nxScopeCheckSoon();\n      if (pointerGesture', '      nxScopeOnMove();\n      if (pointerGesture');
+  replace('          nxScopeCheckSoon();\n          if (t.backendSettings?.card?.inline_chat_images', '          nxScopeOnMove();\n          if (t.backendSettings?.card?.inline_chat_images');
+  // Cursor tracking only needs the latest point. Gestures still see every move.
+  {
+    const raf = 't._inlineStickyPtrRaf = typeof requestAnimationFrame == "function" ? requestAnimationFrame(kick) : (kick(), 0);';
+    if (out.split(raf).length !== 3) throw Error('[host traffic] expected two pointer schedulers');
+    out = out.replaceAll(raf, `t._inlineStickyPtrRaf = setTimeout(() => {
+            if (t.unloading || t.uiOpen || t._scrollPhaseBus?.pendingSettle) {
+              t._inlineStickyPtrRaf = 0;
+              return;
+            }
+            kick();
+          }, 100);`);
+  }
   return out;
 }
