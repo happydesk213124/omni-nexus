@@ -199,7 +199,7 @@ async function nxFloatPixels(card) {
   }
 }
 // shot: the chat's picture to copy (a row of nxFloatMeasureShots); without one the card's file is shown.
-async function nxFloatSelect(id, bubbleHtml = '', asset = null, shot = null) {
+async function nxFloatSelect(id, bubbleHtml = '', asset = null, shot = null, liveScope = null) {
   const token = ++nxFloatSelecting, epoch = nxFloatEpoch;
   let card = nxFloatFind(id);
   if (!card && !shot) return false;
@@ -216,7 +216,7 @@ async function nxFloatSelect(id, bubbleHtml = '', asset = null, shot = null) {
   // Older baked images can be outside the gallery's 120-card window. Their
   // stable id and owning message still support inspect/reroll actions.
   if (!card) {
-    const scope=await omniReadScope();
+    const scope=liveScope || await omniReadScope();
     if(token!==nxFloatSelecting || epoch!==nxFloatEpoch)return false;
     const index=Number(/data-chat-index="(\d+)"/.exec(bubbleHtml)?.[1]);
     card={id,session_id:nxFloatSession,character_id:scope.characterId,chat_id:scope.chatId,message_index:Number.isInteger(index)?index:undefined};
@@ -467,23 +467,20 @@ async function nxFloatMountTimed(mark) {
       make("span", {}, [["x-nx-float-quicknum", "min"]]),
       make("span", { text: "~" }, [["x-nx-float-quicktag", "to"]]), make("span", {}, [["x-nx-float-quicknum", "max"]]),
     ]);
-    // ‹ › with this message's dots: on the picture when it is up, on the mini bar when it is folded away.
-    const [navMain, navInfo, navDots, navCount, navBtns, navFold, navFoldCount] = await Promise.all([
+    const [navMain, navInfo, navDots, navCount, navBtns] = await Promise.all([
       make("div", {style:"display:none;"}, [["x-nx-float-nav", "main"]]),
       make("div", {style:"display:none;"}, [["x-nx-float-navinfo", "1"]]),
       make("span", {}, [["x-nx-float-dots", "1"]]),
       make("span", {}, [["x-nx-float-count", "1"]]),
       make("div", {}, [["x-nx-float-navbtns", "1"]]),
-      make("div", {style:"display:none;"}, [["x-nx-float-nav", "fold"]]),
-      make("span", {style:"display:none;"}, [["x-nx-float-count", "1"]]),
     ]);
     const chain = async (parent, kids) => { for (const kid of kids) await parent.appendChild(kid); };
     await Promise.all([
       // Top to bottom: the picture, the card (laid over it or out of the frame), the mini bar, the two rows.
       chain(root, [icon, stage, cardNode, foldGrip, foldGrid, resize]),
       chain(stage, [pixels, head, navMain]), chain(head, [spanL]),
-      chain(foldGrip, [mark, navFold, miniLabel, mini, job]), chain(cardNode, [soundSlot, quick, panel]),
-      chain(navMain, [navInfo, navBtns]), chain(navInfo, [navDots, navCount]), chain(navFold, [navFoldCount]),
+      chain(foldGrip, [mark, miniLabel, mini, job]), chain(cardNode, [soundSlot, quick, panel]),
+      chain(navMain, [navInfo, navBtns]), chain(navInfo, [navDots, navCount]),
       mark.setInnerHTML(nxFloatMark(20)), icon.setInnerHTML(nxFloatMark(30)),
     ]);
     await omniRelease(mark);
@@ -498,7 +495,7 @@ async function nxFloatMountTimed(mark) {
     // Every button's handle is kept: where each one is gets read once the layout changes (nxFloatMeasureHits), and a
     // press or a tap is told from that with no call.
     nxFloatButtons = []; nxFloatDeckBtns = {};
-    nxFloatNav = {main: navMain, info: navInfo, dots: navDots, count: navCount, fold: navFold, foldCount: navFoldCount, edges: null};
+    nxFloatNav = {main: navMain, info: navInfo, dots: navDots, count: navCount, edges: null};
     // Event routing is attached once to the host after all controls exist.
     // html: what a button holds when it is more than its name (a line icon, an icon over a name).
     const wireBtns = async (pairs, host, html) => {
@@ -524,7 +521,7 @@ async function nxFloatMountTimed(mark) {
       wireBtns(NX_FLOAT_HEAD_L,spanL),
       wireBtns(NX_FLOAT_GRID_BTNS,foldGrid,(kind,label)=>nxFloatGlyph(kind,18)+'<span>'+label+'</span>'),
       wireBtns([["compact",""]],foldGrip,()=>nxFloatGlyph('min',14)),
-      wireBtns(NX_FLOAT_NAV_BTNS,navBtns,arrow),wireBtns(NX_FLOAT_NAV_BTNS,navFold,arrow),
+      wireBtns(NX_FLOAT_NAV_BTNS,navBtns,arrow),
       // 설정: how many pictures a reply gets (− n + ~ − m +), then 스타일 and 노트. Where each sits is the style
       // sheet's (flex order), so the parts go in together with no more bridge rounds. The range as one text stays,
       // hidden, for what reads it.
@@ -559,7 +556,8 @@ async function nxFloatMountTimed(mark) {
   // The frame must be visible before position reads; pixels need no gallery.
   await nxFloatApply();
   mark('shown');
-  if (!nxFloatBlocked()) {
+  await nxFloatTrackPicture();
+  if (nxFloatTracksPicture()) {
     await nxFloatWatchChat(h);
     mark('watch');
     if (nxFloatDirty) { await nxFloatScan(); mark('scan'); }
@@ -585,21 +583,31 @@ function nxFloatSaveFold() {
   t.viewerMinimized = collapsed;
   nxFloatFoldWrites=nxFloatFoldWrites.catch(()=>{}).then(()=>typeof Jt === 'function' && typeof minStoreKey !== 'undefined' ? Jt(minStoreKey,{minimized:collapsed,tucked}) : saveViewerMinimized(collapsed)).catch(error=>nxFloatLog('fold.save',String(error)));
 }
-async function nxFloatSetCollapsed(next) {
-  nxFloatCollapsed = !!next;
+async function nxFloatRefreshFold() {
   await nxFloatApply();
   nxFloatSaveFold();
+  if (!nxFloatTracksPicture()) {
+    await nxFloatStopTracking();
+    return;
+  }
+  // The chat and its mounted list may both have changed behind the folded bar.
+  omniScope.at = 0;
+  await nxFloatEnsure();
+}
+async function nxFloatSetCollapsed(next) {
+  nxFloatCollapsed = !!next;
+  await nxFloatRefreshFold();
 }
 async function nxFloatSetTucked(next) {
   nxFloatCompact = !!next;
   // Tucked away, no card is up: the sound side stops drawing one.
   if (nxFloatCompact && nxFloatCard) { nxFloatCard = ''; try { globalThis.__OMNI_SOUND_DECK__?.open?.(''); } catch {} }
-  await nxFloatApply();
-  nxFloatSaveFold();
+  await nxFloatRefreshFold();
 }
 async function nxFloatHide() {
   nxNotifyTtsVisibility();
   nxFloatHidden = true;
+  await nxFloatStopTracking();
   nxFloatHovered = false;
   await nxFloatEndDrag(true);
   await nxFloatApply();
@@ -611,6 +619,7 @@ async function nxFloatShow() {
 }
 // A window of ours opens over it: it stays drawn beneath and only lets go of what a press had started.
 async function nxFloatPause() {
+  await nxFloatStopTracking();
   // The TTS window lets go of a drag too.
   nxNotifyTtsVisibility();
   nxFloatHovered = false;

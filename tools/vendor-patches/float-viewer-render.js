@@ -264,7 +264,7 @@ async function nxFloatPaintChrome(state = nxFloatState()) {
   const {collapsed, compact, iconfold} = state, picture = !collapsed && !compact;
   // Idle with the picture up: the deck fades out and only the picture is left (the frame itself dims otherwise).
   const fade = nxFloatIdle && picture ? 'opacity:0;pointer-events:none;' : 'opacity:1;';
-  const sound = nxFloatSound(), many = nxFloatNavIds.length > 1;
+  const sound = nxFloatSound();
   const writes=[];
   const show=(el,css)=>writes.push(nxFloatStyle(el,css));
   writes.push(nxFloatHtml(nxFloatCompactBtn, nxFloatGlyph(compact ? 'plus' : 'min', 14)));
@@ -280,7 +280,7 @@ async function nxFloatPaintChrome(state = nxFloatState()) {
   show(nxFloatIcon, iconfold ? 'display:grid;place-items:center;' : 'display:none;');
   if (iconfold) {
     // The bubble stays fully visible in idle (recovery handle).
-    for (const node of [nxFloatStage, nxFloatResize, nxFloatFoldGrip, nxFloatFoldGrid, nav?.main, nav?.fold]) show(node, 'display:none;');
+    for (const node of [nxFloatStage, nxFloatResize, nxFloatFoldGrip, nxFloatFoldGrid, nav?.main]) show(node, 'display:none;');
     await Promise.all(writes); return;
   }
   // 그림 창: 'alone' is the picture and nothing else; 'with' is the deck, the picture hanging beside it while 그림 is on.
@@ -289,7 +289,6 @@ async function nxFloatPaintChrome(state = nxFloatState()) {
     const alone = state.pic === 'alone', f = nxFloatFrame(state);
     show(nxFloatFoldGrip, alone ? 'display:none;' : 'display:flex;opacity:1;');
     show(nxFloatFoldGrid, alone ? 'display:none;' : 'display:grid;opacity:1;');
-    show(nav?.fold, !alone && !state.picShown && many ? 'display:flex;' : 'display:none;');
     show(nav?.main, 'display:none;');
     show(nxFloatHead, 'display:none;');
     show(nxFloatStage, state.picShown ? nxFloatPvStageCss(state, f) : 'display:none;');
@@ -299,8 +298,6 @@ async function nxFloatPaintChrome(state = nxFloatState()) {
   // A line between the picture and the mini bar only: with the picture away the mini bar is the frame's top, and a
   // straight line there ran past the frame's rounded corners.
   show(nxFloatFoldGrip, `display:flex;${picture ? 'border-top:1px solid var(--nx-line);' : ''}${picture ? fade : 'opacity:1;'}`);
-  // ‹ n/m › sit on the picture; with the picture away they sit on the mini bar.
-  show(nav?.fold, !picture && many ? 'display:flex;' : 'display:none;');
   show(nav?.main, picture ? 'display:flex;' : 'display:none;');
   show(nxFloatStage, picture ? 'display:flex;flex:1;min-height:0;align-items:center;justify-content:center;' : 'display:none;');
   show(nxFloatHead, picture ? 'display:block;' : 'display:none;');

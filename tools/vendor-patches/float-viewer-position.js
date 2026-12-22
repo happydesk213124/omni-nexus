@@ -145,7 +145,10 @@ function nxFloatNearest(rows, at, top, bottom, y) {
 async function nxFloatReadPosition() {
   if (!nxFloatRoot || nxFloatBlocked() || nxFloatHidden || nxFloatDrag) return;
   nxFloatDirty = false;
-  const scope = await omniReadScope();
+  // Scrolling alone does not change chats. The list observer invalidates the
+  // live scope on message replacement; remounts also require a fresh check.
+  const scope = !nxFloatStructureDirty && omniScope.at && omniScope.scope?.sessionId === nxFloatSession
+    ? omniScope.scope : await omniReadScope();
   if (!scope) return;
   // Another chat on the screen: the viewer is mounted on it afresh (its session, its pictures). A check of Risu's
   // settings every 3.2 s did that once, as it mounted the viewer again each time.
@@ -190,7 +193,7 @@ async function nxFloatReadPosition() {
     const vp = nxFloatViewport(), top = Math.max(0, sr.top), bottom = Math.min(vp.h, sr.bottom), y = (top + bottom) / 2;
     let best = nxFloatNearest(shots.rows, now, top, bottom, y);
     // A local miss keeps the existing pixels without painting or a wider search.
-    if (!best || nxFloatBlocked()) return;
+    if (!best || !nxFloatTracksPicture()) return;
     // ‹ › or a double tap just chose a picture: the scroll it caused must not
     // swap it for a neighbour that ended up nearer the middle.
     if (nxFloatNavHold && Date.now() < nxFloatNavHold.until && best.id !== nxFloatNavHold.id) return;
@@ -213,8 +216,9 @@ async function nxFloatReadPosition() {
         if (best.id === nxFloatCardId && best.key === nxFloatShownKey) { nxFloatNavShots(best.message?.ids); return; }
       }
     }
+    if (!nxFloatTracksPicture()) return;
     const message = best.message;
-    if (!await nxFloatSelect(best.id, message ? nxFloatBubbleTag(message.index, message.hostId) : '', best.asset, best)) return;
+    if (!await nxFloatSelect(best.id, message ? nxFloatBubbleTag(message.index, message.hostId) : '', best.asset, best, scope)) return;
     nxFloatNavShots(message?.ids);
     await nxFloatApply();
   } finally { await refs.close(); }
@@ -223,6 +227,7 @@ async function nxFloatReadPosition() {
 // with no picture): asked of Risu then, never on a scroll. Every scan found it before, the three messages around
 // the middle read each time.
 async function nxFloatReadTarget() {
+  if (!nxFloatTracksPicture()) omniScope.at = 0;
   const scope = await omniReadScope().catch(() => null);
   if (!scope || scope.sessionId !== nxFloatSession) return null;
   const epoch = nxFloatEpoch, refs = omniDomScope();

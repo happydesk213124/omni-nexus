@@ -147,24 +147,22 @@ async function nxFloatPaintNav() {
   const dots = total > 1 && total <= NX_FLOAT_DOTS_MAX ? ids.map((_, i) => i === pos ? '●' : '○').join('') : '';
   const edges = nxFloatNavEdges();
   const writes = [
-    nxFloatText(nxFloatNav.dots, dots), nxFloatText(nxFloatNav.count, count), nxFloatText(nxFloatNav.foldCount, count),
+    nxFloatText(nxFloatNav.dots, dots), nxFloatText(nxFloatNav.count, count),
     nxFloatStyle(nxFloatNav.info, total > 1 ? 'display:flex;' : 'display:none;'),
     nxFloatStyle(nxFloatNav.dots, dots ? 'display:inline;' : 'display:none;'),
-    nxFloatStyle(nxFloatNav.foldCount, count ? 'display:inline;' : 'display:none;'),
     // The picture window's own count (by its handle) and dots (at its foot).
     nxFloatPvNav(count, dots),
   ];
   const key = (edges.prev ? 'p' : '') + (edges.next ? 'n' : '');
   if (nxFloatNav.edges !== key) {
     nxFloatNav.edges = key;
-    for (const node of [nxFloatNav.main, nxFloatNav.fold]) {
-      writes.push(node.setAttribute('x-nx-float-prev-off', String(edges.prev)), node.setAttribute('x-nx-float-next-off', String(edges.next)));
-    }
+    const node = nxFloatNav.main;
+    writes.push(node.setAttribute('x-nx-float-prev-off', String(edges.prev)), node.setAttribute('x-nx-float-next-off', String(edges.next)));
   }
   await Promise.all(writes);
 }
 async function nxFloatDropNav() {
   const nav = nxFloatNav; nxFloatNav = null;
-  if (nav) for (const node of [nav.main, nav.info, nav.dots, nav.count, nav.fold, nav.foldCount]) await omniRelease(node);
+  if (nav) for (const node of [nav.main, nav.info, nav.dots, nav.count]) await omniRelease(node);
   nxFloatNavIds = []; nxFloatShotIndex = -1; nxFloatNavHold = null; nxFloatLastTap = null;
 }

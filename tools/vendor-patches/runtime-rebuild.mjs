@@ -56,6 +56,7 @@ export function rebuildMessageRuntime(source) {
   }`);
   fn('  async function nxSyncVisibleBakedFocus() {', `  async function nxSyncVisibleBakedFocus() {
     if (t.backendSettings?.card?.floating_viewer === false || nxFloatBlocked()) return false;
+    if (nxFloatRoot && !nxFloatTracksPicture()) return true;
     if (nxFloatDirty) await nxFloatScan();
     return !!nxFloatCardId;
   }`);

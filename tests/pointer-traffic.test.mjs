@@ -7,7 +7,7 @@ const runtime = name => readFileSync(new URL('../tools/vendor-patches/'+name+'.j
 
 test('chat and floating viewer share a single host callback through detach and rebind', async () => {
   const source = runtime('float-viewer-input');
-  const listen = runInNewContext(source.slice(source.indexOf('let nxMoveBinding'),source.indexOf('async function nxFloatListen'))+';nxListenMove');
+  const listen = runInNewContext(source.slice(source.indexOf('const nxDocumentBindings'),source.indexOf('async function nxFloatListen'))+';nxListenMove');
   let binds = 0, drops = 0, send;
   const doc = {
     async addEventListener(kind, fn, options) {
@@ -37,6 +37,30 @@ test('chat and floating viewer share a single host callback through detach and r
   const stop = await listen(doc, () => {});
   await stop();
   assert.deepEqual([binds,drops],[2,2]);
+});
+
+test('folding removes picture tracking without interrupting scroll gesture cancellation', async () => {
+  const source = runtime('float-viewer-input');
+  const listen = runInNewContext(source.slice(source.indexOf('const nxDocumentBindings'),source.indexOf('async function nxFloatListen'))+';nxListenDocument');
+  const callbacks = new Map(), events = [];
+  const doc = {
+    async addEventListener(kind, fn) {
+      assert.equal(callbacks.has(kind),false);
+      callbacks.set(kind,fn);
+      return kind;
+    },
+    async removeEventListener(kind) {callbacks.delete(kind);}
+  };
+  const stop = await listen(doc,'scroll',()=>events.push('gesture'));
+  const fold = await listen({...doc},'scroll',()=>events.push('image'));
+  const end = await listen(doc,'scrollend',()=>events.push('end'));
+  callbacks.get('scroll')({});
+  callbacks.get('scrollend')({});
+  await fold();
+  callbacks.get('scroll')({});
+  assert.deepEqual(events,['gesture','image','end','gesture']);
+  await Promise.all([stop(),end()]);
+  assert.equal(callbacks.size,0);
 });
 
 test('moving across chat coalesces history probes and keeps the last hover during a slow read', async ctx => {

@@ -997,16 +997,24 @@ test('‹ › step through a message\'s pictures and on to the next message\'s, 
     await page.waitForFunction(() => { const r = document.querySelector('[x-inlay-inline-shot="x"]').getBoundingClientRect(); return r.top < 700 && r.bottom > 0; });
     assert.equal((await look()).id, 'x');
 
-    // Folded: ‹ count › at the grip's top left, and they work there too.
-    await clickAt(page, '[x-nx-float-foldgrid] [x-nx-float-btn="pic"]');
-    assert.equal(await page.locator('[x-nx-float-nav="fold"]').isVisible(), true);
+    // With the picture folded there is no live index. Opening follows the new reading point.
+    const toggle = () => clickAt(page, '[x-nx-float-foldgrid] [x-nx-float-btn="pic"]');
+    await toggle();
+    assert.equal(await page.locator('[x-nx-float-nav="fold"]').count(), 0);
     assert.equal(await page.locator('[x-nx-float-nav="main"]').isVisible(), false);
-    assert.equal(await page.locator('[x-nx-float-nav="fold"] [x-nx-float-count]').textContent(), '1/2');
-    const grip = await page.locator('[x-nx-float-foldgrip]').boundingBox(), nav = await page.locator('[x-nx-float-nav="fold"]').boundingBox();
-    assert.ok(nav.x >= grip.x && nav.x - grip.x < 40 && nav.y >= grip.y && nav.y + nav.height <= grip.y + grip.height + 1, 'on the mini bar, after the mark');
-    await press('next', 'fold');
-    assert.equal((await look()).id, 'y');
-    assert.equal(await page.locator('[x-nx-float-nav="fold"] [x-nx-float-count]').textContent(), '2/2');
+    const before = await page.evaluate(() => {
+      const passes = fixture.api.passes();
+      document.querySelector('[x-inlay-inline-shot="y"]').scrollIntoView({block:'center'});
+      document.querySelector('.default-chat-screen').dispatchEvent(new Event('scrollend'));
+      return passes;
+    });
+    await page.waitForTimeout(320);
+    assert.equal(await page.evaluate(() => fixture.api.passes()), before);
+    assert.equal((await look()).id, 'x');
+    await toggle();
+    await page.waitForFunction(() => fixture.api.state().id === 'y');
+    await settle();
+    assert.equal((await look()).count, '2/2');
     assert.ok(await center('y'));
     await page.evaluate(() => fixture.api.dispose());
   } finally { await browser.close(); }

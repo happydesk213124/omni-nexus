@@ -43,10 +43,7 @@ const NX_FLOAT_CSS = `
 [x-nx-float-mini]{flex:1;min-width:0;align-items:center;gap:6px;overflow:hidden;}
 /* what is being drawn now, said on the mini bar while a job runs */
 [x-nx-float-job]{flex:none;max-width:46%;height:22px;padding:0 8px;border-radius:999px;font:600 11px/22px system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--nx-accent-text);background:var(--nx-accent-soft);font-variant-numeric:tabular-nums;}
-[x-nx-float-foldgrip] > button,[x-nx-float-nav="fold"] button{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--nx-panel2);color:var(--nx-text);}
-[x-nx-float-nav="fold"]{flex:none;align-items:center;gap:2px;}
-[x-nx-float-nav="fold"] [x-nx-float-count]{order:1;min-width:30px;text-align:center;font:600 12px/1 system-ui;color:var(--nx-text);font-variant-numeric:tabular-nums;}
-[x-nx-float-nav="fold"] [x-nx-float-btn="next"]{order:2;}
+[x-nx-float-foldgrip] > button{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--nx-panel2);color:var(--nx-text);}
 /* the deck: two rows that never move */
 [x-nx-float-foldgrid]{flex:none;grid-template-columns:repeat(60,1fr);grid-auto-rows:48px;transition:opacity .45s ease;}
 [x-nx-float-foldgrid] button{grid-column:span 12;display:grid;justify-items:center;align-content:center;gap:2px;min-width:0;border-top:1px solid var(--nx-line);color:var(--nx-mute);font-size:10px;letter-spacing:-.2px;white-space:nowrap;overflow:hidden;}

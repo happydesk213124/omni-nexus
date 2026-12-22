@@ -23,32 +23,33 @@ async function nxFloatWatchChat(h) {
 }
 // Both surfaces use the host document. SafeDOM can return a different proxy for
 // the same document, so keep the original for removal and share the pending bind.
-let nxMoveBinding = null;
-async function nxListenMove(doc, fn) {
-  if (!nxMoveBinding) {
+const nxDocumentBindings = new Map();
+const nxListenMove = (doc,fn) => nxListenDocument(doc,'pointermove',fn);
+async function nxListenDocument(doc, kind, fn) {
+  if (!nxDocumentBindings.has(kind)) {
     const handlers = new Set(), options = true;
     const dispatch = event => {
       for (const handler of handlers) {
-        try { handler(event)?.catch?.(error => y('warn','pointer.move',String(error))); }
-        catch (error) { y('warn','pointer.move',String(error)); }
+        try { handler(event)?.catch?.(error => y('warn',kind,String(error))); }
+        catch (error) { y('warn',kind,String(error)); }
       }
     };
-    nxMoveBinding = {doc, handlers, options, ready:doc.addEventListener('pointermove', dispatch, options)};
+    nxDocumentBindings.set(kind,{doc, handlers, options, ready:doc.addEventListener(kind, dispatch, options)});
   }
-  const binding = nxMoveBinding;
+  const binding = nxDocumentBindings.get(kind);
   binding.handlers.add(fn);
   let id;
   try {
     id = await binding.ready;
-    if (id == null) throw Error('pointermove registration failed');
+    if (id == null) throw Error(kind+' registration failed');
   } catch (error) {
-    if (nxMoveBinding === binding) nxMoveBinding = null;
+    if (nxDocumentBindings.get(kind) === binding) nxDocumentBindings.delete(kind);
     throw error;
   }
   return async () => {
     if (!binding.handlers.delete(fn) || binding.handlers.size) return;
-    if (nxMoveBinding === binding) nxMoveBinding = null;
-    await binding.doc.removeEventListener('pointermove', id, binding.options);
+    if (nxDocumentBindings.get(kind) === binding) nxDocumentBindings.delete(kind);
+    await binding.doc.removeEventListener(kind, id, binding.options);
   };
 }
 async function nxFloatListen(node, kind, fn, options = {}) {
@@ -151,21 +152,55 @@ async function nxFloatBindInputs(h) {
     if(kind==='pointerup')nxFloatMoveDrag(e);
     void nxFloatEndDrag(false);
   },{capture:true}));
-  wait.push(nxFloatListen(h.body, 'scroll', () => nxFloatScheduleScan(), {capture:true}));
-  wait.push(nxFloatListen(h.body, 'scrollend', () => nxFloatScrollEnded(), {capture:true}));
   await Promise.all(wait);
   nxFloatMoveListener = true;
 }
+function nxFloatTracksPicture() {
+  if (!nxFloatRoot || nxFloatHidden || nxFloatBlocked()) return false;
+  const state = nxFloatState();
+  return state.picShown || (!state.compact && !state.collapsed);
+}
+let nxFloatScrollStops = null, nxFloatDropping = null;
+async function nxFloatStopTracking() {
+  clearTimeout(nxFloatScanTimer); nxFloatScanTimer = 0;
+  nxFloatScanAgain = false;
+  nxFloatDirty = true;
+  const stops = nxFloatScrollStops;
+  nxFloatScrollStops = null;
+  if (!stops) return nxFloatDropping;
+  // Finish a pending scan before releasing the SafeDOM handles it owns.
+  // Reopening waits for this teardown so the old view cannot drop the new list.
+  const pending = nxFloatScanning;
+  nxFloatDropping = (async () => {
+    await Promise.allSettled(stops.map(async stop => (await stop)()));
+    await pending?.catch(() => {});
+    await nxFloatDropPosition();
+  })().finally(() => { nxFloatDropping = null; });
+  return nxFloatDropping;
+}
+async function nxFloatTrackPicture() {
+  if (nxFloatDropping) await nxFloatDropping;
+  if (!nxFloatTracksPicture()) return nxFloatStopTracking();
+  if (nxFloatScrollStops) return;
+  nxFloatShotsStale = nxFloatStructureDirty = nxFloatDirty = true;
+  nxFloatNavHold = null;
+  const stops = nxFloatScrollStops = [
+    nxListenDocument(nxFloatDoc,'scroll',() => nxFloatScheduleScan()),
+    nxListenDocument(nxFloatDoc,'scrollend',() => nxFloatScrollEnded())
+  ];
+  // Some hosts lack scrollend. The ordinary scroll scan still follows the reader.
+  await Promise.allSettled(stops);
+}
 function nxFloatScheduleScan() {
   nxFloatDirty = true;
-  if (nxFloatScanTimer || nxFloatBlocked()) return;
+  if (nxFloatScanTimer || !nxFloatScrollStops || !nxFloatTracksPicture()) return;
   nxFloatScanTimer = setTimeout(() => {
     nxFloatScanTimer = 0;
     void nxFloatScan().catch(e => nxFloatLog('scan', String(e)));
   }, 150);
 }
 async function nxFloatUnbindInputs() {
-  clearTimeout(nxFloatScanTimer); nxFloatScanTimer = 0;
+  await nxFloatStopTracking();
   if(nxFloatPointer)nxFloatPointer.held=false;
   await nxFloatEndDrag(true);
   await nxFloatDropShield();
@@ -184,7 +219,7 @@ async function nxFloatUnbindInputs() {
   nxFloatMoveListener = null; nxFloatChatRoot = null; nxFloatDoc = null;
 }
 async function nxFloatScan() {
-  if(t.unloading)return;
+  if(!nxFloatScrollStops || !nxFloatTracksPicture())return;
   // A direct read (e.g. pressing a viewer action) consumes the queued scroll
   // read too. Keeping its timer caused a second pass after the button reacted.
   clearTimeout(nxFloatScanTimer);nxFloatScanTimer=0;

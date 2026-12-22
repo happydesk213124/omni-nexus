@@ -53,14 +53,20 @@ export function repairHostTraffic(source) {
   replace('    return t.pendingSessionId = "", t.pendingSessionCount = 0, t.lastScope = C, C;\n  }',
     '    return t.pendingSessionId = "", t.pendingSessionCount = 0, t._uiSessionId = b, t.lastScope = C, C;\n  }');
 
-  // 6. The scope check ran Z() (whole character + chat) on every throttled
-  //    pointer move and scroll. The UI session is per character, so an unchanged
-  //    character index means nothing to re-read.
+  // The settings session groups chats by character. The floating viewer instead
+  // needs the live chat, even when only the chat within the same bot changed.
   replace('    if (t._nxScopeFromScroll && typeof nxScrollDbg == "function") nxScrollDbg("scopeCheck", "Z() host index (from scroll)");\n    Z().catch(() => {});\n  }',
-    '    if (t._nxScopeFromScroll && typeof nxScrollDbg == "function") nxScrollDbg("scopeCheck", "Z() host index (from scroll)");\n' +
-    '    const pinned = t.scopeOverride && t.scopeOverride.charIndex != null && t.scopeOverride.charIndex !== "live";\n' +
-    '    if (pinned || !t.lastScope || t.pendingSessionId) {\n      Z().catch(() => {});\n      return;\n    }\n' +
-    '    Promise.resolve(k.getCurrentCharacterIndex?.()).then((index) => Number(index) === Number(t.lastScope?.charIndex) ? null : Z()).catch(() => {});\n  }');
+    `    const pinned = t.scopeOverride && t.scopeOverride.charIndex != null && t.scopeOverride.charIndex !== "live";
+    const live = omniScope.scope;
+    Promise.all([k.getCurrentCharacterIndex?.(), k.getCurrentChatIndex?.()]).then(async ([ci, ti]) => {
+      if (t.unloading || !(Number(ci) >= 0 && Number(ti) >= 0)) return;
+      if ((!pinned && Number(ci) !== Number(t.lastScope?.charIndex)) || t.pendingSessionId) await Z();
+      if (!live || Number(ci) !== live.charIndex || Number(ti) !== live.chatIndex) {
+        omniScope.at = 0;
+        if (nxFloatRoot && !nxFloatBlocked()) await nxFloatEnsure();
+      }
+    }).catch(() => {});
+  }`);
   // SafeDocument proxies expose arbitrary names as functions even when the
   // host has no implementation. Use the existing geometry fallback directly.
   const section = (start, end) => {
@@ -89,11 +95,19 @@ export function repairHostTraffic(source) {
   replace('await fe(e, "pointermove", l)', 'await D("listen:pointermove", () => nxListenMove(e, l), null)');
   replace('await de(e.doc, "pointermove", e.moveId)', 'await D("rmListen:pointermove", () => e.moveId?.(), null)');
 
-  // A character switch needs two matching reads. Check after clicks even if
-  // the pointer stops there. Retain a low-rate fallback for keyboard switches.
+  // The floating picture follows the same capture events as gesture cancellation.
+  // Do not bind a third copy to the chat element underneath the document.
+  replace('C = await fe(e, "scroll", u, !0), S = await fe(e, "scrollend", onScrollEnd, !0)',
+    'C = await D("listen:scroll", () => nxListenDocument(e, "scroll", u), null), S = await D("listen:scrollend", () => nxListenDocument(e, "scrollend", onScrollEnd), null)');
+  replace('await de(e.doc, "scroll", e.scrollId), await de(e.doc, "scrollend", e.scrollEndId)',
+    'await D("rmListen:scroll", () => e.scrollId?.(), null), await D("rmListen:scrollend", () => e.scrollEndId?.(), null)');
+  replace('n.chatScrollId = await fe(e, "scroll", n.onStickyScroll, !0)',
+    'n.chatScrollId = n.scrollId ? null : await fe(e, "scroll", n.onStickyScroll, !0)');
+  // The scope read costs two bridge calls. Trigger it on navigation, never on
+  // pointer motion or scrolling. Confirm a pending character change once.
   replace('  function nxScopeCheckSoon() {',
     `  let nxScopeClickTimer;
-  function nxScopeAfterClick() {
+  function nxScopeAfterInput() {
     clearTimeout(nxScopeClickTimer);
     nxScopeClickTimer = setTimeout(() => {
       if (t.unloading) return;
@@ -103,14 +117,19 @@ export function repairHostTraffic(source) {
       }, 800);
     }, Math.max(100, 710 - (Date.now() - (t._scopeCheckAt || 0))));
   }
-  function nxScopeOnMove() {
-    if (t.pendingSessionId || !t._scopeCheckAt || Date.now() - t._scopeCheckAt >= 5000) nxScopeCheckSoon();
-  }
   function nxScopeCheckSoon() {`);
   replace('    }, onClick = async (f) => {\n      // 옴니 뷰어',
-    '    }, onClick = async (f) => {\n      nxScopeAfterClick();\n      // 옴니 뷰어');
-  replace('      nxScopeCheckSoon();\n      if (pointerGesture', '      nxScopeOnMove();\n      if (pointerGesture');
-  replace('          nxScopeCheckSoon();\n          if (t.backendSettings?.card?.inline_chat_images', '          nxScopeOnMove();\n          if (t.backendSettings?.card?.inline_chat_images');
+    '    }, onClick = async (f) => {\n      nxScopeAfterInput();\n      // 옴니 뷰어');
+  replace('keyId = await fe(e, "keydown", async (f) => {',
+    'keyId = await fe(e, "keydown", async (f) => {\n      if (f.ctrlKey || f.altKey || f.metaKey || ["Enter","Escape","Tab"," "].includes(f.key)) nxScopeAfterInput();');
+  replace('      nxScopeCheckSoon();\n      if (pointerGesture', '      if (pointerGesture');
+  replace(section('          // Window capture sees the pointer after a roster click', '          if (t.backendSettings?.card?.inline_chat_images'), '');
+  replace('      t._nxScopeFromScroll = !0;\n      nxScopeCheckSoon();\n      t._nxScopeFromScroll = !1;\n','');
+  replace(' → nxScopeCheckSoon + onScrollSample',' → onScrollSample');
+  replace('n._scopeTick % 24 === 0 && nxScopeCheckSoon(), !!t.selectedMessage','!!t.selectedMessage');
+  replace('  omniStreamOutput();','  omniStreamOutput();\n  nxScopeAfterInput();');
+  replace('      heard = !0, t._chatScreenGone = !present;',
+    '      heard = !0, t._chatScreenGone = !present;\n      if (present && !t.unloading) nxScopeAfterInput();');
   // Cursor tracking only needs the latest point. Gestures still see every move.
   {
     const raf = 't._inlineStickyPtrRaf = typeof requestAnimationFrame == "function" ? requestAnimationFrame(kick) : (kick(), 0);';
