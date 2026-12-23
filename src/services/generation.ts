@@ -46,7 +46,7 @@ import { castHasMinor } from './cast-ids';
 import { withGaze } from '../domain/character/gaze';
 import { oneViewpoint, overShoulder, povCamera, withoutPovTags } from '../domain/character/pov';
 import { isViewpoint, povCutaway, viewpointMainTags } from '../domain/character/pov-hands';
-import { actorCenter, bottomCenter, comicTorsoSlots, isTorsoCaption, keepActorPlaceholders, needsTorsoSlot, torsoCaption } from '../domain/character/pov-slot';
+import { actorCenter, bottomCenter, comicTorsoSlots, isTorsoCaption, keepActorPlaceholders, needsPovSlot, torsoCaption } from '../domain/character/pov-slot';
 import { comicGenOn } from '../domain/comic/kind';
 import { decideFrame, resolveView, frameOf, showsWhole } from '../domain/character/frame';
 import { frameShowsTorso, sceneActsInView } from '../domain/character/act-tags';
@@ -309,7 +309,7 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   const viewers = povOn ? cast.filter(isViewpoint) : [];
   const chars = viewers.length ? cast.filter(char => !viewers.includes(char)) : cast;
   const torso = chars.length && chars.length < charMax && imageBackendKind(nai) !== 'comfy'
-    ? viewers.find(needsTorsoSlot) : undefined;
+    ? viewers.find(needsPovSlot) : undefined;
   const storedOf = (char: ShotCharacter) => cleanText(char.name, 200) ? resolveCharacter(cleanText(char.name, 200), roster) : null;
   // 최종 관문에 넘길 값 (underage.ts guardPicture): someone drawn as under 18 is in this picture, the viewpoint person
   // included. Everyone who shares it is composed dressed as well (`beside_minor`): the gate strips every line of it.

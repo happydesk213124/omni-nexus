@@ -181,6 +181,12 @@ export function povShowsTrunk(value: unknown): boolean {
   });
 }
 
+// Legs and thighs share clothing filters, but only an isolated leg gets a disembodied tag.
+export function povLegCrop(value: unknown): boolean {
+  const words = frameWords(value);
+  return words.some(word => /^legs?$/.test(word)) && !words.some(word => /^thighs?$/.test(word));
+}
+
 /**
  * An answer to "what of them shows". `decided` false: the source says nothing of it, and the next one is asked.
  * `frame` null with `decided` true: all of them shows, said outright (`full`), and nothing further is asked.

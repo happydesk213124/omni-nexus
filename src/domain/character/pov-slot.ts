@@ -1,7 +1,7 @@
 import type { ShotCharacter } from '../../core/types';
 import { joinTags } from '../../core/util/text';
 import { readNaiCoord, type CoordPair } from '../nai/coords';
-import { frameOf } from './frame';
+import { frameOf, povLegCrop } from './frame';
 import { isViewpoint } from './pov';
 
 // "torso" is normalized to chest. Testing parts.has('upper') here would also
@@ -9,6 +9,14 @@ import { isViewpoint } from './pov';
 export function needsTorsoSlot(actor: ShotCharacter): boolean {
   return isViewpoint(actor) && !!frameOf(actor.frame)?.names.some(name =>
     name === 'chest' || name === 'upper' || name === 'onlyUpper' || name === 'upperShot' || name === 'body');
+}
+
+// A lower crop uses the same foreground placement without inheriting upper-body traits.
+export function needsPovSlot(actor: ShotCharacter): boolean {
+  if (needsTorsoSlot(actor)) return true;
+  const frame = frameOf(actor.frame);
+  return isViewpoint(actor) && !!frame?.names.some(name =>
+    name === 'ass' || (name === 'thighs' && !povLegCrop(actor.frame)));
 }
 
 export const torsoCaption = (parts: string): string => joinTags(parts, 'head out of frame');
@@ -39,7 +47,7 @@ export function comicTorsoSlots(cuts: Array<{characters: ShotCharacter[]}>, free
   const panels = cuts.map(cut => {
     const people = cut.characters.filter(c => !isViewpoint(c));
     const points = people.map(actorCenter).filter((p): p is CoordPair => p !== null);
-    return { people, points, viewer: cut.characters.find(needsTorsoSlot) };
+    return { people, points, viewer: cut.characters.find(needsPovSlot) };
   });
   for (const panel of panels) {
     const { viewer, people, points } = panel;

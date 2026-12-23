@@ -7,7 +7,7 @@ import { garmentDetails, layerFilter, layers, outerCue } from './underwear';
 import { cleanText, joinTags, splitTagTokens } from '../../core/util/text.ts';
 import type { ShotCharacter } from '../../core/types.ts';
 import { expandBaseTokens, resolveCostumeWear } from './costume.ts';
-import { frameOf, povShowsTrunk, showsWhole, shoeKeys, wornInFrame, type Frame, type FramePart } from './frame.ts';
+import { frameOf, povLegCrop, povShowsTrunk, showsWhole, shoeKeys, wornInFrame, type Frame, type FramePart } from './frame.ts';
 import { HALF_BOTTOM_TAGS, halfTopTags, TORN_TOP, TORN_BOTTOM, resolveWearState, wearOf, type WearState } from './wear-state.ts';
 import { actsInView, withoutPostures } from './act-tags.ts';
 import { normalizeGender, type CharacterInput } from './identity.ts';
@@ -68,7 +68,7 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
   const torso = frame?.parts.has('upper'), legs = frame?.parts.has('lower') && !spots;
   const wide = torso || legs;
   const halves = wearOf(inner.state), clothes = wearOf(outer);
-  const legsOnly = /\blegs?\b/i.test(String(char.frame).replace(/_/g, ' '));
+  const legsOnly = povLegCrop(char.frame);
   const build = splitTagTokens(worn.appearance).filter(t => /^(?:slender|slim|muscular|athletic|petite|lean|chubby|toned|skinny|plump|athletic build|delicate build)$/i.test(t));
   const details: string[] = [], result: string[] = [];
   const slot = (key: 'hands' | 'upper_body' | 'lower_body' | 'shoes') => splitTagTokens(cleanText(worn[key], 400));
@@ -236,6 +236,8 @@ export function viewpointMainTags(
   const visible = joinTags(...body.tags);
   const details = detail ? [
     detail.parts.has('hands') ? '1.5::disembodied hands::' : '',
+    detail.names.includes('thighs') && povLegCrop(char.frame) ? '1.5::disembodied legs::' : '',
+    detail.names.includes('feet') ? '1.5::disembodied feet::' : '',
     explicit ? '2::disembodied penis::' : '',
     detail.names.includes('mouth') && !own.some(tag => /\bwith disembodied mouth\b/i.test(tag))
       ? '2::disembodied mouth::' : '',
