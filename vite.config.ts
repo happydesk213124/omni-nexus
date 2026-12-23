@@ -6933,9 +6933,6 @@ const VENDOR_INLINE_LONGPRESS_PATCH =
       };
       // Shared by chat controls and the floating viewer, without opening settings.
       t._nxInspectOpener = nxOpenAssetInspect;
-      // 크게 보기 is built once, a while after boot, while nobody waits: its first open was its build (some 35 host
-      // round trips) and came a beat late. Built, it stays hidden until opened.
-      if (typeof setTimeout === "function") setTimeout(() => { if (typeof nxEnsureInspectSheet === "function") nxEnsureInspectSheet().catch(() => {}); }, 5000);
       const nxFireTap = async (card, node) => {
         const need = nxTapNeed();
         if (!need || !card) return !1;

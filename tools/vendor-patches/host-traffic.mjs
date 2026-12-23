@@ -92,12 +92,20 @@ export function repairHostTraffic(source) {
 `);
   if (out.includes('.elementFromPoint(')) throw Error('[host traffic] unsupported SafeDOM hit test');
 
-  // The host sends a callback for every move, even when the plugin immediately
-  // returns. Arm before the first async hit test, and release on the last finger.
+  // Touch scroll cancellation must be armed at once. On a mouse, the release
+  // coordinates also cover a drag completed before the first hit test answers.
+  replace('      nxPointerWork=nxPointerWork.catch(()=>{}).then(()=>resolvePointerDown(f,physical));',
+    `      physical.defer = nxDesktopPointer() && !inspectOpen && !t._nxHostInspectOpen && messageSelectGesture() === "off";
+      physical.controls = false;
+      nxPointerWork=nxPointerWork.catch(()=>{}).then(()=>resolvePointerDown(f,physical));`);
+  replace('      physical?.held.delete(f.pointerId??0);',
+    `      physical?.held.delete(f.pointerId??0);
+      if (physical?.defer && Number.isFinite(f.clientX) && Number.isFinite(f.clientY))
+        physical.movement = Math.hypot(f.clientX-physical.x, f.clientY-physical.y);`);
   replace('    const j = await fe(e, "pointermove", l), d = await fe(e, "pointerdown", p)',
     `    const moveGate = nxInputGate(e, 'pointermove', l);
     const syncMove = () => {
-      const held = !!nxPhysical?.held.size;
+      const held = !!nxPhysical?.held.size && !nxPhysical.defer;
       const pins = t.backendSettings?.card?.overlay_markers === true;
       moveGate(held || (!omniTouchMedia?.matches && (!!t._nxHostInspectOpen || pins)));
       // Scroll hold runs around writes. The chat gesture only needs the first
@@ -110,9 +118,17 @@ export function repairHostTraffic(source) {
       syncMove();
       return result;
     };
+    const stopNav = globalThis.__OMNI_CHAT_SCREEN__?.navigation?.(nxScopeAfterInput);
+    // Prebuild the inspector once per binding, never on each press.
+    const warmSheet = typeof nxEnsureInspectSheet === 'function' && setTimeout(() => {
+      if (!t.unloading) nxEnsureInspectSheet().catch(() => {});
+    }, 5000);
     t._nxSyncMove = syncMove;
     syncMove();
     const j = () => {
+      stopNav?.();
+      if (warmSheet) clearTimeout(warmSheet);
+      clearTimeout(nxScopeClickTimer);
       if (t._nxSyncMove === syncMove) t._nxSyncMove = null;
       return moveGate(false);
     }, d = await fe(e, "pointerdown", trackPress(p))`);
@@ -135,8 +151,62 @@ export function repairHostTraffic(source) {
     'n.chatScrollId = n.scrollId ? null : await fe(e, "scroll", n.onStickyScroll, !0)');
   // The scope read costs two bridge calls. Trigger it on navigation, never on
   // pointer motion or scrolling. Confirm a pending character change once.
+  // SafeDOM sends coordinates without the event target. A single native selector
+  // rules out every picture and footer at once. Only positive hits pay for the
+  // original, coordinate-checked action dispatch. Touch hover can be stale.
+  const picture = section('      // Msg chips: same coord hit-test', '      // Sticky always-image:');
+  replace(picture, `      // Msg chips: share the negative hit test with inline shots.
+      physical.controls = await nxMayHitPicture(e);
+      if (physical.cancelled || physical !== nxPhysical) return;
+      if (physical.controls && physical.defer) {
+        if (physical.movement > 10) { physical.cancelled = true; return; }
+        physical.defer = false;
+        t._nxSyncMove?.();
+      }
+      if (physical.controls) {
+${picture.slice(picture.indexOf('\n') + 1)}      }
+`);
+  replace('if ((!chip || !chip.kind) && typeof xUp', 'if (physical?.controls !== false && (!chip || !chip.kind) && typeof xUp');
+  replace('      if (Nt() && !inspectOpen) {\n        const stickyPins',
+    '      if (overlayVisualOn() && Nt() && !inspectOpen) {\n        const stickyPins');
+  replace('      const R = t.overlayUi?.markers || [];\n      for (const g of R) if (await c(g, x, I)) {',
+    '      const R = overlayVisualOn() ? t.overlayUi?.markers || [] : [];\n      for (const g of R) if (await c(g, x, I)) {');
+  // A stationary click cannot select by dragging. Defer both exclusion tests
+  // until we know a selection was made; keep the down check for click modes.
+  replace('      if (await excludedMessageTarget(e, x, I)) {\n        pointerGesture = null;',
+    '      if (messageSelectGesture() !== "off" && await excludedMessageTarget(e, x, I)) {\n        pointerGesture = null;');
+  replace('if (gest && !gest.marker && gest.forText) {',
+    `if (gest && !gest.marker && gest.forText && physical?.defer) gest.movement = physical.movement;
+      if (gest && !gest.marker && gest.forText && (gest.movement || 0) > 8) {`);
+  replace('          if (!(await excludedMessageTarget(e, x, I))) {\n            t._lastPointerGesture',
+    '          if (!(await excludedMessageTarget(e, gest.x, gest.y)) && !(await excludedMessageTarget(e, x, I))) {\n            t._lastPointerGesture');
   replace('  function nxScopeCheckSoon() {',
-    `  let nxScopeClickTimer;
+    `  function nxDesktopPointer() {
+    return !globalThis.navigator?.maxTouchPoints && !!globalThis.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches;
+  }
+  async function nxMayHitPicture(doc) {
+    if (!nxDesktopPointer() || !doc?.querySelector) return true;
+    try {
+      const node = await doc.querySelector(':is([x-inlay-inline-shot],[data-inlay-inline-shot],[x-omni-action],[data-omni-action],[data-inray-toolbar],[x-inray-history],[data-inray-history],[x-inray-fs],[data-inray-fs],[x-inray-refresh],[data-inray-refresh],[x-inray-fav],[data-inray-fav],[x-inray-del],[data-inray-del],[title="접기 / 펼치기"],[aria-label="접기 / 펼치기"]):is(:hover,:active,:focus-visible)');
+      if (node) void omniRelease(node);
+      return !!node;
+    } catch { return true; }
+  }
+  async function nxNavigationClick(doc, event) {
+    const screen = globalThis.__OMNI_CHAT_SCREEN__;
+    const x = event.clientX, y = event.clientY;
+    if (!screen?.outside?.(x, y) || await nxFloatHitSurface(x, y)) return;
+    if (nxDesktopPointer() && doc?.querySelector) {
+      try {
+        const hit = await doc.querySelector(':is(button,a,[role="button"],[role="tab"],[role="option"],[tabindex],.cursor-pointer,[draggable="true"]):is(:hover,:active)');
+        if (!hit) return;
+        void omniRelease(hit);
+      } catch { /* Older hosts still need the navigation check. */ }
+    }
+    screen.soon?.();
+    nxScopeAfterInput();
+  }
+  let nxScopeClickTimer;
   function nxScopeAfterInput() {
     clearTimeout(nxScopeClickTimer);
     nxScopeClickTimer = setTimeout(() => {
@@ -148,8 +218,8 @@ export function repairHostTraffic(source) {
     }, Math.max(100, 710 - (Date.now() - (t._scopeCheckAt || 0))));
   }
   function nxScopeCheckSoon() {`);
-  replace('    }, onClick = async (f) => {\n      // 옴니 뷰어',
-    '    }, onClick = async (f) => {\n      nxScopeAfterInput();\n      // 옴니 뷰어');
+  replace('      const x = f.clientX, I = f.clientY, R = t._lastPointerGesture || pointerGesture;',
+    '      void nxNavigationClick(e, f).catch(() => {});\n      const x = f.clientX, I = f.clientY, R = t._lastPointerGesture || pointerGesture;');
   replace('keyId = await fe(e, "keydown", async (f) => {',
     'keyId = await fe(e, "keydown", async (f) => {\n      if (f.ctrlKey || f.altKey || f.metaKey || ["Enter","Escape","Tab"," "].includes(f.key)) nxScopeAfterInput();');
   replace('      nxScopeCheckSoon();\n      if (pointerGesture', '      if (pointerGesture');

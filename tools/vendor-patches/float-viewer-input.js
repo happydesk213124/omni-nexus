@@ -82,9 +82,6 @@ async function nxFloatBindInputs(h) {
   // Independent listeners register together instead of one round trip each.
   const wait = [];
   wait.push(nxFloatListen(h.body, 'click', async e => {
-    // Risu's settings open with a click (and close with one), drawn in place of the chat: the chat screen is
-    // checked soon after any click, so the viewer goes and comes back without waiting out the second.
-    globalThis.__OMNI_CHAT_SCREEN__?.soon?.();
     const pos = nxFloatEvPos(e);
     if (!pos || Date.now()<nxFloatSuppressClick || !await nxFloatHitSurface(pos.x,pos.y)) return;
     // The tap that only woke the faded controls still counts as a double tap's first.

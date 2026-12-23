@@ -6,7 +6,7 @@ import {chromium} from 'playwright';
 
 // The TTS window hears whether the chat screen is up from the one check it shares (chat-screen-watch.ts), and only
 // while TTS is on. It looked for the screen itself once a second before, TTS on or off: two calls and a release.
-test('SafeDOM: with TTS off the TTS window asks Risu nothing; on, its check is one call a second, the chat screen kept until it is gone',async()=>{
+test('SafeDOM: no idle screen reads with TTS enabled or disabled; replacement wakes it',async()=>{
   const built=await build({stdin:{contents:`import {installTtsHost} from './src/tts-ui/host-chat';import {ttsWindowAlone} from './src/tts-ui/host-viewer';ttsWindowAlone(true);import {loadTtsData,ttsData,updateTtsSettings} from './src/storage/tts-store';Object.assign(window,{installTtsHost,loadTtsData,ttsData,updateTtsSettings});`,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'});
   const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
   try {
@@ -45,11 +45,11 @@ test('SafeDOM: with TTS off the TTS window asks Risu nothing; on, its check is o
         async removeEventListener(type,id){const x=this.listeners.get(id);if(x){document.removeEventListener(type,x[1],x[2]);this.listeners.delete(id);}window.heard.delete(id);}
         async createElement(tag){return new Safe(document.createElement(tag));}
       }
-      document.body.innerHTML='<div class="default-chat-screen" style="height:400px"><p>하린: "안녕."</p></div>';
+      document.body.innerHTML='<main><div class="default-chat-screen" style="height:400px"><p>하린: "안녕."</p></div></main>';
       window.risuai={pluginStorage:{getItem:async k=>saved.get(k),setItem:async(k,v)=>saved.set(k,v)},getLocalPluginStorage:async()=>({getItem:async k=>local.get(k),setItem:async(k,v)=>local.set(k,v),removeItem:async k=>local.delete(k)}),
         getDatabase:async()=>({modules:[],enabledModules:[]}),setDatabase:async()=>{},requestPluginPermission:async()=>true,getRootDocument:async()=>new Safe(document.documentElement),
         unwarpSafeArray:async a=>{const result=[];for(let i=0,n=await a.length();i<n;i++)result.push(await a.at(i));return result;},
-        createMutationObserver:async fn=>{const observer=new MutationObserver(rows=>fn(rows.map(row=>({getTarget:async()=>new Safe(row.target)}))));return {observe:async(target,options)=>{window.watching++;observer.observe(target.node,options);},disconnect:async()=>{window.watching--;observer.disconnect();}};},
+        createMutationObserver:async fn=>{let active=false;const observer=new MutationObserver(rows=>fn(rows.map(row=>({getTarget:async()=>new Safe(row.target)}))));return {observe:async(target,options)=>{if(!active)window.watching++;active=true;observer.observe(target.node,options);},disconnect:async()=>{if(active)window.watching--;active=false;observer.disconnect();}};},
         addRisuChatListener:async()=>{window.outputListeners=(window.outputListeners||0)+1;},removeRisuChatListener:async()=>{window.outputListeners--;},onUnload:async()=>{},
         getCharacter:async()=>({chaId:'c',chatPage:0,chats:[{id:'chat',message:[{role:'char',chatId:'m0',data:'하린: "안녕."'}]}]}),
         nativeFetch:async()=>({ok:false,status:599,arrayBuffer:async()=>new ArrayBuffer(0)})};
@@ -68,10 +68,10 @@ test('SafeDOM: with TTS off the TTS window asks Risu nothing; on, its check is o
     // and the buttons drawn after that answered no tap.
     await page.evaluate(()=>document.querySelector('.default-chat-screen').setAttribute('x-omnitts-watched','1'));
     await page.evaluate(async()=>{await window.updateTtsSettings({enabled:true});});
-    await page.waitForFunction(()=>window.watching===1&&!!document.querySelector('[x-omnitts-viewer]'));
+    await page.waitForFunction(()=>window.watching===2&&!!document.querySelector('[x-omnitts-viewer]'));
     await page.waitForTimeout(600);
     const up=await onPage();
-    assert.equal(up.watching,1,'on: the chat screen is watched');assert.equal(up.output,1);assert.equal(up.watched,1);
+    assert.equal(up.watching,2,'message and layout watches');assert.equal(up.output,1);assert.equal(up.watched,1);
     assert.ok(up.heard.includes('click')&&up.heard.includes('scroll'),'and its taps and scrolls heard');
     assert.equal(up.heard.includes('mouseover'),false,'no mouseover is sent across the bridge unless hover play is on');
     await page.evaluate(async()=>{await window.updateTtsSettings({hoverPlay:true});});
@@ -80,7 +80,7 @@ test('SafeDOM: with TTS off the TTS window asks Risu nothing; on, its check is o
     await page.waitForFunction(()=>![...window.heard.values()].includes('mouseover'));
     const on=await count(2300);
     assert.equal(on.lookups,0,'on: the chat screen is kept from check to check');
-    assert.ok(on.sizes>=1&&on.sizes<=4,`on: its size, about once a second (${on.sizes})`);
+    assert.equal(on.sizes,0,'no idle layout reads');
     assert.equal(await page.locator('[x-omnitts-viewer]').isVisible(),true,'the window is up over the chat');
     // Risu draws the chat screen anew: looked up again once, then kept.
     await page.evaluate(()=>{const old=document.querySelector('.default-chat-screen');old.replaceWith(old.cloneNode(true));});
@@ -88,14 +88,16 @@ test('SafeDOM: with TTS off the TTS window asks Risu nothing; on, its check is o
     assert.equal(anew.lookups,1,'the new screen looked up once');
     assert.equal(await page.locator('[x-omnitts-viewer]').isVisible(),true,'and the window still up');
     // Off the chat (Risu's other pages): the window goes.
-    await page.evaluate(()=>document.querySelector('.default-chat-screen').remove());
+    await page.evaluate(()=>document.querySelector('main').remove());
     await page.waitForFunction(()=>{const v=document.querySelector('[x-omnitts-viewer]');return !v||getComputedStyle(v).display==='none'||v.getBoundingClientRect().width===0;});
+    await page.evaluate(()=>document.body.insertAdjacentHTML('afterbegin','<main><div class="default-chat-screen" style="height:400px"><p>하린: "안녕."</p></div></main>'));
+    await page.locator('[x-omnitts-viewer]').waitFor({state:'visible'});
     // Switched off again: taken down to the last listener, and put up again when switched back on.
-    await page.evaluate(async()=>{document.body.insertAdjacentHTML('afterbegin','<div class="default-chat-screen" style="height:400px"><p>하린: "안녕."</p></div>');await window.updateTtsSettings({enabled:false});});
+    await page.evaluate(()=>window.updateTtsSettings({enabled:false}));
     await page.waitForFunction(()=>!window.heard.size&&!window.watching&&!document.querySelector('[x-omnitts-viewer]'));
     assert.deepEqual(await onPage(),{heard:[],watching:0,output:0,nodes:0,watched:0},'off again: nothing left on the page');
     await page.evaluate(async()=>{await window.updateTtsSettings({enabled:true});});
-    await page.waitForFunction(()=>window.watching===1&&!!document.querySelector('[x-omnitts-viewer]'));
+    await page.waitForFunction(()=>window.watching===2&&!!document.querySelector('[x-omnitts-viewer]'));
     assert.equal((await onPage()).watched,1,'on again: the same chat screen is watched once more');
     assert.deepEqual(errors,[]);
   } finally {await browser.close();}

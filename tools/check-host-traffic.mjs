@@ -139,7 +139,22 @@ assert.doesNotMatch(dist, /backdrop-filter:blur\(1[48]px\)/, 'the gallery window
   assert.equal(live().length, 0, 'unloading: let go');
   delete globalThis.__OMNI_CHAT_SCREEN__;
   assert.ok(!dist.includes('syncFloatingViewerForRisuSettings') && !dist.includes('_hostTapAt'), 'nothing polls Risu settings');
-  assert.ok(dist.includes('globalThis.__OMNI_CHAT_SCREEN__?.soon?.();'), 'a click asks for the chat screen soon');
+  assert.ok(!dist.includes('globalThis.__OMNI_CHAT_SCREEN__?.soon?.();'), 'floating viewer never wakes the layout watcher for every click');
+  assert.ok(dist.includes('physical.controls = await nxMayHitPicture(') && dist.includes('physical?.controls !== false && (!chip'), 'a miss skips both pointer scans');
+  const scopeCalls = [];
+  const navScreen = { outside: x => x < 100, soon: () => scopeCalls.push('screen') };
+  const navigate = new Function('globalThis','nxScopeAfterInput','nxFloatHitSurface','nxDesktopPointer','omniRelease',
+    grab('  async function nxNavigationClick(')+'\nreturn nxNavigationClick;')(
+      {__OMNI_CHAT_SCREEN__:navScreen},()=>scopeCalls.push('scope'),async x=>x===20,()=>true,()=>{});
+  let reads=0;
+  const doc={querySelector:async()=>{reads++;return null;}};
+  for(let i=0;i<50;i++)await navigate(doc,{clientX:200,clientY:50});
+  await navigate(doc,{clientX:20,clientY:50});
+  assert.deepEqual([reads,scopeCalls],[0,[]],'chat and viewer taps need no navigation checks');
+  await navigate(doc,{clientX:30,clientY:50});
+  assert.deepEqual([reads,scopeCalls],[1,[]],'blank margin needs no session or layout reads');
+  await navigate({querySelector:async()=>({})},{clientX:30,clientY:50});
+  assert.deepEqual(scopeCalls,['screen','scope'],'sidebar controls still request a navigation check');
   assert.ok(dist.includes('typeof t._risuSettingsWatch == "function" && (t._risuSettingsWatch(), t._risuSettingsWatch = null)'), 'unload lets go of it');
   assert.equal(dist.split('let stayInRisu = !!t._viewerHiddenForRisuSettings || !!t._chatScreenGone;').length - 1, 2, 'both settings closes read where they close onto');
   // The other thing the poll's mount caught: another chat. The viewer's own pass mounts it afresh when it sees one.

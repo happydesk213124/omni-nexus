@@ -306,8 +306,9 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
   events.push({type:'pointerdown',id:await doc.addEventListener('pointerdown',(e:HostPoint)=>{
     const epoch=++slideEpoch;
     act(async()=>{
-      if(!allowed()||drag?.busy||!await hitHost(viewer,e))return;
+      if(!allowed()||drag?.busy||!(docked()?deckCard():ttsData().settings.enabled&&ttsData().settings.viewer))return;
       const sliders=(['volume','seek','bgm-seek','bgm-volume','bgm-duck'] as const).flatMap(id=>{const a=actions.get(id);return a?[[id,a] as const]:[];});
+      if(!sliders.length||!await hitHost(viewer,e))return;
       const hits=await Promise.all(sliders.map(([,a])=>hitHost(a.node,e))),row=sliders[hits.indexOf(true)];if(!row)return;
       const rect=await row[1].node.getBoundingClientRect(),fraction=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width));
       if(row[0]==='bgm-volume'||row[0]==='bgm-duck'||row[0]==='volume'){

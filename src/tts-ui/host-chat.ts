@@ -643,6 +643,15 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
     // question takes the focus with the node: while a reply streams, the point is asked after all.
     const streaming=replyStreamingNow();
     if(focusTaps()&&!streaming){const chip=await doc.querySelector('[data-omnitts-cast] button:focus');if(!chip)return undefined;await releaseHost(chip);}
+    else if(!streaming&&!globalThis.navigator?.maxTouchPoints&&globalThis.matchMedia?.('(hover: hover) and (pointer: fine)').matches){
+      // Until the first focused tap, a miss used to measure every dialogue in the chat.
+      // During streaming a button may already have been replaced under the pointer.
+      try {
+        const hit=await doc.querySelector(':is([data-omnitts-kind],[data-omnitts-play],[x-omnitts-play],[data-omnitts-cast] button,[data-omni-bgm],[data-omni-sfx]):hover');
+        if(!hit)return undefined;
+        await releaseHost(hit);
+      } catch { /* keep the coordinate path for older hosts */ }
+    }
     const row=await findHit(e,false);
     if(row)return row;
     // The reply being written keeps no button here (each chunk draws them again): the ones on screen now are asked,

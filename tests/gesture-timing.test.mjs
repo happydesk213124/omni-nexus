@@ -10,6 +10,45 @@ const up=section('onPointerUp = async (f) => {','      if (t.uiOpen || t._hostCh
 const cancel=section('onPointerCancel = () => {','    }, m = async')+'}';
 const drain=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
 
+test('ordinary desktop clicks skip all image, footer, marker and selection scans',async()=>{
+  const reads=[];
+  const doc={querySelector:async selector=>{reads.push('candidate');return null;},
+    querySelectorAll:async()=>{reads.push('scan');return [];},getSelection:async()=>{reads.push('selection');return null;}};
+  const run=new Function('e','reads',`
+    const t={backendSettings:{card:{overlay_markers:false}},overlayUi:{markers:[{active:true,el:{},thumb:{}}]}};
+    const inspectOpen=false, nxFloatHitSurface=async()=>false, omniHistoryTouch=async()=>false;
+    const overlayVisualOn=()=>false,Nt=()=>true, nxMsgAct=()=>'on',nxMsgFan=()=>true;
+    const hitMsgChipAt=async()=>{reads.push('footer');return null;};
+    const hitEl=async()=>{reads.push('rect');return false;},c=hitEl;
+    const cancelMobilePress=()=>{}, messageSelectGesture=()=>'off', clickTrackEnabled=()=>true, textDragSelectEnabled=()=>true;
+    const hasTextSelection=()=>e.getSelection(),excludedMessageTarget=async()=>{reads.push('exclude');return false;};
+    const setTimeout=()=>reads.push('timer'), nxDesktopPointer=()=>true;
+    let nxPhysical=null,nxPointerWork=Promise.resolve(),mobilePress=null,pointerGesture=null,pinClick=null,pendingSheetHit=null;
+    ${section('  async function nxMayHitPicture(', '  async function nxNavigationClick(')}
+    const ${section('p = f => {','    }, onClick = async (f) => {')}};
+    const ${section('onPointerUp = async (f) => {','    }, onPointerCancel = () => {')}};
+    return async event=>{await p(event);await onPointerUp(event);};
+  `)(doc,reads);
+  for(let i=0;i<20;i++)await run({clientX:50,clientY:80+i,button:0,pointerId:1});
+  assert.deepEqual(reads,Array(20).fill('candidate'));
+});
+
+test('SafeDOM: desktop candidate check recognizes image contents, nested buttons and empty space',async()=>{
+  const {chromium}=await import('playwright');
+  const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
+  try {
+    const page=await browser.newPage();
+    await page.setContent('<div data-inlay-inline-shot="a"><span>image</span></div><button x-inray-fs="a"><b>open</b></button><button data-omni-action="char">cast</button><p>space</p>');
+    const code=section('  function nxDesktopPointer()', '  async function nxNavigationClick(');
+    await page.evaluate(code=>{window.check=new Function('omniRelease',code+';return nxMayHitPicture;')(()=>{});},code);
+    for (const target of ['span','b','[data-omni-action]','p']) {
+      await page.locator(target).hover();
+      assert.equal(await page.evaluate(()=>window.check(document)),target!=='p',target);
+    }
+    assert.equal(await page.evaluate(()=>window.check({querySelector(){throw Error('unsupported');}})),true);
+  } finally {await browser.close();}
+});
+
 test('the press ring stays at the initial point and only a visible ring needs a host hide',async()=>{
   const ring=section('    let nxRingVisible = false, nxRingToken = 0;', '    }, nxEnsureInspectSurface = async () => {')+'    };';
   const run=async code=>{
@@ -51,10 +90,14 @@ test('chat subscribes through a press only, sharing scroll with the expanded pic
     const ${gates}
     ${setup}
     return {down:trackPress(id=>nxPhysical.held.add(id)),up:trackPress(id=>nxPhysical.held.delete(id)),
+      defer(value){nxPhysical.defer=value;t._nxSyncMove();},
       inspect(on){t._nxHostInspectOpen=on;t._nxSyncMove();},
       picture:()=>nxListenDocument(e,'scroll',()=>{})};
   `)(doc);
   assert.equal(active.size,0);
+  api.defer(true);api.down(7);
+  assert.equal(active.size,0,'a desktop press awaiting the control check binds nothing');
+  api.up(7);api.defer(false);
   api.down(1);api.down(2);api.up(1);
   assert.deepEqual([...active.keys()].sort(),['pointermove','scroll']);
   api.up(2);await drain();
@@ -77,7 +120,7 @@ function harness(armSource=arm){
     wait:()=>gate,nxInspectAllowed:()=>true,nxAssetNameOf:async()=>'',nxOpenAssetInspect:async card=>opened.push(card.id)};
   const api=new Function(...Object.keys(deps),`
     let nxPhysical=null,nxPointerWork=Promise.resolve(),mobilePress=null,pointerGesture=null,pinClick=null,pendingSheetHit=null;
-    const t={},PRESS_MS=550;
+    const t={},PRESS_MS=550, nxDesktopPointer=()=>false;
     const cancelMobilePress=()=>{if(mobilePress?.timer)clearTimeout(mobilePress.timer);mobilePress=null;};
     const resolvePointerDown=async(f,physical)=>{
       await wait();const F={card:{id:'a'},thumb:{}};mobilePress=F;
