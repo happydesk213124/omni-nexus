@@ -397,6 +397,44 @@ test('the last of a run of pink slots skips the chat\'s preview (its bake writes
   } finally {globalThis.__OMNI_SPINNER_PREVIEW__=spinner;delete globalThis.__OMNI_VIEWER_PREVIEW__;}
 });
 
+test('inline reply follows ID changes at completion, after first bake and before final bake',{timeout:15000},async()=>{
+  const f=await fixture();f.api.getConfig().card.stream_inline_tags=true;
+  const raw=n=>JSON.stringify({place:'garden '+n,characters:[]});
+  const reply=body.split('\n').map((line,i)=>line+'\n@@inx'+(i+1)+'@@'+raw(i+1)+'@@/inx'+(i+1)+'@@').join('\n');
+  const initial=await f.chat();initial.message[0].data=reply;await risuai.setChatToIndex(0,0,initial);
+  const start=n=>f.api.createJob({...f.request,assistant_text:body.split('\n').slice(0,n).join('\n'),stream_line_start:n,stream_line_end:n,
+    inline_block:n,inline_body:raw(n),inline_tagged:{scenes:[{place:'garden',shots:[{aspect:'portrait',characters:[],line:n}]}]}});
+  const first=await start(1);await f.wait(first.job_id,j=>j.progress.phase==='waiting_output');
+  const gate=f.host.pauseGeneration(),second=await start(2);
+  await gate.started;
+  const chat=await f.chat();chat.isStreaming=false;chat.message[0].chatId='completed';
+  await risuai.setChatToIndex(0,0,chat);
+  const save=risuai.setChatToIndex;
+  let writes=0;
+  risuai.setChatToIndex=async(ci,ti,next)=>{
+    if(++writes===1)next.message[0].chatId='after-first';
+    return save(ci,ti,next);
+  };
+  try {
+    const result=await f.commit(first.job_id,{job_ids:[first.job_id,second.job_id],output_message_id:'completed'});
+    assert.equal(result.ok,true,JSON.stringify(result));
+    assert.equal(f.api.streamJob(second.job_id).request.host_message_id,'after-first');
+    const partial=await f.chat();
+    assert.match(partial.message[0].data,/\[\[@inray::/);
+    assert.match(partial.message[0].data,/@@inx2@@/);
+    partial.message[0].chatId='before-last';
+    partial.message.push({chatId:'other',role:'char',data:reply});
+    await save(0,0,partial);
+    gate.release();
+    for(const id of [first.job_id,second.job_id])await f.wait(id,j=>j.state==='done');
+    const saved=await f.chat();
+    assert.equal(saved.message[0].data.match(/\[\[@inray::/g)?.length,2);
+    assert.doesNotMatch(saved.message[0].data,/@@inx/);
+    assert.equal(saved.message[1].data,reply);
+    assert.equal(writes,2);
+  } finally {gate.release();risuai.setChatToIndex=save;}
+});
+
 test('streaming tags bake by message id: an edited reply or a shifted index still bakes, and a lost slot holds back only itself',{timeout:15000},async()=>{
   const f=await fixture();Object.assign(f.api.getConfig().card,{stream_inline_tags:true});
   const lines=['First narrative paragraph long enough for generating images.','Second dialogue in the scene.','Third line of the reply here.','Fourth line closes it.'];
@@ -433,6 +471,21 @@ test('streaming tags bake by message id: an edited reply or a shifted index stil
   assert.doesNotMatch(saved,/\[\[\/?inx/);assert.match(saved,/Second \(edited\) dialogue/);
   assert.equal((await f.chat()).message[0].data,'hello');
   assert.equal((await f.api.getJob(ids[3])).progress.line_group.unplaced,1,'the toast can say one image had no place');
+});
+
+test('a rotated inline ID cannot retarget another reply, duplicate body, user or chat',async()=>{
+  const f=await fixture();
+  const savedBody=body+'\n@@inx2@@{"place":"room"}@@/inx2@@';
+  for(const mode of ['different','duplicate','user','other chat']) {
+    const chat=await f.chat();
+    chat.id=mode==='other chat'?'other':'chat';
+    chat.message=[{role:mode==='user'?'user':'char',chatId:'new',data:mode==='different'?savedBody+' edited':savedBody}];
+    if(mode==='duplicate')chat.message.push({...chat.message[0],chatId:'another'});
+    await risuai.setChatToIndex(0,0,chat);
+    const target={charIndex:0,chatIndex:0,messageIndex:0,hostMessageId:'original',
+      inlineReply:{chatId:'chat',savedBody,bind:()=>assert.fail('unexpected rebind: '+mode)}};
+    assert.equal(await f.api.rewriteMessageById(target,()=>assert.fail('unsafe change')),false,mode);
+  }
 });
 
 test('a streaming-tag write that crosses another save reads again and keeps both',async()=>{

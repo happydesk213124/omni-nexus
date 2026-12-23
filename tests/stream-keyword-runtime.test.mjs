@@ -210,6 +210,24 @@ test('a stream still running after 3 quiet seconds is waited for, then committed
   const commit=f.calls.find(c=>c.path==='/v1/jobs/commit-output');
   assert.ok(commit && commit.body.cancel!==true,'committed when it ended');
 });
+test('inline output binds the completed ID only for the same streamed blocks',async()=>{
+  for(const mode of ['same','unrelated','different chat','old still present']){
+    const f=fixture({stream_inline_tags:true});
+    f.msg.data=f.prose+'\n'+shot(1);
+    f.onScriptOutput(f.msg.data);await f.fire();
+    assert.equal(f.calls.filter(c=>c.path.endsWith('/create')).length,1);
+    const msg={...f.msg,chatId:'completed',data:mode==='unrelated'?f.prose+'\n'+shot(1).replace('room','garden'):f.msg.data+'\nEnd.'};
+    const arg=f.arg();
+    arg.chat={...arg.chat,isStreaming:false,message:[arg.chat.message[0],msg]};
+    if(mode==='different chat')arg.chat.id='different';
+    if(mode==='old still present')arg.chat.message.push(f.msg);
+    await f.onChatOutput(arg);await tick();
+    const sent=f.calls.filter(c=>c.path.endsWith('/commit-output')&&!c.body.cancel);
+    assert.equal(sent.length,mode==='same'?1:0,mode);
+    if(sent.length)assert.equal(sent[0].body.output_message_id,'completed');
+  }
+});
+
 test('streaming tags: each closed block starts one tagger-free job at its line, once; line batches and keywords stay off',async()=>{
   const f=fixture({stream_inline_tags:true,stream_lines_enabled:true,stream_lines_count:2,stream_keywords_enabled:true});
   const reply=['First narrative line, long enough to depict.',shot(1),'Second line of the scene.','Third line here. RP-Guide','[[inx2]]{"place":"ro'];

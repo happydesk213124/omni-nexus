@@ -24,13 +24,23 @@ function omniScanLineRun(run, final=false) {
   }
   return run;
 }
+// The streaming ID groups generation jobs. Only the completed reply owns the bake.
+function omniMatchesInlineOutput(run,target,chat,index,text) {
+  if(!run.inlineMode || index!==target.index || !run.batches.length ||
+    chat.message?.some(m=>String(m?.chatId || m?.id || '')===target.id))return false;
+  const blocks=globalThis.__INLAY_STREAM_KW__.inlineShotBlocks(text);
+  return run.batches.every(({inline})=>inline && blocks.some(block=>
+    block.n===inline.n && block.body.slice(0,12000)===inline.body));
+}
 function omniCommitLineReply(arg,msg,text,key) {
   if(t.unloading || t.backendSettings?.card?.power===false){omniCancelKeywordRun();return false;}
   const characterId=String(arg.char?.chaId || arg.char?.id || ''),chatId=String(arg.chat?.id || arg.chat?.chatId || '');
   const id=String(msg.chatId || msg.id || '');
   let run=omniKeywordRun;
   if(!id || !characterId || !chatId)return false;
-  if(run?.identity && (run.identity.scope.characterId!==characterId || run.identity.scope.chatId!==chatId || run.identity.id!==id))return false;
+  const live=run?.identity;
+  if(live && (live.scope.characterId!==characterId || live.scope.chatId!==chatId ||
+    (live.id!==id && !omniMatchesInlineOutput(run,live,arg.chat,arg.messageIndex,text))))return false;
   if(run && run.mode!==omniStreamMode(t.backendSettings?.card)){omniCancelKeywordRun(run);run=null;}
   if(!run)omniKeywordRun=run=omniNewKeywordRun();
   // Short replies (or a final burst before the scan window) have no captured
@@ -53,11 +63,13 @@ function omniCommitLineReply(arg,msg,text,key) {
     if(run.cancelled || t.unloading)return;
     const accepted=run.batches.filter((batch,i)=>batch.payload && targets[i]);
     if(!accepted.length)return;
-    if(targets.some(target=>target && (target.scope.characterId!==characterId || target.scope.chatId!==chatId || target.id!==id))) {
+    if(targets.some(target=>target && (target.scope.characterId!==characterId || target.scope.chatId!==chatId ||
+      (target.id!==id && target.id!==live?.id)))) {
       omniCancelKeywordRun(run);return;
     }
     const result=await K('/v1/jobs/commit-output',{method:'POST',body:{...accepted[0].payload,
-      job_ids:accepted.map(batch=>batch.jobId),message_index:arg.messageIndex,assistant_text:text,content_hash:ye(text)}});
+      job_ids:accepted.map(batch=>batch.jobId),...(run.inlineMode?{output_message_id:id}:{}),
+      message_index:arg.messageIndex,assistant_text:text,content_hash:ye(text)}});
     if(!result?.ok)throw Error(result?.error?.message || '줄 단위 이미지 부착 실패');
     run.committed=true;
     omniPollLineJobs(run.identity.scope.sessionId,result.job_ids || accepted.map(batch=>batch.jobId),ye(text),run);

@@ -291,7 +291,7 @@ export function jobChatTarget(request: {
   assistant_text?: string;
   stream_line_start?: unknown;
   stream_line_end?: unknown;
-}): { charIndex: number; chatIndex: number; messageIndex: number; analysisLines?: boolean; hostMessageId?: string; expectedPrefix?: string } {
+}): MessageTarget & { analysisLines?: boolean; expectedPrefix?: string } {
   return {
     analysisLines: request.analysis_lines === true,
     hostMessageId: request.host_message_id,
@@ -462,7 +462,10 @@ export async function clearJobSpinners(opts:ReturnType<typeof jobChatTarget> & {
 }
 
 
-type MessageTarget = { charIndex: number; chatIndex: number; messageIndex: number; hostMessageId?: string };
+type MessageTarget = {
+  charIndex: number; chatIndex: number; messageIndex: number; hostMessageId?: string;
+  inlineReply?: { chatId: string; savedBody: string; bind: (id: string, index: number) => void };
+};
 async function rewriteMessage(target: MessageTarget, change: (body: string) => string, expected?: string, scrollSlot?: { waitId: string; cardId: string }): Promise<boolean> {
   const loaded = await loadTargetChat(target.charIndex, target.chatIndex); if (!loaded) return false;
   const msg = chatMessageList(loaded.chat)[target.messageIndex]; if (!msg) return false;
@@ -476,26 +479,50 @@ async function rewriteMessage(target: MessageTarget, change: (body: string) => s
   return true;
 }
 
-/**
- * Streaming tags: the message is found by its id (a deleted earlier message
- * shifts the index), and a write that crossed another save re-reads and applies
- * `change` again instead of giving up. `change` must be safe to run twice.
- */
+// Stable IDs survive edits and shifted indices. A newly assigned ID must still
+// identify the unique saved reply at its known position, never just the last row.
+function locateReply(target: MessageTarget, chat: Record<string, unknown>) {
+  const rows = chatMessageList(chat);
+  const idOf = (row: Record<string, unknown>) => String(row.chatId || row.id || '');
+  const binding = target.inlineReply;
+  let index = target.hostMessageId ? rows.findIndex(row => idOf(row) === target.hostMessageId) : target.messageIndex;
+  if (!binding) return rows[index] ? { index, msg: rows[index] } : undefined;
+  if (String(chat.id || chat.chatId || '') !== binding.chatId) return;
+  if (index < 0) {
+    index = target.messageIndex;
+    if (!binding.savedBody || !rows[index] || messageBody(rows[index]) !== binding.savedBody ||
+        rows.some((row, i) => i !== index && messageBody(row) === binding.savedBody)) return;
+  }
+  const row = rows[index];
+  if (!row || !idOf(row) || !['char','assistant','bot'].includes(String(row.role))) return;
+  if (target.hostMessageId !== idOf(row) || target.messageIndex !== index) {
+    target.hostMessageId = idOf(row);
+    target.messageIndex = index;
+    binding.bind(target.hostMessageId, index);
+  }
+  return { index, msg: row };
+}
+
+/** Retry a concurrent edit with a fresh read. `change` must be safe to run twice. */
 export async function rewriteMessageById(target: MessageTarget, change: (body: string) => string): Promise<boolean> {
   for (let attempt = 1; ; attempt++) {
     const loaded = await loadTargetChat(target.charIndex, target.chatIndex); if (!loaded) return false;
-    const messages = chatMessageList(loaded.chat);
-    const index = target.hostMessageId ? messages.findIndex(msg => String(msg.chatId || msg.id || '') === target.hostMessageId) : target.messageIndex;
-    const msg = messages[index]; if (!msg) return false;
+    const match = locateReply(target, loaded.chat); if (!match) return false;
+    const { index, msg } = match;
     const previousBody = messageBody(msg), next = change(previousBody);
+    if (target.inlineReply) target.inlineReply.savedBody = previousBody;
     if (next === previousBody) return true;
     setMessageBody(msg, next);
     try {
       await writeChat(loaded.host, target.charIndex, target.chatIndex, loaded.chat, { messageIndex: index, previousBody });
-      return true;
     } catch (error) {
       if (attempt >= 3 || !/changed during bake/.test(String((error as Error)?.message))) throw error;
+      continue;
     }
+    if (!target.inlineReply) return true;
+    target.inlineReply.savedBody = next;
+    const saved = await loadTargetChat(target.charIndex, target.chatIndex);
+    return !!saved && !!locateReply(target, saved.chat);
   }
 }
 /** One finished shot's bake token; empty when its asset is not there yet. */

@@ -2,6 +2,7 @@ import type { ApiResult, JobRequest } from '../core/types';
 import { risuHost } from '../core/host';
 import { analysisBody } from '../domain/prompt/message-body';
 import { streamLineRange } from '../domain/prompt/stream-lines';
+import { inlineShotBlocks } from '../domain/prompt/inline-shots';
 import { stripBakeTokens } from '../domain/chat-bake';
 import { getConfig, jobRunMeta, jobLlmControllers } from './context';
 import { StreamLineAttachments } from './stream-line-attachments';
@@ -10,6 +11,7 @@ import { replyBotBusy } from '../storage/current-bot';
 
 type Pending = {
   request: JobRequest;
+  streamMessageId: JobRequest['host_message_id'];
   committed: boolean;
   cancelled: boolean;
   ready: Promise<void>;
@@ -37,7 +39,7 @@ export function registerStreamJob(id: string, request: JobRequest): void {
   const siblings=sibling?.siblings ?? new Set<string>();siblings.add(id);
   const lineAttachments=streamLineRange(request) ? sibling?.lineAttachments ?? new StreamLineAttachments() : undefined;
   lineAttachments?.add(id);
-  pending.set(id, { request, committed: false, cancelled: false, ready, resolve, siblings,
+  pending.set(id, { request, streamMessageId:request.host_message_id, committed: false, cancelled: false, ready, resolve, siblings,
     closed:sibling?.closed ?? new Set(), cancelledReady, resolveCancelled, imageQueue:sibling?.imageQueue ?? new Map(),lineAttachments });
 }
 export function streamJob(id: string): Pending | undefined { return pending.get(id); }
@@ -108,8 +110,8 @@ export async function commitStreamOutput(input: Record<string, unknown>): Promis
   if(rows.some(value=>!value))return {ok:false,error:{code:'not_pending',message:'선행 묶음 작업을 찾을 수 없습니다.'}};
   const group=rows as Pending[];
   const request = row.request;
-  if (group.some(({request:r})=>input.stream_id!==r.stream_id || input.character_id!==r.character_id ||
-      input.chat_id!==r.chat_id || input.host_message_id!==r.host_message_id || r.session_id!==request.session_id)) {
+  if (group.some(({request:r,streamMessageId})=>input.stream_id!==r.stream_id || input.character_id!==r.character_id ||
+      input.chat_id!==r.chat_id || input.host_message_id!==streamMessageId || r.session_id!==request.session_id)) {
     return { ok: false, error: { code: 'identity_mismatch', message: '응답 대상이 일치하지 않습니다.' } };
   }
   if (input.cancel === true) { ids.forEach(cancelStreamJob); return { ok: true, cancelled: true }; }
@@ -118,20 +120,27 @@ export async function commitStreamOutput(input: Record<string, unknown>): Promis
   if (row.committed) return { ok: true, committed: true, job_id: id, job_ids: ids };
   replyBotBusy(String(request.character_id || ''));
   row.committing = (async () => {
-    // Streaming tags: the block is the slot, so the reply text is never compared,
-    // and the message is found by its id (Risu keeps it for the whole reply).
+    // The live ID identifies the jobs. The output event identifies the saved reply.
     const inline = !!row.lineAttachments && group.every(r=>Number.isInteger(r.request.inline_block));
     const host = risuHost();
     // The bot is read whole (every chat it has) only where it is checked: a streaming block is found by its message id.
     const character = inline ? null : await host?.getCharacterFromIndex?.(Number(request.char_index));
     const chat = await host?.getChatFromIndex?.(Number(request.char_index), Number(request.chat_index));
-    const index = inline ? (chat?.message ?? []).findIndex((m: { chatId?: unknown; id?: unknown } | null) => String(m?.chatId || m?.id || '') === request.host_message_id) : Number(input.message_index);
+    const outputId = inline ? String(input.output_message_id || row.streamMessageId || '') : row.streamMessageId;
+    const rows = chat?.message ?? [];
+    const findId = (id: string | undefined) => rows.findIndex((m: { chatId?: unknown; id?: unknown } | null) => String(m?.chatId || m?.id || '') === id);
+    const index = inline ? findId(outputId) : Number(input.message_index);
     const msg = Number.isInteger(index) && index >= 0 ? chat?.message?.[index] : null;
     const body = String(msg?.data ?? '');
-    if (group.some(r=>r.cancelled) || getConfig().card.power === false || !msg || !inline && (
-        String(character?.chaId || character?.id || '') !== request.character_id ||
+    const rotated = inline && outputId !== row.streamMessageId;
+    const blocks = rotated ? inlineShotBlocks(body) : [];
+    const wrongReply = rotated && (index !== Number(input.message_index) || findId(row.streamMessageId) >= 0 ||
+      body !== input.assistant_text || group.some(({request:r}) => !r.inline_body ||
+        !blocks.some(block => block.n === r.inline_block && block.body.slice(0,12000) === r.inline_body)));
+    if (group.some(r=>r.cancelled) || getConfig().card.power === false || !msg || wrongReply ||
         !['char','assistant','bot'].includes(String(msg.role)) ||
-        String(chat?.id || chat?.chatId || '') !== request.chat_id ||
+        String(chat?.id || chat?.chatId || '') !== request.chat_id || !inline && (
+        String(character?.chaId || character?.id || '') !== request.character_id ||
         String(msg.chatId || msg.id || '') !== request.host_message_id ||
         body !== String(input.assistant_text ?? '') ||
         group.some(r=>!streamLineRange(r.request) && !analysisBody(stripBakeTokens(body)).startsWith(String(r.request.assistant_text || ''))))) {
@@ -149,7 +158,19 @@ export async function commitStreamOutput(input: Record<string, unknown>): Promis
     // Ready plans attach now; all remaining taggers share the second placement.
     if(row.lineAttachments) {
       const expected=analysisBody(stripBakeTokens(body));
-      try {await row.lineAttachments.insert(ids,inline ? jobChatTarget(request) : {...jobChatTarget(request),expectedPrefix:expected},async()=>{
+      const target = jobChatTarget(request);
+      if (inline && outputId) {
+        const bind = (id: string, position: number) => group.forEach((entry,i)=>{
+          entry.request.host_message_id=id;
+          entry.request.message_index=position;
+          const meta=jobRunMeta.get(ids[i]);
+          if(meta){meta.hostMessageId=id;meta.messageIndex=position;}
+        });
+        target.hostMessageId=outputId;
+        target.inlineReply={chatId:String(request.chat_id),savedBody:body,bind};
+        bind(outputId,index);
+      } else target.expectedPrefix=expected;
+      try {await row.lineAttachments.insert(ids,target,async()=>{
         if(inline) {
           if(!group.some(r=>r.cancelled) && getConfig().card.power!==false)return;
           ids.forEach(cancelStreamJob);

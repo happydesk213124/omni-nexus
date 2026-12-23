@@ -81,7 +81,12 @@ async function omniEndWithoutOutput(run) {
       omniArmKeywordExpiry(run,Math.min(OMNI_QUIET_MS*2**run.stalls,30000));return;
     }
     const messages=Array.isArray(chat.message)?chat.message:[];
-    const index=messages.findIndex(msg=>String(msg?.chatId || msg?.id || '')===identity.id);
+    let index=messages.findIndex(msg=>String(msg?.chatId || msg?.id || '')===identity.id);
+    if(index<0 && run.inlineMode) {
+      const candidate=messages[identity.index];
+      if(candidate && isSelectedCharRole(candidate.role) && (candidate.chatId || candidate.id) &&
+        omniMatchesInlineOutput(run,identity,chat,identity.index,String(candidate.data ?? candidate.content ?? '')))index=identity.index;
+    }
     if(index<0){omniCancelKeywordRun(run);return;}
     if(!run.endSeenAt){run.endSeenAt=Date.now();omniArmKeywordExpiry(run,OMNI_END_GRACE_MS);return;}
     const msg=messages[index],text=String(msg.data ?? msg.content ?? '');
@@ -89,7 +94,7 @@ async function omniEndWithoutOutput(run) {
     const committed=omniCommitStreamReply({char:{chaId:characterId},chat,characterIndex:charIndex,chatIndex,messageIndex:index},msg,text);
     if(!committed){omniCancelKeywordRun(run);return;}
     void omniStreamScrollEnd();
-    omniEndedReplies.add(characterId+'|'+chatId+'|'+identity.id);
+    omniEndedReplies.add(characterId+'|'+chatId+'|'+String(msg.chatId || msg.id));
     if(omniEndedReplies.size>64)omniEndedReplies.delete(omniEndedReplies.values().next().value);
   } catch(error) {
     y('warn','stream.end.check',String(error));omniCancelKeywordRun(run);
