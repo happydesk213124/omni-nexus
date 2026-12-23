@@ -105,9 +105,9 @@ test('chat ♪ / ▶ play their cue; the TTS list carries the cues and reading p
     // The track a [[bgm:…]] cue on screen would play is fetched ahead, before reading reaches it.
     await page.waitForFunction(() => window.prefetched.includes('cafe'), undefined, { timeout: 5000 });
     // The viewer list: ♪ row, the lines, the ▶ row between them. The effect-only line is not read.
+    await page.locator('[data-tts-control="list"]').click();
     await page.waitForFunction(() => window.omniTts.list.length === 4);
     assert.deepEqual(await page.evaluate(() => window.omniTts.list.map(r => r.segment.kind)), ['bgm', 'dialogue', 'sfx', 'dialogue']);
-    await page.locator('[data-tts-control="list"]').click();
     await page.waitForFunction(() => document.querySelectorAll('[data-tts-control^="line-"]').length === 4);
     assert.deepEqual(await page.locator('[data-tts-control^="line-"]').allTextContents(), ['♪BGM · calm, cafe, slow', '하린: 문 열어.calm', '▶효과음 · 쾅', '하린: 왔다!happy']);
 

@@ -52,8 +52,7 @@ function soundCues(): TtsSoundCues | undefined {
 const soundOn = () => !!soundCues();
 /** Messages a scan reads at once: their calls cross the bridge back to back, a wave never holding Risu long. */
 const SCAN_WAVE = 8;
-// While a reply streams: how long after a line of it ends that reply is read, and how seldom a scroll asks for it.
-const STREAM_LINE_MS = 200, STREAM_SCROLL_MS = 1500;
+const STREAM_LINE_MS = 200;
 function requests(context: TtsChatContext, index: number): TtsRequest[] {
   const message = context.messages[index]; if (!message || message.role !== 'char') return [];
   const source = String(message.data || '');
@@ -125,9 +124,9 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
   // with the next chunk, and hiding each one again let it flash each time). `busyBgm`: the ♪ whose track is fetched.
   let places = new Map<string,Place>(), deadPlaces: Place[] = [], busyBgm: Place | null = null, streamNumbered = false;
   // For the scans of the reply being written alone (scanOnce): whether the chat on screen is the one streaming, the
-  // chat whose every message a scan has read, the message the list read was taken from, how far the reply had come
+  // chat whose every message a scan has read, whether a user asked for the nearest message, how far the reply had come
   // at the last scan, and whether the scan that is due, or was asked for while one ran, may be such a one.
-  let streamShown = false, scannedScope = '', readingAt = -1, scannedProgress = '', timerStreamOnly = false, wholeDue = false;
+  let streamShown = false, scannedScope = '', readingDue = false, scannedProgress = '', timerStreamOnly = false, wholeDue = false;
   let markRule: SafeElement | null = null, markCss = '';
   const markOf = (place: Place, state: ControlState): string => place.n[0] === 's' ? soundStateCss(placeSelector(place), 'sfx', state) : place.n[0] === 'b' ? soundStateCss(placeSelector(place), 'bgm', state) : ttsStateCss(placeSelector(place), state);
   /**
@@ -289,34 +288,24 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
     bindings.set(key,b);
     return key;
   };
-  /**
-   * `streamOnly`: asked for by a line of the reply being written coming to its end. While a reply streams nothing
-   * else in the chat changes, and every scan (one a second) asked every button on screen again, the settled messages'
-   * too: whether it was held, folded, where it was, some two thousand calls a second in a long chat, in front of
-   * Risu's own drawing of the reply. Such a scan reads that one message, and when its buttons are numbered, its
-   * markup alone. It is a whole scan all the same when the chat on screen is not the one streaming, or has had none.
-   */
-  /**
-   * The open chat. Kept from the last read while the watched screen has not changed (tts-context.ts `settled`): a
-   * scroll come to rest, a tap on ▶ and a reply's end each copied every message of the chat over Risu's bridge again.
-   * The screen is looked at first: a remounted one (another bot or chat) gets its own watcher, and the kept read goes.
-   */
+  // Reuse the chat while its watched screen stays mounted. Only a play/list request needs line geometry.
+  let lastReply: { index: number; text: string; streaming: boolean } | undefined;
   const openChat = async (): Promise<TtsChatContext> => { await watchChat(); return currentTtsContext({ chatOnly: true, settled: true }); };
-  const scanOnce = async (streamOnly = false) => {
+  const scanOnce = async (streamOnly: boolean, findReading: boolean) => {
     try {
       if (disposed || !active()) return;
       scannedProgress = streamProgress();
       // A remounted chat screen (another bot or chat) gets its own watcher.
-      const context = await openChat().catch(()=>null); if(!context){popup.chatVisible(false);bootstrap();return;} omniTts.setContext(context);
-      if (context.scope !== lastScope) { if (lastScope) popup.reset(); lastScope = context.scope; lastPrefetch = ''; }
-      const live = new Set<string>(), nearby: {distance:number;request:TtsRequest}[] = [];
+      const context = await openChat().catch(()=>null); if(!context){if(findReading)omniTts.reading([]);popup.chatVisible(false);bootstrap();return;} omniTts.setContext(context);
+      if (context.scope !== lastScope) { if (lastScope) popup.reset(); lastScope = context.scope; lastPrefetch = ''; lastReply = undefined; }
+      const live = new Set<string>();
+      let nearest = -1, distance = Infinity;
       const perMessage = new Map<number,TtsRequest[]>();
       // The reply being written: only its finished lines may be voiced ahead.
       const streamingIndex = context.chat.isStreaming === true ? context.messages.length - 1 : -1;
       streamShown = streamingIndex >= 0;
       const only = streamOnly && streamShown && scannedScope === context.scope;
-      const height = only ? 0 : await doc.clientHeight();
-      const unsettled = new Set<TtsRequest>();
+      const height = findReading ? await doc.clientHeight() : 0;
       // The other messages keep what the last scan found of them.
       const nextPlaces = new Map<string,Place>(only ? [...places].filter(([, place]) => place.message !== streamingIndex) : []), nextDead: Place[] = [];
       if (streamingIndex < 0) streamNumbered = false;
@@ -348,10 +337,6 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
           const index = chatIndexOf(html);
           const list = Number.isInteger(index) ? perMessage.get(index) ?? requests(context,index) : [];
           if (Number.isInteger(index)) perMessage.set(index,list);
-          if (index === streamingIndex) {
-            const settled = new Set(settledWhileStreaming(list, String(context.messages[index]?.data ?? '')));
-            for (const request of list) if (!settled.has(request)) unsettled.add(request);
-          }
           const counted = told || (Number.isInteger(index) && lineNumbers.length === nodes.length && soundMarks.length === sounds.length && numberedAll([...lineNumbers, ...soundMarks.map(mark => mark.n)]));
           // The reply being written is drawn again with every chunk: a node of it bound now is gone before the next
           // scan, and each scan bound them all again (two calls a button, a second apart, for as long as it streamed).
@@ -400,13 +385,14 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
               control = b.node;
             }
             try {
-              // A line inside a folded <details> is not on screen and stays out of
-              // the list. Our absolutely placed control still reports a box there,
-              // so ask about the fold itself; a zero box covers other hidden panes.
-              const [folded, rect] = await Promise.all([control.matches('details:not([open]) > :not(summary), details:not([open]) > :not(summary) *'), control.getBoundingClientRect()]);
-              if (folded || !rect.width || !rect.height) return;
+              if (await control.matches('details:not([open]) > :not(summary), details:not([open]) > :not(summary) *')) return;
+              if (findReading) {
+                const rect = await control.getBoundingClientRect();
+                if (!rect.width || !rect.height) return;
+                const delta = Math.abs(rect.top + rect.height / 2 - height / 2);
+                if (delta < distance) { distance = delta; nearest = index; }
+              }
               shown.add(request);
-              nearby.push({distance:Math.abs(rect.top+rect.height/2-height/2),request});
             } finally { if (unbound) await releaseHost(node); }
           }));
           // Cues keep their place among the lines that are on screen.
@@ -432,22 +418,22 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
       if (!only) for (const node of await safeArray(await doc.querySelectorAll('[data-omnitts-image] [data-omnitts-play],[x-omnitts-image] [x-omnitts-play]'))) live.add(await bind(node, true));
       // Of the reply alone, only its own are let go: one held from a draft of it that was written over.
       for (const [key,b] of bindings) if (!live.has(key) && (!only || b.message === streamingIndex)) { await releaseHost(b.node);for (const chip of b.chips){await chip.stop?.();await releaseHost(chip.node);} bindings.delete(key); }
-      nearby.sort((a,b)=>a.distance-b.distance);
-      if (only) {
-        // Where the view is was not asked: the list read stays the last scan's, and grows when that was this reply.
-        if (readingAt === streamingIndex && ttsData().settings.enabled) omniTts.reading(anchored.get(streamingIndex) || []);
-      } else {
-        const reading=nearby[0]?.request;
-        readingAt=reading?[...anchored.entries()].find(([,list])=>list.includes(reading))?.[0] ?? -1:-1;
-        let readingList=anchored.get(readingAt)||[];
-        if(!lines){
-          // A freshly installed display module may not have re-rendered Risu's
-          // existing messages yet. The viewer can still read the original reply.
-          const chat=await doc.querySelector('.default-chat-screen');
-          try{popup.chatVisible(!!chat);if(chat&&await chat.clientHeight()>0){let index=context.messages.length-1;while(index>=0&&context.messages[index].role!=='char')index--;readingList=requests(context,index);}}finally{await releaseHost(chat);}
+      if (!only) {
+        let readingList = anchored.get(nearest) || [];
+        if (!lines) {
+          // Before the display module has drawn its buttons the original reply is still readable.
+          const chat = await doc.querySelector('.default-chat-screen');
+          try {
+            popup.chatVisible(!!chat);
+            if (findReading && chat && await chat.clientHeight() > 0) {
+              let index = context.messages.length - 1;
+              while (index >= 0 && context.messages[index]?.role !== 'char') index--;
+              readingList = requests(context, index);
+            }
+          } finally { await releaseHost(chat); }
           bootstrap();
-        }else { popup.chatVisible(true); bootAttempts=8; }
-        if (ttsData().settings.enabled) omniTts.reading(readingList);
+        } else { popup.chatVisible(true); bootAttempts = 8; }
+        if (findReading && !disposed && ttsData().settings.enabled) omniTts.reading(readingList);
         scannedScope = context.scope;
       }
       // A message not saved yet may have no id of its own (requests() then names it by its text, which grows with
@@ -457,25 +443,42 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
       if (playing) for (const [key, place] of places) if (place.message === streamingIndex && key.startsWith(`${playing}\t`) && !nextPlaces.has(key)) nextPlaces.set(key, place);
       places = nextPlaces; deadPlaces = nextDead;
       await syncState();
-      // The line still being written changes with every chunk: it is made once, after the reply ends.
-      // Of the reply alone: its first finished lines, where reading it starts. (The newest ones, taken at every line,
-      // voiced the whole reply as it was written, heard or not.)
-      const ahead = ttsData().settings.prefetch;
-      const selected = only ? (anchored.get(streamingIndex) || []).filter(request => !unsettled.has(request) && !isSoundSegment(request.segment)).slice(0, ahead)
-        : nearby.filter(row=>!unsettled.has(row.request)).slice(0,ahead).map(row=>row.request);
-      const fingerprint=JSON.stringify([context.scope,selected.map(r=>[r.messageId,r.segment.id,r.segment.text])]);
-      // 옴니 뷰어 open over the chat voices what is read there; asking here would cancel that for lines hidden behind it.
-      if (!ttsData().settings.enabled || viewerCovering()) lastPrefetch='';
-      else if (fingerprint !== lastPrefetch) { lastPrefetch=fingerprint; void omniTts.prefetch(selected); }
-    } catch (error) { if (ttsData().settings.enabled) console.warn('OmniTTS chat scan',error); }
+      // Warm completed lines of an incoming reply by message index. Opening an existing chat or
+      // rendering older history must not turn into paid synthesis of whatever is visible.
+      const index = context.messages.length - 1, tail = context.messages[index];
+      const text = String(tail?.data ?? '');
+      const incoming = streamShown || (lastReply && (index > lastReply.index ||
+        (index === lastReply.index && (lastReply.streaming || text !== lastReply.text))));
+      const rows = anchored.get(index);
+      if (incoming && tail?.role === 'char' && !rows?.length) return; // wait for its controls
+      lastReply = { index, text, streaming: streamShown };
+      const { enabled, prefetch } = ttsData().settings;
+      if (!incoming || !rows || !enabled || !prefetch || disposed || viewerCovering()) return;
+      const selected = (streamShown ? settledWhileStreaming(rows, text) : rows)
+        .filter(r => !isSoundSegment(r.segment)).slice(0, prefetch);
+      const fingerprint = JSON.stringify(selected.map(r => [r.messageId, r.segment.id, r.segment.text]));
+      if (selected.length && fingerprint !== lastPrefetch) { lastPrefetch = fingerprint; void omniTts.prefetch(selected); }
+    } catch (error) {
+      if (findReading) omniTts.reading([]);
+      if (ttsData().settings.enabled) console.warn('OmniTTS chat scan',error);
+    }
   };
-  // A whole scan unless told otherwise (a tap, a setting, the reply's end); one asked for while another runs is kept.
+  // A user request arriving in the middle of a background scan needs its own full pass before play.
   const requestScan = (streamOnly = false): Promise<void> => {
     if (!streamOnly) wholeDue = true;
     if (scanTask) { again = true; return scanTask; }
-    scanTask = (async () => { try { do { again = false; const whole = wholeDue; wholeDue = false; await scanOnce(!whole); } while (again && !disposed); } finally { scanTask = undefined; } })();
+    scanTask = (async () => {
+      try {
+        do {
+          const whole = wholeDue, findReading = readingDue;
+          again = wholeDue = readingDue = false;
+          await scanOnce(!whole, findReading);
+        } while (again && !disposed);
+      } finally { scanTask = undefined; }
+    })();
     return scanTask;
   };
+  const refreshReading = () => { readingDue = true; return requestScan(); };
   // While either floating viewer is dragged no scan runs; it waits for the drop.
   const dragging = () => Reflect.get(globalThis,'__OMNI_VIEWER_DRAGGING__') === true;
   // Nor while a scroll hold is putting the view back: a scan reads every message on
@@ -725,16 +728,6 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
     else if(!wanted&&hoverId){const id=hoverId;hoverId='';await doc.removeEventListener('mouseover',id);}
   });
   await syncHover();
-  // A scroll is read once it stops: a scan every 0.4 s while it lasted read every message on screen, its calls queued
-  // with the scroll's own frames. (A scan due for another reason waits for the stop too.)
-  // While a reply is written the view follows it, a scroll with every chunk: each put the scan off and then asked
-  // for a whole one. Then it asks for the reply's own, seldom: that one finds a chat that is no longer the one
-  // streaming (another was opened) and reads it whole.
-  await listen('scroll',()=>{
-    // (Only when a line of it has ended since the last look: the view follows the reply, a scroll with every chunk.)
-    if(replyStreamingNow()&&streamShown){if(streamProgress()!==scannedProgress)schedule(STREAM_SCROLL_MS,true);return;}
-    if(timer){clearTimeout(timer);timer=undefined;}schedule(300);
-  },{capture:true,passive:true});
   // The TTS window's own place, panel, folding, volume and speed change no line, binding or prefetch: the window
   // repaints for them itself (host-viewer.ts listens too). Each of them (every drag of the window, every step of its
   // volume) read the whole chat again before.
@@ -751,7 +744,14 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
   let spoken: TtsRequest | undefined;
   const unsubscribeState=omniTts.subscribe(()=>{
     const playing = omniTts.player.status === 'playing' ? omniTts.current : undefined;
-    if (playing && spoken !== playing) popup.show(playing);
+    if (playing && spoken !== playing) {
+      popup.show(playing);
+      // Start the foreground line first. Only warm the following lines of that same reply.
+      if (!viewerCovering() && !playing.context.chat.isStreaming && ttsData().settings.prefetch) {
+        const rows = omniTts.list, index = rows.indexOf(playing);
+        if (index >= 0 && index + 1 < rows.length) void omniTts.prefetch(rows.slice(index + 1));
+      }
+    }
     spoken = playing;
     void syncState().catch(error=>console.warn('OmniTTS playing state',error));});
   // The viewer closed: the chat as it is now, and the line playing marked.
@@ -806,7 +806,7 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
     } finally { await releaseHost(screen); await releaseHost(found); }
   };
   await syncVisibility().catch(error=>console.warn('OmniTTS button visibility',error));
-  const viewer=await installTtsViewer(doc,revealInChat);flash=viewer.flash;await requestScan();
+  const viewer=await installTtsViewer(doc,revealInChat,refreshReading);flash=viewer.flash;await requestScan();
   return async()=>{disposed=true;await stopDirect?.();popup.dispose();await syncNarrationRule().catch(()=>{});await dropMark().catch(()=>{});await syncHover().catch(()=>{});inputEpoch++;clearTimeout(timer);unsubscribe();unsubscribeSound();unsubscribeState();unsubscribeScreen();unsubscribeUncovered();omniTts.stop();for(const watcher of watchers.splice(0))await disconnectHost(watcher);for(const e of events)await doc.removeEventListener(e.type,e.id,e.options);await removeChatOutputListener(output);for(const b of bindings.values()){await releaseHost(b.node);for(const c of b.chips){await c.stop?.();await releaseHost(c.node);}}bindings.clear();await viewer.dispose();
     // The screens it watched are marked so: unmarked, the next time it is put up watches them again.
     for(const screen of await safeArray(await doc.querySelectorAll(`[x-omnitts-watched="${watchMark}"]`))){await screen.setAttribute('x-omnitts-watched','0').catch(()=>{});await releaseHost(screen);}

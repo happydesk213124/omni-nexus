@@ -33,7 +33,7 @@ const LINE_STYLE='backdrop-filter:none!important;-webkit-backdrop-filter:none!im
 let alone = false;
 export function ttsWindowAlone(on: boolean): void { alone = on; }
 
-export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Promise<void> = async () => {}): Promise<{dispose:()=>Promise<void>;flash:(message:string)=>void}> {
+export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Promise<void>, refreshReading: () => Promise<void>): Promise<{dispose:()=>Promise<void>;flash:(message:string)=>void}> {
   const body = await doc.querySelector('body'); if (!body) return {dispose:async()=>{},flash:()=>{}};
   await omniSound.init().catch(error=>console.warn('OmniSound',error));
   const bgmOpen=()=>{try{return soundData().settings.viewerBgm;}catch{return false;}};
@@ -80,6 +80,15 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
   // one line on a phone; 인물 is left out there, the deck has its own 인물 card right below.
   const LIST_ICON = 'M9 6h11 M9 12h11 M9 18h11 M4.5 6h.01 M4.5 12h.01 M4.5 18h.01', SETTINGS_ICON = 'M4 7h10 M18 7h2 M4 17h4 M12 17h8 M16 5v4 M10 15v4';
   const glyph = (d:string) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block;margin:auto" aria-hidden="true"><path d="${d}"/></svg>`;
+  const togglePlay = () => {
+    if (omniTts.player.status === 'playing') return omniTts.pause();
+    if (omniTts.player.status === 'paused' && omniTts.player.ready) return omniTts.player.resume();
+    const reservation = omniTts.reservePlayback();
+    return withTtsAudio(async () => {
+      await refreshReading();
+      if (!disposed && omniTts.playbackReserved(reservation)) await omniTts.replay(reservation);
+    }, reservation);
+  };
   const act = (f:()=>unknown) => { try { Promise.resolve(f()).catch(error=>omniTts.report(error)); } catch(error) { omniTts.report(error); } };
   const control = (id:string,label:string,title:string,active=false) => `<button data-tts-control="${id}" title="${title}" aria-label="${title}" style="backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none;text-shadow:none;transition:none;color:${active?'var(--nx-accent-ink,#eee)':'var(--nx-text,#eee)'};background:${active?'var(--nx-accent,#7132f599)':'var(--nx-panel2,#11182780)'};border:1px solid var(--nx-line,#ffffff18);border-radius:8px;min-width:36px;min-height:36px;padding:5px;cursor:pointer">${label}</button>`;
   const paint=async()=>{
@@ -150,13 +159,20 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
         await omniSound.play(item);await paint();
       });
       await bind('bgm-volume',()=>{});await bind('bgm-duck',()=>{});await bind('bgm-follow',()=>updateSoundSettings({listBgm:!soundData().settings.listBgm}));await bind('narration',()=>updateTtsSettings({narration:!ttsData().settings.narration}));await bind('continuous',()=>updateTtsSettings({continuous:!ttsData().settings.continuous}));
-      for(const name of ['audio','list'] as const)await bind(name,()=>{const open=ttsData().settings.panel==='cache'?'audio':ttsData().settings.panel,shown=open===name&&!picking;bgmPicking=false;return shown?updateTtsSettings({panel:''}):open===name?paint():updateTtsSettings({panel:name});});
+      for (const name of ['audio','list'] as const) await bind(name, async () => {
+        const open = ttsData().settings.panel === 'cache' ? 'audio' : ttsData().settings.panel;
+        const shown = open === name && !picking;
+        bgmPicking = false;
+        if (shown) return updateTtsSettings({panel:''});
+        if (name === 'list') await refreshReading();
+        if (!disposed) return open === name ? paint() : updateTtsSettings({panel:name});
+      });
       // 👨‍👩‍👧‍👦: TTS 캐릭터 with this message's people searched, as 옴니 뷰어's.
       await bind('people',async()=>{const names=await readingPeople();const ui2=Reflect.get(globalThis,'__OMNI_UI2_OPEN__');if(typeof ui2==='function'&&await (ui2 as (spec:{place:string;person?:string;tab?:number})=>Promise<boolean>)(names.length===1?{place:'chars',person:names[0],tab:2}:{place:'chars'}))return;setSoundPage('people');focusSoundPanel('tts-characters',names.join(', '));await openTtsSettings();});
       await bind('locate',async()=>{locating=true;void revealInChat().catch(error=>omniTts.report(error));if(ttsData().settings.panel!=='list')await updateTtsSettings({panel:'list'});else{stateSignature='';await paintState();}});
       await bind('regenerate',()=>withTtsAudio(()=>omniTts.regenerate()));
       await bind('stop',()=>omniTts.stop());await bind('previous',()=>withTtsAudio(()=>omniTts.next(-1)));await bind('next',()=>withTtsAudio(()=>omniTts.next(1)));
-      await bind('play',()=>{if(omniTts.player.status==='playing')return omniTts.pause();if(omniTts.player.status==='paused'&&omniTts.player.ready)return omniTts.player.resume();return withTtsAudio(()=>omniTts.replay());});
+      await bind('play',togglePlay);
       // Only what is drawn is looked for: with the list folded every line of the chat was asked for (and found
       // nowhere), and the list being in the signature drew the whole window again at each line a reply finished.
       if(shownPanel==='audio')for(let i=0;i<s.rates.length;i++)await bind(`rate-${i}`,()=>updateTtsSettings({rate:s.rates[i]}));
@@ -178,7 +194,7 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
     const round='flex:none;width:30px;height:30px;border-radius:50%;border:0;padding:0;cursor:pointer;font:inherit;line-height:1;';
     await node.setInnerHTML(`<button data-tts-control="mini-play" aria-label="재생·일시정지" style="${round}background:${state==='playing'?'var(--nx-accent,#7132f599)':'var(--nx-panel2,#11182780)'};color:${state==='playing'?'var(--nx-accent-ink,#eee)':'var(--nx-text,#eee)'}">${state==='playing'?'Ⅱ':'▶'}</button><button data-tts-control="mini-line" aria-label="대사 열기" style="flex:1;min-width:0;height:30px;border:0;padding:0;background:none;cursor:pointer;font:inherit;color:var(--nx-mute,#9aa3b5);text-align:left;overflow:hidden">${current?lineHtml(current.segment):'대사'}</button>`);
     const bindMini=async(id:string,run:()=>unknown)=>{const found=await node.querySelector(`[data-tts-control="${id}"]`);if(found){miniActions.set(id,{node:found,run});await wireButton(found,id,run);}};
-    await bindMini('mini-play',()=>{if(omniTts.player.status==='playing')return omniTts.pause();if(omniTts.player.status==='paused'&&omniTts.player.ready)return omniTts.player.resume();return withTtsAudio(()=>omniTts.replay());});
+    await bindMini('mini-play',togglePlay);
     await bindMini('mini-line',()=>deckSlots()?.toggle('voice'));
   }
   async function paintState(): Promise<void> {
@@ -358,7 +374,11 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
   const bgmOn=()=>{try{return soundData().settings.bgmEnabled===true;}catch{return false;}};
   const unsubscribeScreenSetting=subscribeTts(syncScreenWatch),unsubscribeScreenSound=subscribeSound(syncScreenWatch);
   // The deck came, went, or opened another card: what was painted in the place left is let go, and it is painted anew.
+  let voiceOpen = false;
   const retarget=async()=>{
+    const nowOpen = !!deckSlots() && deckCard() === 'voice';
+    if (nowOpen && !voiceOpen && ttsData().settings.panel === 'list') act(refreshReading);
+    voiceOpen = nowOpen;
     const next=deckSlots()?.card??own;
     if(next!==viewer){
       for(const action of actions.values())await forgetButton(action.node);actions.clear();

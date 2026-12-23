@@ -72,7 +72,8 @@ test('SafeDOM: no idle screen reads with TTS enabled or disabled; replacement wa
     await page.waitForTimeout(600);
     const up=await onPage();
     assert.equal(up.watching,2,'message and layout watches');assert.equal(up.output,1);assert.equal(up.watched,1);
-    assert.ok(up.heard.includes('click')&&up.heard.includes('scroll'),'and its taps and scrolls heard');
+    assert.ok(up.heard.includes('click'),'chat taps are heard');
+    assert.equal(up.heard.includes('scroll'),false,'TTS never subscribes to scroll events');
     assert.equal(up.heard.includes('mouseover'),false,'no mouseover is sent across the bridge unless hover play is on');
     await page.evaluate(async()=>{await window.updateTtsSettings({hoverPlay:true});});
     await page.waitForFunction(()=>[...window.heard.values()].includes('mouseover'));

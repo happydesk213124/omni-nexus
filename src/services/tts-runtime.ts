@@ -298,12 +298,12 @@ export class OmniTtsRuntime {
     catch (error) { this.report(error); }
     if (ticket === this.intent && ttsData().settings.continuous) await this.next(1, true);
   }
-  async replay(): Promise<void> {
+  async replay(reservation?: number): Promise<void> {
     const requests=this.readingSequence.length?this.readingSequence:this.sequence;
     const current=requests.findIndex(r=>r.messageId===this.current?.messageId&&r.segment.id===this.current.segment.id);
     const index=current>=0&&this.eligible(requests[current])?current:requests.findIndex(r=>this.eligible(r));
     if(index<0){this.report(new Error('현재 화면에 재생할 대사가 없습니다.'));return;}
-    await this.play(requests,index);
+    await this.play(requests,index,reservation);
   }
   /** Asks Fish for a new take of the current line instead of the cached clip. */
   async regenerate(): Promise<void> {

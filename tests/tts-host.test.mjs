@@ -36,7 +36,7 @@ async function exercise(direct){
         async scrollIntoView(o){window.scrolled=(window.scrolled||[]).concat(this.node.getAttribute('data-omnitts-kind')||this.node.tagName);this.node.scrollIntoView(o);}
         async clientHeight(){return this.node.clientHeight;}
         async clientWidth(){return this.node.clientWidth;}
-        async getBoundingClientRect(){return this.node.getBoundingClientRect().toJSON();}
+        async getBoundingClientRect(){if(this.node.matches('[data-omnitts-kind]'))window.lineRects=(window.lineRects||0)+1;return this.node.getBoundingClientRect().toJSON();}
         async addEventListener(type,fn,options){if(!['click','pointerenter','pointerdown','pointermove','pointerup','pointercancel','mouseover','keydown','scroll'].includes(type))throw Error('Unsupported host event '+type);const id=hostUUID();const cb=e=>fn({clientX:e.clientX,clientY:e.clientY,button:e.button,buttons:e.buttons,key:e.key});this.listeners.set(id,[type,cb,options]);(direct?this.node:document).addEventListener(type,cb,options);window.apiEvents.push(type);window.liveListeners.add(id);return id;}
         async removeEventListener(type,id){const x=this.listeners.get(id);if(x){(direct?this.node:document).removeEventListener(type,x[1],x[2]);this.listeners.delete(id);window.liveListeners.delete(id);}}
         async createElement(tag){if(!['div','button','style'].includes(tag))throw Error('Unsupported host element '+tag);return new Safe(document.createElement(tag));}
@@ -55,20 +55,46 @@ async function exercise(direct){
     if(direct)await page.evaluate(()=>window.installHostInput(false));
     await page.evaluate(async()=>{await window.loadTtsData();const d=window.ttsData();d.settings.translation.provider='off';d.settings.enabled=true;d.settings.autoAssign=false;d.settings.fish.key='test-key';d.settings.continuous=false;d.settings.inlineTags=false;d.characters=[{id:'h',scope:'global',name:'하린',surname:'',givenName:'하린',surnameAliases:[],givenAliases:[],triggers:['하린'],tags:[],gender:'female',voiceKey:d.voices[0].key,fishId:d.voices[0].fishId,fixed:false,gain:0}];await window.installTtsHost();await window.omniTts.player.unlock();window.played=[];});
     await page.evaluate(()=>window.contextReady=true);
-    await page.waitForFunction(()=>window.omniTts.list.length===1);
+    await page.locator('[x-omnitts-viewer]').waitFor();
+    assert.equal(await page.evaluate(()=>window.apiEvents.includes('scroll')),false,'even with speech enabled no scroll handler crosses the bridge');
     assert.equal(await page.locator('[x-omnitts-viewer]').isVisible(),true,'existing chat works on startup without leaving and reopening it');
     assert.equal(await page.evaluate(()=>window.omniTts.notice),'','temporarily unavailable chat IDs are normal startup state');
     assert.equal(await page.locator('[x-omni-toasts] [data-omni-toast="tts"]').isVisible(),false,'no toast is shown before a real synthesis request');
     // Module output: no ids, only a zero-width control after each rendered line.
     const tail=kind=>`<button data-omnitts-kind="${kind}" title="재생"></button>`;
     await page.evaluate(([dialogue,narration])=>{const style=document.createElement('style');style.textContent=window.TTS_MODULE_CSS;document.head.append(style);document.querySelector('.default-chat-screen').innerHTML=DOMPurify.sanitize(window.messages.map((m,i)=>`<div class="risu-chat" data-chat-index="${i}" data-chat-id="${m.chatId}"><div class="regex-quote-block" style="height:50px">“${m.data.match(/"(.*)"/)[1]}”${dialogue}</div>${i===2?`<div>[상태] 체력 99${narration}</div>`:''}</div>`).join(''));},[tail('dialogue'),tail('narration')]);
-    await page.waitForFunction(()=>window.requests.length===5,undefined,{timeout:12000});
+    await page.waitForFunction(()=>document.querySelector('[data-chat-index="7"] [data-omnitts-kind]').hasAttribute('x-omnitts-bound'));
     await page.waitForFunction(()=>document.querySelector('[data-chat-index="2"] [data-omnitts-kind="narration"]').style.display==='none');
     assert.equal(await page.locator('[data-chat-index="2"] [data-omnitts-kind="narration"]').isVisible(),false,'a line without a source segment keeps no visible control');
     assert.equal(await page.evaluate(()=>[...document.querySelectorAll('[data-omnitts-kind="dialogue"]')].every(n=>n.getAttribute('x-omnitts-bound')&&n.style.display!=='none')),true,'every rendered cue binds to its own source line');
-    assert.equal(await page.evaluate(()=>window.omniTts.list.length),1,'the viewer knows the visible message before a dialogue is clicked');
+    const center=i=>page.evaluate(i=>{
+      const chat=document.querySelector('.default-chat-screen');chat.style.transform='';
+      const rect=document.querySelector('[data-chat-index="'+i+'"] [data-omnitts-kind]').getBoundingClientRect();
+      chat.style.transform='translateY('+(innerHeight/2-rect.top-rect.height/2)+'px)';
+      for(let n=0;n<20;n++)document.dispatchEvent(new Event('scroll'));
+    },i);
+    await center(3);
+    await page.waitForTimeout(450);
+    assert.deepEqual(await page.evaluate(()=>[window.lineRects||0,window.requests.length]),[0,0],'binding and scrolling never measure or synthesize old dialogue');
+    const toggleList=page.locator('[data-tts-control="list"]');
+    await toggleList.click();
+    await page.waitForFunction(()=>window.omniTts.list[0]?.messageId==='m3');
+    assert.equal(await page.evaluate(()=>window.requests.length),0,'opening a list selects without synthesizing');
+    await toggleList.click();
+    await page.waitForFunction(()=>window.ttsData().settings.panel==='');
+    await center(5);
     await page.locator('[data-tts-control="play"]').click();
-    await page.waitForFunction(()=>window.omniTts.player.status==='loading');
+    await page.waitForFunction(()=>window.omniTts.player.status==='loading'&&window.requests.length===1);
+    assert.equal(await page.evaluate(()=>window.omniTts.current.messageId),'m5','play locates the newly centered message');
+    // A new reply still warms completed lines, with the foreground request sharing the same five slots.
+    await page.evaluate(tail=>{
+      const screen=document.querySelector('.default-chat-screen');screen.style.transform='';
+      const lines=window.messages.slice(0,7).map(m=>m.data);
+      window.messages.push({role:'char',chatId:'incoming',data:lines.join('\n')});
+      const el=document.createElement('div');el.className='risu-chat';el.dataset.chatIndex='8';
+      el.innerHTML=lines.map(line=>'<p>'+line+tail+'</p>').join('');screen.append(el);
+    },tail('dialogue'));
+    await page.waitForFunction(()=>window.requests.length===5,undefined,{timeout:12000});
     const controlsBefore=await page.evaluate(()=>({narration:window.ttsData().settings.narration,continuous:window.ttsData().settings.continuous,volume:window.ttsData().settings.volume,minimized:window.ttsData().settings.minimized}));
     await page.locator('[data-omnitts-kind="dialogue"]').nth(0).click();await page.locator('[data-omnitts-kind="dialogue"]').nth(1).click();
     await page.evaluate(()=>window.omniTts.stop());
@@ -81,6 +107,7 @@ async function exercise(direct){
     assert.equal(await page.locator('[x-omni-toasts] [data-omni-toast="tts"]').isVisible(),false,'setup notices must not become generation toasts');
     await page.evaluate(()=>window.omniTts.report(''));
     assert.equal(await page.evaluate(()=>window.peak),5);assert.deepEqual(await page.evaluate(()=>window.played),[]);
+    await page.evaluate(()=>{window.messages.pop();document.querySelector('[data-chat-index="8"]').remove();});
     const before=await page.evaluate(()=>window.requests.length);
     await page.locator('[data-omnitts-kind="dialogue"]').nth(7).click();await page.waitForFunction(()=>window.played.length===1,undefined,{timeout:12000});
     assert.equal(await page.evaluate(()=>window.requests.length),before);
@@ -149,8 +176,11 @@ async function exercise(direct){
     await page.waitForFunction(()=>document.querySelector('[x-omnitts-viewer]').style.display==='block');
     assert.equal(await page.evaluate(()=>window.omniTts.notice),'','native observer arrays must not cause a repeated error toast');
     await page.waitForTimeout(700); // let pending chat scans settle before faking a long list
-    await page.evaluate(()=>{window.omniTts.stop();const first=window.omniTts.list[0];window.omniTts.reading(Array.from({length:30},(_,i)=>({...first,segment:{...first.segment,id:String(i)}})));});
+    await page.evaluate(()=>window.omniTts.stop());
     await page.locator('[data-tts-control="list"]').click();
+    await page.waitForFunction(()=>window.ttsData().settings.panel==='list');
+    await page.evaluate(()=>{const first=window.omniTts.list[0];window.omniTts.reading(Array.from({length:30},(_,i)=>({...first,segment:{...first.segment,id:String(i)}})));});
+    await page.waitForFunction(()=>document.querySelectorAll('[data-tts-control^="line-"]').length===30);
     await page.waitForFunction(()=>!!document.querySelector('[data-tts-list-scroll]'));
     const beforeWheel=await page.locator('[data-tts-header]').boundingBox();
     const scroll=page.locator('[data-tts-list-scroll]');
@@ -373,7 +403,7 @@ async function exercise(direct){
     assert.equal(await page.evaluate(()=>window.outerReads),0,'chat changes during a scroll hold wait');
     await page.evaluate(()=>{window.scrollHeld=false;});
     await page.waitForFunction(()=>window.outerReads>0,undefined,{timeout:3000});
-    // A tap on the chat asks for no scan (a fold is heard by the watcher); a scroll is read once it stops.
+    // A tap on the chat asks for no scan (a fold is heard by the watcher); scrolling is ignored even after it stops.
     await page.waitForTimeout(600);
     await page.evaluate(()=>{window.outerReads=0;});
     await page.mouse.click(3,3);
@@ -381,7 +411,8 @@ async function exercise(direct){
     assert.equal(await page.evaluate(()=>window.outerReads),0,'a tap asks for no chat scan');
     await page.evaluate(async()=>{window.outerReads=0;for(let i=0;i<12;i++){document.dispatchEvent(new Event('scroll'));await new Promise(r=>setTimeout(r,100));}window.readsWhileScrolling=window.outerReads;});
     assert.equal(await page.evaluate(()=>window.readsWhileScrolling),0,'no chat scan while the chat scrolls');
-    await page.waitForFunction(()=>window.outerReads>0,undefined,{timeout:3000});
+    await page.waitForTimeout(500);
+    assert.equal(await page.evaluate(()=>window.outerReads),0,'no delayed scan when scrolling stops');
     // The TTS window moved, its volume and speed changed: no line changes, so the chat is not read again.
     await page.waitForTimeout(600);
     await page.evaluate(async()=>{window.outerReads=0;await window.updateTtsSettings({viewerAnchor:{right:40,top:120}});await window.updateTtsSettings({volume:.5});await window.updateTtsSettings({rate:1.1});});
