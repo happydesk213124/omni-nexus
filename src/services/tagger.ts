@@ -8,7 +8,7 @@ import { TAGGER_LORE_CONTENT_LIMIT, TAGGER_LORE_LIMIT, TAGGER_MESSAGE_LIMIT, TAG
 import { gazeRule, scenePromptWithoutLegacyLooks, SHOT_PROPS_RULE } from '../domain/character/prompt-template';
 import { comicNaturalInstruction } from '../domain/comic/natural';
 import { comicPackForMainTagger } from '../domain/comic/main-pack';
-import { frameHowTo, povHowTo, povNoteMessage, upgradeComicPrompt } from '../domain/character/frame-rules';
+import { ASPECT_GUIDE, frameHowTo, povHowTo, povNoteMessage, upgradeComicPrompt } from '../domain/character/frame-rules';
 import { activePovShare, povShareRule } from '../domain/character/pov-share';
 import { bodyFieldsOf } from '../domain/character/body-fields';
 import { upgradeWearRule } from '../domain/character/wear-state';
@@ -589,7 +589,8 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
       charMax,
       normalizeFocusPromptMode(card.focus_prompt),
     ),
-    'ASPECT (every shot, comic too): portrait 832×1216 tall/standing; square 1024×1024 face/equal crop; landscape 1216×832 wide groups/scenery. Comic layout copies it; unknown means portrait.',
+    'ASPECT (auto, by main framing, comics too): portrait 832×1216 full body/default; square 1024×1024; landscape 1216×832 wide groups/scenery.',
+    ASPECT_GUIDE,
   ].filter(Boolean).join('\n');
   const withMain = comicGenOn(card) && normalizeComicGenRatio(card.comic_gen_ratio) > 0 && effectiveComicLlmBatch(card) === 'with_main';
   // A cut's framing is said by `frame`: the shipped lines about cut kinds are replaced where they still stand (frame-rules.ts).

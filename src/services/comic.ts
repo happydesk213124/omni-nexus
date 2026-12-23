@@ -23,7 +23,7 @@ import { getSessionAuthorNote, rosterWithSessionOutfits, sessionAuthorNoteLlmCon
 import { getPrompt } from './settings.ts';
 import { comicNaturalInstruction } from '../domain/comic/natural.ts';
 import { activePovShare, povShareRule } from '../domain/character/pov-share';
-import { comicPovHowTo, frameHowTo, povNoteMessage, upgradeComicPrompt } from '../domain/character/frame-rules';
+import { ASPECT_GUIDE, comicPovHowTo, frameHowTo, povNoteMessage, upgradeComicPrompt } from '../domain/character/frame-rules';
 import { propLabel, ensureCostumes } from '../domain/character/costume';
 import { upgradeWearRule } from '../domain/character/wear-state';
 
@@ -66,7 +66,8 @@ async function callComicLlm(user: string, extraNote: string, sessionId: unknown,
   const note = cleanText(extraNote, 8000);
   const card = getConfig().card;
   const pov = activePovShare(card);
-  const sys = upgradeWearRule(upgradeComicPrompt((await getPrompt('comic')).trim(), pov > 0), 'comic');
+  const sys = upgradeWearRule(upgradeComicPrompt((await getPrompt('comic')).trim(), pov > 0), 'comic')
+    + '\nPanel framing within the locked page aspect:\n' + ASPECT_GUIDE;
   const povNote = pov ? cleanText(card.pov_author_note, 8000) : '';
   const sessMsg = await sessionAuthorNoteLlmContent(sessionId);
   const messages = [

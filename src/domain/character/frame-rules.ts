@@ -7,6 +7,8 @@ import { noteWordingKey } from '../tagging/author-note-presets';
  * A comic uses the same frame vocabulary, even when the illustration setting is off.
  */
 
+export const ASPECT_GUIDE = 'Upper-body shots → square.\nFace close-ups → landscape.';
+
 /** 구도에 맞는 태그만: the tagger is asked to name each person's framing. */
 export function frameHowTo(): string {
   return [
