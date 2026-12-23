@@ -77,13 +77,14 @@ function setMessageBody(msg: Record<string, unknown>, text: string): void {
 async function loadTargetChat(
   charIndex: number,
   chatIndex: number,
+  snapshot?: Record<string, unknown>,
 ): Promise<{ host: NonNullable<ReturnType<typeof risuHost>>; chat: Record<string, unknown> } | null> {
   const host = risuHost();
   if (!host || typeof host.getChatFromIndex !== 'function' || typeof host.setChatToIndex !== 'function') {
     return null;
   }
   if (charIndex < 0 || chatIndex < 0) return null;
-  const chat = await host.getChatFromIndex(charIndex, chatIndex);
+  const chat = snapshot ?? await host.getChatFromIndex(charIndex, chatIndex);
   if (!chat || typeof chat !== 'object') return null;
   return { host, chat: chat as Record<string, unknown> };
 }
@@ -464,7 +465,7 @@ export async function clearJobSpinners(opts:ReturnType<typeof jobChatTarget> & {
 
 type MessageTarget = {
   charIndex: number; chatIndex: number; messageIndex: number; hostMessageId?: string;
-  inlineReply?: { chatId: string; savedBody: string; bind: (id: string, index: number) => void };
+  inlineReply?: { chatId: string; savedBody: string; outputChat?: Record<string, unknown>; bind: (id: string, index: number) => void };
 };
 async function rewriteMessage(target: MessageTarget, change: (body: string) => string, expected?: string, scrollSlot?: { waitId: string; cardId: string }): Promise<boolean> {
   const loaded = await loadTargetChat(target.charIndex, target.chatIndex); if (!loaded) return false;
@@ -506,7 +507,11 @@ function locateReply(target: MessageTarget, chat: Record<string, unknown>) {
 /** Retry a concurrent edit with a fresh read. `change` must be safe to run twice. */
 export async function rewriteMessageById(target: MessageTarget, change: (body: string) => string): Promise<boolean> {
   for (let attempt = 1; ; attempt++) {
-    const loaded = await loadTargetChat(target.charIndex, target.chatIndex); if (!loaded) return false;
+    // Reuse the completion read once. writeChat still checks live data before
+    // saving; retries, post-write checks and the final placement read afresh.
+    const snapshot = target.inlineReply?.outputChat;
+    if (target.inlineReply) delete target.inlineReply.outputChat;
+    const loaded = await loadTargetChat(target.charIndex, target.chatIndex, snapshot); if (!loaded) return false;
     const match = locateReply(target, loaded.chat); if (!match) return false;
     const { index, msg } = match;
     const previousBody = messageBody(msg), next = change(previousBody);

@@ -167,7 +167,7 @@ export async function commitStreamOutput(input: Record<string, unknown>): Promis
           if(meta){meta.hostMessageId=id;meta.messageIndex=position;}
         });
         target.hostMessageId=outputId;
-        target.inlineReply={chatId:String(request.chat_id),savedBody:body,bind};
+        target.inlineReply={chatId:String(request.chat_id),savedBody:body,outputChat:chat,bind};
         bind(outputId,index);
       } else target.expectedPrefix=expected;
       try {await row.lineAttachments.insert(ids,target,async()=>{
