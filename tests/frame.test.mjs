@@ -1181,7 +1181,7 @@ test('POV prompts keep an invisible viewer in the local cast even at a one-perso
     }
     assert.match(api.comicPovHowTo(), /tongue: "tongue, pov".*viewer.*tongue/);
     for (const instructions of [api.povHowTo(), api.comicPovHowTo()]) {
-      assert.match(instructions,/own breasts are visible or directly involved in the action, always include "torso" in her frame/);
+      assert.match(instructions,/own breasts are visible or directly involved.*"breasts, pov" for a chest close-up.*"torso, pov" for a wider view/);
       assert.match(instructions, /"mouth, pov".*mouth#sucking candy/);
       assert.match(instructions, /"tongue, pov".*tongue#licking ice cream/);
       assert.match(instructions, /separate.*hand/i);
@@ -1485,5 +1485,32 @@ test('POV mouth and tongue bind only the viewer’s oral action, keeping simulta
     assert.doesNotMatch(api.viewpointMainTags(man,{frame:'mouth, pov',target:'biting apple'}),/with disembodied/);
     assert.doesNotMatch(api.viewpointMainTags(man,{frame:'hands, pov',action:'biting apple'}),/with disembodied/);
     assert.doesNotMatch(api.viewpointMainTags(man,{frame:'torso, mouth, pov',action:'mouth#biting apple'}),/mouth#|disembodied mouth/);
+  } finally { api.setConfig(initial); }
+});
+
+test('female POV redirects cutaway tags only when her pelvis is outside the illustration or panel', async () => {
+  const initial = api.getConfig(), roster = [woman, man];
+  try {
+    api.setConfig({...initial,card:{...initial.card,pov_mode:true,frame_tags:true}});
+    for (const frame of ['pov','hands, pov','breasts, pov','legs, pov','body, pov','lower, pov']) {
+      const visible = frame.startsWith('body') || frame.startsWith('lower');
+      const characters = [{name:woman.name,frame,action:'2::x-ray::'}, {name:man.name,frame:'upper'}];
+      const comic = {kind:'comic',comic_page:{cuts:[{base:'office, 2::x-ray::',characters:structuredClone(characters)}]}};
+      api.attachInlineComicPages([comic]);
+      const single = await api.buildGenerationForShot({shot:{camera:'pov',situation:'2::x-ray::',characters},roster});
+      const page = await api.buildComicGenerationForShot({shot:comic,roster});
+      for (const plan of [single,page]) {
+        const text = [plan.main,...plan.captions.map(c=>c.prompt)].join(', ');
+        assert.ok(text.includes(visible ? '2::x-ray::' : '2::cross-section::'), frame+' '+text);
+        if (!visible) assert.doesNotMatch(text,/x-ray/);
+        if (frame === 'breasts, pov') {
+          const viewer = plan.captions.find(c => c.prompt.includes('head out of frame'));
+          assert.match(viewer.prompt,/breasts(?: in [^,]+)? pov/);
+          assert.doesNotMatch(viewer.prompt,/jeans|skirt|lower body/);
+        }
+      }
+    }
+    assert.match(api.viewpointMainTags(woman,{frame:'hands, pov',action:'2::x-ray::'}),/2::cross-section::/);
+    assert.match(api.viewpointMainTags(man,{frame:'hands, pov',action:'2::x-ray::'}),/2::x-ray::/);
   } finally { api.setConfig(initial); }
 });

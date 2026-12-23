@@ -35,7 +35,7 @@ export function povHowTo(natural: 'off' | 'short' | 'detailed' = 'off', comicNat
     'Replace A and B with each character’s exact registered name.',
     'Unseen viewer example: {"name":"A","frame":"pov"}.',
     'Visible parts: "hands, pov", "feet, pov", "legs, pov", "torso, pov", "crotch, pov" (clothed or covered), "penis, pov" (visible). Combine as in "hands, penis, pov". Wider: "upper, pov" (to waist), "only upper, pov" (above waist), "body, pov" (torso and legs), "lower, pov" (hips and legs).',
-    'If the female viewer’s own breasts are visible or directly involved in the action, always include "torso" in her frame ("torso, pov").',
+    'If the female viewer’s own breasts are visible or directly involved, use "breasts, pov" for a chest close-up or "torso, pov" for a wider view. For an internal view when her pelvis is off-frame, use 2::cross-section:: instead of an x-ray overlay.',
     'Mirrors or other reflections: keep the viewer first with POV. If reflected, repeat their exact name in a separate entry with the reflected frame and "reflection" in action, without POV.',
     'Viewer action: only movements and interactions of visible body parts. Prefix only the matching verb + object. Separate hand actions with commas.',
     'mouth: "mouth, pov" → "mouth#sucking candy". tongue: "tongue, pov" when the viewer uses their tongue → "tongue#licking ice cream".',

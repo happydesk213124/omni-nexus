@@ -7,7 +7,7 @@ import { garmentDetails, layerFilter, layers, outerCue } from './underwear';
 import { cleanText, joinTags, splitTagTokens } from '../../core/util/text.ts';
 import type { ShotCharacter } from '../../core/types.ts';
 import { expandBaseTokens, resolveCostumeWear } from './costume.ts';
-import { frameOf, povShowsTrunk, shoeKeys, wornInFrame, type Frame, type FramePart } from './frame.ts';
+import { frameOf, povShowsTrunk, showsWhole, shoeKeys, wornInFrame, type Frame, type FramePart } from './frame.ts';
 import { HALF_BOTTOM_TAGS, halfTopTags, TORN_TOP, TORN_BOTTOM, resolveWearState, wearOf, type WearState } from './wear-state.ts';
 import { actsInView, withoutPostures } from './act-tags.ts';
 import { normalizeGender, type CharacterInput } from './identity.ts';
@@ -78,7 +78,7 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
   function part(items: string[], label: string, traits: string[] = [], state = ''): void {
     // POV embeds clothes inside phrases, so joinTags cannot see duplicates between legs and feet.
     const clothing = [...new Set(keep(items).flatMap(words))];
-    if (label !== 'hands' && label !== 'torso' && label !== 'feet') {
+    if (label !== 'hands' && label !== 'torso' && label !== 'breasts' && label !== 'feet') {
       for (const tag of clothing) usedLegwear.add(tag.toLowerCase());
     }
     const worn = clothing.filter(tag => label !== 'feet' || !usedLegwear.has(tag.toLowerCase())).join(' ');
@@ -122,7 +122,11 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
     if (torso && legs && inner.state === 'completely') {
       part([], 'body', [...upper, ...lower], 'completely nude');
     } else {
-      if (torso) garment('top', 'torso', upper);
+      if (torso) {
+        // Frame parsing shares the chest crop. Keep an explicit close-up distinct in the caption.
+        const focused = !minor && who === 'girl' && /\bbreasts?\b/i.test(String(char.frame).replace(/_/g, ' '));
+        garment('top', focused ? 'breasts' : 'torso', upper);
+      }
       if (legs) garment('bottom', 'legs', lower);
       // An intact waistband can show at the edge, but never ask for an off-screen undress state.
       else if (frame?.names.includes('upper') && clothes.bottom === 'on') {
@@ -157,6 +161,12 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
   return { tags: result, embedded };
 }
 
+// A scene-level overlay otherwise attaches to the visible partner. Keep the original weight.
+export function povCutaway(tags: string, frame: Frame | null): string {
+  if (showsWhole(frame, 'lower')) return tags;
+  return tags.replace(/(^|,)(\s*(?:-?[\d.]+::\s*)?)x[-_ ]?ray(?=\s*(?:::)?\s*(?:,|$))/gi, '$1$2cross-section');
+}
+
 /** Only a dedicated character caption can pair interaction verbs with another character. */
 export function viewpointMainTags(
   stored: CharacterInput | null | undefined,
@@ -189,7 +199,10 @@ export function viewpointMainTags(
     .filter(tag => !/^pov(?: hands?)?$/i.test(tag));
   // What of them the shot shows: their frame (`hands, pov`, `lower, pov`), or the older list (hands, and the hips when
   // it names what is there). Their own tags are read against it as anyone's are: no face, no posture.
-  if ((said?.pov && !said.parts.size && !said.names.length) || (!said && old?.size === 0)) return 'pov';
+  if ((said?.pov && !said.parts.size && !said.names.length) || (!said && old?.size === 0)) {
+    const overlays = who === 'girl' ? acts.filter(tag => povCutaway(tag, said) !== tag) : [];
+    return joinTags('pov', ...overlays.map(tag => povCutaway(tag, said)));
+  }
   const parts = new Set<FramePart>(said ? said.parts : ['hands', ...(old?.has('penis') || old?.has('bottoms') ? ['lower' as const] : [])]);
   const allowsGenitals = !said || (parts.has('lower') && (!said.only?.has('lower') || said.only.get('lower')?.has('genitals')));
   if (!said && acts.some(tag => HAS_PENIS.test(tag))) parts.add('lower');
@@ -226,7 +239,7 @@ export function viewpointMainTags(
     detail.names.includes('tongue') && !own.some(tag => /\bwith disembodied tongue\b/i.test(tag))
       ? '2::disembodied tongue::' : '',
   ] : [];
-  const extra = joinTags(...own, ...keep(splitTagTokens(filterLayers(expandBaseTokens(char.accessories, '')))),
+  const extra = joinTags(...(who === 'girl' ? own.map(tag => povCutaway(tag, said)) : own), ...keep(splitTagTokens(filterLayers(expandBaseTokens(char.accessories, '')))),
     !minor && !covered && shown && (explicit || !own.some(tag => HAS_PENIS.test(tag))) ? size : '');
   const remaining = body.embedded ? splitTagTokens(extra).filter(tag =>
     tag.toLowerCase() !== 'penis' && tag.toLowerCase() !== body.embedded.toLowerCase()) : [extra];

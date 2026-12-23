@@ -45,7 +45,7 @@ import { applyTagRules, type RuleContext } from '../domain/tagging/tag-rules';
 import { castHasMinor } from './cast-ids';
 import { withGaze } from '../domain/character/gaze';
 import { oneViewpoint, overShoulder, povCamera, withoutPovTags } from '../domain/character/pov';
-import { isViewpoint, viewpointMainTags } from '../domain/character/pov-hands';
+import { isViewpoint, povCutaway, viewpointMainTags } from '../domain/character/pov-hands';
 import { actorCenter, bottomCenter, comicTorsoSlots, isTorsoCaption, keepActorPlaceholders, needsTorsoSlot, torsoCaption } from '../domain/character/pov-slot';
 import { comicGenOn } from '../domain/comic/kind';
 import { decideFrame, resolveView, frameOf, showsWhole } from '../domain/character/frame';
@@ -361,7 +361,8 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   const location = sceneLocation(shot.location, sceneActsInView(shot.place, views), card.location_tag_weight);
   // Not part of `setup`: a reroll is handed the saved setup back, and these are made again from the shot each time.
   const cameraTag = viewers[0] ? femalePovTag(viewers[0], storedOf(viewers[0])) : '';
-  let body = joinTags(stylePos, location.weighted, natural, povCamera(location.withoutSharedTags(setup), viewerTags), torso ? 'pov' : viewerTags, cameraTag, fixedPos);
+  const sceneTags = cameraTag ? povCutaway(setup, frameOf(viewers[0]?.frame)) : setup;
+  let body = joinTags(stylePos, location.weighted, natural, povCamera(location.withoutSharedTags(sceneTags), viewerTags), torso ? 'pov' : viewerTags, cameraTag, fixedPos);
   if (personMode !== 'off') {
     body = stripPersonCountTags(body);
     setup = stripPersonCountTags(setup);
@@ -598,6 +599,7 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
     let base = location.withoutSharedTags(overShoulder(cut.base) ? withoutPovTags(cut.base) : cut.base);
     if (detail) base = joinTags(...splitTagTokens(base).filter(tag => !/^penis$/i.test(tag)), detail);
     const cameraTag = viewer ? femalePovTag(viewer, storedOf(viewer)) : '';
+    if (cameraTag) base = povCutaway(base, visible);
     return { ...originalCuts[index]!, base: joinTags(framing, povCamera(base, pov), pov, cameraTag) };
   });
   const layout = stripComicStyleWords(cutLines.length
