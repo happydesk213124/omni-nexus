@@ -1,5 +1,5 @@
 import type { ShotCharacter } from '../../core/types';
-import { cleanText, joinTags } from '../../core/util/text';
+import { cleanText, joinTags, splitTagTokens } from '../../core/util/text';
 import { resolveCostumeWear } from './costume';
 import { resolveView, showsSpot, type Frame } from './frame';
 import type { CharacterInput } from './identity';
@@ -28,6 +28,16 @@ export function withGaze(
     label = color ? `${color} ${gender}` : gender;
     if (view?.parts.size === 1 && view.parts.has('hands')) label = 'hands';
   }
-  const action = cleanText(actor.action, 4000).split(',').filter(tag => !/^\s*looking (?:at\b|away|down|up)/i.test(tag));
-  return { ...actor, gaze: '', action: joinTags(...action, 'looking at ' + label) };
+  // look chooses the target. Eye contact can still have a direction relative to the viewer.
+  let gaze = 'looking at ' + label;
+  const action = splitTagTokens(cleanText(actor.action, 4000)).filter(tag => {
+    const match = /^(?:(-?\d+(?:\.\d+)?)::)?looking (up|down)(?: at viewer)?(?:::)?$/i.exec(tag);
+    if (label === 'viewer' && match) {
+      const phrase = 'looking ' + match[2]!.toLowerCase() + ' at viewer';
+      gaze = match[1] ? match[1] + '::' + phrase + '::' : phrase;
+      return false;
+    }
+    return !/^looking (?:at\b|away|down|up)/i.test(tag);
+  });
+  return { ...actor, gaze: '', action: joinTags(...action, gaze) };
 }

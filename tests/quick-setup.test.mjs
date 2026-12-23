@@ -122,14 +122,13 @@ test('퀄리티 향상: its text, and about how many tokens it adds', () => {
   assert.ok(quality.text.includes("- Third-person view: protagonist watching others → prefer over-the-shoulder. Frontal face-to-face → nearer character's action: 2::back head::, 2::back view::."));
   assert.match(quality.text, /^8 Dynamic scenes → "motion blur"\.$/m);
   // Eleven points (2026-12-13, the user's wording made shorter): 9 keeps a posture in every action, 10 an ongoing
-  // penetration in every later shot, 11 keeps the crop in the character action.
+  // penetration in every later shot, 11 keeps the expression cue.
   assert.match(quality.text, /^9 Posture: Give each depicted character one posture tag/m);
   assert.match(quality.text, /never dropped for lack of key\.$/m);
-  assert.match(quality.text, /^11 Describe only visible body regions\. Define crop boundaries by the first and last visible body parts\.$/m);
-  assert.match(quality.text, /else "looking at another" or "looking at girl"/);
-  assert.doesNotMatch(quality.text, /looking at brown hair|natural and other people's actions/);
-  assert.match(quality.text, /"cowboy" = default, head to thighs, for hips or genitals visible with the head/);
-  assert.match(quality.text, /"upper" = head to waist, hips outside[.] "only upper" = tight head-and-chest crop[.] Omit frame for head to feet/);
+  assert.match(quality.text, /^11 .*heart-shaped pupils/m);
+  assert.doesNotMatch(quality.text, /looking at another|looking at girl|looking at brown hair|natural and other people's actions/);
+  assert.doesNotMatch(quality.text, /"cowboy" = default|"upper" = head to waist|Omit frame|first and last visible body parts/);
+  assert.match(quality.text, /Vary angles in camera; close-up for face focus/);
   assert.doesNotMatch(quality.text, /bottoms may show/);
   assert.doesNotMatch(quality.text, /cross-section/, 'the junction rules are the other pick');
   const tokens = api.estimateTokens(quality.text);

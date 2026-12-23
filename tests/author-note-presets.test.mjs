@@ -75,10 +75,10 @@ test('퀄리티 향상 reworded: a note still in its older wording, letter for l
   // The eleven points as shipped on 2026-12-13, before 11 put the tag in the person's own action.
   const last = readFileSync('tests/fixtures/quality-note-2.1.3.txt', 'utf8').trim();
   assert.ok(api.isFormerQualityNote(last));
-  assert.match(fresh, /looking at another/);
+  assert.doesNotMatch(fresh, /Gaze:|looking at another|looking at girl/);
   assert.doesNotMatch(fresh, /looking at brown hair/);
   const ownAction = 'their own action has "head out of frame"; ';
-  assert.match(fresh, /^11 Describe only visible body regions/m);
+  assert.match(fresh, /^11 .*heart-shaped pupils/m);
   assert.doesNotMatch(fresh, /head out of frame/);
   const previous = last.replace('With frames on, use "only upper" for a strict waist crop, "upper" if bottoms may show.',
     'bottoms fully out of the picture -> 2::upper body:: in action; bottoms may show -> "upper body shot" instead.');
@@ -88,16 +88,22 @@ test('퀄리티 향상 reworded: a note still in its older wording, letter for l
 
   const section = api.authorNotePresetExamples().find(row => row.id === 'example-quality-section');
   for (const preset of [{ id: 'example-quality', text: fresh }, section]) {
-    assert.match(preset.text, /"cowboy" = default.*head to thighs.*hips or genitals/);
-    assert.match(preset.text, /"upper" = head to waist, hips outside.*"only upper" = tight head-and-chest crop/);
-    assert.match(preset.text, /Omit frame for head to feet/);
-    assert.match(preset.text, /frame covers everything visible/);
-    assert.match(preset.text, /^2 Continuity: keep pose, position, location and clothing within a scene\. New scene\/time skip:.*"clothed".*first appearance.*unless current context indicates otherwise\.$/m);
+    assert.doesNotMatch(preset.text, /Frames on:|first and last visible|wear_state=|source=performer|if natural enabled/);
+    assert.match(preset.text, /^2 Continuity: keep pose, position, location and clothing within a scene\./m);
+    assert.match(preset.text, /no unmentioned acts/);
     assert.match(preset.text, /^9 Posture: Give each depicted character one posture tag/m);
     assert.doesNotMatch(preset.text, /\bPOV\b|viewer first/i);
     const sharedPosition = 'Always specify the exact shared position in mutual, even in body-part close-ups. Maintain it until the position changes.';
     assert.ok(preset.text.split('\n').find(line => line.startsWith('6 ')).includes(sharedPosition));
-    const beforePosition = preset.text.replace(' ' + sharedPosition, '');
+    const original = readFileSync('tests/fixtures/quality-note-2.2.12.txt','utf8').replace(/\r\n/g,'\n').trim() + preset.text.slice(fresh.length);
+    assert.ok(original.length > preset.text.length);
+    await start(original, { custom: '', selected: preset.id });
+    assert.equal(await api.refreshPickedExampleNote(), true);
+    assert.equal(await api.getPrompt('author_note'), preset.text);
+    await start(original + ' edited', { custom: '', selected: preset.id });
+    assert.equal(await api.refreshPickedExampleNote(), false);
+    assert.equal(await api.getPrompt('author_note'), original + ' edited');
+    const beforePosition = original.replace(' ' + sharedPosition, '');
     await start(beforePosition, { custom: '', selected: preset.id });
     assert.equal(await api.refreshPickedExampleNote(), true);
     assert.equal(await api.getPrompt('author_note'), preset.text);

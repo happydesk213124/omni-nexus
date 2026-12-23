@@ -1574,3 +1574,27 @@ test('POV thighs and hips share a lower foreground slot without torso or isolate
     assert.match(api.povHowTo(),/thighs, pov.*ass, pov/);
   } finally { api.setConfig(initial); }
 });
+
+test('POV eye contact preserves vertical gaze when look resolves to the viewer', async () => {
+  const initial = api.getConfig(), roster = [woman,man];
+  try {
+    api.setConfig({...initial,card:{...initial.card,pov_mode:true,look_key:true,frame_tags:true}});
+    for (const [look, action, expected] of [
+      [woman.name,'looking down at viewer','looking down at viewer'],
+      ['viewer','looking up at viewer','looking up at viewer'],
+      [woman.name,'looking up','looking up at viewer'],
+      [woman.name,'looking away','looking at viewer'],
+      [woman.name,'2::looking down at viewer::','2::looking down at viewer::'],
+    ]) {
+      const characters=[{name:woman.name,frame:'pov'},{name:man.name,frame:'upper',action:'standing, '+action,look}];
+      const comic={kind:'comic',comic_page:{cuts:[{base:'street',characters:structuredClone(characters)}]}};
+      api.attachInlineComicPages([comic]);
+      for (const plan of [await api.buildGenerationForShot({shot:{characters},roster}),await api.buildComicGenerationForShot({shot:comic,roster})]) {
+        const prompt = plan.captions[0].prompt;
+        assert.ok(tags(prompt).includes(expected),prompt);
+        assert.equal(prompt.match(/\blooking\b/g)?.length,1,prompt);
+        assert.match(prompt,/standing/);
+      }
+    }
+  } finally { api.setConfig(initial); }
+});

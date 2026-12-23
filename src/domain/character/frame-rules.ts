@@ -42,7 +42,7 @@ export function povHowTo(natural: 'off' | 'short' | 'detailed' = 'off', comicNat
     'When the viewer uses their mouth or tongue, include the corresponding part even off-frame. Combine with visible parts. "mouth, pov" → "mouth#sucking candy". "tongue, pov" → "tongue#licking ice cream".',
     'For hand contact with the viewer’s unseen head, hair or face, describe the other character’s hand reaching toward the camera in the foreground. If contact must be shown and POV is optional, use third-person framing.',
     'Viewer behind someone → add back to their frame and 2::back view:: to their action; only if they look back over their shoulder, add 2::looking back::.',
-    'Keep the actual gaze target. Only for eye contact, compare eye heights: higher subject → looking down at viewer, lower → looking up at viewer, level → looking at viewer. Follow the active gaze field rule.',
+    'Keep the actual gaze target. Only for eye contact, compare eye heights: higher subject → looking down at viewer, lower → looking up at viewer, level → looking at viewer. With look enabled, keep the target name in look and the up/down direction in action.',
     'Over-the-shoulder is third person: use "upper, back" for the foreground person instead of pov.',
     (natural !== 'off' || comicNatural) && 'In natural, call the viewpoint person the viewer. Start with camera position and aim (from below → upward, from above → downward). Describe what fills the frame, near edges and background depth as visible.',
     natural === 'short' && 'Short shot example: The camera tilts down over the railing toward the crowd below.',
