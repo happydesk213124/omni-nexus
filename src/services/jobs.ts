@@ -1,5 +1,8 @@
 import { advanceLayer, hasUnderwear } from '../domain/character/underwear';
 import { upscaleImage } from './image-upscale';
+import { Mutex } from '../core/util/async';
+import { pictureStoreIsInlay } from '../storage/shot-inlay';
+import { offerPictureFile } from '../storage/picture-downloads';
 import { imageDimensions } from '../domain/nai/image-output';
 import { bytesToDataUrlAsync, sniffImageMime } from '../core/util/bytes';
 import { analysisBody } from '../domain/prompt/message-body';
@@ -1454,6 +1457,9 @@ async function runJob(jobId: string): Promise<void> {
     // Next NAI still overlaps those reveals. Drain before done/cancel/discard.
     const shotSaveTasks: Promise<void>[] = [];
     const upscaleWarnings: string[] = [];
+    const inlayUpscale = card.nai_auto_upscale === true && imageBackendKind(nai) !== 'comfy' && await pictureStoreIsInlay();
+    const downloadQueue = new Mutex();
+    let downloadCount = 0;
     shotSaveFailed = null;
     const drainSaves = async (): Promise<void> => {
       pendingShotSave = Promise.allSettled(shotSaveTasks).then(results => {
@@ -1668,9 +1674,19 @@ async function runJob(jobId: string): Promise<void> {
           await setJob(jobId, 'generating', progressPayload({ shot_count:shots.length, shot_index:idx, shot_done:cardsDone(),
             phase:'upscaling', message:`업스케일 중… ${idx + 1}/${shots.length}`, pending_inline:pendingInline, pending_message_index:pendingMessageIndex }));
           try {
-            raw = await upscaleImage(raw!, generatedToken);
-            upscaledDims = imageDimensions(raw);
-            if (recipe && upscaledDims) recipe = { ...recipe, ...upscaledDims };
+            if (inlayUpscale) {
+              // The host downsizes inlays. Never replace the original bytes,
+              // dimensions or recipe with those of the separate download.
+              await downloadQueue.run(async () => {
+                if (!isJobCurrent(jobId) || jobRunMeta.get(jobId)?.userStop) return;
+                offerPictureFile(await upscaleImage(raw!, generatedToken), 'upscale', idx + 1);
+                downloadCount++;
+              });
+            } else {
+              raw = await upscaleImage(raw!, generatedToken);
+              upscaledDims = imageDimensions(raw);
+              if (recipe && upscaledDims) recipe = { ...recipe, ...upscaledDims };
+            }
           } catch (err) {
             // Keep the already paid generation. Never rerun generation on upscale failure.
             upscaleWarnings.push(`${idx + 1}번 이미지: ${String((err as Error)?.message || err)}`);
@@ -1852,6 +1868,8 @@ async function runJob(jobId: string): Promise<void> {
         if (failed?.status === 'rejected') throw failed.reason;
       });
 
+      // Do not accumulate a full reply of original PNGs behind the download queue.
+      if (inlayUpscale) await saveP;
       // Soft-stop / supersession after queueing this paid save: flush then exit.
       if (!isJobCurrent(jobId)) {
         await drainSaves();
@@ -1907,7 +1925,7 @@ async function runJob(jobId: string): Promise<void> {
       progress: 100,
       phase: 'done',
       ...(deferred?.lineAttachments ? {line_group:deferred.lineAttachments.stats()} : {}),
-      message: `이미지 ${shots.length - failedShots.size}/${shots.length} 완료${failedShots.size ? ` · ${failedShots.size}장은 분홍 칸으로 남김(두 번 눌러 생성)` : ''}${upscaleWarnings.length ? ` · 업스케일 실패 ${upscaleWarnings.length}장 원본 저장` : ""}`,
+      message: `이미지 ${shots.length - failedShots.size}/${shots.length} 완료${failedShots.size ? ` · ${failedShots.size}장은 분홍 칸으로 남김(두 번 눌러 생성)` : ''}${upscaleWarnings.length ? ` · 업스케일 실패 ${upscaleWarnings.length}장 원본 저장` : ""}${downloadCount ? ` · 확대본 ${downloadCount}장 다운로드 요청 · 갤러리 ⋯에서 다시 받기` : ''}`,
       ...(upscaleWarnings.length ? { warnings:upscaleWarnings } : {}),
       // Done = no spinners. Leaving pending_inline here kept circles on finished bubbles.
     };

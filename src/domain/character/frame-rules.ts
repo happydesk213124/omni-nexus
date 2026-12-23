@@ -35,10 +35,10 @@ export function povHowTo(): string {
     'Replace A and B with each character’s exact registered name.',
     'Unseen viewer example: {"name":"A","frame":"pov"}.',
     'Visible parts: "hands, pov", "feet, pov", "legs, pov", "torso, pov", "crotch, pov" (clothed or covered), "penis, pov" (visible). Combine as in "hands, penis, pov". Wider: "upper, pov" (to waist), "only upper, pov" (above waist), "body, pov" (torso and legs), "lower, pov" (hips and legs).',
-    'Viewer action: prefix only the matching verb + object. Separate hand actions with commas.',
+    'Viewer action: only movements and interactions of visible body parts. Prefix only the matching verb + object. Separate hand actions with commas.',
     'mouth: "mouth, pov" → "mouth#sucking candy". tongue: "tongue, pov" when the viewer uses their tongue → "tongue#licking ice cream".',
     'Viewer behind someone → add back to their frame and 2::back view:: to their action; only if they look back over their shoulder, add 2::looking back::.',
-    'Describe visible viewer movement in place of posture. List the other actors next. Then compose camera (comic base) and natural from these entries. In natural call the first actor the viewer. Others look at viewer only for eye contact. Over-the-shoulder is third person: use "upper, back" for the foreground person instead of pov.',
+    'List the other actors next. Then compose camera (comic base) and natural from these entries. In natural call the first actor the viewer. Others look at viewer only for eye contact. Over-the-shoulder is third person: use "upper, back" for the foreground person instead of pov.',
   ].join('\n');
 }
 

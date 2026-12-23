@@ -261,6 +261,40 @@ test('studio restores filename cast across bot/chat scopes ahead of stale image 
 });
 
 
+test('inlay manual downloads leave the chat and history alone and retry the same PNG without charging',async()=>{
+  const f=await fixture(), before=await f.chat(), savedDocument=globalThis.document;
+  f.config.nai={...f.config.nai,backend:'nai',api_key:'test'};
+  f.config.card.upscale_button_mode='upscale';
+  f.api.setConfig(f.config);
+  (await f.api.loadFolderData()).pictureStore='inlay';
+  let calls=0,writes=0,clicked;
+  risuai.createInlay=async()=>{writes++;return 'unused';};
+  risuai.readInlay=async()=>null;
+  const native=risuai.nativeFetch;
+  risuai.nativeFetch=async(url,opts)=>String(url).endsWith('/upscale')?(calls++,new Response(zipStore('image.png',png(2,2)))):native(url,opts);
+  try {
+    const up=await f.api.upscaleCard('root');
+    assert.equal(up.downloadOnly,true);
+    const original=await f.api.fetchOriginalCard('root');
+    assert.equal(original.downloadOnly,true);
+    const [first,second]=f.api.recentPictureFiles();
+    assert.match(first.label,/PNG 원본/);
+    assert.match(second.label,/2×2.*PNG/);
+    globalThis.document={body:{append(){}},createElement:()=>({click(){clicked=this.href;},remove(){}})};
+    assert.equal(f.api.downloadPictureFile(second.key),true);
+    const file=Buffer.from(await (await fetch(clicked)).arrayBuffer());
+    assert.ok(isPng(file));
+    assert.equal(file.readUInt32BE(16),2);
+    assert.equal(calls,1);
+    assert.equal(writes,0);
+    assert.equal(f.host.naiRequests.filter(r=>r.kind==='generate').length,1);
+    assert.deepEqual(await f.chat(),before);
+    assert.ok(!await f.api.idbGet('cards','root_r1'));
+    f.api.clearPictureFiles();
+    assert.equal(f.api.downloadPictureFile(second.key),false);
+  } finally { globalThis.document=savedDocument; f.api.clearPictureFiles(); }
+});
+
 test('manual upscale replaces the displayed revision with doubled geometry and preserves tags and cast',async()=>{
   const f=await fixture();
   const local=await f.api.upsertCharacter('owner',{id:'upscale-cast',name:'A',appearance:'red hair'});

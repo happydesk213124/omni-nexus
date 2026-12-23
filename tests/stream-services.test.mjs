@@ -1384,6 +1384,29 @@ test('image markers leave only the request: 리퀘스트 데이터 수정 strips
   assert.equal(JSON.stringify((await risuai.getDatabase()).modules),writes,'a second run changes nothing');
 });
 
+test('inlay automatic upscale downloads the doubled image and stores the undoubled original once',async()=>{
+  const f=await fixture(), sent=[];
+  f.api.getConfig().card.nai_auto_upscale=true;
+  (await f.api.loadFolderData()).pictureStore='inlay';
+  risuai.createInlay=async bytes=>{sent.push(Buffer.from(bytes));return '28b764cd-0acd-4210-a697-e75941c35ca8';};
+  risuai.readInlay=async()=>sent[0];
+  const native=risuai.nativeFetch;
+  let calls=0;
+  risuai.nativeFetch=async(url,opts)=>String(url).endsWith('/upscale')?(calls++,new Response(zipStore('image.png',png(2,2)))):native(url,opts);
+  try {
+    const created=await f.api.createJob({...f.request,stream_line_start:1,stream_line_end:2});
+    await f.wait(created.job_id,j=>j.progress.phase==='waiting_output');
+    await f.commit(created.job_id);await assertRuntimeReleased(f,created.job_id);
+    const done=await f.api.getJob(created.job_id);
+    assert.equal(done.state,'done');
+    assert.equal(calls,1);
+    assert.equal(sent.length,1);
+    assert.deepEqual([sent[0].readUInt32BE(16),sent[0].readUInt32BE(20)],[1,1]);
+    assert.match(f.api.recentPictureFiles()[0].label,/2×2.*PNG/);
+    assert.match(done.result.message,/다운로드/);
+  } finally { f.api.clearPictureFiles(); }
+});
+
 test('automatic upscale previews raw pixels before upscale and bakes only the doubled result',async()=>{
   const f=await fixture();f.api.getConfig().card.nai_auto_upscale=true;
   const nativeFetch=risuai.nativeFetch;let release;const gate=new Promise(r=>release=r);let calls=0,previewed=false;

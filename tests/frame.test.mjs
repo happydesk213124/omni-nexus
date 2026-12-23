@@ -438,6 +438,71 @@ test('face crops keep the collar state without adding torso or lower-body tags',
   } finally { api.setConfig(initial); }
 });
 
+test('POV torso has its own lower center, respects placement mode and never displaces a subject', async () => {
+  const initial=api.getConfig(), roster=[man,woman];
+  const actor={name:man.name,frame:'cowboy',action:'waving'};
+  const view=frame=>({name:woman.name,frame,wear_state:'completely'});
+  const draw=characters=>api.buildGenerationForShot({shot:{camera:'pov',characters},roster});
+  try {
+    assert.match(api.povHowTo(),/only movements and interactions of visible body parts/);
+    api.setConfig({...initial,card:{...initial.card,nai_use_coords:true,character_max:6}});
+    for (const frame of ['torso, pov','pov upper','only upper, pov','body, pov','hands, upper, pov']) {
+      const plan=await draw([view(frame),actor]);
+      assert.equal(plan.captions.length,2,frame);
+      assert.equal(plan.use_coords,true);
+      const [me,other]=plan.captions;
+      assert.deepEqual([me.center_x,me.center_y],[.5,1]);
+      assert.ok(other.center_y<me.center_y);
+      assert.match(me.prompt,/head out of frame/);
+      assert.doesNotMatch(me.prompt,/silver hair|red eyes|ponytail/);
+      assert.match(other.prompt,/waving/);
+      assert.doesNotMatch(other.prompt+' '+plan.main,/slender|girl's|large breasts/);
+    }
+    const styled=await api.buildGenerationForShot({shot:{characters:[view('torso, pov'),actor]},roster,
+      route:{preset:{positive:'oil painting, @ch1@'}}});
+    assert.match(styled.main,/oil painting.*waving/);
+    assert.doesNotMatch(styled.main,/slender|torso/);
+    assert.match(styled.captions[0].prompt,/torso/);
+    for (const part of ['hands','legs','feet','tongue','mouth','belly','lower']) {
+      const plan=await draw([view(part+', pov'),actor]);
+      assert.equal(plan.captions.length,1,part);
+      assert.match(plan.main,/\bpov\b/);
+    }
+    api.setConfig({...initial,card:{...initial.card,nai_use_coords:false}});
+    assert.equal((await draw([view('torso, pov'),actor])).use_coords,false);
+    api.setConfig({...initial,card:{...initial.card,character_max:1}});
+    const full=await draw([view('torso, pov'),actor]);
+    assert.equal(full.captions.length,1);
+    assert.match(full.captions[0].prompt,/waving/);
+    assert.match(full.main,/torso/);
+  } finally { api.setConfig(initial); }
+});
+
+test('comic foreground stays in each panel and yields all six slots to regular actors when full',async()=>{
+  const initial=api.getConfig(), roster=[man,woman];
+  const panel=(y,n)=>({base:'street',characters:[{name:woman.name,frame:'torso, pov'},
+    ...Array.from({length:n},(_,i)=>({name:i?'guest'+i:man.name,frame:'cowboy',action:'waving',center_x:.3+i*.2,center_y:y}))]});
+  const comic=async n=>{
+    const shot={kind:'comic',comic_page:{coords:'position',cuts:[panel(.2,n),panel(.7,n)]}};
+    api.attachInlineComicPages([shot]);
+    return api.buildComicGenerationForShot({shot,roster});
+  };
+  try {
+    api.setConfig({...initial,card:{...initial.card,comic_coords:'position'}});
+    const plan=await comic(1);
+    assert.equal(plan.use_coords,true);
+    assert.equal(plan.captions.length,4);
+    const [first,,second]=plan.captions;
+    assert.ok(first.center_y>.2 && first.center_y<.5);
+    assert.ok(second.center_y>.7 && second.center_y<=1);
+    assert.doesNotMatch(plan.main,/slender|torso/);
+    const full=await comic(3);
+    assert.equal(full.captions.length,6);
+    for(const row of full.captions) assert.match(row.prompt,/waving/);
+    assert.match(full.main,/torso/);
+  } finally { api.setConfig(initial); }
+});
+
 test('illustration and comic both bind POV clothing to the viewer and face state to the other adult', async () => {
   const initial = api.getConfig();
   try {
@@ -447,14 +512,17 @@ test('illustration and comic both bind POV clothing to the viewer and face state
     api.attachInlineComicPages([comic]);
     const roster = [man,woman];
     for (const plan of [await api.buildGenerationForShot({shot:{camera:'pov',characters},roster}), await api.buildComicGenerationForShot({shot:comic,roster})]) {
-      assert.equal(plan.main.match(/\bmuscular\b/g)?.length,1,plan.main);
-      assert.match(plan.main,/boy\'s muscular hands with wristwatch pov/);
-      assert.match(plan.main,/boy\'s topless torso pov/);
-      assert.match(plan.main,/boy\'s legs in jeans pov/);
-      assert.doesNotMatch(plan.main,/blue shirt/);
-      assert.equal(plan.captions.length,1);
-      assert.ok(tags(plan.captions[0].prompt).includes('nude'),plan.captions[0].prompt);
-      assert.doesNotMatch(plan.captions[0].prompt,/jeans|topless/);
+      assert.equal(plan.captions.length,2);
+      const [viewer, other]=plan.captions.map(c=>c.prompt);
+      assert.doesNotMatch(plan.main,/muscular|topless|jeans|blue shirt|wristwatch|solo/);
+      assert.match(plan.main,/\bpov\b/);
+      assert.equal(viewer.match(/\bmuscular\b/g)?.length,1,viewer);
+      assert.match(viewer,/boy's muscular hands with wristwatch pov/);
+      assert.match(viewer,/boy's topless torso pov/);
+      assert.match(viewer,/boy's legs in jeans pov/);
+      assert.doesNotMatch(viewer,/blue shirt/);
+      assert.ok(tags(other).includes('nude'),other);
+      assert.doesNotMatch(other,/jeans|topless/);
     }
   } finally { api.setConfig(initial); }
 });
@@ -1178,12 +1246,13 @@ test('comic actor input survives through panel captions; wide POV keeps face cro
     api.attachInlineComicPages([shot]);
     const page = await api.buildComicGenerationForShot({shot, roster});
     const single = await api.buildGenerationForShot({shot:{characters:[actor]}, roster});
-    assert.equal(page.captions.length,2);
+    assert.equal(page.captions.length,3);
     assert.equal(page.captions[0].prompt,single.captions[0].prompt);
     assert.equal(page.captions[0].uc,'yellow hat');
     assert.ok(has(page.captions[0].prompt,'green jacket','red skirt','holding cup','standing'),page.captions[0].prompt);
     assert.match(page.captions[0].prompt,/2::waving::/);
-    assert.match(page.main,/cut 2 is scene\. street, boy's muscular torso in blue shirt pov/);
+    assert.match(page.main,/cut 2 is scene\. street, pov/);
+    assert.match(page.captions[1].prompt,/boy's muscular torso in blue shirt pov/);
     assert.doesNotMatch(page.main,/close-up/);
   } finally { api.setConfig(initial); }
 });

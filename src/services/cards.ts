@@ -1,4 +1,7 @@
 import { upscaleImage, upscaleDimensions } from './image-upscale';
+import { offerPictureFile } from '../storage/picture-downloads';
+import { pictureStoreIsInlay } from '../storage/shot-inlay';
+import { encodeGenerationWebp } from '../domain/nai-meta/encode-generation';
 import { messageAssetIds } from '../storage/asset-message';
 /**
  * Edits to a single already-generated card.
@@ -339,10 +342,18 @@ export function upscaleCard(cardId: string, body: Record<string, unknown> = {}):
     if (!bytes) throw new Error('이미지를 읽지 못했습니다.');
     const scene = await loadCardImageScene(sourceId);
     applyScenePromptOverrides(scene, body);
+    const download = await pictureStoreIsInlay();
     const output = await upscaleImage(bytes);
     const dims = upscaleDimensions(output);
     const seed = Number(scene.seed) || Number(row.seed);
     const recipe = { ...t2iRequestFromScene(scene, seed), ...dims };
+    if (download) {
+      const card = getConfig().card;
+      const file = card.upscale_button_mode === 'upscale_webp'
+        ? await encodeGenerationWebp(output, { recipe, qualityPercent: card.image_webp_quality }).catch(() => output)
+        : output;
+      return { ok: true, ...offerPictureFile(file, 'upscale') };
+    }
     const saved = await commitStudioRevision(cardId, { ...body, revision_id: '', recipe, seed, ...dims,
       // 🆙 버튼 방식: Anlas 업스케일 · WebP 압축 저장 is the one that does not keep the PNG.
       image_data_url: await bytesToDataUrlAsync(output, 'image/png'), keep_png: getConfig().card.upscale_button_mode !== 'upscale_webp' }) as Record<string, unknown>;
@@ -375,8 +386,10 @@ export function fetchOriginalCard(cardId: string, body: Record<string, unknown> 
     const seed = Number(replay.scene.seed);
     if (!Number.isInteger(seed) || seed <= 0) return { ok: false, error: { code: 'no_seed', message: '이미지 메타데이터에 시드가 없어 같은 그림을 받을 수 없습니다.' } };
     // The same picture again, as a PNG: its lines as they were sent then, whatever 조건 태그 says now.
+    const download = await pictureStoreIsInlay();
     const generated = await generateFromNaiReplay(t2iRequestFromScene(replay.scene, seed), replay.cast, { asSaved: true });
     const dims = upscaleDimensions(generated.bytes);
+    if (download) return { ok: true, ...offerPictureFile(generated.bytes, 'original') };
     const saved = await commitStudioRevision(cardId, { ...body, revision_id: '', recipe: generated.recipe, seed: generated.seed, ...dims,
       image_data_url: await bytesToDataUrlAsync(generated.bytes, 'image/png'), keep_png: true }) as Record<string, unknown>;
     if (saved.ok === false) return saved;

@@ -11,6 +11,7 @@ import { FACE_LIST, faceCostumePicture, faceCostumes, facesReady, loadFaces, onF
 import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAct, voiceCostumes, voicePicksBody } from './chars-voice';
 import { CHAR_ASSETS, CHAR_LIST, charPicture, chatOpen, voiceOnlyOpen, COSTUME_PICTURE_ASSETS, costumeOptions, costumePicture, costumeState, editPerson, findCharacter, folderTitle, holdCharacterTiles, listIsGlobal, loadCharacters, looksFromPicture, onCharacters, onRosterMove, openFolder, otherPicked, removePerson } from './lists-chars';
 import { gallerySelection, loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
+import { clearPictureFiles, downloadPictureFile, recentPictureFiles } from '../storage/picture-downloads';
 import { onStyleLooks, STYLE_ASSETS, STYLE_LIST, styleFromPicture, styleLookById, stylePicture } from './lists-style';
 import { prepareVoice, sourceAction, voiceMode, internalVoiceId, startSlotVoices, VOICE_LIST, voiceClones, voiceDesigns, voiceEngine, voiceHasCaption, voiceNew, voicePage } from './lists-voice';
 import { effectOptions, WORD_LIST } from './lists-words';
@@ -132,6 +133,16 @@ const live = (row: ShellRow | undefined): ShellRow | undefined => (row && api ? 
 
 let otherShown = false;
 const listItems = (lib: { menuKey?: string; sheet?: string }, query: { key: string; find: string; scope: number }) => (lib.menuKey ? LISTS[lib.menuKey] : lib.sheet === 'faceEdit' && opened?.key === 'char' ? FACE_LIST : undefined)?.items(query);
+function recentDownloads(): string {
+  const rows = recentPictureFiles();
+  if (!rows.length) return '';
+  return `<section><h3>최근 그림 다시 받기</h3>
+    <p class="sub">Anlas를 다시 쓰지 않아요. 최근 파일은 최대 30분 동안 보관하며 용량이 차거나 플러그인을 다시 열면 사라져요.</p>
+    <div style="display:grid;gap:6px">${rows.map(({key, label}) =>
+      `<button class="btn sm" data-act="그림 다시 받기" data-file-key="${key}">↓ ${label}</button>`).join('')}
+    <button class="btn sm" data-act="임시 파일 비우기">임시 파일 비우기</button></div></section>`;
+}
+
 const HOOKS = {
   real: true,
   canRestorePrompts,
@@ -351,6 +362,17 @@ const HOOKS = {
   },
   locked: (row: ShellRow): boolean | 'gate' => (gated(row) ? 'gate' : locked(row)),
   act(name: string, el: Element, sheet: Sheet | null, event?: MouseEvent): boolean {
+    if (sheet?.key === 'menu:갤러리' && name === '그림 다시 받기') {
+      const sent = downloadPictureFile(Number(el.getAttribute('data-file-key')));
+      api?.toast(sent ? '파일 다운로드를 요청했어요' : '파일이 만료됐거나 다운로드가 차단됐어요');
+      if (!sent) api?.redraw();
+      return true;
+    }
+    if (sheet?.key === 'menu:갤러리' && name === '임시 파일 비우기') {
+      clearPictureFiles();
+      api?.redraw();
+      return true;
+    }
     if (sheet?.key === 'update224All' && name === '조건 태그 보기' && api) {
       api.go('draw');
       api.openSheet('tagRules', '조건 태그');
@@ -829,7 +851,8 @@ const HOOKS = {
     return slot ? slotState(slot) : state(row);
   },
   top(id: string): string { area = id; return ''; },
-  below: (sheet: Sheet): string | undefined => (sheet.key === 'tell' ? tellBelow(String(api?.V.tellText ?? read('ui:tellText') ?? '')) : sheet.key === 'assets' ? assetsBelow(String(api?.V['find:assets'] || '')) : sheet.key === 'char' && sheet.tab === 2 ? voicePicksBody() : sheet.key === 'note' && sheet.tab === 0 ? notePresetsBody(api?.V[NOTE_PRESET_FIELD], 'chat') : sheet.key === 'note' && sheet.tab === 2 ? notePresetsBody(api?.V[NOTE_PRESET_FIELD], 'bot') : undefined),
+  below: (sheet: Sheet): string | undefined => sheet.key === 'menu:갤러리' ? recentDownloads() :
+    (sheet.key === 'tell' ? tellBelow(String(api?.V.tellText ?? read('ui:tellText') ?? '')) : sheet.key === 'assets' ? assetsBelow(String(api?.V['find:assets'] || '')) : sheet.key === 'char' && sheet.tab === 2 ? voicePicksBody() : sheet.key === 'note' && sheet.tab === 0 ? notePresetsBody(api?.V[NOTE_PRESET_FIELD], 'chat') : sheet.key === 'note' && sheet.tab === 2 ? notePresetsBody(api?.V[NOTE_PRESET_FIELD], 'bot') : undefined),
   /** A tile set down on a folder goes in it (on ‹ 전체, out of its folder); on another tile it takes its place where the list has an order of its own. */
   // `ids`: a ticked tile dragged in 선택 모드 takes every ticked tile along (the folders among them stay where they are).
   drop(key: string, id: string, onto: string, ids?: string[]): boolean {

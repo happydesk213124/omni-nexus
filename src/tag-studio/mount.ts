@@ -1758,6 +1758,13 @@ export async function openTagStudio(card: unknown): Promise<void> {
     });
   }
 
+  function fileOnly(res: Record<string, unknown>): boolean {
+    if (!res.downloadOnly) return false;
+    toast(res.requested ? '파일 다운로드 요청 · 갤러리 ⋯에서 다시 받을 수 있어요' : '갤러리 ⋯에서 파일을 직접 받아 주세요');
+    void refreshQuota();
+    return true;
+  }
+
   async function fetchOriginal(): Promise<void> {
     if (state.busy || !loaded) return;
     stopLoop();
@@ -1769,6 +1776,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
         ...assembleOverrides(state, roster), source_id:state.history[state.historySel]?.id, history_only:true,
       });
       if (res.ok === false) throw new Error(errMsg(res, 'PNG 원본을 받지 못했습니다'));
+      if (fileOnly(res)) return;
       const saved = asRecord(res.card);
       const id = cleanText(saved.id, 80);
       const url = await resolveCardUrl(id, cleanText(saved.image_url, 40_000_000));
@@ -1799,6 +1807,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
         source_id:state.history[state.historySel]?.id, history_only:true,
       });
       if (res.ok === false) throw new Error(errMsg(res, '업스케일 실패'));
+      if (fileOnly(res)) return;
       const saved = asRecord(res.card);
       const id = cleanText(saved.id, 80);
       const url = await resolveCardUrl(id, cleanText(saved.image_url, 40_000_000));

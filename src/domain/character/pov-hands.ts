@@ -1,11 +1,8 @@
 import { garmentDetails, layerFilter, layers, outerCue } from './underwear';
 /**
- * The viewpoint person of a pov shot is no character of the picture. Sent as one (`boy`, at the bottom edge), the
- * model draws a body for them however little of their looks goes along: NovelAI draws what it is given. So they get
- * no caption and no place in the person count: their hands, what is on them, their legs and feet with what is on them
- * when the frame shows them, and what else of them the shot shows between the legs go into the main prompt, and
- * nothing more of them is sent. One rule, for a shot and for a comic
- * cut alike (it was a switch, POV 손만, beside two other ways of saying the same person).
+ * Assemble the viewer's visible parts once. Isolated parts stay in MAIN so a hand
+ * does not become a second full person. A torso beside another actor can use a
+ * dedicated caption to keep its clothing and build on the correct person.
  */
 import { cleanText, joinTags, splitTagTokens } from '../../core/util/text.ts';
 import type { ShotCharacter } from '../../core/types.ts';
