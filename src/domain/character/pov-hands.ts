@@ -13,6 +13,9 @@ import { actsInView, withoutPostures } from './act-tags.ts';
 import { normalizeGender, type CharacterInput } from './identity.ts';
 import { normalizePenisSize, penisTags } from './looks-fields.ts';
 import { povParts } from './pov.ts';
+import { needsTorsoSlot } from './pov-slot.ts';
+import { isBreastSizeTag, normalizeBreastSize, plainTag } from './body-fields.ts';
+import { applyInteractionKeys } from '../nai/action-tags.ts';
 import { characterIsUnderage } from './tags.ts';
 import { underageRules, withoutExposureTags } from './underage.ts';
 
@@ -154,15 +157,13 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
   return { tags: result, embedded };
 }
 
-/**
- * What of the viewpoint person goes into the main prompt. Their own caption would carry `source#grab`; here it is
- * the plain verb, since the main prompt has no characters to pair it between.
- */
+/** Only a dedicated character caption can pair interaction verbs with another character. */
 export function viewpointMainTags(
   stored: CharacterInput | null | undefined,
   char: ShotCharacter,
   options: Parameters<typeof underageRules>[0] = undefined,
   besideMinor = false,
+  destination: 'main' | 'caption' = 'main',
 ): string {
   const worn = resolveCostumeWear(stored || {}, char.costume, stored?.active_costume);
   // Whose hand it is: a costume of another gender is drawn as that gender (as a caption is).
@@ -179,8 +180,11 @@ export function viewpointMainTags(
   const said = frameOf(char.frame), old = povParts(char.pov);
   const detail = said?.pov && !povShowsTrunk(char.frame) ? said : null;
   const action = viewpointAction(char.action, detail);
-  const acts = splitTagTokens(filterLayers(joinTags(char.pose, char.left_hand, char.right_hand, action, char.source, char.target, char.mutual)))
-    .map(tag => tag.replace(PREFIX, '').trim()).filter(Boolean)
+  const caption = destination === 'caption';
+  const interaction = caption ? applyInteractionKeys({ ...char, action })
+    : { action, tags: joinTags(char.source, char.target, char.mutual) };
+  const acts = splitTagTokens(filterLayers(joinTags(char.pose, char.left_hand, char.right_hand, interaction.action, caption ? '' : interaction.tags)))
+    .map(tag => caption ? tag.trim() : tag.replace(PREFIX, '').trim()).filter(Boolean)
     // `pov hands` the tagger wrote is said by the hands' own tag.
     .filter(tag => !/^pov(?: hands?)?$/i.test(tag));
   // What of them the shot shows: their frame (`hands, pov`, `lower, pov`), or the older list (hands, and the hips when
@@ -194,13 +198,23 @@ export function viewpointMainTags(
   // 성기 칸 · 직접 입력: the typed tags go with `penis` (looks-fields.ts `penisTags`); for someone drawn as under 18 only
   // a size is read, which the guard below takes out.
   const size = (minor ? normalizePenisSize(worn.penis_size) : penisTags(worn.penis_size)) || 'penis';
-  const own = splitTagTokens(withoutPostures(actsInView(acts.join(', '), view)))
+  const contacts = caption ? filterLayers(actsInView(interaction.tags, view, ['lower'])) : '';
+  const own = splitTagTokens(joinTags(withoutPostures(actsInView(acts.join(', '), view)), contacts))
     .filter(tag => allowsGenitals || !HAS_PENIS.test(tag))
     .map(tag => tag.toLowerCase() === 'penis' ? size : tag);
   const covered = inner.details?.bottom && wearOf(inner.state).bottom === 'on';
   const explicit = !minor && !covered && said?.names.includes('genitals') === true
     && /\bpenis\b/i.test(String(char.frame).replace(/_/g, ' ')) && (who === 'boy' || !!worn.penis_size);
   const shown = explicit || (!said && old?.has('penis') === true) || own.some(tag => HAS_PENIS.test(tag));
+  let chest = '';
+  if (!minor && who === 'girl' && needsTorsoSlot(char)) {
+    // Older rosters keep size in the upper-body or appearance line. Emit it only once.
+    const upper = splitTagTokens(worn.upper_body);
+    chest = normalizeBreastSize(worn.breast_size)
+      || [...upper, ...splitTagTokens(worn.appearance)].find(tag => isBreastSizeTag(plainTag(tag)))
+      || 'breasts';
+    worn.upper_body = upper.filter(tag => !isBreastSizeTag(plainTag(tag)) && plainTag(tag) !== 'breasts').join(', ');
+  }
   const body = bodyTags(char, worn, said, parts.has('hands'), who, state, inner, keep, minor, filterLayers, explicit ? size : '');
   const visible = joinTags(...body.tags);
   const details = detail ? [
@@ -215,7 +229,7 @@ export function viewpointMainTags(
     !minor && !covered && shown && (explicit || !own.some(tag => HAS_PENIS.test(tag))) ? size : '');
   const remaining = body.embedded ? splitTagTokens(extra).filter(tag =>
     tag.toLowerCase() !== 'penis' && tag.toLowerCase() !== body.embedded.toLowerCase()) : [extra];
-  const tags = joinTags(visible || 'pov', ...remaining, ...details);
+  const tags = joinTags(caption ? who : '', visible || 'pov', chest, ...remaining, ...details);
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 미성년으로 그려지는 시점 인물은 메인 프롬프트에서도 노출 태그를 뺀다 (underage.ts).
   // ╚══════════════════════════════════════════════════════════════════════════╝

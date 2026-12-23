@@ -307,7 +307,7 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   // 최종 관문에 넘길 값 (underage.ts guardPicture): someone drawn as under 18 is in this picture, the viewpoint person
   // included. Everyone who shares it is composed dressed as well (`beside_minor`): the gate strips every line of it.
   const minor = [...chars, ...viewers].some(char => characterIsUnderage(storedOf(char), char, underageRules(card)));
-  const viewerTags = joinTags(...viewers.map(char => viewpointMainTags(storedOf(char), char, card, minor)));
+  const viewerTags = joinTags(...viewers.map(char => viewpointMainTags(storedOf(char), char, card, minor, char === torso ? 'caption' : 'main')));
   if (viewers.length) dbg('nai.char_ref.viewpoint', { message: `시점 인물(POV): ${viewers.map(char => cleanText(char.name, 40) || '?').join(', ')} · ${torso ? '별도 상체 캡션' : '장면 태그'} · 참고 그림 없음` });
   // What of each person the picture shows (frame.ts): the shot's camera speaks for someone who is alone in it.
   const useFrames = card.frame_tags !== false || comicGenOn(card);
@@ -316,7 +316,7 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   const personMode = normalizePersonTagMode(card.person_tag_mode, card.auto_person_tags);
   // Only source of person-count tags: cast count (or solo), optionally wrapped N::…::
   const person = emphasizePersonTags(
-    personCountTagsForShot(chars, roster, personMode, null, card.person_tag_solo),
+    personCountTagsForShot(torso ? [...chars, torso] : chars, roster, personMode, null, card.person_tag_solo),
     card.person_tag_weight,
   );
   const [filePos, fileNeg] = extractPreset(await getPrompt('preset_1'));
@@ -543,8 +543,8 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
   // 최종 관문에 넘길 값 (underage.ts guardPicture): someone drawn as under 18 is on this page, a viewpoint person included.
   const minor = minorRef || [...slots, ...viewers].some(char => characterIsUnderage(storedOf(char), char, underageRules(card)));
   const n = Math.max(1, slots.length);
-  // A viewer's torso needs a caption but counts only if also seen as an ordinary subject in another cut.
-  const cast = dedupeShotCharacters(ordinary, roster, 6);
+  // Count only allocated captions, once per person across panels.
+  const cast = dedupeShotCharacters(slots, roster, 6);
   const personMode = normalizePersonTagMode(card.person_tag_mode, card.auto_person_tags);
   const person = emphasizePersonTags(
     personCountTagsForShot(cast, roster, personMode, null, card.person_tag_solo),
@@ -641,7 +641,7 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
     const actor = card.look_key && cut && char.look
       ? withGaze(char, cut.characters, viewers, storedOf, who => resolveView(who, { camera: cut.base, alone }))
       : char;
-    const prompt = torsos.has(char) ? torsoCaption(viewpointMainTags(stored, char, card, minor))
+    const prompt = torsos.has(char) ? torsoCaption(viewpointMainTags(stored, char, card, minor, 'caption'))
       : joinTags(composeComicSlotCaption(stored, actor, { ...card, alone, beside_minor: minor })) || 'girl';
     const uc = cleanText(char.negative);
     const point = centers.get(char);
