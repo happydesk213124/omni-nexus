@@ -1515,3 +1515,24 @@ test('female POV redirects cutaway tags only when her pelvis is outside the illu
     assert.match(api.viewpointMainTags(man,{frame:'hands, pov',action:'2::x-ray::'}),/2::x-ray::/);
   } finally { api.setConfig(initial); }
 });
+
+test('POV hands markers become hand actions in illustration and comic prompts', async () => {
+  const initial = api.getConfig(), roster = [woman, man];
+  try {
+    api.setConfig({...initial,card:{...initial.card,frame_tags:true,pov_mode:true}});
+    for (const frame of ['hands, mouth, pov', 'hands, torso, pov']) {
+      const action = 'hands#grabbing thighs, 1.5::hands#holding ribbon::, hands#waving with both hands, mouth#biting apple';
+      const characters = [{name:woman.name,frame,action},{name:man.name,frame:'upper'}];
+      const comic = {kind:'comic',comic_page:{cuts:[{base:'office',characters:structuredClone(characters)}]}};
+      api.attachInlineComicPages([comic]);
+      for (const plan of [await api.buildGenerationForShot({shot:{characters},roster}), await api.buildComicGenerationForShot({shot:comic,roster})]) {
+        const text = [plan.main, ...plan.captions.map(c => c.prompt)].join(', ');
+        assert.doesNotMatch(text,/hands#|with both hands with hands/);
+        assert.match(text,/grabbing thighs with hands/);
+        assert.match(text,/1.5::holding ribbon with hands::/);
+        assert.match(text,/waving with both hands/);
+        if (frame.includes('mouth')) assert.match(text,/biting apple with disembodied mouth/);
+      }
+    }
+  } finally { api.setConfig(initial); }
+});

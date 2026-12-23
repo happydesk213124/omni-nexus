@@ -27,13 +27,13 @@ const HAS_PENIS = /\bpenis\b/i;
 // Only the viewer's action carries these markers. Contact roles and hand actions stay independent.
 function viewpointAction(action: unknown, detail: Frame | null): string {
   const raw = cleanText(action, 4000);
-  if (!/(?:mouth|tongue)#/i.test(raw)) return raw;
+  if (!/(?:hands?|mouth|tongue)#/i.test(raw)) return raw;
   return splitTagTokens(raw).flatMap(tag => {
     const group = /^(-?\d+(?:\.\d+)?)::([\s\S]*)::$/.exec(tag);
     const content = group?.[2] ?? tag;
-    if (!/(?:mouth|tongue)#/i.test(content)) return tag;
+    if (!/(?:hands?|mouth|tongue)#/i.test(content)) return tag;
     return splitTagTokens(content).map(item => {
-      const mark = /^(mouth|tongue)#\s*/i.exec(item);
+      const mark = /^(hands?|mouth|tongue)#\s*/i.exec(item);
       const phrase = item.slice(mark?.[0].length ?? 0).trim();
       if (!phrase) return '';
       const part = mark?.[1]?.toLowerCase();
@@ -42,7 +42,10 @@ function viewpointAction(action: unknown, detail: Frame | null): string {
           .replace(/\s+with disembodied (?:mouth|tongue)$/i, '');
         return '2::' + text + ' with disembodied ' + part + '::';
       }
-      return group ? group[1] + '::' + phrase + '::' : phrase;
+      const hand = part === 'hands' || part === 'hand';
+      const text = hand && !/\bwith\s+(?:(?:both|one|left|right|my|the|his|her|their)\s+)*hands?\b/i.test(phrase)
+        ? phrase.replace(/(?:::)?$/, ' with hands$&') : phrase;
+      return group ? group[1] + '::' + text + '::' : text;
     });
   }).filter(Boolean).join(', ');
 }
