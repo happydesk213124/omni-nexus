@@ -25,8 +25,9 @@ import { soundStateCss } from '../domain/sound/module';
 import { BUTTON_NUMBER } from '../domain/inray-display';
 import { illustrationTtsRequests } from '../services/tts-illustration';
 import { onHostScreenChange, omniWindowUp, chatCovered, focusTaps, noteFocusTap, onViewerUncovered, viewerCovering } from '../services/viewer-presence';
-import { bindChat, directInput, listenAt } from '../services/host-input';
-import { safeArray, hitHost, hostAttributes, releaseHost, disconnectHost, type HostPoint } from './host-utils';
+import { chatChanges } from './chat-changes';
+import { bindChat, directInput, listenAt, watchChatContent, refreshChatButtons } from '../services/host-input';
+import { safeArray, hitHost, hostAttributes, releaseHost, type HostPoint } from './host-utils';
 import { withTtsAudio } from './activation';
 import { installTtsViewer } from './host-viewer';
 
@@ -108,6 +109,8 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
   const bindings = new Map<string,Binding>(); let timer: ReturnType<typeof setTimeout> | undefined, scanTask: Promise<void> | undefined, again = false, lastScope = '', lastPrefetch = '', disposed=false, inputEpoch=0, hovered='', bootAttempts=0;
   // Lines a module control is actually shown for; status panels other modules
   // turned into markup never get a control and so never join the playlist.
+  const changes = chatChanges();
+  let liveIndex = -1, pictureDue = false;
   const anchored = new Map<number,TtsRequest[]>();
   let visibilityTail: Promise<void> = Promise.resolve(), stateTail: Promise<void> = Promise.resolve();
   // The plugin owns visibility, never a module rule (switching would rewrite the
@@ -126,7 +129,7 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
   // For the scans of the reply being written alone (scanOnce): whether the chat on screen is the one streaming, the
   // chat whose every message a scan has read, whether a user asked for the nearest message, how far the reply had come
   // at the last scan, and whether the scan that is due, or was asked for while one ran, may be such a one.
-  let streamShown = false, scannedScope = '', readingDue = false, scannedProgress = '', timerStreamOnly = false, wholeDue = false;
+  let streamShown = false, scannedScope = '', readingDue = false, scannedProgress = '', timerPartial = false, wholeDue = false;
   let markRule: SafeElement | null = null, markCss = '';
   const markOf = (place: Place, state: ControlState): string => place.n[0] === 's' ? soundStateCss(placeSelector(place), 'sfx', state) : place.n[0] === 'b' ? soundStateCss(placeSelector(place), 'bgm', state) : ttsStateCss(placeSelector(place), state);
   /**
@@ -290,8 +293,8 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
   };
   // Reuse the chat while its watched screen stays mounted. Only a play/list request needs line geometry.
   let lastReply: { index: number; text: string; streaming: boolean } | undefined;
-  const openChat = async (): Promise<TtsChatContext> => { await watchChat(); return currentTtsContext({ chatOnly: true, settled: true }); };
-  const scanOnce = async (streamOnly: boolean, findReading: boolean) => {
+  const openChat = (): Promise<TtsChatContext> => currentTtsContext({ chatOnly: true, settled: true });
+  const scanOnce = async (incremental: boolean, findReading: boolean) => {
     try {
       if (disposed || !active()) return;
       scannedProgress = streamProgress();
@@ -304,12 +307,19 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
       // The reply being written: only its finished lines may be voiced ahead.
       const streamingIndex = context.chat.isStreaming === true ? context.messages.length - 1 : -1;
       streamShown = streamingIndex >= 0;
-      const only = streamOnly && streamShown && scannedScope === context.scope;
+      const partial = incremental && scannedScope === context.scope;
+      if (liveIndex !== streamingIndex) {
+        changes.include(liveIndex);
+        liveIndex = streamingIndex;
+        await changeStreamSurface();
+      }
+      if (streamShown) changes.include(streamingIndex);
+      const selector = changes.take(!partial);
       const height = findReading ? await doc.clientHeight() : 0;
-      // The other messages keep what the last scan found of them.
-      const nextPlaces = new Map<string,Place>(only ? [...places].filter(([, place]) => place.message !== streamingIndex) : []), nextDead: Place[] = [];
-      if (streamingIndex < 0) streamNumbered = false;
-      if (only) anchored.delete(streamingIndex); else anchored.clear();
+      const touched = new Set<number>();
+      const nextPlaces = new Map<string,Place>(), nextDead: Place[] = [];
+      if (!streamShown) streamNumbered = false;
+      if (!partial) anchored.clear();
       let lines = 0;
       // A message's reads go together, and messages a wave at a time: one after another, every call waited for the
       // last, a scan of a long chat waited over a thousand times (each line's binding, fold and size in turn).
@@ -320,6 +330,11 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
           // One read per message: the rendered line text identifies each control,
           // so the module never has to stamp ids into another module's input.
           let html = markup ? await chat.getOuterHTML() : '';
+          if (markup) {
+            const index = chatIndexOf(html);
+            if (Number.isInteger(index)) { touched.add(index); anchored.delete(index); }
+          }
+          if (!markup || !streamShown || chatIndexOf(html) !== streamingIndex) await changes.stamp(chat);
           let lineNumbers = markup && voiced ? ttsAnchorNumbers(html) : [], soundMarks = markup && sounding ? soundAnchors(html) : [];
           // The reply being written, every button of it numbered: all there is to know of them is in its markup.
           const told = markup && chatIndexOf(html) === streamingIndex && numberedAll([...lineNumbers, ...soundMarks.map(mark => mark.n)]);
@@ -399,12 +414,16 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
           if (shown.size) anchored.set(index, list.filter(r => shown.has(r) || isSoundSegment(r.segment)));
         } finally { await releaseHost(chat); }
       };
-      if (only) {
-        const chat = await doc.querySelector(`.risu-chat[data-chat-index="${streamingIndex}"]`);
-        if (chat) await readChat(chat, true);
-      } else {
-        const chats = await safeArray(await doc.querySelectorAll('.risu-chat'));
-        for (let at = 0; at < chats.length; at += SCAN_WAVE) await Promise.all(chats.slice(at, at + SCAN_WAVE).map(chat => readChat(chat)));
+      const chats = await safeArray(await doc.querySelectorAll(selector));
+      for (let at = 0; at < chats.length; at += SCAN_WAVE)
+        await Promise.all(chats.slice(at, at + SCAN_WAVE).map(chat => readChat(chat, partial)));
+      if (partial) {
+        if (!streamShown) {
+          const known = new Set([...anchored.keys(), ...[...bindings.values()].map(b=>b.message)]);
+          for (const index of await changes.removed(doc, known)) { touched.add(index); anchored.delete(index); }
+        }
+        for (const [key, place] of places) if (!touched.has(place.message)) nextPlaces.set(key, place);
+        for (const place of deadPlaces) if (!touched.has(place.message)) nextDead.push(place);
       }
       // The effects on screen are matched and cut ahead, all unknown parts in one request.
       const effects = [...perMessage.values()].flat().filter(r => r.segment.kind === 'sfx');
@@ -415,10 +434,22 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
       const cues = [...perMessage].flatMap(([index, list]) => index === streamingIndex ? [] : list).filter(r => r.segment.kind === 'bgm' && r.segment.tags?.length);
       if (cues.length) omniSound.prefetchBgmForTags(cues.map(r => ({ tags: r.segment.tags!, scene: r.segment.context || '' })));
       // A picture's button has no number: one drawn while the reply streams is found by the scan a tap on it asks for.
-      if (!only) for (const node of await safeArray(await doc.querySelectorAll('[data-omnitts-image] [data-omnitts-play],[x-omnitts-image] [x-omnitts-play]'))) live.add(await bind(node, true));
-      // Of the reply alone, only its own are let go: one held from a draft of it that was written over.
-      for (const [key,b] of bindings) if (!live.has(key) && (!only || b.message === streamingIndex)) { await releaseHost(b.node);for (const chip of b.chips){await chip.stop?.();await releaseHost(chip.node);} bindings.delete(key); }
-      if (!only) {
+      const pictures = ':is([data-omnitts-image] [data-omnitts-play],[x-omnitts-image] [x-omnitts-play])';
+      if (!partial || !streamShown || pictureDue) {
+        pictureDue = false;
+        for (const node of await safeArray(await doc.querySelectorAll(pictures + (partial ? ':not([x-omnitts-bound])' : '')))) live.add(await bind(node, true));
+      }
+      for (const [key,b] of bindings) {
+        if (live.has(key)) continue;
+        if (partial && !touched.has(b.message)) {
+          if (!b.illustration || streamShown || await b.node.matches('body *').catch(()=>false)) continue;
+        }
+        await releaseHost(b.node);
+        for (const chip of b.chips) { await chip.stop?.(); await releaseHost(chip.node); }
+        bindings.delete(key);
+      }
+      if (partial && (lines || anchored.size)) { popup.chatVisible(true); bootAttempts = 8; }
+      if (!partial) {
         let readingList = anchored.get(nearest) || [];
         if (!lines) {
           // Before the display module has drawn its buttons the original reply is still readable.
@@ -464,8 +495,8 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
     }
   };
   // A user request arriving in the middle of a background scan needs its own full pass before play.
-  const requestScan = (streamOnly = false): Promise<void> => {
-    if (!streamOnly) wholeDue = true;
+  const requestScan = (incremental = false): Promise<void> => {
+    if (!incremental) wholeDue = true;
     if (scanTask) { again = true; return scanTask; }
     scanTask = (async () => {
       try {
@@ -487,47 +518,28 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
   // Behind 옴니 뷰어 the chat is out of sight: no scan (each reads every message and the whole
   // character, and every tap on the viewer asked for one). One runs when it closes.
   let behind = false;
-  const schedule = (delay=400, streamOnly=false) => {
+  const schedule = (delay=400, incremental=false) => {
     if (disposed || !active()) return;
     // One is due already: a whole one if either was to be.
-    if (timer) { if (!streamOnly) timerStreamOnly = false; return; }
+    if (timer) { if (!incremental) timerPartial = false; return; }
     if (viewerCovering()) { behind = true; return; }
-    timerStreamOnly = streamOnly;
+    timerPartial = incremental;
     // 옴니 뷰어 opened while this one waited: it is the scan that runs when the viewer closes.
-    timer=setTimeout(()=>{timer=undefined;const only=timerStreamOnly;if(viewerCovering()){behind=true;return;}if(dragging() || scrollHeld()){schedule(250,only);return;}void requestScan(only);},delay);
+    timer=setTimeout(()=>{timer=undefined;const only=timerPartial;if(viewerCovering()){behind=true;return;}if(dragging() || scrollHeld()){schedule(250,only);return;}void requestScan(only);},delay);
   };
-  // Like the illustration viewer: watch only the chat screen, and never ask the
-  // host about each record. The old whole-page watcher made 2-3 bridge calls per
-  // DOM change and then re-read every message, which competed with a drag.
-  const watchers: SafeMutationObserver[] = [];
-  // A streaming reply changes the chat with every chunk. Nothing but that reply changes then, and of it only a line
-  // come to its end is news: that reply alone is read, once per finished line (STREAM_LINE_MS on, for Risu to have
-  // drawn it). How far the reply has come is known from its chunks (streamProgress), with nothing asked.
-  // Until a scan has seen that the chat on screen is the one streaming, and where the reply's buttons carry no
-  // number (each chunk's are new nodes, held one by one): one scan a second, as before.
-  const onChange = (records: unknown) => {
+  // The shared observer also connects direct input. While the host supplies the stream
+  // text, intermediate chunks need neither mutation records nor a scan of the old replies.
+  const stopChanges = watchChatContent(async records => {
+    if (disposed) return;
     noteChatChanged();
-    void releaseHost(records).catch(()=>{});
-    if (!replyStreamingNow()) { schedule(200); return; }
-    if (!streamShown) { schedule(1000); return; }
-    if (!streamNumbered) { schedule(1000, true); return; }
-    if (streamProgress() !== scannedProgress) schedule(STREAM_LINE_MS, true);
-  };
-  // The mark on a watched screen is this instance's own. It used to be "1" for everyone, unmarked as the last step
-  // of taking the plugin down; Risu gives that a second before it ends the plugin, and in a long chat the step was not
-  // reached. The next instance (an update, a reload) then found the screen marked, watched nothing, and every button
-  // drawn after that (a module rewritten, a reply's last render) was one no scan had seen: drawn, and dead to a tap.
-  const watchMark = `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-  const watchChat = async () => {
-    const screen = await doc.querySelector(`.default-chat-screen:not([x-omnitts-watched="${watchMark}"])`);
-    if (!screen) return;
-    // A screen nobody watched yet: what happened on it was told to nobody, so the chat kept as read is let go.
-    noteChatChanged();
-    // A <details> opened or folded changes no node, only its `open`: heard here, so no tap has to ask for a scan.
-    try { await screen.setAttribute('x-omnitts-watched',watchMark); const watcher = await host.createMutationObserver!(onChange); await watcher.observe(screen,{childList:true,subtree:true,attributes:true,attributeFilter:['open']}); watchers.push(watcher); }
-    finally { await releaseHost(screen); }
-  };
-  await watchChat();
+    if (!records) { if (scannedScope) schedule(0); return; }
+    if (replyStreamingNow()) {
+      if (!streamShown || streamProgress() !== scannedProgress) schedule(STREAM_LINE_MS, true);
+      return;
+    }
+    const marked = await changes.mark(records).catch(() => false);
+    schedule(200, marked);
+  });
   const events:{type:string;id:string;options?:AddEventListenerOptions}[]=[];
   const listen=async(type:string,fn:(e:HostPoint)=>void,options?:AddEventListenerOptions)=>{events.push({type,id:await doc.addEventListener(type,fn,options),options});};
   // 옴니 뷰어 lies over the chat: a tap on it reads no line beneath.
@@ -690,7 +702,9 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
         await releaseHost(parent);return null;
       });
       if(row===undefined){
-        await requestScan();
+        if (await node.matches('[data-omnitts-play],[x-omnitts-play]')) pictureDue = true;
+        else await changes.touch(node);
+        await requestScan(true);
         key=await node.getAttribute('x-omnitts-bound');
         if(key)row=rowOf(key);
       }
@@ -701,7 +715,39 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
   };
   // Keep the listener marks in the same namespace as the playback binding:
   // a host rebuilding a line can strip all three together.
-  const stopDirect=directInput()?bindChat(controls,node=>listenAt(node,'click',e=>directPlay(node,e).catch(report)),'x-omnitts-click'):undefined;
+  const liveRow = () => '.risu-chat[data-chat-index="' + liveIndex + '"]';
+  const stableControls = () => {
+    if (liveIndex < 0) return replyStreamingNow() ? '' : controls;
+    return ':is(' + controls + '):not(' + liveRow() + ' *)';
+  };
+  const stopDirect = directInput() ? bindChat(stableControls,
+    node => listenAt(node,'click',e=>directPlay(node,e).catch(report)), 'x-omnitts-click') : undefined;
+
+  // A streamed line's button can be replaced on every token. Where the message is
+  // the only child, its wrapper survives even a redraw of the entire message.
+  let stopStream: (() => Promise<void>) | undefined;
+  const changeStreamSurface = async () => {
+    if (!directInput()) return;
+    await stopStream?.();
+    stopStream = undefined;
+    if (disposed) return;
+    if (liveIndex < 0) { refreshChatButtons(); return; }
+    const row = liveRow();
+    const surface = ':has(> ' + row + ':only-child),' + row + ':not(:only-child),.default-chat-screen > ' + row + ':only-child';
+    stopStream = bindChat(surface, node => listenAt(node,'click',async e => {
+      if (await node.matches(surface)) await streamClick(node,e).catch(report);
+    }), 'x-omnitts-stream');
+  };
+  const streamClick = async (node: SafeElement, e: HostPoint) => {
+    if (liveIndex < 0 || !allowed() || underViewer(e) || viewerCovering() || chatCovered(e.clientX,e.clientY)) return;
+    // Risu sends coordinates but no event.target. Test only this reply, at click time.
+    const buttons = await safeArray(await node.querySelectorAll(liveRow() + ' :is(' + controls + ')'));
+    try {
+      const at = (await Promise.all(buttons.map(b => hitHost(b,e)))).indexOf(true);
+      const button = buttons[at];
+      if (button && !await button.getAttribute('x-omnitts-click')) await directPlay(button,e);
+    } finally { await Promise.all(buttons.map(b => releaseHost(b))); }
+  };
   if(!stopDirect)await listen('click',e=>{
     if(viewerCovering()||chatCovered(e.clientX,e.clientY))return;
     // Every tap asked for a whole chat scan (for a <details> it might have folded), a tap on the floating viewer
@@ -765,7 +811,12 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
     // before anyone here is told).
     if (disposed || !active()) return;
     try { const context=await openChat(); if (String(arg.char?.chaId)!==context.characterId || String(arg.chat?.id)!==context.chatId) return;
-      const index=arg.messageIndex; let list=requests(context,index); if (!list.length) return;
+      const index=arg.messageIndex;
+      changes.include(index);
+      // A short reply may finish before the first stream scan set up a temporary listener.
+      // There will then be no stream-to-saved transition to reconnect its buttons.
+      if (directInput() && liveIndex < 0) refreshChatButtons();
+      let list=requests(context,index); if (!list.length) { schedule(200,true); return; }
       const key=JSON.stringify([context.scope,index]), signature=compactHash(String(context.messages[index]?.data || '')); if (seen.get(key)===signature) return; seen.set(key,signature); if (seen.size>100) seen.delete(seen.keys().next().value!);
       const s=ttsData().settings, reads=s.enabled&&s.autoReply;
       // The reply's music starts now, unless continuous reading reaches its cue itself.
@@ -773,9 +824,9 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
       const bgm=list.find(r=>r.segment.kind==='bgm');
       if (soundReady() && !(bgm && reads&&s.continuous&&soundData().settings.listBgm)) void omniSound.playBgmForReply(String(context.messages[index]?.data||''),bgm?.segment.tags,bgm?.segment.context||'').catch(report);
       // 옴니 뷰어 voices the reply as it is read there (and the chat is behind it): nothing is read from here.
-      if (!reads || viewerCovering()) { schedule(); return; }
+      if (!reads || viewerCovering()) { schedule(200,true); return; }
       // Let Risu render the reply first so panels other modules drew are skipped.
-      await sleep(250); await requestScan();
+      await sleep(250); changes.include(index); await requestScan(true);
       const shown = anchored.get(index); if (shown?.length) list = shown;
       // Without continuous reading only one row plays: make it a spoken line, not a cue.
       await requestPlay(list, list.findIndex(r=>(s.continuous||!isSoundSegment(r.segment))&&(s.narration || !ttsWithNarration(r.segment, quoteWithNarration(s)))));
@@ -807,8 +858,6 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
   };
   await syncVisibility().catch(error=>console.warn('OmniTTS button visibility',error));
   const viewer=await installTtsViewer(doc,revealInChat,refreshReading);flash=viewer.flash;await requestScan();
-  return async()=>{disposed=true;await stopDirect?.();popup.dispose();await syncNarrationRule().catch(()=>{});await dropMark().catch(()=>{});await syncHover().catch(()=>{});inputEpoch++;clearTimeout(timer);unsubscribe();unsubscribeSound();unsubscribeState();unsubscribeScreen();unsubscribeUncovered();omniTts.stop();for(const watcher of watchers.splice(0))await disconnectHost(watcher);for(const e of events)await doc.removeEventListener(e.type,e.id,e.options);await removeChatOutputListener(output);for(const b of bindings.values()){await releaseHost(b.node);for(const c of b.chips){await c.stop?.();await releaseHost(c.node);}}bindings.clear();await viewer.dispose();
-    // The screens it watched are marked so: unmarked, the next time it is put up watches them again.
-    for(const screen of await safeArray(await doc.querySelectorAll(`[x-omnitts-watched="${watchMark}"]`))){await screen.setAttribute('x-omnitts-watched','0').catch(()=>{});await releaseHost(screen);}
+  return async()=>{disposed=true;await stopStream?.();await stopDirect?.();popup.dispose();await syncNarrationRule().catch(()=>{});await dropMark().catch(()=>{});await syncHover().catch(()=>{});inputEpoch++;clearTimeout(timer);unsubscribe();unsubscribeSound();unsubscribeState();unsubscribeScreen();unsubscribeUncovered();omniTts.stop();await stopChanges();for(const e of events)await doc.removeEventListener(e.type,e.id,e.options);await removeChatOutputListener(output);for(const b of bindings.values()){await releaseHost(b.node);for(const c of b.chips){await c.stop?.();await releaseHost(c.node);}}bindings.clear();await viewer.dispose();
     await releaseHost(doc);};
 }

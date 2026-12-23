@@ -391,18 +391,20 @@ async function exercise(direct){
     await page.waitForFunction(()=>window.omniTts.list.length===4,undefined,{timeout:4000});
     // No chat scan competes with a viewer drag; the change is picked up on drop.
     await page.waitForTimeout(600);
-    await page.evaluate(()=>{window.__OMNI_VIEWER_DRAGGING__=true;window.outerReads=0;const p=document.createElement('p');p.textContent='드래그 중 추가';document.querySelector('.default-chat-screen').append(p);});
+    await page.evaluate(()=>{window.__OMNI_VIEWER_DRAGGING__=true;window.outerReads=0;const p=document.createElement('p');p.textContent='드래그 중 추가';document.querySelector('[data-chat-index="9"]').append(p);});
     await page.waitForTimeout(700);
     assert.equal(await page.evaluate(()=>window.outerReads),0,'chat changes during a drag wait');
     await page.evaluate(()=>{window.__OMNI_VIEWER_DRAGGING__=false;});
     await page.waitForFunction(()=>window.outerReads>0,undefined,{timeout:3000});
+    assert.equal(await page.evaluate(()=>window.outerReads),1,'changing one message reads only that message on drop');
     // Nor with a scroll hold putting the view back; it is read once the hold ends.
     await page.waitForTimeout(600);
-    await page.evaluate(()=>{window.scrollHeld=true;window.__OMNI_SCROLL_BUSY__=()=>window.scrollHeld;window.outerReads=0;const p=document.createElement('p');p.textContent='스크롤 붙잡는 중 추가';document.querySelector('.default-chat-screen').append(p);});
+    await page.evaluate(()=>{window.scrollHeld=true;window.__OMNI_SCROLL_BUSY__=()=>window.scrollHeld;window.outerReads=0;const p=document.createElement('p');p.textContent='스크롤 붙잡는 중 추가';document.querySelector('[data-chat-index="9"]').append(p);});
     await page.waitForTimeout(700);
     assert.equal(await page.evaluate(()=>window.outerReads),0,'chat changes during a scroll hold wait');
     await page.evaluate(()=>{window.scrollHeld=false;});
     await page.waitForFunction(()=>window.outerReads>0,undefined,{timeout:3000});
+    assert.equal(await page.evaluate(()=>window.outerReads),1,'changes during a hold are limited to their message');
     // A tap on the chat asks for no scan (a fold is heard by the watcher); scrolling is ignored even after it stops.
     await page.waitForTimeout(600);
     await page.evaluate(()=>{window.outerReads=0;});

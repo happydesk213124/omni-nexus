@@ -10,8 +10,8 @@ import { chromium } from 'playwright';
  * at the next chunk. The buttons carry the number Risu counts for them: a tap reads its own message alone, and the
  * line read is lit by one rule outside the chat that names it by message and number.
  */
-test('a tap on a button of the reply being written reads that message alone, and the line read stays lit as the reply is drawn again', { timeout: 90000 }, async () => {
-  const built = await build({ stdin: { contents: `import {installTtsHost} from './src/tts-ui/host-chat';import {omniTts} from './src/services/tts-runtime';import {loadTtsData,ttsData,updateTtsSettings} from './src/storage/tts-store';import {noteStreamText} from './src/services/tts-context';import {TTS_MODULE_CSS} from './src/domain/tts/module';Object.assign(window,{installTtsHost,omniTts,loadTtsData,ttsData,updateTtsSettings,noteStreamText,TTS_MODULE_CSS});`, resolveDir: process.cwd() }, bundle: true, write: false, format: 'iife' });
+for (const direct of [true, false]) test((direct ? 'element' : 'legacy')+' SafeDOM: a streaming click reads only its reply and keeps the playing line lit across redraws', { timeout: 90000 }, async () => {
+  const built = await build({ stdin: { contents: `import {installHostInput} from './src/services/host-input';window.installHostInput=installHostInput;import {installTtsHost} from './src/tts-ui/host-chat';import {omniTts} from './src/services/tts-runtime';import {loadTtsData,ttsData,updateTtsSettings} from './src/storage/tts-store';import {noteStreamText} from './src/services/tts-context';import {TTS_MODULE_CSS} from './src/domain/tts/module';Object.assign(window,{installTtsHost,omniTts,loadTtsData,ttsData,updateTtsSettings,noteStreamText,TTS_MODULE_CSS});`, resolveDir: process.cwd() }, bundle: true, write: false, format: 'iife' });
   const browser = await chromium.launch({ headless: true, ...(process.platform === 'win32' ? { channel: 'msedge' } : {}) });
   try {
     const page = await browser.newPage(), errors = [];
@@ -19,10 +19,10 @@ test('a tap on a button of the reply being written reads that message alone, and
     await page.route('https://tts.test/', r => r.fulfill({ contentType: 'text/html', body: '<body></body>' })); await page.goto('https://tts.test/');
     await page.addScriptTag({ content: readFileSync('node_modules/dompurify/dist/purify.min.js', 'utf8') });
     const blockedSource = readFileSync('tools/vendor-patches/float-viewer.js', 'utf8').match(/globalThis\.__OMNI_TTS_HOST_BLOCKED__ = (.*);/)[1];
-    await page.evaluate(blockedSource => {
+    await page.evaluate(([blockedSource,direct]) => {
       window.hostScreenState = {}; window.__OMNI_TTS_HOST_BLOCKED__ = new Function('t', 'return ' + blockedSource)(window.hostScreenState);
       const saved = new Map([['omnisound.data', '{}']]), local = new Map(), hostUUID = crypto.randomUUID.bind(crypto);
-      window.outerReads = 0; window.attributeWrites = 0; window.asks = 0;
+      window.outerReads = 0; window.attributeWrites = 0; window.asks = 0; window.contents = 0; window.lineClicks=0;
       class Safe {
         constructor(node){this.node=node;this.listeners=new Map();}
         ask(){if(this.node.nodeType===1&&this.node.matches('[data-omnitts-kind]'))window.asks++;}
@@ -43,8 +43,9 @@ test('a tap on a button of the reply being written reads that message alone, and
         async clientHeight(){return this.node.clientHeight;}
         async clientWidth(){return this.node.clientWidth;}
         async getBoundingClientRect(){this.ask();return this.node.getBoundingClientRect().toJSON();}
-        async addEventListener(type,fn,options){if(!['click','pointerenter','pointerdown','pointermove','pointerup','pointercancel','mouseover','keydown','scroll'].includes(type))throw Error('Unsupported host event '+type);const id=hostUUID();const cb=e=>fn({clientX:e.clientX,clientY:e.clientY,button:e.button,buttons:e.buttons,key:e.key});this.listeners.set(id,[type,cb,options]);document.addEventListener(type,cb,options);return id;}
-        async removeEventListener(type,id){const x=this.listeners.get(id);if(x){document.removeEventListener(type,x[1],x[2]);this.listeners.delete(id);}}
+        async addEventListener(type,fn,options){if(!['click','pointerenter','pointerdown','pointermove','pointerup','pointercancel','mouseover','keydown','scroll'].includes(type))throw Error('Unsupported host event '+type);const id=hostUUID();const cb=e=>fn({clientX:e.clientX,clientY:e.clientY,button:e.button,buttons:e.buttons,key:e.key});this.listeners.set(id,[type,cb,options]);if(type==='click'&&this.node.closest('#live')&&this.node.matches('[data-omnitts-kind]'))window.lineClicks++;
+          (direct?this.node:document).addEventListener(type,cb,options);return id;}
+        async removeEventListener(type,id){const x=this.listeners.get(id);if(x){(direct?this.node:document).removeEventListener(type,x[1],x[2]);this.listeners.delete(id);}}
         async createElement(tag){if(!['div','button','style'].includes(tag))throw Error('Unsupported host element '+tag);return new Safe(document.createElement(tag));}
       }
       window.calls = [];
@@ -63,34 +64,38 @@ test('a tap on a button of the reply being written reads that message alone, and
       document.body.innerHTML = '<div class="default-chat-screen"><div id="old">' + window.chat.message.slice(0, 24).map((m, i) => m.role === 'char' ? `<div class="risu-chat" data-chat-index="${i}">${draw(m.data)}</div>` : '').join('') + '</div><div id="live"></div></div>';
       const style = document.createElement('style'); document.head.append(style); window.moduleStyle = style;
       window.risuai = { pluginStorage: { getItem: async k => saved.get(k), setItem: async (k, v) => saved.set(k, v) }, getLocalPluginStorage: async () => ({ getItem: async k => local.get(k), setItem: async (k, v) => local.set(k, v), removeItem: async k => local.delete(k) }), getDatabase: async () => ({ modules: [], enabledModules: [] }), setDatabase: async () => {}, requestPluginPermission: async () => true, getRootDocument: async () => new Safe(document.documentElement), unwarpSafeArray: async a => { const result = []; for (let i = 0, n = await a.length(); i < n; i++) result.push(await a.at(i)); return result; },
-        createMutationObserver: async fn => { const observer = new MutationObserver(rows => fn(rows.map(row => ({ getTarget: async () => new Safe(row.target) })))); return { observe: async (target, options) => observer.observe(target.node, options), disconnect: async () => observer.disconnect() }; }, addRisuChatListener: async (mode, fn) => { if (mode === 'output') window.output = async arg => { await fn(arg); await window.__OMNI_CHAT_OUTPUT__?.settled(); }; }, getCurrentCharacterIndex: async () => 0, getCurrentChatIndex: async () => 0, removeRisuChatListener: async () => {}, onUnload: async () => {},
+        createMutationObserver: async fn => { const observer = new MutationObserver(rows => fn(rows.map(row => ({ getTarget: async () => new Safe(row.target) })))); return { observe: async (target, options) => {if(target.node.matches('.default-chat-screen')&&options.subtree)window.contents++;observer.observe(target.node, options);}, disconnect: async () => observer.disconnect() }; }, addRisuChatListener: async (mode, fn) => { if (mode === 'output') window.output = async arg => { await fn(arg); await window.__OMNI_CHAT_OUTPUT__?.settled(); }; }, getCurrentCharacterIndex: async () => 0, getCurrentChatIndex: async () => 0, removeRisuChatListener: async () => {}, onUnload: async () => {},
         getCharacter: async () => ({ chaId: 'c', chatPage: 0, chats: [window.chat] }),
         nativeFetch: async (url, options) => { const body = JSON.parse(options.body); window.calls.push({ url: String(url), text: body.text ?? body.input }); return { ok: true, arrayBuffer: async () => new Uint8Array(32).buffer }; } };
       window.Audio = class { src = ''; currentTime = 0; duration = 1; async play() {} pause() {} load() {} removeAttribute() {} };
       window.AudioContext = class { state = 'running'; destination = {}; async resume() {} createGain() { return { gain: { value: 1 }, connect() { return this; } }; } createMediaElementSource() { return { connect(node) { return node; } }; } };
-    }, blockedSource);
+    }, [blockedSource,direct]);
     await page.evaluate(() => { window.crypto.randomUUID = undefined; });
     await page.addScriptTag({ content: built.outputFiles[0].text });
+    if(direct)await page.evaluate(()=>window.installHostInput(false));
     await page.evaluate(async () => {
       window.moduleStyle.textContent = window.TTS_MODULE_CSS;
       await window.loadTtsData(); const d = window.ttsData(), v = d.voices[0];
       Object.assign(d.settings, { enabled: true, autoAssign: false, continuous: false, clickPlay: true, hoverPlay: false, prefetch: 0, narration: true, narrationVoice: v.key }); d.settings.translation.provider = 'off'; d.settings.fish.key = 'fish-key';
       const person = name => ({ id: name, scope: 'global', name, surname: '', givenName: name, surnameAliases: [], givenAliases: [], triggers: [name], tags: [], gender: 'female', voiceKey: v.key, fishId: v.fishId, fixed: false, gain: 0 });
       d.characters = [person('미야'), person('리나'), person('하나')];
+      if (window.installHostInput && window.__OMNI_INPUT__) window.chat.isStreaming = false;
       await window.installTtsHost(); await window.omniTts.player.unlock();
     });
-    const chunk = more => page.evaluate(more => { const text = window.last().data + more; window.noteStreamText(text); window.write(text); }, more);
+    const chunk = more => page.evaluate(more => { const text = window.last().data + more; window.chat.isStreaming=true; window.noteStreamText(text); window.write(text); }, more);
     const reads = () => page.evaluate(() => window.outerReads);
     const current = () => page.evaluate(() => window.omniTts.current?.segment.text || '');
     const lit = n => page.evaluate(n => { const node = document.querySelector(`#live [data-omni-n="${n}"]`); const style = getComputedStyle(node); return [style.backgroundColor, style.animationName, getComputedStyle(node, '::before').animationName, node.getAttribute('x-omnitts-state')]; }, n);
 
     await page.waitForFunction(() => document.querySelectorAll('#old [x-omnitts-bound]').length === 12);
     await chunk('미야: "첫 줄이야"\n리나는 고개를 끄덕였다.\n하나: "둘째 줄"\n미야는 ');
-    // A scan a second on has seen the reply: none of its buttons is kept (each is gone with the next chunk).
+    // Only the container is held during streaming, even if streaming began after loading the chat.
     await page.waitForTimeout(1600);
     assert.equal(await page.evaluate(() => document.querySelectorAll('#live [x-omnitts-bound]').length), 0, 'no node of the reply being written is marked as held');
     assert.equal(await page.evaluate(() => document.querySelectorAll('#old [x-omnitts-bound]').length), 12, 'the settled replies keep theirs');
 
+    assert.equal(await page.evaluate(()=>window.contents),1,'one content observer for TTS and button bindings');
+    assert.equal(await page.evaluate(()=>window.lineClicks),0,'streaming buttons share a single reply listener');
     // A line of the reply comes to its end: the reply's markup is read, once, and no button is asked anything, the
     // twelve settled messages' least of all (every scan, one a second, asked each of them three things).
     let asked = await page.evaluate(() => window.asks), read = await reads();
@@ -153,6 +158,21 @@ test('a tap on a button of the reply being written reads that message alone, and
     await page.evaluate(async () => { window.chat.isStreaming = false; window.write(window.last().data + '하나: "끝 줄"'); await window.output({ char: { chaId: 'c' }, chat: { id: 'chat' }, messageIndex: 24 }); });
     await page.waitForFunction(() => document.querySelectorAll('#live [x-omnitts-bound]').length === document.querySelectorAll('#live [data-omnitts-kind]').length);
     await page.waitForFunction(() => [...document.querySelectorAll('#live [data-omnitts-kind="narration"]')].at(-1).style.display === 'none');
+    if(direct){
+      await page.waitForFunction(()=>document.querySelector('#live [data-omni-n="d1"][x-omnitts-click]'));
+      assert.equal(await page.evaluate(()=>document.querySelector('#live').getAttribute('x-omnitts-stream')||''),'','the temporary click handler retires on save');
+      // A one-chunk reply can be saved before the first scheduled streaming scan.
+      await page.evaluate(async()=>{
+        const data='미야: "짧은 답장"';
+        window.panel='';window.chat.isStreaming=true;window.noteStreamText(data);window.write(data);
+        await new Promise(resolve=>setTimeout(resolve,110));
+        window.chat.isStreaming=false;
+        await window.output({char:{chaId:'c'},chat:{id:'chat'},messageIndex:24});
+      });
+      await page.waitForFunction(()=>document.querySelector('#live [data-omni-n="d1"][x-omnitts-click]'),null,{timeout:1800});
+      await page.locator('#live [data-omni-n="d1"]').click();
+      await page.waitForFunction(()=>window.omniTts.current?.segment.text?.includes('짧은 답장'));
+    }
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

@@ -104,7 +104,10 @@ export async function pressAt(doc:SafeDocument,node:SafeElement,down:Handler,up:
   return async()=>{finish(cancel,{clientX:0,clientY:0});await combine(stops)();};
 }
 
-interface Group {selector:string; mark:string; bind:Binder; rows:Map<SafeElement,{stop:Stop;id:string}>}
+type Selector = string | (() => string);
+type ContentListener = (records:SafeClassArray<SafeMutationRecord> | null) => void | Promise<void>;
+const contentListeners = new Set<ContentListener>();
+interface Group {selector:Selector; mark:string; bind:Binder; rows:Map<SafeElement,{stop:Stop;id:string}>}
 const groups = new Set<Group>();
 let serial=0, generation=0, nodeId=0, lastChange=0;
 const instance=Date.now().toString(36);
@@ -142,7 +145,10 @@ async function scan() {
   if (!root || unsafe) return;
   const screen=root, epoch=generation;
   const prefix=instance+'-'+epoch+'-';
-  const pending=[...groups].map(group=>({group,selector:':is('+group.selector+'):not(['+group.mark+'^="'+prefix+'"])'}));
+  const pending = [...groups].flatMap(group => {
+    const selector = typeof group.selector === 'string' ? group.selector : group.selector();
+    return selector ? [{group, selector: ':is('+selector+'):not(['+group.mark+'^="'+prefix+'"])'}] : [];
+  });
   if(!pending.length)return;
   const candidate=await screen.querySelector(pending.map(row=>row.selector).join(','));
   if(!candidate)return;
@@ -173,7 +179,9 @@ function changed() {
   if(now-lastChange>140 && !scanTimer)void enqueue(scan);
   else if(!scanTimer)scanTimer=setTimeout(()=>{void enqueue(async()=>{scanTimer=undefined;await scan();});},80);
   lastChange=now;
-  if(!sweepTimer)sweepTimer=setTimeout(()=>{void enqueue(async()=>{
+  // Do not poll every old button for attachment during a stream of redraws.
+  clearTimeout(sweepTimer);
+  sweepTimer=setTimeout(()=>{void enqueue(async()=>{
     sweepTimer=undefined;
     for(const group of groups)await clear(group,true);
   });},1200);
@@ -185,23 +193,26 @@ async function mount(present:boolean,epoch:number) {
     try { await Reflect.get(observer,'disconnect').call(observer); } catch { /* disposed */ }
     await release(observer);observer=undefined;
   }
+  if (root && contentListeners.size) await root.setAttribute('x-omnitts-watched','0').catch(quiet);
   await release(root);root=null;
   for(const group of groups)await clear(group);
-  if(!present || !groups.size)return;
+  if(!present || (!groups.size && !contentListeners.size))return;
   const host=risuHost(),doc=await host?.getRootDocument?.();
   if(!doc || !host?.createMutationObserver)return;
   try { root=await doc.querySelector('.default-chat-screen'); } finally {await release(doc);}
   if(!root)return;
   observer=await host.createMutationObserver(records=>{
-    void release(records);
-    if(epoch===generation && groups.size)changed();
+    if(epoch!==generation){void release(records);return;}
+    if(groups.size)changed();
+    const tasks=[...contentListeners].map(async fn=>fn(records));
+    void Promise.allSettled(tasks).then(()=>release(records));
   });
-  await observer.observe(root,{childList:true,subtree:true});
+  await observer.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
+  if(contentListeners.size)await root.setAttribute('x-omnitts-watched',instance);
+  for(const fn of contentListeners)void Promise.resolve(fn(null)).catch(quiet);
   await scan();
 }
-export function bindChat(selector:string,bind:Binder,mark='x-omni-bind-'+(++serial)):Stop {
-  const group:Group={selector,mark,bind,rows:new Map()};
-  groups.add(group);
+function watchScreen() {
   if(!stopScreen) {
     let drawn=-1, wasPresent=false;
     stopScreen=watchChatScreen(screen=>{
@@ -210,10 +221,36 @@ export function bindChat(selector:string,bind:Binder,mark='x-omni-bind-'+(++seri
       const epoch=++generation;
       void enqueue(()=>mount(screen.present,epoch));
     });
-  } else if(root)void enqueue(scan);
+  }
+}
+function stopIfUnused() {
+  if(groups.size||contentListeners.size)return;
+  stopScreen?.();stopScreen=undefined;
+  const epoch=++generation;void enqueue(()=>mount(false,epoch));
+}
+
+/** Share the message subtree observer with all button groups. null denotes a new screen. */
+export function watchChatContent(fn:ContentListener):Stop {
+  contentListeners.add(fn);
+  watchScreen();
+  if(root)void root.setAttribute('x-omnitts-watched',instance).catch(quiet);
+  return async()=>{
+    contentListeners.delete(fn);
+    if(!contentListeners.size && root)await root.setAttribute('x-omnitts-watched','0').catch(quiet);
+    stopIfUnused();
+    await work;
+  };
+}
+export function refreshChatButtons():void { if(root && groups.size)void enqueue(scan); }
+
+export function bindChat(selector:Selector,bind:Binder,mark='x-omni-bind-'+(++serial)):Stop {
+  const group:Group={selector,mark,bind,rows:new Map()};
+  groups.add(group);
+  watchScreen();
+  refreshChatButtons();
   return async()=>{
     if(!groups.delete(group))return;
-    if(!groups.size){ stopScreen?.();stopScreen=undefined;const epoch=++generation;void enqueue(()=>mount(false,epoch)); }
+    stopIfUnused();
     await enqueue(()=>clear(group));
   };
 }
