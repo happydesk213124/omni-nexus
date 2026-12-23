@@ -32,18 +32,20 @@ export function frameHowTo(): string {
 export function povHowTo(natural: 'off' | 'short' | 'detailed' = 'off', comicNatural = false): string {
   return [
     '## POV (per shot or comic cut)',
-    'Replace A and B with each character’s exact registered name.',
-    'Unseen viewer example: {"name":"A","frame":"pov"}.',
+    'Replace A and B with each character’s exact registered name. List the viewer first, then the other actors.',
+    'From the viewer’s eyes, choose distance and tilt toward the focal point. Match each frame to its visible crop, accounting for foreground overlap. Then compose camera (comic base) and natural from these entries.',
+    'Viewer with no visible or active parts: {"name":"A","frame":"pov"}.',
     'Visible parts: "hands, pov", "feet, pov", "legs, pov", "torso, pov", "crotch, pov" (clothed or covered), "penis, pov" (visible). Combine as in "hands, penis, pov". Wider: "upper, pov" (to waist), "only upper, pov" (above waist), "body, pov" (torso and legs), "lower, pov" (hips and legs).',
     'If the female viewer’s own breasts are visible or directly involved, use "breasts, pov" for a chest close-up or "torso, pov" for a wider view. For an internal view when her pelvis is off-frame, use 2::cross-section:: instead of an x-ray overlay.',
     'Mirrors or other reflections: keep the viewer first with POV. If reflected, repeat their exact name in a separate entry with the reflected frame and "reflection" in action, without POV.',
-    'Viewer action: only movements and interactions of visible body parts. Prefix only the matching verb + object. Separate hand actions with commas.',
-    'mouth: "mouth, pov" → "mouth#sucking candy". tongue: "tongue, pov" when the viewer uses their tongue → "tongue#licking ice cream".',
-    'For contact with the viewer’s unseen head, hair or face, show the other character reaching toward the camera, hands entering the foreground. If the contact itself must be visible, use third-person framing.',
+    'Assign each action to its performer and each expression to its owner. Viewer action: only movements and interactions of visible body parts or the active parts specified here. Prefix only the matching verb + object. Separate hand actions with commas.',
+    'When the viewer uses their mouth or tongue, include the corresponding part even off-frame. Combine with visible parts. "mouth, pov" → "mouth#sucking candy". "tongue, pov" → "tongue#licking ice cream".',
+    'For hand contact with the viewer’s unseen head, hair or face, describe the other character’s hand reaching toward the camera in the foreground. If contact must be shown and POV is optional, use third-person framing.',
     'Viewer behind someone → add back to their frame and 2::back view:: to their action; only if they look back over their shoulder, add 2::looking back::.',
-    'List the other actors next. Then compose camera (comic base) and natural from these entries. In natural call the first actor the viewer. Others look at viewer only for eye contact. Over-the-shoulder is third person: use "upper, back" for the foreground person instead of pov.',
-    (natural !== 'off' || comicNatural) && 'For enabled POV descriptions, start at the viewer’s eye position. State camera height relative to the subject and lens direction independently of the subject’s gaze. From below aim upward, from above aim downward, at eye level look straight ahead. Match the scene and crop.',
-    natural === 'short' && 'Short shot example: From below, the camera tilts up toward the man’s face high in the frame.',
+    'Keep the actual gaze target. Only for eye contact, compare eye heights: higher subject → looking down at viewer, lower → looking up at viewer, level → looking at viewer. Follow the active gaze field rule.',
+    'Over-the-shoulder is third person: use "upper, back" for the foreground person instead of pov.',
+    (natural !== 'off' || comicNatural) && 'In natural, call the viewpoint person the viewer. Start with camera position and aim (from below → upward, from above → downward). Describe what fills the frame, near edges and background depth as visible.',
+    natural === 'short' && 'Short shot example: The camera tilts down over the railing toward the crowd below.',
     (natural === 'detailed' || comicNatural) && `Detailed ${natural === 'detailed' ? 'POV' : 'cuts[].natural'} example (low angle only, adapt to the scene): The camera sits well below the standing man, tilted sharply upward. His upper body fills the upper frame, his face high above the viewer. Rising steam softens the warm overhead lighting, with wet marble walls receding behind him.`,
   ].filter(Boolean).join('\n');
 }

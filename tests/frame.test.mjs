@@ -1179,13 +1179,17 @@ test('POV prompts keep an invisible viewer in the local cast even at a one-perso
       assert.equal(cut.characters[1].name,'B');
       assert.match(rules.slice(0,rules.indexOf('## POV')),/"characters":\[\{"name":"A","frame":"hands, pov".*"name":"B"/);
     }
-    assert.match(api.comicPovHowTo(), /tongue: "tongue, pov".*viewer.*tongue/);
+    assert.match(api.comicPovHowTo(), /viewer uses their mouth or tongue.*even off-frame.*"tongue, pov".*tongue#licking ice cream/);
     for (const instructions of [api.povHowTo(), api.comicPovHowTo()]) {
       assert.match(instructions,/own breasts are visible or directly involved.*"breasts, pov" for a chest close-up.*"torso, pov" for a wider view/);
       assert.match(instructions, /"mouth, pov".*mouth#sucking candy/);
       assert.match(instructions, /"tongue, pov".*tongue#licking ice cream/);
       assert.match(instructions, /separate.*hand/i);
-      assert.match(instructions, /viewer’s unseen head.*face.*other character.*toward the camera.*foreground.*third-person framing/);
+      assert.match(instructions, /mouth or tongue.*even off-frame/);
+      assert.match(instructions, /distance.*tilt.*crop/);
+      assert.match(instructions, /eye contact.*looking down at viewer.*looking up at viewer/);
+      assert.match(instructions, /each action to its performer/);
+      assert.match(instructions, /viewer’s unseen head.*face.*other character.*toward the camera.*foreground.*POV is optional.*third-person framing/);
       assert.match(instructions, /Viewer behind someone.*their frame.*their action/);
     }
     assert.doesNotMatch(api.comicPovHowTo(),/characters\[0\]|CRITICAL/);
@@ -1211,10 +1215,13 @@ test('POV prompts keep an invisible viewer in the local cast even at a one-perso
     const oldPov = "[POV]\nUse the first-person narrator's eyes, otherwise the user persona's. Keep that viewpoint until the story changes it. Frame the subject at the viewer's eye level and follow their gaze. In POV illustrations and normal POV cuts, always list the viewer in characters[0]. The scene determines which parts are visible. For contact, source is whoever acts and target whoever receives it.";
     const recentPov = "[POV]\nUse the first-person narrator's eyes, otherwise the user persona's. Keep that viewpoint until the story changes it. Frame the subject at the viewer's eye level and follow their gaze. Start each POV illustration or normal POV cut with the viewer in characters[0], even when unseen. Set their frame from visible parts, then add the other actors. For contact, source is whoever acts and target whoever receives it.";
     const previousDefault = "[POV]\nUse the first-person narrator's eyes, otherwise the user persona's. Keep that viewpoint until the story changes it. Frame the subject at the viewer's eye level and follow their gaze. For contact, source is whoever acts and target whoever receives it.";
-    for (const note of [oldPov,recentPov,previousDefault]) {
+    const eyeLevelDefault = "[POV]\nUse the first-person narrator's eyes, otherwise the user persona's. Keep that viewpoint until the story changes it. Frame the subject at the viewer's eye level and follow their gaze. For contact, source is whoever acts and target whoever receives it.\nCRITICAL: Every POV illustration and every normal POV comic cut MUST include the viewpoint character in its own characters[0], even when completely unseen. POV rendering requires this character entry.";
+    assert.equal(api.migrateSettings({card:{pov_author_note:eyeLevelDefault+" edited"}}).card.pov_author_note, eyeLevelDefault+" edited");
+    for (const note of [oldPov,recentPov,previousDefault,eyeLevelDefault]) {
       const upgraded = api.migrateSettings({card:{pov_author_note:note}}).card.pov_author_note;
       assert.equal(upgraded,api.getConfig().card.pov_author_note);
       assert.match(upgraded,/first-person narrator/);
+      assert.match(upgraded,/eye position.*tilt/);
     }
     assert.doesNotMatch(off,/characters\[0\]|POV rendering requires/);
     assert.doesNotMatch(await api.taggerRules({...card,pov_mode:false},options),/Viewer behind someone|characters\[0\]|POV rendering requires/);
