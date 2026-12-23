@@ -10,6 +10,7 @@ const built = await build({ stdin: { contents: `
   export * from './src/domain/character/frame.ts';
   export { advanceLayer, underwearPrompt, underwearLabel, parseUnderwear } from './src/domain/character/underwear.ts';
   export * from './src/domain/character/frame-rules.ts';
+  export { buildV4Prompt } from './src/providers/nai/payload.ts';
   export * from './src/domain/character/pov-hands.ts';
   export { composeCharacterCaptionTags } from './src/domain/character/tags.ts';
   export { composeComicSlotCaption } from './src/domain/comic/caption.ts';
@@ -478,6 +479,31 @@ test('POV torso has its own lower center, respects placement mode and never disp
   } finally { api.setConfig(initial); }
 });
 
+test('four captions count three subjects and place the viewer last only for actual AI choice',async()=>{
+  const initial=api.getConfig(), roster=[man,woman,{...woman,name:'Mina'},{...woman,name:'Rose'}];
+  try {
+    for(const mode of ['ai','position','missing','stacked']) {
+      const positioned=mode==='position';
+      api.setConfig({...initial,card:{...initial.card,nai_use_coords:mode!=='ai',comic_coords:'llm',
+        person_tag_mode:'gender',auto_person_tags:true,person_tag_weight:1,character_max:6}});
+      const characters=roster.map(({name},i)=>i===0?{name,frame:'torso, pov',negative:'viewer UC'}:
+        {name,frame:'cowboy',negative:'actor '+i,center_x:mode==='missing' && i===2 ? undefined : mode==='stacked' ? 0.5 : i/4,center_y:.4});
+      const comic={kind:'comic',comic_page:{coords:mode==='ai'?'ai_choice':'position',cuts:[{base:'street',characters:structuredClone(characters)}]}};
+      api.attachInlineComicPages([comic]);
+      for(const plan of [await api.buildGenerationForShot({shot:{characters},roster}),await api.buildComicGenerationForShot({shot:comic,roster})]){
+        const payload=api.buildV4Prompt({prompt:plan.main,characters:plan.captions,use_coords:plan.use_coords});
+        assert.equal(payload.v4_prompt.use_coords,positioned,mode);
+        assert.equal(plan.meta.person,'3girls');
+        assert.doesNotMatch(plan.main,/1boy/);
+        const order=positioned?[0,1,2,3]:[1,2,3,0];
+        assert.deepEqual(Array.from(plan.meta.characters,c=>c.name),order.map(i=>characters[i].name));
+        assert.deepEqual(Array.from(payload.v4_negative_prompt.caption.char_captions,c=>c.char_caption),order.map(i=>characters[i].negative));
+        assert.match(payload.v4_prompt.caption.char_captions[positioned?0:3].char_caption,/torso.*pov/);
+      }
+    }
+  } finally { api.setConfig(initial); }
+});
+
 test('comic foreground stays in each panel and yields all six slots to regular actors when full',async()=>{
   const initial=api.getConfig(), roster=[man,woman];
   const panel=(y,n)=>({base:'street',characters:[{name:woman.name,frame:'torso, pov'},
@@ -496,6 +522,11 @@ test('comic foreground stays in each panel and yields all six slots to regular a
     assert.ok(first.center_y>.2 && first.center_y<.5);
     assert.ok(second.center_y>.7 && second.center_y<=1);
     assert.doesNotMatch(plan.main,/slender|torso/);
+    api.setConfig({...initial,card:{...initial.card,comic_coords:'ai_choice',person_tag_solo:true}});
+    const auto=await comic(1);
+    assert.equal(auto.use_coords,false);
+    assert.deepEqual(Array.from(auto.meta.characters,c=>c.name),[man.name,woman.name,man.name,woman.name]);
+    assert.match(auto.meta.person,/\bsolo\b/);
     const full=await comic(3);
     assert.equal(full.captions.length,6);
     for(const row of full.captions) assert.match(row.prompt,/waving/);
@@ -513,8 +544,8 @@ test('illustration and comic both bind POV clothing to the viewer and face state
     const roster = [man,woman];
     for (const plan of [await api.buildGenerationForShot({shot:{camera:'pov',characters},roster}), await api.buildComicGenerationForShot({shot:comic,roster})]) {
       assert.equal(plan.captions.length,2);
-      const [viewer, other]=plan.captions.map(c=>c.prompt);
-      assert.doesNotMatch(plan.main,/muscular|topless|jeans|blue shirt|wristwatch|solo/);
+      const viewer=plan.captions[plan.use_coords?0:1].prompt, other=plan.captions[plan.use_coords?1:0].prompt;
+      assert.doesNotMatch(plan.main,/muscular|topless|jeans|blue shirt|wristwatch|1boy/);
       assert.match(plan.main,/\bpov\b/);
       assert.equal(viewer.match(/\bmuscular\b/g)?.length,1,viewer);
       assert.match(viewer,/boy's muscular hands with wristwatch pov/);
@@ -1252,7 +1283,8 @@ test('comic actor input survives through panel captions; wide POV keeps face cro
     assert.ok(has(page.captions[0].prompt,'green jacket','red skirt','holding cup','standing'),page.captions[0].prompt);
     assert.match(page.captions[0].prompt,/2::waving::/);
     assert.match(page.main,/cut 2 is scene\. street, pov/);
-    assert.match(page.captions[1].prompt,/boy's muscular torso in blue shirt pov/);
+    assert.equal(page.use_coords,false);
+    assert.match(page.captions[2].prompt,/boy's muscular torso in blue shirt pov/);
     assert.doesNotMatch(page.main,/close-up/);
   } finally { api.setConfig(initial); }
 });

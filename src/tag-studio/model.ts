@@ -1,4 +1,5 @@
 import { composeCharacterCaptionTags, nudeForbidden, personCountTagsForShot } from '../domain/character/tags.ts';
+import { isTorsoCaption } from '../domain/character/pov-slot.ts';
 import { resolveCharacter } from '../domain/character/roster.ts';
 import { normalizeGender, type CharacterInput } from '../domain/character/identity.ts';
 import { formatAgeCaption, formatHeightCaption, lookSlotMissingFromAppearance, normalizeEyeColorSlot, normalizeHairColorSlot } from '../domain/character/looks-fields.ts';
@@ -286,7 +287,9 @@ export function applyStudioWearState(c: StudioChar, stored: CharacterInput | nul
 function personTag(state: StudioState, roster: CharacterInput[]): string {
   const m = state.main;
   if (!m.autoPerson || m.personMode === 'off' || !m.personMode) return '';
-  const list = charList(state).filter((c) => c.rosterId || String(c.tags || '').trim() || String(c.post || '').trim());
+  const list = charList(state).filter(c =>
+    (c.rosterId || String(c.tags || '').trim() || String(c.post || '').trim()) &&
+    !isTorsoCaption(joinOrRaw(c.tags, c.costumeTags, c.costumeBottoms, c.post)));
   const n = list.length;
   if (!n) return '';
   const wrap = (t: string) => {

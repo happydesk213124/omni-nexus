@@ -69,7 +69,7 @@ import { normalizeShotKind } from '../domain/comic/kind';
 import { resolveComicNaiParams } from '../domain/comic/params';
 import { stripComicKomaFromUc, stripComicPageStyleTags, stripComicStyleWords } from '../domain/comic/tags';
 import { comicSlotLimit, synthesizeLayout, takeComicGenerationSlots, type ComicPage } from '../domain/comic/page';
-import { shouldUseNaiCoords, readNaiCoord, type CoordPair } from '../domain/nai/coords';
+import { shouldUseNaiCoords, readNaiCoord } from '../domain/nai/coords';
 import {
   captionWithSpeech,
   speechCaptionTagsForShot,
@@ -316,7 +316,7 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   const personMode = normalizePersonTagMode(card.person_tag_mode, card.auto_person_tags);
   // Only source of person-count tags: cast count (or solo), optionally wrapped N::…::
   const person = emphasizePersonTags(
-    personCountTagsForShot(torso ? [torso, ...chars] : chars, roster, personMode, null, card.person_tag_solo),
+    personCountTagsForShot(chars, roster, personMode, null, card.person_tag_solo),
     card.person_tag_weight,
   );
   const [filePos, fileNeg] = extractPreset(await getPrompt('preset_1'));
@@ -446,23 +446,26 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
     }
   }
   const taggedPairs = chars.map(actorCenter);
+  const coordsEnabled = cardFlagOn(card.nai_use_coords, true);
   // Preserve speech and focus indexes for the other actors. A single subject
   // often lacks coordinates because it previously occupied the shot alone.
+  if (torso && chars.length === 1 && !taggedPairs[0] && coordsEnabled) {
+    taggedPairs[0] = { x: 0.5, y: 0.4 };
+    for (const row of [captions[0]!, charMeta[0]!]) { row.center_x = 0.5; row.center_y = 0.4; }
+  }
+  if (torso) taggedPairs.push(bottomCenter);
+  const use_coords = shouldUseNaiCoords(coordsEnabled, taggedPairs);
   if (torso) {
-    if (chars.length === 1 && !taggedPairs[0] && cardFlagOn(card.nai_use_coords, true)) {
-      taggedPairs[0] = { x: 0.5, y: 0.4 };
-      for (const row of [captions[0]!, charMeta[0]!]) { row.center_x = 0.5; row.center_y = 0.4; }
-    }
+    // AI's Choice uses caption order. This includes fallback from incomplete or stacked coordinates.
+    const at = use_coords ? 0 : captions.length;
     const stored = storedOf(torso);
     const wear = resolveWearState(torso, stored?.wear_state);
     const entry = { prompt: torsoCaption(viewerTags), uc: cleanText(torso.negative), center_x: bottomCenter.x, center_y: bottomCenter.y };
-    captions.unshift({ ...entry, ruleContext: { wear: layers(stored, torso, wear, card).state, gender: resolveCharacterGender(torso, stored) } });
-    charMeta.unshift({ ...entry, name: stored?.name || torso.name, id: stored?.id,
+    captions.splice(at, 0, { ...entry, ruleContext: { wear: layers(stored, torso, wear, card).state, gender: resolveCharacterGender(torso, stored) } });
+    charMeta.splice(at, 0, { ...entry, name: stored?.name || torso.name, id: stored?.id,
       scope: charRefScopeForStored(stored, args.sessionId || ''), raw: torso, wear_state: wear });
-    taggedPairs.unshift(bottomCenter);
-    main = keepActorPlaceholders(main, captions.map((_, i) => i === 0));
+    main = keepActorPlaceholders(main, captions.map((_, i) => i === at));
   }
-  const use_coords = shouldUseNaiCoords(cardFlagOn(card.nai_use_coords, true), taggedPairs);
   return {
     ...(imageBackendKind(nai) === 'comfy' ? { main, neg, captions } : insertCharacterPlaceholders(main, neg, captions)),
     minor,
@@ -501,10 +504,17 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
   const cutOf = new Map(cuts.flatMap(cut => cut.characters.map(char => [char, cut] as const)));
   const ordinary = takeComicGenerationSlots(everyone.filter(char => !viewers.includes(char)));
   const torsos = comicTorsoSlots(cuts, imageBackendKind(nai) === 'comfy' ? 0 : comicSlotLimit() - ordinary.length);
+  const centers = new Map(torsos);
+  const singleSubject = cuts.length === 1 && torsos.size === 1 && ordinary.length === 1;
+  for (const char of ordinary) centers.set(char, actorCenter(char) ?? (singleSubject ? { x: 0.5, y: 0.4 } : null));
+  const use_coords = resolveComicUseCoords(card.comic_coords, page.coords,
+    [...ordinary, ...torsos.keys()].map(char => centers.get(char)));
+  // Positioning is page-wide, but each viewer belongs to their own panel.
   const slots = cuts.flatMap(cut => {
     const viewer = cut.characters.find(char => torsos.has(char));
     const others = cut.characters.filter(char => ordinary.includes(char));
-    return viewer ? [viewer, ...others] : others;
+    if (!viewer) return others;
+    return use_coords ? [viewer, ...others] : [...others, viewer];
   }).concat(everyone.slice(offset).filter(char => ordinary.includes(char)));
   const resolved = new Map<string, ReturnType<typeof resolveCharacter>>();
   const byName = (name: string) => {
@@ -533,8 +543,8 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
   // 최종 관문에 넘길 값 (underage.ts guardPicture): someone drawn as under 18 is on this page, a viewpoint person included.
   const minor = minorRef || [...slots, ...viewers].some(char => characterIsUnderage(storedOf(char), char, underageRules(card)));
   const n = Math.max(1, slots.length);
-  // Count identities once across panels, while preserving every caption slot.
-  const cast = dedupeShotCharacters(slots, roster, 6);
+  // A viewer's torso needs a caption but counts only if also seen as an ordinary subject in another cut.
+  const cast = dedupeShotCharacters(ordinary, roster, 6);
   const personMode = normalizePersonTagMode(card.person_tag_mode, card.auto_person_tags);
   const person = emphasizePersonTags(
     personCountTagsForShot(cast, roster, personMode, null, card.person_tag_solo),
@@ -622,7 +632,6 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
 
   const captions: NaiCaption[] = [];
   const charMeta: GenerationCharacter[] = [];
-  const taggedPairs: Array<CoordPair | null> = [];
   for (let idx = 0; idx < slots.length; idx++) {
     const char = slots[idx]!;
     const name = cleanText(char.name, 200);
@@ -635,9 +644,7 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
     const prompt = torsos.has(char) ? torsoCaption(viewpointMainTags(stored, char, card, minor))
       : joinTags(composeComicSlotCaption(stored, actor, { ...card, alone, beside_minor: minor })) || 'girl';
     const uc = cleanText(char.negative);
-    const point = torsos.has(char) ? torsos.get(char) ?? null : actorCenter(char)
-      ?? (cuts.length === 1 && torsos.size && alone ? { x: 0.5, y: 0.4 } : null);
-    taggedPairs.push(point);
+    const point = centers.get(char);
     const cx = point?.x ?? (n === 1 ? 0.5 : Math.round((0.1 + (0.8 * idx) / Math.max(1, n - 1)) * 10) / 10);
     const cy = point?.y ?? 0.5;
     const wear = resolveWearState(actor, stored?.wear_state);
@@ -656,7 +663,6 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
     });
   }
   if (torsos.size) main = keepActorPlaceholders(main, slots.map(char => torsos.has(char)));
-  const use_coords = resolveComicUseCoords(card.comic_coords, page.coords, taggedPairs);
   const cfg = resolveComicNaiParams(card, nai, route.preset);
   return {
     ...(imageBackendKind(nai) === 'comfy' ? { main, neg, captions } : insertCharacterPlaceholders(main, neg, captions)),
