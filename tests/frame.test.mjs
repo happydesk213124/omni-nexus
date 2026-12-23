@@ -474,6 +474,7 @@ test('POV torso has its own lower center, respects placement mode and never disp
     api.setConfig({...initial,card:{...initial.card,character_max:1,person_tag_solo:true}});
     const full=await draw([{...view('torso, pov'),target:'grab'},actor]);
     assert.match(full.meta.person,/\bsolo\b/);
+    assert.doesNotMatch(full.main,/no hair/);
     assert.doesNotMatch(full.main,/target#|1girl/);
     assert.equal(full.captions.length,1);
     assert.match(full.captions[0].prompt,/waving/);
@@ -556,6 +557,9 @@ test('POV torso keeps breast tags and paired actions in its own illustration and
       for (const plan of [await api.buildGenerationForShot({shot:{camera:'pov',characters},roster}), await api.buildComicGenerationForShot({shot:comic,roster})]) {
         const pov = plan.captions.find(c=>c.prompt.includes('head out of frame')).prompt;
         assert.equal(tags(pov)[0],'girl',pov);
+        assert.ok(has(pov,'2::no hair::','head out of frame'),pov);
+        assert.doesNotMatch(plan.main,/no hair/);
+        assert.doesNotMatch(plan.captions.find(c=>c.prompt!==pov).prompt,/no hair/);
         assert.match(plan.main,/1girl, 1boy/);
         assert.doesNotMatch(plan.main,/\bsolo\b/);
         assert.deepEqual(tags(pov).filter(t=>t.endsWith('breasts')), [expected], pov);
@@ -578,6 +582,7 @@ test('illustration and comic both bind POV clothing to the viewer and face state
       assert.equal(plan.captions.length,2);
       const viewer=plan.captions[plan.use_coords?0:1].prompt, other=plan.captions[plan.use_coords?1:0].prompt;
       assert.equal(tags(viewer)[0],'boy',viewer);
+      assert.doesNotMatch(viewer,/no hair/);
       assert.doesNotMatch(plan.main,/muscular|topless|jeans|blue shirt|wristwatch/);
       assert.match(plan.main,/1girl, 1boy/);
       assert.match(plan.main,/\bpov\b/);

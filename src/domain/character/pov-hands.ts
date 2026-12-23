@@ -207,7 +207,8 @@ export function viewpointMainTags(
     && /\bpenis\b/i.test(String(char.frame).replace(/_/g, ' ')) && (who === 'boy' || !!worn.penis_size);
   const shown = explicit || (!said && old?.has('penis') === true) || own.some(tag => HAS_PENIS.test(tag));
   let chest = '';
-  if (!minor && who === 'girl' && needsTorsoSlot(char)) {
+  const femaleTorso = who === 'girl' && needsTorsoSlot(char);
+  if (!minor && femaleTorso) {
     // Older rosters keep size in the upper-body or appearance line. Emit it only once.
     const upper = splitTagTokens(worn.upper_body);
     chest = normalizeBreastSize(worn.breast_size)
@@ -229,7 +230,8 @@ export function viewpointMainTags(
     !minor && !covered && shown && (explicit || !own.some(tag => HAS_PENIS.test(tag))) ? size : '');
   const remaining = body.embedded ? splitTagTokens(extra).filter(tag =>
     tag.toLowerCase() !== 'penis' && tag.toLowerCase() !== body.embedded.toLowerCase()) : [extra];
-  const tags = joinTags(caption ? who : '', visible || 'pov', chest, ...remaining, ...details);
+  const tags = joinTags(caption ? who : '', visible || 'pov', chest, ...remaining, ...details,
+    caption && femaleTorso ? '2::no hair::' : '');
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 미성년으로 그려지는 시점 인물은 메인 프롬프트에서도 노출 태그를 뺀다 (underage.ts).
   // ╚══════════════════════════════════════════════════════════════════════════╝
