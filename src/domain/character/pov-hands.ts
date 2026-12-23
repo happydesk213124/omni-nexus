@@ -249,7 +249,7 @@ export function viewpointMainTags(
   const remaining = body.embedded ? splitTagTokens(extra).filter(tag =>
     tag.toLowerCase() !== 'penis' && tag.toLowerCase() !== body.embedded.toLowerCase()) : [extra];
   const tags = joinTags(caption ? who : '', visible || 'pov', chest, ...remaining, ...details,
-    caption && femaleTorso ? '2::no hair::' : '');
+    caption && femaleTorso ? '2::hairless::' : '');
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 미성년으로 그려지는 시점 인물은 메인 프롬프트에서도 노출 태그를 뺀다 (underage.ts).
   // ╚══════════════════════════════════════════════════════════════════════════╝
