@@ -452,7 +452,7 @@ test('POV torso has its own lower center, respects placement mode and never disp
       assert.equal(plan.captions.length,2,frame);
       assert.equal(plan.use_coords,true);
       const [me,other]=plan.captions;
-      assert.deepEqual([me.center_x,me.center_y],[.5,1]);
+      assert.deepEqual([me.center_x,me.center_y],[.5,.85]);
       assert.ok(other.center_y<me.center_y);
       assert.match(me.prompt,/head out of frame/);
       assert.doesNotMatch(me.prompt,/silver hair|red eyes|ponytail/);
@@ -498,6 +498,7 @@ test('four captions count all four subjects and place the viewer last only for a
         assert.equal(plan.meta.person,'3girls, 1boy');
         assert.match(plan.main,/3girls, 1boy/);
         const order=positioned?[0,1,2,3]:[1,2,3,0];
+        if (positioned) assert.deepEqual([plan.captions[0].center_x,plan.captions[0].center_y],[.5,.85]);
         assert.deepEqual(Array.from(plan.meta.characters,c=>c.name),order.map(i=>characters[i].name));
         assert.deepEqual(Array.from(payload.v4_negative_prompt.caption.char_captions,c=>c.char_caption),order.map(i=>characters[i].negative));
         assert.match(payload.v4_prompt.caption.char_captions[positioned?0:3].char_caption,/torso.*pov/);

@@ -15,7 +15,7 @@ export const torsoCaption = (parts: string): string => joinTags(parts, 'head out
 export function isTorsoCaption(prompt?: string): boolean {
   return !!prompt && /\bpov\b/i.test(prompt) && /\bhead out of frame\b/i.test(prompt);
 }
-export const bottomCenter: CoordPair = { x: 0.5, y: 1 };
+export const bottomCenter: CoordPair = { x: 0.5, y: 0.85 };
 
 // Style placeholders refer to the pre-existing actors. Inserting a viewer
 // must not expand their body back into MAIN in place of the first actor.
