@@ -235,7 +235,7 @@ export function viewpointMainTags(
   const body = bodyTags(char, worn, said, parts.has('hands'), who, state, inner, keep, minor, filterLayers, explicit ? size : '');
   const visible = joinTags(...body.tags);
   const details = detail ? [
-    detail.parts.has('hands') ? '2::disembodied hands::' : '',
+    detail.parts.has('hands') ? '1.5::disembodied hands::' : '',
     explicit ? '2::disembodied penis::' : '',
     detail.names.includes('mouth') && !own.some(tag => /\bwith disembodied mouth\b/i.test(tag))
       ? '2::disembodied mouth::' : '',
