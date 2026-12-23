@@ -39,6 +39,7 @@ export function povHowTo(natural: 'off' | 'short' | 'detailed' = 'off', comicNat
     'Mirrors or other reflections: keep the viewer first with POV. If reflected, repeat their exact name in a separate entry with the reflected frame and "reflection" in action, without POV.',
     'Viewer action: only movements and interactions of visible body parts. Prefix only the matching verb + object. Separate hand actions with commas.',
     'mouth: "mouth, pov" → "mouth#sucking candy". tongue: "tongue, pov" when the viewer uses their tongue → "tongue#licking ice cream".',
+    'For contact with the viewer’s unseen head, hair or face, show the other character reaching toward the camera, hands entering the foreground. If the contact itself must be visible, use third-person framing.',
     'Viewer behind someone → add back to their frame and 2::back view:: to their action; only if they look back over their shoulder, add 2::looking back::.',
     'List the other actors next. Then compose camera (comic base) and natural from these entries. In natural call the first actor the viewer. Others look at viewer only for eye contact. Over-the-shoulder is third person: use "upper, back" for the foreground person instead of pov.',
     (natural !== 'off' || comicNatural) && 'For enabled POV descriptions, start at the viewer’s eye position. State camera height relative to the subject and lens direction independently of the subject’s gaze. From below aim upward, from above aim downward, at eye level look straight ahead. Match the scene and crop.',

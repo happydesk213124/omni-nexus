@@ -1185,6 +1185,7 @@ test('POV prompts keep an invisible viewer in the local cast even at a one-perso
       assert.match(instructions, /"mouth, pov".*mouth#sucking candy/);
       assert.match(instructions, /"tongue, pov".*tongue#licking ice cream/);
       assert.match(instructions, /separate.*hand/i);
+      assert.match(instructions, /viewer’s unseen head.*face.*other character.*toward the camera.*foreground.*third-person framing/);
       assert.match(instructions, /Viewer behind someone.*their frame.*their action/);
     }
     assert.doesNotMatch(api.comicPovHowTo(),/characters\[0\]|CRITICAL/);
