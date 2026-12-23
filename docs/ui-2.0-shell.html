@@ -1268,8 +1268,9 @@ AREAS.more = { name: '고급', sections: [
     { n: '에셋 지시문', k: 'nav', open: 'prompt', old: '에셋 태거 작가의 노트' },
     { n: '모두에게 전할 지시문', k: 'nav', open: 'prompt', old: '전역 작가의 노트' },
     { n: '캐릭터 공통 태그', k: 'nav', open: 'prompt', old: '공통 캐릭터 프롬프트' },
+    { n: '프롬프트 · 기본 예제', k: 'btn', restorePrompts: true, o: [['초기값으로 되돌리기', 'bad']], old: '프롬프트 › 기본값' },
   ], adv: ['tagger', 'format', 'prefill', 'prefill_user', 'jailbreak', '전처리', 'preset_1', 'lore_inject', 'char_inject', 'appearance_inject', 'command_reroll', 'command_char_edit', 'lorefilter_scan', 'comic']
-      .map(name => ({ n: name, k: 'nav', open: 'prompt' })).concat([{ n: '프롬프트 · 기본 예제', k: 'btn', restorePrompts: true, o: [['초기값으로 되돌리기', 'bad']], old: '프롬프트 › 기본값' }]) },
+      .map(name => ({ n: name, k: 'nav', open: 'prompt' })) },
   { t: '문제 해결', rows: [
     { n: '기록 창 띄우기', k: 'sw', v: false, old: '디버그 패널' },
     { n: 'NovelAI 남은 한도', k: 'nav', note: 'Opus · 9,820', open: '', old: '디버그 › 할당량' },
