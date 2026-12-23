@@ -5,7 +5,7 @@
 import type { CharacterCostume, CharacterRecord } from '../../core/types.ts';
 import { cleanText } from '../../core/util/text.ts';
 import { applyTagDelta, type TagDelta } from '../prompt/command-rewrite.ts';
-import { COSTUME_FIELDS, ensureCostumes, normalizeCostume, resolveCostumeIndex } from './costume.ts';
+import { WARDROBE_FIELDS, costumeFieldInfo, remapCostumeLinks, ensureCostumes, normalizeCostume, resolveCostumeIndex } from './costume.ts';
 import { normalizeGender } from './identity.ts';
 import { BODY_LOOK_FIELDS, cleanBodyField, normalizeBreastSize } from './body-fields.ts';
 import { PENIS_SLOT_MAX } from './looks-fields.ts';
@@ -45,11 +45,16 @@ function copyCostume(row: CharacterCostume): CharacterCostume {
   return { ...row, bottoms: row.bottoms || '' };
 }
 
-function applyCostumeDeltas(row: CharacterCostume, patch: Record<string, unknown>, fallback: Partial<CharacterCostume> = {}): CharacterCostume {
+function applyCostumeDeltas(row: CharacterCostume, patch: Record<string, unknown>, rows: CharacterCostume[]): CharacterCostume {
   const next = copyCostume(row);
   if ('note' in patch && typeof patch.note === 'string') next.note = cleanText(patch.note, 200);
-  for (const key of COSTUME_FIELDS) if (key in patch) {
-    const current=next[key]==='[base]'?fallback[key]:next[key];
+  for (const key of WARDROBE_FIELDS) if (key in patch) {
+    const value = patch[key];
+    if (typeof value === 'string' && costumeFieldInfo(rows, rows.indexOf(row), key, value).sources.length) {
+      next[key] = cleanText(value, 4000);
+      continue;
+    }
+    const current = costumeFieldInfo(rows, rows.indexOf(row), key, next[key]).text;
     next[key]=SCALAR.has(key) && !isDelta(patch[key]) ? scalar(key, patch[key]) : applyMaybeDelta(current, patch[key], 4000);
   }
   return next;
@@ -93,7 +98,7 @@ export function applyCharacterCommandDeltas(
   const ensured = ensureCostumes(base);
   let costumes = ensured.costumes.map(copyCostume);
   let active = ensured.active_costume;
-  costumes[active] = applyCostumeDeltas(costumes[active]!, delta, costumes[0]);
+  costumes[active] = applyCostumeDeltas(costumes[active]!, delta, costumes);
 
   const existingPatches = Array.isArray(delta.costumes) ? delta.costumes : [];
   for (const raw of existingPatches) {
@@ -101,7 +106,7 @@ export function applyCharacterCommandDeltas(
     if (!row) continue;
     const idx = resolveCostumeIndex(costumes, row.name ?? row.index);
     if (idx < 0) continue;
-    costumes[idx] = applyCostumeDeltas(costumes[idx]!, row, costumes[0]);
+    costumes[idx] = applyCostumeDeltas(costumes[idx]!, row, costumes);
   }
 
   const created = Array.isArray(delta.new_costumes) ? delta.new_costumes : [];
@@ -111,7 +116,7 @@ export function applyCharacterCommandDeltas(
     const name = cleanText(row.name, 80);
     if (!name) continue;
     const existing = resolveCostumeIndex(costumes, name);
-    if (existing >= 0) { costumes[existing] = applyCostumeDeltas(costumes[existing]!, row, costumes[0]); continue; }
+    if (existing >= 0) { costumes[existing] = applyCostumeDeltas(costumes[existing]!, row, costumes); continue; }
     let seed: CharacterCostume = { name, note: cleanText(row.note, 200), attire: '', bottoms: '', accessories: '' };
     const baseName = cleanText(row.base_costume, 80);
     if (baseName) {
@@ -122,14 +127,18 @@ export function applyCharacterCommandDeltas(
     }
     const normalized = normalizeCostume({ ...seed, name }, costumes.length);
     if (!normalized) continue;
-    costumes.push(applyCostumeDeltas(normalized, row, costumes[0]));
+    costumes.push(applyCostumeDeltas(normalized, row, costumes));
   }
 
   const removed = collectCostumeNames(delta.remove_costumes);
   if (removed.length) {
     const drop = new Set(removed.map((n) => n.toLowerCase()));
     const next = costumes.filter((c) => !drop.has(c.name.toLowerCase()));
-    if (next.length) costumes = next;
+    if (next.length) {
+      const moved = costumes.map(c => drop.has(c.name.toLowerCase()) ? undefined : next.indexOf(c));
+      active = moved[active] ?? 0;
+      costumes = remapCostumeLinks(costumes, next, moved);
+    }
   }
 
   if (delta.active_costume != null) {

@@ -11,20 +11,10 @@ import { BODY_LOOK_FIELDS } from './body-fields.ts';
 import { sanitizeHash } from './char-ref-store.ts';
 import { normalizeGender } from './identity.ts';
 
+import { COSTUME_FIELDS, COSTUME_LOOK_FIELDS, UNDERWEAR_FIELDS, WARDROBE_FIELDS, costumeKey, resolveCostumeFields, remapCostumeLinks, costumeFieldInfo } from './costume-links.ts';
+import type { CostumeField } from './costume-links.ts';
+export * from './costume-links.ts';
 export type CostumeInput = Partial<CharacterCostume> & Record<string, unknown>;
-export const COSTUME_LOOK_FIELDS = ['appearance', 'hair_color', 'hair_style', 'eye_color', 'height', 'age', 'penis_size', ...BODY_LOOK_FIELDS] as const;
-export const COSTUME_FIELDS = [...COSTUME_LOOK_FIELDS, 'attire', 'bottoms', 'accessories'] as const;
-// Optional overrides stay out of the public costume catalog and legacy form fields.
-export const UNDERWEAR_FIELDS = ['underwear_top', 'underwear_bottom'] as const;
-export const WARDROBE_FIELDS = [...COSTUME_FIELDS, ...UNDERWEAR_FIELDS] as const;
-export type CostumeField = typeof COSTUME_FIELDS[number];
-export function resolveCostumeFields(costume: CharacterCostume, base: Partial<CharacterRecord> | CharacterCostume): Record<CostumeField, string> {
-  return Object.fromEntries(COSTUME_FIELDS.map(key => {
-    const value = cleanText(costume[key], 4000);
-    const fallback = cleanText(base[key], 4000);
-    return [key, expandBaseTokens(value, fallback)];
-  })) as Record<CostumeField, string>;
-}
 
 /**
  * `[base]` is a token-level inherit marker, not a whole-field one: each
@@ -44,12 +34,15 @@ export function expandBaseTokens(value: unknown, fallback: unknown): string {
   return joinTags(...out);
 }
 
+// On a single shot [base] is the worn set, even when that is not slot zero.
+export function expandShotField(raw: unknown, worn: string, field: 'attire' | 'bottoms' | 'accessories', rows: CharacterCostume[]): string {
+  if (!String(raw ?? '').includes('[')) return cleanText(raw, 4000);
+  const value = expandBaseTokens(raw, worn);
+  return costumeFieldInfo(rows, -1, field, value).text;
+}
+
 /** `[base], ribbon`: keeps the fallback whole and adds to it, where bare tags replace it. */
 export const addsToBase = (value: unknown): boolean => splitTagTokens(value).includes('[base]');
-
-/** A costume name as it is compared: no case, spaces, underscores, dots or dashes (also how a cue names one). */
-export const costumeKey = (value: unknown): string =>
-  cleanText(value, 120).normalize('NFKC').toLocaleLowerCase().replace(/[\s_.·•･-]+/g, '');
 
 // '' and `own` mean the same now (this costume's picture first): `own` stays readable for what older saves wrote.
 /** A character's own `ref_use` (not a costume's): `image` · `vibe` · `off`, or '' to follow the settings. */
@@ -116,23 +109,25 @@ export function ensureCostumes(
   const unique: CharacterCostume[] = [];
   const names = new Set<string>();
   const variants = new Map<string, Array<{row:CharacterCostume;index:number}>>();
-  const lookKey=(row:CharacterCostume)=>costumeWearKey({...row,...resolveCostumeFields(row,costumes[0]!)});
+  const lookKey=(row:CharacterCostume)=>costumeWearKey({...row,...resolveCostumeFields(row,costumes)});
+  const moved: number[] = [];
   let remapped = 0;
   for (let i = 0; i < costumes.length; i++) {
     const row = costumes[i]!;
     const originalName=costumeKey(row.name);
     const group=variants.get(originalName)||[];
     const same=group.find(c=>lookKey(c.row)===lookKey(row) && (c.row.note||'')===(row.note||''));
-    if (same) { if (i === originalActive) remapped = same.index; continue; }
+    if (same) { moved[i] = same.index; if (i === originalActive) remapped = same.index; continue; }
     group.push({row,index:unique.length});variants.set(originalName,group);
     const name = row.name;
     let suffix = 2;
     while (names.has(costumeKey(row.name))) row.name = name + '_' + suffix++;
     names.add(costumeKey(row.name));
     if (i === originalActive) remapped = unique.length;
+    moved[i] = unique.length;
     unique.push(row);
   }
-  costumes.splice(0, costumes.length, ...unique);
+  if (unique.length !== costumes.length) costumes.splice(0, costumes.length, ...remapCostumeLinks(costumes, unique, moved));
   let active = originalActive < 0 || originalActive >= rawList.length ? Number(rec?.active_costume) : remapped;
   if (!Number.isFinite(active)) active = 0;
   active = Math.max(0, Math.min(costumes.length - 1, Math.floor(active)));
@@ -150,19 +145,16 @@ export function dedupeIdenticalCostumeTags(
   if (costumes.length < 2) {
     return { costumes, active_costume: Math.max(0, Math.min(costumes.length - 1, active)) };
   }
-  const keyFor = (row: CharacterCostume) => costumeWearKey({ ...row, ...resolveCostumeFields(row, costumes[0]!) });
+  const keyFor = (row: CharacterCostume) => costumeWearKey({ ...row, ...resolveCostumeFields(row, costumes) });
   const wearKey = keyFor(costumes[active] || costumes[0]!);
   const out: CharacterCostume[] = [];
-  const seen = new Set<string>();
-  for (const row of costumes) {
+  const seen = new Map<string, number>();
+  const moved = costumes.map(row => {
     const key = keyFor(row);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(row);
-  }
-  let next = out.findIndex((row) => keyFor(row) === wearKey);
-  if (next < 0) next = 0;
-  return { costumes: out, active_costume: next };
+    if (!seen.has(key)) { seen.set(key, out.length); out.push(row); }
+    return seen.get(key)!;
+  });
+  return { costumes: out.length === costumes.length ? out : remapCostumeLinks(costumes, out, moved), active_costume: seen.get(wearKey) ?? 0 };
 }
 
 function costumeWearKey(row: CharacterCostume): string {
@@ -175,8 +167,8 @@ function costumeWearKey(row: CharacterCostume): string {
 export function matchingCostumeIndex(list: CharacterCostume[], candidate: CharacterCostume): number {
   const base = list[0];
   if (!base) return -1;
-  const key = costumeWearKey({ ...candidate, ...resolveCostumeFields(candidate, base) });
-  return list.findIndex(row => costumeWearKey({ ...row, ...resolveCostumeFields(row, base) }) === key);
+  const key = costumeWearKey({ ...candidate, ...resolveCostumeFields(candidate, list) });
+  return list.findIndex(row => costumeWearKey({ ...row, ...resolveCostumeFields(row, list) }) === key);
 }
 
 /** Generated names can differ even when the resolved appearance already exists. */
@@ -206,7 +198,7 @@ export function promoteCostumeToDefault(
 ): CharacterCostume[] {
   const next = normalizeCostume(
     {
-      ...resolveCostumeFields({ ...wear } as CharacterCostume, costumes[0] || {}),
+      ...resolveCostumeFields({ ...wear } as CharacterCostume, costumes),
       name: wear.name || 'default',
       note: wear.note || '',
     },
@@ -223,7 +215,8 @@ export function promoteCostumeToDefault(
   if (prev[0] && costumeWearKey(prev[0]) === costumeWearKey(next) && (prev[0].note || '') === (next.note || '')) return [next, ...prev.slice(1)];
   const shifted = prev.length ? [{ ...prev[0]!, name: prev[0]!.name === 'default' ? 'previous' : prev[0]!.name }, ...prev.slice(1)] : [];
   // Keep distinct previous defaults; the shared normalizer disambiguates names.
-  return ensureCostumes({costumes:[next, ...shifted], active_costume:0}).costumes;
+  const moved = remapCostumeLinks(prev, [next, ...shifted], prev.map((_, i) => i + 1));
+  return ensureCostumes({costumes:moved, active_costume:0}).costumes;
 }
 
 /**
@@ -288,15 +281,11 @@ export function resolveCostumeWear(
   if (index < 0) index = active_costume;
   if (index < 0 || index >= costumes.length) index = 0;
   const c = costumes[index]!;
-  const inner: Pick<CharacterCostume, typeof UNDERWEAR_FIELDS[number]> = {};
   for (const key of UNDERWEAR_FIELDS) {
-    const base = costumes[0]![key] ?? stored?.[key];
-    const value = c[key] ?? base;
-    if (value != null) inner[key] = expandBaseTokens(value, base);
+    if (costumes[0]![key] == null && stored?.[key] != null) costumes[0]![key] = stored[key];
   }
   return {
-    ...inner,
-    ...resolveCostumeFields(c, costumes[0]!),
+    ...resolveCostumeFields(c, costumes),
     index,
     name: c.name,
     // Spread over the stored row by its callers: a costume of another gender is drawn as that gender.

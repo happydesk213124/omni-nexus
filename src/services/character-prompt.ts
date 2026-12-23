@@ -16,5 +16,8 @@ export async function characterPrompt(shape: 'single' | 'batch' | 'scene' = 'bat
     : '';
   // 부위별 칸 and 성 · 이름 · 표기: placed here, after the prompt, so a user's rewritten character rules get them too
   // (body-llm.ts, name-llm.ts).
-  return `${stripCbs(await getPrompt('character_common'))}\n\n${bodySlotRules()}\n\n${namePartRules()}${underwear}\n\n${envelope}`;
+  const common = stripCbs(await getPrompt('character_common'));
+  const links = shape === 'single' || common.includes('[costumeName]') ? '' :
+    '\nCostume fields may also inherit from another existing set via [1], [2] or [costumeName], e.g. "[school], scarf". Avoid cycles.';
+  return `${common}${links}\n\n${bodySlotRules()}\n\n${namePartRules()}${underwear}\n\n${envelope}`;
 }

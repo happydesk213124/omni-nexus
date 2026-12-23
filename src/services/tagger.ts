@@ -536,8 +536,8 @@ function costumeHowTo(): string {
     'A costume note may start with its owner\'s full name. Compare that name with the person in the story to pick the right costume (default included); keep characters[].name as the exact supplied roster name (no renaming, no owner aliases).',
     'New outfit/transformation: new_costumes=[{name:"exact character name",costumes:[{name:"bare variant id",note:"what the outfit is, not when/where",...lookFields}]}], worn via characters[].costume. Never name a set default0/maid1/name[index].',
     'Index 0 (default) is the base look: never register a base/default/normal/usual look again, nor a set whose note matches a catalog one (wear that by name). Only a genuinely different outfit or form is new.',
-    'lookFields: the shared look fields; unchanged ones use [base]. Identity/name/aliases/original/gender stay common; never overwrite default.',
-    'A shot\'s attire/bottoms never change a saved costume: for that shot alone write "[base], tag", never bare tags.',
+    'lookFields: inherit the same field from default with [base] or another existing set with [1], [2] or [costumeName], e.g. "[school], scarf". Avoid self/circular links. Identity/name/aliases/original/gender stay common; never overwrite default.',
+    'A shot\'s attire/bottoms never change a saved costume: use "[base], tag" to add to the worn set or "[2], tag" to borrow from another set for that shot.',
   ].join('\n');
 }
 

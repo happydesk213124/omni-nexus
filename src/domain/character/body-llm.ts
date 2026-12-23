@@ -7,7 +7,7 @@
  * still gets it), and `settleBodyLooks` moves what a model wrote in the wrong place before a record is kept.
  */
 import { cleanText, joinTags, splitTagTokens } from '../../core/util/text.ts';
-import { BODY_LOOK_FIELDS, BREAST_SIZES, isBreastSizeTag, normalizeBreastSize, plainTag } from './body-fields.ts';
+import { cleanBodyField, BODY_LOOK_FIELDS, BREAST_SIZES, isBreastSizeTag, normalizeBreastSize, plainTag } from './body-fields.ts';
 import { lookPart, shoeKeys, wornPart } from './frame.ts';
 
 const SIZES = BREAST_SIZES.join(', ');
@@ -34,6 +34,7 @@ export const BODY_SLOT_NAMES = BODY_LOOK_FIELDS.join(', ');
 /** For 명령수정, whose reply is add/remove deltas: placed after its own rules. */
 export function commandBodySlotRules(): string {
   return [
+    'To link a costume field, send a string instead of a delta: [base] for default or [1], [2], [costumeName] for the same field of another existing set. Example: "[school], scarf". Avoid cycles.',
     'Body slots: face, upper_body, lower_body, hands, shoes, nude_upper and nude_lower take the same add/remove delta shape, on the character and on a costume. They are in the snapshot beside the other fields.',
     `breast_size is replaced, never a delta: one of ${SIZES}, or "" to clear it.`,
     'appearance holds only gender, skin, build and species. A face mark goes to face, a chest size to breast_size, anything else of the body above the waist to upper_body and below it to lower_body, gloves and rings to hands, and what shows only undressed to nude_upper / nude_lower. When the instruction touches such a tag that sits in appearance, attire or bottoms, remove it there and add it to its slot.',
@@ -57,7 +58,7 @@ const OF_THE_EYES = /(?:^|[\s-])(?:eyes|eyed)$|\b(?:eyelashes|eyebrows?|pupils|s
 export function settleBodyLooks<T extends Record<string, unknown>>(rec: T): T {
   const out: Record<string, unknown> = { ...rec };
   const add = (key: string, tag: string): void => { out[key] = joinTags(cleanText(out[key], 400), tag); };
-  let size = cleanText(rec.breast_size, 40) === '[base]' ? '[base]' : normalizeBreastSize(rec.breast_size);
+  let size = cleanBodyField('breast_size', rec.breast_size);
   const stay: string[] = [];
   for (const tag of splitTagTokens(rec.appearance)) {
     const plain = plainTag(tag);

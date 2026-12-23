@@ -6,7 +6,7 @@ import { garmentDetails, layerFilter, layers, outerCue } from './underwear';
  */
 import { cleanText, joinTags, splitTagTokens } from '../../core/util/text.ts';
 import type { ShotCharacter } from '../../core/types.ts';
-import { expandBaseTokens, resolveCostumeWear } from './costume.ts';
+import { expandShotField, ensureCostumes, resolveCostumeWear } from './costume.ts';
 import { frameOf, povLegCrop, povShowsTrunk, showsWhole, shoeKeys, wornInFrame, type Frame, type FramePart } from './frame.ts';
 import { HALF_BOTTOM_TAGS, halfTopTags, TORN_TOP, TORN_BOTTOM, resolveWearState, wearOf, type WearState } from './wear-state.ts';
 import { actsInView, withoutPostures } from './act-tags.ts';
@@ -62,8 +62,8 @@ const words = (tag: string): string[] => {
 function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWear>,
   frame: Frame | null, hands: boolean, who: string, outer: WearState, inner: ReturnType<typeof layers>,
   keep: (items: string[]) => string[], minor: boolean, filterLayers: ReturnType<typeof layerFilter>, explicitPenis: string): { tags: string[]; embedded: string } {
-  const top = expandBaseTokens(char.attire, worn.attire) || worn.attire;
-  const bottoms = expandBaseTokens(char.bottoms, worn.bottoms) || worn.bottoms;
+  const top = char.attire || worn.attire;
+  const bottoms = char.bottoms || worn.bottoms;
   const spots = frame?.only?.get('lower');
   const torso = frame?.parts.has('upper'), legs = frame?.parts.has('lower') && !spots;
   const wide = torso || legs;
@@ -179,6 +179,12 @@ export function viewpointMainTags(
   destination: 'main' | 'caption' = 'main',
 ): string {
   const worn = resolveCostumeWear(stored || {}, char.costume, stored?.active_costume);
+  if ([char.attire, char.bottoms, char.accessories].some(value => String(value).includes('['))) {
+    const rows = ensureCostumes(stored).costumes;
+    char = { ...char, attire: expandShotField(char.attire, worn.attire, 'attire', rows),
+      bottoms: expandShotField(char.bottoms, worn.bottoms, 'bottoms', rows),
+      accessories: expandShotField(char.accessories, '', 'accessories', rows) };
+  }
   // Whose hand it is: a costume of another gender is drawn as that gender (as a caption is).
   const sex = normalizeGender(char.gender) || normalizeGender(worn.gender) || normalizeGender(stored?.gender);
   const who = sex === 'girl' || sex === 'boy' ? sex : '';
@@ -244,7 +250,7 @@ export function viewpointMainTags(
     detail.names.includes('tongue') && !own.some(tag => /\bwith disembodied tongue\b/i.test(tag))
       ? '2::disembodied tongue::' : '',
   ] : [];
-  const extra = joinTags(...(who === 'girl' ? own.map(tag => povCutaway(tag, said)) : own), ...keep(splitTagTokens(filterLayers(expandBaseTokens(char.accessories, '')))),
+  const extra = joinTags(...(who === 'girl' ? own.map(tag => povCutaway(tag, said)) : own), ...keep(splitTagTokens(filterLayers(char.accessories || ''))),
     !minor && !covered && shown && (explicit || !own.some(tag => HAS_PENIS.test(tag))) ? size : '');
   const remaining = body.embedded ? splitTagTokens(extra).filter(tag =>
     tag.toLowerCase() !== 'penis' && tag.toLowerCase() !== body.embedded.toLowerCase()) : [extra];

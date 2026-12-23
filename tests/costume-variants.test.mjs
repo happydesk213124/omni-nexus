@@ -1,7 +1,52 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ensureCostumes, expandBaseTokens, resolveCostumeWear, promoteCostumeToDefault, mergeCostumeLists, reuseCreatedCostumePicks } from '../.test-build/character-costume.mjs';
+import { ensureCostumes, remapCostumeLinks, expandBaseTokens, resolveCostumeWear, promoteCostumeToDefault, mergeCostumeLists, reuseCreatedCostumePicks } from '../.test-build/character-costume.mjs';
 import { insertCharacterPlaceholders } from '../.test-build/character-placeholders.mjs';
+
+test('costume fields follow live numbered and named links independently, including nested links', () => {
+  const rec = { costumes: [
+    {name:'default', hair_color:'brown hair', attire:'shirt', underwear_top:'white camisole'},
+    {name:'교복', hair_color:'blue hair', attire:'jacket', age:'25', breast_size:'small breasts', underwear_top:'black camisole'},
+    {name:'winter', hair_color:'[1]', attire:'[교복], scarf', age:'[1]', breast_size:'[교복]', underwear_top:'[1]'},
+    {name:'snow', hair_color:'[winter]', attire:'[2], coat', age:'[2]', breast_size:'[2]', underwear_top:'[winter]'},
+  ] };
+  const look = resolveCostumeWear(rec, 3);
+  assert.equal(look.hair_color,'blue hair');
+  assert.equal(look.attire,'jacket, scarf, coat');
+  assert.equal(look.age,'25');
+  assert.equal(look.breast_size,'small breasts');
+  assert.equal(look.underwear_top,'black camisole');
+  rec.costumes[1].attire = 'blazer';
+  assert.equal(resolveCostumeWear(rec, 'snow').attire, 'blazer, scarf, coat');
+  assert.equal(rec.costumes[2].attire, '[교복], scarf');
+});
+
+test('cyclic and missing numbers stop safely, preserving literal NovelAI brackets and local tags', () => {
+  const rec = { costumes: [
+    {name:'default', attire:'shirt'},
+    {name:'a', attire:'[2], scarf', hair_style:'[1], braid'},
+    {name:'b', attire:'[a], coat', bottoms:'[99], skirt, [pleats]'},
+  ] };
+  assert.equal(resolveCostumeWear(rec, 1).attire,'coat, scarf');
+  assert.equal(resolveCostumeWear(rec, 1).hair_style,'braid');
+  assert.equal(resolveCostumeWear(rec, 2).bottoms,'skirt, [pleats]');
+});
+
+test('renaming, removing or promoting a costume never rebinds a link to its neighbour', () => {
+  const rows = [
+    { name:'default', hair_color:'black hair' },
+    { name:'winter', hair_color:'white hair', attire:'jacket' },
+    { name:'spring', hair_color:'pink hair', attire:'shirt' },
+    { name:'trip', hair_color:'[2]', attire:'[winter], scarf' },
+  ];
+  const renamed = remapCostumeLinks(rows, rows.map((r,i) => i === 1 ? {...r,name:'snow'} : r), [0,1,2,3]);
+  assert.equal(renamed[3].attire,'[snow], scarf');
+  const kept = remapCostumeLinks(renamed, [renamed[0],renamed[2],renamed[3]], [0,undefined,1,2]);
+  assert.equal(kept[2].hair_color,'[1]');
+  assert.equal(kept[2].attire,'jacket, scarf');
+  const promoted = promoteCostumeToDefault(rows,rows[1]);
+  assert.equal(resolveCostumeWear({costumes:promoted}, 'trip').hair_color,'pink hair');
+});
 
 test('appearance variants inherit only explicit base and retain empty clothing', () => {
   const rec = { appearance: 'girl', hair_color: 'black hair', costumes: [

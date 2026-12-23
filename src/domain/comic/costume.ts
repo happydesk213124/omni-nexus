@@ -26,7 +26,7 @@ export function resolveComicSlotCostume(
   if (idx >= 0) {
     const c = costumes[idx]!;
     return {
-      ...resolveCostumeFields(c, costumes[0]!),
+      ...resolveCostumeFields(c, costumes),
       mode: 'named',
       name: c.name,
     };
@@ -37,7 +37,7 @@ export function resolveComicSlotCostume(
   }
   const fallback = costumes[active_costume] || costumes[0];
   return {
-    ...resolveCostumeFields(fallback!, costumes[0]!),
+    ...resolveCostumeFields(fallback!, costumes),
     mode: 'fallback',
     name: fallback?.name || 'default',
   };

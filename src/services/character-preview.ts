@@ -65,7 +65,7 @@ function activePresetId(want: string): string {
 export function characterPreviewTags(rec: Partial<CharacterRecord>, wear: 'active' | 'default' | number = 'active', opts: { accessories?: boolean; undressed?: boolean; genitals?: boolean } = {}): string {
   const { costumes, active_costume } = ensureCostumes(rec);
   const worn = typeof wear === 'number' ? costumes[wear] || costumes[0]! : wear === 'default' ? costumes[0]! : costumes[active_costume] || costumes[0]!;
-  const look = resolveCostumeFields(worn, costumes[0]!);
+  const look = resolveCostumeFields(worn, costumes);
   const gender = cleanText(rec.gender, 20), card = getConfig().card;
   const tags = joinTags(
     rec.original,

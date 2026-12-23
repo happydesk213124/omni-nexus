@@ -2,7 +2,7 @@ import { characterNameSearch } from '../domain/character/name-search';
 import type { CharacterRecord } from '../core/types';
 import { showBotAvatars } from './bot-avatars';
 import { unifiedSessionIdForCharacter, uuid } from '../core/util/text';
-import { characterRefUse, COSTUME_FIELDS, UNDERWEAR_FIELDS, costumeKey, costumeRefUse } from '../domain/character/costume';
+import { characterRefUse, costumeFieldInfo, normalizeCostume, remapCostumeLinks, WARDROBE_FIELDS, COSTUME_FIELDS, UNDERWEAR_FIELDS, costumeKey, costumeRefUse } from '../domain/character/costume';
 import { normalizeGender } from '../domain/character/identity';
 import { FOLDER_LOOK_FIELDS, type LookFolder } from '../domain/character/folders';
 import { parseSessionCostumes } from '../domain/tagging/session-note';
@@ -545,7 +545,13 @@ addStore('chr', {
     // Picking a costume is remembered with the character, as 1.x remembers it.
     if (typeof patch.costume === 'string') { at = Math.max(0, Math.min(costumes.length - 1, Number(patch.costume) || 0)); await save(editing.scope, { ...base, active_costume: at }); return; }
     const more: Record<string, unknown> = {};
-    if (typeof patch.costumeName === 'string') costumes[index]!.name = patch.costumeName.trim();
+    if (typeof patch.costumeName === 'string') {
+      const updated = normalizeCostume({ name: patch.costumeName.trim() }, index)!;
+      if (costumes.some((c, i) => i !== index && costumeKey(c.name) === costumeKey(updated.name))) throw new Error('이미 있는 코스튬 이름이에요');
+      const renamed = costumes.map((c, i) => i === index ? { ...c, name: updated.name } : c);
+      await save(editing.scope, { ...base, costumes: remapCostumeLinks(costumes, renamed, costumes.map((_, i) => i)), active_costume: index });
+      return;
+    }
     if (typeof patch.note === 'string') costumes[index]!.note = patch.note.trim().slice(0, 200);
     if (typeof patch.costumeRef === 'string') costumes[index]!.ref_use = costumeRefUse(patch.costumeRef);
     if (typeof patch.costumeGender === 'string') {
@@ -567,6 +573,18 @@ addStore('chr', {
     await save(editing.scope, { ...base, ...more, costumes, active_costume: index });
   },
 });
+
+export function costumeSource(key: string, value: unknown) {
+  if (!key?.startsWith('chr:') || typeof value !== 'string' || !value.includes('[')) return;
+  const field = WARDROBE_FIELDS.find(k => k === key.slice(4)), record = current();
+  if (!record || !field) return;
+  const rows = costumesOf(record);
+  const info = costumeFieldInfo(rows, Math.min(at, rows.length - 1), field, value);
+  if (!info.sources.length) return;
+  const label = info.sources.map(i => i === 0 ? '[base]' : '[' + i + ']').join(' ');
+  const names = info.sources.map(i => i === 0 ? '기본' : rows[i]?.name || '[' + i + ']').join(' · ');
+  return { ...info, label, names };
+}
 
 /** The costumes of the character being edited for the 옷장: index, name (the default's id shown as 기본), when it is worn. */
 export function costumeOptions(): [string, string, string][] {
@@ -897,16 +915,41 @@ export const CHAR_LIST: Provider = {
     }
     const costumes = costumesOf(record).map(costume => ({ ...costume })), index = Math.min(at, costumes.length - 1);
     const base = { id: record.id, name: record.name };
+    const tile = /^코스튬 (복제|삭제) · (\d+)$/.exec(name);
+    const target = tile ? Number(tile[2]) : index;
+    const source = costumes[target];
+    if (tile && !source) return true;
+    if (tile?.[1] === '복제' && source) {
+      // The save path merges identical descriptions. Give copies their own name and note.
+      const stem = (target ? source.name || 'costume' : '기본').slice(0, 64);
+      const note = String(source.note || stem).slice(0, 155);
+      let i = 1;
+      while (costumes.some(c => costumeKey(c.name) === costumeKey(stem + '_복제' + i) || String(c.note || '').endsWith(note + ' · 복제 ' + i))) i++;
+      costumes.push({ ...source, name: stem + '_복제' + i, note: note + ' · 복제 ' + i });
+      const next = costumes.length - 1;
+      void save(editing.scope, { ...base, costumes, active_costume: next }).then(() => {
+        at = next;
+        done('복제한 코스튬을 열었어요')();
+      }, fail);
+      return true;
+    }
     if (name === '코스튬 추가') {
       // A new costume starts as the default in everything: '[base]' in every field.
       costumes.push({ name: `costume${costumes.length}`, ...Object.fromEntries(COSTUME_FIELDS.map(key => [key, '[base]'])) });
       at = costumes.length - 1;
-      void save(editing.scope, { ...base, costumes, active_costume: at }).then(done('코스튬을 더했어요 · [base]는 기본과 같게, 빈칸은 없음'), fail);
+      void save(editing.scope, { ...base, costumes, active_costume: at }).then(done('코스튬을 더했어요 · [base] 기본 · [1] 또는 [이름]으로 다른 옷을 따라가요'), fail);
       return true;
     }
-    if (name === '코스튬 삭제') {
-      if (index === 0) { tools.toast('기본 코스튬은 지울 수 없어요 · 다른 코스튬을 기본으로 하면 지울 수 있어요'); return true; }
-      tools.confirm(`「${String(costumes[index]!.name || '')}」 코스튬 지우기`, async () => { costumes.splice(index, 1); at = 0; await save(editing.scope, { ...base, costumes, active_costume: 0 }); tools.toast('지웠어요'); tools.redraw(); });
+    if (name === '코스튬 삭제' || tile?.[1] === '삭제') {
+      if (target === 0) { tools.toast('기본 코스튬은 지울 수 없어요 · 다른 코스튬을 기본으로 하면 지울 수 있어요'); return true; }
+      tools.confirm('「' + String(source?.name || '') + '」 코스튬 지우기', async () => {
+        const moved = costumes.map((_, i) => i === target ? undefined : i > target ? i - 1 : i);
+        const next = remapCostumeLinks(costumes, costumes.filter((_, i) => i !== target), moved);
+        const selected = moved[index] ?? 0;
+        await save(editing.scope, { ...base, costumes: next, active_costume: selected });
+        at = selected;
+        tools.toast('지웠어요'); tools.redraw();
+      });
       return true;
     }
     // ○ 기본: lit on the default; turning it off is not offered, some costume is always the default.

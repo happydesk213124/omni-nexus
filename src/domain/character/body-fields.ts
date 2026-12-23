@@ -37,8 +37,8 @@ export function normalizeBreastSize(raw: unknown): BreastSize | '' {
 /** A slot as it is stored: its tags as written. The size slot keeps only a size (or a costume's `[base]`). */
 export function cleanBodyField(key: BodyLookField, value: unknown): string {
   if (key !== 'breast_size') return cleanText(value, 400);
-  const raw = cleanText(value, 40);
-  return raw === '[base]' ? raw : normalizeBreastSize(raw);
+  const raw = cleanText(value, 82);
+  return /^\[[^\[\],]+\]$/.test(raw) ? raw : normalizeBreastSize(raw);
 }
 
 /** The slots of a record that are filled in, cleaned. An empty slot has no key: a saved row and an API row stay as small as before. */

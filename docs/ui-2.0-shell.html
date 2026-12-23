@@ -892,6 +892,14 @@ section.bare { margin-top: 12px; }
 .fillrow button { flex: 1 1 0; min-width: 0; height: 34px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fillrow .pri { border-color: transparent; background: var(--accent-soft); color: var(--accent-text); }
 /* 옷장's tiles: tall like the costume pictures, 기본 at the top left, ⤢ (look, not pick) at the top right */
+.closet-entry { position: relative; min-width: 0; }
+.closet-entry > .item { width: 100%; }
+.closet-tools { position: absolute; top: 5px; right: 5px; display: grid; gap: 3px; }
+.closet-tools button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 8px; background: rgba(0,0,0,.64); color: #fff; }
+.closet-tools button:hover, .closet-tools button:focus-visible { background: var(--accent); color: var(--accent-ink); }
+.closet-tools button:last-child[data-act*="삭제"]:hover { background: #af3333; color: white; }
+.closet-tools [data-zoom] { cursor: zoom-in; }
+.closet-tools svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .grid.tiles.closet .pic { aspect-ratio: 3 / 4; background-size: cover; background-position: top center; }
 .item .zoom { position: absolute; top: 6px; right: 6px; z-index: 2; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: rgba(0, 0, 0, .58); color: #fff; font-style: normal; font-size: 15px; font-weight: 700; line-height: 1; cursor: zoom-in; }
 .item .zoom:hover { background: rgba(0, 0, 0, .82); }
@@ -934,6 +942,11 @@ section.bare { margin-top: 12px; }
 .tbox:focus-within { border-color: var(--accent); }
 .tbox > .tbname { position: absolute; z-index: 2; pointer-events: none; top: -7px; left: 7px; max-width: calc(100% - 14px); padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 600; line-height: 13px; color: var(--mute); background: linear-gradient(var(--panel) 50%, var(--panel-2) 50%); transition: color .15s; }
 .tbox > .tbarea, .tbox > select { position: relative; z-index: 1; }
+.tbox > button.tbname { pointer-events: auto; cursor: pointer; color: var(--accent-text); border: 0; border-radius: 4px; padding-block: 4px; top: -11px; }
+.link-preview { position: absolute; z-index: 45; width: min(304px, calc(100% - 20px)); padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: 0 6px 24px #0006; color: var(--text); font-size: 13px; }
+.link-preview b { color: var(--accent-text); overflow-wrap: anywhere; }
+.link-preview p { margin: 7px 0 10px; line-height: 1.5; max-height: 22dvh; overflow: auto; overflow-wrap: anywhere; }
+.link-preview .acts { display: flex; justify-content: flex-end; gap: 6px; }
 .tbox:focus-within > .tbname { color: var(--accent-text); }
 /* An empty box keeps one line (its example would size it); typing shows the example whole. */
 .tbox > .tbarea:placeholder-shown:not(:focus) { field-sizing: fixed; height: var(--lh); min-height: 0; white-space: nowrap; text-overflow: ellipsis; }
@@ -3496,7 +3509,7 @@ SHEETS.note.tabs.push({ name: '소리', html: () => noteSoundHtml(HOOKS.noteSoun
   const say = (rows, from, to) => { const row = rows.find(one => one.n === from); if (row) row.n = to; return row; };
   say(wear.rows, '윗옷', '상의'); say(wear.rows, '아래옷', '하의');
   for (const row of wear.rows) if (row.inPair) row.n = '고정';
-  const notDefault = V => (V[pick.id] && String(V[pick.id]) !== '0' ? '빈칸은 없음 · [base]는 기본과 같게' : '');
+  const notDefault = V => (V[pick.id] && String(V[pick.id]) !== '0' ? '[base] 기본 · [번호] 또는 [옷 이름] · 제목을 누르면 태그 보기' : '');
   SHEETS.char.foot = undefined;
   SHEETS.char.start = 1;
   // 불러오기 on 이름 too: the lorebook, a file, an asset or a word to the model fills the name parts as well as the looks.
@@ -3747,7 +3760,11 @@ function costumeHtml(row) {
   // The 옷장: a tap on a tile puts that costume on the card; its ⤢ only shows the picture large.
   const who = (HOOKS.title?.(sheet) ?? '') || sheet?.arg || '';
   const tile = ([val, label, when]) => { const pic = HOOKS.tile?.(pick, val) || '';
-    return `<button class="item${val === at ? ' on' : ''}" data-set="${pick.id}" data-val="${esc(val)}" aria-pressed="${val === at}"><span class="pic${pic ? '' : ' word'}"${bg(pic)}>${pic ? '' : esc(String(label).slice(0, 1))}</span>${val === '0' ? '<i class="badge">기본</i>' : ''}<i class="zoom" role="button" data-zoom="코스튬 크게 보기 · ${esc(val)}" aria-label="크게 보기">⤢</i><b>${esc(label)}</b>${when ? `<span>${esc(when)}</span>` : ''}</button>`; };
+    const tool = (label, attr, icon) => `<button type="button" aria-label="${label}" title="${label}" ${attr}="${label} · ${esc(val)}"><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg></button>`;
+    const actions = tool('코스튬 크게 보기', 'data-zoom', '<path d="M14 5h5v5M19 5l-6 6M10 19H5v-5M5 19l6-6"/>')
+      + tool('코스튬 복제', 'data-act', '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M5 16H4a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2h10a1 1 0 0 1 1 1v1"/>')
+      + (val === '0' ? '' : tool('코스튬 삭제', 'data-act', '<path d="m6 6 12 12M18 6 6 18"/>'));
+    return `<div class="closet-entry"><button class="item${val === at ? ' on' : ''}" data-set="${pick.id}" data-val="${esc(val)}" aria-pressed="${val === at}"><span class="pic${pic ? '' : ' word'}"${bg(pic)}>${pic ? '' : esc(String(label).slice(0, 1))}</span><i class="badge">${val === '0' ? '기본' : '[' + esc(val) + ']'}</i><b>${esc(label)}</b>${when ? `<span>${esc(when)}</span>` : ''}</button><div class="closet-tools">${actions}</div></div>`; };
   return card + `<div class="tileshade" data-tilepop="${row.id}"></div><div class="tilepop"><header><b>${esc(who)} · 옷장</b><button class="btn sm" data-tilepop="${row.id}">닫기</button></header>`
     + `<div class="tilescroll"><div class="grid picks tiles closet">${list.map(tile).join('')}<button class="item add" data-act="코스튬 추가"><span class="pic"></span><b>+ 새 코스튬</b></button></div></div></div>`;
 }
@@ -3796,8 +3813,11 @@ const lockSw = (id, on) => `<button class="tblock" role="switch" aria-checked="$
 function boxCell(row, inRow = false) {
   const say = sayOf(row);
   // A box with a 고정 switch is no <label>: a label would hand a tap on the name to the switch, its first control.
-  const tag = row.pair ? 'div' : 'label';
-  return `<${tag} class="tbox${inRow ? '' : lockOf(row)}${row.pair ? ' paired' : ''}" data-id="${row.id}"><span class="tbname"${say ? ` data-say="${row.id}"` : ''}>${esc(row.short || row.n)}</span>`
+  const info = HOOKS.costumeSource?.(row.key, V[row.id]);
+  const tag = row.pair || info ? 'div' : 'label';
+  const caption = info ? `<button type="button" class="tbname" data-source="${row.id}" aria-expanded="false">${esc(row.short || row.n)} ${esc(info.label)}</button>`
+    : `<span class="tbname"${say ? ` data-say="${row.id}"` : ''}>${esc(row.short || row.n)}</span>`;
+  return `<${tag} class="tbox${inRow ? '' : lockOf(row)}${row.pair ? ' paired' : ''}" data-id="${row.id}">${caption}`
     + (row.pair ? lockSw(row.pair.id, V[row.pair.id]) : '')
     + `${boxControl(row)}</${tag}>`;
 }
@@ -4204,7 +4224,37 @@ function openSheet(key, arg, tab, from = '') {
   if (sheet?.key === key) { sheet.tab = tab; drawSheet(); return; }
   sheet = { key, arg, tab, from }; stack.push(sheet); drawSheet(); $('#sheet').classList.add('on'); $('#shade').classList.add('on');
 }
+let linkPreview = null;
+function hideSource() {
+  if (!linkPreview) return;
+  linkPreview.anchor.setAttribute('aria-expanded', 'false');
+  linkPreview.pop.remove();
+  linkPreview = null;
+}
+function showSource(anchor, pinned) {
+  const id = anchor.dataset.source, row = R[id], info = HOOKS.costumeSource?.(row.key, V[id]);
+  if (linkPreview?.anchor === anchor && linkPreview.pinned) { if (pinned) hideSource(); return; }
+  hideSource();
+  if (!info) return;
+  const pop = document.createElement('div'), panel = $('#sheet');
+  pop.className = 'link-preview';
+  pop.innerHTML = `<b>${esc(row.n)} · ${esc(info.names)}</b><p>${esc(info.warning || info.text || '비어 있어요')}</p><div class="acts"><button class="btn sm" data-source-close>닫기</button>${info.warning || !info.text ? '' : '<button class="btn sm pri" data-source-copy>이 칸에 복사해 편집</button>'}</div>`;
+  panel.appendChild(pop);
+  const bounds = panel.getBoundingClientRect(), rect = anchor.getBoundingClientRect();
+  pop.style.left = Math.max(10, Math.min(rect.left - bounds.left, bounds.width - pop.offsetWidth - 10)) + 'px';
+  pop.style.top = Math.max(6, (rect.bottom + pop.offsetHeight < bounds.bottom ? rect.bottom - 1 : rect.top - pop.offsetHeight + 1) - bounds.top) + 'px';
+  anchor.setAttribute('aria-expanded', 'true');
+  linkPreview = { pop, anchor, id, pinned, info };
+}
+document.addEventListener('pointerover', e => {
+  if (e.pointerType !== 'mouse' || linkPreview?.pinned) return;
+  const anchor = e.target.closest?.('[data-source]');
+  if (anchor) showSource(anchor, false);
+  else if (!e.target.closest?.('.link-preview')) hideSource();
+});
+document.addEventListener('scroll', e => { if (linkPreview && !linkPreview.pop.contains(e.target)) hideSource(); }, true);
 function drawSheet() {
+  hideSource();
   HOOKS.sync?.({ V, R, sheet, stack });
   const def = SHEETS[sheet.key], tabs = def.tabs, tab = tabs ? tabs[sheet.tab] : def, own = HOOKS.body?.(sheet);
   $('#sheet').classList.toggle('small', !!def.small);
@@ -4220,6 +4270,7 @@ function drawSheet() {
 }
 let chatSeen = 0;
 function closeLayer(which) {
+  hideSource();
   tilePop = '';
   if (which === 'back' && stack.length > 1) { stack.pop(); sheet = stack[stack.length - 1]; drawSheet(); return; }
   stack.length = 0; sheet = null; $('#sheet').classList.remove('on'); $('#shade').classList.remove('on');
@@ -4253,6 +4304,22 @@ document.addEventListener('click', event => {
   { const wipe = event.target.closest('[data-wipe]'); if (wipe) { event.preventDefault(); const box = wipe.closest('.find')?.querySelector('input'); if (box) { box.value = ''; box.dispatchEvent(new Event('input', { bubbles: true })); } return; } }
   const hit = sel => event.target.closest(sel);
   let el;
+  if ((el = hit('[data-source]'))) { event.preventDefault(); showSource(el, true); return; }
+  if (linkPreview) {
+    const { id, info } = linkPreview;
+    if (hit('[data-source-copy]')) {
+      hideSource();
+      V[id] = info.text;
+      FREE.delete(id);
+      HOOKS.changed?.(id, info.text);
+      redraw();
+      $('#sheet textarea[data-in="' + CSS.escape(id) + '"]')?.focus();
+      return;
+    }
+    if (hit('[data-source-close]')) { hideSource(); return; }
+    if (hit('.link-preview')) return;
+    hideSource();
+  }
   // The costume card: 크게 보기 (or the bare picture, or a 옷장 tile's ⤢) shows a picture large and picks nothing.
   if ((el = hit('[data-zoom]'))) { event.stopPropagation(); if (HOOKS.act?.(el.dataset.zoom, el, sheet) !== true) toast('⤢ 껍데기라 그림이 없어요'); return; }
   // 「+ 새 코스튬」 in the 옷장 closes it too: the new costume is on the card.
@@ -4404,7 +4471,7 @@ document.addEventListener('keydown', event => {
   event.preventDefault(); V[id] = event.target.value; HOOKS.changed?.(id, V[id]);
   if (HOOKS.act?.(act[1], event.target, sheet) !== true) toast(`${act[1]} · 껍데기라 동작은 없어요`);
 });
-document.addEventListener('keydown', event => { if (event.key !== 'Escape') return; if (sheet) closeLayer('sheet'); else if (overlay) { overlay = ''; redraw(); } });
+document.addEventListener('keydown', event => { if (event.key !== 'Escape') return; if (linkPreview) { hideSource(); return; } if (sheet) closeLayer('sheet'); else if (overlay) { overlay = ''; redraw(); } });
 
 /* the window can be moved by its header and sized by its corner, like the floating viewer it replaces */
 document.addEventListener('pointerdown', event => {

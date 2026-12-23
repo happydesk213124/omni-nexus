@@ -1,7 +1,7 @@
 import type { CharacterCostume, CharacterRecord } from '../../core/types';
 import { cleanText, splitTagTokens } from '../../core/util/text';
 import type { CharacterInput } from './identity';
-import { WARDROBE_FIELDS, ensureCostumes, normalizeCostume, resolveCostumeFields } from './costume';
+import { WARDROBE_FIELDS, remapCostumeLinks, ensureCostumes, normalizeCostume, resolveCostumeFields } from './costume';
 
 export function costumeOwnerName(row: CharacterInput): string {
   const name = cleanText(row.name, 160);
@@ -52,7 +52,7 @@ export function collapseSameCostumes(costumes: readonly CharacterCostume[], owne
     if (key) seen.set(key, kept.length);
     moved[index] = kept.length; kept.push(costume);
   });
-  return { costumes: kept, active_costume: moved[active] ?? 0 };
+  return { costumes: kept.length === costumes.length ? kept : remapCostumeLinks(costumes, kept, moved), active_costume: moved[active] ?? 0 };
 }
 
 const lookKey = (costume: CharacterCostume): string => [...WARDROBE_FIELDS.map(field =>
@@ -65,13 +65,13 @@ export function appendDuplicateCostumes(survivor: CharacterInput, donors: Charac
   for (const donor of donors) {
     const catalog = describeCharacterCostumes(donor);
     for (const costume of catalog) {
-      const next = normalizeCostume({ ...costume, ...resolveCostumeFields(costume, catalog[0]!) }, out.length);
+      const next = normalizeCostume({ ...costume, ...resolveCostumeFields(costume, catalog) }, out.length);
       if (!next) continue;
       // Already there: the same looks, or the same description (another merge of the same person
       // once made Lag_default, Lag_default_2… each time their tags differed a little).
       const key = costumeDescriptionKey(next, costumeOwnerName(survivor));
       if (out.some(existing => (key && costumeDescriptionKey(existing, costumeOwnerName(survivor)) === key)
-        || (lookKey({ ...existing, ...resolveCostumeFields(existing, out[0]!) }) === lookKey(next) && existing.note === next.note))) continue;
+        || (lookKey({ ...existing, ...resolveCostumeFields(existing, out) }) === lookKey(next) && existing.note === next.note))) continue;
       const stem = normalizeCostume({ ...next, name: `${costumeOwnerName(donor)}_${costume.name}` }, out.length)!.name;
       next.name = stem;
       let suffix = 2;

@@ -23,7 +23,7 @@ import type { CharacterInput } from './identity.ts';
 import { normalizeGender } from './identity.ts';
 import { applyInteractionKeys } from '../nai/action-tags.ts';
 import { resolveCharacter } from './roster.ts';
-import { addsToBase, ensureCostumes, expandBaseTokens, resolveCostumeWear } from './costume.ts';import {
+import { addsToBase, ensureCostumes, expandShotField, resolveCostumeWear } from './costume.ts';import {
   cleanLookSlot,
   formatAgeCaption,
   formatHeightCaption,
@@ -788,12 +788,12 @@ function composeCaption(
   const catalogAcc = useCatalog ? costumeWear.accessories : cleanText(stored?.accessories || '', 4000);
   // Shot overrides inherit token-wise too: `[base], happy` = catalog + happy.
   // A lock stops a shot replacing the costume, not adding to it: `[base], ribbon` keeps it whole, for this picture only.
-  const shotWear = (locked: unknown, value: unknown, catalog: string) => wearLocked(locked) && !addsToBase(value)
+  const shotWear = (field: 'attire' | 'bottoms', locked: unknown, value: unknown, catalog: string) => wearLocked(locked) && !addsToBase(value)
     ? catalog
-    : (expandBaseTokens(value, catalog) || catalog);
-  const attire = shotWear(stored?.attire_locked, shot?.attire, catalogAttire);
-  const bottoms = shotWear(stored?.bottoms_locked, shot?.bottoms, catalogBottoms);
-  const props = expandBaseTokens(shot?.accessories, '');
+    : (expandShotField(value, catalog, field, seeded.costumes) || catalog);
+  const attire = shotWear('attire', stored?.attire_locked, shot?.attire, catalogAttire);
+  const bottoms = shotWear('bottoms', stored?.bottoms_locked, shot?.bottoms, catalogBottoms);
+  const props = expandShotField(shot?.accessories, '', 'accessories', seeded.costumes);
   const outer = resolveWearState(shot, stored?.wear_state);
   const inner = layers(stored, shot, outer, options);
   const wearState = inner.state;

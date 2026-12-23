@@ -250,11 +250,11 @@ export async function spriteCostumes(c: TtsCharacter, bot: EmotionBot): Promise<
  */
 /** 기본 nude's wear for this person (see spriteParts). */
 export function nudeWear(person: Partial<CharacterRecord>): string {
-  const base = ensureCostumes(person).costumes[0]!, look = resolveCostumeFields(base, base);
+  const { costumes } = ensureCostumes(person), look = resolveCostumeFields(costumes[0]!, costumes);
   const gender = person.gender === 'girl' ? 'f' : person.gender === 'boy' ? 'm' : null;
   const body = wearBody(gender, !!penisTags(look.penis_size), false);
   const wear = wearTagsForWearState('', 'completely', gender, look.penis_size, true, undefined, body);
-  return joinTags(wear, body.penis ? 'penis' : '', nudeAnatomyTagsFromAccessories(base.accessories), 'nsfw');
+  return joinTags(wear, body.penis ? 'penis' : '', nudeAnatomyTagsFromAccessories(look.accessories), 'nsfw');
 }
 async function spriteParts(c: TtsCharacter, bot: EmotionBot, costume = 0): Promise<{ looks: string; wear: string; minor: boolean; costumeName?: string }> {
   const person = await rosterPerson(c, bot);
