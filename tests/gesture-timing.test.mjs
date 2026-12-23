@@ -77,7 +77,7 @@ test('the press ring stays at the initial point and only a visible ring needs a 
 test('chat subscribes through a press only, sharing scroll with the expanded picture',async()=>{
   const bindings=section('const nxDocumentBindings =','async function nxFloatListen');
   const gates=section("scrollGate = nxInputGate(e, 'scroll', u)",'    let E = !1;');
-  const setup=section('    const moveGate = nxInputGate(e,','    }, d = await fe(e, "pointerdown", trackPress(p))')+'    };';
+  const setup=section('    const moveGate = nxInputGate(e,','    }, d = localInput ? null : await fe(e, "pointerdown", trackPress(p))')+'    };';
   const active=new Map();
   const doc={
     async addEventListener(kind,fn){assert.ok(!active.has(kind));active.set(kind,fn);return kind;},

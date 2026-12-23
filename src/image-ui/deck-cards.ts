@@ -1,4 +1,5 @@
 import { dbg } from '../core/debug';
+import { directInput, listenAt } from '../services/host-input';
 import { risuHost } from '../core/host';
 import type { StylePreset } from '../core/types';
 import { readingReply } from '../domain/viewer/reply-at';
@@ -6,7 +7,7 @@ import { getCharRefAssetBytes } from '../services/char-ref-module';
 import { getConfig, getPresetLookPreviewUrl, onConfigChange } from '../services/context';
 import { deckCard, deckCards, deckSlots, onDeck } from '../services/sound-deck';
 import { currentTtsContext } from '../services/tts-context';
-import { chatCovered } from '../services/viewer-presence';
+import { chatCovered, viewerCovering } from '../services/viewer-presence';
 import { chatView } from '../viewer/chat-screen';
 import { quiet, release, unwrap } from '../viewer/safe-dom';
 import { readOutfits, setOutfit, wearChoices, wearLabel, type OutfitPerson } from './chat-outfits';
@@ -352,9 +353,26 @@ function watchFinder(on: boolean): void {
   }, 500);
 }
 
+let buttonStops:Array<()=>Promise<void>>=[];
+async function wirePanel(panel?:SafeElement) {
+  if(!directInput())return;
+  await Promise.allSettled(buttonStops.splice(0).map(stop=>stop()));
+  if(!panel)return;
+  const commands=acts.slice();
+  const buttons=await unwrap(await panel.querySelectorAll('[data-dk]'));
+  await Promise.all(buttons.map(async(node,index)=>{
+    const command=commands[index];
+    if(!command){await release(node);return;}
+    const stop=await listenAt(node,'click',()=>{
+      if(panel===paintedOn && painted && !viewerCovering())return press(command);
+    });
+    buttonStops.push(async()=>{await stop();await release(node);});
+  }));
+}
 async function step(): Promise<void> {
   const slots = deckSlots(), panel = slots?.panel ?? null, kind = deckCard();
   if (!panel || (kind !== 'quick' && kind !== 'cast')) {
+    await wirePanel();
     if (painted && paintedOn) await quiet(paintedOn.setInnerHTML(''));
     painted = ''; paintedHead = ''; paintedOn = panel; words = ''; chosen = ''; allPeople = false; picking = false; bindingsFor = null;
     watchFinder(false);
@@ -363,7 +381,7 @@ async function step(): Promise<void> {
   if (!doc) {
     doc = await risuHost()?.getRootDocument?.() ?? null;
     if (!doc) return;
-    clickId = String(await doc.addEventListener('click', (point: HostPoint) => { void onClick(point).catch(error => dbg('deck.cards.press', { message: String(error) }, 'warn')); }));
+    if(!directInput())clickId = String(await doc.addEventListener('click', (point: HostPoint) => { void onClick(point).catch(error => dbg('deck.cards.press', { message: String(error) }, 'warn')); }));
   }
   if (kind === 'cast') {
     await readCast();
@@ -372,10 +390,11 @@ async function step(): Promise<void> {
     if (paintedHead === head && panel === paintedOn) {
       if (body === painted) return;
       const list = await panel.querySelector('[data-dk-body]');
-      if (list) { try { await list.setInnerHTML(body); } finally { await release(list); } painted = body; slots?.resized(); return; }
+      if (list) { try { await list.setInnerHTML(body); } finally { await release(list); } painted = body; await wirePanel(panel); slots?.resized(); return; }
     }
     await panel.setInnerHTML(`${head}<div data-dk-body="1">${body}</div>`);
     painted = body; paintedHead = head; paintedOn = panel;
+    await wirePanel(panel);
     watchFinder(true);
     slots?.resized();
     return;
@@ -387,6 +406,7 @@ async function step(): Promise<void> {
   if (html === painted && panel === paintedOn && !paintedHead) return;
   await panel.setInnerHTML(html);
   painted = html; paintedHead = ''; paintedOn = panel;
+  await wirePanel(panel);
   // The card is as tall as what it holds: the deck reads where it is again.
   slots?.resized();
 }

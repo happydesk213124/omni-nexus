@@ -2,12 +2,13 @@
  * Host traffic repairs, applied to the finished UI bundle (after every other
  * patch), so each needle is exactly the code that runs.
  *
- * Every SafeDOM call is a postMessage round trip, and Risu v3 attaches every
- * listener to the document whatever element it was registered on. On a slow
+ * Every SafeDOM call is a postMessage round trip. Older V3 hosts also attach
+ * element listeners to the document. On a slow
  * bridge (RisuNest) the pieces below were pure background cost: they served the
  * retired sticky pins, repeated a document listener, or re-read a whole
  * character to learn that nothing had changed.
  */
+import { readFileSync } from 'node:fs';
 export function repairHostTraffic(source) {
   let out = source;
   const replace = (needle, patch) => {
@@ -95,7 +96,8 @@ export function repairHostTraffic(source) {
   // Touch scroll cancellation must be armed at once. On a mouse, the release
   // coordinates also cover a drag completed before the first hit test answers.
   replace('      nxPointerWork=nxPointerWork.catch(()=>{}).then(()=>resolvePointerDown(f,physical));',
-    `      physical.defer = nxDesktopPointer() && !inspectOpen && !t._nxHostInspectOpen && messageSelectGesture() === "off";
+    `      physical.direct = !!f.nxNode;
+      physical.defer = !physical.direct && nxDesktopPointer() && !inspectOpen && !t._nxHostInspectOpen && messageSelectGesture() === "off";
       physical.controls = false;
       nxPointerWork=nxPointerWork.catch(()=>{}).then(()=>resolvePointerDown(f,physical));`);
   replace('      physical?.held.delete(f.pointerId??0);',
@@ -119,6 +121,8 @@ export function repairHostTraffic(source) {
       return result;
     };
     const stopNav = globalThis.__OMNI_CHAT_SCREEN__?.navigation?.(nxScopeAfterInput);
+    const localInput = globalThis.__OMNI_INPUT__;
+    const stopButtons = localInput && nxBindChatControls(localInput,e,trackPress(p),trackPress(onPointerUp),trackPress(onPointerCancel));
     // Prebuild the inspector once per binding, never on each press.
     const warmSheet = typeof nxEnsureInspectSheet === 'function' && setTimeout(() => {
       if (!t.unloading) nxEnsureInspectSheet().catch(() => {});
@@ -127,13 +131,16 @@ export function repairHostTraffic(source) {
     syncMove();
     const j = () => {
       stopNav?.();
+      if(stopButtons)void stopButtons();
       if (warmSheet) clearTimeout(warmSheet);
       clearTimeout(nxScopeClickTimer);
       if (t._nxSyncMove === syncMove) t._nxSyncMove = null;
       return moveGate(false);
-    }, d = await fe(e, "pointerdown", trackPress(p))`);
+    }, d = localInput ? null : await fe(e, "pointerdown", trackPress(p))`);
+  replace('clickId = await fe(e, "click", onClick), ctxId = await fe(e, "contextmenu", onContextMenu)',
+    'clickId = localInput ? null : await fe(e, "click", onClick), ctxId = localInput ? null : await fe(e, "contextmenu", onContextMenu)');
   replace('upId = await fe(e, "pointerup", onPointerUp), cancelId = await fe(e, "pointercancel", onPointerCancel)',
-    'upId = await fe(e, "pointerup", trackPress(onPointerUp)), cancelId = await fe(e, "pointercancel", trackPress(onPointerCancel))');
+    'upId = localInput ? null : await fe(e, "pointerup", trackPress(onPointerUp)), cancelId = localInput ? null : await fe(e, "pointercancel", trackPress(onPointerCancel))');
   replace('t._nxHostInspectOpen = true;', 't._nxHostInspectOpen = true; t._nxSyncMove?.();');
   replace('t._nxHostInspectOpen = false;', 't._nxHostInspectOpen = false; t._nxSyncMove?.();');
   replace('if(nxPhysical){nxPhysical.cancelled=true;nxPhysical.held.clear();}cancelMobilePress();',
@@ -149,14 +156,26 @@ export function repairHostTraffic(source) {
     'await D("rmListen:scroll", () => e.scrollId?.(), null), await D("rmListen:scrollend", () => e.scrollEndId?.(), null)');
   replace('n.chatScrollId = await fe(e, "scroll", n.onStickyScroll, !0)',
     'n.chatScrollId = n.scrollId ? null : await fe(e, "scroll", n.onStickyScroll, !0)');
-  // The scope read costs two bridge calls. Trigger it on navigation, never on
-  // pointer motion or scrolling. Confirm a pending character change once.
-  // SafeDOM sends coordinates without the event target. A single native selector
-  // rules out every picture and footer at once. Only positive hits pay for the
-  // original, coordinate-checked action dispatch. Touch hover can be stale.
+  // A direct listener already knows its element. Only compatibility mode
+  // needs the native selector and the coordinate/focus checks.
   const picture = section('      // Msg chips: same coord hit-test', '      // Sticky always-image:');
+  let dispatch=picture.slice(picture.indexOf('\n')+1);
+  for(const [name,kind] of Object.entries({Fold:'fold',Fs:'fs',Act:'refresh',Inline:'image'})){
+    const nodes=name.toLowerCase()+'Nodes';
+    const raw='const raw'+name+' = ',array='const '+nodes+' = ';
+    if(!dispatch.includes(raw)||!dispatch.includes(array))throw Error('[host traffic] missing '+kind);
+    dispatch=dispatch.replace(raw,raw+'f.nxNode ? null : ')
+      .replace(array,array+'f.nxNode ? (f.nxKind === "'+kind+'" ? [f.nxNode] : []) : ');
+  }
+  dispatch=dispatch.replace('if (!inspectOpen && (nxMsgAct()', 'if (!f.nxNode && !inspectOpen && (nxMsgAct()')
+    .replaceAll('if (!node || !await hitEl(node, x, I)) continue;', 'if (!node || (!f.nxNode && !await hitEl(node, x, I))) continue;')
+    .replaceAll('if (!await nxPressedOn(node)) return;', 'if (!f.nxNode && !await nxPressedOn(node)) return;')
+    .replace('if (await omniChatImageAction(e, f))','if (!f.nxNode && await omniChatImageAction(e, f))')
+    .replace('if (await omniHistoryHit(e, f))','if (!f.nxNode && await omniHistoryHit(e, f))');
+  replace('      if (await nxFloatHitSurface(x, I)) return;', '      if (!f.nxNode && await nxFloatHitSurface(x, I)) return;');
+  replace('      if (await omniHistoryTouch(f)) {','      if ((!f.nxNode || f.nxKind === "image") && await omniHistoryTouch(f)) {');
   replace(picture, `      // Msg chips: share the negative hit test with inline shots.
-      physical.controls = await nxMayHitPicture(e);
+      physical.controls = !!f.nxNode || await nxMayHitPicture(e);
       if (physical.cancelled || physical !== nxPhysical) return;
       if (physical.controls && physical.defer) {
         if (physical.movement > 10) { physical.cancelled = true; return; }
@@ -164,9 +183,10 @@ export function repairHostTraffic(source) {
         t._nxSyncMove?.();
       }
       if (physical.controls) {
-${picture.slice(picture.indexOf('\n') + 1)}      }
+${dispatch}      }
+      if(f.nxNode)return;
 `);
-  replace('if ((!chip || !chip.kind) && typeof xUp', 'if (physical?.controls !== false && (!chip || !chip.kind) && typeof xUp');
+  replace('if ((!chip || !chip.kind) && typeof xUp', 'if (!physical?.direct && physical?.controls !== false && (!chip || !chip.kind) && typeof xUp');
   replace('      if (Nt() && !inspectOpen) {\n        const stickyPins',
     '      if (overlayVisualOn() && Nt() && !inspectOpen) {\n        const stickyPins');
   replace('      const R = t.overlayUi?.markers || [];\n      for (const g of R) if (await c(g, x, I)) {',
@@ -181,7 +201,7 @@ ${picture.slice(picture.indexOf('\n') + 1)}      }
   replace('          if (!(await excludedMessageTarget(e, x, I))) {\n            t._lastPointerGesture',
     '          if (!(await excludedMessageTarget(e, gest.x, gest.y)) && !(await excludedMessageTarget(e, x, I))) {\n            t._lastPointerGesture');
   replace('  function nxScopeCheckSoon() {',
-    `  function nxDesktopPointer() {
+    readFileSync(new URL('./direct-input.js',import.meta.url),'utf8')+'\n'+`  function nxDesktopPointer() {
     return !globalThis.navigator?.maxTouchPoints && !!globalThis.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches;
   }
   async function nxMayHitPicture(doc) {

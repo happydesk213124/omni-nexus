@@ -23,6 +23,7 @@ import { getDeviceStore } from '../storage/device-store';
 import { ensureBlobUrl, imageUrlStats, pngToDataUrl, resolveImageUrl, subscribeImageUrl, warmImages, warmProgress, warmFocusProgress, onWarmProgress, pinImageUrls, retainImageUrls, dropImageUrl, prioritizeWarmFocus, clearWarmFocus } from '../storage/image-urls';
 import { dropExplorerThumbUrl, ensureExplorerThumbUrl, pinExplorerThumbs, resolveExplorerThumbUrl, retainExplorerThumbs, warmExplorerThumbs } from '../storage/explorer-thumbs';
 import { loadSettingsFromStorage } from '../storage/settings-store';
+import { installHostInput } from '../services/host-input';
 import { blobUrlCount, imageMeta, idbGet, imageCacheStats, isStorageMigrated, knownCharRefHashCount, openDb, openDbTimings, storeSize } from '../storage/stores';
 import { setKnownCharRefCount } from '../services/char-ref-module';
 import {
@@ -90,6 +91,8 @@ async function boot(): Promise<void> {
   dbg('boot.storage', { message: store.kind, ms: elapsed() });
 
   setConfig(await loadSettingsFromStorage());
+  await installHostInput(getConfig().card.legacy_button_input === true).catch(error =>
+    dbg('input.compatibility',{message:String(error)},'warn'));
   step('config');
   dbg('boot.settings', { ms: elapsed() });
   // Not awaited: on RisuNest this read alone took ~10s and held back the settings

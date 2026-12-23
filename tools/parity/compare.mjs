@@ -554,6 +554,9 @@ function expectedAssetChange(a,b,at) {
   // The scenario separately attempts to re-enable it and asserts L-number output.
   if (/\.value\.(?:settings|json)\.card\.llm_anchor_percent$/.test(at)) return a === true && b === false;
   if (/\.value\.(?:settings|json)\.card\.omni_helper_prompt$/.test(at)) return a === undefined && b === false;
+  // 1.x has no choice of button transport. Only the opt-in switch's default may differ.
+  // settings.button_input_contract checks the stored value, export and switch back.
+  if (/\.value\.(?:settings|json)\.card\.legacy_button_input$/.test(at)) return a === undefined && b === false;
   // NAI 버전 › V4.5 항상 is new in 2.0.8 and opt-in; the scenario asserts it starts off, persists and turns back off.
   // Only absent → off passes.
   if (/\.value\.(?:settings|json)\.card\.nai4_only$/.test(at)) return a === undefined && b === false;
@@ -804,6 +807,7 @@ const NEW_ONLY_STEPS = new Map([
     value => value?.valid === true ? null : `settings preset ${action} contract failed: ${JSON.stringify(value)}`,
   ]),
   ['settings.stream_contract', v => v?.defaultOff === true && v.helperToggle === true && v.mandatoryOn === true && v.percentDisabled === true ? null : 'streaming settings contract failed'],
+  ['settings.button_input_contract', v => v?.defaultOff === true && v.persists === true && v.restored === true ? null : 'button input compatibility contract broken'],
   ['settings.pov_contract', v => v?.defaultOff === true && v.persists === true ? null : 'POV setting contract broken'],
   ['settings.nai4_only_contract', v => v?.defaultOff === true && v.persists === true ? null : 'V4.5 항상 setting contract broken'],
   ['settings.genitals_when_visible_contract', v => v?.defaultOff === true && v.persists === true ? null : 'genitals-when-visible setting contract broken'],

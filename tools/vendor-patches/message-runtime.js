@@ -31,7 +31,7 @@ async function omniInitModuleControls() {
   await omniRelease(omniFooterRoot);
   omniFooterDoc=doc;t.hostDoc=doc;omniFooterRoot=await doc.querySelector('body');
   if(!omniFooterRoot)return;
-  omniFooterKeyListener=await omniFooterRoot.addEventListener('keydown',async event=>{
+  if(!globalThis.__OMNI_INPUT__)omniFooterKeyListener=await omniFooterRoot.addEventListener('keydown',async event=>{
     if(t._nxHostInspectOpen)return;
     if(event.repeat || (event.key!=='Enter' && event.key!==' '))return;
     if(await omniHistoryHit(doc,event,true))return;

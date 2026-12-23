@@ -1,3 +1,4 @@
+import { bindButtons, directInput, listenAt, pressAt as bindPress } from '../services/host-input';
 import type { TtsCharacter } from '../core/tts-types';
 import { dbg } from '../core/debug';
 import { risuHost } from '../core/host';
@@ -114,6 +115,7 @@ async function syncFold(): Promise<void> {
 }
 
 interface HostPoint { clientX: number; clientY: number }
+let stopClicks:(()=>Promise<void>)|undefined, stopPress:(()=>Promise<void>)|undefined;
 let doc: SafeDocument | null = null, root: SafeElement | null = null, dyn: SafeElement | null = null, fold: SafeElement | null = null;
 let bgLayer: SafeElement | null = null, castLayer: SafeElement | null = null, cgLayer: SafeElement | null = null, box: SafeElement | null = null, logBox: SafeElement | null = null, stripEl: SafeElement | null = null, msgsEl: SafeElement | null = null, ratesEl: SafeElement | null = null;
 // The right-hand strip: this reply's illustrations, each a way back to its scene.
@@ -2323,19 +2325,19 @@ function looklessUnder(p: HostPoint): Member | null {
 }
 /** A picture shown big, left without a step: full screen opened on its own scene goes back there, else it folds. */
 const leaveBig = (): 'open' | 'fold' => cgView === 'full' && fullFrom === 'open' ? 'open' : 'fold';
-function onClick(p: HostPoint): void {
+function onClick(p: HostPoint, button?:string): void {
   if (!open || away || !Number.isFinite(p?.clientX) || !inside(p, rect)) return;
   // Enter or Space on the button pressed last (it keeps the focus) clicks it again, at 0,0:
   // the key has acted already, and 0,0 would be whatever sits in the corner (⚙).
   if (p.clientX === 0 && p.clientY === 0) return;
-  const hit = liveHit(p);
+  const hit = button ? {act:button} : liveHit(p);
   // The click a drag of the 이전 tile ended with: no step back.
   if (hit?.act === 'back' && backTileBlocked()) return;
   const report = (what: string) => (error: unknown) => dbg(what, { message: String(error) }, 'warn');
   // 전체화면 stays until 전체화면 is pressed again: the arrows work, and any other tap (not the end of a swipe, which
   // stepped) steps on at once. The line is hidden, so there are no letters to complete first: that tap would seem dead.
   if (bare) {
-    const kept = controls.find(c => BARE_ACTS.has(c.act) && inside(p, c.r));
+    const kept = button ? (BARE_ACTS.has(button) ? hit : undefined) : controls.find(c => BARE_ACTS.has(c.act) && inside(p, c.r));
     if (kept) { void act(kept.act).catch(report('viewer.tap')); return; }
     if (Date.now() < swipeUntil) return;
     const now = Date.now();
@@ -2745,11 +2747,20 @@ export async function openViewer(from: ViewerFrom = 'resume'): Promise<void> {
     voiceWaiting = false; unsubscribeVoice?.(); unsubscribeVoice = omniTts.subscribe(onVoiceChange);
     omniTts.keepSlot(true);
     // Taps first: ✕ has to work even when the reply cannot be read. Only while open: closed, it costs Risu nothing.
-    clickId = await doc.addEventListener('click', (e: HostPoint) => onClick(e));
+    if(directInput()){
+      let button:string|undefined;
+      const stopButtons=await bindButtons(root,'[data-vn-act]',ACTS,'click',name=>{button=name;});
+      const stopSurface=await listenAt(root,'click',p=>{
+        const action=button; button=undefined;
+        onClick(p,action);
+      });
+      stopClicks=async()=>{await Promise.all([stopButtons(),stopSurface()]);};
+      stopPress=await bindPress(doc,root,onDown,onUp,()=>{swipeFrom=null;pressFrom=null;});
+    }else clickId = await doc.addEventListener('click', (e: HostPoint) => onClick(e));
     keysOn = true; logSel = -1;
     keyId = await doc.addEventListener('keydown', (e: { key?: unknown; repeat?: unknown }) => onKey(e));
-    downId = await doc.addEventListener('pointerdown', (e: HostPoint) => onDown(e));
-    upId = await doc.addEventListener('pointerup', (e: HostPoint) => onUp(e));
+    if(!directInput())downId = await doc.addEventListener('pointerdown', (e: HostPoint) => onDown(e));
+    if(!directInput())upId = await doc.addEventListener('pointerup', (e: HostPoint) => onUp(e));
     await measure().catch(error => dbg('viewer.measure', { message: String(error) }, 'warn'));
     // A message come or gone that no stream told of (a bot's Lua writing the reader's message on a panel's button):
     // the chat read again, and the reply's 요소 put up anew.
@@ -2783,6 +2794,7 @@ async function takeDown(): Promise<void> {
   open = false; epoch++; clearTimeout(autoTimer); autoDue = 0; clearInterval(positionTimer); clearInterval(awayTimer); if (away) closeInspect(); away = false; stopPending();
   clearInterval(shotWatch); shotWatch = undefined; unsubscribeVoice?.(); unsubscribeVoice = undefined;
   if (markTimer) flushMarks();
+  await stopClicks?.();stopClicks=undefined;await stopPress?.();stopPress=undefined;
   if (doc && clickId) { await quiet(doc.removeEventListener('click', clickId)); clickId = ''; }
   if (doc && downId) { await quiet(doc.removeEventListener('pointerdown', downId)); downId = ''; }
   if (doc && upId) { await quiet(doc.removeEventListener('pointerup', upId)); upId = ''; }

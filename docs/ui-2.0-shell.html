@@ -1162,6 +1162,7 @@ AREAS.screen = { name: '화면', sections: [
     { n: '메시지마다 버튼 줄', k: 'sw', v: true, info: 'fan', old: '채팅안에 바로가기툴 추가', kids: [{ n: '접어 두기', k: 'sw', v: false, old: '바로가기툴 접어두기' }] },
     { n: '화면 옆 버튼', k: 'sw', v: true, old: '플로팅 태그' },
     { n: 'Risu 설정에 바로가기', k: 'sw', v: true, old: 'Risu 설정 바로가기' },
+    { n: '구버전 Risu 버튼 호환', k: 'sw', v: false, under: '버튼이 안 눌리면 켜세요. 변경 후 Risu를 새로고침해 주세요.' },
   ] },
   { t: '창', rows: [
     { n: '그림 창', k: 'sw', v: true, old: '플로팅 뷰어', kids: [
@@ -3105,6 +3106,7 @@ const BIND = [
   ['manage/버튼/메시지마다 버튼 줄>접어 두기', 'card.inline_msg_fan_folded', { v: false }],
   // 화면 옆 버튼 (🟪 플로팅 태그) is gone: its buttons are the Omni 창's, folded or open.
   ['manage/버튼/Risu 설정에 바로가기', 'card.show_risu_settings_button', { v: true }],
+  ['manage/버튼/구버전 Risu 버튼 호환', 'card.legacy_button_input', { v: false }],
   ['manage/창/Omni 창', 'card.floating_viewer', { v: true }],
   ['manage/창/Omni 창>접었을 때', 'card.viewer_minimize_mode', { v: 'buttons', o: [['buttons', '큰 버튼'], ['bubble', '작은 아이콘']] }],
   ['manage/알림/진행 알림', 'card.progress_toast', { v: true }],
@@ -3234,6 +3236,7 @@ const SAY = {
   '접었을 때': '창을 접었을 때 남는 모양이에요.',
   '진행 알림': '그리는 중인지 작게 알려 줘요.',
   '읽던 자리 지키기': '예전 이름은 스크롤 붙잡기예요. 그림이 붙어도 보던 말풍선이 화면 같은 자리에 남아요. 맨 아래 최신 말을 보고 있으면 Risu가 알아서 내려가요.',
+  '구버전 Risu 버튼 호환': '채팅 그림이나 대사, 뷰어 버튼이 반응하지 않을 때 켜세요. 화면에서 누른 위치로 버튼을 찾는 예전 방식을 써요. 켜거나 끈 뒤 Risu를 새로고침해 주세요.',
   '답장이 끝날 때도': '예전 이름은 스트리밍 스크롤 붙잡기예요. 답장이 다 써지면 Risu가 메시지를 다시 그려서 화면이 메시지 처음으로 튀는데, 켜면 보던 자리로 되돌려요.',
   '쓸 곳': '그림을 어디서 그릴지예요.',
   'V5 한도가 끝나면 V4로': '멈추지 않고 V4로 이어 그려요.',

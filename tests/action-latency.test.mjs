@@ -62,7 +62,7 @@ test('👨‍👩‍👧‍👦 with the 2.0 window: 이 채팅 노트 on its �
 });
 
 test('reroll hit query is restricted and completed result merges without gallery reload',()=>{
-  const code=section('const rawAct = typeof e.querySelectorAll','y("info", "bake.refresh", cardId)');
+  const code=section('const rawAct = f.nxNode ? null : typeof e.querySelectorAll','y("info", "bake.refresh", cardId)');
   assert.match(code,/:is\(\[x-inray-refresh\],\[data-inray-refresh\]\)/);
   assert.match(code,/gallery\.splice\(at,1,result.card\)/);
   assert.doesNotMatch(code,/await ce\(/);

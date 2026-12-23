@@ -276,6 +276,17 @@ export async function runScenario(N, handles) {
     if (off.nai4_only !== false) throw new Error('V4.5 항상 must turn off');
     return {defaultOff:true,persists:true};
   });
+  await rec('settings.button_input_contract', async () => {
+    const initial = (await get('/v1/settings')).settings.card;
+    if (!('legacy_button_input' in initial)) return {unsupported:true};
+    await put('/v1/settings', {card:{legacy_button_input:true}});
+    const saved = (await get('/v1/settings')).settings.card;
+    const exported = JSON.parse((await get('/v1/settings/export')).json).card;
+    const reset = (await put('/v1/settings', {card:{legacy_button_input:false}})).settings.card;
+    return {defaultOff:initial.legacy_button_input===false,
+      persists:saved.legacy_button_input===true && exported.legacy_button_input===true,
+      restored:reset.legacy_button_input===false && reset.scroll_hold===initial.scroll_hold};
+  });
   await rec('settings.pov_contract', async () => {
     const initial = (await get('/v1/settings')).settings.card;
     if (!('pov_mode' in initial)) return {unsupported:true};

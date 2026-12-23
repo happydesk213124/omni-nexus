@@ -77,11 +77,28 @@ async function nxFloatListen(node, kind, fn, options = {}) {
 async function nxFloatBindInputs(h) {
   nxFloatDoc = h.doc;
   nxFloatChatRoot = h.body;
-  // SafeElement listeners are document-wide. Register once per event and
-  // resolve the hit by coordinates, never by the element used to register it.
-  // Independent listeners register together instead of one round trip each.
+  const input=globalThis.__OMNI_INPUT__;
+  let pressedButton=false;
   const wait = [];
-  wait.push(nxFloatListen(h.body, 'click', async e => {
+  if(input){
+    for(const {node,kind} of nxFloatButtons){
+      wait.push(input.listen(node,'pointerdown',()=>{pressedButton=true;}).then(stop=>nxFloatInputs.push({stop})));
+      wait.push(input.listen(node,'click',async()=>{
+        if(Date.now()<nxFloatSuppressClick)return;
+        if(nxFloatTouchReveal){nxFloatTouchReveal=false;return;}
+        nxFloatLastTap=null;
+        await nxFloatClick(kind);
+      }).then(stop=>nxFloatInputs.push({stop})));
+    }
+    wait.push(input.listen(nxFloatImage,'click',async e=>{
+      const pos=nxFloatEvPos(e);
+      if(!pos||Date.now()<nxFloatSuppressClick||nxFloatBlocked()||nxFloatHidden)return;
+      const doubled=nxFloatDoubleTap(pos);
+      nxFloatTouchReveal=false;
+      if(nxFloatPvOpen){nxFloatPvOpen=false;await nxFloatApply();return;}
+      if(doubled&&!nxFloatCollapsed&&!nxFloatCompact)await nxFloatRevealCurrent();
+    }).then(stop=>nxFloatInputs.push({stop})));
+  } else wait.push(nxFloatListen(h.body, 'click', async e => {
     const pos = nxFloatEvPos(e);
     if (!pos || Date.now()<nxFloatSuppressClick || !await nxFloatHitSurface(pos.x,pos.y)) return;
     // The tap that only woke the faded controls still counts as a double tap's first.
@@ -112,7 +129,8 @@ async function nxFloatBindInputs(h) {
     if(doubled && !nxFloatCollapsed && !nxFloatCompact && nxFloatStage && !nxFloatOnCard(pos.x,pos.y) && await hitEl(nxFloatStage,pos.x,pos.y))await nxFloatRevealCurrent();
     } finally {await refs.close();}
   }));
-  wait.push(nxFloatListen(h.body, 'pointerdown', async e => {
+  const down=async e => {
+    const button=pressedButton;pressedButton=false;
     const pos = nxFloatEvPos(e);
     const pointer=nxFloatPointer={held:true,pos};
     const slack=12,near=nxFloatBounds&&{left:nxFloatBounds.left-slack,right:nxFloatBounds.right+slack,top:nxFloatBounds.top-slack,bottom:nxFloatBounds.bottom+slack,width:nxFloatBounds.width,height:nxFloatBounds.height};
@@ -123,7 +141,7 @@ async function nxFloatBindInputs(h) {
       nxFloatTouchReveal=nxFloatIdle;nxFloatHovered=false;nxFloatNudgeIdle();
     }
     // A press on a card is the card's (a slider, a list): it never moves the deck.
-    if(nxFloatOnCard(pos.x,pos.y))return;
+    if(button||nxFloatOnCard(pos.x,pos.y))return;
     // The picture window's resize corner and handle come before the picture they lie on (a press there moves it).
     const handles=[[nxFloatPv?.resize,'pic-resize'],[nxFloatPv?.handle,'move'],[nxFloatResize,'resize'],[nxFloatIcon,'bubble-move'],[nxFloatHead,'move'],[nxFloatFoldGrip,'move'],[nxFloatStage,'move']];
     // Which handle, from the layout read (no call; the drag starts at once); asked of Risu only while none stands.
@@ -140,7 +158,7 @@ async function nxFloatBindInputs(h) {
     const onCorner=()=>cached?nxFloatContains(grow(cached.resize),edgeX,edgeY):!!nxFloatResize&&hitEl(nxFloatResize,edgeX-3,edgeY-3);
     const found=handles[hits.indexOf(true)] || (outside ? [null, await onIcon() ? 'bubble-move' : await onCorner() ? 'resize' : 'move'] : undefined);
     if(found)await nxFloatMaybeDrag(e,found[1],pointer);
-  }));
+  };
   nxFloatMoveListener = nxInputGate(h.doc,'pointermove',nxFloatMoveDrag);
   // Current Risu hosts target the element. On document-only hosts CSS still
   // reveals the deck; entering the page elsewhere must not wake it.
@@ -157,7 +175,7 @@ async function nxFloatBindInputs(h) {
       }
     }).catch(error=>nxFloatLog('hover',String(error))));
   }
-  for (const kind of ['pointerup','pointercancel']) wait.push(nxFloatListen(h.body,kind,e=>{
+  const lift=kind=>e=>{
     if(nxFloatPointer)nxFloatPointer.held=false;
     if(nxFloatTouchOnly()) {
       nxFloatHovered=false;
@@ -169,7 +187,12 @@ async function nxFloatBindInputs(h) {
     // where the last real move left it, and that is kept.
     if(kind==='pointerup')nxFloatMoveDrag(e);
     void nxFloatEndDrag(false);
-  },{capture:true}));
+  };
+  if(input)wait.push(input.press(h.doc,nxFloatRoot,down,lift('pointerup'),lift('pointercancel')).then(stop=>nxFloatInputs.push({stop})));
+  else {
+    wait.push(nxFloatListen(h.body,'pointerdown',down));
+    for(const kind of ['pointerup','pointercancel'])wait.push(nxFloatListen(h.body,kind,lift(kind),{capture:true}));
+  }
   await Promise.all(wait);
 }
 function nxFloatTracksPicture() {
@@ -230,7 +253,8 @@ async function nxFloatUnbindInputs() {
     try {for (const node of await refs.all(await nxFloatDoc.querySelectorAll('[x-nx-float-watch],[x-nx-float-shield]'))) await node.remove();}finally{await refs.close();}
   }
   await nxFloatMoveListener?.(false);
-  for (const {node, kind, id, options} of nxFloatInputs.splice(0)) {
+  for (const {node, kind, id, options,stop} of nxFloatInputs.splice(0)) {
+    if(stop){await stop();continue;}
     try { await node.removeEventListener(kind, id, options); } catch {}
   }
   await omniRelease(nxFloatChatRoot);

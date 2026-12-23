@@ -36,7 +36,7 @@ installUiContractGlobals();
 installChatOutputHub();
 installSettingsUx();
 installNativeBridge();
-void installTtsHost().catch(error => dbg('tts.boot.failed', { message: String(error) }, 'warn'));
+void ready().then(()=>installTtsHost()).catch(error => dbg('tts.boot.failed', { message: String(error) }, 'warn'));
 void installInlineTags({ ready }).catch(error => dbg('inline-tags.boot', { message: String(error) }, 'warn'));
 installWaitTaps();
 void installDisplayCss({ ready }).catch(error => dbg('display-css.boot', { message: String(error) }, 'warn'));

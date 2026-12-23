@@ -9,10 +9,10 @@ const from = dist.indexOf('const nxPressedOn = async (node) => {');
 const to = dist.indexOf('\n      };', from) + '\n      };'.length;
 const pressedOn = new Function(dist.slice(from, to) + ';return nxPressedOn;')();
 
-test('🎲 and ⛶ each wait for their own focused press before acting', () => {
+test('🎲 and ⛶ each wait for their own focused press on document-only hosts', () => {
   assert.ok(from > 0, 'the check is in the bundle');
-  assert.equal(dist.split('if (!await nxPressedOn(node)) return;').length - 1, 2, '🎲 and ⛶ both ask it');
-  const dice = dist.indexOf('if (!await nxPressedOn(node)) return;', dist.indexOf('[x-inray-refresh],[data-inray-refresh]', from));
+  assert.equal(dist.split('if (!f.nxNode && !await nxPressedOn(node)) return;').length - 1, 2, '🎲 and ⛶ both ask it');
+  const dice = dist.indexOf('if (!f.nxNode && !await nxPressedOn(node)) return;', dist.indexOf('[x-inray-refresh],[data-inray-refresh]', from));
   assert.ok(dice > 0 && dice < dist.indexOf('bake.refresh', from), 'the dice asks before it restamps');
 });
 

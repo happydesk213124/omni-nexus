@@ -93,7 +93,7 @@ async function nxFloatMaybeDrag(ev, kind, pointer=nxFloatPointer) {
     // A press on a button is the button's, never a drag: told from the layout read with no call, so the drag starts
     // at once; asked of Risu (every button measured) only while no reading stands.
     // The resize corner lies over the corner of a deck button: pressed there, it is the corner's (no button is asked).
-    const known=kind==='resize'||kind==='pic-resize'?(nxFloatHitsFresh()?'':undefined):nxFloatButtonAt(pos.x,pos.y);
+    const known=globalThis.__OMNI_INPUT__?'':kind==='resize'||kind==='pic-resize'?(nxFloatHitsFresh()?'':undefined):nxFloatButtonAt(pos.x,pos.y);
     if(known) return;
     if(known===undefined) await nxFloatPainting;
     if(known===null) {

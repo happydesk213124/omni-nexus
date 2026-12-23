@@ -3,6 +3,7 @@ import { silhouette } from '../domain/emotion/silhouette';
 import type { TtsCharacterGender } from '../core/tts-types';
 import { addChatCover, viewerCovering, omniWindowUp } from '../services/viewer-presence';
 import { quiet, release } from './safe-dom';
+import { bindButtons, directInput, pressAt } from '../services/host-input';
 import { hostMotion, type HostPoint } from '../tts-ui/host-utils';
 
 export interface Portrait {
@@ -33,10 +34,10 @@ export function portraitHtml(p: Portrait, mini: boolean, full: boolean): string 
   const roll = p.action === '리롤';
   return pic + '<div data-portrait-controls style="position:absolute;inset:0;opacity:var(--portrait-controls,1);transition:opacity .25s;pointer-events:none">' + (full ? '' : `<i style="${grip};top:8px;left:8px;transform:rotate(180deg)"></i><i style="${grip};bottom:8px;right:8px"></i>`)
     + `<div style="${dark}position:absolute;right:4px;top:4px;display:flex;font:20px/34px sans-serif;text-align:center">
-      ${full ? '' : '<span style="width:34px">⌄</span>'}<span style="width:34px">${full ? '↙' : '⛶'}</span><span style="width:34px">×</span></div>
-      <div data-portrait-character style="${dark}position:absolute;left:6px;bottom:8px;width:min(74px,32%);box-sizing:border-box;padding:6px;border-radius:10px;text-align:center;font:600 12px/18px sans-serif;overflow:hidden;white-space:nowrap;text-overflow:ellipsis"><span style="display:block;overflow:hidden;text-overflow:ellipsis">${escape(p.name)}</span><span style="display:block;overflow:hidden;text-overflow:ellipsis;color:#f2c370">${escape(p.face)} ›</span></div>`
+      ${full ? '' : '<span data-portrait-button style="width:34px;pointer-events:auto;cursor:pointer">⌄</span>'}<span data-portrait-button style="width:34px;pointer-events:auto;cursor:pointer">${full ? '↙' : '⛶'}</span><span data-portrait-button style="width:34px;pointer-events:auto;cursor:pointer">×</span></div>
+      <div data-portrait-character data-portrait-button style="pointer-events:auto;cursor:pointer;${dark}position:absolute;left:6px;bottom:8px;width:min(74px,32%);box-sizing:border-box;padding:6px;border-radius:10px;text-align:center;font:600 12px/18px sans-serif;overflow:hidden;white-space:nowrap;text-overflow:ellipsis"><span style="display:block;overflow:hidden;text-overflow:ellipsis">${escape(p.name)}</span><span style="display:block;overflow:hidden;text-overflow:ellipsis;color:#f2c370">${escape(p.face)} ›</span></div>`
     + (p.message ? `<div style="${dark}position:absolute;left:8%;width:84%;top:46%;padding:6px;box-sizing:border-box;text-align:center;font:13px/18px sans-serif">${escape(p.message)}</div>` : '')
-    + (p.action ? `<div style="position:absolute;left:50%;bottom:6px;transform:translateX(-50%);color:white;text-shadow:0 1px 3px black;text-align:center;font:600 12px/18px sans-serif;white-space:nowrap"><div style="margin:auto;border-radius:50%;width:39px;font:24px/39px sans-serif;text-shadow:none;${roll ? 'background:#18161de0;color:#ffd16e' : 'background:#5add9b;color:#10291d'}">${roll ? '↻' : p.action === '외형 생성' ? '＋' : '✦'}</div>${p.action}</div>` : '') + '</div>';
+    + (p.action ? `<div data-portrait-button style="pointer-events:auto;cursor:pointer;position:absolute;left:50%;bottom:6px;transform:translateX(-50%);color:white;text-shadow:0 1px 3px black;text-align:center;font:600 12px/18px sans-serif;white-space:nowrap"><div style="margin:auto;border-radius:50%;width:39px;font:24px/39px sans-serif;text-shadow:none;${roll ? 'background:#18161de0;color:#ffd16e' : 'background:#5add9b;color:#10291d'}">${roll ? '↻' : p.action === '외형 생성' ? '＋' : '✦'}</div>${p.action}</div>` : '') + '</div>';
 }
 
 // The host forwards coordinates, not event targets. Keep hit areas in the same CSS pixels as the markup.
@@ -66,6 +67,7 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
   let covered = false;
   let mini = false, full = false, bare = false, current: Portrait | undefined, dead = false;
   let drag: { from: Box; x: number; y: number; mode: string; moved: boolean } | undefined;
+  let stopPress:(()=>Promise<void>)|undefined;
   const events: [string,string][] = [];
   const box = () => full ? area : mini ? { left:normal.left+normal.width-64, top:normal.top+normal.height-64, width:64, height:64 } : normal;
   const inside = (x:number,y:number) => {
@@ -89,9 +91,15 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
       }
     } finally { scheduled = false; }
   };
-  const paint = async () => {
-    if (current && !dead) await Promise.all([position(),node.setInnerHTML(portraitHtml(current,mini,full))]);
-  };
+  let button:string|undefined, stopButtons:(()=>Promise<void>)|undefined, paintWork=Promise.resolve();
+  const paint = () => paintWork=paintWork.catch(()=>{}).then(async()=>{
+    if (!current || dead) return;
+    await stopButtons?.(); stopButtons=undefined;
+    const names=[...(!full?['mini']:[]),'full','close','sheet',...(current.action?['make']:[])];
+    await Promise.all([position(),node.setInnerHTML(portraitHtml(current,mini,full))]);
+    if(directInput()&&!mini&&!dead)
+      stopButtons=await bindButtons(node,'[data-portrait-button]',names,'pointerdown',name=>{button=name;});
+  });
   // Keep the picture mounted through the fade. Only interaction restarts the clock.
   let idle: ReturnType<typeof setTimeout> | undefined;
   const reveal = () => {
@@ -129,8 +137,9 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
     void position().catch(()=>{});
   };
   const down = (e: HostPoint) => {
+    const pressed=button; button=undefined;
     if (viewerCovering() || omniWindowUp() || !inside(e.clientX,e.clientY)) return;
-    drag={from:{...box()},x:e.clientX,y:e.clientY,mode:hit(e),moved:false};
+    drag={from:{...box()},x:e.clientX,y:e.clientY,mode:(!bare && pressed) || hit(e),moved:false};
     motion(true);
     reveal();
   };
@@ -183,13 +192,17 @@ export async function mountPortrait(doc: SafeDocument, action: (what: Action) =>
   const dispose = async () => {
     dead=true;clearTimeout(idle);uncover();
     await motion(false);
+    await stopPress?.();
+    await paintWork.catch(()=>{});await stopButtons?.();
     if (hoverId) await quiet(node.removeEventListener('mouseover',hoverId));
     await Promise.all(events.splice(0).map(([type,id])=>quiet(doc.removeEventListener(type,id))));
     await quiet(root.remove());await release(node);await release(root);
   };
   try {
     hoverId = await node.addEventListener('mouseover',enter);
-    for (const [type,fn] of Object.entries({pointerdown:down,pointerup:up,pointercancel:()=>{void motion(false);if (drag) { drag=undefined; reveal(); }}}))
+    const cancel=()=>{void motion(false);if(drag){drag=undefined;reveal();}};
+    if(directInput())stopPress=await pressAt(doc,node,down,up,cancel);
+    else for (const [type,fn] of Object.entries({pointerdown:down,pointerup:up,pointercancel:cancel}))
       events.push([type,await doc.addEventListener(type,fn)]);
   } catch (error) { await dispose(); throw error; }
   const fit = async () => {

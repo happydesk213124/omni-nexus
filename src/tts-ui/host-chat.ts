@@ -25,12 +25,13 @@ import { soundStateCss } from '../domain/sound/module';
 import { BUTTON_NUMBER } from '../domain/inray-display';
 import { illustrationTtsRequests } from '../services/tts-illustration';
 import { onHostScreenChange, omniWindowUp, chatCovered, focusTaps, noteFocusTap, onViewerUncovered, viewerCovering } from '../services/viewer-presence';
+import { bindChat, directInput, listenAt } from '../services/host-input';
 import { safeArray, hitHost, hostAttributes, releaseHost, disconnectHost, type HostPoint } from './host-utils';
 import { withTtsAudio } from './activation';
 import { installTtsViewer } from './host-viewer';
 
 const dialogueOn = () => ttsData().settings.enabled || popupEnabled();
-interface Binding { node: SafeElement; play:(previewOnly?:boolean)=>Promise<void>; chips: {node:SafeElement;play:()=>Promise<void>}[]; message: number; messageId: string; line: string; source: string; illustration: boolean; narration: boolean; quote?: boolean; dead?: boolean; hidden?: boolean; styled?: boolean; state?: string; sound?: boolean; effect?: boolean; n?: string }
+interface Binding { node: SafeElement; play:(previewOnly?:boolean)=>Promise<void>; chips: {node:SafeElement;play:()=>Promise<void>;stop?:()=>Promise<void>}[]; message: number; messageId: string; line: string; source: string; illustration: boolean; narration: boolean; quote?: boolean; dead?: boolean; hidden?: boolean; styled?: boolean; state?: string; sound?: boolean; effect?: boolean; n?: string }
 /**
  * Where a button is on the page with no node held for it: its message, and the number Risu's rule gave it
  * (inray-display.ts `buttonNumber`). A reply streaming in is drawn again with every chunk, each button a new node,
@@ -270,7 +271,7 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
           b.messageId = `illustration:${id}`;
           const list = await illustrationTtsRequests(id,current); const cast = await bar?.querySelector('[data-omnitts-cast]');
           try {
-            if (cast) { for (const chip of b.chips.splice(0)) await releaseHost(chip.node); await cast.setTextContent(''); for (let i=0;i<list.length;i++) { const chip = await doc.createElement('button'); await chip.setTextContent(list[i].segment.speaker); await chip.setStyleAttribute('box-sizing:border-box;height:36px;padding:0 12px;display:inline-flex;align-items:center;border:1px solid #5ad49b88;border-radius:8px;background:#137448;color:#e4ffec;line-height:1'); b.chips.push({node:chip,play:()=>requestPlay([list[i]],0,omniTts.reservePlayback())}); await cast.appendChild(chip); } }
+            if (cast) { for (const chip of b.chips.splice(0)){await chip.stop?.();await releaseHost(chip.node);} await cast.setTextContent(''); for (let i=0;i<list.length;i++) { const chip = await doc.createElement('button'); await chip.setTextContent(list[i].segment.speaker); await chip.setStyleAttribute('box-sizing:border-box;height:36px;padding:0 12px;display:inline-flex;align-items:center;border:1px solid #5ad49b88;border-radius:8px;background:#137448;color:#e4ffec;line-height:1'); const play=()=>requestPlay([list[i]],0,omniTts.reservePlayback()); b.chips.push({node:chip,play,stop:directInput()?await listenAt(chip,'click',play):undefined}); await cast.appendChild(chip); } }
           } finally { await releaseHost(cast); }
           await requestPlay(list,0,reservation);
         } finally { await releaseHost(image); await releaseHost(bar); }
@@ -430,7 +431,7 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
       // A picture's button has no number: one drawn while the reply streams is found by the scan a tap on it asks for.
       if (!only) for (const node of await safeArray(await doc.querySelectorAll('[data-omnitts-image] [data-omnitts-play],[x-omnitts-image] [x-omnitts-play]'))) live.add(await bind(node, true));
       // Of the reply alone, only its own are let go: one held from a draft of it that was written over.
-      for (const [key,b] of bindings) if (!live.has(key) && (!only || b.message === streamingIndex)) { await releaseHost(b.node);for (const chip of b.chips) await releaseHost(chip.node); bindings.delete(key); }
+      for (const [key,b] of bindings) if (!live.has(key) && (!only || b.message === streamingIndex)) { await releaseHost(b.node);for (const chip of b.chips){await chip.stop?.();await releaseHost(chip.node);} bindings.delete(key); }
       nearby.sort((a,b)=>a.distance-b.distance);
       if (only) {
         // Where the view is was not asked: the list read stays the last scan's, and grows when that was this reply.
@@ -669,7 +670,36 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
     await requestScan();
     return findHit(e,false);
   };
-  await listen('click',e=>{
+  const controls='[data-omnitts-kind],[data-omnitts-play],[x-omnitts-play],[data-omni-bgm],[data-omni-sfx]';
+  const directPlay=async(node:SafeElement,e:HostPoint,hover=false)=>{
+    if(!allowed()||underViewer(e)||viewerCovering()||chatCovered(e.clientX,e.clientY))return;
+    const epoch=++inputEpoch;
+    let key=await node.getAttribute('x-omnitts-bound');
+    let row:Row|null|undefined=key?rowOf(key):undefined;
+    if(!key || !bindings.has(key)){
+      const n=(await hostAttributes(node))[BUTTON_NUMBER];
+      if(n && isButtonNumber(n))row=await numberedRow(n,async()=>{
+        let parent=await node.getParent();
+        for(let i=0;parent && i<20;i++){
+          if(await parent.matches('.risu-chat'))return parent;
+          const prev=parent;parent=await prev.getParent();await releaseHost(prev);
+        }
+        await releaseHost(parent);return null;
+      });
+      if(row===undefined){
+        await requestScan();
+        key=await node.getAttribute('x-omnitts-bound');
+        if(key)row=rowOf(key);
+      }
+    }
+    if(!row||epoch!==inputEpoch||disposed)return;
+    if(hover){if(!row.illustration && ttsData().settings.hoverPlay)await row.play();return;}
+    if(row.illustration||ttsData().settings.clickPlay||popupEnabled())await row.play(!row.illustration&&!ttsData().settings.clickPlay);
+  };
+  // Keep the listener marks in the same namespace as the playback binding:
+  // a host rebuilding a line can strip all three together.
+  const stopDirect=directInput()?bindChat(controls,node=>listenAt(node,'click',e=>directPlay(node,e).catch(report)),'x-omnitts-click'):undefined;
+  if(!stopDirect)await listen('click',e=>{
     if(viewerCovering()||chatCovered(e.clientX,e.clientY))return;
     // Every tap asked for a whole chat scan (for a <details> it might have folded), a tap on the floating viewer
     // too, right as the viewer asked Risu for its own work; the watcher hears a fold itself now.
@@ -682,9 +712,15 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
     if(!ttsData().settings.enabled||!ttsData().settings.hoverPlay||viewerCovering()||chatCovered(e.clientX,e.clientY))return;const epoch=++inputEpoch;
     void findHit(e,true).then(row=>{if(epoch!==inputEpoch)return;if(!row){hovered='';return;}if(hovered!==row.key){hovered=row.key;return row.play();}}).catch(report);
   };
+  let stopHover:(()=>Promise<void>)|undefined;
   let hoverId='',hoverTail:Promise<void>=Promise.resolve();
   const syncHover=():Promise<void>=>hoverTail=hoverTail.catch(()=>{}).then(async()=>{
     const wanted=!disposed&&ttsData().settings.enabled&&ttsData().settings.hoverPlay===true;
+    if(directInput()){
+      if(wanted&&!stopHover)stopHover=bindChat('[data-omnitts-kind]',node=>listenAt(node,'pointerenter',e=>directPlay(node,e,true).catch(report)),'x-omnitts-hover');
+      else if(!wanted&&stopHover){await stopHover();stopHover=undefined;}
+      return;
+    }
     if(wanted&&!hoverId)hoverId=await doc.addEventListener('mouseover',onHover);
     else if(!wanted&&hoverId){const id=hoverId;hoverId='';await doc.removeEventListener('mouseover',id);}
   });
@@ -771,7 +807,7 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
   };
   await syncVisibility().catch(error=>console.warn('OmniTTS button visibility',error));
   const viewer=await installTtsViewer(doc,revealInChat);flash=viewer.flash;await requestScan();
-  return async()=>{disposed=true;popup.dispose();await syncNarrationRule().catch(()=>{});await dropMark().catch(()=>{});await syncHover().catch(()=>{});inputEpoch++;clearTimeout(timer);unsubscribe();unsubscribeSound();unsubscribeState();unsubscribeScreen();unsubscribeUncovered();omniTts.stop();for(const watcher of watchers.splice(0))await disconnectHost(watcher);for(const e of events)await doc.removeEventListener(e.type,e.id,e.options);await removeChatOutputListener(output);for(const b of bindings.values()){await releaseHost(b.node);for(const c of b.chips)await releaseHost(c.node);}bindings.clear();await viewer.dispose();
+  return async()=>{disposed=true;await stopDirect?.();popup.dispose();await syncNarrationRule().catch(()=>{});await dropMark().catch(()=>{});await syncHover().catch(()=>{});inputEpoch++;clearTimeout(timer);unsubscribe();unsubscribeSound();unsubscribeState();unsubscribeScreen();unsubscribeUncovered();omniTts.stop();for(const watcher of watchers.splice(0))await disconnectHost(watcher);for(const e of events)await doc.removeEventListener(e.type,e.id,e.options);await removeChatOutputListener(output);for(const b of bindings.values()){await releaseHost(b.node);for(const c of b.chips){await c.stop?.();await releaseHost(c.node);}}bindings.clear();await viewer.dispose();
     // The screens it watched are marked so: unmarked, the next time it is put up watches them again.
     for(const screen of await safeArray(await doc.querySelectorAll(`[x-omnitts-watched="${watchMark}"]`))){await screen.setAttribute('x-omnitts-watched','0').catch(()=>{});await releaseHost(screen);}
     await releaseHost(doc);};

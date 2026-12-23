@@ -6,7 +6,7 @@ function omniHistoryTouch(event) {
   // SafeDOM callbacks omit pointerType/target. Touch-only capability and
   // coordinates own the hit; one retained image handle owns the hide timer.
   const task = omniTouchWork.catch(()=>{}).then(async()=>{
-    const doc=t.hostDoc || await ue();if(!doc || t.unloading)return false;
+    const doc=event.nxNode || t.hostDoc || await ue();if(!doc || t.unloading)return false;
     let nodes=[];
     try {
       nodes=await nxUnwrapSafeNodes(await doc.querySelectorAll('[data-inray-history-host]'));
@@ -93,10 +93,10 @@ async function omniHistoryPressed(wrap,id) {
 }
 
 // :active can disappear before a SafeDOM query returns; coordinates own the hit.
-async function omniHistoryHit(root, event, focused = false) {
+async function omniHistoryHit(root, event, focused = false, direct) {
   if (!root || t._nxHostInspectOpen) return false;
-  let nodes = [];
-  if (!focused) {
+  let nodes = direct ? [direct] : [];
+  if (!focused && !direct) {
     const bars = await nxUnwrapSafeNodes(await root.querySelectorAll('[data-inray-toolbar]'));
     try { for (const bar of bars) if (await hitEl(bar,event.clientX,event.clientY)) {
       nodes = await nxUnwrapSafeNodes(await bar.querySelectorAll('[data-inray-history],[x-inray-history]'));
@@ -118,7 +118,7 @@ async function omniHistoryHit(root, event, focused = false) {
     ? '[x-inray-history]:focus,[data-inray-history]:focus' : '[x-inray-history],[data-inray-history]'));
   try {
     for (const button of nodes) {
-      if (!focused && !await hitEl(button, event.clientX, event.clientY)) continue;
+      if (!direct && !focused && !await hitEl(button, event.clientX, event.clientY)) continue;
       const action = await omniHistoryAttr(button,'inray-history');
       let wrap = await button.getParent();
       const parents = [];
@@ -167,7 +167,7 @@ async function omniHistoryHit(root, event, focused = false) {
     }
     return false;
   } catch (error) { Pe('이미지 기록', error); return true; }
-  finally { for (const node of nodes) await omniRelease(node); }
+  finally { if(!direct)for (const node of nodes) await omniRelease(node); }
 }
 
 // 크게보기's own use of the history (its count, its message's other pictures) is in inspect-pictures.js: it reads the

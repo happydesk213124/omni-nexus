@@ -32,14 +32,14 @@ async function omniPaintFavoriteIn(wrap, id) {
   try { if (button) await button.setAttribute('x-inray-fav-on', (await omniFavoriteIds()).has(id) ? '1' : '0'); }
   finally { await omniRelease(button); }
 }
-async function omniChatImageAction(root, event) {
+async function omniChatImageAction(root, event, direct, action) {
   if (!root || t._nxHostInspectOpen || !Number.isFinite(event?.clientX)) return false;
-  for (const kind of ['fav', 'del']) {
+  for (const kind of direct ? [action] : ['fav', 'del']) {
     // Only the button under the finger or pointer: every query crosses the host bridge, and every tap runs this.
-    const nodes = await nxUnwrapSafeNodes(await root.querySelectorAll(':is([x-inray-' + kind + '],[data-inray-' + kind + ']):is(:active,:hover,:focus)'));
+    const nodes = direct ? [direct] : await nxUnwrapSafeNodes(await root.querySelectorAll(':is([x-inray-' + kind + '],[data-inray-' + kind + ']):is(:active,:hover,:focus)'));
     try {
       for (const node of nodes) {
-        if (!await hitEl(node, event.clientX, event.clientY)) continue;
+        if (!direct && !await hitEl(node, event.clientX, event.clientY)) continue;
         // x- first: an image history preview points ⭐ at the picture it shows (✕ stays the message's own). Risu
         // reads x- attributes only; the data- one comes from the markup (omniHistoryAttr).
         const id = String(await omniHistoryAttr(node, 'inray-' + kind) || '');
@@ -60,7 +60,7 @@ async function omniChatImageAction(root, event) {
         return true;
       }
     } catch (error) { Pe(kind === 'fav' ? '즐겨찾기' : '채팅에서 빼기', error); return true; }
-    finally { for (const node of nodes) await omniRelease(node); }
+    finally { if(!direct)for (const node of nodes) await omniRelease(node); }
   }
   return false;
 }

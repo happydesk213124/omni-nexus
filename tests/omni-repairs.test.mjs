@@ -22,10 +22,11 @@ test('bubble counts repair opens gen options at Image Min',()=> {
 });
 
 test('baked refresh reaches reroll rather than resetting image src',()=> {
-  const start=source.indexOf('const rawAct = typeof e.querySelectorAll');
+  const start=source.indexOf('const rawAct = f.nxNode ? null : typeof e.querySelectorAll');
   const end=source.indexOf('y("info", "bake.refresh", cardId)',start);
   assert.ok(start>=0 && end>start);
   const handler=source.slice(start,end);
+  assert.ok(handler.includes('f.nxKind === "refresh" ? [f.nxNode] : []'));
   assert.match(handler,/encodeURIComponent\(cardId\).*\/reroll/);
   assert.match(handler,/nxAroundScrollHold/);
   assert.doesNotMatch(handler,/setAttribute\("src", ""\)/);

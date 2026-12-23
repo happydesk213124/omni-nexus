@@ -140,7 +140,7 @@ assert.doesNotMatch(dist, /backdrop-filter:blur\(1[48]px\)/, 'the gallery window
   delete globalThis.__OMNI_CHAT_SCREEN__;
   assert.ok(!dist.includes('syncFloatingViewerForRisuSettings') && !dist.includes('_hostTapAt'), 'nothing polls Risu settings');
   assert.ok(!dist.includes('globalThis.__OMNI_CHAT_SCREEN__?.soon?.();'), 'floating viewer never wakes the layout watcher for every click');
-  assert.ok(dist.includes('physical.controls = await nxMayHitPicture(') && dist.includes('physical?.controls !== false && (!chip'), 'a miss skips both pointer scans');
+  assert.ok(dist.includes('physical.controls = !!f.nxNode || await nxMayHitPicture(') && dist.includes('physical?.controls !== false && (!chip'), 'a miss skips both pointer scans');
   const scopeCalls = [];
   const navScreen = { outside: x => x < 100, soon: () => scopeCalls.push('screen') };
   const navigate = new Function('globalThis','nxScopeAfterInput','nxFloatHitSurface','nxDesktopPointer','omniRelease',

@@ -1,3 +1,4 @@
+import { bindChat, directInput, listenAt, pressAt } from '../services/host-input';
 import { dbg } from '../core/debug';
 import { risuHost } from '../core/host';
 import { generateAllInlineWaits, generateInlineWait, type BulkWaitProgress } from '../services/inline-waits';
@@ -63,12 +64,14 @@ export async function makeMessageWaits(index: number, progress: (state: BulkWait
   }) as { ok?: boolean; total?: unknown; error?: { message?: unknown } };
 }
 
+
 export function installWaitTaps(): void {
   if (installed) return;
   installed = true;
   Reflect.set(globalThis, '__OMNI_WAIT_TAPS__', { sync: () => { void syncWaitTaps().catch(error => dbg('wait.taps.sync', { message: String(error) }, 'warn')); } });
   let doc: SafeDocument | null = null, busy = false, syncing: Promise<void> | null = null;
   let listeners: Array<[string, string]> = [];
+  let directStop: (() => Promise<void>) | undefined;
 
   const slotAt = async (event: HostPoint, selector = '[data-inray-wait],[data-inray-spinner]'): Promise<{ id: string; index: number } | null> => {
     // A spinner whose job ended without it (kept shot) is tapped like a pink slot.
@@ -122,16 +125,16 @@ export function installWaitTaps(): void {
    * first tap is only remembered (where, when); a second one near it in time and place is the one that looks, and
    * two taps that close together are on the same slot (a slot is far larger than TAP_SLOP_PX).
    */
-  let last: { x: number; y: number; at: number } | null = null, ignoreClickUntil = 0;
-  const tap = async (event: HostPoint) => {
+  let last: { x: number; y: number; at: number; node?:SafeElement } | null = null, ignoreClickUntil = 0;
+  const tap = async (event: HostPoint, node?:SafeElement) => {
     if (busy || Date.now() < ignoreClickUntil) return;
     const now = Date.now(), first = last;
-    if (!first || now - first.at > DOUBLE_TAP_MS || Math.hypot(event.clientX - first.x, event.clientY - first.y) > TAP_SLOP_PX) {
-      last = { x: event.clientX, y: event.clientY, at: now };
+    if (!first || first.node !== node || now - first.at > DOUBLE_TAP_MS || Math.hypot(event.clientX - first.x, event.clientY - first.y) > TAP_SLOP_PX) {
+      last = { x: event.clientX, y: event.clientY, at: now, node };
       return;
     }
     last = null;
-    const focused = await focusedSlot();
+    const focused = node ? await slotOf(node) : await focusedSlot();
     const slot = focused !== undefined ? focused : focusTaps() ? null : await slotAt(event);
     if (!slot) return;
     busy = true;
@@ -151,7 +154,7 @@ export function installWaitTaps(): void {
    * or a scroll (the pointer is cancelled) before then is an ordinary tap.
    */
   let press: { timer?: ReturnType<typeof setTimeout>; fired: boolean; shown: boolean } | null = null;
-  const down = (event: HostPoint) => {
+  const down = (event: HostPoint, node?:SafeElement) => {
     if (busy || (event.button ?? 0) !== 0 || replyStreaming()) return;
     const at = Date.now();
     const held: { timer?: ReturnType<typeof setTimeout>; fired: boolean; shown: boolean } = { fired: false, shown: false };
@@ -159,7 +162,7 @@ export function installWaitTaps(): void {
     // Nothing is asked of the page until the finger has stayed: a tap or a scroll is gone by then.
     held.timer = setTimeout(() => { void (async () => {
       if (press !== held || replyStreaming()) return;
-      const slot = await slotAt(event, '[data-inray-wait]');
+      const slot = node ? (await node.matches('[data-inray-wait]') ? await slotOf(node) : null) : await slotAt(event, '[data-inray-wait]');
       if (press !== held) return;
       if (!slot) { press = null; return; }
       held.shown = true;
@@ -196,16 +199,26 @@ export function installWaitTaps(): void {
     const host = risuHost();
     if (!host?.getRootDocument) return;
     const waiting = getConfig().card?.stream_inline_tags === true || await inlineWaitCount() > 0;
-    if (waiting && !listeners.length) {
+    if (waiting && !listeners.length && !directStop) {
       doc ||= await host.getRootDocument();
       if (!doc) return;
       const report = (name: string) => (error: unknown) => dbg(name, { message: String(error) }, 'warn');
       // 옴니 뷰어 lies over the chat: its taps are not taps on a pink slot beneath.
       const underViewer = (event: HostPoint) => { const covers = Reflect.get(globalThis, '__OMNI_VIEWER_COVERS__'); return omniWindowUp() || (typeof covers === 'function' && !!covers(event.clientX, event.clientY)); };
+      if(directInput()){
+        directStop=bindChat('[data-inray-wait],[data-inray-spinner]',async node=>{
+          const click=await listenAt(node,'click',e=>{if(!underViewer(e))return tap(e,node);});
+          const press=await pressAt(doc!,node,e=>{if(!underViewer(e))down(e,node);},lift,lift);
+          return async()=>{await Promise.all([click(),press()]);};
+        });
+        return;
+      }
       await listen('click', event => { if (!underViewer(event)) void tap(event).catch(report('wait.tap')); });
       await listen('pointerdown', event => { if (!underViewer(event)) down(event); });
       await listen('pointerup', lift);
       await listen('pointercancel', lift);
+    } else if (!waiting && directStop) {
+      await directStop(); directStop=undefined;
     } else if (!waiting && listeners.length && doc) {
       for (const [type, id] of listeners.splice(0)) await doc.removeEventListener(type, id);
     }

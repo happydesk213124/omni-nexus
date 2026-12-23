@@ -61,6 +61,14 @@ showFullscreen = async (f) => {
   });
   nxInspectPaint = task.catch(() => {});
   return task;
+}, nxInspectWire = async zones => {
+  const input = globalThis.__OMNI_INPUT__;
+  if (!input) return [];
+  return Promise.all(zones.map(zone => input.listen(zone.el, "click", async () => {
+    if (!inspectOpen || t.uiOpen || (Date.now() < inspectGuardUntil && zone.act !== "close")) return;
+    if (zone.dir) return omniInspectNavPress(zone);
+    if (inspectZones.includes(zone)) await runInspectAction(zone.act, actionCard, zone.charI ?? -1);
+  })));
 }, nxEnsureInspectSheet = async () => {
   const { root: o, doc: e, actionMenu } = await nxEnsureInspectSurface();
   if (nxInspectShell) return nxInspectShell;
@@ -133,6 +141,7 @@ showFullscreen = async (f) => {
       spinner, spinShow, spinHide, spinOn: false,
       navZones: navs.map((el, i) => ({ el, dir: i ? 1 : -1 })), navShown: "false,false",
       zones: buttons.map((el, i) => ({ el, act: specs[i][2], charI: -1 })) };
+    await nxInspectWire([...nxInspectShell.zones, ...nxInspectShell.navZones]);
     return nxInspectShell;
   })();
   try { return await nxInspectBuild; } finally { nxInspectBuild = null; }
@@ -167,6 +176,8 @@ showFullscreen = async (f) => {
     const chars = snapshot.characters;
     const key = JSON.stringify(chars.map(row => [row.cast_id || "", row.name || ""]));
     if (key !== shell.charKey) {
+      await Promise.allSettled((shell.charStops || []).map(stop => stop()));
+      shell.charStops = [];
       await shell.castRow.setInnerHTML("");
       shell.charKey = ""; shell.charZones = [];
       if (!live()) return;
@@ -177,6 +188,7 @@ showFullscreen = async (f) => {
       if (!live()) return;
       await Promise.all(buttons.map(button => shell.castRow.appendChild(button)));
       shell.charZones = buttons.map((el, charI) => ({ el, act: "char", charI }));
+      shell.charStops = await nxInspectWire(shell.charZones);
       shell.charKey = key;
     }
     if (!live()) return;

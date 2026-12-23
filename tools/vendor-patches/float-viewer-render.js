@@ -111,7 +111,7 @@ function nxFloatMeasureHits() {
   if (nxFloatHitMeasuring) return nxFloatHitMeasuring;
   nxFloatHitMeasuring = (async () => {
     const box = node => node ? Promise.resolve(node.getBoundingClientRect()).then(nxFloatBox, () => null) : Promise.resolve(null);
-    const buttons = nxFloatButtons.slice(), handles = [nxFloatResize, nxFloatIcon, nxFloatHead, nxFloatFoldGrip, nxFloatStage, nxFloatPv?.handle, nxFloatPv?.resize];
+    const buttons = globalThis.__OMNI_INPUT__ ? [] : nxFloatButtons.slice(), handles = [nxFloatResize, nxFloatIcon, nxFloatHead, nxFloatFoldGrip, nxFloatStage, nxFloatPv?.handle, nxFloatPv?.resize];
     // All asked at once: one pass of the bridge, not one wait per button.
     const [rects, handleRects] = await Promise.all([Promise.all(buttons.map(b => box(b.node))), Promise.all(handles.map(box))]);
     // Laid out anew meanwhile (or moved): this reading is of no layout that still stands.

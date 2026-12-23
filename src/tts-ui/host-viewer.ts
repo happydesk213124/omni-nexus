@@ -1,5 +1,6 @@
 import { omniTts, type TtsRequest } from '../services/tts-runtime';
 import { ttsData, updateTtsSettings, subscribeTts } from '../storage/tts-store';
+import { directInput, listenAt, pressAt } from '../services/host-input';
 import { hostMotion, openTtsSettings, hitHost, releaseHost, safeArray, type HostPoint } from './host-utils';
 import { bindTtsDrag } from './host-drag';
 import { esc } from './common';
@@ -55,6 +56,18 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
   // window 970), so they cover it. It stays drawn under them and takes no press, drag or tick, and nothing has to watch
   // for them to open or close.
   const allowed = () => { const blocked=Reflect.get(globalThis,'__OMNI_TTS_HOST_BLOCKED__'); return shownHere() && typeof blocked === 'function' && !blocked(); };
+  const stopButtons=new Map<SafeElement,()=>Promise<void>>();
+  const forgetButton=async(node:SafeElement)=>{
+    const stop=stopButtons.get(node);stopButtons.delete(node);
+    await stop?.();await releaseHost(node);
+  };
+  const wireButton=async(node:SafeElement,id:string,run:()=>unknown)=>{
+    if(!directInput())return;
+    const slider=['volume','seek','bgm-seek','bgm-volume','bgm-duck'].includes(id);
+    const stop=slider ? await pressAt(doc,node,e=>slideDown(e,id),()=>stopSlide(),()=>stopSlide())
+      : await listenAt(node,'click',()=>{if(!disposed&&allowed()&&!drag?.suppressClick&&!drag?.busy)act(run);});
+    stopButtons.set(node,stop);
+  };
   const actions=new Map<string,{node:SafeElement;run:()=>unknown}>(),events:{type:string;id:string}[]=[];
   let listViewport: SafeElement | undefined;
   let drag:Awaited<ReturnType<typeof bindTtsDrag>>|undefined;
@@ -98,7 +111,7 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
       // 캐시 작업 lives under 배속·볼륨 now: a panel left open on it opens there.
       const shownPanel=s.panel==='cache'?'audio':s.panel;
       const next=JSON.stringify([dock,card,(dock?card==='music':bgmOpen()&&!min)?bgmState():null,picking?soundData().bgm.map(item=>[item.key,item.name,item.folder]):null,min,s.panel,s.narration,s.continuous,s.rate,s.volume,s.rates,s.panel==='list'?omniTts.list.map(r=>[r.messageId,r.segment.id,r.segment.text]):null,shownPanel==='audio'?[q,omniTts.cache.count,omniTts.cache.bytes]:null]); if(next===signature){await paintState();return;} signature=next;stateSignature='';currentLine=-1;
-      for(const action of actions.values())await releaseHost(action.node);actions.clear();
+      for(const action of actions.values())await forgetButton(action.node);actions.clear();
       await releaseHost(listViewport); listViewport = undefined;
       const header=`<div data-tts-header="1" style="display:flex;gap:3px;align-items:center;${dock?'':'cursor:grab;'}touch-action:none;user-select:none;padding:${min?'0':'4px'}">${min?'':`<span data-tts-state="1" style="width:16px;text-align:center">${stateIcon(state)}</span>${control('narration',dock?'나레이션':'▤','나레이션 읽기',s.narration)}${control('audio',`${s.rate}×`,'배속·볼륨',shownPanel==='audio'&&!picking)}${dock?'':control('people','👨‍👩‍👧‍👦','이 메시지의 TTS 캐릭터')}${control('list',dock?glyph(LIST_ICON):'☷','현재 메시지 음성 목록',s.panel==='list'&&!picking)}<span style="flex:1;display:flex;justify-content:center">${dock?'':control('bgm','♪','BGM',bgmOpen())}</span>${control('settings',dock?glyph(SETTINGS_ICON):'⚙','TTS 설정')}`}${dock?'':control('minimize',min?'+':'−',min?'펼치기':'최소화')}</div>`;
       const current=omniTts.current;
@@ -114,7 +127,7 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
       // The card is as tall as what it holds: the deck reads where it is again.
       if(dock)deckSlots()?.resized();
       listViewport = await viewer.querySelector('[data-tts-list-scroll]') || undefined;
-      const bind=async(id:string,callback:()=>unknown)=>{const node=await viewer.querySelector(`[data-tts-control="${id}"]`);if(node)actions.set(id,{node,run:callback});};
+      const bind=async(id:string,callback:()=>unknown)=>{const node=await viewer.querySelector(`[data-tts-control="${id}"]`);if(node){actions.set(id,{node,run:callback});await wireButton(node,id,callback);}};
       await bind('minimize',async()=>{const rect=await own.getBoundingClientRect(),width=await doc.clientWidth();await updateTtsSettings({minimized:!ttsData().settings.minimized,viewerAnchor:ttsData().settings.viewerAnchor||{right:Math.max(8,width-rect.right),top:rect.top+(bgmOpen()?BGM_H:0)}});});
       if(min){await paintMini();return;}
       await bind('settings',openTtsSettings);
@@ -161,10 +174,10 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
     const s=ttsData().settings,state=omniTts.player.status,current=omniTts.current;
     const next=JSON.stringify([s.enabled,state==='playing',current?.messageId,current?.segment.id,current?.segment.text]);
     if(next===miniSignature)return;miniSignature=next;
-    for(const action of miniActions.values())await releaseHost(action.node);miniActions.clear();
+    for(const action of miniActions.values())await forgetButton(action.node);miniActions.clear();
     const round='flex:none;width:30px;height:30px;border-radius:50%;border:0;padding:0;cursor:pointer;font:inherit;line-height:1;';
     await node.setInnerHTML(`<button data-tts-control="mini-play" aria-label="재생·일시정지" style="${round}background:${state==='playing'?'var(--nx-accent,#7132f599)':'var(--nx-panel2,#11182780)'};color:${state==='playing'?'var(--nx-accent-ink,#eee)':'var(--nx-text,#eee)'}">${state==='playing'?'Ⅱ':'▶'}</button><button data-tts-control="mini-line" aria-label="대사 열기" style="flex:1;min-width:0;height:30px;border:0;padding:0;background:none;cursor:pointer;font:inherit;color:var(--nx-mute,#9aa3b5);text-align:left;overflow:hidden">${current?lineHtml(current.segment):'대사'}</button>`);
-    const bindMini=async(id:string,run:()=>unknown)=>{const found=await node.querySelector(`[data-tts-control="${id}"]`);if(found)miniActions.set(id,{node:found,run});};
+    const bindMini=async(id:string,run:()=>unknown)=>{const found=await node.querySelector(`[data-tts-control="${id}"]`);if(found){miniActions.set(id,{node:found,run});await wireButton(found,id,run);}};
     await bindMini('mini-play',()=>{if(omniTts.player.status==='playing')return omniTts.pause();if(omniTts.player.status==='paused'&&omniTts.player.ready)return omniTts.player.resume();return withTtsAudio(()=>omniTts.replay());});
     await bindMini('mini-line',()=>deckSlots()?.toggle('voice'));
   }
@@ -293,8 +306,8 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
     const write=id==='bgm-volume'?updateSoundSettings({bgmVolume:fraction}):id==='bgm-duck'?updateSoundSettings({duck:fraction}):updateTtsSettings({volume:fraction});
     void Promise.resolve(write).catch(error=>omniTts.report(error)).finally(()=>{writing=false;pump();});
   };
-  // SafeElement events are document-wide and contain no event target.
-  events.push({type:'click',id:await doc.addEventListener('click',(e:HostPoint)=>{
+  // Document-only V3 compatibility path.
+  if(!directInput())events.push({type:'click',id:await doc.addEventListener('click',(e:HostPoint)=>{
     const epoch=++clickEpoch;act(async()=>{const row=await hit(e);if(epoch===clickEpoch&&row&&!drag?.busy)await row[1].run();});
   })});
   let slideEpoch=0;
@@ -303,13 +316,13 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
     want={id:sliding.id,fraction:Math.max(0,Math.min(1,(e.clientX-sliding.rect.left)/sliding.rect.width))};pump();
   });
   const stopSlide=()=>{++slideEpoch;sliding=undefined;return slideMotion(false);};
-  events.push({type:'pointerdown',id:await doc.addEventListener('pointerdown',(e:HostPoint)=>{
+  function slideDown(e:HostPoint,directId?:string){
     const epoch=++slideEpoch;
     act(async()=>{
       if(!allowed()||drag?.busy||!(docked()?deckCard():ttsData().settings.enabled&&ttsData().settings.viewer))return;
       const sliders=(['volume','seek','bgm-seek','bgm-volume','bgm-duck'] as const).flatMap(id=>{const a=actions.get(id);return a?[[id,a] as const]:[];});
-      if(!sliders.length||!await hitHost(viewer,e))return;
-      const hits=await Promise.all(sliders.map(([,a])=>hitHost(a.node,e))),row=sliders[hits.indexOf(true)];if(!row)return;
+      if(!sliders.length||(!directId&&!await hitHost(viewer,e)))return;
+      const row=directId?sliders.find(([id])=>id===directId):sliders[(await Promise.all(sliders.map(([,a])=>hitHost(a.node,e)))).indexOf(true)];if(!row)return;
       const rect=await row[1].node.getBoundingClientRect(),fraction=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width));
       if(row[0]==='bgm-volume'||row[0]==='bgm-duck'||row[0]==='volume'){
         // A level follows the pointer until it is let go: a press only set it once, so dragging did nothing.
@@ -318,9 +331,12 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
       }
       else if(row[0]==='bgm-seek'){omniSound.player.seekBgm(fraction*omniSound.player.bgmProgress.duration);await paintBgmTime();}else omniTts.player.seek(fraction*omniTts.player.progress.duration);
     });
-  })});
+  }
+  if(!directInput()){
+  events.push({type:'pointerdown',id:await doc.addEventListener('pointerdown',(e:HostPoint)=>slideDown(e))});
   events.push({type:'pointerup',id:await doc.addEventListener('pointerup',stopSlide)});
   events.push({type:'pointercancel',id:await doc.addEventListener('pointercancel',stopSlide)});
+  }
   events.push({type:'keydown',id:await doc.addEventListener('keydown',(e:{key:string})=>act(async()=>{
     const volume=actions.get('volume');if(allowed()&&volume&&['ArrowLeft','ArrowRight'].includes(e.key)&&await volume.node.matches(':focus'))await updateTtsSettings({volume:Math.round((ttsData().settings.volume+(e.key==='ArrowRight'?.05:-.05))*100)/100});
   }))});
@@ -345,13 +361,13 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
   const retarget=async()=>{
     const next=deckSlots()?.card??own;
     if(next!==viewer){
-      for(const action of actions.values())await releaseHost(action.node);actions.clear();
+      for(const action of actions.values())await forgetButton(action.node);actions.clear();
       await releaseHost(listViewport);listViewport=undefined;
       // Its own window is put away while docked; the deck's slot goes with the deck.
       if(viewer===own){await own.setStyleAttribute('display:none');await own.setInnerHTML('');}
       viewer=next;frameSignature='';
     }
-    for(const action of miniActions.values())await releaseHost(action.node);miniActions.clear();miniSignature='';
+    for(const action of miniActions.values())await forgetButton(action.node);miniActions.clear();miniSignature='';
     signature='';stateSignature='';
     syncScreenWatch();render();
   };
@@ -369,5 +385,5 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
     notice=message.slice(0,240);noticeUntil=Date.now()+5000;clearTimeout(noticeTimer);
     noticeTimer=setTimeout(()=>{noticeUntil=0;render();},5100);render();
   };
-  return {flash,dispose:async()=>{disposed=true;await stopSlide();deckPainter(false);unsubscribeDeck();unsubscribeScreenSound();for(const a of miniActions.values())await releaseHost(a.node);miniActions.clear();unsubscribeUncovered();unsubscribeScreenSetting();stopScreenWatch?.();stopScreenWatch=undefined;clearTimeout(noticeTimer);clickEpoch++;clearInterval(interval);clearInterval(bgmTick);unsubscribeRuntime();unsubscribeSettings();unsubscribeSound();omniSound.player.onChange=soundChange;await drag?.dispose();for(const e of events)await doc.removeEventListener(e.type,e.id);for(const a of actions.values())await releaseHost(a.node);actions.clear();await releaseHost(listViewport);if(Reflect.get(globalThis,'__OMNI_TTS_REFRESH_VISIBILITY__')===refreshSignal)Reflect.deleteProperty(globalThis,'__OMNI_TTS_REFRESH_VISIBILITY__');await own.remove();await releaseHost(own);await hideToast('tts');}};
+  return {flash,dispose:async()=>{disposed=true;await stopSlide();deckPainter(false);unsubscribeDeck();unsubscribeScreenSound();for(const a of miniActions.values())await forgetButton(a.node);miniActions.clear();unsubscribeUncovered();unsubscribeScreenSetting();stopScreenWatch?.();stopScreenWatch=undefined;clearTimeout(noticeTimer);clickEpoch++;clearInterval(interval);clearInterval(bgmTick);unsubscribeRuntime();unsubscribeSettings();unsubscribeSound();omniSound.player.onChange=soundChange;await drag?.dispose();for(const e of events)await doc.removeEventListener(e.type,e.id);for(const a of actions.values())await forgetButton(a.node);actions.clear();await releaseHost(listViewport);if(Reflect.get(globalThis,'__OMNI_TTS_REFRESH_VISIBILITY__')===refreshSignal)Reflect.deleteProperty(globalThis,'__OMNI_TTS_REFRESH_VISIBILITY__');await own.remove();await releaseHost(own);await hideToast('tts');}};
 }

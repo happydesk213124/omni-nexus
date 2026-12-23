@@ -13,7 +13,7 @@ nxEnsureInspectSurface = async () => {
     await root.addEventListener("pointerdown", () => {
       if(inspectOpen && !t.uiOpen)nxInspectOpeningPointer=null;
     });
-    // SafeElement callbacks are document-wide and have coordinates, not a target.
+    // Buttons own their clicks. The surface only handles the picture and backdrop.
     await root.addEventListener("click", async event => {
       if (!inspectOpen || t.uiOpen || !Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
       const gen = t._inspectGen, card = actionCard;
@@ -28,7 +28,9 @@ nxEnsureInspectSurface = async () => {
         // ‹ › at the two ends of the bar (inspect-runtime.js): the message's picture before or after this one. No part
         // of the picture itself is a button. Heard here and nowhere else (the chat's own press path does not know these
         // two), so a tap is one step, never two. Asked along with the surface itself: one answer's wait for all three.
-        const nav = nxInspectShell?.navZones || [];
+        const direct = globalThis.__OMNI_INPUT__;
+        if (direct && (!direct.accept() || openingClick)) return;
+        const nav = direct ? [] : nxInspectShell?.navZones || [];
         const [onRoot, ...onNav] = await Promise.all([hitEl(root, x, y), ...nav.map(zone => hitEl(zone.el, x, y))]);
         if (onNav.includes(true)) {
           // (What goes wrong in it is said by the catch below: `y` here is the press's own height.)
@@ -42,7 +44,7 @@ nxEnsureInspectSurface = async () => {
           return;
         }
         if (!live()) return;
-        for (const zone of inspectZones) {
+        for (const zone of direct ? [] : inspectZones) {
           if (await hitEl(zone.el, x, y)) {
             if (live() && (!openingClick || zone.act === "close")) await runInspectAction(zone.act, actionCard, zone.charI ?? -1);
             return;

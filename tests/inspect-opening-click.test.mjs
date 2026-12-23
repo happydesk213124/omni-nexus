@@ -42,7 +42,7 @@ function harness(clickSource=click) {
     const nxAssetNameOf=async()=> 'inxshot_card.webp';
     const nxInspectAllowed=()=>true,nxTapNeed=()=>3;
     // A tap that focuses nothing is no press only once taps are known to focus here (press-focus.test.mjs).
-    const nxPressedOn=async()=>true;
+    const nxPressedOn=async()=>true,nxDesktopPointer=()=>false;
     const cancelMobilePress=()=>{if(mobilePress?.timer)clearTimeout(mobilePress.timer);mobilePress=null;};
     const hidePressFill=async()=>{};
     const nxFloatHide=async()=>{},nxFloatPause=async()=>{};

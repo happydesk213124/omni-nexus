@@ -1,3 +1,4 @@
+import { directInput, pressAt } from '../services/host-input';
 import { hostMotion, safeArray, releaseHost, type HostPoint } from './host-utils';
 import { updateTtsSettings } from '../storage/tts-store';
 
@@ -44,7 +45,7 @@ export async function bindTtsDrag(doc:SafeDocument,viewer:SafeElement,allowed:()
     await refresh();await viewer.setStyle('transform','');
   })().finally(()=>{ending=undefined;});
   const listen=async(type:string,fn:(e:HostPoint)=>void)=>listeners.push({type,id:await doc.addEventListener(type,fn,{capture:true,passive:true})});
-  await listen('pointerdown',e=>{
+  const down=(e:HostPoint)=>{
     if(!allowed()||e.button!==0||starting||drag||ending)return;
     held=true;start=e;latest=e;
     starting=(async()=>{
@@ -67,9 +68,11 @@ export async function bindTtsDrag(doc:SafeDocument,viewer:SafeElement,allowed:()
       cover(true);dirty=true;move();
       }finally{await releaseHost(header);}
     })().catch(error=>console.warn('OmniTTS drag',error)).finally(()=>{starting=undefined;});
-  });
+  };
   // Decide click suppression now: the click arrives before the drag finishes.
-  await listen('pointerup',e=>{if(!held)return;latest=e;dirty=true;move();if(drag?.moved)suppress=Date.now()+400;void end();});
-  await listen('pointercancel',()=>{if(held)void end(true);});
-  return {get busy(){return !!drag;},get suppressClick(){return Date.now()<suppress;},cancel:()=>end(true),dispose:async()=>{await end(true);for(const l of listeners)await doc.removeEventListener(l.type,l.id,{capture:true});await shield.remove();await releaseHost(shield);}};
+  const up=(e:HostPoint)=>{if(!held)return;latest=e;dirty=true;move();if(drag?.moved)suppress=Date.now()+400;void end();};
+  const cancel=()=>{if(held)void end(true);};
+  const stop=directInput()?await pressAt(doc,viewer,down,up,cancel):undefined;
+  if(!stop){await listen('pointerdown',down);await listen('pointerup',up);await listen('pointercancel',cancel);}
+  return {get busy(){return !!drag;},get suppressClick(){return Date.now()<suppress;},cancel:()=>end(true),dispose:async()=>{await stop?.();await end(true);for(const l of listeners)await doc.removeEventListener(l.type,l.id,{capture:true});await shield.remove();await releaseHost(shield);}};
 }
