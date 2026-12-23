@@ -5,8 +5,11 @@ import { readFileSync } from 'node:fs';
 
 // 메인 태거 작가의 노트 presets: examples ship read-only, saved rows round-trip, examples never get stored.
 const bundle = await build({
-  stdin: { contents: `export {listAuthorNotePresets,saveAuthorNotePresets,refreshPickedExampleNote} from './src/services/author-note-presets';
+  stdin: { contents: `export {mainTaggerNotes,exportAuthorNotePresets,restoreAuthorNotePresets,listAuthorNotePresets,saveAuthorNotePresets,refreshPickedExampleNote} from './src/services/author-note-presets';
 export {normalizeAuthorNotePresets,authorNotePresetExamples,noteWordingKey,isFormerQualityNote} from './src/domain/tagging/author-note-presets';
+export {read,write} from './src/ui2/store';
+export {authorNoteSystemContent,parseSessionAuthorNote} from './src/domain/tagging/session-note';
+export {serializeCharacterNote,parseCharacterNote} from './src/domain/tagging/character-note';
 export * as notes from './src/ui2/notes';
 export {setPrompt,getPrompt,listPrompts,resetPrompt} from './src/services/settings';
 export {exportSettingsFile,importSettingsFile,importPromptsFile} from './src/services/settings-transfer';
@@ -317,4 +320,65 @@ test('restore targets edited prompts and the active edited example, keeping save
     assert.equal((await api.listAuthorNotePresets()).custom, 'my draft');
     assert.equal(notes.canRestorePrompts(), false);
   } finally { delete globalThis.__OMNI_SETTINGS_ACTIONS__; }
+});
+
+test('main notes share presets but keep their drafts, overrides, order and backup independently', async () => {
+  kv.clear();
+  await api.setPrompt('author_note', 'first');
+  assert.deepEqual(await api.mainTaggerNotes(), ['first', '']);
+  const items = [{ id: 'mine', name: 'shared', text: 'shared text' }];
+  await api.saveAuthorNotePresets({ items, custom: 'first', second: { text: 'second' } });
+  const backup = await api.exportAuthorNotePresets();
+  await api.saveAuthorNotePresets({ second: { selected: 'mine' } });
+  assert.deepEqual(await api.mainTaggerNotes(), ['first', 'shared text']);
+  assert.deepEqual(await api.mainTaggerNotes({main_note:'mine'}, {main_note2:'custom'}), ['shared text','second']);
+  await api.saveAuthorNotePresets({ second: { text: 'edited' } });
+  assert.deepEqual(await api.mainTaggerNotes({main_note:'mine'}), ['shared text','edited']);
+  await api.saveAuthorNotePresets({ items: [] });
+  assert.deepEqual(await api.mainTaggerNotes(), ['first','second']);
+  await api.saveAuthorNotePresets({second:{text:'changed'}});
+  await api.restoreAuthorNotePresets(backup);
+  assert.deepEqual(await api.mainTaggerNotes(), ['first','second']);
+  kv.clear();
+});
+
+test('second editor uses the same library, with independent selections and drafts after reopening', async () => {
+  kv.clear();
+  const { notes } = api;
+  globalThis.__OMNI_SETTINGS_ACTIONS__ = { request: async (path, body) => {
+    if (path === '/v1/prompts') return { prompts: await api.listPrompts() };
+    if (path === '/v1/author-note-presets') return body ? api.saveAuthorNotePresets(body) : api.listAuthorNotePresets();
+    if (path === '/v1/prompts/author_note') return api.setPrompt('author_note', body.text);
+    throw Error(path);
+  }};
+  try {
+    await api.setPrompt('author_note', 'first draft');
+    await notes.loadNotes(() => {});
+    await notes.noteTyped('second draft', true);
+    await api.write('ui:noteName2', 'shared');
+    await notes.savePreset(true);
+    const id = notes.presetNow(true);
+    assert.notEqual(id, 'custom');
+    assert.equal(notes.presetNow(), 'custom');
+    await notes.pickPreset(id);
+    await notes.noteTyped('shared update', true);
+    await notes.savePreset(true);
+    await notes.loadNotes(() => {});
+    assert.equal(api.read('prm:author_note'), 'shared update');
+    assert.equal(api.read('ui:noteSecond'), 'shared update');
+    await notes.deletePreset(true);
+    assert.deepEqual(await api.mainTaggerNotes(), ['first draft','second draft']);
+    assert.equal(api.read('prm:author_note'), 'first draft');
+    assert.equal(api.read('ui:noteSecond'), 'second draft');
+  } finally { delete globalThis.__OMNI_SETTINGS_ACTIONS__; kv.clear(); }
+});
+
+test('second-only local selections survive and a long first note leaves room for the second', () => {
+  const picks = { main_note2: 'second-only' };
+  const bot = api.parseCharacterNote(api.serializeCharacterNote({prefix:'',suffix:'',preset_id:'',...picks}));
+  assert.equal(bot.main_note2, picks.main_note2);
+  assert.equal(api.parseSessionAuthorNote(picks).main_note2, picks.main_note2);
+  const first = 'a'.repeat(8000);
+  assert.ok(api.authorNoteSystemContent('test', [first, 'tail']).includes(first + '\n\ntail'));
+  assert.equal(api.authorNoteSystemContent('test', ['original','']), api.authorNoteSystemContent('test','original'));
 });

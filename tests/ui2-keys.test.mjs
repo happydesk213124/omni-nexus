@@ -16,7 +16,7 @@ const { BIND, AREAS, SHEETS } = context.OUT;
 
 // The plugin's settings as a first run makes them: the shipped defaults put through the schema.
 const made = migrateSettings(structuredClone(DEFAULT_CONFIG));
-const STORES = { '': made.card ? made : made.settings, tts: ttsDefaults(), snd: soundDefaults(), view: viewerPrefs(), emo: emotionDefaults(), prm: Object.fromEntries(PROMPT_KEYS.map(key => [key, ''])), ui: { noteName: '', bundle: '', bundleName: '', backupKeys: false, charAsk: '', agentText: '', askText: '', askSource: '', tellText: '', tellLore: true },
+const STORES = { '': made.card ? made : made.settings, tts: ttsDefaults(), snd: soundDefaults(), view: viewerPrefs(), emo: emotionDefaults(), prm: Object.fromEntries(PROMPT_KEYS.map(key => [key, ''])), ui: { noteName: '', noteName2: '', noteSecond: '', bundle: '', bundleName: '', backupKeys: false, charAsk: '', agentText: '', askText: '', askSource: '', tellText: '', tellLore: true },
   // a sound being edited or made (src/ui2/lists-sound.ts)
   clip: { name: '', tags: '', note: '', folder: '', words: '', url: '', from: 'url', prompt: '', seconds: 0 },
   // a style preset being edited (src/ui2/lists-style.ts)
@@ -38,7 +38,7 @@ const STORES = { '': made.card ? made : made.settings, tts: ttsDefaults(), snd: 
   // where the chat's pictures and the faces and backgrounds are kept (src/ui2/store-place.ts)
   sto: { popup: false, picture: 'asset', sprite: 'asset', note: 'lorebook' },
   // 이 채팅 노트: the open chat's note and its bot's (src/ui2/chatnote.ts)
-  nte: { chat: { prefix: '', suffix: '', location: '', preset: '', preset_id: '', main_note: '' }, bot: { prefix: '', suffix: '', preset: '', preset_id: '', main_note: '' } },
+  nte: { chat: { prefix: '', suffix: '', location: '', preset: '', preset_id: '', main_note: '', main_note2: '' }, bot: { prefix: '', suffix: '', preset: '', preset_id: '', main_note: '', main_note2: '' } },
   // a character folder being edited (src/ui2/lists-chars.ts: name, memo, where its people are kept, 폴더 공통 태그)
   cfd: Object.fromEntries(['name', 'memo', 'store', 'appearance', 'hair_color', 'hair_style', 'eye_color', 'height', 'age', 'attire', 'bottoms', 'accessories'].map(key => [key, ''])),
   // which costume the 표정 tab shows (src/ui2/chars-faces.ts)

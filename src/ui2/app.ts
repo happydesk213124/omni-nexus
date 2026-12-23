@@ -250,6 +250,8 @@ const HOOKS = {
       for (const tab of ['chat', 'bot'] as const) {
         const side = tab === 'chat' ? 'Chat' : 'Bot', main = R[`note${side}Main`], pick = R[`note${side}Pick`];
         if (main) main.o = noteMainOptions(tab);
+        const main2 = R[`note${side}Main2`];
+        if (main2) main2.o = noteMainOptions(tab, true);
         if (pick) pick.o = notePickOptions(tab);
         V[`note${side}Old`] = noteHasBefore(tab) ? '1' : '0';
       }

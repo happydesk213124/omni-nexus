@@ -163,8 +163,8 @@ const READ: Record<Special, (row: ShellRow) => unknown> = {
   // 에셋 태깅 (card.asset_nai_tags: off · inline · prepass): on or off, and whether it rides the main tagging.
   assetTags: () => String(read('card.asset_nai_tags') || 'off') !== 'off',
   assetInline: () => String(read('card.asset_nai_tags') || 'off') === 'inline',
-  notePreset: () => presetNow(),
-  noteText: () => String(read('prm:author_note') ?? ''),
+  notePreset: row => presetNow(one(row) === 'ui:noteSecond'),
+  noteText: row => String(read(one(row)) ?? ''),
   faceWords: () => Object.entries((read('emo:words') || {}) as Record<string, string>).map(([word, face]) => `${word}=${face}`).join('\n'),
 };
 
@@ -296,7 +296,8 @@ export function save(row: ShellRow, value: unknown): Promise<boolean> {
     return ensurePlaceModule(!!value).then(() => write('view:placeModule', !!value), error => { report(error); return false; });
   }
   if (row.special === 'notePreset' || row.special === 'noteText') {
-    const work = row.special === 'notePreset' ? pickPreset(String(value)) : noteTyped(String(value ?? ''));
+    const second = one(row) === 'ui:noteSecond';
+    const work = row.special === 'notePreset' ? pickPreset(String(value), second) : noteTyped(String(value ?? ''), second);
     return work.then(() => true, error => { report(error); return false; });
   }
   if (row.special) {

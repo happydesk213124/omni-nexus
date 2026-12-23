@@ -111,11 +111,12 @@ export function act(name: string, sheet: Sheet | null, ui: Ui): boolean {
     };
     return true;
   }
-  if (sheet.key === 'noteEdit') {
-    if (name === '프리셋으로 저장') { void savePreset().then(said => { ui.toast(said); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error))); return true; }
+  if (sheet.key === 'noteEdit' || sheet.key === 'noteEdit2') {
+    const second = sheet.key === 'noteEdit2';
+    if (name === '프리셋으로 저장') { void savePreset(second).then(said => { ui.toast(said); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error))); return true; }
     if (name === '이 프리셋 삭제') {
-      if (!presetDeletable()) { ui.toast('내 프리셋만 지울 수 있어요'); return true; }
-      asking = async () => { await deletePreset(); ui.toast('지웠어요 · 직접 입력으로 돌아왔어요'); ui.redraw(); };
+      if (!presetDeletable(second)) { ui.toast('내 프리셋만 지울 수 있어요'); return true; }
+      asking = async () => { await deletePreset(second); ui.toast('지웠어요 · 직접 입력으로 돌아왔어요'); ui.redraw(); };
       return false;
     }
   }

@@ -47,18 +47,18 @@ export async function saveCharacterAuthorNote(body: Record<string, unknown>): Pr
   const before = await readNote(characterId);
   if (before === null) return { ok: false, error: { code: 'not_found', message: 'Risu 캐릭터를 찾지 못했습니다.' } };
   // The main note's pick is kept unless the body names it: the note's text is written whole, the pick on its own.
-  const mainNote = body.main_note !== undefined ? String(body.main_note ?? '') : parseCharacterNote(before).main_note || '';
-  const next = serializeCharacterNote({ prefix: String(body.prefix ?? ''), suffix: String(body.suffix ?? ''), preset_id: String(body.preset_id ?? ''), main_note: mainNote });
+  const previous = parseCharacterNote(before);
+  const mainNote2 = body.main_note2 !== undefined ? String(body.main_note2 ?? '') : previous.main_note2 || '';
+  const mainNote = body.main_note !== undefined ? String(body.main_note ?? '') : previous.main_note || '';
+  const next = serializeCharacterNote({ prefix: String(body.prefix ?? ''), suffix: String(body.suffix ?? ''), preset_id: String(body.preset_id ?? ''), main_note: mainNote, main_note2: mainNote2 });
   // The same text again rewrites nothing.
-  if (next !== serializeCharacterNote(parseCharacterNote(before))) await writeNote(characterId, next);
+  if (next !== serializeCharacterNote(previous)) await writeNote(characterId, next);
   return { ok: true, character_id: characterId, ...parseCharacterNote(next) };
 }
 
-/** The main tagger note preset this bot picked for every chat; '' none (or the bot cannot be read). */
-export async function readCharacterMainNote(characterId: string): Promise<string> {
-  if (!characterId) return '';
-  try { return parseCharacterNote(await readNote(characterId)).main_note || ''; }
-  catch { return ''; }
+/** Both main tagger picks apply to every chat unless overridden there. */
+export async function readCharacterMainNote(characterId: string) {
+  return parseCharacterNote(await readNote(characterId));
 }
 
 /** The bot's note for the LLM, or "" when it has none or the bot cannot be read. */

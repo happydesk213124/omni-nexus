@@ -8,11 +8,11 @@ import { actions, addStore } from './store';
  * Rows read and write `nte:<tab>.<field>`; each field is saved as it is changed.
  */
 type Ask = (path: string, body?: unknown, timeout?: number) => Promise<unknown>;
-interface Reply { ok?: boolean; error?: { message?: string }; prefix?: string; suffix?: string; location?: string; preset_id?: string; main_note?: string; character?: string; session?: string; presets?: Array<{ id?: string; name?: string }> }
+interface Reply { ok?: boolean; error?: { message?: string }; prefix?: string; suffix?: string; location?: string; preset_id?: string; main_note?: string; main_note2?: string; character?: string; session?: string; presets?: Array<{ id?: string; name?: string }> }
 
 let target = { session_id: '', character_id: '' };
 // preset: the style it draws with; preset_id: the note preset last put in; main_note: its own main tagger note preset.
-const chat = { prefix: '', suffix: '', location: '', preset: '', preset_id: '', main_note: '' }, bot = { prefix: '', suffix: '', preset: '', preset_id: '', main_note: '' };
+const chat = { prefix: '', suffix: '', location: '', preset: '', preset_id: '', main_note: '', main_note2: '' }, bot = { prefix: '', suffix: '', preset: '', preset_id: '', main_note: '', main_note2: '' };
 let styles: [string, string][] = [];
 let changed: () => void = () => {};
 let asked = 0;
@@ -36,8 +36,8 @@ export async function loadChatNote(): Promise<void> {
     get(`/v1/preset-bindings?character_id=${t(target.character_id)}&session_id=${t(target.session_id)}`),
   ]);
   if (mine !== asked) return;
-  Object.assign(chat, { prefix: session.prefix || '', suffix: session.suffix || '', location: session.location || '', preset: bound.session || '', preset_id: session.preset_id || '', main_note: session.main_note || '' });
-  Object.assign(bot, { prefix: character.prefix || '', suffix: character.suffix || '', preset: bound.character || '', preset_id: character.preset_id || '', main_note: character.main_note || '' });
+  Object.assign(chat, { prefix: session.prefix || '', suffix: session.suffix || '', location: session.location || '', preset: bound.session || '', preset_id: session.preset_id || '', main_note: session.main_note || '', main_note2: session.main_note2 || '' });
+  Object.assign(bot, { prefix: character.prefix || '', suffix: character.suffix || '', preset: bound.character || '', preset_id: character.preset_id || '', main_note: character.main_note || '', main_note2: character.main_note2 || '' });
   styles = (bound.presets || []).map((row): [string, string] => [String(row.id || ''), String(row.name || row.id || '')]).filter(([id]) => id);
   changed();
 }
@@ -67,7 +67,7 @@ addStore('nte', {
       const { preset, preset_id: pickedNote, ...note } = differs(next.chat, chat);
       if (pickedNote !== undefined) { await useNotePreset('chat', pickedNote); changed(); return; }
       // Only what changed goes: a field left out of the note keeps what is stored.
-      if (Object.keys(note).length) { const saved = sure(await ask()('/v1/session-author-note', { session_id: target.session_id, ...note })); Object.assign(chat, { prefix: saved.prefix ?? chat.prefix, suffix: saved.suffix ?? chat.suffix, location: saved.location ?? chat.location, main_note: saved.main_note ?? '' }); }
+      if (Object.keys(note).length) { const saved = sure(await ask()('/v1/session-author-note', { session_id: target.session_id, ...note })); Object.assign(chat, { prefix: saved.prefix ?? chat.prefix, suffix: saved.suffix ?? chat.suffix, location: saved.location ?? chat.location, main_note: saved.main_note ?? '', main_note2: saved.main_note2 ?? '' }); }
       if (preset !== undefined) { sure(await ask()('/v1/preset-bindings', { character_id: target.character_id, session_id: target.session_id, session: preset })); chat.preset = preset; }
     }
     if (next.bot) {
@@ -76,8 +76,8 @@ addStore('nte', {
       if (pickedNote !== undefined) { await useNotePreset('bot', pickedNote); changed(); return; }
       // The bot's note is written whole: both halves go, the one not changed as it stands (its main note pick too).
       if (Object.keys(note).length) {
-        const saved = sure(await ask()('/v1/character-author-note', { character_id: target.character_id, prefix: note.prefix ?? bot.prefix, suffix: note.suffix ?? bot.suffix, preset_id: bot.preset_id, main_note: note.main_note ?? bot.main_note }));
-        Object.assign(bot, { prefix: saved.prefix ?? bot.prefix, suffix: saved.suffix ?? bot.suffix, main_note: saved.main_note ?? '' });
+        const saved = sure(await ask()('/v1/character-author-note', { character_id: target.character_id, prefix: note.prefix ?? bot.prefix, suffix: note.suffix ?? bot.suffix, preset_id: bot.preset_id, main_note: note.main_note ?? bot.main_note, main_note2: note.main_note2 ?? bot.main_note2 }));
+        Object.assign(bot, { prefix: saved.prefix ?? bot.prefix, suffix: saved.suffix ?? bot.suffix, main_note: saved.main_note ?? '', main_note2: saved.main_note2 ?? '' });
       }
       if (preset !== undefined) { sure(await ask()('/v1/preset-bindings', { character_id: target.character_id, session_id: target.session_id, character: preset })); bot.preset = preset; }
     }
@@ -95,15 +95,16 @@ addStore('nte', {
 interface NotePreset { id: string; name: string; prefix: string; suffix: string }
 interface MainPreset { id: string; name: string; text: string; builtin?: boolean }
 let presets: NotePreset[] = [];
-let mains: MainPreset[] = [], mainCustom = '', mainSelected = '';
+let mains: MainPreset[] = [], mainCustom = '', mainSelected = '', mainSelected2 = '', mainCustom2 = '';
 export const NOTE_PRESET_FIELD = 'ui-note-preset';
 export async function loadNotePresets(): Promise<void> {
   const [pairs, main] = await Promise.all([
     ask()('/v1/session-author-note-presets').catch(() => null) as Promise<{ items?: NotePreset[] } | null>,
-    ask()('/v1/author-note-presets').catch(() => null) as Promise<{ items?: MainPreset[]; custom?: string; selected?: string } | null>,
+    ask()('/v1/author-note-presets').catch(() => null) as Promise<{ second?: { custom: string; selected: string }; items?: MainPreset[]; custom?: string; selected?: string } | null>,
   ]);
   presets = (pairs?.items || []).filter(row => row && row.id);
   mains = (main?.items || []).filter(row => row && row.id && String(row.text || '').trim());
+  mainCustom2 = main?.second?.custom || ''; mainSelected2 = main?.second?.selected || 'custom';
   mainCustom = String(main?.custom || ''); mainSelected = String(main?.selected || '');
   changed();
 }
@@ -111,12 +112,14 @@ const escape = (text: unknown): string => String(text ?? '').replace(/[&<>"]/g, 
 const gist = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, 70);
 const mainName = (id: string): string => (id === 'custom' ? '직접 입력' : mains.find(row => row.id === id)?.name || '');
 /** 메인 태거 노트 프리셋's choices: as 프롬프트 has it (and which that is), 직접 입력, the reader's own, then the examples. */
-export function noteMainOptions(tab: 'chat' | 'bot'): [string, string, string][] {
-  const follow = tab === 'chat' ? (bot.main_note ? `이 캐릭터대로 · ${mainName(bot.main_note) || '없는 프리셋'}` : `설정대로 · ${mainName(mainSelected) || '메인 태거 노트'}`) : `설정대로 · ${mainName(mainSelected) || '메인 태거 노트'}`;
+export function noteMainOptions(tab: 'chat' | 'bot', second = false): [string, string, string][] {
+  const botPick = second ? bot.main_note2 : bot.main_note;
+  const selected = second ? mainSelected2 : mainSelected, custom = second ? mainCustom2 : mainCustom;
+  const follow = tab === 'chat' ? (botPick ? `이 캐릭터대로 · ${mainName(botPick) || '없는 프리셋'}` : `설정대로 · ${mainName(selected) || '메인 태거 노트'}`) : `설정대로 · ${mainName(selected) || '메인 태거 노트'}`;
   const own = mains.filter(row => !row.builtin), shipped = mains.filter(row => row.builtin);
   return [
-    ['', follow, tab === 'chat' && bot.main_note ? '이 캐릭터 탭에서 고른 것을 따라요' : '프롬프트 › 메인 태거 노트에서 고른 것'],
-    ...(mainCustom.trim() ? [['custom', '직접 입력', gist(mainCustom)] as [string, string, string]] : []),
+    ['', follow, tab === 'chat' && botPick ? '이 캐릭터 탭에서 고른 것을 따라요' : '프롬프트 › 메인 태거 노트에서 고른 것'],
+    ...(custom.trim() ? [['custom', '직접 입력', gist(custom)] as [string, string, string]] : []),
     ...own.map((row): [string, string, string] => [row.id, `내 프리셋 · ${row.name}`, gist(row.text)]),
     ...shipped.map((row): [string, string, string] => [row.id, `예제 · ${row.name}`, gist(row.text)]),
   ];

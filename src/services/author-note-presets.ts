@@ -17,7 +17,20 @@ function examples(): AuthorNotePreset[] {
   return [...(shipped.trim() ? [{ id: 'example-default', name: '기존 노트 (기본값)', text: shipped, builtin: true }] : []), ...authorNotePresetExamples()];
 }
 
-type Stored = { items: AuthorNotePreset[]; custom: string; selected: string };
+type Second = { selected: string; custom: string; edit?: string };
+type Stored = { items: AuthorNotePreset[]; custom: string; selected: string; second?: Second };
+export type MainPicks = { main_note?: string; main_note2?: string };
+
+function readSecond(raw: unknown): Second {
+  const row = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  return { selected: clipId(row.selected) || CUSTOM_NOTE_ID, custom: clipText(row.custom),
+    ...(typeof row.edit === 'string' ? { edit: clipText(row.edit) } : {}) };
+}
+
+function secondText(second: Second, rows: AuthorNotePreset[]): string {
+  if (second.selected === CUSTOM_NOTE_ID) return second.custom;
+  return second.edit ?? rows.find(row => row.id === second.selected)?.text ?? second.custom;
+}
 
 /**
  * Saved presets, the 직접 입력 text and which entry is picked. A save from before
@@ -29,7 +42,7 @@ async function load(): Promise<Stored> {
   const raw = await psGet(AUTHOR_NOTE_PRESETS_KEY);
   const rec = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : null;
   const items = normalizeAuthorNotePresets(raw);
-  if (rec && typeof rec.custom === 'string') return { items, custom: clipText(rec.custom), selected: clipId(rec.selected) || CUSTOM_NOTE_ID };
+  if (rec && typeof rec.custom === 'string') return { items, ...(rec.second ? { second: readSecond(rec.second) } : {}), custom: clipText(rec.custom), selected: clipId(rec.selected) || CUSTOM_NOTE_ID };
   const note = await getPrompt('author_note');
   const all = [...items, ...examples()];
   const own = note.trim() && !all.some(row => same(row.text, note)) ? note : '';
@@ -40,7 +53,10 @@ async function load(): Promise<Stored> {
   return stored;
 }
 
-const shape = (stored: Stored): ApiResult => ({ ok: true, items: [...stored.items, ...examples()], custom: stored.custom, selected: stored.selected });
+function shape(stored: Stored): ApiResult {
+  const items = [...stored.items, ...examples()], second = readSecond(stored.second);
+  return { ok: true, ...stored, items, second: { ...second, text: secondText(second, items) } };
+}
 
 /** Saved presets first, then the shipped ones (read-only, never stored), with 직접 입력 and the pick. */
 export async function listAuthorNotePresets(): Promise<ApiResult> {
@@ -60,18 +76,52 @@ export async function saveAuthorNotePresets(body: unknown): Promise<ApiResult> {
     custom: typeof rec.custom === 'string' ? clipText(rec.custom) : current.custom,
     selected: typeof rec.selected === 'string' ? clipId(rec.selected) || CUSTOM_NOTE_ID : current.selected,
   };
+  if (current.second) next.second = { ...current.second };
+  if (rec.second && typeof rec.second === 'object') {
+    const patch = rec.second as Record<string, unknown>;
+    const second = readSecond({ ...current.second, ...patch });
+    if ('selected' in patch && !('edit' in patch)) delete second.edit;
+    if (typeof patch.text === 'string') {
+      if (second.selected === CUSTOM_NOTE_ID) second.custom = clipText(patch.text);
+      else second.edit = clipText(patch.text);
+    }
+    next.second = second;
+  }
+  if (items !== undefined) {
+    const old = current.items.find(row => row.id === current.selected);
+    if (old && rec.selected === undefined) {
+      const replacement = next.items.find(row => row.id === old.id);
+      if (!replacement) next.selected = CUSTOM_NOTE_ID;
+      if (!replacement || (old.text !== replacement.text && same(await getPrompt('author_note'), old.text))) {
+        await setPrompt('author_note', replacement?.text ?? next.custom);
+      }
+    }
+    const second = next.second;
+    if (second && current.items.some(row => row.id === second.selected) && !next.items.some(row => row.id === second.selected)) {
+      next.second = { selected: CUSTOM_NOTE_ID, custom: second.custom };
+    }
+  }
   await psSet(AUTHOR_NOTE_PRESETS_KEY, next);
   return shape(next);
 }
 
-/** A main tagger note preset's text by its id ('custom': the 직접 입력 text); null when there is none by that id. */
-export async function authorNotePresetText(id: string): Promise<string | null> {
-  const key = clipId(id);
-  if (!key) return null;
-  const stored = await load();
-  if (key === CUSTOM_NOTE_ID) return stored.custom;
-  const row = [...stored.items, ...examples()].find(one => one.id === key);
-  return row ? row.text : null;
+// Resolve each slot independently. A deleted chat pick can still inherit a valid bot pick.
+export async function mainTaggerNotes(chat: MainPicks = {}, bot: MainPicks = {}): Promise<[string, string]> {
+  const first = await getPrompt('author_note');
+  const stored = await load().catch(() => null);
+  if (!stored) return [first, ''];
+  const second = readSecond(stored.second);
+  const rows = [...stored.items, ...examples()];
+  const resolve = (key: keyof MainPicks, custom: string, fallback: string) => {
+    for (const id of [chat[key], bot[key]]) {
+      if (!id) continue;
+      if (id === CUSTOM_NOTE_ID) return custom;
+      const row = rows.find(item => item.id === id);
+      if (row) return row.text;
+    }
+    return fallback;
+  };
+  return [resolve('main_note', stored.custom, first), resolve('main_note2', second.custom, secondText(second, rows))];
 }
 
 /**
@@ -95,13 +145,13 @@ export async function refreshPickedExampleNote(): Promise<boolean> {
 /** What a settings file carries: the saved presets, 직접 입력 and the pick (examples ship with the plugin). */
 export async function exportAuthorNotePresets(): Promise<Stored> {
   const stored = await load();
-  return { items: stored.items, custom: stored.custom, selected: stored.selected };
+  return stored;
 }
 
 /** A file from a version with 직접 입력: restored as it was. */
 export async function restoreAuthorNotePresets(raw: unknown): Promise<void> {
   const rec = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
-  await saveAuthorNotePresets({ items: Array.isArray(rec.items) ? rec.items : [], custom: typeof rec.custom === 'string' ? rec.custom : '', selected: typeof rec.selected === 'string' ? rec.selected : CUSTOM_NOTE_ID });
+  await saveAuthorNotePresets({ second: readSecond(rec.second), items: Array.isArray(rec.items) ? rec.items : [], custom: typeof rec.custom === 'string' ? rec.custom : '', selected: typeof rec.selected === 'string' ? rec.selected : CUSTOM_NOTE_ID });
 }
 
 /**

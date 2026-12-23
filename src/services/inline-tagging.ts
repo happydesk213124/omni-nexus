@@ -21,7 +21,8 @@ import { loadEmotionData } from '../storage/emotion-store';
 import { botReadEpoch, holdBot, holdReplyBot, keepBot, readOpenBot, type Bot } from '../storage/current-bot';
 import { fetchHostLorebookEntries } from './lorefilter';
 import { getPrompt } from './settings';
-import { chatMainTaggerNote, chatNoteSessionId, getSessionAuthorNote, rememberRecentCast, rosterWithSessionOutfits, sessionAuthorNoteLlmContent, sessionDrawnCast, sessionRecentCast } from './session-author-note';
+import { mainTaggerNotes } from './author-note-presets';
+import { chatMainPicks, chatNoteSessionId, getSessionAuthorNote, rememberRecentCast, rosterWithSessionOutfits, sessionAuthorNoteLlmContent, sessionDrawnCast, sessionRecentCast } from './session-author-note';
 import { collectAssetTagsForTagger, taggerRules, type TaggerArgs } from './tagger';
 import { folderListForLlm, rosterWithFolderLooks } from './folders';
 import { streamingFolderNote } from '../domain/character/create';
@@ -94,7 +95,7 @@ export const COSTUME_CUE_RULE = '- In a spoken cue line (Name (delivery): "Dialo
 export const NUDE_CUE_RULE = '- In a spoken cue line, a character completely naked at that moment gets _nude right after the name instead of any costume number: Name_nude (delivery): "Dialogue". Only while fully naked; partly undressed or dressed again, the name as usual.';
 
 /** The fixed part. Same settings and prompts give the same text, byte for byte. */
-export async function inlineTagRules(mainNote: string | null = null): Promise<string> {
+export async function inlineTagRules(mainNote: string | string[] | null = null): Promise<string> {
   const card = getConfig().card;
   const { min, max } = imageRange();
   const withMain = comicGenOn(card) && normalizeComicGenRatio(card.comic_gen_ratio) > 0 && effectiveComicLlmBatch(card) === 'with_main';
@@ -109,7 +110,7 @@ export async function inlineTagRules(mainNote: string | null = null): Promise<st
     await taggerRules(card, { imageMin: min, imageMax: max, inline: true }),
     authorNoteSystemContent("Global Author's Note", await getPrompt('global_author_note')),
     // This chat's own pick of the main note's presets (or its bot's, read with the chat state), else 프롬프트's note.
-    authorNoteSystemContent("Author's Note", mainNote ?? await getPrompt('author_note')),
+    authorNoteSystemContent("Author's Note", mainNote ?? await mainTaggerNotes()),
     comicNote ? `# Priority: Comic author's note\n${comicNote}\nIf this conflicts with earlier rules, follow this note (except never emit comic/manga/hatching/thick outlines). Put the page on comic_page, not on the shot root.` : '',
   ].filter(Boolean).map(part => stripCbs(part)).join('\n\n');
 }
@@ -222,8 +223,8 @@ async function liveScope(): Promise<{ scope: InlineScope; bot: Bot } | null> {
 }
 
 let lastScope: InlineScope | null = null;
-// main: this chat's main tagger note preset text (its own pick or its bot's), null to use 프롬프트's note.
-let state: { key: string; text: string; main: string | null } = { key: '', text: '', main: null };
+// Cache only the picks. Global drafts and shared presets can change without switching chat.
+let state: { key: string; text: string; main: Awaited<ReturnType<typeof chatMainPicks>> | null } = { key: '', text: '', main: null };
 let refreshing: Promise<void> | null = null;
 const scopeKey = (scope: InlineScope) => JSON.stringify([cleanText(scope.sessionId, 200), cleanText(scope.characterId, 200), cleanText(scope.chatId, 200)]);
 /**
@@ -262,7 +263,7 @@ export function refreshInlineTagState(scope: InlineScope | null = lastScope): Pr
     const noteId = chatNoteSessionId(target.sessionId, { character_id: cleanText(target.characterId, 200), chat_id: cleanText(target.chatId, 200) });
     const [text, main] = await holdBot(live?.bot ?? null, async () => [
       await inlineTagState(target).catch(error => { dbg('inline-tags.state', { message: String(error) }, 'warn'); return ''; }),
-      await chatMainTaggerNote(noteId).catch(() => null),
+      await chatMainPicks(noteId).catch(() => null),
     ] as const).catch(() => ['', null] as const);
     if (lastScope && scopeKey(lastScope) === key) state = { key, text, main };
   });
@@ -365,7 +366,7 @@ async function beforeRequest(messages: OpenAIChat[], mode: string): Promise<Open
     // rules were written with 프롬프트's note for that one request, another text at the head of the request, and
     // the whole chat after it was read anew (and again at the next request, back to the chat's note).
     const known = lastScope && state.key === scopeKey(lastScope);
-    const rules = await inlineTagRules(known ? state.main : null), stateText = live && lastScope && state.key === scopeKey(lastScope) ? state.text : '';
+    const rules = await inlineTagRules(known && state.main ? await mainTaggerNotes(...state.main) : null), stateText = live && lastScope && state.key === scopeKey(lastScope) ? state.text : '';
     // Who the user just named, and who the last replies named, decide which assets are read.
     let assetText = '';
     if (live && lastScope && inlineAssetMetaOn()) {

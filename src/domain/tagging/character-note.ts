@@ -10,7 +10,7 @@ const LIMIT = 8000;
 
 /** preset_id: the shared note preset last picked on the 캐릭터 tab, shown again next time. */
 /** main_note: the main tagger note preset this bot draws by in every chat (a chat's own pick wins); absent: as set. */
-export interface CharacterNote { prefix: string; suffix: string; preset_id: string; main_note?: string }
+export interface CharacterNote { prefix: string; suffix: string; preset_id: string; main_note2?: string; main_note?: string }
 
 export function parseCharacterNote(raw: unknown): CharacterNote {
   const text = String(raw ?? '').trim();
@@ -18,8 +18,8 @@ export function parseCharacterNote(raw: unknown): CharacterNote {
   try {
     const row = JSON.parse(text) as Record<string, unknown>;
     if (row && typeof row === 'object' && !Array.isArray(row)) {
-      const mainNote = cleanText(row.main_note, 80);
-      return { prefix: cleanText(row.prefix, LIMIT), suffix: cleanText(row.suffix, LIMIT), preset_id: cleanText(row.preset_id, 120), ...(mainNote ? { main_note: mainNote } : {}) };
+      const mainNote2 = cleanText(row.main_note2 ?? '', 80), mainNote = cleanText(row.main_note, 80);
+      return { prefix: cleanText(row.prefix, LIMIT), suffix: cleanText(row.suffix, LIMIT), preset_id: cleanText(row.preset_id, 120), ...(mainNote ? { main_note: mainNote } : {}), ...(mainNote2 ? { main_note2: mainNote2 } : {}) };
     }
   } catch { /* typed into the lorebook by hand: the whole text leads */ }
   return { prefix: cleanText(text, LIMIT), suffix: '', preset_id: '' };
@@ -27,8 +27,8 @@ export function parseCharacterNote(raw: unknown): CharacterNote {
 
 /** Empty when there is nothing to say, so the entry can go. */
 export function serializeCharacterNote(note: Partial<CharacterNote>): string {
-  const prefix = cleanText(note.prefix, LIMIT), suffix = cleanText(note.suffix, LIMIT), presetId = cleanText(note.preset_id, 120), mainNote = cleanText(note.main_note, 80);
-  return prefix || suffix || mainNote ? JSON.stringify({ version: 1, prefix, suffix, ...(presetId ? { preset_id: presetId } : {}), ...(mainNote ? { main_note: mainNote } : {}) }) : '';
+  const prefix = cleanText(note.prefix, LIMIT), suffix = cleanText(note.suffix, LIMIT), presetId = cleanText(note.preset_id, 120), mainNote2 = cleanText(note.main_note2 ?? '', 80), mainNote = cleanText(note.main_note, 80);
+  return prefix || suffix || mainNote || mainNote2 ? JSON.stringify({ version: 1, prefix, suffix, ...(presetId ? { preset_id: presetId } : {}), ...(mainNote ? { main_note: mainNote } : {}), ...(mainNote2 ? { main_note2: mainNote2 } : {}) }) : '';
 }
 
 /** Before the session's own note, which wins where the two disagree. */

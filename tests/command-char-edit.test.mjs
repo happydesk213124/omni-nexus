@@ -107,7 +107,10 @@ test("parseSessionAuthorNote migrates a string to prefix", () => {
 
 test("session note is wired into main tagger, looks, and comic LLM", () => {
   assert.match(src("tagger.ts"), /sessionAuthorNoteLlmContent/);
-  assert.match(src("tagger.ts"), /getPrompt\('author_note'\)/);
+  assert.match(src("tagger.ts"), /text: await mainTaggerNotes\(\.\.\.await chatMainPicks\(noteSession\)\)/);
+  assert.match(src("inline-tagging.ts"), /inlineTagRules\(.*mainTaggerNotes\(\.\.\.state\.main\)/);
+  assert.match(src("author-note-presets.ts"), /function mainTaggerNotes[\s\S]*?getPrompt\('author_note'\)/);
+  assert.doesNotMatch(src("comic.ts"), /mainTaggerNotes\(/);
   assert.match(src("tagger.ts"), /getPrompt\('asset_author_note'\)/);
   assert.match(src("tagger.ts"), /getPrompt\('global_author_note'\)/);
   assert.match(src("comic.ts"), /sessionAuthorNoteLlmContent/);

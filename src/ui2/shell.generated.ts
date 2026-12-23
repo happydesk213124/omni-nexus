@@ -877,24 +877,27 @@ SHEETS.acts.sections[0].rows.splice(2, 0, ...MIX());
    The main tagger's note has presets (직접 입력 · 내 프리셋 · 예제, POV among the examples); the same picker sits in the chat. */
 IC.notes = 'M4 20l4-1 11-11-3-3L5 16z M14 7l3 3 M4 20h16';
 const NOTE_SETS = [['custom', '직접 입력'], ['m1', '내 프리셋 · 차분하게'], ['m2', '내 프리셋 · 액션'], ['e1', '예제 · 기본'], ['e2', '예제 · 내 시점 (POV)']];
-const notePick = () => ({ id: 'noteMain', n: '메인 태거 노트', k: 'pick', v: 'custom', o: NOTE_SETS, open: 'noteEdit', old: '메인 태거 작가의 노트 · 작가의 노트 프리셋 · POV' });
+const notePick = (number = 1) => ({ id: number === 1 ? 'noteMain' : 'noteMain2', n: '메인 태거 노트 ' + number, k: 'pick', v: 'custom', o: NOTE_SETS, open: number === 1 ? 'noteEdit' : 'noteEdit2', old: '메인 태거 작가의 노트 · 작가의 노트 프리셋 · POV' });
 AREAS.notes = { name: '작가의 노트', old: '프롬프트 탭 › 메인 태거 작가의 노트', sections: [{ t: '작가의 노트', rows: [
-  notePick(),
+  notePick(), notePick(2),
   { id: 'noteComic', n: '만화 노트', k: 'nav', note: '고치기', open: 'noteText', old: '만화 생성 › 작가의 프롬프트' },
   { id: 'notePov', n: '내 시점 (pov) 노트', k: 'nav', note: '고치기', open: 'noteText' },
   { n: '이 채팅 노트', k: 'nav', note: '고치기', open: 'note', old: '✒️ 세션 작가의 노트' },
   { n: '에셋 태거 노트', k: 'nav', note: '고치기', open: 'noteText', old: '에셋 태거 작가의 노트' },
   { n: '전체 공통 노트', k: 'nav', note: '고치기', open: 'noteText', old: '전역 작가의 노트' },
 ] }] };
-SHEETS.noteEdit = { name: '메인 태거 노트', title: () => '메인 태거 노트', sub: '바로 저장', foot: [['프리셋으로 저장', 'pri'], ['이 프리셋 삭제', 'bad']], sections: [{ t: '내용', rows: [
-  { id: 'noteMain', n: '프리셋', k: 'sel', v: 'custom', o: NOTE_SETS, old: '작가의 노트 프리셋' },
+for (const number of [1, 2]) {
+  const suffix = number === 1 ? '' : '2';
+  SHEETS['noteEdit' + suffix] = { name: '메인 태거 노트 ' + number, title: () => '메인 태거 노트 ' + number, sub: '바로 저장', foot: [['프리셋으로 저장', 'pri'], ['이 프리셋 삭제', 'bad']], sections: [{ t: '내용', rows: [
+  { id: 'noteMain' + suffix, n: '프리셋', k: 'sel', v: 'custom', o: NOTE_SETS, old: '작가의 노트 프리셋' },
   { n: '이름', k: 'text', v: '', ph: '프리셋 이름' },
   { n: '글', k: 'area', v: '', ph: '태그를 쓰는 모델에게 전할 말' },
 ] }] };
+}
 SHEETS.noteText = { name: '작가의 노트', title: arg => arg, sub: '바로 저장', foot: [['기본값으로', 'bad']], sections: [{ t: '내용', rows: [{ id: 'noteBody', n: '글', k: 'area', v: '' }] }] };
 SHEETS.note.title = () => '이 채팅 노트';
 const noteRow = SHEETS.acts.sections[0].rows.find(row => row.open === 'note'); Object.assign(noteRow, { n: '이 채팅 노트' });
-SHEETS.acts.sections[0].rows.splice(SHEETS.acts.sections[0].rows.indexOf(noteRow), 0, notePick());
+SHEETS.acts.sections[0].rows.splice(SHEETS.acts.sections[0].rows.indexOf(noteRow), 0, notePick(), notePick(2));
 SHEETS.acts.sections[0].t = '빨리 바꾸기';
 AREAS.more.sections[1].rows = AREAS.more.sections[1].rows.filter(row => !/지시문/.test(row.n));
 kinds.adv = kinds.adv.filter(row => row.n !== '만화 지시문');
@@ -978,7 +981,8 @@ AREAS.news = { name: '업데이트', old: '업데이트 내역 탭', sections: A
 AREAS.news.sections[0].t = '업데이트';
 AREAS.draw.sections[0].rows.find(row => row.n === '한 답장에').id = 'count';
 SHEETS.quick = { name: '채팅 › 빨리 바꾸기', title: () => '빨리 바꾸기', sections: [{ t: '빨리 바꾸기', rows: [
-  { id: 'noteMain', n: '메인 태거 노트', k: 'sel', v: 'custom', o: NOTE_SETS, old: '작가의 노트 프리셋 · 채팅에서 바꿀 길이 없었음' },
+  { id: 'noteMain', n: '메인 태거 노트 1', k: 'sel', v: 'custom', o: NOTE_SETS, old: '작가의 노트 프리셋 · 채팅에서 바꿀 길이 없었음' },
+  { id: 'noteMain2', n: '메인 태거 노트 2', k: 'sel', v: 'custom', o: NOTE_SETS, old: '작가의 노트 프리셋 · 채팅에서 바꿀 길이 없었음' },
   { id: 'quickStyle', n: '스타일', k: 'sel', v: '1', o: [['1', '프리셋 1'], ['2', '프리셋 2'], ['3', '말랑']], old: '📚 프리셋' },
   { id: 'count', n: '한 답장에', k: 'range', v: [1, 3], unit: '장', old: '🔢 생성 장수' },
   ...MIX(),
@@ -1638,7 +1642,7 @@ for (const sec of AREAS.manage.sections) if ((sec.rows || []).some(row => row.n 
   // The note is one text after the main note (뒤에 붙일 말); 앞에 붙일 말 shows only for a note that still has one.
   // 메인 태거 노트 프리셋: this chat draws by a main note of its own; 노트 프리셋: a saved note put into this one.
   const picks = (rows, who, main, pick) => rows.splice(rows.findIndex(row => row.n === '앞에 붙일 말'), 0,
-    { id: main, n: '메인 태거 노트 프리셋', k: 'pop', wide: true, v: '', o: [['', '설정대로'], ['p1', '수정한퀄향상'], ['p2', 'pov 업그레이드']], say: `${who}만 프롬프트의 메인 태거 노트 대신 고른 프리셋으로 그려요. 아래 노트는 그 뒤에 덧붙어요.` },
+    ...[1, 2].map(number => ({ id: number === 1 ? main : main + '2', n: '메인 태거 노트 ' + number + ' 프리셋', k: 'pop', wide: true, v: '', o: [['', '설정대로']], say: `${who}에서 쓸 ${number}번 노트를 골라요. 1번 다음에 2번을 덧붙여요.` })),
     { id: pick, n: '노트 프리셋', k: 'pop', wide: true, v: '', o: [['', '고르지 않음'], ['n1', '전투 장면']], say: '고르면 그 프리셋의 글을 아래 노트에 넣어요. 저장은 맨 아래에서 해요.' });
   picks(chat, '이 채팅', 'noteChatMain', 'noteChatPick'); picks(bot, '이 캐릭터의 모든 채팅', 'noteBotMain', 'noteBotPick');
   name(chat, '앞에 붙일 말', 'noteChatBefore', { when: ['noteChatOld', ['1']] }); name(chat, '뒤에 붙일 말', 'noteChatAfter'); name(chat, '지금 장소', 'noteChatPlace', { k: 'area', ph: 'classroom, window, sunset' }); // a box as big as the note's: a place is a line of tags, longer than a field shows
@@ -2021,8 +2025,11 @@ const BIND = [
   ['#trPlan', 'tts:translation.url', { special: 'deeplPlan' }],
   // 프롬프트: 노트와 프롬프트 글
   ['#noteMain', 'prm:author_note', { v: 'custom', special: 'notePreset' }],
+  ['#noteMain2', 'ui:noteSecond', { v: 'custom', special: 'notePreset' }],
   ['@noteEdit/내용/이름', 'ui:noteName', {}],
+  ['@noteEdit2/내용/이름', 'ui:noteName2', {}],
   ['@noteEdit/내용/글', 'prm:author_note', { special: 'noteText' }],
+  ['@noteEdit2/내용/글', 'ui:noteSecond', { special: 'noteText' }],
   ['notes/작가의 노트/만화 노트', null, { slot: 'card.comic_author_note' }],
   ['notes/작가의 노트/내 시점 (pov) 노트', null, { slot: 'card.pov_author_note' }],
   ['notes/작가의 노트/에셋 태거 노트', null, { slot: 'prm:asset_author_note' }],
@@ -2068,7 +2075,9 @@ const BIND = [
   ['@char/이 캐릭터만/목소리 바꾸기', 'tvc:fixed', { v: 'auto', gate: 'tvc' }], ['@char/이 캐릭터만/목소리 모델', 'tvc:model', { v: '', gate: 'tvc', special: 'pick' }], ['@char/이 캐릭터만/Fish 주소', 'tvc:fishId', { gate: 'tvc' }],
   ['#faceCostume', 'fce:costume', { special: 'pick' }],
   ['#noteChatMain', 'nte:chat.main_note', { v: '', special: 'pick' }], ['#noteChatPick', 'nte:chat.preset_id', { v: '', special: 'pick' }],
+  ['#noteChatMain2', 'nte:chat.main_note2', { v: '', special: 'pick' }],
   ['#noteBotMain', 'nte:bot.main_note', { v: '', special: 'pick' }], ['#noteBotPick', 'nte:bot.preset_id', { v: '', special: 'pick' }],
+  ['#noteBotMain2', 'nte:bot.main_note2', { v: '', special: 'pick' }],
   ['#noteChatStyle', 'nte:chat.preset', { v: '', special: 'pick' }], ['#noteChatBefore', 'nte:chat.prefix', {}], ['#noteChatAfter', 'nte:chat.suffix', {}], ['#noteChatPlace', 'nte:chat.location', {}],
   ['#noteBotStyle', 'nte:bot.preset', { v: '', special: 'pick' }], ['#noteBotBefore', 'nte:bot.prefix', {}], ['#noteBotAfter', 'nte:bot.suffix', {}],
   ['#rosterStore', 'rst:place', { v: 'lorebook' }],
@@ -2165,6 +2174,8 @@ const BIND = [
    A row with nothing here needs no explaining. */
 const SAY = {
   '메인 태거 노트': '답장을 그림 태그로 바꾸는 모델에게 전하는 말이에요.',
+  '메인 태거 노트 1': '두 노트가 프리셋 목록을 공유해요. 1번에는 퀄리티 향상 같은 기본 지침을 골라 두세요.',
+  '메인 태거 노트 2': '1번 뒤에 덧붙일 개인 지침을 적거나 프리셋을 골라요. 직접 입력을 비워 두면 1번만 보내요.',
   '만화 노트': '만화 칸을 짜는 모델에게 전하는 말이에요. 만화를 그리는 답장에만 들어가요.',
   '내 시점 (pov) 노트': '내 눈으로 보는 그림(pov)을 쓸 때 태그 모델에게 전하는 말이에요. 내 시점 비율이 0%면 보내지 않아요.',
   '이 채팅 노트': '이 채팅에서만 덧붙는 말이에요.',

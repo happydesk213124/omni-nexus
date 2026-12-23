@@ -58,7 +58,8 @@ import { effectiveComicLlmBatch, normalizeComicGenRatio } from '../domain/comic/
 import { hostHas, risuHost } from '../core/host';
 import { mergeTaggerCharUserFields, pickSelectedPersona } from '../domain/tagging/char-user-info';
 import { authorNoteSystemContent } from '../domain/tagging/session-note';
-import { chatMainTaggerNote, chatNoteSessionId, getSessionAuthorNote, rosterWithSessionOutfits, sessionAuthorNoteLlmContent, sessionAuthorNoteParts } from './session-author-note';
+import { mainTaggerNotes } from './author-note-presets';
+import { chatMainPicks, chatNoteSessionId, getSessionAuthorNote, rosterWithSessionOutfits, sessionAuthorNoteLlmContent, sessionAuthorNoteParts } from './session-author-note';
 import { formatPrevLocationLine } from '../domain/tagging/location';
 import { normalizeComicAspect } from '../domain/comic/aspect';
 import { numberMessageLinesForTagger, normalizeShotLines } from '../domain/tagging/shot-line';
@@ -646,7 +647,7 @@ export async function buildTaggerMessages(
   const noteSession = chatNoteSessionId(sessionId, request);
   await pushAuthorNoteTurns(messages, noteSession, {
     label: "Author's Note",
-    text: await chatMainTaggerNote(noteSession) ?? await getPrompt('author_note'),
+    text: await mainTaggerNotes(...await chatMainPicks(noteSession)),
   }, 'notes');
 
   if (withMain) {
