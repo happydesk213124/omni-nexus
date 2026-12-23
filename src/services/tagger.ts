@@ -606,7 +606,7 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
     cardFlagOn(card.nai_use_coords, true) ? naiCoordsHowTo() : '',
     cardFlagOn(card.nai5_speech, false) ? naiSpeechHowTo() : '',
     comicGenOn(card) || cardFlagOn(card.frame_tags, true) ? frameHowTo() : '',
-    povNow ? povHowTo() : '',
+    povNow ? povHowTo(naturalMode, withMain && card.comic_natural_supplement === true) : '',
     povShareRule(povShare),
     povNow && comicGenOn(card) && normalizeComicGenRatio(card.comic_gen_ratio) > 0 ? 'Comic and POV can overlap.' : '',
     povNow ? povNoteMessage(povNote) : '',
@@ -878,10 +878,10 @@ function naturalBaseSystemMessage(mode: NaturalBaseMode): string {
     return 'Natural base mode OFF. Omit shot-level `natural`.';
   }
   return [
-    'Shot natural: describe only the visible composition of this frame, using spatial references (left, center, foreground). Match each crop. Use English unless V5 specifies Japanese.',
-    'Scene tags go in place, individual pose and expression in characters[].action, contact in source/target/mutual.',
+    'Shot natural: describe only the visible composition within the crop. Identify subjects by position or role (the man on the left, the viewer). Use English unless V5 specifies Japanese.',
+    'Scene tags go in place, individual actions, poses and expressions in characters[].action, contact in source/target/mutual.',
     mode === 'short'
-      ? 'SHORT: one sentence (6–20 words) on framing and placement. Example: A close side view with the desk in the foreground.'
-      : 'DETAILED: 2–5 short sentences on focus, relative placement, perspective, depth, light and atmosphere. Example: The desk fills the foreground at a low angle. Afternoon light falls across its edge. The windows blur in the distance.',
+      ? 'SHORT: one sentence (6–20 words) on camera angle and subject placement.'
+      : 'DETAILED: 2–5 short sentences. Establish camera position and angle, then what fills each part of the frame and at what scale. Finish with depth, light and atmosphere.',
   ].join(' ');
 }

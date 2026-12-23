@@ -70,7 +70,7 @@ async function callComicLlm(user: string, extraNote: string, sessionId: unknown,
   const povNote = pov ? cleanText(card.pov_author_note, 8000) : '';
   const sessMsg = await sessionAuthorNoteLlmContent(sessionId);
   const messages = [
-    { role: 'system' as const, content: `${sys}\n\n${comicNaturalInstruction(getConfig().card.comic_natural_supplement === true)}\n${frameHowTo()}\n${SHOT_PROPS_RULE}\n${gazeRule(getConfig().card.look_key === true)}${pov ? `\n${comicPovHowTo()}\n${povShareRule(pov)}` : ''}` },
+    { role: 'system' as const, content: `${sys}\n\n${comicNaturalInstruction(card.comic_natural_supplement === true)}\n${frameHowTo()}\n${SHOT_PROPS_RULE}\n${gazeRule(card.look_key === true)}${pov ? `\n${comicPovHowTo(card.comic_natural_supplement === true)}\n${povShareRule(pov)}` : ''}` },
     ...(pov ? [{ role: 'system' as const, content: povNoteMessage(povNote) }] : []),
     ...(globalNote ? [{ role: 'system' as const, content: globalNote }] : []),
     ...(note

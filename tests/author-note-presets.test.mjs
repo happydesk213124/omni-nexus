@@ -92,7 +92,16 @@ test('퀄리티 향상 reworded: a note still in its older wording, letter for l
     assert.match(preset.text, /^2 Continuity: keep pose, position, location and clothing within a scene\. New scene\/time skip:.*"clothed".*first appearance.*unless current context indicates otherwise\.$/m);
     assert.match(preset.text, /^9 Posture: Give each depicted character one posture tag/m);
     assert.doesNotMatch(preset.text, /\bPOV\b|viewer first/i);
-    const recent = preset.text.replace('Third-person view: protagonist','Non-POV protagonist')
+    const sharedPosition = 'Always specify the exact shared position in mutual, even in body-part close-ups. Maintain it until the position changes.';
+    assert.ok(preset.text.split('\n').find(line => line.startsWith('6 ')).includes(sharedPosition));
+    const beforePosition = preset.text.replace(' ' + sharedPosition, '');
+    await start(beforePosition, { custom: '', selected: preset.id });
+    assert.equal(await api.refreshPickedExampleNote(), true);
+    assert.equal(await api.getPrompt('author_note'), preset.text);
+    await start(beforePosition + ' edited', { custom: '', selected: preset.id });
+    assert.equal(await api.refreshPickedExampleNote(), false);
+    assert.equal(await api.getPrompt('author_note'), beforePosition + ' edited');
+    const recent = beforePosition.replace('Third-person view: protagonist','Non-POV protagonist')
       .replace('Give each depicted character one posture tag in action', 'In POV, put the viewer first in characters and use action for visible movement. For everyone else, give action one posture tag');
     await start(recent, { custom: '', selected: preset.id });
     assert.equal(await api.refreshPickedExampleNote(), true);

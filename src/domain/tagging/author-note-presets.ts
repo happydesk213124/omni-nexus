@@ -49,7 +49,7 @@ const QUALITY = `1 Goal: striking composition and mood.
 - Third-person view: protagonist watching others → prefer over-the-shoulder. Frontal face-to-face → nearer character's action: 2::back head::, 2::back view::.
 - Register every new character/animal/creature/monster; original = Danbooru "character (series)".
 5 Contact: source=performer, target=receiver; EXACT same English verb, no passive/names. mutual=both simultaneously. Expression/posture → action; no unmentioned acts.
-6 NSFW: position + NSFW tags in mutual; carry positions from prior shots. insertion → "deep penetration"; facing → "face to face". If x-ray hotter, 2::x-ray:: in receiver's action (judge per shot, not always).
+6 NSFW: position + NSFW tags in mutual; carry positions from prior shots. Always specify the exact shared position in mutual, even in body-part close-ups. Maintain it until the position changes. insertion → "deep penetration"; facing → "face to face". If x-ray hotter, 2::x-ray:: in receiver's action (judge per shot, not always).
 7 Structure: spread "line" (L12, L15...) evenly, no bias. Exact location ("on bed") to prevent accidental standing. Space character coords by real hitboxes; avoid tag merging/malformed bodies.
 8 Dynamic scenes → "motion blur".
 9 Posture: Give each depicted character one posture tag in action: standing, sitting, kneeling, squatting, all fours, or lying + on back/on stomach/on side. Required even off-frame, close-up, portrait or face-only; overrides out-of-frame omission. Persist unless message changes it.
@@ -126,7 +126,7 @@ export function noteWordingKey(text: unknown): string {
  * letter for letter is that copy, untouched: it takes the wording of now (services/author-note-presets.ts). A note
  * edited by one letter is the user's own writing, matches none and is left alone.
  */
-const QUALITY_FORMER: ReadonlySet<string> = new Set(['2670:10hz2hw', '2693:1kbg58c', '1484:196ijq1', '1625:kv40mt', '1717:1ccoaxs', '1843:139mwo7', '2622:a8yw88', '2651:a8j4yj', '2574:j8rzf4', '2169:1f917eq', '2211:1m95l3h', '2262:y2f8d2', '2279:nfqk94', '2328:19jvmrr', '2330:ur1dyf', '2449:104xm06', '2560:1pyt3z7', '2561:gsmbvk', '2638:3hnt2c']);
+const QUALITY_FORMER: ReadonlySet<string> = new Set(['2670:10hz2hw', '2693:1kbg58c', '1484:196ijq1', '1625:kv40mt', '1717:1ccoaxs', '1843:139mwo7', '2622:a8yw88', '2651:a8j4yj', '2574:j8rzf4', '2169:1f917eq', '2211:1m95l3h', '2262:y2f8d2', '2279:nfqk94', '2328:19jvmrr', '2330:ur1dyf', '2449:104xm06', '2560:1pyt3z7', '2561:gsmbvk', '2638:3hnt2c', '2577:1lrax1c']);
 export const QUALITY_EXAMPLE_ID = 'example-quality';
 export const isFormerQualityNote = (text: unknown): boolean => QUALITY_FORMER.has(noteWordingKey(text));
 

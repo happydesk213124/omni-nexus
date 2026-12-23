@@ -60,7 +60,6 @@ export function dedupeShotCharacters(
 ): ShotCharacter[] {
   const limit = Math.max(1, Math.min(6, Number(charMax) || 6));
   const out: Array<ShotCharacter & { _dedupeKey: string }> = [];
-  const seen = new Set<string>();
   const mergeFields = (dst: Record<string, unknown>, src: ShotCharacter): Record<string, unknown> => {
     if (!dst || !src) return dst;
     for (const field of ['action', 'expression', 'attire', 'accessories', 'appearance', 'label', 'age', 'body', 'sex', 'original', 'original_tag', 'negative', 'source', 'target', 'mutual']) {
@@ -84,18 +83,20 @@ export function dedupeShotCharacters(
       ? `id:${cleanText(stored.id || stored.name, 200)}`
       : `name:${normalizeAlias(name)}`;
     if (!key || key === 'id:' || key === 'name:') continue;
-    const idx = out.findIndex((item) => item._dedupeKey === key);
+    // A reflection shares the viewer's identity, but has its own crop and actions.
+    const viewer = allowViewer && isViewpoint(raw);
+    const dedupeKey = viewer ? 'pov:' + key : key;
+    const idx = out.findIndex((item) => item._dedupeKey === dedupeKey);
     if (idx >= 0) {
       mergeFields(out[idx], raw);
       continue;
     }
-    if (allowViewer && !viewerIncluded && isViewpoint(raw)) viewerIncluded = true;
+    if (viewer && !viewerIncluded) viewerIncluded = true;
     else if (out.length >= limit + Number(viewerIncluded)) continue;
-    seen.add(key);
     out.push({
       ...raw,
       name: stored?.name || name,
-      _dedupeKey: key,
+      _dedupeKey: dedupeKey,
     });
   }
   return out.map(({ _dedupeKey, ...rest }) => rest);

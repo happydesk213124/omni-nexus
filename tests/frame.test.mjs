@@ -457,7 +457,8 @@ test('POV torso has its own lower center, respects placement mode and never disp
       assert.match(me.prompt,/head out of frame/);
       assert.doesNotMatch(me.prompt,/silver hair|red eyes|ponytail/);
       assert.match(other.prompt,/waving/);
-      assert.doesNotMatch(other.prompt+' '+plan.main,/slender|girl's|large breasts/);
+      assert.ok(tags(plan.main).includes("girl's pov"));
+      assert.doesNotMatch(other.prompt+' '+plan.main.replace("girl's pov",''),/slender|girl's|large breasts/);
     }
     const styled=await api.buildGenerationForShot({shot:{characters:[view('torso, pov'),actor]},roster,
       route:{preset:{positive:'oil painting, @ch1@'}}});
@@ -539,6 +540,59 @@ test('comic foreground stays in each panel and yields all six slots to regular a
   } finally { api.setConfig(initial); }
 });
 
+test('a POV viewer and their reflection keep separate frames and actions', async () => {
+  const initial=api.getConfig(), roster=[woman,man];
+  try {
+    api.setConfig({...initial,card:{...initial.card,pov_mode:true,frame_tags:true,nai_use_coords:false,
+      comic_coords:'ai_choice',person_tag_mode:'gender',person_tag_weight:1,character_max:3}});
+    assert.match(api.povHowTo(),/Mirrors or other reflections/);
+    const page={kind:'comic',comic_page:{cuts:[
+      {base:'office',characters:[{name:woman.name,frame:'torso, pov'},{name:man.name,frame:'upper'}]},
+      {base:'street',characters:[{name:woman.name,frame:'upper'}]},
+    ]}};
+    api.attachInlineComicPages([page]);
+    assert.equal((await api.buildComicGenerationForShot({shot:page,roster})).meta.person,'1girl, 1boy');
+    for (const frame of ['torso, pov','pov']) {
+      const characters=[{name:woman.name,frame,action:'trembling'}, {name:man.name,frame:'upper'},
+        {name:woman.name,frame:'upper',action:'reflection, smiling'}];
+      const comic={kind:'comic',comic_page:{cuts:[{base:'mirror',characters:structuredClone(characters)}]}};
+      api.attachInlineComicPages([comic]);
+      for (const plan of [await api.buildGenerationForShot({shot:{camera:'pov',characters},roster}),await api.buildComicGenerationForShot({shot:comic,roster})]) {
+        const separate=frame!=='pov';
+        assert.equal(plan.captions.length,separate?3:2);
+        const reflected=plan.captions.find(c=>c.prompt.includes('reflection')).prompt;
+        assert.match(reflected,/silver hair/);
+        assert.doesNotMatch(reflected,/trembling|head out of frame/);
+        if (separate) {
+          const viewer=plan.captions.find(c=>c.prompt.includes('head out of frame')).prompt;
+          assert.match(viewer,/trembling/);
+          assert.doesNotMatch(viewer,/reflection|silver hair/);
+        }
+        assert.equal(plan.meta.person,separate?'2girls, 1boy':'1girl, 1boy');
+      }
+    }
+  } finally { api.setConfig(initial); }
+});
+
+test("female POV camera tag stays in MAIN even without a torso slot", async () => {
+  const initial=api.getConfig(), roster=[woman,man];
+  try {
+    api.setConfig({...initial,card:{...initial.card,pov_mode:true,frame_tags:true}});
+    assert.match(api.povHowTo(),/female viewer.*"torso, pov"/);
+    assert.doesNotMatch(api.povHowTo(),/girl's pov/);
+    for (const frame of ['pov','hands, pov']) {
+      const characters=[{name:woman.name,frame},{name:man.name,frame:'upper'}];
+      const comic={kind:'comic',comic_page:{cuts:[{base:'office',characters:structuredClone(characters)}]}};
+      api.attachInlineComicPages([comic]);
+      for (const plan of [await api.buildGenerationForShot({shot:{camera:'pov',characters},roster}),await api.buildComicGenerationForShot({shot:comic,roster})]) {
+        assert.equal(plan.captions.length,1);
+        assert.equal(plan.main.match(/girl's pov/g)?.length,1,plan.main);
+        assert.doesNotMatch(plan.captions[0].prompt,/girl's pov/);
+      }
+    }
+  } finally { api.setConfig(initial); }
+});
+
 test('POV torso keeps breast tags and paired actions in its own illustration and comic caption', async () => {
   const initial = api.getConfig();
   try {
@@ -557,6 +611,8 @@ test('POV torso keeps breast tags and paired actions in its own illustration and
       for (const plan of [await api.buildGenerationForShot({shot:{camera:'pov',characters},roster}), await api.buildComicGenerationForShot({shot:comic,roster})]) {
         const pov = plan.captions.find(c=>c.prompt.includes('head out of frame')).prompt;
         assert.equal(tags(pov)[0],'girl',pov);
+        assert.match(plan.main,/girl's pov/);
+        assert.doesNotMatch(pov,/girl's pov/);
         assert.ok(has(pov,'2::no hair::','head out of frame'),pov);
         assert.doesNotMatch(plan.main,/no hair/);
         assert.doesNotMatch(plan.captions.find(c=>c.prompt!==pov).prompt,/no hair/);
@@ -582,6 +638,7 @@ test('illustration and comic both bind POV clothing to the viewer and face state
       assert.equal(plan.captions.length,2);
       const viewer=plan.captions[plan.use_coords?0:1].prompt, other=plan.captions[plan.use_coords?1:0].prompt;
       assert.equal(tags(viewer)[0],'boy',viewer);
+      assert.doesNotMatch(plan.main,/girl's pov/);
       assert.doesNotMatch(viewer,/no hair/);
       assert.doesNotMatch(plan.main,/muscular|topless|jeans|blue shirt|wristwatch/);
       assert.match(plan.main,/1girl, 1boy/);
@@ -987,6 +1044,31 @@ test('look resolves within the visible cast of each shot and panel, only when en
   } finally { api.setConfig(initial); }
 });
 
+test('POV natural anchors camera height and tilt only when descriptions are enabled', async () => {
+  const card={...api.getConfig().card,pov_mode:true,pov_ratio:50,comic_gen:'on',comic_gen_ratio:50,
+    comic_llm_batch:'with_main',comic_natural_supplement:false};
+  const rules=(natural_base,extra={},inline=false)=>api.taggerRules({...card,natural_base,...extra},{imageMin:1,imageMax:1,inline});
+  const example='The camera sits well below the standing man, tilted sharply upward.';
+  for(const inline of [false,true]){
+    const detailed=await rules('detailed',{comic_natural_supplement:true},inline);
+    assert.equal(detailed.split(example).length,2);
+    assert.match(detailed,/above.*downward/);
+    assert.match(detailed,/by position or role/);
+    const short=await rules('short',{},inline);
+    assert.match(short,/6–20 words/);
+    assert.match(short,/camera.*below/i);
+    assert.ok(!short.includes(example));
+    const mixed=await rules('short',{comic_natural_supplement:true},inline);
+    assert.match(mixed,/Short shot example/);
+    assert.match(mixed,/Detailed cuts\[\]\.natural example/);
+    assert.ok(!(await rules('off',{},inline)).includes(example));
+    assert.ok(!(await rules('detailed',{pov_ratio:0},inline)).includes(example));
+    assert.ok((await rules('off',{comic_natural_supplement:true},inline)).includes(example));
+  }
+  assert.ok(api.comicPovHowTo(true).includes(example));
+  assert.ok(!api.comicPovHowTo(false).includes(example));
+});
+
 test('scene descriptions and gaze instructions follow the selected modes', async () => {
   for (const look_key of [false,true]) {
     const rules = await api.taggerRules({...api.getConfig().card, natural_base:'detailed', look_key}, {imageMin:1,imageMax:1, inline:look_key});
@@ -1099,6 +1181,7 @@ test('POV prompts keep an invisible viewer in the local cast even at a one-perso
     }
     assert.match(api.comicPovHowTo(), /tongue: "tongue, pov".*viewer.*tongue/);
     for (const instructions of [api.povHowTo(), api.comicPovHowTo()]) {
+      assert.match(instructions,/own breasts are visible or directly involved in the action, always include "torso" in her frame/);
       assert.match(instructions, /"mouth, pov".*mouth#sucking candy/);
       assert.match(instructions, /"tongue, pov".*tongue#licking ice cream/);
       assert.match(instructions, /separate.*hand/i);

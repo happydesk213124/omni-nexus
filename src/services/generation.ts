@@ -15,7 +15,7 @@ import { insertCharacterPlaceholders } from '../domain/prompt/character-placehol
  */
 
 import { QUALITY_TAGS, UC_PRESETS } from '../config/defaults';
-import { weightLocationTags } from '../domain/prompt/location-weight';
+import { sceneLocation } from '../domain/prompt/location-weight';
 import { normalizeFocusCharacterMode, normalizeFocusPromptMode, normalizeFocusWeight, normalizeNaturalBaseMode } from '../config/schema';
 import { API_URL, GLOBAL_SCOPE, IMAGE_KEY, charRefScopeForCharacter, normalizeCharRefScope } from '../core/constants';
 import { dbg } from '../core/debug';
@@ -25,6 +25,7 @@ import {
   cleanText,
   extractPreset,
   joinTags,
+  normalizeAlias,
   splitTagTokens,
   toInt,
   toOptionalFloat,
@@ -225,6 +226,12 @@ export interface ShotArgs {
   presetId?: string;
 }
 
+// Keep the camera cue in the scene even when the viewer has a separate caption.
+function femalePovTag(viewer: ShotCharacter, stored: CharacterInput | null): string {
+  const gender = stored && resolveCostumeWear(stored, viewer.costume, stored.active_costume).gender;
+  return resolveCharacterGender(viewer, gender ? { ...stored, gender } : stored) === 'f' ? "girl's pov" : '';
+}
+
 /** Bind a ref to this roster row only — never fall back session ↔ global. */
 function charRefScopeForStored(stored: CharacterInput | null, sessionId: string): string | undefined {
   if (!stored) return undefined;
@@ -341,7 +348,7 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
     setup = lockedSetup;
   } else {
     // The scene's own tags too: what happens below the waist is said only with someone's hips in the picture.
-    setup = sceneActsInView(joinTags(shot.camera, situation, shot.place, shot.action), views);
+    setup = sceneActsInView(joinTags(shot.camera, situation, shot.action), views);
   }
   if (!lockedSetup && !povOn) setup = withoutPovTags(setup);
   const naturalMode = normalizeNaturalBaseMode(card.natural_base);
@@ -351,9 +358,10 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   let fixedNeg = '';
   // Cut foreign person-count tags from body, then prepend our ONE wrapped block.
   // joinTags must not split N::1girl, 1boy:: (see splitTagTokens).
-  const location = weightLocationTags(shot.location, card.location_tag_weight);
+  const location = sceneLocation(shot.location, sceneActsInView(shot.place, views), card.location_tag_weight);
   // Not part of `setup`: a reroll is handed the saved setup back, and these are made again from the shot each time.
-  let body = joinTags(stylePos, location, natural, povCamera(setup, viewerTags), torso ? 'pov' : viewerTags, fixedPos);
+  const cameraTag = viewers[0] ? femalePovTag(viewers[0], storedOf(viewers[0])) : '';
+  let body = joinTags(stylePos, location.weighted, natural, povCamera(location.withoutSharedTags(setup), viewerTags), torso ? 'pov' : viewerTags, cameraTag, fixedPos);
   if (personMode !== 'off') {
     body = stripPersonCountTags(body);
     setup = stripPersonCountTags(setup);
@@ -545,6 +553,11 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
   const n = Math.max(1, slots.length);
   // Count only allocated captions, once per person across panels.
   const cast = dedupeShotCharacters(slots, roster, 6);
+  // A reflection counts twice only when both versions occupy slots in the same panel.
+  const identity = (actor: ShotCharacter) => storedOf(actor)?.id || normalizeAlias(storedOf(actor)?.name || actor.name);
+  const reflected = [...torsos.keys()].filter(viewer => ordinary.some(actor =>
+    cutOf.get(actor) === cutOf.get(viewer) && identity(actor) === identity(viewer)));
+  cast.push(...dedupeShotCharacters(reflected, roster, 6));
   const personMode = normalizePersonTagMode(card.person_tag_mode, card.auto_person_tags);
   const person = emphasizePersonTags(
     personCountTagsForShot(cast, roster, personMode, null, card.person_tag_solo),
@@ -565,6 +578,7 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
   stylePos = stripSpokenBubbleSuppression(stylePos);
   styleNeg = stripComicKomaFromUc(styleNeg);
   const koma = Math.max(1, Math.min(6, Math.floor(Number(page.koma) || slots.length || 1)));
+  const location = sceneLocation(page.location || shot.location, shot.place, card.location_tag_weight);
   // Each cut's line, with what the application knows of it: the framing its people are in (a cut whose people carry
   // frames has no `close-up` written by the model any more) and the hands of its viewpoint person.
   const cutLines = cuts.map((cut, index) => {
@@ -581,9 +595,10 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
     const candidates = minor ? [] : (references[index] ?? []).map(({ stored, actor }) =>
       penisTags(resolveCostumeWear(stored, actor?.costume, stored.active_costume).penis_size)).filter(Boolean);
     const detail = candidates.length === 1 ? candidates[0] : '';
-    let base = overShoulder(cut.base) ? withoutPovTags(cut.base) : cut.base;
+    let base = location.withoutSharedTags(overShoulder(cut.base) ? withoutPovTags(cut.base) : cut.base);
     if (detail) base = joinTags(...splitTagTokens(base).filter(tag => !/^penis$/i.test(tag)), detail);
-    return { ...originalCuts[index]!, base: joinTags(framing, povCamera(base, pov), pov) };
+    const cameraTag = viewer ? femalePovTag(viewer, storedOf(viewer)) : '';
+    return { ...originalCuts[index]!, base: joinTags(framing, povCamera(base, pov), pov, cameraTag) };
   });
   const layout = stripComicStyleWords(cutLines.length
     ? synthesizeLayout(cutLines, card.comic_natural_supplement === true)
@@ -593,10 +608,9 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
   const lead = cleanText(card.fixed_prompt_prefix, 8000);
   const trail = cleanText(card.fixed_prompt_suffix, 8000);
   // Author note is comic-LLM instruction only (callComicLlm). NAI main uses prefix/suffix.
-  const location = weightLocationTags(page.location || shot.location, card.location_tag_weight);
   let body = joinTags(
     stylePos,
-    location,
+    location.weighted,
     `${koma}koma`,
     layout,
   );
