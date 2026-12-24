@@ -3853,8 +3853,11 @@ function rowHtml(row) {
     + (demo ? `<div class="exp${fresh === row.id ? ' fresh' : ''}"><div class="demo${demo.still ? ' still' : ''}">${demoHtml(demo)}</div></div>` : '')
     + (kidsOn ? `<div class="kids${fresh === row.id ? ' fresh' : ''}">${row.kids.filter(seen).map(rowHtml).join('')}</div>` : '');
 }
+function advancedRows(sec) {
+  return V.liteMode && sec === kinds ? [] : (sec.adv || []);
+}
 function sectionHtml(sec) {
-  const open = OPEN.has(sec.key), rows = (sec.rows || []).filter(seen), adv = (sec.adv || []).filter(seen);
+  const open = OPEN.has(sec.key), rows = (sec.rows || []).filter(seen), adv = advancedRows(sec).filter(seen);
   if (!rows.length && !adv.length) return '';
   // A bare section is its rows alone: no heading, no card (외형's costume card is a card of its own).
   if (sec.bare) return `<section id="${sec.key}" class="bare">${rows.map(rowHtml).join('')}</section>`;
@@ -4013,7 +4016,7 @@ function searchHtml() {
     walk(row.kids, area, sec, adv);
   });
   const places = Object.entries(AREAS).filter(([, area]) => !area.chat && `${area.name} ${area.old || ''}`.toLowerCase().includes(words));
-  for (const [id, area] of Object.entries(AREAS)) for (const sec of area.sections || []) { walk(sec.rows, id, sec, false); walk(sec.adv, id, sec, true); }
+  for (const [id, area] of Object.entries(AREAS)) for (const sec of area.sections || []) { walk(sec.rows, id, sec, false); walk(advancedRows(sec), id, sec, true); }
   for (const [key, def] of Object.entries(SHEETS)) if (def.name) (def.tabs || [def]).forEach((tab, at) => (tab.sections || []).forEach(sec => {
     const before = hits.length; walk(sec.rows, key, sec, false); walk(sec.adv, key, sec, true);
     for (const found of hits.splice(before)) inSheets.push([...found, at, def, tab]);
