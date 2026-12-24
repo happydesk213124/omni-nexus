@@ -418,6 +418,7 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
     if (raw == null || raw === '') return fallback;
     return raw === true || raw === 'true' || raw === 1 || raw === '1' || raw === 'on';
   };
+  card.lite_mode = flagOn(card.lite_mode, false);
   card.underwear_enabled = flagOn(card.underwear_enabled, false);
   card.look_key = flagOn(card.look_key, false);
   card.nai5_first = flagOn(card.nai5_first, false);

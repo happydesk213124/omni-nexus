@@ -651,6 +651,9 @@ export async function updateSettings(patch: Record<string, unknown>): Promise<Ap
     if (key in payload) (cfg as Record<string, unknown>)[key] = payload[key];
   }
   // A credential status must reflect a completed write, including deletion failures.
+  // UI saves replace cfg.card in place. Notify the same runtime consumers as import and reset.
+  if (['power','lite_mode','stream_inline_tags','stream_inline_autogen','stream_lines_enabled','stream_keywords_enabled']
+    .some(key=>key in card)) setConfig(cfg);
   const attemptedLlm = cfg.llm, attemptedRoles = cfg.llm_roles;
   try {
     await saveConfig({ flush: saveServiceAccount });

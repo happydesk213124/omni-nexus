@@ -1,3 +1,4 @@
+import { getConfig } from './context';
 import { dbg } from '../core/debug';
 import { risuHost } from '../core/host';
 import { noteChatOutput } from './tts-context';
@@ -22,6 +23,7 @@ let registered: Promise<void> | null = null, delivered: Promise<unknown> = Promi
 const report = (error: unknown): void => { dbg('chat-output.listener', { message: String((error as Error)?.message || error) }, 'warn'); };
 
 function deliver(arg: ChatOutputListenerArg): void {
+  if(getConfig().card.power===false)return;
   // Before anyone reads the chat again: the reply is saved, and the bot Risu just handed over is the open one.
   try { noteChatOutput(arg); } catch (error) { report(error); }
   // The reply's hold of its bot has only the reply's last work left to serve.
@@ -34,6 +36,20 @@ function deliver(arg: ChatOutputListenerArg): void {
 export function addChatOutputListener(fn: Listener): Promise<void> {
   publish();
   listeners.add(fn);
+  return syncChatPower();
+}
+
+export async function syncChatPower(): Promise<void> {
+  if(!listeners.size)return;
+  if(getConfig().card.power===false){
+    if(registered && risuHost()?.removeRisuChatListener){
+      await registered.catch(()=>{});
+      if(getConfig().card.power!==false)return;
+      registered=null;
+      await risuHost()?.removeRisuChatListener?.('output',deliver);
+    }
+    return;
+  }
   const host = risuHost();
   if (typeof host?.addRisuChatListener !== 'function') return Promise.resolve();
   return registered ??= Promise.resolve(host.addRisuChatListener('output', deliver)).catch(error => { registered = null; throw error; });

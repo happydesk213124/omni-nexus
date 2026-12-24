@@ -610,7 +610,7 @@ export async function createJob(request: IncomingRequest): Promise<ApiResult> {
   // 폴더 공통 태그 are read once here: the job itself joins them without waiting (its streaming blocks take turns).
   await readFolders().catch(() => undefined);
   const card = getConfig().card || {};
-  if (!card.power && !request.force) throw new Error('Power가 OFF 상태입니다.');
+  if (card.power === false) throw new Error('Power가 OFF 상태입니다.');
   const nai = getConfig().nai;
   if (imageBackendKind(nai) !== 'comfy' && !naiHasAnyToken(nai)) {
     return {

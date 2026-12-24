@@ -11095,7 +11095,7 @@ const VENDOR_DT_FN_PATCH =
     return [];
   }
   function nxScrollHoldOn() {
-    return t.backendSettings?.card?.scroll_hold === !0;
+    return globalThis.__OMNI_CARD_NOW__?.()?.power !== false && t.backendSettings?.card?.scroll_hold === !0;
   }
   function nxBindLiveSettings() {
     const shell = document.getElementById("nx-shell");
@@ -15694,8 +15694,7 @@ const VENDOR_CHAT_OUTPUT_BOOT_PATCH =
       }
       if (typeof k.addRisuScriptHandler == "function") {
         try {
-          await k.addRisuScriptHandler("output", onScriptOutput);
-          t._scriptOutputReady = !0;
+          await nxSyncStreamHook(globalThis.__OMNI_CARD_NOW__?.() || t.backendSettings?.card || {});
           y("info", "scriptOutput.ready", "output listener (hash relink + 500c/4s snap)");
         } catch (err) {
           y("warn", "scriptOutput.init", z(err?.message || err));
@@ -15709,7 +15708,7 @@ const VENDOR_CHAT_OUTPUT_BOOT_PATCH =
 const VENDOR_CHAT_OUTPUT_UNLOAD_NEEDLE =
   `await D("removeAfter", () => k.removeRisuReplacer?.("afterRequest", _t), null);`;
 const VENDOR_CHAT_OUTPUT_UNLOAD_PATCH =
-  `await D("removeScriptOutput", () => t._scriptOutputReady ? k.removeRisuScriptHandler?.("output", onScriptOutput) : null, null), await D("removeChatOutput", () => t._chatOutputReady ? (globalThis.__OMNI_CHAT_OUTPUT__ ? globalThis.__OMNI_CHAT_OUTPUT__.remove(onChatOutput) : k.removeRisuChatListener?.("output", onChatOutput)) : null, null), await D("removeAfter", () => k.removeRisuReplacer?.("afterRequest", _t), null);`;
+  `nxDisarmSignal(); await D("removeScriptOutput", () => t._scriptOutputReady ? k.removeRisuScriptHandler?.("output", onScriptOutput) : null, null), await D("removeChatOutput", () => t._chatOutputReady ? (globalThis.__OMNI_CHAT_OUTPUT__ ? globalThis.__OMNI_CHAT_OUTPUT__.remove(onChatOutput) : k.removeRisuChatListener?.("output", onChatOutput)) : null, null), await D("removeAfter", () => k.removeRisuReplacer?.("afterRequest", _t), null);`;
 
 /**
  * On select/rebind: retarget in-flight job save-hash when finished DOM matches (≥60%).
@@ -19036,7 +19035,7 @@ const loadVendorUi = (): string => {
     }
     assertOnce(out, 'VCUp.noteImagePressUp(t._imagePressDowns)', 'pointerup releases one press slot');
     assertOnce(out, 'select id="nx-toast-anchor"', 'toast position select landed');
-    assertOnce(out, 'function nxScrollHoldOn() {\n    return t.backendSettings?.card?.scroll_hold === !0;\n  }', 'chat scroll hold follows dashboard');
+    assertOnce(out, 'function nxScrollHoldOn() {\n    return globalThis.__OMNI_CARD_NOW__?.()?.power !== false && t.backendSettings?.card?.scroll_hold === !0;\n  }', 'chat scroll hold follows dashboard');
     assertOnce(out, 'label[data-nx-help-id="nx-scroll-hold"]{display:flex}', 'scroll hold toggle visible');
     assertOnce(out, 'function nxBindLiveSettings()', 'settings live-save bind landed');
     assertOnce(out, 't._runFieldImageAutotag = async (a) => {', 'field image paste runs autotag');

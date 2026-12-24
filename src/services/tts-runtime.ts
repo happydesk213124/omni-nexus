@@ -1,3 +1,4 @@
+import { getConfig as powerConfig } from '../services/context';
 import type { TtsCharacter, TtsSegment, TtsSettings } from '../core/tts-types';
 import { TtsQueue } from '../domain/tts/queue';
 import { accentCue, baseTone } from '../domain/tts/accent';
@@ -161,6 +162,7 @@ export class OmniTtsRuntime {
     return result;
   }
   private async changed(): Promise<void> {
+    if (powerConfig().card.power===false || powerConfig().card.lite_mode) { this.queue.cancelPending(); this.stop(); return; }
     const s = ttsData().settings;
     // Irodori's server makes one line at a time unless it was set up for more: requests past that only wait in its queue.
     const slots = s.engine === 'qwen3' ? s.qwen3.concurrency : s.engine === 'voicevox' ? s.voicevox.concurrency : s.engine === 'irodori' ? s.irodori.concurrency : s.engine === 'gemini' ? s.gemini.concurrency : s.engine === 'elevenlabs' ? s.eleven.concurrency : s.concurrency;
@@ -225,7 +227,7 @@ export class OmniTtsRuntime {
   async play(requests: TtsRequest[], index: number, reservation?: number): Promise<void> {
     await this.init();
     if (reservation !== undefined && reservation !== this.intent) return;
-    if (!ttsData().settings.enabled) return;
+    if (powerConfig().card.power===false || powerConfig().card.lite_mode || !ttsData().settings.enabled) return;
     const request = requests[index];
     if (!request || !this.eligible(request)) return;
     this.setContext(request.context);

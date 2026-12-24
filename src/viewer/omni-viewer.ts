@@ -39,7 +39,7 @@ import { chatNoteSessionId, getSessionAuthorNote } from '../services/session-aut
 import { replyPlace } from '../storage/viewer-places';
 import { botFrom, botReadEpoch, heldBot, holdBot } from '../storage/current-bot';
 import { currentTtsContext, replyStreamingNow, type TtsChatContext } from '../services/tts-context';
-import { getConfig } from '../services/context';
+import { getConfig,onConfigChange } from '../services/context';
 import { addChatOutputListener } from '../services/chat-output';
 import { omniTts, type TtsRequest } from '../services/tts-runtime';
 import { emotionData, loadEmotionData } from '../storage/emotion-store';
@@ -2685,6 +2685,7 @@ async function openAt(index: number): Promise<void> {
 }
 /** `from`: 'resume' where the reader left this chat, 'center' at the message in the middle of the chat screen. */
 export async function openViewer(from: ViewerFrom = 'resume'): Promise<void> {
+  if(!viewerAllowed())return;
   const host = risuHost();
   if (open || opening || !host?.getRootDocument) return;
   opening = true;
@@ -2817,11 +2818,14 @@ export const viewerOpen = (): boolean => open;
  * Off (감정 에셋 or 자동 생성 off), nothing is read.
  */
 let aheadTimer: ReturnType<typeof setTimeout> | undefined;
+const viewerAllowed=()=>getConfig().card.power!==false && !getConfig().card.lite_mode;
 function scheduleAhead(): void {
+  if(!viewerAllowed())return;
   clearTimeout(aheadTimer);
   aheadTimer = setTimeout(() => void ahead().catch(error => dbg('viewer.ahead', { message: String(error) }, 'warn')), 5000);
 }
 async function ahead(): Promise<void> {
+  if(!viewerAllowed())return;
   if (Reflect.get(globalThis, '__OMNI_REPLY_STREAMING__')?.() === true) { scheduleAhead(); return; }
   const settings = (await loadEmotionData()).settings;
   if (!settings.enabled || !settings.autoGenerate) return;
@@ -2858,8 +2862,14 @@ export async function installOmniViewer(): Promise<void> {
   const toggle = (from: ViewerFrom) => void (open ? closeViewer() : openViewer(from)).catch(error => dbg('viewer.toggle', { message: String(error) }, 'warn'));
   // 바로가기 (shortcuts.ts), each as its switch says; switched in 뷰어 settings, its button goes up or down at once.
   await loadViewerPrefs().catch(() => null);
-  await syncViewerShortcuts(host, toggle);
-  subscribeViewerPrefs(() => void syncViewerShortcuts(host, toggle));
+  let allowed=viewerAllowed();
+  await syncViewerShortcuts(host, toggle,allowed);
+  subscribeViewerPrefs(() => void syncViewerShortcuts(host, toggle,allowed));
+  onConfigChange(()=>{
+    if(allowed===viewerAllowed())return;
+    allowed=viewerAllowed();
+    void syncViewerShortcuts(host,toggle,allowed);
+  });
   Reflect.set(globalThis, '__OMNI_STREAM_TICK__', onStreamTick);
   // Kept whether or not the viewer is open (hand): one opened during the stream shows what is done already.
   Reflect.set(globalThis, '__OMNI_VIEWER_PREVIEW__', (p: PreviewSlot) => { hand(p); void onPreview(p).catch(error => dbg('viewer.preview', { message: String(error) }, 'warn')); });

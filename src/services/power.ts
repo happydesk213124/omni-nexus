@@ -1,0 +1,64 @@
+import { getConfig, onConfigChange } from './context';
+import { requestJobStop } from './jobs';
+import { omniSound } from './sound-runtime';
+import { omniTts } from './tts-runtime';
+import { closeViewer } from '../viewer/omni-viewer';
+import { risuHost, writeHostDatabase } from '../core/host';
+import { blockedModule } from '../core/module-power';
+import { psGet, psSet } from '../storage/device-store';
+import { serializeModuleWrite } from '../storage/module-write';
+import { dbg } from '../core/debug';
+import { powerChatInputs } from './host-input';
+import { syncChatPower } from './chat-output';
+
+const suspended='omni.power.suspended.v1';
+async function syncModules():Promise<void>{
+  const host=risuHost();
+  if(!host?.getDatabase)return;
+  const old=await psGet(suspended);
+  const saved=Array.isArray(old)?old.filter((id):id is string=>typeof id==='string'&&blockedModule(id,'off')):[];
+  const card=getConfig().card;
+  if(card.power!==false && !card.lite_mode && !saved.length)return;
+  const db=await host.getDatabase(['enabledModules']);
+  if(!Array.isArray(db?.enabledModules))return;
+  const before=db.enabledModules;
+  const all=[...before,...saved.filter(id=>!before.includes(id))];
+  const next=all.filter(id=>!blockedModule(id));
+  const held=all.filter(id=>blockedModule(id));
+  // Keep a recovery record before touching the host. Never save a copy of unrelated module choices.
+  if(held.length)await psSet(suspended,[...new Set([...saved,...held])]);
+  if(JSON.stringify(before)!==JSON.stringify(next))await writeHostDatabase({enabledModules:next});
+  await psSet(suspended,held);
+}
+
+export function installPower():void{
+  let last='', previous='';
+  const fail=(e:unknown)=>dbg('power.sync',{message:String(e)},'warn');
+  const sync=()=>{
+    const c=getConfig().card;
+    const mode=c.power===false?'off':c.lite_mode?'lite':'full';
+    const key=JSON.stringify([mode,c.stream_inline_tags,c.stream_inline_autogen,c.stream_lines_enabled,c.stream_keywords_enabled]);
+    if(last===key)return;
+    last=key;
+    const hook=Reflect.get(globalThis,'__OMNI_SYNC_STREAM__');
+    if(typeof hook==='function')void Promise.resolve(hook(c)).catch(fail);
+    const taps=Reflect.get(globalThis,'__OMNI_WAIT_TAPS__');
+    if(taps?.sync)void Promise.resolve(taps.sync()).catch(fail);
+    if(mode===previous)return;
+    if(previous && previous!=='off')void requestJobStop().catch(fail);
+    previous=mode;
+    powerChatInputs(mode!=='off');
+    void syncChatPower().catch(fail);
+    omniTts.refreshModule();
+    if(mode!=='full'){
+      omniTts.stop();
+      omniSound.player.stopBgm();
+      omniSound.player.stopSfx();
+      void closeViewer().catch(fail);
+    }
+    void serializeModuleWrite(syncModules).catch(fail);
+  };
+  Reflect.set(globalThis,'__OMNI_CARD_NOW__',()=>getConfig().card);
+  onConfigChange(sync);
+  sync();
+}

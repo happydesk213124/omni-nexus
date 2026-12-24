@@ -1,3 +1,4 @@
+import { allowedPatch } from './module-power';
 /**
  * Typed access to the Risu host object.
  *
@@ -112,6 +113,7 @@ let databaseWrites = 0;
 /** How many database writes we have made: what was read before the last one is older than it. */
 export function hostDatabaseWrites(): number { return databaseWrites; }
 export async function writeHostDatabase(patch: Record<string, unknown>): Promise<void> {
+  patch = allowedPatch(patch);
   const host = risuHost();
   databaseWrites++;
   const lite = host?.setDatabaseLite, full = host?.setDatabase;

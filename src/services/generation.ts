@@ -1,3 +1,4 @@
+import { directShot } from '../domain/prompt/lite';
 import { framedCaption } from '../domain/character/framed-caption';
 import { layers } from '../domain/character/underwear';
 import { insertCharacterPlaceholders } from '../domain/prompt/character-placeholders';
@@ -304,8 +305,9 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   const card = cardWithPreset(getConfig().card, args.presetId);
   const nai = getConfig().nai;
   const charMax = characterMaxLimit(card);
-  const povOn = !overShoulder(shot.camera);
-  const cast = oneViewpoint(dedupeShotCharacters(shot.characters || [], roster, charMax, povOn), povOn);
+  const direct = directShot(shot);
+  const povOn = !direct && !overShoulder(shot.camera);
+  const cast = direct ? (shot.characters || []).slice(0,charMax) : oneViewpoint(dedupeShotCharacters(shot.characters || [], roster, charMax, povOn), povOn);
   const viewers = povOn ? cast.filter(isViewpoint) : [];
   const chars = viewers.length ? cast.filter(char => !viewers.includes(char)) : cast;
   const torso = chars.length && chars.length < charMax && imageBackendKind(nai) !== 'comfy'
@@ -322,7 +324,7 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   const n = Math.max(1, chars.length);
   const personMode = normalizePersonTagMode(card.person_tag_mode, card.auto_person_tags);
   // Only source of person-count tags: cast count (or solo), optionally wrapped N::…::
-  const person = emphasizePersonTags(
+  const person = direct ? '' : emphasizePersonTags(
     personCountTagsForShot(torso ? [...chars, torso] : chars, roster, personMode, null, card.person_tag_solo),
     card.person_tag_weight,
   );
@@ -363,7 +365,10 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   const cameraTag = viewers[0] ? femalePovTag(viewers[0], storedOf(viewers[0])) : '';
   const sceneTags = cameraTag ? povCutaway(setup, frameOf(viewers[0]?.frame)) : setup;
   let body = joinTags(stylePos, location.weighted, natural, povCamera(location.withoutSharedTags(sceneTags), viewerTags), torso ? 'pov' : viewerTags, cameraTag, fixedPos);
-  if (personMode !== 'off') {
+  if (direct) {
+    setup = lockedSetup || String(shot.main);
+    body = joinTags(stylePos, setup, fixedPos);
+  } else if (personMode !== 'off') {
     body = stripPersonCountTags(body);
     setup = stripPersonCountTags(setup);
   }
@@ -402,7 +407,7 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
     const stored = name ? resolveCharacter(name, roster) : null;
     const view = views[idx] ?? null;
     const actor = card.look_key ? withGaze(char, cast, viewers, storedOf, who => views[chars.indexOf(who)] ?? null) : char;
-    const prompt = framedCaption(stored, actor, view, decideFrame(char.frame).decided, { ...card, beside_minor: minor });
+    const prompt = direct ? (minor ? withoutExposureTags(cleanText(char.tags)) : cleanText(char.tags)) : framedCaption(stored, actor, view, decideFrame(char.frame).decided, { ...card, beside_minor: minor });
     const uc = cleanText(char.negative);
     const taggedX = readNaiCoord(char.center_x);
     const taggedY = readNaiCoord(char.center_y);
@@ -428,7 +433,7 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   const focusMode = normalizeFocusCharacterMode(card.focus_character);
   const focusPrompt = normalizeFocusPromptMode(card.focus_prompt);
   let appliedFocus: unknown = shot.focus;
-  if (focusMode !== 'off') {
+  if (!direct && focusMode !== 'off') {
     let focusIdxs: number[] = [];
     if (focusPrompt === 'manual' && (focusMode === 'female' || focusMode === 'male')) {
       focusIdxs = manualFocusIndexesByGender(chars, roster, focusMode);
@@ -697,7 +702,7 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
 }
 
 export function isComicShot(shot: TaggedShot | null | undefined): boolean {
-  return normalizeShotKind(shot?.kind) === 'comic';
+  return !(shot && directShot(shot)) && normalizeShotKind(shot?.kind) === 'comic';
 }
 
 /**
@@ -727,6 +732,7 @@ export async function generateImage(
   shotAspect?: unknown,
   opts?: { useShotAspect?: boolean },
 ): Promise<GeneratedImage> {
+  if(getConfig().card.power===false) throw new Error('Omni Nexus 전원이 꺼져 있어요.');
   const ruled = withTagRules(request);
   // Rule metadata belongs to the shot, never to a provider or its replay payload.
   const plan = { ...ruled, captions: ruled.captions.map(({ ruleContext, ...caption }) => caption) };

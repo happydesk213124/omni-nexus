@@ -21,13 +21,13 @@ export const SHORTCUT_LOOK: Record<ViewerFrom, { label: string; emoji: string }>
 const shown = new Set<string>();
 let pass: Promise<void> = Promise.resolve();
 /** Every button as its switch says: put up when on, taken down when off. One pass at a time, so a quick on-off-on ends on. */
-export function syncViewerShortcuts(host: RisuHost, open: (from: ViewerFrom) => void): Promise<void> {
+export function syncViewerShortcuts(host: RisuHost, open: (from: ViewerFrom) => void, enabled=true): Promise<void> {
   pass = pass.then(async () => {
     const prefs = viewerPrefs();
     for (const { pref, id, location, from } of VIEWER_SHORTCUTS) {
-      if (prefs[pref] === shown.has(id)) continue;
+      if ((enabled && prefs[pref]) === shown.has(id)) continue;
       try {
-        if (prefs[pref]) {
+        if (enabled && prefs[pref]) {
           if (typeof host.registerButton !== 'function') continue;
           const { label, emoji } = SHORTCUT_LOOK[from];
           const chat = location === 'chat';

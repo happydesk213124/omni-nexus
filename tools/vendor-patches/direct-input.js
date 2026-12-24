@@ -2,7 +2,7 @@
 // knows its owner. Keep card IDs live: browsing history can change them.
 function nxBindChatControls(input,doc,start,finish,cancel) {
   const stops=[];
-  const blocked=ev=>t.unloading||t.uiOpen||t._hostChromeBlocked||t._nxHostInspectOpen||
+  const blocked=ev=>globalThis.__OMNI_CARD_NOW__?.()?.power===false||t.unloading||t.uiOpen||t._hostChromeBlocked||t._nxHostInspectOpen||
     globalThis.__OMNI_VIEWER_COVERS__?.(ev.clientX,ev.clientY);
   const click=(node,fn)=>input.listen(node,'click',ev=>{
     if(!blocked(ev))return fn(ev);

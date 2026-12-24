@@ -327,6 +327,7 @@ const HOOKS = {
     setupSeen = false;
     if (kept.tipDone) V.tipDone = true;
     V.power = read('card.power') !== false;
+    V.liteMode = read('card.lite_mode') === true;
     V.theme = shown(THEME);
     V.tint = String(read('card.ui_tint') || 'gold');
     atHome = true;
@@ -335,7 +336,7 @@ const HOOKS = {
   },
   changed(id: string, value: unknown): void {
     if (id === 'tipDone') { kept.tipDone = true; void psSet(UI2_KEY, kept).catch(() => { /* the hint comes back next time: nothing is lost */ }); return; }
-    if (id === 'power') { void write('card.power', !!value); return; }
+    if (id === 'power' || id === 'liteMode') { void write(id === 'power' ? 'card.power' : 'card.lite_mode', !!value).then(()=>api?.redraw()); return; }
     if (id === 'tint') { void write('card.ui_tint', String(value)); return; }
     // 그림 태그 만들기 › 답장에 같이 생성: the reply carries its tags, so 답장 쓰는 중에 미리 그리기 (the side model asked
     // every few lines) would draw them twice. It is switched off, and said; it can still be switched on again.

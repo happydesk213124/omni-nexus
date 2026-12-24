@@ -5,6 +5,7 @@ import { dbg } from '../core/debug';
 import { risuHost } from '../core/host';
 import { cleanText, sessionIdHash, stripCbs, writeSessionId } from '../core/util/text';
 import { characterTriggers } from '../domain/character/roster';
+import { liteRoster } from '../domain/prompt/lite';
 import { propLabel, ensureCostumes } from '../domain/character/costume';
 import { characterHasAppearance, formatWearStateForPrompt } from '../domain/character/tags';
 import { comicGenOn } from '../domain/comic/kind';
@@ -16,7 +17,7 @@ import { authorNoteSystemContent } from '../domain/tagging/session-note';
 import { isOwnLlmRequest } from '../providers/llm/own-requests';
 import { auditCues, lastCueAudit } from './cue-audit';
 import { loadTaggerRoster } from './characters';
-import { getConfig } from './context';
+import { getConfig,onConfigChange } from './context';
 import { loadEmotionData } from '../storage/emotion-store';
 import { botReadEpoch, holdBot, holdReplyBot, keepBot, readOpenBot, type Bot } from '../storage/current-bot';
 import { fetchHostLorebookEntries } from './lorefilter';
@@ -101,6 +102,15 @@ export async function inlineTagRules(mainNote: string | string[] | null = null):
   const withMain = comicGenOn(card) && normalizeComicGenRatio(card.comic_gen_ratio) > 0 && effectiveComicLlmBatch(card) === 'with_main';
   const comicNote = withMain ? cleanText(card.comic_author_note, 8000) : '';
   // Only with costumes on is the list (and its numbers) in the prompt to name one by.
+  if (card.lite_mode) {
+    const mark = (key:string)=>inlineTag(inlineBracket(card.stream_tag_bracket), key);
+    return [
+      INLINE_RULES_MARK,
+      `Keep the story full length. Add ${min}–${max} images on their own lines after the moments shown. Number from 1: ${mark('inx1')}{shot JSON}${mark('/inx1')}. Match closing numbers. No markdown.`,
+      await taggerRules(card,{imageMin:min,imageMax:max,inline:true}),
+      authorNoteSystemContent("Global Author's Note",await getPrompt('global_author_note')),
+    ].filter(Boolean).map(s=>stripCbs(s)).join('\n\n');
+  }
   const emotion = (await loadEmotionData().catch(() => null))?.settings;
   const costumeCues = card.costume === true && emotion?.costumes === true;
   return [
@@ -179,7 +189,8 @@ export async function inlineTagState(scope: InlineScope): Promise<string> {
   roster = [...roster.filter(char => char.persona_active), ...roster.filter(char => !char.persona_active)];
   const withCostumes = getConfig().card?.costume === true;
   const uw = getConfig().card.underwear_enabled === true;
-  const listed = roster.slice(0, ROSTER_LIMIT), people = listed.map(char => rosterLine(char, withCostumes, uw));
+  const lite = getConfig().card.lite_mode;
+  const listed = roster.slice(0, lite ? 10 : ROSTER_LIMIT), people = listed.map(char => rosterLine(char, withCostumes, uw));
   const personas = listed.filter(char => char.persona_active);
   const viewerExample = activePovShare(getConfig().card) && personas.length === 1
     ? `User POV example (hands visible): ${JSON.stringify({ name: cleanText(personas[0]!.name, 120), frame: 'hands, pov' })}. Adapt frame to the scene.`
@@ -188,6 +199,7 @@ export async function inlineTagState(scope: InlineScope): Promise<string> {
   // This chat's outfits leave out whoever a line above already dresses (a line of missing looks dresses nobody).
   const sessionNote = noteId ? await sessionAuthorNoteLlmContent(noteId, { roster, listed: listed.filter(char => characterHasAppearance(char)) }) : '';
   // 폴더 메모: the folders with one, so a person this reply registers can be filed. None, no line.
+  if (lite) return [INLINE_STATE_MARK, liteRoster(listed,getConfig().card),location,sessionNote].filter(Boolean).join('\n');
   const folders = await folderListForLlm(sessionId, characterId);
   if (!people.length && !location && !sessionNote && !folders.length) return '';
   return [
@@ -216,7 +228,7 @@ async function liveScope(): Promise<{ scope: InlineScope; bot: Bot } | null> {
   const recent = messages.filter(m => m?.role === 'char').slice(-RECENT_REPLIES).reverse().map(m => String(m.data ?? ''));
   const story = messages.slice(-STORY_MESSAGES).map(m => String(m.data ?? ''));
   const sessionId = `risu_${sessionIdHash(`${characterId}|${chatId}`)}`;
-  requested = { at: Date.now(), scope: { sessionId, characterId, chatId, charIndex: bot.index, chatIndex,
+  requested = { at: Date.now(), scope: { nextIndex:messages.length, sessionId, characterId, chatId, charIndex: bot.index, chatIndex,
     characterName: String(character.name ?? ''), chatName: String(chat?.name ?? ''),
     character: { name: String(character.name ?? ''), description: String(character.description ?? character.desc ?? ''), personality: String(character.personality ?? '') } } };
   return { scope: { sessionId, characterId, chatId, recent, story }, bot };
@@ -233,6 +245,7 @@ const scopeKey = (scope: InlineScope) => JSON.stringify([cleanText(scope.session
  * only that chat, not the whole bot again (stream-keyword-runtime's omniCaptureKeywordTarget). Half an hour at most.
  */
 interface RequestScope {
+  nextIndex?: number;
   sessionId: string; characterId: string; chatId: string; charIndex: number; chatIndex: number; characterName: string; chatName: string;
   character: { name: string; description: string; personality: string };
 }
@@ -263,7 +276,7 @@ export function refreshInlineTagState(scope: InlineScope | null = lastScope): Pr
     const noteId = chatNoteSessionId(target.sessionId, { character_id: cleanText(target.characterId, 200), chat_id: cleanText(target.chatId, 200) });
     const [text, main] = await holdBot(live?.bot ?? null, async () => [
       await inlineTagState(target).catch(error => { dbg('inline-tags.state', { message: String(error) }, 'warn'); return ''; }),
-      await chatMainPicks(noteId).catch(() => null),
+      getConfig().card.lite_mode ? null : await chatMainPicks(noteId).catch(() => null),
     ] as const).catch(() => ['', null] as const);
     if (lastScope && scopeKey(lastScope) === key) state = { key, text, main };
   });
@@ -347,6 +360,7 @@ async function beforeRequest(messages: OpenAIChat[], mode: string): Promise<Open
   try {
     if (disposed) return messages;
     await settingsReady().catch(() => {});
+    if(getConfig().card.power===false)return messages;
     // The only hook that sees the chat model's prompt: also note which of our instructions made it in.
     if (mode === 'model' && Array.isArray(messages) && !isOwnLlmRequest(messages)) auditCues(messages);
     if (!inlineTagsOn()) {
@@ -365,6 +379,9 @@ async function beforeRequest(messages: OpenAIChat[], mode: string): Promise<Open
     // The chat's own pick of the main note is the one last read for this chat, in time or not: with a slow host the
     // rules were written with 프롬프트's note for that one request, another text at the head of the request, and
     // the whole chat after it was read anew (and again at the next request, back to the chat's note).
+    const arm = Reflect.get(globalThis,'__OMNI_ARM_SLOTS__');
+    if (typeof arm === 'function') void Promise.resolve(arm(live ? requestScope()?.nextIndex : undefined,getConfig().card))
+      .catch(error=>dbg('inline.signal',{message:String(error)},'warn'));
     const known = lastScope && state.key === scopeKey(lastScope);
     const rules = await inlineTagRules(known && state.main ? await mainTaggerNotes(...state.main) : null), stateText = live && lastScope && state.key === scopeKey(lastScope) ? state.text : '';
     // Who the user just named, and who the last replies named, decide which assets are read.
@@ -400,8 +417,18 @@ export async function installInlineTags(opts: { ready?: () => Promise<unknown> }
   if (typeof host?.addRisuReplacer !== 'function') { status.registered = 'no'; dbg('inline-tags.replacer', { message: 'unavailable on this Risu' }, 'warn'); return; }
   // Risu asks for the 'replacer' permission here; a refusal registers nothing and
   // says nothing. The call itself resolving is all we can observe.
-  try { await host.addRisuReplacer('beforeRequest', beforeRequest); status.registered = 'yes'; }
-  catch (error) { status.registered = 'no'; throw error; }
-  if (typeof host.onUnload === 'function') await host.onUnload(() => { disposed = true; void Promise.resolve(host.removeRisuReplacer?.('beforeRequest', beforeRequest)).catch(() => {}); });
+  let attached=false, tail=Promise.resolve();
+  const sync=()=>tail=tail.catch(()=>{}).then(async()=>{
+    const wanted=!disposed && getConfig().card.power!==false;
+    if(wanted===attached)return;
+    if(wanted)await host.addRisuReplacer!('beforeRequest',beforeRequest);
+    else if(host.removeRisuReplacer)await host.removeRisuReplacer('beforeRequest',beforeRequest);
+    else return;
+    attached=wanted;
+    status.registered=attached?'yes':'no';
+  });
+  const stop=onConfigChange(()=>{void sync().catch(error=>dbg('inline.hook',{message:String(error)},'warn'));});
+  await sync();
+  if (typeof host.onUnload === 'function') await host.onUnload(() => { disposed=true;stop();return sync(); });
   dbg('inline-tags.replacer', { message: 'registered' });
 }

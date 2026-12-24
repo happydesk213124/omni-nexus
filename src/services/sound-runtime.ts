@@ -1,3 +1,4 @@
+import { getConfig as powerConfig } from '../services/context';
 import type { SoundItem, SoundKind } from '../core/sound-types';
 import { uuid } from '../core/util/text';
 import { dbg } from '../core/debug';
@@ -242,6 +243,7 @@ export class OmniSoundRuntime {
   async play(item: SoundItem): Promise<void> { await this.start(item); }
   /** Starts an item; `ended` settles when an effect has finished (a BGM at once). Wrapped: an async function would wait for a returned promise. */
   private async start(item: SoundItem): Promise<{ ended: Promise<void> }> {
+    if (powerConfig().card.power===false || powerConfig().card.lite_mode) throw new Error('소리 기능이 꺼져 있어요.');
     if (item.kind === 'bgm') {
       this.bgmLoading = item.key; this.player.onChange();
       try {

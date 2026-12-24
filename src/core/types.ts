@@ -72,6 +72,7 @@ export interface StylePreset {
 export interface CardSettings {
   image_analysis_separate?: boolean;
   power: boolean;
+  lite_mode?: boolean;
   execute: ExecuteMode;
   mode: CardMode;
   image_min: number;

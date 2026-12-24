@@ -212,7 +212,17 @@ async function mount(present:boolean,epoch:number) {
   for(const fn of contentListeners)void Promise.resolve(fn(null)).catch(quiet);
   await scan();
 }
+let powered=true;
+export function powerChatInputs(on:boolean):void {
+  if(powered===on)return;
+  powered=on;
+  if(on){ if(groups.size || contentListeners.size)watchScreen();return; }
+  stopScreen?.();stopScreen=undefined;
+  const epoch=++generation;
+  void enqueue(()=>mount(false,epoch));
+}
 function watchScreen() {
+  if(!powered)return;
   if(!stopScreen) {
     let drawn=-1, wasPresent=false;
     stopScreen=watchChatScreen(screen=>{

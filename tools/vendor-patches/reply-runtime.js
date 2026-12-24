@@ -8,6 +8,7 @@ function omniReplyMinChars(card) {
   return card.auto_gen_char_limit_enabled?Math.max(30,omniReplyCharLimit(card.auto_gen_char_limit)):30;
 }
 async function onChatOutput(arg) {
+  if(typeof nxDisarmSignal==="function")nxDisarmSignal();
   if(t.unloading)return;
   omniStreamOutput();
   void omniStreamScrollEnd();

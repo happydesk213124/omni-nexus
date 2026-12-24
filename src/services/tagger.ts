@@ -9,6 +9,7 @@ import { gazeRule, scenePromptWithoutLegacyLooks, SHOT_PROPS_RULE } from '../dom
 import { comicNaturalInstruction } from '../domain/comic/natural';
 import { comicPackForMainTagger } from '../domain/comic/main-pack';
 import { ASPECT_GUIDE, frameHowTo, povHowTo, povNoteMessage, upgradeComicPrompt } from '../domain/character/frame-rules';
+import { liteRules, liteRoster } from '../domain/prompt/lite';
 import { activePovShare, povShareRule } from '../domain/character/pov-share';
 import { bodyFieldsOf } from '../domain/character/body-fields';
 import { upgradeWearRule } from '../domain/character/wear-state';
@@ -549,6 +550,7 @@ function costumeHowTo(): string {
  */
 export async function taggerRules(card: CardSettings, opts: { imageMin: number; imageMax: number; assetHow?: boolean; inline?: boolean }): Promise<string> {
   const { imageMin, imageMax, inline = false } = opts;
+  if (card.lite_mode) return liteRules(card, imageMin, imageMax, inline, comicGenOn(card) ? normalizeComicGenRatio(card.comic_gen_ratio) : 0);
   // simple · dynamic only when the model picks the version with it (LLM이 알아서); else nothing reads it.
   const complexity = asksShotComplexity(card), asked = (text: string) => complexity ? text : withoutShotComplexity(text);
   let tagger = asked(upgradeWearRule(scenePromptWithoutLegacyLooks(stripCbs(await getPrompt('tagger'))), 'tagger'));
@@ -646,12 +648,12 @@ export async function buildTaggerMessages(
 
   // The main note: this chat's own pick of its presets (or its bot's), else the note as 프롬프트 has it.
   const noteSession = chatNoteSessionId(sessionId, request);
-  await pushAuthorNoteTurns(messages, noteSession, {
+  await pushAuthorNoteTurns(messages, noteSession, card.lite_mode ? undefined : {
     label: "Author's Note",
     text: await mainTaggerNotes(...await chatMainPicks(noteSession)),
   }, 'notes');
 
-  if (withMain) {
+  if (!card.lite_mode && withMain) {
     const comicNote = cleanText(card.comic_author_note, 8000);
     if (comicNote) {
       messages.push({
@@ -680,7 +682,7 @@ export async function buildTaggerMessages(
     : [];
   const unifiedSessionId = cleanText(request.unified_session_id || '', 200);
   const characterId = cleanText(request.character_id || '', 200);
-  let rosterEarly: CharacterRecord[] = card.lorebook || card.char_appearance !== false || assetMode !== 'off'
+  let rosterEarly: CharacterRecord[] = card.lite_mode || card.lorebook || card.char_appearance !== false || assetMode !== 'off'
     ? await loadTaggerRoster({
       sessionId,
       unifiedSessionId,
@@ -695,7 +697,7 @@ export async function buildTaggerMessages(
   // What this message brings: who is in it, the lore it calls, the assets.
   const refs: LlmMessage[] = [];
   pushReferenceUser(refs, 'Lorebook', collectLorePayload(request, card, referenceText, rosterEarly));
-  pushReferenceUser(refs, 'Characters in this message', appearancePayload(card, assistant, sessionId, rosterEarly));
+  pushReferenceUser(refs, 'Characters in this message', card.lite_mode ? liteRoster(rosterEarly, card, assistant) : appearancePayload(card, assistant, sessionId, rosterEarly));
 
   if (!opts.skipAssetInject && assetMode !== 'off') {
     const { collected, images } = await collectGenerationAssets(request, { roster: rosterEarly, referenceText });
@@ -759,6 +761,12 @@ export function flattenShots(tagged: unknown, messageText?: unknown): TaggedShot
     for (const shot of scene.shots || []) {
       // Roster is not available yet, so this dedupe is name-only;
       // buildGenerationForShot runs it again once the roster is merged.
+      if (card.lite_mode && typeof shot.main === 'string' && shot.main.trim()) {
+        // Each appearance in a separate panel needs its own NAI caption.
+        shots.push({...shot, lite_direct:true, place, aspect:resolveShotAspect(shot.aspect),
+          characters:(shot.characters || []).filter(c=>typeof c.tags==='string' && c.tags.trim()).slice(0,charMax)});
+        continue;
+      }
       const item: TaggedShot = {
         ...shot,
         place,

@@ -21,6 +21,7 @@ import { installWaitTaps } from './image-ui/wait-taps';
 import { installDeckCards } from './image-ui/deck-cards';
 import { installNoteShortcut } from './image-ui/note-shortcut';
 import { installDisplayCss } from './image-ui/display-css';
+import { installPower } from './services/power';
 import { installChatOutputHub } from './services/chat-output';
 import { restorePendingShotAssets } from './storage/shot-character';
 import { installOmniViewer } from './viewer/omni-viewer';
@@ -34,6 +35,7 @@ void askHostPermissions().catch(() => {});
 installUiContractGlobals();
 // Before the frozen UI boots: its chat output listener goes through the same one as ours (chat-output.ts).
 installChatOutputHub();
+void ready().then(installPower).catch(error=>dbg('power.boot',{message:String(error)},'warn'));
 installSettingsUx();
 installNativeBridge();
 void ready().then(()=>installTtsHost()).catch(error => dbg('tts.boot.failed', { message: String(error) }, 'warn'));

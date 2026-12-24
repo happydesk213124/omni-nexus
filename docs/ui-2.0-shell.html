@@ -3969,15 +3969,18 @@ const quotaBar = () => {
 };
 /* the home's switches beside 빠른 설정 (the shell's own, for showing; the plugin gives the real ones) */
 const QUICK_TOGGLES = [['art', '삽화', true], ['comic', '만화', false], ['pov', 'POV', false], ['tts', 'TTS', false], ['bgm', 'BGM', true], ['sfx', '효과음', false]];
+function visibleHome() {
+  return V.liteMode ? HOME.map(g=>({...g,tiles:g.tiles.filter(([id])=>!['sound','viewer','voices','bgm','sfx'].includes(id))})).filter(g=>g.tiles.length) : HOME;
+}
 function homeHtml() {
   const on = V.power;
-  return `<div class="wrap homewrap"><div class="status"><div class="line">${logo(30)}<b>${on ? '켜져 있어요' : '꺼져 있어요'}</b>${sw('power', on)}</div>`
+  return `<div class="wrap homewrap"><div class="status"><div class="line">${V.liteMode ? '💮' : '🏵️'}<b style="font-size:clamp(14px,3vw,21px)">${on ? V.liteMode ? 'Lite 모드' : '켜져 있어요' : '꺼져 있어요'}</b><small>Lite</small>${sw('liteMode',!!V.liteMode)}<small>전원</small>${sw('power', on)}</div>`
     // Beside them the version: a dot on it until its 업데이트 내역 was opened once (the plugin keeps that per device).
     + `<div class="chips">${(HOOKS.status?.() || STATUS).map(([tone, label, area]) => `<button class="chip ${tone}" data-go="${area}">${label}</button>`).join('')}${(perm => `<button class="chip ${perm.bad ? 'warn' : 'plain'} permchip" data-open="perms" aria-label="Risu 권한${perm.bad ? ' · 안 된 권한 있음' : ''}">Risu 권한</button>`)(HOOKS.perms?.() || { bad: false })}${(ver => `<button class="chip plain verchip${ver.fresh ? ' fresh' : ''}" data-open="news" aria-label="업데이트 내역${ver.fresh ? ' · 새 소식' : ''}">v${esc(ver.text)}</button>`)(HOOKS.version?.() || { text: '2.0.0', fresh: true })}</div>`
     + quotaBar()
     // Beside 빠른 설정: what is on, each a chip to switch it off or on without going to its place.
-    + `<div class="chips quickrow"><button class="btn sm pri" data-go="setup">${ic('bolt', 16)}빠른 설정</button><span class="qtogs">${(HOOKS.quickToggles?.() || QUICK_TOGGLES).map(([id, label, on]) => `<button class="qtog${on ? ' on' : ''}" data-qtog="${id}" aria-pressed="${!!on}">${label}</button>`).join('')}</span></div></div>`
-    + `<div class="tiles home">${HOME.flatMap(group => group.tiles).map(([id, sum]) => tile(id, sum)).join('')}</div>`
+    + `<div class="chips quickrow"><button class="btn sm pri" data-go="setup">${ic('bolt', 16)}빠른 설정</button><span class="qtogs">${(HOOKS.quickToggles?.() || QUICK_TOGGLES).filter(([id])=>!V.liteMode || ['art','comic','pov'].includes(id)).map(([id, label, on]) => `<button class="qtog${on ? ' on' : ''}" data-qtog="${id}" aria-pressed="${!!on}">${label}</button>`).join('')}</span></div></div>`
+    + `<div class="tiles home">${visibleHome().flatMap(group => group.tiles).map(([id, sum]) => tile(id, sum)).join('')}</div>`
     + (HOOKS.real ? `</div>` : `<h2>검사용</h2><div class="card"><div class="row tap" data-go="chat"><div class="name"><span>채팅 화면 보기</span></div><div class="ctl">${ic('chev', 18)}</div></div><div class="row tap" data-go="plan"><div class="name"><span>계획 보기</span></div><div class="ctl">${ic('chev', 18)}</div></div>`
     + `<div class="row"><div class="name"><span>예전 이름 같이 보기</span></div><div class="ctl">${sw('showOld', V.showOld)}</div></div></div></div>`);
 }
@@ -4145,7 +4148,7 @@ function draw() {
   const title = view.kind === 'area' ? AREAS[view.id].name : 'Omni Nexus';
   const here = id => `aria-current="${view.id === id ? 'page' : 'false'}"`;
   $('#rail').innerHTML = `<div class="brand">${logo(24)}Omni Nexus</div><button data-go="home" aria-current="${view.kind === 'home' ? 'page' : 'false'}">${ic('home')}홈</button><button data-go="setup" ${here('setup')}>${ic('bolt')}빠른 설정</button>`
-    + HOME.map(group => `<small>${group.t}</small>${group.tiles.map(([id]) => `<button data-go="${id}" ${here(id)}>${ic(id)}${AREAS[id].name}</button>`).join('')}`).join('')
+    + visibleHome().map(group => `<small>${group.t}</small>${group.tiles.map(([id]) => `<button data-go="${id}" ${here(id)}>${ic(id)}${AREAS[id].name}</button>`).join('')}`).join('')
     + `<span class="grow"></span>`;
   if (!$('#top').dataset.made) {
     $('#top').dataset.made = '1';

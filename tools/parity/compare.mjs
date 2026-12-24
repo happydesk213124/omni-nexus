@@ -566,6 +566,8 @@ function expectedAssetChange(a,b,at) {
   // starts, that it persists and that it turns back. Only absent → that default passes.
   if (/\.value\.(?:settings|json)\.card\.frame_tags$/.test(at)) return a === undefined && b === true;
   if (/\.value\.(?:settings|json)\.card\.pov_hands_only$/.test(at)) return a === undefined && b === false;
+  // No Lite setting exists in 1.x. Only its inactive default is equivalent, frame_contract checks both transitions.
+  if (/\.value\.(?:settings|json)\.card\.lite_mode$/.test(at)) return a === undefined && b === false;
   // Legacy has neither gaze nor underwear fields. frame_contract verifies both opt-ins persist in both directions.
   if (/\.value\.(?:settings|json)\.card\.(?:look_key|underwear_enabled)$/.test(at)) return a === undefined && b === false;
   // 성기 태그는 보일 때만 is opt-in; the scenario asserts it starts off, persists and turns back off. Only absent → off passes.

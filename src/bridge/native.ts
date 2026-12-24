@@ -98,16 +98,16 @@ async function boot(): Promise<void> {
   // Not awaited: on RisuNest this read alone took ~10s and held back the settings
   // shortcut and the viewer. Requests that need it wait in `fetch` instead.
   void dataReady().catch(err => dbg('boot.data', { message: String((err as Error)?.message || err) }, 'error'));
-  void ensureOmniHelperModule(getConfig().card.omni_helper_prompt === true).catch(err => {
+  if(getConfig().card.power!==false)void ensureOmniHelperModule(getConfig().card.omni_helper_prompt === true).catch(err => {
     dbg('boot.omni-helper', {message:String(err)}, 'warn');
   });
   // Off is the default: no module read at boot for people who never use it.
   // Waiting slots from earlier sessions are tappable from the start.
   if (getConfig().card.stream_inline_tags === true) (Reflect.get(globalThis, '__OMNI_WAIT_TAPS__') as { sync?: () => void } | undefined)?.sync?.();
-  if (getConfig().card.stream_inline_tags === true) void ensureInlineTagModule(true, getConfig().card.inline_chat_scale_pct, getConfig().card.stream_inline_autogen === false, slotRestSize(getConfig().nai, Boolean(getConfig().card.auto_aspect))).catch(err => {
+  if (getConfig().card.power!==false && getConfig().card.stream_inline_tags === true) void ensureInlineTagModule(true, getConfig().card.inline_chat_scale_pct, getConfig().card.stream_inline_autogen === false, slotRestSize(getConfig().nai, Boolean(getConfig().card.auto_aspect))).catch(err => {
     dbg('boot.inline-tags', {message:String(err)}, 'warn');
   });
-  if (getConfig().card?.persist_chat_images || getConfig().card?.inline_msg_fan) {
+  if (getConfig().card.power!==false && (getConfig().card?.persist_chat_images || getConfig().card?.inline_msg_fan)) {
     void ensureInrayDisplayModule(getConfig().card?.persist_chat_images_folded === true, getConfig().card?.inline_chat_scale_pct, messageControlsOf(getConfig().card)).catch((err: unknown) => {
       dbg('boot.inray-display', { message: String((err as Error)?.message || err) }, 'warn');
     });

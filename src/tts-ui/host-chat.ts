@@ -1,3 +1,4 @@
+import { getConfig as powerConfig, onConfigChange as onPowerChange } from '../services/context';
 import { popupEnabled } from '../services/emotion-popup-settings';
 import { loadEmotionData, subscribeEmotion } from '../storage/emotion-store';
 import { loadFolderData, onFolderDataChange } from '../storage/folder-data';
@@ -90,14 +91,14 @@ export async function installTtsHost(): Promise<void> {
   let mounted: (() => Promise<void>) | null = null, unloaded = false, tail: Promise<void> = Promise.resolve();
   const sync = (): Promise<void> => tail = tail.catch(() => {}).then(async () => {
     if (!unloaded) omniTts.setPopupLines(popupEnabled());
-    const wanted = !unloaded && (dialogueOn() || soundOn());
+    const wanted = !unloaded && powerConfig().card.power!==false && !powerConfig().card.lite_mode && (dialogueOn() || soundOn());
     if (wanted === !!mounted) return;
     if (mounted) { const dispose = mounted; mounted = null; await dispose(); return; }
     mounted = await mountTtsHost(host);
   });
   const failed = (error: unknown) => console.warn('OmniTTS host', error);
   const changed = () => { void sync().catch(failed); };
-  const stops = [subscribeTts(changed), subscribeSound(changed), subscribeEmotion(changed), onFolderDataChange(changed)];
+  const stops = [onPowerChange(changed),subscribeTts(changed), subscribeSound(changed), subscribeEmotion(changed), onFolderDataChange(changed)];
   await sync();
   if (host.onUnload) await host.onUnload(async () => { unloaded = true; installed = false; for (const stop of stops) stop(); await sync().catch(failed); });
 }
