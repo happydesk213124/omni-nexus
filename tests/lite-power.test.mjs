@@ -227,7 +227,7 @@ test('Lite keeps home shortcuts and quick toggles available',async()=>{
     assert.deepEqual(await filters(false),initial);
   }finally{await browser.close()}
 });
-test('Lite help previews framing without switching mode or power',async()=>{
+test('Lite help compares one scene in both modes without switching mode or power',async()=>{
   const browser=await chromium.launch(process.platform==='win32'?{channel:'msedge'}:{});
   try {
     for(const width of [320,1100]){
@@ -237,9 +237,10 @@ test('Lite help previews framing without switching mode or power',async()=>{
       const initial=await state();
       await p.locator('[data-open="liteHelp"]').click();
       const panel=p.locator('#sheet.on .lite-guide');
-      await panel.getByLabel('전신').check();
-      assert.ok(await panel.locator('.body-shot').isVisible());
-      assert.ok(!await panel.locator('.face').isVisible());
+      const comparison=await panel.innerText();
+      assert.match(comparison,/blue jeans/);
+      assert.match(comparison,/frame\s*upper/);
+      assert.equal((comparison.match(/yellow raincoat/g)||[]).length,2);
       await panel.locator('summary').click();
       assert.equal(await panel.locator('li').count(),5);
       assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth));
@@ -247,6 +248,18 @@ test('Lite help previews framing without switching mode or power',async()=>{
       assert.deepEqual(await state(),initial);
       await p.locator('[data-sw="liteMode"]').click();
       assert.deepEqual(await state(),[!initial[0],initial[1]]);
+      await p.locator('[data-go="setup"]:visible').first().click();
+      const choice=p.locator('[data-set="qsLite"][data-val="true"]');
+      await choice.click({timeout:3000});
+      assert.ok(!await p.locator('[data-id="qsQuality"]').isVisible());
+      await p.locator('[data-id="qsLite"] [data-open="liteHelp"]').click();
+      assert.equal(await panel.innerText(),comparison);
+      await p.locator('#sheet [data-close="sheet"]').click();
+      assert.equal(await choice.getAttribute('aria-pressed'),'true');
+      await p.locator('[data-set="qsLite"][data-val="false"]').click();
+      assert.ok(await p.locator('[data-id="qsQuality"]').isVisible());
+      assert.deepEqual(await state(),[!initial[0],initial[1]]);
+
       await p.close();
     }
   }finally{await browser.close()}

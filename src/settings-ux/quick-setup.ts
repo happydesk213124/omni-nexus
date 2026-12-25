@@ -62,6 +62,7 @@ async function currentAnswers(actions: Actions): Promise<{ answers: QuickAnswers
   return {
     answers: {
       features, naiKey: '', fishKey: '', routerKey: '',
+      lite: card.lite_mode === true,
       tagMode: card.stream_inline_tags === true || fresh ? 'stream' : 'tagger',
       helper: llm.source === 'main' || llm.source === 'custom' ? llm.source : 'aux',
       helperModel: llm.source === 'custom' ? String(llm.model || '') : '',
@@ -126,14 +127,17 @@ async function apply(actions: Actions, a: QuickAnswers, opened: QuickAnswers): P
   await saveViewerPrefs({ bgPick: plan.viewer.bgPick });
   // 퀄리티 향상 (with or without 단면도) is the tagger's author's note preset: picked, its text is the note; 선택 안 함
   // after one of the two, 직접 입력 comes back as it was. Any other note (직접 입력, another preset) is left alone.
-  const listing = await notes(actions);
-  if (plan.quality !== 'off') {
-    const id = QUALITY_PRESET_IDS[plan.quality];
-    await actions.request('/v1/prompts/author_note', { text: listing?.items?.find(row => row.id === id)?.text || QUALITY_TEXTS[plan.quality] });
-    await actions.request('/v1/author-note-presets', { selected: id });
-  } else if (quickQualityOf(listing?.selected) !== 'off') {
-    await actions.request('/v1/prompts/author_note', { text: String(listing?.custom || '') });
-    await actions.request('/v1/author-note-presets', { selected: 'custom' });
+  // Lite keeps its own notes. A hidden quality choice must not reset the standard preset.
+  if (!a.lite) {
+    const listing = await notes(actions);
+    if (plan.quality !== 'off') {
+      const id = QUALITY_PRESET_IDS[plan.quality];
+      await actions.request('/v1/prompts/author_note', { text: listing?.items?.find(row => row.id === id)?.text || QUALITY_TEXTS[plan.quality] });
+      await actions.request('/v1/author-note-presets', { selected: id });
+    } else if (quickQualityOf(listing?.selected) !== 'off') {
+      await actions.request('/v1/prompts/author_note', { text: String(listing?.custom || '') });
+      await actions.request('/v1/author-note-presets', { selected: 'custom' });
+    }
   }
   await psSet(QUICK_SETUP_KEY, { at: Date.now() });
   await actions.reload();

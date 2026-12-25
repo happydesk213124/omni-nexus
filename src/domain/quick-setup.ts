@@ -14,6 +14,7 @@ export interface QuickAnswers {
   fishKey: string;
   routerKey: string;
   /** stream: the chat model writes the image tags as it replies (as 그림삽화·아르곤 삽화모듈 do); tagger: the helper model reads the reply after. */
+  lite?: boolean;
   tagMode: 'stream' | 'tagger';
   /** The model Omni asks for its own work: Risu's helper (보조) model, its main model, or one of its own on OpenRouter. */
   helper: 'aux' | 'main' | 'custom';
@@ -139,6 +140,7 @@ export function planQuickSetup(a: QuickAnswers, helper: { endpoint: string; mode
   const kept = (key: 'images' | 'comicShare' | 'sfxMatcher' | 'povShare' | 'naiVer') => !!opened && opened[key] === a[key];
   const card: Record<string, unknown> = { power: draws };
   if (draws) {
+    if (typeof a.lite === 'boolean' && a.lite !== opened?.lite) card.lite_mode = a.lite;
     // At 100% (전부) comics are every image, and the tagger is told so.
     const share = kept('comicShare') ? null : a.comicShare;
     Object.assign(card, kept('images') ? {} : { image_min: min, image_max: max },
@@ -164,7 +166,7 @@ export function planQuickSetup(a: QuickAnswers, helper: { endpoint: string; mode
     sound: { bgmEnabled: has(a, 'bgm'), sfxEnabled: has(a, 'sfx'), ...(has(a, 'sfx') && !kept('sfxMatcher') ? { sfxMatcher: a.sfxMatcher } : {}), ...(embeds && router ? { embedKey: router } : {}) },
     emotion: { enabled: has(a, 'viewer') },
     viewer: { bgPick: a.picker === 'off' ? 'auto' : a.picker },
-    quality: quickQuality(a.quality),
+    quality: a.lite ? 'off' : quickQuality(a.quality),
   };
 }
 

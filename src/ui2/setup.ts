@@ -28,7 +28,7 @@ const KEY_ROWS: Record<QuickKey, [row: string, name: string, paste: string]> = {
 const CHOICES: Partial<Record<keyof QuickAnswers, readonly string[]>> = {
   tagMode: ['stream', 'tagger'], sfxMatcher: ['auto', 'embedding-only', 'tag'], helper: ['aux', 'main', 'custom'], picker: ['jev', 'embedding', 'off'], voicePick: ['default', 'model'], naiVer: ['preset', 'v5', 'v4', 'auto'], quality: ['off', 'quality', 'section'],
 };
-const FLAGS: readonly (keyof QuickAnswers)[] = ['speech', 'pov', 'ttsAuto', 'narration'];
+const FLAGS: readonly (keyof QuickAnswers)[] = ['lite', 'speech', 'pov', 'ttsAuto', 'narration'];
 const esc = (text: unknown): string => String(text ?? '').replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char] || char));
 const idle = (): QuickCheck => ({ state: 'idle', text: '' });
 
@@ -104,7 +104,7 @@ export function setupFlags(): Record<string, string> {
   if (!a) return {};
   const flag = (on: boolean): string => (on ? '1' : '0'), needs = quickKeyNeeds(a), need = (key: QuickKey): boolean => needs.some(row => row.key === key && row.needed);
   return {
-    qsDraw: flag(quickDraws(a)), qsBoth: flag(quickComics(a)), qsPicks: flag(quickPicks(a)),
+    qsDraw: flag(quickDraws(a)), qsStandard: flag(quickDraws(a) && !a.lite), qsBoth: flag(quickComics(a)), qsPicks: flag(quickPicks(a)),
     qsNeedNai: flag(need('naiKey')), qsNeedRouter: flag(need('routerKey')), qsNeedFish: flag(need('fishKey')), qsNeedAny: flag(needs.some(row => row.needed)),
     qsPovOn: flag(quickDraws(a) && a.pov),
   };
@@ -159,7 +159,7 @@ export function checkSetupKey(key: QuickKey): void {
 
 /** The 1.x review's line names and the row of this place each one is, so a change is said in this place's own words. */
 const LINE_ROWS: Record<string, string> = {
-  삽화: 'qsImage', 만화: 'qsComic', '내 시점 (POV)': 'qsPov', '그림 태그': 'qsTagMode', '한 답장에': 'qsImages', 'NAI 버전': 'qsNaiVer', 말풍선: 'qsSpeech', '퀄리티 향상': 'qsQuality', 'TTS 음성': 'qsTts', '목소리 고르기': 'qsVoicePick', BGM: 'qsBgm', 효과음: 'qsSfx',
+  삽화: 'qsImage', 만화: 'qsComic', '내 시점 (POV)': 'qsPov', '그림 모드': 'qsLite', '그림 태그': 'qsTagMode', '한 답장에': 'qsImages', 'NAI 버전': 'qsNaiVer', 말풍선: 'qsSpeech', '퀄리티 향상': 'qsQuality', 'TTS 음성': 'qsTts', '목소리 고르기': 'qsVoicePick', BGM: 'qsBgm', 효과음: 'qsSfx',
   '효과음 고르기': 'qsSfxMatcher', '옴니 뷰어': 'qsViewer', '자동 고르기': 'qsPicker', '내 시점 비율': 'qsPovShare',
 };
 const LINE_NAMES: Record<string, string> = { '만화 비율': '그림 중 만화는', 'TTS 읽기': '목소리로 읽기' };

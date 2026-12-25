@@ -426,23 +426,31 @@ h2:first-child { margin-top: 12px; }
 .news.help { user-select: text; -webkit-user-select: text; }
 .news.help > .hint { margin: 0 4px; line-height: 1.55; }
 .news.help .sub { line-height: 1.55; }
-.lite-guide { line-height:1.5; word-break:keep-all; overflow-wrap:anywhere; }
-.lite-guide .intro { margin:8px 2px 16px; font-size:var(--f-l); font-weight:600; }
-.lite-guide strong, .lite-guide .ic { color:var(--accent-text); }
-.lite-flow { padding:16px 14px; background:var(--panel); border-radius:var(--r-card); }
-.lite-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; text-align:center; }
-.lite-flow b { display:flex; align-items:center; justify-content:center; gap:6px; }
-.lite-pair b { margin-bottom:5px; color:var(--accent-text); }
-.lite-path { display:block; margin:6px auto; color:var(--accent-text); }
-.lite-flow .seg { margin:12px 0; }
-.lite-flow label { flex:1; position:relative; cursor:pointer; text-align:center; padding:7px 2px; color:var(--mute); border-radius:9px; }
-.lite-flow input { position:absolute; inset:0; opacity:0; width:100%; height:100%; margin:0; cursor:pointer; }
-.lite-flow label:has(:checked) { color:var(--accent-ink); background:var(--accent); font-weight:600; }
-.lite-flow label:has(:focus-visible) { outline:2px solid var(--text); outline-offset:2px; }
-.lite-flow .example { display:none; grid-template-columns:auto 1fr; gap:7px 12px; align-items:baseline; }
-.lite-flow:has([value="face"]:checked) .face, .lite-flow:has([value="body"]:checked) .body-shot { display:grid; }
-.lite-flow .example small { color:var(--mute); font-size:var(--f-s); }
-.lite-flow .example em { font-style:normal; color:var(--accent-text); }
+.mode-help { display:inline-grid; place-items:center; width:32px; height:32px; vertical-align:middle; background:none; color:var(--accent-text); font-weight:700; }
+.mode-help::before { content:""; grid-area:1/1; width:18px; height:18px; border:1px solid currentColor; border-radius:50%; }
+.mode-help span { grid-area:1/1; }
+.mode-help:hover::before { background:var(--accent-soft); }
+.sheet:has(.lite-guide) { --sheet-w:620px; }
+.lite-guide { line-height:1.5; word-break:keep-all; overflow-wrap:anywhere; container-type:inline-size; }
+.lite-guide .intro { margin:6px 0 14px; font-size:var(--f-l); font-weight:600; }
+.lite-guide strong, .lite-guide .ic, .lite-guide .path { color:var(--accent-text); }
+.lite-guide .scene { text-align:center; padding:12px 8px; background:var(--panel); border-radius:var(--r-card); }
+.lite-guide .scene span, .lite-guide .small { display:block; color:var(--mute); margin-top:4px; font-size:var(--f-s); }
+.lite-guide .path { display:block; }
+.lite-guide .tracks { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; text-align:center; }
+.lite-guide .tracks > div { background:var(--panel); border-radius:var(--r-card); padding:10px 4px; font-size:var(--f-m); }
+.lite-guide .tracks > div:last-child { background:var(--accent-soft); }
+.lite-guide .tracks b, .lite-guide .tracks i { display:block; font-style:normal; }
+.lite-guide .tracks b { margin-bottom:6px; font-size:var(--f-l); }
+.lite-guide .tracks i { color:var(--accent-text); line-height:1.25; }
+.lite-guide .result { display:flex; align-items:center; justify-content:center; gap:6px; text-align:center; font-weight:600; }
+.lite-guide .samples { display:grid; gap:10px; margin:12px 0; }
+@container (min-width:500px) { .lite-guide .samples { grid-template-columns:1fr 1fr; } }
+.lite-guide .sample { padding:12px; border:1px solid var(--line); border-radius:var(--r-card); }
+.lite-guide .tags { display:grid; grid-template-columns:4.2em 1fr; gap:4px; margin-top:8px; font:inherit; font-size:var(--f-m); }
+.lite-guide .tags small { font-size:var(--f-s); color:var(--mute); padding-top:1px; }
+.lite-guide .stage { margin-top:9px; padding-top:8px; border-top:1px solid var(--line); font-size:var(--f-m); }
+.lite-guide .focus { display:inline-block; background:var(--accent-soft); color:var(--accent-text); font-weight:600; border-radius:4px; padding:0 2px; }
 .lite-guide h3 { margin:20px 2px 6px; font-size:var(--f-l); }
 .lite-guide dl { margin:0; }
 .lite-guide dl div { display:grid; grid-template-columns:4em 1fr; gap:6px; padding:9px 2px; }
@@ -2556,7 +2564,7 @@ AREAS.setup = { name: '빠른 설정', old: '⚡ 빠른 설정 (여섯 단계 �
   flags: V => {
     const f = on => (on ? '1' : '0'), draw = V.qsImage, picks = (V.qsTts && V.qsVoicePick !== 'default') || V.qsBgm || V.qsSfx || V.qsViewer;
     const nai = draw || V.qsViewer, router = V.qsHelper === 'custom' || (picks && V.qsPicker !== 'off') || (V.qsSfx && V.qsSfxMatcher === 'embedding-only');
-    return { qsDraw: f(draw), qsBoth: f(V.qsImage && V.qsComic), qsPicks: f(picks), qsNeedNai: f(nai), qsNeedRouter: f(router), qsNeedFish: f(V.qsTts), qsNeedAny: f(nai || router || V.qsTts), qsPovOn: f(draw && V.qsPov) };
+    return { qsDraw: f(draw), qsStandard: f(draw && String(V.qsLite) !== 'true'), qsBoth: f(V.qsImage && V.qsComic), qsPicks: f(picks), qsNeedNai: f(nai), qsNeedRouter: f(router), qsNeedFish: f(V.qsTts), qsNeedAny: f(nai || router || V.qsTts), qsPovOn: f(draw && V.qsPov) };
   },
   tail: () => `<section><h2>바뀌는 것 · 2</h2><div class="card"><div class="row"><div class="name"><span>만화</span></div><div class="ctl"><span>켬</span></div></div><div class="row"><div class="name"><span>한 답장에</span></div><div class="ctl"><span>2~3장</span></div></div></div></section><div class="libbar"><b>바뀌는 항목 2개</b><button class="btn sm" data-act="처음대로">처음대로</button><button class="btn sm pri" data-act="적용">적용</button></div>`,
   sections: [
@@ -2572,6 +2580,7 @@ AREAS.setup = { name: '빠른 설정', old: '⚡ 빠른 설정 (여섯 단계 �
     { id: 'qsViewer', n: '옴니 뷰어', note: '비주얼노벨처럼 스탠딩과 배경', k: 'sw', v: false },
   ] },
   { t: '그림', rows: [
+    { id: 'qsLite', n: '그림 모드', helpSheet: 'liteHelp', k: 'seg', v: 'false', o: [['false', '기본'], ['true', 'Lite']], when: ['qsDraw', ['1']] },
     { id: 'qsTagMode', n: '그림 태그 생성', k: 'seg', v: 'stream', o: [['stream', '답장에 같이 생성'], ['tagger', '따로 생성']], when: ['qsDraw', ['1']], unders: { stream: '글이 나오는 동안 태그가 나오는 대로 바로 그려요. 빠르고, 키가 더 들지 않아요. 그림삽화 · 아르곤 삽화모듈과 같은 방식이에요.', tagger: '답장이 끝나면 보조 모델이 장면과 들어갈 줄을 골라 태그를 써요. 그림은 그 줄 사이에 들어가고, 답장 글이 깔끔해요.' } },
     { id: 'qsImages', n: '한 답장에', k: 'seg', v: '3', o: [['1', '1장'], ['2', '1~2장'], ['3', '2~3장'], ['4', '3~4장']], when: ['qsDraw', ['1']], under: '많을수록 Anlas와 시간이 더 들어요.' },
     // 그림 › 화질 · 저장 › NAI 버전과 같은 설정 (card.nai5_only · card.nai5_first): ?는 그쪽과 같은 설명과 예시.
@@ -2581,7 +2590,7 @@ AREAS.setup = { name: '빠른 설정', old: '⚡ 빠른 설정 (여섯 단계 �
     { id: 'qsPovShare', n: '내 시점은', k: 'seg', v: '25', o: [['25', '가끔'], ['50', '반반'], ['75', '자주'], ['100', '전부']], when: ['qsPovOn', ['1']], unders: { 25: '전체 장면의 약 25%를 내 시점으로 그려요.', 50: '전체 장면의 약 50%를 내 시점으로 그려요.', 75: '전체 장면의 약 75%를 내 시점으로 그려요.', 100: '만화 컷을 포함해 모든 장면을 내 시점으로 그려요.' } },
     { id: 'qsSpeech', n: '만화 말풍선', k: 'seg', v: 'true', o: [['true', '대사 넣기'], ['false', '대사 없이']], when: qsOn('qsComic') },
     // 작가의 노트 프리셋 둘 중 하나를 고른다 (example-quality · example-quality-section). 선택 안 함은 지금 노트를 그대로 둔다.
-    { id: 'qsQuality', n: '퀄리티 향상 프롬프트', note: '태그를 만들 때마다 토큰을 더 써요', k: 'seg', v: 'off', o: [['off', '선택 안 함'], ['quality', '퀄리티 향상'], ['section', '퀄향상 + 단면도']], when: ['qsDraw', ['1']],
+    { id: 'qsQuality', n: '퀄리티 향상 프롬프트', note: '태그를 만들 때마다 토큰을 더 써요', k: 'seg', v: 'off', o: [['off', '선택 안 함'], ['quality', '퀄리티 향상'], ['section', '퀄향상 + 단면도']], when: ['qsStandard', ['1']],
       unders: { off: '지금 작가의 노트를 그대로 써요.', quality: '구도 · 연속성 · 인물 태그 규칙을 그림 태그 모델에게 더 일러 줘요.', section: '퀄리티 향상에 더해, 삽입 장면에 접합부 · 단면도 컷을 넣는 규칙까지 일러 줘요.' } },
   ] },
   { t: '소리', rows: [
@@ -3138,7 +3147,7 @@ const BIND = [
   ['#dfvRate', 'dfv:rate', { v: '', special: 'pick' }], ['#dfvLanguage', 'dfv:language', { v: '', special: 'pick' }], ['#dfvModel', 'dfv:model', { v: '' }], ['#dfvSource', 'dfv:source', { v: '' }],
   // 빠른 설정: 고른 것은 창 안에만 있다가 적용을 누를 때 한꺼번에 저장된다 (src/ui2/setup.ts)
   ['#qsImage', 'qs:image', {}], ['#qsComic', 'qs:comic', {}], ['#qsPov', 'qs:pov', {}], ['#qsTts', 'qs:tts', {}], ['#qsBgm', 'qs:bgm', {}], ['#qsSfx', 'qs:sfx', {}], ['#qsViewer', 'qs:viewer', {}],
-  ['#qsTagMode', 'qs:tagMode', {}], ['#qsImages', 'qs:images', {}], ['#qsComicShare', 'qs:comicShare', {}], ['#qsSpeech', 'qs:speech', { as: 'bool' }], ['#qsQuality', 'qs:quality', {}],
+  ['#qsLite', 'qs:lite', { as: 'bool' }], ['#qsTagMode', 'qs:tagMode', {}], ['#qsImages', 'qs:images', {}], ['#qsComicShare', 'qs:comicShare', {}], ['#qsSpeech', 'qs:speech', { as: 'bool' }], ['#qsQuality', 'qs:quality', {}],
   ['#qsTtsAuto', 'qs:ttsAuto', { as: 'bool' }], ['#qsNarration', 'qs:narration', { as: 'bool' }], ['#qsVoicePick', 'qs:voicePick', {}], ['#qsSfxMatcher', 'qs:sfxMatcher', {}],
   ['#qsHelper', 'qs:helper', {}], ['#qsHelperModel', 'qs:helperModel', {}], ['#qsPicker', 'qs:picker', {}],
   ['#qsPovShare', 'qs:povShare', {}], ['#qsRoster', 'qs:roster', {}], ['#qsPicStore', 'qs:pictureStore', {}], ['#qsSpriteStore', 'qs:spriteStore', {}], ['#qsNoteStore', 'qs:noteStore', {}],
@@ -3923,7 +3932,7 @@ function rowHtml(row) {
   const tap = row.k !== 'nav' ? '' : row.go ? ` tap" data-go="${row.go}` : ` tap" data-open="${row.open || ''}" data-arg="${esc(row.arg ?? row.n)}`;
   const kidsOn = row.kids && (row.on ? row.on.includes(String(v)) : (v && v !== '0'));
   const info = INFO[row.info], demo = open && (info?.demoFor ? info.demoFor(String(V[row.id])) : info?.demo);
-  return `<div class="row${wide ? ' col' : ''}${swUnder ? ' swunder' : ''}${row.sub ? ' subrow' : ''}${row.pair ? ' paired' : ''}${row.fill ? ' fill' : ''}${lockOf(row)}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"${say && row.k !== 'nav' ? ` data-say="${row.id}"` : ''}><span>${row.n}</span>${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${say ? `<span class="say${open ? ' on' : ''}">${say}</span>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}${needOf(row) ? `<span class="old">붙일 때: ${needOf(row)}</span>` : ''}</div>${row.headActs ? `<div class="headacts">${row.headActs.map(([label]) => `<button class="btn sm" data-act="${esc(label)}">${esc(label)}</button>`).join('')}</div>` : ''}${row.pair ? `<label class="pairsw">${row.pair.n.split(' ').slice(-2).join(' ')}${sw(row.pair.id, V[row.pair.id])}</label>` : ''}<div class="ctl">${control(row)}</div>${under ? `<p class="under ${row.tone || ''}">${esc(under)}</p>` : ''}</div>`
+  return `<div class="row${wide ? ' col' : ''}${swUnder ? ' swunder' : ''}${row.sub ? ' subrow' : ''}${row.pair ? ' paired' : ''}${row.fill ? ' fill' : ''}${lockOf(row)}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"${say && row.k !== 'nav' ? ` data-say="${row.id}"` : ''}><span>${row.n}</span>${row.helpSheet ? `<button type="button" class="mode-help" data-open="${row.helpSheet}" aria-label="기본과 Lite 비교"><span>?</span></button>` : ''}${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${say ? `<span class="say${open ? ' on' : ''}">${say}</span>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}${needOf(row) ? `<span class="old">붙일 때: ${needOf(row)}</span>` : ''}</div>${row.headActs ? `<div class="headacts">${row.headActs.map(([label]) => `<button class="btn sm" data-act="${esc(label)}">${esc(label)}</button>`).join('')}</div>` : ''}${row.pair ? `<label class="pairsw">${row.pair.n.split(' ').slice(-2).join(' ')}${sw(row.pair.id, V[row.pair.id])}</label>` : ''}<div class="ctl">${control(row)}</div>${under ? `<p class="under ${row.tone || ''}">${esc(under)}</p>` : ''}</div>`
     + (demo ? `<div class="exp${fresh === row.id ? ' fresh' : ''}"><div class="demo${demo.still ? ' still' : ''}">${demoHtml(demo)}</div></div>` : '')
     + (kidsOn ? `<div class="kids${fresh === row.id ? ' fresh' : ''}">${row.kids.filter(seen).map(rowHtml).join('')}</div>` : '');
 }
@@ -4047,30 +4056,34 @@ const quotaBar = () => {
 /* the home's switches beside 빠른 설정 (the shell's own, for showing; the plugin gives the real ones) */
 const QUICK_TOGGLES = [['art', '삽화', true], ['comic', '만화', false], ['pov', 'POV', false], ['tts', 'TTS', false], ['bgm', 'BGM', true], ['sfx', '효과음', false]];
 SHEETS.liteHelp = {
-  title: () => 'Lite 모드란?',
+  title: () => '기본과 Lite, 뭐가 달라요?',
   html: () => `<div class="lite-guide">
-    <p class="intro">장면에 맞는 구도와 태그를 <strong>AI가 직접 골라요.</strong></p>
-    <div class="lite-flow">
-      <div class="lite-pair">
-        <div><b>${ic('chat',17)}채팅 장면</b>보민이가 빗속을 걸으며 웃어요.</div>
-        <div><b>${ic('chars',17)}보민의 외형</b>단발머리, 노란 우비, 빨간 장화</div>
-      </div>
-      <svg class="lite-path" width="100%" height="32" viewBox="0 0 300 32" preserveAspectRatio="none" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M72 0v6q0 7 7 7h142q7 0 7-7V0M150 13v15m-6-6 6 6 6-6"/></svg>
-      <b>AI가 구도에 맞춰 고른 태그 예시</b>
-      <div class="seg" role="radiogroup" aria-label="예시 구도">
-        <label><input type="radio" name="lite-example" value="face" checked>얼굴 위주</label>
-        <label><input type="radio" name="lite-example" value="body">전신</label>
-      </div>
-      <div aria-live="polite">
-        <div class="example face"><small>장면</small><span>빗속, <em>얼굴 클로즈업</em></span><small>보민</small><span>단발머리, <em>웃는 얼굴</em></span></div>
-        <div class="example body-shot"><small>장면</small><span>빗속, <em>전신 구도</em></span><small>보민</small><span>단발머리, 미소, <em>노란 우비, 빨간 장화, 걷기</em></span></div>
-      </div>
-      <svg class="lite-path" width="20" height="24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 1v20m-6-6 6 6 6-6"/></svg>
-      <b>${ic('draw',19)}내 스타일로 그림 생성</b>
+    <p class="intro">기본은 <strong>Omni가</strong>, Lite는 <strong>AI가</strong> 그림에 넣을 태그를 조합해요.</p>
+    <div class="scene"><b>비 오는 거리에서 웃으며 손을 흔드는 보민</b><span>상반신 · 검은 단발, 노란 우비, 청바지, 장화</span></div>
+    <svg class="path" width="100%" height="26" viewBox="0 0 300 26" preserveAspectRatio="none" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M150 0V10M73 23v-7q0-6 6-6h142q6 0 6 6v7M68 18l5 5 5-5m144 0 5 5 5-5"/></svg>
+    <div class="tracks">
+      <div><b>기본</b>AI가 구도와<br>행동을 정해요<i>↓</i>Omni가 규칙에 맞춰<br>외형과 옷을 붙여요</div>
+      <div><b><strong>Lite</strong></b>AI가 저장된 외형과<br>옷을 읽어요<i>↓</i>AI가 장면에 맞는<br>태그를 직접 써요</div>
     </div>
+    <svg class="path" width="100%" height="26" viewBox="0 0 300 26" preserveAspectRatio="none" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M73 0v5q0 6 6 6h142q6 0 6-6V0M150 11v12m-5-5 5 5 5-5"/></svg>
+    <div class="result">${ic('draw',17)} 선택한 스타일로 그림 생성</div>
+    <h3>같은 장면의 태그 비교</h3>
+    <span class="small">MAIN은 장면, CHAR 1은 보민이에요. 공통 스타일과 화질 태그는 생략했어요.</span>
+    <div class="samples">
+      <div class="sample"><b>기본 · AI가 보낸 값</b>
+        <div class="tags"><small>상황</small><span>rain, city street</span><small>frame</small><span>upper</span><small>행동</small><span>smiling, waving</span></div>
+        <div class="stage">↓ Omni가 조합한 최종 태그</div>
+        <div class="tags"><small>MAIN</small><span>solo, rain, city street</span><small>CHAR 1</small><span>girl, black hair, bob cut, yellow raincoat, <span class="focus">blue jeans</span>, smiling, waving, upper body</span></div><span class="small">기본은 상반신(upper)에도 저장된 청바지를 함께 넣어요.</span>
+      </div>
+      <div class="sample"><b><strong>Lite</strong> · AI가 쓴 최종 태그</b>
+        <div class="tags"><small>MAIN</small><span>1girl, rain, city street, upper body</span><small>CHAR 1</small><span>girl, black hair, bob cut, <span class="focus">yellow raincoat</span>, smiling, waving</span></div>
+        <div class="stage">↓ Omni가 이 태그를 그대로 사용해요.</div><span class="small">이 장면에서 AI는 우비만 골랐어요. 모델에 따라 선택은 달라져요.</span>
+      </div>
+    </div>
+
     <h3>어느 쪽이 잘 맞을까요?</h3>
-    <dl><div><dt><strong>Lite</strong></dt><dd>장면마다 AI가 자유롭게 연출하면 좋겠어요.</dd></div>
-    <div><dt>기본</dt><dd>구도별로 옷과 외형 태그를 넣는 규칙이 중요해요.</dd></div></dl>
+    <dl><div><dt>기본</dt><dd>구도마다 정해 둔 옷과 외형 규칙을 따르고 싶어요.</dd></div>
+    <div><dt><strong>Lite</strong></dt><dd>장면마다 어떤 옷과 소품을 보여 줄지 AI에 맡기고 싶어요.</dd></div></dl>
     <p class="hint">답장 중·답장 후 생성에 모두 적용돼요. Lite 전용 프롬프트는 따로 저장하고, 소리·감정 에셋·뷰어 설정은 그대로 써요.</p>
     <details><summary>AI에게 어떤 인물을 알려 주나요?</summary>
       <ol><li>내 페르소나</li><li>이번 답장에 나온 인물 · 답장 후 생성만</li><li>내가 방금 언급한 인물</li><li>최근 두 답장에 나온 인물</li><li>이 채팅에서 이전에 등장한 인물</li></ol>

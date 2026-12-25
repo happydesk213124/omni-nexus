@@ -179,13 +179,14 @@ export function reviewGroups(a: QuickAnswers, initial: QuickAnswers, helperDefau
   const groups: Array<{ title: string; lines: ReviewLine[] }> = [];
   const draw = [line('삽화', x => onOff(has(x, 'image'))), line('만화', x => onOff(quickComics(x)))];
   if (quickDraws(a)) draw.push(
+    line('그림 모드', x => x.lite ? 'Lite' : '기본'),
     line('그림 태그', x => x.tagMode === 'stream' ? '메인 모델이 답장 쓰면서 (스트리밍 태그)' : '답장 뒤 보조 모델이 따로'),
     line('한 답장에', x => IMAGES_TEXT[x.images]),
     line('NAI 버전', x => NAI_VER_TEXT[x.naiVer || 'preset']),
     ...(quickComics(a) ? [line('만화 비율', x => `${x.comicShare}%`), line('말풍선', x => x.speech ? '대사 넣기' : '무대사')] : []),
     line('내 시점 (POV)', x => onOff(x.pov)),
     ...(a.pov ? [line('내 시점 비율', x => (x.pov ? `${x.povShare}%` : '끔'))] : []),
-    line('퀄리티 향상', x => QUALITY_TEXT[x.quality] || QUALITY_TEXT.off));
+    ...(a.lite ? [] : [line('퀄리티 향상', x => QUALITY_TEXT[x.quality] || QUALITY_TEXT.off)]));
   groups.push({ title: '그림', lines: draw });
   const sound = [line('TTS 음성', x => onOff(has(x, 'tts'))), line('BGM', x => onOff(has(x, 'bgm'))), line('효과음', x => onOff(has(x, 'sfx')))];
   if (has(a, 'tts')) sound.push(line('TTS 읽기', x => `${x.ttsAuto ? '새 답장이 오면 바로' : '▶를 누를 때만'} · ${x.narration ? '대사 + 나레이션' : '대사만'}`));

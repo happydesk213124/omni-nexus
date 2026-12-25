@@ -22,6 +22,20 @@ test('⚡ 빠른 설정: illustrations by streaming tags, two to three a reply, 
   assert.deepEqual(plan({ features: ['tts'] }).settings.card, { power: false }, 'no pictures wanted: Omni\'s drawing is off, the rest untouched');
 });
 
+test('Quick Lite chooses only the drawing mode and preserves the full prompt', () => {
+  const old = { ...base, lite: false, quality: 'section' };
+  const lite = { ...old, lite: true };
+  assert.equal(plan(lite, old).settings.card.lite_mode, true);
+  assert.equal(plan(lite, old).quality, 'off');
+  assert.equal(plan(old, lite).settings.card.lite_mode, false);
+  assert.equal(plan(old, lite).quality, 'section');
+  assert.ok(!('lite_mode' in plan(lite, lite).settings.card));
+  assert.ok(!('lite_mode' in plan({ ...lite, features: [] }, old).settings.card));
+  const lines = api.reviewGroups(lite, old, '')[0].lines;
+  assert.ok(lines.some(x => x.label === '그림 모드' && x.value === 'Lite' && x.changed));
+  assert.ok(!lines.some(x => x.label === '퀄리티 향상'));
+});
+
 test('내 시점 (POV): written with the pictures; an answer from before the question leaves it alone', () => {
   assert.equal(plan({ pov: true }).settings.card.pov_mode, true);
   assert.equal(plan({ pov: false }).settings.card.pov_mode, false);
