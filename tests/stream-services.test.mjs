@@ -559,7 +559,26 @@ test('streaming tag rules reach only the chat model: after the first message, on
   const release=f.api.markOwnLlmRequest(own);
   assert.equal(await replacer(own,'model'),own,'our tagger borrowing the main model is left alone');
   release();assert.notEqual(await replacer(own,'model'),own);
-  assert.deepEqual(f.api.placeInlineTagPrompts(chat,rules,'# state').map(m=>m.content===rules?'RULES':m.content),['main prompt','RULES','hi','hello','# state','go'],'the chat state goes last, before the newest user turn');
+  assert.deepEqual(f.api.placeInlineTagPrompts(chat,rules,'# state').map(m=>m.content===rules?'RULES':m.content),['main prompt','RULES','hi','hello','<OmniNexus type="state">\n# state\n</OmniNexus>','go'],'the chat state goes last, before the newest user turn');
+});
+
+test('inline Full and Lite keep image instructions and chat data in separate OmniNexus blocks',async()=>{
+  const {api}=await fixture();
+  const card=api.getConfig().card;
+  const chat=[{role:'system',content:'main'},{role:'user',content:'go'}];
+  const legacy=[{role:'system',content:'# Omni Nexus · image shots in your reply\nold rules'},...chat];
+  for(const lite of [false,true]){
+    card.lite_mode=lite;
+    const rules=await api.inlineTagRules('CUSTOM NOTE');
+    assert.match(rules,/^<OmniNexus type="rules">\n[\s\S]*CUSTOM NOTE[\s\S]*\n<\/OmniNexus>$/);
+    assert.doesNotMatch(rules,/# Omni Nexus · image shots/);
+    assert.equal(api.placeInlineTagPrompts(chat,rules,'').length,3,'no empty state block');
+    const assets=api.assetMetaText('Mira: black hair');
+    const sent=api.placeInlineTagPrompts(chat,rules,assets);
+    assert.equal(sent[2].content,'<OmniNexus type="state">\n'+assets+'\n</OmniNexus>');
+    assert.equal(api.placeInlineTagPrompts(sent,rules,assets),sent);
+    assert.equal(api.placeInlineTagPrompts(legacy,rules,assets),legacy);
+  }
 });
 
 test('asset looks for unregistered people ride in the chat state, within the budget, and never when switched off',async()=>{
@@ -574,6 +593,9 @@ test('asset looks for unregistered people ride in the chat state, within the bud
     const sent=await replacer(chat,'model');
     const meta=sent.find(looks);
     assert.ok(meta,'the block is in the request');
+    assert.match(meta.content,/^<OmniNexus type="state">\n[\s\S]*민수: boy[^\n]*\n<\/OmniNexus>$/);
+    assert.doesNotMatch(meta.content,/# Omni Nexus · image state/);
+    assert.equal(meta.content.match(/<\/OmniNexus>/g)?.length,1);
     assert.match(meta.content,/민수: boy, black hair/);
     assert.ok(sent.indexOf(meta)<sent.length-1 && sent.at(-1).content==='민수를 불렀다','it sits before the newest user turn');
     assert.match(seen[0],/민수를 불렀다/,"the user's own message picks the assets");

@@ -40,8 +40,13 @@ import { streamingFolderNote } from '../domain/character/create';
  *    costumes and what they wear now) and previous place, before the last user turn.
  * Character descriptions and story lorebooks are not repeated: Risu already sends them.
  */
-export const INLINE_RULES_MARK = '# Omni Nexus · image shots in your reply';
-export const INLINE_STATE_MARK = '# Omni Nexus · image state for this chat';
+export const INLINE_RULES_MARK = '<OmniNexus type="rules">';
+export const INLINE_STATE_MARK = '<OmniNexus type="state">';
+const LEGACY_RULES_MARK = '# Omni Nexus · image shots in your reply';
+
+function inlineSection(mark: typeof INLINE_RULES_MARK | typeof INLINE_STATE_MARK, body: string): string {
+  return `${mark}\n${body}\n</OmniNexus>`;
+}
 // The people most recently named in this chat; the rest are far less likely in the next reply.
 const ROSTER_LIMIT = 20;
 // Replies read each turn for who was just named. Older ones live on in the remembered order.
@@ -67,7 +72,6 @@ export function blockRules(min: number, max: number, castFirst = false, costumes
   const count = min === max ? `exactly ${max}` : `between ${min} and ${max}`;
   const tag = (inner: string) => inlineTag(bracket, inner);
   return [
-    INLINE_RULES_MARK,
     // Sent with every chat request: each rule in as few words as it takes.
     'Write the story at its natural length and detail, independently of image count. Choose illustrations as appropriate for Omni Nexus:',
     `- Write ${count} blocks per reply. Each image is one block on its own line, right after the line it shows: ${tag('inx1')}{...}${tag('/inx1')}, numbered 1, 2, 3… per reply.`,
@@ -108,26 +112,20 @@ export async function inlineTagRules(mainNote: string | string[] | null = null):
     card.costume === true && emotion?.costumes === true ? COSTUME_CUE_RULE : '',
     emotion?.nude === true ? NUDE_CUE_RULE : '',
   ];
-  if (card.lite_mode) {
-    const mark = (key:string)=>inlineTag(inlineBracket(card.stream_tag_bracket), key);
-    return [
-      INLINE_RULES_MARK,
-      `Keep the story full length. Add ${min}–${max} images on their own lines after the moments shown. Number from 1: ${mark('inx1')}{shot JSON}${mark('/inx1')}. Match closing numbers. No markdown.`,
-      ...cues,
-      await taggerRules(card,{imageMin:min,imageMax:max,inline:true}),
-      authorNoteSystemContent("Global Author's Note",await getPrompt('global_author_note')),
-      authorNoteSystemContent("Author's Note", mainNote ?? await mainTaggerNotes({}, {}, true)),
-    ].filter(Boolean).map(s=>stripCbs(s)).join('\n\n');
-  }
-  return [
-    blockRules(min, max, card.stream_inline_cast_first !== false, card.costume === true, inlineBracket(card.stream_tag_bracket)),
+  const bracket = inlineBracket(card.stream_tag_bracket);
+  const mark = (key: string) => inlineTag(bracket, key);
+  const body = [
+    card.lite_mode
+      ? `Keep the story full length. Add ${min}–${max} images on their own lines after the moments shown. Number from 1: ${mark('inx1')}{shot JSON}${mark('/inx1')}. Match closing numbers. No markdown.`
+      : blockRules(min, max, card.stream_inline_cast_first !== false, card.costume === true, bracket),
     ...cues,
     await taggerRules(card, { imageMin: min, imageMax: max, inline: true }),
     authorNoteSystemContent("Global Author's Note", await getPrompt('global_author_note')),
     // This chat's own pick of the main note's presets (or its bot's, read with the chat state), else 프롬프트's note.
-    authorNoteSystemContent("Author's Note", mainNote ?? await mainTaggerNotes()),
-    comicNote ? `# Priority: Comic author's note\n${comicNote}\nIf this conflicts with earlier rules, follow this note (except never emit comic/manga/hatching/thick outlines). Put the page on comic_page, not on the shot root.` : '',
+    authorNoteSystemContent("Author's Note", mainNote ?? await mainTaggerNotes({}, {}, card.lite_mode)),
+    !card.lite_mode && comicNote ? `# Priority: Comic author's note\n${comicNote}\nIf this conflicts with earlier rules, follow this note (except never emit comic/manga/hatching/thick outlines). Put the page on comic_page, not on the shot root.` : '',
   ].filter(Boolean).map(part => stripCbs(part)).join('\n\n');
+  return inlineSection(INLINE_RULES_MARK, body);
 }
 
 export interface InlineScope { sessionId?: unknown; characterId?: unknown; chatId?: unknown; recent?: unknown; story?: unknown; user?: string }
@@ -181,7 +179,7 @@ export async function inlineTagState(scope: InlineScope): Promise<string> {
   if (card.lite_mode) {
     const listed = await selectLiteCast(roster, noteId, note, { user: scope.user, recent, story: texts(scope.story) }, '', card.stream_roster_all === true);
     const sessionNote = noteId ? await sessionAuthorNoteLlmContent(noteId, { roster, listed: listed.filter(char => characterHasAppearance(char)) }) : '';
-    return [INLINE_STATE_MARK, liteRoster(listed,card),location,sessionNote].filter(Boolean).join('\n');
+    return [liteRoster(listed,card),location,sessionNote].filter(Boolean).join('\n');
   }
   const remembered = noteId ? await sessionRecentCast(noteId) : [];
   // 저장된 캐릭터 목록 전부 보내기 (card.stream_roster_all): everyone with saved looks is listed, whether this chat has
@@ -213,7 +211,6 @@ export async function inlineTagState(scope: InlineScope): Promise<string> {
   const folders = await folderListForLlm(sessionId, characterId);
   if (!people.length && !location && !sessionNote && !folders.length) return '';
   return [
-    INLINE_STATE_MARK,
     people.length ? `Registered characters, most recently in the story first (reuse these exact names in "characters"; never repeat a saved one in new_characters; pick a listed costume instead of registering the same look again).${everyone ? ' The list is everyone saved, not who is present: bring one in only when the story itself does.' : ''} Unless a line says otherwise: ${withCostumes ? 'costume default[0], ' : ''}wear_state=clothed.\n${people.join('\n')}` : '',
     viewerExample,
     underwearPrompt(listed, uw),
@@ -305,7 +302,7 @@ export function refreshInlineTagState(scope: InlineScope | null = lastScope, use
  * beside the roster within the same budget; a read that runs over sends this bot's
  * last block instead and finishes for the next turn (asset tags are cached per asset).
  */
-export const INLINE_ASSET_META_MARK = "# Omni Nexus · looks from this bot's NovelAI assets";
+export const INLINE_ASSET_META_MARK = "# NovelAI asset looks";
 export const inlineAssetMetaOn = (): boolean => getConfig().card?.stream_inline_asset_meta !== false;
 const assetMeta = new Map<string, string>();
 /** The reply tagger's own collector; tests swap it for a canned or slow block. */
@@ -337,13 +334,15 @@ const lastUserText = (messages: OpenAIChat[]): string => {
 
 /** Pure placement: rules after the first message, state before the last user turn. */
 export function placeInlineTagPrompts(messages: OpenAIChat[], rules: string, stateText: string): OpenAIChat[] {
-  if (!rules || messages.some(row => typeof row?.content === 'string' && row.content.startsWith(INLINE_RULES_MARK))) return messages;
+  if (!rules || messages.some(row => typeof row?.content === 'string' &&
+    (row.content.startsWith(INLINE_RULES_MARK) || row.content.startsWith(LEGACY_RULES_MARK)))) return messages;
   const out = [...messages];
   out.splice(Math.min(1, out.length), 0, { role: 'system', content: rules });
   if (stateText) {
     let last = -1;
     for (let i = out.length - 1; i >= 0; i--) if (out[i]!.role === 'user') { last = i; break; }
-    out.splice(last >= 0 ? last : out.length, 0, { role: 'system', content: stateText });
+    // Asset looks can arrive after the roster, or be the only state available.
+    out.splice(last >= 0 ? last : out.length, 0, { role: 'system', content: inlineSection(INLINE_STATE_MARK, stateText) });
   }
   return out;
 }
