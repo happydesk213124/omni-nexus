@@ -17,10 +17,27 @@ const noteKey = (lite: boolean) => lite ? 'lite_author_note' : 'author_note';
 
 function examples(lite = false): AuthorNotePreset[] {
   if (lite) {
-    const quality = 'Frame one clear focal point with light and depth. Vary distance and angle between shots; preserve screen direction. Pair actions with reactions and aim each gaze at its target.';
+    const quality = `1 Goal: striking composition, depth and mood. NAI tries to draw every tag; choose details deliberately.
+2 Continuity: maintain pose, position, direction, location and clothing until changed by story or context.
+3 MAIN: vary framing and camera angles. Close-up for faces. Specify exact placement (e.g. on bed). Keep shared scene details here.
+4 Character tags:
+- Preserve registered identity. Infer missing hair color and style from context. Include features appropriate to framing.
+- Third-person protagonist watching others → prefer over-the-shoulder. Frontal face-to-face → nearer character: 2::back head::, 2::back view::.
+- Register new characters, animals and creatures. Original characters use Danbooru "character (series)" when applicable.
+5 Contact: assign complementary actions and clear gaze targets to each character. Keep interactions faithful to the story.
+6 Shared positions: specify the exact position in MAIN and maintain it across shots, including close-ups. Keep individual actions in character tags.
+7 Structure: distribute images evenly across meaningful moments. Position characters by actual body placement. Keep separate appearances in separate slots.
+8 Dynamic scenes → motion blur.
+9 Posture: give each depicted character one posture tag: standing, sitting, kneeling, squatting, all fours, or lying + on back/on stomach/on side. Maintain it even in close-ups until changed.
+10 Ongoing actions: preserve simultaneous interactions across successive shots until explicitly ended. Keep each participant's role consistent.
+11 Heart eyes: "heart-shaped pupils" + detailed expression.`;
+    const cutaway = `12 Junction/cross-section: when appropriate, add a dedicated close-up or cutaway inset. Describe its layout, anatomical details and placement directly in MAIN.
+- Favor side or slight low angles and simple backgrounds.
+- Keep internal anatomy consistent with the depicted interaction.
+- Preserve the main composition and continuous action across panels.`;
     return [
       {id:'example-lite-quality', name:'퀄리티 향상 (Lite)', text:quality, builtin:true},
-      {id:'example-lite-cutaway', name:'퀄리티 향상 · 단면도 (Lite)', text:quality+' When an internal detail matters, use a separate cutaway inset. Describe the visible layers and placement in main.', builtin:true},
+      {id:'example-lite-cutaway', name:'퀄리티 향상 · 단면도 (Lite)', text:quality+'\n'+cutaway, builtin:true},
     ];
   }
   const shipped = promptText('author_note');
@@ -149,6 +166,9 @@ const formerLiteQuality = new Map([
   ['257:1oh41nn', 'example-lite-quality'],
   ['371:1rgb3ta', 'example-lite-cutaway'],
   ['655:17dov3v', 'example-lite-cutaway'],
+  ['176:115a74v', 'example-lite-quality'],
+  ['290:9lq5my', 'example-lite-cutaway'],
+  ['574:1omir1z', 'example-lite-cutaway'],
 ]);
 
 async function refreshExample(lite: boolean): Promise<boolean> {

@@ -12,7 +12,7 @@ const built=await build({stdin:{contents:`
   export {upsertCharacters,listCharacters} from './src/services/characters';
   export {saveCharacterFolders} from './src/services/folders';
   export {INRAY_DISPLAY_MODULE_ID} from './src/domain/inray-display';
-  export {saveAuthorNotePresets,refreshPickedExampleNote} from './src/services/author-note-presets';
+  export {listAuthorNotePresets,saveAuthorNotePresets,refreshPickedExampleNote} from './src/services/author-note-presets';
   export {buildTaggerMessages} from './src/services/tagger';
   export {botFrom,holdBot} from './src/storage/current-bot';
   export {selectLiteCast} from './src/services/lite-cast';
@@ -164,6 +164,38 @@ test('Lite updates the former comic default without replacing edits',async()=>{
     assert.equal(await a.getPrompt('lite_comic'),old+' Custom.');
   }finally{await a.setPrompt('lite_comic',saved)}
 });
+test('Lite quality examples share rules 1–11; only the cutaway adds rule 12',async()=>{
+  const {items}=await a.listAuthorNotePresets(true);
+  const plain=items.find(row=>row.id==='example-lite-quality').text;
+  const cutaway=items.find(row=>row.id==='example-lite-cutaway').text;
+  assert.deepEqual([...plain.matchAll(/^(\d+) /gm)].map(m=>Number(m[1])),Array.from({length:11},(_,i)=>i+1));
+  assert.match(plain,/NAI tries to draw every tag/);
+  assert.match(plain,/11 Heart eyes: "heart-shaped pupils"/);
+  assert.ok(cutaway.startsWith(plain+'\n12 Junction/cross-section:'));
+  assert.equal((cutaway.match(/^12 /gm)||[]).length,1);
+  const previous="Frame one clear focal point with light and depth. Vary distance and angle between shots; preserve screen direction. Pair actions with reactions and aim each gaze at its target.";
+  const saved=await a.getPrompt('lite_author_note');
+  try {
+    for(const [selected,old,expected] of [
+      ['example-lite-quality',previous,plain],
+      ['example-lite-cutaway',previous+" When an internal detail matters, use a separate cutaway inset. Describe the visible layers and placement in main.",cutaway],
+      ['example-lite-cutaway',previous+`
+Junction/Cross-section: When appropriate, complement the scene with a small inset or integrated cutaway. Adapt size and placement naturally.
+Junction: close-up, clear contact, preferably side or slight low angle, simple/blurred background.
+Internal: anatomically accurate cutaway with naturally distributed details.
+Oral: mouth/throat cutaway when appropriate.
+Preserve main composition and focus.`,cutaway],
+    ]){
+      await a.setPrompt('lite_author_note',old);
+      await a.saveAuthorNotePresets({selected},true);
+      await a.refreshPickedExampleNote();
+      assert.equal(await a.getPrompt('lite_author_note'),expected);
+    }
+  }finally{
+    await a.saveAuthorNotePresets({selected:'custom',custom:saved},true);
+    await a.setPrompt('lite_author_note',saved);
+  }
+});
 test('Only an unchanged picked Lite quality note follows the new example',async()=>{
   const old='Choose a clear focal point. Compose main with camera angle, depth and light. Keep each subject’s visible identity, outfit and pose consistent in their tags. Match clothing to scene changes. Give interacting subjects complementary actions and clear eyelines.';
   const saved=await a.getPrompt('lite_author_note');
@@ -174,7 +206,7 @@ test('Only an unchanged picked Lite quality note follows the new example',async(
     assert.equal(await a.getPrompt('lite_author_note'),old);
     await a.saveAuthorNotePresets({selected:'example-lite-quality'},true);
     await a.refreshPickedExampleNote();
-    assert.match(await a.getPrompt('lite_author_note'),/screen direction/);
+    assert.match(await a.getPrompt('lite_author_note'),/1 Goal: striking composition, depth and mood/);
     await a.setPrompt('lite_author_note',old+' Edited.');
     await a.refreshPickedExampleNote();
     assert.equal(await a.getPrompt('lite_author_note'),old+' Edited.');
