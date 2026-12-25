@@ -1,7 +1,7 @@
 import { AUTHOR_NOTE_PRESETS_KEY } from '../core/constants';
 import type { ApiResult } from '../core/types';
 import { promptText } from '../config/prompts';
-import { AUTHOR_NOTE_PRESET_TEXT_LIMIT, authorNotePresetExamples, formerQualityPick, normalizeAuthorNotePresets, type AuthorNotePreset } from '../domain/tagging/author-note-presets';
+import { AUTHOR_NOTE_PRESET_TEXT_LIMIT, authorNotePresetExamples, formerQualityPick, normalizeAuthorNotePresets, noteWordingKey, type AuthorNotePreset } from '../domain/tagging/author-note-presets';
 import { psGet, psSet } from '../storage/device-store';
 import { getPrompt, setPrompt } from './settings';
 
@@ -17,7 +17,7 @@ const noteKey = (lite: boolean) => lite ? 'lite_author_note' : 'author_note';
 
 function examples(lite = false): AuthorNotePreset[] {
   if (lite) {
-    const quality = 'Choose a clear focal point. Compose main with camera angle, depth and light. Keep each subject’s visible identity, outfit and pose consistent in their tags. Match clothing to scene changes. Give interacting subjects complementary actions and clear eyelines.';
+    const quality = 'Frame one clear focal point with light and depth. Vary distance and angle between shots; preserve screen direction. Pair actions with reactions and aim each gaze at its target.';
     return [
       {id:'example-lite-quality', name:'퀄리티 향상 (Lite)', text:quality, builtin:true},
       {id:'example-lite-cutaway', name:'퀄리티 향상 · 단면도 (Lite)', text:quality+' When an internal detail matters, use a separate cutaway inset. Describe the visible layers and placement in main.', builtin:true},
@@ -140,15 +140,28 @@ export async function mainTaggerNotes(chat: MainPicks = {}, bot: MainPicks = {},
  * read as that example). 직접 입력 is never touched, nor a note with another pick. Says whether the note was rewritten.
  */
 export async function refreshPickedExampleNote(): Promise<boolean> {
-  const previous = formerQualityPick(await getPrompt('author_note'));
+  const full = await refreshExample(false);
+  const lite = await refreshExample(true);
+  return full || lite;
+}
+
+const formerLiteQuality = new Map([
+  ['257:1oh41nn', 'example-lite-quality'],
+  ['371:1rgb3ta', 'example-lite-cutaway'],
+  ['655:17dov3v', 'example-lite-cutaway'],
+]);
+
+async function refreshExample(lite: boolean): Promise<boolean> {
+  const text = await getPrompt(noteKey(lite));
+  const previous = lite ? formerLiteQuality.get(noteWordingKey(text)) : formerQualityPick(text);
   if (!previous) return false;
-  const raw = await psGet(AUTHOR_NOTE_PRESETS_KEY);
+  const raw = await psGet(presetKey(lite));
   const rec = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : null;
   const picked = rec && typeof rec.custom === 'string' ? clipId(rec.selected) || CUSTOM_NOTE_ID : '';
   if (picked && picked !== previous) return false;
-  const fresh = authorNotePresetExamples().find(row => row.id === previous)?.text;
+  const fresh = examples(lite).find(row => row.id === previous)?.text;
   if (!fresh) return false;
-  await setPrompt('author_note', fresh);
+  await setPrompt(noteKey(lite), fresh);
   return true;
 }
 

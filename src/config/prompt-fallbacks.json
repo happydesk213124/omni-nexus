@@ -1,7 +1,7 @@
 {
-  "lite_tagger": "NAI draws every tag. Write final English comma tags for visible details only. Repeat registered looks and outfits until changed. Keep hair color and hairstyle consistent across shots unless changed in the story.\nmain: count, framing, angle, setting, light. Each person: visible features, clothing, action, expression, gaze. Style and negative added separately.",
-  "lite_format": "Shot: {\"main\":\"...\",\"aspect\":\"portrait|square|landscape\",\"characters\":[{\"name\":\"exact name\",\"tags\":\"...\",\"center_x\":0.5,\"center_y\":0.5}]}. Centers 0–1 from top left. Scenery: [].",
-  "lite_comic": "Use kind=\"comic\". Panel layout and each panel scene in main. Share slots across panels, one per appearance. Separate by coordinates.",
+  "lite_tagger": "NAI draws every tag. Use English comma tags for visible details. main: count, framing, angle, setting, light. Each visible person’s tags: registered looks, outfit, action, expression, gaze. Keep hair color and hairstyle consistent across shots unless changed in the story. Style and negative added separately.",
+  "lite_format": "Shot: {\"main\":\"...\",\"location\":\"...\",\"aspect\":\"portrait|square|landscape\",\"characters\":[{\"name\":\"exact name\",\"tags\":\"...\",\"center_x\":0.5,\"center_y\":0.5}]}. Centers 0–1 from top left. Scenery: [].",
+  "lite_comic": "Use kind=\"comic\". In main, write 2koma for 2 panels or 3koma for 3 panels, then layout and each scene. Share slots across panels. Repeat the same person with separate tags per appearance. Separate by coordinates.",
   "lite_author_note": "",
   "lite_comic_author_note": "",
   "lite_pov_author_note": "",

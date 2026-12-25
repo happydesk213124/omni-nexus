@@ -52,6 +52,13 @@ export interface PromptRow {
   updated_at: number;
 }
 
+// Previous stock and fallback wording only. User edits stay in the prompt store.
+const formerLiteDefaults: Partial<Record<string, string[]>> = {
+  lite_tagger: ['277:343w7r', '360:lmybmw'],
+  lite_format: ['178:phd7dh'],
+  lite_comic: ['132:xcm40m', '186:1eb318g'],
+};
+
 /** Install missing defaults; existing edits require an explicit default reset. */
 export async function seedPrompts(): Promise<void> {
   const pack = await idbGet('meta', 'prompt:__pack__');
@@ -59,8 +66,7 @@ export async function seedPrompts(): Promise<void> {
   const now = Date.now() / 1000;
   for (const key of PROMPT_KEYS) {
     const existing = await idbGet('meta', `prompt:${key}`);
-    // Only the original Lite wording gets the new hair continuity rule.
-    if (key === 'lite_tagger' && noteWordingKey(existing?.text) === '277:343w7r') {
+    if (existing?.text && formerLiteDefaults[key]?.includes(noteWordingKey(existing.text))) {
       await idbPut('meta', { ...existing, text: promptText(key), updated_at: now });
       await acknowledgePromptDefault(key);
     }

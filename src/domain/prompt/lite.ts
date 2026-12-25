@@ -1,24 +1,38 @@
 import { stateGuidance } from '../character/state-memory';
-import type { CardSettings, CharacterRecord, TaggedShot } from '../../core/types';
+import type { CardSettings, CharacterRecord, ShotCharacter, TaggedShot } from '../../core/types';
+import { cardFlagOn } from '../nai/routing';
 import { costumeCatalog, resolveCostumeFields } from '../character/costume';
 import { activePovShare } from '../character/pov-share';
 import { characterMaxLimit } from '../character/tags';
+import { inlineBracket, inlineTag } from './inline-shot-pattern';
+
+export function liteImageCount(min: number, max: number): string {
+  return min === max ? String(min) : min + '–' + max;
+}
 
 export function liteRules(card: CardSettings, min: number, max: number, inline: boolean, comic: number, texts: { tagger: string; format: string; comic: string; comicNote: string; povNote: string }): string {
   const pov = activePovShare(card);
+  const cast = inline && card.stream_inline_cast_first !== false;
+  const bracket = inlineBracket(card.stream_tag_bracket);
+  const registration = cast ? 'opening cast' : inline ? 'first appearance' : 'root';
+  const uw = card.underwear_enabled ? ',underwear_top,underwear_bottom' : '';
   return [
     texts.tagger,
     stateGuidance(card),
-    inline ? '' : 'Raw JSON {"scenes":[{"shots":[...]}]}. Place '+min+'–'+max+' shots at relevant L numbers using line.',
+    inline ? '' : 'Raw JSON {"scenes":[{"shots":[...]}]}. Place '+liteImageCount(min,max)+(max === 1 && min === 1 ? ' shot' : ' shots')+' at relevant L numbers using line.',
     texts.format, 'Max '+characterMaxLimit(card)+' slots per image.',
-    'Register new people once in '+(inline?'their first block':'root')+' new_characters: [{name,aliases[],gender,hair_color,hair_style,eye_color,age,height,appearance,face,upper_body,lower_body,hands,attire,bottoms,shoes,accessories'+(card.underwear_enabled?',underwear_top,underwear_bottom':'')+'}]. Stable details only.',
-    card.costume ? 'On outfit change set characters[].costume to its exact name. Reuse listed outfits. New only: '+(inline?'first wearing block':'root')+' new_costumes:[{name,costumes:[{name,attire,bottoms,shoes,accessories'+(card.underwear_enabled?',underwear_top,underwear_bottom':'')+',...changed looks}]}].' : '',
-    'Carry state across replies. In characters[] record changes even when hidden. Repeat visible details in tags. wear → wear_state=clothed (default/redressed), top_half/bottom_half, top_torn/bottom_torn, topless/bottomless (off). Both: half/torn/completely. Combine with commas.',
+    'Set location to place tags on the first shot and every scene change. Include the setting in every main. Favor square for upper body, landscape for faces, portrait for full figures.',
+    cardFlagOn(card.no_humans_when_no_char) ? 'Add no humans to main only for empty scenes with no people or body parts visible.' : '',
+    cast ? 'Before prose, write one opening cast line (counts as zero images): '+inlineTag(bracket,'inxc')+'{"place":"...","new_characters":[]'+(card.costume ? ',"new_costumes":[]' : '')+'}'+inlineTag(bracket,'/inxc') : '',
+    'Register new people once ('+registration+'): new_characters:[{name,aliases[],gender,hair_color,hair_style,eye_color,age,height,appearance,face,upper_body,lower_body,hands,attire,bottoms,shoes,accessories'+uw+'}]. Stable details only.',
+    card.costume ? 'Use exact characters[].costume names. Register new outfits once ('+(cast || !inline ? registration : 'first wearing block')+'): new_costumes:[{name,costumes:[{name,attire,bottoms,shoes,accessories'+uw+',...changed looks}]}].' : '',
+    'Carry state across replies. Record changes in characters[]. Off-screen changes omit tags and cost no slot, e.g. {"name":"Mira","wear_state":"clothed"}.',
+    'wear_state=clothed (default/redressed), top_half/bottom_half, top_torn/bottom_torn, topless/bottomless (off). Both: half/torn/completely. Combine with commas.',
     card.underwear_enabled ? 'wear=outer only. Registered UW_state → underwear=both/top/bottom/none (still worn), suffix _half or _torn, e.g. "top_half,bottom". Removing outerwear keeps UW. Redressing restores it unless stated.' : '',
-    card.natural_base && card.natural_base !== 'off' ? 'Start main with '+(card.natural_base === 'detailed'?'2–3 sentences':'one sentence')+' about visible composition.' : '',
+    card.natural_base && card.natural_base !== 'off' ? 'main: '+(card.natural_base === 'detailed'?'2–3 sentences':'one sentence')+' on visible composition, then comma tags.' : '',
     comic ? 'Comic '+comic+'%: '+texts.comic : '',
     comic ? texts.comicNote : '',
-    pov ? 'POV '+pov+'%: through viewer eyes. Put visible viewer parts in main. For hands alone use disembodied hands.' : '',
+    pov ? 'POV '+pov+'%: through the viewer’s eyes. In main use pov + visible viewer parts with their traits and actions (e.g. disembodied hands holding a cup, boots at lower edge). Give other visible people their own slots.' : '',
     pov ? texts.povNote : '',
   ].filter(Boolean).join('\n');
 }
@@ -36,7 +50,7 @@ function liteLooks(c: CharacterRecord): string {
   ].filter(Boolean).join(', ');
 }
 
-export function liteRoster(list: CharacterRecord[], card: CardSettings, text = ''): string {
+export function liteRoster(list: CharacterRecord[], card: CardSettings, text = '', folderLooks?: (rows: CharacterRecord[]) => CharacterRecord[]): string {
   if (!list.length) return '';
   const score = (c: CharacterRecord) => Number([c.name, ...(c.aliases || [])].some(n => n && text.includes(n)));
   const header = ['name', 'aliases'];
@@ -48,8 +62,10 @@ export function liteRoster(list: CharacterRecord[], card: CardSettings, text = '
     const catalog = card.costume ? costumeCatalog(c) : undefined;
     const outfit = (index: number) => {
       const row = catalog?.costumes[index];
-      const look = catalog && row
+      const resolved = catalog && row
         ? { ...c, ...resolveCostumeFields(row, catalog.costumes), gender: row.gender || c.gender } : c;
+      // Costume overrides would erase folder defaults if joined before resolving links.
+      const look = folderLooks ? folderLooks([resolved])[0]! : resolved;
       return {
         looks: liteLooks(look), top: look.attire, bottoms: look.bottoms, shoes: look.shoes, props: look.accessories,
         ...(card.underwear_enabled ? { UW_top: look.underwear_top, UW_bottom: look.underwear_bottom } : {}),
@@ -82,4 +98,9 @@ export function liteRoster(list: CharacterRecord[], card: CardSettings, text = '
 
 export function directShot(shot: TaggedShot): boolean {
   return shot.lite_direct === true && typeof shot.main === 'string' && !!shot.main.trim();
+}
+
+/** Keep the full cast for continuity, including changes to an off-screen character. */
+export function liteCaptions(shot: TaggedShot, limit: number): ShotCharacter[] {
+  return (shot.characters ?? []).filter(c => typeof c.tags === 'string' && c.tags.trim()).slice(0, limit);
 }

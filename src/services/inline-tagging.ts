@@ -5,7 +5,7 @@ import { dbg } from '../core/debug';
 import { risuHost } from '../core/host';
 import { cleanText, sessionIdHash, stripCbs, writeSessionId } from '../core/util/text';
 import { characterTriggers } from '../domain/character/roster';
-import { liteRoster } from '../domain/prompt/lite';
+import { liteImageCount, liteRoster } from '../domain/prompt/lite';
 import { liteHistory, selectLiteCast } from './lite-cast';
 import { propLabel, ensureCostumes } from '../domain/character/costume';
 import { characterHasAppearance, formatWearStateForPrompt } from '../domain/character/tags';
@@ -26,7 +26,7 @@ import { getPrompt } from './settings';
 import { mainTaggerNotes } from './author-note-presets';
 import { chatMainPicks, chatNoteSessionId, getSessionAuthorNote, rememberRecentCast, rosterWithSessionOutfits, sessionAuthorNoteLlmContent, sessionDrawnCast, sessionRecentCast } from './session-author-note';
 import { collectAssetTagsForTagger, taggerRules, type TaggerArgs } from './tagger';
-import { folderListForLlm, rosterWithFolderLooks } from './folders';
+import { folderListForLlm, folderLooksReader } from './folders';
 import { streamingFolderNote } from '../domain/character/create';
 
 /**
@@ -116,7 +116,7 @@ export async function inlineTagRules(mainNote: string | string[] | null = null):
   const mark = (key: string) => inlineTag(bracket, key);
   const body = [
     card.lite_mode
-      ? `Keep the story full length. Add ${min}–${max} images on their own lines after the moments shown. Number from 1: ${mark('inx1')}{shot JSON}${mark('/inx1')}. Match closing numbers. No markdown.`
+      ? `Keep the story full length. Image count: ${liteImageCount(min,max)}. Put each on its own line after the moment shown. Number from 1: ${mark('inx1')}{shot JSON}${mark('/inx1')}. Match closing numbers. No markdown.`
       : blockRules(min, max, card.stream_inline_cast_first !== false, card.costume === true, bracket),
     ...cues,
     await taggerRules(card, { imageMin: min, imageMax: max, inline: true }),
@@ -171,7 +171,8 @@ export async function inlineTagState(scope: InlineScope): Promise<string> {
   const note = noteId ? await getSessionAuthorNote(noteId).catch(() => null) : null;
   if (note) roster = rosterWithSessionOutfits(roster, note);
   // 폴더 공통 태그: the streaming model writes its shots from these looks, so it sees what a shot will be drawn with.
-  roster = await rosterWithFolderLooks(roster, characterId);
+  const folderLooks = await folderLooksReader(characterId);
+  roster = folderLooks(roster);
   roster = roster.filter(char => cleanText(char.name, 200));
   const recent = texts(scope.recent);
   const card = getConfig().card;
@@ -179,7 +180,7 @@ export async function inlineTagState(scope: InlineScope): Promise<string> {
   if (card.lite_mode) {
     const listed = await selectLiteCast(roster, noteId, note, { user: scope.user, recent, story: texts(scope.story) }, '', card.stream_roster_all === true);
     const sessionNote = noteId ? await sessionAuthorNoteLlmContent(noteId, { roster, listed: listed.filter(char => characterHasAppearance(char)) }) : '';
-    return [liteRoster(listed,card),location,sessionNote].filter(Boolean).join('\n');
+    return [liteRoster(listed, card, '', folderLooks), location, sessionNote].filter(Boolean).join('\n');
   }
   const remembered = noteId ? await sessionRecentCast(noteId) : [];
   // 저장된 캐릭터 목록 전부 보내기 (card.stream_roster_all): everyone with saved looks is listed, whether this chat has

@@ -63,6 +63,36 @@ for (const inline of [false,true]) test('Lite wardrobe carries a new costume and
     assert.match(prompt,/office\[2\].*\|clothed\|gray bra\|shorts\|both/);
 });
 
+for (const inline of [false,true]) test('Lite job keeps repeated panels, hidden state and place ('+(inline?'inline':'post')+')',async()=>{
+  const f=await fixture();
+  Object.assign(f.api.getConfig().card,{lite_mode:true,character_max:2,comic_gen:'on',comic_gen_ratio:100,
+    stream_inline_tags:inline,stream_fill_looks:false,nai_use_coords:true,lite_state_memory:true});
+  for(const name of ['Mira','June']) await f.api.upsertCharacter('c',{name,appearance:'green eyes',age:'30',attire:'white shirt'});
+  const shot={line:1,kind:'comic',main:'2koma, library',location:'library, indoor',characters:[
+    {name:'Mira',tags:'woman, reading a book',center_x:.5,center_y:.25},
+    {name:'June',wear_state:'top_torn',state:['+ponytail']},
+    {name:'Mira',tags:'woman, waving',center_x:.5,center_y:.75},
+  ]};
+  const tagged={scenes:[{shots:[shot]}]};
+  f.host.setLlmReply(JSON.stringify(tagged));
+  const job=await f.api.createJob({...f.request,...(inline?{inline_block:1,inline_tagged:tagged}:{})});
+  await f.wait(job.job_id,j=>j.progress.phase==='waiting_output');
+  await f.commit(job.job_id);
+  await f.wait(job.job_id,j=>j.state==='done');
+  const caption=f.host.naiRequests.find(r=>r.kind==='generate').body.parameters.v4_prompt.caption;
+  assert.equal(caption.char_captions.length,2);
+  assert.match(caption.char_captions[0].char_caption,/reading a book/);
+  assert.match(caption.char_captions[1].char_caption,/waving/);
+  assert.deepEqual(caption.char_captions.map(c=>c.centers[0].y),[.25,.75]);
+  const story='Mira and June are here.';
+  for (const prompt of [await f.api.inlineTagState({sessionId:'session',characterId:'c',chatId:'chat',recent:[story]}),
+    (await f.api.buildTaggerMessages({...f.request,assistant_text:story})).map(m=>m.content).join('\n')]){
+    assert.match(prompt,/June\|[^\n]*top_torn/);
+    assert.match(prompt,/June.*ponytail/);
+    assert.match(prompt,/prev_location: library, indoor/);
+  }
+});
+
 async function assertRuntimeReleased(f, id) {
   for(let i=0;i<100 && f.api.jobRunMeta.has(id);i++) await sleep();
   assert.equal(f.api.jobRunMeta.has(id),false,'finished job must release its body and runtime metadata');

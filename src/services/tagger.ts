@@ -1,7 +1,7 @@
 import { promptText } from '../config/prompts';
 import { stateGuidance } from '../domain/character/state-memory';
 import { underwearLabel, underwearPrompt } from '../domain/character/underwear';
-import { folderListForLlm } from './folders';
+import { folderListForLlm, folderLooksReader } from './folders';
 import { characterFolderNote } from '../domain/character/create';
 import { readModulesDb } from '../storage/host-database';
 import { analysisBody } from '../domain/prompt/message-body';
@@ -560,10 +560,16 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
       read('lite_tagger'), read('lite_format'), comic ? read('lite_comic') : '',
       comic ? read('lite_comic_author_note') : '', activePovShare(card) ? read('lite_pov_author_note') : '',
     ]);
-    // Inline blocks have a position in the prose. Only adapt the stock post-reply example.
-    const example = !inline && format === promptText('lite_format').trim()
-      ? format.replace('Shot: {', 'Shot: {"line":12,') : format;
-    return liteRules(card, imageMin, imageMax, inline, comic, {tagger, format:example, comic:comicText, comicNote, povNote});
+    // Leave custom examples verbatim. A streamed block already has a position in the prose.
+    const coords = cardFlagOn(card.nai_use_coords, true);
+    let example = format;
+    if (format === promptText('lite_format').trim()) {
+      if (!inline) example = example.replace('Shot: {', 'Shot: {"line":12,');
+      if (!coords) example = example.replace(',"center_x":0.5,"center_y":0.5', '').replace(' Centers 0–1 from top left.', '');
+    }
+    const layout = !coords && comic && comicText === promptText('lite_comic').trim()
+      ? comicText.replace('Separate by coordinates.', 'Give slots in panel order.') : comicText;
+    return liteRules(card, imageMin, imageMax, inline, comic, {tagger, format:example, comic:layout, comicNote, povNote});
   }
   // simple · dynamic only when the model picks the version with it (LLM이 알아서); else nothing reads it.
   const complexity = asksShotComplexity(card), asked = (text: string) => complexity ? text : withoutShotComplexity(text);
@@ -716,7 +722,9 @@ export async function buildTaggerMessages(
   const listed = card.lite_mode && rosterEarly.length
     ? await selectLiteCast(rosterEarly, outfitSessionId, outfitNote, await litePostHistory(request, outfitSessionId, assistant), assistant, card.stream_roster_all === true)
     : rosterEarly;
-  pushReferenceUser(refs, 'Characters in this message', card.lite_mode ? liteRoster(listed, card) : appearancePayload(card, assistant, sessionId, rosterEarly));
+  pushReferenceUser(refs, 'Characters in this message', card.lite_mode
+    ? liteRoster(listed, card, '', listed.length ? await folderLooksReader(characterId) : undefined)
+    : appearancePayload(card, assistant, sessionId, rosterEarly));
 
   if (!opts.skipAssetInject && assetMode !== 'off') {
     const { collected, images } = await collectGenerationAssets(request, { roster: rosterEarly, referenceText });
@@ -748,7 +756,7 @@ export async function buildTaggerMessages(
   // as the references are: a provider that gathers every `system` turn at the head of the request (our own Anthropic
   // form does, and others) would carry it back up there, before the bot and the reply.
   pushReferenceUser(refs, 'Chat state', [
-    (await sessionAuthorNoteParts(noteSession)).worn,
+    (await sessionAuthorNoteParts(noteSession, card.lite_mode ? { roster: rosterEarly, listed } : {})).worn,
     formatPrevLocationLine(sessionId
       ? await getSessionAuthorNote(sessionId, request).then((r) => (r as { location?: unknown }).location).catch(() => '')
       : ''),
@@ -781,9 +789,9 @@ export function flattenShots(tagged: unknown, messageText?: unknown): TaggedShot
       // Roster is not available yet, so this dedupe is name-only;
       // buildGenerationForShot runs it again once the roster is merged.
       if (card.lite_mode && typeof shot.main === 'string' && shot.main.trim()) {
-        // Each appearance in a separate panel needs its own NAI caption.
+        // Keep state-only entries in narrative order. Only visible captions count against the image limit.
         shots.push({...shot, lite_direct:true, place, aspect:resolveShotAspect(shot.aspect),
-          characters:(shot.characters || []).filter(c=>typeof c.tags==='string' && c.tags.trim()).slice(0,charMax)});
+          characters:(shot.characters || []).filter(c => c.name || (typeof c.tags === 'string' && c.tags.trim()))});
         continue;
       }
       const item: TaggedShot = {

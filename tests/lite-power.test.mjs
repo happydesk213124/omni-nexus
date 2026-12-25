@@ -9,9 +9,10 @@ import {chromium} from 'playwright';
 const built=await build({stdin:{contents:`
   export {getConfig,setConfig} from './src/services/context';
   export {inlineTagRules,inlineTagState} from './src/services/inline-tagging';
-  export {upsertCharacters} from './src/services/characters';
+  export {upsertCharacters,listCharacters} from './src/services/characters';
+  export {saveCharacterFolders} from './src/services/folders';
   export {INRAY_DISPLAY_MODULE_ID} from './src/domain/inray-display';
-  export {saveAuthorNotePresets} from './src/services/author-note-presets';
+  export {saveAuthorNotePresets,refreshPickedExampleNote} from './src/services/author-note-presets';
   export {buildTaggerMessages} from './src/services/tagger';
   export {botFrom,holdBot} from './src/storage/current-bot';
   export {selectLiteCast} from './src/services/lite-cast';
@@ -66,12 +67,15 @@ test('Lite sends the same compact wardrobe to inline and post-reply taggers',asy
     db.modules=[{id:a.INRAY_DISPLAY_MODULE_ID,lorebook:[]}];
     a.setConfig({...before,card:{...before.card,lite_mode:true,costume:true,underwear_enabled:true,stream_roster_all:true,asset_nai_tags:'off'}});
     await a.upsertCharacters('__global__',[{name:'Mira',hair_color:'teal hair',attire:'red coat',bottoms:'slacks',shoes:'sneakers'}]);
+    const mira=(await a.listCharacters('__global__')).find(c=>c.name==='Mira');
+    await a.saveCharacterFolders('__global__','',[{id:'team',name:'Team',members:[mira.id],appearance:'silver freckles'}]);
     const inline=await a.inlineTagState({sessionId:'__global__',recent:['Mira arrived.']});
     const post=(await a.buildTaggerMessages({session_id:'__global__',assistant_text:'Mira arrived.'})).map(m=>m.content).join('\n');
     const row=inline.split('\n').find(line=>line.startsWith('Mira|'));
     assert.ok(row?.includes('teal hair') && row.includes('|red coat|slacks|sneakers|'),inline);
+    assert.equal(row.split('silver freckles').length,2,'shared appearance included once');
     assert.ok(post.includes(row),post);
-  }finally{delete db.modules;a.setConfig(before)}
+  }finally{await a.saveCharacterFolders('__global__','',[]);delete db.modules;a.setConfig(before)}
 });
 test('Lite keeps the persona, current reply, aliases and newest history ahead of the ten person cutoff',async()=>{
   const older=Array.from({length:12},(_,i)=>({name:'Person'+String(i).padStart(2,'0')}));
@@ -114,6 +118,70 @@ test('Lite models a numeric placement only after the reply and keeps hair guidan
     await a.setPrompt('lite_format',format+' Custom example');
     assert.ok((await a.taggerRules(card,opts)).includes(format+' Custom example'));
   }finally{await a.setPrompt('lite_format',format)}
+});
+test('Lite writes only enabled fields, separates memory and captions, and honors the cast switch',async()=>{
+  const before=a.getConfig();
+  try{
+    for(const on of [true,false]){
+      const card={...before.card,lite_mode:true,comic_gen:'on',comic_gen_ratio:100,pov_mode:true,pov_ratio:80,
+        nai_use_coords:on,stream_inline_cast_first:on,stream_tag_bracket:'square',no_humans_when_no_char:on,
+        image_min:3,image_max:3,natural_base:'detailed',asset_nai_tags:'off'};
+      a.setConfig({...before,card});
+      const inline=await a.inlineTagRules();
+      const post=(await a.buildTaggerMessages({assistant_text:'Mira waves.'}))[0].content;
+      assert.equal(inline.includes('[[inxc]]'),on);
+      assert.equal(inline.includes('[[/inxc]]'),on);
+      assert.doesNotMatch(post,/inxc/);
+      for(const rules of [inline,post]){
+        assert.doesNotMatch(rules,/3–3/);
+        assert.match(rules,/location/);
+        assert.match(rules,/2koma.*3koma/);
+        assert.match(rules,/same person/i);
+        assert.match(rules,/2–3 sentences/);
+        assert.match(rules,/wear_state":"/);
+        assert.equal(rules.includes('no humans'),on);
+        assert.equal(rules.includes('"center_x"'),on);
+        assert.equal(rules.includes('"center_y"'),on);
+        if(!on)assert.doesNotMatch(rules,/coordinates|0–1 from top left/i);
+      }
+      const [shot]=a.flattenShots(a.inlineShotTagged(JSON.stringify({main:'pov, hands, reading a book',
+        characters:[{name:'June',state:['+ponytail']}]}),1),'Reading.');
+      const plan=await a.buildGenerationForShot({shot,roster:[]});
+      assert.equal(plan.captions.length,0);
+      assert.doesNotMatch(plan.main,/no humans/);
+    }
+  }finally{a.setConfig(before)}
+});
+test('Lite updates the former comic default without replacing edits',async()=>{
+  const saved=await a.getPrompt('lite_comic');
+  const old='Use kind="comic". Panel layout and each panel scene in main. Share slots across panels, one per appearance. Separate by coordinates.';
+  try{
+    await a.setPrompt('lite_comic',old);
+    await a.seedPrompts();
+    assert.match(await a.getPrompt('lite_comic'),/2koma.*3koma/);
+    await a.setPrompt('lite_comic',old+' Custom.');
+    await a.seedPrompts();
+    assert.equal(await a.getPrompt('lite_comic'),old+' Custom.');
+  }finally{await a.setPrompt('lite_comic',saved)}
+});
+test('Only an unchanged picked Lite quality note follows the new example',async()=>{
+  const old='Choose a clear focal point. Compose main with camera angle, depth and light. Keep each subject’s visible identity, outfit and pose consistent in their tags. Match clothing to scene changes. Give interacting subjects complementary actions and clear eyelines.';
+  const saved=await a.getPrompt('lite_author_note');
+  try {
+    await a.setPrompt('lite_author_note',old);
+    await a.saveAuthorNotePresets({selected:'custom',custom:old},true);
+    await a.refreshPickedExampleNote();
+    assert.equal(await a.getPrompt('lite_author_note'),old);
+    await a.saveAuthorNotePresets({selected:'example-lite-quality'},true);
+    await a.refreshPickedExampleNote();
+    assert.match(await a.getPrompt('lite_author_note'),/screen direction/);
+    await a.setPrompt('lite_author_note',old+' Edited.');
+    await a.refreshPickedExampleNote();
+    assert.equal(await a.getPrompt('lite_author_note'),old+' Edited.');
+  } finally {
+    await a.saveAuthorNotePresets({selected:'custom',custom:saved},true);
+    await a.setPrompt('lite_author_note',saved);
+  }
 });
 test('Lite inline comic keeps separate appearances, direct tags and disabled prompt lanes',async()=>{
   const cfg=a.getConfig();
@@ -328,7 +396,7 @@ test('Lite upgrades only the old stock tagger and leaves custom prompts intact',
   const saved=await a.getPrompt('lite_tagger');
   try{
     const stock=JSON.parse(readFileSync('src/config/prompt-fallbacks.json','utf8')).lite_tagger;
-    await a.setPrompt('lite_tagger',stock.replace(' Keep hair color and hairstyle consistent across shots unless changed in the story.',''));
+    await a.setPrompt('lite_tagger','NAI draws every tag. Write final English comma tags for visible details only. Repeat registered looks and outfits until changed.\nmain: count, framing, angle, setting, light. Each person: visible features, clothing, action, expression, gaze. Style and negative added separately.');
     await a.seedPrompts();
     assert.equal(await a.getPrompt('lite_tagger'),stock);
     await a.setPrompt('lite_tagger','My own prompt');

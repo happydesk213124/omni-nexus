@@ -103,6 +103,7 @@ import { cardWithPreset } from '../domain/style-presets/binding';
 import { chatNoteSessionId, getSessionAuthorNote, persistSessionLocation, sessionOutfitRevision, rosterWithSessionOutfits, persistSessionOutfits } from './session-author-note';
 import { parseWearState } from '../domain/character/wear-state';
 import { shotKeepsComicSlots } from '../domain/comic/page';
+import { directShot, liteCaptions } from '../domain/prompt/lite';
 import { fillComicPagesForShots } from './comic';
 import { buildComicGenerationForShot, buildGenerationForShot, buildImageLocation, cardMetaFromLocation, generateImage, isComicShot, keepsOriginalPng, comfyOriginal, previewsWebp, omitsImageData, readImageLocation } from './generation';
 import { buildCharacterLooksMessages, buildTaggerMessages, collectGenerationAssets, flattenShots, taggerTextIndex } from './tagger';
@@ -1150,7 +1151,8 @@ async function runJob(jobId: string): Promise<void> {
     }
     shots = applyComicAspect(shots, card.comic_aspect);
 
-    const allChars = shots.flatMap((shot) => shot.characters || []);
+    const charMax = characterMaxLimit(card);
+    const allChars = shots.flatMap(shot => directShot(shot) ? liteCaptions(shot, charMax) : shot.characters || []);
     // A streaming block reads the roster after the reply's earlier blocks wrote theirs:
     // someone block 1 registered is then known by name in block 2, even when both close at once.
     if (inlineBlock !== null) await earlierRosterWrites(request);
@@ -1185,9 +1187,9 @@ async function runJob(jobId: string): Promise<void> {
     roster = rosterWithFolderLooksNow(roster, characterId);
     const successfulOutfitShots = new Map<number, TaggedShot>();
     dbg('job.roster', { roster: roster.length });
-    const charMax = characterMaxLimit(card);
     for (const shot of shots) {
-      if (shotKeepsComicSlots(shot)) continue;
+      // Lite pages have one entry per appearance and no comic_page wrapper.
+      if (directShot(shot) || shotKeepsComicSlots(shot)) continue;
       shot.characters = dedupeShotCharacters(shot.characters || [], roster, charMax, true);
     }    // Session-remembered outfits (id-keyed, from prior generations in this
     // chat). Roster first, then the note, then the clothed default inside

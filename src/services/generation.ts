@@ -1,4 +1,4 @@
-import { directShot } from '../domain/prompt/lite';
+import { directShot, liteCaptions } from '../domain/prompt/lite';
 import { framedCaption } from '../domain/character/framed-caption';
 import { layers } from '../domain/character/underwear';
 import { insertCharacterPlaceholders } from '../domain/prompt/character-placeholders';
@@ -307,7 +307,7 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   const charMax = characterMaxLimit(card);
   const direct = directShot(shot);
   const povOn = !direct && !overShoulder(shot.camera);
-  const cast = direct ? (shot.characters || []).slice(0,charMax) : oneViewpoint(dedupeShotCharacters(shot.characters || [], roster, charMax, povOn), povOn);
+  const cast = direct ? liteCaptions(shot, charMax) : oneViewpoint(dedupeShotCharacters(shot.characters || [], roster, charMax, povOn), povOn);
   const viewers = povOn ? cast.filter(isViewpoint) : [];
   const chars = viewers.length ? cast.filter(char => !viewers.includes(char)) : cast;
   const torso = chars.length && chars.length < charMax && imageBackendKind(nai) !== 'comfy'
@@ -379,8 +379,8 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   let main = person ? (body ? `${person}, ${body}` : person) : body;
   const naiaModel = modelToNaia(route.model || nai.model || 'nai-diffusion-4-5-full');
   if (nai.apply_quality_tags !== false) main += QUALITY_TAGS[naiaModel] || '';
-  // A shot of the viewpoint person's hands alone has a person in it.
-  main = appendNoHumansWhenNoCast(main, chars.length + viewers.length, card.no_humans_when_no_char);
+  // In Lite, visible POV parts may be described entirely in main with no captions.
+  if (!direct) main = appendNoHumansWhenNoCast(main, chars.length + viewers.length, card.no_humans_when_no_char);
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 미성년으로 그려지는 캐릭터가 있는 컷의 장면 태그 (underage.ts).
   // ╚══════════════════════════════════════════════════════════════════════════╝
