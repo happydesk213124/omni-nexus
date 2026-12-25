@@ -19,16 +19,37 @@ export function liteRules(card: CardSettings, min: number, max: number, inline: 
   ].filter(Boolean).join('\n');
 }
 
+// User-entered separators must not create extra people or shift clothing into another column.
+const cell = (value: unknown) => String(value ?? '').replace(/\|/g, '｜').replace(/\r\n?|\n/g, ', ');
+
+function liteLooks(c: CharacterRecord): string {
+  const withUnit = (value: unknown, unit: string) => /^\d+$/.test(String(value)) ? String(value) + unit : value;
+  return [
+    c.persona_active && 'user persona', c.original, c.gender, withUnit(c.age, 'yo'), withUnit(c.height, 'cm'),
+    c.hair_color, c.hair_style, c.eye_color, c.appearance, c.face, c.breast_size, c.upper_body,
+    c.lower_body, c.hands, c.penis_size,
+    c.nude_upper && 'nude_upper: ' + c.nude_upper, c.nude_lower && 'nude_lower: ' + c.nude_lower,
+  ].filter(Boolean).join(', ');
+}
+
 export function liteRoster(list: CharacterRecord[], card: CardSettings, text = ''): string {
-  const score = (c: CharacterRecord) => Number([c.name,...(c.aliases || [])].some(n=>n && text.includes(n)));
-  return [...list].sort((a,b)=>score(b)-score(a)).slice(0,10).map(c=>{
+  if (!list.length) return '';
+  const score = (c: CharacterRecord) => Number([c.name, ...(c.aliases || [])].some(n => n && text.includes(n)));
+  const header = ['name', 'aliases'];
+  if (card.costume) header.push('costume');
+  header.push('looks', 'top', 'bottoms', 'shoes', 'props', 'wear');
+  if (card.underwear_enabled) header.push('UW_top', 'UW_bottom', 'UW_state');
+  const rows = [...list].sort((a, b) => score(b) - score(a)).slice(0, 10).map(c => {
     const worn = card.costume ? resolveCostumeWear(c, undefined) : undefined;
-    const row: Record<string,unknown> = {...c,...worn};
-    const fields = 'original gender age height hair_color hair_style eye_color appearance face breast_size upper_body lower_body hands attire bottoms shoes accessories wear_state nude_upper nude_lower penis_size'.split(' ');
-    if (card.underwear_enabled) fields.push('underwear_top','underwear_bottom','underwear');
-    return JSON.stringify({name:c.name,aliases:c.aliases,persona:c.persona_active||undefined,costume:worn?.name,
-      ...Object.fromEntries(fields.filter(k=>row[k]).map(k=>[k,row[k]]))});
-  }).join('\n');
+    const look = { ...c, ...worn };
+    const fields = [c.name, (c.aliases || []).join(', ')];
+    if (worn) fields.push(worn.name);
+    return [
+      ...fields, liteLooks(look), look.attire, look.bottoms, look.shoes, look.accessories, look.wear_state,
+      ...(card.underwear_enabled ? [look.underwear_top, look.underwear_bottom, look.underwear] : []),
+    ].map(cell).join('|');
+  });
+  return [header.join('|'), ...rows].join('\n');
 }
 
 export function directShot(shot: TaggedShot): boolean {

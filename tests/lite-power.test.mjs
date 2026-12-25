@@ -7,7 +7,9 @@ import {chromium} from 'playwright';
 
 const built=await build({stdin:{contents:`
   export {getConfig,setConfig} from './src/services/context';
-  export {inlineTagRules} from './src/services/inline-tagging';
+  export {inlineTagRules,inlineTagState} from './src/services/inline-tagging';
+  export {upsertCharacters} from './src/services/characters';
+  export {INRAY_DISPLAY_MODULE_ID} from './src/domain/inray-display';
   export {saveAuthorNotePresets} from './src/services/author-note-presets';
   export {buildTaggerMessages} from './src/services/tagger';
   export {setPrompt,updateSettings} from './src/services/settings';
@@ -25,6 +27,42 @@ const ctx={console,performance,setTimeout,clearTimeout,TextEncoder,TextDecoder,U
     getDatabase:async()=>structuredClone(db),setDatabase:async patch=>Object.assign(db,patch)}};
 runInNewContext(built.outputFiles[0].text,ctx);
 const a=ctx.api;
+test('Lite rows preserve every look and separate outfit fields without shifting empty cells',()=>{
+  const card={costume:true,underwear_enabled:true};
+  const person={name:'봄',aliases:['Spring','봄이'],persona_active:true,gender:'girl',original:'Spring (story)',
+    age:'28',height:'170',hair_color:'silver hair',hair_style:'bob cut',eye_color:'green eyes',
+    face:'freckles',appearance:'1.5::slender::',upper_body:'broad shoulders',lower_body:'long legs',hands:'gloves',
+    nude_upper:'star tattoo',nude_lower:'ankle mark',breast_size:'flat chest',penis_size:'custom anatomy',
+    attire:'white shirt',bottoms:'blue jeans',shoes:'boots',accessories:'key|ring\nwatch',wear_state:'clothed',
+    underwear_top:'white undershirt',underwear_bottom:'shorts',underwear:'both'};
+  const rows=a.liteRoster([{name:'나래',shoes:'heels'},person],card,'Spring').split('\n');
+  assert.equal(rows.length,3);
+  const [header,first,second]=rows.map(line=>line.split('|'));
+  assert.deepEqual(header,'name|aliases|costume|looks|top|bottoms|shoes|props|wear|UW_top|UW_bottom|UW_state'.split('|'));
+  assert.equal(first.length,header.length);
+  assert.equal(second.length,header.length);
+  assert.deepEqual(first.slice(0,3),['봄','Spring, 봄이','default']);
+  for(const key of ['gender','original','age','height','hair_color','hair_style','eye_color','face','appearance','upper_body','lower_body','hands','nude_upper','nude_lower','breast_size','penis_size'])
+    assert.ok(first[3].includes(person[key]),key);
+  assert.match(first[3],/persona/);
+  assert.deepEqual(first.slice(4),['white shirt','blue jeans','boots','key｜ring, watch','clothed','white undershirt','shorts','both']);
+  assert.equal(second[6],'heels');
+  assert.doesNotMatch(a.liteRoster([person],{}),/UW_|white undershirt|shorts|costume/);
+  assert.equal(a.liteRoster([],card),'');
+});
+test('Lite sends the same compact wardrobe to inline and post-reply taggers',async()=>{
+  const before=a.getConfig();
+  try {
+    db.modules=[{id:a.INRAY_DISPLAY_MODULE_ID,lorebook:[]}];
+    a.setConfig({...before,card:{...before.card,lite_mode:true,costume:true,underwear_enabled:true,stream_roster_all:true,asset_nai_tags:'off'}});
+    await a.upsertCharacters('__global__',[{name:'Mira',hair_color:'teal hair',attire:'red coat',bottoms:'slacks',shoes:'sneakers'}]);
+    const inline=await a.inlineTagState({sessionId:'__global__',recent:['Mira arrived.']});
+    const post=(await a.buildTaggerMessages({session_id:'__global__',assistant_text:'Mira arrived.'})).map(m=>m.content).join('\n');
+    const row=inline.split('\n').find(line=>line.startsWith('Mira|'));
+    assert.ok(row?.includes('teal hair') && row.includes('|red coat|slacks|sneakers|'),inline);
+    assert.ok(post.includes(row),post);
+  }finally{delete db.modules;a.setConfig(before)}
+});
 test('Lite inline comic keeps separate appearances, direct tags and disabled prompt lanes',async()=>{
   const cfg=a.getConfig();
   const card={...cfg.card,power:true,lite_mode:true,comic_gen:'off',pov_mode:false,character_max:6,costume:true};
