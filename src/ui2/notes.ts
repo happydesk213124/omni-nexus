@@ -1,7 +1,7 @@
 import { promptText } from '../config/prompts';
 import { PROMPT_KEYS, RETIRED_PROMPT_KEYS } from '../core/constants';
 import type { AuthorNotePreset } from '../domain/tagging/author-note-presets';
-import { actions, addStore, write } from './store';
+import { actions, addStore, read, write } from './store';
 
 /**
  * 프롬프트: the prompt texts and the main tagger note's presets. Both live behind routes, not in the settings
@@ -11,7 +11,7 @@ import { actions, addStore, write } from './store';
  * that text in the note; picking 직접 입력 again brings their writing back. Typing changes 직접 입력 only while it
  * is the one picked; an edited preset stays a preset until it is saved by name.
  */
-const PRESETS = '/v1/author-note-presets';
+export const presetPath = (lite: boolean) => '/v1/author-note-presets' + (lite ? '?lite=1' : '');
 const CUSTOM = 'custom';
 interface Listing { second?: { selected: string; text: string }; ok?: boolean; items?: AuthorNotePreset[]; custom?: string; selected?: string }
 
@@ -19,10 +19,7 @@ interface Listing { second?: { selected: string; text: string }; ok?: boolean; i
 const defaults = new Map<string, string>();
 let restoring = false;
 let prompts: Record<string, string> | undefined;
-let rows: AuthorNotePreset[] = [];
-let custom = '';
-let selected = CUSTOM, selected2 = CUSTOM;
-const local: Record<string, unknown> = {};
+const shared: Record<string, unknown> = {};
 
 const ask = async <T>(path: string, body?: unknown): Promise<T> => {
   const reply = await actions()?.request?.(path, body) as (T & { ok?: boolean }) | undefined;
@@ -41,93 +38,133 @@ addStore('prm', {
   },
 });
 /** What a sheet holds until its button is pressed (a preset's name being typed): kept here, saved nowhere. */
-addStore('ui', { get: () => local, set: async patch => { Object.assign(local, patch); } });
-
-function take(listing: Listing): void {
-  const old = rows.find(row => row.id === selected && !row.builtin);
-  rows = listing.items || [];
-  if (old && prompts && selected === listing.selected && prompts.author_note === old.text) {
-    prompts.author_note = rows.find(row => row.id === selected)?.text ?? prompts.author_note;
-  }
-  if (old && prompts && !rows.some(row => row.id === selected)) prompts.author_note = listing.custom ?? '';
-  selected2 = listing.second?.selected || CUSTOM;
-  local.noteSecond = listing.second?.text ?? '';
-  local.noteName2 = rows.find(row => row.id === selected2 && !row.builtin)?.name ?? '';
-  custom = typeof listing.custom === 'string' ? listing.custom : '';
-  selected = rows.some(row => row.id === listing.selected) ? String(listing.selected) : CUSTOM;
-  const mine = rows.find(row => row.id === selected && !row.builtin);
-  local.noteName = mine ? mine.name : '';
-}
-
-/** Reads the prompt texts and the presets; `changed` runs when they are in. */
-export async function loadNotes(changed: () => void): Promise<void> {
-  try {
-    const [texts, listing] = await Promise.all([ask<{ prompts?: { key: string; text: string }[] }>('/v1/prompts'), ask<Listing>(PRESETS)]);
-    if (!defaults.size) {
-      for (const key of PROMPT_KEYS) {
-        if (!key.endsWith('author_note') && !RETIRED_PROMPT_KEYS.has(key)) defaults.set(key, promptText(key));
-      }
+addStore('ui', {
+  get: () => ({...shared, ...active().local}),
+  set: async patch => {
+    for (const [key, value] of Object.entries(patch)) {
+      const store = ['noteName','noteName2','noteSecond'].includes(key) ? active().local : shared;
+      store[key] = value;
     }
-    prompts = Object.fromEntries((texts.prompts || []).map(row => [row.key, row.text]));
-    take(listing);
-    changed();
-  } catch { /* the rows stay empty; the next opening asks again */ }
-}
+  },
+});
 
-/** 직접 입력, then the reader's presets, then the examples. */
-export const presetOptions = (): [string, string][] => [
-  [CUSTOM, '직접 입력'],
-  ...rows.filter(row => !row.builtin).map((row): [string, string] => [row.id, `내 프리셋 · ${row.name}`]),
-  ...rows.filter(row => row.builtin).map((row): [string, string] => [row.id, `예제 · ${row.name}`]),
-];
-export const presetNow = (second = false): string => second ? selected2 : selected;
-
-/** Picks a preset: its text goes into the note, and the choice is remembered. */
-export async function pickPreset(id: string, second = false): Promise<void> {
-  if (second) {
-    take(await ask<Listing>(PRESETS, { second: { selected: id } }));
-    return;
+// Each asynchronous save keeps the mode of the editor that started it.
+function editor(lite: boolean) {
+  const PRESETS = presetPath(lite);
+  const note = lite ? 'lite_author_note' : 'author_note';
+  const local: Record<string, unknown> = {};
+  let rows: AuthorNotePreset[] = [];
+  let custom = '';
+  let selected = CUSTOM, selected2 = CUSTOM;
+  function take(listing: Listing): void {
+    const old = rows.find(row => row.id === selected && !row.builtin);
+    rows = listing.items || [];
+    if (old && prompts && selected === listing.selected && prompts[note] === old.text) {
+      prompts[note] = rows.find(row => row.id === selected)?.text ?? prompts[note];
+    }
+    if (old && prompts && !rows.some(row => row.id === selected)) prompts[note] = listing.custom ?? '';
+    selected2 = listing.second?.selected || CUSTOM;
+    local.noteSecond = listing.second?.text ?? '';
+    local.noteName2 = rows.find(row => row.id === selected2 && !row.builtin)?.name ?? '';
+    custom = typeof listing.custom === 'string' ? listing.custom : '';
+    selected = rows.some(row => row.id === listing.selected) ? String(listing.selected) : CUSTOM;
+    const mine = rows.find(row => row.id === selected && !row.builtin);
+    local.noteName = mine ? mine.name : '';
   }
-  const row = rows.find(item => item.id === id);
-  selected = row ? id : CUSTOM;
-  local.noteName = row && !row.builtin ? row.name : '';
-  await write('prm:author_note', row ? row.text : custom);
-  await ask(PRESETS, { selected });
-}
 
-/** The note was edited by hand: saved as the note, and as 직접 입력 while that is what is picked. */
-export async function noteTyped(text: string, second = false): Promise<void> {
-  if (second) {
-    local.noteSecond = text;
-    await ask(PRESETS, { second: { text } });
-    return;
+  /** 직접 입력, then the reader's presets, then the examples. */
+  const presetOptions = (): [string, string][] => [
+    [CUSTOM, '직접 입력'],
+    ...rows.filter(row => !row.builtin).map((row): [string, string] => [row.id, `내 프리셋 · ${row.name}`]),
+    ...rows.filter(row => row.builtin).map((row): [string, string] => [row.id, `예제 · ${row.name}`]),
+  ];
+  const presetNow = (second = false): string => second ? selected2 : selected;
+
+  /** Picks a preset: its text goes into the note, and the choice is remembered. */
+  async function pickPreset(id: string, second = false): Promise<void> {
+    if (second) {
+      take(await ask<Listing>(PRESETS, { second: { selected: id } }));
+      return;
+    }
+    const row = rows.find(item => item.id === id);
+    selected = row ? id : CUSTOM;
+    local.noteName = row && !row.builtin ? row.name : '';
+    await write('prm:' + note, row ? row.text : custom);
+    await ask(PRESETS, { selected });
   }
-  await write('prm:author_note', text);
-  if (selected === CUSTOM) { custom = text; await ask(PRESETS, { custom }); }
+
+  /** The note was edited by hand: saved as the note, and as 직접 입력 while that is what is picked. */
+  async function noteTyped(text: string, second = false): Promise<void> {
+    if (second) {
+      local.noteSecond = text;
+      await ask(PRESETS, { second: { text } });
+      return;
+    }
+    await write('prm:' + note, text);
+    if (selected === CUSTOM) { custom = text; await ask(PRESETS, { custom }); }
+  }
+
+  /** 프리셋으로 저장: the same name overwrites that preset, a new name makes one. 직접 입력 is left alone. */
+  async function savePreset(second = false): Promise<string> {
+    const name = String((second ? local.noteName2 : local.noteName) || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (!name) throw new Error('프리셋 이름을 적어 주세요');
+    const saved = ((await ask<Listing>(PRESETS)).items || []).filter(row => !row.builtin);
+    const existing = saved.find(row => row.name === name);
+    const id = existing?.id || globalThis.crypto?.randomUUID?.() || `note-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const row = { id, name, text: String((second ? local.noteSecond : prompts?.[note]) ?? '') };
+    const next = existing ? saved.map(item => (item.id === id ? row : item)) : [...saved, row];
+    take(await ask<Listing>(PRESETS, { items: next, ...(second ? { second: { selected: id } } : { selected: id }) }));
+    return existing ? `「${name}」에 덮어썼어요` : `「${name}」로 저장했어요`;
+  }
+
+  /** Whether the picked preset is one the reader can delete (their own, not an example or 직접 입력). */
+  const presetDeletable = (second = false): boolean => rows.some(row => row.id === presetNow(second) && !row.builtin);
+
+  /** 이 프리셋 삭제: the note goes back to 직접 입력, which was kept as it was. */
+  async function deletePreset(second = false): Promise<void> {
+    const id = presetNow(second);
+    const latest = (await ask<Listing>(PRESETS)).items || [];
+    take(await ask<Listing>(PRESETS, { items: latest.filter(row => !row.builtin && row.id !== id) }));
+  }
+
+  function changedExample(second = false): AuthorNotePreset | undefined {
+    return rows.find(row => row.builtin && row.id === presetNow(second) && differs(second ? String(local.noteSecond) : prompts?.[note], row.text));
+  }
+
+  function canRestorePrompts(): boolean {
+    if (!prompts || restoring) return false;
+    for (const [key, text] of defaults) if (key.startsWith('lite_') === lite && differs(prompts[key], text)) return true;
+    return !!changedExample() || !!changedExample(true);
+  }
+
+  async function resetAllPrompts(): Promise<void> {
+    if (!canRestorePrompts()) return;
+    restoring = true;
+    try {
+      for (const [key, text] of defaults) {
+        if (key.startsWith('lite_') === lite && differs(prompts?.[key], text)) await resetPrompt(key);
+      }
+      // The selected example has its own original, distinct from the shipped author_note.
+      const example = changedExample();
+      if (changedExample(true)) await pickPreset(selected2, true);
+      if (example && !await write('prm:' + note, example.text)) throw new Error('예제를 되돌리지 못했어요');
+    } finally { restoring = false; }
+  }
+
+  return {local, take, presetOptions, presetNow, pickPreset, noteTyped, savePreset, presetDeletable, deletePreset, canRestorePrompts, resetAllPrompts};
 }
 
-/** 프리셋으로 저장: the same name overwrites that preset, a new name makes one. 직접 입력 is left alone. */
-export async function savePreset(second = false): Promise<string> {
-  const name = String((second ? local.noteName2 : local.noteName) || '').replace(/\s+/g, ' ').trim().slice(0, 80);
-  if (!name) throw new Error('프리셋 이름을 적어 주세요');
-  const saved = ((await ask<Listing>(PRESETS)).items || []).filter(row => !row.builtin);
-  const existing = saved.find(row => row.name === name);
-  const id = existing?.id || globalThis.crypto?.randomUUID?.() || `note-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  const row = { id, name, text: String((second ? local.noteSecond : prompts?.author_note) ?? '') };
-  const next = existing ? saved.map(item => (item.id === id ? row : item)) : [...saved, row];
-  take(await ask<Listing>(PRESETS, { items: next, ...(second ? { second: { selected: id } } : { selected: id }) }));
-  return existing ? `「${name}」에 덮어썼어요` : `「${name}」로 저장했어요`;
-}
-
-/** Whether the picked preset is one the reader can delete (their own, not an example or 직접 입력). */
-export const presetDeletable = (second = false): boolean => rows.some(row => row.id === presetNow(second) && !row.builtin);
-
-/** 이 프리셋 삭제: the note goes back to 직접 입력, which was kept as it was. */
-export async function deletePreset(second = false): Promise<void> {
-  const id = presetNow(second);
-  const latest = (await ask<Listing>(PRESETS)).items || [];
-  take(await ask<Listing>(PRESETS, { items: latest.filter(row => !row.builtin && row.id !== id) }));
-}
+const full = editor(false), lite = editor(true);
+const active = () => read('card.lite_mode') === true ? lite : full;
+export const presetOptions = () => active().presetOptions();
+export const presetNow = (second = false) => active().presetNow(second);
+export const pickPreset = (id: string, second = false) => active().pickPreset(id, second);
+export const noteTyped = (text: string, second = false) => active().noteTyped(text, second);
+export const savePreset = (second = false) => active().savePreset(second);
+export const presetDeletable = (second = false) => active().presetDeletable(second);
+export const deletePreset = (second = false) => active().deletePreset(second);
+export const canRestorePrompts = () => active().canRestorePrompts();
+export const resetAllPrompts = () => active().resetAllPrompts();
 
 /** One prompt back to the text it shipped with. */
 export async function resetPrompt(key: string): Promise<void> {
@@ -139,26 +176,18 @@ export async function resetPrompt(key: string): Promise<void> {
 const differs = (text: string | undefined, shipped: string): boolean =>
   text !== undefined && text.replace(/\r\n/g, '\n') !== shipped.replace(/\r\n/g, '\n');
 
-function changedExample(second = false): AuthorNotePreset | undefined {
-  return rows.find(row => row.builtin && row.id === presetNow(second) && differs(second ? String(local.noteSecond) : prompts?.author_note, row.text));
-}
-
-export function canRestorePrompts(): boolean {
-  if (!prompts || restoring) return false;
-  for (const [key, text] of defaults) if (differs(prompts[key], text)) return true;
-  return !!changedExample() || !!changedExample(true);
-}
-
-export async function resetAllPrompts(): Promise<void> {
-  if (!canRestorePrompts()) return;
-  restoring = true;
+/** Reads the prompt texts and the presets; `changed` runs when they are in. */
+export async function loadNotes(changed: () => void): Promise<void> {
   try {
-    for (const [key, text] of defaults) {
-      if (differs(prompts?.[key], text)) await resetPrompt(key);
+    const [texts, listing, liteListing] = await Promise.all([ask<{ prompts?: { key: string; text: string }[] }>('/v1/prompts'), ask<Listing>(presetPath(false)), ask<Listing>(presetPath(true))]);
+    if (!defaults.size) {
+      for (const key of PROMPT_KEYS) {
+        if (!key.endsWith('author_note') && !RETIRED_PROMPT_KEYS.has(key)) defaults.set(key, promptText(key));
+      }
     }
-    // The selected example has its own original, distinct from the shipped author_note.
-    const example = changedExample();
-    if (changedExample(true)) await pickPreset(selected2, true);
-    if (example && !await write('prm:author_note', example.text)) throw new Error('예제를 되돌리지 못했어요');
-  } finally { restoring = false; }
+    prompts = Object.fromEntries((texts.prompts || []).map(row => [row.key, row.text]));
+    full.take(listing);
+    lite.take(liteListing);
+    changed();
+  } catch { /* the rows stay empty; the next opening asks again */ }
 }

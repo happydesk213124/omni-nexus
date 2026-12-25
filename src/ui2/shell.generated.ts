@@ -889,7 +889,7 @@ AREAS.notes = { name: '작가의 노트', old: '프롬프트 탭 › 메인 태�
 ] }] };
 for (const number of [1, 2]) {
   const suffix = number === 1 ? '' : '2';
-  SHEETS['noteEdit' + suffix] = { name: '메인 태거 노트 ' + number, title: () => '메인 태거 노트 ' + number, sub: '바로 저장', foot: [['프리셋으로 저장', 'pri'], ['이 프리셋 삭제', 'bad']], sections: [{ t: '내용', rows: [
+  SHEETS['noteEdit' + suffix] = { name: '메인 태거 노트 ' + number, title: () => '메인 태거 노트 ' + number + (V.liteMode ? ' (Lite)' : ''), sub: '바로 저장', foot: [['프리셋으로 저장', 'pri'], ['이 프리셋 삭제', 'bad']], sections: [{ t: '내용', rows: [
   { id: 'noteMain' + suffix, n: '프리셋', k: 'sel', v: 'custom', o: NOTE_SETS, old: '작가의 노트 프리셋' },
   { n: '이름', k: 'text', v: '', ph: '프리셋 이름' },
   { n: '글', k: 'area', v: '', ph: '태그를 쓰는 모델에게 전할 말' },
@@ -2650,6 +2650,33 @@ const esc = text => String(text ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', 
 /* the mark: a rosette drawn here, so it looks the same on every device (the emoji 🏵️ does not) */
 const logo = (size = 22) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${[0, 45, 90, 135, 180, 225, 270, 315].map(turn => `<circle cx="12" cy="4.7" r="3.5" transform="rotate(${turn} 12 12)" fill="var(--accent)"/>`).join('')}<circle cx="12" cy="12" r="5.4" fill="var(--accent)"/><circle cx="12" cy="12" r="3" fill="var(--accent-ink)" opacity=".55"/></svg>`;
 
+// Use separate row IDs so a shortcut or search result opens the right prompt store.
+const liteSlots = {
+  'card.comic_author_note': ['liteNoteComic', 'lite_comic_author_note'],
+  'card.pov_author_note': ['liteNotePov', 'lite_pov_author_note'],
+  'prm:tagger': ['liteTagger', 'lite_tagger'],
+  'prm:format': ['liteFormat', 'lite_format'],
+  'prm:comic': ['liteComic', 'lite_comic'],
+};
+for (const sec of AREAS.notes.sections) for (const group of ['rows', 'adv']) {
+  if (!sec[group]) continue;
+  sec[group] = sec[group].flatMap(row => {
+    const pair = liteSlots[row.slot];
+    if (pair) return [{...row, liteOnly:false}, {...row, liteOnly:true, id:pair[0], slot:'prm:'+pair[1], n:row.n+' (Lite)'}];
+    if (['prm:lore_inject', 'prm:appearance_inject'].includes(row.slot)) row.liteOnly = false;
+    return [row];
+  });
+}
+const inMode = row => row.liteOnly == null || row.liteOnly === !!V.liteMode;
+function modeRow(row) {
+  if (!V.liteMode) return row;
+  if (row.restorePrompts || /^note(Chat|Bot)?Main2?$/.test(row.id)) return {...row, n:row.n+' (Lite)'};
+  if (row.link?.from === 'noteComic' || row.link?.from === 'notePov') {
+    const from = row.link.from === 'noteComic' ? 'liteNoteComic' : 'liteNotePov';
+    return {...row, link:{...row.link, from, arg:R[from].n}};
+  }
+  return row;
+}
 function prep(rows, path) {
   (rows || []).forEach((row, at) => {
     row.id = row.id || `${path}.${at}`;
@@ -2732,7 +2759,7 @@ function control(row) {
 }
 /* which rows are on show: see `when` and `slots` above the connection sheets */
 const slotOf = () => { for (let at = stack.length - 1; at >= 0; at--) { const slot = R[stack[at].from]?.slot; if (slot) return slot; } return ''; };
-const seen = row => !(HOOKS.real && row.soon) && (!row.when || (Array.isArray(row.when[0]) ? row.when : [row.when]).every(([id, values]) => values.includes(String(V[id])))) && (!row.slots || row.slots.includes(slotOf()));
+const seen = row => inMode(row) && !(HOOKS.real && row.soon) && (!row.when || (Array.isArray(row.when[0]) ? row.when : [row.when]).every(([id, values]) => values.includes(String(V[id])))) && (!row.slots || row.slots.includes(slotOf()));
 const lockOf = row => { const lock = HOOKS.locked?.(row); return lock === 'gate' ? ' gated' : lock ? ' locked' : ''; };
 /* 캐릭터 시트 › 외형: the costume card. Its picture is the card's backdrop and fades into it; the name and 언제 입을까
    sit on it, and the picture's own buttons (그리기 · 내 파일 · 에셋 · 그림 빼기) are the black fade at its foot. The column
@@ -2834,6 +2861,7 @@ function fitBoxes() {
   if (!fitsItself) document.querySelectorAll('textarea.tbarea, textarea.field.tall').forEach(fitBox);
 }
 function rowHtml(row) {
+  row = modeRow(row);
   if (row.inPair || row.hide) return '';
   if (row.box && (row.k === 'text' || row.k === 'area')) return boxHtml(row);
   if (row.k === 'costume') return costumeHtml(row);
@@ -3011,7 +3039,8 @@ function areaHtml(id) {
 }
 function searchHtml() {
   const words = query.toLowerCase(), hits = [], inSheets = [];
-  const walk = (rows, area, sec, adv) => (rows || []).forEach(row => {
+  const walk = (rows, area, sec, adv) => (rows || []).filter(inMode).forEach(source => {
+    const row = modeRow(source);
     if (`${row.n} ${row.old || ''}`.toLowerCase().includes(words)) hits.push([row, area, sec, adv]);
     walk(row.kids, area, sec, adv);
   });
@@ -3611,7 +3640,7 @@ SHEETS.update224 = update224(false);
 SHEETS.update224All = update224(true);
 SHEETS.restorePrompts = {
   small: true, title: () => '초기값으로 되돌릴까요?',
-  html: () => `<p class="hint" style="margin:0 4px 12px">수정한 프롬프트와 현재 선택한 기본 예제를 이 버전의 원문으로 되돌려요. 프리셋으로 따로 저장하지 않은 수정 내용은 사라져요.</p><p class="hint" style="margin:0 4px 12px">직접 입력한 노트와 내 프리셋은 그대로 남아요.</p>`,
+  html: () => V.liteMode ? `<p class="hint" style="margin:0 4px 12px">Lite 전용 지시문 3개와 선택한 Lite 기본 예제를 초기화해요. 일반 모드와 공통 설정, 직접 입력한 노트와 내 프리셋은 유지해요.</p>` : `<p class="hint" style="margin:0 4px 12px">수정한 프롬프트와 현재 선택한 기본 예제를 이 버전의 원문으로 되돌려요. 프리셋으로 따로 저장하지 않은 수정 내용은 사라져요.</p><p class="hint" style="margin:0 4px 12px">직접 입력한 노트와 내 프리셋은 그대로 남아요.</p>`,
   footHtml: () => `<button class="btn" data-close="back">취소</button><button class="btn pri" data-done="되돌렸어요">되돌리기</button>`,
 };
 SHEETS.ask = { small: true, title: arg => `${arg}?`, html: () => `<p class="hint" style="margin:0 4px 12px">되돌릴 수 없어요.</p>`, footHtml: () => `<button class="btn" data-close="back">취소</button><button class="btn pri" data-done="했어요">네, 할게요</button>` };

@@ -109,6 +109,7 @@ export async function inlineTagRules(mainNote: string | string[] | null = null):
       `Keep the story full length. Add ${min}–${max} images on their own lines after the moments shown. Number from 1: ${mark('inx1')}{shot JSON}${mark('/inx1')}. Match closing numbers. No markdown.`,
       await taggerRules(card,{imageMin:min,imageMax:max,inline:true}),
       authorNoteSystemContent("Global Author's Note",await getPrompt('global_author_note')),
+      authorNoteSystemContent("Author's Note", mainNote ?? await mainTaggerNotes({}, {}, true)),
     ].filter(Boolean).map(s=>stripCbs(s)).join('\n\n');
   }
   const emotion = (await loadEmotionData().catch(() => null))?.settings;
@@ -238,7 +239,7 @@ let lastScope: InlineScope | null = null;
 // Cache only the picks. Global drafts and shared presets can change without switching chat.
 let state: { key: string; text: string; main: Awaited<ReturnType<typeof chatMainPicks>> | null } = { key: '', text: '', main: null };
 let refreshing: Promise<void> | null = null;
-const scopeKey = (scope: InlineScope) => JSON.stringify([cleanText(scope.sessionId, 200), cleanText(scope.characterId, 200), cleanText(scope.chatId, 200)]);
+const scopeKey = (scope: InlineScope) => JSON.stringify([!!getConfig().card.lite_mode, cleanText(scope.sessionId, 200), cleanText(scope.characterId, 200), cleanText(scope.chatId, 200)]);
 /**
  * The chat a chat request was last built for, as the streaming runtime's reply address needs it (ids, indices, the
  * bot's name, description and personality, read for this very request): with it, finding the streaming reply reads
@@ -276,7 +277,7 @@ export function refreshInlineTagState(scope: InlineScope | null = lastScope): Pr
     const noteId = chatNoteSessionId(target.sessionId, { character_id: cleanText(target.characterId, 200), chat_id: cleanText(target.chatId, 200) });
     const [text, main] = await holdBot(live?.bot ?? null, async () => [
       await inlineTagState(target).catch(error => { dbg('inline-tags.state', { message: String(error) }, 'warn'); return ''; }),
-      getConfig().card.lite_mode ? null : await chatMainPicks(noteId).catch(() => null),
+      await chatMainPicks(noteId, getConfig().card.lite_mode).catch(() => null),
     ] as const).catch(() => ['', null] as const);
     if (lastScope && scopeKey(lastScope) === key) state = { key, text, main };
   });
@@ -383,7 +384,7 @@ async function beforeRequest(messages: OpenAIChat[], mode: string): Promise<Open
     if (typeof arm === 'function') void Promise.resolve(arm(live ? requestScope()?.nextIndex : undefined,getConfig().card))
       .catch(error=>dbg('inline.signal',{message:String(error)},'warn'));
     const known = lastScope && state.key === scopeKey(lastScope);
-    const rules = await inlineTagRules(known && state.main ? await mainTaggerNotes(...state.main) : null), stateText = live && lastScope && state.key === scopeKey(lastScope) ? state.text : '';
+    const rules = await inlineTagRules(known && state.main ? await mainTaggerNotes(...state.main, getConfig().card.lite_mode) : null), stateText = live && lastScope && state.key === scopeKey(lastScope) ? state.text : '';
     // Who the user just named, and who the last replies named, decide which assets are read.
     let assetText = '';
     if (live && lastScope && inlineAssetMetaOn()) {

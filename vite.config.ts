@@ -17969,6 +17969,7 @@ const PROMPT_KEYS = [
   'char_inject', 'preprocess', 'prefill', 'prefill_user', 'jailbreak', 'memo_jailbreak', 'memo_prefill', 'memo_prefill_user', 'preset_1', 'autotag',
   'asset_tags_inject', 'character_common', 'char_looks',
   'command_reroll', 'command_char_edit', 'lorefilter_scan', 'comic',
+  'lite_tagger', 'lite_format', 'lite_comic', 'lite_author_note', 'lite_comic_author_note', 'lite_pov_author_note',
 ] as const;
 
 /**

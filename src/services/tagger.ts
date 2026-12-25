@@ -550,7 +550,15 @@ function costumeHowTo(): string {
  */
 export async function taggerRules(card: CardSettings, opts: { imageMin: number; imageMax: number; assetHow?: boolean; inline?: boolean }): Promise<string> {
   const { imageMin, imageMax, inline = false } = opts;
-  if (card.lite_mode) return liteRules(card, imageMin, imageMax, inline, comicGenOn(card) ? normalizeComicGenRatio(card.comic_gen_ratio) : 0);
+  if (card.lite_mode) {
+    const comic = comicGenOn(card) ? normalizeComicGenRatio(card.comic_gen_ratio) : 0;
+    const read = async (key: string) => stripCbs(await getPrompt(key)).trim();
+    const [tagger, format, comicText, comicNote, povNote] = await Promise.all([
+      read('lite_tagger'), read('lite_format'), comic ? read('lite_comic') : '',
+      comic ? read('lite_comic_author_note') : '', activePovShare(card) ? read('lite_pov_author_note') : '',
+    ]);
+    return liteRules(card, imageMin, imageMax, inline, comic, {tagger, format, comic:comicText, comicNote, povNote});
+  }
   // simple · dynamic only when the model picks the version with it (LLM이 알아서); else nothing reads it.
   const complexity = asksShotComplexity(card), asked = (text: string) => complexity ? text : withoutShotComplexity(text);
   let tagger = asked(upgradeWearRule(scenePromptWithoutLegacyLooks(stripCbs(await getPrompt('tagger'))), 'tagger'));
@@ -648,9 +656,9 @@ export async function buildTaggerMessages(
 
   // The main note: this chat's own pick of its presets (or its bot's), else the note as 프롬프트 has it.
   const noteSession = chatNoteSessionId(sessionId, request);
-  await pushAuthorNoteTurns(messages, noteSession, card.lite_mode ? undefined : {
+  await pushAuthorNoteTurns(messages, noteSession, {
     label: "Author's Note",
-    text: await mainTaggerNotes(...await chatMainPicks(noteSession)),
+    text: await mainTaggerNotes(...await chatMainPicks(noteSession, card.lite_mode), card.lite_mode),
   }, 'notes');
 
   if (!card.lite_mode && withMain) {

@@ -12,7 +12,17 @@ const clipId = (value: unknown) => String(value ?? '').trim().slice(0, 80);
 export const CUSTOM_NOTE_ID = 'custom';
 
 /** The shipped note, so picking it always gives back what the note was before any preset. */
-function examples(): AuthorNotePreset[] {
+const presetKey = (lite: boolean) => lite ? AUTHOR_NOTE_PRESETS_KEY + '_lite' : AUTHOR_NOTE_PRESETS_KEY;
+const noteKey = (lite: boolean) => lite ? 'lite_author_note' : 'author_note';
+
+function examples(lite = false): AuthorNotePreset[] {
+  if (lite) {
+    const quality = 'Choose a clear focal point. Compose main with camera angle, depth and light. Keep each subject’s visible identity, outfit and pose consistent in their tags. Match clothing to scene changes. Give interacting subjects complementary actions and clear eyelines.';
+    return [
+      {id:'example-lite-quality', name:'퀄리티 향상 (Lite)', text:quality, builtin:true},
+      {id:'example-lite-cutaway', name:'퀄리티 향상 · 단면도 (Lite)', text:quality+' When an internal detail matters, use a separate cutaway inset. Describe the visible layers and placement in main.', builtin:true},
+    ];
+  }
   const shipped = promptText('author_note');
   return [...(shipped.trim() ? [{ id: 'example-default', name: '기존 노트 (기본값)', text: shipped, builtin: true }] : []), ...authorNotePresetExamples()];
 }
@@ -38,37 +48,37 @@ function secondText(second: Second, rows: AuthorNotePreset[]): string {
  * else the 「내 기존 노트」 kept on the first run, becomes 직접 입력, so going back
  * to one's own writing is always one pick away.
  */
-async function load(): Promise<Stored> {
-  const raw = await psGet(AUTHOR_NOTE_PRESETS_KEY);
+async function load(lite = false): Promise<Stored> {
+  const raw = await psGet(presetKey(lite));
   const rec = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : null;
   const items = normalizeAuthorNotePresets(raw);
   if (rec && typeof rec.custom === 'string') return { items, ...(rec.second ? { second: readSecond(rec.second) } : {}), custom: clipText(rec.custom), selected: clipId(rec.selected) || CUSTOM_NOTE_ID };
-  const note = await getPrompt('author_note');
-  const all = [...items, ...examples()];
+  const note = await getPrompt(noteKey(lite));
+  const all = [...items, ...examples(lite)];
   const own = note.trim() && !all.some(row => same(row.text, note)) ? note : '';
   const kept = items.find(row => row.id.startsWith('kept-'));
   const match = all.find(row => same(row.text, note));
   const stored = { items, custom: clipText(own || kept?.text || ''), selected: own || !match ? CUSTOM_NOTE_ID : match.id };
-  await psSet(AUTHOR_NOTE_PRESETS_KEY, stored);
+  if (!lite) await psSet(AUTHOR_NOTE_PRESETS_KEY, stored);
   return stored;
 }
 
-function shape(stored: Stored): ApiResult {
-  const items = [...stored.items, ...examples()], second = readSecond(stored.second);
+function shape(stored: Stored, lite: boolean): ApiResult {
+  const items = [...stored.items, ...examples(lite)], second = readSecond(stored.second);
   return { ok: true, ...stored, items, second: { ...second, text: secondText(second, items) } };
 }
 
 /** Saved presets first, then the shipped ones (read-only, never stored), with 직접 입력 and the pick. */
-export async function listAuthorNotePresets(): Promise<ApiResult> {
-  return shape(await load());
+export async function listAuthorNotePresets(lite = false): Promise<ApiResult> {
+  return shape(await load(lite), lite);
 }
 
 /**
  * Updates what the body names: `items` (examples sent back are dropped, not stored),
  * `custom` (직접 입력) and `selected`. A bare array is a list of presets.
  */
-export async function saveAuthorNotePresets(body: unknown): Promise<ApiResult> {
-  const current = await load();
+export async function saveAuthorNotePresets(body: unknown, lite = false): Promise<ApiResult> {
+  const current = await load(lite);
   const rec = body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {};
   const items = Array.isArray(body) ? body : rec.items;
   const next: Stored = {
@@ -92,8 +102,8 @@ export async function saveAuthorNotePresets(body: unknown): Promise<ApiResult> {
     if (old && rec.selected === undefined) {
       const replacement = next.items.find(row => row.id === old.id);
       if (!replacement) next.selected = CUSTOM_NOTE_ID;
-      if (!replacement || (old.text !== replacement.text && same(await getPrompt('author_note'), old.text))) {
-        await setPrompt('author_note', replacement?.text ?? next.custom);
+      if (!replacement || (old.text !== replacement.text && same(await getPrompt(noteKey(lite)), old.text))) {
+        await setPrompt(noteKey(lite), replacement?.text ?? next.custom);
       }
     }
     const second = next.second;
@@ -101,17 +111,17 @@ export async function saveAuthorNotePresets(body: unknown): Promise<ApiResult> {
       next.second = { selected: CUSTOM_NOTE_ID, custom: second.custom };
     }
   }
-  await psSet(AUTHOR_NOTE_PRESETS_KEY, next);
-  return shape(next);
+  await psSet(presetKey(lite), next);
+  return shape(next, lite);
 }
 
 // Resolve each slot independently. A deleted chat pick can still inherit a valid bot pick.
-export async function mainTaggerNotes(chat: MainPicks = {}, bot: MainPicks = {}): Promise<[string, string]> {
-  const first = await getPrompt('author_note');
-  const stored = await load().catch(() => null);
+export async function mainTaggerNotes(chat: MainPicks = {}, bot: MainPicks = {}, lite = false): Promise<[string, string]> {
+  const first = await getPrompt(noteKey(lite));
+  const stored = await load(lite).catch(() => null);
   if (!stored) return [first, ''];
   const second = readSecond(stored.second);
-  const rows = [...stored.items, ...examples()];
+  const rows = [...stored.items, ...examples(lite)];
   const resolve = (key: keyof MainPicks, custom: string, fallback: string) => {
     for (const id of [chat[key], bot[key]]) {
       if (!id) continue;
@@ -143,15 +153,16 @@ export async function refreshPickedExampleNote(): Promise<boolean> {
 }
 
 /** What a settings file carries: the saved presets, 직접 입력 and the pick (examples ship with the plugin). */
-export async function exportAuthorNotePresets(): Promise<Stored> {
+export async function exportAuthorNotePresets(): Promise<Stored & { lite?: Stored }> {
   const stored = await load();
-  return stored;
+  return await psGet(presetKey(true)) ? { ...stored, lite: await load(true) } : stored;
 }
 
 /** A file from a version with 직접 입력: restored as it was. */
-export async function restoreAuthorNotePresets(raw: unknown): Promise<void> {
+export async function restoreAuthorNotePresets(raw: unknown, lite = false): Promise<void> {
   const rec = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
-  await saveAuthorNotePresets({ second: readSecond(rec.second), items: Array.isArray(rec.items) ? rec.items : [], custom: typeof rec.custom === 'string' ? rec.custom : '', selected: typeof rec.selected === 'string' ? rec.selected : CUSTOM_NOTE_ID });
+  if (!lite && rec.lite && typeof rec.lite === 'object') await restoreAuthorNotePresets(rec.lite, true);
+  await saveAuthorNotePresets({ second: readSecond(rec.second), items: Array.isArray(rec.items) ? rec.items : [], custom: typeof rec.custom === 'string' ? rec.custom : '', selected: typeof rec.selected === 'string' ? rec.selected : CUSTOM_NOTE_ID }, lite);
 }
 
 /**

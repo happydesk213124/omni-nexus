@@ -120,18 +120,19 @@ export async function sessionAuthorNoteParts(sessionId: unknown, outfits: { rost
   }
 }
 
-export async function chatMainPicks(sessionId: unknown): Promise<[MainPicks, MainPicks]> {
+export async function chatMainPicks(sessionId: unknown, lite = false): Promise<[MainPicks, MainPicks]> {
   const id = cleanText(sessionId, 200);
+  const picks = (row: MainPicks & {lite_main_note?: string; lite_main_note2?: string}): MainPicks =>
+    lite ? { main_note: row.lite_main_note, main_note2: row.lite_main_note2 } : { main_note: row.main_note, main_note2: row.main_note2 };
   let chat: MainPicks = {}, bot: MainPicks = {};
   if (id) {
-    chat = parseSessionAuthorNote(await readChatNote(id).catch(() => ''));
+    chat = picks(parseSessionAuthorNote(await readChatNote(id).catch(() => '')));
     if (!chat.main_note || !chat.main_note2) {
       const cid = await characterIdForNoteSession(id).catch(() => '');
-      if (cid) bot = await readCharacterMainNote(cid).catch(() => ({}));
+      if (cid) bot = picks(await readCharacterMainNote(cid).catch(() => ({})));
     }
   }
-  const picks = ({ main_note, main_note2 }: MainPicks) => ({ main_note, main_note2 });
-  return [picks(chat), picks(bot)];
+  return [chat, bot];
 }
 
 async function setSessionAuthorNoteUnlocked(
@@ -144,7 +145,7 @@ async function setSessionAuthorNoteUnlocked(
   const id = chatNoteSessionId(sessionId, rec);
   if (!id) throw new Error('session_id required');
   const patch: Record<string, unknown> = {};
-  for (const key of ['prefix', 'suffix', 'preset_id', 'location', 'main_note', 'main_note2']) {
+  for (const key of ['prefix', 'suffix', 'preset_id', 'location', 'main_note', 'main_note2', 'lite_main_note', 'lite_main_note2']) {
     if (rec[key] != null) patch[key] = rec[key];
   }
   if (rec.wear != null) {
@@ -162,7 +163,7 @@ async function setSessionAuthorNoteUnlocked(
     // wear is already a validated id→{name, wear} map, not text — cleanText
     // would stringify it into oblivion.
     if (key === 'wear' || key === 'costumes') continue;
-    patch[key] = cleanText(patch[key], key === 'location' ? 800 : key === 'preset_id' || key === 'main_note' || key === 'main_note2' ? 80 : 8000);
+    patch[key] = cleanText(patch[key], key === 'location' ? 800 : key === 'preset_id' || key === 'main_note' || key === 'main_note2' || key === 'lite_main_note' || key === 'lite_main_note2' ? 80 : 8000);
   }
   const next = parseSessionAuthorNote(await writeChatNote(id, patch));
   if (rec.wear != null || rec.costumes != null) outfitRevisions.set(id, sessionOutfitRevision(id) + 1);

@@ -1,4 +1,5 @@
-import { actions, addStore } from './store';
+import { actions, addStore, read } from './store';
+import { presetPath } from './notes';
 
 /**
  * 이 채팅 노트: what is added to drawings for the chat that is open (이 채팅) and for its bot in every chat (이 캐릭터),
@@ -8,7 +9,7 @@ import { actions, addStore } from './store';
  * Rows read and write `nte:<tab>.<field>`; each field is saved as it is changed.
  */
 type Ask = (path: string, body?: unknown, timeout?: number) => Promise<unknown>;
-interface Reply { ok?: boolean; error?: { message?: string }; prefix?: string; suffix?: string; location?: string; preset_id?: string; main_note?: string; main_note2?: string; character?: string; session?: string; presets?: Array<{ id?: string; name?: string }> }
+interface Reply { ok?: boolean; error?: { message?: string }; prefix?: string; suffix?: string; location?: string; preset_id?: string; main_note?: string; main_note2?: string; lite_main_note?: string; lite_main_note2?: string; character?: string; session?: string; presets?: Array<{ id?: string; name?: string }> }
 
 let target = { session_id: '', character_id: '' };
 // preset: the style it draws with; preset_id: the note preset last put in; main_note: its own main tagger note preset.
@@ -16,6 +17,15 @@ const chat = { prefix: '', suffix: '', location: '', preset: '', preset_id: '', 
 let styles: [string, string][] = [];
 let changed: () => void = () => {};
 let asked = 0;
+let lite = false;
+// The body is shared. Only the two preset IDs follow the mode that opened the sheet.
+const picks = (row: Reply) => ({
+  main_note: (lite ? row.lite_main_note : row.main_note) ?? '',
+  main_note2: (lite ? row.lite_main_note2 : row.main_note2) ?? '',
+});
+function notePatch({main_note, main_note2, ...rest}: Partial<typeof chat>) {
+  return lite ? {...rest, lite_main_note:main_note, lite_main_note2:main_note2} : {...rest, main_note, main_note2};
+}
 
 export function onChatNote(redraw: () => void): void { changed = redraw; }
 /** Whether a chat is open (이 채팅) and whether its bot is known (이 캐릭터): a tab with neither cannot be written. */
@@ -27,6 +37,7 @@ const sure = (reply: unknown): Reply => { const row = (reply || {}) as Reply; if
 
 /** Read when the sheet opens: the chat that is open now, its note, its bot's note, and the styles there are. */
 export async function loadChatNote(): Promise<void> {
+  lite = read('card.lite_mode') === true;
   const mine = ++asked, t = encodeURIComponent;
   target = { session_id: '', character_id: '', ...actions()?.characterTarget?.() };
   const get = (path: string): Promise<Reply> => ask()(path).then(reply => (reply || {}) as Reply, () => ({} as Reply));
@@ -36,8 +47,8 @@ export async function loadChatNote(): Promise<void> {
     get(`/v1/preset-bindings?character_id=${t(target.character_id)}&session_id=${t(target.session_id)}`),
   ]);
   if (mine !== asked) return;
-  Object.assign(chat, { prefix: session.prefix || '', suffix: session.suffix || '', location: session.location || '', preset: bound.session || '', preset_id: session.preset_id || '', main_note: session.main_note || '', main_note2: session.main_note2 || '' });
-  Object.assign(bot, { prefix: character.prefix || '', suffix: character.suffix || '', preset: bound.character || '', preset_id: character.preset_id || '', main_note: character.main_note || '', main_note2: character.main_note2 || '' });
+  Object.assign(chat, { prefix: session.prefix || '', suffix: session.suffix || '', location: session.location || '', preset: bound.session || '', preset_id: session.preset_id || '', ...picks(session) });
+  Object.assign(bot, { prefix: character.prefix || '', suffix: character.suffix || '', preset: bound.character || '', preset_id: character.preset_id || '', ...picks(character) });
   styles = (bound.presets || []).map((row): [string, string] => [String(row.id || ''), String(row.name || row.id || '')]).filter(([id]) => id);
   changed();
 }
@@ -67,7 +78,7 @@ addStore('nte', {
       const { preset, preset_id: pickedNote, ...note } = differs(next.chat, chat);
       if (pickedNote !== undefined) { await useNotePreset('chat', pickedNote); changed(); return; }
       // Only what changed goes: a field left out of the note keeps what is stored.
-      if (Object.keys(note).length) { const saved = sure(await ask()('/v1/session-author-note', { session_id: target.session_id, ...note })); Object.assign(chat, { prefix: saved.prefix ?? chat.prefix, suffix: saved.suffix ?? chat.suffix, location: saved.location ?? chat.location, main_note: saved.main_note ?? '', main_note2: saved.main_note2 ?? '' }); }
+      if (Object.keys(note).length) { const saved = sure(await ask()('/v1/session-author-note', { session_id: target.session_id, ...notePatch(note) })); Object.assign(chat, { prefix: saved.prefix ?? chat.prefix, suffix: saved.suffix ?? chat.suffix, location: saved.location ?? chat.location, ...picks(saved) }); }
       if (preset !== undefined) { sure(await ask()('/v1/preset-bindings', { character_id: target.character_id, session_id: target.session_id, session: preset })); chat.preset = preset; }
     }
     if (next.bot) {
@@ -76,8 +87,8 @@ addStore('nte', {
       if (pickedNote !== undefined) { await useNotePreset('bot', pickedNote); changed(); return; }
       // The bot's note is written whole: both halves go, the one not changed as it stands (its main note pick too).
       if (Object.keys(note).length) {
-        const saved = sure(await ask()('/v1/character-author-note', { character_id: target.character_id, prefix: note.prefix ?? bot.prefix, suffix: note.suffix ?? bot.suffix, preset_id: bot.preset_id, main_note: note.main_note ?? bot.main_note, main_note2: note.main_note2 ?? bot.main_note2 }));
-        Object.assign(bot, { prefix: saved.prefix ?? bot.prefix, suffix: saved.suffix ?? bot.suffix, main_note: saved.main_note ?? '', main_note2: saved.main_note2 ?? '' });
+        const saved = sure(await ask()('/v1/character-author-note', { character_id: target.character_id, prefix: note.prefix ?? bot.prefix, suffix: note.suffix ?? bot.suffix, preset_id: bot.preset_id, ...notePatch(note) }));
+        Object.assign(bot, { prefix: saved.prefix ?? bot.prefix, suffix: saved.suffix ?? bot.suffix, ...picks(saved) });
       }
       if (preset !== undefined) { sure(await ask()('/v1/preset-bindings', { character_id: target.character_id, session_id: target.session_id, character: preset })); bot.preset = preset; }
     }
@@ -98,10 +109,12 @@ let presets: NotePreset[] = [];
 let mains: MainPreset[] = [], mainCustom = '', mainSelected = '', mainSelected2 = '', mainCustom2 = '';
 export const NOTE_PRESET_FIELD = 'ui-note-preset';
 export async function loadNotePresets(): Promise<void> {
+  const mode = lite;
   const [pairs, main] = await Promise.all([
     ask()('/v1/session-author-note-presets').catch(() => null) as Promise<{ items?: NotePreset[] } | null>,
-    ask()('/v1/author-note-presets').catch(() => null) as Promise<{ second?: { custom: string; selected: string }; items?: MainPreset[]; custom?: string; selected?: string } | null>,
+    ask()(presetPath(mode)).catch(() => null) as Promise<{ second?: { custom: string; selected: string }; items?: MainPreset[]; custom?: string; selected?: string } | null>,
   ]);
+  if (mode !== lite) return;
   presets = (pairs?.items || []).filter(row => row && row.id);
   mains = (main?.items || []).filter(row => row && row.id && String(row.text || '').trim());
   mainCustom2 = main?.second?.custom || ''; mainSelected2 = main?.second?.selected || 'custom';
@@ -145,7 +158,7 @@ async function useNotePreset(tab: 'chat' | 'bot', id: string): Promise<void> {
     Object.assign(chat, { prefix: saved.prefix ?? chat.prefix, suffix: saved.suffix ?? chat.suffix, preset_id: id });
   } else {
     if (!target.character_id) throw new Error('봇을 연 뒤에 쓸 수 있어요');
-    const saved = sure(await ask()('/v1/character-author-note', { character_id: target.character_id, prefix: row ? row.prefix : bot.prefix, suffix: row ? row.suffix : bot.suffix, preset_id: id, main_note: bot.main_note }));
+    const saved = sure(await ask()('/v1/character-author-note', { character_id: target.character_id, prefix: row ? row.prefix : bot.prefix, suffix: row ? row.suffix : bot.suffix, preset_id: id }));
     Object.assign(bot, { prefix: saved.prefix ?? bot.prefix, suffix: saved.suffix ?? bot.suffix, preset_id: id });
   }
 }

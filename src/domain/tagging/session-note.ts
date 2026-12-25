@@ -11,7 +11,7 @@ export function parseSessionAuthorNote(raw: unknown): {
   wear: SessionWearEntry[];
   costumes?: SessionCostumeEntry[];
   /** The main tagger note preset this chat draws by ('custom' the 직접 입력 text); absent: the main note as set. */
-  main_note2?: string; main_note?: string;
+  main_note2?: string; main_note?: string; lite_main_note?: string; lite_main_note2?: string;
 } {
   if (typeof raw === 'string') {
     return { prefix: cleanText(raw, 8000), suffix: '', preset_id: '', location: '', wear: [] };
@@ -24,8 +24,9 @@ export function parseSessionAuthorNote(raw: unknown): {
     const location = cleanText(rec.location ?? rec.location_tags ?? '', 800);
     const costumes = parseSessionCostumes(rec.costumes);
     // Absent unless picked, so a note that never had one reads (and answers) exactly as before.
+    const lite = cleanText(rec.lite_main_note, 80), lite2 = cleanText(rec.lite_main_note2, 80);
     const mainNote2 = cleanText(rec.main_note2 ?? '', 80), mainNote = cleanText(rec.main_note ?? '', 80);
-    return { prefix, suffix, preset_id, location, wear: parseSessionWear(rec.wear), ...(costumes.length ? { costumes } : {}), ...(mainNote ? { main_note: mainNote } : {}), ...(mainNote2 ? { main_note2: mainNote2 } : {}) };
+    return { prefix, suffix, preset_id, location, wear: parseSessionWear(rec.wear), ...(costumes.length ? { costumes } : {}), ...(lite ? {lite_main_note: lite} : {}), ...(lite2 ? {lite_main_note2: lite2} : {}), ...(mainNote ? { main_note: mainNote } : {}), ...(mainNote2 ? { main_note2: mainNote2 } : {}) };
   }
   return { prefix: '', suffix: '', preset_id: '', location: '', wear: [] };
 }

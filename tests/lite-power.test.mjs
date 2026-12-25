@@ -7,7 +7,10 @@ import {chromium} from 'playwright';
 
 const built=await build({stdin:{contents:`
   export {getConfig,setConfig} from './src/services/context';
-  export {updateSettings} from './src/services/settings';
+  export {inlineTagRules} from './src/services/inline-tagging';
+  export {saveAuthorNotePresets} from './src/services/author-note-presets';
+  export {buildTaggerMessages} from './src/services/tagger';
+  export {setPrompt,updateSettings} from './src/services/settings';
   export {installPower} from './src/services/power';
   export {inlineShotTagged} from './src/domain/prompt/inline-shots';
   export {taggerRules,flattenShots} from './src/services/tagger';
@@ -80,4 +83,30 @@ test('real CSS signal ignores prose, catches multiple slots, detaches on complet
     await p.evaluate(()=>nxDisarmSignal());
     await p.waitForFunction(()=>!document.querySelector('[class^=nx-slot-signal]'));
   }finally{await browser.close()}
+});
+
+test('Lite prompt routing isolates both taggers and respects comic/POV switches', async()=>{
+  const before=a.getConfig();
+  const card={...before.card,lite_mode:true,comic_gen:'on',comic_gen_ratio:50,pov_mode:true,pov_ratio:50,
+    comic_author_note:'FULL_ONLY',pov_author_note:'FULL_ONLY',asset_nai_tags:'off'};
+  const request={assistant_text:'A train arrives.'};
+  try{
+    for(const key of ['tagger','author_note','format','comic']) await a.setPrompt(key,'FULL_ONLY');
+    const keys=['lite_tagger','lite_format','lite_comic','lite_author_note','lite_comic_author_note','lite_pov_author_note','global_author_note'];
+    for(const key of keys) await a.setPrompt(key,'CHECK_'+key+'!');
+    await a.saveAuthorNotePresets({second:{text:'SECOND_LITE'}},true);
+    await a.saveAuthorNotePresets({second:{text:'FULL_ONLY'}});
+    for(const enabled of [true,false]){
+      a.setConfig({...before,card:{...card,comic_gen:enabled?'on':'off',pov_mode:enabled}});
+      for(const body of [await a.inlineTagRules(),JSON.stringify(await a.buildTaggerMessages(request))]){
+        assert.doesNotMatch(body,/FULL_ONLY/);
+        assert.match(body,/SECOND_LITE/);
+        for(const key of keys) assert.equal(body.split('CHECK_'+key+'!').length-1,!enabled && /comic|pov/.test(key)?0:1,key);
+      }
+    }
+    a.setConfig({...before,card:{...card,lite_mode:false}});
+    const full=await a.inlineTagRules();
+    assert.match(full,/FULL_ONLY/);
+    assert.doesNotMatch(full,/CHECK_lite_|SECOND_LITE/);
+  }finally{a.setConfig(before)}
 });

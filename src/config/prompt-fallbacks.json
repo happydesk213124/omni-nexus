@@ -1,4 +1,10 @@
 {
+  "lite_tagger": "NAI draws every tag. Write final English comma tags for visible details only. Repeat registered looks and outfits until changed.\nmain: count, framing, angle, setting, light. Each person: visible features, clothing, action, expression, gaze. Style and negative added separately.",
+  "lite_format": "Shot: {\"main\":\"...\",\"aspect\":\"portrait|square|landscape\",\"characters\":[{\"name\":\"exact name\",\"tags\":\"...\",\"center_x\":0.5,\"center_y\":0.5}]}. Centers 0–1 from top left. Scenery: [].",
+  "lite_comic": "Use kind=\"comic\". Panel layout and each panel scene in main. Share slots across panels, one per appearance. Separate by coordinates.",
+  "lite_author_note": "",
+  "lite_comic_author_note": "",
+  "lite_pov_author_note": "",
   "author_note": "",
   "asset_author_note": "",
   "global_author_note": "",

@@ -230,7 +230,7 @@ const GET_ROUTES: readonly Route[] = [
     match: exact('/v1/session-author-note-presets'),
     handler: async () => ok(await sessionAuthorNote.listSessionAuthorNotePresets()),
   },
-  { match: exact('/v1/author-note-presets'), handler: async () => ok(await authorNotePresets.listAuthorNotePresets()) },
+  { match: exact('/v1/author-note-presets'), handler: async ({ query }) => ok(await authorNotePresets.listAuthorNotePresets(q(query, 'lite') === '1')) },
   { match: exact('/v1/preset-bindings'), handler: async ({ query }) => ok(await presetBindings.getPresetBindings({ character_id: q(query, 'character_id'), session_id: q(query, 'session_id') })) },
   { match: exact('/v1/character-author-note'), handler: async ({ query }) => ok(await characterNote.getCharacterAuthorNote({ character_id: q(query, 'character_id') })) },
   {
@@ -502,7 +502,7 @@ const WRITE_ROUTES: readonly Route[] = [
     match: exact('/v1/session-author-note-presets'),
     handler: async ({ body }) => ok(await sessionAuthorNote.saveSessionAuthorNotePresets(body.items ?? body)),
   },
-  { match: exact('/v1/author-note-presets'), handler: async ({ body }) => ok(await authorNotePresets.saveAuthorNotePresets(body)) },
+  { match: exact('/v1/author-note-presets'), handler: async ({ query, body }) => ok(await authorNotePresets.saveAuthorNotePresets(body, q(query, 'lite') === '1')) },
   { match: exact('/v1/preset-bindings'), handler: async ({ body }) => ok(await presetBindings.savePresetBindings(body)) },
   { match: exact('/v1/character-author-note'), handler: async ({ body }) => ok(await characterNote.saveCharacterAuthorNote(body)) },
   { match: exact('/v1/settings/ask'), handler: async ({ body }) => ok(await askSettings(body)) },

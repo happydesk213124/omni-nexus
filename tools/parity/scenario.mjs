@@ -595,9 +595,15 @@ export async function runScenario(N, handles) {
   const promptList = await rec('prompts.list', async () => {
     const result = await get('/v1/prompts');
     const retired = ['char_looks', 'autotag', 'asset_tags_inject'];
+    const liteKeys = ['lite_tagger', 'lite_format', 'lite_comic', 'lite_author_note', 'lite_comic_author_note', 'lite_pov_author_note'];
     // This new editable prompt has no legacy counterpart. Assert its actual
     // contract before comparing the shared prompt catalog.
     if (N.VERSION !== '1.3.0') {
+      // These six editors have no 1.x counterparts. Check their presence and shipped contract here.
+      for (const key of liteKeys) {
+        const prompt = result.prompts.find(p => p.key === key);
+        if (!prompt || typeof prompt.text !== 'string' || (!key.endsWith('author_note') && !prompt.text.trim())) throw Error('missing Lite prompt ' + key);
+      }
       if (result.prompts.some(p => retired.includes(p.key))) throw new Error('retired prompt still editable');
       if (!result.prompts.some(p => p.key === 'asset_author_note')) throw new Error('asset author note editor missing');
       if (!result.prompts.some(p => p.key === 'tagger') || !result.prompts.some(p => p.key === 'format')) throw new Error('active prompt missing');
@@ -609,7 +615,7 @@ export async function runScenario(N, handles) {
     }
     // The active catalog intentionally drops retired editors; their absence on
     // the new side is asserted above before comparing the remaining catalog.
-    return {...result, prompts: result.prompts.filter(p => p.key !== 'character_common' && !retired.includes(p.key))};
+    return {...result, prompts: result.prompts.filter(p => p.key !== 'character_common' && !liteKeys.includes(p.key) && !retired.includes(p.key))};
   });
   await rec('prompts.get_tagger', () => get('/v1/prompts/tagger'));
   await rec('prompts.put_tagger', () => put('/v1/prompts/tagger', { text: 'PARITY TAGGER OVERRIDE' }));

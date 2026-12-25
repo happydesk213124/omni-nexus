@@ -22,6 +22,7 @@ export const PROMPT_KEYS = [
   'preset_1', 'lore_inject', 'char_inject', 'appearance_inject', 'asset_tags_inject', 'character_common', 'char_looks', 'autotag',
   'command_reroll', 'command_char_edit', 'lorefilter_scan',
   'comic',
+  'lite_tagger', 'lite_format', 'lite_comic', 'lite_author_note', 'lite_comic_author_note', 'lite_pov_author_note',
 ] as const;
 
 export type PromptKey = (typeof PROMPT_KEYS)[number];

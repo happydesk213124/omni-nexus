@@ -164,7 +164,7 @@ const READ: Record<Special, (row: ShellRow) => unknown> = {
   assetTags: () => String(read('card.asset_nai_tags') || 'off') !== 'off',
   assetInline: () => String(read('card.asset_nai_tags') || 'off') === 'inline',
   notePreset: row => presetNow(one(row) === 'ui:noteSecond'),
-  noteText: row => String(read(one(row)) ?? ''),
+  noteText: row => String(read(one(row) === 'prm:author_note' && read('card.lite_mode') === true ? 'prm:lite_author_note' : one(row)) ?? ''),
   faceWords: () => Object.entries((read('emo:words') || {}) as Record<string, string>).map(([word, face]) => `${word}=${face}`).join('\n'),
 };
 

@@ -11,6 +11,7 @@ export {read,write} from './src/ui2/store';
 export {authorNoteSystemContent,parseSessionAuthorNote} from './src/domain/tagging/session-note';
 export {serializeCharacterNote,parseCharacterNote} from './src/domain/tagging/character-note';
 export * as notes from './src/ui2/notes';
+export {loadChatNote, loadNotePresets} from './src/ui2/chatnote';
 export {setPrompt,getPrompt,listPrompts,resetPrompt} from './src/services/settings';
 export {exportSettingsFile,importSettingsFile,importPromptsFile} from './src/services/settings-transfer';
 export {promptText} from './src/config/prompts';`, resolveDir: process.cwd(), loader: 'ts' },
@@ -294,6 +295,7 @@ test('restore targets edited prompts and the active edited example, keeping save
   const resets = [];
   globalThis.__OMNI_SETTINGS_ACTIONS__ = { request: async (path, body) => {
     if (path === '/v1/prompts') return { prompts: await api.listPrompts() };
+    if (path === '/v1/author-note-presets?lite=1') return body ? api.saveAuthorNotePresets(body, true) : api.listAuthorNotePresets(true);
     if (path === '/v1/author-note-presets') return api.listAuthorNotePresets();
     const [, key, reset] = path.match(/^\/v1\/prompts\/([^/]+)(\/reset)?$/);
     if (reset) { resets.push(key); return api.resetPrompt(key); }
@@ -353,6 +355,7 @@ test('second editor uses the same library, with independent selections and draft
   const { notes } = api;
   globalThis.__OMNI_SETTINGS_ACTIONS__ = { request: async (path, body) => {
     if (path === '/v1/prompts') return { prompts: await api.listPrompts() };
+    if (path === '/v1/author-note-presets?lite=1') return body ? api.saveAuthorNotePresets(body, true) : api.listAuthorNotePresets(true);
     if (path === '/v1/author-note-presets') return body ? api.saveAuthorNotePresets(body) : api.listAuthorNotePresets();
     if (path === '/v1/prompts/author_note') return api.setPrompt('author_note', body.text);
     throw Error(path);
@@ -387,4 +390,74 @@ test('second-only local selections survive and a long first note leaves room for
   const first = 'a'.repeat(8000);
   assert.ok(api.authorNoteSystemContent('test', [first, 'tail']).includes(first + '\n\ntail'));
   assert.equal(api.authorNoteSystemContent('test', ['original','']), api.authorNoteSystemContent('test','original'));
+});
+
+test('Lite picker, scoped reset and chat overrides stay independent after switching modes',async()=>{
+  kv.clear();
+  const {notes}=api;
+  let lite=false;
+  globalThis.__OMNI_SETTINGS_ACTIONS__={config:()=>({card:{lite_mode:lite}}),request:async(path,body)=>{
+    if(path==='/v1/prompts')return {prompts:await api.listPrompts()};
+    if(path.startsWith('/v1/author-note-presets')){
+      const mode=path.endsWith('?lite=1');
+      return body?api.saveAuthorNotePresets(body,mode):api.listAuthorNotePresets(mode);
+    }
+    const [,key,reset]=path.match(/^\/v1\/prompts\/([^/]+)(\/reset)?$/);
+    if(reset)return api.resetPrompt(key);
+    return body?api.setPrompt(key,body.text):{text:await api.getPrompt(key)};
+  }};
+  try{
+    await api.setPrompt('tagger','KEEP');
+    await api.setPrompt('author_note','FULL');
+    await api.setPrompt('global_author_note','SHARED');
+    await api.setPrompt('lite_tagger','OVERRIDE');
+    await notes.loadNotes(()=>{});
+    lite=true;
+    assert.ok(notes.presetOptions().some(([id])=>id==='example-lite-quality'));
+    assert.ok(!notes.presetOptions().some(([id])=>id==='example-quality'));
+    await notes.noteTyped('LITE');
+    await notes.noteTyped('SECOND',true);
+    await api.write('ui:noteName2','lite preset');
+    await notes.savePreset(true);
+    await notes.resetAllPrompts();
+    assert.equal(await api.getPrompt('lite_tagger'),api.promptText('lite_tagger'));
+    assert.equal(await api.getPrompt('tagger'),'KEEP');
+    assert.equal(await api.getPrompt('global_author_note'),'SHARED');
+    assert.deepEqual(await api.mainTaggerNotes({}, {},true),['LITE','SECOND']);
+    lite=false;
+    assert.ok(!notes.presetOptions().some(([,name])=>name.includes('lite preset')));
+    assert.deepEqual(await api.mainTaggerNotes(),['FULL','']);
+    const ids={main_note:'normal',lite_main_note:'lite',lite_main_note2:'lite2'};
+    const bot=api.parseCharacterNote(api.serializeCharacterNote(ids));
+    const chat=api.parseSessionAuthorNote(ids);
+    for(const [key,id] of Object.entries(ids)){assert.equal(bot[key],id);assert.equal(chat[key],id)}
+  }finally{delete globalThis.__OMNI_SETTINGS_ACTIONS__;kv.clear()}
+});
+
+test('applying a shared bot note in Lite preserves both main preset choices', async()=>{
+  let lite = true;
+  const bot = {main_note:'original', lite_main_note:'lite-only', prefix:'shared'};
+  globalThis.__OMNI_SETTINGS_ACTIONS__ = {
+    config:()=>({card:{lite_mode:lite}}),
+    characterTarget:()=>({session_id:'session',character_id:'char'}),
+    request:async (url,body)=>{
+      if (url.startsWith('/v1/character-author-note')) {
+        if (body) Object.assign(bot,JSON.parse(JSON.stringify(body)));
+        return bot;
+      }
+      if (url==='/v1/session-author-note-presets') return {items:[{id:'test',name:'note',prefix:'new'}]};
+      return {};
+    },
+  };
+  try {
+    await api.loadChatNote();
+    await api.loadNotePresets();
+    assert.equal(api.read('nte:bot.main_note'),'lite-only');
+    assert.ok(await api.write('nte:bot.preset_id','test'));
+    assert.equal(bot.prefix,'new');
+    lite=false;
+    await api.loadChatNote();
+    assert.equal(api.read('nte:bot.main_note'),'original');
+    assert.equal(api.read('nte:bot.prefix'),'new');
+  } finally { delete globalThis.__OMNI_SETTINGS_ACTIONS__; }
 });
