@@ -27,8 +27,7 @@ async function nxFloatDropPosition() {
   await omniRelease(nxFloatListParent); nxFloatListParent = null;
   nxFloatShotsStale = true; nxFloatShotsDirty = false;
 }
-// A scroll gesture's end counts the pictures again (two calls), so a list change the watch below missed is caught
-// by the time the reader stops on it.
+// Legacy hosts only: recount on scrollend to recover a missed list change.
 function nxFloatScrollEnded() { nxFloatShotsDirty = true; nxFloatScheduleScan(); }
 // The list Risu draws messages into, heard for messages coming and going, and below it for image history's swaps.
 async function nxFloatRefreshPosition(root) {
@@ -142,6 +141,74 @@ function nxFloatNearest(rows, at, top, bottom, y) {
   }
   return best;
 }
+// The browser runs each picture's view timeline from its first visible pixel
+// to its last. A spacer in the private box changes height in steps, moving the snapped
+// last child only when the nearest picture can change. No chat DOM is edited.
+async function nxFloatSyncSignal(shots, sr, top, bottom) {
+  const signal = nxFloatSignal;
+  if (!signal || !nxFloatScrollStops || bottom <= top) return;
+  const h = bottom - top, center = row => (row.top + row.bottom) / 2;
+  const rows = shots.rows.filter(r => !r.dead).sort((a,b) => center(a) - center(b));
+  const rules = [], names = [], box = '[x-nx-float-signal]';
+  const ids = new Set(), repeated = new Set();
+  for (const row of rows) {
+    if (ids.has(row.id)) repeated.add(row.id);
+    ids.add(row.id);
+  }
+  let passed = 0;
+  const points = rows.map((row,i) => {
+    const prev = rows[i-1], next = rows[i+1], steps = [];
+    const range = h + row.bottom - row.top;
+    // Disjoint visibility intervals leave a text-only gap. Keep the last
+    // picture there and signal on entry from either direction.
+    if (!prev || row.top - prev.bottom >= h) steps.push(0.0001);
+    if (!next || next.top - row.bottom >= h) steps.push(99.9999);
+    else {
+      const halfway = (center(row) + center(next)) / 2;
+      const switchAt = Math.max(next.top - h / 2, Math.min(row.bottom + h / 2, halfway));
+      steps.push(Math.min(99.9999, 100 * (switchAt - row.top + h / 2) / range));
+    }
+    const progress = 100 * (bottom - shots.at.top - row.top) / range;
+    const before = steps.filter(p => p <= progress).length;
+    passed += before;
+    return {steps,before};
+  });
+  // Start snapped at zero: opening the viewer must not queue a second scan.
+  // Left of the starting interval use offsets 2,6,10...; right use 4,8,12...
+  // so even a jump across the start always changes the offset.
+  for (const [i,{steps,before}] of points.entries()) {
+    passed -= before;
+    const height = j => 'height:'+(4*Math.abs(j-before)-(j<before && !passed ? 2 : 0))+'px';
+    const row = rows[i], name = 'nx-pic-' + i, id = CSS.escape(row.id);
+    const scope = repeated.has(row.id) && row.message?.index >= 0 ? '[data-chat-index="'+row.message.index+'"] ' : '';
+    names.push('--' + name);
+    rules.push('.default-chat-screen '+scope+':is([x-inlay-inline-shot="'+id+'"],[data-inlay-inline-shot="'+id+'"]:not([x-inlay-inline-shot]))'
+      + '{view-timeline:--'+name+' block!important;view-timeline-inset:'+(top-sr.top)+'px '+(sr.bottom-bottom)+'px!important}',
+      '@keyframes '+name+'{0%{'+height(0)+'}'+steps.map((p,j)=>p.toFixed(6)+'%{'+height(j+1)+'}').join('')+'100%{'+height(steps.length)+'}}',
+      box+'>div:nth-child('+(i+1)+'){animation:'+name+' 1s steps(1,end) both!important;animation-timeline:--'+name+'!important}');
+  }
+  if (names.length) rules.push('body{timeline-scope:'+names.join(',')+'!important}',
+    box+'>div{display:block!important;margin:0!important;padding:0!important;border:0!important}',
+    box+'>div:last-child{height:2px!important;scroll-snap-align:start!important}');
+  const css = rules.join('');
+  signal.width = sr.width;
+  signal.height = sr.height;
+  if (signal.css === css) return;
+  try {
+    if (signal.size !== rows.length) {
+      await signal.box.setInnerHTML('<div></div>'.repeat(rows.length+1));
+      signal.size = rows.length;
+    }
+    await signal.style.setTextContent(css);
+    signal.css = css;
+  } catch (error) {
+    // A host can permit element listeners while rejecting style updates.
+    nxFloatLog('picture.signal',String(error));
+    await signal.dispose();
+    signal.stops[0] = nxFloatLegacyScroll(signal.stops);
+    await signal.stops[0];
+  }
+}
 async function nxFloatReadPosition() {
   if (!nxFloatRoot || nxFloatBlocked() || nxFloatHidden || nxFloatDrag) return;
   nxFloatDirty = false;
@@ -162,7 +229,9 @@ async function nxFloatReadPosition() {
     if (nxFloatStructureDirty || !nxFloatListParent) await nxFloatRefreshPosition(root);
     const anchor = nxFloatAnchor || nxFloatListParent;
     if (!anchor || epoch !== nxFloatEpoch) return;
-    let shots = nxFloatShotsStale ? null : nxFloatShots;
+    // A replaced message can keep the same picture count but change the IDs
+    // that own our timelines. Rebuild selectors on that structural change.
+    let shots = nxFloatShotsStale || (nxFloatSignal && nxFloatShotsDirty) ? null : nxFloatShots;
     const shown = shots?.rows.find(row => row.key === nxFloatShownKey) || null, recount = !!shots && nxFloatShotsDirty;
     nxFloatShotsDirty = false;
     // One pass: the screen, the anchor, the picture on show (still where it was read?) and, once the list changed,
@@ -184,13 +253,16 @@ async function nxFloatReadPosition() {
     // All read again when the list holds another number of pictures (or none was read yet); only where they are when
     // the one on show moved, unless one of them is gone.
     let fresh = false, now = at;
-    const moved = !!shown && (!shownAt?.height || Math.abs(shownAt.top - at.top - shown.top) > 2);
+    const resized = nxFloatSignal && (nxFloatSignal.width !== sr.width || nxFloatSignal.height !== sr.height);
+    const moved = resized || (!!shown && (!shownAt?.height || Math.abs(shownAt.top - at.top - shown.top) > 2
+      || Math.abs(shownAt.height - (shown.bottom-shown.top)) > 2));
     if (!shots || (count >= 0 && count !== shots.count)) { shots = await reread(); fresh = true; }
     else if (moved) { if (!await nxFloatReplaceShots(shots, anchor)) shots = await reread(); fresh = true; }
     if (epoch !== nxFloatEpoch) return;
     if (!shots) { nxFloatStructureDirty = true; return; }
     if (fresh) now = shots.at;
     const vp = nxFloatViewport(), top = Math.max(0, sr.top), bottom = Math.min(vp.h, sr.bottom), y = (top + bottom) / 2;
+    if (fresh && nxFloatSignal) await nxFloatSyncSignal(shots,sr,top,bottom);
     let best = nxFloatNearest(shots.rows, now, top, bottom, y);
     // A local miss keeps the existing pixels without painting or a wider search.
     if (!best || !nxFloatTracksPicture()) return;
@@ -211,6 +283,7 @@ async function nxFloatReadPosition() {
         if (!await nxFloatReplaceShots(shots, anchor)) shots = await reread();
         if (epoch !== nxFloatEpoch) return;
         if (!shots) { nxFloatStructureDirty = true; return; }
+        await nxFloatSyncSignal(shots,sr,top,bottom);
         best = nxFloatNearest(shots.rows, shots.at, top, bottom, y);
         if (!best || (nxFloatNavHold && Date.now() < nxFloatNavHold.until && best.id !== nxFloatNavHold.id)) return;
         if (best.id === nxFloatCardId && best.key === nxFloatShownKey) { nxFloatNavShots(best.message?.ids); return; }

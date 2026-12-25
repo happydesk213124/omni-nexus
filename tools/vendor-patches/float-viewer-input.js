@@ -212,8 +212,8 @@ async function nxFloatStopTracking() {
   // Reopening waits for this teardown so the old view cannot drop the new list.
   const pending = nxFloatScanning;
   nxFloatDropping = (async () => {
-    await Promise.allSettled(stops.map(async stop => (await stop)()));
     await pending?.catch(() => {});
+    await Promise.allSettled(stops.map(async stop => (await stop)()));
     await nxFloatDropPosition();
   })().finally(() => { nxFloatDropping = null; });
   return nxFloatDropping;
@@ -224,12 +224,55 @@ async function nxFloatTrackPicture() {
   if (nxFloatScrollStops) return;
   nxFloatShotsStale = nxFloatStructureDirty = nxFloatDirty = true;
   nxFloatNavHold = null;
-  const stops = nxFloatScrollStops = [
-    nxListenDocument(nxFloatDoc,'scroll',() => nxFloatScheduleScan()),
-    nxListenDocument(nxFloatDoc,'scrollend',() => nxFloatScrollEnded())
-  ];
-  // Some hosts lack scrollend. The ordinary scroll scan still follows the reader.
+  const stops = nxFloatScrollStops = [];
+  stops.push(nxFloatStartTracking(stops));
   await Promise.allSettled(stops);
+}
+let nxFloatSignal = null;
+async function nxFloatStartTracking(stops) {
+  const doc = nxFloatDoc, body = nxFloatChatRoot;
+  const active = () => nxFloatScrollStops === stops;
+  // A legacy SafeElement routes even an element listener to the document.
+  if (globalThis.__OMNI_INPUT__?.accept?.() && globalThis.CSS?.supports('animation-timeline: view()')
+      && CSS.supports('view-timeline: --nx-pic block') && CSS.supports('view-timeline-inset: 0px 0px')
+      && CSS.supports('timeline-scope: --nx-pic') && CSS.supports('scroll-snap-type: y mandatory')) {
+    let box, style, id;
+    const dispose = async () => {
+      if (nxFloatSignal?.box === box) nxFloatSignal = null;
+      if (id != null) await box.removeEventListener('scroll', id).catch(() => {});
+      for (const node of [box,style]) if (node) {
+        await node.remove().catch(() => {});
+        await omniRelease(node);
+      }
+    };
+    try {
+      style = await doc.createElement('style');
+      box = await doc.createElement('div');
+      await box.setAttribute('x-nx-float-signal','');
+      await box.setStyleAttribute('position:fixed;top:0;left:0;width:2px;height:2px;overflow:hidden;opacity:0;pointer-events:none;scroll-snap-type:y mandatory;overflow-anchor:none;contain:strict');
+      id = await box.addEventListener('scroll', () => {
+        if (active()) nxFloatScheduleScan();
+      });
+      if (id == null) throw Error('picture signal registration failed');
+      await body.appendChild(style);
+      await body.appendChild(box);
+      if (active()) nxFloatSignal = {box,style,dispose,stops};
+      return dispose;
+    } catch (error) {
+      await dispose();
+      nxFloatLog('picture.signal', String(error));
+    }
+  }
+  return nxFloatLegacyScroll(stops);
+}
+async function nxFloatLegacyScroll(stops) {
+  if (nxFloatScrollStops !== stops) return async () => {};
+  const doc = nxFloatDoc;
+  const legacy = await Promise.allSettled([
+    nxListenDocument(doc,'scroll',() => nxFloatScheduleScan()),
+    nxListenDocument(doc,'scrollend',() => nxFloatScrollEnded())
+  ]);
+  return async () => { await Promise.allSettled(legacy.filter(r => r.status === 'fulfilled').map(r => r.value())); };
 }
 function nxFloatScheduleScan() {
   nxFloatDirty = true;

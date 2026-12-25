@@ -86,7 +86,10 @@ async function setup(page, width = 1000, cacheGallery = true, runtimeSource = ru
       async setStyle(k,v) { this.n.style[k]=v; }
       async setStyleAttribute(v) { stats.styleWrites++;this.n.style.cssText = v; }
       async setInnerHTML(v) { this.n.innerHTML = v; }
-      async setTextContent(v) { stats.textWrites++;this.n.textContent = v; }
+      async setTextContent(v) {
+        if(opts.rejectStyle && this.n.matches('style')) throw Error('host refused style change');
+        stats.textWrites++;this.n.textContent = v;
+      }
       async appendChild(n) { this.n.appendChild(n.n); }
       async remove() { this.n.remove(); }
       async scrollIntoView(o) { this.n.scrollIntoView(o); window.fixture?.onScrollInto?.(this.n); }
@@ -95,8 +98,11 @@ async function setup(page, width = 1000, cacheGallery = true, runtimeSource = ru
         // registered through an individual SafeElement, and omit the target.
         const allowed=['click','dblclick','contextmenu','pointerdown','mouseup','pointermove','mouseover','mouseleave','pointercancel','pointerdown','pointerenter','pointerleave','pointermove','pointerout','pointerover','pointerup','scroll','scrollend','keydown','keyup','keypress'];
         if(!allowed.includes(kind))throw Error(`Event listener of type '${kind}' is not allowed for security reasons.`);
-        const callback = e => fn({clientX:e.clientX,clientY:e.clientY,button:e.button,key:e.key});
-        const node = kind === 'pointerenter' || kind === 'pointerleave' ? this.n : document;
+        const callback = e => {
+          if(kind==='scroll')stats.scrollCB=(stats.scrollCB||0)+1;
+          return fn({clientX:e.clientX,clientY:e.clientY,button:e.button,key:e.key});
+        };
+        const node = opts.direct || kind === 'pointerenter' || kind === 'pointerleave' ? this.n : document;
         const id = ++serial; listeners.set(id,{node,kind,callback,options});
         node.addEventListener(kind,callback,options); return id;
       }
@@ -119,6 +125,12 @@ async function setup(page, width = 1000, cacheGallery = true, runtimeSource = ru
     }
     const doc = wrap(document.documentElement), calls = [], targets = new Map();
     const t = {hostDoc:doc,backendSettings:{card:{floating_viewer:true,viewer_minimize_mode:'buttons'}},gallery:[]};
+    if(opts.direct){
+      globalThis.__OMNI_INPUT__={accept:()=>true,press:async()=>async()=>{},listen:async()=>async()=>{}};
+      doc.createElement=async tag=>wrap(document.createElement(tag));
+      t.backendSettings.card.picture_window=opts.mode;
+      for(const n of document.querySelectorAll('.shot'))n.style.height='800px';
+    }
     let scope = {sessionId:'s',characterId:'char',chatId:'chat',charIndex:1,chatIndex:2};
     const cards = ['a','b'].map((id,i)=>({id,session_id:'s',character_id:'char',chat_id:'chat',message_index:4,paragraph:i,shot_index:0}));
     t.gallery=cards;
@@ -142,13 +154,94 @@ async function setup(page, width = 1000, cacheGallery = true, runtimeSource = ru
       requestAnimationFrame:()=>{throw Error('animation frames unavailable in hidden plugin iframe');},
       y:()=>{},$e:()=>{},withImageRerollToast:async(_text,fn)=>fn(),K:async()=>({card:cards[0]})};
     const api = new Function(...Object.keys(deps),runtime+inspectHarness+`;return {inspect:showStickyInspect,closeInspect:async()=>{inspectOpen=false;++t._inspectGen;return nxHideInspectQueued();},ensure:nxFloatEnsure,apply:nxFloatApply,show:nxFloatShow,hide:nxFloatHide,scan:nxFloatScan,select:nxFloatShowCard,dispose:nxFloatDispose,
-      passes:()=>omniPerf.viewerPasses,
+      passes:()=>omniPerf.viewerPasses, fold:optsFold=>nxFloatPicMode()==='alone'?nxFloatSetTucked(optsFold):nxFloatSetCollapsed(optsFold),
       state:()=>({id:nxFloatCardId,url:nxFloatLastUrl,idle:nxFloatIdle,collapsed:nxFloatCollapsed}),hovered:()=>nxFloatHovered,
       target:()=>omniFooterTargets.get(nxFloatKey),readTarget:nxFloatReadTarget,dragCount:()=>nxFloatDrag?1:0,finishMove:()=>nxFloatPaintMove(),armIdle:nxFloatArmIdle};`)(...Object.values(deps));
     window.fixture = {api,t,calls,targets,listeners,stats,scope:v=>{scope={...scope,...v};},wrap};
   },{runtime:streamHelpers+countRuntime+runtimeSource,cacheGallery,inspectHarness,opts});
   await page.evaluate(()=>Promise.all([fixture.api.ensure(),fixture.api.ensure(),fixture.api.ensure()]));
 }
+
+test('CSS picture tracking wakes only on a picture change, in the deck and separate picture windows',async()=>{
+  const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
+  try {
+    for(const mode of ['off','alone','with']){
+      const page=await browser.newPage();
+      await setup(page,1000,true,runtime,{direct:true,mode});
+      const bindings=()=>page.evaluate(()=>[...fixture.listeners.values()].filter(l=>l.kind.startsWith('scroll')).map(l=>[l.kind,l.node===document.querySelector('[x-nx-float-signal]')]));
+      assert.deepEqual(await bindings(),[['scroll',true]],mode);
+      const scroll=top=>page.evaluate(async top=>{
+        document.querySelector('.default-chat-screen').scrollTop=top;
+        await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+      },top);
+      const read=()=>page.evaluate(()=>[fixture.api.state().id,fixture.stats.scrollCB||0,fixture.api.passes()]);
+      await scroll(0);
+      const initial=await read();
+      assert.equal(initial[0],'a');
+      assert.equal(initial[1],0,'mount should not send a second position request');
+      for(const y of [50,170,320,490])await scroll(y);
+      assert.deepEqual(await read(),initial,'same nearest picture: no callback or scan');
+      await scroll(550);
+      await page.waitForFunction(()=>fixture.api.state().id==='b',null,{timeout:2500});
+      await scroll(900);
+      await scroll(250);
+      await page.waitForFunction(()=>fixture.api.state().id==='a',null,{timeout:2500});
+      assert.equal((await read())[1]-initial[1],2,'one signal per crossing');
+      await page.evaluate(()=>fixture.api.fold(true));
+      assert.deepEqual(await bindings(),[]);
+      assert.equal(await page.locator('[x-nx-float-signal]').count(),0);
+      await scroll(900);
+      assert.equal((await read())[0],'a');
+      await page.evaluate(()=>fixture.api.fold(false));
+      assert.equal((await read())[0],'b');
+      await page.evaluate(()=>fixture.api.dispose());
+      assert.deepEqual(await bindings(),[]);
+      await page.close();
+    }
+  }finally{await browser.close();}
+});
+
+test('a host rejecting signal styles keeps picture tracking and releases listeners',async()=>{
+  const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
+  try {
+    const page=await browser.newPage();
+    await setup(page,1000,true,runtime,{direct:true,rejectStyle:true});
+    assert.equal(await page.locator('[x-nx-float-signal]').count(),0);
+    await page.evaluate(()=>document.querySelector('.default-chat-screen').scrollTop=900);
+    await page.waitForFunction(()=>fixture.api.state().id==='b',null,{timeout:2500});
+    await page.evaluate(()=>fixture.api.dispose());
+    assert.equal(await page.evaluate(()=>fixture.listeners.size),0);
+  }finally{await browser.close();}
+});
+
+test('CSS picture tracking follows reverse layouts across text gaps and a replaced message',async()=>{
+  const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
+  try {
+    const page=await browser.newPage();
+    await setup(page,1000,true,runtime,{direct:true,mode:'with'});
+    await page.evaluate(async()=>{
+      const root=document.querySelector('.default-chat-screen');
+      root.style.cssText='display:flex;flex-direction:column-reverse;height:600px';
+      const chat=root.firstElementChild;
+      chat.style.flexShrink='0';
+      chat.querySelector('.shot').style.marginBottom='1400px';
+      const pic=chat.querySelector('[x-inlay-inline-shot="b"]');
+      pic.setAttribute('data-inlay-inline-shot','b');
+      pic.removeAttribute('x-inlay-inline-shot');
+      chat.replaceWith(chat.cloneNode(true));
+    });
+    const waitFor=id=>page.waitForFunction(id=>fixture.api.state().id===id,id,{timeout:2500});
+    await waitFor('b');
+    await page.evaluate(()=>document.querySelector('.default-chat-screen').scrollTop=-1300);
+    await page.waitForTimeout(240);
+    assert.equal(await page.evaluate(()=>fixture.api.state().id),'b','keep picture in a text-only gap');
+    await page.evaluate(()=>document.querySelector('.default-chat-screen').scrollTop=-2200);
+    await waitFor('a');
+    await page.evaluate(()=>document.querySelector('.default-chat-screen').scrollTop=0);
+    await waitFor('b');
+    await page.evaluate(()=>fixture.api.dispose());
+  }finally{await browser.close();}
+});
 
 test('fullscreen and settings cover the floating viewer; it stays drawn beneath them, at rest, and is never put back',async()=>{
  const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
