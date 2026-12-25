@@ -9,7 +9,8 @@ export function stateGuidance(card: CardSettings): string {
   if (!remembersState(card)) return '';
   return [
     'On lasting appearance changes only, use characters[].state: ["+ponytail","-bun"] in that shot or cut. Omit if unchanged. Undo temporary changes with "-ponytail" when resolved.',
-    'Keep identity and hair color/style consistent. Where a current state conflicts, usually favor it for that detail only. Keep changes out of permanent looks.',
+    (card.lite_mode ? 'Keep identity consistent. ' : 'Keep identity and hair color/style consistent. ') +
+      'Where a current state conflicts, usually favor it for that detail only. Keep changes out of permanent looks.',
     'Carry visible effects into ' + (card.lite_mode ? 'tags' : 'action') + ' until resolved. Optional story dates (YYMMDD after a state) are context only. Remove by name without the date.',
   ].join('\n');
 }

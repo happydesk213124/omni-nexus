@@ -1,3 +1,4 @@
+import { promptText } from '../config/prompts';
 import { stateGuidance } from '../domain/character/state-memory';
 import { underwearLabel, underwearPrompt } from '../domain/character/underwear';
 import { folderListForLlm } from './folders';
@@ -559,7 +560,10 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
       read('lite_tagger'), read('lite_format'), comic ? read('lite_comic') : '',
       comic ? read('lite_comic_author_note') : '', activePovShare(card) ? read('lite_pov_author_note') : '',
     ]);
-    return liteRules(card, imageMin, imageMax, inline, comic, {tagger, format, comic:comicText, comicNote, povNote});
+    // Inline blocks have a position in the prose. Only adapt the stock post-reply example.
+    const example = !inline && format === promptText('lite_format').trim()
+      ? format.replace('Shot: {', 'Shot: {"line":12,') : format;
+    return liteRules(card, imageMin, imageMax, inline, comic, {tagger, format:example, comic:comicText, comicNote, povNote});
   }
   // simple · dynamic only when the model picks the version with it (LLM이 알아서); else nothing reads it.
   const complexity = asksShotComplexity(card), asked = (text: string) => complexity ? text : withoutShotComplexity(text);

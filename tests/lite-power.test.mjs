@@ -15,7 +15,7 @@ const built=await build({stdin:{contents:`
   export {buildTaggerMessages} from './src/services/tagger';
   export {botFrom,holdBot} from './src/storage/current-bot';
   export {selectLiteCast} from './src/services/lite-cast';
-  export {setPrompt,updateSettings} from './src/services/settings';
+  export {seedPrompts,getPrompt,setPrompt,updateSettings} from './src/services/settings';
   export {loadTtsData} from './src/storage/tts-store';
   export {omniTts} from './src/services/tts-runtime';
   export {omniSound} from './src/services/sound-runtime';
@@ -100,6 +100,20 @@ test('Lite prioritizes the user and recent cast in both paths without sending ex
     assert.deepEqual(names(post),['Now','Bomin','Recent','Older','Speaker']);
     assert.doesNotMatch(post,/secret-message/);
   }finally{delete db.modules;a.setConfig(before)}
+});
+test('Lite models a numeric placement only after the reply and keeps hair guidance independent of memory',async()=>{
+  const card={...a.getConfig().card,lite_mode:true,lite_state_memory:false};
+  const opts={imageMin:2,imageMax:4};
+  const post=await a.taggerRules(card,opts),inline=await a.taggerRules(card,{...opts,inline:true});
+  for(const rules of [post,inline]) assert.match(rules,/hair color and hairstyle consistent/);
+  assert.match(post,/Shot: \{"line":12,"main"/);
+  assert.match(inline,/Shot: \{"main"/);
+  assert.doesNotMatch(inline,/"line":/);
+  const format=await a.getPrompt('lite_format');
+  try{
+    await a.setPrompt('lite_format',format+' Custom example');
+    assert.ok((await a.taggerRules(card,opts)).includes(format+' Custom example'));
+  }finally{await a.setPrompt('lite_format',format)}
 });
 test('Lite inline comic keeps separate appearances, direct tags and disabled prompt lanes',async()=>{
   const cfg=a.getConfig();
@@ -202,6 +216,15 @@ test('Lite keeps home shortcuts and quick toggles available',async()=>{
     const full=await controls(false);
     for(const id of ['sound','viewer','voices','tts','bgm','sfx'])assert.ok(full.includes(id),id);
     assert.deepEqual(await controls(true),full);
+    const filters=lite=>p.evaluate(lite=>{
+      V.liteMode=lite;
+      const rows=Object.values(R).filter(r=>['화면에 보이는 것만','성기 태그는 보일 때만'].includes(r.n));
+      return rows.filter(seen).map(r=>V[r.id]);
+    },lite);
+    const initial=await filters(false);
+    assert.equal(initial.length,2);
+    assert.deepEqual(await filters(true),[]);
+    assert.deepEqual(await filters(false),initial);
   }finally{await browser.close()}
 });
 test('Lite help previews framing without switching mode or power',async()=>{
@@ -286,4 +309,17 @@ test('Lite prompt routing isolates both taggers and respects comic/POV switches'
     assert.match(full,/FULL_ONLY/);
     assert.doesNotMatch(full,/CHECK_lite_|SECOND_LITE/);
   }finally{a.setConfig(before)}
+});
+
+test('Lite upgrades only the old stock tagger and leaves custom prompts intact',async()=>{
+  const saved=await a.getPrompt('lite_tagger');
+  try{
+    const stock=JSON.parse(readFileSync('src/config/prompt-fallbacks.json','utf8')).lite_tagger;
+    await a.setPrompt('lite_tagger',stock.replace(' Keep hair color and hairstyle consistent across shots unless changed in the story.',''));
+    await a.seedPrompts();
+    assert.equal(await a.getPrompt('lite_tagger'),stock);
+    await a.setPrompt('lite_tagger','My own prompt');
+    await a.seedPrompts();
+    assert.equal(await a.getPrompt('lite_tagger'),'My own prompt');
+  }finally{await a.setPrompt('lite_tagger',saved)}
 });

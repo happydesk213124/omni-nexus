@@ -59,6 +59,11 @@ export async function seedPrompts(): Promise<void> {
   const now = Date.now() / 1000;
   for (const key of PROMPT_KEYS) {
     const existing = await idbGet('meta', `prompt:${key}`);
+    // Only the original Lite wording gets the new hair continuity rule.
+    if (key === 'lite_tagger' && noteWordingKey(existing?.text) === '277:343w7r') {
+      await idbPut('meta', { ...existing, text: promptText(key), updated_at: now });
+      await acknowledgePromptDefault(key);
+    }
     // Only refresh the former stock comic pack or its fallback.
     if (key === 'comic' && existing?.text && ['2784:18cikbh', '366:1hmgoc5'].includes(noteWordingKey(existing.text))) {
       const config = getConfig();

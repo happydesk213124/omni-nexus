@@ -79,7 +79,7 @@ AREAS.draw = { name: '그림', sections: [
     { n: '누굴 보는지', k: 'sw', v: false, say: '켜면 인물마다 look에 상대 이름을 받아 같은 컷에 보이는 머리색과 성별로 시선 태그를 만들어요. 끄면 action에 looking at another처럼 짧게 적어요.' },
     { id: 'stateMemory', n: '캐릭터 상태 기억', k: 'sw', v: false, say: '이 채팅에서 바뀐 머리 모양이나 피부색 등을 기억해요. 이 채팅 노트 › 인물에서 수정할 수 있어요. 일반과 Lite에서 따로 켜고 끌 수 있어요.' },
     { id: 'underwearEnabled', n: '속옷 사용', k: 'sw', v: false, info: 'underwear' },
-    { n: '화면에 보이는 것만', k: 'sw', v: true, info: 'frame', old: '구도에 맞는 태그만' },
+    { n: '화면에 보이는 것만', k: 'sw', liteOnly: false, v: true, info: 'frame', old: '구도에 맞는 태그만' },
     { n: '인물 자리 정하기', k: 'sw', v: true, info: 'coords', old: 'NAI 위치 좌표' },
     { n: '그림 비율 알아서', k: 'sw', v: true, old: '자동 비율 조절' },
     { n: '중심 인물', k: 'sel', v: 'off', o: [['off', '없음'], ['f', '여성'], ['m', '남성'], ['llm', '모델이 고름']], old: '중점 캐릭터', on: ['f', 'm', 'llm'], kids: [
@@ -91,7 +91,7 @@ AREAS.draw = { name: '그림', sections: [
     { n: '사람 수 태그 세기', k: 'num', v: 1, step: 0.1, max: 5, old: '사람 태그 강조 (0–5)' },
     { n: '혼자면 solo', k: 'sw', v: true, old: '캐릭 1명일 때 solo' },
     { n: '아무도 없으면 no humans', k: 'sw', v: true, old: '캐릭 없을 때 no humans' },
-    { n: '성기 태그는 보일 때만', k: 'sw', v: true, old: 'pussy·penis는 보일 때만' },
+    { n: '성기 태그는 보일 때만', k: 'sw', liteOnly: false, v: true, old: 'pussy·penis는 보일 때만' },
     { n: '장소 태그 세기', k: 'num', v: 1, step: 0.1, max: 5, old: '장소태그 강조 조절' },
   ] },
   { t: '닮게 그리기', rows: [
