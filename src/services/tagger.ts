@@ -11,6 +11,7 @@ import { comicNaturalInstruction } from '../domain/comic/natural';
 import { comicPackForMainTagger } from '../domain/comic/main-pack';
 import { ASPECT_GUIDE, frameHowTo, povHowTo, povNoteMessage, upgradeComicPrompt } from '../domain/character/frame-rules';
 import { liteRules, liteRoster } from '../domain/prompt/lite';
+import { litePostHistory, selectLiteCast } from './lite-cast';
 import { activePovShare, povShareRule } from '../domain/character/pov-share';
 import { bodyFieldsOf } from '../domain/character/body-fields';
 import { upgradeWearRule } from '../domain/character/wear-state';
@@ -702,12 +703,16 @@ export async function buildTaggerMessages(
     : [];
 
   const outfitSessionId = chatNoteSessionId(sessionId, request);
-  if (outfitSessionId) rosterEarly = rosterWithSessionOutfits(rosterEarly, await getSessionAuthorNote(outfitSessionId));
+  const outfitNote = outfitSessionId ? await getSessionAuthorNote(outfitSessionId) : null;
+  if (outfitNote) rosterEarly = rosterWithSessionOutfits(rosterEarly, outfitNote);
   const referenceText = assistant.slice(0, TAGGER_REFERENCE_LIMIT);
   // What this message brings: who is in it, the lore it calls, the assets.
   const refs: LlmMessage[] = [];
   pushReferenceUser(refs, 'Lorebook', collectLorePayload(request, card, referenceText, rosterEarly));
-  pushReferenceUser(refs, 'Characters in this message', card.lite_mode ? liteRoster(rosterEarly, card, assistant) : appearancePayload(card, assistant, sessionId, rosterEarly));
+  const listed = card.lite_mode && rosterEarly.length
+    ? await selectLiteCast(rosterEarly, outfitSessionId, outfitNote, await litePostHistory(request, outfitSessionId, assistant), assistant, card.stream_roster_all === true)
+    : rosterEarly;
+  pushReferenceUser(refs, 'Characters in this message', card.lite_mode ? liteRoster(listed, card) : appearancePayload(card, assistant, sessionId, rosterEarly));
 
   if (!opts.skipAssetInject && assetMode !== 'off') {
     const { collected, images } = await collectGenerationAssets(request, { roster: rosterEarly, referenceText });

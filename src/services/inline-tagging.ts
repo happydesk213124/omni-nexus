@@ -6,6 +6,7 @@ import { risuHost } from '../core/host';
 import { cleanText, sessionIdHash, stripCbs, writeSessionId } from '../core/util/text';
 import { characterTriggers } from '../domain/character/roster';
 import { liteRoster } from '../domain/prompt/lite';
+import { liteHistory, selectLiteCast } from './lite-cast';
 import { propLabel, ensureCostumes } from '../domain/character/costume';
 import { characterHasAppearance, formatWearStateForPrompt } from '../domain/character/tags';
 import { comicGenOn } from '../domain/comic/kind';
@@ -129,7 +130,7 @@ export async function inlineTagRules(mainNote: string | string[] | null = null):
   ].filter(Boolean).map(part => stripCbs(part)).join('\n\n');
 }
 
-export interface InlineScope { sessionId?: unknown; characterId?: unknown; chatId?: unknown; recent?: unknown; story?: unknown }
+export interface InlineScope { sessionId?: unknown; characterId?: unknown; chatId?: unknown; recent?: unknown; story?: unknown; user?: string }
 
 const texts = (value: unknown): string[] => Array.isArray(value) ? value.map(text => String(text ?? '')) : [];
 
@@ -175,6 +176,13 @@ export async function inlineTagState(scope: InlineScope): Promise<string> {
   roster = await rosterWithFolderLooks(roster, characterId);
   roster = roster.filter(char => cleanText(char.name, 200));
   const recent = texts(scope.recent);
+  const card = getConfig().card;
+  const location = formatPrevLocationLine((note as { location?: unknown } | null)?.location ?? '');
+  if (card.lite_mode) {
+    const listed = await selectLiteCast(roster, noteId, note, { user: scope.user, recent, story: texts(scope.story) }, '', card.stream_roster_all === true);
+    const sessionNote = noteId ? await sessionAuthorNoteLlmContent(noteId, { roster, listed: listed.filter(char => characterHasAppearance(char)) }) : '';
+    return [INLINE_STATE_MARK, liteRoster(listed,card),location,sessionNote].filter(Boolean).join('\n');
+  }
   const remembered = noteId ? await sessionRecentCast(noteId) : [];
   // 저장된 캐릭터 목록 전부 보내기 (card.stream_roster_all): everyone with saved looks is listed, whether this chat has
   // met them or not. The cost is known and the user's to take: a name in the list is a name the model writes in.
@@ -193,16 +201,13 @@ export async function inlineTagState(scope: InlineScope): Promise<string> {
   roster = [...roster.filter(char => char.persona_active), ...roster.filter(char => !char.persona_active)];
   const withCostumes = getConfig().card?.costume === true;
   const uw = getConfig().card.underwear_enabled === true;
-  const lite = getConfig().card.lite_mode;
-  const listed = roster.slice(0, lite ? 10 : ROSTER_LIMIT);
+  const listed = roster.slice(0, ROSTER_LIMIT);
   const personas = listed.filter(char => char.persona_active);
   const viewerExample = activePovShare(getConfig().card) && personas.length === 1
     ? `User POV example (hands visible): ${JSON.stringify({ name: cleanText(personas[0]!.name, 120), frame: 'hands, pov' })}. Adapt frame to the scene.`
     : '';
-  const location = formatPrevLocationLine((note as { location?: unknown } | null)?.location ?? '');
   // This chat's outfits leave out whoever a line above already dresses (a line of missing looks dresses nobody).
   const sessionNote = noteId ? await sessionAuthorNoteLlmContent(noteId, { roster, listed: listed.filter(char => characterHasAppearance(char)) }) : '';
-  if (lite) return [INLINE_STATE_MARK, liteRoster(listed,getConfig().card),location,sessionNote].filter(Boolean).join('\n');
   const people = listed.map(char => rosterLine(char, withCostumes, uw));
   // 폴더 메모: the folders with one, so a person this reply registers can be filed. None, no line.
   const folders = await folderListForLlm(sessionId, characterId);
@@ -230,13 +235,15 @@ async function liveScope(): Promise<{ scope: InlineScope; bot: Bot } | null> {
   const characterId = cleanText(bot.id, 200), chatId = cleanText(chat?.id || chat?.chatId, 200);
   if (!characterId || !chatId) return null;
   const messages = Array.isArray(chat?.message) ? chat!.message as Array<{ role?: unknown; data?: unknown }> : [];
-  const recent = messages.filter(m => m?.role === 'char').slice(-RECENT_REPLIES).reverse().map(m => String(m.data ?? ''));
-  const story = messages.slice(-STORY_MESSAGES).map(m => String(m.data ?? ''));
+  const history = getConfig().card.lite_mode ? liteHistory(messages) : {
+    recent: messages.filter(m => m?.role === 'char').slice(-RECENT_REPLIES).reverse().map(m => String(m.data ?? '')),
+    story: messages.slice(-STORY_MESSAGES).map(m => String(m.data ?? '')),
+  };
   const sessionId = `risu_${sessionIdHash(`${characterId}|${chatId}`)}`;
   requested = { at: Date.now(), scope: { nextIndex:messages.length, sessionId, characterId, chatId, charIndex: bot.index, chatIndex,
     characterName: String(character.name ?? ''), chatName: String(chat?.name ?? ''),
     character: { name: String(character.name ?? ''), description: String(character.description ?? character.desc ?? ''), personality: String(character.personality ?? '') } } };
-  return { scope: { sessionId, characterId, chatId, recent, story }, bot };
+  return { scope: { sessionId, characterId, chatId, ...history }, bot };
 }
 
 let lastScope: InlineScope | null = null;
@@ -263,13 +270,14 @@ function requestScope(): RequestScope | null {
  * Rebuilds the chat state, for the given chat or (null) the one open in Risu.
  * Every chat request waits for it within a budget, so it is read fresh each turn.
  */
-export function refreshInlineTagState(scope: InlineScope | null = lastScope): Promise<void> {
+export function refreshInlineTagState(scope: InlineScope | null = lastScope, user?: string): Promise<void> {
   if (!inlineTagsOn()) return Promise.resolve();
   const task = (refreshing ?? Promise.resolve()).catch(() => {}).then(async () => {
     const epoch = botReadEpoch();
     const live = scope ? null : await liveScope().catch(error => { dbg('inline-tags.chat', { message: String(error) }, 'warn'); return null; });
     const target = scope ?? live?.scope;
     if (!target) return;
+    if (user && live) target.user = user;
     // A reply is about to be asked of this bot: the copy just read is the reply's, to its end (current-bot's
     // holdReplyBot). Its first picture read the whole bot again, and its end five times more.
     if (live) { holdReplyBot(live.bot.id); keepBot(live.bot, epoch); }
@@ -380,7 +388,7 @@ async function beforeRequest(messages: OpenAIChat[], mode: string): Promise<Open
     // Read this chat now: who is registered changes with every reply's blocks, and
     // the user may have switched chats. A slow host sends the rules without the state.
     const budget = new Promise<false>(r => setTimeout(() => r(false), STATE_BUDGET_MS));
-    const live = await Promise.race([refreshInlineTagState(null).then(() => true), budget]);
+    const live = await Promise.race([refreshInlineTagState(null, getConfig().card.lite_mode ? lastUserText(messages) : undefined).then(() => true), budget]);
     // The chat's own pick of the main note is the one last read for this chat, in time or not: with a slow host the
     // rules were written with 프롬프트's note for that one request, another text at the head of the request, and
     // the whole chat after it was read anew (and again at the next request, back to the chat's note).

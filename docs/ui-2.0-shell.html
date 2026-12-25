@@ -92,6 +92,20 @@ main { overflow: auto; overscroll-behavior: contain; scroll-behavior: smooth; sc
 /* home */
 .status { display: grid; gap: 12px; padding: 16px; border-radius: var(--r-card); background: var(--hero); }
 .status .line { display: flex; align-items: center; gap: 10px; }
+.status .lite-info { display:inline-flex; align-items:center; gap:4px; min-height:40px; margin:-6px -4px; padding:0 4px; color:var(--accent-text); font-size:var(--f-m); font-weight:600; border-radius:9px; }
+.lite-info:hover, .lite-info:focus-visible { background:var(--accent-soft); }
+@media(max-width:400px) {
+  .status .line { gap:6px; }
+  .status .line .sw { width:40px; height:26px; }
+  .status .line .sw::after { width:20px; height:20px; }
+  .status .line .sw[aria-checked="true"]::after { transform:translateX(14px); }
+}
+@media(max-width:355px) {
+  .status .line { gap:4px; margin-inline:-8px; }
+  .status .line b, .status .line small { white-space:nowrap; }
+  .status .line b { letter-spacing:-.025em; }
+  .status .lite-info { font-size:var(--f-s); }
+}
 .status b { font-size: var(--f-xl); flex: 1; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .chips.mid { justify-content: center; }
@@ -412,6 +426,34 @@ h2:first-child { margin-top: 12px; }
 .news.help { user-select: text; -webkit-user-select: text; }
 .news.help > .hint { margin: 0 4px; line-height: 1.55; }
 .news.help .sub { line-height: 1.55; }
+.lite-guide { line-height:1.5; word-break:keep-all; overflow-wrap:anywhere; }
+.lite-guide .intro { margin:8px 2px 16px; font-size:var(--f-l); font-weight:600; }
+.lite-guide strong, .lite-guide .ic { color:var(--accent-text); }
+.lite-flow { padding:16px 14px; background:var(--panel); border-radius:var(--r-card); }
+.lite-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; text-align:center; }
+.lite-flow b { display:flex; align-items:center; justify-content:center; gap:6px; }
+.lite-pair b { margin-bottom:5px; color:var(--accent-text); }
+.lite-path { display:block; margin:6px auto; color:var(--accent-text); }
+.lite-flow .seg { margin:12px 0; }
+.lite-flow label { flex:1; position:relative; cursor:pointer; text-align:center; padding:7px 2px; color:var(--mute); border-radius:9px; }
+.lite-flow input { position:absolute; inset:0; opacity:0; width:100%; height:100%; margin:0; cursor:pointer; }
+.lite-flow label:has(:checked) { color:var(--accent-ink); background:var(--accent); font-weight:600; }
+.lite-flow label:has(:focus-visible) { outline:2px solid var(--text); outline-offset:2px; }
+.lite-flow .example { display:none; grid-template-columns:auto 1fr; gap:7px 12px; align-items:baseline; }
+.lite-flow:has([value="face"]:checked) .face, .lite-flow:has([value="body"]:checked) .body-shot { display:grid; }
+.lite-flow .example small { color:var(--mute); font-size:var(--f-s); }
+.lite-flow .example em { font-style:normal; color:var(--accent-text); }
+.lite-guide h3 { margin:20px 2px 6px; font-size:var(--f-l); }
+.lite-guide dl { margin:0; }
+.lite-guide dl div { display:grid; grid-template-columns:4em 1fr; gap:6px; padding:9px 2px; }
+.lite-guide dl div + div { border-top:1px solid var(--line); }
+.lite-guide dt { font-weight:600; }
+.lite-guide dd { margin:0; }
+.lite-guide .hint { font-size:var(--f-m); margin:10px 2px 0; line-height:1.6; }
+.lite-guide details { margin:14px 2px 0; padding-top:12px; border-top:1px solid var(--line); }
+.lite-guide summary { color:var(--accent-text); cursor:pointer; }
+.lite-guide ol { padding-left:1.8em; margin-bottom:0; }
+.lite-guide li::marker { color:var(--accent-text); }
 .news ol { margin: 10px 0 0; padding-left: 20px; line-height: 1.55; font-size: 13px; }
 .news code { padding: 1px 5px; border-radius: 5px; background: var(--panel-2); font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
 .news pre { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -3703,7 +3745,7 @@ const typedOf = row => !!row.free && (FREE.has(row.id) || (String(V[row.id] ?? '
 
 /** The tile row whose tiles are up over the sheet ('' none). */
 let tilePop = '';
-const sw = (id, on) => `<button class="sw" role="switch" aria-checked="${!!on}" data-sw="${id}"></button>`;
+const sw = (id, on, label) => `<button class="sw" role="switch" aria-checked="${!!on}" data-sw="${id}"${label ? ' aria-label="'+esc(label)+'"' : ''}></button>`;
 function control(row) {
   const v = V[row.id];
   switch (row.k) {
@@ -4004,9 +4046,41 @@ const quotaBar = () => {
 };
 /* the home's switches beside 빠른 설정 (the shell's own, for showing; the plugin gives the real ones) */
 const QUICK_TOGGLES = [['art', '삽화', true], ['comic', '만화', false], ['pov', 'POV', false], ['tts', 'TTS', false], ['bgm', 'BGM', true], ['sfx', '효과음', false]];
+SHEETS.liteHelp = {
+  title: () => 'Lite 모드란?',
+  html: () => `<div class="lite-guide">
+    <p class="intro">장면에 맞는 구도와 태그를 <strong>AI가 직접 골라요.</strong></p>
+    <div class="lite-flow">
+      <div class="lite-pair">
+        <div><b>${ic('chat',17)}채팅 장면</b>보민이가 빗속을 걸으며 웃어요.</div>
+        <div><b>${ic('chars',17)}보민의 외형</b>단발머리, 노란 우비, 빨간 장화</div>
+      </div>
+      <svg class="lite-path" width="100%" height="32" viewBox="0 0 300 32" preserveAspectRatio="none" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M72 0v6q0 7 7 7h142q7 0 7-7V0M150 13v15m-6-6 6 6 6-6"/></svg>
+      <b>AI가 구도에 맞춰 고른 태그 예시</b>
+      <div class="seg" role="radiogroup" aria-label="예시 구도">
+        <label><input type="radio" name="lite-example" value="face" checked>얼굴 위주</label>
+        <label><input type="radio" name="lite-example" value="body">전신</label>
+      </div>
+      <div aria-live="polite">
+        <div class="example face"><small>장면</small><span>빗속, <em>얼굴 클로즈업</em></span><small>보민</small><span>단발머리, <em>웃는 얼굴</em></span></div>
+        <div class="example body-shot"><small>장면</small><span>빗속, <em>전신 구도</em></span><small>보민</small><span>단발머리, 미소, <em>노란 우비, 빨간 장화, 걷기</em></span></div>
+      </div>
+      <svg class="lite-path" width="20" height="24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 1v20m-6-6 6 6 6-6"/></svg>
+      <b>${ic('draw',19)}내 스타일로 그림 생성</b>
+    </div>
+    <h3>어느 쪽이 잘 맞을까요?</h3>
+    <dl><div><dt><strong>Lite</strong></dt><dd>장면마다 AI가 자유롭게 연출하면 좋겠어요.</dd></div>
+    <div><dt>기본</dt><dd>구도별로 옷과 외형 태그를 넣는 규칙이 중요해요.</dd></div></dl>
+    <p class="hint">답장 중·답장 후 생성에 모두 적용돼요. Lite 전용 프롬프트는 따로 저장하고, 소리·감정 에셋·뷰어 설정은 그대로 써요.</p>
+    <details><summary>AI에게 어떤 인물을 알려 주나요?</summary>
+      <ol><li>내 페르소나</li><li>이번 답장에 나온 인물 · 답장 후 생성만</li><li>내가 방금 언급한 인물</li><li>최근 두 답장에 나온 인물</li><li>이 채팅에서 이전에 등장한 인물</li></ol>
+      <p class="hint">이름과 별칭을 찾아 위 순서로 최대 10명의 외형과 옷 정보를 보내요.</p>
+    </details>
+  </div>`
+};
 function homeHtml() {
   const on = V.power;
-  return `<div class="wrap homewrap"><div class="status"><div class="line">${V.liteMode ? '💮' : '🏵️'}<b style="font-size:clamp(14px,3vw,21px)">${on ? V.liteMode ? 'Lite 모드' : '켜져 있어요' : '꺼져 있어요'}</b><small>Lite</small>${sw('liteMode',!!V.liteMode)}<small>전원</small>${sw('power', on)}</div>`
+  return `<div class="wrap homewrap"><div class="status"><div class="line">${V.liteMode ? '💮' : '🏵️'}<b style="font-size:clamp(14px,3vw,21px)">${on ? V.liteMode ? 'Lite 모드' : '켜져 있어요' : '꺼져 있어요'}</b><button class="lite-info" data-open="liteHelp" aria-label="Lite 모드 도움말" aria-controls="sheet">Lite<svg width="15" height="15" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.4" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="7"/><path d="M5.9 6a2.1 2.1 0 1 1 3.3 1.7Q8 8.5 8 9.3M8 11.7v.1" stroke-linecap="round"/></svg></button>${sw('liteMode',!!V.liteMode,'Lite 모드')}<small>전원</small>${sw('power', on,'전원')}</div>`
     // Beside them the version: a dot on it until its 업데이트 내역 was opened once (the plugin keeps that per device).
     + `<div class="chips">${(HOOKS.status?.() || STATUS).map(([tone, label, area]) => `<button class="chip ${tone}" data-go="${area}">${label}</button>`).join('')}${(perm => `<button class="chip ${perm.bad ? 'warn' : 'plain'} permchip" data-open="perms" aria-label="Risu 권한${perm.bad ? ' · 안 된 권한 있음' : ''}">Risu 권한</button>`)(HOOKS.perms?.() || { bad: false })}${(ver => `<button class="chip plain verchip${ver.fresh ? ' fresh' : ''}" data-open="news" aria-label="업데이트 내역${ver.fresh ? ' · 새 소식' : ''}">v${esc(ver.text)}</button>`)(HOOKS.version?.() || { text: '2.0.0', fresh: true })}</div>`
     + quotaBar()

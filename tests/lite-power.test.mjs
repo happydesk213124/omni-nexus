@@ -13,6 +13,8 @@ const built=await build({stdin:{contents:`
   export {INRAY_DISPLAY_MODULE_ID} from './src/domain/inray-display';
   export {saveAuthorNotePresets} from './src/services/author-note-presets';
   export {buildTaggerMessages} from './src/services/tagger';
+  export {botFrom,holdBot} from './src/storage/current-bot';
+  export {selectLiteCast} from './src/services/lite-cast';
   export {setPrompt,updateSettings} from './src/services/settings';
   export {loadTtsData} from './src/storage/tts-store';
   export {omniTts} from './src/services/tts-runtime';
@@ -69,6 +71,34 @@ test('Lite sends the same compact wardrobe to inline and post-reply taggers',asy
     const row=inline.split('\n').find(line=>line.startsWith('Mira|'));
     assert.ok(row?.includes('teal hair') && row.includes('|red coat|slacks|sneakers|'),inline);
     assert.ok(post.includes(row),post);
+  }finally{delete db.modules;a.setConfig(before)}
+});
+test('Lite keeps the persona, current reply, aliases and newest history ahead of the ten person cutoff',async()=>{
+  const older=Array.from({length:12},(_,i)=>({name:'Person'+String(i).padStart(2,'0')}));
+  const saved=[...older,{name:'Me',persona_active:true},{name:'보민',surname:'한',surname_variants:['Han'],given_name:'보민',given_name_variants:['Bomin']},
+    {name:'Ari',aliases:['Cloud']},{name:'Unseen',hair_color:'pink hair'}];
+  const history={user:'HAN BOMIN',recent:['Person03','Person04'],story:older.map(c=>c.name)};
+  const rows=await a.selectLiteCast(saved,'',null,history,'cloud',true);
+  assert.deepEqual(Array.from(rows,c=>c.name),['Me','Ari','보민','Person03','Person04','Person11','Person10','Person09','Person08','Person07']);
+});
+test('Lite prioritizes the user and recent cast in both paths without sending excluded chat text', async()=>{
+  const before=a.getConfig();
+  try {
+    db.modules=[{id:a.INRAY_DISPLAY_MODULE_ID,lorebook:[]}];
+    a.setConfig({...before,card:{...before.card,lite_mode:true,stream_roster_all:false,asset_nai_tags:'off',include_max:0,userchat:false}});
+    const roster=['Other','Older','Recent','Now','Bomin','Speaker'].map(name=>({name,hair_color:'red hair',
+      ...(name==='Bomin'?{aliases:['보민이']}:{}),...(name==='Speaker'?{aliases:['주인공']}:{} )}));
+    await a.upsertCharacters('__global__',roster);
+    const names=text=>text.split('\n').filter(line=>roster.some(c=>line.startsWith(c.name+'|'))).map(line=>line.split('|')[0]);
+    const user='secret-message 보민이', recent=['rEcEnt','older'];
+    const inline=await a.inlineTagState({sessionId:'__global__',user,recent,story:['주인공']});
+    assert.deepEqual(names(inline),['Bomin','Recent','Older','Speaker']);
+    const chat={id:'test',message:[{role:'char',data:'주인공'},{role:'char',data:'older'},{role:'char',data:'rEcEnt'},
+      {role:'user',data:user},{role:'char',data:'NOW'},{role:'user',data:'Other'}]};
+    const post=await a.holdBot(a.botFrom({chaId:'c',chats:[chat]},0),async()=>(await a.buildTaggerMessages({
+      session_id:'__global__',character_id:'c',chat_id:'test',message_index:4,assistant_text:'NOW'})).map(m=>m.content).join('\n'));
+    assert.deepEqual(names(post),['Now','Bomin','Recent','Older','Speaker']);
+    assert.doesNotMatch(post,/secret-message/);
   }finally{delete db.modules;a.setConfig(before)}
 });
 test('Lite inline comic keeps separate appearances, direct tags and disabled prompt lanes',async()=>{
@@ -172,6 +202,30 @@ test('Lite keeps home shortcuts and quick toggles available',async()=>{
     const full=await controls(false);
     for(const id of ['sound','viewer','voices','tts','bgm','sfx'])assert.ok(full.includes(id),id);
     assert.deepEqual(await controls(true),full);
+  }finally{await browser.close()}
+});
+test('Lite help previews framing without switching mode or power',async()=>{
+  const browser=await chromium.launch(process.platform==='win32'?{channel:'msedge'}:{});
+  try {
+    for(const width of [320,1100]){
+      const p=await browser.newPage({viewport:{width,height:740}});
+      await p.goto(pathToFileURL('docs/ui-2.0-shell.html').href);
+      const state=()=>p.evaluate(()=>[!!V.liteMode,!!V.power]);
+      const initial=await state();
+      await p.locator('[data-open="liteHelp"]').click();
+      const panel=p.locator('#sheet.on .lite-guide');
+      await panel.getByLabel('전신').check();
+      assert.ok(await panel.locator('.body-shot').isVisible());
+      assert.ok(!await panel.locator('.face').isVisible());
+      await panel.locator('summary').click();
+      assert.equal(await panel.locator('li').count(),5);
+      assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth));
+      await p.locator('#sheet [data-close="sheet"]').click();
+      assert.deepEqual(await state(),initial);
+      await p.locator('[data-sw="liteMode"]').click();
+      assert.deepEqual(await state(),[!initial[0],initial[1]]);
+      await p.close();
+    }
   }finally{await browser.close()}
 });
 test('real CSS signal ignores prose, catches multiple slots, detaches on completion',async()=>{
