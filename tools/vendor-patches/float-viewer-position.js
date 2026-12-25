@@ -99,10 +99,13 @@ const nxFloatGone = r => !r || (!r.width && !r.height);
 async function nxFloatMeasureShots(root, anchor) {
   const refs = omniDomScope();
   try {
-    const [rawShots, rawBubbles] = await Promise.all([root.querySelectorAll(NX_FLOAT_SHOT), root.querySelectorAll(NX_FLOAT_BUBBLE)]);
+    const reverse = nxFloatSignal && CSS.supports('scroll-timeline: --nx-pic block') && CSS.supports('animation-range: 0px 100px');
+    const [rawShots, rawBubbles, origin] = await Promise.all([root.querySelectorAll(NX_FLOAT_SHOT), root.querySelectorAll(NX_FLOAT_BUBBLE),
+      reverse ? root.querySelector(':scope.flex-col-reverse.relative > [x-nx-float-watch]') : null]);
+    refs.own(origin);
     const [nodes, bubbles] = await Promise.all([refs.all(rawShots), refs.all(rawBubbles)]);
-    const [at, rects, tags, bubbleRects, bubbleTags] = await Promise.all([nxFloatRectOf(anchor), Promise.all(nodes.map(nxFloatRectOf)),
-      Promise.all(nodes.map(omniOpeningTag)), Promise.all(bubbles.map(nxFloatRectOf)), Promise.all(bubbles.map(omniOpeningTag))]);
+    const [at, rects, tags, bubbleRects, bubbleTags, foot] = await Promise.all([nxFloatRectOf(anchor), Promise.all(nodes.map(nxFloatRectOf)),
+      Promise.all(nodes.map(omniOpeningTag)), Promise.all(bubbles.map(nxFloatRectOf)), Promise.all(bubbles.map(omniOpeningTag)), nxFloatRectOf(origin)]);
     if (nxFloatGone(at)) return null;
     const messages = bubbles.map((_, i) => ({index: Number(nxFloatHtmlAttr(bubbleTags[i], 'data-chat-index') || -1),
       hostId: nxFloatHtmlAttr(bubbleTags[i], 'data-chat-id'), rect: bubbleRects[i], ids: []}));
@@ -118,7 +121,7 @@ async function nxFloatMeasureShots(root, anchor) {
       const asset = nxFloatHtmlAttr(head, 'x-inray-asset') || nxFloatHtmlAttr(head, 'data-inray-asset');
       rows.push({node: refs.keep(node), id, asset, key: id + '|' + asset, message, top: r.top - at.top, bottom: r.bottom - at.top});
     }
-    return {rows, count: nodes.length, at};
+    return {rows, count: nodes.length, at, foot};
   } finally { await refs.close(); }
 }
 // The same pictures moved (a message above them grew, a line's control was shown or hidden): only where each one is
@@ -155,7 +158,7 @@ function nxFloatPictureRanges(shots, top, bottom) {
       const end = byMessage ? m.rect.bottom - shots.at.top : row.bottom;
       const selector = byMessage ? '.risu-chat[data-chat-index="'+m.index+'"]'
         : ':is([x-inlay-inline-shot="'+CSS.escape(row.id)+'"],[data-inlay-inline-shot="'+CSS.escape(row.id)+'"]:not([x-inlay-inline-shot]))';
-      groups.set(key,{selector,start,end,edges:[]});
+      groups.set(key,{selector,start,range:h+end-start,edges:[]});
     }
     // All edges are positions of the viewport's bottom in list coordinates.
     const {edges} = groups.get(key);
@@ -173,15 +176,27 @@ function nxFloatPictureRanges(shots, top, bottom) {
 async function nxFloatSyncSignal(shots, sr, top, bottom) {
   const signal = nxFloatSignal;
   if (!signal || !nxFloatScrollStops || bottom <= top) return;
-  const groups = nxFloatPictureRanges(shots,top,bottom);
+  let groups = nxFloatPictureRanges(shots,top,bottom);
   const rules = [], names = [], box = '[x-nx-float-signal]';
-  const initial = bottom - shots.at.top;
+  let initial = bottom - shots.at.top;
+  // On Firefox a view timeline inside column-reverse can advance past 100%
+  // when scrolling *up*. Use the scroller's distance from the bottom instead.
+  // Both the marker and the pictures move together, even if opened mid-chat.
+  let scrollRange = '';
+  if (shots.foot && groups.length) {
+    const zero = shots.foot.bottom - shots.at.top - (sr.bottom - bottom);
+    const edges = groups.flatMap(group => group.edges).map(edge => zero - edge).filter(edge => edge > 0);
+    initial = zero - initial;
+    const range = edges.reduce((max,edge)=>Math.max(max,edge),0) + 1;
+    groups = edges.length ? [{start:0,range,edges}] : [];
+    scrollRange = ';animation-range:0px '+range+'px!important';
+  }
   // Count edges crossed from the opening position. The last edge before
   // opening adds a half-step on the way back, so a jump the same distance
   // across that position always changes the snapped offset, even across messages.
   let pivot = null, nearest = -Infinity;
   for (const group of groups) {
-    const {start,end,edges} = group, range = bottom - top + end - start;
+    const {start,range,edges} = group;
     const percent = edge => Math.max(0.0001, Math.min(99.9999, 100 * (edge-start) / range)).toFixed(6);
     group.steps = [...new Set(edges.map(percent))].sort((a,b) => a-b);
     const progress = 100 * (initial-start) / range;
@@ -196,10 +211,10 @@ async function nxFloatSyncSignal(shots, sr, top, bottom) {
     const height = j => 'height:'+(4*Math.abs(j-before)-(j<before && group===pivot ? 2 : 0))+'px';
     const name = 'nx-pic-' + i;
     names.push('--' + name);
-    rules.push('.default-chat-screen '+selector
-      + '{view-timeline:--'+name+' block!important;view-timeline-inset:'+(top-sr.top)+'px '+(sr.bottom-bottom)+'px!important}',
+    rules.push(scrollRange ? '.default-chat-screen.flex-col-reverse.relative{scroll-timeline:--'+name+' block!important}'
+      : '.default-chat-screen '+selector+'{view-timeline:--'+name+' block!important;view-timeline-inset:'+(top-sr.top)+'px '+(sr.bottom-bottom)+'px!important}',
       '@keyframes '+name+'{0%{'+height(0)+'}'+steps.map((p,j)=>p+'%{'+height(j+1)+'}').join('')+'100%{'+height(steps.length)+'}}',
-      box+'>div:nth-child('+(i+1)+'){animation:'+name+' 1s steps(1,end) both!important;animation-timeline:--'+name+'!important}');
+      box+'>div:nth-child('+(i+1)+'){animation:'+name+' 1s steps(1,end) both!important;animation-timeline:--'+name+'!important'+scrollRange+'}');
   }
   if (names.length) rules.push('body{timeline-scope:'+names.join(',')+'!important}',
     box+'>div{display:block!important;margin:0!important;padding:0!important;border:0!important}',

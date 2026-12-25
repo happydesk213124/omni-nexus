@@ -12,7 +12,9 @@ async function nxFloatWatchChat(h) {
   if(existing){await omniRelease(existing);return;}
   await nxFloatObserver?.disconnect();
   await omniRelease(nxFloatObserver);await omniRelease(nxFloatWatchRoot);
-  const marker = await H(h.doc, 'span', {style:'display:none;'});
+  // Bottom origin for Risu's reverse scroller, independent of the input bar
+  // and older messages. The marker must never take a flex slot.
+  const marker = await H(h.doc, 'span', {style:'position:absolute;bottom:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none'});
   await marker.setAttribute('x-nx-float-watch', '1');
   await h.root.appendChild(marker);
   await omniRelease(marker);
@@ -236,15 +238,15 @@ async function nxFloatStartTracking(stops) {
   if (globalThis.__OMNI_INPUT__?.accept?.() && globalThis.CSS?.supports('animation-timeline: view()')
       && CSS.supports('view-timeline: --nx-pic block') && CSS.supports('view-timeline-inset: 0px 0px')
       && CSS.supports('timeline-scope: --nx-pic') && CSS.supports('scroll-snap-type: y mandatory')) {
-    // Listen only to the private box. If a host redirects that listener to
-    // document, capture still receives the non-bubbling signal; scrollend
-    // avoids streaming every frame of the user's gesture across the bridge.
-    const event = 'onscrollend' in globalThis ? 'scrollend' : 'scroll';
-    const options = {capture:true};
-    let box, style, id;
+    // CSS moves the box only at picture boundaries. Do not capture the chat's
+    // own scroll frames if an older SafeElement redirects listeners to document.
+    const supportsEnd = 'onscrollend' in globalThis;
+    const options = {capture:!supportsEnd};
+    let box, style, id, legacyId;
     const dispose = async () => {
       if (nxFloatSignal?.box === box) nxFloatSignal = null;
-      if (id != null) await box.removeEventListener(event, id, options).catch(() => {});
+      if (id != null) await box.removeEventListener('scroll', id, options).catch(() => {});
+      if (legacyId != null) await style.removeEventListener('scrollend', legacyId, true).catch(() => {});
       for (const node of [box,style]) if (node) {
         await node.remove().catch(() => {});
         await omniRelease(node);
@@ -255,10 +257,14 @@ async function nxFloatStartTracking(stops) {
       box = await doc.createElement('div');
       await box.setAttribute('x-nx-float-signal','');
       await box.setStyleAttribute('position:fixed;top:0;left:0;width:2px;height:2px;overflow:hidden;opacity:0;pointer-events:none;scroll-snap-type:y mandatory;overflow-anchor:none;contain:strict');
-      id = await box.addEventListener(event, () => {
-        if (active()) nxFloatScheduleScan();
-      }, options);
+      const onBoundary = () => {
+        if (active()) nxFloatScheduleScan(true);
+      };
+      id = await box.addEventListener('scroll', onBoundary, options);
       if (id == null) throw Error('picture signal registration failed');
+      // A style node never scrolls. Only a host redirecting this listener to
+      // document will call it, once the non-bubbling scroll gesture ends.
+      if (supportsEnd) legacyId = await style.addEventListener('scrollend', onBoundary, true).catch(() => null);
       await body.appendChild(style);
       await body.appendChild(box);
       if (active()) nxFloatSignal = {box,style,dispose,stops};
@@ -279,8 +285,12 @@ async function nxFloatLegacyScroll(stops) {
   ]);
   return async () => { await Promise.allSettled(legacy.filter(r => r.status === 'fulfilled').map(r => r.value())); };
 }
-function nxFloatScheduleScan() {
+function nxFloatScheduleScan(immediate = false) {
   nxFloatDirty = true;
+  if (immediate) {
+    void nxFloatScan().catch(e => nxFloatLog('scan', String(e)));
+    return;
+  }
   if (nxFloatScanTimer || !nxFloatScrollStops || !nxFloatTracksPicture()) return;
   nxFloatScanTimer = setTimeout(() => {
     nxFloatScanTimer = 0;
@@ -316,7 +326,7 @@ async function nxFloatScan() {
   if (nxFloatScanning) { if(nxFloatDirty)nxFloatScanAgain = true; return nxFloatScanning; }
   nxFloatScanning = nxFloatReadPosition().finally(() => {
     nxFloatScanning = null;
-    if (nxFloatScanAgain) { nxFloatScanAgain = false;if(nxFloatDirty)nxFloatScheduleScan(); }
+    if (nxFloatScanAgain) { nxFloatScanAgain = false;if(nxFloatDirty)nxFloatScheduleScan(!!nxFloatSignal); }
   });
   return nxFloatScanning;
 }

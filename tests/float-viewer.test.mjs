@@ -130,6 +130,17 @@ async function setup(page, width = 1000, cacheGallery = true, runtimeSource = ru
       doc.createElement=async tag=>wrap(document.createElement(tag));
       t.backendSettings.card.picture_window=opts.mode;
       if(opts.clip)document.querySelector('.chattext').style.overflow='hidden';
+      if(opts.reverseWheel){
+        const root=document.querySelector('.default-chat-screen'),chat=root.firstElementChild;
+        root.classList.add('relative','flex-col-reverse');
+        root.style.cssText='position:relative;display:flex;flex-direction:column-reverse;height:700px';
+        chat.style.flexShrink='0';
+        const third=chat.querySelector('.shot').cloneNode(true);
+        third.setAttribute('x-inlay-inline-shot','c');
+        third.setAttribute('x-inray-asset','asset-c');
+        third.querySelector('img').src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='blue'/%3E";
+        chat.querySelector('.chattext').appendChild(third);
+      }
       for(const n of document.querySelectorAll('.shot'))n.style.height='800px';
     }
     let scope = {sessionId:'s',characterId:'char',chatId:'chat',charIndex:1,chatIndex:2};
@@ -170,7 +181,7 @@ test('CSS picture tracking wakes only at picture boundaries, in the deck and sep
       const page=await browser.newPage();
       await setup(page,1000,true,runtime,{direct:true,mode});
       const bindings=()=>page.evaluate(()=>[...fixture.listeners.values()].filter(l=>l.kind.startsWith('scroll')).map(l=>[l.kind,l.node===document.querySelector('[x-nx-float-signal]')]));
-      assert.deepEqual(await bindings(),[['scrollend',true]],mode);
+      assert.deepEqual(await bindings(),[['scroll',true],['scrollend',false]],mode);
       const scroll=top=>page.evaluate(async top=>{
         document.querySelector('.default-chat-screen').scrollTop=top;
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(r))));
@@ -199,6 +210,43 @@ test('CSS picture tracking wakes only at picture boundaries, in the deck and sep
       assert.equal((await read())[0],'b');
       await page.evaluate(()=>fixture.api.dispose());
       assert.deepEqual(await bindings(),[]);
+      await page.close();
+    }
+  }finally{await browser.close();}
+});
+
+test('continuous wheel updates each floating picture without waiting for scrollend or a timer',async()=>{
+  const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
+  try {
+    for(const mode of ['alone','with']){
+      const page=await browser.newPage();
+      await setup(page,1000,true,runtime,{direct:true,mode,reverseWheel:true});
+      const before=await page.evaluate(async()=>{
+        // Firefox can report a saturated message timeline while scrolling up.
+        // Simulate that failure even when the test browser is Chromium.
+        document.querySelector('.risu-chat').style.setProperty('view-timeline','none','important');
+        // The reverse list initially snaps to its last picture.
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        // Keep the gesture open. The scan must have started by the time the box event returns.
+        window.addEventListener('scrollend',e=>e.stopImmediatePropagation(),true);
+        fixture.edges=[];
+        const box=document.querySelector('[x-nx-float-signal]');
+        box.addEventListener('scroll',()=>{
+          fixture.edges.push([fixture.api.passes(),box.scrollTop]);
+        });
+        return {passes:fixture.api.passes(),calls:fixture.stats.scrollCB||0};
+      });
+      await page.mouse.move(840,350);
+      const current=()=>page.evaluate(()=>fixture.api.state().url);
+      assert.equal(await current(),'shot:c|asset-c');
+      for(const [dy,id] of [[-90,'b'],[-90,'a'],[90,'b'],[90,'c']]){
+        for(let step=0;step<11;step++)await page.mouse.wheel(0,dy);
+        await page.waitForFunction(id=>fixture.api.state().url==='shot:'+id+'|asset-'+id,id,{timeout:2000});
+      }
+      const {edges,calls}=await page.evaluate(()=>({edges:fixture.edges,calls:fixture.stats.scrollCB}));
+      assert.equal(edges[0][0],before.passes+1,'first crossing starts a scan in the scroll event');
+      assert.equal(calls-before.calls,edges.length,'only the private box wakes the plugin');
+      assert.ok(edges.length>0 && edges.length<=12,'at most entry, handover and exit per picture change '+JSON.stringify(edges));
       await page.close();
     }
   }finally{await browser.close();}
