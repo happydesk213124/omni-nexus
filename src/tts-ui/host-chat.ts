@@ -90,8 +90,9 @@ export async function installTtsHost(): Promise<void> {
   installed = true;
   let mounted: (() => Promise<void>) | null = null, unloaded = false, tail: Promise<void> = Promise.resolve();
   const sync = (): Promise<void> => tail = tail.catch(() => {}).then(async () => {
-    if (!unloaded) omniTts.setPopupLines(popupEnabled());
-    const wanted = !unloaded && powerConfig().card.power!==false && !powerConfig().card.lite_mode && (dialogueOn() || soundOn());
+    const powered = !unloaded && powerConfig().card.power !== false;
+    if (!unloaded) omniTts.setPopupLines(powered && popupEnabled());
+    const wanted = powered && (dialogueOn() || soundOn());
     if (wanted === !!mounted) return;
     if (mounted) { const dispose = mounted; mounted = null; await dispose(); return; }
     mounted = await mountTtsHost(host);

@@ -46,10 +46,8 @@ async function nxArmSignal(index, card){
           if(!target || epoch!==nxSignalEpoch || t.unloading)return;
           const text=String(target.scope.chat.message[target.index]?.data || '');
           if(!text || !globalThis.__INLAY_STREAM_KW__.inlineShotBlocks(text,{live:true}).length)continue;
-          if(!card.lite_mode){
-            globalThis.__OMNI_STREAM_TEXT__?.(text);
-            globalThis.__OMNI_STREAM_TICK__?.(text);
-          }
+          globalThis.__OMNI_STREAM_TEXT__?.(text);
+          globalThis.__OMNI_STREAM_TICK__?.(text);
           const run=omniKeywordRun || (omniKeywordRun=omniNewKeywordRun(target));
           if(!run.inlineMode || run.cancelled || run.committing || (run.identity && run.identity.id!==target.id))return;
           run.identity=target;run.targetResolved=true;run.text=text;run.activeAt=Date.now();

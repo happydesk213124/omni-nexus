@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {build} from 'esbuild';
@@ -13,6 +14,11 @@ const built=await build({stdin:{contents:`
   export {saveAuthorNotePresets} from './src/services/author-note-presets';
   export {buildTaggerMessages} from './src/services/tagger';
   export {setPrompt,updateSettings} from './src/services/settings';
+  export {loadTtsData} from './src/storage/tts-store';
+  export {omniTts} from './src/services/tts-runtime';
+  export {omniSound} from './src/services/sound-runtime';
+  export {loadEmotionData} from './src/storage/emotion-store';
+  export {COSTUME_CUE_RULE,NUDE_CUE_RULE} from './src/services/inline-tagging';
   export {installPower} from './src/services/power';
   export {inlineShotTagged} from './src/domain/prompt/inline-shots';
   export {taggerRules,flattenShots} from './src/services/tagger';
@@ -49,6 +55,8 @@ test('Lite rows preserve every look and separate outfit fields without shifting 
   assert.equal(second[6],'heels');
   assert.doesNotMatch(a.liteRoster([person],{}),/UW_|white undershirt|shorts|costume/);
   assert.equal(a.liteRoster([],card),'');
+  const changed={name:'Mira',costumes:[{name:'default'},{name:'gown'}],active_costume:1};
+  assert.equal(a.liteRoster([changed],card).split('\n')[1].split('|')[2],'gown[1]');
 });
 test('Lite sends the same compact wardrobe to inline and post-reply taggers',async()=>{
   const before=a.getConfig();
@@ -80,18 +88,72 @@ test('Lite inline comic keeps separate appearances, direct tags and disabled pro
   assert.match(plan.main,/train station/);
   assert.deepEqual(Array.from(plan.captions,c=>c.prompt),chars.map(c=>c.tags));
 });
-test('power toggles restore owned IDs and keep unrelated enabled modules',async()=>{
+test('Lite follows the same spoken cue settings as Full',async()=>{
+  const before=a.getConfig(),data=await a.loadEmotionData(),settings=data.settings;
+  try {
+    for(const enabled of [true,false]){
+      data.settings={...settings,costumes:enabled,nude:enabled};
+      for(const lite_mode of [true,false]){
+        a.setConfig({...before,card:{...before.card,lite_mode,costume:true}});
+        const rules=await a.inlineTagRules();
+        for(const cue of [a.COSTUME_CUE_RULE,a.NUDE_CUE_RULE])assert.equal(rules.includes(cue),enabled);
+      }
+    }
+  }finally{data.settings=settings;a.setConfig(before)}
+});
+test('only power suspends playback and modules, including when recovering old Lite settings',async t=>{
+  const cfg=a.getConfig();
+  a.setConfig({...cfg,card:{...cfg.card,power:true,lite_mode:true}});
+  storage.set('omni.power.suspended.v1',['omni-place']);
+  db.enabledModules=db.enabledModules.filter(id=>id!=='omni-place');
+  const stops=[];
+  for(const [obj,key] of [[a.omniTts,'stop'],[a.omniSound.player,'stopAll']])
+    t.mock.method(obj,key,()=>{stops.push(key)});
   a.installPower();
   const set=async patch=>{await a.updateSettings({card:patch});await new Promise(r=>setTimeout(r,35));};
+  await set({lite_mode:true});
+  const active=['other','omni-tts','omni-inline-tags','omni-place','inlay-gallery','omni-bgm'];
+  assert.deepEqual([...db.enabledModules].sort(),active.slice().sort());
   await set({lite_mode:false});
   await set({lite_mode:true});
-  assert.deepEqual([...db.enabledModules].sort(),['inlay-gallery','omni-inline-tags','other']);
+  assert.deepEqual([...db.enabledModules].sort(),active.slice().sort());
+  assert.deepEqual(stops,[]);
+  await a.writeHostDatabase({enabledModules:[...active,'omni-sfx']});
+  assert.ok(db.enabledModules.includes('omni-sfx'));
+  const player=t.mock.method(a.omniTts.player,'play',async()=>{});
+  await a.loadTtsData();
+  t.mock.method(a.omniTts,'init',async()=>{});
+  await a.omniTts.playBytes('test',new ArrayBuffer(1));
+  assert.equal(player.mock.callCount(),1);
+  stops.length=0;
   await set({power:false});
+  assert.deepEqual(stops.sort(),['stop','stopAll']);
+  await a.omniTts.playBytes('off',new ArrayBuffer(1));
+  assert.equal(player.mock.callCount(),1);
+  assert.equal(await a.omniSound.playSfxWord('test'),false);
   assert.deepEqual([...db.enabledModules],['other']);
+  await set({lite_mode:false});
+  await set({lite_mode:true});
   await a.writeHostDatabase({enabledModules:['other','user-choice','omni-tts']});
   assert.deepEqual([...db.enabledModules],['other','user-choice']);
-  await set({power:true,lite_mode:false});
-  for(const id of ['other','user-choice','omni-tts','omni-inline-tags','omni-place','inlay-gallery','omni-bgm'])assert.ok(db.enabledModules.includes(id),id);
+  await set({power:true});
+  assert.deepEqual([...db.enabledModules].sort(),[...active,'omni-sfx','user-choice'].sort());
+});
+test('Lite keeps home shortcuts and quick toggles available',async()=>{
+  const browser=await chromium.launch(process.platform==='win32'?{channel:'msedge'}:{});
+  try{
+    const p=await browser.newPage();
+    await p.goto(pathToFileURL('docs/ui-2.0-shell.html').href);
+    const controls=lite=>p.evaluate(lite=>{
+      V.liteMode=lite;
+      const home=document.createElement('div');
+      home.innerHTML=homeHtml();
+      return [...home.querySelectorAll('[data-go],[data-qtog]')].map(el=>el.dataset.go||el.dataset.qtog);
+    },lite);
+    const full=await controls(false);
+    for(const id of ['sound','viewer','voices','tts','bgm','sfx'])assert.ok(full.includes(id),id);
+    assert.deepEqual(await controls(true),full);
+  }finally{await browser.close()}
 });
 test('real CSS signal ignores prose, catches multiple slots, detaches on completion',async()=>{
   const browser=await chromium.launch(process.platform==='win32'?{channel:'msedge'}:{});
@@ -100,6 +162,9 @@ test('real CSS signal ignores prose, catches multiple slots, detaches on complet
     await p.setContent('<main class="risu-chat" data-chat-index="4">story</main>');
     await p.addScriptTag({content:`
       let hits=0,reads=0,omniKeywordRun=null;
+      const signals=[];
+      globalThis.__OMNI_STREAM_TEXT__=text=>signals.push('text:'+text);
+      globalThis.__OMNI_STREAM_TICK__=text=>signals.push('tick:'+text);
       const wrap=node=>({node,addClass:c=>node.classList.add(c),setTextContent:t=>node.textContent=t,
         setInnerHTML:h=>node.innerHTML=h,appendChild:n=>node.append(n.node),remove:async()=>node.remove(),
         addEventListener:(type,f)=>{node.addEventListener(type,f);return f},removeEventListener:async(t,f)=>node.removeEventListener(t,f)});
@@ -110,7 +175,7 @@ test('real CSS signal ignores prose, catches multiple slots, detaches on complet
       globalThis.__INLAY_STREAM_KW__=__INLAY_STREAM_KW__;
       ${readFileSync('tools/vendor-patches/spinner-signal.js','utf8')}
     `});
-    await p.evaluate(()=>nxArmSignal(4,{power:true,stream_inline_tags:true}));
+    await p.evaluate(()=>nxArmSignal(4,{power:true,stream_inline_tags:true,lite_mode:true}));
     await p.evaluate(()=>document.querySelector('main').append('more text'));
     await p.waitForTimeout(120);
     assert.equal(await p.evaluate(()=>reads),0);
@@ -118,6 +183,7 @@ test('real CSS signal ignores prose, catches multiple slots, detaches on complet
       await p.evaluate(i=>document.querySelector('main').insertAdjacentHTML('beforeend','<div data-inx-slot="'+i+'"></div>'),i);
       await p.waitForFunction(i=>hits===i,i,{timeout:1800});
     }
+    assert.deepEqual(await p.evaluate(()=>signals),['text:block','tick:block','text:block','tick:block']);
     await p.evaluate(()=>nxDisarmSignal());
     await p.waitForFunction(()=>!document.querySelector('[class^=nx-slot-signal]'));
   }finally{await browser.close()}

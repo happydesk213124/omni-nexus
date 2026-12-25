@@ -90,6 +90,7 @@ export class OmniSoundRuntime {
   bgmName(): string { const key = this.bgmLoading || this.player.bgmKey || this.lastBgm; return soundData().bgm.find(item => item.key === key)?.name || ''; }
   /** BGM bar play button: pause, resume, or start the last (else first) track. */
   async toggleBgm(): Promise<void> {
+    if (powerConfig().card.power === false) return;
     if (this.player.bgmPlaying) { this.player.pauseBgm(); return; }
     if (await this.player.resumeBgm()) return;
     const item = soundData().bgm.find(row => row.key === this.lastBgm) || this.botBgm()[0];
@@ -243,7 +244,7 @@ export class OmniSoundRuntime {
   async play(item: SoundItem): Promise<void> { await this.start(item); }
   /** Starts an item; `ended` settles when an effect has finished (a BGM at once). Wrapped: an async function would wait for a returned promise. */
   private async start(item: SoundItem): Promise<{ ended: Promise<void> }> {
-    if (powerConfig().card.power===false || powerConfig().card.lite_mode) throw new Error('소리 기능이 꺼져 있어요.');
+    if (powerConfig().card.power===false) throw new Error('소리 기능이 꺼져 있어요.');
     if (item.kind === 'bgm') {
       this.bgmLoading = item.key; this.player.onChange();
       try {
@@ -261,11 +262,13 @@ export class OmniSoundRuntime {
         }
         if (item.source === 'youtube' && !item.fallbackUrl) throw new Error(`${item.name}: 유튜브 곡입니다. BGM 설정에서 「유튜브로 재생」을 켜 주세요.`);
         const audio = await audioOf(item.source === 'youtube' ? { ...item, source: 'url', url: item.fallbackUrl } : item);
+        if (powerConfig().card.power === false) return { ended: Promise.resolve() };
         this.lastBgm = item.key; await this.player.playBgm(item.key, audio.bytes, audio.mime, soundData().settings.crossfadeMs);
       } finally { if (this.bgmLoading === item.key) { this.bgmLoading = ''; this.player.onChange(); } }
       return { ended: Promise.resolve() };
     }
     const clip = await effectClip(item);
+    if (powerConfig().card.power === false) return { ended: Promise.resolve() };
     // A preview, or ▶ with TTS off: still one voice at a time.
     if (['playing', 'loading', 'paused'].includes(omniTts.player.status)) omniTts.stop();
     return this.player.playSfx(clip.bytes, clip.mime);
@@ -348,7 +351,7 @@ export class OmniSoundRuntime {
    */
   async playBgmForReply(reply: string, tags?: readonly string[], scene = ''): Promise<string> {
     const s = soundData().settings;
-    if (!s.bgmEnabled || !soundData().bgm.length) return '';
+    if (powerConfig().card.power === false || !s.bgmEnabled || !soundData().bgm.length) return '';
     if (s.bgmBasis === 'tags' && tags?.length) return this.playBgmForTags(tags, scene);
     const item = await this.bgmForText(reply, s.bgmBasis === 'both' ? tags ?? [] : []);
     await this.play(item);
@@ -356,7 +359,7 @@ export class OmniSoundRuntime {
   }
   /** BGM for a cue's tags and the scene after it (bgmForTags). Returns the key that plays. */
   async playBgmForTags(tags: readonly string[], scene = ''): Promise<string> {
-    if (!soundData().settings.bgmEnabled) return '';
+    if (powerConfig().card.power === false || !soundData().settings.bgmEnabled) return '';
     const key = await this.bgmForTags(tags, scene, this.player.bgmKey);
     const item = soundData().bgm.find(row => row.key === key);
     if (item) await this.play(item);
@@ -455,7 +458,7 @@ export class OmniSoundRuntime {
    * reading never waits for either.
    */
   async prepareEffects(words: ReadonlyArray<{ text: string; context: string }>): Promise<void> {
-    if (!soundReady() || !soundData().settings.sfxEnabled || !this.sfxInUse().length) return;
+    if (powerConfig().card.power === false || !soundReady() || !soundData().settings.sfxEnabled || !this.sfxInUse().length) return;
     // The same word with another description is another sound.
     const once = (word: { text: string; context: string }) => `${word.text}\n${sfxHintOf(word.context).hint}`;
     const fresh = words.filter(word => word.text && !this.prepared.has(once(word)));
@@ -584,10 +587,11 @@ export class OmniSoundRuntime {
    * goes on (옴니 뷰어: an effect that comes late to its own line does not cut that line).
    */
   async playSfxWord(word: string, context = '', started?: (ended: Promise<void>) => void, giveWay?: () => boolean): Promise<boolean> {
-    if (!soundData().settings.sfxEnabled) return false;
+    if (powerConfig().card.power === false || !soundData().settings.sfxEnabled) return false;
     const plan = await this.sfxPlan(word, context);
     if (!plan.length) return false;
     const clip = await planClip(plan);
+    if (powerConfig().card.power === false) return false;
     if (['playing', 'loading', 'paused'].includes(omniTts.player.status)) {
       if (giveWay?.()) return false;
       omniTts.stop();

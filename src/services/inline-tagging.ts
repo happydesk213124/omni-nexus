@@ -101,23 +101,26 @@ export async function inlineTagRules(mainNote: string | string[] | null = null):
   const { min, max } = imageRange();
   const withMain = comicGenOn(card) && normalizeComicGenRatio(card.comic_gen_ratio) > 0 && effectiveComicLlmBatch(card) === 'with_main';
   const comicNote = withMain ? cleanText(card.comic_author_note, 8000) : '';
-  // Only with costumes on is the list (and its numbers) in the prompt to name one by.
+  // Spoken cues drive voice and viewer selection independently of the image prompt format.
+  const emotion = (await loadEmotionData().catch(() => null))?.settings;
+  const cues = [
+    card.costume === true && emotion?.costumes === true ? COSTUME_CUE_RULE : '',
+    emotion?.nude === true ? NUDE_CUE_RULE : '',
+  ];
   if (card.lite_mode) {
     const mark = (key:string)=>inlineTag(inlineBracket(card.stream_tag_bracket), key);
     return [
       INLINE_RULES_MARK,
       `Keep the story full length. Add ${min}–${max} images on their own lines after the moments shown. Number from 1: ${mark('inx1')}{shot JSON}${mark('/inx1')}. Match closing numbers. No markdown.`,
+      ...cues,
       await taggerRules(card,{imageMin:min,imageMax:max,inline:true}),
       authorNoteSystemContent("Global Author's Note",await getPrompt('global_author_note')),
       authorNoteSystemContent("Author's Note", mainNote ?? await mainTaggerNotes({}, {}, true)),
     ].filter(Boolean).map(s=>stripCbs(s)).join('\n\n');
   }
-  const emotion = (await loadEmotionData().catch(() => null))?.settings;
-  const costumeCues = card.costume === true && emotion?.costumes === true;
   return [
     blockRules(min, max, card.stream_inline_cast_first !== false, card.costume === true, inlineBracket(card.stream_tag_bracket)),
-    costumeCues ? COSTUME_CUE_RULE : '',
-    emotion?.nude === true ? NUDE_CUE_RULE : '',
+    ...cues,
     await taggerRules(card, { imageMin: min, imageMax: max, inline: true }),
     authorNoteSystemContent("Global Author's Note", await getPrompt('global_author_note')),
     // This chat's own pick of the main note's presets (or its bot's, read with the chat state), else 프롬프트's note.

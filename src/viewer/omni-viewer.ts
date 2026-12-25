@@ -2818,7 +2818,7 @@ export const viewerOpen = (): boolean => open;
  * Off (감정 에셋 or 자동 생성 off), nothing is read.
  */
 let aheadTimer: ReturnType<typeof setTimeout> | undefined;
-const viewerAllowed=()=>getConfig().card.power!==false && !getConfig().card.lite_mode;
+const viewerAllowed=()=>getConfig().card.power!==false;
 function scheduleAhead(): void {
   if(!viewerAllowed())return;
   clearTimeout(aheadTimer);

@@ -18,7 +18,8 @@ async function syncModules():Promise<void>{
   const old=await psGet(suspended);
   const saved=Array.isArray(old)?old.filter((id):id is string=>typeof id==='string'&&blockedModule(id,'off')):[];
   const card=getConfig().card;
-  if(card.power!==false && !card.lite_mode && !saved.length)return;
+  // Older Lite versions also suspended sound modules. Restore their saved IDs on first powered startup.
+  if(card.power!==false && !saved.length)return;
   const db=await host.getDatabase(['enabledModules']);
   if(!Array.isArray(db?.enabledModules))return;
   const before=db.enabledModules;
@@ -36,7 +37,7 @@ export function installPower():void{
   const fail=(e:unknown)=>dbg('power.sync',{message:String(e)},'warn');
   const sync=()=>{
     const c=getConfig().card;
-    const mode=c.power===false?'off':c.lite_mode?'lite':'full';
+    const mode=c.power===false?'off':'on';
     const key=JSON.stringify([mode,c.stream_inline_tags,c.stream_inline_autogen,c.stream_lines_enabled,c.stream_keywords_enabled]);
     if(last===key)return;
     last=key;
@@ -45,15 +46,14 @@ export function installPower():void{
     const taps=Reflect.get(globalThis,'__OMNI_WAIT_TAPS__');
     if(taps?.sync)void Promise.resolve(taps.sync()).catch(fail);
     if(mode===previous)return;
-    if(previous && previous!=='off')void requestJobStop().catch(fail);
+    if(previous==='on')void requestJobStop().catch(fail);
     previous=mode;
     powerChatInputs(mode!=='off');
     void syncChatPower().catch(fail);
     omniTts.refreshModule();
-    if(mode!=='full'){
+    if(mode==='off'){
       omniTts.stop();
-      omniSound.player.stopBgm();
-      omniSound.player.stopSfx();
+      omniSound.player.stopAll();
       void closeViewer().catch(fail);
     }
     void serializeModuleWrite(syncModules).catch(fail);

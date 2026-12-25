@@ -162,7 +162,7 @@ export class OmniTtsRuntime {
     return result;
   }
   private async changed(): Promise<void> {
-    if (powerConfig().card.power===false || powerConfig().card.lite_mode) { this.queue.cancelPending(); this.stop(); return; }
+    if (powerConfig().card.power===false) { this.viewport++; this.queue.cancelPending(); this.stop(); return; }
     const s = ttsData().settings;
     // Irodori's server makes one line at a time unless it was set up for more: requests past that only wait in its queue.
     const slots = s.engine === 'qwen3' ? s.qwen3.concurrency : s.engine === 'voicevox' ? s.voicevox.concurrency : s.engine === 'irodori' ? s.irodori.concurrency : s.engine === 'gemini' ? s.gemini.concurrency : s.engine === 'elevenlabs' ? s.eleven.concurrency : s.concurrency;
@@ -227,7 +227,7 @@ export class OmniTtsRuntime {
   async play(requests: TtsRequest[], index: number, reservation?: number): Promise<void> {
     await this.init();
     if (reservation !== undefined && reservation !== this.intent) return;
-    if (powerConfig().card.power===false || powerConfig().card.lite_mode || !ttsData().settings.enabled) return;
+    if (powerConfig().card.power===false || !ttsData().settings.enabled) return;
     const request = requests[index];
     if (!request || !this.eligible(request)) return;
     this.setContext(request.context);
@@ -255,6 +255,7 @@ export class OmniTtsRuntime {
   /** Audio already in hand (a designed Irodori voice, heard before it is kept), through the same player and ■. */
   async playBytes(key: string, bytes: ArrayBuffer): Promise<void> {
     await this.init();
+    if (powerConfig().card.power === false) return;
     this.stop();
     this.standalone = true; this.notice = '';
     this.player.configure(1, ttsData().settings.volume, 0);
@@ -265,7 +266,7 @@ export class OmniTtsRuntime {
   async playEffect(requests: TtsRequest[], index: number): Promise<boolean> {
     await this.init();
     const request = requests[index];
-    if (!request || request.segment.kind !== 'sfx' || !this.sound) return false;
+    if (powerConfig().card.power === false || !request || request.segment.kind !== 'sfx' || !this.sound) return false;
     this.setContext(request.context);
     return this.effect(requests, index);
   }
@@ -309,6 +310,7 @@ export class OmniTtsRuntime {
   }
   /** Asks Fish for a new take of the current line instead of the cached clip. */
   async regenerate(): Promise<void> {
+    if (powerConfig().card.power === false) return;
     const requests = this.sequence.length ? this.sequence : this.readingSequence;
     const index = this.sequence.length ? this.sequenceIndex : requests.findIndex(r => this.eligible(r));
     const request = requests[index];
@@ -514,7 +516,7 @@ export class OmniTtsRuntime {
     await this.init();
     const s = ttsData().settings;
     // Either route can voice ahead; only Fish's own key was checked before, so OpenRouter never prefetched.
-    if (!s.enabled || !speechReady(s)) return;
+    if (powerConfig().card.power === false || !s.enabled || !speechReady(s)) return;
     if (!s.prefetch || !requests.length) { this.viewport++; this.queue.retainBackground(new Set()); return; }
     this.setContext(requests[0].context);
     const ticket = ++this.viewport;

@@ -649,7 +649,7 @@ async function generatesFree(): Promise<boolean> {
 }
 export async function makeAhead(wants: ReadonlyArray<{ person: TtsCharacter; face: string; costume?: number } | { place: string }>, bot: EmotionBot): Promise<number> {
   const settings = (await loadEmotionData()).settings;
-  if (getConfig().card.power===false || getConfig().card.lite_mode || !settings.enabled || !settings.autoGenerate || !wants.length || !await generatesFree()) return 0;
+  if (getConfig().card.power===false || !settings.enabled || !settings.autoGenerate || !wants.length || !await generatesFree()) return 0;
   let queued = 0;
   for (const want of wants) {
     if (queued >= AHEAD_PER_REPLY) break;

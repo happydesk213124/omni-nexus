@@ -43,7 +43,8 @@ export function liteRoster(list: CharacterRecord[], card: CardSettings, text = '
     const worn = card.costume ? resolveCostumeWear(c, undefined) : undefined;
     const look = { ...c, ...worn };
     const fields = [c.name, (c.aliases || []).join(', ')];
-    if (worn) fields.push(worn.name);
+    // The spoken cue for an alternate outfit uses its wardrobe number.
+    if (worn) fields.push(worn.index ? `${worn.name}[${worn.index}]` : worn.name);
     return [
       ...fields, liteLooks(look), look.attire, look.bottoms, look.shoes, look.accessories, look.wear_state,
       ...(card.underwear_enabled ? [look.underwear_top, look.underwear_bottom, look.underwear] : []),

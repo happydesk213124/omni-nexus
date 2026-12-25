@@ -34,7 +34,7 @@ const configListeners = new Set<() => void>();
 
 export function setConfig(next: Settings): void {
   config = next;
-  setRunMode(next.card?.power===false?'off':next.card?.lite_mode?'lite':'full');
+  setRunMode(next.card?.power===false?'off':'on');
   for (const fn of [...configListeners]) {
     try { fn(); } catch { /* one listener failing never stops the others */ }
   }
