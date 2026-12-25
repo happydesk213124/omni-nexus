@@ -1,3 +1,4 @@
+import { illustrationsOn } from '../core/module-power';
 import { dbg } from '../core/debug';
 import { risuHost } from '../core/host';
 import { scopeChatCss } from '../domain/css-scope';
@@ -23,7 +24,9 @@ let installed = false, node: SafeElement | null = null, shown: string | null = n
 
 /** The sheet for these settings, as the page takes it. */
 export function displayPageCss(card: Parameters<typeof messageControlsOf>[0] & { inline_chat_scale_pct?: unknown }): string {
-  return scopeChatCss(chatDisplayCss(card?.inline_chat_scale_pct) + messageControlsCss(messageControlsOf(card).folded));
+  // A reply already on screen may keep its original HTML until Risu renders it again.
+  const hidden = card && !illustrationsOn(card) ? '[data-omni-footer]{display:none!important}' : '';
+  return scopeChatCss(chatDisplayCss(card?.inline_chat_scale_pct) + messageControlsCss(messageControlsOf(card).folded) + hidden);
 }
 
 async function mount(doc: SafeDocument, css: string): Promise<SafeElement | null> {

@@ -1,3 +1,4 @@
+import { illustrationsOn } from '../core/module-power';
 import type { ApiResult, JobRequest } from '../core/types';
 import { risuHost } from '../core/host';
 import { analysisBody } from '../domain/prompt/message-body';
@@ -137,7 +138,7 @@ export async function commitStreamOutput(input: Record<string, unknown>): Promis
     const wrongReply = rotated && (index !== Number(input.message_index) || findId(row.streamMessageId) >= 0 ||
       body !== input.assistant_text || group.some(({request:r}) => !r.inline_body ||
         !blocks.some(block => block.n === r.inline_block && block.body.slice(0,12000) === r.inline_body)));
-    if (group.some(r=>r.cancelled) || getConfig().card.power === false || !msg || wrongReply ||
+    if (group.some(r=>r.cancelled) || !illustrationsOn(getConfig().card) || !msg || wrongReply ||
         !['char','assistant','bot'].includes(String(msg.role)) ||
         String(chat?.id || chat?.chatId || '') !== request.chat_id || !inline && (
         String(character?.chaId || character?.id || '') !== request.character_id ||
@@ -172,13 +173,13 @@ export async function commitStreamOutput(input: Record<string, unknown>): Promis
       } else target.expectedPrefix=expected;
       try {await row.lineAttachments.insert(ids,target,async()=>{
         if(inline) {
-          if(!group.some(r=>r.cancelled) && getConfig().card.power!==false)return;
+          if(!group.some(r=>r.cancelled) && illustrationsOn(getConfig().card))return;
           ids.forEach(cancelStreamJob);
           throw Object.assign(new Error('선행 이미지 부착을 취소했습니다.'),{code:'message_changed'});
         }
         const latest=await host?.getChatFromIndex?.(Number(request.char_index),Number(request.chat_index));
         const message=latest?.message?.[index];
-        if(group.some(r=>r.cancelled) || getConfig().card.power===false ||
+        if(group.some(r=>r.cancelled) || !illustrationsOn(getConfig().card) ||
           String(latest?.id || latest?.chatId || '')!==request.chat_id ||
           String(message?.chatId || message?.id || '')!==request.host_message_id ||
           !['char','assistant','bot'].includes(String(message?.role)) ||

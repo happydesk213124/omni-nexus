@@ -11,7 +11,7 @@
  * pointing one way: services -> context -> storage -> core.
  */
 
-import { setRunMode } from '../core/module-power';
+import { runMode, setRunMode } from '../core/module-power';
 import { DEFAULT_CONFIG } from '../config/defaults';
 import { normalizeCharRefScope } from '../core/constants';
 import type { Settings } from '../core/types';
@@ -34,7 +34,7 @@ const configListeners = new Set<() => void>();
 
 export function setConfig(next: Settings): void {
   config = next;
-  setRunMode(next.card?.power===false?'off':'on');
+  setRunMode(runMode(next.card));
   for (const fn of [...configListeners]) {
     try { fn(); } catch { /* one listener failing never stops the others */ }
   }

@@ -72,6 +72,8 @@ export interface StylePreset {
 export interface CardSettings {
   image_analysis_separate?: boolean;
   power: boolean;
+  /** Stop chat illustrations without changing either generation mode or audio. */
+  illustration_enabled?: boolean;
   lite_mode?: boolean;
   state_memory?: boolean;
   lite_state_memory?: boolean;

@@ -33,7 +33,7 @@ function omniMatchesInlineOutput(run,target,chat,index,text) {
     block.n===inline.n && block.body.slice(0,12000)===inline.body));
 }
 function omniCommitLineReply(arg,msg,text,key) {
-  if(t.unloading || t.backendSettings?.card?.power===false){omniCancelKeywordRun();return false;}
+  if(t.unloading || !omniIllustrationsOn()){omniCancelKeywordRun();return false;}
   const characterId=String(arg.char?.chaId || arg.char?.id || ''),chatId=String(arg.chat?.id || arg.chat?.chatId || '');
   const id=String(msg.chatId || msg.id || '');
   let run=omniKeywordRun;

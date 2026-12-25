@@ -40,7 +40,7 @@ test('duplicate notifications and concurrent events dispatch once without blocki
  release();await tick();await f.run(f.arg);await tick();assert.equal(f.calls.length,1);
 });
 test('disabled, short, user, removed, busy and changed-chat outputs do not generate',async()=>{
- for(const configure of [f=>f.t.backendSettings.card.auto_gen_on_reply=false,f=>f.t.backendSettings.card.power=false,
+ for(const configure of [f=>f.t.backendSettings.card.illustration_enabled=false,f=>f.t.backendSettings.card.auto_gen_on_reply=false,f=>f.t.backendSettings.card.power=false,
   f=>f.arg.chat.message[1].data='short',f=>f.arg.chat.message[1].role='user',f=>f.arg.messageIndex=-1,
   f=>f.t.jobsInFlight.set('other',true),f=>f.scope.chat.id='different',f=>f.scope.charIndex=1,f=>f.scope.chatIndex=1,f=>f.t.unloading=true]) {
   const f=fixture();configure(f);await f.run(f.arg);await tick();assert.equal(f.calls.length,0);

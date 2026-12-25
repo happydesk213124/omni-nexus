@@ -56,6 +56,7 @@ const FEATURE_GROUPS: ReadonlyArray<[string, readonly FeatureRow[]]> = [
 const FEATURE_NAMES = Object.fromEntries(FEATURE_GROUPS.flatMap(([, rows]) => rows.map(row => [row.key, row.title]))) as Record<QuickFeature, string>;
 export const QUICK_PRESETS: ReadonlyArray<[id: string, title: string, features: readonly QuickFeature[]]> = [
   ['draw', '그림만', ['image']],
+  ['ttsOnly', '목소리만', ['tts']],
   ['voice', '그림 + 목소리', ['image', 'tts']],
   ['all', '전부 켜기', ['image', 'comic', 'tts', 'bgm', 'sfx', 'viewer']],
   ['none', '모두 끄기', []],

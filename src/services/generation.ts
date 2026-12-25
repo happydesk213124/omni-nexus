@@ -733,6 +733,7 @@ export async function generateImage(
   opts?: { useShotAspect?: boolean },
 ): Promise<GeneratedImage> {
   if(getConfig().card.power===false) throw new Error('Omni Nexus 전원이 꺼져 있어요.');
+  if(getConfig().card.illustration_enabled===false) throw new Error('삽화가 꺼져 있어요.');
   const ruled = withTagRules(request);
   // Rule metadata belongs to the shot, never to a provider or its replay payload.
   const plan = { ...ruled, captions: ruled.captions.map(({ ruleContext, ...caption }) => caption) };

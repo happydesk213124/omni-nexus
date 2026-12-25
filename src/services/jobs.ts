@@ -612,6 +612,7 @@ export async function createJob(request: IncomingRequest): Promise<ApiResult> {
   await readFolders().catch(() => undefined);
   const card = getConfig().card || {};
   if (card.power === false) throw new Error('Power가 OFF 상태입니다.');
+  if (card.illustration_enabled === false) throw new Error('삽화가 꺼져 있어요.');
   const nai = getConfig().nai;
   if (imageBackendKind(nai) !== 'comfy' && !naiHasAnyToken(nai)) {
     return {

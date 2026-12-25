@@ -1,3 +1,4 @@
+import { illustrationsOn } from '../core/module-power';
 import type { Settings } from '../core/types';
 import { deepcopy } from '../core/util/object';
 import { ensureInrayDisplayModule } from '../storage/inray-display-module';
@@ -40,14 +41,14 @@ function syncDisplay(snapshot: Settings): void {
   const folded = card?.persist_chat_images_folded === true;
   const scale = card?.inline_chat_scale_pct;
   const controls = messageControlsOf(card);
-  const helper = card.power !== false && card.omni_helper_prompt === true;
+  const helper = illustrationsOn(card) && card.omni_helper_prompt === true;
   if (helper !== helperEnabled) {
     helperEnabled = helper;
     void ensureOmniHelperModule(helper).then(ok => {
       if (!ok && helperEnabled === helper) helperEnabled = undefined;
     }, () => { if (helperEnabled === helper) helperEnabled = undefined; });
   }
-  const inline = card.power !== false && card.stream_inline_tags === true;
+  const inline = illustrationsOn(card) && card.stream_inline_tags === true;
   // The scale only shapes the module's slots while it is on.
   const pending = card.stream_inline_autogen === false;
   // With 「자동 비율 조절」 off a slot is the size in the image settings, as its picture will be.
@@ -62,7 +63,7 @@ function syncDisplay(snapshot: Settings): void {
     scheduleInlineModule(nextInline, () => ensureInlineTagModule(inline, scale, pending, rest));
   }
   if(card.power===false){displayKey=undefined;return;}
-  const key = JSON.stringify([folded, scale, controls]);
+  const key = JSON.stringify([folded, scale, controls, illustrationsOn(card)]);
   if (key === displayKey) return;
   displayKey = key;
   // The picture size and the folded row are in the page's stylesheet too (image-ui/display-css).

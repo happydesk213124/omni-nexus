@@ -9201,6 +9201,7 @@ const VENDOR_BE_NAI_KEY_NEEDLE =
 const VENDOR_BE_NAI_KEY_PATCH =
   `    const settings0 = t.backendSettings || await le() || {};
     const a = settings0.card || {};
+    if (!omniIllustrationsOn()) return y("info", "job.skip", "illustrations off"), null;
     if (!o && a.power === !1)
       return y("warn", "job.skip", "power off"), null;
     const naiS = settings0.nai || {};
@@ -11553,6 +11554,7 @@ const VENDOR_INLINE_INJECT_FN_PATCH =
     return "off";
   }
   function nxMsgFan() {
+    if (!omniIllustrationsOn()) return false;
     const raw = t.backendSettings?.card?.inline_msg_fan;
     const VC = globalThis.__INLAY_VIEWER_CORE__;
     if (typeof VC?.inlineMsgFanOn == "function") return VC.inlineMsgFanOn(raw);
@@ -15135,6 +15137,7 @@ const VENDOR_STREAM_SETTLE_KA_NEEDLE =
   }`;
 const VENDOR_STREAM_SETTLE_KA_PATCH =
   `  async function Ka(e, n) {
+    if (!omniIllustrationsOn()) { t._afterGenAllowManual = !1; return; }
     const VC0 = globalThis.__INLAY_VIEWER_CORE__;
     const bodyN = typeof VC0?.messageBodyCharCount == "function" ? VC0.messageBodyCharCount(e) : String(e || "").length;
     if (!e || bodyN <= 30 || t.jobsInFlight.has(n) || !(await ve()).enabled) {

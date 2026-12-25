@@ -46,10 +46,10 @@ async function currentAnswers(actions: Actions): Promise<{ answers: QuickAnswers
   const [tts, sound, emotion, viewer] = await Promise.all([loadTtsData(), loadSoundData(), loadEmotionData(), loadViewerPrefs()]);
   const config = loose(actions.config()), card = loose(config.card), llm = loose(config.llm), nai = loose(config.nai), fresh = settingsWereNew();
   const features: QuickFeature[] = [];
-  const comic = comicGenOn(card), power = card.power !== false;
+  const comic = comicGenOn(card), draws = card.illustration_enabled !== false;
   // 삽화 is drawing on at all, whatever share of it is comics: a saved 100% is 만화 전부, not 삽화 off.
-  if (power) features.push('image');
-  if (power && comic) features.push('comic');
+  if (draws) features.push('image');
+  if (draws && comic) features.push('comic');
   if (tts.settings.enabled) features.push('tts');
   if (sound.settings.bgmEnabled) features.push('bgm');
   if (sound.settings.sfxEnabled) features.push('sfx');
@@ -128,7 +128,7 @@ async function apply(actions: Actions, a: QuickAnswers, opened: QuickAnswers): P
   // 퀄리티 향상 (with or without 단면도) is the tagger's author's note preset: picked, its text is the note; 선택 안 함
   // after one of the two, 직접 입력 comes back as it was. Any other note (직접 입력, another preset) is left alone.
   // Lite keeps its own notes. A hidden quality choice must not reset the standard preset.
-  if (!a.lite) {
+  if (plan.settings.card.illustration_enabled && !a.lite) {
     const listing = await notes(actions);
     if (plan.quality !== 'off') {
       const id = QUALITY_PRESET_IDS[plan.quality];

@@ -123,6 +123,7 @@ main { overflow: auto; overscroll-behavior: contain; scroll-behavior: smooth; sc
 .qtog::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; border: 1.5px solid currentColor; }
 .qtog.on { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
 .qtog.on::before { background: currentColor; }
+.qtog:disabled { opacity: .5; cursor: default; }
 .chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; background: var(--panel-2); font-size: var(--f-s); color: var(--text); white-space: nowrap; }
 .chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
 .chip.warn::before { background: var(--warn); }
@@ -2570,7 +2571,7 @@ AREAS.setup = { name: '빠른 설정', old: '⚡ 빠른 설정 (여섯 단계 �
   sections: [
   { t: '쓸 것', rows: [
     { id: 'qsLead', n: '켠 것에 필요한 것만 아래에 물어봐요. 적용을 누르기 전에는 아무것도 바뀌지 않아요.', k: 'info' },
-    { id: 'qsPreset', n: '한 번에 고르기', k: 'btn', o: [['그림만'], ['그림 + 목소리'], ['전부 켜기'], ['모두 끄기']] },
+    { id: 'qsPreset', n: '한 번에 고르기', k: 'btn', o: [['그림만'], ['목소리만'], ['그림 + 목소리'], ['전부 켜기'], ['모두 끄기']] },
     { id: 'qsImage', n: '삽화', note: '답장 속 장면을 그림으로', k: 'sw', v: true },
     { id: 'qsComic', n: '만화', note: '대화와 동작을 컷 만화로', k: 'sw', v: false, when: ['qsDraw', ['1']], sub: true },
     { id: 'qsPov', n: '내 시점 (POV)', note: '내 눈으로 보는 장면 · 내 손까지', k: 'sw', v: false, when: ['qsDraw', ['1']], sub: true, say: '어떤 그림은 1인칭으로 그려요. 시점 인물은 손 · 다리 · 발만 보여요. 얼마나 자주는 아래 그림에서 골라요.' },
@@ -4054,6 +4055,14 @@ const quotaBar = () => {
   return `<button class="quota${ready ? '' : ' wait'}" data-go="link"><span>V5 할당량</span><b>${ready ? (q.label || `${q.v5}% 남음`) : q.wait ? '…' : '–'}</b><div class="seek"><i style="width:${ready ? q.v5 : 0}%"></i></div><em>${ready ? `Anlas ${q.anlas}${q.plan ? ` · ${q.plan}` : ''}` : q.wait ? '읽는 중' : '읽지 못했어요'}</em></button>`;
 };
 /* the home's switches beside 빠른 설정 (the shell's own, for showing; the plugin gives the real ones) */
+function quickToggleButtons(rows) {
+  const drawing = rows.some(([id, , on]) => id === 'art' && on);
+  return rows.map(([id, label, on]) => {
+    const locked = !drawing && (id === 'comic' || id === 'pov');
+    const active = !locked && !!on;
+    return `<button class="qtog${active ? ' on' : ''}" data-qtog="${id}" aria-pressed="${active}"${locked ? ' disabled title="삽화를 켜면 이전 설정을 다시 써요"' : ''}>${label}</button>`;
+  }).join('');
+}
 const QUICK_TOGGLES = [['art', '삽화', true], ['comic', '만화', false], ['pov', 'POV', false], ['tts', 'TTS', false], ['bgm', 'BGM', true], ['sfx', '효과음', false]];
 SHEETS.liteHelp = {
   title: () => '기본과 Lite, 뭐가 달라요?',
@@ -4098,7 +4107,7 @@ function homeHtml() {
     + `<div class="chips">${(HOOKS.status?.() || STATUS).map(([tone, label, area]) => `<button class="chip ${tone}" data-go="${area}">${label}</button>`).join('')}${(perm => `<button class="chip ${perm.bad ? 'warn' : 'plain'} permchip" data-open="perms" aria-label="Risu 권한${perm.bad ? ' · 안 된 권한 있음' : ''}">Risu 권한</button>`)(HOOKS.perms?.() || { bad: false })}${(ver => `<button class="chip plain verchip${ver.fresh ? ' fresh' : ''}" data-open="news" aria-label="업데이트 내역${ver.fresh ? ' · 새 소식' : ''}">v${esc(ver.text)}</button>`)(HOOKS.version?.() || { text: '2.0.0', fresh: true })}</div>`
     + quotaBar()
     // Beside 빠른 설정: what is on, each a chip to switch it off or on without going to its place.
-    + `<div class="chips quickrow"><button class="btn sm pri" data-go="setup">${ic('bolt', 16)}빠른 설정</button><span class="qtogs">${(HOOKS.quickToggles?.() || QUICK_TOGGLES).map(([id, label, on]) => `<button class="qtog${on ? ' on' : ''}" data-qtog="${id}" aria-pressed="${!!on}">${label}</button>`).join('')}</span></div></div>`
+    + `<div class="chips quickrow"><button class="btn sm pri" data-go="setup">${ic('bolt', 16)}빠른 설정</button><span class="qtogs">${quickToggleButtons(HOOKS.quickToggles?.() || QUICK_TOGGLES)}</span></div></div>`
     + `<div class="tiles home">${HOME.flatMap(group => group.tiles).map(([id, sum]) => tile(id, sum)).join('')}</div>`
     + (HOOKS.real ? `</div>` : `<h2>검사용</h2><div class="card"><div class="row tap" data-go="chat"><div class="name"><span>채팅 화면 보기</span></div><div class="ctl">${ic('chev', 18)}</div></div><div class="row tap" data-go="plan"><div class="name"><span>계획 보기</span></div><div class="ctl">${ic('chev', 18)}</div></div>`
     + `<div class="row"><div class="name"><span>예전 이름 같이 보기</span></div><div class="ctl">${sw('showOld', V.showOld)}</div></div></div></div>`);

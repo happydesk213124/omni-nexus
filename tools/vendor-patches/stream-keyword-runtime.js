@@ -105,7 +105,7 @@ function onScriptOutput(content) {
   // The chat read while it streams stands, this text its last message (tts-context.ts).
   globalThis.__OMNI_STREAM_TEXT__?.(String(content || ''));
   globalThis.__OMNI_STREAM_TICK__?.(String(content || ''));
-  if (t.unloading || t.backendSettings?.card?.power === false) return content;
+  if (t.unloading || !omniIllustrationsOn()) return content;
   // A reply is streaming while its chunks keep coming: what 꾹 누르기 (wait-taps) asks
   // before it does anything. No end event is needed, so a stopped reply clears itself.
   t._omniReplyChunkAt=Date.now();
@@ -148,7 +148,7 @@ function onScriptOutput(content) {
 function omniKeywordScope(scope) {
   // Streaming tags send this chat's registered people with the next request; the
   // request hook itself never asks the host, so the state is refreshed here.
-  if(t.backendSettings?.card?.stream_inline_tags===true) {
+  if(omniIllustrationsOn() && t.backendSettings?.card?.stream_inline_tags===true) {
     globalThis.__OMNI_INLINE_TAGS__?.scope?.({sessionId:scope.sessionId,characterId:scope.characterId,chatId:scope.chatId});
     // Pink slots left from earlier replies become tappable once the chat is known.
     globalThis.__OMNI_TRACK_JOB__=omniTrackJob;
@@ -163,7 +163,7 @@ function omniKeywordScope(scope) {
 async function omniStartKeywordJob(run, text, batch) {
   if(!run.target)run.target=omniCaptureKeywordTarget().catch(()=>null).then(value=>{run.identity=value;run.targetResolved=true;return value;});
   const target = await run.target;
-  if (!target || run.cancelled || t.unloading || !(await ve()).enabled || t.backendSettings?.card?.power === false) return null;
+  if (!target || run.cancelled || t.unloading || !(await ve()).enabled || !omniIllustrationsOn()) return null;
   const {scope,index,id,role} = target, card = t.backendSettings.card, char = scope.character || {};
   // A block the model wrote needs no tagger, so no lorebook read either.
   const lore = card.lorebook && !batch?.inline?.tagged ? await la() : [];
@@ -199,6 +199,7 @@ function omniCancelKeywordRun(run = omniKeywordRun) {
   if (omniKeywordRun === run) omniKeywordRun = null;
 }
 function omniCommitStreamReply(arg, msg, text) {
+  if(!omniIllustrationsOn())return false;
   const characterId=String(arg.char?.chaId || arg.char?.id || ''), chatId=String(arg.chat?.id || arg.chat?.chatId || '');
   const id=String(msg.chatId || msg.id || ''), key=JSON.stringify([characterId,chatId,id,ye(globalThis.__INLAY_STREAM_KW__.analysisBody(text))]);
   if (!id || !characterId || !chatId) return false;
@@ -216,7 +217,7 @@ function omniCommitStreamReply(arg, msg, text) {
   stopStreamKeywordTick();
   if (!run?.fired || (run.targetResolved && !run.identity)) {
     const hit = omniSignal(text);
-    if (!hit || messageBodyChars(hit.text)<=30 || t.backendSettings?.card?.power===false) {omniCancelKeywordRun(run);return false;}
+    if (!hit || messageBodyChars(hit.text)<=30 || !omniIllustrationsOn()) {omniCancelKeywordRun(run);return false;}
     omniCancelKeywordRun(run);
     const target=(async()=>{
       const scope=await Z({useOverride:false});

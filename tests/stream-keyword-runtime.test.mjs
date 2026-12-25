@@ -43,6 +43,20 @@ function fixture(card={},syncProgressToast,readScope) {
   return {...context.api,context,t,scope,msg,prose,calls,polls,galleries,autoGenerations,sounds,jobStates,timers,fire,advance:ms=>now+=ms,scans:()=>scans,reads:()=>reads,timerWrites:()=>timerWrites,arg:()=>({char:{chaId:'c'},chat,messageIndex:1,characterIndex:0,chatIndex:0})};
 }
 
+test('illustrations off skips streaming and committed images even with stale UI preferences',async()=>{
+  for(const mode of [{stream_inline_tags:true},{stream_lines_enabled:true},{stream_keywords_enabled:true}]) {
+    const f=fixture({...mode,auto_gen_on_reply:true});
+    f.context.__OMNI_CARD_NOW__=()=>({...f.t.backendSettings.card,illustration_enabled:false});
+    f.onScriptOutput(f.prose+'[[imgstart]]');
+    await f.fire();
+    await f.onChatOutput(f.arg());
+    await tick();
+    assert.equal(f.timerWrites(),0);
+    assert.equal(f.autoGenerations.length,0);
+    assert.equal(f.calls.length,0);
+  }
+});
+
 test('incoming chunks allocate only one scan timer and one idle timer per window',async()=>{
   const f=fixture();
   for(let n=0;n<10000;n++)f.onScriptOutput(f.prose+n);

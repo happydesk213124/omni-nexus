@@ -24,6 +24,10 @@ import { chatNoteSessionId } from './session-author-note';
  * `[[@inraywait]]` slots (their shot in plugin storage) still work.
  */
 const fail = (code: string, message: string): ApiResult => ({ ok: false, error: { code, message } });
+function waitDisabled(): ApiResult | undefined {
+  if (getConfig().card?.power === false) return fail('power_off', 'Power가 OFF 상태입니다.');
+  if (getConfig().card.illustration_enabled === false) return fail('illustration_off', '삽화가 꺼져 있어요.');
+}
 /** The slot's line is read from where it sits now; the saved shot follows it. */
 const atLine = (tagged: TaggerResult, line: number): TaggerResult => ({ ...tagged, scenes: (tagged.scenes || []).map(scene => ({ ...scene, shots: (scene.shots || []).map(shot => ({ ...shot, line })) })) });
 
@@ -34,7 +38,8 @@ const atLine = (tagged: TaggerResult, line: number): TaggerResult => ({ ...tagge
  * the slots draw, and their ids are reported for the frozen UI.
  */
 export async function parkInlineShots(body: Record<string, unknown>): Promise<ApiResult> {
-  if (getConfig().card?.power === false) return fail('power_off', 'Power가 OFF 상태입니다.');
+  const blocked = waitDisabled();
+  if (blocked) return blocked;
   const ns = (Array.isArray(body.blocks) ? body.blocks : []).map(row => toInt((row as { n?: unknown } | null)?.n, 0)).filter(n => n > 0);
   if (!ns.length) return { ok: true, parked: 0 };
   const card = getConfig().card;
@@ -44,6 +49,8 @@ export async function parkInlineShots(body: Record<string, unknown>): Promise<Ap
 
 /** A tap: one job for this slot only. Its shot comes from the save, its broken block is fixed, or the tagger draws it from its line. */
 export async function generateInlineWait(body: Record<string, unknown>): Promise<ApiResult> {
+  const blocked = waitDisabled();
+  if (blocked) return blocked;
   const id = cleanText(body.wait_id, 64);
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(id)) return fail('bad_request', '대기 칸 ID가 올바르지 않습니다.');
   // A tag job's slot is pink while its job still draws it: one image, not two.
@@ -113,7 +120,8 @@ const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
  * job running) is passed; a reply still streaming stops the run.
  */
 export async function generateAllInlineWaits(body: Record<string, unknown>, progress: (state: BulkWaitProgress) => void = () => {}): Promise<ApiResult> {
-  if (getConfig().card?.power === false) return fail('power_off', 'Power가 OFF 상태입니다.');
+  const blocked = waitDisabled();
+  if (blocked) return blocked;
   if (bulk) return fail('busy', `이미 분홍 칸을 만드는 중입니다 (${bulk.done}/${bulk.total})`);
   const stored = await readStoredMessageBody(body.char_index, body.chat_index, body.message_index);
   const ids = stored == null ? [] : pinkSlotIds(stored);

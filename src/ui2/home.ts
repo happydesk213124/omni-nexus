@@ -48,11 +48,10 @@ export const status = (): [tone: string, label: string, place: string][] => [
 ];
 
 /**
- * The switches beside 빠른 설정, each turned over where it lives: 삽화 is drawing on its own when a reply comes (off:
- * a press draws), 만화 its share of the pictures, POV 내 시점, TTS the voices (through the runtime, which stops what plays), BGM and 효과음 their sound settings.
+ * The switches beside 빠른 설정, each turned over where it lives: 삽화 gates both generation modes, 만화 its share of the pictures, POV 내 시점, TTS the voices (through the runtime, which stops what plays), BGM and 효과음 their sound settings.
  */
 export const quickToggles = (): [string, string, boolean][] => [
-  ['art', '삽화', read('card.auto_gen_on_reply') !== false],
+  ['art', '삽화', read('card.illustration_enabled') !== false],
   // 만화: some of a reply's pictures drawn as comic pages (how many: 그림 › 그림 종류 › 그림 중 만화).
   ['comic', '만화', comicGenOn({ comic_gen: read('card.comic_gen') }) && Number(read('card.comic_gen_ratio') ?? 50) > 0],
   // 내 시점 (POV): some shots through the user's eyes, their hands in frame (how often: 그림 › 그림 종류 › 내 시점).
@@ -63,7 +62,7 @@ export const quickToggles = (): [string, string, boolean][] => [
 ];
 export async function quickToggle(id: string): Promise<void> {
   const now = Object.fromEntries(quickToggles().map(([key, , on]) => [key, on]));
-  if (id === 'art') await write('card.auto_gen_on_reply', !now.art);
+  if (id === 'art') await write('card.illustration_enabled', !now.art);
   else if (id === 'pov') await write('card.pov_mode', !now.pov);
   // A share of 0 is no comics either: turned on from there it starts at a third, as 그림 중 만화 offers.
   else if (id === 'comic') { await write('card.comic_gen', now.comic ? 'off' : 'on'); if (!now.comic && !(Number(read('card.comic_gen_ratio')) > 0)) await write('card.comic_gen_ratio', 30); }
@@ -75,6 +74,7 @@ export async function quickToggle(id: string): Promise<void> {
 const count = (path: string): number => { const list = read(path); return Array.isArray(list) ? list.length : 0; };
 const voices = (): number | undefined => { try { const data = ttsData(); return data.voices.length + data.irodoriVoices.length + data.geminiVoices.length + data.elevenVoices.length + visibleQwenVoices(data).length + (data.voicevoxVoices?.length ?? 0); } catch { return undefined; } };
 function drawSum(): string {
+  if (read('card.illustration_enabled') === false) return '삽화 꺼짐';
   if (read('card.auto_gen_on_reply') === false) return '눌러서 그리기';
   const low = Number(read('card.image_min') ?? 1), high = Number(read('card.image_max') ?? 1);
   return low === high ? `답장마다 ${low}장` : `답장마다 ${low}~${high}장`;

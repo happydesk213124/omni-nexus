@@ -418,6 +418,7 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
     if (raw == null || raw === '') return fallback;
     return raw === true || raw === 'true' || raw === 1 || raw === '1' || raw === 'on';
   };
+  card.illustration_enabled = flagOn(card.illustration_enabled, true);
   card.lite_mode = flagOn(card.lite_mode, false);
   card.state_memory = flagOn(card.state_memory, false);
   card.lite_state_memory = flagOn(card.lite_state_memory, true);

@@ -4,7 +4,7 @@ import { omniSound } from './sound-runtime';
 import { omniTts } from './tts-runtime';
 import { closeViewer } from '../viewer/omni-viewer';
 import { risuHost, writeHostDatabase } from '../core/host';
-import { blockedModule } from '../core/module-power';
+import { blockedModule, runMode } from '../core/module-power';
 import { psGet, psSet } from '../storage/device-store';
 import { serializeModuleWrite } from '../storage/module-write';
 import { dbg } from '../core/debug';
@@ -19,11 +19,17 @@ async function syncModules():Promise<void>{
   const saved=Array.isArray(old)?old.filter((id):id is string=>typeof id==='string'&&blockedModule(id,'off')):[];
   const card=getConfig().card;
   // Older Lite versions also suspended sound modules. Restore their saved IDs on first powered startup.
-  if(card.power!==false && !saved.length)return;
+  if(runMode(card)==='on' && !saved.length)return;
   const db=await host.getDatabase(['enabledModules']);
   if(!Array.isArray(db?.enabledModules))return;
   const before=db.enabledModules;
-  const all=[...before,...saved.filter(id=>!before.includes(id))];
+  // A user can change generation mode while illustrations are paused.
+  const restore=saved.filter(id=>{
+    if(id==='omni-inline-tags' && card.stream_inline_tags===false)return false;
+    if(id==='omni-nexus-helper' && card.omni_helper_prompt===false)return false;
+    return !before.includes(id);
+  });
+  const all=[...before,...restore];
   const next=all.filter(id=>!blockedModule(id));
   const held=all.filter(id=>blockedModule(id));
   // Keep a recovery record before touching the host. Never save a copy of unrelated module choices.
@@ -37,7 +43,7 @@ export function installPower():void{
   const fail=(e:unknown)=>dbg('power.sync',{message:String(e)},'warn');
   const sync=()=>{
     const c=getConfig().card;
-    const mode=c.power===false?'off':'on';
+    const mode=runMode(c);
     const key=JSON.stringify([mode,c.stream_inline_tags,c.stream_inline_autogen,c.stream_lines_enabled,c.stream_keywords_enabled]);
     if(last===key)return;
     last=key;
@@ -47,10 +53,14 @@ export function installPower():void{
     if(taps?.sync)void Promise.resolve(taps.sync()).catch(fail);
     if(mode===previous)return;
     if(previous==='on')void requestJobStop().catch(fail);
+    (Reflect.get(globalThis,'__OMNI_DISPLAY_CSS__') as {sync?:()=>void}|undefined)?.sync?.();
+    const powerChanged=!previous || (previous==='off') !== (mode==='off');
     previous=mode;
-    powerChatInputs(mode!=='off');
-    void syncChatPower().catch(fail);
-    omniTts.refreshModule();
+    if(powerChanged){
+      powerChatInputs(mode!=='off');
+      void syncChatPower().catch(fail);
+      omniTts.refreshModule();
+    }
     if(mode==='off'){
       omniTts.stop();
       omniSound.player.stopAll();

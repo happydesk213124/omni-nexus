@@ -23,6 +23,10 @@ const built=await build({stdin:{contents:`
   export {loadEmotionData} from './src/storage/emotion-store';
   export {COSTUME_CUE_RULE,NUDE_CUE_RULE} from './src/services/inline-tagging';
   export {installPower} from './src/services/power';
+  export {installInlineTags,inlineTagsOn} from './src/services/inline-tagging';
+  export {createJob} from './src/services/jobs';
+  export {generateInlineWait} from './src/services/inline-waits';
+  export {messageControlsOf,messageControlsRules} from './src/domain/message-controls';
   export {inlineShotTagged} from './src/domain/prompt/inline-shots';
   export {taggerRules,flattenShots} from './src/services/tagger';
   export {liteRoster} from './src/domain/prompt/lite';
@@ -289,6 +293,20 @@ test('only power suspends playback and modules, including when recovering old Li
   await a.omniTts.playBytes('test',new ArrayBuffer(1));
   assert.equal(player.mock.callCount(),1);
   stops.length=0;
+  let hook;
+  ctx.risuai.addRisuReplacer=async (name,fn)=>{if(name==='beforeRequest')hook=fn;};
+  await a.installInlineTags();
+  const prefs={stream_inline_tags:true,stream_inline_autogen:false,auto_gen_on_reply:true,inline_msg_fan:true};
+  await set({...prefs,illustration_enabled:false});
+  assert.equal(a.inlineTagsOn(),false);
+  const messages=[{role:'user',content:'테스트'}];
+  assert.equal(await hook(messages,'model'),messages);
+  assert.equal(a.messageControlsRules(a.messageControlsOf(a.getConfig().card).enabled,false).length,0);
+  await assert.rejects(a.createJob({force:true}),/삽화/);
+  assert.equal((await a.generateInlineWait({wait_id:'b1'})).error.code,'illustration_off');
+  await a.writeHostDatabase({enabledModules:[...active,'omni-sfx','omni-nexus-helper']});
+  assert.deepEqual([...db.enabledModules].sort(),[...active.filter(id=>id!=='omni-inline-tags'),'omni-sfx'].sort());
+  assert.deepEqual(stops,[]);
   await set({power:false});
   assert.deepEqual(stops.sort(),['stop','stopAll']);
   await a.omniTts.playBytes('off',new ArrayBuffer(1));
@@ -300,6 +318,12 @@ test('only power suspends playback and modules, including when recovering old Li
   await a.writeHostDatabase({enabledModules:['other','user-choice','omni-tts']});
   assert.deepEqual([...db.enabledModules],['other','user-choice']);
   await set({power:true});
+  assert.equal(db.enabledModules.includes('omni-inline-tags'),false);
+  assert.ok(db.enabledModules.includes('omni-tts'));
+  await set({illustration_enabled:true});
+  assert.equal(a.inlineTagsOn(),true);
+  assert.equal(a.messageControlsOf(a.getConfig().card).enabled,true);
+  for(const [key,value] of Object.entries(prefs))assert.equal(a.getConfig().card[key],value);
   assert.deepEqual([...db.enabledModules].sort(),[...active,'omni-sfx','user-choice'].sort());
 });
 test('Lite keeps home shortcuts and quick toggles available',async()=>{

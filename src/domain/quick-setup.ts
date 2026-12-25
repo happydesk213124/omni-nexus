@@ -138,7 +138,7 @@ export function quickKeyLooksRight(key: QuickKey, value: string): boolean {
 export function planQuickSetup(a: QuickAnswers, helper: { endpoint: string; model: string }, opened?: QuickAnswers): QuickPlan {
   const draws = quickDraws(a), [min, max] = QUICK_IMAGES[a.images];
   const kept = (key: 'images' | 'comicShare' | 'sfxMatcher' | 'povShare' | 'naiVer') => !!opened && opened[key] === a[key];
-  const card: Record<string, unknown> = { power: draws };
+  const card: Record<string, unknown> = { power: draws || quickSounds(a) || has(a, 'viewer'), illustration_enabled: draws };
   if (draws) {
     if (typeof a.lite === 'boolean' && a.lite !== opened?.lite) card.lite_mode = a.lite;
     // At 100% (전부) comics are every image, and the tagger is told so.
@@ -166,7 +166,7 @@ export function planQuickSetup(a: QuickAnswers, helper: { endpoint: string; mode
     sound: { bgmEnabled: has(a, 'bgm'), sfxEnabled: has(a, 'sfx'), ...(has(a, 'sfx') && !kept('sfxMatcher') ? { sfxMatcher: a.sfxMatcher } : {}), ...(embeds && router ? { embedKey: router } : {}) },
     emotion: { enabled: has(a, 'viewer') },
     viewer: { bgPick: a.picker === 'off' ? 'auto' : a.picker },
-    quality: a.lite ? 'off' : quickQuality(a.quality),
+    quality: !draws || a.lite ? 'off' : quickQuality(a.quality),
   };
 }
 

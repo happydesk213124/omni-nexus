@@ -1,3 +1,4 @@
+import { illustrationsOn } from '../core/module-power';
 import { activePovShare } from '../domain/character/pov-share';
 import { underwearLabel, underwearPrompt } from '../domain/character/underwear';
 import type { CharacterRecord } from '../core/types';
@@ -58,7 +59,7 @@ const STATE_BUDGET_MS = 2500;
 
 export function inlineTagsOn(): boolean {
   const card = getConfig().card;
-  return card?.stream_inline_tags === true && card.power !== false;
+  return card?.stream_inline_tags === true && illustrationsOn(card);
 }
 
 function imageRange(): { min: number; max: number } {
@@ -377,7 +378,7 @@ async function beforeRequest(messages: OpenAIChat[], mode: string): Promise<Open
     // The only hook that sees the chat model's prompt: also note which of our instructions made it in.
     if (mode === 'model' && Array.isArray(messages) && !isOwnLlmRequest(messages)) auditCues(messages);
     if (!inlineTagsOn()) {
-      if (mode === 'model') noteRequest(getConfig().card?.power === false ? 'off · power' : `off · switch (${String(getConfig().card?.stream_inline_tags)})`);
+      if (mode === 'model') noteRequest(!illustrationsOn(getConfig().card) ? 'off · illustrations' : `off · switch (${String(getConfig().card?.stream_inline_tags)})`);
       return messages;
     }
     // Only the chat model's own reply; never our tagger borrowing that model.
@@ -392,6 +393,7 @@ async function beforeRequest(messages: OpenAIChat[], mode: string): Promise<Open
     // The chat's own pick of the main note is the one last read for this chat, in time or not: with a slow host the
     // rules were written with 프롬프트's note for that one request, another text at the head of the request, and
     // the whole chat after it was read anew (and again at the next request, back to the chat's note).
+    if (!inlineTagsOn()) return messages;
     const arm = Reflect.get(globalThis,'__OMNI_ARM_SLOTS__');
     if (typeof arm === 'function') void Promise.resolve(arm(live ? requestScope()?.nextIndex : undefined,getConfig().card))
       .catch(error=>dbg('inline.signal',{message:String(error)},'warn'));
@@ -404,6 +406,7 @@ async function beforeRequest(messages: OpenAIChat[], mode: string): Promise<Open
       const text = [lastUserText(messages), ...(Array.isArray(scope.recent) ? scope.recent.map(String) : [])].join('\n').slice(0, 16000);
       assetText = await Promise.race([refreshAssetMeta(scope, text), budget.then(() => assetMeta.get(characterId) || '')]);
     }
+    if (!inlineTagsOn()) return messages;
     const placed = placeInlineTagPrompts(messages, rules, [stateText, assetText].filter(Boolean).join('\n\n'));
     noteRequest(placed === messages ? 'already present' : `inserted · rules ${rules.length} chars, chat state ${stateText.length} chars${assetText ? `, asset looks ${assetText.length} chars` : ''}${live ? '' : ' (chat not read in time)'}`);
     return placed;

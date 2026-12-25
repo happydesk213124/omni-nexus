@@ -1,3 +1,4 @@
+import { illustrationsOn } from '../core/module-power';
 import { bindChat, directInput, listenAt, pressAt } from '../services/host-input';
 import { dbg } from '../core/debug';
 import { risuHost } from '../core/host';
@@ -198,7 +199,7 @@ export function installWaitTaps(): void {
   synchronize = () => syncing ??= (async () => {
     const host = risuHost();
     if (!host?.getRootDocument) return;
-    const waiting = getConfig().card?.power !== false && (getConfig().card?.stream_inline_tags === true || await inlineWaitCount() > 0);
+    const waiting = illustrationsOn(getConfig().card) && (getConfig().card?.stream_inline_tags === true || await inlineWaitCount() > 0);
     if (waiting && !listeners.length && !directStop) {
       doc ||= await host.getRootDocument();
       if (!doc) return;
