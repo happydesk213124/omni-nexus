@@ -54,7 +54,7 @@ export interface PromptRow {
 
 // Previous stock and fallback wording only. User edits stay in the prompt store.
 const formerLiteDefaults: Partial<Record<string, string[]>> = {
-  lite_tagger: ['277:343w7r', '360:lmybmw'],
+  lite_tagger: ['277:343w7r', '360:lmybmw', '309:tgfvm3'],
   lite_format: ['178:phd7dh'],
   lite_comic: ['132:xcm40m', '186:1eb318g'],
 };

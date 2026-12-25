@@ -1,5 +1,5 @@
 {
-  "lite_tagger": "NAI draws every tag. Use English comma tags for visible details. main: count, framing, angle, setting, light. Each visible person’s tags: registered looks, outfit, action, expression, gaze. Keep hair color and hairstyle consistent across shots unless changed in the story. Style and negative added separately.",
+  "lite_tagger": "NAI draws every tag. Use English comma tags for visible details. main: count, framing, angle, setting, light. Each visible person’s tags: registered looks, outfit, action, expression, gaze. Start each character's tags with their registered gender (girl/boy), including the user persona. Keep hair color and hairstyle consistent across shots unless changed in the story. Style and negative added separately.",
   "lite_format": "Shot: {\"main\":\"...\",\"location\":\"...\",\"aspect\":\"portrait|square|landscape\",\"characters\":[{\"name\":\"exact name\",\"tags\":\"...\",\"center_x\":0.5,\"center_y\":0.5}]}. Centers 0–1 from top left. Scenery: [].",
   "lite_comic": "Use kind=\"comic\". In main, write 2koma for 2 panels or 3koma for 3 panels, then layout and each scene. Share slots across panels. Repeat the same person with separate tags per appearance. Separate by coordinates.",
   "lite_author_note": "",
