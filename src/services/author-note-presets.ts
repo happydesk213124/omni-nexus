@@ -11,11 +11,14 @@ const clipId = (value: unknown) => String(value ?? '').trim().slice(0, 80);
 /** The 직접 입력 entry of the picker: the user's own note, which no pick ever overwrites. */
 export const CUSTOM_NOTE_ID = 'custom';
 
-/** The shipped note, so picking it always gives back what the note was before any preset. */
-const presetKey = (lite: boolean) => lite ? AUTHOR_NOTE_PRESETS_KEY + '_lite' : AUTHOR_NOTE_PRESETS_KEY;
-const noteKey = (lite: boolean) => lite ? 'lite_author_note' : 'author_note';
+// The two main libraries keep their original storage keys.
+type Scope = boolean | 'pov' | 'comic';
+const presetKey = (scope: Scope) => AUTHOR_NOTE_PRESETS_KEY + (typeof scope === 'string' ? '_lite_' + scope : scope ? '_lite' : '');
+const noteKey = (scope: Scope) => typeof scope === 'string' ? 'lite_' + scope + '_author_note' : scope ? 'lite_author_note' : 'author_note';
 
-function examples(lite = false): AuthorNotePreset[] {
+function examples(lite: Scope = false): AuthorNotePreset[] {
+  if (lite === 'comic') return [];
+  if (lite === 'pov') return [{ id: 'example-lite-pov', name: '내 시점 (기본값)', text: promptText(noteKey(lite)), builtin: true }];
   if (lite) {
     const quality = `1 Goal: striking composition, depth and mood. NAI tries to draw every tag; choose details deliberately.
 2 Continuity: maintain pose, position, direction, location and clothing until changed by story or context.
@@ -65,7 +68,7 @@ function secondText(second: Second, rows: AuthorNotePreset[]): string {
  * else the 「내 기존 노트」 kept on the first run, becomes 직접 입력, so going back
  * to one's own writing is always one pick away.
  */
-async function load(lite = false): Promise<Stored> {
+async function load(lite: Scope = false): Promise<Stored> {
   const raw = await psGet(presetKey(lite));
   const rec = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : null;
   const items = normalizeAuthorNotePresets(raw);
@@ -80,14 +83,17 @@ async function load(lite = false): Promise<Stored> {
   return stored;
 }
 
-function shape(stored: Stored, lite: boolean): ApiResult {
+function shape(stored: Stored, lite: Scope): ApiResult {
+  if (typeof lite === 'string') return { ok: true, ...stored, items: [...stored.items, ...examples(lite)] };
   const items = [...stored.items, ...examples(lite)], second = readSecond(stored.second);
   return { ok: true, ...stored, items, second: { ...second, text: secondText(second, items) } };
 }
 
 /** Saved presets first, then the shipped ones (read-only, never stored), with 직접 입력 and the pick. */
 export async function listAuthorNotePresets(lite = false): Promise<ApiResult> {
-  return shape(await load(lite), lite);
+  if (!lite) return shape(await load(false), false);
+  const [main, comic, pov] = await Promise.all([load(true), load('comic'), load('pov')]);
+  return { ...shape(main, true), comic: shape(comic, 'comic'), pov: shape(pov, 'pov') };
 }
 
 /**
@@ -95,6 +101,11 @@ export async function listAuthorNotePresets(lite = false): Promise<ApiResult> {
  * `custom` (직접 입력) and `selected`. A bare array is a list of presets.
  */
 export async function saveAuthorNotePresets(body: unknown, lite = false): Promise<ApiResult> {
+  const kind = body && typeof body === 'object' && 'note' in body ? body.note : undefined;
+  return saveLibrary(body, lite && (kind === 'comic' || kind === 'pov') ? kind : lite);
+}
+
+async function saveLibrary(body: unknown, lite: Scope): Promise<ApiResult> {
   const current = await load(lite);
   const rec = body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {};
   const items = Array.isArray(body) ? body : rec.items;
@@ -104,7 +115,7 @@ export async function saveAuthorNotePresets(body: unknown, lite = false): Promis
     selected: typeof rec.selected === 'string' ? clipId(rec.selected) || CUSTOM_NOTE_ID : current.selected,
   };
   if (current.second) next.second = { ...current.second };
-  if (rec.second && typeof rec.second === 'object') {
+  if (typeof lite === 'boolean' && rec.second && typeof rec.second === 'object') {
     const patch = rec.second as Record<string, unknown>;
     const second = readSecond({ ...current.second, ...patch });
     if ('selected' in patch && !('edit' in patch)) delete second.edit;
@@ -185,17 +196,26 @@ async function refreshExample(lite: boolean): Promise<boolean> {
   return true;
 }
 
-/** What a settings file carries: the saved presets, 직접 입력 and the pick (examples ship with the plugin). */
-export async function exportAuthorNotePresets(): Promise<Stored & { lite?: Stored }> {
-  const stored = await load();
-  return await psGet(presetKey(true)) ? { ...stored, lite: await load(true) } : stored;
+const backupLibraries = { lite: true, liteComic: 'comic', litePov: 'pov' } as const;
+type Backup = Stored & Partial<Record<keyof typeof backupLibraries, Stored>>;
+
+/** Settings files carry the saved presets and picks. Examples ship with the plugin. */
+export async function exportAuthorNotePresets(): Promise<Backup> {
+  const stored: Backup = await load();
+  for (const key of Object.keys(backupLibraries) as (keyof typeof backupLibraries)[]) {
+    const scope = backupLibraries[key];
+    if (await psGet(presetKey(scope))) stored[key] = await load(scope);
+  }
+  return stored;
 }
 
 /** A file from a version with 직접 입력: restored as it was. */
-export async function restoreAuthorNotePresets(raw: unknown, lite = false): Promise<void> {
+export async function restoreAuthorNotePresets(raw: unknown, lite: Scope = false): Promise<void> {
   const rec = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
-  if (!lite && rec.lite && typeof rec.lite === 'object') await restoreAuthorNotePresets(rec.lite, true);
-  await saveAuthorNotePresets({ second: readSecond(rec.second), items: Array.isArray(rec.items) ? rec.items : [], custom: typeof rec.custom === 'string' ? rec.custom : '', selected: typeof rec.selected === 'string' ? rec.selected : CUSTOM_NOTE_ID }, lite);
+  if (!lite) for (const [key, scope] of Object.entries(backupLibraries)) {
+    if (rec[key] && typeof rec[key] === 'object') await restoreAuthorNotePresets(rec[key], scope);
+  }
+  await saveLibrary({ second: readSecond(rec.second), items: Array.isArray(rec.items) ? rec.items : [], custom: typeof rec.custom === 'string' ? rec.custom : '', selected: typeof rec.selected === 'string' ? rec.selected : CUSTOM_NOTE_ID }, lite);
 }
 
 /**

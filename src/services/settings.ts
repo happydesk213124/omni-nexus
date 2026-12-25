@@ -66,7 +66,8 @@ export async function seedPrompts(): Promise<void> {
   const now = Date.now() / 1000;
   for (const key of PROMPT_KEYS) {
     const existing = await idbGet('meta', `prompt:${key}`);
-    if (existing?.text && formerLiteDefaults[key]?.includes(noteWordingKey(existing.text))) {
+    const oldEmptyPov = key === 'lite_pov_author_note' && existing?.text === '' && await hasPromptDefaultRevision(key, '');
+    if (oldEmptyPov || (existing?.text && formerLiteDefaults[key]?.includes(noteWordingKey(existing.text)))) {
       await idbPut('meta', { ...existing, text: promptText(key), updated_at: now });
       await acknowledgePromptDefault(key);
     }

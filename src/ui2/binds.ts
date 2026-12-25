@@ -165,7 +165,7 @@ const READ: Record<Special, (row: ShellRow) => unknown> = {
   // 에셋 태깅 (card.asset_nai_tags: off · inline · prepass): on or off, and whether it rides the main tagging.
   assetTags: () => String(read('card.asset_nai_tags') || 'off') !== 'off',
   assetInline: () => String(read('card.asset_nai_tags') || 'off') === 'inline',
-  notePreset: row => presetNow(one(row) === 'ui:noteSecond'),
+  notePreset: row => presetNow(one(row) === 'ui:noteSecond', one(row)),
   noteText: row => String(read(one(row) === 'prm:author_note' && read('card.lite_mode') === true ? 'prm:lite_author_note' : one(row)) ?? ''),
   faceWords: () => Object.entries((read('emo:words') || {}) as Record<string, string>).map(([word, face]) => `${word}=${face}`).join('\n'),
 };
@@ -300,7 +300,7 @@ export function save(row: ShellRow, value: unknown): Promise<boolean> {
   }
   if (row.special === 'notePreset' || row.special === 'noteText') {
     const second = one(row) === 'ui:noteSecond';
-    const work = row.special === 'notePreset' ? pickPreset(String(value), second) : noteTyped(String(value ?? ''), second);
+    const work = row.special === 'notePreset' ? pickPreset(String(value), second, one(row)) : noteTyped(String(value ?? ''), second, one(row));
     return work.then(() => true, error => { report(error); return false; });
   }
   if (row.special) {

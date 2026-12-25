@@ -10,9 +10,10 @@ export async function acknowledgePromptDefault(key: string): Promise<void> {
   await idbPut('meta', { key: storageKey(key), text: promptRevision(key) });
 }
 
-/** Used only when introducing revision tracking to an older prompt store. */
-export async function hasPromptDefaultRevision(key: string): Promise<boolean> {
-  return Boolean(await idbGet('meta', storageKey(key)));
+/** A previous default can be empty. Its revision distinguishes it from a later manual clear. */
+export async function hasPromptDefaultRevision(key: string, previousText?: string): Promise<boolean> {
+  const row = await idbGet('meta', storageKey(key));
+  return previousText === undefined ? !!row : row?.text === String(hashCode(previousText));
 }
 
 /** A changed shipped revision remains visible until that prompt is reset. */

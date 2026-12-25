@@ -8,6 +8,7 @@ import {chromium} from 'playwright';
 
 const built=await build({stdin:{contents:`
   export {getConfig,setConfig} from './src/services/context';
+  export {idbPut} from './src/storage/stores';
   export {inlineTagRules,inlineTagState} from './src/services/inline-tagging';
   export {upsertCharacters,listCharacters} from './src/services/characters';
   export {saveCharacterFolders} from './src/services/folders';
@@ -155,6 +156,36 @@ test('Lite writes only enabled fields, separates memory and captions, and honors
       assert.doesNotMatch(plan.main,/no humans/);
     }
   }finally{a.setConfig(before)}
+});
+test('Lite POV keeps visible viewer traits in the final slot, with hands placed by contact',async()=>{
+  const key='lite_pov_author_note', saved=await a.getPrompt(key);
+  const stock=JSON.parse(readFileSync('src/config/prompt-fallbacks.json','utf8')).lite_pov_author_note;
+  const opts={imageMin:1,imageMax:2};
+  const card={...a.getConfig().card,lite_mode:true,pov_mode:true,pov_ratio:40};
+  try {
+    await a.setPrompt(key,'');
+    await a.idbPut('meta',{key:'prompt:__applied__:'+key,text:'0'});
+    await a.seedPrompts();
+    assert.equal((await a.getPrompt(key)).trim(),stock);
+    for(const inline of [false,true])for(const comic_gen of ['off','on']){
+      const rules=await a.taggerRules({...card,comic_gen,comic_gen_ratio:50},{...opts,inline});
+      assert.match(rules,/separate last character slot/i);
+      assert.match(rules,/hands.*contact/i);
+      assert.match(rules,/panel/i);
+      assert.doesNotMatch(rules,/In main use pov \+ visible viewer parts|0\.85/i);
+      assert.equal(rules.split(stock).length,2);
+    }
+    const off=await a.taggerRules({...card,pov_ratio:0},opts);
+    assert.doesNotMatch(off,/viewer|POV 40%/);
+    await a.setPrompt(key,'My test POV');
+    await a.seedPrompts();
+    const custom=await a.taggerRules(card,opts);
+    assert.match(custom,/My test POV/);
+    assert.doesNotMatch(custom,/In main use pov \+ visible viewer parts/);
+    await a.setPrompt(key,'');
+    await a.seedPrompts();
+    assert.equal(await a.getPrompt(key),'','intentionally cleared notes stay empty');
+  } finally {await a.setPrompt(key,saved)}
 });
 test('Lite updates the former comic default without replacing edits',async()=>{
   const saved=await a.getPrompt('lite_comic');
@@ -356,6 +387,20 @@ test('Lite keeps home shortcuts and quick toggles available',async()=>{
     assert.equal(initial.length,2);
     assert.deepEqual(await filters(true),[]);
     assert.deepEqual(await filters(false),initial);
+    await p.locator('[data-sw="liteMode"]:visible').first().click();
+    await p.locator('[data-go="notes"]:visible').first().click();
+    for(const kind of ['Comic','Pov']){
+      const id='liteNote'+kind;
+      await p.locator('select[data-in="'+id+'"]:visible').first().waitFor({timeout:2000});
+      const open=await p.evaluate(kind=>modeRow(R['mix'+kind]).link.open,kind);
+      assert.equal(open,id+'Edit');
+      await p.locator('[data-open="'+open+'"]:visible').first().click({timeout:2000});
+      assert.ok(await p.getByText('프리셋으로 저장',{exact:true}).last().isVisible());
+      const fields=await p.evaluate(open=>SHEETS[open].sections[0].rows.map(r=>[r.key,r.special||'']),open);
+      const key='prm:lite_'+kind.toLowerCase()+'_author_note';
+      assert.deepEqual(fields,[[key,'notePreset'],['ui:'+id+'Name',''],[key,'noteText']]);
+      await p.keyboard.press('Escape');
+    }
   }finally{await browser.close()}
 });
 test('Lite help compares one scene in both modes without switching mode or power',async()=>{

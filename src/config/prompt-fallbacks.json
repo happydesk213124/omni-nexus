@@ -4,7 +4,7 @@
   "lite_comic": "Use kind=\"comic\". In main, write 2koma for 2 panels or 3koma for 3 panels, then layout and each scene. Share slots across panels. Repeat the same person with separate tags per appearance. Separate by coordinates.",
   "lite_author_note": "",
   "lite_comic_author_note": "",
-  "lite_pov_author_note": "",
+  "lite_pov_author_note": "POV: Keep MAIN focused on scene and camera. Give the viewer a separate last character slot whenever any body part is visible, even hands alone. Favor the bottom center of the shot or respective comic panel. For hands, prefer their actual position or point of contact. Use only visible traits, clothing and actions, e.g. \"girl's pov, slender hands, reaching forward\". Keep the viewer's head out of frame.",
   "author_note": "",
   "asset_author_note": "",
   "global_author_note": "",

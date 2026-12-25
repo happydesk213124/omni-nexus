@@ -32,7 +32,7 @@ export function liteRules(card: CardSettings, min: number, max: number, inline: 
     card.natural_base && card.natural_base !== 'off' ? 'main: '+(card.natural_base === 'detailed'?'2–3 sentences':'one sentence')+' on visible composition, then comma tags.' : '',
     comic ? 'Comic '+comic+'%: '+texts.comic : '',
     comic ? texts.comicNote : '',
-    pov ? 'POV '+pov+'%: through the viewer’s eyes. In main use pov + visible viewer parts with their traits and actions (e.g. disembodied hands holding a cup, boots at lower edge). Give other visible people their own slots.' : '',
+    pov ? 'POV '+pov+'%: through the viewer’s eyes. Use pov in main. Put viewer traits and actions only in the viewer’s characters[].tags. In main they can transfer to other people.' : '',
     pov ? texts.povNote : '',
   ].filter(Boolean).join('\n');
 }

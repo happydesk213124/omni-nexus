@@ -13,7 +13,7 @@ import { actions, addStore, read, write } from './store';
  */
 export const presetPath = (lite: boolean) => '/v1/author-note-presets' + (lite ? '?lite=1' : '');
 const CUSTOM = 'custom';
-interface Listing { second?: { selected: string; text: string }; ok?: boolean; items?: AuthorNotePreset[]; custom?: string; selected?: string }
+interface Listing { comic?: Listing; pov?: Listing; second?: { selected: string; text: string }; ok?: boolean; items?: AuthorNotePreset[]; custom?: string; selected?: string }
 
 // Cache the decoded defaults once, outside the shell's frequent redraws.
 const defaults = new Map<string, string>();
@@ -39,9 +39,13 @@ addStore('prm', {
 });
 /** What a sheet holds until its button is pressed (a preset's name being typed): kept here, saved nowhere. */
 addStore('ui', {
-  get: () => ({...shared, ...active().local}),
+  get: () => ({...shared, ...active().local, liteNoteComicName: comic.local.noteName, liteNotePovName: pov.local.noteName}),
   set: async patch => {
     for (const [key, value] of Object.entries(patch)) {
+      if (key === 'liteNoteComicName' || key === 'liteNotePovName') {
+        (key === 'liteNoteComicName' ? comic : pov).local.noteName = value;
+        continue;
+      }
       const store = ['noteName','noteName2','noteSecond'].includes(key) ? active().local : shared;
       store[key] = value;
     }
@@ -49,9 +53,14 @@ addStore('ui', {
 });
 
 // Each asynchronous save keeps the mode of the editor that started it.
-function editor(lite: boolean) {
+function editor(lite: boolean, kind?: 'comic' | 'pov') {
   const PRESETS = presetPath(lite);
-  const note = lite ? 'lite_author_note' : 'author_note';
+  const note = kind ? 'lite_' + kind + '_author_note' : lite ? 'lite_author_note' : 'author_note';
+  const latestItems = async () => {
+    const listing = await ask<Listing>(PRESETS);
+    return (kind ? listing[kind] : listing)?.items || [];
+  };
+  const update = (body: Record<string, unknown>) => ask<Listing>(PRESETS, kind ? { ...body, note: kind } : body);
   const local: Record<string, unknown> = {};
   let rows: AuthorNotePreset[] = [];
   let custom = '';
@@ -90,7 +99,7 @@ function editor(lite: boolean) {
     selected = row ? id : CUSTOM;
     local.noteName = row && !row.builtin ? row.name : '';
     await write('prm:' + note, row ? row.text : custom);
-    await ask(PRESETS, { selected });
+    await update(kind ? { selected, custom } : { selected });
   }
 
   /** The note was edited by hand: saved as the note, and as 직접 입력 while that is what is picked. */
@@ -101,19 +110,21 @@ function editor(lite: boolean) {
       return;
     }
     await write('prm:' + note, text);
-    if (selected === CUSTOM) { custom = text; await ask(PRESETS, { custom }); }
+    if (selected === CUSTOM) { custom = text; await update({ custom, ...(kind ? { selected } : {}) }); }
+    // A stock POV note can be selected implicitly before its library has ever been saved.
+    else if (kind && rows.some(row => row.builtin && row.id === selected)) await update({ selected, custom });
   }
 
   /** 프리셋으로 저장: the same name overwrites that preset, a new name makes one. 직접 입력 is left alone. */
   async function savePreset(second = false): Promise<string> {
     const name = String((second ? local.noteName2 : local.noteName) || '').replace(/\s+/g, ' ').trim().slice(0, 80);
     if (!name) throw new Error('프리셋 이름을 적어 주세요');
-    const saved = ((await ask<Listing>(PRESETS)).items || []).filter(row => !row.builtin);
+    const saved = (await latestItems()).filter(row => !row.builtin);
     const existing = saved.find(row => row.name === name);
     const id = existing?.id || globalThis.crypto?.randomUUID?.() || `note-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const row = { id, name, text: String((second ? local.noteSecond : prompts?.[note]) ?? '') };
     const next = existing ? saved.map(item => (item.id === id ? row : item)) : [...saved, row];
-    take(await ask<Listing>(PRESETS, { items: next, ...(second ? { second: { selected: id } } : { selected: id }) }));
+    take(await update({ items: next, ...(second ? { second: { selected: id } } : { selected: id }) }));
     return existing ? `「${name}」에 덮어썼어요` : `「${name}」로 저장했어요`;
   }
 
@@ -123,8 +134,8 @@ function editor(lite: boolean) {
   /** 이 프리셋 삭제: the note goes back to 직접 입력, which was kept as it was. */
   async function deletePreset(second = false): Promise<void> {
     const id = presetNow(second);
-    const latest = (await ask<Listing>(PRESETS)).items || [];
-    take(await ask<Listing>(PRESETS, { items: latest.filter(row => !row.builtin && row.id !== id) }));
+    const latest = await latestItems();
+    take(await update({ items: latest.filter(row => !row.builtin && row.id !== id) }));
   }
 
   function changedExample(second = false): AuthorNotePreset | undefined {
@@ -134,7 +145,7 @@ function editor(lite: boolean) {
   function canRestorePrompts(): boolean {
     if (!prompts || restoring) return false;
     for (const [key, text] of defaults) if (key.startsWith('lite_') === lite && differs(prompts[key], text)) return true;
-    return !!changedExample() || !!changedExample(true);
+    return !!changedExample() || !!changedExample(true) || (lite && !!pov.changedExample());
   }
 
   async function resetAllPrompts(): Promise<void> {
@@ -145,24 +156,30 @@ function editor(lite: boolean) {
         if (key.startsWith('lite_') === lite && differs(prompts?.[key], text)) await resetPrompt(key);
       }
       // The selected example has its own original, distinct from the shipped author_note.
+      if (lite && pov.changedExample()) await pov.pickPreset(pov.presetNow());
       const example = changedExample();
       if (changedExample(true)) await pickPreset(selected2, true);
       if (example && !await write('prm:' + note, example.text)) throw new Error('예제를 되돌리지 못했어요');
     } finally { restoring = false; }
   }
 
-  return {local, take, presetOptions, presetNow, pickPreset, noteTyped, savePreset, presetDeletable, deletePreset, canRestorePrompts, resetAllPrompts};
+  return {local, take, changedExample, presetOptions, presetNow, pickPreset, noteTyped, savePreset, presetDeletable, deletePreset, canRestorePrompts, resetAllPrompts};
 }
 
 const full = editor(false), lite = editor(true);
-const active = () => read('card.lite_mode') === true ? lite : full;
-export const presetOptions = () => active().presetOptions();
-export const presetNow = (second = false) => active().presetNow(second);
-export const pickPreset = (id: string, second = false) => active().pickPreset(id, second);
-export const noteTyped = (text: string, second = false) => active().noteTyped(text, second);
-export const savePreset = (second = false) => active().savePreset(second);
-export const presetDeletable = (second = false) => active().presetDeletable(second);
-export const deletePreset = (second = false) => active().deletePreset(second);
+const comic = editor(true, 'comic'), pov = editor(true, 'pov');
+function active(key?: unknown) {
+  if (key === 'prm:lite_comic_author_note' || key === 'liteNoteComicEdit') return comic;
+  if (key === 'prm:lite_pov_author_note' || key === 'liteNotePovEdit') return pov;
+  return read('card.lite_mode') === true ? lite : full;
+}
+export const presetOptions = (key?: unknown) => active(key).presetOptions();
+export const presetNow = (second = false, key?: string) => active(key).presetNow(second);
+export const pickPreset = (id: string, second = false, key?: string) => active(key).pickPreset(id, second);
+export const noteTyped = (text: string, second = false, key?: string) => active(key).noteTyped(text, second);
+export const savePreset = (second = false, key?: string) => active(key).savePreset(second);
+export const presetDeletable = (second = false, key?: string) => active(key).presetDeletable(second);
+export const deletePreset = (second = false, key?: string) => active(key).deletePreset(second);
 export const canRestorePrompts = () => active().canRestorePrompts();
 export const resetAllPrompts = () => active().resetAllPrompts();
 
@@ -188,6 +205,8 @@ export async function loadNotes(changed: () => void): Promise<void> {
     prompts = Object.fromEntries((texts.prompts || []).map(row => [row.key, row.text]));
     full.take(listing);
     lite.take(liteListing);
+    comic.take(liteListing.comic || {});
+    pov.take(liteListing.pov || {});
     changed();
   } catch { /* the rows stay empty; the next opening asks again */ }
 }

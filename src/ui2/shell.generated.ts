@@ -2665,7 +2665,23 @@ for (const sec of AREAS.notes.sections) for (const group of ['rows', 'adv']) {
   if (!sec[group]) continue;
   sec[group] = sec[group].flatMap(row => {
     const pair = liteSlots[row.slot];
-    if (pair) return [{...row, liteOnly:false}, {...row, liteOnly:true, id:pair[0], slot:'prm:'+pair[1], n:row.n+' (Lite)'}];
+    if (pair) {
+      const [id, prompt] = pair;
+      const next = {...row, liteOnly:true, id, slot:'prm:'+prompt, n:row.n+' (Lite)'};
+      if (prompt.endsWith('_author_note')) {
+        // Share choices within this picker and its sheet, independently of the main notes.
+        const pick = { id, key:next.slot, v:'custom', o:[['custom','직접 입력']], special:'notePreset' };
+        Object.assign(next, pick, { k:'pick', open:id+'Edit' });
+        const template = SHEETS.noteEdit;
+        const [select, name, body] = template.sections[0].rows;
+        SHEETS[next.open] = {...template, name:next.n, title:()=>next.n, sections:[{t:'내용',rows:[
+          {...select, ...pick},
+          {...name, key:'ui:'+id+'Name'},
+          {...body, key:next.slot},
+        ]}]};
+      }
+      return [{...row, liteOnly:false}, next];
+    }
     if (['prm:lore_inject', 'prm:appearance_inject'].includes(row.slot)) row.liteOnly = false;
     return [row];
   });
@@ -2676,7 +2692,7 @@ function modeRow(row) {
   if (row.restorePrompts || /^note(Chat|Bot)?Main2?$/.test(row.id)) return {...row, n:row.n+' (Lite)'};
   if (row.link?.from === 'noteComic' || row.link?.from === 'notePov') {
     const from = row.link.from === 'noteComic' ? 'liteNoteComic' : 'liteNotePov';
-    return {...row, link:{...row.link, from, arg:R[from].n}};
+    return {...row, link:{...row.link, from, open:from+'Edit', arg:R[from].n}};
   }
   return row;
 }

@@ -317,7 +317,7 @@ const HOOKS = {
       if (row.special === 'rate') row.o = rateOptions();
       if (row.special === 'bundle') row.o = bundleOptions();
       // Every place that shows the note picker shares one list of choices: it is refilled in place.
-      if (row.special === 'notePreset' && row.o) row.o.splice(0, row.o.length, ...presetOptions());
+      if (row.special === 'notePreset' && row.o) row.o.splice(0, row.o.length, ...presetOptions(row.key));
       if (row.special === 'secretText') row.ph = (String(whole.key).includes(':') ? read(String(whole.key)) : read(`${String(whole.key).replace(/_json$/, '')}_configured`)) ? '넣어 둔 것이 있어요 · 새로 붙여 넣으면 바뀌어요' : '붙여 넣기';
       V[row.id] = shown(whole);
     }

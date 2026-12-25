@@ -411,10 +411,45 @@ test('Lite picker, scoped reset and chat overrides stay independent after switch
     await api.setPrompt('author_note','FULL');
     await api.setPrompt('global_author_note','SHARED');
     await api.setPrompt('lite_tagger','OVERRIDE');
+    await api.setPrompt('lite_pov_author_note','my POV');
     await notes.loadNotes(()=>{});
     lite=true;
     assert.ok(notes.presetOptions().some(([id])=>id==='example-lite-quality'));
     assert.ok(!notes.presetOptions().some(([id])=>id==='example-quality'));
+    const pov='prm:lite_pov_author_note', comic='prm:lite_comic_author_note';
+    const stock=notes.presetOptions(pov).find(([id])=>id.startsWith('example-'));
+    assert.ok(stock && !notes.presetOptions(comic).some(([id])=>id===stock[0]));
+    await notes.pickPreset(stock[0],false,pov);
+    assert.equal(api.read(pov),api.promptText('lite_pov_author_note'));
+    await notes.noteTyped('edited example',false,pov);
+    await notes.loadNotes(()=>{});
+    assert.equal(notes.presetNow(false,pov),stock[0]);
+    await notes.resetAllPrompts();
+    assert.equal(api.read(pov),api.promptText('lite_pov_author_note'));
+    await notes.loadNotes(()=>{});
+    await notes.pickPreset('custom',false,pov);
+    assert.equal(api.read(pov),'my POV');
+    for(const [key,sheet,text] of [[comic,'liteNoteComic','my comic'],[pov,'liteNotePov','my POV']]){
+      await notes.noteTyped(text,false,key);
+      await api.write('ui:'+sheet+'Name','same');
+      await notes.savePreset(false,sheet+'Edit');
+      await notes.noteTyped(text+' saved',false,key);
+      await notes.savePreset(false,sheet+'Edit');
+      assert.equal(notes.presetOptions(key).filter(([,name])=>name.includes('same')).length,1);
+    }
+    const backup=await api.exportAuthorNotePresets();
+    await notes.deletePreset(false,'liteNotePovEdit');
+    assert.equal(await api.getPrompt('lite_pov_author_note'),'my POV');
+    assert.equal(await api.getPrompt('lite_comic_author_note'),'my comic saved');
+    await api.restoreAuthorNotePresets(backup);
+    await notes.loadNotes(()=>{});
+    for(const [key,expected] of [[comic,'my comic saved'],[pov,'my POV saved']]){
+      const id=notes.presetNow(false,key);
+      assert.notEqual(id,'custom');
+      await notes.pickPreset(id,false,key);
+      assert.equal(api.read(key),expected);
+    }
+    assert.ok(!notes.presetOptions().some(([,name])=>name.includes('same')));
     await notes.noteTyped('LITE');
     await notes.noteTyped('SECOND',true);
     await api.write('ui:noteName2','lite preset');
