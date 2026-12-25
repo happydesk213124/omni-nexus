@@ -16,6 +16,8 @@
   "card": {
     "power": true,
     "lite_mode": false,
+    "state_memory": false,
+    "lite_state_memory": true,
     "execute": "auto",
     "mode": "illustration",
     "image_min": 3,

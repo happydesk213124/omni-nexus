@@ -31,7 +31,7 @@ for (const inline of [false,true]) test('Lite wardrobe carries a new costume and
   Object.assign(card,{lite_mode:true,costume:true,underwear_enabled:true,stream_inline_tags:inline,stream_fill_looks:false,stream_roster_all:true});
   await f.api.upsertCharacter('c',{name:'Mira',age:'30',appearance:'green eyes',attire:'white shirt',
     costumes:[{name:'default',attire:'white shirt'},{name:'garden',attire:'[base], apron',note:'gardening'}]});
-  const actor={name:'Mira',costume:'office',wear_state:'top_torn',underwear:'top_half,bottom',tags:'woman, blue coat'};
+  const actor={name:'Mira',state:['+ponytail','+tanned 260512'],costume:'office',wear_state:'top_torn',underwear:'top_half,bottom',tags:'woman, blue coat'};
   const shot={main:'office',line:1,characters:[actor]};
   const tagged={new_costumes:[{name:'Mira',costumes:[{name:'office',attire:'blue coat',underwear_top:'gray bra',underwear_bottom:'shorts'}]}],scenes:[{shots:[shot]}]};
   f.host.setLlmReply(JSON.stringify(tagged));
@@ -44,6 +44,7 @@ for (const inline of [false,true]) test('Lite wardrobe carries a new costume and
     (await f.api.buildTaggerMessages({...f.request,chat_id:chatId,assistant_text:story})).map(m=>m.content).join('\n'),
   ];
   for (const prompt of await next('chat','Mira walks home.')) {
+    assert.match(prompt,/Mira.*ponytail, tanned 260512/);
     const active=prompt.split('\n').find(line=>line.startsWith('Mira|'));
     assert.match(active,/office\[2\].*blue coat.*\|top_torn\|gray bra\|shorts\|top_half,bottom/,active);
     assert.match(prompt,/default\[0\].*white shirt/);
@@ -55,7 +56,7 @@ for (const inline of [false,true]) test('Lite wardrobe carries a new costume and
   for (const prompt of await next('chat','Mira returns.'))
     assert.match(prompt,/office\[2\].*\|top_torn\|gray bra\|shorts\|top_half,bottom/);
   for (const prompt of await next('other','Mira arrives.')) {
-    assert.doesNotMatch(prompt,/top_torn\|gray bra\|shorts\|top_half,bottom/);
+    assert.doesNotMatch(prompt,/tanned 260512|top_torn\|gray bra\|shorts\|top_half,bottom/);
   }
   await save({wear_state:'clothed'});
   for (const prompt of await next('chat','Mira gets dressed.'))
@@ -1810,3 +1811,43 @@ for (const last of ['none', 'top_torn,bottom_half']) {
     assert.equal(note.wear[person.id].underwear, last);
   });
 }
+
+test('character states persist by chat, change in order and follow the active mode independently', async()=>{
+  const f=await fixture(), a=f.api, card=a.getConfig().card;
+  const id='risu_'+sessionIdHash('c|chat');
+  await a.upsertCharacter('c',{name:'Mira',age:'30',hair_color:'black hair',hair_style:'hair down'});
+  const roster=await a.listCharacters('c'), mira=roster.find(c=>c.name==='Mira');
+  const prompt=async()=> (await a.buildTaggerMessages({...f.request,assistant_text:'Mira waves.'})).map(m=>m.content).join('\n');
+  const stream=()=>a.inlineTagState({sessionId:'session',characterId:'c',chatId:'chat',recent:['Mira waves.']});
+  const save=(state,revision=a.sessionOutfitRevision(id))=>a.persistSessionOutfits(id,[{characters:[{name:'Mira',state}]}],roster,revision);
+  const current=async()=> (await a.getSessionAuthorNote(id)).states?.[mira.id]?.text;
+  assert.equal(card.state_memory,false);
+  assert.equal(card.lite_state_memory,true);
+  await save(['+tanned']);
+  assert.equal(await current(),undefined);
+  card.lite_mode=true;
+  await save(['+ponytail','+tanned 260512']);
+  await save(['+PONYTAIL']);
+  assert.equal(await current(),'ponytail, tanned 260512');
+  assert.equal((await a.getSessionAuthorNote('other')).states,undefined);
+  for(const msg of [await prompt(),await stream()]) assert.match(msg,/Mira.*ponytail, tanned 260512/);
+  assert.match(await a.inlineTagRules(),/characters\[\]\.state/);
+  card.lite_state_memory=false;
+  await save(['-tanned']);
+  assert.doesNotMatch(await prompt(),/characters\[\]\.state|tanned 260512/);
+  assert.doesNotMatch(await stream(),/tanned 260512/);
+  card.lite_mode=false;
+  card.state_memory=true;
+  assert.match(await prompt(),/tanned 260512/);
+  assert.match(await a.inlineTagRules(),/characters\[\]\.state/);
+  await a.persistSessionOutfits(id,[{comic_page:{slots:[{name:'Mira',state:['-tanned','+wet hair']},{name:'Mira',state:['-ponytail']}]}}],roster,a.sessionOutfitRevision(id));
+  assert.equal(await current(),'wet hair');
+  const revision=a.sessionOutfitRevision(id);
+  const edit=text=>a.setSessionAuthorNote(id,{character_state:{id:mira.id,name:mira.name,text}});
+  await edit('braid, glasses');
+  await save(['+hat'],revision);
+  assert.equal(await current(),'braid, glasses');
+  await edit('');
+  assert.equal(await current(),undefined);
+  assert.equal((await a.listCharacters('c')).find(c=>c.id===mira.id).hair_style,'hair down');
+});

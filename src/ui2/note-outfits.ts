@@ -116,7 +116,7 @@ export function noteOutfitsBody(field: Record<string, unknown>): string {
   switchVisible = field.underwearEnabled === true && !!one?.inner;
   if (!switchVisible) innerSelected = false;
   // A column the sheet's height at least: a short list leaves the bar at the foot, not under the last row mid-sheet.
-  return `<div style="min-height:100%;display:flex;flex-direction:column"><p class="hint" style="margin:0 4px 10px">이 채팅에서 각자 입은 옷과 옷 상태예요. 누르면 아래에서 바꾸고, 한 번 더 누르면 캐릭터를 수정해요.</p>${box}${none}${rows ? `<div class="grid notegrid">${rows}</div>` : ''}${one ? barHtml(one) : ''}</div>`;
+  return `<div style="min-height:100%;display:flex;flex-direction:column"><p class="hint" style="margin:0 4px 10px">이 채팅에서 각자 입은 옷과 옷 상태예요. 누르면 아래에서 바꾸고, 한 번 더 누르면 캐릭터를 수정해요.</p>${box}${none}${rows ? `<div class="grid notegrid">${rows}</div>` : ''}${one ? barHtml(one, field.stateMemory === true) : ''}</div>`;
 }
 
 /** The bar's costume choice (a tile) and its state of dress (a chip), as the window's `changed` would hear them. */
@@ -133,7 +133,7 @@ const CHIPS: [WearHalf, string][] = [['on', '입음'], ['half', '풀어짐'], ['
  * 풀어짐 · 벗음 · 찢어짐). The picture opens the costumes as picture tiles over the bar, a scroll of their own, one tap
  * to wear one. Each is saved as it is chosen. It folded open under the row before and pushed the list down.
  */
-function barHtml(one: OutfitPerson): string {
+function barHtml(one: OutfitPerson, stateEnabled: boolean): string {
   const index = Math.max(0, one.costumes.findIndex(look => look.name === one.costume));
   const face = lookOf(one, index);
   const inner = innerSelected ? one.inner : undefined;
@@ -159,13 +159,28 @@ function barHtml(one: OutfitPerson): string {
   </button>` : '';
   sliding = false;
   const acts = `<div class="nbacts"><b>${esc(one.name)}${one.global ? ' · 전역' : ''}</b>${toggle}<button class="btn sm pri" data-act="노트 인물 수정">수정</button><button class="btn sm bad" data-act="노트 인물 삭제">삭제</button></div>`;
-  return `<div class="libbar notebar">${costumes}${acts}`
+  const state = stateEnabled ? `<label class="nbstate">상태<input data-in="noteState:${esc(one.id)}" data-tags="1" aria-label="${esc(one.name)} 상태" placeholder="예: ponytail, tanned · 쉼표로 구분" value="${esc(one.stateText)}"></label>` : '';
+  return `<div class="libbar notebar">${costumes}${acts}${state}`
     + `<button class="nbpick" data-act="노트 옷 고르기" aria-label="옷 고르기" aria-expanded="${pickingCostume}"${face ? ` style="background-image:url('${esc(face)}')"` : ''}><em>${pickingCostume ? '▾' : '▴'}</em><span>${esc(costumeName(one.costume, index))}</span></button>`
     + `<div class="nbhalves">${half('위', 'top')}${half('아래', 'bottom')}</div></div>`;
 }
 
 /** A choice of the bar: saved for the picked person at once. True when it was one of its own. */
 export function noteOutfitsChange(id: string, value: unknown, toast: (text: string) => void): boolean {
+  if (id.startsWith('noteState:')) {
+    const person = people.find(p => p.id === id.slice('noteState:'.length));
+    if (!person) return true;
+    const text = String(value ?? '').split(/[,，、]/).map(v => v.trim()).filter(Boolean).join(', ');
+    const before = person.stateText;
+    if (text === (before ?? '')) return true;
+    person.stateText = text;
+    void setOutfit(person, { stateText: text }).catch(error => {
+      if (person.stateText === text) person.stateText = before;
+      toast(String((error as Error)?.message || error).slice(0, 140));
+      changed();
+    });
+    return true;
+  }
   if (id !== NOTE_COSTUME_FIELD && id !== NOTE_WEAR_FIELD) return false;
   const one = people.find(person => person.id === chosen);
   if (!one) return true;

@@ -1,3 +1,4 @@
+import { stateGuidance } from '../character/state-memory';
 import type { CardSettings, CharacterRecord, TaggedShot } from '../../core/types';
 import { costumeCatalog, resolveCostumeFields } from '../character/costume';
 import { activePovShare } from '../character/pov-share';
@@ -7,6 +8,7 @@ export function liteRules(card: CardSettings, min: number, max: number, inline: 
   const pov = activePovShare(card);
   return [
     texts.tagger,
+    stateGuidance(card),
     inline ? '' : 'Raw JSON {"scenes":[{"shots":[...]}]}. Place '+min+'–'+max+' shots at relevant L numbers using line.',
     texts.format, 'Max '+characterMaxLimit(card)+' slots per image.',
     'Register new people once in '+(inline?'their first block':'root')+' new_characters: [{name,aliases[],gender,hair_color,hair_style,eye_color,age,height,appearance,face,upper_body,lower_body,hands,attire,bottoms,shoes,accessories'+(card.underwear_enabled?',underwear_top,underwear_bottom':'')+'}]. Stable details only.',

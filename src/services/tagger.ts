@@ -1,3 +1,4 @@
+import { stateGuidance } from '../domain/character/state-memory';
 import { underwearLabel, underwearPrompt } from '../domain/character/underwear';
 import { folderListForLlm } from './folders';
 import { characterFolderNote } from '../domain/character/create';
@@ -626,6 +627,7 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
     comicGenOn(card) ? comicKindHowTo(card.comic_gen_ratio, card.comic_aspect, withMain, inline) : '',
     comicPack,
     withMain ? comicNaturalInstruction(card.comic_natural_supplement === true) : '',
+    stateGuidance(card),
     assetHow,
     placement,
   ].filter(Boolean).join('\n\n');

@@ -1,3 +1,4 @@
+import { stateChanges } from '../domain/character/state-memory';
 import { parseUnderwear } from '../domain/character/underwear';
 import type { JobRequest, TaggerResult } from '../core/types';
 import { cleanText } from '../core/util/text';
@@ -17,7 +18,7 @@ import { cleanLocationTags } from '../domain/tagging/location';
  * whole-chat write mid-reply can put back an older text). Blocks are recorded when
  * their jobs are created and read by block number, never in the order images finish.
  */
-export interface StreamOutfit { name: string; wear?: WearState; underwear?: string; costume?: unknown }
+export interface StreamOutfit { name: string; state?: string[]; wear?: WearState; underwear?: string; costume?: unknown }
 /** A block's roster write: later blocks read the roster only once it is done. */
 type Gate = { creates: boolean; done: Promise<void>; open: () => void };
 type Reply = { blocks: Map<number, StreamOutfit[]>; places: Map<number, string>; gates: Map<number, Gate>; saved: string };
@@ -46,7 +47,8 @@ export function statedOutfits(tagged: TaggerResult | null | undefined): StreamOu
     const wear = parseWearState(ch.wear_state) || (legacy ? parseWearState(ch.nude) || 'clothed' : null);
     const underwear = parseUnderwear(ch.underwear);
     const costume = costumePickReadable(ch.costume) ? ch.costume : undefined;
-    if (wear || underwear || costume !== undefined) out.push({ name, ...(underwear ? { underwear } : {}), ...(wear ? { wear } : {}), ...(costume !== undefined ? { costume } : {}) });
+    const state = stateChanges(ch.state);
+    if (state.length || wear || underwear || costume !== undefined) out.push({ name, ...(state.length ? { state } : {}), ...(underwear ? { underwear } : {}), ...(wear ? { wear } : {}), ...(costume !== undefined ? { costume } : {}) });
   }
   return out;
 }
@@ -113,7 +115,8 @@ export function outfitsFromRequest(raw: unknown): StreamOutfit[][] {
     const name = cleanText(r?.name, 200), wear = parseWearState(r?.wear);
     const underwear = parseUnderwear(r?.underwear);
     const costume = costumePickReadable(r?.costume) ? r!.costume : undefined;
-    return name && (wear || underwear || costume !== undefined) ? [{ name, ...(underwear ? { underwear } : {}), ...(wear ? { wear } : {}), ...(costume !== undefined ? { costume } : {}) }] : [];
+    const state = stateChanges(r?.state);
+    return name && (state.length || wear || underwear || costume !== undefined) ? [{ name, ...(state.length ? { state } : {}), ...(underwear ? { underwear } : {}), ...(wear ? { wear } : {}), ...(costume !== undefined ? { costume } : {}) }] : [];
   }));
 }
 

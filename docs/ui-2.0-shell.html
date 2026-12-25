@@ -641,6 +641,8 @@ button.tchip.add { gap: 4px; padding: 0 13px 0 10px; border-style: dashed; color
    tiles that come up over it. Not the selection bar's sideways scroll: it would cut off the tiles above it. */
 .libbar.notebar { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; overflow: visible; margin-top: auto; }
 /* 수정 · 삭제 over the picture and the chips, the person's name beside them (a picked character's bar in the list) */
+.notebar .nbstate { flex: 1 0 100%; display: flex; gap: 10px; align-items: center; padding: 8px 10px; min-width: 0; box-sizing: border-box; background: var(--panel-2); color: var(--mute); font-size: var(--f-s); border-radius: 10px; }
+.notebar .nbstate input { flex: 1; min-width: 0; width: 0; padding: 3px; border: none; background: transparent; color: var(--text); font: inherit; }
 .notebar .nbacts { flex: 1 0 100%; display: flex; align-items: center; gap: 6px; }
 .notebar .nbacts b { flex: 1 1 auto; min-width: 0; padding: 0 4px; font-size: var(--f-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .notebar .nbacts .btn { flex: 0 0 auto; min-width: 72px; justify-content: center; }
@@ -1079,6 +1081,7 @@ AREAS.draw = { name: '그림', sections: [
     { n: '키(신장)', k: 'sw', v: true, old: '캐릭터 키 넣기' },
     { n: '나이', k: 'sw', v: true, old: '캐릭터 나이 넣기' },
     { n: '누굴 보는지', k: 'sw', v: false, say: '켜면 인물마다 look에 상대 이름을 받아 같은 컷에 보이는 머리색과 성별로 시선 태그를 만들어요. 끄면 action에 looking at another처럼 짧게 적어요.' },
+    { id: 'stateMemory', n: '캐릭터 상태 기억', k: 'sw', v: false, say: '이 채팅에서 바뀐 머리 모양이나 피부색 등을 기억해요. 이 채팅 노트 › 인물에서 수정할 수 있어요. 일반과 Lite에서 따로 켜고 끌 수 있어요.' },
     { id: 'underwearEnabled', n: '속옷 사용', k: 'sw', v: false, info: 'underwear' },
     { n: '화면에 보이는 것만', k: 'sw', v: true, info: 'frame', old: '구도에 맞는 태그만' },
     { n: '인물 자리 정하기', k: 'sw', v: true, info: 'coords', old: 'NAI 위치 좌표' },
@@ -2800,6 +2803,7 @@ const BIND = [
   ['draw/그림에 적을 것/키(신장)', 'card.character_height', { v: true }],
   ['draw/그림에 적을 것/나이', 'card.character_age', { v: true }],
   ['draw/그림에 적을 것/누굴 보는지', 'card.look_key', { v: false }],
+  ['#stateMemory', ['card.state_memory', 'card.lite_state_memory'], { v: false, special: 'stateMemory' }],
   ['draw/그림에 적을 것/속옷 사용', 'card.underwear_enabled', { v: false }],
   ['draw/그림에 적을 것/화면에 보이는 것만', 'card.frame_tags', { v: true }],
   ['draw/그림에 적을 것/인물 자리 정하기', 'card.nai_use_coords', { v: true }],

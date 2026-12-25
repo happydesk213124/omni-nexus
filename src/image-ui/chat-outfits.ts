@@ -16,11 +16,12 @@ import { parseSessionCostumes, parseSessionWear } from '../domain/tagging/sessio
  * more: `wearChoices` says which halves can be chosen.
  */
 type Ask = (path: string, body?: unknown, timeout?: number) => Promise<unknown>;
-interface Note { ok?: boolean; error?: { message?: string }; wear?: unknown; costumes?: unknown }
+interface Note { states?: Record<string, {text:string}>; ok?: boolean; error?: { message?: string }; wear?: unknown; costumes?: unknown }
 interface Roster { characters?: CharacterRecord[]; global?: CharacterRecord[] }
 
 export interface OutfitCostume { name: string; note: string; picture: string }
 export interface OutfitPerson extends CharacterNames {
+  stateText?: string;
   id: string; scope: string; global: boolean;
   inner?: { registered: Record<keyof Wear, boolean>; worn: Wear };
   costumes: OutfitCostume[]; costume: string; wear: WearState; clothedOnly: boolean; picture: string;
@@ -81,6 +82,7 @@ export async function readOutfits(): Promise<{ sid: string; people: OutfitPerson
       people.push({ inner, id, name: String(row.name), aliases: row.aliases,
         surname: row.surname, surname_variants: row.surname_variants,
         given_name: row.given_name, given_name_variants: row.given_name_variants,
+        ...(note.states?.[id]?.text ? {stateText: note.states[id]!.text} : {}),
         scope: String((row as { scope?: unknown }).scope || ''), global, costumes, costume, clothedOnly,
         wear: clothedOnly && !isDressed(wear) ? 'clothed' : wear, picture: costumes[index]?.picture || costumes[0]?.picture || '' });
     }
@@ -92,10 +94,11 @@ export async function readOutfits(): Promise<{ sid: string; people: OutfitPerson
 export const wearChoices = (person: OutfitPerson): { half: boolean; off: boolean } => (person.clothedOnly ? { half: false, off: false } : { half: true, off: true });
 
 /** A person's costume or state of dress for the open chat. The whole of each map goes, as the note keeps them. */
-export async function setOutfit(person: OutfitPerson, change: { costume?: string; wear?: Partial<Wear>; underwear?: Wear }): Promise<void> {
+export async function setOutfit(person: OutfitPerson, change: { stateText?: string; costume?: string; wear?: Partial<Wear>; underwear?: Wear }): Promise<void> {
   const { session_id: sid } = openChat();
   if (!sid || sid !== held.sid) throw new Error('채팅이 바뀌었어요 · 다시 열어 주세요');
   const body: Record<string, unknown> = { session_id: sid };
+  if (change.stateText !== undefined) body.character_state = { id: person.id, name: person.name, text: change.stateText };
   if (change.costume !== undefined) {
     // The scope is the roster row's own, as the 1.x note wrote it (the backend tells a shared person from this bot's by it).
     held.costumes = { ...held.costumes, [person.id]: { name: person.name, scope: person.scope, costume: change.costume } };

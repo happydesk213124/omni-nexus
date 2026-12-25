@@ -419,6 +419,8 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
     return raw === true || raw === 'true' || raw === 1 || raw === '1' || raw === 'on';
   };
   card.lite_mode = flagOn(card.lite_mode, false);
+  card.state_memory = flagOn(card.state_memory, false);
+  card.lite_state_memory = flagOn(card.lite_state_memory, true);
   card.underwear_enabled = flagOn(card.underwear_enabled, false);
   card.look_key = flagOn(card.look_key, false);
   card.nai5_first = flagOn(card.nai5_first, false);

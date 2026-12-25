@@ -46,8 +46,9 @@ export interface ShellRow {
   max?: number;
 }
 type Special = 'theme' | 'doneSound' | 'personTag' | 'comicShare' | 'povShare' | 'family' | 'size' | 'orient' | 'globalRef' | 'keys' | 'key' | 'llmSource' | 'llmProvider' | 'secretText'
-  | 'ttsPower' | 'rate' | 'rates' | 'narrVol' | 'tags' | 'showName' | 'trProvider' | 'trLang' | 'slots' | 'twoFlags' | 'placeModule' | 'faceTag' | 'faceWords' | 'orOwn' | 'jevSite' | 'embedSite' | 'deeplPlan' | 'notePreset' | 'noteText' | 'bundle' | 'clipFolder' | 'termSfx' | 'costume' | 'pick' | 'refParts' | 'assetTags' | 'assetInline' | 'naiVer' | 'aspect';
+  | 'ttsPower' | 'rate' | 'rates' | 'narrVol' | 'tags' | 'showName' | 'trProvider' | 'trLang' | 'slots' | 'stateMemory' | 'twoFlags' | 'placeModule' | 'faceTag' | 'faceWords' | 'orOwn' | 'jevSite' | 'embedSite' | 'deeplPlan' | 'notePreset' | 'noteText' | 'bundle' | 'clipFolder' | 'termSfx' | 'costume' | 'pick' | 'refParts' | 'assetTags' | 'assetInline' | 'naiVer' | 'aspect';
 
+const stateKey = (row: ShellRow) => (row.key as [string, string])[read('card.lite_mode') === true ? 1 : 0];
 const VALUE_KINDS = new Set(['sw', 'seg', 'togs', 'sel', 'num', 'range', 'pct', 'text', 'area', 'tint', 'key']);
 /** A row that holds a value but names no setting yet: drawn, and plainly not live. */
 export const locked = (row: ShellRow): boolean => VALUE_KINDS.has(row.k) && !row.key;
@@ -142,6 +143,7 @@ const READ: Record<Special, (row: ShellRow) => unknown> = {
   trLang: () => { const code = String(read('tts:translation.language') || 'ja'); return !ownLang && ['ja', 'en'].includes(code) ? code : 'custom'; },
   slots: () => Number(read(slotsPath()) ?? 1),
   // Two switches of 1.x (보던 곳, 화면 가운데) as one choice: neither, either, or both.
+  stateMemory: row => read(stateKey(row)) ?? (read('card.lite_mode') === true),
   twoFlags: row => { const [first, second] = row.key as [string, string]; const a = read(first) === true, b = read(second) === true; return a && b ? 'b' : a ? 'l' : b ? 'c' : '0'; },
   placeModule: () => read('view:placeModule') === true,
   // A face's own tags where the reader wrote some; blank means the built-in ones (the row's grey text).
@@ -234,6 +236,7 @@ const WRITE: Record<Special, (value: unknown, row: ShellRow) => Record<string, u
     // Fish also has a number for lines made in the background, never above the number made at once.
     return { [path]: slots, ...(path === 'tts:concurrency' && Number(read('tts:background') ?? 0) > slots ? { 'tts:background': slots } : {}) };
   },
+  stateMemory: (value, row) => ({ [stateKey(row)]: !!value }),
   twoFlags: (value, row) => { const [first, second] = row.key as [string, string]; return { [first]: value === 'l' || value === 'b', [second]: value === 'c' || value === 'b' }; },
   placeModule: () => ({}),
   orOwn: (value, row) => { if (value === 'custom') { ownSize.add(row.id); return {}; } ownSize.delete(row.id); return { [one(row)]: value }; },

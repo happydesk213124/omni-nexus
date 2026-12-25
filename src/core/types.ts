@@ -73,6 +73,8 @@ export interface CardSettings {
   image_analysis_separate?: boolean;
   power: boolean;
   lite_mode?: boolean;
+  state_memory?: boolean;
+  lite_state_memory?: boolean;
   execute: ExecuteMode;
   mode: CardMode;
   image_min: number;
@@ -645,6 +647,7 @@ export interface ShotCharacterFields {
    */
   wear_state?: string;
   underwear?: string;
+  state?: string[] | string;
   /** @deprecated prefer wear_state; still read when wear_state is omitted. */
   nude?: boolean | string | number;
   /** The viewpoint person of a pov shot: what shows of them. */

@@ -1,3 +1,4 @@
+import { applyStates, remembersState, setState, stateChanges, stateReference } from '../domain/character/state-memory';
 import { advanceLayer, hasUnderwear } from '../domain/character/underwear';
 import { getConfig } from './context';
 import { characterIdForNoteSession, queueChatNote, readChatNote, writeChatNote } from '../storage/chat-session-store';
@@ -114,7 +115,8 @@ export async function sessionAuthorNoteParts(sessionId: unknown, outfits: { rost
       { skip: new Set((outfits.listed ?? []).map(row => cleanText(row.id, 200)).filter(Boolean)), isDefault });
     // The bot's note goes first: the session's own, after it, wins where they disagree.
     const bot = await characterNoteLlmContent(await characterIdForNoteSession(id).catch(() => ''));
-    return { notes: [bot, sys].filter(Boolean).join('\n\n'), worn: ref };
+    const states = remembersState(getConfig().card) ? stateReference(parseSessionAuthorNote(note).states) : '';
+    return { notes: [bot, sys].filter(Boolean).join('\n\n'), worn: [ref, states].filter(Boolean).join('\n') };
   } catch {
     return { notes: '', worn: '' };
   }
@@ -148,6 +150,12 @@ async function setSessionAuthorNoteUnlocked(
   for (const key of ['prefix', 'suffix', 'preset_id', 'location', 'main_note', 'main_note2', 'lite_main_note', 'lite_main_note2']) {
     if (rec[key] != null) patch[key] = rec[key];
   }
+  if (rec.character_state && typeof rec.character_state === 'object') {
+    const edit = rec.character_state as Record<string, unknown>;
+    const states = parseSessionAuthorNote(await readChatNote(id)).states ?? {};
+    setState(states, cleanText(edit.id, 200), cleanText(edit.name, 200), edit.text);
+    patch.states = states;
+  }
   if (rec.wear != null) {
     const entries = parseSessionWear(rec.wear);
     patch.wear = Object.fromEntries(entries.map((e) => [e.id, { name: e.name, wear: e.wear, ...(e.underwear ? { underwear: e.underwear } : {}) }]));
@@ -162,11 +170,11 @@ async function setSessionAuthorNoteUnlocked(
   for (const key of Object.keys(patch)) {
     // wear is already a validated id→{name, wear} map, not text — cleanText
     // would stringify it into oblivion.
-    if (key === 'wear' || key === 'costumes') continue;
+    if (key === 'wear' || key === 'costumes' || key === 'states') continue;
     patch[key] = cleanText(patch[key], key === 'location' ? 800 : key === 'preset_id' || key === 'main_note' || key === 'main_note2' || key === 'lite_main_note' || key === 'lite_main_note2' ? 80 : 8000);
   }
   const next = parseSessionAuthorNote(await writeChatNote(id, patch));
-  if (rec.wear != null || rec.costumes != null) outfitRevisions.set(id, sessionOutfitRevision(id) + 1);
+  if (rec.wear != null || rec.costumes != null || patch.states) outfitRevisions.set(id, sessionOutfitRevision(id) + 1);
   const { prefix, suffix } = next;
   // Same omission as GET: no wear key when nothing is remembered.
   const { wear: _worn, ...rest } = next;
@@ -288,10 +296,27 @@ export function persistSessionOutfits(id: string, shots: Array<{characters?: unk
     const wear = Object.fromEntries(old.wear.map(e => [e.id, { name: e.name, wear: e.wear, ...(e.underwear ? { underwear: e.underwear } : {}) }]));
     const costumes = Object.fromEntries((old.costumes || []).map(e => [e.id, { name: e.name, scope: e.scope, costume: e.costume }]));
     const card = getConfig().card;
+    const states = old.states ?? {};
+    let stateChanged = false;
     const liteWardrobe = card.lite_mode && card.costume;
     for (const shot of shots) {
       const page = shot.comic_page as { slots?: unknown } | undefined;
       const chars = page && Array.isArray(page.slots) ? page.slots : Array.isArray(shot.characters) ? shot.characters : [];
+      if (remembersState(card)) {
+        // A comic may put changes on the page cast or directly on a panel.
+        const entries = page && Array.isArray(shot.characters) ? [...shot.characters, ...chars] : chars;
+        for (const ch of entries) {
+          const changes = stateChanges(ch?.state);
+          if (!changes.length) continue;
+          const row = resolveCharacter(cleanText(ch.name, 200), roster);
+          if (!row) continue;
+          const before = states[row.id]?.text ?? '';
+          const after = applyStates(before, changes);
+          if (after === before) continue;
+          setState(states, row.id, row.name, after);
+          stateChanged = true;
+        }
+      }
       for (const [index, ch] of chars.entries()) {
         if (!ch || typeof ch !== 'object') continue;
         const row = resolveCharacter(cleanText(ch.name, 200), roster);
@@ -308,7 +333,7 @@ export function persistSessionOutfits(id: string, shots: Array<{characters?: unk
       }
     }
     if (sessionOutfitRevision(id) !== revision) return;
-    await queueChatNote(id, { wear, costumes });
+    await queueChatNote(id, { wear, costumes, ...(stateChanged ? { states } : {}) });
   });
 }
 

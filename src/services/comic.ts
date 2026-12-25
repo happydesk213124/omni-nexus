@@ -1,3 +1,4 @@
+import { stateGuidance } from '../domain/character/state-memory';
 import { underwearLabel, underwearPrompt } from '../domain/character/underwear';
 import { gazeRule, SHOT_PROPS_RULE } from '../domain/character/prompt-template';
 /**
@@ -67,6 +68,7 @@ async function callComicLlm(user: string, extraNote: string, sessionId: unknown,
   const card = getConfig().card;
   const pov = activePovShare(card);
   const sys = upgradeWearRule(upgradeComicPrompt((await getPrompt('comic')).trim(), pov > 0), 'comic')
+    + (stateGuidance(card) ? '\n' + stateGuidance(card) : '')
     + '\nPanel framing within the locked page aspect:\n' + ASPECT_GUIDE;
   const povNote = pov ? cleanText(card.pov_author_note, 8000) : '';
   const sessMsg = await sessionAuthorNoteLlmContent(sessionId);

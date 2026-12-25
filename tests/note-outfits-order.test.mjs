@@ -166,3 +166,29 @@ test('옷/속옷 switches in place and edits only registered pieces of the selec
   tap('인물 · c');
   assert.doesNotMatch(render(), /노트 전환/);
 });
+
+test('this chat state field is below the name and saves only the selected person, including clearing it', async t => {
+  const writes = [];
+  globalThis.__OMNI_SETTINGS_ACTIONS__ = {
+    characterTarget: () => ({ session_id: 's' }),
+    request: async (path,body) => {
+      if (path.startsWith('/v1/characters?')) return {characters:[{id:'a',name:'Alice',age:'24'}]};
+      if (body) writes.push(body);
+      return {states:{a:{name:'Alice',text:'ponytail, red & blue'}}};
+    },
+  };
+  t.after(()=>{delete globalThis.__OMNI_SETTINGS_ACTIONS__; delete globalThis.__noteStub.save; note.forgetNoteOutfits();});
+  globalThis.__noteStub.readOutfits = note.readOutfits;
+  globalThis.__noteStub.save = note.setOutfit;
+  note.forgetNoteOutfits();
+  note.notePeopleFrom(async()=>[]);
+  await note.loadNoteOutfits(()=>{});
+  note.noteOutfitsAct('노트 인물 · a',{toast(){}});
+  const render=stateMemory=>note.noteOutfitsBody({stateMemory});
+  assert.doesNotMatch(render(false),/noteState:/);
+  assert.match(render(true),/nbacts[\s\S]*noteState:a[\s\S]*ponytail, red &amp; blue[\s\S]*nbpick/);
+  note.noteOutfitsChange('noteState:a','bun， tanned',assert.fail);
+  note.noteOutfitsChange('noteState:a','',assert.fail);
+  assert.deepEqual(writes.map(v=>v.character_state.text),['bun, tanned','']);
+  assert.ok(writes.every(v=>v.session_id==='s' && v.character_state.id==='a' && !v.wear));
+});
