@@ -236,10 +236,15 @@ async function nxFloatStartTracking(stops) {
   if (globalThis.__OMNI_INPUT__?.accept?.() && globalThis.CSS?.supports('animation-timeline: view()')
       && CSS.supports('view-timeline: --nx-pic block') && CSS.supports('view-timeline-inset: 0px 0px')
       && CSS.supports('timeline-scope: --nx-pic') && CSS.supports('scroll-snap-type: y mandatory')) {
+    // Listen only to the private box. If a host redirects that listener to
+    // document, capture still receives the non-bubbling signal; scrollend
+    // avoids streaming every frame of the user's gesture across the bridge.
+    const event = 'onscrollend' in globalThis ? 'scrollend' : 'scroll';
+    const options = {capture:true};
     let box, style, id;
     const dispose = async () => {
       if (nxFloatSignal?.box === box) nxFloatSignal = null;
-      if (id != null) await box.removeEventListener('scroll', id).catch(() => {});
+      if (id != null) await box.removeEventListener(event, id, options).catch(() => {});
       for (const node of [box,style]) if (node) {
         await node.remove().catch(() => {});
         await omniRelease(node);
@@ -250,9 +255,9 @@ async function nxFloatStartTracking(stops) {
       box = await doc.createElement('div');
       await box.setAttribute('x-nx-float-signal','');
       await box.setStyleAttribute('position:fixed;top:0;left:0;width:2px;height:2px;overflow:hidden;opacity:0;pointer-events:none;scroll-snap-type:y mandatory;overflow-anchor:none;contain:strict');
-      id = await box.addEventListener('scroll', () => {
+      id = await box.addEventListener(event, () => {
         if (active()) nxFloatScheduleScan();
-      });
+      }, options);
       if (id == null) throw Error('picture signal registration failed');
       await body.appendChild(style);
       await body.appendChild(box);

@@ -99,10 +99,10 @@ async function setup(page, width = 1000, cacheGallery = true, runtimeSource = ru
         const allowed=['click','dblclick','contextmenu','pointerdown','mouseup','pointermove','mouseover','mouseleave','pointercancel','pointerdown','pointerenter','pointerleave','pointermove','pointerout','pointerover','pointerup','scroll','scrollend','keydown','keyup','keypress'];
         if(!allowed.includes(kind))throw Error(`Event listener of type '${kind}' is not allowed for security reasons.`);
         const callback = e => {
-          if(kind==='scroll')stats.scrollCB=(stats.scrollCB||0)+1;
+          if(kind.startsWith('scroll'))stats.scrollCB=(stats.scrollCB||0)+1;
           return fn({clientX:e.clientX,clientY:e.clientY,button:e.button,key:e.key});
         };
-        const node = opts.direct || kind === 'pointerenter' || kind === 'pointerleave' ? this.n : document;
+        const node = (opts.direct && !opts.documentEvents) || kind === 'pointerenter' || kind === 'pointerleave' ? this.n : document;
         const id = ++serial; listeners.set(id,{node,kind,callback,options});
         node.addEventListener(kind,callback,options); return id;
       }
@@ -129,6 +129,7 @@ async function setup(page, width = 1000, cacheGallery = true, runtimeSource = ru
       globalThis.__OMNI_INPUT__={accept:()=>true,press:async()=>async()=>{},listen:async()=>async()=>{}};
       doc.createElement=async tag=>wrap(document.createElement(tag));
       t.backendSettings.card.picture_window=opts.mode;
+      if(opts.clip)document.querySelector('.chattext').style.overflow='hidden';
       for(const n of document.querySelectorAll('.shot'))n.style.height='800px';
     }
     let scope = {sessionId:'s',characterId:'char',chatId:'chat',charIndex:1,chatIndex:2};
@@ -162,14 +163,14 @@ async function setup(page, width = 1000, cacheGallery = true, runtimeSource = ru
   await page.evaluate(()=>Promise.all([fixture.api.ensure(),fixture.api.ensure(),fixture.api.ensure()]));
 }
 
-test('CSS picture tracking wakes only on a picture change, in the deck and separate picture windows',async()=>{
+test('CSS picture tracking wakes only at picture boundaries, in the deck and separate picture windows',async()=>{
   const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
   try {
     for(const mode of ['off','alone','with']){
       const page=await browser.newPage();
       await setup(page,1000,true,runtime,{direct:true,mode});
       const bindings=()=>page.evaluate(()=>[...fixture.listeners.values()].filter(l=>l.kind.startsWith('scroll')).map(l=>[l.kind,l.node===document.querySelector('[x-nx-float-signal]')]));
-      assert.deepEqual(await bindings(),[['scroll',true]],mode);
+      assert.deepEqual(await bindings(),[['scrollend',true]],mode);
       const scroll=top=>page.evaluate(async top=>{
         document.querySelector('.default-chat-screen').scrollTop=top;
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(r))));
@@ -179,14 +180,16 @@ test('CSS picture tracking wakes only on a picture change, in the deck and separ
       const initial=await read();
       assert.equal(initial[0],'a');
       assert.equal(initial[1],0,'mount should not send a second position request');
-      for(const y of [50,170,320,490])await scroll(y);
-      assert.deepEqual(await read(),initial,'same nearest picture: no callback or scan');
+      for(const y of [50,100,170,210])await scroll(y);
+      assert.deepEqual(await read(),initial,'no picture enters or leaves: no callback or scan');
+      for(const y of [320,400,490])await scroll(y);
+      assert.equal((await read())[1],1,'one signal on entry, none for moving within the overlap');
       await scroll(550);
       await page.waitForFunction(()=>fixture.api.state().id==='b',null,{timeout:2500});
       await scroll(900);
       await scroll(250);
       await page.waitForFunction(()=>fixture.api.state().id==='a',null,{timeout:2500});
-      assert.equal((await read())[1]-initial[1],2,'one signal per crossing');
+      assert.equal((await read())[1]-initial[1],4,'entry, handover, exit, then one jump back');
       await page.evaluate(()=>fixture.api.fold(true));
       assert.deepEqual(await bindings(),[]);
       assert.equal(await page.locator('[x-nx-float-signal]').count(),0);
@@ -198,6 +201,74 @@ test('CSS picture tracking wakes only on a picture change, in the deck and separ
       assert.deepEqual(await bindings(),[]);
       await page.close();
     }
+  }finally{await browser.close();}
+});
+
+test('CSS picture tracking signals entry and exit through a clipped message without waking on plain scrolling',async()=>{
+  const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
+  try {
+    for(const mode of ['alone','with']){
+      const page=await browser.newPage();
+      await setup(page,1000,true,runtime,{direct:true,mode,clip:true});
+      const scroll=async y=>{
+        await page.evaluate(y=>{document.querySelector('.default-chat-screen').scrollTop=y;},y);
+        await page.waitForTimeout(300);
+        return page.evaluate(()=>[fixture.api.state().id,fixture.stats.scrollCB||0]);
+      };
+      assert.deepEqual(await scroll(160),['a',0]);
+      assert.deepEqual(await scroll(260),['a',1],'second picture entered but first is still nearer');
+      assert.deepEqual(await scroll(400),['a',1],'no extra callback inside the same interval');
+      assert.deepEqual(await scroll(620),['b',2],'second picture takes over before the first leaves');
+      assert.deepEqual(await scroll(900),['b',3],'first picture left');
+      assert.deepEqual(await scroll(0),['a',4],'jump back across both boundaries');
+      await page.close();
+    }
+  }finally{await browser.close();}
+});
+
+test('CSS signal still reaches a host that redirects the box listener to document',async()=>{
+  const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
+  try{
+    const page=await browser.newPage();
+    await setup(page,1000,true,runtime,{direct:true,documentEvents:true,mode:'alone'});
+    assert.equal(await page.locator('[x-nx-float-signal]').count(),1);
+    await page.evaluate(()=>document.querySelector('.default-chat-screen').scrollTo({top:900,behavior:'smooth'}));
+    await page.waitForFunction(()=>fixture.api.state().id==='b',null,{timeout:3000});
+    const calls=await page.evaluate(()=>fixture.stats.scrollCB||0);
+    assert.ok(calls>0 && calls<=4,'only picture signals and the end of the gesture');
+    await page.evaluate(()=>fixture.api.dispose());
+    assert.equal(await page.evaluate(()=>fixture.listeners.size),0);
+  }finally{await browser.close();}
+});
+
+test('CSS tracking sees a jump across the opening position in separate messages with repeated pictures',async()=>{
+  const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
+  try{
+    const page=await browser.newPage();
+    await setup(page,1000,true,runtime,{direct:true,mode:'with'});
+    await page.evaluate(()=>{
+      const screen=document.querySelector('.default-chat-screen');
+      const items=['a','a','b','b'].map((id,i)=>{
+        const message=screen.firstElementChild.cloneNode(true);
+        message.dataset.chatIndex=String(i);
+        message.dataset.chatId='msg'+i;
+        message.querySelector('.chattext').style.overflow='hidden';
+        message.querySelector('.shot:not([x-inlay-inline-shot="'+id+'"])').remove();
+        return message;
+      });
+      screen.replaceChildren(...items);
+      screen.scrollTop=items[2].offsetTop+50;
+    });
+    const waitFor=id=>page.waitForFunction(id=>fixture.api.state().id===id,id,{timeout:2500});
+    await waitFor('b');
+    for(const [index,id] of [[1,'a'],[3,'b'],[1,'a']]){
+      await page.evaluate(i=>{
+        const screen=document.querySelector('.default-chat-screen');
+        screen.scrollTop=screen.children[i].offsetTop+50;
+      },index);
+      await waitFor(id);
+    }
+    await page.evaluate(()=>fixture.api.dispose());
   }finally{await browser.close();}
 });
 
