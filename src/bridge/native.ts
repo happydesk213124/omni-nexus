@@ -35,8 +35,7 @@ import {
   setRefPreviewUrl,
   setVibePreviewUrl,
 } from '../services/context';
-import { ensureInrayDisplayModule } from '../storage/inray-display-module';
-import { messageControlsOf } from '../domain/message-controls';
+import { syncChatDisplay } from '../services/settings-persistence';
 import { ensureOmniHelperModule } from '../storage/omni-helper-module';
 import { ensureInlineTagModule } from '../storage/inline-tag-module';
 import { slotRestSize } from '../domain/nai-meta/aspect';
@@ -108,11 +107,7 @@ async function boot(): Promise<void> {
   if (illustrationsOn(getConfig().card) && getConfig().card.stream_inline_tags === true) void ensureInlineTagModule(true, getConfig().card.inline_chat_scale_pct, getConfig().card.stream_inline_autogen === false, slotRestSize(getConfig().nai, Boolean(getConfig().card.auto_aspect))).catch(err => {
     dbg('boot.inline-tags', {message:String(err)}, 'warn');
   });
-  if (getConfig().card.power!==false && (getConfig().card?.persist_chat_images || getConfig().card?.inline_msg_fan)) {
-    void ensureInrayDisplayModule(getConfig().card?.persist_chat_images_folded === true, getConfig().card?.inline_chat_scale_pct, messageControlsOf(getConfig().card)).catch((err: unknown) => {
-      dbg('boot.inray-display', { message: String((err as Error)?.message || err) }, 'warn');
-    });
-  }
+  if (getConfig().card.persist_chat_images || getConfig().card.inline_msg_fan) syncChatDisplay(getConfig());
   dbg('boot.ready.done', {
     message: VERSION,
     ms: elapsed(),

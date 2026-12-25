@@ -9,6 +9,7 @@ const bundle = await build({ stdin: { contents: `export { ensureInrayDisplayModu
   export { ensureInlineTagModule } from './src/storage/inline-tag-module';
   export { ensureOmniHelperModule } from './src/storage/omni-helper-module';
   export { forgetModuleMarks } from './src/storage/module-write';
+  export { setRunMode } from './src/core/module-power';
   export { resetDeviceStore } from './src/storage/device-store';
   export * from './src/domain/inray-display';
   export * from './src/domain/message-controls';
@@ -88,6 +89,21 @@ test('the module\'s sheet goes through the same rules behind the chat and comes 
   const behind = `\n${ours().backgroundEmbedding}\n`;
   // Risu draws what modules put behind the chat with no message's place (-1) and nobody's role.
   assert.equal(runRules(behind, rules, { index: -1 }), behind);
+});
+
+test('power leaves saved picture display alone and settings respect a disabled module', async () => {
+  await api.ensureInrayDisplayModule(false, 100, row);
+  writes.length = 0;
+  api.setRunMode('off');
+  try {
+    await api.ensureInrayDisplayModule(false, 80, row);
+    assert.equal(writes.length, 0, 'even a late bake cannot cycle the module while off');
+    assert.ok(db.enabledModules.includes('inlay-inray-display'));
+  } finally { api.setRunMode('on'); }
+  db.enabledModules = ['someone-elses'];
+  await api.ensureInrayDisplayModule(false, 80, row, 'settings');
+  assert.equal(writes.length, 0, 'a settings refresh must not switch Display back on');
+  assert.deepEqual(db.enabledModules, ['someone-elses']);
 });
 
 test('a rewritten module is switched off for a frame, so Risu reads its new rules now and not at its next start', async () => {

@@ -38,9 +38,7 @@ function scheduleInlineModule(key: string, write: () => Promise<boolean>): void 
 
 function syncDisplay(snapshot: Settings): void {
   const card = snapshot.card;
-  const folded = card?.persist_chat_images_folded === true;
   const scale = card?.inline_chat_scale_pct;
-  const controls = messageControlsOf(card);
   const helper = illustrationsOn(card) && card.omni_helper_prompt === true;
   if (helper !== helperEnabled) {
     helperEnabled = helper;
@@ -62,13 +60,26 @@ function syncDisplay(snapshot: Settings): void {
     (Reflect.get(globalThis, '__OMNI_WAIT_TAPS__') as { sync?: () => void } | undefined)?.sync?.();
     scheduleInlineModule(nextInline, () => ensureInlineTagModule(inline, scale, pending, rest));
   }
-  if(card.power===false){displayKey=undefined;return;}
-  const key = JSON.stringify([folded, scale, controls, illustrationsOn(card)]);
+  syncChatDisplay(snapshot);
+}
+
+// The live page hides the toolbar on power-off. Keep the module's rules and
+// activation as they were, so a power cycle alone never reloads Display.
+export function syncChatDisplay(snapshot: Settings): void {
+  const card = snapshot.card;
+  const folded = card.persist_chat_images_folded === true;
+  const scale = card.inline_chat_scale_pct;
+  const controls = messageControlsOf({ ...card, power: true });
+  const key = JSON.stringify([folded, scale, controls, card.illustration_enabled !== false]);
+  if (card.power === false) {
+    displayKey ??= key;
+    return;
+  }
   if (key === displayKey) return;
   displayKey = key;
   // The picture size and the folded row are in the page's stylesheet too (image-ui/display-css).
   (Reflect.get(globalThis, '__OMNI_DISPLAY_CSS__') as { sync?: () => void } | undefined)?.sync?.();
-  void ensureInrayDisplayModule(folded, scale, controls).then(ok => {
+  void ensureInrayDisplayModule(folded, scale, controls, 'settings').then(ok => {
     if (!ok && displayKey === key) displayKey = undefined;
   }, () => { if (displayKey === key) displayKey = undefined; });
 }

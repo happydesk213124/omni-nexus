@@ -1,5 +1,6 @@
 import { moduleCurrent, moduleMark, noteModuleMark, serializeModuleWrite } from './module-write';
 import { messageControlsCss, messageControlsDisplayScript, messageControlsRules, MESSAGE_CONTROLS_COMMENT } from '../domain/message-controls';
+import { powerOff } from '../core/module-power';
 import { measureWrite } from '../core/write-metrics';
 /**
  * Ensures the Inray display-modify module exists and is enabled.
@@ -76,15 +77,18 @@ export function displayModuleCss(scalePct: unknown, rowFolded: boolean): string 
 let displayTail:Promise<unknown>=Promise.resolve();
 const displayPending=new Map<string,Promise<boolean>>();
 type MessageControls = { enabled: boolean; userchat: boolean; folded?: boolean };
-export function ensureInrayDisplayModule(folded = false, scalePct: unknown = 100, controls?: MessageControls): Promise<boolean> {
-  const key=JSON.stringify([folded,scalePct,controls]);
+type DisplaySource = 'settings' | 'bake';
+export function ensureInrayDisplayModule(folded = false, scalePct: unknown = 100, controls?: MessageControls, source: DisplaySource = 'bake'): Promise<boolean> {
+  if (powerOff()) return Promise.resolve(false);
+  const key=JSON.stringify([folded,scalePct,controls,source]);
   const existing=displayPending.get(key);if(existing)return existing;
   const pending=displayTail.then(async()=>{
     // Written before as it would be written now, and still switched on: every module in Risu is not read to learn
     // that. (It was, at every start and before every bake.)
     const mark=controls ? displayMark(folded,scalePct,controls) : '';
     if(mark && await moduleCurrent([INRAY_DISPLAY_MODULE_ID,INRAY_DISPLAY_MODULE_NS],mark,true)) return true;
-    const ok=await updateInrayDisplayModule(folded,scalePct,controls);
+    const ok=await updateInrayDisplayModule(folded,scalePct,controls,source);
+    if (ok === 'disabled') return true; // Never cache a content mark for rules we skipped.
     if(ok && mark) await noteModuleMark(INRAY_DISPLAY_MODULE_ID,mark);
     return ok;
   });
@@ -100,7 +104,7 @@ function displayMark(folded: boolean, scalePct: unknown, controls: MessageContro
     messageControlsRules(controls.enabled, controls.userchat), displayOrders, displayModuleCss(scalePct, controls.folded === true),
   ]);
 }
-async function updateInrayDisplayModule(folded = false, scalePct: unknown = 100, controls?: MessageControls): Promise<boolean> {
+async function updateInrayDisplayModule(folded: boolean, scalePct: unknown, controls: MessageControls | undefined, source: DisplaySource): Promise<boolean | 'disabled'> {
   if (!hostHas('getDatabase') || !hostHas('setDatabase')) return false;
   const host = risuHost();
   if (!host?.getDatabase || !host.setDatabase) return false;
@@ -114,10 +118,15 @@ async function updateInrayDisplayModule(folded = false, scalePct: unknown = 100,
       }
     }
     const db = await host.getDatabase!(['modules', 'enabledModules']);
-    if (!db) return false;
+    if (!db || powerOff()) return false;
     const modules = readModules(db);
     const wanted = moduleRule(afterExternalRules(inrayDisplayRegexScript(folded, scalePct)));
     let idx = findModuleIndex(modules);
+    const before = asShotAssetRows(db.enabledModules).map((row) => cleanText(row, 200)).filter(Boolean);
+    const ours = (id: string) => id === INRAY_DISPLAY_MODULE_ID || id === INRAY_DISPLAY_MODULE_NS;
+    const wasOn = before.some(ours);
+    // Only a new picture needs to activate an existing, manually disabled display.
+    if (source === 'settings' && idx >= 0 && !wasOn) return 'disabled';
     let changed = false;
     if (idx < 0) {
       modules.push({
@@ -229,9 +238,6 @@ async function updateInrayDisplayModule(folded = false, scalePct: unknown = 100,
     if (controls && triggers.some(row => scriptComment(row) === MESSAGE_CONTROLS_COMMENT)) {
       modules[idx] = {...modules[idx], trigger: triggers.filter(row => scriptComment(row) !== MESSAGE_CONTROLS_COMMENT)}; changed = true;
     }
-    const before = asShotAssetRows(db.enabledModules).map((row) => cleanText(row, 200)).filter(Boolean);
-    const ours = (id: string) => id === INRAY_DISPLAY_MODULE_ID || id === INRAY_DISPLAY_MODULE_NS;
-    const wasOn = before.some(ours);
     const enabled = wasOn ? before : [...before, INRAY_DISPLAY_MODULE_ID];
     if (!changed && wasOn) return true;
     await measureWrite('module','display',async()=>{

@@ -271,7 +271,8 @@ test('Lite follows the same spoken cue settings as Full',async()=>{
 test('only power suspends playback and modules, including when recovering old Lite settings',async t=>{
   const cfg=a.getConfig();
   a.setConfig({...cfg,card:{...cfg.card,power:true,lite_mode:true}});
-  storage.set('omni.power.suspended.v1',['omni-place']);
+  const display='inlay-inray-display';
+  storage.set('omni.power.suspended.v1',['omni-place','inlay.inray_display']);
   db.enabledModules=db.enabledModules.filter(id=>id!=='omni-place');
   const stops=[];
   for(const [obj,key] of [[a.omniTts,'stop'],[a.omniSound.player,'stopAll']])
@@ -307,19 +308,25 @@ test('only power suspends playback and modules, including when recovering old Li
   await a.writeHostDatabase({enabledModules:[...active,'omni-sfx','omni-nexus-helper']});
   assert.deepEqual([...db.enabledModules].sort(),[...active.filter(id=>id!=='omni-inline-tags'),'omni-sfx'].sort());
   assert.deepEqual(stops,[]);
+  db.enabledModules.push(display);
   await set({power:false});
   assert.deepEqual(stops.sort(),['stop','stopAll']);
   await a.omniTts.playBytes('off',new ArrayBuffer(1));
   assert.equal(player.mock.callCount(),1);
   assert.equal(await a.omniSound.playSfxWord('test'),false);
-  assert.deepEqual([...db.enabledModules],['other']);
+  assert.deepEqual([...db.enabledModules],['other',display]);
+  assert.ok(!storage.get('omni.power.suspended.v1').includes(display));
   await set({lite_mode:false});
   await set({lite_mode:true});
+  await a.writeHostDatabase({enabledModules:['other','user-choice','omni-tts','inlay.inray_display']});
+  assert.deepEqual([...db.enabledModules],['other','user-choice','inlay.inray_display']);
+  // The user disables Display while Omni is off. Power-on must respect that choice.
   await a.writeHostDatabase({enabledModules:['other','user-choice','omni-tts']});
   assert.deepEqual([...db.enabledModules],['other','user-choice']);
   await set({power:true});
   assert.equal(db.enabledModules.includes('omni-inline-tags'),false);
   assert.ok(db.enabledModules.includes('omni-tts'));
+  assert.ok(!db.enabledModules.includes(display));
   await set({illustration_enabled:true});
   assert.equal(a.inlineTagsOn(),true);
   assert.equal(a.messageControlsOf(a.getConfig().card).enabled,true);
