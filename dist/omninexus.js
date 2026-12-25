@@ -23817,7 +23817,9 @@ async function nxFloatWatchChat(h) {
   if(existing){await omniRelease(existing);return;}
   await nxFloatObserver?.disconnect();
   await omniRelease(nxFloatObserver);await omniRelease(nxFloatWatchRoot);
-  const marker = await H(h.doc, 'span', {style:'display:none;'});
+  // Bottom origin for Risu's reverse scroller, independent of the input bar
+  // and older messages. The marker must never take a flex slot.
+  const marker = await H(h.doc, 'span', {style:'position:absolute;bottom:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none'});
   await marker.setAttribute('x-nx-float-watch', '1');
   await h.root.appendChild(marker);
   await omniRelease(marker);
@@ -24041,10 +24043,15 @@ async function nxFloatStartTracking(stops) {
   if (globalThis.__OMNI_INPUT__?.accept?.() && globalThis.CSS?.supports('animation-timeline: view()')
       && CSS.supports('view-timeline: --nx-pic block') && CSS.supports('view-timeline-inset: 0px 0px')
       && CSS.supports('timeline-scope: --nx-pic') && CSS.supports('scroll-snap-type: y mandatory')) {
-    let box, style, id;
+    // CSS moves the box only at picture boundaries. Do not capture the chat's
+    // own scroll frames if an older SafeElement redirects listeners to document.
+    const supportsEnd = 'onscrollend' in globalThis;
+    const options = {capture:!supportsEnd};
+    let box, style, id, legacyId;
     const dispose = async () => {
       if (nxFloatSignal?.box === box) nxFloatSignal = null;
-      if (id != null) await box.removeEventListener('scroll', id).catch(() => {});
+      if (id != null) await box.removeEventListener('scroll', id, options).catch(() => {});
+      if (legacyId != null) await style.removeEventListener('scrollend', legacyId, true).catch(() => {});
       for (const node of [box,style]) if (node) {
         await node.remove().catch(() => {});
         await omniRelease(node);
@@ -24055,10 +24062,14 @@ async function nxFloatStartTracking(stops) {
       box = await doc.createElement('div');
       await box.setAttribute('x-nx-float-signal','');
       await box.setStyleAttribute('position:fixed;top:0;left:0;width:2px;height:2px;overflow:hidden;opacity:0;pointer-events:none;scroll-snap-type:y mandatory;overflow-anchor:none;contain:strict');
-      id = await box.addEventListener('scroll', () => {
-        if (active()) nxFloatScheduleScan();
-      });
+      const onBoundary = () => {
+        if (active()) nxFloatScheduleScan(true);
+      };
+      id = await box.addEventListener('scroll', onBoundary, options);
       if (id == null) throw Error('picture signal registration failed');
+      // A style node never scrolls. Only a host redirecting this listener to
+      // document will call it, once the non-bubbling scroll gesture ends.
+      if (supportsEnd) legacyId = await style.addEventListener('scrollend', onBoundary, true).catch(() => null);
       await body.appendChild(style);
       await body.appendChild(box);
       if (active()) nxFloatSignal = {box,style,dispose,stops};
@@ -24079,8 +24090,12 @@ async function nxFloatLegacyScroll(stops) {
   ]);
   return async () => { await Promise.allSettled(legacy.filter(r => r.status === 'fulfilled').map(r => r.value())); };
 }
-function nxFloatScheduleScan() {
+function nxFloatScheduleScan(immediate = false) {
   nxFloatDirty = true;
+  if (immediate) {
+    void nxFloatScan().catch(e => nxFloatLog('scan', String(e)));
+    return;
+  }
   if (nxFloatScanTimer || !nxFloatScrollStops || !nxFloatTracksPicture()) return;
   nxFloatScanTimer = setTimeout(() => {
     nxFloatScanTimer = 0;
@@ -24116,7 +24131,7 @@ async function nxFloatScan() {
   if (nxFloatScanning) { if(nxFloatDirty)nxFloatScanAgain = true; return nxFloatScanning; }
   nxFloatScanning = nxFloatReadPosition().finally(() => {
     nxFloatScanning = null;
-    if (nxFloatScanAgain) { nxFloatScanAgain = false;if(nxFloatDirty)nxFloatScheduleScan(); }
+    if (nxFloatScanAgain) { nxFloatScanAgain = false;if(nxFloatDirty)nxFloatScheduleScan(!!nxFloatSignal); }
   });
   return nxFloatScanning;
 }
@@ -24226,10 +24241,13 @@ const nxFloatGone = r => !r || (!r.width && !r.height);
 async function nxFloatMeasureShots(root, anchor) {
   const refs = omniDomScope();
   try {
-    const [rawShots, rawBubbles] = await Promise.all([root.querySelectorAll(NX_FLOAT_SHOT), root.querySelectorAll(NX_FLOAT_BUBBLE)]);
+    const reverse = nxFloatSignal && CSS.supports('scroll-timeline: --nx-pic block') && CSS.supports('animation-range: 0px 100px');
+    const [rawShots, rawBubbles, origin] = await Promise.all([root.querySelectorAll(NX_FLOAT_SHOT), root.querySelectorAll(NX_FLOAT_BUBBLE),
+      reverse ? root.querySelector(':scope.flex-col-reverse.relative > [x-nx-float-watch]') : null]);
+    refs.own(origin);
     const [nodes, bubbles] = await Promise.all([refs.all(rawShots), refs.all(rawBubbles)]);
-    const [at, rects, tags, bubbleRects, bubbleTags] = await Promise.all([nxFloatRectOf(anchor), Promise.all(nodes.map(nxFloatRectOf)),
-      Promise.all(nodes.map(omniOpeningTag)), Promise.all(bubbles.map(nxFloatRectOf)), Promise.all(bubbles.map(omniOpeningTag))]);
+    const [at, rects, tags, bubbleRects, bubbleTags, foot] = await Promise.all([nxFloatRectOf(anchor), Promise.all(nodes.map(nxFloatRectOf)),
+      Promise.all(nodes.map(omniOpeningTag)), Promise.all(bubbles.map(nxFloatRectOf)), Promise.all(bubbles.map(omniOpeningTag)), nxFloatRectOf(origin)]);
     if (nxFloatGone(at)) return null;
     const messages = bubbles.map((_, i) => ({index: Number(nxFloatHtmlAttr(bubbleTags[i], 'data-chat-index') || -1),
       hostId: nxFloatHtmlAttr(bubbleTags[i], 'data-chat-id'), rect: bubbleRects[i], ids: []}));
@@ -24245,7 +24263,7 @@ async function nxFloatMeasureShots(root, anchor) {
       const asset = nxFloatHtmlAttr(head, 'x-inray-asset') || nxFloatHtmlAttr(head, 'data-inray-asset');
       rows.push({node: refs.keep(node), id, asset, key: id + '|' + asset, message, top: r.top - at.top, bottom: r.bottom - at.top});
     }
-    return {rows, count: nodes.length, at};
+    return {rows, count: nodes.length, at, foot};
   } finally { await refs.close(); }
 }
 // The same pictures moved (a message above them grew, a line's control was shown or hidden): only where each one is
@@ -24268,51 +24286,77 @@ function nxFloatNearest(rows, at, top, bottom, y) {
   }
   return best;
 }
-// The browser runs each picture's view timeline from its first visible pixel
-// to its last. A spacer in the private box changes height in steps, moving the snapped
-// last child only when the nearest picture can change. No chat DOM is edited.
+// A chat theme can clip the text inside a message. A timeline on the picture
+// then tracks that stationary clipping box instead of the scrolling chat.
+// Use the outer message as the ruler, with the measured picture edges inside it.
+function nxFloatPictureRanges(shots, top, bottom) {
+  const h = bottom - top, groups = new Map();
+  const rows = shots.rows.filter(row => !row.dead).sort((a,b) => a.top - b.top);
+  for (const [i,row] of rows.entries()) {
+    const m = row.message, byMessage = m?.index >= 0 && m.rect?.height > 0;
+    const key = byMessage ? m : row;
+    if (!groups.has(key)) {
+      const start = byMessage ? m.rect.top - shots.at.top : row.top;
+      const end = byMessage ? m.rect.bottom - shots.at.top : row.bottom;
+      const selector = byMessage ? '.risu-chat[data-chat-index="'+m.index+'"]'
+        : ':is([x-inlay-inline-shot="'+CSS.escape(row.id)+'"],[data-inlay-inline-shot="'+CSS.escape(row.id)+'"]:not([x-inlay-inline-shot]))';
+      groups.set(key,{selector,start,range:h+end-start,edges:[]});
+    }
+    // All edges are positions of the viewport's bottom in list coordinates.
+    const {edges} = groups.get(key);
+    edges.push(row.top, row.bottom + h);
+    // Two pictures can stay visible together for most of a screen. Notify
+    // once inside that overlap too, or a slow scroll can leave the old one up.
+    const next = rows[i+1];
+    if (next && next.top < row.bottom + h) {
+      const crossing = (row.top + row.bottom + next.top + next.bottom) / 4 + h / 2;
+      if (crossing > next.top && crossing < row.bottom + h) edges.push(crossing);
+    }
+  }
+  return [...groups.values()];
+}
 async function nxFloatSyncSignal(shots, sr, top, bottom) {
   const signal = nxFloatSignal;
   if (!signal || !nxFloatScrollStops || bottom <= top) return;
-  const h = bottom - top, center = row => (row.top + row.bottom) / 2;
-  const rows = shots.rows.filter(r => !r.dead).sort((a,b) => center(a) - center(b));
+  let groups = nxFloatPictureRanges(shots,top,bottom);
   const rules = [], names = [], box = '[x-nx-float-signal]';
-  const ids = new Set(), repeated = new Set();
-  for (const row of rows) {
-    if (ids.has(row.id)) repeated.add(row.id);
-    ids.add(row.id);
+  let initial = bottom - shots.at.top;
+  // On Firefox a view timeline inside column-reverse can advance past 100%
+  // when scrolling *up*. Use the scroller's distance from the bottom instead.
+  // Both the marker and the pictures move together, even if opened mid-chat.
+  let scrollRange = '';
+  if (shots.foot && groups.length) {
+    const zero = shots.foot.bottom - shots.at.top - (sr.bottom - bottom);
+    const edges = groups.flatMap(group => group.edges).map(edge => zero - edge).filter(edge => edge > 0);
+    initial = zero - initial;
+    const range = edges.reduce((max,edge)=>Math.max(max,edge),0) + 1;
+    groups = edges.length ? [{start:0,range,edges}] : [];
+    scrollRange = ';animation-range:0px '+range+'px!important';
   }
-  let passed = 0;
-  const points = rows.map((row,i) => {
-    const prev = rows[i-1], next = rows[i+1], steps = [];
-    const range = h + row.bottom - row.top;
-    // Disjoint visibility intervals leave a text-only gap. Keep the last
-    // picture there and signal on entry from either direction.
-    if (!prev || row.top - prev.bottom >= h) steps.push(0.0001);
-    if (!next || next.top - row.bottom >= h) steps.push(99.9999);
-    else {
-      const halfway = (center(row) + center(next)) / 2;
-      const switchAt = Math.max(next.top - h / 2, Math.min(row.bottom + h / 2, halfway));
-      steps.push(Math.min(99.9999, 100 * (switchAt - row.top + h / 2) / range));
+  // Count edges crossed from the opening position. The last edge before
+  // opening adds a half-step on the way back, so a jump the same distance
+  // across that position always changes the snapped offset, even across messages.
+  let pivot = null, nearest = -Infinity;
+  for (const group of groups) {
+    const {start,range,edges} = group;
+    const percent = edge => Math.max(0.0001, Math.min(99.9999, 100 * (edge-start) / range)).toFixed(6);
+    group.steps = [...new Set(edges.map(percent))].sort((a,b) => a-b);
+    const progress = 100 * (initial-start) / range;
+    group.before = group.steps.filter(p => Number(p) <= progress).length;
+    if (group.before) {
+      const last = start + Number(group.steps[group.before-1]) * range / 100;
+      if (last > nearest) { nearest = last; pivot = group; }
     }
-    const progress = 100 * (bottom - shots.at.top - row.top) / range;
-    const before = steps.filter(p => p <= progress).length;
-    passed += before;
-    return {steps,before};
-  });
-  // Start snapped at zero: opening the viewer must not queue a second scan.
-  // Left of the starting interval use offsets 2,6,10...; right use 4,8,12...
-  // so even a jump across the start always changes the offset.
-  for (const [i,{steps,before}] of points.entries()) {
-    passed -= before;
-    const height = j => 'height:'+(4*Math.abs(j-before)-(j<before && !passed ? 2 : 0))+'px';
-    const row = rows[i], name = 'nx-pic-' + i, id = CSS.escape(row.id);
-    const scope = repeated.has(row.id) && row.message?.index >= 0 ? '[data-chat-index="'+row.message.index+'"] ' : '';
+  }
+  for (const [i,group] of groups.entries()) {
+    const {selector,steps,before} = group;
+    const height = j => 'height:'+(4*Math.abs(j-before)-(j<before && group===pivot ? 2 : 0))+'px';
+    const name = 'nx-pic-' + i;
     names.push('--' + name);
-    rules.push('.default-chat-screen '+scope+':is([x-inlay-inline-shot="'+id+'"],[data-inlay-inline-shot="'+id+'"]:not([x-inlay-inline-shot]))'
-      + '{view-timeline:--'+name+' block!important;view-timeline-inset:'+(top-sr.top)+'px '+(sr.bottom-bottom)+'px!important}',
-      '@keyframes '+name+'{0%{'+height(0)+'}'+steps.map((p,j)=>p.toFixed(6)+'%{'+height(j+1)+'}').join('')+'100%{'+height(steps.length)+'}}',
-      box+'>div:nth-child('+(i+1)+'){animation:'+name+' 1s steps(1,end) both!important;animation-timeline:--'+name+'!important}');
+    rules.push(scrollRange ? '.default-chat-screen.flex-col-reverse.relative{scroll-timeline:--'+name+' block!important}'
+      : '.default-chat-screen '+selector+'{view-timeline:--'+name+' block!important;view-timeline-inset:'+(top-sr.top)+'px '+(sr.bottom-bottom)+'px!important}',
+      '@keyframes '+name+'{0%{'+height(0)+'}'+steps.map((p,j)=>p+'%{'+height(j+1)+'}').join('')+'100%{'+height(steps.length)+'}}',
+      box+'>div:nth-child('+(i+1)+'){animation:'+name+' 1s steps(1,end) both!important;animation-timeline:--'+name+'!important'+scrollRange+'}');
   }
   if (names.length) rules.push('body{timeline-scope:'+names.join(',')+'!important}',
     box+'>div{display:block!important;margin:0!important;padding:0!important;border:0!important}',
@@ -24322,9 +24366,9 @@ async function nxFloatSyncSignal(shots, sr, top, bottom) {
   signal.height = sr.height;
   if (signal.css === css) return;
   try {
-    if (signal.size !== rows.length) {
-      await signal.box.setInnerHTML('<div></div>'.repeat(rows.length+1));
-      signal.size = rows.length;
+    if (signal.size !== groups.length) {
+      await signal.box.setInnerHTML('<div></div>'.repeat(groups.length+1));
+      signal.size = groups.length;
     }
     await signal.style.setTextContent(css);
     signal.css = css;
@@ -24356,8 +24400,7 @@ async function nxFloatReadPosition() {
     if (nxFloatStructureDirty || !nxFloatListParent) await nxFloatRefreshPosition(root);
     const anchor = nxFloatAnchor || nxFloatListParent;
     if (!anchor || epoch !== nxFloatEpoch) return;
-    // A replaced message can keep the same picture count but change the IDs
-    // that own our timelines. Rebuild selectors on that structural change.
+    // A replacement can keep the picture count but move the edges within each message.
     let shots = nxFloatShotsStale || (nxFloatSignal && nxFloatShotsDirty) ? null : nxFloatShots;
     const shown = shots?.rows.find(row => row.key === nxFloatShownKey) || null, recount = !!shots && nxFloatShotsDirty;
     nxFloatShotsDirty = false;
@@ -24384,7 +24427,11 @@ async function nxFloatReadPosition() {
     const moved = resized || (!!shown && (!shownAt?.height || Math.abs(shownAt.top - at.top - shown.top) > 2
       || Math.abs(shownAt.height - (shown.bottom-shown.top)) > 2));
     if (!shots || (count >= 0 && count !== shots.count)) { shots = await reread(); fresh = true; }
-    else if (moved) { if (!await nxFloatReplaceShots(shots, anchor)) shots = await reread(); fresh = true; }
+    else if (moved) {
+      // Message timelines need the new message bounds as well as the picture rects.
+      if (nxFloatSignal || !await nxFloatReplaceShots(shots, anchor)) shots = await reread();
+      fresh = true;
+    }
     if (epoch !== nxFloatEpoch) return;
     if (!shots) { nxFloatStructureDirty = true; return; }
     if (fresh) now = shots.at;
@@ -24407,7 +24454,7 @@ async function nxFloatReadPosition() {
       const [a, r] = await Promise.all([nxFloatRectOf(anchor), nxFloatRectOf(best.node)]);
       if (epoch !== nxFloatEpoch) return;
       if (nxFloatGone(a) || !r?.height || Math.abs(r.top - a.top - best.top) > 2) {
-        if (!await nxFloatReplaceShots(shots, anchor)) shots = await reread();
+        if (nxFloatSignal || !await nxFloatReplaceShots(shots, anchor)) shots = await reread();
         if (epoch !== nxFloatEpoch) return;
         if (!shots) { nxFloatStructureDirty = true; return; }
         await nxFloatSyncSignal(shots,sr,top,bottom);
