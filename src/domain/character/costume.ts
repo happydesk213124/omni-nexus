@@ -266,6 +266,16 @@ export function resolveCostumeIndex(
   return list.findIndex((c) => costumeKey(c.name) === want);
 }
 
+/** Resolve links against the same default layer for the full catalog and a single pick. */
+export function costumeCatalog(stored: Partial<CharacterRecord> | null | undefined) {
+  const catalog = ensureCostumes(stored);
+  const base = catalog.costumes[0]!;
+  for (const key of UNDERWEAR_FIELDS) {
+    if (base[key] == null && stored?.[key] != null) base[key] = stored[key];
+  }
+  return catalog;
+}
+
 /**
  * Wear for a shot. Missing pick → previous pick → roster `active_costume`.
  * Index 0 only when that is the active/previous slot — not a silent default.
@@ -275,15 +285,12 @@ export function resolveCostumeWear(
   pick: unknown,
   previousPick: unknown = undefined,
 ): Record<CostumeField, string> & Pick<CharacterCostume, typeof UNDERWEAR_FIELDS[number]> & { index: number; name: string; gender?: string } {
-  const { costumes, active_costume } = ensureCostumes(stored || {});
+  const { costumes, active_costume } = costumeCatalog(stored);
   let index = resolveCostumeIndex(costumes, pick);
   if (index < 0) index = resolveCostumeIndex(costumes, previousPick);
   if (index < 0) index = active_costume;
   if (index < 0 || index >= costumes.length) index = 0;
   const c = costumes[index]!;
-  for (const key of UNDERWEAR_FIELDS) {
-    if (costumes[0]![key] == null && stored?.[key] != null) costumes[0]![key] = stored[key];
-  }
   return {
     ...resolveCostumeFields(c, costumes),
     index,

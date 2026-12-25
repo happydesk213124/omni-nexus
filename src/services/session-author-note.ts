@@ -10,7 +10,7 @@ import { joinSessionAuthorNote, parseSessionAuthorNote, parseSessionWear, format
 import { parseWearState } from '../domain/character/wear-state';
 import { psGet, psSet } from '../storage/device-store';
 import { parseSessionCostumes, type SessionCostumeEntry } from '../domain/tagging/session-note';
-import { costumeKey, ensureCostumes, resolveCostumeWear } from '../domain/character/costume';
+import { costumeKey, resolveCostumeWear } from '../domain/character/costume';
 import { resolveCharacter } from '../domain/character/roster';
 import type { CharacterRecord } from '../core/types';
 
@@ -287,6 +287,8 @@ export function persistSessionOutfits(id: string, shots: Array<{characters?: unk
     const old = parseSessionAuthorNote(await readChatNote(id));
     const wear = Object.fromEntries(old.wear.map(e => [e.id, { name: e.name, wear: e.wear, ...(e.underwear ? { underwear: e.underwear } : {}) }]));
     const costumes = Object.fromEntries((old.costumes || []).map(e => [e.id, { name: e.name, scope: e.scope, costume: e.costume }]));
+    const card = getConfig().card;
+    const liteWardrobe = card.lite_mode && card.costume;
     for (const shot of shots) {
       const page = shot.comic_page as { slots?: unknown } | undefined;
       const chars = page && Array.isArray(page.slots) ? page.slots : Array.isArray(shot.characters) ? shot.characters : [];
@@ -295,13 +297,14 @@ export function persistSessionOutfits(id: string, shots: Array<{characters?: unk
         const row = resolveCharacter(cleanText(ch.name, 200), roster);
         if (!row) continue;
         const state = parseWearState(ch.wear_state);
-        if (getConfig().card.underwear_enabled && hasUnderwear(row)) {
+        // A later stream block may change only a layer, leaving the earlier costume implicit.
+        const picked = resolveCostumeWear(row, ch.costume, liteWardrobe ? costumes[row.id]?.costume : undefined);
+        const person = liteWardrobe && card.underwear_enabled ? { ...row, ...picked } : row;
+        if (card.underwear_enabled && hasUnderwear(person)) {
           const baked = Array.isArray(shot.characters) ? shot.characters[index] : undefined;
-          wear[row.id] = { name: row.name, ...advanceLayer(row, wear[row.id], baked?.wear_state ?? state, baked?.underwear ?? ch.underwear) };
+          wear[row.id] = { name: row.name, ...advanceLayer(person, wear[row.id], baked?.wear_state ?? state, baked?.underwear ?? ch.underwear) };
         } else if (state) wear[row.id] = { name: row.name, wear: state };
-        const { costumes: catalog, active_costume } = ensureCostumes(row);
-        const picked = resolveCostumeWear(row, ch.costume, active_costume);
-        if (catalog[picked.index]) costumes[row.id] = { name: row.name, scope: row.scope || '', costume: catalog[picked.index]!.name };
+        costumes[row.id] = { name: row.name, scope: row.scope || '', costume: picked.name };
       }
     }
     if (sessionOutfitRevision(id) !== revision) return;

@@ -9,7 +9,7 @@ import { analysisBody } from '../domain/prompt/message-body';
 import { streamLineRange, streamLineImageLimits } from '../domain/prompt/stream-lines';
 import { registerStreamJob, streamJob, closeStreamJob, cancelStreamJob, streamOwnsMessage, runStreamImageTask } from './stream-jobs';
 export { commitStreamOutput } from './stream-jobs';
-import { reuseCreatedCostumePicks } from '../domain/character/costume';
+import { resolveCostumeWear, reuseCreatedCostumePicks } from '../domain/character/costume';
 import { writeJobSpinners, finishJobSpinners, writeWaitImage, writeWaitImages } from './chat-bake';
 import { dropInlineWait, dropInlineWaits, putInlineWaits } from '../storage/inline-wait-store';
 import { earlierRosterWrites, outfitsFromRequest, recordStreamBlock, rosterWritten, streamLocation, streamOutfitsBefore, streamReplyOutfitsToSave } from './stream-continuity';
@@ -1217,11 +1217,15 @@ async function runJob(jobId: string): Promise<void> {
     };
     const previousLayers = new Map<string, ReturnType<typeof advanceLayer>>();
     const priorWear = new Map<string, string>(), priorCostume = new Map<string, unknown>();
+    const layerOwner = (name: string, costume: unknown) => {
+      const row = resolveCharacter(name, roster);
+      return row && card.lite_mode && card.costume ? { ...row, ...resolveCostumeWear(row, costume) } : row;
+    };
     for (const list of inlineBlock !== null ? streamOutfitsBefore(request) : outfitsFromRequest(request.inline_prior)) {
       for (const row of list) {
         const key = priorKey(row.name);
         if (card.underwear_enabled) {
-          const person = resolveCharacter(row.name, roster);
+          const person = layerOwner(row.name, row.costume ?? priorCostume.get(key));
           if (hasUnderwear(person)) previousLayers.set(key, advanceLayer(person, previousLayers.get(key), row.wear, row.underwear));
         }
         if (row.wear) priorWear.set(key, row.wear);
@@ -1263,7 +1267,7 @@ async function runJob(jobId: string): Promise<void> {
       const running = new Map(previousLayers);
       for (const shot of list) for (const ch of shot.characters || []) {
         const name = cleanText(ch?.name, 200);
-        const person = name && resolveCharacter(name, roster);
+        const person = name && layerOwner(name, ch.costume);
         if (!person || !hasUnderwear(person)) continue;
         const key = priorKey(name);
         const next = advanceLayer(person, running.get(key), ch.wear_state, ch.underwear);

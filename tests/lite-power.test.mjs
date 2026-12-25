@@ -76,7 +76,9 @@ test('Lite inline comic keeps separate appearances, direct tags and disabled pro
   const card={...cfg.card,power:true,lite_mode:true,comic_gen:'off',pov_mode:false,character_max:6,costume:true};
   a.setConfig({...cfg,card});
   const rules=await a.taggerRules(card,{imageMin:1,imageMax:3,inline:true});
-  assert.doesNotMatch(rules,/comic|pov|frame|wear_state/i);
+  assert.doesNotMatch(rules,/comic|pov|frame/i);
+  // Clothing persists across replies even with comic and POV instructions switched off.
+  assert.match(rules,/wear_state=clothed/);
   const all=await a.taggerRules({...card,comic_gen:'on',comic_gen_ratio:50,pov_mode:true,pov_ratio:25},{imageMin:1,imageMax:3});
   assert.match(all,/Comic 50%/);assert.match(all,/POV 25%/);
   const roster=[{name:'봄',hair_color:'silver hair',attire:'red jacket',age:28}];
@@ -87,6 +89,23 @@ test('Lite inline comic keeps separate appearances, direct tags and disabled pro
   const plan=await a.buildGenerationForShot({shot,roster});
   assert.match(plan.main,/train station/);
   assert.deepEqual(Array.from(plan.captions,c=>c.prompt),chars.map(c=>c.tags));
+});
+test('Lite asks for state changes in both paths and respects wardrobe switches',async()=>{
+  const before=a.getConfig();
+  try{
+    for(const enabled of [true,false]){
+      const card={...before.card,lite_mode:true,costume:enabled,underwear_enabled:enabled};
+      a.setConfig({...before,card});
+      const post=await a.buildTaggerMessages({assistant_text:'Mira walks home.'});
+      for(const rules of [await a.inlineTagRules(),post.map(m=>m.content).join('\n')]){
+        assert.match(rules,/wear_state/);
+        assert.match(rules,/clothed/);
+        assert.equal(rules.includes('new_costumes'),enabled);
+        assert.equal(rules.includes('underwear='),enabled);
+        assert.equal(rules.includes('top_half,bottom'),enabled);
+      }
+    }
+  }finally{a.setConfig(before)}
 });
 test('Lite follows the same spoken cue settings as Full',async()=>{
   const before=a.getConfig(),data=await a.loadEmotionData(),settings=data.settings;

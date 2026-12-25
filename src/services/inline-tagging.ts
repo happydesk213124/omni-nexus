@@ -194,7 +194,7 @@ export async function inlineTagState(scope: InlineScope): Promise<string> {
   const withCostumes = getConfig().card?.costume === true;
   const uw = getConfig().card.underwear_enabled === true;
   const lite = getConfig().card.lite_mode;
-  const listed = roster.slice(0, lite ? 10 : ROSTER_LIMIT), people = listed.map(char => rosterLine(char, withCostumes, uw));
+  const listed = roster.slice(0, lite ? 10 : ROSTER_LIMIT);
   const personas = listed.filter(char => char.persona_active);
   const viewerExample = activePovShare(getConfig().card) && personas.length === 1
     ? `User POV example (hands visible): ${JSON.stringify({ name: cleanText(personas[0]!.name, 120), frame: 'hands, pov' })}. Adapt frame to the scene.`
@@ -202,8 +202,9 @@ export async function inlineTagState(scope: InlineScope): Promise<string> {
   const location = formatPrevLocationLine((note as { location?: unknown } | null)?.location ?? '');
   // This chat's outfits leave out whoever a line above already dresses (a line of missing looks dresses nobody).
   const sessionNote = noteId ? await sessionAuthorNoteLlmContent(noteId, { roster, listed: listed.filter(char => characterHasAppearance(char)) }) : '';
-  // 폴더 메모: the folders with one, so a person this reply registers can be filed. None, no line.
   if (lite) return [INLINE_STATE_MARK, liteRoster(listed,getConfig().card),location,sessionNote].filter(Boolean).join('\n');
+  const people = listed.map(char => rosterLine(char, withCostumes, uw));
+  // 폴더 메모: the folders with one, so a person this reply registers can be filed. None, no line.
   const folders = await folderListForLlm(sessionId, characterId);
   if (!people.length && !location && !sessionNote && !folders.length) return '';
   return [

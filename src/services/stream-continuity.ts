@@ -68,9 +68,9 @@ export function recordStreamBlock(request: Partial<JobRequest>, tagged?: TaggerR
   }
   reply.blocks.set(request.inline_block!, statedOutfits(tagged ?? request.inline_tagged));
   reply.places.set(request.inline_block!, statedLocation(tagged ?? request.inline_tagged));
-  // A block that registers people (or is still broken JSON, so it may) holds later blocks' roster read.
+  // Later blocks need newly registered outfits just as much as the people wearing them.
   const shot = tagged ?? request.inline_tagged;
-  const creates = !shot || (Array.isArray(shot.new_characters) && shot.new_characters.length > 0);
+  const creates = !shot || !!shot.new_characters?.length || !!shot.new_costumes?.length;
   const gate = reply.gates.get(request.inline_block!);
   if (gate) gate.creates = creates;
   else { let open!: () => void; const done = new Promise<void>(resolve => { open = resolve; }); reply.gates.set(request.inline_block!, { creates, done, open }); }

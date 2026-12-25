@@ -26,6 +26,42 @@ async function fixture() {
   return {api,host,request,chat,wait,commit};
 }
 
+for (const inline of [false,true]) test('Lite wardrobe carries a new costume and both layers into later replies ('+(inline?'inline':'post')+')',async()=>{
+  const f=await fixture(), card=f.api.getConfig().card;
+  Object.assign(card,{lite_mode:true,costume:true,underwear_enabled:true,stream_inline_tags:inline,stream_fill_looks:false,stream_roster_all:true});
+  await f.api.upsertCharacter('c',{name:'Mira',age:'30',appearance:'green eyes',attire:'white shirt',
+    costumes:[{name:'default',attire:'white shirt'},{name:'garden',attire:'[base], apron',note:'gardening'}]});
+  const actor={name:'Mira',costume:'office',wear_state:'top_torn',underwear:'top_half,bottom',tags:'woman, blue coat'};
+  const shot={main:'office',line:1,characters:[actor]};
+  const tagged={new_costumes:[{name:'Mira',costumes:[{name:'office',attire:'blue coat',underwear_top:'gray bra',underwear_bottom:'shorts'}]}],scenes:[{shots:[shot]}]};
+  f.host.setLlmReply(JSON.stringify(tagged));
+  const job=await f.api.createJob({...f.request,...(inline?{inline_block:1,inline_tagged:tagged}:{})});
+  await f.wait(job.job_id,j=>j.progress.phase==='waiting_output');
+  await f.commit(job.job_id);
+  await f.wait(job.job_id,j=>j.state==='done');
+  const next=async(chatId,story)=>[
+    await f.api.inlineTagState({sessionId:'session',characterId:'c',chatId,recent:[story]}),
+    (await f.api.buildTaggerMessages({...f.request,chat_id:chatId,assistant_text:story})).map(m=>m.content).join('\n'),
+  ];
+  for (const prompt of await next('chat','Mira walks home.')) {
+    const active=prompt.split('\n').find(line=>line.startsWith('Mira|'));
+    assert.match(active,/office\[2\].*blue coat.*\|top_torn\|gray bra\|shorts\|top_half,bottom/,active);
+    assert.match(prompt,/default\[0\].*white shirt/);
+    assert.match(prompt,/garden\[1\].*apron/);
+  }
+  const id='risu_'+sessionIdHash('c|chat'), roster=await f.api.listCharacters('c');
+  const save=changes=>f.api.persistSessionOutfits(id,[{characters:[{name:'Mira',...changes}]}],roster,f.api.sessionOutfitRevision(id));
+  await save({});
+  for (const prompt of await next('chat','Mira returns.'))
+    assert.match(prompt,/office\[2\].*\|top_torn\|gray bra\|shorts\|top_half,bottom/);
+  for (const prompt of await next('other','Mira arrives.')) {
+    assert.doesNotMatch(prompt,/top_torn\|gray bra\|shorts\|top_half,bottom/);
+  }
+  await save({wear_state:'clothed'});
+  for (const prompt of await next('chat','Mira gets dressed.'))
+    assert.match(prompt,/office\[2\].*\|clothed\|gray bra\|shorts\|both/);
+});
+
 async function assertRuntimeReleased(f, id) {
   for(let i=0;i<100 && f.api.jobRunMeta.has(id);i++) await sleep();
   assert.equal(f.api.jobRunMeta.has(id),false,'finished job must release its body and runtime metadata');
