@@ -194,13 +194,13 @@ test('CSS picture tracking wakes only at picture boundaries, in the deck and sep
       for(const y of [50,100,170,210])await scroll(y);
       assert.deepEqual(await read(),initial,'no picture enters or leaves: no callback or scan');
       for(const y of [320,400,490])await scroll(y);
-      assert.equal((await read())[1],1,'one signal on entry, none for moving within the overlap');
+      assert.deepEqual(await read(),initial,'entry alone must not wake the plugin');
       await scroll(550);
       await page.waitForFunction(()=>fixture.api.state().id==='b',null,{timeout:2500});
       await scroll(900);
       await scroll(250);
       await page.waitForFunction(()=>fixture.api.state().id==='a',null,{timeout:2500});
-      assert.equal((await read())[1]-initial[1],4,'entry, handover, exit, then one jump back');
+      assert.equal((await read())[1]-initial[1],2,'one handover and one jump back');
       await page.evaluate(()=>fixture.api.fold(true));
       assert.deepEqual(await bindings(),[]);
       assert.equal(await page.locator('[x-nx-float-signal]').count(),0);
@@ -246,13 +246,13 @@ test('continuous wheel updates each floating picture without waiting for scrolle
       const {edges,calls}=await page.evaluate(()=>({edges:fixture.edges,calls:fixture.stats.scrollCB}));
       assert.equal(edges[0][0],before.passes+1,'first crossing starts a scan in the scroll event');
       assert.equal(calls-before.calls,edges.length,'only the private box wakes the plugin');
-      assert.ok(edges.length>0 && edges.length<=12,'at most entry, handover and exit per picture change '+JSON.stringify(edges));
+      assert.equal(edges.length,4,'one callback per wheel handover '+JSON.stringify(edges));
       await page.close();
     }
   }finally{await browser.close();}
 });
 
-test('CSS picture tracking signals entry and exit through a clipped message without waking on plain scrolling',async()=>{
+test('CSS picture tracking wakes only for a handover through a clipped message',async()=>{
   const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
   try {
     for(const mode of ['alone','with']){
@@ -264,11 +264,11 @@ test('CSS picture tracking signals entry and exit through a clipped message with
         return page.evaluate(()=>[fixture.api.state().id,fixture.stats.scrollCB||0]);
       };
       assert.deepEqual(await scroll(160),['a',0]);
-      assert.deepEqual(await scroll(260),['a',1],'second picture entered but first is still nearer');
-      assert.deepEqual(await scroll(400),['a',1],'no extra callback inside the same interval');
-      assert.deepEqual(await scroll(620),['b',2],'second picture takes over before the first leaves');
-      assert.deepEqual(await scroll(900),['b',3],'first picture left');
-      assert.deepEqual(await scroll(0),['a',4],'jump back across both boundaries');
+      assert.deepEqual(await scroll(260),['a',0],'second picture entered but first is still nearer');
+      assert.deepEqual(await scroll(400),['a',0],'no extra callback inside the same interval');
+      assert.deepEqual(await scroll(620),['b',1],'second picture takes over before the first leaves');
+      assert.deepEqual(await scroll(900),['b',1],'first picture left');
+      assert.deepEqual(await scroll(0),['a',2],'jump back across both boundaries');
       await page.close();
     }
   }finally{await browser.close();}
@@ -351,13 +351,21 @@ test('CSS picture tracking follows reverse layouts across text gaps and a replac
     });
     const waitFor=id=>page.waitForFunction(id=>fixture.api.state().id===id,id,{timeout:2500});
     await waitFor('b');
+    const callbacks=()=>page.evaluate(()=>fixture.stats.scrollCB||0);
+    await page.waitForTimeout(100);
+    const initial=await callbacks();
     await page.evaluate(()=>document.querySelector('.default-chat-screen').scrollTop=-1300);
     await page.waitForTimeout(240);
     assert.equal(await page.evaluate(()=>fixture.api.state().id),'b','keep picture in a text-only gap');
+    assert.equal(await callbacks(),initial,'no signal leaving b for text');
     await page.evaluate(()=>document.querySelector('.default-chat-screen').scrollTop=-2200);
     await waitFor('a');
+    await page.evaluate(()=>document.querySelector('.default-chat-screen').scrollTop=-1300);
+    await page.waitForTimeout(120);
+    assert.equal(await callbacks(),initial+1,'same gap from the other direction keeps a');
     await page.evaluate(()=>document.querySelector('.default-chat-screen').scrollTop=0);
     await waitFor('b');
+    assert.equal(await callbacks(),initial+2);
     await page.evaluate(()=>fixture.api.dispose());
   }finally{await browser.close();}
 });

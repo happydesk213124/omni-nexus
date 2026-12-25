@@ -99,9 +99,10 @@ const nxFloatGone = r => !r || (!r.width && !r.height);
 async function nxFloatMeasureShots(root, anchor) {
   const refs = omniDomScope();
   try {
-    const reverse = nxFloatSignal && CSS.supports('scroll-timeline: --nx-pic block') && CSS.supports('animation-range: 0px 100px');
-    const [rawShots, rawBubbles, origin] = await Promise.all([root.querySelectorAll(NX_FLOAT_SHOT), root.querySelectorAll(NX_FLOAT_BUBBLE),
-      reverse ? root.querySelector(':scope.flex-col-reverse.relative > [x-nx-float-watch]') : null]);
+    const reverse = nxFloatSignal && CSS.supports('scroll-timeline: --nx-pic block');
+    const [rawShots, rawBubbles, origin, reverseFlat] = await Promise.all([root.querySelectorAll(NX_FLOAT_SHOT), root.querySelectorAll(NX_FLOAT_BUBBLE),
+      reverse ? root.querySelector(':scope.flex-col-reverse.relative > [x-nx-float-watch]') : null,
+      reverse && nxFloatAnchor ? root.matches('.flex-col-reverse,[style*="column-reverse"]') : false]);
     refs.own(origin);
     const [nodes, bubbles] = await Promise.all([refs.all(rawShots), refs.all(rawBubbles)]);
     const [at, rects, tags, bubbleRects, bubbleTags, foot] = await Promise.all([nxFloatRectOf(anchor), Promise.all(nodes.map(nxFloatRectOf)),
@@ -121,7 +122,8 @@ async function nxFloatMeasureShots(root, anchor) {
       const asset = nxFloatHtmlAttr(head, 'x-inray-asset') || nxFloatHtmlAttr(head, 'data-inray-asset');
       rows.push({node: refs.keep(node), id, asset, key: id + '|' + asset, message, top: r.top - at.top, bottom: r.bottom - at.top});
     }
-    return {rows, count: nodes.length, at, foot};
+    // A flat reverse chat has no list wrapper. Its first message ends at the scroll origin.
+    return {rows, count: nodes.length, at, foot:foot || (reverseFlat ? at : null)};
   } finally { await refs.close(); }
 }
 // The same pictures moved (a message above them grew, a line's control was shown or hidden): only where each one is
@@ -144,90 +146,106 @@ function nxFloatNearest(rows, at, top, bottom, y) {
   }
   return best;
 }
-// A chat theme can clip the text inside a message. A timeline on the picture
-// then tracks that stationary clipping box instead of the scrolling chat.
-// Use the outer message as the ruler, with the measured picture edges inside it.
-function nxFloatPictureRanges(shots, top, bottom) {
-  const h = bottom - top, groups = new Map();
+// A picture can win only while visible. Where neighbours overlap, hand over
+// at their centre bisector, clamped to the overlap for very different heights.
+// Coordinates are viewport bottoms measured from the list anchor.
+function nxFloatPictureRanges(shots, h, initial) {
   const rows = shots.rows.filter(row => !row.dead).sort((a,b) => a.top - b.top);
-  for (const [i,row] of rows.entries()) {
-    const m = row.message, byMessage = m?.index >= 0 && m.rect?.height > 0;
-    const key = byMessage ? m : row;
-    if (!groups.has(key)) {
-      const start = byMessage ? m.rect.top - shots.at.top : row.top;
-      const end = byMessage ? m.rect.bottom - shots.at.top : row.bottom;
-      const selector = byMessage ? '.risu-chat[data-chat-index="'+m.index+'"]'
-        : ':is([x-inlay-inline-shot="'+CSS.escape(row.id)+'"],[data-inlay-inline-shot="'+CSS.escape(row.id)+'"]:not([x-inlay-inline-shot]))';
-      groups.set(key,{selector,start,range:h+end-start,edges:[]});
-    }
-    // All edges are positions of the viewport's bottom in list coordinates.
-    const {edges} = groups.get(key);
-    edges.push(row.top, row.bottom + h);
-    // Two pictures can stay visible together for most of a screen. Notify
-    // once inside that overlap too, or a slow scroll can leave the old one up.
-    const next = rows[i+1];
-    if (next && next.top < row.bottom + h) {
-      const crossing = (row.top + row.bottom + next.top + next.bottom) / 4 + h / 2;
-      if (crossing > next.top && crossing < row.bottom + h) edges.push(crossing);
-    }
+  const values = new Map();
+  if (initial) values.set(initial.key,0);
+  const ranges = rows.map(row => {
+    if (!values.has(row.key)) values.set(row.key,4*(values.size+(initial?0:1)));
+    // Touching an edge without a visible pixel is still a miss in nxFloatNearest.
+    return {row,lo:row.top+0.01,hi:row.bottom+h-0.01,value:values.get(row.key)};
+  });
+  for (let i=1;i<ranges.length;i++) {
+    const a=ranges[i-1], b=ranges[i];
+    if (b.lo >= a.hi) continue;
+    const middle=(a.row.top+a.row.bottom+b.row.top+b.row.bottom)/4+h/2;
+    a.hi=b.lo=Math.max(b.lo,Math.min(a.hi,middle+0.01));
   }
-  return [...groups.values()];
+  return {ranges,values};
+}
+// The selected picture's own keyframe masks this write. In text-only gaps
+// CSS falls back to the last selection, so neither direction wakes the host.
+async function nxFloatRememberPicture(row) {
+  const signal=nxFloatSignal, value=signal?.values?.get(row.key);
+  if (value == null || signal.last === value) return;
+  await signal.box.setStyleAttribute(NX_FLOAT_BOX_CSS+';--nx-last:'+value+'px');
+  signal.last=value;
 }
 async function nxFloatSyncSignal(shots, sr, top, bottom) {
   const signal = nxFloatSignal;
   if (!signal || !nxFloatScrollStops || bottom <= top) return;
-  let groups = nxFloatPictureRanges(shots,top,bottom);
-  const rules = [], names = [], box = '[x-nx-float-signal]';
-  let initial = bottom - shots.at.top;
-  // On Firefox a view timeline inside column-reverse can advance past 100%
-  // when scrolling *up*. Use the scroller's distance from the bottom instead.
-  // Both the marker and the pictures move together, even if opened mid-chat.
-  let scrollRange = '';
-  if (shots.foot && groups.length) {
-    const zero = shots.foot.bottom - shots.at.top - (sr.bottom - bottom);
-    const edges = groups.flatMap(group => group.edges).map(edge => zero - edge).filter(edge => edge > 0);
-    initial = zero - initial;
-    const range = edges.reduce((max,edge)=>Math.max(max,edge),0) + 1;
-    groups = edges.length ? [{start:0,range,edges}] : [];
-    scrollRange = ';animation-range:0px '+range+'px!important';
-  }
-  // Count edges crossed from the opening position. The last edge before
-  // opening adds a half-step on the way back, so a jump the same distance
-  // across that position always changes the snapped offset, even across messages.
-  let pivot = null, nearest = -Infinity;
-  for (const group of groups) {
-    const {start,range,edges} = group;
-    const percent = edge => Math.max(0.0001, Math.min(99.9999, 100 * (edge-start) / range)).toFixed(6);
-    group.steps = [...new Set(edges.map(percent))].sort((a,b) => a-b);
-    const progress = 100 * (initial-start) / range;
-    group.before = group.steps.filter(p => Number(p) <= progress).length;
-    if (group.before) {
-      const last = start + Number(group.steps[group.before-1]) * range / 100;
-      if (last > nearest) { nearest = last; pivot = group; }
+  const h=bottom-top, first=nxFloatNearest(shots.rows,shots.at,top,bottom,(top+bottom)/2)
+    || shots.rows.find(row=>row.key===nxFloatShownKey);
+  const {ranges,values}=nxFloatPictureRanges(shots,h,first);
+  const groups=new Map(), rules=[], names=[], animations=[], spans=[], box='[x-nx-float-signal]';
+  // Firefox view timelines can saturate in a reverse chat. Measure wheel
+  // travel from the bottom marker on the chat's scroll timeline instead.
+  if (shots.foot && ranges.length) {
+    const zero=shots.foot.bottom-shots.at.top-(sr.bottom-bottom);
+    const parts=ranges.reverse().map(({lo,hi,value})=>({lo:zero-hi,hi:zero-lo,value}));
+    groups.set(shots,{parts});
+  } else {
+    // Use outer messages because a theme can clip the text around a picture.
+    for (const part of ranges) {
+      const row=part.row, m=row.message;
+      const key=m?.index>=0 && m.rect?.height>0 ? m : row;
+      if (!groups.has(key)) {
+        const start=key===row ? row.top : m.rect.top-shots.at.top;
+        const length=h+(key===row ? row.bottom-row.top : m.rect.height);
+        const selector=key===row
+          ? ':is([x-inlay-inline-shot="'+CSS.escape(row.id)+'"],[data-inlay-inline-shot="'+CSS.escape(row.id)+'"]:not([x-inlay-inline-shot]))'
+          : '.risu-chat[data-chat-index="'+m.index+'"]';
+        groups.set(key,{selector,start,length,parts:[]});
+      }
+      groups.get(key).parts.push(part);
     }
   }
-  for (const [i,group] of groups.entries()) {
-    const {selector,steps,before} = group;
-    const height = j => 'height:'+(4*Math.abs(j-before)-(j<before && group===pivot ? 2 : 0))+'px';
-    const name = 'nx-pic-' + i;
-    names.push('--' + name);
-    rules.push(scrollRange ? '.default-chat-screen.flex-col-reverse.relative{scroll-timeline:--'+name+' block!important}'
-      : '.default-chat-screen '+selector+'{view-timeline:--'+name+' block!important;view-timeline-inset:'+(top-sr.top)+'px '+(sr.bottom-bottom)+'px!important}',
-      '@keyframes '+name+'{0%{'+height(0)+'}'+steps.map((p,j)=>p+'%{'+height(j+1)+'}').join('')+'100%{'+height(steps.length)+'}}',
-      box+'>div:nth-child('+(i+1)+'){animation:'+name+' 1s steps(1,end) both!important;animation-timeline:--'+name+'!important'+scrollRange+'}');
+  // Each message controls the same spacer only within its winning interval.
+  // The underlying height takes over when no picture is visible.
+  for (const {selector,start,length,parts} of groups.values()) {
+    const lo=parts[0].lo, hi=parts[parts.length-1].hi;
+    if (hi<=lo || (shots.foot && hi<=0)) continue;
+    const name='nx-pic-'+names.length;
+    names.push('--'+name);
+    if (shots.foot) {
+      rules.push('.default-chat-screen{scroll-timeline:--'+name+' block!important}');
+      spans.push(lo+'px '+hi+'px');
+    } else {
+      const pct=x=>((x-start)*100/length).toFixed(7)+'%';
+      rules.push('.default-chat-screen '+selector+'{view-timeline:--'+name+' block!important;view-timeline-inset:'+(top-sr.top)+'px '+(sr.bottom-bottom)+'px!important}');
+      spans.push(pct(lo)+' '+pct(hi));
+    }
+    const frame=(x,v)=>((x-lo)*100/(hi-lo)).toFixed(7)+'%{height:'+v+'}';
+    const keys=[];
+    for (const [j,part] of parts.entries()) {
+      keys.push(frame(part.lo,part.value+'px'));
+      if (parts[j+1]?.lo>part.hi) keys.push(frame(part.hi,'var(--nx-last,0px)'));
+    }
+    keys.push(frame(hi,parts[parts.length-1].value+'px'));
+    rules.push('@keyframes '+name+'{'+keys.join('')+'}');
+    animations.push(name+' 1s steps(1,end)');
   }
   if (names.length) rules.push('body{timeline-scope:'+names.join(',')+'!important}',
     box+'>div{display:block!important;margin:0!important;padding:0!important;border:0!important}',
+    box+'>div:first-child{height:var(--nx-last,0px);animation:'+animations.join(',')+'!important;animation-timeline:'+names.join(',')+'!important;animation-range:'+spans.join(',')+'!important}',
     box+'>div:last-child{height:2px!important;scroll-snap-align:start!important}');
   const css = rules.join('');
   signal.width = sr.width;
   signal.height = sr.height;
-  if (signal.css === css) return;
+  signal.values=values;
   try {
-    if (signal.size !== groups.length) {
-      await signal.box.setInnerHTML('<div></div>'.repeat(groups.length+1));
-      signal.size = groups.length;
+    if (signal.css === undefined) {
+      await signal.box.setInnerHTML('<div></div><div></div>');
+      signal.last=0;
     }
+    if (signal.last!==0) {
+      await signal.box.setStyleAttribute(NX_FLOAT_BOX_CSS);
+      signal.last=0;
+    }
+    if (signal.css === css) return;
     await signal.style.setTextContent(css);
     signal.css = css;
   } catch (error) {
@@ -324,6 +342,7 @@ async function nxFloatReadPosition() {
     if (!nxFloatTracksPicture()) return;
     const message = best.message;
     if (!await nxFloatSelect(best.id, message ? nxFloatBubbleTag(message.index, message.hostId) : '', best.asset, best, scope)) return;
+    await nxFloatRememberPicture(best);
     nxFloatNavShots(message?.ids);
     await nxFloatApply();
   } finally { await refs.close(); }

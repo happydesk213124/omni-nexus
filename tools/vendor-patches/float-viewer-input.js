@@ -231,11 +231,13 @@ async function nxFloatTrackPicture() {
   await Promise.allSettled(stops);
 }
 let nxFloatSignal = null;
+const NX_FLOAT_BOX_CSS = 'position:fixed;top:0;left:0;width:2px;height:2px;overflow:hidden;opacity:0;pointer-events:none;scroll-snap-type:y mandatory;overflow-anchor:none;contain:strict';
 async function nxFloatStartTracking(stops) {
   const doc = nxFloatDoc, body = nxFloatChatRoot;
   const active = () => nxFloatScrollStops === stops;
   // A legacy SafeElement routes even an element listener to the document.
   if (globalThis.__OMNI_INPUT__?.accept?.() && globalThis.CSS?.supports('animation-timeline: view()')
+      && CSS.supports('animation-range: 0px 100px')
       && CSS.supports('view-timeline: --nx-pic block') && CSS.supports('view-timeline-inset: 0px 0px')
       && CSS.supports('timeline-scope: --nx-pic') && CSS.supports('scroll-snap-type: y mandatory')) {
     // CSS moves the box only at picture boundaries. Do not capture the chat's
@@ -256,7 +258,7 @@ async function nxFloatStartTracking(stops) {
       style = await doc.createElement('style');
       box = await doc.createElement('div');
       await box.setAttribute('x-nx-float-signal','');
-      await box.setStyleAttribute('position:fixed;top:0;left:0;width:2px;height:2px;overflow:hidden;opacity:0;pointer-events:none;scroll-snap-type:y mandatory;overflow-anchor:none;contain:strict');
+      await box.setStyleAttribute(NX_FLOAT_BOX_CSS);
       const onBoundary = () => {
         if (active()) nxFloatScheduleScan(true);
       };
