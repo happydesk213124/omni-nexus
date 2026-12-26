@@ -187,6 +187,37 @@ test('Lite POV keeps visible viewer traits in the final slot, with hands placed 
     assert.equal(await a.getPrompt(key),'','intentionally cleared notes stay empty');
   } finally {await a.setPrompt(key,saved)}
 });
+test('Lite comic direction upgrades the empty default, respects saved choices and follows the comic switch',async()=>{
+  const key='lite_comic_author_note', saved=await a.getPrompt(key);
+  const card={...a.getConfig().card,lite_mode:true,comic_gen:'on',comic_gen_ratio:50};
+  const oldEmpty=async()=>{
+    await a.setPrompt(key,'');
+    await a.idbPut('meta',{key:'prompt:__applied__:'+key,text:'0'});
+    await a.seedPrompts();
+  };
+  try {
+    await oldEmpty();
+    const stock=await a.getPrompt(key);
+    assert.match(stock,/Think like a manga artist/);
+    const {comic}=await a.listAuthorNotePresets(true);
+    assert.ok(comic.items.some(row=>row.builtin && row.text===stock && row.id===comic.selected));
+    for(const inline of [true,false]){
+      const opts={inline,imageMin:1,imageMax:2};
+      assert.equal((await a.taggerRules(card,opts)).split(stock).length,2);
+      assert.ok(!(await a.taggerRules({...card,comic_gen_ratio:0},opts)).includes(stock));
+    }
+    await a.setPrompt(key,'custom panels');
+    await a.seedPrompts();
+    assert.equal(await a.getPrompt(key),'custom panels');
+    await a.saveAuthorNotePresets({note:'comic',custom:'',selected:'custom'},true);
+    await oldEmpty();
+    assert.equal(await a.getPrompt(key),'','an explicit blank is not the old default');
+  } finally {
+    storage.delete('onx_author_note_presets_lite_comic');
+    await a.setPrompt(key,saved);
+    await a.seedPrompts();
+  }
+});
 test('Lite updates the former comic default without replacing edits',async()=>{
   const saved=await a.getPrompt('lite_comic');
   const old='Use kind="comic". Panel layout and each panel scene in main. Share slots across panels, one per appearance. Separate by coordinates.';

@@ -27,7 +27,8 @@ import { acknowledgePromptDefault, hasPromptDefaultRevision } from './prompt-rev
 import { DEFAULT_CONFIG, RESET_FACTORY_CONFIG } from '../config/defaults';
 import { promptText } from '../config/prompts';
 import { applySettingsResetKeeps, dropRetiredComicWeight, normalizeNaturalBaseMode, exportSettings, importSettings, normalizeAutoReplyCharLimit, normalizeAutoReplyCharLimitEnabled, splitSettingsDocPrompts } from '../config/schema';
-import { PROMPT_KEYS, PROMPT_PACK, RETIRED_PROMPT_KEYS, VERSION } from '../core/constants';
+import { liteNotePresetsKey, PROMPT_KEYS, PROMPT_PACK, RETIRED_PROMPT_KEYS, VERSION } from '../core/constants';
+import { psGet } from '../storage/device-store';
 import { getEventCount, getFocusStage, getLastError, getLastStage } from '../core/debug';
 import type { ApiResult, StylePreset } from '../core/types';
 import { deepcopy, deepMerge } from '../core/util/object';
@@ -66,8 +67,11 @@ export async function seedPrompts(): Promise<void> {
   const now = Date.now() / 1000;
   for (const key of PROMPT_KEYS) {
     const existing = await idbGet('meta', `prompt:${key}`);
-    const oldEmptyPov = key === 'lite_pov_author_note' && existing?.text === '' && await hasPromptDefaultRevision(key, '');
-    if (oldEmptyPov || (existing?.text && formerLiteDefaults[key]?.includes(noteWordingKey(existing.text)))) {
+    // Comic presets existed before the first example. An explicitly saved blank is a valid choice.
+    const oldEmptyNote = (key === 'lite_pov_author_note' || key === 'lite_comic_author_note')
+      && existing?.text === '' && await hasPromptDefaultRevision(key, '')
+      && (key !== 'lite_comic_author_note' || !await psGet(liteNotePresetsKey('comic')));
+    if (oldEmptyNote || (existing?.text && formerLiteDefaults[key]?.includes(noteWordingKey(existing.text)))) {
       await idbPut('meta', { ...existing, text: promptText(key), updated_at: now });
       await acknowledgePromptDefault(key);
     }

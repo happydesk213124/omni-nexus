@@ -67,6 +67,7 @@ export const CHAR_COMMAND_PRESETS_KEY = 'onx_char_command_presets';
 export const SESSION_AUTHOR_NOTE_PRESETS_KEY = 'onx_session_author_note_presets';
 /** Saved texts for the main tagger author's note (`author_note`); examples are not stored. */
 export const AUTHOR_NOTE_PRESETS_KEY = 'onx_author_note_presets';
+export const liteNotePresetsKey = (kind: 'comic' | 'pov') => AUTHOR_NOTE_PRESETS_KEY + '_lite_' + kind;
 /** Image preset per bot and per session: {characters:{[chaId]:presetId}, sessions:{[noteSessionId]:'omni'|presetId}}. */
 export const PRESET_BINDINGS_KEY = 'onx_preset_bindings';
 /** 폴더 of the 캐릭터 and 스타일 프리셋 tabs (services/folders.ts). */

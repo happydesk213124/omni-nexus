@@ -1,4 +1,4 @@
-import { AUTHOR_NOTE_PRESETS_KEY } from '../core/constants';
+import { AUTHOR_NOTE_PRESETS_KEY, liteNotePresetsKey } from '../core/constants';
 import type { ApiResult } from '../core/types';
 import { promptText } from '../config/prompts';
 import { AUTHOR_NOTE_PRESET_TEXT_LIMIT, authorNotePresetExamples, formerQualityPick, normalizeAuthorNotePresets, noteWordingKey, type AuthorNotePreset } from '../domain/tagging/author-note-presets';
@@ -13,11 +13,11 @@ export const CUSTOM_NOTE_ID = 'custom';
 
 // The two main libraries keep their original storage keys.
 type Scope = boolean | 'pov' | 'comic';
-const presetKey = (scope: Scope) => AUTHOR_NOTE_PRESETS_KEY + (typeof scope === 'string' ? '_lite_' + scope : scope ? '_lite' : '');
+const presetKey = (scope: Scope) => typeof scope === 'string' ? liteNotePresetsKey(scope) : AUTHOR_NOTE_PRESETS_KEY + (scope ? '_lite' : '');
 const noteKey = (scope: Scope) => typeof scope === 'string' ? 'lite_' + scope + '_author_note' : scope ? 'lite_author_note' : 'author_note';
 
 function examples(lite: Scope = false): AuthorNotePreset[] {
-  if (lite === 'comic') return [];
+  if (lite === 'comic') return [{ id: 'example-lite-comic', name: '만화 연출 (기본값)', text: promptText(noteKey(lite)), builtin: true }];
   if (lite === 'pov') return [{ id: 'example-lite-pov', name: '내 시점 (기본값)', text: promptText(noteKey(lite)), builtin: true }];
   if (lite) {
     const quality = `1 Goal: striking composition, depth and mood. NAI tries to draw every tag; choose details deliberately.

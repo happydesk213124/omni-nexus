@@ -111,7 +111,7 @@ function editor(lite: boolean, kind?: 'comic' | 'pov') {
     }
     await write('prm:' + note, text);
     if (selected === CUSTOM) { custom = text; await update({ custom, ...(kind ? { selected } : {}) }); }
-    // A stock POV note can be selected implicitly before its library has ever been saved.
+    // A stock note can be selected implicitly before its library has ever been saved.
     else if (kind && rows.some(row => row.builtin && row.id === selected)) await update({ selected, custom });
   }
 
@@ -145,7 +145,7 @@ function editor(lite: boolean, kind?: 'comic' | 'pov') {
   function canRestorePrompts(): boolean {
     if (!prompts || restoring) return false;
     for (const [key, text] of defaults) if (key.startsWith('lite_') === lite && differs(prompts[key], text)) return true;
-    return !!changedExample() || !!changedExample(true) || (lite && !!pov.changedExample());
+    return !!changedExample() || !!changedExample(true) || (lite && (!!pov.changedExample() || !!comic.changedExample()));
   }
 
   async function resetAllPrompts(): Promise<void> {
@@ -156,7 +156,9 @@ function editor(lite: boolean, kind?: 'comic' | 'pov') {
         if (key.startsWith('lite_') === lite && differs(prompts?.[key], text)) await resetPrompt(key);
       }
       // The selected example has its own original, distinct from the shipped author_note.
-      if (lite && pov.changedExample()) await pov.pickPreset(pov.presetNow());
+      if (lite) for (const entry of [pov, comic]) {
+        if (entry.changedExample()) await entry.pickPreset(entry.presetNow());
+      }
       const example = changedExample();
       if (changedExample(true)) await pickPreset(selected2, true);
       if (example && !await write('prm:' + note, example.text)) throw new Error('예제를 되돌리지 못했어요');

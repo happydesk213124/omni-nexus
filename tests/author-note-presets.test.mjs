@@ -429,6 +429,15 @@ test('Lite picker, scoped reset and chat overrides stay independent after switch
     await notes.loadNotes(()=>{});
     await notes.pickPreset('custom',false,pov);
     assert.equal(api.read(pov),'my POV');
+    const comicStock=notes.presetOptions(comic).find(([id])=>id.startsWith('example-'));
+    assert.ok(comicStock);
+    await notes.pickPreset(comicStock[0],false,comic);
+    await notes.noteTyped('edited panels',false,comic);
+    assert.equal(notes.canRestorePrompts(),true);
+    await notes.resetAllPrompts();
+    assert.equal(api.read(comic),api.promptText('lite_comic_author_note'));
+    assert.equal(api.read(pov),'my POV');
+    await notes.pickPreset('custom',false,comic);
     for(const [key,sheet,text] of [[comic,'liteNoteComic','my comic'],[pov,'liteNotePov','my POV']]){
       await notes.noteTyped(text,false,key);
       await api.write('ui:'+sheet+'Name','same');
