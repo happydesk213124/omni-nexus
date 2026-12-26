@@ -10,6 +10,7 @@ import { parseVoiceImport, voicesInFolders } from '../domain/tts/library';
 import { botSoundNow } from './bot-sound';
 import { ensureTtsRoleCards } from '../domain/tts/identity';
 import { compactStore } from './compact-store';
+import { settingsWereNew } from './settings-store';
 import { isPresetVoice, presetVoiceRows, PRESET_SEED, upgradedPresetTags } from '../domain/tts/voice-words';
 import { ttsExcludeTerms } from '../domain/tts/filter';
 import { setTtsLineRules } from '../domain/tts/line-rules';
@@ -72,7 +73,8 @@ export function normalizeTtsSettings(raw: Partial<TtsSettings>): TtsSettings {
   result.volume = clamp(result.volume, 0, 1, .8);
   // Until it is set, narration is as loud as the voice (older saves have none).
   result.narrationVolume = typeof result.narrationVolume === 'number' && Number.isFinite(result.narrationVolume) ? clamp(result.narrationVolume, 0, 1, result.volume) : null;
-  if (!['off', 'light', 'medium', 'strong'].includes(result.thoughtEcho)) result.thoughtEcho = 'off';
+  // Saved settings from before thought echo keep their original dry playback.
+  if (!raw.thoughtEcho || !['off', 'light', 'medium', 'strong'].includes(raw.thoughtEcho)) result.thoughtEcho = 'off';
   result.concurrency = Math.floor(clamp(result.concurrency, 1, 5, 5));
   result.background = Math.floor(clamp(result.background, 1, result.concurrency, 5));
   result.prefetch = Math.floor(clamp(result.prefetch, 0, 50, 50));
@@ -200,7 +202,9 @@ export function loadTtsData(): Promise<TtsData> {
   loading = (async () => {
     const raw: unknown = await storage.load();
     if (raw == null || raw === '') {
-      state = { version: 1, settings: ttsDefaults(), voices: parseVoiceImport(presetVoiceRows()), folders: [], characters: [], irodoriVoices: [], geminiVoices: geminiPrebuiltVoices(), elevenVoices: [], qwen3Voices: [], voicevoxVoices: [] };
+      const settings = ttsDefaults();
+      if (!settingsWereNew()) settings.thoughtEcho = 'off';
+      state = { version: 1, settings, voices: parseVoiceImport(presetVoiceRows()), folders: [], characters: [], irodoriVoices: [], geminiVoices: geminiPrebuiltVoices(), elevenVoices: [], qwen3Voices: [], voicevoxVoices: [] };
     } else {
       const value = (typeof raw === 'string' ? JSON.parse(raw) : raw) as Partial<TtsData>;
       if (value.version !== 1 || !value.settings || !Array.isArray(value.voices) || !Array.isArray(value.characters) || !Array.isArray(value.folders)) throw new Error('TTS 저장 데이터 형식을 확인할 수 없습니다. 원본은 변경하지 않았습니다.');
@@ -228,6 +232,8 @@ export function loadTtsData(): Promise<TtsData> {
       state = { version: 1, settings, voices, characters, folders: value.folders, irodoriVoices: irodoriPresetRows(value.irodoriVoices), geminiVoices: geminiPresetRows(value.geminiVoices), elevenVoices: listedPresetRows(value.elevenVoices), qwen3Voices: listedPresetRows(value.qwen3Voices), voicevoxVoices: listedPresetRows(value.voicevoxVoices) };
     }
     state.characters = ensureTtsRoleCards(state.characters, 'global', state.voices, state.settings.narrationVoice, state.settings.translation.narrationLanguage);
+    // Remember the new-install choice across restarts, even if only picture settings are saved.
+    if (raw == null && settingsWereNew()) await saveTtsData();
     return state;
   })().finally(() => { loading = undefined; });
   return loading;

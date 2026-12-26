@@ -9,7 +9,7 @@ import { SETTINGS_KEY, LEGACY_SETTINGS_KEY } from '../core/constants';
 import type { Settings } from '../core/types';
 import { deepcopy, deepMerge } from '../core/util/object';
 import { migrateSettings, stripEphemeralPreviewUrls } from '../config/schema';
-import { DEFAULT_CONFIG } from '../config/defaults';
+import { DEFAULT_CONFIG, SETTINGS_BASE } from '../config/defaults';
 import { psGet, psSet } from './device-store';
 
 // This module is the sole writer of the settings row. Keep the last successful
@@ -45,20 +45,21 @@ export const settingsWereNew = (): boolean => firstStart;
 
 export async function loadSettingsFromStorage(): Promise<Settings> {
   persistedJson = undefined;
+  firstStart = false;
   try {
     const raw = await psGet(SETTINGS_KEY, LEGACY_SETTINGS_KEY);
     const parsed = parseSettingsRaw(raw);
     persistedJson = JSON.stringify(parsed);
     // Unreadable is not new: only a store with no settings in it at all.
-    if (!parsed) { firstStart = raw == null; return deepcopy(DEFAULT_CONFIG); }
+    if (!parsed) { firstStart = raw == null; return deepcopy(firstStart ? DEFAULT_CONFIG : SETTINGS_BASE); }
     const migrated = migrateSettings(parsed);
-    const config = deepMerge(DEFAULT_CONFIG, migrated) as Settings;
+    const config = deepMerge(SETTINGS_BASE, migrated) as Settings;
     if (JSON.stringify(parsed) !== JSON.stringify(migrated)) await saveSettingsToStorage(config, { verify: true });
     return config;
   } catch (err) {
     console.warn('[Omni Nexus] settings load failed', (err as Error)?.message || err);
   }
-  return deepcopy(DEFAULT_CONFIG);
+  return deepcopy(SETTINGS_BASE);
 }
 
 export async function saveSettingsToStorage(

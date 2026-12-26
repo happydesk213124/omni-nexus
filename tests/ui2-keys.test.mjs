@@ -105,13 +105,14 @@ test('a slot named by a row is a settings object that exists', () => {
   }
 });
 
-test('style menu puts the enabled-by-default filter directly after picture import', () => {
+test('style menu puts the off-by-default filter directly after picture import', () => {
   const rows = SHEETS['menu:스타일'].sections[0].rows;
   const at = rows.findIndex(row => row.n === '그림 파일에서 스타일 읽기');
   assert.ok(at >= 0);
   const toggle = rows[at + 1];
   assert.equal(toggle.k, 'sw');
   assert.equal(toggle.key, 'card.preset_from_image_filter');
-  assert.equal(STORES[''].card.preset_from_image_filter, true);
+  assert.equal(STORES[''].card.preset_from_image_filter, false);
+  assert.equal(toggle.v, false);
   assert.match(toggle.say, /인원수/);
 });

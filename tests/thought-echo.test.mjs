@@ -8,8 +8,9 @@ const built = await build({ stdin: { contents: "export {parseTtsMessage} from '.
 const api = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
 const tick = () => new Promise(r => setImmediate(r));
 
-test('off by default; a save with anything else in it is off', () => {
-  assert.equal(api.ttsDefaults().thoughtEcho, 'off');
+test('new installs use light echo; absent or invalid saved echo stays off', () => {
+  assert.equal(api.ttsDefaults().thoughtEcho, 'light');
+  assert.equal(api.normalizeTtsSettings({ thoughtEcho: 'off' }).thoughtEcho, 'off');
   assert.equal(api.normalizeTtsSettings({}).thoughtEcho, 'off');
   assert.equal(api.normalizeTtsSettings({ thoughtEcho: 'strong' }).thoughtEcho, 'strong');
   assert.equal(api.normalizeTtsSettings({ thoughtEcho: 'loud' }).thoughtEcho, 'off');

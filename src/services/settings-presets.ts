@@ -3,7 +3,7 @@ import { SETTINGS_PRESETS_KEY } from '../core/constants';
 import type { Settings } from '../core/types';
 import { deepcopy } from '../core/util/object';
 import { uuid } from '../core/util/text';
-import { DEFAULT_CONFIG } from '../config/defaults';
+import { SETTINGS_BASE } from '../config/defaults';
 import { migrateSettings } from '../config/schema';
 import { settingsPresetExamples } from '../config/settings-preset-examples';
 import { applyPresetSettings, normalizeSettingsPreset, record, settingsPresetJson, type SettingsPreset } from '../domain/settings-preset';
@@ -18,7 +18,7 @@ function serial<T>(operation: () => Promise<T>): Promise<T> {
 }
 async function readRegistry(): Promise<Registry> {
   const raw = record(await psGet(SETTINGS_PRESETS_KEY));
-  const items = (Array.isArray(raw.items) ? raw.items : []).map(item => normalizeSettingsPreset(item, DEFAULT_CONFIG));
+  const items = (Array.isArray(raw.items) ? raw.items : []).map(item => normalizeSettingsPreset(item, SETTINGS_BASE));
   return { items, hidden: Array.isArray(raw.hidden) ? raw.hidden.filter((id): id is string => typeof id === 'string') : [], appliedId: String(raw.appliedId || '') };
 }
 async function writeRegistry(registry: Registry): Promise<void> {
@@ -47,7 +47,7 @@ export function saveSettingsPreset(body: Record<string, unknown>) {
     const snapshot = !source || (!body.copy_from && body.capture !== false)
       ? { settings: getConfig(), prompts: (await exportPromptsPack()).prompts }
       : source;
-    const preset = normalizeSettingsPreset({ ...snapshot, name: body.name, description: body.description, ...(body.prompts ? { prompts: body.prompts } : {}) }, DEFAULT_CONFIG);
+    const preset = normalizeSettingsPreset({ ...snapshot, name: body.name, description: body.description, ...(body.prompts ? { prompts: body.prompts } : {}) }, SETTINGS_BASE);
     if (typeof body.comic_author_note === 'string') preset.settings.card.comic_author_note = body.comic_author_note;
     preset.id = previous?.id || `saved-${uuid()}`;
     if (!previous && registry.items.length >= 100) throw new Error('설정 프리셋은 최대 100개까지 저장할 수 있습니다.');
@@ -60,7 +60,7 @@ export function importSettingsPreset(body: Record<string, unknown>) {
   return serial(async () => {
     const json = String(body.json || '');
     if (json.length > 2_000_000) throw new Error('JSON은 2MB 이하만 불러올 수 있습니다.');
-    const preset = normalizeSettingsPreset(JSON.parse(json), DEFAULT_CONFIG, String(body.name || '불러온 설정'));
+    const preset = normalizeSettingsPreset(JSON.parse(json), SETTINGS_BASE, String(body.name || '불러온 설정'));
     preset.id = `saved-${uuid()}`;
     const registry = await readRegistry();
     if (registry.items.length >= 100) throw new Error('설정 프리셋은 최대 100개까지 저장할 수 있습니다.');
@@ -87,7 +87,7 @@ export function applySettingsPreset(body: Record<string, unknown>) {
     const registry = await readRegistry(), preset = find(registry, body.id);
     const previous = deepcopy(getConfig()), prompts = await exportPromptsPack();
     try {
-      const next = migrateSettings(applyPresetSettings(previous, DEFAULT_CONFIG, preset)) as unknown as Settings;
+      const next = migrateSettings(applyPresetSettings(previous, SETTINGS_BASE, preset)) as unknown as Settings;
       // Migration normalizes style rows too; restore them byte-for-byte from the live config.
       next.card.presets = deepcopy(previous.card.presets);
       next.card.active_preset_id = previous.card.active_preset_id;

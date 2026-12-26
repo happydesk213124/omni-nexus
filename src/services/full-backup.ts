@@ -2,7 +2,7 @@ import type { ApiResult } from '../core/types';
 import { SETTINGS_PRESETS_KEY, VERSION } from '../core/constants';
 import { deepcopy, deepMerge } from '../core/util/object';
 import { isCredentialField, retainLocalCredentials, sanitizeForExport } from '../core/util/export-secrets';
-import { DEFAULT_CONFIG } from '../config/defaults';
+import { SETTINGS_BASE } from '../config/defaults';
 import { importSettings, migrateSettings, splitSettingsDocPrompts } from '../config/schema';
 import { psGet, psSet } from '../storage/device-store';
 import { idbPut } from '../storage/stores';
@@ -87,7 +87,7 @@ export async function importFullBackup(json: string): Promise<ApiResult> {
     const imported = importSettings(JSON.stringify(splitSettingsDocPrompts(settings).settings));
     const previous = deepcopy(getConfig());
     await idbPut('meta', { key: 'settings_backup', value: previous, updated_at: Date.now() / 1000 });
-    const next = deepMerge(DEFAULT_CONFIG, imported);
+    const next = deepMerge(SETTINGS_BASE, imported);
     if (keyless) retainLocalCredentials(next, previous);
     // A keyless file carries no private server address either (export-secrets): this device's stays.
     if (keyless && next.nai && !String((imported as { nai?: { comfy_url?: unknown } }).nai?.comfy_url ?? '').trim()) next.nai.comfy_url = previous.nai?.comfy_url ?? next.nai.comfy_url;

@@ -15,7 +15,7 @@ import { normalizeTagRules } from '../domain/tagging/tag-rules';
  *
  * Two invariants the rest of the backend relies on:
  *
- *  - Every load path merges stored settings over `DEFAULT_CONFIG`, so
+ *  - Every load path merges stored settings over `SETTINGS_BASE`, so
  *    `cfg.card`, `cfg.llm` and `cfg.nai` are always objects and write paths do
  *    not have to re-create them.
  *  - Secrets never leave this module. `publicSettings` blanks each secret and
@@ -24,7 +24,9 @@ import { normalizeTagRules } from '../domain/tagging/tag-rules';
  */
 
 import { acknowledgePromptDefault, hasPromptDefaultRevision } from './prompt-revisions';
-import { DEFAULT_CONFIG, RESET_FACTORY_CONFIG } from '../config/defaults';
+import { SETTINGS_BASE, RESET_FACTORY_CONFIG } from '../config/defaults';
+import { DEFAULT_THOUGHT_ECHO } from '../config/tts-defaults';
+import { loadTtsData, updateTtsSettings } from '../storage/tts-store';
 import { promptText } from '../config/prompts';
 import { applySettingsResetKeeps, dropRetiredComicWeight, normalizeNaturalBaseMode, exportSettings, importSettings, normalizeAutoReplyCharLimit, normalizeAutoReplyCharLimitEnabled, splitSettingsDocPrompts } from '../config/schema';
 import { liteNotePresetsKey, PROMPT_KEYS, PROMPT_PACK, RETIRED_PROMPT_KEYS, VERSION } from '../core/constants';
@@ -81,7 +83,7 @@ export async function seedPrompts(): Promise<void> {
       const text = promptText(key);
       if (text !== existing.text) {
         if (config.card.comic_author_note === '') {
-          setConfig({ ...config, card: { ...config.card, comic_author_note: DEFAULT_CONFIG.card.comic_author_note } });
+          setConfig({ ...config, card: { ...config.card, comic_author_note: SETTINGS_BASE.card.comic_author_note } });
           await saveConfig({ flush: true });
         }
         await idbPut('meta', { ...existing, text, updated_at: now });
@@ -286,7 +288,7 @@ export async function importSettingsJson(json: string): Promise<ApiResult> {
   const imported = importSettings(settingsText);
   const previous = deepcopy(getConfig());
   await idbPut('meta', { key: 'settings_backup', value: previous, updated_at: Date.now() / 1000 });
-  const next = deepMerge(DEFAULT_CONFIG, imported);
+  const next = deepMerge(SETTINGS_BASE, imported);
   retainLocalCredentials(next, previous);
   // A shared file carries no private server address (export-secrets): the one this device has stays.
   if (next.nai && !String((imported as { nai?: { comfy_url?: unknown } }).nai?.comfy_url ?? '').trim()) next.nai.comfy_url = previous.nai?.comfy_url ?? next.nai.comfy_url;
@@ -301,6 +303,7 @@ export async function resetSettings(): Promise<ApiResult> {
   const previous = deepcopy(getConfig());
   await idbPut('meta', { key: 'settings_backup', value: previous, updated_at: Date.now() / 1000 });
   const next = deepcopy(RESET_FACTORY_CONFIG);
+  const tts = await loadTtsData();
   next.llm = {
     ...next.llm,
     api_key: previous.llm?.api_key || '',
@@ -329,6 +332,7 @@ export async function resetSettings(): Promise<ApiResult> {
   applySettingsResetKeeps(previous as Record<string, unknown>, next as Record<string, unknown>);
   setConfig(next);
   await saveConfig({ flush: true });
+  if (tts.settings.thoughtEcho !== DEFAULT_THOUGHT_ECHO) await updateTtsSettings({ thoughtEcho: DEFAULT_THOUGHT_ECHO });
   // Same as the prompts-tab “기본값” button: pack text, author notes kept.
   await resetPromptsToDefaults({ keep_author_note: true });
   return { ok: true, settings: publicSettings() };

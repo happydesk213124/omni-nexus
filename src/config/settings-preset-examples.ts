@@ -1,5 +1,5 @@
 import allComic from './settings-preset-all-comic.json';
-import { DEFAULT_CONFIG } from './defaults';
+import { SETTINGS_BASE } from './defaults';
 import { normalizeSettingsPreset, type SettingsPreset } from '../domain/settings-preset';
 
 type Example = [string, string, string, Record<string, unknown>, string, string?];
@@ -18,10 +18,10 @@ const EXAMPLES: Example[] = [
 ];
 
 export function settingsPresetExamples(): SettingsPreset[] {
-  const supplied = normalizeSettingsPreset(allComic, DEFAULT_CONFIG);
+  const supplied = normalizeSettingsPreset(allComic, SETTINGS_BASE);
   supplied.id = 'example-all-comic'; supplied.builtin = true;
   const samples = EXAMPLES.map(([id, name, description, card, author_note, comic_author_note = '']) => {
-    const preset = normalizeSettingsPreset({ name, description, settings: { card: { ...DEFAULT_CONFIG.card, comic_gen: 'off', comic_gen_ratio: 0, comic_prompt_prefix: '', comic_prompt_suffix: '', comic_author_note, ...card }, nai: DEFAULT_CONFIG.nai }, prompts: { author_note, asset_author_note: '', global_author_note: '' } }, DEFAULT_CONFIG);
+    const preset = normalizeSettingsPreset({ name, description, settings: { card: { ...SETTINGS_BASE.card, comic_gen: 'off', comic_gen_ratio: 0, comic_prompt_prefix: '', comic_prompt_suffix: '', comic_author_note, ...card }, nai: SETTINGS_BASE.nai }, prompts: { author_note, asset_author_note: '', global_author_note: '' } }, SETTINGS_BASE);
     return { ...preset, id: `example-${id}`, builtin: true };
   });
   return [supplied, ...samples];

@@ -10,6 +10,8 @@ import { installHost } from '../tools/parity/host.mjs';
 const built = await build({ stdin: { contents: `
   export { exportFullBackup, importFullBackup, FULL_BACKUP_TYPE } from './src/services/full-backup';
   export { openDb } from './src/storage/stores';
+  export { loadSettingsFromStorage, saveSettingsToStorage } from './src/storage/settings-store';
+  export { resetSettings } from './src/services/settings';
   export { seedPrompts, exportSettingsJson, getPrompt, setPrompt } from './src/services/settings';
   export { getConfig, setConfig } from './src/services/context';
   export { loadTtsData, ttsData, updateTtsSettings } from './src/storage/tts-store';
@@ -19,12 +21,53 @@ const built = await build({ stdin: { contents: `
   bundle: true, write: false, format: 'esm', platform: 'node', loader: { '.txt': 'text' } });
 const code = built.outputFiles[0].text;
 let n = 0;
-const fresh = async () => {
-  installHost({ promptsDir: 'prompts' });
+const fresh = async (restart = false) => {
+  if (!restart) installHost({ promptsDir: 'prompts' });
   const api = await import('data:text/javascript;base64,' + Buffer.from(code + `\n//${++n}`).toString('base64'));
+  api.setConfig(await api.loadSettingsFromStorage());
   await api.openDb(); await api.seedPrompts(); await api.loadTtsData(); await api.loadSoundData();
   return api;
 };
+
+test('only first install and full reset use the new illustration settings and light echo', async () => {
+  const initial = {
+    person_tag_weight: 1, location_tag_weight: 0.6, speech_bubble_weight: 1.5, speech_text_weight: true,
+    llm_reverse_bar: 'off', llm_tag_cal: true, inline_chat_scale_pct: 149, image_done_sound: true,
+    image_press_inspect: 'off', preset_from_image_filter: false, image_webp_metadata: false, upscale_button_mode: 'upscale',
+  };
+  const previous = {
+    person_tag_weight: 2, location_tag_weight: 1, speech_bubble_weight: 1, speech_text_weight: false,
+    llm_reverse_bar: 'authority', llm_tag_cal: false, inline_chat_scale_pct: 100, image_done_sound: false,
+    image_press_inspect: 'hold', preset_from_image_filter: true, image_webp_metadata: true, upscale_button_mode: 'original',
+  };
+  function check(api, values, echo) {
+    const {card} = api.getConfig();
+    for (const [key, value] of Object.entries(values)) assert.equal(card[key], value, key);
+    assert.equal(card.nai_auto_upscale, false);
+    assert.equal(card.floating_tag_bar, false);
+    assert.equal(api.ttsData().settings.thoughtEcho, echo);
+  }
+  const first = await fresh();
+  check(first, initial, 'light');
+  await first.saveSettingsToStorage(first.getConfig());
+  const saved = await fresh(true);
+  check(saved, initial, 'light');
+  const cfg = structuredClone(saved.getConfig());
+  Object.assign(cfg.card, previous);
+  await saved.saveSettingsToStorage(cfg);
+  await saved.updateTtsSettings({thoughtEcho:'off', volume:0.42});
+  const existing = await fresh(true);
+  check(existing, previous, 'off');
+  const voices = structuredClone(existing.ttsData().voices);
+  await existing.resetSettings();
+  check(existing, initial, 'light');
+  const reset = await fresh(true);
+  check(reset, initial, 'light');
+  assert.equal(reset.ttsData().settings.volume, 0.42);
+  assert.deepEqual(reset.ttsData().voices, voices);
+  await globalThis.risuai.pluginStorage.removeItem('omnitts.data');
+  assert.equal((await fresh(true)).ttsData().settings.thoughtEcho, 'off', 'older install without a TTS record');
+});
 
 test('모든 설정 내보내기 carries every key; 불러오기 restores all of it on another device', { timeout: 60000 }, async () => {
   const a = await fresh();
