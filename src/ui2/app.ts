@@ -29,7 +29,7 @@ import { forgetNoteSound, loadNoteSound, NOTE_SOUND_FIND, NOTE_SOUND_JEV, noteSo
 import { forgetNoteOutfits, loadNoteOutfits, NOTE_FIND_FIELD, noteOutfitsAct, noteOutfitsBody, noteOutfitsChange, noteOutfitsStale, notePeopleFrom } from './note-outfits';
 import { COMFY_HELP, comfyHelpBody } from './comfy-help';
 import { clearLog, clearScroll, logBody, logText, newsBody, probeBody, probeText, runProbe, scrollBody, scrollText } from './news';
-import { assetModules, assetsAct, assetsBelow, assetsCanCheck, assetsGoBack, assetsHasOptions, assetsOpen, assetsSearch, closeAssets, loadAssets, openAssets } from './assets';
+import { mountAssets, assetModules, assetsAct, assetsBelow, assetsCanCheck, assetsGoBack, assetsHasOptions, assetsOpen, assetsSearch, closeAssets, loadAssets, openAssets } from './assets';
 import { closeFaceEdit, FACE_ASSETS, faceEditAct, faceEditBody, faceEditFoot, faceEditImage, faceEditOpen, faceEditTitle, openFaceEdit } from './face-edit';
 import { adoptPicked, adoptRunning, botsAct, botsBody, loadBots } from './chars-bots';
 import { cleanPicked, loadOrphans, orphansBody, orphansPicked, pickedLines, toggleOrphan, toggleOrphanGroup } from './orphans';
@@ -143,11 +143,23 @@ function recentDownloads(): string {
     <button class="btn sm" data-act="임시 파일 비우기">임시 파일 비우기</button></div></section>`;
 }
 
+// Storage replies often settle together during the first paint of the window.
+let pendingRefresh = false;
+function refreshLoaded(): void {
+  if (pendingRefresh || !host?.isConnected) return;
+  pendingRefresh = true;
+  requestAnimationFrame(() => {
+    pendingRefresh = false;
+    if (host?.isConnected) api?.redraw();
+  });
+}
+
 const HOOKS = {
   real: true,
   canRestorePrompts,
   /** The last sheet closed: the note shown on its own goes with it, and a window opened for a sheet alone (sheetClosed). */
-  closed(): void { sheetClosed(); },
+  closed(): void { if (assetsOpen()) closeAssets(); sheetClosed(); },
+  mountAssets,
   sync({ V, R, sheet, stack }: { V: Record<string, unknown>; R: Record<string, ShellRow>; sheet?: Sheet | null; stack?: Sheet[] }): void {
     // Drawn again in the same turn as the sheet closed: a place was gone to, and the window stays (sheetClosed).
     closing = false;
@@ -180,10 +192,7 @@ const HOOKS = {
         const char = stack?.some(under => under.key === 'char');
         openAssets(stack?.at(-2)?.key === 'faceEdit' ? FACE_ASSETS : char && sheet.arg === '코스튬 그림' ? COSTUME_PICTURE_ASSETS : char ? CHAR_ASSETS : STYLE_ASSETS);
         if (api) api.V['find:assets'] = assetsSearch();
-        void loadAssets(() => { if (host?.isConnected) api?.redraw(); }, (key, url) => {
-          const pic = host?.shadowRoot?.querySelector<HTMLElement>(`[data-asset="${CSS.escape(key)}"] .pic`);
-          if (pic) pic.style.backgroundImage = `url('${url}')`;
-        });
+        void loadAssets(() => { if (host?.isConnected) api?.redraw(); });
       }
       // 모델에게 정리 맡기기: for the list of the place it was opened from.
       if (sheet.key === 'sort') askFor(LIST_OF[area] || '');
@@ -837,7 +846,7 @@ const HOOKS = {
     return known.length ? known.every(Boolean) : picked === null ? true : undefined;
   },
   multiActs: (name: string | undefined): BarAct[] => (name === '캐릭터' && read('tts:enabled') === true ? [...VOICE_ROW, ['비우기']] : []),
-  quota: () => quotaNow(() => api?.redraw()),
+  quota: () => quotaNow(refreshLoaded),
   status,
   // The version chip beside them, its dot on until 업데이트 내역 was opened on this device.
   version: versionChip,
@@ -1111,6 +1120,7 @@ function build(): HTMLElement {
  */
 Reflect.set(globalThis, '__OMNI_UI2_EARLY__', (): boolean => {
   if (!host || !api || alone) return false;
+  forgetQuota();
   host.classList.add('early');
   document.body.append(host);
   if (wanted) arrive(); else api.go('home');
@@ -1131,11 +1141,11 @@ export function paintUi2(tab: string): void {
   if (made.parentElement !== shell) {
     // A new opening of the window: the same shell, back at the home unless it was opened on a tab for a reason.
     shell.append(made);
-    forgetQuota();
-    void loadNotes(() => { if (host?.isConnected) api?.redraw(); });
-    void loadNewsSeen().then(() => { if (host?.isConnected) api?.redraw(); });
-    void loadBundles(() => { if (host?.isConnected) api?.redraw(); });
-    void loadFolderData().then(() => { if (host?.isConnected) api?.redraw(); }, () => {
+    if (!early) forgetQuota();
+    void loadNotes(refreshLoaded);
+    void loadNewsSeen().then(refreshLoaded);
+    void loadBundles(refreshLoaded);
+    void loadFolderData().then(refreshLoaded, () => {
       if (host?.isConnected) api?.toast('저장 위치를 읽지 못했어요. 설정을 다시 열어 주세요.');
     });
     // Already at its place if it went up early (going there again would throw away a scroll begun meanwhile).

@@ -196,7 +196,7 @@ async function hasRecipe(blob: Blob): Promise<boolean> {
 }
 /** 스타일 ⋯ › 봇 · 모듈에서 가져오기: the asset tapped becomes a style, named after the asset. */
 export const STYLE_ASSETS: AssetJob = {
-  hint: '누르면 그 그림에 든 설정으로 스타일을 만들어요',
+  hint: '만들기를 누르면 그림 속 설정으로 스타일을 만들어요',
   usable: hasRecipe,
   pick: async (asset, blob) => {
     if (!await hasRecipe(blob)) throw new Error(`「${asset.name}」에는 NovelAI 정보(텍스트 · 알파값)가 없어요`);

@@ -9,7 +9,7 @@ let observer: IntersectionObserver | undefined;
 let generation = 0;
 export function avatarRoot(value: ShadowRoot): void { root = value; }
 
-async function thumbnail(blob: Blob): Promise<Blob> {
+export async function thumbnail(blob: Blob): Promise<Blob> {
   if (typeof createImageBitmap !== 'function') return blob;
   const image = await createImageBitmap(blob);
   try {

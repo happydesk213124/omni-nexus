@@ -121,7 +121,7 @@ export async function faceEditImage(file: File): Promise<void> { await bring(new
  * with, so a person with one lost their 별칭 here.
  */
 export const FACE_ASSETS: AssetJob = {
-  hint: '누르면 그 그림을 가져와요',
+  hint: '적용을 누르면 선택한 그림을 가져와요',
   search: () => (target ? onceEach([characterSearch(), spriteSearch(target.person)].join(', ').split(',')).join(', ') : ''),
   rows: spriteRows,
   back: true,

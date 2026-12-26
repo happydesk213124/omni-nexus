@@ -634,6 +634,30 @@ button.thumb { border: 0; padding: 0; cursor: zoom-in; }
 .tellplan .spin { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -2px; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; animation: playspin .75s linear infinite; }
 /* 코스튬으로 추가: how many are ticked and the button that adds them, kept in sight while the tiles scroll */
 .pickbar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 8px 8px 12px; border-radius: var(--r-ctl, 12px); background: var(--panel-2); box-shadow: 0 6px 14px -8px rgb(0 0 0 / .5); font-size: var(--f-s); }
+.sheet .body:has(> .asset-window) { overflow:hidden; min-height:0; padding-bottom:max(10px,env(safe-area-inset-bottom)); }
+.sheet .body:has(> .asset-window) > section { min-height:0; max-height:45%; overflow:auto; overscroll-behavior:contain; margin:0 0 8px; flex:0 1 auto; }
+.sheet .body:has(> .asset-window) .row { padding-block:8px; }
+.sheet .body:has(> .asset-window) .hint { margin:6px 3px; }
+.asset-search, .asset-filters { display:flex; gap:6px; align-items:center; }
+.asset-search .find { flex:1; min-width:0; }
+.asset-search .btn { flex:none; min-height:38px; }
+.asset-filters { margin-top:6px; }
+.asset-filters select.field { flex:1; min-width:0; width:0; padding-inline:6px; font-size:var(--f-s); }
+.sheet .body > .asset-window { flex:1 1 120px; min-height:0; overflow:auto; overscroll-behavior:contain; overflow-anchor:none; scrollbar-gutter:stable; }
+.asset-window > div { position:relative; }
+.asset-window > div > * { position:absolute; inset-inline:0; }
+.asset-window .grid.picks { margin:0; gap:8px; grid-template-columns:repeat(var(--columns),minmax(0,1fr)); }
+.asset-window .item { min-width:0; }
+.asset-window .item .check:empty { display:none; }
+.asset-person, .asset-outfit { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:left; padding-inline:6px; }
+.asset-person { color:var(--accent-text); background:var(--panel); border-radius:8px; height:34px; font-weight:700; }
+.asset-outfit { font-size:var(--f-s); line-height:26px; color:var(--mute); }
+.asset-window + .pickbar { position:static; margin-top:6px; }
+.asset-window + .pickbar span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+@media(max-height:500px) {
+  .sheet .body:has(> .asset-window) > section { max-height:24%; }
+  .sheet .body:has(> .asset-window) .hint { line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+}
 .pickbar span { flex: 1; min-width: 0; color: var(--mute); }
 .pickbar .btn[disabled] { opacity: .45; pointer-events: none; }
 .grid.picks .item .check { font-weight: 800; }
@@ -843,10 +867,13 @@ button.tchip.add { gap: 4px; padding: 0 13px 0 10px; border-style: dashed; color
 .row.locked .name > span:first-child::after { content: " · 준비 중"; font-size: 11px; color: var(--mute); }
 /* a row that needs another switch on first: drawn, and not changeable */
 .row.gated { opacity: .42; pointer-events: none; }
-/* the home fills the screen: its tiles take the room there is, up to a size that still reads as a tile (fitHome sets --tile-h) */
-.homewrap { padding-bottom: 20px; }
-.tiles.home { grid-auto-rows: var(--tile-h, 98px); }
-.tiles.home .tile { min-height: 0; }
+/* Size all four rows in the first layout, including when the detached settings window opens again. */
+main:has(> #page > .homewrap) { display:flex; flex-direction:column; }
+main:has(> #page > .homewrap) > .top { flex:none; }
+#page:has(> .homewrap) { display:flex; flex:1 0 auto; }
+.homewrap { display:flex; flex-direction:column; flex:1; min-width:0; padding-bottom:20px; }
+.homewrap > .status { flex:none; }
+.tiles.home { flex:1 0 422px; max-height:630px; grid-auto-rows:minmax(98px,1fr); }
 .quota.wait b { color: var(--mute); }
 /* a list item's own picture fills its tile */
 .item .pic { background-size: cover; background-position: center; }
@@ -2632,7 +2659,7 @@ SHEETS.assets = { title: () => '에셋에서 고르기', sections: [{ t: '', row
   { id: 'astFrom', n: '어디서', k: 'seg', v: 'character', o: [['character', '이 봇의 에셋'], ['module', '켜 둔 모듈']] },
   { id: 'astModule', n: '모듈', k: 'sel', v: '', o: [['', '모듈을 골라 주세요'], ['0', '삽화 모듈']], when: ['astFrom', ['module']] },
   { id: 'astOnly', n: 'NovelAI 정보가 든 그림만', note: '하나씩 열어 봐서 오래 걸릴 수 있어요', k: 'sw', v: false, when: ['astCheck', ['1']] },
-  { id: 'astMany', n: '코스튬으로 추가', k: 'sw', v: false, when: ['astChar', ['1']], unders: { false: '누르면 지금 코스튬에 그 그림의 외형을 읽어 넣어요.', true: '여러 장 골라 한 장마다 새 코스튬으로 더해요. 그 그림이 코스튬 그림이 돼요.' } },
+  { id: 'astMany', n: '코스튬으로 추가', k: 'sw', v: false, when: ['astChar', ['1']], unders: { false: '한 장을 골라 지금 코스튬에 외형을 읽어 넣어요.', true: '여러 장 골라 한 장마다 새 코스튬으로 더해요. 그 그림이 코스튬 그림이 돼요.' } },
   { id: 'astAdv', n: '고급 명령', k: 'sw', v: false, when: ['astChar', ['1']], kids: [
     { id: 'astNote', n: '읽을 때 시킬 말', k: 'area', v: '', ph: '예: 옷만 읽어 줘, 머리색은 로어북대로, 소품은 빼 줘' },
   ] },
@@ -4258,7 +4285,7 @@ const PC_WIDTHS = { normal: ['720px', '460px'], wide: ['960px', '520px'], wider:
 function applyTheme() {
   const mode = V.theme === 'sys' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : V.theme;
   const root = document.documentElement, [accent, ink, asText] = TINTS[V.tint][mode === 'light' ? 'l' : 'd'];
-  root.dataset.mode = mode;
+  if (root.dataset.mode !== mode) root.dataset.mode = mode;
   root.style.setProperty('--accent', accent); root.style.setProperty('--accent-ink', ink); root.style.setProperty('--accent-text', asText);
   // 관리 › 보기 › PC에서 폭: the page and the side sheet, wider together (CSS uses them from 900px up only)
   const [page, side] = PC_WIDTHS[V.pcWidth] || PC_WIDTHS.normal;
@@ -4285,6 +4312,40 @@ function paint(place, html) {
     for (const a of [...made.attributes]) if (old.getAttribute(a.name) !== a.value) old.setAttribute(a.name, a.value);
   });
 }
+// The quota, permission check and library counts arrive separately. Keep the actual
+// controls (including focus and hover) in place as those small pieces change.
+let lastHome = '';
+function paintHome(page) {
+  const html = homeHtml();
+  const home = page.firstElementChild;
+  if (!home?.classList.contains('homewrap')) {
+    page.innerHTML = html;
+  } else if (lastHome !== html) {
+    const next = document.createElement('template');
+    next.innerHTML = html;
+    syncHome(home, next.content.firstElementChild);
+  }
+  lastHome = html;
+}
+function syncHome(node, next) {
+  if (node.isEqualNode(next)) return;
+  if (node.nodeName !== next.nodeName) { node.replaceWith(next); return; }
+  if (node.nodeType !== 1) { node.nodeValue = next.nodeValue; return; }
+  for (const key of node.getAttributeNames()) if (!next.hasAttribute(key)) node.removeAttribute(key);
+  for (const attr of next.attributes) if (node.getAttribute(attr.name) !== attr.value) node.setAttribute(attr.name, attr.value);
+  // Quota is optional, and sits immediately before the quick switches.
+  if (node.classList.contains('status')) {
+    const before = node.querySelector('.quota'), after = next.querySelector('.quota');
+    if (before && !after) before.remove();
+    if (!before && after) node.querySelector('.quickrow').before(after.cloneNode(true));
+  }
+  const children = [...next.childNodes];
+  children.forEach((child, i) => {
+    if (node.childNodes[i]) syncHome(node.childNodes[i], child);
+    else node.append(child);
+  });
+  while (node.childNodes.length > children.length) node.lastChild.remove();
+}
 function draw() {
   HOOKS.sync?.({ V, R, sheet, stack });
   applyTheme();
@@ -4292,33 +4353,30 @@ function draw() {
   document.body.classList.toggle('show-say', !!V.showSay);
   const title = view.kind === 'area' ? AREAS[view.id].name : 'Omni Nexus';
   const here = id => `aria-current="${view.id === id ? 'page' : 'false'}"`;
-  $('#rail').innerHTML = `<div class="brand">${logo(24)}Omni Nexus</div><button data-go="home" aria-current="${view.kind === 'home' ? 'page' : 'false'}">${ic('home')}홈</button><button data-go="setup" ${here('setup')}>${ic('bolt')}빠른 설정</button>`
+  const rail = $('#rail'), destination = view.id || view.kind;
+  if (rail.dataset.place !== destination) {
+    rail.dataset.place = destination;
+    rail.innerHTML = `<div class="brand">${logo(24)}Omni Nexus</div><button data-go="home" aria-current="${view.kind === 'home' ? 'page' : 'false'}">${ic('home')}홈</button><button data-go="setup" ${here('setup')}>${ic('bolt')}빠른 설정</button>`
     + HOME.map(group => `<small>${group.t}</small>${group.tiles.map(([id]) => `<button data-go="${id}" ${here(id)}>${ic(id)}${AREAS[id].name}</button>`).join('')}`).join('')
     + `<span class="grow"></span>`;
+  }
   if (!$('#top').dataset.made) {
     $('#top').dataset.made = '1';
     $('#top').innerHTML = `<button class="round back" data-go="home" aria-label="홈으로">${ic('back')}</button><h1></h1><label class="find">${ic('search', 18)}<input id="q" type="search" placeholder="설정 찾기"><button class="wipe" data-wipe aria-label="찾기 비우기">×</button></label><button class="round" data-sw="showSay" aria-label="설명 전부 보기">?</button><button class="round" data-act="설정 닫기" aria-label="설정 닫기">${ic('x', 18)}</button>`;
   }
   $('#top .back').style.display = view.kind === 'home' ? 'none' : '';
-  $('#top h1').innerHTML = view.kind === 'home' ? logo(22) : title;
+  const heading = $('#top h1');
+  if (heading.dataset.place !== destination) {
+    heading.innerHTML = view.kind === 'home' ? logo(22) : title;
+    heading.dataset.place = destination;
+  }
   $('#top [data-sw="showSay"]').setAttribute('aria-pressed', !!V.showSay);
-  paint($('#page'), query ? searchHtml() : view.kind === 'home' ? homeHtml() : areaHtml(view.id));
+  if (!query && view.kind === 'home') paintHome($('#page'));
+  else paint($('#page'), query ? searchHtml() : areaHtml(view.id));
   fresh = '';
   if (view.id === 'chat') wake();
-  fitHome();
   spy();
 }
-/* the home's tile rows share the height left under the hero; see .tiles.home */
-function fitHome() {
-  const tiles = $('.tiles.home'); if (!tiles) return;
-  tiles.style.removeProperty('--tile-h');
-  const main = $('#main'), box = tiles.getBoundingClientRect(), rows = Math.ceil(tiles.children.length / 3);
-  const under = tiles.parentElement.getBoundingClientRect().bottom - box.bottom;
-  const free = main.clientHeight - (box.top - main.getBoundingClientRect().top + main.scrollTop) - under - (rows - 1) * 10;
-  tiles.style.setProperty('--tile-h', `${Math.max(98, Math.min(150, Math.floor(free / rows)))}px`);
-}
-/* the screen can change under the window (a turned phone, the keyboard): the tiles follow the room */
-if (typeof ResizeObserver === 'function') new ResizeObserver(() => fitHome()).observe($('#main'));
 function go(id) { if (sheet) closeLayer('sheet'); overlay = ''; if (id === 'chat') peek(false); view = id === 'home' ? { kind: 'home' } : { kind: 'area', id }; query = ''; if ($('#q')) $('#q').value = ''; draw(); $('#main').scrollTop = 0; }
 /* A field is saved when the reader leaves it, and the save redraws. Leaving it by pressing a button would replace
    that button between the press and its click, and the click would be lost: a redraw waits for the press to end. */
@@ -4413,6 +4471,7 @@ function drawSheet() {
     + `<div class="body">${own ?? `${tab.html ? tab.html() : ''}${(tab.sections || []).map(sectionHtml).join('')}${tab.lib ? libHtml(tab.lib) : ''}${HOOKS.below?.(sheet) ?? tab.below?.() ?? ''}`}</div>`
     + (def.footHtml ? `<footer${def.footClass ? ` class="${def.footClass}"` : ''}>${def.footHtml()}</footer>` : '')
     + ((HOOKS.foot?.(sheet) ?? tab.foot ?? def.foot) ? `<footer>${(HOOKS.foot?.(sheet) ?? tab.foot ?? def.foot).map(([label, tone]) => `<button class="btn ${tone || ''}" data-act="${label}">${label}</button>`).join('')}</footer>` : ''));
+  if (sheet.key === 'assets') HOOKS.mountAssets?.($('#sheet'));
   fitBoxes();
   // A talk (모델에게 맡기기) follows its newest line: when one is added the sheet is at its end.
   if (def.chat) { const body = $('#sheet .body'), count = body.querySelectorAll('.talk > *').length; if (count !== chatSeen) { chatSeen = count; body.scrollTop = body.scrollHeight; } }
@@ -4570,7 +4629,7 @@ document.addEventListener('click', event => {
 });
 document.addEventListener('input', event => {
   const el = event.target;
-  if (el.id === 'q') { query = el.value.trim(); $('#page').innerHTML = query ? searchHtml() : view.kind === 'home' ? homeHtml() : areaHtml(view.id); return; }
+  if (el.id === 'q') { query = el.value.trim(); if (!query && view.kind === 'home') paintHome($('#page')); else $('#page').innerHTML = query ? searchHtml() : areaHtml(view.id); return; }
   const id = el.dataset.in; if (!id) return;
   // 직접 입력 picked: nothing is saved yet, a box opens under the choice for the tags (saved when it is left).
   if (el.tagName === 'SELECT' && R[id]?.free) {

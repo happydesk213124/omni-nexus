@@ -97,6 +97,7 @@ export const STATIC_CSS = `
 [x-omni-vn] [data-vn-box]::after{content:none;position:absolute;top:-10px;right:14px;padding:0 9px;border-radius:9px;font:10px/18px system-ui,sans-serif;letter-spacing:.08em;color:#bdb3c9;background:#0d0b16;border:1px solid var(--line);pointer-events:none}
 [x-omni-vn] [data-vn-name]{position:absolute;left:16px;top:-15px;max-width:62%;padding:4px 16px 5px;border-radius:10px 10px 10px 2px;font:700 15px/1.3 ${SERIF};color:#fff;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   background:linear-gradient(135deg,var(--c,#7c5cf5),color-mix(in srgb,var(--c,#7c5cf5) 55%,#100c1c));box-shadow:0 4px 14px -4px var(--c,#7c5cf5)}
+[x-omni-vn] [x-vn-selected="1"] [data-vn-name]{outline:2px solid #ff995d;outline-offset:2px}
 [x-omni-vn] [data-vn-name]:empty{display:none}
 [x-omni-vn] [data-vn-costume]{font-size:.82em;font-weight:400;opacity:.85}
 [x-omni-vn] [data-vn-text]{flex:1 1 auto;min-height:0;overflow:auto;font:16.5px/1.78 ${SERIF};word-break:keep-all;overflow-wrap:anywhere;white-space:pre-wrap;scrollbar-width:thin;scrollbar-color:rgba(227,194,122,.3) transparent;animation:vn-fade .24s ease}

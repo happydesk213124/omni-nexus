@@ -333,7 +333,7 @@ test('옴니 뷰어 over a restricted SafeDOM: the top bar keeps the clock of th
   } finally { await browser.close(); }
 });
 
-test('옴니 뷰어 over a restricted SafeDOM: a tap on the name over a line opens that person\'s TTS 캐릭터 sheet — the spinner until it is up; the viewer stays open beneath it, on the same line', async () => {
+test('옴니 뷰어 over a restricted SafeDOM: a second tap on the selected name over a line opens that person\'s TTS 캐릭터 sheet — the spinner until it is up; the viewer stays open beneath it, on the same line', async () => {
   const browser = await chromium.launch({ headless: true, ...(process.platform === 'win32' ? { channel: 'msedge' } : {}) });
   try {
     const v = await viewerOn(browser, ['오미선: "왔어? 오늘은 일찍 왔네."', '하린: "응, 수업이 빨리 끝났어."']);
@@ -354,6 +354,10 @@ test('옴니 뷰어 over a restricted SafeDOM: a tap on the name over a line ope
     await v.shows(/일찍 왔네/);
     await v.page.waitForTimeout(500);
     await tapName();
+    await v.page.waitForTimeout(120);
+    assert.equal(await v.page.evaluate(() => window.settingsUp), false);
+    assert.equal(await v.page.locator('[data-vn-name]').evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
+    await tapName();
     await v.page.waitForFunction(() => getComputedStyle(document.querySelector('[x-omni-vn] [data-vn-busy]')).display !== 'none', null, { timeout: 800 });
     assert.equal(await v.page.evaluate(() => window.viewerOpen()), true, 'the viewer stays up, its spinner turning, until the sheet is');
     await v.page.waitForFunction(() => window.asked.length === 1);
@@ -365,6 +369,7 @@ test('옴니 뷰어 over a restricted SafeDOM: a tap on the name over a line ope
     assert.equal(await v.page.evaluate(() => window.viewerOpen() && /일찍 왔네/.test(document.querySelector('[x-omni-vn] [data-vn-text]')?.textContent || '')), true, 'the settings window closed with it, the viewer on the same line');
     // The window closed instead (its ✕): the same.
     await v.page.waitForTimeout(700);
+    await tapName();
     await tapName();
     await v.page.waitForFunction(() => window.asked.length === 2);
     await v.page.evaluate(() => document.getElementById('nx-close').click());
@@ -447,6 +452,7 @@ test('옴니 뷰어 over a restricted SafeDOM: a long line shows whole and grows
     await v.page.waitForTimeout(600);
     const plate = await v.rect('[x-omni-vn] [data-vn-name]');
     await v.page.mouse.click(plate.x + plate.width / 2, plate.y + plate.height / 2);
+    await v.page.mouse.click(plate.x + plate.width / 2, plate.y + plate.height / 2);
     await v.page.waitForFunction(() => window.asked.length === 1);
     assert.equal(await v.page.evaluate(() => window.asked[0].sheet.name), '하린');
     await v.page.evaluate(() => window.asked[0].done());
@@ -462,8 +468,9 @@ test('옴니 뷰어 over a restricted SafeDOM: a long line shows whole and grows
     const back = await v.rect('[x-omni-vn] [data-vn-name]');
     assert.ok(back.y > plate.y + 40, 'its name sits lower again');
     await v.page.mouse.click(back.x + back.width / 2, back.y + back.height / 2);
+    await v.page.mouse.click(back.x + back.width / 2, back.y + back.height / 2);
     await v.page.waitForFunction(() => window.asked.length === 2);
-    assert.equal(await v.page.evaluate(() => window.asked[1].sheet.name), '오미선', 'and is a tap away there');
+    assert.equal(await v.page.evaluate(() => window.asked[1].sheet.name), '오미선', 'and opens after selection there');
     assert.deepEqual(v.errors, []);
   } finally { await browser.close(); }
 });

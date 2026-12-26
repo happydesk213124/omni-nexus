@@ -1686,6 +1686,7 @@ const lineSig = (index: number): string => { const s = scenes[index]; return s ?
 async function render(force = false): Promise<void> {
   if (!open || !dyn || !box) return;
   const mine = ++epoch, scene = scenes[at];
+  if (pickedPlate && pickedPlate !== scene) selectPlate(null);
   // AUTO's step to come, if one was: the same line drawn again keeps it (below).
   const autoWas = autoDue;
   clearTimeout(autoTimer); autoDue = 0;
@@ -2325,6 +2326,13 @@ function looklessUnder(p: HostPoint): Member | null {
 }
 /** A picture shown big, left without a step: full screen opened on its own scene goes back there, else it folds. */
 const leaveBig = (): 'open' | 'fold' => cgView === 'full' && fullFrom === 'open' ? 'open' : 'fold';
+// A selection belongs to this line, never to the next speaker under the same coordinates.
+let pickedPlate: ViewerScene | null = null;
+function selectPlate(scene: ViewerScene | null): void {
+  if (pickedPlate === scene) return;
+  pickedPlate = scene;
+  void box?.setAttribute('x-vn-selected', scene ? '1' : '0').catch(() => {});
+}
 function onClick(p: HostPoint, button?:string): void {
   if (!open || away || !Number.isFinite(p?.clientX) || !inside(p, rect)) return;
   // Enter or Space on the button pressed last (it keeps the focus) clicks it again, at 0,0:
@@ -2333,6 +2341,7 @@ function onClick(p: HostPoint, button?:string): void {
   const hit = button ? {act:button} : liveHit(p);
   // The click a drag of the 이전 tile ended with: no step back.
   if (hit?.act === 'back' && backTileBlocked()) return;
+  if (hit || bare || soundOpen || stripOpen || logOpen || msgsOpen) selectPlate(null);
   const report = (what: string) => (error: unknown) => dbg(what, { message: String(error) }, 'warn');
   // 전체화면 stays until 전체화면 is pressed again: the arrows work, and any other tap (not the end of a swipe, which
   // stepped) steps on at once. The line is hidden, so there are no letters to complete first: that tap would seem dead.
@@ -2385,7 +2394,14 @@ function onClick(p: HostPoint, button?:string): void {
   if (!hit && (cgView === 'show' || cgView === 'full')) { cgView = leaveBig(); void restyle().then(() => cgView === 'open' ? measureCgControls() : undefined).catch(() => {}); return; }
   if (hit) { void act(hit.act).catch(report('viewer.tap')); return; }
   const speaker = nameUnder(p);
-  if (speaker) { void toSheetOf(speaker).catch(report('viewer.sheet')); return; }
+  if (speaker) {
+    const current = scenes[at]!;
+    if (pickedPlate !== current) { selectPlate(current); return; }
+    selectPlate(null);
+    void toSheetOf(speaker).catch(report('viewer.sheet'));
+    return;
+  }
+  if (pickedPlate) { selectPlate(null); return; }
   // 외형 없음 · 눌러서 만들기: that oval makes their looks, and the tap is only that.
   const lookless = looklessUnder(p);
   if (lookless) { void makeLooksFor(lookless).catch(report('viewer.looks')); return; }
@@ -2596,7 +2612,7 @@ function onDown(p: HostPoint): void {
   if (liveHit(p) || onSticker(p) || cgView === 'show' || cgView === 'full' || onThumb(p)) return;
   const now = Date.now();
   pressAt = now;
-  if (completeLine(now)) pressRevealAt = now;
+  if (!pickedPlate && !nameUnder(p) && completeLine(now)) pressRevealAt = now;
 }
 function onUp(p: HostPoint): void {
   const from = swipeFrom, press = pressFrom; swipeFrom = null; pressFrom = null;
@@ -2808,6 +2824,7 @@ async function takeDown(): Promise<void> {
   chatWatchStop();
   for (const place of people.values()) await release(place);
   people.clear(); placing.clear();
+  pickedPlate = null;
   root = dyn = fold = bgLayer = castLayer = cgLayer = box = logBox = stripEl = msgsEl = ratesEl = soundEl = null;
 }
 export const viewerOpen = (): boolean => open;

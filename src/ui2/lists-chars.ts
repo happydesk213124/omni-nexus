@@ -646,7 +646,7 @@ export async function costumePictureFrom(file: Blob): Promise<string> {
 }
 /** The costume card's ✎ › 에셋: the asset tapped becomes the picture of the costume being edited (nothing is read). */
 export const COSTUME_PICTURE_ASSETS: AssetJob = {
-  hint: '누르면 그 그림을 이 코스튬 그림으로 넣어요 (닮게 그리기에서 이 그림을 보내요)',
+  hint: '적용하면 닮게 그리기에 쓸 코스튬 그림으로 저장해요',
   pick: (_asset, blob) => costumePictureFrom(blob),
   search: () => CHAR_ASSETS.search?.() || '',
   // Back to the character's sheet: it was open to be edited, and closing it too made the reader open it again.
@@ -696,7 +696,7 @@ export function characterSearch(): string {
 }
 /** 캐릭터 시트 › 에셋에서 읽기: the asset tapped is read as the picture above, or several become costumes. */
 export const CHAR_ASSETS: AssetJob = {
-  hint: '누르면 그 그림에서 외형을 읽어요 (글 모델을 한 번 써요)',
+  hint: '만들기를 누르면 글 모델이 한 번 외형을 읽어요',
   pick: (asset, blob, note) => looksFromPicture(new File([blob], asset.name, { type: blob.type || 'image/png' }), note),
   // As 1.x's dialog: the search starts with every name the character goes by, so their pictures come first.
   search: () => characterSearch(),
