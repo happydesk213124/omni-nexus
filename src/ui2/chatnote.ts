@@ -9,17 +9,22 @@ import { presetPath } from './notes';
  * Rows read and write `nte:<tab>.<field>`; each field is saved as it is changed.
  */
 type Ask = (path: string, body?: unknown, timeout?: number) => Promise<unknown>;
-interface Reply { ok?: boolean; error?: { message?: string }; prefix?: string; suffix?: string; location?: string; preset_id?: string; main_note?: string; main_note2?: string; lite_main_note?: string; lite_main_note2?: string; character?: string; session?: string; presets?: Array<{ id?: string; name?: string }> }
+interface Reply { original_works?: string[]; ok?: boolean; error?: { message?: string }; prefix?: string; suffix?: string; location?: string; preset_id?: string; main_note?: string; main_note2?: string; lite_main_note?: string; lite_main_note2?: string; character?: string; session?: string; presets?: Array<{ id?: string; name?: string }> }
 
 let target = { session_id: '', character_id: '' };
 // preset: the style it draws with; preset_id: the note preset last put in; main_note: its own main tagger note preset.
-const chat = { prefix: '', suffix: '', location: '', preset: '', preset_id: '', main_note: '', main_note2: '' }, bot = { prefix: '', suffix: '', preset: '', preset_id: '', main_note: '', main_note2: '' };
+const chat = { original_works: [] as string[], prefix: '', suffix: '', location: '', preset: '', preset_id: '', main_note: '', main_note2: '' }, bot = { original_works: [] as string[], prefix: '', suffix: '', preset: '', preset_id: '', main_note: '', main_note2: '' };
 let styles: [string, string][] = [];
 let changed: () => void = () => {};
 let asked = 0;
+let worksLoaded = {chat:false,bot:false};
+export function workTarget(side:'chat'|'bot'):string {
+  return worksLoaded[side] ? (side==='chat'?target.session_id:target.character_id) : '';
+}
 let lite = false;
 // The body is shared. Only the two preset IDs follow the mode that opened the sheet.
 const picks = (row: Reply) => ({
+  original_works: row.original_works ?? [],
   main_note: (lite ? row.lite_main_note : row.main_note) ?? '',
   main_note2: (lite ? row.lite_main_note2 : row.main_note2) ?? '',
 });
@@ -38,6 +43,7 @@ const sure = (reply: unknown): Reply => { const row = (reply || {}) as Reply; if
 /** Read when the sheet opens: the chat that is open now, its note, its bot's note, and the styles there are. */
 export async function loadChatNote(): Promise<void> {
   lite = read('card.lite_mode') === true;
+  worksLoaded={chat:false,bot:false};
   const mine = ++asked, t = encodeURIComponent;
   target = { session_id: '', character_id: '', ...actions()?.characterTarget?.() };
   const get = (path: string): Promise<Reply> => ask()(path).then(reply => (reply || {}) as Reply, () => ({} as Reply));
@@ -47,6 +53,7 @@ export async function loadChatNote(): Promise<void> {
     get(`/v1/preset-bindings?character_id=${t(target.character_id)}&session_id=${t(target.session_id)}`),
   ]);
   if (mine !== asked) return;
+  worksLoaded={chat:session.ok===true,bot:character.ok===true};
   Object.assign(chat, { prefix: session.prefix || '', suffix: session.suffix || '', location: session.location || '', preset: bound.session || '', preset_id: session.preset_id || '', ...picks(session) });
   Object.assign(bot, { prefix: character.prefix || '', suffix: character.suffix || '', preset: bound.character || '', preset_id: character.preset_id || '', ...picks(character) });
   styles = (bound.presets || []).map((row): [string, string] => [String(row.id || ''), String(row.name || row.id || '')]).filter(([id]) => id);

@@ -43,7 +43,7 @@ export async function registerInlineCast(body: Record<string, unknown>): Promise
   try {
     if (people.length || costumes.length) {
       await mergeRosterFromTagged({
-        sessionId, tagged: { new_characters: people, ...(costumes.length ? { new_costumes: costumes } : {}), scenes: [] }, shotChars: [],
+        sessionId, noteSessionId: `risu_${sessionIdHash(`${characterId}|${chatId}`)}`, tagged: { new_characters: people, ...(costumes.length ? { new_costumes: costumes } : {}), scenes: [] }, shotChars: [],
         unifiedSessionId: sessionId, characterId, sourceSessionIds: [],
         // Never a character write mid-reply: it goes out with the reply's bake, or after the reply ends.
         bufferWrites: true,

@@ -1,3 +1,4 @@
+import { worksOf } from '../domain/character/works';
 import { cleanText } from '../core/util/text';
 import type { ApiResult } from '../core/types';
 import { readCharacterLoreText, writeCharacterLoreText } from '../storage/character-roster';
@@ -50,7 +51,7 @@ export async function saveCharacterAuthorNote(body: Record<string, unknown>): Pr
   const previous = parseCharacterNote(before);
   const mainNote2 = body.main_note2 !== undefined ? String(body.main_note2 ?? '') : previous.main_note2 || '';
   const mainNote = body.main_note !== undefined ? String(body.main_note ?? '') : previous.main_note || '';
-  const next = serializeCharacterNote({ prefix: String(body.prefix ?? ''), suffix: String(body.suffix ?? ''), preset_id: String(body.preset_id ?? ''), main_note: mainNote, main_note2: mainNote2,
+  const next = serializeCharacterNote({ original_works: worksOf(body.original_works ?? previous.original_works), prefix: String(body.prefix ?? ''), suffix: String(body.suffix ?? ''), preset_id: String(body.preset_id ?? ''), main_note: mainNote, main_note2: mainNote2,
     lite_main_note: String(body.lite_main_note ?? previous.lite_main_note ?? ''),
     lite_main_note2: String(body.lite_main_note2 ?? previous.lite_main_note2 ?? '') });
   // The same text again rewrites nothing.

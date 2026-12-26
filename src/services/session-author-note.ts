@@ -1,3 +1,4 @@
+import { worksOf } from '../domain/character/works';
 import { applyStates, remembersState, setState, stateChanges, stateReference } from '../domain/character/state-memory';
 import { advanceLayer, hasUnderwear } from '../domain/character/underwear';
 import { getConfig } from './context';
@@ -150,6 +151,7 @@ async function setSessionAuthorNoteUnlocked(
   for (const key of ['prefix', 'suffix', 'preset_id', 'location', 'main_note', 'main_note2', 'lite_main_note', 'lite_main_note2']) {
     if (rec[key] != null) patch[key] = rec[key];
   }
+  if(Array.isArray(rec.original_works)) patch.original_works=worksOf(rec.original_works);
   if (rec.character_state && typeof rec.character_state === 'object') {
     const edit = rec.character_state as Record<string, unknown>;
     const states = parseSessionAuthorNote(await readChatNote(id)).states ?? {};
@@ -170,7 +172,7 @@ async function setSessionAuthorNoteUnlocked(
   for (const key of Object.keys(patch)) {
     // wear is already a validated id→{name, wear} map, not text — cleanText
     // would stringify it into oblivion.
-    if (key === 'wear' || key === 'costumes' || key === 'states') continue;
+    if (key === 'original_works' || key === 'wear' || key === 'costumes' || key === 'states') continue;
     patch[key] = cleanText(patch[key], key === 'location' ? 800 : key === 'preset_id' || key === 'main_note' || key === 'main_note2' || key === 'lite_main_note' || key === 'lite_main_note2' ? 80 : 8000);
   }
   const next = parseSessionAuthorNote(await writeChatNote(id, patch));

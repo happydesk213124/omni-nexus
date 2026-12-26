@@ -1,3 +1,4 @@
+import { mountWorks, noteWorkField, openCharacterWorks } from './works';
 import { openImagePeek } from '../char-command/peek';
 import { risuHost } from '../core/host';
 import { quickSetupPlace } from '../settings-ux/quick-setup';
@@ -155,6 +156,7 @@ function refreshLoaded(): void {
 }
 
 const HOOKS = {
+  workField: noteWorkField,
   real: true,
   canRestorePrompts,
   /** The last sheet closed: the note shown on its own goes with it, and a window opened for a sheet alone (sheetClosed). */
@@ -696,6 +698,10 @@ const HOOKS = {
   },
   done: (): boolean => done(),
   nav(name: string): boolean {
+    if(name==='단보루에서 원작 캐릭터 가져오기' && host?.shadowRoot && api){
+      openCharacterWorks(host.shadowRoot,api);
+      return true;
+    }
     // The first tile of two lists is not "add one": 배경 asks for a place to draw, 갤러리 starts picking several.
     if (api && !opened && area === 'bgs' && name === '새 배경') { api.openSheet('item', 'bg+'); return true; }
     if (api && !opened && area === 'gallery' && name === '선택 모드') { api.MULTI['갤러리'] = api.MULTI['갤러리'] ? null : new Set(); api.redraw(); return true; }
@@ -1108,6 +1114,7 @@ function build(): HTMLElement {
   host = made;
   runShell(view, HOOKS, shell);
   api = shell;
+  mountWorks(root,shell);
   // ⚡ and a first install open the place, not the 1.x sheet.
   quickSetupPlace(() => api?.go('setup'));
   return made;

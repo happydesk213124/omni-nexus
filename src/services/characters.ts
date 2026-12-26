@@ -11,6 +11,7 @@ import { characterRefUse } from '../domain/character/costume';
  * Identity normalization remains in domain/character. Scene wear lives on shots.
  */
 
+import { enrichNewCast } from './work-cast';
 import { GLOBAL_SCOPE, charRefScopeForCharacter } from '../core/constants';
 import { dbg } from '../core/debug';
 import { compactAssetKey } from '../domain/nai-meta/match.ts';
@@ -62,6 +63,7 @@ export interface ReplaceOptions {
 
 /** Mirrors the `_runJob` call site: the tagger's own arguments, in order. */
 export interface MergeRosterArgs {
+  noteSessionId?: string;
   sessionId: string;
   /** Mutated in place: `new_characters` is rewritten with the shot-derived additions. */
   tagged: TaggerResult;
@@ -363,7 +365,7 @@ function editableFields(raw: unknown): unknown {
  * writes it for each: a bot's roster is in its lorebook, so that was the whole bot written once a person.
  * In the order given: who was saved, or null for a row that is no character.
  */
-export async function upsertCharacters(scope: string, raws: readonly unknown[], opts: UpsertOptions = {}): Promise<Array<CharacterRecord | null>> {
+export async function upsertCharacters(scope: string, raws: readonly unknown[], opts: UpsertOptions & {createOnly?:boolean} = {}): Promise<Array<CharacterRecord | null>> {
   const scopeKey = cleanText(scope, 200) || GLOBAL_SCOPE;
   let saved: Array<CharacterRecord | null> = raws.map(() => null);
   if (!raws.some(raw => normalizeCharacterRecord(raw))) return saved;
@@ -372,6 +374,8 @@ export async function upsertCharacters(scope: string, raws: readonly unknown[], 
     saved = raws.map(raw => {
       const next = normalizeCharacterRecord(raw) ? prepareCharacterUpsert(scopeKey, editableFields(raw), characterRosterView(now, scopeKey), Date.now() / 1000, opts) : null;
       if (!next) return null;
+      if(opts.createOnly && now.some(other=>next.replacedIds.has(other.id)||other.id===next.saved.id||
+        (other.original && normalizeAlias(other.original)===normalizeAlias(next.saved.original))))return null;
       now = [...now.filter(row => !next.replacedIds.has(row.id)), next.saved];
       return next.saved;
     });
@@ -733,6 +737,12 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
       ...namePartsFrom(char, null),
     });
     covered.add(key);
+  }
+  if (!assetLooks) {
+    const pending = newList.filter(row => row && (row.original || row.original_tag || row.copyright)
+      && !originalFromHint(row) && !resolveCharacter(row.name, pool) && !resolveCharacter(row.name, roster));
+    await enrichNewCast(pending as Record<string, unknown>[], args.noteSessionId||sessionId, characterId, !!uw)
+      .catch(()=>dbg('works.auto.skip',{message:'Original data unavailable'},'warn'));
   }
   if (typeof tagged === 'object') tagged.new_characters = newList;
 

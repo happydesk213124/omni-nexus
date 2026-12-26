@@ -1,3 +1,4 @@
+import { workFields, workInstruction } from '../character/works';
 import { parseStates, type CharacterStates } from '../character/state-memory';
 import { parseUnderwear } from '../character/underwear';
 import { cleanText } from '../../core/util/text.ts';
@@ -12,6 +13,7 @@ export function parseSessionAuthorNote(raw: unknown): {
   wear: SessionWearEntry[];
   states?: CharacterStates;
   costumes?: SessionCostumeEntry[];
+  original_works?: string[];
   /** The main tagger note preset this chat draws by ('custom' the 직접 입력 text); absent: the main note as set. */
   main_note2?: string; main_note?: string; lite_main_note?: string; lite_main_note2?: string;
 } {
@@ -29,7 +31,7 @@ export function parseSessionAuthorNote(raw: unknown): {
     // Absent unless picked, so a note that never had one reads (and answers) exactly as before.
     const lite = cleanText(rec.lite_main_note, 80), lite2 = cleanText(rec.lite_main_note2, 80);
     const mainNote2 = cleanText(rec.main_note2 ?? '', 80), mainNote = cleanText(rec.main_note ?? '', 80);
-    return { prefix, suffix, preset_id, location, wear: parseSessionWear(rec.wear), ...(Object.keys(states).length ? { states } : {}), ...(costumes.length ? { costumes } : {}), ...(lite ? {lite_main_note: lite} : {}), ...(lite2 ? {lite_main_note2: lite2} : {}), ...(mainNote ? { main_note: mainNote } : {}), ...(mainNote2 ? { main_note2: mainNote2 } : {}) };
+    return { ...workFields(rec.original_works), prefix, suffix, preset_id, location, wear: parseSessionWear(rec.wear), ...(Object.keys(states).length ? { states } : {}), ...(costumes.length ? { costumes } : {}), ...(lite ? {lite_main_note: lite} : {}), ...(lite2 ? {lite_main_note2: lite2} : {}), ...(mainNote ? { main_note: mainNote } : {}), ...(mainNote2 ? { main_note2: mainNote2 } : {}) };
   }
   return { prefix: '', suffix: '', preset_id: '', location: '', wear: [] };
 }
@@ -155,8 +157,10 @@ export function sessionAuthorNoteSystemContent(raw: unknown): string {
   const { prefix, suffix } = typeof raw === 'string' || (raw && typeof raw === 'object' && ('prefix' in (raw as object) || 'suffix' in (raw as object) || 'text' in (raw as object)))
     ? parseSessionAuthorNote(raw)
     : { prefix: cleanText(raw, 8000), suffix: '' };
-  if (!prefix && !suffix) return '';
+  const hints=workInstruction((raw as { original_works?: unknown } | null)?.original_works);
+  if (!prefix && !suffix) return hints;
   const body = [
+    hints,
     prefix ? `## 선행\n${prefix}` : '',
     suffix ? `## 후행\n${suffix}` : '',
   ].filter(Boolean).join('\n\n');

@@ -1158,7 +1158,7 @@ async function runJob(jobId: string): Promise<void> {
     // someone block 1 registered is then known by name in block 2, even when both close at once.
     if (inlineBlock !== null) await earlierRosterWrites(request);
     let roster = await mergeRosterFromTagged({
-      sessionId,
+      sessionId, noteSessionId,
       tagged,
       shotChars: allChars,
       unifiedSessionId,
@@ -1178,7 +1178,7 @@ async function runJob(jobId: string): Promise<void> {
         await setJob(jobId, 'tagging', { phase: 'tagging', progress: 0, message: `외형 만드는 중… ${lookless.map(char => cleanText(char.name, 40)).join(', ')}`, shot_count: shots.length, shot_done: 0, debug_stage: 'job.fill_looks' });
         const made = await makeMissingLooks({ characterId, sessionId: noteSessionId, people: lookless, story: request.assistant_text });
         // Saved as this job saves everyone: buffered, out with its bake (never a character write mid-reply).
-        if (made.length) roster = await mergeRosterFromTagged({ sessionId, tagged: { new_characters: made, scenes: [] } as unknown as TaggerResult, shotChars: [], unifiedSessionId, characterId, sourceSessionIds, bufferWrites: true, keepSavedLooks: true });
+        if (made.length) roster = await mergeRosterFromTagged({ sessionId, noteSessionId, tagged: { new_characters: made, scenes: [] } as unknown as TaggerResult, shotChars: [], unifiedSessionId, characterId, sourceSessionIds, bufferWrites: true, keepSavedLooks: true });
         if (await cancelJobIfStale(jobId)) return;
       }
     }
