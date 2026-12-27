@@ -1,5 +1,6 @@
 import type { Ui } from './sheets';
 import { titleOf, type Work, type Person } from '../domain/character/works';
+import { packTitles } from '../storage/work-packs';
 import { installWorks, worksReady, removeWorks, workIndex } from '../storage/works';
 import { originalWorks, useAutoWorks, setAutoWorks } from '../services/work-cast';
 import { searchWorks, searchPeople } from '../services/work-search';
@@ -307,18 +308,19 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options){
   async function settings(){
     stop();main.hidden=true;config.hidden=false;
     setup.textContent=ready?'검색으로':'작품 DB';setup.disabled=!ready;
-    const enabled=!ready||await useAutoWorks();
-    const names=ready&&await hasNames(),online=ready&&await useAutoPosts();
-    config.innerHTML='<b>'+(ready?'작품 DB 사용 중':'작품 DB를 한 번만 불러오세요')+'</b>'+
-      '<p>OmniWorks-v1.omnidb · 작품 24,824개 · 플러그인 저장소 약 19MB<br>직접 입력한 작품 태그는 파일 없이도 쓸 수 있어요.</p>'+
+    const legacy=await worksReady(),enabled=await useAutoWorks();
+    const names=legacy&&await hasNames(),online=await useAutoPosts();
+    config.innerHTML='<b>'+(legacy?'기존 작품 DB 사용 중':ready?'작품 DB · 기기 저장소':'작품 DB 준비')+'</b>'+
+      '<p>작품 24,824개 · 처음에 목록과 임베딩 약 6.6MB를 받아요. 작품을 고르면 필요한 인물 정보만 이 기기에 저장해요. 작품 없이 검색하면 전체 이름 색인을 추가로 받아요.</p>'+
+      (!ready?'<button class="btn pri on-retry">작품 DB 받기</button>':'')+
       '<label><input type="checkbox" class="on-auto" '+(enabled?'checked':'')+'>새 원작 인물 자동 분류</label>'+
       '<label><input type="checkbox" class="on-posts" '+(online?'checked':'')+'>새 인물의 빈칸도 단브루에서 보완</label>'+
-      '<p>자동 분류는 노트에 작품 칩이 있어야 작동해요. 미리보기나 태그 보완 시 Safebooru에 캐릭터 태그를 보내요.</p>'+
-      (ready?'<b>캐릭터 이름 검색 · '+(names?'임베딩 DB 사용 중':'이름과 별칭')+'</b>'+
-      '<p>OmniWorks-Names-v1.bin · 저장소 약 96MB. API 연결에서 Voyage를 설정하면 정확히 맞지 않는 작품명과 캐릭터 이름을 보내 유사 검색해요. 요금이 발생할 수 있어요.</p>'+
-      '<input class="on-name-file" type="file" accept=".bin,application/octet-stream" hidden><button class="btn on-names">'+(names?'이름 DB 삭제':'이름 DB 불러오기')+'</button><hr>':'')+
-      '<input type="file" accept=".omnidb,application/octet-stream" hidden><button class="btn pri on-file">DB 불러오기</button> '+
-      '<button class="btn on-remove">작품·이름 DB 삭제</button><p role="status"></p><p>StoryAura · Danbooru Dataset CSV (MIT)</p>';
+      '<p>자동 분류는 노트에 작품 칩이 있을 때만 작동해요. 미리보기와 태그 보완에는 Safebooru에 캐릭터 태그를 보내요.</p>'+
+      '<p>Voyage를 연결하면 일치하지 않는 작품명과 인물 이름을 보내 유사 검색해요. 요금이 발생할 수 있어요.</p>'+
+      '<details><summary>오프라인 파일 불러오기</summary><p>기존 OmniWorks-v1.omnidb와 이름 DB를 사용할 수 있어요.</p>'+
+      '<input type="file" accept=".omnidb,application/octet-stream" hidden><button class="btn on-file">DB 불러오기</button> '+
+      (legacy?'<input class="on-name-file" type="file" accept=".bin,application/octet-stream" hidden><button class="btn on-names">'+(names?'이름 DB 삭제':'이름 DB 불러오기')+'</button>':'')+
+      '</details><hr><button class="btn on-remove">'+(legacy?'작품·이름 DB와 캐시 삭제':'이 기기의 작품 캐시 삭제')+'</button><p role="status"></p><p>StoryAura · Danbooru Dataset CSV (MIT)</p>';
     const status=find('.on-config [role=status]'),auto=input('.on-auto'),file=input('.on-config input[type=file]:not(.on-name-file)'),onlineToggle=input('.on-posts');
     const save=async(job:()=>Promise<void>)=>{
       lock(true);config.inert=true;
@@ -326,9 +328,10 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options){
       finally{lock(false);config.inert=false;setup.disabled=!ready;}
     };
     onlineToggle.disabled=!auto.checked;
-    if(ready){
-      auto.onchange=()=>void save(async()=>{try{await setAutoWorks(auto.checked);}catch(e){auto.checked=!auto.checked;throw e;}finally{onlineToggle.disabled=!auto.checked;}});
-      onlineToggle.onchange=()=>void save(async()=>{try{await setAutoPosts(onlineToggle.checked);}catch(e){onlineToggle.checked=!onlineToggle.checked;throw e;}});
+    if(!ready)find('.on-retry').onclick=()=>void prepare();
+    auto.onchange=()=>void save(async()=>{try{await setAutoWorks(auto.checked);}catch(e){auto.checked=!auto.checked;throw e;}finally{onlineToggle.disabled=!auto.checked;}});
+    onlineToggle.onchange=()=>void save(async()=>{try{await setAutoPosts(onlineToggle.checked);}catch(e){onlineToggle.checked=!onlineToggle.checked;throw e;}});
+    if(legacy){
       const pick=input('.on-name-file'),namesButton=find('.on-names');
       namesButton.onclick=async()=>{
         if(!names)return pick.click();
@@ -353,7 +356,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options){
     const remove=find('.on-remove');
     remove.onclick=()=>{
       if(!remove.dataset.confirm){remove.dataset.confirm='1';remove.textContent='한 번 더 누르면 삭제';return;}
-      void save(async()=>{await removeWorks();await setAutoWorks(false);await setAutoPosts(false);ready=false;await settings();});
+      void save(async()=>{await removeWorks();ready=false;await settings();});
     };
   }
   function show(){
@@ -363,13 +366,25 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options){
       void search();
     }
   }
+  async function prepare(){
+    setup.disabled=true;
+    config.innerHTML='<p role="status">작품 목록 준비 중 · 처음 한 번 약 6.6MB</p>';
+    try{
+      if(!await worksReady())await packTitles(s=>{if(popup.open)config.firstElementChild!.textContent=s;});
+      ready=true;
+      if(popup.open)show();
+    }catch(e){
+      if(!popup.open)return;
+      await settings();
+      find('.on-config [role=status]').textContent=(e as Error).message;
+    }
+  }
   setup.disabled=true;
   setup.onclick=()=>{if(main.hidden)show();else void settings();};
   root.querySelector('.u2body')!.append(popup);
   popup.showModal();update();
   void (async()=>{
     if('scope' in opts)for(const tag of await originalWorks(opts.session,opts.bot))series.add(tag);
-    ready=await worksReady();if(!popup.open)return;
-    if(ready)show();else await settings();
+    if(popup.open)await prepare();
   })().catch(e=>{config.textContent=(e as Error).message;});
 }

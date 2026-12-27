@@ -1,7 +1,8 @@
 import { removeNames } from './work-names';
 import { gunzipSync, strFromU8 } from 'fflate/browser';
 import { bytesToBase64, base64ToBytes, sha256Hex } from '../core/util/bytes';
-import { psGet,psSet,psRemove } from './device-store';
+import { fileGet as psGet,filePut as psSet,fileRemove as psRemove } from './work-local';
+import { castPack, clearPacks, packTitles, titleVector } from './work-packs';
 import type { Work, Person } from '../domain/character/works';
 
 const prefix='omni.works.1.';
@@ -41,6 +42,8 @@ export async function removeWorks():Promise<void>{
   if(changing)throw Error('작품 DB를 변경하고 있어요.');
   changing=true;
   try{
+    await clearPacks();
+    if(!await worksReady())return;
     await removeNames();await psRemove(prefix+'ready');reset();
     for(const k of ['license','index','lookup',...Array.from({length:38},(_,i)=>'c'+i),...Array.from({length:13},(_,i)=>'v'+i)])await psRemove(prefix+k);
   }finally{changing=false;}
@@ -51,10 +54,11 @@ async function bytes(name:string):Promise<Uint8Array>{
   return base64ToBytes(data);
 }
 export async function workIndex():Promise<Work[]>{
-  if(!await worksReady())throw Error('작품 DB를 먼저 불러와 주세요.');
+  if(!await worksReady())return packTitles();
   return index??=bytes('index').then(b=>JSON.parse(strFromU8(gunzipSync(b)))).catch(e=>{index=undefined;throw e;});
 }
 export async function vectorBlock(i:number):Promise<Int8Array>{
+  if(!await worksReady())return titleVector(i);
   return new Int8Array((await bytes('v'+i)).buffer);
 }
 export async function likelyShards(tag:string):Promise<Set<number>>{
@@ -65,7 +69,8 @@ export async function likelyShards(tag:string):Promise<Set<number>>{
   for(let i=h&(table.length-1);table[i];i=(i+1)&(table.length-1))parts.add(table[i]-1);
   return parts;
 }
-export function workPeople(i:number):Promise<Person[]>{
+export async function workPeople(i:number):Promise<Person[]>{
+  if(!await worksReady())return (await castPack(i)).rows;
   const hit=shards.get(i);
   if(hit){shards.delete(i);shards.set(i,hit);return hit;}
   const pending=bytes('c'+i).then(b=>JSON.parse(strFromU8(gunzipSync(b))) as Person[]).catch(e=>{shards.delete(i);throw e;});

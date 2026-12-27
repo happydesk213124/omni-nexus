@@ -22,9 +22,10 @@ export * from './src/providers/works';`,resolveDir:process.cwd(),loader:'ts'},
   define:{__PLUGIN_ID__:'"omni-nexus"',__PLUGIN_VERSION__:'"test"'}
 });
 const api=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].text).toString('base64'));
-const kv=new Map();
+const kv=new Map(),device=new Map();
 const bots=['a','b'].map(chaId=>({chaId,globalLore:[{comment:'keep',content:'old'}],chats:[]}));
 globalThis.risuai={
+  getLocalPluginStorage:async()=>({getItem:async k=>device.get(k),setItem:async(k,v)=>device.set(k,v),removeItem:async k=>device.delete(k),keys:async()=>[...device.keys()]}),
   pluginStorage:{getItem:async k=>kv.get(k),setItem:async(k,v)=>kv.set(k,v),removeItem:async k=>kv.delete(k)},
   getDatabase:async()=>({characters:structuredClone(bots)}),
   getCharacterFromIndex:async i=>structuredClone(bots[i]),
@@ -165,4 +166,61 @@ if(process.env.OMNI_WORKS_FILE)test('real data pack, exact match, cast registrat
   assert.equal(await api.worksReady(),false);
   assert.equal([...kv.keys()].filter(key=>key.includes('omni.works.1.')).length,0);
   assert.equal((await api.listCharacters('b')).length,1);
+});
+
+if(process.env.OMNI_PACKS_DIR)test('device-only remote packs, incomplete download retry, reuse, unscoped search and purge',async()=>{
+  const root=process.env.OMNI_PACKS_DIR;
+  const old=risuai.nativeFetch,calls=[];
+  let corrupt=true;
+  risuai.nativeFetch=async url=>{
+    const parsed=new URL(url);
+    assert.equal(parsed.hostname,'raw.githubusercontent.com');
+    assert.match(parsed.pathname,/^\/happydesk213124\/omniworks-db\/[0-9a-f]{40}\/v2\//);
+    const name=parsed.pathname.split('/').pop();calls.push(name);
+    const bytes=readFileSync(root+'/'+parsed.pathname.split('/v2/')[1]);
+    if(corrupt&&name==='index.bin')bytes[0]^=255;
+    return new Response(bytes);
+  };
+  try{
+    const signal=new AbortController().signal;
+    await assert.rejects(api.workIndex(),/검증/);
+    corrupt=false;
+    const [a,b]=await Promise.all([api.workIndex(),api.workIndex()]);
+    assert.equal(a,b);
+    assert.equal(a.length,24825);
+    assert.equal(calls.filter(k=>k.startsWith('titles-')).length,13);
+    assert(!calls.some(k=>/^(cast|find)/.test(k)));
+    const [mercedes]=await api.searchPeople(['maplestory'],'메르세데스',signal,()=>{});
+    assert.equal(mercedes[0],'mercedes_(maplestory)');
+    assert.equal(calls.filter(k=>k.startsWith('cast-')).length,1);
+    const after=calls.length;
+    assert.equal((await api.originalPerson('','메르세데스',['maplestory']))[0],mercedes[0]);
+    assert.equal(calls.length,after);
+    assert.equal([...kv.keys()].filter(k=>k.startsWith('omni.works.cache.')).length,0);
+    assert(device.size>=16);
+    const loose=await api.searchPeople([],'mercedes_(maplestory)',signal,()=>{});
+    assert.equal(loose[0][0],mercedes[0]);
+    assert.equal(calls.filter(k=>k.startsWith('cast-')).length,1);
+    const settings=(await api.loadSoundData()).settings,prev=settings.embed;
+    const pack=readFileSync(root+'/cast/'+calls.find(k=>k.startsWith('cast-')));
+    const offset=4+pack.readUInt32LE(0);
+    const {gunzipSync}=await import('node:zlib');
+    const pos=JSON.parse(gunzipSync(pack.subarray(4,offset))).findIndex(r=>r[0]===mercedes[0]);
+    assert(pos>=0);
+    const vec=Array.from(new Int8Array(pack.buffer,pack.byteOffset+offset+256*pos,256));
+    settings.embed={provider:'voyage',key:'test',model:'voyage-4-lite'};
+    risuai.nativeFetch=async(url,opts)=>url.startsWith('https://api.voyageai.com/')?
+      new Response(JSON.stringify({data:[{index:0,embedding:JSON.parse(opts.body).input[0]==='weak'?vec.map(v=>-v):vec}]})):
+      new Response(readFileSync(root+'/'+new URL(url).pathname.split('/v2/')[1]));
+    try{
+      assert.equal((await api.originalPerson('','다른 이름',['maplestory']))[0],mercedes[0]);
+      assert.equal(await api.originalPerson(mercedes[0],'weak',['maplestory']),undefined);
+    }finally{settings.embed=prev;}
+    const restarted=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].text).toString('base64')+'#reopened');
+    risuai.nativeFetch=async()=>{throw Error('cached works must load offline');};
+    assert.equal((await restarted.searchPeople(['maplestory'],'메르세데스',signal,()=>{}))[0][0],mercedes[0]);
+    device.set('keep','user data');
+    await api.removeWorks();
+    assert.deepEqual([...device.keys()],['keep']);
+  }finally{risuai.nativeFetch=old;}
 });

@@ -117,7 +117,13 @@ export const workStyle = `
 .on-popup footer button:disabled {opacity:.45}
 .on-popup .body {overflow-anchor:none}
 .on-item .on-gap {font-size:var(--f-s);color:var(--accent-text);overflow-wrap:anywhere;text-align:left}
-.sheet.on-popup.on-ask[open] {height:auto;max-height:65dvh;}
+.sheet.on-popup.on-ask[open] {height:auto;max-height:80dvh;transition:none;transform:none;}
+.sheet.on-popup.on-ask .body {flex:0 1 auto;min-height:0;overflow-y:auto;container-type:normal;overflow-wrap:anywhere;}
+.on-ask > header,.on-ask > footer {flex:none}
+.on-ask .on-missing span {min-width:0}
+.on-ask footer .btn {min-width:0;justify-content:center;flex:1}
+.on-ask footer .btn.pri {flex:1}
+.on-popup .on-config details > summary {padding:12px 0;cursor:pointer;color:var(--mute)}
 .on-ask p {margin:8px 0 14px;color:var(--mute);line-height:1.5}
 .on-missing {display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .on-missing small {color:var(--accent-text);flex:none}

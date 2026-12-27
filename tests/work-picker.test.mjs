@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
 
@@ -54,6 +55,23 @@ test('원작 캐릭터 검색은 노트 작품을 칩으로 좁히고 검색 사
     assert.equal(await panel.locator('.on-pending [data-key=rin_a]').count(),1);
     await panel.locator('.on-apply').click();
     const ask=page.locator('.on-ask');
+    const css=readFileSync('docs/ui-2.0-shell.html','utf8').split('<style>')[1].split('</style>')[0]+readFileSync('src/ui2/work-style.ts','utf8').split('`')[1];
+    await ask.evaluate((el,text)=>{
+      const style=document.createElement('style');style.textContent=text;
+      el.getRootNode().append(style);
+    },css);
+    for(const width of [320,390,1190]){
+      await page.setViewportSize({width,height:650});
+      await ask.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+      const box=await ask.locator('.body').boundingBox();
+      assert(box.height>95,'보완 팝업 본문이 보이지 않음 '+box.height);
+    }
+    await ask.evaluate(el=>{
+      const line=el.querySelector('.on-missing');
+      for(let i=0;i<35;i++)line.after(line.cloneNode(true));
+    });
+    assert(await ask.locator('.body').evaluate(el=>el.clientHeight>95&&el.scrollHeight>el.clientHeight));
+    assert(await ask.locator('footer').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight+1));
     assert.match(await ask.innerText(),/외형 · 의상 태그 없음/);
     await ask.locator('.fetch').click();
     await panel.waitFor({state:'detached'});

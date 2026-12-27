@@ -1,6 +1,5 @@
 import { aliases, titleOf, type Person } from '../domain/character/works';
 import { storedLooks,identityKeys,missingFields,fillFromPosts } from '../domain/character/work-fields';
-import { worksReady } from '../storage/works';
 import { psGet, psSet } from '../storage/device-store';
 import { readCharacterMainNote } from './character-note';
 import { getSessionAuthorNote } from './session-author-note';
@@ -12,7 +11,7 @@ export async function originalWorks(session:string,bot:string):Promise<string[]>
   const [chat,card]=await Promise.all([session?getSessionAuthorNote(session).catch(()=>null):null,bot?readCharacterMainNote(bot).catch(()=>null):null]);
   return [...new Set([...((chat as {original_works?:string[]})?.original_works||[]),...(card?.original_works||[])])];
 }
-export const useAutoWorks=async()=>await psGet('omni.works.auto')===true;
+export const useAutoWorks=async()=>await psGet('omni.works.auto')!==false;
 export const setAutoWorks=(on:boolean)=>psSet('omni.works.auto',on);
 export const useAutoPosts=async()=>await psGet('omni.works.posts')===true;
 export const setAutoPosts=(on:boolean)=>psSet('omni.works.posts',on);
@@ -35,7 +34,7 @@ function cleanIdentity(row:Entry,base?:Record<string,string>){
 export async function enrichNewCast(records:Entry[],session:string,bot:string,underwear:boolean){
   if(!records.length||!await useAutoWorks())return;
   const works=await originalWorks(session,bot);
-  if(!works.length||!await worksReady())return;
+  if(!works.length)return;
   const online=await useAutoPosts();
   for(const row of records){
     const tag=String(row.original||row.original_tag||row.copyright||'').trim();
@@ -64,6 +63,10 @@ export async function enrichNewCast(records:Entry[],session:string,bot:string,un
         if(identityKeys.some(k=>k===key)||dressed&&wardrobe.has(key))continue;
         if(!String(row[key]??'').trim())row[key]=value;
       }
-    }catch{dbg('works.auto.skip',{message:'Original data unavailable'},'warn');}
+    }catch{
+      // One offline reply can contain many new names. Do not retry a failed download per name.
+      dbg('works.auto.skip',{message:'Original data unavailable'},'warn');
+      break;
+    }
   }
 }

@@ -1,5 +1,5 @@
 import { base64ToBytes, bytesToBase64, sha256Hex } from '../core/util/bytes';
-import { psGet,psRemove,psSet } from './device-store';
+import { fileGet as psGet,filePut as psSet,fileRemove as psRemove } from './work-local';
 
 const prefix='omni.works.names.1.';
 const headerHash='7ffb6940a003d900a1d455736ddb18d6707a932ff714c25cb8a88cf995e64324';

@@ -1,5 +1,7 @@
 import { compact, slug, matchScore, nearestTitles, terms, type Person, type Work } from '../domain/character/works';
-import { vectorBlock, workIndex, workPeople } from '../storage/works';
+import { similarPacked,textParts } from './work-directory';
+import { worksReady, vectorBlock, workIndex, workPeople } from '../storage/works';
+import { packIndex } from '../storage/work-packs';
 import { hasNames,nameIds,visitNames } from '../storage/work-names';
 import { voyageQueries } from '../providers/works';
 import { loadSoundData } from '../storage/sound-store';
@@ -61,7 +63,8 @@ type Hit={p:Person;n:number};
 type Progress=(s:string)=>void;
 const AUTO_MIN=0.45;
 async function similar(refs:Work[],words:string[],signal:AbortSignal,progress:Progress,auto:boolean,global=false):Promise<Hit[]>{
-  if(!words.length||!await hasNames())return [];
+  if(!words.length)return [];
+  const legacy=await worksReady();
   const {embed}=(await loadSoundData()).settings;
   if(embed.provider!=='voyage'||!embed.key.trim())return [];
   signal.throwIfAborted();
@@ -69,6 +72,12 @@ async function similar(refs:Work[],words:string[],signal:AbortSignal,progress:Pr
   const vectors=await voyageQueries(embed.key,embed.model,words,signal);
   const allowed=new Set(refs.map(w=>w[0]));
 
+  if(!legacy||!await hasNames()){
+    // A legacy installation without the optional 72 MB file can use its existing
+    // title vectors. Only the smaller v2 index is needed to translate shard numbers.
+    const scoped=legacy&&!global?(await packIndex()).filter(w=>allowed.has(w[0])):refs;
+    return similarPacked(vectors,allowed,global?null:blocks(scoped),auto?AUTO_MIN:0.25,signal,progress);
+  }
   const top:{id:number;n:number}[][]=vectors.map(()=>[]);
   const norm=vectors.map(v=>Math.sqrt(v.reduce((s,x)=>s+x*x,0)));
   // A global search scans the vector file once. Never re-read every vector page per work shard.
@@ -117,7 +126,7 @@ export async function searchPeople(works:string[],name:string,signal:AbortSignal
   if(!refs.length)throw Error('작품 태그가 맞는지 확인하세요.');
   if(!works.length&&!words.length)throw Error('작품이나 인물 이름을 먼저 입력하세요.');
   const allowed=new Set(refs.map(w=>w[0])), scores=new Map<string,Hit>(),exact=new Set<string>();
-  const parts=blocks(refs);
+  const parts=!works.length&&!await worksReady()?await textParts(words,signal,progress,notice):blocks(refs);
   let n=0;
   for(const i of parts){
     signal.throwIfAborted();
@@ -162,7 +171,7 @@ export async function originalPerson(original:string,name:string,works:string[])
     }
   }
   if(matches.length)return matches.length===1?matches[0]:matches.find(p=>p===tagged);
-  const canEmbed=await hasNames()&&await loadSoundData().then(({settings:{embed}})=>embed.provider==='voyage'&&!!embed.key.trim());
+  const canEmbed=await loadSoundData().then(({settings:{embed}})=>embed.provider==='voyage'&&!!embed.key.trim());
   if(!canEmbed)return tagged;
   const hits=await similar(refs,[name],new AbortController().signal,()=>{},true);
   if(!hits.length)return;
