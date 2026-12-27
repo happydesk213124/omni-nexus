@@ -1,4 +1,5 @@
-import {matchScore,type Person} from '../domain/character/works';
+import {compact,type Person} from '../domain/character/works';
+import {outfitScore,variant} from '../domain/character/work-costumes';
 import {castPack,visitDirectory} from '../storage/work-packs';
 
 type Progress=(s:string)=>void;
@@ -13,13 +14,27 @@ function keep(top:Rank[],part:number,score:number,limit:number){
 }
 
 // An unrestricted lookup must not turn one click into a download of all character packs.
-export async function textParts(words:string[],signal:AbortSignal,progress:Progress,notice?:Progress){
+export async function textParts(words:string[],signal:AbortSignal,progress:Progress,notice?:Progress,series?:Set<string>){
   const best=words.map(()=>[] as Rank[]);
   const exact=words.map(()=>new Set<number>());
+  const queries=words.map(compact);
+  // The directory has pack numbers but no series column. Collect only possible siblings
+  // of the typed tag, then verify their actual series after opening the candidate packs.
+  const relatives=new Map<string,Set<number>>(),matched=new Set<string>();
   await visitDirectory(signal,progress,([tag,aliases,part,popularity])=>{
     const person:Person=[tag,'',aliases,'','',popularity];
+    if(series){
+      const v=variant(tag);
+      const base=v&&(v.series||!series.has(v.name))?v.base:tag;
+      const stem=compact(base.split('_(')[0]);
+      if(stem&&queries.some(q=>q.startsWith(stem))){
+        const packs=relatives.get(base)??new Set<number>();
+        packs.add(part);relatives.set(base,packs);
+        if(queries.includes(compact(tag)))matched.add(base);
+      }
+    }
     for(let i=0;i<words.length;i++){
-      const score=matchScore(person,words[i]);
+      const score=outfitScore(person,words[i]);
       if(score>=4)exact[i].add(part);
       if(score)keep(best[i],part,score+Math.min(popularity,999999)/1e6,9);
     }
@@ -30,6 +45,10 @@ export async function textParts(words:string[],signal:AbortSignal,progress:Progr
     if(exact[i].size)exact[i].forEach(p=>out.add(p));
     else list.slice(0,8).forEach(r=>out.add(r.part));
   });
+  for(const base of matched){
+    const packs=relatives.get(base);
+    if(packs&&packs.size<=8)for(const part of packs)out.add(part);
+  }
   return out;
 }
 async function nearParts(queries:number[][],signal:AbortSignal,progress:Progress){

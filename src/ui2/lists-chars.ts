@@ -481,7 +481,7 @@ addStore('chr', {
     const costumes = costumesOf(record), index = Math.min(at, costumes.length - 1), look = costumes[index]!;
     const ref = costumeRefUse(look.ref_use);
     return {
-      name: record.name || '', gender: String(record.gender || ''), scope: editing.scope, aliases: (record.aliases || []).join(', '), original: record.original || '',
+      name: record.name || '', gender: String(record.gender || ''), scope: editing.scope, aliases: (record.aliases || []).join(', '), original: String(look.work_tag||'').replaceAll('_',' ') || record.original || '',
       // 성 · 이름 and their 한·영 표기 (1.x's 기본 · 한·영 표기 table): what a reply may call them by, and what an asset search starts with.
       surname: record.surname || '', given_name: record.given_name || '',
       // The store keeps 성 itself among its spellings (Han, 한): the box shows only the other spellings.
@@ -524,7 +524,14 @@ addStore('chr', {
     }
     for (const key of ['surname', 'given_name'] as const) if (typeof patch[key] === 'string') { await save(editing.scope, { ...base, [key]: patch[key].trim() }); return; }
     for (const key of ['surname_variants', 'given_name_variants'] as const) if (typeof patch[key] === 'string') { await save(editing.scope, { ...base, [key]: split(patch[key]) }); return; }
-    if (typeof patch.original === 'string') { await save(editing.scope, { ...base, original: patch.original }); return; }
+    if (typeof patch.original === 'string') {
+      const outfits=costumesOf(record).map(c=>({...c}));
+      if(outfits[at]?.work_tag){
+        outfits[at]!.work_tag=patch.original.trim().replace(/\s+/g,'_');
+        await save(editing.scope,{...base,costumes:outfits});
+      }else await save(editing.scope, { ...base, original: patch.original });
+      return;
+    }
     for (const key of LOCKS) if (typeof patch[key] === 'boolean') { await save(editing.scope, { ...base, [key]: patch[key] }); return; }
     // 이 캐릭터만: drawn after their picture as 정밀 참고, Vibe, never, or as the settings say, and a Strength and a
     // Fidelity of their own (blank: the settings').
@@ -636,7 +643,8 @@ export function workEditor(){
       const looks=Object.fromEntries([...COSTUME_FIELDS,...UNDERWEAR_FIELDS].filter(k=>fields[k]).map(k=>[k,fields[k]]));
       Object.assign(costumes[index],looks);
       if(fields.example_hash)costumes[index].image_hash=fields.example_hash;
-      await save(scope,{id:latest.id,name:latest.name,original,costumes,active_costume:index,
+      if(index||costumes[index].work_tag)costumes[index].work_tag=original.replaceAll(' ','_');
+      await save(scope,{id:latest.id,name:latest.name,...(!costumes[index].work_tag?{original}:{}),costumes,active_costume:index,
         ...(index===0?looks:{}),...(!latest.gender&&fields.gender?{gender:fields.gender}:{})});
     },
   };

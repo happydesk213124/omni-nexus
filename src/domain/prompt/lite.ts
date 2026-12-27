@@ -65,7 +65,7 @@ export function liteRoster(list: CharacterRecord[], card: CardSettings, text = '
     const outfit = (index: number) => {
       const row = catalog?.costumes[index];
       const resolved = catalog && row
-        ? { ...c, ...resolveCostumeFields(row, catalog.costumes), gender: row.gender || c.gender } : c;
+        ? { ...c, ...resolveCostumeFields(row, catalog.costumes), original:row.work_tag?.replaceAll('_',' ') || c.original, gender: row.gender || c.gender } : c;
       // Costume overrides would erase folder defaults if joined before resolving links.
       const look = folderLooks ? folderLooks([resolved])[0]! : resolved;
       return {

@@ -140,5 +140,19 @@ export const workStyle = `
 .on-page .loretile span.on-picture {white-space:normal}
 .on-page .loretile .on-picture {margin-bottom:4px}
 .on-page footer button {justify-content:center}
+.on-person-tile {position:relative;min-width:0;display:flex}
+.on-popup .on-person-grid .on-person-tile > .on-item {width:100%;padding-bottom:37px}
+.on-person-tile > button:not(.on-item) {position:absolute;bottom:2px;height:34px;min-width:36px;display:flex;align-items:center;justify-content:center;gap:4px;border-radius:10px;color:var(--mute);font-size:12px}
+.on-person-tile .on-hanger {left:3px;padding:0 7px}
+.on-person-tile .on-tag-copy {right:2px}
+.on-person-tile .on-item[aria-pressed=true] ~ .on-hanger,.on-person-tile > button:not(.on-item):hover {color:var(--accent-text);background:var(--accent-soft)}
+.on-closet .on-selection small {flex:1;color:var(--mute);line-height:1.4}
+.on-closet .on-selection .btn {flex:none}
+.on-closet .grid.tiles.closet {grid-template-columns:repeat(auto-fill,minmax(min(106px,100%),1fr));gap:8px}
+.on-closet .item:not(.on) .badge {border:2px solid var(--mute);background:var(--bg)}
+.on-closet .item .badge {display:grid;place-items:center;width:21px;height:21px;padding:0;border-radius:50%}
+.on-closet .item.on {outline:2px solid var(--accent);outline-offset:-2px}
+.on-closet .item > b:last-child {white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.on-closet .item[aria-disabled=true] {cursor:default}
 @media (max-height:570px) { .sheet.on-popup[open] {height:95dvh;max-height:95dvh} .on-popup header {padding:6px 12px} .on-popup .on-selection {margin-bottom:4px} }
 `;

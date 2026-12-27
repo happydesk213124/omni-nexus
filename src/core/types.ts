@@ -495,6 +495,8 @@ export interface CharacterCostume {
   nude_lower?: string;
   /** LLM-facing id, e.g. `default`, `swimsuit`. */
   name: string;
+  /** Exact source tag for an imported variant. The character keeps its base tag. */
+  work_tag?: string;
   /** Short outfit summary for the tagger (what it is), e.g. `bunny costume, fishnet stockings`. */
   note?: string;
   /** Tops + jewelry. */

@@ -62,6 +62,7 @@ export function normalizeCostume(raw: unknown, index = 0): CharacterCostume | nu
   name = name.replace(/\s+/g, '').replace(/[^a-zA-Z0-9_\uac00-\ud7a3-]+/g, '') || (index === 0 ? 'default' : `costume${index}`);
   const note = cleanText(row.note ?? row.description ?? row.desc ?? '', 200);
   const result: CharacterCostume = { name, note, attire, bottoms, accessories };
+  if (row.work_tag != null) result.work_tag = cleanText(row.work_tag, 400);
   for (const key of UNDERWEAR_FIELDS) if (row[key] != null) result[key] = cleanText(row[key], 400);
   for (const key of COSTUME_LOOK_FIELDS) {
     if (row[key] != null) result[key] = cleanText(row[key], 4000);
@@ -284,7 +285,7 @@ export function resolveCostumeWear(
   stored: Partial<CharacterRecord> | null | undefined,
   pick: unknown,
   previousPick: unknown = undefined,
-): Record<CostumeField, string> & Pick<CharacterCostume, typeof UNDERWEAR_FIELDS[number]> & { index: number; name: string; gender?: string } {
+): Record<CostumeField, string> & Pick<CharacterCostume, typeof UNDERWEAR_FIELDS[number]> & { index: number; name: string; gender?: string; original?: string } {
   const { costumes, active_costume } = costumeCatalog(stored);
   let index = resolveCostumeIndex(costumes, pick);
   if (index < 0) index = resolveCostumeIndex(costumes, previousPick);
@@ -295,6 +296,7 @@ export function resolveCostumeWear(
     ...resolveCostumeFields(c, costumes),
     index,
     name: c.name,
+    ...(c.work_tag ? { original: c.work_tag.replaceAll('_', ' ') } : {}),
     // Spread over the stored row by its callers: a costume of another gender is drawn as that gender.
     ...(c.gender ? { gender: c.gender } : {}),
   };

@@ -10,7 +10,7 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
     plugins:[{name:'picker-fixtures',setup(b){
       b.onLoad({filter:/storage[\\/]works\.ts$/},()=>({contents:
         'export const worksReady=async()=>true,workIndex=async()=>[["a","첫 작품",1,0,0],["b","둘째",1,0,0],["c","셋째",1,0,0]],'+
-        'workPeople=async()=>{window.lookups++;return [["rin_a","a","린","","",3],["rin_b","b","린","","",2],["rin_c","c","린","","",1]];},'+
+        'workPeople=async()=>{window.lookups++;return [["rin_a","a","린","","",3],["rin_a_(goth)","a","린","","",2],["rin_a_(idol)","a","린","","",1],["rin_b","b","린","","",2],["rin_c","c","린","","",1]];},'+
         'installWorks=null,removeWorks=null,vectorBlock=null,likelyShards=null;'}));
       b.onLoad({filter:/services[\\/]work-cast\.ts$/},()=>({contents:
         'export const originalWorks=async()=>["a","b"],useAutoWorks=null,setAutoWorks=null,useAutoPosts=null,setAutoPosts=null;'}));
@@ -145,6 +145,33 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
       await sheet.locator('.on-select').click();
       await app.locator('dialog [data-key=a]').click();
       await app.locator('dialog .on-apply').click();
+      await sheet.locator('#on-keyword').fill('린');
+      assert.equal(await sheet.locator('.on-person-tile').count(),1);
+      await app.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text;}}}));
+      await sheet.locator('.on-tag-copy').click();
+      assert.equal(await app.evaluate(()=>window.copied),'rin_a');
+      assert.equal(await sheet.locator('.on-item[aria-pressed=true]').count(),0);
+      await sheet.locator('.on-hanger').click();
+      const closet=app.locator('dialog.on-closet');
+      await closet.waitFor();
+      assert.equal(await closet.locator('.closet-entry').count(),3);
+      await closet.locator('.item[aria-label="goth"]').click();
+      await closet.locator('footer .pri').click();
+      assert.equal(await sheet.locator('.on-hanger span').textContent(),'2/3');
+      await sheet.locator('.on-hanger').click();
+      await closet.locator('.item[aria-label="idol"]').click();
+      await closet.getByText('취소',{exact:true}).click();
+      assert.equal(await sheet.locator('.on-hanger span').textContent(),'2/3');
+      await sheet.locator('.on-pending .on-chip').click();
+      await sheet.locator('#on-keyword').fill('rin a goth');
+      await sheet.locator('.on-search').click();
+      await sheet.locator('.on-item[title="rin_a_(goth)"]').waitFor();
+      await sheet.locator('.on-hanger').click();
+      assert.equal(await closet.locator('.item[aria-label="goth"]').getAttribute('aria-pressed'),'true');
+      await closet.getByText('전체 선택',{exact:true}).click();
+      await closet.locator('footer .pri').click();
+      assert.equal(await sheet.locator('.on-hanger span').textContent(),'3/3');
+      await sheet.locator('.on-pending .on-chip').click();
       await sheet.locator('#on-keyword').fill('린');
       await sheet.locator('.on-item[data-key=rin_a]').click();
       const before=await app.evaluate(()=>{

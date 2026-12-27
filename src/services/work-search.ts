@@ -1,5 +1,6 @@
 import { compact, slug, matchScore, nearestTitles, terms, type Person, type Work } from '../domain/character/works';
 import { similarPacked,textParts } from './work-directory';
+import {groupPeople,outfitScore,type WorkGroup} from '../domain/character/work-costumes';
 import { worksReady, vectorBlock, workIndex, workPeople } from '../storage/works';
 import { packIndex } from '../storage/work-packs';
 import { hasNames,nameIds,visitNames } from '../storage/work-names';
@@ -119,14 +120,16 @@ async function similar(refs:Work[],words:string[],signal:AbortSignal,progress:Pr
   }
   return hits.sort((a,b)=>b.n-a.n||b.p[5]-a.p[5]);
 }
-export async function searchPeople(works:string[],name:string,signal:AbortSignal,progress:Progress,notice?:Progress){
+export async function searchPeople(works:string[],name:string,signal:AbortSignal,progress:Progress,notice?:Progress,groups?:Map<string,WorkGroup>){
   const index=await workIndex(), words=terms(name);
   if(words.length>32)throw Error('한 번에 32개까지 검색할 수 있어요.');
   const refs=works.length?filterWorks(index,works):index;
   if(!refs.length)throw Error('작품 태그가 맞는지 확인하세요.');
   if(!works.length&&!words.length)throw Error('작품이나 인물 이름을 먼저 입력하세요.');
   const allowed=new Set(refs.map(w=>w[0])), scores=new Map<string,Hit>(),exact=new Set<string>();
-  const parts=!works.length&&!await worksReady()?await textParts(words,signal,progress,notice):blocks(refs);
+  const parts=!works.length&&!await worksReady()?await textParts(words,signal,progress,notice,groups?allowed:undefined):blocks(refs);
+  const pool:Person[]=[];
+  const queries=words.map(compact);
   let n=0;
   for(const i of parts){
     signal.throwIfAborted();
@@ -135,11 +138,13 @@ export async function searchPeople(works:string[],name:string,signal:AbortSignal
       if(!allowed.has(p[1]))continue;
       let best=words.length?0:1;
       for(const word of words){
-        const value=matchScore(p,word);
+        const value=outfitScore(p,word);
         if(value>=4)exact.add(word);
         best=Math.max(best,value);
       }
       if(best)scores.set(p[0],{p,n:best});
+      // Keep siblings for a filtered wardrobe without retaining a global offline DB.
+      if(groups&&words.length&&!best&&(works.length||queries.some(q=>q.startsWith(compact(p[0].split('_(')[0])))))pool.push(p);
     }
     if(parts.size>1)await tick();
   }
@@ -151,7 +156,14 @@ export async function searchPeople(works:string[],name:string,signal:AbortSignal
     }
     if(extra.length)notice?.('비슷한 이름도 포함했어요. 작품과 인물을 확인하세요.');
   }catch{signal.throwIfAborted();notice?.('임베딩 조회 실패 · 이름과 별칭으로 검색했어요.');}
-  return [...scores.values()].sort((a,b)=>b.n-a.n||b.p[5]-a.p[5]).map(r=>r.p);
+  const hits=[...scores.values()].sort((a,b)=>b.n-a.n||b.p[5]-a.p[5]).map(r=>r.p);
+  if(!groups)return hits;
+  for(const [key,g] of groupPeople(hits,pool)){
+    // Prefer the base unless a more precise query matched the outfit.
+    if((scores.get(key)?.n??0)>=(scores.get(g.preview[0])?.n??0))g.preview=g.base;
+    groups.set(key,g);
+  }
+  return [...groups.values()].map(g=>g.base);
 }
 
 // The story name is the query. A guessed tag can disambiguate names but cannot override the note's scope.

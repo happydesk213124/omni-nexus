@@ -7,6 +7,8 @@ import { searchWorks, searchPeople } from '../services/work-search';
 import { importWorks,importFields } from '../services/work-import';
 import { missingFields,storedLooks } from '../domain/character/work-fields';
 import { workPortrait,workPosts,type WorkPost } from '../providers/works';
+import { variantLabel,type WorkGroup } from '../domain/character/work-costumes';
+import { openWorkCloset,withWorkTools } from './work-closet';
 
 type Options={text:string;chosen:string[];save:(tags:string[])=>Promise<boolean>}|
   {scope:string;label:string;editor?:{name:string;apply:(original:string,fields:Record<string,string>)=>Promise<void>};changed:()=>unknown};
@@ -46,11 +48,11 @@ function ask(root:ShadowRoot,title:string,content:string,cancel:string,confirm:s
   });
 }
 function siteName(){return accessNow()?.site==='gel'?'Gelbooru':accessNow()?.site==='dan'?'Danbooru':'Safebooru';}
-async function askPostTags(root:ShadowRoot,rows:Person[],editing:boolean){
-  const missing=rows.map(p=>[titleOf(p),gap(p)]).filter(([,g])=>g);
+async function askPostTags(root:ShadowRoot,rows:Person[],editing:boolean,variants:Set<string>){
+  const missing=rows.map(p=>[variants.has(p[0])?p[0].replaceAll('_',' '):titleOf(p),gap(p)]).filter(([,g])=>g);
   if(!missing.length)return false;
   const answer=await ask(root,siteName()+' 태그로 보완할까요?',
-    '<p>선택한 '+rows.length+'명 중 '+missing.length+'명의 정보가 부족해요.</p>'+
+    '<p>선택한 '+rows.length+'개 중 '+missing.length+'개에 빈칸이 있어요.</p>'+
     missing.map(([name,g])=>'<div class="on-missing"><span>'+esc(name)+'</span><small>'+esc(g)+' 태그 없음</small></div>').join('')+
     '<p>캐릭터 태그를 보내 그림 최대 30장에 자주 붙은 태그로 외형이나 옷 정보를 채워요.</p>',
     '그대로 '+(editing?'적용':'추가'),'태그 가져오기');
@@ -100,6 +102,38 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
   const body=find('.body'),hint=find('.on-hint'),apply=find<HTMLButtonElement>('.on-apply');
   const chosen=new Set('chosen' in opts?opts.chosen:[]);
   const selected=new Map<string,Row>(),pics=new Map<string,Blob>(),urls=new Map<string,string>();
+  let groups=new Map<string,WorkGroup>();
+  const extras=new Map<string,Person[]>();
+  const pickedRows=()=>[...selected].flatMap(([key,r])=>person(r)?[r,...(extras.get(key)??[])]:[]);
+  function select(g:WorkGroup,picks:Person[]){
+    if(editor){selected.clear();extras.clear();}
+    selected.set(g.base[0],picks[0]);
+    extras.set(g.base[0],picks.slice(1));
+    update();
+  }
+  function unpick(key:string){selected.delete(key);extras.delete(key);update();}
+  function closet(g:WorkGroup){
+    const key=g.base[0],r=selected.get(key);
+    const shown=new Map<string,Blob>();
+    const picks=r&&person(r)?[r,...(extras.get(key)??[])]:[];
+    const known=new Set([key,...g.variants.map(p=>p[0])]);
+    const variants=[...g.variants,...picks.filter(p=>!known.has(p[0]))];
+    openWorkCloset({root,group:{...g,variants},single:!!editor,signal:request.signal,toast:s=>ui.toast(s),
+      picked:picks,commit:rows=>{
+        for(const [tag,blob] of shown)if(rows.some(p=>p[0]===tag))pics.set(tag,blob);
+        select(g,rows);
+      },
+      preview:photo.checked?async(tag,signal)=>{
+        const blob=pics.get(tag)??await workPortrait(await posts(tag,signal),signal);
+        if(blob)shown.set(tag,blob);
+        return blob;
+      }:undefined});
+  }
+  function badge(tile:HTMLElement){
+    const key=tile.dataset.key!,count=groups.get(key)?.variants.length;
+    const counter=tile.parentElement?.querySelector('.on-hanger span');
+    if(count&&counter)counter.textContent=(selected.has(key)?1+(extras.get(key)?.length??0)+'/':'')+(count+1);
+  }
   const metadata=new Map<string,WorkPost[]>();
   async function posts(tag:string,signal:AbortSignal){
     const cached=metadata.get(tag);
@@ -140,7 +174,11 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
     const n=selected.size;
     find('.on-selection b').textContent='선택 '+n;
     const rail=find('.on-pending');
-    rail.innerHTML=[...selected].map(([k,r])=>'<button class="on-chip" data-key="'+esc(k)+'" aria-label="'+esc(k)+' 선택 취소">'+esc(label(r))+icon('x')+'</button>').join('')||(editor?'현재 코스튬에 적용할 한 명을 고르세요.':'여러 번 검색해도 선택이 남아요.');
+    rail.innerHTML=[...selected].map(([k,r])=>{
+      const count=extras.get(k)?.length;
+      const detail=count?' +'+count:editor&&person(r)&&k!==r[0]?' · '+variantLabel(r):'';
+      return '<button class="on-chip" data-key="'+esc(k)+'" aria-label="'+esc(k)+' 선택 취소">'+esc(label(r)+detail)+icon('x')+'</button>';
+    }).join('')||(editor?'현재 코스튬에 적용할 한 명을 고르세요.':'여러 번 검색해도 선택이 남아요.');
     rail.scrollLeft=rail.scrollWidth;
     apply.disabled=n===0;
     apply.textContent=editor?'현재 코스튬에 적용':('scope' in opts?opts.label.replace(/ 캐릭터$/,'')+'에 '+n+'명 가져오기':n+'개 추가');
@@ -148,14 +186,16 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
       const picked=selected.has(tile.dataset.key!);
       tile.setAttribute('aria-pressed',String(picked));
       if(panel)tile.classList.toggle('on',picked);
+      badge(tile);
     }
-    for(const [key,url] of urls)if(!selected.has(key)&&!results.some(r=>r[0]===key)){
-      URL.revokeObjectURL(url);urls.delete(key);pics.delete(key);
-    }
+    const visible=new Set(results.map(r=>groups.get(r[0])?.preview[0]??r[0]));
+    const keep=new Set(pickedRows().map(p=>p[0]));
+    for(const [key,url] of urls)if(!visible.has(key)){URL.revokeObjectURL(url);urls.delete(key);}
+    for(const key of pics.keys())if(!urls.has(key)&&!keep.has(key))pics.delete(key);
   }
   find('.on-pending').onclick=e=>{
     const key=(e.target as Element).closest<HTMLElement>('[data-key]')?.dataset.key;
-    if(key){selected.delete(key);update();}
+    if(key)unpick(key);
   };
   function render(){
     observer?.disconnect();body.innerHTML='';body.scrollTop=0;
@@ -190,10 +230,10 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
         for(const tile of pending){
           pending.delete(tile);
           if(signal.aborted||!photo.checked)break;
-          const tag=tile.dataset.key!;
+          const tag=tile.dataset.preview!;
           const cached=urls.has(tag);
           if(!cached){
-            const blob=await posts(tag,signal).then(rows=>workPortrait(rows,signal)).catch(()=>null);
+            const blob=pics.get(tag)??await posts(tag,signal).then(rows=>workPortrait(rows,signal)).catch(()=>null);
             if(signal.aborted||!photo.checked)break;
             if(blob){pics.set(tag,blob);urls.set(tag,URL.createObjectURL(blob));}
           }
@@ -214,7 +254,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
         if(tile===more){if(entry.isIntersecting)append();continue;}
         if(entry.isIntersecting){
           visible.add(tile);
-          if(!displayed.has(tile.dataset.key!))pending.add(tile);
+          if(!displayed.has(tile.dataset.preview!))pending.add(tile);
         }else{visible.delete(tile);pending.delete(tile);}
       }
       void fetchImages();
@@ -225,21 +265,28 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
         const tag=r[0],tile=document.createElement('button');count++;
         tile.className=panel?'on-item loretile':'on-item';tile.dataset.key=tag;tile.disabled=chosen.has(tag);
         tile.setAttribute('aria-pressed',String(selected.has(tag)));
-        const missing=person(r)?gap(r):'';
+        const group=groups.get(tag),shown=group?.preview??r;
+        tile.dataset.preview=shown[0];
+        const missing=person(shown)?gap(shown):'';
         const preview=people&&photo.checked?'<span class="on-picture">조회 중…</span>':'';
         if(panel&&person(r)){
           tile.classList.toggle('on',selected.has(tag));
-          tile.title=tag;
+          tile.title=shown[0];
           tile.innerHTML='<i class="check">'+icon('check')+'</i>'+preview+
-            '<b>'+esc(label(r))+'</b><span>'+esc(tag)+'</span><em>'+esc(titles.get(r[1])||r[1]||'기타')+'</em>'+
+            '<b>'+esc(label(r))+'</b><span>'+esc(shown[0])+'</span><em>'+esc(titles.get(r[1])||r[1]||'기타')+'</em>'+
             (missing?'<em class="on-gap">'+missing+' 태그 없음</em>':'');
         }else tile.innerHTML=preview+
-          '<span class="on-title">'+esc(label(r))+'</span><small>'+esc(tag)+'</small>'+
+          '<span class="on-title">'+esc(label(r))+'</span><small>'+esc(shown[0])+'</small>'+
           '<span class="on-bottom">'+(tile.disabled?'추가됨':person(r)?esc(r[1]||'기타'):r[2]+'명')+
           '<span class="on-check">'+icon('check')+'</span></span>'+
           (missing?'<span class="on-gap">'+missing+' 태그 없음</span>':'');
-        tile.onclick=()=>{if(!selected.delete(tag)){if(editor)selected.clear();selected.set(tag,r);}update();};
-        grid.append(tile);
+        tile.onclick=()=>{
+          if(selected.has(tag))unpick(tag);
+          else if(group)select(group,editor||group.preview===group.base?[group.preview]:[group.base,group.preview]);
+          else {selected.set(tag,r);update();}
+        };
+        grid.append(group?withWorkTools(tile,group,()=>closet(group),s=>ui.toast(s)):tile);
+        if(group)badge(tile);
         if(people&&photo.checked){
           if(observer)observer.observe(tile);else pending.add(tile);
         }
@@ -290,8 +337,10 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
       }
       progress('검색 중…');
       let notice=editor?'원작 태그와 불러온 항목만 바꿔요. 이름과 나머지 칸은 유지해요.':'';
-      const found=people?{rows:await searchPeople(activeSeries?[activeSeries]:[...series],keyword.value,signal,progress,s=>{notice=s;}),notice}:await searchWorks(keyword.value,signal);
+      const families=new Map<string,WorkGroup>();
+      const found=people?{rows:await searchPeople(activeSeries?[activeSeries]:[...series],keyword.value,signal,progress,s=>{notice=s;},families),notice}:await searchWorks(keyword.value,signal);
       if(signal.aborted)return;
+      groups=families;
       results=found.rows;progress(found.notice);render();update();
     }catch(e){if(!signal.aborted)progress((e as Error).message);}
   }
@@ -334,8 +383,8 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
     const signal=stop();lock(true);
     try{
       if('scope' in opts){
-        const rows=[...selected.values()].filter(person);
-        const useTags=await askPostTags(root,rows,!!editor);
+        const rows=pickedRows();
+        const useTags=await askPostTags(root,rows,!!editor,new Set([...extras.values()].flat().map(p=>p[0])));
         if(useTags===null){lock(false);render();return;}
         const pictures=new Map<string,Blob>();
         if(copy.checked)for(const p of rows){
