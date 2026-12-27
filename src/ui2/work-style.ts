@@ -151,7 +151,14 @@ export const workStyle = `
 .on-closet .grid.tiles.closet {grid-template-columns:repeat(auto-fill,minmax(min(106px,100%),1fr));gap:8px}
 .on-closet .item:not(.on) .badge {border:2px solid var(--mute);background:var(--bg)}
 .on-closet .item .badge {display:grid;place-items:center;width:21px;height:21px;padding:0;border-radius:50%}
-.on-closet .item.on {outline:2px solid var(--accent);outline-offset:-2px}
+.on-closet .closet-entry {isolation:isolate}
+.on-closet .item.on .pic,.on-portraits .on-item.on:not(:focus-visible) {outline:none}
+/* The photo, fade and corner controls are separate layers. Paint selection over all of them. */
+.on-closet .closet-entry:has(> .item[aria-pressed=true])::after,
+.on-portraits .on-person-tile:has(> .on-item[aria-pressed=true])::after {
+  content:"";position:absolute;inset:0;z-index:3;pointer-events:none;border-radius:14px;
+  box-shadow:inset 0 0 0 3px var(--accent),inset 0 0 0 4px #0006;
+}
 .on-closet .item > b:last-child {white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .on-closet .item[aria-disabled=true] {cursor:default}
 .on-closet .grid.tiles.closet,.on-popup .on-person-grid.on-portraits {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(112px,100%),1fr));gap:8px}
@@ -169,7 +176,6 @@ export const workStyle = `
 }
 .on-popup .on-portraits .on-item span.on-picture {display:grid;place-items:center;padding-bottom:26px}
 .on-portraits .on-item::after {content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(transparent 0%,rgba(0,0,0,.1) 20%,rgba(0,0,0,.8) 62%,rgba(0,0,0,.9)) bottom/100% 102px no-repeat}
-.on-portraits .on-item[aria-pressed=true] {outline:2px solid var(--accent);outline-offset:-2px}
 .on-portraits .on-tick {position:absolute;right:7px;top:7px;width:21px;height:21px;display:grid;place-items:center;border-radius:50%;background:#18140c99;border:2px solid #fffd;z-index:1}
 .on-portraits [aria-pressed=true] .on-tick {background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .on-portraits .on-caption,.on-portraits .on-work-name {position:absolute;z-index:1;left:8px;right:8px;bottom:37px;text-shadow:0 1px 3px #000}
@@ -179,7 +185,9 @@ export const workStyle = `
 .on-portraits .on-person-tile:has(.on-hanger) .on-work-name {left:62px}
 @container (max-width:146px){.on-portraits .on-person-tile:has(.on-hanger) .on-work-name {display:none}}
 .on-portraits .on-item .on-absent {position:absolute;top:6px;left:5px;max-width:calc(100% - 37px);padding:3px 5px;border-radius:6px;background:#160f0cbb;color:#ffbf96;font-size:10px;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.on-portraits .on-person-tile > button:not(.on-item) {z-index:2;color:white;background:#0003}
+.on-portraits .on-person-tile > button:not(.on-item) {z-index:2;color:white;background:#0003;bottom:4px;height:32px}
+.on-portraits .on-person-tile .on-tag-copy {right:4px}
+.on-portraits .on-person-tile .on-hanger {left:4px}
 .on-portraits .on-person-tile > button:not(.on-item):hover,.on-portraits .on-person-tile [aria-pressed=true] ~ .on-hanger {background:var(--accent);color:var(--accent-ink)}
 @media (max-height:570px) { .sheet.on-popup[open] {height:95dvh;max-height:95dvh} .on-popup header {padding:6px 12px} .on-popup .on-selection {margin-bottom:4px} }
 `;
