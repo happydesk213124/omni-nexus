@@ -181,7 +181,7 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
       await paintState();
     } finally {painting=false;if(again){again=false;void paint();}}
   };
-  /** The mini bar of the deck: play, and the line being read (a tap opens 대사). Painted only when it changes. */
+  /** The line belongs to the deck's drag handle. Only the play button takes clicks here. */
   async function paintMini(): Promise<void> {
     const node=deckSlots()?.mini;
     if(!node){miniSignature='';return;}
@@ -192,10 +192,9 @@ export async function installTtsViewer(doc: SafeDocument, revealInChat: () => Pr
     if(next===miniSignature)return;miniSignature=next;
     for(const action of miniActions.values())await forgetButton(action.node);miniActions.clear();
     const round='flex:none;width:30px;height:30px;border-radius:50%;border:0;padding:0;cursor:pointer;font:inherit;line-height:1;';
-    await node.setInnerHTML(`<button data-tts-control="mini-play" aria-label="재생·일시정지" style="${round}background:${state==='playing'?'var(--nx-accent,#7132f599)':'var(--nx-panel2,#11182780)'};color:${state==='playing'?'var(--nx-accent-ink,#eee)':'var(--nx-text,#eee)'}">${state==='playing'?'Ⅱ':'▶'}</button><button data-tts-control="mini-line" aria-label="대사 열기" style="flex:1;min-width:0;height:30px;border:0;padding:0;background:none;cursor:pointer;font:inherit;color:var(--nx-mute,#9aa3b5);text-align:left;overflow:hidden">${current?lineHtml(current.segment):'대사'}</button>`);
-    const bindMini=async(id:string,run:()=>unknown)=>{const found=await node.querySelector(`[data-tts-control="${id}"]`);if(found){miniActions.set(id,{node:found,run});await wireButton(found,id,run);}};
-    await bindMini('mini-play',togglePlay);
-    await bindMini('mini-line',()=>deckSlots()?.toggle('voice'));
+    await node.setInnerHTML(`<button data-tts-control="mini-play" aria-label="재생·일시정지" style="${round}background:${state==='playing'?'var(--nx-accent,#7132f599)':'var(--nx-panel2,#11182780)'};color:${state==='playing'?'var(--nx-accent-ink,#eee)':'var(--nx-text,#eee)'}">${state==='playing'?'Ⅱ':'▶'}</button><span style="display:flex;align-items:center;flex:1;min-width:0;height:30px;pointer-events:none;user-select:none;color:var(--nx-mute,#9aa3b5);text-align:left;overflow:hidden">${current?lineHtml(current.segment):'대사'}</span>`);
+    const play=await node.querySelector('[data-tts-control="mini-play"]');
+    if(play){miniActions.set('mini-play',{node:play,run:togglePlay});await wireButton(play,'mini-play',togglePlay);}
   }
   async function paintState(): Promise<void> {
     const s=ttsData().settings,state=omniTts.player.status,current=omniTts.current;

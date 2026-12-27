@@ -18,6 +18,7 @@ import { deleteVoiceOnly, editVoiceOnly, isVoiceOnly, personOf, voiceOnlyCard, v
 import { spriteKept, spritePicture } from './sprite-pictures';
 import { deleteAsk, type Item, type ListTools, type Provider, type Query } from './lists';
 import { actions, addStore } from './store';
+import { drawExamples, exampleStatus } from './character-examples';
 
 /**
  * 캐릭터: the two rosters (this bot's chat, and the shared one) as a shell list, and the 이름 and 외형 tabs of the
@@ -308,6 +309,17 @@ async function shot(path: string, more: Record<string, unknown> = {}, timeout = 
   return reply;
 }
 
+export const editingExampleStatus = (): string => exampleStatus(scopeId(editing.scope), editing.id);
+function makeExamples(scope: Scope, people: CharacterRecord[], tools: ListTools, ask = false): void {
+  const where = { scope: scopeId(scope), session_id: sessionOf(scope) };
+  // A batch can outlive the settings window. Use the same redraw as a newly loaded thumbnail.
+  drawExamples(where, people, { ...tools, redraw: pictureCame }, ask, (id, hash) => {
+    // The route already saved the shot. Update only this tile instead of fetching both rosters after every image.
+    if (scopeId(scope) !== where.scope) return;
+    const row = rows[scope].find(one => String(one.id) === id);
+    if (row) Object.assign(row, { example_hash: hash, example_configured: true, example_preview_url: '' });
+  });
+}
 const GENDER: Record<string, string> = { girl: '여', boy: '남', other: '기타' };
 function items(query: Query): Item[] {
   void loadCharacters();
@@ -325,7 +337,7 @@ function items(query: Query): Item[] {
   const back: Item[] = scopeNow === 'other' && other ? [['‹ 채팅 목록', other.name, '', BOTS]] : [];
   const tile = (row: CharacterRecord): Item => {
     const count = costumesOf(row).length;
-    return [row.name, [GENDER[String(row.gender || '')] || '', count > 1 ? `코스튬 ${count}벌` : ''].filter(Boolean).join(' · '), (row as { disabled?: boolean }).disabled ? '!꺼짐' : '', String(row.id), pictureOf(row, !holdTiles || String(row.id) === editing.id)];
+    return [row.name, [GENDER[String(row.gender || '')] || '', count > 1 ? `코스튬 ${count}벌` : ''].filter(Boolean).join(' · '), (row as { disabled?: boolean }).disabled ? '!꺼짐' : '', String(row.id), pictureOf(row, !holdTiles || String(row.id) === editing.id), exampleStatus(scopeId(scopeNow), String(row.id))];
   };
   // 목소리만: after the roster's own, outside every folder (a folder is the roster's).
   const cardTile = (row: CharacterRecord): Item => [row.name, ['목소리만', GENDER[String(row.gender || '')] || ''].filter(Boolean).join(' · '), '', String(row.id), ''];
@@ -787,6 +799,12 @@ export const CHAR_LIST: Provider = {
     void save(scopeNow, { id: editing.id, name, aliases: [], appearance: '', attire: '', bottoms: '', accessories: '' }).catch(() => { /* the sheet stays empty; the list shows what is saved */ });
   },
   act(name, tools: ListTools) {
+    if (name === '고른 것 · 참고컷 생성') {
+      const byId = new Map(rows[scopeNow].map(row => [String(row.id), row]));
+      const selected = [...new Set(tools.chosen())].map(id => byId.get(id)).filter((row): row is CharacterRecord => !!row);
+      makeExamples(scopeNow, selected, tools, true);
+      return true;
+    }
     const box = /^folder:(.+) · (들어가기|복제|삭제)$/.exec(name);
     if (box) return folderAct(box[1]!, box[2]!, tools);
     // The bar under the list: what the sheet's foot does, for the character picked (it is the one edited from here on).
@@ -858,10 +876,8 @@ export const CHAR_LIST: Provider = {
       void save(editing.scope, { ...rest, id: `new_${uuid()}`, name: `${record.name} 복사` }).then(() => { tools.close(); done('복제했어요')(); }, fail);
       return true;
     }
-    if (name === '참고컷 생성') {
-      // From the bar under the list, as 스타일's: the example shot (1.x's 참고컷 생성), drawn at once with the style in use.
-      tools.toast(`「${record.name}」 참고컷을 그리는 중…`);
-      void shot('/v1/characters/example-shot', { character: record, generate: true }, 180000).then(done('참고컷을 그렸어요 · 수정 › 참고 탭에 있어요'), fail);
+    if (name === '참고컷 생성' || name === '새로 그리기') {
+      makeExamples(editing.scope, [record], tools);
       return true;
     }
     if (name === '전역으로 보내기') {
@@ -920,13 +936,6 @@ export const CHAR_LIST: Provider = {
       const route = picked[1] === '예시 그림' ? '/v1/characters/example-shot' : '/v1/characters/ref';
       if (picked[2] === '지우기') { void shot(`${route}/clear`).then(done('그림을 뺐어요'), fail); return true; }
       void tools.file('image/*').then(async file => { if (!file) return; tools.toast('그림을 넣는 중…'); await shot(route, { image_b64: await base64(file) }); done('그림을 넣었어요')(); }).catch(fail);
-      return true;
-    }
-    if (name === '새로 그리기') {
-      // Drawn with the style in use, from the character as saved; the same route the 1.x 참고컷 생성 used.
-      // Drawn at once, as the bar's 참고컷 생성 and the full-body shots are (the button says what it does).
-      tools.toast('예시 그림을 그리는 중…');
-      void shot('/v1/characters/example-shot', { character: record, generate: true }, 180000).then(done('예시 그림을 그렸어요'), fail);
       return true;
     }
     if (name === '예시 그림을 대표 그림으로') {

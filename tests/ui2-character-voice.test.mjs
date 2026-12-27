@@ -12,6 +12,7 @@ export { testTtsConnection } from '../tts-ui/connection-tests';
 export { voiceName } from './chars-voice';
 export { slotTiles, slotVoice, slotPage, slotFromFish, slotsFile, slotsFromFile, setSlot } from './default-voices';
 export { write } from './store';
+export const characterMulti=()=>HOOKS.multiActs('캐릭터');
 export { prepareVoice, sourceAction, VOICE_LIST, voicePage } from './lists-voice';
 export { loadLocalVoiceList } from '../services/local-voices';
 export { loadTtsData, ttsData, TTS_DATA_KEY } from '../storage/tts-store';
@@ -133,6 +134,43 @@ test('character search includes Korean and English name parts, aliases and voice
     assert.deepEqual(search('unrelated', scope), []);
   }
   assert.deepEqual(search('jisu', 1), ['지수']);
+});
+
+test('선택 모드 참고컷은 기존 그림도 포함하고 요청 중 중복 없이 원래 목록에서 한 장씩 처리한다', async t => {
+  const key='__OMNI_SETTINGS_ACTIONS__',old=globalThis[key];
+  t.after(()=>{globalThis[key]=old;});
+  const people=[{id:'a',name:'A',example_hash:'old'},{id:'b',name:'B'}];
+  const calls=[],messages=[],first=Promise.withResolvers();
+  globalThis[key]={
+    characterTarget:()=>({session_id:'room',character_id:'bot'}),
+    request:async(path,body)=>{
+      if(path.startsWith('/v1/characters?'))return {characters:people,global:[people[0]]};
+      assert.equal(path,'/v1/characters/example-shot');
+      calls.push(body);
+      if(calls.length===1)return first.promise;
+      return {ok:true,example_hash:'new'};
+    }
+  };
+  await api.loadCharacters(true);
+  const status=(scope=0)=>api.CHAR_LIST.items({scope,find:''}).filter(t=>['a','b'].includes(t[3])).map(t=>t[5]||'');
+  let confirm;
+  const tools={chosen:()=>['a','b','a','voice:c'],confirm:(q,run)=>{assert.match(q,/2명/);assert.match(q,/1장/);confirm=run;},toast:m=>messages.push(m),redraw(){}};
+  assert.deepEqual(status(),['','']);
+  assert.ok(api.characterMulti().some(([name])=>name==='참고컷 생성'));
+  assert.ok(api.CHAR_LIST.act('고른 것 · 참고컷 생성',tools));
+  assert.equal(calls.length,0);
+  const done=confirm();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(status(),['그리는 중','대기 1']);
+  assert.ok(api.CHAR_LIST.act('a · 참고컷 생성',tools));
+  assert.equal(calls.length,1);
+  assert.deepEqual(status(1),['']);
+  first.resolve({ok:false,error:{message:'실패'}});
+  await done;
+  assert.deepEqual(calls.map(b=>[b.character_id,b.character.id,b.scope,b.session_id,b.generate]),
+    [['a','a','room','room',true],['b','b','room','room',true]]);
+  assert.deepEqual(status(),['','']);
+  assert.match(messages.at(-1),/실패/);
 });
 
 test('Qwen3 connection check does not trigger a speech model download', async t => {

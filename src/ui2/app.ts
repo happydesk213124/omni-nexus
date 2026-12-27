@@ -12,7 +12,7 @@ import { moveBody, NEW_FOLDER, pickFile, saveFile, type ListTools, type Provider
 import { clipFile, clipKind, clipNew, clipSource, folderOptions, SOUND_LISTS } from './lists-sound';
 import { FACE_LIST, faceCostumePicture, faceCostumes, facesReady, loadFaces, onFaces } from './chars-faces';
 import { charGains, charLanguages, charRates, chooseVoice, hasVoiceCard, voiceAct, voiceCostumes, voicePicksBody } from './chars-voice';
-import { CHAR_ASSETS, CHAR_LIST, charPicture, chatOpen, voiceOnlyOpen, COSTUME_PICTURE_ASSETS, costumeOptions, costumePicture, costumeSource, costumeState, editPerson, findCharacter, folderTitle, holdCharacterTiles, listIsGlobal, loadCharacters, looksFromPicture, onCharacters, onRosterMove, openFolder, otherPicked, removePerson } from './lists-chars';
+import { CHAR_ASSETS, CHAR_LIST, charPicture, chatOpen, voiceOnlyOpen, COSTUME_PICTURE_ASSETS, costumeOptions, costumePicture, costumeSource, costumeState, editPerson, editingExampleStatus, findCharacter, folderTitle, holdCharacterTiles, listIsGlobal, loadCharacters, looksFromPicture, onCharacters, onRosterMove, openFolder, otherPicked, removePerson } from './lists-chars';
 import { gallerySelection, loadPlaces, NEW_PLACE_FIELD, onPictures, PLACE_LIST, placeBody, SHOT_LIST } from './lists-pictures';
 import { clearPictureFiles, downloadPictureFile, recentPictureFiles } from '../storage/picture-downloads';
 import { onStyleLooks, STYLE_ASSETS, STYLE_LIST, styleFromPicture, styleLookById, stylePicture } from './lists-style';
@@ -849,6 +849,7 @@ const HOOKS = {
     return false;
   },
   thumb: (row: { n?: string }): string => (opened?.key === 'style' ? stylePicture(String(row.n || '')) : opened?.key === 'char' ? charPicture(String(row.n || '')) : drawPicture(String(row.n || ''))),
+  thumbStatus: (row: { n?: string }): string => opened?.key === 'char' && row.n === '예시 그림' ? editingExampleStatus() : '',
   // A tile row's picture: 이 채팅 노트's styles show their 참고컷.
   tile: (row: { id?: string; key?: string }, value: string): string => (row.id === 'noteChatStyle' || row.id === 'noteBotStyle' ? styleLookById(value) : row.key === 'chr:costume' ? costumePicture(Number(value)) : row.key === 'fce:costume' ? faceCostumePicture(value) : ''),
   // 목소리만 (chars-voiceonly.ts): a voice card with no roster person has 이름 and 목소리 alone.
@@ -870,7 +871,12 @@ const HOOKS = {
     const known = switched(api, key, picked).map(id => list.isOn!(id)).filter(on => on !== undefined);
     return known.length ? known.every(Boolean) : picked === null ? true : undefined;
   },
-  multiActs: (name: string | undefined): BarAct[] => (name === '캐릭터' && read('tts:enabled') === true ? [...VOICE_ROW, ['비우기']] : []),
+  multiActs: (name: string | undefined): BarAct[] => {
+    if (name !== '캐릭터') return [];
+    const actions: BarAct[] = [['참고컷 생성']];
+    if (read('tts:enabled') === true) actions.push(...VOICE_ROW, ['비우기']);
+    return actions;
+  },
   quota: () => quotaNow(refreshLoaded),
   status,
   // The version chip beside them, its dot on until 업데이트 내역 was opened on this device.

@@ -427,21 +427,25 @@ async function exercise(direct){
     assert.deepEqual(await page.evaluate(()=>window.soundDeck.state()),{voice:true,music:false,cards:false},'대사 is a deck button while TTS is on; 음악 only while BGM is');
     await page.evaluate(async()=>{
       const doc=await window.risuai.getRootDocument(),card=await doc.createElement('div'),mini=await doc.createElement('div');
-      card.node.id='deck-card';mini.node.id='deck-mini';document.body.append(card.node,mini.node);
+      card.node.id='deck-card';mini.node.id='deck-mini';mini.node.style.display='flex';document.body.append(card.node,mini.node);
       window.deckAsked=[];window.deckResized=0;
       window.soundDeck.dock({card,mini,toggle:kind=>window.deckAsked.push(kind),resized:()=>window.deckResized++});
     });
     await page.waitForFunction(()=>document.querySelector('[x-omnitts-viewer]').style.display==='none');
     assert.equal(await page.locator('#deck-card [data-tts-control]').count(),0,'no card is open: nothing is painted into the deck');
     await page.waitForFunction(()=>!!document.querySelector('#deck-mini [data-tts-control="mini-play"]'));
+    const mini=page.locator('#deck-mini');
+    assert.deepEqual(await mini.locator('button').evaluateAll(nodes=>nodes.map(n=>n.dataset.ttsControl)),['mini-play']);
+    await mini.click();
+    assert.deepEqual(await page.evaluate(()=>window.deckAsked),[],'the mini line only moves the viewer');
     await page.evaluate(()=>window.soundDeck.open('voice'));
     await page.waitForFunction(()=>!!document.querySelector('#deck-card [data-tts-control="play"]'));
     assert.equal(await page.locator('#deck-card [data-tts-control="minimize"],#deck-card [data-tts-control="bgm"]').count(),0,'docked, − and the BGM switch belong to the deck');
     assert.equal(await page.locator('#deck-card').evaluate(n=>n.style.position),'','the card has no frame of its own');
     assert.ok(await page.evaluate(()=>window.deckResized)>0,'the deck is told the card changed size');
     assert.equal(await page.locator('[x-omnitts-viewer]').isVisible(),false,'one window: its own is put away while docked');
-    await page.locator('#deck-mini [data-tts-control="mini-line"]').click();
-    await page.waitForFunction(()=>window.deckAsked.includes('voice'));
+    await mini.click();
+    assert.deepEqual(await page.evaluate(()=>window.deckAsked),[],'the mini line does not close the voice panel either');
     await page.evaluate(()=>window.updateSoundSettings({bgmEnabled:true}));
     assert.deepEqual(await page.evaluate(()=>window.soundDeck.state()),{voice:true,music:true,cards:false});
     await page.evaluate(()=>window.soundDeck.open('music'));

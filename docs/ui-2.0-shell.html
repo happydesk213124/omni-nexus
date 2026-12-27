@@ -920,9 +920,11 @@ main:has(> #page > .homewrap) > .top { flex:none; }
 .item .corner[data-kind="V5"] { background: var(--accent); background: hsl(from var(--accent) h s l / .78); color: var(--accent-ink); }
 .item .corner[data-kind="V4.5"] { background: rgba(79, 127, 232, .78); background: hsl(from var(--accent) calc(h + 180) s l / .78); color: var(--accent-ink); }
 /* a picture being drawn now turns in its chip (감정 에셋 › 표정); the ones waiting their turn say 대기 n, still */
+.item .corner:has(~ .check) { top: 32px; left: 5px; right: auto; }
+.shot-state { display: inline-flex; gap: 5px; align-items: center; font-size: var(--f-s); color: var(--accent); }
 .item .corner[data-kind="그리는 중"] { display: inline-flex; align-items: center; gap: 5px; background: var(--accent); color: var(--accent-ink); }
-.item .corner[data-kind="그리는 중"]::before { content: ''; width: 9px; height: 9px; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; animation: playspin .75s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .item .corner[data-kind="그리는 중"]::before { animation: none; } }
+.item .corner[data-kind="그리는 중"]::before, .shot-state[data-kind="그리는 중"]::before { content: ''; width: 9px; height: 9px; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; animation: playspin .75s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .item .corner[data-kind="그리는 중"]::before, .shot-state[data-kind="그리는 중"]::before { animation: none; } }
 /* the new-item tile and a folder say what they are in the middle, in the list's own colours */
 .item.add > b, .item.add > span:not(.pic) { color: var(--text); text-shadow: none; }
 .item.add > span:not(.pic) { color: var(--mute); }
@@ -3900,7 +3902,10 @@ function control(row) {
     case 'voiceId': return `<span style="overflow-wrap:anywhere;user-select:text">${esc(v || '')}</span>`;
     case 'key': return `<span>${v ? `키 ${v}개` : '없음'}</span><button class="btn sm" data-open="keys" data-arg="${esc(row.n)}">${v ? '바꾸기' : '넣기'}</button>`;
     case 'area': return `<textarea class="field${row.tall ? ' tall' : ''}" placeholder="${esc(row.ph || '')}" data-in="${row.id}"${row.tall ? ' data-tags="1"' : ''}>${esc(v)}</textarea>`;
-    case 'img': { const shot = HOOKS.thumb?.(row); return `${row.gen ? `<button class="btn sm" data-act="${esc(row.n)} ${esc(row.gen)}">${esc(row.gen)}</button>` : ''}${shot ? `<button class="thumb" data-act="${esc(row.n)} 크게 보기" aria-label="크게 보기" style="background-image:url('${esc(shot)}');background-size:cover;background-position:center"></button>` : '<i class="thumb"></i>'}<button class="btn sm" data-act="${esc(row.n)} 고르기">고르기</button>${shot ? `<button class="btn sm" data-act="${esc(row.n)} 지우기">빼기</button>` : ''}`; }
+    case 'img': {
+      const state = HOOKS.thumbStatus?.(row);
+      if (state) return `<span class="shot-state" role="status" data-kind="${esc(state)}">${esc(state)}</span>`;
+      const shot = HOOKS.thumb?.(row); return `${row.gen ? `<button class="btn sm" data-act="${esc(row.n)} ${esc(row.gen)}">${esc(row.gen)}</button>` : ''}${shot ? `<button class="thumb" data-act="${esc(row.n)} 크게 보기" aria-label="크게 보기" style="background-image:url('${esc(shot)}');background-size:cover;background-position:center"></button>` : '<i class="thumb"></i>'}<button class="btn sm" data-act="${esc(row.n)} 고르기">고르기</button>${shot ? `<button class="btn sm" data-act="${esc(row.n)} 지우기">빼기</button>` : ''}`; }
     case 'btn': return row.o.map(([label, tone, open, act]) => `<button class="btn sm ${tone || ''}" ${row.restorePrompts && !HOOKS.canRestorePrompts?.() ? 'disabled' : ''} ${open ? `data-open="${open}" data-arg="${esc(sheet?.arg || label)}"` : `data-act="${esc(act || label)}"`}>${label}</button>`).join('');
     case 'io': return `<button class="btn sm" data-act="${esc(row.n)} 내보내기">내보내기</button><button class="btn sm" data-act="${esc(row.n)} 불러오기">불러오기</button>`;
     case 'tint': return Object.entries(TINTS).map(([key, tint]) => `<button class="swatch" data-set="${row.id}" data-val="${key}" aria-pressed="${V[row.id] === key}" aria-label="${tint.name}" style="--c:${tint.d[0]}"></button>`).join('');
@@ -4108,7 +4113,7 @@ function libHtml(lib) {
     const on = multi ? group ? group.length && group.every(one => multi.has(one)) : !gallery && multi.has(arg) : picked === arg;
     const playable = lib.play && !multi && !String(id ?? '').startsWith('folder:') && !/^(📁|‹)/.test(String(name));
     const can = tickable(lib, name, id);
-    return `<button class="item${on ? ' on' : ''}" data-pick="${key}"${can ? ' data-can="1"' : ''} data-open="${lib.sheet}" data-arg="${esc(arg)}"><span class="pic"${img ? ` style="background-image:url('${esc(img)}')"` : ''}>${playable ? playBtn(key, arg) : ''}${corner && !multi ? `<i class="corner" data-kind="${esc(corner)}">${esc(corner)}</i>` : ''}${lib.zoom && img && can && !multi ? `<i class="zoom peek" role="button" data-zoom="${esc(arg)} · 크게 보기" aria-label="크게 보기">⤢</i>` : ''}${multi && can ? `<i class="check">${on ? '✓' : ''}</i>` : ''}${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}" data-kind="${esc(tag)}">${esc(tag.replace('!', ''))}</i>` : ''}${img ? '' : blurb ? `<em class="blurb">${esc(blurb)}</em>` : esc([...String(name)][0] || '')}</span><b>${esc(name)}</b><span>${esc(sub ?? '')}</span></button>`;
+    return `<button class="item${on ? ' on' : ''}" data-pick="${key}"${can ? ' data-can="1"' : ''} data-open="${lib.sheet}" data-arg="${esc(arg)}"><span class="pic"${img ? ` style="background-image:url('${esc(img)}')"` : ''}>${playable ? playBtn(key, arg) : ''}${corner && (!multi || corner === '그리는 중' || /^대기 \d+$/.test(corner)) ? `<i class="corner" data-kind="${esc(corner)}">${esc(corner)}</i>` : ''}${lib.zoom && img && can && !multi ? `<i class="zoom peek" role="button" data-zoom="${esc(arg)} · 크게 보기" aria-label="크게 보기">⤢</i>` : ''}${multi && can ? `<i class="check">${on ? '✓' : ''}</i>` : ''}${tag ? `<i class="tag${tag[0] === '!' ? ' warn' : ''}" data-kind="${esc(tag)}">${esc(tag.replace('!', ''))}</i>` : ''}${img ? '' : blurb ? `<em class="blurb">${esc(blurb)}</em>` : esc([...String(name)][0] || '')}</span><b>${esc(name)}</b><span>${esc(sub ?? '')}</span></button>`;
   }).join('');
   // The plugin may give the one picked its own buttons (a folder's), and an `open` its own sheet (the third item).
   const acts = HOOKS.acts?.(lib.menuKey, LIB_ACTS[lib.menuKey], lib, picked) || LIB_ACTS[lib.menuKey] || [['수정', 'open']];
@@ -4123,7 +4128,7 @@ function libHtml(lib) {
   // 선택 모드 has the ⋯ a picked item has, at the same end of the first line: it opens the same sheet (옮기기), for everything ticked.
   const dots = !gallery && !(lib.bare || lib.noMore);
   const bar = multi
-    ? `<div class="libbar${dots ? ' more' : ''}"><b>${multi.size}개 선택</b>${sw}<button class="btn sm${allOn ? ' pri' : ''}" data-all="${key}" aria-label="${allOn ? '전체 해제' : '전체 선택'}" aria-pressed="${allOn}">${gallery ? (allOn ? '전체 해제' : '전체 선택') : (allOn ? '✓ 전체' : '전체')}</button>${gallery ? '' : dots ? `<button class="btn sm" data-act="폴더로 옮기기" aria-label="더 보기">${ic('dots', 16)}</button>` : `<button class="btn sm" data-act="폴더로 옮기기">폴더로</button>`}<button class="btn sm" data-act="고른 것 내보내기">내보내기</button><button class="btn sm bad" data-act="고른 것 삭제">삭제</button><button class="btn sm pri" data-multi="${key}">취소</button>${barActs(HOOKS.multiActs?.(lib.menuKey) || [], lib, '')}</div>`
+    ? `<div class="libbar${dots ? ' more' : ''}"><b>${multi.size}개 선택</b>${sw}<button class="btn sm${allOn ? ' pri' : ''}" data-all="${key}" aria-label="${allOn ? '전체 해제' : '전체 선택'}" aria-pressed="${allOn}">${gallery ? (allOn ? '전체 해제' : '전체 선택') : (allOn ? '✓ 전체' : '전체')}</button>${gallery ? '' : dots ? `<button class="btn sm" data-act="폴더로 옮기기" aria-label="더 보기">${ic('dots', 16)}</button>` : `<button class="btn sm" data-act="폴더로 옮기기">폴더로</button>`}${barActs(HOOKS.multiActs?.(lib.menuKey) || [], lib, '')}<button class="btn sm" data-act="고른 것 내보내기">내보내기</button><button class="btn sm bad" data-act="고른 것 삭제">삭제</button><button class="btn sm pri" data-multi="${key}">취소</button></div>`
     : chosen
       ? `<div class="libbar${lib.editUp ? ' editup' : ''}"><b>${esc(chosen[0])}</b>${sw}${barActs(acts, lib, picked)}${lib.zoom && !/^(folder|more):/.test(String(picked)) ? `<button class="btn sm" data-act="${esc(picked)} · 크게 보기" aria-label="크게 보기">${ic('zoom', 16)}</button>` : ''}${lib.bare || lib.noMore || /^folder:/.test(String(picked)) ? '' : `<button class="btn sm" data-open="item" data-arg="${esc(picked)}" aria-label="더 보기">${ic('dots', 16)}</button>`}</div>`
       : '';
