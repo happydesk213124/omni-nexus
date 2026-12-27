@@ -2176,6 +2176,7 @@ AREAS.manage = { name: '관리', old: '화면 · 색 · 백업 · 문제 해결 
     storeRow('stoSprite', STORE_ROWS.sprite, ' 바꾸면 한 번 물어본 뒤 옮기는 과정을 보여 줘요.', { old: '새 기능' }),
     { id: 'stoNoInlay', n: NO_INLAY, k: 'info', when: ['stoCan', ['0']] },
     { id: 'stoOptimize', n: '', k: 'btn', o: [['저장 데이터 최적화']], say: '기존 기록을 압축하고 나눠 저장해요. 그림 원본과 봇은 그대로예요.' },
+    { id: 'workManage', n: '원작 캐릭터 관리', k: 'nav', open: 'worksManage', note: '검색 · 자동 보완 · DB' },
     { id: 'stoClean', n: '안 쓰는 기억 정리', k: 'nav', note: '정리', open: 'orphans', old: '고아 메모리 정리', say: '플러그인 저장소에서 주인이 없어진 것(없어진 봇의 캐릭터 · 폴더 · 목소리 배정 · 노트 · 채팅 그림 목록, 지운 채팅의 노트, 없어진 인물의 그림 기록)만 골라서 지워요. 봇과 그림 파일은 건드리지 않아요.' },
   ] },
   ...AREAS.backup.sections, ...AREAS.debug.sections, ...AREAS.news.sections,
@@ -2204,6 +2205,21 @@ MOVES.push(
 SHEETS.item = { title: arg => arg, sections: [{ t: '이것', rows: [
   { n: '복제', k: 'nav', open: '' }, { n: '폴더로 옮기기', k: 'nav', open: '' }, { n: '', k: 'btn', o: [['삭제', 'bad']] },
 ] }] };
+const workConnection = id => ({id,n:'원작 태그 검색기',k:'nav',chip:['','Safebooru'],open:'conn'});
+AREAS.link.sections.push({t:'원작 캐릭터',rows:[workConnection('workApi')]});
+SHEETS.worksManage = {sub:'바로 저장', sections:[
+  {t:'검색',rows:[
+    {id:'workGlobal',n:'작품을 고르지 않았을 때',k:'sel',v:'ask',o:[['ask','확인 후 검색'],['allow','바로 검색'],['block','검색 차단']],
+      under:'전체 검색은 처음에 이름 색인 약 10.1MB를 더 받아요. 작품을 고르면 해당 작품 안에서만 찾아요.'},
+    workConnection('workApiFromManage')
+  ]},
+  {t:'새 캐릭터 자동 등록',rows:[
+    {id:'workAuto',n:'새 원작 인물 자동 분류',k:'sw',v:true,under:'이 채팅 노트나 이 캐릭터 노트에 등록한 작품에서만 새 인물을 찾아요.'},
+    {id:'workPosts',n:'외형·의상 빈칸 자동 보완',k:'sw',v:false,when:['workAuto',['true']],
+      under:'새 인물의 외형이나 옷 정보가 비어 있으면 위 검색기로 그림을 최대 30장 찾아요. ‘금발’처럼 자주 붙은 태그로 빈칸을 채워요.',
+      say:'기본은 Safebooru API예요. 사이트에 캐릭터 태그를 보내고 그림에 붙은 태그를 읽어요. 이미 정한 옷은 그대로 두고, 자주 나온 태그가 없으면 비워 둬요.'}
+  ]},
+]};
 SHEETS.charWorks = { title: () => '원작 캐릭터 가져오기', html: () => '' };
 RULES[3] = '목록은 전부 같은 모양이고 홈과 쓰는 영역 맨 위에 있다. 누르면 고르고, 한 번 더 누르거나 수정을 눌러야 열린다';
 MOVES.push(['목록은 고르기 먼저', '1버전처럼 눌러서 고르면 아래 줄에 그것의 동작(수정 · 참고컷 생성 · Vibe컷 생성 · 2순위로 …)이 나온다. 선택 모드 고르기는 도구 줄의 「선택 모드」']);
@@ -2394,6 +2410,14 @@ SHEETS.nai.sections[1].adv = [
   // in code does not move.
   SHEETS.voices.lib.tabs = [{ of: [0, 4] }, { of: [3] }, { name: '성별', of: [1, 2] }];
   SHEETS.conn.sections = [{ t: '연결', rows: [
+    { id: 'workSite', n: '서비스', k: 'sel', v: 'safe', slots: ['booru'], o: [['safe','Safebooru'],['dan','Danbooru'],['gel','Gelbooru']], unders: {
+      safe: '기본 서비스예요. API 키 없이 미리보기와 태그 보완을 쓸 수 있어요.',
+      dan: 'Danbooru 로그인 이름과 API 키를 넣어 주세요.',
+      gel: 'Gelbooru 계정의 숫자 ID와 API 키를 넣어 주세요.' }, say: '선택한 사이트에 캐릭터 태그를 보내 일반 등급 그림과 태그를 찾아요. 작품명·캐릭터 이름 검색은 기존 작품 DB와 임베딩을 써요. 계정 정보는 이 기기에만 저장해요.' },
+    { id: 'workDanLogin', n: '로그인 이름', k: 'text', v: '', slots: ['booru'], when: ['workSite',['dan']] },
+    { id: 'workDanKey', n: 'Danbooru API 키', k: 'key', v: 0, slots: ['booru'], when: ['workSite',['dan']] },
+    { id: 'workGelId', n: '사용자 ID', k: 'text', v: '', ph:'숫자만', slots: ['booru'], when: ['workSite',['gel']] },
+    { id: 'workGelKey', n: 'Gelbooru API 키', k: 'key', v: 0, slots: ['booru'], when: ['workSite',['gel']] },
     { id: 'sfxKey', n: 'ElevenLabs 키', k: 'key', v: 0, slots: ['sfxgen'], old: 'ElevenLabs API Key · 효과음·BGM 생성' },
     { id: 'jevSite', n: '서비스', k: 'sel', v: 'openrouter', o: [['openrouter', 'OpenRouter'], ['typesafe', 'TypeSafe 공식'], ['custom', '직접 적기']], slots: ['jev'], old: '연결 사이트' },
     { id: 'jevModel', n: '모델 이름', k: 'text', v: 'typesafe/jev-1.13', slots: ['jev'] },
@@ -3113,6 +3137,10 @@ const BIND = [
   ['#elKey', 'tts:eleven.key', { special: 'key' }], ['#elModel', 'tts:eleven.model', { special: 'orOwn' }], ['#elModelName', 'tts:eleven.model', {}], ['#elStability', 'tts:eleven.stability', { v: '', special: 'pick' }],
   ['#qwUrl', 'tts:qwen3.url', {}], ['#qwModel', 'tts:qwen3.model', {}], ['#qwVoice', 'tts:qwen3.voice', {}], ['#vvUrl', 'tts:voicevox.url', {}], ['#vvVoice', 'tts:voicevox.voice', {}],
   ['#vocCloneUrl', 'voc:cloneUrl', {}], ['#vocCloneWords', 'voc:cloneWords', {}], ['#elVoice', 'tts:eleven.voice', {}],
+  ['#workApi', null, { slot: 'booru' }], ['#workApiFromManage', null, { slot: 'booru' }],
+  ['#workSite','work:site',{}], ['#workDanLogin','work:danLogin',{}], ['#workDanKey','work:danKey',{special:'key'}],
+  ['#workGelId','work:gelId',{}], ['#workGelKey','work:gelKey',{special:'key'}],
+  ['#workGlobal','work:global',{}], ['#workAuto','work:auto',{}], ['#workPosts','work:posts',{}],
   ['#sfxKey', 'snd:elevenKey', { special: 'key' }],
   ['#jevSite', 'tts:jev.url', { special: 'jevSite' }], ['#jevModel', 'tts:jev.model', {}], ['#jevKey', 'tts:jev.key', { special: 'key' }], ['#jevUrl', 'tts:jev.url', {}], ['#jevFormat', 'tts:jev.format', {}],
   ['#embSite', 'snd:embed.provider', { special: 'embedSite' }], ['#embModel', 'snd:embed.model', {}], ['#embKey', 'snd:embed.key', { special: 'key' }], ['#embUrl', 'snd:embed.endpoint', {}],

@@ -7,6 +7,43 @@ export function workDevice():Promise<SafeLocalPluginStorage>{
   if(!host?.getLocalPluginStorage)throw Error('기기 저장소를 지원하는 리스에서 열어 주세요.');
   return store??=Promise.resolve(host.getLocalPluginStorage()).catch(e=>{store=undefined;throw e;});
 }
+// Only settings on this device control downloads or send credentials to a post API.
+export type GlobalPolicy='ask'|'allow'|'block';
+export type WorkSite='safe'|'dan'|'gel';
+export type WorkAccess={site:WorkSite;danLogin:string;danKey:string;gelId:string;gelKey:string;global:GlobalPolicy};
+const pref='omni.works.access.';
+function parse(raw:Record<string,unknown>):WorkAccess{
+  const text=(key:string)=>typeof raw[key]==='string'?raw[key].trim():'';
+  return {site:raw.site==='dan'||raw.site==='gel'?raw.site:'safe',
+    danLogin:text('danLogin'),danKey:text('danKey'),gelId:text('gelId'),gelKey:text('gelKey'),
+    global:raw.global==='allow'||raw.global==='block'?raw.global:'ask'};
+}
+let current:WorkAccess|undefined,pending:Promise<WorkAccess>|undefined;
+export function accessNow(){return current;}
+export function loadWorkAccess(){
+  if(current)return Promise.resolve(current);
+  return pending??=(async()=>{
+    if(!risuHost()?.getLocalPluginStorage)return parse({});
+    const api=await workDevice();
+    const pairs=await Promise.all(Object.keys(parse({})).map(async k=>[k,await api.getItem(pref+k)]));
+    return current=parse(Object.fromEntries(pairs));
+  })().finally(()=>{pending=undefined;});
+}
+let writing=Promise.resolve();
+export function saveWorkAccess(patch:Record<string,unknown>){
+  const save=writing.then(async()=>{
+    const before=await loadWorkAccess(),next=parse({...before,...patch}),defaults=parse({});
+    const api=await workDevice();
+    for(const k of Object.keys(before) as (keyof WorkAccess)[]){
+      if(before[k]===next[k])continue;
+      if(next[k]!==defaults[k])await api.setItem(pref+k,next[k]);
+      else await api.removeItem(pref+k);
+      current={...(current??before),[k]:next[k]};
+    }
+  });
+  writing=save.catch(()=>{});
+  return save;
+}
 // Legacy files keep their original keys. Only explicit deletion touches an existing save copy.
 export async function fileGet(key:string){
   const value=risuHost()?.getLocalPluginStorage?await (await workDevice()).getItem(key):null;

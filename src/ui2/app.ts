@@ -1,3 +1,4 @@
+import { mountWorkSettings,workFiles } from './work-settings';
 import { mountWorks, noteWorkField, openCharacterWorks } from './works';
 import { openImagePeek } from '../char-command/peek';
 import { risuHost } from '../core/host';
@@ -877,7 +878,7 @@ const HOOKS = {
     return slot ? slotState(slot) : state(row);
   },
   top(id: string): string { area = id; return ''; },
-  below: (sheet: Sheet): string | undefined => sheet.key === 'menu:갤러리' ? recentDownloads() :
+  below: (sheet: Sheet): string | undefined => sheet.key === 'worksManage' ? workFiles() : sheet.key === 'menu:갤러리' ? recentDownloads() :
     (sheet.key === 'tell' ? tellBelow(String(api?.V.tellText ?? read('ui:tellText') ?? '')) : sheet.key === 'assets' ? assetsBelow(String(api?.V['find:assets'] || '')) : sheet.key === 'char' && sheet.tab === 2 ? voicePicksBody() : sheet.key === 'note' && sheet.tab === 0 ? notePresetsBody(api?.V[NOTE_PRESET_FIELD], 'chat') : sheet.key === 'note' && sheet.tab === 2 ? notePresetsBody(api?.V[NOTE_PRESET_FIELD], 'bot') : undefined),
   /** A tile set down on a folder goes in it (on ‹ 전체, out of its folder); on another tile it takes its place where the list has an order of its own. */
   // `ids`: a ticked tile dragged in 선택 모드 takes every ticked tile along (the folders among them stay where they are).
@@ -1121,6 +1122,7 @@ function build(): HTMLElement {
   host = made;
   runShell(view, HOOKS, shell);
   api = shell;
+  mountWorkSettings(root,shell);
   mountWorks(root,shell);
   // ⚡ and a first install open the place, not the 1.x sheet.
   quickSetupPlace(() => api?.go('setup'));

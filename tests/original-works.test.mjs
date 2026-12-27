@@ -8,6 +8,7 @@ const bundle=await build({
 export * from './src/domain/tagging/character-note';
 export * from './src/domain/tagging/session-note';
 export * from './src/storage/works';
+export * from './src/storage/work-local';
 export * from './src/services/work-import';
 export * from './src/services/character-note';
 export * from './src/domain/character/work-fields';
@@ -78,6 +79,34 @@ test('post request keeps only General solo results and reads no image for metada
     assert.equal(calls.length,1);assert.match(calls[0],/limit=30/);
   }finally{risuai.nativeFetch=old;}
 });
+test('post API credentials stay on device and go only to the selected provider',async()=>{
+  const old=risuai.nativeFetch,calls=[],signal=new AbortController().signal;
+  const fake={rating:'general',tags:'test solo blue_eyes',preview_url:'https://img3.gelbooru.com/thumbnails/aa/test.jpg'};
+  risuai.nativeFetch=async(url,opts)=>{
+    calls.push([new URL(url),opts.headers]);
+    return {ok:true,json:async()=>url.includes('gelbooru.com')?{post:[fake,{...fake,rating:'explicit'},{...fake,tags:'other solo'}]}:[]};
+  };
+  try{
+    await api.saveWorkAccess({site:'dan',danLogin:'tester',danKey:'dan-key',gelId:'123',gelKey:'gel-key'});
+    await api.workPosts('test',signal);
+    assert.equal(calls[0][0].host,'danbooru.donmai.us');
+    assert.equal(calls[0][1].Authorization,'Basic '+Buffer.from('tester:dan-key').toString('base64'));
+    assert(!calls[0][0].href.includes('dan-key'));
+    await api.saveWorkAccess({site:'gel'});
+    assert.deepEqual(await api.workPosts('test',signal),[{preview:fake.preview_url,tags:['test','solo','blue eyes']}]);
+    const [gel,headers]=calls[1];
+    assert.equal(gel.host,'gelbooru.com');assert.equal(gel.searchParams.get('api_key'),'gel-key');
+    assert.equal(gel.searchParams.get('user_id'),'123');assert(!headers?.Authorization);
+    await api.saveWorkAccess({site:'safe'});
+    await api.workPosts('test',signal);
+    assert.equal(calls[2][0].host,'safebooru.donmai.us');
+    assert(!calls[2][1]?.Authorization);assert(!calls[2][0].searchParams.has('api_key'));
+    assert(![...kv.keys()].some(k=>k.startsWith('omni.works.access.')));
+    await api.saveWorkAccess({site:'gel',gelKey:''});
+    await assert.rejects(()=>api.workPosts('test',signal),/Gelbooru/);
+    assert.equal(calls.length,3);
+  }finally{risuai.nativeFetch=old;await api.saveWorkAccess({site:'safe',danKey:'',danLogin:'',gelKey:'',gelId:''});}
+});
 test('manual import does not overwrite a saved person or a different bot',async()=>{
   const row=['sample_(series)','series','테스트인물','1girl, pink hair','white shirt, blue skirt',2];
   const opts={pictures:new Map(),signal:new AbortController().signal,fill:false,progress(){}};
@@ -124,6 +153,16 @@ if(process.env.OMNI_WORKS_FILE)test('real data pack, exact match, cast registrat
   const blank={name:'mrs. ming ming',original:'mrs._ming_ming_(maplestory)',hair_color:'red hair',hair_style:'short hair',eye_color:'blue eyes'};
   await api.enrichNewCast([blank],'','b',false);
   assert.deepEqual([blank.hair_color,blank.hair_style,blank.eye_color],['','','']);
+  const prev=risuai.nativeFetch;
+  try{
+    risuai.nativeFetch=async()=>({ok:true,json:async()=>[{rating:'g',tag_string_character:'mrs._ming_ming_(maplestory)',tag_string_general:'blonde_hair blue_eyes white_shirt'}]});
+    await api.setAutoPosts(true);
+    const online={...blank,costumes:[{attire:'raincoat'}]};
+    await api.enrichNewCast([online],'','b',false);
+    assert.equal(online.hair_color,'blonde hair');
+    assert.equal(online.costumes[0].eye_color,'blue eyes');
+    assert.equal(online.costumes[0].attire,'raincoat');
+  }finally{risuai.nativeFetch=prev;await api.setAutoPosts(false);}
   const cast=await api.mergeRosterFromTagged({sessionId:'b',characterId:'b',shotChars:[],tagged:{new_characters:[disabled],scenes:[]}});
   const made=cast.find(c=>c.name==='시로');
   assert.match(made.hair_color,/blue hair/);

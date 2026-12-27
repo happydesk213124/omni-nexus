@@ -1,11 +1,10 @@
 import type { Ui } from './sheets';
 import { titleOf, type Work, type Person } from '../domain/character/works';
+import { accessNow, loadWorkAccess, saveWorkAccess } from '../storage/work-local';
 import { packTitles } from '../storage/work-packs';
-import { installWorks, worksReady, removeWorks, workIndex } from '../storage/works';
-import { useAutoWorks, setAutoWorks, useAutoPosts, setAutoPosts } from '../services/work-cast';
+import { worksReady, workIndex } from '../storage/works';
 import { searchWorks, searchPeople } from '../services/work-search';
 import { importWorks,importFields } from '../services/work-import';
-import { hasNames,installNames,removeNames } from '../storage/work-names';
 import { missingFields,storedLooks } from '../domain/character/work-fields';
 import { workPortrait,workPosts,type WorkPost } from '../providers/works';
 
@@ -24,26 +23,53 @@ const person=(row:Row):row is Person=>row.length===6;
 const label=(r:Row)=>person(r)?titleOf(r):r[1].split('|')[0]||r[0].replaceAll('_',' ');
 
 function gap(p:Person){return missingFields(storedLooks(p,true));}
-function askPostTags(root:ShadowRoot,rows:Person[],editing:boolean):Promise<boolean|null>{
-  const missing=rows.map(p=>[titleOf(p),gap(p)]).filter(([,g])=>g);
-  if(!missing.length)return Promise.resolve(false);
+function ask(root:ShadowRoot,title:string,content:string,cancel:string,confirm:string,signal?:AbortSignal):Promise<'yes'|'remember'|'no'|null>{
   const dlg=document.createElement('dialog');
   dlg.className='sheet on on-popup on-ask';
-  dlg.setAttribute('aria-label','캐릭터 정보 보완');
-  dlg.innerHTML='<header><b>단브루 태그로 보완할까요?</b><button aria-label="닫기" class="x">'+icon('x')+'</button></header>'+
-    '<div class="body"><p>선택한 '+rows.length+'명 중 '+missing.length+'명의 정보가 부족해요.</p>'+
-    missing.map(([name,g])=>'<div class="on-missing"><span>'+esc(name)+'</span><small>'+esc(g)+' 태그 없음</small></div>').join('')+
-    '<p>단브루에 캐릭터 태그를 보내 단독 게시물 최대 30개에서 자주 쓰인 태그를 찾아요.</p></div>'+
-    '<footer><button class="btn skip">그대로 '+(editing?'적용':'추가')+'</button><button class="btn pri fetch">태그 가져오기</button></footer>';
+  dlg.setAttribute('aria-label',title);
+  dlg.innerHTML='<header><b>'+title+'</b><button aria-label="닫기" class="x">'+icon('x')+'</button></header>'+
+    '<div class="body">'+content+'</div><footer><button class="btn skip">'+cancel+'</button><button class="btn pri fetch">'+confirm+'</button></footer>';
   for(const type of ['click','keydown','cancel'])dlg.addEventListener(type,e=>e.stopPropagation());
   root.querySelector('.u2body')!.append(dlg);
   return new Promise(resolve=>{
-    dlg.onclose=()=>{dlg.remove();resolve(dlg.returnValue?dlg.returnValue==='yes':null);};
+    const abort=()=>dlg.close();
+    signal?.addEventListener('abort',abort,{once:true});
+    dlg.onclose=()=>{
+      signal?.removeEventListener('abort',abort);
+      dlg.remove();
+      resolve(dlg.returnValue==='yes'?(dlg.querySelector('input:checked')?'remember':'yes'):dlg.returnValue==='no'?'no':null);
+    };
     dlg.querySelector<HTMLButtonElement>('.x')!.onclick=()=>dlg.close();
     dlg.querySelector<HTMLButtonElement>('.skip')!.onclick=()=>dlg.close('no');
     dlg.querySelector<HTMLButtonElement>('.fetch')!.onclick=()=>dlg.close('yes');
     dlg.showModal();
   });
+}
+function siteName(){return accessNow()?.site==='gel'?'Gelbooru':accessNow()?.site==='dan'?'Danbooru':'Safebooru';}
+async function askPostTags(root:ShadowRoot,rows:Person[],editing:boolean){
+  const missing=rows.map(p=>[titleOf(p),gap(p)]).filter(([,g])=>g);
+  if(!missing.length)return false;
+  const answer=await ask(root,siteName()+' 태그로 보완할까요?',
+    '<p>선택한 '+rows.length+'명 중 '+missing.length+'명의 정보가 부족해요.</p>'+
+    missing.map(([name,g])=>'<div class="on-missing"><span>'+esc(name)+'</span><small>'+esc(g)+' 태그 없음</small></div>').join('')+
+    '<p>캐릭터 태그를 보내 그림 최대 30장에 자주 붙은 태그로 외형이나 옷 정보를 채워요.</p>',
+    '그대로 '+(editing?'적용':'추가'),'태그 가져오기');
+  return answer===null?null:answer==='yes';
+}
+async function confirmGlobal(root:ShadowRoot,ui:Ui,signal:AbortSignal){
+  const {global}=await loadWorkAccess();
+  if(signal.aborted)return false;
+  if(global==='allow')return true;
+  if(global==='block'){ui.toast('전체 검색이 꺼져 있어요. 먼저 작품을 골라 주세요.');return false;}
+  const legacy=await worksReady();
+  if(signal.aborted)return false;
+  const answer=await ask(root,'모든 작품에서 찾을까요?',
+    '<p>'+(legacy?'기존 DB의 모든 작품에서 이름을 찾아요.':'처음엔 전체 이름 색인 약 10.1MB를 받고, 검색 후보가 있는 파일만 추가로 받아요. 받은 파일은 이 기기에서 재사용해요.')+'</p>'+
+    '<p>‘작품 찾기’로 범위를 좁히면 더 빨라요.</p>'+
+    '<label><input type="checkbox"> 이 기기에서 다시 보지 않기</label>',
+    '취소','전체 검색',signal);
+  if(answer==='remember')await saveWorkAccess({global:'allow'}).catch(()=>ui.toast('다시 보지 않기 설정을 저장하지 못했어요.'));
+  return answer==='yes'||answer==='remember';
 }
 export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement){
   const people='scope' in opts;
@@ -54,18 +80,18 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
   const isOpen=()=>dialog?dialog.open:popup.isConnected;
   popup.className=(panel?'on-page':'sheet on')+' on-popup'+(people?' on-person':'');
   popup.setAttribute('aria-label',title);
-  popup.innerHTML=(panel?'<button class="on-setup">작품 DB</button>':'<header><b>'+title+'</b><button class="on-setup">작품 DB</button><button class="x" aria-label="닫기">'+icon('x')+'</button></header>')+
+  popup.innerHTML=(panel?'':'<header><b>'+title+'</b><button class="x" aria-label="닫기">'+icon('x')+'</button></header>')+
     '<div class="on-config"><p>작품 DB를 확인하고 있어요.</p></div>'+
     '<div class="on-main" hidden><div class="on-work">'+
     (people?'<div class="on-line"><div class="on-series" role="group" aria-label="검색할 작품"></div><button class="btn on-select">작품 찾기</button></div>':'')+
     field('on-keyword',people?'캐릭터 이름 또는 태그 · 쉼표로 구분':'작품명 또는 영문 태그','<button class="btn pri on-search" aria-label="검색">'+icon('search')+'</button>')+'</div>'+
-    (people?'<div class="on-tools"><label title="화면에 보이는 태그만 Safebooru에 보내요"><input type="checkbox" class="on-photo">단브루 미리보기</label>'+
+    (people?'<div class="on-tools"><label title="선택한 사이트에 화면에 보이는 캐릭터 태그만 보내요"><input type="checkbox" class="on-photo"><span class="on-site">미리보기</span></label>'+
       '<label><input type="checkbox" class="on-copy" disabled>사진도 저장</label><label title="외형 모델에 선택한 캐릭터 태그를 보내요"><input type="checkbox" class="on-fill">AI로 빈칸 보완</label></div>':'')+
     '<div class="on-selection"><b></b><div class="on-pending"></div></div><div class="on-hint" role="status"></div>'+
     '<div class="body"></div><footer><button class="btn on-cancel">취소</button><button class="btn pri on-apply" disabled>추가</button></footer></div>';
   const find=<T extends HTMLElement=HTMLElement>(s:string)=>popup.querySelector<T>(s)!;
   const input=(s:string)=>find<HTMLInputElement>(s);
-  const main=find('.on-main'),config=find('.on-config'),setup=find<HTMLButtonElement>('.on-setup');
+  const main=find('.on-main'),config=find('.on-config');
   const keyword=input('#on-keyword'),photo=input('.on-photo'),copy=input('.on-copy');
   // Manual filters live only for this picker. Only automatic cast matching uses note works.
   const series=new Set<string>(),titles=new Map<string,string>();
@@ -91,7 +117,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
   const dispose=()=>{
     request.abort();observer?.disconnect();
     for(const url of urls.values())URL.revokeObjectURL(url);
-    setup.remove();popup.remove();
+    popup.remove();
   };
   if(dialog){
     dialog.addEventListener('cancel',e=>{e.stopPropagation();if(busy)e.preventDefault();});
@@ -105,7 +131,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
   find('.on-cancel').onclick=close;
   function progress(text:string){hint.textContent=text;}
   function lock(value:boolean){
-    busy=value;main.inert=value;setup.disabled=value;
+    busy=value;main.inert=value;
     if(dialog)find<HTMLButtonElement>('.x').disabled=value;
   }
   function update(){
@@ -248,28 +274,33 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
       }
     }catch{ /* Keep the exact tags visible. search() reports DB errors. */ }
   }
-  async function search(){
+  async function search(explicit=false){
     if(busy||!ready||main.hidden)return;
-    const signal=stop();
-    progress('검색 중…');body.innerHTML='';results=[];
+    const signal=stop(),query=keyword.value;
+    body.innerHTML='';results=[];
     try{
-      if(people&&!series.size&&!keyword.value.trim()){
-        progress('작품은 이 창에서만 골라요. 이름만 검색하면 모든 작품에서 찾아요.');update();return;
+      if(people&&!series.size){
+        update();
+        progress('작품은 이 창에서만 골라요. 이름만 검색하면 모든 작품에서 찾아요.');
+        // Removing the last chip or prefilling the editor name must never start a global lookup.
+        if(!explicit||!query.trim())return;
+        if(!await confirmGlobal(root,ui,signal)||signal.aborted||!isOpen()||keyword.value!==query)return;
       }
+      progress('검색 중…');
       let notice=editor?'원작 태그와 불러온 항목만 바꿔요. 이름과 나머지 칸은 유지해요.':'';
       const found=people?{rows:await searchPeople(activeSeries?[activeSeries]:[...series],keyword.value,signal,progress,s=>{notice=s;}),notice}:await searchWorks(keyword.value,signal);
       if(signal.aborted)return;
       results=found.rows;progress(found.notice);render();update();
     }catch(e){if(!signal.aborted)progress((e as Error).message);}
   }
-  find('.on-search').onclick=()=>void search();
+  find('.on-search').onclick=()=>void search(true);
   function setText(el:HTMLInputElement,v:string){
     el.value=v;(el.nextElementSibling as HTMLElement).hidden=!v;
   }
   for(const el of popup.querySelectorAll<HTMLInputElement>('.on-input input')){
     el.oninput=()=>{(el.nextElementSibling as HTMLElement).hidden=!el.value;};
     (el.nextElementSibling as HTMLElement).onclick=()=>{setText(el,'');el.focus();void search();};
-    el.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();void search();}};
+    el.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();void search(true);}};
   }
   if('scope' in opts){
     if(editor)setText(keyword,editor.name);
@@ -325,84 +356,27 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
       else progress('노트를 저장하지 못했어요. 채팅과 작품 개수를 확인하세요.');
     }catch(e){progress((e as Error).message);}finally{lock(false);}
   };
-  async function settings(){
-    stop();main.hidden=true;config.hidden=false;
-    setup.textContent=ready?'검색으로':'작품 DB';setup.disabled=!ready;
-    const legacy=await worksReady(),enabled=await useAutoWorks();
-    const names=legacy&&await hasNames(),online=await useAutoPosts();
-    config.innerHTML='<b>'+(legacy?'기존 작품 DB 사용 중':ready?'작품 DB · 기기 저장소':'작품 DB 준비')+'</b>'+
-      '<p>작품 24,824개 · 처음에 목록과 임베딩 약 6.6MB를 받아요. 작품을 고르면 필요한 인물 정보만 이 기기에 저장해요. 작품 없이 검색하면 전체 이름 색인을 추가로 받아요.</p>'+
-      (!ready?'<button class="btn pri on-retry">작품 DB 받기</button>':'')+
-      '<label><input type="checkbox" class="on-auto" '+(enabled?'checked':'')+'>새 원작 인물 자동 분류</label>'+
-      '<label><input type="checkbox" class="on-posts" '+(online?'checked':'')+'>새 인물의 빈칸도 단브루에서 보완</label>'+
-      '<p>자동 분류는 노트에 작품 칩이 있을 때만 작동해요. 미리보기와 태그 보완에는 Safebooru에 캐릭터 태그를 보내요.</p>'+
-      '<p>Voyage를 연결하면 일치하지 않는 작품명과 인물 이름을 보내 유사 검색해요. 요금이 발생할 수 있어요.</p>'+
-      '<details><summary>오프라인 파일 불러오기</summary><p>기존 OmniWorks-v1.omnidb와 이름 DB를 사용할 수 있어요.</p>'+
-      '<input type="file" accept=".omnidb,application/octet-stream" hidden><button class="btn on-file">DB 불러오기</button> '+
-      (legacy?'<input class="on-name-file" type="file" accept=".bin,application/octet-stream" hidden><button class="btn on-names">'+(names?'이름 DB 삭제':'이름 DB 불러오기')+'</button>':'')+
-      '</details><hr><button class="btn on-remove">'+(legacy?'작품·이름 DB와 캐시 삭제':'이 기기의 작품 캐시 삭제')+'</button><p role="status"></p><p>StoryAura · Danbooru Dataset CSV (MIT)</p>';
-    const status=find('.on-config [role=status]'),auto=input('.on-auto'),file=input('.on-config input[type=file]:not(.on-name-file)'),onlineToggle=input('.on-posts');
-    const save=async(job:()=>Promise<void>)=>{
-      lock(true);config.inert=true;
-      try{await job();return true;}catch(e){status.textContent=(e as Error).message;return false;}
-      finally{lock(false);config.inert=false;setup.disabled=!ready;}
-    };
-    onlineToggle.disabled=!auto.checked;
-    if(!ready)find('.on-retry').onclick=()=>void prepare();
-    auto.onchange=()=>void save(async()=>{try{await setAutoWorks(auto.checked);}catch(e){auto.checked=!auto.checked;throw e;}finally{onlineToggle.disabled=!auto.checked;}});
-    onlineToggle.onchange=()=>void save(async()=>{try{await setAutoPosts(onlineToggle.checked);}catch(e){onlineToggle.checked=!onlineToggle.checked;throw e;}});
-    if(legacy){
-      const pick=input('.on-name-file'),namesButton=find('.on-names');
-      namesButton.onclick=async()=>{
-        if(!names)return pick.click();
-        if(!namesButton.dataset.confirm){namesButton.dataset.confirm='1';namesButton.textContent='한 번 더 누르면 삭제';return;}
-        if(await save(removeNames))await settings();
-      };
-      pick.onchange=async()=>{
-        const data=pick.files?.[0];if(!data)return;
-        pick.value='';
-        if(await save(()=>installNames(data,n=>{status.textContent='이름 DB 저장 중 · '+n+'%';})))await settings();
-      };
-    }
-    find('.on-file').onclick=()=>file.click();
-    file.onchange=async()=>{
-      const f=file.files?.[0];if(!f)return;
-      file.value='';
-      if(await save(async()=>{
-        await installWorks(f,n=>{status.textContent='저장 중 · '+n+'%';});
-        ready=true;await setAutoWorks(auto.checked);await setAutoPosts(onlineToggle.checked);
-      }))show();
-    };
-    const remove=find('.on-remove');
-    remove.onclick=()=>{
-      if(!remove.dataset.confirm){remove.dataset.confirm='1';remove.textContent='한 번 더 누르면 삭제';return;}
-      void save(async()=>{await removeWorks();ready=false;await settings();});
-    };
-  }
-  function show(){
-    main.hidden=false;config.hidden=true;setup.disabled=false;setup.textContent='작품 DB';
-    if(isOpen()&&!busy){
-      if(people)void refreshSeries();
-      void search();
-    }
-  }
   async function prepare(){
-    setup.disabled=true;
     config.innerHTML='<p role="status">작품 목록 준비 중 · 처음 한 번 약 6.6MB</p>';
     try{
+      if(people){
+        await loadWorkAccess();
+        if(!isOpen())return;
+        find('.on-site').textContent=siteName()+' 미리보기';
+      }
       if(!await worksReady())await packTitles(s=>{if(isOpen())config.firstElementChild!.textContent=s;});
-      ready=true;
-      if(isOpen())show();
+      if(!isOpen())return;
+      ready=true;main.hidden=false;config.hidden=true;
+      if(people)showSeries();
+      void search();
     }catch(e){
       if(!isOpen())return;
-      await settings();
+      config.innerHTML='<p role="status"></p><button class="btn on-retry">다시 시도</button><p>관리 › 원작 캐릭터 관리에서 DB를 확인해 주세요.</p>';
       find('.on-config [role=status]').textContent=(e as Error).message;
+      find('.on-retry').onclick=()=>void prepare();
     }
   }
-  setup.disabled=true;
-  setup.onclick=()=>{if(main.hidden)show();else void settings();};
   if(panel){
-    panel.querySelector('header [data-close="sheet"]')!.before(setup);
     panel.querySelector('.body')!.replaceWith(popup);
   }else{
     root.querySelector('.u2body')!.append(popup);

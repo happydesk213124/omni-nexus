@@ -2,6 +2,7 @@ import { testEmbedding } from '../providers/embedding/client';
 import { versionNow } from './news';
 import { tagRulesState } from './tag-rules';
 import { effectMarks } from './lists-words';
+import { testWorkConnection } from '../providers/works';
 import { soundEmbedSettings } from '../providers/sound/embed';
 import { soundData } from '../storage/sound-store';
 import { ttsData } from '../storage/tts-store';
@@ -153,6 +154,7 @@ export function act(name: string, sheet: Sheet | null, ui: Ui): boolean {
     const sound: TtsConnection | undefined = sheet.key === 'tts' ? String(read('tts:engine') || 'fish') as TtsConnection
       : slot === 'jev' ? 'jev' : slot === 'trans' || slot === 'tts:translation.llm' ? 'translation' : slot === 'tts:llm' ? 'llm' : undefined;
     if (sound) { void say(() => testTtsConnection(sound), ui); return true; }
+    if (slot === 'booru') { void say(testWorkConnection,ui);return true; }
     if (slot === 'embed') {
       void say(async () => {
         const settings = soundEmbedSettings(soundData().settings, ttsData().settings);
@@ -214,6 +216,12 @@ const STATES: Record<string, (row: ShellRow) => string | [string, string]> = {
   '목소리 연결': () => { const engine = String(read('tts:engine') || 'fish'); return ENGINES[engine]?.() ? ['', ENGINE_NAMES[engine] || engine] : ['warn', '연결 필요']; },
   '효과음 · 음악 만들기': () => (read('snd:elevenKey') ? ['', '키 있음'] : ['off', '안 씀']),
   '글 모델': row => llmState(row.slot || 'tts:llm'),
+  '원작 태그 검색기': () => {
+    const site=read('work:site');
+    if(site==='dan')return [read('work:danLogin')&&read('work:danKey')?'':'warn','Danbooru'];
+    if(site==='gel')return [read('work:gelId')&&read('work:gelKey')?'':'warn','Gelbooru'];
+    return ['', 'Safebooru'];
+  },
   JEV: () => (read('tts:jev.key') ? ['', '키 있음'] : ['off', '안 씀']),
   '뜻 비교': () => (read('snd:embed.key') || ['lmstudio', 'ollama'].includes(String(read('snd:embed.provider'))) ? ['', String(read('snd:embed.provider') || '')] : ['off', '키 없음']),
   '번역 연결': () => { const way = String(read('tts:translation.provider') || 'off'); return way === 'off' ? ['off', '안 씀'] : ['', WAYS[way] || way]; },

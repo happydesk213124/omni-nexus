@@ -50,14 +50,15 @@ export async function enrichNewCast(records:Entry[],session:string,bot:string,un
       const identity=personFields(p);
       row.original=identity.original;
       row.aliases=[...new Set([...(Array.isArray(row.aliases)?row.aliases:typeof row.aliases==='string'?row.aliases.split(','):[]),identity.name])];
-      cleanIdentity(row,fields);
-      if(Array.isArray(row.costumes))for(const [index,c] of row.costumes.entries()){
-        if(c&&typeof c==='object')cleanIdentity(c,index===0?fields:undefined);
-      }
       const dressed=!!(row.attire||row.bottoms||row.shoes||(Array.isArray(row.costumes)&&row.costumes.length));
       if(online&&missingFields(fields).split(' · ').some(k=>k==='외형'||(k==='의상'&&!dressed))){
         const posts=await workPosts(p[0],new AbortController().signal).catch(()=>[]);
         fillFromPosts(p,fields,posts.map(r=>r.tags),underwear);
+      }
+      // Apply identity once, after the post lookup has filled any absent colours.
+      cleanIdentity(row,fields);
+      if(Array.isArray(row.costumes))for(const [index,c] of row.costumes.entries()){
+        if(c&&typeof c==='object')cleanIdentity(c,index===0?fields:undefined);
       }
       for(const [key,value] of Object.entries(fields)){
         if(identityKeys.some(k=>k===key)||dressed&&wardrobe.has(key))continue;

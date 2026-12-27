@@ -6,11 +6,11 @@ import { chromium } from 'playwright';
 
 for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')+' 원작 검색은 노트와 분리하고 창을 닫을 때까지 작품과 인물 선택을 유지한다', async () => {
   const bundle = await build({
-    entryPoints:['src/ui2/work-picker.ts'], bundle:true, write:false, format:'iife', globalName:'Picker',
+    stdin:{contents:"export * from './src/ui2/work-picker';export {saveWorkAccess} from './src/storage/work-local';",resolveDir:process.cwd(),loader:'ts'}, bundle:true, write:false, format:'iife', globalName:'Picker',
     plugins:[{name:'picker-fixtures',setup(b){
       b.onLoad({filter:/storage[\\/]works\.ts$/},()=>({contents:
         'export const worksReady=async()=>true,workIndex=async()=>[["a","첫 작품",1,0,0],["b","둘째",1,0,0],["c","셋째",1,0,0]],'+
-        'workPeople=async()=>[["rin_a","a","린","","",3],["rin_b","b","린","","",2],["rin_c","c","린","","",1]],'+
+        'workPeople=async()=>{window.lookups++;return [["rin_a","a","린","","",3],["rin_b","b","린","","",2],["rin_c","c","린","","",1]];},'+
         'installWorks=null,removeWorks=null,vectorBlock=null,likelyShards=null;'}));
       b.onLoad({filter:/services[\\/]work-cast\.ts$/},()=>({contents:
         'export const originalWorks=async()=>["a","b"],useAutoWorks=null,setAutoWorks=null,useAutoPosts=null,setAutoPosts=null;'}));
@@ -25,6 +25,9 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
     page.setDefaultTimeout(4000);
     await page.addScriptTag({content:bundle.outputFiles[0].text});
     await page.evaluate(inSheet=>{
+      const storage=new Map();
+      window.risuai={getLocalPluginStorage:async()=>({getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)})};
+      window.lookups=0;
       const root=document.body.attachShadow({mode:'open'});
       root.innerHTML='<div class="u2body"></div>';
       const sheet=inSheet?document.createElement('section'):undefined;
@@ -34,7 +37,7 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
       }
       window.reopen=()=>{
         if(sheet&&!sheet.querySelector('.body'))sheet.insertAdjacentHTML('beforeend','<div class="body"></div>');
-        const view=Picker.openWorks(root,{redraw(){},toast(){}}, {
+        const view=Picker.openWorks(root,{redraw(){},toast(msg){window.notice=msg;}}, {
           scope:'chat',label:'이 채팅',changed(){if(sheet)view.dispose();}
         },sheet);
       };
@@ -65,6 +68,18 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
     await panel.locator('[data-key=rin_c]').waitFor();
     assert.equal(await query.inputValue(),'린');
     for(const tag of ['a','b','c'])await panel.locator('[data-remove='+tag+']').click();
+    assert.deepEqual(await names(),[]);
+    const warning=page.getByRole('dialog',{name:'모든 작품에서 찾을까요?'});
+    assert.equal(await warning.count(),0);
+    const before=await page.evaluate(()=>window.lookups);
+    await query.press('Enter');
+    await warning.getByRole('checkbox').check();
+    await warning.getByRole('button',{name:'취소'}).click();
+    assert.equal(await page.evaluate(()=>window.lookups),before);
+    assert.equal(await query.inputValue(),'린');
+    await panel.locator('.on-search').click();
+    await warning.getByRole('checkbox').check();
+    await warning.getByRole('button',{name:'전체 검색'}).click();
     await panel.locator('[data-key=rin_a][aria-pressed=true]').waitFor();
     assert.deepEqual(await names(),['rin_a','rin_b','rin_c']);
     assert.match(await panel.locator('.on-series').textContent(),/정확한 작품 태그.*작품 찾기/);
@@ -101,5 +116,15 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
     await page.evaluate(()=>window.reopen());
     await query.waitFor();
     assert.equal(await panel.locator('.on-series-chip,.on-pending .on-chip').count(),0);
+    await query.fill('린');
+    await query.press('Enter');
+    await panel.locator('[data-key=rin_b]').waitFor();
+    assert.equal(await warning.count(),0);
+    await page.evaluate(()=>Picker.saveWorkAccess({global:'block'}));
+    const previous=await page.evaluate(()=>window.lookups);
+    await query.press('Enter');
+    await page.waitForFunction(()=>window.notice?.includes('먼저 작품'));
+    assert.equal(await page.evaluate(()=>window.lookups),previous);
+    assert.equal(await warning.count(),0);
   }finally{await browser.close();}
 });

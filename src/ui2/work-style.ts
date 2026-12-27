@@ -106,8 +106,8 @@ export const workStyle = `
 .on-popup .on-extra input {accent-color:var(--accent)}
 .on-popup .on-extra summary {cursor:pointer}
 .on-popup .on-config {padding:0 16px 14px;overflow:auto;flex:1;overscroll-behavior:contain}
-.on-popup .on-config p {font-size:var(--f-s);line-height:1.6;color:var(--mute)}
-.on-popup .on-config .btn {margin-bottom:6px}
+.on-config p {font-size:var(--f-s);line-height:1.6;color:var(--mute)}
+.on-config .btn {margin-bottom:6px}
 .on-popup .on-config label {display:flex;align-items:center;gap:6px;margin:10px 0}
 .on-popup .on-config a {color:var(--accent-text)}
 .on-popup .on-counts {color:var(--mute);font-size:var(--f-s)}
@@ -123,7 +123,9 @@ export const workStyle = `
 .on-ask .on-missing span {min-width:0}
 .on-ask footer .btn {min-width:0;justify-content:center;flex:1}
 .on-ask footer .btn.pri {flex:1}
-.on-popup .on-config details > summary {padding:12px 0;cursor:pointer;color:var(--mute)}
+.on-config details > summary {padding:12px 0;cursor:pointer;color:var(--mute)}
+.on-ask label {display:flex;align-items:center;gap:6px;min-height:38px;cursor:pointer;font-size:var(--f-s)}
+.on-ask input {accent-color:var(--accent)}
 .on-ask p {margin:8px 0 14px;color:var(--mute);line-height:1.5}
 .on-missing {display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .on-missing small {color:var(--accent-text);flex:none}
@@ -138,6 +140,5 @@ export const workStyle = `
 .on-page .loretile span.on-picture {white-space:normal}
 .on-page .loretile .on-picture {margin-bottom:4px}
 .on-page footer button {justify-content:center}
-.sheet > header .on-setup {color:var(--accent-text);font-size:var(--f-s);padding:6px}
 @media (max-height:570px) { .sheet.on-popup[open] {height:95dvh;max-height:95dvh} .on-popup header {padding:6px 12px} .on-popup .on-selection {margin-bottom:4px} }
 `;
