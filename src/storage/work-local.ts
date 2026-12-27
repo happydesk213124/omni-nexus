@@ -1,5 +1,6 @@
 import { risuHost } from '../core/host';
 import { psGet,psRemove } from './device-store';
+import { photoCacheMB,workPhotos } from './work-photo-cache';
 
 let store:Promise<SafeLocalPluginStorage>|undefined;
 export function workDevice():Promise<SafeLocalPluginStorage>{
@@ -10,11 +11,12 @@ export function workDevice():Promise<SafeLocalPluginStorage>{
 // Only settings on this device control downloads or send credentials to a post API.
 export type GlobalPolicy='ask'|'allow'|'block';
 export type WorkSite='safe'|'dan'|'gel';
-export type WorkAccess={site:WorkSite;danLogin:string;danKey:string;gelId:string;gelKey:string;global:GlobalPolicy};
+export type WorkAccess={site:WorkSite;danLogin:string;danKey:string;gelId:string;gelKey:string;global:GlobalPolicy;photoCacheMB:number};
 const pref='omni.works.access.';
 function parse(raw:Record<string,unknown>):WorkAccess{
   const text=(key:string)=>typeof raw[key]==='string'?raw[key].trim():'';
   return {site:raw.site==='dan'||raw.site==='gel'?raw.site:'safe',
+    photoCacheMB:photoCacheMB(raw.photoCacheMB),
     danLogin:text('danLogin'),danKey:text('danKey'),gelId:text('gelId'),gelKey:text('gelKey'),
     global:raw.global==='allow'||raw.global==='block'?raw.global:'ask'};
 }
@@ -26,7 +28,9 @@ export function loadWorkAccess(){
     if(!risuHost()?.getLocalPluginStorage)return parse({});
     const api=await workDevice();
     const pairs=await Promise.all(Object.keys(parse({})).map(async k=>[k,await api.getItem(pref+k)]));
-    return current=parse(Object.fromEntries(pairs));
+    current=parse(Object.fromEntries(pairs));
+    workPhotos.resize(current.photoCacheMB);
+    return current;
   })().finally(()=>{pending=undefined;});
 }
 let writing=Promise.resolve();
@@ -39,6 +43,8 @@ export function saveWorkAccess(patch:Record<string,unknown>){
       if(next[k]!==defaults[k])await api.setItem(pref+k,next[k]);
       else await api.removeItem(pref+k);
       current={...(current??before),[k]:next[k]};
+      if(k==='photoCacheMB')workPhotos.resize(next.photoCacheMB);
+      if(k==='danLogin'||k==='danKey'||k==='gelId'||k==='gelKey')workPhotos.clear();
     }
   });
   writing=save.catch(()=>{});

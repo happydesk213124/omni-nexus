@@ -10,6 +10,7 @@ export * from './src/domain/tagging/session-note';
 export * from './src/storage/works';
 export {clearPacks} from './src/storage/work-packs';
 export * from './src/storage/work-local';
+export {workPhotos} from './src/storage/work-photo-cache';
 export * from './src/services/work-import';
 export {groupPeople, outfitScore} from './src/domain/character/work-costumes';
 export {matchWorkOutfit} from './src/domain/character/work-outfit-match';
@@ -39,6 +40,39 @@ globalThis.risuai={
   setCharacterToIndex:async(i,b)=>{bots[i]=structuredClone(b)},
   nativeFetch:async()=>{throw Error('unexpected request')}
 };
+
+test('preview cache respects device limit, site, recency and clearing during a download',async()=>{
+  const photos=api.workPhotos;
+  const fetchPhoto=async()=>new Blob([new Uint8Array(400000)]);
+  const miss=async()=>null;
+  assert.equal((await api.loadWorkAccess()).photoCacheMB,50);
+  try{
+    await api.saveWorkAccess({photoCacheMB:5});
+    assert.equal(device.get('omni.works.access.photoCacheMB'),5);
+    const first=await photos.read('safe','base',fetchPhoto);
+    await photos.read('safe','costume',fetchPhoto);
+    assert.equal(await photos.read('dan','base',miss),null);
+    assert.equal(await photos.read('safe','base',miss),first);
+    await photos.read('safe','other',fetchPhoto);
+    await api.saveWorkAccess({photoCacheMB:1});
+    assert.equal(photos.count,2);
+    assert.equal(await photos.read('safe','costume',miss),null);
+    assert.equal(await photos.read('safe','base',miss),first);
+    await photos.read('safe','third',fetchPhoto);
+    assert.equal(await photos.read('safe','other',miss),null);
+    const pending=photos.read('safe','later',fetchPhoto);
+    photos.clear();
+    await pending;
+    assert.equal(photos.usedMB,0);
+    assert.equal(photos.count,0);
+    assert.equal((await api.loadWorkAccess()).photoCacheMB,1);
+    await photos.read('safe','again',fetchPhoto);
+    await api.saveWorkAccess({photoCacheMB:0});
+    await photos.read('safe','disabled',fetchPhoto);
+    assert.equal(photos.count,0);
+  }finally{photos.clear();await api.saveWorkAccess({photoCacheMB:50});}
+  assert.equal(device.has('omni.works.access.photoCacheMB'),false);
+});
 
 test('literal titles, alias match and series hints stay scoped to their notes',async()=>{
   const note={prefix:'before',suffix:'after',original_works:['Blue Archive','blue_archive','no_game_no_life']};

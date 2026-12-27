@@ -1,4 +1,5 @@
 import { mountWorkSettings,workFiles } from './work-settings';
+import { workPhotos } from '../storage/work-photo-cache';
 import { mountWorks, noteWorkField, openCharacterWorks } from './works';
 import { openImagePeek } from '../char-command/peek';
 import { risuHost } from '../core/host';
@@ -209,6 +210,10 @@ const HOOKS = {
     V.clipShows = clipNew() ? (clipSource() === 'url' ? 'link' : clipSource()) : clipSource();
     if (R.clipFolder && sheet?.key === 'clip') R.clipFolder.o = folderOptions();
     if (R.clipPick) (R.clipPick as ShellRow & { note?: string }).note = clipFile();
+    if (sheet?.key === 'worksManage' && R.workPhotoUsage) {
+      const used = workPhotos.usedMB;
+      (R.workPhotoUsage as ShellRow & { note?: string }).note = `${workPhotos.count}장 · ${used && used < 0.1 ? '0.1 MB 미만' : used.toFixed(1) + ' MB'}`;
+    }
     // What the voice cache holds now, beside its 비우기.
     for (const row of Object.values(R) as (ShellRow & { n?: string; note?: string })[]) if (row.k === 'btn' && row.id.startsWith('sound/') && (row.n === '목소리' || row.n === '음악')) row.note = cacheNote(row.n) ?? '';
     if (R.termSfx && sheet?.key === 'term') R.termSfx.o = effectOptions();
@@ -380,6 +385,12 @@ const HOOKS = {
   },
   locked: (row: ShellRow): boolean | 'gate' => (gated(row) ? 'gate' : locked(row)),
   act(name: string, el: Element, sheet: Sheet | null, event?: MouseEvent): boolean {
+    if (sheet?.key === 'worksManage' && name === '사진 캐시 비우기') {
+      workPhotos.clear();
+      api?.redraw();
+      api?.toast('미리보기 사진 캐시를 비웠어요.');
+      return true;
+    }
     if(name==='단브루 외형 불러오기' && host?.shadowRoot && api){
       openCharacterWorks(host.shadowRoot,api,true);
       return true;

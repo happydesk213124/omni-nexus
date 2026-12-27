@@ -23,7 +23,7 @@ const workModule = await build({stdin:{contents:`
   import { read } from './src/ui2/store';
   export async function fields() {
     await new Promise(resolve => mountWorkSettings(new EventTarget(), {redraw:resolve}));
-    return Object.fromEntries(['site','danLogin','danKey','gelId','gelKey','global','auto','posts']
+    return Object.fromEntries(['site','danLogin','danKey','gelId','gelKey','global','auto','posts','photoCacheMB']
       .map(k => [k,read('work:'+k)]).filter(([,v])=>v!==undefined));
   }
 `,resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false,loader:{'.txt':'text'}});

@@ -2,7 +2,8 @@ import { previewQueue } from './work-previews';
 import { workPool } from '../core/util/work-pool';
 import type { Ui } from './sheets';
 import { titleOf, type Work, type Person } from '../domain/character/works';
-import { loadWorkAccess, saveWorkAccess } from '../storage/work-local';
+import { accessNow, loadWorkAccess, saveWorkAccess } from '../storage/work-local';
+import { workPhotos } from '../storage/work-photo-cache';
 import { packTitles } from '../storage/work-packs';
 import { worksReady, workIndex } from '../storage/works';
 import { searchWorks, searchPeople } from '../services/work-search';
@@ -147,7 +148,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
         pick(g,rows);update();
       },
       preview:photo.checked?async(tag,signal)=>{
-        const blob=pics.get(tag)??await workPortrait(await posts(tag,signal),signal);
+        const blob=await portrait(tag,signal);
         if(blob)shown.set(tag,blob);
         return blob;
       }:undefined});
@@ -158,6 +159,13 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
     if(count&&counter)counter.textContent=(selected.has(key)?1+(extras.get(key)?.length??0)+'/':'')+(count+1);
   }
   const metadata=new Map<string,WorkPost[]>();
+  async function portrait(tag:string,signal:AbortSignal){
+    signal.throwIfAborted();
+    return pics.get(tag)??workPhotos.read(accessNow()?.site??'safe',tag,async()=>{
+      const rows=await posts(tag,signal);
+      return workPortrait(rows,signal);
+    });
+  }
   async function posts(tag:string,signal:AbortSignal){
     const cached=metadata.get(tag);
     if(cached)return cached;
@@ -272,7 +280,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
       if(!urls.has(tag)){
         const group=groups.get(tile.dataset.key!);
         if(group)remember(group);
-        const blob=pics.get(tag)??await posts(tag,task).then(rows=>workPortrait(rows,task)).catch(e=>{status=previewError(e);return null;});
+        const blob=await portrait(tag,task).catch(e=>{status=previewError(e);return null;});
         if(task.aborted)return;
         if(blob){pics.set(tag,blob);urls.set(tag,URL.createObjectURL(blob));}
       }
@@ -433,10 +441,11 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
         if(useTags===null){lock(false);render();return;}
         const pictures=new Map<string,Blob>();
         if(copy.checked){
-          const check=workPool(4);
+          // Bound queued work for bulk imports, with room for both network stages.
+          const check=workPool(18);
           await Promise.all(rows.map(p=>check(async()=>{
             progress('선택한 사진 확인 중 · '+titleOf(p));
-            const pic=pics.get(p[0])||await posts(p[0],signal).then(data=>workPortrait(data,signal)).catch(()=>null);
+            const pic=await portrait(p[0],signal).catch(()=>null);
             if(pic)pictures.set(p[0],pic);
           })));
         }

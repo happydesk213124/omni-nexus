@@ -1119,6 +1119,12 @@ SHEETS.worksManage = {sub:'바로 저장', sections:[
       under:'전체 검색은 처음에 이름 색인 약 10.1MB를 더 받아요. 작품을 고르면 해당 작품 안에서만 찾아요.'},
     workConnection('workApiFromManage')
   ]},
+  {t:'미리보기 사진',rows:[
+    {id:'workPhotoCacheMB',n:'사진 캐시 용량',k:'num',v:50,min:0,max:500,step:5,unit:'MB',
+      under:'리스를 사용하는 동안 최근 본 사진을 기억해요. 용량을 넘으면 오래 안 본 사진부터 지워요. 0이면 꺼져요.'},
+    {id:'workPhotoUsage',n:'사용 중',k:'btn',o:[['사진 캐시 비우기']],
+      say:'캐릭터에 저장한 사진과 작품 DB는 그대로 남아요.'}
+  ]},
   {t:'새 캐릭터 자동 등록',rows:[
     {id:'workAuto',n:'새 원작 인물 자동 분류',k:'sw',v:true,under:'이 채팅 노트나 이 캐릭터 노트에 등록한 작품에서만 새 인물을 찾아요.'},
     {id:'workPosts',n:'외형·의상 빈칸 자동 보완',k:'sw',v:false,when:['workAuto',['true']],
@@ -2047,6 +2053,7 @@ const BIND = [
   ['#workSite','work:site',{}], ['#workDanLogin','work:danLogin',{}], ['#workDanKey','work:danKey',{special:'key'}],
   ['#workGelId','work:gelId',{}], ['#workGelKey','work:gelKey',{special:'key'}],
   ['#workGlobal','work:global',{}], ['#workAuto','work:auto',{}], ['#workPosts','work:posts',{}],
+  ['#workPhotoCacheMB','work:photoCacheMB',{}],
   ['#sfxKey', 'snd:elevenKey', { special: 'key' }],
   ['#jevSite', 'tts:jev.url', { special: 'jevSite' }], ['#jevModel', 'tts:jev.model', {}], ['#jevKey', 'tts:jev.key', { special: 'key' }], ['#jevUrl', 'tts:jev.url', {}], ['#jevFormat', 'tts:jev.format', {}],
   ['#embSite', 'snd:embed.provider', { special: 'embedSite' }], ['#embModel', 'snd:embed.model', {}], ['#embKey', 'snd:embed.key', { special: 'key' }], ['#embUrl', 'snd:embed.endpoint', {}],

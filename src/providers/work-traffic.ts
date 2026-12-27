@@ -10,8 +10,8 @@ function wait(ms:number,signal:AbortSignal){
 }
 
 // Serialize only start times, so a slow response doesn't hold the next search.
-// Share the burst across the list, wardrobe, imports and automatic tag lookups.
-export function requestGate(interval:number){
+// The list, wardrobe, imports and automatic lookups share one clock per provider.
+export function requestGate(interval:number,slowAfter=10){
   const start=workPool(1);
   let last=-Infinity, burst=0, pausedUntil=0;
   return async (signal:AbortSignal,fetch:()=>Promise<FetchLikeResponse>)=>{
@@ -23,7 +23,7 @@ export function requestGate(interval:number){
           // Long provider lockouts must not strand a whole import behind the first tile.
           if(pausedUntil-now>30000)throw Error('API 요청 실패 (429)');
           if(now-last>=5000)burst=0;
-          const gap=interval&&burst>=10?1000:interval;
+          const gap=interval&&burst>=slowAfter?1000:interval;
           const delay=Math.max(last+gap,pausedUntil)-now;
           if(delay<=0){last=now;burst++;return;}
           await wait(delay,signal);
@@ -35,14 +35,15 @@ export function requestGate(interval:number){
       const retry=response.headers?.get?.('Retry-After')?.trim();
       const now=Date.now();
       const until=retry&&/^\d+$/.test(retry)?now+Number(retry)*1000:Date.parse(retry||'');
-      burst=10;
+      if(Number.isFinite(slowAfter))burst=slowAfter;
       pausedUntil=Math.max(pausedUntil,Number.isFinite(until)?Math.max(now+1000,until):now+5000);
       if(attempt||pausedUntil-now>30000)return response;
     }
   };
 }
 
-export const danSearch=requestGate(200);
+// Danbooru and Safebooru share the read limit. Do not reset it on a new search.
+export const danSearch=requestGate(100,Infinity);
 export const gelSearch=requestGate(500);
 export const thumbnail=requestGate(0);
-export const download=workPool(4);
+export const download=workPool(8);

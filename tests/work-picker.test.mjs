@@ -16,8 +16,8 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
         'export const originalWorks=async()=>["a","b"],useAutoWorks=null,setAutoWorks=null,useAutoPosts=null,setAutoPosts=null;'}));
       b.onLoad({filter:/services[\\/]work-import\.ts$/},()=>({contents:'export const importFields=null,importWorks=async(s,r,o)=>{window.savedPhoto=o.pictures.get(r[0][0])?.type;window.picked=await o.fetchTags(r[0][0]);return "ok";};'}));
       b.onLoad({filter:/providers[\\/]works\.ts$/},()=>({contents:
-        'export const workPortrait=async()=>new Blob([Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aFW0AAAAASUVORK5CYII="),c=>c.charCodeAt(0))],{type:"image/png"}),'+
-        'workPosts=async(tag,signal,family,photos)=>{if(family)window.loadedFamily=family;if(tag.includes("idol"))throw Error("API 요청 실패 (403)");return [{tags:["blue eyes"]},...photos?[{previewOnly:true,tags:["red hair"]}]:[]]},voyageQueries=null;'}));
+        'export const workPortrait=async()=>{window.photoReads=(window.photoReads||0)+1;return new Blob([Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aFW0AAAAASUVORK5CYII="),c=>c.charCodeAt(0))],{type:"image/png"})},'+
+        'workPosts=async(tag,signal,family,photos)=>{if(tag==="rin_a")window.rinReads=(window.rinReads||0)+1;if(family)window.loadedFamily=family;if(tag.includes("idol"))throw Error("API 요청 실패 (403)");return [{tags:["blue eyes"]},...photos?[{previewOnly:true,tags:["red hair"]}]:[]]},voyageQueries=null;'}));
       b.onLoad({filter:/storage[\\/]sound-store\.ts$/},()=>({contents:'export const loadSoundData=null;'}));
     }}]
   });
@@ -145,6 +145,7 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
     await panel.waitFor({state:'detached'});
     assert.equal(await page.evaluate(()=>window.savedPhoto),'image/png');
     assert.deepEqual(await page.evaluate(()=>window.picked),[['blue eyes']]);
+    const firstReads=await page.evaluate(()=>window.rinReads);
     await page.evaluate(()=>window.reopen());
     await query.waitFor();
     assert.equal(await panel.locator('.on-series-chip,.on-pending .on-chip').count(),0);
@@ -152,6 +153,9 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
     await query.press('Enter');
     await panel.locator('[data-key=rin_b]').waitFor();
     assert.equal(await warning.count(),0);
+    await panel.locator('.on-photo').check();
+    await panel.locator('.on-item[data-key=rin_a] img.on-picture').waitFor();
+    assert.equal(await page.evaluate(()=>window.rinReads),firstReads,'검색창을 다시 열어도 같은 사진은 게시물부터 재조회하지 않음');
     await page.evaluate(()=>Picker.saveWorkAccess({global:'block'}));
     const previous=await page.evaluate(()=>window.lookups);
     await query.press('Enter');
@@ -218,6 +222,12 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
       assert.equal(new URL(await outfitLink.getAttribute('href')).searchParams.get('tags'),'rin_a_(goth)');
       await closet.getByText('API 오류 403',{exact:true}).waitFor();
       assert.equal(await closet.locator('.pic:not(.word)').count(),2);
+      const photoReads=await app.evaluate(()=>window.photoReads);
+      await closet.getByText('취소',{exact:true}).click();
+      await closet.waitFor({state:'detached'});
+      await sheet.locator('.on-hanger').click();
+      await closet.locator('.pic:not(.word)').nth(1).waitFor();
+      assert.equal(await app.evaluate(()=>window.photoReads),photoReads,'옷장을 다시 열면 받아 둔 사진 재사용');
       await closet.locator('.item[aria-label="goth"]').click();
       await closet.locator('footer .pri').click();
       assert.equal(await sheet.locator('.on-hanger span').textContent(),'2/3');

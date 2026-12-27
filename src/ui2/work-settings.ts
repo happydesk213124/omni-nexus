@@ -20,7 +20,7 @@ export function workFiles(){
     '<div style="display:flex;gap:0 6px;flex-wrap:wrap">'+
     (legacy?'<button class="btn sm" data-work-file="remove-works">작품 DB 삭제</button>':'')+
     (names?'<button class="btn sm" data-work-file="remove-names">이름 DB 삭제</button>':'')+
-    '<button class="btn sm" data-work-file="remove-cache">캐시 삭제</button></div>'+
+    '<button class="btn sm" data-work-file="remove-cache">DB 캐시 삭제</button></div>'+
     '<details><summary>오프라인 파일 불러오기</summary><p>기존 OmniWorks-v1.omnidb와 이름 DB를 사용할 수 있어요.</p>'+
     '<button class="btn" data-work-file="works">작품 DB 불러오기</button> '+
     (legacy&&!names?'<button class="btn" data-work-file="names">이름 DB 불러오기</button>':'')+
@@ -32,7 +32,10 @@ export function mountWorkSettings(root:ShadowRoot,ui:Ui){
     set:async patch=>{
       if('auto' in patch){await setAutoWorks(!!patch.auto);auto=!!patch.auto;}
       else if('posts' in patch){await setAutoPosts(!!patch.posts);posts=!!patch.posts;}
-      else await saveWorkAccess(patch);
+      else {
+        await saveWorkAccess(patch);
+        if('photoCacheMB' in patch)ui.redraw();
+      }
     },
   });
   void Promise.allSettled([loadWorkAccess(),installed(),
