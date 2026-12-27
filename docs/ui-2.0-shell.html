@@ -706,6 +706,12 @@ button.tchip.add { gap: 4px; padding: 0 13px 0 10px; border-style: dashed; color
 .ffpic .empty { padding: 10px 16px; border-radius: 12px; background: var(--panel); color: var(--mute); text-align: center; font-size: var(--f-s); line-height: 1.5; }
 .ffpic.dropping { outline: 2px dashed var(--accent); outline-offset: -6px; }
 .ffnote { margin: 8px 2px 0; min-height: 1.4em; color: var(--mute); font-size: var(--f-s); }
+.row:has(> .ffload) { container-type:inline-size; }
+@container (max-width: 340px) {
+  .ffload { gap:4px; flex:1; }
+  .ffload .btn.sm { padding:0 4px; flex:1 0 auto; }
+  .row:has(> .ffload) > .name { display:none; }
+}
 .tileshade { position: absolute; inset: 0; z-index: 5; background: rgba(0, 0, 0, .4); border-radius: inherit; }
 .tilepop { position: absolute; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 6; max-height: 64%; display: flex; flex-direction: column; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--pop); animation: drop .2s var(--ease); }
 .tilepop header { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; }
@@ -4468,6 +4474,7 @@ function wake() { $('#win')?.classList.remove('idle'); clearTimeout(idleTimer); 
 
 /* sheet */
 function openSheet(key, arg, tab, from = '') {
+  if (sheet?.key === 'charWorks' && workPanel?.busy()) return;
   if (!SHEETS[key]) { if (HOOKS.nav?.(arg, from) === true) return; return toast(HOOKS.real ? '아직 연결되지 않았어요' : '껍데기라 여기까지예요'); }
   // A sheet opens on its `start` tab unless told which (a character on 외형, what is edited most).
   tab = tab ?? SHEETS[key].start ?? 0;
@@ -4508,19 +4515,25 @@ let workPanel = null;
 function drawSheet() {
   hideSource();
   // Preserve active search, selections and Korean composition across background refreshes.
-  if (workPanel && sheet.key === 'charWorks') return;
-  if (workPanel) { workPanel.dispose(); workPanel = null; }
+  if (sheet.key === 'charWorks' && workPanel?.mounted()) return;
+  if (workPanel?.mounted()) workPanel.suspend();
   HOOKS.sync?.({ V, R, sheet, stack });
   const def = SHEETS[sheet.key], tabs = def.tabs, tab = tabs ? tabs[sheet.tab] : def, own = HOOKS.body?.(sheet);
   $('#sheet').classList.toggle('small', !!def.small);
-  paint($('#sheet'), `<header>${stack.length > 1 ? `<button class="x" data-close="back" aria-label="뒤로">${ic('back', 18)}</button>` : ''}<b>${esc(HOOKS.title?.(sheet) ?? '') || (def.title ? def.title(sheet.arg) : esc(sheet.arg))}</b>${def.sub ? `<em>${def.sub}</em>` : ''}<button class="x" data-close="sheet" aria-label="닫기">${ic('x', 18)}</button></header>`
+  const headerAction = sheet.key === 'charWorks' ? '<button class="btn sm" data-open="worksManage" data-arg="원작 캐릭터 관리">관리</button>'
+    : sheet.key === 'worksManage' && stack[stack.length-2]?.key === 'charWorks' ? '<button class="btn sm" data-close="back">검색으로</button>'
+    : def.sub ? `<em>${def.sub}</em>` : '';
+  paint($('#sheet'), `<header>${stack.length > 1 ? `<button class="x" data-close="back" aria-label="뒤로">${ic('back', 18)}</button>` : ''}<b>${esc(HOOKS.title?.(sheet) ?? '') || (def.title ? def.title(sheet.arg) : esc(sheet.arg))}</b>${headerAction}<button class="x" data-close="sheet" aria-label="닫기">${ic('x', 18)}</button></header>`
     + (def.top ? def.top() : '')
     + (tabs ? `<div class="tabs"><div class="seg">${tabs.map((t, at) => ((HOOKS.tabs?.(sheet.key) || tabs.map((_, i) => i)).includes(at) ? `<button data-tab="${at}" aria-pressed="${at === sheet.tab}">${t.name}</button>` : '')).join('')}</div></div>` : '')
     + `<div class="body">${own ?? `${tab.html ? tab.html() : ''}${(tab.sections || []).map((s,i)=>sectionHtml(s)+(i===0 && sheet.key==='note' ? (HOOKS.workField?.(sheet.tab)||'') : '')).join('')}${tab.lib ? libHtml(tab.lib) : ''}${HOOKS.below?.(sheet) ?? tab.below?.() ?? ''}`}</div>`
     + (def.footHtml ? `<footer${def.footClass ? ` class="${def.footClass}"` : ''}>${def.footHtml()}</footer>` : '')
     + ((HOOKS.foot?.(sheet) ?? tab.foot ?? def.foot) ? `<footer>${(HOOKS.foot?.(sheet) ?? tab.foot ?? def.foot).map(([label, tone]) => `<button class="btn ${tone || ''}" data-act="${label}">${label}</button>`).join('')}</footer>` : ''));
   if (sheet.key === 'assets') HOOKS.mountAssets?.($('#sheet'));
-  if (sheet.key === 'charWorks') workPanel = HOOKS.mountCharacterWorks?.($('#sheet'));
+  if (sheet.key === 'charWorks') {
+    if (workPanel) workPanel.resume();
+    else workPanel = HOOKS.mountCharacterWorks?.($('#sheet'));
+  }
   fitBoxes();
   // A talk (모델에게 맡기기) follows its newest line: when one is added the sheet is at its end.
   if (def.chat) { const body = $('#sheet .body'), count = body.querySelectorAll('.talk > *').length; if (count !== chatSeen) { chatSeen = count; body.scrollTop = body.scrollHeight; } }
@@ -4528,7 +4541,7 @@ function drawSheet() {
 let chatSeen = 0;
 function closeLayer(which) {
   if (workPanel?.busy()) return;
-  if (workPanel) { workPanel.dispose(); workPanel = null; }
+  if (workPanel && (which !== 'back' || sheet?.key === 'charWorks')) { workPanel.dispose(); workPanel = null; }
   hideSource();
   tilePop = '';
   if (which === 'back' && stack.length > 1) { stack.pop(); sheet = stack[stack.length - 1]; drawSheet(); return; }

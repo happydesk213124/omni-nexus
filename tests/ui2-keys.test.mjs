@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { build } from 'esbuild';
 import { DEFAULT_CONFIG, PROMPT_KEYS, migrateSettings, ttsDefaults, soundDefaults, viewerPrefs, emotionDefaults } from '../.test-build/ui2-shapes.mjs';
 
 const html = readFileSync(new URL('../docs/ui-2.0-shell.html', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
@@ -16,7 +17,29 @@ const { BIND, AREAS, SHEETS } = context.OUT;
 
 // The plugin's settings as a first run makes them: the shipped defaults put through the schema.
 const made = migrateSettings(structuredClone(DEFAULT_CONFIG));
+// 원작 캐릭터 관리 + API 연결 use a device store outside the plugin config.
+const workModule = await build({stdin:{contents:`
+  import { mountWorkSettings } from './src/ui2/work-settings';
+  import { read } from './src/ui2/store';
+  export async function fields() {
+    await new Promise(resolve => mountWorkSettings(new EventTarget(), {redraw:resolve}));
+    return Object.fromEntries(['site','danLogin','danKey','gelId','gelKey','global','auto','posts']
+      .map(k => [k,read('work:'+k)]).filter(([,v])=>v!==undefined));
+  }
+`,resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false,loader:{'.txt':'text'}});
+const storage = new Map();
+const device = {getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
+const hostBefore = globalThis.risuai;
+globalThis.risuai = {getLocalPluginStorage:async()=>device,pluginStorage:device};
+let work;
+try {
+  work = await (await import('data:text/javascript;base64,'+Buffer.from(workModule.outputFiles[0].text).toString('base64'))).fields();
+} finally {
+  if (hostBefore === undefined) delete globalThis.risuai;
+  else globalThis.risuai = hostBefore;
+}
 const STORES = { '': made.card ? made : made.settings, tts: ttsDefaults(), snd: soundDefaults(), view: viewerPrefs(), emo: emotionDefaults(), prm: Object.fromEntries(PROMPT_KEYS.map(key => [key, ''])), ui: { noteName: '', noteName2: '', noteSecond: '', bundle: '', bundleName: '', backupKeys: false, charAsk: '', agentText: '', askText: '', askSource: '', tellText: '', tellLore: true },
+  work,
   // a sound being edited or made (src/ui2/lists-sound.ts)
   clip: { name: '', tags: '', note: '', folder: '', words: '', url: '', from: 'url', prompt: '', seconds: 0 },
   // a style preset being edited (src/ui2/lists-style.ts)
@@ -97,7 +120,9 @@ test('a slot named by a row is a settings object that exists', () => {
   for (const sheet of Object.values(SHEETS)) for (const tab of sheet.tabs || [sheet]) for (const section of tab.sections || []) { walk(section.rows); walk(section.adv); }
   assert.ok(slots.length >= 4, 'no row names a slot');
   // A slot is either where a shared sheet's `{s}` keys live, or the name of a connection whose rows are listed by `slots`.
-  const NAMED = new Set(['sfxgen', 'jev', 'embed', 'trans']);
+  const booru = SHEETS.conn.sections.flatMap(section=>section.rows).filter(row=>row.slots?.includes('booru'));
+  assert.deepEqual(Array.from(booru,row=>row.id),['workSite','workDanLogin','workDanKey','workGelId','workGelKey']);
+  const NAMED = new Set(['sfxgen', 'jev', 'embed', 'trans', 'booru']);
   for (const slot of slots) assert.ok(NAMED.has(slot) || has(slot), `slot ${slot} is not a settings object`);
   for (const key of SEALED) {
     assert.ok(!slots.includes(`prm:${key}`), `${key} must have no row`);

@@ -42,6 +42,7 @@ export interface EmotionSettings {
    * saved. One drawn transparent (V5) is saved as it comes: never read at all.
    */
   autoCutout: boolean;
+  cutoutTolerance: number;
   /**
    * 코스튬별 에셋: a cue naming a costume (`이름_2`) shows that costume's faces, and the writer is asked to name
    * it. Only with streaming tags and costumes on (the writer sees the costume list then).
@@ -75,7 +76,7 @@ export interface EmotionData { settings: EmotionSettings; seen: Record<string, s
 export const BG_PREFIX_DEFAULT = '2::no humans::, scenery, wide shot, detailed background';
 export const emotionDefaults = (): EmotionSettings => ({
   enabled: true, popup: false, useExisting: true, autoGenerate: true, placeBackgrounds: true, bgPreset: 'bot', bgPrefix: BG_PREFIX_DEFAULT, family: 'v5', effort: 'follow', width: 832, height: 1216,
-  prefix: '', suffix: '', excludeTags: EMOTION_EXCLUDE_DEFAULT, dropAccessories: false, pose: '', transparent: true, autoCutout: true, costumes: false, nude: false, nudeAll: false, faceTags: {}, words: {},
+  prefix: '', suffix: '', excludeTags: EMOTION_EXCLUDE_DEFAULT, dropAccessories: false, pose: '', transparent: true, autoCutout: true, cutoutTolerance: 12, costumes: false, nude: false, nudeAll: false, faceTags: {}, words: {},
 });
 
 let state: EmotionData | undefined;
@@ -84,6 +85,7 @@ let saveTail: Promise<void> = Promise.resolve();
 const subscribers = new Set<() => void>();
 export function subscribeEmotion(callback: () => void): () => void { subscribers.add(callback); return () => subscribers.delete(callback); }
 export const emotionReady = (): boolean => !!state;
+export const defaultCutoutTolerance = (): number => state?.settings.cutoutTolerance ?? emotionDefaults().cutoutTolerance;
 export function emotionData(): EmotionData {
   if (!state) throw new Error('감정 에셋 설정을 아직 불러오지 않았습니다.');
   return state;
@@ -105,6 +107,8 @@ export function normalizeEmotionSettings(raw: unknown): EmotionSettings {
     bgPreset: r.bgPreset === 'none' ? 'none' : 'bot', bgPrefix: typeof r.bgPrefix === 'string' ? text(r.bgPrefix, 2000) : d.bgPrefix,
     family: r.family === 'v4' ? 'v4' : 'v5', effort: r.effort === 'high' || r.effort === 'medium' ? r.effort : 'follow', width: size(r.width, d.width), height: size(r.height, d.height),
     prefix: text(r.prefix, 2000), suffix: text(r.suffix, 2000), excludeTags: typeof r.excludeTags === 'string' ? text(r.excludeTags, 2000) : d.excludeTags, dropAccessories: r.dropAccessories === true, pose: text(r.pose, 600), transparent: r.transparent !== false, autoCutout: r.autoCutout !== false, costumes: r.costumes === true,
+    cutoutTolerance: typeof r.cutoutTolerance === 'number' && Number.isFinite(r.cutoutTolerance)
+      ? Math.max(0, Math.min(100, Math.round(r.cutoutTolerance))) : d.cutoutTolerance,
     nude: r.nude === true, nudeAll: r.nudeAll === true,
     faceTags: strings(r.faceTags, () => true), words: strings(r.words, (_k, value) => !!baseExpression(value)),
   };

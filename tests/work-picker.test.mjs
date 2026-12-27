@@ -126,5 +126,44 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
     await page.waitForFunction(()=>window.notice?.includes('먼저 작품'));
     assert.equal(await page.evaluate(()=>window.lookups),previous);
     assert.equal(await warning.count(),0);
+    if(inSheet){
+      const app=await browser.newPage({viewport:{width:390,height:650}});
+      app.setDefaultTimeout(4000);
+      await app.addScriptTag({content:bundle.outputFiles[0].text});
+      await app.evaluate(()=>{
+        window.lookups=0;
+        window.SHELL_API={};
+        window.SHELL_HOOKS={mountCharacterWorks:sheet=>Picker.openWorks(document,SHELL_API,{scope:'chat',label:'이 채팅'},sheet)};
+      });
+      await app.setContent(readFileSync('docs/ui-2.0-shell.html','utf8'));
+      await app.addStyleTag({content:readFileSync('src/ui2/work-style.ts','utf8').split('`')[1]});
+      await app.evaluate(()=>{
+        document.body.classList.add('u2body');
+        SHELL_API.openSheet('charWorks','원작 캐릭터 가져오기');
+      });
+      const sheet=app.locator('#sheet');
+      await sheet.locator('.on-select').click();
+      await app.locator('dialog [data-key=a]').click();
+      await app.locator('dialog .on-apply').click();
+      await sheet.locator('#on-keyword').fill('린');
+      await sheet.locator('.on-item[data-key=rin_a]').click();
+      const before=await app.evaluate(()=>{
+        const body=document.querySelector('#sheet .on-main .body');
+        body.style.maxHeight='40px';
+        body.scrollTop=50;
+        return [body.scrollTop,window.lookups];
+      });
+      assert.ok(before[0]>0);
+      for(const back of ['검색으로','뒤로']){
+        await sheet.getByRole('button',{name:'관리',exact:true}).click();
+        assert.equal(await sheet.locator('header b').textContent(),'원작 캐릭터 관리');
+        await app.evaluate(()=>SHELL_API.redraw());
+        await sheet.getByRole('button',{name:back,exact:true}).click();
+        assert.equal(await sheet.locator('#on-keyword').inputValue(),'린');
+        assert.equal(await sheet.locator('.on-series-chip').count(),1);
+        assert.equal(await sheet.locator('.on-item[aria-pressed=true]').count(),1);
+        assert.deepEqual(await sheet.locator('.on-main .body').evaluate(el=>[el.scrollTop,window.lookups]),before);
+      }
+    }
   }finally{await browser.close();}
 });

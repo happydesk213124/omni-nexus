@@ -150,7 +150,8 @@ export const FACE_LIST: Provider = {
     if (face && what === '편집') {
       const row = found.get(keyOf(face));
       // 표정 편집, a sheet of the window (face-edit.ts): a picture from the bot, a file or a paste, its background taken.
-      editor({ person, face, label: baseExpression(face)?.label || face, bot, costume: worn, path: row?.path ?? null });
+      editor({ person, face, label: baseExpression(face)?.label || face, bot, costume: worn, path: row?.path ?? null,
+        from: row?.source === 'bot' ? row.path : row?.from });
       return true;
     }
     if (face && what === '지우기') {

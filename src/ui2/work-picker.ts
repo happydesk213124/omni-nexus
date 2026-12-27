@@ -77,7 +77,8 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
   const title=editor?'단브루에서 외형 불러오기':people?'원작 캐릭터 가져오기':'원작 작품명 검색';
   const dialog=panel?null:document.createElement('dialog');
   const popup=dialog??document.createElement('div');
-  const isOpen=()=>dialog?dialog.open:popup.isConnected;
+  let suspended=false;
+  const isOpen=()=>dialog?dialog.open:popup.isConnected||suspended;
   popup.className=(panel?'on-page':'sheet on')+' on-popup'+(people?' on-person':'');
   popup.setAttribute('aria-label',title);
   popup.innerHTML=(panel?'':'<header><b>'+title+'</b><button class="x" aria-label="닫기">'+icon('x')+'</button></header>')+
@@ -115,6 +116,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
   let observer:IntersectionObserver|undefined;
   const close=()=>{if(!busy){if(dialog)dialog.close();else ui.closeLayer('back');}};
   const dispose=()=>{
+    suspended=false;
     request.abort();observer?.disconnect();
     for(const url of urls.values())URL.revokeObjectURL(url);
     popup.remove();
@@ -384,5 +386,30 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
   }
   update();
   void prepare().catch(e=>{config.textContent=(e as Error).message;});
-  return {dispose,busy:()=>busy};
+  // Keep the live picker under 관리, including already loaded pages and one-off filters.
+  let top=0,chipLeft=0,pendingLeft=0,site='';
+  function suspend(){
+    suspended=true;
+    top=body.scrollTop;
+    chipLeft=find('.on-series').scrollLeft;
+    pendingLeft=find('.on-pending').scrollLeft;
+    site=siteName();
+    popup.remove();
+  }
+  function resume(){
+    if(!panel||!suspended)return;
+    suspended=false;
+    panel.querySelector('.body')!.replaceWith(popup);
+    if(site!==siteName()){
+      find('.on-site').textContent=siteName()+' 미리보기';
+      metadata.clear();pics.clear();
+      for(const url of urls.values())URL.revokeObjectURL(url);
+      urls.clear();
+      if(photo.checked&&results.length){stop();render();}
+    }
+    body.scrollTop=top;
+    find('.on-series').scrollLeft=chipLeft;
+    find('.on-pending').scrollLeft=pendingLeft;
+  }
+  return {dispose,busy:()=>busy,mounted:()=>popup.isConnected,suspend,resume};
 }

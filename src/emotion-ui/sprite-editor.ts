@@ -8,12 +8,12 @@
  */
 import type { TtsCharacter } from '../core/tts-types';
 import { readPicture as readStoredPicture } from '../storage/shot-inlay';
-import { CUTOUT_TOLERANCE, type CutoutColor } from '../domain/emotion/cutout';
+import type { CutoutColor } from '../domain/emotion/cutout';
 import { parseRisuAssetRows, type RisuNamedAsset } from '../domain/nai-meta/risu-asset-list';
 import { replaceSprite, type EmotionBot } from '../services/emotion-assets';
 import { openAssetDialog } from '../settings-ux/asset-dialog';
 import { cutoutBytes, type CutoutOutcome } from '../services/sprite-cutout';
-import { emotionData } from '../storage/emotion-store';
+import { defaultCutoutTolerance, emotionData } from '../storage/emotion-store';
 
 export interface SpriteEditTarget { person: TtsCharacter; face: string; label: string; bot: EmotionBot; costume: number; path: string | null }
 export interface SpriteEditHost { over: Element | null; done: (message: string) => void }
@@ -53,6 +53,7 @@ export function closeSpriteEditor(): void { openVeil?.dispatchEvent(new CustomEv
 
 export function openSpriteEditor(target: SpriteEditTarget, host: SpriteEditHost): void {
   closeSpriteEditor();
+  const tolerance = defaultCutoutTolerance();
   const veil = document.createElement('div');
   veil.className = 'emo-edit-veil';
   veil.innerHTML = `<div class="emo-edit" role="dialog" aria-label="감정 에셋 편집">
@@ -61,7 +62,7 @@ export function openSpriteEditor(target: SpriteEditTarget, host: SpriteEditHost)
 <p class="emo-edit-note" data-ee-note role="status"></p>
 <div class="emo-edit-row"><button type="button" data-ee="assets">에셋에서</button><button type="button" data-ee="file">내 파일에서</button><input type="file" accept="image/*" hidden data-ee-file></div>
 <div class="emo-edit-cut"><b>누끼</b><div class="emo-edit-row"><button type="button" data-ee-cut="auto">자동</button><button type="button" data-ee-cut="white">흰 배경</button><button type="button" data-ee-cut="black">검은 배경</button><button type="button" data-ee-cut="none">원본</button></div>
-<label class="emo-edit-tol"><span>허용 범위</span><input type="range" min="0" max="100" value="${CUTOUT_TOLERANCE}" data-ee-tol aria-label="누끼 허용 범위"><output data-ee-tolv>${CUTOUT_TOLERANCE}</output></label></div>
+<label class="emo-edit-tol"><span>허용 범위</span><input type="range" min="0" max="100" value="${tolerance}" data-ee-tol aria-label="누끼 허용 범위"><output data-ee-tolv>${tolerance}</output></label></div>
 <div class="emo-edit-foot"><button type="button" data-ee="cancel">취소</button><button type="button" data-ee="save" class="primary" disabled>저장</button></div>
 </div>`;
   const q = <T extends Element>(selector: string) => veil.querySelector<T>(selector)!;

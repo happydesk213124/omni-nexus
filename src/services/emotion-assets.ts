@@ -54,7 +54,7 @@ import { getConfig } from './context';
  */
 export interface EmotionBot { id: string; index: number; character: Record<string, unknown> }
 /** shared: a background every bot uses (drawn for a sample place, kept in the 참고이미지 module). costume: not the default one's. */
-export interface EmotionSprite { face: string; name: string; path: string; source: 'bot' | 'omni'; shared?: boolean; costume?: number }
+export interface EmotionSprite { face: string; name: string; path: string; source: 'bot' | 'omni'; shared?: boolean; costume?: number; from?: string }
 
 /** Every name a TTS character goes by: card name, triggers, given names, family+given both ways. */
 export function emotionNames(c: Pick<TtsCharacter, 'name' | 'triggers' | 'surname' | 'givenName' | 'surnameAliases' | 'givenAliases'>): string[] {
@@ -121,7 +121,7 @@ export function spriteNow(c: TtsCharacter, face: string, bot: EmotionBot, costum
   // stage asks this for everyone on it, four ways each, at every line.
   const linked = linkedOwner(bot.id, c.id);
   const m = indexedFace(data.made, bot.id, c.id, linked || '', face, costume);
-  if (m) return { face, name: m.name, path: m.path, source: 'omni', ...worn };
+  if (m) return { face, name: m.name, path: m.path, source: 'omni', ...worn, ...(m.from ? { from: m.from } : {}) };
   // A nude face is only ever Omni's own: a bot's picture so named is not looked for (nobody checked who it shows).
   if (!data.settings.useExisting || costume === NUDE_COSTUME) return null;
   // `known`: the list as read, while fresh, and never read again from here (that bot may carry no character).
@@ -151,7 +151,7 @@ function cutBotPicture(c: TtsCharacter, face: string, bot: EmotionBot, costume: 
     if (now.checked.includes(path) || !now.settings.autoCutout) return;
     const raw = await readPicture(path).catch(() => null);
     const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
-    const out = bytes?.byteLength ? await cutoutBytes(bytes) : null;
+    const out = bytes?.byteLength ? await cutoutBytes(bytes, { tolerance: now.settings.cutoutTolerance }) : null;
     now.checked = [...now.checked.filter(p => p !== path), path].slice(-1000);
     if (out?.result === 'cut' && !now.made.some(m => m.bot === bot.id && owns(c, bot, m.person) && m.face === face && (m.costume ?? 0) === costume)) {
       await replaceSprite(c, face, bot, out.bytes, costume, path);
@@ -441,7 +441,7 @@ export async function replaceSprite(c: TtsCharacter, face: string, bot: EmotionB
   await remember(bot.id, c.id, face, name, path, costume, from);
   failures.delete(spriteJobKey(bot.id, c.id, face, costume));
   notify();
-  return { face, name, path, source: 'omni', ...(costume ? { costume } : {}) };
+  return { face, name, path, source: 'omni', ...(costume ? { costume } : {}), ...(from ? { from } : {}) };
 }
 /**
  * Several faces put in at once (a character file read in). Each picture is saved as replaceSprite saves it; what was
@@ -480,17 +480,17 @@ async function remember(owner: string, person: string, face: string, name: strin
 export interface RecutCount { done: number; same: number; lost: number }
 export async function recutSprites(c: TtsCharacter, bot: EmotionBot, costume: number, faces: readonly string[], color: CutoutColor | 'none'): Promise<RecutCount> {
   const count: RecutCount = { done: 0, same: 0, lost: 0 };
+  const tolerance = (await loadEmotionData()).settings.cutoutTolerance;
   for (const face of faces) {
     const row = await findSprite(c, face, bot, costume);
     if (!row) continue;
-    const mine = (await loadEmotionData()).made.find(m => m.bot === bot.id && owns(c, bot, m.person) && m.face === face && (m.costume ?? 0) === costume && m.path === row.path);
-    const source = mine?.from || row.path;
-    if (color === 'none' && !mine?.from) { if (row.source === 'omni') count.lost++; else count.same++; continue; }
+    const source = row.from || row.path;
+    if (color === 'none' && !row.from) { if (row.source === 'omni') count.lost++; else count.same++; continue; }
     const raw = await readPicture(source).catch(() => null);
     const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
     if (!bytes?.byteLength) { count.lost++; continue; }
-    if (color === 'none') { await replaceSprite(c, face, bot, bytes, costume); count.done++; continue; }
-    const out = await cutoutBytes(bytes, { color });
+    if (color === 'none') { await replaceSprite(c, face, bot, bytes, costume, source); count.done++; continue; }
+    const out = await cutoutBytes(bytes, { color, tolerance });
     if (out.result === 'cut') { await replaceSprite(c, face, bot, out.bytes, costume, source); count.done++; } else count.same++;
   }
   return count;
@@ -507,7 +507,7 @@ async function drawSprite(c: TtsCharacter, face: string, bot: EmotionBot, costum
       pose: settings.pose, prefix: settings.prefix, suffix: settings.suffix, transparent: family === 'v5' && settings.transparent }),
     // 자동 누끼: drawn on white (V4·V4.5, or V5 with 투명 배경 off), the white goes before it is saved. Drawn transparent,
     // it is saved as it comes, never read.
-    finish: async (drawn, family) => family === 'v5' && settings.transparent || !settings.autoCutout ? drawn : (await cutoutBytes(drawn)).bytes,
+    finish: async (drawn, family) => family === 'v5' && settings.transparent || !settings.autoCutout ? drawn : (await cutoutBytes(drawn, { tolerance: settings.cutoutTolerance })).bytes,
   });
   const { name, path } = await saveFace(bytes, c, face, bot, costume, parts.costumeName);
   await remember(bot.id, c.id, face, name, path, costume);
