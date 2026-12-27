@@ -52,16 +52,6 @@ function ask(root:ShadowRoot,title:string,content:string,cancel:string,confirm:s
     dlg.showModal();
   });
 }
-async function askPostTags(root:ShadowRoot,rows:Person[],editing:boolean,variants:Set<string>){
-  const missing=rows.map(p=>[variants.has(p[0])?p[0].replaceAll('_',' '):titleOf(p),gap(p)]).filter(([,g])=>g);
-  if(!missing.length)return false;
-  const answer=await ask(root,siteName()+' 태그로 보완할까요?',
-    '<p>선택한 '+rows.length+'개 중 '+missing.length+'개에 빈칸이 있어요.</p>'+
-    missing.map(([name,g])=>'<div class="on-missing"><span>'+esc(name)+'</span><small>'+esc(g)+' 태그 없음</small></div>').join('')+
-    '<p>캐릭터 태그를 보내 그림 최대 30장에 자주 붙은 태그로 외형이나 옷 정보를 채워요.</p>',
-    '그대로 '+(editing?'적용':'추가'),'태그 가져오기');
-  return answer===null?null:answer==='yes';
-}
 async function confirmGlobal(root:ShadowRoot,ui:Ui,signal:AbortSignal){
   const {global}=await loadWorkAccess();
   if(signal.aborted)return false;
@@ -101,6 +91,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
     (people?'<div class="on-tools" role="group" aria-label="가져오기 옵션">'+
       '<label class="qtog" title="선택한 사이트에 화면에 보이는 캐릭터 태그만 보내요"><input type="checkbox" class="on-photo"><span>사진으로 미리보기</span></label>'+
       '<label class="qtog" title="확인 화면에서 저장할 사진을 다시 고를 수 있어요"><input type="checkbox" class="on-copy">사진도 저장</label>'+
+      '<label class="qtog" title="연결한 사이트의 그림 최대 30장에서 자주 쓰인 태그를 찾아요"><input type="checkbox" class="on-posts">단브루 보완</label>'+
       '<label class="qtog" title="외형 모델에 선택한 캐릭터 태그를 보내요"><input type="checkbox" class="on-fill"><span>AI로 빈칸 보완</span></label></div>':'')+
     '<div class="on-selection">'+(editor?'<b></b>':'<button class="btn sm on-reset" title="모든 검색에서 고른 항목을 비워요" disabled>선택 0</button>')+
     '<div class="on-pending"></div>'+(editor?'':'<button class="btn sm on-all" title="현재 검색 결과에만 적용해요" disabled>전체 선택</button>')+
@@ -113,7 +104,8 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
   // Link settings survive reopening, but changes to the search scope never edit a note.
   const series=new Set<string>(),titles=new Map<string,string>();
   const manual=new Set<string>(),excluded=new Set<string>();
-  const bot=input('.on-link-bot'),chat=input('.on-link-chat'),fill=input('.on-fill');
+  const bot=input('.on-link-bot'),chat=input('.on-link-chat'),fill=input('.on-fill'),booru=input('.on-posts');
+  const options={photo,copy,posts:booru,fill,bot,chat};
   let expanded=false,linkVersion=0;
   let activeSeries='';
   const body=find('.body'),hint=find('.on-hint'),apply=find<HTMLButtonElement>('.on-apply');
@@ -449,10 +441,9 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
   }
   if('scope' in opts){
     if(editor)setText(keyword,editor.name);
-    const options={photo,copy,fill,bot,chat};
     for(const el of Object.values(options))el.onchange=()=>{
       el.parentElement!.classList.toggle('on',el.checked);
-      const picker={photo:photo.checked,copy:copy.checked,fill:fill.checked,bot:bot.checked,chat:chat.checked};
+      const picker=Object.fromEntries(Object.entries(options).map(([key,input])=>[key,input.checked]));
       void saveWorkAccess({picker}).catch(()=>ui.toast('가져오기 설정을 저장하지 못했어요.'));
       if(el===photo)changePhotos();
       if(el===bot||el===chat){excluded.clear();void linkNotes();}
@@ -495,20 +486,17 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
         signal.throwIfAborted();
         if(!targets.length){ui.toast('이미 등록된 캐릭터와 코스튬이에요.');return;}
         const variants=new Set([...extras.values()].flat().map(p=>p[0]));
-        const fresh=targets.filter(p=>!drafts.has(p[0]));
-        const useTags=await askPostTags(root,fresh,!!editor,variants);
-        if(useTags===null)return;
-        const fetchTags=useTags?async(tag:string)=>(await posts(tag,signal)).filter(post=>!post.previewOnly).map(post=>post.tags):undefined;
-        for(const p of fresh){
-          signal.throwIfAborted();
-          const db=storedLooks(p,workUnderwear());
-          const {fields}=await importFields(p,{pictures:new Map(),fill:false,signal,progress,fetchTags});
-          const sources=new Map(Object.keys(fields).filter(k=>fields[k]).map(k=>[k,db[k]===fields[k]?'DB':siteName()]));
+        for(const p of targets){
+          if(drafts.has(p[0]))continue;
+          const fields=storedLooks(p,workUnderwear());
+          const sources=new Map(Object.keys(fields).filter(k=>fields[k]).map(k=>[k,'DB']));
           drafts.set(p[0],{person:p,fields,sources});
         }
         signal.throwIfAborted();
         const review=targets.map(p=>drafts.get(p[0])!);
         const photos=await reviewWorks({root,signal,rows:review,variants,editing:!!editor,skipped:rows.length-targets.length,
+          posts:booru.checked,site:siteName(),
+          fetchTags:async(tag,task)=>(await posts(tag,task)).filter(post=>!post.previewOnly).map(post=>post.tags),
           copy:copy.checked,fill:fill.checked,portrait:photo.checked?portrait:undefined});
         if(!photos){progress('선택한 항목을 다시 확인할 수 있어요.');return;}
         signal.throwIfAborted();
@@ -554,7 +542,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
       if(people){
         const {picker}=await loadWorkAccess();
         if(!isOpen())return;
-        for(const [k,el] of Object.entries({photo,copy,fill,bot,chat})){
+        for(const [k,el] of Object.entries(options)){
           el.checked=picker[k as keyof typeof picker];
           el.parentElement!.classList.toggle('on',el.checked);
         }

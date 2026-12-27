@@ -105,11 +105,13 @@ export const workStyle = `
 
 .sheet.on-popup.on-person[open]{height:86dvh;max-height:86dvh}
 .on-popup .on-tools {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));flex:none;gap:6px;margin:0 14px 8px;container-type:inline-size}
+.on-popup .on-tools:not(.on-links) {grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:350px){.on-popup .on-tools:not(.on-links) {gap:2px;margin-inline:4px}}
 .on-tools .qtog {position:relative;height:40px;padding:0 3px;cursor:pointer}
-.on-tools .qtog input {position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:inherit}
+.on-tools .qtog input {position:absolute;inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px);margin:0;opacity:0;cursor:inherit}
 .on-tools .qtog:has(:disabled) {opacity:.5;cursor:default}
 .on-tools .qtog:has(:focus-visible) {outline:2px solid var(--accent);outline-offset:2px}
-@container (max-width:409px) {
+@container (max-width:495px) {
   .on-tools .qtog {font-size:12px;gap:3px;white-space:normal;word-break:keep-all;line-height:1.25;text-align:center}
 }
 .on-popup .on-hint {color:var(--mute);font-size:var(--f-s);line-height:1.45;margin:0 16px 8px;overflow-wrap:anywhere}
@@ -137,15 +139,12 @@ export const workStyle = `
 .sheet.on-popup.on-ask[open] {height:auto;max-height:80dvh;transition:none;transform:none;}
 .sheet.on-popup.on-ask .body {flex:0 1 auto;min-height:0;overflow-y:auto;container-type:normal;overflow-wrap:anywhere;}
 .on-ask > header,.on-ask > footer {flex:none}
-.on-ask .on-missing span {min-width:0}
 .on-ask footer .btn {min-width:0;justify-content:center;flex:1}
 .on-ask footer .btn.pri {flex:1}
 .on-config details > summary {padding:12px 0;cursor:pointer;color:var(--mute)}
 .on-ask label {display:flex;align-items:center;gap:6px;min-height:38px;cursor:pointer;font-size:var(--f-s)}
 .on-ask input {accent-color:var(--accent)}
 .on-ask p {margin:8px 0 14px;color:var(--mute);line-height:1.5}
-.on-missing {display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
-.on-missing small {color:var(--accent-text);flex:none}
 .on-config hr {border:0;border-top:1px solid var(--line);margin:10px 0}
 .on-page {display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
 .on-page .body {min-height:0;overscroll-behavior:contain;padding-bottom:14px}
@@ -219,8 +218,8 @@ export const workStyle = `
 .review-open span {font-size:11px;color:#ffc096}
 .review-open small {margin-bottom:auto;color:#ffcfad;background:#1f150fda;border-radius:6px;padding:3px 5px;font-size:11px}
 .review-open small:empty {display:none}
-.on-review-tile > div {display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:4px}
-.on-review-tile .qtog {min-height:34px;padding:0;gap:3px;font-size:12px}
+.on-review-tile > div {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;padding:3px}
+.on-review-tile .qtog {min-height:34px;padding:0;gap:2px;font-size:11px}
 .on-review .on-edit-tags {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:10px}
 .on-edit-tags label {display:grid;gap:5px;font-size:12px;color:var(--mute);min-width:0}
 .on-edit-tags textarea {width:100%;min-width:0;min-height:66px;padding:8px;resize:vertical;font:inherit;font-size:14px;background:var(--panel-2);border:1px solid var(--line);border-radius:10px;color:var(--text)}

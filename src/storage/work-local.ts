@@ -11,14 +11,14 @@ export function workDevice():Promise<SafeLocalPluginStorage>{
 // Only settings on this device control downloads or send credentials to a post API.
 export type GlobalPolicy='ask'|'allow'|'block';
 export type WorkSite='safe'|'dan'|'gel';
-export type PickerPrefs={photo:boolean;copy:boolean;fill:boolean;bot:boolean;chat:boolean};
+export type PickerPrefs={photo:boolean;copy:boolean;posts:boolean;fill:boolean;bot:boolean;chat:boolean};
 export type WorkAccess={site:WorkSite;danLogin:string;danKey:string;gelId:string;gelKey:string;global:GlobalPolicy;photoCacheMB:number;picker:PickerPrefs};
 const pref='omni.works.access.';
 function parse(raw:Record<string,unknown>):WorkAccess{
   const text=(key:string)=>typeof raw[key]==='string'?raw[key].trim():'';
   const p=raw.picker as Partial<PickerPrefs>|undefined;
   return {site:raw.site==='dan'||raw.site==='gel'?raw.site:'safe',
-    picker:{photo:p?.photo===true,copy:p?.copy===true,fill:p?.fill===true,bot:p?.bot===true,chat:p?.chat===true},
+    picker:{photo:p?.photo===true,copy:p?.copy===true,posts:p?.posts===true,fill:p?.fill===true,bot:p?.bot===true,chat:p?.chat===true},
     photoCacheMB:photoCacheMB(raw.photoCacheMB),
     danLogin:text('danLogin'),danKey:text('danKey'),gelId:text('gelId'),gelKey:text('gelKey'),
     global:raw.global==='allow'||raw.global==='block'?raw.global:'ask'};
