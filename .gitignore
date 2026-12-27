@@ -9,6 +9,7 @@ node_modules
 # How long each test file took here: tools/run-tests.mjs starts the slowest first.
 .test-times.json
 /.test-passes.json
+/.test-typecheck.tsbuildinfo
 # Pictures the TTS settings tests take of what they checked.
 /.tts-*.png
 

@@ -1685,7 +1685,7 @@ test('comic ratio 100%: the tagger is told every shot is a comic, as at 0% every
   assert.match(await f.api.inlineTagRules(), /Comic ratio is 0%\. Every shot MUST be `illustration`/);
 });
 
-test('a chat request reads its bot once: its rosters and this chat\'s note come off that read, with no directory of every bot',async()=>{
+test('a chat request reads its bot once: its rosters and this chat\'s note come off that read, with no directory of every bot',async t=>{
   const f=await fixture();Object.assign(f.api.getConfig().card,{stream_inline_tags:true,costume:true});
   let replacer;risuai.addRisuReplacer=async(type,fn)=>{if(type==='beforeRequest')replacer=fn;};
   await f.api.installInlineTags();
@@ -1693,7 +1693,8 @@ test('a chat request reads its bot once: its rosters and this chat\'s note come 
   // She is of this chat: its greeting names her (only this chat's people are listed).
   const bot=await risuai.getCharacterFromIndex(0);await risuai.setCharacterToIndex(0,{...bot,chats:[{...bot.chats[0],message:[{role:'char',chatId:'g',data:'하나가 손을 흔들었다.'}]}]});
   // Past the directory's own two-second reuse (the write above read it): a directory read would show.
-  await new Promise(r=>setTimeout(r,2100));
+  t.mock.timers.enable({apis:['Date'],now:Date.now()});
+  t.mock.timers.tick(2100);
   const counts={directory:0,getCharacterFromIndex:0,getCharacter:0,getChatFromIndex:0};
   const real={getDatabase:risuai.getDatabase,getCharacterFromIndex:risuai.getCharacterFromIndex,getCharacter:risuai.getCharacter,getChatFromIndex:risuai.getChatFromIndex};
   risuai.getDatabase=async(only,...rest)=>{if(!Array.isArray(only)||only.includes('characters'))counts.directory++;return real.getDatabase(only,...rest);};

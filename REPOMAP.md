@@ -251,13 +251,21 @@ types and follows imports and test bundles. Pass changed paths after `--` to exc
 unrelated work. When a dynamic dependency is outside the import graph, name the
 affected feature tests explicitly.
 
+During editing, `npm run test:focus -- src/ui2/work-picker.ts` runs tests referring
+directly to the change and reports how many indirect files are deferred. When it
+finds no direct tests it falls back to the related set. It skips type checking.
+Use `test:related` before committing changes across multiple features. Its local
+type check is incremental. Use `--fresh` to bypass both caches.
+
 `npm run test:fast` and `npm run test:slow` partition the test files. Browser
 files, SafeDOM files and files with a committed time of at least 10 seconds
 in `tools/test-times.json` go in slow. Use `-- --list` to preview either selection.
 The development commands reuse successful test results for up to one hour in
 `.test-passes.json`. Each key includes the test file, project inputs, local prompts,
-dependency manifests and runtime. Changes to shared inputs invalidate the cache
-conservatively. Use `--fresh` after browser or machine changes.
+dependency manifests and runtime. For tests with traceable inputs, esbuild's
+import graph determines which source edits expire a pass. Tests with uncertain
+dependencies keep the project-wide key. Changes to shared inputs invalidate the
+cache conservatively. Use `--fresh` after browser or machine changes.
 
 `npm test` runs all checks uncached for major structural changes and releases.
 The runner starts slow files first and runs SafeDOM timing checks in a separate

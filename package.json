@@ -32,6 +32,7 @@
     "test:fast": "node tools/test-dev.mjs fast",
     "test:slow": "node tools/test-dev.mjs slow",
     "test:related": "node tools/test-related.mjs",
+    "test:focus": "node tools/test-related.mjs --focus",
     "release": "node tools/release.mjs"
   },
   "keywords": [
