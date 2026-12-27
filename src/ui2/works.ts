@@ -111,17 +111,14 @@ export function openCharacterWorks(root:ShadowRoot,ui:Ui,editing=false,panel?:HT
   if(editing){
     const target=workEditor();
     if(!target){ui.toast('캐릭터를 먼저 선택하세요.');return;}
-    openWorks(root,ui,{...target,editor:target,label:target.name,changed:()=>{}});
+    openWorks(root,ui,{...listPlace(),...target,editor:target,label:target.name,changed:()=>{}});
     return;
   }
-  const {scope,label}=listPlace();
+  const place=listPlace(),{scope}=place;
   if(!scope){
     if(panel)panel.querySelector<HTMLElement>('.body')!.textContent='저장할 채팅이나 봇을 먼저 선택하세요.';
     else ui.toast('저장할 채팅이나 봇을 먼저 선택하세요.');
     return;
   }
-  return openWorks(root,ui,{scope,label,changed:async()=>{
-    await rosterChanged(scope);
-    ui.closeLayer('sheet');
-  }},panel);
+  return openWorks(root,ui,{...place,changed:()=>rosterChanged(scope)},panel);
 }

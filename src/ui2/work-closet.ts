@@ -77,7 +77,7 @@ type ClosetOptions={
 export function openWorkCloset(opts:ClosetOptions){
   const {root,group:g,single,signal}=opts;
   const dlg=document.createElement('dialog');
-  dlg.className='sheet on on-popup on-closet'+(opts.preview?'':' on-compact');
+  dlg.className='sheet on on-popup on-closet';
   const title=titleOf(g.base)+' · 옷장';
   dlg.setAttribute('aria-label',title);
   dlg.innerHTML='<header><b></b><button class="x" aria-label="닫기">×</button></header>'+

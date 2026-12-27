@@ -13,11 +13,20 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
         'workPeople=async()=>{window.lookups++;return [["rin_a","a","린","","",3],["rin_a_(goth)","a","린","","",2],["rin_a_(idol)","a","린","","",1],["rin_b","b","린","","",2],["rin_c","c","린","","",1]];},'+
         'installWorks=null,removeWorks=null,vectorBlock=null,likelyShards=null;'}));
       b.onLoad({filter:/services[\\/]work-cast\.ts$/},()=>({contents:
-        'export const originalWorks=async()=>["a","b"],useAutoWorks=null,setAutoWorks=null,useAutoPosts=null,setAutoPosts=null;'}));
-      b.onLoad({filter:/services[\\/]work-import\.ts$/},()=>({contents:'export const importFields=null,importWorks=async(s,r,o)=>{window.savedPhoto=o.pictures.get(r[0][0])?.type;window.picked=await o.fetchTags(r[0][0]);return "ok";};'}));
+        'export const originalWorks=async(s,b)=>[...s?["a","b"]:[],...b?["b","c"]:[]],useAutoWorks=null,setAutoWorks=null,useAutoPosts=null,setAutoPosts=null;'}));
+      b.onLoad({filter:/services[\\/]work-import\.ts$/},()=>({contents:`
+        export const workUnderwear=()=>false,reviewTargets=async(s,r)=>r;
+        export async function importFields(p,o){
+          window.picked=await o.fetchTags?.(p[0]);return {fields:{eye_color:"blue eyes"}};
+        }
+        export async function fillMissing(p,fields){fields.attire="blue coat";window.ai=(window.ai||0)+1;}
+        export async function importWorks(s,r,o){
+          window.savedPhoto=o.pictures.get(r[0][0])?.type;
+          window.savedFields=o.reviewed.get(r[0][0]);o.saved.add(r[0][0]);return "ok";
+        }`}));
       b.onLoad({filter:/providers[\\/]works\.ts$/},()=>({contents:
         'export const workPortrait=async()=>{window.photoReads=(window.photoReads||0)+1;return new Blob([Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aFW0AAAAASUVORK5CYII="),c=>c.charCodeAt(0))],{type:"image/png"})},'+
-        'workPosts=async(tag,signal,family,photos)=>{if(tag==="rin_a")window.rinReads=(window.rinReads||0)+1;if(family)window.loadedFamily=family;if(tag.includes("idol"))throw Error("API 요청 실패 (403)");return [{tags:["blue eyes"]},...photos?[{previewOnly:true,tags:["red hair"]}]:[]]},voyageQueries=null;'}));
+        'workPosts=async(tag,signal,family,photos)=>{if(tag==="rin_a")window.rinReads=(window.rinReads||0)+1;if(tag==="rin_c")window.fallbackPhotos=photos;if(family)window.loadedFamily=family;if(tag.includes("idol"))throw Error("API 요청 실패 (403)");return [{tags:["blue eyes"]},...photos?[{previewOnly:true,tags:["red hair"]}]:[]]},voyageQueries=null;'}));
       b.onLoad({filter:/storage[\\/]sound-store\.ts$/},()=>({contents:'export const loadSoundData=null;'}));
     }}]
   });
@@ -39,17 +48,18 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
       }
       window.reopen=()=>{
         if(sheet&&!sheet.querySelector('.body'))sheet.insertAdjacentHTML('beforeend','<div class="body"></div>');
-        const view=Picker.openWorks(root,{redraw(){},toast(msg){window.notice=msg;}}, {
-          scope:'chat',label:'이 채팅',changed(){if(sheet)view.dispose();}
+        window.view=Picker.openWorks(root,{redraw(){},toast(msg){window.notice=msg;}}, {
+          scope:'chat',label:'이 채팅',sessionId:'s',characterId:'bot',changed(){window.refresh=true;}
         },sheet);
       };
       window.reopen();
     },inSheet);
     assert.equal(await page.locator('dialog.on-person').count(),inSheet?0:1);
     const panel=page.locator('.on-person'),query=panel.getByRole('textbox');
-    const names=()=>panel.locator(inSheet?'.on-item > span:not(.on-picture)':'.on-item small').allTextContents();
+    const names=()=>panel.locator('.on-item small').allTextContents();
     await query.waitFor();
     assert.equal(await panel.locator('.on-series-chip').count(),0);
+    assert.equal(await panel.locator('.on-link-bot').count(),1,'작품 찾기 옆에 노트 연결 토글');
     assert.deepEqual(await names(),[]);
     await panel.getByText('작품 찾기',{exact:true}).click();
     const works=page.locator('dialog.on-popup:not(.on-person)');
@@ -121,6 +131,7 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
     await panel.locator('.on-series-chip').waitFor();
     await panel.locator('.on-photo').check();
     await panel.locator('.on-copy').check();
+    await panel.locator('.on-fill').check();
     await panel.locator('.on-apply').click();
     const ask=page.locator('.on-ask');
     const css=readFileSync('docs/ui-2.0-shell.html','utf8').split('<style>')[1].split('</style>')[0]+readFileSync('src/ui2/work-style.ts','utf8').split('`')[1];
@@ -142,12 +153,45 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
     assert(await ask.locator('footer').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight+1));
     assert.match(await ask.innerText(),/외형 · 의상 태그 없음/);
     await ask.locator('.fetch').click();
-    await panel.waitFor({state:'detached'});
+    const review=page.locator('.on-review');
+    await review.waitFor();
+    assert.equal(await review.locator('.photo-one').getAttribute('aria-pressed'),'true');
+    assert.equal(await review.locator('.ai-one').getAttribute('aria-pressed'),'true');
+    await review.locator('.photos').click();
+    assert.equal(await review.locator('.photo-one').getAttribute('aria-pressed'),'false');
+    await review.locator('.photo-one').click();
+    assert.equal(await page.evaluate(()=>window.ai),undefined);
+    await review.locator('.confirm').click();
+    await review.getByText('AI 보완됨').waitFor();
+    await review.locator('.review-open').click();
+    assert.equal(await review.locator('[name=attire]').inputValue(),'blue coat');
+    await review.locator('[name=attire]').fill('white coat');
+    await review.locator('.confirm').click();
+    await review.locator('.cancel').click();
+    await review.waitFor({state:'detached'});
+    assert.equal(await page.evaluate(()=>window.savedFields),undefined);
+    await panel.locator('.on-apply').click();
+    await review.locator('.confirm').click();
+    await page.waitForFunction(()=>window.refresh);
+    assert.equal(await page.evaluate(()=>window.ai),1);
+    assert.equal(await page.evaluate(()=>window.savedFields.attire),'white coat');
+    assert.equal(await panel.locator('.on-series-chip').count(),1);
+    assert.equal(await panel.locator('.on-pending .on-chip').count(),0);
     assert.equal(await page.evaluate(()=>window.savedPhoto),'image/png');
     assert.deepEqual(await page.evaluate(()=>window.picked),[['blue eyes']]);
     const firstReads=await page.evaluate(()=>window.rinReads);
-    await page.evaluate(()=>window.reopen());
+    await panel.locator('.on-link-bot').check();
+    await panel.locator('.on-link-chat').check();
+    await panel.getByText('전체 삭제 3').waitFor();
+    await panel.locator('.on-more').click();
+    assert.equal(await panel.locator('.on-more').getAttribute('aria-expanded'),'true');
+    await panel.locator('.on-clear-series').click();
+    assert.equal(await panel.locator('.on-series-chip').count(),0);
+    await page.evaluate(()=>{window.view.dispose();window.reopen();});
     await query.waitFor();
+    await panel.getByText('전체 삭제 3').waitFor();
+    for(const key of ['photo','copy','fill','link-bot','link-chat'])assert(await panel.locator('.on-'+key).isChecked());
+    await panel.locator('.on-clear-series').click();
     assert.equal(await panel.locator('.on-series-chip,.on-pending .on-chip').count(),0);
     await query.fill('린');
     await query.press('Enter');
@@ -169,7 +213,7 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
       await app.evaluate(()=>{
         window.lookups=0;
         window.SHELL_API={};
-        window.SHELL_HOOKS={mountCharacterWorks:sheet=>Picker.openWorks(document,SHELL_API,{scope:'chat',label:'이 채팅'},sheet)};
+        window.SHELL_HOOKS={mountCharacterWorks:sheet=>Picker.openWorks(document,SHELL_API,{scope:'chat',label:'이 채팅',changed(){}},sheet)};
       });
       await app.setContent(readFileSync('docs/ui-2.0-shell.html','utf8'));
       await app.addStyleTag({content:readFileSync('src/ui2/work-style.ts','utf8').split('`')[1]});
@@ -183,16 +227,19 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
       await app.locator('dialog .on-apply').click();
       await sheet.locator('#on-keyword').fill('린');
       assert.equal(await sheet.locator('.on-person-tile').count(),1);
-      assert(await sheet.locator('.on-copy').isDisabled());
+      const shape=()=>sheet.locator('.on-person-tile').evaluate(tile=>[tile.offsetWidth,tile.offsetHeight,getComputedStyle(tile.parentElement).gridTemplateColumns]);
+      const firstShape=await shape();
+      assert.equal(await app.evaluate(()=>window.photoReads),undefined);
       await sheet.locator('.on-photo').check();
       await sheet.locator('.on-copy').check();
       await sheet.locator('.on-fill').check();
       await sheet.locator('img.on-picture').waitFor();
-      assert.equal(await sheet.locator('.on-tools label').first().innerText(),'사진으로 미리보기');
+      assert.deepEqual(await shape(),firstShape);
+      assert.equal(await sheet.locator('.on-tools:not(.on-links) label').first().innerText(),'사진으로 미리보기');
       assert.deepEqual(await app.evaluate(()=>window.loadedFamily),{base:'rin_a',variants:['rin_a_(goth)','rin_a_(idol)']});
       for(const width of [320,390,1024]){
         await app.setViewportSize({width,height:650});
-        const controls=await sheet.locator('.on-tools input').evaluateAll(inputs=>inputs.map(el=>{
+        const controls=await sheet.locator('.on-tools:not(.on-links) input').evaluateAll(inputs=>inputs.map(el=>{
           const r=el.getBoundingClientRect(),label=el.closest('label');
           return r.height>=38&&r.width>=76&&label.scrollWidth<=label.clientWidth+1&&r.right<=innerWidth+1;
         }));
@@ -237,12 +284,12 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
       assert.equal(await sheet.locator('.on-hanger span').textContent(),'2/3');
       await sheet.locator('.on-pending .on-chip').click();
       await sheet.locator('.on-photo').uncheck();
-      assert(await sheet.locator('.on-copy').isDisabled());
-      assert.equal(await sheet.locator('.on-copy').isChecked(),false);
+      assert.equal(await sheet.locator('img.on-picture').count(),0);
+      assert.equal(await sheet.locator('.on-copy').isChecked(),true);
       assert(await sheet.locator('.on-fill').isChecked());
       await sheet.locator('#on-keyword').fill('rin a goth');
       await sheet.locator('.on-search').click();
-      await sheet.locator('.on-item[title="rin_a_(goth)"]').waitFor();
+      await sheet.locator('.on-item[data-preview="rin_a_(goth)"]').waitFor();
       await sheet.locator('.on-hanger').click();
       assert.equal(await closet.locator('.item[aria-label="goth"]').getAttribute('aria-pressed'),'true');
       await closet.getByText('전체 선택',{exact:true}).click();
@@ -268,6 +315,27 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
         assert.equal(await sheet.locator('.on-item[aria-pressed=true]').count(),1);
         assert.deepEqual(await sheet.locator('.on-main .body').evaluate(el=>[el.scrollTop,window.lookups]),before);
       }
+      await sheet.locator('.on-reset').click();
+      await sheet.locator('.on-select').click();
+      await app.locator('dialog [data-key=c]').click();
+      await app.locator('dialog .on-apply').click();
+      await sheet.locator('[data-filter=c]').click();
+      await sheet.locator('.on-item[data-key=rin_c]').click();
+      const lastReads=await app.evaluate(()=>window.photoReads);
+      await sheet.locator('.on-apply').click();
+      await app.locator('.on-ask .skip').click();
+      const confirm=app.locator('.on-review');
+      await confirm.locator('.ai').click();
+      assert.equal(await app.evaluate(()=>window.photoReads),lastReads);
+      assert.equal(await confirm.locator('.confirm').textContent(),'1명 추가');
+      for(const width of [320,390,1100]){
+        await app.setViewportSize({width,height:620});
+        assert(await confirm.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.querySelector('.body').clientHeight>=120));
+      }
+      await confirm.locator('.confirm').click();
+      await app.waitForFunction(()=>window.savedPhoto==='image/png');
+      assert.equal(await app.evaluate(()=>window.fallbackPhotos),true);
+      assert.equal(await sheet.locator('.on-series-chip').count(),2);
     }
   }finally{await browser.close();}
 });
