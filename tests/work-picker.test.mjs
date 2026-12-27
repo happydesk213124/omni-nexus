@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+import { chromium } from 'playwright';
+
+test('원작 캐릭터 검색은 노트 작품을 칩으로 좁히고 검색 사이에 선택을 유지한다', async () => {
+  const bundle = await build({
+    entryPoints:['src/ui2/work-picker.ts'], bundle:true, write:false, format:'iife', globalName:'Picker',
+    plugins:[{name:'picker-fixtures',setup(b){
+      b.onLoad({filter:/storage[\\/]works\.ts$/},()=>({contents:
+        'export const worksReady=async()=>true,workIndex=async()=>[["a","첫 작품",1,0,0],["b","둘째",1,0,0],["c","셋째",1,0,0]],'+
+        'workPeople=async()=>[["rin_a","a","린","","",3],["rin_b","b","린","","",2],["rin_c","c","린","","",1]],'+
+        'installWorks=null,removeWorks=null,vectorBlock=null,likelyShards=null;'}));
+      b.onLoad({filter:/services[\\/]work-cast\.ts$/},()=>({contents:
+        'export const originalWorks=async()=>["a","b"],useAutoWorks=null,setAutoWorks=null;'}));
+      b.onLoad({filter:/services[\\/]work-import\.ts$/},()=>({contents:'export const importWorks=null;'}));
+      b.onLoad({filter:/providers[\\/]works\.ts$/},()=>({contents:'export const workPortrait=null,voyageQueries=null;'}));
+      b.onLoad({filter:/storage[\\/]sound-store\.ts$/},()=>({contents:'export const loadSoundData=null;'}));
+    }}]
+  });
+  const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
+  try{
+    const page=await browser.newPage();
+    page.setDefaultTimeout(4000);
+    await page.addScriptTag({content:bundle.outputFiles[0].text});
+    await page.evaluate(()=>{
+      const root=document.body.attachShadow({mode:'open'});
+      root.innerHTML='<div class="u2body"></div>';
+      Picker.openWorks(root,{}, {scope:'chat',session:'one',bot:'test',label:'이 채팅'});
+    });
+    const panel=page.locator('.on-person'),query=panel.getByRole('textbox');
+    const names=()=>panel.locator('.on-item small').allTextContents();
+    await panel.locator('[data-key=rin_b]').waitFor();
+    assert.equal(await query.count(),1);
+    await query.fill('린');
+    await panel.locator('[data-filter=a]').click();
+    await panel.locator('[data-key=rin_a]').click();
+    assert.deepEqual(await names(),['rin_a']);
+    await panel.locator('[data-filter=a]').click();
+    await panel.locator('[data-key=rin_b]').waitFor();
+    assert.deepEqual(await names(),['rin_a','rin_b']);
+    await panel.getByText('작품 찾기',{exact:true}).click();
+    const picker=page.locator('.on-popup:not(.on-person)');
+    await picker.locator('[data-key=c]').click();
+    await picker.locator('.on-apply').click();
+    await panel.locator('[data-key=rin_c]').waitFor();
+    assert.equal(await query.inputValue(),'린');
+    for(const tag of ['a','b','c'])await panel.locator('[data-remove='+tag+']').click();
+    await panel.locator('[data-key=rin_a][aria-pressed=true]').waitFor();
+    assert.deepEqual(await names(),['rin_a','rin_b','rin_c']);
+    assert.match(await panel.locator('.on-series').textContent(),/정확한 작품 태그.*작품 찾기/);
+    await panel.locator('.on-clear').click();
+    assert.deepEqual(await names(),[]);
+    assert.equal(await panel.locator('.on-pending [data-key=rin_a]').count(),1);
+  }finally{await browser.close();}
+});

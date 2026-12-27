@@ -38,6 +38,14 @@ export const workStyle = `
 .on-popup::backdrop { background:rgba(0,0,0,.42); }
 .sheet.on-popup .body { flex:1 1 0; min-height:0; overscroll-behavior:contain; padding-bottom:14px; }
 .on-popup .on-work { padding:2px 16px 12px; flex:none; }
+.on-person .on-work {grid-template-columns:minmax(0,1fr)}
+.on-series {display:flex;align-items:center;gap:6px;flex:1;min-width:0;height:44px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent;color:var(--mute);font-size:var(--f-s);line-height:1.35;word-break:keep-all}
+.on-series-chip,.on-series>.on-chip {display:flex;align-items:center;flex:none;border-radius:var(--r-ctl);background:var(--panel-2);color:var(--text);white-space:nowrap}
+.on-series button {font-size:inherit;height:34px;border-radius:var(--r-ctl)}
+.on-series-name {max-width:calc(100cqi - 140px);text-overflow:ellipsis;white-space:nowrap;overflow:hidden;padding:0 4px 0 10px}
+.on-series [data-remove] {width:32px;display:grid;place-items:center;color:var(--mute)}
+.on-series-chip:only-child,.on-series-chip:has([aria-pressed=true]),.on-series>.on-chip[aria-pressed=true] {background:var(--accent-soft);color:var(--accent-text)}
+.on-series button:hover {color:var(--accent-text)}
 .on-popup .on-work .btn.pri { width:42px; height:42px; padding:0; }
 .on-popup .on-work .btn.pri svg {display:block;}
 .on-popup .on-empty { margin:auto; text-align:center; padding:12px; color:var(--mute); font-size:var(--f-m); line-height:1.65; }

@@ -1,6 +1,6 @@
 import type { Ui } from './sheets';
-import { terms, titleOf, type Work, type Person } from '../domain/character/works';
-import { installWorks, worksReady, removeWorks } from '../storage/works';
+import { titleOf, type Work, type Person } from '../domain/character/works';
+import { installWorks, worksReady, removeWorks, workIndex } from '../storage/works';
 import { originalWorks, useAutoWorks, setAutoWorks } from '../services/work-cast';
 import { searchWorks, searchPeople } from '../services/work-search';
 import { importWorks } from '../services/work-import';
@@ -29,8 +29,8 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options){
   popup.innerHTML='<header><b>'+title+'</b><button class="on-setup">작품 DB</button><button class="x" aria-label="닫기">'+icon('x')+'</button></header>'+
     '<div class="on-config"><p>작품 DB를 확인하고 있어요.</p></div>'+
     '<div class="on-main" hidden><div class="on-work">'+
-    (people?field('on-series','작품 태그 · 비우면 전체','<button class="btn on-select">작품 찾기</button>'):'')+
-    field('on-keyword',people?'이름 또는 원작 태그 · 쉼표로 구분':'작품명 또는 영문 태그','<button class="btn pri on-search" aria-label="검색">'+icon('search')+'</button>')+'</div>'+
+    (people?'<div class="on-line"><div class="on-series" role="group" aria-label="검색할 작품"></div><button class="btn on-select">작품 찾기</button></div>':'')+
+    field('on-keyword',people?'캐릭터 이름 또는 태그 · 쉼표로 구분':'작품명 또는 영문 태그','<button class="btn pri on-search" aria-label="검색">'+icon('search')+'</button>')+'</div>'+
     (people?'<div class="on-tools"><label title="화면에 보이는 태그만 Safebooru에 보내요"><input type="checkbox" class="on-photo">단보루 미리보기</label>'+
       '<label><input type="checkbox" class="on-copy" disabled>사진도 저장</label><label title="외형 모델에 선택한 캐릭터 태그를 보내요"><input type="checkbox" class="on-fill">AI로 빈칸 보완</label></div>':'')+
     '<div class="on-selection"><b></b><div class="on-pending"></div></div><div class="on-hint" role="status"></div>'+
@@ -38,7 +38,9 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options){
   const find=<T extends HTMLElement=HTMLElement>(s:string)=>popup.querySelector<T>(s)!;
   const input=(s:string)=>find<HTMLInputElement>(s);
   const main=find('.on-main'),config=find('.on-config'),setup=find<HTMLButtonElement>('.on-setup');
-  const keyword=input('#on-keyword'),series=input('#on-series'),photo=input('.on-photo'),copy=input('.on-copy');
+  const keyword=input('#on-keyword'),photo=input('.on-photo'),copy=input('.on-copy');
+  const series=new Set<string>(),titles=new Map<string,string>();
+  let activeSeries='';
   const body=find('.body'),hint=find('.on-hint'),apply=find<HTMLButtonElement>('.on-apply');
   const chosen=new Set('chosen' in opts?opts.chosen:[]);
   const selected=new Map<string,Row>(),pics=new Map<string,Blob>(),urls=new Map<string,string>();
@@ -162,12 +164,38 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options){
     request.abort();observer?.disconnect();request=new AbortController();
     return request.signal;
   }
+  function showSeries(){
+    const rail=find('.on-series');
+    const all=series.size>1?'<button class="on-chip" data-filter="" aria-pressed="'+!activeSeries+'">전체</button>':'';
+    rail.innerHTML=all+[...series].map(tag=>{
+      const key=esc(tag),name=esc(titles.get(tag)||tag);
+      const filter=series.size===1?'<span class="on-series-name" title="'+key+'">'+name+'</span>':
+        '<button class="on-series-name" data-filter="'+key+'" title="'+key+'" aria-pressed="'+(activeSeries===tag)+'">'+name+'</button>';
+      return '<span class="on-series-chip">'+filter+
+        '<button data-remove="'+key+'" aria-label="'+name+' 검색에서 제외" title="이 창에서만 제외">'+icon('x')+'</button></span>';
+    }).join('')||'<span>정확한 작품 태그는 ‘작품 찾기’로</span>';
+  }
+  async function refreshSeries(revealLast=false){
+    showSeries();
+    if(!series.size)return;
+    try{
+      for(const row of await workIndex())if(series.has(row[0]))titles.set(row[0],label(row));
+      if(!popup.open)return;
+      showSeries();
+      if(revealLast){
+        const rail=find('.on-series');rail.scrollLeft=rail.scrollWidth;
+      }
+    }catch{ /* Keep the exact tags visible. search() reports DB errors. */ }
+  }
   async function search(){
     if(busy||!ready||main.hidden)return;
     const signal=stop();
     progress('검색 중…');body.innerHTML='';results=[];
     try{
-      const found=people?{rows:await searchPeople(terms(series.value),keyword.value,signal,progress),notice:'선택한 의상 태그를 JEV로 분류해요. 연결이 없으면 기기에서 분류해요.'}:await searchWorks(keyword.value,signal);
+      if(people&&!series.size&&!keyword.value.trim()){
+        progress('이름만 검색하면 모든 작품에서 찾아요.');update();return;
+      }
+      const found=people?{rows:await searchPeople(activeSeries?[activeSeries]:[...series],keyword.value,signal,progress),notice:'선택한 의상 태그를 JEV로 분류해요. 연결이 없으면 기기에서 분류해요.'}:await searchWorks(keyword.value,signal);
       if(signal.aborted)return;
       results=found.rows;progress(found.notice);render();update();
     }catch(e){if(!signal.aborted)progress((e as Error).message);}
@@ -178,13 +206,31 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options){
   }
   for(const el of popup.querySelectorAll<HTMLInputElement>('.on-input input')){
     el.oninput=()=>{(el.nextElementSibling as HTMLElement).hidden=!el.value;};
-    (el.nextElementSibling as HTMLElement).onclick=()=>{setText(el,'');el.focus();};
+    (el.nextElementSibling as HTMLElement).onclick=()=>{setText(el,'');el.focus();void search();};
     el.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();void search();}};
   }
   if('scope' in opts){
     photo.onchange=()=>{stop();copy.disabled=!photo.checked;if(!photo.checked)copy.checked=false;if(results.length)render();else void search();};
-    find('.on-select').onclick=()=>openWorks(root,ui,{text:series.value,chosen:[],save:async tags=>{
-      setText(series,tags.join(', '));void search();return true;
+    find('.on-series').onclick=e=>{
+      const button=(e.target as Element).closest('button');
+      if(!button)return;
+      const {filter,remove}=button.dataset;
+      if(remove){
+        series.delete(remove);
+        if(activeSeries===remove||series.size<2)activeSeries='';
+        showSeries();
+      }else if(filter!==undefined&&series.size>1){
+        if(!filter&&!activeSeries)return;
+        activeSeries=activeSeries===filter?'':filter;
+        for(const el of popup.querySelectorAll<HTMLElement>('[data-filter]'))
+          el.setAttribute('aria-pressed',String(el.dataset.filter===activeSeries));
+      }else return;
+      void search();
+    };
+    find('.on-select').onclick=()=>openWorks(root,ui,{text:'',chosen:[...series],save:async tags=>{
+      for(const tag of tags)series.add(tag);
+      activeSeries='';void refreshSeries(true);
+      void search();return true;
     }});
   }else setText(keyword,opts.text);
   apply.onclick=async()=>{
@@ -240,14 +286,17 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options){
   }
   function show(){
     main.hidden=false;config.hidden=true;setup.disabled=false;setup.textContent='작품 DB';
-    if(popup.open&&!busy)void search();
+    if(popup.open&&!busy){
+      if(people)void refreshSeries();
+      void search();
+    }
   }
   setup.disabled=true;
   setup.onclick=()=>{if(main.hidden)show();else void settings();};
   root.querySelector('.u2body')!.append(popup);
   popup.showModal();update();
   void (async()=>{
-    if('scope' in opts)setText(series,(await originalWorks(opts.session,opts.bot)).join(', '));
+    if('scope' in opts)for(const tag of await originalWorks(opts.session,opts.bot))series.add(tag);
     ready=await worksReady();if(!popup.open)return;
     if(ready)show();else await settings();
   })().catch(e=>{config.textContent=(e as Error).message;});
