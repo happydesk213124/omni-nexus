@@ -627,7 +627,7 @@ export function workEditor(){
   const record=current(),scope=editing.scope,index=at;
   if(!record)return;
   return {
-    name:record.name,session:sessionOf(scope),bot:botOf(scope),scope:scopeId(scope),
+    name:record.name,scope:scopeId(scope),
     async apply(original:string,fields:Record<string,string>){
       const latest=current();
       if(!latest||latest.id!==record.id||editing.scope!==scope||at!==index)throw Error('편집 중인 캐릭터나 코스튬이 바뀌었어요.');

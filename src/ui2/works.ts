@@ -114,13 +114,13 @@ export function openCharacterWorks(root:ShadowRoot,ui:Ui,editing=false,panel?:HT
     openWorks(root,ui,{...target,editor:target,label:target.name,changed:()=>{}});
     return;
   }
-  const {scope,characterId,sessionId,label}=listPlace();
+  const {scope,label}=listPlace();
   if(!scope){
     if(panel)panel.querySelector<HTMLElement>('.body')!.textContent='저장할 채팅이나 봇을 먼저 선택하세요.';
     else ui.toast('저장할 채팅이나 봇을 먼저 선택하세요.');
     return;
   }
-  return openWorks(root,ui,{scope,bot:characterId,session:sessionId,label,changed:async()=>{
+  return openWorks(root,ui,{scope,label,changed:async()=>{
     await rosterChanged(scope);
     ui.closeLayer('sheet');
   }},panel);

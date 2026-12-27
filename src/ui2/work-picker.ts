@@ -2,16 +2,15 @@ import type { Ui } from './sheets';
 import { titleOf, type Work, type Person } from '../domain/character/works';
 import { packTitles } from '../storage/work-packs';
 import { installWorks, worksReady, removeWorks, workIndex } from '../storage/works';
-import { originalWorks, useAutoWorks, setAutoWorks } from '../services/work-cast';
+import { useAutoWorks, setAutoWorks, useAutoPosts, setAutoPosts } from '../services/work-cast';
 import { searchWorks, searchPeople } from '../services/work-search';
 import { importWorks,importFields } from '../services/work-import';
 import { hasNames,installNames,removeNames } from '../storage/work-names';
 import { missingFields,storedLooks } from '../domain/character/work-fields';
-import { useAutoPosts,setAutoPosts } from '../services/work-cast';
 import { workPortrait,workPosts,type WorkPost } from '../providers/works';
 
 type Options={text:string;chosen:string[];save:(tags:string[])=>Promise<boolean>}|
-  {scope:string;session:string;bot:string;label:string;editor?:{name:string;apply:(original:string,fields:Record<string,string>)=>Promise<void>};changed:()=>unknown};
+  {scope:string;label:string;editor?:{name:string;apply:(original:string,fields:Record<string,string>)=>Promise<void>};changed:()=>unknown};
 export const esc=(v:string)=>v.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const paths={x:'M6 6l12 12M18 6L6 18',chev:'m9 5 7 7-7 7',search:'M20 20l-5-5M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0',check:'m4 12 5 5L20 6'};
 export function icon(name:keyof typeof paths){
@@ -68,6 +67,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
   const input=(s:string)=>find<HTMLInputElement>(s);
   const main=find('.on-main'),config=find('.on-config'),setup=find<HTMLButtonElement>('.on-setup');
   const keyword=input('#on-keyword'),photo=input('.on-photo'),copy=input('.on-copy');
+  // Manual filters live only for this picker. Only automatic cast matching uses note works.
   const series=new Set<string>(),titles=new Map<string,string>();
   let activeSeries='';
   const body=find('.body'),hint=find('.on-hint'),apply=find<HTMLButtonElement>('.on-apply');
@@ -254,7 +254,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
     progress('검색 중…');body.innerHTML='';results=[];
     try{
       if(people&&!series.size&&!keyword.value.trim()){
-        progress('이름만 검색하면 모든 작품에서 찾아요.');update();return;
+        progress('작품은 이 창에서만 골라요. 이름만 검색하면 모든 작품에서 찾아요.');update();return;
       }
       let notice=editor?'원작 태그와 불러온 항목만 바꿔요. 이름과 나머지 칸은 유지해요.':'';
       const found=people?{rows:await searchPeople(activeSeries?[activeSeries]:[...series],keyword.value,signal,progress,s=>{notice=s;}),notice}:await searchWorks(keyword.value,signal);
@@ -409,9 +409,6 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
     dialog!.showModal();
   }
   update();
-  void (async()=>{
-    if('scope' in opts)for(const tag of await originalWorks(opts.session,opts.bot))series.add(tag);
-    if(isOpen())await prepare();
-  })().catch(e=>{config.textContent=(e as Error).message;});
+  void prepare().catch(e=>{config.textContent=(e as Error).message;});
   return {dispose,busy:()=>busy};
 }

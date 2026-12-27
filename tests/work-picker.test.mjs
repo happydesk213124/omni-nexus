@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
 
-for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')+' 원작 캐릭터 검색은 노트 작품을 칩으로 좁히고 검색 사이에 선택을 유지한다', async () => {
+for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')+' 원작 검색은 노트와 분리하고 창을 닫을 때까지 작품과 인물 선택을 유지한다', async () => {
   const bundle = await build({
     entryPoints:['src/ui2/work-picker.ts'], bundle:true, write:false, format:'iife', globalName:'Picker',
     plugins:[{name:'picker-fixtures',setup(b){
@@ -32,13 +32,24 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
         sheet.innerHTML='<header><button data-close="sheet">닫기</button></header><div class="body"></div>';
         root.querySelector('.u2body').append(sheet);
       }
-      const view=Picker.openWorks(root,{redraw(){},toast(){}}, {
-        scope:'chat',session:'one',bot:'test',label:'이 채팅',changed(){if(sheet)view.dispose();}
-      },sheet);
+      window.reopen=()=>{
+        if(sheet&&!sheet.querySelector('.body'))sheet.insertAdjacentHTML('beforeend','<div class="body"></div>');
+        const view=Picker.openWorks(root,{redraw(){},toast(){}}, {
+          scope:'chat',label:'이 채팅',changed(){if(sheet)view.dispose();}
+        },sheet);
+      };
+      window.reopen();
     },inSheet);
     assert.equal(await page.locator('dialog.on-person').count(),inSheet?0:1);
     const panel=page.locator('.on-person'),query=panel.getByRole('textbox');
     const names=()=>panel.locator(inSheet?'.on-item > span:not(.on-picture)':'.on-item small').allTextContents();
+    await query.waitFor();
+    assert.equal(await panel.locator('.on-series-chip').count(),0);
+    assert.deepEqual(await names(),[]);
+    await panel.getByText('작품 찾기',{exact:true}).click();
+    const works=page.locator('dialog.on-popup:not(.on-person)');
+    for(const key of ['a','b'])await works.locator('[data-key='+key+']').click();
+    await works.locator('.on-apply').click();
     await panel.locator('[data-key=rin_b]').waitFor();
     assert.equal(await query.count(),1);
     await query.fill('린');
@@ -49,9 +60,8 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
     await panel.locator('[data-key=rin_b]').waitFor();
     assert.deepEqual(await names(),['rin_a','rin_b']);
     await panel.getByText('작품 찾기',{exact:true}).click();
-    const picker=page.locator('dialog.on-popup:not(.on-person)');
-    await picker.locator('[data-key=c]').click();
-    await picker.locator('.on-apply').click();
+    await works.locator('[data-key=c]').click();
+    await works.locator('.on-apply').click();
     await panel.locator('[data-key=rin_c]').waitFor();
     assert.equal(await query.inputValue(),'린');
     for(const tag of ['a','b','c'])await panel.locator('[data-remove='+tag+']').click();
@@ -61,6 +71,10 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
     await panel.locator('.on-clear').click();
     assert.deepEqual(await names(),[]);
     assert.equal(await panel.locator('.on-pending [data-key=rin_a]').count(),1);
+    await panel.getByText('작품 찾기',{exact:true}).click();
+    await works.locator('[data-key=c]').click();
+    await works.locator('.on-apply').click();
+    await panel.locator('.on-series-chip').waitFor();
     await panel.locator('.on-apply').click();
     const ask=page.locator('.on-ask');
     const css=readFileSync('docs/ui-2.0-shell.html','utf8').split('<style>')[1].split('</style>')[0]+readFileSync('src/ui2/work-style.ts','utf8').split('`')[1];
@@ -84,5 +98,8 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
     await ask.locator('.fetch').click();
     await panel.waitFor({state:'detached'});
     assert.deepEqual(await page.evaluate(()=>window.picked),[['blue eyes']]);
+    await page.evaluate(()=>window.reopen());
+    await query.waitFor();
+    assert.equal(await panel.locator('.on-series-chip,.on-pending .on-chip').count(),0);
   }finally{await browser.close();}
 });
