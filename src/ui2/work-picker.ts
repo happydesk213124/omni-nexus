@@ -1,3 +1,5 @@
+import { previewQueue } from './work-previews';
+import { workPool } from '../core/util/work-pool';
 import type { Ui } from './sheets';
 import { titleOf, type Work, type Person } from '../domain/character/works';
 import { loadWorkAccess, saveWorkAccess } from '../storage/work-local';
@@ -88,9 +90,9 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
     (people?'<div class="on-line"><div class="on-series" role="group" aria-label="검색할 작품"></div><button class="btn on-select">작품 찾기</button></div>':'')+
     field('on-keyword',people?'캐릭터 이름 또는 태그 · 쉼표로 구분':'작품명 또는 영문 태그','<button class="btn pri on-search" aria-label="검색">'+icon('search')+'</button>')+'</div>'+
     (people?'<div class="on-tools" role="group" aria-label="가져오기 옵션">'+
-      '<label class="btn" title="선택한 사이트에 화면에 보이는 캐릭터 태그만 보내요"><input type="checkbox" class="on-photo"><span><span class="on-site"></span>미리보기</span></label>'+
-      '<label class="btn" title="미리보기를 켜면 사진도 저장할 수 있어요"><input type="checkbox" class="on-copy" disabled>사진도 저장</label>'+
-      '<label class="btn" title="외형 모델에 선택한 캐릭터 태그를 보내요"><input type="checkbox" class="on-fill"><span>AI<span class="on-long">로 빈칸</span> 보완</span></label></div>':'')+
+      '<label class="qtog" title="선택한 사이트에 화면에 보이는 캐릭터 태그만 보내요"><input type="checkbox" class="on-photo"><span>사진으로 미리보기</span></label>'+
+      '<label class="qtog" title="미리보기를 켜면 사진도 저장할 수 있어요"><input type="checkbox" class="on-copy" disabled>사진도 저장</label>'+
+      '<label class="qtog" title="외형 모델에 선택한 캐릭터 태그를 보내요"><input type="checkbox" class="on-fill"><span>AI로 빈칸 보완</span></label></div>':'')+
     '<div class="on-selection">'+(editor?'<b></b>':'<button class="btn sm on-reset" title="모든 검색에서 고른 항목을 비워요" disabled>선택 0</button>')+
     '<div class="on-pending"></div>'+(editor?'':'<button class="btn sm on-all" title="현재 검색 결과에만 적용해요" disabled>전체 선택</button>')+
     '</div><div class="on-hint" role="status"></div>'+
@@ -159,7 +161,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
   async function posts(tag:string,signal:AbortSignal){
     const cached=metadata.get(tag);
     if(cached)return cached;
-    const data=await workPosts(tag,signal,families.get(tag));
+    const data=await workPosts(tag,signal,families.get(tag),photo.checked);
     signal.throwIfAborted();
     metadata.set(tag,data);
     if(metadata.size>64)for(const key of metadata.keys()){
@@ -246,7 +248,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
     if(!results.length){grid.outerHTML='<div class="on-empty">검색 결과가 없어요. 다른 이름으로 찾아보세요.</div>';return;}
     let count=0;
     const more=document.createElement('button');more.className='btn';more.textContent='더 보기';
-    const pending=new Set<HTMLElement>(),visible=new Set<HTMLElement>();
+    const visible=new Set<HTMLElement>();
     const displayed=new Map<string,HTMLElement>();
     // Offscreen images retain decoded pixels even when the list scrolls out of view.
     function trimPreviews(){
@@ -264,34 +266,23 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
       }
     }
     const signal=request.signal;
-    let fetching=false;
-    async function fetchImages(){
-      if(fetching)return;
-      fetching=true;
-      try{
-        for(const tile of pending){
-          pending.delete(tile);
-          if(signal.aborted||!photo.checked)break;
-          const tag=tile.dataset.preview!;
-          const cached=urls.has(tag);
-          let status='미리보기 없음';
-          if(!cached){
-            const group=groups.get(tile.dataset.key!);
-            if(group)remember(group);
-            const blob=pics.get(tag)??await posts(tag,signal).then(rows=>workPortrait(rows,signal)).catch(e=>{status=previewError(e);return null;});
-            if(signal.aborted||!photo.checked)break;
-            if(blob){pics.set(tag,blob);urls.set(tag,URL.createObjectURL(blob));}
-          }
-          const url=urls.get(tag),slot=tile.querySelector<HTMLElement>('.on-picture')!;
-          if(url){
-            const img=new Image();img.className='on-picture';img.alt='';img.src=url;slot.replaceWith(img);
-            displayed.set(tag,tile);
-            if(observer)trimPreviews();
-          }else{slot.textContent=status;observer?.unobserve(tile);visible.delete(tile);}
-          if(!cached)await new Promise(resolve=>setTimeout(resolve,500));
-        }
-      }finally{fetching=false;}
-    }
+    const previews=previewQueue(signal,async(tile,task)=>{
+      const tag=tile.dataset.preview!;
+      let status='미리보기 없음';
+      if(!urls.has(tag)){
+        const group=groups.get(tile.dataset.key!);
+        if(group)remember(group);
+        const blob=pics.get(tag)??await posts(tag,task).then(rows=>workPortrait(rows,task)).catch(e=>{status=previewError(e);return null;});
+        if(task.aborted)return;
+        if(blob){pics.set(tag,blob);urls.set(tag,URL.createObjectURL(blob));}
+      }
+      const url=urls.get(tag),slot=tile.querySelector<HTMLElement>('.on-picture')!;
+      if(url){
+        const img=new Image();img.className='on-picture';img.alt='';img.src=url;slot.replaceWith(img);
+        displayed.set(tag,tile);
+        if(observer)trimPreviews();
+      }else{slot.textContent=status;observer?.unobserve(tile);visible.delete(tile);}
+    });
     if(typeof IntersectionObserver!=='undefined')observer=new IntersectionObserver(entries=>{
       if(signal.aborted)return;
       for(const entry of entries){
@@ -299,10 +290,9 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
         if(tile===more){if(entry.isIntersecting)append();continue;}
         if(entry.isIntersecting){
           visible.add(tile);
-          if(!displayed.has(tile.dataset.preview!))pending.add(tile);
-        }else{visible.delete(tile);pending.delete(tile);}
+          if(!displayed.has(tile.dataset.preview!))previews.show(tile);
+        }else{visible.delete(tile);previews.hide(tile);}
       }
-      void fetchImages();
     },{root:body,rootMargin:'100px'});
     function append(){
       observer?.unobserve(more);
@@ -340,11 +330,10 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
         grid.append(group?withWorkTools(tile,group,()=>closet(group),s=>ui.toast(s)):tile);
         if(group)badge(tile);
         if(people&&photo.checked){
-          if(observer)observer.observe(tile);else pending.add(tile);
+          if(observer)observer.observe(tile);else previews.show(tile);
         }
       }
       if(count<results.length){body.append(more);observer?.observe(more);}else more.remove();
-      if(!observer)void fetchImages();
     }
     more.onclick=append;append();
   }
@@ -408,6 +397,9 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
   }
   if('scope' in opts){
     if(editor)setText(keyword,editor.name);
+    find('.on-tools').onchange=()=>{
+      for(const el of popup.querySelectorAll<HTMLInputElement>('.on-tools input'))el.parentElement!.classList.toggle('on',el.checked);
+    };
     photo.onchange=()=>{stop();copy.disabled=!photo.checked;if(!photo.checked)copy.checked=false;if(results.length)render();else void search();};
     find('.on-series').onclick=e=>{
       const button=(e.target as Element).closest('button');
@@ -440,10 +432,13 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
         const useTags=await askPostTags(root,rows,!!editor,new Set([...extras.values()].flat().map(p=>p[0])));
         if(useTags===null){lock(false);render();return;}
         const pictures=new Map<string,Blob>();
-        if(copy.checked)for(const p of rows){
-          progress('선택한 사진 확인 중 · '+titleOf(p));
-          const pic=pics.get(p[0])||await posts(p[0],signal).then(data=>workPortrait(data,signal)).catch(()=>null);
-          if(pic)pictures.set(p[0],pic);
+        if(copy.checked){
+          const check=workPool(4);
+          await Promise.all(rows.map(p=>check(async()=>{
+            progress('선택한 사진 확인 중 · '+titleOf(p));
+            const pic=pics.get(p[0])||await posts(p[0],signal).then(data=>workPortrait(data,signal)).catch(()=>null);
+            if(pic)pictures.set(p[0],pic);
+          })));
         }
         const options={pictures,fill:input('.on-fill').checked,signal,progress,fetchTags:useTags?
           async(tag:string)=>(await posts(tag,signal)).filter(post=>!post.previewOnly).map(post=>post.tags):undefined};
@@ -466,7 +461,6 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
       if(people){
         await loadWorkAccess();
         if(!isOpen())return;
-        find('.on-site').textContent=siteName()+' ';
       }
       if(!await worksReady())await packTitles(s=>{if(isOpen())config.firstElementChild!.textContent=s;});
       if(!isOpen())return;
@@ -503,7 +497,6 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
     suspended=false;
     panel.querySelector('.body')!.replaceWith(popup);
     if(site!==siteName()){
-      find('.on-site').textContent=siteName()+' ';
       metadata.clear();pics.clear();
       for(const url of urls.values())URL.revokeObjectURL(url);
       urls.clear();

@@ -14,10 +14,10 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
         'installWorks=null,removeWorks=null,vectorBlock=null,likelyShards=null;'}));
       b.onLoad({filter:/services[\\/]work-cast\.ts$/},()=>({contents:
         'export const originalWorks=async()=>["a","b"],useAutoWorks=null,setAutoWorks=null,useAutoPosts=null,setAutoPosts=null;'}));
-      b.onLoad({filter:/services[\\/]work-import\.ts$/},()=>({contents:'export const importFields=null,importWorks=async(s,r,o)=>{window.picked=await o.fetchTags(r[0][0]);return "ok";};'}));
+      b.onLoad({filter:/services[\\/]work-import\.ts$/},()=>({contents:'export const importFields=null,importWorks=async(s,r,o)=>{window.savedPhoto=o.pictures.get(r[0][0])?.type;window.picked=await o.fetchTags(r[0][0]);return "ok";};'}));
       b.onLoad({filter:/providers[\\/]works\.ts$/},()=>({contents:
         'export const workPortrait=async()=>new Blob([Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aFW0AAAAASUVORK5CYII="),c=>c.charCodeAt(0))],{type:"image/png"}),'+
-        'workPosts=async(tag,signal,family)=>{if(family)window.loadedFamily=family;if(tag.includes("idol"))throw Error("API 요청 실패 (403)");return [{tags:["blue eyes"]}]},voyageQueries=null;'}));
+        'workPosts=async(tag,signal,family,photos)=>{if(family)window.loadedFamily=family;if(tag.includes("idol"))throw Error("API 요청 실패 (403)");return [{tags:["blue eyes"]},...photos?[{previewOnly:true,tags:["red hair"]}]:[]]},voyageQueries=null;'}));
       b.onLoad({filter:/storage[\\/]sound-store\.ts$/},()=>({contents:'export const loadSoundData=null;'}));
     }}]
   });
@@ -119,6 +119,8 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
     await works.locator('[data-key=c]').click();
     await works.locator('.on-apply').click();
     await panel.locator('.on-series-chip').waitFor();
+    await panel.locator('.on-photo').check();
+    await panel.locator('.on-copy').check();
     await panel.locator('.on-apply').click();
     const ask=page.locator('.on-ask');
     const css=readFileSync('docs/ui-2.0-shell.html','utf8').split('<style>')[1].split('</style>')[0]+readFileSync('src/ui2/work-style.ts','utf8').split('`')[1];
@@ -141,6 +143,7 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
     assert.match(await ask.innerText(),/외형 · 의상 태그 없음/);
     await ask.locator('.fetch').click();
     await panel.waitFor({state:'detached'});
+    assert.equal(await page.evaluate(()=>window.savedPhoto),'image/png');
     assert.deepEqual(await page.evaluate(()=>window.picked),[['blue eyes']]);
     await page.evaluate(()=>window.reopen());
     await query.waitFor();
@@ -181,6 +184,7 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
       await sheet.locator('.on-copy').check();
       await sheet.locator('.on-fill').check();
       await sheet.locator('img.on-picture').waitFor();
+      assert.equal(await sheet.locator('.on-tools label').first().innerText(),'사진으로 미리보기');
       assert.deepEqual(await app.evaluate(()=>window.loadedFamily),{base:'rin_a',variants:['rin_a_(goth)','rin_a_(idol)']});
       for(const width of [320,390,1024]){
         await app.setViewportSize({width,height:650});
@@ -189,6 +193,9 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
           return r.height>=38&&r.width>=76&&label.scrollWidth<=label.clientWidth+1&&r.right<=innerWidth+1;
         }));
         assert.deepEqual(controls,[true,true,true],'버튼 전체를 누를 수 있어야 함 · '+width);
+        const widths=await sheet.locator('.on-tools .qtog.on').evaluateAll(items=>items.map(item=>item.getBoundingClientRect().width));
+        assert.equal(widths.length,3);
+        assert.ok(Math.max(...widths)-Math.min(...widths)<1);
         const geometry=await sheet.locator('.on-person-tile').evaluate(wrap=>{
           const image=wrap.querySelector('img').getBoundingClientRect();
           const tools=['.on-caption','.on-tag-copy','.on-hanger','.on-tick','.on-tag-link'].map(s=>wrap.querySelector(s).getBoundingClientRect());

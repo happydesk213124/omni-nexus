@@ -23,6 +23,7 @@ export {loadSoundData} from './src/storage/sound-store';
 export * from './src/services/work-cast';
 export * from './src/services/work-search';
 export * from './src/services/characters';
+export {requestGate} from './src/providers/work-traffic';
 export * from './src/providers/works';`,resolveDir:process.cwd(),loader:'ts'},
   bundle:true,write:false,platform:'node',format:'esm',loader:{'.txt':'text'},
   define:{__PLUGIN_ID__:'"omni-nexus"',__PLUGIN_VERSION__:'"test"'}
@@ -118,6 +119,24 @@ test('portrait selection allows matching costume and parent together, ranks solo
     assert.equal(await api.workPortrait([],signal),null);
   }finally{risuai.nativeFetch=old;}
 });
+test('portrait fallback accepts the exact tag with other characters without exporting their appearance', async()=>{
+  const old=risuai.nativeFetch, signal=new AbortController().signal;
+  const tag='mint_fantome_(otaku)',base='https://cdn.donmai.us/180x180/';
+  const row=(id,who,extra={})=>({rating:'g',tag_string_character:who,tag_string_general:'2girls red_hair',preview_file_url:base+id+'.jpg',...extra});
+  const rows=[row(1,'mint_fantome'),row(2,tag,{rating:'s'}),row(3,tag,{is_deleted:true}),
+    row(4,tag,{is_banned:true}),row(5,tag+' other'),row(6,'mint_fantome '+tag,{tag_string_general:'solo blue_hair'})];
+  try{
+    risuai.nativeFetch=async()=>({ok:true,json:async()=>rows});
+    assert.deepEqual(await api.workPosts(tag,signal),[]);
+    const preview=await api.workPosts(tag,signal,undefined,true);
+    assert.deepEqual(preview.map(p=>p.preview),[base+'6.jpg',base+'5.jpg']);
+    assert.ok(preview.every(p=>p.previewOnly&&!p.tags.length));
+    rows.push(row(7,tag,{tag_string_general:'solo green_hair'}));
+    const mixed=await api.workPosts(tag,signal,undefined,true);
+    assert.equal(mixed[0].preview,base+'7.jpg');
+    assert.deepEqual(mixed.filter(p=>!p.previewOnly).map(p=>p.tags),[['solo','green hair']]);
+  }finally{risuai.nativeFetch=old;}
+});
 test('post API credentials stay on device and go only to the selected provider',async()=>{
   const old=risuai.nativeFetch,calls=[],signal=new AbortController().signal;
   const fake={rating:'general',tags:'test solo blue_eyes',preview_url:'https://img3.gelbooru.com/thumbnails/aa/test.jpg'};
@@ -145,7 +164,46 @@ test('post API credentials stay on device and go only to the selected provider',
     await api.saveWorkAccess({site:'gel',gelKey:''});
     await assert.rejects(()=>api.workPosts('test',signal),/Gelbooru/);
     assert.equal(calls.length,3);
+    await api.saveWorkAccess({site:'gel',gelKey:'gel-key'});
+    const queries=[];
+    risuai.nativeFetch=async url=>{
+      const query=new URL(url).searchParams.get('tags');queries.push(query);
+      return {ok:true,json:async()=>({post:query.includes(' solo ')?[]:[{...fake,tags:'test other 2girls blue_eyes'}]})};
+    };
+    const preview=await api.workPosts('test',signal,undefined,true);
+    assert.deepEqual(queries,['test rating:general solo sort:score','test rating:general sort:score']);
+    assert.deepEqual(preview,[{preview:fake.preview_url,previewOnly:true,tags:[]}]);
   }finally{risuai.nativeFetch=old;await api.saveWorkAccess({site:'safe',danKey:'',danLogin:'',gelKey:'',gelId:''});}
+});
+test('post pacing overlaps slow responses, slows down long sessions and shares Retry-After',async t=>{
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:10000});
+  const gate=api.requestGate(200),signal=new AbortController().signal;
+  const flush=()=>new Promise(resolve=>setImmediate(resolve));
+  const times=[];
+  const slow=Promise.withResolvers();
+  const jobs=Array.from({length:11},()=>gate(signal,async()=>{
+    times.push(Date.now());
+    return times.length===1?slow.promise:{status:200};
+  }));
+  await flush();
+  for(let i=1;i<10;i++){t.mock.timers.tick(200);await flush();}
+  assert.equal(times.length,10);
+  t.mock.timers.tick(999);await flush();assert.equal(times.length,10);
+  t.mock.timers.tick(1);await flush();assert.equal(times[10],12800);
+  slow.resolve({status:200});await Promise.all(jobs);
+  const retry=api.requestGate(200);
+  let calls=0;
+  const fetch=async()=>++calls===1?new Response(null,{status:429,headers:{'Retry-After':'2'}}):{status:200};
+  const pending=retry(signal,fetch);
+  await flush();
+  const cancel=new AbortController();
+  const cancelled=retry(cancel.signal,fetch);
+  cancel.abort();
+  t.mock.timers.tick(1999);await flush();assert.equal(calls,1);
+  t.mock.timers.tick(1);
+  await assert.rejects(cancelled,{name:'AbortError'});
+  assert.equal((await pending).status,200);
+  assert.equal(calls,2);
 });
 test('manual import does not overwrite a saved person or a different bot',async()=>{
   const row=['sample_(series)','series','테스트인물','1girl, pink hair','white shirt, blue skirt',2];

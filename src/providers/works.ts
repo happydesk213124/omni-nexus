@@ -2,6 +2,7 @@ import { risuHost } from '../core/host';
 import { bytesToBase64 } from '../core/util/bytes';
 import { loadWorkAccess, type WorkAccess } from '../storage/work-local';
 import { networkFetch, readResponseBytes, type FetchLikeResponse } from './nai/http';
+import { danSearch, gelSearch, thumbnail, download } from './work-traffic';
 
 async function json(response: FetchLikeResponse): Promise<unknown>{
   if(response.ok===false || (response.status??200)>=400)throw Error('API 요청 실패 ('+response.status+')');
@@ -41,29 +42,41 @@ function portraitOnly(tag:string,tags:string[],family?:Family):{previewOnly?:boo
   return family?.base===tag&&family.variants.some(v=>tags.includes(v))?{previewOnly:true}:{};
 }
 type Gel={rating:string;tags:string;preview_url:string;status?:string;deleted?:boolean};
-async function gelPosts(tag:string,auth:WorkAccess,signal:AbortSignal,family?:Family){
+// A fallback is display-only even if a caller forgets to filter previewOnly.
+function fallback(url:string):WorkPost[]{
+  return validPreview(url)?[{preview:url,tags:[],previewOnly:true}]:[];
+}
+async function gelPosts(tag:string,auth:WorkAccess,signal:AbortSignal,family?:Family,relaxed=false):Promise<WorkPost[]>{
   if(!/^\d+$/.test(auth.gelId)||!auth.gelKey)throw Error('Gelbooru 사용자 ID와 API 키를 확인하세요.');
-  const params=new URLSearchParams({page:'dapi',s:'post',q:'index',json:'1',limit:'30',tags:tag+' rating:general solo sort:score',
+  const params=new URLSearchParams({page:'dapi',s:'post',q:'index',json:'1',limit:'30',tags:tag+' rating:general '+(relaxed?'':'solo ')+'sort:score',
     user_id:auth.gelId,api_key:auth.gelKey});
   // Gelbooru requires query credentials. The shared fetch logger records URLs, so never pass this URL to it.
   const fetcher=risuHost()?.nativeFetch||globalThis.fetch;
   let data:unknown;
   try{
-    const response=await fetcher('https://gelbooru.com/index.php?'+params,options(signal));
-    data=await json(response as FetchLikeResponse);
-  }catch{signal.throwIfAborted();throw Error('Gelbooru 연결 실패 · 사용자 ID와 API 키를 확인하세요.');}
+    const response=await gelSearch(signal,async()=>await fetcher('https://gelbooru.com/index.php?'+params,options(signal)) as FetchLikeResponse);
+    if(response.status===429)throw Error('API 요청 실패 (429)');
+    data=await json(response);
+  }catch(e){
+    signal.throwIfAborted();
+    if(e instanceof Error&&e.message==='API 요청 실패 (429)')throw e;
+    throw Error('Gelbooru 연결 실패 · 사용자 ID와 API 키를 확인하세요.');
+  }
   const result=data as {post?:Gel[];'@attributes'?:{count?:number|string}};
   if(!Array.isArray(result?.post)){
     if(Number(result?.['@attributes']?.count)===0)return [];
     throw Error('Gelbooru 응답을 확인하세요.');
   }
-  return result.post.slice(0,30).filter(r=>{
-    if(!r||!['general','g'].includes(r.rating)||r.deleted||r.status&&r.status!=='active'||typeof r.tags!=='string')return false;
+  return result.post.slice(0,30).flatMap(r=>{
+    if(!r||!['general','g'].includes(r.rating)||r.deleted||r.status&&r.status!=='active'||typeof r.tags!=='string')return [];
     const tags=r.tags.split(' ');
-    return tags.includes(tag)&&tags.includes('solo')&&eligible(r.tags);
-  }).map(r=>({preview:validPreview(r.preview_url)?r.preview_url:'',tags:words(r.tags),...portraitOnly(tag,r.tags.split(' '),family)}));
+    if(!tags.includes(tag))return [];
+    if(relaxed)return fallback(r.preview_url);
+    if(!tags.includes('solo')||!eligible(r.tags))return [];
+    return [{preview:validPreview(r.preview_url)?r.preview_url:'',tags:words(r.tags),...portraitOnly(tag,tags,family)}];
+  });
 }
-async function danPosts(tag:string,auth:WorkAccess,signal:AbortSignal,family?:Family){
+async function danPosts(tag:string,auth:WorkAccess,signal:AbortSignal,family?:Family,includePhotos=false){
   const host=auth.site==='dan'?'danbooru.donmai.us':'safebooru.donmai.us';
   const headers:Record<string,string>={};
   if(auth.site==='dan'){
@@ -72,24 +85,34 @@ async function danPosts(tag:string,auth:WorkAccess,signal:AbortSignal,family?:Fa
   }
   const url='https://'+host+'/posts.json?limit=30&tags='+encodeURIComponent(tag+' rating:g order:score')+
     '&only=rating,score,is_deleted,is_banned,tag_string_character,tag_string_general,preview_file_url';
-  const rows=await json(await networkFetch(url,{...options(signal),headers})) as Post[];
+  const rows=await json(await danSearch(signal,()=>networkFetch(url,{...options(signal),headers}))) as Post[];
   if(!Array.isArray(rows))throw Error('게시물 API 응답을 확인하세요.');
   const allowed=new Set([tag]);
   if(family?.base===tag)for(const v of family.variants)allowed.add(v);
   else if(family?.variants.includes(tag))allowed.add(family.base);
-  const solo=(r:Post)=>Number(/\bsolo\b/.test(r.tag_string_general||''));
-  return rows.slice(0,30).filter(r=>{
-    if(r?.rating!=='g'||r.is_deleted||r.is_banned||!eligible(r.tag_string_general||''))return false;
+  const solo=(r:Post)=>Number(/\bsolo\b/.test(r.tag_string_general||'')&&eligible(r.tag_string_general));
+  const result:WorkPost[]=[],other:WorkPost[]=[];
+  const ranked=rows.slice(0,30).filter(r=>r?.rating==='g'&&!r.is_deleted&&!r.is_banned)
+    .sort((a,b)=>solo(b)-solo(a)||(b.score??0)-(a.score??0));
+  for(const r of ranked){
     const names=(r.tag_string_character||'').split(/\s+/).filter(Boolean);
-    return names.includes(tag)&&names.every(t=>allowed.has(t));
-  }).sort((a,b)=>solo(b)-solo(a)||(b.score??0)-(a.score??0))
-    .map(r=>({preview:validPreview(r.preview_file_url)?r.preview_file_url:'',tags:words(r.tag_string_general||''),
-      ...portraitOnly(tag,r.tag_string_character.split(/\s+/),family)}));
+    if(!names.includes(tag))continue;
+    if(!eligible(r.tag_string_general||'')||!names.every(t=>allowed.has(t))){
+      if(includePhotos)other.push(...fallback(r.preview_file_url));
+      continue;
+    }
+    result.push({preview:validPreview(r.preview_file_url)?r.preview_file_url:'',tags:words(r.tag_string_general||''),
+      ...portraitOnly(tag,names,family)});
+  }
+  return result.concat(other);
 }
-export async function workPosts(tag:string,signal:AbortSignal,family?:Family):Promise<WorkPost[]>{
+export async function workPosts(tag:string,signal:AbortSignal,family?:Family,includePhotos=false):Promise<WorkPost[]>{
   if(!tag||/[\s:*~]/.test(tag)||tag.startsWith('-'))return [];
   const auth=await loadWorkAccess();
-  return auth.site==='gel'?gelPosts(tag,auth,signal,family):danPosts(tag,auth,signal,family);
+  if(auth.site!=='gel')return danPosts(tag,auth,signal,family,includePhotos);
+  const strict=await gelPosts(tag,auth,signal,family);
+  if(!includePhotos||strict.some(p=>p.preview))return strict;
+  return strict.concat(await gelPosts(tag,auth,signal,family,true));
 }
 export async function testWorkConnection(){
   const ac=new AbortController();
@@ -98,14 +121,14 @@ export async function testWorkConnection(){
 }
 export async function workPortrait(posts:WorkPost[],signal:AbortSignal):Promise<Blob|null>{
   const urls=new Set(posts.map(p=>p.preview).filter(validPreview));
-  // Bound retries when the entire CDN is down. Never retry a rate limit or a blocked request.
+  // Never cycle through alternate URLs on a blocked request or after the shared 429 cooldown.
   for(const url of [...urls].slice(0,3)){
     signal.throwIfAborted();
-    let response:FetchLikeResponse;
-    try{response=await networkFetch(url,options(signal));}
-    catch{signal.throwIfAborted();continue;}
-    if(response.status===403||response.status===429)throw Error('API 요청 실패 ('+response.status+')');
-    const blob=await readPortrait(response,signal).catch(()=>null);
+    const blob=await download(async()=>{
+      const response=await thumbnail(signal,()=>networkFetch(url,options(signal)).catch(()=>({ok:false} as FetchLikeResponse)));
+      if(response.status===403||response.status===429)throw Error('API 요청 실패 ('+response.status+')');
+      return readPortrait(response,signal).catch(()=>null);
+    });
     signal.throwIfAborted();
     if(blob)return blob;
   }

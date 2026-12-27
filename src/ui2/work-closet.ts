@@ -1,3 +1,4 @@
+import { previewQueue } from './work-previews';
 import { titleOf, type Person } from '../domain/character/works';
 import { variantLabel, type WorkGroup } from '../domain/character/work-costumes';
 import { accessNow } from '../storage/work-local';
@@ -90,34 +91,23 @@ export function openWorkCloset(opts:ClosetOptions){
   if(!single)selected.add(g.base[0]);
   find('small').textContent=single?'현재 코스튬에 적용할 하나를 고르세요.':'기본 포함 · 기존 인물은 새 옷만 추가';
   all.hidden=single;
-  const entries=new Map<HTMLElement,string>(),queue=new Set<HTMLElement>();
+  const entries=new Map<HTMLElement,string>();
   const controller=new AbortController(),urls:string[]=[];
   const stop=()=>dlg.close();
-  let loading=false;
-  async function load(){
-    if(loading||!opts.preview)return;
-    loading=true;
-    try{
-      for(const el of queue){
-        queue.delete(el);
-        if(controller.signal.aborted)return;
-        let status='미리보기 없음';
-        const blob=await opts.preview(entries.get(el)!,controller.signal).catch(e=>{status=previewError(e);return null;});
-        if(controller.signal.aborted)return;
-        if(blob){
-          const url=URL.createObjectURL(blob);urls.push(url);
-          el.textContent='';el.classList.remove('word');el.style.backgroundImage='url("'+url+'")';
-        }else el.textContent=status;
-        observer?.unobserve(el);
-        await new Promise(resolve=>setTimeout(resolve,500));
-      }
-    }finally{loading=false;}
-  }
+  const previews=previewQueue(controller.signal,async(el,task)=>{
+    let status='미리보기 없음';
+    const blob=await opts.preview!(entries.get(el)!,task).catch(e=>{status=previewError(e);return null;});
+    if(task.aborted)return;
+    if(blob){
+      const url=URL.createObjectURL(blob);urls.push(url);
+      el.textContent='';el.classList.remove('word');el.style.backgroundImage='url("'+url+'")';
+    }else el.textContent=status;
+    observer?.unobserve(el);
+  });
   const observer=opts.preview&&typeof IntersectionObserver!=='undefined'?new IntersectionObserver(changes=>{
     for(const {target,isIntersecting} of changes){
-      if(isIntersecting)queue.add(target as HTMLElement);else queue.delete(target as HTMLElement);
+      if(isIntersecting)previews.show(target as HTMLElement);else previews.hide(target as HTMLElement);
     }
-    void load();
   },{root:find('.body'),rootMargin:'60px'}):undefined;
   function update(){
     find('.on-selection b').textContent=selected.size+' / '+rows.length;
@@ -148,7 +138,7 @@ export function openWorkCloset(opts:ClosetOptions){
     };
     entry.lastElementChild!.append(tagLink(tag,opts.toast),copyButton(tag,opts.toast));grid.append(entry);
     entries.set(el,tag);
-    if(observer)observer.observe(el);else if(opts.preview)queue.add(el);
+    if(observer)observer.observe(el);else if(opts.preview)previews.show(el);
   }
   find('header button').onclick=find('footer button').onclick=stop;
   find('.pri').onclick=()=>{opts.commit(rows.filter(p=>selected.has(p[0])));stop();};
@@ -160,5 +150,4 @@ export function openWorkCloset(opts:ClosetOptions){
   };
   signal.addEventListener('abort',stop,{once:true});
   root.querySelector('.u2body')!.append(dlg);update();dlg.showModal();
-  if(!observer)void load();
 }
