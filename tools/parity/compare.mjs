@@ -499,7 +499,9 @@ function expectedAssetChange(a,b,at) {
   // New defaults keep prior image storage quality and leave paid upscale opt-in; image_output asserts persistence/export.
   if (/\.value\.(?:settings|json)\.card\.image_webp_quality$/.test(at)) return a === undefined && b === 90;
   if (/\.value\.(?:settings|json)\.card\.nai_auto_upscale$/.test(at)) return a === undefined && b === false;
-  // 🆙 버튼 방식 defaults to the free PNG fetch; settings.image_output asserts persistence/export.
+  // settings.illustration_switch re-enables the independent illustration switch after export.
+  if (/\.value\.(?:settings|json)\.card\.illustration_enabled$/.test(at)) return a === undefined && b === true;
+  // settings.image_output opts back into the free PNG fetch for the downstream legacy scenarios.
   if (/\.value\.(?:settings|json)\.card\.upscale_button_mode$/.test(at)) return a === undefined && b === 'original';
   // Neutral place weighting adds a saved default without changing old prompts;
   // settings.location_weight asserts decimal persistence and export explicitly.
@@ -534,8 +536,7 @@ function expectedAssetChange(a,b,at) {
   // WebP 무손실 is new and opt-in: a ComfyUI marker ([[webp_lossless]]) 1.x had no setting for. settings.image_output
   // asserts it starts off, saves and exports; tests/comfy-regions asserts it reaches the workflow as a boolean.
   if (/\.value\.(?:settings|json)\.card\.image_webp_lossless$/.test(at)) return a === undefined && b === false;
-  // WebP 메타데이터 쓰기 is on by default, which is the old behaviour; settings.image_output
-  // asserts turning it off saves and exports, generation-image-data asserts what it skips.
+  // settings.image_output explicitly enables WebP metadata after checking the fresh-install default.
   if (/\.value\.(?:settings|json)\.card\.image_webp_metadata$/.test(at)) return a === undefined && b === true;
   // 명령수정 lb-xnai / 로어북 참조 switches are opt-in; tests/char-command-refs and the
   // stream-services 명령수정 test assert their save and what they send.
@@ -599,9 +600,10 @@ function expectedAssetChange(a,b,at) {
   if(at==='images.json.value.cast_ids')return Array.isArray(b)&&b.length>0;  if(at==='images.json.value.message_index'||at==='cards.reroll.value.card.message_index')return b===-1;
   if(at==='host.traffic.value.storageKeys'){
     // Room packs are gone on purpose (memory + Risu assets only): the new
-    // side must contain no <GALLERY_INDEX> token at all, and every other key
-    // still has to match exactly.
-    const want=a.filter(key=>key!=='onx_nxstore_jobs'&&key!=='<GALLERY_INDEX>');
+    // side must contain no <GALLERY_INDEX> token. The fresh install persists
+    // thought echo in omnitts.data so a restart preserves the install default.
+    // Toggling illustrations in settings.illustration_switch also writes the module recovery list.
+    const want=[...a.filter(key=>key!=='onx_nxstore_jobs'&&key!=='<GALLERY_INDEX>'),'omnitts.data','omni.power.suspended.v1'].sort();
     return b.every(key=>key!=='<GALLERY_INDEX>')&&JSON.stringify(b)===JSON.stringify(want);
   }
   // Stored card cast is gone on purpose (no gallery, no chips): rows persist
@@ -767,6 +769,8 @@ const INTENTIONAL_DIFF_STEPS = new Set([
  * keyed by step name.
  */
 const NEW_ONLY_STEPS = new Map([
+  ['settings.illustration_switch', v => v === true ? null : 'Illustration switch default, save, export or restore failed'],
+  ['settings.tts_first_save', v => v === true ? null : 'Fresh install did not persist TTS settings'],
   // 1.x keeps no main note pick per chat: only the new side is held to it.
   ['chat_main_note.roundtrip', v => v?.none && v.picked && v.kept && v.cleared ? null : 'A chat must keep its own main tagger note pick beside its note, keep it through a note save, clear it with an empty pick, and answer without the key when it never had one: ' + JSON.stringify(v)],
   // 1.x keeps no ref_use other than off and no ref_fidelity: the old side cannot answer this, only the new side is held to it.
