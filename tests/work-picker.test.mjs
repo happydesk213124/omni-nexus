@@ -64,6 +64,18 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
     await panel.locator('[data-filter=a]').click();
     await panel.locator('[data-key=rin_b]').waitFor();
     assert.deepEqual(await names(),['rin_a','rin_b']);
+    await panel.locator('.on-all').click();
+    assert.equal(await panel.locator('.on-reset').textContent(),'전체 지우기 2');
+    await panel.locator('[data-filter=b]').click();
+    await panel.locator('.on-item[data-key=rin_b]').waitFor();
+    assert.equal(await panel.locator('.on-all').textContent(),'전체 해제');
+    await panel.locator('.on-all').click();
+    assert.deepEqual(await panel.locator('.on-pending .on-chip').evaluateAll(els=>els.map(e=>e.dataset.key)),['rin_a']);
+    await panel.locator('.on-reset').click();
+    assert.equal(await panel.locator('.on-pending .on-chip').count(),0);
+    assert(await panel.locator('.on-apply').isDisabled());
+    await panel.locator('[data-filter=a]').click();
+    await panel.locator('.on-item[data-key=rin_a]').click();
     await panel.getByText('작품 찾기',{exact:true}).click();
     await works.locator('[data-key=c]').click();
     await works.locator('.on-apply').click();
@@ -84,6 +96,21 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
     await warning.getByRole('button',{name:'전체 검색'}).click();
     await panel.locator('[data-key=rin_a][aria-pressed=true]').waitFor();
     assert.deepEqual(await names(),['rin_a','rin_b','rin_c']);
+    const link=panel.locator('.on-tag-link[data-tag=rin_b]');
+    for(const [site,host] of [['safe','safebooru.donmai.us'],['dan','danbooru.donmai.us'],['gel','gelbooru.com']]){
+      await page.evaluate(site=>Picker.saveWorkAccess({site,danKey:'private',gelKey:'private'}),site);
+      await panel.locator('.on-search').click();
+      await panel.locator('.on-tag-link[href*="'+host+'"]').first().waitFor();
+      const url=new URL(await link.getAttribute('href'));
+      assert.equal(url.hostname,host);
+      assert.equal(url.searchParams.get('tags'),'rin_b');
+      assert.equal(url.href.includes('private'),false);
+      assert.equal(await link.getAttribute('target'),'_blank');
+    }
+    await link.evaluate(el=>el.addEventListener('click',e=>e.preventDefault(),{once:true}));
+    await link.click();
+    assert.match(await page.evaluate(()=>window.notice),/휠 클릭/);
+    assert.equal(await panel.locator('.on-pending .on-chip').count(),1);
     assert.match(await panel.locator('.on-series').textContent(),/정확한 작품 태그.*작품 찾기/);
     await panel.locator('.on-clear').click();
     assert.deepEqual(await names(),[]);
@@ -149,16 +176,25 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
       await app.locator('dialog .on-apply').click();
       await sheet.locator('#on-keyword').fill('린');
       assert.equal(await sheet.locator('.on-person-tile').count(),1);
+      assert(await sheet.locator('.on-copy').isDisabled());
       await sheet.locator('.on-photo').check();
+      await sheet.locator('.on-copy').check();
+      await sheet.locator('.on-fill').check();
       await sheet.locator('img.on-picture').waitFor();
       assert.deepEqual(await app.evaluate(()=>window.loadedFamily),{base:'rin_a',variants:['rin_a_(goth)','rin_a_(idol)']});
       for(const width of [320,390,1024]){
         await app.setViewportSize({width,height:650});
+        const controls=await sheet.locator('.on-tools input').evaluateAll(inputs=>inputs.map(el=>{
+          const r=el.getBoundingClientRect(),label=el.closest('label');
+          return r.height>=38&&r.width>=76&&label.scrollWidth<=label.clientWidth+1&&r.right<=innerWidth+1;
+        }));
+        assert.deepEqual(controls,[true,true,true],'버튼 전체를 누를 수 있어야 함 · '+width);
         const geometry=await sheet.locator('.on-person-tile').evaluate(wrap=>{
           const image=wrap.querySelector('img').getBoundingClientRect();
-          const tools=['.on-caption','.on-tag-copy','.on-hanger','.on-tick'].map(s=>wrap.querySelector(s).getBoundingClientRect());
+          const tools=['.on-caption','.on-tag-copy','.on-hanger','.on-tick','.on-tag-link'].map(s=>wrap.querySelector(s).getBoundingClientRect());
           return image.width>80&&image.height<=image.width*1.35&&tools.every(r=>r.width>0&&r.left>=image.left-1&&r.right<=image.right+1&&r.bottom<=image.bottom+1&&r.top>=image.top-1)
-            &&tools[0].bottom<=tools[1].top&&tools[2].right<=tools[1].left;
+            &&tools[0].bottom<=tools[1].top&&tools[2].right<=tools[1].left
+            &&tools[4].bottom<=tools[1].top&&tools[4].left>=tools[0].right&&tools[4].top>=tools[3].bottom;
         });
         assert(geometry,'타일 안의 제목과 버튼 위치 · '+width);
       }
@@ -171,6 +207,8 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
       const closet=app.locator('dialog.on-closet');
       await closet.waitFor();
       assert.equal(await closet.locator('.closet-entry').count(),3);
+      const outfitLink=closet.locator('.on-tag-link[data-tag="rin_a_(goth)"]');
+      assert.equal(new URL(await outfitLink.getAttribute('href')).searchParams.get('tags'),'rin_a_(goth)');
       await closet.getByText('API 오류 403',{exact:true}).waitFor();
       assert.equal(await closet.locator('.pic:not(.word)').count(),2);
       await closet.locator('.item[aria-label="goth"]').click();
@@ -182,6 +220,9 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
       assert.equal(await sheet.locator('.on-hanger span').textContent(),'2/3');
       await sheet.locator('.on-pending .on-chip').click();
       await sheet.locator('.on-photo').uncheck();
+      assert(await sheet.locator('.on-copy').isDisabled());
+      assert.equal(await sheet.locator('.on-copy').isChecked(),false);
+      assert(await sheet.locator('.on-fill').isChecked());
       await sheet.locator('#on-keyword').fill('rin a goth');
       await sheet.locator('.on-search').click();
       await sheet.locator('.on-item[title="rin_a_(goth)"]').waitFor();

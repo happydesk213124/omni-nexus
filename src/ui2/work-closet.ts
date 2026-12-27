@@ -1,5 +1,38 @@
 import { titleOf, type Person } from '../domain/character/works';
 import { variantLabel, type WorkGroup } from '../domain/character/work-costumes';
+import { accessNow } from '../storage/work-local';
+
+const sites={
+  safe:['Safebooru','https://safebooru.donmai.us/posts'],
+  dan:['Danbooru','https://danbooru.donmai.us/posts'],
+  gel:['Gelbooru','https://gelbooru.com/index.php?page=post&s=list'],
+} as const;
+const site=()=>sites[accessNow()?.site??'safe'];
+export const siteName=()=>site()[0];
+
+export function refreshTagLink(link:HTMLAnchorElement){
+  const [name,page]=site(),tag=link.dataset.tag!;
+  const url=new URL(page);
+  url.searchParams.set('tags',tag);
+  link.href=url.href;
+  link.title=name+'에서 검색 · '+tag;
+  link.setAttribute('aria-label',link.title+' (새 탭)');
+}
+
+function tagLink(tag:string,toast:(s:string)=>void){
+  // A native link leaves middle-click, the browser menu and long-press available inside Risu.
+  const link=document.createElement('a');
+  link.className='on-tag-link';link.dataset.tag=tag;
+  link.target='_blank';link.rel='noopener noreferrer';
+  link.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6m0-6L10 14m0-9H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>';
+  refreshTagLink(link);
+  link.onclick=e=>{
+    e.stopPropagation();
+    if(e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey)
+      toast(matchMedia('(pointer:coarse)').matches?'새 탭이 안 열리면 링크를 길게 누르세요.':'새 탭이 안 열리면 휠 클릭하거나 우클릭 → 새 탭에서 열기를 선택하세요.');
+  };
+  return link;
+}
 
 const copyIcon='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M5 16H4a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2h10a1 1 0 0 1 1 1v1"/></svg>';
 const hanger='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7a3 3 0 1 1 3 3v1L2 18v1h20v-1l-10-7"/></svg>';
@@ -22,7 +55,7 @@ function copyButton(tag:string,toast:(s:string)=>void){
 }
 
 export function withWorkTools(tile:HTMLButtonElement,g:WorkGroup,open:()=>void,toast:(s:string)=>void){
-  // Keep the two actions outside the selection button, including for keyboard and touch input.
+  // Keep actions outside the selection button, including for keyboard and touch input.
   const wrap=document.createElement('div');wrap.className='on-person-tile';wrap.append(tile);
   if(g.variants.length){
     const btn=document.createElement('button');
@@ -31,7 +64,7 @@ export function withWorkTools(tile:HTMLButtonElement,g:WorkGroup,open:()=>void,t
     btn.innerHTML=hanger+'<span>'+(g.variants.length+1)+'</span>';btn.onclick=open;
     wrap.append(btn);
   }
-  wrap.append(copyButton(g.preview[0],toast));
+  wrap.append(tagLink(g.preview[0],toast),copyButton(g.preview[0],toast));
   return wrap;
 }
 
@@ -113,7 +146,7 @@ export function openWorkCloset(opts:ClosetOptions){
       else if(i&&!selected.delete(tag))selected.add(tag);
       update();
     };
-    entry.lastElementChild!.append(copyButton(tag,opts.toast));grid.append(entry);
+    entry.lastElementChild!.append(tagLink(tag,opts.toast),copyButton(tag,opts.toast));grid.append(entry);
     entries.set(el,tag);
     if(observer)observer.observe(el);else if(opts.preview)queue.add(el);
   }

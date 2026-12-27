@@ -1,6 +1,6 @@
 import type { Ui } from './sheets';
 import { titleOf, type Work, type Person } from '../domain/character/works';
-import { accessNow, loadWorkAccess, saveWorkAccess } from '../storage/work-local';
+import { loadWorkAccess, saveWorkAccess } from '../storage/work-local';
 import { packTitles } from '../storage/work-packs';
 import { worksReady, workIndex } from '../storage/works';
 import { searchWorks, searchPeople } from '../services/work-search';
@@ -8,7 +8,7 @@ import { importWorks,importFields } from '../services/work-import';
 import { missingFields,storedLooks } from '../domain/character/work-fields';
 import { workPortrait,workPosts,type WorkPost } from '../providers/works';
 import { variantLabel,type WorkGroup } from '../domain/character/work-costumes';
-import { openWorkCloset,withWorkTools,previewError } from './work-closet';
+import { openWorkCloset,withWorkTools,previewError,refreshTagLink,siteName } from './work-closet';
 
 type Options={text:string;chosen:string[];save:(tags:string[])=>Promise<boolean>}|
   {scope:string;label:string;editor?:{name:string;apply:(original:string,fields:Record<string,string>)=>Promise<void>};changed:()=>unknown};
@@ -47,7 +47,6 @@ function ask(root:ShadowRoot,title:string,content:string,cancel:string,confirm:s
     dlg.showModal();
   });
 }
-function siteName(){return accessNow()?.site==='gel'?'Gelbooru':accessNow()?.site==='dan'?'Danbooru':'Safebooru';}
 async function askPostTags(root:ShadowRoot,rows:Person[],editing:boolean,variants:Set<string>){
   const missing=rows.map(p=>[variants.has(p[0])?p[0].replaceAll('_',' '):titleOf(p),gap(p)]).filter(([,g])=>g);
   if(!missing.length)return false;
@@ -88,9 +87,13 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
     '<div class="on-main" hidden><div class="on-work">'+
     (people?'<div class="on-line"><div class="on-series" role="group" aria-label="검색할 작품"></div><button class="btn on-select">작품 찾기</button></div>':'')+
     field('on-keyword',people?'캐릭터 이름 또는 태그 · 쉼표로 구분':'작품명 또는 영문 태그','<button class="btn pri on-search" aria-label="검색">'+icon('search')+'</button>')+'</div>'+
-    (people?'<div class="on-tools"><label title="선택한 사이트에 화면에 보이는 캐릭터 태그만 보내요"><input type="checkbox" class="on-photo"><span class="on-site">미리보기</span></label>'+
-      '<label><input type="checkbox" class="on-copy" disabled>사진도 저장</label><label title="외형 모델에 선택한 캐릭터 태그를 보내요"><input type="checkbox" class="on-fill">AI로 빈칸 보완</label></div>':'')+
-    '<div class="on-selection"><b></b><div class="on-pending"></div></div><div class="on-hint" role="status"></div>'+
+    (people?'<div class="on-tools" role="group" aria-label="가져오기 옵션">'+
+      '<label class="btn" title="선택한 사이트에 화면에 보이는 캐릭터 태그만 보내요"><input type="checkbox" class="on-photo"><span><span class="on-site"></span>미리보기</span></label>'+
+      '<label class="btn" title="미리보기를 켜면 사진도 저장할 수 있어요"><input type="checkbox" class="on-copy" disabled>사진도 저장</label>'+
+      '<label class="btn" title="외형 모델에 선택한 캐릭터 태그를 보내요"><input type="checkbox" class="on-fill"><span>AI<span class="on-long">로 빈칸</span> 보완</span></label></div>':'')+
+    '<div class="on-selection">'+(editor?'<b></b>':'<button class="btn sm on-reset" title="모든 검색에서 고른 항목을 비워요" disabled>선택 0</button>')+
+    '<div class="on-pending"></div>'+(editor?'':'<button class="btn sm on-all" title="현재 검색 결과에만 적용해요" disabled>전체 선택</button>')+
+    '</div><div class="on-hint" role="status"></div>'+
     '<div class="body"></div><footer><button class="btn on-cancel">취소</button><button class="btn pri on-apply" disabled>추가</button></footer></div>';
   const find=<T extends HTMLElement=HTMLElement>(s:string)=>popup.querySelector<T>(s)!;
   const input=(s:string)=>find<HTMLInputElement>(s);
@@ -117,12 +120,16 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
   }
   const extras=new Map<string,Person[]>();
   const pickedRows=()=>[...selected].flatMap(([key,r])=>person(r)?[r,...(extras.get(key)??[])]:[]);
-  function select(g:WorkGroup,picks:Person[]){
+  function pick(g:WorkGroup,picks:Person[]){
     remember(g);
     if(editor){selected.clear();extras.clear();}
     selected.set(g.base[0],picks[0]);
     extras.set(g.base[0],picks.slice(1));
-    update();
+  }
+  function pickResult(row:Row){
+    const g=groups.get(row[0]);
+    if(g)pick(g,editor||g.preview===g.base?[g.preview]:[g.base,g.preview]);
+    else selected.set(row[0],row);
   }
   function unpick(key:string){selected.delete(key);extras.delete(key);update();}
   function closet(g:WorkGroup){
@@ -135,7 +142,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
     openWorkCloset({root,group:{...g,variants},single:!!editor,signal:request.signal,toast:s=>ui.toast(s),
       picked:picks,commit:rows=>{
         for(const [tag,blob] of shown)if(rows.some(p=>p[0]===tag))pics.set(tag,blob);
-        select(g,rows);
+        pick(g,rows);update();
       },
       preview:photo.checked?async(tag,signal)=>{
         const blob=pics.get(tag)??await workPortrait(await posts(tag,signal),signal);
@@ -184,9 +191,28 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
     busy=value;main.inert=value;
     if(dialog)find<HTMLButtonElement>('.x').disabled=value;
   }
+  const all=popup.querySelector<HTMLButtonElement>('.on-all');
+  const reset=popup.querySelector<HTMLButtonElement>('.on-reset');
+  const available=()=>results.filter(row=>!chosen.has(row[0]));
+  if(reset)reset.onclick=()=>{selected.clear();extras.clear();update();};
+  if(all)all.onclick=()=>{
+    // Include rows not mounted by the scrolling grid. Keep earlier wardrobe picks intact.
+    const rows=available(),clear=rows.every(row=>selected.has(row[0]));
+    for(const r of rows){
+      if(clear){selected.delete(r[0]);extras.delete(r[0]);}
+      else if(!selected.has(r[0]))pickResult(r);
+    }
+    update();
+  };
   function update(){
     const n=selected.size;
-    find('.on-selection b').textContent='선택 '+n;
+    if(reset&&all){
+      reset.disabled=!n;
+      reset.textContent=n?'전체 지우기 '+n:'선택 0';
+      const rows=available();
+      all.disabled=!rows.length;
+      all.textContent=rows.length&&rows.every(row=>selected.has(row[0]))?'전체 해제':'전체 선택';
+    }else find('.on-selection b').textContent='선택 '+n;
     const rail=find('.on-pending');
     rail.innerHTML=[...selected].map(([k,r])=>{
       const count=extras.get(k)?.length;
@@ -309,8 +335,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
           (missing?'<span class="on-gap">'+missing+' 태그 없음</span>':'');
         tile.onclick=()=>{
           if(selected.has(tag))unpick(tag);
-          else if(group)select(group,editor||group.preview===group.base?[group.preview]:[group.base,group.preview]);
-          else {selected.set(tag,r);update();}
+          else {pickResult(r);update();}
         };
         grid.append(group?withWorkTools(tile,group,()=>closet(group),s=>ui.toast(s)):tile);
         if(group)badge(tile);
@@ -354,6 +379,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
     if(busy||!ready||main.hidden)return;
     const signal=stop(),query=keyword.value;
     body.innerHTML='';results=[];
+    if(all){all.disabled=true;all.textContent='전체 선택';}
     try{
       if(people&&!series.size){
         update();
@@ -440,7 +466,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
       if(people){
         await loadWorkAccess();
         if(!isOpen())return;
-        find('.on-site').textContent=siteName()+' 미리보기';
+        find('.on-site').textContent=siteName()+' ';
       }
       if(!await worksReady())await packTitles(s=>{if(isOpen())config.firstElementChild!.textContent=s;});
       if(!isOpen())return;
@@ -477,11 +503,12 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
     suspended=false;
     panel.querySelector('.body')!.replaceWith(popup);
     if(site!==siteName()){
-      find('.on-site').textContent=siteName()+' 미리보기';
+      find('.on-site').textContent=siteName()+' ';
       metadata.clear();pics.clear();
       for(const url of urls.values())URL.revokeObjectURL(url);
       urls.clear();
       if(photo.checked&&results.length){stop();render();}
+      else for(const link of body.querySelectorAll<HTMLAnchorElement>('.on-tag-link'))refreshTagLink(link);
     }
     body.scrollTop=top;
     find('.on-series').scrollLeft=chipLeft;
