@@ -183,8 +183,20 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
     await panel.locator('.on-link-bot').check();
     await panel.locator('.on-link-chat').check();
     await panel.getByText('전체 삭제 3').waitFor();
+    await page.setViewportSize({width:320,height:680});
+    const geometry=()=>panel.evaluate(el=>{
+      const box=s=>el.querySelector(s).getBoundingClientRect();
+      const clear=box('.on-clear-series'),rail=box('.on-series'),more=box('.on-more');
+      return {oneLine:clear.right<=rail.left&&rail.right<=more.left&&Math.abs(clear.top-rail.top)<3&&Math.abs(more.top-rail.top)<3,
+        anchor:[clear.left,clear.top,more.left,more.top],height:rail.height};
+    });
+    const compact=await geometry();
+    assert(compact.oneLine,'작품 삭제·칩·펼치기는 한 줄');
     await panel.locator('.on-more').click();
     assert.equal(await panel.locator('.on-more').getAttribute('aria-expanded'),'true');
+    const expanded=await geometry();
+    assert.deepEqual(expanded.anchor,compact.anchor);
+    assert(expanded.height>compact.height);
     await panel.locator('.on-clear-series').click();
     assert.equal(await panel.locator('.on-series-chip').count(),0);
     await page.evaluate(()=>{window.view.dispose();window.reopen();});

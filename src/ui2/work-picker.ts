@@ -94,8 +94,9 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
       '<label class="qtog"><input type="checkbox" class="on-link-bot">캐릭터 노트</label>'+
       '<label class="qtog"><input type="checkbox" class="on-link-chat">채팅 노트</label>'+
       '<button class="btn on-select">작품 찾기</button></div>'+
-      '<div class="on-series-head" hidden><button class="on-more" aria-expanded="false"></button><button class="btn sm on-clear-series"></button></div>'+
-      '<div class="on-series" role="group" aria-label="검색할 작품"></div>':'')+
+      '<div class="on-series-head"><button class="btn sm on-clear-series" title="이 창에서만 작품 전체 삭제" hidden></button>'+
+      '<div class="on-series" role="group" aria-label="검색할 작품"></div>'+
+      '<button class="on-more" aria-expanded="false" hidden></button></div>':'')+
     field('on-keyword',people?'캐릭터 이름 또는 태그 · 쉼표로 구분':'작품명 또는 영문 태그','<button class="btn pri on-search" aria-label="검색">'+icon('search')+'</button>')+'</div>'+
     (people?'<div class="on-tools" role="group" aria-label="가져오기 옵션">'+
       '<label class="qtog" title="선택한 사이트에 화면에 보이는 캐릭터 태그만 보내요"><input type="checkbox" class="on-photo"><span>사진으로 미리보기</span></label>'+
@@ -374,11 +375,13 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
   }
   function showSeries(){
     const rail=find('.on-series');
-    find('.on-series-head').hidden=!series.size;
-    const more=find('.on-more');
+    const more=find('.on-more'),clear=find('.on-clear-series');
+    if(series.size<2)expanded=false;
+    clear.hidden=!series.size;
+    more.hidden=series.size<2;
     more.setAttribute('aria-expanded',String(expanded));
-    more.innerHTML='<span>작품 목록 '+series.size+'</span><span class="on-toggle-label">'+(expanded?'접기':'펼치기')+icon('chev')+'</span>';
-    find('.on-clear-series').textContent='전체 삭제 '+series.size;
+    more.innerHTML='<span class="on-toggle-label">'+(expanded?'접기':'펼치기')+icon('chev')+'</span>';
+    clear.textContent='전체 삭제 '+series.size;
     rail.classList.toggle('expanded',expanded);
     const all=series.size>1?'<button class="on-chip" data-filter="" aria-pressed="'+!activeSeries+'">전체</button>':'';
     rail.innerHTML=all+[...series].map(tag=>{
