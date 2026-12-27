@@ -107,7 +107,7 @@ export function mountWorks(root:ShadowRoot,ui:Ui){
     }
   },true);
 }
-export function openCharacterWorks(root:ShadowRoot,ui:Ui,editing=false){
+export function openCharacterWorks(root:ShadowRoot,ui:Ui,editing=false,panel?:HTMLElement){
   if(editing){
     const target=workEditor();
     if(!target){ui.toast('캐릭터를 먼저 선택하세요.');return;}
@@ -115,9 +115,13 @@ export function openCharacterWorks(root:ShadowRoot,ui:Ui,editing=false){
     return;
   }
   const {scope,characterId,sessionId,label}=listPlace();
-  if(!scope){ui.toast('저장할 채팅이나 봇을 먼저 선택하세요.');return;}
-  openWorks(root,ui,{scope,bot:characterId,session:sessionId,label,changed:async()=>{
+  if(!scope){
+    if(panel)panel.querySelector<HTMLElement>('.body')!.textContent='저장할 채팅이나 봇을 먼저 선택하세요.';
+    else ui.toast('저장할 채팅이나 봇을 먼저 선택하세요.');
+    return;
+  }
+  return openWorks(root,ui,{scope,bot:characterId,session:sessionId,label,changed:async()=>{
     await rosterChanged(scope);
     ui.closeLayer('sheet');
-  }});
+  }},panel);
 }

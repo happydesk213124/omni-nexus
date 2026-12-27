@@ -46,14 +46,16 @@ function askPostTags(root:ShadowRoot,rows:Person[],editing:boolean):Promise<bool
     dlg.showModal();
   });
 }
-export function openWorks(root:ShadowRoot,ui:Ui,opts:Options){
+export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement){
   const people='scope' in opts;
   const editor=people?opts.editor:undefined;
   const title=editor?'단브루에서 외형 불러오기':people?'원작 캐릭터 가져오기':'원작 작품명 검색';
-  const popup=document.createElement('dialog');
-  popup.className='sheet on on-popup'+(people?' on-person':'');
+  const dialog=panel?null:document.createElement('dialog');
+  const popup=dialog??document.createElement('div');
+  const isOpen=()=>dialog?dialog.open:popup.isConnected;
+  popup.className=(panel?'on-page':'sheet on')+' on-popup'+(people?' on-person':'');
   popup.setAttribute('aria-label',title);
-  popup.innerHTML='<header><b>'+title+'</b><button class="on-setup">작품 DB</button><button class="x" aria-label="닫기">'+icon('x')+'</button></header>'+
+  popup.innerHTML=(panel?'<button class="on-setup">작품 DB</button>':'<header><b>'+title+'</b><button class="on-setup">작품 DB</button><button class="x" aria-label="닫기">'+icon('x')+'</button></header>')+
     '<div class="on-config"><p>작품 DB를 확인하고 있어요.</p></div>'+
     '<div class="on-main" hidden><div class="on-work">'+
     (people?'<div class="on-line"><div class="on-series" role="group" aria-label="검색할 작품"></div><button class="btn on-select">작품 찾기</button></div>':'')+
@@ -85,19 +87,26 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options){
   }
   let ready=false,busy=false,request=new AbortController(),results:Row[]=[];
   let observer:IntersectionObserver|undefined;
-  const close=()=>{if(!busy)popup.close();};
-  popup.addEventListener('cancel',e=>{e.stopPropagation();if(busy)e.preventDefault();});
-  popup.onclose=()=>{
+  const close=()=>{if(!busy){if(dialog)dialog.close();else ui.closeLayer('back');}};
+  const dispose=()=>{
     request.abort();observer?.disconnect();
     for(const url of urls.values())URL.revokeObjectURL(url);
-    popup.remove();
+    setup.remove();popup.remove();
   };
-  for(const type of ['input','click','keydown','change'])popup.addEventListener(type,e=>e.stopPropagation());
-  find('.x').onclick=find('.on-cancel').onclick=close;
+  if(dialog){
+    dialog.addEventListener('cancel',e=>{e.stopPropagation();if(busy)e.preventDefault();});
+    dialog.onclose=dispose;
+    find('.x').onclick=close;
+  }
+  for(const type of ['input','click','keydown','change'])popup.addEventListener(type,e=>{
+    if(panel&&type==='keydown'&&(e as KeyboardEvent).key==='Escape')return;
+    e.stopPropagation();
+  });
+  find('.on-cancel').onclick=close;
   function progress(text:string){hint.textContent=text;}
   function lock(value:boolean){
     busy=value;main.inert=value;setup.disabled=value;
-    find<HTMLButtonElement>('.x').disabled=value;
+    if(dialog)find<HTMLButtonElement>('.x').disabled=value;
   }
   function update(){
     const n=selected.size;
@@ -107,7 +116,11 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options){
     rail.scrollLeft=rail.scrollWidth;
     apply.disabled=n===0;
     apply.textContent=editor?'현재 코스튬에 적용':('scope' in opts?opts.label.replace(/ 캐릭터$/,'')+'에 '+n+'명 가져오기':n+'개 추가');
-    for(const tile of body.querySelectorAll<HTMLElement>('.on-item'))tile.setAttribute('aria-pressed',String(selected.has(tile.dataset.key!)));
+    for(const tile of body.querySelectorAll<HTMLElement>('.on-item')){
+      const picked=selected.has(tile.dataset.key!);
+      tile.setAttribute('aria-pressed',String(picked));
+      if(panel)tile.classList.toggle('on',picked);
+    }
     for(const [key,url] of urls)if(!selected.has(key)&&!results.some(r=>r[0]===key)){
       URL.revokeObjectURL(url);urls.delete(key);pics.delete(key);
     }
@@ -118,7 +131,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options){
   };
   function render(){
     observer?.disconnect();body.innerHTML='';body.scrollTop=0;
-    const grid=document.createElement('div');grid.className='on-choices'+(people?' on-person-grid':'');
+    const grid=document.createElement('div');grid.className=panel?'grid picks lore on-person-grid':'on-choices'+(people?' on-person-grid':'');
     body.append(grid);
     if(!results.length){grid.outerHTML='<div class="on-empty">검색 결과가 없어요. 다른 이름으로 찾아보세요.</div>';return;}
     let count=0;
@@ -182,10 +195,17 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options){
       observer?.unobserve(more);
       for(const r of results.slice(count,count+36)){
         const tag=r[0],tile=document.createElement('button');count++;
-        tile.className='on-item';tile.dataset.key=tag;tile.disabled=chosen.has(tag);
+        tile.className=panel?'on-item loretile':'on-item';tile.dataset.key=tag;tile.disabled=chosen.has(tag);
         tile.setAttribute('aria-pressed',String(selected.has(tag)));
         const missing=person(r)?gap(r):'';
-        tile.innerHTML=(people&&photo.checked?'<span class="on-picture">조회 중…</span>':'')+
+        const preview=people&&photo.checked?'<span class="on-picture">조회 중…</span>':'';
+        if(panel&&person(r)){
+          tile.classList.toggle('on',selected.has(tag));
+          tile.title=tag;
+          tile.innerHTML='<i class="check">'+icon('check')+'</i>'+preview+
+            '<b>'+esc(label(r))+'</b><span>'+esc(tag)+'</span><em>'+esc(titles.get(r[1])||r[1]||'기타')+'</em>'+
+            (missing?'<em class="on-gap">'+missing+' 태그 없음</em>':'');
+        }else tile.innerHTML=preview+
           '<span class="on-title">'+esc(label(r))+'</span><small>'+esc(tag)+'</small>'+
           '<span class="on-bottom">'+(tile.disabled?'추가됨':person(r)?esc(r[1]||'기타'):r[2]+'명')+
           '<span class="on-check">'+icon('check')+'</span></span>'+
@@ -221,7 +241,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options){
     if(!series.size)return;
     try{
       for(const row of await workIndex())if(series.has(row[0]))titles.set(row[0],label(row));
-      if(!popup.open)return;
+      if(!isOpen())return;
       showSeries();
       if(revealLast){
         const rail=find('.on-series');rail.scrollLeft=rail.scrollWidth;
@@ -299,9 +319,9 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options){
           text='현재 코스튬에 적용했어요'+(result.gap?' · '+result.gap+' 태그 없음':'')+
             (result.failed?' · AI 보완 실패':'')+(result.noImage?' · 사진 저장 실패':'');
         }else text=await importWorks(opts.scope,rows,options);
-        popup.close();await Promise.resolve(opts.changed()).catch(()=>ui.toast('저장했어요. 캐릭터 목록을 다시 열어 주세요.'));ui.redraw();
+        dialog?.close();busy=false;await Promise.resolve(opts.changed()).catch(()=>ui.toast('저장했어요. 캐릭터 목록을 다시 열어 주세요.'));ui.redraw();
         ui.toast(text+(copy.checked&&pictures.size<rows.length?' · 일부 사진 없음':''));
-      }else if(await opts.save([...selected.keys()]))popup.close();
+      }else if(await opts.save([...selected.keys()]))dialog?.close();
       else progress('노트를 저장하지 못했어요. 채팅과 작품 개수를 확인하세요.');
     }catch(e){progress((e as Error).message);}finally{lock(false);}
   };
@@ -361,7 +381,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options){
   }
   function show(){
     main.hidden=false;config.hidden=true;setup.disabled=false;setup.textContent='작품 DB';
-    if(popup.open&&!busy){
+    if(isOpen()&&!busy){
       if(people)void refreshSeries();
       void search();
     }
@@ -370,21 +390,28 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options){
     setup.disabled=true;
     config.innerHTML='<p role="status">작품 목록 준비 중 · 처음 한 번 약 6.6MB</p>';
     try{
-      if(!await worksReady())await packTitles(s=>{if(popup.open)config.firstElementChild!.textContent=s;});
+      if(!await worksReady())await packTitles(s=>{if(isOpen())config.firstElementChild!.textContent=s;});
       ready=true;
-      if(popup.open)show();
+      if(isOpen())show();
     }catch(e){
-      if(!popup.open)return;
+      if(!isOpen())return;
       await settings();
       find('.on-config [role=status]').textContent=(e as Error).message;
     }
   }
   setup.disabled=true;
   setup.onclick=()=>{if(main.hidden)show();else void settings();};
-  root.querySelector('.u2body')!.append(popup);
-  popup.showModal();update();
+  if(panel){
+    panel.querySelector('header [data-close="sheet"]')!.before(setup);
+    panel.querySelector('.body')!.replaceWith(popup);
+  }else{
+    root.querySelector('.u2body')!.append(popup);
+    dialog!.showModal();
+  }
+  update();
   void (async()=>{
     if('scope' in opts)for(const tag of await originalWorks(opts.session,opts.bot))series.add(tag);
-    if(popup.open)await prepare();
+    if(isOpen())await prepare();
   })().catch(e=>{config.textContent=(e as Error).message;});
+  return {dispose,busy:()=>busy};
 }

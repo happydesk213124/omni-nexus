@@ -130,6 +130,14 @@ export const workStyle = `
 .on-config hr {border:0;border-top:1px solid var(--line);margin:10px 0}
 .on-popup .on-tools label {display:flex;align-items:center;gap:4px}
 .on-popup .on-tools input {accent-color:var(--accent)}
-.on-popup header .on-setup {color:var(--accent-text);font-size:var(--f-s);padding:6px}
+.on-page {display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
+.on-page .body {min-height:0;overscroll-behavior:contain;padding-bottom:14px}
+.on-page .on-person-grid .loretile {padding:10px 12px}
+.on-page .loretile .check {z-index:1}
+.on-page .loretile .on-gap {color:var(--accent-text);margin-top:auto}
+.on-page .loretile span.on-picture {white-space:normal}
+.on-page .loretile .on-picture {margin-bottom:4px}
+.on-page footer button {justify-content:center}
+.sheet > header .on-setup {color:var(--accent-text);font-size:var(--f-s);padding:6px}
 @media (max-height:570px) { .sheet.on-popup[open] {height:95dvh;max-height:95dvh} .on-popup header {padding:6px 12px} .on-popup .on-selection {margin-bottom:4px} }
 `;

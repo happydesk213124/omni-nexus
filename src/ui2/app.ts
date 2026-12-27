@@ -162,6 +162,9 @@ const HOOKS = {
   /** The last sheet closed: the note shown on its own goes with it, and a window opened for a sheet alone (sheetClosed). */
   closed(): void { if (assetsOpen()) closeAssets(); sheetClosed(); },
   mountAssets,
+  mountCharacterWorks(panel:HTMLElement) {
+    if(host?.shadowRoot && api)return openCharacterWorks(host.shadowRoot,api,false,panel);
+  },
   sync({ V, R, sheet, stack }: { V: Record<string, unknown>; R: Record<string, ShellRow>; sheet?: Sheet | null; stack?: Sheet[] }): void {
     // Drawn again in the same turn as the sheet closed: a place was gone to, and the window stays (sheetClosed).
     closing = false;
@@ -657,7 +660,7 @@ const HOOKS = {
     if (listOf(sheet)?.sheetAct?.(name, tools(ui, LIST_OF[area] || '')) === true) return true;
     // 선택 모드 › 폴더로: the same sheet a single item's ⋯ opens, for everything ticked.
     if (list?.move && !sheet && name === '폴더로 옮기기') { ui.openSheet('item', '*'); return true; }
-    // A list's ⋯ menu: 새 폴더 asks for a name; the rest are the list's own tools.
+    // The toolbar opens the same folder form as the move sheet, without a selection.
     if (list?.addFolder && sheet?.key === 'item' && name === '새 폴더 만들기') {
       void list.addFolder(String(ui.V[NEW_FOLDER] || '')).then(() => { ui.V[NEW_FOLDER] = ''; ui.closeLayer('sheet'); ui.toast('폴더를 만들었어요'); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 140)));
       return true;
@@ -703,7 +706,7 @@ const HOOKS = {
   done: (): boolean => done(),
   nav(name: string): boolean {
     if(name==='단브루에서 원작 캐릭터 가져오기' && host?.shadowRoot && api){
-      openCharacterWorks(host.shadowRoot,api);
+      api.openSheet('charWorks','원작 캐릭터 가져오기');
       return true;
     }
     // The first tile of two lists is not "add one": 배경 asks for a place to draw, 갤러리 starts picking several.
@@ -713,7 +716,6 @@ const HOOKS = {
     // A row of a list's ⋯ menu.
     if (opened?.key.startsWith('menu:') && api) {
       const list = listNow();
-      if (name === '새 폴더' && list?.addFolder) { api.closeLayer('sheet'); api.openSheet('item', '+'); return true; }
       if (list?.act(name, tools(api, LIST_OF[area] || ''))) return true;
     }
     if (name === 'V5 할당량') { forgetQuota(); api?.redraw(); api?.toast('할당량을 다시 읽어요'); return true; }
@@ -840,6 +842,7 @@ const HOOKS = {
   // 목소리만 (chars-voiceonly.ts): a voice card with no roster person has 이름 and 목소리 alone.
   tabs: (key: string): number[] | undefined => (key === 'char' && voiceOnlyOpen() ? [0, 2] : undefined),
   // 캐릭터: no new character where there is no roster yet (이 채팅 with no chat open, 다른 채팅 before a bot is picked).
+  canAddFolder: (key: string): boolean => !!LISTS[key]?.addFolder,
   canAdd: (key: string, scope: number): boolean => !(key === '캐릭터' && ((scope === 0 && !chatOpen()) || (scope === 2 && !otherPicked()))),
   // A list shows only the buttons that work: 캐릭터's 참고컷 and 목소리 buttons come with those tabs.
   // While TTS is on a character picked has a second line, 목소리: 자동 (a voice picked the way 소리 설정 says: JEV, the

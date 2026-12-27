@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
 
-test('원작 캐릭터 검색은 노트 작품을 칩으로 좁히고 검색 사이에 선택을 유지한다', async () => {
+for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')+' 원작 캐릭터 검색은 노트 작품을 칩으로 좁히고 검색 사이에 선택을 유지한다', async () => {
   const bundle = await build({
     entryPoints:['src/ui2/work-picker.ts'], bundle:true, write:false, format:'iife', globalName:'Picker',
     plugins:[{name:'picker-fixtures',setup(b){
@@ -24,13 +24,21 @@ test('원작 캐릭터 검색은 노트 작품을 칩으로 좁히고 검색 사
     const page=await browser.newPage();
     page.setDefaultTimeout(4000);
     await page.addScriptTag({content:bundle.outputFiles[0].text});
-    await page.evaluate(()=>{
+    await page.evaluate(inSheet=>{
       const root=document.body.attachShadow({mode:'open'});
       root.innerHTML='<div class="u2body"></div>';
-      Picker.openWorks(root,{redraw(){},toast(){}},  {scope:'chat',session:'one',bot:'test',label:'이 채팅'});
-    });
+      const sheet=inSheet?document.createElement('section'):undefined;
+      if(sheet){
+        sheet.innerHTML='<header><button data-close="sheet">닫기</button></header><div class="body"></div>';
+        root.querySelector('.u2body').append(sheet);
+      }
+      const view=Picker.openWorks(root,{redraw(){},toast(){}}, {
+        scope:'chat',session:'one',bot:'test',label:'이 채팅',changed(){if(sheet)view.dispose();}
+      },sheet);
+    },inSheet);
+    assert.equal(await page.locator('dialog.on-person').count(),inSheet?0:1);
     const panel=page.locator('.on-person'),query=panel.getByRole('textbox');
-    const names=()=>panel.locator('.on-item small').allTextContents();
+    const names=()=>panel.locator(inSheet?'.on-item > span:not(.on-picture)':'.on-item small').allTextContents();
     await panel.locator('[data-key=rin_b]').waitFor();
     assert.equal(await query.count(),1);
     await query.fill('린');
@@ -41,7 +49,7 @@ test('원작 캐릭터 검색은 노트 작품을 칩으로 좁히고 검색 사
     await panel.locator('[data-key=rin_b]').waitFor();
     assert.deepEqual(await names(),['rin_a','rin_b']);
     await panel.getByText('작품 찾기',{exact:true}).click();
-    const picker=page.locator('.on-popup:not(.on-person)');
+    const picker=page.locator('dialog.on-popup:not(.on-person)');
     await picker.locator('[data-key=c]').click();
     await picker.locator('.on-apply').click();
     await panel.locator('[data-key=rin_c]').waitFor();

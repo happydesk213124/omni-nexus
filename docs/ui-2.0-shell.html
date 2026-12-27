@@ -785,6 +785,17 @@ button.tchip.add { gap: 4px; padding: 0 13px 0 10px; border-style: dashed; color
 .fvcard .btn.sm { padding: 0 8px; }
 .bar { flex-wrap: nowrap; }
 .bar .find { flex: 1 1 60px; }
+.bar .new-folder {flex:none;gap:5px;align-items:center}
+.bar:has(.new-folder) {container-type:inline-size}
+@container (max-width:650px) {
+  .bar .new-folder span {display:none}
+  .bar .new-folder {padding:0;width:38px;justify-content:center}
+  .bar .btn {padding-inline:8px}
+}
+@container (max-width:340px) {
+  .bar .find > svg {display:none}
+  .bar .find {padding-inline:8px;gap:3px}
+}
 .bar .seg button { padding: 0 8px; }
 /* the deck: button rows at the bottom, cards above */
 .fv { width: 252px; position: relative; }
@@ -1112,6 +1123,7 @@ const IC = {
   plus: 'M12 5v14 M5 12h14', bolt: 'M13 3L5 14h6l-1 7 8-11h-6z', dots: 'M6 12h.01 M12 12h.01 M18 12h.01',
   min: 'M6 12h12', redo: 'M20 11a8 8 0 1 0-2.3 6 M20 4v7h-7', tag: 'M4 4h8l8 8-8 8-8-8z M8 8h.01', stop: 'M7 7h10v10H7z',
   zoom: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M20 20l-4-4 M11 8v6 M8 11h6',
+  folderPlus: 'M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7zM9 13.5h6M12 10.5v6',
   play: 'M8 5l11 7-11 7z', folder: 'M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
 };
 const ic = (n, s = 20) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${IC[n]}"/></svg>`;
@@ -1754,7 +1766,7 @@ SHEETS.bgs = { title: () => '배경 목록', lib: { find: '장소', add: '새 �
   items: sample(['교실', '옥상', '카페', '내 방', '거리 · 밤', '바다'], ['이 봇', '이 봇', '공용', '공용', '공용', '공용']) } };
 /* the ⋯ of every library says the same things in the same order */
 const menuOf = extra => ({ title: arg => `${arg} 더 보기`, sections: [{ t: '목록', rows: [
-  { n: '여러 개 고르기', k: 'nav', open: '' }, { n: '새 폴더', k: 'nav', open: '' }, ...extra.map(([n, old]) => ({ n, k: 'nav', open: '', old })),
+  ...extra.map(([n, old]) => ({ n, k: 'nav', open: '', old })),
   { n: '내보내기 · 불러오기', k: 'nav', note: '백업으로', go: 'backup' },
 ] }] });
 SHEETS['menu:스타일'] = menuOf([['그림 파일에서 스타일 읽기', '이미지 프리셋 로드'], ['봇 · 모듈에서 가져오기', '에셋에서 · 모듈에서']]);
@@ -1929,7 +1941,7 @@ winRow.kids.push({ n: '대사 · 음악 탭', k: 'sw', v: true, old: 'TTS 플로
 winRow.kids.push({ n: '그림 창', k: 'sel', v: 'off', o: [['off', '창 하나 (지금처럼)'], ['alone', '그림 창만'], ['with', 'Omni 창과 같이']],
   say: '그림 창만: 창이 그림 그 자체가 되고, 버튼은 그림을 누르거나 마우스를 올릴 때만 모서리에 떠요. 대사 · 음악 · 인물 · 설정은 ⋯ 안에. Omni 창과 같이: 그림이 Omni 창 옆에 따로 떠 있고, 「그림」 버튼이 접었다 펼쳤다 해요.' });
 AREAS.chars.lib.items.push(['나레이션', '역할 · 목소리만', ''], ['혼잣말', '역할 · 목소리만', '']);
-SHEETS['menu:캐릭터'].sections[0].rows.splice(3, 0, { n: '고른 캐릭터에 목소리 붙이기', k: 'nav', open: '', old: 'JEV 음성 배정' });
+SHEETS['menu:캐릭터'].sections[0].rows.splice(1, 0, { n: '고른 캐릭터에 목소리 붙이기', k: 'nav', open: '', old: 'JEV 음성 배정' });
 SHEETS.conn.sections[0].adv.push({ n: '요청 형식', note: 'JEV', k: 'sel', v: 'd', o: [['d', 'OpenRouter Decisions'], ['s', 'TypeSafe System One']], old: 'API 형식' });
 AREAS.backup.sections[3].rows.find(row => row.n === '안 쓰는 기억').old = '고아 메모리 정리 · 고아 메모 정리';
 SHEETS.readerMore = { name: '옴니 뷰어 › 더 보기', title: () => '옴니 뷰어 더 보기', sections: [{ t: '이 답장', rows: [
@@ -2192,7 +2204,7 @@ MOVES.push(
 SHEETS.item = { title: arg => arg, sections: [{ t: '이것', rows: [
   { n: '복제', k: 'nav', open: '' }, { n: '폴더로 옮기기', k: 'nav', open: '' }, { n: '', k: 'btn', o: [['삭제', 'bad']] },
 ] }] };
-for (const [key, def] of Object.entries(SHEETS)) if (key.startsWith('menu:')) def.sections[0].rows = def.sections[0].rows.filter(row => row.n !== '선택 모드 고르기');
+SHEETS.charWorks = { title: () => '원작 캐릭터 가져오기', html: () => '' };
 RULES[3] = '목록은 전부 같은 모양이고 홈과 쓰는 영역 맨 위에 있다. 누르면 고르고, 한 번 더 누르거나 수정을 눌러야 열린다';
 MOVES.push(['목록은 고르기 먼저', '1버전처럼 눌러서 고르면 아래 줄에 그것의 동작(수정 · 참고컷 생성 · Vibe컷 생성 · 2순위로 …)이 나온다. 선택 모드 고르기는 도구 줄의 「선택 모드」']);
 
@@ -2485,8 +2497,6 @@ for (const [key, def] of Object.entries(SHEETS)) if (key.startsWith('menu:')) {
   // Vibe는 그림의 분위기만 닮는다: 무엇을 닮게 할지는 Image일 때만 고른다
   Object.assign(row.kids.find(one => one.n === '무엇을 닮게'), { n: '닮게 할 것', k: 'togs', v: 'cos', o: [['c', '인물'], ['o', '옷'], ['s', '그림체']], when: ['charRef', ['image']] });
 }
-/* 목록의 ⋯: 폴더가 없는 목록(갤러리 · 낱말 · 배경)에는 「새 폴더」가 없다 (실제 창에서 뺀다) */
-for (const key of ['menu:갤러리', 'menu:낱말', 'menu:배경']) for (const row of SHEETS[key]?.sections?.[0]?.rows || []) if (row.n === '새 폴더') row.soon = true;
 /* 갤러리 ⋯ 「크게 보기」(1버전의 보통 / 크게 썸네일): 2.0의 타일은 한 크기라 할 일이 없는 줄이었다. 그림 하나를 크게 보는 건 선택 줄에 있다 */
 SHEETS['menu:갤러리'].sections[0].rows = SHEETS['menu:갤러리'].sections[0].rows.filter(row => row.n !== '크게 보기');
 /* 캐릭터 목록을 두는 곳: 봇 로어북 / 플러그인 저장소. 바꾸면 모든 봇의 목록을 한 번 옮긴다 */
@@ -4078,11 +4088,15 @@ function libHtml(lib) {
       : '';
   if (lib.bare) return `<div class="grid" style="margin-top:12px">${tiles}</div>${bar}`;
   const drag = lib.drag ? ' drag' : '';
+  const canAdd = !(lib.noAdd || []).includes(scope) && HOOKS.canAdd?.(key, scope) !== false;
+  const canFolder = canAdd && (HOOKS.canAddFolder?.(key) ?? ['캐릭터','스타일','목소리','음악','효과음'].includes(key));
   return `<div class="bar"><label class="find">${ic('search', 18)}<input placeholder="${lib.find}" data-in="find:${key}" value="${esc(find)}"><button class="wipe" data-wipe aria-label="찾기 비우기">×</button></label>`
     + (lib.scope ? tabsHtml(lib, key, scope) : '')
-    + `<button class="btn${multi ? ' pri' : ''}" data-multi="${key}">선택 모드</button><button class="btn" data-open="menu:${lib.menuKey}" data-arg="${lib.menuKey}" aria-label="더 보기">${ic('dots', 18)}</button></div>`
+    + `<button class="btn${multi ? ' pri' : ''}" data-multi="${key}" aria-pressed="${!!multi}">선택 모드</button>`
+    + (canFolder ? `<button class="btn new-folder" data-open="item" data-arg="+" aria-label="새 폴더" title="새 폴더">${ic('folderPlus',18)}<span>새 폴더</span></button>` : '')
+    + `<button class="btn" data-open="menu:${lib.menuKey}" data-arg="${lib.menuKey}" aria-label="더 보기">${ic('dots', 18)}</button></div>`
     // noAdd: tabs where nothing is made (목소리 › 기본 목소리 holds the three slots only).
-    + `<div class="grid${drag}" data-lib="${key}"${lib.tabdrop ? ' data-tabdrop="1"' : ''} data-drop="lib:${key}">${lib.add && !(lib.noAdd || []).includes(scope) && HOOKS.canAdd?.(key, scope) !== false ? `<button class="item add" data-open="${lib.sheet}" data-arg="${lib.add}"><span class="pic">${ic('plus', 26)}</span><b>${lib.add}</b></button>` : ''}${tiles}</div>${bar}`;
+    + `<div class="grid${drag}" data-lib="${key}"${lib.tabdrop ? ' data-tabdrop="1"' : ''} data-drop="lib:${key}">${lib.add && canAdd ? `<button class="item add" data-open="${lib.sheet}" data-arg="${lib.add}"><span class="pic">${ic('plus', 26)}</span><b>${lib.add}</b></button>` : ''}${tiles}</div>${bar}`;
 }
 // The line under the name is always there, blank while its count is still being read: the tile is drawn at the height
 // it will have, and does not grow when the count comes.
@@ -4462,8 +4476,12 @@ document.addEventListener('pointerover', e => {
   else if (!e.target.closest?.('.link-preview')) hideSource();
 });
 document.addEventListener('scroll', e => { if (linkPreview && !linkPreview.pop.contains(e.target)) hideSource(); }, true);
+let workPanel = null;
 function drawSheet() {
   hideSource();
+  // Preserve active search, selections and Korean composition across background refreshes.
+  if (workPanel && sheet.key === 'charWorks') return;
+  if (workPanel) { workPanel.dispose(); workPanel = null; }
   HOOKS.sync?.({ V, R, sheet, stack });
   const def = SHEETS[sheet.key], tabs = def.tabs, tab = tabs ? tabs[sheet.tab] : def, own = HOOKS.body?.(sheet);
   $('#sheet').classList.toggle('small', !!def.small);
@@ -4474,12 +4492,15 @@ function drawSheet() {
     + (def.footHtml ? `<footer${def.footClass ? ` class="${def.footClass}"` : ''}>${def.footHtml()}</footer>` : '')
     + ((HOOKS.foot?.(sheet) ?? tab.foot ?? def.foot) ? `<footer>${(HOOKS.foot?.(sheet) ?? tab.foot ?? def.foot).map(([label, tone]) => `<button class="btn ${tone || ''}" data-act="${label}">${label}</button>`).join('')}</footer>` : ''));
   if (sheet.key === 'assets') HOOKS.mountAssets?.($('#sheet'));
+  if (sheet.key === 'charWorks') workPanel = HOOKS.mountCharacterWorks?.($('#sheet'));
   fitBoxes();
   // A talk (모델에게 맡기기) follows its newest line: when one is added the sheet is at its end.
   if (def.chat) { const body = $('#sheet .body'), count = body.querySelectorAll('.talk > *').length; if (count !== chatSeen) { chatSeen = count; body.scrollTop = body.scrollHeight; } }
 }
 let chatSeen = 0;
 function closeLayer(which) {
+  if (workPanel?.busy()) return;
+  if (workPanel) { workPanel.dispose(); workPanel = null; }
   hideSource();
   tilePop = '';
   if (which === 'back' && stack.length > 1) { stack.pop(); sheet = stack[stack.length - 1]; drawSheet(); return; }
