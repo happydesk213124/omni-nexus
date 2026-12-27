@@ -376,6 +376,10 @@ const HOOKS = {
   },
   locked: (row: ShellRow): boolean | 'gate' => (gated(row) ? 'gate' : locked(row)),
   act(name: string, el: Element, sheet: Sheet | null, event?: MouseEvent): boolean {
+    if(name==='단브루 외형 불러오기' && host?.shadowRoot && api){
+      openCharacterWorks(host.shadowRoot,api,true);
+      return true;
+    }
     if (sheet?.key === 'menu:갤러리' && name === '그림 다시 받기') {
       const sent = downloadPictureFile(Number(el.getAttribute('data-file-key')));
       api?.toast(sent ? '파일 다운로드를 요청했어요' : '파일이 만료됐거나 다운로드가 차단됐어요');
@@ -698,7 +702,7 @@ const HOOKS = {
   },
   done: (): boolean => done(),
   nav(name: string): boolean {
-    if(name==='단보루에서 원작 캐릭터 가져오기' && host?.shadowRoot && api){
+    if(name==='단브루에서 원작 캐릭터 가져오기' && host?.shadowRoot && api){
       openCharacterWorks(host.shadowRoot,api);
       return true;
     }

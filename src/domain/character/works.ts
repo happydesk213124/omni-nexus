@@ -15,7 +15,7 @@ export function workFields(raw: unknown): { original_works?: string[] } {
 }
 export function workInstruction(raw: unknown): string {
   const works=worksOf(raw);
-  return works.length?'Series hints for new_characters only: '+works.slice(0,12).join(', ')+'. For known characters set original to the exact Danbooru character tag. Keep their story names.':'';
+  return works.length?'Series hints for new_characters only: '+works.slice(0,12).join(', ')+'. Keep story names. Use the exact Danbooru original for recognizable cast; leave original empty for incidental extras. For canon CHAR tags, omit unspecified hair color, hairstyle and eye color.':'';
 }
 export const aliases = (p: Person): string[] => p[2].split(/[,，]/).map(x=>x.trim()).filter(Boolean);
 export const titleOf = (p: Person): string => aliases(p).find(x=>/^[가-힣][가-힣 ·]{0,29}$/.test(x)) || p[0].replace(/_\([^()]+\)$/,'').replaceAll('_',' ');

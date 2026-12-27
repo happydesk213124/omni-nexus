@@ -739,7 +739,7 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
     covered.add(key);
   }
   if (!assetLooks) {
-    const pending = newList.filter(row => row && (row.original || row.original_tag || row.copyright)
+    const pending = newList.filter(row => row && row.name
       && !originalFromHint(row) && !resolveCharacter(row.name, pool) && !resolveCharacter(row.name, roster));
     await enrichNewCast(pending as Record<string, unknown>[], args.noteSessionId||sessionId, characterId, !!uw)
       .catch(()=>dbg('works.auto.skip',{message:'Original data unavailable'},'warn'));

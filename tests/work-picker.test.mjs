@@ -12,9 +12,9 @@ test('원작 캐릭터 검색은 노트 작품을 칩으로 좁히고 검색 사
         'workPeople=async()=>[["rin_a","a","린","","",3],["rin_b","b","린","","",2],["rin_c","c","린","","",1]],'+
         'installWorks=null,removeWorks=null,vectorBlock=null,likelyShards=null;'}));
       b.onLoad({filter:/services[\\/]work-cast\.ts$/},()=>({contents:
-        'export const originalWorks=async()=>["a","b"],useAutoWorks=null,setAutoWorks=null;'}));
-      b.onLoad({filter:/services[\\/]work-import\.ts$/},()=>({contents:'export const importWorks=null;'}));
-      b.onLoad({filter:/providers[\\/]works\.ts$/},()=>({contents:'export const workPortrait=null,voyageQueries=null;'}));
+        'export const originalWorks=async()=>["a","b"],useAutoWorks=null,setAutoWorks=null,useAutoPosts=null,setAutoPosts=null;'}));
+      b.onLoad({filter:/services[\\/]work-import\.ts$/},()=>({contents:'export const importFields=null,importWorks=async(s,r,o)=>{window.picked=await o.fetchTags(r[0][0]);return "ok";};'}));
+      b.onLoad({filter:/providers[\\/]works\.ts$/},()=>({contents:'export const workPortrait=null,workPosts=async()=>[{tags:["blue eyes"]}],voyageQueries=null;'}));
       b.onLoad({filter:/storage[\\/]sound-store\.ts$/},()=>({contents:'export const loadSoundData=null;'}));
     }}]
   });
@@ -26,7 +26,7 @@ test('원작 캐릭터 검색은 노트 작품을 칩으로 좁히고 검색 사
     await page.evaluate(()=>{
       const root=document.body.attachShadow({mode:'open'});
       root.innerHTML='<div class="u2body"></div>';
-      Picker.openWorks(root,{}, {scope:'chat',session:'one',bot:'test',label:'이 채팅'});
+      Picker.openWorks(root,{redraw(){},toast(){}},  {scope:'chat',session:'one',bot:'test',label:'이 채팅'});
     });
     const panel=page.locator('.on-person'),query=panel.getByRole('textbox');
     const names=()=>panel.locator('.on-item small').allTextContents();
@@ -52,5 +52,11 @@ test('원작 캐릭터 검색은 노트 작품을 칩으로 좁히고 검색 사
     await panel.locator('.on-clear').click();
     assert.deepEqual(await names(),[]);
     assert.equal(await panel.locator('.on-pending [data-key=rin_a]').count(),1);
+    await panel.locator('.on-apply').click();
+    const ask=page.locator('.on-ask');
+    assert.match(await ask.innerText(),/외형 · 의상 태그 없음/);
+    await ask.locator('.fetch').click();
+    await panel.waitFor({state:'detached'});
+    assert.deepEqual(await page.evaluate(()=>window.picked),[['blue eyes']]);
   }finally{await browser.close();}
 });

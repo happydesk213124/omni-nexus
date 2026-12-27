@@ -623,6 +623,24 @@ async function readLooks(record: CharacterRecord, file: File, note: string): Pro
  * a costume with no picture of its own takes this one (it is what 닮게 그리기 sends while the costume is worn). A
  * costume that has a picture keeps it: one drawn or picked on purpose is not replaced by a picture read for its words.
  */
+export function workEditor(){
+  const record=current(),scope=editing.scope,index=at;
+  if(!record)return;
+  return {
+    name:record.name,session:sessionOf(scope),bot:botOf(scope),scope:scopeId(scope),
+    async apply(original:string,fields:Record<string,string>){
+      const latest=current();
+      if(!latest||latest.id!==record.id||editing.scope!==scope||at!==index)throw Error('편집 중인 캐릭터나 코스튬이 바뀌었어요.');
+      const costumes=costumesOf(latest).map(c=>({...c}));
+      if(!costumes[index])throw Error('코스튬을 다시 열어 주세요.');
+      const looks=Object.fromEntries([...COSTUME_FIELDS,...UNDERWEAR_FIELDS].filter(k=>fields[k]).map(k=>[k,fields[k]]));
+      Object.assign(costumes[index],looks);
+      if(fields.example_hash)costumes[index].image_hash=fields.example_hash;
+      await save(scope,{id:latest.id,name:latest.name,original,costumes,active_costume:index,
+        ...(index===0?looks:{}),...(!latest.gender&&fields.gender?{gender:fields.gender}:{})});
+    },
+  };
+}
 export async function looksFromPicture(file: File, note = ''): Promise<string> {
   const record = current();
   if (!record) throw new Error('캐릭터 시트를 연 뒤에 쓸 수 있어요');

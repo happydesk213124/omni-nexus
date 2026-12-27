@@ -971,6 +971,8 @@ section.bare { margin-top: 12px; }
 .fillrow .flabel { flex: none; margin: 0 4px 0 2px; color: var(--mute); font-size: var(--f-s); font-weight: 600; }
 .fillrow button { flex: 1 1 0; min-width: 0; height: 34px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fillrow .pri { border-color: transparent; background: var(--accent-soft); color: var(--accent-text); }
+@media (max-width: 420px) { .fillrow:has([data-act="단브루 외형 불러오기"]) { gap:3px } .fillrow:has([data-act="단브루 외형 불러오기"]) button {padding:0 2px;font-size:12px} }
+@media (max-width: 355px) { .fillrow:has([data-act="단브루 외형 불러오기"]) .flabel {display:none} }
 /* 옷장's tiles: tall like the costume pictures, 기본 at the top left, ⤢ (look, not pick) at the top right */
 .closet-entry { position: relative; min-width: 0; }
 .closet-entry > .item { width: 100%; }
@@ -1756,7 +1758,7 @@ const menuOf = extra => ({ title: arg => `${arg} 더 보기`, sections: [{ t: '�
   { n: '내보내기 · 불러오기', k: 'nav', note: '백업으로', go: 'backup' },
 ] }] });
 SHEETS['menu:스타일'] = menuOf([['그림 파일에서 스타일 읽기', '이미지 프리셋 로드'], ['봇 · 모듈에서 가져오기', '에셋에서 · 모듈에서']]);
-SHEETS['menu:캐릭터'] = menuOf([['모델에게 만들게 하기', 'LLM한테 시키기'], ['다른 봇에서 가져오기', '다른 봇 ▾'], ['로어북 관리 및 가져오기', '로어북 · 페르소나에서 가져오기 · 캐릭터 로어북 · 자동채우기'], ['페르소나에서 가져오기', '로어북 · 페르소나에서 가져오기'], ['단보루에서 원작 캐릭터 가져오기', '원작 태그 · 외형 · 의상']]);
+SHEETS['menu:캐릭터'] = menuOf([['모델에게 만들게 하기', 'LLM한테 시키기'], ['다른 봇에서 가져오기', '다른 봇 ▾'], ['로어북 관리 및 가져오기', '로어북 · 페르소나에서 가져오기 · 캐릭터 로어북 · 자동채우기'], ['페르소나에서 가져오기', '로어북 · 페르소나에서 가져오기'], ['단브루에서 원작 캐릭터 가져오기', '원작 태그 · 외형 · 의상']]);
 SHEETS['menu:갤러리'] = menuOf([['고른 그림 ZIP으로', '선택ZIP'], ['갤러리 ZIP 불러오기', '현재 봇에 복사'], ['크게 보기', '보통 / 크게']]);
 SHEETS['menu:목소리'] = menuOf([['모델에게 정리 맡기기', 'LLM에게 시키기'], ['서버 · 계정에서 불러오기', '서버 목소리 가져오기 · 목록 불러오기'], ['빈 정보 채우기', '빈 정보 채우기']]);
 SHEETS['menu:음악'] = menuOf([['모델에게 정리 맡기기', 'LLM에게 시키기'], ['예제 불러오기', '예제 불러오기'], ['미리 받아 두기', '미리 받기']]);
@@ -3597,7 +3599,7 @@ SHEETS.note.tabs.push({ name: '소리', html: () => noteSoundHtml(HOOKS.noteSoun
   SHEETS.char.foot = undefined;
   SHEETS.char.start = 1;
   // 불러오기 on 이름 too: the lorebook, a file, an asset or a word to the model fills the name parts as well as the looks.
-  const fetchRow = () => ({ n: '불러오기', k: 'chips', o: [['로어북', 'pri', '', '모델에게 맡기기'], ['내 파일', '', '', '그림에서 읽기'], ['에셋', '', 'assets'], ['말로', '', 'tell']] });
+  const fetchRow = () => ({ n: '불러오기', k: 'chips', o: [['로어북', 'pri', '', '모델에게 맡기기'], ['내 파일', '', '', '그림에서 읽기'], ['에셋', '', 'assets'], ['말로', '', 'tell'], ['단브루', '', '', '단브루 외형 불러오기']] });
   // 목소리만 (a voice card with nobody of its name in the roster: ui2/chars-voiceonly.ts) opens this sheet with 이름 and
   // 목소리 alone, and of 이름 only the name and the other names are the card's: the rest of the tab is a roster person's.
   // ('undefined': this page on its own, where nothing says whose sheet it is, shows a roster person's.)

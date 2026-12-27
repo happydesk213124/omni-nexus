@@ -9,6 +9,11 @@ export * from './src/domain/tagging/character-note';
 export * from './src/domain/tagging/session-note';
 export * from './src/storage/works';
 export * from './src/services/work-import';
+export * from './src/services/character-note';
+export * from './src/domain/character/work-fields';
+export * from './src/domain/prompt/lite';
+export * from './src/storage/work-names';
+export {loadSoundData} from './src/storage/sound-store';
 export * from './src/services/work-cast';
 export * from './src/services/work-search';
 export * from './src/services/characters';
@@ -40,25 +45,37 @@ test('literal titles, alias match and series hints stay scoped to their notes',a
   assert.deepEqual(api.filterWorks(series,['가나']),series.slice(0,1));
   assert.deepEqual(api.filterWorks(series,['missing']),[]);
 });
-test('JEV gets only outfit terms and its classifications take precedence over local defaults',async()=>{
-  const calls=[];
-  const before=risuai.nativeFetch;
-  risuai.nativeFetch=async(url,opts)=>{
-    calls.push(JSON.parse(opts.body));
-    return {ok:true,json:async()=>({answers:{0:{choice:'4'},1:{choice:'999'}}})};
-  };
+test('local categories cover the original outfit without JEV and skip scenery from posts',async()=>{
+  const row=['sample','x','','1girl, pink hair, blue eyes','silk, blue skirt, white shirt',1];
+  const fields=api.storedLooks(row,false);
+  assert.equal(fields.bottoms,'blue skirt');
+  assert.match(fields.attire,/white shirt/);
+  assert.equal(fields.hair_color,'pink hair');
+  assert.equal(fields.gender,'girl');
+  const p=['mercedes_(maplestory)','maplestory','','elf','hair ornament, cleavage, collarbone',1];
+  const base=api.storedLooks(p,false);
+  assert.match(base.upper_body,/collarbone/);
+  assert.equal(api.missingFields(base),'의상');
+  const tags=['blonde hair','blue eyes','white dress','white cape','pointy ears','tiara','blue sky','closed mouth','tree','zoom layer'];
+  const filled=api.fillFromPosts(p,base,[['red skirt','green shirt'],tags,tags,tags],false);
+  assert.match(filled.attire,/white dress/);
+  assert.match(filled.accessories,/tiara/);
+  assert.match(filled.appearance,/pointy ears/);
+  assert.equal(filled.eye_color,'blue eyes');
+  assert.doesNotMatch(JSON.stringify(filled),/sky|tree|zoom layer|red skirt|green shirt|closed mouth/);
+  assert.equal(api.missingFields(filled),'');
+  const sample={name:'시로',original:'shiro (no game no life)',hair_color:'white hair',eye_color:'red eyes'};
+  assert.match(api.liteRoster([sample],{},'',undefined,true),/omit: hairstyle/);
+  assert.doesNotMatch(api.liteRoster([sample],{}),/omit:/);
+});
+test('post request keeps only General solo results and reads no image for metadata',async()=>{
+  const old=risuai.nativeFetch,calls=[];
+  const row={rating:'g',tag_string_character:'test',tag_string_general:'blue_eyes',preview_file_url:'https://cdn.donmai.us/180x180/a.jpg'};
+  risuai.nativeFetch=async url=>{calls.push(url);return {ok:true,json:async()=>[row,{...row,rating:'s'},{...row,is_deleted:true},{...row,tag_string_character:'test other'}]};};
   try{
-    const pick=await api.jevSlots({url:'https://example.invalid',key:'test',model:'model'},['silk','blue skirt']);
-    assert.deepEqual([...pick],[['silk','accessories']]);
-    assert.equal(calls.length,1);
-    assert.deepEqual(Object.values(calls[0].questions).map(q=>q.instructions.tag),['silk','blue skirt']);
-    const fields=api.classify(['test','x','','1girl, pink hair, blue eyes','silk, blue skirt, white shirt',1],pick,false);
-    assert.equal(fields.bottoms,'blue skirt');
-    assert.equal(fields.accessories,'silk');
-    assert.equal(fields.attire,'white shirt');
-    assert.equal(fields.hair_color,'pink hair');
-    assert.equal(fields.gender,'girl');
-  }finally{risuai.nativeFetch=before;}
+    assert.deepEqual(await api.workPosts('test',new AbortController().signal),[{preview:row.preview_file_url,tags:['blue eyes']}]);
+    assert.equal(calls.length,1);assert.match(calls[0],/limit=30/);
+  }finally{risuai.nativeFetch=old;}
 });
 test('manual import does not overwrite a saved person or a different bot',async()=>{
   const row=['sample_(series)','series','테스트인물','1girl, pink hair','white shirt, blue skirt',2];
@@ -93,15 +110,58 @@ if(process.env.OMNI_WORKS_FILE)test('real data pack, exact match, cast registrat
   await api.enrichNewCast([disabled],'','',false);
   assert.equal(disabled.hair_color,undefined);
   await api.setAutoWorks(true);
+  await api.enrichNewCast([disabled],'','b',false);
+  assert.equal(disabled.hair_color,undefined,'no chips means no auto match');
+  await api.saveCharacterAuthorNote({character_id:'b',original_works:['no_game_no_life','maplestory','vocaloid']});
+  assert.equal((await api.originalPerson('mercedes_(epic_seven)','메르세데스',['maplestory']))[0],'mercedes_(maplestory)');
+  const mercedes={name:'메르세데스',original:'',hair_color:'red hair',eye_color:'red eyes',hair_style:'ponytail',shoes:'boots'};
+  await api.enrichNewCast([mercedes],'','b',false);
+  assert.equal(mercedes.original,'mercedes (maplestory)');
+  assert.equal(mercedes.hair_color,'blonde hair');
+  assert.equal(mercedes.eye_color,'blue eyes');
+  assert.equal(mercedes.shoes,'boots');
+  const blank={name:'mrs. ming ming',original:'mrs._ming_ming_(maplestory)',hair_color:'red hair',hair_style:'short hair',eye_color:'blue eyes'};
+  await api.enrichNewCast([blank],'','b',false);
+  assert.deepEqual([blank.hair_color,blank.hair_style,blank.eye_color],['','','']);
   const cast=await api.mergeRosterFromTagged({sessionId:'b',characterId:'b',shotChars:[],tagged:{new_characters:[disabled],scenes:[]}});
   const made=cast.find(c=>c.name==='시로');
   assert.match(made.hair_color,/blue hair/);
   assert.match(made.attire,/serafuku/);
   const dressed={name:'미쿠',original:'hatsune miku',attire:'raincoat'};
-  await api.enrichNewCast([dressed],'','',false);
+  await api.enrichNewCast([dressed],'','b',false);
   assert.equal(dressed.attire,'raincoat');
   assert.match(dressed.hair_color,/aqua/);
+  if(process.env.OMNI_NAMES_FILE){
+    const bin=readFileSync(process.env.OMNI_NAMES_FILE);
+    await api.installNames(new Blob([bin]),()=>{});
+    const [work]=api.filterWorks(await api.workIndex(),['maplestory']);
+    const data=await api.nameIds(work[3]),people=await api.workPeople(work[3]);
+    const id=data.getUint32(people.findIndex(p=>p[0]==='mercedes_(maplestory)')*4,true);
+    let visits=0;
+    let vector;
+    await api.visitNames([id],signal,(n,b,i)=>{visits++;assert.equal(n,id);vector=Array.from(b.subarray(i,i+256));assert(vector.some(x=>x));});
+    assert.equal(visits,1);
+    const old=risuai.nativeFetch,settings=(await api.loadSoundData()).settings;
+    const oldEmbed=settings.embed;
+    settings.embed={provider:'voyage',key:'test',model:'voyage-4-lite'};
+    const calls=[];
+    risuai.nativeFetch=async(url,opts)=>{
+      const body=JSON.parse(opts.body);calls.push(body.input);
+      return {ok:true,json:async()=>({data:[{index:0,embedding:body.input[0]==='unrelated'?vector.map(n=>-n):vector}]})};
+    };
+    try{
+      const item=await api.originalPerson('','메르세데스',['maplestory']);
+      assert.equal(item[0],'mercedes_(maplestory)');
+      assert.equal(await api.originalPerson('mercedes_(maplestory)','unrelated',[]),undefined);
+      assert.deepEqual(calls,[]);
+      const similar=await api.originalPerson('','비슷한 이름',['maplestory']);
+      assert.equal(similar[0],'mercedes_(maplestory)');
+      assert.equal(await api.originalPerson('mercedes_(maplestory)','unrelated',['maplestory']),undefined);
+      assert.deepEqual(calls,[['비슷한 이름'],['unrelated']]);
+    }finally{settings.embed=oldEmbed;risuai.nativeFetch=old;}
+  }
   await api.removeWorks();
+  assert.equal(await api.hasNames(),false);
   assert.equal(await api.worksReady(),false);
   assert.equal([...kv.keys()].filter(key=>key.includes('omni.works.1.')).length,0);
   assert.equal((await api.listCharacters('b')).length,1);

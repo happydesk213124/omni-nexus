@@ -1,5 +1,6 @@
 import { compact, slug, matchScore, nearestTitles, terms, type Person, type Work } from '../domain/character/works';
-import { vectorBlock, workIndex, workPeople, likelyShards } from '../storage/works';
+import { vectorBlock, workIndex, workPeople } from '../storage/works';
+import { hasNames,nameIds,visitNames } from '../storage/work-names';
 import { voyageQueries } from '../providers/works';
 import { loadSoundData } from '../storage/sound-store';
 
@@ -44,21 +45,78 @@ export async function searchWorks(text:string,signal:AbortSignal):Promise<{rows:
   return {rows:[...hits],notice};
 }
 export function filterWorks(index:Work[],labels:string[]):Work[]{
-  const want=new Set(labels.map(compact).filter(Boolean));
-  return index.filter(w=>want.has(compact(w[0]))||w[1].split('|').some(s=>want.has(compact(s))));
+  const raw=new Set(labels.map(slug).filter(Boolean));
+  const exact=index.filter(w=>raw.has(w[0]));
+  for(const w of exact)raw.delete(w[0]);
+  if(!raw.size)return exact;
+  const want=new Set([...raw].map(compact).filter(Boolean));
+  return [...new Set([...exact,...index.filter(w=>want.has(compact(w[0]))||w[1].split('|').some(s=>want.has(compact(s))))])];
 }
 function blocks(works:Work[]){
   const all=new Set<number>();
   for(const w of works)for(let i=w[3];i<=w[4];i++)all.add(i);
   return all;
 }
-export async function searchPeople(works:string[],name:string,signal:AbortSignal,progress:(s:string)=>void){
+type Hit={p:Person;n:number};
+type Progress=(s:string)=>void;
+const AUTO_MIN=0.45;
+async function similar(refs:Work[],words:string[],signal:AbortSignal,progress:Progress,auto:boolean,global=false):Promise<Hit[]>{
+  if(!words.length||!await hasNames())return [];
+  const {embed}=(await loadSoundData()).settings;
+  if(embed.provider!=='voyage'||!embed.key.trim())return [];
+  signal.throwIfAborted();
+  progress('비슷한 이름 검색 중…');
+  const vectors=await voyageQueries(embed.key,embed.model,words,signal);
+  const allowed=new Set(refs.map(w=>w[0]));
+
+  const top:{id:number;n:number}[][]=vectors.map(()=>[]);
+  const norm=vectors.map(v=>Math.sqrt(v.reduce((s,x)=>s+x*x,0)));
+  // A global search scans the vector file once. Never re-read every vector page per work shard.
+  const parts=blocks(refs);
+  const ids=global?undefined:new Set<number>();
+  if(ids)for(const part of parts){
+    signal.throwIfAborted();
+    const rows=await workPeople(part),map=await nameIds(part);
+    rows.forEach((p,i)=>{if(allowed.has(p[1]))ids.add(map.getUint32(i*4,true));});
+  }
+  await visitNames(ids?[...ids]:undefined,signal,(id,data,offset)=>{
+    let sq=0;
+    for(let j=0;j<256;j++)sq+=data[offset+j]**2;
+    if(!sq)return;
+    vectors.forEach((v,k)=>{
+      let dot=0;
+      for(let j=0;j<256;j++)dot+=v[j]*data[offset+j];
+      const score=dot/(norm[k]*Math.sqrt(sq)),best=top[k];
+      if(score<(auto?AUTO_MIN:0.25)||best.length===8&&score<best[7].n)return;
+      best.push({id,n:score});
+      best.sort((a,b)=>b.n-a.n);
+      if(best.length>8)best.pop();
+    });
+  });
+  const scores=new Map<number,number>();
+  for(const {id,n} of top.flat())scores.set(id,Math.max(n,scores.get(id)??0));
+  const hits:Hit[]=[];
+  if(scores.size)for(const part of parts){
+    signal.throwIfAborted();
+    const map=await nameIds(part);
+    let rows:Person[]|undefined;
+    for(let offset=0;offset<map.byteLength;offset+=4){
+      const n=scores.get(map.getUint32(offset,true));
+      if(n===undefined)continue;
+      rows??=await workPeople(part);
+      const p=rows[offset/4];
+      if(allowed.has(p[1]))hits.push({p,n});
+    }
+  }
+  return hits.sort((a,b)=>b.n-a.n||b.p[5]-a.p[5]);
+}
+export async function searchPeople(works:string[],name:string,signal:AbortSignal,progress:Progress,notice?:Progress){
   const index=await workIndex(), words=terms(name);
   if(words.length>32)throw Error('한 번에 32개까지 검색할 수 있어요.');
   const refs=works.length?filterWorks(index,works):index;
   if(!refs.length)throw Error('작품 태그가 맞는지 확인하세요.');
   if(!works.length&&!words.length)throw Error('작품이나 인물 이름을 먼저 입력하세요.');
-  const allowed=new Set(refs.map(w=>w[0])), scores=new Map<string,{p:Person;n:number}>();
+  const allowed=new Set(refs.map(w=>w[0])), scores=new Map<string,Hit>(),exact=new Set<string>();
   const parts=blocks(refs);
   let n=0;
   for(const i of parts){
@@ -67,35 +125,47 @@ export async function searchPeople(works:string[],name:string,signal:AbortSignal
     for(const p of await workPeople(i)){
       if(!allowed.has(p[1]))continue;
       let best=words.length?0:1;
-      for(const word of words)best=Math.max(best,matchScore(p,word));
+      for(const word of words){
+        const value=matchScore(p,word);
+        if(value>=4)exact.add(word);
+        best=Math.max(best,value);
+      }
       if(best)scores.set(p[0],{p,n:best});
     }
     if(parts.size>1)await tick();
   }
+  try{
+    const extra=await similar(refs,words.filter(s=>!exact.has(s)),signal,progress,false,!works.length);
+    for(const {p,n} of extra){
+      const weight=2+n;
+      if((scores.get(p[0])?.n??0)<weight)scores.set(p[0],{p,n:weight});
+    }
+    if(extra.length)notice?.('비슷한 이름도 포함했어요. 작품과 인물을 확인하세요.');
+  }catch{signal.throwIfAborted();notice?.('임베딩 조회 실패 · 이름과 별칭으로 검색했어요.');}
   return [...scores.values()].sort((a,b)=>b.n-a.n||b.p[5]-a.p[5]).map(r=>r.p);
 }
-// No approximate substitutions in automatic registration. Exact aliases require one unambiguous hit.
+
+// The story name is the query. A guessed tag can disambiguate names but cannot override the note's scope.
 export async function originalPerson(original:string,name:string,works:string[]):Promise<Person|undefined>{
+  if(!works.length||!compact(name))return;
+  const refs=filterWorks(await workIndex(),works);
+  if(!refs.length)return;
+  const allowed=new Set(refs.map(w=>w[0]));
   const tag=slug(original.replace(/^[\d.]+::|::$/g,'').replace(/\\([()])/g,'$1'));
-  const series=tag.match(/_\(([^()]+)\)$/)?.[1];
-  for(const part of await likelyShards(tag)){
-    const exact=(await workPeople(part)).find(p=>p[0]===tag);
-    if(exact&&(series||!works.length||works.includes(exact[1])))return exact;
-  }
-  const scoped=series||works.length?filterWorks(await workIndex(),series?[series]:works):[];
-  if(!scoped.length)return;
-  const allowed=new Set(scoped.map(w=>w[0]));
   const matches:Person[]=[];
-  const short=tag.replace(/_\([^()]+\)$/,'');
-  for(const i of blocks(scoped)){
+  let tagged:Person|undefined;
+  for(const i of blocks(refs)){
     for(const p of await workPeople(i)){
-      if(p[0]===tag&&(series||!works.length||allowed.has(p[1])))return p;
-      if(allowed.has(p[1])&&(matchScore(p,short)>=4||matchScore(p,name)>=4)){
-        matches.push(p);
-        if(matches.length>1)return;
-      }
+      if(!allowed.has(p[1]))continue;
+      if(p[0]===tag)tagged=p;
+      if(matchScore(p,name)>=4)matches.push(p);
     }
-    await tick();
   }
-  return matches.length===1?matches[0]:undefined;
+  if(matches.length)return matches.length===1?matches[0]:matches.find(p=>p===tagged);
+  const canEmbed=await hasNames()&&await loadSoundData().then(({settings:{embed}})=>embed.provider==='voyage'&&!!embed.key.trim());
+  if(!canEmbed)return tagged;
+  const hits=await similar(refs,[name],new AbortController().signal,()=>{},true);
+  if(!hits.length)return;
+  const best=hits.filter(h=>h.n===hits[0].n);
+  return best.length===1?best[0].p:best.find(h=>h.p===tagged)?.p;
 }

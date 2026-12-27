@@ -1,7 +1,7 @@
 import { terms, worksOf } from '../domain/character/works';
 import { workTarget } from './chatnote';
 import { read, write } from './store';
-import { listPlace, rosterChanged } from './lists-chars';
+import { listPlace, rosterChanged, workEditor } from './lists-chars';
 import type { Ui } from './sheets';
 import { workStyle } from './work-style';
 import { openWorks, esc, icon } from './work-picker';
@@ -107,7 +107,13 @@ export function mountWorks(root:ShadowRoot,ui:Ui){
     }
   },true);
 }
-export function openCharacterWorks(root:ShadowRoot,ui:Ui){
+export function openCharacterWorks(root:ShadowRoot,ui:Ui,editing=false){
+  if(editing){
+    const target=workEditor();
+    if(!target){ui.toast('캐릭터를 먼저 선택하세요.');return;}
+    openWorks(root,ui,{...target,editor:target,label:target.name,changed:()=>{}});
+    return;
+  }
   const {scope,characterId,sessionId,label}=listPlace();
   if(!scope){ui.toast('저장할 채팅이나 봇을 먼저 선택하세요.');return;}
   openWorks(root,ui,{scope,bot:characterId,session:sessionId,label,changed:async()=>{

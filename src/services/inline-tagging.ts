@@ -181,7 +181,7 @@ export async function inlineTagState(scope: InlineScope): Promise<string> {
   if (card.lite_mode) {
     const listed = await selectLiteCast(roster, noteId, note, { user: scope.user, recent, story: texts(scope.story) }, '', card.stream_roster_all === true);
     const sessionNote = noteId ? await sessionAuthorNoteLlmContent(noteId, { roster, listed: listed.filter(char => characterHasAppearance(char)) }) : '';
-    return [liteRoster(listed, card, '', folderLooks), location, sessionNote].filter(Boolean).join('\n');
+    return [liteRoster(listed, card, '', folderLooks, sessionNote.includes('Series hints for new_characters only:')), location, sessionNote].filter(Boolean).join('\n');
   }
   const remembered = noteId ? await sessionRecentCast(noteId) : [];
   // 저장된 캐릭터 목록 전부 보내기 (card.stream_roster_all): everyone with saved looks is listed, whether this chat has

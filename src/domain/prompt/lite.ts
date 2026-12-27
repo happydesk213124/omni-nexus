@@ -40,17 +40,19 @@ export function liteRules(card: CardSettings, min: number, max: number, inline: 
 // User-entered separators must not create extra people or shift clothing into another column.
 const cell = (value: unknown) => String(value ?? '').replace(/\|/g, '｜').replace(/\r\n?|\n/g, ', ');
 
-function liteLooks(c: CharacterRecord): string {
+function liteLooks(c: CharacterRecord, works:boolean): string {
+  const omit=works&&c.original ? [!c.hair_color&&'hair color',!c.hair_style&&'hairstyle',!c.eye_color&&'eye color'].filter(Boolean) : [];
   const withUnit = (value: unknown, unit: string) => /^\d+$/.test(String(value)) ? String(value) + unit : value;
   return [
     c.persona_active && 'user persona', c.original, c.gender, withUnit(c.age, 'yo'), withUnit(c.height, 'cm'),
     c.hair_color, c.hair_style, c.eye_color, c.appearance, c.face, c.breast_size, c.upper_body,
     c.lower_body, c.hands, c.penis_size,
     c.nude_upper && 'nude_upper: ' + c.nude_upper, c.nude_lower && 'nude_lower: ' + c.nude_lower,
+    omit.length&&'omit: '+omit.join('/'),
   ].filter(Boolean).join(', ');
 }
 
-export function liteRoster(list: CharacterRecord[], card: CardSettings, text = '', folderLooks?: (rows: CharacterRecord[]) => CharacterRecord[]): string {
+export function liteRoster(list: CharacterRecord[], card: CardSettings, text = '', folderLooks?: (rows: CharacterRecord[]) => CharacterRecord[], works=false): string {
   if (!list.length) return '';
   const score = (c: CharacterRecord) => Number([c.name, ...(c.aliases || [])].some(n => n && text.includes(n)));
   const header = ['name', 'aliases'];
@@ -67,7 +69,7 @@ export function liteRoster(list: CharacterRecord[], card: CardSettings, text = '
       // Costume overrides would erase folder defaults if joined before resolving links.
       const look = folderLooks ? folderLooks([resolved])[0]! : resolved;
       return {
-        looks: liteLooks(look), top: look.attire, bottoms: look.bottoms, shoes: look.shoes, props: look.accessories,
+        looks: liteLooks(look,works), top: look.attire, bottoms: look.bottoms, shoes: look.shoes, props: look.accessories,
         ...(card.underwear_enabled ? { UW_top: look.underwear_top, UW_bottom: look.underwear_bottom } : {}),
       };
     };

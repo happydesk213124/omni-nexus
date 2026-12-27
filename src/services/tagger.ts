@@ -723,7 +723,8 @@ export async function buildTaggerMessages(
     ? await selectLiteCast(rosterEarly, outfitSessionId, outfitNote, await litePostHistory(request, outfitSessionId, assistant), assistant, card.stream_roster_all === true)
     : rosterEarly;
   pushReferenceUser(refs, 'Characters in this message', card.lite_mode
-    ? liteRoster(listed, card, '', listed.length ? await folderLooksReader(characterId) : undefined)
+    ? liteRoster(listed, card, '', listed.length ? await folderLooksReader(characterId) : undefined,
+      messages.some(m=>typeof m.content==='string'&&m.content.includes('Series hints for new_characters only:')))
     : appearancePayload(card, assistant, sessionId, rosterEarly));
 
   if (!opts.skipAssetInject && assetMode !== 'off') {

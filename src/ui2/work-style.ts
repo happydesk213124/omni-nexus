@@ -116,6 +116,12 @@ export const workStyle = `
 .on-popup .on-line .on-text {width:auto;padding:0 10px}
 .on-popup footer button:disabled {opacity:.45}
 .on-popup .body {overflow-anchor:none}
+.on-item .on-gap {font-size:var(--f-s);color:var(--accent-text);overflow-wrap:anywhere;text-align:left}
+.sheet.on-popup.on-ask[open] {height:auto;max-height:65dvh;}
+.on-ask p {margin:8px 0 14px;color:var(--mute);line-height:1.5}
+.on-missing {display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.on-missing small {color:var(--accent-text);flex:none}
+.on-config hr {border:0;border-top:1px solid var(--line);margin:10px 0}
 .on-popup .on-tools label {display:flex;align-items:center;gap:4px}
 .on-popup .on-tools input {accent-color:var(--accent)}
 .on-popup header .on-setup {color:var(--accent-text);font-size:var(--f-s);padding:6px}
