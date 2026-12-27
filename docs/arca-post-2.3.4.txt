@@ -17,11 +17,17 @@
 </tbody></table>
 <div style="border-top:1px solid #53351d;padding-top:22px;margin:26px 0 12px;font-size:22px;font-weight:850;line-height:1.4"><strong style="color:#ffb359">01</strong>　원하는 캐릭터만 가져오기</div>
 <div style="text-align:center;padding:4px 0"><div style="padding:10px 4%;border-radius:9px;background:#302219;color:#ffe6bf">캐릭터 → <strong>⋯</strong> → 단브루에서 원작 캐릭터 가져오기</div><div style="color:#ff9b47;font-size:19px;line-height:1.45">↓</div><div style="padding:10px 4%;border-radius:9px;background:#302219;color:#ffe6bf"><strong>작품 찾기</strong>에서 작품 선택 → 캐릭터 이름 검색</div><div style="color:#ff9b47;font-size:19px;line-height:1.45">↓</div><div style="padding:10px 4%;border-radius:9px;background:#522909;color:#ffe6bf">타일에서 인물 선택 → <strong>이 채팅에 가져오기</strong></div></div>
-<div style="margin-top:10px">메르세데스를 고른 다음 루시드를 검색해도 첫 선택이 남아요. 여러 명을 모아서 한 번에 가져올 수 있어요.</div>
+<div style="margin-top:12px">메르세데스를 고르고 루시드를 검색해도 첫 선택은 남아요. 성과 이름이 두 단어라면 <strong style="color:#ffbf79">sameko saba</strong>와 <strong style="color:#ffbf79">saba sameko</strong> 어느 순서로 입력해도 돼요.</div>
+<div style="margin:14px 0 8px;padding:14px 4%;border:1px solid #634326;border-radius:12px;background:#21170f">
+<div style="font-weight:800;color:#ffbf79">두 명을 골랐을 때, 어디까지 지워질까요?</div>
+<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;margin:12px 0;font-size:14px"><strong style="padding:5px 9px;border-radius:9px;color:#ffc179;background:#492a15">전체 지우기 2</strong><span style="color:#f3e6d3">메르세데스 · 루시드</span><strong style="padding:5px 9px;border-radius:9px;color:#ffe4c2;background:#3e3025">전체 해제</strong></div>
+<div><strong style="color:#ffbf79">전체 해제</strong>　지금 검색 결과에 루시드만 있다면 루시드만 빠져요. 다시 <strong>전체 선택</strong>을 누르면 현재 결과를 모두 골라요.</div>
+<div style="margin-top:7px"><strong style="color:#ffbf79">전체 지우기 2</strong>　이전 검색에서 고른 메르세데스까지 두 명 모두 선택을 풀어요. 이미 등록한 캐릭터는 그대로예요.</div>
+</div>
 <div style="font-size:14px;color:#d9c1aa;margin-top:7px">이 창에서 고른 작품은 이번 검색에만 써요. 이름만 검색하면 모든 작품이 대상이 돼서 처음에 추가 다운로드가 필요해요.</div>
 <div style="padding:18px 5%;background:linear-gradient(145deg,#311d0d,#1c130e);border:1px solid #80491e;border-radius:14px;margin:18px 0 8px">
 <div style="font-size:20px;line-height:1.4;font-weight:850;color:#ffc179">코스튬도 같이 가져오려면?</div>
-<div style="margin:8px 0 14px">타일 왼쪽 아래의 <strong style="color:#ffbf79">옷걸이</strong>를 누르세요. 숫자는 기본을 포함한 옷의 개수예요. 오른쪽 아래 복사 버튼을 누르면 원작 태그만 복사돼요.</div>
+<div style="margin:8px 0 14px">타일 왼쪽 아래의 <strong style="color:#ffbf79">옷걸이</strong>를 누르세요. 숫자는 기본을 포함한 옷의 개수예요. 오른쪽 아래 버튼은 해당 타일의 원작 태그를 복사해요.</div>
 <div style="padding:14px 4%;border-radius:12px;background:#140f0b;text-align:center">
 <div style="font-size:13px;color:#d9c1aa">예시　개인 버튜버 · sameko_saba</div>
 <div style="font-size:18px;font-weight:800;margin:4px 0 9px">사메코 사바의 옷장　<strong style="color:#ffbf79">3 / 5</strong></div>
@@ -31,17 +37,24 @@
 <div style="border-top:1px solid #563820;margin-top:12px;padding-top:11px"><strong style="color:#ffbf79">캐릭터 1명 · 코스튬 3벌</strong><br>기본 ＋ 1st costume ＋ halloween</div></div>
 <div style="font-size:14px;color:#d9c1aa;line-height:1.65;margin-top:8px">이미 등록한 캐릭터라면 지금 입은 옷은 그대로 두고 없는 옷만 추가해요. 예를 들어 기본과 1st costume이 이미 있다면 halloween 한 벌만 들어가요.</div>
 </div>
-<div style="font-size:14px;color:#d9c1aa;line-height:1.65;margin-top:8px">코스튬 사진도 남기려면 검색창 아래에서 <strong>미리보기</strong>와 <strong>사진도 저장</strong>을 켜세요. 고른 옷마다 불러온 사진이 옷장에 저장돼요.</div>
-<div style="border-top:1px solid #53351d;padding-top:22px;margin:26px 0 12px;font-size:22px;font-weight:850;line-height:1.4"><strong style="color:#ffb359">02</strong>　새 인물이 나올 때 자동으로 찾기</div>
+<div style="margin-top:14px"><strong style="color:#ffbf79">↗ 사이트에서 더 보기</strong>　인물이나 옷장 타일에서 복사 버튼 바로 위의 링크를 누르세요. 설정한 Safebooru·Danbooru·Gelbooru 중 한 곳에서 그 인물이나 코스튬 태그로 검색해요.</div>
+<div style="font-size:14px;color:#d9c1aa;margin-top:6px">새 탭이 안 열리면 PC에서는 휠 클릭 또는 우클릭 → 새 탭에서 열기, 모바일에서는 링크를 길게 눌러 보세요.</div>
+<div style="margin-top:12px"><strong style="color:#ffbf79">사진도 남기려면</strong>　검색창 아래에서 <strong>미리보기</strong>와 <strong>사진도 저장</strong>을 켜세요. 고른 옷마다 불러온 사진이 옷장에 저장돼요. 외형 정보가 부족할 땐 <strong>AI로 빈칸 보완</strong>도 선택할 수 있어요.</div>
+<div style="border-top:1px solid #53351d;padding-top:22px;margin:26px 0 12px;font-size:22px;font-weight:850;line-height:1.4"><strong style="color:#ffb359">02</strong>　새 인물과 새 코스튬 자동으로 찾기</div>
 <div>메이플스토리 세계관으로 계속 대화할 거라면 <strong style="color:#ffb359">이 채팅 노트</strong>를 열어 주세요.</div>
 <div style="padding:15px 5%;background:#241a12;border:1px solid #5b3c21;border-radius:12px;margin:12px 0"><div><strong style="color:#ffb359">이 채팅</strong>　지금 대화에만 적용</div><div><strong style="color:#ffb359">이 캐릭터</strong>　이 봇의 다른 채팅에도 적용</div><div style="margin:12px 0;border-top:1px solid #634326"></div><strong>원작 작품명</strong>에 작품을 입력하고 <strong>검색</strong>으로 골라 주세요. 정확한 영문 태그를 알면 <strong>추가</strong>를 눌러도 돼요.<div style="font-size:14px;color:#d9c1aa;margin-top:7px">여러 작품을 섞어도 돼요. 쉼표로 구분해서 입력하세요.</div><div style="margin-top:9px"><span style="display:inline-block;vertical-align:middle;background:#492a15;color:#ffc179;border:1px solid #89532c;border-radius:12px;font-weight:bold;font-size:14px;padding:1px 10px">maplestory</span> <span style="display:inline-block;vertical-align:middle;background:#492a15;color:#ffc179;border:1px solid #89532c;border-radius:12px;font-weight:bold;font-size:14px;padding:1px 10px">blue_archive</span></div></div>
-<div>이제 새 캐릭터가 등록될 때 두 노트에 저장해 둔 작품 안에서 이름을 찾아요. <strong style="color:#ffb359">기본과 Lite, 답장 중과 답장 후 생성</strong> 모두 지원해요.</div>
+<div>두 노트 중 한 곳에 작품을 등록하면 새 캐릭터가 등장할 때 그 작품 안에서 이름을 찾아요. 원작과 연결된 인물에게 새 옷이 생기면 그 인물의 코스튬도 찾아요. <strong style="color:#ffb359">기본과 Lite, 답장 중과 답장 후 생성</strong> 모두 지원해요.</div>
 <div style="font-size:14px;color:#d9c1aa;margin-top:7px">자동 연결이 필요 없을 땐 관리 → 원작 캐릭터 관리 → 새 원작 인물 자동 분류를 꺼 주세요.</div>
 <div style="border-top:1px solid #53351d;padding-top:22px;margin:26px 0 12px;font-size:22px;font-weight:850;line-height:1.4"><strong style="color:#ffb359">03</strong>　어떤 원리로 찾나요?</div>
 <details style="border:1px solid #614124;border-radius:12px;background:#1c140f;margin:10px 0"><summary style="padding:14px 4%;font-weight:800;color:#ffc884">이름을 원작 태그로 바꾸는 과정</summary>
 <div style="padding:0 4% 16px;font-size:15px"><div style="text-align:center;padding:4px 0"><div style="padding:10px 4%;border-radius:9px;background:#302219;color:#ffe6bf">두 노트에 등록한 작품으로 범위 좁히기</div><div style="color:#ff9b47;font-size:19px;line-height:1.45">↓</div><div style="padding:10px 4%;border-radius:9px;background:#302219;color:#ffe6bf">이름·별칭 대조 → 동명이인은 원작 태그로 구별</div><div style="color:#ff9b47;font-size:19px;line-height:1.45">↓</div><div style="padding:10px 4%;border-radius:9px;background:#302219;color:#ffe6bf">정확히 못 찾았다면 Voyage 연결 시 비슷한 이름 비교</div><div style="color:#ff9b47;font-size:19px;line-height:1.45">↓</div><div style="padding:10px 4%;border-radius:9px;background:#522909;color:#ffe6bf">일치한 인물의 외형·의상 정보로 새 캐릭터 등록</div></div>
 <div>머리색, 머리 모양, 눈 색은 원작 DB를 우선해요. 자료가 없으면 추측해서 채우지 않아요. 이미 정해진 옷은 유지해요.</div>
 <div style="font-size:14px;color:#d9c1aa;margin-top:7px">이름이 너무 다르면 자동으로 연결하지 않아요. Lite는 AI가 첫 그림의 태그를 직접 작성해서 저장된 모습과 첫 그림에 차이가 날 수 있어요.</div></div></details>
+<details style="border:1px solid #614124;border-radius:12px;background:#1c140f;margin:10px 0"><summary style="padding:14px 4%;font-weight:800;color:#ffc884">사메코 사바가 대화 중에 할로윈 의상으로 갈아입으면?</summary>
+<div style="padding:0 4% 16px;font-size:15px">
+<div style="text-align:center;padding:4px 0"><div style="padding:10px 4%;border-radius:9px;background:#302219">AI가 사메코 사바의 새 코스튬으로 ‘할로윈 의상’을 등록</div><div style="color:#ff9b47;font-size:19px">↓</div><div style="padding:10px 4%;border-radius:9px;background:#302219">등록한 작품에서 사메코 사바의 옷만 비교</div><div style="color:#ff9b47;font-size:19px">↓</div><div style="padding:10px 4%;border-radius:9px;background:#522909;color:#ffe6bf">새 옷에 <strong>sameko_saba_(halloween)</strong> 연결</div></div>
+<div style="margin-top:10px">옷 이름과 설명을 먼저 봐요. 이름으로 찾기 어려울 땐 의상 태그가 여러 개 겹치고 한 벌이 뚜렷하게 맞아야 연결해요. 후보가 애매하면 AI가 만든 옷을 그대로 써요.</div>
+<div style="margin-top:8px;color:#d9c1aa">같은 원작 태그의 옷이 이미 있으면 한 벌 더 만들지 않아요.</div></div></details>
 <details style="border:1px solid #614124;border-radius:12px;background:#1c140f;margin:10px 0"><summary style="padding:14px 4%;font-weight:800;color:#ffc884">옷은 어떻게 묶고, 대표 사진은 어떻게 고르나요?</summary>
 <div style="padding:0 4% 16px;font-size:15px">
 <div>같은 작품에서 기본 태그와 코스튬 태그가 짝을 이뤄야 같은 옷장에 들어가요. 예를 들어 <strong style="color:#ffbf79">sameko_saba</strong>와 <strong style="color:#ffbf79">sameko_saba_(halloween)</strong>은 한 타일에 모여요. 표시 이름만 같으면 따로 남아요.</div>
