@@ -8,6 +8,7 @@ const bundle=await build({
 export * from './src/domain/tagging/character-note';
 export * from './src/domain/tagging/session-note';
 export * from './src/storage/works';
+export {clearPacks} from './src/storage/work-packs';
 export * from './src/storage/work-local';
 export * from './src/services/work-import';
 export * from './src/services/character-note';
@@ -200,10 +201,32 @@ if(process.env.OMNI_WORKS_FILE)test('real data pack, exact match, cast registrat
       assert.deepEqual(calls,[['비슷한 이름'],['unrelated']]);
     }finally{settings.embed=oldEmbed;risuai.nativeFetch=old;}
   }
+  const nameKeys=()=>[...device.keys()].filter(k=>k.startsWith('omni.works.names.1.'));
+  const workKeys=()=>[...device.keys()].filter(k=>k.startsWith('omni.works.1.'));
+  const before=nameKeys();
+  if(process.env.OMNI_NAMES_FILE)assert.ok(before.length>1);
+  device.set('omni.works.cache.sentinel','keep');
   await api.removeWorks();
-  assert.equal(await api.hasNames(),false);
+  assert.equal(await api.hasNames(),!!process.env.OMNI_NAMES_FILE);
+  assert.deepEqual(nameKeys(),before);
+  assert.equal(device.get('omni.works.cache.sentinel'),'keep');
   assert.equal(await api.worksReady(),false);
+  assert.deepEqual(workKeys(),[]);
   assert.equal([...kv.keys()].filter(key=>key.includes('omni.works.1.')).length,0);
+  if(process.env.OMNI_NAMES_FILE){
+    await api.installWorks(new Blob([file]),()=>{});
+    const kept=workKeys();
+    await api.removeNames();
+    assert.equal(await api.hasNames(),false);
+    assert.deepEqual(nameKeys(),[]);
+    assert.deepEqual(workKeys(),kept);
+    assert.equal(await api.worksReady(),true);
+    assert.equal((await api.searchPeople(['no_game_no_life'],'shiro',signal,()=>{}))[0][0],'shiro_(no_game_no_life)');
+    await api.removeWorks();
+  }
+  assert.equal(device.get('omni.works.cache.sentinel'),'keep');
+  await api.clearPacks();
+  assert.equal(device.has('omni.works.cache.sentinel'),false);
   assert.equal((await api.listCharacters('b')).length,1);
 });
 
@@ -259,7 +282,7 @@ if(process.env.OMNI_PACKS_DIR)test('device-only remote packs, incomplete downloa
     risuai.nativeFetch=async()=>{throw Error('cached works must load offline');};
     assert.equal((await restarted.searchPeople(['maplestory'],'메르세데스',signal,()=>{}))[0][0],mercedes[0]);
     device.set('keep','user data');
-    await api.removeWorks();
+    await api.clearPacks();
     assert.deepEqual([...device.keys()],['keep']);
   }finally{risuai.nativeFetch=old;}
 });
