@@ -1,4 +1,4 @@
-import { compact, slug, matchScore, nearestTitles, terms, type Person, type Work } from '../domain/character/works';
+import { compact, slug, matchScore, nearestTitles, reversedName, terms, type Person, type Work } from '../domain/character/works';
 import { similarPacked,textParts } from './work-directory';
 import {groupPeople,outfitScore,type WorkGroup} from '../domain/character/work-costumes';
 import { worksReady, vectorBlock, workIndex, workPeople } from '../storage/works';
@@ -129,7 +129,8 @@ export async function searchPeople(works:string[],name:string,signal:AbortSignal
   const allowed=new Set(refs.map(w=>w[0])), scores=new Map<string,Hit>(),exact=new Set<string>();
   const parts=!works.length&&!await worksReady()?await textParts(words,signal,progress,notice,groups?allowed:undefined):blocks(refs);
   const pool:Person[]=[];
-  const queries=words.map(compact);
+  const reversed=words.map(reversedName);
+  const queries=[...words,...reversed.filter(Boolean)].map(compact);
   let n=0;
   for(const i of parts){
     signal.throwIfAborted();
@@ -137,8 +138,8 @@ export async function searchPeople(works:string[],name:string,signal:AbortSignal
     for(const p of await workPeople(i)){
       if(!allowed.has(p[1]))continue;
       let best=words.length?0:1;
-      for(const word of words){
-        const value=outfitScore(p,word);
+      for(const [j,word] of words.entries()){
+        const value=outfitScore(p,word,reversed[j]);
         if(value>=4)exact.add(word);
         best=Math.max(best,value);
       }
@@ -166,6 +167,22 @@ export async function searchPeople(works:string[],name:string,signal:AbortSignal
   return [...groups.values()].map(g=>g.base);
 }
 
+// Search only the owner's family in the selected works, never the global name directory.
+export async function originalWardrobe(original:string,works:string[]):Promise<Person[]>{
+  if(!works.length)return [];
+  const refs=filterWorks(await workIndex(),works);
+  const allowed=new Set(refs.map(w=>w[0])),reverse=reversedName(original);
+  const stems=[original,reverse].filter(Boolean).map(t=>t.split('_(')[0]+'_(');
+  const rows:Person[]=[];
+  for(const i of blocks(refs)){
+    for(const p of await workPeople(i)){
+      if(allowed.has(p[1])&&(p[0]===original||p[0]===reverse||stems.some(s=>p[0].startsWith(s))))rows.push(p);
+    }
+  }
+  const groups=groupPeople(rows);
+  return (groups.get(original)??groups.get(reverse))?.variants??[];
+}
+
 // The story name is the query. A guessed tag can disambiguate names but cannot override the note's scope.
 export async function originalPerson(original:string,name:string,works:string[]):Promise<Person|undefined>{
   if(!works.length||!compact(name))return;
@@ -173,16 +190,23 @@ export async function originalPerson(original:string,name:string,works:string[])
   if(!refs.length)return;
   const allowed=new Set(refs.map(w=>w[0]));
   const tag=slug(original.replace(/^[\d.]+::|::$/g,'').replace(/\\([()])/g,'$1'));
-  const matches:Person[]=[];
+  const matches:Person[]=[],reverse=reversedName(name),reverseTag=reversedName(tag);
   let tagged:Person|undefined;
   for(const i of blocks(refs)){
     for(const p of await workPeople(i)){
       if(!allowed.has(p[1]))continue;
-      if(p[0]===tag)tagged=p;
-      if(matchScore(p,name)>=4)matches.push(p);
+      if(p[0]===tag||(!tagged&&p[0]===reverseTag))tagged=p;
+      if(matchScore(p,name,reverse)>=4)matches.push(p);
     }
   }
-  if(matches.length)return matches.length===1?matches[0]:matches.find(p=>p===tagged);
+  if(matches.length){
+    // Reversed spellings and shared aliases must not turn one wardrobe into several people.
+    const exact=matches.find(p=>p[0]===slug(name));
+    if(exact)return exact;
+    const families=groupPeople(matches);
+    if(families.size===1)return [...families.values()][0]!.base;
+    return matches.find(p=>p===tagged);
+  }
   const canEmbed=await loadSoundData().then(({settings:{embed}})=>embed.provider==='voyage'&&!!embed.key.trim());
   if(!canEmbed)return tagged;
   const hits=await similar(refs,[name],new AbortController().signal,()=>{},true);

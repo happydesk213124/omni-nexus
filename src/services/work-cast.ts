@@ -1,9 +1,12 @@
-import { aliases, titleOf, type Person } from '../domain/character/works';
+import { aliases, slug, titleOf, type Person } from '../domain/character/works';
+import type { CharacterCostume } from '../core/types';
+import { costumeKey } from '../domain/character/costume';
+import { linkWorkOutfit, matchWorkOutfit } from '../domain/character/work-outfit-match';
 import { storedLooks,identityKeys,missingFields,fillFromPosts } from '../domain/character/work-fields';
 import { psGet, psSet } from '../storage/device-store';
 import { readCharacterMainNote } from './character-note';
 import { getSessionAuthorNote } from './session-author-note';
-import { originalPerson } from './work-search';
+import { originalPerson, originalWardrobe } from './work-search';
 import { workPosts } from '../providers/works';
 import { dbg } from '../core/debug';
 
@@ -15,6 +18,45 @@ export const useAutoWorks=async()=>await psGet('omni.works.auto')!==false;
 export const setAutoWorks=(on:boolean)=>psSet('omni.works.auto',on);
 export const useAutoPosts=async()=>await psGet('omni.works.posts')===true;
 export const setAutoPosts=(on:boolean)=>psSet('omni.works.posts',on);
+
+/** Lazy and scoped to one roster merge, including the inline cast and later shot fallback. */
+export function autoOutfits(session:string,bot:string,uw:boolean){
+  let scope:Promise<string[]>|undefined;
+  const cache=new Map<string,Person[]>();
+  return async (original:string|undefined,saved:CharacterCostume[],incoming:CharacterCostume[])=>{
+    if(!original||!incoming.length)return incoming;
+    const tag=slug(original.replace(/^[\d.]+::|::$/g,'').replace(/\\([()])/g,'$1'));
+    const existing=new Map(saved.map(c=>[costumeKey(c.name),c]));
+    const fresh=incoming.filter(c=>!existing.has(costumeKey(c.name))&&costumeKey(c.name)!=='default');
+    // A repeated streaming block must not replace a linked outfit with a fresh guess.
+    const keep=incoming.filter(c=>!existing.get(costumeKey(c.name))?.work_tag);
+    if(!tag||!fresh.length)return keep;
+    try{
+      scope??=useAutoWorks().then(on=>on?originalWorks(session,bot):[]);
+      const works=await scope;
+      if(!works.length)return keep;
+      let choices=cache.get(tag);
+      if(!choices){
+        choices=await originalWardrobe(tag,works);
+        cache.set(tag,choices);
+      }
+      if(!choices.length)return keep;
+      const used=new Set(saved.map(c=>c.work_tag));
+      return keep.flatMap(row=>{
+        if(existing.has(costumeKey(row.name)))return [row];
+        const p=matchWorkOutfit(row,choices,uw);
+        if(!p)return [row];
+        if(used.has(p[0]))return [];
+        used.add(p[0]);
+        return [linkWorkOutfit(row,p,uw)];
+      });
+    }catch{
+      cache.set(tag,[]);
+      dbg('works.wardrobe.skip',{message:'Original wardrobe unavailable'},'warn');
+      return keep;
+    }
+  };
+}
 export function personFields(p:Person){
   const name=titleOf(p);
   return {name,original:p[0].replaceAll('_',' '),aliases:[...new Set([name,p[0].replace(/_\([^()]+\)$/,'').replaceAll('_',' '),...aliases(p).filter(s=>s.length<60)])]};

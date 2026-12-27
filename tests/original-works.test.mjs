@@ -12,6 +12,8 @@ export {clearPacks} from './src/storage/work-packs';
 export * from './src/storage/work-local';
 export * from './src/services/work-import';
 export {groupPeople, outfitScore} from './src/domain/character/work-costumes';
+export {matchWorkOutfit} from './src/domain/character/work-outfit-match';
+export {resolveCostumeWear} from './src/domain/character/costume';
 export {composeCharacterCaptionTags} from './src/domain/character/tags';
 export * from './src/services/character-note';
 export * from './src/domain/character/work-fields';
@@ -158,6 +160,26 @@ test('manual import does not overwrite a saved person or a different bot',async(
   assert.deepEqual(await api.listCharacters('a'),saved);
   assert.deepEqual(bots[1],before);
   assert.equal(bots[0].globalLore[0].content,'old');
+});
+test('reverse only two name parts and keep series and costume qualifiers in place',()=>{
+  const p=['sameko_saba','indie','','','',1];
+  for(const q of ['saba sameko','Saba_Sameko'])assert.equal(api.matchScore(p,q),4);
+  assert.equal(api.matchScore(p,'sabasameko'),0);
+  assert.equal(api.matchScore(p,'saba sameko third'),0);
+  const full=['sameko_saba_(1st_costume)_(indie)',...p.slice(1)];
+  assert.equal(api.matchScore(full,'saba sameko (1st costume) (indie)'),4);
+  assert.equal(api.matchScore(full,'saba sameko (1st costume) (other)'),0);
+});
+test('auto outfit requires an unambiguous label or strong clothing evidence',()=>{
+  const p=(name,tags='')=>['sameko_saba_('+name+')','indie','','',tags,1];
+  const first=p('1st_costume'),halloween=p('halloween'),idol=p('idol','white shirt, blue skirt, red bow');
+  for(const name of ['1st_costume','1st costume','첫 번째 의상'])assert.equal(api.matchWorkOutfit({name},[first,halloween],false),first);
+  assert.equal(api.matchWorkOutfit({name:'할로윈 의상'},[halloween],false),halloween);
+  const row={name:'stage',attire:'white shirt, red bow',bottoms:'blue skirt'};
+  assert.equal(api.matchWorkOutfit(row,[idol,halloween],false),idol);
+  assert.equal(api.matchWorkOutfit(row,[idol,p('other',idol[4])],false),undefined);
+  assert.equal(api.matchWorkOutfit({...row,name:'default'},[idol],false),undefined);
+  assert.equal(api.matchWorkOutfit({name:'office',attire:'white shirt'},[idol],false),undefined);
 });
 test('wardrobes require an exact parent in the same series, including series suffixes',()=>{
   const p=(tag,work='a')=>[tag,work,'린','','',1];
@@ -338,6 +360,40 @@ if(process.env.OMNI_PACKS_DIR)test('device-only remote packs, incomplete downloa
     const globalGroups=new Map();
     await api.searchPeople([],'nimi nightmare goth',signal,()=>{},undefined,globalGroups);
     assert.equal(globalGroups.get('nimi_nightmare').variants.length,5);
+    const indie=['indie_virtual_youtuber'];
+    const reversed=new Map();
+    await api.searchPeople([],'saba sameko',signal,()=>{},undefined,reversed);
+    assert.equal(reversed.get('sameko_saba').variants.length,4);
+    assert.equal((await api.originalPerson('','saba sameko',indie))[0],'sameko_saba');
+    assert.equal((await api.originalPerson('saba_sameko','사메코 사바',indie))[0],'sameko_saba');
+    assert.equal(await api.originalPerson('saba_sameko','사메코 사바',['maplestory']),undefined);
+    await api.setAutoWorks(true);
+    await api.saveCharacterAuthorNote({character_id:'b',original_works:indie});
+    const merge=tagged=>api.mergeRosterFromTagged({sessionId:'b',characterId:'b',shotChars:[],tagged:{scenes:[],...tagged},keepSavedLooks:true});
+    const name='Saba Sameko';
+    const beforeCostumes=calls.length;
+    await merge({new_characters:[{name,original:'saba sameko',appearance:'blue eyes',costumes:[
+      {name:'default',attire:'blue coat'},{name:'1st_costume',attire:'wrong shirt'}
+    ]}]});
+    const add=costumes=>merge({new_costumes:[{name,costumes}]});
+    await add([{name:'할로윈',attire:'orange cape'},{name:'office',attire:'grey suit'}]);
+    await add([{name:'halloween',attire:'second guess'}]);
+    const owner=(await api.listCharacters('b')).find(r=>r.name===name);
+    assert.equal(owner.original,'sameko saba');
+    assert.equal(owner.costumes.length,4);
+    assert.equal(owner.costumes[1].work_tag,'sameko_saba_(1st_costume)');
+    assert.match(owner.costumes[1].attire,/white dress/);
+    assert.equal(owner.costumes[2].attire,'orange cape');
+    assert.equal(owner.costumes[3].work_tag,undefined);
+    assert.equal(owner.costumes[3].attire,'grey suit');
+    assert.equal(api.resolveCostumeWear(owner,'halloween').original,'sameko saba (halloween)');
+    assert.match(api.composeCharacterCaptionTags(owner,{costume:'할로윈'},{}),/sameko saba \(halloween\)/);
+    assert.match(api.liteRoster([owner],{costume:true}),/sameko saba \(halloween\)/);
+    assert.equal(calls.length,beforeCostumes);
+    await api.setAutoWorks(false);
+    await add([{name:'fish',attire:'fish shirt'}]);
+    assert.equal((await api.listCharacters('b')).find(r=>r.name===name).costumes.at(-1).work_tag,undefined);
+    await api.setAutoWorks(true);
     const settings=(await api.loadSoundData()).settings,prev=settings.embed;
     const pack=readFileSync(root+'/cast/'+calls.find(k=>k.startsWith('cast-')));
     const offset=4+pack.readUInt32LE(0);

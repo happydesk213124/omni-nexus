@@ -12,6 +12,16 @@ export type CostumeField = typeof COSTUME_FIELDS[number];
 export const costumeKey = (value: unknown): string =>
   cleanText(value, 120).normalize('NFKC').toLocaleLowerCase().replace(/[\s_.·•･-]+/g, '');
 
+/** A model may call the same named outfit "Halloween outfit" or "할로윈 의상". */
+export function outfitKey(value:unknown):string {
+  const key=costumeKey(value).replace(/(?:costume|outfit|코스튬|의상)$/,'');
+  const ordinal=/^(\d+)(?:st|nd|rd|th|번째|차)$/.exec(key);
+  if(ordinal)return '#'+ordinal[1];
+  if(key==='첫'||key==='첫번째')return '#1';
+  if(key==='할로윈'||key==='핼러윈')return 'halloween';
+  return key;
+}
+
 type Field = typeof WARDROBE_FIELDS[number];
 type Row = Partial<CharacterCostume>;
 type Catalog = readonly Row[];

@@ -1,4 +1,4 @@
-import {compact,type Person} from '../domain/character/works';
+import {compact,reversedName,type Person} from '../domain/character/works';
 import {outfitScore,variant} from '../domain/character/work-costumes';
 import {castPack,visitDirectory} from '../storage/work-packs';
 
@@ -17,7 +17,8 @@ function keep(top:Rank[],part:number,score:number,limit:number){
 export async function textParts(words:string[],signal:AbortSignal,progress:Progress,notice?:Progress,series?:Set<string>){
   const best=words.map(()=>[] as Rank[]);
   const exact=words.map(()=>new Set<number>());
-  const queries=words.map(compact);
+  const reversed=words.map(reversedName);
+  const queries=[...words,...reversed.filter(Boolean)].map(compact);
   // The directory has pack numbers but no series column. Collect only possible siblings
   // of the typed tag, then verify their actual series after opening the candidate packs.
   const relatives=new Map<string,Set<number>>(),matched=new Set<string>();
@@ -34,7 +35,7 @@ export async function textParts(words:string[],signal:AbortSignal,progress:Progr
       }
     }
     for(let i=0;i<words.length;i++){
-      const score=outfitScore(person,words[i]);
+      const score=outfitScore(person,words[i],reversed[i]);
       if(score>=4)exact[i].add(part);
       if(score)keep(best[i],part,score+Math.min(popularity,999999)/1e6,9);
     }

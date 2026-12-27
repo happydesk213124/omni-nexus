@@ -18,13 +18,20 @@ export function workInstruction(raw: unknown): string {
   return works.length?'Series hints for new_characters only: '+works.slice(0,12).join(', ')+'. Keep story names. Use the exact Danbooru original for recognizable cast; leave original empty for incidental extras. For canon CHAR tags, omit unspecified hair color, hairstyle and eye color.':'';
 }
 export const aliases = (p: Person): string[] => p[2].split(/[,，]/).map(x=>x.trim()).filter(Boolean);
+// Reverse only a two-part name. Series and outfit qualifiers stay attached in order.
+export function reversedName(input:string):string {
+  const m=/^([\p{L}\p{N}'-]+)_([\p{L}\p{N}'-]+)((?:_\([^()]+\))*)$/u.exec(slug(input));
+  return m ? m[2]+'_'+m[1]+m[3] : '';
+}
 export const titleOf = (p: Person): string => aliases(p).find(x=>/^[가-힣][가-힣 ·]{0,29}$/.test(x)) || p[0].replace(/_\([^()]+\)$/,'').replaceAll('_',' ');
-export function matchScore(p: Person,q: string): number {
+export function matchScore(p: Person,q: string,reverse=reversedName(q)): number {
   if(!q)return 1;
   if(slug(q)===p[0]) return 5;
   const target=compact(q);
   if(!target)return 0;
-  const names=[p[0].replace(/_\([^()]+\)$/,''),...aliases(p)].map(compact);
+  const raw=[p[0].replace(/_\([^()]+\)$/,''),...aliases(p)];
+  if(reverse&&(p[0]===reverse||raw.some(s=>slug(s)===reverse)))return 4;
+  const names=raw.map(compact);
   return names.includes(target)?4:names.some(x=>x.startsWith(target))?3:names.some(x=>x.includes(target))?2:0;
 }
 export function nearestTitles(vector: number[], bytes: Int8Array, start: number, top: [number,number][]):void {

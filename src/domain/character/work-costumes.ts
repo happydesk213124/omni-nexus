@@ -12,8 +12,8 @@ export function variant(tag:string){
 export function variantLabel(p:Person){
   return variant(p[0])?.name.replaceAll('_',' ') || p[0].replaceAll('_',' ');
 }
-export function outfitScore(p:Person,word:string){
-  const n=matchScore(p,word);
+export function outfitScore(p:Person,word:string,reverse?:string){
+  const n=matchScore(p,word,reverse);
   if(n>=4||!p[0].includes('_('))return n;
   const q=compact(word);
   if(!q)return n;

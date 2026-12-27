@@ -11,7 +11,7 @@ import { characterRefUse } from '../domain/character/costume';
  * Identity normalization remains in domain/character. Scene wear lives on shots.
  */
 
-import { enrichNewCast } from './work-cast';
+import { autoOutfits, enrichNewCast } from './work-cast';
 import { GLOBAL_SCOPE, charRefScopeForCharacter } from '../core/constants';
 import { dbg } from '../core/debug';
 import { compactAssetKey } from '../domain/nai-meta/match.ts';
@@ -658,6 +658,7 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
     ? await listMergedSessionCharacters([writeSessionId, ...sourceSessionIds])
     : roster;
   const uw = getConfig().card.underwear_enabled;
+  const linkOutfits = assetLooks ? undefined : autoOutfits(args.noteSessionId||sessionId,characterId,!!uw);
   const newList = (tagged.new_characters || []).map(row => {
     if (uw || !row) return row;
     const clean = editableFields(row) as typeof row;
@@ -778,6 +779,14 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
       keptAsSaved.add(normalizeAlias(rec.name));
       continue;
     }
+    if(linkOutfits&&Array.isArray(raw.costumes)&&raw.costumes.length){
+      const owner=existing||rec;
+      if(owner.original){
+        const saved=existing?ensureCostumes(existing).costumes:[];
+        const outfits=collectCostumePairs({new_characters:[raw]})[0]?.costumes??[];
+        raw.costumes=rec.costumes=await linkOutfits(owner.original,saved,outfits);
+      }
+    }
     const newApp = cleanText(rec.appearance || '');
     const newAttire = cleanText(rec.attire || '');
     const newBottoms = cleanText(rec.bottoms || '');
@@ -868,7 +877,8 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
       if (!existing) continue;
       const list = ensureCostumes(existing).costumes;
       const outfits = uw ? pair.costumes : pair.costumes.map(c => editableFields(c) as typeof c);
-      const incoming = onlyUnsaved ? unsavedCostumes(list, outfits) : outfits;
+      const pending = onlyUnsaved ? unsavedCostumes(list, outfits) : outfits;
+      const incoming = linkOutfits ? await linkOutfits(existing.original,list,pending) : pending;
       if (!incoming.length) continue;
       const writeScope = existing.scope === GLOBAL_SCOPE ? GLOBAL_SCOPE : (existing.scope || writeSessionId);
       const protectDefault = characterHasAppearance(existing);

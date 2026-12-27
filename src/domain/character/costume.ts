@@ -11,7 +11,7 @@ import { BODY_LOOK_FIELDS } from './body-fields.ts';
 import { sanitizeHash } from './char-ref-store.ts';
 import { normalizeGender } from './identity.ts';
 
-import { COSTUME_FIELDS, COSTUME_LOOK_FIELDS, UNDERWEAR_FIELDS, WARDROBE_FIELDS, costumeKey, resolveCostumeFields, remapCostumeLinks, costumeFieldInfo } from './costume-links.ts';
+import { COSTUME_FIELDS, COSTUME_LOOK_FIELDS, UNDERWEAR_FIELDS, WARDROBE_FIELDS, costumeKey, outfitKey, resolveCostumeFields, remapCostumeLinks, costumeFieldInfo } from './costume-links.ts';
 import type { CostumeField } from './costume-links.ts';
 export * from './costume-links.ts';
 export type CostumeInput = Partial<CharacterCostume> & Record<string, unknown>;
@@ -162,7 +162,8 @@ function costumeWearKey(row: CharacterCostume): string {
   const norm = (value: string) =>
     splitTagTokens(value).map((t) => t.toLowerCase()).sort().join('\0');
   // Two costumes alike in every tag but not in gender (before and after a transformation) are two costumes.
-  return [...WARDROBE_FIELDS.map(key => norm(row[key] || '')), row.gender || ''].join('\n');
+  // Some official outfits have only an identity tag and no clothing data.
+  return [...WARDROBE_FIELDS.map(key => norm(row[key] || '')), row.gender || '', row.work_tag || ''].join('\n');
 }
 
 export function matchingCostumeIndex(list: CharacterCostume[], candidate: CharacterCostume): number {
@@ -264,7 +265,18 @@ export function resolveCostumeIndex(
 
   const want = costumeKey(text);
   if (!want) return -1;
-  return list.findIndex((c) => costumeKey(c.name) === want);
+  const exact=list.findIndex((c) => costumeKey(c.name) === want);
+  if(exact>=0)return exact;
+  const key=outfitKey(text);
+  if(!key)return -1;
+  let hit=-1;
+  for(const [i,c] of list.entries()){
+    const label=c.work_tag?.match(/_\(([^()]+)\)/)?.[1];
+    if(!label||outfitKey(label)!==key)continue;
+    if(hit>=0)return -1;
+    hit=i;
+  }
+  return hit;
 }
 
 /** Resolve links against the same default layer for the full catalog and a single pick. */
