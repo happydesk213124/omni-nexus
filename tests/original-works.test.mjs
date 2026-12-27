@@ -171,6 +171,33 @@ test('portrait fallback accepts the exact tag with other characters without expo
     assert.deepEqual(mixed.filter(p=>!p.previewOnly).map(p=>p.tags),[['solo','green hair']]);
   }finally{risuai.nativeFetch=old;}
 });
+test('portrait framing beats score and one character can have both base and costume tags',async()=>{
+  const old=risuai.nativeFetch,signal=new AbortController().signal,calls=[];
+  const base='https://cdn.donmai.us/180x180/';
+  const post=(id,score,who,general)=>({rating:'g',score,tag_string_character:who,tag_string_general:general,preview_file_url:base+id+'.jpg'});
+  const rows=[
+    post(1,999,'rin alice marisa reimu','solo cowboy_shot'),post(2,100,'rin','solo'),
+    post(3,20,'rin','solo upper_body'),post(4,1,'rin','solo cowboy_shot'),
+    post(5,4,'rin rin_(idol)','solo cowboy_shot'),post(6,999,'rin','blue_eyes'),
+    post(7,2,'rin alice','2girls')
+  ];
+  try{
+    risuai.nativeFetch=async u=>{calls.push(new URL(u).searchParams.get('tags'));return {ok:true,json:async()=>rows};};
+    const photos=await api.workPosts('rin',signal,{base:'rin',variants:['rin_(idol)']},true);
+    assert.deepEqual(photos.map(p=>p.preview),[5,4,3,2,6,7,1].map(id=>base+id+'.jpg'));
+    assert.ok(photos[0].previewOnly);
+    assert.deepEqual(calls,['rin rating:g solo']);
+    calls.length=0;
+    risuai.nativeFetch=async u=>{
+      calls.push(new URL(u).searchParams.get('tags'));
+      return {ok:true,json:async()=>calls.length===1?[rows[0]]:[rows[0],rows[6],rows[5]]};
+    };
+    const fallback=await api.workPosts('rin',signal,undefined,true);
+    assert.deepEqual(calls,['rin rating:g solo','rin rating:g']);
+    assert.deepEqual(fallback.map(p=>p.preview),[6,7,1].map(id=>base+id+'.jpg'));
+    assert.ok(fallback.slice(1).every(p=>p.previewOnly&&!p.tags.length));
+  }finally{risuai.nativeFetch=old;}
+});
 test('post API credentials stay on device and go only to the selected provider',async()=>{
   const old=risuai.nativeFetch,calls=[],signal=new AbortController().signal;
   const fake={rating:'general',tags:'test solo blue_eyes',preview_url:'https://img3.gelbooru.com/thumbnails/aa/test.jpg'};
@@ -202,11 +229,18 @@ test('post API credentials stay on device and go only to the selected provider',
     const queries=[];
     risuai.nativeFetch=async url=>{
       const query=new URL(url).searchParams.get('tags');queries.push(query);
-      return {ok:true,json:async()=>({post:query.includes(' solo ')?[]:[{...fake,tags:'test other 2girls blue_eyes'}]})};
+      return {ok:true,json:async()=>({post:query.endsWith(' solo')?[]:[{...fake,tags:'test other 2girls blue_eyes'}]})};
     };
     const preview=await api.workPosts('test',signal,undefined,true);
-    assert.deepEqual(queries,['test rating:general solo sort:score','test rating:general sort:score']);
+    assert.deepEqual(queries,['test rating:general solo','test rating:general']);
     assert.deepEqual(preview,[{preview:fake.preview_url,previewOnly:true,tags:[]}]);
+    const pick=(id,tags,score)=>({...fake,tags,score,preview_url:fake.preview_url.replace('test.jpg',id+'.jpg')});
+    risuai.nativeFetch=async()=>({ok:true,json:async()=>({post:[
+      pick(1,'test solo alice marisa cowboy_shot',999),pick(2,'test solo upper_body',50),
+      pick(3,'test solo cowboy_shot',1),pick(4,'test solo cowboy_shot',3)
+    ]})});
+    const gelPicks=await api.workPosts('test',signal,undefined,true,new Set(['test','alice','marisa']));
+    assert.deepEqual(gelPicks.map(p=>p.preview.split('/').pop()),['4.jpg','3.jpg','2.jpg','1.jpg']);
   }finally{risuai.nativeFetch=old;await api.saveWorkAccess({site:'safe',danKey:'',danLogin:'',gelKey:'',gelId:''});}
 });
 test('post pacing overlaps slow responses, slows down long sessions and shares Retry-After',async t=>{

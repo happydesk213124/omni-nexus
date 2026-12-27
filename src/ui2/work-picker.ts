@@ -112,6 +112,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
   const chosen=new Set('chosen' in opts?opts.chosen:[]);
   const selected=new Map<string,Row>(),pics=new Map<string,Blob>(),urls=new Map<string,string>();
   let groups=new Map<string,WorkGroup>();
+  let knownCharacters:Set<string>|undefined;
   const families=new Map<string,{base:string;variants:string[]}>();
   function remember(g:WorkGroup){
     const base=g.base[0],previous=families.get(base);
@@ -170,10 +171,10 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
       return workPortrait(rows,signal);
     });
   }
-  async function posts(tag:string,signal:AbortSignal,photos=photo.checked||copy.checked){
+  async function posts(tag:string,signal:AbortSignal,photos=false){
     const cached=metadata.get(tag);
-    if(cached&&(!photos||cached.photos))return cached.rows;
-    const data=await workPosts(tag,signal,families.get(tag),photos);
+    if(cached?.photos===photos)return cached.rows;
+    const data=await workPosts(tag,signal,families.get(tag),photos,photos?knownCharacters:undefined);
     signal.throwIfAborted();
     metadata.set(tag,{rows:data,photos});
     if(metadata.size>64)for(const key of metadata.keys()){
@@ -412,8 +413,10 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
       progress('검색 중…');
       let notice=editor?'원작 태그와 불러온 항목만 바꿔요. 이름과 나머지 칸은 유지해요.':'';
       const families=new Map<string,WorkGroup>();
-      const found=people?{rows:await searchPeople(activeSeries?[activeSeries]:[...series],keyword.value,signal,progress,s=>{notice=s;},families),notice}:await searchWorks(keyword.value,signal);
+      const known=accessNow()?.site==='gel'?new Set<string>():undefined;
+      const found=people?{rows:await searchPeople(activeSeries?[activeSeries]:[...series],keyword.value,signal,progress,s=>{notice=s;},families,known),notice}:await searchWorks(keyword.value,signal);
       if(signal.aborted)return;
+      knownCharacters=known;
       groups=families;
       results=found.rows;progress(found.notice);render();update();
     }catch(e){if(!signal.aborted)progress((e as Error).message);}

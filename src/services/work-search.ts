@@ -120,7 +120,7 @@ async function similar(refs:Work[],words:string[],signal:AbortSignal,progress:Pr
   }
   return hits.sort((a,b)=>b.n-a.n||b.p[5]-a.p[5]);
 }
-export async function searchPeople(works:string[],name:string,signal:AbortSignal,progress:Progress,notice?:Progress,groups?:Map<string,WorkGroup>){
+export async function searchPeople(works:string[],name:string,signal:AbortSignal,progress:Progress,notice?:Progress,groups?:Map<string,WorkGroup>,known?:Set<string>){
   const index=await workIndex(), words=terms(name);
   if(words.length>32)throw Error('한 번에 32개까지 검색할 수 있어요.');
   const refs=works.length?filterWorks(index,works):index;
@@ -137,6 +137,7 @@ export async function searchPeople(works:string[],name:string,signal:AbortSignal
     if(parts.size>1)progress('인물 검색 중 · '+(++n)+' / '+parts.size);
     for(const p of await workPeople(i)){
       if(!allowed.has(p[1]))continue;
+      if(known&&works.length)known.add(p[0]);
       let best=words.length?0:1;
       for(const [j,word] of words.entries()){
         const value=outfitScore(p,word,reversed[j]);
@@ -160,6 +161,10 @@ export async function searchPeople(works:string[],name:string,signal:AbortSignal
   const hits=[...scores.values()].sort((a,b)=>b.n-a.n||b.p[5]-a.p[5]).map(r=>r.p);
   if(!groups)return hits;
   for(const [key,g] of groupPeople(hits,pool)){
+    if(known&&!works.length){
+      known.add(key);
+      for(const costume of g.variants)known.add(costume[0]);
+    }
     // Prefer the base unless a more precise query matched the outfit.
     if((scores.get(key)?.n??0)>=(scores.get(g.preview[0])?.n??0))g.preview=g.base;
     groups.set(key,g);
