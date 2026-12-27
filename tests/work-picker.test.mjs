@@ -15,7 +15,9 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
       b.onLoad({filter:/services[\\/]work-cast\.ts$/},()=>({contents:
         'export const originalWorks=async()=>["a","b"],useAutoWorks=null,setAutoWorks=null,useAutoPosts=null,setAutoPosts=null;'}));
       b.onLoad({filter:/services[\\/]work-import\.ts$/},()=>({contents:'export const importFields=null,importWorks=async(s,r,o)=>{window.picked=await o.fetchTags(r[0][0]);return "ok";};'}));
-      b.onLoad({filter:/providers[\\/]works\.ts$/},()=>({contents:'export const workPortrait=null,workPosts=async()=>[{tags:["blue eyes"]}],voyageQueries=null;'}));
+      b.onLoad({filter:/providers[\\/]works\.ts$/},()=>({contents:
+        'export const workPortrait=async()=>new Blob([Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aFW0AAAAASUVORK5CYII="),c=>c.charCodeAt(0))],{type:"image/png"}),'+
+        'workPosts=async(tag,signal,family)=>{if(family)window.loadedFamily=family;if(tag.includes("idol"))throw Error("API 요청 실패 (403)");return [{tags:["blue eyes"]}]},voyageQueries=null;'}));
       b.onLoad({filter:/storage[\\/]sound-store\.ts$/},()=>({contents:'export const loadSoundData=null;'}));
     }}]
   });
@@ -147,6 +149,20 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
       await app.locator('dialog .on-apply').click();
       await sheet.locator('#on-keyword').fill('린');
       assert.equal(await sheet.locator('.on-person-tile').count(),1);
+      await sheet.locator('.on-photo').check();
+      await sheet.locator('img.on-picture').waitFor();
+      assert.deepEqual(await app.evaluate(()=>window.loadedFamily),{base:'rin_a',variants:['rin_a_(goth)','rin_a_(idol)']});
+      for(const width of [320,390,1024]){
+        await app.setViewportSize({width,height:650});
+        const geometry=await sheet.locator('.on-person-tile').evaluate(wrap=>{
+          const image=wrap.querySelector('img').getBoundingClientRect();
+          const tools=['.on-caption','.on-tag-copy','.on-hanger','.on-tick'].map(s=>wrap.querySelector(s).getBoundingClientRect());
+          return image.width>80&&image.height<=image.width*1.35&&tools.every(r=>r.width>0&&r.left>=image.left-1&&r.right<=image.right+1&&r.bottom<=image.bottom+1&&r.top>=image.top-1)
+            &&tools[0].bottom<=tools[1].top&&tools[2].right<=tools[1].left;
+        });
+        assert(geometry,'타일 안의 제목과 버튼 위치 · '+width);
+      }
+      await app.setViewportSize({width:390,height:650});
       await app.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text;}}}));
       await sheet.locator('.on-tag-copy').click();
       assert.equal(await app.evaluate(()=>window.copied),'rin_a');
@@ -155,6 +171,8 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
       const closet=app.locator('dialog.on-closet');
       await closet.waitFor();
       assert.equal(await closet.locator('.closet-entry').count(),3);
+      await closet.getByText('API 오류 403',{exact:true}).waitFor();
+      assert.equal(await closet.locator('.pic:not(.word)').count(),2);
       await closet.locator('.item[aria-label="goth"]').click();
       await closet.locator('footer .pri').click();
       assert.equal(await sheet.locator('.on-hanger span').textContent(),'2/3');
@@ -163,6 +181,7 @@ for(const inSheet of [true,false])test((inSheet?'목록 화면':'하단 팝업')
       await closet.getByText('취소',{exact:true}).click();
       assert.equal(await sheet.locator('.on-hanger span').textContent(),'2/3');
       await sheet.locator('.on-pending .on-chip').click();
+      await sheet.locator('.on-photo').uncheck();
       await sheet.locator('#on-keyword').fill('rin a goth');
       await sheet.locator('.on-search').click();
       await sheet.locator('.on-item[title="rin_a_(goth)"]').waitFor();

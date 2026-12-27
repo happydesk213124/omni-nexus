@@ -4,6 +4,12 @@ import { variantLabel, type WorkGroup } from '../domain/character/work-costumes'
 const copyIcon='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M5 16H4a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2h10a1 1 0 0 1 1 1v1"/></svg>';
 const hanger='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7a3 3 0 1 1 3 3v1L2 18v1h20v-1l-10-7"/></svg>';
 
+export function previewError(error:unknown){
+  const message=error instanceof Error?error.message:'';
+  const status=message.match(/API 요청 실패 \((\d+)\)/)?.[1];
+  return status?'API 오류 '+status:message==='사진 로딩 실패'?message:'조회 실패';
+}
+
 function copyButton(tag:string,toast:(s:string)=>void){
   const btn=document.createElement('button');
   btn.type='button';btn.className='on-tag-copy';
@@ -37,7 +43,7 @@ type ClosetOptions={
 export function openWorkCloset(opts:ClosetOptions){
   const {root,group:g,single,signal}=opts;
   const dlg=document.createElement('dialog');
-  dlg.className='sheet on on-popup on-closet';
+  dlg.className='sheet on on-popup on-closet'+(opts.preview?'':' on-compact');
   const title=titleOf(g.base)+' · 옷장';
   dlg.setAttribute('aria-label',title);
   dlg.innerHTML='<header><b></b><button class="x" aria-label="닫기">×</button></header>'+
@@ -62,12 +68,13 @@ export function openWorkCloset(opts:ClosetOptions){
       for(const el of queue){
         queue.delete(el);
         if(controller.signal.aborted)return;
-        const blob=await opts.preview(entries.get(el)!,controller.signal).catch(()=>null);
+        let status='미리보기 없음';
+        const blob=await opts.preview(entries.get(el)!,controller.signal).catch(e=>{status=previewError(e);return null;});
         if(controller.signal.aborted)return;
         if(blob){
           const url=URL.createObjectURL(blob);urls.push(url);
           el.textContent='';el.classList.remove('word');el.style.backgroundImage='url("'+url+'")';
-        }
+        }else el.textContent=status;
         observer?.unobserve(el);
         await new Promise(resolve=>setTimeout(resolve,500));
       }
@@ -98,7 +105,7 @@ export function openWorkCloset(opts:ClosetOptions){
     const entry=document.createElement('div');entry.className='closet-entry';
     entry.innerHTML='<button class="item" type="button"><span class="pic word"></span><i class="badge"></i><b></b></button><div class="closet-tools"></div>';
     const btn=entry.querySelector('button')!,el=btn.querySelector<HTMLElement>('.pic')!;
-    btn.title=tag;btn.setAttribute('aria-label',name);el.textContent=name.slice(0,1).toUpperCase();
+    btn.title=tag;btn.setAttribute('aria-label',name);el.textContent=opts.preview?'조회 중…':'';
     btn.querySelector('b')!.textContent=name;
     if(!single&&!i)btn.setAttribute('aria-disabled','true');
     btn.onclick=()=>{

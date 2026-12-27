@@ -82,6 +82,40 @@ test('post request keeps only General solo results and reads no image for metada
     assert.equal(calls.length,1);assert.match(calls[0],/limit=30/);
   }finally{risuai.nativeFetch=old;}
 });
+test('portrait selection allows matching costume and parent together, ranks solo first, rejects a second person',async()=>{
+  const old=risuai.nativeFetch,signal=new AbortController().signal;
+  const base='sameko_saba',first=base+'_(1st_costume)',fish=base+'_(fish)';
+  const family={base,variants:[first,fish]},url='https://cdn.donmai.us/180x180/';
+  const post=(id,who,score,general='solo')=>({rating:'g',score,tag_string_general:general,tag_string_character:who,preview_file_url:url+id+'.jpg'});
+  const rows=[
+    post(1,base+' other',500),post(2,base+' '+first,100),post(3,base,200,'blue_eyes'),
+    post(4,fish+' '+base,90),post(5,base+' '+first,65),post(6,base+' '+first,999,'1girl 1boy'),
+    post(7,base+'_(unknown) '+base,900),post(8,base+' '+first+' other',800)
+  ];
+  try{
+    risuai.nativeFetch=async u=>{
+      assert.match(new URL(u).searchParams.get('tags'),/rating:g order:score/);
+      return {ok:true,json:async()=>rows};
+    };
+    const portraits=await api.workPosts(base,signal,family);
+    assert.deepEqual(portraits.map(p=>p.preview),[2,4,5,3].map(id=>url+id+'.jpg'));
+    assert.deepEqual(portraits.filter(p=>!p.previewOnly).map(p=>p.preview),[url+'3.jpg']);
+    const outfits=await api.workPosts(first,signal,family);
+    assert.deepEqual(outfits.map(p=>p.preview),[url+'2.jpg',url+'5.jpg']);
+    assert(outfits.every(p=>!p.previewOnly));
+    const calls=[];
+    risuai.nativeFetch=async u=>{
+      calls.push(u);
+      return calls.length===1?new Response('',{status:404}):new Response(new Uint8Array([255,216,255,217]));
+    };
+    assert.equal((await api.workPortrait(portraits,signal)).type,'image/jpeg');
+    assert.deepEqual(calls,[url+'2.jpg',url+'4.jpg']);
+    risuai.nativeFetch=async u=>{calls.push(u);return new Response('',{status:403});};
+    await assert.rejects(api.workPortrait(portraits,signal),/403/);
+    assert.equal(calls.length,3);
+    assert.equal(await api.workPortrait([],signal),null);
+  }finally{risuai.nativeFetch=old;}
+});
 test('post API credentials stay on device and go only to the selected provider',async()=>{
   const old=risuai.nativeFetch,calls=[],signal=new AbortController().signal;
   const fake={rating:'general',tags:'test solo blue_eyes',preview_url:'https://img3.gelbooru.com/thumbnails/aa/test.jpg'};
@@ -98,6 +132,7 @@ test('post API credentials stay on device and go only to the selected provider',
     await api.saveWorkAccess({site:'gel'});
     assert.deepEqual(await api.workPosts('test',signal),[{preview:fake.preview_url,tags:['test','solo','blue eyes']}]);
     const [gel,headers]=calls[1];
+    assert.match(gel.searchParams.get('tags'),/solo sort:score/);
     assert.equal(gel.host,'gelbooru.com');assert.equal(gel.searchParams.get('api_key'),'gel-key');
     assert.equal(gel.searchParams.get('user_id'),'123');assert(!headers?.Authorization);
     await api.saveWorkAccess({site:'safe'});

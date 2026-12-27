@@ -8,7 +8,7 @@ import { importWorks,importFields } from '../services/work-import';
 import { missingFields,storedLooks } from '../domain/character/work-fields';
 import { workPortrait,workPosts,type WorkPost } from '../providers/works';
 import { variantLabel,type WorkGroup } from '../domain/character/work-costumes';
-import { openWorkCloset,withWorkTools } from './work-closet';
+import { openWorkCloset,withWorkTools,previewError } from './work-closet';
 
 type Options={text:string;chosen:string[];save:(tags:string[])=>Promise<boolean>}|
   {scope:string;label:string;editor?:{name:string;apply:(original:string,fields:Record<string,string>)=>Promise<void>};changed:()=>unknown};
@@ -103,9 +103,22 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
   const chosen=new Set('chosen' in opts?opts.chosen:[]);
   const selected=new Map<string,Row>(),pics=new Map<string,Blob>(),urls=new Map<string,string>();
   let groups=new Map<string,WorkGroup>();
+  const families=new Map<string,{base:string;variants:string[]}>();
+  function remember(g:WorkGroup){
+    const base=g.base[0],previous=families.get(base);
+    if(!g.variants.length&&!previous)return;
+    const variants=[...new Set([...(previous?.variants??[]),...g.variants.map(p=>p[0])])];
+    if(previous?.variants.length===variants.length)return;
+    const family={base,variants};
+    for(const tag of [base,...variants]){
+      families.set(tag,family);
+      metadata.delete(tag);
+    }
+  }
   const extras=new Map<string,Person[]>();
   const pickedRows=()=>[...selected].flatMap(([key,r])=>person(r)?[r,...(extras.get(key)??[])]:[]);
   function select(g:WorkGroup,picks:Person[]){
+    remember(g);
     if(editor){selected.clear();extras.clear();}
     selected.set(g.base[0],picks[0]);
     extras.set(g.base[0],picks.slice(1));
@@ -113,6 +126,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
   }
   function unpick(key:string){selected.delete(key);extras.delete(key);update();}
   function closet(g:WorkGroup){
+    remember(g);
     const key=g.base[0],r=selected.get(key);
     const shown=new Map<string,Blob>();
     const picks=r&&person(r)?[r,...(extras.get(key)??[])]:[];
@@ -138,7 +152,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
   async function posts(tag:string,signal:AbortSignal){
     const cached=metadata.get(tag);
     if(cached)return cached;
-    const data=await workPosts(tag,signal);
+    const data=await workPosts(tag,signal,families.get(tag));
     signal.throwIfAborted();
     metadata.set(tag,data);
     if(metadata.size>64)for(const key of metadata.keys()){
@@ -190,6 +204,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
     }
     const visible=new Set(results.map(r=>groups.get(r[0])?.preview[0]??r[0]));
     const keep=new Set(pickedRows().map(p=>p[0]));
+    for(const [tag,family] of families)if(!groups.has(family.base)&&!selected.has(family.base))families.delete(tag);
     for(const [key,url] of urls)if(!visible.has(key)){URL.revokeObjectURL(url);urls.delete(key);}
     for(const key of pics.keys())if(!urls.has(key)&&!keep.has(key))pics.delete(key);
   }
@@ -200,6 +215,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
   function render(){
     observer?.disconnect();body.innerHTML='';body.scrollTop=0;
     const grid=document.createElement('div');grid.className=panel?'grid picks lore on-person-grid':'on-choices'+(people?' on-person-grid':'');
+    if(people&&photo.checked)grid.classList.add('on-portraits');
     body.append(grid);
     if(!results.length){grid.outerHTML='<div class="on-empty">검색 결과가 없어요. 다른 이름으로 찾아보세요.</div>';return;}
     let count=0;
@@ -232,8 +248,11 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
           if(signal.aborted||!photo.checked)break;
           const tag=tile.dataset.preview!;
           const cached=urls.has(tag);
+          let status='미리보기 없음';
           if(!cached){
-            const blob=pics.get(tag)??await posts(tag,signal).then(rows=>workPortrait(rows,signal)).catch(()=>null);
+            const group=groups.get(tile.dataset.key!);
+            if(group)remember(group);
+            const blob=pics.get(tag)??await posts(tag,signal).then(rows=>workPortrait(rows,signal)).catch(e=>{status=previewError(e);return null;});
             if(signal.aborted||!photo.checked)break;
             if(blob){pics.set(tag,blob);urls.set(tag,URL.createObjectURL(blob));}
           }
@@ -242,7 +261,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
             const img=new Image();img.className='on-picture';img.alt='';img.src=url;slot.replaceWith(img);
             displayed.set(tag,tile);
             if(observer)trimPreviews();
-          }else{slot.textContent='미리보기 없음';observer?.unobserve(tile);visible.delete(tile);}
+          }else{slot.textContent=status;observer?.unobserve(tile);visible.delete(tile);}
           if(!cached)await new Promise(resolve=>setTimeout(resolve,500));
         }
       }finally{fetching=false;}
@@ -269,7 +288,15 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
         tile.dataset.preview=shown[0];
         const missing=person(shown)?gap(shown):'';
         const preview=people&&photo.checked?'<span class="on-picture">조회 중…</span>':'';
-        if(panel&&person(r)){
+        if(preview&&group){
+          const work=titles.get(r[1])||r[1]||'기타';
+          tile.title=shown[0]+' · '+work+(missing?' · '+missing+' 태그 없음':'');
+          tile.setAttribute('aria-label',label(r)+' · '+tile.title);
+          tile.innerHTML=preview+'<i class="on-tick">'+icon('check')+'</i>'+
+            (missing?'<em class="on-absent">'+esc(missing)+' 없음</em>':'')+
+            '<div class="on-caption"><b>'+esc(label(r))+'</b><small>'+esc(shown[0])+'</small></div>'+
+            '<div class="on-work-name">'+esc(work)+'</div>';
+        }else if(panel&&person(r)){
           tile.classList.toggle('on',selected.has(tag));
           tile.title=shown[0];
           tile.innerHTML='<i class="check">'+icon('check')+'</i>'+preview+
@@ -393,7 +420,7 @@ export function openWorks(root:ShadowRoot,ui:Ui,opts:Options,panel?:HTMLElement)
           if(pic)pictures.set(p[0],pic);
         }
         const options={pictures,fill:input('.on-fill').checked,signal,progress,fetchTags:useTags?
-          async(tag:string)=>(await posts(tag,signal)).map(post=>post.tags):undefined};
+          async(tag:string)=>(await posts(tag,signal)).filter(post=>!post.previewOnly).map(post=>post.tags):undefined};
         let text:string;
         if(editor){
           const result=await importFields(rows[0],options);
