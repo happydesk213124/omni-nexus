@@ -25,11 +25,11 @@ export async function registerInlineCast(body: Record<string, unknown>): Promise
   // The roster finds its bot only by this id (bot|chat hashed), the one a job of this chat uses.
   const sessionId = characterId && chatId ? writeSessionId({ sessionId: body.session_id || `risu_${sessionIdHash(`${characterId}|${chatId}`)}`, characterId }) : '';
   if (!characterId || !chatId || !sessionId) return { ok: false, error: { code: 'bad_request', message: '캐릭터와 채팅 ID가 필요합니다.' } };
-  const people = Array.isArray(body.new_characters) ? inlineCastCharacters({ new_characters: body.new_characters }) : inlineCastCharacters(body.body);
+  const people = inlineCastCharacters(Array.isArray(body.new_characters) || body.body === undefined ? body : body.body);
   if (!people) return { ok: false, error: { code: 'bad_json', message: '캐스트 블록 JSON을 읽지 못했습니다.' } };
   const costumes = Array.isArray(body.new_costumes) ? inlineCastCostumes({ new_costumes: body.new_costumes }) : inlineCastCostumes(body.body);
   // Where the reply opens: the shot blocks after it keep it until one moves (stream-continuity), and the viewer stages it.
-  const place = Array.isArray(body.new_characters) ? cleanText(body.place, 400) : inlineCastPlace(body.body);
+  const place = body.place !== undefined ? cleanText(body.place, 400) : inlineCastPlace(body.body);
   const hostMessageId = cleanText(body.host_message_id, 200);
   const request: Partial<JobRequest> = {
     stream_id: cleanText(body.stream_id, 200), character_id: characterId, chat_id: chatId,
@@ -47,7 +47,6 @@ export async function registerInlineCast(body: Record<string, unknown>): Promise
         unifiedSessionId: sessionId, characterId, sourceSessionIds: [],
         // Never a character write mid-reply: it goes out with the reply's bake, or after the reply ends.
         bufferWrites: true,
-        keepSavedLooks: true,
       });
       flushWhenReplyEnds();
       // The buffered rows are what the roster reads: the names a cue may wear are read again now, not in 30 s.

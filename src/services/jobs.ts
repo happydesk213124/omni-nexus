@@ -1226,8 +1226,6 @@ async function runJob(jobId: string, paid: Awaited<ReturnType<typeof lookupWaitP
       sourceSessionIds,
       // People it registers go out with its bake's character write (character-roster).
       bufferWrites: true,
-      // A streaming block's model knew only this chat's people: a saved one written as new keeps the saved looks.
-      keepSavedLooks: inlineBlock !== null,
     });
     // 외형 없는 인물은 보조 모델로 채우기 (card.stream_fill_looks): someone this block draws who is registered nowhere and
     // whose looks it did not write is made by the character LLM first, as the Omni viewer's 외형 없음 · 눌러서 만들기 makes
@@ -1238,7 +1236,7 @@ async function runJob(jobId: string, paid: Awaited<ReturnType<typeof lookupWaitP
         await setJob(jobId, 'tagging', { phase: 'tagging', progress: 0, message: `외형 만드는 중… ${lookless.map(char => cleanText(char.name, 40)).join(', ')}`, shot_count: shots.length, shot_done: 0, debug_stage: 'job.fill_looks' });
         const made = await makeMissingLooks({ characterId, sessionId: noteSessionId, people: lookless, story: request.assistant_text });
         // Saved as this job saves everyone: buffered, out with its bake (never a character write mid-reply).
-        if (made.length) roster = await mergeRosterFromTagged({ sessionId, noteSessionId, tagged: { new_characters: made, scenes: [] } as unknown as TaggerResult, shotChars: [], unifiedSessionId, characterId, sourceSessionIds, bufferWrites: true, keepSavedLooks: true });
+        if (made.length) roster = await mergeRosterFromTagged({ sessionId, noteSessionId, tagged: { new_characters: made, scenes: [] } as unknown as TaggerResult, shotChars: [], unifiedSessionId, characterId, sourceSessionIds, bufferWrites: true });
         if (await cancelJobIfStale(jobId)) return;
       }
     }

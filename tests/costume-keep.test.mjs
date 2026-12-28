@@ -6,6 +6,7 @@ import { build } from 'esbuild';
 const bundle = await build({
   stdin: { contents: `export {replaceCharacters,listCharacters,mergeRosterFromTagged} from './src/services/characters';
 export {getConfig} from './src/services/context';
+export {registerInlineCast} from './src/services/inline-cast';
 export {characterPrompt} from './src/services/character-prompt';
 export {resolveCostumeWear} from './src/domain/character/costume';`, resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, write: false, format: 'esm', platform: 'node', loader: { '.txt': 'text' },
@@ -56,13 +57,72 @@ test('a costume nobody has is still registered from a shot, the first shot sayin
   assert.deepEqual(await saved('bikini'), ['white bikini', 'bikini bottom', '']);
 });
 
-test('new_costumes under a saved name changes only the fields it wrote', async () => {
-  await merge({ new_costumes: [{ name: 'Hana', costumes: [{ name: 'maid', bottoms: 'long black skirt' }] }] });
-  assert.deepEqual(await saved('maid'), [MAID.attire, 'long black skirt', MAID.accessories]);
-  await merge({ new_costumes: [{ name: 'Hana', costumes: [{ name: 'maid', attire: '[base], ribbon', accessories: '' }] }] });
-  assert.deepEqual(await saved('maid'), [`${MAID.attire}, ribbon`, 'long black skirt', MAID.accessories], 'it adds to what is saved');
-  await merge({ new_costumes: [{ name: 'Hana', costumes: [{ name: 'maid', attire: 'black maid dress' }] }] });
-  assert.equal((await saved('maid'))[0], 'black maid dress', 'and bare tags in a written field replace it');
+test('automatic registration can only append, even when old costumes share tags', async () => {
+  const [hana] = await api.listCharacters('a');
+  await api.replaceCharacters('a',[{...hana,active_costume:2,costumes:[...hana.costumes,
+    {...MAID,name:'other',note:'a separate saved look'}]}],{prune:true});
+  const [before] = await api.listCharacters('a');
+  assert.equal(before.costumes.length,3);
+  await merge({new_costumes:[{name:'Hana',costumes:[
+    {name:'maid',attire:'[base], ribbon'}, {name:'Other',bottoms:'long skirt'},
+    {name:'default',attire:'wrong'}, {name:'maid[1]',attire:'wrong'}, {name:'winter',attire:'coat'}, {name:'winter',attire:'wrong'},
+  ]}]});
+  const [after] = await api.listCharacters('a');
+  assert.deepEqual(after.costumes.slice(0,3),before.costumes);
+  assert.equal(after.active_costume,2);
+  assert.deepEqual(after.costumes.slice(3).map(c=>[c.name,c.attire]),[['winter','coat']]);
+});
+
+test('filling a missing appearance does not dress over the selected costume',async()=>{
+  await api.replaceCharacters('a',[{id:'hana',name:'Hana',appearance:'',costumes:[
+    {name:'default',attire:'uniform'},MAID],active_costume:1}],{prune:true});
+  await merge({new_characters:[{name:'Hana',appearance:'black hair',attire:'shirt',bottoms:'jeans'}]});
+  assert.deepEqual(await saved('maid'),untouched);
+  assert.equal((await api.listCharacters('a'))[0].active_costume,1);
+});
+
+test('simultaneous new outfits both survive, while a repeated name is appended once',async()=>{
+  await Promise.all(['work','travel','work'].map(name=>merge({new_costumes:[
+    {name:'Hana',costumes:[{name,attire:name+' shirt'}]}]})));
+  assert.deepEqual((await api.listCharacters('a'))[0].costumes.map(c=>c.name).sort(),['default','maid','travel','work']);
+});
+
+test('opening cast accepts just costumes, direct fields, place only and an empty object',async()=>{
+  const ids={character_id:'a',chat_id:'chat',session_id:'a'};
+  const outfits={new_costumes:[{name:'Hana',costumes:[{name:'work',attire:'blazer'}]}]};
+  for(const input of [{body:JSON.stringify(outfits)},outfits,{body:'{"place":"office"}'},{body:'{}'}]){
+    const result=await api.registerInlineCast({...ids,...input});
+    assert.equal(result.ok,true,JSON.stringify(result));
+    assert.deepEqual(result.registered,[]);
+  }
+  assert.deepEqual(await saved('work'),['blazer','','']);
+  assert.equal((await api.registerInlineCast({...ids,body:'{"new_characters":'})).ok,false);
+});
+
+test('AI outfits inherit physical traits only, while explicit references and old records still work',async()=>{
+  const card=api.getConfig().card;
+  const previous={lite_mode:card.lite_mode,underwear_enabled:card.underwear_enabled};
+  try {
+    card.underwear_enabled=true;
+    const base={name:'default',hair_color:'black hair',attire:'uniform',hands:'gloves',shoes:'boots',underwear_top:'white bra',underwear_bottom:'briefs'};
+    await api.replaceCharacters('a',[{id:'hana',name:'Hana',appearance:'girl',costumes:[base,{name:'old',attire:'shirt'}]}],{prune:true});
+    for(const lite of [false,true]){
+      card.lite_mode=lite;
+      const name=lite?'Mira':'Hana';
+      const costumes=[{name:'dress',attire:'red dress'}, {name:'linked',attire:'[dress], scarf',hands:'[base]',shoes:'[base]',underwear_top:'[base]',hair_color:''}];
+      await merge(lite?{new_characters:[{...base,name,appearance:'girl',costumes}]}:{new_costumes:[{name,costumes}]});
+      const row=(await api.listCharacters('a')).find(c=>c.name===name);
+      const dress=api.resolveCostumeWear(row,'dress'),linked=api.resolveCostumeWear(row,'linked');
+      assert.equal(dress.hair_color,'black hair');
+      for(const key of ['hands','shoes','underwear_top','underwear_bottom']) assert.equal(dress[key],'',key);
+      assert.equal(linked.hair_color,'');
+      assert.equal(linked.attire,'red dress, scarf');
+      assert.equal(linked.shoes,'boots');
+      assert.equal(linked.hands,'gloves');
+      assert.equal(linked.underwear_top,'white bra');
+      if(!lite) assert.equal(api.resolveCostumeWear(row,'old').shoes,'boots');
+    }
+  } finally {Object.assign(card,previous);}
 });
 
 test('new_costumes in the same reply wins over a shot wearing it', async () => {

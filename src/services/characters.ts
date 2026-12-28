@@ -3,7 +3,7 @@ import { syncGenderIntoAppearance } from '../domain/character/tags';
 import { activeRoster, mergeSessionAndGlobalRoster } from '../domain/character/roster';
 import { readCharacterRoster, mutateCharacterRoster } from '../storage/character-roster';
 import { missingNameParts, registrationMatch, savedNameMatcher, selectPersona } from '../domain/character/save-identity';
-import { appendDuplicateCostumes, describeCharacterCostumes } from '../domain/character/save-costumes';
+import { appendGeneratedCostumes, describeCharacterCostumes } from '../domain/character/save-costumes';
 import { characterRefUse } from '../domain/character/costume';
 /**
  * Bot-owned character rosters. Storage resolves chat aliases to one disabled
@@ -47,7 +47,6 @@ import { sanitizeHash } from '../domain/character/char-ref-store';
 import { sanitizeCastId } from '../domain/gallery/cast-ids.ts';
 import { normalizeEyeColorSlot, normalizeHairColorSlot, normalizePenisSize, PENIS_SLOT_MAX } from '../domain/character/looks-fields';
 import { bodyFieldsOf, normalizeBreastSize } from '../domain/character/body-fields';
-import { costumeKey } from '../domain/character/costume-links';
 import { isUnderageAge } from '../domain/character/underage';
 import { settleBodyLooks } from '../domain/character/body-llm';
 import { restoreAssetTagWeights } from '../domain/nai-meta/prompt-tags.ts';
@@ -81,11 +80,6 @@ export interface MergeRosterArgs {
   originalHints?: Record<string, string>;
   /** An image job: roster writes wait for the bake's character write (character-roster). */
   bufferWrites?: boolean;
-  /**
-   * A streaming model can reintroduce a saved person as new. Keep their saved
-   * design, but allow explicitly named new outfits.
-   */
-  keepSavedLooks?: boolean;
 }
 
 interface SessionEditCount {
@@ -607,8 +601,7 @@ export async function absorbAliasesOntoLatinPeers(args: {
   return rosterForSession(sessionId, unifiedSessionId, characterId, sourceSessionIds);
 }
 
-// Keep the persisted default in sync with the record. Writing just the record
-// leaves an explicit empty slot on costume 0 hiding it in the editor and [base].
+// Pass just the missing fields. The live default is filled under the storage lock.
 function fillSizeSlots(saved: CharacterRecord, incoming: Pick<CharacterRecord, 'age' | 'penis_size' | 'breast_size'>): Partial<CharacterRecord> {
   if (isUnderageAge(saved.age) || isUnderageAge(incoming.age)) return {};
   const sizes: Pick<Partial<CharacterRecord>, 'breast_size' | 'penis_size'> = {};
@@ -617,10 +610,7 @@ function fillSizeSlots(saved: CharacterRecord, incoming: Pick<CharacterRecord, '
   const base = saved.costumes?.[0];
   if (chest && !saved.breast_size && !base?.breast_size) sizes.breast_size = chest;
   if (size && !saved.penis_size && !base?.penis_size) sizes.penis_size = size;
-  if (!sizes.penis_size && !sizes.breast_size) return {};
-  const {costumes} = ensureCostumes(saved);
-  Object.assign(costumes[0]!,sizes);
-  return {...sizes,costumes};
+  return sizes;
 }
 
 /**
@@ -637,7 +627,7 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
   const assetLooks = !!args.assetLooks;
   const assetPriorityFloor = assetLooks ? ASSET_LOOKS_PRIORITY : 0;
   // An image job's roster writes wait for its bake's character write (character-roster).
-  const writeOpts = { buffer: !!args.bufferWrites };
+  const writeOpts = { buffer: !!args.bufferWrites, preserveWardrobe: true };
   const originalHints = args.originalHints && typeof args.originalHints === 'object' ? args.originalHints : {};
   const originalFromHint = (raw: unknown): string => {
     if (!raw || typeof raw !== 'object') return '';
@@ -773,8 +763,7 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
       }
     }
     const sizes = existing ? fillSizeSlots(existing, raw) : {};
-    const hasNamedCostume = raw.costumes?.some(c => c?.name && normalizeAlias(c.name) !== 'default');
-    if (existing && characterHasAppearance(existing) && (args.keepSavedLooks || !hasNamedCostume)) {
+    if (existing && characterHasAppearance(existing)) {
       // Do not turn a second guess about the same person's looks into a new default outfit.
       const names = { ...missingNameParts(rec, existing), ...sizes };
       if (Object.keys(names).length) {
@@ -783,13 +772,9 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
       }
       continue;
     }
-    if(linkOutfits&&Array.isArray(raw.costumes)&&raw.costumes.length){
-      const owner=existing||rec;
-      if(owner.original){
-        const saved=existing?ensureCostumes(existing).costumes:[];
-        const outfits=collectCostumePairs({new_characters:[raw]})[0]?.costumes??[];
-        raw.costumes=rec.costumes=await linkOutfits(owner.original,saved,outfits);
-      }
+    if (!existing && raw.costumes?.length) {
+      const outfits = collectCostumePairs({new_characters:[raw]})[0]?.costumes ?? [];
+      raw.costumes = rec.costumes = linkOutfits ? await linkOutfits(rec.original, [], outfits) : outfits;
     }
     const newApp = cleanText(rec.appearance || '');
     const newAttire = cleanText(rec.attire || '');
@@ -802,38 +787,25 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
         bottoms: newBottoms,
         accessories: newAccessories,
       });
-      if (!characterHasAppearance(existing)) {
-        const writeScope = existing.scope === GLOBAL_SCOPE ? GLOBAL_SCOPE : (existing.scope || writeSessionId);
-        await upsertCharacter(writeScope, {
-          id: existing.id,
-          name: existing.name,
-          ...(fill?.appearance ? { appearance: fill.appearance } : {}),
-          ...(!existing.attire && fill?.attire ? { attire: fill.attire } : {}),
-          ...(!existing.bottoms && fill?.bottoms ? { bottoms: fill.bottoms } : {}),
-          ...(!existing.accessories && fill?.accessories ? { accessories: fill.accessories } : {}),
-          ...(!existing.original && hinted ? { original: hinted } : {}),
-          ...(!existing.hair_color && cleanText(rec.hair_color || '') ? { hair_color: rec.hair_color } : {}),
-          ...(!existing.hair_style && cleanText(rec.hair_style || '') ? { hair_style: rec.hair_style } : {}),
-          ...(!existing.eye_color && cleanText(rec.eye_color || '') ? { eye_color: rec.eye_color } : {}),
-          ...(!existing.height && cleanText(rec.height || '') ? { height: rec.height } : {}),
-          ...(!existing.age && rec.age != null && rec.age !== '' ? { age: rec.age } : {}),
-          ...sizes,
-          ...Object.fromEntries(Object.entries(bodyFieldsOf(rec)).filter(([key, value]) => key !== 'breast_size' && value && !existing[key as keyof CharacterRecord])),
-          ...(!existing.gender && rec.gender ? { gender: rec.gender } : {}),
-          ...missingNameParts(rec, existing),
-        }, writeOpts);
-      } else {
-        const writeScope = existing.scope === GLOBAL_SCOPE ? GLOBAL_SCOPE : (existing.scope || writeSessionId);
-        await upsertCharacter(writeScope, {
-          id: existing.id,
-          name: existing.name,
-          ...sizes,
-          costumes: appendDuplicateCostumes({ ...existing, ...sizes }, [rec]),
-          active_costume: existing.active_costume,
-          ...missingNameParts(rec, existing),
-        }, writeOpts);
-        savedCostumeOwners.add(rec.name);
-      }
+      const writeScope = existing.scope === GLOBAL_SCOPE ? GLOBAL_SCOPE : (existing.scope || writeSessionId);
+      await upsertCharacter(writeScope, {
+        id: existing.id,
+        name: existing.name,
+        ...(fill?.appearance ? { appearance: fill.appearance } : {}),
+        ...(!existing.attire && fill?.attire ? { attire: fill.attire } : {}),
+        ...(!existing.bottoms && fill?.bottoms ? { bottoms: fill.bottoms } : {}),
+        ...(!existing.accessories && fill?.accessories ? { accessories: fill.accessories } : {}),
+        ...(!existing.original && hinted ? { original: hinted } : {}),
+        ...(!existing.hair_color && cleanText(rec.hair_color || '') ? { hair_color: rec.hair_color } : {}),
+        ...(!existing.hair_style && cleanText(rec.hair_style || '') ? { hair_style: rec.hair_style } : {}),
+        ...(!existing.eye_color && cleanText(rec.eye_color || '') ? { eye_color: rec.eye_color } : {}),
+        ...(!existing.height && cleanText(rec.height || '') ? { height: rec.height } : {}),
+        ...(!existing.age && rec.age != null && rec.age !== '' ? { age: rec.age } : {}),
+        ...sizes,
+        ...Object.fromEntries(Object.entries(bodyFieldsOf(rec)).filter(([key, value]) => key !== 'breast_size' && value && !existing[key as keyof CharacterRecord])),
+        ...(!existing.gender && rec.gender ? { gender: rec.gender } : {}),
+        ...missingNameParts(rec, existing),
+      }, writeOpts);
       roster = await readRoster();
       continue;
     }
@@ -878,7 +850,7 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
     if (made?.id) await fileNewCharacter(writeSessionId, writeSessionId === GLOBAL_SCOPE ? '' : characterId, made.id, wish).catch(() => undefined);
   }
 
-  const saveCostumes = async (pairs: CostumePair[], fromShot = false): Promise<void> => {
+  const saveCostumes = async (pairs: CostumePair[]): Promise<void> => {
     for (const pair of pairs) {
       const key = normalizeAlias(pair.name);
       const owner = owners.get(key);
@@ -888,25 +860,21 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
         : resolveCharacter(pair.name, activeRoster(roster));
       if (!existing) continue;
       const list = ensureCostumes(existing).costumes;
-      const outfits = uw ? pair.costumes : pair.costumes.map(c => editableFields(c) as typeof c);
-      // A standalone new_costumes entry is an explicit edit. A character
-      // reintroduced as new, or a shot wearing an outfit, can only add one.
-      const pending = fromShot || owner ? unsavedCostumes(list, outfits) : outfits;
+      const outfits = uw ? pair.costumes : pair.costumes.map(c => ({...c, underwear_top:'', underwear_bottom:''}));
+      const pending = unsavedCostumes(list, outfits).filter(c => resolveCostumeIndex(list, c.name) < 0);
+      if (!pending.length) continue;
       const incoming = linkOutfits ? await linkOutfits(existing.original,list,pending) : pending;
       if (!incoming.length) continue;
       const writeScope = existing.scope === GLOBAL_SCOPE ? GLOBAL_SCOPE : (existing.scope || writeSessionId);
-      const protectDefault = characterHasAppearance(existing);
-      await upsertCharacter(writeScope, {
-        id: existing.id,
-        name: existing.name,
-        costumes: mergeCostumeLists(list, incoming.map(costume => {
-          const saved = list.find(row => costumeKey(row.name) === costumeKey(costume.name));
-          if (!saved) return costume;
-          // A repeated design can update clothing, but never break a saved value or link.
-          return {...costume, ...(saved.penis_size ? {penis_size:saved.penis_size} : {}),
-            ...(saved.breast_size ? {breast_size:saved.breast_size} : {})};
-        }), { protectDefault }),
-        active_costume: existing.active_costume,
+      // Original-tag lookup can outlive another shot or a manual edit. Append to
+      // the live wardrobe under the roster lock, never replace it with our snapshot.
+      await mutateCharacterRoster(writeScope, rows => {
+        const live = rows.find(row => row.id === existing.id && !row.disabled);
+        if (!live) return rows;
+        const costumes = appendGeneratedCostumes(live, incoming);
+        if (!costumes) return rows;
+        const saved = { ...live, costumes, updated_at: Date.now() / 1000 };
+        return rows.map(row => row === live ? saved : row);
       }, writeOpts);
       roster = await readRoster();
     }
@@ -923,7 +891,7 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
   await saveCostumes(collectCostumePairs({ shots: [{ characters: (shotChars || []).filter(char => {
     const existing = resolveCharacter(cleanText(char.name, 200), roster);
     return !existing || resolveCostumeIndex(ensureCostumes(existing).costumes, char.costume) < 0;
-  }) }] }), true);
+  }) }] }));
 
   const seededRoster = await readRoster();
   await seedCharRefsFromLooks(seededRoster, characterId).catch((err) => {

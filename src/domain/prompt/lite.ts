@@ -6,6 +6,7 @@ import { costumeCatalog, resolveCostumeFields } from '../character/costume';
 import { activePovShare } from '../character/pov-share';
 import { characterMaxLimit } from '../character/tags';
 import { inlineBracket, inlineTag } from './inline-shot-pattern';
+import { costumeRegistration } from './costume-rules';
 
 export function liteImageCount(min: number, max: number): string {
   return min === max ? String(min) : min + '–' + max;
@@ -24,11 +25,11 @@ export function liteRules(card: CardSettings, min: number, max: number, inline: 
     texts.format, 'Max '+characterMaxLimit(card)+' slots per image.',
     'Set location to place tags on the first shot and every scene change. Include the setting in every main. Favor square for upper body, landscape for faces, portrait for full figures.',
     cardFlagOn(card.no_humans_when_no_char) ? 'Add no humans to main only for empty scenes with no people or body parts visible.' : '',
-    cast ? 'Before prose, write one opening cast line (counts as zero images): '+inlineTag(bracket,'inxc')+'{"place":"...","new_characters":[]'+(card.costume ? ',"new_costumes":[]' : '')+'}'+inlineTag(bracket,'/inxc') : '',
+    cast ? 'Before prose, write one opening cast line (counts as zero images): '+inlineTag(bracket,'inxc')+'{"place":"...","new_characters":[]'+(card.costume ? ',"new_costumes":[]' : '')+'}'+inlineTag(bracket,'/inxc')+' Omit any empty list.' : '',
     'Register new people once ('+registration+'): new_characters:[{name,surname,given_name,surname_variants[],given_name_variants[],aliases[],original,gender,hair_color,hair_style,eye_color,age,height,appearance,face,breast_size,penis_size,upper_body,lower_body,hands,attire,bottoms,shoes,accessories'+uw+'}]. Split names into surname and given_name with Korean and English variants. For known source characters, original = exact Danbooru character tag, otherwise empty. Stable details only.',
     sizeRegistration,
-    card.costume ? 'Use exact characters[].costume names. Register new outfits once ('+(cast || !inline ? registration : 'first wearing block')+'): new_costumes:[{name,costumes:[{name,attire,bottoms,shoes,accessories'+uw+',...changed looks}]}].' : '',
-    card.costume ? 'New costumes: inherit unchanged physical features with [base]. For a full change, write attire, bottoms, shoes and accessories independently ("" if empty). Use [base] in clothing only when keeping the default item, e.g. "[base], scarf".' : '',
+    card.costume ? 'Use exact characters[].costume names. '+(cast || !inline ? registration : 'first wearing block')+': new_costumes:[{name,costumes:[{name,...outfit fields,...changed looks}]}].' : '',
+    card.costume ? costumeRegistration(!!card.underwear_enabled) : '',
     'Carry state across replies. Keep clothing and wear state across shots until changed explicitly or reasonably implied by time or context. Record changes in characters[]. Off-screen changes omit tags and cost no slot, e.g. {"name":"Mira","wear_state":"clothed"}.',
     'wear_state=clothed (default/redressed), top_half/bottom_half, top_torn/bottom_torn, topless/bottomless (off). Both: half/torn/completely. Combine with commas.',
     card.underwear_enabled ? 'wear=outer only. Registered UW_state → underwear=both/top/bottom/none (still worn), suffix _half or _torn, e.g. "top_half,bottom". Removing outerwear keeps UW. Redressing restores it unless stated.' : '',

@@ -14,6 +14,8 @@ import { BODY_LOOK_FIELDS, bodyFieldsOf } from './body-fields';
 export interface UpsertOptions {
   /** Only the alias editor supplies a complete replacement. Automatic updates contribute extra names. */
   replaceAliases?: boolean;
+  /** Filling gaps from an AI reply must not fold saved outfits with similar descriptions. */
+  preserveWardrobe?: boolean;
 }
 
 const hasOwn = (value: unknown, field: string): boolean =>
@@ -92,7 +94,14 @@ export function prepareCharacterUpsert(
   // Normalize costumes: seed from attire if missing; sync active slot from wear on save.
   {
     let { costumes, active_costume } = ensureCostumes(rec);
-    if (!costumesProvided && (attireProvided || bottomsProvided || accessoriesProvided)) {
+    if (opts.preserveWardrobe && sameRow) {
+      // Automatic look completion fills only gaps on the default. The selected
+      // outfit can be a different, hand-edited costume.
+      const base = costumes[0]!;
+      for (const key of ['breast_size','penis_size','attire','bottoms','accessories'] as const) {
+        if (!base[key] && hasOwn(raw, key) && rec[key]) base[key] = rec[key];
+      }
+    } else if (!costumesProvided && (attireProvided || bottomsProvided || accessoriesProvided)) {
       costumes = syncActiveCostumeFromWear(costumes, active_costume, {
         attire: rec.attire,
         bottoms: rec.bottoms,
@@ -112,8 +121,9 @@ export function prepareCharacterUpsert(
     }
     const described = describeCharacterCostumes({ ...rec, costumes }, Boolean(sameRow),
       sameRow ? costumeOwnerName(sameRow) : '');
-    // Every save folds costumes that say the same thing into one, older rosters included.
-    const collapsed = collapseSameCostumes(described, costumeOwnerName(rec), active_costume);
+    const collapsed = opts.preserveWardrobe && sameRow
+      ? { costumes: described, active_costume }
+      : collapseSameCostumes(described, costumeOwnerName(rec), active_costume);
     rec.costumes = collapsed.costumes;
     rec.active_costume = collapsed.active_costume;
     // A costume's picture and its reference choice ride every save like the hashes: a form that never sends them

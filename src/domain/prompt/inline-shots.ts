@@ -163,6 +163,7 @@ export function inlineCastCharacters(body: unknown): NonNullable<TaggerResult['n
   // JSON reads back, and the block was refused.
   let parsed: unknown = body;
   if (!shotObject(body) && !Array.isArray(body)) try { parsed = parseJsonLoose(String(body ?? '').trim()); } catch { return null; }
+  if (shotObject(parsed) && !('new_characters' in parsed)) return [];
   const list = Array.isArray(parsed) ? parsed : shotObject(parsed) && Array.isArray(parsed.new_characters) ? parsed.new_characters : null;
   if (!list) return null;
   return list.filter((row): row is Record<string, unknown> => shotObject(row) && typeof row.name === 'string' && !!row.name.trim()) as NonNullable<TaggerResult['new_characters']>;

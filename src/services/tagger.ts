@@ -12,6 +12,7 @@ import { comicNaturalInstruction } from '../domain/comic/natural';
 import { comicPackForMainTagger } from '../domain/comic/main-pack';
 import { ASPECT_GUIDE, frameHowTo, povHowTo, povNoteMessage, upgradeComicPrompt } from '../domain/character/frame-rules';
 import { liteRules, liteRoster } from '../domain/prompt/lite';
+import { costumeRegistration } from '../domain/prompt/costume-rules';
 import { litePostHistory, selectLiteCast } from './lite-cast';
 import { activePovShare, povShareRule } from '../domain/character/pov-share';
 import { bodyFieldsOf } from '../domain/character/body-fields';
@@ -532,7 +533,7 @@ function appearancePayload(
   ].join('\n');
 }
 
-function costumeHowTo(): string {
+function costumeHowTo(underwear: boolean): string {
   return [
     // Sent with every tagging request (every reply, inline): each rule in as few words as it takes. The look fields
     // and the owner-name note are in the shared character rules already; only what costumes add is said here.
@@ -541,7 +542,8 @@ function costumeHowTo(): string {
     'A costume note may start with its owner\'s full name. Compare that name with the person in the story to pick the right costume (default included); keep characters[].name as the exact supplied roster name (no renaming, no owner aliases).',
     'New outfit/transformation: new_costumes=[{name:"exact character name",costumes:[{name:"bare variant id",note:"what the outfit is, not when/where",...lookFields}]}], worn via characters[].costume. Never name a set default0/maid1/name[index].',
     'Index 0 (default) is the base look: never register a base/default/normal/usual look again, nor a set whose note matches a catalog one (wear that by name). Only a genuinely different outfit or form is new.',
-    'New costume fields: inherit unchanged physical features with [base]. For a full outfit change, write attire, bottoms, shoes and accessories independently, using "" for empty slots. Use [base] in clothing only when keeping the default item, e.g. "[base], scarf" to add a scarf. [1], [2] or [costumeName] reference another set. Avoid self/circular links. Identity/name/aliases/original/gender stay common; never overwrite default.',
+    costumeRegistration(underwear),
+    'Avoid self/circular links. Identity/name/aliases/original/gender stay common; never overwrite default.',
     'Shot overrides are temporary. Replace clothing with the new tags alone. On a shot, [base] keeps the currently worn item.',
   ].join('\n');
 }
@@ -624,7 +626,7 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
     loreHow,
     appearanceHow,
     await characterPrompt('scene'),
-    withCostumes ? costumeHowTo() : '',
+    withCostumes ? costumeHowTo(!!card.underwear_enabled) : '',
     taggerShouldUseV5Rules(card)
       ? v5NaturalHowTo(normalizeV5NaturalLang(card.v5_natural_lang), complexity)
       : '',

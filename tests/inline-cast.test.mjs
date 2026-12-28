@@ -22,6 +22,11 @@ test('the cast block is found outside reasoning only, and its people are the nam
   assert.equal(api.inlineCastPlace('{"place":"cafe, indoors, day","new_characters":[]}'), 'cafe, indoors, day');
   assert.equal(api.inlineCastPlace('{"new_characters":[]}'), '');
   assert.equal(api.inlineCastCharacters('{"new_characters":'), null, 'broken JSON is not an empty cast');
+  for (const body of ['{}','{"place":"cafe"}','{"new_costumes":[{"name":"Mina","costumes":[{"name":"work"}]}]}']) {
+    const block = api.inlineCastBlock('[[inxc]]'+body+'[[/inxc]]');
+    assert.deepEqual(api.inlineCastCharacters(block.body), []);
+  }
+  assert.equal(api.inlineCastCharacters('{"new_characters":"oops"}'), null);
   assert.equal(api.inlineCastBlock('<think>' + cast + '</think>\n본문'), null, 'a draft in the thoughts registers no one');
   assert.equal(api.inlineCastBlock('<think>' + cast + '\n아직 생각 중', { live: true }), null, 'an open thought counts while streaming');
   assert.equal(api.inlineCastBlock('[[inxc]]{"new_characters":[]}'), null, 'unclosed is not sent');
@@ -69,6 +74,6 @@ test('the prompt asks for the cast block only when the option is on', async () =
   // Costumes on: the cast block may carry this reply's new outfits too; off, not a word of it.
   const dressed = blockRules(1, 3, true, true);
   assert.match(dressed, /\[\[inxc\]\]\{"place":"\.\.\.","new_characters":\[\.\.\.\],"new_costumes":\[\.\.\.\]\}\[\[\/inxc\]\]/);
-  assert.match(dressed, /any outfit or form someone puts on for the first time in this reply/);
+  assert.match(dressed, /only a previously unregistered outfit or form first worn in this reply/);
   assert.doesNotMatch(on, /new_costumes":/, 'costumes off: the cast block has no new_costumes');
 });

@@ -1,7 +1,7 @@
 import type { CharacterCostume, CharacterRecord } from '../../core/types';
 import { cleanText, splitTagTokens } from '../../core/util/text';
 import type { CharacterInput } from './identity';
-import { WARDROBE_FIELDS, remapCostumeLinks, ensureCostumes, normalizeCostume, resolveCostumeFields } from './costume';
+import { WARDROBE_FIELDS, remapCostumeLinks, ensureCostumes, normalizeCostume, resolveCostumeFields, costumeCatalog, dedupeIdenticalCostumeTags, resolveCostumeIndex, unsavedCostumes } from './costume';
 
 export function costumeOwnerName(row: CharacterInput): string {
   const name = cleanText(row.name, 160);
@@ -25,6 +25,18 @@ export function describeCharacterCostumes(row: CharacterInput, onlyMissing = fal
     const detail = note || (costume.name === 'default' ? '기본 외형·의상' : costume.name);
     return { ...costume, note: cleanText(`${owner} · ${detail}`, 200) };
   });
+}
+
+/** Compare resolved looks, but never rewrite, reorder or deduplicate the saved prefix. */
+export function appendGeneratedCostumes(live: CharacterRecord, incoming: CharacterCostume[]): CharacterCostume[] | null {
+  const { costumes, active_costume } = costumeCatalog(live);
+  const fresh = unsavedCostumes(costumes, incoming).filter(c =>
+    resolveCostumeIndex(costumes, c.name) < 0 && (!c.work_tag || !costumes.some(old => old.work_tag === c.work_tag)));
+  if (!fresh.length) return null;
+  const unique = dedupeIdenticalCostumeTags([...costumes, ...fresh], active_costume, costumes.length).costumes;
+  if (unique.length === costumes.length) return null;
+  const additions = describeCharacterCostumes({ ...live, costumes: unique }, true).slice(costumes.length);
+  return [...(live.costumes?.length ? live.costumes : costumes), ...additions];
 }
 
 /**

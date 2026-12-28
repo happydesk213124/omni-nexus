@@ -142,20 +142,23 @@ export function ensureCostumes(
 export function dedupeIdenticalCostumeTags(
   costumes: CharacterCostume[],
   active: number,
+  preserveCount = 0,
 ): { costumes: CharacterCostume[]; active_costume: number } {
   if (costumes.length < 2) {
     return { costumes, active_costume: Math.max(0, Math.min(costumes.length - 1, active)) };
   }
   const keyFor = (row: CharacterCostume) => costumeWearKey({ ...row, ...resolveCostumeFields(row, costumes) });
-  const wearKey = keyFor(costumes[active] || costumes[0]!);
   const out: CharacterCostume[] = [];
   const seen = new Map<string, number>();
-  const moved = costumes.map(row => {
+  const moved = costumes.map((row, index) => {
     const key = keyFor(row);
-    if (!seen.has(key)) { seen.set(key, out.length); out.push(row); }
-    return seen.get(key)!;
+    const hit = seen.get(key);
+    if (hit !== undefined && index >= preserveCount) return hit;
+    if (hit === undefined) seen.set(key, out.length);
+    out.push(row);
+    return out.length - 1;
   });
-  return { costumes: out.length === costumes.length ? out : remapCostumeLinks(costumes, out, moved), active_costume: seen.get(wearKey) ?? 0 };
+  return { costumes: out.length === costumes.length ? out : remapCostumeLinks(costumes, out, moved), active_costume: moved[active] ?? 0 };
 }
 
 function costumeWearKey(row: CharacterCostume): string {
@@ -334,7 +337,17 @@ function pushCostumeRows(buckets: Map<string, CostumePair>, charName: unknown, r
   const list = Array.isArray(rows) ? rows : rows ? [rows] : [];
   const normalized: CharacterCostume[] = [];
   for (let i = 0; i < list.length; i += 1) {
-    const row = normalizeCostume(list[i], i);
+    const raw = list[i] as CostumeInput | null;
+    // A catalog pick such as maid[1] must not be sanitized into a new outfit named maid1.
+    if (typeof raw?.name === 'string' && /\[\d+\]\s*$/.test(raw.name)) continue;
+    const row = normalizeCostume(raw, i);
+    if (row && raw && costumeKey(row.name) !== 'default') {
+      // Only model-created outfits opt out of the legacy look-slot defaults.
+      // Missing physical traits still follow the character's default appearance.
+      for (const key of ['hands', 'shoes', ...UNDERWEAR_FIELDS] as const) {
+        if (raw[key] == null) row[key] = '';
+      }
+    }
     if (row) normalized.push(row);
   }
   if (!normalized.length) return;

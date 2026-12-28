@@ -298,8 +298,7 @@ test('tagger character imports cannot overwrite an existing named costume in a s
   const before=(await api.listCharacters('a'))[0];
   await api.mergeRosterFromTagged({sessionId:'a',characterId:'a',tagged:{new_characters:[{name:'김지수',given_name:'지수',appearance:'girl, dark skin',costumes:[{name:'school',note:'새 교복',attire:'red uniform'}]}]},shotChars:[]});
   const after=(await api.listCharacters('a'))[0];
-  assert.deepEqual(after.costumes.slice(0,before.costumes.length),before.costumes);
-  assert.ok(after.costumes.some(costume=>costume.note.startsWith('김지수 · ') && costume.attire==='red uniform'));
+  assert.deepEqual(after.costumes,before.costumes,'a second guess cannot become an owner-prefixed copy either');
 });
 
 test('a later registration fills only missing size slots on the base costume without changing the selected outfit',async()=>{
