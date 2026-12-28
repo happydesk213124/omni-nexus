@@ -2,7 +2,7 @@ import { prepareCharacterUpsert, type UpsertOptions } from '../domain/character/
 import { syncGenderIntoAppearance } from '../domain/character/tags';
 import { activeRoster, mergeSessionAndGlobalRoster } from '../domain/character/roster';
 import { readCharacterRoster, mutateCharacterRoster } from '../storage/character-roster';
-import { givenNameDuplicates, mergedGivenNames, selectGlobalPersona } from '../domain/character/save-identity';
+import { missingNameParts, registrationMatch, savedNameMatcher, selectPersona } from '../domain/character/save-identity';
 import { appendDuplicateCostumes, describeCharacterCostumes } from '../domain/character/save-costumes';
 import { characterRefUse } from '../domain/character/costume';
 /**
@@ -80,9 +80,8 @@ export interface MergeRosterArgs {
   /** An image job: roster writes wait for the bake's character write (character-roster). */
   bufferWrites?: boolean;
   /**
-   * A streaming reply: the chat model is told only this chat's people (inline-tagging), so someone saved it meets
-   * again in a new chat comes back as new_characters, with looks of its own making (and new_costumes for them). The
-   * saved looks stand: nothing of that row is written, and no `하린_default` costume is added beside them.
+   * A streaming model can reintroduce a saved person as new. Keep their saved
+   * design, but allow explicitly named new outfits.
    */
   keepSavedLooks?: boolean;
 }
@@ -90,25 +89,6 @@ export interface MergeRosterArgs {
 interface SessionEditCount {
   sessions: number;
 }
-
-/** Anything that might carry name parts: a roster row, or a raw cast entry. */
-type NamePartSource = {
-  surname?: unknown;
-  given_name?: unknown;
-  surname_variants?: unknown;
-  given_name_variants?: unknown;
-  [key: string]: unknown;
-} | null | undefined;
-
-interface NameParts {
-  surname: string;
-  given_name: string;
-  surname_variants: string[];
-  given_name_variants: string[];
-}
-
-/** Mirrors `[...(value || [])]`: a string spreads into characters, as it always has. */
-const spreadLoose = (value: unknown): unknown[] => (value ? [...(value as Iterable<unknown>)] : []);
 
 const asRoster = (rows: readonly CharacterInput[]): CharacterRecord[] => rows as CharacterRecord[];
 
@@ -300,15 +280,18 @@ export async function rosterForSession(
   _unifiedSessionId = '',
   characterId = '',
   _sourceSessionIds: unknown[] = [],
-  inactiveGlobals?: CharacterRecord[],
+  offLocal?: CharacterRecord[],
 ): Promise<CharacterRecord[]> {
   const globals = await listCharacters(GLOBAL_SCOPE);
-  if (inactiveGlobals) inactiveGlobals.push(...globals.filter(row => row.disabled));
   // Two identical names make identity resolution ambiguous even if the unused
   // persona is filtered later. Exclude it before any name lookups.
   const active = activeRoster(globals);
   if (sessionId === GLOBAL_SCOPE) return active;
-  return mergeSessionAndGlobalRoster(await listCharacters(characterId || _unifiedSessionId || sessionId), await personaGlobals(active), {hasAppearance:characterHasAppearance,resolve:resolveCharacter}) as CharacterRecord[];
+  const local = await listCharacters(characterId || _unifiedSessionId || sessionId);
+  offLocal?.push(...local.filter(row => row.disabled));
+  return mergeSessionAndGlobalRoster(activeRoster(local), await personaGlobals(active), {
+    hasAppearance: characterHasAppearance, samePerson: savedNameMatcher(),
+  }) as CharacterRecord[];
 }
 
 /** Same arguments `buildTaggerMessages` threads into `rosterForSession`. */
@@ -368,9 +351,8 @@ function editableFields(raw: unknown): unknown {
 
 function commitRow(rows: CharacterRecord[], next: NonNullable<ReturnType<typeof prepareCharacterUpsert>>, raw: unknown, restoring = false): CharacterRecord[] {
   const others = rows.filter(row => !next.replacedIds.has(row.id));
-  if (next.saved.scope !== GLOBAL_SCOPE) return [...others, next.saved];
   const previous = rows.find(row => row.id === next.saved.id);
-  return selectGlobalPersona(others, next.saved, previous, (raw as CharacterInput).disabled === false, restoring);
+  return selectPersona(others, next.saved, previous, (raw as CharacterInput).disabled === false, restoring, next.saved.scope === GLOBAL_SCOPE);
 }
 
 /**
@@ -397,11 +379,20 @@ export async function upsertCharacters(scope: string, raws: readonly unknown[], 
   return saved;
 }
 
-export async function upsertCharacter(scope: string, raw: unknown, opts: UpsertOptions & { buffer?: boolean } = {}): Promise<CharacterRecord | null> {
+export async function upsertCharacter(scope: string, raw: unknown, opts: UpsertOptions & { buffer?: boolean; registerNew?: boolean } = {}): Promise<CharacterRecord | null> {
   if (!normalizeCharacterRecord(raw)) return null;
   const scopeKey = cleanText(scope, 200) || GLOBAL_SCOPE;
   let saved: CharacterRecord | null = null;
   await mutateCharacterRoster(scopeKey, rows => {
+    // Two image blocks can finish the same missing-looks request together.
+    // Only the first one still owns a new identity when the write lock opens.
+    if (opts.registerNew) {
+      const found = registrationMatch(raw as CharacterInput, rows);
+      if (found !== undefined) {
+        saved = found ? { ...found, scope: scopeKey } : null;
+        return rows;
+      }
+    }
     const next = prepareCharacterUpsert(scopeKey, editableFields(raw), characterRosterView(rows, scopeKey), Date.now() / 1000, opts);
     if (!next) return rows;
     const updated = commitRow(rows, next, raw);
@@ -536,30 +527,13 @@ export async function replaceCharacters(
   const inputRows = (characters || []).filter((row): row is CharacterInput => Boolean(row && typeof row === 'object' && !Array.isArray(row)));
   const savedIds = new Set<string>();
   await mutateCharacterRoster(scopeKey, rows => {
-    const previous = characterRosterView(rows, scopeKey);
-    // A removed namesake cannot own the name after replacing a whole list.
-    const retained = prune && scopeKey === GLOBAL_SCOPE ? new Set(inputRows.map(row => cleanText(row.id, 80))) : null;
+    const retained = prune ? new Set(inputRows.map(row => cleanText(row.id, 80))) : null;
     let next = retained ? rows.filter(row => retained.has(row.id)) : rows;
-    const identityKey = (row: CharacterInput): string => JSON.stringify([
-      cleanText(row.name), cleanText(row.surname), mergedGivenNames([row]),
-    ]);
-    const processed = new Set<CharacterInput>();
     for (const raw of inputRows) {
-      if (processed.has(raw)) continue;
-      const group = scopeKey === GLOBAL_SCOPE ? [] : givenNameDuplicates(raw, inputRows);
-      const members = group.length ? group : [raw];
-      for (const member of members) processed.add(member);
-      // A newly renamed row is the donor, even if an earlier draft was saved.
-      const existing = previous.find(row => members.some(member => member.id === row.id && identityKey(member) === identityKey(row)))
-        || previous.find(row => members.some(member => member.id === row.id));
-      const seed = members.find(member => member.id === existing?.id) || raw;
-      const result = prepareCharacterUpsert(scopeKey, seed, characterRosterView(next, scopeKey), Date.now() / 1000, { absorbed: members });
-      if (result) {
-        // Scene wear is not roster data; a later fold sees the same fields
-        // that a serialized intermediate row used to expose.
-        next = commitRow(next, { ...result, saved: { ...result.saved, wear_state: undefined } }, seed, true);
-        savedIds.add(result.saved.id);
-      }
+      const result = prepareCharacterUpsert(scopeKey, raw, characterRosterView(next, scopeKey), Date.now() / 1000);
+      if (!result) continue;
+      next = commitRow(next, { ...result, saved: { ...result.saved, wear_state: undefined } }, raw, true);
+      savedIds.add(result.saved.id);
     }
     if (prune) next = next.filter(row => savedIds.has(row.id));
     return next;
@@ -635,8 +609,7 @@ export async function absorbAliasesOntoLatinPeers(args: {
  * Folds the tagger's `new_characters` and every shot's cast back into the roster,
  * then returns the roster the generator should use.
  *
- * The roster is re-read after every write because each upsert can fold two rows
- * into one, which changes what the next name resolves to.
+ * Re-read after writes so later shots and costumes see the same saved identities.
  */
 export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<CharacterRecord[]> {
   const { sessionId, tagged, shotChars } = args;
@@ -665,18 +638,29 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
   const readRoster = (): Promise<CharacterRecord[]> =>
     rosterForSession(sessionId, unifiedSessionId, characterId, sourceSessionIds);
 
-  const inactive: CharacterRecord[] = [];
-  let roster = await rosterForSession(sessionId, unifiedSessionId, characterId, sourceSessionIds, inactive);
-  // 비활성화: a tagged person who is one of them is neither saved nor filled in,
-  // and their shots keep the tagger's own tags (they are not in the roster returned).
-  const off = [...inactive, ...roster.filter(row => row.disabled === true)];
+  // Disabled globals are private alternatives, not a ban on that name in this chat.
+  const off: CharacterRecord[] = [];
+  let roster = await rosterForSession(sessionId, unifiedSessionId, characterId, sourceSessionIds, off);
   const isOff = (name: unknown): boolean => off.length > 0 &&
     off.some(row => resolveCharacter(cleanText(name, 200), [row])) &&
     !resolveCharacter(name, activeRoster(roster));
   // Same gate as roster reads: priority off must not see sibling chats as "already exists".
   const pool = scanLinkedChatsForRosterMerge(getConfig()?.card?.unified_chat_priority, sourceSessionIds)
     ? await listMergedSessionCharacters([writeSessionId, ...sourceSessionIds])
-    : roster;
+    : [];
+  // Several legacy chat scopes can now read the same bot-owned roster.
+  // Avoid counting one saved id several times as competing candidates.
+  const poolForMatch = () => {
+    if (!pool.length) return roster;
+    const ids = new Set(roster.filter(row => row.scope !== GLOBAL_SCOPE).map(row => row.id));
+    const candidates = [...roster];
+    for (const row of pool) {
+      if (row.disabled || ids.has(row.id)) continue;
+      ids.add(row.id);
+      candidates.push(row);
+    }
+    return candidates;
+  };
   const uw = getConfig().card.underwear_enabled;
   const linkOutfits = assetLooks ? undefined : autoOutfits(args.noteSessionId||sessionId,characterId,!!uw);
   const newList = (tagged.new_characters || []).map(row => {
@@ -686,47 +670,14 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
     return clean;
   });
   const savedCostumeOwners = new Set<string>();
-  // Saved people a streaming reply wrote as new (keepSavedLooks): their new_costumes are of the same making.
-  const keptAsSaved = new Set<string>();
+  const owners = new Map<string, CharacterRecord | null>();
   const covered = new Set(newList.map((raw) => normalizeAlias(raw?.name)));
-  for (const row of pool) {
+  for (const row of activeRoster(poolForMatch())) {
     const key = normalizeAlias(row.name);
     if (key && characterHasAppearance(row)) covered.add(key);
   }
   // Per-shot props never seed or extend the saved equipment list.
   const shotLookFallbacks = new Map<string, { appearance: string; attire: string; bottoms: string }>();
-  const namePartsFrom = (rec: NamePartSource, existing: NamePartSource = null): NameParts => ({
-    surname: cleanText(rec?.surname || existing?.surname || '', 200),
-    given_name: cleanText(rec?.given_name || existing?.given_name || '', 200),
-    surname_variants: parseAliasList([
-      ...spreadLoose(existing?.surname_variants),
-      ...spreadLoose(rec?.surname_variants),
-      rec?.surname,
-      existing?.surname,
-    ]),
-    given_name_variants: parseAliasList([
-      ...spreadLoose(existing?.given_name_variants),
-      ...spreadLoose(rec?.given_name_variants),
-      rec?.given_name,
-      existing?.given_name,
-    ]),
-  });
-  // Someone already saved whom a reply (or 로어북 on their sheet) writes again: their 성 · 이름 are filled where empty
-  // and new spellings added, never replaced. Before, that path wrote only looks, so the name parts of anyone saved
-  // without them stayed empty for good.
-  const spellingsOf = (value: unknown): string[] => parseAliasList(Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : []);
-  const missingNameParts = (rec: NamePartSource, existing: NamePartSource): Partial<NameParts> => {
-    const out: Partial<NameParts> = {};
-    for (const key of ['surname', 'given_name'] as const) {
-      const given = cleanText(rec?.[key] || '', 200);
-      if (given && !cleanText(existing?.[key] || '', 200)) out[key] = given;
-    }
-    for (const key of ['surname_variants', 'given_name_variants'] as const) {
-      const had = spellingsOf(existing?.[key]), both = parseAliasList([...had, ...spellingsOf(rec?.[key])]);
-      if (both.length > had.length) out[key] = both;
-    }
-    return out;
-  };
   for (const char of shotChars || []) {
     const name = cleanText(char.name, 200);
     if (!name || isOff(name)) continue;
@@ -745,7 +696,7 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
       }
       continue;
     }
-    const existing = resolveCharacter(name, pool);
+    const existing = resolveCharacter(name, activeRoster(poolForMatch()));
     if (existing && characterHasAppearance(existing)) continue;
     if (!shotApp && !shotAttire && !shotBottoms) continue;
     newList.push({
@@ -755,13 +706,16 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
       appearance: shotApp,
       attire: shotAttire,
       bottoms: shotBottoms,
-      ...namePartsFrom(char, null),
+      surname: cleanText(char.surname, 200),
+      given_name: cleanText(char.given_name, 200),
+      surname_variants: parseAliasList(char.surname_variants),
+      given_name_variants: parseAliasList(char.given_name_variants),
     });
     covered.add(key);
   }
   if (!assetLooks) {
     const pending = newList.filter(row => row && row.name
-      && !originalFromHint(row) && !resolveCharacter(row.name, pool) && !resolveCharacter(row.name, roster));
+      && !originalFromHint(row) && registrationMatch(row, poolForMatch()) === undefined && !isOff(row.name));
     await enrichNewCast(pending as Record<string, unknown>[], args.noteSessionId||sessionId, characterId, !!uw)
       .catch(()=>dbg('works.auto.skip',{message:'Original data unavailable'},'warn'));
   }
@@ -786,17 +740,28 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
     rec.accessories = buckets.accessories;
     // 부위별 칸: what a model still wrote into 외형 (a chest, a tail) or into 상의 (gloves) goes to its slot (body-llm.ts).
     Object.assign(rec, settleBodyLooks(rec as unknown as Record<string, unknown>));
-    const existing = resolveCharacter(rec.name, pool) || resolveCharacter(rec.name, roster);
-    if (existing && args.keepSavedLooks && characterHasAppearance(existing)) {
-      // Their looks stay as saved; only name parts still missing are taken (once filled, nothing is written again).
+    const key = normalizeAlias(rec.name);
+    const candidates = poolForMatch();
+    const existing = registrationMatch(rec, candidates);
+    // An alias alone can trigger a shot, never a write to its owner.
+    if (existing === null || (!existing && !rec.given_name && !rec.surname && resolveCharacter(rec.name, activeRoster(candidates)))) {
+      owners.set(key, null);
+      continue;
+    }
+    if (existing) {
+      owners.set(key, existing);
+      for (const shot of shotChars || []) {
+        if (normalizeAlias(shot.name) === key) shot.name = existing.name;
+      }
+    }
+    const hasNamedCostume = raw.costumes?.some(c => c?.name && normalizeAlias(c.name) !== 'default');
+    if (existing && characterHasAppearance(existing) && (args.keepSavedLooks || !hasNamedCostume)) {
+      // Do not turn a second guess about the same person's looks into a new default outfit.
       const names = missingNameParts(rec, existing);
       if (Object.keys(names).length) {
         await upsertCharacter(existing.scope === GLOBAL_SCOPE ? GLOBAL_SCOPE : (existing.scope || writeSessionId), { id: existing.id, name: existing.name, ...names }, writeOpts);
         roster = await readRoster();
       }
-      savedCostumeOwners.add(rec.name);
-      keptAsSaved.add(normalizeAlias(existing.name));
-      keptAsSaved.add(normalizeAlias(rec.name));
       continue;
     }
     if(linkOutfits&&Array.isArray(raw.costumes)&&raw.costumes.length){
@@ -818,24 +783,24 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
         bottoms: newBottoms,
         accessories: newAccessories,
       });
-      if (fill) {
+      if (!characterHasAppearance(existing)) {
         const writeScope = existing.scope === GLOBAL_SCOPE ? GLOBAL_SCOPE : (existing.scope || writeSessionId);
         await upsertCharacter(writeScope, {
           id: existing.id,
           name: existing.name,
-          appearance: fill.appearance,
-          attire: fill.attire,
-          bottoms: fill.bottoms,
-          accessories: fill.accessories,
-          ...(hinted ? { original: hinted } : {}),
-          ...(cleanText(rec.hair_color || '') ? { hair_color: rec.hair_color } : {}),
-          ...(cleanText(rec.hair_style || '') ? { hair_style: rec.hair_style } : {}),
-          ...(cleanText(rec.eye_color || '') ? { eye_color: rec.eye_color } : {}),
-          ...(cleanText(rec.height || '') ? { height: rec.height } : {}),
-          ...(rec.age != null && rec.age !== '' ? { age: rec.age } : {}),
-          ...(cleanText(rec.penis_size || '') ? { penis_size: rec.penis_size } : {}),
-          ...bodyFieldsOf(rec),
-          ...(rec.gender ? { gender: rec.gender } : {}),
+          ...(fill?.appearance ? { appearance: fill.appearance } : {}),
+          ...(!existing.attire && fill?.attire ? { attire: fill.attire } : {}),
+          ...(!existing.bottoms && fill?.bottoms ? { bottoms: fill.bottoms } : {}),
+          ...(!existing.accessories && fill?.accessories ? { accessories: fill.accessories } : {}),
+          ...(!existing.original && hinted ? { original: hinted } : {}),
+          ...(!existing.hair_color && cleanText(rec.hair_color || '') ? { hair_color: rec.hair_color } : {}),
+          ...(!existing.hair_style && cleanText(rec.hair_style || '') ? { hair_style: rec.hair_style } : {}),
+          ...(!existing.eye_color && cleanText(rec.eye_color || '') ? { eye_color: rec.eye_color } : {}),
+          ...(!existing.height && cleanText(rec.height || '') ? { height: rec.height } : {}),
+          ...(!existing.age && rec.age != null && rec.age !== '' ? { age: rec.age } : {}),
+          ...(!existing.penis_size && cleanText(rec.penis_size || '') ? { penis_size: rec.penis_size } : {}),
+          ...Object.fromEntries(Object.entries(bodyFieldsOf(rec)).filter(([key, value]) => value && !existing[key as keyof CharacterRecord])),
+          ...(!existing.gender && rec.gender ? { gender: rec.gender } : {}),
           ...missingNameParts(rec, existing),
         }, writeOpts);
       } else {
@@ -871,8 +836,9 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
     void _dropAtt;
     void _dropBot;
     void _dropAcc;
-    await upsertCharacter(writeSessionId, {
+    const created = await upsertCharacter(writeSessionId, {
       ...rest,
+      id: undefined,
       costumes,
       active_costume: 0,
       attire_locked: wearLocked(rec.attire_locked),
@@ -883,21 +849,29 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
       ...(attire ? { attire } : {}),
       ...(bottoms ? { bottoms } : {}),
       ...(accessories ? { accessories } : {}),
-    }, writeOpts);
+    }, { ...writeOpts, registerNew: true });
+    owners.set(key, created);
     savedCostumeOwners.add(rec.name);
     roster = await readRoster();
     // 폴더: a new person the LLM filed (`folder`, a name from the list it was shown) goes into that folder.
-    const wish = cleanText((raw as { folder?: unknown } | null)?.folder, 80), made = wish ? resolveCharacter(rec.name, roster) : null;
+    const wish = cleanText((raw as { folder?: unknown } | null)?.folder, 80), made = wish ? created : null;
     if (made?.id) await fileNewCharacter(writeSessionId, writeSessionId === GLOBAL_SCOPE ? '' : characterId, made.id, wish).catch(() => undefined);
   }
 
-  const saveCostumes = async (pairs: CostumePair[], onlyUnsaved = false): Promise<void> => {
+  const saveCostumes = async (pairs: CostumePair[], fromShot = false): Promise<void> => {
     for (const pair of pairs) {
-      const existing = resolveCharacter(pair.name, roster);
+      const key = normalizeAlias(pair.name);
+      const owner = owners.get(key);
+      if (owner === null || isOff(pair.name)) continue;
+      const existing = owner
+        ? poolForMatch().find(c => !c.disabled && c.id === owner.id && c.scope === owner.scope)
+        : resolveCharacter(pair.name, activeRoster(roster));
       if (!existing) continue;
       const list = ensureCostumes(existing).costumes;
       const outfits = uw ? pair.costumes : pair.costumes.map(c => editableFields(c) as typeof c);
-      const pending = onlyUnsaved ? unsavedCostumes(list, outfits) : outfits;
+      // A standalone new_costumes entry is an explicit edit. A character
+      // reintroduced as new, or a shot wearing an outfit, can only add one.
+      const pending = fromShot || owner ? unsavedCostumes(list, outfits) : outfits;
       const incoming = linkOutfits ? await linkOutfits(existing.original,list,pending) : pending;
       if (!incoming.length) continue;
       const writeScope = existing.scope === GLOBAL_SCOPE ? GLOBAL_SCOPE : (existing.scope || writeSessionId);
@@ -913,9 +887,7 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
   };
   const newCostumes = (tagged as { new_costumes?: unknown }).new_costumes;
   await saveCostumes(collectCostumePairs({
-    new_costumes: Array.isArray(newCostumes) && keptAsSaved.size
-      ? newCostumes.filter(row => !keptAsSaved.has(normalizeAlias((row as { name?: unknown } | null)?.name)))
-      : newCostumes,
+    new_costumes: newCostumes,
     // These designs were already snapshotted above. Re-merging by costume name
     // here would overwrite an existing named costume after preserving it.
     new_characters: tagged.new_characters?.filter(row => !savedCostumeOwners.has(cleanText(row.name))),
@@ -927,37 +899,6 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
     return !existing || resolveCostumeIndex(ensureCostumes(existing).costumes, char.costume) < 0;
   }) }] }), true);
 
-  for (const char of shotChars || []) {
-    const name = cleanText(char.name, 200);
-    if (!name || isOff(name)) continue;
-    const existing = resolveCharacter(name, pool) || resolveCharacter(name, roster);
-    if (existing) continue;
-    {
-      const appearance = joinTags(char.label, char.age, char.appearance || '', char.body || '');
-      const attire = cleanText(char.attire || '');
-      const bottoms = cleanText((char as { bottoms?: unknown }).bottoms || '');
-      if (!appearance && !attire && !bottoms) continue;
-      await upsertCharacter(writeSessionId, {
-        name,
-        aliases: parseAliasList(char.aliases) || [name],
-        original: cleanText(char.original || char.original_tag || '', 400),
-        attire_locked: true,
-        bottoms_locked: true,
-        accessories_locked: true,
-        ...namePartsFrom(char, null),
-        ...(appearance ? { appearance } : {}),
-        ...(attire ? { attire } : {}),
-        ...(bottoms ? { bottoms } : {}),
-      }, writeOpts);
-    }
-    roster = await readRoster();
-  }
-  await absorbAliasesOntoLatinPeers({
-    sessionId,
-    unifiedSessionId,
-    characterId,
-    sourceSessionIds,
-  });
   const seededRoster = await readRoster();
   await seedCharRefsFromLooks(seededRoster, characterId).catch((err) => {
     dbg('char_ref.seed.merge.fail', { message: String((err as Error)?.message || err) }, 'warn');

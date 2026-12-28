@@ -90,6 +90,15 @@ test('Lite keeps the persona, current reply, aliases and newest history ahead of
   const rows=await a.selectLiteCast(saved,'',null,history,'cloud',true);
   assert.deepEqual(Array.from(rows,c=>c.name),['Me','Ari','보민','Person03','Person04','Person11','Person10','Person09','Person08','Person07']);
 });
+test('only new chats scan ten messages once, including when the first scan found nobody', async()=>{
+  const roster=['Outside','Tenth','Late','Now','Before'].map(name=>({name,id:name}));
+  const cast=async(id,story,recent=[],user='')=>Array.from(await a.selectLiteCast(roster,id,null,{story,recent,user},'',false),c=>c.name);
+  assert.deepEqual(await cast('once',['Outside','Tenth',...Array(9).fill('')]),['Tenth']);
+  assert.deepEqual(await cast('once',()=>{throw Error('history rescanned')},['Before'],'Now'),['Now','Before','Tenth']);
+  assert.deepEqual(await cast('empty',['nothing']),[]);
+  assert.deepEqual(await cast('empty',['Late']),[]);
+});
+
 test('Lite prioritizes the user and recent cast in both paths without sending excluded chat text', async()=>{
   const before=a.getConfig();
   try {
@@ -100,7 +109,7 @@ test('Lite prioritizes the user and recent cast in both paths without sending ex
     await a.upsertCharacters('__global__',roster);
     const names=text=>text.split('\n').filter(line=>roster.some(c=>line.startsWith(c.name+'|'))).map(line=>line.split('|')[0]);
     const user='secret-message 보민이', recent=['rEcEnt','older'];
-    const inline=await a.inlineTagState({sessionId:'__global__',user,recent,story:['주인공']});
+    const inline=await a.inlineTagState({sessionId:'__global__',characterId:'c',chatId:'separate',user,recent,story:['주인공']});
     assert.deepEqual(names(inline),['Bomin','Recent','Older','Speaker']);
     const chat={id:'test',message:[{role:'char',data:'주인공'},{role:'char',data:'older'},{role:'char',data:'rEcEnt'},
       {role:'user',data:user},{role:'char',data:'NOW'},{role:'user',data:'Other'}]};
@@ -114,7 +123,10 @@ test('Lite models a numeric placement only after the reply and keeps hair guidan
   const card={...a.getConfig().card,lite_mode:true,lite_state_memory:false};
   const opts={imageMin:2,imageMax:4};
   const post=await a.taggerRules(card,opts),inline=await a.taggerRules(card,{...opts,inline:true});
-  for(const rules of [post,inline]) assert.match(rules,/hair color and hairstyle consistent/);
+  for(const rules of [post,inline]) {
+    assert.match(rules,/hair color and hairstyle consistent/);
+    assert.match(rules,/Split names into surname and given_name with Korean and English variants\./);
+  }
   assert.match(post,/Shot: \{"line":12,"main"/);
   assert.match(inline,/Shot: \{"main"/);
   assert.doesNotMatch(inline,/"line":/);

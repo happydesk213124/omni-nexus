@@ -14,7 +14,6 @@ import { comicGenOn } from '../domain/comic/kind';
 import { effectiveComicLlmBatch, normalizeComicGenRatio } from '../domain/comic/params';
 import { inlineBracket, inlineTag, INLINE_BRACKETS, type InlineBracket } from '../domain/prompt/inline-shot-pattern';
 import { formatPrevLocationLine } from '../domain/tagging/location';
-import { castInTexts, orderCast } from '../domain/tagging/recent-cast';
 import { authorNoteSystemContent } from '../domain/tagging/session-note';
 import { isOwnLlmRequest } from '../providers/llm/own-requests';
 import { auditCues, lastCueAudit } from './cue-audit';
@@ -25,7 +24,7 @@ import { botReadEpoch, holdBot, holdReplyBot, keepBot, readOpenBot, type Bot } f
 import { fetchHostLorebookEntries } from './lorefilter';
 import { getPrompt } from './settings';
 import { mainTaggerNotes } from './author-note-presets';
-import { chatMainPicks, chatNoteSessionId, getSessionAuthorNote, rememberRecentCast, rosterWithSessionOutfits, sessionAuthorNoteLlmContent, sessionDrawnCast, sessionRecentCast } from './session-author-note';
+import { chatMainPicks, chatNoteSessionId, getSessionAuthorNote, rosterWithSessionOutfits, sessionAuthorNoteLlmContent } from './session-author-note';
 import { collectAssetTagsForTagger, taggerRules, type TaggerArgs } from './tagger';
 import { folderListForLlm, folderLooksReader } from './folders';
 import { streamingFolderNote } from '../domain/character/create';
@@ -50,10 +49,6 @@ function inlineSection(mark: typeof INLINE_RULES_MARK | typeof INLINE_STATE_MARK
 }
 // The people most recently named in this chat; the rest are far less likely in the next reply.
 const ROSTER_LIMIT = 20;
-// Replies read each turn for who was just named. Older ones live on in the remembered order.
-const RECENT_REPLIES = 2;
-// Messages, of either side, read for the global characters this chat has named.
-const STORY_MESSAGES = 40;
 // How long a chat request may wait for this chat's roster before going without it.
 const STATE_BUDGET_MS = 2500;
 
@@ -133,21 +128,6 @@ export interface InlineScope { sessionId?: unknown; characterId?: unknown; chatI
 
 const texts = (value: unknown): string[] => Array.isArray(value) ? value.map(text => String(text ?? '')) : [];
 
-/**
- * Only this chat's people are listed: their name in the list is enough for the model to write them in, so a list of
- * everyone the bot ever met made every new chat the old story's cast again (and a global character, kept for any bot,
- * an extra in all of them). A person is this chat's once named in its last messages (the greeting too), drawn in it,
- * or in the order it remembers (named before its last messages); the active persona always belongs. Someone saved the model brings back unlisted is written as new, and keeps the saved looks
- * (mergeRosterFromTagged's keepSavedLooks): no second costume.
- */
-function withoutAbsentCast(roster: CharacterRecord[], story: string[], note: unknown, remembered: readonly string[]): CharacterRecord[] {
-  const named = new Set([...castInTexts([story.join('\n')], roster), ...remembered]), drawn = sessionDrawnCast(note);
-  return roster.filter(char => {
-    const id = cleanText(char.id || char.name, 200);
-    return char.persona_active === true || named.has(id) || drawn.has(id);
-  });
-}
-
 function rosterLine(char: CharacterRecord, withCostumes: boolean, uw: boolean): string {
   const aliases = characterTriggers(char).filter(name => name !== char.name).slice(0, 6);
   const head = `- ${cleanText(char.name, 120)}${aliases.length ? ` (also: ${aliases.join(', ')})` : ''}`;
@@ -178,30 +158,15 @@ export async function inlineTagState(scope: InlineScope): Promise<string> {
   const recent = texts(scope.recent);
   const card = getConfig().card;
   const location = formatPrevLocationLine((note as { location?: unknown } | null)?.location ?? '');
+  const everyone = card.stream_roster_all === true;
+  const story = typeof scope.story === 'function' ? scope.story as () => string[] : texts(scope.story);
+  const listed = await selectLiteCast(roster, noteId, note, { user: scope.user, recent, story }, '', everyone, card.lite_mode ? 10 : ROSTER_LIMIT);
   if (card.lite_mode) {
-    const listed = await selectLiteCast(roster, noteId, note, { user: scope.user, recent, story: texts(scope.story) }, '', card.stream_roster_all === true);
     const sessionNote = noteId ? await sessionAuthorNoteLlmContent(noteId, { roster, listed: listed.filter(char => characterHasAppearance(char)) }) : '';
     return [liteRoster(listed, card, '', folderLooks, sessionNote.includes('Series hints for new_characters only:')), location, sessionNote].filter(Boolean).join('\n');
   }
-  const remembered = noteId ? await sessionRecentCast(noteId) : [];
-  // 저장된 캐릭터 목록 전부 보내기 (card.stream_roster_all): everyone with saved looks is listed, whether this chat has
-  // met them or not. The cost is known and the user's to take: a name in the list is a name the model writes in.
-  const everyone = getConfig().card?.stream_roster_all === true;
-  const present = withoutAbsentCast(roster, [...texts(scope.story), ...recent], note, remembered);
-  roster = everyone ? roster.filter(char => present.includes(char) || characterHasAppearance(char)) : present;
-  if (noteId) {
-    const order = orderCast(roster, castInTexts(recent, roster), remembered);
-    // Only this chat's people are remembered as its cast: with the whole saved list sent, the others are not made
-    // part of the chat by having been listed (switching the option off again must give the short list back).
-    const here = new Set(present.map(char => cleanText(char.id || char.name, 200)));
-    rememberRecentCast(noteId, order.map(char => cleanText(char.id || char.name, 200)).filter(id => here.has(id)));
-    roster = order;
-  }
-  // The user is in every chat, however long since anyone named them.
-  roster = [...roster.filter(char => char.persona_active), ...roster.filter(char => !char.persona_active)];
   const withCostumes = getConfig().card?.costume === true;
   const uw = getConfig().card.underwear_enabled === true;
-  const listed = roster.slice(0, ROSTER_LIMIT);
   const personas = listed.filter(char => char.persona_active);
   const viewerExample = activePovShare(getConfig().card) && personas.length === 1
     ? `User POV example (hands visible): ${JSON.stringify({ name: cleanText(personas[0]!.name, 120), frame: 'hands, pov' })}. Adapt frame to the scene.`
@@ -213,7 +178,7 @@ export async function inlineTagState(scope: InlineScope): Promise<string> {
   const folders = await folderListForLlm(sessionId, characterId);
   if (!people.length && !location && !sessionNote && !folders.length) return '';
   return [
-    people.length ? `Registered characters, most recently in the story first (reuse these exact names in "characters"; never repeat a saved one in new_characters; pick a listed costume instead of registering the same look again).${everyone ? ' The list is everyone saved, not who is present: bring one in only when the story itself does.' : ''} Unless a line says otherwise: ${withCostumes ? 'costume default[0], ' : ''}wear_state=clothed.\n${people.join('\n')}` : '',
+    people.length ? `Registered characters, most recently in the story first (reuse these exact names in "characters"; never repeat a saved one in new_characters; pick a listed costume instead of registering the same look again).${everyone ? ' The list can include absent people: bring one in only when the story itself does.' : ''} Unless a line says otherwise: ${withCostumes ? 'costume default[0], ' : ''}wear_state=clothed.\n${people.join('\n')}` : '',
     viewerExample,
     underwearPrompt(listed, uw),
     folders.length ? streamingFolderNote(folders) : '',
@@ -234,10 +199,7 @@ async function liveScope(): Promise<{ scope: InlineScope; bot: Bot } | null> {
   const characterId = cleanText(bot.id, 200), chatId = cleanText(chat?.id || chat?.chatId, 200);
   if (!characterId || !chatId) return null;
   const messages = Array.isArray(chat?.message) ? chat!.message as Array<{ role?: unknown; data?: unknown }> : [];
-  const history = getConfig().card.lite_mode ? liteHistory(messages) : {
-    recent: messages.filter(m => m?.role === 'char').slice(-RECENT_REPLIES).reverse().map(m => String(m.data ?? '')),
-    story: messages.slice(-STORY_MESSAGES).map(m => String(m.data ?? '')),
-  };
+  const history = liteHistory(messages);
   const sessionId = `risu_${sessionIdHash(`${characterId}|${chatId}`)}`;
   requested = { at: Date.now(), scope: { nextIndex:messages.length, sessionId, characterId, chatId, charIndex: bot.index, chatIndex,
     characterName: String(character.name ?? ''), chatName: String(chat?.name ?? ''),
@@ -412,7 +374,7 @@ async function beforeRequest(messages: OpenAIChat[], mode: string): Promise<Open
     // Read this chat now: who is registered changes with every reply's blocks, and
     // the user may have switched chats. A slow host sends the rules without the state.
     const budget = new Promise<false>(r => setTimeout(() => r(false), STATE_BUDGET_MS));
-    const live = await Promise.race([refreshInlineTagState(null, getConfig().card.lite_mode ? lastUserText(messages) : undefined).then(() => true), budget]);
+    const live = await Promise.race([refreshInlineTagState(null, lastUserText(messages)).then(() => true), budget]);
     // The chat's own pick of the main note is the one last read for this chat, in time or not: with a slow host the
     // rules were written with 프롬프트's note for that one request, another text at the head of the request, and
     // the whole chat after it was read anew (and again at the next request, back to the chat's note).

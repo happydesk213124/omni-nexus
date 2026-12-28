@@ -232,19 +232,24 @@ function persistSessionWearStatesUnlocked(sessionId: unknown, entries: SessionWe
 const RECENT_CAST_LIMIT = 40;
 const recentCasts = new Map<string, string[]>();
 const unsavedCasts = new Set<string>();
+// An empty saved list also means this chat has already had its initial scan.
+const initializedCasts = new Set<string>();
+export const hasCastHistory = (id: string): boolean => initializedCasts.has(id);
 
 export async function sessionRecentCast(id: string): Promise<string[]> {
   const held = recentCasts.get(id);
   if (held) return held;
   const raw = await readChatNote(id).catch(() => null) as { recent_cast?: unknown } | null;
   const ids = Array.isArray(raw?.recent_cast) ? raw!.recent_cast.map(v => cleanText(v, 200)).filter(Boolean) : [];
+  if (Array.isArray(raw?.recent_cast)) initializedCasts.add(id);
   recentCasts.set(id, ids);
   return ids;
 }
 
 export function rememberRecentCast(id: string, ids: readonly string[]): void {
   const next = ids.slice(0, RECENT_CAST_LIMIT);
-  if (JSON.stringify(recentCasts.get(id) ?? []) === JSON.stringify(next)) return;
+  if (hasCastHistory(id) && JSON.stringify(recentCasts.get(id)) === JSON.stringify(next)) return;
+  initializedCasts.add(id);
   recentCasts.set(id, next);
   unsavedCasts.add(id);
 }

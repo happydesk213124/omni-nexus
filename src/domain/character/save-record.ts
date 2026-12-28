@@ -1,12 +1,11 @@
-import { GLOBAL_SCOPE } from '../../core/constants';
 import type { CharacterRecord } from '../../core/types';
 import { cleanText } from '../../core/util/text';
 import { normalizeGender, type CharacterInput } from './identity';
 import { foldCharacterUpsert, normalizeCharacterRecord } from './roster';
 import { syncGenderIntoAppearance, parseWearState, wearLocked } from './tags';
 import { characterRefUse, COSTUME_FIELDS, costumeKey, costumeRefUse, ensureCostumes, promoteCostumeToDefault, syncActiveCostumeFromWear } from './costume';
-import { appendDuplicateCostumes, collapseSameCostumes, costumeOwnerName, describeCharacterCostumes } from './save-costumes';
-import { givenNameDuplicates, mergedGivenNames } from './save-identity';
+import { collapseSameCostumes, costumeOwnerName, describeCharacterCostumes } from './save-costumes';
+import { mergedGivenNames } from './save-identity';
 import { sanitizeHash } from './char-ref-store';
 import { sanitizeCastId } from '../gallery/cast-ids';
 import { normalizeEyeColorSlot, normalizeHairColorSlot, PENIS_SLOT_MAX } from './looks-fields';
@@ -15,8 +14,6 @@ import { BODY_LOOK_FIELDS, bodyFieldsOf } from './body-fields';
 export interface UpsertOptions {
   /** Only the alias editor supplies a complete replacement. Automatic updates contribute extra names. */
   replaceAliases?: boolean;
-  /** Whole-list groups retain transitive donors without changing visible names. */
-  absorbed?: CharacterInput[];
 }
 
 const hasOwn = (value: unknown, field: string): boolean =>
@@ -44,8 +41,8 @@ export function prepareCharacterUpsert(
   let rec = normalizeCharacterRecord(raw);
   if (!rec) return null;
   // Imports without ids use the name as a fallback. Never treat that generated
-  // id as permission to overwrite an existing global persona.
-  if (scopeKey === GLOBAL_SCOPE && !cleanText((raw as CharacterInput).id, 80)) {
+  // id as permission to overwrite an existing character.
+  if (!cleanText((raw as CharacterInput).id, 80)) {
     const used = new Set(existingList.map(row => row.id));
     const stem = rec.id;
     for (let i = 2; used.has(rec.id); i++) rec.id = stem + '_' + i;
@@ -92,34 +89,17 @@ export function prepareCharacterUpsert(
     rec.given_name = (givenProvided ? incomingNames.given_name : sameRow.given_name) || '';
     rec.given_name_variants = (givenVariantsProvided ? incomingNames.given_name_variants : sameRow.given_name_variants) || [];
   }
-  const candidates = new Map<string, CharacterInput>();
-  for (const row of scopeKey === GLOBAL_SCOPE ? [] : [...existingList, ...(opts.absorbed || [])]) {
-    if (row.id !== selfId) candidates.set(String(row.id || row.name), row);
-  }
-  const duplicates = givenNameDuplicates(rec, [...candidates.values()]);
-  const dup = existingList.find(row => duplicates.some(other => other.id === row.id));
-  const mergedDuplicate = duplicates.length > 0;
-  if (mergedDuplicate) {
-    const survivor = sameRow || dup || rec;
-    const donors = duplicates.filter(row => row.id !== survivor.id);
-    if (sameRow || rec.id !== survivor.id) donors.unshift(rec);
-    rec = {
-      ...survivor,
-      costumes: appendDuplicateCostumes(survivor, donors),
-    } as typeof rec;
-  }
-
   // Normalize costumes: seed from attire if missing; sync active slot from wear on save.
   {
     let { costumes, active_costume } = ensureCostumes(rec);
-    if (!mergedDuplicate && !costumesProvided && (attireProvided || bottomsProvided || accessoriesProvided)) {
+    if (!costumesProvided && (attireProvided || bottomsProvided || accessoriesProvided)) {
       costumes = syncActiveCostumeFromWear(costumes, active_costume, {
         attire: rec.attire,
         bottoms: rec.bottoms,
         accessories: rec.accessories,
       });
     }
-    if (!mergedDuplicate && promoteDefault) {
+    if (promoteDefault) {
       costumes = promoteCostumeToDefault(costumes, {
         ...costumes[active_costume],
         ...Object.fromEntries(COSTUME_FIELDS.filter(key=>hasOwn(raw,key)).map(key=>[key,rec![key]])),
@@ -130,8 +110,8 @@ export function prepareCharacterUpsert(
       rec.bottoms = costumes[0]!.bottoms || '';
       rec.accessories = costumes[0]!.accessories;
     }
-    const described = describeCharacterCostumes({ ...rec, costumes }, Boolean(sameRow || mergedDuplicate),
-      sameRow && !mergedDuplicate ? costumeOwnerName(sameRow) : '');
+    const described = describeCharacterCostumes({ ...rec, costumes }, Boolean(sameRow),
+      sameRow ? costumeOwnerName(sameRow) : '');
     // Every save folds costumes that say the same thing into one, older rosters included.
     const collapsed = collapseSameCostumes(described, costumeOwnerName(rec), active_costume);
     rec.costumes = collapsed.costumes;
@@ -140,6 +120,7 @@ export function prepareCharacterUpsert(
     // (the 1.x tab, the tagger) keeps what the stored costume of that name has.
     for (const costume of rec.costumes) {
       const kept = sameRow?.costumes?.find(row => costumeKey(row.name) === costumeKey(costume.name));
+      if (costume.note && kept?.note === [costumeOwnerName(rec), costume.note].join(' · ')) costume.note = kept.note;
       if (costume.image_hash == null && kept?.image_hash) costume.image_hash = sanitizeHash(kept.image_hash);
       if (costume.work_tag == null && kept?.work_tag) costume.work_tag = kept.work_tag;
       if (costume.ref_use == null && kept?.ref_use) costume.ref_use = costumeRefUse(kept.ref_use);
@@ -149,10 +130,10 @@ export function prepareCharacterUpsert(
 
   const now = updatedAt;
   // 비활성화 rides every save like the hashes: a form save that never sends it keeps it.
-  const disabled = mergedDuplicate ? rec.disabled === true : hasOwn(raw, 'disabled')
+  const disabled = hasOwn(raw, 'disabled')
     ? (raw as Record<string, unknown>).disabled === true
     : rec.disabled === true || sameRow?.disabled === true;
-  const povReference = mergedDuplicate ? rec.pov_reference === true : hasOwn(raw, 'pov_reference')
+  const povReference = hasOwn(raw, 'pov_reference')
     ? (raw as Record<string, unknown>).pov_reference === true
     : rec.pov_reference === true || sameRow?.pov_reference === true;
   const given = raw as Record<string, unknown>;
@@ -193,18 +174,18 @@ export function prepareCharacterUpsert(
     penis_size: cleanText(rec.penis_size || '', PENIS_SLOT_MAX),
     ...bodyFieldsOf(rec),
     wear_state: parseWearState(rec.wear_state) || '',
-    ref_hash: mergedDuplicate ? sanitizeHash(rec.ref_hash) : hasOwn(raw, 'ref_hash')
+    ref_hash: hasOwn(raw, 'ref_hash')
       ? sanitizeHash((raw as Record<string, unknown>).ref_hash)
-      : sanitizeHash(rec.ref_hash || sameRow?.ref_hash || dup?.ref_hash),
-    example_hash: mergedDuplicate ? sanitizeHash(rec.example_hash) : hasOwn(raw, 'example_hash')
+      : sanitizeHash(rec.ref_hash || sameRow?.ref_hash),
+    example_hash: hasOwn(raw, 'example_hash')
       ? sanitizeHash((raw as Record<string, unknown>).example_hash)
       : sanitizeHash(rec.example_hash || sameRow?.example_hash),
     // Cast ids are immutable once issued: an upsert that only touches looks
     // must carry the stored id forward, or resolve-cast goes blind while the
     // image location still points at it.
-    cast_id: mergedDuplicate ? sanitizeCastId(rec.cast_id) : hasOwn(raw, 'cast_id')
+    cast_id: hasOwn(raw, 'cast_id')
       ? sanitizeCastId((raw as Record<string, unknown>).cast_id)
-      : sanitizeCastId(rec.cast_id || sameRow?.cast_id || dup?.cast_id),
+      : sanitizeCastId(rec.cast_id || sameRow?.cast_id),
     ...(disabled ? { disabled: true } : {}),
     ...(povReference ? { pov_reference: true } : {}),
     ...(refUse ? { ref_use: refUse } : {}),
@@ -213,6 +194,6 @@ export function prepareCharacterUpsert(
     ...(Number.isFinite(refFidelity) && refFidelity > 0 ? { ref_fidelity: Math.max(0.01, Math.min(1, refFidelity)) } : {}),
     updated_at: now,
   } as CharacterRecord;
-  const replacedIds = new Set([selfId, rec.id, ...duplicates.map(row => row.id)]);
+  const replacedIds = new Set([selfId, rec.id]);
   return { saved, replacedIds };
 }

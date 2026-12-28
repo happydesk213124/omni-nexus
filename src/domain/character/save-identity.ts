@@ -17,30 +17,6 @@ function names(value: unknown): string[] {
     });
 }
 
-function keys(row: CharacterInput): Set<string> {
-  // Display names, surnames and trigger aliases must never identify a save duplicate.
-  return new Set(names([row.given_name, ...names(row.given_name_variants)]).map(key));
-}
-
-/** Revisit skipped rows: a later spelling can bridge two earlier groups. */
-export function givenNameDuplicates(seed: CharacterInput, rows: CharacterInput[]): CharacterInput[] {
-  const known = keys(seed);
-  const found = new Set<CharacterInput>();
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const row of rows) {
-      if (found.has(row)) continue;
-      const candidate = keys(row);
-      if (![...candidate].some(token => known.has(token))) continue;
-      found.add(row);
-      for (const token of candidate) known.add(token);
-      changed = true;
-    }
-  }
-  return [...found];
-}
-
 /** Keep Korean and English UI fields separate while retaining every merged spelling. */
 export function mergedGivenNames(rows: CharacterInput[]): Pick<CharacterInput, 'given_name' | 'given_name_variants'> {
   return {
@@ -49,33 +25,111 @@ export function mergedGivenNames(rows: CharacterInput[]): Pick<CharacterInput, '
   };
 }
 
-// Global personas share triggers but not their identity. A display name also
-// counts when the editor has left the separate given-name fields empty.
-function globalNames(row: CharacterInput): Set<string> {
-  const result = keys(row);
-  if (row.name) result.add(key(String(row.name)));
-  return result;
+// Only real name fields contribute to identity. Aliases remain valid as shot
+// triggers, but a title or nickname must not transfer a saved identity.
+function identity(row: CharacterInput) {
+  const display = key(String(row.name ?? ''));
+  const surnames = names([row.surname, ...names(row.surname_variants)]).map(key);
+  const given = names([row.given_name, ...names(row.given_name_variants)]).map(key);
+  if (!given.length && display) {
+    // Some older records have a surname and display name but no split given name.
+    const prefix = surnames.find(s => display.startsWith(s) && display.length > s.length);
+    given.push(prefix ? display.slice(prefix.length) : display);
+  }
+  return { display, surnames, given };
 }
 
-/** Resolve selection inside the same storage write as the edit. A normal rename
- * (including a new editor draft) yields to the person already using the name. */
-export function selectGlobalPersona(
-  others: CharacterRecord[], saved: CharacterRecord, previous: CharacterRecord | undefined, explicitEnable: boolean, restoring = false,
+type Parts = ReturnType<typeof identity>;
+type Evidence = 'complete' | 'partial' | 'different' | 'conflict';
+const script = (s: string) => /[가-힣]/.test(s) ? 'ko' : /[a-z]/.test(s) ? 'en' : 'other';
+const common = (a: string[], b: string[]) => a.filter(token => b.includes(token));
+const conflicts = (a: string[], b: string[]) => a.some(token =>
+  b.some(other => script(token) === script(other)) &&
+  !a.some(other => script(token) === script(other) && b.includes(other)));
+
+function compare(a: Parts, b: Parts): Evidence {
+  const given = common(a.given, b.given);
+  const family = common(a.surnames, b.surnames);
+  // A complete pair in either language outweighs a transliteration mismatch.
+  if (family.some(s => given.some(g => script(g) === script(s)))) return 'complete';
+  const both = a.surnames.length && b.surnames.length;
+  if (both && !family.length) return 'different';
+  const fullDisplay = (left: Parts, right: Parts) => left.surnames.some(s =>
+    left.given.some(g => s + g === right.display || g + s === right.display));
+  if (!both && (fullDisplay(a, b) || fullDisplay(b, a))) return 'complete';
+  if (!given.length) return 'different';
+  if (conflicts(a.surnames, b.surnames) || conflicts(a.given, b.given)) {
+    // A shared Korean given name cannot override two distinct English full names.
+    if (family.some(s => [a, b].every(p => p.given.some(g => script(g) === script(s))))) return 'different';
+    return 'conflict';
+  }
+  if (!!a.surnames.length !== !!b.surnames.length) return 'partial';
+  return 'complete';
+}
+
+/** Cache for one roster read only. In particular, do not cache edited names across saves. */
+export function savedNameMatcher() {
+  const parts = new WeakMap<CharacterInput, Parts>();
+  function get(row: CharacterInput): Parts {
+    let value = parts.get(row);
+    if (!value) parts.set(row, value = identity(row));
+    return value;
+  }
+  return (left: CharacterInput, right: CharacterInput) => compare(get(left), get(right)) === 'complete';
+}
+
+/** Fill only missing name fields. A second spelling in an already known
+ * language could become a bridge to an unrelated person on the next turn. */
+export function missingNameParts(incoming: CharacterInput, saved: CharacterInput): CharacterInput {
+  const patch: CharacterInput = {};
+  for (const [base, variants] of [['surname','surname_variants'], ['given_name','given_name_variants']] as const) {
+    const before = names([saved[base], ...names(saved[variants])]);
+    const known = new Set(before.map(s => script(key(s))));
+    const added = names([incoming[base], ...names(incoming[variants])]).filter(s => !known.has(script(key(s))));
+    if (!saved[base] && incoming[base] && (!before.length || before.includes(incoming[base]))) patch[base] = incoming[base];
+    const extra = added.filter(s => s !== patch[base]);
+    if (extra.length) patch[variants] = names([...names(saved[variants]), ...extra]);
+  }
+  return patch;
+}
+
+/** undefined means not present, null means do not write. Never resolve a tie
+ * by roster order. A complete name wins over a given-name-only candidate. */
+export function registrationMatch(person: CharacterInput, rows: CharacterRecord[]): CharacterRecord | null | undefined {
+  const incoming = identity(person);
+  const complete: CharacterRecord[] = [], partial: CharacterRecord[] = [];
+  let uncertain = false;
+  for (const row of rows) {
+    if (row.disabled) continue;
+    const saved = identity(row);
+    const match = compare(incoming, saved);
+    if (match === 'complete') complete.push(row);
+    else if (match === 'partial') partial.push(row);
+    else if (match === 'conflict') uncertain = true;
+    else if (saved.display === incoming.display && (!saved.surnames.length || !incoming.surnames.length)) uncertain = true;
+  }
+  if (complete.length) return complete.length === 1 && (incoming.surnames.length || !partial.length) ? complete[0] : null;
+  if (uncertain || partial.length > 1) return null;
+  return partial[0];
+}
+
+/** One write switches exact namesakes without transferring their data.
+ * Global additions yield to the saved persona. A new local draft wins. */
+export function selectPersona(
+  others: CharacterRecord[], saved: CharacterRecord, previous: CharacterRecord | undefined,
+  explicitEnable: boolean, restoring: boolean, global: boolean,
 ): CharacterRecord[] {
   if (saved.disabled) return [...others, saved];
-  const incoming = globalNames(saved);
-  const overlaps = (other: CharacterRecord) => [...globalNames(other)].some(name => incoming.has(name));
-  if (explicitEnable && previous?.disabled) {
-    return [...others.map(other => !other.disabled && overlaps(other) ? { ...other, disabled: true } : other), saved];
-  }
-  // A backup can put its disabled alternatives first.
-  // Editing a selected person must not let a disabled alternative turn them off.
-  const prior = previous && globalNames(previous);
-  const taken = others.some(other => {
-    if (!other.disabled) return overlaps(other);
-    if (restoring) return false;
-    const shared = [...globalNames(other)].filter(name => incoming.has(name));
-    return shared.length > 0 && !shared.some(name => prior?.has(name));
+  const incoming = identity(saved);
+  const prior = previous && identity(previous);
+  const explicit = explicitEnable && previous?.disabled;
+  let disableNew = false;
+  const next = others.map(other => {
+    const peer = identity(other);
+    if (compare(incoming, peer) !== 'complete') return other;
+    if (explicit || (!global && !restoring)) return other.disabled ? other : { ...other, disabled: true };
+    if (!other.disabled || (!restoring && (!prior || compare(prior, peer) !== 'complete'))) disableNew = true;
+    return other;
   });
-  return [...others, taken ? { ...saved, disabled: true } : saved];
+  return [...next, disableNew ? { ...saved, disabled: true } : saved];
 }

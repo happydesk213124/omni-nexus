@@ -112,7 +112,9 @@ test('global namesakes survive editor autosave, switch by id and never donate th
   await api.upsertCharacter(globalScope, {id:'first',name:'유나',disabled:true});
   assert.deepEqual(await globalActive(),[]);
   await api.mergeRosterFromTagged({sessionId:'a',characterId:'a',tagged:{new_characters:[persona('third','red hair','suit')],scenes:[]},shotChars:[{name:'유나',appearance:'red hair'}]});
-  assert.deepEqual(await api.listCharacters('a'),[]);
+  const local=await api.listCharacters('a');
+  assert.deepEqual(local.map(c=>[c.name,c.appearance]),[['유나','red hair']]);
+  assert.ok((await api.listCharacters(globalScope)).every(c=>c.disabled));
 });
 
 test('global imports keep namesakes separate, aliases alone do not switch them off', async () => {

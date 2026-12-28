@@ -35,6 +35,7 @@ export const SETTINGS_BASE = {
 
 // Applied only on a fresh install or an explicit full reset.
 const initialCard = {
+  stream_roster_all: true,
   person_tag_weight: 1, location_tag_weight: 0.6, speech_bubble_weight: 1.5, speech_text_weight: true,
   llm_reverse_bar: 'off', llm_tag_cal: true, inline_chat_scale_pct: 149, image_done_sound: true,
   image_press_inspect: 'off', preset_from_image_filter: false, image_webp_metadata: false, upscale_button_mode: 'upscale',

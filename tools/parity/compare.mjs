@@ -1096,10 +1096,12 @@ const NEW_ONLY_STEPS = new Map([
   // Viewer lookup intentionally restricts reads to the current bot and shared
   // roster; keep its read boundary visible beside the ownership assertions.
   ['roster.bot_lore_contract', v => v?.stored && v?.disabled && v?.isolated && v?.ownerRebound && v?.corruptIsolated && v?.badLorePreserved && v?.viewerScoped ? null : 'bot lore ownership, copy rebinding or scoped cast lookup failed: ' + JSON.stringify(v)],
-  // Intentional save change: preserve names/triggers/default, append owner-described donor costumes.
-  ['chars.given_name_save_contract', v => v?.count === 3 && v?.merged === 1 && v?.triggersSeparate === true
-    && v?.identityKept && v?.defaultKept && v?.owners && JSON.stringify(v?.words) === '["yuna"]'
-    ? null : 'Given-name costume save contract failed: ' + JSON.stringify(v)],
+  // Restoring a roster keeps each independent identity. Only the overlapping spelling is inactive.
+  ['chars.given_name_save_contract', v => v?.count === 5 && v?.triggersSeparate === true
+    && v?.identityKept && v?.defaultKept && v?.owners
+    && JSON.stringify(v?.words) === '[["yuna"],["yoona","yuna"],["yoona"]]'
+    && JSON.stringify(v?.active) === '["name-a","name-c","trigger-a","trigger-b"]'
+    ? null : 'Independent character save contract failed: ' + JSON.stringify(v)],
   [
     'char_cmd_presets.get',
     (v) => (v?.ok === true && v?.items?.[0]?.id === 'p1'

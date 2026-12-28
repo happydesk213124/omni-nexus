@@ -1160,7 +1160,7 @@ AREAS.draw = { name: '그림', sections: [
   ], adv: [
     { n:'한 그림에 최대', k:'num', v:6, min:1, max:6, unit:'명', old:'캐릭터 수 제한' },
     { n:'앞 대화 읽기', k:'num', v:0, max:20, unit:'개', old:'포함할 채팅수' },
-    { n:'저장된 캐릭터를 전부 알려 주기', k:'sw', v:false, info:'rosterAll', old:'저장된 캐릭터 목록 전부 보내기' },
+    { n:'저장된 캐릭터도 미리 알려 주기', k:'sw', v:true, info:'rosterAll', old:'저장된 캐릭터 목록 전부 보내기' },
     { n:'처음 보는 인물은 외형부터 만들기', k:'sw', v:true, info:'fill', when:[['whenDraw',['during']],['whoDraw',['main']]] },
     { n:'새 캐릭터를 목록 맨 앞에', k:'sw', v:true, when:[['whenDraw',['during']],['whoDraw',['main']]] },
     { n:'에셋 정보 참고', k:'sw', v:true, when:[['whenDraw',['during']],['whoDraw',['main']]] },
@@ -1549,7 +1549,7 @@ const INFO = {};
 Object.assign(INFO, {
   who: { say: '어느 쪽이든 그림은 글 사이에 들어가요. 다른 건 언제 그리느냐예요. 메인 모델은 글이 나오는 동안 태그가 나오는 대로 그리고, 보조 모델은 답장이 끝난 뒤 들어갈 줄을 골라 그려요.', demo: { kind: 'chat', offLabel: '보조 모델 · 답장이 끝나면', onLabel: '메인 모델 · 글이 나오면서' } },
   fill: { say: '처음 나온 인물은 외형부터 만들고 그려요.', demo: { tags: ['1girl', 'rin', '+black hair', '+amber eyes', '+school uniform'], off: '이름만 있어서 아무나 그려져요', on: '나머지 그림은 먼저 나와요' } },
-  rosterAll: { say: '저장해 둔 사람을 전부 모델에게 알려 줘요.', demo: { tags: ['린', '유저', '+한진우', '+선생님', '+선배'], off: '이 채팅에 나온 사람만', on: '알려 준 사람이 이야기에 끼어들 수 있어요' } },
+  rosterAll: { say: '이 채팅에 등장한 인물을 먼저 알려 줘요. 켜면 남는 자리에 외형이 저장된 인물도 알려 줘요. 기본은 최대 20명, Lite는 10명이에요.', demo: { tags: ['린', '유저', '+한진우', '+선생님', '+선배'], off: '이 채팅에 나온 사람만', on: '저장된 인물도 미리 알려 줘요. 입력 토큰이 늘어요.' } },
   natural: { say: '화면에 보이는 구도와 배치를 문장으로 적어 장면 태그 앞에 넣어요.', demo: { offLabel: '안 넣기', onLabel: '짧게', tags: ['1girl', 'classroom', 'smile', '+Warm light fills the foreground.'] } },
   underwear: { say: '캐릭터 › 외형에서 속옷 상의·하의를 따로 적어요. 모든 코스튬에 공통으로 쓰고, 해당 부위의 겉옷을 벗거나 반쯤 내렸을 때, 또는 겉옷이 찢어졌을 때 보여요. 속옷도 반쯤 벗거나 찢어진 상태가 이어져요. 비워 둔 부위는 기존 방식으로 그려요. 꺼도 등록한 내용은 남아요.' },
   frame: { say: '화면 밖에 있는 건 적지 않아요. 만화를 켜면 이 설정도 함께 적용돼요.', demo: { kind: 'frame', box: [34, 4, 52, 46], tags: ['black hair', 'smile', '-skirt', '-boots'] } },
@@ -2914,7 +2914,7 @@ const BIND = [
   ['draw/언제 그릴까/처음 보는 인물은 외형부터 만들기', 'card.stream_fill_looks', { v:true }],
   ['draw/언제 그릴까/한 그림에 최대', 'card.character_max', { v: 6, min: 1, max: 6 }],
   ['draw/언제 그릴까/앞 대화 읽기', 'card.include_max', { v: 0, min: 0, max: 20 }],
-  ['draw/언제 그릴까/저장된 캐릭터를 전부 알려 주기', 'card.stream_roster_all', { v: false }],
+  ['draw/언제 그릴까/저장된 캐릭터도 미리 알려 주기', 'card.stream_roster_all', { v: true }],
   ['draw/언제 그릴까/새 캐릭터를 목록 맨 앞에', 'card.stream_inline_cast_first', { v: true }],
   ['draw/언제 그릴까/에셋 정보 참고', 'card.stream_inline_asset_meta', { v: true }],
   ['draw/언제 그릴까/태그 괄호', 'card.stream_tag_bracket', { v: 'square', o: [['square', '[[ ]]'], ['math', '⟦ ⟧'], ['percent', '%% %%'], ['dollar', '$$ $$'], ['at', '@@ @@']] }],

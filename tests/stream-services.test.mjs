@@ -666,7 +666,7 @@ test('a chat request that comes before the settings load waits for them, instead
 });
 
 test('the chat model hears only of this chat\'s people (the bot\'s own too), so a new chat is not the old story\'s cast again',async()=>{
-  const f=await fixture();Object.assign(f.api.getConfig().card,{stream_inline_tags:true});
+  const f=await fixture();Object.assign(f.api.getConfig().card,{stream_inline_tags:true,stream_roster_all:false});
   let replacer;risuai.addRisuReplacer=async(type,fn)=>{if(type==='beforeRequest')replacer=fn;};
   await f.api.installInlineTags();
   const sid='risu_'+sessionIdHash('c|chat'),looks={appearance:'1girl, blue hair',attire:'school uniform'};
@@ -676,7 +676,7 @@ test('the chat model hears only of this chat\'s people (the bot\'s own too), so 
   await f.api.upsertCharacter('c',{name:'레이',...looks});
   const listed=async(...message)=>{
     const character=await risuai.getCharacterFromIndex(0);await risuai.setCharacterToIndex(0,{...character,chats:[{...character.chats[0],message}]});
-    const sent=await replacer([{role:'system',content:'main'},{role:'user',content:'go'}],'model');
+    const sent=await replacer([{role:'system',content:'main'},{role:'user',content:message.at(-1)?.role==='user'?message.at(-1).data:'go'}],'model');
     return [...(sent.find(m=>String(m.content).startsWith(f.api.INLINE_STATE_MARK))?.content ?? '').matchAll(/^- (\S+)/gm)].map(m=>m[1]).sort();
   };
   const row=(role,data)=>({role,chatId:'m'+data,data});
@@ -684,11 +684,11 @@ test('the chat model hears only of this chat\'s people (the bot\'s own too), so 
   assert.deepEqual(await listed(row('char','하나가 문을 열었다.')),['하나'],'the greeting names one: the bot\'s own, listed');
   assert.deepEqual(await listed(row('user','유리를 불렀다')),['유리','하나'],'the user names a global one; 하나 is remembered from before');
   const older=[row('char','레이가 노래했다.'),...Array.from({length:9},(_,i)=>row('char','조용한 밤 '+i))];
-  assert.deepEqual(await listed(...older),['레이','유리','하나'],'named well before the last two replies: still of this chat');
+  assert.deepEqual(await listed(...older),['유리','하나'],'an initialized chat never rescans older replies');
   await f.api.setSessionAuthorNote(sid,{wear:{[(await f.api.listCharacters('__global__')).find(c=>c.name==='소라').id]:{name:'소라',wear:'topless'}}});
-  assert.deepEqual(await listed(row('user','안녕')),['레이','소라','유리','하나'],'drawn in this chat, though no message here names them');
+  assert.deepEqual(await listed(row('user','안녕')),['소라','유리','하나'],'drawn in this chat, though no message here names them');
   await f.api.upsertCharacter('__global__',{...(await f.api.listCharacters('__global__')).find(c=>c.name==='미오'),pov_reference:true});
-  assert.deepEqual(await listed(row('user','안녕')),['레이','소라','유리','하나'],'a legacy POV reference alone does not put someone in the chat');
+  assert.deepEqual(await listed(row('user','안녕')),['소라','유리','하나'],'a legacy POV reference alone does not put someone in the chat');
 });
 
 test('the chat model gets this chat\'s people, most recently named first, with their costumes; the order is kept in the note once a reply is done',async()=>{
@@ -712,7 +712,7 @@ test('the chat model gets this chat\'s people, most recently named first, with t
   // (Everyone is of this chat: the first reply names them all.)
   let {state,order}=await say(`${names.join(', ')}이 모였다.`,'예원이 노래했다.','하나가 민아를 불렀다.','조용한 밤이었다.');
   assert.deepEqual(order.slice(0,2),['하나','민아'],'named in the last two replies: first');
-  assert.notEqual(order[2],'예원','예원, three replies back, is not read');
+  assert.equal(order[2],'예원','the first scan picks up older names after the two newest replies');
   assert.equal(order.length,20,'twenty at most');
   assert.ok(!order.includes(names.at(-1)),'the rest wait their turn');
   assert.match(state,/- 하나 — looks saved \| costumes: default\[0\][^;]*; swim\[1\] 수영복 props:towel,bag\n/,'costume names, notes and equipment choices');
@@ -1750,16 +1750,17 @@ test('저장된 캐릭터 목록 전부 보내기: off, only this chat\'s people
   };
   const names=text=>[...text.matchAll(/^- (\S+)/gm)].map(m=>m[1]).sort();
   const hello={role:'user',chatId:'m1',data:'안녕'};
-  assert.notEqual(f.api.getConfig().card.stream_roster_all,true,'off unless chosen');
+  assert.equal(f.api.getConfig().card.stream_roster_all,true,'fresh install offers extra saved people');
+  f.api.getConfig().card.stream_roster_all=false;
   assert.deepEqual(names(await state(hello)),[],'a new chat: nobody is listed');
   f.api.getConfig().card.stream_roster_all=true;
   const all=await state(hello);
   assert.deepEqual(names(all),['유리','하나'],'everyone with saved looks, met or not; someone with none is not a saved look');
-  assert.match(all,/everyone saved, not who is present/,'and the model is told what the list is');
+  assert.match(all,/list can include absent people/,'and the model is told what the list is');
   f.api.getConfig().card.stream_roster_all=false;
   const off=await state(hello);
   assert.deepEqual(names(off),[],'off again: having been listed did not make them this chat\'s people');
-  assert.doesNotMatch(off,/everyone saved/);
+  assert.doesNotMatch(off,/list can include absent people/);
 });
 
 test('외형 없는 인물은 보조 모델로 채우고 생성: only the block that shows them waits, they are asked for once, and then drawn with the looks made',{timeout:20000},async()=>{

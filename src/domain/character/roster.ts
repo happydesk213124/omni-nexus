@@ -19,6 +19,7 @@ import { BODY_LOOK_FIELDS, bodyFieldsOf } from './body-fields.ts';
 export interface RosterMergeHelpers {
   hasAppearance?: (char: CharacterInput | null | undefined) => boolean;
   resolve?: (name: unknown, list: CharacterInput[]) => CharacterInput | null;
+  samePerson?: (a: CharacterInput, b: CharacterInput) => boolean;
   aliasKeys?: (char: CharacterInput | null | undefined) => Set<string>;
   normalizeName?: (name: unknown) => string;
   fullTags?: (char: CharacterInput) => string;
@@ -399,13 +400,18 @@ export function mergeSessionAndGlobalRoster(
   const clean: Required<RosterMergeHelpers>['clean'] =
     typeof helpers.clean === 'function' ? helpers.clean : (v: unknown) => String(v || '').trim();
 
+  // Name-only resolution also matches aliases, which are not proof of identity.
+  const samePerson = helpers.samePerson;
+  const lookup = (row: CharacterInput, pool: CharacterInput[]) => samePerson
+    ? pool.find(candidate => samePerson(row, candidate))
+    : resolve(row.name, pool);
   const merged: CharacterInput[] = [];
   const sessionIncomplete = new Set<string>();
 
   for (const schar of list) {
     if (!clean(schar?.name, 200) || hasAppearance(schar)) continue;
     // Empty chat row + filled global = attire overlay, not an incomplete blocker.
-    const globalHit = resolve(schar.name, globals);
+    const globalHit = lookup(schar, globals);
     if (globalHit && hasAppearance(globalHit)) continue;
     for (const key of aliasKeys(schar)) sessionIncomplete.add(key);
     const nameKey = normalizeName(schar.name);
@@ -420,10 +426,10 @@ export function mergeSessionAndGlobalRoster(
   }
 
   for (const schar of list) {
-    const hit = resolve(schar.name, merged);
+    const hit = lookup(schar, merged);
     if (hit && hasAppearance(schar)) {
       if (!hasAppearance(hit)) {
-        const idx = merged.findIndex((c) => resolve(schar.name, [c]));
+        const idx = merged.findIndex((c) => lookup(schar, [c]));
         const wear = schar.wear_state || hit.wear_state;
         if (idx >= 0) merged[idx] = wear ? { ...schar, wear_state: wear } : schar;
         else merged.push(schar);
@@ -439,7 +445,7 @@ export function mergeSessionAndGlobalRoster(
         if (schar.wear_state) hit.wear_state = schar.wear_state;
         continue;
       }
-      const idx = merged.findIndex((c) => resolve(schar.name, [c]));
+      const idx = merged.findIndex((c) => lookup(schar, [c]));
       if (idx >= 0) merged[idx] = schar;
       else merged.push(schar);
       continue;

@@ -2091,7 +2091,7 @@ export async function runScenario(N, handles) {
       clearFlagGone: !('clearServiceAccount' in (cleared?.llm || {})) && !('clearServiceAccount' in (cleared?.llm_roles?.autotag || {})),
     };
   });
-  // Given-name grouping preserves the survivor; donor designs become named costumes.
+  // A shared spelling must never move identities or costumes between separately saved records.
   await rec('chars.given_name_save_contract', async () => {
     const session_id = 'char_parity';
     const previous = await get('/v1/characters?session_id=' + session_id);
@@ -2104,15 +2104,18 @@ export async function runScenario(N, handles) {
       ] });
       const result = await get('/v1/characters?session_id=' + session_id);
       const rows = result.characters || [];
-      const merged = rows.filter(row => row.given_name_variants?.length);
-      const words = (merged[0]?.given_name_variants || []).map(x => x.toLowerCase().replace(/\s/g, '')).sort();
-      const survivor = merged[0];
-      return { count: rows.length, merged: merged.length, words,
-        identityKept: survivor?.id === 'name-a' && survivor?.name === 'name-a' && survivor?.surname === '김'
-          && JSON.stringify(survivor?.aliases) === '["name-a","shared"]',
-        defaultKept: survivor?.appearance === 'blue eyes' && survivor?.costumes?.[0]?.appearance === 'blue eyes',
-        owners: ['name-a','name-b','name-c'].every(name=>survivor?.costumes?.some(c=>c.note?.startsWith(name+' · '))),
-        triggersSeparate: rows.filter(row => row.id.startsWith('trigger-')).length === 2 };
+      const ids = ['name-a','name-b','name-c'];
+      const people = ids.map(id => rows.find(row => row.id === id));
+      return {
+        count: rows.length,
+        words: people.map(row => row?.given_name_variants?.map(x => x.toLowerCase().replace(/\s/g, '')).sort()),
+        identityKept: people.every((row,i) => row?.name === ids[i] && row.surname === '김'
+          && JSON.stringify(row.aliases) === JSON.stringify([ids[i],'shared'])),
+        defaultKept: people.every(row => row?.appearance === 'blue eyes' && row?.costumes?.[0]?.appearance === 'blue eyes'),
+        owners: people.every(row => row?.costumes?.length === 1 && row.costumes[0].note?.startsWith(row.name+' · ')),
+        active: rows.filter(row => !row.disabled).map(row => row.id).sort(),
+        triggersSeparate: rows.filter(row => row.id.startsWith('trigger-')).length === 2,
+      };
     } finally {
       await post('/v1/characters', { session_id, characters: previous.characters || [] });
     }
