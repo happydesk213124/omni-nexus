@@ -3,6 +3,7 @@ import { attachBakeToSpinner, messageHasBakeTokenForCard, removeJobSpinners, rep
 import { rebracketInlineBlocks, replaceInlineShotBlock, stripInlineCastBlocks, stripOpenInlineShotBlock, waitingInlineBlock } from '../domain/prompt/inline-shots';
 import { inlineBracket, inlineTag } from '../domain/prompt/inline-shot-pattern';
 import { ensureInrayDisplayModule } from '../storage/inray-display-module';
+import { settlePictures } from '../storage/pending-pictures';
 import { messageControlsOf } from '../domain/message-controls';
 import { getConfig } from './context';
 import { rewriteMessageById, shotBakeToken, type jobChatTarget, type LineBakeBatch } from './chat-bake';
@@ -49,6 +50,7 @@ export async function writeInlineGroupSlots(target: ReturnType<typeof jobChatTar
   }
   const missing: Array<{ job: string; n?: number; reason: string }> = [];
   const ours = batches.flatMap(batch => [...batch.completed.values()]);
+  const confirmed = new Set<string>();
   const written = await rewriteMessageById(target, body => {
     missing.length = 0;
     let next = final ? body : stripBakeTokensExceptJobs(body, batches.map(batch => batch.jobId), ours);
@@ -78,7 +80,9 @@ export async function writeInlineGroupSlots(target: ReturnType<typeof jobChatTar
     }
     // A block no job placed (broken, cancelled) stays as a pink slot; only one cut off mid-JSON goes.
     return final ? rebracketInlineBlocks(stripInlineCastBlocks(stripOpenInlineShotBlock(next)), bracket) : next;
-  });
+  }, saved => {
+    for (const id of ours) if (messageHasBakeTokenForCard(saved, id)) confirmed.add(id);
+  }).finally(() => settlePictures(ours, confirmed, target.hostMessageId));
   for (const row of written ? missing : []) dbg('inline.bake.unplaced', { job_id: row.job, block: row.n ?? '', reason: row.reason }, 'warn');
   return { written, unplaced: written ? missing.length : 0 };
 }

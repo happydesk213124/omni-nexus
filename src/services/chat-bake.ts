@@ -9,6 +9,7 @@ import { measureWrite } from '../core/write-metrics';
  */
 import { pendingNotesForChat, serializeSessionStorage } from '../storage/chat-session-store';
 import { flushShotAssets } from '../storage/shot-character';
+import { settlePictures } from '../storage/pending-pictures';
 import { noteChatWritten } from '../storage/current-bot';
 import { characterDirectory, directoryWarm } from '../storage/character-directory';
 import { risuHost } from '../core/host';
@@ -512,7 +513,7 @@ function locateReply(target: MessageTarget, chat: Record<string, unknown>) {
 }
 
 /** Retry a concurrent edit with a fresh read. `change` must be safe to run twice. */
-export async function rewriteMessageById(target: MessageTarget, change: (body: string) => string): Promise<boolean> {
+export async function rewriteMessageById(target: MessageTarget, change: (body: string) => string, confirmed?: (body: string) => void): Promise<boolean> {
   for (let attempt = 1; ; attempt++) {
     // Reuse the completion read once. writeChat still checks live data before
     // saving; retries, post-write checks and the final placement read afresh.
@@ -523,7 +524,7 @@ export async function rewriteMessageById(target: MessageTarget, change: (body: s
     const { index, msg } = match;
     const previousBody = messageBody(msg), next = change(previousBody);
     if (target.inlineReply) target.inlineReply.savedBody = previousBody;
-    if (next === previousBody) return true;
+    if (next === previousBody) { confirmed?.(previousBody); return true; }
     setMessageBody(msg, next);
     try {
       await writeChat(loaded.host, target.charIndex, target.chatIndex, loaded.chat, { messageIndex: index, previousBody });
@@ -534,7 +535,9 @@ export async function rewriteMessageById(target: MessageTarget, change: (body: s
     if (!target.inlineReply) return true;
     target.inlineReply.savedBody = next;
     const saved = await loadTargetChat(target.charIndex, target.chatIndex);
-    return !!saved && !!locateReply(target, saved.chat);
+    const actual = saved && locateReply(target, saved.chat);
+    if (actual) confirmed?.(messageBody(actual.msg));
+    return !!actual;
   }
 }
 /** One finished shot's bake token; empty when its asset is not there yet. */
@@ -592,6 +595,8 @@ export async function writeWaitImages(target: MessageTarget, slots: readonly Wai
       dbg('wait.bake.retry', {message:String(error)}, 'warn');
     }
   }
+  const placed = slots.filter(slot => written.has(slot.waitId)).map(slot => slot.cardId);
+  await settlePictures(placed, new Set(placed));
   return [...written];
 }
 

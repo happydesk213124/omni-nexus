@@ -164,6 +164,53 @@ test('lost chat write keeps the paid shot’s retry tags, even when the host res
     assert.deepEqual((await f.api.listInlineWaits()).map(r=>r.id),['retry']);
     assert.match(await f.text(),/inraywait::retry/);
   } finally {risuai.setChatToIndex=write;}
+  const again=await f.api.generateInlineWait({...f.request,wait_id:'retry',host_message_id:'m'});
+  assert.equal((await f.wait(again.job_id)).state,'done');
+  assert.match(await f.text(),/\[\[@inray::/);
+  assert.equal(f.generations(),1,'reattach the paid picture on a later tap');
+  await savedPinks(f,['retry']);
+  const fresh=await f.api.generateInlineWait({...f.request,wait_id:'retry',host_message_id:'m'});
+  assert.equal((await f.wait(fresh.job_id)).state,'done');
+  assert.equal(f.generations(),2,'confirmed placement cleared the pending picture');
+});
+
+test('all pink slots reuse only unchanged blocks after a failed save, even after reload',async()=>{
+  const f=await fixture({refuse:0});
+  const chat=await risuai.getChatFromIndex(0,0);
+  chat.message[0].data=body+'\n@@inx1@@{"place":"garden","composition":"red flowers","characters":[]}@@/inx1@@\n@@inx2@@{"place":"garden","composition":"blue flowers","characters":[]}@@/inx2@@';
+  const write=risuai.setChatToIndex;
+  await write(0,0,chat);
+  const all=api=>new Promise((resolve,reject)=>api.generateAllInlineWaits({...f.request,host_message_id:'m'},s=>{if(s.finished)resolve(s);}).then(r=>{if(!r.ok)reject(Error(JSON.stringify(r)));},reject));
+  risuai.setChatToIndex=async()=>{};
+  try { assert.equal((await all(f.api)).made,0); } finally {risuai.setChatToIndex=write;}
+  assert.equal(f.generations(),2);
+  chat.message[0].data=chat.message[0].data.replace('blue flowers','yellow flowers');
+  await write(0,0,chat);
+  const reloaded=await import(`../.test-build/stream-services.mjs?park=${++instance}`);
+  await reloaded.openDb();await reloaded.seedPrompts();reloaded.setConfig(f.api.getConfig());
+  assert.equal((await all(reloaded)).made,2);
+  assert.equal(f.generations(),3,'only the edited slot needs a new request');
+  assert.equal((await f.text()).match(/\[\[@inray::/g)?.length,2);
+});
+
+test('an automatic tag job leaves its paid cards available for the pink batch button',async()=>{
+  const f=await fixture({refuse:0});
+  const write=risuai.setChatToIndex;
+  risuai.setChatToIndex=async(ci,ti,chat)=>{
+    if (!chat.message[0].data.includes('[[@inray::')) await write(ci,ti,chat);
+  };
+  try {
+    const started=await f.api.createJob(f.request);
+    assert.equal((await f.wait(started.job_id)).state,'error');
+  } finally {risuai.setChatToIndex=write;}
+  await sleep();
+  assert.equal((await f.text()).match(/\[\[@inraywait::/g)?.length,3);
+  const calls=f.host.llmRequests.length;
+  const end=await new Promise((resolve,reject)=>f.api.generateAllInlineWaits({...f.request,host_message_id:'m'},s=>{if(s.finished)resolve(s);}).catch(reject));
+  assert.equal(end.made,3);
+  assert.equal(f.generations(),3);
+  assert.equal(f.host.llmRequests.length,calls);
+  assert.deepEqual(await f.api.listInlineWaits(),[]);
 });
 
 test('one failed batch write retries the existing pictures without drawing twice and clears previews',async()=>{

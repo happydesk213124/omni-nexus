@@ -464,6 +464,39 @@ test('the last of a run of pink slots skips the chat\'s preview (its bake writes
   } finally {globalThis.__OMNI_SPINNER_PREVIEW__=spinner;delete globalThis.__OMNI_VIEWER_PREVIEW__;}
 });
 
+test('a paid streaming picture survives a lost bake and is only reused for its own reply',async()=>{
+  const f=await fixture();
+  const raw='{"place":"garden","composition":"flowers","characters":[]}';
+  const reply=body+'\n@@inx1@@'+raw+'@@/inx1@@';
+  const chat=await f.chat();chat.message[0].data=reply;
+  const save=risuai.setChatToIndex;
+  await save(0,0,chat);
+  const job=await f.api.createJob({...f.request,stream_line_start:2,stream_line_end:2,inline_block:1,inline_body:raw,
+    inline_tagged:{scenes:[{place:'garden',shots:[{line:2,characters:[],composition:'flowers'}]}]}});
+  const pending=await f.wait(job.job_id,j=>j.progress.phase==='waiting_output');
+  const original=pending.result.cards[0].id;
+  chat.isStreaming=false;chat.message[0].chatId='finished';
+  await save(0,0,chat);
+  risuai.setChatToIndex=async()=>{};
+  try {
+    await f.commit(job.job_id,{output_message_id:'finished'});
+    await f.wait(job.job_id,j=>['done','error'].includes(j.state));
+  } finally {risuai.setChatToIndex=save;}
+  assert.equal((await f.chat()).message[0].data,reply);
+  chat.message.push({role:'char',chatId:'other',data:reply});
+  await save(0,0,chat);
+  const tap=async(index,id)=>{
+    const created=await f.api.generateInlineWait({...f.request,defer_attachment:false,wait_id:'b1',message_index:index,host_message_id:id});
+    assert.equal(created.ok,true,JSON.stringify(created));
+    return f.wait(created.job_id,j=>j.state==='done');
+  };
+  await tap(1,'other');
+  assert.ok(!(await f.chat()).message[1].data.includes(original));
+  await tap(0,'finished');
+  assert.ok((await f.chat()).message[0].data.includes(original));
+  assert.equal(f.host.naiRequests.filter(r=>r.kind==='generate').length,2);
+});
+
 test('inline reply follows ID changes at completion, after first bake and before final bake',{timeout:15000},async()=>{
   const f=await fixture();f.api.getConfig().card.stream_inline_tags=true;
   const raw=n=>JSON.stringify({place:'garden '+n,characters:[]});

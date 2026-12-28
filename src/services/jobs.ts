@@ -13,6 +13,7 @@ export { commitStreamOutput } from './stream-jobs';
 import { resolveCostumeWear, reuseCreatedCostumePicks } from '../domain/character/costume';
 import { writeJobSpinners, finishJobSpinners, writeWaitImage, writeWaitImages } from './chat-bake';
 import { dropInlineWait, dropInlineWaits, putInlineWaits } from '../storage/inline-wait-store';
+import { keepWaitPicture, lookupWaitPicture } from './wait-pictures';
 import { earlierRosterWrites, outfitsFromRequest, recordStreamBlock, rosterWritten, streamLocation, streamOutfitsBefore, streamReplyOutfitsToSave } from './stream-continuity';
 import { risuHost } from '../core/host';
 /**
@@ -616,7 +617,8 @@ export async function createJob(request: IncomingRequest): Promise<ApiResult> {
   if (card.power === false) throw new Error('Power가 OFF 상태입니다.');
   if (card.illustration_enabled === false) throw new Error('삽화가 꺼져 있어요.');
   const nai = getConfig().nai;
-  if (imageBackendKind(nai) !== 'comfy' && !naiHasAnyToken(nai)) {
+  const paid = request.inline_wait ? await lookupWaitPicture(request) : undefined;
+  if (!paid?.card && imageBackendKind(nai) !== 'comfy' && !naiHasAnyToken(nai)) {
     return {
       ok: false,
       accepted: false,
@@ -699,7 +701,7 @@ export async function createJob(request: IncomingRequest): Promise<ApiResult> {
   // Intentionally not awaited: the UI polls `getJob`, so createJob returns as
   // soon as the job is durable.
   const restoreControls = hideJobControls(jobId, payload);
-  runJob(jobId).catch(async (err: unknown) => {
+  runJob(jobId, paid).catch(async (err: unknown) => {
     console.error('[Inlay Nexus] job crashed', jobId, err);
     try {
       await setJob(jobId, 'error', null, String((err as Error)?.message || err).slice(0, 1500));
@@ -758,7 +760,7 @@ export async function getJob(jobId: string): Promise<ApiResult> {
 
 // ── the run loop ───────────────────────────────────────────────────────────
 
-async function runJob(jobId: string): Promise<void> {
+async function runJob(jobId: string, paid: Awaited<ReturnType<typeof lookupWaitPicture>>): Promise<void> {
   const row = await idbGet('jobs', jobId);
   if (!row) return;
   const deferred = streamJob(jobId);
@@ -774,6 +776,24 @@ async function runJob(jobId: string): Promise<void> {
   const oneSlot = !slots && (inlineBlock !== null || !!inlineWait);
   // Batch generation runs one slot after another and writes them all at its end (inline-waits).
   const deferWait = !!inlineWait && request.inline_wait_defer === true;
+  // Keep the normal job lock and progress contract. A batch owns one final
+  // write, so return the original card to it without touching the message here.
+  if (inlineWait && paid?.card) {
+    const cardId = paid.card;
+    if (await cancelJobIfStale(jobId)) return;
+    if (!deferWait) {
+      const saved = await enqueueBakeWrite(() => writeWaitImage({ ...jobChatTarget(request),
+        waitId: inlineWait, cardId, block: request.inline_wait_block }));
+      if (!saved) {
+        await setJob(jobId, 'error', null, '그림을 채팅에 저장하지 못했어요. 기존 그림으로 다시 시도할 수 있어요.');
+        return;
+      }
+      await dropInlineWait(inlineWait).catch(err => dbg('job.wait.drop.fail', { message: String(err) }, 'warn'));
+    }
+    await setJob(jobId, 'done', { cards: [{ id: cardId, shot_index: 0 }], message_index: request.message_index,
+      shot_count: 1, shot_done: 1, progress: 100, phase: 'done', message: '저장된 그림을 사용했어요.' });
+    return;
+  }
   let inline = oneSlot && request.inline_tagged && typeof request.inline_tagged === 'object' ? request.inline_tagged : null;
   const inlineRaw = oneSlot && !inline && typeof request.inline_raw === 'string' ? request.inline_raw.slice(0, 12000) : '';
   if (inlineRaw) {
@@ -1911,6 +1931,9 @@ async function runJob(jobId: string): Promise<void> {
           meta_json: JSON.stringify(stripStoredCardMeta(cardMeta)),
           created_at: now,
         });
+        const pinkId = pinkSlots && keptSpinners.has(`${jobId}_${idx}`) ? `${jobId}_${idx}` : undefined;
+        await keepWaitPicture(request, cardId, paid?.slot, pinkId, pendingInline[idx]?.inline_block,
+          slots?.[idx]?.marker ?? retry?.body).catch(err => dbg('wait.picture.keep.fail', { message: String(err) }, 'warn'));
         completedSpinnerCards.set(idx,cardId);
         if (deferred?.committed && durableSpinners) await finishCompletedSpinners();
         successfulOutfitShots.set(idx, shot);
