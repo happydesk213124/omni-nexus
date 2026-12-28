@@ -190,9 +190,12 @@ if (N) {
     tagger?.text?.slice(0, 60) === onDisk.slice(0, 60),
     'the served tagger does not begin with the text in prompts/tagger.txt: ' + JSON.stringify([tagger?.text?.slice(0,60),onDisk.slice(0,60)]),
   );
-  // Whitespace collapsing only ever shortens, and never by much.
-  const ratio = (tagger?.text?.length ?? 0) / onDisk.length;
-  check(ratio > 0.95 && ratio <= 1, `served tagger is ${tagger?.text?.length} chars against ${onDisk.length} on disk`);
+  // The legacy pack's registration rule is upgraded before seeding the editor.
+  // Check the entire text so even a one-character change elsewhere fails.
+  const expectedTagger = onDisk.replace(/\x00/g, ' ').replace(/[ \t\f\v]+/g, ' ').replace(/\n{4,}/g, '\n\n\n').trim()
+    .replace('Filled characters must not appear in new_characters or repeat fixed appearance in shots.',
+      'For registered characters, omit fixed looks from shots and skip new_characters except to fill newly confirmed missing sizes.');
+  check(tagger?.text === expectedTagger, 'served tagger differs from the prompt pack after the registration rule update');
 
   // A write, a read-back, and an image round trip — enough to prove storage and
   // the router are wired, not just present.
