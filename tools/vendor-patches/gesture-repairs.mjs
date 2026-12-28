@@ -10,7 +10,7 @@ export function repairGestures(source) {
       if(!nxPhysical || !nxPhysical.held.size) {
         if(nxPhysical)nxPhysical.cancelled=true;
         cancelMobilePress();
-        nxPhysical={held:new Set(),starts:new Map(),cancelled:false,at:Date.now(),x:f.clientX,y:f.clientY,movement:0};
+        nxPhysical={held:new Set(),starts:new Map(),cancelled:false,at:f.nxDownAt??Date.now(),x:f.clientX,y:f.clientY,movement:0};
         // A double or triple tap is counted as each finger lands: a tap's own (slow, host-bound) resolve is cancelled
         // by the next tap before it is counted, so counting there lost the first taps and the gesture never fired.
         // A tap on the open 크게 보기 (the one that closes it, too) is no tap toward opening it again.

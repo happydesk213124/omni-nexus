@@ -1,6 +1,8 @@
 import { risuHost } from '../core/host';
 import { safeList } from '../core/util/safe-list';
 import { watchChatScreen } from './chat-screen-watch';
+import { listenChatSurface, type ChatRoute } from './chat-input-surface';
+import { onConfigChange } from './context';
 
 type Point = {clientX:number; clientY:number; button?:number; buttons?:number; pointerId?:number; type?:string};
 type Handler = (e:Point) => unknown;
@@ -36,9 +38,11 @@ export async function installHostInput(legacy:boolean):Promise<void> {
       stops.push(()=>sentinel.removeEventListener(type,id,true));
     }
     direct = true;
+    const offSettings=onConfigChange(()=>{if(surface)void enqueue(async()=>{await surface?.sync();});});
     Reflect.set(globalThis,'__OMNI_INPUT__',{chat:bindChat,listen:listenAt,press:pressAt,accept:acceptInput});
     await host.onUnload?.(async()=>{
       unsafe=true;
+      offSettings();
       stopScreen?.(); stopScreen=undefined;
       await enqueue(()=>mount(false,++generation));
       await combine(stops)(); await release(sentinel);
@@ -107,7 +111,9 @@ export async function pressAt(doc:SafeDocument,node:SafeElement,down:Handler,up:
 type Selector = string | (() => string);
 type ContentListener = (records:SafeClassArray<SafeMutationRecord> | null) => void | Promise<void>;
 const contentListeners = new Set<ContentListener>();
-interface Group {selector:Selector; mark:string; bind:Binder; rows:Map<SafeElement,{stop:Stop;id:string}>}
+interface Group {selector:Selector; mark:string; bind:Binder; rows:Map<SafeElement,{stop:Stop;id:string}>;route?:ChatRoute}
+let surface:Awaited<ReturnType<typeof listenChatSurface>>|undefined;
+export const sharedChatInput=()=>!!surface;
 const groups = new Set<Group>();
 let serial=0, generation=0, nodeId=0, lastChange=0;
 const instance=Date.now().toString(36);
@@ -142,7 +148,7 @@ async function clear(group:Group,prune=false) {
   }
 }
 async function scan() {
-  if (!root || unsafe) return;
+  if (!root || unsafe || surface) return;
   const screen=root, epoch=generation;
   const prefix=instance+'-'+epoch+'-';
   const pending = [...groups].flatMap(group => {
@@ -189,6 +195,7 @@ function changed() {
 async function mount(present:boolean,epoch:number) {
   if(epoch!==generation)return;
   clearTimeout(scanTimer);scanTimer=undefined;clearTimeout(sweepTimer);sweepTimer=undefined;
+  if(surface){const previous=surface;surface=undefined;await previous.stop();}
   if(observer) {
     try { await Reflect.get(observer,'disconnect').call(observer); } catch { /* disposed */ }
     await release(observer);observer=undefined;
@@ -201,6 +208,15 @@ async function mount(present:boolean,epoch:number) {
   if(!doc || !host?.createMutationObserver)return;
   try { root=await doc.querySelector('.default-chat-screen'); } finally {await release(doc);}
   if(!root)return;
+  // Only newest-first chat screens support positional lookup after a fast
+  // touch. Other layouts retain the exact element listeners.
+  if(direct && await root.matches('.flex-col-reverse,:has(> .flex-col-reverse)').catch(()=>false)){
+    try {
+      surface=await listenChatSurface(root,groups,listenAt,release);
+      for(const fn of contentListeners)void Promise.resolve(fn(null)).catch(quiet);
+      return;
+    }catch(error){quiet(error);}
+  }
   observer=await host.createMutationObserver(records=>{
     if(epoch!==generation){void release(records);return;}
     if(groups.size)changed();
@@ -243,7 +259,7 @@ function stopIfUnused() {
 export function watchChatContent(fn:ContentListener):Stop {
   contentListeners.add(fn);
   watchScreen();
-  if(root)void root.setAttribute('x-omnitts-watched',instance).catch(quiet);
+  if(root && !surface)void root.setAttribute('x-omnitts-watched',instance).catch(quiet);
   return async()=>{
     contentListeners.delete(fn);
     if(!contentListeners.size && root)await root.setAttribute('x-omnitts-watched','0').catch(quiet);
@@ -251,16 +267,16 @@ export function watchChatContent(fn:ContentListener):Stop {
     await work;
   };
 }
-export function refreshChatButtons():void { if(root && groups.size)void enqueue(scan); }
+export function refreshChatButtons():void { if(root && groups.size)void enqueue(async()=>surface?surface.sync():scan()); }
 
-export function bindChat(selector:Selector,bind:Binder,mark='x-omni-bind-'+(++serial)):Stop {
-  const group:Group={selector,mark,bind,rows:new Map()};
+export function bindChat(selector:Selector,bind:Binder,mark='x-omni-bind-'+(++serial),route?:ChatRoute):Stop {
+  const group:Group={selector,mark,bind,rows:new Map(),route};
   groups.add(group);
   watchScreen();
   refreshChatButtons();
   return async()=>{
     if(!groups.delete(group))return;
     stopIfUnused();
-    await enqueue(()=>clear(group));
+    await enqueue(async()=>{await clear(group);await surface?.sync();});
   };
 }

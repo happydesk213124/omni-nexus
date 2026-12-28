@@ -126,16 +126,16 @@ export function installWaitTaps(): void {
    * first tap is only remembered (where, when); a second one near it in time and place is the one that looks, and
    * two taps that close together are on the same slot (a slot is far larger than TAP_SLOP_PX).
    */
-  let last: { x: number; y: number; at: number; node?:SafeElement } | null = null, ignoreClickUntil = 0;
-  const tap = async (event: HostPoint, node?:SafeElement) => {
+  let last: { x: number; y: number; at: number; node?:SafeElement|string } | null = null, ignoreClickUntil = 0;
+  const tap = async (event: HostPoint, node?:SafeElement, resolved?:{id:string;index:number}, now=Date.now()) => {
     if (busy || Date.now() < ignoreClickUntil) return;
-    const now = Date.now(), first = last;
-    if (!first || first.node !== node || now - first.at > DOUBLE_TAP_MS || Math.hypot(event.clientX - first.x, event.clientY - first.y) > TAP_SLOP_PX) {
-      last = { x: event.clientX, y: event.clientY, at: now, node };
+    const first = last, key = resolved ? resolved.index+':'+resolved.id : node;
+    if (!first || first.node !== key || Math.abs(now - first.at) > DOUBLE_TAP_MS || Math.hypot(event.clientX - first.x, event.clientY - first.y) > TAP_SLOP_PX) {
+      last = { x: event.clientX, y: event.clientY, at: now, node:key };
       return;
     }
     last = null;
-    const focused = node ? await slotOf(node) : await focusedSlot();
+    const focused = resolved ?? (node ? await slotOf(node) : await focusedSlot());
     const slot = focused !== undefined ? focused : focusTaps() ? null : await slotAt(event);
     if (!slot) return;
     busy = true;
@@ -155,9 +155,8 @@ export function installWaitTaps(): void {
    * or a scroll (the pointer is cancelled) before then is an ordinary tap.
    */
   let press: { timer?: ReturnType<typeof setTimeout>; fired: boolean; shown: boolean } | null = null;
-  const down = (event: HostPoint, node?:SafeElement) => {
+  const down = (event: HostPoint, node?:SafeElement, at=Date.now()) => {
     if (busy || (event.button ?? 0) !== 0 || replyStreaming()) return;
-    const at = Date.now();
     const held: { timer?: ReturnType<typeof setTimeout>; fired: boolean; shown: boolean } = { fired: false, shown: false };
     press = held;
     // Nothing is asked of the page until the finger has stayed: a tap or a scroll is gone by then.
@@ -173,7 +172,7 @@ export function installWaitTaps(): void {
         held.fired = true; ignoreClickUntil = Date.now() + 1000;
         void makeAll(slot).catch(error => { void say({ title: '분홍 칸을 그리지 못했어요', detail: String((error as Error)?.message || error), tone: 'error' }, 6000); });
       }, Math.max(0, LONG_PRESS_MS - (Date.now() - at)));
-    })().catch(error => dbg('wait.press', { message: String(error) }, 'warn')); }, PRESS_LOOK_MS);
+    })().catch(error => dbg('wait.press', { message: String(error) }, 'warn')); }, Math.max(0,PRESS_LOOK_MS-(Date.now()-at)));
   };
   const lift = () => {
     const held = press; press = null;
@@ -211,6 +210,19 @@ export function installWaitTaps(): void {
           const click=await listenAt(node,'click',e=>{if(!underViewer(e))return tap(e,node);});
           const press=await pressAt(doc!,node,e=>{if(!underViewer(e))down(e,node);},lift,lift);
           return async()=>{await Promise.all([click(),press()]);};
+        },undefined,{
+          async click(node,e){
+            if(underViewer(e))return;
+            const slot=await slotOf(node);
+            if(slot)await tap(e,undefined,slot,e.nxDownAt);
+          },
+          async press(node,e,end){
+            if(underViewer(e))return;
+            down(e,node,e.nxDownAt);
+            const held=press;
+            await end;
+            if(held && press===held)lift();
+          }
         });
         return;
       }

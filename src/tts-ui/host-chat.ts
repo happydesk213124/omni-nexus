@@ -8,7 +8,7 @@ import { uuid } from '../core/util/text';
 import { sleep } from '../core/util/async';
 import { ttsData, subscribeTts } from '../storage/tts-store';
 import { omniTts, type TtsRequest } from '../services/tts-runtime';
-import { currentTtsContext, noteChatChanged, replyStreamingNow, streamProgress, type TtsChatContext } from '../services/tts-context';
+import { currentTtsContext, noteChatChanged, onStreamLine, replyStreamingNow, streamProgress, type TtsChatContext } from '../services/tts-context';
 import { addChatOutputListener, removeChatOutputListener } from '../services/chat-output';
 import { parseTtsMessage, compactHash, cueLineKey, isSoundSegment, type TtsSoundCues } from '../domain/tts/segment';
 import { soundData, soundReady, subscribeSound } from '../storage/sound-store';
@@ -27,7 +27,7 @@ import { BUTTON_NUMBER } from '../domain/inray-display';
 import { illustrationTtsRequests } from '../services/tts-illustration';
 import { onHostScreenChange, omniWindowUp, chatCovered, focusTaps, noteFocusTap, onViewerUncovered, viewerCovering } from '../services/viewer-presence';
 import { chatChanges } from './chat-changes';
-import { bindChat, directInput, listenAt, watchChatContent, refreshChatButtons } from '../services/host-input';
+import { bindChat, directInput, sharedChatInput, listenAt, watchChatContent, refreshChatButtons } from '../services/host-input';
 import { safeArray, hitHost, hostAttributes, releaseHost, type HostPoint } from './host-utils';
 import { withTtsAudio } from './activation';
 import { installTtsViewer } from './host-viewer';
@@ -78,8 +78,8 @@ let installed = false;
  * It was watched from every start, whatever the switches: a mutation watcher over the whole chat screen (Risu wraps
  * every node of every change for it, and a streaming reply changes with each chunk), listeners for every click,
  * scroll, mouseover and pointer move on the page, the TTS window with its own listeners and timers, all to find
- * each time that nothing was switched on. With both off none of it is there; switching one on puts it up (and
- * scans the chat, as a start did), switching both off takes it all down.
+ * each time that nothing was switched on. The standard chat now uses one
+ * input surface. Only compatibility layouts need the old content observer.
  */
 export async function installTtsHost(): Promise<void> {
   if (installed) return;
@@ -206,7 +206,7 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
     });
     return stateTail;
   };
-  const bootstrap=()=>{if(bootAttempts<8)schedule(Math.min(5000,400*2**bootAttempts++));};
+  const bootstrap=()=>{if(!sharedChatInput()&&bootAttempts<8)schedule(Math.min(5000,400*2**bootAttempts++));};
   // BGM·효과음 buttons work with TTS switched off, so the chat is watched while either is on.
   const active=()=>dialogueOn()||soundOn();
   const allowed=()=>{const blocked=Reflect.get(globalThis,'__OMNI_TTS_HOST_BLOCKED__');return !disposed&&active()&&!(typeof blocked==='function'&&blocked());};
@@ -295,7 +295,17 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
   };
   // Reuse the chat while its watched screen stays mounted. Only a play/list request needs line geometry.
   let lastReply: { index: number; text: string; streaming: boolean } | undefined;
-  const openChat = (): Promise<TtsChatContext> => currentTtsContext({ chatOnly: true, settled: true });
+  const openChat = async (): Promise<TtsChatContext> => {
+    const context=await currentTtsContext({ chatOnly: true, settled: true });
+    if(sharedChatInput() && context.scope!==lastScope){
+      if(lastScope)popup.reset();
+      lastScope=context.scope;lastPrefetch='';lastReply=undefined;
+      anchored.clear();places.clear();deadPlaces=[];scannedScope=context.scope;
+      omniTts.setContext(context);
+      await syncState();
+    }
+    return context;
+  };
   const scanOnce = async (incremental: boolean, findReading: boolean) => {
     try {
       if (disposed || !active()) return;
@@ -309,14 +319,15 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
       // The reply being written: only its finished lines may be voiced ahead.
       const streamingIndex = context.chat.isStreaming === true ? context.messages.length - 1 : -1;
       streamShown = streamingIndex >= 0;
-      const partial = incremental && scannedScope === context.scope;
+      const lazy=sharedChatInput();
+      const partial = incremental && (lazy || scannedScope === context.scope);
       if (liveIndex !== streamingIndex) {
         changes.include(liveIndex);
         liveIndex = streamingIndex;
         await changeStreamSurface();
       }
       if (streamShown) changes.include(streamingIndex);
-      const selector = changes.take(!partial);
+      const selector = changes.take(!partial,lazy);
       const height = findReading ? await doc.clientHeight() : 0;
       const touched = new Set<number>();
       const nextPlaces = new Map<string,Place>(), nextDead: Place[] = [];
@@ -336,7 +347,7 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
             const index = chatIndexOf(html);
             if (Number.isInteger(index)) { touched.add(index); anchored.delete(index); }
           }
-          if (!markup || !streamShown || chatIndexOf(html) !== streamingIndex) await changes.stamp(chat);
+          if (!lazy && (!markup || !streamShown || chatIndexOf(html) !== streamingIndex)) await changes.stamp(chat);
           let lineNumbers = markup && voiced ? ttsAnchorNumbers(html) : [], soundMarks = markup && sounding ? soundAnchors(html) : [];
           // The reply being written, every button of it numbered: all there is to know of them is in its markup.
           const told = markup && chatIndexOf(html) === streamingIndex && numberedAll([...lineNumbers, ...soundMarks.map(mark => mark.n)]);
@@ -358,7 +369,7 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
           // The reply being written is drawn again with every chunk: a node of it bound now is gone before the next
           // scan, and each scan bound them all again (two calls a button, a second apart, for as long as it streamed).
           // Its buttons are known by number alone: a tap finds its line so (numberedRow), the line read is lit so.
-          const unbound = counted && index === streamingIndex;
+          const unbound = counted && (lazy || index === streamingIndex);
           if (index === streamingIndex) streamNumbered = unbound;
           const placed = (request: TtsRequest | undefined, n: string) => { if (request && n) nextPlaces.set(placeKey(request.messageId, request.segment.id), { message: index, n }); };
           // Sound buttons pair with the message's cues in order, each kind on its own.
@@ -437,13 +448,18 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
       if (cues.length) omniSound.prefetchBgmForTags(cues.map(r => ({ tags: r.segment.tags!, scene: r.segment.context || '' })));
       // A picture's button has no number: one drawn while the reply streams is found by the scan a tap on it asks for.
       const pictures = ':is([data-omnitts-image] [data-omnitts-play],[x-omnitts-image] [x-omnitts-play])';
-      if (!partial || !streamShown || pictureDue) {
+      if (!lazy && (pictureDue || !partial || !streamShown)) {
         pictureDue = false;
         for (const node of await safeArray(await doc.querySelectorAll(pictures + (partial ? ':not([x-omnitts-bound])' : '')))) live.add(await bind(node, true));
       }
       for (const [key,b] of bindings) {
         if (live.has(key)) continue;
-        if (partial && !touched.has(b.message)) {
+        if(lazy && b.illustration){
+          // The cast chips were created on demand. Keep their callbacks
+          // across list refreshes while their own picture remains mounted.
+          if(await b.node.matches('.default-chat-screen *').catch(()=>false))continue;
+        }
+        else if (partial && !touched.has(b.message)) {
           if (!b.illustration || streamShown || await b.node.matches('body *').catch(()=>false)) continue;
         }
         await releaseHost(b.node);
@@ -464,7 +480,7 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
               readingList = requests(context, index);
             }
           } finally { await releaseHost(chat); }
-          bootstrap();
+          if(!lazy)bootstrap();
         } else { popup.chatVisible(true); bootAttempts = 8; }
         if (findReading && !disposed && ttsData().settings.enabled) omniTts.reading(readingList);
         scannedScope = context.scope;
@@ -511,7 +527,7 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
     })();
     return scanTask;
   };
-  const refreshReading = () => { readingDue = true; return requestScan(); };
+  const refreshReading = () => { if(sharedChatInput())noteChatChanged(); readingDue = true; return requestScan(); };
   // While either floating viewer is dragged no scan runs; it waits for the drop.
   const dragging = () => Reflect.get(globalThis,'__OMNI_VIEWER_DRAGGING__') === true;
   // Nor while a scroll hold is putting the view back: a scan reads every message on
@@ -531,9 +547,14 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
   };
   // The shared observer also connects direct input. While the host supplies the stream
   // text, intermediate chunks need neither mutation records nor a scan of the old replies.
+  const stopLine=onStreamLine(()=>{
+    if(!sharedChatInput() || disposed || !ttsData().settings.enabled || !ttsData().settings.prefetch)return;
+    if(streamProgress()!==scannedProgress)schedule(STREAM_LINE_MS,true);
+  });
   const stopChanges = watchChatContent(async records => {
     if (disposed) return;
     noteChatChanged();
+    if(sharedChatInput()){popup.chatVisible(true);return;}
     if (!records) { if (scannedScope) schedule(0); return; }
     if (replyStreamingNow()) {
       if (!streamShown || streamProgress() !== scannedProgress) schedule(STREAM_LINE_MS, true);
@@ -596,11 +617,21 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
    */
   const numberedRow=async(n:string,find:()=>Promise<SafeElement|null>):Promise<Row|null|undefined>=>{
     const chat=await find();if(!chat)return undefined;
-    let html='';try{html=await chat.getOuterHTML();}finally{await releaseHost(chat);}
+    let html='';
+    try {
+      html=await chat.getOuterHTML();
+      // A fold may have changed since the list was opened. Rebuild only
+      // this message using the normal visibility checks before continuing.
+      if(sharedChatInput() && /<details\b/i.test(html)){
+        await changes.touch(chat);
+        await requestScan(true);
+      }
+    }finally{await releaseHost(chat);}
     const index=chatIndexOf(html);if(!Number.isInteger(index))return undefined;
     const lineNumbers=ttsAnchorNumbers(html),sounds=soundAnchors(html);
     if(!numberedAll([...lineNumbers,...sounds.map(mark=>mark.n)]))return undefined;
     const list=requests(await openChat(),index),key=`n${index}:${n}`;
+    if(sharedChatInput() && !/<details\b/i.test(html))anchored.delete(index);
     const sound=sounds.findIndex(mark=>mark.n===n);
     if(sound>=0){
       const kind=sounds[sound]!.kind,request=list.filter(r=>r.segment.kind===kind)[sounds.slice(0,sound).filter(mark=>mark.kind===kind).length];
@@ -693,7 +724,18 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
     const epoch=++inputEpoch;
     let key=await node.getAttribute('x-omnitts-bound');
     let row:Row|null|undefined=key?rowOf(key):undefined;
-    if(!key || !bindings.has(key)){
+    if(sharedChatInput() && await node.matches('[data-omnitts-play],[x-omnitts-play]')){
+      // Retain only the clicked illustration, not every image in the history.
+      if(!row){
+        const bar=await node.getParent();
+        try{
+          const control=await bar?.querySelector('[data-omnitts-play],[x-omnitts-play]');
+          if(!control)return;
+          key=await bind(control,true);
+          row=rowOf(key);
+        }finally{await releaseHost(bar);}
+      }
+    }else if(sharedChatInput() || !key || !bindings.has(key)){
       const n=(await hostAttributes(node))[BUTTON_NUMBER];
       if(n && isButtonNumber(n))row=await numberedRow(n,async()=>{
         let parent=await node.getParent();
@@ -722,8 +764,13 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
     if (liveIndex < 0) return replyStreamingNow() ? '' : controls;
     return ':is(' + controls + '):not(' + liveRow() + ' *)';
   };
-  const stopDirect = directInput() ? bindChat(stableControls,
-    node => listenAt(node,'click',e=>directPlay(node,e).catch(report)), 'x-omnitts-click') : undefined;
+  const playAt=async(node:SafeElement,e:HostPoint,hover=false)=>{
+    // A row may have been recycled or edited without a mutation callback.
+    noteChatChanged();
+    await directPlay(node,e,hover).catch(report);
+  };
+  const stopDirect = directInput() ? bindChat(()=>sharedChatInput()?controls:stableControls(),
+    node => listenAt(node,'click',e=>directPlay(node,e).catch(report)), 'x-omnitts-click',{click:playAt}) : undefined;
 
   // A streamed line's button can be replaced on every token. Where the message is
   // the only child, its wrapper survives even a redraw of the entire message.
@@ -732,7 +779,7 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
     if (!directInput()) return;
     await stopStream?.();
     stopStream = undefined;
-    if (disposed) return;
+    if (disposed || sharedChatInput()) return;
     if (liveIndex < 0) { refreshChatButtons(); return; }
     const row = liveRow();
     const surface = ':has(> ' + row + ':only-child),' + row + ':not(:only-child),.default-chat-screen > ' + row + ':only-child';
@@ -768,7 +815,7 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
   const syncHover=():Promise<void>=>hoverTail=hoverTail.catch(()=>{}).then(async()=>{
     const wanted=!disposed&&ttsData().settings.enabled&&ttsData().settings.hoverPlay===true;
     if(directInput()){
-      if(wanted&&!stopHover)stopHover=bindChat('[data-omnitts-kind]',node=>listenAt(node,'pointerenter',e=>directPlay(node,e,true).catch(report)),'x-omnitts-hover');
+      if(wanted&&!stopHover)stopHover=bindChat('[data-omnitts-kind]',node=>listenAt(node,'pointerenter',e=>directPlay(node,e,true).catch(report)),'x-omnitts-hover',{hover:(n,e)=>playAt(n,e,true)});
       else if(!wanted&&stopHover){await stopHover();stopHover=undefined;}
       return;
     }
@@ -786,9 +833,9 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
     void syncVisibility().catch(error=>console.warn('OmniTTS button visibility',error));
     void syncHover().catch(()=>{});
     const key=linesKey();if(key===lastLinesKey)return;lastLinesKey=key;
-    lastPrefetch='';bootAttempts=0;schedule();
+    lastPrefetch='';bootAttempts=0;if(!sharedChatInput())schedule();
   });
-  const unsubscribeSound=subscribeSound(()=>{bootAttempts=0;schedule();});
+  const unsubscribeSound=subscribeSound(()=>{bootAttempts=0;if(!sharedChatInput())schedule();});
   let spoken: TtsRequest | undefined;
   const unsubscribeState=omniTts.subscribe(()=>{
     const playing = omniTts.player.status === 'playing' ? omniTts.current : undefined;
@@ -804,20 +851,22 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
     void syncState().catch(error=>console.warn('OmniTTS playing state',error));});
   // The viewer closed: the chat as it is now, and the line playing marked.
   const unsubscribeScreen = onHostScreenChange(() => {
-    if (popupEnabled() && !omniWindowUp()) { bootAttempts=0; schedule(0); }
+    if (popupEnabled() && !omniWindowUp()) { bootAttempts=0; if(!sharedChatInput())schedule(0); }
   });
-  const unsubscribeUncovered=onViewerUncovered(()=>{lastPrefetch='';if(behind){behind=false;schedule(0);}void syncState().catch(error=>console.warn('OmniTTS playing state',error));});
+  const unsubscribeUncovered=onViewerUncovered(()=>{lastPrefetch='';if(behind){behind=false;schedule(0,sharedChatInput());}void syncState().catch(error=>console.warn('OmniTTS playing state',error));});
   const seen = new Map<string,string>();
   const output: (arg:ChatOutputListenerArg)=>Promise<void> = async arg=>{
     // The reply is saved: the chat is read again, not the one held while it streamed (chat-output.ts lets that go
     // before anyone here is told).
     if (disposed || !active()) return;
+    const settings=ttsData().settings;
+    if(sharedChatInput() && !soundOn() && !(settings.enabled && (settings.autoReply || settings.prefetch)))return;
     try { const context=await openChat(); if (String(arg.char?.chaId)!==context.characterId || String(arg.chat?.id)!==context.chatId) return;
       const index=arg.messageIndex;
       changes.include(index);
       // A short reply may finish before the first stream scan set up a temporary listener.
       // There will then be no stream-to-saved transition to reconnect its buttons.
-      if (directInput() && liveIndex < 0) refreshChatButtons();
+      if (directInput() && !sharedChatInput() && liveIndex < 0) refreshChatButtons();
       let list=requests(context,index); if (!list.length) { schedule(200,true); return; }
       const key=JSON.stringify([context.scope,index]), signature=compactHash(String(context.messages[index]?.data || '')); if (seen.get(key)===signature) return; seen.set(key,signature); if (seen.size>100) seen.delete(seen.keys().next().value!);
       const s=ttsData().settings, reads=s.enabled&&s.autoReply;
@@ -859,7 +908,9 @@ async function mountTtsHost(host: NonNullable<ReturnType<typeof risuHost>>): Pro
     } finally { await releaseHost(screen); await releaseHost(found); }
   };
   await syncVisibility().catch(error=>console.warn('OmniTTS button visibility',error));
-  const viewer=await installTtsViewer(doc,revealInChat,refreshReading);flash=viewer.flash;await requestScan();
-  return async()=>{disposed=true;await stopStream?.();await stopDirect?.();popup.dispose();await syncNarrationRule().catch(()=>{});await dropMark().catch(()=>{});await syncHover().catch(()=>{});inputEpoch++;clearTimeout(timer);unsubscribe();unsubscribeSound();unsubscribeState();unsubscribeScreen();unsubscribeUncovered();omniTts.stop();await stopChanges();for(const e of events)await doc.removeEventListener(e.type,e.id,e.options);await removeChatOutputListener(output);for(const b of bindings.values()){await releaseHost(b.node);for(const c of b.chips){await c.stop?.();await releaseHost(c.node);}}bindings.clear();await viewer.dispose();
+  const viewer=await installTtsViewer(doc,revealInChat,refreshReading);flash=viewer.flash;
+  if(sharedChatInput())popup.chatVisible(true);
+  else await requestScan();
+  return async()=>{disposed=true;stopLine();await stopStream?.();await stopDirect?.();popup.dispose();await syncNarrationRule().catch(()=>{});await dropMark().catch(()=>{});await syncHover().catch(()=>{});inputEpoch++;clearTimeout(timer);unsubscribe();unsubscribeSound();unsubscribeState();unsubscribeScreen();unsubscribeUncovered();omniTts.stop();await stopChanges();for(const e of events)await doc.removeEventListener(e.type,e.id,e.options);await removeChatOutputListener(output);for(const b of bindings.values()){await releaseHost(b.node);for(const c of b.chips){await c.stop?.();await releaseHost(c.node);}}bindings.clear();await viewer.dispose();
     await releaseHost(doc);};
 }

@@ -6,16 +6,16 @@ import { chromium } from 'playwright';
 
 // The chat side of BGM·효과음 on the same restricted SafeDOM host as OmniTTS:
 // ♪ / ▶ buttons play, cues are rows of the viewer list, continuous reading plays them in place.
-test('chat ♪ / ▶ play their cue; the TTS list carries the cues and reading plays them in order', async () => {
+for (const shared of [false,true]) test((shared?'SafeDOM viewport ':'')+'chat ♪ / ▶ play their cue; the TTS list carries the cues and reading plays them in order', async () => {
   // The sound window standing on its own (the product docks it in the Omni deck instead), as the TTS host tests do.
-  const built = await build({ stdin: { contents: `import {installTtsHost} from './src/tts-ui/host-chat';import {ttsWindowAlone} from './src/tts-ui/host-viewer';ttsWindowAlone(true);import {TTS_MODULE_CSS} from './src/domain/tts/module';import {SOUND_MODULE_CSS} from './src/domain/sound/module';import {omniTts} from './src/services/tts-runtime';import {loadTtsData,ttsData,updateTtsSettings} from './src/storage/tts-store';import {omniSound} from './src/services/sound-runtime';import {loadSoundData,soundData,updateSoundSettings} from './src/storage/sound-store';Object.assign(window,{TTS_MODULE_CSS,SOUND_MODULE_CSS,installTtsHost,omniTts,loadTtsData,ttsData,updateTtsSettings,omniSound,loadSoundData,soundData,updateSoundSettings});`, resolveDir: process.cwd() }, bundle: true, write: false, format: 'iife' });
+  const built = await build({ stdin: { contents: `import {installHostInput} from './src/services/host-input';window.installHostInput=installHostInput;import {installTtsHost} from './src/tts-ui/host-chat';import {ttsWindowAlone} from './src/tts-ui/host-viewer';ttsWindowAlone(true);import {TTS_MODULE_CSS} from './src/domain/tts/module';import {SOUND_MODULE_CSS} from './src/domain/sound/module';import {omniTts} from './src/services/tts-runtime';import {loadTtsData,ttsData,updateTtsSettings} from './src/storage/tts-store';import {omniSound} from './src/services/sound-runtime';import {loadSoundData,soundData,updateSoundSettings} from './src/storage/sound-store';Object.assign(window,{TTS_MODULE_CSS,SOUND_MODULE_CSS,installTtsHost,omniTts,loadTtsData,ttsData,updateTtsSettings,omniSound,loadSoundData,soundData,updateSoundSettings});`, resolveDir: process.cwd() }, bundle: true, write: false, format: 'iife' });
   const browser = await chromium.launch({ headless: true, ...(process.platform === 'win32' ? { channel: 'msedge' } : {}) });
   try {
     const page = await browser.newPage(), errors = []; page.setDefaultTimeout(10000); page.on('pageerror', e => errors.push(e.message));
     await page.route('https://tts.test/', r => r.fulfill({ contentType: 'text/html', body: '<body></body>' })); await page.goto('https://tts.test/');
     await page.addScriptTag({ content: readFileSync('node_modules/dompurify/dist/purify.min.js', 'utf8') });
     const blockedSource = readFileSync('tools/vendor-patches/float-viewer.js', 'utf8').match(/globalThis\.__OMNI_TTS_HOST_BLOCKED__ = (.*);/)[1];
-    await page.evaluate(blockedSource => {
+    await page.evaluate(([blockedSource,shared]) => {
       window.hostScreenState = {}; window.__OMNI_TTS_HOST_BLOCKED__ = new Function('t', 'return ' + blockedSource)(window.hostScreenState);
       // An existing save with empty lists, not a first run (which starts with the examples).
       const saved = new Map([['omnisound.data', '{}']]), local = new Map(); window.fish = 0; window.log = [];
@@ -38,7 +38,7 @@ test('chat ♪ / ▶ play their cue; the TTS list carries the cues and reading p
         async clientHeight() { return this.node.clientHeight; }
         async clientWidth() { return this.node.clientWidth; }
         async getBoundingClientRect() { return this.node.getBoundingClientRect().toJSON(); }
-        async addEventListener(type, fn, options) { const cb = e => fn({ clientX: e.clientX, clientY: e.clientY, button: e.button, buttons: e.buttons, key: e.key }); document.addEventListener(type, cb, options); return crypto.randomUUID(); }
+        async addEventListener(type, fn, options) { const cb = e => fn({ clientX: e.clientX, clientY: e.clientY, button: e.button, buttons: e.buttons, key: e.key }); (shared?this.node:document).addEventListener(type, cb, options); return crypto.randomUUID(); }
         async removeEventListener() {}
         async createElement(tag) { return new Safe(document.createElement(tag)); }
       }
@@ -72,8 +72,15 @@ test('chat ♪ / ▶ play their cue; the TTS list carries the cues and reading p
         async play() { this.paused = false; if (!this.loop && !window.holdAudio) setTimeout(() => this.fire('ended'), 40); }
         pause() { this.paused = true; } load() {} removeAttribute() { this.src = ''; } };
       window.AudioContext = class { state = 'running'; destination = {}; currentTime = 0; async resume() {} createGain() { return { gain: { value: 1, setTargetAtTime() {}, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime() {} }, connect(n) { return n || this; } }; } createMediaElementSource() { return { connect(n) { return n; } }; } };
-    }, blockedSource);
+    }, [blockedSource,shared]);
     await page.addScriptTag({ content: built.outputFiles[0].text });
+    if(shared)await page.evaluate(async()=>{
+      document.querySelector('.default-chat-screen').classList.add('flex-col-reverse');
+      document.querySelector('[data-omni-bgm]').setAttribute('data-omni-n','b1');
+      document.querySelector('[data-omni-sfx]').setAttribute('data-omni-n','s1');
+      document.querySelectorAll('[data-omnitts-kind]').forEach((node,i)=>node.setAttribute('data-omni-n',node.dataset.omnittsKind[0]+(i+1)));
+      await window.installHostInput(false);
+    });
     await page.evaluate(async () => {
       const style = document.createElement('style'); style.textContent = window.TTS_MODULE_CSS + window.SOUND_MODULE_CSS.bgm + window.SOUND_MODULE_CSS.sfx; document.head.append(style);
       await window.loadTtsData(); const d = window.ttsData();
@@ -101,6 +108,22 @@ test('chat ♪ / ▶ play their cue; the TTS list carries the cues and reading p
       window.omniTts.subscribe(() => { const now = window.omniTts.player.status === 'playing' ? 'tts:' + window.omniTts.current?.segment.id : ''; if (now && now !== last) window.log.push(now); last = now; });
     });
     assert.deepEqual(await page.evaluate(() => [window.effectOnlyRule, window.effectOnlyOff]), [true, true], 'effect marks reach the TTS chat rules, and leave with effects off');
+    if(shared){
+      await page.evaluate(()=>{const row=document.querySelector('.risu-chat');row.replaceWith(row.cloneNode(true));});
+      await page.waitForTimeout(500);
+      assert.equal(await page.evaluate(()=>window.omniTts.list.length),0);
+      await page.locator('[data-omni-bgm]').click();
+      await page.waitForFunction(()=>window.log.includes('bgm:cafe'));
+      await page.evaluate(()=>{window.holdAudio=true;});
+      await page.locator('[data-omni-sfx]').click();
+      await page.waitForFunction(()=>window.omniTts.current?.segment.kind==='sfx'&&window.omniTts.player.status==='playing');
+      await page.evaluate(()=>window.omniTts.stop());
+      await page.locator('[data-tts-control="list"]').click();
+      await page.waitForFunction(()=>window.omniTts.list.length===4);
+      assert.deepEqual(await page.evaluate(()=>window.omniTts.list.map(r=>r.segment.kind)),['bgm','dialogue','sfx','dialogue']);
+      assert.deepEqual(errors,[]);
+      return;
+    }
     await page.waitForFunction(() => window.prepared?.includes('쾅'), undefined, { timeout: 5000 });
     // The track a [[bgm:…]] cue on screen would play is fetched ahead, before reading reaches it.
     await page.waitForFunction(() => window.prefetched.includes('cafe'), undefined, { timeout: 5000 });

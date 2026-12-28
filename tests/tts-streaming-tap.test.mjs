@@ -10,7 +10,8 @@ import { chromium } from 'playwright';
  * at the next chunk. The buttons carry the number Risu counts for them: a tap reads its own message alone, and the
  * line read is lit by one rule outside the chat that names it by message and number.
  */
-for (const direct of [true, false]) test((direct ? 'element' : 'legacy')+' SafeDOM: a streaming click reads only its reply and keeps the playing line lit across redraws', { timeout: 90000 }, async () => {
+for (const mode of ['element','legacy','surface']) test(mode+' SafeDOM: a streaming click reads only its reply and keeps the playing line lit across redraws', { timeout: 90000 }, async () => {
+  const direct=mode!=='legacy';
   const built = await build({ stdin: { contents: `import {installHostInput} from './src/services/host-input';window.installHostInput=installHostInput;import {installTtsHost} from './src/tts-ui/host-chat';import {omniTts} from './src/services/tts-runtime';import {loadTtsData,ttsData,updateTtsSettings} from './src/storage/tts-store';import {noteStreamText} from './src/services/tts-context';import {TTS_MODULE_CSS} from './src/domain/tts/module';Object.assign(window,{installTtsHost,omniTts,loadTtsData,ttsData,updateTtsSettings,noteStreamText,TTS_MODULE_CSS});`, resolveDir: process.cwd() }, bundle: true, write: false, format: 'iife' });
   const browser = await chromium.launch({ headless: true, ...(process.platform === 'win32' ? { channel: 'msedge' } : {}) });
   try {
@@ -43,7 +44,7 @@ for (const direct of [true, false]) test((direct ? 'element' : 'legacy')+' SafeD
         async clientHeight(){return this.node.clientHeight;}
         async clientWidth(){return this.node.clientWidth;}
         async getBoundingClientRect(){this.ask();return this.node.getBoundingClientRect().toJSON();}
-        async addEventListener(type,fn,options){if(!['click','pointerenter','pointerdown','pointermove','pointerup','pointercancel','mouseover','keydown','scroll'].includes(type))throw Error('Unsupported host event '+type);const id=hostUUID();const cb=e=>fn({clientX:e.clientX,clientY:e.clientY,button:e.button,buttons:e.buttons,key:e.key});this.listeners.set(id,[type,cb,options]);if(type==='click'&&this.node.closest('#live')&&this.node.matches('[data-omnitts-kind]'))window.lineClicks++;
+        async addEventListener(type,fn,options){if(!['click','pointerenter','pointerleave','pointerover','pointerdown','pointermove','pointerup','pointercancel','mouseover','keydown','scroll'].includes(type))throw Error('Unsupported host event '+type);const id=hostUUID();const cb=e=>fn({clientX:e.clientX,clientY:e.clientY,button:e.button,buttons:e.buttons,key:e.key});this.listeners.set(id,[type,cb,options]);if(type==='click'&&this.node.closest('#live')&&this.node.matches('[data-omnitts-kind]'))window.lineClicks++;
           (direct?this.node:document).addEventListener(type,cb,options);return id;}
         async removeEventListener(type,id){const x=this.listeners.get(id);if(x){(direct?this.node:document).removeEventListener(type,x[1],x[2]);this.listeners.delete(id);}}
         async createElement(tag){if(!['div','button','style'].includes(tag))throw Error('Unsupported host element '+tag);return new Safe(document.createElement(tag));}
@@ -72,6 +73,11 @@ for (const direct of [true, false]) test((direct ? 'element' : 'legacy')+' SafeD
     }, [blockedSource,direct]);
     await page.evaluate(() => { window.crypto.randomUUID = undefined; });
     await page.addScriptTag({ content: built.outputFiles[0].text });
+    if(mode==='surface')await page.evaluate(()=>{
+      const screen=document.querySelector('.default-chat-screen');
+      screen.classList.add('flex-col-reverse');
+      screen.style.cssText='height:340px;overflow:auto;display:flex;flex-direction:column-reverse';
+    });
     if(direct)await page.evaluate(()=>window.installHostInput(false));
     await page.evaluate(async () => {
       window.moduleStyle.textContent = window.TTS_MODULE_CSS;
@@ -87,6 +93,26 @@ for (const direct of [true, false]) test((direct ? 'element' : 'legacy')+' SafeD
     const current = () => page.evaluate(() => window.omniTts.current?.segment.text || '');
     const lit = n => page.evaluate(n => { const node = document.querySelector(`#live [data-omni-n="${n}"]`); const style = getComputedStyle(node); return [style.backgroundColor, style.animationName, getComputedStyle(node, '::before').animationName, node.getAttribute('x-omnitts-state')]; }, n);
 
+    if(mode==='surface'){
+      await page.waitForTimeout(400);
+      assert.equal(await page.evaluate(()=>window.contents),0,'no message observer');
+      assert.equal(await reads(),0,'no startup reading list');
+      await page.evaluate(()=>{const old=document.querySelector('#old');old.innerHTML=old.innerHTML;});
+      await page.waitForTimeout(400);
+      assert.equal(await reads(),0,'no scanning recycled replies');
+      await chunk('미야: "첫 줄이야"\n리나는 고개를 끄덕였다.\n하나: "둘째 줄"\n');
+      await page.waitForTimeout(400);
+      assert.equal(await reads(),0,'no stream scan with prefetch off');
+      await page.locator('#live [data-omni-n="d2"]').click();
+      await page.waitForFunction(()=>window.omniTts.current?.segment.text?.includes('둘째 줄'));
+      assert.ok(await reads()<=2,'only the button and its own message');
+      await chunk('미야: "새 줄"\n');
+      await page.locator('#live [data-omni-n="d3"]').click();
+      await page.waitForFunction(()=>window.omniTts.current?.segment.text?.includes('새 줄'));
+      assert.equal(await page.evaluate(()=>window.lineClicks),0);
+      assert.deepEqual(errors,[]);
+      return;
+    }
     await page.waitForFunction(() => document.querySelectorAll('#old [x-omnitts-bound]').length === 12);
     await chunk('미야: "첫 줄이야"\n리나는 고개를 끄덕였다.\n하나: "둘째 줄"\n미야는 ');
     // Only the container is held during streaming, even if streaming began after loading the chat.

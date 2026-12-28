@@ -47,13 +47,20 @@ const SETTLED_MS = 60_000;
 let settled: { host: unknown; context: TtsChatContext; charIndex: number; chatIndex: number; at: number } | null = null, chatSeq = 0;
 /** The open chat changed, or may have: the next read is of Risu, not the one kept. */
 export function noteChatChanged(): void { chatSeq++; settled = null; }
+const lineListeners = new Set<()=>void>();
+export function onStreamLine(fn:()=>void):()=>void {
+  lineListeners.add(fn);
+  return ()=>{lineListeners.delete(fn);};
+}
 /** A chunk of the reply streaming in (the frozen UI's output script hands each one here). */
 export function noteStreamText(text: string): void {
+  const before=streamProgress();
   noteChatChanged();
   const now = Date.now();
   // A chunk after a pause (or after the end) starts another reply: a read held from the last one is not this one's.
   if (now - streamAt > STREAM_NEW_MS) { streamFrom = now; held = null; }
   streamText = String(text ?? ''); streamAt = now;
+  if(lineListeners.size && before!==streamProgress())for(const fn of lineListeners)fn();
 }
 /** The reply ended (Risu's output event): what is read next is the saved chat. */
 export function streamEnded(): void { streamAt = 0; held = null; noteChatChanged(); }

@@ -9,11 +9,19 @@ test('SafeDOM direct input ignores blank clicks, survives replacement and isolat
     window.installHostInput=installHostInput;`,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'});
   const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
   const errors=[];
-  async function open(legacy=false,broken=false) {
-    const page=await browser.newPage();
+  async function open(legacy=false,broken=false,shared=false,touch=false) {
+    const page=await browser.newPage({hasTouch:touch,isMobile:touch});
     page.setDefaultTimeout(5000);
     page.on('pageerror',e=>errors.push(e.message));
     await page.setContent('<main><div class="default-chat-screen" style="height:300px"><div id="rows"><button data-omni-action="tag">tag</button><div data-inlay-inline-shot="42"><div class="inray-clip"><div class="inray-image-plane">image</div><button data-inray-fav="42">fav</button><button data-inray-del="42">delete</button><button data-inray-fs="42">open</button><button data-inray-refresh="42">reroll</button><button data-inray-history="pin">pin</button></div></div></div></div></main>');
+    if(shared)await page.evaluate(()=>{
+      const screen=document.querySelector('.default-chat-screen');
+      screen.classList.add('flex-col-reverse');
+      screen.style.overflow='auto';
+      const rows=document.querySelector('#rows');
+      rows.className='flex-col-reverse';
+      rows.innerHTML='<article class="risu-chat" data-chat-index="3">'+rows.innerHTML+'</article>';
+    });
     await page.addScriptTag({content:built.outputFiles[0].text});
     await page.evaluate(async({legacy,broken,source})=>{
       window.calls=[];window.wired=new WeakSet();window.stats={cb:0,read:0,active:0};
@@ -47,7 +55,7 @@ test('SafeDOM direct input ignores blank clicks, survives replacement and isolat
       window.stop=new Function(source+';return nxBindChatControls')()(window.__OMNI_INPUT__,doc,
         ev=>calls.push(ev.nxKind),()=>calls.push('up'),()=>calls.push('cancel'));
     },{legacy,broken,source:readFileSync('tools/vendor-patches/direct-input.js','utf8')});
-    if(!legacy)await page.waitForFunction(()=>stats.active>=12);
+    if(!legacy)await page.waitForFunction(n=>stats.active>=n,shared?8:12);
     return page;
   }
   try{
@@ -82,6 +90,39 @@ test('SafeDOM direct input ignores blank clicks, survives replacement and isolat
     assert.deepEqual(await unsafe.evaluate(()=>calls),[],'never run delete, reroll or favorite on unrelated clicks');
     const compat=await open(true,true);
     assert.equal(await compat.evaluate(()=>typeof window.__OMNI_INPUT__),'undefined');
+    for(const touch of [false,true]){
+      const surface=await open(false,false,true,touch);
+      const snapshot=await surface.evaluate(()=>({...stats}));
+      await surface.evaluate(()=>{
+        const rows=document.querySelector('#rows');
+        const copy=rows.firstElementChild.cloneNode(true);
+        for(let i=0;i<150;i++)rows.append(copy.cloneNode(true));
+        rows.firstElementChild.replaceWith(copy.cloneNode(true));
+        document.querySelector('article button').textContent='new';
+      });
+      await surface.mouse.move(12,55);
+      await surface.mouse.wheel(0,360);
+      await surface.waitForTimeout(1350);
+      assert.deepEqual(await surface.evaluate(()=>stats),snapshot,'history insert, replacement, wheel and idle cause no button reads or listeners');
+      const row=surface.locator('article').first();
+      await row.scrollIntoViewIfNeeded();
+      const hit=async name=>{const button=row.getByText(name,{exact:true});if(touch)await button.tap();else await button.click();};
+      for(const name of ['new','fav','open','reroll','pin','image','image'])await hit(name);
+      await surface.waitForFunction(()=>calls.length>=11);
+      assert.deepEqual(await surface.evaluate(()=>calls),['tag','fav','fs','up','refresh','up','history','image','up','image','up']);
+      await surface.evaluate(()=>{calls.length=0;});
+      const area=await row.getByText('image',{exact:true}).boundingBox();
+      await surface.mouse.move(area.x+10,area.y+5);
+      await surface.mouse.down();
+      await surface.waitForFunction(()=>calls[0]==='image');
+      await surface.mouse.up();
+      await surface.waitForFunction(()=>calls[1]==='up');
+      await surface.evaluate(()=>{const n=document.querySelector('.inray-image-plane'); for(const type of ['pointerdown','pointercancel'])n.dispatchEvent(new PointerEvent(type,{bubbles:true}));});
+      await surface.waitForTimeout(160);
+      assert.deepEqual(await surface.evaluate(()=>calls),['image','up']);
+      await surface.evaluate(async()=>{await stop();await shutdown();});
+      assert.equal(await surface.evaluate(()=>stats.active),0);
+    }
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });

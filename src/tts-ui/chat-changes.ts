@@ -56,11 +56,11 @@ export function chatChanges() {
       }
       return lost;
     },
-    take(all: boolean): string {
+    take(all: boolean, targeted=false): string {
       const mark = '[' + dirty + '="' + id + '-' + batch++ + '"]';
       const extra = [...pending].map(i => row + '[data-chat-index="' + i + '"]');
       pending.clear();
-      return all ? row : [row + ':not([' + seen + '="' + id + '"])',row + mark,row + ':has(' + mark + ')', ...extra].join(',');
+      return all ? row : [...(targeted?[]:[row + ':not([' + seen + '="' + id + '"])']),row + mark,row + ':has(' + mark + ')', ...extra].join(',');
     },
   };
 }
