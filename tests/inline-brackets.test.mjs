@@ -178,3 +178,18 @@ test('inline, helper and parked spinners follow illustration and comic sizes ind
     }
   }
 });
+
+test('comic spinner follows the shot, even when comic_page has a conflicting aspect',()=>{
+  const at={mode:'editdisplay',index:2,role:'char'};
+  const rules=[...api.inlineShotDisplayScripts(),...api.waitBlockDisplayScripts(),...api.tokenGuardScripts()].map(api.moduleRule);
+  const comic_page={aspect:'landscape',cuts:[{action:'look at "her" {umbrella}'}]};
+  for(const [data,size] of [
+    [{kind:'comic',aspect:'portrait',comic_page},'832/1216'],
+    [{kind:'comic',comic_page,aspect:'square'},'1024/1024'],
+    [{kind:'comic',comic_page},'832/1216'],
+    [{kind:'comic',comic_page:{aspect:'square'},aspect:'landscape'},'1216/832'],
+  ]) for(const slot of ['inx1','inxw1']){
+    const text='[['+slot+']]'+JSON.stringify(data)+'[[/'+slot+']]';
+    assert.equal(frame(runRules(text,rules,at)),size,text);
+  }
+});

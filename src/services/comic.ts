@@ -122,7 +122,7 @@ export async function fillComicPagesForShots(args: {
     return [
       `shot_index: ${i}`,
       `line: ${shot.line ?? ''}–${shot.comic_line_end ?? shot.line ?? ''}`,
-      `aspect: ${resolveShotAspect(shot.aspect)} (locked by the first tagger — copy this, do not change it)`,
+      `aspect: ${resolveShotAspect(shot.aspect)} (for framing only)`,
       `cast: ${names.join(', ') || '(none)'}`,
       `prev_location: ${cleanText(shot.location, 800) || '(none)'}`,
       rosterBlock(names, roster, (args.wearPreview?.[i] ?? shot).characters || []),

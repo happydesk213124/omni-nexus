@@ -12,6 +12,7 @@
  * carry prompt text as plaintext JSON — see `prompt-codec.ts`.
  */
 
+import { comicPageLine } from '../domain/comic/page-prompt';
 import { cleanText } from '../core/util/text';
 import { PROMPT_FALLBACKS } from './defaults';
 import { decodePromptPack } from './prompt-codec';
@@ -26,6 +27,7 @@ export function promptText(key: string): string {
   const injected = cleanText(externalPrompts()[key]);
   // Older private prompt packs predate size-only updates. Patch only the shipped
   // wording here, before seeding, never a user's stored prompt.
+  if (injected && key === 'comic') return injected.split('\n').map(comicPageLine).join('\n');
   if (injected && key === 'tagger') return injected.replace(
     'Filled characters must not appear in new_characters or repeat fixed appearance in shots.',
     'For registered characters, omit fixed looks from shots and skip new_characters except to fill newly confirmed missing sizes.');

@@ -38,3 +38,19 @@ test('a line the user rewrote goes as written, and CRLF text is read the same', 
   assert.match(out, /my own <Status> block/, 'an edited line is the user\'s');
   assert.match(out, /wear_state: as for shot characters/, 'a default line is shortened even under CRLF');
 });
+
+test('only the shot owns aspect, with or without POV or a legacy standalone prompt', async () => {
+  const mod = await build({entryPoints:['src/domain/character/frame-rules.ts'],bundle:true,write:false,format:'esm',platform:'node'});
+  const {upgradeComicPrompt}=await import('data:text/javascript;base64,'+Buffer.from(mod.outputFiles[0].text).toString('base64'));
+  const legacy=fs.readFileSync('prompts/comic.txt','utf8');
+  const stock=upgradeComicPrompt(legacy,false);
+  for(const original of [stock,legacy]) for(const pov of [false,true]) for(const combined of [false,true]){
+    const text=upgradeComicPrompt(combined?api.comicPackForMainTagger(original):original,pov);
+    assert.doesNotMatch(text,/copy its locked aspect|shot_index, aspect|"aspect":/i);
+    const sample=JSON.parse(text.split('\n').find(line=>line.startsWith('{"')));
+    const page=combined?sample.comic_page:sample.pages[0];
+    assert.ok(page.cuts.length);
+    assert.equal(page.shot_index,combined?undefined:0);
+    assert.equal(page.cuts[0].characters[0].frame.includes('pov'),pov);
+  }
+});

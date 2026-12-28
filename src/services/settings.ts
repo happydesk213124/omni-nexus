@@ -58,6 +58,7 @@ export interface PromptRow {
 
 // Previous stock and fallback wording only. User edits stay in the prompt store.
 const formerPromptDefaults: Partial<Record<string, string[]>> = {
+  comic: ['3401:19hv7x6'],
   character_common: ['2426:1oqsrpe'],
   tagger: ['3249:1x0598t'],
   format: ['1037:hg07p'],

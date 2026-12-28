@@ -847,7 +847,7 @@ function comicKindHowTo(ratioPct: unknown, comicAspect?: unknown, withMain = fal
     inline ? '' : 'A comic shot\'s `line` is its start (image above that line, as for an illustration) and `comic_line_end` the last prose line its page covers; the next illustration picks a line after it. Never infer a range from neighboring shots\' lines.',
     inline ? '' : 'Ignore `<img>`, `┣ observation/insight/foreshadow ┫`, `<RP-Guide>`, `<AOS>`, HTML comments and Upcoming lines: they are not scenes.',
     withMain
-      ? 'Put each comic page in THAT shot\'s comic_page (not root pages/koma/layout/slots), by the Comic layout rules (locked aspect, location, coords, cuts).'
+      ? 'Put each comic page in THAT shot\'s comic_page (not root pages/koma/layout/slots), with coords, cuts and optional location. Write aspect once on the shot.'
       : 'Comic shots still list `characters[].name` for who appears; no panel layout here.',
     aspectLock,
   ].filter(Boolean).join(' ');

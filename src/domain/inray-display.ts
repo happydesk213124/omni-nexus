@@ -237,9 +237,15 @@ const INLINE_BODY = String.raw`(?:(?!${O}\/?inx)[\s\S]){0,12000}?`;
 const QUOTE = String.raw`(?:["'“”]|&quot;|&#34;)`, GAP = String.raw`(?:\s|<[^<>\n]{0,200}>)*`;
 // No `i` flag: it would draw ⟦INX1⟧ as a slot, which nothing generates.
 const anyCase = (word: string) => /^\d/.test(word) ? word.replace(/[x:]/g, mark => String.raw`\s*[${mark}${mark.toUpperCase()}]\s*`) : word.replace(/[a-z]/g, c => `[${c}${c.toUpperCase()}]`);
-const fieldAhead = (key: string, values: readonly string[]) =>
-  String.raw`(?=${INLINE_BODY}${QUOTE}${key}${QUOTE}${GAP}:${GAP}${QUOTE}\s*(?:${values.map(anyCase).join('|')})\s*${QUOTE})`;
-const aspectAhead = (aspect: 'landscape' | 'square') => fieldAhead('aspect', ASPECT_ALIASES[aspect]);
+const fieldAhead = (key: string, values: readonly string[], prefix = INLINE_BODY) =>
+  String.raw`(?=${prefix}${QUOTE}${key}${QUOTE}${GAP}:${GAP}${QUOTE}\s*(?:${values.map(anyCase).join('|')})\s*${QUOTE})`;
+// Old replies may repeat aspect inside comic_page. Skip that object as one token,
+// including cut/character objects and escaped braces, even when it precedes the shot aspect.
+const pageStart = String.raw`${QUOTE}comic_page${QUOTE}${GAP}:${GAP}\{`;
+const pageChar = String.raw`(?!(?:${O})\/?inx)(?:[^{}"]|"(?:[^"\\]|\\[\s\S])*")`;
+const pageContent = [1,2,3].reduce(inner => String.raw`(?:${pageChar}|\{${inner}\})*`, String.raw`(?:${pageChar})*`);
+const aspectPrefix = String.raw`(?:(?!${O}\/?inx|${pageStart})[\s\S]|${pageStart}${pageContent}\}){0,12000}?`;
+const aspectAhead = (aspect: 'landscape' | 'square') => fieldAhead('aspect', ASPECT_ALIASES[aspect], aspectPrefix);
 // normalizeShotKind's words for a comic page.
 const COMIC_AHEAD = fieldAhead('kind', ['comic', 'manga', 'koma']);
 

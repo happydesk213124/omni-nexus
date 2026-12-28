@@ -1,3 +1,4 @@
+import { comicPageLine } from '../comic/page-prompt';
 import { noteWordingKey } from '../tagging/author-note-presets';
 
 /**
@@ -106,10 +107,12 @@ export function upgradeComicPrompt(prompt: unknown, pov = false): string {
   for (const [from, to] of COMIC_LINES) if (text.includes(from)) text = text.replace(from, () => to);
   text = text.replace(PRIOR_FRAME_LINE, COMIC_FRAME_LINE_BASE).replace(PREVIOUS_CUT_KINDS, COMIC_FRAME_LINE_BASE);
   // The combined tagger wraps the same stock example in comic_page instead of pages.
+  text = text.split('\n').map(comicPageLine).join('\n');
   if (pov) text = text.split('\n').map(line => {
-    if (!['546:w0rx2y', '549:12mge6r'].includes(noteWordingKey(line))) return line;
-    const page = '{"shot_index":0,"aspect":"portrait","coords":"position","cuts":[{"cut_kind":"normal","base":"cafe, top panel, eye level","characters":[{"name":"A","frame":"hands, pov","action":"offering cup"},{"name":"B","frame":"upper","action":"sitting, smiling","center_x":0.5,"center_y":0.3}]},{"cut_kind":"object","base":"bottom inset, steaming cup","characters":[]}]}';
-    return line.trimStart().startsWith('{"pages":') ? '{"pages":[' + page + ']}' : '{"comic_page":' + page + '}';
+    if (!['526:15301x7', '514:1efvciz'].includes(noteWordingKey(line))) return line;
+    const separate = line.trimStart().startsWith('{"pages":');
+    const page = {"coords":"position","cuts":[{"cut_kind":"normal","base":"cafe, top panel, eye level","characters":[{"name":"A","frame":"hands, pov","action":"offering cup"},{"name":"B","frame":"upper","action":"sitting, smiling","center_x":0.5,"center_y":0.3}]},{"cut_kind":"object","base":"bottom inset, steaming cup","characters":[]}]};
+    return JSON.stringify(separate ? {pages:[{shot_index:0,...page}]} : {comic_page:page});
   }).join('\n');
   const refRule = '- cross_section: Describe the internal view in base. If a penis should appear, you MUST include "characters":[{"name":"A"}] using its owner’s exact registered name. Without it, the penis may be omitted. This loads saved tags without a slot. Otherwise use "characters":[].';
   const COMIC_FRAME_LINE = COMIC_FRAME_LINE_BASE + COMIC_CONTINUITY + '\n' + refRule;
