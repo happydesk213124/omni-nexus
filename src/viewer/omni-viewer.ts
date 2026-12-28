@@ -2139,7 +2139,7 @@ async function makePinks(): Promise<void> {
     const result = await makeMessageWaits(messageIndex, state => {
       if (!state.finished) { sayShot(`분홍 칸 만드는 중 ${Math.min(state.done + 1, state.total)}/${state.total}`); return; }
       pinkRun = false;
-      sayShot(state.stopped ? `분홍 칸 만들기 멈춤 · ${state.stopped}` : `분홍 칸 ${state.made}/${state.total}개 만들기 끝`, 4000);
+      sayShot(state.stopped ? `분홍 칸 만들기 멈춤 · ${state.stopped} · ${state.made}/${state.total}개 저장` : `분홍 칸 ${state.made}/${state.total}개 저장${state.made < state.total ? " · 남은 칸은 다시 시도해 주세요" : ""}`, 4000);
     });
     if (!result?.ok) { pinkRun = false; sayShot(String(result?.error?.message || (result ? '분홍 칸을 만들지 못했습니다.' : '이 답장을 채팅에서 찾지 못했어요.')).slice(0, 120), 4000); }
   } catch (error) { pinkRun = false; sayShot(String((error as Error)?.message || error).slice(0, 120), 4000); }

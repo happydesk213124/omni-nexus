@@ -25,7 +25,7 @@ import { rewriteMessageById, shotBakeToken, type jobChatTarget, type LineBakeBat
 export async function writeInlineGroupSlots(target: ReturnType<typeof jobChatTarget>, batches: LineBakeBatch[], final = false): Promise<{ written: boolean; unplaced: number }> {
   if (!batches.some(batch => batch.shots.length)) return { written: true, unplaced: 0 };
   const card = getConfig().card;
-  if (!final) await ensureInrayDisplayModule(card.persist_chat_images_folded === true, card.inline_chat_scale_pct, messageControlsOf(card));
+  if (!final) await ensureInrayDisplayModule(card.persist_chat_images_folded === true, card.inline_chat_scale_pct, messageControlsOf(card, getConfig().nai));
   const key = (jobId: string, shot: number) => `${jobId}_${shot}`;
   // The marks blocks are kept in (스트리밍 태그 괄호): a slot left in the reply is written that way.
   const bracket = inlineBracket(card.stream_tag_bracket);

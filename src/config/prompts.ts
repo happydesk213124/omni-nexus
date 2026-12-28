@@ -24,6 +24,18 @@ function externalPrompts(): Record<string, string> {
 /** The shipped default text for a prompt key, ignoring any user edit. */
 export function promptText(key: string): string {
   const injected = cleanText(externalPrompts()[key]);
+  // Older private prompt packs predate size-only updates. Patch only the shipped
+  // wording here, before seeding, never a user's stored prompt.
+  if (injected && key === 'tagger') return injected.replace(
+    'Filled characters must not appear in new_characters or repeat fixed appearance in shots.',
+    'For registered characters, omit fixed looks from shots and skip new_characters except to fill newly confirmed missing sizes.');
+  if (injected && key === 'format') return injected
+    .replace('"penis_size":"","appearance":', '"penis_size":"","breast_size":"","appearance":')
+    .replace('new_characters is [] only when all visible people already have filled looks.',
+      'Use new_characters: [] when no registration or missing size update is needed.');
+  if (injected && key === 'character_common') return injected.replace(
+    '- penis_size: supported anatomy only, never invented.',
+    '- penis_size and breast_size: only for adults with explicit reference evidence.');
   if (injected) return injected;
   return PROMPT_FALLBACKS[key] || '';
 }

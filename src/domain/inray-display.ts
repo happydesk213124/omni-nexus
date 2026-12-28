@@ -7,7 +7,9 @@ import { POSITION_SOURCE } from './prompt/inline-shot-pattern';
  */
 import { imageHistoryControls, imageHistoryCss } from './gallery/history-overlay';
 import { INLINE_CLOSE as C, INLINE_OPEN as O } from './prompt/inline-shot-pattern';
-import { ASPECT_ALIASES } from './nai-meta/aspect';
+import { ASPECT_ALIASES, ASPECT_SIZES, slotRestSize, type ShotAspect } from './nai-meta/aspect';
+import { normalizeComicAspect } from './comic/aspect';
+import type { NaiSettings } from '../core/types';
 export const INRAY_DISPLAY_MODULE_ID = 'inlay-inray-display';
 export const INRAY_DISPLAY_MODULE_NS = 'inlay.inray_display';
 export const INRAY_DISPLAY_MODULE_NAME = '⚛️Omni Nexus 디스플레이';
@@ -225,7 +227,7 @@ export function requestMarkerStripScript() {
 export const INLINE_SHOT_DISPLAY_COMMENT = 'omni-inline-shot-display';
 // O, C: a tag's opening and closing marks, any of the pairs a block may be written in (inline-shot-pattern.ts).
 const INLINE_BODY = String.raw`(?:(?!${O}\/?inx)[\s\S]){0,12000}?`;
-const INLINE_ASPECTS = [['landscape', 1216, 832, -10041], ['square', 1024, 1024, -10042], ['', 832, 1216, -10043]] as const;
+
 /**
  * A block's `"key":"value"` field, as a lookahead from its opening tag. The picture's canvas is chosen by
  * normalizeShotAspect, which takes "Square", "1:1" or "1024x1024" as well as "square": read here by the same list,
@@ -240,6 +242,39 @@ const fieldAhead = (key: string, values: readonly string[]) =>
 const aspectAhead = (aspect: 'landscape' | 'square') => fieldAhead('aspect', ASPECT_ALIASES[aspect]);
 // normalizeShotKind's words for a comic page.
 const COMIC_AHEAD = fieldAhead('kind', ['comic', 'manga', 'koma']);
+
+export type SlotLayout = {
+  rest?: {width:number; height:number};
+  comic?: ShotAspect | 'fixed';
+};
+type FrameSettings = {auto_aspect?:unknown; comic_aspect?:unknown; lite_mode?:unknown};
+
+export function slotLayout(card: FrameSettings, nai: Pick<NaiSettings,'width'|'height'>): SlotLayout {
+  const rest = slotRestSize(nai, Boolean(card.auto_aspect));
+  const mode = normalizeComicAspect(card.comic_aspect);
+  // Lite direct captions use the fixed illustration canvas when auto aspect is off.
+  return {rest, comic: rest && card.lite_mode ? 'fixed' : mode === 'llm' ? undefined : mode};
+}
+
+// A forced page must win before aspect matching. When only illustrations are
+// fixed, even a portrait comic needs its own rule ahead of the fixed fallback.
+function frameVariants({rest,comic}: SlotLayout) {
+  const variants: {name:string; json:string; marker:string; width:number; height:number}[] = [];
+  const any = '(?:portrait|landscape|square|fixed)';
+  if (comic && comic !== 'fixed') {
+    variants.push({name:'comic',json:COMIC_AHEAD,marker:'comic:'+any,...ASPECT_SIZES[comic]});
+  }
+  if (!rest || !comic) {
+    const prefix = rest ? 'comic:' : '(?:comic:)?';
+    for (const name of ['landscape','square','portrait'] as const) {
+      const aspect = name==='portrait' ? '' : aspectAhead(name);
+      variants.push({name,json:(rest ? COMIC_AHEAD : '')+aspect,
+        marker:prefix+(name==='portrait' ? any : name),...ASPECT_SIZES[name]});
+    }
+  }
+  if (rest) variants.push({name:'fixed',json:'',marker:'(?:comic:)?'+any,...rest});
+  return variants;
+}
 /** The waiting slot: the spinner frame exactly, its center pink. Taps on it generate the shot. */
 export const WAIT_CENTER = '#ec4899';
 // Twice as thick as a loading wheel: at a glance it reads as a button, not a load still running.
@@ -263,7 +298,7 @@ export function waitDisplayRegexScript(scalePct: unknown = 100) {
  * `rest` (slotRestSize): 「자동 비율 조절」 is off, so a picture is drawn at the size in the image settings whatever
  * its block says, and so is its slot. Only a comic page still follows its own aspect then, as its picture does.
  */
-export function inlineShotDisplayScripts(scalePct: unknown = 100, _pending = false, rest?: { width: number; height: number }) {
+export function inlineShotDisplayScripts(scalePct: unknown = 100, _pending = false, rest?: SlotLayout['rest'], comic?: SlotLayout['comic']) {
   const frame = waitDisplayRegexScript(scalePct).out;
   const slot = (w: number, h: number) => frame.replaceAll('$2', String(w)).replaceAll('$3', String(h)).replaceAll('$1', 'b$1')
     .replace('data-inray-wait="b$1"', 'data-inray-wait="b$1" data-inx-slot="$1"');
@@ -273,10 +308,10 @@ export function inlineShotDisplayScripts(scalePct: unknown = 100, _pending = fal
     // The literal opens the pattern so the lookbehind only runs at a block.
     { comment: `${INLINE_SHOT_DISPLAY_COMMENT}-thoughts`, type: 'editdisplay' as const, ableFlag: true, flag: 'gi<order -10040>',
       in: String.raw`${O}inx\d{1,3}${C}(?<=<(?:thoughts|think)\b[^>]*>(?:(?!<\/(?:thoughts|think)\s*>)[\s\S])*)(?:${INLINE_BODY}${O}\/inx\d{1,3}${C}|(?:(?!<\/(?:thoughts|think)\s*>)[\s\S]){0,12000})`, out: '' },
-    ...INLINE_ASPECTS.map(([aspect, w, h, order]) => ({
-      comment: `${INLINE_SHOT_DISPLAY_COMMENT}-${aspect || 'portrait'}`, type: 'editdisplay' as const, ableFlag: true, flag: `g<order ${order}>`,
-      in: String.raw`${O}inx(\d{1,3})${C}` + (aspect ? aspectAhead(aspect) + (rest ? COMIC_AHEAD : '') : '') + INLINE_BODY + String.raw`${O}\/inx\1${C}`,
-      out: !aspect && rest ? slot(rest.width, rest.height) : slot(w, h),
+    ...frameVariants({rest,comic}).map(({name,json,width,height},i) => ({
+      comment: `${INLINE_SHOT_DISPLAY_COMMENT}-${name}`, type: 'editdisplay' as const, ableFlag: true, flag: `g<order ${-10041-i}>`,
+      in: String.raw`${O}inx(\d{1,3})${C}` + json + INLINE_BODY + String.raw`${O}\/inx\1${C}`,
+      out: slot(width, height),
     })),
     // No rule hides an unclosed block any more: it hid everything from the block to
     // the end of the message, so a block the model forgot to close took the story
@@ -287,14 +322,14 @@ export function inlineShotDisplayScripts(scalePct: unknown = 100, _pending = fal
 }
 // The helper owns only the short position marks. Use the same DOM and aspect
 // ordering as inline JSON so the CSS signal and the preview painter stay shared.
-export function positionScripts(scale: unknown, rest?: {width:number; height:number}) {
-  const rules = inlineShotDisplayScripts(scale,false,rest);
+export function positionScripts(scale: unknown, layout: SlotLayout = {}) {
+  const rules = inlineShotDisplayScripts(scale,false,layout.rest,layout.comic);
   const prefix = 'omni-position-';
   return [
     { ...rules[0]!, comment:prefix+'thoughts', in:POSITION_SOURCE + String.raw`(?<=<(?:thoughts|think)\b[^>]*>(?:(?!<\/(?:thoughts|think)\s*>)[\s\S])*)` },
-    ...INLINE_ASPECTS.map(([aspect],i) => ({
-      ...rules[i+1]!, comment:prefix+(aspect || 'portrait'),
-      in:String.raw`${O}inx(\d{1,3}):${rest && aspect ? 'comic:' : '(?:comic:)?'}${aspect || '(?:portrait|landscape|square|fixed)'}${C}`,
+    ...frameVariants(layout).map(({name,marker},i) => ({
+      ...rules[i+1]!, comment:prefix+name,
+      in:String.raw`${O}inx(\d{1,3}):${marker}${C}`,
     })),
     { comment:prefix+'request', type:'editprocess' as const, ableFlag:true, flag:'g', in:POSITION_SOURCE, out:'' },
   ];
@@ -310,11 +345,11 @@ export function inlineCastRequestScript() {
  * `bN`. Landscape and square run before the portrait default.
  */
 export const WAIT_BLOCK_DISPLAY_COMMENT = 'omni-wait-block-display';
-export function waitBlockDisplayScripts(scalePct: unknown = 100) {
+export function waitBlockDisplayScripts(scalePct: unknown = 100, layout: SlotLayout = {}) {
   const frame = waitDisplayRegexScript(scalePct).out;
-  return INLINE_ASPECTS.map(([aspect, w, h], i) => ({
-    comment: `${WAIT_BLOCK_DISPLAY_COMMENT}-${aspect || 'portrait'}`, type: 'editdisplay' as const, ableFlag: true, flag: `g<order ${-10046 - i}>`,
-    in: String.raw`${O}inxw(\d{1,3})${C}` + (aspect ? aspectAhead(aspect) : '') + INLINE_BODY + String.raw`${O}\/inxw\1${C}`,
+  return frameVariants(layout).map(({name,json,width:w,height:h}, i) => ({
+    comment: `${WAIT_BLOCK_DISPLAY_COMMENT}-${name}`, type: 'editdisplay' as const, ableFlag: true, flag: `g<order ${-10046 - i}>`,
+    in: String.raw`${O}inxw(\d{1,3})${C}` + json + INLINE_BODY + String.raw`${O}\/inxw\1${C}`,
     out: frame.replaceAll('$2', String(w)).replaceAll('$3', String(h)).replaceAll('$1', 'b$1'),
   }));
 }

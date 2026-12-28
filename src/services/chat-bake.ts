@@ -1,3 +1,4 @@
+import { dbg } from '../core/debug';
 import { insertAtAnalysisLine, analysisBody } from '../domain/prompt/message-body';
 import { rebracketInlineBlocks, replaceInlineShotBlock, stripInlineCastBlocks, stripOpenInlineShotBlock } from '../domain/prompt/inline-shots';
 import { inlineBracket, inlineTag } from '../domain/prompt/inline-shot-pattern';
@@ -12,7 +13,7 @@ import { noteChatWritten } from '../storage/current-bot';
 import { characterDirectory, directoryWarm } from '../storage/character-directory';
 import { risuHost } from '../core/host';
 import { toInt } from '../core/util/text';
-import { appendBakeRevision, bakeTokenForCard, waitToken, bakeDimensions, spinnerDimensions, spinnerToken, attachBakeToSpinner, stripBakedReferences, parkSpinners, removeJobSpinners, replaceBakeTokenCard, replaceWaitToken, takeBakeTokenOutForCard, stripBakeTokens, stripBakeTokensExceptJobs, stripWaitSlots, waitTokenDimensions } from '../domain/chat-bake';
+import { appendBakeRevision, bakeTokenForCard, waitToken, bakeDimensions, spinnerDimensions, spinnerToken, attachBakeToSpinner, stripBakedReferences, parkSpinners, removeJobSpinners, replaceBakeTokenCard, replaceWaitToken, takeBakeTokenOutForCard, stripBakeTokens, stripBakeTokensExceptJobs, stripWaitSlots, waitSlotBlock, waitTokenDimensions } from '../domain/chat-bake';
 import { isShotAssetName, shotAssetName } from '../domain/gallery/shot-assets';
 import { normalizeInlineChatTextSide } from '../domain/inline-chat';
 import { applyBakeTokensToBody, insertSnippetAtStrippedLine, chatBodyLineCount, probeDataUrlPixelSize } from '../ui-contract/viewer-core';
@@ -151,7 +152,7 @@ export async function bakeCardsIntoChatMessage(opts: {
 }): Promise<boolean> {
   const loaded = await loadTargetChat(opts.charIndex, opts.chatIndex);
   if (!loaded) return false;
-  await ensureInrayDisplayModule(getConfig().card?.persist_chat_images_folded === true, getConfig().card?.inline_chat_scale_pct, messageControlsOf(getConfig().card));
+  await ensureInrayDisplayModule(getConfig().card?.persist_chat_images_folded === true, getConfig().card?.inline_chat_scale_pct, messageControlsOf(getConfig().card, getConfig().nai));
   const messages = chatMessageList(loaded.chat);
   const idx = Math.floor(Number(opts.messageIndex));
   if (!Number.isFinite(idx) || idx < 0 || idx >= messages.length) return false;
@@ -342,7 +343,7 @@ export async function writeLineGroupSlots(target: ReturnType<typeof jobChatTarge
   if(target.hostMessageId && String(msg.chatId || msg.id || '')!==target.hostMessageId)throw new Error('Message identity changed');
   const previousBody=messageBody(msg);
   if(target.expectedPrefix && !analysisBody(previousBody).startsWith(target.expectedPrefix))throw new Error('Message body changed');
-  if(!final)await ensureInrayDisplayModule(getConfig().card.persist_chat_images_folded===true,getConfig().card.inline_chat_scale_pct,messageControlsOf(getConfig().card));
+  if(!final)await ensureInrayDisplayModule(getConfig().card.persist_chat_images_folded===true,getConfig().card.inline_chat_scale_pct,messageControlsOf(getConfig().card, getConfig().nai));
   // A streaming-tag slot replaced its block on the first placement: that frame is
   // the only record of where the image goes, so later placements keep it.
   const inlineJobs=batches.filter(batch=>batch.shots.some(shot=>Number.isInteger(shot.inline_block))).map(batch=>batch.jobId);
@@ -391,7 +392,7 @@ export async function writeLineGroupSlots(target: ReturnType<typeof jobChatTarge
 
 export async function writeJobSpinners(opts: ReturnType<typeof jobChatTarget> & {jobId:string;preserveJobIds?:string[];shots:Array<{line?:unknown;shot_index:number;width?:number;height?:number}>;onMessage?:(ids:{messageId:string;chatId:string})=>void;pink?:boolean}):Promise<boolean> {
   const loaded=await loadTargetChat(opts.charIndex,opts.chatIndex);if(!loaded)return false;
-  await ensureInrayDisplayModule(getConfig().card?.persist_chat_images_folded === true, getConfig().card?.inline_chat_scale_pct, messageControlsOf(getConfig().card));
+  await ensureInrayDisplayModule(getConfig().card?.persist_chat_images_folded === true, getConfig().card?.inline_chat_scale_pct, messageControlsOf(getConfig().card, getConfig().nai));
   const msg=chatMessageList(loaded.chat)[opts.messageIndex];if(!msg)return false;
   if (opts.hostMessageId && String(msg.chatId || msg.id || '') !== opts.hostMessageId) throw new Error('Message identity changed');
   if (opts.expectedPrefix && !analysisBody(messageBody(msg)).startsWith(opts.expectedPrefix)) throw new Error('Message body changed');
@@ -542,35 +543,56 @@ export async function shotBakeToken(cardId: string, width?: number, height?: num
   return bakeTokenForCard(cardId, asset.name, await dimensionsForCard(cardId) || bakeDimensions(width, height)) || '';
 }
 
+type WaitImage = { waitId: string; cardId: string; block?: string };
+
 /**
  * A tapped slot's one write: its finished image, in place of the slot. Nothing is
  * written while it is drawn (the toast shows that), so a run that fails leaves the
  * slot exactly as it was and needs no write at all.
  */
-export async function writeWaitImage(target: MessageTarget & { waitId: string; cardId: string }): Promise<boolean> {
-  const token = await shotBakeToken(target.cardId);
-  if (!token) return false;
-  let found = false;
-  const ok = await rewriteMessage(target, body => {
-    found = !!waitTokenDimensions(body, target.waitId);
-    return found ? replaceWaitToken(body, target.waitId, token) : body;
-  }, undefined, { waitId: target.waitId, cardId: target.cardId });
-  return ok && found;
+export async function writeWaitImage(target: MessageTarget & WaitImage): Promise<boolean> {
+  return (await writeWaitImages(target, [target], true)).length === 1;
 }
 
-/** 꾹 누르기's end: every slot the run drew gets its image, in one write. Returns the slots written. */
-export async function writeWaitImages(target: MessageTarget, slots: ReadonlyArray<{ waitId: string; cardId: string }>): Promise<string[]> {
-  const tokens: Array<{ waitId: string; token: string }> = [];
-  for (const slot of slots) { const token = await shotBakeToken(slot.cardId); if (token) tokens.push({ waitId: slot.waitId, token }); }
+/** Reuse the already paid cards on a transient host failure. Only a confirmed
+ * replacement owns the right to discard a slot's retry information. */
+export async function writeWaitImages(target: MessageTarget, slots: readonly WaitImage[], single = false): Promise<string[]> {
+  const tokens: { waitId: string; token: string; block?: string }[] = [];
+  for (const {waitId,cardId,block} of slots) {
+    const token = await shotBakeToken(cardId);
+    if (token) tokens.push({waitId, token, block});
+  }
   if (!tokens.length) return [];
-  let written: string[] = [];
-  const ok = await rewriteMessage(target, body => {
-    written = [];
-    let next = body;
-    for (const { waitId, token } of tokens) if (waitTokenDimensions(next, waitId)) { next = replaceWaitToken(next, waitId, token); written.push(waitId); }
-    return next;
-  });
-  return ok ? written : [];
+  const scroll = single ? slots[0] : undefined;
+  const written = new Set<string>();
+  for (let attempt=0; attempt<2; attempt++) {
+    let changed = false;
+    try {
+      await rewriteMessage(target, body => {
+        let next = body;
+        for (const {waitId,token,block} of tokens) {
+          if (written.has(waitId) || !waitTokenDimensions(next, waitId)) continue;
+          // b1, b2 etc. can be reused when the user edits or replaces the reply.
+          if (block && waitSlotBlock(next,waitId)?.text !== block) continue;
+          next = replaceWaitToken(next,waitId,token);
+        }
+        changed = next !== body;
+        return next;
+      }, undefined, scroll && {waitId:scroll.waitId, cardId:scroll.cardId});
+      const loaded = await loadTargetChat(target.charIndex,target.chatIndex);
+      const msg = loaded && chatMessageList(loaded.chat)[target.messageIndex];
+      if (!msg || (target.hostMessageId && String(msg.chatId || msg.id || '') !== target.hostMessageId)) break;
+      const actual = messageBody(msg);
+      for (const {waitId,token} of tokens) {
+        if (actual.includes(token) && !waitTokenDimensions(actual,waitId)) written.add(waitId);
+      }
+      if (!changed || written.size === tokens.length) break;
+    } catch (error) {
+      if (attempt && !written.size) throw error;
+      dbg('wait.bake.retry', {message:String(error)}, 'warn');
+    }
+  }
+  return [...written];
 }
 
 /** A job's spinners that never got their image become pink waiting slots, in one write. */

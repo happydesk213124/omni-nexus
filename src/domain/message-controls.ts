@@ -1,6 +1,6 @@
 /** Display-only controls: rules draw the row, the plugin acts on its buttons. Nothing here dispatches jobs or writes settings. */
 import { illustrationsOn } from '../core/module-power';
-import { QUIET_ACTION } from './inray-display';
+import { QUIET_ACTION, slotLayout } from './inray-display';
 /** The retired Lua trigger's name in the module: taken out wherever it is still found. */
 export const MESSAGE_CONTROLS_COMMENT = 'omni-message-controls';
 // A row's place in a message until the display rule draws it: private-use marks no other rule matches.
@@ -10,8 +10,8 @@ export const MESSAGE_CONTROL_KINDS = [['tag','⚛️','태그 생성'],['regen',
 /** What each control is called on the row itself: the everyday names the deck uses. */
 export const MESSAGE_CONTROL_NAMES: Record<string, string> = { tag: '태그 생성', regen: '전부 리롤', stop: '중지', char: '인물', preset: '스타일', note: '노트', counts: '장수' };
 /** The row as the settings ask for it: 채팅안에 바로가기툴 추가, also on the reader's messages, and folded to 🟪. */
-export function messageControlsOf(card: { picture_favorites?: unknown; power?: unknown; illustration_enabled?: unknown; inline_msg_fan?: unknown; userchat?: unknown; inline_msg_fan_folded?: unknown } | null | undefined) {
-  return { ...(card?.picture_favorites===true ? {favorites:true} : {}), enabled: card?.inline_msg_fan === true && illustrationsOn(card), userchat: card?.userchat === true, folded: card?.inline_msg_fan_folded === true };
+export function messageControlsOf(card: { auto_aspect?: unknown; lite_mode?: unknown; comic_aspect?: unknown; picture_favorites?: unknown; power?: unknown; illustration_enabled?: unknown; inline_msg_fan?: unknown; userchat?: unknown; inline_msg_fan_folded?: unknown } | null | undefined, nai?: Parameters<typeof slotLayout>[1]) {
+  return { ...(card && nai ? {layout:slotLayout(card,nai)} : {}), ...(card?.picture_favorites===true ? {favorites:true} : {}), enabled: card?.inline_msg_fan === true && illustrationsOn(card), userchat: card?.userchat === true, folded: card?.inline_msg_fan_folded === true };
 }
 // 바로가기툴 접어두기: only 🟪 shows until it is pressed. The press is the browser's own (a checkbox in its label), so the
 // row opens at once and asks the plugin nothing; Risu drawing the message again folds it again. The 🔢 panel the

@@ -8,18 +8,21 @@
  */
 import { cleanText, joinTags, splitTagTokens } from '../../core/util/text.ts';
 import { cleanBodyField, BODY_LOOK_FIELDS, BREAST_SIZES, isBreastSizeTag, normalizeBreastSize, plainTag } from './body-fields.ts';
+import { PENIS_SIZES } from './looks-fields';
 import { lookPart, shoeKeys, wornPart } from './frame.ts';
 
 const SIZES = BREAST_SIZES.join(', ');
 
 const LEGWEAR_RULE = 'bottoms: all hip and legwear. shoes: everything worn on the feet. For items covering both, use the identical tag in both fields (e.g. black pantyhose).';
 
+export const sizeRegistration = `Adults only. Use explicit evidence for penis_size (${PENIS_SIZES.join(', ')}) and breast_size (${SIZES}). Omit unknown sizes. For newly established sizes on a saved character, send only name and missing size fields in new_characters. Costumes inherit sizes unless an explicit transformation changes them.`;
+
 /** For whoever writes a whole character: placed after the shared character rules. */
 export function bodySlotRules(): string {
   return [
     'Body slots (part of every character record, beside the fields above; a costume may override each like any look field):',
     '- face: marks on the face only (freckles, mole under eye, fangs, scar on cheek).',
-    `- breast_size: exactly one of ${SIZES}, or "" when it cannot be told. Anyone may have one.`,
+    sizeRegistration,
     '- upper_body: the body above the waist (wings, abs, arm tattoo). lower_body: the body below it (thick thighs, wide hips, tail).',
     '- hands: what is worn on the hands (gloves, rings, bracelets, nail polish).',
     LEGWEAR_RULE,

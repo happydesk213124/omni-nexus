@@ -1,7 +1,7 @@
 import { risuHost, writeHostDatabase } from '../core/host';
 import { moduleCurrent, moduleMark, noteModuleMark, serializeModuleWrite } from './module-write';
 import { asShotAssetRows } from '../domain/gallery/shot-assets';
-import { isTokenGuardComment, moduleRule, positionScripts, quietFlag, tokenGuardScripts, TOKEN_GUARD_ORDER } from '../domain/inray-display';
+import { type SlotLayout, isTokenGuardComment, moduleRule, positionScripts, quietFlag, tokenGuardScripts, TOKEN_GUARD_ORDER } from '../domain/inray-display';
 
 export const OMNI_HELPER_ID = 'omni-nexus-helper';
 const promptComment = 'omni-imgstart-prompt';
@@ -9,12 +9,12 @@ const regexComment = 'omni-imgstart-display';
 type Row = Record<string, unknown>;
 const rows = (value: unknown): Row[] => asShotAssetRows(value).filter((v): v is Row => !!v && typeof v === 'object');
 
-export function ensureOmniHelperModule(enabled: boolean, scale?: unknown, rest?: {width:number; height:number}): Promise<boolean> {
+export function ensureOmniHelperModule(enabled: boolean, scale?: unknown, layout: SlotLayout = {}): Promise<boolean> {
   return serializeModuleWrite(async () => {
     const host = risuHost();
     if (!host?.getDatabase || !host.setDatabase) return false;
     // Already as it would be written, and switched as wanted: no read of every module (module-write).
-    const positions = positionScripts(scale,rest).map(moduleRule);
+    const positions = positionScripts(scale,layout).map(moduleRule);
     const mark = moduleMark([positions, promptComment, regexComment, TOKEN_GUARD_ORDER, tokenGuardScripts(), quietFlag('g')]);
     if (await moduleCurrent(OMNI_HELPER_ID, mark, enabled)) return true;
     if (host.requestPluginPermission) await host.requestPluginPermission('db');

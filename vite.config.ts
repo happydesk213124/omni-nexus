@@ -14897,7 +14897,7 @@ const VENDOR_INLINE_PENDING_UI_PATCH =
           t._inlinePendingMsgIndex = rawPmi != null && Number.isInteger(pmi) && pmi >= 0 ? pmi : -1;
           t._inlinePendingSessionId = String(e || "");
         }
-        if ((a.state === "done" || a.state === "generating" && Number(r.shot_count || 0) > 0 && Number(r.shot_done ?? 0) >= Number(r.shot_count)) && typeof nxPlayImageDoneSoundOnce == "function") nxPlayImageDoneSoundOnce(n);
+        if (!r.shot_failed && (a.state === "done" || a.state === "generating" && Number(r.shot_count || 0) > 0 && Number(r.shot_done ?? 0) >= Number(r.shot_count)) && typeof nxPlayImageDoneSoundOnce == "function") nxPlayImageDoneSoundOnce(n);
         if (t.uiOpen) {`;
 
 /** Settings/other shell: same last-shot toast flip as chat (no bubble attach). */

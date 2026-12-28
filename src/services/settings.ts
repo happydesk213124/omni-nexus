@@ -57,7 +57,10 @@ export interface PromptRow {
 }
 
 // Previous stock and fallback wording only. User edits stay in the prompt store.
-const formerLiteDefaults: Partial<Record<string, string[]>> = {
+const formerPromptDefaults: Partial<Record<string, string[]>> = {
+  character_common: ['2426:1oqsrpe'],
+  tagger: ['3249:1x0598t'],
+  format: ['1037:hg07p'],
   lite_tagger: ['277:343w7r', '360:lmybmw', '309:tgfvm3'],
   lite_format: ['178:phd7dh'],
   lite_comic: ['132:xcm40m', '186:1eb318g'],
@@ -74,9 +77,10 @@ export async function seedPrompts(): Promise<void> {
     const oldEmptyNote = (key === 'lite_pov_author_note' || key === 'lite_comic_author_note')
       && existing?.text === '' && await hasPromptDefaultRevision(key, '')
       && (key !== 'lite_comic_author_note' || !await psGet(liteNotePresetsKey('comic')));
-    if (oldEmptyNote || (existing?.text && formerLiteDefaults[key]?.includes(noteWordingKey(existing.text)))) {
+    if (oldEmptyNote || (existing?.text && formerPromptDefaults[key]?.includes(noteWordingKey(existing.text)))) {
       await idbPut('meta', { ...existing, text: promptText(key), updated_at: now });
       await acknowledgePromptDefault(key);
+      continue;
     }
     // Only refresh the former stock comic pack or its fallback.
     if (key === 'comic' && existing?.text && ['2784:18cikbh', '366:1hmgoc5'].includes(noteWordingKey(existing.text))) {

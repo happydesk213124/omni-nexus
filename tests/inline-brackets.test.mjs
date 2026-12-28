@@ -155,3 +155,26 @@ test('the setting: [[ ]] unless one of the others is named', () => {
   for (const name of NAMES) assert.equal(card(name), name);
   for (const value of ['curly', '', null, 3, 'toString']) assert.equal(card(value), 'square');
 });
+
+test('inline, helper and parked spinners follow illustration and comic sizes independently',()=>{
+  const at={mode:'editdisplay',index:2,role:'char'};
+  const fixed={width:1024,height:1024};
+  for(const [rest,comic,kind,aspect,size] of [
+    [fixed,undefined,'comic','portrait','832/1216'],
+    [fixed,undefined,'illustration','landscape','1024/1024'],
+    [undefined,'square','comic','landscape','1024/1024'],
+    [undefined,'portrait','comic','landscape','832/1216'],
+    [undefined,'square','illustration','landscape','1216/832'],
+    [fixed,'landscape','comic','square','1216/832'],
+    [fixed,'fixed','comic','landscape','1024/1024'],
+  ]) {
+    const layout={rest,comic};
+    const rules=[...api.inlineShotDisplayScripts(100,false,rest,comic),...api.waitBlockDisplayScripts(100,layout),
+      ...api.positionScripts(100,layout),...api.tokenGuardScripts()].map(api.moduleRule);
+    const data=JSON.stringify({kind,aspect});
+    for(const mark of ['[[inx1]]'+data+'[[/inx1]]','[[inxw1]]'+data+'[[/inxw1]]',
+      '[[inx1:'+(kind==='comic'?'comic:':'')+aspect+']]']) {
+      assert.equal(frame(runRules(mark,rules,at)),size,JSON.stringify({layout,mark}));
+    }
+  }
+});

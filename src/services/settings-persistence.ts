@@ -3,7 +3,7 @@ import type { Settings } from '../core/types';
 import { deepcopy } from '../core/util/object';
 import { ensureInrayDisplayModule } from '../storage/inray-display-module';
 import { messageControlsOf } from '../domain/message-controls';
-import { slotRestSize } from '../domain/nai-meta/aspect';
+import { slotLayout } from '../domain/inray-display';
 import { ensureOmniHelperModule } from '../storage/omni-helper-module';
 import { ensureInlineTagModule } from '../storage/inline-tag-module';
 import { saveSettingsToStorage } from '../storage/settings-store';
@@ -40,11 +40,11 @@ function syncDisplay(snapshot: Settings): void {
   const card = snapshot.card;
   const scale = card?.inline_chat_scale_pct;
   const helper = illustrationsOn(card) && card.omni_helper_prompt === true;
-  const rest = slotRestSize(snapshot.nai, Boolean(card.auto_aspect));
-  const key = helper ? JSON.stringify([scale,rest]) : 'off';
+  const layout = slotLayout(card, snapshot.nai);
+  const key = helper ? JSON.stringify([scale,layout]) : 'off';
   if (key !== helperEnabled) {
     helperEnabled = key;
-    void ensureOmniHelperModule(helper,scale,rest).then(ok => {
+    void ensureOmniHelperModule(helper,scale,layout).then(ok => {
       if (!ok && helperEnabled === key) helperEnabled = undefined;
     }, () => { if (helperEnabled === key) helperEnabled = undefined; });
   }
@@ -53,14 +53,14 @@ function syncDisplay(snapshot: Settings): void {
   const pending = card.stream_inline_autogen === false;
   // With 「자동 비율 조절」 off a slot is the size in the image settings, as its picture will be.
 
-  const nextInline = inline ? JSON.stringify([true, scale, pending, rest]) : 'off';
+  const nextInline = inline ? JSON.stringify([true, scale, pending, layout]) : 'off';
   // Never used and still off: nothing to write, and no module read on the first save.
   if (inlineKey === undefined && !inline) inlineKey = nextInline;
   if (nextInline !== inlineKey) {
     inlineKey = nextInline;
     // Taps on waiting slots follow the switch.
     (Reflect.get(globalThis, '__OMNI_WAIT_TAPS__') as { sync?: () => void } | undefined)?.sync?.();
-    scheduleInlineModule(nextInline, () => ensureInlineTagModule(inline, scale, pending, rest));
+    scheduleInlineModule(nextInline, () => ensureInlineTagModule(inline, scale, pending, layout));
   }
   syncChatDisplay(snapshot);
 }
@@ -71,7 +71,7 @@ export function syncChatDisplay(snapshot: Settings): void {
   const card = snapshot.card;
   const folded = card.persist_chat_images_folded === true;
   const scale = card.inline_chat_scale_pct;
-  const controls = messageControlsOf({ ...card, power: true });
+  const controls = messageControlsOf({ ...card, power: true }, snapshot.nai);
   const key = JSON.stringify([folded, scale, controls, card.illustration_enabled !== false]);
   if (card.power === false) {
     displayKey ??= key;

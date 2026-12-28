@@ -61,3 +61,25 @@ test('sound regression guard detects removal of the enabled check',()=>{
   const broken=harness('ding',false,soundSource.replace(needle,''));broken.play('job');
   assert.throws(()=>assert.equal(broken.notes.length,0),assert.AssertionError);
 });
+
+test('batch slots have no child completion polls and only a fully saved batch chimes once',()=>{
+  const runtime=readFileSync('tools/vendor-patches/stream-inline-runtime.js','utf8');
+  const h=harness(), bridge={}, polls=[];
+  new Function('t','globalThis','ua','nxPlayImageDoneSoundOnce',
+    runtime.slice(runtime.indexOf('function omniTrackJob('),runtime.indexOf('function omniInlineAutogen('))
+  )(h.t,bridge,(_session,id)=>polls.push(id),h.play);
+  bridge.__OMNI_TRACK_JOB__('chat','first',true);
+  bridge.__OMNI_TRACK_JOB__('chat','second',true);
+  assert.deepEqual(polls,[]);
+  bridge.__OMNI_WAIT_END__('second',false);
+  assert.equal(h.notes.length,0);
+  assert.equal(h.t.activeJobId,'');
+  bridge.__OMNI_TRACK_JOB__('chat','third',true);
+  bridge.__OMNI_WAIT_END__('third',true);
+  const notes=h.notes.length;
+  assert.ok(notes>0);
+  bridge.__OMNI_WAIT_END__('third',true);
+  assert.equal(h.notes.length,notes);
+  bridge.__OMNI_TRACK_JOB__('chat','single');
+  assert.deepEqual(polls,['single']);
+});

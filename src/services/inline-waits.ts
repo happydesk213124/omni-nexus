@@ -4,7 +4,7 @@ import { cleanText, toInt } from '../core/util/text';
 import { isBlockWaitId, pendingSpinnerIds, pinkSlotIds, waitSlotBlock, waitTokenDimensions } from '../domain/chat-bake';
 import { inlineShotBlocks, inlineShotTagged } from '../domain/prompt/inline-shots';
 import { analysisBody } from '../domain/prompt/message-body';
-import { dropInlineWait, dropInlineWaits, getInlineWait } from '../storage/inline-wait-store';
+import { dropInlineWaits, getInlineWait } from '../storage/inline-wait-store';
 import { parkJobSpinners, readStoredMessageBody, writeWaitImages } from './chat-bake';
 import { dbg } from '../core/debug';
 import { ensureInrayDisplayModule } from '../storage/inray-display-module';
@@ -44,7 +44,7 @@ export async function parkInlineShots(body: Record<string, unknown>): Promise<Ap
   const ns = (Array.isArray(body.blocks) ? body.blocks : []).map(row => toInt((row as { n?: unknown } | null)?.n, 0)).filter(n => n > 0);
   if (!ns.length) return { ok: true, parked: 0 };
   const card = getConfig().card;
-  await ensureInrayDisplayModule(card.persist_chat_images_folded === true, card.inline_chat_scale_pct, messageControlsOf(card));
+  await ensureInrayDisplayModule(card.persist_chat_images_folded === true, card.inline_chat_scale_pct, messageControlsOf(card, getConfig().nai));
   return { ok: true, parked: ns.length, wait_ids: ns.map(n => `b${n}`) };
 }
 
@@ -66,7 +66,6 @@ export async function generateInlineWait(body: Record<string, unknown>): Promise
     stored = await readStoredMessageBody(body.char_index, body.chat_index, body.message_index);
   }
   if (stored == null || !waitTokenDimensions(stored, id)) {
-    await dropInlineWait(id).catch(() => {});
     return fail('not_found', '이 칸은 이미 만들었거나 메시지가 바뀌었습니다.');
   }
   // Never while the reply is still being written (a write now would put back the chat
@@ -131,7 +130,7 @@ export async function generateAllInlineWaits(body: Record<string, unknown>, prog
   const order = [...ids.slice(from), ...ids.slice(0, from)];
   if (bulk) return fail('busy', '이미 여러 장을 만들고 있어요.');
   const state: BulkWaitProgress = bulk = { done: 0, total: order.length, made: 0 };
-  const drawn: Array<{ waitId: string; cardId: string }> = [], jobs: string[] = [];
+  const drawn: Array<{ waitId: string; cardId: string; block?: string }> = [], jobs: string[] = [];
   // Like one tag job: the session note's changes and the shots' registration wait for
   // the run's one write and go out with it, not once per slot.
   const noteSid = chatNoteSessionId(body.session_id, body);
@@ -146,9 +145,10 @@ export async function generateAllInlineWaits(body: Record<string, unknown>, prog
         if (started.ok && started.job_id) {
           state.jobId = String(started.job_id); jobs.push(state.jobId); progress({ ...state });
           while (jobRunning(state.jobId)) await sleep(300);
-          const cards = ((await getJob(state.jobId)) as { result?: { cards?: Array<{ id?: unknown }> } | null }).result?.cards;
+          const job = await getJob(state.jobId) as { state?: string; result?: { cards?: Array<{ id?: unknown }> } | null };
+          const cards = job.state === 'done' ? job.result?.cards : undefined;
           const cardId = String(cards?.[0]?.id || '');
-          if (cardId) drawn.push({ waitId: id, cardId });
+          if (cardId) drawn.push({ waitId: id, cardId, block: waitSlotBlock(stored!,id)?.text });
         }
         state.done++; progress({ ...state });
       }
@@ -157,15 +157,19 @@ export async function generateAllInlineWaits(body: Record<string, unknown>, prog
       // The one write, also when the run stopped part way: what was drawn is kept.
       const written = drawn.length ? await writeWaitImages({ charIndex: toInt(body.char_index, -1), chatIndex: toInt(body.chat_index, -1), messageIndex: toInt(body.message_index, -1),
         ...(cleanText(body.host_message_id, 200) ? { hostMessageId: cleanText(body.host_message_id, 200) } : {}) }, drawn) : [];
-      await dropInlineWaits(written).catch(() => {});
+      state.made = written.length;
+      await dropInlineWaits(written).catch(error => dbg('wait.bulk.cleanup', {message:String(error)}, 'warn'));
+    } catch (error) {
+      state.stopped = '채팅에 저장하지 못했어요. 분홍 칸의 태그는 유지해요.';
+      dbg('wait.bulk.fail', {message:String(error)}, 'warn');
+    } finally {
       const clearPreview = Reflect.get(globalThis, '__OMNI_CLEAR_SPINNER_PREVIEW__');
-      if (typeof clearPreview === 'function') for (const job of jobs) await clearPreview(job);
-      // Made is what the message shows: a slot whose job failed is still pink.
-      const after = await readStoredMessageBody(body.char_index, body.chat_index, body.message_index);
-      const left = new Set(after == null ? order : pinkSlotIds(after));
-      state.made = order.filter(id => !left.has(id)).length;
-    } catch (error) { state.stopped = String((error as Error)?.message || error); dbg('wait.bulk.fail', { message: state.stopped }, 'warn'); }
-    finally { restoreControls(); releaseShotAssets(); releaseChatNote(noteSid); bulk = null; state.finished = true; progress({ ...state }); }
+      if (typeof clearPreview === 'function') for (const job of jobs) {
+        try { await clearPreview(job); } catch (error) { dbg('wait.bulk.preview', {message:String(error)}, 'warn'); }
+      }
+      restoreControls(); releaseShotAssets(); releaseChatNote(noteSid); bulk = null;
+      state.finished = true; progress({ ...state });
+    }
   })();
   return { ok: true, total: order.length, ids: order };
 }

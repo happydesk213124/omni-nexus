@@ -822,6 +822,8 @@ async function runJob(jobId: string): Promise<void> {
   let streamCardsRebound = false;
   const completedSpinnerCards = new Map<number,string>();
   const bakedSpinnerShots = new Set<number>();
+  let waitBakeAttempted = false;
+  let refreshComicRetries: (() => Promise<void>) | undefined;
   // Each spinner's shot, kept (inline-wait-store) from the moment it is written: one
   // that never gets its image (NovelAI busy with another app, a reload) becomes a pink
   // slot a double tap draws from this shot, with no tagger call. Keyed `jobId_shot`.
@@ -867,12 +869,13 @@ async function runJob(jobId: string): Promise<void> {
     const meta = jobRunMeta.get(jobId), current = meta && jobEpochByKey.get(meta.key);
     const owns = !!meta && current?.jobId === jobId && current.epoch === meta.epoch;
     const unfinished = [...keptSpinners].filter(([, shot]) => !bakedSpinnerShots.has(shot)).map(([id]) => id);
+    if (owns && unfinished.length) await refreshComicRetries?.();
     await dropInlineWaits([...keptSpinners.keys()].filter(id => !owns || !unfinished.includes(id)));
   }
   async function finishCompletedSpinners(): Promise<boolean> {
     if(deferred?.lineAttachments)return false;
     if (deferred && (!deferred.committed || deferred.cancelled)) return false;
-    if (!durableSpinners || !completedSpinnerCards.size) return false;
+    if (waitBakeAttempted || !durableSpinners || !completedSpinnerCards.size) return false;
     return enqueueBakeWrite(async () => {
       const meta = jobRunMeta.get(jobId);
       const current = meta && jobEpochByKey.get(meta.key);
@@ -889,14 +892,20 @@ async function runJob(jobId: string): Promise<void> {
         if (!deferWait && typeof closePreview === 'function') await closePreview(jobId);
         // A tapped slot never became a spinner: its image replaces the slot itself, in one write.
         if (deferWait) { /* shown in its slot; the run writes it with the others */ }
-        else if (inlineWait) { if (!await writeWaitImage({...jobChatTarget(request),waitId:inlineWait,cardId:cards[0]!.cardId})) throw new Error('Wait slot missing'); }
+        else if (inlineWait) {
+          waitBakeAttempted = true;
+          const saved = await writeWaitImage({ ...jobChatTarget(request), waitId: inlineWait,
+            cardId: cards[0]!.cardId, ...(request.inline_wait_block ? { block: String(request.inline_wait_block) } : {}) });
+          if (!saved) throw new Error('채팅에 그림을 저장하지 못했어요. 분홍 칸의 태그는 유지해요.');
+        }
         else if (pinkSlots) {
+          waitBakeAttempted = true;
           const written = new Set(await writeWaitImages(jobChatTarget(request), cards.map(card => ({ waitId: `${jobId}_${card.shot}`, cardId: card.cardId }))));
           if (!written.size) throw new Error('Slots missing');
           for (const card of cards) if (written.has(`${jobId}_${card.shot}`)) bakedSpinnerShots.add(card.shot);
         }
         else if(!await finishJobSpinners({...jobChatTarget(request),jobId,cards})) throw new Error('Spinner slots missing');
-        if (!pinkSlots) for(const card of cards) bakedSpinnerShots.add(card.shot);
+        if (!pinkSlots && !deferWait) for(const card of cards) bakedSpinnerShots.add(card.shot);
         meta.publishedIds=(meta.publishedIds || []).filter(id=>!cards.some(card=>card.cardId===id));
       }
       return cards.length > 0;
@@ -1475,9 +1484,12 @@ async function runJob(jobId: string): Promise<void> {
       return ok;
     }
     async function keepSpinnerShots(written: { messageId: string; chatId: string } | undefined): Promise<void> {
+      // Parallel layout may finish after the initial parking write.
+      const waitingPages = new Set<number>();
       const rows = pendingInline.flatMap(slot => {
         const shot = shots[slot.shot_index];
-        if (!shot || isComicShot(shot)) return [];
+        if (!shot) return [];
+        if (isComicShot(shot) && !shot.comic_page) waitingPages.add(slot.shot_index);
         const { place, line: _line, paragraph: _paragraph, ...rest } = shot as TaggedShot & { place?: unknown; paragraph?: unknown };
         const id = `${jobId}_${slot.shot_index}`;
         keptSpinners.set(id, slot.shot_index);
@@ -1485,6 +1497,16 @@ async function runJob(jobId: string): Promise<void> {
           characterId: String(request.character_id || ''), chatId: String(request.chat_id || written?.chatId || ''),
           hostMessageId: String(request.host_message_id || written?.messageId || ''), createdAt: Date.now() }];
       });
+      if (waitingPages.size) refreshComicRetries = async () => {
+        const completed = rows.flatMap(row => {
+          const i = keptSpinners.get(row.id)!;
+          const shot = shots[i];
+          if (!waitingPages.has(i) || bakedSpinnerShots.has(i) || !shot?.comic_page) return [];
+          const { place, line: _line, paragraph: _paragraph, ...rest } = shot as TaggedShot & { place?: unknown; paragraph?: unknown };
+          return [{ ...row, tagged: { scenes: [{ place: cleanText(place, 800), shots: [rest] }] } }];
+        });
+        if (completed.length) await putInlineWaits(completed);
+      };
       if (rows.length) await putInlineWaits(rows);
     }
     await setJob(
@@ -1872,7 +1894,6 @@ async function runJob(jobId: string): Promise<void> {
           storage: 'indexeddb',
           png_bytes: raw?.byteLength || 0,
         };
-        const done = cardsDone();
         dbg('job.shot.revealed', { shot: idx, card_id: cardId, has_url: Boolean(resolveImageUrl(cardId)) });
         await idbPut('cards', {
           id: cardId,
@@ -1895,6 +1916,10 @@ async function runJob(jobId: string): Promise<void> {
         successfulOutfitShots.set(idx, shot);
         if (isJobCurrent(jobId) && !deferred?.lineAttachments && (!deferred || deferred.committed) && await savesSessionState()) await persistSessionOutfits(noteSessionId, [...successfulOutfitShots].sort((a,b)=>a[0]-b[0]).map(([,value])=>value), roster, outfitRevision);
         dbg('job.shot.saved', { shot: idx, card_id: cardId });
+        // Count persisted cards separately: the poller treats N/N as a terminal event.
+        const savedCount = completedSpinnerCards.size;
+        const awaitingBake = durableSpinners && (inlineWait || pinkSlots) && savedCount === shots.length;
+        const done = awaitingBake ? savedCount - 1 : savedCount;
         await setJob(
           jobId,
           'generating',
@@ -1902,10 +1927,10 @@ async function runJob(jobId: string): Promise<void> {
             shot_count: shots.length,
             shot_index: idx,
             shot_done: done,
-            progress: Math.round((done / Math.max(1, shots.length)) * 1000) / 10,
+            progress: awaitingBake ? 99 : Math.round((done / Math.max(1, shots.length)) * 1000) / 10,
             phase: 'generating',
-            message: `이미지 ${idx + 1}/${shots.length} 완료`,
-            cards_so_far: done,
+            message: awaitingBake ? '채팅에 그림 저장 준비 중…' : `이미지 ${idx + 1}/${shots.length} 완료`,
+            cards_so_far: savedCount,
             pending_inline: pendingInline,
             pending_message_index: pendingMessageIndex,
           }),
@@ -1968,6 +1993,7 @@ async function runJob(jobId: string): Promise<void> {
     // Nothing drawn at all: the job failed (its spinners still turn pink, below).
     if (failedShots.size && !finalCards.length) throw failedShots.values().next().value;
     deferred?.lineAttachments?.settle(jobId);
+    const completionMessage = (count: number) => `이미지 ${count}/${shots.length} 완료${shots.length - count ? ` · ${shots.length - count}장은 분홍 칸으로 남김` : ''}${upscaleWarnings.length ? ` · 업스케일 실패 ${upscaleWarnings.length}장 원본 저장` : ""}${downloadCount ? ` · 확대본 ${downloadCount}장 다운로드 요청 · 갤러리 ⋯에서 다시 받기` : ''}`;
     const result = {
       cards: finalCards,
       message_index: request.message_index != null ? Number(request.message_index) : -1,
@@ -1977,7 +2003,7 @@ async function runJob(jobId: string): Promise<void> {
       progress: 100,
       phase: 'done',
       ...(deferred?.lineAttachments ? {line_group:deferred.lineAttachments.stats()} : {}),
-      message: `이미지 ${shots.length - failedShots.size}/${shots.length} 완료${failedShots.size ? ` · ${failedShots.size}장은 분홍 칸으로 남김` : ''}${upscaleWarnings.length ? ` · 업스케일 실패 ${upscaleWarnings.length}장 원본 저장` : ""}${downloadCount ? ` · 확대본 ${downloadCount}장 다운로드 요청 · 갤러리 ⋯에서 다시 받기` : ''}`,
+      message: completionMessage(shots.length - failedShots.size),
       ...(upscaleWarnings.length ? { warnings:upscaleWarnings } : {}),
       // Done = no spinners. Leaving pending_inline here kept circles on finished bubbles.
     };
@@ -1997,7 +2023,15 @@ async function runJob(jobId: string): Promise<void> {
     // Last shot needs one generating poll tick, same as shots 1..N-1, before
     // done. 2.5.8 skips painting on done on purpose.
     if (!durableSpinners) await waitForLastGeneratingPoll(jobId);
+    if (inlineWait && !finalCards.length) throw new Error('그림을 만들지 못했어요. 분홍 칸에서 다시 시도해 주세요.');
     if(durableSpinners) await finishCompletedSpinners();
+    if (inlineWait && !deferWait && !bakedSpinnerShots.size) throw new Error('채팅에 그림을 저장하지 못했어요.');
+    if (pinkSlots && durableSpinners && bakedSpinnerShots.size < shots.length) {
+      if (!bakedSpinnerShots.size) throw new Error('채팅에 저장한 그림이 없어요. 분홍 칸에서 다시 시도해 주세요.');
+      result.shot_done = bakedSpinnerShots.size;
+      result.shot_failed = shots.length - bakedSpinnerShots.size;
+      result.message = completionMessage(result.shot_done);
+    }
     if (persistChatImagesOn() && !durableSpinners) {
       try {
         await enqueueBakeWrite(async () => {
@@ -2056,10 +2090,10 @@ async function runJob(jobId: string): Promise<void> {
         await deferred.attach?.().catch(err => dbg('job.partial.attach.fail', {message:String(err)}, 'warn'));
         if (!streamCardsRebound) await rebindCardsHash({session_id:sessionId,card_ids:[...completedSpinnerCards.values()],to_hash:request.content_hash || '',assistant_preview:jobRunMeta.get(jobId)?.saveAssistantPreview || ''});
       }
-      await finishCompletedSpinners().catch(err => dbg('job.partial.bake.fail', { message: String(err) }, 'warn'));
+      if (!deferWait) await finishCompletedSpinners().catch(err => dbg('job.partial.bake.fail', { message: String(err) }, 'warn'));
       if (keptSpinners.size) await settleKeptSpinners().catch(err => dbg('job.spinner.park.fail', { message: String(err) }, 'warn'));
       // A slot that got its image is done; one that did not was never written: it is still the pink slot.
-      if (inlineWait && !deferWait && completedSpinnerCards.size) await dropInlineWait(inlineWait).catch(err => dbg('job.wait.drop.fail', { message: String(err) }, 'warn'));
+      if (inlineWait && !deferWait && bakedSpinnerShots.size) await dropInlineWait(inlineWait).catch(err => dbg('job.wait.drop.fail', { message: String(err) }, 'warn'));
       // Unfinished frames remain retryable; successful frames are permanent.
       const endScroll=Reflect.get(globalThis,"__OMNI_END_SCROLL__");
       if(typeof endScroll==="function") try {await endScroll(jobId);} catch(error) {dbg("scroll.end.fail",{message:String(error)},"warn");}

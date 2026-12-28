@@ -45,8 +45,10 @@ import {
 } from '../domain/character/costume';
 import { sanitizeHash } from '../domain/character/char-ref-store';
 import { sanitizeCastId } from '../domain/gallery/cast-ids.ts';
-import { normalizeEyeColorSlot, normalizeHairColorSlot, PENIS_SLOT_MAX } from '../domain/character/looks-fields';
-import { bodyFieldsOf } from '../domain/character/body-fields';
+import { normalizeEyeColorSlot, normalizeHairColorSlot, normalizePenisSize, PENIS_SLOT_MAX } from '../domain/character/looks-fields';
+import { bodyFieldsOf, normalizeBreastSize } from '../domain/character/body-fields';
+import { costumeKey } from '../domain/character/costume-links';
+import { isUnderageAge } from '../domain/character/underage';
 import { settleBodyLooks } from '../domain/character/body-llm';
 import { restoreAssetTagWeights } from '../domain/nai-meta/prompt-tags.ts';
 import { idbDelete, idbGetAll, idbPut } from '../storage/stores';
@@ -605,6 +607,22 @@ export async function absorbAliasesOntoLatinPeers(args: {
   return rosterForSession(sessionId, unifiedSessionId, characterId, sourceSessionIds);
 }
 
+// Keep the persisted default in sync with the record. Writing just the record
+// leaves an explicit empty slot on costume 0 hiding it in the editor and [base].
+function fillSizeSlots(saved: CharacterRecord, incoming: Pick<CharacterRecord, 'age' | 'penis_size' | 'breast_size'>): Partial<CharacterRecord> {
+  if (isUnderageAge(saved.age) || isUnderageAge(incoming.age)) return {};
+  const sizes: Pick<Partial<CharacterRecord>, 'breast_size' | 'penis_size'> = {};
+  const chest = normalizeBreastSize(incoming.breast_size);
+  const size = normalizePenisSize(incoming.penis_size);
+  const base = saved.costumes?.[0];
+  if (chest && !saved.breast_size && !base?.breast_size) sizes.breast_size = chest;
+  if (size && !saved.penis_size && !base?.penis_size) sizes.penis_size = size;
+  if (!sizes.penis_size && !sizes.breast_size) return {};
+  const {costumes} = ensureCostumes(saved);
+  Object.assign(costumes[0]!,sizes);
+  return {...sizes,costumes};
+}
+
 /**
  * Folds the tagger's `new_characters` and every shot's cast back into the roster,
  * then returns the roster the generator should use.
@@ -754,10 +772,11 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
         if (normalizeAlias(shot.name) === key) shot.name = existing.name;
       }
     }
+    const sizes = existing ? fillSizeSlots(existing, raw) : {};
     const hasNamedCostume = raw.costumes?.some(c => c?.name && normalizeAlias(c.name) !== 'default');
     if (existing && characterHasAppearance(existing) && (args.keepSavedLooks || !hasNamedCostume)) {
       // Do not turn a second guess about the same person's looks into a new default outfit.
-      const names = missingNameParts(rec, existing);
+      const names = { ...missingNameParts(rec, existing), ...sizes };
       if (Object.keys(names).length) {
         await upsertCharacter(existing.scope === GLOBAL_SCOPE ? GLOBAL_SCOPE : (existing.scope || writeSessionId), { id: existing.id, name: existing.name, ...names }, writeOpts);
         roster = await readRoster();
@@ -798,8 +817,8 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
           ...(!existing.eye_color && cleanText(rec.eye_color || '') ? { eye_color: rec.eye_color } : {}),
           ...(!existing.height && cleanText(rec.height || '') ? { height: rec.height } : {}),
           ...(!existing.age && rec.age != null && rec.age !== '' ? { age: rec.age } : {}),
-          ...(!existing.penis_size && cleanText(rec.penis_size || '') ? { penis_size: rec.penis_size } : {}),
-          ...Object.fromEntries(Object.entries(bodyFieldsOf(rec)).filter(([key, value]) => value && !existing[key as keyof CharacterRecord])),
+          ...sizes,
+          ...Object.fromEntries(Object.entries(bodyFieldsOf(rec)).filter(([key, value]) => key !== 'breast_size' && value && !existing[key as keyof CharacterRecord])),
           ...(!existing.gender && rec.gender ? { gender: rec.gender } : {}),
           ...missingNameParts(rec, existing),
         }, writeOpts);
@@ -808,7 +827,8 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
         await upsertCharacter(writeScope, {
           id: existing.id,
           name: existing.name,
-          costumes: appendDuplicateCostumes(existing, [rec]),
+          ...sizes,
+          costumes: appendDuplicateCostumes({ ...existing, ...sizes }, [rec]),
           active_costume: existing.active_costume,
           ...missingNameParts(rec, existing),
         }, writeOpts);
@@ -879,7 +899,13 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
       await upsertCharacter(writeScope, {
         id: existing.id,
         name: existing.name,
-        costumes: mergeCostumeLists(list, incoming, { protectDefault }),
+        costumes: mergeCostumeLists(list, incoming.map(costume => {
+          const saved = list.find(row => costumeKey(row.name) === costumeKey(costume.name));
+          if (!saved) return costume;
+          // A repeated design can update clothing, but never break a saved value or link.
+          return {...costume, ...(saved.penis_size ? {penis_size:saved.penis_size} : {}),
+            ...(saved.breast_size ? {breast_size:saved.breast_size} : {})};
+        }), { protectDefault }),
         active_costume: existing.active_costume,
       }, writeOpts);
       roster = await readRoster();

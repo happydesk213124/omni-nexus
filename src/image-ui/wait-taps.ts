@@ -29,9 +29,9 @@ async function messageTarget(index: number) {
     char_index: charIndex, chat_index: chatIndex, host_message_id: String(message.chatId || message.id || ''), message_index: index };
 }
 // The frozen UI owns the progress toast; it follows a slot's job like any other.
-function track(sessionId: string, jobId: string): void {
+function track(sessionId: string, jobId: string, batch = false): void {
   const follow = Reflect.get(globalThis, '__OMNI_TRACK_JOB__');
-  if (typeof follow === 'function') follow(sessionId, jobId);
+  if (typeof follow === 'function') follow(sessionId, jobId, batch);
 }
 /**
  * Every pink slot of the message at `index`, from `waitId` down then from the top (none named: from the top), each
@@ -42,7 +42,11 @@ export async function makeMessageWaits(index: number, progress: (state: BulkWait
   if (!target) return null;
   const tracked = new Set<string>();
   return await generateAllInlineWaits({ ...target, wait_id: waitId }, state => {
-    if (state.jobId && !tracked.has(state.jobId)) { tracked.add(state.jobId); track(target.session_id, state.jobId); }
+    if (state.jobId && !tracked.has(state.jobId)) { tracked.add(state.jobId); track(target.session_id, state.jobId, true); }
+    if (state.finished && state.jobId) {
+      const end = Reflect.get(globalThis, '__OMNI_WAIT_END__');
+      if (typeof end === 'function') end(state.jobId, !state.stopped && state.total > 0 && state.made === state.total);
+    }
     progress(state);
   }) as { ok?: boolean; total?: unknown; error?: { message?: unknown } };
 }
@@ -122,6 +126,7 @@ export function installWaitTaps(): void {
       if (state.finished) {
         ended = true;
         if (state.stopped) void say({ title: `분홍 칸 ${state.made}개 그리고 멈췄어요`, detail: String(state.stopped), tone: 'warn' }, 6000);
+        else if (state.made < state.total) void say({ title: `분홍 칸 ${state.total}개 중 ${state.made}개 저장`, detail: '남은 분홍 칸에서 다시 시도해 주세요.', tone: 'warn' }, 6000);
         else void say({ title: `분홍 칸 ${state.made}개를 다 그렸어요`, tone: 'ok' }, 2500);
       } else void say({ title: `분홍 칸 그리는 중 · ${Math.min(state.done + 1, state.total)}번째 / ${state.total}개`, tone: 'busy', ratio: state.total ? state.done / state.total : null });
     }, slot.id);

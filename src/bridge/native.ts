@@ -38,7 +38,7 @@ import {
 import { syncChatDisplay } from '../services/settings-persistence';
 import { ensureOmniHelperModule } from '../storage/omni-helper-module';
 import { ensureInlineTagModule } from '../storage/inline-tag-module';
-import { slotRestSize } from '../domain/nai-meta/aspect';
+import { slotLayout } from '../domain/inray-display';
 import { migrateAppearanceToCharacters, migrateCharacterIdentity } from '../services/characters';
 import { hydratePresetVibePreviews } from '../services/nai-assets';
 import { hydratePresetLookPreviews } from '../services/preset-look';
@@ -98,13 +98,13 @@ async function boot(): Promise<void> {
   // Not awaited: on RisuNest this read alone took ~10s and held back the settings
   // shortcut and the viewer. Requests that need it wait in `fetch` instead.
   void dataReady().catch(err => dbg('boot.data', { message: String((err as Error)?.message || err) }, 'error'));
-  if(illustrationsOn(getConfig().card))void ensureOmniHelperModule(getConfig().card.omni_helper_prompt === true, getConfig().card.inline_chat_scale_pct, slotRestSize(getConfig().nai, Boolean(getConfig().card.auto_aspect))).catch(err => {
+  if(illustrationsOn(getConfig().card))void ensureOmniHelperModule(getConfig().card.omni_helper_prompt === true, getConfig().card.inline_chat_scale_pct, slotLayout(getConfig().card, getConfig().nai)).catch(err => {
     dbg('boot.omni-helper', {message:String(err)}, 'warn');
   });
   // Off is the default: no module read at boot for people who never use it.
   // Waiting slots from earlier sessions are tappable from the start.
   if (illustrationsOn(getConfig().card) && getConfig().card.stream_inline_tags === true) (Reflect.get(globalThis, '__OMNI_WAIT_TAPS__') as { sync?: () => void } | undefined)?.sync?.();
-  if (illustrationsOn(getConfig().card) && getConfig().card.stream_inline_tags === true) void ensureInlineTagModule(true, getConfig().card.inline_chat_scale_pct, getConfig().card.stream_inline_autogen === false, slotRestSize(getConfig().nai, Boolean(getConfig().card.auto_aspect))).catch(err => {
+  if (illustrationsOn(getConfig().card) && getConfig().card.stream_inline_tags === true) void ensureInlineTagModule(true, getConfig().card.inline_chat_scale_pct, getConfig().card.stream_inline_autogen === false, slotLayout(getConfig().card, getConfig().nai)).catch(err => {
     dbg('boot.inline-tags', {message:String(err)}, 'warn');
   });
   if (getConfig().card.persist_chat_images || getConfig().card.inline_msg_fan) syncChatDisplay(getConfig());

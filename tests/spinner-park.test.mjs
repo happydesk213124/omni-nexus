@@ -142,3 +142,89 @@ test('a slot whose job fails stays pink and is not counted as made; the run goes
   assert.match(text, /\[\[@inraywait::w1::/, 'the refused slot is still pink');
   assert.doesNotMatch(text, /\[\[@inraywait::w2::/);
 });
+
+async function savedPinks(f,ids) {
+  const message = await risuai.getChatFromIndex(0,0);
+  message.message[0].data = [body,...ids.map(id=>'[[@inraywait::'+id+'::832::1216]]')].join('\n');
+  await risuai.setChatToIndex(0,0,message);
+  await f.api.putInlineWaits(ids.map(id=>({id,tagged:{scenes:[{place:'garden',shots:[{characters:[],composition:id}]}]},
+    line:1,characterId:'c',chatId:'chat',hostMessageId:'m',createdAt:Date.now()})));
+}
+
+test('lost chat write keeps the paid shot’s retry tags, even when the host resolves without saving',async()=>{
+  const f=await fixture({refuse:0});
+  await savedPinks(f,['retry']);
+  const write=risuai.setChatToIndex;
+  risuai.setChatToIndex=async()=>{};
+  try {
+    const job=await f.api.generateInlineWait({...f.request,wait_id:'retry',host_message_id:'m'});
+    const end=await f.wait(job.job_id);
+    assert.equal(end.state,'error');
+    await sleep();
+    assert.deepEqual((await f.api.listInlineWaits()).map(r=>r.id),['retry']);
+    assert.match(await f.text(),/inraywait::retry/);
+  } finally {risuai.setChatToIndex=write;}
+});
+
+test('one failed batch write retries the existing pictures without drawing twice and clears previews',async()=>{
+  const f=await fixture({refuse:0});
+  await savedPinks(f,['a','b']);
+  const write=risuai.setChatToIndex,cleared=new Set();
+  let failed=false;
+  risuai.setChatToIndex=async(...args)=>{
+    if (!failed && args[2].message[0].data.includes('[[@inray::')) {failed=true;throw Error('temporary write error');}
+    return write(...args);
+  };
+  globalThis.__OMNI_CLEAR_SPINNER_PREVIEW__=async id=>{cleared.add(id);};
+  try {
+    const end=await new Promise((resolve,reject)=>f.api.generateAllInlineWaits({...f.request,wait_id:'a',host_message_id:'m'},s=>{if(s.finished)resolve(s);}).catch(reject));
+    assert.ok(failed);
+    assert.equal(end.made,2);
+    assert.equal(f.generations(),2);
+    assert.equal(cleared.size,2);
+    assert.doesNotMatch(await f.text(),/inraywait/);
+    assert.deepEqual(await f.api.listInlineWaits(),[]);
+  } finally {risuai.setChatToIndex=write;delete globalThis.__OMNI_CLEAR_SPINNER_PREVIEW__;}
+});
+
+test('a partial host save counts only confirmed slots and keeps the remaining tags',async()=>{
+  const f=await fixture({refuse:0});
+  await savedPinks(f,['a','b']);
+  const write=risuai.setChatToIndex;
+  let partial=false;
+  risuai.setChatToIndex=async(...args)=>{
+    const msg=args[2].message[0];
+    if (msg.data.includes('[[@inray::')) {
+      if (partial) return;
+      partial=true;
+      const current=await f.text();
+      msg.data=msg.data.slice(0,msg.data.lastIndexOf('[[@inray::'))+current.slice(current.indexOf('[[@inraywait::b::'));
+    }
+    return write(...args);
+  };
+  try {
+    const end=await new Promise((resolve,reject)=>f.api.generateAllInlineWaits({...f.request,host_message_id:'m'},s=>{if(s.finished)resolve(s);}).catch(reject));
+    assert.equal(end.total,2);
+    assert.equal(end.made,1);
+    assert.equal(f.generations(),2);
+    assert.deepEqual((await f.api.listInlineWaits()).map(row=>row.id),['b']);
+  } finally {risuai.setChatToIndex=write;}
+});
+
+test('a refused Full comic retries the prepared page without calling either tagger again',async()=>{
+  const f=await fixture({refuse:1});
+  Object.assign(f.api.getConfig().card,{image_min:1,image_max:1,comic_gen:'on',comic_gen_ratio:100,comic_schedule:'overlap'});
+  const characters=[{name:'Mira',action:'reading'}];
+  f.host.setLlmReply(JSON.stringify({scenes:[{place:'library',shots:[{line:1,kind:'comic',characters}]}],
+    pages:[{shot_index:0,cuts:[{base:'library',characters},{base:'window',characters}]}]}));
+  const job=await f.api.createJob(f.request);
+  assert.equal((await f.wait(job.job_id)).state,'error');
+  await sleep();
+  const [slot]=await f.api.listInlineWaits();
+  assert.equal(slot.tagged.scenes[0].shots[0].comic_page.cuts.length,2);
+  const calls=f.host.llmRequests.length;
+  const retry=await f.api.generateInlineWait({...f.request,wait_id:slot.id,host_message_id:'m'});
+  assert.equal((await f.wait(retry.job_id)).state,'done');
+  assert.equal(f.host.llmRequests.length,calls);
+  assert.doesNotMatch(await f.text(),/inraywait/);
+});

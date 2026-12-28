@@ -1,7 +1,7 @@
 import { risuHost, writeHostDatabase } from '../core/host';
 import { sleep } from '../core/util/async';
 import { asShotAssetRows } from '../domain/gallery/shot-assets';
-import { inlineCastRequestScript, inlineShotDisplayScripts, inlineShotRequestScript, isTokenGuardComment, moduleRule, tokenGuardScripts } from '../domain/inray-display';
+import { type SlotLayout, inlineCastRequestScript, inlineShotDisplayScripts, inlineShotRequestScript, isTokenGuardComment, moduleRule, tokenGuardScripts } from '../domain/inray-display';
 import { moduleCurrent, moduleMark, noteModuleMark, serializeModuleWrite } from './module-write';
 
 export const INLINE_TAG_MODULE_ID = 'omni-inline-tags';
@@ -16,14 +16,14 @@ const ours = (row: Row) => /^omni-inline-shot-/.test(String(row.comment || '')) 
  * entry that large without a word, so `beforeRequest` places them instead.
  * Switched off, the module stays installed but disabled.
  */
-export function ensureInlineTagModule(enabled: boolean, scalePct: unknown = 100, pending = false, rest?: { width: number; height: number }): Promise<boolean> {
+export function ensureInlineTagModule(enabled: boolean, scalePct: unknown = 100, pending = false, layout: SlotLayout = {}): Promise<boolean> {
   return serializeModuleWrite(async () => {
     const host = risuHost();
     if (!host?.getDatabase || !host.setDatabase) return false;
     // Already as it would be written, and switched as wanted: no read of every module (module-write).
     // Its slots are drawn with the pictures' stylesheet, which the page and the display module carry, not each slot
     // (chatDisplayCss).
-    const own = [...inlineShotDisplayScripts(scalePct, pending, rest),inlineShotRequestScript(), inlineCastRequestScript(), ...tokenGuardScripts()].map(moduleRule);
+    const own = [...inlineShotDisplayScripts(scalePct, pending, layout.rest, layout.comic),inlineShotRequestScript(), inlineCastRequestScript(), ...tokenGuardScripts()].map(moduleRule);
     const mark = moduleMark(own);
     if (await moduleCurrent(INLINE_TAG_MODULE_ID, mark, enabled)) return true;
     if (host.requestPluginPermission && !await host.requestPluginPermission('db')) return false;

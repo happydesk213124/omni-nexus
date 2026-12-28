@@ -21,7 +21,7 @@ import {
   historyDisplayRegexScript,
   requestMarkerStripScript,
   waitDisplayRegexScript,
-  waitBlockDisplayScripts,
+  type SlotLayout, WAIT_BLOCK_DISPLAY_COMMENT, waitBlockDisplayScripts,
   waitBlockRequestScript,
   tokenGuardScripts,
   inlayImageDisplayScript,
@@ -76,7 +76,7 @@ export function displayModuleCss(scalePct: unknown, rowFolded: boolean): string 
 
 let displayTail:Promise<unknown>=Promise.resolve();
 const displayPending=new Map<string,Promise<boolean>>();
-type MessageControls = { favorites?:boolean; enabled: boolean; userchat: boolean; folded?: boolean };
+type MessageControls = { layout?:SlotLayout; favorites?:boolean; enabled: boolean; userchat: boolean; folded?: boolean };
 type DisplaySource = 'settings' | 'bake';
 export function ensureInrayDisplayModule(folded = false, scalePct: unknown = 100, controls?: MessageControls, source: DisplaySource = 'bake'): Promise<boolean> {
   if (powerOff()) return Promise.resolve(false);
@@ -99,7 +99,7 @@ export function ensureInrayDisplayModule(folded = false, scalePct: unknown = 100
 function displayMark(folded: boolean, scalePct: unknown, controls: MessageControls): string {
   return moduleMark([
     [inrayDisplayRegexScript(folded, scalePct,controls?.favorites), requestMarkerStripScript(), spinnerDisplayRegexScript(scalePct), waitDisplayRegexScript(scalePct),
-      ...waitBlockDisplayScripts(scalePct), waitBlockRequestScript(), ...tokenGuardScripts(), inlayImageDisplayScript(), framedAssetDisplayRegexScript(folded, scalePct,controls?.favorites),
+      ...waitBlockDisplayScripts(scalePct,controls?.layout), waitBlockRequestScript(), ...tokenGuardScripts(), inlayImageDisplayScript(), framedAssetDisplayRegexScript(folded, scalePct,controls?.favorites),
       historyDisplayRegexScript(folded, scalePct,controls?.favorites), messageControlsDisplayScript(controls.folded === true)].map(moduleRule),
     messageControlsRules(controls.enabled, controls.userchat), displayOrders, displayModuleCss(scalePct, controls.folded === true),
   ]);
@@ -204,7 +204,16 @@ async function updateInrayDisplayModule(folded: boolean, scalePct: unknown, cont
     // Waiting blocks keep their JSON in the message: drawn pink, and stripped from requests.
     // And the rule that hands an inlay picture to Risu: after the three that draw a picture (displayOrders). It is
     // compared with its order on, as it is kept: without it the module read as changed, and was written, every time.
-    for (const script of [...waitBlockDisplayScripts(scalePct), waitBlockRequestScript(), ...tokenGuardScripts(), afterExternalRules(inlayImageDisplayScript())].map(moduleRule)) {
+    // A previous aspect override would otherwise keep matching before the new rules.
+    const frames = waitBlockDisplayScripts(scalePct, controls?.layout);
+    const obsolete = (row:unknown) => scriptComment(row).startsWith(WAIT_BLOCK_DISPLAY_COMMENT+'-')
+      && !frames.some(frame => frame.comment === scriptComment(row));
+    const currentRules = modules[idx]!.regex || [];
+    if (currentRules.some(obsolete)) {
+      modules[idx] = {...modules[idx], regex:currentRules.filter(row => !obsolete(row))};
+      changed = true;
+    }
+    for (const script of [...frames, waitBlockRequestScript(), ...tokenGuardScripts(), afterExternalRules(inlayImageDisplayScript())].map(moduleRule)) {
       const rows = [...(modules[idx]!.regex || [])], at = rows.findIndex(row => scriptComment(row) === script.comment);
       if (at < 0 || JSON.stringify(rows[at]) !== JSON.stringify(script)) {
         if (at < 0) rows.push(script); else rows[at] = script;

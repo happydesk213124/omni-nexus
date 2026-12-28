@@ -301,3 +301,23 @@ test('tagger character imports cannot overwrite an existing named costume in a s
   assert.deepEqual(after.costumes.slice(0,before.costumes.length),before.costumes);
   assert.ok(after.costumes.some(costume=>costume.note.startsWith('김지수 · ') && costume.attire==='red uniform'));
 });
+
+test('a later registration fills only missing size slots on the base costume without changing the selected outfit',async()=>{
+  await api.replaceCharacters('a',[{...kim,age:25,breast_size:'small breasts',costumes:[
+    {name:'default',attire:'coat',breast_size:'small breasts',penis_size:''},
+    {name:'summer',attire:'dress',penis_size:'[base]',breast_size:'[base]'}],active_costume:1}],{prune:true});
+  await tag({name:'김유나',penis_size:'huge penis',breast_size:'medium breasts',appearance:'green eyes'});
+  const [one]=await api.listCharacters('a');
+  assert.equal(one.penis_size,'huge penis');
+  assert.equal(one.costumes[0].penis_size,'huge penis');
+  assert.equal(one.breast_size,'small breasts');
+  assert.equal(one.costumes[1].penis_size,'[base]');
+  assert.equal(one.active_costume,1);
+  assert.equal(one.appearance,'blue eyes');
+  await tag({name:'김유나',penis_size:'small penis'});
+  assert.equal((await api.listCharacters('a'))[0].penis_size,'huge penis');
+  await api.replaceCharacters('a',[{...kim,id:'new-kim',age:25}],{prune:true});
+  assert.ok(!(await api.listCharacters('a'))[0].breast_size);
+  await tag({name:'김유나',breast_size:'medium breasts'});
+  assert.equal((await api.listCharacters('a'))[0].costumes[0].breast_size,'medium breasts');
+});
