@@ -31,7 +31,7 @@ let reads = 0;
 const latest = new Map<string, number>();
 
 async function readNames(botId: string, rosterScope: string): Promise<Names> {
-  const shared = await listCharacters(GLOBAL_SCOPE).catch(() => []), mine = await listCharacters(unifiedSessionIdForCharacter(botId)).catch(() => []);
+  const shared = (await listCharacters(GLOBAL_SCOPE).catch(() => [])).filter(row => !row.disabled), mine = await listCharacters(unifiedSessionIdForCharacter(botId)).catch(() => []);
   const people = [...shared, ...mine];
   const names: Names = { tts: new Map(), people: new Map(), nude: new Set(), cards: new Map(), owners: new Map() };
   for (const [list, scope] of [[mine, `bot:${botId}`], [shared, 'global']] as const) {

@@ -1,3 +1,4 @@
+import { GLOBAL_SCOPE } from '../../core/constants';
 import type { CharacterRecord } from '../../core/types';
 import { cleanText } from '../../core/util/text';
 import { normalizeGender, type CharacterInput } from './identity';
@@ -42,6 +43,13 @@ export function prepareCharacterUpsert(
   );
   let rec = normalizeCharacterRecord(raw);
   if (!rec) return null;
+  // Imports without ids use the name as a fallback. Never treat that generated
+  // id as permission to overwrite an existing global persona.
+  if (scopeKey === GLOBAL_SCOPE && !cleanText((raw as CharacterInput).id, 80)) {
+    const used = new Set(existingList.map(row => row.id));
+    const stem = rec.id;
+    for (let i = 2; used.has(rec.id); i++) rec.id = stem + '_' + i;
+  }
   const editedAliases = opts.replaceAliases && hasOwn(raw, 'aliases') ? rec.aliases : undefined;
   // Empty name fields stay empty even when legacy normalization can infer a
   // given name from an uppercase display name.
@@ -85,7 +93,7 @@ export function prepareCharacterUpsert(
     rec.given_name_variants = (givenVariantsProvided ? incomingNames.given_name_variants : sameRow.given_name_variants) || [];
   }
   const candidates = new Map<string, CharacterInput>();
-  for (const row of [...existingList, ...(opts.absorbed || [])]) {
+  for (const row of scopeKey === GLOBAL_SCOPE ? [] : [...existingList, ...(opts.absorbed || [])]) {
     if (row.id !== selfId) candidates.set(String(row.id || row.name), row);
   }
   const duplicates = givenNameDuplicates(rec, [...candidates.values()]);

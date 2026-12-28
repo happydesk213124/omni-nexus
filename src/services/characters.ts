@@ -2,7 +2,7 @@ import { prepareCharacterUpsert, type UpsertOptions } from '../domain/character/
 import { syncGenderIntoAppearance } from '../domain/character/tags';
 import { activeRoster, mergeSessionAndGlobalRoster } from '../domain/character/roster';
 import { readCharacterRoster, mutateCharacterRoster } from '../storage/character-roster';
-import { givenNameDuplicates, mergedGivenNames } from '../domain/character/save-identity';
+import { givenNameDuplicates, mergedGivenNames, selectGlobalPersona } from '../domain/character/save-identity';
 import { appendDuplicateCostumes, describeCharacterCostumes } from '../domain/character/save-costumes';
 import { characterRefUse } from '../domain/character/costume';
 /**
@@ -300,9 +300,15 @@ export async function rosterForSession(
   _unifiedSessionId = '',
   characterId = '',
   _sourceSessionIds: unknown[] = [],
+  inactiveGlobals?: CharacterRecord[],
 ): Promise<CharacterRecord[]> {
-  if(sessionId===GLOBAL_SCOPE)return listCharacters(GLOBAL_SCOPE);
-  return mergeSessionAndGlobalRoster(await listCharacters(characterId || _unifiedSessionId || sessionId), await personaGlobals(await listCharacters(GLOBAL_SCOPE)), {hasAppearance:characterHasAppearance,resolve:resolveCharacter}) as CharacterRecord[];
+  const globals = await listCharacters(GLOBAL_SCOPE);
+  if (inactiveGlobals) inactiveGlobals.push(...globals.filter(row => row.disabled));
+  // Two identical names make identity resolution ambiguous even if the unused
+  // persona is filtered later. Exclude it before any name lookups.
+  const active = activeRoster(globals);
+  if (sessionId === GLOBAL_SCOPE) return active;
+  return mergeSessionAndGlobalRoster(await listCharacters(characterId || _unifiedSessionId || sessionId), await personaGlobals(active), {hasAppearance:characterHasAppearance,resolve:resolveCharacter}) as CharacterRecord[];
 }
 
 /** Same arguments `buildTaggerMessages` threads into `rosterForSession`. */
@@ -360,6 +366,13 @@ function editableFields(raw: unknown): unknown {
   return rest;
 }
 
+function commitRow(rows: CharacterRecord[], next: NonNullable<ReturnType<typeof prepareCharacterUpsert>>, raw: unknown, restoring = false): CharacterRecord[] {
+  const others = rows.filter(row => !next.replacedIds.has(row.id));
+  if (next.saved.scope !== GLOBAL_SCOPE) return [...others, next.saved];
+  const previous = rows.find(row => row.id === next.saved.id);
+  return selectGlobalPersona(others, next.saved, previous, (raw as CharacterInput).disabled === false, restoring);
+}
+
 /**
  * Several people saved in one write of the roster (a character file read in). One at a time reads the roster and
  * writes it for each: a bot's roster is in its lorebook, so that was the whole bot written once a person.
@@ -376,8 +389,8 @@ export async function upsertCharacters(scope: string, raws: readonly unknown[], 
       if (!next) return null;
       if(opts.createOnly && now.some(other=>next.replacedIds.has(other.id)||other.id===next.saved.id||
         (other.original && normalizeAlias(other.original)===normalizeAlias(next.saved.original))))return null;
-      now = [...now.filter(row => !next.replacedIds.has(row.id)), next.saved];
-      return next.saved;
+      now = commitRow(now, next, raw);
+      return now[now.length - 1]!;
     });
     return now;
   });
@@ -390,8 +403,10 @@ export async function upsertCharacter(scope: string, raw: unknown, opts: UpsertO
   let saved: CharacterRecord | null = null;
   await mutateCharacterRoster(scopeKey, rows => {
     const next = prepareCharacterUpsert(scopeKey, editableFields(raw), characterRosterView(rows, scopeKey), Date.now() / 1000, opts);
-    saved = next?.saved || null;
-    return next ? [...rows.filter(row => !next.replacedIds.has(row.id)), next.saved] : rows;
+    if (!next) return rows;
+    const updated = commitRow(rows, next, raw);
+    saved = updated[updated.length - 1]!;
+    return updated;
   }, { buffer: opts.buffer });
   return saved;
 }
@@ -522,14 +537,16 @@ export async function replaceCharacters(
   const savedIds = new Set<string>();
   await mutateCharacterRoster(scopeKey, rows => {
     const previous = characterRosterView(rows, scopeKey);
-    let next = rows;
+    // A removed namesake cannot own the name after replacing a whole list.
+    const retained = prune && scopeKey === GLOBAL_SCOPE ? new Set(inputRows.map(row => cleanText(row.id, 80))) : null;
+    let next = retained ? rows.filter(row => retained.has(row.id)) : rows;
     const identityKey = (row: CharacterInput): string => JSON.stringify([
       cleanText(row.name), cleanText(row.surname), mergedGivenNames([row]),
     ]);
     const processed = new Set<CharacterInput>();
     for (const raw of inputRows) {
       if (processed.has(raw)) continue;
-      const group = givenNameDuplicates(raw, inputRows);
+      const group = scopeKey === GLOBAL_SCOPE ? [] : givenNameDuplicates(raw, inputRows);
       const members = group.length ? group : [raw];
       for (const member of members) processed.add(member);
       // A newly renamed row is the donor, even if an earlier draft was saved.
@@ -540,7 +557,7 @@ export async function replaceCharacters(
       if (result) {
         // Scene wear is not roster data; a later fold sees the same fields
         // that a serialized intermediate row used to expose.
-        next = [...next.filter(row => !result.replacedIds.has(row.id)), { ...result.saved, wear_state: undefined }];
+        next = commitRow(next, { ...result, saved: { ...result.saved, wear_state: undefined } }, seed, true);
         savedIds.add(result.saved.id);
       }
     }
@@ -648,11 +665,14 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
   const readRoster = (): Promise<CharacterRecord[]> =>
     rosterForSession(sessionId, unifiedSessionId, characterId, sourceSessionIds);
 
-  let roster = await readRoster();
+  const inactive: CharacterRecord[] = [];
+  let roster = await rosterForSession(sessionId, unifiedSessionId, characterId, sourceSessionIds, inactive);
   // 비활성화: a tagged person who is one of them is neither saved nor filled in,
   // and their shots keep the tagger's own tags (they are not in the roster returned).
-  const off = roster.filter(row => row.disabled === true);
-  const isOff = (name: unknown): boolean => off.length > 0 && !!resolveCharacter(cleanText(name, 200), off);
+  const off = [...inactive, ...roster.filter(row => row.disabled === true)];
+  const isOff = (name: unknown): boolean => off.length > 0 &&
+    off.some(row => resolveCharacter(cleanText(name, 200), [row])) &&
+    !resolveCharacter(name, activeRoster(roster));
   // Same gate as roster reads: priority off must not see sibling chats as "already exists".
   const pool = scanLinkedChatsForRosterMerge(getConfig()?.card?.unified_chat_priority, sourceSessionIds)
     ? await listMergedSessionCharacters([writeSessionId, ...sourceSessionIds])
@@ -909,7 +929,7 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
 
   for (const char of shotChars || []) {
     const name = cleanText(char.name, 200);
-    if (!name) continue;
+    if (!name || isOff(name)) continue;
     const existing = resolveCharacter(name, pool) || resolveCharacter(name, roster);
     if (existing) continue;
     {

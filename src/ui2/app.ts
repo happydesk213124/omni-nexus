@@ -693,7 +693,11 @@ const HOOKS = {
       const ids = switched(ui, LIST_OF[area]!, sw[1] === '고른 것' ? null : sw[1]!).filter(id => list.isOn!(id) !== undefined);
       if (!ids.length) { ui.toast(sw[1] === '고른 것' ? '고른 것이 없어요' : '켜고 끌 것이 없어요'); return true; }
       const on = !ids.every(id => list.isOn!(id));
-      void list.setOn!(ids, on).then(() => { ui.toast(`${ids.length > 1 ? `${ids.length}개를 ` : ''}${on ? '켰어요' : '껐어요'}`); ui.redraw(); }, error => ui.toast(String((error as Error)?.message || error).slice(0, 140)));
+      void list.setOn!(ids, on).then(() => {
+        const limited = on && ids.some(id => list.isOn!(id) === false);
+        ui.toast(limited ? '같은 이름의 전역 캐릭터는 한 명만 켤 수 있어요' : (ids.length > 1 ? ids.length + '개를 ' : '') + (on ? '켰어요' : '껐어요'));
+        ui.redraw();
+      }, error => ui.toast(String((error as Error)?.message || error).slice(0, 140)));
       return true;
     }
     if (list && !sheet && list.act(name, tools(ui, LIST_OF[area]!))) return true;

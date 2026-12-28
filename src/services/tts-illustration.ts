@@ -26,7 +26,7 @@ export async function illustrationTtsRequests(id: string, context: TtsChatContex
   // Illustration names are the roster's display names (보민). Map each to the
   // TTS character through its trigger words and name variants (Bomin, 김보민)
   // so an existing voice is used instead of creating a new speaker.
-  const people = await Promise.all([listCharacters(GLOBAL_SCOPE), context.characterId ? listCharacters(unifiedSessionIdForCharacter(context.characterId)) : []]).then(rows => rows.flat()).catch(() => []);
+  const people = await Promise.all([listCharacters(GLOBAL_SCOPE).then(rows => rows.filter(row => !row.disabled)), context.characterId ? listCharacters(unifiedSessionIdForCharacter(context.characterId)) : []]).then(rows => rows.flat()).catch(() => []);
   for (const request of requests) {
     const speaker = ttsNameKey(request.segment.speaker);
     const person = speaker ? people.find(p => [p.name, ...(p.aliases || [])].some(n => ttsNameKey(String(n || '')) === speaker)) : undefined;

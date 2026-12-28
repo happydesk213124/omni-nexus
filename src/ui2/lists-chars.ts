@@ -750,10 +750,11 @@ export async function findCharacter(name: string, personId = ''): Promise<{ glob
   const matches = characterNameSearch(wanted, true);
   const look = (): { global: boolean; id: string } | null => {
     for (const scope of ['session', 'global'] as Scope[]) {
-      const row = personId ? rows[scope].find(one => String(one.id) === personId)
-        : rows[scope].find(one => one.name.trim().toLowerCase() === wanted)
-          ?? rows[scope].find(one => [one.given_name, ...(one.aliases || [])].some(alias => alias?.trim().toLowerCase() === wanted))
-          ?? rows[scope].find(matches);
+      const candidates = !personId && scope === 'global' ? rows[scope].filter(one => !one.disabled) : rows[scope];
+      const row = personId ? candidates.find(one => String(one.id) === personId)
+        : candidates.find(one => one.name.trim().toLowerCase() === wanted)
+          ?? candidates.find(one => [one.given_name, ...(one.aliases || [])].some(alias => alias?.trim().toLowerCase() === wanted))
+          ?? candidates.find(matches);
       if (row) return { global: scope === 'global', id: String(row.id) };
     }
     return null;

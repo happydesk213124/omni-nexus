@@ -230,7 +230,7 @@ async function rosterPerson(c: TtsCharacter, bot: EmotionBot): Promise<Character
   const people = await botPeople(bot.id);
   const own = rosterIdOf(c.id);
   if (own) return people.find(p => String(p.id) === own) ?? null;
-  return people.find(p => matchIllustrationSpeaker(p, [c], c.scope) === c) ?? null;
+  return people.find(p => !(p.scope === GLOBAL_SCOPE && p.disabled) && matchIllustrationSpeaker(p, [c], c.scope) === c) ?? null;
 }
 /**
  * The illustration character's costumes, by their numbers (0 the default one): what a cue's `이름_2` names. [] with none.

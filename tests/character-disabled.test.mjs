@@ -4,7 +4,7 @@ import { build } from 'esbuild';
 
 // 비활성화: kept in the roster, left out of tagging. And the roster command's reply parser.
 const bundle = await build({
-  stdin: { contents: `export {upsertCharacter,replaceCharacters,listCharacters,mergeRosterFromTagged,loadTaggerRoster} from './src/services/characters';
+  stdin: { contents: `export {upsertCharacter,upsertCharacters,replaceCharacters,listCharacters,mergeRosterFromTagged,loadTaggerRoster} from './src/services/characters';
 export {mutateCharacterRoster} from './src/storage/character-roster';
 export {parseRosterCommandReply,rosterAddsInstruction} from './src/domain/character/roster-command';`, resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, write: false, format: 'esm', platform: 'node', loader: { '.txt': 'text' },
@@ -74,4 +74,70 @@ test('a roster command reply keeps only listed ids; a delete beats an edit of th
   assert.deepEqual(reply.adds, [{ name: '지수', description: '파란 단발' }]);
   assert.equal(api.rosterAddsInstruction(reply.adds), '지수 파란 단발');
   assert.throws(() => api.parseRosterCommandReply('not json', listed), /JSON/);
+});
+
+const globalScope = '__global__';
+function sharedRoster() {
+  let modules = [{id:'inlay-inray-display',namespace:'inlay.inray_display',regex:[],lorebook:[]}];
+  const get = risuai.getDatabase;
+  risuai.getDatabase = async () => ({...await get(), modules:structuredClone(modules)});
+  risuai.setDatabase = async db => { modules = structuredClone(db.modules); };
+}
+const globalActive = async () => (await api.loadTaggerRoster({sessionId:'a',characterId:'a'})).map(c=>c.id);
+const persona = (id, hair, attire) => ({id, name:'유나', given_name:'유나', given_name_variants:['Yuna'], appearance:hair, attire});
+
+test('global namesakes survive editor autosave, switch by id and never donate their looks or costumes', async () => {
+  sharedRoster();
+  await api.upsertCharacter(globalScope, persona('first','blue hair','coat'));
+  await api.upsertCharacter(globalScope, {id:'draft',name:'New Character'});
+  const saved = await api.upsertCharacter(globalScope, persona('draft','pink hair','dress'));
+  assert.equal(saved.id,'draft');
+  assert.equal(saved.disabled,true);
+  assert.deepEqual(await globalActive(),['first']);
+  await api.upsertCharacter(globalScope, {id:'draft',name:'유나',hair_style:'bob cut'});
+  await api.upsertCharacter(globalScope, {id:'draft',name:'유나',disabled:false});
+  assert.deepEqual(await globalActive(),['draft']);
+  await api.upsertCharacter(globalScope,{id:'draft',name:'유나',eye_color:'green eyes'});
+  assert.deepEqual(await globalActive(),['draft'],'editing the active persona keeps it selected');
+  const roster = await api.mergeRosterFromTagged({sessionId:'a',characterId:'a',tagged:{new_characters:[],scenes:[]},shotChars:[{name:'유나'}]});
+  assert.deepEqual(roster.map(c=>[c.id,c.appearance]),[['draft','pink hair']]);
+  const people = await api.listCharacters(globalScope);
+  assert.equal(people.length,2);
+  assert.deepEqual(people.find(c=>c.id==='first').costumes.map(c=>c.attire),['coat']);
+  assert.deepEqual(people.find(c=>c.id==='draft').costumes.map(c=>c.attire),['dress']);
+  await api.replaceCharacters(globalScope,people.reverse(),{prune:true});
+  assert.deepEqual(await globalActive(),['draft']);
+  await api.upsertCharacter(globalScope, {id:'first',name:'유나',disabled:false});
+  assert.deepEqual(await globalActive(),['first']);
+  await api.upsertCharacter(globalScope, {id:'first',name:'유나',disabled:true});
+  assert.deepEqual(await globalActive(),[]);
+  await api.mergeRosterFromTagged({sessionId:'a',characterId:'a',tagged:{new_characters:[persona('third','red hair','suit')],scenes:[]},shotChars:[{name:'유나',appearance:'red hair'}]});
+  assert.deepEqual(await api.listCharacters('a'),[]);
+});
+
+test('global imports keep namesakes separate, aliases alone do not switch them off', async () => {
+  sharedRoster();
+  const rows = await api.upsertCharacters(globalScope,[
+    {id:'a1',name:'Alex',aliases:['A']}, {id:'a2',name:'ALEX'}, {id:'b',name:'Bea',aliases:['A']},
+    persona('c','brown hair','coat'),{id:'d',name:'다른 페소',given_name_variants:['YUNA']},
+  ]);
+  assert.deepEqual(rows.map(c=>c.disabled===true),[false,true,false,false,true]);
+  assert.deepEqual((await globalActive()).sort(),['a1','b','c']);
+  const snapshot = await api.listCharacters(globalScope);
+  await api.replaceCharacters(globalScope,[],{prune:true});
+  await api.replaceCharacters(globalScope,snapshot.reverse(),{prune:true});
+  assert.equal((await api.listCharacters(globalScope)).length,5);
+  assert.deepEqual((await globalActive()).sort(),['a1','b','c']);
+});
+
+test('global rows without ids get independent ids and an all-off group stays off', async () => {
+  sharedRoster();
+  const first = await api.upsertCharacter(globalScope,{name:'민지',disabled:true,attire:'shirt'});
+  const other = await api.upsertCharacter(globalScope,{name:'민지',attire:'jacket'});
+  assert.notEqual(other.id,first.id);
+  assert.equal(other.disabled,true);
+  assert.equal((await api.listCharacters(globalScope)).length,2);
+  await api.upsertCharacter(globalScope,{id:first.id,name:'민지',disabled:false});
+  await api.replaceCharacters(globalScope,[{id:'replacement',name:'민지'}],{prune:true});
+  assert.deepEqual(await globalActive(),['replacement']);
 });

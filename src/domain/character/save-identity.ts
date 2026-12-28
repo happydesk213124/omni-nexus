@@ -1,3 +1,4 @@
+import type { CharacterRecord } from '../../core/types';
 import type { CharacterInput } from './identity';
 
 const key = (value: string): string => value.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
@@ -46,4 +47,35 @@ export function mergedGivenNames(rows: CharacterInput[]): Pick<CharacterInput, '
     given_name: names(rows.map(row => row.given_name)).join(', '),
     given_name_variants: names(rows.flatMap(row => names(row.given_name_variants))),
   };
+}
+
+// Global personas share triggers but not their identity. A display name also
+// counts when the editor has left the separate given-name fields empty.
+function globalNames(row: CharacterInput): Set<string> {
+  const result = keys(row);
+  if (row.name) result.add(key(String(row.name)));
+  return result;
+}
+
+/** Resolve selection inside the same storage write as the edit. A normal rename
+ * (including a new editor draft) yields to the person already using the name. */
+export function selectGlobalPersona(
+  others: CharacterRecord[], saved: CharacterRecord, previous: CharacterRecord | undefined, explicitEnable: boolean, restoring = false,
+): CharacterRecord[] {
+  if (saved.disabled) return [...others, saved];
+  const incoming = globalNames(saved);
+  const overlaps = (other: CharacterRecord) => [...globalNames(other)].some(name => incoming.has(name));
+  if (explicitEnable && previous?.disabled) {
+    return [...others.map(other => !other.disabled && overlaps(other) ? { ...other, disabled: true } : other), saved];
+  }
+  // A backup can put its disabled alternatives first.
+  // Editing a selected person must not let a disabled alternative turn them off.
+  const prior = previous && globalNames(previous);
+  const taken = others.some(other => {
+    if (!other.disabled) return overlaps(other);
+    if (restoring) return false;
+    const shared = [...globalNames(other)].filter(name => incoming.has(name));
+    return shared.length > 0 && !shared.some(name => prior?.has(name));
+  });
+  return [...others, taken ? { ...saved, disabled: true } : saved];
 }

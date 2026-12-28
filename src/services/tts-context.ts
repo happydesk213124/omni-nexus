@@ -180,7 +180,7 @@ export async function ttsCharacterSources(context: TtsChatContext, options: TtsS
     if (selected) result.persona = [selected.name, String(selected.personaPrompt || '').slice(0, 6000)];
   }
   if (options.illustration) {
-    const rows = [...await listCharacters(GLOBAL_SCOPE), ...await listCharacters(unifiedSessionIdForCharacter(context.characterId))];
+    const rows = [...(await listCharacters(GLOBAL_SCOPE)).filter(row => !row.disabled), ...await listCharacters(unifiedSessionIdForCharacter(context.characterId))];
     result.illustration = rows.filter(c => !names.length || names.some(n => c.name === n || c.aliases.includes(n))).slice(0, 100).map(c => [c.name, c.surname, c.given_name, c.aliases, c.gender, c.age]);
   }
   if (options.messages?.length) {
