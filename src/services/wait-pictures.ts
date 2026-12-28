@@ -20,7 +20,7 @@ export async function lookupWaitPicture(request: Partial<JobRequest>) {
   if (!request.inline_wait || request.defer_attachment) return;
   const slot = await slotFor(request, request.inline_wait);
   if (!slot) return;
-  const card = await pendingPicture(slot);
+  const card = pendingPicture(slot);
   return { slot, card: card && await imageAssetRef(card) ? card : undefined };
 }
 
@@ -28,5 +28,5 @@ export async function keepWaitPicture(request: JobRequest, card: string, wait: P
   pinkId: string | undefined, block: number | undefined, raw: string | undefined) {
   const slot = wait ?? (pinkId ? await slotFor(request, pinkId)
     : block ? await slotFor(request, 'b' + block, raw) : undefined);
-  if (slot) await rememberPicture(slot, card);
+  if (slot) rememberPicture(slot, card);
 }

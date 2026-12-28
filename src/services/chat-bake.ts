@@ -596,7 +596,7 @@ export async function writeWaitImages(target: MessageTarget, slots: readonly Wai
     }
   }
   const placed = slots.filter(slot => written.has(slot.waitId)).map(slot => slot.cardId);
-  await settlePictures(placed, new Set(placed));
+  settlePictures(placed, new Set(placed));
   return [...written];
 }
 

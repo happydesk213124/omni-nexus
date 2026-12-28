@@ -174,7 +174,9 @@ test('lost chat write keeps the paid shot’s retry tags, even when the host res
   assert.equal(f.generations(),2,'confirmed placement cleared the pending picture');
 });
 
-test('all pink slots reuse only unchanged blocks after a failed save, even after reload',async()=>{
+for (const reload of [false,true]) test(reload
+  ? 'pink picture links expire on reload and never reach plugin storage'
+  : 'all pink slots reuse only unchanged blocks after a failed save in the same session',async()=>{
   const f=await fixture({refuse:0});
   const chat=await risuai.getChatFromIndex(0,0);
   chat.message[0].data=body+'\n@@inx1@@{"place":"garden","composition":"red flowers","characters":[]}@@/inx1@@\n@@inx2@@{"place":"garden","composition":"blue flowers","characters":[]}@@/inx2@@';
@@ -184,12 +186,18 @@ test('all pink slots reuse only unchanged blocks after a failed save, even after
   risuai.setChatToIndex=async()=>{};
   try { assert.equal((await all(f.api)).made,0); } finally {risuai.setChatToIndex=write;}
   assert.equal(f.generations(),2);
-  chat.message[0].data=chat.message[0].data.replace('blue flowers','yellow flowers');
-  await write(0,0,chat);
-  const reloaded=await import(`../.test-build/stream-services.mjs?park=${++instance}`);
-  await reloaded.openDb();await reloaded.seedPrompts();reloaded.setConfig(f.api.getConfig());
-  assert.equal((await all(reloaded)).made,2);
-  assert.equal(f.generations(),3,'only the edited slot needs a new request');
+  if (reload) {
+    const reloaded=await import(`../.test-build/stream-services.mjs?park=${++instance}`);
+    await reloaded.openDb();await reloaded.seedPrompts();reloaded.setConfig(f.api.getConfig());
+    assert.equal((await all(reloaded)).made,2);
+    assert.equal(f.generations(),4,'no picture links survive a reload');
+  } else {
+    chat.message[0].data=chat.message[0].data.replace('blue flowers','yellow flowers');
+    await write(0,0,chat);
+    assert.equal((await all(f.api)).made,2);
+    assert.equal(f.generations(),3,'only the edited slot needs a new request');
+  }
+  for (const store of [f.host.storage,f.host.legacyStorage]) assert.equal(store.has('omniinline.pendingPictures'),false);
   assert.equal((await f.text()).match(/\[\[@inray::/g)?.length,2);
 });
 
