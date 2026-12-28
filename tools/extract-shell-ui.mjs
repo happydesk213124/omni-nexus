@@ -10,7 +10,10 @@ const between = (open, close, from = 0) => {
   return html.slice(a + open.length, b);
 };
 
-let css = between('<style>', '</style>');
+// Use the same isolated practice UI for the standalone shell and Risu's shadow tree.
+const guideFile = path => readFileSync('docs/' + path, 'utf8').replaceAll('\r\n', '\n');
+const guides = [...html.matchAll(/<script src="(ui-guide\/[a-z-]+\.js)"><\/script>/g)].map(m => guideFile(m[1]));
+let css = between('<style>', '</style>') + '\n' + guideFile('ui-guide/guide.css');
 const swap = (from, to) => { if (!css.includes(from)) throw new Error(`[shell ui] the sheet lost: ${from.slice(0, 60)}`); css = css.replaceAll(from, to); };
 // The shell's sheet styles a whole page; in the plugin it styles one shadow tree.
 swap(':root[data-mode="light"] {', ':host([data-mode="light"]) {');
@@ -34,7 +37,7 @@ export const shellMarkup = ${JSON.stringify(markup)};
  * look like a document), SHELL_HOOKS is how real settings come in, SHELL_API is filled with the shell's functions.
  */
 export function runShell(document, SHELL_HOOKS, SHELL_API) {
-${scripts.join('\n;\n')}
+${[...guides, ...scripts].join('\n;\n')}
 }
 `;
 writeFileSync('src/ui2/shell.generated.ts', out);

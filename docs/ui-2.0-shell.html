@@ -197,7 +197,7 @@ h2 { margin: 22px 4px 8px; font-size: var(--f-s); font-weight: 600; color: var(-
 .show-old .name.blank { display: block; }
 /* the explanation: one sentence, shown when the name is tapped or when ? is on */
 .say { display: none; font-size: var(--f-s); color: var(--mute); margin-top: 2px; }
-.say.on, .show-say .say { display: block; }
+.show-say .say { display: block; }
 .say.on { color: var(--accent-text); }
 .old { display: none; font-size: var(--f-s); color: var(--warn); }
 .show-old .old { display: block; }
@@ -250,7 +250,6 @@ h2 { margin: 22px 4px 8px; font-size: var(--f-s); font-weight: 600; color: var(-
 section.ping > .card, section.bare.ping { outline: 2px solid transparent; outline-offset: -2px; animation: ping 1.8s ease-out; }
 @keyframes ping { 0%, 28% { outline-color: var(--accent); } 100% { outline-color: transparent; } }
 @media (prefers-reduced-motion: reduce) { section.ping > .card, section.bare.ping { animation: none; outline-color: var(--accent); } }
-.exp { padding: 0 14px 12px; }
 
 /* controls: the only ones there are */
 .sw { width: 46px; height: 28px; border-radius: 999px; background: var(--off); position: relative; flex: none; transition: background .2s; }
@@ -1097,6 +1096,13 @@ h2 .h2note { margin-left: 6px; font-style: normal; font-weight: 400; color: var(
 /* (선택 모드's tick is at the tile's top right: the words stop short of it) */
 .item:has(.check) .pic .blurb { right: 34px; }
 </style>
+<link rel="stylesheet" href="ui-guide/guide.css">
+<script src="ui-guide/lessons.js"></script>
+<script src="ui-guide/visual.js"></script>
+<script src="ui-guide/media.js"></script>
+<script src="ui-guide/fields.js"></script>
+<script src="ui-guide/practice.js"></script>
+<script src="ui-guide/guide.js"></script>
 </head>
 <body>
 <div class="app">
@@ -3759,7 +3765,7 @@ SHEETS.note.tabs.push({ name: '소리', html: () => noteSoundHtml(HOOKS.noteSoun
    tabs(sheetKey)     which tabs of a sheet are on show (their indexes); acts(listName, own) a list's buttons
    A sheet is { key, arg, tab, from }: `from` is the id of the row that opened it, and `stack` the sheets under it. */
 const HOOKS = (typeof SHELL_HOOKS === 'object' && SHELL_HOOKS) || {};
-const V = {}, R = {}, OPEN = new Set(), EXP = new Set();
+const V = {}, R = {}, OPEN = new Set();
 let view = { kind: 'home' }, sheet = null, query = '', fresh = '';
 let zoomAt = 2, swipe = null, winOpen = true, winFresh = true, fvShow = true, fvCard = '', fvPic = true, overlay = '', line = 0, idleTimer = 0, peekTimer = 0, dragging = null, skipClick = false;
 /* accent samples: [accent, text on it, accent as text] for dark, then for light */
@@ -3835,7 +3841,11 @@ for (const [id, area] of Object.entries(AREAS)) prepSections(area.sections, id);
 for (const [id, def] of Object.entries(SHEETS)) (def.tabs || [def]).forEach((tab, at) => prepSections(tab.sections, `${id}:${at}`));
 OPEN.add(SHEETS.style.sections[0].key);
 const needOf = row => row.need ?? NEED[row.n] ?? '';
-const sayOf = row => row.say ?? SAY[row.n] ?? INFO[row.info]?.sayFor?.(String(V[row.id])) ?? INFO[row.info]?.say ?? '';
+const guide = typeof omniGuide === 'function' ? omniGuide(document, esc, demoHtml, logo, TINTS) : null;
+const guideTab = () => AREAS[view.id]?.name || '홈';
+const helpTarget = row => guide && row?.n && row.k !== 'info' && (row.k !== 'nav' || V.showSay)
+  ? ` data-say="${row.id}" role="button" tabindex="0" aria-haspopup="dialog"` : '';
+const sayOf = row => row.say ?? SAY[row.n] ?? INFO[row.info]?.sayFor?.(String(V[row.id])) ?? INFO[row.info]?.say ?? guide?.hint(row) ?? '';
 /* A choice with 직접 입력 (`free`): typed when 직접 입력 was just picked, or the value is none of the choices. */
 const FREE_PICK = '__free__', FREE = new Set();
 const typedOf = row => !!row.free && (FREE.has(row.id) || (String(V[row.id] ?? '') !== '' && !row.o.some(([val]) => String(V[row.id]) === val)));
@@ -3946,14 +3956,14 @@ function costumeHtml(row) {
    Each is [label, tone, sheet it opens, act it says] (the act is the label when not given). */
 /* 지금 보내는 것: lines of [go | off | drop, what, why], from the plugin (HOOKS.sent) or the row's own example. */
 function sentHtml(row) {
-  const lines = HOOKS.sent?.(row) ?? row.items ?? [], say = sayOf(row), open = EXP.has(row.id);
-  return `<div class="row col sentrow" data-id="${row.id}"><div class="name"${say ? ` data-say="${row.id}"` : ''}><span>${row.n}</span>${say ? `<span class="say${open ? ' on' : ''}">${say}</span>` : ''}</div>`
+  const lines = HOOKS.sent?.(row) ?? row.items ?? [], say = sayOf(row);
+  return `<div class="row col sentrow" data-id="${row.id}"><div class="name"${helpTarget(row)}><span>${row.n}</span>${say ? `<span class="say">${say}</span>` : ''}</div>`
     + `<div class="sent">${lines.map(([state, what, why]) => `<div class="it ${state}"><i></i><div><b>${esc(what)}</b><small>${esc(why)}</small></div></div>`).join('')}</div></div>`;
 }
 function chipsHtml(row) {
   // `addTo`: each chip is words put into that field (말로 고치기's examples), not a button of its own.
-  if (row.addTo) return `<div class="fillrow" data-id="${row.id}"><span class="flabel">${esc(row.n)}</span>${row.o.map(([label]) => `<button data-addto="${row.addTo}" data-text="${esc(label)}">${esc(label)}</button>`).join('')}</div>`;
-  return `<div class="fillrow" data-id="${row.id}"><span class="flabel">${esc(row.n)}</span>${row.o.map(([label, tone, open, act]) => (open
+  if (row.addTo) return `<div class="fillrow" data-id="${row.id}"><span class="flabel"${helpTarget(row)}>${esc(row.n)}</span>${row.o.map(([label]) => `<button data-addto="${row.addTo}" data-text="${esc(label)}">${esc(label)}</button>`).join('')}</div>`;
+  return `<div class="fillrow" data-id="${row.id}"><span class="flabel"${helpTarget(row)}>${esc(row.n)}</span>${row.o.map(([label, tone, open, act]) => (open
     ? `<button class="${tone || ''}" data-open="${open}" data-arg="${esc(sheet?.arg || label)}">${label}</button>`
     : `<button class="${tone || ''}" data-act="${esc(act || label)}">${label}</button>`)).join('')}</div>`;
 }
@@ -3963,13 +3973,13 @@ function groupHtml(row) {
   if (!kids.length) return '';
   // A tag box with a choice beside it, the choice's name moved next to it (외형: 원작 · 성별).
   if (row.side) {
-    const [box, ctl] = kids, says = kids.map(kid => { const say = sayOf(kid); return say ? `<span class="say${EXP.has(kid.id) ? ' on' : ''}">${say}</span>` : ''; }).join('');
+    const [box, ctl] = kids, says = kids.map(kid => { const say = sayOf(kid); return say ? `<span class="say">${say}</span>` : ''; }).join('');
     return `<div class="row tbside" data-id="${ctl?.id ?? box.id}">${box ? boxCell(box) : ''}`
-      + (ctl ? `<div class="tbctl${lockOf(ctl)}"><span class="tbctlname"${sayOf(ctl) ? ` data-say="${ctl.id}"` : ''}>${esc(ctl.n)}</span>${control(ctl)}</div>` : '') + `${says}</div>`;
+      + (ctl ? `<div class="tbctl${lockOf(ctl)}"><span class="tbctlname"${helpTarget(ctl)}>${esc(ctl.n)}</span>${control(ctl)}</div>` : '') + `${says}</div>`;
   }
   // Boxed (외형): each field a tag box with its name inside, side by side.
   if (kids.every(kid => kid.box)) return `<div class="row group tbgroup" data-id="${row.id}" style="--cols:${row.cols || kids.length}">${kids.map(kid => boxCell(kid)).join('')}</div>`;
-  return `<div class="row group" data-id="${row.id}" style="--cols:${row.cols || kids.length}">${kids.map(kid => `<label class="gcell${lockOf(kid)}" data-id="${kid.id}"><span>${esc(kid.n)}</span>${control(kid)}</label>`).join('')}</div>`;
+  return `<div class="row group" data-id="${row.id}" style="--cols:${row.cols || kids.length}">${kids.map(kid => `<label class="gcell${lockOf(kid)}" data-id="${kid.id}"><span${helpTarget(kid)}>${esc(kid.n)}</span>${control(kid)}</label>`).join('')}</div>`;
 }
 /* A tag box's field: text grows as a textarea (one line to start, Enter does not break it: tags are one line); a
    choice stays a choice. */
@@ -3990,15 +4000,15 @@ function boxCell(row, inRow = false) {
   const info = HOOKS.costumeSource?.(row.key, V[row.id]);
   const tag = row.pair || info ? 'div' : 'label';
   const caption = info ? `<button type="button" class="tbname" data-source="${row.id}" aria-expanded="false">${esc(row.short || row.n)} ${esc(info.label)}</button>`
-    : `<span class="tbname"${say ? ` data-say="${row.id}"` : ''}>${esc(row.short || row.n)}</span>`;
+    : `<span class="tbname"${helpTarget(row)}>${esc(row.short || row.n)}</span>`;
   return `<${tag} class="tbox${inRow ? '' : lockOf(row)}${row.pair ? ' paired' : ''}" data-id="${row.id}">${caption}`
     + (row.pair ? lockSw(row.pair.id, V[row.pair.id]) : '')
     + `${boxControl(row)}</${tag}>`;
 }
 function boxHtml(row) {
-  const say = sayOf(row), open = EXP.has(row.id), under = row.unders?.[String(V[row.id])] ?? row.under;
+  const say = sayOf(row), under = row.unders?.[String(V[row.id])] ?? row.under;
   const cell = boxCell(row, true);
-  return `<div class="row tbrow${lockOf(row)}" data-id="${row.id}">${cell}${say ? `<span class="say${open ? ' on' : ''}">${say}</span>` : ''}${under ? `<p class="under ${row.tone || ''}">${esc(under)}</p>` : ''}</div>`;
+  return `<div class="row tbrow${lockOf(row)}" data-id="${row.id}">${cell}${say ? `<span class="say">${say}</span>` : ''}${under ? `<p class="under ${row.tone || ''}">${esc(under)}</p>` : ''}</div>`;
 }
 /* Where field-sizing is not there yet (Safari), a tag box grows by its scroll height. */
 const fitsItself = typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content');
@@ -4014,7 +4024,7 @@ function rowHtml(row) {
   if (row.k === 'chips') return chipsHtml(row);
   if (row.k === 'sent') return sentHtml(row);
   if (row.k === 'group') return groupHtml(row);
-  const v = V[row.id], say = sayOf(row), open = EXP.has(row.id);
+  const v = V[row.id], say = sayOf(row);
   // underIf [flag, values, text]: said in place of the row's own line while that flag holds (a setting another one makes idle).
   const under = (row.underIf && row.underIf[1].includes(String(V[row.underIf[0]])) ? row.underIf[2] : null) ?? row.unders?.[String(v)] ?? row.under;
   // A switch keeps its place at the end of its line; its line under it goes the whole width below (not a column).
@@ -4022,9 +4032,7 @@ function rowHtml(row) {
   const wide = (!!under && !swUnder) || !!row.wide || row.k === 'area' || row.k === 'pick' || row.k === 'togs' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 14) || (row.k === 'btn' && row.o.length > 2 && !row.inline);
   const tap = row.k !== 'nav' ? '' : row.go ? ` tap" data-go="${row.go}` : ` tap" data-open="${row.open || ''}" data-arg="${esc(row.arg ?? row.n)}`;
   const kidsOn = row.kids && (row.on ? row.on.includes(String(v)) : (v && v !== '0'));
-  const info = INFO[row.info], demo = open && (info?.demoFor ? info.demoFor(String(V[row.id])) : info?.demo);
-  return `<div class="row${wide ? ' col' : ''}${swUnder ? ' swunder' : ''}${row.sub ? ' subrow' : ''}${row.pair ? ' paired' : ''}${row.fill ? ' fill' : ''}${lockOf(row)}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"${say && row.k !== 'nav' ? ` data-say="${row.id}"` : ''}><span>${row.n}</span>${row.helpSheet ? `<button type="button" class="mode-help" data-open="${row.helpSheet}" aria-label="기본과 Lite 비교"><span>?</span></button>` : ''}${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${say ? `<span class="say${open ? ' on' : ''}">${say}</span>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}${needOf(row) ? `<span class="old">붙일 때: ${needOf(row)}</span>` : ''}</div>${row.headActs ? `<div class="headacts">${row.headActs.map(([label]) => `<button class="btn sm" data-act="${esc(label)}">${esc(label)}</button>`).join('')}</div>` : ''}${row.pair ? `<label class="pairsw">${row.pair.n.split(' ').slice(-2).join(' ')}${sw(row.pair.id, V[row.pair.id])}</label>` : ''}<div class="ctl">${control(row)}</div>${under ? `<p class="under ${row.tone || ''}">${esc(under)}</p>` : ''}</div>`
-    + (demo ? `<div class="exp${fresh === row.id ? ' fresh' : ''}"><div class="demo${demo.still ? ' still' : ''}">${demoHtml(demo)}</div></div>` : '')
+  return `<div class="row${wide ? ' col' : ''}${swUnder ? ' swunder' : ''}${row.sub ? ' subrow' : ''}${row.pair ? ' paired' : ''}${row.fill ? ' fill' : ''}${lockOf(row)}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"${helpTarget(row)}><span>${row.n}</span>${row.helpSheet ? `<button type="button" class="mode-help" data-open="${row.helpSheet}" aria-label="기본과 Lite 비교"><span>?</span></button>` : ''}${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${say ? `<span class="say">${say}</span>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}${needOf(row) ? `<span class="old">붙일 때: ${needOf(row)}</span>` : ''}</div>${row.headActs ? `<div class="headacts">${row.headActs.map(([label]) => `<button class="btn sm" data-act="${esc(label)}">${esc(label)}</button>`).join('')}</div>` : ''}${row.pair ? `<label class="pairsw">${row.pair.n.split(' ').slice(-2).join(' ')}${sw(row.pair.id, V[row.pair.id])}</label>` : ''}<div class="ctl">${control(row)}</div>${under ? `<p class="under ${row.tone || ''}">${esc(under)}</p>` : ''}</div>`
     + (kidsOn ? `<div class="kids${fresh === row.id ? ' fresh' : ''}">${row.kids.filter(seen).map(rowHtml).join('')}</div>` : '');
 }
 function advancedRows(sec) {
@@ -4413,7 +4421,7 @@ function draw() {
   }
   if (!$('#top').dataset.made) {
     $('#top').dataset.made = '1';
-    $('#top').innerHTML = `<button class="round back" data-go="home" aria-label="홈으로">${ic('back')}</button><h1></h1><label class="find">${ic('search', 18)}<input id="q" type="search" placeholder="설정 찾기"><button class="wipe" data-wipe aria-label="찾기 비우기">×</button></label><button class="round" data-sw="showSay" aria-label="설명 전부 보기">?</button><button class="round" data-act="설정 닫기" aria-label="설정 닫기">${ic('x', 18)}</button>`;
+    $('#top').innerHTML = `<button class="round back" data-go="home" aria-label="홈으로">${ic('back')}</button><h1></h1><label class="find">${ic('search', 18)}<input id="q" type="search" placeholder="설정 찾기"><button class="wipe" data-wipe aria-label="찾기 비우기">×</button></label><div class="og-help"><button class="round" data-sw="showSay" aria-label="설명 전부 보기">?</button><button type="button" data-og-start>튜토리얼</button></div><button class="round" data-act="설정 닫기" aria-label="설정 닫기">${ic('x', 18)}</button>`;
   }
   $('#top .back').style.display = view.kind === 'home' ? 'none' : '';
   const heading = $('#top h1');
@@ -4428,7 +4436,7 @@ function draw() {
   if (view.id === 'chat') wake();
   spy();
 }
-function go(id) { if (sheet) closeLayer('sheet'); overlay = ''; if (id === 'chat') peek(false); view = id === 'home' ? { kind: 'home' } : { kind: 'area', id }; query = ''; if ($('#q')) $('#q').value = ''; draw(); $('#main').scrollTop = 0; }
+function go(id) { guide?.close(); if (sheet) closeLayer('sheet'); overlay = ''; if (id === 'chat') peek(false); view = id === 'home' ? { kind: 'home' } : { kind: 'area', id }; query = ''; if ($('#q')) $('#q').value = ''; draw(); $('#main').scrollTop = 0; }
 /* A field is saved when the reader leaves it, and the save redraws. Leaving it by pressing a button would replace
    that button between the press and its click, and the click would be lost: a redraw waits for the press to end. */
 let pressing = false, redrawOwed = false, pressTimer = 0;
@@ -4475,6 +4483,7 @@ function wake() { $('#win')?.classList.remove('idle'); clearTimeout(idleTimer); 
 
 /* sheet */
 function openSheet(key, arg, tab, from = '') {
+  guide?.close();
   if (sheet?.key === 'charWorks' && workPanel?.busy()) return;
   if (!SHEETS[key]) { if (HOOKS.nav?.(arg, from) === true) return; return toast(HOOKS.real ? '아직 연결되지 않았어요' : '껍데기라 여기까지예요'); }
   // A sheet opens on its `start` tab unless told which (a character on 외형, what is edited most).
@@ -4541,6 +4550,7 @@ function drawSheet() {
 }
 let chatSeen = 0;
 function closeLayer(which) {
+  guide?.close();
   if (workPanel?.busy()) return;
   if (workPanel && (which !== 'back' || sheet?.key === 'charWorks')) { workPanel.dispose(); workPanel = null; }
   hideSource();
@@ -4567,7 +4577,6 @@ function demoHtml(d) {
   }
   return state + (d.tags ? tags(d.tags) : '') + `<div class="cap"><span class="a">${d.off || ''}</span><span class="b">${d.on || ''}</span></div>` + tiles;
 }
-setInterval(() => document.querySelectorAll('.demo:not(.still)').forEach(demo => { const on = demo.classList.toggle('on'); $('.sw', demo)?.setAttribute('aria-checked', on); }), 1700);
 /* `stay`: a step of something long (a file being read in). It is kept on show until the next toast takes its place. */
 function toast(text, stay) { const el = $('#toast'); el.textContent = text; el.classList.add('on'); clearTimeout(toast.t); if (!stay) toast.t = setTimeout(() => el.classList.remove('on'), 1400); }
 
@@ -4577,6 +4586,17 @@ document.addEventListener('click', event => {
   { const wipe = event.target.closest('[data-wipe]'); if (wipe) { event.preventDefault(); const box = wipe.closest('.find')?.querySelector('input'); if (box) { box.value = ''; box.dispatchEvent(new Event('input', { bubbles: true })); } return; } }
   const hit = sel => event.target.closest(sel);
   let el;
+  if (guide && hit('[data-og-start]')) { guide.start(guideTab()); return; }
+  if (hit('[data-sw="showSay"],[data-act="설정 닫기"]')) guide?.close();
+  if (guide && (el = hit('[data-say]')) && !hit('button,select,textarea,input,a')) {
+    const row = R[el.dataset.say];
+    if (row) {
+      event.preventDefault();
+      const active = modeRow(row);
+      guide.open(active, guideTab(), sayOf(active), ['sw','num','pct','range','togs','seg','sel','tint'].includes(active.k) ? V[active.id] : '', INFO[active.info], el);
+      return;
+    }
+  }
   if ((el = hit('[data-source]'))) { event.preventDefault(); showSource(el, true); return; }
   if (linkPreview) {
     const { id, info } = linkPreview;
@@ -4690,7 +4710,6 @@ document.addEventListener('click', event => {
   // A settings chip goes to its place and on to its section there.
   if ((el = hit('[data-go]'))) { const then = el.dataset.then; go(el.dataset.go); if (then) { jumpTo(then); setTimeout(() => { if (view.id === el.dataset.go && $('#main').scrollTop < 8) jumpTo(then); }, 160); } return; }
   if ((el = hit('[data-fv]'))) return peek();
-  if ((el = hit('[data-say]'))) { const id = el.dataset.say; EXP.has(id) ? EXP.delete(id) : EXP.add(id); fresh = id; redraw(); }
 });
 document.addEventListener('input', event => {
   const el = event.target;
@@ -4730,6 +4749,9 @@ document.addEventListener('drop', event => {
 // text and sliders are saved when the reader lets go, not on every keystroke
 document.addEventListener('change', event => { const el = event.target, id = el.dataset?.in; if (id && el.tagName !== 'SELECT') HOOKS.changed?.(id, el.value); });
 document.addEventListener('keydown', event => {
+  if (event.target?.dataset?.say && ['Enter',' '].includes(event.key)) {
+    event.preventDefault(); event.target.click(); return;
+  }
   // A tag box is one line of tags that wraps: Enter saves it (as leaving it does) instead of breaking the line.
   if (event.key === 'Enter' && event.target?.dataset?.tags && !event.isComposing) { event.preventDefault(); event.target.blur(); return; }
   // 모델에게 맡기기's box: Enter sends and Shift+Enter breaks the line; a Hangul syllable still being put together is not cut off.
@@ -4744,7 +4766,7 @@ document.addEventListener('keydown', event => {
   event.preventDefault(); V[id] = event.target.value; HOOKS.changed?.(id, V[id]);
   if (HOOKS.act?.(act[1], event.target, sheet) !== true) toast(`${act[1]} · 껍데기라 동작은 없어요`);
 });
-document.addEventListener('keydown', event => { if (event.key !== 'Escape') return; if (linkPreview) { hideSource(); return; } if (sheet) closeLayer('sheet'); else if (overlay) { overlay = ''; redraw(); } });
+document.addEventListener('keydown', event => { if (event.key !== 'Escape') return; if (guide?.close()) return; if (linkPreview) { hideSource(); return; } if (sheet) closeLayer('sheet'); else if (overlay) { overlay = ''; redraw(); } });
 
 /* the window can be moved by its header and sized by its corner, like the floating viewer it replaces */
 document.addEventListener('pointerdown', event => {
