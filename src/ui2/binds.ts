@@ -1,3 +1,8 @@
+import { DEFAULT_CONFIG } from '../config/defaults';
+import { soundDefaults } from '../config/sound-defaults';
+import { ttsDefaults } from '../config/tts-defaults';
+import { emotionDefaults } from '../storage/emotion-store';
+import { viewerDefaults } from '../storage/viewer-prefs';
 import { baseExpression } from '../domain/emotion/emotions';
 import { isReferenceNone, REFERENCE_NONE, referenceParts, referenceTypeOf } from '../domain/nai/reference';
 import { soundTags } from '../domain/sound/tags';
@@ -92,7 +97,7 @@ const JEV_SITES: Record<string, { url: string; model: string }> = {
 /** The reader chose 직접 for the language: the code field stays open while they type a code that is also a listed one. */
 let ownLang = false;
 const one = (row: ShellRow): string => row.key as string;
-const list = (path: string): unknown[] => { const value = read(path); return Array.isArray(value) ? value : []; };
+const list = (path: string, source = read): unknown[] => { const value = source(path); return Array.isArray(value) ? value : []; };
 /** 한꺼번에 만들기 is one row for each engine's own number: the row shows and sets the number of the engine in use. */
 const slotsPath = (): string => ({ irodori: 'tts:irodori.concurrency', gemini: 'tts:gemini.concurrency', elevenlabs: 'tts:eleven.concurrency', qwen3: 'tts:qwen3.concurrency', voicevox: 'tts:voicevox.concurrency' } as Record<string, string>)[String(read('tts:engine'))] || 'tts:concurrency';
 const DEEPL = { free: 'https://api-free.deepl.com/v2/translate', pro: 'https://api.deepl.com/v2/translate' };
@@ -103,7 +108,10 @@ export function rateOptions(): [string, string][] {
   return rates.map(rate => [String(rate), `${rate}×`]);
 }
 
-const READ: Record<Special, (row: ShellRow) => unknown> = {
+// The same conversion (including inverted switches and scaled sliders) must
+// describe the stored setting and the value offered by the help sheet.
+function makeReaders(read: (key: string) => unknown, factory = false) {
+  const READ: Record<Special, (row: ShellRow) => unknown> = {
   theme: () => { const saved = read('card.ui_theme'); return saved === 'light' || saved === 'dark' ? saved : 'sys'; },
   doneSound: () => (read('card.image_done_sound') === true ? String(read('card.image_done_sound_type') || 'ding') : 'off'),
   personTag: () => (read('card.auto_person_tags') === false ? 'off' : String(read('card.person_tag_mode') || 'gender')),
@@ -111,12 +119,12 @@ const READ: Record<Special, (row: ShellRow) => unknown> = {
   comicShare: () => (read('card.comic_gen') === 'off' || read('card.comic_gen') === false ? 0 : Number(read('card.comic_gen_ratio') ?? 50)),
   // 내 시점: off is 0; on, its share of scenes including comic cuts (card.pov_ratio, domain/character/pov-share.ts).
   povShare: () => (read('card.pov_mode') === true ? Number(read('card.pov_ratio') ?? 100) : 0),
-  family,
+  family: () => String(read('nai.model') || '').includes('nai-diffusion-5') ? '5' : '4',
   size: row => {
     const size = `${Number(read(row.dims![0]) || 832)}x${Number(read(row.dims![1]) || 1216)}`;
-    return !ownSize.has(row.id) && (row.o || []).some(([value]) => value === size) ? size : 'custom';
+    return (factory || !ownSize.has(row.id)) && (row.o || []).some(([value]) => value === size) ? size : 'custom';
   },
-  orient: () => { const [width, height] = naiDims(); return width > height ? 'l' : height > width ? 'p' : 's'; },
+  orient: () => { const width = Number(read('nai.width')) || 832, height = Number(read('nai.height')) || 1216; return width > height ? 'l' : height > width ? 'p' : 's'; },
   // NAI 버전: 항상 V5만 wins over the per-scene choice (domain/nai/routing.ts), so it wins the reading too.
   naiVer: () => (read('card.nai5_only') === true ? 'v5' : read('card.nai4_only') === true ? 'v4' : read('card.nai5_first') === true ? 'auto' : 'preset'),
   // 그림 비율: 알아서 is card.auto_aspect; off, the shape the size in use has.
@@ -134,13 +142,13 @@ const READ: Record<Special, (row: ShellRow) => unknown> = {
   secretText: () => '',
   ttsPower: () => read('tts:enabled') === true,
   rate: () => String(Number(read('tts:rate') ?? 1)),
-  rates: () => list('tts:rates').join(', '),
+  rates: () => list('tts:rates',read).join(', '),
   // Unset, the narration is as loud as the voice: read through the same rule the player uses.
-  narrVol: () => { try { return Math.round(ttsVolumeOf(ttsData().settings, 'narration') * 100); } catch { return 95; } },
-  tags: row => list(one(row)).join(', '),
+  narrVol: () => { try { return Math.round(ttsVolumeOf(factory ? ttsDefaults() : ttsData().settings, 'narration') * 100); } catch { return 95; } },
+  tags: row => list(one(row),read).join(', '),
   showName: () => read('tts:hideName') !== true,
   trProvider: () => String(read('tts:translation.provider') || 'off'),
-  trLang: () => { const code = String(read('tts:translation.language') || 'ja'); return !ownLang && ['ja', 'en'].includes(code) ? code : 'custom'; },
+  trLang: () => { const code = String(read('tts:translation.language') || 'ja'); return (factory || !ownLang) && ['ja', 'en'].includes(code) ? code : 'custom'; },
   slots: () => Number(read(slotsPath()) ?? 1),
   // Two switches of 1.x (보던 곳, 화면 가운데) as one choice: neither, either, or both.
   stateMemory: row => read(stateKey(row)) ?? (read('card.lite_mode') === true),
@@ -149,9 +157,9 @@ const READ: Record<Special, (row: ShellRow) => unknown> = {
   // A face's own tags where the reader wrote some; blank means the built-in ones (the row's grey text).
   faceTag: row => String(read(one(row)) || ''),
   // A listed choice, or 직접 with the name typed in the row under it.
-  orOwn: row => { const saved = String(read(one(row)) || ''); return !ownSize.has(row.id) && (row.o || []).some(([value]) => value === saved) ? saved : 'custom'; },
+  orOwn: row => { const saved = String(read(one(row)) || ''); return (factory || !ownSize.has(row.id)) && (row.o || []).some(([value]) => value === saved) ? saved : 'custom'; },
   // The site is not stored: it is read off the address.
-  jevSite: row => { const url = String(read('tts:jev.url') || ''); return ownSize.has(row.id) ? 'custom' : url.includes('openrouter.ai') ? 'openrouter' : url.includes('typesafe.ai') ? 'typesafe' : 'custom'; },
+  jevSite: row => { const url = String(read('tts:jev.url') || ''); return !factory && ownSize.has(row.id) ? 'custom' : url.includes('openrouter.ai') ? 'openrouter' : url.includes('typesafe.ai') ? 'typesafe' : 'custom'; },
   embedSite: row => String(read(one(row)) || 'openrouter'),
   deeplPlan: () => (String(read('tts:translation.url') || '').includes('api-free') ? 'free' : 'pro'),
   bundle: () => bundleNow(),
@@ -169,6 +177,34 @@ const READ: Record<Special, (row: ShellRow) => unknown> = {
   noteText: row => String(read(one(row) === 'prm:author_note' && read('card.lite_mode') === true ? 'prm:lite_author_note' : one(row)) ?? ''),
   faceWords: () => Object.entries((read('emo:words') || {}) as Record<string, string>).map(([word, face]) => `${word}=${face}`).join('\n'),
 };
+
+  return READ;
+}
+const READ = makeReaders(read);
+const sources: Record<string, () => unknown> = { tts: ttsDefaults, snd: soundDefaults, emo: emotionDefaults, view: viewerDefaults };
+function factoryValue(path: string): unknown {
+  const at = path.indexOf(':');
+  let value: unknown = at < 0 ? DEFAULT_CONFIG : sources[path.slice(0,at)]?.();
+  for (const part of path.slice(at+1).split('.')) {
+    if (!value || typeof value !== 'object' || !Object.hasOwn(value,part)) return undefined;
+    value = Reflect.get(value,part);
+  }
+  return value;
+}
+const FACTORY = makeReaders(factoryValue, true);
+
+export function settingDefault(row?: ShellRow): unknown {
+  if (!row?.key || gated(row) || !VALUE_KINDS.has(row.k) || row.k === 'key') return undefined;
+  // Personal content, API secrets and action rows have no per-setting reset.
+  if (row.special && ['keys','key','secretText','bundle','notePreset','noteText','faceWords'].includes(row.special)) return undefined;
+  const paths = Array.isArray(row.key) ? row.key : [row.key];
+  if (paths.some(path => path.includes(':') && !Object.hasOwn(sources,path.split(':')[0]!))) return undefined;
+  if (!row.special && paths.some(path => factoryValue(path) === undefined)) return undefined;
+  const value = row.special ? FACTORY[row.special](row) : storedToControl(row, factoryValue);
+  if (typeof value === 'object' && !Array.isArray(value)) return undefined;
+  if ((row.k === 'sel' || row.k === 'seg') && !row.o?.some(([v]) => String(v) === String(value))) return undefined;
+  return value;
+}
 
 const WRITE: Record<Special, (value: unknown, row: ShellRow) => Record<string, unknown>> = {
   theme: value => ({ 'card.ui_theme': value === 'light' || value === 'dark' ? value : 'system' }),
@@ -278,6 +314,11 @@ const WRITE: Record<Special, (value: unknown, row: ShellRow) => Record<string, u
 export function shown(row: ShellRow): unknown {
   if (!row.key) return row.v;
   if (row.special) return READ[row.special](row);
+  return storedToControl(row, read);
+}
+
+function storedToControl(row: ShellRow, read: (key:string)=>unknown): unknown {
+  if (!row.key) return row.v;
   if (Array.isArray(row.key)) {
     const fallback = Array.isArray(row.v) ? row.v as number[] : [1, 1];
     return [Number(read(row.key[0]) ?? fallback[0]), Number(read(row.key[1]) ?? fallback[1])];

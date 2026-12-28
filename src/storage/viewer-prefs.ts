@@ -68,7 +68,8 @@ function normalize(raw: unknown): ViewerPrefs {
     backTile: r.backTile === true, backX: share(r.backX, 4), backY: share(r.backY, 64),
   };
 }
-let prefs = normalize(null);
+export const viewerDefaults = () => normalize(null);
+let prefs = viewerDefaults();
 const listeners = new Set<() => void>();
 export const viewerPrefs = (): ViewerPrefs => prefs;
 export async function loadViewerPrefs(): Promise<ViewerPrefs> {

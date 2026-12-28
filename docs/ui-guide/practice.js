@@ -1,61 +1,203 @@
-// A small practice screen, built from lesson fixtures only. The real forms auto-save.
-function omniPractice(state, step, esc, button) {
-  const {done,typing,tab,at,written} = state;
-  const {scene,choices,target,field} = step;
-  const isChar=tab==='캐릭터';
-  const actor = omniMediaActor(done?'happy':'');
-  const choice = (item,i,inside='') => {
-    const goal=item===target;
-    return '<button type="button" data-og-task="pick" value="'+i+'"'+(typing||done?' disabled':'')+
-      (goal?' class="'+(done?'og-hit':'og-goal')+'"':'')+'>'+inside+esc(item)+'</button>';
+// The same shell markup, rendered with sample data and without the host's event handlers.
+function omniPracticeViews(areas,sheets,defaults,views,chat) {
+  const values = {}, opened = new Set();
+  let sheet;
+  const ui = views(values,{
+    real:true,
+    // The standalone gallery uses colour pairs in the two columns where live items carry URLs.
+    items:lib=>lib.items.map(([name,sub,tag])=>[name,sub,tag]),
+    foot:({key})=>key==='voice'?[['▶ 듣기'],['설명으로 만들기'],['넣기','pri']]:key==='clip'?[['넣기','pri']]:key==='term'?[['▶ 듣기'],['넣기','pri']]:undefined,
+  },opened,()=>sheet,areas,sheets,true);
+  const all = (root,sel) => [...root.querySelectorAll(sel)];
+  const norm = t => (t||'').replace(/[\s·›＋+▶☆]/g,'');
+  const rows = group => (group.sections||[]).flatMap(s=>[...s.rows||[],...s.adv||[]]).flatMap(r=>[r,...r.kids||[]]);
+  const character = sheets.char.tabs;
+  const appearance = rows(character[1]);
+  const practiceCard=(title,items)=>ui.sectionHtml({t:title,rows:items});
+  const nameRow = rows(character[0]).find(r=>r.n==='이름');
+  const field = (list,n,v) => {
+    const row = list.find(r=>r.n===n);
+    if(row) values[row.id]=v;
   };
-  let keys='<div class="og-actions">'+choices.map((item,i)=>choice(item,i)).join('')+'</div>';
-  const visual = (n,index=0,id='',enabled=true) => omniVisual({n,index,id,key:'',tab,enabled,label:choices[index]||target,k:'seg'},String(index),esc);
-  const tag = text=>'<span>'+esc(text)+'</span>';
-  let preview='';
-  if (isChar && at===0 && !done) {
-    return '<div class="og-actions og-toolbar"><span>이름 · 별칭 · 외형</span>'+choice(choices[1],1)+choice(choices[2],2)+'</div>'+
-      '<div class="og-scope"><b>이 채팅</b>전역 캐릭터<span>다른 채팅</span></div><div class="og-cards">'+choice(target,0,'<strong>＋</strong>')+
-      '<div>'+actor+'하늘</div><div>'+actor+'유나</div></div>';
+  function screen(state,step) {
+    const {tab,at,done,typing}=state;
+    const id=Object.keys(areas).find(k=>areas[k].name===tab);
+    const edit=(key,tab=0,arg=step.title,from='')=>{
+      sheet={key,tab,arg,from};
+      return '<div class="sheet on og-editor">'+ui.sheetHtml(sheet)+'</div>';
+    };
+    const area=(key=id)=>ui.areaHtml(key);
+    const work=()=>'<div class="wrap"><h2>원작 캐릭터 가져오기</h2>'+ui.libHtml({...areas.chars.lib,add:'',items:[['한린','기본'],['한린','우비']]})+
+      '<div class="acts"><button class="btn">취소</button><button class="btn pri">현재 코스튬에 적용</button></div></div>';
+    Object.assign(values,defaults,{power:true,theme:'sys',tint:'coral',tipDone:true,charOnly:'0',ttsOn:true,bgmOn:true});
+    sheet=null;
+    opened.clear();
+    if(id) for(const s of areas[id].sections||[]) if(s.adv?.some(r=>r.n===step.target||r.o?.some(o=>o[1]===step.target))) opened.add(s.key);
+    switch(tab) {
+      case '홈':
+        values.power=!!at||done;
+        if(done&&at===2) return area('setup');
+        if(done&&at===1) return edit('perms');
+        return ui.homeHtml();
+      case '빠른 설정':
+        Object.assign(values,{qsTts:!at&&!done,qsImage:true});
+        if(at===3&&done) return ui.homeHtml();
+        break;
+      case '그림':
+        Object.assign(values,{whenDraw:at||done?'during':'after',whoDraw:at>=2||at===1&&done?'aux':'main',drawBasis:at===2&&(typing||done)?'keyword':'places'});
+        break;
+      case '소리':
+        field(rows(areas.sound),'효과음',true);
+        values.ttsOn=!!at||done;
+        break;
+      case '캐릭터': {
+        if((!at&&!done)||at===18&&!typing&&!done||at===19) {
+          if(at===19&&done) ui.MULTI['캐릭터']=new Set(areas.chars.lib.items.slice(0,2).map(r=>r[0]));
+          else delete ui.MULTI['캐릭터'];
+          return area();
+        }
+        if(at===4&&done||at===5&&!done) return work();
+        if(at===16) opened.add(character[2].sections[1].key);
+        if(at===18&&(typing||done)) return edit('charFolder');
+        const name=state.name||'한린';
+        values[nameRow.id]=at>1||at===1&&done?name:'';
+        field(rows(character[0]),'다르게 부르는 이름',at>2?'린, Rin':'');
+        const second=at>9||at===9&&(typing||done);
+        field(appearance,'지금 옷',at===13?'2':second?'1':'0');
+        field(appearance,'옷 이름',at===13?'산책복':second?'우비':'기본');
+        field(appearance,'언제 입을까','');
+        field(appearance,'머리 색',at<=6?'':second?'[base]':'black hair');
+        field(appearance,'상의',at<=7?'':at===13?'':at===12?'yellow raincoat':second?'[base]':'white shirt');
+        field(appearance,'고정',at>8||at===8&&done);
+        const page=at===0?1:at<4?0:at===14?4:at===17?3:at>=15?2:1;
+        return edit('char',page,values[nameRow.id]||'New Character');
+      }
+      case '스타일':
+        values.styFamily='v5';
+        if(at||typing||done) return edit('style',0,'빗속의 수채화');
+        break;
+      case '프롬프트':
+        if(at===1||!at&&done) return edit('noteEdit2');
+        if(at===3||at===2&&done) return edit('note',0,'이 채팅 노트');
+        if(at===4&&(typing||done)) return edit('noteText',0,'만화 노트');
+        break;
+      case '목소리':
+        if(at===1||at===2||!at&&done) {
+          values.vocLocal='1';
+          values.vocDesign=at===2||typing||done?'1':'0';
+          values.vocDirect='0';
+          if(at===2) values.vocCaption='차분하고 낮은 목소리로 또박또박 말해요.';
+          values.vocKind=at===2||typing||done?'design':'direct';
+          return edit('voice');
+        }
+        if(at===3) return edit('char',2,state.name||'한린');
+        break;
+      case '음악': case '효과음':
+        if(at===4) return area('sound');
+        if((at||typing||done)&&!(at===3&&done)){
+          values.clipKind=id;
+          values.clipNew='1';
+          values.clipShows=at>1||at===1&&done?'file':'link';
+          values.clipFrom=at>1||at===1&&done?'file':'url';
+          values.clipWords=at===3?'똑똑, 톡톡':'';
+          field(rows(sheets.clip),'이름',tab==='음악'?'비 오는 밤':'노크');
+          return edit('clip');
+        }
+        break;
+      case '효과음 낱말':
+        if(at===2||at===1&&(typing||done)) return edit('term');
+        break;
+      case '갤러리':
+        if(at>=3) return edit('menu:갤러리');
+        if(at===2||at===1&&done) return '<div class="shot og-photo"><div class="over"><button class="btn">'+(done&&at===2?'★':'☆')+' 즐겨찾기</button><button class="btn">저장</button><button class="btn">샷 태그</button></div></div>';
+        if(at===1) ui.SEL['갤러리']=areas.gallery.lib.items[0][0];
+        else delete ui.SEL['갤러리'];
+        return area();
+      case 'API 연결':
+        if(at===2||at===1&&done) return edit('llm',0,'그림 태그 쓰기');
+        if(at===4) return edit('comfy');
+        break;
+      case '배경':
+        if(at===1&&done||at===2) return practiceCard('새 배경',[{n:'장소 태그',k:'text',id:'bgDemo',ph:'cafe, indoors, window, daytime',act:['그리기','배경 그리기']}]);
+        break;
+      case '채팅 화면': return chat();
+    }
+    return area();
   }
-  if (tab==='그림') {
-    const i=choices.indexOf(target);
-    preview = [()=>visual('생성 시점',done?0:1,'whenDraw'),()=>visual('태그 작성',done?1:0,'whoDraw'),
-      ()=>visual('생성 기준',done?1:0,'drawBasis'),()=>visual('태그 완성 시 자동으로 그리기',0,'drawNow',!done),
-      ()=>visual('그림 비율',done?i:2),()=>visual('캐릭터를 닮게',done?1:0,'charRef',done),
-      ()=>visual('저장 형식',done?1:0)][at]?.() || '';
+  function locate(stage,step,state) {
+    const {target}=step, key=norm(target);
+    const match=el=>[el.textContent,el.getAttribute('aria-label')].some(t=>norm(t)===key);
+    if(state.tab==='갤러리'&&state.at===0) return stage.querySelector(state.typing||state.done?'input':'.seg button');
+    if(state.tab==='뷰어·감정'&&state.at===4) return stage.querySelector('[data-go="bgs"]');
+    const field=all(stage,'textarea,input').find(match);
+    if(field) return field;
+    const button=all(stage,'button,[role="button"]').find(match);
+    const box=all(stage,'.tbox,.row').find(el=>match(el.querySelector('.tbname,.name>span,.tbctlname')||el));
+    const row=box?.querySelector('input,textarea,select,button.sw')||box;
+    if(step.field&&row) return row;
+    if(button) return button;
+    const label=all(stage,'.item b, .name>span, .tbname, .tbctlname, .name, option').find(match);
+    return row||label?.closest('button,select,.row,.tbox')||label;
   }
-  if (isChar && at>=6 && at<=13) {
-    const rain=at>11 || (at===11&&done);
-    const outfit=at>=9 ? '1 · 우비' : '기본';
-    const lock=at>8 || (at===8&&done);
-    preview='<div class="og-profile og-dress'+(rain?' og-rain':'')+'">'+actor+
-      '<div><b>한린 · '+(at===13?'산책복':outfit)+'</b><p>머리 색　'+(at===6&&!done?'—':at>=9?'[base]':'black hair')+
-      '</p><p>상의　'+(at<7||at===7&&!done?'—':at===13&&done?'[1]':rain?'yellow raincoat':at>=9?'[base]':'white shirt')+
-      (lock?' · 고정':'')+'</p></div></div>';
-  }
-  if (isChar && at===19) preview='<div class="og-cards">'+['한린','진우','동료'].map((name,i)=>'<div>'+(i===2?'▰':actor)+(i!==2&&done?'✓ ':'')+name+'</div>').join('')+'</div>';
-  if (tab==='스타일') preview=visual(at===2?'뺄 태그':'넣을 태그',done?1:0,'',done);
-  if (tab==='프롬프트') preview=at===4?visual('만화 노트',0,'noteComic'):at>=2?'<div class="og-tags">'+tag('이 채팅 노트')+' → '+tag(done?'cafe, window, rain':'기본 장소')+'</div>':visual('메인 태거 노트 1',0,'noteMain');
-  if (tab==='갤러리' && at===2) preview='<div class="og-gallery"><div class="ogm-sunset">'+actor+'</div><div class="ogm-sunset">'+actor+'</div></div><div class="og-tags">'+tag(done?'★ 즐겨찾기':'☆ 전체 그림')+'</div>';
-  if (!preview && scene==='audio') {
-    preview='<div class="og-track">'+actor+'<div><b>'+esc(isChar?'한린':tab)+'</b><div class="og-bars">'+
-      Array.from({length:32},(_,i)=>'<i style="height:'+(6+(i*17%24))+'px;animation-delay:-'+i*80+'ms"></i>').join('')+'</div></div></div>';
-  }
-  if (!preview && scene==='gallery') preview='<div class="og-gallery">'+[0,1,2].map((_,i)=>'<div class="ogm-sunset">'+(i===1?actor:'')+'</div>').join('')+'</div>';
-  if (!preview && (isChar || scene==='cards')) {
-    const name = isChar?'한린':tab;
-    const label = isChar ? (at===0?'New Character':name) : name;
-    preview='<div class="og-profile">'+actor+'<div><b>'+esc(label)+'</b><p>'+esc(isChar?(at<3?'이름 · 외형 · 목소리 · 감정 · 참고':at<6?'이 채팅 · 전역 캐릭터':at<13?'옷장 · 기본 · 우비 · 산책복':step.title):step.title)+'</p></div></div>';
-  }
-  if (!preview && scene==='chat') preview='<div class="og-chat">'+actor+'<div><b>한린</b><p>바닷가에 도착했어요.</p><span>▶　대사　 그림　 인물</span></div></div>';
-  if (!preview && scene==='prompt') preview='<div class="og-tags">'+tag('노을이 지는 바다')+' → '+tag('beach, sunset')+'</div>';
-  if (!preview && scene==='storage') preview='<div class="og-tags">'+tag(tab)+' → '+tag(done?target:'저장할 곳')+'</div>';
-  if (!preview) preview='<div class="og-sample"><b>'+esc(tab)+'</b><span>›</span>'+esc(step.title)+'</div>';
-  if (done && isChar && !at) keys='<div class="og-scope"><span>이름</span><b>외형</b><span>목소리</span><span>감정</span><span>참고</span></div>';
-  if (typing) keys+='<div class="og-edit"><input class="og-field" aria-label="'+esc(target)+'" maxlength="90" placeholder="'+esc(field)+'" value="'+(state.playing?esc(field):'')+'">'+button('submit','확인')+'</div>';
-  if (done && field) keys+='<div class="og-tags">'+tag(target)+' → '+tag(written||field)+'</div>';
-  return keys+'<div class="og-result'+(done?' og-finished':'')+'">'+preview+'</div>';
+  return function render(stage,state,step) {
+    const {done,typing,written,tab,at}=state;
+    const text=written||step.field;
+    if(tab==='캐릭터'&&at===1&&done) state.name=text;
+    stage.classList.toggle('og-finished',done);
+    const template=stage.ownerDocument.createElement('template');
+    template.innerHTML=screen(state,step);
+    const body=template.content;
+    let goal=locate(body,step,state);
+    if(typing||done&&step.field) {
+      const name=tab==='캐릭터'&&at===9 ? '코스튬 이름'
+        : tab==='목소리'&&at===1 ? '어떤 목소리'
+        : tab==='효과음 낱말' ? '낱말' : tab==='프롬프트' ? '글' : tab==='배경' ? '장소 태그' : '이름';
+      if(!goal?.matches('input,textarea')) goal=locate(body,{target:name,field:true},state);
+      if(tab==='그림') goal=body.querySelector('[data-in="drawKeyword"]');
+
+      if(!goal?.matches('textarea,input')) goal=null;
+    }
+    // No action, ID, URL or live binding from a template can reach the surrounding settings UI.
+    for(const el of all(body,'*')){
+      for(const key of el.getAttributeNames()) if(/^(data-|on|id$|for$|href$|src|name$|form|autofocus|aria-controls)/.test(key)) el.removeAttribute(key);
+      if(el.matches('button,input,select,textarea,a,[tabindex]')) el.tabIndex=-1;
+    }
+    stage.replaceChildren(body);
+    if(!goal) return;
+    if (goal.matches('input[type=range]')) {
+      const output=goal.parentElement.querySelector('output');
+      const refresh=()=>{ if(output) output.textContent=goal.value+(output.textContent.endsWith('%')?'%':''); };
+      goal.addEventListener('input',refresh);
+      if(typing||done) {goal.value=text;refresh();}
+    }
+    if(done){
+      goal.classList.add('og-hit');
+      if(step.field&&goal.matches('textarea,input')) goal.value=text;
+      else if(goal.matches('select')) {
+        const choice=all(goal,'option').find(o=>norm(o.textContent)===norm(step.target));
+        if(choice) goal.value=choice.value;
+      } else if(goal.hasAttribute('aria-checked')) goal.setAttribute('aria-checked',goal.getAttribute('aria-checked')!=='true');
+      else if(goal.hasAttribute('aria-pressed')) {
+        all(goal.parentElement,'[aria-pressed]').forEach(el=>el.setAttribute('aria-pressed',String(el===goal)));
+      }
+    } else if(typing) {
+      goal.classList.add('og-field');
+      goal.tabIndex=0;
+      goal.value=step.field;
+      goal.setAttribute('aria-label',step.title);
+      goal.autocomplete='off';
+      if(goal.type!=='range') goal.select?.();
+    } else {
+      goal.classList.add('og-goal');
+      goal.tabIndex=0;
+      goal.disabled=false;
+      goal.dataset.ogTask='pick';
+      goal.setAttribute('aria-label',step.target);
+      if(!goal.matches('button')) goal.setAttribute('role','button');
+    }
+    const bounds=stage.getBoundingClientRect(), box=goal.getBoundingClientRect();
+    if(box.bottom>bounds.bottom-12||box.top<bounds.top+12) stage.scrollTop+=box.top-bounds.top+(box.height-bounds.height)/2;
+  };
 }
 
 function omniSettingSample(row, placeholder, esc) {

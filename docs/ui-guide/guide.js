@@ -1,6 +1,6 @@
-// Only presentation data crosses this boundary. Never dispatch shell events or clone a live control.
-function omniGuide(doc, esc, oldExample, logo, tints) {
-  let panel, source, study, timer, catalog;
+// Only presentation data crosses this boundary. Only a confirmed reset may edit the actual setting.
+function omniGuide(doc, esc, oldExample, logo, tints, practiceViews) {
+  let panel, source, study, timer, catalog, practice;
   const progress = new Map(), hintCache = new WeakMap();
   const find = s => panel.querySelector(s);
   const hint = row => {
@@ -20,11 +20,10 @@ function omniGuide(doc, esc, oldExample, logo, tints) {
   function close() {
     if (!panel) return false;
     clearTimeout(timer);
-    doc.body.classList.remove('og-side');
     source?.classList.remove('og-current');
     panel.close();
     panel.remove();
-    panel = study = null;
+    panel = study = practice = null;
     if (source?.isConnected) source.focus({preventScroll:true});
     source = null;
     return true;
@@ -49,10 +48,7 @@ function omniGuide(doc, esc, oldExample, logo, tints) {
         if (e.clientX<b.left || e.clientX>b.right || e.clientY<b.top || e.clientY>b.bottom) close();
       }
     });
-    if (!tutorial && matchMedia('(min-width:900px)').matches) {
-      doc.body.classList.add('og-side');
-      dialog.show();
-    } else dialog.showModal();
+    dialog.showModal();
     dialog.addEventListener('keydown', e=>{
       if (e.key==='Escape' && !e.isComposing) { e.preventDefault(); close(); }
     });
@@ -69,7 +65,7 @@ function omniGuide(doc, esc, oldExample, logo, tints) {
     };
     actor.onlostpointercapture = ()=>{ actor.onpointermove = null; };
   }
-  function open(row,tab,say,current,info,trigger) {
+  function open(row,tab,say,current,info,trigger,reset) {
     mount(trigger,false);
     const {k,n,id} = row;
     const number = ['num','pct','range'].includes(k);
@@ -87,6 +83,13 @@ function omniGuide(doc, esc, oldExample, logo, tints) {
     const title = String(n).replace(/<[^>]+>/g,'');
     find('small').textContent = tab+' · 미리보기';
     find('strong').textContent = title;
+    if (reset) {
+      const value = reset.value;
+      const label = k==='sw' ? (value?'켜기':'끄기') : k==='range' ? value.join(' ~ ')+unit :
+        k==='togs' ? options.filter(([v])=>String(value).includes(v)).map(([,t])=>t).join(' · ') || '안 씀' :
+        options.find(([v])=>v===String(value))?.[1] ?? (String(value)===''?'빈칸':String(value)+unit);
+      offerReset(reset,label,JSON.stringify(current)===JSON.stringify(value));
+    }
     const opts = options.map(([,label],i)=>'<button type="button" data-og-option="'+i+'">'+esc(label)+'</button>').join('');
     const controls = number ? '<label class="og-range"><input type="range" aria-label="'+esc(title)+'" min="'+min+'" max="'+max+'" step="'+(row.step||1)+'" value="'+sample+'"><output></output></label>' :
       opts ? '<div class="og-options">'+opts+'</div>' : '';
@@ -131,10 +134,43 @@ function omniGuide(doc, esc, oldExample, logo, tints) {
       if (e.target.closest('[data-og-replay]')) render();
     });
   }
+  // Only this explicit confirmation may write. The sample controls remain local.
+  function offerReset(reset,label,same) {
+    const dialog = panel;
+    const button = doc.createElement('button');
+    button.type = 'button';
+    button.className = 'btn sm';
+    button.textContent = '기본값으로';
+    button.dataset.ogReset = '';
+    button.setAttribute('aria-expanded','false');
+    const box = doc.createElement('div');
+    box.className = 'og-restore';
+    box.hidden = true;
+    box.innerHTML = '<p>기본값　<b>'+esc(label)+'</b><br>'+(same?'이미 기본값이에요.':'이 설정만 되돌릴까요?')+'</p><div><button class="btn" type="button">'+(same?'닫기':'취소')+'</button>'+(same?'':'<button class="btn pri" type="button" data-og-confirm>확인</button>')+'</div>';
+    find('[data-og-close]').before(button);
+    find('.og-head').after(box);
+    const toggle = () => {
+      box.hidden = !box.hidden;
+      button.setAttribute('aria-expanded',String(!box.hidden));
+      (box.hidden ? button : box.querySelector('button')).focus({preventScroll:true});
+    };
+    button.onclick = toggle;
+    box.querySelector('button').onclick = toggle;
+    const confirm = box.querySelector('[data-og-confirm]');
+    if(confirm) confirm.onclick = async () => {
+      confirm.disabled = true;
+      try {
+        if (await reset.apply()) { if(panel===dialog) close(); return; }
+      } catch { /* Leave the original setting and keep the preview open. */ }
+      box.querySelector('p').textContent = '저장하지 못했어요. 다시 시도해 주세요.';
+      confirm.disabled = false;
+    };
+  }
   function start(tab) {
     catalog ??= omniLessons();
     if (!Object.hasOwn(catalog,tab)) tab='홈';
     mount(doc.querySelector('[data-og-start]'),true);
+    practice=practiceViews();
     study = {tab, at:progress.get(tab)||0, playing:false, done:false};
     panel.addEventListener('click',e=>{
       if (!study) return;
@@ -150,11 +186,6 @@ function omniGuide(doc, esc, oldExample, logo, tints) {
         study.playing=false;
         if (action==='finish') {progress.delete(study.tab);close();return;}
         if (action==='pick') {
-          if (step.choices[Number(btn.value)]!==step.target) {
-            find('.og-line').textContent='강조된 「'+step.target+'」을 눌러 보세요.';
-            find('[data-og-task="play"]').textContent='▶ 자동 재생';
-            return;
-          }
           if (step.field && !find('.og-field')) { study.typing=true; lesson(); return; }
           study.done=true;
         } else if (action==='submit') {
@@ -168,14 +199,16 @@ function omniGuide(doc, esc, oldExample, logo, tints) {
       }
       lesson();
     });
+    panel.addEventListener('mousedown',e=>{if(e.target.closest('.og-stage')&&!e.target.closest('.og-field')) e.preventDefault();});
     panel.addEventListener('change',e=>{
-      if (!e.target.matches('select')) return;
+      if (!e.target.matches('.og-list select')) return;
       if(e.target.dataset.ogTab!=null) {study.tab=e.target.value;study.at=progress.get(study.tab)||0;}
       else study.at=Number(e.target.value);
       study.playing=study.typing=study.done=false;
       lesson();
     });
     panel.addEventListener('keydown',e=>{
+      if ((e.key==='Enter'||e.key===' ')&&e.target.matches('.og-goal:not(button)')) { e.preventDefault(); e.target.click(); return; }
       if (e.key==='Enter'&&!e.isComposing && e.target.matches('.og-field')) {
         e.preventDefault();
         find('[data-og-task="submit"]').click();
@@ -195,10 +228,11 @@ function omniGuide(doc, esc, oldExample, logo, tints) {
     find('strong').textContent=step.title;
     find('.og-body').innerHTML='<div class="og-list"><select data-og-tab aria-label="튜토리얼 탭">'+Object.keys(catalog).map(t=>option(t,t,t===tab)).join('')+
       '</select><select aria-label="단계 선택">'+steps.map((s,i)=>option(i,(i+1)+'. '+s.title,i===at)).join('')+'</select></div>'+
-      '<div class="og-stage">'+omniPractice(study,step,esc,button)+'</div>'+
+      '<div class="og-stage"></div>'+
       '<div class="og-talk"><div>'+logo(22)+'<b>옴니</b><small>'+(at+1)+' / '+steps.length+'</small>'+button('play',study.playing?'Ⅱ 일시 정지':'▶ 자동 재생')+
       '</div><p class="og-line" role="status">'+esc(done?(study.written&&step.field?step.result.replaceAll(step.field,()=>study.written):step.result):typing?'예시를 입력하거나 그대로 확인을 눌러 보세요.':step.text)+'</p>'+
-      '<div>'+button('back','이전',at===0?'disabled':'')+button(last?'finish':'next',last?'마치기':done?'다음':'건너뛰기','class="og-next"')+'</div></div>';
+      '<div>'+button('back','이전',at===0?'disabled':'')+(typing?button('submit','확인','class="og-next"'):button(last?'finish':'next',last?'마치기':done?'다음':'건너뛰기','class="og-next"'))+'</div></div>';
+    practice(find('.og-stage'),study,step);
     if (!study.playing) {
       const focus = typing ? '.og-field' : done ? '.og-next' : '.og-goal';
       find(focus)?.focus({preventScroll:true});

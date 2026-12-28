@@ -1109,6 +1109,7 @@ h2 .h2note { margin-left: 6px; font-style: normal; font-weight: 400; color: var(
   <nav class="rail" id="rail"></nav>
   <main id="main">
     <div class="top" id="top"></div>
+    <div class="og-tools"><button type="button" class="btn sm" data-og-start>튜토리얼</button></div>
     <div id="page"></div>
   </main>
 </div>
@@ -2061,7 +2062,7 @@ const MOVES = [
   ['목소리 목록은 엔진과 상관없이 한 모양', 'Fish·Irodori·Gemini·ElevenLabs마다 다르던 화면을 하나로. 엔진에만 있는 동작은 ⋯에 둔다'],
   ['플로팅 뷰어 = 그림 + 한 줄 재생기', '그림 창과 TTS 창을 합친다. 자세한 것은 아래에서 올라오는 창(그림·대사·음악·인물·설정)'],
   ['샷 태그 수정 → 샷 태그 수정', '캐릭터마다 반복되던 설정 묶음을 「그리는 법」 하나로. 저장은 「이 그림으로 저장」 하나'],
-  ['도움말', '긴 도움말 대신 줄마다 한 문장. 이름을 누르면 펼쳐지고 ?를 누르면 전부 보인다'],
+  ['도움말', '긴 도움말 대신 줄마다 한 문장. ?를 켜면 설명이 보이고 이름을 누르면 미리 본다'],
   ['숨겨져 있던 줄은 옮기지 않음', 'Include Min, 상시 이미지 크기, 최대 페이지, 에셋 NAI 태그, Effort(생성 옵션 쪽)'],
   ['아직 그리지 않은 화면', '옴니 뷰어의 요소 편집·기록·메시지 목록, 빠른 설정 마법사, 디버그 기록, 업데이트 내역'],
 ];
@@ -3841,17 +3842,75 @@ for (const [id, area] of Object.entries(AREAS)) prepSections(area.sections, id);
 for (const [id, def] of Object.entries(SHEETS)) (def.tabs || [def]).forEach((tab, at) => prepSections(tab.sections, `${id}:${at}`));
 OPEN.add(SHEETS.style.sections[0].key);
 const needOf = row => row.need ?? NEED[row.n] ?? '';
-const guide = typeof omniGuide === 'function' ? omniGuide(document, esc, demoHtml, logo, TINTS) : null;
+// Keep the original options before sync replaces them with the user's lists.
+const practiceOptions = new Map(Object.values(R).filter(r=>r.o).map(r=>[r.id, r.o]));
+function practiceViews() {
+  const copy = obj => {
+    if (Array.isArray(obj)) return obj.map(copy);
+    if (!obj || typeof obj !== 'object') return obj;
+    const result = {...obj};
+    if (obj.id && practiceOptions.has(obj.id)) result.o = practiceOptions.get(obj.id);
+    for (const k of ['tabs','sections','rows','adv','kids','parts']) if (obj[k]) {
+      result[k] = k==='parts' ? copyMap(obj[k]) : copy(obj[k]);
+    }
+    return result;
+  };
+  const copyMap = obj => Object.fromEntries(Object.entries(obj).map(([k,v])=>[k,copy(v)]));
+  const areas=copyMap(AREAS), sheets=copyMap(SHEETS);
+  const values=Object.fromEntries(Object.entries(R).map(([id,r])=>[id,r.v ?? (r.k==='sw'?false:'')]));
+  return omniPracticeViews(areas,sheets,values,shellViews,()=>chatHtml(true));
+}
+const guide = typeof omniGuide === 'function' ? omniGuide(document, esc, demoHtml, logo, TINTS, practiceViews) : null;
 const guideTab = () => AREAS[view.id]?.name || '홈';
-const helpTarget = row => guide && row?.n && row.k !== 'info' && (row.k !== 'nav' || V.showSay)
+SHEETS.liteHelp = {
+  title: () => '기본과 Lite, 뭐가 달라요?',
+  html: () => `<div class="lite-guide">
+    <p class="intro">기본은 <strong>Omni가</strong>, Lite는 <strong>AI가</strong> 그림에 넣을 태그를 조합해요.</p>
+    <div class="scene"><b>비 오는 거리에서 웃으며 손을 흔드는 보민</b><span>상반신 · 검은 단발, 노란 우비, 청바지, 장화</span></div>
+    <svg class="path" width="100%" height="26" viewBox="0 0 300 26" preserveAspectRatio="none" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M150 0V10M73 23v-7q0-6 6-6h142q6 0 6 6v7M68 18l5 5 5-5m144 0 5 5 5-5"/></svg>
+    <div class="tracks">
+      <div><b>기본</b>AI가 구도와<br>행동을 정해요<i>↓</i>Omni가 규칙에 맞춰<br>외형과 옷을 붙여요</div>
+      <div><b><strong>Lite</strong></b>AI가 저장된 외형과<br>옷을 읽어요<i>↓</i>AI가 장면에 맞는<br>태그를 직접 써요</div>
+    </div>
+    <svg class="path" width="100%" height="26" viewBox="0 0 300 26" preserveAspectRatio="none" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M73 0v5q0 6 6 6h142q6 0 6-6V0M150 11v12m-5-5 5 5 5-5"/></svg>
+    <div class="result">${ic('draw',17)} 선택한 스타일로 그림 생성</div>
+    <h3>같은 장면의 태그 비교</h3>
+    <span class="small">MAIN은 장면, CHAR 1은 보민이에요. 공통 스타일과 화질 태그는 생략했어요.</span>
+    <div class="samples">
+      <div class="sample"><b>기본 · AI가 보낸 값</b>
+        <div class="tags"><small>상황</small><span>rain, city street</span><small>frame</small><span>upper</span><small>행동</small><span>smiling, waving</span></div>
+        <div class="stage">↓ Omni가 조합한 최종 태그</div>
+        <div class="tags"><small>MAIN</small><span>solo, rain, city street</span><small>CHAR 1</small><span>girl, black hair, bob cut, yellow raincoat, <span class="focus">blue jeans</span>, smiling, waving, upper body</span></div><span class="small">기본은 상반신(upper)에도 저장된 청바지를 함께 넣어요.</span>
+      </div>
+      <div class="sample"><b><strong>Lite</strong> · AI가 쓴 최종 태그</b>
+        <div class="tags"><small>MAIN</small><span>1girl, rain, city street, upper body</span><small>CHAR 1</small><span>girl, black hair, bob cut, <span class="focus">yellow raincoat</span>, smiling, waving</span></div>
+        <div class="stage">↓ Omni가 이 태그를 그대로 사용해요.</div><span class="small">이 장면에서 AI는 우비만 골랐어요. 모델에 따라 선택은 달라져요.</span>
+      </div>
+    </div>
+
+    <h3>어느 쪽이 잘 맞을까요?</h3>
+    <dl><div><dt>기본</dt><dd>구도마다 정해 둔 옷과 외형 규칙을 따르고 싶어요.</dd></div>
+    <div><dt><strong>Lite</strong></dt><dd>장면마다 어떤 옷과 소품을 보여 줄지 AI에 맡기고 싶어요.</dd></div></dl>
+    <p class="hint">답장 중·답장 후 생성에 모두 적용돼요. Lite 전용 프롬프트는 따로 저장하고, 소리·감정 에셋·뷰어 설정은 그대로 써요.</p>
+    <details><summary>AI에게 어떤 인물을 알려 주나요?</summary>
+      <ol><li>내 페르소나</li><li>이번 답장에 나온 인물 · 답장 후 생성만</li><li>내가 방금 언급한 인물</li><li>최근 두 답장에 나온 인물</li><li>이 채팅에서 이전에 등장한 인물</li></ol>
+      <p class="hint">이름과 별칭을 찾아 위 순서로 최대 10명의 외형과 옷 정보를 보내요.</p>
+    </details>
+  </div>`
+};
+
+let tilePop = '';
+// Share only the renderers. Practice gets its own state, fixture options and no live hooks.
+function shellViews(V, HOOKS, OPEN, currentSheet, AREAS, SHEETS, practice=false) {
+const helpTarget = row => !practice && guide && V.showSay && row?.n && row.k !== 'info'
   ? ` data-say="${row.id}" role="button" tabindex="0" aria-haspopup="dialog"` : '';
-const sayOf = row => row.say ?? SAY[row.n] ?? INFO[row.info]?.sayFor?.(String(V[row.id])) ?? INFO[row.info]?.say ?? guide?.hint(row) ?? '';
+const sayOf = row => practice ? "" : row.say ?? SAY[row.n] ?? INFO[row.info]?.sayFor?.(String(V[row.id])) ?? INFO[row.info]?.say ?? guide?.hint(row) ?? '';
 /* A choice with 직접 입력 (`free`): typed when 직접 입력 was just picked, or the value is none of the choices. */
 const FREE_PICK = '__free__', FREE = new Set();
 const typedOf = row => !!row.free && (FREE.has(row.id) || (String(V[row.id] ?? '') !== '' && !row.o.some(([val]) => String(V[row.id]) === val)));
 
 /** The tile row whose tiles are up over the sheet ('' none). */
-let tilePop = '';
+
 const sw = (id, on, label) => `<button class="sw" role="switch" aria-checked="${!!on}" data-sw="${id}"${label ? ' aria-label="'+esc(label)+'"' : ''}></button>`;
 function control(row) {
   const v = V[row.id];
@@ -3905,7 +3964,7 @@ function control(row) {
       const state = HOOKS.thumbStatus?.(row);
       if (state) return `<span class="shot-state" role="status" data-kind="${esc(state)}">${esc(state)}</span>`;
       const shot = HOOKS.thumb?.(row); return `${row.gen ? `<button class="btn sm" data-act="${esc(row.n)} ${esc(row.gen)}">${esc(row.gen)}</button>` : ''}${shot ? `<button class="thumb" data-act="${esc(row.n)} 크게 보기" aria-label="크게 보기" style="background-image:url('${esc(shot)}');background-size:cover;background-position:center"></button>` : '<i class="thumb"></i>'}<button class="btn sm" data-act="${esc(row.n)} 고르기">고르기</button>${shot ? `<button class="btn sm" data-act="${esc(row.n)} 지우기">빼기</button>` : ''}`; }
-    case 'btn': return row.o.map(([label, tone, open, act]) => `<button class="btn sm ${tone || ''}" ${row.restorePrompts && !HOOKS.canRestorePrompts?.() ? 'disabled' : ''} ${open ? `data-open="${open}" data-arg="${esc(sheet?.arg || label)}"` : `data-act="${esc(act || label)}"`}>${label}</button>`).join('');
+    case 'btn': return row.o.map(([label, tone, open, act]) => `<button class="btn sm ${tone || ''}" ${row.restorePrompts && !HOOKS.canRestorePrompts?.() ? 'disabled' : ''} ${open ? `data-open="${open}" data-arg="${esc(currentSheet()?.arg || label)}"` : `data-act="${esc(act || label)}"`}>${label}</button>`).join('');
     case 'io': return `<button class="btn sm" data-act="${esc(row.n)} 내보내기">내보내기</button><button class="btn sm" data-act="${esc(row.n)} 불러오기">불러오기</button>`;
     case 'tint': return Object.entries(TINTS).map(([key, tint]) => `<button class="swatch" data-set="${row.id}" data-val="${key}" aria-pressed="${V[row.id] === key}" aria-label="${tint.name}" style="--c:${tint.d[0]}"></button>`).join('');
     case 'pick': return `<div class="pickrow"><select data-in="${row.id}">${row.o.map(([val, label]) => `<option value="${val}"${String(v) === val ? ' selected' : ''}>${label}</option>`).join('')}</select><button class="golink" data-open="${row.open}" data-arg="${esc(row.arg ?? row.n)}">고치기${ic('chev', 18)}</button></div>`;
@@ -3914,8 +3973,8 @@ function control(row) {
   }
 }
 /* which rows are on show: see `when` and `slots` above the connection sheets */
-const slotOf = () => { for (let at = stack.length - 1; at >= 0; at--) { const slot = R[stack[at].from]?.slot; if (slot) return slot; } return ''; };
-const seen = row => inMode(row) && !(HOOKS.real && row.soon) && (!row.when || (Array.isArray(row.when[0]) ? row.when : [row.when]).every(([id, values]) => values.includes(String(V[id])))) && (!row.slots || row.slots.includes(slotOf()));
+const slotOf = () => { if (practice) return ""; for (let at = stack.length - 1; at >= 0; at--) { const slot = R[stack[at].from]?.slot; if (slot) return slot; } return ''; };
+const seen = row => (practice ? row.liteOnly !== true : inMode(row)) && !(HOOKS.real && row.soon) && (!row.when || (Array.isArray(row.when[0]) ? row.when : [row.when]).every(([id, values]) => values.includes(String(V[id])))) && (!row.slots || row.slots.includes(slotOf()));
 const lockOf = row => { const lock = HOOKS.locked?.(row); return lock === 'gate' ? ' gated' : lock ? ' locked' : ''; };
 /* 캐릭터 시트 › 외형: the costume card. Its picture is the card's backdrop and fades into it; the name and 언제 입을까
    sit on it, and the picture's own buttons (그리기 · 내 파일 · 에셋 · 그림 빼기) are the black fade at its foot. The column
@@ -3942,6 +4001,7 @@ function costumeHtml(row) {
     + `<div class="cacts"><button data-act="코스튬 추가">+ 추가</button><button class="deft${isDef ? ' on' : ''}" data-act="이 코스튬을 기본으로" aria-pressed="${isDef}"><b></b>기본</button><button class="bad" data-act="코스튬 삭제"${isDef ? ' disabled' : ''}>삭제</button></div>${side}</div>`;
   if (!open) return card;
   // The 옷장: a tap on a tile puts that costume on the card; its ⤢ only shows the picture large.
+  const sheet = currentSheet();
   const who = (HOOKS.title?.(sheet) ?? '') || sheet?.arg || '';
   const tile = ([val, label, when]) => { const pic = HOOKS.tile?.(pick, val) || '';
     const tool = (label, attr, icon) => `<button type="button" aria-label="${label}" title="${label}" ${attr}="${label} · ${esc(val)}"><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg></button>`;
@@ -3964,7 +4024,7 @@ function chipsHtml(row) {
   // `addTo`: each chip is words put into that field (말로 고치기's examples), not a button of its own.
   if (row.addTo) return `<div class="fillrow" data-id="${row.id}"><span class="flabel"${helpTarget(row)}>${esc(row.n)}</span>${row.o.map(([label]) => `<button data-addto="${row.addTo}" data-text="${esc(label)}">${esc(label)}</button>`).join('')}</div>`;
   return `<div class="fillrow" data-id="${row.id}"><span class="flabel"${helpTarget(row)}>${esc(row.n)}</span>${row.o.map(([label, tone, open, act]) => (open
-    ? `<button class="${tone || ''}" data-open="${open}" data-arg="${esc(sheet?.arg || label)}">${label}</button>`
+    ? `<button class="${tone || ''}" data-open="${open}" data-arg="${esc(currentSheet()?.arg || label)}">${label}</button>`
     : `<button class="${tone || ''}" data-act="${esc(act || label)}">${label}</button>`)).join('')}</div>`;
 }
 /* Short fields side by side, a name over each (키 · 나이 · 가슴, or the body parts two by two). Its kids are bound rows. */
@@ -4017,7 +4077,7 @@ function fitBoxes() {
   if (!fitsItself) document.querySelectorAll('textarea.tbarea, textarea.field.tall').forEach(fitBox);
 }
 function rowHtml(row) {
-  row = modeRow(row);
+  if (!practice) row = modeRow(row);
   if (row.inPair || row.hide) return '';
   if (row.box && (row.k === 'text' || row.k === 'area')) return boxHtml(row);
   if (row.k === 'costume') return costumeHtml(row);
@@ -4166,42 +4226,6 @@ function quickToggleButtons(rows) {
   }).join('');
 }
 const QUICK_TOGGLES = [['art', '삽화', true], ['comic', '만화', false], ['pov', 'POV', false], ['tts', 'TTS', false], ['bgm', 'BGM', true], ['sfx', '효과음', false]];
-SHEETS.liteHelp = {
-  title: () => '기본과 Lite, 뭐가 달라요?',
-  html: () => `<div class="lite-guide">
-    <p class="intro">기본은 <strong>Omni가</strong>, Lite는 <strong>AI가</strong> 그림에 넣을 태그를 조합해요.</p>
-    <div class="scene"><b>비 오는 거리에서 웃으며 손을 흔드는 보민</b><span>상반신 · 검은 단발, 노란 우비, 청바지, 장화</span></div>
-    <svg class="path" width="100%" height="26" viewBox="0 0 300 26" preserveAspectRatio="none" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M150 0V10M73 23v-7q0-6 6-6h142q6 0 6 6v7M68 18l5 5 5-5m144 0 5 5 5-5"/></svg>
-    <div class="tracks">
-      <div><b>기본</b>AI가 구도와<br>행동을 정해요<i>↓</i>Omni가 규칙에 맞춰<br>외형과 옷을 붙여요</div>
-      <div><b><strong>Lite</strong></b>AI가 저장된 외형과<br>옷을 읽어요<i>↓</i>AI가 장면에 맞는<br>태그를 직접 써요</div>
-    </div>
-    <svg class="path" width="100%" height="26" viewBox="0 0 300 26" preserveAspectRatio="none" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M73 0v5q0 6 6 6h142q6 0 6-6V0M150 11v12m-5-5 5 5 5-5"/></svg>
-    <div class="result">${ic('draw',17)} 선택한 스타일로 그림 생성</div>
-    <h3>같은 장면의 태그 비교</h3>
-    <span class="small">MAIN은 장면, CHAR 1은 보민이에요. 공통 스타일과 화질 태그는 생략했어요.</span>
-    <div class="samples">
-      <div class="sample"><b>기본 · AI가 보낸 값</b>
-        <div class="tags"><small>상황</small><span>rain, city street</span><small>frame</small><span>upper</span><small>행동</small><span>smiling, waving</span></div>
-        <div class="stage">↓ Omni가 조합한 최종 태그</div>
-        <div class="tags"><small>MAIN</small><span>solo, rain, city street</span><small>CHAR 1</small><span>girl, black hair, bob cut, yellow raincoat, <span class="focus">blue jeans</span>, smiling, waving, upper body</span></div><span class="small">기본은 상반신(upper)에도 저장된 청바지를 함께 넣어요.</span>
-      </div>
-      <div class="sample"><b><strong>Lite</strong> · AI가 쓴 최종 태그</b>
-        <div class="tags"><small>MAIN</small><span>1girl, rain, city street, upper body</span><small>CHAR 1</small><span>girl, black hair, bob cut, <span class="focus">yellow raincoat</span>, smiling, waving</span></div>
-        <div class="stage">↓ Omni가 이 태그를 그대로 사용해요.</div><span class="small">이 장면에서 AI는 우비만 골랐어요. 모델에 따라 선택은 달라져요.</span>
-      </div>
-    </div>
-
-    <h3>어느 쪽이 잘 맞을까요?</h3>
-    <dl><div><dt>기본</dt><dd>구도마다 정해 둔 옷과 외형 규칙을 따르고 싶어요.</dd></div>
-    <div><dt><strong>Lite</strong></dt><dd>장면마다 어떤 옷과 소품을 보여 줄지 AI에 맡기고 싶어요.</dd></div></dl>
-    <p class="hint">답장 중·답장 후 생성에 모두 적용돼요. Lite 전용 프롬프트는 따로 저장하고, 소리·감정 에셋·뷰어 설정은 그대로 써요.</p>
-    <details><summary>AI에게 어떤 인물을 알려 주나요?</summary>
-      <ol><li>내 페르소나</li><li>이번 답장에 나온 인물 · 답장 후 생성만</li><li>내가 방금 언급한 인물</li><li>최근 두 답장에 나온 인물</li><li>이 채팅에서 이전에 등장한 인물</li></ol>
-      <p class="hint">이름과 별칭을 찾아 위 순서로 최대 10명의 외형과 옷 정보를 보내요.</p>
-    </details>
-  </div>`
-};
 function homeHtml() {
   const on = V.power;
   return `<div class="wrap homewrap"><div class="status"><div class="line">${V.liteMode ? '💮' : '🏵️'}<b style="font-size:clamp(14px,3vw,21px)">${on ? V.liteMode ? 'Lite 모드' : '켜져 있어요' : '꺼져 있어요'}</b><button class="lite-info" data-open="liteHelp" aria-label="Lite 모드 도움말" aria-controls="sheet">Lite<svg width="15" height="15" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.4" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="7"/><path d="M5.9 6a2.1 2.1 0 1 1 3.3 1.7Q8 8.5 8 9.3M8 11.7v.1" stroke-linecap="round"/></svg></button>${sw('liteMode',!!V.liteMode,'Lite 모드')}<small>전원</small>${sw('power', on,'전원')}</div>`
@@ -4218,7 +4242,7 @@ function homeHtml() {
 const PAGES = { look: () => `<h2>보기</h2>${lookHtml()}`, plan: () => planHtml() };
 function areaHtml(id) {
   const area = AREAS[id];
-  if (area.chat) return chatHtml();
+  if (area.chat) return practice ? "" : chatHtml();
   const custom = HOOKS.page?.(id);
   if (custom) return custom;
   if (area.page) return `<div class="wrap">${PAGES[area.page]()}</div>`;
@@ -4231,11 +4255,28 @@ function areaHtml(id) {
     return `<button class="chip plain linkchip set" data-go="${to.to}"${at >= 0 ? ` data-then="${to.to}/${at}"` : ''}>${ic('manage', 16)}${to.label}</button>`;
   };
   const links = area.links ? `<div class="linkrow">${area.links.map(linkChip).join('')}</div>` : '';
-  if (area.flags && !HOOKS.real) Object.assign(V, area.flags(V));
+  if (area.flags && (!HOOKS.real || practice)) Object.assign(V, area.flags(V));
   const jump = area.jump === false ? '' : (area.sections || []).length > 2 ? `<div class="jump" id="jump">${area.sections.map((sec, at) => `<button class="chip plain" data-jump="${sec.key}" aria-pressed="${at === 0}">${sec.t}</button>`).join('')}</div>` : '';
-  const tip = !V.tipDone && !area.lib ? `<button class="tip" data-sw="tipDone"><span>이름을 누르면 설명이 나와요 · 전부 보려면 ?</span><b>✕</b></button>` : '';
+  const tip = !V.tipDone && !area.lib ? `<button class="tip" data-sw="tipDone"><span>?를 켜고 설정 이름을 누르면 미리 볼 수 있어요</span><b>✕</b></button>` : '';
   return `<div class="wrap">${HOOKS.top?.(id) || ''}${tip}${links}${area.lib ? libHtml(area.lib) : jump}${(area.sections || []).map(sectionHtml).join('')}${HOOKS.tail?.(id) ?? area.tail?.() ?? ''}</div>`;
 }
+
+function sheetHtml(sheet) {
+  const def = SHEETS[sheet.key], tabs = def.tabs, tab = tabs ? tabs[sheet.tab] : def, own = HOOKS.body?.(sheet);
+
+  const headerAction = sheet.key === 'charWorks' ? '<button class="btn sm" data-open="worksManage" data-arg="원작 캐릭터 관리">관리</button>'
+    : sheet.key === 'worksManage' && stack[stack.length-2]?.key === 'charWorks' ? '<button class="btn sm" data-close="back">검색으로</button>'
+    : def.sub ? `<em>${def.sub}</em>` : '';
+  return `<header>${!practice && stack.length > 1 ? `<button class="x" data-close="back" aria-label="뒤로">${ic('back', 18)}</button>` : ''}<b>${esc(HOOKS.title?.(sheet) ?? '') || (def.title ? def.title(sheet.arg) : esc(sheet.arg))}</b>${headerAction}<button class="x" data-close="sheet" aria-label="닫기">${ic('x', 18)}</button></header>`
+    + (def.top ? def.top() : '')
+    + (tabs ? `<div class="tabs"><div class="seg">${tabs.map((t, at) => ((HOOKS.tabs?.(sheet.key) || tabs.map((_, i) => i)).includes(at) ? `<button data-tab="${at}" aria-pressed="${at === sheet.tab}">${t.name}</button>` : '')).join('')}</div></div>` : '')
+    + `<div class="body">${own ?? `${tab.html ? tab.html() : ''}${(tab.sections || []).map((s,i)=>sectionHtml(s)+(i===0 && sheet.key==='note' ? (HOOKS.workField?.(sheet.tab)||'') : '')).join('')}${tab.lib ? libHtml(tab.lib) : ''}${HOOKS.below?.(sheet) ?? tab.below?.() ?? ''}`}</div>`
+    + (def.footHtml ? `<footer${def.footClass ? ` class="${def.footClass}"` : ''}>${def.footHtml()}</footer>` : '')
+    + ((HOOKS.foot?.(sheet) ?? tab.foot ?? def.foot) ? `<footer>${(HOOKS.foot?.(sheet) ?? tab.foot ?? def.foot).map(([label, tone]) => `<button class="btn ${tone || ''}" data-act="${label}">${label}</button>`).join('')}</footer>` : '');
+}
+return { sayOf, FREE_PICK, FREE, sw, control, seen, fitBox, fitBoxes, advancedRows, sectionHtml, SEL, MULTI, SCOPE, LAST, TABMEM, TABOPEN, canPick, libHtml, QUOTA, QUICK_TOGGLES, homeHtml, areaHtml, sheetHtml };
+}
+const { sayOf, FREE_PICK, FREE, sw, control, seen, fitBox, fitBoxes, advancedRows, sectionHtml, SEL, MULTI, SCOPE, LAST, TABMEM, TABOPEN, canPick, libHtml, QUOTA, QUICK_TOGGLES, homeHtml, areaHtml, sheetHtml } = shellViews(V, HOOKS, OPEN, () => sheet, AREAS, SHEETS);
 function searchHtml() {
   const words = query.toLowerCase(), hits = [], inSheets = [];
   const walk = (rows, area, sec, adv) => (rows || []).filter(inMode).forEach(source => {
@@ -4333,11 +4374,11 @@ function overlayHtml() {
     + `<div class="vrow">${vbtn('data-act="즐겨찾기"', 'star', '즐겨찾기')}${vbtn('data-act="이 그림 리롤"', 'redo', '리롤')}${vbtn('data-open="shot" data-arg="샷 태그 수정"', 'tag', '샷 태그')}${vbtn('data-act="원본 받기 · 키우기"', 'bolt', '원본')}${vbtn('data-over=""', 'x', '닫기')}</div></div>`;
   return '';
 }
-function chatHtml() {
+function chatHtml(sample=false) {
   const lines = widths => widths.map(width => `<i class="ln" style="width:${width}%"></i>`).join('');
   return `<div class="chat"><span class="chip prog">그리는 중 2 / 4</span><div class="bubble">${lines([92, 78, 85])}<div class="shot">${tools([T.star, T.redo, T.pin, T.fold, T.tag, T.zoom])}<span class="chip plain cnt">2 / 5</span></div>${lines([70, 40])}<button class="btn sm" data-act="이 줄 읽기" aria-label="이 줄 읽기">${ic('play', 14)}</button>${actBar()}</div>`
     + `<div class="bubble">${lines([60, 88, 30])}<button class="shot wait" data-act="이 칸 그리기">눌러서 그리기</button><div class="acts"><button class="btn sm" data-act="버튼 줄 펼치기" aria-label="버튼 줄 펼치기" style="flex:none">${logo(16)}</button></div></div>`
-    + `<div class="dock">${fvHtml()}</div>${overlayHtml()}</div>`;
+    + (sample ? `</div>` : `<div class="dock">${fvHtml()}</div>${overlayHtml()}</div>`);
 }
 
 const PC_WIDTHS = { normal: ['720px', '460px'], wide: ['960px', '520px'], wider: ['1200px', '580px'], full: ['none', '640px'] };
@@ -4421,7 +4462,7 @@ function draw() {
   }
   if (!$('#top').dataset.made) {
     $('#top').dataset.made = '1';
-    $('#top').innerHTML = `<button class="round back" data-go="home" aria-label="홈으로">${ic('back')}</button><h1></h1><label class="find">${ic('search', 18)}<input id="q" type="search" placeholder="설정 찾기"><button class="wipe" data-wipe aria-label="찾기 비우기">×</button></label><div class="og-help"><button class="round" data-sw="showSay" aria-label="설명 전부 보기">?</button><button type="button" data-og-start>튜토리얼</button></div><button class="round" data-act="설정 닫기" aria-label="설정 닫기">${ic('x', 18)}</button>`;
+    $('#top').innerHTML = `<button class="round back" data-go="home" aria-label="홈으로">${ic('back')}</button><h1></h1><label class="find">${ic('search', 18)}<input id="q" type="search" placeholder="설정 찾기"><button class="wipe" data-wipe aria-label="찾기 비우기">×</button></label><button class="round" data-sw="showSay" aria-label="설명 전부 보기">?</button><button class="round" data-act="설정 닫기" aria-label="설정 닫기">${ic('x', 18)}</button>`;
   }
   $('#top .back').style.display = view.kind === 'home' ? 'none' : '';
   const heading = $('#top h1');
@@ -4472,7 +4513,7 @@ function jumpTo(key) {
 }
 function spy() {
   const bar = $('#jump'); if (!bar) return;
-  const line = $('#top').offsetHeight + bar.offsetHeight + 24, main = $('#main');
+  const line = $('#top').offsetHeight + $('.og-tools').offsetHeight + bar.offsetHeight + 24, main = $('#main');
   let now = bar.firstElementChild;
   for (const chip of bar.children) if (document.getElementById(chip.dataset.jump)?.getBoundingClientRect().top - main.getBoundingClientRect().top <= line) now = chip;
   if (main.scrollTop + main.clientHeight >= main.scrollHeight - 2) now = bar.lastElementChild;
@@ -4528,17 +4569,9 @@ function drawSheet() {
   if (sheet.key === 'charWorks' && workPanel?.mounted()) return;
   if (workPanel?.mounted()) workPanel.suspend();
   HOOKS.sync?.({ V, R, sheet, stack });
-  const def = SHEETS[sheet.key], tabs = def.tabs, tab = tabs ? tabs[sheet.tab] : def, own = HOOKS.body?.(sheet);
+  const def = SHEETS[sheet.key];
   $('#sheet').classList.toggle('small', !!def.small);
-  const headerAction = sheet.key === 'charWorks' ? '<button class="btn sm" data-open="worksManage" data-arg="원작 캐릭터 관리">관리</button>'
-    : sheet.key === 'worksManage' && stack[stack.length-2]?.key === 'charWorks' ? '<button class="btn sm" data-close="back">검색으로</button>'
-    : def.sub ? `<em>${def.sub}</em>` : '';
-  paint($('#sheet'), `<header>${stack.length > 1 ? `<button class="x" data-close="back" aria-label="뒤로">${ic('back', 18)}</button>` : ''}<b>${esc(HOOKS.title?.(sheet) ?? '') || (def.title ? def.title(sheet.arg) : esc(sheet.arg))}</b>${headerAction}<button class="x" data-close="sheet" aria-label="닫기">${ic('x', 18)}</button></header>`
-    + (def.top ? def.top() : '')
-    + (tabs ? `<div class="tabs"><div class="seg">${tabs.map((t, at) => ((HOOKS.tabs?.(sheet.key) || tabs.map((_, i) => i)).includes(at) ? `<button data-tab="${at}" aria-pressed="${at === sheet.tab}">${t.name}</button>` : '')).join('')}</div></div>` : '')
-    + `<div class="body">${own ?? `${tab.html ? tab.html() : ''}${(tab.sections || []).map((s,i)=>sectionHtml(s)+(i===0 && sheet.key==='note' ? (HOOKS.workField?.(sheet.tab)||'') : '')).join('')}${tab.lib ? libHtml(tab.lib) : ''}${HOOKS.below?.(sheet) ?? tab.below?.() ?? ''}`}</div>`
-    + (def.footHtml ? `<footer${def.footClass ? ` class="${def.footClass}"` : ''}>${def.footHtml()}</footer>` : '')
-    + ((HOOKS.foot?.(sheet) ?? tab.foot ?? def.foot) ? `<footer>${(HOOKS.foot?.(sheet) ?? tab.foot ?? def.foot).map(([label, tone]) => `<button class="btn ${tone || ''}" data-act="${label}">${label}</button>`).join('')}</footer>` : ''));
+  paint($('#sheet'), sheetHtml(sheet));
   if (sheet.key === 'assets') HOOKS.mountAssets?.($('#sheet'));
   if (sheet.key === 'charWorks') {
     if (workPanel) workPanel.resume();
@@ -4586,14 +4619,28 @@ document.addEventListener('click', event => {
   { const wipe = event.target.closest('[data-wipe]'); if (wipe) { event.preventDefault(); const box = wipe.closest('.find')?.querySelector('input'); if (box) { box.value = ''; box.dispatchEvent(new Event('input', { bubbles: true })); } return; } }
   const hit = sel => event.target.closest(sel);
   let el;
-  if (guide && hit('[data-og-start]')) { guide.start(guideTab()); return; }
+  if (guide && V.showSay && hit('[data-og-start]')) { guide.start(guideTab()); return; }
   if (hit('[data-sw="showSay"],[data-act="설정 닫기"]')) guide?.close();
-  if (guide && (el = hit('[data-say]')) && !hit('button,select,textarea,input,a')) {
+  if (guide && V.showSay && (el = hit('[data-say]')) && !hit('button,select,textarea,input,a')) {
     const row = R[el.dataset.say];
     if (row) {
       event.preventDefault();
       const active = modeRow(row);
-      guide.open(active, guideTab(), sayOf(active), ['sw','num','pct','range','togs','seg','sel','tint'].includes(active.k) ? V[active.id] : '', INFO[active.info], el);
+      const adjustable = ['sw','num','pct','range','togs','seg','sel','tint','text','area'].includes(active.k) && !active.secret;
+      const value = !adjustable ? undefined : HOOKS.real ? HOOKS.defaultValue?.(active) : active.v ?? (active.k==='sw'?false:undefined);
+      const reset = value === undefined ? null : {value, apply: async () => {
+        if (HOOKS.real) {
+          if (!await HOOKS.resetValue(active)) return false;
+        } else {
+          V[active.id] = value;
+          HOOKS.changed?.(active.id, value);
+        }
+        FREE.delete(active.id);
+        redraw();
+        toast('기본값으로 되돌렸어요');
+        return true;
+      }};
+      guide.open(active, guideTab(), sayOf(active), adjustable ? V[active.id] : '', INFO[active.info], el, reset);
       return;
     }
   }

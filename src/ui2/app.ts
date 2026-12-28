@@ -4,7 +4,7 @@ import { mountWorks, noteWorkField, openCharacterWorks } from './works';
 import { openImagePeek } from '../char-command/peek';
 import { risuHost } from '../core/host';
 import { quickSetupPlace } from '../settings-ux/quick-setup';
-import { forSlot, gated, locked, rateOptions, save, shown, type ShellRow } from './binds';
+import { forSlot, gated, locked, rateOptions, save, shown, settingDefault, type ShellRow } from './binds';
 import { closeWindow, park } from './embed';
 import { offerUpdateNotice } from './update-notice';
 import { forgetQuota, loadNewsSeen, markNewsSeen, quickToggle, quickToggles, quotaNow, status, sum, versionChip } from './home';
@@ -160,6 +160,12 @@ function refreshLoaded(): void {
 const HOOKS = {
   workField: noteWorkField,
   real: true,
+  defaultValue: (row: ShellRow) => settingDefault(live(row)),
+  async resetValue(row: ShellRow): Promise<boolean> {
+    const selected = live(row);
+    const value = settingDefault(selected);
+    return selected && value !== undefined ? save(selected, value) : false;
+  },
   canRestorePrompts,
   /** The last sheet closed: the note shown on its own goes with it, and a window opened for a sheet alone (sheetClosed). */
   closed(): void { if (assetsOpen()) closeAssets(); sheetClosed(); },
