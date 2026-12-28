@@ -2009,7 +2009,8 @@ test('tagger costume how-to forbids copying name[index] into a new name', () => 
   const how = read('src', 'services', 'tagger.ts');
   assert.match(how, /Never name a set default0\/maid1\/name\[index\]/);
   assert.match(how, /characters\[\]\.costume is a string/);
-  assert.match(how, /withCostumes \? costumeHowTo\(\) : ''/);
+  assert.match(how, /withCostumes \? costumeHowTo\(!!card\.underwear_enabled\) : ''/);
+  assert.match(how, /Give genuinely different outfits or forms distinct names, even if their descriptions match/);
   const tagger = read('prompts', 'tagger.txt');
   assert.match(tagger, /Use costume.*only when their feature instructions are supplied/);
   assert.doesNotMatch(tagger, /pair the character with a wardrobe set/);

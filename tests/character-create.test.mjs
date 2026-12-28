@@ -234,13 +234,15 @@ test('the settings-selected bot receives characters and references even if anoth
  assert.deepEqual(await api.listCharacters('char_parity'),[]);
 });
 
-test('saving a character folds costumes that say the same thing, keeping other forms', async () => {
+test('saving a character retains all distinct outfits with matching descriptions, including the worn form', async () => {
  const {api}=await runtime();
  const c=(name,note)=>({name,note,attire:name,accessories:''});
  await api.upsertCharacter('char_parity',{name:'래그',id:'lag',costumes:[c('default','래그 · 기본 외형·의상'),c('hostage','tied up hostage'),c('Lag_default','Lag · 기본 외형·의상'),c('Lag_default_2','Lag · 기본 외형·의상'),c('래그_default','래그 · 기본 외형·의상'),c('래그_hostage','래그 · tied up hostage'),c('붉은래그_default','붉은래그 · 기본 외형·의상')],active_costume:5});
  const row=(await api.listCharacters('char_parity')).find(r=>r.id==='lag');
- assert.deepEqual(row.costumes.map(x=>x.name),['default','hostage','Lag_default','붉은래그_default']);
- assert.equal(row.active_costume,1,'the worn 래그_hostage became hostage');
+ const names=['default','hostage','Lag_default','Lag_default_2','래그_default','래그_hostage','붉은래그_default'];
+ assert.deepEqual(row.costumes.map(x=>x.name),names);
+ assert.deepEqual(row.costumes.map(x=>x.attire),names);
+ assert.equal(row.active_costume,5,'the worn 래그_hostage stays selected');
 });
 
 test('a tagging request begins as the last one did for as long as it can: settings, bot and persona first; what a reply or a batch brings after',async()=>{

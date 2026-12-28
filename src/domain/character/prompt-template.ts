@@ -5,6 +5,7 @@ export function scenePromptWithoutLegacyLooks(text: string): string {
     .replace('Follow the supplied shot count, character cap, placement and aspect instructions.', 'Follow image count, placement and aspect instructions.')
     .replace(/^- weapon: "on" when accessories-tab weapons\/props should appear, otherwise omit\/"off"\.\r?\n?/m, '')
     .replace('- attire/bottoms/accessories: only changed tags', '- attire/bottoms: only changed tags')
+    .replace('- Shot attire/bottoms/accessories: omit unchanged fields.', '- Shot attire/bottoms: omit unchanged fields.')
     .replace(`- natural: follow the supplied V4/V5 Natural instructions, not comma tags. For V5, positions go here and acts in characters[].action. Never Korean/romanized display names or him/her/his. Attach original without a comma, e.g. looking at red hair girl's makima.`,
       `- natural: follow the supplied composition and language rules.`)
     .replace(`- action: comma-separated gaze, pose, hands, face and emotion tags; omit out-of-frame details. No separate gaze/pose/left_hand/right_hand/eye_expression/mouth_expression/emotion keys.`,

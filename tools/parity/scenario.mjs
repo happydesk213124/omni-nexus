@@ -623,6 +623,21 @@ export async function runScenario(N, handles) {
   });
 
   // ── prompts ─────────────────────────────────────────────────────────────
+  // 2.4 upgrades only the shipped registration rules, including after reset.
+  // Assert every character against its version, and compare all other fields.
+  const verifyDefault = (row) => {
+    if (!['tagger','format'].includes(row.key)) return row;
+    const pack = fs.readFileSync(new URL('../../prompts/'+row.key+'.txt', import.meta.url), 'utf8')
+      .replace(/\r\n/g,'\n').replace(/[ \t\f\v]+/g,' ').replace(/\n{4,}/g,'\n\n\n').trim();
+    const current = row.key === 'tagger' ? pack.replace(
+      'Filled characters must not appear in new_characters or repeat fixed appearance in shots.',
+      'For registered characters, omit fixed looks from shots and skip new_characters except to fill newly confirmed missing sizes.')
+      : pack.replace('"penis_size":"","appearance":','"penis_size":"","breast_size":"","appearance":')
+        .replace('new_characters is [] only when all visible people already have filled looks.',
+          'Use new_characters: [] when no registration or missing size update is needed.');
+    if (row.text !== (N.VERSION === '1.3.0' ? pack : current)) throw Error('unexpected shipped '+row.key+' text for '+N.VERSION);
+    return {...row,text:current};
+  };
   const promptList = await rec('prompts.list', async () => {
     const result = await get('/v1/prompts');
     const retired = ['char_looks', 'autotag', 'asset_tags_inject'];
@@ -646,13 +661,13 @@ export async function runScenario(N, handles) {
     }
     // The active catalog intentionally drops retired editors; their absence on
     // the new side is asserted above before comparing the remaining catalog.
-    return {...result, prompts: result.prompts.filter(p => p.key !== 'character_common' && !liteKeys.includes(p.key) && !retired.includes(p.key))};
+    return {...result, prompts: result.prompts.filter(p => p.key !== 'character_common' && !liteKeys.includes(p.key) && !retired.includes(p.key)).map(verifyDefault)};
   });
-  await rec('prompts.get_tagger', () => get('/v1/prompts/tagger'));
+  await rec('prompts.get_tagger', async () => verifyDefault(await get('/v1/prompts/tagger')));
   await rec('prompts.put_tagger', () => put('/v1/prompts/tagger', { text: 'PARITY TAGGER OVERRIDE' }));
   await rec('prompts.get_tagger_after_put', () => get('/v1/prompts/tagger'));
   await rec('prompts.reset_tagger', () => post('/v1/prompts/tagger/reset', {}));
-  await rec('prompts.get_tagger_after_reset', () => get('/v1/prompts/tagger'));
+  await rec('prompts.get_tagger_after_reset', async () => verifyDefault(await get('/v1/prompts/tagger')));
   await rec('prompts.keys', () =>
     (promptList?.prompts ?? [])
       .map((p) => p.key)
@@ -2162,14 +2177,14 @@ export async function runScenario(N, handles) {
     const after = result.settings;
     const prompts = (await get('/v1/prompts')).prompts;
     const text = key => prompts.find(row => row.key === key)?.text;
-    const shipped = fs.readFileSync(new URL('../../prompts/tagger.txt', import.meta.url), 'utf8');
+    const shipped = verifyDefault(prompts.find(row => row.key === 'tagger'));
     return { valid: result.ok === true && after.card.image_min === 1 && after.card.image_max === 2
       && JSON.stringify(before.card.presets) === JSON.stringify(after.card.presets)
       && after.card.active_preset_id === 'keep-style' && after.card.custom_pos === 'preserve-style'
       && JSON.stringify(before.llm) === JSON.stringify(after.llm)
       && text('author_note') === 'main-note' && text('asset_author_note') === 'asset-note' && text('global_author_note') === 'global-note'
       && after.card.comic_author_note === 'comic-note'
-      && text('tagger').replace(/\s+/g,' ').trim() === shipped.replace(/\s+/g,' ').trim() };
+      && text('tagger') === shipped.text };
   });
   await rec('settings_presets.delete', async () => {
     const before = (await get('/v1/settings')).settings;
