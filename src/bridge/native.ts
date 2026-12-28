@@ -98,7 +98,7 @@ async function boot(): Promise<void> {
   // Not awaited: on RisuNest this read alone took ~10s and held back the settings
   // shortcut and the viewer. Requests that need it wait in `fetch` instead.
   void dataReady().catch(err => dbg('boot.data', { message: String((err as Error)?.message || err) }, 'error'));
-  if(illustrationsOn(getConfig().card))void ensureOmniHelperModule(getConfig().card.omni_helper_prompt === true).catch(err => {
+  if(illustrationsOn(getConfig().card))void ensureOmniHelperModule(getConfig().card.omni_helper_prompt === true, getConfig().card.inline_chat_scale_pct, slotRestSize(getConfig().nai, Boolean(getConfig().card.auto_aspect))).catch(err => {
     dbg('boot.omni-helper', {message:String(err)}, 'warn');
   });
   // Off is the default: no module read at boot for people who never use it.

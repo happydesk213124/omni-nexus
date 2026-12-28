@@ -11,7 +11,7 @@ test('line-generation toast tracks all batches, pending insertion and one final 
   const rows=()=>Array.from({length:3},(_,i)=>({state:i<group.tagged?'generating':'tagging',progress:{line_group:{...group}}}));
   const summary=(flags)=>aggregateStreamLineProgress(rows(),{batchCount:3,outputComplete:false,committed:false,...flags});
   let view=progressToastView(summary({}));
-  assert.equal(view.title,'줄 단위 선행 생성 중');assert.equal(view.detail,'태깅 2/3구간 · 이미지 1/4장 · 응답 출력 중');assert.equal(view.measured,false);
+  assert.equal(view.title,'답장 중 그림 생성');assert.equal(view.detail,'태깅 2/3구간 · 이미지 1/4장 · 응답 출력 중');assert.equal(view.measured,false);
   view=progressToastView(summary({outputComplete:true}));assert.equal(view.title,'남은 구간 태깅 중');
   Object.assign(group,{tagged:3,total:6,done:4});
   view=progressToastView(summary({outputComplete:true}));assert.equal(view.title,'이미지·스피너 삽입 준비 중');assert.equal(view.measured,false);

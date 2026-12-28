@@ -1480,12 +1480,18 @@ test('helper module toggles only itself, hides the marker only in display, and s
   await Promise.all([f.api.ensureOmniHelperModule(true),f.api.ensureInrayDisplayModule(),f.api.putShotAsset('test',PNG_1X1,'session')]);
   let db=await risuai.getDatabase();
   const helper=db.modules.find(m=>m.id===f.api.OMNI_HELPER_ID);
-  assert.equal(helper.name,'⚛️ omni 보조 프롬');assert.equal(helper.lorebook[0].alwaysActive,true);
+  assert.equal(helper.name,'⚛️ omni 보조 프롬');assert.deepEqual(helper.lorebook,[],'no retired imgstart instruction');
   // The marker rule runs right after the token guard unmasks it (its <order …> is Risu's, not a RegExp flag).
   const marker=helper.regex.find(r=>r.comment==='omni-imgstart-display');
   assert.equal(marker.type,'editdisplay');assert.match(marker.flag,/<order -10006>/);
   assert.equal('before [[imgstart]] after'.replace(new RegExp(marker.in,marker.flag.replace(/<[^>]*>/g,'')),marker.out),'before  after');
-  assert.deepEqual(helper.regex.map(r=>r.comment),['omni-imgstart-display','omni-token-guard','omni-token-unguard']);
+  assert.deepEqual(helper.regex.map(r=>r.comment),['omni-imgstart-display','omni-position-thoughts','omni-position-landscape','omni-position-square','omni-position-portrait','omni-position-request','omni-token-guard','omni-token-unguard']);
+  const render=(text,type)=>helper.regex.filter(r=>r.type===type && r.comment.startsWith('omni-position-'))
+    .reduce((s,r)=>s.replace(new RegExp(r.in,r.flag.replace(/<[^>]*>/g,'')),r.out),text);
+  assert.match(render('[[inx5:comic:landscape]]','editdisplay'),/data-inx-slot="5".*aspect-ratio:1216\/832/);
+  assert.match(render('@@inx4:square@@','editdisplay'),/data-inx-slot="4".*aspect-ratio:1024\/1024/);
+  assert.equal(render('<think>[[inx3:portrait]]</think>','editdisplay'),'<think></think>');
+  assert.equal(render('hello[[inx1:fixed]]','editprocess'),'hello');
   assert.ok(db.enabledModules.includes(helper.id));assert.equal(db.modules.length,4);
   helper.lorebook.push({comment:'custom',content:'keep'});await risuai.setDatabase(db);
   await f.api.ensureOmniHelperModule(false);db=await risuai.getDatabase();
@@ -1903,4 +1909,51 @@ test('character states persist by chat, change in order and follow the active mo
   await edit('');
   assert.equal(await current(),undefined);
   assert.equal((await a.listCharacters('c')).find(c=>c.id===mira.id).hair_style,'hair down');
+});
+
+test('positions only: chat prompt, fixed aspect and no duplicate prompt on model fallback',async()=>{
+  const f=await fixture();
+  Object.assign(f.api.getConfig().card,{stream_inline_tags:false,omni_helper_prompt:true,auto_aspect:false,stream_tag_bracket:'at',image_min:2,image_max:4});
+  let hook;risuai.addRisuReplacer=async(type,fn)=>{if(type==='beforeRequest')hook=fn;};
+  await f.api.installInlineTags();
+  const chat=[{role:'system',content:'system'},{role:'user',content:'next'}];
+  const sent=await hook(chat,'model');
+  assert.equal(sent.length,3);
+  assert.match(sent[1].content,/@@inx1:fixed@@/);
+  assert.doesNotMatch(sent[1].content,/new_characters|imgstart/);
+  assert.deepEqual(await hook(sent,'model'),sent);
+  assert.deepEqual(await hook(chat,'submodel'),chat);
+});
+
+for(const lite of [false,true])test('positions: two images and a final single, cumulative prompt and separate slots '+(lite?'Lite manual':'Full auto'),async()=>{
+  const f=await fixture();
+  Object.assign(f.api.getConfig().card,{stream_inline_tags:false,omni_helper_prompt:true,auto_aspect:true,lite_mode:lite,stream_fill_looks:false,stream_batch_size:2});
+  const lines=[...body.split('\n'),'Last scene at sunset.'];
+  const slots=['portrait','square','landscape'].map((aspect,i)=>({n:i+1,line:i+1,aspect,marker:'[[inx'+(i+1)+':'+aspect+']]'}));
+  const reply=lines.map((l,i)=>l+'\n'+slots[i].marker).join('\n');
+  const chat=await f.chat();chat.message[0].data=reply;await risuai.setChatToIndex(0,0,chat);
+  const ids=[];
+  for(const group of [slots.slice(0,2),slots.slice(2)]) {
+    f.host.setLlmReply(JSON.stringify({scenes:[{place:'botanical garden',shots:group.map(s=>({line:s.line,main:'flowers '+s.n,characters:[],location:'rose garden, outdoor',situation:'walking near roses'}))}]}));
+    const job=await f.api.createJob({...f.request,stream_park:lite,assistant_text:lines.slice(0,group.at(-1).line).join('\n'),
+      stream_line_start:group[0].line,stream_line_end:group.at(-1).line,inline_block:group[0].n,inline_body:group[0].marker,stream_slots:group});
+    assert.ok(job.job_id,JSON.stringify(job));ids.push(job.job_id);
+    await f.wait(job.job_id,j=>j.progress.phase==='waiting_output');
+    assert.equal((await f.chat()).message[0].data,reply);
+  }
+  assert.equal(f.host.llmRequests.length,2);
+  const [one,two]=f.host.llmRequests.map(r=>r.messages);
+  assert.equal(one[0].content,two[0].content);
+  assert.match(one.at(-1).content,/L1 illustration portrait; L2 illustration square/);
+  assert.match(two.at(-1).content,/exactly 1 shots.*L3 illustration landscape/);
+  assert.match(JSON.stringify(two),/First narrative.*Last scene.*rose garden/);
+  assert.equal(f.host.naiRequests.filter(r=>r.kind==='generate').length,lite?0:3);
+  const result=await f.commit(ids[0],{job_ids:ids,output_message_id:'m'});
+  assert.ok(result.ok,JSON.stringify(result));
+  for(const id of ids)await f.wait(id,j=>j.state==='done');
+  const stored=(await f.chat()).message[0].data;
+  assert.doesNotMatch(stored,/\[\[inx\d+:/);
+  assert.equal(analysisBody(stored),lines.join('\n'));
+  if(lite)for(const s of slots)assert.ok(stored.includes('inxw'+s.n) && stored.includes('flowers '+s.n),stored);
+  else assert.equal((stored.match(/@inray::/g)||[]).length,3,stored);
 });

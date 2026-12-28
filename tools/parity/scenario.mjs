@@ -256,6 +256,23 @@ export async function runScenario(N, handles) {
     };
   });
   await post('/v1/settings/import', { json: RESET_FLOOR_JSON });
+  await rec('settings.stream_positions', async () => {
+    const initial = (await get('/v1/settings')).settings.card;
+    if (!('stream_timing' in initial)) return {unsupported:true};
+    const defaults = {picture_favorites:false,stream_basis:'places',stream_batch_size:2,stream_rescue:false,stream_timing:'after',stream_writer:'main'};
+    const matches = card => Object.entries(defaults).every(([key,value]) => card[key] === value);
+    if (!matches(initial)) throw new Error('Unexpected migrated stream or favorites settings');
+    const save = async card => (await put('/v1/settings', {card})).settings.card;
+    const modes = card => [card.stream_inline_tags,card.omni_helper_prompt,card.stream_keywords_enabled].map(Number).join('');
+    const positions = await save({stream_timing:'during',stream_writer:'aux',stream_basis:'places',stream_batch_size:3,stream_rescue:true,picture_favorites:true});
+    const exported = JSON.parse((await get('/v1/settings/export')).json).card;
+    const keywords = await save({stream_basis:'keyword'});
+    const main = await save({stream_writer:'main'});
+    const reset = await save(defaults);
+    return modes(positions)==='010' && modes(keywords)==='001' && modes(main)==='100' &&
+      exported.picture_favorites===true && exported.stream_batch_size===3 && exported.stream_rescue===true &&
+      matches(reset) && modes(reset)==='000';
+  });
   await rec('settings.stream_contract', async () => {
     const initial = (await get('/v1/settings')).settings.card;
     if (!('omni_helper_prompt' in initial)) return {unsupported:true};
@@ -916,6 +933,18 @@ export async function runScenario(N, handles) {
   await rec('gallery.favorites_empty', () => get('/v1/gallery/favorites'));
   await rec('gallery.favorites_set', () => post('/v1/gallery/favorites', { ids: cardId ? [cardId] : [] }));
   await rec('gallery.favorites_after_set', () => get('/v1/gallery/favorites'));
+  await rec('gallery.favorite_delta', async () => {
+    if (!('picture_favorites' in (await get('/v1/settings')).settings.card)) return {unsupported:true};
+    const path = '/v1/gallery/favorites';
+    const original = (await get(path)).ids;
+    await Promise.all(['delta-a','delta-b'].map(toggle => post(path,{toggle})));
+    const both = (await get(path)).ids;
+    await post(path,{remove:['delta-a']});
+    const one = (await get(path)).ids;
+    const restored = (await post(path,{toggle:'delta-b'})).ids;
+    return both.includes('delta-a') && both.includes('delta-b') && !one.includes('delta-a') &&
+      one.includes('delta-b') && JSON.stringify(original) === JSON.stringify(restored);
+  });
 
   // ── bridge image helpers ──────────────────────────────────────────────
   await rec('bridge.resolveImageUrl', () => String(N.resolveImageUrl?.(gallery?.items?.[0]) ?? '').slice(0, 22));

@@ -19,6 +19,7 @@ const O = INLINE_OPEN, C = INLINE_CLOSE;
 
 /** `[[inxN]]{shot JSON}[[/inxN]]`, in any of the marks above. Kept apart so message-body and inline-shots share it without a cycle. */
 // Named backreferences: these sources are joined into larger alternations, where \1 would count another group.
+export const POSITION_SOURCE = String.raw`${O}inx(\d{1,3}):(comic:)?(portrait|landscape|square|fixed)${C}`;
 export const INLINE_SHOT_CLOSED_SOURCE = String.raw`${O}inx(?<inx>\d{1,3})${C}([\s\S]{0,12000}?)${O}\/inx\k<inx>${C}`;
 /**
  * A block with no image yet (failed, cancelled, or 「이미지 바로 생성」 off): the same

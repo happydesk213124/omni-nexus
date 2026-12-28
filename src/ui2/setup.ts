@@ -26,7 +26,7 @@ const KEY_ROWS: Record<QuickKey, [row: string, name: string, paste: string]> = {
   fishKey: ['qsFishKey', 'Fish Audio', '32자리 키 붙여 넣기'],
 };
 const CHOICES: Partial<Record<keyof QuickAnswers, readonly string[]>> = {
-  tagMode: ['stream', 'tagger'], sfxMatcher: ['auto', 'embedding-only', 'tag'], helper: ['aux', 'main', 'custom'], picker: ['jev', 'embedding', 'off'], voicePick: ['default', 'model'], naiVer: ['preset', 'v5', 'v4', 'auto'], quality: ['off', 'quality', 'section'],
+  tagMode: ['stream', 'places', 'keyword', 'tagger'], sfxMatcher: ['auto', 'embedding-only', 'tag'], helper: ['aux', 'main', 'custom'], picker: ['jev', 'embedding', 'off'], voicePick: ['default', 'model'], naiVer: ['preset', 'v5', 'v4', 'auto'], quality: ['off', 'quality', 'section'],
 };
 const FLAGS: readonly (keyof QuickAnswers)[] = ['lite', 'speech', 'pov', 'ttsAuto', 'narration'];
 const esc = (text: unknown): string => String(text ?? '').replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char] || char));
@@ -90,6 +90,7 @@ addStore('qs', {
       else if (key === 'spriteStore') { if (value !== 'inlay') sprite = 'asset'; else if (inlayReady(true)) sprite = 'inlay'; }
       else if (key === 'comicShare') { const share = Number(value); if ([25, 50, 75, 100].includes(share)) a.comicShare = share as QuickAnswers['comicShare']; }
       else if ((FLAGS as readonly string[]).includes(key)) loose[key] = !!value;
+      else if (key === 'keywords') a.keywords=String(value ?? '');
       else if (key === 'helperModel') a.helperModel = String(value ?? '').trim();
       else if (CHOICES[key as keyof QuickAnswers]?.includes(String(value))) loose[key] = String(value);
     }

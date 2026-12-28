@@ -442,6 +442,8 @@ const WRITE_ROUTES: readonly Route[] = [
   {
     match: exact('/v1/gallery/favorites'),
     handler: async ({ body }) => {
+      if (typeof body.toggle === 'string') return ok(await gallery.setExplorerFavorites([], {toggle:body.toggle}));
+      if (Array.isArray(body.remove)) return ok(await gallery.setExplorerFavorites([], {remove:body.remove.map(String)}));
       if (Array.isArray(body.ids)) return ok(await gallery.setExplorerFavorites(body.ids));
       return ok(await gallery.getExplorerFavorites());
     },

@@ -1,7 +1,7 @@
 import type { BackupShot } from '../services/gallery-backup';
 import { galleryBusy, galleryTransfer } from './gallery-transfer';
 import { inlayIdOfAssetPath } from '../domain/gallery/shot-assets';
-import { deleteCards } from '../services/gallery';
+import { deleteCards, galleryFavoriteVersion } from '../services/gallery';
 import { characterDirectory } from '../storage/character-directory';
 import { showBotAvatars } from './bot-avatars';
 import { openImagePeek } from '../char-command/peek';
@@ -142,7 +142,17 @@ export const PLACE_LIST: Provider = {
 interface Shot extends BackupShot { session_id?: string; folder_key: string; character_id: string; character_name: string; chat_name: string; asset_name: string; asset_order: number; character_order: number }
 interface Folder { key: string; character_id: string; character_name: string; chat_name: string; count: number }
 let shots: Shot[] = [], folders: Folder[] = [];
-let stars = new Set<string>();
+let stars = new Set<string>(), starVersion = -1;
+async function syncStars(change?: Record<string,unknown>) {
+  const data = await actions()?.request?.('/v1/gallery/favorites',change) as {ids?:string[]};
+  if (!Array.isArray(data?.ids)) throw Error('즐겨찾기를 읽지 못했어요.');
+  stars = new Set(data.ids);
+  starVersion = galleryFavoriteVersion();
+  if (change) {
+    const notify = Reflect.get(globalThis, '__OMNI_GALLERY_STARS__');
+    if (typeof notify === 'function') notify(data.ids);
+  }
+}
 let galleryAvatars = new Map<string, string>();
 let listedAt = 0;
 let listing = false;
@@ -161,14 +171,20 @@ export function gallerySelection(id?: string): string[] {
 
 /** Lists the gallery again. The listing walks every bot's assets, so it is asked for on a visit, not on every draw. */
 export async function loadGallery(force = false): Promise<void> {
-  if (listing || (!force && Date.now() - listedAt < 30000)) return;
+  if (listing) return;
+  if (!force && Date.now() - listedAt < 30000) {
+    if (starVersion !== galleryFavoriteVersion()) {
+      listing = true;
+      try { await syncStars(); later(); } finally { listing=false; }
+    }
+    return;
+  }
   listing = true;
   try {
-    const [directory, list, favs] = await Promise.all([characterDirectory().catch(() => null), actions()?.request?.('/v1/gallery/explore?limit=0', undefined, 120000), actions()?.request?.('/v1/gallery/favorites')]);
+    const [directory, list] = await Promise.all([characterDirectory().catch(() => null), actions()?.request?.('/v1/gallery/explore?limit=0', undefined, 120000), syncStars()]);
     galleryAvatars = new Map((directory || []).map(row => [FOLDER + 'c:' + (row.chaId || row.id), typeof row.image === 'string' ? row.image : '']));
     shots = ((list as { items?: Shot[] } | undefined)?.items || []);
     folders = ((list as { folders?: Folder[] } | undefined)?.folders || []);
-    stars = new Set(((favs as { ids?: string[] } | undefined)?.ids || []).map(String));
     listedAt = Date.now();
   } catch { /* the gallery stays as it was */ } finally { listing = false; later(); }
 }
@@ -240,7 +256,7 @@ function removeShots(ids: string[], tools: ListTools) {
       tools.clear();
       if (reply.ids.some(id => stars.has(id))) {
         for (const id of reply.ids) stars.delete(id);
-        await actions()?.request?.('/v1/gallery/favorites', { ids: [...stars] });
+        await syncStars({ remove: reply.ids });
       }
       tools.toast(`갤러리에서 ${reply.ids.length}장 삭제 · ${ids.length - reply.ids.length}장 건너뜀`);
     } finally {
@@ -271,8 +287,7 @@ export const SHOT_LIST: Provider = {
         picture: one => ensureExplorerThumbUrl(one),
         label: one => [row(one)?.character_name, row(one)?.chat_name].filter(Boolean).join(' · '),
         starred: one => stars.has(one),
-        // The whole list is sent, as 1.x sends it.
-        star: async one => { if (stars.has(one)) stars.delete(one); else stars.add(one); tools.redraw(); await actions()?.request?.('/v1/gallery/favorites', { ids: [...stars] }); },
+        star: async one => { try { await syncStars({toggle:one}); tools.redraw(); } catch (err) { fail(tools)(err); } },
         save: (one, url) => { const item = row(one); if (item) download(url, fileName(item)); },
         // 샷 태그 수정: the picture's own tag window (what 크게보기's 🔮 opens in a chat), over the settings window.
         tags: (one, url) => { const item = row(one); if (!item) return; closeShotView(); void openTagStudio({ id: one, session_id: item.session_id || '', character_id: item.character_id, image_url: url }).catch(fail(tools)); },
@@ -281,10 +296,7 @@ export const SHOT_LIST: Provider = {
     }
     if (shot && what === '저장') { void ensureExplorerThumbUrl(id).then(url => download(url, fileName(shot)), fail(tools)); return true; }
     if (shot && what === '즐겨찾기') {
-      // The whole list is sent, as 1.x sends it.
-      if (stars.has(id)) stars.delete(id); else stars.add(id);
-      void actions()?.request?.('/v1/gallery/favorites', { ids: [...stars] }).then(() => tools.redraw(), fail(tools));
-      tools.redraw();
+      void syncStars({toggle:id}).then(() => tools.redraw(), fail(tools));
       return true;
     }
     if (name === '갤러리 ZIP 불러오기') {

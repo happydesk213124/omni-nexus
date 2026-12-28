@@ -227,7 +227,8 @@ async function nxFloatPaintFav() {
   const id = String(nxFloatCardId || ''), on = !!id && (await omniFavoriteIds()).has(id);
   if (id !== String(nxFloatCardId || '') || !nxFloatFavBtn) return;
   const value = on ? 'true' : 'false';
-  if (nxFloatLit.get('fav') !== value) { nxFloatLit.set('fav', value); await nxFloatFavBtn.setAttribute('x-nx-float-active', value); }
+  if (nxFloatLit.get('fav') !== value) { nxFloatLit.set('fav', value); await nxFloatFavBtn.setAttribute('x-nx-float-active', value);
+    if(nxFloatPv?.btns.fav)await nxFloatPv.btns.fav.setAttribute('x-nx-float-active',value); }
 }
 // What is being drawn, on the mini bar: "장면 태깅", "이미지 생성 2/4". Read from the frozen UI's own job state
 // (formatViewerJob) once a second while a job runs, and not at all otherwise: the look-out ends with the job.

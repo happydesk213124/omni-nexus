@@ -14,7 +14,7 @@ type Pending = { snapshot: Settings; verify: boolean; waiting: Waiting[] };
 let pending: Pending | null = null;
 let running = false;
 let displayKey: string | undefined;
-let helperEnabled: boolean | undefined;
+let helperEnabled: string | undefined;
 let inlineKey: string | undefined;
 
 /**
@@ -40,17 +40,19 @@ function syncDisplay(snapshot: Settings): void {
   const card = snapshot.card;
   const scale = card?.inline_chat_scale_pct;
   const helper = illustrationsOn(card) && card.omni_helper_prompt === true;
-  if (helper !== helperEnabled) {
-    helperEnabled = helper;
-    void ensureOmniHelperModule(helper).then(ok => {
-      if (!ok && helperEnabled === helper) helperEnabled = undefined;
-    }, () => { if (helperEnabled === helper) helperEnabled = undefined; });
+  const rest = slotRestSize(snapshot.nai, Boolean(card.auto_aspect));
+  const key = helper ? JSON.stringify([scale,rest]) : 'off';
+  if (key !== helperEnabled) {
+    helperEnabled = key;
+    void ensureOmniHelperModule(helper,scale,rest).then(ok => {
+      if (!ok && helperEnabled === key) helperEnabled = undefined;
+    }, () => { if (helperEnabled === key) helperEnabled = undefined; });
   }
   const inline = illustrationsOn(card) && card.stream_inline_tags === true;
   // The scale only shapes the module's slots while it is on.
   const pending = card.stream_inline_autogen === false;
   // With 「자동 비율 조절」 off a slot is the size in the image settings, as its picture will be.
-  const rest = slotRestSize(snapshot.nai, Boolean(card.auto_aspect));
+
   const nextInline = inline ? JSON.stringify([true, scale, pending, rest]) : 'off';
   // Never used and still off: nothing to write, and no module read on the first save.
   if (inlineKey === undefined && !inline) inlineKey = nextInline;

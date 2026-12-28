@@ -76,7 +76,7 @@ export function displayModuleCss(scalePct: unknown, rowFolded: boolean): string 
 
 let displayTail:Promise<unknown>=Promise.resolve();
 const displayPending=new Map<string,Promise<boolean>>();
-type MessageControls = { enabled: boolean; userchat: boolean; folded?: boolean };
+type MessageControls = { favorites?:boolean; enabled: boolean; userchat: boolean; folded?: boolean };
 type DisplaySource = 'settings' | 'bake';
 export function ensureInrayDisplayModule(folded = false, scalePct: unknown = 100, controls?: MessageControls, source: DisplaySource = 'bake'): Promise<boolean> {
   if (powerOff()) return Promise.resolve(false);
@@ -98,9 +98,9 @@ export function ensureInrayDisplayModule(folded = false, scalePct: unknown = 100
 /** Everything of ours the module holds for these settings: equal when nothing would be written. */
 function displayMark(folded: boolean, scalePct: unknown, controls: MessageControls): string {
   return moduleMark([
-    [inrayDisplayRegexScript(folded, scalePct), requestMarkerStripScript(), spinnerDisplayRegexScript(scalePct), waitDisplayRegexScript(scalePct),
-      ...waitBlockDisplayScripts(scalePct), waitBlockRequestScript(), ...tokenGuardScripts(), inlayImageDisplayScript(), framedAssetDisplayRegexScript(folded, scalePct),
-      historyDisplayRegexScript(folded, scalePct), messageControlsDisplayScript(controls.folded === true)].map(moduleRule),
+    [inrayDisplayRegexScript(folded, scalePct,controls?.favorites), requestMarkerStripScript(), spinnerDisplayRegexScript(scalePct), waitDisplayRegexScript(scalePct),
+      ...waitBlockDisplayScripts(scalePct), waitBlockRequestScript(), ...tokenGuardScripts(), inlayImageDisplayScript(), framedAssetDisplayRegexScript(folded, scalePct,controls?.favorites),
+      historyDisplayRegexScript(folded, scalePct,controls?.favorites), messageControlsDisplayScript(controls.folded === true)].map(moduleRule),
     messageControlsRules(controls.enabled, controls.userchat), displayOrders, displayModuleCss(scalePct, controls.folded === true),
   ]);
 }
@@ -120,7 +120,7 @@ async function updateInrayDisplayModule(folded: boolean, scalePct: unknown, cont
     const db = await host.getDatabase!(['modules', 'enabledModules']);
     if (!db || powerOff()) return false;
     const modules = readModules(db);
-    const wanted = moduleRule(afterExternalRules(inrayDisplayRegexScript(folded, scalePct)));
+    const wanted = moduleRule(afterExternalRules(inrayDisplayRegexScript(folded, scalePct,controls?.favorites)));
     let idx = findModuleIndex(modules);
     const before = asShotAssetRows(db.enabledModules).map((row) => cleanText(row, 200)).filter(Boolean);
     const ours = (id: string) => id === INRAY_DISPLAY_MODULE_ID || id === INRAY_DISPLAY_MODULE_NS;
@@ -211,8 +211,8 @@ async function updateInrayDisplayModule(folded: boolean, scalePct: unknown, cont
         modules[idx] = { ...modules[idx], regex: rows }; changed = true;
       }
     }
-    const pair = moduleRule(afterExternalRules(framedAssetDisplayRegexScript(folded,scalePct)));
-    const history = moduleRule(afterExternalRules(historyDisplayRegexScript(folded, scalePct)));
+    const pair = moduleRule(afterExternalRules(framedAssetDisplayRegexScript(folded,scalePct,controls?.favorites)));
+    const history = moduleRule(afterExternalRules(historyDisplayRegexScript(folded, scalePct,controls?.favorites)));
     const paired = [history, pair,...(modules[idx]!.regex || []).filter(row=>scriptComment(row)!==pair.comment && scriptComment(row)!==history.comment)];
     // A write that does not say how the row is (no controls) keeps it folded or not, as the module has it.
     const shownRow = paired.find(row => scriptComment(row) === 'omni-message-controls-display') as { out?: unknown } | undefined;

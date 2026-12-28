@@ -1,3 +1,4 @@
+import { POSITION_SOURCE } from './prompt/inline-shot-pattern';
 /**
  * Display-only rewrite for baked Inray tokens.
  * Stored chat stays `[[@inray::cardId::inxshot_…::width::height]]`; this regex is what the
@@ -80,7 +81,7 @@ export function chatDisplayCss(scalePct: unknown = 100): string {
   ].join('');
 }
 
-export function inrayDisplayOut(folded = false, scalePct: unknown = 100): string {
+export function inrayDisplayOut(folded = false, scalePct: unknown = 100, favorites = false): string {
   const checked = folded ? ' checked' : '';
   return [
     '<style>', chatDisplayCss(scalePct), '</style>',
@@ -88,7 +89,7 @@ export function inrayDisplayOut(folded = false, scalePct: unknown = 100): string
     `<input type="checkbox" class="inray-fold-cb" id="inray-fold-$1"${checked}>`,
     `<div class="inray-clip" data-inray-history-host="1" x-inray-history-host="1" style="${chatImageFrameStyle('$3', '$4', scalePct)};margin:0 auto"><div class="inray-image-plane" style="position:relative;width:100%;aspect-ratio:$3/$4"><img class="inray-shot-img" width="$3" height="$4" src="{{raw::$2}}" alt=""></div>`,
     '<div class="inray-bar" data-inray-toolbar="1">',
-    '<button type="button" class="inray-fav" data-inray-fav="$1" x-inray-fav="$1" aria-label="즐겨찾기" title="즐겨찾기 · 이미지 탐색">⭐</button>',
+    favorites ? '<button type="button" class="inray-fav" data-inray-fav="$1" x-inray-fav="$1" aria-label="즐겨찾기" title="즐겨찾기 · 이미지 탐색">⭐</button>' : '',
     '<button type="button" class="inray-refresh" data-inray-refresh="$1" x-inray-refresh="$1" aria-label="리롤" title="리롤">🎲</button>',
     '<button type="button" class="inray-fs" data-inray-history="pin" x-inray-history="pin" title="이 이미지 고정" aria-label="이 이미지 고정">📌</button>',
     '<label class="inray-fold" for="inray-fold-$1" title="접기 / 펼치기" aria-label="접기 / 펼치기" style="margin-left:8px"></label>',
@@ -118,7 +119,7 @@ export function inlayImageDisplayScript() {
   };
 }
 
-export function inrayDisplayRegexScript(folded = false, scalePct: unknown = 100): {
+export function inrayDisplayRegexScript(folded = false, scalePct: unknown = 100, favorites = false): {
   comment: string;
   in: string;
   out: string;
@@ -129,7 +130,7 @@ export function inrayDisplayRegexScript(folded = false, scalePct: unknown = 100)
   return {
     comment: INRAY_DISPLAY_SCRIPT_COMMENT,
     in: '(?<!\\[\\[@inrayspinner::[^\\[\\]]{1,2304}\\]\\]\\s{0,128})' + INRAY_DISPLAY_IN,
-    out: inrayDisplayOut(folded, scalePct),
+    out: inrayDisplayOut(folded, scalePct, favorites),
     type: 'editdisplay',
     ableFlag: true,
     flag: 'g',
@@ -190,7 +191,7 @@ const MASK_OPEN = '\uf8f2', MASK_CLOSE = '\uf8f3';
 export function tokenGuardScripts() {
   return [
     { comment: TOKEN_GUARD_COMMENT, type: 'editdisplay' as const, ableFlag: true, flag: quietFlag(`gi<order ${TOKEN_GUARD_ORDER.guard}>`),
-      in: '\\[\\[(@inray(?:spinner|wait)?::[^\\[\\]\\n]{1,4096}|\\/?inx(?:w?\\d{1,3}|c)|imgstart|bgm:[^\\]\\n]{1,200})\\]\\]', out: `${MASK_OPEN}$1${MASK_CLOSE}` },
+      in: '\\[\\[(@inray(?:spinner|wait)?::[^\\[\\]\\n]{1,4096}|\\/?inx(?:w?\\d{1,3}|c)|inx\\d{1,3}:(?:comic:)?(?:portrait|landscape|square|fixed)|imgstart|bgm:[^\\]\\n]{1,200})\\]\\]', out: `${MASK_OPEN}$1${MASK_CLOSE}` },
     { comment: TOKEN_UNGUARD_COMMENT, type: 'editdisplay' as const, ableFlag: true, flag: quietFlag(`g<order ${TOKEN_GUARD_ORDER.unguard}>`),
       in: `${MASK_OPEN}([^${MASK_OPEN}${MASK_CLOSE}\\n]{1,4300})${MASK_CLOSE}`, out: '[[$1]]' },
   ];
@@ -284,6 +285,20 @@ export function inlineShotDisplayScripts(scalePct: unknown = 100, _pending = fal
     { comment: `${INLINE_SHOT_DISPLAY_COMMENT}-cast`, type: 'editdisplay' as const, ableFlag: true, flag: 'g<order -10039>', in: INLINE_CAST_HIDE, out: '' },
   ];
 }
+// The helper owns only the short position marks. Use the same DOM and aspect
+// ordering as inline JSON so the CSS signal and the preview painter stay shared.
+export function positionScripts(scale: unknown, rest?: {width:number; height:number}) {
+  const rules = inlineShotDisplayScripts(scale,false,rest);
+  const prefix = 'omni-position-';
+  return [
+    { ...rules[0]!, comment:prefix+'thoughts', in:POSITION_SOURCE + String.raw`(?<=<(?:thoughts|think)\b[^>]*>(?:(?!<\/(?:thoughts|think)\s*>)[\s\S])*)` },
+    ...INLINE_ASPECTS.map(([aspect],i) => ({
+      ...rules[i+1]!, comment:prefix+(aspect || 'portrait'),
+      in:String.raw`${O}inx(\d{1,3}):${rest && aspect ? 'comic:' : '(?:comic:)?'}${aspect || '(?:portrait|landscape|square|fixed)'}${C}`,
+    })),
+    { comment:prefix+'request', type:'editprocess' as const, ableFlag:true, flag:'g', in:POSITION_SOURCE, out:'' },
+  ];
+}
 const INLINE_CAST_HIDE = String.raw`${O}inxc${C}(?:[\s\S]{0,12000}?${O}\/inxc${C}|[^\n]*)[ \t]*\n?`;
 /** Nor is a cast block ever sent back to the model. */
 export function inlineCastRequestScript() {
@@ -324,9 +339,9 @@ export function spinnerDisplayRegexScript(scalePct:unknown=100) {
 }
 
 /** Pair first: the reserved spinner owns geometry after reload, too. */
-export function framedAssetDisplayRegexScript(folded = false, scalePct: unknown = 100) {
+export function framedAssetDisplayRegexScript(folded = false, scalePct: unknown = 100, favorites = false) {
   const captureMap: Record<string,string> = {'1':'4','2':'5','3':'2','4':'3'};
-  let out = inrayDisplayOut(folded,scalePct).replace(/\$([1-4])/g, (_,n:string) => '$'+captureMap[n]);
+  let out = inrayDisplayOut(folded,scalePct,favorites).replace(/\$([1-4])/g, (_,n:string) => '$'+captureMap[n]);
   out = out.replace('data-inray-bake="1"', 'data-inray-bake="1" data-inray-frame="$1"');
   // The full-height inner plane survives clipping; 100% image height must not
   // resolve against the collapsed outer viewport.
@@ -339,12 +354,12 @@ export function framedAssetDisplayRegexScript(folded = false, scalePct: unknown 
 }
 
 /** Consume one family's adjacent revisions and render its final selection once. */
-export function historyDisplayRegexScript(folded = false, scalePct: unknown = 100) {
+export function historyDisplayRegexScript(folded = false, scalePct: unknown = 100, favorites = false) {
   const frame = '\\[\\[@inrayspinner::([a-zA-Z0-9_-]{1,256})::([0-9]{1,6})::([0-9]{1,6})\\]\\]\\s{0,128}';
   const head = '(?=\\[\\[@inray::([^:\\[\\]]{1,256}?)(?:_[rs][0-9]{1,9})?::)';
   const earlier = '(?:\\[\\[@inray::\\4(?:_[rs][0-9]{1,9})?::[^\\[\\]]{1,2304}\\]\\]\\s{0,128})+';
   const map: Record<string, string> = { '1':'5', '2':'6', '3':'7', '4':'8' };
   return { comment: 'omni-image-history-display', in: '(?:' + frame + ')?' + head + earlier + '(?=\\[\\[@inray::\\4(?:_[rs][0-9]{1,9})?::)' + INRAY_DISPLAY_IN,
-    out: inrayDisplayOut(folded, scalePct).replace(/\$([1-4])/g, (_, key: string) => '$' + map[key]),
+    out: inrayDisplayOut(folded, scalePct, favorites).replace(/\$([1-4])/g, (_, key: string) => '$' + map[key]),
     type: 'editdisplay' as const, ableFlag: true, flag: 'g' };
 }

@@ -515,6 +515,7 @@ type PendingInlineRow = {
   line: number;
   /** Streaming tag block this slot replaces. */
   inline_block?: number;
+  waitBody?: string;
   aspect?: string;
   width?: number;
   height?: number;
@@ -643,7 +644,17 @@ export async function createJob(request: IncomingRequest): Promise<ApiResult> {
     }
   }
   const payload: JobRequest = { ...request, session_id: sessionId, unified_session_id: sessionId };
+  if(payload.stream_park && payload.defer_attachment && !payload.stream_slots) {
+    payload.stream_line_start=1;
+    payload.stream_line_end=analysisBody(payload.assistant_text).split('\n').filter(Boolean).length;
+  }
   const range=streamLineRange(payload);
+  const group = payload.stream_slots;
+  if(group && (!Array.isArray(group) || !range || !payload.defer_attachment || !group.length || group.length>20 ||
+      group[0]?.n!==payload.inline_block || group.some(s=>!s || !Number.isInteger(s.n) || s.n<1 || s.n>999 ||
+        !Number.isInteger(s.line) || s.line<range.start || s.line>range.end || typeof s.marker!=='string' || s.marker.length>60) ||
+      new Set(group.map(s=>s.n)).size!==group.length))
+    return {ok:false,error:{code:'bad_request',message:'그림 자리와 본문 범위를 확인해 주세요.'}};
   if (payload.stream_line_start!=null || payload.stream_line_end!=null) {
     // A tapped waiting slot is one line too, but placed at once rather than deferred.
     const lineCount = analysisBody(payload.assistant_text).split('\n').filter(Boolean).length;
@@ -756,7 +767,9 @@ async function runJob(jobId: string): Promise<void> {
   // becomes a pink slot, and only a tap on it lets the tagger draw that one shot.
   const inlineBlock = lineRange && request.defer_attachment && Number.isInteger(request.inline_block) ? request.inline_block! : null;
   const inlineWait = lineRange && !request.defer_attachment && typeof request.inline_wait === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(request.inline_wait) ? request.inline_wait : '';
-  const oneSlot = inlineBlock !== null || !!inlineWait;
+  const slots = request.stream_slots;
+  const park = !!deferred && request.stream_park === true;
+  const oneSlot = !slots && (inlineBlock !== null || !!inlineWait);
   // 꾹 누르기 runs one slot after another and writes them all at its end (inline-waits).
   const deferWait = !!inlineWait && request.inline_wait_defer === true;
   let inline = oneSlot && request.inline_tagged && typeof request.inline_tagged === 'object' ? request.inline_tagged : null;
@@ -769,7 +782,7 @@ async function runJob(jobId: string): Promise<void> {
   // without it (an older client), the shot itself, written back as JSON.
   const blockBody = (shot: TaggerResult | null): string => typeof request.inline_body === 'string' && request.inline_body.trim() ? request.inline_body.slice(0, 12000)
     : inlineRaw || (shot ? JSON.stringify({ place: shot.scenes?.[0]?.place || '', ...(shot.scenes?.[0]?.shots?.[0] || {}), line: undefined, paragraph: undefined }) : '');
-  const lineLimits=oneSlot ? {min:1,max:1} : lineRange ? streamLineImageLimits(getConfig().card) : null;
+  const lineLimits=slots ? {min:slots.length,max:slots.length} : park ? {min:Number(getConfig().card.image_min)||1,max:Number(getConfig().card.image_max)||3} : oneSlot ? {min:1,max:1} : lineRange ? streamLineImageLimits(getConfig().card) : null;
   request.analysis_lines = true;
   const sessionId = String(row.session_id ?? '');
   const noteSessionId = chatNoteSessionId(request.session_id, request);
@@ -1055,7 +1068,13 @@ async function runJob(jobId: string): Promise<void> {
       debug_stage: 'job.tagging',
     });
 
-    const messages = inline ? [] : await buildTaggerMessages(request, { skipAssetInject, ...llmOptions, ...(lineLimits ? {lineImageLimits:lineLimits} : {}) });
+    if (slots) {
+      await earlierRosterWrites(request,120_000);
+      if (await cancelJobIfStale(jobId)) return;
+    }
+    // Keep the rules identical even on a short final batch. Exact targets come last.
+    const promptLimits=slots ? {min:1,max:getConfig().card.stream_batch_size || 2} : lineLimits;
+    const messages = inline ? [] : await buildTaggerMessages(request, { skipAssetInject, ...llmOptions, ...(promptLimits ? {lineImageLimits:promptLimits} : {}) });
     dbg('job.tagger.messages', { msgs: messages.length, skip_asset_inject: skipAssetInject, inline: !!inline });
     if (!inline && getConfig().card?.preprocessing) {
       const card = getConfig().card;
@@ -1082,6 +1101,16 @@ async function runJob(jobId: string): Promise<void> {
     let taggedRaw = taggedRaw0;
     const readMainTagger = (raw: string): { tagged: TaggerResult; shots: TaggedShot[] } => {
       const tagged = parseShotResult(raw);
+      if(slots) {
+        const rows=(tagged.scenes || []).flatMap(scene=>scene.shots || []);
+        if(rows.length!==slots.length)throw new Error('그림 자리 '+slots.length+'개에 맞춰 장면을 하나씩 작성해 주세요.');
+        rows.forEach((shot,i)=>{
+          const slot=slots[i]!;
+          shot.line=slot.line;
+          shot.kind=slot.comic?'comic':'illustration';
+          if(slot.aspect!=='fixed')shot.aspect=slot.aspect;
+        });
+      }
       const shots = flattenShots(tagged, request.assistant_text);
       const range=streamLineRange(request);
       if(range && shots.some(shot=>Number(shot.line)<range.start || Number(shot.line)>range.end))
@@ -1156,7 +1185,7 @@ async function runJob(jobId: string): Promise<void> {
     const allChars = shots.flatMap(shot => directShot(shot) ? liteCaptions(shot, charMax) : shot.characters || []);
     // A streaming block reads the roster after the reply's earlier blocks wrote theirs:
     // someone block 1 registered is then known by name in block 2, even when both close at once.
-    if (inlineBlock !== null) await earlierRosterWrites(request);
+    if (!slots && inlineBlock !== null) await earlierRosterWrites(request);
     let roster = await mergeRosterFromTagged({
       sessionId, noteSessionId,
       tagged,
@@ -1182,7 +1211,7 @@ async function runJob(jobId: string): Promise<void> {
         if (await cancelJobIfStale(jobId)) return;
       }
     }
-    if (inlineBlock !== null) rosterWritten(request);
+    if (!slots && inlineBlock !== null) rosterWritten(request);
     roster = rosterWithSessionOutfits(roster, await getSessionAuthorNote(noteSessionId));
     // 폴더 공통 태그: joined here, on the copy every shot of this job resolves its people from (never saved back).
     roster = rosterWithFolderLooksNow(roster, characterId);
@@ -1371,6 +1400,10 @@ async function runJob(jobId: string): Promise<void> {
     if (await cancelJobIfStale(jobId, 'superseded before generate')) return;
     const pendingMessageIndex =
       request.message_index != null ? toInt(request.message_index, -1) : -1;
+    if(slots) {
+      recordStreamBlock(request,{...tagged,scenes:shots.map(shot=>({place:shot.place,shots:[shot]}))});
+      rosterWritten(request);
+    }
     const pendingInline: PendingInlineRow[] = [];
     const nai = getConfig().nai;
     shots.forEach((shot, i) => {
@@ -1385,7 +1418,8 @@ async function runJob(jobId: string): Promise<void> {
       pendingInline.push({
         shot_index: i,
         line,
-        ...(inlineBlock !== null ? { inline_block: inlineBlock } : {}),
+        ...(inlineBlock !== null ? { inline_block: slots?.[i]?.n ?? inlineBlock } : {}),
+        ...(park || slots ? {waitBody:JSON.stringify({...shot,paragraph:undefined,line:undefined})} : {}),
         aspect: resolveShotAspect(shot.aspect),
         width: canvas.width,
         height: canvas.height,
@@ -1393,12 +1427,12 @@ async function runJob(jobId: string): Promise<void> {
       });
     });
     // A block's slot that ends without its image turns pink with this shot, so a tap retries exactly it.
-    const retry = inlineBlock !== null && lineRange ? { tagged: inline ?? tagged, raw: inlineRaw, line: lineRange.end, characterId: String(request.character_id || ''), chatId: String(request.chat_id || ''), body: blockBody(inline ?? tagged) } : undefined;
+    const retry = !slots && inlineBlock !== null && lineRange ? { tagged: inline ?? tagged, raw: inlineRaw, line: lineRange.end, characterId: String(request.character_id || ''), chatId: String(request.chat_id || ''), body: blockBody(inline ?? tagged) } : undefined;
     let attachment: Promise<void> = Promise.resolve();
     // Line batches wait for their slots to be written; a streaming-tag block is
     // already a slot on screen (the module draws it), so its image shows at once.
-    const previewSlot = () => inlineBlock !== null ? { inlineSlot: inlineBlock } : inlineWait ? { waitSlot: inlineWait } : { deferPaint: !!deferred?.lineAttachments && !deferred.lineAttachments.inserted };
-    deferred?.lineAttachments?.plan(jobId,{jobId,shots:pendingInline,completed:completedSpinnerCards,...(retry ? { retry } : {})});
+    const previewSlot = (index:number) => inlineBlock !== null ? { inlineSlot: slots?.[index]?.n ?? inlineBlock } : inlineWait ? { waitSlot: inlineWait } : { deferPaint: !!deferred?.lineAttachments && !deferred.lineAttachments.inserted };
+    deferred?.lineAttachments?.plan(jobId,{jobId,parked:park,shots:pendingInline,completed:completedSpinnerCards,...(retry ? { retry } : {})});
     const attach = () => attachment = attachment.catch(() => {}).then(async () => {
       if (deferred?.cancelled || !isJobCurrent(jobId)) return;
       if(deferred?.lineAttachments)durableSpinners=deferred.lineAttachments.inserted && pendingInline.length>0;
@@ -1418,6 +1452,15 @@ async function runJob(jobId: string): Promise<void> {
       else if (inlineBlock === null) await persistSessionOutfits(noteSessionId, [...successfulOutfitShots].sort((a,b)=>a[0]-b[0]).map(([,shot])=>shot), roster, outfitRevision);
     }
     deferred?.lineAttachments?.onBeforeWrite(persistReplyState);
+    if (park && deferred) {
+      deferred.lineAttachments?.settle(jobId);
+      await setJob(jobId,'generating',{phase:'waiting_output',message:'태그 완성 · 답장 완료 대기',shot_count:shots.length,shot_done:0});
+      await deferred.ready;
+      if (await cancelJobIfStale(jobId)) return;
+      if(deferred.committed)await deferred.lineAttachments?.waitFinished();
+      await setJob(jobId,'done',{phase:'done',progress:100,cards:[],message:'그림 대기 · 두 번 눌러 생성',shot_count:shots.length,shot_done:0,message_index:request.message_index ?? -1});
+      jobSpan.end({message:'shots parked',cards:0});return;
+    }
     if (deferred) deferred.attach = attach;
     if (!deferred || deferred.committed) await attach();
     async function enqueueJobSpinners() {
@@ -1675,7 +1718,7 @@ async function runJob(jobId: string): Promise<void> {
           if (typeof preview === 'function' && isJobCurrent(jobId)) {
             try { await preview({ jobId, shot:idx, cardId, characterId:request.character_id, chatId:request.chat_id,
               messageIndex:request.message_index, url:await bytesToDataUrlAsync(raw!, sniffImageMime(raw!)),
-              ...previewSlot() }); }
+              ...previewSlot(idx) }); }
             catch { dbg('job.preview.fail', {shot:idx}, 'warn'); }
           }
           await setJob(jobId, 'generating', progressPayload({ shot_count:shots.length, shot_index:idx, shot_done:cardsDone(),
@@ -1770,14 +1813,14 @@ async function runJob(jobId: string): Promise<void> {
             // it skips the chat's preview (its bake writes it next), which is the cost saved; the viewer is only
             // handed the picture in hand, and without this it showed "그리는 중" until the reply was read again.
             const viewer = Reflect.get(globalThis, '__OMNI_VIEWER_PREVIEW__');
-            if (typeof viewer === 'function') try { viewer({ messageIndex: request.message_index, url, jobId, shot: idx, ...previewSlot() }); } catch { /* the viewer's own */ }
+            if (typeof viewer === 'function') try { viewer({ messageIndex: request.message_index, url, jobId, shot: idx, ...previewSlot(idx) }); } catch { /* the viewer's own */ }
             if (request.inline_wait_preview === false) return;
             const preview = Reflect.get(globalThis, '__OMNI_SPINNER_PREVIEW__');
             if (typeof preview !== 'function') {
               dbg('job.preview.unavailable', { shot: idx }, 'warn');
               return;
             }
-            try { await preview({jobId, shot:idx, cardId, characterId:request.character_id, chatId:request.chat_id, messageIndex:request.message_index, url,...previewSlot()}); }
+            try { await preview({jobId, shot:idx, cardId, characterId:request.character_id, chatId:request.chat_id, messageIndex:request.message_index, url,...previewSlot(idx)}); }
             catch { dbg('job.preview.fail', {shot:idx}, 'warn'); }
           }} : {}),
         });

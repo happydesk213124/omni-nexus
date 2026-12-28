@@ -11,6 +11,7 @@ export interface ProgressToastJob {
   batch_count?: unknown;
   batch_done?: unknown;
   batch_failed?: unknown;
+  parked?: boolean;
   upscale_count?: unknown;
   shot_unplaced?: unknown;
 }
@@ -63,12 +64,16 @@ export function progressToastView(job: ProgressToastJob, elapsedMs = 0) {
     title=state==='done' ? (total ? '선행 생성 완료' : '선행 생성 이미지 생략')
       : state==='error' ? '선행 생성 일부 실패'
       : state==='cancelled' ? '선행 생성 취소됨'
-      : phase==='streaming' ? '줄 단위 선행 생성 중'
+      : phase==='streaming' ? '답장 중 그림 생성'
       : phase==='waiting_tags' ? '남은 구간 태깅 중'
       : phase==='waiting_insert' ? '이미지·스피너 삽입 준비 중'
       : phase==='finalizing' ? '최종 이미지 반영 중' : '선행 이미지 생성 중';
     detail=`태깅 ${tagged}/${batches}구간 · 이미지 ${done}/${total}장`;
     if(phase==='streaming')detail+=' · 응답 출력 중';
+    if(job.parked && !errors) {
+      title=state==='done' ? '태그 완성 · 그림 대기' : '그림 태그 작성 중';
+      detail=state==='done' ? '분홍 칸을 두 번 눌러 그려요' : '태깅 '+tagged+'/'+batches+'묶음';
+    }
     if(errors)detail+=` · ${errors}구간 실패`;
     // The image exists in the gallery; only its place in the reply was gone.
     if(count(job.shot_unplaced))detail+=` · ${count(job.shot_unplaced)}장 자리 없음(갤러리 보관)`;

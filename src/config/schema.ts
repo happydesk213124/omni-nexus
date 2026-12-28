@@ -1,3 +1,4 @@
+import { normalizeStreamSettings } from './stream-settings';
 import { webpQualityPercent } from '../domain/nai/image-output';
 import { sanitizeForExport } from '../core/util/export-secrets';
 /** Settings migration + export/import. Pure: no storage, no I/O. */
@@ -409,6 +410,7 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
     // Pre-toggle saves: non-empty usable needles meant on.
     card.stream_keywords_enabled = parseStreamKeywords(card.stream_keywords).length > 0;
   }
+  normalizeStreamSettings(card);
   // Always-on fixed prompt wrappers (empty = unused). Cap keeps settings JSON lean.
   card.fixed_prompt_prefix = String(card.fixed_prompt_prefix ?? '').trim().slice(0, 8000);
   if (card.fixed_prompt_suffix === 'dutch angle, dyanmic veiw,') card.fixed_prompt_suffix = 'dutch angle, dynamic view,';

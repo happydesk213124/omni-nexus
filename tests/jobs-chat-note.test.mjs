@@ -92,7 +92,7 @@ test('tagging precedes scroll capture and atomic spinner replacement', async () 
   globalThis.__OMNI_BEGIN_SCROLL__=async()=>calls.push('begin-scroll');
   try {
     await compile(`return (async () => {let durableSpinners=false;${source.slice(start,end)}})();`, {
-      jobId:'job',request:{force:true},deferred:undefined,isJobCurrent:()=>true,finishCompletedSpinners:async()=>{},persistChatImagesOn:()=>true,
+      jobId:'job',request:{force:true},park:false,deferred:undefined,isJobCurrent:()=>true,finishCompletedSpinners:async()=>{},persistChatImagesOn:()=>true,
       enqueueJobSpinners:async()=>{calls.push('replace');return true;},jobChatTarget:()=>({}),dbg:()=>{},
     });
     assert.deepEqual(calls,['replace']);

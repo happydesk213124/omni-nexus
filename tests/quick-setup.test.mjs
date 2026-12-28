@@ -11,14 +11,14 @@ const plan = (extra, opened) => api.planQuickSetup({ ...base, ...extra }, helper
 
 test('⚡ 빠른 설정: illustrations by streaming tags, two to three a reply, the helper model as Risu has it', () => {
   const p = plan({});
-  assert.deepEqual(p.settings.card, { power: true, illustration_enabled: true, image_min: 2, image_max: 3, stream_inline_tags: true, stream_inline_autogen: true, comic_gen: 'off' });
+  assert.deepEqual(p.settings.card, { power: true, illustration_enabled: true, image_min: 2, image_max: 3, stream_timing:"during",stream_writer:"main",stream_basis:"places",stream_keywords_enabled:false,omni_helper_prompt:false,stream_inline_tags: true, stream_inline_autogen: true, comic_gen: 'off' });
   assert.equal(p.settings.nai, undefined, 'no key typed: the saved one stays');
   assert.deepEqual(p.settings.llm, { source: 'aux' });
   assert.deepEqual(p.tts, { enabled: false, selector: 'llm' });
   assert.deepEqual(p.sound, { bgmEnabled: false, sfxEnabled: false });
   assert.equal(p.emotion.enabled, false);
   assert.equal(p.viewer.bgPick, 'auto');
-  assert.deepEqual(plan({ tagMode: 'tagger', images: 1 }).settings.card, { power: true, illustration_enabled: true, image_min: 1, image_max: 1, stream_inline_tags: false, auto_gen_on_reply: true, comic_gen: 'off' });
+  assert.deepEqual(plan({ tagMode: 'tagger', images: 1 }).settings.card, { power: true, illustration_enabled: true, image_min: 1, image_max: 1, stream_timing:"after",stream_writer:"aux",stream_basis:"places",stream_keywords_enabled:false,omni_helper_prompt:false,stream_inline_tags: false, auto_gen_on_reply: true, comic_gen: 'off' });
   const voice = plan({ features: ['tts'], quality: 'section' });
   assert.deepEqual(voice.settings.card, { power: true, illustration_enabled: false });
   assert.equal(voice.tts.enabled, true);

@@ -9,7 +9,8 @@ const display=await import('data:text/javascript;base64,'+Buffer.from(bundle.out
 const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
 try {
  const page=await browser.newPage();
- const scripts=[display.framedAssetDisplayRegexScript(),display.inrayDisplayRegexScript(),display.spinnerDisplayRegexScript()];
+ for(const fav of [false,true]) {
+ const scripts=[display.framedAssetDisplayRegexScript(false,100,fav),display.inrayDisplayRegexScript(false,100,fav),display.spinnerDisplayRegexScript()];
  const render=text=>scripts.reduce((s,r)=>s.replace(new RegExp(r.in,r.flag),r.out),text);
  for(const width of [320,1440]) for(const [w,h] of [[512,768],[768,512],[1024,1024]]) {
    await page.setViewportSize({width,height:900});
@@ -26,8 +27,8 @@ try {
    assert.equal(await page.locator('.inray-history').count(),1,'one pair of history arrows for the completed image');
    assert.equal(await page.locator('.inray-bottom').count(),0,'all controls share the inside top-right bar');
    const toolbar=await page.locator('[data-inray-toolbar]').evaluate(node=>{const r=node.getBoundingClientRect(),f=node.closest('.inray-clip').getBoundingClientRect();return {inside:r.left>=f.left&&r.right<=f.right&&r.top>=f.top&&r.bottom<=f.bottom,right:f.right-r.right,top:r.top-f.top,count:node.children.length};});
-   assert.equal(toolbar.count,5);assert.equal(toolbar.inside,true);assert.ok(Math.abs(toolbar.right-8)<1&&Math.abs(toolbar.top-8)<1);
-   assert.deepEqual(await page.locator('[data-inray-toolbar]').evaluate(node=>[...node.children].map(button=>button.getAttribute('aria-label'))),['즐겨찾기','리롤','이 이미지 고정','접기 / 펼치기','전체화면']);
+   assert.equal(toolbar.count,fav?5:4);assert.equal(toolbar.inside,true);assert.ok(Math.abs(toolbar.right-8)<1&&Math.abs(toolbar.top-8)<1);
+   assert.deepEqual(await page.locator('[data-inray-toolbar]').evaluate(node=>[...node.children].map(button=>button.getAttribute('aria-label'))),[...(fav?['즐겨찾기']:[]),'리롤','이 이미지 고정','접기 / 펼치기','전체화면']);
    // ✕ (out of the chat) is the one control outside the bar: inside the frame, in its bottom left.
    const cross=await page.locator('.inray-del').evaluate(node=>{const r=node.getBoundingClientRect(),f=node.closest('.inray-clip').getBoundingClientRect();return {left:r.left-f.left,bottom:f.bottom-r.bottom};});
    assert.ok(Math.abs(cross.left-8)<1&&Math.abs(cross.bottom-8)<1,'✕ in the frame\'s bottom left: '+JSON.stringify(cross));
@@ -52,6 +53,7 @@ try {
  console.log('Spinner preview slot and spinner-free baked layout: 320px and PC, portrait/landscape/square passed.');
  const source=readFileSync('dist/omninexus.js','utf8');
  await checkSpinnerPreview(page,source,render);
+ }
  const controlsBundle=await build({entryPoints:['src/domain/message-controls.ts'],bundle:true,write:false,format:'esm'});
  const {messageControlsDisplayScript}=await import('data:text/javascript;base64,'+Buffer.from(controlsBundle.outputFiles[0].text).toString('base64'));
  const controls=messageControlsDisplayScript();

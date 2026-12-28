@@ -26,7 +26,7 @@ export class StreamLineAttachments {
       total:entries.reduce((n,entry)=>n+(entry.plan?.shots.length || 0),0),
       done:entries.reduce((n,entry)=>n+(entry.plan?.completed.size || 0),0),
       settled:entries.filter(entry=>entry.ended).length,
-      failed:entries.filter(entry=>entry.ended && (!entry.plan || entry.plan.completed.size<entry.plan.shots.length)).length,
+      failed:entries.filter(entry=>entry.ended && (!entry.plan || (!entry.plan.parked && entry.plan.completed.size<entry.plan.shots.length))).length,
       inserted:this.inserted,...(this.unplaced ? {unplaced:this.unplaced} : {})};
   }
   add(id: string): void {

@@ -25,6 +25,7 @@ const baseCard = {
   image_webp_quality: 90, image_webp_lossless: false, image_webp_metadata: true, image_png_original: false, image_png_bake: false,
   inline_msg_fan_folded: false, floating_tag_bar: false, nai_auto_upscale: false, upscale_button_mode: 'original',
   location_tag_weight: 1, character_height: true, character_age: true, speech_bubble_weight: 1, speech_huge_text: false,
+  picture_favorites:false, stream_timing:'after', stream_writer:'main', stream_basis:'places', stream_batch_size:2, stream_rescue:true,
   stream_lines_enabled: false, stream_lines_count: 30, stream_lines_image_min: 0, stream_lines_image_max: 2,
   stream_inline_tags: false, stream_inline_autogen: true, stream_inline_cast_first: true, stream_inline_asset_meta: true,
 };

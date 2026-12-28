@@ -21,13 +21,14 @@ import { cleanLocationTags } from '../domain/tagging/location';
 export interface StreamOutfit { name: string; state?: string[]; wear?: WearState; underwear?: string; costume?: unknown }
 /** A block's roster write: later blocks read the roster only once it is done. */
 type Gate = { creates: boolean; done: Promise<void>; open: () => void };
-type Reply = { blocks: Map<number, StreamOutfit[]>; places: Map<number, string>; gates: Map<number, Gate>; saved: string };
+type Reply = { blocks: Map<number, StreamOutfit[]>; places: Map<number, string>; scenes: Map<number,string>; gates: Map<number, Gate>; saved: string };
 const replies = new Map<string, Reply>();
 /** Replies kept: a regenerated reply has a new stream id, so old ones only age out. */
 const KEEP = 16;
 
 function replyKey(request: Partial<JobRequest>): string {
-  const parts = [request.stream_id, request.character_id, request.chat_id, request.host_message_id].map(v => cleanText(v, 200));
+  // The host may assign a new message id at completion while the final batch is still tagging.
+  const parts = [request.stream_id, request.character_id, request.chat_id, request.stream_slots ? 'positions' : request.host_message_id].map(v => cleanText(v, 200));
   return parts[0] && parts[3] && Number.isInteger(request.inline_block) ? parts.join('\u0000') : '';
 }
 
@@ -64,12 +65,18 @@ export function recordStreamBlock(request: Partial<JobRequest>, tagged?: TaggerR
   if (!key) return;
   let reply = replies.get(key);
   if (!reply) {
-    reply = { blocks: new Map(), places: new Map(), gates: new Map(), saved: '' };
+    reply = { blocks: new Map(), places: new Map(), scenes:new Map(), gates: new Map(), saved: '' };
     replies.set(key, reply);
     while (replies.size > KEEP) replies.delete(replies.keys().next().value!);
   }
-  reply.blocks.set(request.inline_block!, statedOutfits(tagged ?? request.inline_tagged));
-  reply.places.set(request.inline_block!, statedLocation(tagged ?? request.inline_tagged));
+  const entries = request.stream_slots && tagged ? (tagged.scenes || []).flatMap(scene=>
+    (scene.shots || []).map(shot=>({scenes:[{place:scene.place,shots:[shot]}]}))) : [tagged ?? request.inline_tagged];
+  reply.blocks.set(request.inline_block!, entries.flatMap(statedOutfits));
+  reply.places.set(request.inline_block!, entries.map(statedLocation).filter(Boolean).pop() || '');
+  if(request.stream_slots && tagged) {
+    const last=entries.at(-1)?.scenes?.[0], shot=last?.shots?.[0];
+    reply.scenes.set(request.inline_block!,cleanText([last?.place,shot?.situation,shot?.natural,shot?.main].filter(Boolean).join(', '),900));
+  }
   // Later blocks need newly registered outfits just as much as the people wearing them.
   const shot = tagged ?? request.inline_tagged;
   const creates = !shot || !!shot.new_characters?.length || !!shot.new_costumes?.length;
@@ -99,6 +106,12 @@ export function rosterWritten(request: Partial<JobRequest>): void {
 }
 
 /** The last location the reply's blocks state, before block N or (no N) in all of it; '' when none does. */
+export function priorStreamScene(request: Partial<JobRequest>): string {
+  const reply = replies.get(replyKey(request));
+  if(!reply)return '';
+  return [...reply.scenes].filter(([n])=>n<request.inline_block!).sort(([a],[b])=>b-a)[0]?.[1] || '';
+}
+
 export function streamLocation(request: Partial<JobRequest>, before = true): string {
   const reply = replies.get(replyKey(request));
   if (!reply) return '';

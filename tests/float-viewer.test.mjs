@@ -419,7 +419,7 @@ test('floating viewer reuses fixed bounds and unchanged chrome; performance guar
   const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
   try {
     const page=await browser.newPage();await verifyNoIdleBridgeWork(page);
-    assert.deepEqual(await page.locator('[x-nx-float-headbtns="l"] button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('x-nx-float-btn'))),['fav','single','shot','full']);
+    assert.deepEqual(await page.locator('[x-nx-float-headbtns="l"] button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('x-nx-float-btn'))),['single','shot','full']);
     await page.close();
     const broken=await browser.newPage();
     const mutation=runtime.replace('nxFloatStyleCache.get(el) === css','false');
@@ -889,7 +889,7 @@ test('expanded viewer: the picture, under it the two deck rows that never move, 
       const rects=await root.locator('[x-nx-float-head] button,[x-nx-float-foldgrid] button').evaluateAll(nodes=>nodes.map(node=>{
         const r=node.getBoundingClientRect();return {kind:node.getAttribute('x-nx-float-btn'),x:r.x,y:r.y,right:r.right,bottom:r.bottom};
       }));
-      assert.equal(rects.filter(r=>r.right>r.x).length,10,'four on the picture, six on the deck (대사 and 음악 only while that sound is on)');
+      assert.equal(rects.filter(r=>r.right>r.x).length,9,'three on the picture, six on the deck (대사 and 음악 only while that sound is on)');
       const drawn=rects.filter(r=>r.right>r.x);
       for(const r of drawn)assert.ok(r.x>=frame.x && r.y>=frame.y && r.right<=frame.x+frame.width+1 && r.bottom<=frame.y+frame.height+1,r.kind+' stays inside the frame');
       for(let i=0;i<drawn.length;i++)for(let j=i+1;j<drawn.length;j++) {
@@ -899,7 +899,7 @@ test('expanded viewer: the picture, under it the two deck rows that never move, 
       // On the picture, over its foot: its reroll, its shot tags, 크게. On the deck: the first row, then three.
       const tools=await page.locator(groups[0]+' button').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {y:r.y,bottom:r.bottom};}));
       assert.ok(tools.every(r=>r.y>image.y+image.height/2 && r.bottom<image.y+image.height),'the picture\'s chips sit over its foot');
-      assert.deepEqual(await page.locator(groups[0]+' button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('x-nx-float-btn'))),['fav','single','shot','full']);
+      assert.deepEqual(await page.locator(groups[0]+' button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('x-nx-float-btn'))),['single','shot','full']);
       assert.deepEqual(await page.locator('[x-nx-float-foldgrid] button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('x-nx-float-btn'))),['pic','voice','music','char','counts','tag','regen','stop']);
       assert.deepEqual(await page.locator('[x-nx-float-foldgrid] button:visible').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('x-nx-float-btn'))),['pic','char','counts','tag','regen','stop'],'no sound on: no 대사, no 음악');
       for(const selector of groups) {
@@ -1096,6 +1096,7 @@ test('★ on the picture is that picture\u2019s favourite, lit while it is one; 
   const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
   try {
     const page=await browser.newPage();await setup(page,320);
+    await page.evaluate(()=>{fixture.t.backendSettings.card.picture_favorites=true;return fixture.api.ensure();});
     const star=page.locator('[x-nx-float-head] [x-nx-float-btn="fav"]');
     await page.mouse.move(100,200);await page.evaluate(()=>fixture.api.apply());
     const shown=await page.evaluate(()=>fixture.api.state().id);
@@ -1341,7 +1342,7 @@ test('그림 창: alone, the window is the picture with its buttons in its corne
       assert.equal(await page.locator('[x-nx-float-pvui]').evaluate(n=>getComputedStyle(n).opacity),'1','its buttons show over the picture while it is hovered');
       const corners=await page.locator('[x-nx-float-pvc] button:visible').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {kind:n.getAttribute('x-nx-float-btn'),x:r.x,y:r.y,right:r.right,bottom:r.bottom};}));
       for(const r of corners)assert.ok(r.x>=frame.x-1 && r.y>=frame.y-1 && r.right<=frame.x+frame.width+1 && r.bottom<=frame.y+frame.height+1,r.kind+' stays on the picture');
-      assert.deepEqual(corners.map(r=>r.kind).sort(),(frame.width<240?['pv-fav','pv-fold','pv-full','pv-menu','pv-single']:['pv-fav','pv-fold','pv-full','pv-menu','pv-shot','pv-single']).sort());
+      assert.deepEqual(corners.map(r=>r.kind).sort(),(frame.width<240?['pv-fold','pv-full','pv-menu','pv-single']:['pv-fold','pv-full','pv-menu','pv-shot','pv-single']).sort());
       await page.screenshot({path:`.test-build/picture-alone-${width}.png`});
       // ⋯ › 설정: the list goes, the card opens beside the picture, never over it.
       await clickAt(page,'[x-nx-float-btn="pv-menu"]');

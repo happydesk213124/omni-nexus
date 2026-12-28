@@ -1,7 +1,7 @@
 import { dbg } from '../core/debug';
 import { attachBakeToSpinner, messageHasBakeTokenForCard, removeJobSpinners, replaceSpinner, spinnerDimensions, stripBakeTokensExceptJobs } from '../domain/chat-bake';
 import { rebracketInlineBlocks, replaceInlineShotBlock, stripInlineCastBlocks, stripOpenInlineShotBlock, waitingInlineBlock } from '../domain/prompt/inline-shots';
-import { inlineBracket } from '../domain/prompt/inline-shot-pattern';
+import { inlineBracket, inlineTag } from '../domain/prompt/inline-shot-pattern';
 import { ensureInrayDisplayModule } from '../storage/inray-display-module';
 import { messageControlsOf } from '../domain/message-controls';
 import { getConfig } from './context';
@@ -41,6 +41,11 @@ export async function writeInlineGroupSlots(target: ReturnType<typeof jobChatTar
   const waits = new Map<string, string>();
   if (final) for (const batch of batches) if (batch.retry && !batch.completed.size) for (const shot of batch.shots) {
     if (Number.isInteger(shot.inline_block) && batch.retry.body) waits.set(key(batch.jobId, shot.shot_index), waitingInlineBlock(shot.inline_block!, batch.retry.body, bracket));
+  }
+  if(final) for(const batch of batches)for(const shot of batch.shots) {
+    if(!shot.waitBody || !shot.inline_block || batch.completed.has(shot.shot_index))continue;
+    const id='inxw'+shot.inline_block;
+    waits.set(key(batch.jobId,shot.shot_index),inlineTag(bracket,id)+shot.waitBody+inlineTag(bracket,'/'+id));
   }
   const missing: Array<{ job: string; n?: number; reason: string }> = [];
   const ours = batches.flatMap(batch => [...batch.completed.values()]);

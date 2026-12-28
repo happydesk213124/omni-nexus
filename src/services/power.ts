@@ -44,7 +44,7 @@ export function installPower():void{
   const sync=()=>{
     const c=getConfig().card;
     const mode=runMode(c);
-    const key=JSON.stringify([mode,c.stream_inline_tags,c.stream_inline_autogen,c.stream_lines_enabled,c.stream_keywords_enabled]);
+    const key=JSON.stringify([mode,c.stream_inline_tags,c.stream_inline_autogen,c.omni_helper_prompt,c.stream_keywords_enabled,c.stream_batch_size]);
     if(last===key)return;
     last=key;
     const hook=Reflect.get(globalThis,'__OMNI_SYNC_STREAM__');

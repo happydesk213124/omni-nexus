@@ -1,40 +1,41 @@
-// ⭐ and ✕ on a picture in the chat. ⭐ is 이미지 탐색's favourite (one list, the same /v1/gallery/favorites the explorer
-// and 크게보기 write); ✕ takes the picture out of its message (its card and file stay), asked twice, since one slip of a
-// finger would take a picture out of the story.
-let omniFavIds = null, omniFavAt = 0, omniFavWork = Promise.resolve();
+// One list per fullscreen session. Only a deliberate toggle crosses the storage boundary.
+let omniFavIds = null, omniFavWork = Promise.resolve();
 const omniDelArmed = new Map();
-async function omniFavoriteIds(fresh = false) {
-  if (!fresh && omniFavIds && Date.now() - omniFavAt < 3000) return omniFavIds;
-  const result = await K('/v1/gallery/favorites');
-  omniFavIds = new Set(Array.isArray(result?.ids) ? result.ids.map(String) : []);
-  omniFavAt = Date.now();
+function omniFavoriteIds() {
+  if (!omniFavIds) omniFavIds = K('/v1/gallery/favorites').then(result => {
+    if (!Array.isArray(result?.ids)) throw Error('즐겨찾기를 읽지 못했어요.');
+    return new Set(result.ids.map(String));
+  }).catch(error=>{omniFavIds=null;throw error;});
   return omniFavIds;
 }
-// One at a time: two quick presses must not both read the list before either writes it back.
+// Only relay committed changes. Closed controls need no Risu messages.
+function omniAcceptStars(ids) {
+  omniFavIds = Promise.resolve(new Set(ids));
+  if (typeof nxFloatFavBtn !== 'undefined' && nxFloatFavBtn) void nxFloatPaintFav().catch(()=>{});
+}
+globalThis.__OMNI_GALLERY_STARS__ = omniAcceptStars;
 function omniToggleFavorite(id) {
-  const task = omniFavWork.catch(() => {}).then(async () => {
-    const ids = await omniFavoriteIds(true);
-    const on = !ids.has(id);
-    if (on) ids.add(id); else ids.delete(id);
-    const result = await K('/v1/gallery/favorites', { method: 'POST', body: { ids: [...ids] } });
-    if (result?.ok === false) throw new Error(result.error?.message || '즐겨찾기를 저장하지 못했습니다.');
-    // 이미지 탐색 keeps its own copy of the list once it has been opened: it must not write the old one back.
-    try { ensureExplorerState().favorites = [...ids]; } catch {}
-    return on;
+  const task = omniFavWork.then(async () => {
+    const result = await K('/v1/gallery/favorites', { method:'POST', body:{ toggle:id } });
+    if (!Array.isArray(result?.ids)) throw Error(result?.error?.message || '즐겨찾기를 저장하지 못했어요.');
+    omniAcceptStars(result.ids);
+    try { ensureExplorerState().favorites = result.ids; } catch {}
+    return result.ids.includes(id);
   });
-  omniFavWork = task.catch(() => {});
+  omniFavWork = task.catch(()=>{});
   return task;
 }
 /** The ⭐ of one picture shows whether it is a favourite (lit) or not (grey). */
 async function omniPaintFavoriteIn(wrap, id) {
-  if (!wrap || !id) return;
+  if (!t.backendSettings?.card?.picture_favorites || !wrap || !id) return;
   const button = await wrap.querySelector('[data-inray-fav],[x-inray-fav]');
   try { if (button) await button.setAttribute('x-inray-fav-on', (await omniFavoriteIds()).has(id) ? '1' : '0'); }
   finally { await omniRelease(button); }
 }
 async function omniChatImageAction(root, event, direct, action) {
   if (!root || t._nxHostInspectOpen || !Number.isFinite(event?.clientX)) return false;
-  for (const kind of direct ? [action] : ['fav', 'del']) {
+  for (const kind of direct ? [action] : t.backendSettings?.card?.picture_favorites ? ['fav', 'del'] : ['del']) {
+    if(kind==='fav' && !t.backendSettings?.card?.picture_favorites)continue;
     // Only the button under the finger or pointer: every query crosses the host bridge, and every tap runs this.
     const nodes = direct ? [direct] : await nxUnwrapSafeNodes(await root.querySelectorAll(':is([x-inray-' + kind + '],[data-inray-' + kind + ']):is(:active,:hover,:focus)'));
     try {

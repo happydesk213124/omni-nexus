@@ -338,6 +338,11 @@ export interface CardSettings {
   stream_keywords_enabled: boolean;
   /** Comma-separated stream needles (≥3 chars). Empty = off even if the toggle is on. */
   stream_keywords: string;
+  stream_timing?: 'during' | 'after';
+  stream_writer?: 'main' | 'aux';
+  stream_basis?: 'places' | 'keyword';
+  stream_batch_size?: number;
+  stream_rescue?: boolean;
   stream_lines_enabled: boolean;
   stream_lines_count: number;
   stream_lines_image_min: number;
@@ -347,6 +352,7 @@ export interface CardSettings {
    * (`[[inxN]]…[[/inxN]]`) while it streams. Replaces the reply tagger, the
    * stream keywords and line batches for replies that carry blocks.
    */
+  picture_favorites?: boolean;
   stream_inline_tags?: boolean;
   /** Generate each block's image at once; off leaves a pink slot to tap. */
   stream_inline_autogen?: boolean;
@@ -740,6 +746,8 @@ export interface JobRequest {
   stream_id?: string;
   defer_attachment?: boolean;
   analysis_lines?: boolean;
+  stream_slots?: Array<{n:number;line:number;aspect:string;comic?:boolean;marker:string}>;
+  stream_park?: boolean;
   stream_line_start?: number;
   stream_line_end?: number;
   /** Streaming tag generation: the shot the chat model wrote in `[[inxN]]…[[/inxN]]`; no tagger call. */

@@ -16,7 +16,8 @@ test('a chat picture: ⭐ makes it a favourite and back; ✕ asks once, then tak
       DOMPurify.addHook('uponSanitizeElement', node => { if (node.tagName === 'STYLE') node.textContent = node.textContent.replace(/\.(inray-[\w-]+|omni-spinner)(?![\w-])/g, '.x-risu-$1'); });
       window.risuSanitize = html => DOMPurify.sanitize(html, { FORCE_BODY: true });
     });
-    const html = inrayDisplayOut().replaceAll('$1', 'shot').replaceAll('$2', 'inxshot_shot.webp').replaceAll('$3', '832').replaceAll('$4', '1216');
+    assert.doesNotMatch(inrayDisplayOut(),/data-inray-fav=/);
+    const html = inrayDisplayOut(false,100,true).replaceAll('$1', 'shot').replaceAll('$2', 'inxshot_shot.webp').replaceAll('$3', '832').replaceAll('$4', '1216');
     await page.evaluate(html => { document.body.innerHTML = risuSanitize(html); document.querySelector('img').src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="832" height="1216"><rect width="100%" height="100%" fill="#725a91"/></svg>'); }, html);
     await page.evaluate(runtime => {
       class Safe {
@@ -31,10 +32,10 @@ test('a chat picture: ⭐ makes it a favourite and back; ✕ asks once, then tak
       const nxFloatHtmlAttr = (html, name) => new RegExp('(?:^|\\s)' + name + '=["\']([^"\']*)["\']', 'i').exec(html)?.[1] || '';
       const omniHistoryAttr = async (el, name) => await el.getAttribute('x-' + name) || nxFloatHtmlAttr(await el.getOuterHTML(), 'data-' + name);
       const doc = new Safe(document);
-      const t = {}, explorer = { favorites: [] }, saved = { favorites: [] }, calls = [], errors = [];
+      const t = {backendSettings:{card:{picture_favorites:true}}}, explorer = { favorites: [] }, saved = { favorites: [] }, calls = [], errors = [];
       const K = async (path, opts) => {
         calls.push([opts?.method || 'GET', path, opts?.body]);
-        if (path === '/v1/gallery/favorites') { if (opts?.method === 'POST') saved.favorites = opts.body.ids; return { ok: true, ids: saved.favorites }; }
+        if (path === '/v1/gallery/favorites') { if (opts?.method === 'POST')  {const id=opts.body.toggle; saved.favorites=saved.favorites.includes(id)?saved.favorites.filter(k=>k!==id):[...saved.favorites,id];} return { ok: true, ids: saved.favorites }; }
         return { ok: true };
       };
       const hitEl = async (el, x, y) => { const r = el.node.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
@@ -81,4 +82,17 @@ test('a chat picture: ⭐ makes it a favourite and back; ✕ asks once, then tak
     assert.equal(await page.evaluate(() => fixture.api.omniChatImageAction(fixture.doc, { clientX: 450, clientY: 500 })), false);
     assert.deepEqual(await page.evaluate(() => fixture.errors), []);
   } finally { await browser.close(); }
+});
+
+test('disabled chat stars do no host work and gallery updates refresh the cached list without a fetch', async () => {
+  const host = {}, t = {backendSettings:{card:{}}};
+  let reads = 0, queries = 0;
+  const api = new Function('globalThis','t','K',runtime+'\nreturn { omniFavoriteIds, omniPaintFavoriteIn };')(
+    host,t,async()=>{reads++;return {ids:['old']};});
+  await api.omniPaintFavoriteIn({querySelector(){queries++;}},'pic');
+  assert.deepEqual([reads,queries],[0,0]);
+  assert.deepEqual([...(await api.omniFavoriteIds())],['old']);
+  host.__OMNI_GALLERY_STARS__(['new']);
+  assert.deepEqual([...(await api.omniFavoriteIds())],['new']);
+  assert.equal(reads,1);
 });

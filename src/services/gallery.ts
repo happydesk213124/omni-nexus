@@ -483,14 +483,33 @@ export async function deleteCards(cardIds: unknown[] = []): Promise<ApiResult> {
   return { ok: true, deleted: deleted.length, ids: deleted };
 }
 
-export async function getExplorerFavorites(): Promise<ApiResult> {
+export async function getExplorerFavorites(): Promise<{ok:true;ids:string[]}> {
   const row = await idbGet('meta', 'explorer_favorites');
   const raw = row?.ids;
   const ids = Array.isArray(raw) ? raw.map((id) => cleanText(id, 80)).filter(Boolean) : [];
   return { ok: true, ids };
 }
 
-export async function setExplorerFavorites(ids: unknown[] = []): Promise<ApiResult> {
+let favoriteTail: Promise<void> = Promise.resolve();
+let favoritesVersion = 0;
+export const galleryFavoriteVersion = () => favoritesVersion;
+export function setExplorerFavorites(ids: unknown[] = [], change?: { toggle?: string; remove?: string[] }): Promise<ApiResult> {
+  const pending = favoriteTail.then(async () => {
+    if (change) {
+      const current = new Set((await getExplorerFavorites()).ids);
+      const id = cleanText(change.toggle, 80);
+      if (id && !current.delete(id)) current.add(id);
+      for (const key of change.remove ?? []) current.delete(key);
+      ids = [...current];
+    }
+    const result = await writeFavorites(ids);
+    favoritesVersion++;
+    return result;
+  });
+  favoriteTail = pending.then(()=>{},()=>{});
+  return pending;
+}
+async function writeFavorites(ids: unknown[]): Promise<ApiResult> {
   const clean = [...new Set((ids || []).map((id) => cleanText(id, 80)).filter(Boolean))];
   await idbPut('meta', { key: 'explorer_favorites', ids: clean, updated_at: Date.now() / 1000 });
   return { ok: true, ids: clean };

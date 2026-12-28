@@ -57,7 +57,7 @@ async function nxFloatPvBuild(doc, stage) {
   const STOP = '<svg width="10" height="10" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" rx="1.5" fill="currentColor"/></svg>';
   // (Risu lets a node take x- attributes only: no aria-label. What each icon is: 접기 · 즐겨찾기 · 이 그림 리롤 · 샷 태그
   // 수정 · 크게 보기 · 더 보기 · 이전 · 다음 · 중지.)
-  const corner = [['fold', nxFloatGlyph('min', 16)], ['fav', nxFloatPvGlyph('fav')], ['single', nxFloatPvGlyph('single')], ['shot', nxFloatPvGlyph('shot')],
+  const corner = [['fold', nxFloatGlyph('min', 16)], ...(t.backendSettings?.card?.picture_favorites ? [['fav', nxFloatPvGlyph('fav')]] : []), ['single', nxFloatPvGlyph('single')], ['shot', nxFloatPvGlyph('shot')],
     ['full', nxFloatPvGlyph('full')], ['menu', nxFloatPvGlyph('more')], ['prev', nxFloatGlyph('prev', 18)], ['next', nxFloatGlyph('next', 18)], ['stop', STOP]];
   const rows = [0, 2, 4, 6];
   const [ui, tl, handle, count, tr, bl, br, prev, next, menu, busy, busyText, dots, resize, mark, ...rest] = await Promise.all([
@@ -80,7 +80,7 @@ async function nxFloatPvBuild(doc, stage) {
   const btns = Object.fromEntries(corner.map(([kind], i) => [kind, cornerBtns[i]])), items = Object.fromEntries(NX_FLOAT_PV_MENU.map(([kind], i) => [kind, itemBtns[i]]));
   const chain = async (parent, kids) => { for (const kid of kids) await parent.appendChild(kid); };
   await Promise.all([
-    chain(handle, [mark, count]), chain(tl, [handle]), chain(tr, [btns.fold]), chain(bl, [btns.fav, btns.single, btns.shot]), chain(br, [btns.full, btns.menu]),
+    chain(handle, [mark, count]), chain(tl, [handle]), chain(tr, [btns.fold]), chain(bl, [btns.fav, btns.single, btns.shot].filter(Boolean)), chain(br, [btns.full, btns.menu]),
     chain(prev, [btns.prev]), chain(next, [btns.next]), chain(busy, [busyText, btns.stop]),
     ...menuRows.map((row, r) => chain(row, itemBtns.slice(rows[r], rows[r] + 2))), chain(menu, menuRows),
     chain(groups[0], [tl, tr, prev]), chain(groups[1], [next, bl, br]), chain(groups[2], [menu]), chain(ui, groups),

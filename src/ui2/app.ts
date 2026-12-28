@@ -358,12 +358,6 @@ const HOOKS = {
     if (id === 'tipDone') { kept.tipDone = true; void psSet(UI2_KEY, kept).catch(() => { /* the hint comes back next time: nothing is lost */ }); return; }
     if (id === 'power' || id === 'liteMode') { void write(id === 'power' ? 'card.power' : 'card.lite_mode', !!value).then(()=>api?.redraw()); return; }
     if (id === 'tint') { void write('card.ui_tint', String(value)); return; }
-    // 그림 태그 만들기 › 답장에 같이 생성: the reply carries its tags, so 답장 쓰는 중에 미리 그리기 (the side model asked
-    // every few lines) would draw them twice. It is switched off, and said; it can still be switched on again.
-    if (id === 'tagWay' && String(value) === 'true' && read('card.stream_lines_enabled') === true) {
-      void write('card.stream_lines_enabled', false).then(() => api?.redraw());
-      api?.toast('「답장 쓰는 중에 미리 그리기」를 껐어요 · 태그를 두 번 만들지 않게요');
-    }
     // 조건 태그: a rule's box, saved when it is left.
     if (tagRulesChange(id, value, text => api?.toast(text))) return;
     // 이 채팅 노트 › 소리 › JEV에게 전할 말: saved when the box is left.

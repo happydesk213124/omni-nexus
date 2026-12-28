@@ -496,6 +496,9 @@ const normalize = (root) => {
 // exact new contract, keep them visible in the report, and compare all other fields.
 const expectedAssetChanges=[];
 function expectedAssetChange(a,b,at) {
+  // settings.stream_positions exercises each switch. This floor used manual after-reply generation.
+  const stream = /\.value\.(?:settings|json)\.card\.(picture_favorites|stream_basis|stream_batch_size|stream_rescue|stream_timing|stream_writer)$/.exec(at);
+  if (stream) return a === undefined && b === ({picture_favorites:false,stream_basis:'places',stream_batch_size:2,stream_rescue:false,stream_timing:'after',stream_writer:'main'})[stream[1]];
   // New defaults keep prior image storage quality and leave paid upscale opt-in; image_output asserts persistence/export.
   if (/\.value\.(?:settings|json)\.card\.image_webp_quality$/.test(at)) return a === undefined && b === 90;
   if (/\.value\.(?:settings|json)\.card\.nai_auto_upscale$/.test(at)) return a === undefined && b === false;
@@ -816,6 +819,8 @@ const NEW_ONLY_STEPS = new Map([
     `settings_presets.${action}`,
     value => value?.valid === true ? null : `settings preset ${action} contract failed: ${JSON.stringify(value)}`,
   ]),
+  ['gallery.favorite_delta', v => v === true ? null : 'Favorite updates lost another selection'],
+  ['settings.stream_positions', v => v === true ? null : 'Stream mode, favorites or export/restore failed'],
   ['settings.stream_contract', v => v?.defaultOff === true && v.helperToggle === true && v.mandatoryOn === true && v.percentDisabled === true ? null : 'streaming settings contract failed'],
   ['settings.button_input_contract', v => v?.defaultOff === true && v.persists === true && v.restored === true ? null : 'button input compatibility contract broken'],
   ['settings.pov_contract', v => v?.defaultOff === true && v.persists === true ? null : 'POV setting contract broken'],

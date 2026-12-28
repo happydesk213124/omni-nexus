@@ -83,6 +83,8 @@ function drawPane(v: QuickView): string {
   return [
     ask('tagMode', '그림 태그는 누가 쓸까요', a.tagMode, [
       ['stream', '메인 모델이 답장 쓰면서', '그림삽화·아르곤 삽화모듈 같은 방식 · 답장과 함께 나와 빠름 · 추가 키 없음', '추천'],
+      ['places', '답장 중 보조 모델이 따로', '메인 모델이 그림 자리를 정하면 보조 모델이 묶어서 태그를 써요.'],
+      ['keyword', '키워드가 나오면 보조 모델이', '그림 설정에 적은 첫 키워드 앞까지 읽어요.'],
       ['tagger', '답장 뒤 보조 모델이 따로', '답장이 끝나면 보조 모델이 장면을 골라 태그를 씀 · 답장 글이 깔끔함'],
     ], '', 2),
     ask('images', '한 답장에 몇 장', a.images, [[1, '1장', '핵심 한 장'], [2, '1~2장', '가볍게'], [3, '2~3장', '', '추천'], [4, '3~4장', '장면이 많을 때']], '많을수록 Anlas와 시간이 더 듭니다.', 4),
@@ -181,7 +183,7 @@ export function reviewGroups(a: QuickAnswers, initial: QuickAnswers, helperDefau
   const draw = [line('삽화', x => onOff(has(x, 'image'))), line('만화', x => onOff(quickComics(x)))];
   if (quickDraws(a)) draw.push(
     line('그림 모드', x => x.lite ? 'Lite' : '기본'),
-    line('그림 태그', x => x.tagMode === 'stream' ? '메인 모델이 답장 쓰면서 (스트리밍 태그)' : '답장 뒤 보조 모델이 따로'),
+    line('그림 태그', x => x.tagMode === 'stream' ? '메인 모델이 답장 쓰면서 (스트리밍 태그)' : x.tagMode === 'places' ? '답장 중 보조 모델이 따로' : x.tagMode==='keyword' ? '키워드 감지' : '답장 뒤 보조 모델이 따로'),
     line('한 답장에', x => IMAGES_TEXT[x.images]),
     line('NAI 버전', x => NAI_VER_TEXT[x.naiVer || 'preset']),
     ...(quickComics(a) ? [line('만화 비율', x => `${x.comicShare}%`), line('말풍선', x => x.speech ? '대사 넣기' : '무대사')] : []),
@@ -215,7 +217,7 @@ function railNote(step: QuickStep, v: QuickView): string {
   const a = v.answers;
   if (quickStepSkipped(step, a)) return '해당 없음';
   if (step === 'features') return a.features.length ? a.features.map(f => FEATURE_NAMES[f]).join(' · ') : '고른 것 없음';
-  if (step === 'draw') return `${IMAGES_TEXT[a.images]} · ${a.tagMode === 'stream' ? '답장과 함께' : '답장 뒤'}`;
+  if (step === 'draw') return `${IMAGES_TEXT[a.images]} · ${a.tagMode === 'tagger' ? '답장 뒤' : '답장과 함께'}`;
   if (step === 'sound') return [a.features.includes('tts') && (a.ttsAuto ? '자동 읽기' : '눌러 듣기'), a.features.includes('sfx') && (a.sfxMatcher === 'auto' ? '효과음 자동' : a.sfxMatcher === 'embedding-only' ? '효과음 임베딩만' : '효과음 글자만'), a.features.includes('bgm') && 'BGM'].filter(Boolean).join(' · ');
   if (step === 'models') return `${a.helper === 'aux' ? 'Risu 보조' : a.helper === 'main' ? 'Risu 메인' : 'OpenRouter'}${quickPicks(a) ? ` · ${a.picker === 'jev' ? 'JEV' : a.picker === 'embedding' ? '임베딩' : '고르기 안 씀'}` : ''}`;
   if (step === 'keys') { const missing = missingKeys(v), wanted = quickKeyNeeds(a).filter(row => row.needed).length; return !wanted ? '필요 없음' : missing.length ? `${missing.length}개 없음` : '모두 준비됨'; }

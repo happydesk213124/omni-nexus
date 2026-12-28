@@ -1,3 +1,4 @@
+import { normalizeStreamSettings } from '../config/stream-settings';
 import { retainLocalCredentials } from '../core/util/export-secrets';
 import { shareableJson } from './export';
 import { withoutLegacyPercentPrompt } from '../domain/prompt/message-body';
@@ -628,6 +629,7 @@ export async function updateSettings(patch: Record<string, unknown>): Promise<Ap
     if ('auto_gen_char_limit' in card) merged.auto_gen_char_limit = normalizeAutoReplyCharLimit(card.auto_gen_char_limit);
     // 나이 제한 (removed in 1.4.13): nothing is stored for it, whoever writes it; the guard needs no setting (underage.ts).
     delete merged.underage_strict; delete merged.underage_age; delete merged.underage_tags;
+    normalizeStreamSettings(merged, card);
     cfg.card = merged;
     cfg.card.character_max = characterMaxLimit(cfg.card);
     // Old viewer modes retired with the galleryUi window (same mapping as
@@ -672,7 +674,7 @@ export async function updateSettings(patch: Record<string, unknown>): Promise<Ap
   }
   // A credential status must reflect a completed write, including deletion failures.
   // UI saves replace cfg.card in place. Notify the same runtime consumers as import and reset.
-  if (['power','illustration_enabled','lite_mode','stream_inline_tags','stream_inline_autogen','stream_lines_enabled','stream_keywords_enabled']
+  if (['power','illustration_enabled','lite_mode','stream_inline_tags','stream_inline_autogen','stream_lines_enabled','stream_keywords_enabled','stream_timing','stream_writer','stream_basis']
     .some(key=>key in card)) setConfig(cfg);
   const attemptedLlm = cfg.llm, attemptedRoles = cfg.llm_roles;
   try {

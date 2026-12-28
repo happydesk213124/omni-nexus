@@ -212,7 +212,7 @@ async function nxFloatSelect(id, bubbleHtml = '', asset = null, shot = null, liv
   if (token !== nxFloatSelecting || epoch !== nxFloatEpoch) return false;
   nxFloatCardId = id;
   nxFloatAsset = asset || null;
-  if (changed) void nxFloatPaintFav().catch(() => {});
+  if (changed && nxFloatFavBtn) void nxFloatPaintFav().catch(() => {});
   // Older baked images can be outside the gallery's 120-card window. Their
   // stable id and owning message still support inspect/reroll actions.
   if (!card) {
@@ -386,6 +386,8 @@ async function nxFloatMount() {
 async function nxFloatMountTimed(mark) {
   const on = (t.backendSettings?.card?.floating_viewer) !== !1;
   if (!on) { await nxFloatDispose(); return false; }
+  const favorites=t.backendSettings?.card?.picture_favorites===true;
+  if(nxFloatRoot && !!nxFloatFavBtn!==favorites)await nxFloatDispose(false);
   // Under a window of ours it stays as drawn; the mount waits for that window to close.
   if (nxFloatBlocked()) { if (nxFloatAway()) await nxFloatHide(); return false; }
   const h = await nxFloatChat();
@@ -518,7 +520,7 @@ async function nxFloatMountTimed(mark) {
     };
     const arrow = kind => nxFloatGlyph(kind, 14);
     await Promise.all([
-      wireBtns(NX_FLOAT_HEAD_L,spanL),
+      wireBtns(favorites ? NX_FLOAT_HEAD_L : NX_FLOAT_HEAD_L.slice(1),spanL),
       wireBtns(NX_FLOAT_GRID_BTNS,foldGrid,(kind,label)=>nxFloatGlyph(kind,18)+'<span>'+label+'</span>'),
       wireBtns([["compact",""]],foldGrip,()=>nxFloatGlyph('min',14)),
       wireBtns(NX_FLOAT_NAV_BTNS,navBtns,arrow),

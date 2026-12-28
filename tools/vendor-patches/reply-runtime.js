@@ -9,7 +9,11 @@ function omniReplyCharLimit(raw) {
   const limit=raw==null || String(raw).trim()===''?500:Number(raw);
   return Number.isFinite(limit)?Math.max(0,Math.floor(limit)):500;
 }
+function omniAutoReply(card) {
+  return card.stream_timing==='during' ? card.stream_rescue!==false : card.auto_gen_on_reply;
+}
 function omniReplyMinChars(card) {
+  if(card.stream_timing==='during')return 30;
   return card.auto_gen_char_limit_enabled?Math.max(30,omniReplyCharLimit(card.auto_gen_char_limit)):30;
 }
 async function onChatOutput(arg) {
@@ -26,10 +30,10 @@ async function onChatOutput(arg) {
   const msg=Number.isInteger(index)&&index>=0?arg?.chat?.message?.[index]:null;
   if(!omniIllustrationsOn() || !msg || !isSelectedCharRole(msg.role))return;
   scheduleHashRelinkAfterReply('chatOutput');
-  const card=t.backendSettings?.card || {};
+  const card=globalThis.__OMNI_CARD_NOW__?.() || t.backendSettings?.card || {};
   const text=String(msg.data ?? msg.content ?? '');
   if (typeof omniCommitStreamReply === 'function' && omniCommitStreamReply(arg,msg,text)) return;
-  if(t.unloading || !omniIllustrationsOn() || !card.auto_gen_on_reply || messageBodyChars(text)<=omniReplyMinChars(card))return;
+  if(t.unloading || !omniIllustrationsOn() || !omniAutoReply(card) || messageBodyChars(text)<=omniReplyMinChars(card))return;
   const characterId=String(arg.char?.chaId || arg.char?.id || arg.char?.name || `char_${arg.characterIndex}`);
   const chatId=String(arg.chat?.id || arg.chat?.chatId || `chat_${arg.chatIndex}`);
   const key=JSON.stringify([characterId,chatId,msg.chatId || msg.id || index,ye(text)]);
@@ -65,11 +69,11 @@ async function omniGenerateCommittedReply(arg,msg,text,characterId,chatId) {
     character:arg.char,chat,characterName:w(arg.char?.name || arg.char?.charName || '',200),
     chatName:w(chat.name || chat.chatName || chat.title || `Chat ${arg.chatIndex}`,200),
     liveChar:true,liveChat:true,unified:false};
-  const card=t.backendSettings?.card || {};
-  if(t.unloading || !omniIllustrationsOn() || !card.auto_gen_on_reply || messageBodyChars(text)<=omniReplyMinChars(card) || t.jobsInFlight?.size)return;
+  const card=globalThis.__OMNI_CARD_NOW__?.() || t.backendSettings?.card || {};
+  if(t.unloading || !omniIllustrationsOn() || !omniAutoReply(card) || messageBodyChars(text)<=omniReplyMinChars(card) || t.jobsInFlight?.size)return;
   const busy=await K('/v1/jobs/busy-message',{method:'POST',body:{session_id:scope.sessionId,character_id:characterId,chat_id:chatId,message_index:index,role:msg.role}});
-  const latest=t.backendSettings?.card || {};
-  if(busy?.busy || t.unloading || !omniIllustrationsOn() || !latest.auto_gen_on_reply || messageBodyChars(text)<=omniReplyMinChars(latest) || t.jobsInFlight?.size)return;
+  const latest=globalThis.__OMNI_CARD_NOW__?.() || t.backendSettings?.card || {};
+  if(busy?.busy || t.unloading || !omniIllustrationsOn() || !omniAutoReply(latest) || messageBodyChars(text)<=omniReplyMinChars(latest) || t.jobsInFlight?.size)return;
   // Non-forced generation preserves the existing image/rebind and job-lock safeguards.
   await Be({...scope,actionMessageIndex:index,actionMessageRole:msg.role,actionMessageId:id},text,false);
 }

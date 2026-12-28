@@ -370,6 +370,21 @@ let disposed = false;
 // can come first; it must not read the defaults as the user's switch.
 let settingsReady: () => Promise<unknown> = async () => {};
 
+export function positionRules(): string {
+  const card = getConfig().card, {min,max} = imageRange();
+  const mark = (key:string) => inlineTag(inlineBracket(card.stream_tag_bracket),key);
+  const ratio = comicGenOn(card) ? normalizeComicGenRatio(card.comic_gen_ratio) : 0;
+  const comic = card.comic_aspect && card.comic_aspect !== 'llm' ? card.comic_aspect : 'portrait';
+  const shot = mark('inx1:' + (card.auto_aspect ? 'portrait' : 'fixed'));
+  const page = mark((ratio===100 ? 'inx1' : 'inx2') + ':comic:' + comic);
+  return inlineSection(INLINE_RULES_MARK, [
+    'Place '+(min===max ? min : min+'–'+max)+' illustration markers on separate lines immediately after the moments to draw. Number from 1 in story order. Keep the story length independent of image count.',
+    ratio<100 ? 'Illustration: '+shot+(card.auto_aspect ? ' (choose portrait, square or landscape).' : ' (always fixed).') : '',
+    ratio ? 'Comic pages: about '+ratio+'% of markers. Use '+page+(card.comic_aspect==='llm' ? ' (choose portrait, square or landscape).' : '.') : '',
+    'Only these short marks in the story. Another model writes image tags. No JSON, closing marks or markers in reasoning.',
+  ].filter(Boolean).join('\n'));
+}
+
 async function beforeRequest(messages: OpenAIChat[], mode: string): Promise<OpenAIChat[]> {
   try {
     if (disposed) return messages;
@@ -377,6 +392,14 @@ async function beforeRequest(messages: OpenAIChat[], mode: string): Promise<Open
     if(getConfig().card.power===false)return messages;
     // The only hook that sees the chat model's prompt: also note which of our instructions made it in.
     if (mode === 'model' && Array.isArray(messages) && !isOwnLlmRequest(messages)) auditCues(messages);
+    const card = getConfig().card;
+    if (card.omni_helper_prompt && illustrationsOn(card) && mode==='model' && messages?.length && !isOwnLlmRequest(messages)) {
+      const live = await liveScope().catch(()=>null);
+      if (!illustrationsOn(getConfig().card) || !getConfig().card.omni_helper_prompt) return messages;
+      const arm = Reflect.get(globalThis,'__OMNI_ARM_SLOTS__');
+      if (typeof arm==='function') void Promise.resolve(arm(live ? requestScope()?.nextIndex : undefined,card)).catch(()=>{});
+      return placeInlineTagPrompts(messages,positionRules(),'');
+    }
     if (!inlineTagsOn()) {
       if (mode === 'model') noteRequest(!illustrationsOn(getConfig().card) ? 'off · illustrations' : `off · switch (${String(getConfig().card?.stream_inline_tags)})`);
       return messages;

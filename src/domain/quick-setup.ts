@@ -15,7 +15,8 @@ export interface QuickAnswers {
   routerKey: string;
   /** stream: the chat model writes the image tags as it replies (as 그림삽화·아르곤 삽화모듈 do); tagger: the helper model reads the reply after. */
   lite?: boolean;
-  tagMode: 'stream' | 'tagger';
+  keywords?: string;
+  tagMode: 'stream' | 'places' | 'keyword' | 'tagger';
   /** The model Omni asks for its own work: Risu's helper (보조) model, its main model, or one of its own on OpenRouter. */
   helper: 'aux' | 'main' | 'custom';
   helperModel: string;
@@ -140,11 +141,19 @@ export function planQuickSetup(a: QuickAnswers, helper: { endpoint: string; mode
   const kept = (key: 'images' | 'comicShare' | 'sfxMatcher' | 'povShare' | 'naiVer') => !!opened && opened[key] === a[key];
   const card: Record<string, unknown> = { power: draws || quickSounds(a) || has(a, 'viewer'), illustration_enabled: draws };
   if (draws) {
+    if(a.tagMode==='keyword' && typeof a.keywords==='string' && a.keywords!==opened?.keywords)card.stream_keywords=a.keywords.trim().slice(0,4000);
     if (typeof a.lite === 'boolean' && a.lite !== opened?.lite) card.lite_mode = a.lite;
     // At 100% (전부) comics are every image, and the tagger is told so.
     const share = kept('comicShare') ? null : a.comicShare;
     Object.assign(card, kept('images') ? {} : { image_min: min, image_max: max },
-      a.tagMode === 'stream' ? { stream_inline_tags: true, stream_inline_autogen: true } : { stream_inline_tags: false, auto_gen_on_reply: true },
+      opened?.tagMode === a.tagMode && quickDraws(opened) ? {} : {
+        stream_timing: a.tagMode === 'tagger' ? 'after' : 'during',
+        stream_writer: a.tagMode === 'stream' ? 'main' : 'aux',
+        stream_basis: a.tagMode === 'keyword' ? 'keyword' : 'places',
+        stream_inline_tags: a.tagMode === 'stream', stream_keywords_enabled: a.tagMode === 'keyword',
+        omni_helper_prompt: a.tagMode === 'places',
+        ...(a.tagMode === 'tagger' ? {auto_gen_on_reply:true} : {stream_inline_autogen:true}),
+      },
       quickComics(a) ? { comic_gen: 'on', ...(share === null ? {} : { comic_gen_ratio: share }), comic_llm_batch: 'with_main', nai5_speech: a.speech } : { comic_gen: 'off' },
       // An answer from before the question (no pov) leaves 내 시점 as it is.
       // Its share, like the comic share, is written only when it was changed (가끔 stands for a saved 30% too).

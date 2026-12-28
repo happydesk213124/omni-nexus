@@ -177,6 +177,9 @@ test('line-stream settings start disabled and preserve bounded saved counts',()=
   assert.equal(migrateSettings({card:{}}).card.stream_lines_enabled,false);
   assert.equal(migrateSettings({card:{}}).card.stream_lines_count,30);
   const saved=migrateSettings({card:{stream_lines_enabled:'true',stream_lines_count:6}}).card;
+  assert.deepEqual([saved.stream_timing,saved.stream_writer,saved.stream_basis,saved.stream_batch_size,saved.omni_helper_prompt],['during','aux','places',2,true]);
+  const after=migrateSettings({card:{...saved,stream_timing:'after',stream_batch_size:4}}).card;
+  assert.deepEqual([after.stream_writer,after.stream_batch_size,after.omni_helper_prompt,after.stream_inline_tags,after.stream_keywords_enabled],['aux',4,false,false,false]);
   assert.equal(saved.stream_lines_enabled,true);assert.equal(saved.stream_lines_count,6);
   assert.equal(migrateSettings({card:{stream_lines_count:999}}).card.stream_lines_count,100);
   assert.equal(migrateSettings({card:{stream_lines_count:-5}}).card.stream_lines_count,2);

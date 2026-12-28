@@ -9,7 +9,7 @@ function nxDisarmSignal(){
 }
 async function nxArmSignal(index, card){
   nxDisarmSignal();
-  if(t.unloading || card.power===false || card.illustration_enabled===false || !card.stream_inline_tags || !omniInlineAutogen(card))return;
+  if(t.unloading || card.power===false || card.illustration_enabled===false || (!card.omni_helper_prompt && (!card.stream_inline_tags || !omniInlineAutogen(card))))return;
   const epoch=nxSignalEpoch;
   const doc=t.hostDoc || await k.getRootDocument();
   const body=await doc.querySelector('body');
@@ -68,8 +68,8 @@ async function nxArmSignal(index, card){
 globalThis.__OMNI_ARM_SLOTS__=nxArmSignal;
 function nxSyncStreamHook(card){
   const enabled=card?.power!==false && card?.illustration_enabled!==false;
-  const want=enabled && !card?.stream_inline_tags && !!(card?.stream_lines_enabled || card?.stream_keywords_enabled);
-  if(!enabled || !card?.stream_inline_tags || !omniInlineAutogen(card))nxDisarmSignal();
+  const want=enabled && !card?.stream_inline_tags && !card?.omni_helper_prompt && !!((!card?.stream_timing && card?.stream_lines_enabled) || card?.stream_keywords_enabled);
+  if(!enabled || (!card?.omni_helper_prompt && (!card?.stream_inline_tags || !omniInlineAutogen(card))))nxDisarmSignal();
   if(!enabled || (omniKeywordRun && omniKeywordRun.mode!==omniStreamMode(card)))omniCancelKeywordRun();
   return nxHookTail=nxHookTail.catch(()=>{}).then(async()=>{
     if(t.unloading || want===!!t._scriptOutputReady)return;

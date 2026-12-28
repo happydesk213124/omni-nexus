@@ -232,6 +232,7 @@ showFullscreen = async (f) => {
   // Pointed at another picture while open (a step), its own buttons go on taking a press: they act on the card on
   // show, whichever it is. Only a fresh opening starts with none until it has painted.
   const again = inspectOpen && !!nxInspectShell?.zones;
+  if (!again && typeof omniFavIds !== 'undefined') omniFavIds=null;
   actionCard = f; inspectOpen = true; pendingSheetHit = null;
   t._nxHostInspectOpen = true;
   // 크게보기 sits above the floating viewer, so the viewer stays drawn beneath it and only stops working. It is told

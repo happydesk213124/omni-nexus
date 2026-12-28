@@ -34,6 +34,7 @@ import { upgradeWearRule } from '../domain/character/wear-state';
  */
 
 import { dbg } from '../core/debug';
+import { priorStreamScene, streamLocation, streamOutfitsBefore } from './stream-continuity';
 import type { CardSettings, CharacterRecord, JobRequest, TaggedShot, TaggerResult } from '../core/types';
 import { deepMerge } from '../core/util/object';
 import { cleanText, stripCbs } from '../core/util/text';
@@ -770,6 +771,14 @@ export async function buildTaggerMessages(
   // stood before the reply, so no batch began as the one before it past the rules.
   if (!range) { messages.push(...refs, text); return messages; }
   messages.push(text, ...refs);
+  if (request.stream_slots?.length) {
+    const prior = {scene:priorStreamScene(request),location:streamLocation(request),changes:streamOutfitsBefore(request).flat()};
+    if(prior.scene || prior.location || prior.changes.length)
+      pushReferenceUser(messages,'Earlier images this reply, in order. Continue until changed',JSON.stringify(prior));
+    const targets = request.stream_slots.map(s=>'L'+s.line+' '+(s.comic?'comic':'illustration')+(s.aspect==='fixed'?'':' '+s.aspect));
+    messages.push({role:'user',content:'Return exactly '+targets.length+' shots, one per target in this order: '+targets.join('; ')+'. Use these line numbers, kinds and aspects. Earlier lines are context only. This list overrides general count and mix rules.'});
+    return messages;
+  }
   messages.push({role:'user',content:`STREAM LINE BATCH: choose shots ONLY from L${range.start} through L${range.end}, inclusive. Keep the global L numbers exactly; never restart at L1. Earlier lines are context only and have already been requested. Do not select or illustrate them again. Produce ${imageMin} to ${imageMax} shots in this new range only; these limits override any general image count in other instructions.${imageMin===0 ? ' If this range has no worthwhile visual moment, return a valid JSON object with scenes: [] instead of inventing a shot. Zero shots is a successful skip.' : ''}`});
   return messages;
 }

@@ -626,3 +626,25 @@ test('with the chat request\'s own scope, the reply\'s address reads only the op
   g.onScriptOutput(['First narrative line, long enough to depict.',shot(1),'Second line.'].join('\n'));await g.fire();await settle();
   assert.equal(g.reads(),1);
 });
+
+test('position markers: one tag request per pair, repeat signal ignored, only odd tail flushed on output',async()=>{
+  const f=fixture({stream_timing:'during',omni_helper_prompt:true,stream_keywords_enabled:false,stream_inline_autogen:false,stream_rescue:true});
+  const send=async text=>{
+    f.msg.data=text;
+    runInNewContext("omniKeywordRun ||= omniNewKeywordRun(omniKeywordIdentity(hostScope,1));omniKeywordRun.identity=omniKeywordIdentity(hostScope,1);omniKeywordRun.text=hostScope.chat.message[1].data;omniScanInlineRun(omniKeywordRun)",Object.assign(f.context,{hostScope:f.scope}));
+    await tick();
+  };
+  const first=f.prose+'\n[[inx1:portrait]]',pair=first+'\nThe door opens.\n[[inx2:comic:square]]';
+  const creates=()=>f.calls.filter(c=>c.path.endsWith('/create')).map(c=>c.body);
+  await send(first);assert.equal(creates().length,0);
+  await send(pair);await send(pair);assert.equal(creates().length,1);
+  const last=pair+'\nA visitor enters.\n[[inx3:landscape]]';
+  await send(last);assert.equal(creates().length,1);
+  f.scope.chat.isStreaming=false;await f.onChatOutput(f.arg());await tick();
+  assert.deepEqual(creates().map(b=>Array.from(b.stream_slots,s=>s.n)),[[1,2],[3]]);
+  assert.ok(creates()[0].stream_slots[1].comic);
+  assert.equal(creates()[1].assistant_text,f.prose+'\nThe door opens.\nA visitor enters.');
+  assert.ok(creates().every(b=>b.stream_park));
+  assert.equal(f.calls.filter(c=>c.path.endsWith('/commit-output')).length,1);
+  assert.equal(f.autoGenerations.length,0);
+});

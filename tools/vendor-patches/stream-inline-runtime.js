@@ -2,7 +2,7 @@
 // one line-batch job that skips the tagger. Group, toast, commit and bake are
 // the line-batch path; the block's own position is its slot.
 function omniStreamMode(card) {
-  return card?.stream_inline_tags === true ? 'inline' : card?.stream_lines_enabled ? 'lines' : 'keywords';
+  return card?.stream_inline_tags === true ? 'inline' : card?.omni_helper_prompt ? 'places' : !card?.stream_timing && card?.stream_lines_enabled ? 'lines' : 'keywords';
 }
 // A tapped waiting slot is an ordinary job; the frozen poller shows its toast.
 function omniTrackJob(sessionId,jobId) {if(!jobId || t.unloading)return;t.activeJobId=jobId;ua(sessionId,jobId,'');}
@@ -28,7 +28,7 @@ async function omniSendInlineCast(run, body, final) {
 }
 /** Once while streaming (with the address known) and once with the reply's end if not sent by then. */
 function omniTryInlineCast(run, final=false) {
-  if(run.castSent || run.castBusy || t.backendSettings?.card?.stream_inline_cast_first===false)return;
+  if(run.castSent || run.castBusy || omniStreamCard()?.stream_inline_cast_first===false)return;
   if(final ? run.castFinal : run.castTried)return;
   const cast=globalThis.__INLAY_STREAM_KW__.inlineCastBlock?.(run.text,{live:!final});
   if(!cast)return;
@@ -56,8 +56,31 @@ function omniAskInlineTarget(run) {
     omniScanInlineRun(run);
   });
 }
+// Reserve a group before yielding. A rerender and the output event can both
+// report the same marks; only the unclaimed tail is flushed at reply end.
+function omniScanPositions(run,final) {
+  const SK=globalThis.__INLAY_STREAM_KW__, card=omniStreamCard();
+  const size=Math.min(20,Math.max(1,Math.trunc(Number(card?.stream_batch_size))||2));
+  run.inlineSeen ||= new Set();
+  const fresh=SK.inlineShotBlocks(run.text,{live:!final}).filter(b=>b.aspect && !run.inlineSeen.has(b.n));
+  if(!final && !run.identity){omniAskInlineTarget(run);return run;}
+  while(fresh.length && (final || fresh.length>=size)) {
+    const blocks=fresh.splice(0,size);
+    const text=SK.analysisBody(run.text.slice(0,blocks[blocks.length-1].start));
+    if(!text.trim())break;
+    const slots=blocks.map(b=>({n:b.n,line:Math.max(1,SK.inlineShotLine(run.text,b)),aspect:b.aspect,comic:b.comic,marker:b.body}));
+    slots.forEach(slot=>run.inlineSeen.add(slot.n));
+    const batch={parkTags:!omniInlineAutogen(card),start:slots[0].line,end:slots[slots.length-1].line,slots,jobId:'',payload:null};
+    run.batches.push(batch);run.fired=true;
+    // Serialize registration, not image requests. Later jobs see earlier roster gates.
+    batch.task=run.registration=Promise.resolve(run.registration).then(()=>omniStartKeywordJob(run,text,batch))
+      .catch(error=>{y('error','stream.places.start',String(error));return null;});
+  }
+  return run;
+}
 function omniScanInlineRun(run, final=false) {
-  const SK=globalThis.__INLAY_STREAM_KW__, card=t.backendSettings?.card;
+  if(run.mode==='places')return omniScanPositions(run,final);
+  const SK=globalThis.__INLAY_STREAM_KW__, card=omniStreamCard();
   omniTryInlineCast(run,final);
   // 「이미지 바로 생성」 off: nothing starts while streaming; completion parks every block.
   const parked=!omniInlineAutogen(card);
@@ -65,7 +88,7 @@ function omniScanInlineRun(run, final=false) {
   run.inlineSeen ||= new Set();
   // Only text that arrived since the last tick can close a new block.
   // Reasoning is never a slot; while streaming, an unclosed <Thoughts> counts as reasoning.
-  const fresh=SK.inlineShotBlocks(run.text,{live:!final}).filter(block=>!run.inlineSeen.has(block.n));
+  const fresh=SK.inlineShotBlocks(run.text,{live:!final}).filter(block=>!block.aspect && !run.inlineSeen.has(block.n));
   if(!fresh.length)return run;
   if(!final && !run.identity){omniAskInlineTarget(run);return run;}
   for(const block of fresh) {

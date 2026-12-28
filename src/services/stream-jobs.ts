@@ -75,7 +75,7 @@ export function cancelStreamJob(id: string): void {
 /** A streaming-tag job of this message is still making block n (not cancelled, not closed). */
 export function streamBlockBusy(hostMessageId: string, block: number): boolean {
   if (!hostMessageId) return false;
-  for (const row of pending.values()) if (!row.cancelled && row.request.host_message_id === hostMessageId && row.request.inline_block === block) return true;
+  for (const row of pending.values()) if (!row.cancelled && row.request.host_message_id === hostMessageId && (row.request.inline_block === block || row.request.stream_slots?.some(slot=>slot.n===block))) return true;
   return false;
 }
 export function streamOwnsMessage(request: Partial<JobRequest>): string | undefined {
@@ -136,7 +136,9 @@ export async function commitStreamOutput(input: Record<string, unknown>): Promis
     const rotated = inline && outputId !== row.streamMessageId;
     const blocks = rotated ? inlineShotBlocks(body) : [];
     const wrongReply = rotated && (index !== Number(input.message_index) || findId(row.streamMessageId) >= 0 ||
-      body !== input.assistant_text || group.some(({request:r}) => !r.inline_body ||
+      body !== input.assistant_text || group.some(({request:r}) => r.stream_slots
+        ? r.stream_slots.some(s=>!blocks.some(b=>b.n===s.n && b.body===s.marker))
+        : !r.inline_body ||
         !blocks.some(block => block.n === r.inline_block && block.body.slice(0,12000) === r.inline_body)));
     if (group.some(r=>r.cancelled) || !illustrationsOn(getConfig().card) || !msg || wrongReply ||
         !['char','assistant','bot'].includes(String(msg.role)) ||

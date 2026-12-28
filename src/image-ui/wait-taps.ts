@@ -199,7 +199,7 @@ export function installWaitTaps(): void {
   synchronize = () => syncing ??= (async () => {
     const host = risuHost();
     if (!host?.getRootDocument) return;
-    const waiting = illustrationsOn(getConfig().card) && (getConfig().card?.stream_inline_tags === true || await inlineWaitCount() > 0);
+    const waiting = illustrationsOn(getConfig().card) && (getConfig().card?.stream_timing === 'during' || getConfig().card?.stream_inline_tags === true || await inlineWaitCount() > 0);
     if (waiting && !listeners.length && !directStop) {
       doc ||= await host.getRootDocument();
       if (!doc) return;

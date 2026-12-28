@@ -1,4 +1,6 @@
 // The host pushes snapshots. No DOM reads or chat-history polling belong here.
+// A UI patch changes the selector. The backend derives its mutually exclusive switches.
+function omniStreamCard() { return globalThis.__OMNI_CARD_NOW__?.() || t.backendSettings?.card || {}; }
 let omniKeywordRun = null;
 const omniKeywordSeen = new Set();
 function stopStreamKeywordTick() {
@@ -9,7 +11,8 @@ function parsedStreamKeywords(card) {
   return card.stream_keywords_enabled ? globalThis.__INLAY_STREAM_KW__.parseStreamKeywords(card.stream_keywords) : [];
 }
 function omniSignal(text) {
-  return globalThis.__INLAY_STREAM_KW__.findStreamSignal(text, parsedStreamKeywords(t.backendSettings?.card || {}));
+  if(omniStreamCard()?.stream_timing)text=String(text).replace(/\[\[imgstart\]\]/gi,'');
+  return globalThis.__INLAY_STREAM_KW__.findStreamSignal(text, parsedStreamKeywords(omniStreamCard()));
 }
 function omniKeywordIdentity(scope, index) {
   const msg = scope.chat?.message?.[index];
@@ -39,7 +42,7 @@ async function omniCaptureKeywordTarget() {
 }
 function omniNewKeywordRun(target) {
   // Streaming tags replace line batches and keywords: one reply, one way to tag it.
-  const mode=omniStreamMode(t.backendSettings?.card),lineMode=mode==='lines',inlineMode=mode==='inline';
+  const mode=omniStreamMode(omniStreamCard()),lineMode=mode==='lines',inlineMode=mode==='inline'||mode==='places';
   const run = {target, text:'', checked:'', timer:0, fired:false, cancelled:false, committed:false,
     streamId:'stream_'+Date.now()+'_'+Math.random().toString(36).slice(2), task:null, jobId:'', expiry:0,
     activeAt:Date.now(),assistantText:'',scanner:globalThis.__INLAY_STREAM_KW__.createStreamSignalScanner(),
@@ -112,13 +115,13 @@ function onScriptOutput(content) {
   globalThis.__OMNI_REPLY_STREAMING__ ||= ()=>Date.now()-(t._omniReplyChunkAt || 0)<4000;
   omniStreamScrollTrack();
   let run = omniKeywordRun;
-  if(run && run.mode!==omniStreamMode(t.backendSettings?.card)) {omniCancelKeywordRun(run);run=null;}
+  if(run && run.mode!==omniStreamMode(omniStreamCard())) {omniCancelKeywordRun(run);run=null;}
   if (!run) {
     omniKeywordRun = run = omniNewKeywordRun();
     // Streaming tags ask where the reply goes once, as it starts, while the bridge is quiet. Asked at its first
     // closed block instead, behind 옴니 뷰어 following the stream, the answer came back once the stream was over
     // ("not streaming"), and every block waited for the reply's end to start.
-    if (run.inlineMode && omniInlineAutogen(t.backendSettings?.card)) omniAskInlineTarget(run);
+    if (run.inlineMode && omniInlineAutogen(omniStreamCard())) omniAskInlineTarget(run);
   }
   run.text=String(content || '');run.activeAt=Date.now();
   if(run.cancelled || run.committing)return content;
@@ -138,7 +141,7 @@ function onScriptOutput(content) {
     }
     run.checked = run.text;
     if(run.fired)return;
-    const hit = run.scanner.scan(run.text,parsedStreamKeywords(t.backendSettings?.card || {}));
+    const hit = run.scanner.scan(omniStreamCard()?.stream_timing ? run.text.replace(/\[\[imgstart\]\]/gi,'') : run.text,parsedStreamKeywords(omniStreamCard()));
     if (!hit || messageBodyChars(hit.text) <= 30) return;
     run.fired = true;run.assistantText=hit.text;
     run.task = omniStartKeywordJob(run, hit.text).catch(error => {y('error','stream.start',String(error));return null;});
@@ -148,7 +151,7 @@ function onScriptOutput(content) {
 function omniKeywordScope(scope) {
   // Streaming tags send this chat's registered people with the next request; the
   // request hook itself never asks the host, so the state is refreshed here.
-  if(omniIllustrationsOn() && t.backendSettings?.card?.stream_inline_tags===true) {
+  if(omniIllustrationsOn() && omniStreamCard()?.stream_inline_tags===true) {
     globalThis.__OMNI_INLINE_TAGS__?.scope?.({sessionId:scope.sessionId,characterId:scope.characterId,chatId:scope.chatId});
     // Pink slots left from earlier replies become tappable once the chat is known.
     globalThis.__OMNI_TRACK_JOB__=omniTrackJob;
@@ -164,7 +167,7 @@ async function omniStartKeywordJob(run, text, batch) {
   if(!run.target)run.target=omniCaptureKeywordTarget().catch(()=>null).then(value=>{run.identity=value;run.targetResolved=true;return value;});
   const target = await run.target;
   if (!target || run.cancelled || t.unloading || !(await ve()).enabled || !omniIllustrationsOn()) return null;
-  const {scope,index,id,role} = target, card = t.backendSettings.card, char = scope.character || {};
+  const {scope,index,id,role} = target, card = omniStreamCard(), char = scope.character || {};
   // A block the model wrote needs no tagger, so no lorebook read either.
   const lore = card.lorebook && !batch?.inline?.tagged ? await la() : [];
   if (run.cancelled) return null;
@@ -174,6 +177,8 @@ async function omniStartKeywordJob(run, text, batch) {
     chat_id:scope.chatId, chat_name:scope.chatName || '', char_index:scope.charIndex, chat_index:scope.chatIndex,
     host_message_id:id, message_index:index, message_role:role, content_hash:ye(text), assistant_text:text,
     ...(batch?{stream_line_start:batch.start,stream_line_end:batch.end}:{}),
+    ...(batch?.slots?{stream_slots:batch.slots,inline_block:batch.slots[0].n,inline_body:batch.slots[0].marker}:{}),
+    ...((batch?.parkTags || (!batch && card.stream_inline_autogen===false))?{stream_park:true}:{}),
     ...(batch?.inline?{inline_block:batch.inline.n,...(batch.inline.tagged?{inline_tagged:batch.inline.tagged}:batch.inline.raw?{inline_raw:batch.inline.raw}:{}),...(batch.inline.body?{inline_body:batch.inline.body}:{})}:{}),
     lorebook:lore, recent_messages:Xe({...scope.chat,message:scope.chat.message.slice(0,index)},re(card.include_max,0,20,0),!!card.userchat),
     character_description:char.description || char.desc || '', persona_description:char.personality || ''
@@ -199,13 +204,14 @@ function omniCancelKeywordRun(run = omniKeywordRun) {
   if (omniKeywordRun === run) omniKeywordRun = null;
 }
 function omniCommitStreamReply(arg, msg, text) {
+  if(omniStreamCard()?.stream_timing==='after')return false;
   if(!omniIllustrationsOn())return false;
   const characterId=String(arg.char?.chaId || arg.char?.id || ''), chatId=String(arg.chat?.id || arg.chat?.chatId || '');
   const id=String(msg.chatId || msg.id || ''), key=JSON.stringify([characterId,chatId,id,ye(globalThis.__INLAY_STREAM_KW__.analysisBody(text))]);
   if (!id || !characterId || !chatId) return false;
   if (omniKeywordSeen.has(key)) return true;
   if (omniEndedReplies.has(characterId+'|'+chatId+'|'+id)) return true;
-  const mode=omniStreamMode(t.backendSettings?.card);
+  const mode=omniStreamMode(omniStreamCard());
   if(omniKeywordRun && omniKeywordRun.mode!==mode)omniCancelKeywordRun();
   if(mode!=='keywords') return omniCommitLineReply(arg,msg,text,key);
   let run = omniKeywordRun;

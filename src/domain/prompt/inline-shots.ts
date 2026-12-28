@@ -3,7 +3,7 @@ import { parseShotJson } from './shot-json';
 import type { TaggerResult } from '../../core/types';
 import { parseJsonLoose } from '../../core/util/object';
 import { analysisBody } from './message-body';
-import { INLINE_CAST_CLOSED_SOURCE, INLINE_CAST_MASK_SOURCE, INLINE_CLOSE, INLINE_OPEN, INLINE_SHOT_CLOSED_SOURCE as CLOSED_SOURCE, INLINE_SHOT_MASK_SOURCE, INLINE_WAIT_BLOCK_SOURCE, inlineTag, type InlineBracket } from './inline-shot-pattern';
+import { POSITION_SOURCE, INLINE_CAST_CLOSED_SOURCE, INLINE_CAST_MASK_SOURCE, INLINE_CLOSE, INLINE_OPEN, INLINE_SHOT_CLOSED_SOURCE as CLOSED_SOURCE, INLINE_SHOT_MASK_SOURCE, INLINE_WAIT_BLOCK_SOURCE, inlineTag, type InlineBracket } from './inline-shot-pattern';
 
 export { INLINE_SHOT_MASK_SOURCE };
 
@@ -16,7 +16,7 @@ export { INLINE_SHOT_MASK_SOURCE };
 // heavily reached 20, and every block past it stayed pink for a tap of its own.
 export const INLINE_SHOT_MAX_BLOCKS = 100;
 
-export interface InlineShotBlock { n: number; start: number; end: number; body: string }
+export interface InlineShotBlock { n: number; start: number; end: number; body: string; aspect?: string; comic?: boolean }
 
 const THOUGHT_TAG = /<(\/)?(thoughts|think)\b[^>]*>/gi;
 /**
@@ -45,14 +45,14 @@ export function inlineShotBlocks(raw: unknown, opts: { live?: boolean } = {}): I
   const text = String(raw ?? '');
   const found: InlineShotBlock[] = [], seen = new Set<number>();
   const thinking = thoughtRanges(text, opts.live === true);
-  for (const hit of text.matchAll(new RegExp(CLOSED_SOURCE, 'g'))) {
+  for (const hit of text.matchAll(new RegExp(CLOSED_SOURCE + '|' + POSITION_SOURCE, 'g'))) {
     // Before numbering: a draft in the thoughts must not take a story block's number.
     if (thinking.some(([from, to]) => hit.index! >= from && hit.index! < to)) continue;
-    const n = Number(hit[1]);
+    const n = Number(hit[1] ?? hit[3]);
     // A repeated number is the model restarting its count; the first one owns it.
     if (!n || seen.has(n)) continue;
     seen.add(n);
-    found.push({ n, start: hit.index!, end: hit.index! + hit[0].length, body: hit[2]! });
+    found.push({ n, start: hit.index!, end: hit.index! + hit[0].length, body: hit[2] ?? hit[0], ...(hit[3] ? {aspect:hit[5], comic:!!hit[4]} : {}) });
     if (found.length >= INLINE_SHOT_MAX_BLOCKS) break;
   }
   return found;

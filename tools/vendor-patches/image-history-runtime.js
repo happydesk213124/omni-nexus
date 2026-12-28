@@ -149,7 +149,7 @@ async function omniHistoryHit(root, event, focused = false, direct) {
               await wrap.setAttribute('x-inlay-inline-shot', next.id);
               await wrap.setAttribute('x-inray-asset', next.asset_name);
               // Actions follow the preview; the wrapper identity continues to own the slot.
-              for (const attr of ['fs', 'refresh', 'fav']) {
+              for (const attr of (t.backendSettings?.card?.picture_favorites ? ['fs', 'refresh', 'fav'] : ['fs','refresh'])) {
                 const controls = await nxUnwrapSafeNodes(await wrap.querySelectorAll('[x-inray-' + attr + '],[data-inray-' + attr + ']'));
                 try { for (const control of controls) await control.setAttribute('x-inray-' + attr, next.id); }
                 finally { for (const control of controls) await omniRelease(control); }

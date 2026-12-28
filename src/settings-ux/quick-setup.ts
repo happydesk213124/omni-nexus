@@ -63,7 +63,8 @@ async function currentAnswers(actions: Actions): Promise<{ answers: QuickAnswers
     answers: {
       features, naiKey: '', fishKey: '', routerKey: '',
       lite: card.lite_mode === true,
-      tagMode: card.stream_inline_tags === true || fresh ? 'stream' : 'tagger',
+      keywords: String(card.stream_keywords || ''),
+      tagMode: card.stream_inline_tags === true || fresh ? 'stream' : card.omni_helper_prompt ? 'places' : card.stream_keywords_enabled ? 'keyword' : 'tagger',
       helper: llm.source === 'main' || llm.source === 'custom' ? llm.source : 'aux',
       helperModel: llm.source === 'custom' ? String(llm.model || '') : '',
       picker: selector === 'jev' || selector === 'embedding' ? selector : viewer.bgPick === 'jev' || viewer.bgPick === 'embedding' ? viewer.bgPick : 'off',

@@ -1,5 +1,5 @@
 function omniScanLineRun(run, final=false) {
-  const card=t.backendSettings?.card || {};
+  const card=omniStreamCard();
   const result=run.lineBatcher.scan(run.text,card.stream_lines_count || 30,parsedStreamKeywords(card),final,final || !!run.identity);
   if(!final && !run.identity) {
     if(!run.target && result.batches.some(range=>messageBodyChars(range.text)>30)) {
@@ -29,7 +29,7 @@ function omniMatchesInlineOutput(run,target,chat,index,text) {
   if(!run.inlineMode || index!==target.index || !run.batches.length ||
     chat.message?.some(m=>String(m?.chatId || m?.id || '')===target.id))return false;
   const blocks=globalThis.__INLAY_STREAM_KW__.inlineShotBlocks(text);
-  return run.batches.every(({inline})=>inline && blocks.some(block=>
+  return run.batches.every(({inline,slots})=>slots ? slots.every(slot=>blocks.some(b=>b.n===slot.n && b.body===slot.marker)) : inline && blocks.some(block=>
     block.n===inline.n && block.body.slice(0,12000)===inline.body));
 }
 function omniCommitLineReply(arg,msg,text,key) {
@@ -41,7 +41,7 @@ function omniCommitLineReply(arg,msg,text,key) {
   const live=run?.identity;
   if(live && (live.scope.characterId!==characterId || live.scope.chatId!==chatId ||
     (live.id!==id && !omniMatchesInlineOutput(run,live,arg.chat,arg.messageIndex,text))))return false;
-  if(run && run.mode!==omniStreamMode(t.backendSettings?.card)){omniCancelKeywordRun(run);run=null;}
+  if(run && run.mode!==omniStreamMode(omniStreamCard())){omniCancelKeywordRun(run);run=null;}
   if(!run)omniKeywordRun=run=omniNewKeywordRun();
   // Short replies (or a final burst before the scan window) have no captured
   // streaming target. Use the committed event, with the same identity check.
@@ -70,7 +70,7 @@ function omniCommitLineReply(arg,msg,text,key) {
     const result=await K('/v1/jobs/commit-output',{method:'POST',body:{...accepted[0].payload,
       job_ids:accepted.map(batch=>batch.jobId),...(run.inlineMode?{output_message_id:id}:{}),
       message_index:arg.messageIndex,assistant_text:text,content_hash:ye(text)}});
-    if(!result?.ok)throw Error(result?.error?.message || '줄 단위 이미지 부착 실패');
+    if(!result?.ok)throw Error(result?.error?.message || '답장에 그림을 저장하지 못했어요');
     run.committed=true;
     omniPollLineJobs(run.identity.scope.sessionId,result.job_ids || accepted.map(batch=>batch.jobId),ye(text),run);
   }).catch(error=>{omniCancelKeywordRun(run);y('error','stream.lines.commit',String(error));})
@@ -96,7 +96,7 @@ function omniPollLineJobs(sessionId,ids,hash,run) {
     const active=jobs.find(({job})=>job?.ok && !['done','error','cancelled'].includes(job.state));
     t.activeJobId=active?.id || '';
     const summary=globalThis.__INLAY_VIEWER_CORE__.aggregateStreamLineProgress(rows,{batchCount:run?.batches.length || ids.length,outputComplete:run?!!run.outputComplete:true,committed:run?!!run.committed:true});
-    t.jobProgress={...summary,jobId:run?.streamId || ids[0],toastRun:run?.streamId || ids[0]};
+    t.jobProgress={...summary,parked:run?.batches.some(b=>b.parkTags),jobId:run?.streamId || ids[0],toastRun:run?.streamId || ids[0]};
     // A SafeDOM write failure must not break the next poll or completion sound.
     try {if(typeof syncProgressToast==='function')await syncProgressToast();}
     catch(error){y('warn','stream.lines.toast',String(error));}

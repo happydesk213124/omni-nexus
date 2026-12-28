@@ -1,6 +1,6 @@
 import { insertAtAnalysisLine, analysisBody } from '../domain/prompt/message-body';
 import { rebracketInlineBlocks, replaceInlineShotBlock, stripInlineCastBlocks, stripOpenInlineShotBlock } from '../domain/prompt/inline-shots';
-import { inlineBracket } from '../domain/prompt/inline-shot-pattern';
+import { inlineBracket, inlineTag } from '../domain/prompt/inline-shot-pattern';
 import { streamLineRange } from '../domain/prompt/stream-lines';
 import { measureWrite } from '../core/write-metrics';
 /**
@@ -327,7 +327,8 @@ export async function readStoredMessageBody(
 /** One durable placeholder per job/shot; completion never recomputes its paragraph. */
 export type LineBakeBatch = {
   jobId: string;
-  shots: Array<{line?:unknown;shot_index:number;width?:number;height?:number;inline_block?:number}>;
+  shots: Array<{line?:unknown;shot_index:number;width?:number;height?:number;inline_block?:number;waitBody?:string}>;
+  parked?: boolean;
   completed: Map<number,string>;
   /** A streaming-tag block: its slot turns into a pink (tap to retry) slot when no image came. */
   retry?: { tagged: TaggerResult | null; raw: string; line: number; characterId: string; chatId: string; body: string };
@@ -351,6 +352,11 @@ export async function writeLineGroupSlots(target: ReturnType<typeof jobChatTarge
     for(const shot of batch.shots) {
       const cardId=batch.completed.get(shot.shot_index);
       let token=spinnerToken(batch.jobId,shot.shot_index,shot.width,shot.height);
+      if(batch.parked && shot.waitBody) {
+        const bracket=inlineBracket(getConfig().card.stream_tag_bracket);
+        const id='inxw'+(shot.shot_index+1);
+        token=inlineTag(bracket,id)+shot.waitBody+inlineTag(bracket,'/'+id);
+      }
       if(cardId) {
         const asset=await imageAssetRef(cardId);if(!asset?.path)throw new Error('Shot asset missing');
         token=bakeTokenForCard(cardId,asset.name,await dimensionsForCard(cardId) || bakeDimensions(shot.width,shot.height));
