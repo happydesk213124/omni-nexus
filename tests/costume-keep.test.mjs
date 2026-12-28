@@ -4,7 +4,7 @@ import { build } from 'esbuild';
 
 // The tagger never rewrites a saved costume by drawing in it. Clothes on a shot are that picture's.
 const bundle = await build({
-  stdin: { contents: `export {replaceCharacters,listCharacters,mergeRosterFromTagged} from './src/services/characters';
+  stdin: { contents: `export {replaceCharacters,listCharacters,mergeRosterFromTagged,upsertCharacter} from './src/services/characters';
 export {getConfig} from './src/services/context';
 export {registerInlineCast} from './src/services/inline-cast';
 export {characterPrompt} from './src/services/character-prompt';
@@ -35,6 +35,69 @@ const saved = async name => {
   return costume && [costume.attire, costume.bottoms, costume.accessories];
 };
 const untouched = [MAID.attire, MAID.bottoms, MAID.accessories];
+
+test('catalog labels follow names, bare numbers follow slots, unknown names survive stale indexes', async()=>{
+  const [hana]=await api.listCharacters('a');
+  assert.equal(api.resolveCostumeWear(hana,'maid[0]').name,'maid');
+  assert.equal(api.resolveCostumeWear(hana,'0').name,'default');
+  await merge({new_costumes:[{name:'Hana',costumes:[{name:'maid[0]',attire:'red dress'},{name:'winter[1]',attire:'coat'}]}]});
+  assert.deepEqual(await saved('maid'),untouched);
+  const [after]=await api.listCharacters('a');
+  assert.deepEqual(after.costumes.map(c=>c.name),['default','maid','winter']);
+  assert.equal(api.resolveCostumeWear(after,'winter[1]').attire,'coat');
+});
+
+test('manual saves keep equal notes, even when another field alone changes',async()=>{
+  const [hana]=await api.listCharacters('a');
+  const costumes=[...hana.costumes,{name:'ski',note:'winter',attire:'ski suit'},{name:'skate',note:'winter',attire:'skating dress'},{name:'copy',note:'winter',attire:'ski suit'}];
+  await api.upsertCharacter('a',{id:hana.id,name:'Hana',costumes,active_costume:3});
+  await api.upsertCharacter('a',{id:hana.id,name:'Hana',age:'27'});
+  const [after]=await api.listCharacters('a');
+  assert.deepEqual(after.costumes.map(c=>c.name),['default','maid','ski','skate','copy']);
+  assert.equal(after.active_costume,3);
+});
+
+test('a new design keeps the original name for references and reuses its unique suffix on retries',async()=>{
+  for(const lite of [false,true]){
+    api.getConfig().card.lite_mode=lite;
+    const shot={name:'Hana',costume:'maid'};
+    await merge({new_costumes:[{name:'Hana',costumes:[{name:'maid',attire:'red dress',note:'festival dress'}]}]},[shot]);
+    assert.equal(shot.costume,'maid_2');
+    assert.deepEqual(await saved('maid'),untouched);
+    assert.equal((await saved('maid_2'))[0],'red dress');
+    assert.equal((await api.listCharacters('a'))[0].costumes.length,3);
+  }
+  api.getConfig().card.lite_mode=false;
+});
+
+test('a distinct recurring extra keeps their own default and references without overwriting the first person',async()=>{
+  const base={name:'Merchant',appearance:'old man, bald',attire:'brown robe',hair_color:'grey hair',eye_color:'green eyes'};
+  await api.replaceCharacters('a',[{...base,id:'merchant'}],{prune:true});
+  for(let i=0;i<2;i++){
+    const shot={name:'Merchant',costume:'work'};
+    await merge({new_characters:[{name:'Merchant',appearance:'young man',hair_color:'blonde hair',eye_color:'blue eyes',attire:'red shirt',
+      costumes:[{name:'work',hair_color:'[base]',attire:'[base], apron'}]}]},[shot]);
+    const [row]=await api.listCharacters('a');
+    assert.equal(row.hair_color,base.hair_color);
+    assert.equal(row.costumes.length,3);
+    const work=api.resolveCostumeWear(row,shot.costume);
+    assert.equal(work.hair_color,'blonde hair');
+    assert.equal(work.attire,'red shirt, apron');
+  }
+  await merge({new_characters:[{name:'Merchant',hair_style:'short hair'}]});
+  assert.equal((await api.listCharacters('a'))[0].costumes.length,3);
+});
+
+test('same original tag allows a distinct design and identical repeats reuse it',async()=>{
+  const work_tag='hana_(winter)';
+  for(const [name,attire] of [['ski','ski suit'],['skate','skating dress'],['another','ski suit']]){
+    const shot={name:'Hana',costume:name};
+    await merge({new_costumes:[{name:'Hana',costumes:[{name,work_tag,attire}]}]},[shot]);
+    if(name==='another')assert.equal(shot.costume,'ski');
+  }
+  const [row]=await api.listCharacters('a');
+  assert.deepEqual(row.costumes.filter(c=>c.work_tag===work_tag).map(c=>c.name),['ski','skate']);
+});
 
 test('clothes written on a shot leave the saved costume as it is, however the shot picks it', async () => {
   for (const costume of ['maid', 'Maid', 'maid[1]', '1', 1, { name: 'maid', attire: 'bikini' }]) {
@@ -164,4 +227,10 @@ test('a new outfit keeps its own underwear and leaves the character default inta
     assert.equal(next.costumes.find(c => c.name === 'work').underwear_top, 'blue bra');
     assert.ok(!next.costumes.find(c => c.name === 'run').underwear_top);
   } finally { card.underwear_enabled = false; }
+});
+test('initial creation preserves two different designs even with identical labels and notes',async()=>{
+  await merge({new_characters:[{name:'Cora',appearance:'girl',attire:'white shirt',
+    costumes:['blue dress','red dress','red dress'].map(attire=>({name:'party',note:'prom',attire}))}]});
+  const row=(await api.listCharacters('a')).find(c=>c.name==='Cora');
+  assert.deepEqual(row.costumes.map(c=>[c.name,c.attire]),[['default','white shirt'],['party','blue dress'],['party_2','red dress']]);
 });

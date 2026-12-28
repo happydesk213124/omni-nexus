@@ -27,9 +27,13 @@ export function autoOutfits(session:string,bot:string,uw:boolean){
     if(!original||!incoming.length)return incoming;
     const tag=slug(original.replace(/^[\d.]+::|::$/g,'').replace(/\\([()])/g,'$1'));
     const existing=new Map(saved.map(c=>[costumeKey(c.name),c]));
-    const fresh=incoming.filter(c=>!existing.has(costumeKey(c.name))&&costumeKey(c.name)!=='default');
-    // A repeated streaming block must not replace a linked outfit with a fresh guess.
-    const keep=incoming.filter(c=>!existing.get(costumeKey(c.name))?.work_tag);
+    // A second design can share the same source tag. Compare designs after
+    // linking, preserving the concrete garments the model provided.
+    const keep=incoming.map(c=>{
+      const tag=existing.get(costumeKey(c.name))?.work_tag;
+      return tag && !c.work_tag ? {...c,work_tag:tag} : c;
+    });
+    const fresh=keep.filter(c=>!existing.has(costumeKey(c.name))&&costumeKey(c.name)!=='default');
     if(!tag||!fresh.length)return keep;
     try{
       scope??=useAutoWorks().then(on=>on?originalWorks(session,bot):[]);
@@ -46,7 +50,7 @@ export function autoOutfits(session:string,bot:string,uw:boolean){
         if(existing.has(costumeKey(row.name)))return [row];
         const p=matchWorkOutfit(row,choices,uw);
         if(!p)return [row];
-        if(used.has(p[0]))return [];
+        if(used.has(p[0]))return [{...row,work_tag:p[0]}];
         used.add(p[0]);
         return [linkWorkOutfit(row,p,uw)];
       });

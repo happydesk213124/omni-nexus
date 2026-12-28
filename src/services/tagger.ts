@@ -541,7 +541,7 @@ function costumeHowTo(underwear: boolean): string {
     'characters[].costume is a string: existing bare name, index string or catalog name[index]; omit only to keep the previous set. Reuse matching catalog clothes, never register them again.',
     'A costume note may start with its owner\'s full name. Compare that name with the person in the story to pick the right costume (default included); keep characters[].name as the exact supplied roster name (no renaming, no owner aliases).',
     'New outfit/transformation: new_costumes=[{name:"exact character name",costumes:[{name:"bare variant id",note:"what the outfit is, not when/where",...lookFields}]}], worn via characters[].costume. Never name a set default0/maid1/name[index].',
-    'Index 0 (default) is the base look: never register a base/default/normal/usual look again, nor a set whose note matches a catalog one (wear that by name). Only a genuinely different outfit or form is new.',
+    'Index 0 (default) is the base look. Wear existing sets by name. Give genuinely different outfits or forms distinct names, even if their descriptions match.',
     costumeRegistration(underwear),
     'Avoid self/circular links. Identity/name/aliases/original/gender stay common; never overwrite default.',
     'Shot overrides are temporary. Replace clothing with the new tags alone. On a shot, [base] keeps the currently worn item.',

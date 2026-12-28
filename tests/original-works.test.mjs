@@ -523,6 +523,9 @@ if(process.env.OMNI_PACKS_DIR)test('device-only remote packs, incomplete downloa
     assert.equal(api.resolveCostumeWear(owner,'halloween').original,'sameko saba (halloween)');
     assert.match(api.composeCharacterCaptionTags(owner,{costume:'할로윈'},{}),/sameko saba \(halloween\)/);
     assert.match(api.liteRoster([owner],{costume:true}),/sameko saba \(halloween\)/);
+    for (let i=0;i<2;i++) await add([{name:'halloween',attire:'blue dress'}]);
+    const updated=(await api.listCharacters('b')).find(r=>r.name===name);
+    assert.deepEqual(updated.costumes.filter(row=>row.work_tag===owner.costumes[2].work_tag).map(row=>row.attire),['orange cape','blue dress']);
     assert.equal(calls.length,beforeCostumes);
     await api.setAutoWorks(false);
     await add([{name:'fish',attire:'fish shirt'}]);

@@ -11,10 +11,11 @@ import { hideJobControls } from './wait-controls';
 import { registerStreamJob, streamJob, closeStreamJob, cancelStreamJob, streamOwnsMessage, runStreamImageTask } from './stream-jobs';
 export { commitStreamOutput } from './stream-jobs';
 import { resolveCostumeWear, reuseCreatedCostumePicks } from '../domain/character/costume';
+import { applyOutfitChoices, type OutfitChoice } from '../domain/character/generated-outfits';
 import { writeJobSpinners, finishJobSpinners, writeWaitImage, writeWaitImages } from './chat-bake';
 import { dropInlineWait, dropInlineWaits, putInlineWaits } from '../storage/inline-wait-store';
 import { keepWaitPicture, lookupWaitPicture } from './wait-pictures';
-import { earlierRosterWrites, outfitsFromRequest, recordStreamBlock, rosterWritten, streamLocation, streamOutfitsBefore, streamReplyOutfitsToSave } from './stream-continuity';
+import { earlierRosterWrites, outfitsFromRequest, recordStreamBlock, replyOutfitChoices, rosterWritten, streamLocation, streamOutfitsBefore, streamReplyOutfitsToSave } from './stream-continuity';
 import { risuHost } from '../core/host';
 /**
  * The generation job engine.
@@ -1217,10 +1218,11 @@ async function runJob(jobId: string, paid: Awaited<ReturnType<typeof lookupWaitP
     // A streaming block reads the roster after the reply's earlier blocks wrote theirs:
     // someone block 1 registered is then known by name in block 2, even when both close at once.
     if (!slots && inlineBlock !== null) await earlierRosterWrites(request);
+    const outfitChoices: OutfitChoice[] = [];
     let roster = await mergeRosterFromTagged({
       sessionId, noteSessionId,
       tagged,
-      shotChars: allChars,
+      shotChars: allChars, outfitChoices,
       unifiedSessionId,
       characterId,
       sourceSessionIds,
@@ -1240,7 +1242,23 @@ async function runJob(jobId: string, paid: Awaited<ReturnType<typeof lookupWaitP
         if (await cancelJobIfStale(jobId)) return;
       }
     }
-    if (!slots && inlineBlock !== null) rosterWritten(request);
+    const choices = replyOutfitChoices(request,outfitChoices);
+    const updateChoices = (shot: TaggedShot) => {
+      if (!choices.length) return;
+      applyOutfitChoices(shot.characters || [], choices);
+      const page = shot.comic_page as Partial<import('../domain/comic/page').ComicPage> | undefined;
+      if (Array.isArray(page?.slots)) applyOutfitChoices(page.slots,choices);
+      if (Array.isArray(page?.cuts)) for (const cut of page.cuts) {
+        if (Array.isArray(cut?.characters)) applyOutfitChoices(cut.characters,choices);
+      }
+    };
+    if (!slots && inlineBlock !== null) {
+      if (choices.length) {
+        shots.forEach(updateChoices);
+        recordStreamBlock(request, {...tagged, scenes:[{shots}]});
+      }
+      rosterWritten(request);
+    }
     roster = rosterWithSessionOutfits(roster, await getSessionAuthorNote(noteSessionId));
     // 폴더 공통 태그: joined here, on the copy every shot of this job resolves its people from (never saved back).
     roster = rosterWithFolderLooksNow(roster, characterId);
@@ -1308,6 +1326,7 @@ async function runJob(jobId: string, paid: Awaited<ReturnType<typeof lookupWaitP
         shots,
       })),
     );
+    shots.forEach(updateChoices);
     reuseCreatedCostumePicks(shots, collectCostumePairs({new_costumes: tagged.new_costumes, new_characters: tagged.new_characters, shots}), roster);
     applyCostumeContinuityToShots(shots, (name) => {
       const stated = priorCostume.size ? priorCostume.get(priorKey(name)) : undefined;
@@ -1403,6 +1422,7 @@ async function runJob(jobId: string, paid: Awaited<ReturnType<typeof lookupWaitP
           chatSessionId: noteSessionId,
           signal: llmController.signal,
         });
+        for (const idx of assigned) updateChoices(shots[idx]!);
         sessionLocation = applyLocationContinuityToShots(shots, sessionLocation);
         if ((!deferred || deferred.committed) && await savesSessionState()) await persistSessionLocation(noteSessionId, locationToSave());
         for (const idx of assigned) ready.add(idx);

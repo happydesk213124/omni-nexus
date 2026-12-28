@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 
-const built = await build({ stdin: { contents: `export * from './src/domain/character/save-costumes';`, resolveDir: process.cwd() }, bundle: true, write: false, format: 'esm' });
+const built = await build({ stdin: { contents: `export * from './src/domain/character/save-record';export * from './src/domain/character/generated-outfits';`, resolveDir: process.cwd() }, bundle: true, write: false, format: 'esm' });
 const api = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
 
 // The list from a real roster: one person merged again and again.
@@ -19,22 +19,26 @@ const messy = [
   costume('붉은래그_default', '붉은래그 · 기본 외형·의상'),
 ];
 
-test('costumes that say the same thing become one; another form stays; the active costume follows', () => {
-  const { costumes, active_costume } = api.collapseSameCostumes(messy, '래그', 13);
-  assert.deepEqual(costumes.map(c => c.name), ['default', 'hostage', 'bomb_hostage', 'Lag_default', '붉은래그_default'],
-    '래그\'s own name is not part of the description; Lag and 붉은래그 are other forms and stay, once each');
-  assert.equal(active_costume, 1, '래그_hostage was being worn: it is hostage now');
-  assert.equal(api.collapseSameCostumes(messy, '래그', 0).active_costume, 0, 'the default never moves');
-  assert.equal(api.collapseSameCostumes(messy, '래그', 8).active_costume, 3, 'a Lag_default_N is Lag_default now');
-  const plain = [costume('default', ''), costume('swim', ''), costume('beach', '')];
-  assert.equal(api.collapseSameCostumes(plain, '래그').costumes.length, 3, 'costumes with no description are never merged');
+test('a manual save keeps legacy descriptions, active positions, numeric references and blank notes',()=>{
+  const costumes=[...messy,costume('extra',''),{...costume('borrowed',''),attire:'[13], scarf'}];
+  const names=costumes.map(c=>c.name);
+  for (const active_costume of [0,8,13,17]) {
+    const row={id:'lag',name:'래그',costumes,active_costume};
+    const {saved}=api.prepareCharacterUpsert('a',{id:'lag',name:'래그',age:'25'},[row],42);
+    assert.deepEqual(saved.costumes.map(c=>c.name),names);
+    assert.equal(saved.active_costume,active_costume);
+    assert.equal(saved.costumes.at(-1).attire,'[13], scarf');
+  }
 });
 
-test('merging the same person again adds no default copy', () => {
-  const survivor = { name: '래그', costumes: messy.slice(0, 4) };
-  const donor = { name: 'Lag', costumes: [{ name: 'default', note: '', attire: 'slightly different shirt', accessories: '' }] };
-  const out = api.appendDuplicateCostumes(survivor, [donor]);
-  assert.equal(out.length, 4, 'Lag · 기본 외형·의상 is there already, whatever its tags');
-  const other = api.appendDuplicateCostumes(survivor, [{ name: '붉은래그', costumes: [{ name: 'default', note: '', attire: 'red', accessories: '' }] }]);
-  assert.deepEqual(other.slice(4).map(c => c.note), ['붉은래그 · 기본 외형·의상'], 'a different form is still added');
+test('a repeated form is reused by actual looks and a different look keeps its own name',()=>{
+  const live={name:'래그',costumes:messy.slice(0,4)};
+  const variants=[{name:'default',note:'',attire:'red dress',accessories:''}];
+  const incoming=api.namesakeOutfits({name:'Lag',attire:'red dress'},variants);
+  const choices=[];
+  const costumes=api.appendGeneratedCostumes(live,incoming,choices,'Lag');
+  assert.equal(costumes.length,5);
+  assert.equal(costumes[4].name,'Lag_default_2');
+  assert.equal(api.appendGeneratedCostumes({...live,costumes},incoming,choices,'Lag'),null);
+  assert.equal(choices[1].to,'Lag_default_2');
 });

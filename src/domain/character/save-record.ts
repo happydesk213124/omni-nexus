@@ -4,7 +4,7 @@ import { normalizeGender, type CharacterInput } from './identity';
 import { foldCharacterUpsert, normalizeCharacterRecord } from './roster';
 import { syncGenderIntoAppearance, parseWearState, wearLocked } from './tags';
 import { characterRefUse, COSTUME_FIELDS, costumeKey, costumeRefUse, ensureCostumes, promoteCostumeToDefault, syncActiveCostumeFromWear } from './costume';
-import { collapseSameCostumes, costumeOwnerName, describeCharacterCostumes } from './save-costumes';
+import { costumeOwnerName, describeCharacterCostumes } from './save-costumes';
 import { mergedGivenNames } from './save-identity';
 import { sanitizeHash } from './char-ref-store';
 import { sanitizeCastId } from '../gallery/cast-ids';
@@ -121,11 +121,9 @@ export function prepareCharacterUpsert(
     }
     const described = describeCharacterCostumes({ ...rec, costumes }, Boolean(sameRow),
       sameRow ? costumeOwnerName(sameRow) : '');
-    const collapsed = opts.preserveWardrobe && sameRow
-      ? { costumes: described, active_costume }
-      : collapseSameCostumes(described, costumeOwnerName(rec), active_costume);
-    rec.costumes = collapsed.costumes;
-    rec.active_costume = collapsed.active_costume;
+    // A description is display text. Even identical captions can belong to separate saved outfits.
+    rec.costumes = described;
+    rec.active_costume = active_costume;
     // A costume's picture and its reference choice ride every save like the hashes: a form that never sends them
     // (the 1.x tab, the tagger) keeps what the stored costume of that name has.
     for (const costume of rec.costumes) {

@@ -7,7 +7,8 @@ import { rememberReplyPlace } from '../storage/viewer-places';
 import { flushShotAssets } from '../storage/shot-character';
 import { holdBotScope } from '../storage/current-bot';
 import { mergeRosterFromTagged } from './characters';
-import { recordStreamBlock, rosterWritten } from './stream-continuity';
+import { recordStreamBlock, replyOutfitChoices, rosterWritten } from './stream-continuity';
+import type { OutfitChoice } from '../domain/character/generated-outfits';
 import { refreshCostumeNames } from './costume-names';
 import { ttsBotScope } from '../storage/tts-roster';
 
@@ -42,12 +43,14 @@ export async function registerInlineCast(body: Record<string, unknown>): Promise
   const release = holdBotScope(sessionId);
   try {
     if (people.length || costumes.length) {
+      const outfitChoices: OutfitChoice[] = [];
       await mergeRosterFromTagged({
         sessionId, noteSessionId: `risu_${sessionIdHash(`${characterId}|${chatId}`)}`, tagged: { new_characters: people, ...(costumes.length ? { new_costumes: costumes } : {}), scenes: [] }, shotChars: [],
         unifiedSessionId: sessionId, characterId, sourceSessionIds: [],
         // Never a character write mid-reply: it goes out with the reply's bake, or after the reply ends.
-        bufferWrites: true,
+        bufferWrites: true, outfitChoices,
       });
+      replyOutfitChoices(request, outfitChoices);
       flushWhenReplyEnds();
       // The buffered rows are what the roster reads: the names a cue may wear are read again now, not in 30 s.
       if (costumes.length) void refreshCostumeNames(characterId, ttsBotScope(characterId), true);

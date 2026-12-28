@@ -1991,3 +1991,24 @@ for(const lite of [false,true])test('positions: two images and a final single, c
   if(lite)for(const s of slots)assert.ok(stored.includes('inxw'+s.n) && stored.includes('flowers '+s.n),stored);
   else assert.equal((stored.match(/@inray::/g)||[]).length,3,stored);
 });
+test('a costume added in the cast block stays selected through later streaming pictures',{timeout:15000},async()=>{
+  const f=await fixture();
+  Object.assign(f.api.getConfig().card,{stream_inline_tags:true,costume:true,stream_fill_looks:false});
+  await f.api.upsertCharacter('c',{name:'Hana',appearance:'girl, black hair',gender:'girl',attire:'white shirt',
+    costumes:[{name:'default',attire:'white shirt'},{name:'school',attire:'blue uniform'}]});
+  await f.api.registerInlineCast({...f.request,new_costumes:[{name:'Hana',costumes:[{name:'school',attire:'red dress'}]}]});
+  const ids=[];
+  for(const costume of ['school','school','school[1]']){
+    const tagged={scenes:[{place:'park',shots:[{aspect:'portrait',line:1,paragraph:0,characters:[{name:'Hana',costume,action:'standing'}]}]}]};
+    ids.push((await f.api.createJob({...f.request,assistant_text:'First narrative paragraph long enough for generating images.',
+      stream_line_start:1,stream_line_end:1,inline_block:ids.length+1,inline_tagged:tagged})).job_id);
+  }
+  for(const id of ids)await f.wait(id,j=>j.progress.phase==='waiting_output');
+  const captions=f.host.naiRequests.filter(r=>r.kind==='generate').map(r=>JSON.stringify(r.body.parameters?.v4_prompt?.caption?.char_captions ?? r.body));
+  assert.equal(captions.length,3);
+  assert.match(captions[0],/red dress/);
+  assert.match(captions[1],/red dress/);
+  assert.match(captions[2],/blue uniform/);
+  await f.commit(ids[0],{job_ids:ids});
+  for(const id of ids)await f.wait(id,j=>j.state==='done');
+});

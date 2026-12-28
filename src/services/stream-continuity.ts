@@ -4,6 +4,7 @@ import type { JobRequest, TaggerResult } from '../core/types';
 import { cleanText } from '../core/util/text';
 import { parseWearState, type WearState } from '../domain/character/wear-state';
 import { costumePickReadable } from '../domain/character/costume';
+import type { OutfitChoice } from '../domain/character/generated-outfits';
 import { comicSlotToCharacter, readComicPageFromShot } from '../domain/comic/page';
 import { cleanLocationTags } from '../domain/tagging/location';
 
@@ -21,7 +22,7 @@ import { cleanLocationTags } from '../domain/tagging/location';
 export interface StreamOutfit { name: string; state?: string[]; wear?: WearState; underwear?: string; costume?: unknown }
 /** A block's roster write: later blocks read the roster only once it is done. */
 type Gate = { creates: boolean; done: Promise<void>; open: () => void };
-type Reply = { blocks: Map<number, StreamOutfit[]>; places: Map<number, string>; scenes: Map<number,string>; gates: Map<number, Gate>; saved: string };
+type Reply = { blocks: Map<number, StreamOutfit[]>; choices: Map<number,OutfitChoice[]>; places: Map<number, string>; scenes: Map<number,string>; gates: Map<number, Gate>; saved: string };
 const replies = new Map<string, Reply>();
 /** Replies kept: a regenerated reply has a new stream id, so old ones only age out. */
 const KEEP = 16;
@@ -65,7 +66,7 @@ export function recordStreamBlock(request: Partial<JobRequest>, tagged?: TaggerR
   if (!key) return;
   let reply = replies.get(key);
   if (!reply) {
-    reply = { blocks: new Map(), places: new Map(), scenes:new Map(), gates: new Map(), saved: '' };
+    reply = { blocks: new Map(), choices:new Map(), places: new Map(), scenes:new Map(), gates: new Map(), saved: '' };
     replies.set(key, reply);
     while (replies.size > KEEP) replies.delete(replies.keys().next().value!);
   }
@@ -103,6 +104,15 @@ export async function earlierRosterWrites(request: Partial<JobRequest>, limitMs 
 /** This block's roster write is done (or the job ended without one). Safe to call twice. */
 export function rosterWritten(request: Partial<JobRequest>): void {
   replies.get(replyKey(request))?.gates.get(request.inline_block!)?.open();
+}
+
+/** A later block may still use the name the model gave a variant in the opening cast. */
+export function replyOutfitChoices(request: Partial<JobRequest>, added: OutfitChoice[]): OutfitChoice[] {
+  const reply = replies.get(replyKey(request));
+  if (!reply) return added;
+  if (added.length) reply.choices.set(request.inline_block!,added);
+  return [...reply.choices].filter(([block])=>block<=request.inline_block!)
+    .sort(([a],[b])=>a-b).flatMap(([,choices])=>choices);
 }
 
 /** The last location the reply's blocks state, before block N or (no N) in all of it; '' when none does. */

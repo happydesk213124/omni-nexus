@@ -3,7 +3,8 @@ import { syncGenderIntoAppearance } from '../domain/character/tags';
 import { activeRoster, mergeSessionAndGlobalRoster } from '../domain/character/roster';
 import { readCharacterRoster, mutateCharacterRoster } from '../storage/character-roster';
 import { missingNameParts, registrationMatch, savedNameMatcher, selectPersona } from '../domain/character/save-identity';
-import { appendGeneratedCostumes, describeCharacterCostumes } from '../domain/character/save-costumes';
+import { describeCharacterCostumes } from '../domain/character/save-costumes';
+import { appendGeneratedCostumes, applyOutfitChoices, distinctPerson, initialOutfits, namesakeOutfits, type OutfitChoice } from '../domain/character/generated-outfits';
 import { characterRefUse } from '../domain/character/costume';
 /**
  * Bot-owned character rosters. Storage resolves chat aliases to one disabled
@@ -18,7 +19,7 @@ import { compactAssetKey } from '../domain/nai-meta/match.ts';
 import type { ApiResult, CharacterRecord, ShotCharacter, TaggerResult } from '../core/types';
 import { cleanText, joinTags, normalizeAlias, parseAliasList, writeSessionId } from '../core/util/text';
 import { characterMatchesIdentity, inferGenderFromExactTags, normalizeGender, ASSET_LOOKS_PRIORITY } from '../domain/character/identity';
-import type { CharacterInput } from '../domain/character/identity';
+import type { CharacterInput, MigratedCharacter } from '../domain/character/identity';
 import {
   characterTriggers,
   matchCharactersInText,
@@ -40,7 +41,7 @@ import {
   ensureCostumes,
   mergeCostumeLists,
   resolveCostumeIndex,
-  unsavedCostumes,
+  isCatalogPick,
   type CostumePair,
 } from '../domain/character/costume';
 import { sanitizeHash } from '../domain/character/char-ref-store';
@@ -64,6 +65,7 @@ export interface ReplaceOptions {
 
 /** Mirrors the `_runJob` call site: the tagger's own arguments, in order. */
 export interface MergeRosterArgs {
+  outfitChoices?: OutfitChoice[];
   noteSessionId?: string;
   sessionId: string;
   /** Mutated in place: `new_characters` is rewritten with the shot-derived additions. */
@@ -678,6 +680,8 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
     return clean;
   });
   const savedCostumeOwners = new Set<string>();
+  const namesakes = new Map<string, MigratedCharacter>();
+  const choices = args.outfitChoices ?? [];
   const owners = new Map<string, CharacterRecord | null>();
   const covered = new Set(newList.map((raw) => normalizeAlias(raw?.name)));
   for (const row of activeRoster(poolForMatch())) {
@@ -762,6 +766,10 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
         if (normalizeAlias(shot.name) === key) shot.name = existing.name;
       }
     }
+    if (existing && characterHasAppearance(existing) && distinctPerson(existing, rec)) {
+      namesakes.set(key, rec);
+      continue;
+    }
     const sizes = existing ? fillSizeSlots(existing, raw) : {};
     if (existing && characterHasAppearance(existing)) {
       // Do not turn a second guess about the same person's looks into a new default outfit.
@@ -774,7 +782,7 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
     }
     if (!existing && raw.costumes?.length) {
       const outfits = collectCostumePairs({new_characters:[raw]})[0]?.costumes ?? [];
-      raw.costumes = rec.costumes = linkOutfits ? await linkOutfits(rec.original, [], outfits) : outfits;
+      raw.costumes = rec.costumes = initialOutfits(linkOutfits ? await linkOutfits(rec.original, [], outfits) : outfits);
     }
     const newApp = cleanText(rec.appearance || '');
     const newAttire = cleanText(rec.attire || '');
@@ -850,7 +858,7 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
     if (made?.id) await fileNewCharacter(writeSessionId, writeSessionId === GLOBAL_SCOPE ? '' : characterId, made.id, wish).catch(() => undefined);
   }
 
-  const saveCostumes = async (pairs: CostumePair[]): Promise<void> => {
+  const saveCostumes = async (pairs: CostumePair[], fromShot = false): Promise<void> => {
     for (const pair of pairs) {
       const key = normalizeAlias(pair.name);
       const owner = owners.get(key);
@@ -860,10 +868,13 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
         : resolveCharacter(pair.name, activeRoster(roster));
       if (!existing) continue;
       const list = ensureCostumes(existing).costumes;
-      const outfits = uw ? pair.costumes : pair.costumes.map(c => ({...c, underwear_top:'', underwear_bottom:''}));
-      const pending = unsavedCostumes(list, outfits).filter(c => resolveCostumeIndex(list, c.name) < 0);
-      if (!pending.length) continue;
-      const incoming = linkOutfits ? await linkOutfits(existing.original,list,pending) : pending;
+      const donor = fromShot ? undefined : namesakes.get(key);
+      const pending = pair.costumes.filter(c => donor ||
+        ((!fromShot && !isCatalogPick(c)) || resolveCostumeIndex(list, c.name) < 0));
+      if (!uw) for (const c of pending) c.underwear_top = c.underwear_bottom = '';
+      if (!pending.length && !donor) continue;
+      const incoming = donor ? namesakeOutfits(donor, pending)
+        : linkOutfits ? await linkOutfits(existing.original,list,pending) : pending;
       if (!incoming.length) continue;
       const writeScope = existing.scope === GLOBAL_SCOPE ? GLOBAL_SCOPE : (existing.scope || writeSessionId);
       // Original-tag lookup can outlive another shot or a manual edit. Append to
@@ -871,7 +882,7 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
       await mutateCharacterRoster(writeScope, rows => {
         const live = rows.find(row => row.id === existing.id && !row.disabled);
         if (!live) return rows;
-        const costumes = appendGeneratedCostumes(live, incoming);
+        const costumes = appendGeneratedCostumes(live, incoming, choices, donor?.name);
         if (!costumes) return rows;
         const saved = { ...live, costumes, updated_at: Date.now() / 1000 };
         return rows.map(row => row === live ? saved : row);
@@ -880,18 +891,23 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
     }
   };
   const newCostumes = (tagged as { new_costumes?: unknown }).new_costumes;
-  await saveCostumes(collectCostumePairs({
+  const registrations = collectCostumePairs({
     new_costumes: newCostumes,
     // These designs were already snapshotted above. Re-merging by costume name
     // here would overwrite an existing named costume after preserving it.
     new_characters: tagged.new_characters?.filter(row => !savedCostumeOwners.has(cleanText(row.name))),
-  }));
+  });
+  for (const [key, donor] of namesakes) {
+    if (!registrations.some(pair => normalizeAlias(pair.name) === key)) registrations.push({name:donor.name,costumes:[]});
+  }
+  await saveCostumes(registrations);
+  applyOutfitChoices(shotChars, choices);
   // A shot wears a costume, it does not rewrite one: clothes written on a shot are for that picture, and only a costume
   // nobody has yet is registered from them. By pick, not by name: `maid[1]` and `1` are the saved one too.
   await saveCostumes(collectCostumePairs({ shots: [{ characters: (shotChars || []).filter(char => {
     const existing = resolveCharacter(cleanText(char.name, 200), roster);
     return !existing || resolveCostumeIndex(ensureCostumes(existing).costumes, char.costume) < 0;
-  }) }] }));
+  }) }] }), true);
 
   const seededRoster = await readRoster();
   await seedCharRefsFromLooks(seededRoster, characterId).catch((err) => {

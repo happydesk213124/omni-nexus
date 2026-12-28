@@ -117,7 +117,8 @@ export function ensureCostumes(
     const row = costumes[i]!;
     const originalName=costumeKey(row.name);
     const group=variants.get(originalName)||[];
-    const same=group.find(c=>lookKey(c.row)===lookKey(row) && (c.row.note||'')===(row.note||''));
+    // Old saves sometimes repeat slot zero. Named editor copies are independent even before editing.
+    const same=originalName==='default' && group.find(c=>lookKey(c.row)===lookKey(row) && (c.row.note||'')===(row.note||''));
     if (same) { moved[i] = same.index; if (i === originalActive) remapped = same.index; continue; }
     group.push({row,index:unique.length});variants.set(originalName,group);
     const name = row.name;
@@ -161,7 +162,7 @@ export function dedupeIdenticalCostumeTags(
   return { costumes: out.length === costumes.length ? out : remapCostumeLinks(costumes, out, moved), active_costume: moved[active] ?? 0 };
 }
 
-function costumeWearKey(row: CharacterCostume): string {
+export function costumeWearKey(row: CharacterCostume): string {
   const norm = (value: string) =>
     splitTagTokens(value).map((t) => t.toLowerCase()).sort().join('\0');
   // Two costumes alike in every tag but not in gender (before and after a transformation) are two costumes.
@@ -237,8 +238,7 @@ export function resolveCostumeIndex(
   if (pick == null || pick === '') return -1;
 
   if (pick && typeof pick === 'object' && !Array.isArray(pick)) {
-    const row = normalizeCostume(pick, 0);
-    return row ? resolveCostumeIndex(list, row.name) : -1;
+    return resolveCostumeIndex(list, (pick as CharacterCostume).name || normalizeCostume(pick, 0)?.name);
   }
 
   if (typeof pick === 'number' && Number.isFinite(pick)) {
@@ -251,14 +251,8 @@ export function resolveCostumeIndex(
 
   const bracket = text.match(/^(.*?)\[(\d+)\]\s*$/);
   if (bracket) {
-    const idx = Number(bracket[2]);
-    if (Number.isFinite(idx) && idx >= 0 && idx < list.length) return idx;
-    const byName = costumeKey(bracket[1]);
-    if (byName) {
-      const found = list.findIndex((c) => costumeKey(c.name) === byName);
-      if (found >= 0) return found;
-    }
-    return -1;
+    // Numbered names can outlive a reorder. Never borrow another outfit by a stale index.
+    return resolveCostumeIndex(list, bracket[1]!.trim() || Number(bracket[2]));
   }
 
   if (/^\d+$/.test(text)) {
@@ -338,9 +332,9 @@ function pushCostumeRows(buckets: Map<string, CostumePair>, charName: unknown, r
   const normalized: CharacterCostume[] = [];
   for (let i = 0; i < list.length; i += 1) {
     const raw = list[i] as CostumeInput | null;
-    // A catalog pick such as maid[1] must not be sanitized into a new outfit named maid1.
-    if (typeof raw?.name === 'string' && /\[\d+\]\s*$/.test(raw.name)) continue;
-    const row = normalizeCostume(raw, i);
+    const label = typeof raw?.name === 'string' && raw.name.trim().match(/^(.*?)\[(\d+)\]$/);
+    const row = normalizeCostume(label ? { ...raw, name: label[1]!.trim() || label[2] } : raw, i);
+    if (row && label) catalogPicks.add(row);
     if (row && raw && costumeKey(row.name) !== 'default') {
       // Only model-created outfits opt out of the legacy look-slot defaults.
       // Missing physical traits still follow the character's default appearance.
@@ -356,6 +350,10 @@ function pushCostumeRows(buckets: Map<string, CostumePair>, charName: unknown, r
   if (existing) existing.costumes.push(...normalized);
   else buckets.set(key, { name, costumes: normalized });
 }
+
+// Ephemeral provenance: a catalog pick uses the saved garment even when the shot adds temporary tags.
+const catalogPicks = new WeakSet<CharacterCostume>();
+export const isCatalogPick = (row: CharacterCostume): boolean => catalogPicks.has(row);
 
 /** Character + wardrobe rows from new_costumes, new_characters, and shot picks. */
 export function collectCostumePairs(input: {
