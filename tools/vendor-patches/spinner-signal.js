@@ -27,6 +27,8 @@ async function nxArmSignal(index, card){
     const scope=Number.isInteger(index)?[index,index-1].map(i=>'.risu-chat[data-chat-index="'+i+'"]'):['.risu-chat'];
     const rules=['.'+id+'{position:fixed!important;top:0;left:0;width:2px!important;height:2px!important;overflow:hidden!important;opacity:0!important;pointer-events:none!important;scroll-snap-type:y mandatory!important}',
       '.'+id+'>div{height:2px!important;display:block!important}.'+id+'>div:first-child{height:0!important}.'+id+'>div:nth-child(2){scroll-snap-align:start!important}'];
+    // A closed position or tag can appear before its job exists.
+    if(Number.isInteger(index))rules.push(scope.map(row=>row+' [data-inx-slot] [data-inray-actions]').join(',')+'{display:none!important}');
     for(let n=1;n<=Math.min(100,Math.max(10,Number(card.image_max)||1));n++){
       const slots=scope.map(row=>row+' [data-inx-slot="'+n+'"]').join(',');
       rules.push('body:has('+slots+') .'+id+'>div:first-child{height:'+(2+n*2)+'px!important}');

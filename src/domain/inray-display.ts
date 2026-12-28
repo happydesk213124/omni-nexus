@@ -246,9 +246,9 @@ export const WAIT_CENTER = '#ec4899';
 const pink = (out: string) => out.replace('stroke="#7132f5" stroke-width="10"', `stroke="${WAIT_CENTER}" stroke-width="22"`);
 export function waitDisplayRegexScript(scalePct: unknown = 100) {
   const out = pink(spinnerDisplayRegexScript(scalePct).out)
-    .replace('data-inlay-inline-shot="pending_$1" data-shot="$1" data-inray-spinner="$1" data-inray-preview-slot="$1" tabindex="-1"', 'data-inray-wait="$1" data-inray-preview-slot="wait_$1" role="button" tabindex="0" aria-label="이미지 대기 · 눌러서 생성"')
-    .replace('aria-label="이미지 슬롯 · 다시 생성 가능"', 'aria-label="이미지 대기 · 눌러서 생성"')
-    // 꾹 누르기 (wait-taps): a held finger must not select the slot or open the phone's image menu.
+    .replace('data-inlay-inline-shot="pending_$1" data-shot="$1" data-inray-spinner="$1" data-inray-preview-slot="$1" tabindex="-1"', 'data-inray-wait="$1" data-inray-preview-slot="wait_$1" role="group" aria-label="이미지 대기"')
+    .replace('aria-label="이미지 슬롯 · 다시 생성 가능"', 'aria-label="이미지 대기"')
+    // A swipe across the actions should scroll without selecting the label.
     .replace('style="position:relative;display:block;', 'style="position:relative;display:block;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;');
   return { comment: 'omni-wait-display', in: '\\[\\[@inraywait::([a-zA-Z0-9_-]{1,64})::([0-9]{1,6})::([0-9]{1,6})\\]\\]', out, type: 'editdisplay' as const, ableFlag: true, flag: 'g' };
 }
@@ -256,7 +256,7 @@ export function waitDisplayRegexScript(scalePct: unknown = 100) {
 /** `pending`: 「이미지 바로 생성」 is off, so a closed block is a waiting (pink) slot. */
 /**
  * A block is the pink slot from the start, whether or not 「이미지 바로 생성」 draws it
- * on its own: a double tap makes it (refused while the reply streams or its job runs),
+ * on its own: its buttons request one image or the whole reply (refused while the reply streams or its job runs),
  * and a streaming preview still paints into it by `data-inx-slot`. `_pending` is kept
  * for callers; both settings now draw the same.
  *
@@ -329,13 +329,23 @@ export function inlineShotRequestScript() {
     in: String.raw`${O}inx(\d{1,3})${C}[\s\S]{0,12000}?${O}\/inx\1${C}[ \t]*\n?`, out: '' };
 }
 
+// Keep the SVG in normal flow. The controls can disappear without resizing the reserved frame.
+function waitActions() {
+  const button = (action: 'one'|'all', label:string, icon:string) =>
+    '<button type="button" data-inray-make="'+action+'" data-inray-target="$1" style="display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px;box-sizing:border-box;min-height:0;width:100%;height:100%;padding:0;margin:0;border:0;border-radius:0;background:transparent;color:inherit;font:inherit;cursor:pointer;touch-action:manipulation">'+
+    '<span aria-hidden="true" style="font-size:1.6em;line-height:1;color:#ffac80">'+icon+'</span>'+label+'</button>';
+  return '<span data-inray-actions="" style="position:absolute;inset:0;display:grid;grid-template-rows:1fr 1fr;overflow:hidden;background:linear-gradient(#32232b,#1b171d 49.8%,#785044 50%,#211d20 50.2%,#15151c);color:#fff1e8;font-size:clamp(15px,3vw,23px);font-weight:700;line-height:1.25">'+
+    button('one','이 그림만 생성','▧')+button('all','이 답장 모두 생성','▦')+'</span>';
+}
+
 export function spinnerDisplayRegexScript(scalePct:unknown=100) {
   const frame=chatImageFrameStyle('$2','$3',scalePct);
-  const css=inrayDisplayOut(false,scalePct).split('</style>')[0]+'</style>';
+  const css=inrayDisplayOut(false,scalePct).split('</style>')[0]+
+    '[data-inray-make]:is(:hover,:focus-visible){background:#ff99552b!important}[data-inray-make]:active{background:#ff99554d!important}</style>';
   return {comment:'omni-spinner-display',in:'\\[\\[@inrayspinner::([a-zA-Z0-9_-]{1,256})::([0-9]{1,6})::([0-9]{1,6})\\]\\](?!\\s{0,128}\\[\\[@inray::)',out:css+
     '<br><div class="omni-spinner" data-inlay-inline-shot="pending_$1" data-shot="$1" data-inray-spinner="$1" data-inray-preview-slot="$1" tabindex="-1" style="position:relative;display:block;text-align:center;margin:10px auto;overflow:hidden;overflow-anchor:none;border-radius:10px;'+frame+'">'+
     '<svg x-inray-spinner-wheel="$1" viewBox="0 0 $2 $3" width="$2" height="$3" style="display:block;width:100%;height:auto;border-radius:10px;background:#101620" role="img" aria-label="이미지 슬롯 · 다시 생성 가능"><circle cx="50%" cy="50%" r="54" fill="none" stroke="#7132f5" stroke-width="10" stroke-dasharray="180 160"></circle></svg>'+
-    '</div><br>',type:'editdisplay' as const,ableFlag:true,flag:'g'};
+    waitActions()+'</div><br>',type:'editdisplay' as const,ableFlag:true,flag:'g'};
 }
 
 /** Pair first: the reserved spinner owns geometry after reload, too. */

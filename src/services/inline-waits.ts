@@ -12,6 +12,7 @@ import { messageControlsOf } from '../domain/message-controls';
 import { streamBlockBusy } from './stream-jobs';
 import { statedLocation, statedOutfits } from './stream-continuity';
 import { getConfig } from './context';
+import { hideBatchControls } from './wait-controls';
 import { createJob, getJob, jobRunning, spinnerJobRunning } from './jobs';
 import { holdChatNote, releaseChatNote } from '../storage/chat-session-store';
 import { holdShotAssets, releaseShotAssets } from '../storage/shot-character';
@@ -112,9 +113,9 @@ let bulk: BulkWaitProgress | null = null;
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
- * 분홍 칸 꾹 누르기: every pink slot of the message, from the one pressed down to the
+ * 이 답장 모두 생성: every pink slot of the message, from the one pressed down to the
  * last, then from the top. One at a time (NovelAI draws one image per key), each from
- * its own shot like a double tap. As in a tag job, each image is shown in its slot as
+ * its own stored shot. As in a tag job, each image is shown in its slot as
  * it comes and all are written in one message write at the end (one redraw, one
  * scroll hold); the last is not previewed first. A slot refused (made already, its
  * job running) is passed; a reply still streaming stops the run.
@@ -128,12 +129,14 @@ export async function generateAllInlineWaits(body: Record<string, unknown>, prog
   if (!ids.length) return fail('not_found', '이 메시지에는 분홍 칸이 없습니다.');
   const from = Math.max(0, ids.indexOf(cleanText(body.wait_id, 64)));
   const order = [...ids.slice(from), ...ids.slice(0, from)];
+  if (bulk) return fail('busy', '이미 여러 장을 만들고 있어요.');
   const state: BulkWaitProgress = bulk = { done: 0, total: order.length, made: 0 };
   const drawn: Array<{ waitId: string; cardId: string }> = [], jobs: string[] = [];
   // Like one tag job: the session note's changes and the shots' registration wait for
   // the run's one write and go out with it, not once per slot.
   const noteSid = chatNoteSessionId(body.session_id, body);
   holdChatNote(noteSid); holdShotAssets();
+  const restoreControls = hideBatchControls(body.message_index);
   void (async () => {
     try {
       for (const [i, id] of order.entries()) {
@@ -162,7 +165,7 @@ export async function generateAllInlineWaits(body: Record<string, unknown>, prog
       const left = new Set(after == null ? order : pinkSlotIds(after));
       state.made = order.filter(id => !left.has(id)).length;
     } catch (error) { state.stopped = String((error as Error)?.message || error); dbg('wait.bulk.fail', { message: state.stopped }, 'warn'); }
-    finally { releaseShotAssets(); releaseChatNote(noteSid); bulk = null; state.finished = true; progress({ ...state }); }
+    finally { restoreControls(); releaseShotAssets(); releaseChatNote(noteSid); bulk = null; state.finished = true; progress({ ...state }); }
   })();
   return { ok: true, total: order.length, ids: order };
 }

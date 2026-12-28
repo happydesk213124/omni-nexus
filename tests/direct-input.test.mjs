@@ -6,7 +6,9 @@ import {chromium} from 'playwright';
 
 test('SafeDOM direct input ignores blank clicks, survives replacement and isolates document-only hosts',async()=>{
   const built=await build({stdin:{contents:`import {installHostInput} from './src/services/host-input';
-    window.installHostInput=installHostInput;`,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'});
+    import {hideJobControls,hideBatchControls} from './src/services/wait-controls';
+    import {waitDisplayRegexScript} from './src/domain/inray-display';
+    Object.assign(window,{installHostInput,hideJobControls,hideBatchControls,waitDisplayRegexScript});`,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'});
   const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
   const errors=[];
   async function open(legacy=false,broken=false,shared=false,touch=false) {
@@ -30,6 +32,10 @@ test('SafeDOM direct input ignores blank clicks, survives replacement and isolat
         constructor(el){this.el=el;this.ids=new Map();}
         async createElement(tag){return new Safe(document.createElement(tag));}
         async matches(selector){stats.read++;return this.el.matches(selector);}
+        async setInnerHTML(value){this.el.innerHTML=value;}
+        async setTextContent(value){this.el.textContent=value;}
+        async appendChild(child){this.el.appendChild(child.el);}
+        async remove(){this.el.remove();}
         async getParent(){return this.el.parentElement?new Safe(this.el.parentElement):null;}
         async getOuterHTML(){stats.read++;return this.el.outerHTML;}
         async getBoundingClientRect(){stats.read++;return this.el.getBoundingClientRect();}
@@ -123,6 +129,53 @@ test('SafeDOM direct input ignores blank clicks, survives replacement and isolat
       await surface.evaluate(async()=>{await stop();await shutdown();});
       assert.equal(await surface.evaluate(()=>stats.active),0);
     }
+    const hover=await open(false,false,true);
+    await hover.evaluate(async()=>{
+      await stop();
+      const rows=document.getElementById('rows');
+      rows.innerHTML='<article class="risu-chat" data-chat-index="3"><button data-omnitts-kind="dialogue">A</button><button data-omnitts-kind="dialogue">B</button><p>text</p></article>';
+      for(const button of rows.querySelectorAll('button'))button.style='display:block;height:50px;width:100px';
+      window.stopTts=__OMNI_INPUT__.chat('[data-omnitts-kind]',async()=>async()=>{},undefined,{hover:n=>calls.push(n.el.innerText)});
+    });
+    await hover.waitForSelector('[x-omni-signal]',{state:'attached'});
+    await hover.waitForTimeout(350);
+    const counts=()=>hover.evaluate(()=>({...stats}));
+    const idle=await counts();
+    await hover.mouse.move(270,180);
+    await hover.mouse.move(15,125);
+    await hover.mouse.wheel(0,50);
+    await hover.waitForTimeout(120);
+    assert.deepEqual(await counts(),idle,'ordinary text and wheel do not cross the bridge');
+    for(const [i,y] of [25,75,25].entries()){
+      await hover.mouse.move(20,y);
+      await hover.waitForFunction(i=>calls.length>i,i);
+    }
+    await hover.mouse.move(220,110);
+    await hover.waitForTimeout(120);
+    assert.deepEqual(await hover.evaluate(()=>calls),['A','B','A'],'direct hover transitions play once each');
+    await hover.evaluate(async()=>{await stopTts();await shutdown();});
+    assert.equal(await hover.locator('[x-omni-signal]').count(),0);
+    assert.equal((await counts()).active,0);
+    const waits=await open(false,false,true);
+    await waits.evaluate(()=>{
+      const rule=waitDisplayRegexScript();
+      const slot='[[@inraywait::b1::832::1216]]'.replace(new RegExp(rule.in,'g'),rule.out);
+      document.querySelector('#rows').innerHTML=[3,2].map(i=>'<article class="risu-chat" data-chat-index="'+i+'">'+slot+'</article>').join('');
+      window.restore=hideJobControls('job',{inline_wait:'b1',message_index:3});
+    });
+    const frames=waits.locator('article [data-inray-actions]');
+    await frames.first().waitFor({state:'hidden'});
+    assert.equal(await frames.count(),2);
+    assert.ok(await frames.last().isVisible(),'other replies can have the same slot number');
+    await waits.evaluate(()=>restore());
+    await frames.first().waitFor({state:'visible'});
+    const one=await frames.first().locator('button').first().boundingBox();
+    const all=await frames.first().locator('button').last().boundingBox();
+    assert.ok(one.height>30 && Math.abs(one.height-all.height)<1 && Math.abs(one.y+one.height-all.y)<1);
+    await waits.evaluate(()=>{window.undo=hideBatchControls(3);});
+    await frames.first().waitFor({state:'hidden'});
+    await waits.evaluate(()=>undo());
+    await frames.first().waitFor({state:'visible'});
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });

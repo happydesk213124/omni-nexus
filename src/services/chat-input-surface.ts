@@ -1,3 +1,4 @@
+import { hoverSignal } from './chat-hover-signal';
 import { safeList } from '../core/util/safe-list';
 
 export type ChatPoint = {clientX:number; clientY:number; button?:number; buttons?:number; pointerId?:number; type?:string; nxDownAt?:number; nxHeld?:boolean};
@@ -129,7 +130,23 @@ export async function listenChatSurface(root:SafeElement,groups:Set<ChatTarget>,
   const cancel=()=>end({clientX:0,clientY:0,type:'pointercancel'});
   const sync=async()=>{
     const wanted=live && [...groups].some(g=>g.route?.hover);
-    if(wanted && !hoverStop)hoverStop=await listen(root,'pointerover',e=>dispatch('hover',{...e,type:'pointerover'}).catch(report),true);
+    if(wanted && !hoverStop){
+      const targets=[...groups].filter(g=>g.route?.hover);
+      const selector=(g:ChatTarget)=>typeof g.selector==='function'?g.selector():g.selector;
+      try{
+        hoverStop=await hoverSignal(root,targets.map(selector).join(','),listen,release,async(node,e)=>{
+          for(const group of targets){
+            if(live && groups.has(group) && await node.matches(selector(group))){
+              await group.route?.hover?.(node,e);
+              break;
+            }
+          }
+        });
+      }catch{
+        // Older webviews still need their original play-on-hover behavior.
+        hoverStop=await listen(root,'pointerover',e=>dispatch('hover',{...e,type:'pointerover'}).catch(report),true);
+      }
+    }
     if(!wanted && hoverStop){await hoverStop();hoverStop=undefined;}
     const needPress=live && [...groups].some(g=>g.route?.press && g.route.holdEnabled?.()!==false);
     if(needPress && !pressStops.length){

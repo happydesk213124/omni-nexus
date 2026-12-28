@@ -19,14 +19,14 @@
   function nxPreviewSelectors(key,row) {
     // Scoped to the message: a job/shot token, or a streaming-tag block not saved yet.
     const message='.risu-chat[data-chat-index="'+row.messageIndex+'"] ';
-    // A pink slot drawn by a tap or a long press shows its image before it is written.
+    // A pink slot drawn by a generation button shows its image before it is written.
     // A tag job's own slots are pink from the start, named by the same key.
     return ['[data-inray-spinner="'+key+'"]','[data-shot="'+key+'"]','[data-inray-wait="'+key+'"]',...(Number.isInteger(row.inlineSlot)?['[data-inx-slot="'+row.inlineSlot+'"]']:[]),...(row.waitSlot?['[data-inray-wait="'+row.waitSlot+'"]']:[])].map(selector=>message+selector);
   }
   function nxPreviewCss(key,row) {
     const slots=nxPreviewSelectors(key,row);
     // The frame keeps its size; the image fits inside it and the wheel hides.
-    return slots.join(',')+'{background:#101620 url("'+row.url+'") center/contain no-repeat!important}'+slots.map(s=>s+' svg').join(',')+'{opacity:0!important}';
+    return slots.join(',')+'{background:#101620 url("'+row.url+'") center/contain no-repeat!important}'+slots.map(s=>s+' svg').join(',')+'{opacity:0!important}'+slots.map(s=>s+' [data-inray-actions]').join(',')+'{display:none!important}';
   }
   async function nxDropPreview(key) {
     const rule=nxPreviewRules.get(key);if(!rule)return;

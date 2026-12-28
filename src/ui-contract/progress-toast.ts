@@ -72,7 +72,7 @@ export function progressToastView(job: ProgressToastJob, elapsedMs = 0) {
     if(phase==='streaming')detail+=' · 응답 출력 중';
     if(job.parked && !errors) {
       title=state==='done' ? '태그 완성 · 그림 대기' : '그림 태그 작성 중';
-      detail=state==='done' ? '분홍 칸을 두 번 눌러 그려요' : '태깅 '+tagged+'/'+batches+'묶음';
+      detail=state==='done' ? '대기 칸에서 한 장 또는 이 답장 모두를 그릴 수 있어요' : '태깅 '+tagged+'/'+batches+'묶음';
     }
     if(errors)detail+=` · ${errors}구간 실패`;
     // The image exists in the gallery; only its place in the reply was gone.

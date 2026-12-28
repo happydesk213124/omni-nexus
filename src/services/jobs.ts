@@ -7,6 +7,7 @@ import { imageDimensions } from '../domain/nai/image-output';
 import { bytesToDataUrlAsync, sniffImageMime } from '../core/util/bytes';
 import { analysisBody } from '../domain/prompt/message-body';
 import { streamLineRange, streamLineImageLimits } from '../domain/prompt/stream-lines';
+import { hideJobControls } from './wait-controls';
 import { registerStreamJob, streamJob, closeStreamJob, cancelStreamJob, streamOwnsMessage, runStreamImageTask } from './stream-jobs';
 export { commitStreamOutput } from './stream-jobs';
 import { resolveCostumeWear, reuseCreatedCostumePicks } from '../domain/character/costume';
@@ -697,6 +698,7 @@ export async function createJob(request: IncomingRequest): Promise<ApiResult> {
   }
   // Intentionally not awaited: the UI polls `getJob`, so createJob returns as
   // soon as the job is durable.
+  const restoreControls = hideJobControls(jobId, payload);
   runJob(jobId).catch(async (err: unknown) => {
     console.error('[Inlay Nexus] job crashed', jobId, err);
     try {
@@ -704,7 +706,7 @@ export async function createJob(request: IncomingRequest): Promise<ApiResult> {
     } catch {
       /* the job row is already gone */
     }
-  }).finally(() => releaseJobRuntime(jobId));
+  }).finally(() => { restoreControls(); releaseJobRuntime(jobId); });
   return { ok: true, accepted: true, job_id: jobId, session_id: sessionId, job_state: 'queued' };
 }
 
@@ -770,7 +772,7 @@ async function runJob(jobId: string): Promise<void> {
   const slots = request.stream_slots;
   const park = !!deferred && request.stream_park === true;
   const oneSlot = !slots && (inlineBlock !== null || !!inlineWait);
-  // 꾹 누르기 runs one slot after another and writes them all at its end (inline-waits).
+  // Batch generation runs one slot after another and writes them all at its end (inline-waits).
   const deferWait = !!inlineWait && request.inline_wait_defer === true;
   let inline = oneSlot && request.inline_tagged && typeof request.inline_tagged === 'object' ? request.inline_tagged : null;
   const inlineRaw = oneSlot && !inline && typeof request.inline_raw === 'string' ? request.inline_raw.slice(0, 12000) : '';
@@ -923,7 +925,7 @@ async function runJob(jobId: string): Promise<void> {
         const retry = { tagged: null, raw: inlineRaw, line: lineRange.end, characterId: String(request.character_id || ''), chatId: String(request.chat_id || ''), body: blockBody(null) };
         deferred?.lineAttachments?.plan(jobId, { jobId, shots: [{ shot_index: 0, line: lineRange.end, inline_block: inlineBlock, width: 832, height: 1216 }], completed: completedSpinnerCards, retry });
         deferred?.lineAttachments?.settle(jobId);
-        const failed = { cards: [], shot_count: 1, shot_done: 0, shot_failed: 1, progress: 100, phase: 'error', message: '블록 JSON을 고치지 못했습니다 · 분홍 칸을 누르면 다시 만듭니다', message_index: request.message_index ?? -1 };
+        const failed = { cards: [], shot_count: 1, shot_done: 0, shot_failed: 1, progress: 100, phase: 'error', message: '블록 JSON을 고치지 못했습니다 · 대기 칸에서 다시 생성할 수 있어요', message_index: request.message_index ?? -1 };
         if (deferred && !deferred.committed && !deferred.cancelled) { await setJob(jobId, 'generating', { ...failed, phase: 'waiting_output', message: '블록 고치기 실패 · 응답 완료 대기…' }); await deferred.ready; }
         if (await cancelJobIfStale(jobId)) return;
         if (deferred?.committed) await deferred.lineAttachments?.waitFinished().catch(err => dbg('job.group.bake.fail', { message: String(err) }, 'warn'));
@@ -1458,7 +1460,7 @@ async function runJob(jobId: string): Promise<void> {
       await deferred.ready;
       if (await cancelJobIfStale(jobId)) return;
       if(deferred.committed)await deferred.lineAttachments?.waitFinished();
-      await setJob(jobId,'done',{phase:'done',progress:100,cards:[],message:'그림 대기 · 두 번 눌러 생성',shot_count:shots.length,shot_done:0,message_index:request.message_index ?? -1});
+      await setJob(jobId,'done',{phase:'done',progress:100,cards:[],message:'그림 대기 · 한 장 또는 이 답장 모두 생성',shot_count:shots.length,shot_done:0,message_index:request.message_index ?? -1});
       jobSpan.end({message:'shots parked',cards:0});return;
     }
     if (deferred) deferred.attach = attach;
@@ -1975,7 +1977,7 @@ async function runJob(jobId: string): Promise<void> {
       progress: 100,
       phase: 'done',
       ...(deferred?.lineAttachments ? {line_group:deferred.lineAttachments.stats()} : {}),
-      message: `이미지 ${shots.length - failedShots.size}/${shots.length} 완료${failedShots.size ? ` · ${failedShots.size}장은 분홍 칸으로 남김(두 번 눌러 생성)` : ''}${upscaleWarnings.length ? ` · 업스케일 실패 ${upscaleWarnings.length}장 원본 저장` : ""}${downloadCount ? ` · 확대본 ${downloadCount}장 다운로드 요청 · 갤러리 ⋯에서 다시 받기` : ''}`,
+      message: `이미지 ${shots.length - failedShots.size}/${shots.length} 완료${failedShots.size ? ` · ${failedShots.size}장은 분홍 칸으로 남김` : ''}${upscaleWarnings.length ? ` · 업스케일 실패 ${upscaleWarnings.length}장 원본 저장` : ""}${downloadCount ? ` · 확대본 ${downloadCount}장 다운로드 요청 · 갤러리 ⋯에서 다시 받기` : ''}`,
       ...(upscaleWarnings.length ? { warnings:upscaleWarnings } : {}),
       // Done = no spinners. Leaving pending_inline here kept circles on finished bubbles.
     };
