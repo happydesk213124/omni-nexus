@@ -1109,7 +1109,6 @@ h2 .h2note { margin-left: 6px; font-style: normal; font-weight: 400; color: var(
   <nav class="rail" id="rail"></nav>
   <main id="main">
     <div class="top" id="top"></div>
-    <div class="og-tools"><button type="button" class="btn sm" data-og-start>튜토리얼</button></div>
     <div id="page"></div>
   </main>
 </div>
@@ -4462,7 +4461,7 @@ function draw() {
   }
   if (!$('#top').dataset.made) {
     $('#top').dataset.made = '1';
-    $('#top').innerHTML = `<button class="round back" data-go="home" aria-label="홈으로">${ic('back')}</button><h1></h1><label class="find">${ic('search', 18)}<input id="q" type="search" placeholder="설정 찾기"><button class="wipe" data-wipe aria-label="찾기 비우기">×</button></label><button class="round" data-sw="showSay" aria-label="설명 전부 보기">?</button><button class="round" data-act="설정 닫기" aria-label="설정 닫기">${ic('x', 18)}</button>`;
+    $('#top').innerHTML = `<button class="round back" data-go="home" aria-label="홈으로">${ic('back')}</button><h1></h1><label class="find">${ic('search', 18)}<input id="q" type="search" placeholder="설정 찾기"><button class="wipe" data-wipe aria-label="찾기 비우기">×</button></label><div class="og-tools"><button class="round" data-sw="showSay" aria-label="설명 전부 보기">?</button><button type="button" data-og-start>튜토리얼</button></div><button class="round" data-act="설정 닫기" aria-label="설정 닫기">${ic('x', 18)}</button>`;
   }
   $('#top .back').style.display = view.kind === 'home' ? 'none' : '';
   const heading = $('#top h1');
@@ -4513,7 +4512,7 @@ function jumpTo(key) {
 }
 function spy() {
   const bar = $('#jump'); if (!bar) return;
-  const line = $('#top').offsetHeight + $('.og-tools').offsetHeight + bar.offsetHeight + 24, main = $('#main');
+  const line = $('#top').offsetHeight + bar.offsetHeight + 24, main = $('#main');
   let now = bar.firstElementChild;
   for (const chip of bar.children) if (document.getElementById(chip.dataset.jump)?.getBoundingClientRect().top - main.getBoundingClientRect().top <= line) now = chip;
   if (main.scrollTop + main.clientHeight >= main.scrollHeight - 2) now = bar.lastElementChild;

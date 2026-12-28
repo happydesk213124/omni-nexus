@@ -1,6 +1,7 @@
-.og-tools {display:none}
-.show-say .og-tools {display:flex;justify-content:flex-end;padding:0 35px 6px 16px}
-.og-tools [data-og-start] {min-width:86px;min-height:34px;justify-content:center;color:var(--accent-text);font-weight:700}
+.og-tools {position:relative;flex:none}
+.og-tools [data-og-start] {display:none;position:absolute;top:calc(100% + 1px);left:50%;transform:translateX(-50%);height:20px;padding:0 9px;border-radius:999px;background:var(--panel-2);color:var(--accent-text);font-size:12px;font-weight:600;line-height:1;white-space:nowrap}
+.og-tools [aria-pressed=true]+[data-og-start] {display:block}
+.og-tools [data-og-start]:hover {background:var(--accent);color:var(--accent-ink)}
 .og-head>div {flex:1;min-width:0}
 .og-head button {flex:none}
 .og-restore {flex:none;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
