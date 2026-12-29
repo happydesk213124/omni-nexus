@@ -68,7 +68,7 @@ const NX_FLOAT_CSS = `
 [x-nx-float-quicktag="to"]{order:5;}[x-nx-float-btn="max-down"]{order:6;}[x-nx-float-quicknum="max"]{order:7;}[x-nx-float-btn="max-up"]{order:8;}
 [x-nx-float-quick] button:is([x-nx-float-btn="preset"],[x-nx-float-btn="note"]){order:9;}
 [x-nx-float-quick] button[x-nx-float-btn$="-up"]{border-radius:0 12px 12px 0;}
-[x-nx-float-quick] button[x-nx-float-quicknum]{width:22px;border-radius:0;color:var(--nx-text);text-align:center;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;}
+[x-nx-float-quick] [x-nx-float-quicknum]{display:grid;place-items:center;width:22px;min-height:36px;background:var(--nx-panel2);cursor:default;user-select:none;color:var(--nx-text);text-align:center;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;}
 /* With the plugin's panel under it, 스타일 and 노트 are the panel's (a style is picked right there). */
 [x-nx-float-cards="1"] [x-nx-float-quick] button:is([x-nx-float-btn="preset"],[x-nx-float-btn="note"]){display:none;}
 [x-nx-float-panel]{padding:2px 10px 10px;}

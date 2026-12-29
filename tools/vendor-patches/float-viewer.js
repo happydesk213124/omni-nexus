@@ -266,7 +266,6 @@ async function nxFloatClick(kind) {
     // 설정 · 대사 · 음악: a card over the mini bar, one at a time; pressed again, it closes.
     if (kind === 'counts') { await nxFloatOpenCard('quick'); return; }
     if (kind === 'voice' || kind === 'music') { await nxFloatOpenCard(kind); return; }
-    if (kind === 'min-edit' || kind === 'max-edit') { await nxFloatEditCount(kind); return; }
     if (/^(min|max)-(up|down)$/.test(kind)) { await nxFloatChangeCount(kind); return; }
     if (kind === "prev" || kind === "next") { await nxFloatNavGo(kind === "next" ? 1 : -1); return; }
     // 그림: the picture folded away or brought back; the deck rows stay where they are.
@@ -467,8 +466,8 @@ async function nxFloatMountTimed(mark) {
       // What the plugin paints under 설정's own row, and all of 인물's card (src/image-ui/deck-cards.ts).
       make("div", {style:"display:none;"}, [["x-nx-float-panel", "1"]]),
       // − 3 + ~ − 7 +: each number between its own − and +, so which pair moves which reads at a glance.
-      make("button", {}, [["x-nx-float-quicknum", "min"], ["x-nx-float-btn", "min-edit"]]),
-      make("span", { text: "~" }, [["x-nx-float-quicktag", "to"]]), make("button", {}, [["x-nx-float-quicknum", "max"], ["x-nx-float-btn", "max-edit"]]),
+      make("span", {}, [["x-nx-float-quicknum", "min"]]),
+      make("span", { text: "~" }, [["x-nx-float-quicktag", "to"]]), make("span", {}, [["x-nx-float-quicknum", "max"]]),
     ]);
     const [navMain, navInfo, navDots, navCount, navBtns] = await Promise.all([
       make("div", {style:"display:none;"}, [["x-nx-float-nav", "main"]]),
@@ -497,7 +496,7 @@ async function nxFloatMountTimed(mark) {
     nxFloatCardNode = cardNode; nxFloatSoundSlot = soundSlot; nxFloatQuick = quick; nxFloatQuickRange = quickRange; nxFloatPanel = panel; nxFloatQuickMin = quickMin; nxFloatQuickMax = quickMax;
     // Every button's handle is kept: where each one is gets read once the layout changes (nxFloatMeasureHits), and a
     // press or a tap is told from that with no call.
-    nxFloatButtons = [{kind:'min-edit',node:quickMin},{kind:'max-edit',node:quickMax}]; nxFloatDeckBtns = {};
+    nxFloatButtons = []; nxFloatDeckBtns = {};
     nxFloatNav = {main: navMain, info: navInfo, dots: navDots, count: navCount, edges: null};
     // Event routing is attached once to the host after all controls exist.
     // html: what a button holds when it is more than its name (a line icon, an icon over a name).
@@ -629,7 +628,6 @@ async function nxFloatPause() {
   await nxFloatEndDrag(true);
 }
 async function nxFloatDispose(resetSession = true) {
-  nxFloatCountDialog?.close();
   ++nxFloatGen; ++nxFloatSelecting; ++nxFloatEpoch;
   await nxFloatUnbindInputs();
   await nxFloatDropNav();

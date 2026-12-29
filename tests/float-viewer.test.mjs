@@ -617,7 +617,7 @@ test('floating snapshots refresh when bubble layout changes without a message mu
  }finally{await browser.close();}
 });
 
-test('floating count numbers open a numeric editor, cancel safely and save matching bounds',async()=>{
+test('floating count numbers are read-only and adjacent buttons still change the range',async()=>{
   const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
   try {
     const page=await browser.newPage();
@@ -627,24 +627,20 @@ test('floating count numbers open a numeric editor, cancel safely and save match
     await clickAt(page,'[x-nx-float-foldgrid] [x-nx-float-btn="counts"]');
     const min=page.locator('[x-nx-float-quicknum="min"]'), max=page.locator('[x-nx-float-quicknum="max"]');
     assert.equal((await min.boundingBox()).y,(await max.boundingBox()).y);
-    await min.click();
-    const number=page.locator('dialog input[inputmode=numeric]');
-    assert.equal(await number.inputValue(),'3');
-    await number.fill('10');
-    await number.press('Enter');
-    await page.waitForFunction(()=>fixture.t.backendSettings.card.image_max===10 && !fixture.stats.container);
-    assert.equal(await min.textContent(),'10');
-    await max.click();
-    await number.fill('0');
-    assert.equal(await page.getByText('적용',{exact:true}).isDisabled(),true);
-    await page.getByText('취소',{exact:true}).click();
-    await page.waitForFunction(()=>!fixture.stats.container);
-    assert.equal(await max.textContent(),'10');
-    await max.click();
-    await number.fill('2');
-    await page.getByText('적용',{exact:true}).click();
-    await page.waitForFunction(()=>fixture.t.backendSettings.card.image_min===2 && !fixture.stats.container);
-    assert.equal(await max.textContent(),'2');
+    for (const field of [min, max]) {
+      await field.click();
+      assert.equal(await page.locator('dialog').count(),0);
+      assert.equal(await page.evaluate(()=>!!fixture.stats.container),false);
+      assert.equal(await field.evaluate(el=>el.tabIndex),-1);
+    }
+    assert.equal(await min.textContent(),'3');
+    assert.equal(await max.textContent(),'7');
+    await clickAt(page,'[x-nx-float-btn="min-up"]');
+    await page.waitForFunction(()=>fixture.t.backendSettings.card.image_min===4);
+    await clickAt(page,'[x-nx-float-btn="max-down"]');
+    await page.waitForFunction(()=>fixture.t.backendSettings.card.image_max===6);
+    await page.waitForFunction(()=>document.querySelector('[x-nx-float-quicknum="max"]').textContent==='6');
+    assert.equal(await min.textContent(),'4');
   } finally { await browser.close(); }
 });
 
