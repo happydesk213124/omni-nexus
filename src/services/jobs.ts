@@ -619,7 +619,10 @@ export async function createJob(request: IncomingRequest): Promise<ApiResult> {
   if (card.illustration_enabled === false) throw new Error('삽화가 꺼져 있어요.');
   const nai = getConfig().nai;
   const paid = request.inline_wait ? await lookupWaitPicture(request) : undefined;
-  if (!paid?.card && imageBackendKind(nai) !== 'comfy' && !naiHasAnyToken(nai)) {
+  if (!paid?.card && imageBackendKind(nai) === 'nightmare' && !nai.nightmare_api_key?.trim()) {
+    return { ok: false, accepted: false, error: { code: 'no_nightmare_key', message: 'API 연결에서 Nightmare 앱의 API 토큰을 입력해 주세요.' } };
+  }
+  if (!paid?.card && imageBackendKind(nai) === 'nai' && !naiHasAnyToken(nai)) {
     return {
       ok: false,
       accepted: false,
@@ -1569,7 +1572,7 @@ async function runJob(jobId: string, paid: Awaited<ReturnType<typeof lookupWaitP
     // Next NAI still overlaps those reveals. Drain before done/cancel/discard.
     const shotSaveTasks: Promise<void>[] = [];
     const upscaleWarnings: string[] = [];
-    const inlayUpscale = card.nai_auto_upscale === true && imageBackendKind(nai) !== 'comfy' && await pictureStoreIsInlay();
+    const inlayUpscale = card.nai_auto_upscale === true && imageBackendKind(nai) === 'nai' && await pictureStoreIsInlay();
     const downloadQueue = new Mutex();
     let downloadCount = 0;
     shotSaveFailed = null;
@@ -1582,7 +1585,7 @@ async function runJob(jobId: string, paid: Awaited<ReturnType<typeof lookupWaitP
     };
     const cardsDone = (): number => cards.reduce((n, c) => n + (c ? 1 : 0), 0);
 
-    const naiTokens = allUniqueNaiTokens(getConfig().nai);
+    const naiTokens = imageBackendKind(nai) === 'nightmare' ? [] : allUniqueNaiTokens(getConfig().nai);
     const workerTokens = naiTokens.length ? naiTokens : [''];
     const runShot = async (idx: number, workerToken: string): Promise<void> => {
       if (shotSaveFailed) throw shotSaveFailed;
@@ -1707,7 +1710,7 @@ async function runJob(jobId: string, paid: Awaited<ReturnType<typeof lookupWaitP
             if (!isNaiRetryableKeyError(err)) throw err;
           }
         }
-        const canFallback = cardFlagOn(card.nai4_fallback, false)
+        const canFallback = imageBackendKind(nai) === 'nai' && cardFlagOn(card.nai4_fallback, false)
           && route.family === 'v5'
           && !isComicShot(shot)
           && sawQuota;
@@ -1752,8 +1755,8 @@ async function runJob(jobId: string, paid: Awaited<ReturnType<typeof lookupWaitP
         if (lastErr) throw lastErr;
         if (!raw) {
           throw new Error(
-            imageBackendKind(getConfig().nai) === 'comfy'
-              ? 'ComfyUI 생성 결과가 비어 있습니다.'
+            imageBackendKind(getConfig().nai) !== 'nai'
+              ? '그림 서버의 생성 결과가 비어 있습니다.'
               : 'NAI api_key가 설정되지 않았습니다.',
           );
         }
@@ -1775,7 +1778,7 @@ async function runJob(jobId: string, paid: Awaited<ReturnType<typeof lookupWaitP
       // Next loop iteration may already be on NovelAI while this runs.
       const saveP = (async () => {
         let upscaledDims: { width:number; height:number } | null = null;
-        if (card.nai_auto_upscale === true && imageBackendKind(nai) !== 'comfy' && !jobRunMeta.get(jobId)?.userStop) {
+        if (card.nai_auto_upscale === true && imageBackendKind(nai) === 'nai' && !jobRunMeta.get(jobId)?.userStop) {
           const preview = Reflect.get(globalThis, '__OMNI_SPINNER_PREVIEW__');
           if (typeof preview === 'function' && isJobCurrent(jobId)) {
             try { await preview({ jobId, shot:idx, cardId, characterId:request.character_id, chatId:request.chat_id,
@@ -1888,7 +1891,7 @@ async function runJob(jobId: string, paid: Awaited<ReturnType<typeof lookupWaitP
         });
         const runMeta = jobRunMeta.get(jobId);
         if (runMeta) runMeta.publishedIds.push(cardId);
-        const canvas = upscaledDims || canvasDimsForShot(
+        const canvas = upscaledDims || (imageBackendKind(nai) === 'nightmare' && recipe) || canvasDimsForShot(
           shot.aspect,
           nai,
           Boolean(card.auto_aspect),

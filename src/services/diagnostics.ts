@@ -29,6 +29,7 @@ import {
   styleFieldsFromNaiMetadata,
 } from '../domain/nai-meta/index.ts';
 import { modelForFamily, naiFamilyOfModel } from '../domain/nai/routing';
+import { nightmareCatalog } from '../providers/comfy/nightmare';
 import { comfyBaseUrl, imageBackendKind } from '../providers/comfy/client';
 import { callLlm } from './llm-call';
 import { normalizeLlmProvider } from '../providers/llm/providers';
@@ -105,13 +106,19 @@ export async function testLlm(llmOverride: unknown): Promise<ApiResult> {
  * 서브챈/미러 key or a local workflow can be saved without a passing test.
  * Official NovelAI: a key that cannot read Anlas still reports `ok: true`.
  */
-export async function testNai(naiOverride: unknown = null): Promise<ApiResult> {
+export async function testNai(naiOverride: unknown = null, checkBackend?: unknown): Promise<ApiResult> {
   if (naiOverride && typeof naiOverride === 'object' && !Array.isArray(naiOverride)) {
     await updateSettings({ nai: naiOverride as Record<string, unknown> });
   }
   const nai = getConfig().nai;
+  // Test the open connection sheet without switching the active generator.
+  const backend = checkBackend === 'nai' || checkBackend === 'comfy' ? checkBackend : imageBackendKind(nai);
+  if (backend === 'nightmare') {
+    const { models } = await nightmareCatalog(nai);
+    return { ok: true, message: `Nightmare · 모델 ${models.length}개` };
+  }
   const probe = naiConnectionProbeKind({
-    backend: imageBackendKind(nai),
+    backend,
     request_url: nai.request_url,
   });
   if (probe === 'comfy-skip') {

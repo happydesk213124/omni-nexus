@@ -376,7 +376,7 @@ function openChatId(bot: EmotionBot): string {
 async function drawPicture(input: { /** 최종 관문에 넘길 값 (underage.ts guardPicture). */ minor: boolean; prompt: (presetPositive: string, family: 'v5' | 'v4') => string; negative?: string; width: number; height: number; family?: 'v5' | 'v4'; effort?: 'high' | 'medium'; webp?: number; bot: EmotionBot | null; noPreset?: boolean; finish?: (bytes: Uint8Array, family: 'v5' | 'v4') => Promise<Uint8Array> }): Promise<Uint8Array> {
   const settings = (await loadEmotionData()).settings, config = getConfig();
   const nai = input.effort ? { ...config.nai, effort_v5: input.effort } : config.nai;
-  if (imageBackendKind(nai) === 'comfy') throw new Error('감정 에셋은 NovelAI로만 만듭니다.');
+  if (imageBackendKind(nai) !== 'nai') throw new Error('감정 에셋은 NovelAI로만 만듭니다.');
   const family = input.family ?? settings.family, token = tokensForFamily(nai, family)[0] || '';
   if (!token) throw new Error('NovelAI API 키를 먼저 넣어 주세요.');
   const card = config.card, presets = Array.isArray(card.presets) ? card.presets : [];

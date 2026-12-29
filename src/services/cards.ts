@@ -371,7 +371,7 @@ export function fetchOriginalCard(cardId: string, body: Record<string, unknown> 
   return imageRevisionLock.run(async () => {
     const row = await idbGet('cards', cardId);
     if (!row) return { ok: false, error: { code: 'not_found', message: 'card not found' } };
-    if (imageBackendKind(getConfig().nai) === 'comfy') throw new Error('PNG 원본 받아오기는 NovelAI 이미지에서만 쓸 수 있습니다.');
+    if (imageBackendKind(getConfig().nai) !== 'nai') throw new Error('PNG 원본 받아오기는 NovelAI 이미지에서만 쓸 수 있습니다.');
     const loc = await readImageLocation(cardId);
     const busy = await busyReplyForRequest({ ...loc, session_id: row.session_id }, row.session_id);
     if (busy) return busy;

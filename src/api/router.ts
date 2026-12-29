@@ -734,7 +734,7 @@ const WRITE_ROUTES: readonly Route[] = [
   {
     match: exact('/v1/nai/test'),
     handler: async ({ body }) => ok(await diagnostics.testNai(
-      body.nai && typeof body.nai === 'object' ? body.nai : null,
+      body.nai && typeof body.nai === 'object' ? body.nai : null, body.check_backend,
     )),
   },
   {

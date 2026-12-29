@@ -27,7 +27,7 @@ export type ReverseBarMode = 'off' | 'memo' | 'authority';
 export type LlmSource = 'custom' | 'main' | 'aux' | 'memory' | 'translate' | 'emotion' | 'other';
 /** Secondary chat-LLM roles (main tagging stays on `settings.llm`). */
 export type LlmRoleId = 'autotag' | 'asset_char' | 'comic';
-export type ImageBackend = 'nai' | 'comfy';
+export type ImageBackend = 'nai' | 'comfy' | 'nightmare';
 
 export interface CommandPreset {
   id: string;
@@ -453,6 +453,15 @@ export interface NaiSettings {
   apply_quality_tags: boolean;
   /** NAI 전송 직전에 N::/{}/[] 강조를 SDXL식 () 가중치로 변환. Domain 저장값은 그대로. */
   sdxl_emphasis: boolean;
+  nightmare_url: string;
+  nightmare_api_key: string;
+  nightmare_api_key_configured?: boolean;
+  nightmare_model: string;
+  nightmare_sampler: string;
+  nightmare_custom: boolean;
+  nightmare_steps: number;
+  nightmare_cfg: number;
+  nightmare_weights: boolean;
   comfy_url: string;
   comfy_workflow_json: string;
   backend_timeout_seconds: number;

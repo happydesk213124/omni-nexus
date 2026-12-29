@@ -1,3 +1,5 @@
+import { getConfig } from '../services/context';
+import { nightmareCatalog } from '../providers/comfy/nightmare';
 import { testEmbedding } from '../providers/embedding/client';
 import { versionNow } from './news';
 import { tagRulesState } from './tag-rules';
@@ -95,6 +97,15 @@ const CLEAR: Record<string, () => Record<string, unknown>> = {
 };
 let asking: (() => Promise<void>) | null = null;
 
+// Only query the phone when the user asks. Retain a saved selection on reopen.
+let catalog: Awaited<ReturnType<typeof nightmareCatalog>> & { url: string } | undefined;
+export function nightmareOptions(key: string): [string, string][] {
+  const list = catalog && catalog.url === read('nai.nightmare_url')
+    ? (key === 'nai.nightmare_model' ? catalog.models : catalog.samplers) : [];
+  const selected = String(read(key) || '');
+  return [['', '앱 기본값'], ...Array.from(new Set([...list, selected].filter(Boolean)), (v): [string, string] => [v, v])];
+}
+
 /** A button in a sheet. True when it was handled here; a delete is only noted, and runs from `done`. */
 export function act(name: string, sheet: Sheet | null, ui: Ui): boolean {
   asking = null;
@@ -150,6 +161,17 @@ export function act(name: string, sheet: Sheet | null, ui: Ui): boolean {
   }
   if (CLEAR[name]) { asking = async () => { if (await writeMany(CLEAR[name]!())) { ui.toast('지웠어요'); ui.redraw(); } }; return false; }
   if (name === '연결 확인') {
+    if (sheet.key === 'nightmare') {
+      void say(async () => {
+        await actions()?.flush?.();
+        const nai = getConfig().nai;
+        const result = await nightmareCatalog(nai);
+        catalog = { ...result, url: nai.nightmare_url };
+        ui.redraw();
+        return result.models.length ? `연결됐어요 · 모델 ${result.models.length}개 · 샘플러 ${result.samplers.length}개` : '연결됐어요 · Nightmare 앱에서 그림 모델을 설치해 주세요.';
+      }, ui);
+      return true;
+    }
     const slot = slotNow(ui.R);
     const sound: TtsConnection | undefined = sheet.key === 'tts' ? String(read('tts:engine') || 'fish') as TtsConnection
       : slot === 'jev' ? 'jev' : slot === 'trans' || slot === 'tts:translation.llm' ? 'translation' : slot === 'tts:llm' ? 'llm' : undefined;
@@ -165,7 +187,7 @@ export function act(name: string, sheet: Sheet | null, ui: Ui): boolean {
       return true;
     }
     if (slot === 'sfxgen') { ui.toast('이 키는 효과음을 만들 때 처음 쓰여요'); return true; }
-    if (sheet.key === 'nai' || sheet.key === 'comfy') { void test('/v1/nai/test', {}, ui); return true; }
+    if (sheet.key === 'nai' || sheet.key === 'comfy') { void test('/v1/nai/test', { check_backend: sheet.key }, ui); return true; }
     // Only the 그림 태그 model is tested from here: the route tests the main model, and a role's own model has no test of its own yet.
     if (sheet.key === 'llm' && (slotNow(ui.R) === 'llm' || read(`${slotNow(ui.R)}.follow_main`) === true)) { void test('/v1/models/test', {}, ui); return true; }
   }
@@ -207,7 +229,8 @@ function llmState(slot: string): [string, string] {
 
 /** What a row that opens a connection shows at its end. Keyed by the row's name: one name is one thing in the shell. */
 const STATES: Record<string, (row: ShellRow) => string | [string, string]> = {
-  NovelAI: () => (read('nai.backend') === 'comfy' ? ['off', '안 씀'] : read('nai.api_keys_v5_configured') || read('nai.api_keys_v4_configured') || read('nai.api_key_configured') ? ['', `V${family()}`] : ['warn', '키 필요']),
+  Nightmare: () => read('nai.backend') !== 'nightmare' ? ['off', '안 씀'] : read('nai.nightmare_api_key_configured') && read('nai.nightmare_url') ? ['', '사용 중'] : ['warn', '연결 필요'],
+  NovelAI: () => (read('nai.backend') !== 'nai' ? ['off', '안 씀'] : read('nai.api_keys_v5_configured') || read('nai.api_keys_v4_configured') || read('nai.api_key_configured') ? ['', `V${family()}`] : ['warn', '키 필요']),
   ComfyUI: () => (read('nai.backend') !== 'comfy' ? ['off', '안 씀'] : String(read('nai.comfy_workflow_json') || '').trim() ? ['', '연결됨'] : ['warn', '워크플로 필요']),
   '그림 태그 쓰기': row => llmState(row.slot || 'llm'),
   '만화 태그 쓰기': row => llmState(row.slot || 'llm'),

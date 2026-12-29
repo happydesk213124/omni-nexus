@@ -296,6 +296,7 @@ export async function importSettingsJson(json: string): Promise<ApiResult> {
   await idbPut('meta', { key: 'settings_backup', value: previous, updated_at: Date.now() / 1000 });
   const next = deepMerge(SETTINGS_BASE, imported);
   retainLocalCredentials(next, previous);
+  if (previous.nai.nightmare_api_key) next.nai.nightmare_url = previous.nai.nightmare_url;
   // A shared file carries no private server address (export-secrets): the one this device has stays.
   if (next.nai && !String((imported as { nai?: { comfy_url?: unknown } }).nai?.comfy_url ?? '').trim()) next.nai.comfy_url = previous.nai?.comfy_url ?? next.nai.comfy_url;
   setConfig(next);
@@ -318,6 +319,8 @@ export async function resetSettings(): Promise<ApiResult> {
   next.nai = {
     ...next.nai,
     api_key: previous.nai?.api_key || '',
+    nightmare_api_key: previous.nai.nightmare_api_key || '',
+    nightmare_url: previous.nai.nightmare_url || next.nai.nightmare_url,
     api_keys_v5: Array.isArray(previous.nai?.api_keys_v5) ? deepcopy(previous.nai.api_keys_v5) : [],
     api_keys_v4: Array.isArray(previous.nai?.api_keys_v4) ? deepcopy(previous.nai.api_keys_v4) : [],
   };
@@ -384,7 +387,7 @@ export function health(): Record<string, unknown> {
     version: VERSION,
     pid: 0,
     source_file: 'native',
-    nai_configured: imageBackendKind(nai) === 'comfy' ? comfyConfigured(nai) : naiHasAnyToken(nai),
+    nai_configured: imageBackendKind(nai) === 'nightmare' ? !!nai.nightmare_api_key && !!nai.nightmare_url : imageBackendKind(nai) === 'comfy' ? comfyConfigured(nai) : naiHasAnyToken(nai),
     image_backend: imageBackendKind(nai),
     llm_configured: llmConfigured(llm),
     port: 0,
@@ -414,6 +417,8 @@ export function publicSettings(): Record<string, unknown> {
     cfg.nai.api_key_configured = true;
   } else cfg.nai = { ...cfg.nai, api_key_configured: false };
   {
+    cfg.nai.nightmare_api_key_configured = !!cfg.nai.nightmare_api_key;
+    cfg.nai.nightmare_api_key = '';
     const rows = publicKeyRows(getConfig().nai);
     cfg.nai.api_keys_v5 = [];
     cfg.nai.api_keys_v4 = [];
@@ -528,6 +533,13 @@ export async function updateSettings(patch: Record<string, unknown>): Promise<Ap
   // Note: the clear flags are only honoured when `api_key` is also present in
   // the patch, and `clearApiKey` is only stripped from the merge on that same
   // path. Both are load-bearing for the UI, which always sends the pair.
+  // Never forward a saved phone token to a different host, including a pasted settings patch.
+  if ('nightmare_url' in nai && nai.nightmare_url !== cfg.nai.nightmare_url) cfg.nai.nightmare_api_key = '';
+  if (cleanText(nai.nightmare_api_key)) cfg.nai.nightmare_api_key = cleanText(nai.nightmare_api_key);
+  if (nai.nightmare_clearApiKey) cfg.nai.nightmare_api_key = '';
+  delete nai.nightmare_api_key;
+  delete nai.nightmare_api_key_configured;
+  delete nai.nightmare_clearApiKey;
   if ('api_key' in nai) {
     const key = nai.api_key;
     delete nai.api_key;

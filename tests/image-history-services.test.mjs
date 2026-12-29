@@ -35,6 +35,24 @@ async function fixture() {
   return {api,host,requests,config,recipe,chat:()=>risuai.getChatFromIndex(0,0)};
 }
 
+test('Nightmare reroll uses the active preset and both characters without Comfy or NovelAI',async()=>{
+  const f=await fixture();
+  Object.assign(f.config.nai,{backend:'nightmare',api_key:'',nightmare_api_key:'mock-phone-token'});
+  f.api.setConfig(f.config);
+  const requests=[];
+  risuai.nativeFetch=async(url,options)=>{
+    assert.ok(url.endsWith('/sdapi/v1/txt2img'));
+    requests.push(JSON.parse(options.body));
+    return Response.json({images:[png(64,96).toString('base64')]});
+  };
+  const first=await f.api.rerollCard('root');
+  assert.equal(first.ok,true);
+  assert.equal(first.card.id,'root_r1');
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].prompt,'style, scene, girl, red hair, boy, blue hair');
+  assert.equal(requests[0].negative_prompt,'bad anatomy, hat, (blonde hair:2), glasses');
+});
+
 test('Comfy reroll and studio generation share conversion and preserve durable revision history',async()=>{
   const f=await fixture();
   const first=await f.api.rerollCard('root');

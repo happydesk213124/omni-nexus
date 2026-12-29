@@ -2548,7 +2548,7 @@ export async function openTagStudio(card: unknown): Promise<void> {
     ]);
 
     cardSettings = { ...asRecord(asRecord(settingsRes).card) };
-    state.gen.comfy = asRecord(asRecord(settingsRes).nai).backend === 'comfy';
+    state.gen.comfy = ['comfy', 'nightmare'].includes(String(asRecord(asRecord(settingsRes).nai).backend));
     paintUpscaleButtons();
     const rawPresets = Array.isArray(cardSettings.presets) ? cardSettings.presets : [];
     stylePresets = rawPresets.filter((p): p is StyleRow => !!p && typeof p === 'object');

@@ -18,6 +18,7 @@ let failed = false;
 
 const naiReady = (): boolean => {
   const nai = (read('nai') || {}) as Record<string, unknown>;
+  if (nai.backend === 'nightmare') return Boolean(nai.nightmare_api_key_configured && nai.nightmare_url);
   return nai.backend === 'comfy' ? !!String(nai.comfy_workflow_json || '').trim() : Boolean(nai.api_keys_v5_configured || nai.api_keys_v4_configured || nai.api_key_configured);
 };
 /**
@@ -25,7 +26,7 @@ const naiReady = (): boolean => {
  * number read stays up (or the empty box, the first time). No box at all where there is nothing to read: ComfyUI, or no key.
  */
 export function quotaNow(changed: () => void): QuotaState {
-  if (read('nai.backend') === 'comfy' || !naiReady()) return null;
+  if (read('nai.backend') !== 'nai' || !naiReady()) return null;
   if (!asked) {
     asked = true;
     failed = false;
@@ -44,6 +45,7 @@ export function quotaNow(changed: () => void): QuotaState {
 export function forgetQuota(): void { asked = false; }
 
 export const status = (): [tone: string, label: string, place: string][] => [
+  read('nai.backend') === 'nightmare' ? [naiReady() ? '' : 'warn', naiReady() ? '그림 · Nightmare' : 'Nightmare · 연결 필요', 'link'] :
   naiReady() ? ['', `그림 · ${read('nai.backend') === 'comfy' ? 'ComfyUI' : 'NovelAI'}`, 'link'] : ['warn', '그림 · 키 필요', 'link'],
 ];
 

@@ -310,7 +310,7 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   const cast = direct ? liteCaptions(shot, charMax) : oneViewpoint(dedupeShotCharacters(shot.characters || [], roster, charMax, povOn), povOn);
   const viewers = povOn ? cast.filter(isViewpoint) : [];
   const chars = viewers.length ? cast.filter(char => !viewers.includes(char)) : cast;
-  const torso = chars.length && chars.length < charMax && imageBackendKind(nai) !== 'comfy'
+  const torso = chars.length && chars.length < charMax && imageBackendKind(nai) === 'nai'
     ? viewers.find(needsPovSlot) : undefined;
   const storedOf = (char: ShotCharacter) => cleanText(char.name, 200) ? resolveCharacter(cleanText(char.name, 200), roster) : null;
   // 최종 관문에 넘길 값 (underage.ts guardPicture): someone drawn as under 18 is in this picture, the viewpoint person
@@ -378,7 +378,7 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   body = joinTags(lead, body, trail);
   let main = person ? (body ? `${person}, ${body}` : person) : body;
   const naiaModel = modelToNaia(route.model || nai.model || 'nai-diffusion-4-5-full');
-  if (nai.apply_quality_tags !== false) main += QUALITY_TAGS[naiaModel] || '';
+  if (imageBackendKind(nai) !== 'nightmare' && nai.apply_quality_tags !== false) main += QUALITY_TAGS[naiaModel] || '';
   // In Lite, visible POV parts may be described entirely in main with no captions.
   if (!direct) main = appendNoHumansWhenNoCast(main, chars.length + viewers.length, card.no_humans_when_no_char);
   // ╔══════════════════════════════════════════════════════════════════════════╗
@@ -481,7 +481,7 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
     main = keepActorPlaceholders(main, captions.map((_, i) => i === at));
   }
   return {
-    ...(imageBackendKind(nai) === 'comfy' ? { main, neg, captions } : insertCharacterPlaceholders(main, neg, captions)),
+    ...(imageBackendKind(nai) !== 'nai' ? { main, neg, captions } : insertCharacterPlaceholders(main, neg, captions)),
     minor,
     meta: {
       setup,
@@ -517,7 +517,7 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
   // Comic slots are flattened in cut order. A repeated name may have a different crop in each cut.
   const cutOf = new Map(cuts.flatMap(cut => cut.characters.map(char => [char, cut] as const)));
   const ordinary = takeComicGenerationSlots(everyone.filter(char => !viewers.includes(char)));
-  const torsos = comicTorsoSlots(cuts, imageBackendKind(nai) === 'comfy' ? 0 : comicSlotLimit() - ordinary.length);
+  const torsos = comicTorsoSlots(cuts, imageBackendKind(nai) !== 'nai' ? 0 : comicSlotLimit() - ordinary.length);
   const centers = new Map(torsos);
   const singleSubject = cuts.length === 1 && torsos.size === 1 && ordinary.length === 1;
   for (const char of ordinary) centers.set(char, actorCenter(char) ?? (singleSubject ? { x: 0.5, y: 0.4 } : null));
@@ -628,7 +628,7 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
   body = stripComicPageStyleTags(body, card.comic_natural_supplement === true ? 40000 : 8000);
   let main = person ? (body ? `${person}, ${body}` : person) : body;
   const naiaModel = modelToNaia(route.model || nai.model || 'nai-diffusion-5-full');
-  if (nai.apply_quality_tags !== false) main += QUALITY_TAGS[naiaModel] || '';
+  if (imageBackendKind(nai) !== 'nightmare' && nai.apply_quality_tags !== false) main += QUALITY_TAGS[naiaModel] || '';
   // A page of the viewpoint person's hands alone has a person in it.
   // Scenery and object cuts already exclude cast. Never turn their absence into a page-wide instruction.
   if (!references.some(group => group.length) && (!cutLines.length || cutLines.some(cut => cut.cut_kind !== 'background' && cut.cut_kind !== 'object'))) {
@@ -686,7 +686,7 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
   if (torsos.size) main = keepActorPlaceholders(main, slots.map(char => torsos.has(char)));
   const cfg = resolveComicNaiParams(card, nai, route.preset);
   return {
-    ...(imageBackendKind(nai) === 'comfy' ? { main, neg, captions } : insertCharacterPlaceholders(main, neg, captions)),
+    ...(imageBackendKind(nai) !== 'nai' ? { main, neg, captions } : insertCharacterPlaceholders(main, neg, captions)),
     minor,
     meta: {
       setup: layout,
@@ -752,7 +752,7 @@ export async function generateImage(
   const resolvedSeed = resolveGenerationSeed(plan.seed, nai.seed);
   const routeModelEarly = cleanText(plan.model) || nai.model || 'nai-diffusion-4-5-full';
   const routeFamily = isNaiV5(routeModelEarly) ? 'v5' : 'v4';
-  if (imageBackendKind(nai) === 'comfy') {
+  if (imageBackendKind(nai) !== 'nai') {
     const card = getConfig().card;
     const active = plan.preset ?? (card.presets || []).find(p => p.id === card.active_preset_id);
     const markers = String(active?.positive || '').match(/@ch\d+@/g) || [];
@@ -774,7 +774,7 @@ export async function generateImage(
       cfg_scale:Number(naiSized.cfg_scale),cfg_rescale:Number(naiSized.cfg_rescale || 0),
       sampler:naiSized.sampler,scheduler:String(naiSized.noise_schedule || 'native'),model:routeModelEarly,
       var_plus:false,use_coords:Boolean(plan.use_coords),characters});
-    const [comfyBytes, comfySeed] = await generateViaComfy(
+    const [comfyBytes, comfySeed, phone] = await generateViaComfy(
       naiSized,
       comfyPlan.main,
       comfyPlan.neg,
@@ -782,13 +782,15 @@ export async function generateImage(
       { minor: plan.minor },
       // Every picture the workflow asks for, the one for [[ref]] among them (comfy-images.ts).
       null,
-      await comfyRegionImageSources(nai, plan, active?.id),
+      imageBackendKind(nai) === 'comfy' ? await comfyRegionImageSources(nai, plan, active?.id) : {},
       // ComfyUI writes this into the file it saves, so that file can be kept exactly as delivered (원본으로 저장).
       { useCoords: Boolean(plan.use_coords), webp: { quality: card.image_webp_quality, lossless: card.image_webp_lossless }, pngInfo: seed => ({ [COMFY_PNGINFO_KEY]: storedGenerationImageData({ version: 1, recipe: comfyRecipe(seed),
         characters: (plan.characters || []).map(c => ({ scope: String(c.scope || ''), id: String(c.id || ''), name: String(c.name || '') })),
         generatedAt: Date.now() }) }) },
     );
-    return { bytes: comfyBytes, seed: comfySeed, recipe: comfyRecipe(comfySeed) };
+    const recipe = comfyRecipe(comfySeed);
+    if (phone) Object.assign(recipe, phone, { use_coords: false, cfg_rescale: 0, scheduler: '' });
+    return { bytes: comfyBytes, seed: comfySeed, recipe };
   }
   const routePreset = plan.preset ?? null;
 
@@ -1070,7 +1072,7 @@ export function keepsOriginalPng(): boolean {
 }
 /** The kept original is ComfyUI's: it must hold Omni's data, having no recipe of its own. */
 export function comfyOriginal(): boolean {
-  return imageBackendKind(getConfig().nai) === 'comfy';
+  return imageBackendKind(getConfig().nai) !== 'nai';
 }
 
 /** 박제는 PNG 원본: the PNG is stored and baked as delivered; only the chat preview is a WebP. */
@@ -1081,7 +1083,7 @@ export function previewsWebp(): boolean {
 
 /** 메타데이터 쓰기 off, for NAI only, for the same reason: ComfyUI has no stealth alpha. */
 export function omitsImageData(): boolean {
-  return getConfig().card.image_webp_metadata === false && imageBackendKind(getConfig().nai) !== 'comfy';
+  return getConfig().card.image_webp_metadata === false && imageBackendKind(getConfig().nai) === 'nai';
 }
 
 /** Replay image prompts/settings, with only the seed and current reference inputs changed. */

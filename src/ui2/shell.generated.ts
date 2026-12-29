@@ -1711,9 +1711,10 @@ AREAS.screen = { name: '화면', sections: [
 const NAI_VER_UNDERS = { preset: '스타일 1순위 프리셋의 버전대로 그려요. 정해 둔 게 없으면 NAI5예요.', v5: '모든 컷을 NAI5로 그려요.', v4: '모든 컷을 NAI4.5로 그려요. 만화 컷만 NAI5예요.', auto: 'LLM이 컷마다 NAI5와 NAI4.5 중에 골라요.' };
 AREAS.link = { name: '연결', sections: [
   { t: '그림 모델', rows: [
-    { n: '쓸 곳', k: 'seg', v: 'nai', o: [['nai', 'NovelAI'], ['comfy', 'ComfyUI']], old: '모델 설정 › NovelAI / ComfyUI' },
+    { n: '쓸 곳', k: 'seg', v: 'nai', o: [['nai', 'NovelAI'], ['comfy', 'ComfyUI'], ['nightmare', 'Nightmare']], old: '모델 설정 › NovelAI / ComfyUI / Nightmare' },
     { n: 'NovelAI', k: 'nav', chip: ['', '연결됨'], open: 'nai' },
     { n: 'ComfyUI', k: 'nav', chip: ['off', '안 씀'], open: 'comfy' },
+    { n: 'Nightmare', k: 'nav', chip: ['off', '안 씀'], open: 'nightmare', say: '안드로이드에서 실행 중인 Nightmare 앱으로 그림을 그려요.' },
   ], adv: [
     // 그림 › 화질 · 저장 › NAI 버전과 같은 설정: the two switches it was (LLM한테 V4/V5 선택권 · 무조건 NAI V5만) and the
     // 버전 (V5 · V4) row that was above it, as one row. 안 씀 follows the style's 1순위 preset; V4.5 항상 is the V4 there was.
@@ -2102,6 +2103,21 @@ SHEETS.comfy = { title: () => 'ComfyUI', sub: '바로 저장', foot: [['연결 �
     { n: '주소', k: 'text', v: '', ph: 'http://127.0.0.1:8188' },
     { n: '워크플로', k: 'btn', wide: true, headActs: [['도움말']], o: [['파일에서 불러오기'], ['Omni용으로 바꾸기', 'pri']], old: 'JSON 파일 불러오기 · Omni용으로 변환 · 사용법' },
     { n: '워크플로 내용', k: 'area', v: '' },
+  ] },
+] };
+SHEETS.nightmare = { name: '연결 › Nightmare', title: () => 'Nightmare', sub: '바로 저장', foot: [['연결 확인', 'pri']], sections: [
+  { t: '연결', rows: [
+    { n: '주소', k: 'text', v: 'http://127.0.0.1:8820', ph: 'http://127.0.0.1:8820', say: 'Nightmare 설정 › 고급에서 API를 켜세요. 같은 기기면 기본 주소를, 다른 기기면 앱에 표시된 주소를 써요. 주소를 바꾸면 토큰을 다시 넣어야 해요.' },
+    { n: 'API 토큰', k: 'key', v: 0, say: 'Nightmare 앱에 표시된 토큰을 넣어요. 위 주소로 그림 태그와 생성 설정만 보내요.' },
+  ] },
+  { t: '그림', rows: [
+    { n: '모델', k: 'sel', v: '', o: [['', '앱 기본값']], note: '연결 확인으로 목록 갱신', say: '앱에 설치한 모델을 골라요. 앱 기본값을 고르면 Nightmare가 선택한 모델을 써요.' },
+    { n: '샘플러', k: 'sel', v: '', o: [['', '앱 기본값']], say: '모델에서 지원하지 않으면 앱 기본값을 써요.' },
+    { n: '강조 태그 변환', k: 'sw', v: true, say: '2::꽃::을 (꽃:2)로 바꿔요. 끄면 꽃만 보내요. 음수 강조는 부정 태그로 옮겨요. 스타일 프리셋 원본은 그대로예요.' },
+    { n: '생성값 직접 지정', k: 'sw', v: false, say: '끄면 모델의 권장 스텝과 가이던스를 써요. 그림 비율은 옴니 설정을 따라가요.', kids: [
+      { n: '스텝', k: 'num', v: 20, min: 1, max: 150, step: 1 },
+      { n: '가이던스', k: 'num', v: 6, min: 0, max: 30, step: 0.1 },
+    ] },
   ] },
 ] };
 SHEETS.llm = { sub: '바로 저장', foot: [['연결 확인', 'pri']], sections: [
@@ -3306,7 +3322,7 @@ SHEETS.faceWords.sections[0].adv[0].ph = '한 줄에 하나 · pouting=sad';
   Object.assign(lang, { o: [['ja', '일본어'], ['en', '영어'], ['custom', '직접']], on: ['custom'], kids: [{ n: '언어 코드', k: 'text', v: '', ph: 'ko, zh, fr …', old: '언어 코드' }] });
 }
 // Found by its name: the rows above it have been merged and moved (an index once put a second one at the end).
-{ const adv = AREAS.link.sections[0].adv; adv[adv.findIndex(row => row.n === '기다리는 시간')] = { n: '기다리는 시간', k: 'num', v: 300, min: 30, max: 1800, step: 30, unit: '초', old: 'Timeout (sec)', note: 'ComfyUI' }; }
+{ const adv = AREAS.link.sections[0].adv; adv[adv.findIndex(row => row.n === '기다리는 시간')] = { n: '기다리는 시간', k: 'num', v: 300, min: 30, max: 1800, step: 30, unit: '초', old: 'Timeout (sec)', note: 'ComfyUI · Nightmare' }; }
 const BIND = [
   ['#assetTags', 'card.asset_nai_tags', { v: true, special: 'assetTags' }], ['#assetInline', 'card.asset_nai_tags', { v: true, special: 'assetInline' }], ['#assetVision', 'card.image_analysis_separate', { v: false }],
   ['#cfdName', 'cfd:name', {}], ['#cfdMemo', 'cfd:memo', {}], ['#cfdStore', 'cfd:store', { v: '' }],
@@ -3417,6 +3433,10 @@ const BIND = [
   ['@nai/모델/스케줄', 'nai.scheduler', {}], ['@nai/모델/가이던스', 'nai.cfg_scale', {}], ['@nai/모델/리스케일', 'nai.cfg_rescale', {}],
   ['@nai/모델/Variety+', 'nai.variety_plus', {}], ['@nai/모델/품질 태그 붙이기', 'nai.apply_quality_tags', {}], ['@nai/모델/SDXL식 강조', 'nai.sdxl_emphasis', {}],
   ['@nai/모델/이름', 'nai.provider', {}], ['@nai/모델/주소', 'nai.request_url', {}],
+  ['@nightmare/연결/주소', 'nai.nightmare_url', {}], ['@nightmare/연결/API 토큰', 'nai.nightmare_api_key', { special: 'key' }],
+  ['@nightmare/그림/모델', 'nai.nightmare_model', {}], ['@nightmare/그림/샘플러', 'nai.nightmare_sampler', {}],
+  ['@nightmare/그림/강조 태그 변환', 'nai.nightmare_weights', {}], ['@nightmare/그림/생성값 직접 지정', 'nai.nightmare_custom', {}],
+  ['@nightmare/그림/생성값 직접 지정>스텝', 'nai.nightmare_steps', {}], ['@nightmare/그림/생성값 직접 지정>가이던스', 'nai.nightmare_cfg', {}],
   ['@comfy/연결/주소', 'nai.comfy_url', {}], ['@comfy/연결/워크플로 내용', 'nai.comfy_workflow_json', {}],
   ['@llm/모델/어느 모델', '{s}.source', { special: 'llmSource' }],
   ['@llm/모델/어느 모델>서비스', '{s}.provider', { special: 'llmProvider' }],
@@ -4330,7 +4350,7 @@ function control(row) {
     case 'sel': {
       // `free`: the last choice is 직접 입력, the tags typed under it (a value none of the choices has shows as typed).
       const typed = typedOf(row);
-      return `<select data-in="${row.id}">${row.o.map(([val, label]) => `<option value="${val}"${!typed && String(v) === val ? ' selected' : ''}>${label}</option>`).join('')}${row.free ? `<option value="${FREE_PICK}"${typed ? ' selected' : ''}>직접 입력</option>` : ''}</select>`;
+      return `<select data-in="${row.id}">${row.o.map(([val, label]) => `<option value="${esc(val)}"${!typed && String(v) === val ? ' selected' : ''}>${esc(label)}</option>`).join('')}${row.free ? `<option value="${FREE_PICK}"${typed ? ' selected' : ''}>직접 입력</option>` : ''}</select>`;
     }
     // Square picture tiles, one tapped is the choice (a style by its 참고컷): HOOKS.tile gives each one's picture.
     // A choice of picture tiles: one button saying what is chosen; pressed, the tiles pop up over the sheet with a

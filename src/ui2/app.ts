@@ -54,7 +54,7 @@ import { canMakeSlots, canFillSlots, defaultVoiceEngine, fillSlotsFromPresets, k
 import { fishImportAct, fishImportBody, offerFishImport, prepareFishImport } from './fish-import';
 import { ttsEngine } from '../storage/tts-store';
 import { audition } from '../tts-ui/common';
-import { act, body, confirm, done, seen, sheetBelow, slotNow, state, type Sheet, type Ui } from './sheets';
+import { act, body, confirm, done, nightmareOptions, seen, sheetBelow, slotNow, state, type Sheet, type Ui } from './sheets';
 import { onSaveError, read, watchStores, write } from './store';
 
 /** An action of the bar under a list: its label, how it acts ('open' a sheet, 'bad' a delete, 'row' a new line named by the label), the sheet and its tab. */
@@ -341,6 +341,7 @@ const HOOKS = {
       if (!whole) continue;
       // Only the three image roles can follow the 그림 태그 model.
       if (row.special === 'llmSource' && row.o) { sources ||= row.o; row.o = slot?.startsWith('llm_roles.') ? sources : sources.filter(([value]) => value !== 'follow_main'); }
+      if (row.key === 'nai.nightmare_model' || row.key === 'nai.nightmare_sampler') row.o = nightmareOptions(row.key);
       if (row.special === 'rate') row.o = rateOptions();
       if (row.special === 'bundle') row.o = bundleOptions();
       // Every place that shows the note picker shares one list of choices: it is refilled in place.

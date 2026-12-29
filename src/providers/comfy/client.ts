@@ -5,13 +5,16 @@
  * it, so most of this file is placeholder substitution rather than transport: the
  * template is text we neither wrote nor can validate ahead of time.
  */
+import { fetchJsonCompat } from './json';
+import { nightmareImage, type NightmareRun } from './nightmare';
+export { fetchJsonCompat, type JsonFetchResult } from './json';
 import { dbg } from '../../core/debug.ts';
 import type { ImageBackend, NaiSettings, ShotCharacter } from '../../core/types.ts';
 import { Mutex, sleep } from '../../core/util/async.ts';
 import { comfyPromptPair } from '../../domain/prompt/nai-to-comfy.ts';
 import { sniffImageMime } from '../../core/util/bytes.ts';
 import { cleanText } from '../../core/util/text.ts';
-import { networkFetch, readResponseBytes, type NetworkFetchOptions, type ReadBytesOptions } from '../nai/http.ts';
+import { networkFetch, readResponseBytes, type ReadBytesOptions } from '../nai/http.ts';
 import { comfyRegionValues } from '../../domain/comfy/regions.ts';
 import { mossPrompt } from '../../domain/comfy/moss-layout.ts';
 import { comfyRegionImageValues, type ComfyRegionImages } from './region-images.ts';
@@ -45,11 +48,6 @@ export type ComfyPngInfo = Record<string, unknown>;
 
 export interface ComfyWaitOptions extends ComfyRequestOptions {
   timeoutMs?: number;
-}
-
-export interface JsonFetchResult<T> {
-  status: number;
-  data: T | null;
 }
 
 export interface ComfyPlaceholderInput {
@@ -96,12 +94,12 @@ const generateMutex = new Mutex();
 /** Which image backend the settings select. */
 export function imageBackendKind(nai: Partial<NaiSettings> | null | undefined): ImageBackend {
   const b = cleanText(nai?.backend || 'nai').toLowerCase();
-  return b === 'comfy' ? 'comfy' : 'nai';
+  return b === 'comfy' || b === 'nightmare' ? b : 'nai';
 }
 
 /** Comfy ignores NAI tokens — one empty slot so the job loop still fires once. */
 export function imageGenTokens(backend: ImageBackend, tokens: readonly string[]): string[] {
-  if (backend === 'comfy') return [''];
+  if (backend !== 'nai') return [''];
   const out: string[] = [];
   const seen = new Set<string>();
   for (const raw of tokens) {
@@ -132,35 +130,6 @@ export function comfyBaseUrl(nai: Partial<NaiSettings> | null | undefined): stri
 /** ComfyUI needs nothing but a workflow — the URL always has a default. */
 export function comfyConfigured(nai: Partial<NaiSettings> | null | undefined): boolean {
   return Boolean(cleanText(nai?.comfy_workflow_json));
-}
-
-/** JSON reader that handles both `networkFetch` response shapes (`{ok,data}` and Response-like). */
-export async function fetchJsonCompat<T = unknown>(
-  url: string,
-  options: NetworkFetchOptions = {},
-): Promise<JsonFetchResult<T>> {
-  const resp = await networkFetch(url, options);
-  if (resp && typeof resp === 'object' && 'ok' in resp && 'data' in resp && typeof resp.arrayBuffer !== 'function') {
-    const status = Number(resp.status || (resp.ok ? 200 : 0));
-    let data: unknown = resp.data;
-    if (data instanceof Uint8Array) data = new TextDecoder().decode(data);
-    if (typeof data === 'string') {
-      try {
-        data = JSON.parse(data);
-      } catch { /* not JSON — hand the raw text back */ }
-    }
-    return { status, data: data as T };
-  }
-  const status = Number(resp?.status || 0);
-  let data: unknown = null;
-  try {
-    data = await (resp as { json(): Promise<unknown> }).json();
-  } catch {
-    try {
-      data = JSON.parse(await (resp as { text(): Promise<string> }).text());
-    } catch { /* neither json() nor text() gave us JSON */ }
-  }
-  return { status, data: data as T };
 }
 
 /** Queues a workflow and returns its prompt id. */
@@ -446,7 +415,7 @@ export async function generateViaComfy(
   refBytes?: ArrayBuffer | null,
   regionImages: ComfyRegionImages = {},
   opts: { useCoords?: boolean; pngInfo?: (seed: number) => ComfyPngInfo; webp?: { quality?: unknown; lossless?: unknown } } = {},
-): Promise<[ArrayBuffer, number]> {
+): Promise<[ArrayBuffer, number, NightmareRun?]> {
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 최종 관문. ComfyUI로 나가는 모든 그림 요청이 여기를 지난다 (underage.ts guardPicture).
   // ╚══════════════════════════════════════════════════════════════════════════╝
@@ -462,6 +431,9 @@ export async function generateViaComfy(
   const baseUrl = comfyBaseUrl(nai);
   const timeoutMs = backendTimeoutMs(nai);
   const seed = Number(nai.seed ?? 0) || Math.floor(Math.random() * 4294967295) || 1;
+  if (imageBackendKind(nai) === 'nightmare') {
+    return generateMutex.run(() => nightmareImage(nai, main, neg, captions, seed, timeoutMs));
+  }
   // `refBytes`: the picture for [[ref]], when the caller holds it itself; else regionImages.all. It is uploaded with
   // the others (region-images.ts), and stood in for by a blank file when there is none.
   const pictures: ComfyRegionImages = { ...regionImages, all: regionImages.all ?? refBytes ?? null };

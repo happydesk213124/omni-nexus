@@ -89,6 +89,7 @@ export async function importFullBackup(json: string): Promise<ApiResult> {
     await idbPut('meta', { key: 'settings_backup', value: previous, updated_at: Date.now() / 1000 });
     const next = deepMerge(SETTINGS_BASE, imported);
     if (keyless) retainLocalCredentials(next, previous);
+    if (keyless && previous.nai.nightmare_api_key) next.nai.nightmare_url = previous.nai.nightmare_url;
     // A keyless file carries no private server address either (export-secrets): this device's stays.
     if (keyless && next.nai && !String((imported as { nai?: { comfy_url?: unknown } }).nai?.comfy_url ?? '').trim()) next.nai.comfy_url = previous.nai?.comfy_url ?? next.nai.comfy_url;
     setConfig(next);

@@ -101,7 +101,7 @@ export async function generateCharacterPreview(body: Record<string, unknown>): P
   const cfg = getConfig();
   const nai = cfg.nai;
   const token = tokensForFamily(nai, family)[0] || '';
-  if (imageBackendKind(nai) !== 'comfy' && !token) throw new Error('NAI API 키가 설정되지 않았습니다.');
+  if (imageBackendKind(nai) === 'nai' && !token) throw new Error('NAI API 키가 설정되지 않았습니다.');
   const familyNai = {
     ...nai,
     steps: naiStepsForFamily(nai, family),
@@ -147,7 +147,7 @@ export async function generateCharacterPreview(body: Record<string, unknown>): P
     var_plus: false,
     characters: [],
   };
-  if (imageBackendKind(nai) === 'comfy') {
+  if (imageBackendKind(nai) !== 'nai') {
     const [bytes] = await generateViaComfy(
       { ...nai, width: req.width, height: req.height, seed: req.seed, steps: req.steps, sampler: req.sampler },
       prompt,
