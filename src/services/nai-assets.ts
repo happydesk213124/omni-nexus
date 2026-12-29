@@ -133,7 +133,7 @@ export function hasVibeTransferSync(): boolean {
 
 export async function hasVibeTransfer(): Promise<boolean> {
   const vibe = await idbGet('meta', 'vibe_transfer');
-  return Boolean(vibe?.encoded && vibe?.png && vibe.png.byteLength > MIN_IMAGE_BYTES);
+  return Boolean(vibe?.png && vibe.png.byteLength > MIN_IMAGE_BYTES && (vibe.encoded || getConfig().nai.backend === 'nightmare'));
 }
 
 export async function getVibeTransfer(): Promise<MetaRow | null> {
@@ -162,10 +162,10 @@ export async function setVibeTransfer(png: ArrayBuffer, opts: VibeOptions = {}):
   if (!png || png.byteLength < MIN_IMAGE_BYTES) throw new Error('Vibe 이미지가 비어 있습니다');
   if (png.byteLength > MAX_IMAGE_BYTES) throw new Error('Vibe 이미지가 너무 큽니다 (최대 12MB)');
   const cfg = getConfig();
-  const token = requireVibeEncodeToken(true);
+  // Nightmare reads the original picture. Switching back to NAI encodes it on first use.
   const model = modelToNaia(opts.model || cfg.nai.model || 'nai-diffusion-4-5-full');
   const ie = normalizeInformationExtracted(opts.information_extracted ?? cfg.nai.vibe_transfer_information_extracted);
-  const encoded = await encodeVibe(token, png, model, ie);
+  const encoded = cfg.nai.backend === 'nightmare' ? '' : await encodeVibe(requireVibeEncodeToken(true), png, model, ie);
   await idbPut('meta', {
     key: 'vibe_transfer',
     png,

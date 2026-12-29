@@ -1,3 +1,4 @@
+import { nightmareHint } from './nightmare';
 import type { CardSettings, StylePreset } from '../core/types';
 import { isReferenceNone } from '../domain/nai/reference';
 import { pickPresetForFamily } from '../domain/nai/routing';
@@ -16,6 +17,11 @@ export type SentLine = ['go' | 'off' | 'drop', string, string];
 const on = (value: unknown): boolean => !['', 'none', 'off', 'false', '0'].includes(String(value ?? '').trim().toLowerCase());
 
 export function likenessSent(): SentLine[] {
+  if (read('nai.backend') === 'nightmare') {
+    if (read('nai.nightmare_references') === false) return [['off','Nightmare','옴니 참고 그림 꺼짐 · 앱에 설정한 그림은 그대로예요']];
+    return [['go','Nightmare',nightmareHint()],
+      ['off','참고 순서','입은 코스튬이나 대표 그림 → 모든 그림에 → Vibe 순으로 하나를 써요. 옷만 따로 참고하거나 충실도를 조절할 수 없어요.']];
+  }
   const v5 = family() === '5';
   const charMode = String(read('card.char_ref_mode') || 'off');
   const refOn = on(read('nai.image_reference')), vibeOn = on(read('nai.vibe_transfer'));

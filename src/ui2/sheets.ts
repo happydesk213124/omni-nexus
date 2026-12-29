@@ -1,3 +1,4 @@
+import { setNightmareCatalog } from './nightmare';
 import { getConfig } from '../services/context';
 import { nightmareCatalog } from '../providers/comfy/nightmare';
 import { testEmbedding } from '../providers/embedding/client';
@@ -98,14 +99,6 @@ const CLEAR: Record<string, () => Record<string, unknown>> = {
 let asking: (() => Promise<void>) | null = null;
 
 // Only query the phone when the user asks. Retain a saved selection on reopen.
-let catalog: Awaited<ReturnType<typeof nightmareCatalog>> & { url: string } | undefined;
-export function nightmareOptions(key: string): [string, string][] {
-  const list = catalog && catalog.url === read('nai.nightmare_url')
-    ? (key === 'nai.nightmare_model' ? catalog.models : catalog.samplers) : [];
-  const selected = String(read(key) || '');
-  return [['', '앱 기본값'], ...Array.from(new Set([...list, selected].filter(Boolean)), (v): [string, string] => [v, v])];
-}
-
 /** A button in a sheet. True when it was handled here; a delete is only noted, and runs from `done`. */
 export function act(name: string, sheet: Sheet | null, ui: Ui): boolean {
   asking = null;
@@ -160,15 +153,15 @@ export function act(name: string, sheet: Sheet | null, ui: Ui): boolean {
     }
   }
   if (CLEAR[name]) { asking = async () => { if (await writeMany(CLEAR[name]!())) { ui.toast('지웠어요'); ui.redraw(); } }; return false; }
-  if (name === '연결 확인') {
+  if (name === '연결 확인' || (sheet.key === 'nightmare' && name === '연결 확인 · 목록 불러오기')) {
     if (sheet.key === 'nightmare') {
       void say(async () => {
         await actions()?.flush?.();
         const nai = getConfig().nai;
         const result = await nightmareCatalog(nai);
-        catalog = { ...result, url: nai.nightmare_url };
+        setNightmareCatalog(nai.nightmare_url, result);
         ui.redraw();
-        return result.models.length ? `연결됐어요 · 모델 ${result.models.length}개 · 샘플러 ${result.samplers.length}개` : '연결됐어요 · Nightmare 앱에서 그림 모델을 설치해 주세요.';
+        return result.models.length ? `연결됐어요 · 모델 ${result.models.length}개 · 저장 플로우 ${result.flows?.filter(f => f.startsWith('saved:')).length || 0}개` : '연결됐어요 · Nightmare 앱에서 그림 모델을 설치해 주세요.';
       }, ui);
       return true;
     }

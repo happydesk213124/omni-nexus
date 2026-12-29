@@ -113,7 +113,7 @@ import { cardWithPreset } from '../domain/style-presets/binding';
 import { getConfig } from './context';
 import { castRefChoice, charRefChoice, charRefWhyNot, ensureCharRefVibeEncoded, ensurePresetVibeEncoded, ensureVibeEncoded, getPresetVibeTransfer, getReferenceImageBytes } from './nai-assets';
 import { getPrompt } from './settings';
-import { comfyRegionImageSources } from './comfy-images';
+import { comfyRegionImageSources, nightmareSources } from './comfy-images';
 
 /** NAI width/height: accept any positive size up to 5000 (no 832/1216 portrait ceiling). */
 function clampNaiDim(value: unknown, fallback: number): number {
@@ -771,12 +771,21 @@ export async function generateImage(
   const resolvedSeed = resolveGenerationSeed(plan.seed, nai.seed);
   const routeModelEarly = cleanText(plan.model) || nai.model || 'nai-diffusion-4-5-full';
   const routeFamily = isNaiV5(routeModelEarly) ? 'v5' : 'v4';
+  // A viewer keeps their gallery identity, but a portrait reference would
+  // bring their face into the frame. Saved recipes can lack the raw shot.
+  const refCast = (plan.characters || []).filter((one, i) => {
+    const raw = (one as Partial<GenerationCharacter>).raw;
+    return raw ? !liteViewer(raw) : !isPovCaption((one as Partial<GenerationCharacter>).prompt || plan.captions[i]?.prompt);
+  });
   if (imageBackendKind(nai) !== 'nai') {
     const card = getConfig().card;
     const active = plan.preset ?? (card.presets || []).find(p => p.id === card.active_preset_id);
     const markers = String(active?.positive || '').match(/@ch\d+@/g) || [];
     const sourceMain = plan.replay ? plan.main.replace(/@ch\d+@/g, '') : plan.main;
-    const comfyPlan = insertCharacterPlaceholders(/@ch\d+@/.test(sourceMain) ? sourceMain : joinTags(sourceMain, ...markers), plan.neg, plan.captions, true);
+    const taggedMain = /@ch\d+@/.test(sourceMain) ? sourceMain : joinTags(sourceMain, ...markers);
+    const phoneBackend = imageBackendKind(nai) === 'nightmare';
+    const comfyPlan = phoneBackend ? { main: taggedMain, neg: plan.neg, captions: plan.captions }
+      : insertCharacterPlaceholders(taggedMain, plan.neg, plan.captions, true);
     const naiSized = {
       ...nai,
       width: dims.width,
@@ -803,12 +812,13 @@ export async function generateImage(
       null,
       imageBackendKind(nai) === 'comfy' ? await comfyRegionImageSources(nai, plan, active?.id) : {},
       // ComfyUI writes this into the file it saves, so that file can be kept exactly as delivered (원본으로 저장).
-      { useCoords: Boolean(plan.use_coords), webp: { quality: card.image_webp_quality, lossless: card.image_webp_lossless }, pngInfo: seed => ({ [COMFY_PNGINFO_KEY]: storedGenerationImageData({ version: 1, recipe: comfyRecipe(seed),
+      { phoneReferences: phoneBackend ? nightmareSources(nai, { characters: refCast, sourceCharacterId: plan.sourceCharacterId }, active?.id) : undefined,
+        useCoords: Boolean(plan.use_coords), webp: { quality: card.image_webp_quality, lossless: card.image_webp_lossless }, pngInfo: seed => ({ [COMFY_PNGINFO_KEY]: storedGenerationImageData({ version: 1, recipe: comfyRecipe(seed),
         characters: (plan.characters || []).map(c => ({ scope: String(c.scope || ''), id: String(c.id || ''), name: String(c.name || '') })),
         generatedAt: Date.now() }) }) },
     );
     const recipe = comfyRecipe(comfySeed);
-    if (phone) Object.assign(recipe, phone, { use_coords: false, cfg_rescale: 0, scheduler: '' });
+    if (phone) Object.assign(recipe, phone, { cfg_rescale: 0, scheduler: '' });
     return { bytes: comfyBytes, seed: comfySeed, recipe };
   }
   const routePreset = plan.preset ?? null;
@@ -873,12 +883,6 @@ export async function generateImage(
   charRefStrength = Math.max(0.01, Math.min(5, charRefStrength));
   charRefFidelity = Math.max(0.01, Math.min(1, charRefFidelity));
   // What each of the cast wears in this shot decides which stored picture is theirs (a costume may have its own).
-  // A viewer keeps their gallery identity, but a portrait reference would
-  // bring their face into the frame. Saved recipes can lack the raw shot.
-  const refCast = (plan.characters || []).filter((one, i) => {
-    const raw = (one as Partial<GenerationCharacter>).raw;
-    return raw ? !liteViewer(raw) : !isPovCaption((one as Partial<GenerationCharacter>).prompt || plan.captions[i]?.prompt);
-  });
   const wornBy = (cid: string, scope: string): unknown => (refCast as Partial<GenerationCharacter>[]).find(one => one.id === cid && one.scope === scope)?.raw?.costume;
   // Each of the cast is drawn after their picture as they say (캐릭터 › 이 캐릭터만: 정밀 참고 · Vibe · 안 씀), else as
   // 닮게 그리기 says; what the model cannot take goes (V5 has no Vibe). A character's own choice works with 닮게 그리기 off.

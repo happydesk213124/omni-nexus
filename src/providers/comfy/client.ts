@@ -6,6 +6,7 @@
  * template is text we neither wrote nor can validate ahead of time.
  */
 import { fetchJsonCompat } from './json';
+import type { PhoneReferences } from '../../domain/comfy/nightmare';
 import { nightmareImage, type NightmareRun } from './nightmare';
 export { fetchJsonCompat, type JsonFetchResult } from './json';
 import { dbg } from '../../core/debug.ts';
@@ -414,7 +415,7 @@ export async function generateViaComfy(
   guard: PictureGuard,
   refBytes?: ArrayBuffer | null,
   regionImages: ComfyRegionImages = {},
-  opts: { useCoords?: boolean; pngInfo?: (seed: number) => ComfyPngInfo; webp?: { quality?: unknown; lossless?: unknown } } = {},
+  opts: { useCoords?: boolean; phoneReferences?: PhoneReferences; pngInfo?: (seed: number) => ComfyPngInfo; webp?: { quality?: unknown; lossless?: unknown } } = {},
 ): Promise<[ArrayBuffer, number, NightmareRun?]> {
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 최종 관문. ComfyUI로 나가는 모든 그림 요청이 여기를 지난다 (underage.ts guardPicture).
@@ -432,7 +433,7 @@ export async function generateViaComfy(
   const timeoutMs = backendTimeoutMs(nai);
   const seed = Number(nai.seed ?? 0) || Math.floor(Math.random() * 4294967295) || 1;
   if (imageBackendKind(nai) === 'nightmare') {
-    return generateMutex.run(() => nightmareImage(nai, main, neg, captions, seed, timeoutMs));
+    return generateMutex.run(() => nightmareImage(nai, main, neg, captions, seed, timeoutMs, opts.useCoords, gate.guarded ? undefined : opts.phoneReferences));
   }
   // `refBytes`: the picture for [[ref]], when the caller holds it itself; else regionImages.all. It is uploaded with
   // the others (region-images.ts), and stood in for by a blank file when there is none.

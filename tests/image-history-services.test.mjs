@@ -41,6 +41,9 @@ test('Nightmare reroll uses the active preset and both characters without Comfy 
   f.api.setConfig(f.config);
   const requests=[];
   risuai.nativeFetch=async(url,options)=>{
+    if (url.endsWith('/sd-models')) return Response.json([{model_name:'phone'}]);
+    if (url.endsWith('/samplers')) return Response.json([]);
+    if (url.endsWith('/models')) return Response.json({}, {status:404});
     assert.ok(url.endsWith('/sdapi/v1/txt2img'));
     requests.push(JSON.parse(options.body));
     return Response.json({images:[png(64,96).toString('base64')]});

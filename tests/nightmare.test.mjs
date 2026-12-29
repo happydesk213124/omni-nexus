@@ -5,6 +5,10 @@ import { installHost } from '../tools/parity/host.mjs';
 import { png } from './fixtures/upscale-image.mjs';
 
 const built = await build({ stdin: { contents: `
+  export { openDb, idbPut, idbGet } from './src/storage/stores';
+  export { upsertCharacter } from './src/services/characters';
+  export { putCharRefAsset } from './src/services/char-ref-module';
+  export { setPresetVibeTransfer, setVibeTransfer, setReferenceImage } from './src/services/nai-assets';
   export { getConfig } from './src/services/context';
   export { updateSettings, publicSettings, exportSettingsJson } from './src/services/settings';
   export { generateImage } from './src/services/generation';
@@ -21,6 +25,7 @@ const plan = { main:'style, @ch1@, 1.2::sunset, sky::', neg:'watermark', seed:42
 test('Nightmare lists models, sends one guarded prompt and keeps the original tags for editing', async () => {
   const calls = [];
   globalThis.risuai.nativeFetch = async (url, opts) => {
+    if (url === base+'/models') return Response.json({}, {status:404});
     assert.ok(url.startsWith(base + '/sdapi/v1/'));
     assert.equal(opts.headers.Authorization, 'Bearer ' + token);
     assert.ok(!url.includes(token));
@@ -70,4 +75,141 @@ test('Nightmare token is private and never reused after changing the host', asyn
   globalThis.risuai.nativeFetch = async () => { called=true; };
   await assert.rejects(api.generateImage(plan),/토큰/);
   assert.equal(called,false);
+});
+
+test('Nightmare routes references, Vibe and MOSS layout by phone capabilities', async () => {
+  await risuai.setCharacterToIndex(0, {chaId:'owner',name:'Owner',chats:[{id:'chat',message:[]}]});
+  await api.openDb();
+  const models = [{id:'anima',family:'ANIMA_DIT',dit:true}, {id:'moss',family:'MOSS',dit:true},
+    {id:'swap',family:'SDXL_SWAP',features:['ip']}, {id:'plain',family:'SDXL_SWAP',features:[]}];
+  const posts = [], resultPath = '/results/r1/output.png';
+  let resultUrl = resultPath, snap = true, shared = false;
+  const give = async (name, size) => {
+    const scope = 'owner';
+    const {id} = await api.upsertCharacter(scope,{name,appearance:'brown hair'});
+    const bytes = png(size,64);
+    const ref = await api.putCharRefAsset(bytes);
+    await api.idbPut('characters',{...await api.idbGet('characters',{scope,id}),ref_hash:ref.hash});
+    return {name,scope,id,png:bytes.toString('base64')};
+  };
+  const a = await give('Mina',72), b = await give('Yuna',80);
+  const shot = {...plan, use_coords:true, characters:[a,b],sourceCharacterId:'owner',
+    captions:plan.captions.map((c,i)=>({...c,center_x:i ? .75 : .25,center_y:.5}))};
+  const set = async nai => api.updateSettings({nai});
+  await set({backend:'nightmare',nightmare_url:base});
+  await set({nightmare_api_key:token,nightmare_model:'',nightmare_flow:'auto',nightmare_sampler:'',
+    nightmare_weights:true,nightmare_custom:false,nightmare_auto_size:true,nightmare_references:true});
+  api.getConfig().card.char_ref_mode='image';
+  globalThis.risuai.nativeFetch = async (url, opts) => {
+    assert.equal(opts.headers.Authorization,'Bearer '+token);
+    assert.ok(url.startsWith(base+'/'));
+    const path = url.slice(base.length);
+    switch (path) {
+      case '/sdapi/v1/sd-models': return Response.json(models.map(m=>({model_name:m.id})));
+      case '/sdapi/v1/samplers': return Response.json([]);
+      case '/sdapi/v1/options': return Response.json({sd_model_checkpoint:'anima'});
+      case '/models': return Response.json({models});
+      case '/flows': return Response.json({recipes:[{id:'snapref',runs_here:snap}],saved:['current','saved:my flow']});
+      case '/flows/current':
+      case '/flows/saved%3Amy%20flow': return Response.json({nodes:[
+        {id:'subject',type:'core.image'}, {id:'pose',type:'core.image'}, {id:'words',type:'core.prompt'},
+        {id:'one',type:'sdxlswap.sample',inputs:{prompt:'words',reference:'subject',control:shared?'subject':'pose'},
+          params:{model:'swap',loras:'custom',cfg:'4'},widgets:[{name:'seed'},{name:'aspect'}]},
+        {id:'refiner',type:'sdxlswap.sample',inputs:{prompt:'words'}}]});
+      case '/run':
+        posts.push(JSON.parse(opts.body));
+        return Response.json({run:'r1',results:[{kind:'image',url:resultUrl}]});
+      case resultPath: return new Response(png(80,64));
+      case '/sdapi/v1/txt2img':
+        posts.push(JSON.parse(opts.body));
+        return Response.json({images:[png(64,96).toString('base64')]});
+      default: throw Error(path);
+    }
+  };
+  const catalog = await api.nightmareCatalog(api.getConfig().nai);
+  assert.ok(catalog.flows.includes('saved:my flow'));
+  const result = await api.generateImage(shot,'portrait');
+  assert.equal(result.recipe.model,'anima');
+  assert.equal(result.recipe.width,80);
+  const first = posts.at(-1);
+  assert.deepEqual(first.images,{image:a.png,second:b.png});
+  assert.equal(first.params.generate.ref_takes,'character');
+  assert.match(first.prompt,/red hair, on the left/);
+  assert.equal(first.graph.nodes.find(n=>n.type==='animadit.sample').inputs.reference_2,'second');
+  const costume = png(116,64);
+  const alt = await api.putCharRefAsset(costume);
+  const row = await api.idbGet('characters',{scope:a.scope,id:a.id});
+  await api.idbPut('characters',{...row,costumes:[{name:'default'},{name:'jacket',image_hash:alt.hash}]});
+  await api.generateImage({...shot,characters:[{...a,raw:{costume:'jacket'}},b]});
+  assert.equal(posts.at(-1).images.image,costume.toString('base64'));
+  await set({nightmare_model:'moss'});
+  const layout = await api.generateImage(shot,'portrait');
+  const moss = posts.at(-1), json = JSON.parse(moss.prompt);
+  assert.equal(layout.recipe.use_coords,true);
+  assert.equal(json.items.length,2);
+  assert.match(json.items[0].caption,/red hair/);
+  assert.doesNotMatch(json.summary.caption,/@ch|red hair/);
+  assert.equal(json.bbox_format,'yxyx');
+  assert.ok(json.items[0].bbox[1] < json.items[1].bbox[1]);
+  assert.deepEqual(moss.images,{image:a.png});
+  await api.generateImage({...shot,use_coords:false,characters:[{...a,prompt:"girl's hands pov"},b],captions:[{prompt:"girl's hands pov"},shot.captions[1]]});
+  assert.doesNotMatch(posts.at(-1).prompt,/bbox/);
+  assert.deepEqual(posts.at(-1).images,{image:b.png});
+  await set({nightmare_model:'swap'});
+  await api.generateImage(shot);
+  assert.equal(posts.at(-1).params.generate.ip_adapter,'plus');
+  assert.equal(posts.at(-1).graph.nodes.find(n=>n.id==='generate').type,'sdxlswap.sample');
+  for (const flow of ['current','saved:my flow']) {
+    await set({nightmare_flow:flow,nightmare_model:'',nightmare_auto_size:false});
+    await api.generateImage(shot);
+    const saved = posts.at(-1);
+    assert.equal(saved.flow,flow);
+    assert.deepEqual(saved.images,{subject:a.png});
+    assert.deepEqual(Object.keys(saved.params).sort(),['one','words']);
+    assert.match(saved.params.words.prompt,/red hair/);
+    for (const k of ['model','prompt','negative','graph','loras']) assert.ok(!(k in saved));
+    for (const k of ['model','cfg','steps','loras','aspect']) assert.ok(!(k in saved.params.one));
+  }
+  shared = true;
+  const beforeShared = posts.length;
+  await assert.rejects(api.generateImage(shot),/다른 입력/);
+  assert.equal(posts.length,beforeShared);
+  await set({nightmare_references:false});
+  await api.generateImage(shot);
+  assert.equal(posts.at(-1).images,undefined);
+  shared = false;
+  await set({nightmare_references:true});
+  resultUrl = 'https://other.test/leak.png';
+  const before = posts.length;
+  await assert.rejects(api.generateImage(shot),/결과 경로/);
+  assert.equal(posts.length,before+1);
+  resultUrl = resultPath;
+  await set({nightmare_flow:'auto',nightmare_model:'plain'});
+  await api.generateImage(shot);
+  assert.equal(posts.at(-1).images,undefined);
+  assert.ok('negative_prompt' in posts.at(-1));
+  await set({nightmare_model:'anima',image_reference:'none'});
+  const image = size => new Uint8Array(png(size,64)).buffer;
+  await api.setVibeTransfer(image(88),{strength:.55});
+  await api.generateImage(plan);
+  assert.equal(posts.at(-1).params.generate.ref_takes,'style');
+  assert.equal(posts.at(-1).params.generate.ref_strength,'0.55');
+  assert.equal(posts.at(-1).images.image,png(88,64).toString('base64'));
+  await api.setPresetVibeTransfer('p',image(96));
+  await api.generateImage({...plan,preset:{id:'p'}});
+  assert.equal(posts.at(-1).images.image,png(96,64).toString('base64'));
+  await api.setReferenceImage(image(104));
+  await api.generateImage(plan);
+  assert.equal(posts.at(-1).images.image,png(104,64).toString('base64'));
+  await api.generateImage({...shot,minor:true,main:'nude'});
+  assert.equal(posts.at(-1).images,undefined);
+  assert.doesNotMatch(posts.at(-1).prompt,/nude/);
+  await set({nightmare_references:false});
+  await api.generateImage(shot);
+  assert.equal(posts.at(-1).images,undefined);
+  snap=false;
+  await set({nightmare_references:true});
+  await api.nightmareCatalog(api.getConfig().nai);
+  await api.generateImage(shot);
+  assert.equal(posts.at(-1).images,undefined);
 });

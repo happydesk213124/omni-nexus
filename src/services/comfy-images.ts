@@ -19,7 +19,8 @@ import { GLOBAL_SCOPE, normalizeCharRefScope } from '../core/constants';
 import { dbg } from '../core/debug';
 import { cleanText } from '../core/util/text';
 import { comfyImageHoles } from '../domain/comfy/regions';
-import { isReferenceNone } from '../domain/nai/reference';
+import type { PhoneReferences, PhonePicture } from '../domain/comfy/nightmare';
+import { isReferenceNone, referenceParts } from '../domain/nai/reference';
 import type { ComfyRegionImages } from '../providers/comfy/region-images';
 import { getConfig } from './context';
 import { getCharRefAssetBytes } from './char-ref-module';
@@ -28,6 +29,10 @@ import { castRefChoice, charRefWhyNot, getPresetVibeTransfer, getReferenceImageB
 interface CastEntry { id?: string; scope?: string; name?: string; raw?: { costume?: unknown } }
 
 const switchedOff = (mode: unknown): boolean => ['', 'none', 'off', 'false', '0'].includes(cleanText(mode || 'none').toLowerCase());
+
+async function castBytes(choice: {hash:string; alt?:string}) {
+  return await getCharRefAssetBytes(choice.hash).catch(() => null) || (choice.alt ? await getCharRefAssetBytes(choice.alt).catch(() => null) : null);
+}
 
 export async function comfyRegionImageSources(
   nai: NaiSettings,
@@ -58,7 +63,7 @@ export async function comfyRegionImageSources(
       const choice = await castRefChoice(scope, id, name, bot, worn).catch(() => null);
       if (!choice) { said.push(`${name}: ${await charRefWhyNot(scope, id, worn).catch(() => '알 수 없음')}`); return null; }
       // The costume's picture first; unreadable, the character's 대표 그림.
-      const bytes = await getCharRefAssetBytes(choice.hash).catch(() => null) || (choice.alt ? await getCharRefAssetBytes(choice.alt).catch(() => null) : null);
+      const bytes = await castBytes(choice);
       if (!bytes) { said.push(`${name}: 그림을 읽지 못함`); return null; }
       // 이 캐릭터만 › Vibe, else 캐릭터마다 참고 그림 쓰기 › Vibe: told to the workflow as [[charN_ref_vibe]].
       const vibe = (choice.use || cleanText(card.char_ref_mode).toLowerCase()) === 'vibe';
@@ -85,4 +90,59 @@ export async function comfyRegionImageSources(
     out.vibe = vibe;
   }
   return out;
+}
+
+// The phone reads a single style OR portraits. Resolve only the files that
+// could be used, after the provider knows the model and the available ports.
+export function nightmareSources(nai: NaiSettings, plan: { characters: readonly CastEntry[]; sourceCharacterId?: unknown },
+  presetId: unknown): PhoneReferences {
+  const card = getConfig().card;
+  return async (limit, style) => {
+    const portraits: PhonePicture[] = [];
+    const seen = new Set<string>();
+    const bot = cleanText(plan.sourceCharacterId || plan.characters.map(c => normalizeCharRefScope(c.scope)).find(s => s && s !== GLOBAL_SCOPE), 200);
+    let charStyle: (() => Promise<ArrayBuffer | null>) | undefined;
+    let styleStrength = Number(nai.vibe_transfer_strength ?? .6);
+    for (const c of plan.characters) {
+      if (!c.id || !c.scope) continue;
+      const choice = await castRefChoice(c.scope,c.id,c.name,bot,c.raw?.costume).catch(() => null);
+      if (!choice || seen.has(choice.hash)) continue;
+      const mode = choice.use || card.char_ref_mode;
+      const strength = Number(choice.strength ?? card.char_ref_strength ?? .6);
+      if (switchedOff(mode) || !(strength > 0)) continue;
+      const parts = referenceParts(card.char_ref_image_type);
+      if (mode === 'vibe' || (!parts.character && parts.style && !isReferenceNone(card.char_ref_image_type))) {
+        if (style && !charStyle) {
+          charStyle = () => castBytes(choice);
+          styleStrength = strength;
+        }
+        continue;
+      }
+      if (isReferenceNone(card.char_ref_image_type) || !parts.character) continue;
+      const bytes = await castBytes(choice);
+      if (!bytes?.byteLength) continue;
+      portraits.push({bytes, strength, style:false});
+      seen.add(choice.hash);
+      if (portraits.length === limit) break;
+    }
+    if (portraits.length) return portraits;
+    const parts = referenceParts(nai.image_reference_type);
+    const strength = Number(nai.image_reference_strength ?? .6);
+    if (!switchedOff(nai.image_reference) && !isReferenceNone(nai.image_reference_type) && strength > 0 &&
+      (parts.character || (style && parts.style))) {
+      const bytes = await getReferenceImageBytes().catch(() => null);
+      if (bytes?.byteLength) return [{bytes,strength,style:!parts.character}];
+    }
+    if (!style) return [];
+    if (charStyle) {
+      const bytes = await charStyle();
+      if (bytes?.byteLength) return [{bytes,style:true,strength:styleStrength}];
+    }
+    const vibeStrength = Number(nai.vibe_transfer_strength ?? .6);
+    if (!(vibeStrength > 0)) return [];
+    const id = cleanText(presetId,120);
+    const own = id ? await getPresetVibeTransfer(id).catch(() => null) : null;
+    const bytes = own?.png || (!switchedOff(nai.vibe_transfer) ? await getVibeImageBytes().catch(() => null) : null);
+    return bytes?.byteLength ? [{bytes,style:true,strength:vibeStrength}] : [];
+  };
 }
