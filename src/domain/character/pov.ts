@@ -30,14 +30,34 @@ export function overShoulder(camera: unknown): boolean {
   return /\bover[-_ ](?:the[-_ ])?shoulder\b/i.test(String(camera ?? ''));
 }
 
-export function withoutPovTags(tags: unknown): string {
-  return splitTagTokens(tags).filter(t => !/^(?:[\d.]+::)?(?:pov\b|first[-_ ]person\b)/i.test(t.trim())).join(', ');
+// Keep other members of a weighted tag group when removing a camera cue or a
+// redundant viewer label. Preserve the original text when no edit is needed.
+function filterTags(text: string, drop: RegExp): string {
+  const parts = splitTagTokens(text);
+  let changed = false;
+  const kept = parts.map(tag => {
+    const group = /^(-?[\d.]+::)([\s\S]*)::$/.exec(tag);
+    if (group) {
+      const inner = filterTags(group[2]!, drop);
+      if (inner === group[2]) return tag;
+      changed = true;
+      return inner ? group[1] + inner + '::' : '';
+    }
+    if (!drop.test(tag.replace(/[{}[\]]/g, '').replace(/_/g, ' ').trim())) return tag;
+    changed = true;
+    return '';
+  });
+  return changed ? kept.filter(Boolean).join(', ') : text;
 }
 
-/** A visible viewer already carries the camera cue. Leave other camera tags and user style alone. */
-export function povCamera(text: string, viewer: string): string {
-  if (!viewer || viewer === 'pov') return text;
-  return splitTagTokens(text).filter(tag => !/^(?:[\d.]+::)?pov(?:::)?$/i.test(tag.trim())).join(', ');
+export function withoutPovTags(tags: string, viewer = false): string {
+  if (!/pov|first[-_ ]person/i.test(tags) && !(viewer && /head[ _]out[ _]of[ _]frame/i.test(tags))) return tags;
+  return filterTags(tags, viewer ? /^(?:pov\b.*|first[- ]person\b.*|[^.!?]*\bpov|head out of frame)$/i
+    : /^(?:pov\b.*|first[- ]person\b.*|[^.!?]*\bpov)$/i);
+}
+
+export function cleanViewerCaption(tags: string): string {
+  return filterTags(tags, /^(?:\d*\+?(?:girl|boy)s?|head out of frame)$/i);
 }
 
 /** The first marked person owns this camera. Other people retain their own framing. */

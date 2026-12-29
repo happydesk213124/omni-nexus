@@ -1,27 +1,24 @@
 import type { ShotCharacter } from '../../core/types';
-import { joinTags } from '../../core/util/text';
 import { readNaiCoord, type CoordPair } from '../nai/coords';
-import { frameOf, povLegCrop } from './frame';
-import { isViewpoint } from './pov';
+import { frameOf } from './frame';
+import { isViewpoint, povParts } from './pov';
 
-// "torso" is normalized to chest. Testing parts.has('upper') here would also
-// move belly and other detail crops that should remain in the scene prompt.
+// Chest-specific traits never apply to a viewer's isolated limbs.
 export function needsTorsoSlot(actor: ShotCharacter): boolean {
   return isViewpoint(actor) && !!frameOf(actor.frame)?.names.some(name =>
     name === 'chest' || name === 'upper' || name === 'onlyUpper' || name === 'upperShot' || name === 'body');
 }
 
-// A lower crop uses the same foreground placement without inheriting upper-body traits.
+// The invisible viewer still supplies identity and gaze, but needs no caption.
 export function needsPovSlot(actor: ShotCharacter): boolean {
-  if (needsTorsoSlot(actor)) return true;
+  if (!isViewpoint(actor)) return false;
   const frame = frameOf(actor.frame);
-  return isViewpoint(actor) && !!frame?.names.some(name =>
-    name === 'ass' || (name === 'thighs' && !povLegCrop(actor.frame)));
+  return frame ? frame.names.length > 0 : !!povParts(actor.pov)?.size;
 }
 
-export const torsoCaption = (parts: string): string => joinTags(parts, 'head out of frame');
-export function isTorsoCaption(prompt?: string): boolean {
-  return !!prompt && /\bpov\b/i.test(prompt) && /\bhead out of frame\b/i.test(prompt);
+// Saved recipes and Lite have only text. Never rely on a forced head crop to recognize the viewer.
+export function isPovCaption(prompt?: string): boolean {
+  return !!prompt && /(?:^|[\s,:_{[(])pov(?=$|[\s,:_}\])])|\bdisembodied[ _](?:hands?|feet|legs?|mouth|tongue|penis)\b/i.test(prompt);
 }
 export const bottomCenter: CoordPair = { x: 0.5, y: 0.85 };
 
@@ -40,25 +37,35 @@ export function actorCenter(actor: ShotCharacter): CoordPair | null {
   return x == null || y == null ? null : { x, y };
 }
 
-// Comic coordinates refer to the whole page. The nearest row below this cut
-// bounds its foreground. Without actor coordinates leave placement to NAI.
-export function comicTorsoSlots(cuts: Array<{characters: ShotCharacter[]}>, free: number) {
+// Preserve each supplied axis. A partial viewer position must not turn off the
+// page's other positions. Panel boundaries use only the ordinary actors.
+export function viewerCenter(viewer: ShotCharacter, fallback: CoordPair): CoordPair {
+  return { x: readNaiCoord(viewer.center_x) ?? fallback.x, y: readNaiCoord(viewer.center_y) ?? fallback.y };
+}
+
+export function comicPovSlots(cuts: Array<{characters: ShotCharacter[]}>, free: number,
+  visible = needsPovSlot, viewerOf: (c: ShotCharacter) => boolean = isViewpoint) {
   const result = new Map<ShotCharacter, CoordPair | null>();
-  const panels = cuts.map(cut => {
-    const people = cut.characters.filter(c => !isViewpoint(c));
-    const points = people.map(actorCenter).filter((p): p is CoordPair => p !== null);
-    return { people, points, viewer: cut.characters.find(needsPovSlot) };
-  });
-  for (const panel of panels) {
-    const { viewer, people, points } = panel;
-    if (!viewer || !people.length || result.size >= free) continue;
-    if (panels.length === 1) { result.set(viewer, bottomCenter); continue; }
-    if (!points.length) { result.set(viewer, null); continue; }
+  const panels = cuts.map(cut => ({
+    points: cut.characters.filter(c => !viewerOf(c)).map(actorCenter).filter((p): p is CoordPair => p !== null),
+    viewer: cut.characters.find(visible),
+  }));
+  const rows = panels.flatMap(p => p.points.map(point => point.y));
+  for (const [index, {viewer, points}] of panels.entries()) {
+    if (!viewer || result.size >= free) continue;
+    const supplied = actorCenter(viewer);
+    if (supplied) { result.set(viewer, supplied); continue; }
+    if (panels.length === 1) { result.set(viewer, viewerCenter(viewer, bottomCenter)); continue; }
+    if (!points.length) {
+      // A viewer-only panel has no subject to anchor to. Use its reading-order band.
+      result.set(viewer, viewerCenter(viewer, { x: bottomCenter.x, y: (index + bottomCenter.y) / panels.length }));
+      continue;
+    }
     const x = points.reduce((sum, p) => sum + p.x, 0) / points.length;
     const low = Math.max(...points.map(p => p.y));
-    const below = panels.flatMap(p => p.points).map(p => p.y).filter(y => y > low + 0.06);
+    const below = rows.filter(y => y > low + 0.06);
     const edge = below.length ? (low + Math.min(...below)) / 2 : 1;
-    result.set(viewer, { x, y: low + (edge - low) * 0.85 });
+    result.set(viewer, viewerCenter(viewer, { x, y: low + (edge - low) * 0.85 }));
   }
   return result;
 }

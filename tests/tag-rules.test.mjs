@@ -89,6 +89,10 @@ test('a picture on its way out carries the rules; someone under 18 in it still l
     assert.match(lines()[1], /boy, smile/);
     assert.match(lines()[2], /boy, bulge, sitting/);
     assert.doesNotMatch(JSON.stringify(sent.at(-1)), /ruleContext|bottom_half/);
+    await api.generateImage(plan('room', ['girl, torso, waist, hips, legs', "only boy's body pov, torso, waist, hips, legs"], false)).catch(() => {});
+    assert.match(lines()[1], /head out of frame/);
+    assert.match(lines()[2], /only boy's body pov/);
+    assert.doesNotMatch(lines()[2], /head out of frame/);
     const spoken = plan('room', ['girl, 1.5::partially bottomless::, speech bubble, korean text:잠깐, 기다려!'], false);
     spoken.captions[0].ruleContext = {wear:'bottom_half'};
     await api.generateImage(spoken).catch(() => {});

@@ -35,15 +35,17 @@ describe('studio gender person counts', () => {
       assert.equal(assembleOverrides(state, roster).main_prompt, expected);
     }
   });
-  it('keeps the torso POV caption without re-counting its owner in the main prompt', () => {
-    const viewer = {...male, appearance: "boy's torso in blue shirt pov, head out of frame"};
-    for (const linked of [true,false]) {
-      const {state,roster}=mainFor([female,viewer],linked);
-      const result=assembleOverrides(state,roster);
-      assert.equal(result.main_prompt,'2::1girl::');
-      assert.match(result.characters[1].prompt,/torso in blue shirt pov/);
-      state.main.personSolo=true;
-      assert.equal(assembleOverrides(state,roster).main_prompt,'2::solo::');
+  it('keeps legacy and current POV captions without re-counting its owner in the main prompt', () => {
+    for (const appearance of ["boy's torso in blue shirt pov, head out of frame", "only boy's hands pov, 1.5::disembodied hands::"]) {
+      const viewer = {...male, appearance};
+      for (const linked of [true,false]) {
+        const {state,roster}=mainFor([female,viewer],linked);
+        const result=assembleOverrides(state,roster);
+        assert.equal(result.main_prompt,'2::1girl::');
+        assert.match(result.characters[1].prompt,/torso in blue shirt pov|hands pov/);
+        state.main.personSolo=true;
+        assert.equal(assembleOverrides(state,roster).main_prompt,'2::solo::');
+      }
     }
   });
   it('uses exact caption gender tags when no roster is linked', () => {

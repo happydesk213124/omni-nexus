@@ -586,8 +586,8 @@ export async function taggerRules(card: CardSettings, opts: { imageMin: number; 
   const povNow = povShare > 0;
   if (povNow) {
     const example = '"characters":' + JSON.stringify([
-      { name: 'A', frame: 'hands, pov', action: 'offering cup' },
-      { name: 'B', frame: 'cowboy', action: 'standing, smiling', ...(card.look_key ? { look: 'A' } : {}) },
+      { name: 'A', frame: 'hands, pov', action: 'offering cup', ...(cardFlagOn(card.nai_use_coords, true) ? { center_x: 0.35, center_y: 0.6 } : {}) },
+      { name: 'B', frame: 'cowboy', action: 'standing, smiling', ...(cardFlagOn(card.nai_use_coords, true) ? { center_x: 0.5, center_y: 0.4 } : {}), ...(card.look_key ? { look: 'A' } : {}) },
     ]);
     fmt = fmt.replace('"characters":[{"name":"","action":""}]', example)
       .replace('"characters":[{"name":"...","action":"..."}]', example);

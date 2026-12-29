@@ -37,6 +37,7 @@ export function povHowTo(natural: 'off' | 'short' | 'detailed' = 'off', comicNat
     '## POV (per shot or comic cut)',
     'Replace A and B with each character’s exact registered name. List the viewer first, then the other actors.',
     'From the viewer’s eyes, choose distance and tilt toward the focal point. Match each frame to its visible crop, accounting for foreground overlap. Then compose camera (comic base) and natural from these entries.',
+    'Use pov only in the viewer frame, never in camera, situation or comic base. Omit head crop tags. Count visible viewer parts together as ONE slot within the limit, not a person. If using positions, set center_x and center_y at the main visible part or contact in the image (for comics, inside its panel on the full page).',
     'Viewer with no visible or active parts: {"name":"A","frame":"pov"}.',
     'Visible parts: "hands, pov", "feet, pov", "legs, pov", "thighs, pov" (thigh close-up), "ass, pov" (rear hip close-up), "torso, pov", "crotch, pov" (clothed or covered), "penis, pov" (visible). Combine as in "hands, penis, pov". Wider: "upper, pov" (to waist), "only upper, pov" (above waist), "body, pov" (torso and legs), "lower, pov" (hips and legs).',
     'If the female viewer’s own breasts are visible or directly involved, use "breasts, pov" for a chest close-up or "torso, pov" for a wider view.',
@@ -111,7 +112,7 @@ export function upgradeComicPrompt(prompt: unknown, pov = false): string {
   if (pov) text = text.split('\n').map(line => {
     if (!['526:15301x7', '514:1efvciz'].includes(noteWordingKey(line))) return line;
     const separate = line.trimStart().startsWith('{"pages":');
-    const page = {"coords":"position","cuts":[{"cut_kind":"normal","base":"cafe, top panel, eye level","characters":[{"name":"A","frame":"hands, pov","action":"offering cup"},{"name":"B","frame":"upper","action":"sitting, smiling","center_x":0.5,"center_y":0.3}]},{"cut_kind":"object","base":"bottom inset, steaming cup","characters":[]}]};
+    const page = {"coords":"position","cuts":[{"cut_kind":"normal","base":"cafe, top panel, eye level","characters":[{"name":"A","frame":"hands, pov","action":"offering cup","center_x":0.35,"center_y":0.42},{"name":"B","frame":"upper","action":"sitting, smiling","center_x":0.5,"center_y":0.3}]},{"cut_kind":"object","base":"bottom inset, steaming cup","characters":[]}]};
     return JSON.stringify(separate ? {pages:[{shot_index:0,...page}]} : {comic_page:page});
   }).join('\n');
   const refRule = '- cross_section: Describe the internal view in base. If a penis should appear, you MUST include "characters":[{"name":"A"}] using its owner’s exact registered name. Without it, the penis may be omitted. This loads saved tags without a slot. Otherwise use "characters":[].';

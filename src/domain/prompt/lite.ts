@@ -1,6 +1,9 @@
+import { isPovCaption, comicPovSlots } from '../character/pov-slot';
+import { cleanViewerCaption, isViewpoint } from '../character/pov';
 import { sizeRegistration } from '../character/body-llm';
 import { stateGuidance } from '../character/state-memory';
 import type { CardSettings, CharacterRecord, ShotCharacter, TaggedShot } from '../../core/types';
+import { joinTags } from '../../core/util/text';
 import { cardFlagOn } from '../nai/routing';
 import { costumeCatalog, resolveCostumeFields } from '../character/costume';
 import { activePovShare } from '../character/pov-share';
@@ -36,7 +39,7 @@ export function liteRules(card: CardSettings, min: number, max: number, inline: 
     card.natural_base && card.natural_base !== 'off' ? 'main: '+(card.natural_base === 'detailed'?'2–3 sentences':'one sentence')+' on visible composition, then comma tags.' : '',
     comic ? 'Comic '+comic+'%: '+texts.comic : '',
     comic ? texts.comicNote : '',
-    pov ? 'POV '+pov+'%: through the viewer’s eyes. Use pov in main. Put viewer traits and actions only in the viewer’s characters[].tags. In main they can transfer to other people.' : '',
+    pov ? 'POV '+pov+'%: only in viewer tags, never main or person counts. Viewer overrides the gender-first rule: no standalone girl/boy or head crop. Visible parts share one final slot per panel within the limit. Omit unseen viewer.' : '',
     pov ? texts.povNote : '',
   ].filter(Boolean).join('\n');
 }
@@ -106,7 +109,51 @@ export function directShot(shot: TaggedShot): boolean {
   return shot.lite_direct === true && typeof shot.main === 'string' && !!shot.main.trim();
 }
 
-/** Keep the full cast for continuity, including changes to an off-screen character. */
+export function liteViewer(c: ShotCharacter): boolean {
+  return isViewpoint(c) || isPovCaption(String(c.tags || ''));
+}
+
+/** Work on the rendering copy only. Off-screen entries still carry state to the next shot. */
 export function liteCaptions(shot: TaggedShot, limit: number): ShotCharacter[] {
-  return (shot.characters ?? []).filter(c => typeof c.tags === 'string' && c.tags.trim()).slice(0, limit);
+  const shown = (shot.characters ?? []).filter(c => typeof c.tags === 'string' && c.tags.trim());
+  if (!shown.some(liteViewer)) return shown.slice(0, limit);
+
+  const comic = shot.kind === 'comic';
+  const ordinary = shown.filter(c => !liteViewer(c)).slice(0, limit);
+  // Lite has a flat list. Each viewer closes its panel. A supplied panel number
+  // disambiguates cuts without a viewer; existing unnumbered prompts still work.
+  const panels = new Map<number, { characters: ShotCharacter[]; viewer?: ShotCharacter }>();
+  let next = 1;
+  for (const c of shown) {
+    const index = comic ? Number((c as { panel?: number }).panel) || next : 1;
+    if (!panels.has(index)) panels.set(index, { characters: [] });
+    const panel = panels.get(index)!;
+    const isViewer = liteViewer(c);
+    next = index + Number(isViewer);
+    if (!isViewer) {
+      if (ordinary.includes(c)) panel.characters.push(c);
+      continue;
+    }
+    // An empty camera cue cannot reserve the last slot ahead of a visible part.
+    const tags = cleanViewerCaption(String(c.tags));
+    if (!tags || /^(?:(?:boy|girl)['’]s )?pov$/i.test(tags)) continue;
+    if (!panel.viewer) {
+      panel.viewer = { ...c, tags };
+    } else if (panel.viewer.name === c.name) {
+      panel.viewer.tags = joinTags(panel.viewer.tags, tags);
+      panel.viewer.center_x ??= c.center_x;
+      panel.viewer.center_y ??= c.center_y;
+    }
+  }
+  const cuts = [...panels.values()];
+  for (const cut of cuts) if (cut.viewer) cut.characters.push(cut.viewer);
+  const points = comicPovSlots(cuts, limit - ordinary.length, liteViewer, liteViewer);
+  return cuts.flatMap(({ characters, viewer }) => {
+    if (!viewer) return characters;
+    const point = points.get(viewer);
+    if (!point) return characters.slice(0, -1);
+    viewer.center_x = point.x;
+    viewer.center_y = point.y;
+    return characters;
+  });
 }

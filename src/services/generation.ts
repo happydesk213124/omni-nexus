@@ -1,4 +1,4 @@
-import { directShot, liteCaptions } from '../domain/prompt/lite';
+import { directShot, liteCaptions, liteViewer } from '../domain/prompt/lite';
 import { framedCaption } from '../domain/character/framed-caption';
 import { layers } from '../domain/character/underwear';
 import { insertCharacterPlaceholders } from '../domain/prompt/character-placeholders';
@@ -26,7 +26,6 @@ import {
   cleanText,
   extractPreset,
   joinTags,
-  normalizeAlias,
   splitTagTokens,
   toInt,
   toOptionalFloat,
@@ -45,9 +44,9 @@ import { linesSayUnderage, underageRules, withoutExposureTags } from '../domain/
 import { applyTagRules, type RuleContext } from '../domain/tagging/tag-rules';
 import { castHasMinor } from './cast-ids';
 import { withGaze } from '../domain/character/gaze';
-import { oneViewpoint, overShoulder, povCamera, withoutPovTags } from '../domain/character/pov';
+import { oneViewpoint, overShoulder, cleanViewerCaption, withoutPovTags } from '../domain/character/pov';
 import { isViewpoint, povCutaway, viewpointMainTags } from '../domain/character/pov-hands';
-import { actorCenter, bottomCenter, comicTorsoSlots, isTorsoCaption, keepActorPlaceholders, needsPovSlot, torsoCaption } from '../domain/character/pov-slot';
+import { actorCenter, bottomCenter, comicPovSlots, isPovCaption, keepActorPlaceholders, needsPovSlot, viewerCenter } from '../domain/character/pov-slot';
 import { comicGenOn } from '../domain/comic/kind';
 import { decideFrame, resolveView, frameOf, showsWhole } from '../domain/character/frame';
 import { frameShowsTorso, sceneActsInView } from '../domain/character/act-tags';
@@ -227,10 +226,15 @@ export interface ShotArgs {
   presetId?: string;
 }
 
-// Keep the camera cue in the scene even when the viewer has a separate caption.
-function femalePovTag(viewer: ShotCharacter, stored: CharacterInput | null): string {
+// Single-prompt backends already describe the viewpoint in their foreground tags.
+function flatCamera(text: string, viewer: string): string {
+  if (!viewer || viewer === 'pov') return text;
+  return splitTagTokens(text).filter(tag => !/^(?:[\d.]+::)?pov(?:::)?$/i.test(tag.trim())).join(', ');
+}
+
+function femaleViewer(viewer: ShotCharacter, stored: CharacterInput | null): boolean {
   const gender = stored && resolveCostumeWear(stored, viewer.costume, stored.active_costume).gender;
-  return resolveCharacterGender(viewer, gender ? { ...stored, gender } : stored) === 'f' ? "girl's pov" : '';
+  return resolveCharacterGender(viewer, gender ? { ...stored, gender } : stored) === 'f';
 }
 
 /** Bind a ref to this roster row only — never fall back session ↔ global. */
@@ -310,14 +314,17 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   const cast = direct ? liteCaptions(shot, charMax) : oneViewpoint(dedupeShotCharacters(shot.characters || [], roster, charMax, povOn), povOn);
   const viewers = povOn ? cast.filter(isViewpoint) : [];
   const chars = viewers.length ? cast.filter(char => !viewers.includes(char)) : cast;
-  const torso = chars.length && chars.length < charMax && imageBackendKind(nai) === 'nai'
-    ? viewers.find(needsPovSlot) : undefined;
+  const naiSlots = imageBackendKind(nai) === 'nai';
+  const viewer = naiSlots && chars.length < charMax ? viewers.find(needsPovSlot) : undefined;
+  const directView = direct && !!shot.characters?.some(liteViewer);
   const storedOf = (char: ShotCharacter) => cleanText(char.name, 200) ? resolveCharacter(cleanText(char.name, 200), roster) : null;
   // 최종 관문에 넘길 값 (underage.ts guardPicture): someone drawn as under 18 is in this picture, the viewpoint person
   // included. Everyone who shares it is composed dressed as well (`beside_minor`): the gate strips every line of it.
-  const minor = [...chars, ...viewers].some(char => characterIsUnderage(storedOf(char), char, underageRules(card)));
-  const viewerTags = joinTags(...viewers.map(char => viewpointMainTags(storedOf(char), char, card, minor, char === torso ? 'caption' : 'main')));
-  if (viewers.length) dbg('nai.char_ref.viewpoint', { message: `시점 인물(POV): ${viewers.map(char => cleanText(char.name, 40) || '?').join(', ')} · ${torso ? '별도 상체 캡션' : '장면 태그'} · 참고 그림 없음` });
+  const guardedCast = directView ? [...chars, ...(shot.characters ?? []).filter(liteViewer)] : [...chars, ...viewers];
+  const minor = guardedCast.some(char => characterIsUnderage(storedOf(char), char, underageRules(card)));
+  const viewerTags = viewer ? cleanViewerCaption(viewpointMainTags(storedOf(viewer), viewer, card, minor, 'caption'))
+    : naiSlots ? '' : joinTags(...viewers.map(char => viewpointMainTags(storedOf(char), char, card, minor)));
+  if (viewers.length) dbg('nai.char_ref.viewpoint', { message: `시점 인물(POV): ${viewers.map(char => cleanText(char.name, 40) || '?').join(', ')} · ${viewer ? '별도 캡션' : viewerTags ? '장면 태그' : '화면 밖 또는 자리 없음'} · 참고 그림 없음` });
   // What of each person the picture shows (frame.ts): the shot's camera speaks for someone who is alone in it.
   const useFrames = card.frame_tags !== false || comicGenOn(card);
   const views = chars.map(char => !useFrames ? null : resolveView(char, { camera: shot.camera, alone: chars.length === 1 }));
@@ -325,7 +332,7 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   const personMode = normalizePersonTagMode(card.person_tag_mode, card.auto_person_tags);
   // Only source of person-count tags: cast count (or solo), optionally wrapped N::…::
   const person = direct ? '' : emphasizePersonTags(
-    personCountTagsForShot(torso ? [...chars, torso] : chars, roster, personMode, null, card.person_tag_solo),
+    personCountTagsForShot(chars, roster, personMode, null, card.person_tag_solo),
     card.person_tag_weight,
   );
   const [filePos, fileNeg] = extractPreset(await getPrompt('preset_1'));
@@ -362,11 +369,20 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   // joinTags must not split N::1girl, 1boy:: (see splitTagTokens).
   const location = sceneLocation(shot.location, sceneActsInView(shot.place, views), card.location_tag_weight);
   // Not part of `setup`: a reroll is handed the saved setup back, and these are made again from the shot each time.
-  const cameraTag = viewers[0] ? femalePovTag(viewers[0], storedOf(viewers[0])) : '';
-  const sceneTags = cameraTag ? povCutaway(setup, frameOf(viewers[0]?.frame)) : setup;
-  let body = joinTags(stylePos, location.weighted, natural, povCamera(location.withoutSharedTags(sceneTags), viewerTags), torso ? 'pov' : viewerTags, cameraTag, fixedPos);
+  const female = viewers[0] && femaleViewer(viewers[0], storedOf(viewers[0]));
+  const sceneTags = female ? povCutaway(setup, frameOf(viewers[0]?.frame)) : setup;
+  const camera = location.withoutSharedTags(sceneTags);
+  const flatViewer = naiSlots ? '' : viewerTags;
+  let body = joinTags(stylePos, location.weighted, natural, flatCamera(camera, flatViewer), flatViewer,
+    !naiSlots && female ? "girl's pov" : '', fixedPos);
   if (direct) {
     setup = lockedSetup || String(shot.main);
+    if (directView && /\b\d+\+?(?:girls?|boys?|persons?|people)\b/i.test(setup)) {
+      // Lite owns its count, but a foreground hand is never an extra person.
+      const visible = chars.filter(c => !liteViewer(c)).map(c => ({...c, gender: c.gender || /\b(girl|boy)\b/i.exec(String(c.tags))?.[1]}));
+      const cast = shot.kind === 'comic' ? dedupeShotCharacters(visible, roster, charMax) : visible;
+      setup = joinTags(personCountTagsForShot(cast, roster), stripPersonCountTags(setup));
+    }
     body = joinTags(stylePos, setup, fixedPos);
   } else if (personMode !== 'off') {
     body = stripPersonCountTags(body);
@@ -379,7 +395,10 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   let main = person ? (body ? `${person}, ${body}` : person) : body;
   const naiaModel = modelToNaia(route.model || nai.model || 'nai-diffusion-4-5-full');
   if (imageBackendKind(nai) !== 'nightmare' && nai.apply_quality_tags !== false) main += QUALITY_TAGS[naiaModel] || '';
-  // In Lite, visible POV parts may be described entirely in main with no captions.
+  if (naiSlots) {
+    main = withoutPovTags(main, directView || !!viewers.length);
+    setup = withoutPovTags(setup, directView || !!viewers.length);
+  }
   if (!direct) main = appendNoHumansWhenNoCast(main, chars.length + viewers.length, card.no_humans_when_no_char);
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 미성년으로 그려지는 캐릭터가 있는 컷의 장면 태그 (underage.ts).
@@ -461,25 +480,25 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   }
   const taggedPairs = chars.map(actorCenter);
   const coordsEnabled = cardFlagOn(card.nai_use_coords, true);
-  // Preserve speech and focus indexes for the other actors. A single subject
-  // often lacks coordinates because it previously occupied the shot alone.
-  if (torso && chars.length === 1 && !taggedPairs[0] && coordsEnabled) {
-    taggedPairs[0] = { x: 0.5, y: 0.4 };
-    for (const row of [captions[0]!, charMeta[0]!]) { row.center_x = 0.5; row.center_y = 0.4; }
+  // Append only after focus and speech have used the ordinary actor indexes.
+  if (viewer) {
+    const stored = storedOf(viewer);
+    const wear = resolveWearState(viewer, stored?.wear_state);
+    // A single ordinary actor can arrive without a center, as in pre-POV shots.
+    if (coordsEnabled && chars.length === 1 && !taggedPairs[0]) {
+      const point = viewerCenter(chars[0]!, { x: 0.5, y: 0.4 });
+      taggedPairs[0] = point;
+      for (const row of [captions[0]!, charMeta[0]!]) { row.center_x = point.x; row.center_y = point.y; }
+    }
+    const point = viewerCenter(viewer, bottomCenter);
+    taggedPairs.push(point);
+    const entry = { prompt: viewerTags, uc: cleanText(viewer.negative), center_x: point.x, center_y: point.y };
+    captions.push({ ...entry, ruleContext: { wear: layers(stored, viewer, wear, card).state, gender: resolveCharacterGender(viewer, stored) } });
+    charMeta.push({ ...entry, name: stored?.name || viewer.name, id: stored?.id,
+      scope: charRefScopeForStored(stored, args.sessionId || ''), raw: viewer, wear_state: wear });
   }
-  if (torso) taggedPairs.push(bottomCenter);
   const use_coords = shouldUseNaiCoords(coordsEnabled, taggedPairs);
-  if (torso) {
-    // AI's Choice uses caption order. This includes fallback from incomplete or stacked coordinates.
-    const at = use_coords ? 0 : captions.length;
-    const stored = storedOf(torso);
-    const wear = resolveWearState(torso, stored?.wear_state);
-    const entry = { prompt: torsoCaption(viewerTags), uc: cleanText(torso.negative), center_x: bottomCenter.x, center_y: bottomCenter.y };
-    captions.splice(at, 0, { ...entry, ruleContext: { wear: layers(stored, torso, wear, card).state, gender: resolveCharacterGender(torso, stored) } });
-    charMeta.splice(at, 0, { ...entry, name: stored?.name || torso.name, id: stored?.id,
-      scope: charRefScopeForStored(stored, args.sessionId || ''), raw: torso, wear_state: wear });
-    main = keepActorPlaceholders(main, captions.map((_, i) => i === at));
-  }
+  if (viewer || directView) main = keepActorPlaceholders(main, charMeta.map(c => direct ? liteViewer(c.raw!) : c.raw === viewer));
   return {
     ...(imageBackendKind(nai) !== 'nai' ? { main, neg, captions } : insertCharacterPlaceholders(main, neg, captions)),
     minor,
@@ -517,18 +536,17 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
   // Comic slots are flattened in cut order. A repeated name may have a different crop in each cut.
   const cutOf = new Map(cuts.flatMap(cut => cut.characters.map(char => [char, cut] as const)));
   const ordinary = takeComicGenerationSlots(everyone.filter(char => !viewers.includes(char)));
-  const torsos = comicTorsoSlots(cuts, imageBackendKind(nai) !== 'nai' ? 0 : comicSlotLimit() - ordinary.length);
-  const centers = new Map(torsos);
-  const singleSubject = cuts.length === 1 && torsos.size === 1 && ordinary.length === 1;
-  for (const char of ordinary) centers.set(char, actorCenter(char) ?? (singleSubject ? { x: 0.5, y: 0.4 } : null));
+  const naiSlots = imageBackendKind(nai) === 'nai';
+  const povSlots = comicPovSlots(cuts, naiSlots ? comicSlotLimit() - ordinary.length : 0);
+  const centers = new Map(povSlots);
+  const singlePair = cuts.length === 1 && povSlots.size === 1 && ordinary.length === 1;
+  for (const char of ordinary) centers.set(char, singlePair ? viewerCenter(char, {x:0.5, y:0.4}) : actorCenter(char));
   const use_coords = resolveComicUseCoords(card.comic_coords, page.coords,
-    [...ordinary, ...torsos.keys()].map(char => centers.get(char)));
-  // Positioning is page-wide, but each viewer belongs to their own panel.
+    [...ordinary, ...povSlots.keys()].map(char => centers.get(char)));
   const slots = cuts.flatMap(cut => {
-    const viewer = cut.characters.find(char => torsos.has(char));
+    const viewer = cut.characters.find(char => povSlots.has(char));
     const others = cut.characters.filter(char => ordinary.includes(char));
-    if (!viewer) return others;
-    return use_coords ? [viewer, ...others] : [...others, viewer];
+    return viewer ? [...others, viewer] : others;
   }).concat(everyone.slice(offset).filter(char => ordinary.includes(char)));
   const resolved = new Map<string, ReturnType<typeof resolveCharacter>>();
   const byName = (name: string) => {
@@ -557,13 +575,8 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
   // 최종 관문에 넘길 값 (underage.ts guardPicture): someone drawn as under 18 is on this page, a viewpoint person included.
   const minor = minorRef || [...slots, ...viewers].some(char => characterIsUnderage(storedOf(char), char, underageRules(card)));
   const n = Math.max(1, slots.length);
-  // Count only allocated captions, once per person across panels.
-  const cast = dedupeShotCharacters(slots, roster, 6);
-  // A reflection counts twice only when both versions occupy slots in the same panel.
-  const identity = (actor: ShotCharacter) => storedOf(actor)?.id || normalizeAlias(storedOf(actor)?.name || actor.name);
-  const reflected = [...torsos.keys()].filter(viewer => ordinary.some(actor =>
-    cutOf.get(actor) === cutOf.get(viewer) && identity(actor) === identity(viewer)));
-  cast.push(...dedupeShotCharacters(reflected, roster, 6));
+  // A reflection is an ordinary visible actor. The foreground never adds a person.
+  const cast = dedupeShotCharacters(ordinary, roster, 6);
   const personMode = normalizePersonTagMode(card.person_tag_mode, card.auto_person_tags);
   const person = emphasizePersonTags(
     personCountTagsForShot(cast, roster, personMode, null, card.person_tag_solo),
@@ -597,15 +610,16 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
     const wideViewer = visible && (showsWhole(visible, 'upper') || showsWhole(visible, 'lower'));
     const framing = !framedByField || said || wideViewer ? '' : views.every(view => view && !frameShowsTorso(view)) ? '2::close-up::'
       : views.every(view => view && !view.parts.has('lower')) ? 'upper body' : '';
-    const pov = viewer ? torsos.has(viewer) ? 'pov' : viewpointMainTags(storedOf(viewer), viewer, card, minor) : '';
+    const pov = viewer && !naiSlots ? viewpointMainTags(storedOf(viewer), viewer, card, minor) : '';
     const candidates = minor ? [] : (references[index] ?? []).map(({ stored, actor }) =>
       penisTags(resolveCostumeWear(stored, actor?.costume, stored.active_costume).penis_size)).filter(Boolean);
     const detail = candidates.length === 1 ? candidates[0] : '';
     let base = location.withoutSharedTags(overShoulder(cut.base) ? withoutPovTags(cut.base) : cut.base);
     if (detail) base = joinTags(...splitTagTokens(base).filter(tag => !/^penis$/i.test(tag)), detail);
-    const cameraTag = viewer ? femalePovTag(viewer, storedOf(viewer)) : '';
-    if (cameraTag) base = povCutaway(base, visible);
-    return { ...originalCuts[index]!, base: joinTags(framing, povCamera(base, pov), pov, cameraTag) };
+    const female = viewer && femaleViewer(viewer, storedOf(viewer));
+    if (female) base = povCutaway(base, visible);
+    if (naiSlots) base = withoutPovTags(base, !!viewer);
+    return { ...originalCuts[index]!, base: joinTags(framing, flatCamera(base, pov), pov, !naiSlots && female ? "girl's pov" : '') };
   });
   const layout = stripComicStyleWords(cutLines.length
     ? synthesizeLayout(cutLines, card.comic_natural_supplement === true)
@@ -629,6 +643,7 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
   let main = person ? (body ? `${person}, ${body}` : person) : body;
   const naiaModel = modelToNaia(route.model || nai.model || 'nai-diffusion-5-full');
   if (imageBackendKind(nai) !== 'nightmare' && nai.apply_quality_tags !== false) main += QUALITY_TAGS[naiaModel] || '';
+  if (naiSlots) main = withoutPovTags(main, !!viewers.length);
   // A page of the viewpoint person's hands alone has a person in it.
   // Scenery and object cuts already exclude cast. Never turn their absence into a page-wide instruction.
   if (!references.some(group => group.length) && (!cutLines.length || cutLines.some(cut => cut.cut_kind !== 'background' && cut.cut_kind !== 'object'))) {
@@ -662,7 +677,7 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
     const actor = card.look_key && cut && char.look
       ? withGaze(char, cut.characters, viewers, storedOf, who => resolveView(who, { camera: cut.base, alone }))
       : char;
-    const prompt = torsos.has(char) ? torsoCaption(viewpointMainTags(stored, char, card, minor, 'caption'))
+    const prompt = povSlots.has(char) ? cleanViewerCaption(viewpointMainTags(stored, char, card, minor, 'caption'))
       : joinTags(composeComicSlotCaption(stored, actor, { ...card, alone, beside_minor: minor })) || 'girl';
     const uc = cleanText(char.negative);
     const point = centers.get(char);
@@ -683,7 +698,7 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
       raw: char,
     });
   }
-  if (torsos.size) main = keepActorPlaceholders(main, slots.map(char => torsos.has(char)));
+  if (povSlots.size) main = keepActorPlaceholders(main, slots.map(char => povSlots.has(char)));
   const cfg = resolveComicNaiParams(card, nai, route.preset);
   return {
     ...(imageBackendKind(nai) !== 'nai' ? { main, neg, captions } : insertCharacterPlaceholders(main, neg, captions)),
@@ -718,7 +733,11 @@ function withTagRules(plan: ImageRequest): ImageRequest {
   const before = [plan.main, ...plan.captions.map(caption => caption.prompt)];
   const ruled = applyTagRules(rules, plan.main, before.slice(1), plan.captions.map(c => c.ruleContext ?? {}));
   if (!ruled.changed) return plan;
-  const captions = plan.captions.map((caption, i) => ({ ...caption, prompt: ruled.captions[i] ?? caption.prompt }));
+  // The body crop rule can reintroduce a head crop after viewer composition.
+  const captions = plan.captions.map((caption, i) => {
+    const prompt = ruled.captions[i] ?? caption.prompt;
+    return { ...caption, prompt: isPovCaption(caption.prompt) ? cleanViewerCaption(prompt) : prompt };
+  });
   return {
     ...plan, main: ruled.main, captions, minor: plan.minor || linesSayUnderage(before),
     // A replay sends its own lines over the plan's (they are the same ones): the rules go on those too.
@@ -858,7 +877,7 @@ export async function generateImage(
   // bring their face into the frame. Saved recipes can lack the raw shot.
   const refCast = (plan.characters || []).filter((one, i) => {
     const raw = (one as Partial<GenerationCharacter>).raw;
-    return raw ? !isViewpoint(raw) : !isTorsoCaption(plan.captions[i]?.prompt);
+    return raw ? !liteViewer(raw) : !isPovCaption((one as Partial<GenerationCharacter>).prompt || plan.captions[i]?.prompt);
   });
   const wornBy = (cid: string, scope: string): unknown => (refCast as Partial<GenerationCharacter>[]).find(one => one.id === cid && one.scope === scope)?.raw?.costume;
   // Each of the cast is drawn after their picture as they say (캐릭터 › 이 캐릭터만: 정밀 참고 · Vibe · 안 씀), else as

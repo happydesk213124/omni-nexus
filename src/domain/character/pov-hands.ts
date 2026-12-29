@@ -1,8 +1,7 @@
 import { garmentDetails, layerFilter, layers, outerCue } from './underwear';
 /**
- * Assemble the viewer's visible parts once. Isolated parts stay in MAIN so a hand
- * does not become a second full person. A torso beside another actor can use a
- * dedicated caption to keep its clothing and build on the correct person.
+ * The same visible parts feed a viewer caption or a single-prompt backend.
+ * Preserve contact roles only when the viewer has a caption of their own.
  */
 import { cleanText, joinTags, splitTagTokens } from '../../core/util/text.ts';
 import type { ShotCharacter } from '../../core/types.ts';
@@ -254,7 +253,7 @@ export function viewpointMainTags(
     !minor && !covered && shown && (explicit || !own.some(tag => HAS_PENIS.test(tag))) ? size : '');
   const remaining = body.embedded ? splitTagTokens(extra).filter(tag =>
     tag.toLowerCase() !== 'penis' && tag.toLowerCase() !== body.embedded.toLowerCase()) : [extra];
-  const tags = joinTags(caption ? who : '', visible || 'pov', chest, ...remaining, ...details,
+  const tags = joinTags(visible || 'pov', chest, ...remaining, ...details,
     caption && femaleTorso ? '2::hairless::' : '');
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 미성년으로 그려지는 시점 인물은 메인 프롬프트에서도 노출 태그를 뺀다 (underage.ts).

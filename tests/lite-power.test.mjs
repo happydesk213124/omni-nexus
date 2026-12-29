@@ -184,7 +184,8 @@ test('Lite POV keeps visible viewer traits in the final slot, with hands placed 
       assert.match(rules,/separate last character slot/i);
       assert.match(rules,/hands.*contact/i);
       assert.match(rules,/panel/i);
-      assert.doesNotMatch(rules,/In main use pov \+ visible viewer parts|0\.85/i);
+      assert.doesNotMatch(rules,/Use pov in main|In main use pov \+ visible viewer parts|0\.85/i);
+      assert.match(rules,/never main or person counts/i);
       assert.equal(rules.split(stock).length,2);
     }
     const off=await a.taggerRules({...card,pov_ratio:0},opts);
