@@ -5,13 +5,14 @@ import { foldCharacterUpsert, normalizeCharacterRecord } from './roster';
 import { syncGenderIntoAppearance, parseWearState, wearLocked } from './tags';
 import { characterRefUse, COSTUME_FIELDS, costumeKey, costumeRefUse, ensureCostumes, promoteCostumeToDefault, syncActiveCostumeFromWear } from './costume';
 import { costumeOwnerName, describeCharacterCostumes } from './save-costumes';
-import { mergedGivenNames } from './save-identity';
+import { duplicateIdentity, mergedGivenNames } from './save-identity';
 import { sanitizeHash } from './char-ref-store';
 import { sanitizeCastId } from '../gallery/cast-ids';
 import { normalizeEyeColorSlot, normalizeHairColorSlot, PENIS_SLOT_MAX } from './looks-fields';
 import { BODY_LOOK_FIELDS, bodyFieldsOf } from './body-fields';
 
 export interface UpsertOptions {
+  duplicate?: boolean;
   /** Only the alias editor supplies a complete replacement. Automatic updates contribute extra names. */
   replaceAliases?: boolean;
   /** Filling gaps from an AI reply must not fold saved outfits with similar descriptions. */
@@ -55,6 +56,7 @@ export function prepareCharacterUpsert(
   const incomingNames = mergedGivenNames([raw as CharacterInput]);
   rec.given_name = incomingNames.given_name || '';
   rec.given_name_variants = incomingNames.given_name_variants || [];
+  if (opts.duplicate) rec = duplicateIdentity(rec, existingList);
   const selfId = cleanText(rec.id, 80);
   const provided = {
     appearance: appearanceProvided,

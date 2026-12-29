@@ -86,6 +86,29 @@ function sharedRoster() {
 const globalActive = async () => (await api.loadTaggerRoster({sessionId:'a',characterId:'a'})).map(c=>c.id);
 const persona = (id, hair, attire) => ({id, name:'유나', given_name:'유나', given_name_variants:['Yuna'], appearance:hair, attire});
 
+test('duplicating a local or global character never switches off the original or a previous copy', async () => {
+  sharedRoster();
+  for (const scope of ['a', globalScope]) {
+    const source = await api.upsertCharacter(scope, {
+      ...persona('first','blue hair','coat'), surname:'김', surname_variants:['Kim'], aliases:['별명'],
+    });
+    for (const id of ['copy1','copy2']) await api.upsertCharacter(scope, {...source,id}, {duplicate:true});
+    const rows = await api.listCharacters(scope);
+    assert.equal(rows.length,3);
+    assert.ok(rows.every(row => !row.disabled));
+    assert.deepEqual(rows.find(row => row.id==='first').aliases,source.aliases);
+    for (const [id,suffix] of [['copy1','복제'],['copy2','복제 2']]) {
+      const copy = rows.find(row => row.id===id);
+      assert.equal(copy.name,'유나 '+suffix);
+      assert.equal(copy.given_name,copy.name);
+      assert.ok(copy.given_name_variants.includes('Yuna '+suffix));
+      assert.ok(copy.aliases.includes('별명 '+suffix));
+      assert.ok(!copy.aliases.includes('유나'));
+      assert.equal(copy.attire,'coat');
+    }
+  }
+});
+
 test('global namesakes survive editor autosave, switch by id and never donate their looks or costumes', async () => {
   sharedRoster();
   await api.upsertCharacter(globalScope, persona('first','blue hair','coat'));

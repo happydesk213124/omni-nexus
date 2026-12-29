@@ -355,7 +355,7 @@ function items(query: Query): Item[] {
 }
 
 /** One character saved: whatever the frozen UI had typed goes first, and its copy of the roster is read again after. */
-async function save(scope: Scope, raw: Record<string, unknown>, options?: { replaceAliases: boolean }): Promise<void> {
+async function save(scope: Scope, raw: Record<string, unknown>, options?: { replaceAliases?: boolean; duplicate?: boolean }): Promise<void> {
   await bridge.__OMNI_FLUSH_CHARACTERS__?.();
   await upsertCharacter(scopeId(scope), raw, options);
   await bridge.__OMNI_REFRESH_CHARACTER_SCOPE__?.(scopeId(scope)).catch(() => { /* the 1.x tab reads the roster when it is next opened */ });
@@ -874,7 +874,7 @@ export const CHAR_LIST: Provider = {
       // A copy has its own id and none of the pictures: those are kept by the original's id.
       const { ref_hash: _ref, example_hash: _example, cast_id: _cast, ...rest } = structuredClone(record) as CharacterRecord & Record<string, unknown>;
       void _ref; void _example; void _cast;
-      void save(editing.scope, { ...rest, id: `new_${uuid()}`, name: `${record.name} 복사` }).then(() => { tools.close(); done('복제했어요')(); }, fail);
+      void save(editing.scope, { ...rest, id: `new_${uuid()}` }, { duplicate: true }).then(() => { tools.close(); done('복제했어요')(); }, fail);
       return true;
     }
     if (name === '참고컷 생성' || name === '새로 그리기') {

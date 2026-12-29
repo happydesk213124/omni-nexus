@@ -1,5 +1,5 @@
 import type { CharacterRecord } from '../../core/types';
-import type { CharacterInput } from './identity';
+import type { CharacterInput, MigratedCharacter } from './identity';
 
 const key = (value: string): string => value.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
 
@@ -76,6 +76,26 @@ export function savedNameMatcher() {
     return value;
   }
   return (left: CharacterInput, right: CharacterInput) => compare(get(left), get(right)) === 'complete';
+}
+
+/** Allocate under the roster write lock. Changing just the tile label still
+ * leaves the original's Korean and English names eligible for persona switching. */
+export function duplicateIdentity(source: MigratedCharacter, rows: readonly CharacterRecord[]): MigratedCharacter {
+  const matches = savedNameMatcher();
+  const occupied = new Set(rows.map(row => key(row.name)));
+  for (let n = 1; ; n++) {
+    const suffix = n === 1 ? ' 복제' : ' 복제 ' + n;
+    const rename = (s: string) => s.slice(0, 200 - suffix.length).trimEnd() + suffix;
+    const name = rename(source.name);
+    if (occupied.has(key(name))) continue;
+    const copy = {
+      ...source, name,
+      given_name: names(source.given_name).map(rename).join(', '),
+      given_name_variants: names(source.given_name_variants).map(rename),
+      aliases: [...new Set([name, ...source.aliases.map(rename)])],
+    };
+    if (!rows.some(row => matches(copy, row))) return copy;
+  }
 }
 
 /** Fill only missing name fields. A second spelling in an already known
