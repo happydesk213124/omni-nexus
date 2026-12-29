@@ -16,6 +16,7 @@ import type { AssetJob } from './assets';
 import { dropWith, giveVoices, goesWith, pickVoices } from './chars-voice';
 import { deleteVoiceOnly, editVoiceOnly, isVoiceOnly, personOf, voiceOnlyCard, voiceOnlyRows } from './chars-voiceonly';
 import { spriteKept, spritePicture } from './sprite-pictures';
+import { personTile } from './person-tile';
 import { deleteAsk, type Item, type ListTools, type Provider, type Query } from './lists';
 import { actions, addStore } from './store';
 import { drawExamples, exampleStatus } from './character-examples';
@@ -336,8 +337,12 @@ function items(query: Query): Item[] {
   // The way back to the bots is an arrow alone, as every list's ‹ tile: with the bot's picture on it, it read as the bot.
   const back: Item[] = scopeNow === 'other' && other ? [['‹ 채팅 목록', other.name, '', BOTS]] : [];
   const tile = (row: CharacterRecord): Item => {
-    const count = costumesOf(row).length;
-    return [row.name, [GENDER[String(row.gender || '')] || '', count > 1 ? `코스튬 ${count}벌` : ''].filter(Boolean).join(' · '), (row as { disabled?: boolean }).disabled ? '!꺼짐' : '', String(row.id), pictureOf(row, !holdTiles || String(row.id) === editing.id), exampleStatus(scopeId(scopeNow), String(row.id))];
+    const looks = costumesOf(row), count = looks.length, index = wornAt(row, scopeNow);
+    const shot = personTile(row, index, row, {
+      current: looks[index]?.image_hash || '', base: looks[0]?.image_hash || '',
+      pictures, byHash, changed: pictureCame, read: !holdTiles || String(row.id) === editing.id,
+    });
+    return [row.name, [GENDER[String(row.gender || '')] || '', count > 1 ? `코스튬 ${count}벌` : ''].filter(Boolean).join(' · '), (row as { disabled?: boolean }).disabled ? '!꺼짐' : '', String(row.id), shot, exampleStatus(scopeId(scopeNow), String(row.id))];
   };
   // 목소리만: after the roster's own, outside every folder (a folder is the roster's).
   const cardTile = (row: CharacterRecord): Item => [row.name, ['목소리만', GENDER[String(row.gender || '')] || ''].filter(Boolean).join(' · '), '', String(row.id), ''];

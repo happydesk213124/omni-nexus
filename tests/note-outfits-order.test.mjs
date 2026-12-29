@@ -8,7 +8,7 @@ globalThis.__noteStub = { calls, people: [], readOutfits: null };
 const stubs = {
   'chat-outfits': `export const readOutfits = () => globalThis.__noteStub.readOutfits(); export const setOutfit = (...args) => globalThis.__noteStub.save(...args); export const wearLabel = () => '';`,
   'char-ref-module': `export const getCharRefAssetBytes = async hash => { globalThis.__noteStub.calls.push('picture ' + hash); return null; };`,
-  'sprite-pictures': `export const spritePicture = () => '';`,
+  'sprite-pictures': `export const spritePicture = () => ''; export const tileSprite = (who, at) => globalThis.__noteStub.face?.(who, at) || '';`,
 };
 const built = await build({
   stdin: { contents: "export * from './src/ui2/note-outfits'; export { readOutfits, setOutfit } from './src/image-ui/chat-outfits.ts';", resolveDir: process.cwd(), loader: 'ts' },
@@ -20,7 +20,7 @@ const built = await build({
 });
 const note = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
 
-const person = (id, name, picture) => ({ id, name, picture, costume: '', costumes: [{ name: 'default', picture: '' }], wear: '', global: id === 'c' });
+const person = (id, name, picture) => ({ id, name, picture, tileImages: { base: picture }, costume: '', costumes: [{ name: 'default', picture: '' }], wear: '', global: id === 'c' });
 const later = () => { let done; const promise = new Promise(resolve => { done = resolve; }); return { promise, done }; };
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 

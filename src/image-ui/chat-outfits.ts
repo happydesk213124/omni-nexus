@@ -21,6 +21,8 @@ interface Roster { characters?: CharacterRecord[]; global?: CharacterRecord[] }
 
 export interface OutfitCostume { name: string; note: string; picture: string }
 export interface OutfitPerson extends CharacterNames {
+  // Keep these separate for person tiles. The wardrobe and legacy viewer still use picture.
+  tileImages: Pick<CharacterRecord, 'ref_hash' | 'ref_preview_url' | 'example_hash' | 'example_preview_url'> & { base: string };
   stateText?: string;
   id: string; scope: string; global: boolean;
   inner?: { registered: Record<keyof Wear, boolean>; worn: Wear };
@@ -39,12 +41,6 @@ export function openChat(): { session_id: string; character_id: string } {
 }
 
 let held = { sid: '', wear: {} as Record<string, { name: string; wear: string; underwear?: string }>, costumes: {} as Record<string, { name: string; scope: string; costume: string }> };
-
-const pictureOf = (row: CharacterRecord, index: number): string => {
-  const extra = row as CharacterRecord & { ref_hash?: string; example_hash?: string };
-  const look = ensureCostumes(row).costumes[index] as { image_hash?: string } | undefined;
-  return String(look?.image_hash || (index === 0 ? extra.example_hash || extra.ref_hash : '') || '');
-};
 
 /** The people of the open chat (this bot's, then the shared ones), each with what they wear here. */
 export async function readOutfits(): Promise<{ sid: string; people: OutfitPerson[] }> {
@@ -66,7 +62,12 @@ export async function readOutfits(): Promise<{ sid: string; people: OutfitPerson
       const id = String(row?.id || row?.name || '');
       if (!id || seen.has(id) || !row?.name) continue;
       seen.add(id);
-      const costumes = ensureCostumes(row).costumes.map((look, index): OutfitCostume => ({ name: String(look.name || (index ? `costume${index}` : 'default')), note: String((look as { note?: unknown }).note || ''), picture: pictureOf(row, index) }));
+      const looks = ensureCostumes(row).costumes;
+      const { ref_hash, ref_preview_url, example_hash, example_preview_url } = row;
+      const costumes = looks.map((look, index): OutfitCostume => ({
+        name: String(look.name || (index ? `costume${index}` : 'default')), note: String(look.note || ''),
+        picture: String(look.image_hash || (index === 0 ? example_hash || ref_hash : '') || ''),
+      }));
       const worn = Math.min(costumes.length - 1, Number(row.active_costume) || 0);
       const set = held.costumes[id]?.costume;
       const costume = set && costumes.some(look => costumeKey(look.name) === costumeKey(set)) ? costumes.find(look => costumeKey(look.name) === costumeKey(set))!.name : costumes[worn]!.name;
@@ -80,6 +81,7 @@ export async function readOutfits(): Promise<{ sid: string; people: OutfitPerson
         bottom: registered.bottom ? saved?.bottom ?? 'on' : 'off',
       } } : undefined;
       people.push({ inner, id, name: String(row.name), aliases: row.aliases,
+        tileImages: { base: looks[0]?.image_hash || '', ref_hash, ref_preview_url, example_hash, example_preview_url },
         surname: row.surname, surname_variants: row.surname_variants,
         given_name: row.given_name, given_name_variants: row.given_name_variants,
         ...(note.states?.[id]?.text ? {stateText: note.states[id]!.text} : {}),

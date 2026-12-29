@@ -3,6 +3,7 @@ import { getCharRefAssetBytes } from '../services/char-ref-module';
 import { readOutfits, setOutfit, wearLabel, type OutfitPerson } from '../image-ui/chat-outfits';
 import { WEAR_STATES, wearFrom, wearOf, type WearHalf, type WearState } from '../domain/character/wear-state';
 import { spritePicture } from './sprite-pictures';
+import { personTile } from './person-tile';
 
 /**
  * 이 채팅 노트 › 인물: each person of this chat with the costume and the state of dress they have in it, as 1.x's 세션
@@ -107,7 +108,12 @@ export function noteOutfitsBody(field: Record<string, unknown>): string {
   // Tiles, as 캐릭터's: the picture fills the tile, the name and what they wear on it (a row each was a list of
   // thumbnails beside the 2.0 lists' tiles everywhere else).
   const rows = shown.map(one => {
-    const at = Math.max(0, one.costumes.findIndex(look => look.name === one.costume)), on = one.id === chosen, shot = holdPictures ? '' : lookOf(one, at);
+    const at = Math.max(0, one.costumes.findIndex(look => look.name === one.costume)), on = one.id === chosen;
+    const images = one.tileImages;
+    const shot = holdPictures ? '' : personTile(one, at, images, {
+      current: at ? one.costumes[at]?.picture || '' : images.base, base: images.base,
+      pictures, byHash: picture, changed: pictureCame,
+    });
     return `<button class="item${on ? ' on' : ''}" data-act="노트 인물 · ${esc(one.id)}" aria-pressed="${on}"><span class="pic"${shot ? ` style="background-image:url('${esc(shot)}')"` : ''}>`
       + `${one.global ? '<i class="tag">전역</i>' : ''}${shot ? '' : esc([...one.name][0] || '')}</span><b>${esc(one.name)}</b><span>${esc(costumeName(one.costume, at))} · ${esc(wearLabel(one.wear))}</span></button>`;
   }).join('');
