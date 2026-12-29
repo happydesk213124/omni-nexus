@@ -486,7 +486,8 @@ export class OmniTtsRuntime {
       if (this.notice) { this.notice = ''; this.emit(); }
       // Publish bytes immediately; persistent storage must not hold a Fish slot
       // or delay playback. The cache exposes pending writes for deduplication.
-      void this.cache.put(p.signature, bytes, generation).catch(error => this.report(error));
+      const speaker = p.request.segment.kind === 'dialogue' ? p.request.segment.speaker?.trim() : undefined;
+      void this.cache.put(p.signature, bytes, generation, speaker).catch(error => this.report(error));
       return bytes;
     }, priority); }
     catch (error) {

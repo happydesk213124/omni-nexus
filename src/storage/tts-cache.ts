@@ -3,7 +3,7 @@ import { bytesToBase64Async, base64ToBytes } from '../core/util/bytes';
 import { quiet } from '../core/util/quiet';
 import { compactHash } from '../domain/tts/segment';
 
-interface CacheMeta { signature: string; bytes: number; used: number }
+interface CacheMeta { signature: string; bytes: number; used: number; speaker?: string }
 interface AudioRow { signature: string; base64: string }
 const PREFIX = 'omnitts.cache.';
 /** Audio waiting to be written that is held in memory for the reader's sake: past this it is written anyway. */
@@ -21,14 +21,25 @@ export class TtsAudioCache {
   /** Clips on their way to storage, and whether the index has rows not yet saved: the last of them saves it once. */
   private writing = 0;
   private dirty = false;
-  get bytes(): number { return Object.values(this.index).reduce((sum, row) => sum + row.bytes, 0); }
-  get count(): number { return Object.keys(this.index).length; }
+  // Repeated settings redraws must not walk a multi-GB cache's index.
+  private totals?: { bytes: number; count: number };
+  private summary() {
+    if (!this.totals) {
+      const rows = Object.values(this.index);
+      this.totals = { bytes: rows.reduce((sum, row) => sum + row.bytes, 0), count: rows.length };
+    }
+    return this.totals;
+  }
+  get bytes(): number { return this.summary().bytes; }
+  get count(): number { return this.summary().count; }
+  loadIndex(): Promise<void> { return this.init(); }
   private init(): Promise<void> {
     return this.ready ||= (async () => {
       const host = risuHost();
       if (!host?.getLocalPluginStorage) throw new Error('Risu 로컬 캐시 저장소를 사용할 수 없습니다.');
       this.api = await host.getLocalPluginStorage();
       const index = await this.api.getItem<Record<string, CacheMeta>>(PREFIX + 'index');
+      this.totals = undefined;
       if (index && typeof index === 'object' && !Array.isArray(index)) this.index = Object.fromEntries(Object.entries(index).filter(([key,row]) => /^[a-f\d]+-[a-f\d]+$/.test(key) && row && typeof row.signature === 'string' && Number.isFinite(row.bytes) && row.bytes > 0 && Number.isFinite(row.used)));
     })().catch(error => { this.ready = undefined; throw error; });
   }
@@ -37,11 +48,16 @@ export class TtsAudioCache {
     this.tail = result;
     return result;
   }
-  async get(signature: string): Promise<ArrayBuffer | null> {
+  /** The list never reads audio. Return a snapshot so sorting cannot disturb eviction. */
+  async list() {
+    await this.init();
+    return Object.entries(this.index).map(([id, meta]) => ({ ...meta, id }));
+  }
+  async get(signature: string, playback = true): Promise<ArrayBuffer | null> {
     const warm = this.memory.get(signature) || this.pending.get(signature)?.audio;
     if (warm) {
       const meta = this.index[compactHash(signature)];
-      if (meta?.signature === signature) meta.used = Date.now();
+      if (playback && meta?.signature === signature) meta.used = Date.now();
       this.remember(signature, warm); return warm;
     }
     await this.init();
@@ -50,10 +66,10 @@ export class TtsAudioCache {
     // IndexedDB reads need not queue behind unrelated slow audio writes.
     const row = await this.api!.getItem<AudioRow>(PREFIX + key);
     if (generation !== this.epoch || this.index[key] !== meta) return null;
-    if (!row || row.signature !== signature) { delete this.index[key]; return null; }
-    meta.used = Date.now();
+    if (!row || row.signature !== signature) { delete this.index[key]; this.totals = undefined; return null; }
+    if (playback) meta.used = Date.now();
     const audio = base64ToBytes(row.base64).slice().buffer as ArrayBuffer;
-    this.remember(signature, audio);
+    if (playback) this.remember(signature, audio);
     return audio;
   }
   private remember(signature: string, audio: ArrayBuffer): void {
@@ -71,7 +87,7 @@ export class TtsAudioCache {
     }
   }
   has(signature: string): boolean { return this.memory.has(signature) || this.pending.has(signature) || this.index[compactHash(signature)]?.signature === signature; }
-  async put(signature: string, audio: ArrayBuffer, generation = this.epoch): Promise<void> {
+  async put(signature: string, audio: ArrayBuffer, generation = this.epoch, speaker?: string): Promise<void> {
     if (generation !== this.epoch) return;
     const pending = { audio, generation };
     this.pending.set(signature, pending);
@@ -84,16 +100,17 @@ export class TtsAudioCache {
       let held = 0;
       for (const row of this.pending.values()) held += row.audio.byteLength;
       if (held < HOLD_BYTES) await quiet();
-      if (generation !== this.epoch) return;
+      if (generation !== this.epoch || this.pending.get(signature) !== pending) return;
       const base64 = await bytesToBase64Async(audio);
       await this.serial(async () => {
-        if (generation !== this.epoch) return;
+        if (generation !== this.epoch || this.pending.get(signature) !== pending) return;
         const bytes = base64.length + signature.length * 2;
         if (bytes > this.budget) return;
         const key = compactHash(signature);
         await this.api!.setItem(PREFIX + key, { signature, base64 });
         if (generation !== this.epoch) return;
-        this.index[key] = { signature, bytes, used: Date.now() };
+        this.index[key] = { signature, bytes, used: Date.now(), ...(speaker ? { speaker } : {}) };
+        this.totals = undefined;
         this.dirty = true;
         // The index holds every clip's row: written once for the clips going in together, by the last of them.
         if (this.writing <= 1) await this.trim();
@@ -105,16 +122,31 @@ export class TtsAudioCache {
   }
   /** Drops one clip so the next request synthesizes it again. */
   async remove(signature: string): Promise<void> {
-    const previous = this.memory.get(signature);
-    if (previous) { this.memoryBytes -= previous.byteLength; this.memory.delete(signature); }
-    this.pending.delete(signature);
+    await this.removeMany([signature]);
+  }
+  async removeMany(signatures: string[]): Promise<void> {
+    const selected = new Set(signatures);
+    const forget = (signature: string) => {
+      const previous = this.memory.get(signature);
+      if (previous) { this.memoryBytes -= previous.byteLength; this.memory.delete(signature); }
+    };
+    for (const signature of selected) { forget(signature); this.pending.delete(signature); }
     await this.init();
     await this.serial(async () => {
-      const key = compactHash(signature);
-      if (this.index[key]?.signature !== signature) return;
-      delete this.index[key];
-      await this.api!.removeItem(PREFIX + key);
-      await this.api!.setItem(PREFIX + 'index', this.index);
+      let changed = false;
+      try {
+        for (const signature of selected) {
+          const key = compactHash(signature);
+          if (this.index[key]?.signature !== signature) continue;
+          await this.api!.removeItem(PREFIX + key);
+          delete this.index[key];
+          this.totals = undefined;
+          if (!this.pending.has(signature)) forget(signature);
+          changed = true;
+        }
+      } finally {
+        if (changed) await this.api!.setItem(PREFIX + 'index', this.index);
+      }
     });
   }
   get generation(): number { return this.epoch; }
@@ -129,7 +161,7 @@ export class TtsAudioCache {
     if (used > this.budget) for (const [key, meta] of Object.entries(this.index).sort((a, b) => a[1].used - b[1].used)) {
       if (used <= this.budget) break;
       await this.api!.removeItem(PREFIX + key);
-      used -= meta.bytes; delete this.index[key];
+      used -= meta.bytes; delete this.index[key]; this.totals = undefined;
     }
     await this.api!.setItem(PREFIX + 'index', this.index);
     this.dirty = false;
@@ -138,11 +170,13 @@ export class TtsAudioCache {
     this.epoch++;
     this.memory.clear(); this.memoryBytes = 0; this.pending.clear();
     this.index = {};
+    this.totals = undefined;
     await this.init();
     await this.serial(async () => {
       // Only our namespace: never clear another feature's storage.
       for (const key of await this.api!.keys()) if (key.startsWith(PREFIX)) await this.api!.removeItem(key);
       this.index = {};
+      this.totals = undefined;
     });
   }
 }

@@ -298,6 +298,17 @@ textarea.field.tall { field-sizing: content; min-height: 200px; padding-bottom: 
 .step { display: flex; align-items: center; border-radius: var(--r-ctl); background: var(--panel-2); color: var(--text); }
 .step button { width: 34px; height: 36px; font-size: 18px; color: var(--mute); }
 .step output { min-width: 26px; text-align: center; font-variant-numeric: tabular-nums; }
+.step .cache-limit { width: 7ch; padding:0; border:0; background:none; color:inherit; text-align:center; font:inherit; font-variant-numeric:tabular-nums; }
+.sheet .bar.clips { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:7px; }
+.clips .find { min-width:0; }
+.clips .clip-options { grid-column:1/-1; display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.clips select { min-width:0; flex:1; width:0; }
+.clip-line { display:flex; align-items:center; gap:6px; padding:10px 8px; }
+.clip-line + .clip-line { border-top:1px solid var(--line); }
+.clip-line .clip-text { flex:1; min-width:0; text-align:left; overflow-wrap:anywhere; line-height:1.45; }
+.clip-line small { display:block; font-size:var(--f-s); color:var(--mute); }
+.clip-line .btn.sm { flex:none; padding-inline:8px; min-height:36px; }
+.clip-line[aria-selected="true"] { box-shadow:inset 3px 0 var(--accent); background:var(--ghost); }
 .steps { display: flex; align-items: center; gap: 4px; }
 .steps .step button { width: 30px; }
 .steps .step output { min-width: 22px; font-weight: 600; }
@@ -1512,12 +1523,12 @@ AREAS.sound = { name: '소리', sections: [
     { n: '소리 진행 알림', k: 'sw', v: true, old: 'TTS 전용 알림' },
   ] },
   { t: '저장 공간', rows: [
-    { n: '목소리', note: '212개 · 84 MB', k: 'btn', o: [['비우기']], old: '캐시 비우기' },
+    { n: '목소리', note: '212개 · 84 MB', k: 'btn', o: [['관리', '', 'voiceCache'], ['비우기']], old: '캐시 비우기' },
     { n: '음악', note: '18곡 · 61 MB', k: 'btn', o: [['비우기']], old: 'BGM 기기 저장' },
   ], adv: [
     { n: '미리 만들어 둘 줄', k: 'num', v: 3, max: 50, unit: '줄', old: '미리 만들기' },
     { n: '한꺼번에 만들기', k: 'num', v: 2, min: 1, max: 5, unit: '개', old: 'Fish TTS 최대 동시 요청 · 백그라운드 동시 생성 · 동시 생성 수' },
-    { n: '목소리 저장 한도', k: 'num', v: 200, step: 20, unit: 'MB', old: '음성 캐시 최대 용량 (MB)' },
+    { n: '목소리 저장 한도', k: 'num', v: 10, step: 10, unit: 'MB', old: '음성 캐시 최대 용량 (MB)', say: '숫자를 눌러 MB 단위로 직접 입력하세요. 한도를 넘으면 오래 안 쓴 음성부터 지워요. 이 기기에 남은 저장 공간까지 쓸 수 있어요.' },
     { n: '음악 저장 한도', k: 'num', v: 300, step: 20, unit: 'MB', old: 'BGM 기기 저장 · MB' },
     { n: '파일 하나 한도', k: 'num', v: 20, unit: 'MB', old: '파일 최대 크기' },
   ] },
@@ -1720,6 +1731,8 @@ SHEETS.comfy = { title: () => 'ComfyUI', sub: '바로 저장', foot: [['연결 �
     { n: '워크플로 내용', k: 'area', v: '' },
   ] },
 ] };
+SHEETS.voiceCache = { title: () => '목소리 관리' };
+SHEETS.nightmareTips = { small: true, title: () => 'Nightmare 추천 설정' };
 SHEETS.nightmare = { name: '연결 › Nightmare', title: () => 'Nightmare', sub: '바로 저장', foot: [['연결 확인 · 목록 불러오기', 'pri']], sections: [
   { t: '연결', rows: [
     { n: '주소', k: 'text', v: 'http://127.0.0.1:8820', ph: 'http://127.0.0.1:8820', say: 'Nightmare 설정 › 고급에서 API를 켜세요. 같은 기기면 기본 주소를, 다른 기기면 앱에 표시된 주소를 써요. 주소를 바꾸면 토큰을 다시 넣어야 해요.' },
@@ -3139,7 +3152,7 @@ const BIND = [
   ["sound/채팅에 보이는 모습/소리 진행 알림", "tts:toast", { v: true }],
   ["sound/저장 공간/미리 만들어 둘 줄", "tts:prefetch", { v: 50, min: 0, max: 50 }],
   ["sound/저장 공간/한꺼번에 만들기", "tts:concurrency", { v: 5, min: 1, max: 5, special: 'slots' }],
-  ["sound/저장 공간/목소리 저장 한도", "tts:cacheMb", { v: 10, min: 10, max: 1000, step: 10 }],
+  ["sound/저장 공간/목소리 저장 한도", "tts:cacheMb", { v: 10, min: 1, max: Number.MAX_SAFE_INTEGER, step: 10 }],
   ["sound/저장 공간/음악 저장 한도", "snd:bgmCacheMb", { v: 200, min: 0, max: 4000, step: 50 }],
   ["sound/저장 공간/파일 하나 한도", "snd:maxFileMb", { v: 8, min: 1, max: 50 }],
   // 옴니 뷰어
@@ -4001,7 +4014,11 @@ function control(row) {
       const lines = row.o.map(([val, label, sub]) => `<button class="hit${String(v) === val ? ' cur' : ''}" data-set="${row.id}" data-val="${esc(val)}" aria-pressed="${String(v) === val}">${esc(label)}${sub ? `<em>${esc(sub)}</em>` : ''}</button>`).join('');
       return button + `<div class="tileshade" data-tilepop="${row.id}"></div><div class="tilepop"><header><b>${esc(row.n)}</b><button class="btn sm" data-tilepop="${row.id}">닫기</button></header><div class="tilescroll"><div class="card lines">${lines}</div></div></div>`;
     }
-    case 'num': return `<div class="step"><button data-step="${row.id}" data-by="-1">−</button><output>${v}</output><button data-step="${row.id}" data-by="1">+</button></div>${row.unit ? `<span>${row.unit}</span>` : ''}`;
+    case 'num': {
+      const number = row.key === 'tts:cacheMb' && !practice
+        ? `<input class="cache-limit" inputmode="numeric" aria-label="목소리 저장 한도 (MB)" data-in="${row.id}" value="${esc(v)}">` : `<output>${v}</output>`;
+      return `<div class="step"><button data-step="${row.id}" data-by="-1">−</button>${number}<button data-step="${row.id}" data-by="1">+</button></div>${row.unit ? `<span>${row.unit}</span>` : ''}`;
+    }
     // The least and the most, each between its own − and + (one − and one + could only widen it).
     case 'range': { const one = at => `<div class="step"><button data-step="${row.id}" data-at="${at}" data-by="-1" aria-label="${at ? '최대' : '최소'} 줄이기">−</button><output>${v[at]}</output><button data-step="${row.id}" data-at="${at}" data-by="1" aria-label="${at ? '최대' : '최소'} 늘리기">+</button></div>`;
       return `<div class="steps">${one(0)}<span class="to">~</span>${one(1)}</div><span>${row.unit || ''}</span>`; }

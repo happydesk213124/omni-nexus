@@ -57,6 +57,8 @@ import { ttsEngine } from '../storage/tts-store';
 import { audition } from '../tts-ui/common';
 import { act, body, confirm, done, seen, sheetBelow, slotNow, state, type Sheet, type Ui } from './sheets';
 import { onSaveError, read, watchStores, write } from './store';
+import { loadVoiceUsage, VoiceCachePanel } from './voice-cache';
+import { nightmarePlan, nightmareTipsAct } from './nightmare-tips';
 
 /** An action of the bar under a list: its label, how it acts ('open' a sheet, 'bad' a delete, 'row' a new line named by the label), the sheet and its tab. */
 type BarAct = [string, string?, string?, number?];
@@ -103,6 +105,11 @@ const UI2_KEY = 'onx_ui2';
 const kept: { tipDone?: boolean } = {};
 /** The sheet last seen on top: a list's edit sheet is told once what it is opening for. */
 let opened: Sheet | null = null;
+let voiceCache: VoiceCachePanel | undefined;
+function closeVoiceCache() {
+  voiceCache?.close();
+  voiceCache = undefined;
+}
 /** Sheets already told what they are for. A sheet that comes back on top when the one over it closes (a confirm, a key sheet) is not opening again. */
 const prepared = new WeakSet<Sheet>();
 
@@ -170,7 +177,7 @@ const HOOKS = {
   canRestorePrompts,
   hasPromptUpdate,
   /** The last sheet closed: the note shown on its own goes with it, and a window opened for a sheet alone (sheetClosed). */
-  closed(): void { if (assetsOpen()) closeAssets(); sheetClosed(); },
+  closed(): void { closeVoiceCache(); if (assetsOpen()) closeAssets(); sheetClosed(); },
   mountAssets,
   mountCharacterWorks(panel:HTMLElement) {
     if(host?.shadowRoot && api)return openCharacterWorks(host.shadowRoot,api,false,panel);
@@ -182,6 +189,10 @@ const HOOKS = {
     holdCharacterTiles(personComing || !!stack?.some(under => under.key === 'char'));
     seen(sheet, stack);
     opened = sheet ?? null;
+    if (voiceCache && !stack?.some(layer => layer.key === 'voiceCache')) closeVoiceCache();
+    if (sheet?.key === 'voiceCache' && api) voiceCache ??= new VoiceCachePanel(api, () => {
+      queueMicrotask(() => host?.shadowRoot?.querySelector('#sheet .body')?.scrollTo(0,0));
+    });
     if (sheet && !prepared.has(sheet)) {
       if (sheet.key === 'fishImport') prepareFishImport();
       prepared.add(sheet); listOf(sheet)?.open?.(String(sheet.arg || ''));
@@ -388,6 +399,19 @@ const HOOKS = {
     }
     const row = id === 'theme' ? THEME : live(api?.R[id]);
     if (!row?.key) return;
+    if (row.key === 'tts:cacheMb' && (!Number.isSafeInteger(Number(value)) || Number(value) < 1)) {
+      api?.toast('1 이상의 숫자를 MB 단위로 입력해 주세요');
+      api?.redraw();
+      return;
+    }
+    if (row.key === 'nai.backend' && value === 'nightmare' && read('nai.backend') !== value) {
+      void save(row, value).then(ok => {
+        api?.redraw();
+        if (ok && host?.isConnected && read('nai.backend') === value && !opened && area === 'link')
+          api?.openSheet('nightmareTips', 'Nightmare 추천 설정');
+      });
+      return;
+    }
     if (row.key === 'nai.nightmare_flow') {
       void save(row,value).then(async ok=>{
         api?.redraw();
@@ -404,6 +428,8 @@ const HOOKS = {
   },
   locked: (row: ShellRow): boolean | 'gate' => (gated(row) ? 'gate' : locked(row)),
   act(name: string, el: Element, sheet: Sheet | null, event?: MouseEvent): boolean {
+    if (sheet?.key === 'voiceCache' && voiceCache) { voiceCache.act(name, el); return true; }
+    if (sheet?.key === 'nightmareTips' && api) { nightmareTipsAct(api, name); return true; }
     if (sheet?.key === 'worksManage' && name === '사진 캐시 비우기') {
       workPhotos.clear();
       api?.redraw();
@@ -759,6 +785,8 @@ const HOOKS = {
   },
   body(sheet: Sheet): string | undefined {
     if (!api) return undefined;
+    if (sheet.key === 'voiceCache') return voiceCache?.body();
+    if (sheet.key === 'nightmareTips') return nightmarePlan().html;
     if (sheet.key === 'faceEdit' && faceEditOpen()) return faceEditBody();
     if (sheet.key === 'news') return newsBody();
     if (sheet.key === 'nightmareHelp') return comfyHelpBody(NIGHTMARE_HELP);
@@ -841,7 +869,11 @@ const HOOKS = {
     if (listNow()!.move) return sheet.arg === '+' ? '새 폴더' : listNow()!.sendTo?.().length ? '옮기기' : '폴더로 옮기기';
     return sheet.arg === 'bg+' ? '새 배경' : sheet.arg === 'bg-samples' ? '샘플 장소' : '더 보기';
   },
-  foot: (sheet: Sheet): [string, string?][] | undefined => (sheet.key === 'nightmare' ? nightmareFoot() : sheet.key === 'work' ? workFoot() : sheet.key === 'charImport' ? loreFoot() : sheet.key === 'faceEdit' && faceEditOpen() ? faceEditFoot() : listOf(sheet)?.foot?.()),
+  foot: (sheet: Sheet): [string, string?][] | undefined => {
+    if (sheet.key === 'voiceCache') return voiceCache?.foot();
+    if (sheet.key === 'nightmareTips') return nightmarePlan().foot;
+    return sheet.key === 'nightmare' ? nightmareFoot() : sheet.key === 'work' ? workFoot() : sheet.key === 'charImport' ? loreFoot() : sheet.key === 'faceEdit' && faceEditOpen() ? faceEditFoot() : listOf(sheet)?.foot?.();
+  },
   // 그림 › 모든 그림에 › 지금 보내는 것
   sent: (): SentLine[] => likenessSent(),
   /**
@@ -956,6 +988,7 @@ const HOOKS = {
   tail: (id: string): string | undefined => (id === 'setup' ? setupTail(api?.R || {}) : undefined),
   page(id: string): string | null {
     atHome = false;
+    if (id === 'sound') loadVoiceUsage(() => { if (host?.isConnected && area === 'sound') api?.redraw(); });
     // A visit to 배경 reads its two lists again: the bot may have changed, and pictures may have been drawn since.
     if (id === 'voices' && !opened && voiceEngine()) queueMicrotask(() => {
       if (api && area === 'voices' && !opened && !atHome && host?.isConnected) offerFishImport(api);

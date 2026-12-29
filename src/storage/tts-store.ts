@@ -78,7 +78,7 @@ export function normalizeTtsSettings(raw: Partial<TtsSettings>): TtsSettings {
   result.concurrency = Math.floor(clamp(result.concurrency, 1, 5, 5));
   result.background = Math.floor(clamp(result.background, 1, result.concurrency, 5));
   result.prefetch = Math.floor(clamp(result.prefetch, 0, 50, 50));
-  result.cacheMb = clamp(result.cacheMb, 1, 2000, 100);
+  result.cacheMb = Number.isFinite(result.cacheMb) ? Math.max(1, result.cacheMb) : 100;
   result.rates = Array.isArray(result.rates) ? [...new Set(result.rates.filter(v => Number.isFinite(v) && v >= .25 && v <= 4))].sort((a, b) => a - b).slice(0, 32) : defaults.rates;
   if (!result.rates.length) result.rates = defaults.rates;
   if (!['all', 'chat', 'global'].includes(result.characterFilter)) result.characterFilter = 'all';

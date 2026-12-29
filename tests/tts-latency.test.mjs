@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 
-const built=await build({stdin:{contents:`export * from './src/services/tts-runtime';export * from './src/services/tts-characters';export * from './src/storage/tts-cache';export * from './src/storage/tts-store';export * from './src/domain/tts/segment';`,resolveDir:process.cwd()},bundle:true,write:false,format:'esm'});
+const built=await build({stdin:{contents:`export * from './src/services/tts-runtime';export * from './src/services/tts-characters';export * from './src/storage/tts-cache';export * from './src/storage/tts-store';export * from './src/domain/tts/segment';export * from './src/domain/tts/cache-info';`,resolveDir:process.cwd()},bundle:true,write:false,format:'esm'});
 const api=await import('data:text/javascript;base64,'+Buffer.from(built.outputFiles[0].text).toString('base64'));
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
 const tick=()=>new Promise(r=>setImmediate(r));
@@ -10,6 +10,46 @@ async function completes(promise,label){let timer;try{return await Promise.race(
 const voiceId='4e118bfbb83e401c84699c09b5f08257';
 const context={scope:'latency',rosterScope:'bot:c',characterId:'c',chatId:'chat',sessionId:'session',character:{},chat:{},messages:[]};
 const request=(text,speaker='Ready')=>({context,messageId:text,segment:{id:'1',kind:'dialogue',speaker,tone:'happy',text,start:0,end:text.length}});
+
+test('existing speech signatures expose the spoken text and voice, without service URLs',()=>{
+  for(const engine of ['fish','gemini','irodori','elevenlabs','qwen3','voicevox']){
+    const settings=api.normalizeTtsSettings({engine,cacheMb:8192});
+    assert.equal(settings.cacheMb,8192);
+    const signature=api.synthesisSignature('音声テスト','happy','abc',settings);
+    const info=api.clipInfo(signature);
+    assert.equal(info.engine,engine);
+    assert.equal(info.text,'音声テスト');
+    assert.equal(info.voice,'abc');
+    assert.doesNotMatch(JSON.stringify(info),/https?:/);
+    if(engine!=='voicevox')assert.ok(info.model);
+  }
+  assert.equal(api.clipInfo('legacy'),null);
+});
+
+test('opening the cache reads the index alone, deletion leaves other clips intact after reload',async()=>{
+  const store=new Map(), reads=[];
+  globalThis.risuai={getLocalPluginStorage:async()=>({getItem:async k=>{reads.push(k);return structuredClone(store.get(k));},setItem:async(k,v)=>store.set(k,structuredClone(v)),removeItem:async k=>store.delete(k)})};
+  try{
+    const cache=new api.TtsAudioCache();
+    await cache.put('first',new ArrayBuffer(10),cache.generation,'수진');
+    await cache.put('second',new ArrayBuffer(20));
+    const reloaded=new api.TtsAudioCache();
+    reads.length=0;
+    const rows=await reloaded.list();
+    assert.deepEqual(reads,['omnitts.cache.index']);
+    assert.equal(rows.find(row=>row.signature==='first').speaker,'수진');
+    const before=reloaded.bytes;
+    await reloaded.removeMany(['first','first','missing']);
+    assert.equal(reloaded.count,1);
+    assert.ok(reloaded.bytes<before);
+    const again=new api.TtsAudioCache();
+    assert.equal(await again.get('first'),null);
+    assert.equal((await again.get('second')).byteLength,20);
+    const writing=again.put('pending',new ArrayBuffer(20));
+    await again.remove('pending'); await writing;
+    assert.equal(await again.get('pending'),null);
+  }finally{delete globalThis.risuai;}
+});
 
 test('ready playback bypasses unrelated voice assignment, audio writes and translation writes',async()=>{
   const originalAudio=globalThis.Audio,originalContext=globalThis.AudioContext;
