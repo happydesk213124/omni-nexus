@@ -10,14 +10,17 @@ const built = await build({ stdin: { contents: `
   export { putCharRefAsset } from './src/services/char-ref-module';
   export { setPresetVibeTransfer, setVibeTransfer, setReferenceImage } from './src/services/nai-assets';
   export { convertNightmareForOmni } from './src/services/nightmare-convert';
-  export { getConfig } from './src/services/context';
+  export { getConfig, setConfig } from './src/services/context';
+  export { phoneCatalog } from './src/providers/comfy/nightmare-api';
+  export { nightmareOptions, nightmareHint, nightmareFoot, watchNightmareRestore } from './src/ui2/nightmare';
   export { updateSettings, publicSettings, exportSettingsJson } from './src/services/settings';
   export { generateImage } from './src/services/generation';
   export { nightmareCatalog } from './src/providers/comfy/nightmare';
   export { imageGenTokens } from './src/providers/comfy/client';
 `, resolveDir: process.cwd() }, bundle:true, write:false, format:'esm', platform:'node', loader:{'.txt':'text'} });
-installHost({promptsDir:'prompts'});
-const api = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
+const host = installHost({promptsDir:'prompts'});
+const bundle = 'data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64');
+const api = await import(bundle);
 const base = 'http://127.0.0.1:8820';
 const token = 'mock-token-for-phone';
 const plan = { main:'style, @ch1@, 1.2::sunset, sky::', neg:'watermark', seed:42, minor:false,
@@ -377,4 +380,62 @@ test('Nightmare preserves inline LoRA on conversion and uses the selected branch
   await sample();
   assert.ok(reads>=3);
   assert.equal(JSON.parse(posts.at(-1).prompt).items.length,2);
+});
+
+test('Nightmare restores the last good lists across restarts and only follows the live model on demand', async t => {
+  const calls = [];
+  let model = 'moss', offline = false;
+  globalThis.risuai.nativeFetch = async url => {
+    const path = new URL(url).pathname;
+    calls.push(path);
+    if (offline) return Response.json({}, {status:503});
+    switch (path) {
+      case '/sdapi/v1/sd-models': return Response.json([{model_name:model}]);
+      case '/sdapi/v1/samplers': return Response.json([{name:'Euler'}]);
+      case '/models': return Response.json({models:[{id:model,family:'MOSS',label:'Phone model',privatePath:'local-only'}]});
+      case '/flows': return Response.json({recipes:[{id:'snapref'}],saved:['saved:my flow']});
+      case '/sdapi/v1/options': return Response.json({sd_model_checkpoint:model});
+      default: throw Error(path);
+    }
+  };
+  const settings = structuredClone(api.getConfig());
+  Object.assign(settings.nai,{nightmare_model:'moss',nightmare_flow:'auto',nightmare_sampler:'',nightmare_api_key:'first-phone-secret'});
+  api.setConfig(structuredClone(settings));
+  await api.nightmareCatalog(api.getConfig().nai);
+  const snapshot = JSON.stringify([...host.legacyStorage].filter(([key])=>key==='onx_nightmare_catalog_v1'));
+  assert.match(snapshot,/Phone model/);
+  assert.doesNotMatch(snapshot,/first-phone-secret|local-only/);
+  calls.length = 0;
+  const restart = await import(bundle+'#restart');
+  restart.setConfig(structuredClone(settings));
+  globalThis.__OMNI_SETTINGS_ACTIONS__ = {config:()=>restart.publicSettings()};
+  t.after(()=>{delete globalThis.__OMNI_SETTINGS_ACTIONS__;});
+  const nai = restart.getConfig().nai;
+  offline = true;
+  await new Promise(resolve=>restart.watchNightmareRestore(resolve));
+  assert.equal(restart.nightmareFoot()[0][0],'목록 다시 불러오기');
+  const restored = await restart.phoneCatalog(nai);
+  assert.deepEqual(calls,[]);
+  assert.ok(restart.nightmareOptions('nai.nightmare_model').some(([id,label])=>id==='moss' && label==='Phone model'));
+  assert.ok(restart.nightmareOptions('nai.nightmare_sampler').some(([id])=>id==='Euler'));
+  assert.ok(restart.nightmareOptions('nai.nightmare_flow').some(([id])=>id==='saved:my flow'));
+  assert.match(restart.nightmareHint(),/인물 1장/);
+  await assert.rejects(restart.nightmareCatalog(nai),/503/);
+  calls.length = 0;
+  t.mock.method(Date,'now',()=>2e12);
+  assert.deepEqual(await restart.phoneCatalog(nai),restored);
+  assert.deepEqual(calls,[]);
+  offline = false;
+  assert.equal((await restart.phoneCatalog({...nai,nightmare_model:''})).selected,'moss');
+  assert.deepEqual(calls,['/sdapi/v1/options']);
+  model = 'new';
+  await restart.nightmareCatalog(nai);
+  assert.deepEqual((await restart.phoneCatalog(nai)).models,['new']);
+  await restart.updateSettings({nai:{nightmare_api_key:'second-token'}});
+  assert.equal(restart.nightmareFoot()[0][0],'연결 확인 · 목록 불러오기');
+  assert.ok(!restart.nightmareOptions('nai.nightmare_sampler').some(([id])=>id==='Euler'));
+  model = 'other';
+  assert.deepEqual((await restart.phoneCatalog(restart.getConfig().nai)).models,['other']);
+  await restart.updateSettings({nai:{nightmare_url:'https://different.test'}});
+  assert.ok(!restart.nightmareOptions('nai.nightmare_flow').some(([id])=>id==='saved:my flow'));
 });

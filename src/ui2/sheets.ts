@@ -1,4 +1,4 @@
-import { refreshNightmareOutputs, setNightmareCatalog } from './nightmare';
+import { refreshNightmareOutputs } from './nightmare';
 import { getConfig } from '../services/context';
 import { nightmareCatalog } from '../providers/comfy/nightmare';
 import { testEmbedding } from '../providers/embedding/client';
@@ -153,15 +153,14 @@ export function act(name: string, sheet: Sheet | null, ui: Ui): boolean {
     }
   }
   if (CLEAR[name]) { asking = async () => { if (await writeMany(CLEAR[name]!())) { ui.toast('지웠어요'); ui.redraw(); } }; return false; }
-  if (name === '연결 확인' || (sheet.key === 'nightmare' && name === '연결 확인 · 목록 불러오기')) {
+  if (name === '연결 확인' || (sheet.key === 'nightmare' && (name === '연결 확인 · 목록 불러오기' || name === '목록 다시 불러오기'))) {
     if (sheet.key === 'nightmare') {
       void say(async () => {
         await actions()?.flush?.();
         const nai = getConfig().nai;
         const result = await nightmareCatalog(nai);
-        setNightmareCatalog(nai.nightmare_url, result);
-        await refreshNightmareOutputs();
-        ui.redraw();
+        try { await refreshNightmareOutputs(); }
+        finally { ui.redraw(); }
         return result.models.length ? `연결됐어요 · 모델 ${result.models.length}개 · 저장 플로우 ${result.flows?.filter(f => f.startsWith('saved:')).length || 0}개` : '연결됐어요 · Nightmare 앱에서 그림 모델을 설치해 주세요.';
       }, ui);
       return true;

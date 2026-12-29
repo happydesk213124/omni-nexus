@@ -17,6 +17,7 @@ import { normalizeCharRefScope } from '../core/constants';
 import type { Settings } from '../core/types';
 import { Mutex } from '../core/util/async';
 import { deepcopy } from '../core/util/object';
+import { syncPhoneCatalog } from '../storage/nightmare-catalog';
 
 // ── settings ───────────────────────────────────────────────────────────────
 
@@ -34,6 +35,7 @@ const configListeners = new Set<() => void>();
 
 export function setConfig(next: Settings): void {
   config = next;
+  syncPhoneCatalog(next.nai);
   setRunMode(runMode(next.card));
   for (const fn of [...configListeners]) {
     try { fn(); } catch { /* one listener failing never stops the others */ }

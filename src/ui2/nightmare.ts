@@ -1,19 +1,29 @@
 import { getConfig } from '../services/context';
 import { outputChoice, parsePhoneGraph, phoneOutputs } from '../domain/comfy/nightmare-template';
 import type { PhoneNode } from '../domain/comfy/nightmare';
-import { readPhoneFlow, type PhoneCatalog } from '../providers/comfy/nightmare-api';
+import { readPhoneFlow } from '../providers/comfy/nightmare-api';
+import { cachedPhoneCatalog } from '../storage/nightmare-catalog';
 import { phoneSupport } from '../domain/comfy/nightmare';
 import { actions, read } from './store';
 
-let cache: { url: string; data: PhoneCatalog } | undefined;
-export function setNightmareCatalog(url: string, data: PhoneCatalog) { cache = {url,data}; }
-function current() { return cache && cache.url === read('nai.nightmare_url') ? cache.data : undefined; }
+function connection() {
+  const nai = getConfig().nai;
+  return nai.nightmare_url === read('nai.nightmare_url') ? cachedPhoneCatalog(nai) : undefined;
+}
+const current = () => connection()?.data;
+export function watchNightmareRestore(redraw:()=>void) {
+  const session = cachedPhoneCatalog(getConfig().nai);
+  if (session && !session.data) void session.ready.then(()=>{ if (current()) redraw(); });
+}
+export function nightmareFoot(): [string,string][] {
+  return [[current() ? '목록 다시 불러오기' : '연결 확인 · 목록 불러오기', 'pri']];
+}
 const flows: Record<string,string> = {
   auto:'알아서', current:'현재 캔버스', txt2img:'기본 txt2img', swap_t2i:'Swap txt2img', custom:'직접 입력',
 };
 
 type Option = [string,string];
-let phoneList: { url:string; flow:string; choices:Option[] } | undefined;
+let phoneList: { session:Promise<void>; flow:string; choices:Option[] } | undefined;
 function outputOptions(flow:string, nodes:PhoneNode[]): Option[] {
   const byId = new Map(nodes.map(n=>[n.id,n.type]));
   return phoneOutputs(nodes).map(n=>{
@@ -29,12 +39,12 @@ export async function refreshNightmareOutputs() {
   if (selected !== 'current' && !selected.startsWith('saved:')) return;
   await actions()?.flush?.();
   const nai = getConfig().nai;
-  const flow = nai.nightmare_flow, url = nai.nightmare_url;
+  const flow = nai.nightmare_flow, session = connection()?.ready;
   if (flow !== selected) return;
   phoneList = undefined;
   const nodes = await readPhoneFlow(nai,flow);
-  if (read('nai.nightmare_flow') === flow && read('nai.nightmare_url') === url) {
-    phoneList = {url,flow,choices:outputOptions(flow,nodes)};
+  if (session && read('nai.nightmare_flow') === flow && session === connection()?.ready) {
+    phoneList = {session,flow,choices:outputOptions(flow,nodes)};
   }
 }
 
@@ -44,7 +54,7 @@ export function nightmareOutputs(): Option[] {
   if (flow === 'custom') {
     try { options = outputOptions(flow,parsePhoneGraph(String(read('nai.nightmare_workflow_json') || '')).nodes); }
     catch { return []; }
-  } else if (phoneList && phoneList.url === read('nai.nightmare_url') && phoneList.flow === flow) options = [...phoneList.choices];
+  } else if (phoneList && phoneList.session === connection()?.ready && phoneList.flow === flow) options = [...phoneList.choices];
   else if (flow !== 'current' && !flow.startsWith('saved:')) return [];
   const selected = String(read('nai.nightmare_output') || '');
   const active = selected.startsWith(outputChoice(flow,''));
@@ -78,6 +88,7 @@ export function nightmareHint() {
   if (flow === 'custom' || flow === 'current' || flow.startsWith('saved:')) return '플로우 참고 칸 사용';
   if (!data) return '모델 연결 전';
   const id = read('nai.nightmare_model') || data.selected;
+  if (!id && data.details) return '생성할 때 앱 모델 확인';
   const support = phoneSupport(data.details?.find(m => m.id === id));
   if (flow === 'swap_t2i' && !support.swap) return 'IP-Adapter 지원 시 1장';
   if (support.ip) return 'IP-Adapter 1장';
@@ -92,7 +103,8 @@ export const NIGHTMARE_HELP = [
   '1. 플로우에서 **직접 입력**을 고르고 파일을 불러오거나 JSON을 붙여 넣어요.',
   '2. **Omni용으로 바꾸기**를 누르면 예시 문구와 시드 자리에 옴니 표시를 넣어요. 바꾼 직후 되돌릴 수 있어요.',
   '3. 그릴 칸이 여러 개면 Risu 보조 모델이 연결 구조만 보고 골라요. 호출 비용이 들 수 있어요. 사진과 프롬프트 내용은 보내지 않아요. 변환한 뒤에는 다시 호출하지 않아요.',
-  '4. **가져올 그림**은 출력이 여러 개일 때 보여요. 한 그림을 보정했다면 완성본을 가져와요. 서로 다른 그림이면 원하는 출력을 직접 골라 주세요. 앱에서 연결을 바꿨다면 **연결 확인 · 목록 불러오기**를 눌러요.',
+  '4. **가져올 그림**은 출력이 여러 개일 때 보여요. 한 그림을 보정했다면 완성본을 가져와요. 서로 다른 그림이면 원하는 출력을 직접 골라 주세요.',
+  '모델과 샘플러, 플로우 목록은 리스를 다시 켜도 남아요. 앱에서 모델을 설치하거나 플로우를 바꾼 뒤에는 **목록 다시 불러오기**를 눌러요.',
   '## 직접 고르기',
   '- 원하는 프롬프트에 `[[pos]]`를 쓰면 그 칸을 써요. 장면과 인물이 함께 들어가요.',
   '- 부정 태그는 `[[neg]]`, MOSS의 인물 배치는 `[[moss_prompt]]`를 써요.',

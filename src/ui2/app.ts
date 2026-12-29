@@ -1,4 +1,4 @@
-import { NIGHTMARE_HELP, nightmareHint, nightmareOptions, nightmareOutputs, refreshNightmareOutputs } from './nightmare';
+import { NIGHTMARE_HELP, nightmareFoot, nightmareHint, nightmareOptions, nightmareOutputs, refreshNightmareOutputs, watchNightmareRestore } from './nightmare';
 import { mountWorkSettings,workFiles } from './work-settings';
 import { workPhotos } from '../storage/work-photo-cache';
 import { mountWorks, noteWorkField, openCharacterWorks } from './works';
@@ -841,7 +841,7 @@ const HOOKS = {
     if (listNow()!.move) return sheet.arg === '+' ? '새 폴더' : listNow()!.sendTo?.().length ? '옮기기' : '폴더로 옮기기';
     return sheet.arg === 'bg+' ? '새 배경' : sheet.arg === 'bg-samples' ? '샘플 장소' : '더 보기';
   },
-  foot: (sheet: Sheet): [string, string?][] | undefined => (sheet.key === 'work' ? workFoot() : sheet.key === 'charImport' ? loreFoot() : sheet.key === 'faceEdit' && faceEditOpen() ? faceEditFoot() : listOf(sheet)?.foot?.()),
+  foot: (sheet: Sheet): [string, string?][] | undefined => (sheet.key === 'nightmare' ? nightmareFoot() : sheet.key === 'work' ? workFoot() : sheet.key === 'charImport' ? loreFoot() : sheet.key === 'faceEdit' && faceEditOpen() ? faceEditFoot() : listOf(sheet)?.foot?.()),
   // 그림 › 모든 그림에 › 지금 보내는 것
   sent: (): SentLine[] => likenessSent(),
   /**
@@ -1125,6 +1125,7 @@ function build(): HTMLElement {
   // .alone: only the sheet, over the chat (see openAlone).
   root.innerHTML = `<style>${shellCss}.u2body { height: 100%; } :host(.alone) { background: transparent; } :host(.alone) .app { display: none; } :host(.early) { position: fixed; inset: 0; z-index: 2147483000; display: block; }</style><div class="u2body">${shellMarkup}</div>`;
   watchStores(() => { if (host?.isConnected) api?.redraw(); });
+  watchNightmareRestore(() => { if (host?.isConnected) api?.redraw(); });
   onFolderDataChange(() => { if (host?.isConnected) api?.redraw(); });
   onPictures(() => { if (host?.isConnected) api?.redraw(); });
   onCharacters(() => { if (host?.isConnected) api?.redraw(); });

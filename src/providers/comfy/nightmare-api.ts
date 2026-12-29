@@ -3,6 +3,7 @@ import { withTimeout } from '../../core/util/async';
 import { networkFetch, readResponseBytes } from '../nai/http';
 import type { PhoneModel, PhoneNode } from '../../domain/comfy/nightmare';
 import { fetchJsonCompat } from './json';
+import { loadPhoneCatalog, type PhoneCatalog } from '../../storage/nightmare-catalog';
 
 function connection(nai: NaiSettings) {
   const token = String(nai.nightmare_api_key || '').trim();
@@ -48,28 +49,25 @@ interface FlowCatalog {
   recipes?: {id:string; runs_here?:boolean}[];
   saved?: string[];
 }
-export interface PhoneCatalog {
-  models: string[]; samplers: string[];
-  details?: PhoneModel[]; flows?: string[]; snap?: boolean; selected?: string;
-}
-
-// Cache connection metadata only. A named flow or the canvas can change its
-// wiring in the phone, so read its schema immediately before running it.
-let last: {url:string; key:string; time:number; catalog:Promise<PhoneCatalog>} | undefined;
-async function discover(nai: NaiSettings): Promise<PhoneCatalog> {
+async function discover(nai: NaiSettings, previous?: PhoneCatalog): Promise<PhoneCatalog> {
   const ids = await phoneRequest<{model_name?:string;title?:string}[]>(nai,'/sdapi/v1/sd-models');
   if (!Array.isArray(ids)) throw new Error('Nightmare 모델 목록을 읽지 못했어요.');
   const list = await phoneRequest<{name?:string}[]>(nai,'/sdapi/v1/samplers');
+  if (!Array.isArray(list)) throw new Error('Nightmare 샘플러 목록을 읽지 못했어요.');
   const models = ids.map(row => String(row?.model_name || row?.title || '')).filter(Boolean);
-  const samplers = Array.isArray(list) ? list.map(row => String(row?.name || '')).filter(Boolean) : [];
+  const samplers = list.map(row => String(row?.name || '')).filter(Boolean);
   // Older A1111-only servers must still be able to draw with the original API.
   const native = await phoneRequest<{models:PhoneModel[]}>(nai,'/models').catch(() => null);
-  if (!Array.isArray(native?.models)) return {models,samplers};
+  if (!Array.isArray(native?.models)) {
+    if (previous?.details) throw new Error('Nightmare 모델 정보를 읽지 못해 이전 목록을 유지해요.');
+    return {models,samplers};
+  }
   const flows = await phoneRequest<FlowCatalog>(nai,'/flows').catch(() => null);
-  const selected = await currentModel(nai);
+  if (!flows && previous?.flows?.includes('current')) throw new Error('Nightmare 플로우를 읽지 못해 이전 목록을 유지해요.');
   const saved = Array.isArray(flows?.saved) ? flows.saved.filter(s => typeof s === 'string' && s.startsWith('saved:')) : [];
-  const details = native.models.filter(m => m && models.includes(m.id) && typeof m.family === 'string');
-  return {models,samplers,details,selected,
+  const details = native.models.filter(m => m && models.includes(m.id) && typeof m.family === 'string')
+    .map(({id,family,label,native,dit,features,steps,cfg,scheduler})=>({id,family,label,native,dit,features,steps,cfg,scheduler}));
+  return {models,samplers,details,
     flows: flows ? ['current','txt2img','swap_t2i', ...saved] : ['txt2img'],
     snap: !!flows?.recipes?.some(r => r.id === 'snapref' && r.runs_here !== false)};
 }
@@ -78,16 +76,18 @@ async function currentModel(nai: NaiSettings) {
 }
 
 export async function phoneCatalog(nai: NaiSettings, refresh = false, follow = !nai.nightmare_model) {
-  if (refresh || !last || last.url !== nai.nightmare_url || last.key !== nai.nightmare_api_key || Date.now()-last.time > 300000) {
-    const entry = {url:nai.nightmare_url, key:nai.nightmare_api_key, time:Date.now(), catalog:discover(nai)};
-    last = entry;
-    try { return await entry.catalog; }
-    catch (error) { if (last === entry) last = undefined; throw error; }
-  }
-  const catalog = await last.catalog;
-  // Only the active model can change between successive shots without any
-  // settings change in Omni. Keep the model list and capabilities cached.
-  if (catalog.details && follow) return {...catalog, selected:await currentModel(nai)};
+  let checked = false;
+  const catalog = await loadPhoneCatalog(nai,refresh,async previous=>{
+    const data = await discover(nai,previous);
+    if (data.details && follow) {
+      data.selected = await currentModel(nai);
+      checked = true;
+    }
+    return data;
+  });
+  // Only the app default can change between shots. Named flows and the
+  // current canvas still read their actual wiring immediately before use.
+  if (catalog.details && follow && !checked) catalog.selected = await currentModel(nai);
   return catalog;
 }
 

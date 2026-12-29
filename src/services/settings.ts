@@ -1,4 +1,5 @@
 import { normalizeStreamSettings } from '../config/stream-settings';
+import { syncPhoneCatalog } from '../storage/nightmare-catalog';
 import { retainLocalCredentials } from '../core/util/export-secrets';
 import { shareableJson } from './export';
 import { withoutLegacyPercentPrompt } from '../domain/prompt/message-body';
@@ -534,6 +535,7 @@ export async function updateSettings(patch: Record<string, unknown>): Promise<Ap
   // the patch, and `clearApiKey` is only stripped from the merge on that same
   // path. Both are load-bearing for the UI, which always sends the pair.
   // Never forward a saved phone token to a different host, including a pasted settings patch.
+  const phoneConnection = 'nightmare_url' in nai || 'nightmare_api_key' in nai || 'nightmare_clearApiKey' in nai;
   if ('nightmare_url' in nai && nai.nightmare_url !== cfg.nai.nightmare_url) cfg.nai.nightmare_api_key = '';
   if (cleanText(nai.nightmare_api_key)) cfg.nai.nightmare_api_key = cleanText(nai.nightmare_api_key);
   if (nai.nightmare_clearApiKey) cfg.nai.nightmare_api_key = '';
@@ -658,6 +660,7 @@ export async function updateSettings(patch: Record<string, unknown>): Promise<Ap
     }
   }
   if (Object.keys(nai).length) cfg.nai = deepMerge(cfg.nai, nai);
+  if (phoneConnection) syncPhoneCatalog(cfg.nai);
   if (Object.keys(llm).length) cfg.llm = deepMerge(cfg.llm, llm);
   if (payload.llm_roles && typeof payload.llm_roles === 'object' && !Array.isArray(payload.llm_roles)) {
     const incoming = payload.llm_roles as Record<string, unknown>;
