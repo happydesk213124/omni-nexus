@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 const calls = [];
 globalThis.__noteStub = { calls, people: [], readOutfits: null };
 const stubs = {
-  'chat-outfits': `export const readOutfits = () => globalThis.__noteStub.readOutfits(); export const setOutfit = (...args) => globalThis.__noteStub.save(...args); export const wearLabel = () => '';`,
+  'chat-outfits': `export { outfitInner } from './src/image-ui/chat-outfits.ts'; export const readOutfits = () => globalThis.__noteStub.readOutfits(); export const setOutfit = (...args) => globalThis.__noteStub.save(...args); export const wearLabel = () => '';`,
   'char-ref-module': `export const getCharRefAssetBytes = async hash => { globalThis.__noteStub.calls.push('picture ' + hash); return null; };`,
   'sprite-pictures': `export const spritePicture = () => ''; export const tileSprite = (who, at) => globalThis.__noteStub.face?.(who, at) || '';`,
 };
@@ -15,7 +15,7 @@ const built = await build({
   bundle: true, write: false, format: 'esm', platform: 'node',
   plugins: [{ name: 'stubs', setup(b) {
     b.onResolve({ filter: /(chat-outfits|char-ref-module|sprite-pictures)$/ }, args => ({ path: args.path.split('/').pop(), namespace: 'stub' }));
-    b.onLoad({ filter: /.*/, namespace: 'stub' }, args => ({ contents: stubs[args.path], loader: 'js' }));
+    b.onLoad({ filter: /.*/, namespace: 'stub' }, args => ({ contents: stubs[args.path], loader: 'js', resolveDir: process.cwd() }));
   } }],
 });
 const note = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
@@ -165,6 +165,65 @@ test('옷/속옷 switches in place and edits only registered pieces of the selec
   assert.equal(wear.b.underwear,'bottom_torn');
   tap('인물 · c');
   assert.doesNotMatch(render(), /노트 전환/);
+});
+
+test('인물 switches underwear controls with the chat costume immediately and after reopening', async t => {
+  const saved = {};
+  const characters = [
+    { id:'a', name:'Alice', age:'24', costumes:[
+      { name:'default' },
+      { name:'second', underwear_top:'camisole', underwear_bottom:'briefs' },
+      { name:'third', underwear_top:'[base]', underwear_bottom:'[second]' },
+    ] },
+    { id:'b', name:'Bob', age:'30', underwear_bottom:'briefs', costumes:[
+      { name:'default' }, { name:'empty', underwear_bottom:'' },
+    ] },
+  ];
+  globalThis.__OMNI_SETTINGS_ACTIONS__ = {
+    characterTarget: () => ({ session_id:'s' }),
+    request: async (path, body) => {
+      if (path.startsWith('/v1/characters?')) return { characters };
+      if (body) Object.assign(saved, body);
+      return saved;
+    },
+  };
+  t.after(() => { note.forgetNoteOutfits(); delete globalThis.__OMNI_SETTINGS_ACTIONS__; delete globalThis.__noteStub.save; });
+  globalThis.__noteStub.readOutfits = note.readOutfits;
+  globalThis.__noteStub.save = note.setOutfit;
+  const tap = name => note.noteOutfitsAct('노트 ' + name, { toast() {} });
+  const render = () => note.noteOutfitsBody({ underwearEnabled:true });
+  const open = async () => {
+    note.forgetNoteOutfits();
+    note.notePeopleFrom(async () => []);
+    await note.loadNoteOutfits(() => {});
+    tap('인물 · a');
+  };
+  await open();
+  assert.ok(!render().includes('노트 전환'));
+  tap('옷 · 1');
+  assert.ok(render().includes('노트 전환'), 'show controls on selection before the save returns');
+  await flush();
+  assert.ok(render().includes('노트 전환'), 'keep controls after the save');
+  tap('전환');
+  assert.match(render(), /노트 위 · on" aria-pressed="true"/);
+  tap('아래 · half'); await flush();
+  tap('옷 · 2');
+  assert.match(render(), /노트 위 · on"[^>]*disabled/);
+  await flush();
+  await open();
+  assert.ok(render().includes('노트 전환'));
+  tap('전환');
+  assert.match(render(), /노트 위 · on"[^>]*disabled/);
+  assert.match(render(), /노트 아래 · half" aria-pressed="true"/);
+  tap('옷 · 0');
+  assert.ok(!render().includes('노트 전환'));
+  await flush();
+  assert.ok(!render().includes('노트 전환'));
+  assert.equal(saved.wear.a.underwear, 'top,bottom_half');
+  tap('인물 · b');
+  assert.ok(render().includes('노트 전환'));
+  tap('옷 · 1'); await flush();
+  assert.ok(!render().includes('노트 전환'), 'explicit empty overrides the default');
 });
 
 test('this chat state field is below the name and saves only the selected person, including clearing it', async t => {

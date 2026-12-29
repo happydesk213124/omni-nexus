@@ -1,6 +1,6 @@
 import { characterNameSearch } from '../domain/character/name-search';
 import { getCharRefAssetBytes } from '../services/char-ref-module';
-import { readOutfits, setOutfit, wearLabel, type OutfitPerson } from '../image-ui/chat-outfits';
+import { outfitInner, readOutfits, setOutfit, wearLabel, type OutfitPerson } from '../image-ui/chat-outfits';
 import { WEAR_STATES, wearFrom, wearOf, type WearHalf, type WearState } from '../domain/character/wear-state';
 import { spritePicture } from './sprite-pictures';
 import { personTile } from './person-tile';
@@ -198,6 +198,7 @@ export function noteOutfitsChange(id: string, value: unknown, toast: (text: stri
     // Shown at once (the select would spring back until the save came back), then read again as kept.
     const before = { ...one };
     one.costume = look.name;
+    one.inner = outfitInner(one, at);
     void setOutfit(before, { costume: look.name }).then(() => { toast(`${one.name} · ${costumeName(look.name, at)}`); return loadNoteOutfits(changed, true); }, fail);
     return true;
   }

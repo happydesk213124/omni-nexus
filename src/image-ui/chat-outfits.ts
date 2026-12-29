@@ -1,7 +1,7 @@
-import { describeUnderwear, hasUnderwear, readUnderwear } from '../domain/character/underwear';
+import { describeUnderwear, readUnderwear } from '../domain/character/underwear';
 import type { CharacterNames } from '../domain/character/name-search';
 import type { CharacterRecord } from '../core/types';
-import { costumeKey, ensureCostumes } from '../domain/character/costume';
+import { costumeCatalog, costumeFieldInfo, costumeKey } from '../domain/character/costume';
 import { nudeForbidden } from '../domain/character/tags';
 import { isDressed, parseWearState, wearFrom, wearOf, type Wear, type WearState } from '../domain/character/wear-state';
 import { parseSessionCostumes, parseSessionWear } from '../domain/tagging/session-note';
@@ -19,7 +19,10 @@ type Ask = (path: string, body?: unknown, timeout?: number) => Promise<unknown>;
 interface Note { states?: Record<string, {text:string}>; ok?: boolean; error?: { message?: string }; wear?: unknown; costumes?: unknown }
 interface Roster { characters?: CharacterRecord[]; global?: CharacterRecord[] }
 
-export interface OutfitCostume { name: string; note: string; picture: string }
+export interface OutfitCostume {
+  name: string; note: string; picture: string;
+  underwear_top?: string; underwear_bottom?: string;
+}
 export interface OutfitPerson extends CharacterNames {
   // Keep these separate for person tiles. The wardrobe and legacy viewer still use picture.
   tileImages: Pick<CharacterRecord, 'ref_hash' | 'ref_preview_url' | 'example_hash' | 'example_preview_url'> & { base: string };
@@ -42,6 +45,21 @@ export function openChat(): { session_id: string; character_id: string } {
 
 let held = { sid: '', wear: {} as Record<string, { name: string; wear: string; underwear?: string }>, costumes: {} as Record<string, { name: string; scope: string; costume: string }> };
 
+/** Registration follows the selected costume, but wear is remembered per person in this chat. */
+export function outfitInner(person: Pick<OutfitPerson, 'id' | 'clothedOnly' | 'costumes'>, index: number): OutfitPerson['inner'] {
+  if (person.clothedOnly || !person.costumes[index]) return;
+  const registered = {
+    top: !!costumeFieldInfo(person.costumes, index, 'underwear_top').text,
+    bottom: !!costumeFieldInfo(person.costumes, index, 'underwear_bottom').text,
+  };
+  if (!registered.top && !registered.bottom) return;
+  const saved = readUnderwear(held.wear[person.id]?.underwear);
+  return { registered, worn: {
+    top: registered.top ? saved?.top ?? 'on' : 'off',
+    bottom: registered.bottom ? saved?.bottom ?? 'on' : 'off',
+  } };
+}
+
 /** The people of the open chat (this bot's, then the shared ones), each with what they wear here. */
 export async function readOutfits(): Promise<{ sid: string; people: OutfitPerson[] }> {
   const { session_id: sid } = openChat();
@@ -62,24 +80,19 @@ export async function readOutfits(): Promise<{ sid: string; people: OutfitPerson
       const id = String(row?.id || row?.name || '');
       if (!id || seen.has(id) || !row?.name) continue;
       seen.add(id);
-      const looks = ensureCostumes(row).costumes;
+      const { costumes: looks, active_costume: worn } = costumeCatalog(row);
       const { ref_hash, ref_preview_url, example_hash, example_preview_url } = row;
       const costumes = looks.map((look, index): OutfitCostume => ({
         name: String(look.name || (index ? `costume${index}` : 'default')), note: String(look.note || ''),
         picture: String(look.image_hash || (index === 0 ? example_hash || ref_hash : '') || ''),
+        underwear_top: look.underwear_top, underwear_bottom: look.underwear_bottom,
       }));
-      const worn = Math.min(costumes.length - 1, Number(row.active_costume) || 0);
       const set = held.costumes[id]?.costume;
       const costume = set && costumes.some(look => costumeKey(look.name) === costumeKey(set)) ? costumes.find(look => costumeKey(look.name) === costumeKey(set))!.name : costumes[worn]!.name;
       const clothedOnly = nudeForbidden(row);
       const wear = parseWearState(held.wear[id]?.wear) || 'clothed';
       const index = Math.max(0, costumes.findIndex(look => look.name === costume));
-      const registered = { top: !!row.underwear_top, bottom: !!row.underwear_bottom };
-      const saved = readUnderwear(held.wear[id]?.underwear);
-      const inner: OutfitPerson['inner'] = !clothedOnly && hasUnderwear(row) ? { registered, worn: {
-        top: registered.top ? saved?.top ?? 'on' : 'off',
-        bottom: registered.bottom ? saved?.bottom ?? 'on' : 'off',
-      } } : undefined;
+      const inner = outfitInner({ id, clothedOnly, costumes }, index);
       people.push({ inner, id, name: String(row.name), aliases: row.aliases,
         tileImages: { base: looks[0]?.image_hash || '', ref_hash, ref_preview_url, example_hash, example_preview_url },
         surname: row.surname, surname_variants: row.surname_variants,
