@@ -495,7 +495,19 @@ const normalize = (root) => {
 // These are intentional product changes, not volatile values. Validate their
 // exact new contract, keep them visible in the report, and compare all other fields.
 const expectedAssetChanges=[];
+// 1.x predates Nightmare. Check the exact opt-in defaults and the distinct
+// public/export shapes. settings.nightmare also changes, reads and exports them.
+const nightmareDefaults = {
+  url:'http://127.0.0.1:8820',model:'',flow:'auto',output:'',workflow_json:'',
+  references:true,auto_size:true,sampler:'',custom:false,steps:20,cfg:6,weights:true,
+};
 function expectedAssetChange(a,b,at) {
+  const phone = /\.value\.(settings|json)\.nai\.nightmare_(\w+)$/.exec(at);
+  if (phone && a === undefined) {
+    const [,scope,key] = phone;
+    if (key === 'api_key' || key === 'api_key_configured') return scope === 'settings' && b === (key === 'api_key' ? '' : false);
+    return Object.hasOwn(nightmareDefaults,key) && b === nightmareDefaults[key];
+  }
   // settings.stream_positions exercises each switch. This floor used manual after-reply generation.
   const stream = /\.value\.(?:settings|json)\.card\.(picture_favorites|stream_basis|stream_batch_size|stream_rescue|stream_timing|stream_writer)$/.exec(at);
   if (stream) return a === undefined && b === ({picture_favorites:false,stream_basis:'places',stream_batch_size:2,stream_rescue:false,stream_timing:'after',stream_writer:'main'})[stream[1]];
@@ -772,6 +784,7 @@ const INTENTIONAL_DIFF_STEPS = new Set([
  * keyed by step name.
  */
 const NEW_ONLY_STEPS = new Map([
+  ['settings.nightmare', v => v?.saved && v.exported && v.private ? null : 'Nightmare settings must round-trip separately from Comfy without exporting credentials'],
   ['settings.illustration_switch', v => v === true ? null : 'Illustration switch default, save, export or restore failed'],
   ['settings.tts_first_save', v => v === true ? null : 'Fresh install did not persist TTS settings'],
   // 1.x keeps no main note pick per chat: only the new side is held to it.

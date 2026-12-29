@@ -2271,6 +2271,21 @@ export async function runScenario(N, handles) {
       await post('/v1/characters', {session_id,characters:previous.characters||[]});
     }
   });
+  await rec('settings.nightmare', async () => {
+    const initial = (await get('/v1/settings')).settings.nai;
+    if (!('nightmare_flow' in initial)) return {unsupported:true};
+    const keys = ['backend','nightmare_flow','nightmare_output','nightmare_workflow_json','nightmare_references'];
+    const restore = Object.fromEntries(keys.map(k=>[k,initial[k]]));
+    const nai = {backend:'nightmare',nightmare_flow:'custom',nightmare_output:'custom/end',
+      nightmare_workflow_json:JSON.stringify({format:2,nodes:[{id:'end',type:'core.output'}]}),nightmare_references:false};
+    const kept = row => keys.every(k=>row[k]===nai[k]) && row.comfy_workflow_json===initial.comfy_workflow_json;
+    try {
+      await put('/v1/settings',{nai});
+      const saved = (await get('/v1/settings')).settings.nai;
+      const exported = JSON.parse((await get('/v1/settings/export')).json).nai;
+      return {saved:kept(saved),exported:kept(exported),private:!('nightmare_api_key' in exported) && !('nightmare_api_key_configured' in exported)};
+    } finally { await put('/v1/settings',{nai:restore}); }
+  });
   await rec('settings.nai_effort_contract', async () => {
     const nai = {model:'nai-diffusion-5-full',model_v5:'nai-diffusion-5-full',model_v4:'nai-diffusion-4-5-curated',effort_v5:'medium',steps_v5:21,steps_v4:27};
     await put('/v1/settings', {nai});

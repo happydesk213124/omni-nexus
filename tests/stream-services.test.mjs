@@ -178,7 +178,7 @@ test('streaming blocks of one reply carry wear_state and location on: a block th
   assert.equal((await note()).location,'bedroom, indoor','and its last stated place, whichever block finished last');
 });
 
-test('inline comic POV tags reach the image request even when the model ignores the targets', async()=>{
+test('inline comic keeps POV hands out of MAIN and uses only spare character slots for them', async()=>{
   for(const share of [100,0]){
     const f=await fixture();
     Object.assign(f.api.getConfig().card,{stream_inline_tags:true,comic_gen:share?'on':'off',comic_gen_ratio:share,pov_mode:share>0,pov_ratio:share,stream_fill_looks:false});
@@ -195,9 +195,14 @@ test('inline comic POV tags reach the image request even when the model ignores 
     await f.commit(job.job_id);
     await f.wait(job.job_id,j=>j.state==='done');
     const request=f.host.naiRequests.find(r=>r.kind==='generate').body;
-    assert.equal(request.parameters.v4_prompt.caption.char_captions.length,cuts.length);
+    const captions=request.parameters.v4_prompt.caption.char_captions.map(c=>c.char_caption);
+    const hands=captions.filter(c=>/only hands pov/.test(c));
+    assert.equal(captions.length,share ? 6 : 4);
+    assert.equal(captions.filter(c=>/waving/.test(c)&&!/hands|pov/.test(c)).length,cuts.length);
+    assert.equal(hands.length,share ? 0 : 2);
+    for(const tag of hands) assert.match(tag,/disembodied hands/);
     assert.equal(request.input.match(/warm light/g)?.length,cuts.length);
-    assert.equal(request.input.match(/only hands pov/g)?.length,cuts.length);
+    assert.doesNotMatch(request.input,/\bpov\b|disembodied hands/i);
   }
 });
 

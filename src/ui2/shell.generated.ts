@@ -2247,7 +2247,8 @@ SHEETS.winCast = { lib: { bare: true, sheet: 'char', items: [['린', '교복 · 
 for (const [key, name] of Object.entries({ style: '스타일 편집', char: '캐릭터 편집', faceEdit: '표정 편집', nai: '연결 › NovelAI', comfy: '연결 › ComfyUI', llm: '연결 › 글 모델', tts: '연결 › 목소리', conn: '연결', prompt: '프롬프트', faceDraw: '감정 에셋 생성 설정', voice: '목소리 편집', clip: '소리 편집', acts: '채팅 › 더 보기', note: '이 채팅 메모' })) SHEETS[key].name = name;
 
 const HOME = [];
-const STATUS = [['', '그림 · NovelAI V5', 'link'], ['', '글 · Risu 보조', 'link'], ['warn', '소리 · 키 필요', 'link']];
+// Match ui2/home.status when the tutorial runs without a connected host.
+const STATUS = [['', '그림 · NovelAI', 'link']];
 HOME.push(
   { t: '만들기', tiles: [['draw', '답장마다 1~3장 · 만화 30%'], ['sound', '목소리 · 음악 · 효과음'], ['viewer', '표정 · 배경 · 대사 창']] },
   { t: '내 것', tiles: [['chars', '3명'], ['styles', '프리셋 1'], ['gallery', '128장']] },
