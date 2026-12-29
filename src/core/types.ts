@@ -458,6 +458,7 @@ export interface NaiSettings {
   nightmare_api_key_configured?: boolean;
   nightmare_model: string;
   nightmare_flow: string;
+  nightmare_workflow_json: string;
   nightmare_references: boolean;
   nightmare_auto_size: boolean;
   nightmare_sampler: string;

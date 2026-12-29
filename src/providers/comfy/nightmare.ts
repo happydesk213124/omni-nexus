@@ -1,3 +1,4 @@
+import { fillPhoneGraph, parsePhoneGraph, templateWiring } from '../../domain/comfy/nightmare-template';
 import type { NaiSettings, ShotCharacter } from '../../core/types';
 import { base64ToBytes, bytesToBase64Async, isPngBytes } from '../../core/util/bytes';
 import { dbg } from '../../core/debug';
@@ -18,14 +19,20 @@ interface TextReply { images?: string[]; info?: string }
 export async function nightmareImage(nai: NaiSettings, main: string, neg: string,
   captions: readonly ShotCharacter[], seed: number, timeout: number, coords = false,
   references?: PhoneReferences): Promise<[ArrayBuffer, number, NightmareRun]> {
-  const catalog = await phoneCatalog(nai);
   const flow = nai.nightmare_flow || 'auto';
+  const graph = flow === 'custom' ? parsePhoneGraph(nai.nightmare_workflow_json) : null;
   const swap = flow === 'swap_t2i';
-  const saved = flow === 'auto' || flow === 'txt2img' || swap ? null : await readPhoneFlow(nai, flow);
+  const saved = graph ? templateWiring(graph)
+    : flow === 'auto' || flow === 'txt2img' || swap ? null : await readPhoneFlow(nai, flow);
+  const catalog = await phoneCatalog(nai);
   const node = saved?.node;
   const explicit = nai.nightmare_model;
-  const selected = explicit || node?.params?.model || catalog.selected;
   const details = catalog.details || [];
+  const graphModel = node?.params?.model;
+  const family = graph && node?.type.split('.')[0];
+  const matches = (m:typeof details[number]) => m.family.toLowerCase().replaceAll('_','') === family;
+  const fallback = family ? details.find(m=>matches(m) && m.id === catalog.selected) || details.find(matches) : null;
+  const selected = explicit || (graphModel === '[[model]]' ? '' : graphModel) || fallback?.id || catalog.selected;
   let model = details.find(m => m.id === selected) || (!selected && details.length === 1 ? details[0] : undefined);
   if (swap && !explicit && !phoneSupport(model).swap) model = details.find(m => phoneSupport(m).swap);
   const support = phoneSupport(model);
@@ -49,7 +56,8 @@ export async function nightmareImage(nai: NaiSettings, main: string, neg: string
   }
   const pair = phonePrompt(nai,main,neg,captions,coords && !fixedLayout,support.moss);
   const {prompt, negative} = pair;
-  const use_coords = !!pair.boxed;
+  const use_coords = !!pair.boxed && (!graph || graph.nodes.some(n => n.type === 'core.prompt' &&
+    /\[\[\s*(?:pos|moss_prompt)\s*\]\]|\{\{\s*risu_prompt\s*\}\}/i.test(n.params?.prompt || '')));
   let buffer: ArrayBuffer;
   let used: Record<string,string> = {};
   let name = model?.id || selected || 'Nightmare';
@@ -57,6 +65,7 @@ export async function nightmareImage(nai: NaiSettings, main: string, neg: string
     (pictures[0]?.style ? '그림체 참고' : '인물 참고 ' + pictures.length + '장') + (use_coords ? ' · MOSS 좌표' : '')});
   if (saved || swap || pictures.length) {
     if (!model) throw new Error('Nightmare에서 모델 목록을 다시 불러오고 모델을 골라 주세요.');
+    if (graph && !explicit && !graphModel) (node!.params ||= {}).model = model.id;
     const knobs = phoneKnobs(nai,model,seed,node);
     if (pictures[0]) Object.assign(knobs,pictureParams(model,pictures[0],node));
     const images: Record<string,string> = Object.create(null);
@@ -64,7 +73,12 @@ export async function nightmareImage(nai: NaiSettings, main: string, neg: string
     // Per-node overrides keep unrelated prompts, LoRAs and downstream samplers intact.
     // A root model override resets the entire graph's recipe in Nightmare.
     const override = !!explicit && explicit !== node?.params?.model;
-    const body = node ? {
+    const filled = graph && fillPhoneGraph(graph,model,nai,main,captions,pair,seed,knobs,images);
+    const body = filled ? {
+      graph:filled,
+      ...(override ? {model:model.id} : {}),
+      params:{[node!.id]:knobs},
+    } : node ? {
       flow, ...(override ? {model:model.id} : {}),
       params:{[node.inputs!.prompt!]:{prompt,negative},[node.id]:knobs},
     } : {
@@ -75,7 +89,8 @@ export async function nightmareImage(nai: NaiSettings, main: string, neg: string
     const path = result.results?.find(r => r.kind === 'image')?.url;
     if (!path || result.failed?.length) throw new Error('Nightmare 플로우에서 그림을 완성하지 못했어요. 앱의 실행 기록을 확인해 주세요.');
     buffer = await phoneResult(nai,path,timeout);
-    used = {...(override ? {} : node?.params), ...knobs};
+    const templateValues = filled?.nodes.find(n=>n.id === node?.id)?.params;
+    used = {...(override ? {} : templateValues || node?.params), ...knobs} as Record<string,string>;
   } else {
     const reply = await phoneRequest<TextReply>(nai, '/sdapi/v1/txt2img', timeout, {
       prompt, negative_prompt:negative, seed,

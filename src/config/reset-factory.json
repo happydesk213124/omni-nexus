@@ -413,6 +413,7 @@
     "nightmare_api_key": "",
     "nightmare_model": "",
     "nightmare_flow": "auto",
+    "nightmare_workflow_json": "",
     "nightmare_references": true,
     "nightmare_auto_size": true,
     "nightmare_sampler": "",

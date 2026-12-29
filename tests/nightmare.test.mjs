@@ -9,6 +9,7 @@ const built = await build({ stdin: { contents: `
   export { upsertCharacter } from './src/services/characters';
   export { putCharRefAsset } from './src/services/char-ref-module';
   export { setPresetVibeTransfer, setVibeTransfer, setReferenceImage } from './src/services/nai-assets';
+  export { convertNightmareForOmni } from './src/services/nightmare-convert';
   export { getConfig } from './src/services/context';
   export { updateSettings, publicSettings, exportSettingsJson } from './src/services/settings';
   export { generateImage } from './src/services/generation';
@@ -212,4 +213,87 @@ test('Nightmare routes references, Vibe and MOSS layout by phone capabilities', 
   await api.nightmareCatalog(api.getConfig().nai);
   await api.generateImage(shot);
   assert.equal(posts.at(-1).images,undefined);
+});
+
+test('Nightmare custom flow substitutes only widget values and keeps the other backend separate', async () => {
+  const original = api.getConfig().nai.comfy_workflow_json;
+  const raw = JSON.stringify({format:2,defaults:1,requires:[],nodes:[
+    {id:'text',type:'core.prompt',params:{prompt:'old scene',negative:'old negative'}},
+    {id:'gen',type:'moss.sample',inputs:{prompt:'text'},params:{model:'moss',seed:'1',steps:'17',loras:'my-settings'}},
+    {id:'out',type:'core.output',inputs:{media:'gen:image'}}]});
+  let asks = 0;
+  const result = await api.convertNightmareForOmni(raw,()=>{asks++});
+  assert.equal(asks,0);
+  assert.equal(result.asked,false);
+  assert.equal(JSON.parse(result.text).nodes[0].params.prompt,'[[moss_prompt]]');
+  assert.equal((await api.convertNightmareForOmni(result.text)).changes.length,0);
+  await assert.rejects(api.convertNightmareForOmni('{"1":{"class_type":"KSampler"}}'),/ComfyUI/);
+  const calls = [];
+  risuai.nativeFetch=async (url,opts)=>{
+    if (url===base+'/sdapi/v1/sd-models') return Response.json([{model_name:'moss'}]);
+    if (url===base+'/sdapi/v1/samplers') return Response.json([]);
+    if (url===base+'/models') return Response.json({models:[{id:'moss',family:'MOSS',dit:true}]});
+    if (url===base+'/flows') return Response.json({recipes:[],saved:[]});
+    if (url===base+'/sdapi/v1/options') return Response.json({sd_model_checkpoint:'moss'});
+    if (url===base+'/run') {
+      calls.push(JSON.parse(opts.body));
+      return Response.json({results:[{kind:'image',url:'/results/abc/out.png'}]});
+    }
+    if (url===base+'/results/abc/out.png') return new Response(png(80,64));
+    throw Error('unexpected request');
+  };
+  await api.updateSettings({nai:{backend:'nightmare',nightmare_url:base}});
+  await api.updateSettings({nai:{nightmare_api_key:token,nightmare_flow:'custom',nightmare_custom:false,
+    nightmare_weights:true,nightmare_auto_size:false,nightmare_model:'',nightmare_workflow_json:result.text}});
+  await api.nightmareCatalog(api.getConfig().nai);
+  await api.generateImage({...plan,use_coords:true});
+  assert.equal(calls.length,1);
+  const sent = calls[0];
+  for(const key of ['flow','model','prompt','negative']) assert.ok(!(key in sent));
+  const [p,g,out] = sent.graph.nodes;
+  assert.equal(JSON.parse(p.params.prompt).items.length,2);
+  assert.match(p.params.negative,/watermark/);
+  assert.equal(g.params.loras,'my-settings');
+  assert.equal(g.params.steps,'17');
+  assert.equal(g.params.seed,'42');
+  assert.equal(out.inputs.media,'gen:image');
+  assert.equal(api.getConfig().nai.comfy_workflow_json,original);
+  assert.equal(api.getConfig().nai.nightmare_workflow_json,result.text);
+  const manual = JSON.parse(result.text);
+  manual.nodes[0].params.prompt='style [[main]] / [[char1]] [[#char3]]unused [[char3]][[/char3]]';
+  await api.updateSettings({nai:{nightmare_workflow_json:JSON.stringify(manual)}});
+  await api.generateImage(plan);
+  const prompt = calls.at(-1).graph.nodes[0].params.prompt;
+  assert.match(prompt,/style .*sunset.*red hair/);
+  assert.doesNotMatch(prompt,/unused|blue eyes|\[\[/);
+  await api.updateSettings({nai:{nightmare_workflow_json:'{}'}});
+  await assert.rejects(api.generateImage(plan),/Nightmare/);
+  assert.equal(calls.length,2);
+});
+
+test('Nightmare model can only pick an existing prompt and sees no private inputs', async () => {
+  const flow = {format:2,nodes:[
+    {type:'core.prompt',id:'private-id-a',params:{prompt:'secret one'}},
+    {type:'core.prompt',id:'private-id-b',params:{prompt:'secret two'}},
+    {type:'animadit.sample',id:'g',inputs:{prompt:'private-id-a'},params:{model:'private-model'}},
+    {type:'animadit.sample',id:'h',inputs:{prompt:'private-id-b'}},
+    {type:'core.image',id:'pic',params:{uri:'file:///private-file',drawing:'private-drawing'}}]};
+  const queries = [];
+  const prev = risuai.runLLMModel;
+  try {
+    api.getConfig().llm.source='aux';
+    risuai.runLLMModel=async q=>{queries.push(q);return {type:'success',result:'{"choice":1,"edits":[["g","model","inject"]]}'};};
+    const text = JSON.stringify(flow);
+    const result = await api.convertNightmareForOmni(text);
+    assert.equal(queries.length,1);
+    assert.doesNotMatch(JSON.stringify(queries),/private-|secret /);
+    const nodes = JSON.parse(result.text).nodes;
+    assert.equal(nodes[0].params.prompt,'secret one');
+    assert.equal(nodes[1].params.prompt,'[[pos]]');
+    assert.equal(nodes[2].params.model,'private-model');
+    await api.convertNightmareForOmni(result.text);
+    assert.equal(queries.length,1);
+    risuai.runLLMModel=async()=>({type:'success',result:'{"choice":44}'});
+    await assert.rejects(api.convertNightmareForOmni(text),/원본/);
+  } finally { risuai.runLLMModel=prev; }
 });

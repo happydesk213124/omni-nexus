@@ -10,7 +10,7 @@ const esc = (text: string): string => text.replace(/[&<>"]/g, char => ({ '&': '&
 const inline = (text: string): string => esc(text).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
 
 /** The help as the sheet shows it: what comes before the first heading on top, then a card a heading. */
-export function comfyHelpBody(): string {
+export function comfyHelpBody(guide = COMFY_HELP): string {
   let lead = '', title = '', body = '', list = '', numbered = false, code: string[] | null = null;
   const cards: string[] = [];
   const endList = (): void => { if (list) body += numbered ? `<ol>${list}</ol>` : `<ul>${list}</ul>`; list = ''; };
@@ -19,7 +19,7 @@ export function comfyHelpBody(): string {
     if (title) cards.push(`<div class="card"><b>${esc(title)}</b>${body}</div>`); else lead += body;
     title = ''; body = '';
   };
-  for (const line of COMFY_HELP.split('\n')) {
+  for (const line of guide.split('\n')) {
     // An example is shown as it is written: a `## ` inside one is not a heading.
     if (line.startsWith('```')) { if (code) { body += `<pre>${esc(code.join('\n'))}</pre>`; code = null; } else { endList(); code = []; } continue; }
     if (code) { code.push(line); continue; }

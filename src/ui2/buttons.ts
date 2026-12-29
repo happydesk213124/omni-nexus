@@ -1,3 +1,5 @@
+import { convertNightmareForOmni } from '../services/nightmare-convert';
+import { parsePhoneGraph, phoneTargets } from '../domain/comfy/nightmare-template';
 import { convertComfyWorkflowForOmni } from '../services/comfy-convert';
 import { clearMadeSprites, currentEmotionBot, madeSpriteCount } from '../services/emotion-assets';
 import { omniSound } from '../services/sound-runtime';
@@ -97,6 +99,49 @@ export function act(name: string, where: string, place: string, kit: Kit): boole
     return true;
   }
 
+  if (place === 'nightmare') {
+    const key = 'nai.nightmare_workflow_json';
+    const before = String(read(key) || '');
+    if (name === '파일에서 불러오기') {
+      void pickFile('.json,application/json,text/plain').then(async file => {
+        if (!file) return;
+        const text = await file.text();
+        parsePhoneGraph(text);
+        if (String(read(key) || '') !== before) throw new Error('내용이 바뀌어 불러오기를 멈췄어요.');
+        if (await write(key,text)) { kit.redraw(); kit.toast('Nightmare 플로우를 불러왔어요'); }
+      }).catch(fail);
+      return true;
+    }
+    if (name === 'Omni용으로 바꾸기') {
+      let targets;
+      try { targets = phoneTargets(parsePhoneGraph(before).nodes); }
+      catch (error) { fail(error); return true; }
+      const ask = !targets.some(t=>t.marked) && new Set(targets.map(t=>t.prompt)).size > 1;
+      let written = '';
+      kit.work({
+        title:'Nightmare · Omni용으로 바꾸기', question:'보조 모델이 그림을 그릴 칸을 고를까요?',
+        lines:['프롬프트가 여러 개예요. 노드 종류와 연결 관계만 보내요.', '모델에 따라 비용이 들 수 있어요. 직접 고르려면 원하는 칸에 [[pos]]를 넣어 주세요.'],
+        go:'보조 모델로 고르기',straight:!ask,over:true,
+        run:async log=>{
+          await log.step(0,2,'플로우의 입력 칸을 확인하고 있어요.');
+          const result = await convertNightmareForOmni(before,()=>log.step(1,2,'보조 모델이 그림을 그릴 칸을 찾고 있어요.'));
+          if (!result.changes.length) return '이미 Omni용이에요.';
+          if (read(key) !== before) throw new Error('편집한 내용이 있어 변환 결과를 덮어쓰지 않았어요.');
+          if (!await write(key,result.text)) throw new Error('변환 결과를 저장하지 못했어요.');
+          written = result.text;
+          result.changes.forEach(line=>log.ok(line));
+          return (result.asked ? '보조 모델이 고른 칸에서 ' : '') + result.changes.length + '곳을 바꿨어요.';
+        },
+        then:kit.redraw,
+        undo:{go:'되돌리기',ready:()=>!!written && read(key) === written,run:async()=>{
+          if (read(key) !== written || !await write(key,before)) throw new Error('기존 파일로 되돌리지 못했어요.');
+          written = '';
+          return '바꾸기 전으로 되돌렸어요.';
+        }},
+      });
+      return true;
+    }
+  }
   if (place === 'comfy') {
     if (name === '파일에서 불러오기') {
       void pickFile('.json,application/json,text/plain').then(async file => { if (!file) return; await write('nai.comfy_workflow_json', await file.text()); kit.toast('워크플로를 불러왔어요'); kit.redraw(); }).catch(fail);

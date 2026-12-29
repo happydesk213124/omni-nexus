@@ -1,3 +1,4 @@
+import { phoneWiring } from '../../domain/comfy/nightmare-template';
 import type { NaiSettings } from '../../core/types';
 import { withTimeout } from '../../core/util/async';
 import { networkFetch, readResponseBytes } from '../nai/http';
@@ -98,13 +99,5 @@ export function nightmareCatalog(nai: NaiSettings) { return phoneCatalog(nai, tr
 export async function readPhoneFlow(nai: NaiSettings, flow: string) {
   if (flow !== 'current' && !/^saved:[^/\\]+$/.test(flow)) throw new Error('Nightmare 플로우를 다시 골라 주세요.');
   const {nodes} = await phoneRequest<{nodes:PhoneNode[]}>(nai, '/flows/' + encodeURIComponent(flow));
-  const node = nodes?.find(n => n.type?.endsWith('.sample') && nodes.some(p => p.id === n.inputs?.prompt && p.type === 'core.prompt'));
-  if (!node) throw new Error('글로 그림을 만드는 Nightmare 플로우를 골라 주세요.');
-  const ports = ['reference','reference_2'].map(k => node.inputs?.[k]);
-  const images = ports.filter((id): id is string => !!id && nodes.some(n => n.id === id && n.type === 'core.image'));
-  // An image node can feed a pose or a mask too. Replacing it would silently
-  // change those inputs, even though the saved graph itself is untouched.
-  const shared = images.some(id => nodes.reduce((n, item) =>
-    n + Object.values(item.inputs || {}).filter(input => input === id).length, 0) > 1);
-  return {node, images, shared};
+  return phoneWiring(nodes || []);
 }

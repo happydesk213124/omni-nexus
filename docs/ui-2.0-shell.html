@@ -1725,7 +1725,10 @@ SHEETS.nightmare = { name: '연결 › Nightmare', title: () => 'Nightmare', sub
     { n: 'API 토큰', k: 'key', v: 0, say: 'Nightmare 앱에 표시된 토큰을 넣어요. 옴니 참고 그림을 쓰면 선택한 서버로 사진도 보내요.' },
   ] },
   { t: '그림', rows: [
-    { n: '플로우', k: 'sel', v: 'auto', o: [['auto','알아서'],['current','현재 캔버스'],['txt2img','기본 txt2img'],['swap_t2i','Swap txt2img']], say: '알아서는 모델에 맞춰 참고 그림을 연결해요. 앱에서 쓰던 LoRA와 후처리를 유지하려면 현재 캔버스나 저장한 플로우를 고르세요. 기본 txt2img는 태그만 써요.' },
+    { id: 'nmFlow', n: '플로우', k: 'sel', v: 'auto', o: [['auto','알아서'],['current','현재 캔버스'],['txt2img','기본 txt2img'],['swap_t2i','Swap txt2img'],['custom','직접 입력']], say: '알아서는 모델에 맞춰 참고 그림을 연결해요. 앱에서 쓰던 LoRA와 후처리를 유지하려면 현재 캔버스나 저장한 플로우를 고르세요. 기본 txt2img는 태그만 써요. 직접 입력에서는 Nightmare 앱에서 내보낸 파일을 열어요.', on:['custom'], kids: [
+      { n: '플로우 파일', k: 'btn', wide: true, headActs: [['도움말']], o: [['파일에서 불러오기'], ['Omni용으로 바꾸기', 'pri']], say: '그림 태그와 시드가 들어갈 자리를 표시해요. 프롬프트가 여러 개면 보조 모델이 연결 구조만 보고 골라요. 변환 후 되돌릴 수 있어요.' },
+      { n: '플로우 내용', k: 'area', v: '', ph: 'Nightmare 플로우 JSON' },
+    ] },
     { n: '모델', k: 'sel', v: '', o: [['', '앱 기본값']], say: '앱에 설치한 모델을 골라요. 캔버스와 저장한 플로우에서 모델을 바꾸면 앱이 생성값도 새 모델에 맞춰요.' },
     { n: '샘플러', k: 'sel', v: '', o: [['', '앱 기본값']], say: '모델에서 지원하지 않으면 앱 기본값을 써요.' },
     { n: '옴니 참고 그림', k: 'sw', v: true, note: '모델 연결 전', say: '닮게 그리기에서 고른 인물 사진을 먼저 써요. 인물 사진이 없으면 지원 모델에서 Vibe 그림을 써요. Anima는 인물 최대 2장이나 그림체 1장, MOSS는 인물 1장, IP-Adapter는 인물이나 그림체 1장을 참고해요. 직접 고른 플로우는 참고 칸에 사진을 연결해 두세요. 끄면 앱의 사진을 유지해요. MOSS는 인물 좌표를, 다른 모델은 위치를 설명하는 태그를 받아요.' },
@@ -2892,6 +2895,8 @@ SHEETS.char.tabs[1].sections[0].rows.splice(-1, 0,
 /* ComfyUI 시트의 사용법은 워크플로 줄 이름 옆의 「도움말」로 갔다: 글을 적는 곳 옆에서 연다 (버튼 줄에 세 개를 두면 폰에서
    두 줄로 밀린다). 글은 플러그인이 넣고(src/ui2/comfy-help.ts), 「도움말 복사」는 그 글을 Markdown 그대로 건넨다 */
 SHEETS.comfy.foot = [['연결 확인', 'pri']];
+SHEETS.nightmareHelp = { name: 'Nightmare › 도움말', title: () => 'Nightmare 도움말', foot: [['도움말 복사', 'pri']],
+  html: () => '<div class="news help"><p class="hint">Nightmare 앱에서 내보낸 JSON을 불러온 뒤 Omni용으로 바꾸기를 눌러요.</p></div>' };
 SHEETS.comfyHelp = { name: 'ComfyUI › 도움말', title: () => 'ComfyUI 도움말', foot: [['도움말 복사', 'pri']],
   html: () => `<div class="news help"><p class="hint">워크플로 JSON 안의 <code>[[이름]]</code> 자리를 그 그림의 값으로 바꿔서 보내요.</p><div class="card"><b>프롬프트</b><ul><li><code>[[pos]]</code> 긍정 프롬프트</li><li><code>[[neg]]</code> 부정 프롬프트</li></ul></div><div class="card"><b>값이 없을 때 통째로 지우기</b><p class="sub">한 칸의 글 안에서 감싸요.</p><pre>[[#char2]]\n[[char2]]\n[[/char2]]</pre></div></div>` };
 /* 캐릭터 시트 · 목소리: 이 캐릭터의 목소리 카드(이름으로 찾는다)가 없으면 줄을 고칠 수 없고, 카드를 만드는 버튼이 맨 위에 온다 */
@@ -3050,6 +3055,7 @@ const BIND = [
   ['@nai/모델/Variety+', 'nai.variety_plus', {}], ['@nai/모델/품질 태그 붙이기', 'nai.apply_quality_tags', {}], ['@nai/모델/SDXL식 강조', 'nai.sdxl_emphasis', {}],
   ['@nai/모델/이름', 'nai.provider', {}], ['@nai/모델/주소', 'nai.request_url', {}],
   ['@nightmare/연결/주소', 'nai.nightmare_url', {}], ['@nightmare/연결/API 토큰', 'nai.nightmare_api_key', { special: 'key' }],
+  ['@nightmare/그림/플로우>플로우 내용', 'nai.nightmare_workflow_json', {}],
   ['@nightmare/그림/플로우', 'nai.nightmare_flow', {}], ['@nightmare/그림/옴니 참고 그림', 'nai.nightmare_references', {}],
   ['@nightmare/그림/해상도 자동 조절', 'nai.nightmare_auto_size', {}],
   ['@nightmare/그림/모델', 'nai.nightmare_model', {}], ['@nightmare/그림/샘플러', 'nai.nightmare_sampler', {}],
