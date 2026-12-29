@@ -2,6 +2,9 @@
 // A UI patch changes the selector. The backend derives its mutually exclusive switches.
 function omniStreamCard() { return globalThis.__OMNI_CARD_NOW__?.() || t.backendSettings?.card || {}; }
 let omniKeywordRun = null;
+// Spinner signals can start a run without the per-chunk onScriptOutput hook.
+globalThis.__OMNI_INLINE_ACTIVE__ = () => !!(omniKeywordRun?.inlineMode &&
+  !omniKeywordRun.cancelled && !omniKeywordRun.outputComplete && !omniKeywordRun.committing);
 const omniKeywordSeen = new Set();
 function stopStreamKeywordTick() {
   if (omniKeywordRun?.timer) clearTimeout(omniKeywordRun.timer);

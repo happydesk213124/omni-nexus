@@ -2,7 +2,7 @@ import { GLOBAL_SCOPE } from '../core/constants';
 import { cleanText } from '../core/util/text';
 import { folderBrief, folderNamed, folderOf, moveToFolder, normalizeFolderList, normalizeOrder, withFolderLooks, type FolderData, type FolderLookField, type ItemFolder, type LookFolder } from '../domain/character/folders';
 import { loadFolderData, onFolderDataChange, peekFolderData, resetFolderDataCache, saveFolderData } from '../storage/folder-data';
-import { characterIdForRosterScope, mutateCharacterRoster, settleBufferedRoster } from '../storage/character-roster';
+import { characterIdForRosterScope, mutateCharacterRoster } from '../storage/character-roster';
 import { dbg } from '../core/debug';
 
 /**
@@ -116,8 +116,6 @@ export async function fileNewCharacter(scope: string, characterId: string, membe
   if (!target || folderOf(folders, memberId)) return;
   data.characters[key] = moveToFolder(folders, [memberId], target.id);
   await save();
-  // A folder kept in plugin storage: the person goes there now, not into the bot with the bake's write.
-  if (target.store === 'plugin') await settleBufferedRoster(scope, [memberId]).catch(error => dbg('folders.store', { message: String((error as Error)?.message || error) }, 'warn'));
 }
 /** For tests: forget what was read. */
 export function resetFolderCache(): void { resetFolderDataCache(); }

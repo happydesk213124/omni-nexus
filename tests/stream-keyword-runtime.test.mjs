@@ -571,11 +571,13 @@ test('an emitted inxc registers once before the shot even when cast-first prompt
     f.context.__OMNI_CARD_NOW__=()=>({...f.t.backendSettings.card,stream_inline_cast_first:false});
     const reply=['@@inxc@@'+JSON.stringify(entry)+'@@/inxc@@','First narrative line, long enough to depict.',shot(1)].join('\n');
     f.onScriptOutput(reply);await f.fire();await settle();
+    assert.equal(f.context.__OMNI_INLINE_ACTIVE__(),true);
     assert.equal(casts(f).length,1);
     assert.deepEqual(JSON.parse(casts(f)[0].body.body),entry);
     assert.ok(f.calls.indexOf(casts(f)[0])<f.calls.findIndex(c=>c.path.endsWith('/create')));
     f.msg.data=reply;f.scope.chat.isStreaming=false;
     await f.onChatOutput(f.arg());await settle();
+    assert.equal(f.context.__OMNI_INLINE_ACTIVE__(),false);
     assert.equal(casts(f).length,1);
   }
 });

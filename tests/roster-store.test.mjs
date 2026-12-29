@@ -12,6 +12,7 @@ async function fixture(withUi = false) {
     withUi ? 'import "./src/ui2/lists-chars.ts"; export { read as readSetting } from "./src/ui2/store.ts";' : '',
     'export { writeBotTtsCharacters } from "./src/storage/tts-roster.ts";',
     'export * from "./src/storage/character-roster.ts";',
+    'export { flushShotAssets } from "./src/storage/shot-character.ts";',
     'export { loadFolderData, saveFolderData } from "./src/storage/folder-data.ts";',
     'export * from "./src/services/roster-store.ts";',
     'export { saveCharacterFolders, fileNewCharacter } from "./src/services/folders.ts";',
@@ -60,8 +61,26 @@ test('플러그인 저장소: a conversion copies every bot once and deletes not
   assert.deepEqual(f.botWrites, [], 'no write of the bot');
   assert.deepEqual(await f.read(), [['a', 'girl, red hair'], ['c', 'girl'], ['d', 'girl']], 'the edit, the delete and the new person');
   assert.deepEqual(ids(await f.lore()), ['a', 'b', 'c'], 'the bot as it was: its old copy of someone deleted is not read back');
-  // A job's registration waits for no bake here: it is written at once, and nothing is left to write at the bake.
+  // A job sees its additions immediately but the store gets just the final roster.
+  const writes = [], set = risuai.pluginStorage.setItem;
+  risuai.pluginStorage.setItem = async (key, value) => {
+    if (key === 'onx_roster_store_bot1') writes.push(key);
+    return set(key, value);
+  };
   await f.api.mutateCharacterRoster('bot1', rows => [...rows, f.person('e')], { buffer: true });
+  await f.edit('e', 'girl, green eyes', { buffer: true });
+  await f.edit('a', 'girl, glasses', { buffer: true });
+  globalThis.__OMNI_INLINE_ACTIVE__ = () => true;
+  try { await f.api.flushShotAssets(); }
+  finally { delete globalThis.__OMNI_INLINE_ACTIVE__; }
+  assert.equal(writes.length, 0);
+  assert.deepEqual(ids((await f.kept()).rows), ['a', 'c', 'd']);
+  assert.equal((await f.read()).find(([id])=>id==='e')[1], 'girl, green eyes');
+  await f.api.flushShotAssets(0);
+  assert.equal(writes.length, 1);
+  assert.deepEqual(f.botWrites, []);
+  assert.equal((await f.kept()).rows.find(row=>row.id==='e').appearance, 'girl, green eyes');
+  assert.deepEqual((await f.kept()).rows.map(row=>row.id), ['a', 'c', 'd', 'e'], 'editing a person keeps their place');
   assert.deepEqual(ids((await f.kept()).rows), ['a', 'c', 'd', 'e']);
   assert.deepEqual(f.api.bufferedRosterTargets(), []);
   // Deleted, then made again under the same id: no longer gone.
@@ -93,6 +112,8 @@ test('플러그인 저장소: a converted bot is read from plugin storage alone,
   await f.api.mutateCharacterRoster('bot2', rows => [...rows, f.person('q')]);
   await f.api.mutateCharacterRoster('bot2', rows => [...rows, f.person('r')], { buffer: true });
   assert.deepEqual(ids(await f.api.allCharacterRosters()).filter(id => id.length === 1), ['a', 'b', 'c', 'p', 'q', 'r']);
+  await f.api.flushShotAssets(1);
+  assert.deepEqual(ids((await f.kept('bot2')).rows), ['p','q','r']);
   assert.deepEqual(fetched.filter(index => index === 1), [], 'the bot that is not open is not fetched at all, to read or to write');
   assert.deepEqual(f.botWrites, []);
   risuai.getCharacterFromIndex = getChar;
@@ -125,6 +146,8 @@ test('플러그인 저장소: a bot that came after the conversion is read from 
   assert.equal(await f.kept('bot2'), null);
   assert.deepEqual(await f.read('bot2'), [['z', 'girl']], 'its people show');
   await f.api.mutateCharacterRoster('bot2', rows => [...rows, f.person('y')], { buffer: true });
+  assert.equal(await f.kept('bot2'), null);
+  await f.api.flushShotAssets(1);
   assert.deepEqual(ids((await f.kept('bot2')).rows), ['y', 'z'], 'everyone, the entry\'s people too');
   assert.equal((await f.kept('bot2')).whole, true);
   assert.deepEqual(f.botWrites, [], 'and the bot was not written');
@@ -195,7 +218,7 @@ test('a folder kept in plugin storage (대시보드 on 로어북): its people ar
   assert.deepEqual((await f.api.orphanReport()).items, []);
   assert.deepEqual(ids(await f.lore()), ['a', 'b', 'c']);
   assert.deepEqual(await f.read(), [['a', 'girl, red hair'], ['b', 'girl'], ['c', 'girl, tall']], 'nobody gone');
-  // A job registers someone (waiting for the bake), then files them in that folder: plugin storage now, never the bot.
+  // The bake routes the new person using the folder chosen after registration.
   f.botWrites.length = 0;
   await f.api.mutateCharacterRoster('bot1', rows => [...rows, f.person('x')], { buffer: true });
   assert.deepEqual(f.api.bufferedRosterTargets().map(t => t.id), ['bot1'], 'waiting for the bake');
@@ -203,6 +226,8 @@ test('a folder kept in plugin storage (대시보드 on 로어북): its people ar
   data.characters.bot1[0].memo = '지나가는 사람';
   await f.api.saveFolderData();
   await f.api.fileNewCharacter('bot1', 'bot1', 'x', '엑스트라');
+  assert.deepEqual(ids((await f.kept()).rows), ['c']);
+  await f.api.flushShotAssets(0);
   assert.deepEqual(ids((await f.kept()).rows), ['c', 'x']);
   assert.deepEqual(f.api.bufferedRosterTargets(), [], 'nothing left for the bake to write');
   assert.deepEqual(f.botWrites, []);
@@ -211,6 +236,32 @@ test('a folder kept in plugin storage (대시보드 on 로어북): its people ar
   assert.deepEqual((await f.lore()).map(row => [row.id, row.appearance]).sort(), [['a', 'girl, red hair'], ['b', 'girl'], ['c', 'girl, tall'], ['x', 'girl']]);
   assert.equal(await f.kept(), null, 'and plugin storage holds nobody');
   assert.deepEqual(await f.read(), [['a', 'girl, red hair'], ['b', 'girl'], ['c', 'girl, tall'], ['x', 'girl']]);
+});
+
+test('shared changes are available to later shots and wait for the bake too', async () => {
+  const f = await fixture();
+  await f.api.setRosterStoreMode('plugin');
+  await f.api.mutateCharacterRoster('__global__', rows => [...rows, f.person('g')], {buffer:true});
+  assert.deepEqual(await f.read('__global__'), [['g','girl']]);
+  assert.deepEqual((await f.kept('__global__'))?.rows ?? [], []);
+  await f.api.flushShotAssets(0);
+  assert.deepEqual(ids((await f.kept('__global__')).rows), ['g']);
+});
+
+for (const failedKey of ['onx_roster_store_bot2','onx_roster_store']) test('a refused roster write stays pending until retry: '+failedKey, async () => {
+  const f = await fixture();
+  await f.api.setRosterStoreMode('plugin');
+  await f.api.mutateCharacterRoster('bot2', rows=>[...rows,f.person('z')], {buffer:true});
+  const set = risuai.pluginStorage.setItem;
+  risuai.pluginStorage.setItem = async (key,value) => key === failedKey ? false : set(key,value);
+  await assert.rejects(f.api.flushShotAssets(1), /storage|roster/i);
+  assert.deepEqual(f.api.bufferedRosterTargets().map(t=>t.id), ['bot2']);
+  assert.deepEqual(await f.read('bot2'), [['z','girl']]);
+  risuai.pluginStorage.setItem = set;
+  await f.api.flushShotAssets(1);
+  assert.deepEqual(f.api.bufferedRosterTargets(), []);
+  assert.deepEqual(ids((await f.kept('bot2')).rows), ['z']);
+  assert.ok((await risuai.pluginStorage.getItem('onx_roster_store')).bots.includes('bot2'));
 });
 
 test('고아 메모리 정리: what is kept for a bot that is gone, only when the list of bots can say so', async () => {

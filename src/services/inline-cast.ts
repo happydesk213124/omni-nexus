@@ -4,7 +4,7 @@ import { cleanText, sessionIdHash, writeSessionId } from '../core/util/text';
 import { inlineCastCharacters, inlineCastCostumes, inlineCastPlace } from '../domain/prompt/inline-shots';
 import type { TaggerResult } from '../core/types';
 import { rememberReplyPlace } from '../storage/viewer-places';
-import { flushShotAssets } from '../storage/shot-character';
+import { flushShotAssets, inlineReplyActive, shotsHeld } from '../storage/shot-character';
 import { holdBotScope } from '../storage/current-bot';
 import { mergeRosterFromTagged } from './characters';
 import { recordStreamBlock, replyOutfitChoices, rosterWritten } from './stream-continuity';
@@ -79,7 +79,10 @@ export function flushWhenReplyEnds(startedAt = Date.now()): void {
   if (flushTimer) return;
   flushTimer = setTimeout(() => {
     flushTimer = undefined;
-    if (replyStreaming() && Date.now() - startedAt < GIVE_UP_MS) { flushWhenReplyEnds(startedAt); return; }
+    if ((inlineReplyActive() || shotsHeld() || replyStreaming()) && Date.now() - startedAt < GIVE_UP_MS) {
+      flushWhenReplyEnds(startedAt);
+      return;
+    }
     void flushShotAssets().catch(error => dbg('inline-cast.flush', { message: String((error as Error)?.message || error) }, 'warn'));
   }, POLL_MS);
 }

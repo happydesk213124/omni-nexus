@@ -10,7 +10,7 @@ import { storeShotBytes, readShotAssetBytes, type ShotAssetRow } from './shot-mo
 import { dropInlayShots, inlayShotRows, putInlayShot } from './shot-inlay';
 import { isShotAssetName, idFromShotAssetName, sessionFromShotAssetName } from '../domain/gallery/shot-assets';
 import { psGet, psRemove, psSet } from './device-store';
-import { bufferedRosterLore, bufferedRosterTargets, forgetBufferedRoster } from './character-roster';
+import { bufferedRosterLore, bufferedRosterTargets, flushPluginRoster, flushSharedRoster, forgetBufferedRoster } from './character-roster';
 export { readShotAssetBytes };
 type Row=Record<string,unknown>;
 type Target={id:string;index:number};
@@ -76,6 +76,10 @@ let shotHolds = 0, shotTimer: ReturnType<typeof setTimeout> | undefined;
 export function holdShotAssets(): void { shotHolds++; }
 /** Whether an image job is holding the bot's registrations for its bake (it writes the bot itself when it ends). */
 export const shotsHeld = (): boolean => shotHolds > 0;
+export function inlineReplyActive(): boolean {
+  const active = Reflect.get(globalThis, '__OMNI_INLINE_ACTIVE__');
+  return typeof active === 'function' && active() === true;
+}
 export function releaseShotAssets(): void {
   shotHolds = Math.max(0, shotHolds - 1);
   if (!shotHolds) void flushShotAssets().catch(error => console.warn('[omni] shot registration deferred', error));
@@ -93,6 +97,8 @@ async function rememberPendingShots(): Promise<void> {
  */
 async function writeCharacter(target: Target, rows: readonly PendingShot[]): Promise<void> {
   await serializeSessionStorage(async()=>{
+    const needsLore = await flushPluginRoster(target.id);
+    if (!rows.length && !needsLore) return;
     const {host,index,char,assets}=await read(target);
     const adds: unknown[] = [];
     for (const row of rows) {
@@ -154,11 +160,20 @@ export async function removeCharacterAssetRows(target: Target, names: readonly s
  */
 export async function flushShotAssets(forIndex?: number): Promise<void> {
   clearTimeout(shotTimer); shotTimer = undefined;
+  // A job ending or the asset safety timer firing need not mean the reply has ended.
+  // The bake itself names its bot and can always flush.
+  if (forIndex === undefined && inlineReplyActive()) {
+    shotTimer = setTimeout(() => void flushShotAssets().catch(() => {}), SHOT_SAFETY_MS);
+    return;
+  }
   let failure: unknown, own: unknown;
-  const ids = new Set([...pendingShots.keys(), ...bufferedRosterTargets().map(t => t.id)]);
+  const targets = bufferedRosterTargets();
+  const ids = new Set([...pendingShots.keys(), ...targets.filter(t => t.index >= 0).map(t => t.id)]);
+  try { await flushSharedRoster(); }
+  catch (error) { failure = own = error; }
   for (const key of ids) {
     const entry = pendingShots.get(key);
-    const target = entry?.target ?? bufferedRosterTargets().find(t => t.id === key);
+    const target = entry?.target ?? targets.find(t => t.id === key);
     if (!target) continue;
     const rows = [...(entry?.rows || [])];
     try {

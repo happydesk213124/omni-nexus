@@ -216,7 +216,10 @@ export async function psSet(key: string, value: unknown): Promise<boolean> {
   const large = approx > 50_000;
   const span = large ? dbgSpan('storage.set.large') : null;
   try {
-    await measureWrite('settings', key === 'onx_native_settings' ? 'config' : 'store', () => Promise.resolve(api.setItem(key, value)));
+    await measureWrite('settings', key === 'onx_native_settings' ? 'config' : 'store', async () => {
+      // RisuPost can reject a write with false. Other hosts return void on success.
+      if (await api.setItem(key, value) === false) throw new Error(`Storage write failed: ${key}`);
+    });
     if (span) span.end({ message: key, bytes: approx, kind, background: true });
     else if (approx > 8_000) dbg('storage.set', { message: key, bytes: approx, kind, background: true });
     return true;
