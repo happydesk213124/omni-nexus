@@ -562,6 +562,23 @@ const casts=f=>f.calls.filter(c=>c.path==='/v1/inline-tags/cast');
 // Behind a long chat the address read came back after the stream: "not streaming", no address.
 const lateRead=scope=>({...scope,chat:{...scope.chat,isStreaming:false}});
 const settle=async()=>{for(let i=0;i<8;i++)await tick();};
+test('an emitted inxc registers once before the shot even when cast-first prompting is off',async()=>{
+  for(const entry of [
+    {new_characters:[{name:'리나',appearance:'green eyes'}]},
+    {new_costumes:[{name:'태희',costumes:[{name:'bloomers_gym',attire:'white gym shirt'}]}]},
+  ]){
+    const f=fixture({stream_inline_tags:true,stream_inline_cast_first:true,stream_fill_looks:false});
+    f.context.__OMNI_CARD_NOW__=()=>({...f.t.backendSettings.card,stream_inline_cast_first:false});
+    const reply=['@@inxc@@'+JSON.stringify(entry)+'@@/inxc@@','First narrative line, long enough to depict.',shot(1)].join('\n');
+    f.onScriptOutput(reply);await f.fire();await settle();
+    assert.equal(casts(f).length,1);
+    assert.deepEqual(JSON.parse(casts(f)[0].body.body),entry);
+    assert.ok(f.calls.indexOf(casts(f)[0])<f.calls.findIndex(c=>c.path.endsWith('/create')));
+    f.msg.data=reply;f.scope.chat.isStreaming=false;
+    await f.onChatOutput(f.arg());await settle();
+    assert.equal(casts(f).length,1);
+  }
+});
 test('the cast goes with the reply\'s address as soon as it is known, ahead of its first picture, and once',async()=>{
   const f=fixture({stream_inline_tags:true});
   const reply=[cast,'First narrative line, long enough to depict.',shot(1),'Second line.'];

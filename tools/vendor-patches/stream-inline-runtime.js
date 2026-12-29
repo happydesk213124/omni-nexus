@@ -28,7 +28,7 @@ function omniInlineAutogen(card) { return card?.stream_inline_autogen!==false; }
 async function omniSendInlineCast(run, body, final) {
   const target=await run.target;
   // A reply that ended keeps its cast, even when its run is cancelled for having no picture.
-  if(!target || t.unloading || (run.cancelled && !final))return false;
+  if(!target || t.unloading || !omniIllustrationsOn() || (run.cancelled && !final))return false;
   const scope=target.scope;
   const result=await K('/v1/inline-tags/cast',{method:'POST',body:{stream_id:run.streamId,session_id:scope.sessionId,character_id:scope.characterId,chat_id:scope.chatId,
     char_index:scope.charIndex,chat_index:scope.chatIndex,host_message_id:target.id,body:String(body||'').slice(0,12000)}});
@@ -37,7 +37,8 @@ async function omniSendInlineCast(run, body, final) {
 }
 /** Once while streaming (with the address known) and once with the reply's end if not sent by then. */
 function omniTryInlineCast(run, final=false) {
-  if(run.castSent || run.castBusy || omniStreamCard()?.stream_inline_cast_first===false)return;
+  // Cast-first only controls the prompt. A closed inxc can be the only copy of the people and outfits.
+  if(run.castSent || run.castBusy)return;
   if(final ? run.castFinal : run.castTried)return;
   const cast=globalThis.__INLAY_STREAM_KW__.inlineCastBlock?.(run.text,{live:!final});
   if(!cast)return;
