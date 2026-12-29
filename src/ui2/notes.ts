@@ -1,5 +1,6 @@
 import { promptText } from '../config/prompts';
 import { PROMPT_KEYS, RETIRED_PROMPT_KEYS } from '../core/constants';
+import { pendingPromptDefaults } from '../services/prompt-revisions';
 import type { AuthorNotePreset } from '../domain/tagging/author-note-presets';
 import { actions, addStore, read, write } from './store';
 
@@ -17,6 +18,8 @@ interface Listing { comic?: Listing; pov?: Listing; second?: { selected: string;
 
 // Cache the decoded defaults once, outside the shell's frequent redraws.
 const defaults = new Map<string, string>();
+const shipped = new Map<string, string>();
+let pending = new Set<string>();
 let restoring = false;
 let prompts: Record<string, string> | undefined;
 const shared: Record<string, unknown> = {};
@@ -142,9 +145,17 @@ function editor(lite: boolean, kind?: 'comic' | 'pov') {
     return rows.find(row => row.builtin && row.id === presetNow(second) && differs(second ? String(local.noteSecond) : prompts?.[note], row.text));
   }
 
-  function canRestorePrompts(): boolean {
+  function canRestorePrompts(updatesOnly = false): boolean {
     if (!prompts || restoring) return false;
-    for (const [key, text] of defaults) if (key.startsWith('lite_') === lite && differs(prompts[key], text)) return true;
+    for (const [key, text] of defaults) {
+      if (key.startsWith('lite_') !== lite || (updatesOnly && !pending.has(key))) continue;
+      if (differs(prompts[key], text)) return true;
+    }
+    // A handwritten note and a saved preset are never candidates for a stock update.
+    if (updatesOnly) return lite
+      ? (pending.has('lite_pov_author_note') && !!pov.changedExample()) ||
+        (pending.has('lite_comic_author_note') && !!comic.changedExample())
+      : pending.has('author_note') && [changedExample(),changedExample(true)].some(row => row?.id === 'example-default');
     return !!changedExample() || !!changedExample(true) || (lite && (!!pov.changedExample() || !!comic.changedExample()));
   }
 
@@ -183,6 +194,7 @@ export const savePreset = (second = false, key?: string) => active(key).savePres
 export const presetDeletable = (second = false, key?: string) => active(key).presetDeletable(second);
 export const deletePreset = (second = false, key?: string) => active(key).deletePreset(second);
 export const canRestorePrompts = () => active().canRestorePrompts();
+export const hasPromptUpdate = () => pending.size > 0 && active().canRestorePrompts(true);
 export const resetAllPrompts = () => active().resetAllPrompts();
 
 /** One prompt back to the text it shipped with. */
@@ -190,6 +202,7 @@ export async function resetPrompt(key: string): Promise<void> {
   const reply = await ask<{ text?: string }>(`/v1/prompts/${encodeURIComponent(key)}/reset`, {});
   const fresh = await ask<{ text?: string }>(`/v1/prompts/${encodeURIComponent(key)}`);
   if (prompts) prompts[key] = String(fresh.text ?? reply.text ?? '');
+  pending.delete(key);
 }
 
 const differs = (text: string | undefined, shipped: string): boolean =>
@@ -201,9 +214,14 @@ export async function loadNotes(changed: () => void): Promise<void> {
     const [texts, listing, liteListing] = await Promise.all([ask<{ prompts?: { key: string; text: string }[] }>('/v1/prompts'), ask<Listing>(presetPath(false)), ask<Listing>(presetPath(true))]);
     if (!defaults.size) {
       for (const key of PROMPT_KEYS) {
-        if (!key.endsWith('author_note') && !RETIRED_PROMPT_KEYS.has(key)) defaults.set(key, promptText(key));
+        if (RETIRED_PROMPT_KEYS.has(key)) continue;
+        if (key.endsWith('author_note') && !['author_note','lite_pov_author_note','lite_comic_author_note'].includes(key)) continue;
+        const text = promptText(key);
+        shipped.set(key, text);
+        if (!key.endsWith('author_note')) defaults.set(key, text);
       }
     }
+    pending = new Set(await pendingPromptDefaults(shipped).catch(() => []));
     prompts = Object.fromEntries((texts.prompts || []).map(row => [row.key, row.text]));
     full.take(listing);
     lite.take(liteListing);

@@ -11,6 +11,7 @@ export {read,write} from './src/ui2/store';
 export {authorNoteSystemContent,parseSessionAuthorNote} from './src/domain/tagging/session-note';
 export {serializeCharacterNote,parseCharacterNote} from './src/domain/tagging/character-note';
 export * as notes from './src/ui2/notes';
+export {acknowledgePromptDefault} from './src/services/prompt-revisions';
 export {loadChatNote, loadNotePresets} from './src/ui2/chatnote';
 export {setPrompt,getPrompt,listPrompts,resetPrompt} from './src/services/settings';
 export {exportSettingsFile,importSettingsFile,importPromptsFile} from './src/services/settings-transfer';
@@ -284,6 +285,54 @@ test('the prompts tab import puts an imported author note into 직접 입력', a
   await api.importPromptsFile({ prompts: { tagger: 'x' } });
   assert.equal((await api.listAuthorNotePresets()).custom, 'imported note', 'a file without the note leaves 직접 입력 alone');
   resetNotes();
+});
+
+test('home update requires a changed default and a restorable prompt in the current mode', async () => {
+  const {notes}=api;
+  const pack=globalThis.__INLAY_NATIVE_PROMPTS__;
+  let lite=false;
+  const load=()=>notes.loadNotes(()=>{});
+  globalThis.__OMNI_SETTINGS_ACTIONS__={config:()=>({card:{lite_mode:lite}}),request:async(path,body)=>{
+    if(path==='/v1/prompts')return {prompts:await api.listPrompts()};
+    if(path.startsWith('/v1/author-note-presets'))return api.listAuthorNotePresets(path.endsWith('?lite=1'));
+    const [,key,reset]=path.match(/^\/v1\/prompts\/([^/]+)(\/reset)?$/);
+    if(reset)return api.resetPrompt(key);
+    return body?api.setPrompt(key,body.text):{text:await api.getPrompt(key)};
+  }};
+  try {
+    for(const {key} of await api.listPrompts()) if(!key.endsWith('author_note'))await api.resetPrompt(key);
+    await load();
+    assert.equal(notes.hasPromptUpdate(),false);
+    await api.setPrompt('tagger','my own rules');
+    await load();
+    assert.equal(notes.canRestorePrompts(),true);
+    assert.equal(notes.hasPromptUpdate(),false,'editing alone is not an update');
+    globalThis.__INLAY_NATIVE_PROMPTS__={...pack,tagger:'old full version',lite_format:'old lite version'};
+    for(const key of ['tagger','lite_format'])await api.acknowledgePromptDefault(key);
+    globalThis.__INLAY_NATIVE_PROMPTS__=pack;
+    await load();
+    assert.equal(notes.hasPromptUpdate(),true);
+    lite=true;
+    assert.equal(notes.canRestorePrompts(),false);
+    assert.equal(notes.hasPromptUpdate(),false,'already using the shipped text');
+    await api.setPrompt('lite_format','old lite version');
+    await load();
+    assert.equal(notes.hasPromptUpdate(),true);
+    await notes.resetAllPrompts();
+    assert.equal(notes.hasPromptUpdate(),false);
+    assert.equal(await api.getPrompt('tagger'),'my own rules');
+    lite=false;
+    assert.equal(notes.hasPromptUpdate(),true);
+    await notes.resetAllPrompts();
+    assert.equal(notes.hasPromptUpdate(),false);
+    await api.setPrompt('tagger','new personal edits');
+    await load();
+    assert.equal(notes.hasPromptUpdate(),false);
+  } finally {
+    globalThis.__INLAY_NATIVE_PROMPTS__=pack;
+    await api.resetPrompt('tagger');await api.resetPrompt('lite_format');
+    delete globalThis.__OMNI_SETTINGS_ACTIONS__;
+  }
 });
 
 test('restore targets edited prompts and the active edited example, keeping saved and personal writing', async () => {

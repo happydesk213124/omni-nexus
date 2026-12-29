@@ -142,8 +142,30 @@ main { overflow: auto; overscroll-behavior: contain; scroll-behavior: smooth; sc
 .hit.permrow.bad > b { color: var(--bad); }
 .hit.permrow.wait > b, .hit.permrow.none > b { color: var(--mute); font-weight: 400; }
 .verchip { position: relative; margin-left: auto; color: var(--mute); font-variant-numeric: tabular-nums; cursor: pointer; }
-.verchip.fresh { color: var(--text); }
-.verchip.fresh::after { content: ""; position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--panel); }
+.verchip.fresh { color: var(--text); animation: none; }
+.verchip.fresh::after, .promptchip::after { content: ""; position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--panel); }
+.chips.homechips { flex-wrap: nowrap; container: homechips / inline-size; }
+.homechips .chip { gap: 0; }
+.homechips .chip::before { margin-right: 6px; }
+.promptchip { position: relative; margin-left: auto; cursor: pointer; }
+.promptchip[hidden] { display: none; }
+.promptchip:not([hidden]) + .permchip { margin-left: 0; }
+@container homechips (max-width: 425px) {
+  .homechips .chip { padding-inline: 8px; }
+}
+@container homechips (max-width: 390px) {
+  .homechips:has(.promptchip:not([hidden])) .model-prefix { display: none; }
+}
+@container homechips (max-width: 355px) {
+  .homechips .chip { padding-inline: 6px; }
+  .promptchip:not([hidden]) + .permchip .extra { display: none; }
+}
+@container homechips (max-width: 306px) {
+  .homechips .chip { padding-inline: 4px; font-size: 11px; }
+}
+@container homechips (max-width: 275px) {
+  .promptchip .extra, .homechips .permchip .extra { display: none; }
+}
 .chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 h2 { margin: 22px 4px 8px; font-size: var(--f-s); font-weight: 600; color: var(--mute); }
 .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -4229,7 +4251,9 @@ function homeHtml() {
   const on = V.power;
   return `<div class="wrap homewrap"><div class="status"><div class="line">${V.liteMode ? '💮' : '🏵️'}<b style="font-size:clamp(14px,3vw,21px)">${on ? V.liteMode ? 'Lite 모드' : '켜져 있어요' : '꺼져 있어요'}</b><button class="lite-info" data-open="liteHelp" aria-label="Lite 모드 도움말" aria-controls="sheet">Lite<svg width="15" height="15" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.4" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="7"/><path d="M5.9 6a2.1 2.1 0 1 1 3.3 1.7Q8 8.5 8 9.3M8 11.7v.1" stroke-linecap="round"/></svg></button>${sw('liteMode',!!V.liteMode,'Lite 모드')}<small>전원</small>${sw('power', on,'전원')}</div>`
     // Beside them the version: a dot on it until its 업데이트 내역 was opened once (the plugin keeps that per device).
-    + `<div class="chips">${(HOOKS.status?.() || STATUS).map(([tone, label, area]) => `<button class="chip ${tone}" data-go="${area}">${label}</button>`).join('')}${(perm => `<button class="chip ${perm.bad ? 'warn' : 'plain'} permchip" data-open="perms" aria-label="Risu 권한${perm.bad ? ' · 안 된 권한 있음' : ''}">Risu 권한</button>`)(HOOKS.perms?.() || { bad: false })}${(ver => `<button class="chip plain verchip${ver.fresh ? ' fresh' : ''}" data-open="news" aria-label="업데이트 내역${ver.fresh ? ' · 새 소식' : ''}">v${esc(ver.text)}</button>`)(HOOKS.version?.() || { text: '2.0.0', fresh: true })}</div>`
+    + `<div class="chips homechips">${(HOOKS.status?.() || STATUS).map(([tone, label, area]) => `<button class="chip ${tone}" data-go="${area}" aria-label="${esc(label)}"><span>${esc(label).replace(/^그림 · /,'<span class="model-prefix">그림 · </span>')}</span></button>`).join('')}`
+    + `<button class="chip plain promptchip" data-act="초기값으로 되돌리기" aria-label="프롬프트 업데이트" title="프롬프트 업데이트" ${HOOKS.hasPromptUpdate?.() ? '' : 'hidden'}><span>프롬프트<span class="extra"> 업데이트</span></span></button>`
+    + `${(perm => `<button class="chip ${perm.bad ? 'warn' : 'plain'} permchip" data-open="perms" aria-label="Risu 권한${perm.bad ? ' · 안 된 권한 있음' : ''}"><span><span class="extra">Risu </span>권한</span></button>`)(HOOKS.perms?.() || { bad: false })}${(ver => `<button class="chip plain verchip${ver.fresh ? ' fresh' : ''}" data-open="news" aria-label="업데이트 내역${ver.fresh ? ' · 새 소식' : ''}">v${esc(ver.text)}</button>`)(HOOKS.version?.() || { text: '2.0.0', fresh: true })}</div>`
     + quotaBar()
     // Beside 빠른 설정: what is on, each a chip to switch it off or on without going to its place.
     + `<div class="chips quickrow"><button class="btn sm pri" data-go="setup">${ic('bolt', 16)}빠른 설정</button><span class="qtogs">${quickToggleButtons(HOOKS.quickToggles?.() || QUICK_TOGGLES)}</span></div></div>`

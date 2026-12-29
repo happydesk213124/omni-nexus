@@ -44,7 +44,7 @@ import { avatarRoot } from './bot-avatars';
 import { optimization } from './storage-optimization';
 import { askWork, workAct, workBody, workFoot } from './work';
 import { applySetup, checkSetupKey, loadSetup, resetSetup, setupFlags, setupKeyOf, setupPreset, setupReady, setupRows, setupTail } from './setup';
-import { canRestorePrompts, loadNotes, presetOptions } from './notes';
+import { canRestorePrompts, hasPromptUpdate, loadNotes, presetOptions } from './notes';
 import { runShell, shellCss, shellMarkup } from './shell.generated';
 import { act as backupAct, bundleOptions, loadBundles } from './backup';
 import { act as buttonAct, cacheNote, drawPicture } from './buttons';
@@ -167,6 +167,7 @@ const HOOKS = {
     return selected && value !== undefined ? save(selected, value) : false;
   },
   canRestorePrompts,
+  hasPromptUpdate,
   /** The last sheet closed: the note shown on its own goes with it, and a window opened for a sheet alone (sheetClosed). */
   closed(): void { if (assetsOpen()) closeAssets(); sheetClosed(); },
   mountAssets,

@@ -4,6 +4,49 @@ import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { build } from 'esbuild';
 
+test('home prompt notification shares the reset action and stays on the version row', async () => {
+  const browser = await chromium.launch(process.platform === 'win32' ? {channel:'msedge'} : {});
+  try {
+    const page = await browser.newPage();
+    await page.goto(pathToFileURL('docs/ui-2.0-shell.html').href);
+    await page.evaluate(()=>{
+      HOOKS.real=true;
+      HOOKS.status=()=>[['','그림 · ComfyUI','link']];
+      HOOKS.perms=()=>({bad:true});
+      HOOKS.version=()=>({text:'2.4.0',fresh:true});
+      HOOKS.act=name=>{window.chipAction=name;return true;};
+      go('home');
+    });
+    for(const width of [1280,485,455,430,390,375,360,320]){
+      await page.setViewportSize({width,height:800});
+      const result=await page.evaluate(()=>{
+        HOOKS.hasPromptUpdate=()=>false;redraw();
+        const ver=document.querySelector('.verchip'), perm=document.querySelector('.permchip');
+        const row=ver.parentElement, height=row.offsetHeight, y=ver.offsetTop;
+        ver.focus();
+        const absent=!row.querySelector('.promptchip')?.offsetWidth;
+        HOOKS.hasPromptUpdate=()=>true;redraw();
+        const chip=row.querySelector('.promptchip');
+        if(!chip?.offsetWidth)return {visible:false};
+        const visible=[...row.children].filter(n=>n.offsetWidth);
+        return {visible:true,absent, stable:ver===document.activeElement && y===ver.offsetTop && row.offsetHeight===height,
+          aligned:visible.every(n=>n.getBoundingClientRect().top===ver.getBoundingClientRect().top && n.offsetHeight===ver.offsetHeight),
+          // The alert dots intentionally overhang by 2px. The buttons and labels must fit.
+          fits:visible.every(n=>{
+            const rect=n.getBoundingClientRect(), bounds=row.getBoundingClientRect();
+            const text=document.createRange();text.selectNodeContents(n);
+            return rect.left>=bounds.left && rect.right<=bounds.right && text.getBoundingClientRect().width<=rect.width;
+          }),
+          dot:getComputedStyle(chip,'::after').width===getComputedStyle(ver,'::after').width,
+          order:chip.nextElementSibling===perm && perm.nextElementSibling===ver};
+      });
+      assert.deepEqual(result,{visible:true,absent:true,stable:true,aligned:true,fits:true,dot:true,order:true},'width '+width);
+      await page.locator('.promptchip').click({timeout:2000});
+      assert.equal(await page.evaluate(()=>window.chipAction),'초기값으로 되돌리기');
+    }
+  } finally {await browser.close();}
+});
+
 test('home keeps focus and tile height, asset grid scrolls independently and confirms before reading', async () => {
   const script = await build({ stdin: { contents: "export * from './src/ui2/assets'; export {write} from './src/ui2/store';", resolveDir: process.cwd(), loader: 'ts' },
     bundle:true, write:false, format:'iife', globalName:'assetsTest', loader:{'.txt':'text'}, logLevel:'silent' });

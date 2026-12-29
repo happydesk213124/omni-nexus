@@ -3,7 +3,7 @@ import { hashCode } from '../core/util/text';
 import { promptText } from '../config/prompts';
 import { idbGet, idbPut } from '../storage/stores';
 
-export const promptRevision = (key: string): string => String(hashCode(promptText(key)));
+export const promptRevision = (key: string, text = promptText(key)): string => String(hashCode(text));
 const storageKey = (key: string) => `prompt:__applied__:${key}`;
 
 export async function acknowledgePromptDefault(key: string): Promise<void> {
@@ -17,11 +17,11 @@ export async function hasPromptDefaultRevision(key: string, previousText?: strin
 }
 
 /** A changed shipped revision remains visible until that prompt is reset. */
-export async function pendingPromptDefaults(): Promise<string[]> {
+export async function pendingPromptDefaults(shipped?: ReadonlyMap<string, string>): Promise<string[]> {
   const pending = await Promise.all(PROMPT_KEYS.map(async key => {
-    if (RETIRED_PROMPT_KEYS.has(key)) return '';
+    if (RETIRED_PROMPT_KEYS.has(key) || (shipped && !shipped.has(key))) return '';
     const row = await idbGet('meta', storageKey(key));
-    return row?.text === promptRevision(key) ? '' : key;
+    return row?.text === promptRevision(key, shipped?.get(key)) ? '' : key;
   }));
   return pending.filter(Boolean);
 }
