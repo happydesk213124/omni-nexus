@@ -11,6 +11,7 @@ async function nxArmSignal(index, card){
   nxDisarmSignal();
   if(t.unloading || card.power===false || card.illustration_enabled===false || (!card.omni_helper_prompt && (!card.stream_inline_tags || !omniInlineAutogen(card))))return;
   const epoch=nxSignalEpoch;
+  globalThis.__INLAY_STREAM_KW__?.traceCast?.('arm',card.stream_inline_tags?'메인 모델 · 스피너 감지 시작':'보조 모델 · 위치 감지 시작');
   const doc=t.hostDoc || await k.getRootDocument();
   const body=await doc.querySelector('body');
   if(!body)return;
@@ -45,18 +46,26 @@ async function nxArmSignal(index, card){
         do{
           again=false;
           const target=await omniCaptureKeywordTarget();
-          if(!target || epoch!==nxSignalEpoch || t.unloading)return;
+          if(!target || epoch!==nxSignalEpoch || t.unloading){
+            globalThis.__INLAY_STREAM_KW__?.traceCast?.('signal',!target?'작성 중인 답장을 찾지 못함':'조회 중 감지 종료',true);
+            return;
+          }
           const text=String(target.scope.chat.message[target.index]?.data || '');
-          if(!text || !globalThis.__INLAY_STREAM_KW__.inlineShotBlocks(text,{live:true}).length)continue;
+          const shots=text ? globalThis.__INLAY_STREAM_KW__.inlineShotBlocks(text,{live:true}).length : 0;
+          globalThis.__INLAY_STREAM_KW__?.traceCast?.('signal','본문 '+text.length+'자 · 그림 '+shots+'개 · inxc '+(text.includes('inxc')?'있음':'없음'),!shots);
+          if(!shots)continue;
           globalThis.__OMNI_STREAM_TEXT__?.(text);
           globalThis.__OMNI_STREAM_TICK__?.(text);
           const run=omniKeywordRun || (omniKeywordRun=omniNewKeywordRun(target));
-          if(!run.inlineMode || run.cancelled || run.committing || (run.identity && run.identity.id!==target.id))return;
+          if(!run.inlineMode || run.cancelled || run.committing || (run.identity && run.identity.id!==target.id)){
+            globalThis.__INLAY_STREAM_KW__?.traceCast?.('skip',!run.inlineMode?'모드 불일치':run.cancelled?'취소됨':run.committing?'박제 중':'답장 ID 변경',true);
+            return;
+          }
           run.identity=target;run.targetResolved=true;run.text=text;run.activeAt=Date.now();
           omniArmKeywordExpiry(run);
           omniScanInlineRun(run);
         }while(again);
-      }catch(error){y('warn','slot.signal',String(error));}
+      }catch(error){globalThis.__INLAY_STREAM_KW__?.traceCast?.('signal','스피너 신호 처리 오류',true);y('warn','slot.signal',String(error));}
       finally{busy=false;}
     });
     if(epoch!==nxSignalEpoch)return await cleanup();

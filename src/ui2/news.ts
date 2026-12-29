@@ -1,5 +1,5 @@
 import { VERSION } from '../core/constants';
-import { clearDebug, debugSnapshot, type DebugEvent } from '../core/debug';
+import { castLog, clearDebug, logEvents, type DebugEvent } from '../core/debug';
 import { collectTriggeredLoreKeys } from '../domain/lore/assemble';
 import { fetchHostLorebookEntries } from '../services/lorefilter';
 import { currentTtsContext } from '../services/tts-context';
@@ -37,14 +37,15 @@ function line(event: DebugEvent): string {
   return `${clock(event.t)} ${event.level.padEnd(5)} ${event.stage}${event.ms != null ? ` ${event.ms}ms` : ''}${said ? `  ${said}` : ''}`;
 }
 /** The newest lines of the log as text, newest last: what the sheet shows and what 「기록 복사」 copies. */
-export function logText(): string {
-  const snapshot = debugSnapshot() as { recent?: DebugEvent[]; events?: DebugEvent[] };
-  const rows = snapshot.recent || snapshot.events || [];
-  return rows.map(line).join('\n');
+export function logText(castOnly = false): string {
+  const rows = castOnly ? castLog() : logEvents();
+  return rows.length ? ['Omni Nexus ' + VERSION + (castOnly ? ' · 인물 등록' : ''), ...rows.map(line)].join('\n') : '';
 }
 export function logBody(): string {
   const text = logText();
-  return text ? `<pre class="logbox">${esc(text)}</pre>` : '<p class="hint">아직 기록이 없어요.</p>';
+  const last = castLog().at(-1);
+  const hint = last ? `<p class="hint">인물 등록 · ${esc(line(last))}</p>` : '';
+  return text ? hint + `<pre class="logbox">${esc(text)}</pre>` : '<p class="hint">아직 기록이 없어요.</p>';
 }
 export function clearLog(): void { clearDebug(); }
 

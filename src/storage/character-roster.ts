@@ -1,5 +1,6 @@
 import { INRAY_DISPLAY_MODULE_ID, INRAY_DISPLAY_MODULE_NS } from '../domain/inray-display';
 import { risuHost, writeHostDatabase } from '../core/host';
+import { traceCast } from '../core/debug';
 import type { CharacterRecord } from '../core/types';
 import { sessionIdHash, unifiedSessionIdForCharacter } from '../core/util/text';
 import { serializeSessionStorage } from './chat-session-store';
@@ -164,6 +165,7 @@ function bufferChanges(t: Target, roster: CharacterRecord[], change: (rows: Char
   for (const id of before.keys()) if (!after.has(id)) { ops.drop.add(id); ops.put.delete(id); }
   for (const row of next) if (before.get(row.id) !== unstamped([row])) { ops.put.set(row.id,row); ops.drop.delete(row.id); }
   if (ops.put.size || ops.drop.size) bufferedRosters.set(t.id, ops);
+  if (ops.put.size) traceCast('memory',`${t.id===SHARED?'전역':'이 채팅'} · 메모리 반영 · 저장 대기 ${ops.put.size}명`);
 }
 function withBuffered(t: Target, rows: CharacterRecord[]): CharacterRecord[] {
   const ops = bufferedRosters.get(t.id);
@@ -450,7 +452,8 @@ export async function flushPluginRoster(id: string): Promise<boolean> {
   if (home.all || kept?.whole) {
     // A bot added after migration may still have its previous roster only in lore.
     const { roster } = await read(ops.target);
-    await writeStore(id, kept, { rows: roster.map(clean), gone: [], whole: true });
+    const wrote = await writeStore(id, kept, { rows: roster.map(clean), gone: [], whole: true });
+    traceCast('save',`플러그인 저장소 · ${wrote?'저장 성공':'이미 동일함'} · 총 ${roster.length}명`);
     bufferedRosters.delete(id);
     return false;
   }
@@ -465,6 +468,7 @@ export async function flushPluginRoster(id: string): Promise<boolean> {
       else rows.delete(key);
     }
     await writeStore(id, kept, { rows: [...rows.values()], gone: [...gone], whole: false });
+    if (put.size) traceCast('save',`플러그인 폴더 · ${put.size}명 반영`);
     for (const key of put.keys()) ops.put.delete(key);
   }
   if (ops.put.size || ops.drop.size) return true;
@@ -484,7 +488,10 @@ let sharedKept: { stretch: number; host: unknown; roster: CharacterRecord[] } | 
 const SHARED = '__global__';
 const sharedTarget: Target = { id: SHARED, index: -1, scope: SHARED };
 export async function flushSharedRoster(): Promise<void> {
-  if (bufferedRosters.has(SHARED)) await mutateShared(rows => rows);
+  if (bufferedRosters.has(SHARED)) {
+    await mutateShared(rows => rows);
+    traceCast('save','전역 캐릭터 저장 완료');
+  }
 }
 /**
  * 대시보드 › 캐릭터 목록 저장 위치 › 플러그인 저장소 takes the shared roster there too, kept whole under its own key

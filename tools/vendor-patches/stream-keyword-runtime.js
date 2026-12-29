@@ -207,6 +207,8 @@ function omniCancelKeywordRun(run = omniKeywordRun) {
   if (omniKeywordRun === run) omniKeywordRun = null;
 }
 function omniCommitStreamReply(arg, msg, text) {
+  if(omniStreamCard()?.stream_inline_tags)globalThis.__INLAY_STREAM_KW__?.traceCast?.('end',
+    '답장 완료 · '+text.length+'자 · inxc '+(text.includes('inxc')?'있음':'없음')+' · '+(omniKeywordRun?.castSent?'등록 요청 성공':omniKeywordRun?.castBusy?'요청 중':'등록 미확인'));
   if(omniStreamCard()?.stream_timing==='after')return false;
   if(!omniIllustrationsOn())return false;
   const characterId=String(arg.char?.chaId || arg.char?.id || ''), chatId=String(arg.chat?.id || arg.chat?.chatId || '');

@@ -28,11 +28,19 @@ function omniInlineAutogen(card) { return card?.stream_inline_autogen!==false; }
 async function omniSendInlineCast(run, body, final) {
   const target=await run.target;
   // A reply that ended keeps its cast, even when its run is cancelled for having no picture.
-  if(!target || t.unloading || !omniIllustrationsOn() || (run.cancelled && !final))return false;
+  const trace=globalThis.__INLAY_STREAM_KW__?.traceCast;
+  if(!target || t.unloading || !omniIllustrationsOn() || (run.cancelled && !final)){
+    trace?.('skip',!target?'대상 답장 없음':t.unloading?'플러그인 종료':run.cancelled?'답장 취소':'삽화 꺼짐',true);
+    return false;
+  }
   const scope=target.scope;
+  trace?.('send',(final?'완료 후':'작성 중')+' · 등록 요청 '+body.length+'자');
   const result=await K('/v1/inline-tags/cast',{method:'POST',body:{stream_id:run.streamId,session_id:scope.sessionId,character_id:scope.characterId,chat_id:scope.chatId,
     char_index:scope.charIndex,chat_index:scope.chatIndex,host_message_id:target.id,body:String(body||'').slice(0,12000)}});
-  if(!result?.ok)throw Error(result?.error?.message || '새 캐릭터를 등록하지 못했습니다.');
+  if(!result?.ok){
+    trace?.('reject','등록 요청 거절 · '+String(result?.error?.code||'unknown').replace(/[^a-z0-9_]/gi,'').slice(0,40),true);
+    throw Error(result?.error?.message || '새 캐릭터를 등록하지 못했습니다.');
+  }
   return true;
 }
 /** Once while streaming (with the address known) and once with the reply's end if not sent by then. */
@@ -41,13 +49,18 @@ function omniTryInlineCast(run, final=false) {
   if(run.castSent || run.castBusy)return;
   if(final ? run.castFinal : run.castTried)return;
   const cast=globalThis.__INLAY_STREAM_KW__.inlineCastBlock?.(run.text,{live:!final});
-  if(!cast)return;
+  if(!cast){
+    if(final || !run.castMissLogged)globalThis.__INLAY_STREAM_KW__?.traceCast?.('miss',
+      (final?'완료 후':'작성 중')+' · '+(run.text.includes('inxc')?'표시는 있으나 읽을 수 있는 완성 블록 없음':'본문에 inxc 없음'),true);
+    run.castMissLogged=true;
+    return;
+  }
   // While streaming it waits for the address with the shot blocks (asked here as well, as a closed block asks).
-  if(!final && !run.identity){omniAskInlineTarget(run);return;}
+  if(!final && !run.identity){globalThis.__INLAY_STREAM_KW__?.traceCast?.('wait','블록 확인 · 답장 위치 대기');omniAskInlineTarget(run);return;}
   run.castBusy=true;
   if(final)run.castFinal=true;else run.castTried=true;
   void omniSendInlineCast(run,cast.body,final).then(sent=>{run.castSent=sent;})
-    .catch(error=>{y('warn','stream.inline.cast',String(error));})
+    .catch(error=>{globalThis.__INLAY_STREAM_KW__?.traceCast?.('fail','등록 호출 실패',true);y('warn','stream.inline.cast',String(error));})
     .finally(()=>{run.castBusy=false;if(!run.castSent && run.outputComplete)omniTryInlineCast(run,true);});
 }
 /**

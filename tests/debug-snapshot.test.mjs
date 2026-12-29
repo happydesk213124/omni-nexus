@@ -2,6 +2,7 @@ import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  dbg, clearDebug, traceCast, castLog, logEvents,
   debugSnapshot,
   holdStallMonitor,
   resetStallWatch,
@@ -11,6 +12,20 @@ import {
   startStallMonitor,
   stopStallMonitor,
 } from '../.test-build/debug.mjs';
+
+test('the log sheet retains a long history and the cast trace survives unrelated traffic', t => {
+  t.mock.method(console,'log',()=>{});
+  clearDebug();
+  for(let i=0;i<130;i++) traceCast('scan',String(i));
+  for(let i=0;i<2100;i++) dbg('job.set',{message:i});
+  assert.equal(logEvents().length,2000);
+  assert.equal(logEvents()[0].message,100);
+  assert.equal(debugSnapshot().events.length,80);
+  assert.equal(castLog().length,120);
+  assert.equal(castLog().at(-1).message,'129');
+  clearDebug();
+  assert.equal(castLog().length+logEvents().length,0);
+});
 
 afterEach(() => {
   resetStallWatch();

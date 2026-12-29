@@ -1,4 +1,5 @@
 import { measureWrite } from '../core/write-metrics';
+import { traceCast } from '../core/debug';
 /** Character-owned gallery assets; never toggle module activation to publish pixels. */
 import { hostHas, risuHost } from '../core/host';
 import { sessionIdHash, unifiedSessionIdForCharacter } from '../core/util/text';
@@ -117,6 +118,7 @@ async function writeCharacter(target: Target, rows: readonly PendingShot[]): Pro
     if (roster) {
       if (!roster.check(verified.char)) throw new Error('Character roster save verification failed');
       roster.done();
+      traceCast('save','로어북 저장 후 재조회 일치');
     }
   });
   invalidateShotListing(target.id);
@@ -168,9 +170,10 @@ export async function flushShotAssets(forIndex?: number): Promise<void> {
   }
   let failure: unknown, own: unknown;
   const targets = bufferedRosterTargets();
+  if (targets.length) traceCast('flush',forIndex === undefined ? '답장 종료 또는 재시도 · 저장 시작' : '박제 · 저장 시작');
   const ids = new Set([...pendingShots.keys(), ...targets.filter(t => t.index >= 0).map(t => t.id)]);
   try { await flushSharedRoster(); }
-  catch (error) { failure = own = error; }
+  catch (error) { traceCast('error','전역 저장 실패 · 재시도 대기',true); failure = own = error; }
   for (const key of ids) {
     const entry = pendingShots.get(key);
     const target = entry?.target ?? targets.find(t => t.id === key);
@@ -184,11 +187,18 @@ export async function flushShotAssets(forIndex?: number): Promise<void> {
       }
     } catch (error) {
       if ((error as { botGone?: unknown })?.botGone === true) {
+        traceCast('error','대상 봇이 없어 대기 해제',true);
         pendingShots.delete(key); forgetBufferedRoster(key);
         console.warn('[omni] shot registration dropped: its bot is gone', key, rows.length);
         continue;
       }
       failure = error;
+      if (targets.some(t=>t.id===key)) {
+        const reason = String(error);
+        traceCast('error', /Storage write failed/.test(reason) ? '저장소 쓰기 거절' :
+          /verification failed/.test(reason) ? '저장 후 재조회 불일치' :
+          /asset/i.test(reason) ? '이미지 에셋 등록 실패' : '저장 처리 실패',true);
+      }
       if (target.index === forIndex) own = error;
     }
   }
