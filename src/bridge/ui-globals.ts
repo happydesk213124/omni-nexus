@@ -1,5 +1,4 @@
 import { jsonParts } from '../services/export';
-import { traceCast } from '../core/debug';
 /**
  * The UI-contract globals.
  *
@@ -57,7 +56,6 @@ export function installUiContractGlobals(): void {
     inlineShotLine,
     inlineShotTagged,
     inlineCastBlock,
-    traceCast,
     parseStreamKeywords: streamKeywords.parseStreamKeywords,
     haystackHasStreamKeyword: streamKeywords.haystackHasStreamKeyword,
   });

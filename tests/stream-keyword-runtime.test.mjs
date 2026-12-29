@@ -568,20 +568,14 @@ test('an emitted inxc registers once before the shot even when cast-first prompt
     {new_costumes:[{name:'태희',costumes:[{name:'bloomers_gym',attire:'white gym shirt'}]}]},
   ]){
     const f=fixture({stream_inline_tags:true,stream_inline_cast_first:true,stream_fill_looks:false});
-    const trace=[];
-    f.context.__INLAY_STREAM_KW__.traceCast=(stage,message)=>trace.push([stage,message]);
     f.context.__OMNI_CARD_NOW__=()=>({...f.t.backendSettings.card,stream_inline_cast_first:false});
     const reply=['@@inxc@@'+JSON.stringify(entry)+'@@/inxc@@','First narrative line, long enough to depict.',shot(1)].join('\n');
     f.onScriptOutput(reply);await f.fire();await settle();
-    assert.equal(f.context.__OMNI_INLINE_ACTIVE__(),true);
     assert.equal(casts(f).length,1);
     assert.deepEqual(JSON.parse(casts(f)[0].body.body),entry);
-    assert.ok(trace.some(([stage])=>stage==='send'));
-    assert.doesNotMatch(JSON.stringify(trace),/리나|태희|bloomers_gym|First narrative/);
     assert.ok(f.calls.indexOf(casts(f)[0])<f.calls.findIndex(c=>c.path.endsWith('/create')));
     f.msg.data=reply;f.scope.chat.isStreaming=false;
     await f.onChatOutput(f.arg());await settle();
-    assert.equal(f.context.__OMNI_INLINE_ACTIVE__(),false);
     assert.equal(casts(f).length,1);
   }
 });

@@ -25,7 +25,7 @@ export function liteRules(card: CardSettings, min: number, max: number, inline: 
     texts.format, 'Max '+characterMaxLimit(card)+' slots per image.',
     'Set location to place tags on the first shot and every scene change. Include the setting in every main. Favor square for upper body, landscape for faces, portrait for full figures.',
     cardFlagOn(card.no_humans_when_no_char) ? 'Add no humans to main only for empty scenes with no people or body parts visible.' : '',
-    cast ? 'Before prose, write one opening cast line (counts as zero images): '+inlineTag(bracket,'inxc')+'{"place":"...","new_characters":[]'+(card.costume ? ',"new_costumes":[]' : '')+'}'+inlineTag(bracket,'/inxc')+' Omit any empty list.' : '',
+    cast ? 'Inside the visible reply, after any required headers and before prose, write one opening cast line (counts as zero images): '+inlineTag(bracket,'inxc')+'{"place":"...","new_characters":[]'+(card.costume ? ',"new_costumes":[]' : '')+'}'+inlineTag(bracket,'/inxc')+' Omit any empty list.' : '',
     'Register new people once ('+registration+'): new_characters:[{name,surname,given_name,surname_variants[],given_name_variants[],aliases[],original,gender,hair_color,hair_style,eye_color,age,height,appearance,face,breast_size,penis_size,upper_body,lower_body,hands,attire,bottoms,shoes,accessories'+uw+'}]. Split names into surname and given_name with Korean and English variants. For known source characters, original = exact Danbooru character tag, otherwise empty. Stable details only.',
     sizeRegistration,
     card.costume ? 'Use exact characters[].costume names. '+(cast || !inline ? registration : 'first wearing block')+': new_costumes:[{name,costumes:[{name,...outfit fields,...changed looks}]}].' : '',

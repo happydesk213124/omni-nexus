@@ -47,9 +47,8 @@ export function messageControlsDisplayScript(folded = false) {
  * They run before every other rule, as the Lua did, on a reply of the bot's (or the reader's, with 유저 채팅에도) that
  * has a place in the chat:
  *   1. the bottom mark after the last line, unless the text already carries a mark or a drawn row;
- *   2. the top mark after the first `# Response` heading (응답, 応答, 响应, OOC): external CoT rules hide everything
- *      before that heading, so the row stays inside the visible reply and brings no hidden reasoning back;
- *   3. failing that, after the first `</Thoughts>`;
+ *   2. after an explicit Markdown thought section, up to its next heading;
+ *   3. otherwise after a closing reasoning tag;
  *   4. failing that, before the first line.
  * Only the first asks Risu whose message it is (`<cbs>`: Risu reads {{role}} and {{chat_index}} into its pattern,
  * which then matches nothing for anyone else, the greeting, or a text that is no message). The others go by the
@@ -62,22 +61,16 @@ export function messageControlsRules(enabled: boolean, userchat: boolean) {
   const never = (when: string) => `{{#if ${when}}}(?!){{/if}}`;
   const someoneElse = userchat ? '{{and::{{notequal::{{role}}::char}}::{{notequal::{{role}}::user}}}}' : '{{notequal::{{role}}::char}}';
   // This pass's bottom mark closes the text (its number is $1), and no top mark is in yet.
-  const bottom = `${MARK_OPEN}\\d{1,7}bottom${MARK_CLOSE}$`;
   const marked = `^(?=[\\s\\S]*${MARK_OPEN}(\\d{1,7})bottom${MARK_CLOSE}$)(?![\\s\\S]*${MARK_OPEN}\\d{1,7}top${MARK_CLOSE})`;
   const top = `${MARK_OPEN}$1top${MARK_CLOSE}$n$n`;
-  // A line is what stands between two \n, as the Lua read it: \r and the rest are blanks inside it.
-  const blank = ' \\t\\r\\f\\v';
-  // The heading's own line break stays with the heading (the Lua cut after it); a heading that ended the reply has
-  // none, only the two the bottom mark came with.
-  const lineEnd = `(?:(?=\\n\\n${bottom})|\\n)`;
   // No `g`: one mark each. `s` only so that Risu, given no flag at all, does not fall back to `u`.
   const rule = (name: keyof typeof MESSAGE_CONTROL_RULE_ORDER, action: string, input: string, out: string) => ({
     comment: `omni-message-controls-${name}`, type: 'editdisplay' as const, ableFlag: true, flag: `s<order ${MESSAGE_CONTROL_RULE_ORDER[name]}><${action}>`, in: input, out });
   return [
     rule('bottom', 'cbs', `^${never('{{less::{{chat_index}}::0}}')}${never(someoneElse)}(?![\\s\\S]*(?:${MARK_OPEN}|data-omni-footer=))([\\s\\S]+)$`,
       `$1$n$n${MARK_OPEN}{{chat_index}}bottom${MARK_CLOSE}`),
-    rule('heading', QUIET_ACTION, `${marked}((?:[^\\n]*\\n)*?[${blank}]*#[#*${blank}]*(?:Response|응답|応答|响应|OOC)[*${blank}]*${lineEnd})`, `$2$n$n${top}`),
-    rule('thoughts', QUIET_ACTION, `${marked}([\\s\\S]*?</Thoughts>)`, `$2$n$n${top}`),
+    rule('heading', QUIET_ACTION, `${marked}([ \\t]*#{1,6}[ \\t]+(?:Thoughts|Think)[ \\t]*\\r?\\n[\\s\\S]*?\\n[ \\t]*#{1,6}[ \\t]+[^\\n]*\\n)`, `$2$n$n${top}`),
+    rule('thoughts', QUIET_ACTION, `${marked}([\\s\\S]*?</(?:[Tt][Hh][Oo][Uu][Gg][Hh][Tt][Ss]|[Tt][Hh][Ii][Nn][Kk])\\s*>)`, `$2$n$n${top}`),
     rule('start', QUIET_ACTION, marked, top),
   ];
 }

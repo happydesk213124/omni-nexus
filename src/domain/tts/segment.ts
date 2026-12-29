@@ -1,3 +1,4 @@
+import { maskThoughts } from '../prompt/message-body';
 import type { TtsSegment, TtsSettings } from '../../core/tts-types';
 import type { SfxRule } from '../../core/sound-types';
 import { allowedTtsText } from './filter';
@@ -142,13 +143,11 @@ function cutTtsMessage(text: string, excludeTerms: readonly string[], skipChars:
   // Streaming-tag blocks are image slots (a cast block a registration), never read; nor is a place mark.
   // Blanked in place, so every offset still points at the source.
   MASKED.lastIndex = 0;
-  const raw = text.replace(MASKED, block => block.replace(/[^\n]/g, ' ')).split('\n');
+  const raw = maskThoughts(text, true).replace(MASKED, block => block.replace(/[^\n]/g, ' ')).split('\n');
   // 빼고 읽을 정규식 first, so what is read, what the chat's ▶ is matched by and the captions all lack those marks. Each
   // offset (and so a line's source key) still counts the line as it was: `size` is its length before the rules.
   const lines = raw.map(line => applyTtsLineRules(line)), size = (at: number): number => raw[at]!.length;
-  const response = /^#[*\t ]*(?:Response|응답|応答|响应|OOC)[*\t ]*$/;
-  const beginning = lines.findIndex(line => response.test(line.trim()));
-  let fenced = false, html = false, hidden = '', post = false, offset = 0;
+  let fenced = false, html = false, hidden = '', markdownThought = false, offset = 0;
   const result: TtsSegment[] = [];
   /**
    * The sound cues in a line, split by where they sit in the words that are
@@ -205,8 +204,8 @@ function cutTtsMessage(text: string, excludeTerms: readonly string[], skipChars:
     const trimmed = line.trim();
     const tag = /^<(thoughts|think|analysis|reasoning)(?:\s|>)/i.exec(trimmed);
     if (tag) hidden = tag[1]!.toLowerCase();
-    if (/^#[*\t ]*(Post-response|사후응답|事後応答)/.test(trimmed)) post = true;
-    if (hidden || post || index <= beginning) {
+    if (/^#{1,6}\s+/.test(trimmed)) markdownThought = /^#{1,6}\s+(?:thoughts|think)\s*$/i.test(trimmed);
+    if (hidden || markdownThought) {
       if (hidden && trimmed.toLowerCase().includes(`</${hidden}>`)) hidden = '';
       offset += size(index) + 1; continue;
     }

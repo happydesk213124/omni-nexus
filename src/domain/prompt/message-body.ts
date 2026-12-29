@@ -4,52 +4,65 @@ import { POSITION_SOURCE, INLINE_CAST_MASK_SOURCE, INLINE_SHOT_MASK_SOURCE, INLI
 // A cast block is registration only, so it is no line either.
 const BODY_TOKEN_SOURCE = String.raw`<\/?(?:thoughts|think)\b[^>]*>|\[\[imgstart\]\]|\[\[@inray(?:spinner|wait)?::[^\]]+\]\]|\{\{#asset::inxbake_[^}]+\}\}|` + POSITION_SOURCE + '|' + INLINE_WAIT_BLOCK_SOURCE + '|' + INLINE_CAST_MASK_SOURCE + '|' + INLINE_SHOT_MASK_SOURCE;
 
+const THOUGHT_TAG = /<(\/)?(thoughts|think)\b[^>]*>/gi;
+/**
+ * Reasoning spans (`<Thoughts>`, `<think>`). A shot the model drafts while it
+ * thinks is not in the story. `live`: the reply is still streaming, so an open
+ * span counts too (it may close later). A finished reply that never closed its
+ * tag keeps the analysis rule: only paired spans are reasoning.
+ */
+export function thoughtRanges(raw: unknown, live = false): Array<[number, number]> {
+  const text = String(raw ?? ''), ranges: Array<[number, number]> = [], open: Array<{ name: string; at: number }> = [];
+  for (const tag of text.matchAll(THOUGHT_TAG)) {
+    const name = tag[2]!.toLowerCase();
+    if (!tag[1]) { open.push({ name, at: tag.index! }); continue; }
+    for (let i = open.length - 1; i >= 0; i--) {
+      if (open[i]!.name !== name) continue;
+      ranges.push([open[i]!.at, tag.index! + tag[0].length]);
+      open.splice(i);
+      break;
+    }
+  }
+  if (live) for (const row of open) ranges.push([row.at, text.length]);
+  return ranges;
+}
+
+const blank = (s: string) => s.replace(/[^\n]/g, ' ');
+
+// Ignore drafts before pairing markers. An unfinished example can otherwise consume
+// the real closing marker outside the thought. Keep offsets for baking and TTS.
+export function maskThoughts(text: string, live = false): string {
+  return transformParts(text, live, part => part, blank);
+}
+
+// Baking changes only the story. Leave reasoning (even unfinished tag examples) verbatim.
+export function editVisible(text: string, edit: (part: string) => string): string {
+  return transformParts(text, false, edit, part => part);
+}
+
+function transformParts(text: string, live: boolean, story: (s: string) => string, draft: (s: string) => string): string {
+  if (!text.includes('<')) return story(text);
+  let at = 0, result = '';
+  for (const [from, to] of thoughtRanges(text, live).sort((a, b) => a[0] - b[0])) {
+    if (to <= at) continue;
+    result += story(text.slice(at, from)) + draft(text.slice(Math.max(at, from), to));
+    at = to;
+  }
+  return result + story(text.slice(at));
+}
+
 /** Analysis projection. Keep original nonempty-line indices for durable placement. */
 export function projectMessageBody(value: unknown, keepMarker = false, preserveUnclosedThoughts = true): { text: string; sourceLines: number[]; ranges: Array<[number, number]> } {
   const raw = String(value ?? '').replace(/\r\n/g, '\n');
   const token = new RegExp(BODY_TOKEN_SOURCE, 'gi');
-  const matches = [...raw.matchAll(token)];
-  const closedThoughtTags = new Set<number>();
-  if (preserveUnclosedThoughts) {
-    // A completed reply can omit its closing tag; hide only paired thought spans.
-    const openings: Array<{ index: number; name: string }> = [];
-    for (const match of matches) {
-      const thought = /^<(\/)?(thoughts|think)\b/i.exec(match[0]);
-      if (!thought) continue;
-      const name = thought[2]!.toLowerCase();
-      if (!thought[1]) openings.push({ index: match.index!, name });
-      else {
-        for (let i = openings.length - 1; i >= 0; i--) {
-          if (openings[i]!.name !== name) continue;
-          closedThoughtTags.add(openings[i]!.index);
-          closedThoughtTags.add(match.index!);
-          openings.splice(i, 1);
-          break;
-        }
-      }
-    }
-  }
-  let depth = 0, start = 0, masked = '';
-  const blank = (s: string) => s.replace(/[^\n]/g, ' ');
-  for (const match of matches) {
-    const i = match.index!;
-    const piece = raw.slice(start, i);
-    masked += depth ? blank(piece) : piece;
-    const tag = match[0];
-    masked += keepMarker && !depth && tag.toLowerCase() === '[[imgstart]]' ? tag : blank(tag);
-    if (tag.startsWith('<') && (!preserveUnclosedThoughts || closedThoughtTags.has(i))) {
-      depth = tag.startsWith('</') ? Math.max(0, depth - 1) : depth + 1;
-    }
-    start = i + tag.length;
-  }
-  let tail = raw.slice(start);
+  let masked = maskThoughts(raw, !preserveUnclosedThoughts).replace(token, tag =>
+    keepMarker && tag.toLowerCase() === '[[imgstart]]' ? tag : blank(tag));
   // A split opening tag is not prose yet; do not let a partial delimiter leak.
-  const open = tail.lastIndexOf('<');
-  if (open >= 0 && !tail.slice(open).includes('>')) {
-    const partial = tail.slice(open).toLowerCase();
-    if (['<thoughts', '<think', '</thoughts', '</think'].some(tag => tag.startsWith(partial) || partial.startsWith(tag))) tail = tail.slice(0, open);
+  const open = masked.lastIndexOf('<');
+  if (open >= 0 && !masked.slice(open).includes('>')) {
+    const partial = masked.slice(open).toLowerCase();
+    if (['<thoughts', '<think', '</thoughts', '</think'].some(tag => tag.startsWith(partial) || partial.startsWith(tag))) masked = masked.slice(0, open);
   }
-  masked += depth ? blank(tail) : tail;
   const originals = raw.split('\n'), visible = masked.split('\n');
   const lines: string[] = [], sourceLines: number[] = [];
   const ranges: Array<[number, number]> = [];

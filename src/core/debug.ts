@@ -40,15 +40,6 @@ export interface DebugEvent {
 const HOISTED = new Set(['ms', 'bytes', 'status', 'message', 'job_id', 'background', 'focus']);
 
 const events: DebugEvent[] = [];
-// Image/network chatter must not evict the evidence of an earlier registration.
-const castEvents: DebugEvent[] = [];
-export const logEvents = (): readonly DebugEvent[] => events.slice();
-export const castLog = (): readonly DebugEvent[] => castEvents.slice();
-export function traceCast(stage: string, message: string, warn = false): void {
-  const entry = dbg('inxc.' + stage, { message, background: true }, warn ? 'warn' : 'info');
-  castEvents.push(entry);
-  if (castEvents.length > 120) castEvents.shift();
-}
 let jobCtx = '';
 let lastError: { stage: string; message: string; t: number } | null = null;
 let lastStage = 'boot';
@@ -248,7 +239,7 @@ export function debugSnapshot(): Record<string, unknown> {
     hidden = typeof document !== 'undefined' ? Boolean(document.hidden) : null;
   } catch { /* no document (tests / worker) */ }
 
-  const recent = events.slice(-80);
+  const recent = events.slice(-DEBUG_MAX);
   const byStage: Record<string, number> = {};
   for (const e of recent) byStage[e.stage] = (byStage[e.stage] ?? 0) + 1;
 
@@ -286,7 +277,6 @@ export function debugSnapshot(): Record<string, unknown> {
 
 export function clearDebug(): true {
   events.length = 0;
-  castEvents.length = 0;
   lastError = null;
   lastStage = 'cleared';
   // `focusStage` is deliberately left alone: it names the operation the job

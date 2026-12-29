@@ -436,12 +436,7 @@ const HOOKS = {
       return true;
     }
     // 기록: what the sheet shows is copied as text, or the log is emptied.
-    if (name === '기록 복사' || name === '인물 기록 복사') {
-      const text = logText(name === '인물 기록 복사');
-      if (!text) { api?.toast('아직 기록이 없어요'); return true; }
-      void navigator.clipboard?.writeText(text).then(() => api?.toast('기록을 복사했어요'), () => api?.toast('복사하지 못했어요'));
-      return true;
-    }
+    if (name === '기록 복사') { void navigator.clipboard?.writeText(logText()).then(() => api?.toast('기록을 복사했어요'), () => api?.toast('복사하지 못했어요')); return true; }
     if (name === '기록 비우기') { clearLog(); api?.redraw(); api?.toast('기록을 비웠어요'); return true; }
     // ComfyUI › 워크플로 › 도움말: the sheet over this one (뒤로 comes back to the workflow).
     if (name === '도움말' && sheet?.key === 'comfy') { api?.openSheet('comfyHelp', 'ComfyUI 도움말'); return true; }
@@ -826,7 +821,7 @@ const HOOKS = {
     if (listNow()!.move) return sheet.arg === '+' ? '새 폴더' : listNow()!.sendTo?.().length ? '옮기기' : '폴더로 옮기기';
     return sheet.arg === 'bg+' ? '새 배경' : sheet.arg === 'bg-samples' ? '샘플 장소' : '더 보기';
   },
-  foot: (sheet: Sheet): [string, string?][] | undefined => (sheet.key === 'log' ? [['기록 복사'], ['인물 기록 복사'], ['기록 비우기','bad']] : sheet.key === 'work' ? workFoot() : sheet.key === 'charImport' ? loreFoot() : sheet.key === 'faceEdit' && faceEditOpen() ? faceEditFoot() : listOf(sheet)?.foot?.()),
+  foot: (sheet: Sheet): [string, string?][] | undefined => (sheet.key === 'work' ? workFoot() : sheet.key === 'charImport' ? loreFoot() : sheet.key === 'faceEdit' && faceEditOpen() ? faceEditFoot() : listOf(sheet)?.foot?.()),
   // 그림 › 모든 그림에 › 지금 보내는 것
   sent: (): SentLine[] => likenessSent(),
   /**

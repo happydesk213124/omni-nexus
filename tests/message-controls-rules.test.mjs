@@ -47,12 +47,13 @@ const samples = {
   long: Array.from({ length: 300 }, (_, i) => `Line ${i} of the story, with "speech" and *thought*.`).join('\n'),
 };
 
-test('the rules place a message\'s row where the Lua trigger they replaced did', () => {
+test('control placement preserves Lua behavior except for plain Markdown headings', () => {
   let checked = 0;
   for (const [enabled, userchat] of [[true, false], [true, true], [false, false]]) {
     const rules = api.messageControlsRules(enabled, userchat).map(api.moduleRule);
     for (const [name, text] of Object.entries(samples)) for (const role of ['char', 'user', 'system']) for (const index of [-1, 0, 3]) {
-      const then = trigger(enabled, userchat, at => at === index ? role : null)(text, index);
+      // Ordinary headings have no special role. Use the legacy placement for the same prose without heading syntax.
+      const then = trigger(enabled, userchat, at => at === index ? role : null)(text.replaceAll('#', '＃'), index).replaceAll('＃', '#');
       const now = runRules(text, rules, { index, role: index < 0 ? 'null' : role });
       assert.equal(now, then, `${name}: enabled ${enabled}, reader's too ${userchat}, a ${role}'s message at ${index}`);
       checked++;
@@ -61,7 +62,7 @@ test('the rules place a message\'s row where the Lua trigger they replaced did',
   // The comparison would also pass with nothing placed anywhere: some of these must have got their two marks.
   const rules = api.messageControlsRules(true, false);
   assert.equal(runRules(samples.plain, rules, { index: 4, role: 'char' }), `${TOP(4)}\n\n${samples.plain}\n\n${BOTTOM(4)}`);
-  assert.equal(runRules(samples.heading, rules, { index: 0, role: 'char' }), `<Thoughts>\nplan\n</Thoughts>\n\n## Response\n\n\n${TOP(0)}\n\n\nShe smiled.\n\n${BOTTOM(0)}`, 'after the heading and its line break');
+  assert.equal(runRules(samples.heading, rules, { index: 0, role: 'char' }), `<Thoughts>\nplan\n</Thoughts>\n\n${TOP(0)}\n\n\n\n## Response\n\nShe smiled.\n\n${BOTTOM(0)}`, 'before ordinary headings');
   assert.equal(runRules(samples.thoughts, rules, { index: 1, role: 'char' }), `<Thoughts>\nfirst\n</Thoughts>\n\n${TOP(1)}\n\n\nStory one.\n<Thoughts>again</Thoughts>\nStory two.\n\n${BOTTOM(1)}`, 'after the first </Thoughts>');
   assert.ok(checked > 500);
 });
@@ -93,7 +94,7 @@ test('a reply nobody is to get a row for is not touched, and not parsed again', 
   // The bot's reply: the bottom mark, then the one top rule that finds its place.
   const ran = [];
   runRules(samples.heading, rules, { index: 2, role: 'char', ran });
-  assert.deepEqual(ran, ['omni-message-controls-bottom', 'omni-message-controls-heading']);
+  assert.deepEqual(ran, ['omni-message-controls-bottom', 'omni-message-controls-thoughts']);
   const plain = [];
   runRules(samples.plain, rules, { index: 2, role: 'char', ran: plain });
   assert.deepEqual(plain, ['omni-message-controls-bottom', 'omni-message-controls-start']);

@@ -340,7 +340,7 @@ export function positionScripts(scale: unknown, layout: SlotLayout = {}) {
     { comment:prefix+'request', type:'editprocess' as const, ableFlag:true, flag:'g', in:POSITION_SOURCE, out:'' },
   ];
 }
-const INLINE_CAST_HIDE = String.raw`${O}inxc${C}(?:[\s\S]{0,12000}?${O}\/inxc${C}|[^\n]*)[ \t]*\n?`;
+const INLINE_CAST_HIDE = String.raw`${O}inxc${C}(?:${INLINE_BODY}${O}\/inxc${C}|[^\n<]*)[ \t]*\n?`;
 /** Nor is a cast block ever sent back to the model. */
 export function inlineCastRequestScript() {
   return { comment: 'omni-inline-shot-cast-request', type: 'editprocess' as const, ableFlag: true, flag: 'g', in: INLINE_CAST_HIDE, out: '' };

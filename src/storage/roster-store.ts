@@ -57,12 +57,8 @@ export function saveStoredRoster(botId: string, next: StoredRoster | null): Prom
     const list = await bots(), keep = next && (next.rows.length || next.gone.length || next.old?.length || next.whole) ? structuredClone(next) : null;
     if (keep) {
       await records.get(botId).save({ version: 1, ...keep });
-      if (!list.includes(botId)) {
-        const bots = [...list, botId];
-        await psSet(ROSTER_STORE_INDEX, { version: 1, bots });
-        index = bots;
-      }
       held.set(botId, keep);
+      if (!list.includes(botId)) { index = [...list, botId]; await psSet(ROSTER_STORE_INDEX, { version: 1, bots: index }); }
     } else {
       held.set(botId, null);
       if (list.includes(botId)) {

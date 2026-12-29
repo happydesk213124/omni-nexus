@@ -77,3 +77,23 @@ test('the prompt asks for the cast block only when the option is on', async () =
   assert.match(dressed, /only a previously unregistered outfit or form first worn in this reply/);
   assert.doesNotMatch(on, /new_costumes":/, 'costumes off: the cast block has no new_costumes');
 });
+
+test('draft markers cannot swallow the real cast or first shot across thought tags', () => {
+  const body = '{"new_costumes":[{"name":"리나","costumes":[{"name":"coat"}]}]}';
+  for (const tag of ['Thoughts', 'think']) for (const title of ['', '# Response', '## Response']) {
+    const prefix = '<' + tag + '>@@inxc@@ @@inx1@@</' + tag + '>\n';
+    const source = prefix + '@@inxc@@' + body + '@@/inxc@@\n리나: "첫 대사"\n' + title + '\n리나: "끝 대사"\n@@inx1@@{}@@/inx1@@';
+    for (const live of [true, false]) {
+      const cast = api.inlineCastBlock(source, { live });
+      assert.equal(cast?.start, prefix.length);
+      assert.equal(cast.body, body);
+      assert.equal(api.inlineShotBlocks(source, { live })[0]?.start, source.lastIndexOf('@@inx1@@'));
+    }
+    const baked = api.rebracketInlineBlocks(api.stripInlineCastBlocks(source), 'square');
+    assert.ok(baked.startsWith(prefix + '리나: "첫 대사"'));
+    assert.ok(baked.endsWith('[[inx1]]{}[[/inx1]]'));
+    assert.ok(api.stripInlineShotBlocks(source).startsWith(prefix));
+    assert.match(api.analysisBody(source), /첫 대사/);
+    assert.deepEqual(api.parseTtsMessage(source).map(row => row.text), ['첫 대사', '끝 대사']);
+  }
+});

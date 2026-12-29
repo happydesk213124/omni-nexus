@@ -218,7 +218,7 @@ export const USER_PRIORITY_URL = 'https://image.novelai.net/user/priority';
 export const STORE_NAMES = ['meta', 'cards', 'characters', 'jobs', 'images'] as const;
 export type StoreName = (typeof STORE_NAMES)[number];
 
-export const DEBUG_MAX = 2000;
+export const DEBUG_MAX = 300;
 
 /**
  * How much assistant text a card stores for display and for message rematching.

@@ -65,7 +65,6 @@ export interface ReplaceOptions {
 
 /** Mirrors the `_runJob` call site: the tagger's own arguments, in order. */
 export interface MergeRosterArgs {
-  castTrace?: (stage: string, message: string, warn?: boolean) => void;
   outfitChoices?: OutfitChoice[];
   noteSessionId?: string;
   sessionId: string;
@@ -652,8 +651,6 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
   // Disabled globals are private alternatives, not a ban on that name in this chat.
   const off: CharacterRecord[] = [];
   let roster = await rosterForSession(sessionId, unifiedSessionId, characterId, sourceSessionIds, off);
-  const trace = args.castTrace;
-  trace?.('roster',`조회 ${roster.length}명 · 비활성 ${off.length}명`);
   const isOff = (name: unknown): boolean => off.length > 0 &&
     off.some(row => resolveCharacter(cleanText(name, 200), [row])) &&
     !resolveCharacter(name, activeRoster(roster));
@@ -738,7 +735,7 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
 
   for (const raw of newList) {
     const rec = normalizeCharacterRecord(raw);
-    if (!rec || isOff(rec.name)) { trace?.('skip',rec?'비활성 인물':'인물 형식 오류',true); continue; }
+    if (!rec || isOff(rec.name)) continue;
     const hinted = originalFromHint(raw) || originalFromHint(rec);
     if (hinted) rec.original = hinted;
     const weightMap = getLastAssetWeightMap();
@@ -761,12 +758,10 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
     // An alias alone can trigger a shot, never a write to its owner.
     if (existing === null || (!existing && !rec.given_name && !rec.surname && resolveCharacter(rec.name, activeRoster(candidates)))) {
       owners.set(key, null);
-      trace?.('skip','동명이인 또는 별칭만 일치',true);
       continue;
     }
     if (existing) {
       owners.set(key, existing);
-      trace?.('match','기존 인물 일치');
       for (const shot of shotChars || []) {
         if (normalizeAlias(shot.name) === key) shot.name = existing.name;
       }
@@ -856,7 +851,6 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
       ...(accessories ? { accessories } : {}),
     }, { ...writeOpts, registerNew: true });
     owners.set(key, created);
-    trace?.('person',created ? '새 인물 반영' : '인물 추가 결과 없음',!created);
     savedCostumeOwners.add(rec.name);
     roster = await readRoster();
     // 폴더: a new person the LLM filed (`folder`, a name from the list it was shown) goes into that folder.
@@ -868,29 +862,28 @@ export async function mergeRosterFromTagged(args: MergeRosterArgs): Promise<Char
     for (const pair of pairs) {
       const key = normalizeAlias(pair.name);
       const owner = owners.get(key);
-      if (owner === null || isOff(pair.name)) { trace?.('skip','의상 대상 불명확 또는 비활성',true); continue; }
+      if (owner === null || isOff(pair.name)) continue;
       const existing = owner
         ? poolForMatch().find(c => !c.disabled && c.id === owner.id && c.scope === owner.scope)
         : resolveCharacter(pair.name, activeRoster(roster));
-      if (!existing) { trace?.('skip','의상 주인을 목록에서 찾지 못함',true); continue; }
+      if (!existing) continue;
       const list = ensureCostumes(existing).costumes;
       const donor = fromShot ? undefined : namesakes.get(key);
       const pending = pair.costumes.filter(c => donor ||
         ((!fromShot && !isCatalogPick(c)) || resolveCostumeIndex(list, c.name) < 0));
       if (!uw) for (const c of pending) c.underwear_top = c.underwear_bottom = '';
-      if (!pending.length && !donor) { trace?.('skip','이미 보유한 의상'); continue; }
+      if (!pending.length && !donor) continue;
       const incoming = donor ? namesakeOutfits(donor, pending)
         : linkOutfits ? await linkOutfits(existing.original,list,pending) : pending;
-      if (!incoming.length) { trace?.('skip','분류 후 추가할 의상 없음',true); continue; }
+      if (!incoming.length) continue;
       const writeScope = existing.scope === GLOBAL_SCOPE ? GLOBAL_SCOPE : (existing.scope || writeSessionId);
       // Original-tag lookup can outlive another shot or a manual edit. Append to
       // the live wardrobe under the roster lock, never replace it with our snapshot.
       await mutateCharacterRoster(writeScope, rows => {
         const live = rows.find(row => row.id === existing.id && !row.disabled);
-        if (!live) { trace?.('skip','저장 직전 대상 인물 없음',true); return rows; }
+        if (!live) return rows;
         const costumes = appendGeneratedCostumes(live, incoming, choices, donor?.name);
-        if (!costumes) { trace?.('skip','중복 또는 유효한 신규 의상 없음'); return rows; }
-        trace?.('outfit',`옷장 ${list.length}벌 → ${costumes.length}벌`);
+        if (!costumes) return rows;
         const saved = { ...live, costumes, updated_at: Date.now() / 1000 };
         return rows.map(row => row === live ? saved : row);
       }, writeOpts);
