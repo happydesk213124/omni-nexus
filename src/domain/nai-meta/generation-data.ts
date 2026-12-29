@@ -1,6 +1,7 @@
 import { asU8, isPngBytes, isWebpBytes, u8ToArrayBuffer, type BytesLike } from '../../core/util/bytes.ts';
 import { pngChunks, PNG_GENERATION_CHUNK, writePngGenerationChunk } from './png-generation-chunk.ts';
 import { safeGenerationRecipe } from './safe-recipe.ts';
+import { webpExifTextMap } from './webp-exif.ts';
 
 /** Array position corresponds to the generation recipe's character slot. */
 export interface GenerationCharacterAssociation {
@@ -35,6 +36,11 @@ function readComfyWritten(src: Uint8Array): GenerationImageData | null {
       const exif = chunks(src).find(c => c.name === 'EXIF');
       const text = exif ? latin1(exif.data) : '', at = text.indexOf(`${COMFY_PNGINFO_KEY}:{`);
       if (at >= 0) { const from = at + COMFY_PNGINFO_KEY.length + 1, end = text.indexOf('\0', from); json = text.slice(from, end < 0 ? undefined : end); }
+      else if (exif && text.includes(COMFY_PNGINFO_KEY)) {
+        const comment = webpExifTextMap(src).UserComment;
+        const value = comment && JSON.parse(comment)?.[COMFY_PNGINFO_KEY];
+        if (typeof value === 'string') json = value;
+      }
     }
     return json && json.length <= maxPayload ? validate(JSON.parse(json)) : null;
   } catch { return null; }

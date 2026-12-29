@@ -67,22 +67,20 @@ export function packRgbLsbColumnMajor(rgba: Uint8Array, width: number, height: n
   return packBitsMsbFirst(bits);
 }
 
-/** Test helper: write payload bits into alpha LSBs (column-major). */
+/** Write a complete payload into alpha LSBs (column-major). */
 export function writeStealthAlphaLsb(
   rgba: Uint8Array,
   width: number,
   height: number,
   payload: Uint8Array,
 ): void {
-  const bits: number[] = [];
-  for (const byte of payload) {
-    for (let b = 7; b >= 0; b -= 1) bits.push((byte >> b) & 1);
-  }
+  const length = payload.length * 8;
+  if (length > width * height || rgba.length < width * height * 4) throw new Error('Image too small for alpha metadata');
   let bi = 0;
-  for (let x = 0; x < width && bi < bits.length; x += 1) {
-    for (let y = 0; y < height && bi < bits.length; y += 1) {
+  for (let x = 0; x < width && bi < length; x += 1) {
+    for (let y = 0; y < height && bi < length; y += 1) {
       const i = (y * width + x) * 4 + 3;
-      rgba[i] = (rgba[i]! & 0xfe) | bits[bi]!;
+      rgba[i] = (rgba[i]! & 0xfe) | ((payload[bi >> 3]! >> (7 - (bi & 7))) & 1);
       bi += 1;
     }
   }

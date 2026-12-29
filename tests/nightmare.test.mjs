@@ -17,6 +17,7 @@ const built = await build({ stdin: { contents: `
   export { generateImage } from './src/services/generation';
   export { nightmareCatalog } from './src/providers/comfy/nightmare';
   export { imageGenTokens } from './src/providers/comfy/client';
+  export { requireNaiReplayScene } from './src/domain/nai-meta/replay';
 `, resolveDir: process.cwd() }, bundle:true, write:false, format:'esm', platform:'node', loader:{'.txt':'text'} });
 const host = installHost({promptsDir:'prompts'});
 const bundle = 'data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64');
@@ -58,6 +59,7 @@ test('Nightmare lists models, sends one guarded prompt and keeps the original ta
   assert.equal(result.recipe.prompt,plan.main);
   assert.equal(result.recipe.model,'book');
   assert.deepEqual([result.recipe.width,result.recipe.height,result.recipe.steps],[64,96,8]);
+  assert.equal(api.requireNaiReplayScene(result.recipe).main,plan.main);
   await api.updateSettings({nai:{nightmare_weights:false,nightmare_custom:true,nightmare_steps:11,nightmare_cfg:3.5,nightmare_model:'book',nightmare_sampler:'Euler'}});
   await api.generateImage({...plan,main:'1.2::sunset::, nude',minor:true});
   const custom = calls[1];

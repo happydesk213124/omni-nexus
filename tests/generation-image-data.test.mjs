@@ -12,6 +12,21 @@ const metadata = { version: 1, recipe: { Comment: { prompt: 'scene', uc: 'bad', 
   v4_prompt: { caption: { base_caption: 'scene', char_captions: [{ char_caption: 'first' }, { char_caption: 'second' }] } } } },
 characters: [{ scope: 'chat-a', id: '2', name: '동일' }, { scope: '__global__', id: '1', name: '동일' }], generatedAt: 1700000000123 };
 
+test('Risu inlay WebP restores the PNG text map from EXIF UserComment after flattening alpha', async () => {
+  // Little-endian TIFF with an ExifIFD pointer at 8 and UserComment at 26.
+  const text = JSON.stringify(metadata).replace(/[^\x20-\x7e]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+  const comment = Buffer.from('ASCII\0\0\0'+JSON.stringify({omni_nexus:text}),'ascii');
+  const head = Buffer.from('49492a0008000000010069870400010000001a00000000000000010086920700000000002c00000000000000','hex');
+  head.writeUInt32LE(comment.length,32);
+  const chunk = Buffer.alloc(8);
+  chunk.write('EXIF');
+  chunk.writeUInt32LE(head.length+comment.length,4);
+  const image = Buffer.concat([webp,chunk,head,comment,Buffer.alloc(comment.length%2)]);
+  image.writeUInt32LE(image.length-8,4);
+  assert.deepEqual(api.readGenerationImageData(image),metadata);
+  assert.deepEqual(await api.extractNaiMetadata(image),metadata.recipe);
+});
+
 test('recipe, ordered scoped associations, timestamp and image chunks survive round trip', async () => {
   const out = api.writeGenerationImageData(webp, metadata);
   assert.deepEqual(api.readGenerationImageData(out), metadata);

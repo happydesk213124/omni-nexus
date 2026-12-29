@@ -1864,6 +1864,7 @@ async function runJob(jobId: string, paid: Awaited<ReturnType<typeof lookupWaitP
           qualityPercent: card.image_webp_quality,
           original: keepsOriginalPng(),
           ensureData: comfyOriginal(),
+          inlayMetadata: card.image_webp_metadata === true,
           webpPreview: previewsWebp(),
           withoutData: omitsImageData(),
           warmUrl: true,

@@ -16,7 +16,7 @@ import { dbg, dbgSpan } from '../core/debug';
 import { abToBase64, bytesToDataUrlAsync, sniffImageMime } from '../core/util/bytes';
 import { sleep } from '../core/util/async';
 import { encodeGenerationWebp, type GenerationEncodingOptions } from '../domain/nai-meta/encode-generation';
-import { readGenerationImageData, storedGenerationImageData, writeGenerationImageData } from '../domain/nai-meta/generation-data';
+import { readGenerationImageData, storedGenerationImageData, writeGenerationImageData, type GenerationImageData } from '../domain/nai-meta/generation-data';
 import { workPool } from '../core/util/work-pool';
 import { dropBlobUrl, getBlobUrl, idbGet, idbPut, pinBlobUrls, retainBlobUrls, setBlobUrl } from './stores';
 import { notifyImageUrl, subscribeImageUrl as subscribeUrl, type ImageUrlListener } from './image-url-subs';
@@ -134,7 +134,7 @@ export async function publishImage(
   id: string,
   png: ArrayBuffer,
   location: Record<string, unknown> | null = null,
-  options: GenerationEncodingOptions & { warmUrl?: boolean; original?: boolean; ensureData?: boolean; webpPreview?: boolean; onPreview?: (url: string) => Promise<void> } = {},
+  options: GenerationEncodingOptions & { warmUrl?: boolean; original?: boolean; ensureData?: boolean; inlayMetadata?: boolean; webpPreview?: boolean; onPreview?: (url: string) => Promise<void> } = {},
 ): Promise<string> {
   const span = dbgSpan('image.publish');
   dropBlobUrl(id);
@@ -144,14 +144,15 @@ export async function publishImage(
   // wanted, the file stays byte for byte; otherwise the data goes in as one more chunk, the
   // pixels untouched. A format that takes no chunk (JPEG) is encoded as usual instead.
   // 저장하는 곳 › 채팅 그림 › 인레이 저장소: Risu encodes whatever it is handed (WebP 0.85, or a PNG by its own
-  // switch), so a WebP made here first would be the picture made lossy twice. It is handed the file as delivered,
-  // whatever 저장 형식 says: NAI's stealth alpha goes through Risu's encode as it does through ours. This session's
-  // preview is the light WebP, as with 박제는 PNG 원본.
+  // switch), so a WebP made here first would be the picture made lossy twice.
+  // Only the inlay copy gets synthetic alpha. The full-size asset fallback stays intact.
   const toInlay = await pictureStoreIsInlay().catch(() => false);
+  let inlayData: GenerationImageData | undefined;
   let original = options.original === true || toInlay;
   if (original && options.ensureData && options.recipe !== undefined) try {
     const held = readGenerationImageData(png);
     const wanted = storedGenerationImageData({ version: 1, recipe: options.recipe, characters: (options.characters || []).map(c => ({ ...c })), generatedAt: held?.generatedAt ?? options.generatedAt ?? null });
+    if (toInlay && options.inlayMetadata) inlayData = wanted;
     if (!held || JSON.stringify(storedGenerationImageData(held)) !== JSON.stringify(wanted)) bytes = writeGenerationImageData(png, wanted);
   } catch (err) {
     dbg('image.original_data', { message: String((err as Error)?.message || err), id }, 'warn');
@@ -202,13 +203,13 @@ export async function publishImage(
     // A slow SafeDOM paint must not delay file persistence, nor should owner
     // lookup/asset registration delay showing an already encoded image.
     const [, url] = await Promise.all([
-      idbPut('images', { id, png: bytes, mime, location: location || {}, asset_only: true }),
+      idbPut('images', { id, png: bytes, mime, location: location || {}, asset_only: true }, { inlayData }),
       preview,
     ]);
     span.end({ message: id, bytes: bytes.byteLength, src_bytes: png.byteLength, mime, has_url: Boolean(url), focus: true });
     return url;
   }
-  await idbPut('images', { id, png: bytes, mime, location: location || {}, asset_only: true });
+  await idbPut('images', { id, png: bytes, mime, location: location || {}, asset_only: true }, { inlayData });
   if (options.warmUrl === false) {
     span.end({message:id,bytes:bytes.byteLength,mime,has_url:false,asset_only:true});
     return '';

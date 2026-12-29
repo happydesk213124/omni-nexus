@@ -29,6 +29,8 @@ import {
 } from '../domain/gallery/shot-assets';
 import { botStore } from './bot-store';
 import { loadFolderData } from './folder-data';
+import { encodeInlayTags } from '../domain/nai-meta/inlay-tags';
+import type { GenerationImageData } from '../domain/nai-meta/generation-data';
 
 type CreateInlay = (data: Uint8Array | string, options?: { name?: string }) => Promise<string | null>;
 type ReadInlay = (id: string) => Promise<unknown>;
@@ -201,10 +203,16 @@ export async function putInlayShot(
   bytes: BytesLike,
   sessionId: string,
   castIds?: readonly unknown[],
+  data?: GenerationImageData,
 ): Promise<{ path: string; name: string } | null> {
   if (!botId || !await pictureStoreIsInlay()) return null;
   const session = sanitizeSessionId(sessionId);
-  const inlay = await createInlay(bytes, shotAssetName(shotId, 'webp', session, castIds), inlaySaveLimit.ms);
+  let copy = bytes;
+  if (data) {
+    try { copy = await encodeInlayTags(bytes,data); }
+    catch { dbg('shot.inlay.tags', {id:shotId,message:'태그를 넣지 못해 원본으로 저장해요.'}, 'warn'); }
+  }
+  const inlay = await createInlay(copy, shotAssetName(shotId, 'webp', session, castIds), inlaySaveLimit.ms);
   if (!inlay) return null;
   // Not read back: Risu answers with an id only once the picture is in its storage (it throws when it could not
   // decode or keep it, and that is the '' above). Reading it back brought the whole picture over again as a data URL,

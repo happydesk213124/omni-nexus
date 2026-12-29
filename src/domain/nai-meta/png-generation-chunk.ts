@@ -29,11 +29,18 @@ export function pngChunks(bytes: Uint8Array): Array<{ name: string; start: numbe
   return result;
 }
 export function writePngGenerationChunk(src: Uint8Array, body: Uint8Array): Uint8Array {
+  return insertPngChunk(src, PNG_GENERATION_CHUNK, body);
+}
+/** A freshly encoded inlay PNG has no text chunks. Risu can retain tEXt across format changes. */
+export function writeInlayText(src: Uint8Array, key: string, value: string): Uint8Array {
+  return insertPngChunk(src, 'tEXt', new TextEncoder().encode(key + '\0' + value));
+}
+function insertPngChunk(src: Uint8Array, name: string, body: Uint8Array): Uint8Array {
   const keep = pngChunks(src).filter(c => c.name !== PNG_GENERATION_CHUNK);
   const chunk = new Uint8Array(body.length + 12);
   const view = new DataView(chunk.buffer);
   view.setUint32(0, body.length);
-  chunk.set(new TextEncoder().encode(PNG_GENERATION_CHUNK), 4);
+  chunk.set(new TextEncoder().encode(name), 4);
   chunk.set(body, 8);
   view.setUint32(chunk.length - 4, pngCrc(chunk.subarray(4, chunk.length - 4)));
   const out = new Uint8Array(8 + keep.reduce((n, c) => n + c.end - c.start, 0) + chunk.length);

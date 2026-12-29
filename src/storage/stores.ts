@@ -1144,6 +1144,7 @@ export async function imageMeta(id: string): Promise<ImageMeta | undefined> {
 }
 
 export interface PutOptions {
+  inlayData?: import('../domain/nai-meta/generation-data').GenerationImageData;
   /** When false the containing store snapshot is not scheduled for a write. */
   persist?: boolean;
 }
@@ -1200,7 +1201,7 @@ export async function idbPut(store: StoreName, value: Record<string, unknown>, o
             ? 'risu_'+sessionIdHash(owner!.id+'|'+String(row.location.chat_id))
             : String(row.location?.session_id || '');
           const saved = await putShotAsset(k, png, assetSession, owner!,
-            Array.isArray(row.location.cast_ids) ? row.location.cast_ids : undefined);
+            Array.isArray(row.location.cast_ids) ? row.location.cast_ids : undefined, opts.inlayData);
           if (saved?.path) {
             row.asset_path = saved.path;
             row.asset_name = saved.name;

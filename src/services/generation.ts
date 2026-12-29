@@ -818,7 +818,12 @@ export async function generateImage(
         generatedAt: Date.now() }) }) },
     );
     const recipe = comfyRecipe(comfySeed);
-    if (phone) Object.assign(recipe, phone, { cfg_rescale: 0, scheduler: '' });
+    // A phone flow can own its scheduler. Empty strings make the saved shot
+    // unreadable by the tag editor even when all the tags survived.
+    if (phone) Object.assign(recipe, phone, {
+      cfg_rescale: 0, sampler: phone.sampler || 'auto', scheduler: phone.sampler || 'auto',
+      characters: characters.map(c => ({ ...c, uc:c.uc ?? '', center_x:c.center_x ?? 0.5, center_y:c.center_y ?? 0.5 })),
+    });
     return { bytes: comfyBytes, seed: comfySeed, recipe };
   }
   const routePreset = plan.preset ?? null;

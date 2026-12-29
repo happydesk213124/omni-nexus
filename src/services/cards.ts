@@ -823,7 +823,11 @@ async function createRerollRevision(
     content_hash: cleanText(prevLoc.content_hash || '', 128),
     assistant_preview: cleanText(prevLoc.assistant_preview || meta.assistant_preview || '', ASSISTANT_PREVIEW_LIMIT),
   };
-  await publishImage(newId, bytes, location, { qualityPercent: getConfig().card.image_webp_quality, original: keepsOriginalPng(), ensureData: comfyOriginal(), webpPreview: previewsWebp(), withoutData: omitsImageData(), recipe:recipe || replayRequest,characters:replayCast,generatedAt:Date.now()});
+  await publishImage(newId, bytes, location, {
+    qualityPercent: getConfig().card.image_webp_quality, original: keepsOriginalPng(), ensureData: comfyOriginal(),
+    inlayMetadata: getConfig().card.image_webp_metadata === true,
+    webpPreview: previewsWebp(), withoutData: omitsImageData(), recipe:recipe || replayRequest,characters:replayCast,generatedAt:Date.now(),
+  });
 
   const genMeta = cardMetaFromLocation({ ...meta, ...genMetaExtra }, location, bytes.byteLength);
   // The old card's y position lives under three historical key names; drop all

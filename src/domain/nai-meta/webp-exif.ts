@@ -76,7 +76,7 @@ export function parseExifTags(exif: Uint8Array): Record<string, string> {
   const u32 = (o: number): number => (le ? view.getUint32(o, true) : view.getUint32(o, false));
 
   const ifd0 = u32(4);
-  const readIfd = (offset: number): void => {
+  const readIfd = (offset: number, root = false): void => {
     if (offset + 2 > tiff.length) return;
     const count = u16(offset);
     for (let i = 0; i < count; i += 1) {
@@ -85,6 +85,11 @@ export function parseExifTags(exif: Uint8Array): Record<string, string> {
       const tag = u16(entry);
       const type = u16(entry + 2);
       const num = u32(entry + 4);
+      // Risu writes UserComment into the EXIF sub-IFD. Follow only one level.
+      if (root && tag === 0x8769 && type === 4 && num === 1) {
+        readIfd(u32(entry + 8));
+        continue;
+      }
       let valueOffset = entry + 8;
       const typeSize = type === 2 ? 1 : type === 7 ? 1 : type === 3 ? 2 : type === 4 ? 4 : 1;
       const byteLen = num * typeSize;
@@ -105,7 +110,7 @@ export function parseExifTags(exif: Uint8Array): Record<string, string> {
     }
   };
 
-  readIfd(ifd0);
+  readIfd(ifd0, true);
   return out;
 }
 
