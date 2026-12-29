@@ -156,7 +156,7 @@ async function setup(page, width = 1000, cacheGallery = true, runtimeSource = ru
     };
     globalThis.__INLAY_NATIVE__ = {resolveImageUrl:c=>'data:image/png;base64,'+c.id,ensureImageUrl:async id=>'data:image/png;base64,'+id};
     t._nxInspectOpener = async (...args) => calls.push(['full',...args]);
-    const k = {getChatFromIndex:async()=>{stats.chatReads=(stats.chatReads||0)+1;return structuredClone(window.fixture?.chat ?? null);},createMutationObserver:async fn=>{const observer=new MutationObserver(fn);return {observe:async(node,opts)=>observer.observe(node.n,opts),disconnect:async()=>observer.disconnect()};}};
+    const k = {showContainer:async()=>{stats.container=true;},hideContainer:async()=>{stats.container=false;},getChatFromIndex:async()=>{stats.chatReads=(stats.chatReads||0)+1;return structuredClone(window.fixture?.chat ?? null);},createMutationObserver:async fn=>{const observer=new MutationObserver(fn);return {observe:async(node,opts)=>observer.observe(node.n,opts),disconnect:async()=>observer.disconnect()};}};
     const deps = {omniFavoriteIds:async()=>(window.favs||=new Set()),omniToggleFavorite:async id=>{const all=(window.favs||=new Set());if(all.has(id))all.delete(id);else all.add(id);calls.push(['fav',id]);},formatViewerJob:job=>job?{busy:job.state!=='done',stage:job.stage,shot:job.shot}:null,omniScope:{pending:null},omniPerf:{released:0,viewerPasses:0},omniReadScope:async()=>scope,t,H,k,pe:async patch=>{await new Promise(r=>setTimeout(r,10));Object.assign(t.backendSettings.card,patch.card);calls.push(['save',patch]);},ue:async()=>doc,Z:async()=>scope,ce:async sid=>{stats.galleryLoads++;t.gallery=sid==='s'?cards:[];t._galleryCache={sessionId:sid};},
       Aa:async()=>(opts.geo||{left:10,top:10,w:360,h:560}),loadViewerIconGeo:async()=>({left:10,top:10}),loadViewerMinimized:async()=>false,
       saveViewerMinimized:async v=>calls.push(['collapsed',v]),saveViewerIconGeo:async v=>v,qt:async v=>calls.push(['geo',v]),
@@ -615,6 +615,37 @@ test('floating snapshots refresh when bubble layout changes without a message mu
   assert.equal(await page.evaluate(()=>fixture.stats.chatCopies),0);
   await page.evaluate(()=>fixture.api.dispose());
  }finally{await browser.close();}
+});
+
+test('floating count numbers open a numeric editor, cancel safely and save matching bounds',async()=>{
+  const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
+  try {
+    const page=await browser.newPage();
+    page.setDefaultTimeout(3000);
+    await setup(page,320);
+    await page.evaluate(()=>Object.assign(fixture.t.backendSettings.card,{image_min:3,image_max:7}));
+    await clickAt(page,'[x-nx-float-foldgrid] [x-nx-float-btn="counts"]');
+    const min=page.locator('[x-nx-float-quicknum="min"]'), max=page.locator('[x-nx-float-quicknum="max"]');
+    assert.equal((await min.boundingBox()).y,(await max.boundingBox()).y);
+    await min.click();
+    const number=page.locator('dialog input[inputmode=numeric]');
+    assert.equal(await number.inputValue(),'3');
+    await number.fill('10');
+    await number.press('Enter');
+    await page.waitForFunction(()=>fixture.t.backendSettings.card.image_max===10 && !fixture.stats.container);
+    assert.equal(await min.textContent(),'10');
+    await max.click();
+    await number.fill('0');
+    assert.equal(await page.getByText('적용',{exact:true}).isDisabled(),true);
+    await page.getByText('취소',{exact:true}).click();
+    await page.waitForFunction(()=>!fixture.stats.container);
+    assert.equal(await max.textContent(),'10');
+    await max.click();
+    await number.fill('2');
+    await page.getByText('적용',{exact:true}).click();
+    await page.waitForFunction(()=>fixture.t.backendSettings.card.image_min===2 && !fixture.stats.container);
+    assert.equal(await max.textContent(),'2');
+  } finally { await browser.close(); }
 });
 
 test('설정 opens a card right above the mini bar: it edits saved min/max, moves neither the frame, the picture nor a row, and works with the picture away',async()=>{

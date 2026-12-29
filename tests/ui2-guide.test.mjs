@@ -138,6 +138,23 @@ test('settings practice stays in the shadow UI and never runs a real action',asy
     await loc('[data-og-reset]').click();
     await loc('[data-og-confirm]').click();
     assert.deepEqual(await page.evaluate(()=>[calls,api.V.whenDraw]),[['whenDraw'],'after']);
+    if(await loc('.og-root').count()) await page.keyboard.press('Escape');
+    await loc('#top [data-sw="showSay"]').click();
+    await loc('[data-hint="whenDraw"]').click();
+    assert.equal(await page.locator('#page .say:visible').count(),1);
+    assert.equal(await loc('[data-hint="whenDraw"] .say').isVisible(),true);
+    assert.equal(await page.locator('.og-root').count(),0);
+    await loc('[data-hint="whenDraw"]').click();
+    assert.equal(await page.locator('#page .say:visible').count(),0);
+    const least=loc('[data-edit-step="count"][data-at="0"]');
+    const most=loc('[data-edit-step="count"][data-at="1"]');
+    await least.fill('12'); await least.press('Enter');
+    assert.equal(await most.inputValue(),'12');
+    await most.fill(''); await most.blur();
+    assert.equal(await most.inputValue(),'12');
+    await most.fill('3'); await most.press('Enter');
+    assert.equal(await least.inputValue(),'3');
+    await loc('#top [data-sw="showSay"]').click();
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 });

@@ -9,7 +9,7 @@ export function nightmarePlan(get: (key: string) => unknown = read) {
   const pov = get('card.pov_mode') === true ? Number(get('card.pov_ratio') ?? 100) : 0;
   const patch: Record<string, unknown> = {};
   const rows: string[] = [];
-  function row(label: string, from: string, to: string, key: string, off: string | boolean) {
+  function row(label: string, from: string, to: string, key: string, off: string | boolean | number) {
     const change = from !== to;
     if (change) patch[key] = off;
     rows.push(`<div class="row"><div class="name">${label}</div><div class="ctl">${change ? `<span>${from} →</span><b style="color:var(--accent-text)">${to}</b>` : to}</div></div>`);
@@ -18,6 +18,8 @@ export function nightmarePlan(get: (key: string) => unknown = read) {
   row('그림에 대사 넣기', speech ? '켜기' : '끄기', '끄기', 'card.nai5_speech', false);
   row('만화', comic + '%', '0%', 'card.comic_gen', 'off');
   row('내 시점 (POV)', pov + '%', '0%', 'card.pov_mode', false);
+  const limit = Number(get('card.character_max') ?? 6);
+  row('한 그림에 최대', limit + '명', Math.min(2, limit) + '명', 'card.character_max', 2);
   const count = Object.keys(patch).length;
   const message = count ? `달라지는 ${count}개 설정을 바꿀까요? 다른 그림 모델로 돌아가도 이 설정은 유지돼요.`
     : '이미 추천 설정과 같아요. 바꿀 항목이 없어요.';

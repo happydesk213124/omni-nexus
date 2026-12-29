@@ -214,6 +214,8 @@ h2 { margin: 22px 4px 8px; font-size: var(--f-s); font-weight: 600; color: var(-
 .row.tap:hover { background: var(--panel-2); }
 .name { flex: 1; min-width: 0; }
 .name[data-say] { cursor: help; }
+.name[data-hint] { cursor: pointer; }
+.name[data-hint][aria-expanded="true"] > .say { display:block; }
 .name em { font-style: normal; font-size: var(--f-s); color: var(--mute); margin-left: 6px; }
 .name.blank { display: none; }
 .show-old .name.blank { display: block; }
@@ -298,7 +300,10 @@ textarea.field.tall { field-sizing: content; min-height: 200px; padding-bottom: 
 .step { display: flex; align-items: center; border-radius: var(--r-ctl); background: var(--panel-2); color: var(--text); }
 .step button { width: 34px; height: 36px; font-size: 18px; color: var(--mute); }
 .step output { min-width: 26px; text-align: center; font-variant-numeric: tabular-nums; }
-.step .cache-limit { width: 7ch; padding:0; border:0; background:none; color:inherit; text-align:center; font:inherit; font-variant-numeric:tabular-nums; }
+.step .step-value { width: 4ch; height:36px; }
+.steps .step .step-value { width:22px; font-weight:600; }
+.step .cache-limit { width: 7ch; }
+.step .cache-limit, .step .step-value { padding:0; border:0; background:none; color:inherit; text-align:center; font:inherit; font-variant-numeric:tabular-nums; }
 .sheet .bar.clips { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:7px; }
 .clips .find { min-width:0; }
 .clips .clip-options { grid-column:1/-1; display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
@@ -3968,10 +3973,12 @@ SHEETS.liteHelp = {
   </div>`
 };
 
-let tilePop = '';
+let tilePop = '', openHint = '';
 // Share only the renderers. Practice gets its own state, fixture options and no live hooks.
 function shellViews(V, HOOKS, OPEN, currentSheet, AREAS, SHEETS, practice=false) {
-const helpTarget = row => !practice && guide && V.showSay && row?.n && row.k !== 'info'
+const helpTarget = (row, brief) => !practice && !V.showSay && brief && row.n && !['nav','info'].includes(row.k)
+  ? ` data-hint="${row.id}" role="button" tabindex="0" aria-expanded="${openHint === row.id}"`
+  : !practice && guide && V.showSay && row?.n && row.k !== 'info'
   ? ` data-say="${row.id}" role="button" tabindex="0" aria-haspopup="dialog"` : '';
 const sayOf = row => practice ? "" : row.say ?? SAY[row.n] ?? INFO[row.info]?.sayFor?.(String(V[row.id])) ?? INFO[row.info]?.say ?? guide?.hint(row) ?? '';
 /* A choice with 직접 입력 (`free`): typed when 직접 입력 was just picked, or the value is none of the choices. */
@@ -3981,6 +3988,11 @@ const typedOf = row => !!row.free && (FREE.has(row.id) || (String(V[row.id] ?? '
 /** The tile row whose tiles are up over the sheet ('' none). */
 
 const sw = (id, on, label) => `<button class="sw" role="switch" aria-checked="${!!on}" data-sw="${id}"${label ? ' aria-label="'+esc(label)+'"' : ''}></button>`;
+function stepValue(row, value, at='') {
+  if (practice || (row.id !== 'count' && !['card.character_max','nai.nightmare_steps','nai.nightmare_cfg'].includes(row.key))) return `<output>${value}</output>`;
+  const mode = row.step < 1 ? 'decimal' : 'numeric', label = at === '' ? row.n : (at ? '최대 장수' : '최소 장수');
+  return `<input class="step-value" data-in="step:${row.id}:${at}" data-edit-step="${row.id}" data-at="${at}" aria-label="${esc(label)}" inputmode="${mode}" enterkeyhint="done" autocomplete="off" value="${esc(value)}">`;
+}
 function control(row) {
   const v = V[row.id];
   switch (row.k) {
@@ -4016,11 +4028,11 @@ function control(row) {
     }
     case 'num': {
       const number = row.key === 'tts:cacheMb' && !practice
-        ? `<input class="cache-limit" inputmode="numeric" aria-label="목소리 저장 한도 (MB)" data-in="${row.id}" value="${esc(v)}">` : `<output>${v}</output>`;
+        ? `<input class="cache-limit" inputmode="numeric" aria-label="목소리 저장 한도 (MB)" data-in="${row.id}" value="${esc(v)}">` : stepValue(row,v);
       return `<div class="step"><button data-step="${row.id}" data-by="-1">−</button>${number}<button data-step="${row.id}" data-by="1">+</button></div>${row.unit ? `<span>${row.unit}</span>` : ''}`;
     }
     // The least and the most, each between its own − and + (one − and one + could only widen it).
-    case 'range': { const one = at => `<div class="step"><button data-step="${row.id}" data-at="${at}" data-by="-1" aria-label="${at ? '최대' : '최소'} 줄이기">−</button><output>${v[at]}</output><button data-step="${row.id}" data-at="${at}" data-by="1" aria-label="${at ? '최대' : '최소'} 늘리기">+</button></div>`;
+    case 'range': { const one = at => `<div class="step"><button data-step="${row.id}" data-at="${at}" data-by="-1" aria-label="${at ? '최대' : '최소'} 줄이기">−</button>${stepValue(row,v[at],at)}<button data-step="${row.id}" data-at="${at}" data-by="1" aria-label="${at ? '최대' : '최소'} 늘리기">+</button></div>`;
       return `<div class="steps">${one(0)}<span class="to">~</span>${one(1)}</div><span>${row.unit || ''}</span>`; }
     case 'pct': return `${row.link ? `<button class="btn sm" data-open="${row.link.open}" data-arg="${esc(row.link.arg)}" data-from="${row.link.from}">${esc(row.link.label)}</button>` : ''}<input type="range" min="${row.min ?? 0}" max="${row.max ?? 100}" value="${v}" data-in="${row.id}"><output style="min-width:38px;text-align:right">${v}${row.unit ?? '%'}</output>`;
     case 'text': {
@@ -4090,7 +4102,7 @@ function costumeHtml(row) {
 /* 지금 보내는 것: lines of [go | off | drop, what, why], from the plugin (HOOKS.sent) or the row's own example. */
 function sentHtml(row) {
   const lines = HOOKS.sent?.(row) ?? row.items ?? [], say = sayOf(row);
-  return `<div class="row col sentrow" data-id="${row.id}"><div class="name"${helpTarget(row)}><span>${row.n}</span>${say ? `<span class="say">${say}</span>` : ''}</div>`
+  return `<div class="row col sentrow" data-id="${row.id}"><div class="name"${helpTarget(row, say)}><span>${row.n}</span>${say ? `<span class="say">${say}</span>` : ''}</div>`
     + `<div class="sent">${lines.map(([state, what, why]) => `<div class="it ${state}"><i></i><div><b>${esc(what)}</b><small>${esc(why)}</small></div></div>`).join('')}</div></div>`;
 }
 function chipsHtml(row) {
@@ -4165,7 +4177,7 @@ function rowHtml(row) {
   const wide = (!!under && !swUnder) || !!row.wide || row.k === 'area' || row.k === 'pick' || row.k === 'togs' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 14) || (row.k === 'btn' && row.o.length > 2 && !row.inline);
   const tap = row.k !== 'nav' ? '' : row.go ? ` tap" data-go="${row.go}` : ` tap" data-open="${row.open || ''}" data-arg="${esc(row.arg ?? row.n)}`;
   const kidsOn = row.kids && (row.on ? row.on.includes(String(v)) : (v && v !== '0'));
-  return `<div class="row${wide ? ' col' : ''}${swUnder ? ' swunder' : ''}${row.sub ? ' subrow' : ''}${row.pair ? ' paired' : ''}${row.fill ? ' fill' : ''}${lockOf(row)}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"${helpTarget(row)}><span>${row.n}</span>${row.helpSheet ? `<button type="button" class="mode-help" data-open="${row.helpSheet}" aria-label="기본과 Lite 비교"><span>?</span></button>` : ''}${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${say ? `<span class="say">${say}</span>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}${needOf(row) ? `<span class="old">붙일 때: ${needOf(row)}</span>` : ''}</div>${row.headActs ? `<div class="headacts">${row.headActs.map(([label]) => `<button class="btn sm" data-act="${esc(label)}">${esc(label)}</button>`).join('')}</div>` : ''}${row.pair ? `<label class="pairsw">${row.pair.n.split(' ').slice(-2).join(' ')}${sw(row.pair.id, V[row.pair.id])}</label>` : ''}<div class="ctl">${control(row)}</div>${under ? `<p class="under ${row.tone || ''}">${esc(under)}</p>` : ''}</div>`
+  return `<div class="row${wide ? ' col' : ''}${swUnder ? ' swunder' : ''}${row.sub ? ' subrow' : ''}${row.pair ? ' paired' : ''}${row.fill ? ' fill' : ''}${lockOf(row)}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"${helpTarget(row, say)}><span>${row.n}</span>${row.helpSheet ? `<button type="button" class="mode-help" data-open="${row.helpSheet}" aria-label="기본과 Lite 비교"><span>?</span></button>` : ''}${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${say ? `<span class="say">${say}</span>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}${needOf(row) ? `<span class="old">붙일 때: ${needOf(row)}</span>` : ''}</div>${row.headActs ? `<div class="headacts">${row.headActs.map(([label]) => `<button class="btn sm" data-act="${esc(label)}">${esc(label)}</button>`).join('')}</div>` : ''}${row.pair ? `<label class="pairsw">${row.pair.n.split(' ').slice(-2).join(' ')}${sw(row.pair.id, V[row.pair.id])}</label>` : ''}<div class="ctl">${control(row)}</div>${under ? `<p class="under ${row.tone || ''}">${esc(under)}</p>` : ''}</div>`
     + (kidsOn ? `<div class="kids${fresh === row.id ? ' fresh' : ''}">${row.kids.filter(seen).map(rowHtml).join('')}</div>` : '');
 }
 function advancedRows(sec) {
@@ -4552,7 +4564,7 @@ function draw() {
   if (view.id === 'chat') wake();
   spy();
 }
-function go(id) { guide?.close(); if (sheet) closeLayer('sheet'); overlay = ''; if (id === 'chat') peek(false); view = id === 'home' ? { kind: 'home' } : { kind: 'area', id }; query = ''; if ($('#q')) $('#q').value = ''; draw(); $('#main').scrollTop = 0; }
+function go(id) { openHint = ''; guide?.close(); if (sheet) closeLayer('sheet'); overlay = ''; if (id === 'chat') peek(false); view = id === 'home' ? { kind: 'home' } : { kind: 'area', id }; query = ''; if ($('#q')) $('#q').value = ''; draw(); $('#main').scrollTop = 0; }
 /* A field is saved when the reader leaves it, and the save redraws. Leaving it by pressing a button would replace
    that button between the press and its click, and the click would be lost: a redraw waits for the press to end. */
 let pressing = false, redrawOwed = false, pressTimer = 0;
@@ -4570,7 +4582,7 @@ function redraw() {
   if (typing) {
     const again = $(`${typing.inSheet ? '#sheet' : '#page'} [data-in="${CSS.escape(typing.id)}"]:not(select)`);
     // The same box (paint kept it) is left alone: writing its own words back into it would end the syllable all the same.
-    if (again) { V[typing.id] = typing.value; if (again !== on) { again.value = typing.value; again.focus(); try { again.setSelectionRange(typing.from, typing.to); } catch { /* a slider has no caret */ } } }
+    if (again) { if (!again.dataset.editStep) V[typing.id] = typing.value; if (again !== on) { again.value = typing.value; again.focus(); try { again.setSelectionRange(typing.from, typing.to); } catch { /* a slider has no caret */ } } }
   }
 }
 /* a tap on the floating picture shows its buttons for a few seconds */
@@ -4688,6 +4700,17 @@ function demoHtml(d) {
 /* `stay`: a step of something long (a file being read in). It is kept on show until the next toast takes its place. */
 function toast(text, stay) { const el = $('#toast'); el.textContent = text; el.classList.add('on'); clearTimeout(toast.t); if (!stay) toast.t = setTimeout(() => el.classList.remove('on'), 1400); }
 
+function setStepValue(row, at, value) {
+  const range = row.k === 'range';
+  const next = Math.min(row.max ?? (range ? 99 : 99999), Math.max(row.min ?? (range ? 1 : 0), Math.round(value * 100) / 100));
+  if (range) {
+    const pair = [...V[row.id]];
+    pair[at] = next;
+    if (pair[0] > pair[1]) pair[1 - at] = next;
+    V[row.id] = pair;
+  } else V[row.id] = next;
+  HOOKS.changed?.(row.id, V[row.id]);
+}
 document.addEventListener('click', event => {
   if (skipClick) { skipClick = false; return; }
   // A search box's ×: empty, as if every letter had been taken back (the list or the search follows its input).
@@ -4695,7 +4718,13 @@ document.addEventListener('click', event => {
   const hit = sel => event.target.closest(sel);
   let el;
   if (guide && V.showSay && hit('[data-og-start]')) { guide.start(guideTab()); return; }
-  if (hit('[data-sw="showSay"],[data-act="설정 닫기"]')) guide?.close();
+  if (hit('[data-sw="showSay"],[data-act="설정 닫기"]')) { openHint = ''; guide?.close(); }
+  if (!V.showSay && (el = hit('[data-hint]')) && !hit('button,select,textarea,input,a')) {
+    openHint = openHint === el.dataset.hint ? '' : el.dataset.hint;
+    for (const label of document.querySelectorAll('[data-hint][aria-expanded="true"]')) label.setAttribute('aria-expanded','false');
+    el.setAttribute('aria-expanded', String(!!openHint));
+    return;
+  }
   if (guide && V.showSay && (el = hit('[data-say]')) && !hit('button,select,textarea,input,a')) {
     const row = R[el.dataset.say];
     if (row) {
@@ -4764,9 +4793,7 @@ document.addEventListener('click', event => {
   if ((el = hit('[data-set]'))) { if (el.closest('.tilepop')) tilePop = ''; V[el.dataset.set] = el.dataset.val; fresh = el.dataset.set; HOOKS.changed?.(el.dataset.set, V[el.dataset.set]); redraw(); return; }
   if ((el = hit('[data-step]'))) {
     const row = R[el.dataset.step], by = Number(el.dataset.by) * (row.step || 1);
-    if (row.k === 'range') { const pair = [...V[row.id]]; pair[el.dataset.at] = Math.min(row.max ?? 99, Math.max(row.min ?? 1, pair[el.dataset.at] + by)); if (pair[0] > pair[1]) pair[el.dataset.at === '0' ? 1 : 0] = pair[el.dataset.at]; V[row.id] = pair; }
-    else V[row.id] = Math.min(row.max ?? 99999, Math.max(row.min ?? 0, Math.round((Number(V[row.id]) + by) * 100) / 100));
-    HOOKS.changed?.(row.id, V[row.id]);
+    setStepValue(row, el.dataset.at, Number(row.k === 'range' ? V[row.id][el.dataset.at] : V[row.id]) + by);
     redraw(); return;
   }
   if ((el = hit('[data-adv]'))) { OPEN.has(el.dataset.adv) ? OPEN.delete(el.dataset.adv) : OPEN.add(el.dataset.adv); fresh = el.dataset.adv; redraw(); return; }
@@ -4836,6 +4863,12 @@ document.addEventListener('click', event => {
 document.addEventListener('input', event => {
   const el = event.target;
   if (el.id === 'q') { query = el.value.trim(); if (!query && view.kind === 'home') paintHome($('#page')); else $('#page').innerHTML = query ? searchHtml() : areaHtml(view.id); return; }
+  if (el.dataset.editStep) {
+    const decimal = el.inputMode === 'decimal';
+    const raw = el.value.replace(',', '.');
+    if (decimal && el.value !== raw) el.value = raw;
+    return;
+  }
   const id = el.dataset.in; if (!id) return;
   // 직접 입력 picked: nothing is saved yet, a box opens under the choice for the tags (saved when it is left).
   if (el.tagName === 'SELECT' && R[id]?.free) {
@@ -4869,9 +4902,31 @@ document.addEventListener('drop', event => {
   if (HOOKS.image?.(spot.dataset.drop, files) !== true) toast('여기에는 그림을 놓을 수 없어요');
 });
 // text and sliders are saved when the reader lets go, not on every keystroke
-document.addEventListener('change', event => { const el = event.target, id = el.dataset?.in; if (id && el.tagName !== 'SELECT') HOOKS.changed?.(id, el.value); });
+document.addEventListener('focusin', event => { if (event.target.dataset?.editStep) event.target.select(); });
+document.addEventListener('change', event => {
+  const el = event.target, id = el.dataset?.in;
+  if (el.dataset?.editStep) {
+    const row = R[el.dataset.editStep], at = el.dataset.at, value = Number(el.value);
+    const valid = row.step < 1 ? /^(?:\d+\.?\d*|\.\d+)$/.test(el.value) : /^\d+$/.test(el.value);
+    if (valid && Number.isFinite(value)) setStepValue(row, at, row.step < 1 ? Math.round(value * 10) / 10 : value);
+    // Keep the next +/- button mounted when leaving the number by pressing it.
+    for (const input of el.closest('.ctl').querySelectorAll('[data-edit-step]')) {
+      input.value = row.k === 'range' ? V[row.id][input.dataset.at] : V[row.id];
+    }
+    return;
+  }
+  if (id && el.tagName !== 'SELECT') HOOKS.changed?.(id, el.value);
+});
 document.addEventListener('keydown', event => {
-  if (event.target?.dataset?.say && ['Enter',' '].includes(event.key)) {
+  if (event.target?.dataset?.editStep && ['Enter','Escape'].includes(event.key)) {
+    event.preventDefault(); event.stopPropagation();
+    if (event.key === 'Escape') {
+      const el = event.target, row = R[el.dataset.editStep];
+      el.value = row.k === 'range' ? V[row.id][el.dataset.at] : V[row.id];
+    }
+    event.target.blur(); return;
+  }
+  if ((event.target?.dataset?.say || event.target?.dataset?.hint) && ['Enter',' '].includes(event.key)) {
     event.preventDefault(); event.target.click(); return;
   }
   // A tag box is one line of tags that wraps: Enter saves it (as leaving it does) instead of breaking the line.

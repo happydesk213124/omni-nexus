@@ -35,7 +35,7 @@ type Actions = {
 };
 
 /** 그림 중 만화 and 내 시점 (POV): a share of a reply's pictures, as 2.0's settings show them. */
-const SHARES: [number, string][] = [[0, '끔'], [25, '25%'], [50, '50%'], [75, '75%'], [100, '100%']];
+const SHARES: [number, string][] = [[0, '끔'], [25, '25%'], [50, '50%'], [75, '75%'], [100, '전부']];
 /** Tiles shown before 더 보기: a long list is a few rows, not a wall. */
 const FIRST = 12;
 const esc = (text: unknown): string => String(text ?? '').replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char] || char));
@@ -43,7 +43,7 @@ const actions = (): Actions | undefined => Reflect.get(globalThis, '__OMNI_SETTI
 const LABEL = 'font-size:11px;color:var(--nx-mute);margin:8px 2px 5px';
 const GRID = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px';
 const chip = (act: string, label: string, on = false, grow = false): string =>
-  `<button type="button" data-dk="${esc(act)}" style="${grow ? 'flex:1 1 0;' : ''}min-height:32px;padding:0 10px;border:0;border-radius:10px;font:600 12px/1 system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;cursor:pointer;background:${on ? 'var(--nx-accent-soft)' : 'var(--nx-panel2)'};color:${on ? 'var(--nx-accent-text)' : 'var(--nx-text)'}">${esc(label)}</button>`;
+  `<button type="button" data-dk="${esc(act)}" style="${grow ? 'flex:1 1 0;min-width:0;' : ''}min-height:32px;padding:0 ${/^(comic|pov):/.test(act) ? 2 : 10}px;border:0;border-radius:10px;font:600 12px/1 system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;cursor:pointer;background:${on ? 'var(--nx-accent-soft)' : 'var(--nx-panel2)'};color:${on ? 'var(--nx-accent-text)' : 'var(--nx-text)'}">${esc(label)}</button>`;
 /** A picture tile, as the 1.x session note's tiles: the picture fills it, the name sits on a shade at its foot. */
 function tile(act: string, picture: string, label: string, on: boolean, tall: boolean, badge = '', word = ''): string {
   const face = picture

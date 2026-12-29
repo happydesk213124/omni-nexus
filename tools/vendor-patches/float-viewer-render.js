@@ -168,7 +168,7 @@ async function nxFloatRender() {
 
 // A card: 대사 and 음악 are painted by the sound side into its slot (src/tts-ui/host-viewer.ts), 설정 is the deck's own
 // (how many pictures a reply gets, 스타일, 노트).
-const NX_FLOAT_QUICK_KINDS = ['min-down', 'min-up', 'max-down', 'max-up', 'preset', 'note'];
+const NX_FLOAT_QUICK_KINDS = ['min-edit', 'max-edit', 'min-down', 'min-up', 'max-down', 'max-up', 'preset', 'note'];
 let nxFloatCard = '', nxFloatCardNode = null, nxFloatSoundSlot = null, nxFloatQuick = null, nxFloatQuickRange = null, nxFloatPanel = null, nxFloatQuickMin = null, nxFloatQuickMax = null;
 let nxFloatCardBounds = null, nxFloatCardKey = '', nxFloatCardRev = 0, nxFloatCountWrites = Promise.resolve();
 // A list of the plugin's (인물, or 설정's style picker: src/image-ui/deck-cards.ts) is a popup over the card's own row.
@@ -186,10 +186,56 @@ async function nxFloatOpenCard(kind) {
   try { globalThis.__OMNI_SOUND_DECK__?.open?.(nxFloatCard); } catch {}
   await nxFloatApply();
 }
-async function nxFloatChangeCount(kind) {
+// Risu's chat elements don't expose input.value. Use the plugin document only while editing.
+let nxFloatCountDialog = null;
+async function nxFloatEditCount(kind) {
+  if (nxFloatCountDialog || t.uiOpen) return;
+  const card = t.backendSettings?.card || {}, min = kind === 'min-edit';
+  const current = Number((min ? card.image_min : card.image_max) || card.image_min || 1);
+  const dialog = document.createElement('dialog');
+  nxFloatCountDialog = dialog;
+  dialog.style.cssText = nxFloatTheme() + 'width:min(290px,90vw);box-sizing:border-box;margin:auto;border:1px solid var(--nx-line);border-radius:18px;padding:16px;background:var(--nx-panel);color:var(--nx-text);font:14px/1.5 system-ui,sans-serif';
+  dialog.innerHTML = `<form method="dialog">
+    <label style="display:block;font-weight:600">한 답장에 그릴 ${min ? '최소' : '최대'} 장수
+      <input autofocus required type="text" inputmode="numeric" pattern="[1-9][0-9]?" enterkeyhint="done" placeholder="1~99" autocomplete="off"
+        style="box-sizing:border-box;display:block;width:100%;height:44px;margin:12px 0;padding:0 12px;border-radius:12px;background:var(--nx-panel2);color:inherit;border:1px solid var(--nx-line);font:16px system-ui;outline-color:var(--nx-accent)">
+    </label><div style="display:flex;gap:6px"><button type="button">취소</button><button value="apply">적용</button></div>
+  </form>`;
+  const field = dialog.querySelector('input'), [cancel, apply] = dialog.querySelectorAll('button');
+  field.value = String(current);
+  const validate = () => { apply.disabled = !field.validity.valid; apply.style.opacity = apply.disabled ? '0.45' : ''; };
+  field.oninput = validate;
+  cancel.style.cssText = apply.style.cssText = 'flex:1;border:0;border-radius:12px;height:38px;cursor:pointer;background:var(--nx-panel2);color:var(--nx-text);font:inherit';
+  apply.style.background = 'var(--nx-accent)';
+  apply.style.color = 'var(--nx-accent-ink)';
+  cancel.onclick = () => dialog.close();
+  const shell = document.getElementById('nx-shell'), visibility = shell?.style.visibility;
+  dialog.onclose = async () => {
+    if (nxFloatCountDialog !== dialog) return;
+    const value = Number(field.value);
+    dialog.remove();
+    nxFloatCountDialog = null;
+    if (shell) shell.style.visibility = visibility;
+    if (!t.uiOpen && !globalThis.__OMNI_TTS_SETTINGS_OPEN__?.()) {
+      try { await k.hideContainer?.(); } catch { /* already hidden */ }
+    }
+    if (dialog.returnValue === 'apply' && value !== current && nxFloatRoot) {
+      try { await nxFloatChangeCount(kind, value); } catch (error) { console.warn('장수 저장 실패',error); }
+    }
+  };
+  document.body.append(dialog);
+  try {
+    if (shell) shell.style.visibility = 'hidden';
+    await k.showContainer('fullscreen');
+    if (!nxFloatRoot || t.uiOpen) { await dialog.onclose(); return; }
+    dialog.showModal();
+    field.select();
+  } catch (error) { await dialog.onclose(); throw error; }
+}
+async function nxFloatChangeCount(kind, value) {
   // Each click reads the settings returned by the previous save, so fast
   // repeated clicks accumulate rather than writing the same value twice.
-  nxFloatCountWrites = nxFloatCountWrites.catch(()=>{}).then(()=>omniChangeCount(kind));
+  nxFloatCountWrites = nxFloatCountWrites.catch(()=>{}).then(()=>omniChangeCount(kind, value));
   await nxFloatCountWrites;
   await nxFloatApply();
 }

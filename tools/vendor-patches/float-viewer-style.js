@@ -58,16 +58,17 @@ const NX_FLOAT_CSS = `
 [x-nx-float] [x-nx-float-active="true"]{color:var(--nx-accent-text) !important;background:var(--nx-accent-soft) !important;}
 /* a card: what a deck button opens, laid right above the mini bar so the rows stay where they are */
 [x-nx-float-card]{background:var(--nx-panel);color:var(--nx-text);border:1px solid var(--nx-line);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;font-size:12px;}
-[x-nx-float-quick]{padding:10px;gap:6px;flex-wrap:wrap;align-items:center;justify-content:center;}
-[x-nx-float-quick] button{min-width:36px;min-height:36px;padding:0 8px;border-radius:12px;background:var(--nx-panel2);color:var(--nx-text);font-size:18px;line-height:1;}
-[x-nx-float-quick] button:is([x-nx-float-btn="preset"],[x-nx-float-btn="note"]){flex:1 1 40%;min-height:40px;font-size:12px;font-weight:600;}
+[x-nx-float-quick]{padding:10px 6px;gap:5px 0;flex-wrap:wrap;align-items:center;justify-content:center;}
+[x-nx-float-quick] button{width:30px;min-height:36px;padding:0;border-radius:12px 0 0 12px;background:var(--nx-panel2);color:var(--nx-mute);font-size:18px;line-height:1;}
+[x-nx-float-quick] button:is([x-nx-float-btn="preset"],[x-nx-float-btn="note"]){flex:1 1 40%;margin:0 3px;color:var(--nx-text);border-radius:12px;min-height:40px;font-size:12px;font-weight:600;}
 [x-nx-float-quick] [x-omni-count-value]{display:none;}
-[x-nx-float-quicktag]{color:var(--nx-mute);font-size:15px;padding:0 8px;}
+[x-nx-float-quicktag]{color:var(--nx-mute);font-size:13px;padding:0 4px;}
 [x-nx-float-quicklabel]{order:0;}
 [x-nx-float-btn="min-down"]{order:2;}[x-nx-float-quicknum="min"]{order:3;}[x-nx-float-btn="min-up"]{order:4;}
 [x-nx-float-quicktag="to"]{order:5;}[x-nx-float-btn="max-down"]{order:6;}[x-nx-float-quicknum="max"]{order:7;}[x-nx-float-btn="max-up"]{order:8;}
 [x-nx-float-quick] button:is([x-nx-float-btn="preset"],[x-nx-float-btn="note"]){order:9;}
-[x-nx-float-quicknum]{min-width:24px;text-align:center;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;}
+[x-nx-float-quick] button[x-nx-float-btn$="-up"]{border-radius:0 12px 12px 0;}
+[x-nx-float-quick] button[x-nx-float-quicknum]{width:22px;border-radius:0;color:var(--nx-text);text-align:center;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;}
 /* With the plugin's panel under it, 스타일 and 노트 are the panel's (a style is picked right there). */
 [x-nx-float-cards="1"] [x-nx-float-quick] button:is([x-nx-float-btn="preset"],[x-nx-float-btn="note"]){display:none;}
 [x-nx-float-panel]{padding:2px 10px 10px;}

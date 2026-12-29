@@ -303,15 +303,20 @@ async function omniToggleCounts(footer,key) {
   await footer.appendChild(panel);
 }
 let omniCountWrites=Promise.resolve();
-function omniChangeCount(kind) {
-  const pending=omniCountWrites.catch(()=>{}).then(()=>omniWriteCount(kind));omniCountWrites=pending;return pending;
+function omniChangeCount(kind, value) {
+  const pending=omniCountWrites.catch(()=>{}).then(()=>omniWriteCount(kind, value));omniCountWrites=pending;return pending;
 }
-async function omniWriteCount(kind) {
+async function omniWriteCount(kind, value) {
   const card=t.backendSettings?.card || {}, [name,direction]=kind.split('-');
   const min=Number(card.image_min || 1),max=Number(card.image_max || min);
-  const next=Number(card['image_'+name] || 1)+(direction==='up'?1:-1);
-  if(next<1 || !Number.isInteger(next) || (name==='min'?next>max:next<min))return;
-  await pe({card:{['image_'+name]:next}});
+  const next=value ?? (Number(card['image_'+name] || 1)+(direction==='up'?1:-1));
+  if(!Number.isInteger(next) || next<1 || next>99)return;
+  const patch={['image_'+name]:next};
+  if(name==='min'?next>max:next<min){
+    if(value==null)return;
+    patch[name==='min'?'image_max':'image_min']=next;
+  }
+  await pe({card:patch});
   await omniRefreshCountLabels();
 }
 
