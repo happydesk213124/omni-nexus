@@ -35,7 +35,8 @@ const configListeners = new Set<() => void>();
 
 export function setConfig(next: Settings): void {
   config = next;
-  syncPhoneCatalog(next.nai);
+  // Card-only settings carry no connection change. Leave the saved catalog alone.
+  if (next.nai) syncPhoneCatalog(next.nai);
   setRunMode(runMode(next.card));
   for (const fn of [...configListeners]) {
     try { fn(); } catch { /* one listener failing never stops the others */ }
