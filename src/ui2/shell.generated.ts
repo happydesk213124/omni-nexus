@@ -2112,10 +2112,11 @@ SHEETS.nightmare = { name: '연결 › Nightmare', title: () => 'Nightmare', sub
   ] },
   { t: '그림', rows: [
     { id: 'nmFlow', n: '플로우', k: 'sel', v: 'auto', o: [['auto','알아서'],['current','현재 캔버스'],['txt2img','기본 txt2img'],['swap_t2i','Swap txt2img'],['custom','직접 입력']], say: '알아서는 모델에 맞춰 참고 그림을 연결해요. 앱에서 쓰던 LoRA와 후처리를 유지하려면 현재 캔버스나 저장한 플로우를 고르세요. 기본 txt2img는 태그만 써요. 직접 입력에서는 Nightmare 앱에서 내보낸 파일을 열어요.', on:['custom'], kids: [
-      { n: '플로우 파일', k: 'btn', wide: true, headActs: [['도움말']], o: [['파일에서 불러오기'], ['Omni용으로 바꾸기', 'pri']], say: '그림 태그와 시드가 들어갈 자리를 표시해요. 프롬프트가 여러 개면 보조 모델이 연결 구조만 보고 골라요. 변환 후 되돌릴 수 있어요.' },
+      { n: '플로우 파일', k: 'btn', wide: true, headActs: [['도움말']], o: [['파일에서 불러오기'], ['Omni용으로 바꾸기', 'pri']], say: '그림 태그와 시드가 들어갈 자리를 표시해요. 그릴 칸이 여러 개면 Risu 보조 모델에 연결 구조만 보내요. 호출 비용이 들 수 있어요. 변환 후 되돌릴 수 있어요.' },
       { n: '플로우 내용', k: 'area', v: '', ph: 'Nightmare 플로우 JSON' },
     ] },
-    { n: '모델', k: 'sel', v: '', o: [['', '앱 기본값']], say: '앱에 설치한 모델을 골라요. 캔버스와 저장한 플로우에서 모델을 바꾸면 앱이 생성값도 새 모델에 맞춰요.' },
+    { id: 'nmOutput', n: '가져올 그림', k: 'sel', v: '', o: [['', '알아서']], when: ['nmHasOutputs',['1']], say: '한 그림을 보정했다면 완성본을 가져와요. 서로 다른 그림이 있으면 출력 이름을 고르세요. 앱에서 바꾼 목록은 연결 확인으로 갱신해요.' },
+    { n: '모델', k: 'sel', v: '', o: [['', '앱 기본값']], say: '앱에 설치한 모델을 골라요. 여러 단계의 모델은 플로우 설정 그대로 두고 앱에서 바꿔 주세요.' },
     { n: '샘플러', k: 'sel', v: '', o: [['', '앱 기본값']], say: '모델에서 지원하지 않으면 앱 기본값을 써요.' },
     { n: '옴니 참고 그림', k: 'sw', v: true, note: '모델 연결 전', say: '닮게 그리기에서 고른 인물 사진을 먼저 써요. 인물 사진이 없으면 지원 모델에서 Vibe 그림을 써요. Anima는 인물 최대 2장이나 그림체 1장, MOSS는 인물 1장, IP-Adapter는 인물이나 그림체 1장을 참고해요. 직접 고른 플로우는 참고 칸에 사진을 연결해 두세요. 끄면 앱의 사진을 유지해요. MOSS는 인물 좌표를, 다른 모델은 위치를 설명하는 태그를 받아요.' },
     { n: '해상도 자동 조절', k: 'sw', v: true, say: '옴니의 그림 비율을 모델이 그릴 수 있는 크기에 맞춰요. 끄면 앱이나 플로우의 크기를 써요.' },
@@ -3442,6 +3443,7 @@ const BIND = [
   ['@nai/모델/Variety+', 'nai.variety_plus', {}], ['@nai/모델/품질 태그 붙이기', 'nai.apply_quality_tags', {}], ['@nai/모델/SDXL식 강조', 'nai.sdxl_emphasis', {}],
   ['@nai/모델/이름', 'nai.provider', {}], ['@nai/모델/주소', 'nai.request_url', {}],
   ['@nightmare/연결/주소', 'nai.nightmare_url', {}], ['@nightmare/연결/API 토큰', 'nai.nightmare_api_key', { special: 'key' }],
+  ['@nightmare/그림/가져올 그림', 'nai.nightmare_output', {}],
   ['@nightmare/그림/플로우>플로우 내용', 'nai.nightmare_workflow_json', {}],
   ['@nightmare/그림/플로우', 'nai.nightmare_flow', {}], ['@nightmare/그림/옴니 참고 그림', 'nai.nightmare_references', {}],
   ['@nightmare/그림/해상도 자동 조절', 'nai.nightmare_auto_size', {}],

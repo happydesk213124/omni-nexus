@@ -280,12 +280,15 @@ test('Nightmare model can only pick an existing prompt and sees no private input
     {type:'core.image',id:'pic',params:{uri:'file:///private-file',drawing:'private-drawing'}}]};
   const queries = [];
   const prev = risuai.runLLMModel;
+  const llm = api.getConfig().llm, source = llm.source;
   try {
-    api.getConfig().llm.source='aux';
+    llm.source='main';
     risuai.runLLMModel=async q=>{queries.push(q);return {type:'success',result:'{"choice":1,"edits":[["g","model","inject"]]}'};};
     const text = JSON.stringify(flow);
     const result = await api.convertNightmareForOmni(text);
     assert.equal(queries.length,1);
+    assert.equal(queries[0].mode,'otherAx');
+    assert.equal(llm.source,'main');
     assert.doesNotMatch(JSON.stringify(queries),/private-|secret /);
     const nodes = JSON.parse(result.text).nodes;
     assert.equal(nodes[0].params.prompt,'secret one');
@@ -295,5 +298,83 @@ test('Nightmare model can only pick an existing prompt and sees no private input
     assert.equal(queries.length,1);
     risuai.runLLMModel=async()=>({type:'success',result:'{"choice":44}'});
     await assert.rejects(api.convertNightmareForOmni(text),/원본/);
-  } finally { risuai.runLLMModel=prev; }
+  } finally { risuai.runLLMModel=prev; llm.source=source; }
+});
+
+test('Nightmare preserves inline LoRA on conversion and uses the selected branch and final output', async () => {
+  const nodes = [
+    {id:'unused',type:'core.prompt',params:{prompt:'ignore'}},
+    {id:'other',type:'animadit.sample',inputs:{prompt:'unused'},params:{model:'anima'}},
+    {id:'start',type:'core.prompt',params:{prompt:'old shot, <lora:cat:0.55> <lyco:style>'}},
+    {id:'a',type:'core.image',params:{uri:'old'}},
+    {id:'b',type:'core.image',params:{uri:'old2',drawing:'oldmask'}},
+    {id:'gen',type:'animadit.sample',inputs:{prompt:'start',reference:'a',reference_2:'b'},params:{model:'anima'}},
+    {id:'first',type:'core.output',inputs:{media:'gen:image'}},
+    {id:'up',type:'image.upscale',inputs:{image:'gen:image'}},
+    {id:'finished',type:'core.output',inputs:{media:'up'}},
+  ];
+  const posts=[], downloaded=[];
+  let active='anima', reads=0;
+  const models=[{id:'anima',family:'ANIMA_DIT',dit:true},{id:'moss',family:'MOSS',dit:true}];
+  risuai.nativeFetch=async (url,opts)=>{
+    const path=url.slice(base.length);
+    switch(path){
+      case '/sdapi/v1/sd-models':return Response.json(models.map(m=>({model_name:m.id})));
+      case '/sdapi/v1/samplers':return Response.json([]);
+      case '/models':return Response.json({models});
+      case '/sdapi/v1/options':reads++;return Response.json({sd_model_checkpoint:active});
+      case '/flows':return Response.json({recipes:[{id:'snapref'}]});
+      case '/flows/current':return Response.json({nodes});
+      case '/run':
+        posts.push(JSON.parse(opts.body));
+        return Response.json({results:['first','finished','alt'].map(node=>({node,kind:'image',url:'/results/run/'+node+'.png'}))});
+      case '/sdapi/v1/txt2img':
+        posts.push(JSON.parse(opts.body));
+        return Response.json({images:[png(80,64).toString('base64')]});
+      default:downloaded.push(path);return new Response(png(80,64));
+    }
+  };
+  const set = async nai => api.updateSettings({nai});
+  const mockPortrait=png(112,64);
+  await api.setReferenceImage(mockPortrait);
+  await set({nightmare_flow:'current',nightmare_model:'',nightmare_references:true,nightmare_auto_size:false,image_reference:'ref'});
+  await api.nightmareCatalog(api.getConfig().nai);
+  const sample=async()=>api.generateImage({...plan,use_coords:true});
+  await sample();
+  const saved=posts.at(-1);
+  assert.equal(downloaded.at(-1),'/results/run/finished.png');
+  assert.equal(saved.params.unused,undefined);
+  assert.match(saved.params.start.prompt,/<lora:cat:0.55> <lyco:style>/);
+  assert.doesNotMatch(saved.params.start.prompt,/old shot/);
+  assert.deepEqual(saved.images,{a:mockPortrait.toString('base64')});
+  assert.deepEqual(saved.params.b,{uri:'',drawing:''});
+  assert.equal(nodes[4].params.uri,'old2');
+  const made=await api.convertNightmareForOmni(JSON.stringify({format:2,nodes}));
+  assert.equal(made.asked,false);
+  const graph=JSON.parse(made.text);
+  assert.match(graph.nodes[2].params.prompt,/<lora:cat:0.55> <lyco:style>/);
+  assert.equal(graph.nodes[0].params.prompt,'ignore');
+  await set({nightmare_flow:'custom',nightmare_workflow_json:made.text});
+  await sample();
+  const custom=posts.at(-1);
+  assert.deepEqual(custom.images,saved.images);
+  assert.equal(custom.graph.nodes[4].params.uri,'');
+  assert.equal(custom.graph.nodes[4].params.drawing,undefined);
+  assert.equal(downloaded.at(-1),'/results/run/finished.png');
+  nodes.push({id:'alt',type:'core.output',inputs:{media:'other'}});
+  await set({nightmare_flow:'current'});
+  const count=posts.length;
+  await assert.rejects(sample(),/가져올 그림/);
+  assert.equal(posts.length,count);
+  await set({nightmare_output:'current/alt'});
+  await sample();
+  assert.equal(downloaded.at(-1),'/results/run/alt.png');
+  assert.match(posts.at(-1).params.unused.prompt,/sunset/);
+  assert.equal(posts.at(-1).params.start,undefined);
+  await set({nightmare_flow:'auto',nightmare_references:false});
+  await sample();
+  active='moss';
+  await sample();
+  assert.ok(reads>=3);
+  assert.equal(JSON.parse(posts.at(-1).prompt).items.length,2);
 });

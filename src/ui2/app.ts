@@ -1,4 +1,4 @@
-import { NIGHTMARE_HELP, nightmareHint, nightmareOptions } from './nightmare';
+import { NIGHTMARE_HELP, nightmareHint, nightmareOptions, nightmareOutputs, refreshNightmareOutputs } from './nightmare';
 import { mountWorkSettings,workFiles } from './work-settings';
 import { workPhotos } from '../storage/work-photo-cache';
 import { mountWorks, noteWorkField, openCharacterWorks } from './works';
@@ -336,6 +336,8 @@ const HOOKS = {
       }
     }
     const slot = slotNow(R);
+    const outputs = sheet?.key === 'nightmare' ? nightmareOutputs() : [];
+    V.nmHasOutputs = outputs.length ? '1' : '0';
     for (const row of Object.values(R)) {
       if (!row.key) continue;
       const whole = forSlot(row, slot);
@@ -350,6 +352,10 @@ const HOOKS = {
       if (row.special === 'notePreset' && row.o) row.o.splice(0, row.o.length, ...presetOptions(row.key));
       if (row.special === 'secretText') row.ph = (String(whole.key).includes(':') ? read(String(whole.key)) : read(`${String(whole.key).replace(/_json$/, '')}_configured`)) ? '넣어 둔 것이 있어요 · 새로 붙여 넣으면 바뀌어요' : '붙여 넣기';
       V[row.id] = shown(whole);
+      if (row.key === 'nai.nightmare_output' && outputs.length) {
+        row.o = outputs;
+        if (!outputs.some(([id])=>id === V[row.id])) V[row.id] = '';
+      }
     }
     // 빠른 설정: which questions show, and what each key's row says now.
     Object.assign(V, setupFlags(), placeFlags());
@@ -382,6 +388,15 @@ const HOOKS = {
     }
     const row = id === 'theme' ? THEME : live(api?.R[id]);
     if (!row?.key) return;
+    if (row.key === 'nai.nightmare_flow') {
+      void save(row,value).then(async ok=>{
+        api?.redraw();
+        if (!ok || !read('nai.nightmare_api_key_configured')) return;
+        await refreshNightmareOutputs();
+        api?.redraw();
+      }).catch(error=>api?.toast(String(error.message || error)));
+      return;
+    }
     // 기본 목소리만 쓰기, switched on the first time, fills its 48 by itself (storage/tts-store.ts updateTtsSettings):
     // said where they are on show (Fish), as 프리셋으로 채우기 says what it did.
     const kinds = row.key === 'tts:defaultOnly' && value && ttsEngine() === 'fish' ? kindsFilled() : -1;

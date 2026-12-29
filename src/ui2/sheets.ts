@@ -1,4 +1,4 @@
-import { setNightmareCatalog } from './nightmare';
+import { refreshNightmareOutputs, setNightmareCatalog } from './nightmare';
 import { getConfig } from '../services/context';
 import { nightmareCatalog } from '../providers/comfy/nightmare';
 import { testEmbedding } from '../providers/embedding/client';
@@ -160,6 +160,7 @@ export function act(name: string, sheet: Sheet | null, ui: Ui): boolean {
         const nai = getConfig().nai;
         const result = await nightmareCatalog(nai);
         setNightmareCatalog(nai.nightmare_url, result);
+        await refreshNightmareOutputs();
         ui.redraw();
         return result.models.length ? `연결됐어요 · 모델 ${result.models.length}개 · 저장 플로우 ${result.flows?.filter(f => f.startsWith('saved:')).length || 0}개` : '연결됐어요 · Nightmare 앱에서 그림 모델을 설치해 주세요.';
       }, ui);

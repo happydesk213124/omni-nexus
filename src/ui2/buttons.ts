@@ -1,5 +1,5 @@
 import { convertNightmareForOmni } from '../services/nightmare-convert';
-import { parsePhoneGraph, phoneTargets } from '../domain/comfy/nightmare-template';
+import { parsePhoneGraph } from '../domain/comfy/nightmare-template';
 import { convertComfyWorkflowForOmni } from '../services/comfy-convert';
 import { clearMadeSprites, currentEmotionBot, madeSpriteCount } from '../services/emotion-assets';
 import { omniSound } from '../services/sound-runtime';
@@ -113,20 +113,15 @@ export function act(name: string, where: string, place: string, kit: Kit): boole
       return true;
     }
     if (name === 'Omni용으로 바꾸기') {
-      let targets;
-      try { targets = phoneTargets(parsePhoneGraph(before).nodes); }
-      catch (error) { fail(error); return true; }
-      const ask = !targets.some(t=>t.marked) && new Set(targets.map(t=>t.prompt)).size > 1;
+      const output = String(read('nai.nightmare_output') || '');
       let written = '';
       kit.work({
-        title:'Nightmare · Omni용으로 바꾸기', question:'보조 모델이 그림을 그릴 칸을 고를까요?',
-        lines:['프롬프트가 여러 개예요. 노드 종류와 연결 관계만 보내요.', '모델에 따라 비용이 들 수 있어요. 직접 고르려면 원하는 칸에 [[pos]]를 넣어 주세요.'],
-        go:'보조 모델로 고르기',straight:!ask,over:true,
+        title:'Nightmare · Omni용으로 바꾸기',question:'',lines:[],go:'',straight:true,over:true,
         run:async log=>{
           await log.step(0,2,'플로우의 입력 칸을 확인하고 있어요.');
-          const result = await convertNightmareForOmni(before,()=>log.step(1,2,'보조 모델이 그림을 그릴 칸을 찾고 있어요.'));
+          const result = await convertNightmareForOmni(before,()=>log.step(1,2,'보조 모델이 그림을 그릴 칸을 찾고 있어요.'),output);
           if (!result.changes.length) return '이미 Omni용이에요.';
-          if (read(key) !== before) throw new Error('편집한 내용이 있어 변환 결과를 덮어쓰지 않았어요.');
+          if (read(key) !== before || String(read('nai.nightmare_output') || '') !== output) throw new Error('편집한 내용이 있어 변환 결과를 덮어쓰지 않았어요.');
           if (!await write(key,result.text)) throw new Error('변환 결과를 저장하지 못했어요.');
           written = result.text;
           result.changes.forEach(line=>log.ok(line));

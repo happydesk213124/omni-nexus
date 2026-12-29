@@ -1,13 +1,13 @@
-import { parsePhoneGraph, phoneTargets } from '../domain/comfy/nightmare-template';
+import { parsePhoneGraph, phoneRoute, withPhoneLoras } from '../domain/comfy/nightmare-template';
 import { callLlm } from '../providers/llm/client';
 import { parseLlmJson } from '../providers/tts/translation';
 import { getConfig } from './context';
 
 // Only a candidate number comes back from the model. It cannot rewrite the
 // graph. Do not send widget values, filenames, prompt text, images or node ids.
-export async function convertNightmareForOmni(raw: string, asking?: () => void | Promise<void>) {
+export async function convertNightmareForOmni(raw: string, asking?: () => void | Promise<void>, output = '') {
   const graph = parsePhoneGraph(raw);
-  const targets = phoneTargets(graph.nodes);
+  const {targets} = phoneRoute(graph.nodes,'custom',output);
   const options = targets.filter((t,i) => targets.findIndex(other => other.prompt === t.prompt) === i);
   if (!options.length) throw new Error('그림 생성 노드에 연결된 프롬프트가 없어요. Nightmare에서 연결을 확인해 주세요.');
   let target = options.find(t=>t.marked);
@@ -21,7 +21,7 @@ export async function convertNightmareForOmni(raw: string, asking?: () => void |
       sources:Object.values(n.inputs || {}).map(w=>ids.get(w.split(':')[0]!)),
     }));
     try {
-      const reply = parseLlmJson(await callLlm(getConfig().llm,[
+      const reply = parseLlmJson(await callLlm({...getConfig().llm,source:'aux'},[
         {role:'system',content:'Pick the primary text-to-image sampler in this Nightmare graph, before refiners. Nodes are zero indexed. Return only {"choice":0} with a zero-based index in the candidates array. Use -1 if unsure.'},
         {role:'user',content:JSON.stringify({nodes:refs,candidates:options.map(t=>ids.get(t.node.id))})},
       ])) as {choice?:unknown};
@@ -34,7 +34,7 @@ export async function convertNightmareForOmni(raw: string, asking?: () => void |
   const changes:string[] = [];
   const prompt = target.prompt.params ||= {};
   if (!target.marked) {
-    prompt.prompt = target.node.type === 'moss.sample' ? '[[moss_prompt]]' : '[[pos]]';
+    prompt.prompt = withPhoneLoras(prompt.prompt, target.node.type === 'moss.sample' ? '[[moss_prompt]]' : '[[pos]]');
     changes.push('긍정 프롬프트 → '+prompt.prompt);
   }
   if (!/\[\[\s*neg\s*\]\]|\{\{\s*risu_neg\s*\}\}/i.test(prompt.negative || '')) {

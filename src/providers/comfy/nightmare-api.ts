@@ -1,4 +1,3 @@
-import { phoneWiring } from '../../domain/comfy/nightmare-template';
 import type { NaiSettings } from '../../core/types';
 import { withTimeout } from '../../core/util/async';
 import { networkFetch, readResponseBytes } from '../nai/http';
@@ -56,7 +55,7 @@ export interface PhoneCatalog {
 
 // Cache connection metadata only. A named flow or the canvas can change its
 // wiring in the phone, so read its schema immediately before running it.
-let last: {url:string; key:string; time:number; selectedAt:number; catalog:Promise<PhoneCatalog>} | undefined;
+let last: {url:string; key:string; time:number; catalog:Promise<PhoneCatalog>} | undefined;
 async function discover(nai: NaiSettings): Promise<PhoneCatalog> {
   const ids = await phoneRequest<{model_name?:string;title?:string}[]>(nai,'/sdapi/v1/sd-models');
   if (!Array.isArray(ids)) throw new Error('Nightmare 모델 목록을 읽지 못했어요.');
@@ -78,19 +77,17 @@ async function currentModel(nai: NaiSettings) {
   return (await phoneRequest<{sd_model_checkpoint:string}>(nai,'/sdapi/v1/options').catch(() => null))?.sd_model_checkpoint;
 }
 
-export async function phoneCatalog(nai: NaiSettings, refresh = false) {
+export async function phoneCatalog(nai: NaiSettings, refresh = false, follow = !nai.nightmare_model) {
   if (refresh || !last || last.url !== nai.nightmare_url || last.key !== nai.nightmare_api_key || Date.now()-last.time > 300000) {
-    const entry = {url:nai.nightmare_url, key:nai.nightmare_api_key, time:Date.now(), selectedAt:Date.now(), catalog:discover(nai)};
+    const entry = {url:nai.nightmare_url, key:nai.nightmare_api_key, time:Date.now(), catalog:discover(nai)};
     last = entry;
     try { return await entry.catalog; }
     catch (error) { if (last === entry) last = undefined; throw error; }
   }
-  const cache = last;
-  const catalog = await cache.catalog;
-  if (catalog.details && !nai.nightmare_model && Date.now()-cache.selectedAt > 30000) {
-    catalog.selected = await currentModel(nai);
-    cache.selectedAt = Date.now();
-  }
+  const catalog = await last.catalog;
+  // Only the active model can change between successive shots without any
+  // settings change in Omni. Keep the model list and capabilities cached.
+  if (catalog.details && follow) return {...catalog, selected:await currentModel(nai)};
   return catalog;
 }
 
@@ -99,5 +96,6 @@ export function nightmareCatalog(nai: NaiSettings) { return phoneCatalog(nai, tr
 export async function readPhoneFlow(nai: NaiSettings, flow: string) {
   if (flow !== 'current' && !/^saved:[^/\\]+$/.test(flow)) throw new Error('Nightmare 플로우를 다시 골라 주세요.');
   const {nodes} = await phoneRequest<{nodes:PhoneNode[]}>(nai, '/flows/' + encodeURIComponent(flow));
-  return phoneWiring(nodes || []);
+  if (!Array.isArray(nodes)) throw new Error('Nightmare 플로우를 읽지 못했어요.');
+  return nodes;
 }

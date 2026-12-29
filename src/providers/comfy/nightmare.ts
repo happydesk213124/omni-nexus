@@ -1,4 +1,4 @@
-import { fillPhoneGraph, parsePhoneGraph, templateWiring } from '../../domain/comfy/nightmare-template';
+import { fillPhoneGraph, parsePhoneGraph, phoneWiring, withPhoneLoras } from '../../domain/comfy/nightmare-template';
 import type { NaiSettings, ShotCharacter } from '../../core/types';
 import { base64ToBytes, bytesToBase64Async, isPngBytes } from '../../core/util/bytes';
 import { dbg } from '../../core/debug';
@@ -11,7 +11,7 @@ export interface NightmareRun {
   model: string; width: number; height: number;
   steps: number; cfg_scale: number; sampler: string; use_coords: boolean;
 }
-interface NativeReply { results?: {kind:string;url:string}[]; failed?: unknown[] }
+interface NativeReply { results?: {kind:string;url:string;node?:string}[]; failed?: unknown[] }
 interface TextReply { images?: string[]; info?: string }
 
 // Runs inside the same guard and image lock as ComfyUI. Choose one route before
@@ -22,10 +22,11 @@ export async function nightmareImage(nai: NaiSettings, main: string, neg: string
   const flow = nai.nightmare_flow || 'auto';
   const graph = flow === 'custom' ? parsePhoneGraph(nai.nightmare_workflow_json) : null;
   const swap = flow === 'swap_t2i';
-  const saved = graph ? templateWiring(graph)
-    : flow === 'auto' || flow === 'txt2img' || swap ? null : await readPhoneFlow(nai, flow);
-  const catalog = await phoneCatalog(nai);
+  const nodes = graph?.nodes ?? (flow === 'auto' || flow === 'txt2img' || swap ? null : await readPhoneFlow(nai, flow));
+  const saved = nodes && phoneWiring(nodes,flow,nai.nightmare_output);
   const node = saved?.node;
+  const followsPhone = !nai.nightmare_model && (!node?.params?.model || node.params.model === '[[model]]');
+  const catalog = await phoneCatalog(nai,false,followsPhone);
   const explicit = nai.nightmare_model;
   const details = catalog.details || [];
   const graphModel = node?.params?.model;
@@ -39,15 +40,15 @@ export async function nightmareImage(nai: NaiSettings, main: string, neg: string
   if (swap && !support.swap) throw new Error('Nightmare에 설치한 Swap 모델을 골라 주세요.');
   const usePictures = references && nai.nightmare_references !== false && flow !== 'txt2img';
   const capacity = support.ip || catalog.snap ? support.count : 0;
-  if (saved?.shared && usePictures && capacity) {
+  if (saved?.shared && usePictures && support.count) {
     throw new Error('참고 그림이 다른 입력에도 연결돼 있어요. 앱에서 참고용 이미지 칸을 따로 연결하거나 옴니 참고 그림을 꺼 주세요.');
   }
   const ports = saved?.images ?? ['image','second'];
   const limit = Math.min(capacity, ports.length);
   const pictures = usePictures && limit ? await references(limit, support.style) : [];
-  if (saved && usePictures && support.count && pictures.length < ports.length) {
-    throw new Error('플로우의 참고 칸을 채울 그림이 부족해요. 앱의 그림을 그대로 쓰려면 옴니 참고 그림을 꺼 주세요.');
-  }
+  // Clear only unfilled Omni references on this run. Never leave a previous
+  // character's photo or drawing in an optional slot on the phone.
+  const empty = saved && usePictures && support.count ? ports.slice(pictures.length) : [];
   // A saved layout takes precedence on the phone. A second JSON layout
   // would be interpreted as its literal scene caption.
   let fixedLayout = false;
@@ -56,8 +57,8 @@ export async function nightmareImage(nai: NaiSettings, main: string, neg: string
   }
   const pair = phonePrompt(nai,main,neg,captions,coords && !fixedLayout,support.moss);
   const {prompt, negative} = pair;
-  const use_coords = !!pair.boxed && (!graph || graph.nodes.some(n => n.type === 'core.prompt' &&
-    /\[\[\s*(?:pos|moss_prompt)\s*\]\]|\{\{\s*risu_prompt\s*\}\}/i.test(n.params?.prompt || '')));
+  const use_coords = !!pair.boxed && (!graph ||
+    /\[\[\s*(?:pos|moss_prompt)\s*\]\]|\{\{\s*risu_prompt\s*\}\}/i.test(saved?.prompt.params?.prompt || ''));
   let buffer: ArrayBuffer;
   let used: Record<string,string> = {};
   let name = model?.id || selected || 'Nightmare';
@@ -72,21 +73,28 @@ export async function nightmareImage(nai: NaiSettings, main: string, neg: string
     for (const [i,picture] of pictures.entries()) images[ports[i]!] = await bytesToBase64Async(picture.bytes);
     // Per-node overrides keep unrelated prompts, LoRAs and downstream samplers intact.
     // A root model override resets the entire graph's recipe in Nightmare.
-    const override = !!explicit && explicit !== node?.params?.model;
-    const filled = graph && fillPhoneGraph(graph,model,nai,main,captions,pair,seed,knobs,images);
+    const override = !!explicit && explicit !== node?.params?.model && node?.params?.model !== '[[model]]';
+    if (override && saved?.multiple) {
+      throw new Error('여러 단계의 모델이 함께 바뀔 수 있어요. 모델을 「플로우 설정 그대로」로 두고 앱에서 원하는 단계만 바꿔 주세요.');
+    }
+    const filled = graph && fillPhoneGraph(graph,model,nai,main,captions,pair,seed,knobs,images,empty);
+    const blanks = Object.fromEntries(empty.map(id=>[id,{uri:'',drawing:''}]));
     const body = filled ? {
       graph:filled,
       ...(override ? {model:model.id} : {}),
       params:{[node!.id]:knobs},
-    } : node ? {
+    } : saved && node ? {
       flow, ...(override ? {model:model.id} : {}),
-      params:{[node.inputs!.prompt!]:{prompt,negative},[node.id]:knobs},
+      params:{...blanks,[saved.prompt.id]:{prompt:withPhoneLoras(saved.prompt.params?.prompt,prompt),negative},[node.id]:knobs},
     } : {
       ...(pictures.length ? {graph:referenceGraph(model,pictures.length)} : {flow}),
       model:model.id, prompt, negative, ...(pictures.length ? {params:{generate:knobs}} : knobs),
     };
     const result = await phoneRequest<NativeReply>(nai,'/run',timeout,{...body,...(pictures.length ? {images} : {})});
-    const path = result.results?.find(r => r.kind === 'image')?.url;
+    const results = result.results?.filter(r=>r.kind === 'image') || [];
+    const only = results.length === 1 ? results[0] : undefined;
+    const path = saved?.output && (!only || only.node)
+      ? results.find(r=>r.node === saved.output)?.url : only?.url;
     if (!path || result.failed?.length) throw new Error('Nightmare 플로우에서 그림을 완성하지 못했어요. 앱의 실행 기록을 확인해 주세요.');
     buffer = await phoneResult(nai,path,timeout);
     const templateValues = filled?.nodes.find(n=>n.id === node?.id)?.params;
