@@ -7,7 +7,7 @@ import { garmentDetails, layerFilter, layers, outerCue } from './underwear';
  * identity, so "holding umbrella" never lands in attire and earrings stay with
  * clothes (not the weapons tab).
  */
-import { dressView, faceTagsInFrame, frameShowsBuild, lookInFrame, resolveView, showsSpot, showsWhole, shoeKeys, slotInFrame, torsoCropTags, withoutBodySpots, wornInFrame, wornLess, type FramePart } from './frame.ts';
+import { dressView, faceTagsInFrame, footwearFilter, frameShowsBuild, lookInFrame, resolveView, showsSpot, showsWhole, shoeKeys, slotInFrame, torsoCropTags, withoutBodySpots, wornInFrame, wornLess, type FramePart } from './frame.ts';
 import { actsInView } from './act-tags.ts';
 import { BODY_FIELD_PART, normalizeBreastSize, withoutBreastSizeTags, type BodyLookField } from './body-fields.ts';
 
@@ -908,8 +908,10 @@ function composeCaption(
   // A character tag (`hatsune miku`) is their whole look, head first: it goes only with the head in frame.
   const known = inView('hair') || showsWhole(frame, 'face');
 
+  const footwear = footwearFilter(shot?.action, frame);
+  const finish = (tags: string) => normalizeCharacterCaptionTags(footwear ? footwear(tags) : tags);
   if (hasLooks) {
-    return normalizeCharacterCaptionTags(
+    return finish(
       joinTags(
         known ? storedOriginal || shotOriginal : '',
         storedAppearance,
@@ -929,7 +931,7 @@ function composeCaption(
       ),
     );
   }
-  return normalizeCharacterCaptionTags(
+  return finish(
     joinTags(
       storedOriginal || !known ? '' : shotOriginal,
       shot?.label,

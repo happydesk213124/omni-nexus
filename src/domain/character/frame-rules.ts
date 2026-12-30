@@ -22,6 +22,7 @@ export function frameHowTo(): string {
     '- body: shoulders to feet only when the entire head is outside the picture and both torso and legs show. A visible head from behind still counts as a head.',
     '- chest: shoulders to waist only, entire head and hips outside. belly: below chest to hips only.',
     '- lower: hips and legs only, torso outside. feet: feet alone. hands: hands alone.',
+    'For full (including omitted frame), body, lower or feet, add "barefoot" or "no shoes" to action when appropriate.',
     'Use a detail frame only when the crop isolates it: eyes, mouth, hair, armpits, belly, crotch, anus, ass, thighs. Combine separate visible parts ("chest, hands"; "mouth, hair"). Add back for a rear view ("upper, back").',
     'Example: head to waist while holding a cup → "upper". Only fingers around the cup → "hands".',
     'Match natural to the visible boundaries. Put visible acts in action. For ordinary characters a posture always goes in action.',

@@ -6,7 +6,7 @@ import { garmentDetails, layerFilter, layers, outerCue } from './underwear';
 import { cleanText, joinTags, splitTagTokens } from '../../core/util/text.ts';
 import type { ShotCharacter } from '../../core/types.ts';
 import { expandShotField, ensureCostumes, resolveCostumeWear } from './costume.ts';
-import { frameOf, povLegCrop, povShowsTrunk, showsWhole, shoeKeys, wornInFrame, type Frame, type FramePart } from './frame.ts';
+import { footwearFilter, frameOf, povLegCrop, povShowsTrunk, showsWhole, shoeKeys, wornInFrame, type Frame, type FramePart } from './frame.ts';
 import { HALF_BOTTOM_TAGS, halfTopTags, TORN_TOP, TORN_BOTTOM, resolveWearState, wearOf, type WearState } from './wear-state.ts';
 import { actsInView, withoutPostures } from './act-tags.ts';
 import { normalizeGender, type CharacterInput } from './identity.ts';
@@ -190,14 +190,20 @@ export function viewpointMainTags(
   // What is worn goes inside a part's tag, past the tag-by-tag filter below: for someone drawn under 18 it is filtered
   // here first, by the same list.
   const minor = besideMinor || characterIsUnderage(stored, char, underageRules(options));
-  const keep = (items: string[]): string[] => minor ? splitTagTokens(withoutExposureTags(items.join(', '))) : items;
+  const said = frameOf(char.frame), old = povParts(char.pov);
+  const footwear = footwearFilter(char.action, said);
+  const keep = (items: string[]): string[] => {
+    if (!footwear && !minor) return items;
+    const tags = footwear ? footwear(items.join(', ')) : items.join(', ');
+    return splitTagTokens(minor ? withoutExposureTags(tags) : tags);
+  };
   const state = minor ? 'clothed' : resolveWearState(char, stored?.wear_state);
   const dressed = { ...stored, ...worn };
   const inner = layers(dressed, char, state, options);
   const filterLayers = layerFilter(dressed, options, inner);
-  const said = frameOf(char.frame), old = povParts(char.pov);
   const detail = said?.pov && !povShowsTrunk(char.frame) ? said : null;
-  const action = viewpointAction(char.action, detail);
+  const rawAction = viewpointAction(char.action, detail);
+  const action = footwear ? footwear(rawAction) : rawAction;
   const caption = destination === 'caption';
   const interaction = caption ? applyInteractionKeys({ ...char, action })
     : { action, tags: joinTags(char.source, char.target, char.mutual) };

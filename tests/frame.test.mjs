@@ -1593,6 +1593,47 @@ test('shared legwear follows each visible part once per character in illustratio
   } finally { api.setConfig(initial); }
 });
 
+test('footwear cues stay with their own person and cut, including a later cut in the same costume', async () => {
+  const initial = api.getConfig();
+  try {
+    api.setConfig({...initial,card:{...initial.card,frame_tags:true}});
+    const roster = [{...woman, shoes:'brown boots, white socks, pantyhose, anklet'}, man];
+    const before = structuredClone(roster);
+    const characters = [{name:woman.name, action:'standing, no shoes'}, {name:man.name,frame:'full',action:'walking'}];
+    const shot = {kind:'comic',comic_page:{cuts:[
+      {base:'hall',characters:structuredClone(characters)},
+      {base:'room',characters:[{name:woman.name,frame:'lower',action:'barefoot'}]},
+      {base:'street',characters:[{name:woman.name,frame:'body',action:'standing'}]},
+    ]}};
+    api.attachInlineComicPages([shot]);
+    const comic = await api.buildComicGenerationForShot({shot,roster});
+    for (const plan of [comic,await api.buildGenerationForShot({shot:{characters},roster})]) {
+      const [first,second] = plan.captions.map(c => c.prompt);
+      assert.ok(has(first,'standing','white socks','pantyhose','anklet','black skirt'),first);
+      assert.ok(hasNone(first,'boots','no shoes','barefoot'),first);
+      assert.ok(has(second,'sneakers'),second);
+      assert.ok(hasNone(plan.main,'no shoes','barefoot'),plan.main);
+    }
+    const [, ,bare,again] = comic.captions.map(c => c.prompt);
+    assert.ok(has(bare,'barefoot','black skirt','anklet') && hasNone(bare,'socks','boots','pantyhose'),bare);
+    assert.ok(has(again,'brown boots','white socks','pantyhose') && hasNone(again,'barefoot'),again);
+    assert.deepEqual(roster,before);
+  } finally { api.setConfig(initial); }
+});
+
+test('footwear cues handle weighted groups and POV without stripping unrelated tags', () => {
+  const stored = {...man, shoes:'1.2::white_socks, black_loafers, anklet::',bottoms:'jeans, black stockings'};
+  for (const render of [action => caption(stored,{frame:'feet',action}),
+    action => api.viewpointMainTags(stored,{frame:'lower, pov',action})]) {
+    const socks = render('no_shoes');
+    assert.ok(has(socks,'white socks','anklet') && hasNone(socks,'no shoes','loafers','barefoot'),socks);
+    const bare = render('barefoot');
+    assert.ok(has(bare,'barefoot','anklet') && hasNone(bare,'socks','loafers','stockings'),bare);
+  }
+  assert.ok(hasNone(caption(stored,{frame:'upper',action:'barefoot'}),'barefoot'));
+  assert.ok(api.frameHowTo().includes('add "barefoot" or "no shoes" to action'));
+});
+
 test('POV mouth and tongue bind only the viewer’s oral action, keeping simultaneous hand actions', async () => {
   const initial = api.getConfig();
   try {

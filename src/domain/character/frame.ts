@@ -394,7 +394,8 @@ export function frameShowsBuild(frame: Frame | null): boolean {
 const HAIR_WEAR = new Set(['hat', 'cap', 'beret', 'helmet', 'hood', 'crown', 'tiara', 'headband', 'hairband', 'headdress', 'veil', 'headphones', 'hairclip', 'hairpin', 'scrunchie', 'kanzashi', 'bonnet', 'headpiece', 'headwear', 'halo', 'horns', 'ears']);
 const FACE_WEAR = new Set(['glasses', 'eyewear', 'sunglasses', 'monocle', 'goggles', 'eyepatch', 'mask', 'earrings', 'earring', 'blindfold', 'lipstick', 'makeup', 'eyeshadow', 'eyeliner', 'piercing']);
 const HAND_WEAR = new Set(['gloves', 'glove', 'mittens', 'gauntlets', 'ring', 'rings', 'bracelet', 'bracelets', 'bangle', 'bangles', 'wristband', 'wristbands', 'cuffs', 'nails', 'polish', 'watch', 'wristwatch']);
-const FOOT_WEAR = new Set(['shoes', 'shoe', 'boots', 'boot', 'sneakers', 'heels', 'sandals', 'slippers', 'loafers', 'socks', 'sock', 'kneehighs', 'footwear', 'barefoot', 'anklet', 'geta', 'zouri', 'janes', 'pumps', 'flats', 'toenails']);
+const SHOES = new Set(['shoes', 'shoe', 'boots', 'boot', 'sneakers', 'heels', 'sandals', 'slippers', 'loafers', 'footwear', 'geta', 'zouri', 'janes', 'pumps', 'flats']);
+const FOOT_WEAR = new Set([...SHOES, 'socks', 'sock', 'kneehighs', 'barefoot', 'anklet', 'toenails']);
 // Of what is worn on a face, where: a close-up of the eyes has the glasses in it, one of the mouth the mask.
 const EYE_WEAR = new Set(['glasses', 'eyewear', 'sunglasses', 'monocle', 'goggles', 'eyepatch', 'blindfold', 'eyeshadow', 'eyeliner']);
 const MOUTH_WEAR = new Set(['mask', 'lipstick', 'gag']);
@@ -435,6 +436,23 @@ function keepTokens(tags: unknown, keep: (tag: string) => boolean): string {
     const kept = keepTokens(group[2], keep);
     return kept ? [`${group[1]}::${kept}::`] : [];
   }).join(', ');
+}
+
+// Footwear may be duplicated across shoes and bottoms. Filter this person's tags only, before POV turns them into prose.
+export function footwearFilter(action: unknown, view: Frame | null): ((tags: string) => string) | null {
+  if (!/barefoot|no[ _]+shoes/i.test(String(action ?? ''))) return null;
+  const cues = shoeKeys(action);
+  const bare = cues.has('barefoot');
+  if (!bare && !cues.has('no shoes')) return null;
+  const feet = !view || view.parts.has('feet');
+  return tags => keepTokens(tags, tag => {
+    const text = plainLook(tag);
+    if (text === 'no shoes') return false;
+    if (text === 'barefoot') return feet && bare;
+    if (!feet) return true;
+    if (SHOES.has(text.split(' ').pop()!) || /\b(?:sneaker|heel|sandal|slipper|loafer|clogs?|zori|flip[ -]flops?|platforms?|oxfords?|moccasins?|stilettos?)$/.test(text)) return false;
+    return !bare || !/\b(?:socks?|stockings?|pantyhose|tights|(?:knee|thigh|ankle)[ -]?highs?|hosiery|tabi)$/.test(text);
+  });
 }
 
 // Older actions may still name the crop. Read it for framing, then omit it from the rendered caption.
