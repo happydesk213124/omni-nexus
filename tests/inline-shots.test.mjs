@@ -62,6 +62,19 @@ test('both block shapes become one tagged shot at its line', () => {
   assert.ok(api.inlineShotTagged('{"composition":"flowers"}', 1));
 });
 
+test('tagger ignores reasoning JSON before parsing or repairing the actual reply', () => {
+  for (const tag of ['Thoughts', 'think']) {
+    const draft = `<${tag}>draft: {"place":"wrong","characters":[]}</${tag}>`;
+    const final = '{"scenes":[{"place":"park","shots":[{"line":6},{"line":18}]}]}';
+    const scene = api.parseShotResult(draft + '\n' + final).scenes[0];
+    assert.equal(scene.place, 'park');
+    assert.deepEqual(scene.shots.map(shot => shot.line), [6, 18]);
+    const comic = api.parseShotResult(draft + "\n# Response\n{cuts:[{base:'sky'},]}");
+    assert.equal(comic.scenes[0].shots[0].comic_page.cuts[0].base, 'sky');
+    assert.throws(() => api.parseShotResult(draft), /JSON/);
+  }
+});
+
 test('main tagger accepts a compact illustration or a single scene and shot', () => {
   const scene = api.parseShotResult("{place:'park', characters:{name:'A'},}").scenes[0];
   assert.equal(scene.place,'park');
