@@ -30,8 +30,10 @@ function omniVisual(row, value, esc) {
       <path fill="#ffdab8" d="M17 37C9 33 7 51 22 51C28 72 70 72 75 51C90 49 85 33 79 37Q78 7 46 7Q16 7 17 37Z"/>
       <path fill="${hair}" d="${boy?'M17 48L8 27L16 28Q11 2 47 7L61 2L58 8Q88 5 79 46L69 28L59 36L58 24L34 34L33 27Z':'M16 49Q0 4 46 4Q91 3 80 50L69 31L55 29L51 19L48 29L26 32L23 54Z'}"/>
       <path d="M26 18Q34 13 42 13" fill="none" stroke="#ffffff48" stroke-width="4" stroke-linecap="round"/>
-      <path d="M35 40v6M61 40v6" stroke-width="5" stroke-linecap="round"/>
-      <path stroke="#fff" d="M34 40h1m25 0h1"/>
+      <g class="ogv-eyes">
+        <path d="M35 40v6M61 40v6" stroke-width="5" stroke-linecap="round"/>
+        <path stroke="#fff" d="M34 40h1m25 0h1"/>
+      </g>
       <path stroke="#f59e91" d="M26 50h8m27 0h8" stroke-width="4"/>
       <path d="M43 52q5 5 10 0" fill="none" stroke-linecap="round"/>
       ${detail&&!boy?'<path fill="#ffdf71" stroke-width="1.3" d="M72 12l2 6 7 1-6 4 2 7-6-5-6 4 3-7-5-4h7z"/>':''}
@@ -164,7 +166,15 @@ function omniVisual(row, value, esc) {
     const h=n==='중심 인물'&&i===0?96:key==='card.focus_weight'?88+Math.min(5,num)*10:135;
     return scene(i===2&&n==='중심 인물'?duo(85,h):duo(h,h===96?96:85),n==='중심 인물'&&i===0?'두 사람을 함께':key==='card.focus_weight'?'강조 세기 × '+num:label);
   }
-  if (n==='누굴 보는지') return scene(duo()+tags(pill('린'),mark(on?'looking at black-haired boy':'looking at another')));
+  if (n==='누굴 보는지') {
+    const look='looking at another';
+    if (!on) return scene(duo()+tags(pill('린'),mark(look)),'린이 누군가를 봐요. 상대는 지정하지 않아요.');
+    const gaze = mutual => pic(actor(false,25,108)+actor(true,75,108)+
+      '<span class="ogv-gaze-line" aria-hidden="true">'+(mutual?'↔':'→')+'</span>',mutual?'ogv-gaze ogv-mutual':'ogv-gaze');
+    return scene(gaze(false)+note('린이 진우를 봐요.')+
+      tags(pill('린'),mark('source#'+look))+tags(pill('진우'),mark('target#'+look))+
+      gaze(true)+note('린과 진우가 서로 마주 봐요.')+tags(pill('둘 다'),mark('mutual#'+look)));
+  }
   if (n==='문장 설명'||n==='문장 언어') {
     const text=n==='문장 언어'?(i===1?'二人が海辺に立っている。':'Two people stand by the sea.'):
       ['','Two people stand by the sea.','A woman stands on the left and a man on the right. The sun sets over the sea behind them.'][i];
@@ -322,6 +332,12 @@ function omniVisualCss() {
 .og-root .ogv-process {animation:ogv-develop 1.25s ease-out both}
 .og-root .ogv-sky, .og-root .ogv-person {position:absolute;inset:0;display:block;width:100%;height:100%;pointer-events:none}
 .og-root .ogv-actor {position:absolute;transform:translate(-50%,-50%);aspect-ratio:96/130;filter:drop-shadow(0 3px 2px #261b3333)}
+.og-root .ogv-gaze {height:104px}
+.og-root .ogv-gaze .ogv-actor:first-of-type .ogv-eyes {transform:translateX(6px)}
+.og-root .ogv-mutual .ogv-actor:last-of-type .ogv-eyes {transform:translateX(-6px);animation:ogv-glance .25s .65s backwards}
+@keyframes ogv-glance {from{transform:translateX(0)}}
+.og-root .ogv-gaze-line {position:absolute;inset:35% 40% auto;background:#261b33cc;border-radius:20px;text-align:center;color:#fff1cc;font:bold 24px/28px sans-serif;animation:ogv-ink .65s ease-out both}
+.og-root .ogv-mutual .ogv-gaze-line {animation:ogv-pop .4s .7s both}
 .og-root .ogv-grid {position:absolute;inset:0;background-image:linear-gradient(to right,#fff6 1px,transparent 1px),linear-gradient(#fff6 1px,transparent 1px);background-size:20% 20%}
 .og-root .ogv-actor[data-og-drag] {cursor:grab;touch-action:none;user-select:none;border-radius:14px;outline:1px dashed #fffd;outline-offset:2px;background:#ffffff12}
 .og-root .ogv-actor[data-og-drag]:active {cursor:grabbing;outline:2px solid white;z-index:3}
