@@ -13,6 +13,7 @@
  * plugin reads back is that one, not the bytes it handed over.
  */
 import { dbg } from '../core/debug';
+import { INLAY_SAVE_SECONDS } from '../domain/jobs/timeouts';
 import { hostHas, risuHost } from '../core/host';
 import { asU8, dataUrlToArrayBuffer, u8ToArrayBuffer, type BytesLike } from '../core/util/bytes';
 import { cleanText } from '../core/util/text';
@@ -56,7 +57,7 @@ export async function spriteStoreIsInlay(): Promise<boolean> {
  * they answer: asked in the middle of a reply, behind the chat, the picture never came and neither did the next
  * (a 태그 생성 pressed then waited at the same place). Past this the picture is a file, as it would be had Risu said no.
  */
-export const inlaySaveLimit = { ms: 10_000 };
+export const inlaySaveLimit = { ms: INLAY_SAVE_SECONDS * 1000 };
 /** A save Risu has still not answered, past its limit: until it does, nothing more is handed over to wait behind it. */
 let unanswered: Promise<unknown> | null = null;
 

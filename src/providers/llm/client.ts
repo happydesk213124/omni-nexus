@@ -9,6 +9,7 @@
 import { dbg, dbgSpan } from '../../core/debug.ts';
 import { risuHost } from '../../core/host.ts';
 import type { LlmSettings } from '../../core/types.ts';
+import { TAGGING_IDLE_SECONDS, taggingTimeoutSeconds } from '../../domain/jobs/timeouts.ts';
 import { cleanText } from '../../core/util/text.ts';
 import { networkFetch, type FetchLikeResponse } from '../nai/http.ts';
 import { markOwnLlmRequest } from './own-requests.ts';
@@ -34,21 +35,15 @@ import {
   type StreamReadOptions,
 } from './transform.ts';
 
-/**
- * Gap after which a stream that has already delivered text is treated as finished.
- *
- * Long enough that a model pausing under load is not cut mid-reply; short enough
- * that a refusal whose stream never closes (the observed Risu provider-plugin
- * behaviour) fails the job in seconds rather than holding the tagging lock until
- * the user presses stop. Only counts once some text has arrived, so a slow first
- * token is governed by the call timeout, not by this.
- */
-const LLM_STREAM_IDLE_MS = 15_000;
+function callTimeoutMs(llm: LlmSettings, tagging: boolean): number {
+  return (tagging ? taggingTimeoutSeconds(llm.timeout_seconds) : Number(llm.timeout_seconds ?? 180)) * 1000;
+}
 
-/** Bounded-read options for one call: idle gap plus the call's own wall-clock deadline. */
-function streamReadOptions(deadlineAt: number, lane: string): StreamReadOptions {
+// Some Risu providers never close a refused stream. After the first text keep
+// that guard, but let a reasoning tagger pause while it writes the rest of a shot.
+function streamReadOptions(deadlineAt: number, lane: string, tagging: boolean): StreamReadOptions {
   return {
-    idleMs: LLM_STREAM_IDLE_MS,
+    idleMs: tagging ? TAGGING_IDLE_SECONDS * 1000 : 15_000,
     deadlineAt,
     note: (stage, detail) => dbg(stage, { ...detail, lane }, 'warn'),
   };
@@ -88,6 +83,7 @@ interface RisuLlmHost {
 
 export interface CallLlmOptions {
   signal?: AbortSignal;
+  tagging?: boolean;
 }
 
 function throwIfAborted(signal?: AbortSignal): void {
@@ -163,10 +159,11 @@ export async function callLlm(
   const visionMessages = await rewriteVisionImagesPng(messages);
   throwIfAborted(opts.signal);
   const source = normalizeLlmSource(llm.source);
+  const tagging = opts.tagging === true;
   if (llmIsRisuSource(source)) {
     // Do NOT pass the custom Model field as staticModel — that overrides Risu's
     // configured main/aux model with a leftover OpenRouter/etc id and skips the real request.
-    return callLlmViaRisu(llm, visionMessages, source, '', opts.signal);
+    return callLlmViaRisu(llm, visionMessages, source, '', opts.signal, tagging);
   }
   const provider = normalizeLlmProvider(llm.provider);
   const modelId = cleanText(llm.model);
@@ -193,7 +190,7 @@ export async function callLlm(
   if (provider === 'vertex' && !/\/chat\/completions$/i.test(endpoint)) {
     throw new Error('Vertex AI: project_id가 있는 Service Account JSON이 필요합니다. (OpenAI-compatible endpoint 구성용)');
   }
-  const timeoutMs = Number(llm.timeout_seconds ?? 180) * 1000;
+  const timeoutMs = callTimeoutMs(llm, tagging);
   const deadlineAt = Date.now() + timeoutMs;
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const onUserAbort = () => controller?.abort?.();
@@ -238,6 +235,7 @@ export async function callLlm(
         },
         body: JSON.stringify(body),
         signal: controller?.signal,
+        ...(tagging ? { requestTimeoutMs: timeoutMs } : {}),
       }), deadline.promise, aborted.promise]);
     } else {
       const body = applyReasoningToBody({
@@ -259,11 +257,12 @@ export async function callLlm(
         headers,
         body: JSON.stringify(body),
         signal: controller?.signal,
+        ...(tagging ? { requestTimeoutMs: timeoutMs } : {}),
       }), deadline.promise, aborted.promise]);
     }
     const status = Number(resp?.status || 0);
     const payload = await Promise.race([
-      readJsonBody(resp, deadline.promise, streamReadOptions(deadlineAt, `${provider}:${model}`)),
+      readJsonBody(resp, deadline.promise, streamReadOptions(deadlineAt, `${provider}:${model}`, tagging)),
       aborted.promise,
     ]);
     if (status >= 400) {
@@ -333,6 +332,7 @@ export async function callLlmViaRisu(
   source: string,
   staticModel = '',
   signal?: AbortSignal,
+  tagging = false,
 ): Promise<string> {
   const api = risuHost() as RisuLlmHost | undefined;
   if (!api || typeof api.runLLMModel !== 'function') {
@@ -341,7 +341,7 @@ export async function callLlmViaRisu(
   // Risu ModelModeExtended: 'model' | 'submodel' | 'memory' | 'emotion' | 'otherAx' | 'translate'
   // "main" is NOT valid — anything other than "model" falls through to db.subModel.
   const mode = risuModeForSource(source);
-  const timeoutMs = Math.max(5000, Number(llm.timeout_seconds ?? 180) * 1000);
+  const timeoutMs = Math.max(5000, callTimeoutMs(llm, tagging));
   // Only honor an explicit override; never the custom-endpoint Model text box.
   const staticOverride = cleanText(staticModel) || '';
   const span = dbgSpan('llm.call');
@@ -380,7 +380,7 @@ export async function callLlmViaRisu(
     // the race above has not yet covered the reply itself. Reading stays under the
     // same deadline, and a stream that stops closing ends on the idle gap.
     const text = cleanText(await Promise.race([
-      llmResponseToText(response, streamReadOptions(deadlineAt, `risu:${mode}`)),
+      llmResponseToText(response, streamReadOptions(deadlineAt, `risu:${mode}`, tagging)),
       timeout,
       aborted.promise,
     ]));

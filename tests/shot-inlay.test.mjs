@@ -134,6 +134,26 @@ afterEach(() => { reset(); delete globalThis.risuai; });
 const CHOSEN = { onx_folders: { version: 1, characters: {}, presets: [], pictureStore: 'inlay' } };
 const location = { character_id: 'bot', chat_id: 'chat-1', char_index: 0 };
 
+test('인레이 저장소: a busy host can return the id after 119 seconds without duplicating a bot asset', async t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const host = installHost({ kv: createKv(CHOSEN) });
+  const keep = host.createInlay;
+  const started = Promise.withResolvers();
+  host.createInlay = (...args) => {
+    started.resolve();
+    return new Promise(resolve => setTimeout(() => resolve(keep(...args)), 119000));
+  };
+  await idbPut('images', { id: 'card-slow', png: png.slice().buffer, location });
+  await started.promise;
+  t.mock.timers.tick(119000);
+  await flushImagePersist(); await flushPersist();
+  const ref = await imageAssetRef('card-slow');
+  const [id] = host.inlays.keys();
+  assert.ok(id);
+  assert.equal(inlayIdOfShotAssetName(ref.name), id);
+  assert.equal(host.saveAssetCalls, 0);
+});
+
 test('인레이 저장소: a picture is kept by Risu and listed in plugin storage; the bot is never written', async () => {
   reset();
   const kv = createKv(CHOSEN), host = installHost({ kv });

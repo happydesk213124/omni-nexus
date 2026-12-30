@@ -151,6 +151,8 @@ export const getLastStage = (): string => lastStage;
 export const getLastError = (): { stage: string; message: string; t: number } | null => lastError;
 /** Ring-buffer occupancy, reported by the health payload. */
 export const getEventCount = (): number => events.length;
+/** Freeze the current tail for the report without starting debugSnapshot's stall monitor. */
+export const recentDebugEvents = (): readonly DebugEvent[] => events.slice(-DEBUG_MAX);
 
 /**
  * The tail of a job's own events. Attached to job results so a failure report

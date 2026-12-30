@@ -505,6 +505,12 @@ h2:first-child { margin-top: 12px; }
 .news pre { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* the log: as it is written, in a box that scrolls */
 .logbox { margin: 0; padding: 12px; border-radius: var(--r-card); background: var(--panel); font: 11px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-all; user-select: text; -webkit-user-select: text; }
+[data-error-report] details + details { border-top: 1px solid var(--line); }
+[data-error-report] summary.row { border: 0; }
+[data-error-report] summary::-webkit-details-marker { display: none; }
+[data-error-report] details[open] .ic { transform: rotate(90deg); }
+[data-error-report] .logbox { max-height: 34dvh; overflow: auto; background: var(--ghost); }
+[data-error-report] .logbox:not([data-part="events"]) { font: inherit; font-size: var(--f-s); line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere; }
 .hit { display: block; width: 100%; text-align: left; padding: 12px 14px; border-top: 1px solid var(--line); }
 .hit:first-child { border-top: 0; }
 .hit em { display: block; font-style: normal; font-size: var(--f-s); color: var(--mute); }
@@ -1423,7 +1429,8 @@ AREAS.more = { name: '고급', sections: [
   { t: '문제 해결', rows: [
     { n: '기록 창 띄우기', k: 'sw', v: false, old: '디버그 패널' },
     { n: 'NovelAI 남은 한도', k: 'nav', note: 'Opus · 9,820', open: '', old: '디버그 › 할당량' },
-    { n: '기록', k: 'nav', open: '', old: '디버그 › 로그 · 스크롤 · 태깅' },
+    { n: '기록', k: 'nav', open: '', note: '최근 300개', old: '디버그 › 로그 · 스크롤 · 태깅' },
+    { n: '오류 보고서 만들기', k: 'nav', open: 'errorReport', note: '아카라이브 문의용' },
   ] },
   { t: '정보', rows: [
     { n: '업데이트 내역', k: 'nav', note: '2.0.0', open: '' },
@@ -2871,6 +2878,28 @@ for (const sec of AREAS.manage.sections) if ((sec.rows || []).some(row => row.n 
 /* 관리 › 업데이트 내역 · 기록: 시트로 연다. 실제 창에서는 플러그인이 내용을 채운다 (업데이트 카드, 최근 기록) */
 SHEETS.news = { title: () => '업데이트 내역', html: () => `<div class="news"><div class="card"><b>2.0.0 · 새 화면</b><p class="sub">2026-12-01 · 설정 창과 채팅 조작판을 새로 만들었어요.</p><ul><li><b>홈</b>: 열두 곳으로 나눴어요.</li><li><b>조작판</b>: 그림 · 대사 · 음악이 한 창이에요.</li></ul></div></div>` };
 SHEETS.log = { title: () => '기록', html: () => `<pre class="logbox">12:04:11 info  job.start  shots=3\n12:04:19 info  nai.done   832x1216\n12:04:20 warn  tts.queue  waiting=2</pre>`, foot: [['기록 복사'], ['기록 비우기', 'bad']] };
+SHEETS.errorReport = {
+  title: () => '오류 보고서 만들기',
+  html: () => `<div data-error-report>
+    <div class="card"><div class="row col">
+      <label for="reportSymptom">어떤 문제가 생겼나요?</label>
+      <textarea id="reportSymptom" class="field" rows="5" maxlength="3000" placeholder="언제, 무엇을 눌렀고 어떻게 됐는지 적어 주세요.&#10;예) 자동 생성 후 갤러리에는 그림이 있는데 채팅에서는 깨져요. 다시 들어오면 보여요."></textarea>
+      <span class="hint" style="margin:0">직접 적는 내용에 API 키나 개인 정보를 넣지 마세요.</span>
+    </div></div>
+    <h2>함께 복사할 내용</h2>
+    <div class="card">
+      ${[['settings','환경 · 권한 · 현재 설정'],['result','최근 작업 결과'],['events','진단 기록']].map(([key,title]) => `<details>
+        <summary class="row tap"><span class="name">${title}</span><span class="ctl" data-count="${key}"></span>${ic('chev',18)}</summary>
+        <pre class="logbox" data-part="${key}"></pre></details>`).join('')}
+    </div>
+    <p class="hint">문제가 생기면 바로 열어 주세요. 이 창을 열 때 남아 있는 최근 기록을 최대 300개까지 담아요.</p>
+    <p class="hint">채팅 원문, 프롬프트, 스타일, 조건 태그와 API 키는 자동으로 담지 않아요.</p>
+    <h2>아카라이브에 문의하기</h2>
+    <div class="card"><div class="row col"><span>글 제목에 <b>옴니넥서스</b>를 넣고 본문에 보고서를 붙여 넣어 주세요.</span><span class="hint" style="margin:0">복사해도 글이 자동으로 올라가지는 않아요.</span></div></div>
+    <div data-manual-copy hidden><div class="row col"><label for="reportText">아래 내용을 전체 선택해 복사해 주세요.</label><textarea class="field" id="reportText" rows="5" readonly></textarea></div></div>
+  </div>`,
+  footHtml: () => '<button type="button" class="btn pri" data-copy-report disabled>오류 보고서 복사</button>',
+};
 for (const area of Object.values(AREAS)) for (const sec of area.sections || []) for (const row of [...(sec.rows || []), ...(sec.adv || [])]) {
   if (row.k === 'nav' && row.n === '업데이트 내역') row.open = 'news';
   if (row.k === 'nav' && row.n === '기록') { row.open = 'log'; row.old = '디버그 › 로그'; }
@@ -4351,7 +4380,8 @@ function areaHtml(id) {
 function sheetHtml(sheet) {
   const def = SHEETS[sheet.key], tabs = def.tabs, tab = tabs ? tabs[sheet.tab] : def, own = HOOKS.body?.(sheet);
 
-  const headerAction = sheet.key === 'charWorks' ? '<button class="btn sm" data-open="worksManage" data-arg="원작 캐릭터 관리">관리</button>'
+  const headerAction = sheet.key === 'log' ? '<button class="btn sm" data-open="errorReport">오류 보고서 만들기</button>'
+    : sheet.key === 'charWorks' ? '<button class="btn sm" data-open="worksManage" data-arg="원작 캐릭터 관리">관리</button>'
     : sheet.key === 'worksManage' && stack[stack.length-2]?.key === 'charWorks' ? '<button class="btn sm" data-close="back">검색으로</button>'
     : def.sub ? `<em>${def.sub}</em>` : '';
   return `<header>${!practice && stack.length > 1 ? `<button class="x" data-close="back" aria-label="뒤로">${ic('back', 18)}</button>` : ''}<b>${esc(HOOKS.title?.(sheet) ?? '') || (def.title ? def.title(sheet.arg) : esc(sheet.arg))}</b>${headerAction}<button class="x" data-close="sheet" aria-label="닫기">${ic('x', 18)}</button></header>`
@@ -4652,6 +4682,8 @@ document.addEventListener('scroll', e => { if (linkPreview && !linkPreview.pop.c
 let workPanel = null;
 function drawSheet() {
   hideSource();
+  // This form captures a point in time. Background redraws must keep its snapshot and draft together.
+  if (sheet.key === 'errorReport' && sheet.form?.isConnected) return;
   // Preserve active search, selections and Korean composition across background refreshes.
   if (sheet.key === 'charWorks' && workPanel?.mounted()) return;
   if (workPanel?.mounted()) workPanel.suspend();
@@ -4659,6 +4691,10 @@ function drawSheet() {
   const def = SHEETS[sheet.key];
   $('#sheet').classList.toggle('small', !!def.small);
   paint($('#sheet'), sheetHtml(sheet));
+  if (sheet.key === 'errorReport') {
+    sheet.form = $('#sheet [data-error-report]');
+    HOOKS.mountReport?.($('#sheet'));
+  }
   if (sheet.key === 'assets') HOOKS.mountAssets?.($('#sheet'));
   if (sheet.key === 'charWorks') {
     if (workPanel) workPanel.resume();
@@ -4671,6 +4707,7 @@ function drawSheet() {
 let chatSeen = 0;
 function closeLayer(which) {
   guide?.close();
+  if (sheet?.key === 'errorReport') sheet.form?.remove();
   if (workPanel?.busy()) return;
   if (workPanel && (which !== 'back' || sheet?.key === 'charWorks')) { workPanel.dispose(); workPanel = null; }
   hideSource();

@@ -6,7 +6,7 @@ import { ensureInrayDisplayModule } from '../storage/inray-display-module';
 import { settlePictures } from '../storage/pending-pictures';
 import { messageControlsOf } from '../domain/message-controls';
 import { getConfig } from './context';
-import { rewriteMessageById, shotBakeToken, type jobChatTarget, type LineBakeBatch } from './chat-bake';
+import { rewriteMessageById, shotBakeToken, traceBake, type jobChatTarget, type LineBakeBatch } from './chat-bake';
 
 /**
  * Streaming tags keep the line-batch timing (one write when the reply ends, one
@@ -51,7 +51,9 @@ export async function writeInlineGroupSlots(target: ReturnType<typeof jobChatTar
   const missing: Array<{ job: string; n?: number; reason: string }> = [];
   const ours = batches.flatMap(batch => [...batch.completed.values()]);
   const confirmed = new Set<string>();
+  let attempts = 0;
   const written = await rewriteMessageById(target, body => {
+    attempts++;
     missing.length = 0;
     let next = final ? body : stripBakeTokensExceptJobs(body, batches.map(batch => batch.jobId), ours);
     for (const batch of batches) {
@@ -83,6 +85,12 @@ export async function writeInlineGroupSlots(target: ReturnType<typeof jobChatTar
   }, saved => {
     for (const id of ours) if (messageHasBakeTokenForCard(saved, id)) confirmed.add(id);
   }).finally(() => settlePictures(ours, confirmed, target.hostMessageId));
+  // The first pass can attach early pictures too. Only count them once, on the final readback.
+  if (final) {
+    const issue = !written ? 'target_changed' : missing.some(row => row.reason === 'no asset') ? 'no_asset'
+      : missing.length ? 'no_slot' : 'unconfirmed';
+    traceBake('inline', ours.length, confirmed.size, issue, attempts);
+  }
   for (const row of written ? missing : []) dbg('inline.bake.unplaced', { job_id: row.job, block: row.n ?? '', reason: row.reason }, 'warn');
   return { written, unplaced: written ? missing.length : 0 };
 }

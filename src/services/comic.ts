@@ -85,7 +85,7 @@ async function callComicLlm(user: string, extraNote: string, sessionId: unknown,
     ...(sessMsg ? [{ role: 'system' as const, content: sessMsg }] : []),
     { role: 'user' as const, content: user },
   ];
-  const raw = await callLlm(resolveLlmRole(getConfig(), 'comic'), messages, { signal });
+  const raw = await callLlm(resolveLlmRole(getConfig(), 'comic'), messages, { signal, tagging: true });
   return parseComicPages(parseShotJson(raw));
 }
 

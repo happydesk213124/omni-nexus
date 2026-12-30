@@ -817,7 +817,7 @@ async function runJob(jobId: string, paid: Awaited<ReturnType<typeof lookupWaitP
   const outfitRevision = sessionOutfitRevision(noteSessionId);
   const llmController = new AbortController();
   jobLlmControllers.set(jobId, llmController);
-  const llmOptions = { signal: llmController.signal };
+  const llmOptions = { signal: llmController.signal, tagging: true };
   const prevCtx = getJobContext();
   setJobContext(jobId);
   // While this job runs, the note changes it makes wait for its bake (chat-session-store),
@@ -838,6 +838,11 @@ async function runJob(jobId: string, paid: Awaited<ReturnType<typeof lookupWaitP
     session_id: sessionId,
     message_index: request.message_index,
     text_len: String(request.assistant_text || '').length,
+    // Report the path that actually ran, even if settings changed after the request.
+    mode: inlineWait ? (deferWait ? 'wait-all' : 'wait-one')
+      : deferred ? (inlineBlock !== null && !slots ? 'stream-main' : 'stream-aux') : 'after',
+    trigger: inlineWait || request.force === true ? 'manual'
+      : deferred || request.force === false ? 'auto' : 'unknown',
   });
   // Background shot saves (publish/hash/card row). Hoisted so catch can drain.
   let pendingShotSave: Promise<void> = Promise.resolve();
@@ -1520,7 +1525,12 @@ async function runJob(jobId: string, paid: Awaited<ReturnType<typeof lookupWaitP
       // finished image replaces the slot in one write (finishCompletedSpinners).
       if (inlineWait) return true;
       let written: { messageId: string; chatId: string } | undefined;
-      const ok = await enqueueBakeWrite(() => writeJobSpinners({...jobChatTarget(request),jobId,shots:pendingInline,pink:pinkSlots,onMessage:ids=>{written=ids;},...(deferred && streamLineRange(request) ? {preserveJobIds:[...deferred.siblings]} : {})}));
+      let ok = false;
+      try {
+        ok = await enqueueBakeWrite(() => writeJobSpinners({...jobChatTarget(request),jobId,shots:pendingInline,pink:pinkSlots,onMessage:ids=>{written=ids;},...(deferred && streamLineRange(request) ? {preserveJobIds:[...deferred.siblings]} : {})}));
+      } finally {
+        dbg('job.slots', { total: pendingInline.length, ok, pink: pinkSlots, background: true }, ok ? 'info' : 'warn');
+      }
       if (ok && !deferred) await keepSpinnerShots(written).catch(err => dbg('job.spinner.keep.fail', { message: String(err) }, 'warn'));
       return ok;
     }

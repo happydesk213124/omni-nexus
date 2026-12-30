@@ -19,6 +19,41 @@ const messages=[{role:'user',content:'hello'}];
 const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r;});return {promise,resolve};};
 const aborts=promise=>assert.rejects(promise,{name:'AbortError'});
 
+test('a slow Risu tagger may think for ten minutes and pause mid-JSON without losing the tail', async t=>{
+ t.mock.timers.enable({apis:['Date','setTimeout'],now:10000});
+ const original=globalThis.risuai;
+ t.after(()=>{globalThis.risuai=original;});
+ const reply=deferred();
+ globalThis.risuai={...original,runLLMModel:()=>reply.promise};
+ const pending=api.callLlm({...llm,source:'aux',timeout_seconds:180},messages,{tagging:true});
+ const check=assert.doesNotReject(pending);
+ await new Promise(setImmediate);
+ t.mock.timers.tick(600000);
+ let stream;
+ reply.resolve({type:'streaming',result:new ReadableStream({start(c){stream=c;c.enqueue({0:'{"scenes":'});}})});
+ await new Promise(setImmediate);
+ t.mock.timers.tick(179000);
+ await new Promise(setImmediate);
+ stream.enqueue({0:'{"scenes":[]}'});
+ stream.close();
+ await check;
+ assert.equal(await pending,'{"scenes":[]}');
+});
+
+test('tagger waits have their own deadline and keep custom timeouts and ordinary calls intact', async t=>{
+ t.mock.timers.enable({apis:['Date','setTimeout'],now:10000});
+ const limits=[];
+ globalThis.__abortTestFetch=async(_url,opts)=>{limits.push(opts.requestTimeoutMs);return new Promise(()=>{});};
+ for(const [saved,tagging,seconds] of [[180,true,1200],[30,true,30],[180,false,180]]){
+  const response=api.callLlm({...llm,timeout_seconds:saved},messages,{tagging});
+  const check=assert.rejects(response,new RegExp('시간 초과 .*'+seconds+'s'));
+  await new Promise(setImmediate);
+  t.mock.timers.tick(seconds*1000);
+  await check;
+ }
+ assert.deepEqual(limits.slice(0,2),[1200000,30000]);
+});
+
 test('pre-aborted and preparation-time aborted calls send no HTTP request',async()=>{
  let calls=0;globalThis.__abortTestFetch=async()=>{calls++;throw Error('must not send');};
  for(const before of [true,false]){

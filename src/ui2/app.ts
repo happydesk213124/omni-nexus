@@ -33,6 +33,9 @@ import { forgetNoteSound, loadNoteSound, NOTE_SOUND_FIND, NOTE_SOUND_JEV, noteSo
 import { forgetNoteOutfits, loadNoteOutfits, NOTE_FIND_FIELD, noteOutfitsAct, noteOutfitsBody, noteOutfitsChange, noteOutfitsStale, notePeopleFrom } from './note-outfits';
 import { COMFY_HELP, comfyHelpBody } from './comfy-help';
 import { clearLog, clearScroll, logBody, logText, newsBody, probeBody, probeText, runProbe, scrollBody, scrollText } from './news';
+import { mountReport } from './error-report';
+import { getEventCount } from '../core/debug';
+import { DEBUG_MAX } from '../core/constants';
 import { mountAssets, assetModules, assetsAct, assetsBelow, assetsCanCheck, assetsGoBack, assetsHasOptions, assetsOpen, assetsSearch, closeAssets, loadAssets, openAssets } from './assets';
 import { closeFaceEdit, FACE_ASSETS, faceEditAct, faceEditBody, faceEditFoot, faceEditImage, faceEditOpen, faceEditTitle, openFaceEdit } from './face-edit';
 import { adoptPicked, adoptRunning, botsAct, botsBody, loadBots } from './chars-bots';
@@ -179,6 +182,7 @@ const HOOKS = {
   /** The last sheet closed: the note shown on its own goes with it, and a window opened for a sheet alone (sheetClosed). */
   closed(): void { closeVoiceCache(); if (assetsOpen()) closeAssets(); sheetClosed(); },
   mountAssets,
+  mountReport(panel: HTMLElement) { mountReport(panel, text => api?.toast(text)); },
   mountCharacterWorks(panel:HTMLElement) {
     if(host?.shadowRoot && api)return openCharacterWorks(host.shadowRoot,api,false,panel);
   },
@@ -948,6 +952,7 @@ const HOOKS = {
   sum,
   // 기본 목소리's rows (소리, and a slot's sheet) end in the voice the slot holds.
   state: (row: ShellRow & { n?: string; note?: string }): string | [string, string] => {
+    if (row.n === '기록') return `${getEventCount()} / ${DEBUG_MAX}개`;
     const slot = row.id === 'dfvPick' ? slotOf(String(opened?.arg || '')) : slotOf(String(row.n || '')) && /^dfv/.test(String(row.id || '')) ? slotOf(String(row.n || '')) : undefined;
     return slot ? slotState(slot) : state(row);
   },

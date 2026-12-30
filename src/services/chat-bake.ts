@@ -34,6 +34,16 @@ export type BakeCardRow = {
   height?: number;
 };
 
+type BakeIssue = 'no_asset' | 'no_slot' | 'slot_changed' | 'target_changed' | 'write_failed' | 'unconfirmed' | 'partial';
+
+/** Only counts from the existing write/readback. Never inspect chat again just for diagnostics. */
+export function traceBake(mode: 'wait' | 'inline' | 'direct' | 'spinner', total: number, placed: number,
+  issue: BakeIssue = 'partial', attempts?: number): void {
+  if (!total) return;
+  const ok = placed === total;
+  dbg('chat.bake', { mode, total, placed, reason: ok ? 'ok' : issue, attempts, background: true }, ok ? 'info' : 'warn');
+}
+
 /** Completion uses metadata only; explicit bake/reroll may hydrate an asset after reload. */
 async function dimensionsForCard(cardId: string, supplied?: Partial<BakeDimensions>, readImage = false): Promise<BakeDimensions | undefined> {
   const explicit = bakeDimensions(supplied?.width, supplied?.height);
@@ -151,15 +161,16 @@ export async function bakeCardsIntoChatMessage(opts: {
   hostMessageId?: string;
   expectedPrefix?: string;
 }): Promise<boolean> {
+  const missed = () => { traceBake('direct', opts.cards.length, 0, 'target_changed'); return false; };
   const loaded = await loadTargetChat(opts.charIndex, opts.chatIndex);
-  if (!loaded) return false;
+  if (!loaded) return missed();
   await ensureInrayDisplayModule(getConfig().card?.persist_chat_images_folded === true, getConfig().card?.inline_chat_scale_pct, messageControlsOf(getConfig().card, getConfig().nai));
   const messages = chatMessageList(loaded.chat);
   const idx = Math.floor(Number(opts.messageIndex));
-  if (!Number.isFinite(idx) || idx < 0 || idx >= messages.length) return false;
+  if (!Number.isFinite(idx) || idx < 0 || idx >= messages.length) return missed();
   const msg = messages[idx]!;
-  if (opts.hostMessageId && String(msg.chatId || msg.id || '') !== opts.hostMessageId) return false;
-  if (opts.expectedPrefix && !analysisBody(messageBody(msg)).startsWith(opts.expectedPrefix)) return false;
+  if (opts.hostMessageId && String(msg.chatId || msg.id || '') !== opts.hostMessageId) return missed();
+  if (opts.expectedPrefix && !analysisBody(messageBody(msg)).startsWith(opts.expectedPrefix)) return missed();
   const side = normalizeInlineChatTextSide(getConfig().card?.inline_chat_text_side);
   const placements: Array<{ line: number; cardId: string; assetName: string; dimensions?: BakeDimensions }> = [];
   for (const card of opts.cards) {
@@ -180,12 +191,16 @@ export async function bakeCardsIntoChatMessage(opts: {
   for (const row of placements) {
     if (row.dimensions) next = replaceBakeTokenCard(next, row.cardId, row.cardId, row.assetName, row.dimensions);
   }
-  if (next === messageBody(msg)) return placements.length > 0;
+  if (next === messageBody(msg)) {
+    traceBake('direct', opts.cards.length, placements.length);
+    return placements.length > 0;
+  }
   setMessageBody(msg, next);
   messages[idx] = msg;
   if (Array.isArray(loaded.chat.message)) loaded.chat.message = messages;
   else loaded.chat.messages = messages;
   await writeChat(loaded.host, opts.charIndex, opts.chatIndex, loaded.chat, { refreshAssets: true, messageIndex: idx, previousBody });
+  traceBake('direct', opts.cards.length, placements.length);
   return true;
 }
 
@@ -386,9 +401,14 @@ export async function writeLineGroupSlots(target: ReturnType<typeof jobChatTarge
   // The cast block only registered people; it goes with the reply's last write.
   // A slot left in the reply is kept in the marks chosen (스트리밍 태그 괄호).
   if(final)next=rebracketInlineBlocks(stripInlineCastBlocks(stripOpenInlineShotBlock(next)),inlineBracket(getConfig().card?.stream_tag_bracket));
-  if(next===previousBody)return;
-  setMessageBody(msg,next);
-  await writeChat(loaded.host,target.charIndex,target.chatIndex,loaded.chat,{messageIndex:target.messageIndex,previousBody});
+  if(next!==previousBody) {
+    setMessageBody(msg,next);
+    await writeChat(loaded.host,target.charIndex,target.chatIndex,loaded.chat,{messageIndex:target.messageIndex,previousBody});
+  }
+  if (final) {
+    const total = batches.reduce((sum, batch) => sum + batch.completed.size, 0);
+    traceBake('spinner', total, total);
+  }
 }
 
 export async function writeJobSpinners(opts: ReturnType<typeof jobChatTarget> & {jobId:string;preserveJobIds?:string[];shots:Array<{line?:unknown;shot_index:number;width?:number;height?:number}>;onMessage?:(ids:{messageId:string;chatId:string})=>void;pink?:boolean}):Promise<boolean> {
@@ -456,9 +476,12 @@ export async function finishJobSpinners(opts: ReturnType<typeof jobChatTarget> &
     if(replaced===next && !spinnerDimensions(next,opts.jobId,replacement.shot))throw new Error(`Spinner token missing at completion: ${replacement.shot}`);
     next=replaced;
   }
-  if(next===previousBody)return replacements.length>0;
-  setMessageBody(msg,next);
-  await writeChat(loaded.host,opts.charIndex,opts.chatIndex,loaded.chat,{messageIndex:opts.messageIndex,previousBody});
+  if(next===previousBody && !replacements.length)return false;
+  if(next!==previousBody) {
+    setMessageBody(msg,next);
+    await writeChat(loaded.host,opts.charIndex,opts.chatIndex,loaded.chat,{messageIndex:opts.messageIndex,previousBody});
+  }
+  traceBake('spinner', opts.cards.length, replacements.length);
   return true;
 }
 export async function clearJobSpinners(opts:ReturnType<typeof jobChatTarget> & {jobId:string}):Promise<void> {
@@ -561,22 +584,33 @@ export async function writeWaitImage(target: MessageTarget & WaitImage): Promise
  * replacement owns the right to discard a slot's retry information. */
 export async function writeWaitImages(target: MessageTarget, slots: readonly WaitImage[], single = false): Promise<string[]> {
   const tokens: { waitId: string; token: string; block?: string }[] = [];
-  for (const {waitId,cardId,block} of slots) {
-    const token = await shotBakeToken(cardId);
-    if (token) tokens.push({waitId, token, block});
+  try {
+    for (const {waitId,cardId,block} of slots) {
+      const token = await shotBakeToken(cardId);
+      if (token) tokens.push({waitId, token, block});
+    }
+  } catch (error) {
+    traceBake('wait', slots.length, 0, 'no_asset', 0);
+    throw error;
   }
-  if (!tokens.length) return [];
+  if (!tokens.length) {
+    traceBake('wait', slots.length, 0, 'no_asset', 0);
+    return [];
+  }
   const scroll = single ? slots[0] : undefined;
   const written = new Set<string>();
+  let issue: BakeIssue = 'unconfirmed', attempts = 0;
   for (let attempt=0; attempt<2; attempt++) {
+    attempts++;
     let changed = false;
     try {
       await rewriteMessage(target, body => {
         let next = body;
         for (const {waitId,token,block} of tokens) {
-          if (written.has(waitId) || !waitTokenDimensions(next, waitId)) continue;
+          if (written.has(waitId)) continue;
+          if (!waitTokenDimensions(next, waitId)) { issue = 'no_slot'; continue; }
           // b1, b2 etc. can be reused when the user edits or replaces the reply.
-          if (block && waitSlotBlock(next,waitId)?.text !== block) continue;
+          if (block && waitSlotBlock(next,waitId)?.text !== block) { issue = 'slot_changed'; continue; }
           next = replaceWaitToken(next,waitId,token);
         }
         changed = next !== body;
@@ -584,17 +618,25 @@ export async function writeWaitImages(target: MessageTarget, slots: readonly Wai
       }, undefined, scroll && {waitId:scroll.waitId, cardId:scroll.cardId});
       const loaded = await loadTargetChat(target.charIndex,target.chatIndex);
       const msg = loaded && chatMessageList(loaded.chat)[target.messageIndex];
-      if (!msg || (target.hostMessageId && String(msg.chatId || msg.id || '') !== target.hostMessageId)) break;
+      if (!msg || (target.hostMessageId && String(msg.chatId || msg.id || '') !== target.hostMessageId)) {
+        issue = 'target_changed';
+        break;
+      }
       const actual = messageBody(msg);
       for (const {waitId,token} of tokens) {
         if (actual.includes(token) && !waitTokenDimensions(actual,waitId)) written.add(waitId);
       }
       if (!changed || written.size === tokens.length) break;
     } catch (error) {
-      if (attempt && !written.size) throw error;
+      issue = /^(Message|Chat) .*changed/.test(String((error as Error)?.message)) ? 'target_changed' : 'write_failed';
+      if (attempt && !written.size) {
+        traceBake('wait', slots.length, 0, issue, attempts);
+        throw error;
+      }
       dbg('wait.bake.retry', {message:String(error)}, 'warn');
     }
   }
+  traceBake('wait', slots.length, written.size, tokens.length < slots.length ? 'no_asset' : issue, attempts);
   const placed = slots.filter(slot => written.has(slot.waitId)).map(slot => slot.cardId);
   settlePictures(placed, new Set(placed));
   return [...written];
