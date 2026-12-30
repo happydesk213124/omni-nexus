@@ -1101,21 +1101,79 @@ test('look resolves within the visible cast of each shot and panel, only when en
     assert.doesNotMatch(off.main, /narrow band/);
     setup(true);
     const on = await api.buildGenerationForShot({shot, roster});
-    assert.match(on.meta.characters[0].prompt, /looking at silver hair girl/);
+    for (const {prompt} of on.captions) {
+      assert.deepEqual(tags(prompt).filter(t => t.includes('looking at')), ['mutual#looking at another']);
+    }
     assert.match(on.meta.characters[0].prompt, /source#grab/);
-    assert.doesNotMatch(on.meta.characters[0].prompt, /another|하린/);
-    assert.match(on.meta.characters[1].prompt, /looking at black hair boy/);
+    assert.match(on.meta.characters[1].prompt, /target#grab/);
+    assert.doesNotMatch(on.meta.characters[0].prompt, /silver hair|하린/);
+    assert.doesNotMatch(on.main, /#looking/);
     const [page] = api.parseComicPages({pages:[{cuts:['body','upper'].map(frame => ({
       cut_kind:'normal', base:'street', characters:[pair[0], {...pair[1], frame}]
     }))}]});
     const comic = await api.buildComicGenerationForShot({shot:{kind:'comic', comic_page:page, characters:page.slots.map(api.comicSlotToCharacter)}, roster});
     const prompts = comic.meta.characters.map(row => row.prompt);
-    assert.match(prompts[0], /looking at girl/);
+    assert.match(prompts[0], /source#looking at another/);
     assert.doesNotMatch(prompts[0], /silver hair/);
-    assert.doesNotMatch(prompts[1], /looking at/);
-    assert.match(prompts[2], /looking at silver hair girl/);
+    assert.match(prompts[1], /target#looking at another/);
+    assert.doesNotMatch(prompts[1], /(?:source|mutual)#looking/);
+    for (const prompt of prompts.slice(2)) assert.match(prompt, /mutual#looking at another/);
+    assert.equal(prompts.length, 4);
     assert.equal(pair[0].action, 'standing, looking at another');
   } finally { api.setConfig(initial); }
+});
+
+test('a one-way look marks only the named person and leaves their own activity intact', async () => {
+  const initial = api.getConfig(), roster = [woman, man];
+  const characters = [
+    {name:man.name, look:woman.name, action:'standing, looking at silver hair girl', source:'hug'},
+    {name:'린', action:'looking down'},
+    {name:woman.name, action:'looking at phone', target:'hug'},
+  ];
+  const original = structuredClone(characters);
+  try {
+    api.setConfig({...initial,card:{...initial.card,look_key:true,frame_tags:true,character_max:6}});
+    const comic={kind:'comic',comic_page:{cuts:[{base:'street',characters}]}};
+    api.attachInlineComicPages([comic]);
+    for (const plan of [await api.buildGenerationForShot({shot:{characters},roster}),
+        await api.buildComicGenerationForShot({shot:comic,roster})]) {
+      const [a,b,c] = plan.captions.map(row=>row.prompt);
+      assert.ok(has(a, 'standing', 'source#hug', 'source#looking at another'),a);
+      assert.doesNotMatch(a,/silver hair|target#looking|mutual#looking/);
+      assert.match(b,/looking down/);
+      assert.doesNotMatch(b,/#looking/);
+      assert.ok(has(c,'looking at phone','target#hug','target#looking at another'),c);
+      assert.doesNotMatch(plan.main,/#looking/);
+    }
+    assert.deepEqual(characters,original);
+    const lite=await api.buildGenerationForShot({shot:{lite_direct:true, main:'street',
+      characters:characters.map(c=>({...c,tags:c.action}))},roster});
+    assert.deepEqual(Array.from(lite.captions,row=>row.prompt),characters.map(c=>c.action));
+  } finally { api.setConfig(initial); }
+});
+
+test('a gaze chain keeps both roles and does not pair people across panels', async () => {
+  const initial=api.getConfig();
+  try {
+    api.setConfig({...initial,card:{...initial.card,look_key:true,frame_tags:true,character_max:6}});
+    const characters=[{name:'A',look:'B',action:'2::looking at another, smiling::'},
+      {name:'B',look:'C'},{name:'C',look:'viewer'}];
+    const comic={kind:'comic',comic_page:{cuts:[
+      {base:'street',characters},
+      {base:'park',characters:[{name:'B',look:'A'}]},
+      {base:'mouth',cut_kind:'closeup',characters:[{name:'A',look:'B'},{name:'B'}]},
+    ]}};
+    api.attachInlineComicPages([comic]);
+    const plan=await api.buildComicGenerationForShot({shot:comic,roster:[]});
+    const [a,b,c,alone,...detail]=plan.captions.map(row=>row.prompt);
+    assert.match(a,/2::smiling::/);
+    assert.match(a,/source#looking at another/);
+    assert.ok(has(b,'target#looking at another','source#looking at another'),b);
+    assert.ok(has(c,'target#looking at another','looking at viewer'),c);
+    assert.doesNotMatch(alone,/#looking/);
+    assert.equal(detail.length,2);
+    for (const prompt of detail) assert.doesNotMatch(prompt,/looking at/);
+  } finally {api.setConfig(initial)}
 });
 
 test('POV natural anchors camera height and tilt only when descriptions are enabled', async () => {

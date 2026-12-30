@@ -43,7 +43,7 @@ import { dedupeShotCharacters, resolveCharacter } from '../domain/character/rost
 import { linesSayUnderage, underageRules, withoutExposureTags } from '../domain/character/underage';
 import { applyTagRules, type RuleContext } from '../domain/tagging/tag-rules';
 import { castHasMinor } from './cast-ids';
-import { withGaze } from '../domain/character/gaze';
+import { gazeByActor } from '../domain/character/gaze';
 import { oneViewpoint, overShoulder, cleanViewerCaption, withoutPovTags } from '../domain/character/pov';
 import { isViewpoint, povCutaway, viewpointMainTags } from '../domain/character/pov-hands';
 import { actorCenter, bottomCenter, comicPovSlots, isPovCaption, keepActorPlaceholders, needsPovSlot, viewerCenter } from '../domain/character/pov-slot';
@@ -64,7 +64,7 @@ import {
 import { resolveStoredContentHash } from '../domain/gallery/unlink-match';
 import { canvasDimsForShot } from '../domain/nai-meta/aspect.ts';
 import { COMFY_PNGINFO_KEY, storedGenerationImageData } from '../domain/nai-meta/generation-data.ts';
-import { composeComicSlotCaption } from '../domain/comic/caption';
+import { comicSlotFraming, composeComicSlotCaption } from '../domain/comic/caption';
 import { resolveComicUseCoords } from '../domain/comic/coords';
 import { normalizeShotKind } from '../domain/comic/kind';
 import { resolveComicNaiParams } from '../domain/comic/params';
@@ -328,6 +328,8 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   // What of each person the picture shows (frame.ts): the shot's camera speaks for someone who is alone in it.
   const useFrames = card.frame_tags !== false || comicGenOn(card);
   const views = chars.map(char => !useFrames ? null : resolveView(char, { camera: shot.camera, alone: chars.length === 1 }));
+  const gazes = card.look_key && !direct
+    ? gazeByActor(cast, viewers, who => views[chars.indexOf(who)] ?? null) : null;
   const n = Math.max(1, chars.length);
   const personMode = normalizePersonTagMode(card.person_tag_mode, card.auto_person_tags);
   // Only source of person-count tags: cast count (or solo), optionally wrapped N::…::
@@ -425,7 +427,7 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
     const name = cleanText(char.name, 200);
     const stored = name ? resolveCharacter(name, roster) : null;
     const view = views[idx] ?? null;
-    const actor = card.look_key ? withGaze(char, cast, viewers, storedOf, who => views[chars.indexOf(who)] ?? null) : char;
+    const actor = gazes?.get(char) ?? char;
     const prompt = direct ? (minor ? withoutExposureTags(cleanText(char.tags)) : cleanText(char.tags)) : framedCaption(stored, actor, view, decideFrame(char.frame).decided, { ...card, beside_minor: minor });
     const uc = cleanText(char.negative);
     const taggedX = readNaiCoord(char.center_x);
@@ -536,6 +538,15 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
   // Comic slots are flattened in cut order. A repeated name may have a different crop in each cut.
   const cutOf = new Map(cuts.flatMap(cut => cut.characters.map(char => [char, cut] as const)));
   const ordinary = takeComicGenerationSlots(everyone.filter(char => !viewers.includes(char)));
+  const gazes = new Map<ShotCharacter, ShotCharacter>();
+  if (card.look_key) for (const cut of cuts) {
+    if (cut.cut_kind === 'cross_section' || !cut.characters.some(char => char.look)) continue;
+    const cast = cut.characters.filter(char => ordinary.includes(char) || viewers.includes(char));
+    const alone = cast.filter(char => !viewers.includes(char)).length === 1;
+    for (const [who, actor] of gazeByActor(cast, viewers, who => comicSlotFraming(who, alone).view)) {
+      gazes.set(who, actor);
+    }
+  }
   const naiSlots = imageBackendKind(nai) === 'nai';
   const povSlots = comicPovSlots(cuts, naiSlots ? comicSlotLimit() - ordinary.length : 0);
   const centers = new Map(povSlots);
@@ -674,9 +685,7 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
     const stored = name ? resolveCharacter(name, roster) : null;
     const cut = cutOf.get(char);
     const alone = cut?.characters.filter(person => !viewers.includes(person)).length === 1;
-    const actor = card.look_key && cut && char.look
-      ? withGaze(char, cut.characters, viewers, storedOf, who => resolveView(who, { camera: cut.base, alone }))
-      : char;
+    const actor = gazes.get(char) ?? char;
     const prompt = povSlots.has(char) ? cleanViewerCaption(viewpointMainTags(stored, char, card, minor, 'caption'))
       : joinTags(composeComicSlotCaption(stored, actor, { ...card, alone, beside_minor: minor })) || 'girl';
     const uc = cleanText(char.negative);

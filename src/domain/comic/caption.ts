@@ -32,11 +32,7 @@ export function comicSpeechCaption(bubble: unknown, text: unknown, style: Speech
   return speechCaptionTag(text, undefined, style, shape);
 }
 
-export function composeComicSlotCaption(
-  stored: Partial<CharacterRecord> | null | undefined,
-  slot: ShotCharacter & { bubble?: unknown },
-  options: { alone?: boolean; underwear_enabled?: boolean; character_height?: unknown; character_age?: unknown; beside_minor?: unknown; speech_bubble_weight?: unknown; speech_huge_text?: unknown; speech_text_weight?: unknown; } = {},
-): string {
+export function comicSlotFraming(slot: ShotCharacter, alone?: boolean) {
   // What of them the cut shows is decided as for any shot character (frame.ts `resolveView`): their `frame`, a cut of
   // the kind upperbody, or the framing tags in their action. A close-up cut that says none of these (a reply in the
   // older format) is still a view: of what its base and their action name (`closeupView`). It used to send no saved
@@ -47,7 +43,16 @@ export function composeComicSlotCaption(
   const said = decideFrame((slot as { frame?: unknown }).frame).decided || kind === 'upperbody' || written;
   const decided = said || kind === 'closeup';
   const view = !said && kind === 'closeup' ? closeupView(slot.cut_base, slot.action)
-    : resolveView(slot, { upperCut: kind === 'upperbody', camera: slot.cut_base, alone: kind === 'normal' && options.alone });
+    : resolveView(slot, { upperCut: kind === 'upperbody', camera: slot.cut_base, alone: kind === 'normal' && alone });
+  return { kind, decided, view };
+}
+
+export function composeComicSlotCaption(
+  stored: Partial<CharacterRecord> | null | undefined,
+  slot: ShotCharacter & { bubble?: unknown },
+  options: { alone?: boolean; underwear_enabled?: boolean; character_height?: unknown; character_age?: unknown; beside_minor?: unknown; speech_bubble_weight?: unknown; speech_huge_text?: unknown; speech_text_weight?: unknown; } = {},
+): string {
+  const { kind, decided, view } = comicSlotFraming(slot, options.alone);
   if (!decided && kind === 'cross_section') {
     // The state they are in goes along, as one plain word: with nothing said the cut dressed someone the cut before
     // had undressed. No clothes and no anatomy: nothing of their outside is in view.
