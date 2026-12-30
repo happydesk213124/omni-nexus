@@ -755,7 +755,9 @@ export async function getJob(jobId: string): Promise<ApiResult> {
     debug: {
       last_stage: getLastStage(),
       last_error: getLastError(),
-      events: eventsForJob(jobId, 40),
+      // Leave room for slot, storage and bake diagnostics in the final result
+      // without pushing the tagger setup out of a one-shot trace or growing live polls.
+      events: eventsForJob(jobId, row.state === 'done' || row.state === 'error' || row.state === 'cancelled' ? 48 : 40),
     },
     created_at: row.created_at,
     updated_at: row.updated_at,
