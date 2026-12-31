@@ -348,6 +348,11 @@ export function framingTags(frame: Frame | null, caption = ''): string {
   if (!frame) return '';
   const tags: string[] = [];
   const existing = new Set(splitTagTokens(caption).map(tagWord));
+  const tightCrop = (...focus: string[]): void => {
+    const crop = ['close-up', 'tight crop-shot', ...focus, 'hairless']
+      .filter(tag => !existing.has(tagWord(tag)));
+    if (crop.length) tags.push(`2::${crop.join(', ')}::`);
+  };
   const whole = (part: FramePart): boolean => showsWhole(frame, part);
   let spots = [...(frame.only?.values() || [])].flatMap(set => [...set]);
   const torso = whole('upper') && (frame.parts.has('face') || frame.parts.has('hair'));
@@ -355,13 +360,13 @@ export function framingTags(frame: Frame | null, caption = ''): string {
   if (whole('upper') && whole('lower') && !torso && !frame.pov) tags.push('torso', 'waist', 'hips', 'legs');
   else if (whole('lower') && torso) tags.push(whole('feet') ? '' : 'cowboy shot');
   else if (torso) tags.push(frame.names.includes('onlyUpper') ? '2::upper body of frame::' : 'upper body');
-  else if (whole('lower')) tags.push('lower body', '1.5::lower focus::');
-  else if (whole('upper')) tags.push('close-up', '2::chest focus::');
+  else if (whole('lower')) {
+    tags.push('lower body', '1.5::lower focus::');
+    tightCrop();
+  } else if (whole('upper')) tags.push('close-up', '2::chest focus::');
   // A spot is closed in on, whatever is joined to it (`mouth, hair`): a portrait would bring the eyes back.
   else if (spots.includes('ass')) {
-    const crop = ['close-up', 'tight crop', SPOT_FOCUS.ass, 'hairless']
-      .filter(tag => !existing.has(tagWord(tag)));
-    if (crop.length) tags.push(`2::${crop.join(', ')}::`);
+    tightCrop(SPOT_FOCUS.ass);
     spots = spots.filter(spot => spot !== 'ass');
   } else if (spots.length) tags.push('close-up');
   else if (whole('face') && frame.names.includes('face')) tags.push('2::face focus::');
