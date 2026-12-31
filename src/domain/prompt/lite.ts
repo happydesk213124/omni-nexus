@@ -9,7 +9,7 @@ import { costumeCatalog, resolveCostumeFields } from '../character/costume';
 import { activePovShare } from '../character/pov-share';
 import { characterMaxLimit } from '../character/tags';
 import { inlineBracket, inlineTag } from './inline-shot-pattern';
-import { costumeRegistration } from './costume-rules';
+import { costumeRegistration, visibleThroughClothes } from './costume-rules';
 
 export function liteImageCount(min: number, max: number): string {
   return min === max ? String(min) : min + '–' + max;
@@ -36,6 +36,7 @@ export function liteRules(card: CardSettings, min: number, max: number, inline: 
     'Carry state across replies. Keep clothing and wear state across shots until changed explicitly or reasonably implied by time or context. Record changes in characters[]. Off-screen changes omit tags and cost no slot, e.g. {"name":"Mira","wear_state":"clothed"}.',
     'wear_state=clothed (default/redressed), top_half/bottom_half, top_torn/bottom_torn, topless/bottomless (off). Both: half/torn/completely. Combine with commas.',
     card.underwear_enabled ? 'wear=outer only. Registered UW_state → underwear=both/top/bottom/none (still worn), suffix _half or _torn, e.g. "top_half,bottom". Removing outerwear keeps UW. Redressing restores it unless stated.' : '',
+    card.underwear_enabled ? visibleThroughClothes : '',
     card.natural_base && card.natural_base !== 'off' ? 'main: '+(card.natural_base === 'detailed'?'2–3 sentences':'one sentence')+' on visible composition, then comma tags.' : '',
     comic ? 'Comic '+comic+'%: '+texts.comic : '',
     comic ? texts.comicNote : '',

@@ -326,6 +326,9 @@ test('Lite asks for state changes in both paths and respects wardrobe switches',
         assert.equal(rules.includes('new_costumes'),enabled);
         assert.equal(rules.includes('underwear='),enabled);
         assert.equal(rules.includes('top_half,bottom'),enabled);
+        for(const tag of ['bra visible through clothes','panties visible through clothes']){
+          assert.equal(rules.includes(tag),enabled,tag);
+        }
       }
     }
   }finally{a.setConfig(before)}

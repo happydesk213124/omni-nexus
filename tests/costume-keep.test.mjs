@@ -203,7 +203,9 @@ test('underwear registration instructions only accompany enabled character and c
     for (const shape of ['scene', 'batch', 'single']) {
       const prompt = await api.characterPrompt(shape);
       for (const field of ['underwear_top','underwear_bottom']) assert.equal(prompt.includes(field), enabled && shape !== 'single');
-      assert.equal(prompt.includes('bra strap') && prompt.includes('visible through clothes'), enabled && shape !== 'single');
+      for (const tag of ['bra strap', 'bra visible through clothes', 'panties visible through clothes']) {
+        assert.equal(prompt.includes(tag), enabled && shape !== 'single', tag);
+      }
       if (enabled && shape === 'scene') assert.match(prompt, /new_costumes/);
     }
   }

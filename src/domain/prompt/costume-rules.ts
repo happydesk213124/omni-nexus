@@ -1,3 +1,5 @@
+export const visibleThroughClothes = 'If something shows through clothing, tag what shows, e.g. "bra visible through clothes" or "panties visible through clothes".';
+
 /** Both taggers register the same wardrobe, even though only Lite writes final image tags. */
 export function costumeRegistration(underwear: boolean): string {
   return [
