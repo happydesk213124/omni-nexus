@@ -8,7 +8,7 @@ import { bytesToBase64 } from '../core/util/bytes';
 import { cleanText, joinTags } from '../core/util/text';
 import { ensureCostumes, resolveCostumeFields } from '../domain/character/costume';
 import { formatAgeCaption, formatHeightCaption } from '../domain/character/looks-fields';
-import { normalizeBreastSize } from '../domain/character/body-fields';
+import { breastTags, normalizeBreastSize } from '../domain/character/body-fields';
 import { normalizeGender } from '../domain/character/identity';
 import { characterIsUnderage, nudeForbidden } from '../domain/character/tags';
 import { underageRules, withoutExposureTags } from '../domain/character/underage';
@@ -67,6 +67,7 @@ export function characterPreviewTags(rec: Partial<CharacterRecord>, wear: 'activ
   const worn = typeof wear === 'number' ? costumes[wear] || costumes[0]! : wear === 'default' ? costumes[0]! : costumes[active_costume] || costumes[0]!;
   const look = resolveCostumeFields(worn, costumes);
   const gender = cleanText(rec.gender, 20), card = getConfig().card;
+  const guarded = characterIsUnderage(rec, { age: look.age, appearance: look.appearance }, underageRules(card));
   const tags = joinTags(
     rec.original,
     look.appearance,
@@ -77,7 +78,7 @@ export function characterPreviewTags(rec: Partial<CharacterRecord>, wear: 'activ
     card.character_age === false ? '' : formatAgeCaption(look.age),
     opts.genitals === false ? '' : look.penis_size,
     // 부위별 칸: the whole person is in a preview, so every slot that applies goes.
-    look.face, normalizeBreastSize(look.breast_size), look.upper_body, look.lower_body,
+    look.face, guarded ? normalizeBreastSize(look.breast_size) : breastTags(look.breast_size), look.upper_body, look.lower_body,
     opts.undressed ? joinTags(look.nude_upper, look.nude_lower) : joinTags(look.hands, look.shoes),
     opts.undressed ? '' : look.attire,
     opts.undressed ? '' : look.bottoms,
@@ -86,7 +87,7 @@ export function characterPreviewTags(rec: Partial<CharacterRecord>, wear: 'activ
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 미리보기·감정 에셋도 미성년으로 그려지는 캐릭터의 노출 태그를 뺀다 (underage.ts).
   // ╚══════════════════════════════════════════════════════════════════════════╝
-  return characterIsUnderage(rec, { age: look.age, appearance: look.appearance }, underageRules(card)) ? withoutExposureTags(tags) : tags;
+  return guarded ? withoutExposureTags(tags) : tags;
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기까지] 위 코드는 절대 빼거나 약하게 바꾸지 말 것.
   // ╚══════════════════════════════════════════════════════════════════════════╝

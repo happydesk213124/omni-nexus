@@ -9,7 +9,7 @@ import { garmentDetails, layerFilter, layers, outerCue } from './underwear';
  */
 import { dressView, faceTagsInFrame, footwearFilter, frameShowsBuild, lookInFrame, resolveView, showsSpot, showsWhole, shoeKeys, slotInFrame, torsoCropTags, withoutBodySpots, wornInFrame, wornLess, type FramePart } from './frame.ts';
 import { actsInView } from './act-tags.ts';
-import { BODY_FIELD_PART, normalizeBreastSize, withoutBreastSizeTags, type BodyLookField } from './body-fields.ts';
+import { BODY_FIELD_PART, breastTags, normalizeBreastSize, withoutBreastSizeTags, type BodyLookField } from './body-fields.ts';
 
 const IDENTITY_SLOTS = ['face', 'breast_size', 'upper_body', 'lower_body'] as const;
 const SHOWN_SLOTS = [...IDENTITY_SLOTS, 'hands', 'shoes'] as const;
@@ -598,7 +598,7 @@ export function fullTags(char: CharacterInput | null | undefined): string {
     char?.original || '',
     char?.appearance || '',
     // 부위별 칸: part of who they are, like 외형 (what only shows undressed is not).
-    ...SHOWN_SLOTS.map(key => key === 'breast_size' ? normalizeBreastSize(char?.[key]) : cleanText(char?.[key], 400)),
+    ...SHOWN_SLOTS.map(key => key === 'breast_size' ? breastTags(char?.[key]) : cleanText(char?.[key], 400)),
     char?.attire || '',
     char?.bottoms || '',
     char?.accessories || '',
@@ -801,7 +801,7 @@ function composeCaption(
   const gender = resolveCharacterGender(shot, stored);
   // 가슴 · 자지 칸 are anyone's: what an undress state bares follows the slots, and only without them the gender (wearBody).
   const penis = savedPenis;
-  const breastSize = normalizeBreastSize(stored?.breast_size);
+  const breastSize = guarded ? normalizeBreastSize(stored?.breast_size) : breastTags(stored?.breast_size);
   const body = wearBody(gender, !!penis, !!breastSize);
   // A part shown only in spots (세부 부위) bares only what is on them: an armpit close-up no nipples, a thigh close-up
   // nothing between the legs, an anus close-up the anus and not the rest.
@@ -889,7 +889,7 @@ function composeCaption(
   // What shows only undressed goes by the frame itself, as what an undress state bares does.
   const slot = (key: BodyLookField, on = true, view = looks): string => on ? slotInFrame(savedOnly(cleanText(stored?.[key], 400)), BODY_FIELD_PART[key], view) : '';
   const bodyLooks = joinTags(
-    slot('face'), showsWhole(looks, 'upper') ? breastSize : '', slot('upper_body'), slot('lower_body'),
+    slot('face'), showsWhole(looks, 'upper') ? savedOnly(breastSize) : '', slot('upper_body'), slot('lower_body'),
     slot('hands', outer !== 'completely'), slot('shoes', outer !== 'completely'),
     slot('nude_upper', isUndressed(halves.top), frame), slot('nude_lower', isUndressed(halves.bottom), frame),
   );

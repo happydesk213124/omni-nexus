@@ -575,7 +575,7 @@ export interface CharacterRecord {
   penis_size?: string;
   /**
    * 부위별 칸 (domain/character/body-fields.ts): looks kept by where they sit, sent only with that part in frame.
-   * `face` marks on the face; `breast_size` one of six size tags, for anyone; `upper_body` / `lower_body` the body
+   * `face` marks on the face; `breast_size` a preset or custom tags; `upper_body` / `lower_body` the body
    * above and below the waist; `hands` and `shoes` what is worn there; `nude_upper` / `nude_lower` what only shows
    * with that half undressed (a tattoo under the shirt).
    */

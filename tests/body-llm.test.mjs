@@ -45,6 +45,7 @@ test('what a model did put in the slots is kept and added to; a size already cho
   assert.deepEqual(list(settled.hands), ['red nails', 'gloves']);
   assert.equal(settled.appearance, 'girl');
   assert.equal(api.settleBodyLooks({ appearance: 'boy', breast_size: '[base]' }).breast_size, '[base]', "a costume's inherit mark");
+  assert.equal(api.settleBodyLooks({ breast_size: 'enormous' }).breast_size, '', 'model output still requires a known size');
   // Nothing to move: the record as it was, no empty slots invented.
   const plain = api.settleBodyLooks({ name: 'A', appearance: 'boy, tan skin', attire: 'shirt' });
   assert.deepEqual(plain, { name: 'A', appearance: 'boy, tan skin', attire: 'shirt' });

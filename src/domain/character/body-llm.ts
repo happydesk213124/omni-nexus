@@ -74,7 +74,8 @@ export function settleBodyLooks<T extends Record<string, unknown>>(rec: T): T {
     else stay.push(tag);
   }
   if (rec.appearance != null) out.appearance = stay.join(', ');
-  if (size) out.breast_size = size;
+  // Don't let an unrecognized model value survive the spread as manual input.
+  if (size || rec.breast_size != null) out.breast_size = size;
   const shoes = shoeKeys(rec.shoes);
   for (const [slot, field] of [['upper', 'attire'], ['lower', 'bottoms']] as const) {
     if (rec[field] == null) continue;

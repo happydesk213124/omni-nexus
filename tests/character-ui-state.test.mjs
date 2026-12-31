@@ -111,6 +111,9 @@ test('character sample uses the selected full costume, inheritance and bottoms w
  {name:'magic',appearance:'[base]',hair_color:'pink hair',hair_style:'long hair',eye_color:'gold eyes',height:'190',age:'30',attire:'robe',bottoms:'shorts',accessories:'staff'}],active_costume:1});
  for(const tag of ['series','1boy','pink hair','long hair','gold eyes','robe','shorts','staff'])assert.ok(tags.includes(tag),tag);
  assert.doesNotMatch(tags,/\[base\]|wrong|1girl|black hair|trousers/);
+ const custom='1.5::large breasts::, perky breasts';
+ const sample=c.Preview.characterPreviewTags({age:'24',gender:'girl',breast_size:custom,attire:'coat'});
+ assert.ok(sample.includes(custom),sample);
 });
 test('a costume\'s own picture (옷장) leaves the 성기 칸 out; every other preview keeps it',async()=>{
  const b=await build({entryPoints:['src/services/character-preview.ts'],bundle:true,write:false,format:'iife',globalName:'Preview'});

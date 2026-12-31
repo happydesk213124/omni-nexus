@@ -6,9 +6,10 @@ import { build } from 'esbuild';
 // in frame, saved only when filled in, and overridden by a costume like any look slot.
 const bundle = await build({ stdin: { contents: `
   export * from './src/domain/character/body-fields';
-  export { composeCharacterCaptionTags } from './src/domain/character/tags';
+  export { composeCharacterCaptionTags, fullTags } from './src/domain/character/tags';
   export { wearBody, wearTagsForWearState } from './src/domain/character/wear-state';
   export { normalizeCharacterRecord, foldCharacterUpsert } from './src/domain/character/roster';
+  export { prepareCharacterUpsert } from './src/domain/character/save-record';
   export { COSTUME_LOOK_FIELDS, formatCostumeCatalog, resolveCostumeWear } from './src/domain/character/costume';
   export { viewpointMainTags } from './src/domain/character/pov-hands';
   export { mutateCharacterRoster, readCharacterRoster } from './src/storage/character-roster';
@@ -39,6 +40,28 @@ test('the slots, and the six sizes a chest may be', () => {
   assert.deepEqual(api.bodyFieldsOf(null), {});
   assert.equal(api.withoutBreastSizeTags('girl, small breasts, 2::large breasts::, breasts apart, pale skin'), 'girl, breasts apart, pale skin');
   for (const key of api.BODY_LOOK_FIELDS) assert.ok(api.COSTUME_LOOK_FIELDS.includes(key), key + ': a costume may override it');
+});
+
+test('direct chest input survives saving, costume inheritance, framing and POV', async () => {
+  const typed = '1.5::large breasts::, perky breasts';
+  const { saved: row } = api.prepareCharacterUpsert('bot-a', { ...woman, id: 'custom', breast_size: typed,
+    costumes: [{name:'default', attire:'shirt'}, {name:'winter', attire:'coat', breast_size:'[base]'},
+      {name:'summer', attire:'dress', breast_size:'perky breasts'}] }, [], 1);
+  assert.equal(row.breast_size, typed);
+  await api.mutateCharacterRoster('bot-a', () => [row]);
+  const [saved] = await api.readCharacterRoster('bot-a');
+  assert.equal(saved.breast_size, typed);
+  assert.ok(api.fullTags(saved).includes(typed));
+  const upper = caption(saved, { costume: 'winter', frame: 'upper' });
+  assert.ok(upper.includes(typed), upper);
+  assert.doesNotMatch(upper, /small breasts|\[base\]/);
+  assert.match(caption(saved, { costume: 'summer', frame: 'chest' }), /perky breasts/);
+  assert.doesNotMatch(caption(saved, { costume: 'summer' }), /large breasts/);
+  assert.doesNotMatch(caption(saved, { frame: 'feet' }), /perky breasts|large breasts/);
+  assert.ok(api.viewpointMainTags(saved, {frame:'torso, pov'}).includes(typed));
+  const emphasized = '[perky breasts], 1.2::large breasts, round breasts::';
+  assert.ok(caption({...woman, breast_size:emphasized}).includes(emphasized));
+  assert.doesNotMatch(caption(saved, {}, {beside_minor:true}), /perky breasts/);
 });
 
 test('someone with no slot filled in is captioned as before', () => {

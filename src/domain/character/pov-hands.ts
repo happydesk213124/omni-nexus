@@ -13,7 +13,7 @@ import { normalizeGender, type CharacterInput } from './identity.ts';
 import { normalizePenisSize, penisTags } from './looks-fields.ts';
 import { povParts } from './pov.ts';
 import { needsTorsoSlot } from './pov-slot.ts';
-import { isBreastSizeTag, normalizeBreastSize, plainTag } from './body-fields.ts';
+import { breastTags, isBreastSizeTag, plainTag } from './body-fields.ts';
 import { applyInteractionKeys } from '../nai/action-tags.ts';
 import { characterIsUnderage } from './tags.ts';
 import { underageRules, withoutExposureTags } from './underage.ts';
@@ -238,7 +238,7 @@ export function viewpointMainTags(
   if (!minor && femaleTorso) {
     // Older rosters keep size in the upper-body or appearance line. Emit it only once.
     const upper = splitTagTokens(worn.upper_body);
-    chest = normalizeBreastSize(worn.breast_size)
+    chest = breastTags(worn.breast_size)
       || [...upper, ...splitTagTokens(worn.appearance)].find(tag => isBreastSizeTag(plainTag(tag)))
       || 'breasts';
     worn.upper_body = upper.filter(tag => !isBreastSizeTag(plainTag(tag)) && plainTag(tag) !== 'breasts').join(', ');

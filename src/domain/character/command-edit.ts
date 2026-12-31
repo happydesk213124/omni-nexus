@@ -7,7 +7,7 @@ import { cleanText } from '../../core/util/text.ts';
 import { applyTagDelta, type TagDelta } from '../prompt/command-rewrite.ts';
 import { WARDROBE_FIELDS, costumeFieldInfo, remapCostumeLinks, ensureCostumes, normalizeCostume, resolveCostumeIndex } from './costume.ts';
 import { normalizeGender } from './identity.ts';
-import { BODY_LOOK_FIELDS, cleanBodyField, normalizeBreastSize } from './body-fields.ts';
+import { BODY_LOOK_FIELDS, cleanBodyField, normalizeBreastSize, storedBodyField } from './body-fields.ts';
 import { PENIS_SLOT_MAX } from './looks-fields.ts';
 
 function isDelta(value: unknown): value is TagDelta {
@@ -284,7 +284,7 @@ export function characterCommandSnapshot(rec: Partial<CharacterRecord> | null | 
     age: rec?.age ?? '',
     penis_size: cleanText(rec?.penis_size, PENIS_SLOT_MAX),
     // 부위별 칸: every one, filled or not, so the model sees which slots there are.
-    ...Object.fromEntries(BODY_LOOK_FIELDS.map(key => [key, cleanBodyField(key, rec?.[key])])),
+    ...Object.fromEntries(BODY_LOOK_FIELDS.map(key => [key, storedBodyField(key, rec?.[key])])),
     attire: cleanText(rec?.attire, 4000),
     bottoms: cleanText(rec?.bottoms, 4000),
     accessories: cleanText(rec?.accessories, 4000),

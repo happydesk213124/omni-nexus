@@ -34,18 +34,31 @@ export function normalizeBreastSize(raw: unknown): BreastSize | '' {
   return '';
 }
 
-/** A slot as it is stored: its tags as written. The size slot keeps only a size (or a costume's `[base]`). */
+/** Model edits accept only a known size or costume reference in this slot. */
 export function cleanBodyField(key: BodyLookField, value: unknown): string {
   if (key !== 'breast_size') return cleanText(value, 400);
   const raw = cleanText(value, 82);
   return /^\[[^\[\],]+\]$/.test(raw) ? raw : normalizeBreastSize(raw);
 }
 
+/** User input can also be a list of weighted tags. Keep costume links until the outfit is resolved. */
+export function storedBodyField(key: BodyLookField, value: unknown): string {
+  if (key !== 'breast_size') return cleanText(value, 400);
+  if (typeof value !== 'string') return '';
+  return normalizeBreastSize(value) || cleanText(value, 400);
+}
+
+/** Named links have already been resolved. Other bracketed words are valid emphasis. */
+export function breastTags(value: unknown): string {
+  return splitTagTokens(storedBodyField('breast_size', value))
+    .filter(tag => !/^\[(?:base|\d+)\]$/.test(tag)).join(', ');
+}
+
 /** The slots of a record that are filled in, cleaned. An empty slot has no key: a saved row and an API row stay as small as before. */
 export function bodyFieldsOf(rec: Record<string, unknown> | null | undefined): Partial<Record<BodyLookField, string>> {
   const out: Partial<Record<BodyLookField, string>> = {};
   for (const key of BODY_LOOK_FIELDS) {
-    const value = cleanBodyField(key, rec?.[key]);
+    const value = storedBodyField(key, rec?.[key]);
     if (value) out[key] = value;
   }
   return out;
