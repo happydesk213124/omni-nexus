@@ -347,8 +347,9 @@ const SPOT_FOCUS: Record<FrameSpot, string> = { eyes: 'eye focus', mouth: 'mouth
 export function framingTags(frame: Frame | null, caption = ''): string {
   if (!frame) return '';
   const tags: string[] = [];
+  const existing = new Set(splitTagTokens(caption).map(tagWord));
   const whole = (part: FramePart): boolean => showsWhole(frame, part);
-  const spots = [...(frame.only?.values() || [])].flatMap(set => [...set]);
+  let spots = [...(frame.only?.values() || [])].flatMap(set => [...set]);
   const torso = whole('upper') && (frame.parts.has('face') || frame.parts.has('hair'));
   // Neck down: the whole body less its head (not the viewpoint person's, whose head is never drawn anyway).
   if (whole('upper') && whole('lower') && !torso && !frame.pov) tags.push('torso', 'waist', 'hips', 'legs');
@@ -357,10 +358,12 @@ export function framingTags(frame: Frame | null, caption = ''): string {
   else if (whole('lower')) tags.push('lower body', '1.5::lower focus::');
   else if (whole('upper')) tags.push('close-up', '2::chest focus::');
   // A spot is closed in on, whatever is joined to it (`mouth, hair`): a portrait would bring the eyes back.
-  else if (spots.length) {
-    tags.push('close-up');
-    if (spots.includes('ass')) tags.push('2::extreme close-up::');
-  }
+  else if (spots.includes('ass')) {
+    const crop = ['close-up', 'extreme close-up', 'tight crop', 'fills the frame', 'macro shot', SPOT_FOCUS.ass]
+      .filter(tag => !existing.has(tagWord(tag)));
+    if (crop.length) tags.push(`2::${crop.join(', ')}::`);
+    spots = spots.filter(spot => spot !== 'ass');
+  } else if (spots.length) tags.push('close-up');
   else if (whole('face') && frame.names.includes('face')) tags.push('2::face focus::');
   else if (whole('face')) tags.push('close-up', 'face focus');
   else if (whole('hair')) tags.push('close-up', 'hair focus');
@@ -369,7 +372,6 @@ export function framingTags(frame: Frame | null, caption = ''): string {
   tags.push(...spots.map(spot => SPOT_FOCUS[spot]));
   if (spots.includes('belly')) tags.push('2::midriff::', 'waist', 'hips');
   if (frame.back) tags.push('from behind');
-  const existing = new Set(splitTagTokens(caption).map(tagWord));
   return tags.filter(tag => tag && !existing.has(tagWord(tag))).join(', ');
 }
 
