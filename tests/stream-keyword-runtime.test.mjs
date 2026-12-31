@@ -645,7 +645,9 @@ test('with the chat request\'s own scope, the reply\'s address reads only the op
 });
 
 test('position markers: one tag request per pair, repeat signal ignored, only odd tail flushed on output',async()=>{
-  const f=fixture({stream_timing:'during',omni_helper_prompt:true,stream_keywords_enabled:false,stream_inline_autogen:false,stream_rescue:true});
+  // A short-reply limit applies only to rescue, never to slots the reply already supplied.
+  const f=fixture({stream_timing:'during',omni_helper_prompt:true,stream_keywords_enabled:false,stream_inline_autogen:false,stream_rescue:true,
+    auto_gen_char_limit_enabled:true,auto_gen_char_limit:500});
   const send=async text=>{
     f.msg.data=text;
     runInNewContext("omniKeywordRun ||= omniNewKeywordRun(omniKeywordIdentity(hostScope,1));omniKeywordRun.identity=omniKeywordIdentity(hostScope,1);omniKeywordRun.text=hostScope.chat.message[1].data;omniScanInlineRun(omniKeywordRun)",Object.assign(f.context,{hostScope:f.scope}));

@@ -13,7 +13,6 @@ function omniAutoReply(card) {
   return card.stream_timing==='during' ? card.stream_rescue!==false : card.auto_gen_on_reply;
 }
 function omniReplyMinChars(card) {
-  if(card.stream_timing==='during')return 30;
   return card.auto_gen_char_limit_enabled?Math.max(30,omniReplyCharLimit(card.auto_gen_char_limit)):30;
 }
 async function onChatOutput(arg) {

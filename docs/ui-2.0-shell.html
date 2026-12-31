@@ -1205,8 +1205,8 @@ AREAS.draw = { name: '그림', sections: [
     { id:'drawNow', n:'태그 완성 시 자동으로 그리기', k:'sw', v:true, when:['whenDraw',['during']], old:'이미지 바로 생성', say:'켜면 태그가 완성되는 대로 그려요. 꺼도 태그는 미리 만들고 분홍색 대기 칸을 눌렀을 때만 그려요. 태그 작성에 모델 사용료가 들 수 있어요.' },
     { id:'drawRescue', n:'그림 누락 시 답장 후 자동 생성', k:'sw', v:true, when:['whenDraw',['during']], say:'그림 자리가 하나도 없을 때만 답장 후 태깅을 시도해요. 대기 칸이 있거나 이미지 생성이 실패한 경우에는 다시 그리지 않아요.' },
     { id:'drawStart', n:'그림 생성', k:'seg', v:'true', o:[['true','자동'],['false','수동']], when:['whenDraw',['after']], old:'답장이 오면 자동으로', say:'자동은 답장이 끝나면 그려요. 수동은 원하는 답장에서 태그 생성을 눌러요.' },
+    { n:'짧은 답장은 건너뛰기', k:'sw', v:false, when:v=>v.whenDraw==='during' ? v.drawRescue : v.drawStart==='true', kids:[{ n:'기준', k:'num', v:500, step:50, unit:'자 이하' }] },
     { n:'한 답장에', k:'range', v:[1,3], unit:'장', old:'생성 장수' },
-    { n:'짧은 답장은 건너뛰기', k:'sw', v:false, when:[['whenDraw',['after']],['drawStart',['true']]], kids:[{ n:'기준', k:'num', v:500, step:50, unit:'자 이하' }] },
   ], adv: [
     { n:'한 그림에 최대', k:'num', v:6, min:1, max:6, unit:'명', old:'캐릭터 수 제한' },
     { n:'앞 대화 읽기', k:'num', v:0, max:20, unit:'개', old:'포함할 채팅수' },
@@ -3436,7 +3436,7 @@ const SAY = {
   '에셋 태거 노트': '외형과 옷을 읽는 모델에게 전하는 말이에요.',
   '전체 공통 노트': '위 모델 모두에게 함께 전해요.',
   '답장이 오면 자동으로': '새 답장마다 그림을 그려요.',
-  '짧은 답장은 건너뛰기': '글이 짧으면 그리지 않아요.',
+  '짧은 답장은 건너뛰기': '공백을 뺀 글자 수가 기준 이하면 자동으로 그리지 않아요. 답장 후 자동 생성과 그림 누락 시 자동 생성에 같은 기준을 써요.',
   '한 답장에': '모델이 이 안에서 장수를 정해요.',
   '태그가 나오는 대로 바로 그리기': '답장이 끝나길 기다리지 않아요.',
   '한 그림에 최대': '한 그림에 넣는 사람 수예요.',
@@ -3710,7 +3710,7 @@ SHEETS.note.tabs.push({ name: '소리', html: () => noteSoundHtml(HOOKS.noteSoun
 {
   const section = AREAS.draw.sections.find(s => s.t === '언제 그릴까');
   const details = AREAS.draw.sections.find(s => s.rows.some(r => r.id === 'drawAspect'));
-  if (details) section.rows.splice(-1, 0, ...details.rows.splice(details.rows.findIndex(r=>r.id==='drawAspect'),1));
+  if (details) section.rows.push(...details.rows.splice(details.rows.findIndex(r=>r.id==='drawAspect'),1));
 }
 
 /* 캐릭터 시트: 이름 · 외형 · 목소리 · 감정 · 참고. 열면 외형부터 (가장 자주 고치는 곳).
@@ -4088,7 +4088,9 @@ function control(row) {
 }
 /* which rows are on show: see `when` and `slots` above the connection sheets */
 const slotOf = () => { if (practice) return ""; for (let at = stack.length - 1; at >= 0; at--) { const slot = R[stack[at].from]?.slot; if (slot) return slot; } return ''; };
-const seen = row => (practice ? row.liteOnly !== true : inMode(row)) && !(HOOKS.real && row.soon) && (!row.when || (Array.isArray(row.when[0]) ? row.when : [row.when]).every(([id, values]) => values.includes(String(V[id])))) && (!row.slots || row.slots.includes(slotOf()));
+const matchesWhen = when => typeof when === 'function' ? when(V) :
+  !when || (Array.isArray(when[0]) ? when : [when]).every(([id, values]) => values.includes(String(V[id])));
+const seen = row => (practice ? row.liteOnly !== true : inMode(row)) && !(HOOKS.real && row.soon) && matchesWhen(row.when) && (!row.slots || row.slots.includes(slotOf()));
 const lockOf = row => { const lock = HOOKS.locked?.(row); return lock === 'gate' ? ' gated' : lock ? ' locked' : ''; };
 /* 캐릭터 시트 › 외형: the costume card. Its picture is the card's backdrop and fades into it; the name and 언제 입을까
    sit on it, and the picture's own buttons (그리기 · 내 파일 · 에셋 · 그림 빼기) are the black fade at its foot. The column

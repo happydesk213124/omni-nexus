@@ -68,15 +68,19 @@ test('reply auto-generation waits 500ms after completion before requesting a job
  assert.match(vite,/const AFTER_GEN_DELAY_MS = 500;/);
 });
 
-test('reply character limit skips the inclusive boundary and keeps disabled/legacy behavior',async()=>{
+test('reply and missing-picture rescue share the inclusive character limit and disabled behavior',async()=>{
+ for(const mode of [
+   {stream_timing:'after',auto_gen_on_reply:true,stream_rescue:false},
+   {stream_timing:'during',auto_gen_on_reply:false,stream_rescue:true}
+ ])
  for(const [length,enabled,limit,expected] of [
   [499,true,500,0],[500,true,500,0],[501,true,500,1],
   [500,false,500,1],[501,true,750,0],[751,true,750,1],
   [500,true,undefined,0],[500,true,'',0],[500,true,'invalid',0],
   [501,true,'500.9',1],[30,true,0,0],[31,true,0,1]
  ]) {
-  const f=fixture({text:'가'.repeat(length),card:{auto_gen_char_limit_enabled:enabled,auto_gen_char_limit:limit}});
-  await f.run(f.arg);await tick();assert.equal(f.calls.length,expected,JSON.stringify({length,enabled,limit}));
+  const f=fixture({text:'가'.repeat(length),card:{...mode,auto_gen_char_limit_enabled:enabled,auto_gen_char_limit:limit}});
+  await f.run(f.arg);await tick();assert.equal(f.calls.length,expected,JSON.stringify({mode,length,enabled,limit}));
   if(!expected)assert.deepEqual(f.hostCalls,[],'short replies must skip before host/API work');
   assert.deepEqual(f.errors,[]);
  }
