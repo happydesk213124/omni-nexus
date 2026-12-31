@@ -4,10 +4,15 @@ import { installHost } from '../tools/parity/host.mjs';
 import { sessionIdHash, unifiedSessionIdForCharacter } from '../.test-build/text-util.mjs';
 
 let instance = 0;
+let previousDevice;
 const misun = { id: 't-misun', scope: 'global', name: '오미선', surname: '오', givenName: '미선', surnameAliases: ['Oh'], givenAliases: ['Misun'], triggers: [], tags: [], gender: 'female', voiceKey: '', fishId: '', fixed: false, gain: 0 };
 async function fixture(assets = []) {
+  // installHost replaces the global Risu bridge. Drain the old device's queued
+  // sprite registrations before they can write to the next device's bot.
+  await previousDevice?.registerMadeSprites();
   const host = installHost({ promptsDir: 'prompts' });
   const api = await import(`../.test-build/emotion-services.mjs?instance=${++instance}`);
+  previousDevice = api;
   await api.openDb();
   const config = api.getConfig();
   config.nai = { ...config.nai, api_key: 'test', model: 'nai-diffusion-4-5-full' };
