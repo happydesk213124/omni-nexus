@@ -1,4 +1,5 @@
 import { jsonParts } from '../services/export';
+import { readKnownChat, rememberLiveBot } from '../storage/current-bot';
 /**
  * The UI-contract globals.
  *
@@ -36,6 +37,7 @@ import { noteStreamText } from '../services/tts-context';
 import { soundDeck } from '../services/sound-deck';
 
 export function installUiContractGlobals(): void {
+  Reflect.set(globalThis, '__OMNI_LIVE_CHAT__', { readKnownChat, rememberLiveBot });
   Reflect.set(globalThis, '__OMNI_EXPORT__', { jsonParts });
   // The floating viewer says where it is (the frame it keeps), so a tap on it is no tap on the chat beneath.
   Reflect.set(globalThis, '__OMNI_CHAT_COVER__', addChatCover);

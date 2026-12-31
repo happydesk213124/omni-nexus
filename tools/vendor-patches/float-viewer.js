@@ -73,7 +73,7 @@ globalThis.__OMNI_INSPECT_SHOT__ = async (cardId, asset) => {
   if (typeof open != "function" || t.uiOpen) { y("warn", "viewer.inspect", typeof open != "function" ? "no opener" : "settings open"); return false; }
   let card = find();
   // Not in the gallery as loaded (not loaded yet, or stale): this session's, read again once.
-  if (!card) { try { const scope = await Z({ useOverride: false }); if (scope?.sessionId) await ce(scope.sessionId, true); } catch {} card = find(); }
+  if (!card) { try { const scope = await Z({ useOverride: false, chatOnly: true }); if (scope?.sessionId) await ce(scope.sessionId, true); } catch {} card = find(); }
   if (!card) { y("warn", "viewer.inspect", "card not in gallery " + String(cardId).slice(0, 12)); return false; }
   // A failed open closes again: left "open" with nothing on screen it holds every chat button and the floating viewer.
   try { await open(card, String(asset || ""), null); }
@@ -97,7 +97,7 @@ globalThis.__OMNI_SHOT_ACTION__ = async (act, cardId, who) => {
     let card = find(t.gallery);
     // The strip holds the session's newest 120: an older reply's picture is looked up in the whole session.
     if (!card) try {
-      const scope = await Z({ useOverride: false });
+      const scope = await Z({ useOverride: false, chatOnly: true });
       if (scope?.sessionId) card = find(await ce(scope.sessionId, true)) || find((await K("/v1/gallery?session_id=" + encodeURIComponent(scope.sessionId) + "&limit=2000", { method: "GET" }))?.items);
     } catch {}
     if (!card) { y("warn", "viewer.shot", "card not in gallery " + id.slice(0, 12)); return "이 삽화를 갤러리에서 찾지 못했습니다."; }
@@ -108,7 +108,7 @@ globalThis.__OMNI_SHOT_ACTION__ = async (act, cardId, who) => {
   try {
     const B = await withImageRerollToast("이미지 리롤 중…", async () => await K("/v1/cards/" + encodeURIComponent(id) + "/reroll", { method: "POST", body: { mode: "nai" } }, 18e4));
     if (B?.busy || B?.ok === false) return String(B?.error?.message || "지금은 리롤할 수 없습니다. 잠시 뒤 다시 시도해 주세요.");
-    try { const scope = await Z({ useOverride: false }); if (scope?.sessionId) await ce(scope.sessionId, true); } catch {}
+    try { const scope = await Z({ useOverride: false, chatOnly: true }); if (scope?.sessionId) await ce(scope.sessionId, true); } catch {}
     return true;
   } catch (e) { y("error", "viewer.shot.reroll", String(e?.message || e)); return String(e?.message || e || "리롤하지 못했습니다."); }
 };
@@ -326,14 +326,14 @@ async function nxFloatRerollOne() {
   const epoch = nxFloatEpoch, session = nxFloatSession;
   const target = before ? {characterId:before.character_id,chatId:before.chat_id,index:before.message_index} : null;
   try {
-    const current = await Z({useOverride:false});
+    const current = await Z({ useOverride: false, chatOnly: true });
     if (current?.sessionId !== session) return;
     const B = await withImageRerollToast("이미지 리롤 중…", async () => await K(
       "/v1/cards/" + encodeURIComponent(id) + "/reroll",
       { method: "POST", body: { mode: "nai", character_id:target?.characterId, chat_id:target?.chatId, message_index:target?.index } }, 18e4));
     if (B?.busy || B?.error?.code === "busy") throw new Error("지금은 바쁩니다. 잠시 뒤 다시 시도해 주세요.");
     try {
-      const s = await Z({ useOverride: false }).catch(() => null);
+      const s = await Z({ useOverride: false, chatOnly: true }).catch(() => null);
       if (s?.sessionId !== session) return;
       await ce(session, true);
     } catch {}

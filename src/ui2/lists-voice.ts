@@ -235,7 +235,7 @@ async function voiceFromRecording(file: File): Promise<TtsVoice> {
 }
 /** Gemini: every voice card of the open bot (and the shared ones) with no voice of its own gets one made from its gender and traits. */
 async function voicePerCard(tools: ListTools): Promise<void> {
-  const context = await currentTtsContext().catch(() => null), cards = cardsWithoutOwnVoice(context?.rosterScope || 'global');
+  const context = await currentTtsContext({ chatOnly: true }).catch(() => null), cards = cardsWithoutOwnVoice(context?.rosterScope || 'global');
   if (!cards.length) { tools.toast('모든 캐릭터가 이미 자기 목소리를 써요'); return; }
   let made = 0, shared = 0;
   const failed: string[] = [];

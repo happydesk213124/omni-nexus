@@ -4,7 +4,7 @@ import { CARD_PACK_KEY, SESSION_AUTHOR_NOTE_KEY, SESSION_LORE_NAME, STORE_KEY, R
 import { cleanText, sessionIdHash, unifiedSessionIdForCharacter } from '../core/util/text';
 import type { KvApi } from './device-store';
 import { characterDirectory, directoryWarm, forgetCharacterDirectory } from './character-directory';
-import { forgetBots, heldBot, openBotFor } from './current-bot';
+import { forgetBots, heldBot, heldStretch, openBotFor, readKnownChat, seenBot } from './current-bot';
 import { noteStoreIsPlugin, noteStoreIsPluginNow, saveStoredChatNote, storedChatNote, storedNoteBots } from './note-store';
 
 // The name of a chat's own data entry (core/constants); re-exported for the modules that import it from here.
@@ -514,21 +514,37 @@ async function keptNote(sid:string):Promise<{ botId:string; note:RecordValue }|n
   const note=botId ? await storedChatNote(botId,sid) : null;
   return note ? { botId, note } : null;
 }
-/** The note in the chat's own lorebook entry; null when the chat has none (or is not found). */
-async function loreNote(sid:string):Promise<unknown> {
+/** During a cold read, resolve the owner only once for both stores. Moves and writes ask for lore alone. */
+async function loreNote(sid:string, checkPlugin=false):Promise<unknown> {
   // The open bot's chat comes with the bot as read: no directory of every bot, no second copy, no chat read.
   const open=await openBotFor(sid), at=open?.chats.get(sid);
   const own=open && at!==undefined ? object((open.char.chats as unknown[])[at]) : null;
-  if(own) return notePayload(own);
+  if(own && open) return (checkPlugin ? await storedChatNote(open.id,sid) : null) ?? notePayload(own);
+  if(checkPlugin && open && unifiedSessionIdForCharacter(open.id)===sid) return null;
   const target=await targetOf(sid);
-  return target ? notePayload(await readChat(target)) : null;
+  if(!target) return null;
+  return (checkPlugin ? await storedChatNote(target.characterId,sid) : null) ?? notePayload(await readChat(target));
+}
+// The character tab may name the unified roster, which cannot own a chat note.
+async function currentNote(sid:string):Promise<unknown> {
+  if (!sid) return null;
+  const held=heldBot(sid), known=held ?? seenBot(sid);
+  if (!known) return loreNote(sid,true);
+  if (sid===known.id || sid===unifiedSessionIdForCharacter(known.id)) return null;
+  const stored=await storedChatNote(known.id,sid);
+  if (stored) return stored;
+  if (!held && !heldStretch()) {
+    const scope=await readKnownChat(sid).catch(()=>null);
+    if (scope && Array.isArray(scope.chat.localLore)) return notePayload(scope.chat);
+  }
+  return loreNote(sid);
 }
 export async function readChatNote(sid:string):Promise<unknown> {
   return serializeSessionStorage(async()=> {
     const waiting=pendingNotes.get(sid)?.patch;
     const hasWaiting=!!waiting && Object.keys(waiting).length>0;
     // Plugin storage's first, whatever the choice: what it keeps is never older than the chat's entry.
-    const stored=(await keptNote(sid))?.note ?? await loreNote(sid);
+    const stored=await currentNote(sid);
     if(stored==null) return hasWaiting ? { ...waiting } : null;
     return hasWaiting ? { ...(object(stored) ?? {}), ...waiting } : stored;
   });

@@ -96,6 +96,24 @@ test('복사하지 않기: notes are read from the lorebooks until each is chang
   assert.equal(await f.api.notesToMove('plugin'), 2, 'the one already there is not counted again');
 });
 
+test('mixed notes use the plugin copy first, then just the requested chat for remaining lore',async()=>{
+  const f=await fixture(), host=globalThis.risuai;
+  host.getCurrentCharacterIndex=async()=>0;
+  const first=f.sid('bot1','one'), second=f.sid('bot1','two');
+  await f.api.writeChatNote(second,{prefix:'second'});
+  await f.api.setNoteStoreMode('plugin', {}, {move:false});
+  await f.api.writeChatNote(first,{prefix:'updated'});
+  await f.api.readChatNote(first);
+  const read=host.getCharacterFromIndex, chat=host.getChatFromIndex;
+  let whole=0, chats=0;
+  host.getCharacterFromIndex=async i=>{whole++;return read(i)};
+  host.getChatFromIndex=async(i,j)=>{chats++;return chat(i,j)};
+  assert.deepEqual(await f.api.readChatNote(first),{prefix:'updated',location:'cafe'});
+  assert.equal(chats,0);
+  assert.deepEqual(await f.api.readChatNote(second),{prefix:'second'});
+  assert.deepEqual([whole,chats],[0,1]);
+});
+
 test('로어북으로 되돌리기: plugin storage\'s notes are written into the chats and the bot, then deleted there', async () => {
   const f = await fixture();
   await f.api.setNoteStoreMode('plugin');

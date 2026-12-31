@@ -3,6 +3,7 @@ import { base64ToAb } from '../core/util/bytes';
 import { bundleHas, pictureHashes, readBundle, type Bundle, type BundleParts } from '../domain/character/bundle';
 import { countBundle, readIntoRoster, writeBundle, type BundleCount } from '../services/character-bundle';
 import { currentEmotionBot } from '../services/emotion-assets';
+import { readKnownChat } from '../storage/current-bot';
 import { pickHead } from './lists';
 import { listIsGlobal, listRecords, loadCharacters, recordPicture } from './lists-chars';
 import { actions } from './store';
@@ -31,8 +32,12 @@ let counted: BundleCount | null = null, counting = 0, bot = { id: '', name: '' }
 export async function openExport(changed: () => void): Promise<void> {
   redraw = changed; people = listRecords(); picked.clear(); for (const row of people) picked.add(keyOf(row));
   counted = null; changed();
-  const open = await currentEmotionBot().catch(() => null);
-  bot = { id: open?.id || '', name: String(open?.character?.name || '') };
+  const live = await readKnownChat().catch(() => null);
+  if (live) bot = { id: live.characterId, name: live.characterName };
+  else {
+    const open = await currentEmotionBot().catch(() => null);
+    bot = { id: open?.id || '', name: String(open?.character?.name || '') };
+  }
   await recount();
 }
 async function recount(): Promise<void> {

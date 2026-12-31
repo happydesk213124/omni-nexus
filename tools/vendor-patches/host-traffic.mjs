@@ -18,6 +18,34 @@ export function repairHostTraffic(source) {
   };
   const pinsOff = 't.backendSettings?.card?.overlay_markers === !1';
 
+  // Only callers which need a live chat (never a full character or an override)
+  // opt in. Unknown scopes still go through the original host lookup.
+  replace('  async function Z(e = {}) {', `  async function Z(e = {}) {
+    if (e.chatOnly && e.useOverride === false) {
+      const scope = await globalThis.__OMNI_LIVE_CHAT__?.readKnownChat().catch(() => null);
+      if (scope) return scope;
+    }`);
+  // Rebinding the gallery and locating a message only use the parsed rows.
+  // Don't expose a scope with fabricated character ids to these readers.
+  replace('  async function Za() {', '  async function Za(messagesOnly = false) {');
+  replace('o = e >= 0 ? await D("getCharacterFromIndex", () => k.getCharacterFromIndex?.(e), null) : null, a = e >= 0',
+    'o = !messagesOnly && e >= 0 ? await D("getCharacterFromIndex", () => k.getCharacterFromIndex?.(e), null) : null, a = e >= 0');
+  replace('    return {\n      charIndex: e,\n      chatIndex: n,\n      character: o,\n      chat: a,',
+    '    if (messagesOnly) return { messages: p };\n    return {\n      charIndex: e,\n      chatIndex: n,\n      character: o,\n      chat: a,');
+  for (const call of ['const scope = await Za();\n          const rebound = VC.rebindGalleryMessageIndexes',
+    'msgs = (await Za())?.messages || [];', 'return (await Za()).messages;',
+    'const a = await Za().catch(() => null);\n    let r = -1;']) {
+    replace(call, call.replace('Za()', 'Za(true)'));
+  }
+
+  // The unified scope already includes this bot's chat list. Only a scope
+  // without it needs the catalog, which also contains every other bot.
+  replace('    for (const s of n?.chats || []) {\n      const c = w(s.id || `chat_${s.index}`);',
+    '    const chats = Array.isArray(e.character?.chats) ? e.character.chats : n?.chats || [];\n' +
+    '    for (const [index, s] of chats.entries()) {\n      const c = w(s?.id || s?.chatId || `chat_${index}`);');
+  replace('      await ia();\n    } catch {\n    }\n    const o = rootChatSessionIds(e);',
+    '      if (!Array.isArray(e.character?.chats)) await ia();\n    } catch {\n    }\n    const o = rootChatSessionIds(e);');
+
   // 1. Pins bound scroll + scrollend on the chat and 7 ancestors: 16 more
   //    document listeners, i.e. 16 extra messages per scroll event.
   replace('  async function Ha(e) {\n    const n = t.overlayUi;\n    if (!n?.onStickyScroll || !e) return;\n    await zt();\n',
@@ -48,6 +76,7 @@ export function repairHostTraffic(source) {
     '    if ((o >= 0 && !s) || (!unified && o >= 0 && a >= 0 && !c)) {\n' +
     '      if (t.lastScope?.sessionId) return y("warn", "session.skip", "host read failed · keep " + String(t.lastScope.sessionId).slice(-8)), t.lastScope;\n' +
     '    }\n' +
+    '    if (r && s) globalThis.__OMNI_LIVE_CHAT__?.rememberLiveBot(s, o);\n' +
     '    if (e.useOverride === !1) return C;\n');
   replace('      if (t.pendingSessionCount >= 2) return t.pendingSessionId = "", t.pendingSessionCount = 0, t.lastScope = C, await oa(S, b),',
     '      if (t.pendingSessionCount >= 2) return t.pendingSessionId = "", t.pendingSessionCount = 0, t._uiSessionId = b, t.lastScope = C, await oa(S, b),');

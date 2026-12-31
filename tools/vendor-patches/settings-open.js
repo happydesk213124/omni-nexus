@@ -53,18 +53,20 @@
       await k.hideContainer?.();return;
     }
     armSettingsCloseWatch();
-    const generation=t.uiRenderGen,override=JSON.stringify(t.scopeOverride);
-    t._settingsCatalogLoad ||= ia().finally(()=>{t._settingsCatalogLoad=null;});
-    void t._settingsCatalogLoad.then(()=>y('info','settings.open.catalog','catalog='+(Date.now()-openAt)),()=>{});
-    void t._settingsCatalogLoad.then(()=>{
-      if(!t.uiOpen || t.uiRenderGen!==generation || JSON.stringify(t.scopeOverride)!==override)return;
-      // Only update the scope choices; a full rerender would discard live edits.
-      const choices=document.createElement('div');choices.innerHTML=sa(t.lastScope);
-      for(const id of ['nx-scope-char','nx-scope-chat']) {
-        const select=document.getElementById(id),fresh=choices.querySelector('#'+id);
-        if(select && fresh)select.innerHTML=fresh.innerHTML;
-      }
-    }).catch(()=>{});
+    if (['nx-scope-char','nx-scope-chat'].some(id=>document.getElementById(id)?.getClientRects?.().length)) {
+      const generation=t.uiRenderGen,override=JSON.stringify(t.scopeOverride);
+      t._settingsCatalogLoad ||= ia().finally(()=>{t._settingsCatalogLoad=null;});
+      void t._settingsCatalogLoad.then(()=>y('info','settings.open.catalog','catalog='+(Date.now()-openAt)),()=>{});
+      void t._settingsCatalogLoad.then(()=>{
+        if(!t.uiOpen || t.uiRenderGen!==generation || JSON.stringify(t.scopeOverride)!==override)return;
+        // Only update the scope choices; a full rerender would discard live edits.
+        const choices=document.createElement('div');choices.innerHTML=sa(t.lastScope);
+        for(const id of ['nx-scope-char','nx-scope-chat']) {
+          const select=document.getElementById(id),fresh=choices.querySelector('#'+id);
+          if(select && fresh)select.innerHTML=fresh.innerHTML;
+        }
+      }).catch(()=>{});
+    }
     try {window.focus?.();document.body?.focus?.();}catch{}
     clearInterval(t._debugTabTimer);t._debugTabTimer=null;
     await Promise.all([shown,hidden]);

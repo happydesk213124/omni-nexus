@@ -43,7 +43,16 @@ function botOf(value: unknown, index: number): Bot | null {
 let reading: Promise<Bot | null> | null = null;
 // Who the open bot was at its last read (its index and names only, never its data): a scope naming someone else,
 // with that bot still open, goes to the directory without a read of the open one.
-let seen: { index: number; id: string; aliases: Set<string> } | null = null;
+let seen: (Omit<Bot, 'char'> & { host: ReturnType<typeof risuHost>; name: string }) | null = null;
+function remember(bot: Bot): void {
+  const { index, id, aliases, chats, char } = bot;
+  seen = { host: risuHost(), index, id, aliases, chats, name: String(char.name || char.charName || '') };
+}
+/** A live scope the UI already had to read. Never retain its messages or assets. */
+export function rememberLiveBot(character: unknown, index: number): void {
+  const bot = botOf(character, index);
+  if (bot) remember(bot);
+}
 const held = new Map<string, { bot: Bot; jobs: number }>();
 /**
  * Scopes whose bot is kept while an image job runs. Such a job asks for its bot dozens of times (its roster nine
@@ -131,7 +140,7 @@ export function readOpenBot(): Promise<Bot | null> {
     const epoch = botWrites;
     const bot = botOf(await host.getCharacterFromIndex!(index), index);
     // Not after a write that came meanwhile: what it names may be older than the write.
-    if (bot && reading === read) { seen = { index, id: bot.id, aliases: bot.aliases }; keepBot(bot, epoch); }
+    if (bot && reading === read && host === risuHost()) { remember(bot); keepBot(bot, epoch); }
     return bot;
   };
   const read: Promise<Bot | null> = job().finally(() => { if (reading === read) reading = null; });
@@ -144,7 +153,28 @@ export function readOpenBot(): Promise<Bot | null> {
  * is the bot's own, whatever index it has since), so it answers "whose roster is this" for a roster kept by id.
  */
 export function seenBot(scope: string): { index: number; id: string } | null {
-  return scope && seen?.aliases.has(scope) ? { index: seen.index, id: seen.id } : null;
+  return scope && seen?.aliases.has(scope) && seen.host === risuHost() ? { index: seen.index, id: seen.id } : null;
+}
+
+/** Read-only. A removed/reordered chat, busy bridge or changed bot requires normal scope resolution. */
+export async function readKnownChat(sid?: string) {
+  const host = risuHost(), last = seen, epoch = botWrites;
+  if (!last || last.host !== host || !host?.getChatFromIndex || !host.getCurrentCharacterIndex) return null;
+  if (sid !== undefined && !last.chats.has(sid)) return null;
+  const indices = async () => Promise.all([host.getCurrentCharacterIndex!(),
+    sid === undefined ? host.getCurrentChatIndex?.() : last.chats.get(sid)]);
+  const [index, at] = await indices();
+  if (index !== last.index || typeof at !== 'number' || !Number.isInteger(at) || at < 0) return null;
+  const chat = object(await host.getChatFromIndex(index, at));
+  const chatId = String(chat?.id || chat?.chatId || '');
+  if (!chat || !chatId || chat._placeholder === true || chat._stub === true) return null;
+  const sessionId = `risu_${sessionIdHash(`${last.id}|${chatId}`)}`;
+  if (last.chats.get(sessionId) !== at || (sid !== undefined && sessionId !== sid)) return null;
+  const [now, current] = await indices();
+  if (now !== index || current !== at || epoch !== botWrites || seen !== last || host !== risuHost()) return null;
+  return { charIndex: index, chatIndex: at, characterId: last.id, characterName: last.name, chatId, sessionId,
+    unifiedSessionId: unifiedSessionIdForCharacter(last.id), chat, chatName: String(chat.name || chat.chatName || chat.title || `Chat ${at}`),
+    liveChar: true, liveChat: true, unified: false };
 }
 
 /**
@@ -167,7 +197,7 @@ export async function openBotLore(bot: { index: number }): Promise<unknown[] | n
  */
 export async function openBotSeen(): Promise<{ index: number; id: string } | null> {
   const host = risuHost(), last = seen;
-  if (!last || typeof host?.getCurrentCharacterIndex !== 'function') return null;
+  if (!last || last.host !== host || typeof host?.getCurrentCharacterIndex !== 'function') return null;
   return Number(await host.getCurrentCharacterIndex()) === last.index ? { index: last.index, id: last.id } : null;
 }
 
@@ -188,7 +218,7 @@ export async function openBotFor(scope: string): Promise<Bot | null> {
   const hit = heldBot(scope);
   if (hit) return hit;
   const host = risuHost();
-  if (seen && !seen.aliases.has(scope) && typeof host?.getCurrentCharacterIndex === 'function') {
+  if (seen && seen.host === host && !seen.aliases.has(scope) && typeof host?.getCurrentCharacterIndex === 'function') {
     // Still the bot seen last (one small call): this scope is someone else's.
     if (Number(await host.getCurrentCharacterIndex()) === seen.index) return null;
   }

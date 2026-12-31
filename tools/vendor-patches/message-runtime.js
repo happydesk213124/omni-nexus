@@ -62,7 +62,7 @@ async function omniBindModuleButton(node) {
       const outer=await footer.getOuterHTML();
       const token=/^<[^>]*data-omni-footer="([0-9:]+)"/.exec(outer)?.[1];
       if(token) {
-        const scope=await Z({useOverride:false}),index=Number(token.split(':')[0]);
+        const scope=await Z({useOverride:false,chatOnly:true}),index=Number(token.split(':')[0]);
         const row=(scope.chat?.message || scope.chat?.messages || [])[index];
         if(!row || (row.role!=='char' && !(row.role==='user'&&t.backendSettings?.card?.userchat)))return null;
         const currentToken=omniMessageToken(index,String(row.data ?? row.saying ?? ''));
@@ -105,7 +105,7 @@ async function omniFooterAction(kind,key) {
   if(kind==='note') {
     try {
       await openOmniNote(target,async()=>{
-        const scope=await Z({useOverride:false});
+        const scope=await Z({useOverride:false,chatOnly:true});
         if(scope.characterId!==target.characterId || scope.chatId!==target.chatId)throw new Error('대화가 바뀌었습니다. 다시 눌러 주세요.');
         const row=(scope.chat?.message || scope.chat?.messages || [])[target.index];
         const text=String(row?.data ?? row?.saying ?? '');
@@ -121,7 +121,7 @@ async function omniFooterAction(kind,key) {
   const button=await footer?.querySelector('[data-omni-action="'+kind+'"],[x-omni-action="'+kind+'"]');
   await button?.setAttribute('x-omni-busy','true');
   try {
-    const current=await Z({useOverride:false});
+    const current=await Z({useOverride:false,chatOnly:kind!=='tag'});
     if(current.characterId!==target.characterId || current.chatId!==target.chatId)return;
     const currentRow=(current.chat?.message || current.chat?.messages || [])[target.index];
     if(!pinned && (!currentRow || (target.token && omniMessageToken(target.index,String(currentRow.data ?? currentRow.saying ?? ''))!==target.token)))return;
@@ -135,7 +135,7 @@ async function omniFooterAction(kind,key) {
 // `target` is a reply of this chat ({characterId, chatId, index}, `text` when already read); null is the newest reply.
 // The 2.0 window's 이 채팅 노트 asks it for its 인물 search (`people` of __OMNI_UI2_OPEN__, else this global).
 async function omniMessagePeople(target) {
-  const scope=await Z({useOverride:false});
+  const scope=await Z({useOverride:false,chatOnly:true});
   if(target && (scope.characterId!==target.characterId || scope.chatId!==target.chatId))return [];
   const rows=scope.chat?.message || scope.chat?.messages || [];
   const row=target ? rows[target.index] : [...rows].reverse().find(one=>one?.role==='char');
@@ -189,7 +189,7 @@ async function omniSearchMessageCharacters(keyOrTarget) {
 }
 // Footer, floating viewer and inspect actions share the same request and target checks.
 async function omniMessageAction(kind,target,scope) {
-    scope ||= await Z({useOverride:false});
+    scope ||= await Z({useOverride:false,chatOnly:kind!=='tag'});
     if(scope.characterId!==target.characterId || scope.chatId!==target.chatId)throw new Error('대화가 바뀌었습니다. 다시 눌러 주세요.');
     if(kind==='char') {await omniOpenPeople(target);return;}
     if(kind==='preset') {await omniOpenStyles();return;}
@@ -221,11 +221,11 @@ globalThis.__OMNI_MESSAGE_ACTION__ = async (kind, index) => {
   try {
     if (kind === 'stop') { await optimisticStopJobs(); return true; }
     if (kind === 'counts') { await openSettingsTab('gen_options'); return true; }
-    const scope = await Z({useOverride:false});
+    if (kind === 'preset') { await omniOpenStyles(); return true; }
+    const scope = await Z({useOverride:false,chatOnly:kind!=='tag'});
     const rows = scope.chat?.message || scope.chat?.messages || [], at = Number(index);
     const row = Number.isInteger(at) && at >= 0 ? rows[at] : null;
     // The roster and the presets open with no reply too: only the roster's search wants one.
-    if (kind === 'preset') { await omniOpenStyles(); return true; }
     if (kind === 'char' && !row) { await omniOpenPeople(null); return true; }
     // The 세션 작가의 노트 is the chat's: with no reply yet (a first chat) it opens for the chat, its 캐릭터 list empty.
     if (kind === 'note' && (!row || (row.role !== 'char' && !(row.role === 'user' && t.backendSettings?.card?.userchat)))) {
@@ -258,7 +258,7 @@ async function omniCardMessageTarget(card) {
   const id=String(card?.id || '');
   if(!id)throw new Error('이미지의 원본 메시지를 찾지 못했습니다.');
   const meta=await globalThis.__OMNI_IMAGE_META__?.(id);
-  const owner={...meta?.location,...card},scope=await Z({useOverride:false});
+  const owner={...meta?.location,...card},scope=await Z({useOverride:false,chatOnly:true});
   if((owner.character_id && owner.character_id!==scope.characterId) || (owner.chat_id && owner.chat_id!==scope.chatId))throw new Error('대화가 바뀌었습니다. 다시 눌러 주세요.');
   const rows=scope.chat?.message || scope.chat?.messages || [];
   // Saved shot tokens identify the owner even after messages were inserted/deleted

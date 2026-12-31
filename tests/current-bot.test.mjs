@@ -94,6 +94,34 @@ test('the open bot\'s chat note comes with the bot: no directory, no second copy
   assert.ok(reads.getDatabase>0);
 });
 
+test('warm chat reads see live edits without fetching other chats and reject a changed target',async()=>{
+  const sid=scope('bot-a','one');
+  await api.readOpenBot();zero();
+  chars[0].chats[0].localLore=[note('edited')];
+  assert.deepEqual(await api.readChatNote(sid),{text:'edited'});
+  assert.deepEqual(reads,{getDatabase:0,getCharacterFromIndex:0,getChatFromIndex:1});
+  assert.equal((await api.readKnownChat()).sessionId,sid);
+  chars[0].chats.reverse();
+  assert.equal(await api.readKnownChat(sid),null);
+  assert.deepEqual(await api.readChatNote(sid),{text:'edited'});
+  open=1;
+  assert.equal(await api.readKnownChat(),null,'same chat id on a different bot');
+  assert.deepEqual(await api.readChatNote(scope('bot-b','one')),{text:'bot-b one'});
+  globalThis.risuai.getChatFromIndex=async()=>{throw new Error('unavailable')};
+  assert.deepEqual(await api.readChatNote(scope('bot-b','one')),{text:'bot-b one'});
+});
+
+test('a unified roster is not a chat note and an incomplete host response must not replace one',async()=>{
+  await api.readOpenBot();zero();
+  assert.equal(await api.readChatNote(scope('bot-a','__unified__')),null);
+  assert.deepEqual(reads,{getDatabase:0,getCharacterFromIndex:0,getChatFromIndex:0});
+  const host=globalThis.risuai;
+  host.getChatFromIndex=async()=>({id:'one',_placeholder:true,localLore:[]});
+  assert.deepEqual(await api.readChatNote(scope('bot-a','one')),{text:'bot-a one'});
+  host.getChatFromIndex=async()=>{open=1;return structuredClone(chars[0].chats[0])};
+  assert.equal(await api.readKnownChat(),null);
+});
+
 test('a chat note written is read anew, not off the bot read before the write',async()=>{
   const bot=await api.readOpenBot();
   await api.holdBot(bot,async()=>{
