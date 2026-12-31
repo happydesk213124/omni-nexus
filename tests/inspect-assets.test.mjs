@@ -7,6 +7,19 @@ import { repairInspectFullscreen } from '../tools/vendor-patches/inspect.mjs';
 import { castFromShotAssetName } from '../.test-build/shot-assets.mjs';
 
 const config = await readFile('vite.config.ts', 'utf8');
+test('inspect reads the displayed revision directly, including x-only and legacy wrappers', async () => {
+  const start = config.indexOf('      const nxAssetNameOf = async');
+  const end = config.indexOf('      const nxOpenAssetInspect = async', start);
+  assert.ok(start > 0 && end > start);
+  const read = runInNewContext(config.slice(start, end) + '\nnxAssetNameOf');
+  const attrs = { 'x-inray-asset': 'inxshot_card.caaaa_r1.webp', 'data-inray-asset': 'inxshot_card.cbbbb.webp' };
+  const wrap = { getAttribute: async key => attrs[key] };
+  assert.equal(await read(wrap), attrs['x-inray-asset']);
+  delete attrs['data-inray-asset'];
+  assert.equal(await read({ closest: async selector => selector.includes('[x-inray-asset]') ? wrap : null }), attrs['x-inray-asset']);
+  assert.equal(await read({ getParent: async () => wrap }), attrs['x-inray-asset']);
+  assert.equal(await read({ getAttribute: async key => key === 'data-inray-asset' ? 'legacy' : '' }), 'legacy');
+});
 function opener(context) {
   context.__INLAY_VIEWER_CORE__ = { castFromShotAssetName };
   context.nxCloneInspectImage ||= async card => ({cardId:card.id});

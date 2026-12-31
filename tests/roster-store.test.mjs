@@ -12,6 +12,7 @@ async function fixture(withUi = false) {
     withUi ? 'import "./src/ui2/lists-chars.ts"; export { read as readSetting } from "./src/ui2/store.ts";' : '',
     'export { writeBotTtsCharacters } from "./src/storage/tts-roster.ts";',
     'export * from "./src/storage/character-roster.ts";',
+    'export { resolveCastCharacters, resolveCastNames } from "./src/services/cast-ids.ts";',
     'export { loadFolderData, saveFolderData } from "./src/storage/folder-data.ts";',
     'export * from "./src/services/roster-store.ts";',
     'export { saveCharacterFolders, fileNewCharacter } from "./src/services/folders.ts";',
@@ -32,6 +33,38 @@ async function fixture(withUi = false) {
   return { api, person, lore, kept, read, botWrites, edit };
 }
 const ids = rows => rows.map(row => row.id).sort();
+
+for (const mode of ['lore', 'plugin', 'mixed']) test('inspect cast reads the open roster without reloading chats: ' + mode, async () => {
+  const f = await fixture();
+  await f.api.mutateCharacterRoster('bot1', () => [f.person('a', { cast_id: 'aaaa' }), f.person('c', { cast_id: 'cccc' })]);
+  await risuai.setDatabase({ modules: [{ id: 'inlay-inray-display', name: 'Omni', lorebook: [] }] });
+  await f.api.mutateCharacterRoster('__global__', () => [f.person('shared', { cast_id: 'dddd' })]);
+  if (mode === 'plugin') await f.api.setRosterStoreMode('plugin');
+  if (mode === 'mixed') await f.api.saveCharacterFolders('bot1', 'bot1', [{ id: 'f1', name: 'extras', members: ['c'], store: 'plugin' }]);
+  await f.api.mutateCharacterRoster('bot1', rows => rows.map(row => row.id === 'c' ? { ...row, name: 'Updated' } : row));
+  if (mode === 'mixed') assert.deepEqual(ids((await f.kept()).rows), ['c']);
+  const get = risuai.getCharacterFromIndex, full = [], directories = [], db = risuai.getDatabase;
+  const lore = (await get(0)).globalLore;
+  let loreReads = 0;
+  risuai.getCurrentLorebookEntries = async () => { loreReads++; return structuredClone(lore); };
+  risuai.getCharacterFromIndex = async i => { full.push(i); return get(i); };
+  risuai.getDatabase = async keys => { if (!keys || keys.includes('characters')) directories.push(keys); return db(keys); };
+  const cast = ['aaaa', 'cccc', 'dddd'];
+  assert.deepEqual(await f.api.resolveCastNames(cast), { aaaa: 'A', cccc: 'Updated', dddd: 'SHARED' });
+  assert.ok(full.length <= 1, 'at most one initial identity read');
+  full.length = 0; loreReads = 0;
+  const { characters } = await f.api.resolveCastCharacters(cast);
+  assert.deepEqual(ids(characters), ['a', 'c', 'shared']);
+  assert.equal(characters.find(c => c.id === 'c').name, 'Updated');
+  assert.equal(characters.find(c => c.id === 'shared').scope, '__global__');
+  assert.deepEqual(full, []);
+  assert.deepEqual(directories, []);
+  assert.equal(loreReads, mode === 'plugin' ? 0 : 1);
+  await f.api.mutateCharacterRoster('bot1', rows => [...rows, f.person('pending', { cast_id: 'bbbb' })], { buffer: true });
+  full.length = 0;
+  assert.deepEqual(await f.api.resolveCastNames(['bbbb']), { bbbb: 'PENDING' });
+  assert.deepEqual(full, []);
+});
 
 test('로어북 (the default): written into the bot as before, nothing in plugin storage', async () => {
   const f = await fixture();

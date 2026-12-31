@@ -6985,59 +6985,34 @@ const VENDOR_INLINE_LONGPRESS_PATCH =
           : n >= 1;
       };
       const nxAssetNameOf = async (node) => {
-        // File name off the hit div itself: triple-tap / hold hit-test the
-        // shot div, which already carries data-inray-asset. Same helper the
-        // ⛶ button path uses after walking up to its host div.
-        let assetName = "";
-        try {
-          try {
-            assetName = String(typeof node.getAttribute == "function" ? await node.getAttribute("data-inray-asset") || "" : "");
-          } catch {
-            assetName = "";
-          }
-          if (!assetName) {
-            let host = null;
+        // History updates x-inray-asset in place. The original data attribute
+        // can still name another revision, or be missing on a SafeDOM host.
+        const read = async el => {
+          if (typeof el?.getAttribute !== "function") return "";
+          for (const key of ["x-inray-asset", "data-inray-asset"]) {
             try {
-              host = typeof node.closest == "function" ? await node.closest("[data-inray-asset]") : null;
-            } catch {
-              host = null;
-            }
-            if (!host) {
-              let p = null;
-              try {
-                p = typeof node.getParent == "function" ? await node.getParent() : node.parentNode || null;
-              } catch {
-                p = null;
-              }
-              for (let guard = 0; p && guard < 8; guard++) {
-                let has = false;
-                try {
-                  has = typeof p.hasAttribute == "function" ? await p.hasAttribute("data-inray-asset") : !!(p.getAttribute && (await p.getAttribute("data-inray-asset")));
-                } catch {
-                  has = false;
-                }
-                if (has) {
-                  host = p;
-                  break;
-                }
-                try {
-                  p = typeof p.getParent == "function" ? await p.getParent() : p.parentNode || null;
-                } catch {
-                  p = null;
-                }
-              }
-            }
-            if (host) {
-              try {
-                assetName = String(typeof host.getAttribute == "function" ? await host.getAttribute("data-inray-asset") || "" : "");
-              } catch {
-                assetName = "";
-              }
-            }
+              const name = await el.getAttribute(key);
+              if (name) return String(name);
+            } catch {}
           }
-        } catch {
+          return "";
+        };
+        try {
+          const host = await node?.closest?.("[x-inray-asset],[data-inray-asset]");
+          if (host) {
+            const name = await read(host);
+            if (name) return name;
+          }
+        } catch {}
+        // Some hosts only expose parent traversal. Keep the lookup bounded.
+        let p = node;
+        for (let depth = 0; p && depth <= 8; depth++) {
+          const name = await read(p);
+          if (name) return name;
+          try { p = typeof p.getParent === "function" ? await p.getParent() : p.parentNode; }
+          catch { break; }
         }
-        return assetName;
+        return "";
       };
       const nxOpenAssetInspect = async (card, assetName, sourceNode) => {
         const epoch = t._inspectEpoch = (Number(t._inspectEpoch) || 0) + 1;

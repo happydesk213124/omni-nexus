@@ -5,7 +5,7 @@ import { sessionIdHash, unifiedSessionIdForCharacter } from '../core/util/text';
 import { serializeSessionStorage } from './chat-session-store';
 import { WARDROBE_FIELDS } from '../domain/character/costume';
 import { characterDirectory, directoryWarm } from './character-directory';
-import { botFrom, botReadEpoch, forgetBots, heldBot, heldStretch, keepBot, openBotFor, openBotLore, seenBot } from './current-bot';
+import { botFrom, botReadEpoch, forgetBots, heldBot, heldStretch, keepBot, openBotFor, openBotLore, openBotSeen, readOpenBot, seenBot, type Bot } from './current-bot';
 import { deepcopy } from '../core/util/object';
 import { readModulesDb } from './host-database';
 import { loadFolderData } from './folder-data';
@@ -284,25 +284,27 @@ async function rosterFromOpenLore(known:{index:number; id:string}):Promise<Chara
   try { return withBuffered(t,await rosterRows(t,()=>entryData({chaId:known.id,globalLore:entries},t).data.roster as unknown[])); }
   catch { return null; }
 }
-export async function readCharacterRoster(scope:string):Promise<CharacterRecord[]> {
-  if(scope==='__global__') return sharedRoster();
-  // A bot read before, whose whole roster is in plugin storage: read from there and the bot not at all. Its read is
-  // every chat of it and every asset row, only to learn whose roster this is (opening the note or the 캐릭터 tab read
-  // it each time). The rows are the same either way: a whole roster is never read from the bot (rosterRows).
-  const known=heldBot(scope) ? null : seenBot(scope);
-  if(known && await wholeRoster(known.id)) {
+// A complete plugin roster supersedes the old lorebook copy. Folder overrides
+// still need the lorebook, merged by rosterRows before pending edits are applied.
+async function knownRoster(known: Pick<Bot, 'index' | 'id'>): Promise<CharacterRecord[] | null> {
+  if(await wholeRoster(known.id)) {
     const t={index:known.index,id:known.id,scope:unifiedSessionIdForCharacter(known.id)};
     return withBuffered(t,await rosterRows(t,()=>[]));
   }
-  // The roster in the bot's lorebook (로어북): the bot's lorebook alone is read, not the bot.
-  const fromLore=known ? await rosterFromOpenLore(known) : null;
-  if(fromLore) return fromLore;
+  return rosterFromOpenLore(known);
+}
+async function rosterFromBot(bot: Bot): Promise<CharacterRecord[]> {
+  const t={index:bot.index,id:bot.id,scope:unifiedSessionIdForCharacter(bot.id)};
+  return withBuffered(t,await rosterRows(t,()=>entryData(bot.char,t).data.roster as unknown[]));
+}
+export async function readCharacterRoster(scope:string):Promise<CharacterRecord[]> {
+  if(scope==='__global__') return sharedRoster();
+  const known=heldBot(scope) ? null : seenBot(scope);
+  const rows=known ? await knownRoster(known) : null;
+  if(rows) return rows;
   // The open bot (or one a job holds): no directory of every bot, no second copy of it.
   const bot=await openBotFor(scope);
-  if(bot) {
-    const t={index:bot.index,id:bot.id,scope:unifiedSessionIdForCharacter(bot.id)};
-    return withBuffered(t,await rosterRows(t,()=>entryData(bot.char,t).data.roster as unknown[]));
-  }
+  if(bot) return rosterFromBot(bot);
   const t=await target(scope);return t?(await read(t)).roster:[];
 }
 /**
@@ -352,16 +354,20 @@ export async function viewerCharacterRosters(onReadError?: (scope: string, error
   const rows: CharacterRecord[] = [];
   try { rows.push(...await sharedRoster()); }
   catch (error) { if (!onReadError) throw error; onReadError('__global__', error); }
-  const host = risuHost();
-  const index = Number(await host?.getCurrentCharacterIndex?.());
-  if (!Number.isInteger(index) || index < 0) return rows;
   let scope = '';
   try {
-    const char = object(await host?.getCharacterFromIndex?.(index));
-    const id = String(char?.chaId || char?.id || '');
-    if (!id) return rows;
-    scope = unifiedSessionIdForCharacter(id);
-    rows.push(...withBuffered({ index, id, scope }, await rosterRows({ id, scope }, () => entryData(char, { index, id, scope }).data.roster as unknown[])));
+    const known = await openBotSeen();
+    if (known) {
+      scope = unifiedSessionIdForCharacter(known.id);
+      const local = await knownRoster(known);
+      if (local) return rows.concat(local);
+    }
+    // First lookup, unsupported lore access, or a bot switch. Only the open
+    // bot can supply the identity here; never search other bots by stale scope.
+    const bot = await readOpenBot();
+    if (!bot) return rows;
+    scope = unifiedSessionIdForCharacter(bot.id);
+    rows.push(...await rosterFromBot(bot));
   } catch (error) { if (!onReadError) throw error; onReadError(scope, error); }
   return rows;
 }
