@@ -1,5 +1,5 @@
 import { isPovCaption, comicPovSlots } from '../character/pov-slot';
-import { cleanViewerCaption, isViewpoint } from '../character/pov';
+import { cleanViewerCaption, isViewpoint, viewerWearInFrame } from '../character/pov';
 import { sizeRegistration } from '../character/body-llm';
 import { stateGuidance } from '../character/state-memory';
 import type { CardSettings, CharacterRecord, ShotCharacter, TaggedShot } from '../../core/types';
@@ -152,6 +152,7 @@ export function liteCaptions(shot: TaggedShot, limit: number): ShotCharacter[] {
     if (!viewer) return characters;
     const point = points.get(viewer);
     if (!point) return characters.slice(0, -1);
+    viewer.tags = viewerWearInFrame(String(viewer.tags), viewer.frame);
     viewer.center_x = point.x;
     viewer.center_y = point.y;
     return characters;

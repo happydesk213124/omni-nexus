@@ -20,6 +20,7 @@ const built = await build({ stdin: { contents: `
   export { getConfig, setConfig } from './src/services/context.ts';
   export { taggerRules } from './src/services/tagger.ts';
   export { actNeeds } from './src/domain/character/act-tags.ts';
+  export { applyTagRules, TAG_RULES_DEFAULT } from './src/domain/tagging/tag-rules.ts';
 `, resolveDir: process.cwd() }, bundle: true, write: false, format: 'iife', globalName: 'Subject', logLevel: 'error' });
 const ctx = { console, TextEncoder, TextDecoder, URL, setTimeout, clearTimeout, structuredClone,
   risuai: { pluginStorage: { getItem: async () => null, setItem: async () => {} } } };
@@ -238,7 +239,7 @@ test('isolated POV limbs carry the viewer build and gender without inventing mis
   assert.equal(api.viewpointMainTags(viewer,{frame:'hands, legs, feet, pov'}), "only boy's slender hands and legs and feet pov, 1.5::disembodied hands::, 1.5::disembodied legs::, 1.5::disembodied feet::");
 });
 
-test('only visible POV parts share one phrase in illustration and comic, without a separate camera POV', async () => {
+test('visible POV parts share one phrase after a single CHAR-only POV cue in illustration and comic', async () => {
   const initial = api.getConfig();
   const viewer = { ...man, attire:'shirt', bottoms:'jeans', hands:'long fingers', lower_body:'slim legs' };
   try {
@@ -268,13 +269,33 @@ test('only visible POV parts share one phrase in illustration and comic, without
         const caption=plan.captions[1].prompt;
         assert.doesNotMatch(caption,/head out of frame|(?:^|, )boy(?:,|$)/);
         assert.deepEqual(caption.match(/[\d.]+::disembodied \w+::/g) || [],isolated.map(part => (['hands','legs','feet'].includes(part) ? '1.5' : '2')+'::disembodied '+part+'::'),caption);
-        assert.equal(caption.match(/\bpov\b/gi)?.length,1,caption);
+        assert.match(caption,/^pov, /);
+        assert.equal(tags(caption).filter(tag=>tag==='pov').length,1,caption);
         assert.ok(caption.includes(phrase), caption);
         assert.equal((caption.match(/\bhuge penis\b/g) || []).length,frame.includes('penis') ? 1 : 0,caption);
         assert.doesNotMatch(caption,/jeans|nude|shirt|torso/);
       }
     }
   } finally { api.setConfig(initial); }
+});
+
+test('POV detail does not trigger bottomless rules until a wider shot of the same person', async () => {
+  const before=api.getConfig(), roster=[man,woman];
+  try {
+    api.setConfig({...before,card:{...before.card,frame_tags:true,pov_mode:true}});
+    const actors=frame=>[{name:woman.name,frame:'face'},{name:man.name,frame,wear_state:'bottom_half'}];
+    const comic={kind:'comic',comic_page:{cuts:['hands, penis, pov','lower, pov'].map(frame=>({base:'park',characters:actors(frame)}))}};
+    api.attachInlineComicPages([comic]);
+    const apply=plan=>api.applyTagRules(api.TAG_RULES_DEFAULT,plan.main,plan.captions.map(c=>c.prompt),plan.captions.map(c=>c.ruleContext));
+    const still=apply(await api.buildGenerationForShot({shot:{characters:actors('penis, pov')},roster}));
+    assert.doesNotMatch(still.main,/bottomless|\bpov\b/);
+    assert.match(still.captions[1],/^pov, only huge penis pov/);
+    assert.doesNotMatch(still.captions[1],/bottomless/);
+    const page=apply(await api.buildComicGenerationForShot({shot:comic,roster}));
+    assert.doesNotMatch(page.captions[1],/bottomless/);
+    assert.match(page.captions[3],/partially bottomless/);
+    assert.ok(tags(page.captions[3]).includes('bottomless'));
+  } finally { api.setConfig(before); }
 });
 
 test('POV binds the build to hands and uses the saved size once even with action tags', () => {
@@ -302,6 +323,12 @@ test('POV visibility respects clothing and the selected costume', () => {
   assert.doesNotMatch(draw('hands, penis, pov','bottomless','bottom'), /penis/);
   assert.match(draw('crotch, pov','bottomless','bottom'), /gray briefs/);
   assert.match(draw('crotch, pov','bottom_half','none'), /partially bottomless/);
+  for (const frame of ['penis, pov', 'hands, penis, pov', 'upper, penis, pov', 'pov_penis']) {
+    assert.doesNotMatch(draw(frame,'bottom_half','none'), /bottomless/, frame);
+    assert.doesNotMatch(draw(frame,'bottomless','bottom_half'), /bottomless/, frame);
+  }
+  assert.match(draw('lower, penis, pov','bottom_half','none'), /partially bottomless/);
+  assert.match(draw('crotch, penis, pov','bottom_half','none'), /partially bottomless/);
   assert.match(draw('crotch, pov','bottom_torn','none'), /2::torn bottom::/);
   assert.match(draw('penis, pov','bottomless','bottom_half'), /panties aside/);
   assert.doesNotMatch(draw('penis, pov','clothed','bottom'), /penis/);
@@ -582,7 +609,12 @@ test('Lite sends a single final viewer per panel, without MAIN leakage or duplic
     assert.equal(plan.use_coords,true);
     assert.match(plan.main,/1girl/);
     assert.doesNotMatch(plan.main,/1boy|pov|hands/);
-    assert.equal(plan.captions[1].prompt,"only boy's hands pov, 1.5::disembodied hands::");
+    assert.equal(plan.captions[1].prompt,"pov, only boy's hands pov, 1.5::disembodied hands::");
+    for (const kind of ['illustration','comic']) {
+      const crop = await draw(kind,[actor, {...me, tags:"only boy's hands and huge penis pov, bottomless, 1.5::partially bottomless, waving::, pov"}]);
+      assert.equal(crop.captions[1].prompt,"pov, only boy's hands and huge penis pov, 1.5::waving::");
+      assert.doesNotMatch(crop.main,/bottomless|\bpov\b/);
+    }
     assert.equal(plan.captions[1].center_y,.85);
     const page=await draw('comic',[{...me,panel:1,center_y:.15},{...actor,panel:1},
       {...actor,panel:2,center_y:.67},{...me,panel:2,center_x:undefined}]);
@@ -594,6 +626,8 @@ test('Lite sends a single final viewer per panel, without MAIN leakage or duplic
     const unseen=await draw('illustration',[actor,{name:man.name,tags:"boy's pov"}]);
     assert.equal(unseen.captions.length,1);
     assert.doesNotMatch(unseen.main,/pov/);
+    const wide=await draw('illustration',[actor,{...me,tags:"only boy's body pov, bottomless"}]);
+    assert.equal(wide.captions[1].prompt,"pov, only boy's body pov, bottomless");
     const split=await draw('illustration',[actor,me,{...me,tags:"boy's torso pov, blue shirt"}]);
     assert.equal(split.captions.length,2);
     assert.match(split.captions[1].prompt,/hands pov.*torso pov, blue shirt/);

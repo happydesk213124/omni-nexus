@@ -1,4 +1,4 @@
-import { dropFramePov, frameOf } from './frame';
+import { dropFramePov, frameOf, povShowsTrunk } from './frame';
 import { splitTagTokens } from '../../core/util/text';
 import { wearOf, type WearState } from './wear-state.ts';
 
@@ -57,7 +57,24 @@ export function withoutPovTags(tags: string, viewer = false): string {
 }
 
 export function cleanViewerCaption(tags: string): string {
-  return filterTags(tags, /^(?:\d*\+?(?:girl|boy)s?|head out of frame)$/i);
+  const parts = filterTags(tags, /^(?:pov|\d*\+?(?:girl|boy)s?|head out of frame)$/i).trim();
+  // A camera alone is not a visible viewer. Lite skips these before allocating slots.
+  if (!parts || /^(?:boy|girl)['’]s pov$/i.test(parts)) return parts;
+  return 'pov, ' + parts;
+}
+
+// A detail can share the lower-body frame code without showing the waist.
+// Strip displaced clothing cues before the default rules expand them into MAIN.
+export function viewerWearInFrame(tags: string, frame: unknown): string {
+  if (!/bottomless|(?:removed|torn)[ _]bottom/i.test(tags)) return tags;
+  if (povShowsTrunk(frame, 'lower')) return tags;
+  if (!frameOf(frame)?.names.length) {
+    // Lite often supplies only the final phrase. Keep ambiguous or wider views.
+    const text = tags.replace(/_/g, ' ').replace(/\bupper body\b/gi, 'torso');
+    if (/\b(?:hips?|crotch|groin|body|lowerbody|fullbody|waist down|ass|buttocks|cowboy shot)\b/i.test(text)
+      || !/\b(?:penis|hands?|torso|upperbody|chest|breasts?|feet|foot|mouth|tongue|disembodied legs?)\b/i.test(text)) return tags;
+  }
+  return filterTags(tags, /^(?:(?:partially )?bottomless|partially removed bottoms?|torn bottoms?)$/i);
 }
 
 /** The first marked person owns this camera. Other people retain their own framing. */

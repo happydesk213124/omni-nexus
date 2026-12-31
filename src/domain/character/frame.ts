@@ -174,11 +174,11 @@ function frameWords(value: unknown): string[] {
 }
 
 // Check before aliases collapse: "crotch, penis" and "penis" both resolve to the same genital spot.
-export function povShowsTrunk(value: unknown): boolean {
+export function povShowsTrunk(value: unknown, region?: 'lower'): boolean {
   return frameWords(value).some(word => {
     const name = NAME_WORDS[word];
     if (!name || name === 'thighs' || word === 'penis') return false;
-    return FRAME_SHOWS[name].some(part => part === 'upper' || part === 'lower');
+    return FRAME_SHOWS[name].some(part => part === 'lower' || (!region && part === 'upper'));
   });
 }
 

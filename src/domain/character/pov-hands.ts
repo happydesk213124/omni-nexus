@@ -11,7 +11,7 @@ import { HALF_BOTTOM_TAGS, halfTopTags, TORN_TOP, TORN_BOTTOM, resolveWearState,
 import { actsInView, withoutPostures } from './act-tags.ts';
 import { normalizeGender, type CharacterInput } from './identity.ts';
 import { normalizePenisSize, penisTags } from './looks-fields.ts';
-import { povParts } from './pov.ts';
+import { povParts, viewerWearInFrame } from './pov.ts';
 import { needsTorsoSlot } from './pov-slot.ts';
 import { breastTags, isBreastSizeTag, plainTag } from './body-fields.ts';
 import { applyInteractionKeys } from '../nai/action-tags.ts';
@@ -259,8 +259,8 @@ export function viewpointMainTags(
     !minor && !covered && shown && (explicit || !own.some(tag => HAS_PENIS.test(tag))) ? size : '');
   const remaining = body.embedded ? splitTagTokens(extra).filter(tag =>
     tag.toLowerCase() !== 'penis' && tag.toLowerCase() !== body.embedded.toLowerCase()) : [extra];
-  const tags = joinTags(visible || 'pov', chest, ...remaining, ...details,
-    caption && femaleTorso ? '2::hairless::' : '');
+  const tags = viewerWearInFrame(joinTags(visible || 'pov', chest, ...remaining, ...details,
+    caption && femaleTorso ? '2::hairless::' : ''), char.frame);
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 미성년으로 그려지는 시점 인물은 메인 프롬프트에서도 노출 태그를 뺀다 (underage.ts).
   // ╚══════════════════════════════════════════════════════════════════════════╝
