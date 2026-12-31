@@ -811,7 +811,7 @@ test('ass crops in illustrations and comics keep only the worn outfit around the
     const shot = { kind: 'illustration', characters: [char] };
     const plan = await api.buildGenerationForShot({ shot, roster: [person] });
     for (const text of [plan.captions[0].prompt, api.composeComicSlotCaption(person, { ...char, cut_kind: 'normal' })]) {
-      assert.ok(text.includes('2::close-up, extreme close-up, tight crop, fills the frame, macro shot, ass focus::'), text);
+      assert.ok(text.includes('2::close-up, tight cropshot, macro shot, ass focus::'), text);
       assert.equal(holds(text, 'white shirt'), ['clothed', 'bottomless'].includes(wear_state), text);
       assert.equal(holds(text, 'black skirt'), ['clothed', 'topless'].includes(wear_state), text);
       assert.ok(hasNone(text, 'hair', 'eyes', 'dimples', 'shoulder tattoo', 'large breasts', 'gloves', 'boots', 'hat', 'glasses'), text);
@@ -819,7 +819,7 @@ test('ass crops in illustrations and comics keep only the worn outfit around the
   }
   for (const frame of ['thighs', 'crotch', 'anus']) {
     const text = api.composeComicSlotCaption(person, { name: person.name, frame });
-    assert.ok(hasNone(text, 'white shirt', 'extreme close-up'), text);
+    assert.ok(hasNone(text, 'white shirt', 'extreme close-up', 'tight cropshot', 'macro shot'), text);
   }
 });
 
@@ -1067,7 +1067,7 @@ test('a close-up of a spot below the neck: its own looks, the clothes of its par
   assert.ok(has(thighs, 'lying'), 'a posture always goes');
   // 성기 태그는 보일 때만: the state adds none of them, the anus included.
   assert.ok(hasNone(api.composeCharacterCaptionTags(spotted, { frame: 'anus', wear_state: 'bottomless' }, { genitals_when_visible: true }), 'anus', 'pussy'));
-  for (const [said, tags] of [['armpits', 'close-up, armpit focus'], ['belly', 'close-up, 2::midriff focus::, 2::midriff::, waist, hips'], ['crotch', 'close-up, 2::crotch focus::'], ['anus', 'close-up, anus focus'], ['ass', '2::close-up, extreme close-up, tight crop, fills the frame, macro shot, ass focus::'], ['thighs', 'close-up, thigh focus'], ['ass, back', '2::close-up, extreme close-up, tight crop, fills the frame, macro shot, ass focus::, from behind']]) {
+  for (const [said, tags] of [['armpits', 'close-up, armpit focus'], ['belly', 'close-up, 2::midriff focus::, 2::midriff::, waist, hips'], ['crotch', 'close-up, 2::crotch focus::'], ['anus', 'close-up, anus focus'], ['ass', '2::close-up, tight cropshot, macro shot, ass focus::'], ['thighs', 'close-up, thigh focus'], ['ass, back', '2::close-up, tight cropshot, macro shot, ass focus::, from behind']]) {
     assert.equal(api.framingTags(api.frameOf(said)), tags, said);
   }
   // Hair that is not on a head goes with where it grows.

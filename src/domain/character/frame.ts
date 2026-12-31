@@ -359,7 +359,7 @@ export function framingTags(frame: Frame | null, caption = ''): string {
   else if (whole('upper')) tags.push('close-up', '2::chest focus::');
   // A spot is closed in on, whatever is joined to it (`mouth, hair`): a portrait would bring the eyes back.
   else if (spots.includes('ass')) {
-    const crop = ['close-up', 'extreme close-up', 'tight crop', 'fills the frame', 'macro shot', SPOT_FOCUS.ass]
+    const crop = ['close-up', 'tight cropshot', 'macro shot', SPOT_FOCUS.ass]
       .filter(tag => !existing.has(tagWord(tag)));
     if (crop.length) tags.push(`2::${crop.join(', ')}::`);
     spots = spots.filter(spot => spot !== 'ass');
