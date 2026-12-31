@@ -19,7 +19,7 @@ export const FRAME_PARTS: readonly FramePart[] = ['hair', 'face', 'upper', 'hand
 /** A spot on a part, for a close-up tighter than the part: the eyes of a face, the anus of the hips. */
 export type FrameSpot = 'eyes' | 'mouth' | 'armpits' | 'belly' | 'genitals' | 'anus' | 'ass' | 'thighs';
 export const SPOT_PART: Record<FrameSpot, FramePart> = { eyes: 'face', mouth: 'face', armpits: 'upper', belly: 'upper', genitals: 'lower', anus: 'lower', ass: 'lower', thighs: 'lower' };
-export type FrameName = 'full' | 'cowboy' | 'upper' | 'onlyUpper' | 'chest' | 'body' | 'face' | 'portrait' | 'faceFocus' | 'upperShot' | 'hair' | 'lower' | 'waist' | 'feet' | 'hands' | 'tongue' | FrameSpot;
+export type FrameName = 'full' | 'cowboy' | 'upper' | 'onlyUpper' | 'chest' | 'body' | 'face' | 'portrait' | 'faceFocus' | 'upperShot' | 'hair' | 'lower' | 'feet' | 'hands' | 'tongue' | FrameSpot;
 const isSpot = (name: FrameName): name is FrameSpot => Object.hasOwn(SPOT_PART, name);
 
 /** What each framing shows. `chest` is the torso alone: no hair colour, no hands (the user's own rule). */
@@ -38,7 +38,6 @@ export const FRAME_SHOWS: Record<FrameName, readonly FramePart[]> = {
   portrait: ['hair', 'face'],
   faceFocus: ['hair', 'face'],
   lower: ['lower', 'feet'],
-  waist: ['lower'],
   feet: ['feet'],
   hands: ['hands'],
   tongue: [], // POV detail only. Third-person tongue close-ups still use mouth.
@@ -55,7 +54,7 @@ export const FRAME_SHOWS: Record<FrameName, readonly FramePart[]> = {
 const FRAME_DRESSES: Partial<Record<FrameName, readonly FramePart[]>> = {
   // A shirt hem can cross the waist crop without the torso itself being in view.
   lower: ['upper', 'lower', 'feet'],
-  waist: ['upper', 'lower'],
+  belly: ['upper', 'lower'],
   ass: ['upper', 'lower'],
   upper: FRAME_SHOWS.cowboy, upperShot: FRAME_SHOWS.cowboy, portrait: FRAME_SHOWS.cowboy,
   faceFocus: ['hair', 'face', 'upper'], face: ['hair', 'face', 'upper'],
@@ -72,7 +71,7 @@ const NAME_WORDS: Record<string, FrameName> = {
   body: 'body', 'neck down': 'body', neckdown: 'body', 'below neck': 'body', 'below the neck': 'body', headless: 'body', 'no head': 'body', 'head out of frame': 'body',
   face: 'face', head: 'face', headshot: 'face', 'face only': 'face', 'close-up face': 'face', portrait: 'portrait', 'face focus': 'faceFocus',
   lower: 'lower', 'lower body': 'lower', lowerbody: 'lower', hips: 'lower', bottom: 'lower', bottoms: 'lower', 'waist down': 'lower',
-  waist: 'waist', 'waist view': 'waist', 'waist-view': 'waist',
+  waist: 'belly', 'waist view': 'belly', 'waist-view': 'belly',
   hair: 'hair', 'hair only': 'hair',
   eyes: 'eyes', eye: 'eyes', 'eyes only': 'eyes', 'eye focus': 'eyes',
   mouth: 'mouth', lips: 'mouth', tongue: 'mouth', 'mouth only': 'mouth', 'mouth focus': 'mouth',
@@ -236,7 +235,7 @@ const tagWord = (tag: string): string => tag.toLowerCase().replace(/^-?\d+(?:\.\
 const TAG_FRAMES: ReadonlyArray<[RegExp, FrameName]> = [
   [/^(?:full body|fullbody|wide shot|very wide shot)$/, 'full'],
   [/^cowboy shot$/, 'cowboy'],
-  [/^waist view$/, 'waist'],
+  [/^waist view$/, 'belly'],
   [/^lower ?body(?: (?:shot|view))?$/, 'lower'],
   [/^(?:headshot|face close up)$/, 'face'],
   [/^(?:eye focus|eyes focus)$/, 'eyes'],
@@ -343,7 +342,7 @@ export function closeupView(base: unknown, action?: unknown): Frame {
 }
 
 // The tag that closes in on a spot.
-const SPOT_FOCUS: Record<FrameSpot, string> = { eyes: 'eye focus', mouth: 'mouth focus', armpits: 'armpit focus', belly: '2::midriff focus::', genitals: '2::crotch focus::', anus: 'anus focus', ass: 'ass focus', thighs: 'thigh focus' };
+const SPOT_FOCUS: Record<FrameSpot, string> = { eyes: 'eye focus', mouth: 'mouth focus', armpits: 'armpit focus', belly: '1.5::midriff focus::', genitals: '2::crotch focus::', anus: 'anus focus', ass: 'ass focus', thighs: 'thigh focus' };
 
 /**
  * The Danbooru tags that draw a view: what a tagger used to write itself (`close-up`, `upperbody`) for a comic cut,
@@ -370,7 +369,11 @@ export function framingTags(frame: Frame | null, caption = ''): string {
     tightCrop();
   } else if (whole('upper')) tags.push('close-up', '2::chest focus::');
   // A spot is closed in on, whatever is joined to it (`mouth, hair`): a portrait would bring the eyes back.
-  else if (spots.includes('ass')) {
+  else if (spots.includes('belly')) {
+    tags.push(SPOT_FOCUS.belly);
+    tightCrop('midriff', 'waist', 'hips');
+    spots = spots.filter(spot => spot !== 'belly');
+  } else if (spots.includes('ass')) {
     tightCrop(SPOT_FOCUS.ass);
     spots = spots.filter(spot => spot !== 'ass');
   } else if (spots.length) tags.push('close-up');
@@ -380,7 +383,6 @@ export function framingTags(frame: Frame | null, caption = ''): string {
   else if (whole('feet')) tags.push('close-up', 'foot focus');
   else if (whole('hands')) tags.push('close-up', 'hand focus');
   tags.push(...spots.map(spot => SPOT_FOCUS[spot]));
-  if (spots.includes('belly')) tags.push('2::midriff::', 'waist', 'hips');
   if (frame.back) tags.push('from behind');
   return tags.filter(tag => tag && !existing.has(tagWord(tag))).join(', ');
 }
@@ -576,11 +578,11 @@ export function lookInFrame(tags: unknown, frame: Frame | null): string {
   return keepTokens(text, tag => {
     const part = lookPart(tag);
     if (part === 'always') return true;
-    // Older characters keep the size in appearance instead of the dedicated slot.
-    if (frame.names.includes('waist') && isBreastSizeTag(plainLook(tag))) return true;
     if (!frame.parts.has(part)) return false;
     const only = frame.only?.get(part);
     if (!only) return true;
+    // Older characters keep the size in appearance instead of the dedicated slot.
+    if (only.has('belly') && isBreastSizeTag(plainLook(tag))) return true;
     const spot = lookSpot(tag);
     return !!spot && only.has(spot);
   });

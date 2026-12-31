@@ -840,20 +840,21 @@ test('lower focus accompanies lower body in illustrations and comics', async () 
   for (const frame of ['feet','thighs','body','cowboy']) assert.doesNotMatch(api.framingTags(api.frameOf(frame)), /lower focus|tight crop-shot|hairless/);
 });
 
-test('waist view keeps the size and both garments in a tight crop for illustrations and comics', async () => {
-  for (const [frame, breast_size, expected] of [['waist view', '', 'large breasts'], ['waist_view', '1.2::small breasts::', '1.2::small breasts::']]) {
-    const person = { ...woman, breast_size, upper_body: 'shoulder tattoo' };
+test('belly and waist view keep size and both garments in illustrations and comics', async () => {
+  for (const [frame, breast_size, expected] of [['belly', '', 'large breasts'], ['belly', 'medium', 'medium breasts'], ['waist view', '1.2::small breasts::', '1.2::small breasts::']]) {
+    const person = { ...woman, breast_size, upper_body: 'abs, shoulder tattoo' };
     const char = { name: person.name, frame };
     const plan = await api.buildGenerationForShot({shot:{kind:'illustration',characters:[char]},roster:[person]});
     for (const text of [plan.captions[0].prompt, api.composeComicSlotCaption(person, char)]) {
-      assert.ok(text.includes('lower body, 1.5::lower focus::, 2::close-up, tight crop-shot, hairless::'), text);
-      assert.ok(text.includes(expected) && has(text, 'white shirt', 'black skirt'), text);
-      assert.ok(hasNone(text, 'silver hair', 'red eyes', 'shoulder tattoo', 'boots', 'gloves'), text);
+      assert.ok(text.includes('1.5::midriff focus::, 2::close-up, tight crop-shot, midriff, waist, hips, hairless::'), text);
+      assert.ok(text.includes(expected) && has(text, 'white shirt', 'black skirt', 'abs'), text);
+      assert.ok(hasNone(text, 'silver hair', 'red eyes', 'shoulder tattoo', 'boots', 'gloves', 'lower focus', 'thick thighs'), text);
       if (breast_size) assert.ok(hasNone(text, 'large breasts'), text);
     }
   }
   assert.ok(hasNone(caption({...woman,breast_size:'large breasts'}, {frame:'lower'}), 'large breasts'));
-  assert.match(api.frameHowTo(), /waist view/);
+  assert.equal(api.frameOf('waist_view').names.join(), 'belly');
+  assert.ok(hasNone(caption(woman, {frame:'belly', wear_state:'bottomless'}), 'black skirt', 'brown boots'));
 });
 
 test('ass crops in illustrations and comics keep only the worn outfit around the waist and tighten the shot', async () => {
@@ -1102,7 +1103,7 @@ test('a close-up of a spot below the neck: its own looks, the clothes of its par
   const armpits = spot('armpits', 'completely');
   assert.ok(has(armpits, 'armpit hair', 'completely nude') && hasNone(armpits, 'large breasts', 'abs', 'nipples', 'pussy', 'silver hair'), armpits);
   assert.ok(has(spot('armpits'), 'white shirt', 'necklace') && hasNone(spot('armpits'), 'black skirt', 'glasses'), 'clothes follow the part');
-  assert.ok(has(spot('belly', 'topless'), 'abs', 'topless') && hasNone(spot('belly', 'topless'), 'nipples', 'large breasts', 'armpit hair'), spot('belly', 'topless'));
+  assert.ok(has(spot('belly', 'topless'), 'abs', 'topless', 'large breasts', 'black skirt') && hasNone(spot('belly', 'topless'), 'nipples', 'white shirt', 'armpit hair'), spot('belly', 'topless'));
   const crotch = spot('crotch', 'completely');
   assert.ok(has(crotch, 'pubic hair', 'womb tattoo', 'pussy', 'deep penetration', 'sex'), crotch);
   assert.ok(hasNone(crotch, 'thick thighs', 'wide hips', 'large ass', 'anus', 'nipples', 'brown boots', 'smile'), crotch);
@@ -1119,7 +1120,7 @@ test('a close-up of a spot below the neck: its own looks, the clothes of its par
   assert.ok(has(thighs, 'lying'), 'a posture always goes');
   // 성기 태그는 보일 때만: the state adds none of them, the anus included.
   assert.ok(hasNone(api.composeCharacterCaptionTags(spotted, { frame: 'anus', wear_state: 'bottomless' }, { genitals_when_visible: true }), 'anus', 'pussy'));
-  for (const [said, tags] of [['armpits', 'close-up, armpit focus'], ['belly', 'close-up, 2::midriff focus::, 2::midriff::, waist, hips'], ['crotch', 'close-up, 2::crotch focus::'], ['anus', 'close-up, anus focus'], ['ass', '2::close-up, tight crop-shot, ass focus, hairless::'], ['thighs', 'close-up, thigh focus'], ['ass, back', '2::close-up, tight crop-shot, ass focus, hairless::, from behind']]) {
+  for (const [said, tags] of [['armpits', 'close-up, armpit focus'], ['belly', '1.5::midriff focus::, 2::close-up, tight crop-shot, midriff, waist, hips, hairless::'], ['crotch', 'close-up, 2::crotch focus::'], ['anus', 'close-up, anus focus'], ['ass', '2::close-up, tight crop-shot, ass focus, hairless::'], ['thighs', 'close-up, thigh focus'], ['ass, back', '2::close-up, tight crop-shot, ass focus, hairless::, from behind']]) {
     assert.equal(api.framingTags(api.frameOf(said)), tags, said);
   }
   // Hair that is not on a head goes with where it grows.
@@ -1303,7 +1304,7 @@ test('torso crops omit hairstyles and keep visible props in both illustration an
   try {
     api.setConfig({...initial,card:{...initial.card,frame_tags:true}});
     const roster = [{...woman, hair_style:'silver hair, 1.2::short hair, bob cut::', attire:'shirt, goggles on head, necklace', accessories:'hair ribbon, whistle around neck'}];
-    for (const [frame, cue] of [['body','torso, waist, hips, legs'], ['chest','close-up, 2::chest focus::'], ['belly','close-up, 2::midriff focus::, 2::midriff::, waist, hips']]) {
+    for (const [frame, cue] of [['body','torso, waist, hips, legs'], ['chest','close-up, 2::chest focus::'], ['belly','1.5::midriff focus::, 2::close-up, tight crop-shot, midriff, waist, hips, hairless::']]) {
       const characters = [{name:woman.name,frame,action:'standing, gasping, head out of frame'}];
       const comic = {kind:'comic',comic_page:{cuts:[{base:'office',characters:structuredClone(characters)}]}};
       api.attachInlineComicPages([comic]);
