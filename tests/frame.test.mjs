@@ -107,8 +107,8 @@ test('upper carries lower clothing state without lower features, only upper and 
 test('a framing sends the saved looks of what it shows, and nothing of the rest', () => {
   const shot = frame => caption(woman, { action: 'arms crossed', expression: 'smile', frame });
   const chest = shot('chest');
-  assert.ok(has(chest, 'girl', 'pale skin', 'slender', 'large breasts', 'white shirt', 'black jacket', 'necklace', 'arms crossed'), chest);
-  assert.ok(hasNone(chest, 'silver hair', 'red eyes', 'freckles', 'smile', 'thighs', 'tail', 'skirt', 'pantyhose', 'boots', 'gloves', 'glasses', 'hat'), chest);
+  assert.ok(has(chest, 'girl', 'pale skin', 'slender', 'large breasts', 'white shirt', 'black jacket', 'necklace', 'arms crossed', 'silver hair', 'long hair', 'ponytail'), chest);
+  assert.ok(hasNone(chest, 'red eyes', 'freckles', 'smile', 'thighs', 'tail', 'skirt', 'pantyhose', 'boots', 'gloves', 'glasses', 'hat'), chest);
   assert.ok(has(chest, '24yo', '165cm'), 'height and age go with a body');
   // A face sends the top too (its shoulders show: without it they were drawn bare), and of the body nothing more:
   // the tagger's face as face focus does.
@@ -926,7 +926,8 @@ test('a plan: the viewpoint person has a separate caption and no place in the co
     const close = await api.buildGenerationForShot({ shot: { kind: 'illustration', camera: 'close-up, breast focus', action: 'sex, deep penetration, bedroom scene',
       characters: [{ name: '하린', action: 'smile, on back, deep penetration, hand on chest' }] }, roster });
     assert.ok(has(close.meta.characters[0].prompt, 'large breasts', 'white shirt', 'hand on chest'), close.meta.characters[0].prompt);
-    assert.ok(hasNone(close.meta.characters[0].prompt, 'silver hair', 'red eyes', 'black skirt', 'smile', 'deep penetration'), close.meta.characters[0].prompt);
+    assert.ok(has(close.meta.characters[0].prompt, 'silver hair', 'ponytail'), close.meta.characters[0].prompt);
+    assert.ok(hasNone(close.meta.characters[0].prompt, 'red eyes', 'black skirt', 'smile', 'deep penetration'), close.meta.characters[0].prompt);
     assert.ok(has(close.meta.characters[0].prompt, 'on back'), 'a posture always goes');
     assert.ok(hasNone(close.meta.setup, 'sex', 'deep penetration'), close.meta.setup); assert.ok(has(close.meta.setup, 'breast focus', 'bedroom scene'));
     // With two in the picture the camera decides for neither: each by their own tags.
@@ -1003,14 +1004,15 @@ test('a comic cut character carries a frame; a close-up with one keeps what it c
   const on = { frame_tags: true };
   const framed = api.composeComicSlotCaption(woman, page.slots[0], on);
   assert.ok(has(framed, 'large breasts', 'white shirt', 'close-up'), framed);
-  assert.ok(hasNone(framed, 'silver hair', 'red eyes', 'skirt'), framed);
+  assert.ok(has(framed, 'silver hair', 'long hair', 'ponytail'), framed);
+  assert.ok(hasNone(framed, 'red eyes', 'skirt'), framed);
   assert.ok(has(framed, 'chest focus'), 'the framing itself is added: the model no longer writes it');
   // Someone in that cut with no frame of their own: the cut's line says what it closes in on (a chest), and they are
   // seen the same way. Such a cut used to send none of their looks or clothes.
   assert.equal(page.slots[1].cut_base, '2::close-up::, woman, chest');
   const other = api.composeComicSlotCaption(man, page.slots[1], on);
   assert.ok(has(other, 'blue shirt', 'chest focus'), other);
-  assert.ok(hasNone(other, 'black hair'), other);
+  assert.ok(has(other, 'black hair', 'short hair') && hasNone(other, 'blue eyes'), other);
   // A close-up that names no body at all is of a face, and a face sends its top.
   const plain = api.composeComicSlotCaption(man, { name: '준', action: 'close-up', cut_kind: 'closeup' }, on);
   assert.ok(has(plain, 'black hair', 'face focus'), plain);
@@ -1299,7 +1301,7 @@ test('only ask the LLM for counts when automatic person tags are off, including 
   } finally { delete ctx.__INLAY_NATIVE_PROMPTS__; }
 });
 
-test('torso crops omit hairstyles and keep visible props in both illustration and comic captions', async () => {
+test('only chest crops keep hair slots among torso crops in illustrations and comics', async () => {
   const initial = api.getConfig();
   try {
     api.setConfig({...initial,card:{...initial.card,frame_tags:true}});
@@ -1311,9 +1313,13 @@ test('torso crops omit hairstyles and keep visible props in both illustration an
       for (const plan of [await api.buildGenerationForShot({shot:{characters},roster}), await api.buildComicGenerationForShot({shot:comic,roster})]) {
         const text = plan.captions[0].prompt;
         assert.ok(text.includes(cue),text);
-        assert.doesNotMatch(text,/short hair|bob cut/);
+        if (frame === 'chest') {
+          assert.ok(text.includes('1.2::short hair, bob cut::'), text);
+          assert.equal(text.match(/silver hair/g)?.length, 1, text);
+          assert.doesNotMatch(text,/upper body|hair focus/);
+        } else assert.doesNotMatch(text,/silver hair|short hair|bob cut/);
         assert.match(text,/necklace/);
-        assert.doesNotMatch(text,/silver hair|goggles|hair ribbon|gasping|head out of frame|red eyes/);
+        assert.doesNotMatch(text,/goggles|hair ribbon|gasping|head out of frame|red eyes/);
       }
     }
     assert.doesNotMatch(caption(woman,{frame:'lower'}),/ponytail|long hair/);

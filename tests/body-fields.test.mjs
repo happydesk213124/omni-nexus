@@ -81,8 +81,8 @@ test('with no frame every slot goes, less what only shows undressed; a frame sen
   assert.ok(hasNone(whole, 'stomach tattoo', 'thigh tattoo', 'small breasts'), whole);
   const on = { frame_tags: true };
   const chest = caption(woman, { frame: 'chest' }, on);
-  assert.ok(has(chest, 'large breasts', 'wings', 'white shirt'), chest);
-  assert.ok(hasNone(chest, 'freckles', 'thick thighs', 'fox tail', 'black gloves', 'brown boots', 'silver hair', 'small breasts'), chest);
+  assert.ok(has(chest, 'large breasts', 'wings', 'white shirt', 'silver hair', 'long hair'), chest);
+  assert.ok(hasNone(chest, 'freckles', 'thick thighs', 'fox tail', 'black gloves', 'brown boots', 'red eyes', 'small breasts'), chest);
   const face = caption(woman, { frame: 'face' });
   assert.ok(has(face, 'freckles', 'mole under eye', 'silver hair', 'red eyes'), face);
   assert.ok(hasNone(face, 'large breasts', 'wings', 'thick thighs', 'black gloves', 'brown boots'), face);

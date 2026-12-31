@@ -843,7 +843,9 @@ function composeCaption(
   const cropped = frame && !frame.pov && !inView('hair') && !inView('face')
     && (showsWhole(frame, 'upper') || frame.only?.get('upper')?.has('belly'));
   const crop = (tags: string) => cropped ? torsoCropTags(tags) : tags;
-  const hairStyle = inView('hair') ? cleanLookSlot(stored?.hair_style, 400) : '';
+  // Hair can fall across the shoulders. Keep the two saved slots without widening the crop to the head.
+  const showHairSlots = inView('hair') || (!guarded && !frame?.pov && frame?.names.includes('chest'));
+  const hairStyle = showHairSlots ? cleanLookSlot(stored?.hair_style, 400) : '';
   // An expression is on a face: with the face out of frame it would draw one in.
   const faceTags = inView('face') ? joinTags(
     showsSpot(frame, 'eyes') ? shot?.eye_expression : '',
@@ -895,7 +897,7 @@ function composeCaption(
   );
   const shotAppearance = framed(syncGenderIntoAppearance(visibleAppearance(shot?.appearance), explicitGender));
   const captionAppearance = hasLooks ? storedAppearance : shotAppearance;
-  const hairColor = inView('hair') ? lookSlotMissingFromAppearance(
+  const hairColor = showHairSlots ? lookSlotMissingFromAppearance(
     normalizeHairColorSlot(stored?.hair_color, 120),
     captionAppearance,
     120,
