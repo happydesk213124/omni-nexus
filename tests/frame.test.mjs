@@ -840,6 +840,22 @@ test('lower focus accompanies lower body in illustrations and comics', async () 
   for (const frame of ['feet','thighs','body','cowboy']) assert.doesNotMatch(api.framingTags(api.frameOf(frame)), /lower focus|tight crop-shot|hairless/);
 });
 
+test('waist view keeps the size and both garments in a tight crop for illustrations and comics', async () => {
+  for (const [frame, breast_size, expected] of [['waist view', '', 'large breasts'], ['waist_view', '1.2::small breasts::', '1.2::small breasts::']]) {
+    const person = { ...woman, breast_size, upper_body: 'shoulder tattoo' };
+    const char = { name: person.name, frame };
+    const plan = await api.buildGenerationForShot({shot:{kind:'illustration',characters:[char]},roster:[person]});
+    for (const text of [plan.captions[0].prompt, api.composeComicSlotCaption(person, char)]) {
+      assert.ok(text.includes('lower body, 1.5::lower focus::, 2::close-up, tight crop-shot, hairless::'), text);
+      assert.ok(text.includes(expected) && has(text, 'white shirt', 'black skirt'), text);
+      assert.ok(hasNone(text, 'silver hair', 'red eyes', 'shoulder tattoo', 'boots', 'gloves'), text);
+      if (breast_size) assert.ok(hasNone(text, 'large breasts'), text);
+    }
+  }
+  assert.ok(hasNone(caption({...woman,breast_size:'large breasts'}, {frame:'lower'}), 'large breasts'));
+  assert.match(api.frameHowTo(), /waist view/);
+});
+
 test('ass crops in illustrations and comics keep only the worn outfit around the waist and tighten the shot', async () => {
   const person = { ...woman, upper_body: 'shoulder tattoo', shoes: 'boots', face: 'dimples' };
   for (const wear_state of ['clothed', 'topless', 'bottomless', 'completely']) {

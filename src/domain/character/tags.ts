@@ -889,7 +889,7 @@ function composeCaption(
   // What shows only undressed goes by the frame itself, as what an undress state bares does.
   const slot = (key: BodyLookField, on = true, view = looks): string => on ? slotInFrame(savedOnly(cleanText(stored?.[key], 400)), BODY_FIELD_PART[key], view) : '';
   const bodyLooks = joinTags(
-    slot('face'), showsWhole(looks, 'upper') ? savedOnly(breastSize) : '', slot('upper_body'), slot('lower_body'),
+    slot('face'), showsWhole(looks, 'upper') || looks?.names.includes('waist') ? savedOnly(breastSize) : '', slot('upper_body'), slot('lower_body'),
     slot('hands', outer !== 'completely'), slot('shoes', outer !== 'completely'),
     slot('nude_upper', isUndressed(halves.top), frame), slot('nude_lower', isUndressed(halves.bottom), frame),
   );

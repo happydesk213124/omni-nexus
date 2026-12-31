@@ -12,13 +12,14 @@
  * of the hips): they follow the part.
  */
 import { cleanText, splitTagTokens } from '../../core/util/text.ts';
+import { isBreastSizeTag } from './body-fields.ts';
 
 export type FramePart = 'hair' | 'face' | 'upper' | 'hands' | 'lower' | 'feet';
 export const FRAME_PARTS: readonly FramePart[] = ['hair', 'face', 'upper', 'hands', 'lower', 'feet'];
 /** A spot on a part, for a close-up tighter than the part: the eyes of a face, the anus of the hips. */
 export type FrameSpot = 'eyes' | 'mouth' | 'armpits' | 'belly' | 'genitals' | 'anus' | 'ass' | 'thighs';
 export const SPOT_PART: Record<FrameSpot, FramePart> = { eyes: 'face', mouth: 'face', armpits: 'upper', belly: 'upper', genitals: 'lower', anus: 'lower', ass: 'lower', thighs: 'lower' };
-export type FrameName = 'full' | 'cowboy' | 'upper' | 'onlyUpper' | 'chest' | 'body' | 'face' | 'portrait' | 'faceFocus' | 'upperShot' | 'hair' | 'lower' | 'feet' | 'hands' | 'tongue' | FrameSpot;
+export type FrameName = 'full' | 'cowboy' | 'upper' | 'onlyUpper' | 'chest' | 'body' | 'face' | 'portrait' | 'faceFocus' | 'upperShot' | 'hair' | 'lower' | 'waist' | 'feet' | 'hands' | 'tongue' | FrameSpot;
 const isSpot = (name: FrameName): name is FrameSpot => Object.hasOwn(SPOT_PART, name);
 
 /** What each framing shows. `chest` is the torso alone: no hair colour, no hands (the user's own rule). */
@@ -37,6 +38,7 @@ export const FRAME_SHOWS: Record<FrameName, readonly FramePart[]> = {
   portrait: ['hair', 'face'],
   faceFocus: ['hair', 'face'],
   lower: ['lower', 'feet'],
+  waist: ['lower'],
   feet: ['feet'],
   hands: ['hands'],
   tongue: [], // POV detail only. Third-person tongue close-ups still use mouth.
@@ -53,6 +55,7 @@ export const FRAME_SHOWS: Record<FrameName, readonly FramePart[]> = {
 const FRAME_DRESSES: Partial<Record<FrameName, readonly FramePart[]>> = {
   // A shirt hem can cross the waist crop without the torso itself being in view.
   lower: ['upper', 'lower', 'feet'],
+  waist: ['upper', 'lower'],
   ass: ['upper', 'lower'],
   upper: FRAME_SHOWS.cowboy, upperShot: FRAME_SHOWS.cowboy, portrait: FRAME_SHOWS.cowboy,
   faceFocus: ['hair', 'face', 'upper'], face: ['hair', 'face', 'upper'],
@@ -69,6 +72,7 @@ const NAME_WORDS: Record<string, FrameName> = {
   body: 'body', 'neck down': 'body', neckdown: 'body', 'below neck': 'body', 'below the neck': 'body', headless: 'body', 'no head': 'body', 'head out of frame': 'body',
   face: 'face', head: 'face', headshot: 'face', 'face only': 'face', 'close-up face': 'face', portrait: 'portrait', 'face focus': 'faceFocus',
   lower: 'lower', 'lower body': 'lower', lowerbody: 'lower', hips: 'lower', bottom: 'lower', bottoms: 'lower', 'waist down': 'lower',
+  waist: 'waist', 'waist view': 'waist', 'waist-view': 'waist',
   hair: 'hair', 'hair only': 'hair',
   eyes: 'eyes', eye: 'eyes', 'eyes only': 'eyes', 'eye focus': 'eyes',
   mouth: 'mouth', lips: 'mouth', tongue: 'mouth', 'mouth only': 'mouth', 'mouth focus': 'mouth',
@@ -232,6 +236,7 @@ const tagWord = (tag: string): string => tag.toLowerCase().replace(/^-?\d+(?:\.\
 const TAG_FRAMES: ReadonlyArray<[RegExp, FrameName]> = [
   [/^(?:full body|fullbody|wide shot|very wide shot)$/, 'full'],
   [/^cowboy shot$/, 'cowboy'],
+  [/^waist view$/, 'waist'],
   [/^lower ?body(?: (?:shot|view))?$/, 'lower'],
   [/^(?:headshot|face close up)$/, 'face'],
   [/^(?:eye focus|eyes focus)$/, 'eyes'],
@@ -571,6 +576,8 @@ export function lookInFrame(tags: unknown, frame: Frame | null): string {
   return keepTokens(text, tag => {
     const part = lookPart(tag);
     if (part === 'always') return true;
+    // Older characters keep the size in appearance instead of the dedicated slot.
+    if (frame.names.includes('waist') && isBreastSizeTag(plainLook(tag))) return true;
     if (!frame.parts.has(part)) return false;
     const only = frame.only?.get(part);
     if (!only) return true;
