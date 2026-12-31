@@ -1,15 +1,14 @@
 /**
  * Test files run in the order chosen here: the slowest first.
  *
- * `node --test` runs files by name. With six at once, a slow file late in the alphabet (write-scroll, a minute)
- * started when the rest were nearly through and finished alone with five places idle: 229 s for work that fits in
- * about 150. `run()` takes its files as listed, so a stage starts with what takes longest. How long each file took
+ * A slow file late in the alphabet can keep the stage open long after all other files finish.
+ * Start the slowest first as system load permits. How long each file took
  * is written to .test-times.json after a run (yours, not committed); tools/test-times.json (committed: the files
  * that take two seconds or more) stands in on a fresh checkout. A file neither has timed is taken for five
  * seconds: after the slow ones, where a slow newcomer is not left to finish alone, and ahead of the quick.
  *
- *   node tools/run-tests.mjs --skip=SafeDOM --concurrency=6     every file, the tests named SafeDOM left out
- *   node tools/run-tests.mjs --only=SafeDOM --concurrency=3     the tests named SafeDOM
+ *   node tools/run-tests.mjs --skip=SafeDOM                    every file, the tests named SafeDOM left out
+ *   node tools/run-tests.mjs --only=SafeDOM                    the tests named SafeDOM
  *   node tools/run-tests.mjs tests/a.test.mjs tests/b.test.mjs  these files
  *
  * Compatible files share a browser (tools/shared-browser.mjs: a launch is seconds, and most tests made their
@@ -24,6 +23,9 @@ import { spec } from 'node:test/reporters';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { background, schedule } from './test-load.mjs';
+
+background();
 
 const flags = Object.fromEntries(process.argv.slice(2).filter(arg => arg.startsWith('--')).map(arg => { const [key, value = ''] = arg.slice(2).split('='); return [key, value]; }));
 const named = process.argv.slice(2).filter(arg => !arg.startsWith('--'));
@@ -42,65 +44,76 @@ const known = { ...(read(SHIPPED)[stage] || {}), ...(read(LOCAL)[stage] || {}) }
 const seconds = file => known[basename(file)] ?? 5;
 files.sort((a, b) => seconds(b) - seconds(a) || a.localeCompare(b));
 
-const took = {}, began = new Map(), open = new Set();
-let failed = false, ran = 0, heard = Date.now();
+const took = {}, open = new Set(), failures = new Set();
+let ran = 0, heard = Date.now();
 const timeout = Number(flags.timeout) || 120_000;
 const stop = new AbortController();
-// Playwright connections have isolated contexts. Keep the launch scoped to this
-// run, and leave nonstandard options and --own-browsers on the original path.
-let server;
-if (!('own-browsers' in flags) && files.filter(f => readFileSync(f, 'utf8').includes('playwright')).length > 1) {
+const browsers = new Set(files.filter(f => readFileSync(f, 'utf8').includes('playwright')));
+let server, launch;
+async function startBrowser() {
   const { chromium } = await import('playwright');
   server = await chromium.launchServer({ host: '127.0.0.1', headless: true, ...(process.platform === 'win32' ? {channel:'msedge'} : {}) });
   process.env.OMNI_TEST_BROWSER = server.wsEndpoint();
   console.log('[run-tests] one shared Chromium launch for ' + stage);
 }
-const stream = run({
-  files: files.map(file => resolve(file)),
-  concurrency: Number(flags.concurrency) || 4,
-  timeout,
-  signal: stop.signal,
-  // tools/shared-browser.mjs connects each test process to the shared browser.
-  ...(flags['own-browsers'] === undefined ? { execArgv: ['--import', pathToFileURL(resolve('tools/shared-browser.mjs')).href] } : {}),
-  ...(only ? { testNamePatterns: [only] } : {}),
-  ...(skip ? { testSkipPatterns: [skip] } : {}),
-});
-// A listener is handed the event's data itself (the `data` stream event wraps it as { type, data }).
-stream.on('test:fail', () => { failed = true; heard = Date.now(); });
-stream.on('test:pass', test => { heard = Date.now(); if (test.name !== test.file && !test.skip) ran++; });
-// A file is itself a test, named by its path: from its process starting to its ending, the bundle it builds first
-// and the browser it opens included (the times its own tests report leave those out).
-stream.on('test:dequeue', test => { heard = Date.now(); if (test.name === test.file) { began.set(test.file, performance.now()); open.add(test.file); } });
-stream.on('test:complete', test => {
+
+// Node fixes concurrency when run() starts. Admit each isolated file separately
+// so that changes in load take effect without restarting any tests.
+async function runFile(file) {
+  open.add(file);
   heard = Date.now();
-  if (test.name !== test.file) return;
-  open.delete(test.file);
-  if (began.has(test.file)) took[basename(test.file)] = Math.round((performance.now() - began.get(test.file)) / 100) / 10;
-});
+  const started = performance.now();
+  try {
+    if (!('own-browsers' in flags) && browsers.size > 1 && browsers.has(file)) {
+      await (launch ??= startBrowser());
+    }
+    const stream = run({
+      files: [resolve(file)], concurrency: 1, timeout, signal: stop.signal,
+      ...(flags['own-browsers'] === undefined ? { execArgv: ['--import', pathToFileURL(resolve('tools/shared-browser.mjs')).href] } : {}),
+      ...(only ? { testNamePatterns: [only] } : {}),
+      ...(skip ? { testSkipPatterns: [skip] } : {}),
+    });
+    stream.on('test:fail', () => { failures.add(file); heard = Date.now(); });
+    stream.on('test:pass', test => { heard = Date.now(); if (test.name !== test.file && !test.skip) ran++; });
+    stream.on('test:dequeue', () => { heard = Date.now(); });
+    stream.on('test:complete', () => { heard = Date.now(); });
+    for await (const chunk of stream.compose(spec)) process.stdout.write(chunk);
+  } finally {
+    open.delete(file);
+    took[basename(file)] = Math.round((performance.now() - started) / 100) / 10;
+  }
+}
 // A test is stopped at its timeout, a file is not: one whose process never ends (a browser left open) held the
 // whole run, silent, until the step's own quarter of an hour was up. No test starting or ending for a timeout and
 // a minute more means just that: the files still open are named and stopped.
 const watch = setInterval(() => {
-  if (Date.now() - heard < timeout + 60_000) return;
+  if (!open.size || Date.now() - heard < timeout + 60_000) return;
   console.error(`\n[run-tests] ${stage}: nothing has started or ended for ${Math.round((Date.now() - heard) / 1000)} s; stopped with these still open: ${[...open].map(file => basename(file)).join(', ') || 'none'}`);
-  failed = true;
   stop.abort();
   setTimeout(() => process.exit(1), 5_000).unref();
 }, 5_000);
 watch.unref();
-stream.compose(spec).pipe(process.stdout);
-stream.on('end', () => {
+try {
+  await schedule(files, runFile, {
+    max: Math.min(Number(flags.concurrency) || 4, only === 'SafeDOM' ? 2 : 4),
+    browser: file => browsers.has(file), signal: stop.signal,
+  });
+} finally {
   clearInterval(watch);
-  if (server) void server.close().catch(error => { console.error(error); process.exitCode = 1; });
+  if (server) await server.close();
+}
+function summarize() {
   const all = read(LOCAL);
   all[stage] = { ...(all[stage] || {}), ...took };
   // A file that is gone takes its time with it.
   if (!named.length) for (const name of Object.keys(all[stage])) if (!existsSync(`tests/${name}`)) delete all[stage][name];
   try { writeFileSync(LOCAL, JSON.stringify(all, null, 1) + '\n'); } catch { /* a read-only checkout still tests */ }
   const slowest = Object.entries(took).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, s]) => `${name.replace('.test.mjs', '')} ${s}s`).join(', ');
-  console.log(`[run-tests] ${stage}: ${Object.keys(took).length} file(s); slowest ${slowest || 'none'}`);
+  console.log(`[run-tests] ${stage}: ${Object.keys(took).length} file(s), ${ran} passed; slowest ${slowest || 'none'}`);
   // An explicit feature must run a test. A filtered stage may have only tests of the opposite kind.
   const empty = !ran && (!named.length || (!only && !skip));
-  if (!failed && empty) console.error(`[run-tests] ${stage}: no test ran`);
-  process.exitCode = failed || empty ? 1 : 0;
-});
+  if (failures.size) console.error(`[run-tests] ${stage}: failed files: ${[...failures].join(', ')}`);
+  else if (empty) console.error(`[run-tests] ${stage}: no test ran`);
+  process.exitCode = failures.size || empty ? 1 : 0;
+}
+summarize();

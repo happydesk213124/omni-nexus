@@ -1,36 +1,13 @@
 /**
- * `npm test`, laid out to finish sooner. The same steps as `npm run test:serial`, but
- * what waits on nothing runs beside what does: one after another they took about 5½
- * minutes on a 12-thread PC, much of it waiting.
- *
- *   1. the preview CSS extracted (the build and the type check read it), then the unit
- *      bundles (a second)
- *   2. the tests, six files at once (more only slowed each one, the browsers sharing the
- *      cores, and timing-tight tests began to flake), the slowest files first
- *      (tools/run-tests.mjs: by name, a minute-long file late in the alphabet finished
- *      alone); beside them the type check, parity, the gallery bench and the host-read
- *      count (each builds its own bundle and counts calls, not time), the bundle build, and
- *      once it is built every check of it (audit, smoke, the settings checks), three at a
- *      time
- *   3. the tests named SafeDOM, alone: they time real taps and frames and go flaky
- *      under load. Only the files that have one are started (17 of 240: the rest each
- *      cost a process to find nothing to run). Every test runs in 2 or 3, none in both,
- *      none in neither.
- *
- * A failing step prints its tail at once; every step's output is written to
- * .test-build/logs/<step>.log at the end (the unit bundles' build empties .test-build
- * first). Exit code 1 when any step failed. A step still running after
- * TEST_STEP_TIMEOUT_MS (15 minutes; the slowest, the tests, takes about 3½) is stopped
- * with everything it started, and fails.
- *
- *   node tools/test-all.mjs            (= npm test)
+ * npm test runs uncached. Use a single adaptive queue per phase so the build,
+ * typecheck and browser tests cannot each spend the same free CPU capacity.
+ * SafeDOM timing tests stay separate. Per-step logs go to .test-build/logs/.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { availableParallelism } from 'node:os';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { background, schedule } from './test-load.mjs';
 
-const cores = availableParallelism();
-const TEST_CONCURRENCY = Math.max(2, Math.min(6, cores - 2));
+background();
 const settings = JSON.parse(readFileSync('package.json', 'utf8')).scripts['test:settings-ux'].split(' && ').filter(cmd => !cmd.includes('extract-preview-ux'));
 const checks = [['audit', 'npm run audit'], ['smoke', 'npm run smoke'], ...settings.map(cmd => [cmd.replace(/^node tools\//, '').replace(/\.mjs$/, ''), cmd])];
 
@@ -60,7 +37,15 @@ function run(name, cmd) {
       // Something that outlived the stop must not keep the pipes, and so the step, open.
       child.stdout.destroy(); child.stderr.destroy();
     }, STEP_TIMEOUT_MS);
-    child.stdout.on('data', chunk => out.push(chunk));
+    child.stdout.on('data', chunk => {
+      out.push(chunk);
+      // With one worker or a long game, wall time can exceed 15 minutes.
+      // Keep explicit timeouts absolute and retain the runner's hung-file watchdog.
+      if (cmd.startsWith('node tools/run-tests.mjs') || name === 'build-tests') {
+        if (!Number(process.env.TEST_STEP_TIMEOUT_MS)) timer.refresh();
+        for (const line of chunk.toString().split('\n')) if (line.startsWith('[test-load]')) console.log(line);
+      }
+    });
     child.stderr.on('data', chunk => out.push(chunk));
     child.on('close', code => {
       clearTimeout(timer);
@@ -72,23 +57,19 @@ function run(name, cmd) {
     });
   });
 }
-/** At most `size` at once, in order. */
-async function pool(tasks, size) {
-  const queue = [...tasks];
-  await Promise.all(Array.from({ length: Math.min(size, queue.length) }, async () => { while (queue.length) { const [name, cmd] = queue.shift(); await run(name, cmd); } }));
-}
-
+const pool = tasks => schedule(tasks, ([name, cmd]) => run(name, cmd), { max: 2 });
 const t0 = Date.now();
 await run('build-tests', 'node tools/build-tests.mjs');
-await Promise.all([
-  run('typecheck', 'npx tsc --noEmit'),
-  run('tests', `node tools/run-tests.mjs --skip=SafeDOM --concurrency=${TEST_CONCURRENCY} --timeout=120000`),
-  run('parity', 'npm run parity'),
-  run('bench', 'npm run bench'),
-  run('reads', 'npm run reads'),
-  run('build', 'npx vite build').then(built => built.ok ? pool(checks, 3) : undefined),
+await pool([
+  ['build', 'npx vite build'],
+  ['typecheck', 'npx tsc --noEmit'],
+  ['parity', 'npm run parity'],
+  ['bench', 'npm run bench'],
+  ['reads', 'npm run reads'],
 ]);
-await run('SafeDOM tests', 'node tools/run-tests.mjs --only=SafeDOM --concurrency=3 --timeout=120000');
+if (results.find(row => row.name === 'build')?.ok) await pool(checks);
+await run('tests', 'node tools/run-tests.mjs --skip=SafeDOM --timeout=120000');
+await run('SafeDOM tests', 'node tools/run-tests.mjs --only=SafeDOM --timeout=120000');
 
 mkdirSync('.test-build/logs', { recursive: true });
 for (const r of results) writeFileSync(logName(r.name), r.log);

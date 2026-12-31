@@ -9,7 +9,7 @@
  * module that imports one (followed through src/ to the top), or when a unit bundle it
  * loads (.test-build, see tools/test-entries.mjs) is built from one of those. The type
  * check runs first, the unit bundles are rebuilt when one is affected, and the tests
- * named SafeDOM run after the rest, three at a time (they time real taps).
+ * named SafeDOM run after the rest, at most two at a time (they time real taps).
  */
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -17,6 +17,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { MODULES } from './test-entries.mjs';
 import { testInputs } from './test-inputs.mjs';
+import { background, schedule } from './test-load.mjs';
 
 const root = process.cwd(), norm = p => relative(root, resolve(p)).replace(/\\/g, '/');
 const flags = process.argv.slice(2).filter(p => ['--fresh', '--list','--focus'].includes(p));
@@ -66,14 +67,15 @@ if(focus)console.log('[test:focus] '+tests.length+' file(s), '+(related.length-t
 console.log(`changed: ${changed.join(', ') || '(nothing)'}\nreaching: ${touched.size} module(s); unit bundles: ${bundles.join(', ') || 'none'}\ntests: ${tests.join(' ') || 'none'}`);
 
 if (flags.includes('--list')) process.exit(0);
+background();
 function step(...args) {
   const result = spawnSync(process.execPath, args, {stdio:'inherit'});
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 if(!focus){
   console.log('[test:related] tsc --noEmit');
-  step(fileURLToPath(import.meta.resolve('typescript/bin/tsc')), '--noEmit',
-    ...(flags.includes('--fresh')||process.env.CI?[]:['--incremental','--tsBuildInfoFile','.test-typecheck.tsbuildinfo']));
+  await schedule([fileURLToPath(import.meta.resolve('typescript/bin/tsc'))], tsc => step(tsc, '--noEmit',
+    ...(flags.includes('--fresh')||process.env.CI?[]:['--incremental','--tsBuildInfoFile','.test-typecheck.tsbuildinfo'])));
 }
 if (tests.length) step('tools/test-dev.mjs', 'feature', ...flags.filter(f=>f!=='--focus'), ...tests);
 else if (changed.length) {

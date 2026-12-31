@@ -273,6 +273,14 @@ stage. Compatible Playwright files share one browser per stage with isolated
 contexts. `node tools/run-tests.mjs --own-browsers tests/example.test.mjs` restores
 independent launches for diagnosis.
 
+Full and development runs start with one file. Every three seconds they sample
+CPU and memory while work is queued. Two samples below 50% CPU allow one more
+file (up to four overall, two browser files). At 70% CPU the limit drops, and
+at 85% new work waits. At 85% memory use or during a League of Legends match
+on Windows the limit is one. Running files finish normally. Set
+`OMNI_TEST_JOBS=1` to keep the limit at one even on an idle machine.
+Builds and checks run separately from the files, at most two at once.
+
 The three bundle-level checks cover different failure modes, which is why all
 three exist: `audit` reads the built file as **text**, `smoke` **executes** it,
 and `parity` exercises the backend **logic** without the bundle at all. The

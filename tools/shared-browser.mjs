@@ -17,10 +17,12 @@
  * Run without this (node --test tests/x.test.mjs), each test launches its own browser as before.
  */
 import { readFileSync } from 'node:fs';
+import { background } from './test-load.mjs';
 
 const LINGER_MS = 400;
 // Only in a test file's own process (the runner that starts them is given the same flag and passes it on).
 const file = process.env.NODE_TEST_CONTEXT ? process.argv.find(arg => arg.endsWith('.test.mjs')) : '';
+if (file) background();
 let uses = false;
 try { uses = !!file && readFileSync(file, 'utf8').includes('playwright'); } catch { /* not a file we can read: left alone */ }
 

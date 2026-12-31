@@ -16,7 +16,9 @@ import { build } from 'esbuild';
 import { rm, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { background, schedule } from './test-load.mjs';
 
+background();
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const outdir = path.join(root, '.test-build');
 
@@ -36,21 +38,17 @@ const barrelFor = (entries) => ({
   },
 });
 
-await Promise.all(
-  entries.map(([name, entry]) =>
-    build({
-      absWorkingDir: root,
-      ...(Array.isArray(entry) ? barrelFor(entry) : { entryPoints: [entry] }),
-      outfile: path.join(outdir, `${name}.mjs`),
-      bundle: true,
-      format: 'esm',
-      platform: 'neutral',
-      target: 'es2022',
-      // Keep names so assertions on `fn.name` and error messages stay readable.
-      keepNames: true,
-      logLevel: 'warning',
-    }),
-  ),
-);
+await schedule(entries, ([name, entry]) => build({
+  absWorkingDir: root,
+  ...(Array.isArray(entry) ? barrelFor(entry) : { entryPoints: [entry] }),
+  outfile: path.join(outdir, `${name}.mjs`),
+  bundle: true,
+  format: 'esm',
+  platform: 'neutral',
+  target: 'es2022',
+  // Keep names so assertions on `fn.name` and error messages stay readable.
+  keepNames: true,
+  logLevel: 'warning',
+}), { max: 2 });
 
 console.log(`[build-tests] ${entries.length} modules -> .test-build/`);

@@ -17,7 +17,7 @@ test('local passes expire on source changes and failed fresh runs cannot resurre
   const cwd = mkdtempSync(join(tmpdir(), 'omni-check-'));
   t.after(() => rmSync(cwd, {recursive:true, force:true}));
   for (const dir of ['tools','tests','src']) mkdirSync(join(cwd, dir));
-  for (const file of ['test-dev.mjs', 'test-inputs.mjs', 'test-entries.mjs', 'run-tests.mjs', 'shared-browser.mjs', 'test-times.json'])
+  for (const file of ['test-dev.mjs', 'test-inputs.mjs', 'test-entries.mjs', 'run-tests.mjs', 'shared-browser.mjs', 'test-load.mjs', 'test-times.json'])
     copyFileSync('tools/' + file, join(cwd, 'tools', file));
   execFileSync('git', ['init', '-q'], {cwd});
   const modules=dirname(dirname(createRequire(import.meta.url).resolve('esbuild/package.json')));

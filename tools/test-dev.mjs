@@ -4,6 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { testInputs, dependencyMap } from './test-inputs.mjs';
+import { background } from './test-load.mjs';
 
 const [mode, ...args] = process.argv.slice(2);
 const list = args.includes('--list'), fresh = args.includes('--fresh');
@@ -26,6 +27,7 @@ function select() {
 const selected = select().map(name => 'tests/' + name);
 if (!selected.length) throw Error('Empty test group');
 if (list) { console.log(selected.join('\n')); process.exit(0); }
+background();
 
 const inputs=new Map(selected.map(file=>[file,testInputs(file)]));
 const dependencies=dependencyMap(inputs);
@@ -93,9 +95,9 @@ if(selectedInputs.some(input=>input.dynamicBundle||input.broad&&input.text.inclu
 else if(bundles.size)step('tools/build-tests.mjs',...bundles);
 const safe = files.filter((_, i) => sources[i].includes('SafeDOM'));
 if (safe.length && files.length > 1) {
-  step('tools/run-tests.mjs', '--skip=SafeDOM', '--concurrency=4', ...files);
-  step('tools/run-tests.mjs', '--only=SafeDOM', '--concurrency=3', ...safe);
-} else step('tools/run-tests.mjs', '--concurrency=4', ...files);
+  step('tools/run-tests.mjs', '--skip=SafeDOM', ...files);
+  step('tools/run-tests.mjs', '--only=SafeDOM', ...safe);
+} else step('tools/run-tests.mjs', ...files);
 const after = snapshot();
 for (const file of files) if (!process.env.CI && before[file] === after[file]) saved[file] = {key: after[file], at: Date.now()};
 writeFileSync(cacheFile, JSON.stringify(saved));
