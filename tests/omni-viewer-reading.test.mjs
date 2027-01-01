@@ -274,7 +274,32 @@ test('NVL moves lines without changing text size and finishes the lettering at t
       await p.evaluate(nvlPreview => window.saveViewerPrefs({ nvlPreview }), preview);
       await p.waitForFunction(show => !!document.querySelector('[data-nvl-future]') === show, preview);
       const old = await v.rect('[data-nvl-history] [data-nvl-body]');
+      const label = await v.rect('[data-nvl-current] [data-nvl-name]');
+      const colon = await v.rect('[data-nvl-current] [data-nvl-colon]');
+      const color = await p.locator('[data-nvl-current] [data-nvl-name]').evaluate(el => getComputedStyle(el).color);
       await v.press('prev'); await v.shows(/잠깐만/);
+      const leaving = p.locator('[data-nvl-spacer]');
+      assert.equal(await leaving.textContent(), '오미선:');
+      const samples = await leaving.evaluate(el => {
+        const animations = el.closest('[data-nvl-page]').getAnimations({ subtree: true });
+        const duration = animations.find(a => a.animationName === 'vn-history-rise').effect.getTiming().duration;
+        const frames = [0, 100, duration / 2, duration].map(ms => {
+          for (const a of animations) a.currentTime = ms;
+          const [name, colon] = el.children;
+          return { alpha: Number(getComputedStyle(el).opacity), color: getComputedStyle(name).color,
+            pos: [name, colon].map(item => { const { x, y } = item.getBoundingClientRect(); return { x, y }; }) };
+        });
+        for (const a of animations) a.currentTime = 0;
+        return frames;
+      });
+      assert.equal(samples[0].color, color);
+      for (const [i, before] of [label, colon].entries()) {
+        assert.ok(Math.abs(samples[0].pos[i].x - before.x) < 1 && Math.abs(samples[0].pos[i].y - before.y) < 1);
+        assert.ok(samples[1].pos[i].y > before.y);
+      }
+      assert.ok(samples[1].alpha > .85 && samples[1].alpha < 1);
+      assert.ok(samples[2].alpha > 0 && samples[2].alpha < samples[1].alpha);
+      assert.equal(samples[3].alpha, 0);
       const back = await p.locator('[data-nvl-current]').evaluate(row => {
         const animations = row.closest('[data-nvl-page]').getAnimations({ subtree: true });
         return [0, .5, 1].map(t => {

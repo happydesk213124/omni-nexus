@@ -12,7 +12,7 @@ export interface NvlPage {
   motion: boolean;
   back: boolean;
   entering: number;
-  departing?: string;
+  departing?: { name: string; text: string };
   preview: boolean;
   future: ViewerScene[];
 }
@@ -86,7 +86,7 @@ export function nvlPage(scenes: ViewerScene[], at: number, frame: { width: numbe
   const entering = first < 0 ? shown.length : first;
   const adjacent = from && (back || same(from, previous));
   const departing = centered && motion && adjacent && current <= height && lineHeight(from) <= height
-    ? words(from) : undefined;
+    ? prior?.rows.at(-1) : undefined;
   return { width, size, nameWidth, rows, plates: rows.filter(r => r.name).map(r => r.scene),
     scroll: current > height, centered, motion, back, entering, departing, preview: centered && preview, future };
 }
@@ -134,7 +134,11 @@ export function pageHtml(page: NvlPage, fade: number, esc: (s: string) => string
     // A pair spans both actual line heights plus the gap. Moving it by half
     // its height plus half a gap aligns both centers, even with custom fonts.
     if (animate && page.departing !== undefined) {
-      const spacer = `<div data-nvl-spacer aria-hidden="true" inert data-copy="${esc(page.departing)}"></div>`;
+      // Keep the outgoing label on the fading row, outside the clickable names and the anonymous preview.
+      const { name, text } = page.departing;
+      const label = page.back && page.nameWidth && name
+        ? `<span data-nvl-out-name style="--c:${accent(name)}">${esc(name)}</span><span data-nvl-out-colon>:</span>` : '';
+      const spacer = `<div data-nvl-spacer aria-hidden="true" inert data-copy="${esc(text)}">${label}</div>`;
       const pair = page.back ? content + spacer : spacer + content;
       layout = `<div data-nvl-anchor data-copy="${esc(page.rows.at(-1)!.text)}"><div data-nvl-pair>${pair}</div></div>`;
     } else layout = content;
@@ -160,11 +164,11 @@ export const NVL_CSS = `
 [x-omni-vn] [data-nvl-page] [data-nvl-future] [data-nvl-body]{color:transparent;text-shadow:0 0 var(--vn-preview-radius) #aaa;user-select:none!important;-webkit-user-select:none!important}
 [x-omni-vn] :is([data-smooth],[data-continuous]) [data-nvl-history] [data-nvl-row]{opacity:.52}
 [x-omni-vn] :is([data-nvl-anchor],[data-nvl-spacer]){position:relative;display:grid;grid-template-columns:var(--vn-columns);pointer-events:none}
-[x-omni-vn] :is([data-nvl-anchor],[data-nvl-spacer])::before{content:attr(data-copy);grid-column:-2/-1;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;visibility:hidden}
+[x-omni-vn] :is([data-nvl-anchor],[data-nvl-spacer])::before{content:attr(data-copy);grid-column:-2/-1;grid-row:1;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;visibility:hidden}
 [x-omni-vn] [data-nvl-pair]{position:absolute;bottom:0;width:100%;pointer-events:auto;--vn-shift:calc(50% + .5em)}
 [x-omni-vn] [data-nvl-spacer]{margin-bottom:1em}
 [x-omni-vn] [data-reverse] [data-nvl-pair]{top:0;bottom:auto;--vn-shift:calc(-50% - .5em)}
-[x-omni-vn] [data-reverse] [data-nvl-spacer]{margin:1em 0 0;opacity:0}
+[x-omni-vn] [data-reverse] [data-nvl-spacer]{margin:1em 0 0;opacity:0;align-items:start}
 @keyframes vn-history-rise{from{transform:translateY(var(--vn-shift))}to{transform:none}}
 [x-omni-vn] [data-nvl-current]:has([data-nvl-haze]){position:relative}
 [x-omni-vn] [data-nvl-haze]{grid-column:-2/-1;position:absolute;inset:0;pointer-events:none;opacity:0;color:transparent;text-shadow:0 0 var(--vn-preview-radius) #aaa;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere}
@@ -187,8 +191,8 @@ export const NVL_CSS = `
   [x-omni-vn] [data-advance] [data-nvl-current] [data-vn-text]{animation:none}
   [x-omni-vn] [data-advance] [data-vn-text]>span{animation:vn-line-enter var(--vn-letter) ease-in-out backwards}
 }
-[x-omni-vn] [data-nvl-name]{color:color-mix(in srgb,var(--c) 75%,white);font-weight:700;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;border-radius:5px;padding:0 .15em}
-[x-omni-vn] [data-nvl-colon]{text-align:center}
+[x-omni-vn] :is([data-nvl-name],[data-nvl-out-name]){color:color-mix(in srgb,var(--c) 75%,white);font-weight:700;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;border-radius:5px;padding:0 .15em}
+[x-omni-vn] :is([data-nvl-colon],[data-nvl-out-colon]){text-align:center}
 [x-omni-vn] [data-nvl-page] [data-nvl-body]{grid-column:-2/-1;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;text-align:left;font:inherit;color:inherit;overflow:visible;user-select:text!important;-webkit-user-select:text!important}
 `;
 
