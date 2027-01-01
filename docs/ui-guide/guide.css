@@ -23,7 +23,7 @@
 .og-head small,.og-talk small,.og-bottom {font-size:12px;color:var(--mute)}
 .og-head strong {font-size:var(--f-l);margin-top:2px}
 .og-body {padding:16px 16px calc(16px + env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain;min-width:0;scrollbar-width:thin}
-.og-hint {font-size:var(--f-m);line-height:1.65;margin:0 0 16px}
+.og-hint {font-size:var(--f-m);line-height:1.65;margin:0 0 16px;white-space:pre-line}
 .og-options,.og-actions {display:flex;flex-wrap:wrap;gap:5px}
 .og-options,.og-range {margin-bottom:14px}
 .og-body button:not(.og-stage *),.og-body select:not(.og-stage *) {font:inherit;font-size:13px;min-height:38px;min-width:0;background:var(--panel-2);border:1px solid transparent;color:var(--text);padding:7px 11px;border-radius:11px}

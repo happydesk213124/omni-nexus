@@ -149,14 +149,17 @@ export async function publishImage(
   const toInlay = await pictureStoreIsInlay().catch(() => false);
   let inlayData: GenerationImageData | undefined;
   let original = options.original === true || toInlay;
-  if (original && options.ensureData && options.recipe !== undefined) try {
-    const held = readGenerationImageData(png);
+  const embedInlay = toInlay && options.inlayMetadata;
+  if (original && (options.ensureData || embedInlay) && options.recipe !== undefined) try {
+    // NAI's delivered PNG stays intact for the asset fallback. Only its inlay
+    // copy needs the extra data to survive Risu's resize and conversion.
+    const held = options.ensureData ? readGenerationImageData(png) : null;
     const wanted = storedGenerationImageData({ version: 1, recipe: options.recipe, characters: (options.characters || []).map(c => ({ ...c })), generatedAt: held?.generatedAt ?? options.generatedAt ?? null });
-    if (toInlay && options.inlayMetadata) inlayData = wanted;
-    if (!held || JSON.stringify(storedGenerationImageData(held)) !== JSON.stringify(wanted)) bytes = writeGenerationImageData(png, wanted);
+    if (embedInlay) inlayData = wanted;
+    if (options.ensureData && (!held || JSON.stringify(storedGenerationImageData(held)) !== JSON.stringify(wanted))) bytes = writeGenerationImageData(png, wanted);
   } catch (err) {
     dbg('image.original_data', { message: String((err as Error)?.message || err), id }, 'warn');
-    original = false;
+    if (options.ensureData) original = false;
   }
   // 원본으로 저장: NAI's PNG is stored and previewed as delivered. Its own text chunks
   // and stealth alpha still carry the recipe a reroll reads.

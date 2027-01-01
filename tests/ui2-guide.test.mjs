@@ -170,7 +170,47 @@ test('settings practice stays in the shadow UI and never runs a real action',asy
       await input.locator('..').locator('[data-by="-1"]').click();
       assert.equal(await input.inputValue(),String(Number(limit)-1));
     }
+    await page.evaluate(()=>{api.V.tint='violet';api.V.theme='dark';api.go('manage');});
+    const storage=loc('[data-id="stoRoster"]');
+    assert.equal(await storage.locator('.say').isVisible(),false);
+    await loc('[data-hint="stoRoster"]').click();
+    assert.doesNotMatch(await storage.innerText(),/좋은 점|아쉬운 점/);
     await loc('#top [data-sw="showSay"]').click();
+    for (const id of ['stoRoster','stoNote','stoPicture','stoSprite']) {
+      const row=loc('[data-id="'+id+'"]');
+      assert.ok(await row.evaluate(el=>{
+        const name=el.querySelector('.name').getBoundingClientRect();
+        const buttons=el.querySelector('.seg').getBoundingClientRect();
+        return name.right<=buttons.left && el.scrollWidth<=el.clientWidth && buttons.top<name.bottom;
+      }));
+      assert.doesNotMatch(await row.innerText(),/좋은 점|아쉬운 점/);
+    }
+    await loc('[data-say="stoRoster"]').click();
+    assert.match(await loc('.og-hint').innerText(),/좋은 점[\s\S]*아쉬운 점/);
+    await page.keyboard.press('Escape');
+    await loc('#top [data-sw="showSay"]').click();
+    await loc('#q').fill('봇 파일만');
+    assert.equal(await loc('[data-found="stoRoster"] mark').innerText(),'봇 파일만');
+    assert.equal(await loc('[data-found="stoRoster"] mark').evaluate(el=>getComputedStyle(el).color),'rgb(191, 168, 255)');
+    await loc('#q').fill('캐릭터 정보');
+    assert.equal(await loc('[data-found="stoRoster"] mark').innerText(),'캐릭터 정보');
+    await loc('[data-found="stoRoster"]').click();
+    assert.ok(await storage.isVisible());
+    for (const [backend,url,promoted] of [['comfy','',true],['nightmare','',true],['nai','https://custom.example',true],['nai','https://image.NovelAI.net',false]]) {
+      await page.evaluate(([backend,url])=>{
+        const set=(key,v)=>{api.V[Object.values(api.R).find(r=>r.key===key).id]=v;};
+        set('nai.backend',backend);set('nai.request_url',url);
+        api.OPEN.clear();api.go('draw');
+      },[backend,url]);
+      const setting=page.locator('#page .row').filter({hasText:'그림 정보 같이 저장'});
+      assert.equal(await setting.count(),Number(promoted));
+      await loc('#q').fill('공방');
+      const hit=page.locator('[data-found]').filter({hasText:'그림 정보 같이 저장'});
+      assert.equal(await hit.count(),1);
+      assert.equal(await hit.getAttribute('data-advd'),promoted?'0':'1');
+      await hit.click();
+      assert.equal(await setting.count(),1);
+    }
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 });

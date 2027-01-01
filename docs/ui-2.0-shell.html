@@ -210,6 +210,17 @@ h2 { margin: 22px 4px 8px; font-size: var(--f-s); font-weight: 600; color: var(-
 .row.fill .ctl { width: 100%; flex-wrap: nowrap; }
 .row.fill .ctl .btn { flex: 1 1 0; min-width: 0; justify-content: center; text-align: center; }
 .row.col .seg { width: 100%; }
+.row.store-place { gap: 8px; container-type: inline-size; }
+.store-place > .name { word-break: keep-all; overflow-wrap: anywhere; }
+.store-place .seg { width: 15em; }
+.store-place .seg button { flex: auto; padding-inline: 12px; }
+@container (max-width: 420px) {
+  .store-place > .ctl { align-self: flex-start; }
+  .store-place .seg { font-size: var(--f-s); width: 14em; }
+  .store-place .seg button { font-size: inherit; padding-inline: 4px; }
+  .store-place > .name > span:first-child { display: flex; align-items: center; min-height: 38px; }
+  .store-place .say { width: 100cqi; }
+}
 .row.tap { cursor: pointer; }
 .row.tap:hover { background: var(--panel-2); }
 .name { flex: 1; min-width: 0; }
@@ -525,6 +536,8 @@ h2:first-child { margin-top: 12px; }
 .hit { display: block; width: 100%; text-align: left; padding: 12px 14px; border-top: 1px solid var(--line); }
 .hit:first-child { border-top: 0; }
 .hit em { display: block; font-style: normal; font-size: var(--f-s); color: var(--mute); }
+.hit mark { font-weight: 700; color: var(--accent-text); background: transparent; }
+.hit .match-text { overflow-wrap: anywhere; }
 .hit.cur { background: var(--accent-soft); }
 /* a line to tick (안 쓰는 캐릭터 기억): the box says picked or not, not the colour alone */
 .hit.pick { display: flex; gap: 12px; align-items: flex-start; }
@@ -1295,7 +1308,8 @@ AREAS.draw = { name: '그림', sections: [
   ], adv: [
     { n: '🆙 버튼이 하는 일', k: 'sel', v: 'p', o: [['p', 'PNG 원본 받기'], ['u', 'Anlas로 키우기'], ['b', '둘 다']], old: '🆙 버튼 방식' },
     { n: '그림 정보 같이 저장', k: 'sw', v: true, old: 'WebP 메타데이터 쓰기',
-      underIf: ['stoPic', ['inlay'], 'ComfyUI · Nightmare는 WebP 사용 시 Risu의 메타데이터 보존도 켜 주세요.'] },
+      detail: 'Comfy 공방 · ComfyUI · Nightmare에서 특히 권장해요. 그림 정보를 저장하면 나중에 태그를 확인하고 다시 그릴 때 쓸 수 있어요.\n\n인레이에 저장할 때는 NovelAI를 포함해 옴니가 그림의 투명도에 태그를 넣고, PNG에 태그와 인물·의상·생성 시각을 기록해요. Risu에서 WebP로 바꿀 때는 메타데이터 보존도 켜 주세요.\n\n봇 에셋에 NovelAI 그림을 저장할 때는 WebP에만 옴니 정보를 추가해요. PNG 원본은 그대로 둬요.',
+      underIf: ['stoPic', ['inlay'], 'WebP로 저장할 땐 Risu의 메타데이터 보존도 켜 주세요.'] },
     { n: '채팅에 남길 땐 PNG', k: 'sw', v: false, old: '박제는 PNG 원본', underIf: IN_INLAY },
     { n: '무손실 WebP', note: 'ComfyUI', k: 'sw', v: false, old: 'WebP 무손실' },
   ] },
@@ -2240,7 +2254,6 @@ AREAS.backup.sections[1].t = '백업 · 골라서';
    줄에는 이름과 선택만 보인다. 왜 고르는지, 값마다 좋은 점 · 아쉬운 점은 전부 ? 안(이름을 누르면 나오는 설명)에 있다 (storeRow).
    인레이 저장소는 플러그인에게 열린 Risu에서만 된다 (PocketRisu 1.19부터): 안 되는 곳에서는 그 줄이 말해 준다 (stoCan) */
 const INLAY_NEEDS = ' 인레이 저장소는 플러그인에게 열어 준 Risu에서만 돼요 (지금은 PocketRisu 1.19부터). 안 되는 Risu에서는 골라도 봇 에셋에 저장해요.';
-const STORE_LEAD = '그림 한 장, 인물 한 명을 저장할 때마다 봇 전체(모든 채팅 포함)를 다시 쓰면 채팅이 길수록 느려져요. 따로 두는 곳을 고르면 그 일이 없어져요.';
 const STORE_ROWS = {
   roster: { n: '캐릭터 정보 · 목소리 배정', k: 'seg', v: 'lorebook', wide: true, o: [['lorebook', '봇 로어북'], ['plugin', '플러그인 저장소']],
     say: 'Omni가 봇마다 기억하는 캐릭터 목록(이름 · 외형 · 코스튬), 전역 캐릭터, 캐릭터마다 정해 둔 목소리를 어디에 둘지예요. 플러그인 저장소로 바꾸면 로어북은 그대로 두고 복사하고, 봇 로어북으로 되돌리면 플러그인 저장소 것을 로어북에 쓰고 지워요.',
@@ -2267,13 +2280,17 @@ const STORE_ROWS = {
       inlay: '좋은 점: 봇도 모듈도 다시 쓰지 않아요.\n아쉬운 점: Risu가 WebP로 다시 저장해서 화질이 조금 달라질 수 있어요. 어느 채팅에도 적혀 있지 않아서 Risu의 인레이 관리에서는 안 쓰는 그림으로 보여요 (거기서 지우면 다음에 쓸 때 다시 그려요). 봇을 내보낼 때 따라가지 않아요.',
     } },
 };
-/* A row of 저장하는 곳: its explanation holds everything (why, what it is, then each choice with its good and bad side) */
+/* Keep the trade-offs and migration details in the help sheet, including in quick setup. */
 const storeRow = (id, row, tail = '', more = {}) => {
-  const { unders, ...rest } = row;
-  const choices = row.o.map(([value, name]) => `<br><br><b>${name}</b><br>${unders[value].replace('\n', '<br>')}`).join('');
-  return { id, ...rest, say: `${STORE_LEAD}<br><br>${row.say}${tail}${choices}`, ...more };
+  const { unders, say, ...rest } = row;
+  const choices = row.o.map(([value, name]) => name + '\n' + unders[value]);
+  const brief = row === STORE_ROWS.roster ? '봇 로어북 대신 플러그인 저장소에 둘 수 있어요.'
+    : row === STORE_ROWS.note ? '두 노트를 플러그인 저장소에 따로 둘 수 있어요.'
+    : row === STORE_ROWS.picture ? '새로 그리는 그림부터 선택한 곳에 저장해요.'
+    : '기존 표정과 배경 그림도 옮길 수 있어요.';
+  return { id, ...rest, storePlace: true, say: brief, detail: [say + tail, ...choices].join('\n\n'), ...more };
 };
-const NO_INLAY = '이 Risu에는 플러그인이 쓸 수 있는 인레이 저장소가 없어요 (지금은 PocketRisu 1.19부터 있어요). 여기서는 봇 에셋에 저장해요.';
+const NO_INLAY = '이 Risu는 인레이 저장을 지원하지 않아 봇 에셋에 저장해요.';
 AREAS.manage = { name: '관리', old: '화면 · 색 · 백업 · 문제 해결 · 업데이트', sections: [
   { t: '보기', rows: [
     { id: 'theme', n: '밝기', k: 'seg', v: 'sys', o: [['sys', '시스템 따라'], ['light', '밝게'], ['dark', '어둡게']], old: '새 기능' },
@@ -2289,7 +2306,7 @@ AREAS.manage = { name: '관리', old: '화면 · 색 · 백업 · 문제 해결 
     { id: 'stoNoInlay', n: NO_INLAY, k: 'info', when: ['stoCan', ['0']] },
     { id: 'stoOptimize', n: '', k: 'btn', o: [['저장 데이터 최적화']], say: '기존 기록을 압축하고 나눠 저장해요. 그림 원본과 봇은 그대로예요.' },
     { id: 'workManage', n: '원작 캐릭터 관리', k: 'nav', open: 'worksManage', note: '검색 · 자동 보완 · DB' },
-    { id: 'stoClean', n: '안 쓰는 기억 정리', k: 'nav', note: '정리', open: 'orphans', old: '고아 메모리 정리', say: '플러그인 저장소에서 주인이 없어진 것(없어진 봇의 캐릭터 · 폴더 · 목소리 배정 · 노트 · 채팅 그림 목록, 지운 채팅의 노트, 없어진 인물의 그림 기록)만 골라서 지워요. 봇과 그림 파일은 건드리지 않아요.' },
+    { id: 'stoClean', n: '안 쓰는 기억 정리', k: 'nav', note: '정리', open: 'orphans', old: '고아 메모리 정리', say: '삭제한 봇·채팅·인물의 남은 기록을 정리해요.', detail: '플러그인 저장소에 남은 기록만 골라서 지워요. 봇과 그림 파일은 그대로 둬요.\n\n삭제한 봇의 캐릭터·폴더·목소리 배정·노트·채팅 그림 목록과 삭제한 채팅의 노트, 없어진 인물의 그림 기록을 확인할 수 있어요.' },
   ] },
   ...AREAS.backup.sections, ...AREAS.debug.sections, ...AREAS.news.sections,
 ] };
@@ -3524,7 +3541,7 @@ const SAY = {
   '저장 형식': 'WebP는 가볍고 PNG는 원본 그대로예요.',
   '화질': '낮을수록 가볍고 흐려요.',
   '🆙 버튼이 하는 일': 'Anlas로 키우기를 선택하면 버튼을 누를 때 Anlas를 사용해요. 채팅 그림을 인레이에 저장하면 🆙로 받은 PNG 원본이나 확대본은 채팅 그림을 바꾸지 않고 파일로 받아요. 갤러리 ⋯에서 최근 파일을 다시 받을 수 있어요.',
-  '그림 정보 같이 저장': '캐릭터·옷·시간을 파일에 적어요. 인레이에 ComfyUI · Nightmare 그림을 저장할 때는 태그를 투명도에도 넣어요. WebP로 저장한다면 Risu의 메타데이터 보존도 켜 주세요. 꺼 두면 샷 태그 수정이나 리롤이 안 될 수 있어요.',
+  '그림 정보 같이 저장': 'Comfy 공방 · ComfyUI · Nightmare에서 특히 권장해요. 인레이에는 NovelAI도 옴니가 태그를 직접 넣어요.',
   '채팅에 남길 땐 PNG': '보는 그림은 가볍게, 남기는 건 원본으로.',
   '무손실 WebP': '화질 손실 없이 저장해요.',
   '맨 앞': '스타일보다 앞에 붙어요.',
@@ -4242,17 +4259,27 @@ function rowHtml(row) {
   const under = (row.underIf && row.underIf[1].includes(String(V[row.underIf[0]])) ? row.underIf[2] : null) ?? row.unders?.[String(v)] ?? row.under;
   // A switch keeps its place at the end of its line; its line under it goes the whole width below (not a column).
   const swUnder = row.k === 'sw' && !!under && !row.wide;
-  const wide = (!!under && !swUnder) || !!row.wide || row.k === 'area' || row.k === 'pick' || row.k === 'togs' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 14) || (row.k === 'btn' && row.o.length > 2 && !row.inline);
+  const wide = !row.storePlace && ((!!under && !swUnder) || !!row.wide || row.k === 'area' || row.k === 'pick' || row.k === 'togs' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 14) || (row.k === 'btn' && row.o.length > 2 && !row.inline));
   const tap = row.k !== 'nav' ? '' : row.go ? ` tap" data-go="${row.go}` : ` tap" data-open="${row.open || ''}" data-arg="${esc(row.arg ?? row.n)}`;
   const kidsOn = row.kids && (row.on ? row.on.includes(String(v)) : (v && v !== '0'));
-  return `<div class="row${wide ? ' col' : ''}${swUnder ? ' swunder' : ''}${row.sub ? ' subrow' : ''}${row.pair ? ' paired' : ''}${row.fill ? ' fill' : ''}${lockOf(row)}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"${helpTarget(row, say)}><span>${row.n}</span>${row.helpSheet ? `<button type="button" class="mode-help" data-open="${row.helpSheet}" aria-label="기본과 Lite 비교"><span>?</span></button>` : ''}${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${say ? `<span class="say">${say}</span>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}${needOf(row) ? `<span class="old">붙일 때: ${needOf(row)}</span>` : ''}</div>${row.headActs ? `<div class="headacts">${row.headActs.map(([label]) => `<button class="btn sm" data-act="${esc(label)}">${esc(label)}</button>`).join('')}</div>` : ''}${row.pair ? `<label class="pairsw">${row.pair.n.split(' ').slice(-2).join(' ')}${sw(row.pair.id, V[row.pair.id])}</label>` : ''}<div class="ctl">${control(row)}</div>${under ? `<p class="under ${row.tone || ''}">${esc(under)}</p>` : ''}</div>`
+  return `<div class="row${row.storePlace ? ' store-place' : wide ? ' col' : ''}${swUnder ? ' swunder' : ''}${row.sub ? ' subrow' : ''}${row.pair ? ' paired' : ''}${row.fill ? ' fill' : ''}${lockOf(row)}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"${helpTarget(row, say)}><span>${row.n}</span>${row.helpSheet ? `<button type="button" class="mode-help" data-open="${row.helpSheet}" aria-label="기본과 Lite 비교"><span>?</span></button>` : ''}${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${say ? `<span class="say">${say}</span>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}${needOf(row) ? `<span class="old">붙일 때: ${needOf(row)}</span>` : ''}</div>${row.headActs ? `<div class="headacts">${row.headActs.map(([label]) => `<button class="btn sm" data-act="${esc(label)}">${esc(label)}</button>`).join('')}</div>` : ''}${row.pair ? `<label class="pairsw">${row.pair.n.split(' ').slice(-2).join(' ')}${sw(row.pair.id, V[row.pair.id])}</label>` : ''}<div class="ctl">${control(row)}</div>${under ? `<p class="under ${row.tone || ''}">${esc(under)}</p>` : ''}</div>`
     + (kidsOn ? `<div class="kids${fresh === row.id ? ' fresh' : ''}">${row.kids.filter(seen).map(rowHtml).join('')}</div>` : '');
 }
-function advancedRows(sec) {
-  return V.liteMode && sec === kinds ? [] : (sec.adv || []);
+// Use the same row and binding in both layouts, including search results.
+const imageBackend = Object.values(R).find(r => r.key === 'nai.backend');
+const imageUrl = Object.values(R).find(r => r.key === 'nai.request_url');
+function sectionRows(sec) {
+  const rows = sec.rows || [], adv = V.liteMode && sec === kinds ? [] : (sec.adv || []);
+  const metadata = adv.find(r => r.key === 'card.image_webp_metadata');
+  if (metadata) {
+    const url = String(V[imageUrl.id] || '').trim();
+    if (['comfy','nightmare'].includes(V[imageBackend.id]) || (url && !/novelai/i.test(url)))
+      return [rows.concat(metadata), adv.filter(r => r !== metadata)];
+  }
+  return [rows, adv];
 }
 function sectionHtml(sec) {
-  const open = OPEN.has(sec.key), rows = (sec.rows || []).filter(seen), adv = advancedRows(sec).filter(seen);
+  const open = OPEN.has(sec.key), [rows, adv] = sectionRows(sec).map(list => list.filter(seen));
   if (!rows.length && !adv.length) return '';
   // A bare section is its rows alone: no heading, no card (외형's costume card is a card of its own).
   if (sec.bare) return `<section id="${sec.key}" class="bare">${rows.map(rowHtml).join('')}</section>`;
@@ -4430,29 +4457,56 @@ function sheetHtml(sheet) {
     + (def.footHtml ? `<footer${def.footClass ? ` class="${def.footClass}"` : ''}>${def.footHtml()}</footer>` : '')
     + ((HOOKS.foot?.(sheet) ?? tab.foot ?? def.foot) ? `<footer>${(HOOKS.foot?.(sheet) ?? tab.foot ?? def.foot).map(([label, tone]) => `<button class="btn ${tone || ''}" data-act="${label}">${label}</button>`).join('')}</footer>` : '');
 }
-return { sayOf, FREE_PICK, FREE, sw, control, seen, fitBox, fitBoxes, advancedRows, sectionHtml, SEL, MULTI, SCOPE, LAST, TABMEM, TABOPEN, canPick, libHtml, QUOTA, QUICK_TOGGLES, homeHtml, areaHtml, sheetHtml };
+return { sayOf, FREE_PICK, FREE, sw, control, seen, fitBox, fitBoxes, sectionRows, sectionHtml, SEL, MULTI, SCOPE, LAST, TABMEM, TABOPEN, canPick, libHtml, QUOTA, QUICK_TOGGLES, homeHtml, areaHtml, sheetHtml };
 }
-const { sayOf, FREE_PICK, FREE, sw, control, seen, fitBox, fitBoxes, advancedRows, sectionHtml, SEL, MULTI, SCOPE, LAST, TABMEM, TABOPEN, canPick, libHtml, QUOTA, QUICK_TOGGLES, homeHtml, areaHtml, sheetHtml } = shellViews(V, HOOKS, OPEN, () => sheet, AREAS, SHEETS);
+const { sayOf, FREE_PICK, FREE, sw, control, seen, fitBox, fitBoxes, sectionRows, sectionHtml, SEL, MULTI, SCOPE, LAST, TABMEM, TABOPEN, canPick, libHtml, QUOTA, QUICK_TOGGLES, homeHtml, areaHtml, sheetHtml } = shellViews(V, HOOKS, OPEN, () => sheet, AREAS, SHEETS);
 function searchHtml() {
-  const words = query.toLowerCase(), hits = [], inSheets = [];
-  const walk = (rows, area, sec, adv) => (rows || []).filter(inMode).forEach(source => {
-    const row = modeRow(source);
-    if (`${row.n} ${row.old || ''}`.toLowerCase().includes(words)) hits.push([row, area, sec, adv]);
-    walk(row.kids, area, sec, adv);
+  const words = query.toLowerCase(), titles = [], descriptions = [];
+  const plain = s => String(s || '').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
+  const matches = text => text.toLowerCase().includes(words);
+  // Escape each piece separately. The user's query never becomes HTML or a pattern.
+  const highlight = text => {
+    const lower = text.toLowerCase();
+    let html = '', start = 0;
+    for (let at = lower.indexOf(words); words && at >= 0; at = lower.indexOf(words,start)) {
+      html += esc(text.slice(start,at)) + '<mark>' + esc(text.slice(at,at+words.length)) + '</mark>';
+      start = at + words.length;
+    }
+    return html + esc(text.slice(start));
+  };
+  const excerpt = text => {
+    const at = text.toLowerCase().indexOf(words);
+    const start = Math.max(0,at-20), end = at+words.length+30;
+    return (start?'…':'') + text.slice(start,end) + (end<text.length?'…':'');
+  };
+  const item = (title, where, attrs, description='') => `<button class="hit" ${attrs}>${highlight(title || '버튼')}<em>${highlight(where)}</em>${description ? `<em class="match-text">${highlight(excerpt(description))}</em>` : ''}</button>`;
+  for (const [id,area] of Object.entries(AREAS)) {
+    if (area.chat) continue;
+    const name = plain(area.name), old = plain(area.old);
+    if (matches(name) || matches(old)) titles.push(item(name,'홈',`data-go="${id}"`,matches(name)?'':old));
+  }
+  const walk = (rows, path, attrs) => (rows || []).filter(inMode).forEach(source => {
+    const row = modeRow(source), name = plain(row.n || (row.k === 'btn' ? row.o?.[0]?.[0] : '')), old = plain(row.old);
+    if (matches(name) || matches(old)) {
+      titles.push(item(name,path,attrs(row),matches(name)?'':old));
+    } else if (name) {
+      const help = [sayOf(row),row.note,row.under,row.underIf?.[2],row.detail,...Object.values(row.unders || {})]
+        .filter(Boolean).map(plain).find(matches);
+      if (help) descriptions.push(item(name,path,attrs(row),help));
+    }
+    walk(row.kids,path,attrs);
   });
-  const places = Object.entries(AREAS).filter(([, area]) => !area.chat && `${area.name} ${area.old || ''}`.toLowerCase().includes(words));
-  for (const [id, area] of Object.entries(AREAS)) for (const sec of area.sections || []) { walk(sec.rows, id, sec, false); walk(advancedRows(sec), id, sec, true); }
-  for (const [key, def] of Object.entries(SHEETS)) if (def.name) (def.tabs || [def]).forEach((tab, at) => (tab.sections || []).forEach(sec => {
-    const before = hits.length; walk(sec.rows, key, sec, false); walk(sec.adv, key, sec, true);
-    for (const found of hits.splice(before)) inSheets.push([...found, at, def, tab]);
-  }));
-  const total = places.length + hits.length + inSheets.length;
-  const item = (title, where, old, attrs) => `<button class="hit" ${attrs}>${title || '버튼'}<em>${where}${old && !HOOKS.real ? ` · 예전: ${esc(old)}` : ''}</em></button>`;
-  return `<div class="wrap"><h2>${total}개 찾음</h2>${total ? `<div class="card">`
-    + places.map(([id, area]) => item(area.name, '홈', area.old, `data-go="${id}"`)).join('')
-    + hits.slice(0, 40).map(([row, area, sec, adv]) => item(row.n, `${AREAS[area].name} › ${sec.t}${adv ? ' › 고급' : ''}`, row.old, `data-found="${row.id}" data-area="${area}" data-sec="${sec.key}" data-advd="${adv ? 1 : ''}"`)).join('')
-    + inSheets.slice(0, 30).map(([row, key, sec, adv, at, def, tab]) => item(row.n, `${def.name}${tab.name ? ` › ${tab.name}` : ''} › ${sec.t}${adv ? ' › 고급' : ''}`, row.old, `data-insheet="${key}" data-at="${at}" data-row="${row.id}" data-sec="${sec.key}" data-advd="${adv ? 1 : ''}"`)).join('')
-    + `</div>` : `<div class="empty">없어요</div>`}</div>`;
+  for (const [id,area] of Object.entries(AREAS)) for (const sec of area.sections || []) {
+    sectionRows(sec).forEach((rows,adv) => walk(rows,`${area.name} › ${sec.t}${adv ? ' › 고급' : ''}`,
+      row => `data-found="${row.id}" data-area="${id}" data-sec="${sec.key}" data-advd="${adv}"`));
+  }
+  for (const [key,def] of Object.entries(SHEETS)) if (def.name) (def.tabs || [def]).forEach((tab,at) => {
+    for (const sec of tab.sections || []) sectionRows(sec).forEach((rows,adv) =>
+      walk(rows,`${def.name}${tab.name ? ' › '+tab.name : ''} › ${sec.t}${adv ? ' › 고급' : ''}`,
+        row => `data-insheet="${key}" data-at="${at}" data-row="${row.id}" data-sec="${sec.key}" data-advd="${adv}"`));
+  });
+  const hits = titles.concat(descriptions);
+  return `<div class="wrap"><h2>${hits.length}개 찾음</h2>${hits.length ? `<div class="card">${hits.slice(0,70).join('')}</div>` : '<div class="empty">없어요</div>'}</div>`;
 }
 
 /* ---- the chat screen */
@@ -4824,7 +4878,7 @@ document.addEventListener('click', event => {
         toast('기본값으로 되돌렸어요');
         return true;
       }};
-      guide.open(active, guideTab(), sayOf(active), adjustable ? V[active.id] : '', INFO[active.info], el, reset);
+      guide.open(active, guideTab(), active.detail || sayOf(active), adjustable ? V[active.id] : '', INFO[active.info], el, reset);
       return;
     }
   }
@@ -4891,11 +4945,11 @@ document.addEventListener('click', event => {
   if ((el = hit('[data-close]'))) return closeLayer(el.dataset.close);
   if ((el = hit('[data-jump]'))) return jumpTo(el.dataset.jump);
   if ((el = hit('[data-insheet]'))) {
-    const { insheet, at, row, sec, advd } = el.dataset; if (advd) OPEN.add(sec); openSheet(insheet, SHEETS[insheet].name, Number(at));
+    const { insheet, at, row, sec, advd } = el.dataset; if (advd === '1') OPEN.add(sec); openSheet(insheet, SHEETS[insheet].name, Number(at));
     const found = $(`#sheet [data-id="${CSS.escape(row)}"]`); found?.scrollIntoView({ block: 'center' }); found?.classList.add('flash'); return;
   }
   if ((el = hit('[data-found]'))) {
-    const { found, area, sec, advd } = el.dataset; if (advd) OPEN.add(sec); go(area);
+    const { found, area, sec, advd } = el.dataset; if (advd === '1') OPEN.add(sec); go(area);
     const row = $(`[data-id="${CSS.escape(found)}"]`); row?.scrollIntoView({ block: 'center' }); row?.classList.add('flash'); return;
   }
   if ((el = hit('[data-multi]'))) { const key = el.dataset.multi; MULTI[key] = MULTI[key] ? null : new Set(); delete SEL[key]; delete LAST[key]; redraw(); return; }
@@ -4942,7 +4996,13 @@ document.addEventListener('click', event => {
 });
 document.addEventListener('input', event => {
   const el = event.target;
-  if (el.id === 'q') { query = el.value.trim(); if (!query && view.kind === 'home') paintHome($('#page')); else $('#page').innerHTML = query ? searchHtml() : areaHtml(view.id); return; }
+  if (el.id === 'q') {
+    query = el.value.trim();
+    if (!query && view.kind === 'home') paintHome($('#page'));
+    else $('#page').innerHTML = query ? searchHtml() : areaHtml(view.id);
+    if (query) $('#main').scrollTo({top:0,behavior:'instant'});
+    return;
+  }
   if (el.dataset.editStep) {
     const decimal = el.inputMode === 'decimal';
     const raw = decimal ? el.value.replace(',', '.') : el.value.replace(/\D/g, '');

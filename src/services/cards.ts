@@ -530,6 +530,7 @@ async function commitStudioRevision(cardId: string, body: Record<string, unknown
   const generatedAt = Date.now();
   const stored = keepPng ? writeGenerationImageData(bytes, { version: 1, recipe, characters, generatedAt }) : bytes;
   await publishImage(newId, stored, location, { qualityPercent: getConfig().card.image_webp_quality, recipe, characters, generatedAt,
+    inlayMetadata: getConfig().card.image_webp_metadata === true,
     ...(keepPng ? { original: true, webpPreview: getConfig().card.image_png_bake === true } : {}) });
   const slimCast = slimCardCharacters(parseJsonOr(row.characters_json || '[]', []));
   const genMetaExtra: Record<string, unknown> = {

@@ -44,7 +44,10 @@ test('inlay tags survive a canvas redraw without file chunks, including separate
         stripped:omni.readGenerationImageData(plain), alpha:await omni.extractNaiMetadata(plain)};
     };
     const on = await run('on',true,true);
-    return {on,scene:omni.requireNaiReplayScene(on.alpha),off:await run('off',true,false),nai:await run('nai',false,true)};
+    const off = await run('off',true,false);
+    recipe.model = 'nai-diffusion-4-5-full';
+    const nai = await run('nai',false,true);
+    return {on,scene:omni.requireNaiReplayScene(on.alpha),off,nai,naiOff:await run('naiOff',false,false)};
   });
   assert.ok(result.on.area <= 1024*1024);
   assert.equal(result.on.stripped,null);
@@ -56,5 +59,11 @@ test('inlay tags survive a canvas redraw without file chunks, including separate
   assert.doesNotMatch(JSON.stringify(result.on),/not-for-images/);
   assert.equal(result.off.alpha,null);
   assert.equal(result.off.area,1600*1200);
-  assert.equal(result.nai.alpha,null);
+  assert.equal(result.nai.file?.recipe.model,'nai-diffusion-4-5-full');
+  assert.equal(result.nai.file.characters[0].name,'유나');
+  assert.deepEqual(result.nai.alpha,{Comment:result.nai.file.recipe});
+  assert.doesNotMatch(JSON.stringify(result.nai),/not-for-images/);
+  assert.equal(result.naiOff.file,null);
+  assert.equal(result.naiOff.alpha,null);
+  assert.equal(result.naiOff.area,1600*1200);
 });
