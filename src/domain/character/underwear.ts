@@ -113,14 +113,16 @@ export function layerFilter(person: Person, options: unknown, visible: ReturnTyp
   const coveredBottom = person?.underwear_bottom && halves.bottom === 'on';
   const plain = (tag: string) => tag.toLowerCase().replace(/_/g, ' ').trim();
   const registered = new Set([...splitTagTokens(person?.underwear_top), ...splitTagTokens(person?.underwear_bottom)].map(plain));
-  function filter(text: string): string {
+  function filter(text: string, explicitUpperAction = false): string {
     return splitTagTokens(text).flatMap(tag => {
       const group = /^(-?\d+(?:\.\d+)?::)([\s\S]*)::$/.exec(tag);
       if (group) {
-        const kept = filter(group[2]!);
+        const kept = filter(group[2]!, explicitUpperAction);
         return kept ? [group[1] + kept + '::'] : [];
       }
       const word = plain(tag);
+      // An explicit upper-frame action can qualify the saved state; never infer it from a garment.
+      if (explicitUpperAction && word === 'pussy') return [tag];
       if (registered.has(word) || /\bunderwear$/.test(word)) return [];
       if (person?.underwear_top && /\bbras?$/.test(word)) return [];
       if (person?.underwear_bottom && /\b(panties|briefs|boxers|underpants|thong)$/.test(word)) return [];

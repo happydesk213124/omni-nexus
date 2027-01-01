@@ -164,7 +164,8 @@ export function wearTagsForWearState(
   const wear = wearOf(state);
   if (!(shows.upper || shows.lower) || state === 'clothed') return base;
   // `futanari` beside the size: a penis tag alone on a girl draws a second person to own it.
-  const between = genitals && shows.genitals !== false;
+  // Upper keeps male state cues only. Explicit action tags are handled separately by actsInView.
+  const between = genitals && (shows.upperCrop ? gender === 'm' : shows.genitals !== false);
   const penis = between && body.penis ? joinTags(body.futanari ? 'futanari' : '', penisTags(penisSize) || 'penis') : '';
   const pussy = between && body.vulva ? 'pussy' : '';
   const anus = genitals && shows.anus === true ? 'anus' : '';
@@ -178,10 +179,8 @@ export function wearTagsForWearState(
     : wear.top === 'torn' ? joinTags(TORN_TOP, chest('nipples'))
     : wear.top === 'off' ? joinTags('2::topless::', nipples ? 'nipples' : '')
       : joinTags(halfTopTags(gender === 'f' && nipples), chest('2::nipples::'));
-  // Replace both cues before conditional rules can expand "partially bottomless" into "bottomless".
   const bottom = !shows.lower || wear.bottom === 'on' ? ''
     : wear.bottom === 'torn' ? joinTags(TORN_BOTTOM, pussy)
-    : shows.upperCrop ? '2::upper body::, 3::face focus::'
     : wear.bottom === 'off' ? joinTags('2::bottomless::', pussy, penis, anus)
       : joinTags(HALF_BOTTOM_TAGS, pussy ? '2::pussy::' : '', penis, anus);
   const exposed = (wear.top === 'half' && shows.upper) || (wear.bottom === 'half' && shows.lower);

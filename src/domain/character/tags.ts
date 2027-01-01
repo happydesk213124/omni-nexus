@@ -7,7 +7,7 @@ import { garmentDetails, layerFilter, layers, outerCue } from './underwear';
  * identity, so "holding umbrella" never lands in attire and earrings stay with
  * clothes (not the weapons tab).
  */
-import { dressView, faceTagsInFrame, footwearFilter, frameShowsBuild, lookInFrame, resolveView, showsSpot, showsWhole, shoeKeys, slotInFrame, torsoCropTags, withoutBodySpots, wornInFrame, wornLess, type FramePart } from './frame.ts';
+import { dressView, faceTagsInFrame, footwearFilter, frameShowsBuild, isUpperCrop, lookInFrame, resolveView, showsSpot, showsWhole, shoeKeys, slotInFrame, torsoCropTags, withoutBodySpots, wornInFrame, wornLess, type FramePart } from './frame.ts';
 import { actsInView } from './act-tags.ts';
 import { BODY_FIELD_PART, breastTags, normalizeBreastSize, withoutBreastSizeTags, type BodyLookField } from './body-fields.ts';
 
@@ -805,17 +805,16 @@ function composeCaption(
   const body = wearBody(gender, !!penis, !!breastSize);
   // A part shown only in spots (세부 부위) bares only what is on them: an armpit close-up no nipples, a thigh close-up
   // nothing between the legs, an anus close-up the anus and not the rest.
-  const upperCrop = !!frame && frame.names.includes('upper') && !frame.parts.has('lower');
+  const upperCrop = isUpperCrop(frame);
   const shows = { upperCrop, upper: !frame || frame.parts.has('upper'), lower: !frame || frame.parts.has('lower') || upperCrop,
     nipples: showsWhole(frame, 'upper'), genitals: showsSpot(frame, 'genitals'), anus: frame?.only?.get('lower')?.has('anus') === true };
   const inView = (part: FramePart): boolean => !frame || frame.parts.has(part);
   // Worn things are placed by what they are, not only by their slot: gloves in 상의 go with the hands, boots with the feet.
   // A bared half wears nothing of its own: `white shirt, 2::topless::` asks for a shirt on and off at once, and a comic
   // answers it differently in every cut. What sits elsewhere stays: a hat with the top off, boots with the bottoms off.
-  // At the edge of an upper crop, keep the state cue without drawing displaced or torn bottoms.
   const halves = wearOf(wearState);
   const shoes = shoeKeys(stored?.shoes);
-  const hideBottoms = wearOf(outer).bottom === 'off' || (wearOf(outer).bottom !== 'on' && upperCrop);
+  const hideBottoms = wearOf(outer).bottom === 'off';
   const dressed = (tags: string, slot: 'upper' | 'lower'): string => {
     const lessTop = wearOf(outer).top === 'off' ? wornLess(tags, slot, 'upper') : tags;
     return hideBottoms ? wornLess(lessTop, slot, 'lower', shoes) : lessTop;
@@ -829,7 +828,7 @@ function composeCaption(
   const wear = joinTags(wearTagsForWearState(joinTags(
     garmentDetails(filterLayers(wornAttire), 'top', inner, !guarded && showsWhole(frame, 'upper')),
     garmentDetails(filterLayers(wornBottoms), 'bottom', inner, !guarded && (shows.genitals || showsSpot(frame, 'ass'))),
-    showsWhole(frame, 'upper') ? inner.top : '', showsSpot(frame, 'genitals') || showsSpot(frame, 'ass') ? inner.bottom : ''), wearState, gender, penis, !seenOnly, shows, body),
+    showsWhole(frame, 'upper') ? inner.top : '', upperCrop || shows.genitals || showsSpot(frame, 'ass') ? inner.bottom : ''), wearState, gender, penis, !seenOnly, shows, body),
     inner.top && (shows.upper || faceOnly) ? outerCue(outer, 'top') : '',
     inner.bottom && shows.lower ? outerCue(outer, 'bottom') : '',
     faceOnly ? faceWear[halves.top] : '');
@@ -857,14 +856,14 @@ function composeCaption(
   // only wire point, so the prefixed form lands on per-character captions
   // (both Danbooru and V5-natural paths call this) and never the base prompt.
   const interaction = applyInteractionKeys(shot);
-  // The tagger's own tags, by the same view (act-tags.ts): where the eyes look needs a face, an act between the legs the
-  // hips; a posture always goes. A contact verb is held back only for the hips: it is said by both people of a pair.
+  // Upper permits explicit action cues at the waist while saved lower-body features stay cropped.
+  const explicitUpperAction = upperCrop && !guarded;
   const bodySlots = filterLayers(joinTags(
     showsSpot(frame, 'eyes') ? shot?.gaze : '', shot?.pose, shot?.left_hand, shot?.right_hand,
     actsInView(crop(inFrame(interaction.action)), frame),
-  ));
-  const contactTags = filterLayers(actsInView(interaction.tags, frame, ['lower']));
-  const sexTags = filterLayers(actsInView(shot?.sex, frame));
+  ), explicitUpperAction);
+  const contactTags = filterLayers(actsInView(interaction.tags, frame, ['lower']), explicitUpperAction);
+  const sexTags = filterLayers(actsInView(shot?.sex, frame), explicitUpperAction);
   const savedOnly = (tags: string): string => seenOnly ? withoutGenitals(tags) : tags;
   const selectedProps = filterLayers(crop(savedOnly(props)));
   const nudeAcc = wearStateNeedsAnatomyAccessories(wearState)

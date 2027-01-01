@@ -87,14 +87,16 @@ test('no frame, or full: the caption is what it always was', () => {
   }
 });
 
-test('upper carries lower clothing state without lower features, only upper and face stay cropped', () => {
+const upperCue = 'upper body, 2::close-up, tight crop-shot, face focus, out of frame::';
+test('upper keeps lower clothing state and only male auto tags without widening saved looks', () => {
   for (const who of [woman, man]) {
     for (const wear_state of ['bottomless', 'bottom_half']) {
       const upper = caption(who, { frame: 'upper', wear_state });
-      assert.ok(upper.includes('2::upper body::, 3::face focus::'), upper);
-      assert.equal(api.framingTags(api.frameOf('upper'), upper), '');
-      assert.ok(hasNone(upper, 'bottomless', 'thighs', 'tail', 'penis', 'pussy', 'anus'), upper);
-      assert.ok(hasNone(upper, 'skirt', 'jeans', 'pantyhose'), upper);
+      assert.equal(api.framingTags(api.frameOf('upper'), upper), upperCue);
+      assert.ok(upper.includes(wear_state === 'bottom_half' ? '1.5::partially bottomless::' : '2::bottomless::'), upper);
+      assert.ok(hasNone(upper, 'thighs', 'tail', 'pussy', 'anus', 'boots', 'sneakers'), upper);
+      assert.equal(holds(upper, 'huge penis'), who === man, upper);
+      assert.equal(holds(upper, who === man ? 'jeans' : 'skirt'), wear_state === 'bottom_half', upper);
       for (const frame of ['only upper', 'face']) {
         const cropped = caption(who, { frame, wear_state });
         assert.ok(hasNone(cropped, 'bottomless', 'skirt', 'jeans', 'nsfw'), cropped);
@@ -102,6 +104,28 @@ test('upper carries lower clothing state without lower features, only upper and 
     }
   }
   assert.ok(hasNone(caption(woman, {frame:'face',wear_state:'topless'}),'topless','nipples'));
+});
+
+test('upper preserves explicit tags and lower actions in illustration and comic generation', async () => {
+  const characters = [
+    { name:woman.name, frame:'upper body', wear_state:'bottom_half', action:'2::pussy::, legs apart', mutual:'sex' },
+    { name:man.name, frame:'upperbody', wear_state:'bottomless', action:'kneeling' },
+  ];
+  const roster = [woman,man];
+  const comic = {kind:'comic',comic_page:{cuts:[{base:'office, legs apart',characters:structuredClone(characters)}]}};
+  api.attachInlineComicPages([comic]);
+  for (const plan of [await api.buildGenerationForShot({shot:{kind:'illustration',characters,action:'legs apart'},roster}),
+    await api.buildComicGenerationForShot({shot:comic,roster})]) {
+    const [first,second] = plan.captions.map(c=>c.prompt);
+    assert.ok(first.includes(upperCue) && second.includes(upperCue), [first,second].join(' / '));
+    assert.ok(has(first,'legs apart','mutual#sex','black skirt','partially bottomless'),first);
+    assert.ok(first.includes('2::pussy::') && first.match(/pussy/g).length === 1,first);
+    assert.ok(has(second,'huge penis','bottomless') && hasNone(second,'jeans'),second);
+    assert.ok(holds(plan.meta.setup,'legs apart'),plan.meta.setup);
+  }
+  assert.ok(hasNone(caption(woman,{frame:'upper',wear_state:'completely'}),'pussy'));
+  assert.ok(has(caption(woman,{frame:'cowboy',wear_state:'bottomless'}),'pussy'));
+  assert.equal(api.framingTags(api.frameOf('upper, back')).includes('face focus'),false);
 });
 
 test('a framing sends the saved looks of what it shows, and nothing of the rest', () => {
@@ -125,7 +149,7 @@ test('a framing sends the saved looks of what it shows, and nothing of the rest'
   const tight = shot('only upper');
   assert.ok(has(tight, 'white shirt', 'red eyes', 'gloves') && hasNone(tight, 'skirt', 'pantyhose', 'boots', 'thighs', 'tail'), tight);
   assert.equal(api.framingTags(api.frameOf('only upper')), '2::upper body of frame::');
-  assert.equal(api.framingTags(api.frameOf('upper')), 'upper body');
+  assert.equal(api.framingTags(api.frameOf('upper')), upperCue);
   assert.equal(api.framingTags(api.frameOf('hair')), 'close-up, hair focus');
   for (const wide of ['portrait', 'upper body shot']) {
     const text = shot(wide);
@@ -945,7 +969,7 @@ test('the tagger\'s own tags are read against the view: an expression needs the 
   const all = ['on back', 'smile', 'blush', 'looking at viewer', 'deep penetration', 'sex', 'hand on chest'];
   for (const frame of ['', 'cowboy']) assert.ok(has(during(frame), ...all, 'mutual#sex'), `${frame}: ${during(frame)}`);
   assert.ok(has(during('chest'), 'hand on chest', 'on back')); assert.ok(hasNone(during('chest'), 'smile', 'blush', 'looking at viewer', 'deep penetration', 'sex', 'mutual#sex', 'pussy'), during('chest'));
-  assert.ok(has(during('upper'), 'on back', 'smile', 'blush', 'hand on chest')); assert.ok(hasNone(during('upper'), 'deep penetration', 'sex', 'mutual#sex'), during('upper'));
+  assert.ok(has(during('upper'), ...all, 'mutual#sex') && hasNone(during('upper'), 'pussy'), during('upper'));
   assert.ok(has(during('face'), 'smile', 'blush', 'looking at viewer', 'on back')); assert.ok(hasNone(during('face'), 'deep penetration', 'sex', 'nipples'), during('face'));
   assert.ok(has(during('lower'), 'on back', 'deep penetration', 'sex', 'mutual#sex')); assert.ok(hasNone(during('lower'), 'smile', 'blush', 'looking at viewer'), during('lower'));
   // A contact verb is held back for the hips alone: a kiss is said by both, whichever of them shows a face.

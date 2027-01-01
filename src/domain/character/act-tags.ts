@@ -8,7 +8,7 @@
  * needs nothing and always goes: what is left out by mistake cannot be put back by the model.
  */
 import { cleanText, splitTagTokens } from '../../core/util/text.ts';
-import { faceTagSpot, showsWhole, type Frame } from './frame.ts';
+import { faceTagSpot, isUpperCrop, showsWhole, type Frame } from './frame.ts';
 
 export type ActNeed = 'face' | 'lower';
 
@@ -51,7 +51,7 @@ function shown(need: ActNeed | null, frame: Frame, tag = ''): boolean {
     return !only || !spot || only.has(spot);
   }
   if (need === 'lower') {
-    if (!frame.parts.has('lower')) return false;
+    if (!frame.parts.has('lower')) return isUpperCrop(frame);
     // An act between the legs is seen at the crotch, the anus or the ass; a close-up of thighs does not show it.
     const only = frame.only?.get('lower');
     return !only || only.has('genitals') || only.has('anus') || only.has('ass');
@@ -84,10 +84,10 @@ export function actsInView(tags: unknown, frame: Frame | null, only?: readonly A
 
 /**
  * The scene's own tags (camera, situation, action) for a picture of these people: what happens below the waist is
- * said only if someone's hips are in it. Anyone with no framing shows everything.
+ * retained for waist crops too. Anyone with no framing shows everything.
  */
 export function sceneActsInView(tags: unknown, frames: ReadonlyArray<Frame | null>): string {
   const text = cleanText(tags, 4000);
-  if (!text || !frames.length || frames.some(frame => !frame || frame.parts.has('lower'))) return text;
+  if (!text || !frames.length || frames.some(frame => !frame || frame.parts.has('lower') || isUpperCrop(frame))) return text;
   return splitTagTokens(text).filter(tag => actNeeds(tag) !== 'lower').join(', ');
 }

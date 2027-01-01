@@ -154,6 +154,11 @@ export function showsWhole(frame: Frame | null, part: FramePart): boolean {
   return !frame || (frame.parts.has(part) && !frame.only?.has(part));
 }
 
+/** The waist edge can carry clothing and action cues without admitting saved lower-body features. */
+export function isUpperCrop(frame: Frame | null): boolean {
+  return !!frame && !frame.pov && frame.names.includes('upper') && !frame.parts.has('lower');
+}
+
 /** This spot shows: its part whole, or the spot named. No frame: everything does. */
 export function showsSpot(frame: Frame | null, spot: FrameSpot): boolean {
   if (!frame) return true;
@@ -353,7 +358,7 @@ export function framingTags(frame: Frame | null, caption = ''): string {
   const tags: string[] = [];
   const existing = new Set(splitTagTokens(caption).map(tagWord));
   const tightCrop = (...focus: string[]): void => {
-    const crop = ['close-up', 'tight crop-shot', ...focus, 'hairless']
+    const crop = ['close-up', 'tight crop-shot', ...focus]
       .filter(tag => !existing.has(tagWord(tag)));
     if (crop.length) tags.push(`2::${crop.join(', ')}::`);
   };
@@ -363,18 +368,20 @@ export function framingTags(frame: Frame | null, caption = ''): string {
   // Neck down: the whole body less its head (not the viewpoint person's, whose head is never drawn anyway).
   if (whole('upper') && whole('lower') && !torso && !frame.pov) tags.push('torso', 'waist', 'hips', 'legs');
   else if (whole('lower') && torso) tags.push(whole('feet') ? '' : 'cowboy shot');
-  else if (torso) tags.push(frame.names.includes('onlyUpper') ? '2::upper body of frame::' : 'upper body');
-  else if (whole('lower')) {
+  else if (torso) {
+    tags.push(frame.names.includes('onlyUpper') ? '2::upper body of frame::' : 'upper body');
+    if (isUpperCrop(frame)) tightCrop(...(whole('face') ? ['face focus'] : []), 'out of frame');
+  } else if (whole('lower')) {
     tags.push('lower body', '1.5::lower focus::');
-    tightCrop();
+    tightCrop('hairless');
   } else if (whole('upper')) tags.push('close-up', '2::chest focus::');
   // A spot is closed in on, whatever is joined to it (`mouth, hair`): a portrait would bring the eyes back.
   else if (spots.includes('belly')) {
     tags.push(SPOT_FOCUS.belly);
-    tightCrop('midriff', 'waist', 'hips');
+    tightCrop('midriff', 'waist', 'hips', 'hairless');
     spots = spots.filter(spot => spot !== 'belly');
   } else if (spots.includes('ass')) {
-    tightCrop(SPOT_FOCUS.ass);
+    tightCrop(SPOT_FOCUS.ass, 'hairless');
     spots = spots.filter(spot => spot !== 'ass');
   } else if (spots.length) tags.push('close-up');
   else if (whole('face') && frame.names.includes('face')) tags.push('2::face focus::');
