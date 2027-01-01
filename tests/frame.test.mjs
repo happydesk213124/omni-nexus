@@ -1116,7 +1116,8 @@ test('the rules reach the tagger only when switched on, and the settings start o
   assert.match(api.frameHowTo(), /full: head to feet.*omit frame/);
   assert.doesNotMatch(api.frameHowTo(), /If unsure, omit frame|full: .*default/);
   assert.match(api.frameHowTo(), /upper: head to waist, hips outside/);
-  assert.match(api.frameHowTo(), /body: shoulders to feet only when the entire head is outside/);
+  assert.match(api.frameHowTo(), /Prefer framing that includes the head, even from behind/);
+  assert.match(api.frameHowTo(), /body: shoulders to feet only when a deliberate crop excludes the entire head and neck/);
   assert.match(api.frameHowTo(), /hands: hands alone/);
   assert.match(api.frameHowTo(), /head to waist while holding a cup.*upper/);
   assert.doesNotMatch(api.frameHowTo(), /emphasizing|in focus|widen it/);

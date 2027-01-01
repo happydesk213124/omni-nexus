@@ -14,12 +14,12 @@ export const ASPECT_GUIDE = 'Upper-body shots → square.\nFace close-ups → la
 export function frameHowTo(): string {
   return [
     '## Frame (per character, per shot or comic cut)',
-    'Choose the camera first. For each person, set frame by the first and last visible body parts. Include everything visible, regardless of the action or point of interest.',
+    'Choose the camera first. Prefer framing that includes the head, even from behind. For each person, set frame by the first and last visible body parts. Include everything visible, regardless of the action or point of interest.',
     '- cowboy: default framing, head to thighs. Use when hips or genitals must show with the head.',
     '- upper: head to waist, hips outside. only upper: tight head-and-chest crop.',
     '- full: head to feet (omit frame).',
     '- face: head and shoulders only.',
-    '- body: shoulders to feet only when the entire head is outside the picture and both torso and legs show. A visible head from behind still counts as a head.',
+    '- body: shoulders to feet only when a deliberate crop excludes the entire head and neck.',
     '- chest: shoulders to waist only, entire head and hips outside. belly: tight waist-centered crop from chest to hips.',
     '- lower: hips and legs only, torso outside. feet: feet alone. hands: hands alone.',
     'For full (including omitted frame), body, lower or feet, add "barefoot" or "no shoes" to action when appropriate.',
