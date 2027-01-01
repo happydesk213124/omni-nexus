@@ -134,23 +134,15 @@ export const NVL_CSS = `
 [x-omni-vn] [data-nvl-future] [data-nvl-row]{opacity:var(--vn-preview-opacity)}
 [x-omni-vn] [data-nvl-page] [data-nvl-future] [data-nvl-body]{color:transparent;text-shadow:0 0 var(--vn-preview-radius) #aaa;user-select:none!important;-webkit-user-select:none!important}
 [x-omni-vn] :is([data-smooth],[data-continuous]) [data-nvl-history] [data-nvl-row]{opacity:.52}
-[x-omni-vn] :is([data-smooth],[data-continuous]) :is([data-nvl-history],[data-nvl-future]) [data-nvl-row]>*{transform:scale(.93);transform-origin:left center}
-[x-omni-vn] :is([data-smooth],[data-continuous]) [data-nvl-name]{transform-origin:right center}
-[x-omni-vn] :is([data-smooth],[data-continuous]) [data-nvl-colon]{transform-origin:center}
-[x-omni-vn] [data-smooth] [data-nvl-current] [data-nvl-body]{transform-origin:left center}
 @keyframes vn-history-rise{from{transform:translateY(var(--vn-rise))}to{transform:none}}
 @keyframes vn-history-fade{from{opacity:1}to{opacity:.52}}
-@keyframes vn-history-small{from{transform:none}to{transform:scale(.93)}}
-/* Reversing the shrink would reverse its easing too, leaving the text small until the move was almost over. */
-@keyframes vn-line-grow{from{transform:scale(.93)}to{transform:none}}
 @keyframes vn-line-enter{from{opacity:.05}to{opacity:1}}
 @media (prefers-reduced-motion:no-preference){
   [x-omni-vn] [data-advance]{--vn-motion:var(--vn-step) cubic-bezier(.28,.16,.26,1)}
   [x-omni-vn] [data-advance] [data-nvl-center]>:is([data-nvl-history],[data-nvl-current],[data-nvl-future]){animation:vn-history-rise var(--vn-motion)}
   [x-omni-vn] [data-advance]:not([data-reverse]) [data-nvl-history] [data-nvl-row]:last-child{animation:vn-history-fade var(--vn-motion)}
-  [x-omni-vn] [data-advance]:not([data-reverse]) [data-nvl-history] [data-nvl-row]:last-child>*{animation:vn-history-small var(--vn-motion)}
-  [x-omni-vn] [data-advance] [data-nvl-current]>*{animation:vn-line-grow var(--vn-motion),vn-line-enter var(--vn-motion)}
-  [x-omni-vn] [data-advance] [data-nvl-current] [data-vn-text]{animation:vn-line-grow var(--vn-motion)}
+  [x-omni-vn] [data-advance] [data-nvl-current]>:is([data-nvl-name],[data-nvl-colon]){animation:vn-line-enter var(--vn-motion)}
+  [x-omni-vn] [data-advance] [data-nvl-current] [data-vn-text]{animation:none}
   [x-omni-vn] [data-advance] [data-vn-text]>span{animation:vn-line-enter .21s ease-out backwards}
 }
 [x-omni-vn] [data-nvl-name]{color:color-mix(in srgb,var(--c) 75%,white);font-weight:700;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;border-radius:5px;padding:0 .15em}

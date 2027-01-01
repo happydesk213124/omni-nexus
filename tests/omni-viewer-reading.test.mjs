@@ -162,7 +162,7 @@ test('NVL continuous reading follows the center across a picture, and live setti
     await p.waitForFunction(() => !document.querySelector('[data-nvl-page]').getAnimations({ subtree: true }).some(a => a.playState === 'running'));
     const now = await v.rect('[data-nvl-current]'), frame = await v.rect('[x-omni-vn]');
     assert.ok(Math.abs(now.y + now.height / 2 - frame.y - frame.height / 2) < 1);
-    assert.ok((await v.rect('[data-nvl-history] [data-nvl-body]')).height < now.height);
+    assert.equal((await v.rect('[data-nvl-history] [data-nvl-body]')).height, now.height);
     await set({ nvlMotion: false, nvlNames: false });
     await p.waitForSelector('[data-nvl-name]', { state: 'detached' });
     assert.equal(await history.evaluate(el => getComputedStyle(el).animationName), 'none');
@@ -237,28 +237,31 @@ test('NVL previews two dim lines, brings the next into focus by letter and hides
   } finally { await browser.close(); }
 });
 
-test('NVL moves and enlarges the incoming line together, finishing the lettering at the center', async () => {
+test('NVL moves lines without changing text size and finishes the lettering at the center', async () => {
   const browser = await chromium.launch({ headless: true, ...(process.platform === 'win32' ? { channel: 'msedge' } : {}) });
   try {
-    const v = await viewerOn(browser, ['하린: "잠깐만."', '오미선: "다음에 만날 때도 오늘처럼 날씨가 좋으면 좋겠어."']);
+    const v = await viewerOn(browser, ['하린: "잠깐만."', '오미선: "다음에 만날 때도 오늘처럼 날씨가 좋으면 좋겠어."', '하린: "그러게."']);
     const p = v.page;
     await p.evaluate(() => window.saveViewerPrefs({ nvl: true, nvlPaged: false, nvlMotion: true, speed: 'normal' }));
     await p.waitForSelector('[data-nvl-current]');
     await p.addStyleTag({ content: '[x-omni-vn] [data-nvl-page] *{animation-play-state:paused!important}' });
     await v.press('next'); await v.shows(/날씨/);
     const [start, middle, end] = await p.locator('[data-nvl-current]').evaluate(row => {
-      const text = row.querySelector('[data-vn-text]'), animations = row.getAnimations({ subtree: true });
+      const text = row.querySelector('[data-vn-text]'), page = row.closest('[data-nvl-page]');
+      const animations = page.getAnimations({ subtree: true });
+      const lines = [...page.querySelectorAll('[data-nvl-body]')];
       const duration = row.getAnimations()[0].effect.getTiming().duration;
       return [0, .5, 1].map(t => {
         for (const animation of animations) animation.currentTime = duration * t;
-        return { y: row.getBoundingClientRect().y, width: text.getBoundingClientRect().width,
+        return { y: row.getBoundingClientRect().y, widths: lines.map(line => line.getBoundingClientRect().width),
           last: Number(getComputedStyle(text.lastElementChild).opacity) };
       });
     });
-    const travel = (middle.y - start.y) / (end.y - start.y);
-    const growth = (middle.width - start.width) / (end.width - start.width);
-    assert.ok(start.y > middle.y && middle.y > end.y && end.width > start.width);
-    assert.ok(Math.abs(travel - growth) < .02, JSON.stringify({ travel, growth }));
+    assert.ok(start.y > middle.y && middle.y > end.y);
+    assert.equal(start.widths.length, 3);
+    for (const point of [start, middle, end]) {
+      assert.deepEqual(point.widths, Array(3).fill(end.widths[1]));
+    }
     assert.equal(end.last, 1);
   } finally { await browser.close(); }
 });
