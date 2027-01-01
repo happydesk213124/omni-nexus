@@ -339,7 +339,20 @@ export async function runScenario(N, handles) {
       const back = (await put('/v1/settings', {card:{[key]:start}})).settings.card;
       if (back[key] !== start) throw new Error(`${key} must turn back`);
     }
-    return {frameOn:true,handsOff:true,lookOff:true,persists:true,independentMemory:true};
+    // No overrides until edited. An empty string suppresses the framing tags, unlike resetting the list.
+    const empty = value => Array.isArray(value) && value.length === 0;
+    if (!empty(initial.frame_edits)) throw new Error('frame edits must start empty');
+    const edits = [{name:'upper',tags:'',hairColor:false}, {name:'chest',tags:'1.5::close-up::'}];
+    await put('/v1/settings', {card:{frame_edits:edits}});
+    const saved = (await get('/v1/settings')).settings.card;
+    const exported = JSON.parse((await get('/v1/settings/export')).json).card;
+    const reset = (await put('/v1/settings', {card:{frame_edits:[]}})).settings.card;
+    for (const card of [saved, exported]) {
+      if (card.frame_tags !== true || JSON.stringify(card.frame_edits) !== JSON.stringify(edits))
+        throw new Error('frame edits must survive save and export without changing frame_tags');
+    }
+    if (!empty(reset.frame_edits) || reset.frame_tags !== true) throw new Error('frame edits must reset independently');
+    return {frameOn:true,handsOff:true,lookOff:true,persists:true,independentMemory:true,frameEdits:true};
   });
   await rec('settings.genitals_when_visible_contract', async () => {
     const initial = (await get('/v1/settings')).settings.card;

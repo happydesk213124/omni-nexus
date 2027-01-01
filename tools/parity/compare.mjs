@@ -582,6 +582,9 @@ function expectedAssetChange(a,b,at) {
   // starts, that it persists and that it turns back. Only absent → that default passes.
   if (/\.value\.(?:settings|json)\.card\.frame_tags$/.test(at)) return a === undefined && b === true;
   if (/\.value\.(?:settings|json)\.card\.pov_hands_only$/.test(at)) return a === undefined && b === false;
+  // 1.x has no per-frame editor. Only its untouched empty list is equivalent to absence.
+  // settings.frame_contract checks explicit blank tags, edits, export and the reset separately.
+  if (/\.value\.(?:settings|json)\.card\.frame_edits$/.test(at)) return a === undefined && Array.isArray(b) && b.length === 0;
   // No Lite setting exists in 1.x. Only its inactive default is equivalent, frame_contract checks both transitions.
   if (/\.value\.(?:settings|json)\.card\.lite_mode$/.test(at)) return a === undefined && b === false;
   // 1.x has no per-mode appearance memory. Only the two exact defaults are equivalent;
@@ -840,7 +843,7 @@ const NEW_ONLY_STEPS = new Map([
   ['settings.nai4_only_contract', v => v?.defaultOff === true && v.persists === true ? null : 'V4.5 항상 setting contract broken'],
   ['settings.genitals_when_visible_contract', v => v?.defaultOff === true && v.persists === true ? null : 'genitals-when-visible setting contract broken'],
   // 화면에 보이는 것만 starts on, POV 손만 off; both persist and turn back.
-  ['settings.frame_contract', v => v?.frameOn === true && v.handsOff === true && v.lookOff === true && v.persists === true && v.independentMemory === true ? null : 'appearance memory / frame (on by default) / POV hands-only and look (off) setting contract broken'],
+  ['settings.frame_contract', v => v?.frameOn === true && v.handsOff === true && v.lookOff === true && v.persists === true && v.independentMemory === true && v.frameEdits === true ? null : 'per-frame overrides / appearance memory / frame (on by default) / POV hands-only and look (off) setting contract broken'],
   // 나이 제한 was removed: the settings carry none of it and a write of it is not stored (scenario.mjs).
   ['settings.underage_contract', v => v?.setting === false ? null : 'age-limit setting must stay removed'],
   ['settings.persona_only_contract', v => v?.defaultOff === true && v.persists === true ? null : 'persona-only setting contract broken'],
