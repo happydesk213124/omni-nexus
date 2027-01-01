@@ -42,7 +42,7 @@ import { collectStylePositives } from '../domain/prompt/reroll-setup';
 import { modelToNaia } from '../providers/nai/payload';
 import { parseWearState } from '../domain/character/wear-state';
 import { slimCardCharacters } from '../domain/gallery/slim-cast';
-import { castFromShotAssetName } from '../domain/gallery/shot-assets';
+import { castFromShotAssetName, inlayIdOfAssetPath } from '../domain/gallery/shot-assets';
 import { stripStoredCardMeta } from '../domain/gallery/strip-stored-meta';
 import { resolveRerollCharacters } from '../domain/gallery/reroll-captions';
 import { aspectFromCanvas, extractNaiMetadata, readGenerationImageData, writeGenerationImageData } from '../domain/nai-meta';
@@ -64,7 +64,8 @@ import {
 import { dbg } from '../core/debug';
 import { parseJsonLoose } from '../core/util/object';
 import { attachImageUrls, publishImage, resolveImageUrl } from '../storage/image-urls';
-import { idbGet, idbPut } from '../storage/stores';
+import { readShotAssetBytes } from '../storage/shot-character';
+import { idbGet, idbPut, imageAssetRef } from '../storage/stores';
 import { callLlm } from './llm-call';
 import type { LlmMessage } from '../providers/llm/transform';
 import { rosterForSession } from './characters';
@@ -99,16 +100,31 @@ function parseJsonOr(raw: unknown, fallback: unknown): unknown {
   }
 }
 
-async function loadCardImageScene(cardId: string): Promise<NaiScene> {
-  const bytes = await getImageBytes(cardId);
+async function decodeCardRecipe(bytes: ArrayBuffer | null) {
   if (!bytes?.byteLength) throw new Error('이미지를 읽지 못했습니다.');
-  const naiMeta = await extractNaiMetadata(bytes);
+  const embedded = readGenerationImageData(bytes);
+  const naiMeta = embedded?.recipe ?? await extractNaiMetadata(bytes);
   if (!naiMeta) throw new Error('이미지에서 NovelAI 메타데이터를 읽지 못했습니다.');
-  const scene = requireNaiReplayScene(naiMeta);
-  if (!cleanText(scene.main) && !scene.characters.length) {
-    throw new Error('메타데이터에 프롬프트가 없습니다.');
+  return { scene: requireNaiReplayScene(naiMeta), embedded };
+}
+
+async function readCardRecipe(cardId: string) {
+  const bytes = await getImageBytes(cardId);
+  try {
+    return await decodeCardRecipe(bytes);
+  } catch (error) {
+    // The cached full-size original may lack the recipe added only to the inlay
+    // copy. Wait for this shot's save and read that copy without replacing the original.
+    const asset = await imageAssetRef(cardId);
+    if (!asset || !inlayIdOfAssetPath(asset.path)) throw error;
+    const saved = await readShotAssetBytes(asset.path);
+    if (!saved?.byteLength) throw error;
+    return decodeCardRecipe(saved);
   }
-  return scene;
+}
+
+async function loadCardImageScene(cardId: string): Promise<NaiScene> {
+  return (await readCardRecipe(cardId)).scene;
 }
 
 /** Image NAI tags for the shot-tag popup (one card — pixels are OK). */
@@ -117,10 +133,7 @@ export async function readCardNaiPrompts(cardId: string): Promise<ApiResult> {
   const row = await idbGet('cards', id);
   if (!row) return { ok: false, error: { code: 'not_found', message: 'card not found' } };
   try {
-    const bytes = await getImageBytes(id);
-    if (!bytes) throw new Error('이미지를 읽지 못했습니다.');
-    const scene = requireNaiReplayScene(await extractNaiMetadata(bytes));
-    const embedded = readGenerationImageData(bytes);
+    const { scene, embedded } = await readCardRecipe(id);
     const slim = embedded?.characters?.length
       ? embedded.characters.map(c=>({...c}))
       : slimCardCharacters(parseJsonOr(row.characters_json || '[]', []));
@@ -651,11 +664,8 @@ type ReplayCast = Array<{scope:string;id:string;name:string}>;
 
 /** The recipe an image was drawn from, and the cast whose references it used. */
 async function storedReplay(cardId: string, sessionId: unknown): Promise<{ scene: NaiScene; cast: ReplayCast }> {
-  const oldBytes = await getImageBytes(cardId);
-  if (!oldBytes) throw new Error('이미지를 읽지 못했습니다.');
-  const stored = readGenerationImageData(oldBytes);
-  let cast: ReplayCast = stored?.characters || [];
-  const scene = requireNaiReplayScene(stored?.recipe ?? await extractNaiMetadata(oldBytes));
+  const { scene, embedded } = await readCardRecipe(cardId);
+  let cast: ReplayCast = embedded?.characters || [];
   // A PNG kept as NAI delivered it (원본으로 저장) has no Omni data, but its file name
   // still names the cast, as it does for the chips: the reroll's references come from there.
   if (!cast.length) {

@@ -346,6 +346,48 @@ test('manual upscale replaces the displayed revision with doubled geometry and p
 // 원본으로 저장 keeps a NAI PNG as NAI delivered it. Two things must survive that.
 const rawPng = () => PNG_NAI_1X1.buffer.slice(PNG_NAI_1X1.byteOffset, PNG_NAI_1X1.byteOffset + PNG_NAI_1X1.byteLength);
 
+test('NAI reroll recovers a missing recipe from the same inlay without replacing the cached original', async () => {
+  const f = await fixture();
+  f.config.nai = { ...f.config.nai, backend: 'nai', api_key: 'test' };
+  f.api.setConfig(f.config);
+  (await f.api.loadFolderData()).pictureStore = 'inlay';
+  const reads = [];
+  const plain = Uint8Array.from(png(64, 96)).buffer;
+  const tagged = f.api.writeGenerationImageData(plain, {
+    version: 1, recipe: f.recipe, characters: [], generatedAt: null,
+  });
+  let inlay = plain, serial = 0;
+  risuai.createInlay = async () => '0000000' + (++serial) + '-aaaa-4bbb-8ccc-dddddddddddd';
+  risuai.readInlay = async id => { reads.push(id); return { data: inlay }; };
+  const location = (await f.api.imageMeta('root')).location;
+  await f.api.publishImage('root', plain, location, { original: true });
+  const asset = await f.api.imageAssetRef('root');
+  assert.equal(asset.path, 'inlay:00000001-aaaa-4bbb-8ccc-dddddddddddd');
+  const chat = await f.chat();
+  chat.message[0].data = `text [[@inray::root::${asset.name}::832::1216]]`;
+  await risuai.setChatToIndex(0, 0, chat);
+
+  const failed = await f.api.rerollCard('root');
+  assert.equal(failed.error.code, 'no_meta');
+  assert.equal(f.host.naiRequests.length, 0);
+  assert.deepEqual(reads, [asset.path.slice(6)]);
+
+  inlay = tagged;
+  const result = await f.api.rerollCard('root');
+  assert.equal(result.ok, true, JSON.stringify(result.error));
+  assert.equal(f.host.naiRequests.filter(r => r.kind === 'generate').length, 1);
+  assert.deepEqual(reads, [asset.path.slice(6), asset.path.slice(6)]);
+  assert.deepEqual(await f.api.imagePng('root'), plain);
+  const prompts = await f.api.readCardNaiPrompts('root');
+  assert.equal(prompts.main_prompt, f.recipe.prompt);
+  assert.deepEqual(prompts.characters.map(c => c.prompt), f.recipe.characters.map(c => c.prompt));
+
+  reads.length = 0;
+  const again = await f.api.rerollCard(result.card.id);
+  assert.equal(again.ok, true, JSON.stringify(again.error));
+  assert.deepEqual(reads, [], 'valid cached NAI metadata needs no inlay read');
+});
+
 test('원본으로 저장 and 메타데이터 쓰기 off never apply to ComfyUI: its recipe exists only in the Omni data we embed', async () => {
   const f = await fixture();
   Object.assign(f.config.card, { image_png_original: true, image_webp_metadata: false }); f.api.setConfig(f.config);
