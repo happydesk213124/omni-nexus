@@ -47,6 +47,16 @@ function retained(person: Person, stated: unknown, previous: unknown, before: We
   return { top: keep('top'), bottom: keep('bottom') };
 }
 
+// Interpret a visible opening locally, after resolving the original outfit and any inherited layers.
+export function partBottomLayers(person: Person, shot: { underwear?: unknown }, state: WearState) {
+  const outer = wearOf(state);
+  const inner = retained(person, shot.underwear, person?.underwear, parseWearState(person?.wear_state) || 'clothed', state);
+  return {
+    state: outer.bottom === 'on' ? wearFrom({ ...outer, bottom:'half' }) : state,
+    underwear: describeUnderwear(inner.bottom === 'on' ? { ...inner, bottom:'half' } : inner),
+  };
+}
+
 // A displaced outer garment over underwear must not trigger the automatic bottomless rule.
 export function outerCue(outer: WearState, part: keyof Wear): string {
   const state = wearOf(outer)[part];

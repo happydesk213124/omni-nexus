@@ -46,7 +46,7 @@ import { applyTagRules, type RuleContext } from '../domain/tagging/tag-rules';
 import { castHasMinor } from './cast-ids';
 import { gazeByActor } from '../domain/character/gaze';
 import { oneViewpoint, overShoulder, cleanViewerCaption, withoutPovTags } from '../domain/character/pov';
-import { isViewpoint, povCutaway, viewpointMainTags } from '../domain/character/pov-hands';
+import { isViewpoint, povCutaway, viewpointMainTags, viewpointPrompt } from '../domain/character/pov-hands';
 import { actorCenter, bottomCenter, comicPovSlots, isPovCaption, keepActorPlaceholders, needsPovSlot, viewerCenter } from '../domain/character/pov-slot';
 import { comicGenOn } from '../domain/comic/kind';
 import { decideFrame, resolveView, frameOf, showsWhole } from '../domain/character/frame';
@@ -323,7 +323,8 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   // included. Everyone who shares it is composed dressed as well (`beside_minor`): the gate strips every line of it.
   const guardedCast = directView ? [...chars, ...(shot.characters ?? []).filter(liteViewer)] : [...chars, ...viewers];
   const minor = guardedCast.some(char => characterIsUnderage(storedOf(char), char, underageRules(card)));
-  const viewerTags = viewer ? cleanViewerCaption(viewpointMainTags(storedOf(viewer), viewer, card, minor, 'caption'))
+  const viewerPrompt = viewer ? viewpointPrompt(storedOf(viewer), viewer, card, minor, 'caption') : undefined;
+  const viewerTags = viewerPrompt ? cleanViewerCaption(viewerPrompt.tags)
     : naiSlots ? '' : joinTags(...viewers.map(char => viewpointMainTags(storedOf(char), char, card, minor)));
   if (viewers.length) dbg('nai.char_ref.viewpoint', { message: `시점 인물(POV): ${viewers.map(char => cleanText(char.name, 40) || '?').join(', ')} · ${viewer ? '별도 캡션' : viewerTags ? '장면 태그' : '화면 밖 또는 자리 없음'} · 참고 그림 없음` });
   // What of each person the picture shows (frame.ts): the shot's camera speaks for someone who is alone in it.
@@ -496,7 +497,7 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
     const point = viewerCenter(viewer, bottomCenter);
     taggedPairs.push(point);
     const entry = { prompt: viewerTags, uc: cleanText(viewer.negative), center_x: point.x, center_y: point.y };
-    captions.push({ ...entry, ruleContext: { wear: layers(stored, viewer, wear, card).state, gender: resolveCharacterGender(viewer, stored) } });
+    captions.push({ ...entry, ruleContext: { wear: viewerPrompt?.wearOverride ?? layers(stored, viewer, wear, card).state, gender: resolveCharacterGender(viewer, stored) } });
     charMeta.push({ ...entry, name: stored?.name || viewer.name, id: stored?.id,
       scope: charRefScopeForStored(stored, args.sessionId || ''), raw: viewer, wear_state: wear });
   }
@@ -688,7 +689,8 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
     const cut = cutOf.get(char);
     const alone = cut?.characters.filter(person => !viewers.includes(person)).length === 1;
     const actor = gazes.get(char) ?? char;
-    const prompt = povSlots.has(char) ? cleanViewerCaption(viewpointMainTags(stored, char, card, minor, 'caption'))
+    const viewerPrompt = povSlots.has(char) ? viewpointPrompt(stored, char, card, minor, 'caption') : undefined;
+    const prompt = viewerPrompt ? cleanViewerCaption(viewerPrompt.tags)
       : joinTags(composeComicSlotCaption(stored, actor, { ...card, alone, beside_minor: minor })) || 'girl';
     const uc = cleanText(char.negative);
     const point = centers.get(char);
@@ -696,7 +698,7 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
     const cy = point?.y ?? 0.5;
     const wear = resolveWearState(actor, stored?.wear_state);
     captions.push({ prompt, uc, center_x: cx, center_y: cy,
-      ruleContext: { wear: layers(stored, actor, wear, card).state, gender: resolveCharacterGender(actor, stored) } });
+      ruleContext: { wear: viewerPrompt?.wearOverride ?? layers(stored, actor, wear, card).state, gender: resolveCharacterGender(actor, stored) } });
     charMeta.push({
       wear_state: wear,
       name: stored?.name || name,

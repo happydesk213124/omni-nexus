@@ -385,6 +385,57 @@ test('a torso or pelvis in a POV crop suppresses all isolated-part emphasis', ()
   }
 });
 
+test('paired POV adjusts only the covered layers of this cut, including its conditional tags', async () => {
+  const before=api.getConfig();
+  const viewer={...man,wear_state:'clothed',underwear_bottom:'gray briefs',underwear:'bottom'};
+  const roster=[viewer,woman], original=structuredClone(roster);
+  const paired='pov, penis, crotch';
+  const draw=(wear_state,underwear,frame=paired,enabled=true)=>api.viewpointMainTags(
+    viewer,{frame,wear_state,underwear},{underwear_enabled:enabled});
+  const half=draw('bottom_half','bottom_half');
+  assert.match(half,/huge penis/);
+  assert.match(half,/jeans/);
+  assert.match(half,/gray briefs/);
+  for(const outer of ['clothed','bottom_half']) for(const inner of ['bottom','bottom_half',undefined]) {
+    assert.equal(draw(outer,inner),half);
+  }
+  assert.equal(draw('clothed','bottom','hands, crotch, penis, pov'),draw('bottom_half','bottom_half','hands, crotch, penis, pov'));
+  assert.equal(draw('bottomless','bottom'),draw('bottomless','bottom_half'));
+  assert.doesNotMatch(draw('bottomless','bottom'),/jeans/);
+  for(const text of [draw('clothed','none'),draw('clothed','bottom',paired,false)]) {
+    assert.match(text,/huge penis/);
+    assert.match(text,/jeans/);
+    assert.doesNotMatch(text,/briefs/);
+  }
+  assert.doesNotMatch(draw('completely','none'),/jeans|briefs|partially/);
+  assert.match(draw('bottom_torn','bottom_torn'),/torn/);
+  for(const frame of ['pov, crotch','pov, penis','hands, penis, pov','lower, penis, pov']) {
+    assert.doesNotMatch(draw('clothed','bottom',frame),/penis|partially|aside/);
+  }
+  for(const beside of [true,false]) {
+    const text=api.viewpointMainTags(beside?viewer:{...viewer,age:'16'},{frame:paired},{underwear_enabled:true},beside);
+    assert.doesNotMatch(text,/penis|partially|aside/);
+  }
+  try {
+    api.setConfig({...before,card:{...before.card,frame_tags:true,pov_mode:true,underwear_enabled:true}});
+    const actors=frame=>[{name:woman.name,frame:'face'},{name:viewer.name,frame}];
+    const still=await api.buildGenerationForShot({shot:{characters:actors(paired)},roster});
+    const comic={kind:'comic',comic_page:{cuts:[paired,'crotch, pov'].map(frame=>({base:'room',characters:actors(frame)}))}};
+    api.attachInlineComicPages([comic]);
+    const page=await api.buildComicGenerationForShot({shot:comic,roster});
+    for(const plan of [still,page]) {
+      const first=plan.captions[1];
+      assert.match(first.prompt,/huge penis/);
+      assert.match(first.prompt,/jeans/);
+      assert.match(first.prompt,/gray briefs/);
+      assert.equal(first.ruleContext.wear,'bottom_half');
+    }
+    assert.doesNotMatch(page.captions[3].prompt,/penis|partially|aside/);
+    assert.equal(page.captions[3].ruleContext.wear,'clothed');
+    assert.deepEqual(roster,original);
+  } finally {api.setConfig(before)}
+});
+
 test('POV visibility respects clothing and the selected costume', () => {
   const person = {...man, underwear_bottom:'gray briefs', costumes:[
     {name:'default', bottoms:'jeans',penis_size:'huge penis'}, {name:'work',bottoms:'slacks',penis_size:'small penis'}

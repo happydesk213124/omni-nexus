@@ -182,6 +182,12 @@ function frameWords(value: unknown): string[] {
   return parts.flatMap(t => t.replace(/^only (?=hands?|feet|foot|legs?|thighs?|penis|crotch|mouth|tongue|torso|chest|body|lower)\b/, '').split(' and '));
 }
 
+// These two words collapse to one spot in frameOf, but together they show the surrounding clothing too.
+export function pairedPovCrop(value: unknown): boolean {
+  const words = frameWords(value);
+  return words.includes('crotch') && words.includes('penis');
+}
+
 // Check before aliases collapse: "crotch, penis" and "penis" both resolve to the same genital spot.
 export function povShowsTrunk(value: unknown, region?: 'lower'): boolean {
   return frameWords(value).some(word => {

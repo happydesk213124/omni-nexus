@@ -1,4 +1,4 @@
-import { garmentDetails, layerFilter, layers, outerCue } from './underwear';
+import { garmentDetails, layerFilter, layers, outerCue, partBottomLayers } from './underwear';
 /**
  * The same visible parts feed a viewer caption or a single-prompt backend.
  * Preserve contact roles only when the viewer has a caption of their own.
@@ -6,7 +6,7 @@ import { garmentDetails, layerFilter, layers, outerCue } from './underwear';
 import { cleanText, joinTags, splitTagTokens } from '../../core/util/text.ts';
 import type { ShotCharacter } from '../../core/types.ts';
 import { expandShotField, ensureCostumes, resolveCostumeWear } from './costume.ts';
-import { footwearFilter, frameOf, povLegCrop, povShowsTrunk, showsWhole, shoeKeys, wornInFrame, type Frame, type FramePart } from './frame.ts';
+import { footwearFilter, frameOf, pairedPovCrop, povLegCrop, povShowsTrunk, showsWhole, shoeKeys, wornInFrame, type Frame, type FramePart } from './frame.ts';
 import { HALF_BOTTOM_TAGS, halfTopTags, TORN_TOP, TORN_BOTTOM, resolveWearState, wearOf, type WearState } from './wear-state.ts';
 import { actsInView, withoutPostures } from './act-tags.ts';
 import { normalizeGender, type CharacterInput } from './identity.ts';
@@ -149,7 +149,7 @@ function bodyTags(char: ShotCharacter, worn: ReturnType<typeof resolveCostumeWea
     ? splitTagTokens(explicitPenis).find(tag => /^[^:,]+ penis$/i.test(tag)) || 'penis' : '';
   if (embedded) details.push(embedded);
   if (spots?.has('genitals') || spots?.has('ass')) {
-    if (!explicitPenis || inner.bottom) garment('bottom', spots.has('ass') ? 'hips' : 'crotch', []);
+    if (!explicitPenis || inner.bottom || (clothes.bottom !== 'off' && frame?.pov && pairedPovCrop(char.frame))) garment('bottom', spots.has('ass') ? 'hips' : 'crotch', []);
     else if (halves.bottom === 'half') result.push(HALF_BOTTOM_TAGS);
     else if (halves.bottom === 'torn') result.push(TORN_BOTTOM);
   }
@@ -170,13 +170,17 @@ export function povCutaway(tags: string, frame: Frame | null): string {
 }
 
 /** Only a dedicated character caption can pair interaction verbs with another character. */
-export function viewpointMainTags(
+export function viewpointMainTags(...args: Parameters<typeof viewpointPrompt>): string {
+  return viewpointPrompt(...args).tags;
+}
+
+export function viewpointPrompt(
   stored: CharacterInput | null | undefined,
   char: ShotCharacter,
   options: Parameters<typeof underageRules>[0] = undefined,
   besideMinor = false,
   destination: 'main' | 'caption' = 'main',
-): string {
+): { tags: string; wearOverride?: WearState } {
   const worn = resolveCostumeWear(stored || {}, char.costume, stored?.active_costume);
   if ([char.attire, char.bottoms, char.accessories].some(value => String(value).includes('['))) {
     const rows = ensureCostumes(stored).costumes;
@@ -197,9 +201,13 @@ export function viewpointMainTags(
     const tags = footwear ? footwear(items.join(', ')) : items.join(', ');
     return splitTagTokens(minor ? withoutExposureTags(tags) : tags);
   };
-  const state = minor ? 'clothed' : resolveWearState(char, stored?.wear_state);
+  const original = minor ? 'clothed' : resolveWearState(char, stored?.wear_state);
   const dressed = { ...stored, ...worn };
-  const inner = layers(dressed, char, state, options);
+  // Keep the original shot intact: it also feeds continuity and the saved character state.
+  const opened = !minor && said?.pov && (who === 'boy' || !!worn.penis_size) && pairedPovCrop(char.frame)
+    ? partBottomLayers(dressed, char, original) : undefined;
+  const state = opened?.state ?? original;
+  const inner = layers(dressed, opened ?? char, state, options);
   const filterLayers = layerFilter(dressed, options, inner);
   const detail = said?.pov && !povShowsTrunk(char.frame) ? said : null;
   const rawAction = viewpointAction(char.action, detail);
@@ -215,7 +223,7 @@ export function viewpointMainTags(
   // it names what is there). Their own tags are read against it as anyone's are: no face, no posture.
   if ((said?.pov && !said.parts.size && !said.names.length) || (!said && old?.size === 0)) {
     const overlays = who === 'girl' ? acts.filter(tag => povCutaway(tag, said) !== tag) : [];
-    return joinTags('pov', ...overlays.map(tag => povCutaway(tag, said)));
+    return { tags: joinTags('pov', ...overlays.map(tag => povCutaway(tag, said))) };
   }
   const parts = new Set<FramePart>(said ? said.parts : ['hands', ...(old?.has('penis') || old?.has('bottoms') ? ['lower' as const] : [])]);
   const allowsGenitals = !said || (parts.has('lower') && (!said.only?.has('lower') || said.only.get('lower')?.has('genitals')));
@@ -265,10 +273,10 @@ export function viewpointMainTags(
   // ║ [여기부터] 절대 빼거나 약하게 바꾸지 말 것: 미성년으로 그려지는 시점 인물은 메인 프롬프트에서도 노출 태그를 뺀다 (underage.ts).
   // ╚══════════════════════════════════════════════════════════════════════════╝
   if (characterIsUnderage(stored, char, underageRules(options))) {
-    return withoutExposureTags(splitTagTokens(tags).filter(tag => !HAS_PENIS.test(tag)).join(', '));
+    return { tags: withoutExposureTags(splitTagTokens(tags).filter(tag => !HAS_PENIS.test(tag)).join(', ')) };
   }
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기까지] 위 코드는 절대 빼거나 약하게 바꾸지 말 것.
   // ╚══════════════════════════════════════════════════════════════════════════╝
-  return tags;
+  return { tags, wearOverride: opened ? inner.state : undefined };
 }
