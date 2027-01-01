@@ -10,7 +10,8 @@ export interface NvlPage {
   scroll: boolean;
   centered: boolean;
   motion: boolean;
-  rise: number;
+  back: boolean;
+  departing?: string;
   preview: boolean;
   future: ViewerScene[];
 }
@@ -72,11 +73,17 @@ export function nvlPage(scenes: ViewerScene[], at: number, frame: { width: numbe
   const current = lineHeight(scenes[at]!);
   const previous = shown[shown.length - 2];
   const future = centered && preview ? upcoming(scenes, at) : [];
-  const direction = from && from === future[0] ? -1 : 1;
-  const neighbor = direction < 0 ? future[0] : previous;
-  const rise = centered && motion && neighbor ? direction * Math.min(height / 2, (current + lineHeight(neighbor)) / 2 + size) : 0;
+  // Direction must not depend on whether unread previews are enabled.
+  let next = at + 1;
+  while (scenes[next]?.kind === 'cg') next++;
+  // Streaming can rebuild the scene objects between taps.
+  const wasCurrent = (scene?: ViewerScene) => !!from && scene?.id === from.id && scene.text === from.text;
+  const back = wasCurrent(scenes[next]);
+  const adjacent = from && (back || wasCurrent(previous));
+  const departing = centered && motion && adjacent && current <= height && lineHeight(from) <= height
+    ? words(from) : undefined;
   return { width, size, nameWidth, rows, plates: rows.filter(r => r.name).map(r => r.scene),
-    scroll: current > height, centered, motion, rise, preview: centered && preview, future };
+    scroll: current > height, centered, motion, back, departing, preview: centered && preview, future };
 }
 
 export function previewHtml(future: ViewerScene[], esc: (s: string) => string): string {
@@ -89,7 +96,7 @@ let segmenter: Intl.Segmenter | undefined;
 function lettering(text: string, duration: number, esc: (s: string) => string): string {
   if (!segmenter && typeof Intl.Segmenter === 'function') segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
   const chars = segmenter ? Array.from(segmenter.segment(text), part => part.segment) : Array.from(text);
-  const stride = Math.max(1, Math.ceil(chars.length / 64));
+  const stride = Math.max(1, Math.ceil(chars.length / 24));
   const last = Math.max(1, Math.floor((chars.length - 1) / stride));
   let html = '';
   for (let i = 0; i < chars.length; i += stride) {
@@ -106,16 +113,26 @@ export function pageHtml(page: NvlPage, fade: number, esc: (s: string) => string
   const lines = page.rows.map(({ name, text }, i) => {
     const current = i === page.rows.length - 1;
     const label = name ? `<span data-nvl-name="${++plate}" style="--c:${accent(name)}">${esc(name)}</span><span data-nvl-colon>:</span>` : '';
-    const glyphs = current && animate && fade > 0;
+    const glyphs = current && animate && !page.back && fade > 0;
     const body = glyphs ? lettering(text, fade, esc) : esc(text);
     return `<div data-nvl-row${current ? ' data-nvl-current' : ''}>${label}<div data-nvl-body${current ? (animate ? ' data-vn-text' : ` data-vn-text style="animation-duration:${fade}ms"`) : ''}>${body}</div></div>`;
   });
   const current = lines.pop()!;
   const history = lines.length ? `<div data-nvl-history>${lines.join('')}</div>` : '';
   const future = page.preview ? `<div data-nvl-future inert aria-hidden="true">${previewHtml(page.future, esc)}</div>` : '';
-  const layout = page.centered ? `<div data-nvl-center>${history}${current}${future}</div>` : history + current;
+  let layout = history + current;
+  if (page.centered) {
+    const content = `<div data-nvl-center>${history}${current}${future}</div>`;
+    // A pair spans both actual line heights plus the gap. Moving it by half
+    // its height plus half a gap aligns both centers, even with custom fonts.
+    if (animate && page.departing !== undefined) {
+      const spacer = `<div data-nvl-spacer aria-hidden="true" inert data-copy="${esc(page.departing)}"></div>`;
+      const pair = page.back ? content + spacer : spacer + content;
+      layout = `<div data-nvl-anchor data-copy="${esc(page.rows.at(-1)!.text)}"><div data-nvl-pair>${pair}</div></div>`;
+    } else layout = content;
+  }
   const columns = page.nameWidth ? `${page.nameWidth}px ${page.size * 1.25}px ` : '';
-  return `<div data-nvl-page${page.centered ? ' data-continuous' : ''}${page.rise < 0 ? ' data-reverse' : ''}${page.motion ? ' data-smooth' : ''}${animate ? ' data-advance' : ''} style="width:${page.width}px;font-size:${page.size}px;--vn-rise:${page.rise}px;--vn-step:${page.centered && fade ? fade : 460}ms;--vn-columns:${columns}minmax(0,1fr)">${layout}</div>`;
+  return `<div data-nvl-page${page.centered ? ' data-continuous' : ''}${page.back ? ' data-reverse' : ''}${page.motion ? ' data-smooth' : ''}${animate ? ' data-advance' : ''} style="width:${page.width}px;font-size:${page.size}px;--vn-step:${page.centered && fade ? fade : 460}ms;--vn-columns:${columns}minmax(0,1fr)">${layout}</div>`;
 }
 
 export const NVL_CSS = `
@@ -134,14 +151,25 @@ export const NVL_CSS = `
 [x-omni-vn] [data-nvl-future] [data-nvl-row]{opacity:var(--vn-preview-opacity)}
 [x-omni-vn] [data-nvl-page] [data-nvl-future] [data-nvl-body]{color:transparent;text-shadow:0 0 var(--vn-preview-radius) #aaa;user-select:none!important;-webkit-user-select:none!important}
 [x-omni-vn] :is([data-smooth],[data-continuous]) [data-nvl-history] [data-nvl-row]{opacity:.52}
-@keyframes vn-history-rise{from{transform:translateY(var(--vn-rise))}to{transform:none}}
+[x-omni-vn] :is([data-nvl-anchor],[data-nvl-spacer]){position:relative;display:grid;grid-template-columns:var(--vn-columns);pointer-events:none}
+[x-omni-vn] :is([data-nvl-anchor],[data-nvl-spacer])::before{content:attr(data-copy);grid-column:-2/-1;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;visibility:hidden}
+[x-omni-vn] [data-nvl-pair]{position:absolute;bottom:0;width:100%;pointer-events:auto;--vn-shift:calc(50% + .5em)}
+[x-omni-vn] [data-nvl-spacer]{margin-bottom:1em}
+[x-omni-vn] [data-reverse] [data-nvl-pair]{top:0;bottom:auto;--vn-shift:calc(-50% - .5em)}
+[x-omni-vn] [data-reverse] [data-nvl-spacer]{margin:1em 0 0;opacity:0}
+@keyframes vn-history-rise{from{transform:translateY(var(--vn-shift))}to{transform:none}}
+@keyframes vn-line-return{from{opacity:.52}to{opacity:1}}
+@keyframes vn-line-leave{from{opacity:1}to{opacity:0}}
 @keyframes vn-history-fade{from{opacity:1}to{opacity:.52}}
 @keyframes vn-line-enter{from{opacity:.05}to{opacity:1}}
 @media (prefers-reduced-motion:no-preference){
   [x-omni-vn] [data-advance]{--vn-motion:var(--vn-step) cubic-bezier(.28,.16,.26,1)}
-  [x-omni-vn] [data-advance] [data-nvl-center]>:is([data-nvl-history],[data-nvl-current],[data-nvl-future]){animation:vn-history-rise var(--vn-motion)}
+  [x-omni-vn] [data-nvl-pair]{animation:vn-history-rise var(--vn-motion)}
+  [x-omni-vn] [data-advance][data-reverse] [data-nvl-current]{animation:vn-line-return var(--vn-motion)}
+  [x-omni-vn] [data-reverse] [data-nvl-spacer]::before{visibility:visible}
+  [x-omni-vn] [data-reverse] [data-nvl-spacer]{animation:vn-line-leave var(--vn-motion)}
   [x-omni-vn] [data-advance]:not([data-reverse]) [data-nvl-history] [data-nvl-row]:last-child{animation:vn-history-fade var(--vn-motion)}
-  [x-omni-vn] [data-advance] [data-nvl-current]>:is([data-nvl-name],[data-nvl-colon]){animation:vn-line-enter var(--vn-motion)}
+  [x-omni-vn] [data-advance]:not([data-reverse]) [data-nvl-current]>:is([data-nvl-name],[data-nvl-colon]){animation:vn-line-enter var(--vn-motion)}
   [x-omni-vn] [data-advance] [data-nvl-current] [data-vn-text]{animation:none}
   [x-omni-vn] [data-advance] [data-vn-text]>span{animation:vn-line-enter .21s ease-out backwards}
 }
