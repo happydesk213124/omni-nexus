@@ -1696,7 +1696,7 @@ let page: NvlPage | undefined;
 function lineBox(scene: ViewerScene, end: boolean, pace: number, advance = false) {
   const prefs = viewerPrefs();
   page = prefs.nvl ? nvlPage(scenes, at, rect, TEXT_SCALE[prefs.textSize], prefs.nvlNames, resolveName,
-    !prefs.nvlPaged, prefs.nvlMotion, prefs.nvlPreview, page?.rows.at(-1)?.scene) : undefined;
+    !prefs.nvlPaged, prefs.nvlMotion, prefs.nvlPreview, page) : undefined;
   return boxHtml({ speaker: scene.kind === 'line' ? resolveName(scene.speaker) : '',
     costume: !page && scene.kind === 'line' ? costumeName(scene) : '', text: scene.text, narration: scene.kind !== 'line', end, pace, page, advance });
 }

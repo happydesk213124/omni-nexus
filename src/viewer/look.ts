@@ -644,7 +644,7 @@ export function boxHtml(input: { speaker: string; text: string; narration: boole
   const advance = input.advance === true && !!input.page?.motion;
   // Continuous NVL always arrives in one beat, even for a long sentence.
   const revealMs = !advance || !pace ? Math.round(FADE_MS * pace)
-    : input.page?.centered ? Math.round(300 + 120 * pace)
+    : input.page?.centered ? Math.round(380 + 120 * pace)
     : Math.round(300 + Math.min(1200, Math.max(160, shown.length * 18 * pace)));
   const readMs = Math.round(Math.min(shown.length * 20, 1800) * pace);
   const name = input.narration || !input.speaker ? '' : esc(input.speaker) + (input.costume ? `<span data-vn-costume> · ${esc(input.costume)}</span>` : '');

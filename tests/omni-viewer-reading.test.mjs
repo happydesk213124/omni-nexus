@@ -256,7 +256,9 @@ test('NVL moves lines without changing text size and finishes the lettering at t
       return [0, .5, 1].map(t => {
         for (const animation of animations) animation.currentTime = duration * t;
         return { y: row.getBoundingClientRect().y, widths: lines.map(line => line.getBoundingClientRect().width),
-          last: Number(getComputedStyle(text.lastElementChild).opacity) };
+          first: Number(getComputedStyle(text.firstElementChild).opacity),
+          last: Number(getComputedStyle(text.lastElementChild).opacity),
+          haze: Number(getComputedStyle(row.querySelector('[data-nvl-haze]') ?? row).opacity) };
       });
     });
     assert.ok(Math.abs(upcoming.y - start.y) < 1, JSON.stringify({ upcoming, start }));
@@ -265,6 +267,8 @@ test('NVL moves lines without changing text size and finishes the lettering at t
     for (const point of [start, middle, end]) {
       assert.deepEqual(point.widths, Array(3).fill(end.widths[1]));
     }
+    assert.ok(middle.first < .9 && middle.first > middle.last && middle.last > .1, JSON.stringify(middle));
+    assert.ok(start.haze === .15 && middle.haze > 0 && middle.haze < start.haze && end.haze === 0);
     assert.equal(end.last, 1);
     for (const preview of [true, false]) {
       await p.evaluate(nvlPreview => window.saveViewerPrefs({ nvlPreview }), preview);
@@ -274,15 +278,18 @@ test('NVL moves lines without changing text size and finishes the lettering at t
       const back = await p.locator('[data-nvl-current]').evaluate(row => {
         const animations = row.closest('[data-nvl-page]').getAnimations({ subtree: true });
         return [0, .5, 1].map(t => {
-          for (const a of animations) a.currentTime = a.effect.getTiming().duration * t;
-          return { y: row.getBoundingClientRect().y, opacity: Number(getComputedStyle(row).opacity),
-            letters: row.querySelectorAll('[data-vn-text] span').length };
+          const step = animations.find(a => a.animationName === 'vn-history-rise').effect.getTiming().duration;
+          for (const a of animations) a.currentTime = step * t;
+          const letters = [...row.querySelectorAll('[data-vn-text] span')];
+          return { y: row.getBoundingClientRect().y, letters: letters.map(el => Number(getComputedStyle(el).opacity)) };
         });
       });
       assert.ok(Math.abs(back[0].y - old.y) < 1, JSON.stringify({ old, back }));
       assert.ok(back[0].y < back[1].y && back[1].y < back[2].y);
-      assert.ok(back[0].opacity >= .5 && back[0].opacity < back[1].opacity && back[2].opacity === 1);
-      assert.equal(back[0].letters, 0);
+      assert.ok(back[0].letters.length > 1);
+      assert.ok(back[0].letters.every(alpha => alpha === .52));
+      assert.ok(back[1].letters[0] > back[1].letters.at(-1) && back[1].letters.at(-1) > .52);
+      assert.ok(back[2].letters.every(alpha => alpha === 1));
       if (preview) {
         await v.press('next'); await v.shows(/날씨/);
         await p.evaluate(() => document.querySelector('[data-nvl-page]').getAnimations({ subtree: true }).forEach(a => a.finish()));

@@ -11,6 +11,7 @@ export interface NvlPage {
   centered: boolean;
   motion: boolean;
   back: boolean;
+  entering: number;
   departing?: string;
   preview: boolean;
   future: ViewerScene[];
@@ -32,7 +33,7 @@ export function upcoming(scenes: ViewerScene[], at: number): ViewerScene[] {
 const breaks = new WeakMap<ViewerScene[], { key: string; first: number[]; used: number }>();
 export function nvlPage(scenes: ViewerScene[], at: number, frame: { width: number; height: number },
   scale: number, names: boolean, resolve: (name: string) => string,
-  centered: boolean, motion: boolean, preview: boolean, from?: ViewerScene): NvlPage {
+  centered: boolean, motion: boolean, preview: boolean, prior?: NvlPage): NvlPage {
   const size = Math.round(Math.min(22, Math.max(16, frame.width * .019)) * scale);
   const width = Math.max(1, Math.floor(Math.min(1080, frame.width - Math.max(68, frame.width * .15))));
   const nameWidth = names ? Math.round(Math.min(width * .26, size * 5)) : 0;
@@ -77,13 +78,17 @@ export function nvlPage(scenes: ViewerScene[], at: number, frame: { width: numbe
   let next = at + 1;
   while (scenes[next]?.kind === 'cg') next++;
   // Streaming can rebuild the scene objects between taps.
-  const wasCurrent = (scene?: ViewerScene) => !!from && scene?.id === from.id && scene.text === from.text;
-  const back = wasCurrent(scenes[next]);
-  const adjacent = from && (back || wasCurrent(previous));
+  const from = prior?.rows.at(-1)?.scene;
+  const same = (a?: ViewerScene, b?: ViewerScene) => !!a && a.id === b?.id && a.text === b.text;
+  const back = same(from, scenes[next]);
+  // On the way back only the newly uncovered prefix needs to fade in from zero.
+  const first = back ? shown.findIndex(scene => same(scene, prior?.rows[0]?.scene)) : 0;
+  const entering = first < 0 ? shown.length : first;
+  const adjacent = from && (back || same(from, previous));
   const departing = centered && motion && adjacent && current <= height && lineHeight(from) <= height
     ? words(from) : undefined;
   return { width, size, nameWidth, rows, plates: rows.filter(r => r.name).map(r => r.scene),
-    scroll: current > height, centered, motion, back, departing, preview: centered && preview, future };
+    scroll: current > height, centered, motion, back, entering, departing, preview: centered && preview, future };
 }
 
 export function previewHtml(future: ViewerScene[], esc: (s: string) => string): string {
@@ -100,7 +105,8 @@ function lettering(text: string, duration: number, esc: (s: string) => string): 
   const last = Math.max(1, Math.floor((chars.length - 1) / stride));
   let html = '';
   for (let i = 0; i < chars.length; i += stride) {
-    const delay = Math.round((duration - 210) * (i / stride) / last);
+    // Overlap most of the fade so the start and end of a sentence brighten together.
+    const delay = Math.round(duration * .24 * (i / stride) / last);
     html += `<span style="animation-delay:${delay}ms">${esc(chars.slice(i, i + stride).join(''))}</span>`;
   }
   return html;
@@ -113,9 +119,11 @@ export function pageHtml(page: NvlPage, fade: number, esc: (s: string) => string
   const lines = page.rows.map(({ name, text }, i) => {
     const current = i === page.rows.length - 1;
     const label = name ? `<span data-nvl-name="${++plate}" style="--c:${accent(name)}">${esc(name)}</span><span data-nvl-colon>:</span>` : '';
-    const glyphs = current && animate && !page.back && fade > 0;
+    const glyphs = current && animate && fade > 0;
+    const haze = glyphs && page.preview && !page.back && page.departing !== undefined
+      ? `<span data-nvl-haze aria-hidden="true" data-copy="${esc(text)}"></span>` : '';
     const body = glyphs ? lettering(text, fade, esc) : esc(text);
-    return `<div data-nvl-row${current ? ' data-nvl-current' : ''}>${label}<div data-nvl-body${current ? (animate ? ' data-vn-text' : ` data-vn-text style="animation-duration:${fade}ms"`) : ''}>${body}</div></div>`;
+    return `<div data-nvl-row${current ? ' data-nvl-current' : ''}${i < page.entering ? ' data-nvl-new' : ''}>${label}${haze}<div data-nvl-body${current ? (animate ? ' data-vn-text' : ` data-vn-text style="animation-duration:${fade}ms"`) : ''}>${body}</div></div>`;
   });
   const current = lines.pop()!;
   const history = lines.length ? `<div data-nvl-history>${lines.join('')}</div>` : '';
@@ -132,7 +140,7 @@ export function pageHtml(page: NvlPage, fade: number, esc: (s: string) => string
     } else layout = content;
   }
   const columns = page.nameWidth ? `${page.nameWidth}px ${page.size * 1.25}px ` : '';
-  return `<div data-nvl-page${page.centered ? ' data-continuous' : ''}${page.back ? ' data-reverse' : ''}${page.motion ? ' data-smooth' : ''}${animate ? ' data-advance' : ''} style="width:${page.width}px;font-size:${page.size}px;--vn-step:${page.centered && fade ? fade : 460}ms;--vn-columns:${columns}minmax(0,1fr)">${layout}</div>`;
+  return `<div data-nvl-page${page.centered ? ' data-continuous' : ''}${page.back ? ' data-reverse' : ''}${page.motion ? ' data-smooth' : ''}${animate ? ' data-advance' : ''} style="width:${page.width}px;font-size:${page.size}px;--vn-step:${page.centered && fade ? fade : 460}ms;--vn-letter:${Math.floor(fade * .76)}ms;--vn-columns:${columns}minmax(0,1fr)">${layout}</div>`;
 }
 
 export const NVL_CSS = `
@@ -158,20 +166,26 @@ export const NVL_CSS = `
 [x-omni-vn] [data-reverse] [data-nvl-pair]{top:0;bottom:auto;--vn-shift:calc(-50% - .5em)}
 [x-omni-vn] [data-reverse] [data-nvl-spacer]{margin:1em 0 0;opacity:0}
 @keyframes vn-history-rise{from{transform:translateY(var(--vn-shift))}to{transform:none}}
-@keyframes vn-line-return{from{opacity:.52}to{opacity:1}}
+[x-omni-vn] [data-nvl-current]:has([data-nvl-haze]){position:relative}
+[x-omni-vn] [data-nvl-haze]{grid-column:-2/-1;position:absolute;inset:0;pointer-events:none;opacity:0;color:transparent;text-shadow:0 0 var(--vn-preview-radius) #aaa;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere}
+[x-omni-vn] [data-nvl-haze]::before{content:attr(data-copy)}
+@keyframes vn-preview-clear{from{opacity:var(--vn-preview-opacity)}to{opacity:0}}
+@keyframes vn-history-enter{from{opacity:0}to{opacity:.52}}
 @keyframes vn-line-leave{from{opacity:1}to{opacity:0}}
 @keyframes vn-history-fade{from{opacity:1}to{opacity:.52}}
-@keyframes vn-line-enter{from{opacity:.05}to{opacity:1}}
+@keyframes vn-line-enter{from{opacity:var(--vn-start,0)}to{opacity:1}}
 @media (prefers-reduced-motion:no-preference){
-  [x-omni-vn] [data-advance]{--vn-motion:var(--vn-step) cubic-bezier(.28,.16,.26,1)}
+  [x-omni-vn] [data-advance]{--vn-motion:var(--vn-step) cubic-bezier(.36,0,.32,1);--vn-fade:var(--vn-step) ease-in-out}
   [x-omni-vn] [data-nvl-pair]{animation:vn-history-rise var(--vn-motion)}
-  [x-omni-vn] [data-advance][data-reverse] [data-nvl-current]{animation:vn-line-return var(--vn-motion)}
+  [x-omni-vn] [data-advance][data-reverse] [data-nvl-current]:not([data-nvl-new]){--vn-start:.52}
+  [x-omni-vn] [data-advance] [data-nvl-history] [data-nvl-new]{animation:vn-history-enter var(--vn-fade)}
+  [x-omni-vn] [data-advance] [data-nvl-haze]{animation:vn-preview-clear var(--vn-fade)}
   [x-omni-vn] [data-reverse] [data-nvl-spacer]::before{visibility:visible}
-  [x-omni-vn] [data-reverse] [data-nvl-spacer]{animation:vn-line-leave var(--vn-motion)}
-  [x-omni-vn] [data-advance]:not([data-reverse]) [data-nvl-history] [data-nvl-row]:last-child{animation:vn-history-fade var(--vn-motion)}
-  [x-omni-vn] [data-advance]:not([data-reverse]) [data-nvl-current]>:is([data-nvl-name],[data-nvl-colon]){animation:vn-line-enter var(--vn-motion)}
+  [x-omni-vn] [data-reverse] [data-nvl-spacer]{animation:vn-line-leave var(--vn-fade)}
+  [x-omni-vn] [data-advance]:not([data-reverse]) [data-nvl-history] [data-nvl-row]:last-child{animation:vn-history-fade var(--vn-fade)}
+  [x-omni-vn] [data-advance] [data-nvl-current]>:is([data-nvl-name],[data-nvl-colon]){animation:vn-line-enter var(--vn-fade)}
   [x-omni-vn] [data-advance] [data-nvl-current] [data-vn-text]{animation:none}
-  [x-omni-vn] [data-advance] [data-vn-text]>span{animation:vn-line-enter .21s ease-out backwards}
+  [x-omni-vn] [data-advance] [data-vn-text]>span{animation:vn-line-enter var(--vn-letter) ease-in-out backwards}
 }
 [x-omni-vn] [data-nvl-name]{color:color-mix(in srgb,var(--c) 75%,white);font-weight:700;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;border-radius:5px;padding:0 .15em}
 [x-omni-vn] [data-nvl-colon]{text-align:center}
