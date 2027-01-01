@@ -172,6 +172,7 @@ test('settings practice stays in the shadow UI and never runs a real action',asy
     }
     await page.evaluate(()=>{api.V.tint='violet';api.V.theme='dark';api.go('manage');});
     const storage=loc('[data-id="stoRoster"]');
+    assert.equal(await storage.locator('.seg button').first().innerText(),'로어북');
     assert.equal(await storage.locator('.say').isVisible(),false);
     await loc('[data-hint="stoRoster"]').click();
     assert.doesNotMatch(await storage.innerText(),/좋은 점|아쉬운 점/);
@@ -196,6 +197,20 @@ test('settings practice stays in the shadow UI and never runs a real action',asy
     assert.equal(await loc('[data-found="stoRoster"] mark').innerText(),'캐릭터 정보');
     await loc('[data-found="stoRoster"]').click();
     assert.ok(await storage.isVisible());
+    await page.evaluate(()=>{api.V.qsImage=true;api.go('setup');});
+    assert.ok(await loc('[data-id="qsNaiVer"] .under').isVisible());
+    await page.evaluate(()=>{api.V.stoPic='inlay';api.V.drawEffort='medium';api.go('draw');});
+    const quality=page.locator('#page section').filter({has:page.locator('[data-id="drawNaiVer"]')});
+    await quality.locator('button.adv').click();
+    assert.doesNotMatch(await quality.innerText(),/14스텝|스타일 1순위|자동으로 WebP|메타데이터 보존/);
+    await loc('[data-hint="drawEffort"]').click();
+    assert.match(await quality.innerText(),/14스텝/);
+    assert.equal(await quality.locator('.say:visible').count(),1);
+    await loc('#top [data-sw="showSay"]').click();
+    assert.match(await quality.innerText(),/메타데이터 보존/);
+    await loc('#top [data-sw="showSay"]').click();
+    await loc('#q').fill('14스텝');
+    assert.equal(await loc('[data-found="drawEffort"] mark').innerText(),'14스텝');
     for (const [backend,url,promoted] of [['comfy','',true],['nightmare','',true],['nai','https://custom.example',true],['nai','https://image.NovelAI.net',false]]) {
       await page.evaluate(([backend,url])=>{
         const set=(key,v)=>{api.V[Object.values(api.R).find(r=>r.key===key).id]=v;};

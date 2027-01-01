@@ -1309,7 +1309,7 @@ AREAS.draw = { name: '그림', sections: [
     { n: '🆙 버튼이 하는 일', k: 'sel', v: 'p', o: [['p', 'PNG 원본 받기'], ['u', 'Anlas로 키우기'], ['b', '둘 다']], old: '🆙 버튼 방식' },
     { n: '그림 정보 같이 저장', k: 'sw', v: true, old: 'WebP 메타데이터 쓰기',
       detail: 'Comfy 공방 · ComfyUI · Nightmare에서 특히 권장해요. 그림 정보를 저장하면 나중에 태그를 확인하고 다시 그릴 때 쓸 수 있어요.\n\n인레이에 저장할 때는 NovelAI를 포함해 옴니가 그림의 투명도에 태그를 넣고, PNG에 태그와 인물·의상·생성 시각을 기록해요. Risu에서 WebP로 바꿀 때는 메타데이터 보존도 켜 주세요.\n\n봇 에셋에 NovelAI 그림을 저장할 때는 WebP에만 옴니 정보를 추가해요. PNG 원본은 그대로 둬요.',
-      underIf: ['stoPic', ['inlay'], 'WebP로 저장할 땐 Risu의 메타데이터 보존도 켜 주세요.'] },
+      underIf: ['stoPic', ['inlay'], 'Comfy 공방 · ComfyUI · Nightmare에 권장해요. WebP는 Risu의 메타데이터 보존도 켜 주세요.'] },
     { n: '채팅에 남길 땐 PNG', k: 'sw', v: false, old: '박제는 PNG 원본', underIf: IN_INLAY },
     { n: '무손실 WebP', note: 'ComfyUI', k: 'sw', v: false, old: 'WebP 무손실' },
   ] },
@@ -1331,7 +1331,7 @@ AREAS.chars = { name: '캐릭터',
   sections: [
     { t: '캐릭터 공통', rows: [
       { n: '내 시점으로 그리기', k: 'sw', v: false, old: 'POV' },
-      { n: '저장하는 곳', k: 'seg', v: 'lore', o: [['lore', '봇 로어북'], ['plug', '플러그인']], old: '캐릭터 목록 저장 위치' } ] },
+      { n: '저장하는 곳', k: 'seg', v: 'lore', o: [['lore', '로어북'], ['plug', '플러그인']], old: '캐릭터 목록 저장 위치' } ] },
   ] };
 
 AREAS.gallery = { name: '갤러리',
@@ -2255,7 +2255,7 @@ AREAS.backup.sections[1].t = '백업 · 골라서';
    인레이 저장소는 플러그인에게 열린 Risu에서만 된다 (PocketRisu 1.19부터): 안 되는 곳에서는 그 줄이 말해 준다 (stoCan) */
 const INLAY_NEEDS = ' 인레이 저장소는 플러그인에게 열어 준 Risu에서만 돼요 (지금은 PocketRisu 1.19부터). 안 되는 Risu에서는 골라도 봇 에셋에 저장해요.';
 const STORE_ROWS = {
-  roster: { n: '캐릭터 정보 · 목소리 배정', k: 'seg', v: 'lorebook', wide: true, o: [['lorebook', '봇 로어북'], ['plugin', '플러그인 저장소']],
+  roster: { n: '캐릭터 정보 · 목소리 배정', k: 'seg', v: 'lorebook', wide: true, o: [['lorebook', '로어북'], ['plugin', '플러그인 저장소']],
     say: 'Omni가 봇마다 기억하는 캐릭터 목록(이름 · 외형 · 코스튬), 전역 캐릭터, 캐릭터마다 정해 둔 목소리를 어디에 둘지예요. 플러그인 저장소로 바꾸면 로어북은 그대로 두고 복사하고, 봇 로어북으로 되돌리면 플러그인 저장소 것을 로어북에 쓰고 지워요.',
     unders: {
       lorebook: '좋은 점: 봇 안에 있어서 봇 파일만 내보내거나 넘겨도 같이 가요.\n아쉬운 점: 새 인물이 나오거나 목소리가 정해질 때마다 봇 전체(모든 채팅 포함)를 다시 저장해요. 봇을 열 때마다 로어북을 통째로 읽어서 캐릭터가 많으면 느려져요.',
@@ -2660,7 +2660,7 @@ for (const [key, def] of Object.entries(SHEETS)) if (key.startsWith('menu:')) {
 /* 갤러리 ⋯ 「크게 보기」(1버전의 보통 / 크게 썸네일): 2.0의 타일은 한 크기라 할 일이 없는 줄이었다. 그림 하나를 크게 보는 건 선택 줄에 있다 */
 SHEETS['menu:갤러리'].sections[0].rows = SHEETS['menu:갤러리'].sections[0].rows.filter(row => row.n !== '크게 보기');
 /* 캐릭터 목록을 두는 곳: 봇 로어북 / 플러그인 저장소. 바꾸면 모든 봇의 목록을 한 번 옮긴다 */
-for (const sec of SHEETS['menu:캐릭터'].sections) for (const row of sec.rows) if (row.n === '저장하는 곳') Object.assign(row, { id: 'rosterStore', v: 'lorebook', o: [['lorebook', '봇 로어북'], ['plugin', '플러그인']] });
+for (const sec of SHEETS['menu:캐릭터'].sections) for (const row of sec.rows) if (row.n === '저장하는 곳') Object.assign(row, { id: 'rosterStore', v: 'lorebook', o: [['lorebook', '로어북'], ['plugin', '플러그인']] });
 /* 저장하는 곳 바로 아래: 안 쓰는 기억 정리 (관리 › 백업의 「안 쓰는 캐릭터 기억」과 같은 시트). 옮긴 뒤 남은 옛 사본도 여기서 지운다 */
 for (const sec of SHEETS['menu:캐릭터'].sections) { const at = sec.rows.findIndex(row => row.id === 'rosterStore'); if (at >= 0) sec.rows.splice(at + 1, 0, { id: 'rosterClean', n: '안 쓰는 기억 정리', k: 'nav', note: '정리', open: 'orphans', old: '고아 메모리 정리', say: '플러그인 저장소에서 주인이 없어진 것(없어진 봇의 캐릭터 · 폴더, 없어진 인물의 그림 기록)만 한 번에 지워요. 봇 로어북은 건드리지 않아요. 지우기 전에 봇이 정말 없어졌는지 다시 확인해요.' }); }
 /* 소리 › 효과음 표시 모양: 소리 낱말을 감싸는 앞뒤 글자 (§쾅§). 글에 이 모양으로 적힌 낱말이 효과음으로 읽힌다 */
@@ -4064,6 +4064,14 @@ const helpTarget = (row, brief) => !practice && !V.showSay && brief && row.n && 
   : !practice && guide && V.showSay && row?.n && row.k !== 'info'
   ? ` data-say="${row.id}" role="button" tabindex="0" aria-haspopup="dialog"` : '';
 const sayOf = row => practice ? "" : row.say ?? SAY[row.n] ?? INFO[row.info]?.sayFor?.(String(V[row.id])) ?? INFO[row.info]?.say ?? guide?.hint(row) ?? '';
+// Quick setup keeps the current choice's explanation and key check results visible.
+// Other settings use the same title tap / ? reveal as ordinary help text.
+function rowHelp(row) {
+  const note = (row.underIf && row.underIf[1].includes(String(V[row.underIf[0]])) ? row.underIf[2] : null)
+    ?? row.unders?.[String(V[row.id])] ?? row.under;
+  if (!note || row.id.startsWith('qs') || row.tone || !row.n) return { say: sayOf(row), under: note };
+  return { say: practice ? '' : esc(note), under: '', keepWidth: row.k !== 'sw' };
+}
 /* A choice with 직접 입력 (`free`): typed when 직접 입력 was just picked, or the value is none of the choices. */
 const FREE_PICK = '__free__', FREE = new Set();
 const typedOf = row => !!row.free && (FREE.has(row.id) || (String(V[row.id] ?? '') !== '' && !row.o.some(([val]) => String(V[row.id]) === val)));
@@ -4236,7 +4244,7 @@ function boxCell(row, inRow = false) {
     + `${boxControl(row)}</${tag}>`;
 }
 function boxHtml(row) {
-  const say = sayOf(row), under = row.unders?.[String(V[row.id])] ?? row.under;
+  const { say, under } = rowHelp(row);
   const cell = boxCell(row, true);
   return `<div class="row tbrow${lockOf(row)}" data-id="${row.id}">${cell}${say ? `<span class="say">${say}</span>` : ''}${under ? `<p class="under ${row.tone || ''}">${esc(under)}</p>` : ''}</div>`;
 }
@@ -4254,12 +4262,10 @@ function rowHtml(row) {
   if (row.k === 'chips') return chipsHtml(row);
   if (row.k === 'sent') return sentHtml(row);
   if (row.k === 'group') return groupHtml(row);
-  const v = V[row.id], say = sayOf(row);
-  // underIf [flag, values, text]: said in place of the row's own line while that flag holds (a setting another one makes idle).
-  const under = (row.underIf && row.underIf[1].includes(String(V[row.underIf[0]])) ? row.underIf[2] : null) ?? row.unders?.[String(v)] ?? row.under;
+  const v = V[row.id], { say, under, keepWidth } = rowHelp(row);
   // A switch keeps its place at the end of its line; its line under it goes the whole width below (not a column).
   const swUnder = row.k === 'sw' && !!under && !row.wide;
-  const wide = !row.storePlace && ((!!under && !swUnder) || !!row.wide || row.k === 'area' || row.k === 'pick' || row.k === 'togs' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 14) || (row.k === 'btn' && row.o.length > 2 && !row.inline));
+  const wide = !row.storePlace && (keepWidth || (!!under && !swUnder) || !!row.wide || row.k === 'area' || row.k === 'pick' || row.k === 'togs' || (row.k === 'seg' && (row.n + row.o.map(o => o[1]).join('')).length > 14) || (row.k === 'btn' && row.o.length > 2 && !row.inline));
   const tap = row.k !== 'nav' ? '' : row.go ? ` tap" data-go="${row.go}` : ` tap" data-open="${row.open || ''}" data-arg="${esc(row.arg ?? row.n)}`;
   const kidsOn = row.kids && (row.on ? row.on.includes(String(v)) : (v && v !== '0'));
   return `<div class="row${row.storePlace ? ' store-place' : wide ? ' col' : ''}${swUnder ? ' swunder' : ''}${row.sub ? ' subrow' : ''}${row.pair ? ' paired' : ''}${row.fill ? ' fill' : ''}${lockOf(row)}${tap}" data-id="${row.id}"><div class="name${row.n ? '' : ' blank'}"${helpTarget(row, say)}><span>${row.n}</span>${row.helpSheet ? `<button type="button" class="mode-help" data-open="${row.helpSheet}" aria-label="기본과 Lite 비교"><span>?</span></button>` : ''}${row.note && row.k !== 'nav' ? `<em>${row.note}</em>` : ''}${say ? `<span class="say">${say}</span>` : ''}${row.old ? `<span class="old">예전: ${esc(row.old)}</span>` : ''}${needOf(row) ? `<span class="old">붙일 때: ${needOf(row)}</span>` : ''}</div>${row.headActs ? `<div class="headacts">${row.headActs.map(([label]) => `<button class="btn sm" data-act="${esc(label)}">${esc(label)}</button>`).join('')}</div>` : ''}${row.pair ? `<label class="pairsw">${row.pair.n.split(' ').slice(-2).join(' ')}${sw(row.pair.id, V[row.pair.id])}</label>` : ''}<div class="ctl">${control(row)}</div>${under ? `<p class="under ${row.tone || ''}">${esc(under)}</p>` : ''}</div>`
@@ -4878,7 +4884,8 @@ document.addEventListener('click', event => {
         toast('기본값으로 되돌렸어요');
         return true;
       }};
-      guide.open(active, guideTab(), active.detail || sayOf(active), adjustable ? V[active.id] : '', INFO[active.info], el, reset);
+      const help = active.detail || sayOf(active) || active.unders?.[String(V[active.id])] || active.under;
+      guide.open(active, guideTab(), help, adjustable ? V[active.id] : '', INFO[active.info], el, reset);
       return;
     }
   }

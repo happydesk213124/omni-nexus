@@ -172,7 +172,7 @@ function changes(v: QuickView, R: Record<string, ShellRow> = {}): Array<{ label:
     // A choice is said as its button says it; a switch as 켬 / 끔 (the line's own words).
     const answer = typeof row.key === 'string' ? String(answers[row.key.slice(3)]) : '', picked = row.o?.find(([value]) => value === answer)?.[1];
     return { label: row.n || line.label, value: picked || line.value };
-  }).concat(roster !== rosterOpened ? [{ label: '캐릭터 정보 · 목소리 배정 저장하는 곳', value: roster === 'plugin' ? '플러그인 저장소' : '봇 로어북' }] : [])
+  }).concat(roster !== rosterOpened ? [{ label: '캐릭터 정보 · 목소리 배정 저장하는 곳', value: roster === 'plugin' ? '플러그인 저장소' : '로어북' }] : [])
     .concat(picture !== pictureOpened ? [{ label: '채팅 그림 저장하는 곳', value: picture === 'inlay' ? '인레이 저장소' : '봇 에셋' }] : [])
     .concat(sprite !== spriteOpened ? [{ label: '표정 · 배경 그림 저장하는 곳', value: sprite === 'inlay' ? '인레이 저장소' : '봇 에셋' }] : [])
     .concat(note !== noteOpened ? [{ label: '이 채팅 노트 · 캐릭터 노트 저장하는 곳', value: note === 'plugin' ? '플러그인 저장소' : '로어북' }] : []);

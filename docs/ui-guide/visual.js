@@ -227,7 +227,7 @@ function omniVisual(row, value, esc) {
   const input={'로어북':'노을이 유명한 해변','캐릭터 설명':'린 · 붉은 머리','내 페르소나':'나 · 검은 머리','에셋 정보 참고':'smile, red hair'};
   if (Object.hasOwn(input,n)) return scene(tags(maybe(input[n]),pill('대화 · 해 질 무렵'))+duo(),on?'태그를 쓸 때 함께 참고해요.':'이 정보는 따로 보내지 않아요.');
   if (n==='로어북 추가 태그') return scene(duo()+tags(maybe('red hair',i<2),maybe('ocean',i===1),pill('sunset')));
-  if (n==='저장하는 곳'&&/캐릭터|roster/.test(row.tab+' '+key)) return scene(solo()+tags(pill('린 · 외형'),mark(i===0?'봇 로어북':'플러그인 저장소')));
+  if (n==='저장하는 곳'&&/캐릭터|roster/.test(row.tab+' '+key)) return scene(solo()+tags(pill('린 · 외형'),mark(i===0?'로어북':'플러그인 저장소')));
   if (['머리 색','머리 모양','눈','얼굴','외형 태그 전부','다르게 부르는 이름','쓰는 곳'].includes(n)) {
     const data={'머리 색':'red hair','머리 모양':'long hair','눈':'brown eyes','얼굴':'blush','외형 태그 전부':'red hair, long hair, blush','다르게 부르는 이름':'린 · Rin','쓰는 곳':label};
     return scene(solo()+tags(pill('린'),mark(data[n])));
