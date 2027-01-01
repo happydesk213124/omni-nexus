@@ -6,6 +6,7 @@ import { psGet, psSet } from './device-store';
  * 감정 에셋 share them.
  */
 export const VIEWER_PREFS_KEY = 'omniviewer.data';
+export type ViewerFont = 'risu' | 'serif' | 'sans' | 'custom';
 export type ViewerSpeed = 'instant' | 'fast' | 'normal' | 'slow';
 export type ViewerTextSize = 'small' | 'normal' | 'large' | 'xlarge';
 /** How a reply that says no place gets one: JEV or embedding (자동: whichever has a key), or none (the chat's last place). */
@@ -30,6 +31,7 @@ const BG_PICKS: readonly ViewerBgPick[] = ['auto', 'jev', 'embedding', 'off'];
  */
 export interface ViewerPrefs {
   nvl: boolean; nvlNames: boolean; showCast: boolean;
+  nvlPaged: boolean; nvlMotion: boolean; textFont: ViewerFont; fontName: string;
   bgBlur: number; auto: boolean; voice: boolean; sfx: boolean; sfxText: boolean; skipWords: string; speed: ViewerSpeed; textSize: ViewerTextSize; placeModule: boolean; bgPick: ViewerBgPick; breathe: boolean; bounce: boolean; outline: ViewerOutline; stageReach: number; revealBase64: boolean; cgSize: CgSize; floatResume: boolean; floatCenter: boolean; menuResume: boolean; menuCenter: boolean; elements: boolean; backTile: boolean; backX: number; backY: number
 }
 export type CgSize = 1 | 2 | 3 | 4;
@@ -53,6 +55,9 @@ function normalize(raw: unknown): ViewerPrefs {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof ViewerPrefs, unknown>>;
   return {
     nvl: r.nvl === true, nvlNames: r.nvlNames !== false, showCast: r.showCast !== false,
+    nvlPaged: r.nvlPaged !== false, nvlMotion: r.nvlMotion === true,
+    textFont: r.textFont === 'serif' || r.textFont === 'sans' || r.textFont === 'custom' ? r.textFont : 'risu',
+    fontName: typeof r.fontName === 'string' ? r.fontName.slice(0, 100) : '',
     bgBlur: typeof r.bgBlur === 'number' && BG_BLURS.includes(r.bgBlur) ? r.bgBlur : 3,
     auto: r.auto === true, voice: r.voice !== false, sfx: r.sfx !== false, sfxText: r.sfxText !== false,
     skipWords: typeof r.skipWords === 'string' ? r.skipWords.slice(0, 2000) : '',
@@ -74,18 +79,19 @@ function normalize(raw: unknown): ViewerPrefs {
 }
 export const viewerDefaults = () => normalize(null);
 let prefs = viewerDefaults();
-const listeners = new Set<() => void>();
+const listeners = new Set<(previous: ViewerPrefs) => void>();
 export const viewerPrefs = (): ViewerPrefs => prefs;
 export async function loadViewerPrefs(): Promise<ViewerPrefs> {
   prefs = normalize(await psGet(VIEWER_PREFS_KEY).catch(() => null));
   return prefs;
 }
 export async function saveViewerPrefs(patch: Partial<ViewerPrefs>): Promise<void> {
+  const previous = prefs;
   prefs = normalize({ ...prefs, ...patch });
-  for (const listener of listeners) listener();
+  for (const listener of listeners) listener(previous);
   await psSet(VIEWER_PREFS_KEY, prefs).catch(() => {});
 }
-export function subscribeViewerPrefs(listener: () => void): () => void { listeners.add(listener); return () => listeners.delete(listener); }
+export function subscribeViewerPrefs(listener: (previous: ViewerPrefs) => void): () => void { listeners.add(listener); return () => listeners.delete(listener); }
 /** The leave-out words: split at commas (or new lines), trimmed, no empties, no repeats. */
 export function skipWordList(text: string): string[] {
   return [...new Set(String(text || '').split(/[,\n，、]/).map(word => word.trim()).filter(Boolean))].slice(0, 100);

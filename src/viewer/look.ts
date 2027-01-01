@@ -1,3 +1,4 @@
+import type { ViewerFont } from '../storage/viewer-prefs';
 import { NVL_CSS, nvlCss, pageHtml, type NvlPage } from './nvl';
 import { silhouette } from '../domain/emotion/silhouette';
 /**
@@ -19,6 +20,16 @@ export function accentOf(name: string): string {
 // A line fades in whole, this long at the plainest speed: one animation, where letter by letter was one per letter.
 const FADE_MS = 240;
 const SERIF = '"Gowun Batang","Nanum Myeongjo","Noto Serif KR","Noto Serif CJK KR",serif';
+const DIALOGUE = `var(--vn-type,var(--risu-font-family,${SERIF}))`;
+// Accept one local family, never a CSS declaration or a font URL.
+function readingFont(font?: ViewerFont, name = ''): string {
+  const family = name.trim();
+  if (font === 'serif') return SERIF;
+  if (font === 'sans') return 'system-ui,"Apple SD Gothic Neo","Noto Sans KR",sans-serif';
+  if (font === 'custom' && /^[\p{L}\p{M}\p{N} ._()-]{1,100}$/u.test(family))
+    return `"${family}",var(--risu-font-family,${SERIF})`;
+  return '';
+}
 export const STATIC_CSS = `
 [x-omni-vn]{position:fixed;z-index:45;isolation:isolate;overflow:hidden;color:#f4f1ea;font:14px/1.5 system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;user-select:none;-webkit-user-select:none;touch-action:manipulation;
   background:radial-gradient(120% 90% at 50% 0%,color-mix(in srgb,var(--gold) 20%,#15120d) 0%,#100f0d 48%,#07070a 100%);--gold:#e8b84f;--line:color-mix(in srgb,var(--gold) 38%,transparent)}
@@ -96,12 +107,12 @@ export const STATIC_CSS = `
 [x-omni-vn] [data-vn-box]::before{content:"";position:absolute;left:14px;right:14px;top:8px;height:1px;background:linear-gradient(90deg,transparent,var(--line),transparent)}
 /* "3 / 12" rides the box's top edge; the scene's style text writes it, costing no call of its own. */
 [x-omni-vn] [data-vn-box]::after{content:none;position:absolute;top:-10px;right:14px;padding:0 9px;border-radius:9px;font:10px/18px system-ui,sans-serif;letter-spacing:.08em;color:#bdb3c9;background:#0d0b16;border:1px solid var(--line);pointer-events:none}
-[x-omni-vn] [data-vn-name]{position:absolute;left:16px;top:-15px;max-width:62%;padding:4px 16px 5px;border-radius:10px 10px 10px 2px;font:700 15px/1.3 ${SERIF};color:#fff;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+[x-omni-vn] [data-vn-name]{position:absolute;left:16px;top:-15px;max-width:62%;padding:4px 16px 5px;border-radius:10px 10px 10px 2px;font:700 15px/1.3 ${DIALOGUE};color:#fff;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   background:linear-gradient(135deg,var(--c,#7c5cf5),color-mix(in srgb,var(--c,#7c5cf5) 55%,#100c1c));box-shadow:0 4px 14px -4px var(--c,#7c5cf5)}
 [x-omni-vn] [x-vn-selected="1"] [data-vn-name]{outline:2px solid #ff995d;outline-offset:2px}
 [x-omni-vn] [data-vn-name]:empty{display:none}
 [x-omni-vn] [data-vn-costume]{font-size:.82em;font-weight:400;opacity:.85}
-[x-omni-vn] [data-vn-text]{flex:1 1 auto;min-height:0;overflow:auto;font:16.5px/1.78 ${SERIF};word-break:keep-all;overflow-wrap:anywhere;white-space:pre-wrap;scrollbar-width:thin;scrollbar-color:rgba(227,194,122,.3) transparent;animation:vn-fade .24s ease}
+[x-omni-vn] [data-vn-text]{flex:1 1 auto;min-height:0;overflow:auto;font:16.5px/1.78 ${DIALOGUE};word-break:keep-all;overflow-wrap:anywhere;white-space:pre-wrap;scrollbar-width:thin;scrollbar-color:rgba(227,194,122,.3) transparent;animation:vn-fade .24s ease}
 [x-omni-vn] [data-vn-text][data-narr]{color:#cfc8dc}
 /* The line and 기록's lines can be selected, to copy: a drag on the line selects (a phone: a long press); a tap still goes on. */
 [x-omni-vn] [data-vn-text],[x-omni-vn] [data-vn-log] p{user-select:text!important;-webkit-user-select:text!important;-webkit-touch-callout:default}
@@ -121,7 +132,9 @@ export const STATIC_CSS = `
 [x-omni-vn] [data-vn-act="nvlnames"],[x-omni-vn] [data-vn-slash],[x-omni-vn] [data-vn-act="narr"] svg{display:none}
 [x-omni-vn] [data-vn-act="first"]{margin-left:auto}
 ${NVL_CSS}
-[x-omni-vn] [data-nvl-page]{font-family:${SERIF}}
+/* Risu assigns its own family to every element, including children of the reading surfaces. */
+[x-omni-vn] [data-nvl-page]{font-family:${DIALOGUE}}
+[x-omni-vn] [data-nvl-page] *,[x-omni-vn] [data-vn-log] :is(p,b,span),[x-omni-vn] [data-vn-name] span{font-family:inherit}
 /* 배속: the voice's speeds (TTS 설정's list, as the floating TTS viewer's 1× opens them), over the menu while open. */
 [x-omni-vn] [data-vn-rates]{display:none;position:absolute;left:50%;bottom:58px;translate:-50% 0;z-index:6;width:max-content;max-width:calc(100% - 24px);flex-wrap:wrap;justify-content:center;gap:4px;padding:8px;border-radius:12px;background:rgba(10,9,17,.95);border:1px solid var(--line);box-shadow:0 8px 26px rgba(0,0,0,.5)}
 [x-omni-vn] [data-vn-rates] button{height:30px;min-width:46px;padding:0 9px;font-size:12px}
@@ -263,7 +276,7 @@ ${NVL_CSS}
 /* Only the replies around the one on stage are listed: the rest come by these, a few at a time. */
 [x-omni-vn] [data-vn-msg][data-more]{text-align:center;font-size:12px;color:var(--gold);border-style:dashed;background:transparent}
 [x-omni-vn] [data-vn-msgs]:empty::before{content:"";align-self:center;width:18px;height:18px;margin:10px;border-radius:50%;border:2px solid rgba(227,194,122,.25);border-top-color:var(--gold);animation:vn-spin .8s linear infinite}
-[x-omni-vn] [data-vn-log]{display:none;position:absolute;inset:56px 12px 54px;overflow:auto;padding:16px 16px 24px;border-radius:16px;z-index:5;background:rgba(10,9,17,.96);border:1px solid var(--line);font:14px/1.7 ${SERIF}}
+[x-omni-vn] [data-vn-log]{display:none;position:absolute;inset:56px 12px 54px;overflow:auto;padding:16px 16px 24px;border-radius:16px;z-index:5;background:rgba(10,9,17,.96);border:1px solid var(--line);font:14px/1.7 ${DIALOGUE}}
 [x-omni-vn] [data-vn-log] p{margin:0 0 6px;padding:6px 8px;border-radius:8px;cursor:pointer;transition:background .15s}
 [x-omni-vn] [data-vn-log]{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 [x-omni-vn] [data-vn-log] b{color:var(--gold);margin-right:6px}
@@ -404,6 +417,8 @@ export interface StageState {
   cgSize?: number;
   /** 전체화면: the line's box and every button but the arrows (and 전체화면, to come back) gone, the stage left bare. */
   bare?: boolean;
+  textFont?: ViewerFont;
+  fontName?: string;
   nvl?: boolean;
   nvlNames?: boolean;
   selectedName?: number;
@@ -545,7 +560,9 @@ export function stageCss(s: StageState): string {
   const dim = (act: string, on: boolean | undefined) => on ? '' : `[x-omni-vn] [data-vn-act="${act}"]{opacity:.3}`;
   // Big (coming in, or shown again): its bar, and its cast over the bar.
   const big = !!s.cg && !inPlace && (s.cgView === 'show' || s.cgView === 'open'), chipped = big && !!s.chips?.length;
+  const font = readingFont(s.textFont, s.fontName);
   return [
+    font ? `[x-omni-vn]{--vn-type:${font}}` : '',
     ...rules,
     // As specific as the rule that hides every background (`div[x-vn-bg]`), and after it: without the element
     // it lost, and a background drawn and sent stayed hidden.
@@ -582,6 +599,7 @@ export function stageCss(s: StageState): string {
     // Its word stays written while it slides down: only whether it is up changes when the effect stops.
     s.sfxNote ? `[x-omni-vn] [data-vn-sfx]::after{content:${JSON.stringify(`🔊 ${s.sfxNote.text}`)}}${s.sfxNote.on ? '[x-omni-vn] [data-vn-sfx]{opacity:1;translate:0 0}' : ''}` : '',
     s.msgs ? '[x-omni-vn] [data-vn-msgwrap]{translate:0 0}[x-omni-vn] [data-vn-act="msgs"]{opacity:0}[x-omni-vn] [data-vn-msgwrap] [data-vn-act="newest"]{display:inline-flex}' : '',
+    s.nvl && s.revealed ? '[x-omni-vn] [data-advance] *{animation:none!important}' : '',
     s.nvl ? nvlCss(s.nvlNames !== false, s.bare ? '' : s.count ?? '', s.selectedName ?? 0) : '',
     s.nvl && s.cgView === 'fold' ? '[x-omni-vn] [data-vn-cg]{isolation:isolate;z-index:3}[x-omni-vn] [data-vn-act="bigview"],[x-omni-vn] [data-vn-act="zoom"]{opacity:1;z-index:5}' : '',
     s.nvl && s.cg && s.cgView !== 'fold' ? '[x-omni-vn] [data-vn-box]{background:transparent}[x-omni-vn] [data-nvl-page]{visibility:hidden;pointer-events:none}' : '',

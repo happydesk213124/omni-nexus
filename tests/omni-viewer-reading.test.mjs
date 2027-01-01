@@ -137,6 +137,48 @@ test('NVL keeps a fixed name column across narration and dialogue, restores the 
   } finally { await browser.close(); }
 });
 
+test('NVL continuous reading follows the center across a picture, and live settings share the toolbar state', async () => {
+  const browser = await chromium.launch({ headless: true, ...(process.platform === 'win32' ? { channel: 'msedge' } : {}) });
+  try {
+    const v = await viewerOn(browser, ['하린: "기다렸어?"', '[[@inray::card9::inxshot_pic::832::1216]]', '오미선: "이제 막 도착했어."', '아직 안 읽은 문장.', '하린: "' + '아주 긴 대사입니다. '.repeat(150) + '"']);
+    const p = v.page, set = patch => p.evaluate(patch => window.saveViewerPrefs(patch), patch);
+    const font = () => p.locator('[data-vn-text]').evaluate(el => getComputedStyle(el).fontFamily);
+    await p.addStyleTag({ content: ':root{--risu-font-family:Arial,sans-serif} *{font-family:var(--risu-font-family)}' });
+    assert.match(await font(), /^Arial/);
+    await set({ textFont: 'serif' });
+    assert.match(await font(), /Gowun Batang/);
+    await set({ textFont: 'sans' });
+    assert.match(await font(), /system-ui/);
+    await set({ nvl: true, nvlPaged: false, nvlMotion: true, textFont: 'custom', fontName: '나의 글꼴', showCast: false });
+    await p.waitForSelector('[data-nvl-current]');
+    assert.match(await font(), /나의 글꼴/);
+    assert.equal(await v.rect('[data-vn-cast]'), null);
+    await v.press('next'); await v.pictureIs('big');
+    await v.press('next'); await v.shows(/도착했어/);
+    const history = p.locator('[data-nvl-history]');
+    assert.match(await history.innerText(), /기다렸어/);
+    assert.doesNotMatch(await p.locator('[data-nvl-page]').innerText(), /아직 안/);
+    assert.equal(await history.evaluate(el => getComputedStyle(el).animationName), 'vn-history-rise');
+    await p.waitForFunction(() => !document.querySelector('[data-nvl-page]').getAnimations({ subtree: true }).some(a => a.playState === 'running'));
+    const now = await v.rect('[data-nvl-current]'), frame = await v.rect('[x-omni-vn]');
+    assert.ok(Math.abs(now.y + now.height / 2 - frame.y - frame.height / 2) < 1);
+    assert.ok((await v.rect('[data-nvl-history] [data-nvl-body]')).height < now.height);
+    await set({ nvlMotion: false, nvlNames: false });
+    await p.waitForSelector('[data-nvl-name]', { state: 'detached' });
+    assert.equal(await history.evaluate(el => getComputedStyle(el).animationName), 'none');
+    await v.press('last'); await v.shows(/긴 대사/);
+    assert.ok(await p.locator('[data-nvl-current]').evaluate(el => {
+      el.scrollTop = el.scrollHeight;
+      return el.scrollTop > 0 && el.getBoundingClientRect().bottom < document.querySelector('[data-vn-menu]').getBoundingClientRect().top;
+    }));
+    await set({ nvl: false, showCast: true, textFont: 'risu' });
+    await p.waitForSelector('[data-vn-name]');
+    assert.match(await font(), /^Arial/);
+    assert.ok(await v.rect('[data-vn-cast]'));
+    assert.deepEqual(v.errors, []);
+  } finally { await browser.close(); }
+});
+
 test('NVL turns a full page in either direction without revealing future lines', async () => {
   const browser = await chromium.launch({ headless: true, ...(process.platform === 'win32' ? { channel: 'msedge' } : {}) });
   try {

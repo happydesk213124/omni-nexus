@@ -1564,6 +1564,17 @@ AREAS.viewer = { name: '뷰어·감정', sections: [
     { n: '☰ 메뉴로 열기', k: 'sel', v: 'l', o: [['0', '없음'], ['l', '보던 곳'], ['c', '화면 가운데'], ['b', '둘 다']], old: '채팅 ☰ 메뉴 · 📽️ 보던 곳 / 🎯 화면 중앙' },
   ] },
   { t: '글', rows: [
+    { n: '대사 표시', k: 'seg', v: 'false', o: [['false', 'ADV'], ['true', 'NVL']], on: ['true'],
+      say: 'ADV는 아래 대사창에 한 줄씩, NVL은 화면 위에 앞 대사와 함께 보여요. 뷰어 아래 ☰로도 바꿀 수 있어요.', kids: [
+        { n: '이름 표시', k: 'sw', v: true, say: '대사 왼쪽에 말한 사람을 표시해요. 나레이션은 이름 없이 보여요.' },
+        { n: '문단별로 자르기', k: 'sw', v: true, say: '켜면 한 화면을 채우거나 삽화가 나올 때 새 페이지를 시작해요. 끄면 지금 읽는 대사가 가운데에 머물고 앞 대사는 위로 올라가요.' },
+        { n: '고사양 애니메이션', k: 'sw', v: false, say: '대사를 넘길 때 앞 대사가 부드럽게 작아지고 흐려져요. 움직임이 끊기면 꺼 주세요.' },
+      ] },
+    { n: '인물 표시', k: 'sw', v: true, say: '끄면 뷰어의 인물 그림을 숨겨요. 배경과 삽화, 대사, 목소리는 그대로예요.' },
+    { n: '대사 글꼴', k: 'sel', v: 'risu', o: [['risu', 'Risu 글꼴 사용'], ['serif', '명조 (기존)'], ['sans', '고딕'], ['custom', '직접 입력']], on: ['custom'],
+      say: 'ADV와 NVL의 대사와 이름, 기록에 쓸 글꼴이에요.', kids: [
+        { n: '글꼴 이름', k: 'text', v: '', ph: '예: Pretendard', say: '이 기기나 Risu에서 쓸 수 있는 글꼴 이름을 입력해요. 없으면 Risu 글꼴을 사용해요.' },
+      ] },
     { n: '글자 크기', k: 'seg', v: 'm', o: [['s', '작게'], ['m', '보통'], ['l', '크게'], ['x', '아주 크게']], old: '글자 크기' },
     { n: '글자 빠르기', k: 'seg', v: 'm', o: [['0', '즉시'], ['f', '빠르게'], ['m', '보통'], ['s', '느리게']], old: '글자 속도' },
     { n: '◀ 이전 버튼', k: 'sw', v: true, old: '이전 버튼 타일' },
@@ -3204,6 +3215,13 @@ const BIND = [
   // 옴니 뷰어
   ["viewer/여는 곳/채팅 버튼으로 열기", ["view:floatResume","view:floatCenter"], { v: '0', special: 'twoFlags' }],
   ["viewer/여는 곳/☰ 메뉴로 열기", ["view:menuResume","view:menuCenter"], { v: 'b', special: 'twoFlags' }],
+  ["viewer/글/대사 표시", "view:nvl", { v: 'false', as: 'bool' }],
+  ["viewer/글/대사 표시>이름 표시", "view:nvlNames", { v: true }],
+  ["viewer/글/대사 표시>문단별로 자르기", "view:nvlPaged", { v: true }],
+  ["viewer/글/대사 표시>고사양 애니메이션", "view:nvlMotion", { v: false }],
+  ["viewer/글/인물 표시", "view:showCast", { v: true }],
+  ["viewer/글/대사 글꼴", "view:textFont", { v: 'risu' }],
+  ["viewer/글/대사 글꼴>글꼴 이름", "view:fontName", { v: '' }],
   ["viewer/글/글자 크기", "view:textSize", { v: 'normal', o: [['small', '작게'], ['normal', '보통'], ['large', '크게'], ['xlarge', '아주 크게']] }],
   ["viewer/글/글자 빠르기", "view:speed", { v: 'fast', o: [['instant', '즉시'], ['fast', '빠르게'], ['normal', '보통'], ['slow', '느리게']] }],
   ["viewer/글/◀ 이전 버튼", "view:backTile", { v: false }],

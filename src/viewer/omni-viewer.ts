@@ -32,7 +32,7 @@ import { pinkSlotIds } from '../domain/chat-bake';
 import { MESSAGE_CONTROL_KINDS } from '../domain/message-controls';
 import { makeMessageWaits } from '../image-ui/wait-taps';
 import { backgroundStatus, currentEmotionBot, findBackground, findSprite, forgetMade, makeAhead, makeBackground, makeSprite, PLACE_PERSON, placeKey, SHARED_BOT, spriteNow, spriteStatus, subscribeSprites, type EmotionBot, type EmotionSprite } from '../services/emotion-assets';
-import { loadViewerPrefs, saveViewerPrefs, skipWordList, SPEED_PACE, subscribeViewerPrefs, TEXT_SCALE, viewerPrefs, type CgSize } from '../storage/viewer-prefs';
+import { loadViewerPrefs, saveViewerPrefs, skipWordList, SPEED_PACE, subscribeViewerPrefs, TEXT_SCALE, viewerPrefs, type ViewerPrefs, type CgSize } from '../storage/viewer-prefs';
 import { closeSoundWindow, focusSoundPanel, setSoundPage, soundWindowOpen, takeSoundFocus, type SoundFocus, type SoundPage } from '../sound-ui/page';
 import { withTtsAudio } from '../tts-ui/activation';
 import { chatNoteSessionId, getSessionAuthorNote } from '../services/session-author-note';
@@ -1569,6 +1569,7 @@ async function comeBack(): Promise<void> {
 }
 
 const state = (cast: CastEntry[], extra: Partial<StageState> = {}): StageState => ({
+  textFont: viewerPrefs().textFont, fontName: viewerPrefs().fontName,
   nvl: viewerPrefs().nvl, nvlNames: viewerPrefs().nvlNames, showCast: viewerPrefs().showCast,
   selectedName: pickedPlate && page ? page.plates.indexOf(pickedPlate) + 1 : 0,
   cgView: cgView === 'none' ? undefined : cgView, cgSize: viewerPrefs().cgSize, bare, cast, narration: false, bg, bgPrev, cg: cgView === 'none' ? '' : lastCg, revealed: revealedAt === at,
@@ -1693,7 +1694,8 @@ let page: NvlPage | undefined;
 
 function lineBox(scene: ViewerScene, end: boolean, pace: number) {
   const prefs = viewerPrefs();
-  page = prefs.nvl ? nvlPage(scenes, at, rect, TEXT_SCALE[prefs.textSize], prefs.nvlNames, resolveName) : undefined;
+  page = prefs.nvl ? nvlPage(scenes, at, rect, TEXT_SCALE[prefs.textSize], prefs.nvlNames, resolveName,
+    !prefs.nvlPaged, prefs.nvlMotion) : undefined;
   return boxHtml({ speaker: scene.kind === 'line' ? resolveName(scene.speaker) : '',
     costume: !page && scene.kind === 'line' ? costumeName(scene) : '', text: scene.text, narration: scene.kind !== 'line', end, pace, page });
 }
@@ -1712,6 +1714,27 @@ async function redrawText(): Promise<void> {
   revealUntil = 0;
   const { html } = lineBox(scene, atEnd(), 0);
   await Promise.all([box.setInnerHTML(html), restyle()]);
+}
+
+// The settings window and the viewer controls both write to the same device preferences.
+async function onReadingChange(previous: ViewerPrefs): Promise<void> {
+  if (!open || !box) return;
+  const next = viewerPrefs();
+  const castChanged = previous.showCast !== next.showCast;
+  const layoutChanged = previous.nvl !== next.nvl || previous.textSize !== next.textSize ||
+    previous.textFont !== next.textFont || previous.fontName !== next.fontName ||
+    (next.nvl && (previous.nvlNames !== next.nvlNames || previous.nvlPaged !== next.nvlPaged || previous.nvlMotion !== next.nvlMotion));
+  if (castChanged && !next.showCast) lastCast = [];
+  if (layoutChanged) {
+    await redrawText();
+    if (previous.nvl && !next.nvl && box) {
+      boxRect = await box.getBoundingClientRect();
+      boxFit = fitBox(scenes[at]);
+      await restyle();
+    }
+  }
+  if (castChanged && next.showCast) await restage(epoch);
+  else if (castChanged && !layoutChanged) await restyle();
 }
 
 async function render(force = false): Promise<void> {
@@ -1853,7 +1876,8 @@ function fitBox(scene: ViewerScene | undefined): number {
 function underBox(p: HostPoint): boolean { const now = boxNow(); return !bare && !!now && inside(p, now); }
 function boxNow(): { left: number; top: number; width: number; height: number } | null {
   if (page && viewerPrefs().nvl && scenes[at]?.kind !== 'cg') return {
-    left: rect.left + (rect.width - page.width) / 2, top: rect.top + 64, width: page.width, height: rect.height - 152,
+    left: rect.left + (rect.width - page.width) / 2, top: rect.top + (page.centered ? 80 : 64),
+    width: page.width, height: rect.height - (page.centered ? 160 : 152),
   };
   if (!boxRect) return null;
   const height = boxFit || (boxGeometry()?.least ?? boxRect.height);
@@ -2236,23 +2260,9 @@ async function act(name: string): Promise<void> {
   // The + on it (a mouse over it) and the square up top (a tap, no hover needed) are the same four steps.
   else if (name === 'zoom' || name === 'picsize') { await saveViewerPrefs({ cgSize: (viewerPrefs().cgSize % 4 + 1) as CgSize }); cgThumb = null; await restyle(); await measureCgThumb(); }
   else if (name === 'hidebox') await setBare(!bare);
-  else if (name === 'sprites') {
-    const showCast = !viewerPrefs().showCast;
-    const saving = saveViewerPrefs({ showCast });
-    if (showCast) await restage(epoch);
-    else { lastCast = []; await restyle(); }
-    await saving;
-  }
-  else if (name === 'nvl' || (name === 'nvlnames' && viewerPrefs().nvl)) {
-    const saving = saveViewerPrefs(name === 'nvl' ? { nvl: !viewerPrefs().nvl } : { nvlNames: !viewerPrefs().nvlNames });
-    await redrawText();
-    if (!viewerPrefs().nvl && box) {
-      boxRect = await box.getBoundingClientRect();
-      boxFit = fitBox(scenes[at]);
-      await restyle();
-    }
-    await saving;
-  }
+  else if (name === 'sprites') await saveViewerPrefs({ showCast: !viewerPrefs().showCast });
+  else if (name === 'nvl') await saveViewerPrefs({ nvl: !viewerPrefs().nvl });
+  else if (name === 'nvlnames' && viewerPrefs().nvl) await saveViewerPrefs({ nvlNames: !viewerPrefs().nvlNames });
   // 크게보기 from the folded picture's corner: the picture shown big here, as a tap on a small one does, with its bar
   // (its cast's chips, 리롤, 샷 태그, 전체화면). At 4 a tap on the picture is the story's, so this is the way there.
   else if (name === 'bigview') { cgView = 'show'; await restyle(); await measureCgControls(); }
@@ -2959,7 +2969,10 @@ export async function installOmniViewer(): Promise<void> {
   await loadViewerPrefs().catch(() => null);
   let allowed=viewerAllowed();
   await syncViewerShortcuts(host, toggle,allowed);
-  subscribeViewerPrefs(() => void syncViewerShortcuts(host, toggle,allowed));
+  subscribeViewerPrefs(previous => {
+    void syncViewerShortcuts(host, toggle, allowed);
+    void onReadingChange(previous).catch(error => dbg('viewer.reading', { message: String(error) }, 'warn'));
+  });
   onConfigChange(()=>{
     if(allowed===viewerAllowed())return;
     allowed=viewerAllowed();
