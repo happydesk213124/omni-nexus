@@ -48,8 +48,8 @@ import { chatCovered, setViewerCovering } from '../services/viewer-presence';
 import { loadTtsData, ttsData, ttsVolumeOf, updateTtsSettings } from '../storage/tts-store';
 import { voiceTagMode } from '../domain/tts/voice-tags';
 import { levelAt, levelText, levelWidth, SOUND_CONTROLS, soundPanelHtml, type SoundControl, type SoundLevel, type SoundLevels, type SoundSwitches } from './sound-panel';
-import { nvlPage, type NvlPage } from './nvl';
-import { boxHtml, CAST_CHIPS, COUNT_STEPS, FRAME, ovalBox, personHtml, STATIC_CSS, stageCss, type StageState } from './look';
+import { nvlPage, upcoming, type NvlPage } from './nvl';
+import { boxHtml, nextLinesHtml, CAST_CHIPS, COUNT_STEPS, FRAME, ovalBox, personHtml, STATIC_CSS, stageCss, type StageState } from './look';
 import { centerIn, inSightNow, quiet, release, rowAt, unwrap } from './safe-dom';
 import { backTileAttach, backTileBlocked, backTileDetach, backTileDown, backTileUp } from './back-tile';
 import { chatWatchStart, chatWatchStop } from './chat-watch';
@@ -1692,12 +1692,12 @@ let shownSig = '', shownEnd = false, drawing = -1, drawId = 0, askReveal = 0, re
 const lineSig = (index: number): string => { const s = scenes[index]; return s ? `${s.id}|${s.text}` : ''; };
 let page: NvlPage | undefined;
 
-function lineBox(scene: ViewerScene, end: boolean, pace: number) {
+function lineBox(scene: ViewerScene, end: boolean, pace: number, advance = false) {
   const prefs = viewerPrefs();
   page = prefs.nvl ? nvlPage(scenes, at, rect, TEXT_SCALE[prefs.textSize], prefs.nvlNames, resolveName,
-    !prefs.nvlPaged, prefs.nvlMotion) : undefined;
+    !prefs.nvlPaged, prefs.nvlMotion, prefs.nvlPreview, page?.rows.at(-1)?.scene) : undefined;
   return boxHtml({ speaker: scene.kind === 'line' ? resolveName(scene.speaker) : '',
-    costume: !page && scene.kind === 'line' ? costumeName(scene) : '', text: scene.text, narration: scene.kind !== 'line', end, pace, page });
+    costume: !page && scene.kind === 'line' ? costumeName(scene) : '', text: scene.text, narration: scene.kind !== 'line', end, pace, page, advance });
 }
 
 // A reading preference must not start the line's audio or AUTO clock over.
@@ -1723,7 +1723,7 @@ async function onReadingChange(previous: ViewerPrefs): Promise<void> {
   const castChanged = previous.showCast !== next.showCast;
   const layoutChanged = previous.nvl !== next.nvl || previous.textSize !== next.textSize ||
     previous.textFont !== next.textFont || previous.fontName !== next.fontName ||
-    (next.nvl && (previous.nvlNames !== next.nvlNames || previous.nvlPaged !== next.nvlPaged || previous.nvlMotion !== next.nvlMotion));
+    (next.nvl && (previous.nvlNames !== next.nvlNames || previous.nvlPaged !== next.nvlPaged || previous.nvlPreview !== next.nvlPreview || previous.nvlMotion !== next.nvlMotion));
   if (castChanged && !next.showCast) lastCast = [];
   if (layoutChanged) {
     await redrawText();
@@ -1735,6 +1735,23 @@ async function onReadingChange(previous: ViewerPrefs): Promise<void> {
   }
   if (castChanged && next.showCast) await restage(epoch);
   else if (castChanged && !layoutChanged) await restyle();
+}
+
+// A streamed reply may gain another preview while AUTO is off. Keep the current
+// text node, animation, scroll position and voice intact on these updates.
+async function updatePreview(): Promise<void> {
+  const shown = page;
+  if (!shown?.preview || !box) return;
+  const future = upcoming(scenes, at);
+  if (future.length === shown.future.length && future.every((s, i) =>
+    s.text === shown.future[i]?.text && s.kind === shown.future[i]?.kind && s.speaker === shown.future[i]?.speaker)) return;
+  const slot = await box.querySelector('[data-nvl-future]');
+  if (!slot) return;
+  try {
+    if (page !== shown) return;
+    await slot.setInnerHTML(nextLinesHtml({ ...shown, future }));
+    shown.future = future;
+  } finally { await release(slot); }
 }
 
 async function render(force = false): Promise<void> {
@@ -1824,14 +1841,14 @@ async function render(force = false): Promise<void> {
       if (viewerPrefs().auto && autoWas > 0) armAuto(mine, Math.max(0, autoWas - Date.now()));
       // Back on it from a picture (the box kept it meanwhile): its effects sound again.
       if (cameTo(scene)) playCues(scene, true);
-      await Promise.all([elementsAtEnd(end), writeStage(stage)]);
+      await Promise.all([elementsAtEnd(end), writeStage(stage), updatePreview()]);
       elementsAfter();
       behind(mine, later);
       return;
     }
     const shownWas = shownSig;
     shownSig = sig; shownEnd = end;
-    const { html, revealMs, readMs } = lineBox(scene, end, SPEED_PACE[viewerPrefs().speed]);
+    const { html, revealMs, readMs } = lineBox(scene, end, SPEED_PACE[viewerPrefs().speed], sig !== shownWas && revealedAt !== at);
     revealUntil = revealedAt === at ? 0 : Date.now() + revealMs;
     // The line and its stage go out first, together (the bridge keeps their order): all else follows them.
     const out = Promise.all([elementsAtEnd(end), box.setInnerHTML(html), writeStage(stage)]);

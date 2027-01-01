@@ -149,7 +149,7 @@ test('NVL continuous reading follows the center across a picture, and live setti
     assert.match(await font(), /Gowun Batang/);
     await set({ textFont: 'sans' });
     assert.match(await font(), /system-ui/);
-    await set({ nvl: true, nvlPaged: false, nvlMotion: true, textFont: 'custom', fontName: '나의 글꼴', showCast: false });
+    await set({ nvl: true, nvlPaged: false, nvlPreview: false, nvlMotion: true, textFont: 'custom', fontName: '나의 글꼴', showCast: false });
     await p.waitForSelector('[data-nvl-current]');
     assert.match(await font(), /나의 글꼴/);
     assert.equal(await v.rect('[data-vn-cast]'), null);
@@ -175,6 +175,49 @@ test('NVL continuous reading follows the center across a picture, and live setti
     await p.waitForSelector('[data-vn-name]');
     assert.match(await font(), /^Arial/);
     assert.ok(await v.rect('[data-vn-cast]'));
+    assert.deepEqual(v.errors, []);
+  } finally { await browser.close(); }
+});
+
+test('NVL previews two dim lines, brings the next into focus by letter and hides spoilers on request', async () => {
+  const browser = await chromium.launch({ headless: true, ...(process.platform === 'win32' ? { channel: 'msedge' } : {}) });
+  try {
+    const v = await viewerOn(browser, ['하린: "첫 줄이야."', '오미선: "우산 챙겼어? 👩‍🚀"', '빗소리가 들렸다.', '하린: "응, 챙겼지."']);
+    const p = v.page, set = patch => p.evaluate(patch => window.saveViewerPrefs(patch), patch);
+    await set({ nvl: true, nvlPaged: false, nvlMotion: true, speed: 'slow' });
+    const root = p.locator('[data-nvl-page]'), ahead = root.locator('[data-nvl-future] [data-nvl-row]');
+    await p.waitForSelector('[data-nvl-current]');
+    assert.equal(await ahead.count(), 2);
+    assert.match(await ahead.first().innerText(), /우산/);
+    assert.doesNotMatch(await root.textContent(), /챙겼지/);
+    const dim = await ahead.evaluateAll(rows => rows.map(row => Number(getComputedStyle(row).opacity)));
+    assert.deepEqual(dim, [.05, .05]);
+    const blur = await ahead.evaluateAll(rows => rows.map(row => getComputedStyle(row).filter));
+    assert.deepEqual(blur, ['grayscale(1) blur(6px)', 'grayscale(1) blur(6px)']);
+    const colors = await ahead.locator('[data-nvl-by],[data-nvl-body]').evaluateAll(nodes => nodes.map(el => getComputedStyle(el).color));
+    assert.deepEqual(colors, Array(3).fill('rgb(170, 170, 170)'));
+    const before = await ahead.first().boundingBox();
+    await v.press('next'); await v.shows(/우산/);
+    const current = root.locator('[data-nvl-current]');
+    const letters = await current.locator('[data-vn-text] span').evaluateAll(nodes =>
+      nodes.map(el => [el.textContent, parseFloat(getComputedStyle(el).animationDelay)]));
+    assert.ok(letters.length > 4 && letters.at(-1)[1] > letters[0][1]);
+    assert.ok(letters.some(([t]) => t === '👩‍🚀'));
+    await p.mouse.click(v.frame.x + v.frame.width / 2, v.frame.y + v.frame.height / 2);
+    assert.match(await v.text(), /우산/);
+    await p.waitForFunction(() => !document.querySelector('[data-nvl-page]').getAnimations({ subtree: true }).some(a => a.playState === 'running'));
+    assert.ok((await current.boundingBox()).y < before.y);
+    assert.ok(await root.locator('[data-nvl-history]').evaluate(el =>
+      [el, ...el.querySelectorAll('*')].every(node => getComputedStyle(node).filter === 'none')));
+    await set({ nvlPreview: false });
+    await p.waitForFunction(() => !document.querySelector('[data-nvl-future]'));
+    assert.doesNotMatch(await root.textContent(), /빗소리|챙겼지/);
+    await set({ nvlPreview: true, speed: 'instant' });
+    await v.press('next'); await v.shows(/빗소리/);
+    assert.equal(await current.locator('[data-vn-text] span').count(), 0);
+    assert.equal(await ahead.count(), 1);
+    await v.press('last'); await v.shows(/챙겼지/);
+    assert.equal(await ahead.count(), 0);
     assert.deepEqual(v.errors, []);
   } finally { await browser.close(); }
 });

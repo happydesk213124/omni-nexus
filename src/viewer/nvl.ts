@@ -11,16 +11,28 @@ export interface NvlPage {
   centered: boolean;
   motion: boolean;
   rise: number;
+  preview: boolean;
+  nameOf: (speaker: string) => string;
+  future: ViewerScene[];
 }
 
 const words = (s: ViewerScene) => s.kind === 'line' ? `“${s.text}”` : s.text;
+
+/** Only lines already present in this reply. A preview is never a playable or selectable scene. */
+export function upcoming(scenes: ViewerScene[], at: number): ViewerScene[] {
+  const lines: ViewerScene[] = [];
+  for (let i = at + 1; i < scenes.length && lines.length < 2; i++) {
+    if (scenes[i]!.kind !== 'cg') lines.push(scenes[i]!);
+  }
+  return lines;
+}
 
 // Page breaks depend only on earlier lines, not the direction we came from or the
 // rest of a streaming reply. Reuse the same wrapping estimate as the ADV box.
 const breaks = new WeakMap<ViewerScene[], { key: string; first: number[]; used: number }>();
 export function nvlPage(scenes: ViewerScene[], at: number, frame: { width: number; height: number },
   scale: number, names: boolean, resolve: (name: string) => string,
-  centered: boolean, motion: boolean): NvlPage {
+  centered: boolean, motion: boolean, preview: boolean, from?: ViewerScene): NvlPage {
   const size = Math.round(Math.min(22, Math.max(16, frame.width * .019)) * scale);
   const width = Math.max(1, Math.floor(Math.min(1080, frame.width - Math.max(68, frame.width * .15))));
   const nameWidth = names ? Math.round(Math.min(width * .26, size * 5)) : 0;
@@ -60,24 +72,53 @@ export function nvlPage(scenes: ViewerScene[], at: number, frame: { width: numbe
   }));
   const current = lineHeight(scenes[at]!);
   const previous = shown[shown.length - 2];
-  const rise = centered && motion && previous ? Math.min(height / 2, (current + lineHeight(previous)) / 2 + size) : 0;
+  const future = centered && preview ? upcoming(scenes, at) : [];
+  const direction = from && from === future[0] ? -1 : 1;
+  const neighbor = direction < 0 ? future[0] : previous;
+  const rise = centered && motion && neighbor ? direction * Math.min(height / 2, (current + lineHeight(neighbor)) / 2 + size) : 0;
   return { width, size, nameWidth, rows, plates: rows.filter(r => r.name).map(r => r.scene),
-    scroll: current > height, centered, motion, rise };
+    scroll: current > height, centered, motion, rise, preview: centered && preview, future, nameOf: names ? resolve : () => '' };
 }
 
-export function pageHtml(page: NvlPage, fade: number, esc: (s: string) => string, accent: (name: string) => string): string {
+export function previewHtml(future: ViewerScene[], nameOf: (speaker: string) => string, esc: (s: string) => string): string {
+  return future.map(scene => {
+    const name = scene.kind === 'line' && scene.speaker ? nameOf(scene.speaker) : '';
+    const label = name ? `<span data-nvl-by>${esc(name)}</span><span data-nvl-colon>:</span>` : '';
+    return `<div data-nvl-row>${label}<div data-nvl-body>${esc(words(scene))}</div></div>`;
+  }).join('');
+}
+
+let segmenter: Intl.Segmenter | undefined;
+// Keep the original inline wrapping. Group long speeches to bound the bridge payload and animation count.
+function lettering(text: string, duration: number, esc: (s: string) => string): string {
+  if (!segmenter && typeof Intl.Segmenter === 'function') segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+  const chars = segmenter ? Array.from(segmenter.segment(text), part => part.segment) : Array.from(text);
+  const stride = Math.max(1, Math.ceil(chars.length / 64));
+  let html = '';
+  for (let i = 0; i < chars.length; i += stride) {
+    const delay = 90 + Math.round((duration - 300) * i / Math.max(1, chars.length - 1));
+    html += `<span style="animation-delay:${delay}ms">${esc(chars.slice(i, i + stride).join(''))}</span>`;
+  }
+  return html;
+}
+
+export function pageHtml(page: NvlPage, fade: number, esc: (s: string) => string, accent: (name: string) => string,
+  advance: boolean): string {
   let plate = 0;
-  const animate = page.motion && fade > 0;
+  const animate = page.motion && advance;
   const lines = page.rows.map(({ name, text }, i) => {
     const current = i === page.rows.length - 1;
     const label = name ? `<span data-nvl-name="${++plate}" style="--c:${accent(name)}">${esc(name)}</span><span data-nvl-colon>:</span>` : '';
-    return `<div data-nvl-row${current ? ' data-nvl-current' : ''}>${label}<div data-nvl-body${current ? ` data-vn-text style="animation-duration:${fade}ms"` : ''}>${esc(text)}</div></div>`;
+    const glyphs = current && animate && fade > 0;
+    const body = glyphs ? lettering(text, fade, esc) : esc(text);
+    return `<div data-nvl-row${current ? ' data-nvl-current' : ''}>${label}<div data-nvl-body${current ? (animate ? ' data-vn-text' : ` data-vn-text style="animation-duration:${fade}ms"`) : ''}>${body}</div></div>`;
   });
   const current = lines.pop()!;
   const history = lines.length ? `<div data-nvl-history>${lines.join('')}</div>` : '';
-  const layout = page.centered ? `<div data-nvl-center>${history}${current}</div>` : history + current;
+  const future = page.preview ? `<div data-nvl-future inert aria-hidden="true">${previewHtml(page.future, page.nameOf, esc)}</div>` : '';
+  const layout = page.centered ? `<div data-nvl-center>${history}${current}${future}</div>` : history + current;
   const columns = page.nameWidth ? `${page.nameWidth}px ${page.size * 1.25}px ` : '';
-  return `<div data-nvl-page${page.centered ? ' data-continuous' : ''}${page.motion ? ' data-smooth' : ''}${animate ? ' data-advance' : ''} style="width:${page.width}px;font-size:${page.size}px;--vn-rise:${page.rise}px;--vn-columns:${columns}minmax(0,1fr)">${layout}</div>`;
+  return `<div data-nvl-page${page.centered ? ' data-continuous' : ''}${page.rise < 0 ? ' data-reverse' : ''}${page.motion ? ' data-smooth' : ''}${animate ? ' data-advance' : ''} style="width:${page.width}px;font-size:${page.size}px;--vn-rise:${page.rise}px;--vn-columns:${columns}minmax(0,1fr)">${layout}</div>`;
 }
 
 export const NVL_CSS = `
@@ -91,19 +132,30 @@ export const NVL_CSS = `
 [x-omni-vn] [data-nvl-center]{position:relative;min-width:0;max-height:100%;display:grid;grid-template-rows:minmax(0,1fr)}
 [x-omni-vn] [data-nvl-center] [data-nvl-history]{position:absolute;bottom:100%;width:100%}
 [x-omni-vn] [data-nvl-center] [data-nvl-current]{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
-[x-omni-vn] [data-smooth] [data-nvl-history] [data-nvl-row]{opacity:.44}
-[x-omni-vn] [data-smooth] [data-nvl-history] [data-nvl-row]>*{transform:scale(.9);transform-origin:left center}
-[x-omni-vn] [data-smooth] [data-nvl-history] [data-nvl-name]{transform-origin:right center}
-[x-omni-vn] [data-smooth] [data-nvl-history] [data-nvl-colon]{transform-origin:center}
+[x-omni-vn] [data-nvl-future]{position:absolute;top:100%;width:100%;padding-top:1em;pointer-events:none}
+[x-omni-vn] [data-nvl-future] [data-nvl-row]{opacity:.05;filter:grayscale(1) blur(6px);color:#aaa;text-shadow:none}
+[x-omni-vn] [data-nvl-future] [data-nvl-row]>*{color:inherit}
+[x-omni-vn] [data-nvl-page] [data-nvl-future] [data-nvl-body]{user-select:none!important;-webkit-user-select:none!important}
+[x-omni-vn] [data-nvl-by]{font-weight:700;text-align:right;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;padding:0 .15em}
+[x-omni-vn] :is([data-smooth],[data-continuous]) [data-nvl-history] [data-nvl-row]{opacity:.52}
+[x-omni-vn] :is([data-smooth],[data-continuous]) :is([data-nvl-history],[data-nvl-future]) [data-nvl-row]>*{transform:scale(.93);transform-origin:left center}
+[x-omni-vn] :is([data-smooth],[data-continuous]) :is([data-nvl-name],[data-nvl-by]){transform-origin:right center}
+[x-omni-vn] :is([data-smooth],[data-continuous]) [data-nvl-colon]{transform-origin:center}
+[x-omni-vn] [data-smooth] [data-nvl-current] [data-nvl-body]{transform-origin:left center}
 @keyframes vn-history-rise{from{transform:translateY(var(--vn-rise))}to{transform:none}}
-@keyframes vn-history-fade{from{opacity:1}to{opacity:.44}}
-@keyframes vn-history-small{from{transform:none}to{transform:scale(.9)}}
-@keyframes vn-line-enter{from{opacity:0;transform:translateY(.7em)}to{opacity:1;transform:none}}
+@keyframes vn-history-fade{from{opacity:1}to{opacity:.52}}
+@keyframes vn-history-small{from{transform:none}to{transform:scale(.93)}}
+@keyframes vn-line-enter{from{opacity:.05}to{opacity:1}}
+@keyframes vn-name-focus{0%,65%{opacity:.05;filter:grayscale(1) blur(6px);color:#aaa}100%{opacity:1;filter:none}}
+@keyframes vn-glyph{from{opacity:.05;filter:blur(3px)}to{opacity:1;filter:none}}
 @media (prefers-reduced-motion:no-preference){
-  [x-omni-vn] [data-advance] [data-nvl-center] [data-nvl-history]{animation:vn-history-rise .46s cubic-bezier(.2,.76,.25,1)}
-  [x-omni-vn] [data-advance] [data-nvl-history] [data-nvl-row]:last-child{animation:vn-history-fade .46s ease-out}
-  [x-omni-vn] [data-advance] [data-nvl-history] [data-nvl-row]:last-child>*{animation:vn-history-small .46s ease-out}
-  [x-omni-vn] [data-advance] [data-nvl-current]{animation:vn-line-enter .38s .08s ease-out backwards}
+  [x-omni-vn] [data-advance] [data-nvl-center]>:is([data-nvl-history],[data-nvl-current],[data-nvl-future]){animation:vn-history-rise .46s cubic-bezier(.2,.76,.25,1)}
+  [x-omni-vn] [data-advance]:not([data-reverse]) [data-nvl-history] [data-nvl-row]:last-child{animation:vn-history-fade .46s ease-out}
+  [x-omni-vn] [data-advance]:not([data-reverse]) [data-nvl-history] [data-nvl-row]:last-child>*{animation:vn-history-small .46s ease-out}
+  [x-omni-vn] [data-advance] [data-nvl-current]>*{animation:vn-history-small .46s ease-out reverse,vn-line-enter .32s ease-out}
+  [x-omni-vn] [data-advance] [data-nvl-center] [data-nvl-current] [data-nvl-name]{animation:vn-history-small .46s ease-out reverse,vn-name-focus .46s ease-out}
+  [x-omni-vn] [data-advance] [data-nvl-current] [data-vn-text]{animation:vn-history-small .46s ease-out reverse}
+  [x-omni-vn] [data-advance] [data-vn-text]>span{animation:vn-glyph .21s ease-out backwards}
 }
 [x-omni-vn] [data-nvl-name]{color:color-mix(in srgb,var(--c) 75%,white);font-weight:700;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;border-radius:5px;padding:0 .15em}
 [x-omni-vn] [data-nvl-colon]{text-align:center}

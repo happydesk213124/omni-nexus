@@ -1,5 +1,5 @@
 import type { ViewerFont } from '../storage/viewer-prefs';
-import { NVL_CSS, nvlCss, pageHtml, type NvlPage } from './nvl';
+import { NVL_CSS, nvlCss, pageHtml, previewHtml, type NvlPage } from './nvl';
 import { silhouette } from '../domain/emotion/silhouette';
 /**
  * 옴니 뷰어's look: the frame, its static style, and the two things a scene
@@ -632,20 +632,21 @@ export function stageCss(s: StageState): string {
   ].filter(Boolean).join('\n');
 }
 
-/**
- * The line fades in whole (CSS only); the arrow shows once it has. At the end of the
- * story so far (`end`) the arrow is a blinking cue to write the next message instead.
- * `revealMs`: how long the fade takes. `readMs`: the time AUTO gives a line for its length.
- */
-/** `costume`: the costume a line is in, by its name (none in the default one): after the name, the plate keeping the person's colour. */
-export function boxHtml(input: { speaker: string; text: string; narration: boolean; end?: boolean; pace?: number; costume?: string; page?: NvlPage }): { html: string; revealMs: number; readMs: number } {
+export const nextLinesHtml = (page: NvlPage) => previewHtml(page.future, page.nameOf, esc);
+
+/** The cue follows the actual reveal, including NVL lettering. AUTO keeps its own reading time. */
+export function boxHtml(input: { speaker: string; text: string; narration: boolean; end?: boolean; pace?: number; costume?: string; page?: NvlPage; advance?: boolean }): { html: string; revealMs: number; readMs: number } {
   const chars = [...input.text], pace = Math.max(0, input.pace ?? 1);
   // A line nobody is named for keeps its quotes: only the name plate is empty.
   const shown = input.narration ? chars : ['“', ...chars, '”'];
-  const revealMs = Math.round(FADE_MS * pace), readMs = Math.round(Math.min(shown.length * 20, 1800) * pace);
+  const advance = input.advance === true && !!input.page?.motion;
+  const revealMs = advance && pace > 0
+    ? Math.round(300 + Math.min(1200, Math.max(160, shown.length * 18 * pace)))
+    : Math.round(FADE_MS * pace);
+  const readMs = Math.round(Math.min(shown.length * 20, 1800) * pace);
   const name = input.narration || !input.speaker ? '' : esc(input.speaker) + (input.costume ? `<span data-vn-costume> · ${esc(input.costume)}</span>` : '');
   const tail = input.end ? `<div data-vn-end style="animation-delay:${revealMs}ms">메시지를 입력해 주세요 ▼</div>` : `<div data-vn-next style="animation-delay:${revealMs}ms"></div>`;
-  const body = input.page ? pageHtml(input.page, revealMs, esc, accentOf) : `<div data-vn-name style="--c:${accentOf(input.speaker || '?')}">${name}</div><div data-vn-text${input.narration ? ' data-narr' : ''} style="animation-duration:${revealMs}ms">${esc(shown.join(''))}</div>`;
+  const body = input.page ? pageHtml(input.page, revealMs, esc, accentOf, advance) : `<div data-vn-name style="--c:${accentOf(input.speaker || '?')}">${name}</div><div data-vn-text${input.narration ? ' data-narr' : ''} style="animation-duration:${revealMs}ms">${esc(shown.join(''))}</div>`;
   return {
     html: `${body}${tail}<div data-vn-voicewait></div><div data-vn-sfx></div>`,
     revealMs, readMs,

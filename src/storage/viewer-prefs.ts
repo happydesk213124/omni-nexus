@@ -31,7 +31,7 @@ const BG_PICKS: readonly ViewerBgPick[] = ['auto', 'jev', 'embedding', 'off'];
  */
 export interface ViewerPrefs {
   nvl: boolean; nvlNames: boolean; showCast: boolean;
-  nvlPaged: boolean; nvlMotion: boolean; textFont: ViewerFont; fontName: string;
+  nvlPaged: boolean; nvlPreview: boolean; nvlMotion: boolean; textFont: ViewerFont; fontName: string;
   bgBlur: number; auto: boolean; voice: boolean; sfx: boolean; sfxText: boolean; skipWords: string; speed: ViewerSpeed; textSize: ViewerTextSize; placeModule: boolean; bgPick: ViewerBgPick; breathe: boolean; bounce: boolean; outline: ViewerOutline; stageReach: number; revealBase64: boolean; cgSize: CgSize; floatResume: boolean; floatCenter: boolean; menuResume: boolean; menuCenter: boolean; elements: boolean; backTile: boolean; backX: number; backY: number
 }
 export type CgSize = 1 | 2 | 3 | 4;
@@ -55,7 +55,7 @@ function normalize(raw: unknown): ViewerPrefs {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof ViewerPrefs, unknown>>;
   return {
     nvl: r.nvl === true, nvlNames: r.nvlNames !== false, showCast: r.showCast !== false,
-    nvlPaged: r.nvlPaged !== false, nvlMotion: r.nvlMotion === true,
+    nvlPaged: r.nvlPaged !== false, nvlPreview: r.nvlPreview !== false, nvlMotion: r.nvlMotion === true,
     textFont: r.textFont === 'serif' || r.textFont === 'sans' || r.textFont === 'custom' ? r.textFont : 'risu',
     fontName: typeof r.fontName === 'string' ? r.fontName.slice(0, 100) : '',
     bgBlur: typeof r.bgBlur === 'number' && BG_BLURS.includes(r.bgBlur) ? r.bgBlur : 3,
