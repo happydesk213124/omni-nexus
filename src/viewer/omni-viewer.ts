@@ -1570,6 +1570,7 @@ async function comeBack(): Promise<void> {
 
 const state = (cast: CastEntry[], extra: Partial<StageState> = {}): StageState => ({
   textFont: viewerPrefs().textFont, fontName: viewerPrefs().fontName,
+  nvlOpacity: viewerPrefs().nvlOpacity, nvlBlur: viewerPrefs().nvlBlur,
   nvl: viewerPrefs().nvl, nvlNames: viewerPrefs().nvlNames, showCast: viewerPrefs().showCast,
   selectedName: pickedPlate && page ? page.plates.indexOf(pickedPlate) + 1 : 0,
   cgView: cgView === 'none' ? undefined : cgView, cgSize: viewerPrefs().cgSize, bare, cast, narration: false, bg, bgPrev, cg: cgView === 'none' ? '' : lastCg, revealed: revealedAt === at,
@@ -1721,6 +1722,8 @@ async function onReadingChange(previous: ViewerPrefs): Promise<void> {
   if (!open || !box) return;
   const next = viewerPrefs();
   const castChanged = previous.showCast !== next.showCast;
+  const previewChanged = next.nvl && !next.nvlPaged && next.nvlPreview &&
+    (previous.nvlOpacity !== next.nvlOpacity || previous.nvlBlur !== next.nvlBlur);
   const layoutChanged = previous.nvl !== next.nvl || previous.textSize !== next.textSize ||
     previous.textFont !== next.textFont || previous.fontName !== next.fontName ||
     (next.nvl && (previous.nvlNames !== next.nvlNames || previous.nvlPaged !== next.nvlPaged || previous.nvlPreview !== next.nvlPreview || previous.nvlMotion !== next.nvlMotion));
@@ -1734,7 +1737,7 @@ async function onReadingChange(previous: ViewerPrefs): Promise<void> {
     }
   }
   if (castChanged && next.showCast) await restage(epoch);
-  else if (castChanged && !layoutChanged) await restyle();
+  else if ((castChanged || previewChanged) && !layoutChanged) await restyle();
 }
 
 // A streamed reply may gain another preview while AUTO is off. Keep the current

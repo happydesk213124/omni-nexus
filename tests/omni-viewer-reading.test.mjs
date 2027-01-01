@@ -191,14 +191,23 @@ test('NVL previews two dim lines, brings the next into focus by letter and hides
     assert.match(await ahead.first().innerText(), /우산/);
     assert.doesNotMatch(await root.textContent(), /챙겼지/);
     const dim = await ahead.evaluateAll(rows => rows.map(row => Number(getComputedStyle(row).opacity)));
-    assert.deepEqual(dim, [.05, .05]);
-    const blur = await ahead.evaluateAll(rows => rows.map(row => getComputedStyle(row).filter));
-    assert.deepEqual(blur, ['grayscale(1) blur(6px)', 'grayscale(1) blur(6px)']);
-    const colors = await ahead.locator('[data-nvl-by],[data-nvl-body]').evaluateAll(nodes => nodes.map(el => getComputedStyle(el).color));
-    assert.deepEqual(colors, Array(3).fill('rgb(170, 170, 170)'));
+    assert.deepEqual(dim, [.15, .15]);
+    const previews = () => ahead.locator('[data-nvl-body]').evaluateAll(nodes => nodes.map(node => {
+      const style = getComputedStyle(node);
+      return [style.color, style.textShadow];
+    }));
+    assert.deepEqual(await previews(), Array(2).fill(['rgba(0, 0, 0, 0)', 'rgb(170, 170, 170) 0px 0px 12px']));
+    assert.doesNotMatch(await root.locator('[data-nvl-future]').textContent(), /오미선|:/);
+    const start = await root.locator('[data-nvl-current] [data-nvl-body]').boundingBox();
+    assert.equal((await ahead.first().locator('[data-nvl-body]').boundingBox()).x, start.x);
     const before = await ahead.first().boundingBox();
     await v.press('next'); await v.shows(/우산/);
     const current = root.locator('[data-nvl-current]');
+    assert.equal(await current.locator('[data-nvl-name]').textContent(), '오미선');
+    assert.equal(await current.locator('[data-nvl-colon]').textContent(), ':');
+    const filters = await root.evaluate(el => el.getAnimations({ subtree: true })
+      .filter(a => a.effect.getKeyframes().some(frame => 'filter' in frame)).map(a => a.animationName));
+    assert.deepEqual(filters, []);
     const letters = await current.locator('[data-vn-text] span').evaluateAll(nodes =>
       nodes.map(el => [el.textContent, parseFloat(getComputedStyle(el).animationDelay)]));
     assert.ok(letters.length > 4 && letters.at(-1)[1] > letters[0][1]);
@@ -209,6 +218,12 @@ test('NVL previews two dim lines, brings the next into focus by letter and hides
     assert.ok((await current.boundingBox()).y < before.y);
     assert.ok(await root.locator('[data-nvl-history]').evaluate(el =>
       [el, ...el.querySelectorAll('*')].every(node => getComputedStyle(node).filter === 'none')));
+    await set({ nvlBlur: 2, nvlOpacity: 32 });
+    await p.waitForFunction(() => getComputedStyle(document.querySelector('[data-nvl-future] [data-nvl-row]')).opacity === '0.32');
+    assert.deepEqual(await ahead.evaluateAll(rows => rows.map(row => [getComputedStyle(row).opacity, getComputedStyle(row).filter])),
+      Array(2).fill(['0.32', 'none']));
+    assert.deepEqual(await previews(), Array(2).fill(['rgba(0, 0, 0, 0)', 'rgb(170, 170, 170) 0px 0px 4px']));
+    assert.ok(await current.evaluate(el => getComputedStyle(el).opacity === '1' && getComputedStyle(el).filter === 'none'));
     await set({ nvlPreview: false });
     await p.waitForFunction(() => !document.querySelector('[data-nvl-future]'));
     assert.doesNotMatch(await root.textContent(), /빗소리|챙겼지/);
@@ -219,6 +234,32 @@ test('NVL previews two dim lines, brings the next into focus by letter and hides
     await v.press('last'); await v.shows(/챙겼지/);
     assert.equal(await ahead.count(), 0);
     assert.deepEqual(v.errors, []);
+  } finally { await browser.close(); }
+});
+
+test('NVL moves and enlarges the incoming line together, finishing the lettering at the center', async () => {
+  const browser = await chromium.launch({ headless: true, ...(process.platform === 'win32' ? { channel: 'msedge' } : {}) });
+  try {
+    const v = await viewerOn(browser, ['하린: "잠깐만."', '오미선: "다음에 만날 때도 오늘처럼 날씨가 좋으면 좋겠어."']);
+    const p = v.page;
+    await p.evaluate(() => window.saveViewerPrefs({ nvl: true, nvlPaged: false, nvlMotion: true, speed: 'normal' }));
+    await p.waitForSelector('[data-nvl-current]');
+    await p.addStyleTag({ content: '[x-omni-vn] [data-nvl-page] *{animation-play-state:paused!important}' });
+    await v.press('next'); await v.shows(/날씨/);
+    const [start, middle, end] = await p.locator('[data-nvl-current]').evaluate(row => {
+      const text = row.querySelector('[data-vn-text]'), animations = row.getAnimations({ subtree: true });
+      const duration = row.getAnimations()[0].effect.getTiming().duration;
+      return [0, .5, 1].map(t => {
+        for (const animation of animations) animation.currentTime = duration * t;
+        return { y: row.getBoundingClientRect().y, width: text.getBoundingClientRect().width,
+          last: Number(getComputedStyle(text.lastElementChild).opacity) };
+      });
+    });
+    const travel = (middle.y - start.y) / (end.y - start.y);
+    const growth = (middle.width - start.width) / (end.width - start.width);
+    assert.ok(start.y > middle.y && middle.y > end.y && end.width > start.width);
+    assert.ok(Math.abs(travel - growth) < .02, JSON.stringify({ travel, growth }));
+    assert.equal(end.last, 1);
   } finally { await browser.close(); }
 });
 

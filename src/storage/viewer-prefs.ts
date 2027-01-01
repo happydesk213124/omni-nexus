@@ -31,7 +31,7 @@ const BG_PICKS: readonly ViewerBgPick[] = ['auto', 'jev', 'embedding', 'off'];
  */
 export interface ViewerPrefs {
   nvl: boolean; nvlNames: boolean; showCast: boolean;
-  nvlPaged: boolean; nvlPreview: boolean; nvlMotion: boolean; textFont: ViewerFont; fontName: string;
+  nvlPaged: boolean; nvlPreview: boolean; nvlOpacity: number; nvlBlur: number; nvlMotion: boolean; textFont: ViewerFont; fontName: string;
   bgBlur: number; auto: boolean; voice: boolean; sfx: boolean; sfxText: boolean; skipWords: string; speed: ViewerSpeed; textSize: ViewerTextSize; placeModule: boolean; bgPick: ViewerBgPick; breathe: boolean; bounce: boolean; outline: ViewerOutline; stageReach: number; revealBase64: boolean; cgSize: CgSize; floatResume: boolean; floatCenter: boolean; menuResume: boolean; menuCenter: boolean; elements: boolean; backTile: boolean; backX: number; backY: number
 }
 export type CgSize = 1 | 2 | 3 | 4;
@@ -51,11 +51,14 @@ export const SPEED_PACE: Record<ViewerSpeed, number> = { instant: 0, fast: 1, no
 
 /** A place on the frame, in percent (0 to 94: the tile stays on it). */
 const share = (v: unknown, fallback: number) => { const n = Number(v); return Number.isFinite(n) ? Math.min(94, Math.max(0, n)) : fallback; };
+const previewValue = (v: unknown, max: number, fallback: number) =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(0, Math.round(v))) : fallback;
 function normalize(raw: unknown): ViewerPrefs {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof ViewerPrefs, unknown>>;
   return {
     nvl: r.nvl === true, nvlNames: r.nvlNames !== false, showCast: r.showCast !== false,
     nvlPaged: r.nvlPaged !== false, nvlPreview: r.nvlPreview !== false, nvlMotion: r.nvlMotion === true,
+    nvlOpacity: previewValue(r.nvlOpacity, 100, 15), nvlBlur: previewValue(r.nvlBlur, 12, 6),
     textFont: r.textFont === 'serif' || r.textFont === 'sans' || r.textFont === 'custom' ? r.textFont : 'risu',
     fontName: typeof r.fontName === 'string' ? r.fontName.slice(0, 100) : '',
     bgBlur: typeof r.bgBlur === 'number' && BG_BLURS.includes(r.bgBlur) ? r.bgBlur : 3,

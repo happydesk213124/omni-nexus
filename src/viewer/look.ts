@@ -421,6 +421,8 @@ export interface StageState {
   fontName?: string;
   nvl?: boolean;
   nvlNames?: boolean;
+  nvlOpacity?: number;
+  nvlBlur?: number;
   selectedName?: number;
   showCast?: boolean;
   /** The folded picture's bottom-left corner in the frame, px, where its + stands: absent until the picture is measured. */
@@ -600,7 +602,7 @@ export function stageCss(s: StageState): string {
     s.sfxNote ? `[x-omni-vn] [data-vn-sfx]::after{content:${JSON.stringify(`🔊 ${s.sfxNote.text}`)}}${s.sfxNote.on ? '[x-omni-vn] [data-vn-sfx]{opacity:1;translate:0 0}' : ''}` : '',
     s.msgs ? '[x-omni-vn] [data-vn-msgwrap]{translate:0 0}[x-omni-vn] [data-vn-act="msgs"]{opacity:0}[x-omni-vn] [data-vn-msgwrap] [data-vn-act="newest"]{display:inline-flex}' : '',
     s.nvl && s.revealed ? '[x-omni-vn] [data-advance] *{animation:none!important}' : '',
-    s.nvl ? nvlCss(s.nvlNames !== false, s.bare ? '' : s.count ?? '', s.selectedName ?? 0) : '',
+    s.nvl ? nvlCss(s.nvlNames !== false, s.bare ? '' : s.count ?? '', s.selectedName ?? 0, s.nvlOpacity, s.nvlBlur) : '',
     s.nvl && s.cgView === 'fold' ? '[x-omni-vn] [data-vn-cg]{isolation:isolate;z-index:3}[x-omni-vn] [data-vn-act="bigview"],[x-omni-vn] [data-vn-act="zoom"]{opacity:1;z-index:5}' : '',
     s.nvl && s.cg && s.cgView !== 'fold' ? '[x-omni-vn] [data-vn-box]{background:transparent}[x-omni-vn] [data-nvl-page]{visibility:hidden;pointer-events:none}' : '',
     s.showCast === false ? '[x-omni-vn] [data-vn-cast]{display:none}[x-omni-vn] [data-vn-slash]{display:block}' : '',
@@ -632,7 +634,7 @@ export function stageCss(s: StageState): string {
   ].filter(Boolean).join('\n');
 }
 
-export const nextLinesHtml = (page: NvlPage) => previewHtml(page.future, page.nameOf, esc);
+export const nextLinesHtml = (page: NvlPage) => previewHtml(page.future, esc);
 
 /** The cue follows the actual reveal, including NVL lettering. AUTO keeps its own reading time. */
 export function boxHtml(input: { speaker: string; text: string; narration: boolean; end?: boolean; pace?: number; costume?: string; page?: NvlPage; advance?: boolean }): { html: string; revealMs: number; readMs: number } {
@@ -640,9 +642,10 @@ export function boxHtml(input: { speaker: string; text: string; narration: boole
   // A line nobody is named for keeps its quotes: only the name plate is empty.
   const shown = input.narration ? chars : ['“', ...chars, '”'];
   const advance = input.advance === true && !!input.page?.motion;
-  const revealMs = advance && pace > 0
-    ? Math.round(300 + Math.min(1200, Math.max(160, shown.length * 18 * pace)))
-    : Math.round(FADE_MS * pace);
+  // Continuous NVL always arrives in one beat, even for a long sentence.
+  const revealMs = !advance || !pace ? Math.round(FADE_MS * pace)
+    : input.page?.centered ? Math.round(300 + 120 * pace)
+    : Math.round(300 + Math.min(1200, Math.max(160, shown.length * 18 * pace)));
   const readMs = Math.round(Math.min(shown.length * 20, 1800) * pace);
   const name = input.narration || !input.speaker ? '' : esc(input.speaker) + (input.costume ? `<span data-vn-costume> · ${esc(input.costume)}</span>` : '');
   const tail = input.end ? `<div data-vn-end style="animation-delay:${revealMs}ms">메시지를 입력해 주세요 ▼</div>` : `<div data-vn-next style="animation-delay:${revealMs}ms"></div>`;

@@ -12,7 +12,6 @@ export interface NvlPage {
   motion: boolean;
   rise: number;
   preview: boolean;
-  nameOf: (speaker: string) => string;
   future: ViewerScene[];
 }
 
@@ -77,15 +76,12 @@ export function nvlPage(scenes: ViewerScene[], at: number, frame: { width: numbe
   const neighbor = direction < 0 ? future[0] : previous;
   const rise = centered && motion && neighbor ? direction * Math.min(height / 2, (current + lineHeight(neighbor)) / 2 + size) : 0;
   return { width, size, nameWidth, rows, plates: rows.filter(r => r.name).map(r => r.scene),
-    scroll: current > height, centered, motion, rise, preview: centered && preview, future, nameOf: names ? resolve : () => '' };
+    scroll: current > height, centered, motion, rise, preview: centered && preview, future };
 }
 
-export function previewHtml(future: ViewerScene[], nameOf: (speaker: string) => string, esc: (s: string) => string): string {
-  return future.map(scene => {
-    const name = scene.kind === 'line' && scene.speaker ? nameOf(scene.speaker) : '';
-    const label = name ? `<span data-nvl-by>${esc(name)}</span><span data-nvl-colon>:</span>` : '';
-    return `<div data-nvl-row>${label}<div data-nvl-body>${esc(words(scene))}</div></div>`;
-  }).join('');
+export function previewHtml(future: ViewerScene[], esc: (s: string) => string): string {
+  // Like narration, reserve the name column without giving away the next speaker.
+  return future.map(scene => `<div data-nvl-row><div data-nvl-body>${esc(words(scene))}</div></div>`).join('');
 }
 
 let segmenter: Intl.Segmenter | undefined;
@@ -94,9 +90,10 @@ function lettering(text: string, duration: number, esc: (s: string) => string): 
   if (!segmenter && typeof Intl.Segmenter === 'function') segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
   const chars = segmenter ? Array.from(segmenter.segment(text), part => part.segment) : Array.from(text);
   const stride = Math.max(1, Math.ceil(chars.length / 64));
+  const last = Math.max(1, Math.floor((chars.length - 1) / stride));
   let html = '';
   for (let i = 0; i < chars.length; i += stride) {
-    const delay = 90 + Math.round((duration - 300) * i / Math.max(1, chars.length - 1));
+    const delay = Math.round((duration - 210) * (i / stride) / last);
     html += `<span style="animation-delay:${delay}ms">${esc(chars.slice(i, i + stride).join(''))}</span>`;
   }
   return html;
@@ -115,10 +112,10 @@ export function pageHtml(page: NvlPage, fade: number, esc: (s: string) => string
   });
   const current = lines.pop()!;
   const history = lines.length ? `<div data-nvl-history>${lines.join('')}</div>` : '';
-  const future = page.preview ? `<div data-nvl-future inert aria-hidden="true">${previewHtml(page.future, page.nameOf, esc)}</div>` : '';
+  const future = page.preview ? `<div data-nvl-future inert aria-hidden="true">${previewHtml(page.future, esc)}</div>` : '';
   const layout = page.centered ? `<div data-nvl-center>${history}${current}${future}</div>` : history + current;
   const columns = page.nameWidth ? `${page.nameWidth}px ${page.size * 1.25}px ` : '';
-  return `<div data-nvl-page${page.centered ? ' data-continuous' : ''}${page.rise < 0 ? ' data-reverse' : ''}${page.motion ? ' data-smooth' : ''}${animate ? ' data-advance' : ''} style="width:${page.width}px;font-size:${page.size}px;--vn-rise:${page.rise}px;--vn-columns:${columns}minmax(0,1fr)">${layout}</div>`;
+  return `<div data-nvl-page${page.centered ? ' data-continuous' : ''}${page.rise < 0 ? ' data-reverse' : ''}${page.motion ? ' data-smooth' : ''}${animate ? ' data-advance' : ''} style="width:${page.width}px;font-size:${page.size}px;--vn-rise:${page.rise}px;--vn-step:${page.centered && fade ? fade : 460}ms;--vn-columns:${columns}minmax(0,1fr)">${layout}</div>`;
 }
 
 export const NVL_CSS = `
@@ -133,29 +130,28 @@ export const NVL_CSS = `
 [x-omni-vn] [data-nvl-center] [data-nvl-history]{position:absolute;bottom:100%;width:100%}
 [x-omni-vn] [data-nvl-center] [data-nvl-current]{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 [x-omni-vn] [data-nvl-future]{position:absolute;top:100%;width:100%;padding-top:1em;pointer-events:none}
-[x-omni-vn] [data-nvl-future] [data-nvl-row]{opacity:.05;filter:grayscale(1) blur(6px);color:#aaa;text-shadow:none}
-[x-omni-vn] [data-nvl-future] [data-nvl-row]>*{color:inherit}
-[x-omni-vn] [data-nvl-page] [data-nvl-future] [data-nvl-body]{user-select:none!important;-webkit-user-select:none!important}
-[x-omni-vn] [data-nvl-by]{font-weight:700;text-align:right;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;padding:0 .15em}
+/* Paint only a static gray shadow. Its radius is twice the equivalent filter blur. */
+[x-omni-vn] [data-nvl-future] [data-nvl-row]{opacity:var(--vn-preview-opacity)}
+[x-omni-vn] [data-nvl-page] [data-nvl-future] [data-nvl-body]{color:transparent;text-shadow:0 0 var(--vn-preview-radius) #aaa;user-select:none!important;-webkit-user-select:none!important}
 [x-omni-vn] :is([data-smooth],[data-continuous]) [data-nvl-history] [data-nvl-row]{opacity:.52}
 [x-omni-vn] :is([data-smooth],[data-continuous]) :is([data-nvl-history],[data-nvl-future]) [data-nvl-row]>*{transform:scale(.93);transform-origin:left center}
-[x-omni-vn] :is([data-smooth],[data-continuous]) :is([data-nvl-name],[data-nvl-by]){transform-origin:right center}
+[x-omni-vn] :is([data-smooth],[data-continuous]) [data-nvl-name]{transform-origin:right center}
 [x-omni-vn] :is([data-smooth],[data-continuous]) [data-nvl-colon]{transform-origin:center}
 [x-omni-vn] [data-smooth] [data-nvl-current] [data-nvl-body]{transform-origin:left center}
 @keyframes vn-history-rise{from{transform:translateY(var(--vn-rise))}to{transform:none}}
 @keyframes vn-history-fade{from{opacity:1}to{opacity:.52}}
 @keyframes vn-history-small{from{transform:none}to{transform:scale(.93)}}
+/* Reversing the shrink would reverse its easing too, leaving the text small until the move was almost over. */
+@keyframes vn-line-grow{from{transform:scale(.93)}to{transform:none}}
 @keyframes vn-line-enter{from{opacity:.05}to{opacity:1}}
-@keyframes vn-name-focus{0%,65%{opacity:.05;filter:grayscale(1) blur(6px);color:#aaa}100%{opacity:1;filter:none}}
-@keyframes vn-glyph{from{opacity:.05;filter:blur(3px)}to{opacity:1;filter:none}}
 @media (prefers-reduced-motion:no-preference){
-  [x-omni-vn] [data-advance] [data-nvl-center]>:is([data-nvl-history],[data-nvl-current],[data-nvl-future]){animation:vn-history-rise .46s cubic-bezier(.2,.76,.25,1)}
-  [x-omni-vn] [data-advance]:not([data-reverse]) [data-nvl-history] [data-nvl-row]:last-child{animation:vn-history-fade .46s ease-out}
-  [x-omni-vn] [data-advance]:not([data-reverse]) [data-nvl-history] [data-nvl-row]:last-child>*{animation:vn-history-small .46s ease-out}
-  [x-omni-vn] [data-advance] [data-nvl-current]>*{animation:vn-history-small .46s ease-out reverse,vn-line-enter .32s ease-out}
-  [x-omni-vn] [data-advance] [data-nvl-center] [data-nvl-current] [data-nvl-name]{animation:vn-history-small .46s ease-out reverse,vn-name-focus .46s ease-out}
-  [x-omni-vn] [data-advance] [data-nvl-current] [data-vn-text]{animation:vn-history-small .46s ease-out reverse}
-  [x-omni-vn] [data-advance] [data-vn-text]>span{animation:vn-glyph .21s ease-out backwards}
+  [x-omni-vn] [data-advance]{--vn-motion:var(--vn-step) cubic-bezier(.28,.16,.26,1)}
+  [x-omni-vn] [data-advance] [data-nvl-center]>:is([data-nvl-history],[data-nvl-current],[data-nvl-future]){animation:vn-history-rise var(--vn-motion)}
+  [x-omni-vn] [data-advance]:not([data-reverse]) [data-nvl-history] [data-nvl-row]:last-child{animation:vn-history-fade var(--vn-motion)}
+  [x-omni-vn] [data-advance]:not([data-reverse]) [data-nvl-history] [data-nvl-row]:last-child>*{animation:vn-history-small var(--vn-motion)}
+  [x-omni-vn] [data-advance] [data-nvl-current]>*{animation:vn-line-grow var(--vn-motion),vn-line-enter var(--vn-motion)}
+  [x-omni-vn] [data-advance] [data-nvl-current] [data-vn-text]{animation:vn-line-grow var(--vn-motion)}
+  [x-omni-vn] [data-advance] [data-vn-text]>span{animation:vn-line-enter .21s ease-out backwards}
 }
 [x-omni-vn] [data-nvl-name]{color:color-mix(in srgb,var(--c) 75%,white);font-weight:700;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;border-radius:5px;padding:0 .15em}
 [x-omni-vn] [data-nvl-colon]{text-align:center}
@@ -164,7 +160,7 @@ export const NVL_CSS = `
 
 // The page and its veil share the old box's stacking level. A folded picture
 // stays behind it; the HUD, choices, gallery and explicit zoom stay above it.
-export function nvlCss(names: boolean, count: string, selected: number): string {
+export function nvlCss(names: boolean, count: string, selected: number, opacity = 15, blur = 6): string {
   return `
 [x-omni-vn] [data-vn-act="nvlnames"]{display:inline-flex;opacity:${names ? 1 : .5}}
 [x-omni-vn] [data-vn-menu] [data-vn-act="nvl"]{color:var(--gold)}
@@ -173,7 +169,7 @@ export function nvlCss(names: boolean, count: string, selected: number): string 
 [x-omni-vn] [data-vn-menu]::before{content:${JSON.stringify(count)};position:absolute;bottom:100%;left:5px;color:#fff;font:11px/20px system-ui,sans-serif;text-shadow:0 1px 3px #000,0 0 4px #000;pointer-events:none}
 [x-omni-vn] [data-vn-box]{inset:0;translate:none;width:auto;min-height:0;max-height:none;padding:0;border:0;border-radius:0;box-shadow:none;background:linear-gradient(#07060b9e,#09071161 76%,#07060b99);pointer-events:none}
 [x-omni-vn] [data-vn-box]::before,[x-omni-vn] [data-vn-box]::after{display:none}
-[x-omni-vn] [data-nvl-page]{pointer-events:auto}
+[x-omni-vn] [data-nvl-page]{pointer-events:auto;--vn-preview-opacity:${opacity / 100};--vn-preview-radius:${blur * 2}px}
 [x-omni-vn] [data-vn-box] [data-vn-end]{top:auto;bottom:55px}
 [x-omni-vn] [data-vn-box] [data-vn-sfx]{bottom:58px}
 [x-omni-vn] [data-vn-box] [data-vn-voicewait],[x-omni-vn] [data-vn-box] [data-vn-next]{bottom:62px}
