@@ -4055,7 +4055,7 @@ const typedOf = row => !!row.free && (FREE.has(row.id) || (String(V[row.id] ?? '
 
 const sw = (id, on, label) => `<button class="sw" role="switch" aria-checked="${!!on}" data-sw="${id}"${label ? ' aria-label="'+esc(label)+'"' : ''}></button>`;
 function stepValue(row, value, at='') {
-  if (practice || (row.id !== 'count' && !['card.character_max','nai.nightmare_steps','nai.nightmare_cfg'].includes(row.key))) return `<output>${value}</output>`;
+  if (practice || (row.id !== 'count' && !['card.character_max','nai.nightmare_steps','nai.nightmare_cfg','view:nvlBlur','view:nvlOpacity'].includes(row.key))) return `<output>${value}</output>`;
   const mode = row.step < 1 ? 'decimal' : 'numeric', label = at === '' ? row.n : (at ? '최대 장수' : '최소 장수');
   return `<input class="step-value" data-in="step:${row.id}:${at}" data-edit-step="${row.id}" data-at="${at}" aria-label="${esc(label)}" inputmode="${mode}" enterkeyhint="done" autocomplete="off" value="${esc(value)}">`;
 }
@@ -4945,8 +4945,8 @@ document.addEventListener('input', event => {
   if (el.id === 'q') { query = el.value.trim(); if (!query && view.kind === 'home') paintHome($('#page')); else $('#page').innerHTML = query ? searchHtml() : areaHtml(view.id); return; }
   if (el.dataset.editStep) {
     const decimal = el.inputMode === 'decimal';
-    const raw = el.value.replace(',', '.');
-    if (decimal && el.value !== raw) el.value = raw;
+    const raw = decimal ? el.value.replace(',', '.') : el.value.replace(/\D/g, '');
+    if (el.value !== raw) el.value = raw;
     return;
   }
   const id = el.dataset.in; if (!id) return;

@@ -154,6 +154,22 @@ test('settings practice stays in the shadow UI and never runs a real action',asy
     assert.equal(await most.inputValue(),'12');
     await most.fill('3'); await most.press('Enter');
     assert.equal(await least.inputValue(),'3');
+    await page.evaluate(()=>api.go('viewer'));
+    await page.getByText('NVL',{exact:true}).first().click();
+    await loc('[data-sw="nvlPaged"]').click();
+    for(const [label,value,limit] of [['흐림','8','12'],['불투명도','39','100']]){
+      const input=loc('#page input[data-edit-step][aria-label="'+label+'"]');
+      assert.equal(await input.getAttribute('inputmode'),'numeric');
+      await input.click();
+      await input.pressSequentially(value+'a');
+      assert.equal(await input.inputValue(),value);
+      await input.press('Enter');
+      assert.equal(await input.evaluate(el=>String(api.V[el.dataset.editStep])),value);
+      await input.fill('999'); await input.blur();
+      assert.equal(await input.inputValue(),limit);
+      await input.locator('..').locator('[data-by="-1"]').click();
+      assert.equal(await input.inputValue(),String(Number(limit)-1));
+    }
     await loc('#top [data-sw="showSay"]').click();
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
