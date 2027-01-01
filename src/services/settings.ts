@@ -4,7 +4,7 @@ import { retainLocalCredentials } from '../core/util/export-secrets';
 import { shareableJson } from './export';
 import { withoutLegacyPercentPrompt } from '../domain/prompt/message-body';
 import { streamLineImageLimits } from '../domain/prompt/stream-lines';
-import { normalizePovRatio } from '../domain/character/pov-share';
+import { normalizePovRatio, normalizePovWeight } from '../domain/character/pov-share';
 import { noteWordingKey } from '../domain/tagging/author-note-presets';
 import { normalizeFrameEdits } from '../domain/character/frame-settings';
 import { normalizeTagRules } from '../domain/tagging/tag-rules';
@@ -640,6 +640,7 @@ export async function updateSettings(patch: Record<string, unknown>): Promise<Ap
     if ('stream_roster_all' in card) merged.stream_roster_all = ['true','1','on'].includes(String(card.stream_roster_all));
     if ('stream_fill_looks' in card) merged.stream_fill_looks = !['false','0','off'].includes(String(card.stream_fill_looks));
     if ('pov_ratio' in card) merged.pov_ratio = normalizePovRatio(card.pov_ratio);
+    if ('pov_weight' in card) merged.pov_weight = normalizePovWeight(card.pov_weight);
     if ('pov_author_note' in card) merged.pov_author_note = String(card.pov_author_note ?? '').trim().slice(0, 8000);
     if ('stream_lines_count' in card) merged.stream_lines_count = Math.max(2,Math.min(100,Math.floor(Number(card.stream_lines_count)) || 30));
     if ('stream_lines_image_min' in card || 'stream_lines_image_max' in card) {

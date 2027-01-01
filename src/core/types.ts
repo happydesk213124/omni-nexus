@@ -131,6 +131,7 @@ export interface CardSettings {
   pov_mode: boolean;
   /** Target share of scenes drawn in first person, including comic cuts. */
   pov_ratio?: number;
+  pov_weight?: number;
   /**
    * 구도에 맞는 태그만: the tagger is asked to name each person's framing (`characters[].frame`). Reading a framing is
    * always on (the field, a person's own framing tags, the camera): off, only the asking is.

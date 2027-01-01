@@ -154,6 +154,13 @@ test('settings practice stays in the shadow UI and never runs a real action',asy
     assert.equal(await most.inputValue(),'12');
     await most.fill('3'); await most.press('Enter');
     assert.equal(await least.inputValue(),'3');
+    const weight=loc('#page [data-edit-step="mixPovWeight"]');
+    assert.equal(await weight.getAttribute('inputmode'),'decimal');
+    assert.equal(await weight.inputValue(),'2');
+    await weight.fill('1.7'); await weight.press('Enter');
+    assert.equal(await weight.inputValue(),'1.7');
+    await loc('#page [data-step="mixPovWeight"][data-by="1"]').click();
+    assert.equal(await weight.inputValue(),'1.8');
     await page.evaluate(()=>api.go('viewer'));
     await page.getByText('NVL',{exact:true}).first().click();
     await loc('[data-sw="nvlPaged"]').click();

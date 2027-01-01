@@ -46,6 +46,7 @@ import { applyTagRules, type RuleContext } from '../domain/tagging/tag-rules';
 import { castHasMinor } from './cast-ids';
 import { gazeByActor } from '../domain/character/gaze';
 import { oneViewpoint, overShoulder, cleanViewerCaption, withoutPovTags } from '../domain/character/pov';
+import { weightOnlyPov } from '../domain/character/pov-share';
 import { isViewpoint, povCutaway, viewpointMainTags, viewpointPrompt } from '../domain/character/pov-hands';
 import { actorCenter, bottomCenter, comicPovSlots, isPovCaption, keepActorPlaceholders, needsPovSlot, viewerCenter } from '../domain/character/pov-slot';
 import { comicGenOn } from '../domain/comic/kind';
@@ -324,8 +325,8 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   const guardedCast = directView ? [...chars, ...(shot.characters ?? []).filter(liteViewer)] : [...chars, ...viewers];
   const minor = guardedCast.some(char => characterIsUnderage(storedOf(char), char, underageRules(card)));
   const viewerPrompt = viewer ? viewpointPrompt(storedOf(viewer), viewer, card, minor, 'caption') : undefined;
-  const viewerTags = viewerPrompt ? cleanViewerCaption(viewerPrompt.tags)
-    : naiSlots ? '' : joinTags(...viewers.map(char => viewpointMainTags(storedOf(char), char, card, minor)));
+  const viewerTags = weightOnlyPov(viewerPrompt ? cleanViewerCaption(viewerPrompt.tags)
+    : naiSlots ? '' : joinTags(...viewers.map(char => viewpointMainTags(storedOf(char), char, card, minor))), card.pov_weight);
   if (viewers.length) dbg('nai.char_ref.viewpoint', { message: `시점 인물(POV): ${viewers.map(char => cleanText(char.name, 40) || '?').join(', ')} · ${viewer ? '별도 캡션' : viewerTags ? '장면 태그' : '화면 밖 또는 자리 없음'} · 참고 그림 없음` });
   // What of each person the picture shows (frame.ts): the shot's camera speaks for someone who is alone in it.
   const useFrames = card.frame_tags !== false || comicGenOn(card);
@@ -430,7 +431,8 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
     const stored = name ? resolveCharacter(name, roster) : null;
     const view = views[idx] ?? null;
     const actor = gazes?.get(char) ?? char;
-    const prompt = direct ? (minor ? withoutExposureTags(cleanText(char.tags)) : cleanText(char.tags)) : framedCaption(stored, actor, view, decideFrame(char.frame).decided, { ...card, frame_edits: useFrames ? card.frame_edits : undefined, beside_minor: minor });
+    const caption = direct ? (minor ? withoutExposureTags(cleanText(char.tags)) : cleanText(char.tags)) : framedCaption(stored, actor, view, decideFrame(char.frame).decided, { ...card, frame_edits: useFrames ? card.frame_edits : undefined, beside_minor: minor });
+    const prompt = direct && liteViewer(char) ? weightOnlyPov(caption, card.pov_weight) : caption;
     const uc = cleanText(char.negative);
     const taggedX = readNaiCoord(char.center_x);
     const taggedY = readNaiCoord(char.center_y);
@@ -624,7 +626,7 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
     const customCrop = !minor && views.some(view => frameEdit(view, card)?.tags !== undefined);
     const framing = !framedByField || said || wideViewer || customCrop ? '' : views.every(view => view && !frameShowsTorso(view)) ? '2::close-up::'
       : views.every(view => view && !view.parts.has('lower')) ? 'upper body' : '';
-    const pov = viewer && !naiSlots ? viewpointMainTags(storedOf(viewer), viewer, card, minor) : '';
+    const pov = viewer && !naiSlots ? weightOnlyPov(viewpointMainTags(storedOf(viewer), viewer, card, minor), card.pov_weight) : '';
     const candidates = minor ? [] : (references[index] ?? []).map(({ stored, actor }) =>
       penisTags(resolveCostumeWear(stored, actor?.costume, stored.active_costume).penis_size)).filter(Boolean);
     const detail = candidates.length === 1 ? candidates[0] : '';
@@ -690,7 +692,7 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
     const alone = cut?.characters.filter(person => !viewers.includes(person)).length === 1;
     const actor = gazes.get(char) ?? char;
     const viewerPrompt = povSlots.has(char) ? viewpointPrompt(stored, char, card, minor, 'caption') : undefined;
-    const prompt = viewerPrompt ? cleanViewerCaption(viewerPrompt.tags)
+    const prompt = viewerPrompt ? weightOnlyPov(cleanViewerCaption(viewerPrompt.tags), card.pov_weight)
       : joinTags(composeComicSlotCaption(stored, actor, { ...card, alone, beside_minor: minor })) || 'girl';
     const uc = cleanText(char.negative);
     const point = centers.get(char);

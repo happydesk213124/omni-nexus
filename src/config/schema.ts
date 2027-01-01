@@ -13,7 +13,7 @@ import { normalizeComicCoordsMode } from '../domain/comic/coords.ts';
 import { noteWordingKey } from '../domain/tagging/author-note-presets';
 import allComic from './settings-preset-all-comic.json';
 import defaultSettings from './default-settings.json';
-import { normalizePovRatio } from '../domain/character/pov-share.ts';
+import { normalizePovRatio, normalizePovWeight } from '../domain/character/pov-share.ts';
 import { comicGenOn } from '../domain/comic/kind.ts';
 import { normalizeComicAspect } from '../domain/comic/aspect.ts';
 import { normalizeComicGenRatio, normalizeComicLlmBatch, normalizeComicMaxPages, normalizeComicSchedule } from '../domain/comic/params.ts';
@@ -293,6 +293,7 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
   card.message_select_gesture = normalizeMessageSelectGesture(card.message_select_gesture);
   card.pov_mode = card.pov_mode === true;
   card.pov_ratio = normalizePovRatio(card.pov_ratio);
+  card.pov_weight = normalizePovWeight(card.pov_weight);
   // On unless switched off: a close-up drawn with the whole outfit's tags breaks its own framing (frame.ts).
   card.frame_tags = card.frame_tags !== false;
   card.frame_edits = normalizeFrameEdits(card.frame_edits);

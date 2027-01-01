@@ -361,11 +361,35 @@ test('visible POV parts share one phrase after a single CHAR-only POV cue in ill
         assert.match(caption,/^pov, /);
         assert.equal(tags(caption).filter(tag=>tag==='pov').length,1,caption);
         assert.ok(caption.includes(phrase), caption);
+        assert.equal(tags(caption).filter(t=>/^2::only .+ pov::$/.test(t)).length,phrase==='pov'?0:1,caption);
         assert.equal((caption.match(/\bhuge penis\b/g) || []).length,frame.includes('penis') ? 1 : 0,caption);
         assert.doesNotMatch(caption,/jeans|nude|shirt|torso/);
       }
     }
   } finally { api.setConfig(initial); }
+});
+
+test('POV weight follows the single only…pov tag, not camera, actions or wide POV, across panels', async () => {
+  const before=api.getConfig(), roster=[man,woman];
+  const actors=frame=>[{name:woman.name,frame:'face'},{name:man.name,frame,action:'waving'}];
+  try {
+    for (const weight of [1,1.7]) {
+      api.setConfig({...before,card:{...before.card,pov_weight:weight,frame_tags:true}});
+      const comic={kind:'comic',comic_page:{cuts:['hands, pov','torso, pov'].map(frame=>({base:'park',characters:actors(frame)}))}};
+      api.attachInlineComicPages([comic]);
+      const still=await api.buildGenerationForShot({shot:{characters:actors('hands, pov')},roster});
+      const page=await api.buildComicGenerationForShot({shot:comic,roster});
+      const phrase="only boy's muscular hands with wristwatch pov";
+      for (const plan of [still,page]) {
+        const caption=plan.captions[1].prompt;
+        assert.ok(tags(caption).includes(weight===1?phrase:'1.7::'+phrase+'::'),caption);
+        assert.ok(tags(caption).includes('pov') && tags(caption).includes('1.5::disembodied hands::'),caption);
+        assert.equal(plan.meta.characters[1].prompt,caption);
+      }
+      assert.match(page.captions[3].prompt,/torso.*pov/);
+      assert.doesNotMatch(page.captions[3].prompt,/1\.7::/);
+    }
+  } finally { api.setConfig(before); }
 });
 
 test('POV detail does not trigger bottomless rules until a wider shot of the same person', async () => {
@@ -378,7 +402,7 @@ test('POV detail does not trigger bottomless rules until a wider shot of the sam
     const apply=plan=>api.applyTagRules(api.TAG_RULES_DEFAULT,plan.main,plan.captions.map(c=>c.prompt),plan.captions.map(c=>c.ruleContext));
     const still=apply(await api.buildGenerationForShot({shot:{characters:actors('penis, pov')},roster}));
     assert.doesNotMatch(still.main,/bottomless|\bpov\b/);
-    assert.match(still.captions[1],/^pov, only huge penis pov/);
+    assert.match(still.captions[1],/^pov, 2::only huge penis pov::/);
     assert.doesNotMatch(still.captions[1],/bottomless/);
     const page=apply(await api.buildComicGenerationForShot({shot:comic,roster}));
     assert.doesNotMatch(page.captions[1],/bottomless/);
@@ -749,10 +773,12 @@ test('Lite sends a single final viewer per panel, without MAIN leakage or duplic
     assert.equal(plan.use_coords,true);
     assert.match(plan.main,/1girl/);
     assert.doesNotMatch(plan.main,/1boy|pov|hands/);
-    assert.equal(plan.captions[1].prompt,"pov, only boy's hands pov, 1.5::disembodied hands::");
+    assert.equal(plan.captions[1].prompt,"pov, 2::only boy's hands pov::, 1.5::disembodied hands::");
     for (const kind of ['illustration','comic']) {
       const crop = await draw(kind,[actor, {...me, tags:"only boy's hands and huge penis pov, bottomless, 1.5::partially bottomless, waving::, pov"}]);
-      assert.equal(crop.captions[1].prompt,"pov, only boy's hands and huge penis pov, 1.5::waving::");
+      assert.equal(crop.captions[1].prompt,"pov, 2::only boy's hands and huge penis pov::, 1.5::waving::");
+      const custom=await draw(kind,[actor,{...me,tags:"1.3::only boy's hands pov::, waving, only rain"}]);
+      assert.equal(custom.captions[1].prompt,"pov, 1.3::only boy's hands pov::, waving, only rain");
       assert.doesNotMatch(crop.main,/bottomless|\bpov\b/);
     }
     assert.equal(plan.captions[1].center_y,.85);
@@ -767,7 +793,7 @@ test('Lite sends a single final viewer per panel, without MAIN leakage or duplic
     assert.equal(unseen.captions.length,1);
     assert.doesNotMatch(unseen.main,/pov/);
     const wide=await draw('illustration',[actor,{...me,tags:"only boy's body pov, bottomless"}]);
-    assert.equal(wide.captions[1].prompt,"pov, only boy's body pov, bottomless");
+    assert.equal(wide.captions[1].prompt,"pov, 2::only boy's body pov::, bottomless");
     const split=await draw('illustration',[actor,me,{...me,tags:"boy's torso pov, blue shirt"}]);
     assert.equal(split.captions.length,2);
     assert.match(split.captions[1].prompt,/hands pov.*torso pov, blue shirt/);
@@ -1044,7 +1070,7 @@ test('a plan: the viewpoint person has a separate caption and no place in the co
     assert.equal(on.meta.characters[0].name, '하린');
     assert.match(on.meta.person, /1girl/); assert.doesNotMatch(on.meta.person, /boy/);
     const povTags = on.captions[1].prompt;
-    assert.ok(tags(povTags).includes("only boy's muscular hands with wristwatch pov") && has(povTags,'source#headpat'), povTags);
+    assert.ok(tags(povTags).includes("2::only boy's muscular hands with wristwatch pov::") && has(povTags,'source#headpat'), povTags);
     assert.doesNotMatch(on.main,/wristwatch|\bpov\b|headpat/);
     assert.ok(hasNone(on.main, '1boy', 'blue shirt', 'black hair'), on.main);
     assert.doesNotMatch(on.meta.characters[0].prompt, /wristwatch|tan skin/);
@@ -1058,7 +1084,7 @@ test('a plan: the viewpoint person has a separate caption and no place in the co
     const alone = await api.buildGenerationForShot({ shot: { ...shot(), characters: [shot().characters[1]] }, roster });
     assert.equal(alone.meta.characters.length, 1);
     assert.doesNotMatch(alone.main, /no humans/);
-    assert.ok(tags(alone.captions[0].prompt).includes('only boy\'s muscular hands with wristwatch pov'), alone.captions[0].prompt);
+    assert.ok(tags(alone.captions[0].prompt).includes('2::only boy\'s muscular hands with wristwatch pov::'), alone.captions[0].prompt);
     // The older `pov` list names them too.
     const old = await api.buildGenerationForShot({ shot: { ...shot(), characters: [shot().characters[0], { name: '준', pov: 'none', action: 'pov hands' }] }, roster });
     assert.equal(old.meta.characters.length, 1);

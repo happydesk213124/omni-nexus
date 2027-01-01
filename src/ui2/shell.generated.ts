@@ -2440,6 +2440,9 @@ SHEETS.readerMore = { name: '옴니 뷰어 › 더 보기', title: () => '옴니
 const MIX = () => [
   { id: 'mixComic', n: '만화', k: 'pct', v: 30, old: '만화 생성 · 만화 생성 비율 (%)', link: { label: '노트', open: 'noteText', arg: '만화 노트', from: 'noteComic' } },
   { id: 'mixPov', n: '내 시점 (pov)', k: 'pct', v: 0, old: 'POV · 켜기/끄기뿐이었음', link: { label: '노트', open: 'noteText', arg: '내 시점 (pov) 노트', from: 'notePov' } },
+  { id: 'mixPovWeight', n: 'POV 가중치', k: 'num', v: 2, min: 0.1, max: 5, step: 0.1,
+    say: '내 손이나 발처럼 화면에 보이는 부분을 강조해요. 1은 강조 없이, 기본값은 2예요.',
+    detail: "삽화와 만화에서 only로 시작해 pov로 끝나는 태그에만 적용해요. 예를 들어 2::only boy's hands pov::처럼 써요. 손과 발이 함께 나오면 한 묶음으로 강조해요. 단독 pov나 이미 가중치가 있는 태그는 그대로 둬요." },
 ];
 /* 그림 비율 알아서 off: every picture is drawn at API 연결's size, so its shape is chosen right here (만화 모양 is beside
    it); the size stays, only the shape turns (binds.ts orient). */
@@ -3459,6 +3462,7 @@ const BIND = [
   ['draw/대사/그림에 대사 넣기>대사도 같이 세게', 'card.speech_text_weight', { v: true }],
   ['#mixComic', 'card.comic_gen_ratio', { v: 50, special: 'comicShare' }],
   ['#mixPov', 'card.pov_mode', { v: 0, special: 'povShare' }],
+  ['#mixPovWeight', 'card.pov_weight', { v: 2, min: 0.1, max: 5, step: 0.1 }],
   ['draw/그림 종류/만화 모양', 'card.comic_aspect', { v: 'llm', o: [['llm', '알아서'], ['landscape', '가로'], ['portrait', '세로'], ['square', '정사각']] }],
   ['draw/그림 종류/만화 태그 요청', 'card.comic_llm_batch', { v: 'with_main', o: [['once', '답장마다 한 번'], ['per_shot', '그림마다'], ['with_main', '메인 태그와 함께']] }],
   ['draw/그림 종류/그리는 순서', 'card.comic_schedule', { v: 'overlap', o: [['overlap', '겹쳐서'], ['wait_taggers', '태그 다 쓰고']] }],
@@ -4437,7 +4441,7 @@ const typedOf = row => !!row.free && (FREE.has(row.id) || (String(V[row.id] ?? '
 
 const sw = (id, on, label) => `<button class="sw" role="switch" aria-checked="${!!on}" data-sw="${id}"${label ? ' aria-label="'+esc(label)+'"' : ''}></button>`;
 function stepValue(row, value, at='') {
-  if (practice || (row.id !== 'count' && !['card.character_max','nai.nightmare_steps','nai.nightmare_cfg','view:nvlBlur','view:nvlOpacity'].includes(row.key))) return `<output>${value}</output>`;
+  if (practice || (row.id !== 'count' && !['card.character_max','card.pov_weight','nai.nightmare_steps','nai.nightmare_cfg','view:nvlBlur','view:nvlOpacity'].includes(row.key))) return `<output>${value}</output>`;
   const mode = row.step < 1 ? 'decimal' : 'numeric', label = at === '' ? row.n : (at ? '최대 장수' : '최소 장수');
   return `<input class="step-value" data-in="step:${row.id}:${at}" data-edit-step="${row.id}" data-at="${at}" aria-label="${esc(label)}" inputmode="${mode}" enterkeyhint="done" autocomplete="off" value="${esc(value)}">`;
 }
