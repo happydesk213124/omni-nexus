@@ -8,6 +8,7 @@ import { garmentDetails, layerFilter, layers, outerCue } from './underwear';
  * clothes (not the weapons tab).
  */
 import { dressView, faceTagsInFrame, footwearFilter, frameShowsBuild, isUpperCrop, lookInFrame, resolveView, showsSpot, showsWhole, shoeKeys, slotInFrame, torsoCropTags, withoutBodySpots, wornInFrame, wornLess, type FramePart } from './frame.ts';
+import { frameEdit, editedView, type FrameOptions } from './frame-settings';
 import { actsInView } from './act-tags.ts';
 import { BODY_FIELD_PART, breastTags, normalizeBreastSize, withoutBreastSizeTags, type BodyLookField } from './body-fields.ts';
 
@@ -744,7 +745,7 @@ function composeCaption(
     /** 구도: how much of them the shot shows (frame.ts). */
     frame?: unknown;
   } | null | undefined,
-  options: { underwear_enabled?: boolean; character_height?: unknown; character_age?: unknown; genitals_when_visible?: unknown; beside_minor?: unknown } = {},
+  options: FrameOptions & { underwear_enabled?: boolean; character_height?: unknown; character_age?: unknown; genitals_when_visible?: unknown; beside_minor?: unknown } = {},
 ): string {
   // 성기 태그는 보일 때만: none from the wear state or the saved looks, only the tagger's own word for this shot.
   const seenOnly = options.genitals_when_visible === true;
@@ -764,7 +765,10 @@ function composeCaption(
   // What of their saved looks, clothes and posture goes: as wide as the frame, or wider for a portrait and an upper-body
   // shot (frame.ts FRAME_DRESSES · FRAME_BODIES: everything but the feet, as a cowboy shot; a face close-up its top).
   // Acts, expressions and what an undress state bares follow `frame` itself.
-  const dress = dressView(frame, 'wear'), looks = dressView(frame, 'body');
+  const edit = guarded ? undefined : frameEdit(frame, options);
+  const originalLooks = dressView(frame, 'body');
+  const dress = editedView(dressView(frame, 'wear'), edit, true);
+  const looks = editedView(originalLooks, edit, false);
   const inFrame = (action: string): string => seenOnly ? sizedPenis(action, savedPenis) : action;
   const resolvedCostume = resolveCostumeWear(stored || {}, shot?.costume, stored?.active_costume);
   const ownsAppearance = Array.isArray(stored?.costumes) && Object.hasOwn(stored.costumes[resolvedCostume.index] || {}, 'appearance');
@@ -806,7 +810,10 @@ function composeCaption(
   // A part shown only in spots (세부 부위) bares only what is on them: an armpit close-up no nipples, a thigh close-up
   // nothing between the legs, an anus close-up the anus and not the rest.
   const upperCrop = isUpperCrop(frame);
-  const shows = { upperCrop, upper: !frame || frame.parts.has('upper'), lower: !frame || frame.parts.has('lower') || upperCrop,
+  const lower = !frame || frame.parts.has('lower') || upperCrop;
+  const shows = { upperCrop, upper: !frame || frame.parts.has('upper'), lower,
+    bottomHalf: edit?.bottomHalf ?? lower, bottomOff: edit?.bottomOff ?? lower,
+    male: edit?.male, female: edit?.female,
     nipples: showsWhole(frame, 'upper'), genitals: showsSpot(frame, 'genitals'), anus: frame?.only?.get('lower')?.has('anus') === true };
   const inView = (part: FramePart): boolean => !frame || frame.parts.has(part);
   // Worn things are placed by what they are, not only by their slot: gloves in 상의 go with the hands, boots with the feet.
@@ -828,9 +835,10 @@ function composeCaption(
   const wear = joinTags(wearTagsForWearState(joinTags(
     garmentDetails(filterLayers(wornAttire), 'top', inner, !guarded && showsWhole(frame, 'upper')),
     garmentDetails(filterLayers(wornBottoms), 'bottom', inner, !guarded && (shows.genitals || showsSpot(frame, 'ass'))),
-    showsWhole(frame, 'upper') ? inner.top : '', upperCrop || shows.genitals || showsSpot(frame, 'ass') ? inner.bottom : ''), wearState, gender, penis, !seenOnly, shows, body),
+    (edit?.top ?? showsWhole(frame, 'upper')) ? inner.top : '',
+    (edit?.bottom ?? (upperCrop || shows.genitals || showsSpot(frame, 'ass'))) ? inner.bottom : ''), wearState, gender, penis, !seenOnly, shows, body),
     inner.top && (shows.upper || faceOnly) ? outerCue(outer, 'top') : '',
-    inner.bottom && shows.lower ? outerCue(outer, 'bottom') : '',
+    inner.bottom && (wearOf(outer).bottom === 'half' ? shows.bottomHalf : lower) ? outerCue(outer, 'bottom') : '',
     faceOnly ? faceWear[halves.top] : '');
   const explicitGender = normalizeGender(shot?.gender ?? stored?.gender ?? stored?.sex);
   const build = frameShowsBuild(frame);
@@ -844,7 +852,8 @@ function composeCaption(
   const crop = (tags: string) => cropped ? torsoCropTags(tags) : tags;
   // Hair can fall across the shoulders. Keep the two saved slots without widening the crop to the head.
   const showHairSlots = inView('hair') || (!guarded && !frame?.pov && frame?.names.includes('chest'));
-  const hairStyle = showHairSlots ? cleanLookSlot(stored?.hair_style, 400) : '';
+  const showEyes = (edit?.eyes ?? showsSpot(frame, 'eyes')) && (!frame?.back || inView('face'));
+  const hairStyle = (edit?.hairStyle ?? showHairSlots) ? cleanLookSlot(stored?.hair_style, 400) : '';
   // An expression is on a face: with the face out of frame it would draw one in.
   const faceTags = inView('face') ? joinTags(
     showsSpot(frame, 'eyes') ? shot?.eye_expression : '',
@@ -860,10 +869,10 @@ function composeCaption(
   const explicitUpperAction = upperCrop && !guarded;
   const bodySlots = filterLayers(joinTags(
     showsSpot(frame, 'eyes') ? shot?.gaze : '', shot?.pose, shot?.left_hand, shot?.right_hand,
-    actsInView(crop(inFrame(interaction.action)), frame),
+    actsInView(crop(inFrame(interaction.action)), frame, undefined, edit?.lowerActs),
   ), explicitUpperAction);
-  const contactTags = filterLayers(actsInView(interaction.tags, frame, ['lower']), explicitUpperAction);
-  const sexTags = filterLayers(actsInView(shot?.sex, frame), explicitUpperAction);
+  const contactTags = filterLayers(actsInView(interaction.tags, frame, ['lower'], edit?.lowerActs), explicitUpperAction);
+  const sexTags = filterLayers(actsInView(shot?.sex, frame, undefined, edit?.lowerActs), explicitUpperAction);
   const savedOnly = (tags: string): string => seenOnly ? withoutGenitals(tags) : tags;
   const selectedProps = filterLayers(crop(savedOnly(props)));
   const nudeAcc = wearStateNeedsAnatomyAccessories(wearState)
@@ -881,7 +890,10 @@ function composeCaption(
     return kept ? [`${group[1]}::${kept}::`] : [];
   }).join(', ');
   // The 외형 slot holds a whole body in one line: of it, what sits on a part out of frame stays behind (frame.ts).
-  const framed = (tags: string): string => looks ? lookInFrame(crop(tags), looks) : tags;
+  const showSize = edit?.breast ?? showsSpot(originalLooks, 'belly');
+  const legacy = edit && (edit.upperBody !== undefined || edit.face !== undefined)
+    ? { ...edit, breast: showSize, eyes: showEyes } : edit;
+  const framed = (tags: string): string => looks ? lookInFrame(edit?.face ? tags : crop(tags), looks, legacy) : tags;
   // The size slot is the one that says it: `large breasts` left in 외형 beside a `small breasts` slot draws neither.
   const sized = (tags: string): string => breastSize ? withoutBreastSizeTags(tags) : tags;
   const storedAppearance = framed(sized(syncGenderIntoAppearance(visibleAppearance(stored?.appearance), explicitGender)));
@@ -890,18 +902,18 @@ function composeCaption(
   // What shows only undressed goes by the frame itself, as what an undress state bares does.
   const slot = (key: BodyLookField, on = true, view = looks): string => on ? slotInFrame(savedOnly(cleanText(stored?.[key], 400)), BODY_FIELD_PART[key], view) : '';
   const bodyLooks = joinTags(
-    slot('face'), showsSpot(looks, 'belly') ? savedOnly(breastSize) : '', slot('upper_body'), slot('lower_body'),
+    slot('face'), showSize ? savedOnly(breastSize) : '', slot('upper_body'), slot('lower_body'),
     slot('hands', outer !== 'completely'), slot('shoes', outer !== 'completely'),
     slot('nude_upper', isUndressed(halves.top), frame), slot('nude_lower', isUndressed(halves.bottom), frame),
   );
   const shotAppearance = framed(syncGenderIntoAppearance(visibleAppearance(shot?.appearance), explicitGender));
   const captionAppearance = hasLooks ? storedAppearance : shotAppearance;
-  const hairColor = showHairSlots ? lookSlotMissingFromAppearance(
+  const hairColor = (edit?.hairColor ?? showHairSlots) ? lookSlotMissingFromAppearance(
     normalizeHairColorSlot(stored?.hair_color, 120),
     captionAppearance,
     120,
   ) : '';
-  const eyeColor = showsSpot(frame, 'eyes') ? lookSlotMissingFromAppearance(
+  const eyeColor = showEyes ? lookSlotMissingFromAppearance(
     normalizeEyeColorSlot(stored?.eye_color, 120),
     captionAppearance,
     120,

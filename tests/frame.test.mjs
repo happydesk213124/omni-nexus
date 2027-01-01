@@ -87,7 +87,56 @@ test('no frame, or full: the caption is what it always was', () => {
   }
 });
 
-const upperCue = 'upper body, 2::close-up, tight crop-shot, face focus, out of frame::';
+const upperCue = 'upperbody, 2::close-up, tight crop-shot, face focus::';
+test('saved frame overrides keep deliberate blanks, filter legacy looks and leave explicit actions alone',async()=>{
+  const before=api.getConfig();
+  const card=api.migrateSettings({card:{frame_edits:[
+    {name:'upper',tags:upperCue,hairColor:false,eyes:false,breast:false,bottomHalf:false,bottomOff:false,male:false,top:true},
+    {name:'chest',tags:''},{name:'hands',tags:'close-up, hand focus'}, {name:'bad',tags:'discard'},
+  ]}}).card;
+  assert.deepEqual(structuredClone(card.frame_edits),[
+    {name:'upper',hairColor:false,eyes:false,breast:false,bottomHalf:false,bottomOff:false,male:false},{name:'chest',tags:''},
+  ]);
+  const legacy={...woman,appearance:'girl, silver hair, red eyes, freckles, large breasts'};
+  const text=caption(legacy,{frame:'upperbody',wear_state:'bottom_half'},card);
+  assert.ok(has(text,'freckles','long hair','white shirt') && hasNone(text,'silver hair','red eyes','large breasts','partially bottomless'),text);
+  const full=caption(legacy,{frame:'full'},{frame_edits:[{name:'full',hairColor:false,breast:false}]});
+  assert.ok(has(full,'red eyes','freckles') && hasNone(full,'silver hair','large breasts'),full);
+  const off=caption(man,{frame:'upper',wear_state:'bottomless',action:'legs apart'},card);
+  assert.ok(has(off,'legs apart') && hasNone(off,'bottomless','penis'),off);
+  try{
+    api.setConfig({...before,card:{...before.card,frame_tags:false,comic_gen:false,frame_edits:[{name:'full',tags:'custom crop'}]}});
+    const gen=await api.buildGenerationForShot({shot:{kind:'illustration',characters:[{name:woman.name,frame:'upper'}]},roster:[woman]});
+    assert.doesNotMatch(gen.captions[0].prompt,/custom crop|tight crop-shot/);
+  }finally{api.setConfig(before)}
+});
+test('frame edits customize each caption independently without touching Lite, minors or the stored roster', async () => {
+  const before=api.getConfig();
+  const roster=[{...woman,breast_size:'medium breasts'}], original=structuredClone(roster);
+  const edits=[{name:'upper',tags:'1.7::portrait, close-up::',hairColor:false,eyes:false,breast:false,top:false,lowerBody:true,lowerActs:false},
+    {name:'chest',tags:'',hairStyle:false,bottom:true,face:true}];
+  const slot={name:woman.name,frame:'upper body',action:'legs apart'};
+  const plan=()=>api.buildGenerationForShot({shot:{kind:'illustration',characters:[slot]},roster});
+  try {
+    api.setConfig({...before,card:{...before.card,frame_edits:edits,frame_tags:true}});
+    const shot={kind:'comic',comic_page:{cuts:[{base:'office',characters:[{...slot}]},{base:'outside',characters:[{...slot,frame:'chest'}]}]}};
+    api.attachInlineComicPages([shot]);
+    const comic=await api.buildComicGenerationForShot({shot,roster});
+    for(const text of [(await plan()).captions[0].prompt,comic.captions[0].prompt]){
+      assert.ok(text.includes(edits[0].tags),text);
+      assert.ok(has(text,'thick thighs','long hair','black skirt'),text);
+      assert.ok(hasNone(text,'upperbody','silver hair','red eyes','medium breasts','white shirt','legs apart','boots'),text);
+    }
+    const chest=comic.captions[1].prompt;
+    assert.ok(has(chest,'silver hair','black skirt','freckles') && hasNone(chest,'chest focus','ponytail','red eyes'),chest);
+    for(const extra of [{lite_mode:true},{beside_minor:true}]) {
+      assert.doesNotMatch(api.composeComicSlotCaption(woman,slot,{frame_edits:edits,...extra}),/1\.7::portrait/);
+    }
+    const reset=api.composeComicSlotCaption(woman,slot,{frame_edits:[]});
+    assert.ok(reset.includes(upperCue) && has(reset,'white shirt','silver hair'),reset);
+    assert.deepEqual(roster,original);
+  }finally{api.setConfig(before)}
+});
 test('upper keeps lower clothing state and only male auto tags without widening saved looks', () => {
   for (const who of [woman, man]) {
     for (const wear_state of ['bottomless', 'bottom_half']) {
@@ -912,7 +961,7 @@ test('a plan: the viewpoint person has a separate caption and no place in the co
     api.setConfig({ ...initial, card: card({}) });
     for (const [frame_tags, comic_gen, active] of [[true, 'off', true], [false, 'on', true], [false, 'off', false]]) {
       api.setConfig({ ...initial, card: card({ frame_tags, comic_gen }) });
-      for (const [frame, tag] of [['upper', 'upper body'], ['only upper', '2::upper body of frame::'], ['hair', 'hair focus'], ['face', '2::face focus::'], ['chest', '2::chest focus::']]) {
+    for (const [frame, tag] of [['upper', 'upperbody'], ['only upper', '2::upper body of frame::'], ['hair', 'hair focus'], ['face', '2::face focus::'], ['chest', '2::chest focus::']]) {
         const char = { name: '하린', frame, action: 'standing' };
         const plan = await api.buildGenerationForShot({ shot: {kind: 'illustration', characters: [char]}, roster });
         const prompt = plan.meta.characters[0].prompt;

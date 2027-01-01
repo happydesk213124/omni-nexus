@@ -64,12 +64,13 @@ function shown(need: ActNeed | null, frame: Frame, tag = ''): boolean {
  * opened, filtered and closed again. `only`: ask of these needs alone (a contact verb is held back for the hips
  * being out of the picture, never for a face: `source#kiss` belongs to both people whichever of them shows theirs).
  */
-export function actsInView(tags: unknown, frame: Frame | null, only?: readonly ActNeed[]): string {
+export function actsInView(tags: unknown, frame: Frame | null, only?: readonly ActNeed[], lowerAllowed?: boolean): string {
   const text = cleanText(tags, 4000);
-  if (!frame || !text) return text;
+  if (!text || (!frame && lowerAllowed !== false)) return text;
   const keep = (tag: string): boolean => {
     const need = actNeeds(tag);
-    return !need || (only && !only.includes(need)) || shown(need, frame, tag);
+    if (need === 'lower' && lowerAllowed !== undefined) return lowerAllowed;
+    return !frame || !need || (only && !only.includes(need)) || shown(need, frame, tag);
   };
   const walk = (value: string): string => splitTagTokens(value).flatMap(tag => {
     const group = /^(-?\d+(?:\.\d+)?)::([\s\S]*)::$/.exec(tag);

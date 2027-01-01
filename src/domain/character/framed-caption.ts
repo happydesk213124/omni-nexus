@@ -1,5 +1,6 @@
 import type { CharacterRecord, ShotCharacter } from '../../core/types';
 import { joinTags } from '../../core/util/text';
+import { editedFrameTags, frameEdit } from './frame-settings';
 import { framingTags, withoutBodySpots, type Frame } from './frame';
 import { characterIsUnderage, composeCharacterCaptionTags } from './tags';
 import { underageRules, withoutExposureTags } from './underage';
@@ -16,7 +17,8 @@ export function framedCaption(
   // ╚══════════════════════════════════════════════════════════════════════════╝
   // (`beside_minor`: someone under 18 shares the page; everyone on it is treated the same, as the final gate does.)
   const underage = options.beside_minor === true || characterIsUnderage(stored, slot, underageRules(options));
-  const framing = decided ? framingTags(underage ? withoutBodySpots(view) : view, looks0) : '';
+  const edit = underage ? undefined : frameEdit(view, options);
+  const framing = edit?.tags !== undefined ? editedFrameTags(view, edit, looks0) : decided ? framingTags(underage ? withoutBodySpots(view) : view, looks0) : '';
   const safeFraming = framing && underage ? withoutExposureTags(framing) : framing;
   // ╔══════════════════════════════════════════════════════════════════════════╗
   // ║ [여기까지] 위 코드는 절대 빼거나 약하게 바꾸지 말 것.

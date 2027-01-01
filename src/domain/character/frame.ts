@@ -12,6 +12,7 @@
  * of the hips): they follow the part.
  */
 import { cleanText, splitTagTokens } from '../../core/util/text.ts';
+import { isColorPhrase } from './looks-fields';
 import { isBreastSizeTag } from './body-fields.ts';
 
 export type FramePart = 'hair' | 'face' | 'upper' | 'hands' | 'lower' | 'feet';
@@ -357,6 +358,7 @@ export function framingTags(frame: Frame | null, caption = ''): string {
   if (!frame) return '';
   const tags: string[] = [];
   const existing = new Set(splitTagTokens(caption).map(tagWord));
+  if (existing.has('upper body')) existing.add('upperbody');
   const tightCrop = (...focus: string[]): void => {
     const crop = ['close-up', 'tight crop-shot', ...focus]
       .filter(tag => !existing.has(tagWord(tag)));
@@ -369,8 +371,8 @@ export function framingTags(frame: Frame | null, caption = ''): string {
   if (whole('upper') && whole('lower') && !torso && !frame.pov) tags.push('torso', 'waist', 'hips', 'legs');
   else if (whole('lower') && torso) tags.push(whole('feet') ? '' : 'cowboy shot');
   else if (torso) {
-    tags.push(frame.names.includes('onlyUpper') ? '2::upper body of frame::' : 'upper body');
-    if (isUpperCrop(frame)) tightCrop(...(whole('face') ? ['face focus'] : []), 'out of frame');
+    tags.push(frame.names.includes('onlyUpper') ? '2::upper body of frame::' : isUpperCrop(frame) ? 'upperbody' : 'upper body');
+    if (isUpperCrop(frame)) tightCrop(...(whole('face') ? ['face focus'] : []));
   } else if (whole('lower')) {
     tags.push('lower body', '1.5::lower focus::');
     tightCrop('hairless');
@@ -579,11 +581,23 @@ export function slotInFrame(tags: unknown, part: FramePart, frame: Frame | null)
 }
 
 /** The look tags this framing shows: what sits on a part in frame, and everything that sits on none. No frame: all. */
-export function lookInFrame(tags: unknown, frame: Frame | null): string {
+export function lookInFrame(tags: unknown, frame: Frame | null, overrides?: { breast?:boolean; eyes?:boolean; hairColor?:boolean; hairStyle?:boolean }): string {
   const text = cleanText(tags, 4000);
   if (!frame || !text) return text;
   return keepTokens(text, tag => {
     const part = lookPart(tag);
+    // Legacy appearance strings may contain tags now kept in dedicated fields.
+    if (overrides) {
+      const plain = plainLook(tag);
+      if (overrides.breast !== undefined && isBreastSizeTag(plain)) return overrides.breast;
+      if (part === 'face' && overrides.eyes !== undefined && / eyes?$/.test(plain) && isColorPhrase(plain.replace(/ eyes?$/, ''))) {
+        return overrides.eyes && (!frame.back || frame.parts.has('face'));
+      }
+      if (part === 'hair' && /(?:hair|ponytail|twintails|braids?|bangs|ahoge|bun|sidelocks|pigtails|bob cut|bald)$/.test(plain)) {
+        const allowed = plain.endsWith(' hair') && isColorPhrase(plain.slice(0,-5)) ? overrides.hairColor : overrides.hairStyle;
+        if (allowed !== undefined) return allowed;
+      }
+    }
     if (part === 'always') return true;
     if (!frame.parts.has(part)) return false;
     const only = frame.only?.get(part);

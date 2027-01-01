@@ -104,7 +104,7 @@ const COLOR_WORDS = new Set([
   'lavender', 'lilac', 'mint', 'peach', 'coral', 'turquoise', 'magenta', 'burgundy',
 ]);
 
-function isColorPhrase(text: string): boolean {
+export function isColorPhrase(text: string): boolean {
   const words = cleanText(text, 80).toLowerCase().replace(/[_-]+/g, ' ').split(/\s+/).filter(Boolean);
   if (!words.length || words.length > 3) return false;
   return words.every((w) => COLOR_MOD.has(w) || COLOR_WORDS.has(w));

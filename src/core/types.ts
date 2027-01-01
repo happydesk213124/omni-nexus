@@ -137,6 +137,7 @@ export interface CardSettings {
    */
   underwear_enabled?: boolean;
   frame_tags: boolean;
+  frame_edits: import('../domain/character/frame-settings').FrameEdit[];
   /**
    * No longer read: the viewpoint person is never a character of the picture (domain/character/pov-hands.ts), with
    * no switch for it. The key stays in saved settings so none is rewritten for it.

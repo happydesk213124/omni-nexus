@@ -50,7 +50,7 @@ export function comicSlotFraming(slot: ShotCharacter, alone?: boolean) {
 export function composeComicSlotCaption(
   stored: Partial<CharacterRecord> | null | undefined,
   slot: ShotCharacter & { bubble?: unknown },
-  options: { alone?: boolean; underwear_enabled?: boolean; character_height?: unknown; character_age?: unknown; beside_minor?: unknown; speech_bubble_weight?: unknown; speech_huge_text?: unknown; speech_text_weight?: unknown; } = {},
+  options: import('../character/frame-settings').FrameOptions & { alone?: boolean; underwear_enabled?: boolean; character_height?: unknown; character_age?: unknown; beside_minor?: unknown; speech_bubble_weight?: unknown; speech_huge_text?: unknown; speech_text_weight?: unknown; } = {},
 ): string {
   const { kind, decided, view } = comicSlotFraming(slot, options.alone);
   if (!decided && kind === 'cross_section') {

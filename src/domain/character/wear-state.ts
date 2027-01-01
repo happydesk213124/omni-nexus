@@ -153,7 +153,7 @@ export function wearTagsForWearState(
    * A half shown only in spots (세부 부위) says less: `nipples` false for an armpit or a belly, `genitals` false for
    * thighs or an ass, `anus` true for a close-up of it.
    */
-  shows: { upper: boolean; lower: boolean; upperCrop?: boolean; nipples?: boolean; genitals?: boolean; anus?: boolean } = { upper: true, lower: true },
+  shows: { upper: boolean; lower: boolean; upperCrop?: boolean; bottomOff?: boolean; bottomHalf?: boolean; male?: boolean; female?: boolean; nipples?: boolean; genitals?: boolean; anus?: boolean } = { upper: true, lower: true },
   /**
    * The body they have (wearBody). Left out, it is their gender's: a girl breasts and a vulva, a boy a penis. Given,
    * it is what their slots say: a boy with a chest size bares a chest, a girl with a penis size is futanari.
@@ -162,28 +162,30 @@ export function wearTagsForWearState(
 ): string {
   const base = wrapWearCatalogTags(attire, state);
   const wear = wearOf(state);
-  if (!(shows.upper || shows.lower) || state === 'clothed') return base;
+  const half = shows.bottomHalf ?? shows.lower, off = shows.bottomOff ?? shows.lower;
+  const visible = shows.lower || shows.male || shows.female;
+  if (state === 'clothed' || !(shows.upper || visible || (wear.bottom === 'half' && half) || (wear.bottom === 'off' && off))) return base;
   // `futanari` beside the size: a penis tag alone on a girl draws a second person to own it.
   // Upper keeps male state cues only. Explicit action tags are handled separately by actsInView.
-  const between = genitals && (shows.upperCrop ? gender === 'm' : shows.genitals !== false);
-  const penis = between && body.penis ? joinTags(body.futanari ? 'futanari' : '', penisTags(penisSize) || 'penis') : '';
-  const pussy = between && body.vulva ? 'pussy' : '';
+  const between = shows.lower && (shows.upperCrop ? gender === 'm' : shows.genitals !== false);
+  const penis = genitals && (shows.male ?? between) && body.penis ? joinTags(body.futanari ? 'futanari' : '', penisTags(penisSize) || 'penis') : '';
+  const pussy = genitals && (shows.female ?? between) && body.vulva ? 'pussy' : '';
   const anus = genitals && shows.anus === true ? 'anus' : '';
   const nipples = shows.nipples !== false;
   const chest = (tag: string): string => body.breasts && nipples ? tag : '';
   if (state === 'completely') {
     const full = gender === 'm' ? '2.5::completely nude::' : '2::completely nude::';
-    return joinTags(base, full, shows.upper ? chest('nipples') : '', shows.lower ? pussy : '', shows.lower ? penis : '', shows.lower ? anus : '');
+    return joinTags(base, full, shows.upper ? chest('nipples') : '', visible ? pussy : '', visible ? penis : '', shows.lower ? anus : '');
   }
   const top = !shows.upper || wear.top === 'on' ? ''
     : wear.top === 'torn' ? joinTags(TORN_TOP, chest('nipples'))
     : wear.top === 'off' ? joinTags('2::topless::', nipples ? 'nipples' : '')
       : joinTags(halfTopTags(gender === 'f' && nipples), chest('2::nipples::'));
-  const bottom = !shows.lower || wear.bottom === 'on' ? ''
-    : wear.bottom === 'torn' ? joinTags(TORN_BOTTOM, pussy)
-    : wear.bottom === 'off' ? joinTags('2::bottomless::', pussy, penis, anus)
-      : joinTags(HALF_BOTTOM_TAGS, pussy ? '2::pussy::' : '', penis, anus);
-  const exposed = (wear.top === 'half' && shows.upper) || (wear.bottom === 'half' && shows.lower);
+  const bottom = wear.bottom === 'on' ? ''
+    : wear.bottom === 'torn' ? (shows.lower ? joinTags(TORN_BOTTOM, pussy) : '')
+    : wear.bottom === 'off' ? joinTags(off ? '2::bottomless::' : '', pussy, penis, anus)
+      : joinTags(half ? HALF_BOTTOM_TAGS : '', pussy ? '2::pussy::' : '', penis, anus);
+  const exposed = (wear.top === 'half' && shows.upper) || (wear.bottom === 'half' && !!bottom);
   return joinTags(base, exposed ? '2::nsfw::' : '', top, bottom);
 }
 

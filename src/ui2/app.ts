@@ -33,6 +33,7 @@ import { forgetNoteSound, loadNoteSound, NOTE_SOUND_FIND, NOTE_SOUND_JEV, noteSo
 import { forgetNoteOutfits, loadNoteOutfits, NOTE_FIND_FIELD, noteOutfitsAct, noteOutfitsBody, noteOutfitsChange, noteOutfitsStale, notePeopleFrom } from './note-outfits';
 import { COMFY_HELP, comfyHelpBody } from './comfy-help';
 import { clearLog, clearScroll, logBody, logText, newsBody, probeBody, probeText, runProbe, scrollBody, scrollText } from './news';
+import { mountFrameEditor } from './frame-editor';
 import { mountReport } from './error-report';
 import { getEventCount } from '../core/debug';
 import { DEBUG_MAX } from '../core/constants';
@@ -182,6 +183,7 @@ const HOOKS = {
   /** The last sheet closed: the note shown on its own goes with it, and a window opened for a sheet alone (sheetClosed). */
   closed(): void { closeVoiceCache(); if (assetsOpen()) closeAssets(); sheetClosed(); },
   mountAssets,
+  mountFrameEditor(panel: HTMLElement) { mountFrameEditor(panel, text => api?.toast(text)); },
   mountReport(panel: HTMLElement) { mountReport(panel, text => api?.toast(text)); },
   mountCharacterWorks(panel:HTMLElement) {
     if(host?.shadowRoot && api)return openCharacterWorks(host.shadowRoot,api,false,panel);

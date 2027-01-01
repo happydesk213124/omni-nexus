@@ -225,7 +225,8 @@ test('comic blocks carry the last stated cut outfit forward without changing ear
   await f.commit(ids[0],{job_ids:ids});
   for(const id of ids)await f.wait(id,j=>j.state==='done');
   assert.match(captions[1][1],/bottomless/);
-  assert.match(captions[1][0],/upper body, 2::close-up, tight crop-shot, face focus, out of frame::/);
+  assert.match(captions[1][0],/upperbody, 2::close-up, tight crop-shot, face focus::/);
+  assert.doesNotMatch(captions[1][0],/out of frame/);
   assert.match(captions[1][0],/2::bottomless::/);
   assert.doesNotMatch(captions[1][0],/thighs|pussy|skirt/);
   assert.match(captions[0][0],/black skirt/);

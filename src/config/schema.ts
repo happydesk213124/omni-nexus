@@ -24,6 +24,7 @@ import { normalizeImagePressInspect, normalizeToastAnchor } from '../domain/toas
 import { normalizeLocationWeight } from '../domain/prompt/location-weight';
 import { speechBubbleWeight } from '../domain/nai/speech';
 import { isReferenceNone, normalizeReferenceType, REFERENCE_NONE } from '../domain/nai/reference';
+import { normalizeFrameEdits } from '../domain/character/frame-settings';
 import { migrateTagRules, TAG_RULES_VERSION } from '../domain/tagging/tag-rules';
 
 /** NovelAI base natural-language mode (replaces the old boolean toggle). */
@@ -294,6 +295,7 @@ export function migrateSettings(input: unknown = {}): MigratedSettings {
   card.pov_ratio = normalizePovRatio(card.pov_ratio);
   // On unless switched off: a close-up drawn with the whole outfit's tags breaks its own framing (frame.ts).
   card.frame_tags = card.frame_tags !== false;
+  card.frame_edits = normalizeFrameEdits(card.frame_edits);
   card.pov_hands_only = card.pov_hands_only === true;
   card.genitals_when_visible = card.genitals_when_visible === true;
   // 나이 제한 (1.4.13 removed): the under-18 guard goes by its built-in age and words alone (underage.ts).

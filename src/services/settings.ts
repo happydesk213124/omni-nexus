@@ -6,6 +6,7 @@ import { withoutLegacyPercentPrompt } from '../domain/prompt/message-body';
 import { streamLineImageLimits } from '../domain/prompt/stream-lines';
 import { normalizePovRatio } from '../domain/character/pov-share';
 import { noteWordingKey } from '../domain/tagging/author-note-presets';
+import { normalizeFrameEdits } from '../domain/character/frame-settings';
 import { normalizeTagRules } from '../domain/tagging/tag-rules';
 /**
  * Settings, the prompt store, and the health payload.
@@ -619,6 +620,7 @@ export async function updateSettings(patch: Record<string, unknown>): Promise<Ap
       merged.fixed_prompt_suffix = String(card.fixed_prompt_suffix ?? '').trim().slice(0, 8000);
     }
     // The list is replaced whole, as it is kept (a rule taken out must not come back through a merge).
+    if ('frame_edits' in card) merged.frame_edits = normalizeFrameEdits(card.frame_edits);
     if ('tag_rules' in card) merged.tag_rules = normalizeTagRules(card.tag_rules);
     merged.inline_chat_images = true;
     merged.persist_chat_images = true;

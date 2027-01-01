@@ -21,6 +21,7 @@ import { TAG_RULES_DEFAULT, TAG_RULES_VERSION } from '../domain/tagging/tag-rule
 
 // Old saves and partial presets keep the previous fallback values, even for missing fields.
 const baseCard = {
+  frame_edits: [],
   illustration_enabled: true, tag_rules_version: TAG_RULES_VERSION, tag_rules: TAG_RULES_DEFAULT.map(rule => ({ ...rule })),
   image_webp_quality: 90, image_webp_lossless: false, image_webp_metadata: true, image_png_original: false, image_png_bake: false,
   inline_msg_fan_folded: false, floating_tag_bar: false, nai_auto_upscale: false, upscale_button_mode: 'original',

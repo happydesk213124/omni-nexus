@@ -1,4 +1,5 @@
 import { directShot, liteCaptions, liteViewer } from '../domain/prompt/lite';
+import { frameEdit } from '../domain/character/frame-settings';
 import { framedCaption } from '../domain/character/framed-caption';
 import { layers } from '../domain/character/underwear';
 import { insertCharacterPlaceholders } from '../domain/prompt/character-placeholders';
@@ -428,7 +429,7 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
     const stored = name ? resolveCharacter(name, roster) : null;
     const view = views[idx] ?? null;
     const actor = gazes?.get(char) ?? char;
-    const prompt = direct ? (minor ? withoutExposureTags(cleanText(char.tags)) : cleanText(char.tags)) : framedCaption(stored, actor, view, decideFrame(char.frame).decided, { ...card, beside_minor: minor });
+    const prompt = direct ? (minor ? withoutExposureTags(cleanText(char.tags)) : cleanText(char.tags)) : framedCaption(stored, actor, view, decideFrame(char.frame).decided, { ...card, frame_edits: useFrames ? card.frame_edits : undefined, beside_minor: minor });
     const uc = cleanText(char.negative);
     const taggedX = readNaiCoord(char.center_x);
     const taggedY = readNaiCoord(char.center_y);
@@ -619,7 +620,8 @@ export async function buildComicGenerationForShot(args: ShotArgs): Promise<Gener
     const viewer = cut.characters.find(char => viewers.includes(char));
     const visible = frameOf(viewer?.frame);
     const wideViewer = visible && (showsWhole(visible, 'upper') || showsWhole(visible, 'lower'));
-    const framing = !framedByField || said || wideViewer ? '' : views.every(view => view && !frameShowsTorso(view)) ? '2::close-up::'
+    const customCrop = !minor && views.some(view => frameEdit(view, card)?.tags !== undefined);
+    const framing = !framedByField || said || wideViewer || customCrop ? '' : views.every(view => view && !frameShowsTorso(view)) ? '2::close-up::'
       : views.every(view => view && !view.parts.has('lower')) ? 'upper body' : '';
     const pov = viewer && !naiSlots ? viewpointMainTags(storedOf(viewer), viewer, card, minor) : '';
     const candidates = minor ? [] : (references[index] ?? []).map(({ stored, actor }) =>
