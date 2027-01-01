@@ -88,6 +88,22 @@ test('no frame, or full: the caption is what it always was', () => {
 });
 
 const upperCue = 'upperbody, 2::close-up, tight crop-shot, face focus::';
+test('cowboy keeps outfit filtering without a default camera tag in illustrations and comics', async () => {
+  const before = api.getConfig();
+  const slot = { name: woman.name, frame: 'cowboy', action: 'waving' };
+  try {
+    const card = api.migrateSettings({card:{frame_tags:true, frame_edits:[{name:'cowboy', eyes:false}]}}).card;
+    api.setConfig({...before, card});
+    const shot = await api.buildGenerationForShot({shot:{kind:'illustration',characters:[slot]}, roster:[woman]});
+    for (const text of [shot.captions[0].prompt, api.composeComicSlotCaption(woman,slot,card)]) {
+      assert.ok(has(text,'silver hair','white shirt','black skirt','waving'),text);
+      assert.ok(hasNone(text,'cowboy shot','boots','red eyes'),text);
+    }
+    assert.equal(api.framingTags(api.frameOf('cowboy, back')), 'from behind');
+    const custom = api.migrateSettings({card:{frame_edits:[{name:'cowboy',tags:'1.2::cowboy shot::'}]}}).card;
+    assert.match(api.composeComicSlotCaption(woman,slot,custom), /1\.2::cowboy shot::/);
+  } finally { api.setConfig(before); }
+});
 test('saved frame overrides keep deliberate blanks, filter legacy looks and leave explicit actions alone',async()=>{
   const before=api.getConfig();
   const card=api.migrateSettings({card:{frame_edits:[

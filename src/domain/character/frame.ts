@@ -375,8 +375,10 @@ export function framingTags(frame: Frame | null, caption = ''): string {
   const torso = whole('upper') && (frame.parts.has('face') || frame.parts.has('hair'));
   // Neck down: the whole body less its head (not the viewpoint person's, whose head is never drawn anyway).
   if (whole('upper') && whole('lower') && !torso && !frame.pov) tags.push('torso', 'waist', 'hips', 'legs');
-  else if (whole('lower') && torso) tags.push(whole('feet') ? '' : 'cowboy shot');
-  else if (torso) {
+  else if (whole('lower') && torso) {
+    // Cowboy filters out footwear without forcing a camera angle. Keep the cue for other combined views.
+    if (!whole('feet') && !frame.names.includes('cowboy')) tags.push('cowboy shot');
+  } else if (torso) {
     tags.push(frame.names.includes('onlyUpper') ? '2::upper body of frame::' : isUpperCrop(frame) ? 'upperbody' : 'upper body');
     if (isUpperCrop(frame)) tightCrop(...(whole('face') ? ['face focus'] : []));
   } else if (whole('lower')) {
