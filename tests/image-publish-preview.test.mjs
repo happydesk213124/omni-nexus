@@ -131,11 +131,11 @@ test('박제는 PNG 원본 without a painter still hands back the WebP; a failed
   assert.equal(failed.state.saved[0].png, png);
 });
 
-test('인레이 저장소: Risu is handed the picture as delivered, whatever 저장 형식 says, and the preview is a light WebP', async () => {
+test('인레이 저장소: PNG mode keeps the source intact and uses a light WebP preview', async () => {
   const { api, state } = await fixture({ inlay: true });
   let preview;
-  const result = await api.publishImage('to-inlay', png, {}, { qualityPercent: 90, recipe: { prompt: 'p' }, onPreview: async url => { preview = url; } });
-  assert.equal(state.saved[0].png, png, 'not encoded here first: Risu encodes it once');
+  const result = await api.publishImage('to-inlay', png, {}, { inlayFormat:'png', qualityPercent: 90, recipe: { prompt: 'p' }, onPreview: async url => { preview = url; } });
+  assert.equal(state.saved[0].png, png, 'full resolution source for the asset fallback');
   assert.equal(state.saved[0].mime, 'image/png');
   assert.equal(state.encodes, 1, 'only the preview is encoded');
   assert.equal(state.options.withoutData, true);

@@ -5,7 +5,7 @@ import { loadFolderData, peekFolderData, saveFolderData } from '../storage/folde
 import { inlayStoreAvailable } from '../storage/shot-inlay';
 import { notesToMove, setNoteStoreMode, type NoteStoreMode } from '../services/note-store';
 import type { Ui } from './sheets';
-import { addStore } from './store';
+import { addStore, read, write } from './store';
 import { askWork } from './work';
 
 /**
@@ -35,12 +35,16 @@ export function inlayReady(say = false): boolean {
 /** What the rows of both places show by: the line that says this Risu has no inlay storage. */
 export const placeFlags = (): Record<string, string> => ({
   stoCan: inlayStoreAvailable() ? '1' : '0',
-  // 그림 › 화질 · 저장: the rows Risu's own encode makes idle say so while the chat's pictures go to its inlays.
   stoPic: inlayStoreAvailable() && picturePlace() === 'inlay' ? 'inlay' : 'asset',
 });
 
 export async function setPicturePlace(next: FilePlace): Promise<void> {
   const data = await loadFolderData();
+  if (place(data.pictureStore) === next) return;
+  // Default only on entry. Reopening setup must preserve a later choice of WebP.
+  if (next === 'inlay' && read('card.image_png_original') !== true && !await write('card.image_png_original', true)) {
+    throw new Error('PNG 원본 설정을 저장하지 못했어요.');
+  }
   if (next === 'inlay') data.pictureStore = 'inlay'; else delete data.pictureStore;
   await saveFolderData();
 }

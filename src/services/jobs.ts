@@ -91,7 +91,7 @@ import { slimCardCharacters } from '../domain/gallery/slim-cast';
 import { stripStoredCardMeta } from '../domain/gallery/strip-stored-meta';
 import { dedupeShotCharacters, resolveCharacter } from '../domain/character/roster';
 import { makeMissingLooks, peopleWithoutLooks } from './shot-looks';
-import { publishImage, resolveImageUrl } from '../storage/image-urls';
+import { chatImageEncoding, publishImage, resolveImageUrl } from '../storage/image-urls';
 import { idbGet, idbPut, rememberSessionAlias } from '../storage/stores';
 import { getConfig, jobEpochByKey, jobRunMeta, jobLlmControllers, requestMessageRerollStop } from './context';
 import { mergeRosterFromTagged } from './characters';
@@ -1873,10 +1873,9 @@ async function runJob(jobId: string, paid: Awaited<ReturnType<typeof lookupWaitP
         }
         if (castIds.length) location.cast_ids = castIds;
         await publishImage(cardId, raw, location, {
-          qualityPercent: card.image_webp_quality,
+          ...chatImageEncoding(card),
           original: keepsOriginalPng(),
           ensureData: comfyOriginal(),
-          inlayMetadata: card.image_webp_metadata === true,
           webpPreview: previewsWebp(),
           withoutData: omitsImageData(),
           warmUrl: true,

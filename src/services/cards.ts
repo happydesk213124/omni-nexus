@@ -63,7 +63,7 @@ import {
 } from '../domain/prompt/command-rewrite';
 import { dbg } from '../core/debug';
 import { parseJsonLoose } from '../core/util/object';
-import { attachImageUrls, publishImage, resolveImageUrl } from '../storage/image-urls';
+import { attachImageUrls, chatImageEncoding, publishImage, resolveImageUrl } from '../storage/image-urls';
 import { readShotAssetBytes } from '../storage/shot-character';
 import { idbGet, idbPut, imageAssetRef } from '../storage/stores';
 import { callLlm } from './llm-call';
@@ -542,8 +542,7 @@ async function commitStudioRevision(cardId: string, body: Record<string, unknown
   const keepPng = body.keep_png === true;
   const generatedAt = Date.now();
   const stored = keepPng ? writeGenerationImageData(bytes, { version: 1, recipe, characters, generatedAt }) : bytes;
-  await publishImage(newId, stored, location, { qualityPercent: getConfig().card.image_webp_quality, recipe, characters, generatedAt,
-    inlayMetadata: getConfig().card.image_webp_metadata === true,
+  await publishImage(newId, stored, location, { ...chatImageEncoding(getConfig().card), recipe, characters, generatedAt,
     ...(keepPng ? { original: true, webpPreview: getConfig().card.image_png_bake === true } : {}) });
   const slimCast = slimCardCharacters(parseJsonOr(row.characters_json || '[]', []));
   const genMetaExtra: Record<string, unknown> = {
@@ -835,8 +834,7 @@ async function createRerollRevision(
     assistant_preview: cleanText(prevLoc.assistant_preview || meta.assistant_preview || '', ASSISTANT_PREVIEW_LIMIT),
   };
   await publishImage(newId, bytes, location, {
-    qualityPercent: getConfig().card.image_webp_quality, original: keepsOriginalPng(), ensureData: comfyOriginal(),
-    inlayMetadata: getConfig().card.image_webp_metadata === true,
+    ...chatImageEncoding(getConfig().card), original: keepsOriginalPng(), ensureData: comfyOriginal(),
     webpPreview: previewsWebp(), withoutData: omitsImageData(), recipe:recipe || replayRequest,characters:replayCast,generatedAt:Date.now(),
   });
 

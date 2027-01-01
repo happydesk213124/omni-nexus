@@ -1215,9 +1215,6 @@ const ic = (n, s = 20) => `<svg class="ic" width="${s}" height="${s}" viewBox="0
           kids (rows shown while the row is on; `on` lists the values that count as on) */
 const yes = [['1', '켜기'], ['0', '끄기']];
 const AREAS = {};
-/* 관리 › 저장하는 곳 › 채팅 그림이 인레이 저장소인 동안 (stoPic): Risu가 받은 그림을 스스로 WebP로 줄이므로
-   우리 쪽 저장 형식 · 그림 정보 · 남길 때 PNG는 쉬고, 그 줄이 그렇게 말한다 */
-const IN_INLAY = ['stoPic', ['inlay'], '인레이 저장소는 자동으로 WebP 압축해서 안 써요'];
 AREAS.draw = { name: '그림', sections: [
   { t: '언제 그릴까', note: v => v.whenDraw === 'after' ? v.drawStart === 'true' ? '답장이 끝나면 그려요' : '태그 생성을 눌러 시작해요' :
       v.whoDraw === 'main' ? '메인 모델이 태그까지 써요' : v.drawBasis === 'keyword' ? '첫 키워드 앞까지 읽어요' : '그림 자리를 ' + v.drawBatch + '장씩 묶어요', rows: [
@@ -1303,14 +1300,16 @@ AREAS.draw = { name: '그림', sections: [
   ] },
   { t: '화질 · 저장', rows: [
     { n: '두 배로 키우기', note: 'Anlas 사용', k: 'sw', v: false, old: 'Anlas 소모해서 업스케일 하기' },
-    { n: '저장 형식', k: 'seg', v: 'webp', o: [['webp', 'WebP'], ['png', 'PNG 원본']], old: '원본으로 저장', on: ['webp'], underIf: IN_INLAY, kids: [
+    { n: '저장 형식', k: 'seg', v: 'webp', o: [['webp', 'WebP'], ['png', 'PNG 원본']], old: '원본으로 저장', on: ['webp'],
+      underIf: ['stoPic', ['inlay'], '옴니가 Risu에 보낼 형식이에요. Risu가 다시 압축할 수 있어요.'],
+      detail: '인레이 저장소로 바꾸면 PNG 원본이 선택돼요. 옴니 그림만 WebP로 보내려면 WebP를 고르고 화질을 정해 주세요. 100%도 무손실을 보장하지는 않아요.\n\n최종 파일은 Risu의 인레이 설정에 따라 달라질 수 있어요. 전달한 파일을 유지하려면 Risu에서 원본 저장을 선택해 주세요.', kids: [
       { n: '화질', k: 'pct', v: 90, min: 50, old: '이미지 WebP 품질 (%)' } ] },
   ], adv: [
     { n: '🆙 버튼이 하는 일', k: 'sel', v: 'p', o: [['p', 'PNG 원본 받기'], ['u', 'Anlas로 키우기'], ['b', '둘 다']], old: '🆙 버튼 방식' },
     { n: '그림 정보 같이 저장', k: 'sw', v: true, old: 'WebP 메타데이터 쓰기',
-      detail: 'Comfy 공방 · ComfyUI · Nightmare에서 특히 권장해요. 그림 정보를 저장하면 나중에 태그를 확인하고 다시 그릴 때 쓸 수 있어요.\n\n인레이에 저장할 때는 NovelAI를 포함해 옴니가 그림의 투명도에 태그를 넣고, PNG에 태그와 인물·의상·생성 시각을 기록해요. Risu에서 WebP로 바꿀 때는 메타데이터 보존도 켜 주세요.\n\n봇 에셋에 NovelAI 그림을 저장할 때는 WebP에만 옴니 정보를 추가해요. PNG 원본은 그대로 둬요.',
+      detail: 'Comfy 공방 · ComfyUI · Nightmare나 외부 NovelAI 주소로 바꾸면 자동으로 켜져요. 나중에 태그를 확인하고 다시 그릴 때 쓸 수 있어요.\n\n인레이에 보낼 때는 NovelAI도 옴니가 PNG와 WebP에 태그와 인물·의상·생성 시각을 기록해요. 투명도에 태그를 넣기 위해 큰 그림은 약 100만 화소로 줄여요. Risu에서 메타데이터 보존도 켜 주세요.\n\n봇 에셋에 NovelAI 그림을 저장할 때는 WebP에만 옴니 정보를 추가해요. PNG 원본은 그대로 둬요.',
       underIf: ['stoPic', ['inlay'], 'Comfy 공방 · ComfyUI · Nightmare에 권장해요. WebP는 Risu의 메타데이터 보존도 켜 주세요.'] },
-    { n: '채팅에 남길 땐 PNG', k: 'sw', v: false, old: '박제는 PNG 원본', underIf: IN_INLAY },
+    { n: '채팅에 남길 땐 PNG', k: 'sw', v: false, old: '박제는 PNG 원본', when: v => v.stoPic !== 'inlay' },
     { n: '무손실 WebP', note: 'ComfyUI', k: 'sw', v: false, old: 'WebP 무손실' },
   ] },
 ] };
@@ -2271,7 +2270,7 @@ const STORE_ROWS = {
     say: '답장에 넣는 그림을 어디에 둘지예요. 바꾼 뒤에 그리는 그림부터 그곳에 저장해요. 전에 그린 그림은 옮기지 않고, 있던 자리에서 그대로 보여요.' + INLAY_NEEDS,
     unders: {
       asset: '좋은 점: 그린 그대로 저장하고, 봇을 내보내면 그림도 같이 가요.\n아쉬운 점: 그림 한 장마다 봇 전체(모든 채팅 포함)를 다시 저장해서, 채팅이 길수록 느려져요.',
-      inlay: '좋은 점: 그림만 따로 저장해서 봇을 다시 쓰지 않아요. 채팅이 길어도 빨라요.\n아쉬운 점: Risu가 그림을 WebP로 다시 저장해요 (약 100만 화소를 넘으면 크기도 줄여요). 봇을 내보낼 때 그림이 따라가지 않아요. 플러그인에서는 지울 수 없어서, 지운 그림의 파일은 Risu의 인레이 관리에서 지워요.',
+      inlay: '그림만 따로 저장해서 채팅이 길어도 빨라요. 처음에는 PNG 원본으로 보내요. 그림 › 화질 · 저장에서 WebP와 화질을 고를 수 있어요. Risu의 설정에 따라 그림 크기나 형식이 바뀔 수 있어요.\n봇을 내보낼 때 그림이 따라가지 않아요. 파일은 Risu의 인레이 관리에서 지워요.',
     } },
   sprite: { n: '감정 에셋 · 배경 그림', k: 'seg', v: 'asset', wide: true, o: [['asset', '봇 에셋'], ['inlay', '인레이 저장소']],
     say: '옴니 뷰어에 쓰는 표정 그림과 배경 그림을 어디에 둘지예요. 이미 만든 그림은 옮길 수 있어요: 인레이 저장소로는 복사하고(봇은 그대로), 봇 에셋으로 되돌릴 때는 파일로 저장해 봇에 다시 올려요.' + INLAY_NEEDS,
@@ -3538,7 +3537,7 @@ const SAY = {
   '칸 자리': '칸마다 인물 자리를 정하는 방법이에요.',
   '만화 지시문': '만화 태그를 쓰는 모델에게 전해요.',
   '두 배로 키우기': '그릴 때마다 Anlas를 더 써요. 채팅 그림을 인레이에 저장하면 원래 크기로 채팅에 남기고 두 배 확대본은 파일로 받아요. 다운로드가 차단되면 갤러리 ⋯에서 최근 파일을 다시 받으세요.',
-  '저장 형식': 'WebP는 가볍고 PNG는 원본 그대로예요.',
+  '저장 형식': 'WebP는 화질을 조절할 수 있고 PNG는 손실 압축을 하지 않아요.',
   '화질': '낮을수록 가볍고 흐려요.',
   '🆙 버튼이 하는 일': 'Anlas로 키우기를 선택하면 버튼을 누를 때 Anlas를 사용해요. 채팅 그림을 인레이에 저장하면 🆙로 받은 PNG 원본이나 확대본은 채팅 그림을 바꾸지 않고 파일로 받아요. 갤러리 ⋯에서 최근 파일을 다시 받을 수 있어요.',
   '그림 정보 같이 저장': 'Comfy 공방 · ComfyUI · Nightmare에서 특히 권장해요. 인레이에는 NovelAI도 옴니가 태그를 직접 넣어요.',
@@ -4279,7 +4278,7 @@ function sectionRows(sec) {
   const metadata = adv.find(r => r.key === 'card.image_webp_metadata');
   if (metadata) {
     const url = String(V[imageUrl.id] || '').trim();
-    if (['comfy','nightmare'].includes(V[imageBackend.id]) || (url && !/novelai/i.test(url)))
+    if (['comfy','nightmare'].includes(V[imageBackend.id]) || (url && !/^https?:\/\/image\.novelai\.net(?:[/?#]|$)/i.test(url)))
       return [rows.concat(metadata), adv.filter(r => r !== metadata)];
   }
   return [rows, adv];

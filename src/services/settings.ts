@@ -32,7 +32,7 @@ import { DEFAULT_THOUGHT_ECHO } from '../config/tts-defaults';
 import { loadTtsData, updateTtsSettings } from '../storage/tts-store';
 import { promptText } from '../config/prompts';
 import { applySettingsResetKeeps, dropRetiredComicWeight, normalizeNaturalBaseMode, exportSettings, importSettings, normalizeAutoReplyCharLimit, normalizeAutoReplyCharLimitEnabled, splitSettingsDocPrompts } from '../config/schema';
-import { liteNotePresetsKey, PROMPT_KEYS, PROMPT_PACK, RETIRED_PROMPT_KEYS, VERSION } from '../core/constants';
+import { isOfficialNaiGenerateUrl, liteNotePresetsKey, PROMPT_KEYS, PROMPT_PACK, RETIRED_PROMPT_KEYS, VERSION } from '../core/constants';
 import { psGet } from '../storage/device-store';
 import { getEventCount, getFocusStage, getLastError, getLastStage } from '../core/debug';
 import type { ApiResult, StylePreset } from '../core/types';
@@ -661,7 +661,16 @@ export async function updateSettings(patch: Record<string, unknown>): Promise<Ap
       merged.viewer_minimize_mode = mm === 'bubble' || mm === 'icon' ? 'bubble' : 'buttons';
     }
   }
-  if (Object.keys(nai).length) cfg.nai = deepMerge(cfg.nai, nai);
+  if (Object.keys(nai).length) {
+    const before = cfg.nai;
+    const next = cfg.nai = deepMerge(before, nai);
+    const backend = imageBackendKind(next);
+    const url = backend === 'comfy' ? 'comfy_url' : backend === 'nightmare' ? 'nightmare_url' : 'request_url';
+    // External generators may omit the recipe. Respect a later opt-out on this connection.
+    if ((backend !== imageBackendKind(before) || next[url] !== before[url])
+        && (backend !== 'nai' || !isOfficialNaiGenerateUrl(next.request_url))
+        && !('image_webp_metadata' in card)) cfg.card.image_webp_metadata = true;
+  }
   if (phoneConnection) syncPhoneCatalog(cfg.nai);
   if (Object.keys(llm).length) cfg.llm = deepMerge(cfg.llm, llm);
   if (payload.llm_roles && typeof payload.llm_roles === 'object' && !Array.isArray(payload.llm_roles)) {

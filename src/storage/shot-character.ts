@@ -201,7 +201,7 @@ function pendingAssetsFor(characterId: string): unknown[] {
   return (pendingShots.get(characterId)?.rows || []).map(row => [row.name, row.path, row.name.split('.').pop() || 'webp']);
 }
 export async function putShotAsset(id:string,bytes:BytesLike,sessionId='',owner?:Target,castIds?:readonly unknown[],
-  inlayData?: import('../domain/nai-meta/generation-data').GenerationImageData) {
+  prepareInlay?: () => Promise<Uint8Array>) {
   // The setting alone can't tell a report which store won a timeout. Count a queued file
   // as an asset here. Registration on the bot happens separately before the chat write.
   const started = Date.now();
@@ -210,7 +210,7 @@ export async function putShotAsset(id:string,bytes:BytesLike,sessionId='',owner?
     const target=owner || await resolveShotOwner({session_id:sessionId});
     // 저장하는 곳 › 채팅 그림 › 인레이 저장소 (shot-inlay): Risu keeps the picture by its own id and the list is plugin
     // storage's, so the bot is not written at all. Not chosen, not there in this Risu, or refused: a file, as before.
-    const inlay=await putInlayShot(target.id,id,bytes,sessionId,castIds,inlayData);
+    const inlay=await putInlayShot(target.id,id,bytes,sessionId,castIds,prepareInlay);
     if(inlay){invalidateShotListing(target.id);store='inlay';return inlay;}
     const saved=await storeShotBytes(id,bytes,sessionId,castIds);
     if(!saved) throw new Error('Image asset file save failed');

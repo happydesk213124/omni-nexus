@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 
 test('inlay tags survive a canvas redraw without file chunks, including separate CHAR and coordinates', async t => {
   const {outputFiles} = await build({stdin:{contents:`
-    export {publishImage} from "./src/storage/image-urls";
+    export {publishImage,chatImageEncoding} from "./src/storage/image-urls";
     export {flushImagePersist} from "./src/storage/stores";
     export {readGenerationImageData, extractNaiMetadata, requireNaiReplayScene} from "./src/domain/nai-meta";
   `,resolveDir:process.cwd()},bundle:true,write:false,format:'iife',globalName:'omni',loader:{'.txt':'text'}});
@@ -30,24 +30,38 @@ test('inlay tags survive a canvas redraw without file chunks, including separate
     const canvas = new OffscreenCanvas(1600,1200);
     canvas.getContext('2d').fillRect(0,0,1600,1200);
     const source = await (await canvas.convertToBlob()).arrayBuffer();
-    const run = async (id,ensureData,inlayMetadata) => {
+    const run = async (id,ensureData,inlayMetadata,quality,unsupported=false) => {
+      const calls = [], encode = OffscreenCanvas.prototype.convertToBlob;
+      OffscreenCanvas.prototype.convertToBlob = function(options) {
+        if (options?.type==='image/webp') calls.push(options.quality);
+        return encode.call(this,unsupported ? {type:'image/png'} : options);
+      };
+      const settings = omni.chatImageEncoding({image_png_original:quality===undefined,
+        image_webp_quality:quality,image_webp_metadata:inlayMetadata});
+      const before = files.length;
       await omni.publishImage(id,source,{character_id:'bot',chat_id:'chat',char_index:0},
-        {original:true,warmUrl:false,ensureData,inlayMetadata,recipe,characters:[{name:'유나',scope:'bot',id:'u'}]});
+        {original:ensureData || !quality,warmUrl:false,ensureData,...settings,recipe,characters:[{name:'유나',scope:'bot',id:'u'}]});
       await omni.flushImagePersist();
+      OffscreenCanvas.prototype.convertToBlob = encode;
+      if (files.length!==before+1) throw new Error('unexpected inlay count for '+id);
       const sent = files.at(-1);
       const bitmap = await createImageBitmap(new Blob([sent]));
       const target = new OffscreenCanvas(bitmap.width,bitmap.height);
       target.getContext('2d').drawImage(bitmap,0,0);
       bitmap.close();
       const plain = await (await target.convertToBlob()).arrayBuffer();
-      return {area:target.width*target.height, file:omni.readGenerationImageData(sent),
+      return {calls,format:String.fromCharCode(...sent.slice(8,12))==='WEBP'?'WEBP':String.fromCharCode(...sent.slice(1,4)),
+        area:target.width*target.height, file:omni.readGenerationImageData(sent),
         stripped:omni.readGenerationImageData(plain), alpha:await omni.extractNaiMetadata(plain)};
     };
     const on = await run('on',true,true);
     const off = await run('off',true,false);
+    const comfyWebp = await run('comfyWebp',true,true,95);
     recipe.model = 'nai-diffusion-4-5-full';
     const nai = await run('nai',false,true);
-    return {on,scene:omni.requireNaiReplayScene(on.alpha),off,nai,naiOff:await run('naiOff',false,false)};
+    return {on,scene:omni.requireNaiReplayScene(on.alpha),off,nai,naiOff:await run('naiOff',false,false),comfyWebp,
+      naiWebp:await run('naiWebp',false,true,100),bare:await run('bare',false,false,95),
+      fallback:await run('fallback',false,true,95,true)};
   });
   assert.ok(result.on.area <= 1024*1024);
   assert.equal(result.on.stripped,null);
@@ -66,4 +80,17 @@ test('inlay tags survive a canvas redraw without file chunks, including separate
   assert.equal(result.naiOff.file,null);
   assert.equal(result.naiOff.alpha,null);
   assert.equal(result.naiOff.area,1600*1200);
+  for (const file of [result.on,result.off,result.nai,result.naiOff,result.fallback]) assert.equal(file.format,'PNG');
+  for (const [file,quality] of [[result.comfyWebp,.95],[result.naiWebp,1],[result.bare,.95]]) {
+    assert.equal(file.format,'WEBP');
+    assert.deepEqual(file.calls,[quality]);
+  }
+  for (const file of [result.comfyWebp,result.naiWebp,result.fallback]) {
+    assert.equal(file.file.characters[0].name,'유나');
+    assert.deepEqual(file.alpha,{Comment:file.file.recipe});
+    assert.doesNotMatch(JSON.stringify(file),/not-for-images/);
+  }
+  assert.equal(result.bare.file,null);
+  assert.equal(result.bare.alpha,null);
+  assert.equal(result.bare.area,1600*1200);
 });
