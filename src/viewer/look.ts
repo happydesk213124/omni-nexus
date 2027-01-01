@@ -1,3 +1,4 @@
+import { NVL_CSS, nvlCss, pageHtml, type NvlPage } from './nvl';
 import { silhouette } from '../domain/emotion/silhouette';
 /**
  * 옴니 뷰어's look: the frame, its static style, and the two things a scene
@@ -115,15 +116,16 @@ export const STATIC_CSS = `
 [x-omni-vn] [data-vn-end]{position:absolute;left:50%;top:-46px;translate:-50% 0;padding:5px 14px;border-radius:999px;font-size:12.5px;letter-spacing:.04em;white-space:nowrap;color:var(--gold);background:rgba(10,9,17,.9);border:1px solid var(--line);box-shadow:0 0 16px -4px var(--gold);opacity:0;animation:vn-blink .6s ease-in-out 13 alternate forwards;pointer-events:none}
 [x-omni-vn] [data-vn-menu]{position:absolute;left:18px;right:18px;bottom:16px;display:flex;align-items:center;gap:2px;z-index:4}
 [x-omni-vn] [data-vn-menu] button{height:30px;min-width:30px;padding:0 9px;font-size:11.5px;border-radius:8px;background:transparent;border-color:transparent;color:#d8cfb4}
-[x-omni-vn] [data-vn-act="bgm"]{width:64px}
-[x-omni-vn] [data-vn-act="hidebox"]{margin-right:auto}
-/* A narrow phone: 전체 alone, or the row with 1.75× ran past the arrows. */
-@media (max-width:460px){[x-omni-vn] [data-vn-act="hidebox"] span{display:none}}
+[x-omni-vn] [data-vn-menu]{container-type:inline-size}
+[x-omni-vn] [data-vn-menu] svg{flex:none}
+[x-omni-vn] [data-vn-act="nvlnames"],[x-omni-vn] [data-vn-slash],[x-omni-vn] [data-vn-act="narr"] svg{display:none}
+[x-omni-vn] [data-vn-act="first"]{margin-left:auto}
+${NVL_CSS}
+[x-omni-vn] [data-nvl-page]{font-family:${SERIF}}
 /* 배속: the voice's speeds (TTS 설정's list, as the floating TTS viewer's 1× opens them), over the menu while open. */
 [x-omni-vn] [data-vn-rates]{display:none;position:absolute;left:50%;bottom:58px;translate:-50% 0;z-index:6;width:max-content;max-width:calc(100% - 24px);flex-wrap:wrap;justify-content:center;gap:4px;padding:8px;border-radius:12px;background:rgba(10,9,17,.95);border:1px solid var(--line);box-shadow:0 8px 26px rgba(0,0,0,.5)}
 [x-omni-vn] [data-vn-rates] button{height:30px;min-width:46px;padding:0 9px;font-size:12px}
 [x-omni-vn] [data-vn-rates] [data-on]{color:#1a1408;background:var(--gold);border-color:var(--gold)}
-[x-omni-vn] [data-vn-act="bgm"]::after{content:"▶";margin-left:5px;font-size:9px}
 [x-omni-vn] [data-vn-menu] [data-vn-act="first"],[x-omni-vn] [data-vn-menu] [data-vn-act="prev"],[x-omni-vn] [data-vn-menu] [data-vn-act="next"],[x-omni-vn] [data-vn-menu] [data-vn-act="last"]{color:var(--gold);font-size:13px}
 /* |◀ and ▶|: the reply's first and last line, a bar drawn at the arrow's end (no glyph a phone turns into an emoji),
    stood off from ◀ ▶ so a step is never a jump by a slip of the finger. */
@@ -277,7 +279,7 @@ export const STATIC_CSS = `
   [x-omni-vn] [data-vn-log] p:hover,[x-omni-vn] [data-vn-msg]:hover,[x-omni-vn] [data-vn-ch]:hover,[x-omni-vn] [data-vn-el] i:not([data-on]):hover{background:rgba(227,194,122,.12)}[x-omni-vn] [data-vn-msg]:hover{border-color:var(--line)}}
 /* Fingers: bigger targets. */
 @media (hover:none),(pointer:coarse){[x-omni-vn] button{height:40px;min-width:40px;padding:0 12px;font-size:13px}[x-omni-vn] [data-vn-box]{padding-bottom:58px}
-  [x-omni-vn] [data-vn-menu]{left:16px;right:16px;bottom:15px;gap:1px}[x-omni-vn] [data-vn-menu] button{height:40px;min-width:40px;padding:0 8px;font-size:12.5px}[x-omni-vn] [data-vn-act="bgm"]{width:68px}
+  [x-omni-vn] [data-vn-menu]{left:16px;right:16px;bottom:15px;gap:1px}[x-omni-vn] [data-vn-menu] button{height:40px;min-width:40px;padding:0 8px;font-size:12.5px}
   [x-omni-vn] [data-vn-menu] [data-vn-act="first"],[x-omni-vn] [data-vn-menu] [data-vn-act="prev"],[x-omni-vn] [data-vn-menu] [data-vn-act="next"],[x-omni-vn] [data-vn-menu] [data-vn-act="last"]{min-width:40px;font-size:16px}[x-omni-vn] [data-vn-next]{bottom:62px}[x-omni-vn] [data-vn-voicewait]{bottom:58px}
   [x-omni-vn] [data-vn-act="strip"],[x-omni-vn] [data-vn-act="msgs"],[x-omni-vn] [data-vn-act="elems"],[x-omni-vn] [data-vn-act="tags"]{padding:16px 10px;font-size:12.5px}[x-omni-vn] [data-vn-act="elems"]{top:calc(38% + 96px)}[x-omni-vn] [data-vn-act="eledit"]{right:42px;top:calc(38% + 96px)}[x-omni-vn] [data-vn-el] i{padding:8px 12px;font-size:12.5px}[x-omni-vn] [data-vn-msg]{padding:10px 11px}[x-omni-vn] [data-vn-dock] button{height:50px}[x-omni-vn] [data-vn-log]{bottom:62px}
   [x-omni-vn] [data-vn-act="tags"],[x-omni-vn] [data-vn-tagbar]{top:calc(38% + 96px)}[x-omni-vn] [data-vn-tagbar] button{width:44px;height:44px}
@@ -296,12 +298,37 @@ export const STATIC_CSS = `
 @keyframes vn-spin{to{rotate:360deg}}
 /* A phone: ten buttons in one row (배속 the tenth, its speed in smaller figures), the words drawn in to make room, each at its
    own width: a row out of room squeezes its buttons over their words. */
-@media (max-width:540px){[x-omni-vn] [data-vn-menu] button{padding:0 3px;min-width:30px;font-size:11.5px;letter-spacing:0}[x-omni-vn] [data-vn-menu] [data-vn-act="rate"]{min-width:0;padding:0 2px;font-size:10.5px}[x-omni-vn] [data-vn-act="bgm"]{width:auto}[x-omni-vn] [data-vn-act="bgm"]::after{margin-left:3px}[x-omni-vn] [data-vn-menu] [data-vn-act="prev"],[x-omni-vn] [data-vn-menu] [data-vn-act="next"]{min-width:30px}[x-omni-vn] [data-vn-menu] [data-vn-act="first"],[x-omni-vn] [data-vn-menu] [data-vn-act="last"]{min-width:28px}[x-omni-vn] [data-vn-menu] [data-vn-act="first"]{margin-right:8px}[x-omni-vn] [data-vn-menu] [data-vn-act="last"]{margin-left:8px}}
+@media (max-width:540px){[x-omni-vn] [data-vn-menu] button{padding:0 3px;min-width:30px;font-size:11.5px;letter-spacing:0}[x-omni-vn] [data-vn-menu] [data-vn-act="rate"]{min-width:0;padding:0 2px;font-size:10.5px}[x-omni-vn] [data-vn-menu] [data-vn-act="prev"],[x-omni-vn] [data-vn-menu] [data-vn-act="next"]{min-width:30px}[x-omni-vn] [data-vn-menu] [data-vn-act="first"],[x-omni-vn] [data-vn-menu] [data-vn-act="last"]{min-width:28px}[x-omni-vn] [data-vn-menu] [data-vn-act="first"]{margin-right:8px}[x-omni-vn] [data-vn-menu] [data-vn-act="last"]{margin-left:8px}}
 @media (max-width:420px){[x-omni-vn] [data-vn-menu]{left:12px;right:12px;gap:0}[x-omni-vn] [data-vn-menu] button{padding:0 2px;min-width:26px;font-size:11px}[x-omni-vn] [data-vn-menu] [data-vn-act="prev"],[x-omni-vn] [data-vn-menu] [data-vn-act="next"]{min-width:26px}[x-omni-vn] [data-vn-menu] [data-vn-act="first"],[x-omni-vn] [data-vn-menu] [data-vn-act="last"]{min-width:24px}}
 @media (max-width:380px){[x-omni-vn] [data-vn-menu] [data-vn-act="rate"]{font-size:10px}}
 /* Narrower still there is no room for them: ◀ ▶ alone, as before. */
 @media (max-width:359px){[x-omni-vn] [data-vn-menu] [data-vn-act="first"],[x-omni-vn] [data-vn-menu] [data-vn-act="last"]{display:none}[x-omni-vn] [data-vn-menu] [data-vn-act="prev"],[x-omni-vn] [data-vn-menu] [data-vn-act="next"]{min-width:32px}}
 @media (min-width:700px){[x-omni-vn] [data-vn-box]{left:50%;right:auto;width:min(980px,92%);min-height:clamp(150px,24%,200px);translate:-50% 0}[x-omni-vn] [data-vn-menu]{left:calc(50% - min(490px,46%) + 10px);right:calc(50% - min(490px,46%) + 10px)}[x-omni-vn] [x-vn-p]{height:94%;max-width:40%}}
+/* Reserve 배속's width before the first measurement so its label never shifts the icons. */
+[x-omni-vn] [data-vn-menu] [data-vn-act="rate"]{width:50px;padding:0 1px;font-variant-numeric:tabular-nums}
+@container (max-width:635px){
+  [x-omni-vn] [data-vn-menu] [data-vn-act="rate"]{width:38px}
+  [x-omni-vn] [data-vn-menu] button{min-width:30px;padding:0 3px;letter-spacing:0;font-size:11.5px}
+  [x-omni-vn] [data-vn-menu] :is([data-vn-act="first"],[data-vn-act="last"],[data-vn-act="next"],[data-vn-act="prev"]){min-width:28px}
+}
+@container (max-width:460px){
+  [x-omni-vn] [data-vn-menu] button{min-width:26px;padding:0 2px;font-size:11px}
+  [x-omni-vn] [data-vn-menu] [data-vn-act="rate"]{font-size:10.5px;padding:0 1px;width:34px}
+  [x-omni-vn] [data-vn-menu] :is([data-vn-act="first"],[data-vn-act="last"],[data-vn-act="next"],[data-vn-act="prev"]){min-width:24px}
+}
+@container (max-width:415px){
+  [x-omni-vn] [data-vn-menu] [data-vn-act="narr"] span{display:none}
+  [x-omni-vn] [data-vn-menu] [data-vn-act="narr"] svg{display:block}
+  [x-omni-vn] [data-vn-menu] button{min-width:24px;padding:0 1px;font-size:10.5px}
+}
+@container (max-width:355px){
+  [x-omni-vn] [data-vn-menu] button{padding:0;font-size:10px}
+  [x-omni-vn] [data-vn-menu] [data-vn-act="rate"]{width:25px;padding:0;font-size:10px}
+}
+@container (max-width:335px){
+  [x-omni-vn] [data-vn-menu] :is([data-vn-act="first"],[data-vn-act="last"]){display:none}
+  [x-omni-vn] [data-vn-menu] [data-vn-act="prev"]{margin-left:auto}
+}
 `;
 
 /** A picture's cast chips (c1 …), as many as NovelAI draws people in one picture. */
@@ -337,7 +364,7 @@ export const FRAME = `<div data-vn-bg></div><div data-vn-cast></div><div data-vn
 <button data-vn-act="elems" type="button">요소</button><div data-vn-edit></div><div data-vn-choices></div>
 <div data-vn-note></div><div data-vn-cgchips>${CHIPS}</div><div data-vn-cgbar><button data-vn-act="cgfull" type="button">⛶ 전체화면</button><button data-vn-act="cgroll" type="button" aria-label="이 삽화 리롤">🎲 리롤</button><button data-vn-act="cgtags" type="button" aria-label="샷 태그 수정">🔮 샷 태그</button><button data-vn-act="cgclose" type="button">▲ 접기</button></div>
 <div data-vn-dock><button data-vn-act="cgprev" type="button" aria-label="이전 삽화">◀</button><button data-vn-act="cgfit" type="button" aria-label="맞춤 / 채움">🔍</button><button data-vn-act="cgnext" type="button" aria-label="다음 삽화">▶</button><button data-vn-act="cgback" type="button">닫기</button></div>
-<div data-vn-menu><button data-vn-act="log" type="button">기록</button><button data-vn-act="narr" type="button">나레이션</button><button data-vn-act="bgm" type="button">BGM</button><button data-vn-act="sfx" type="button">효과음</button><button data-vn-act="rate" type="button" aria-label="음성 배속"></button><button data-vn-act="hidebox" type="button" aria-label="전체화면 (글 상자 숨기기)">전체<span>화면</span></button><button data-vn-act="first" type="button" aria-label="이 답장의 처음">◀</button><button data-vn-act="prev" type="button" aria-label="이전">◀</button><button data-vn-act="next" type="button" aria-label="다음">▶</button><button data-vn-act="last" type="button" aria-label="이 답장의 끝">▶</button></div><div data-vn-rates></div>`;
+<div data-vn-menu><button data-vn-act="log" type="button">기록</button><button data-vn-act="narr" type="button" aria-label="나레이션" title="나레이션"><span>나레이션</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 5q4-2 8 0 4-2 8 0v14q-4-2-8 0-4-2-8 0zM12 5v14"/></svg></button><button data-vn-act="bgm" type="button">BGM</button><button data-vn-act="sfx" type="button" aria-label="효과음" title="효과음"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q6 7 0 14"/></svg></button><button data-vn-act="rate" type="button" aria-label="음성 배속"></button><button data-vn-act="hidebox" type="button" aria-label="전체화면 (글 상자 숨기기)" title="전체화면 (글 상자 숨기기)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button><button data-vn-act="sprites" type="button" aria-label="인물 그림 표시 전환" title="인물 그림 표시 전환"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0"/><path data-vn-slash d="M3 3l18 18"/></svg></button><button data-vn-act="nvl" type="button" aria-label="NVL 모드 전환" title="NVL 모드 전환"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button><button data-vn-act="nvlnames" type="button" aria-label="NVL 이름 표시 전환" title="NVL 이름 표시 전환">이름</button><button data-vn-act="first" type="button" aria-label="이 답장의 처음">◀</button><button data-vn-act="prev" type="button" aria-label="이전">◀</button><button data-vn-act="next" type="button" aria-label="다음">▶</button><button data-vn-act="last" type="button" aria-label="이 답장의 끝">▶</button></div><div data-vn-rates></div>`;
 
 /** A person's place on stage: an oval with their name until their picture comes. */
 export const personHtml = (name: string, gender?: Parameters<typeof silhouette>[0]): string => `<div data-vn-sil style="--c:${accentOf(name)}">${silhouette(gender)}<b>${esc(name)}</b></div>`;
@@ -377,6 +404,10 @@ export interface StageState {
   cgSize?: number;
   /** 전체화면: the line's box and every button but the arrows (and 전체화면, to come back) gone, the stage left bare. */
   bare?: boolean;
+  nvl?: boolean;
+  nvlNames?: boolean;
+  selectedName?: number;
+  showCast?: boolean;
   /** The folded picture's bottom-left corner in the frame, px, where its + stands: absent until the picture is measured. */
   zoomAt?: { left: number; top: number };
   /** Its top-right corner, px, where 크게보기 stands: absent until the picture is measured. */
@@ -551,19 +582,23 @@ export function stageCss(s: StageState): string {
     // Its word stays written while it slides down: only whether it is up changes when the effect stops.
     s.sfxNote ? `[x-omni-vn] [data-vn-sfx]::after{content:${JSON.stringify(`🔊 ${s.sfxNote.text}`)}}${s.sfxNote.on ? '[x-omni-vn] [data-vn-sfx]{opacity:1;translate:0 0}' : ''}` : '',
     s.msgs ? '[x-omni-vn] [data-vn-msgwrap]{translate:0 0}[x-omni-vn] [data-vn-act="msgs"]{opacity:0}[x-omni-vn] [data-vn-msgwrap] [data-vn-act="newest"]{display:inline-flex}' : '',
-    s.count ? `[x-omni-vn] [data-vn-box]::after{content:"${s.count.replace(/["\\]/g, '')}"}` : '',
+    s.nvl ? nvlCss(s.nvlNames !== false, s.bare ? '' : s.count ?? '', s.selectedName ?? 0) : '',
+    s.nvl && s.cgView === 'fold' ? '[x-omni-vn] [data-vn-cg]{isolation:isolate;z-index:3}[x-omni-vn] [data-vn-act="bigview"],[x-omni-vn] [data-vn-act="zoom"]{opacity:1;z-index:5}' : '',
+    s.nvl && s.cg && s.cgView !== 'fold' ? '[x-omni-vn] [data-vn-box]{background:transparent}[x-omni-vn] [data-nvl-page]{visibility:hidden;pointer-events:none}' : '',
+    s.showCast === false ? '[x-omni-vn] [data-vn-cast]{display:none}[x-omni-vn] [data-vn-slash]{display:block}' : '',
+    !s.nvl && s.count ? `[x-omni-vn] [data-vn-box]::after{content:"${s.count.replace(/["\\]/g, '')}"}` : '',
     breathing(s),
     s.busy ? '[x-omni-vn] [data-vn-busy]{display:block}' : '',
     s.voiceWait ? '[x-omni-vn] [data-vn-voicewait]{display:block}' : '',
     // A least height, not a height: a line that needs more than reckoned still grows the box itself.
-    s.boxHeight ? `[x-omni-vn] [data-vn-box]{min-height:${Math.round(s.boxHeight)}px}` : '',
+    !s.nvl && s.boxHeight ? `[x-omni-vn] [data-vn-box]{min-height:${Math.round(s.boxHeight)}px}` : '',
     s.msgs && s.msgsLoading ? `[x-omni-vn] [data-vn-msg][data-more="${s.msgsLoading}"]::after{content:"";display:inline-block;width:10px;height:10px;margin-left:7px;vertical-align:-1px;border-radius:50%;border:2px solid rgba(227,194,122,.3);border-top-color:var(--gold);animation:vn-spin .8s linear infinite}` : '',
-    s.textScale && s.textScale !== 1 ? `[x-omni-vn] [data-vn-text]{font-size:${(16.5 * s.textScale).toFixed(1)}px}[x-omni-vn] [data-vn-name]{font-size:${(15 * s.textScale).toFixed(1)}px}` : '',
+    !s.nvl && s.textScale && s.textScale !== 1 ? `[x-omni-vn] [data-vn-text]{font-size:${(16.5 * s.textScale).toFixed(1)}px}[x-omni-vn] [data-vn-name]{font-size:${(15 * s.textScale).toFixed(1)}px}` : '',
     // Sharp, the scale that hides a blur's soft edge is dropped too: the picture shows whole.
     typeof s.bgBlur === 'number' && s.bgBlur !== 3 ? `[x-omni-vn] div[x-vn-bg] img{filter:${s.bgBlur > 0 ? `blur(${s.bgBlur}px) ` : ''}brightness(.7) saturate(1.05);transform:scale(${s.bgBlur > 0 ? 1.06 : 1})}` : '',
     s.bgNote ? `[x-omni-vn] [data-vn-clock]::after{content:${JSON.stringify(s.bgNote)}}[x-omni-vn] [data-vn-clock]:empty::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:#8a8496}` : '',
     `[x-omni-vn] [data-vn-act="auto"]{color:${s.auto ? 'var(--gold)' : '#efe9da'}${s.auto ? ';text-shadow:0 0 8px var(--gold)' : ''}}[x-omni-vn] [data-vn-act="voice"]{opacity:${s.voice ? 1 : .4}}[x-omni-vn] [data-vn-act="narr"]{opacity:${s.narrVoice === false ? .4 : 1}}[x-omni-vn] [data-vn-act="sfx"]{opacity:${s.sfx === false ? .4 : 1}}`,
-    s.bgm ? '[x-omni-vn] [data-vn-menu] [data-vn-act="bgm"]{color:var(--gold)}[x-omni-vn] [data-vn-act="bgm"]::after{content:"❚❚"}' : '',
+    s.bgm ? '[x-omni-vn] [data-vn-menu] [data-vn-act="bgm"]{color:var(--gold)}' : '',
     // A narrow phone's row has no room for the × (the list it opens says what the figure is).
     s.rate !== undefined ? `[x-omni-vn] [data-vn-act="rate"]::after{content:"${Number(s.rate)}×"}@media (max-width:380px){[x-omni-vn] [data-vn-act="rate"]::after{content:"${Number(s.rate)}"}}` : '',
     // 전체화면: only the stage (its people and picture) and the bottom row's arrows, with 전체화면 lit to come back.
@@ -585,15 +620,16 @@ export function stageCss(s: StageState): string {
  * `revealMs`: how long the fade takes. `readMs`: the time AUTO gives a line for its length.
  */
 /** `costume`: the costume a line is in, by its name (none in the default one): after the name, the plate keeping the person's colour. */
-export function boxHtml(input: { speaker: string; text: string; narration: boolean; end?: boolean; pace?: number; costume?: string }): { html: string; revealMs: number; readMs: number } {
+export function boxHtml(input: { speaker: string; text: string; narration: boolean; end?: boolean; pace?: number; costume?: string; page?: NvlPage }): { html: string; revealMs: number; readMs: number } {
   const chars = [...input.text], pace = Math.max(0, input.pace ?? 1);
   // A line nobody is named for keeps its quotes: only the name plate is empty.
   const shown = input.narration ? chars : ['“', ...chars, '”'];
   const revealMs = Math.round(FADE_MS * pace), readMs = Math.round(Math.min(shown.length * 20, 1800) * pace);
   const name = input.narration || !input.speaker ? '' : esc(input.speaker) + (input.costume ? `<span data-vn-costume> · ${esc(input.costume)}</span>` : '');
   const tail = input.end ? `<div data-vn-end style="animation-delay:${revealMs}ms">메시지를 입력해 주세요 ▼</div>` : `<div data-vn-next style="animation-delay:${revealMs}ms"></div>`;
+  const body = input.page ? pageHtml(input.page, revealMs, esc, accentOf) : `<div data-vn-name style="--c:${accentOf(input.speaker || '?')}">${name}</div><div data-vn-text${input.narration ? ' data-narr' : ''} style="animation-duration:${revealMs}ms">${esc(shown.join(''))}</div>`;
   return {
-    html: `<div data-vn-name style="--c:${accentOf(input.speaker || '?')}">${name}</div><div data-vn-text${input.narration ? ' data-narr' : ''} style="animation-duration:${revealMs}ms">${esc(shown.join(''))}</div>${tail}<div data-vn-voicewait></div><div data-vn-sfx></div>`,
+    html: `${body}${tail}<div data-vn-voicewait></div><div data-vn-sfx></div>`,
     revealMs, readMs,
   };
 }

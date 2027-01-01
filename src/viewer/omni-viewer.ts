@@ -48,6 +48,7 @@ import { chatCovered, setViewerCovering } from '../services/viewer-presence';
 import { loadTtsData, ttsData, ttsVolumeOf, updateTtsSettings } from '../storage/tts-store';
 import { voiceTagMode } from '../domain/tts/voice-tags';
 import { levelAt, levelText, levelWidth, SOUND_CONTROLS, soundPanelHtml, type SoundControl, type SoundLevel, type SoundLevels, type SoundSwitches } from './sound-panel';
+import { nvlPage, type NvlPage } from './nvl';
 import { boxHtml, CAST_CHIPS, COUNT_STEPS, FRAME, ovalBox, personHtml, STATIC_CSS, stageCss, type StageState } from './look';
 import { centerIn, inSightNow, quiet, release, rowAt, unwrap } from './safe-dom';
 import { backTileAttach, backTileBlocked, backTileDetach, backTileDown, backTileUp } from './back-tile';
@@ -180,9 +181,11 @@ async function measure(): Promise<void> {
     next = { left: Math.round(r.left), top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
   }
   if (JSON.stringify(next) === JSON.stringify(rect) && controls.length) return;
+  const resized = rect.width > 0 && (next.width !== rect.width || next.height !== rect.height);
   rect = next;
   controls = await measureActs('[data-vn-act]', ACTS);
   boxRect = box ? await box.getBoundingClientRect() : null;
+  if (resized && viewerPrefs().nvl) await redrawText();
   // The folded picture is sized by the frame: its corners (the + and 크게보기) are read again with it.
   if (lastCg && inPlace()) void measureCgThumb().catch(() => {});
   // The frame moved or took another size: 작동's windows (placed in it) and their holes go with it.
@@ -332,7 +335,7 @@ function makeForReply(): void {
   if (!bot || !context) return;
   const who = bot, wants: Array<{ person: TtsCharacter; face: string; costume: number } | { place: string }> = [], seen = new Set<string>();
   for (const p of new Set([basePlace, ...placeMarks.map(mark => mark.place)].filter(Boolean))) wants.push({ place: p });
-  for (const scene of scenes) {
+  for (const scene of viewerPrefs().showCast ? scenes : []) {
     if (scene.kind !== 'line' || !scene.speaker) continue;
     const person = faceOwner(scene.speaker, context.rosterScope, who.id), face = scene.face || DEFAULT_EXPRESSION, costume = dressOf(person, scene.costume);
     if (!person || seen.has(`${person.id}|${face}|${costume}`)) continue;
@@ -1101,6 +1104,7 @@ type Later = Array<() => Promise<unknown>>;
  * face they last showed (someone new: the oval). The line never waits on a picture.
  */
 function castNow(index: number, later: Later): CastEntry[] {
+  if (!viewerPrefs().showCast) return [];
   const cast: CastEntry[] = [];
   // Wanted while the reader is on this scene (a streaming reply drawn again keeps it): a line stepped past drops it.
   const still = (): boolean => open && at === index;
@@ -1166,7 +1170,7 @@ async function restage(mine: number, round = 0): Promise<void> {
  */
 function sendAhead(mine: number): void {
   setTimeout(() => void (async () => {
-    for (let i = at + 1; i <= at + 2 && i < scenes.length; i++) {
+    for (let i = at + 1; viewerPrefs().showCast && i <= at + 2 && i < scenes.length; i++) {
       for (const m of castAt(i)) {
         // A step since: its own scene comes first.
         if (mine !== epoch || stepping || pendingSteps) return;
@@ -1373,7 +1377,7 @@ let bare = false;
  */
 /** The picture stands where it stays: folded, or coming in at 4 (look.ts flies it in there). */
 const inPlace = (): boolean => cgView === 'fold' || (cgView === 'open' && viewerPrefs().cgSize === 4);
-const onThumb = (p: HostPoint): boolean => cgView === 'fold' && !!cgThumb && viewerPrefs().cgSize !== 4 && inside(p, cgThumb);
+const onThumb = (p: HostPoint): boolean => cgView === 'fold' && !!cgThumb && viewerPrefs().cgSize !== 4 && inside(p, cgThumb) && !(viewerPrefs().nvl && underBox(p));
 async function measureCgThumb(): Promise<void> {
   cgThumb = null;
   if (!cgLayer || !lastCg || !inPlace()) return;
@@ -1565,6 +1569,8 @@ async function comeBack(): Promise<void> {
 }
 
 const state = (cast: CastEntry[], extra: Partial<StageState> = {}): StageState => ({
+  nvl: viewerPrefs().nvl, nvlNames: viewerPrefs().nvlNames, showCast: viewerPrefs().showCast,
+  selectedName: pickedPlate && page ? page.plates.indexOf(pickedPlate) + 1 : 0,
   cgView: cgView === 'none' ? undefined : cgView, cgSize: viewerPrefs().cgSize, bare, cast, narration: false, bg, bgPrev, cg: cgView === 'none' ? '' : lastCg, revealed: revealedAt === at,
   zoomAt: cgView === 'fold' && cgThumb ? { left: cgThumb.left - rect.left, top: cgThumb.top + cgThumb.height - rect.top } : undefined,
   bigAt: inPlace() && cgThumb ? { left: cgThumb.left + cgThumb.width - rect.left, top: cgThumb.top - rect.top } : undefined, chips: shownCast(),
@@ -1683,14 +1689,41 @@ let lastCast: CastEntry[] = [];
  */
 let shownSig = '', shownEnd = false, drawing = -1, drawId = 0, askReveal = 0, revealedAt = -1;
 const lineSig = (index: number): string => { const s = scenes[index]; return s ? `${s.id}|${s.text}` : ''; };
+let page: NvlPage | undefined;
+
+function lineBox(scene: ViewerScene, end: boolean, pace: number) {
+  const prefs = viewerPrefs();
+  page = prefs.nvl ? nvlPage(scenes, at, rect, TEXT_SCALE[prefs.textSize], prefs.nvlNames, resolveName) : undefined;
+  return boxHtml({ speaker: scene.kind === 'line' ? resolveName(scene.speaker) : '',
+    costume: !page && scene.kind === 'line' ? costumeName(scene) : '', text: scene.text, narration: scene.kind !== 'line', end, pace, page });
+}
+
+// A reading preference must not start the line's audio or AUTO clock over.
+async function redrawText(): Promise<void> {
+  selectPlate(null);
+  const scene = scenes[at];
+  if (!box || !scene || scene.kind === 'cg') {
+    page = undefined;
+    shownSig = '';
+    await restyle();
+    return;
+  }
+  boxFit = viewerPrefs().nvl ? 0 : fitBox(scene);
+  revealUntil = 0;
+  const { html } = lineBox(scene, atEnd(), 0);
+  await Promise.all([box.setInnerHTML(html), restyle()]);
+}
+
 async function render(force = false): Promise<void> {
   if (!open || !dyn || !box) return;
   const mine = ++epoch, scene = scenes[at];
-  if (pickedPlate && pickedPlate !== scene) selectPlate(null);
+  if (pickedPlate && page) pickedPlate = null;
+  else if (pickedPlate && pickedPlate !== scene) selectPlate(null);
   // AUTO's step to come, if one was: the same line drawn again keeps it (below).
   const autoWas = autoDue;
   clearTimeout(autoTimer); autoDue = 0;
   if (!scene) {
+    page = undefined;
     // The stage as it was, its spinner gone.
     boxFit = 0;
     await Promise.all([box.setInnerHTML(boxHtml({ speaker: '', text: streaming ? '…' : '이 답장에는 읽을 문장이 없습니다.', narration: true }).html), writeStage(state(lastCast)), showClock(clockAt(undefined))]);
@@ -1758,7 +1791,7 @@ async function render(force = false): Promise<void> {
     if (!same) revealedAt = askReveal === draw || (sig === shownSig && !force) ? at : -1;
     if (end) { elementsAfter(); await elementsReady; }
     // A long line's box grows with it in the same style text (look.ts): never a call of its own.
-    if (!same) boxFit = fitBox(scene);
+    if (!same) boxFit = viewerPrefs().nvl ? 0 : fitBox(scene);
     const stage = state(cast, { narration: unlit(scene) });
     // The folded picture's rect, also when the same line comes back (from its picture, a key back and on).
     if (cgView === 'fold' && !cgThumb) setTimeout(() => void measureCgThumb().catch(() => {}), 450);
@@ -1775,7 +1808,7 @@ async function render(force = false): Promise<void> {
     }
     const shownWas = shownSig;
     shownSig = sig; shownEnd = end;
-    const { html, revealMs, readMs } = boxHtml({ speaker: scene.kind === 'line' ? resolveName(scene.speaker) : '', costume: scene.kind === 'line' ? costumeName(scene) : '', text: scene.text, narration: scene.kind !== 'line', end, pace: SPEED_PACE[viewerPrefs().speed] });
+    const { html, revealMs, readMs } = lineBox(scene, end, SPEED_PACE[viewerPrefs().speed]);
     revealUntil = revealedAt === at ? 0 : Date.now() + revealMs;
     // The line and its stage go out first, together (the bridge keeps their order): all else follows them.
     const out = Promise.all([elementsAtEnd(end), box.setInnerHTML(html), writeStage(stage)]);
@@ -1819,6 +1852,9 @@ function fitBox(scene: ViewerScene | undefined): number {
 /** The point is on the line's box as it now stands (shown: not in 전체화면). */
 function underBox(p: HostPoint): boolean { const now = boxNow(); return !bare && !!now && inside(p, now); }
 function boxNow(): { left: number; top: number; width: number; height: number } | null {
+  if (page && viewerPrefs().nvl && scenes[at]?.kind !== 'cg') return {
+    left: rect.left + (rect.width - page.width) / 2, top: rect.top + 64, width: page.width, height: rect.height - 152,
+  };
   if (!boxRect) return null;
   const height = boxFit || (boxGeometry()?.least ?? boxRect.height);
   return { left: boxRect.left, width: boxRect.width, height, top: rect.top + rect.height - 12 - height };
@@ -2200,6 +2236,23 @@ async function act(name: string): Promise<void> {
   // The + on it (a mouse over it) and the square up top (a tap, no hover needed) are the same four steps.
   else if (name === 'zoom' || name === 'picsize') { await saveViewerPrefs({ cgSize: (viewerPrefs().cgSize % 4 + 1) as CgSize }); cgThumb = null; await restyle(); await measureCgThumb(); }
   else if (name === 'hidebox') await setBare(!bare);
+  else if (name === 'sprites') {
+    const showCast = !viewerPrefs().showCast;
+    const saving = saveViewerPrefs({ showCast });
+    if (showCast) await restage(epoch);
+    else { lastCast = []; await restyle(); }
+    await saving;
+  }
+  else if (name === 'nvl' || (name === 'nvlnames' && viewerPrefs().nvl)) {
+    const saving = saveViewerPrefs(name === 'nvl' ? { nvl: !viewerPrefs().nvl } : { nvlNames: !viewerPrefs().nvlNames });
+    await redrawText();
+    if (!viewerPrefs().nvl && box) {
+      boxRect = await box.getBoundingClientRect();
+      boxFit = fitBox(scenes[at]);
+      await restyle();
+    }
+    await saving;
+  }
   // 크게보기 from the folded picture's corner: the picture shown big here, as a tap on a small one does, with its bar
   // (its cast's chips, 리롤, 샷 태그, 전체화면). At 4 a tap on the picture is the story's, so this is the way there.
   else if (name === 'bigview') { cgView = 'show'; await restyle(); await measureCgControls(); }
@@ -2295,8 +2348,9 @@ function liveHit(p: HostPoint): { act: string; r: DOMRect } | undefined {
   // (the sheet's ▶ and 닫기 lay over the menu's ◀ and took its taps). The bar is up while the picture is big.
   return controls.find(c => inside(p, c.r) && (cgView !== 'full' || DOCK.has(c.act)) && !(DOCK.has(c.act) && cgView !== 'full') && !(CG_BAR.has(c.act) && ((cgView !== 'show' && cgView !== 'open') || inPlace())) && !(c.act === 'msgs' && msgsOpen) && !(c.act === 'newest' && !msgsOpen)
     && !((c.act === 'strip' || c.act === 'elems') && (stripOpen || editing)) && !(c.act === 'eledit' && !elementsShown()) && !(c.act === 'zoom' && (cgView !== 'fold' || !lastCg || !cgThumb)) && !(c.act === 'picsize' && (cgView !== 'fold' || !lastCg)) && !(c.act === 'bigview' && (!inPlace() || !lastCg || !cgThumb))
-    // At 4 the − lies under the line's box (look.ts): a tap on the box there is the box's.
-    && !(c.act === 'zoom' && viewerPrefs().cgSize === 4 && underBox(p))
+    // At 4 the − lies under the ADV box. NVL keeps the picture controls above its veil.
+    && !(c.act === 'zoom' && !viewerPrefs().nvl && viewerPrefs().cgSize === 4 && underBox(p))
+    && !(c.act === 'nvlnames' && !viewerPrefs().nvl)
     // 태그's row out: its buttons, over its tab; none of it while 편집 is open (on a phone ✎ 편집 steps out over the tab).
     // 전체 생성 only while it shows (it keeps the rectangle it had then).
     && !(TAG_BAR.has(c.act) && (!tagsOpen || editing)) && !(c.act === 'tags' && (tagsOpen || editing)) && !(c.act === 'pink' && !pinkShown)
@@ -2307,7 +2361,14 @@ function liveHit(p: HostPoint): { act: string; r: DOMRect } | undefined {
  * box's corner (look.ts: 16px in, 15px above, its text 15px a letter, a wide one about half),
  * so it is laid out here from the box as it stands (boxNow) rather than measured: a tap costs no call.
  */
+function inNameColumn(p: HostPoint): boolean {
+  const bounds = boxNow();
+  return !!(page?.plates.length && viewerPrefs().nvl && scenes[at]?.kind !== 'cg' && bounds &&
+    inside(p, bounds) && p.clientX <= bounds.left + page.nameWidth);
+}
+
 function nameUnder(p: HostPoint): string {
+  if (viewerPrefs().nvl) return '';
   const scene = scenes[at], now = boxNow();
   if (!now || scene?.kind !== 'line' || !scene.speaker || (cgView !== 'none' && cgView !== 'fold')) return '';
   const scale = TEXT_SCALE[viewerPrefs().textSize] ?? 1, dressed = costumeName(scene), name = dressed ? `${resolveName(scene.speaker)} · ${dressed}` : resolveName(scene.speaker);
@@ -2317,6 +2378,7 @@ function nameUnder(p: HostPoint): string {
 }
 /** The person whose oval, offering to make their looks, a tap is on: the stage as last drawn, by its own numbers. */
 function looklessUnder(p: HostPoint): Member | null {
+  if (!viewerPrefs().showCast) return null;
   if (cgView !== 'none' && cgView !== 'fold') return null;
   // The line's box is over the stage: a tap there is the box's.
   const now = boxNow();
@@ -2331,7 +2393,23 @@ let pickedPlate: ViewerScene | null = null;
 function selectPlate(scene: ViewerScene | null): void {
   if (pickedPlate === scene) return;
   pickedPlate = scene;
+  if (viewerPrefs().nvl) { void restyle().catch(() => {}); return; }
   void box?.setAttribute('x-vn-selected', scene ? '1' : '0').catch(() => {});
+}
+function tapPlate(scene: ViewerScene): void {
+  if (pickedPlate !== scene) { selectPlate(scene); return; }
+  selectPlate(null);
+  void toSheetOf(scene.speaker).catch(error => dbg('viewer.sheet', { message: String(error) }, 'warn'));
+}
+// Only a tap in the name column needs a row lookup. No per-line listeners or DOM reads.
+async function tapColumn(p: HostPoint): Promise<void> {
+  if (!box || !page) return;
+  const shown = page, index = at;
+  const row = await rowAt(box, '[data-nvl-name]', p.clientY);
+  if (!open || away || bare || shown !== page || index !== at) return;
+  const scene = shown.plates[row];
+  if (scene) tapPlate(scene);
+  else tapText(p);
 }
 function onClick(p: HostPoint, button?:string): void {
   if (!open || away || !Number.isFinite(p?.clientX) || !inside(p, rect)) return;
@@ -2393,18 +2471,15 @@ function onClick(p: HostPoint, button?:string): void {
   if (!hit && onThumb(p)) { cgView = 'show'; void restyle().then(() => measureCgControls()).catch(() => {}); return; }
   if (!hit && (cgView === 'show' || cgView === 'full')) { cgView = leaveBig(); void restyle().then(() => cgView === 'open' ? measureCgControls() : undefined).catch(() => {}); return; }
   if (hit) { void act(hit.act).catch(report('viewer.tap')); return; }
-  const speaker = nameUnder(p);
-  if (speaker) {
-    const current = scenes[at]!;
-    if (pickedPlate !== current) { selectPlate(current); return; }
-    selectPlate(null);
-    void toSheetOf(speaker).catch(report('viewer.sheet'));
-    return;
-  }
+  if (inNameColumn(p)) { void tapColumn(p).catch(report('viewer.name')); return; }
+  if (nameUnder(p)) { tapPlate(scenes[at]!); return; }
+  tapText(p);
+}
+function tapText(p: HostPoint): void {
   if (pickedPlate) { selectPlate(null); return; }
   // 외형 없음 · 눌러서 만들기: that oval makes their looks, and the tap is only that.
   const lookless = looklessUnder(p);
-  if (lookless) { void makeLooksFor(lookless).catch(report('viewer.looks')); return; }
+  if (lookless) { void makeLooksFor(lookless).catch(error => dbg('viewer.looks', { message: String(error) }, 'warn')); return; }
   const now = Date.now();
   // This tap's press already completed the line.
   if (now - pressRevealAt < 1500) { pressRevealAt = 0; return; }
@@ -2423,14 +2498,15 @@ async function writeStage(s: StageState): Promise<void> {
   if (!!s.pink !== pinkShown) { pinkShown = !!s.pink; if (pinkShown) void remeasure('pink').catch(() => {}); }
   // The 이전 tile up: its rectangle read once it shows (the frame's first read may have found it hidden).
   if (!!s.back !== backShown) { backShown = !!s.back; if (backShown) void remeasure('back').catch(() => {}); }
-  // 배속 is as wide as the figure this style draws in it (on a phone it has no width of its own): read again when it changes.
-  if (s.rate !== rateShown) { rateShown = s.rate; void remeasure('rate').catch(() => {}); }
+  // All other bottom controls have stable widths, even before the playback rate is drawn.
+  if (s.nvl && !nvlShown) void remeasure('nvlnames').catch(() => {});
+  nvlShown = !!s.nvl;
   // The top bar's right side is right-aligned: the size square, 요소 편집 or 전체 생성 coming or going moves those left
   // of it (전체 생성, the square), so all three are read again when one does.
   const hud = `${s.cg && s.cgView === 'fold' ? 1 : 0}${elementsShown() ? 1 : 0}${s.pink ? 1 : 0}`;
   if (hud !== hudShown) { hudShown = hud; void (async () => { for (const name of ['picsize', 'eledit', 'pink']) await remeasure(name); })().catch(() => {}); }
 }
-let rateShown: number | undefined, hudShown = '';
+let hudShown = '', nvlShown = false;
 /** 전체화면 on or off. Going bare puts away what is open (it would wait hidden, and take the keys). */
 async function setBare(on: boolean): Promise<void> {
   if (on) {
@@ -2608,11 +2684,11 @@ function onDown(p: HostPoint): void {
   if (elementsDown(p, !!liveHit(p)) || logOpen || stripOpen || msgsOpen) return;
   // (A picture up front hides the box, or leaves only the end cue there: no line to select, the swipe is the stage's.)
   const lineBox = boxNow();
-  if (!lineBox || !inside(p, lineBox) || cgView === 'open') swipeFrom = { x: p.clientX, y: p.clientY };
+  if ((page && !page.scroll) || !lineBox || !inside(p, lineBox) || cgView === 'open') swipeFrom = { x: p.clientX, y: p.clientY };
   if (liveHit(p) || onSticker(p) || cgView === 'show' || cgView === 'full' || onThumb(p)) return;
   const now = Date.now();
   pressAt = now;
-  if (!pickedPlate && !nameUnder(p) && completeLine(now)) pressRevealAt = now;
+  if (!pickedPlate && !inNameColumn(p) && !nameUnder(p) && completeLine(now)) pressRevealAt = now;
 }
 function onUp(p: HostPoint): void {
   const from = swipeFrom, press = pressFrom; swipeFrom = null; pressFrom = null;
@@ -2752,7 +2828,8 @@ export async function openViewer(from: ViewerFrom = 'resume'): Promise<void> {
     backTileAttach({ doc: () => doc, root: () => root, frame: () => rect, restyle, remeasure: () => remeasure('back') });
     stripOpen = false; stripItems = []; msgsOpen = false; msgsRect = null; msgRows = [];
     soundOpen = false; soundRows = []; soundRect = null; soundShown = ''; barHeld = null; sfxNote = ''; sfxNoteOn = false; sfxShownTurn = 0;
-    ratesOpen = false; rateRows = []; tagsOpen = false; countsOpen = false; countRange = ''; pinkShown = false; backShown = false; rateShown = undefined; hudShown = ''; bare = false; castNames.clear(); castReading.clear();
+    ratesOpen = false; rateRows = []; tagsOpen = false; countsOpen = false; countRange = ''; pinkShown = false; backShown = false; hudShown = ''; bare = false; castNames.clear(); castReading.clear();
+    page = undefined; nvlShown = false; pickedPlate = null;
     shownSig = ''; shownEnd = false; drawing = -1; askReveal = 0; revealedAt = -1; tapRun = 0; lastTapAt = 0; pressAt = 0; pressRevealAt = 0;
     away = false; cgFill = false; heldTags = null; bgmHeld = omniSound.player.bgmPaused; pendingMade = false; stopPending();
     open = true; rect = { left: 0, top: 0, width: 0, height: 0 }; boxRect = null; people.clear(); faces.clear(); clones.clear(); fromFile.clear(); bgs.clear(); bg = ''; place = ''; basePlace = ''; livePlace = ''; bgFor = ''; placeMarks = []; picking = false; lastCast = []; logOpen = false;
@@ -2824,7 +2901,7 @@ async function takeDown(): Promise<void> {
   chatWatchStop();
   for (const place of people.values()) await release(place);
   people.clear(); placing.clear();
-  pickedPlate = null;
+  page = undefined; pickedPlate = null;
   root = dyn = fold = bgLayer = castLayer = cgLayer = box = logBox = stripEl = msgsEl = ratesEl = soundEl = null;
 }
 export const viewerOpen = (): boolean => open;
@@ -2860,6 +2937,7 @@ async function ahead(): Promise<void> {
   const reply = String(ctx.messages[index]!.chatId || ctx.messages[index]!.id || '');
   const at = await replyPlace(ctx.characterId, ctx.chatId, reply).catch(() => '');
   for (const p of new Set([at, ...placeMarkers(text).map(mark => mark.place)].filter(Boolean))) wants.push({ place: p });
+  if (!viewerPrefs().showCast) { await makeAhead(wants, who); return; }
   const seen = new Set<string>();
   await refreshCostumeNames(who.id, ctx.rosterScope);
   for (const scene of buildScenes(text, namedCostumes(parseTtsMessage(text), costumesOf(ctx.rosterScope, who.id)), settings.words)) {

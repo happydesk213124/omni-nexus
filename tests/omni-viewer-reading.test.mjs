@@ -23,6 +23,7 @@ async function viewerOn(browser, lines, files = {}, older = '하린: "어제는 
     const g = canvas.getContext('2d'); g.fillStyle = '#7aa'; g.fillRect(0, 0, 832, 1216);
     const picture = canvas.toDataURL('image/png');
     class Safe {
+      listeners = new Map();
       constructor(node) { this.node = node; }
       release() {}
       async querySelector(s) { const n = this.node.querySelector(s); return n ? new Safe(n) : null; }
@@ -38,8 +39,8 @@ async function viewerOn(browser, lines, files = {}, older = '하린: "어제는 
       async cloneNode(deep) { return new Safe(this.node.cloneNode(deep)); }
       async scrollIntoView(o) { this.node.scrollIntoView(o); }
       async getBoundingClientRect() { return this.node.getBoundingClientRect().toJSON(); }
-      async addEventListener(type, fn) { const cb = e => fn({ clientX: e.clientX, clientY: e.clientY, key: e.key, repeat: e.repeat }); document.addEventListener(type, cb); return String(Math.random()); }
-      async removeEventListener() {}
+      async addEventListener(type, fn) { const cb = e => fn({ clientX: e.clientX, clientY: e.clientY, key: e.key, repeat: e.repeat }); const id = String(Math.random()); this.listeners.set(id, cb); document.addEventListener(type, cb); return id; }
+      async removeEventListener(type, id) { document.removeEventListener(type, this.listeners.get(id)); this.listeners.delete(id); }
       async createElement(tag) { return new Safe(document.createElement(tag)); }
     }
     const newest = lines.join('\n');
@@ -92,6 +93,96 @@ async function viewerOn(browser, lines, files = {}, older = '하린: "어제는 
   });
   return { page, errors, text, shows, picture, pictureIs, rect, press, lineBox, frame, tapUntil, onTopOfPicture };
 }
+
+test('NVL keeps a fixed name column across narration and dialogue, restores the mode and leaves ADV intact', async () => {
+  const browser = await chromium.launch({ headless: true, ...(process.platform === 'win32' ? { channel: 'msedge' } : {}) });
+  try {
+    const v = await viewerOn(browser, ['오미선: "일찍 왔네."', '밖에는 비가 내렸다.', '하린: "우산은 가져왔지?"', '오미선: "물론이지."']);
+    const p = v.page, names = p.locator('[data-nvl-name]'), body = p.locator('[data-nvl-body]');
+    await v.shows(/일찍 왔네/);
+    assert.equal(await v.rect('[data-vn-act="nvlnames"]'), null);
+    await v.press('nvl');
+    await p.waitForSelector('[data-nvl-name]');
+    await v.press('next'); await v.shows(/밖에는/);
+    await v.press('next'); await v.shows(/우산은/);
+    assert.deepEqual(await names.allTextContents(), ['오미선', '하린']);
+    assert.equal(await p.locator('[data-nvl-colon]').count(), 2);
+    const xs = await body.evaluateAll(nodes => nodes.map(el => el.getBoundingClientRect().left));
+    assert.equal(xs.length, 3); assert.equal(new Set(xs).size, 1);
+    assert.equal(await p.locator('[data-vn-menu]').evaluate(el => getComputedStyle(el, '::before').content), '"3 / 4"');
+    await p.evaluate(() => { window.asked = []; window.__OMNI_UI2_OPEN__ = spec => { window.asked.push(spec); return true; }; });
+    await names.first().click();
+    await p.waitForFunction(() => getComputedStyle(document.querySelector('[data-nvl-name]')).outlineStyle === 'solid');
+    assert.equal(await p.evaluate(() => window.asked.length), 0);
+    await names.first().click();
+    await p.waitForFunction(() => window.asked.length === 1);
+    assert.equal(await p.evaluate(() => window.asked[0].person), '오미선');
+    await p.evaluate(() => window.__OMNI_SETTINGS_CLOSED__?.());
+    await v.press('nvlnames');
+    await p.waitForFunction(() => !document.querySelector('[data-nvl-name]'));
+    assert.ok((await body.first().boundingBox()).x < xs[0] - 40);
+    await v.press('sprites');
+    await p.waitForFunction(() => getComputedStyle(document.querySelector('[data-vn-cast]')).display === 'none');
+    await v.press('close'); await p.waitForFunction(() => !window.viewerOpen());
+    await p.evaluate(() => window.buttons['omni-viewer-chat']());
+    await p.waitForSelector('[data-nvl-page]');
+    assert.equal(await names.count(), 0);
+    assert.equal(await p.locator('[data-vn-cast]').evaluate(el => getComputedStyle(el).display), 'none');
+    await v.press('nvl'); await p.waitForSelector('[data-vn-name]');
+    assert.equal(await body.count(), 0);
+    assert.equal(await v.rect('[data-vn-act="nvlnames"]'), null);
+    await v.press('sprites');
+    await p.waitForFunction(() => getComputedStyle(document.querySelector('[data-vn-cast]')).display !== 'none');
+    assert.deepEqual(v.errors, []);
+  } finally { await browser.close(); }
+});
+
+test('NVL turns a full page in either direction without revealing future lines', async () => {
+  const browser = await chromium.launch({ headless: true, ...(process.platform === 'win32' ? { channel: 'msedge' } : {}) });
+  try {
+    const v = await viewerOn(browser, Array.from({ length: 32 }, (_, i) => '하린: "문장 ' + (i + 1) + '입니다."'));
+    await v.press('nvl');
+    const lines = v.page.locator('[data-nvl-body]');
+    await v.page.waitForSelector('[data-nvl-page]');
+    assert.equal(await lines.count(), 1);
+    await v.press('last'); await v.shows(/32입니다/);
+    const last = await lines.allTextContents();
+    assert.ok(last.length > 1 && last.length < 32);
+    assert.ok(await v.page.locator('[data-nvl-page]').evaluate(el => el.scrollHeight <= el.clientHeight + 1));
+    await v.press('prev'); await v.shows(/31입니다/);
+    assert.deepEqual(await lines.allTextContents(), last.slice(0, -1));
+    await v.press('first'); await v.shows(/문장 1입니다/);
+    assert.equal(await lines.count(), 1);
+    assert.deepEqual(v.errors, []);
+  } finally { await browser.close(); }
+});
+
+test('NVL dialogue stays over a centered size 4 illustration, with a bare stage on demand', async () => {
+  const browser = await chromium.launch({ headless: true, ...(process.platform === 'win32' ? { channel: 'msedge' } : {}) });
+  try {
+    const v = await viewerOn(browser, ['하린: "사진이야."', '[[@inray::card9::inxshot_pic::832::1216]]', '오미선: "마음에 들어."', '한참 사진을 바라봤다.', '오미선: "고마워."', '하린: "다행이야."']);
+    const p = v.page;
+    await v.shows(/사진이야/);
+    await p.evaluate(() => window.saveViewerPrefs({ cgSize: 4 }));
+    await v.press('nvl'); await p.waitForSelector('[data-nvl-page]');
+    await v.press('next'); await v.pictureIs('big');
+    await p.waitForSelector('[data-nvl-page]', { state: 'hidden' });
+    await v.press('next'); await v.shows(/마음에/);
+    await v.press('next'); await v.shows(/한참/);
+    await v.press('next'); await v.shows(/고마워/);
+    await p.waitForTimeout(550);
+    const img = await v.rect('[x-vn-cg]'), line = await v.rect('[data-nvl-current] [data-nvl-body]');
+    assert.ok(img.width > v.frame.width * .8);
+    const x = v.frame.x + v.frame.width / 2, y = Math.max(line.y + line.height / 2, img.y + 1);
+    assert.ok(y < line.y + line.height && y < img.y + img.height);
+    assert.ok(await p.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('[data-nvl-body]'), [x, y]));
+    await v.press('hidebox'); await p.waitForSelector('[data-nvl-page]', { state: 'hidden' });
+    await v.pictureIs('big');
+    await v.press('hidebox'); await p.waitForSelector('[data-nvl-page]');
+    await p.mouse.click(x, y); await v.shows(/다행이야/);
+    assert.deepEqual(v.errors, []);
+  } finally { await browser.close(); }
+});
 
 test('옴니 뷰어 over a restricted SafeDOM: risu64 난독 — off, a [base64] word shows as written; on, as its word, and its line is kept though the chat shows it hidden', async () => {
   const browser = await chromium.launch({ headless: true, ...(process.platform === 'win32' ? { channel: 'msedge' } : {}) });

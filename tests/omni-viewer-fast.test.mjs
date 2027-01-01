@@ -214,29 +214,32 @@ test('the bottom row keeps every button on a phone, 효과음, 배속 and |◀ �
       // As Risu's page: laid out at the phone's own width (without this a phone lays a page out 980 px wide).
       await page.setContent('<html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0"></body></html>');
       await page.addScriptTag({ content: built.outputFiles[0].text });
-      const row = await page.evaluate(() => {
-        // 배속 as wide as it commonly gets, written as the stage writes it.
-        const stage = window.stageCss({ cast: [], narration: false, bg: '', cg: '', revealed: false, log: false, auto: false, voice: true, rate: 1.75 });
-        const style = document.createElement('style'); style.textContent = window.STATIC_CSS + stage; document.head.append(style);
-        const root = document.createElement('div'); root.setAttribute('x-omni-vn', '1'); root.style.cssText = 'left:0;top:0;width:100vw;height:calc(100dvh - 96px)'; root.innerHTML = window.FRAME; document.body.append(root);
-        const menu = root.querySelector('[data-vn-menu]'), box = root.querySelector('[data-vn-box]').getBoundingClientRect();
-        const buttons = [...menu.children].filter(b => getComputedStyle(b).display !== 'none'), rects = buttons.map(b => b.getBoundingClientRect());
-        const name = b => b.innerText.replace(/\s+/g, '') || getComputedStyle(b, '::after').content.replace(/"/g, '');
-        // Each button at its own width too: a row out of room squeezes its buttons (over their words, into their padding)
-        // rather than overflowing, so none may give way here.
-        const hold = document.createElement('style'); hold.textContent = '[x-omni-vn] [data-vn-menu] button{flex-shrink:0!important}'; document.head.append(hold);
-        const roomy = menu.scrollWidth <= menu.clientWidth + 1;
-        hold.remove();
-        // Every button whole (its label inside it, none squeezed over the next), the row inside the box.
-        return { coarse: matchMedia('(pointer:coarse)').matches, fits: roomy && menu.scrollWidth <= menu.clientWidth + 1 && buttons.every(b => b.scrollWidth <= b.clientWidth + 1), left: Math.min(...rects.map(r => r.left)), right: Math.max(...rects.map(r => r.right)), boxLeft: box.left, box: box.right, names: buttons.map(name), gaps: [rects.at(-3).left - rects.at(-4).right, rects.at(-1).left - rects.at(-2).right] };
-      });
-      assert.equal(row.coarse, true);
-      assert.ok(row.box <= width, 'laid out at the phone width: ' + row.box);
-      // Under 360 px there is no room for |◀ ▶|: ◀ ▶ alone. Up to 380 px 배속 drops its ×, up to 460 px 전체화면 is 전체.
-      assert.deepEqual(row.names, ['기록', '나레이션', 'BGM', '효과음', width > 380 ? '1.75×' : '1.75', width > 460 ? '전체화면' : '전체', ...(width >= 360 ? ['◀', '◀', '▶', '▶'] : ['◀', '▶'])]);
-      // |◀ and ▶| stand off from ◀ ▶: a slip of the finger is never a jump.
-      if (width >= 360) assert.ok(row.gaps[0] >= 8 && row.gaps[1] >= 8, width + 'px, the ends stood off: ' + JSON.stringify(row.gaps));
-      assert.ok(row.fits && row.right <= row.box && row.left >= row.boxLeft, width + 'px: ' + JSON.stringify(row));
+      for (const nvl of [false, true]) {
+        const row = await page.evaluate(nvl => {
+          document.querySelector('[x-omni-vn]')?.remove();
+          // 배속 as wide as it commonly gets, written as the stage writes it.
+          const stage = window.stageCss({ nvl, cast: [], narration: false, bg: '', cg: '', revealed: false, log: false, auto: false, voice: true, rate: 1.75 });
+          const style = document.createElement('style'); style.textContent = window.STATIC_CSS + stage; document.head.append(style);
+          const root = document.createElement('div'); root.setAttribute('x-omni-vn', '1'); root.style.cssText = 'left:0;top:0;width:100vw;height:calc(100dvh - 96px)'; root.innerHTML = window.FRAME; document.body.append(root);
+          const menu = root.querySelector('[data-vn-menu]'), box = root.querySelector('[data-vn-box]').getBoundingClientRect();
+          const buttons = [...menu.children].filter(b => getComputedStyle(b).display !== 'none'), rects = buttons.map(b => b.getBoundingClientRect());
+          const name = b => b.innerText.replace(/\s+/g, '') || b.getAttribute('title') || getComputedStyle(b, '::after').content.replace(/"/g, '');
+          // Each button at its own width too: a row out of room squeezes its buttons (over their words, into their padding)
+          // rather than overflowing, so none may give way here.
+          const hold = document.createElement('style'); hold.textContent = '[x-omni-vn] [data-vn-menu] button{flex-shrink:0!important}'; document.head.append(hold);
+          const roomy = menu.scrollWidth <= menu.clientWidth + 1;
+          hold.remove();
+          // Every button whole (its label inside it, none squeezed over the next), the row inside the box.
+          return { coarse: matchMedia('(pointer:coarse)').matches, fits: roomy && menu.scrollWidth <= menu.clientWidth + 1 && buttons.every(b => b.scrollWidth <= b.clientWidth + 1), left: Math.min(...rects.map(r => r.left)), right: Math.max(...rects.map(r => r.right)), boxLeft: box.left, box: box.right, names: buttons.map(name), gaps: [rects.at(-3).left - rects.at(-4).right, rects.at(-1).left - rects.at(-2).right] };
+        }, nvl);
+        assert.equal(row.coarse, true);
+        assert.ok(row.box <= width, 'laid out at the phone width: ' + row.box);
+        // Under 360 px, ◀ ▶ alone. Check both text and accessible icon labels.
+        assert.deepEqual(row.names, ['기록', '나레이션', 'BGM', '효과음', width > 380 ? '1.75×' : '1.75', '전체화면 (글 상자 숨기기)', '인물 그림 표시 전환', 'NVL 모드 전환', ...(nvl ? ['이름'] : []), ...(width >= 360 ? ['◀', '◀', '▶', '▶'] : ['◀', '▶'])]);
+        // |◀ and ▶| stand off from ◀ ▶: a slip of the finger is never a jump.
+        if (width >= 360) assert.ok(row.gaps[0] >= 8 && row.gaps[1] >= 8, width + 'px, the ends stood off: ' + JSON.stringify(row.gaps));
+        assert.ok(row.fits && row.right <= row.box && row.left >= row.boxLeft, width + 'px: ' + JSON.stringify(row));
+      }
       await page.close();
     }
   } finally { await browser.close(); }

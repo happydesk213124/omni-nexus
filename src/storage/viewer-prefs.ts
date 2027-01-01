@@ -28,7 +28,10 @@ const BG_PICKS: readonly ViewerBgPick[] = ['auto', 'jev', 'embedding', 'off'];
  * ◀), off unless switched on; backX, backY: where it was dragged to, as shares of the frame (percent).
  * bgBlur: 배경 흐림, the stage background's blur in px (3 as it always was; 0 sharp).
  */
-export interface ViewerPrefs { bgBlur: number; auto: boolean; voice: boolean; sfx: boolean; sfxText: boolean; skipWords: string; speed: ViewerSpeed; textSize: ViewerTextSize; placeModule: boolean; bgPick: ViewerBgPick; breathe: boolean; bounce: boolean; outline: ViewerOutline; stageReach: number; revealBase64: boolean; cgSize: CgSize; floatResume: boolean; floatCenter: boolean; menuResume: boolean; menuCenter: boolean; elements: boolean; backTile: boolean; backX: number; backY: number }
+export interface ViewerPrefs {
+  nvl: boolean; nvlNames: boolean; showCast: boolean;
+  bgBlur: number; auto: boolean; voice: boolean; sfx: boolean; sfxText: boolean; skipWords: string; speed: ViewerSpeed; textSize: ViewerTextSize; placeModule: boolean; bgPick: ViewerBgPick; breathe: boolean; bounce: boolean; outline: ViewerOutline; stageReach: number; revealBase64: boolean; cgSize: CgSize; floatResume: boolean; floatCenter: boolean; menuResume: boolean; menuCenter: boolean; elements: boolean; backTile: boolean; backX: number; backY: number
+}
 export type CgSize = 1 | 2 | 3 | 4;
 export const STAGE_REACHES: readonly number[] = [1, 2, 3, 4, 5, 0];
 export const BG_BLURS: readonly number[] = [0, 1, 2, 3, 5, 8, 12];
@@ -49,6 +52,7 @@ const share = (v: unknown, fallback: number) => { const n = Number(v); return Nu
 function normalize(raw: unknown): ViewerPrefs {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof ViewerPrefs, unknown>>;
   return {
+    nvl: r.nvl === true, nvlNames: r.nvlNames !== false, showCast: r.showCast !== false,
     bgBlur: typeof r.bgBlur === 'number' && BG_BLURS.includes(r.bgBlur) ? r.bgBlur : 3,
     auto: r.auto === true, voice: r.voice !== false, sfx: r.sfx !== false, sfxText: r.sfxText !== false,
     skipWords: typeof r.skipWords === 'string' ? r.skipWords.slice(0, 2000) : '',
