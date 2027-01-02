@@ -97,6 +97,8 @@ export interface Frame {
   back: boolean;
   /** The viewpoint person: nothing of their head shows, nor their height or age. */
   pov: boolean;
+  /** An illustration can emphasize a region without cropping the rest of the outfit. */
+  illustrationFocus?: 'lower' | 'feet';
   /** The parts that show only in spots (a part named by its spots and by nothing wider), and which spots. */
   only?: Map<FramePart, Set<FrameSpot>>;
   /** The parts whose clothes go, when wider than `parts` (FRAME_DRESSES). */
@@ -318,6 +320,14 @@ export function resolveView(
   return null;
 }
 
+/** Keep the original editor key, but use the complete neck-down view for a single illustration focus. */
+export function illustrationView(view: Frame | null): Frame | null {
+  if (!view || view.pov || view.names.length !== 1) return view;
+  const focus = view.names[0];
+  if (focus !== 'lower' && focus !== 'feet') return view;
+  return { ...frameWith(['body'], { back: view.back }), names: view.names, illustrationFocus: focus };
+}
+
 // The body a close-up names, in its cut's base or its person's action.
 const CLOSEUP_OF: ReadonlyArray<[RegExp, FrameName]> = [
   [/\b(?:breasts?|chest|nipples?|cleavage|paizuri|bust|pectorals?)\b/, 'chest'],
@@ -400,6 +410,7 @@ export function framingTags(frame: Frame | null, caption = ''): string {
   else if (whole('feet')) tags.push('close-up', 'foot focus');
   else if (whole('hands')) tags.push('close-up', 'hand focus');
   tags.push(...spots.map(spot => SPOT_FOCUS[spot]));
+  if (frame.illustrationFocus) tags.push(`2::${frame.illustrationFocus} focus::`);
   if (frame.back) tags.push('from behind');
   return tags.filter(tag => tag && !existing.has(tagWord(tag))).join(', ');
 }

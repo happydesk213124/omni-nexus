@@ -1,4 +1,4 @@
-import { frameOf } from '../domain/character/frame';
+import { frameOf, illustrationView, type Frame } from '../domain/character/frame';
 import { framedCaption } from '../domain/character/framed-caption';
 import { FRAME_KEYS, FRAME_TAG_LIMIT, frameDefaults, normalizeFrameEdits, type FrameKey, type FrameFlag, type FrameEdit } from '../domain/character/frame-settings';
 import { read, write } from './store';
@@ -32,9 +32,14 @@ export function mountFrameEditor(root: HTMLElement, toast:(text:string)=>void):v
     const sample = {name:'예시',age:'28',gender, hair_color:'brown hair',hair_style:'short hair',eye_color:'blue eyes',
       face:'freckles', upper_body:'abs', lower_body:'long legs', hands:'gloves', shoes:'boots',
       attire:'white shirt',bottoms:'jeans',breast_size:gender==='girl'?'medium breasts':''};
-    find('[data-preview]').textContent = framedCaption(sample,
-      {name:sample.name,frame,wear_state:wear,action:'legs apart'}, frameOf(frame),true,
+    const renderTags = (view:Frame|null) => framedCaption(sample,
+      {name:sample.name,frame,wear_state:wear,action:'legs apart'}, view,true,
       {frame_edits:edits,character_age:false,genitals_when_visible:read('card.genitals_when_visible')}) || '추가할 태그가 없어요.';
+    const original = frameOf(frame), illustration = illustrationView(original);
+    const example = find('[data-preview]');
+    if (illustration?.illustrationFocus) {
+      example.innerText = `삽화 · ${renderTags(illustration)}\n만화 · ${renderTags(original)}`;
+    } else example.textContent = renderTags(original);
   };
   const tools = () => {
     const bar = find('[data-reset-tools]');
@@ -66,8 +71,10 @@ export function mountFrameEditor(root: HTMLElement, toast:(text:string)=>void):v
     `<button role="switch" aria-checked="${values[f]}" data-flag="${f}">${labels[f]}<span aria-hidden="true" class="sw" aria-checked="${values[f]}"></span></button>`).join('')}</div>`;
   function render() {
     const values = current();
+    const focus = key==='feet' ? '발을' : key==='lower' ? '하체를' : '';
+    const defaults = focus ? `만화 기준으로 표시해요. 삽화는 기본으로 목 아래 전신을 담고 ${focus} 강조해요. ` : '';
     root.innerHTML = `<div class="fe-head fe-tools" data-reset-tools></div>
-      <label class="hint" for="frameTagsInput">${FRAME_KEYS[key]} · 비워 두면 구도 태그를 추가하지 않아요.</label>
+      <label class="hint" for="frameTagsInput">${FRAME_KEYS[key]} · ${defaults}비워 두면 구도 태그를 추가하지 않아요.</label>
       <textarea id="frameTagsInput" class="field" rows="2" spellcheck="false" maxlength="${FRAME_TAG_LIMIT}" placeholder="예) close-up, 1.5::face focus::">${esc(values.tags)}</textarea>
       ${group(values,'외형과 행동',['hairColor','hairStyle','face','eyes','breast','hands','upperBody','lowerBody','top','bottom','shoes','lowerActs'])}
       ${group(values,'옷 상태에 따라 자동으로 붙일 태그',['bottomHalf','bottomOff','male','female'])}

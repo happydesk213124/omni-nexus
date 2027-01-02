@@ -995,13 +995,64 @@ test('pure viewpoint and over-the-shoulder are distinct',()=>{
   assert.equal(api.isViewpoint({frame:'upper, back, pov'}),false);
 });
 
-test('lower focus accompanies lower body in illustrations and comics', async () => {
-  const char = { name:woman.name, frame:'lower' };
-  const plan = await api.buildGenerationForShot({shot:{kind:'illustration',characters:[char]},roster:[woman]});
-  for (const text of [plan.captions[0].prompt, api.composeComicSlotCaption(woman, char)]) {
-    assert.ok(text.includes('lower body, 1.5::lower focus::, 2::close-up, tight crop-shot, hairless::'), text);
-    assert.ok(hasNone(text,'silver hair','red eyes','ass focus'), text);
+test('illustration lower and feet retain the body costume, with only the requested focus added', async () => {
+  const person = {...woman, upper_body:'abs', shoes:'brown boots'};
+  const render = async frame => {
+    const plan = await api.buildGenerationForShot({shot:{kind:'illustration',characters:[{name:person.name,frame}]},roster:[person]});
+    return plan.captions[0].prompt;
+  };
+  const body = await render('body');
+  assert.ok(has(body,'white shirt','black gloves','black skirt','pantyhose','brown boots','abs','thick thighs'),body);
+  assert.ok(hasNone(body,'silver hair','red eyes','hairless'),body);
+  for (const key of ['lower','feet']) {
+    const actual = await render(key);
+    assert.equal(actual,body + ', 2::' + key + ' focus::');
+    assert.equal(await render(key+', back'), actual+', from behind');
+    const ruled=api.applyTagRules(api.TAG_RULES_DEFAULT,'',[actual]);
+    assert.ok(ruled.captions[0].includes('3::out of frame, head out of frame::'));
   }
+  for (const [frame,action,focus] of [['lower','lower focus','lower'],['feet','feet focus','feet'],[undefined,'foot_focus','feet']]) {
+    const shot = {kind:'illustration',characters:[{name:person.name,frame,action:'standing, '+action}]};
+    const plan = await api.buildGenerationForShot({shot,roster:[person]});
+    const text = plan.captions[0].prompt;
+    assert.ok(text.includes('2::'+focus+' focus::') && has(text,'standing','white shirt'),text);
+    assert.equal(text.match(/(?:lower|feet|foot)[_ ]focus/g)?.length,1);
+  }
+});
+
+test('camera feet focus widens only the ordinary actor beside a POV viewer and keeps frame overrides', async () => {
+  const before = api.getConfig();
+  const subject = {...woman, costumes:[{name:'default',attire:'grey coat'}, {name:'suit',attire:'red bodysuit',shoes:'red boots'}]};
+  const shot = {kind:'illustration',camera:'pov, low angle, feet focus',characters:[
+    {name:man.name,frame:'feet, pov'}, {name:woman.name,costume:'suit',attire:'[base], white collar'}]};
+  const original=structuredClone(shot);
+  const render=()=>api.buildGenerationForShot({shot,roster:[man,subject]});
+  try {
+    api.setConfig({...before,card:{...before.card,frame_tags:true,frame_edits:[],character_max:2}});
+    const plan=await render();
+    const [actor,viewer]=plan.captions.map(c=>c.prompt);
+    assert.ok(has(actor,'red bodysuit','white collar','red boots','torso','waist','hips','legs'),actor);
+    assert.match(actor,/2::feet focus::/);
+    assert.ok(hasNone(actor,'grey coat','silver hair','hairless','close-up'),actor);
+    assert.match(viewer,/feet in sneakers pov/);
+    assert.ok(hasNone(viewer,'feet focus','torso','blue shirt','jeans'),viewer);
+    api.getConfig().card.frame_edits=[{name:'feet',tags:'custom focus'}];
+    const edited=await render();
+    assert.match(edited.captions[0].prompt,/custom focus/);
+    assert.doesNotMatch(edited.captions[0].prompt,/feet focus|torso/);
+    assert.equal(edited.captions[1].prompt,viewer);
+    assert.deepEqual(shot,original);
+  } finally { api.setConfig(before); }
+});
+
+test('comic lower and feet retain their original crops', () => {
+  const char = { name:woman.name, frame:'lower' };
+  const text=api.composeComicSlotCaption(woman, char);
+  assert.ok(text.includes('lower body, 1.5::lower focus::, 2::close-up, tight crop-shot, hairless::'), text);
+  assert.ok(hasNone(text,'silver hair','red eyes','ass focus','torso'), text);
+  const feet=api.composeComicSlotCaption(woman,{...char,frame:'feet'});
+  assert.ok(feet.includes('close-up, foot focus') && has(feet,'brown boots'),feet);
+  assert.ok(hasNone(feet,'white shirt','black skirt','torso','hairless'),feet);
   assert.equal(api.framingTags(api.frameOf('lower body'), 'close-up, hairless'), 'lower body, 1.5::lower focus::, 2::tight crop-shot::');
   for (const frame of ['feet','thighs','body','cowboy']) assert.doesNotMatch(api.framingTags(api.frameOf(frame)), /lower focus|tight crop-shot|hairless/);
 });
@@ -1797,7 +1848,7 @@ test('comic actor input survives through panel captions; wide POV keeps face cro
   } finally { api.setConfig(initial); }
 });
 
-test('a lone actor inherits a panel camera just like an illustration; explicit frame wins', async () => {
+test('camera lower body widens only the illustration, and an explicit face still wins in both', async () => {
   const initial = api.getConfig();
   try {
     api.setConfig({...initial,card:{...initial.card,frame_tags:true}});
@@ -1810,7 +1861,15 @@ test('a lone actor inherits a panel camera just like an illustration; explicit f
     assert.match(page.main,/cut 1 is scene\. park, lower body/);
     for (const [i,actor] of actors.entries()) {
       const single = await api.buildGenerationForShot({shot:{characters:[actor],camera},roster});
-      assert.equal(page.captions[i].prompt,single.captions[0].prompt);
+      const panel = page.captions[i].prompt, illustration = single.captions[0].prompt;
+      if (actor.frame) {
+        assert.equal(panel,illustration);
+        assert.ok(has(panel,'silver hair','red eyes') && hasNone(panel,'lower focus','brown boots'),panel);
+      } else {
+        assert.ok(has(panel,'black skirt','brown boots') && hasNone(panel,'black gloves','torso','lower focus','silver hair'),panel);
+        assert.ok(has(illustration,'black skirt','brown boots','black gloves','torso') && hasNone(illustration,'silver hair'),illustration);
+        assert.match(illustration,/2::lower focus::/);
+      }
     }
   } finally { api.setConfig(initial); }
 });
@@ -1828,9 +1887,11 @@ test('shared legwear follows each visible part once per character in illustratio
       const characters = [{name:woman.name,frame,wear_state},{name:man.name,frame:'face'}];
       const comic = {kind:'comic',comic_page:{cuts:[{base:'office',characters:structuredClone(characters)}]}};
       api.attachInlineComicPages([comic]);
-      for (const plan of [await api.buildGenerationForShot({shot:{characters},roster}),await api.buildComicGenerationForShot({shot:comic,roster})]) {
+      const illustration = await api.buildGenerationForShot({shot:{characters},roster});
+      for (const plan of [illustration,await api.buildComicGenerationForShot({shot:comic,roster})]) {
         const text = plan.captions[pov?1:0].prompt;
-        for (const [word,n] of [['black skirt',skirt],['black pantyhose',shared],['white kneehighs',shared],['brown boots',boots]]) {
+        const expectedSkirt = plan === illustration && !pov && crop === 'feet' && wear_state === 'clothed' ? 1 : skirt;
+        for (const [word,n] of [['black skirt',expectedSkirt],['black pantyhose',shared],['white kneehighs',shared],['brown boots',boots]]) {
           assert.equal(text.split(word).length-1,n,[frame,wear_state,word,text].join(' / '));
         }
       }

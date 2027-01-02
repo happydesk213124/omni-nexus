@@ -57,6 +57,13 @@ test('frame editor saves, previews and restores individual or all crops in the s
     assert.deepEqual(await page.evaluate(()=>window.saved()),[{name:'chest',tags:''}]);
     await reset('all');
     assert.deepEqual(await page.evaluate(()=>window.saved()),[]);
+    for (const key of ['feet','lower']) {
+      await select.selectOption(key);
+      const text=await sample.innerText();
+      assert.ok(text.includes('삽화') && text.includes('2::'+key+' focus::'),text);
+      assert.ok(text.includes('만화') && text.includes(key==='feet' ? 'close-up, foot focus' : '1.5::lower focus::'),text);
+    }
+    assert.deepEqual(await page.evaluate(()=>window.saved()),[]);
     await enter(true);
     assert.equal(await open.count(),0);
     assert.deepEqual(errors,[]);

@@ -50,7 +50,7 @@ import { weightOnlyPov } from '../domain/character/pov-share';
 import { isViewpoint, povCutaway, viewpointMainTags, viewpointPrompt } from '../domain/character/pov-hands';
 import { actorCenter, bottomCenter, comicPovSlots, isPovCaption, keepActorPlaceholders, needsPovSlot, viewerCenter } from '../domain/character/pov-slot';
 import { comicGenOn } from '../domain/comic/kind';
-import { decideFrame, resolveView, frameOf, showsWhole } from '../domain/character/frame';
+import { decideFrame, resolveView, frameOf, illustrationView, showsWhole } from '../domain/character/frame';
 import { frameShowsTorso, sceneActsInView } from '../domain/character/act-tags';
 import {
   characterIsUnderage,
@@ -330,7 +330,11 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
   if (viewers.length) dbg('nai.char_ref.viewpoint', { message: `시점 인물(POV): ${viewers.map(char => cleanText(char.name, 40) || '?').join(', ')} · ${viewer ? '별도 캡션' : viewerTags ? '장면 태그' : '화면 밖 또는 자리 없음'} · 참고 그림 없음` });
   // What of each person the picture shows (frame.ts): the shot's camera speaks for someone who is alone in it.
   const useFrames = card.frame_tags !== false || comicGenOn(card);
-  const views = chars.map(char => !useFrames ? null : resolveView(char, { camera: shot.camera, alone: chars.length === 1 }));
+  const views = chars.map(char => {
+    if (!useFrames) return null;
+    const view = resolveView(char, { camera: shot.camera, alone: chars.length === 1 });
+    return direct || minor || shot.kind === 'comic' ? view : illustrationView(view);
+  });
   const gazes = card.look_key && !direct
     ? gazeByActor(cast, viewers, who => views[chars.indexOf(who)] ?? null) : null;
   const n = Math.max(1, chars.length);
@@ -431,7 +435,9 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
     const stored = name ? resolveCharacter(name, roster) : null;
     const view = views[idx] ?? null;
     const actor = gazes?.get(char) ?? char;
-    const caption = direct ? (minor ? withoutExposureTags(cleanText(char.tags)) : cleanText(char.tags)) : framedCaption(stored, actor, view, decideFrame(char.frame).decided, { ...card, frame_edits: useFrames ? card.frame_edits : undefined, beside_minor: minor });
+    const caption = direct ? (minor ? withoutExposureTags(cleanText(char.tags)) : cleanText(char.tags))
+      : framedCaption(stored, actor, view, !!view?.illustrationFocus || decideFrame(char.frame).decided,
+        { ...card, frame_edits: useFrames ? card.frame_edits : undefined, beside_minor: minor });
     const prompt = direct && liteViewer(char) ? weightOnlyPov(caption, card.pov_weight) : caption;
     const uc = cleanText(char.negative);
     const taggedX = readNaiCoord(char.center_x);
