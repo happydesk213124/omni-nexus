@@ -16,6 +16,9 @@ export type FrameEdit = { name: FrameKey; tags?: string } & Partial<Record<Frame
 export interface FrameOptions { frame_edits?: FrameEdit[]; lite_mode?: boolean }
 export const FRAME_TAG_LIMIT = 1000;
 
+// These crops show size by default in illustrations only. A user toggle explicitly sets both formats.
+export const splitSizeDefault = (name: FrameKey): boolean => name === 'lower' || name === 'feet';
+
 export function frameDefaults(name: FrameKey): Required<FrameEdit> {
   const frame = frameOf(FRAME_KEYS[name]);
   const wear = dressView(frame,'wear'), body = dressView(frame,'body');
@@ -24,7 +27,7 @@ export function frameDefaults(name: FrameKey): Required<FrameEdit> {
   const lower = has(frame,'lower') || isUpperCrop(frame);
   const genitals = showsSpot(frame,'genitals');
   return { name, tags: framingTags(frame), hairColor: hair, hairStyle: hair, face: has(body,'face'), eyes: showsSpot(frame,'eyes'),
-    breast: showsSpot(body,'belly'), upperBody: has(body,'upper'), lowerBody: has(body,'lower'), hands: has(body,'hands'),
+    breast: splitSizeDefault(name) || showsSpot(body,'belly'), upperBody: has(body,'upper'), lowerBody: has(body,'lower'), hands: has(body,'hands'),
     shoes: has(body,'feet'), top: has(wear,'upper'), bottom: has(wear,'lower'), bottomHalf: lower, bottomOff: lower,
     male: genitals || isUpperCrop(frame), female: genitals,
     lowerActs: lower && !frame?.only?.get('lower')?.has('thighs') };
@@ -41,7 +44,10 @@ export function normalizeFrameEdits(raw: unknown): FrameEdit[] {
       const tags = item.tags.slice(0,FRAME_TAG_LIMIT).trim();
       if (tags !== base.tags) edit.tags = tags;
     }
-    for (const key of FRAME_FLAGS) if (typeof item[key] === 'boolean' && item[key] !== base[key]) edit[key] = item[key];
+    for (const key of FRAME_FLAGS) {
+      if (typeof item[key] !== 'boolean') continue;
+      if (item[key] !== base[key] || (key === 'breast' && splitSizeDefault(name))) edit[key] = item[key];
+    }
     if (Object.keys(edit).length > 1) out.set(name,edit);
   }
   return [...out.values()];

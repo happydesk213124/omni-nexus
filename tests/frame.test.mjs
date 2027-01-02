@@ -995,6 +995,7 @@ test('pure viewpoint and over-the-shoulder are distinct',()=>{
   assert.equal(api.isViewpoint({frame:'upper, back, pov'}),false);
 });
 
+const illustrationLowerCue = 'lower body, 1.5::lower focus::, 2::close-up, tight crop-shot, hairless, out of frame::';
 test('illustration feet uses the lower crop and only adds weighted feet focus', async () => {
   const person = {...woman, upper_body:'abs', shoes:'brown boots'};
   const render = async frame => {
@@ -1002,8 +1003,8 @@ test('illustration feet uses the lower crop and only adds weighted feet focus', 
     return plan.captions[0].prompt;
   };
   const lower = await render('lower');
-  assert.ok(lower.includes('lower body, 1.5::lower focus::, 2::close-up, tight crop-shot, hairless::'),lower);
-  assert.ok(has(lower,'white shirt','black skirt','pantyhose','brown boots','thick thighs'),lower);
+  assert.ok(lower.includes(illustrationLowerCue),lower);
+  assert.ok(has(lower,'large breasts','white shirt','black skirt','pantyhose','brown boots','thick thighs'),lower);
   assert.ok(hasNone(lower,'silver hair','red eyes','black gloves','torso','abs','feet focus'),lower);
   const feet = await render('feet');
   assert.equal(feet,lower + ', 2::feet focus::');
@@ -1015,6 +1016,32 @@ test('illustration feet uses the lower crop and only adds weighted feet focus', 
     assert.ok(text.includes('1.5::lower focus::') && text.includes('2::feet focus::') && has(text,'white shirt'),text);
     assert.equal(text.match(/(?:feet|foot)[_ ]focus/g)?.length,1);
   }
+});
+
+test('illustration lower respects the size slot and custom tags without opening the rest of the torso', async () => {
+  const initial=api.getConfig();
+  const person={...woman,breast_size:'1.2::medium breasts::',upper_body:'abs, shoulder tattoo'};
+  const render=async (frame, who=person) => {
+    const shot={kind:'illustration',characters:[{name:who.name,frame}]};
+    return (await api.buildGenerationForShot({shot,roster:[who]})).captions[0].prompt;
+  };
+  try {
+    api.setConfig({...initial,card:{...initial.card,frame_tags:true,frame_edits:[]}});
+    for (const frame of ['lower body','feet']) {
+      const text=await render(frame);
+      assert.ok(text.includes(illustrationLowerCue) && text.includes('1.2::medium breasts::'),text);
+      assert.ok(hasNone(text,'abs','shoulder tattoo','large breasts','silver hair','head out of frame'),text);
+      assert.doesNotMatch(await render(frame,man),/breasts|flat chest/);
+      const comic=api.composeComicSlotCaption(person,{name:person.name,frame});
+      assert.doesNotMatch(comic,/breasts|out of frame/);
+    }
+    api.getConfig().card.frame_edits=[{name:'lower',tags:'custom framing',breast:false}];
+    for(const who of [woman,person]) {
+      const custom=await render('lower',who);
+      assert.match(custom,/custom framing/);
+      assert.doesNotMatch(custom,/out of frame|lower focus|breasts/);
+    }
+  } finally {api.setConfig(initial)}
 });
 
 test('camera feet focus widens only the ordinary actor beside a POV viewer and keeps frame overrides', async () => {
@@ -1032,7 +1059,7 @@ test('camera feet focus widens only the ordinary actor beside a POV viewer and k
     assert.match(actor,/2::feet focus::/);
     assert.ok(hasNone(actor,'grey coat','silver hair','torso','head out of frame'),actor);
     assert.match(viewer,/feet in sneakers pov/);
-    assert.ok(hasNone(viewer,'feet focus','torso','blue shirt','jeans'),viewer);
+    assert.ok(hasNone(viewer,'feet focus','torso','blue shirt','jeans','out of frame','lower focus'),viewer);
     api.getConfig().card.frame_edits=[{name:'feet',tags:'custom focus'}];
     const edited=await render();
     assert.match(edited.captions[0].prompt,/custom focus/);
@@ -1046,7 +1073,7 @@ test('comic lower and feet retain their original crops', () => {
   const char = { name:woman.name, frame:'lower' };
   const text=api.composeComicSlotCaption(woman, char);
   assert.ok(text.includes('lower body, 1.5::lower focus::, 2::close-up, tight crop-shot, hairless::'), text);
-  assert.ok(hasNone(text,'silver hair','red eyes','ass focus','torso'), text);
+  assert.ok(hasNone(text,'silver hair','red eyes','ass focus','torso','large breasts','out of frame'), text);
   const feet=api.composeComicSlotCaption(woman,{...char,frame:'feet'});
   assert.ok(feet.includes('close-up, foot focus') && has(feet,'brown boots'),feet);
   assert.ok(hasNone(feet,'white shirt','black skirt','torso','hairless'),feet);
@@ -1845,7 +1872,7 @@ test('comic actor input survives through panel captions; wide POV keeps face cro
   } finally { api.setConfig(initial); }
 });
 
-test('a lone actor inherits a panel camera just like an illustration; explicit frame wins', async () => {
+test('camera lower body uses illustration defaults only outside comics and an explicit face still wins', async () => {
   const initial = api.getConfig();
   try {
     api.setConfig({...initial,card:{...initial.card,frame_tags:true}});
@@ -1858,7 +1885,15 @@ test('a lone actor inherits a panel camera just like an illustration; explicit f
     assert.match(page.main,/cut 1 is scene\. park, lower body/);
     for (const [i,actor] of actors.entries()) {
       const single = await api.buildGenerationForShot({shot:{characters:[actor],camera},roster});
-      assert.equal(page.captions[i].prompt,single.captions[0].prompt);
+      const panel = page.captions[i].prompt, illustration = single.captions[0].prompt;
+      if (actor.frame) {
+        assert.equal(panel,illustration);
+        assert.ok(has(illustration,'silver hair','red eyes') && hasNone(illustration,'lower focus','brown boots','out of frame'),illustration);
+      } else {
+        assert.ok(has(panel,'black skirt','brown boots') && hasNone(panel,'large breasts','lower focus','silver hair','out of frame'),panel);
+        assert.ok(illustration.includes(illustrationLowerCue) && has(illustration,'black skirt','brown boots','large breasts'),illustration);
+        assert.ok(hasNone(illustration,'silver hair','black gloves','torso'),illustration);
+      }
     }
   } finally { api.setConfig(initial); }
 });
@@ -1982,6 +2017,10 @@ test('female POV redirects cutaway tags only when her pelvis is outside the illu
         const text = [plan.main,...plan.captions.map(c=>c.prompt)].join(', ');
         assert.ok(text.includes(visible ? '2::x-ray::' : '2::cross-section::'), frame+' '+text);
         if (!visible) assert.doesNotMatch(text,/x-ray/);
+        if (frame === 'lower, pov') {
+          const viewer = plan.captions.find(c => c.prompt.includes('pov'));
+          assert.doesNotMatch(viewer.prompt,/out of frame|lower focus|large breasts/);
+        }
         if (frame === 'breasts, pov') {
           const viewer = plan.captions.find(c => c.prompt.includes('pov'));
           assert.match(viewer.prompt,/breasts(?: in [^,]+)? pov/);

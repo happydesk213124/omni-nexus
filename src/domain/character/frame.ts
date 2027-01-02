@@ -97,8 +97,8 @@ export interface Frame {
   back: boolean;
   /** The viewpoint person: nothing of their head shows, nor their height or age. */
   pov: boolean;
-  /** In illustrations a feet shot keeps the lower crop and adds emphasis on the feet. */
-  illustrationFeet?: boolean;
+  /** In illustrations these two crops share a view but keep their own editor keys. */
+  illustrationLower?: 'lower' | 'feet';
   /** The parts that show only in spots (a part named by its spots and by nothing wider), and which spots. */
   only?: Map<FramePart, Set<FrameSpot>>;
   /** The parts whose clothes go, when wider than `parts` (FRAME_DRESSES). */
@@ -320,10 +320,12 @@ export function resolveView(
   return null;
 }
 
-/** Keep the feet editor key while sharing the lower crop's clothing and visibility rules. */
+/** Leave the shared comic and POV definitions alone, including explicit combinations. */
 export function illustrationView(view: Frame | null): Frame | null {
-  if (!view || view.pov || view.names.length !== 1 || view.names[0] !== 'feet') return view;
-  return { ...frameWith(['lower'], { back: view.back }), names: view.names, illustrationFeet: true };
+  if (!view || view.pov || view.names.length !== 1) return view;
+  if (view.names[0] === 'lower') return { ...view, illustrationLower: 'lower' };
+  if (view.names[0] !== 'feet') return view;
+  return { ...frameWith(['lower'], { back: view.back }), names: view.names, illustrationLower: 'feet' };
 }
 
 // The body a close-up names, in its cut's base or its person's action.
@@ -391,8 +393,9 @@ export function framingTags(frame: Frame | null, caption = ''): string {
     if (isUpperCrop(frame)) tightCrop(...(whole('face') ? ['face focus'] : []));
   } else if (whole('lower')) {
     tags.push('lower body', '1.5::lower focus::');
-    tightCrop('hairless');
-    if (frame.illustrationFeet) tags.push('2::feet focus::');
+    if (frame.illustrationLower) tightCrop('hairless', 'out of frame');
+    else tightCrop('hairless');
+    if (frame.illustrationLower === 'feet') tags.push('2::feet focus::');
   } else if (whole('upper')) tags.push('close-up', '2::chest focus::');
   // A spot is closed in on, whatever is joined to it (`mouth, hair`): a portrait would bring the eyes back.
   else if (spots.includes('belly')) {

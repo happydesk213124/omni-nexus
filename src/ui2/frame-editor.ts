@@ -1,6 +1,6 @@
 import { frameOf, illustrationView, type Frame } from '../domain/character/frame';
 import { framedCaption } from '../domain/character/framed-caption';
-import { FRAME_KEYS, FRAME_TAG_LIMIT, frameDefaults, normalizeFrameEdits, type FrameKey, type FrameFlag, type FrameEdit } from '../domain/character/frame-settings';
+import { FRAME_KEYS, FRAME_TAG_LIMIT, frameDefaults, normalizeFrameEdits, splitSizeDefault, type FrameKey, type FrameFlag, type FrameEdit } from '../domain/character/frame-settings';
 import { read, write } from './store';
 import { esc } from './lists';
 
@@ -25,7 +25,8 @@ export function mountFrameEditor(root: HTMLElement, toast:(text:string)=>void):v
   let key:FrameKey = 'upper';
   let confirm: 'one'|'all'|undefined;
   let gender = 'girl', wear = 'clothed';
-  const current = () => ({...frameDefaults(key), ...edits.find(e => e.name === key)});
+  const overrides = ():FrameEdit => edits.find(e => e.name === key) ?? {name:key};
+  const current = () => ({...frameDefaults(key), ...overrides()});
   const find = <T extends HTMLElement>(selector:string) => root.querySelector<T>(selector)!;
   const preview = () => {
     const frame = FRAME_KEYS[key];
@@ -37,7 +38,7 @@ export function mountFrameEditor(root: HTMLElement, toast:(text:string)=>void):v
       {frame_edits:edits,character_age:false,genitals_when_visible:read('card.genitals_when_visible')}) || '추가할 태그가 없어요.';
     const original = frameOf(frame), illustration = illustrationView(original);
     const example = find('[data-preview]');
-    if (illustration?.illustrationFeet) {
+    if (illustration?.illustrationLower) {
       example.innerText = `삽화 · ${renderTags(illustration)}\n만화 · ${renderTags(original)}`;
     } else example.textContent = renderTags(original);
   };
@@ -63,7 +64,7 @@ export function mountFrameEditor(root: HTMLElement, toast:(text:string)=>void):v
     });
   };
   const update = (patch:Partial<FrameEdit>) => {
-    const edit = normalizeFrameEdits([{...current(),...patch}]);
+    const edit = normalizeFrameEdits([{...overrides(),...patch}]);
     save([...edits.filter(e=>e.name!==key),...edit]);
     preview();
   };
@@ -71,11 +72,13 @@ export function mountFrameEditor(root: HTMLElement, toast:(text:string)=>void):v
     `<button role="switch" aria-checked="${values[f]}" data-flag="${f}">${labels[f]}<span aria-hidden="true" class="sw" aria-checked="${values[f]}"></span></button>`).join('')}</div>`;
   function render() {
     const values = current();
-    const defaults = key==='feet' ? '만화 기준으로 표시해요. 삽화는 기본으로 하반신을 담고 발을 강조해요. ' : '';
+    const defaults = splitSizeDefault(key)
+      ? '입력칸의 기본값은 만화 기준이에요. 삽화는 하반신 구도에 out of frame을 더해요. ' + (key==='feet' ? '발도 강조해요. ' : '') : '';
     root.innerHTML = `<div class="fe-head fe-tools" data-reset-tools></div>
       <label class="hint" for="frameTagsInput">${FRAME_KEYS[key]} · ${defaults}비워 두면 구도 태그를 추가하지 않아요.</label>
       <textarea id="frameTagsInput" class="field" rows="2" spellcheck="false" maxlength="${FRAME_TAG_LIMIT}" placeholder="예) close-up, 1.5::face focus::">${esc(values.tags)}</textarea>
       ${group(values,'외형과 행동',['hairColor','hairStyle','face','eyes','breast','hands','upperBody','lowerBody','top','bottom','shoes','lowerActs'])}
+      ${splitSizeDefault(key) ? '<p class="hint">가슴 크기는 기본으로 삽화에만 넣어요. 직접 바꾸면 삽화와 만화에 함께 적용해요.</p>' : ''}
       ${group(values,'옷 상태에 따라 자동으로 붙일 태그',['bottomHalf','bottomOff','male','female'])}
       <p class="hint">하체 행동을 끄면 AI가 적은 하체 행동 태그도 걸러요.</p>
       <div class="fe-head"><b>예시 인물</b>
@@ -106,7 +109,7 @@ export function mountFrameEditor(root: HTMLElement, toast:(text:string)=>void):v
     const el = event.target;
     if (!(el instanceof HTMLTextAreaElement)) return;
     // Preview while typing, persist on blur (including a click on the close button).
-    edits = normalizeFrameEdits([...edits.filter(e=>e.name!==key),{...current(),tags:el.value}]);
+    edits = normalizeFrameEdits([...edits.filter(e=>e.name!==key),{...overrides(),tags:el.value}]);
     confirm = undefined;
     tools();
     preview();

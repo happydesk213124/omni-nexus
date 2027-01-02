@@ -436,7 +436,7 @@ export async function buildGenerationForShot(args: ShotArgs): Promise<Generation
     const view = views[idx] ?? null;
     const actor = gazes?.get(char) ?? char;
     const caption = direct ? (minor ? withoutExposureTags(cleanText(char.tags)) : cleanText(char.tags))
-      : framedCaption(stored, actor, view, !!view?.illustrationFeet || decideFrame(char.frame).decided,
+      : framedCaption(stored, actor, view, !!view?.illustrationLower || decideFrame(char.frame).decided,
         { ...card, frame_edits: useFrames ? card.frame_edits : undefined, beside_minor: minor });
     const prompt = direct && liteViewer(char) ? weightOnlyPov(caption, card.pov_weight) : caption;
     const uc = cleanText(char.negative);

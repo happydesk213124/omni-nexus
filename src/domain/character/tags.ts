@@ -890,8 +890,10 @@ function composeCaption(
     return kept ? [`${group[1]}::${kept}::`] : [];
   }).join(', ');
   // The 외형 slot holds a whole body in one line: of it, what sits on a part out of frame stays behind (frame.ts).
-  const showSize = edit?.breast ?? showsSpot(originalLooks, 'belly');
-  const legacy = edit && (edit.upperBody !== undefined || edit.face !== undefined)
+  // Keep the size in both old appearance strings and dedicated fields without exposing the upper body.
+  const lowerSize = !guarded && !!frame?.illustrationLower;
+  const showSize = edit?.breast ?? (lowerSize || showsSpot(originalLooks, 'belly'));
+  const legacy = lowerSize || (edit && (edit.upperBody !== undefined || edit.face !== undefined))
     ? { ...edit, breast: showSize, eyes: showEyes } : edit;
   const framed = (tags: string): string => looks ? lookInFrame(edit?.face ? tags : crop(tags), looks, legacy) : tags;
   // The size slot is the one that says it: `large breasts` left in 외형 beside a `small breasts` slot draws neither.
