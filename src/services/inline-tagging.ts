@@ -6,7 +6,7 @@ import type { CharacterRecord } from '../core/types';
 import { dbg } from '../core/debug';
 import { risuHost } from '../core/host';
 import { cleanText, sessionIdHash, stripCbs, writeSessionId } from '../core/util/text';
-import { characterTriggers } from '../domain/character/roster';
+import { promptAliases } from '../domain/character/identity';
 import { liteImageCount, liteRoster } from '../domain/prompt/lite';
 import { liteHistory, selectLiteCast } from './lite-cast';
 import { propLabel, ensureCostumes } from '../domain/character/costume';
@@ -128,7 +128,7 @@ export interface InlineScope { sessionId?: unknown; characterId?: unknown; chatI
 const texts = (value: unknown): string[] => Array.isArray(value) ? value.map(text => String(text ?? '')) : [];
 
 function rosterLine(char: CharacterRecord, withCostumes: boolean, uw: boolean): string {
-  const aliases = characterTriggers(char).filter(name => name !== char.name).slice(0, 6);
+  const aliases = promptAliases(char).slice(0, 6);
   const head = `- ${cleanText(char.name, 120)}${aliases.length ? ` (also: ${aliases.join(', ')})` : ''}`;
   const label = underwearLabel(char, uw);
   if (!characterHasAppearance(char)) return [`${head} — looks missing: give full looks in new_characters`, label].filter(Boolean).join(' | ');

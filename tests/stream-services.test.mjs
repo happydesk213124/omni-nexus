@@ -735,6 +735,32 @@ test('the chat model hears only of this chat\'s people (the bot\'s own too), so 
   assert.deepEqual(await listed(row('user','안녕')),['소라','유리','하나'],'a legacy POV reference alone does not put someone in the chat');
 });
 
+test('prompts use only saved aliases while asset lookup and outfit memory still match mixed spellings',async()=>{
+  const f=await fixture(), {api}=f;
+  const card=api.getConfig().card;
+  Object.assign(card,{lite_mode:false,stream_roster_all:true,char_appearance:true,costume:true});
+  const person={name:'강서아',surname:'강',given_name:'서아',surname_variants:['Kang'],given_name_variants:['Seoa'],aliases:['강서아','서아','Sunny']};
+  await api.upsertCharacter('c',person);
+  const inline=()=>api.inlineTagState({sessionId:'session',characterId:'c',chatId:'chat',recent:['강서아가 왔다.']});
+  const request={...f.request,assistant_text:'강서아가 왔다.'};
+  const post=async()=> (await api.buildTaggerMessages(request)).map(m=>m.content).join('\n');
+  assert.match(await inline(),/- 강서아 \(also: 서아, Sunny\) — looks missing/);
+  assert.match(await post(),/- 강서아 \(aliases: 서아, Sunny\) → empty appearance/);
+  const looks=await api.buildCharacterLooksMessages({...request,assistant_text:'도착했다.'},'tags',['강Seoa']);
+  assert.match(looks.map(m=>m.content).join('\n'),/- 강서아 \(aliases: 서아, Sunny\)/);
+  const [row]=await api.listCharacters('c');
+  await api.upsertCharacter('c',{...row,appearance:'brown eyes',costumes:[{name:'default',attire:'shirt'},{name:'winter',attire:'coat'}]});
+  const roster=await api.listCharacters('c'), id='risu_'+sessionIdHash('c|chat');
+  await api.persistSessionOutfits(id,[{characters:[{name:'강Seoa',costume:'winter',wear_state:'top_torn'}]}],roster,api.sessionOutfitRevision(id));
+  assert.match(await inline(),/- 강서아 \(also: 서아, Sunny\) — looks saved .*wearing winter\[1\] \| wear_state=top_torn/);
+  card.lite_mode=true;
+  for (const text of [await inline(),await post()]) {
+    assert.match(text,/강서아\|서아, Sunny\|winter\[1\]\|[^\n]*\|top_torn/);
+    assert.doesNotMatch(text,/Seoa|Kang|서아\s*강/);
+  }
+  assert.deepEqual(await api.listCharacters('c'),roster);
+});
+
 test('the chat model gets this chat\'s people, most recently named first, with their costumes; the order is kept in the note once a reply is done',async()=>{
   const f=await fixture();Object.assign(f.api.getConfig().card,{stream_inline_tags:true,costume:true});
   let replacer;risuai.addRisuReplacer=async(type,fn)=>{if(type==='beforeRequest')replacer=fn;};

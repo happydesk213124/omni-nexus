@@ -130,6 +130,12 @@ export function migrateCharacter(raw: CharacterInput = {}): MigratedCharacter {
   };
 }
 
+/** The prompt already prints the name. Search-only permutations belong in characterTriggers. */
+export function promptAliases(character: CharacterInput): string[] {
+  const primary = key(character.name);
+  return (character.aliases ?? []).filter(alias => key(alias) !== primary);
+}
+
 function partKeys(
   character: CharacterInput,
   field: 'surname' | 'given_name',

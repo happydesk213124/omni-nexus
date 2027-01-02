@@ -1,6 +1,7 @@
 import { isPovCaption, comicPovSlots } from '../character/pov-slot';
 import { cleanViewerCaption, isViewpoint, viewerWearInFrame } from '../character/pov';
 import { sizeRegistration } from '../character/body-llm';
+import { promptAliases } from '../character/identity';
 import { stateGuidance } from '../character/state-memory';
 import type { CardSettings, CharacterRecord, ShotCharacter, TaggedShot } from '../../core/types';
 import { joinTags } from '../../core/util/text';
@@ -83,7 +84,7 @@ export function liteRoster(list: CharacterRecord[], card: CardSettings, text = '
     };
     const active = catalog?.active_costume ?? 0;
     const worn = outfit(active);
-    const fields = [c.name, (c.aliases || []).join(', ')];
+    const fields = [c.name, promptAliases(c).join(', ')];
     if (catalog) {
       const name = catalog.costumes[active]!.name;
       fields.push(active ? `${name}[${active}]` : name);

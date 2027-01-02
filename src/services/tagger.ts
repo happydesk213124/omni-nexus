@@ -43,6 +43,7 @@ import { filterTaggerContextMessages, stripBakeTokens } from '../domain/chat-bak
 import { normalizeAssetNaiTagsMode, normalizeFocusCharacterMode, normalizeFocusPromptMode, normalizeNaturalBaseMode, type NaturalBaseMode } from '../config/schema';
 import type { FocusCharacterMode, FocusPromptMode } from '../core/types';
 import { activeRoster, characterTriggers, dedupeShotCharacters, matchCharactersInText } from '../domain/character/roster';
+import { promptAliases } from '../domain/character/identity';
 import { characterHasAppearance, characterMaxLimit, formatWearStateForPrompt, normalizePersonTagMode } from '../domain/character/tags';
 import { normalizeEyeColorSlot, normalizeHairColorSlot } from '../domain/character/looks-fields';
 import { propLabel, ensureCostumes, formatCostumeCatalog } from '../domain/character/costume';
@@ -372,6 +373,11 @@ function pushReferenceUser(messages: LlmMessage[], title: string, body: string):
   messages.push({ role: 'user', content: `# Reference: ${title}\n${text}` });
 }
 
+function incompleteNameLine(char: Partial<CharacterRecord>, label = ''): string {
+  const aliases = promptAliases(char).slice(0, 8).join(', ');
+  return `- ${[char.name, label].filter(Boolean).join(' | ')}${aliases ? ` (aliases: ${aliases})` : ''}`;
+}
+
 /** Incomplete roster rows that belong with this looks pre-pass (asset / message match). */
 function incompleteTargetsForLooks(
   roster: CharacterRecord[],
@@ -436,10 +442,7 @@ export async function buildCharacterLooksMessages(
 
   const incomplete = incompleteTargetsForLooks(rosterEarly, assetNames, assistant);
   if (incomplete.length) {
-    const lines = incomplete.map((char) => {
-      const aliases = characterTriggers(char).slice(0, 8).join(', ');
-      return `- ${char.name}${aliases ? ` (aliases: ${aliases})` : ''}`;
-    });
+    const lines = incomplete.map(char => incompleteNameLine(char));
     pushReferenceUser(
       messages,
       'Incomplete names',
@@ -505,7 +508,7 @@ function appearancePayload(
     : '(none)';
   const incompleteBlock = matchedIncomplete.length
     ? matchedIncomplete
-      .map((char) => `- ${[char.name, underwearLabel(char, uw)].filter(Boolean).join(' | ')} (aliases: ${characterTriggers(char).slice(0, 8).join(', ')}) → empty appearance; full looks required in new_characters`)
+      .map((char) => `${incompleteNameLine(char, underwearLabel(char, uw))} → empty appearance; full looks required in new_characters`)
       .join('\n')
     : '(none)';
   const persona = filled.filter((c) => c.persona_active === true && !matchedFilled.includes(c));
