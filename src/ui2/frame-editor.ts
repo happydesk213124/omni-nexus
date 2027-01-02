@@ -37,7 +37,7 @@ export function mountFrameEditor(root: HTMLElement, toast:(text:string)=>void):v
       {frame_edits:edits,character_age:false,genitals_when_visible:read('card.genitals_when_visible')}) || '추가할 태그가 없어요.';
     const original = frameOf(frame), illustration = illustrationView(original);
     const example = find('[data-preview]');
-    if (illustration?.illustrationFocus) {
+    if (illustration?.illustrationFeet) {
       example.innerText = `삽화 · ${renderTags(illustration)}\n만화 · ${renderTags(original)}`;
     } else example.textContent = renderTags(original);
   };
@@ -71,8 +71,7 @@ export function mountFrameEditor(root: HTMLElement, toast:(text:string)=>void):v
     `<button role="switch" aria-checked="${values[f]}" data-flag="${f}">${labels[f]}<span aria-hidden="true" class="sw" aria-checked="${values[f]}"></span></button>`).join('')}</div>`;
   function render() {
     const values = current();
-    const focus = key==='feet' ? '발을' : key==='lower' ? '하체를' : '';
-    const defaults = focus ? `만화 기준으로 표시해요. 삽화는 기본으로 목 아래 전신을 담고 ${focus} 강조해요. ` : '';
+    const defaults = key==='feet' ? '만화 기준으로 표시해요. 삽화는 기본으로 하반신을 담고 발을 강조해요. ' : '';
     root.innerHTML = `<div class="fe-head fe-tools" data-reset-tools></div>
       <label class="hint" for="frameTagsInput">${FRAME_KEYS[key]} · ${defaults}비워 두면 구도 태그를 추가하지 않아요.</label>
       <textarea id="frameTagsInput" class="field" rows="2" spellcheck="false" maxlength="${FRAME_TAG_LIMIT}" placeholder="예) close-up, 1.5::face focus::">${esc(values.tags)}</textarea>

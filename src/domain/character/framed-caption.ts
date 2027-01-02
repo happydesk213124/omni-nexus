@@ -19,11 +19,9 @@ export function framedCaption(
   const underage = options.beside_minor === true || characterIsUnderage(stored, slot, underageRules(options));
   const edit = underage ? undefined : frameEdit(view, options);
   // A plain action cue shouldn't suppress the illustration's weighted focus. Keep explicit weights and editor tags.
-  const focus = !underage && edit?.tags === undefined && view?.illustrationFocus;
-  const looks0 = focus ? splitTagTokens(caption).filter(tag => {
-    const cue = tag.toLowerCase().replace(/[_ -]+/g, ' ');
-    return cue !== focus + ' focus' && !(focus === 'feet' && cue === 'foot focus');
-  }).join(', ') : caption;
+  const looks0 = !underage && edit?.tags === undefined && view?.illustrationFeet
+    ? splitTagTokens(caption).filter(tag => !/^(?:feet|foot)[_ -]+focus$/i.test(tag)).join(', ')
+    : caption;
   const framing = edit?.tags !== undefined ? editedFrameTags(view, edit, looks0) : decided ? framingTags(underage ? withoutBodySpots(view) : view, looks0) : '';
   const safeFraming = framing && underage ? withoutExposureTags(framing) : framing;
   // ╔══════════════════════════════════════════════════════════════════════════╗

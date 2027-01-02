@@ -97,8 +97,8 @@ export interface Frame {
   back: boolean;
   /** The viewpoint person: nothing of their head shows, nor their height or age. */
   pov: boolean;
-  /** An illustration can emphasize a region without cropping the rest of the outfit. */
-  illustrationFocus?: 'lower' | 'feet';
+  /** In illustrations a feet shot keeps the lower crop and adds emphasis on the feet. */
+  illustrationFeet?: boolean;
   /** The parts that show only in spots (a part named by its spots and by nothing wider), and which spots. */
   only?: Map<FramePart, Set<FrameSpot>>;
   /** The parts whose clothes go, when wider than `parts` (FRAME_DRESSES). */
@@ -320,12 +320,10 @@ export function resolveView(
   return null;
 }
 
-/** Keep the original editor key, but use the complete neck-down view for a single illustration focus. */
+/** Keep the feet editor key while sharing the lower crop's clothing and visibility rules. */
 export function illustrationView(view: Frame | null): Frame | null {
-  if (!view || view.pov || view.names.length !== 1) return view;
-  const focus = view.names[0];
-  if (focus !== 'lower' && focus !== 'feet') return view;
-  return { ...frameWith(['body'], { back: view.back }), names: view.names, illustrationFocus: focus };
+  if (!view || view.pov || view.names.length !== 1 || view.names[0] !== 'feet') return view;
+  return { ...frameWith(['lower'], { back: view.back }), names: view.names, illustrationFeet: true };
 }
 
 // The body a close-up names, in its cut's base or its person's action.
@@ -394,6 +392,7 @@ export function framingTags(frame: Frame | null, caption = ''): string {
   } else if (whole('lower')) {
     tags.push('lower body', '1.5::lower focus::');
     tightCrop('hairless');
+    if (frame.illustrationFeet) tags.push('2::feet focus::');
   } else if (whole('upper')) tags.push('close-up', '2::chest focus::');
   // A spot is closed in on, whatever is joined to it (`mouth, hair`): a portrait would bring the eyes back.
   else if (spots.includes('belly')) {
@@ -410,7 +409,6 @@ export function framingTags(frame: Frame | null, caption = ''): string {
   else if (whole('feet')) tags.push('close-up', 'foot focus');
   else if (whole('hands')) tags.push('close-up', 'hand focus');
   tags.push(...spots.map(spot => SPOT_FOCUS[spot]));
-  if (frame.illustrationFocus) tags.push(`2::${frame.illustrationFocus} focus::`);
   if (frame.back) tags.push('from behind');
   return tags.filter(tag => tag && !existing.has(tagWord(tag))).join(', ');
 }
