@@ -578,6 +578,9 @@ function expectedAssetChange(a,b,at) {
   if (/\.value\.(?:settings|json)\.card\.nai4_only$/.test(at)) return a === undefined && b === false;
   // POV is opt-in; the scenario asserts it starts off, persists and turns back off. Only absent → off passes.
   if (/\.value\.(?:settings|json)\.card\.pov_mode$/.test(at)) return a === undefined && b === false;
+  // 1.x had no POV weight. Only the 2.4.7 default is expected here. The POV contract
+  // separately checks a custom weight through toggling, saving, exporting and resetting.
+  if (/\.value\.(?:settings|json)\.card\.pov_weight$/.test(at)) return a === undefined && b === 2;
   // 화면에 보이는 것만 (frame_tags) is new in 2.x and on by default; POV 손만 is opt-in. The scenario asserts how each
   // starts, that it persists and that it turns back. Only absent → that default passes.
   if (/\.value\.(?:settings|json)\.card\.frame_tags$/.test(at)) return a === undefined && b === true;
@@ -839,7 +842,7 @@ const NEW_ONLY_STEPS = new Map([
   ['settings.stream_positions', v => v === true ? null : 'Stream mode, favorites or export/restore failed'],
   ['settings.stream_contract', v => v?.defaultOff === true && v.helperToggle === true && v.mandatoryOn === true && v.percentDisabled === true ? null : 'streaming settings contract failed'],
   ['settings.button_input_contract', v => v?.defaultOff === true && v.persists === true && v.restored === true ? null : 'button input compatibility contract broken'],
-  ['settings.pov_contract', v => v?.defaultOff === true && v.persists === true ? null : 'POV setting contract broken'],
+  ['settings.pov_contract', v => v?.defaultOff === true && v.persists === true && v.weightSaved === true ? null : 'POV setting contract broken'],
   ['settings.nai4_only_contract', v => v?.defaultOff === true && v.persists === true ? null : 'V4.5 항상 setting contract broken'],
   ['settings.genitals_when_visible_contract', v => v?.defaultOff === true && v.persists === true ? null : 'genitals-when-visible setting contract broken'],
   // 화면에 보이는 것만 starts on, POV 손만 off; both persist and turn back.

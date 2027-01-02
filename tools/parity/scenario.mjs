@@ -318,11 +318,16 @@ export async function runScenario(N, handles) {
     const initial = (await get('/v1/settings')).settings.card;
     if (!('pov_mode' in initial)) return {unsupported:true};
     if (initial.pov_mode !== false) throw new Error('POV must start off');
-    const on = (await put('/v1/settings', {card:{pov_mode:true}})).settings.card;
+    if (initial.pov_weight !== 2) throw new Error('POV weight must default to 2');
+    const on = (await put('/v1/settings', {card:{pov_mode:true,pov_weight:2.5}})).settings.card;
     if (on.pov_mode !== true) throw new Error('POV must persist');
     const off = (await put('/v1/settings', {card:{pov_mode:false}})).settings.card;
     if (off.pov_mode !== false) throw new Error('POV must turn off');
-    return {defaultOff:true,persists:true};
+    const saved = (await get('/v1/settings')).settings.card;
+    const exported = JSON.parse((await get('/v1/settings/export')).json).card;
+    const reset = (await put('/v1/settings', {card:{pov_weight:2}})).settings.card;
+    if (reset.pov_weight !== 2 || reset.pov_mode !== false) throw new Error('Resetting the weight must keep POV off');
+    return {defaultOff:true,persists:true,weightSaved:[on,off,saved,exported].every(card=>card.pov_weight===2.5)};
   });
   await rec('settings.frame_contract', async () => {
     const initial = (await get('/v1/settings')).settings.card;
