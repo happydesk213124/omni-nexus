@@ -16,6 +16,8 @@ export function maskPastedSecrets(input: string): string {
 export function mountReport(panel: HTMLElement, toast: (text: string) => void): void {
   // No live log reads, subscriptions or settings writes while a report is open.
   const form = panel.querySelector<HTMLElement>('[data-error-report]')!;
+  const host = form.querySelector<HTMLSelectElement>('#reportHost')!;
+  const other = form.querySelector<HTMLInputElement>('#reportOtherHost')!;
   const symptom = form.querySelector<HTMLTextAreaElement>('#reportSymptom')!;
   const copy = panel.querySelector<HTMLButtonElement>('[data-copy-report]')!;
   const manual = form.querySelector<HTMLElement>('[data-manual-copy]')!;
@@ -30,29 +32,43 @@ export function mountReport(panel: HTMLElement, toast: (text: string) => void): 
   section('events', log.lines, log.count + '개');
   section('settings', '설정을 확인하고 있어요.');
   let settings = '';
+  const hostName = () => host.value === 'other' ? maskPastedSecrets(other.value) : host.value;
+  function update() {
+    other.hidden = host.value !== 'other';
+    other.required = !other.hidden;
+    manual.hidden = true;
+    copy.disabled = !settings || !hostName().replace(/\[(주소|키) 숨김\]/g, '').trim() || !symptom.value.trim();
+  }
+  host.addEventListener('change', update);
+  other.addEventListener('input', update);
+  symptom.addEventListener('input', update);
+  update();
   const finish = (text: string) => {
     if (settings || !form.isConnected) return;
     settings = text;
     section('settings', settings);
-    copy.disabled = false;
+    update();
   };
   // A host that is not answering storage calls must not prevent reporting the problem.
   const missing = '환경과 설정을 불러오지 못했어요.';
   const timer = setTimeout(() => finish(missing), 4000);
   void reportSettings().then(finish, () => finish(missing)).finally(() => clearTimeout(timer));
 
-  symptom.addEventListener('input', () => { manual.hidden = true; });
   copy.addEventListener('click', async () => {
+    update();
+    if (copy.disabled) return;
+    const name = hostName();
     const text = maskPastedSecrets(symptom.value);
     if (!text) {
       toast('어떤 문제가 생겼는지 짧게 적어 주세요.');
       symptom.focus();
       return;
     }
-    const masked = text !== symptom.value.trim();
+    const masked = text !== symptom.value.trim() || (!other.hidden && name !== other.value.trim());
+    if (!other.hidden) other.value = name;
     if (masked) symptom.value = text;
     const report = [
-      '[옴니넥서스 오류 보고서] ' + at, '[증상]\n' + text, '[환경 · 권한 · 현재 설정]\n' + settings,
+      '[옴니넥서스 오류 보고서] ' + at, '[증상]\n' + text, '[환경 · 권한 · 현재 설정]\n사용 중인 Risu  ' + name + '\n' + settings,
       '[최근 작업 결과]\n' + log.summary, '[진단 기록 ' + log.count + '개]\n' + log.lines,
     ].join('\n\n');
     try {

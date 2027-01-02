@@ -2928,8 +2928,16 @@ SHEETS.errorReport = {
   title: () => '오류 보고서 만들기',
   html: () => `<div data-error-report>
     <div class="card"><div class="row col">
-      <label for="reportSymptom">어떤 문제가 생겼나요?</label>
-      <textarea id="reportSymptom" class="field" rows="5" maxlength="3000" placeholder="언제, 무엇을 눌렀고 어떻게 됐는지 적어 주세요.&#10;예) 자동 생성 후 갤러리에는 그림이 있는데 채팅에서는 깨져요. 다시 들어오면 보여요."></textarea>
+      <label for="reportHost">사용 중인 Risu (필수)</label>
+      <select id="reportHost" class="field" required>
+        <option value="">종류를 골라 주세요</option>
+        <option>Pocket Risu</option><option>RisuPost</option><option>Risu Web</option><option>NodeRisu</option>
+        <option value="other">직접 입력</option>
+      </select>
+      <input id="reportOtherHost" class="field" aria-label="Risu 종류 직접 입력" maxlength="60" placeholder="주소 대신 앱이나 서버 종류를 적어 주세요" hidden>
+    </div><div class="row col">
+      <label for="reportSymptom">어떤 문제가 생겼나요? (필수)</label>
+      <textarea id="reportSymptom" class="field" rows="5" required maxlength="3000" placeholder="언제, 무엇을 눌렀고 어떻게 됐는지 적어 주세요.&#10;예) 자동 생성 후 갤러리에는 그림이 있는데 채팅에서는 깨져요. 다시 들어오면 보여요."></textarea>
       <span class="hint" style="margin:0">직접 적는 내용에 API 키나 개인 정보를 넣지 마세요.</span>
     </div></div>
     <h2>함께 복사할 내용</h2>
@@ -2939,7 +2947,7 @@ SHEETS.errorReport = {
         <pre class="logbox" data-part="${key}"></pre></details>`).join('')}
     </div>
     <p class="hint">문제가 생기면 바로 열어 주세요. 이 창을 열 때 남아 있는 최근 기록을 최대 300개까지 담아요.</p>
-    <p class="hint">채팅 원문, 프롬프트, 스타일, 조건 태그와 API 키는 자동으로 담지 않아요.</p>
+    <p class="hint">설정의 켬·끔, 선택 항목과 수치를 담아요. 채팅 원문, 프롬프트, 스타일, 조건 태그와 API 키 등 직접 입력한 설정은 제외해요.</p>
     <h2>아카라이브에 문의하기</h2>
     <div class="card"><div class="row col"><span>글 제목에 <b>옴니넥서스</b>를 넣고 본문에 보고서를 붙여 넣어 주세요.</span><span class="hint" style="margin:0">복사해도 글이 자동으로 올라가지는 않아요.</span></div></div>
     <div data-manual-copy hidden><div class="row col"><label for="reportText">아래 내용을 전체 선택해 복사해 주세요.</label><textarea class="field" id="reportText" rows="5" readonly></textarea></div></div>

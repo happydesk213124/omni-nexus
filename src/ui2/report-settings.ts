@@ -3,11 +3,13 @@ import { HOST_PERMISSIONS, hostPermissions, risuHost, type HostPermission } from
 import type { LlmSettings, NaiSettings } from '../core/types';
 import { activePovShare } from '../domain/character/pov-share';
 import { comicGenOn } from '../domain/comic/kind';
-import { INLAY_SAVE_SECONDS, TAGGING_IDLE_SECONDS, taggingTimeoutSeconds } from '../domain/jobs/timeouts';
+import { INLINE_STATE_BUDGET_MS, INLAY_SAVE_SECONDS, TAGGING_IDLE_SECONDS, taggingTimeoutSeconds } from '../domain/jobs/timeouts';
 import { quickNaiVerOf } from '../domain/quick-setup';
 import { getConfig } from '../services/context';
 import { loadFolderData } from '../storage/folder-data';
 import { read } from './store';
+import { controlReader, type ShellRow } from './binds';
+import { reportFields } from './shell.generated';
 
 // A public post can outlive the plugin. Only emit fixed labels and bounded numbers.
 // In particular, a provider can put a private address or a key in its model name.
@@ -73,9 +75,49 @@ function imageModel(nai: NaiSettings): string {
 }
 
 async function storage(): Promise<string> {
-  const f = await loadFolderData().catch(() => null);
+  // A slow host must not cost the reader the rest of the locally available settings.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 3500); });
+  const f = await Promise.race([loadFolderData().catch(() => null), timeout]).finally(() => clearTimeout(timer));
   if (!f) return '저장 설정  ' + unknown;
   return `저장 설정  채팅 그림 ${f.pictureStore === 'inlay' ? '인레이' : '에셋'} · 감정·배경 ${f.spriteStore === 'inlay' ? '인레이' : '에셋'} · 캐릭터 ${f.rosterStore === 'plugin' ? '플러그인' : '로어북'} · 노트 ${f.noteStore === 'plugin' ? '플러그인' : '로어북'}`;
+}
+
+type Field = ShellRow & { group: string; n: string; unit?: string };
+function display(row: Field, value: unknown): string {
+  if (row.k === 'sw') return flag(value);
+  if (row.k === 'range') return Array.isArray(value) ? value.map(n => count(n, 100)).join('~') : unknown;
+  if (row.k === 'pct' || row.k === 'num') {
+    return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= Number.MAX_SAFE_INTEGER
+      ? value + (row.unit?.split(' · ')[0] || (row.k === 'pct' ? '%' : '')) : unknown;
+  }
+  // Dynamic choices may contain personal data. Only return labels from the static shell.
+  if (row.k === 'togs') return row.o?.filter(([key]) => String(value).includes(key)).map(([,title]) => title).join('+') || '없음';
+  return row.o?.find(([key]) => String(key) === String(value))?.[1] || '기타';
+}
+
+function detailedSettings(): string[] {
+  const config = getConfig();
+  const source = (path: string): unknown => {
+    if (path.includes(':')) return read(path);
+    const [section, field] = path.split('.');
+    return section === 'card' || section === 'nai' ? Reflect.get(config[section], field) : undefined;
+  };
+  const value = controlReader(source);
+  const groups = new Map<string, string[]>();
+  for (const row of reportFields as Field[]) {
+    const group = groups.get(row.group) ?? [];
+    let shown = unknown;
+    try {
+      // A side store can still be loading when the reader opens the report.
+      if ([row.key].flat().every(path => path && (!path.includes(':') || source(path) != null))) {
+        shown = display(row, value(row));
+      }
+    } catch { /* Never include error text from a store in a public report. */ }
+    group.push(row.n + ' ' + shown);
+    groups.set(row.group, group);
+  }
+  return [...groups].map(([group, fields]) => group + '  ' + fields.join(' · '));
 }
 
 /** Snapshot on demand. Selected storage is a preference, not proof that a particular shot used it. */
@@ -98,13 +140,16 @@ export async function reportSettings(): Promise<string> {
     `전원 ${flag(c.power)} · Lite ${flag(c.lite_mode)} · 삽화 ${flag(c.illustration_enabled)} · TTS ${on('tts:enabled')} · BGM ${on('snd:bgmEnabled')} · 효과음 ${on('snd:sfxEnabled')}`,
     `생성  ${timing} · 한 답장 ${low === high ? low : low + '~' + high}장 · 최대 ${count(c.character_max, 100)}명`,
     `태거 설정  ${tagger(llm)} · JSON 재시도 ${flag(c.llm_json_retry)}`,
-    `대기 한도  태거 ${count(taggingTimeoutSeconds(llm.timeout_seconds), 86400, '초')} · 수신 중단 ${TAGGING_IDLE_SECONDS}초 · 인레이 저장 ${INLAY_SAVE_SECONDS}초`,
+    `대기 한도  메인 요청 전 인물·에셋 합계 ${INLINE_STATE_BUDGET_MS / 1000}초 · 태거 ${count(taggingTimeoutSeconds(llm.timeout_seconds), 86400, '초')} · 수신 중단 ${TAGGING_IDLE_SECONDS}초 · 인레이 저장 ${INLAY_SAVE_SECONDS}초`,
     `그림 설정  ${imageModel(nai)} · ${ratio} · 만화 ${comic} · 내 시점 ${pov ? pov + '%' : '끔'}`,
-    `참고  로어북 ${flag(c.lorebook)} · 페르소나 ${flag(c.user_info)} · 캐릭터 목록 ${flag(c.stream_roster_all)} · 옷 ${flag(c.costume)} · 인물 좌표 ${flag(c.nai_use_coords)}`,
-    `채팅 그림  박제 ${flag(c.persist_chat_images)} · 접기 ${flag(c.persist_chat_images_folded)} · 스크롤 고정 ${flag(c.scroll_hold)} · 완료음 ${flag(c.image_done_sound)}`,
-    `그림 정보  WebP 메타데이터 ${flag(c.image_webp_metadata)} · PNG 원본 ${flag(c.image_png_original)} · 자동 업스케일 ${flag(c.nai_auto_upscale)}`,
+    `채팅 그림  박제 ${flag(c.persist_chat_images)} · 완료음 ${flag(c.image_done_sound)}`,
     `목소리  ${engine} · 자동 읽기 ${on('tts:autoReply')} · 연속 ${on('tts:continuous')} · 마우스 올려 읽기 ${on('tts:hoverPlay')} · 캐시 ${count(read('tts:cacheMb'), Number.MAX_SAFE_INTEGER, 'MB')}`,
-    `뷰어  플로팅 창 ${flag(c.floating_viewer)} · 음성 ${on('view:voice')} · 효과음 ${on('view:sfx')} · 감정 에셋 ${on('emo:enabled')} · 자동 생성 ${on('emo:autoGenerate')} · 배경 ${on('emo:placeBackgrounds')}`,
+    `뷰어  자동 진행 ${on('view:auto')} · 음성 ${on('view:voice')} · 배경 음악 ${on('snd:viewerBgm')} · 효과음 ${on('view:sfx')} · 효과음 글자 ${on('view:sfxText')} · 요소 ${on('view:elements')} · 삽화 크기 ${count(read('view:cgSize'),4)} · 팝업 ${on('emo:popup')}`,
+    `답장 중 생성 동작  메인 태깅 ${flag(c.stream_inline_tags)} · 위치 지정 ${flag(c.omni_helper_prompt)} · 키워드 ${flag(c.stream_keywords_enabled)}`,
+    `캐릭터 명령  lb-xnai 참조 ${flag(c.char_command_xnai)} · 로어북 참조 ${flag(c.char_command_lore)}`,
+    `작업실  시드 고정 ${flag(c.studio_seed_lock)} · 좌표 표시 ${flag(c.studio_coords_visible)}`,
+    '', '[세부 설정 · 사용하지 않는 항목의 저장값 포함]',
+    ...detailedSettings(),
     await storage(),
   ].join('\n');
 }

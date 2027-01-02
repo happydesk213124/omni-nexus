@@ -1,4 +1,5 @@
 import { illustrationsOn } from '../core/module-power';
+import { INLINE_STATE_BUDGET_MS } from '../domain/jobs/timeouts';
 import { activePovShare } from '../domain/character/pov-share';
 import { underwearLabel, underwearPrompt } from '../domain/character/underwear';
 import type { CharacterRecord } from '../core/types';
@@ -49,8 +50,6 @@ function inlineSection(mark: typeof INLINE_RULES_MARK | typeof INLINE_STATE_MARK
 }
 // The people most recently named in this chat; the rest are far less likely in the next reply.
 const ROSTER_LIMIT = 20;
-// How long a chat request may wait for this chat's roster before going without it.
-const STATE_BUDGET_MS = 2500;
 
 export function inlineTagsOn(): boolean {
   const card = getConfig().card;
@@ -143,7 +142,7 @@ function rosterLine(char: CharacterRecord, withCostumes: boolean, uw: boolean): 
 }
 
 /** The varying part for one chat: who is registered (most recently named first), where the last image was, this chat's note. */
-export async function inlineTagState(scope: InlineScope): Promise<string> {
+export async function inlineTagState(scope: InlineScope, selected?: (count: number) => void): Promise<string> {
   const characterId = cleanText(scope.characterId, 200), chatId = cleanText(scope.chatId, 200);
   const sessionId = writeSessionId({ sessionId: scope.sessionId, characterId });
   if (!sessionId) return '';
@@ -161,6 +160,7 @@ export async function inlineTagState(scope: InlineScope): Promise<string> {
   const everyone = card.stream_roster_all === true;
   const story = typeof scope.story === 'function' ? scope.story as () => string[] : texts(scope.story);
   const listed = await selectLiteCast(roster, noteId, note, { user: scope.user, recent, story }, '', everyone, card.lite_mode ? 10 : ROSTER_LIMIT);
+  selected?.(listed.length);
   if (card.lite_mode) {
     const sessionNote = noteId ? await sessionAuthorNoteLlmContent(noteId, { roster, listed: listed.filter(char => characterHasAppearance(char)) }) : '';
     return [liteRoster(listed, card, '', folderLooks, sessionNote.includes('Series hints for new_characters only:')), location, sessionNote].filter(Boolean).join('\n');
@@ -209,7 +209,7 @@ async function liveScope(): Promise<{ scope: InlineScope; bot: Bot } | null> {
 
 let lastScope: InlineScope | null = null;
 // Cache only the picks. Global drafts and shared presets can change without switching chat.
-let state: { key: string; text: string; main: Awaited<ReturnType<typeof chatMainPicks>> | null } = { key: '', text: '', main: null };
+let state: { key: string; text: string; listed?: number; main: Awaited<ReturnType<typeof chatMainPicks>> | null } = { key: '', text: '', main: null };
 let refreshing: Promise<void> | null = null;
 const scopeKey = (scope: InlineScope) => JSON.stringify([!!getConfig().card.lite_mode, cleanText(scope.sessionId, 200), cleanText(scope.characterId, 200), cleanText(scope.chatId, 200)]);
 /**
@@ -248,11 +248,12 @@ export function refreshInlineTagState(scope: InlineScope | null = lastScope, use
     // directory of every bot and no second copy (each of them read the whole bot again before).
     // The main note's pick is read off the same bot (this chat's note, then the bot's own note).
     const noteId = chatNoteSessionId(target.sessionId, { character_id: cleanText(target.characterId, 200), chat_id: cleanText(target.chatId, 200) });
+    let listed: number | undefined;
     const [text, main] = await holdBot(live?.bot ?? null, async () => [
-      await inlineTagState(target).catch(error => { dbg('inline-tags.state', { message: String(error) }, 'warn'); return ''; }),
+      await inlineTagState(target, n => { listed = n; }).catch(error => { dbg('inline-tags.state', { message: String(error) }, 'warn'); return ''; }),
       await chatMainPicks(noteId, getConfig().card.lite_mode).catch(() => null),
     ] as const).catch(() => ['', null] as const);
-    if (lastScope && scopeKey(lastScope) === key) state = { key, text, main };
+    if (lastScope && scopeKey(lastScope) === key) state = { key, text, main, listed };
   });
   refreshing = task;
   void task.finally(() => { if (refreshing === task) refreshing = null; });
@@ -319,9 +320,9 @@ export function placeInlineTagPrompts(messages: OpenAIChat[], rules: string, sta
 export interface InlineTagStatus { registered: 'yes' | 'no' | 'pending'; lastAt: number; last: string }
 const status: InlineTagStatus = { registered: 'pending', lastAt: 0, last: '' };
 export const inlineTagStatus = (): InlineTagStatus => ({ ...status });
-function noteRequest(text: string): void {
+function noteRequest(text: string, detail?: Record<string, unknown>): void {
   status.lastAt = Date.now(); status.last = text;
-  dbg('inline-tags.request', { message: text });
+  dbg('inline-tags.request', { message: text, ...detail });
 }
 
 // Original Risu keeps a plugin's request hooks across a plugin reload (it clears
@@ -373,7 +374,7 @@ async function beforeRequest(messages: OpenAIChat[], mode: string): Promise<Open
     if (skip) { if (mode === 'model') noteRequest(`skipped · ${skip}`); return messages; }
     // Read this chat now: who is registered changes with every reply's blocks, and
     // the user may have switched chats. A slow host sends the rules without the state.
-    const budget = new Promise<false>(r => setTimeout(() => r(false), STATE_BUDGET_MS));
+    const budget = new Promise<false>(r => setTimeout(() => r(false), INLINE_STATE_BUDGET_MS));
     const live = await Promise.race([refreshInlineTagState(null, lastUserText(messages)).then(() => true), budget]);
     // The chat's own pick of the main note is the one last read for this chat, in time or not: with a slow host the
     // rules were written with 프롬프트's note for that one request, another text at the head of the request, and
@@ -385,15 +386,19 @@ async function beforeRequest(messages: OpenAIChat[], mode: string): Promise<Open
     const known = lastScope && state.key === scopeKey(lastScope);
     const rules = await inlineTagRules(known && state.main ? await mainTaggerNotes(...state.main, getConfig().card.lite_mode) : null), stateText = live && lastScope && state.key === scopeKey(lastScope) ? state.text : '';
     // Who the user just named, and who the last replies named, decide which assets are read.
-    let assetText = '';
+    const listed = stateText ? state.listed : undefined;
+    let assetText = '', assets = inlineAssetMetaOn() ? 'skipped' : 'off';
     if (live && lastScope && inlineAssetMetaOn()) {
       const scope = lastScope, characterId = cleanText(scope.characterId, 200);
       const text = [lastUserText(messages), ...(Array.isArray(scope.recent) ? scope.recent.map(String) : [])].join('\n').slice(0, 16000);
-      assetText = await Promise.race([refreshAssetMeta(scope, text), budget.then(() => assetMeta.get(characterId) || '')]);
+      const result = await Promise.race([refreshAssetMeta(scope, text), budget]);
+      assetText = result === false ? assetMeta.get(characterId) || '' : result;
+      assets = result === false ? (assetText ? 'timeout_cached' : 'timeout') : assetText ? 'ready' : 'empty';
     }
     if (!inlineTagsOn()) return messages;
     const placed = placeInlineTagPrompts(messages, rules, [stateText, assetText].filter(Boolean).join('\n\n'));
-    noteRequest(placed === messages ? 'already present' : `inserted · rules ${rules.length} chars, chat state ${stateText.length} chars${assetText ? `, asset looks ${assetText.length} chars` : ''}${live ? '' : ' (chat not read in time)'}`);
+    noteRequest(placed === messages ? 'already present' : `inserted · rules ${rules.length} chars, chat state ${stateText.length} chars${assetText ? `, asset looks ${assetText.length} chars` : ''}${live ? '' : ' (chat not read in time)'}`,
+      placed === messages ? { chat_state: 'present' } : { chat_state: !live ? 'timeout' : stateText ? 'ready' : 'empty', listed, assets });
     return placed;
   } catch (error) {
     dbg('inline-tags.request', { message: String((error as Error)?.message || error) }, 'warn');

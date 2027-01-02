@@ -151,7 +151,7 @@ function makeReaders(read: (key: string) => unknown, factory = false) {
   trLang: () => { const code = String(read('tts:translation.language') || 'ja'); return (factory || !ownLang) && ['ja', 'en'].includes(code) ? code : 'custom'; },
   slots: () => Number(read(slotsPath()) ?? 1),
   // Two switches of 1.x (보던 곳, 화면 가운데) as one choice: neither, either, or both.
-  stateMemory: row => read(stateKey(row)) ?? (read('card.lite_mode') === true),
+  stateMemory: row => read((row.key as [string,string])[read('card.lite_mode') === true ? 1 : 0]) ?? (read('card.lite_mode') === true),
   twoFlags: row => { const [first, second] = row.key as [string, string]; const a = read(first) === true, b = read(second) === true; return a && b ? 'b' : a ? 'l' : b ? 'c' : '0'; },
   placeModule: () => read('view:placeModule') === true,
   // A face's own tags where the reader wrote some; blank means the built-in ones (the row's grey text).
@@ -180,7 +180,11 @@ function makeReaders(read: (key: string) => unknown, factory = false) {
 
   return READ;
 }
-const READ = makeReaders(read);
+export function controlReader(source: (path: string) => unknown) {
+  const readers = makeReaders(source);
+  return (row: ShellRow): unknown => row.special ? readers[row.special](row) : storedToControl(row, source);
+}
+const readControl = controlReader(read);
 const sources: Record<string, () => unknown> = { tts: ttsDefaults, snd: soundDefaults, emo: emotionDefaults, view: viewerDefaults };
 function factoryValue(path: string): unknown {
   const at = path.indexOf(':');
@@ -313,8 +317,7 @@ const WRITE: Record<Special, (value: unknown, row: ShellRow) => Record<string, u
 /** What the row shows for what is saved. */
 export function shown(row: ShellRow): unknown {
   if (!row.key) return row.v;
-  if (row.special) return READ[row.special](row);
-  return storedToControl(row, read);
+  return readControl(row);
 }
 
 function storedToControl(row: ShellRow, read: (key:string)=>unknown): unknown {

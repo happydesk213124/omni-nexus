@@ -103,6 +103,14 @@ const counters = ['shots', 'shot', 'msgs', 'raw_len', 'timeout_ms', 'chars', 'co
 function describe(e: DebugEvent): string {
   const d = e.detail;
   switch (e.stage) {
+    case 'inline-tags.request': {
+      const chat = d.chat_state === 'timeout' ? '인물·노트 시간 초과' : d.chat_state === 'ready' ? '인물·노트 준비됨'
+        : d.chat_state === 'empty' ? '인물·노트 없음' : d.chat_state === 'present' ? '이미 포함됨' : '';
+      const assets = d.assets === 'timeout_cached' ? '에셋 시간 초과 · 캐시 사용' : d.assets === 'timeout' ? '에셋 시간 초과 · 캐시 없음'
+        : d.assets === 'off' ? '에셋 끔' : d.assets === 'ready' ? '에셋 정보 있음' : d.assets === 'empty' ? '에셋 정보 없음'
+        : d.assets === 'skipped' ? '에셋 조회 건너뜀' : '';
+      return [chat, amount(d.listed) && '인물 후보 ' + amount(d.listed) + '명', assets].filter(Boolean).join(' · ');
+    }
     case 'job.start': return [modes.get(String(d.mode)), trigger.get(String(d.trigger))].filter(Boolean).join(' · ');
     case 'job.set': return states.has(String(d.state)) ? String(d.state) : '';
     case 'job.slots': return (d.pink ? '분홍 칸 ' : '스피너 ') + (amount(d.total) || '?') + (d.ok ? '개 작성' : '개 작성 실패');
@@ -135,7 +143,7 @@ export function reportLog(events: readonly DebugEvent[]) {
       if (e.detail.store === 'asset') asset++;
       if (e.detail.store === 'failed') failed++;
     }
-    if (info && ['job.start', 'job.slots', 'chat.bake'].includes(stage)) latest.set(stage, when + '  ' + info);
+    if (info && ['inline-tags.request', 'job.start', 'job.slots', 'chat.bake'].includes(stage)) latest.set(stage, when + '  ' + info);
     if (e.level !== 'info' && info) latest.set('issue', when + '  ' + info);
     if (e.job_id && !jobs.has(e.job_id)) jobs.set(e.job_id, jobs.size + 1);
     const extra = counters.flatMap(key => amount(e.detail[key]) ? [key + '=' + amount(e.detail[key])] : []);
@@ -146,6 +154,7 @@ export function reportLog(events: readonly DebugEvent[]) {
     ].filter(Boolean).join(' ');
   });
   const summary = [
+    latest.has('inline-tags.request') && '최근 메인 요청 준비  ' + latest.get('inline-tags.request'),
     latest.has('job.start') && '최근 생성 요청  ' + latest.get('job.start'),
     latest.has('job.slots') && '최근 그림 칸  ' + latest.get('job.slots'),
     (inlay + asset + failed) && `기록 내 그림 저장  인레이 ${inlay}장 · 봇 에셋 ${asset}장 · 실패 ${failed}장`,
