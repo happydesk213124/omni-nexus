@@ -375,11 +375,12 @@ export function framingTags(frame: Frame | null, caption = ''): string {
   const tags: string[] = [];
   const existing = new Set(splitTagTokens(caption).map(tagWord));
   if (existing.has('upper body')) existing.add('upperbody');
-  const tightCrop = (...focus: string[]): void => {
-    const crop = ['close-up', 'tight crop-shot', ...focus]
+  const closeUp = (...focus: string[]): void => {
+    const crop = ['close-up', ...focus]
       .filter(tag => !existing.has(tagWord(tag)));
     if (crop.length) tags.push(`2::${crop.join(', ')}::`);
   };
+  const tightCrop = (...focus: string[]): void => closeUp('tight crop-shot', ...focus);
   const whole = (part: FramePart): boolean => showsWhole(frame, part);
   let spots = [...(frame.only?.values() || [])].flatMap(set => [...set]);
   const torso = whole('upper') && (frame.parts.has('face') || frame.parts.has('hair'));
@@ -390,7 +391,7 @@ export function framingTags(frame: Frame | null, caption = ''): string {
     if (!whole('feet') && !frame.names.includes('cowboy')) tags.push('cowboy shot');
   } else if (torso) {
     tags.push(frame.names.includes('onlyUpper') ? '2::upper body of frame::' : isUpperCrop(frame) ? 'upperbody' : 'upper body');
-    if (isUpperCrop(frame)) tightCrop(...(whole('face') ? ['face focus'] : []));
+    if (isUpperCrop(frame)) closeUp(...(whole('face') ? ['face focus'] : []));
   } else if (whole('lower')) {
     tags.push('lower body', '1.5::lower focus::');
     if (frame.illustrationLower) tightCrop('hairless', 'out of frame');

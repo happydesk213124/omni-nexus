@@ -87,7 +87,7 @@ test('no frame, or full: the caption is what it always was', () => {
   }
 });
 
-const upperCue = 'upperbody, 2::close-up, tight crop-shot, face focus::';
+const upperCue = 'upperbody, 2::close-up, face focus::';
 test('cowboy keeps outfit filtering without a default camera tag in illustrations and comics', async () => {
   const before = api.getConfig();
   const slot = { name: woman.name, frame: 'cowboy', action: 'waving' };
@@ -123,7 +123,7 @@ test('saved frame overrides keep deliberate blanks, filter legacy looks and leav
   try{
     api.setConfig({...before,card:{...before.card,frame_tags:false,comic_gen:false,frame_edits:[{name:'full',tags:'custom crop'}]}});
     const gen=await api.buildGenerationForShot({shot:{kind:'illustration',characters:[{name:woman.name,frame:'upper'}]},roster:[woman]});
-    assert.doesNotMatch(gen.captions[0].prompt,/custom crop|tight crop-shot/);
+    assert.doesNotMatch(gen.captions[0].prompt,/custom crop|tight crop-shot|upperbody|face focus/);
   }finally{api.setConfig(before)}
 });
 test('frame edits customize each caption independently without touching Lite, minors or the stored roster', async () => {

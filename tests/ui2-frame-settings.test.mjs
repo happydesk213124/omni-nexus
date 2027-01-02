@@ -34,7 +34,7 @@ test('frame editor saves, previews and restores individual or all crops in the s
     await open.click();
     const sheet=page.locator('#sheet.on'), input=sheet.locator('textarea'), select=sheet.locator('[data-frame-select]');
     assert.equal(await select.locator('option').count(),22);
-    assert.equal(await input.inputValue(),'upperbody, 2::close-up, tight crop-shot, face focus::');
+    assert.equal(await input.inputValue(),'upperbody, 2::close-up, face focus::');
     assert.ok(await sheet.locator('.body').evaluate(el=>el.scrollWidth<=el.clientWidth));
     await input.fill('1.8::portrait, warm light::');
     const sample=sheet.locator('[data-preview]');
