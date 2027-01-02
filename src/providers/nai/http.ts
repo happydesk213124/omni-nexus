@@ -11,7 +11,8 @@ import { API_URL } from '../../core/constants.ts';
 import { dbg, dbgSpan, getFocusStage } from '../../core/debug.ts';
 import { hostHas, risuHost } from '../../core/host.ts';
 import { base64ToBytes, concatChunks, u8ToArrayBuffer } from '../../core/util/bytes.ts';
-import { zipHasEocd } from '../../core/util/zip.ts';
+import { IMAGE_IDLE_MS } from '../../domain/jobs/timeouts';
+import { fileComplete, responseLength } from './response-integrity';
 
 /** The union of response shapes `nativeFetch`, `globalFetch` and DOM `fetch` return. */
 export interface FetchLikeResponse {
@@ -40,7 +41,7 @@ export interface ReadBytesOptions {
   timeoutMs?: number;
   signal?: AbortSignal | null;
   onProgress?: (received: number, contentLength: number | null) => void;
-  /** Idle gap after which a partially-read body counts as complete. */
+  /** Stop waiting after this idle gap. A partial body must fail. */
   idleMs?: number;
 }
 
@@ -135,11 +136,25 @@ export async function networkFetch(url: string, options: NetworkFetchOptions = {
 
 /** Reads a response body to raw bytes, tolerating every shape Risu can hand back. */
 export async function readResponseBytes(resp: unknown, opts: ReadBytesOptions = {}): Promise<ArrayBuffer> {
+  const expected = responseLength((resp as FetchLikeResponse | null)?.headers);
+  const buffer = await readBody(resp, opts, expected);
+  if ((expected !== null && buffer.byteLength !== expected) || fileComplete(new Uint8Array(buffer), true) === false) {
+    dbg('nai.read_bytes.incomplete', {bytes:buffer.byteLength, content_length:expected}, 'warn');
+    throw new Error(`이미지 수신 불완전 (${buffer.byteLength}/${expected ?? '?'}B)`);
+  }
+  const response = resp as FetchLikeResponse;
+  if (response?.body?.getReader || response?.arrayBuffer) {
+    dbg('nai.read_bytes.done', {bytes:buffer.byteLength, focus:true});
+  }
+  return buffer;
+}
+
+async function readBody(resp: unknown, opts: ReadBytesOptions, contentLen: number | null): Promise<ArrayBuffer> {
   if (!resp) throw new Error('빈 응답');
   const deadline = Number(opts.deadline || Date.now() + Number(opts.timeoutMs || 90000));
   const signal = opts.signal || null;
   const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
-  const idleMs = Number(opts.idleMs || 2500);
+  const idleMs = Number(opts.idleMs || IMAGE_IDLE_MS);
 
   const throwIfTimedOut = (got = 0): void => {
     if (signal?.aborted) throw new Error(`NAI 본문 읽기 중단 (abort, ${got}B)`);
@@ -165,12 +180,6 @@ export async function readResponseBytes(resp: unknown, opts: ReadBytesOptions = 
     return readResponseBytes(r.data, opts);
   }
 
-  let contentLen: number | null = null;
-  try {
-    const h = r.headers;
-    const raw = h?.get?.('content-length') || h?.get?.('Content-Length') || null;
-    if (raw) contentLen = Number(raw);
-  } catch { /* headers may be a plain object with no get() */ }
   // Expected size for UI (not counted as received until chunks arrive).
   if (contentLen != null && contentLen > 0) naiBodyBytesExpected = contentLen;
   dbg('nai.read_bytes.start', {
@@ -192,26 +201,22 @@ export async function readResponseBytes(resp: unknown, opts: ReadBytesOptions = 
     let forceFinish = false;
     let settleRead: ((packet: ReadPacket) => void) | null = null;
 
-    naiBodyControl = {
+    let probed = 0;
+    const control: NaiBodyControl = {
       forceFinish: (reason = 'force') => {
+        // A parallel request can update the shared heartbeat. Check this reader's own clock.
+        if (reason === 'heartbeat-idle' && Date.now() - lastChunkAt < idleMs) return;
         forceFinish = true;
         dbg('nai.read_bytes.force', { message: reason, bytes: total || contentLen || 0, focus: true });
-        try {
-          reader.cancel();
-        } catch { /* already closed */ }
         if (settleRead) settleRead({ done: true, value: undefined, __forced: true });
       },
     };
+    naiBodyControl = control;
 
     try {
       for (;;) {
         throwIfTimedOut(total);
-        if (forceFinish) break;
-        // Idle with enough bytes → treat as complete (done:true often never arrives).
-        if (total >= 64 && Date.now() - lastChunkAt >= idleMs) {
-          dbg('nai.read_bytes.idle_complete', { message: `${idleMs}ms idle`, bytes: total, focus: true });
-          break;
-        }
+        if (forceFinish) throw new Error(`이미지 수신 중단 (${total}/${contentLen ?? '?'}B)`);
         if (contentLen != null && contentLen > 0 && total >= contentLen) {
           dbg('nai.read_bytes.length_complete', { bytes: total, content_length: contentLen, focus: true });
           break;
@@ -231,9 +236,14 @@ export async function readResponseBytes(resp: unknown, opts: ReadBytesOptions = 
           const iv = setInterval(() => {
             if (settled) return;
             if (forceFinish) return finish({ done: true, value: undefined, __forced: true }, null);
-            if (total >= 64 && Date.now() - lastChunkAt >= idleMs) {
-              return finish({ done: true, value: undefined, __idle: true }, null);
+            const idle = Date.now() - lastChunkAt;
+            if (contentLen === null && total > probed && idle >= 600) {
+              probed = total;
+              if (fileComplete(concatChunks(chunks, total)) === true)
+                return finish({ done: true, __idle: true }, null);
             }
+            if (total > 0 && idle >= idleMs)
+              return finish(null, new Error(`이미지 수신 중단 (${total}/${contentLen ?? '?'}B)`));
             if (contentLen != null && contentLen > 0 && total >= contentLen) {
               return finish({ done: true, value: undefined, __length: true }, null);
             }
@@ -248,7 +258,8 @@ export async function readResponseBytes(resp: unknown, opts: ReadBytesOptions = 
           );
         });
 
-        if (packet?.__forced || packet?.__idle || packet?.__length) break;
+        if (packet?.__forced) throw new Error(`이미지 수신 중단 (${total}/${contentLen ?? '?'}B)`);
+        if (packet?.__idle || packet?.__length) break;
         const { done, value } = packet;
         if (done) break;
         if (!value) continue;
@@ -268,33 +279,23 @@ export async function readResponseBytes(resp: unknown, opts: ReadBytesOptions = 
             focus: true,
           });
         }
-        // Early exit only after brief idle — EOCD alone can false-positive mid-stream.
-        if (zipHasEocd(concatChunks(chunks, total)) && Date.now() - lastChunkAt >= 600) {
-          dbg('nai.read_bytes.zip_eocd', { bytes: total, focus: true });
-          break;
-        }
         if (contentLen != null && contentLen > 0 && total >= contentLen) break;
       }
     } catch (err) {
-      // If we already have a full ZIP, prefer success over throw.
-      if (total >= 64) {
+      if (total && !signal?.aborted && (contentLen === null || total === contentLen)) {
         const maybe = concatChunks(chunks, total);
-        if (zipHasEocd(maybe) || (contentLen != null && contentLen > 0 && total >= contentLen * 0.98)) {
+        if (fileComplete(maybe) === true) {
           dbg('nai.read_bytes.recover', { message: String((err as Error)?.message || err), bytes: total, focus: true }, 'warn');
-          naiBodyControl = null;
           return u8ToArrayBuffer(maybe);
         }
       }
-      try {
-        await reader.cancel();
-      } catch { /* already closed */ }
-      naiBodyControl = null;
       throw err;
+    } finally {
+      if (naiBodyControl === control) naiBodyControl = null;
+      try { void reader.cancel().catch(() => {}); } catch { /* host already closed */ }
     }
-    naiBodyControl = null;
     if (!total) throw new Error('NAI 본문이 비어 있습니다');
     const out = concatChunks(chunks, total);
-    dbg('nai.read_bytes.done', { bytes: total, focus: true });
     return u8ToArrayBuffer(out);
   }
 
@@ -308,23 +309,26 @@ export async function readResponseBytes(resp: unknown, opts: ReadBytesOptions = 
       resolveBuf = resolve;
       rejectBuf = reject;
     });
-    naiBodyControl = {
+    const control: NaiBodyControl = {
       forceFinish: (reason = 'force') => {
         // Cannot extract partial arrayBuffer — abort so job errors instead of hanging forever.
+        if (reason === 'heartbeat-idle') return;
         dbg('nai.read_bytes.force', { message: `${reason} (arrayBuffer)`, content_length: contentLen, focus: true }, 'warn');
         if (!settled) {
           settled = true;
           clearInterval(iv);
+          if (naiBodyControl === control) naiBodyControl = null;
           rejectBuf(new Error(`NAI arrayBuffer 강제중단 (${reason}, content-length=${contentLen})`));
         }
       },
     };
+    naiBodyControl = control;
     const iv = setInterval(() => {
       if (settled) return;
       if (signal?.aborted || Date.now() >= deadline) {
         settled = true;
         clearInterval(iv);
-        naiBodyControl = null;
+        if (naiBodyControl === control) naiBodyControl = null;
         rejectBuf(
           new Error(
             `NAI arrayBuffer 타임아웃 (content-length=${contentLen}). 본문 ~${contentLen ? Math.round(contentLen / 1024) : '?'}KB를 플러그인이 받지 못했습니다.`,
@@ -343,20 +347,19 @@ export async function readResponseBytes(resp: unknown, opts: ReadBytesOptions = 
         if (settled) return;
         settled = true;
         clearInterval(iv);
-        naiBodyControl = null;
+        if (naiBodyControl === control) naiBodyControl = null;
         resolveBuf(b);
       })
       .catch((err: unknown) => {
         if (settled) return;
         settled = true;
         clearInterval(iv);
-        naiBodyControl = null;
+        if (naiBodyControl === control) naiBodyControl = null;
         rejectBuf(err);
       });
     const buf = await bufPromise;
     if (buf && buf.byteLength) {
       naiBodyBytesReceived = buf.byteLength;
-      dbg('nai.read_bytes.done', { bytes: buf.byteLength, focus: true });
       return buf;
     }
   }
@@ -474,7 +477,7 @@ export async function naiPost(
           throw new Error(`NAI HTTP ${status}: ${detail}`);
         }
         const spanRead = dbgSpan('nai.read_bytes');
-        const buf = await readResponseBytes(resp.data, readOpts);
+        const buf = await readResponseBytes(resp, readOpts);
         spanRead.end({ bytes: buf?.byteLength || 0, focus: true });
         if (!buf || buf.byteLength < 32) throw new Error(`NAI 응답이 너무 짧음 (${buf?.byteLength || 0} bytes)`);
         return buf;

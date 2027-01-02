@@ -54,7 +54,7 @@ test('public report identifies modes and image storage without raw user settings
   }
   assert.doesNotMatch(report, /private-|https?:/);
   for (const part of ['저장된 캐릭터도 미리 알려 주기 켬','처음 보는 인물은 외형부터 만들기 끔','새 캐릭터를 목록 맨 앞에 끔',
-    '에셋 정보 참고 켬','에셋 태깅 켬','메인 태깅에 포함 켬','그림은 따로 읽기 끔','POV 가중치 2.5','NVL','불투명도 37%','2.5초']) {
+    '에셋 정보 참고 켬','에셋 태깅 켬','메인 태깅에 포함 켬','그림은 따로 읽기 끔','POV 가중치 2.5','NVL','불투명도 37%','인물·에셋 합계 30초']) {
     assert.ok(report.includes(part),part);
   }
   assert.deepEqual(calls, ['onx_folders']);
@@ -99,6 +99,12 @@ test('a delayed Risu chat read is reported without exposing the request or block
   await risuai.setCharacterToIndex(0,{chaId:'c',name:secret,chats:[{id:'chat',message:[]}]});
   risuai.getCurrentChatIndex=()=>new Promise(resolve=>{release=resolve;});
   await api.installInlineTags();
+  const schedule = globalThis.setTimeout;
+  const budgets = [];
+  t.mock.method(globalThis,'setTimeout',(fn,ms,...args)=>{
+    if(ms===30000) budgets.push(ms);
+    return schedule(fn,ms===30000?100:ms,...args);
+  });
   const sent=await request([{role:'system',content:'instructions'},{role:'user',content:secret}],'model');
   release(0);
   risuai.getCurrentChatIndex=async()=>0;
@@ -116,4 +122,5 @@ test('a delayed Risu chat read is reported without exposing the request or block
   const fallback=api.reportLog(api.recentDebugEvents());
   assert.match(fallback.summary,/에셋 시간 초과 · 캐시 사용/);
   assert.ok(!fallback.lines.includes(secret));
+  assert.deepEqual(budgets,[30000,30000,30000]);
 });

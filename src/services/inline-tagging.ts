@@ -349,6 +349,7 @@ export function positionRules(): string {
 }
 
 async function beforeRequest(messages: OpenAIChat[], mode: string): Promise<OpenAIChat[]> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     if (disposed) return messages;
     await settingsReady().catch(() => {});
@@ -374,7 +375,7 @@ async function beforeRequest(messages: OpenAIChat[], mode: string): Promise<Open
     if (skip) { if (mode === 'model') noteRequest(`skipped · ${skip}`); return messages; }
     // Read this chat now: who is registered changes with every reply's blocks, and
     // the user may have switched chats. A slow host sends the rules without the state.
-    const budget = new Promise<false>(r => setTimeout(() => r(false), INLINE_STATE_BUDGET_MS));
+    const budget = new Promise<false>(r => { timer = setTimeout(() => r(false), INLINE_STATE_BUDGET_MS); });
     const live = await Promise.race([refreshInlineTagState(null, lastUserText(messages)).then(() => true), budget]);
     // The chat's own pick of the main note is the one last read for this chat, in time or not: with a slow host the
     // rules were written with 프롬프트's note for that one request, another text at the head of the request, and
@@ -403,6 +404,8 @@ async function beforeRequest(messages: OpenAIChat[], mode: string): Promise<Open
   } catch (error) {
     dbg('inline-tags.request', { message: String((error as Error)?.message || error) }, 'warn');
     return messages;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
   }
 }
 

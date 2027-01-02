@@ -224,6 +224,17 @@ test('a stream still running after 3 quiet seconds is waited for, then committed
   const commit=f.calls.find(c=>c.path==='/v1/jobs/commit-output');
   assert.ok(commit && commit.body.cancel!==true,'committed when it ended');
 });
+
+test('an active stream keeps its pending job through a long pause but eventually expires',async()=>{
+  const f=fixture();
+  f.onScriptOutput(f.prose+'[[imgstart]]');await f.fire();
+  f.advance(29*60000);
+  await f.fire(3000);await tick();
+  assert.equal(f.calls.length,1);
+  f.advance(61000);
+  await f.fire(6000);await tick();
+  assert.equal(f.calls[1].body.cancel,true);
+});
 test('inline output binds the completed ID only for the same streamed blocks',async()=>{
   for(const mode of ['same','unrelated','different chat','old still present']){
     const f=fixture({stream_inline_tags:true});

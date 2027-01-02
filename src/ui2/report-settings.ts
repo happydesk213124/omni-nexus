@@ -3,7 +3,7 @@ import { HOST_PERMISSIONS, hostPermissions, risuHost, type HostPermission } from
 import type { LlmSettings, NaiSettings } from '../core/types';
 import { activePovShare } from '../domain/character/pov-share';
 import { comicGenOn } from '../domain/comic/kind';
-import { INLINE_STATE_BUDGET_MS, INLAY_SAVE_SECONDS, TAGGING_IDLE_SECONDS, taggingTimeoutSeconds } from '../domain/jobs/timeouts';
+import { BAKE_ATTEMPTS, IMAGE_IDLE_MS, INLINE_STATE_BUDGET_MS, INLAY_SAVE_SECONDS, ROSTER_WRITE_WAIT_MS, TAGGING_IDLE_SECONDS, taggingTimeoutSeconds } from '../domain/jobs/timeouts';
 import { quickNaiVerOf } from '../domain/quick-setup';
 import { getConfig } from '../services/context';
 import { loadFolderData } from '../storage/folder-data';
@@ -141,6 +141,7 @@ export async function reportSettings(): Promise<string> {
     `생성  ${timing} · 한 답장 ${low === high ? low : low + '~' + high}장 · 최대 ${count(c.character_max, 100)}명`,
     `태거 설정  ${tagger(llm)} · JSON 재시도 ${flag(c.llm_json_retry)}`,
     `대기 한도  메인 요청 전 인물·에셋 합계 ${INLINE_STATE_BUDGET_MS / 1000}초 · 태거 ${count(taggingTimeoutSeconds(llm.timeout_seconds), 86400, '초')} · 수신 중단 ${TAGGING_IDLE_SECONDS}초 · 인레이 저장 ${INLAY_SAVE_SECONDS}초`,
+    `그림 처리  이전 컷 인물 등록 ${ROSTER_WRITE_WAIT_MS / 1000}초 · 이미지 수신 중단 ${IMAGE_IDLE_MS / 1000}초 · 분홍 칸·원문 충돌 시 박제 최대 ${BAKE_ATTEMPTS}회`,
     `그림 설정  ${imageModel(nai)} · ${ratio} · 만화 ${comic} · 내 시점 ${pov ? pov + '%' : '끔'}`,
     `채팅 그림  박제 ${flag(c.persist_chat_images)} · 완료음 ${flag(c.image_done_sound)}`,
     `목소리  ${engine} · 자동 읽기 ${on('tts:autoReply')} · 연속 ${on('tts:continuous')} · 마우스 올려 읽기 ${on('tts:hoverPlay')} · 캐시 ${count(read('tts:cacheMb'), Number.MAX_SAFE_INTEGER, 'MB')}`,

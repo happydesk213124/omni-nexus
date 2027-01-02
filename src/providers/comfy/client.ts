@@ -208,7 +208,7 @@ export async function comfyFetchViewImage(
   if (resp && typeof resp === 'object' && 'ok' in resp && 'data' in resp && !resp.arrayBuffer) {
     const status = Number(resp.status || (resp.ok ? 200 : 0));
     if (status >= 400) throw new Error(`/view 실패 (HTTP ${status})`);
-    return readResponseBytes(resp.data, readOpts);
+    return readResponseBytes(resp, readOpts);
   }
   const status = Number(resp?.status || 0);
   if (status >= 400) throw new Error(`/view 실패 (HTTP ${status})`);

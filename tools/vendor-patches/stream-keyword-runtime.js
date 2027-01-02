@@ -56,8 +56,8 @@ function omniNewKeywordRun(target) {
 // completed reply sends it right after its finishing passes) means it ended without
 // one: that text is the reply, committed like a completed one, so the images
 // already made bake into it. A stream still running (a long pause) is read again
-// at 6, 12, 24, then every 30 seconds, for up to five minutes.
-const OMNI_QUIET_MS=3000, OMNI_END_GRACE_MS=2000, OMNI_STALL_LIMIT_MS=5*60*1000;
+// at 6, 12, 24, then every 30 seconds, for up to thirty minutes without activity.
+const OMNI_QUIET_MS=3000, OMNI_END_GRACE_MS=2000, OMNI_STALL_LIMIT_MS=30*60*1000;
 // Replies committed that way: their completion, if it comes late, is not a second one.
 const omniEndedReplies=new Set();
 function omniArmKeywordExpiry(run, delay=OMNI_QUIET_MS) {

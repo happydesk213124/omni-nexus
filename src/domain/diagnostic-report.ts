@@ -37,7 +37,7 @@ lorefilter.seed.empty lorefilter.seed.fail nai.abort nai.char_ref.cast nai.char_
 nai.char_ref.viewpoint nai.encode_vibe.done nai.encode_vibe.start nai.fetch.aborted nai.fetch.error
 nai.fetch.returned nai.fetch.start nai.generate.dims nai.generate.start nai.guard nai.inflate
 nai.inflate.done nai.inflate.start nai.payload nai.preset_ref.prepare_fail nai.probe nai.probe.start
-nai.read_bytes nai.read_bytes.done nai.read_bytes.force nai.read_bytes.idle_complete
+nai.read_bytes nai.read_bytes.done nai.read_bytes.force nai.read_bytes.idle_complete nai.read_bytes.incomplete
 nai.read_bytes.length_complete nai.read_bytes.progress nai.read_bytes.recover nai.read_bytes.start
 nai.read_bytes.wait nai.read_bytes.zip_eocd nai.ref.drop_director nai.ref.drop_vibes nai.ref.prepare_fail
 nai.resp.shape nai.test nai.test.anlas nai.unzip nai.unzip.clamp nai.unzip.entry nai.unzip.start
@@ -103,6 +103,7 @@ const counters = ['shots', 'shot', 'msgs', 'raw_len', 'timeout_ms', 'chars', 'co
 function describe(e: DebugEvent): string {
   const d = e.detail;
   switch (e.stage) {
+    case 'nai.read_bytes.incomplete': return '이미지 수신 불완전 · 예상 ' + (amount(d.content_length) || '?') + 'B';
     case 'inline-tags.request': {
       const chat = d.chat_state === 'timeout' ? '인물·노트 시간 초과' : d.chat_state === 'ready' ? '인물·노트 준비됨'
         : d.chat_state === 'empty' ? '인물·노트 없음' : d.chat_state === 'present' ? '이미 포함됨' : '';

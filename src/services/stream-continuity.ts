@@ -1,4 +1,5 @@
 import { stateChanges } from '../domain/character/state-memory';
+import { ROSTER_WRITE_WAIT_MS } from '../domain/jobs/timeouts';
 import { parseUnderwear } from '../domain/character/underwear';
 import type { JobRequest, TaggerResult } from '../core/types';
 import { cleanText } from '../core/util/text';
@@ -91,7 +92,7 @@ export function recordStreamBlock(request: Partial<JobRequest>, tagged?: TaggerR
  * the roster, so a person block 1 introduced is known by name in block 2. Blocks
  * that register no one are not waited for; a stuck one is given up after limitMs.
  */
-export async function earlierRosterWrites(request: Partial<JobRequest>, limitMs = 20_000): Promise<void> {
+export async function earlierRosterWrites(request: Partial<JobRequest>, limitMs = ROSTER_WRITE_WAIT_MS): Promise<void> {
   const reply = replies.get(replyKey(request));
   if (!reply) return;
   const waits = [...reply.gates].filter(([n, gate]) => n < request.inline_block! && gate.creates).map(([, gate]) => gate.done);

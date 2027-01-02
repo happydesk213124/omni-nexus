@@ -1,4 +1,6 @@
 import { dbg } from '../core/debug';
+import { sleep } from '../core/util/async';
+import { BAKE_ATTEMPTS } from '../domain/jobs/timeouts';
 import { insertAtAnalysisLine, analysisBody } from '../domain/prompt/message-body';
 import { rebracketInlineBlocks, replaceInlineShotBlock, stripInlineCastBlocks, stripOpenInlineShotBlock } from '../domain/prompt/inline-shots';
 import { inlineBracket, inlineTag } from '../domain/prompt/inline-shot-pattern';
@@ -496,12 +498,24 @@ export async function clearJobSpinners(opts:ReturnType<typeof jobChatTarget> & {
 
 type MessageTarget = {
   charIndex: number; chatIndex: number; messageIndex: number; hostMessageId?: string;
+  pinnedChatId?: string;
   inlineReply?: { chatId: string; savedBody: string; outputChat?: Record<string, unknown>; bind: (id: string, index: number) => void };
 };
+// Back off only after a missed write, outside the host's write lock.
+const waitBeforeRetry = (attempt: number) => sleep(Math.min(attempt * 80, 320));
+
+function pinReply(target: MessageTarget, chat: Record<string, unknown>, msg: Record<string, unknown>): void {
+  const chatId = String(chat.id || chat.chatId || '');
+  const messageId = String(msg.chatId || msg.id || '');
+  if (target.pinnedChatId && target.pinnedChatId !== chatId) throw new Error('Chat identity changed');
+  if (target.hostMessageId && target.hostMessageId !== messageId) throw new Error('Message identity changed');
+  if (chatId) target.pinnedChatId = chatId;
+  if (messageId) target.hostMessageId = messageId;
+}
 async function rewriteMessage(target: MessageTarget, change: (body: string) => string, expected?: string, scrollSlot?: { waitId: string; cardId: string }): Promise<boolean> {
   const loaded = await loadTargetChat(target.charIndex, target.chatIndex); if (!loaded) return false;
   const msg = chatMessageList(loaded.chat)[target.messageIndex]; if (!msg) return false;
-  if (target.hostMessageId && String(msg.chatId || msg.id || '') !== target.hostMessageId) throw new Error('Message identity changed');
+  pinReply(target, loaded.chat, msg);
   const previousBody = messageBody(msg);
   if (expected !== undefined && previousBody !== expected) throw new Error('Message body changed');
   const next = change(previousBody);
@@ -545,6 +559,7 @@ export async function rewriteMessageById(target: MessageTarget, change: (body: s
     const loaded = await loadTargetChat(target.charIndex, target.chatIndex, snapshot); if (!loaded) return false;
     const match = locateReply(target, loaded.chat); if (!match) return false;
     const { index, msg } = match;
+    pinReply(target, loaded.chat, msg);
     const previousBody = messageBody(msg), next = change(previousBody);
     if (target.inlineReply) target.inlineReply.savedBody = previousBody;
     if (next === previousBody) { confirmed?.(previousBody); return true; }
@@ -552,7 +567,8 @@ export async function rewriteMessageById(target: MessageTarget, change: (body: s
     try {
       await writeChat(loaded.host, target.charIndex, target.chatIndex, loaded.chat, { messageIndex: index, previousBody });
     } catch (error) {
-      if (attempt >= 3 || !/changed during bake/.test(String((error as Error)?.message))) throw error;
+      if (attempt >= BAKE_ATTEMPTS || !/changed during bake/.test(String((error as Error)?.message))) throw error;
+      await waitBeforeRetry(attempt);
       continue;
     }
     if (!target.inlineReply) return true;
@@ -583,6 +599,7 @@ export async function writeWaitImage(target: MessageTarget & WaitImage): Promise
 /** Reuse the already paid cards on a transient host failure. Only a confirmed
  * replacement owns the right to discard a slot's retry information. */
 export async function writeWaitImages(target: MessageTarget, slots: readonly WaitImage[], single = false): Promise<string[]> {
+  target = { ...target };
   const tokens: { waitId: string; token: string; block?: string }[] = [];
   try {
     for (const {waitId,cardId,block} of slots) {
@@ -600,7 +617,8 @@ export async function writeWaitImages(target: MessageTarget, slots: readonly Wai
   const scroll = single ? slots[0] : undefined;
   const written = new Set<string>();
   let issue: BakeIssue = 'unconfirmed', attempts = 0;
-  for (let attempt=0; attempt<2; attempt++) {
+  for (let attempt=0; attempt<BAKE_ATTEMPTS; attempt++) {
+    if (attempt) await waitBeforeRetry(attempt);
     attempts++;
     let changed = false;
     try {
@@ -618,21 +636,25 @@ export async function writeWaitImages(target: MessageTarget, slots: readonly Wai
       }, undefined, scroll && {waitId:scroll.waitId, cardId:scroll.cardId});
       const loaded = await loadTargetChat(target.charIndex,target.chatIndex);
       const msg = loaded && chatMessageList(loaded.chat)[target.messageIndex];
-      if (!msg || (target.hostMessageId && String(msg.chatId || msg.id || '') !== target.hostMessageId)) {
+      if (!loaded || !msg) {
         issue = 'target_changed';
         break;
       }
+      pinReply(target, loaded.chat, msg);
       const actual = messageBody(msg);
       for (const {waitId,token} of tokens) {
         if (actual.includes(token) && !waitTokenDimensions(actual,waitId)) written.add(waitId);
       }
       if (!changed || written.size === tokens.length) break;
     } catch (error) {
-      issue = /^(Message|Chat) .*changed/.test(String((error as Error)?.message)) ? 'target_changed' : 'write_failed';
-      if (attempt && !written.size) {
+      const reason = String((error as Error)?.message);
+      issue = /^(Message|Chat) .*changed/.test(reason) ? 'target_changed' : 'write_failed';
+      const terminal = /^(Message|Chat) identity changed|^Chat changed during bake/.test(reason) || attempts === BAKE_ATTEMPTS;
+      if (terminal && !written.size) {
         traceBake('wait', slots.length, 0, issue, attempts);
         throw error;
       }
+      if (terminal) break;
       dbg('wait.bake.retry', {message:String(error)}, 'warn');
     }
   }

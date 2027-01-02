@@ -151,6 +151,63 @@ async function savedPinks(f,ids) {
     line:1,characterId:'c',chatId:'chat',hostMessageId:'m',createdAt:Date.now()})));
 }
 
+test('a pink slot survives nine dropped writes and the tenth saves the same picture',async()=>{
+  const f=await fixture({refuse:0});
+  await savedPinks(f,['slow']);
+  const write=risuai.setChatToIndex;
+  let attempts=0;
+  risuai.setChatToIndex=async(...args)=>{if(++attempts===10)await write(...args);};
+  try {
+    const job=await f.api.generateInlineWait({...f.request,wait_id:'slow',host_message_id:'m'});
+    assert.equal((await f.wait(job.job_id)).state,'done');
+    assert.equal(attempts,10);
+    assert.equal(f.generations(),1);
+    assert.match(await f.text(),/\[\[@inray::/);
+  } finally {risuai.setChatToIndex=write;}
+});
+
+test('a replaced message with the same slot never receives an earlier paid picture',async()=>{
+  const f=await fixture({refuse:0});
+  await savedPinks(f,['same']);
+  const write=risuai.setChatToIndex;
+  let attempts=0;
+  risuai.setChatToIndex=async(ci,ti)=>{
+    attempts++;
+    const chat=await risuai.getChatFromIndex(ci,ti);
+    chat.message[0].chatId='replacement';
+    await write(ci,ti,chat);
+  };
+  try {
+    const job=await f.api.generateInlineWait({...f.request,wait_id:'same',host_message_id:'m'});
+    assert.equal((await f.wait(job.job_id)).state,'error');
+    assert.equal(attempts,1);
+    assert.match(await f.text(),/inraywait::same/);
+  } finally {risuai.setChatToIndex=write;}
+});
+
+test('a concurrent edit is reread for each retry, preserving fresh text',async()=>{
+  const f=await fixture();
+  const read=risuai.getChatFromIndex, write=risuai.setChatToIndex;
+  let edits=0, conflict=false;
+  risuai.getChatFromIndex=async(ci,ti)=>{
+    const chat=await read(ci,ti);
+    if(conflict && edits<9){
+      conflict=false;
+      chat.message[0].data+=' '+(++edits);
+      await write(ci,ti,chat);
+    }
+    return chat;
+  };
+  try {
+    const ok=await f.api.rewriteMessageById({charIndex:0,chatIndex:0,messageIndex:0,hostMessageId:'m'},text=>{
+      conflict=true;
+      return text+' saved';
+    });
+    assert.ok(ok);
+    assert.equal(await f.text(),body+' 1 2 3 4 5 6 7 8 9 saved');
+  } finally {risuai.getChatFromIndex=read;}
+});
+
 test('lost chat write keeps the paid shot’s retry tags, even when the host resolves without saving',async()=>{
   const f=await fixture({refuse:0});
   await savedPinks(f,['retry']);

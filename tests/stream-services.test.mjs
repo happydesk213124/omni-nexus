@@ -651,7 +651,7 @@ test('inline Full and Lite keep image instructions and chat data in separate Omn
   }
 });
 
-test('asset looks for unregistered people ride in the chat state, within the budget, and never when switched off',async()=>{
+test('asset looks for unregistered people ride in the chat state, within the budget, and never when switched off',async t=>{
   const f=await fixture();const card=f.api.getConfig().card;card.stream_inline_tags=true;
   let replacer;risuai.addRisuReplacer=async(type,fn)=>{if(type==='beforeRequest')replacer=fn;};
   await f.api.installInlineTags();
@@ -670,9 +670,13 @@ test('asset looks for unregistered people ride in the chat state, within the bud
     assert.ok(sent.indexOf(meta)<sent.length-1 && sent.at(-1).content==='민수를 불렀다','it sits before the newest user turn');
     assert.match(seen[0],/민수를 불렀다/,"the user's own message picks the assets");
     // A read that runs over the budget sends this bot's last block and does not hold the request.
-    source.collect=()=>new Promise(r=>setTimeout(()=>r('## NovelAI character asset tags\n새사람: girl'),6000));
+    const schedule=globalThis.setTimeout;
+    let expired=false;
+    t.mock.method(globalThis,'setTimeout',(fn,ms,...args)=>ms===30000
+      ? schedule(()=>{expired=true;fn(...args);},150) : schedule(fn,ms,...args));
+    source.collect=()=>new Promise(()=>{});
     const started=Date.now(),late=await replacer([{role:'system',content:'main prompt'},{role:'user',content:'다른 말'}],'model');
-    assert.ok(Date.now()-started<4500,'the request waits at most the state budget');
+    assert.ok(expired && Date.now()-started<4500,'uses the 30s shared budget, accelerated for this test');
     assert.match(late.find(looks)?.content||'',/민수: boy/,'the last block stands in');
     card.stream_inline_asset_meta=false;seen.length=0;source.collect=async request=>{seen.push(request);return 'X';};
     assert.equal((await replacer(chat,'model')).some(looks),false,'off: no asset looks');

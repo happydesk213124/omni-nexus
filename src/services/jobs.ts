@@ -59,6 +59,7 @@ import {
 import type { ApiResult, JobRequest, JobState, TaggedShot, TaggerResult } from '../core/types';
 import { cleanText, toInt, uuid, writeSessionId } from '../core/util/text';
 import { preprocessPrompt } from '../domain/tagging/preprocess';
+import { IMAGE_IDLE_MS } from '../domain/jobs/timeouts';
 import { parseJsonLoose, TAGGER_JSON_RETRY_FAIL_MESSAGE } from '../core/util/object';
 import {
   forceFinishNaiBody,
@@ -289,10 +290,8 @@ export async function retargetJobSaveHash(args: {
 
 
 /**
- * NovelAI occasionally delivers the whole ZIP then never closes the stream. Once
- * bytes have arrived and gone quiet this long, treat the body as complete.
+ * Backup watchdog for a stalled host reader. The reader still checks file completion.
  */
-const NAI_IDLE_FINISH_MS = 2500;
 const NAI_MIN_BODY_BYTES = 64;
 
 /** A request as it arrives from the UI: `session_id` is filled in by `createJob`. */
@@ -1111,7 +1110,7 @@ async function runJob(jobId: string, paid: Awaited<ReturnType<typeof lookupWaitP
     });
 
     if (slots) {
-      await earlierRosterWrites(request,120_000);
+      await earlierRosterWrites(request);
       if (await cancelJobIfStale(jobId)) return;
     }
     // Keep the rules identical even on a short final batch. Exact targets come last.
@@ -1655,7 +1654,7 @@ async function runJob(jobId: string, paid: Awaited<ReturnType<typeof lookupWaitP
           hasNaiBodyControl() &&
           getNaiBodyBytesReceived() >= NAI_MIN_BODY_BYTES &&
           lastByteAt &&
-          Date.now() - lastByteAt >= NAI_IDLE_FINISH_MS
+          Date.now() - lastByteAt >= IMAGE_IDLE_MS
         ) {
           forceFinishNaiBody('heartbeat-idle');
         }
