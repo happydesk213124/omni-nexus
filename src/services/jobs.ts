@@ -104,7 +104,7 @@ import { holdBotScope, holdReplyBot, lingerReplyBot, replyBotBusy } from '../sto
 import { rememberReplyPlace } from '../storage/viewer-places';
 import { effectivePresetIdFor } from './preset-bindings';
 import { cardWithPreset } from '../domain/style-presets/binding';
-import { chatNoteSessionId, getSessionAuthorNote, persistSessionLocation, sessionOutfitRevision, rosterWithSessionOutfits, persistSessionOutfits } from './session-author-note';
+import { chatNoteSessionId, generationMemories, getSessionAuthorNote, persistSessionLocation, sessionOutfitRevision, rosterWithSessionOutfits, persistSessionOutfits } from './session-author-note';
 import { parseWearState } from '../domain/character/wear-state';
 import { shotKeepsComicSlots } from '../domain/comic/page';
 import { directShot, liteCaptions } from '../domain/prompt/lite';
@@ -1268,7 +1268,8 @@ async function runJob(jobId: string, paid: Awaited<ReturnType<typeof lookupWaitP
       }
       rosterWritten(request);
     }
-    roster = rosterWithSessionOutfits(roster, await getSessionAuthorNote(noteSessionId));
+    const memories = await generationMemories(await getSessionAuthorNote(noteSessionId), characterId, roster);
+    roster = rosterWithSessionOutfits(roster, memories);
     // 폴더 공통 태그: joined here, on the copy every shot of this job resolves its people from (never saved back).
     roster = rosterWithFolderLooksNow(roster, characterId);
     const successfulOutfitShots = new Map<number, TaggedShot>();
@@ -1277,25 +1278,10 @@ async function runJob(jobId: string, paid: Awaited<ReturnType<typeof lookupWaitP
       // Lite pages have one entry per appearance and no comic_page wrapper.
       if (directShot(shot) || shotKeepsComicSlots(shot)) continue;
       shot.characters = dedupeShotCharacters(shot.characters || [], roster, charMax, true);
-    }    // Session-remembered outfits (id-keyed, from prior generations in this
-    // chat). Roster first, then the note, then the clothed default inside
-    // applyWearContinuityToShots.
-    const noteWearById = new Map<string, string>();
-    const noteWearByName = new Map<string, string>();
-    try {
-      const remembered = ((await getSessionAuthorNote(noteSessionId)) as unknown as Record<string, unknown>).wear;
-      if (Array.isArray(remembered)) {
-        for (const entry of remembered) {
-          const rec = entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : null;
-          const wear = parseWearState(rec?.wear);
-          if (!wear) continue;
-          const id = cleanText(rec?.id, 200);
-          const nm = cleanText(rec?.name, 200).toLowerCase();
-          if (id) noteWearById.set(id, wear);
-          if (nm) noteWearByName.set(nm, wear);
-        }
-      }
-    } catch { /* no session note yet */ }
+    }
+    // Legacy name fallback uses the same visible memories as the id-based roster.
+    const noteWearById = new Map(memories.wear.map(e => [e.id, e.wear]));
+    const noteWearByName = new Map(memories.wear.map(e => [e.name.toLowerCase(), e.wear]));
     // Earlier blocks of this streaming reply (or of a tapped slot's message) come
     // first: the note only learns them when the reply ends.
     // Folded by who they are, so an alias in one block and the name in the next agree.

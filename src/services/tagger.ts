@@ -350,8 +350,8 @@ function collectLorePayload(
 async function pushAuthorNoteTurns(
   messages: LlmMessage[],
   sessionId: unknown,
-  lane?: { label: string; text: unknown },
-  session: 'all' | 'notes' = 'all',
+  lane: { label: string; text: unknown },
+  session: 'notes' | CharacterRecord[],
 ): Promise<void> {
   // Shared and lane author notes stay here so the main tagger and looks
   // pre-pass receive them in every mode.
@@ -359,11 +359,10 @@ async function pushAuthorNoteTurns(
   // it goes, and the caller places it itself, after what stays.
   const globalNote = authorNoteSystemContent("Global Author's Note", await getPrompt('global_author_note'));
   if (globalNote) messages.push({ role: 'system', content: globalNote });
-  if (lane) {
-    const laneNote = authorNoteSystemContent(lane.label, lane.text);
-    if (laneNote) messages.push({ role: 'system', content: laneNote });
-  }
-  const sessMsg = session === 'notes' ? (await sessionAuthorNoteParts(sessionId)).notes : await sessionAuthorNoteLlmContent(sessionId);
+  const laneNote = authorNoteSystemContent(lane.label, lane.text);
+  if (laneNote) messages.push({ role: 'system', content: laneNote });
+  const sessMsg = session === 'notes' ? (await sessionAuthorNoteParts(sessionId, { notesOnly: true })).notes
+    : await sessionAuthorNoteLlmContent(sessionId, { roster: session });
   if (sessMsg) messages.push({ role: 'system', content: sessMsg });
 }
 
@@ -418,12 +417,6 @@ export async function buildCharacterLooksMessages(
   if (assetHowTo) {
     messages[0].content = `${messages[0].content}\n\n${assetHowTo}`;
   }
-  await pushAuthorNoteTurns(messages, chatNoteSessionId(sessionId, request), {
-    label: "Asset Author's Note",
-    text: await getPrompt('asset_author_note'),
-  });
-  if (opts.loreExtraPriority) messages.push({ role: 'system', content: opts.loreExtraPriority });
-
   const assistant = cleanText(analysisBody(stripBakeTokens(request.assistant_text)), TAGGER_REFERENCE_LIMIT);
   const sourceSessionIds = Array.isArray(request.source_session_ids)
     ? request.source_session_ids.map((s) => cleanText(s, 200)).filter(Boolean)
@@ -435,6 +428,11 @@ export async function buildCharacterLooksMessages(
     sourceSessionIds,
   ));
 
+  await pushAuthorNoteTurns(messages, chatNoteSessionId(sessionId, request), {
+    label: "Asset Author's Note",
+    text: await getPrompt('asset_author_note'),
+  }, rosterEarly);
+  if (opts.loreExtraPriority) messages.push({ role: 'system', content: opts.loreExtraPriority });
   pushReferenceUser(messages, 'NovelAI asset tags', assetBlock);
   // 폴더: the tagger may file the people it registers. No folder, no line: the request is as it was.
   const folders = await folderListForLlm(sessionId, cleanText(request.character_id || '', 200));
@@ -763,7 +761,7 @@ export async function buildTaggerMessages(
   // as the references are: a provider that gathers every `system` turn at the head of the request (our own Anthropic
   // form does, and others) would carry it back up there, before the bot and the reply.
   pushReferenceUser(refs, 'Chat state', [
-    (await sessionAuthorNoteParts(noteSession, card.lite_mode ? { roster: rosterEarly, listed } : {})).worn,
+    (await sessionAuthorNoteParts(noteSession, { roster: rosterEarly, listed: card.lite_mode ? listed : undefined })).worn,
     formatPrevLocationLine(sessionId
       ? await getSessionAuthorNote(sessionId, request).then((r) => (r as { location?: unknown }).location).catch(() => '')
       : ''),

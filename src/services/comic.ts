@@ -62,7 +62,7 @@ function rosterBlock(
   return blocks.join('\n\n');
 }
 
-async function callComicLlm(user: string, extraNote: string, sessionId: unknown, signal?: AbortSignal): Promise<ComicPage[]> {
+async function callComicLlm(user: string, extraNote: string, sessMsg: string, signal?: AbortSignal): Promise<ComicPage[]> {
   const globalNote = authorNoteSystemContent("Global Author's Note", await getPrompt('global_author_note'));
   const note = cleanText(extraNote, 8000);
   const card = getConfig().card;
@@ -71,7 +71,6 @@ async function callComicLlm(user: string, extraNote: string, sessionId: unknown,
     + (stateGuidance(card) ? '\n' + stateGuidance(card) : '')
     + '\nPanel framing within the locked page aspect:\n' + ASPECT_GUIDE;
   const povNote = pov ? cleanText(card.pov_author_note, 8000) : '';
-  const sessMsg = await sessionAuthorNoteLlmContent(sessionId);
   const messages = [
     { role: 'system' as const, content: `${sys}\n\n${comicNaturalInstruction(card.comic_natural_supplement === true)}\n${frameHowTo()}\n${SHOT_PROPS_RULE}\n${gazeRule(card.look_key === true)}${pov ? `\n${comicPovHowTo(card.comic_natural_supplement === true)}\n${povShareRule(pov)}` : ''}` },
     ...(pov ? [{ role: 'system' as const, content: povNoteMessage(povNote) }] : []),
@@ -114,6 +113,7 @@ export async function fillComicPagesForShots(args: {
   }
   if (!comicIdx.length) return already;
   if (sessionId) roster=rosterWithSessionOutfits(roster,await getSessionAuthorNote(sessionId));
+  const sessionNote = await sessionAuthorNoteLlmContent(sessionId, { roster });
 
   const packOne = (i: number): string => {
     const shot = shots[i]!;
@@ -134,7 +134,7 @@ export async function fillComicPagesForShots(args: {
   if (batch === 'per_shot') {
     for (const i of comicIdx) {
       try {
-        const got = await callComicLlm(packOne(i), note, sessionId, args.signal);
+        const got = await callComicLlm(packOne(i), note, sessionNote, args.signal);
         if (got[0]) got[0]!.shot_index = i;
         pages.push(...got);
       } catch (error) {
@@ -147,7 +147,7 @@ export async function fillComicPagesForShots(args: {
     pages = await callComicLlm(
       `Produce one page per comic shot below, in order.\n\n${body}`,
       note,
-      sessionId,
+      sessionNote,
       args.signal,
     );
   }

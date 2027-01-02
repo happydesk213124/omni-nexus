@@ -735,6 +735,71 @@ test('the chat model hears only of this chat\'s people (the bot\'s own too), so 
   assert.deepEqual(await listed(row('user','안녕')),['소라','유리','하나'],'a legacy POV reference alone does not put someone in the chat');
 });
 
+for (const lite of [false,true]) test('streaming outfit memory keeps the last named costume across a wear-only block, Lite='+lite,async()=>{
+  const f=await fixture(), {api}=f;
+  Object.assign(api.getConfig().card,{lite_mode:lite,stream_inline_tags:true,costume:true,stream_fill_looks:false});
+  await api.upsertCharacter('c',{name:'강서아',aliases:['Sunny'],appearance:'brown hair',
+    costumes:[{name:'default',attire:'green hoodie'},{name:'winter',attire:'red winter coat'}]});
+  const ids=[];
+  for(const ch of [{name:'강서아',costume:'winter'},{name:'Sunny',wear_state:'top_torn'}]){
+    const tagged={scenes:[{place:'park',shots:[{aspect:'portrait',line:1,paragraph:0,characters:[{action:'standing',...ch}]}]}]};
+    ids.push((await api.createJob({...f.request,assistant_text:body.split('\n')[0],stream_line_start:1,stream_line_end:1,inline_block:ids.length+1,inline_tagged:tagged})).job_id);
+  }
+  for(const id of ids)await f.wait(id,j=>j.progress.phase==='waiting_output');
+  const images=f.host.naiRequests.filter(r=>r.kind==='generate');
+  assert.equal(images.length,2);
+  for(const image of images)assert.match(JSON.stringify(image.body),/red winter coat/);
+  await f.commit(ids[0],{job_ids:ids});
+  for(const id of ids)await f.wait(id,j=>j.state==='done');
+  const note=await api.getSessionAuthorNote('risu_'+sessionIdHash('c|chat'));
+  assert.equal(note.wear[0].wear,'top_torn');
+  assert.equal(note.costumes[0].costume,'winter');
+  const next=await api.inlineTagState({sessionId:'session',characterId:'c',chatId:'chat',recent:['강서아']});
+  assert.match(next,lite?/\|winter\[1\]\|/:/wearing winter\[1\]/);
+});
+
+for(const lite of [false,true]) test('disabled outfit and appearance memories stay private until re-enabled, Lite='+lite,async()=>{
+  const {api,request}=await fixture();
+  Object.assign(api.getConfig().card,{lite_mode:lite,costume:true,state_memory:true,lite_state_memory:true,stream_roster_all:true});
+  const sid='risu_'+sessionIdHash('c|chat');
+  const scope={sessionId:'session',characterId:'c',chatId:'chat',recent:[]};
+  const person=await api.upsertCharacter('c',{name:'Sera',appearance:'brown hair',
+    costumes:[{name:'default',attire:'shirt'},{name:'winter',attire:'coat'}]});
+  await api.setSessionAuthorNote(sid,{prefix:'keep my note',character_state:{id:person.id,name:'Sera',text:'silver ribbon'},
+    wear:{[person.id]:{name:'Sera',wear:'top_torn'}},costumes:{[person.id]:{name:'Sera',scope:'c',costume:'winter'}}});
+  const before=await api.getSessionAuthorNote(sid);
+  await api.upsertCharacter('c',{...person,disabled:true});
+  const joined=messages=>messages.map(m=>m.content).join('\n');
+  for(const text of [await api.inlineTagState(scope),joined(await api.buildTaggerMessages(request)),
+    joined(await api.buildCharacterLooksMessages(request,'tags'))]){
+    assert.match(text,/keep my note/);
+    assert.doesNotMatch(text,/\bSera\b|silver ribbon|costume=winter/);
+  }
+  assert.deepEqual(await api.getSessionAuthorNote(sid),before);
+  await api.upsertCharacter('c',{...person,disabled:false});
+  const restored=await api.inlineTagState(scope);
+  assert.match(restored,/Sera.*winter\[1\].*top_torn/);
+  assert.match(restored,/Sera \| silver ribbon/);
+});
+
+test('disabled global memories do not dress a local character with the same id',async()=>{
+  const {api,request}=await fixture();
+  Object.assign(api.getConfig().card,{lite_mode:false,costume:true,state_memory:true,stream_roster_all:true});
+  await api.ensureInrayDisplayModule();
+  const global=await api.upsertCharacter('__global__',{id:'p1',name:'Sera',appearance:'brown hair',disabled:true});
+  const sid='risu_'+sessionIdHash('c|chat');
+  await api.setSessionAuthorNote(sid,{character_state:{id:global.id,name:'Sera',text:'silver ribbon'},
+    wear:{[global.id]:{name:'Sera',wear:'top_torn'}},costumes:{[global.id]:{name:'Sera',scope:'__global__',costume:'winter'}}});
+  const scope={sessionId:'session',characterId:'c',chatId:'chat',recent:['Sera']};
+  assert.doesNotMatch(await api.inlineTagState(scope),/Sera/);
+  await api.upsertCharacter('c',{id:global.id,name:'Sera',appearance:'black hair',attire:'blue coat'});
+  const messages=await api.buildTaggerMessages({...request,assistant_text:'Sera arrived.'});
+  for(const text of [await api.inlineTagState(scope),messages.map(m=>m.content).join('\n')]){
+    assert.match(text,/Sera/);
+    assert.doesNotMatch(text,/wear_state=top_torn|Sera: top_torn|silver ribbon|costume=winter/);
+  }
+});
+
 test('prompts use only saved aliases while asset lookup and outfit memory still match mixed spellings',async()=>{
   const f=await fixture(), {api}=f;
   const card=api.getConfig().card;

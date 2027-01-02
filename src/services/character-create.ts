@@ -40,7 +40,7 @@ export async function describeCharacters(body: Record<string, unknown>): Promise
   const notes = [
     authorNoteSystemContent("Global Author's Note", await getPrompt('global_author_note')),
     authorNoteSystemContent("Asset Author's Note", await getPrompt('asset_author_note')),
-    await sessionAuthorNoteLlmContent(chatNoteSessionId(body.session_id || scope, { character_id: characterId })),
+    await sessionAuthorNoteLlmContent(chatNoteSessionId(body.session_id || scope, { character_id: characterId }), { roster }),
     characterImageExtraPriorityNote(lorebook, [...keys, ...names]),
   ];
   const messages = characterCreateMessages({ instruction, sharedPrompt: await characterPrompt('batch'), notes, roster, lore, folders: await folderListForLlm(scope, characterId) });

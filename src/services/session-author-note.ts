@@ -3,9 +3,10 @@ import { applyStates, remembersState, setState, stateChanges, stateReference } f
 import { advanceLayer, hasUnderwear } from '../domain/character/underwear';
 import { getConfig } from './context';
 import { characterIdForNoteSession, queueChatNote, readChatNote, writeChatNote } from '../storage/chat-session-store';
+import { readCharacterRoster } from '../storage/character-roster';
 import { characterNoteLlmContent, readCharacterMainNote } from './character-note';
 import type { MainPicks } from './author-note-presets';
-import { SESSION_AUTHOR_NOTE_PRESETS_KEY } from '../core/constants';
+import { GLOBAL_SCOPE, SESSION_AUTHOR_NOTE_PRESETS_KEY } from '../core/constants';
 import type { ApiResult } from '../core/types';
 import { cleanText, sessionIdHash } from '../core/util/text';
 import { joinSessionAuthorNote, parseSessionAuthorNote, parseSessionWear, formatSessionOutfitReference, sessionAuthorNoteSystemContent, type SessionWearEntry } from '../domain/tagging/session-note';
@@ -86,12 +87,42 @@ export async function getSessionAuthorNote(
   };
 }
 
+interface NoteCast {
+  roster?: readonly CharacterRecord[];
+  listed?: readonly CharacterRecord[];
+  notesOnly?: boolean;
+}
+
+// Older records have no scope. A known global and a bot-local person can share a name-based id.
+function otherOwner(scope?: string, row?: CharacterRecord): boolean {
+  return !!scope && !!row?.scope && (scope === GLOBAL_SCOPE) !== (row.scope === GLOBAL_SCOPE);
+}
+
+/** Filter a copy for generation only. A missing id can be a legacy note, so only
+ * exclude confirmed disabled people or records belonging to another owner. */
+export async function generationMemories(note: unknown, characterId: string, roster: readonly CharacterRecord[]) {
+  const { wear, costumes = [], states = {} } = parseSessionAuthorNote(note);
+  const rows = new Map(roster.map(row => [row.id, row]));
+  const hidden = new Set(roster.filter(row => row.disabled).map(row => row.id));
+  for (const entry of costumes) if (otherOwner(entry.scope, rows.get(entry.id))) hidden.add(entry.id);
+  const remembered = [...wear, ...costumes].map(entry => entry.id).concat(Object.keys(states));
+  if (remembered.some(key => !rows.has(key))) {
+    const scopes = characterId ? [characterId, GLOBAL_SCOPE] : [GLOBAL_SCOPE];
+    for (const scope of scopes) {
+      const stored = await readCharacterRoster(scope).catch(() => []);
+      for (const row of stored) if (row.disabled && !rows.has(row.id)) hidden.add(row.id);
+    }
+  }
+  for (const key of hidden) delete states[key];
+  return { wear: wear.filter(e => !hidden.has(e.id)), costumes: costumes.filter(e => !hidden.has(e.id)), states };
+}
+
 /**
  * Empty when no session or no text. Callers append this after the global note. `outfits`: the caller's roster, whose
  * lines (`listed`) give those people's outfits already (they are left out of this chat's outfits), and in which a
  * costume is the default by its place ([0]) rather than by its name.
  */
-export async function sessionAuthorNoteLlmContent(sessionId: unknown, outfits: { roster?: readonly CharacterRecord[]; listed?: readonly CharacterRecord[] } = {}): Promise<string> {
+export async function sessionAuthorNoteLlmContent(sessionId: unknown, outfits: NoteCast = {}): Promise<string> {
   const { notes, worn } = await sessionAuthorNoteParts(sessionId, outfits);
   return [notes, worn].filter(Boolean).join('\n\n');
 }
@@ -100,24 +131,26 @@ export async function sessionAuthorNoteLlmContent(sessionId: unknown, outfits: {
  * same from one reply to the next), and `worn`, what its people wear now (the chat's, changing as it goes). A request
  * that is read cheaply where it begins as the last one did keeps them apart: the first among what stays.
  */
-export async function sessionAuthorNoteParts(sessionId: unknown, outfits: { roster?: readonly CharacterRecord[]; listed?: readonly CharacterRecord[] } = {}): Promise<{ notes: string; worn: string }> {
+export async function sessionAuthorNoteParts(sessionId: unknown, outfits: NoteCast = {}): Promise<{ notes: string; worn: string }> {
   const id = cleanText(sessionId, 200);
   if (!id) return { notes: '', worn: '' };
   try {
     const note = await getSessionAuthorNote(id);
-    const rec = note as unknown as Record<string, unknown>;
-    const sys = sessionAuthorNoteSystemContent(note);
+    const characterId = await characterIdForNoteSession(id).catch(() => '');
+    // The bot's note goes first: the session's own, after it, wins where they disagree.
+    const bot = await characterNoteLlmContent(characterId);
+    const notes = [bot, sessionAuthorNoteSystemContent(note)].filter(Boolean).join('\n\n');
+    if (outfits.notesOnly) return { notes, worn: '' };
+    const { wear, costumes, states } = await generationMemories(note, characterId, outfits.roster ?? []);
     const rows = new Map((outfits.roster ?? []).map(row => [cleanText(row.id, 200), row]));
     const isDefault = (entry: SessionCostumeEntry): boolean => {
       const row = rows.get(entry.id);
       return row && (!entry.scope || entry.scope === row.scope) ? resolveCostumeWear(row, entry.costume).index === 0 : costumeKey(entry.costume) === 'default';
     };
-    const ref = formatSessionOutfitReference(parseSessionWear(rec.wear), parseSessionCostumes(rec.costumes),
+    const ref = formatSessionOutfitReference(wear, costumes,
       { skip: new Set((outfits.listed ?? []).map(row => cleanText(row.id, 200)).filter(Boolean)), isDefault });
-    // The bot's note goes first: the session's own, after it, wins where they disagree.
-    const bot = await characterNoteLlmContent(await characterIdForNoteSession(id).catch(() => ''));
-    const states = remembersState(getConfig().card) ? stateReference(parseSessionAuthorNote(note).states) : '';
-    return { notes: [bot, sys].filter(Boolean).join('\n\n'), worn: [ref, states].filter(Boolean).join('\n') };
+    const appearance = remembersState(getConfig().card) ? stateReference(states) : '';
+    return { notes, worn: [ref, appearance].filter(Boolean).join('\n') };
   } catch {
     return { notes: '', worn: '' };
   }
@@ -282,8 +315,10 @@ export type { SessionWearEntry };
 export function rosterWithSessionOutfits(roster: CharacterRecord[], note: unknown): CharacterRecord[] {
   const parsed = parseSessionAuthorNote(note);
   return roster.map(row => {
+    const saved = parsed.costumes?.find(e => e.id === row.id);
+    if (otherOwner(saved?.scope, row)) return { ...row };
     const wear = parsed.wear.find(e => e.id === row.id);
-    const pick = parsed.costumes?.find(e => e.id === row.id && (!e.scope || e.scope === row.scope));
+    const pick = !saved?.scope || saved.scope === row.scope ? saved : undefined;
     return { ...row, ...(wear ? { wear_state: wear.wear } : {}), ...(wear?.underwear ? { underwear: wear.underwear } : {}),
       ...(pick ? { active_costume: resolveCostumeWear(row, pick.costume).index } : {}) };
   });
@@ -330,7 +365,8 @@ export function persistSessionOutfits(id: string, shots: Array<{characters?: unk
         if (!row) continue;
         const state = parseWearState(ch.wear_state);
         // A later stream block may change only a layer, leaving the earlier costume implicit.
-        const picked = resolveCostumeWear(row, ch.costume, liteWardrobe ? costumes[row.id]?.costume : undefined);
+        const previous = costumes[row.id];
+        const picked = resolveCostumeWear(row, ch.costume, !previous?.scope || previous.scope === row.scope ? previous?.costume : undefined);
         const person = liteWardrobe && card.underwear_enabled ? { ...row, ...picked } : row;
         if (card.underwear_enabled && hasUnderwear(person)) {
           const baked = Array.isArray(shot.characters) ? shot.characters[index] : undefined;
